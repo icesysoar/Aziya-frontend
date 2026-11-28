@@ -7,11 +7,16 @@
 appId: com.aziya.app
 productName: Aziya
 copyright: © OpenAziya
-# 版本号从这里出（latest.yml / NSIS / artifactName 全吃这一格），不动仓根 package.json ——
-# 那一格常年有并行会话的在途改动（2026-11-11 实况），打包链不跟它们抢同一个文件。
-# 每轮发版改这里一处；app.asar 里那份 package.json 由 electron-builder 按这格注入。
+# 版本号从这里出（latest.yml / NSIS / artifactName / app-update.yml 全吃这一格）。
+# 与仓根 package.json 的 version 保持一致：每轮发版两处同改，app.asar 那份由 builder 注入。
 extraMetadata:
-  version: 0.0.2
+  version: 0.1.0
+# electron-updater 的更新源：打包时写进 app-update.yml，装机态据此查 GitHub Release。
+publish:
+  provider: github
+  owner: icesysoar
+  repo: Aziya-frontend
+  releaseType: release
 # 没有原生依赖要重编；关掉它免得在 Windows 上去找 python/node-gyp
 npmRebuild: false
 asar: true
@@ -34,6 +39,17 @@ files:
   # Electron 主进程产物层（2026-11-27）：三份入口 + 图标同住 dist-electron/（构建脚本拷入）
   - dist-electron/**
   - package.json
+  # 装机态更新器：sys-build-electron.ts 把 electron-updater 列为 external，须随包带上它 + 依赖闭包。
+  # 显式白名单放在通用排除之前（files 按顺序匹配，后面的 ! 不能再吃掉前面的）。
+  - 'node_modules/electron-updater/**'
+  - 'node_modules/builder-util-runtime/**'
+  - 'node_modules/fs-extra/**'
+  - 'node_modules/js-yaml/**'
+  - 'node_modules/lazy-val/**'
+  - 'node_modules/lodash.escaperegexp/**'
+  - 'node_modules/lodash.isequal/**'
+  - 'node_modules/semver/**'
+  - 'node_modules/tiny-typed-emitter/**'
   - '!**/*.map'
   - '!node_modules/**'
   # 前端运行时真正用到的 node_modules 由 bundle 化处理（dist/ 与 out/ 都是成品），

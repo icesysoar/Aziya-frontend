@@ -39,7 +39,6 @@ import { keymapDisplay, KEYMAP_GROUPS } from './node-canvas-keymap.ts';
 // 版本真相源改指仓库根 package.json（name/version/dependencies 同域）。
 import appPackage from '../package.json';
 // 版本号格式单点 (V0.N = 提交次数即次版本号): 本文件只拼 'V' 前缀, 不做第二次格式化
-import { formatAppVersion } from './core-app-version.ts';
 // 设置读取与开机回放迁公共包（首屏不再静态背设置窗）；re-export 保留公共面
 import { STORAGE_KEY, FONT_STEPS, FONT_MIN, FONT_MAX, applyFontSettings, applyCustomTheme, clearCustomTheme, applyNamedTheme, applySavedTheme, loadSettings } from './core-settings-core.ts';
 export { applySavedTheme, applyCustomTheme, clearCustomTheme, applyNamedTheme, applyFontSettings, loadSettings } from './core-settings-core.ts';
@@ -163,6 +162,10 @@ export default defineComponent({
         // updating=更新执行中 (防连点)。原 updater:status 事件流随死桥一并删除。
         const updaterAvailable = ref(false);
         const updaterUpdating = ref(false);
+        // 部署形态：installed=安装包（显示版本号），source=源码（显示提交数）
+        const updaterChannel = ref<'installed' | 'source'>('source');
+        // 装机态安装包下载完成后露出「重启并安装」（源码态快进后由用户手动重启，不露此钮）
+        const updaterInstallReady = ref(false);
         const fontOpen = ref(false);      // 字号六档区折叠态 (概览一行 ⇄ 六个数字框)
         const customThemeName = ref('');  // 「保存为皮肤」的名字草稿
         const themeMsg = ref('');         // 导入/导出的结果（就地提示，不弹窗打断）
@@ -429,14 +432,13 @@ export default defineComponent({
         // 下线: renderShortcutHints (docs/shortcuts.md 死引用; 键位说明并入快捷键分类真表)、
         // renderColor (标记分类随零消费 color* 设置下线)。
 
-        // setStatus (点击必抛 ReferenceError), 后补的 electron-updater 实现又因该包不在
-        // dependencies 而必崩; 新实现 = 主进程 updater.ts (git 主线提交数比对 + fetch +
-        // merge --ff-only), preload 两个真通道 (updaterCheck/updaterUpdate)。重启生效。
+        // 双轨：装机态走 electron-updater（GitHub Release），源码态走 git 主线快进。
+        // 两条路在主进程 sys-updater.ts 按 app.isPackaged 分流，UI 只读结果对象。
         function renderUpdaterRow() {
             return h('div', { class: 'alpha-settings__about-group-row alpha-settings__about-group-row--update' }, [
                 h('div', { class: 'alpha-settings__about-update-info' }, [
                     h('div', { class: 'alpha-settings__row-label' }, '软件更新'),
-                    h('div', { class: 'alpha-settings__row-desc' }, '与 GitHub 主线（icesysoar/OpenAziya · master）比对提交数；更新 = 快进到主线最新，重启应用后生效。'),
+                    h('div', { class: 'alpha-settings__row-desc' }, '安装包从 GitHub Release 检查新版本；源码运行与主线比对。更新后重启生效。'),
                     updaterStatus.value
                         ? h('span', {
                               class: 'alpha-settings__about-update-status alpha-settings__about-update-status--' + updaterStatusKind.value,
@@ -454,13 +456,19 @@ export default defineComponent({
                               class: 'alpha-settings__btn alpha-settings__btn--primary',
                               disabled: updaterUpdating.value,
                               onClick: doUpdaterUpdate,
-                          }, updaterUpdating.value ? '更新中…' : '更新到主线')
+                          }, updaterUpdating.value ? '更新中…' : (updaterChannel.value === 'installed' ? '下载安装包' : '更新到主线'))
+                        : null,
+                    updaterInstallReady.value
+                        ? h('button', {
+                              class: 'alpha-settings__btn alpha-settings__btn--primary',
+                              onClick: doUpdaterRelaunch,
+                          }, '重启并安装')
                         : null,
                 ]),
             ]);
         }
 
-        // 检查更新 (只读): 主线领先 → 报差量 + 露出「更新到主线」; 一致 → 报提交总数。
+        // 检查更新 (只读): 装机态查 Release 版本, 源码态比主线提交数。
         async function doUpdaterCheck() {
             if (updaterChecking.value) return;
             if (!(window.electron && window.electron.updaterCheck)) {
@@ -475,8 +483,14 @@ export default defineComponent({
                 const r = await window.electron.updaterCheck();
                 if (r.ok) {
                     updaterAvailable.value = !!r.available;
+                    updaterChannel.value = r.channel === 'installed' ? 'installed' : 'source';
                     updaterStatusKind.value = 'ok';
-                    if (r.available) {
+                    if (r.channel === 'installed') {
+                        // 装机态：报版本号，不报提交数（安装包用户看不到 git）
+                        updaterStatus.value = r.available
+                            ? '发现新版本 v' + (r.remoteVersion || '?') + '（当前 v' + (r.currentVersion || '?') + '），点「下载安装包」升级'
+                            : '已是最新版本（v' + (r.currentVersion || '?') + '）';
+                    } else if (r.available) {
                         const ahead = r.remoteCommits != null && r.localCommits != null
                             ? r.remoteCommits - r.localCommits
                             : null;
@@ -522,12 +536,15 @@ export default defineComponent({
                 const r = await window.electron.updaterUpdate();
                 if (r.ok && r.updated) {
                     updaterAvailable.value = false;
+                    updaterInstallReady.value = r.channel === 'installed';
                     updaterStatusKind.value = 'ok';
-                    updaterStatus.value = '已快进到主线最新（' + r.localCommits + ' 个提交）—— 重启应用后生效';
+                    updaterStatus.value = r.channel === 'installed'
+                        ? '安装包已下载，点「重启并安装」完成升级'
+                        : '已快进到主线最新（' + r.localCommits + ' 个提交）—— 重启应用后生效';
                 } else if (r.ok && !r.updated) {
                     updaterAvailable.value = false;
                     updaterStatusKind.value = 'info';
-                    updaterStatus.value = '无需更新：已与主线一致';
+                    updaterStatus.value = r.channel === 'installed' ? '没有可下载的安装包' : '无需更新：已与主线一致';
                 } else {
                     updaterStatusKind.value = 'error';
                     updaterStatus.value = '更新失败: ' + (r.error || '未知');
@@ -537,6 +554,20 @@ export default defineComponent({
                 updaterStatus.value = '更新失败: ' + (e?.message || e);
             } finally {
                 updaterUpdating.value = false;
+            }
+        }
+
+        // 装机态：安装已下载的安装包并重启（主进程调用 electron-updater.quitAndInstall）
+        async function doUpdaterRelaunch() {
+            if (!(window.electron && window.electron.updaterRelaunch)) return;
+            updaterInstallReady.value = false;
+            updaterStatusKind.value = 'ok';
+            updaterStatus.value = '正在安装并重启…';
+            try {
+                await window.electron.updaterRelaunch();
+            } catch (e) {
+                updaterStatusKind.value = 'error';
+                updaterStatus.value = '安装失败: ' + (e?.message || e);
             }
         }
 
@@ -1143,7 +1174,7 @@ export default defineComponent({
         // ─── 关于 (ui-75: 软件更新从「通用」迁入本板块) ───────────────────
         // 视觉重构 v2: 双卡结构 = Hero 品牌卡 + 信息分组卡 + 版权收底。
         // 专业化改版 (用户: 「数据都是老的」「像专业的软件一样」):
-        // ① 版本徽章 V0.N —— 提交次数即次版本号 (formatAppVersion 单点, lib/app-version.ts);
+        // ① 版本徽章 = package.json version (与安装包 / Release tag 同源);
         // ② Hero 补构建指纹行 (提交 #N · 短 SHA · 构建时间) —— 每次构建自带可核验指纹,
         // 「数据老」的根治是让人看出这份构建的新旧, 不是靠人眼比对;
         // ③ 技术栈双色调网格 (name + version 分列; 版本取不到的行整行过滤, 不留 '?');
@@ -1238,11 +1269,11 @@ export default defineComponent({
                         }),
                         h('div', { class: 'alpha-settings__about-hero-text' }, [
                             h('div', { class: 'alpha-settings__about-name-row' }, [
-                                h('span', { class: 'alpha-settings__about-name' }, 'OpenAziya'),
-                                // 版本号 = V + 0.N (提交次数即次版本号, formatAppVersion 单点)
-                                h('span', { class: 'alpha-settings__about-version-badge' }, 'V' + formatAppVersion(__APP_COMMITS__)),
+                                h('span', { class: 'alpha-settings__about-name' }, 'Aziya Shell'),
+                                // 版本号直接用 package.json version（与安装包 / Release tag 同源）
+                                h('span', { class: 'alpha-settings__about-version-badge' }, 'v' + __APP_VERSION__),
                             ]),
-                            h('div', { class: 'alpha-settings__about-desc' }, '以节点为核心的可扩展编辑器框架：一切皆节点，把节点连起来，再由节点生成页面与功能。'),
+                            h('div', { class: 'alpha-settings__about-desc' }, '可扩展的节点应用壳：业务能力由外置节点包提供，安装包只含壳本身。'),
                             // 构建指纹: 让人一眼看出这份构建的新旧 (提交数 / 短 SHA / 构建时间)
                             buildMeta ? h('div', { class: 'alpha-settings__about-build-meta' }, buildMeta) : null,
                         ]),
@@ -1281,7 +1312,7 @@ export default defineComponent({
                         ]),
                     ]),
                 ]),
-                h('div', { class: 'alpha-settings__about-footer' }, '© 2026 OpenAziya · 版本随提交自动迭代'),
+                h('div', { class: 'alpha-settings__about-footer' }, '© 2026 Aziya · 版本随安装包发布迭代'),
             ]);
         }
 

@@ -29,6 +29,7 @@ export default defineConfig({
   // 每次提交 +1 就会让这里的快照过期 —— 故意不跟：跟了就等于在测试里复刻 git 调用，
   // 而测试环境读 git 正是要绕开的（见 src/scripts/vitest-run.ts 头注）。
   define: {
+    __APP_VERSION__: JSON.stringify('0.1.0-test'),
     __APP_COMMITS__: JSON.stringify(4194),
     __APP_COMMIT_SHA__: JSON.stringify('testsha'),
     __APP_BUILD_TIME__: JSON.stringify('2026-10-16T00:00:00.000Z'),

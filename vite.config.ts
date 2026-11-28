@@ -121,8 +121,10 @@ export default defineConfig({
   // 根目录只许留白名单那几件（宪法 §0 铁律 + §2.13），`.vite/` 不在名单里 ⇒ 仓库卫生锁 ① 会红。
   // 临时件唯一落点是 `.tmp/<所有者>/`（§2.13）⇒ 指到 `.tmp/vite/`。
   cacheDir: '.tmp/vite',
-  // 关于页版本号：注入 git commit 总数（自动迭代，每次提交 +1）。前端经 __APP_COMMITS__ 读取。
+  // 关于页版本号：__APP_VERSION__ = package.json version（与安装包/Release tag 同一真相源）；
+  // __APP_COMMITS__ 等只作构建指纹，不再充当版本号。前端经 define 读取。
   define: {
+    __APP_VERSION__: JSON.stringify(JSON.parse(fs.readFileSync('package.json', 'utf8')).version),
     __APP_COMMITS__: JSON.stringify(getCommitCount()),
     __APP_COMMIT_SHA__: JSON.stringify(getCommitSha()),
     __APP_BUILD_TIME__: JSON.stringify(new Date().toISOString()),

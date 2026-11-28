@@ -54,8 +54,8 @@ import { checkDistFreshness } from './sys-dist-freshness.ts'
 import { setupPetWindow, petPageUrl, type PetController } from '../node-packages/media/core/media-pet-window.ts'
 import { createBackendWatcher } from './sys-backend-dev-watch.ts'
 import type { BackendWatcher } from './sys-backend-dev-watch.ts'
-// 软件更新 (git 主线比对 + ff-only 快进), 替下原 electron-updater 死实现
-import { checkForUpdates, applyUpdate, decideStartupNotice } from './sys-updater.ts'
+// 软件更新（双轨：装机态 electron-updater / 源码态 git 快进）
+import { checkForUpdates, applyUpdate, decideStartupNotice, quitAndInstall } from './sys-updater.ts'
 import { killProcessTree } from './core-kill-tree.ts'
 // 装机器用的自检（判据在 shared/self-check.ts）：安装器带 `--self-check` 起一次，
 // 能跑到这一行就证明主进程进了 JS —— 崩在它之前的那些形状（本机实测：exe 路径含非 ASCII ×
@@ -1042,9 +1042,8 @@ ipcMain.handle('win:set-theme', (_e, p?: { mode?: string; bg?: string; fg?: stri
   return { ok: true }
 })
 
-// 软件更新 —— 转发 updater.ts (git 主线提交数比对 / fetch + merge --ff-only)。
-// 替下原 PE2 的 electron-updater 实现 (该包不在 dependencies, 点击必抛 Cannot find module)
-// 与 updater:status 零消费死桥。渲染侧只读结果对象, 进度/事件流不做 (手动点击场景足够)。
+// 软件更新 —— 转发 sys-updater.ts（双轨：装机态 electron-updater / 源码态 git 快进）。
+// 渲染侧只读结果对象, 进度/事件流不做 (手动点击场景足够)。
 ipcMain.handle('updater:check', async () => {
   try {
     return await checkForUpdates()
@@ -1059,12 +1058,14 @@ ipcMain.handle('updater:update', async () => {
     return { ok: false, available: false, localCommits: null, remoteCommits: null, remoteSha: null, updated: false, error: (e as Error).message || String(e) }
   }
 })
-// 开机更新横幅的「更新并重启」用：快进成功后 relaunch 自身再退出。
-// 先起新实例会撞单实例锁 —— 所以延迟到本进程退出前一刻才 spawn（Electron 官方推荐形状）。
+// 开机更新横幅的「更新并重启」用：
+// - 装机态：quitAndInstall 安装已下载的安装包并重启（electron-updater 负责）。
+// - 源码态：relaunch 自身再退出。先起新实例会撞单实例锁 —— 延迟到退出前一刻 spawn。
 ipcMain.handle('updater:relaunch', async () => {
+  if (await quitAndInstall()) return { ok: true, installed: true }
   app.relaunch()
   setTimeout(() => app.exit(0), 300)
-  return { ok: true }
+  return { ok: true, installed: false }
 })
 // 开机自查的**判据只在这一处**（decideStartupNotice）：渲染层只拿 {show, ahead} 画横幅，
 // 不在界面上抄第二份「什么时候该提示」——非 git/离线/本地领先/量不到 ⇒ show:false，安静。
