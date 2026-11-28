@@ -68,7 +68,7 @@ npm run dist:parity    # Verify install output consistency
 The repository also publishes a static Web Shell image built from the renderer assets of the v0.1.0 release installer:
 
 ```bash
-docker run --rm -p 8080:80 icesysoar/aziya-frontend:0.1.0-web
+docker run --rm -p 8080:80 soarazero/aziya-frontend:0.1.0-web
 ```
 
 Open <http://localhost:8080>. The same image is mirrored at `ghcr.io/icesysoar/aziya-frontend:0.1.0-web`. Both registries use `<version>` and `latest` tags.
