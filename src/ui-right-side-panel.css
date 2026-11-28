@@ -1,0 +1,260 @@
+/* standalone/right-side-panel.css — 右侧属性面板样式
+ *
+ * 对齐 ComfyUI 原版 RightSidePanel (GraphView-DMrLvdkX.js L12940):
+ *   - 宽度 320px, 背景色 comfy-menu-bg
+ *   - 标题栏 + Tab 栏 + 内容区
+ *   - 字体 >= 12px
+ *   - 颜色策略: 黑/白 + 主色 var(--an-primary)
+ */
+
+/* ── aziya: 工作流重命名弹窗 (NodeLibraryPanel, 复用 alpha-lib-defdialog 浮层) ── */
+.alpha-lib-rename__body {
+  padding: 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 260px;
+}
+.alpha-lib-rename__input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--an-border);
+  border-radius: 6px;
+  background: var(--an-input, rgba(127, 127, 127, 0.08));
+  color: var(--an-foreground, #f5f5f7);
+  font-family: var(--font-family-body);
+  font: var(--an-font-input);
+  outline: none;
+}
+.alpha-lib-rename__input:focus {
+  border-color: var(--an-primary, #2d9089);
+}
+.alpha-lib-rename__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.alpha-lib-rename__btn {
+  padding: 5px 14px;
+  border: 1px solid var(--an-border);
+  /* 2026-11-02 参照物定档搬来：文字钮 = 胶囊（与设置窗/确认框同一语言）。
+     上面那格改名用的**输入框**仍留 6px 方角 —— 胶囊给「能按的」、方角给「要填的」，
+     两档混了就都读不出来（同一颗控件既像按钮又像输入框）。 */
+  border-radius: 999px;
+  background: transparent;
+  color: var(--an-foreground, #f5f5f7);
+  font: var(--an-font-input);
+  cursor: pointer;
+}
+.alpha-lib-rename__btn--primary {
+  background: var(--an-primary, #2d9089);
+  border-color: var(--an-primary, #2d9089);
+  color: var(--an-primary-foreground, #ffffff);
+}
+
+.right-side-panel {
+  width: 320px;
+  background: var(--an-card);
+  border-left: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  font-family: var(--font-family-body);
+  color: var(--an-card-foreground);
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ─── 标题栏 ─────────────────────────────────────
+   头部那一行已交给共用外壳 BoardShell（.azb__head）：芯片走 #lead、标题走 #title、
+   接口圆点走 #actions。这里只留标题栏里那几件自己的形状。 */
+/* 标题栏里那几颗族点（宿主挂在 PortBusPanel 上，见 RightPanel.vue 的 class="rsp-header-bus"）。
+   flex:none 不是装饰：`.rsp-title` 是 flex:1 会先让位，而这一排作为 flex 子项默认可以收缩，
+   里面的点那一排（`.pfm__dots`）写的是 flex-wrap —— 按 CSS 的算法，页眉一窄就会折成两行、
+   被 `.rsp-header` 那一行的高度裁掉。屏上还没实拍过这一种收窄，先把落点给对；
+   这一格以前完全没有规则（类名挂上而样式没落点 —— 本仓反复栽过的那一族）。 */
+.rsp-header-bus {
+  flex: none;
+}
+.rsp-title {
+  font: var(--azb-panel-title-font);
+  color: var(--an-card-foreground);
+  flex: 1;
+  cursor: text;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 4px;
+  border-radius: var(--radius-xs);
+}
+.rsp-title:hover {
+  background: var(--interface-panel-hover-surface);
+}
+.rsp-title-input {
+  flex: 1;
+  font: var(--azb-panel-title-font);
+  color: var(--an-card-foreground);
+  background: var(--comfy-input-bg);
+  border: 1px solid var(--an-primary);
+  border-radius: var(--radius-xs);
+  padding: 4px 6px;
+  outline: none;
+  font-family: inherit;
+}
+/* R156 清死规则：.rsp-close-btn 自 2026-11-03 关闭钮退役后零消费者；
+   收起出口现在是壳头部的 .azb__btn--ico（与左栏同一档），形状不在这里第二处声明。 */
+
+/* ─── 标题栏动作位 (M2: 外观/设置 移出内容 Tab, 与标题同排) ─── */
+.rsp-header-action {
+  min-height: var(--azb-ctl-h);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--an-muted-foreground);
+  font: 500 var(--an-text-sm, 12px)/1.4 var(--font-family-body);
+  cursor: pointer;
+  padding: 3px 8px;
+  border-radius: var(--radius-input);
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-family: inherit;
+}
+.rsp-header-action:hover {
+  color: var(--an-card-foreground);
+  background: var(--interface-panel-hover-surface);
+}
+.rsp-header-action--active {
+  color: var(--an-primary);
+  border-color: var(--an-primary);
+  background: var(--an-primary-bg);
+}
+
+/* ─── Tab 栏 ─────────────────────────────────────
+   页签那一族的形状已收进 cap-board-skin.css 的 .azb__tabs / .azb__tab（各板同一副），
+   这里不再写第二份 —— rsp-tabs / rsp-tab 只作认人的钩子名留在 DOM 上。 */
+
+/* ─── 内容区 ─────────────────────────────────────
+   内衬与滚动归共用外壳的正文（.azb__body）：这一层只负责纵向排样，
+   自己再写一份 padding/overflow 就是双倍缩进 + 两根滚动条。 */
+.rsp-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rsp-empty {
+  color: var(--text-muted);
+  font: var(--an-font-caption);
+  text-align: center;
+  padding: 30px 10px;
+}
+.rsp-section-title {
+  font: var(--an-font-micro);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  font-weight: 600;
+  margin: 6px 0 10px 0;
+  letter-spacing: 0.5px;
+}
+
+/* ─── 参数表单 ─────────────────────────────────── */
+.rsp-params {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rsp-param-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rsp-param-label {
+  font: 500 var(--an-text-sm, 12px)/1.4 var(--font-family-body);
+  color: var(--an-muted-foreground);
+}
+/* R156 清死规则：.rsp-control* 全族自 参数行改吃注册表控件后零消费者
+   （锁 right-panel-ux ③ 钉着模板不许再挂这套类）。整族删除，形状归注册表控件皮肤一处。 */
+
+/* ─── 信息表 ───────────────────────────────────── */
+.rsp-info-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--an-font-caption);
+}
+.rsp-info-table tr {
+  border-bottom: 1px solid var(--border-subtle);
+}
+.rsp-info-key {
+  padding: 6px 8px 6px 0;
+  color: var(--an-muted-foreground);
+  font-weight: 500;
+  white-space: nowrap;
+  width: 90px;
+  vertical-align: top;
+}
+.rsp-info-val {
+  padding: 6px 0;
+  color: var(--an-card-foreground);
+  word-break: break-all;
+}
+
+/* ─── 节点列表 ─────────────────────────────────── */
+.rsp-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rsp-node-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.rsp-node-item:hover {
+  background: var(--interface-panel-hover-surface);
+}
+.rsp-node-item--selected {
+  background: var(--an-primary-bg);
+  border-left: 2px solid var(--an-primary);
+}
+.rsp-node-type {
+  font: var(--an-font-body);
+  color: var(--an-card-foreground);
+}
+.rsp-node-id {
+  font: var(--an-font-micro);
+  color: var(--text-muted);
+  font-family: var(--font-family-mono, monospace);
+}
+
+/* ─── 设置 ─────────────────────────────────────── */
+.rsp-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rsp-setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+}
+.rsp-setting-row label {
+  font: var(--an-font-body);
+  color: var(--an-card-foreground);
+  cursor: pointer;
+}
+.rsp-setting-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--an-primary);
+  cursor: pointer;
+}
+.rsp-setting-val {
+  font: var(--an-font-micro);
+  color: var(--an-muted-foreground);
+  font-family: var(--font-family-mono, monospace);
+}

@@ -1,0 +1,671 @@
+/* ============================================================================
+ * alpha-design-tokens.css — 原型暗色设计 token (唯一真相源)
+ * 落地 OpenAziya · 扩展交互原型 的 :root 变量。
+ * 全项目引用本文件, 禁止散落浅色魔数。
+ * ========================================================================== */
+/* @spec-version: 1 — 这一层的破坏性改动要升号；号的本体在 src/scripts/token-coverage.ts 的 SPEC_LEDGER（两边不一致即红） */
+:root {
+  /* 分组框的默认色（GroupLayer 会按档位把每块框的颜色写在元素 style 上，这里是「没算出来时」的真值，不是兜底写法 */
+  --group-color: #3f789e;
+  /* ── 几何 token（圆角档, 不分主题档）──
+     2026-09-26 补定义: 此前 --an-radius-* 全仓零定义、消费纯靠 fallback
+     (sm 有 4px/6px 两派、xl 有 16px/14px 两派 —— 节点容器 14px vs 标题栏 16px
+     顶部两角细微露边)。真值按消费多数派裁定: sm=4px(6:1) / md=8px / xl=14px。
+     消费一律带本真值作 fallback, 对账由 R16 把关。 */
+  --an-radius-sm: 4px;
+  --an-radius-md: 8px;
+  --an-radius-lg: 12px;
+  --an-radius-xl: 14px;
+  /* 助手/用户头像的外框半径 —— 「散装拼起来感」的收口处（2026-10-18 用户实测点名：
+     同一个助手在单聊面板是 50% 圆、设置页档案卡 12px、切换 chip 9px、
+     聊天对话框干脆没定义 ⇒ 四副面孔）。取值 10px（圆角方块），理由：
+     ① 本仓视觉语言与参照物 ComfyUI 都是圆角卡片，圆形是唯一的外来户；
+     ② 圆形会把图片/文字头像的四角切掉，中文名首字头像被裁得最厉害；
+     ③ 与 --an-radius-md(8) / lg(12) 相邻成档，头像这个尺寸取中间那一格。
+     新增头像组件一律消费本 token，**不要再各写一个 border-radius**。 */
+  --an-avatar-radius: 10px;
+
+  /* ── 几何 token（间距）── 2026-10-17 补的是**缺的定义**，不是新档位 ──
+     `--an-space-1` / `--an-space-2` 早就被三块板消费（文件列表那颗库切换钮、阅读器的属性行、
+     仓库管理那一屏），消费处一直只靠 fallback 生效；`kb-board-skin` 那一条锁还**要求**
+     `.cap-kblist__scope` 写成 `gap: var(--an-space-2)` 这种令牌形式 ——
+     于是"锁要令牌、根上没令牌"成了死结，而 R16 每天把这几处记成悬空消费。
+     数值取消费处 fallback 的真值 ⇒ 落下去一个像素都不变。**单位跟着消费处走（rem）**：
+     R16 那一档比的字面值（去空白、hex 小写、尾零归一，但不换算单位），
+     把 .75rem 那一档定义成 12px 只会把"悬空消费"翻成"fallback 漂移"—— 一条债换一条债。
+     与上面圆角同一口径：消费处保留 fallback，对账由 R16 把关。
+     3~8 这五档同批补上（`--an-space-7` 全仓没人消费，立它就是给死定义账再添一条）。
+     这一族现在**只有消费过的档位有定义**：新加一档之前先去看有没有人消费，别照序号补齐 ——
+     照序号补齐 = 凭空造几条死定义。 */
+  --an-space-1: .25rem;
+  --an-space-2: .5rem;
+  --an-space-3: .75rem;
+  --an-space-4: 1rem;
+  --an-space-5: 1.25rem;
+  /* 半步档（ aziya 2026-10-28 间距普查口径）：6px / 10px / 4px 这三值是壳上实际的
+     「密排半步」节奏，各有百级消费者 ⇒ 按「只有消费过的档位有定义」立档（0.5/1.5/2.5 步）。
+     单位跟着消费处走（rem）：R16 比的是字面值，不换算单位。 */
+  --an-space-15: .375rem;
+  --an-space-25: .625rem; /* 10px —— 页签/浮层里「文字钮右留一位关闭钮」那一档，与参照物同一尺寸表 */
+  --an-space-6: 1.5rem;
+  --an-space-8: 2rem;
+
+  /* ── 基础表面 ── */
+  --bg: #111113;                 /* 基底 */
+  --bg-color: #111113;
+  --card: #18181a;               /* 卡面 */
+  --comfy-menu-bg: #18181a;
+  --comfy-menu-secondary-bg: #1f1f21;
+  --input-bg: #232325;           /* 输入 */
+  --comfy-input-bg: #232325;
+  --input-text: #f5f5f7;
+
+  /* ── 文本 (ui-06 V7: 旧名已在下方「V7 旧名 → --an-*」块改指向 --an-*, 此处不再重复定义) ── */
+  --text: #f5f5f7;
+  --text-muted: #8e8e93;
+  --descrip-text: #8e8e93;
+
+  /* ── 边框 ── */
+  --border-color: rgba(255, 255, 255, 0.10);
+  --border-subtle: rgba(255, 255, 255, 0.06);
+
+  /* ── 主色 (alpha) ── */
+  --accent: #2d9089;
+  --accent-hover: #36a89f;
+
+  /* ── V3 token 合并 (ui-20): --an-primary-* 为唯一真相源, 旧 --alpha-* 已全量删除 ── */
+  --an-primary-hover: #36a89f;
+  --an-primary-light: rgba(45, 144, 137, 0.15);
+  --an-primary-dark: rgba(45, 144, 137, 0.60);
+  --an-primary-bg: rgba(45, 144, 137, 0.10);
+  --an-primary-soft: rgba(45, 144, 137, 0.16);
+  --an-primary-glow: rgba(45, 144, 137, 0.40);
+
+  /* ── 内容表面 ── */
+  --content-bg: rgba(255, 255, 255, 0.04);
+  --content-hover-bg: rgba(255, 255, 255, 0.08);
+  --hover: rgba(255, 255, 255, 0.08);
+  --header-bg: #1f1f21;
+
+  /* ── 类型色 (节点/端口/徽章) ──
+   * ui-06 V7: 旧裸 --type-* 系列已改为单向指向 --an-type-*（见下方 an-* 别名块），
+   * 此处不再持有字面量定义, 消除第二定义源。 */
+  --type-data: var(--an-type-data, #4a8ac9);
+  --type-chat: var(--an-type-chat, #e85d75);
+  --type-chart: var(--an-type-chart, #5ac8fa);
+  --type-python: var(--an-type-python, #ff9500);
+  --type-code: var(--an-type-code, #5856d6);
+  --type-param: var(--an-type-param, #34c759);
+  --type-text: var(--an-type-text, #af52de);
+  --type-blueprint: var(--an-type-blueprint, #3aa79f);
+
+  /* ── 阴影 ── */
+  --shadow-pop: 0 8px 32px rgba(0, 0, 0, 0.45);
+  --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.30);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ── 尺寸 ── */
+  --sidebar-w: 248px;
+  --topbar-h: 48px; /* ui-30: 对齐设计稿 app-shell-layout.html (.app-topbar 48px 固定) */
+  --composer-h: 72px;
+
+  /* ── 兼容旧设计系统别名（O4 收口：统一暗色兜底，避免未定义退化白底）── */
+  --bg-card: var(--card, #18181a);
+  --interface-panel-bg: var(--card, #18181a);
+  --bg-subtle: var(--input-bg, #232325);
+  --overlay-light: rgba(255, 255, 255, 0.06);
+  --border: var(--border-color, rgba(255, 255, 255, 0.10));
+
+  /* ── 节点编辑器 an-* 别名（T7.1 收口到本单一源，消除各文件散落同值魔数；ui-06 V7: --an-type-* 为字面量真相源）── */
+  --an-primary: #2d9089;
+  --an-primary-tint: rgba(45, 144, 137, 0.14);
+
+  /* ── 分栏拖拽条（三处共用：节点库右缘 / 设置侧栏 / 右栏概览左缘）──
+     形制（2026-10-28 用户定档，取自参考截图采样）：常驻一条 2px 薄荷线，
+     中点亮、上下两端淡入背景；热区仍是 7px 透明条，hover/拖动加宽提亮。
+     色值只在这里定义一处，三处消费方一律 var() 取 —— 别再各抄一份渐变。 */
+  --an-split-line: #00bf97;
+  --an-split-line-fade: linear-gradient(
+    to bottom,
+    transparent 0%,
+    var(--an-split-line) 50%,
+    transparent 100%
+  );
+  /* 横向对偶档（应用态 dock 的上下分栏）本仓先不立：dock 那条把手两边裁定相反
+     （本仓 2026-10-27 要静息可见 / aziya 2026-10-28 要静息不可见），等裁定落定再随形制一起补。
+     立一条没人消费的档 = 给死定义账再添一条。 */
+  /* 未保存改动指示（顶栏工作流页签：图标变色 + 小圆点）。
+     **语义独立、单独一枚 token** —— 将来调分栏线不该连带改它。
+     2026-10-29 定档：从薄荷改琥珀。薄荷 #00bf97 与主色 #2d9089 只差明度，
+     「未保存」和「可交互」在屏上是同一个色；而子图节点徽章用的是 --an-warning 橙
+     ⇒ 同一件事两处说法。现统一到琥珀一档，两处都指向本令牌。 */
+  --an-dirty: #d97706;
+  /* 顶栏（应用壳那一条）底色。用户 2026-10-28 三次定档后口径：
+     **跟「激活的工作流页签 / 激活的节点·应用段」同一个色**，不是纯黑。
+     所以这里不写死值，直接跟随 `--an-card`（那两枚激活胶囊的底就是它）——
+     一处改了两边一起走，明暗两档自动跟随（浅档 --an-card = #ffffff）。
+     层序：顶栏 = 胶囊(#18181a) < 底槽(#232325)；胶囊靠底槽托出来，不靠自身与顶栏的差。
+     ⚠ 只给顶栏用，别挪到 --an-header 上 —— 那个 token 还管着节点头/设置头/浏览器头。 */
+  --an-topbar: var(--an-card);
+  --an-card: var(--card, #18181a);
+  --an-header: #1f1f21;
+  /* : 这个令牌此前**只有亮色档有定义**（下面 light 档那份 #1d1d1f），暗色下所有
+     `color: var(--an-header-foreground, #ffffff)` 都是靠兜底字面量在跑 —— 于是消费侧
+     每写一次就多一条「兜底与真值不等」的漂移账，而暗色其实从来没「定义过」标题文字色。
+     补上这一格，值取各处兜底本来就在用的那个白 —— 计算结果逐像素不变，变的只是它现在有出处。 */
+  --an-header-foreground: #ffffff;
+  --an-input: var(--input-bg, #232325);
+  --an-border: var(--border-color, rgba(255, 255, 255, 0.10));
+  --an-foreground: var(--text, #f5f5f7);  /* nodes-30: 适配应用形态标题栏文本, 与 --an-text 同语义 */
+  /* ui-06 V7: 类型色真相源 = --an-type-*（字面量）。旧裸 --type-* 系列改为单向指向,
+   * 保证仓外/未迁移引用仍解析到同一值, 且不再构成第二条定义源。 */
+  --an-type-data: #4a8ac9;
+  --an-type-data-tint: rgba(74, 138, 201, 0.12);
+  --an-type-param: #34c759;
+  --an-type-chat: #e85d75;
+  --an-type-chart: #5ac8fa;
+  --an-type-python: #ff9500;
+  --an-type-code: #5856d6;
+  --an-type-text: #af52de;
+  /* 2026-10-29 定档（用户）：「按主色调处理，不要半透明」。
+     主色 #2d9089 不动；蓝图取**同色相的明度分档**（暗底更亮 / 浅底更深）——
+     同族可辨，不引新色相，也不会与 --an-type-code 撞车。
+     填充/描边一律用实色令牌，禁 color-mix(...transparent)（半透明叠在点阵画布上会发脏）。 */
+  --an-type-blueprint: #3aa79f;
+  /* 蓝图的三枚**实色**档（2026-10-29 用户：「不要使用半透明效果」）。
+     以前这些地方写的是 color-mix(in srgb, blueprint N%, transparent)：
+     半透明叠在点阵画布上会发脏，且浅档下它实际渲染出什么色谁也说不准。
+     soft = 胶囊/底带填充 · line = 1px 描边/边界 · ink = 实色底上的字。 */
+  --an-type-blueprint-soft: #17332f;
+  --an-type-blueprint-line: #2f6f69;
+  --an-type-blueprint-ink: #7fd4cc;
+  /* 警告色的同族实色档（徽章「会写回共享定义」用）：同一条口径，不写 rgba。 */
+  --an-warning-soft: #3a2a10;
+  --an-warning-line: #8a5a12;
+  --an-warning-ink: #ffb340;
+
+  /* ── an-* 表面/文字/状态 token (暗色默认 — 组件只消费这些, 禁止散落魔数) ──
+     新增 token 唯一来源; 消费方用 var(--an-x, <同值兜底>) 时, fallback 与此保持一致,
+     真正的浅色对偶在下方 [data-theme="light"] (改这里即全局生效) */
+  --an-surface: rgba(255, 255, 255, 0.02);
+  --an-muted-foreground: #8e8e93;            /* 次级说明文字 (暗色) */
+  /* 关系图谱的点色照 Obsidian 的 --graph-node / --graph-node-unresolved（= --text-muted / --text-faint）。
+     ⚠ 默认点**不许**吃 --an-muted-foreground（#8e8e93）：那是 faint 档 ⇒ 真笔记会全看起来像"没建过"
+     （用户 2026-11-09 实拍：「一直是灰色的，就相当于它不存在」）。两档值逐字取 Obsidian 默认主题。 */
+  --an-graph-node: #b3b3b3;                  /* 暗色档 = --text-muted */
+  --an-graph-node-unresolved: #666666;       /* 暗色档 = --text-faint（未创建，另乘 opacity .5） */
+  --an-card-foreground: #f5f5f7;             /* 卡面/浮层上的前景文字 */
+  --an-primary-foreground: #ffffff;          /* 主色按钮/强调文字 */
+  --an-input-border: rgba(255, 255, 255, 0.12);
+  --an-hover: rgba(255, 255, 255, 0.06);     /* 悬浮表面 */
+  /* 文内查找的两枚底色（**明暗各一枚**，因为参照物就是把它们分在两档里写的）：
+     CodeMirror baseTheme `&dark .cm-searchMatch = #00ffff8a`、`.cm-searchMatch-selected = #ff00ff8a`
+     （obsidian.asar @2647342）。下面那一支是 `&light` 的 #ffff0054 / #ff6a0054。
+     8a ≈ 0.54、54 ≈ 0.33 —— 逐字换算，不是"看着差不多"。 */
+  --an-search-match: rgba(0, 255, 255, 0.54);
+  --an-search-match-selected: rgba(255, 0, 255, 0.54);
+  /* 原生 select 那枚箭头。参照物 obsidian.asar 的 `.dropdown` 不是画 border，而是把
+     chevrons-up-down 画成 background-image（暗档 stroke=%23FFF@0.6 / 亮档 %23000@0.9），
+     所以两份只能各给一枚 —— url() 里吃不了 var()。值逐字取自参照物。 */
+  --an-select-arrow: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23FFF%27 opacity=%270.6%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27 %3E%3Cpath d=%27m7 15 5 5 5-5%27/%3E%3Cpath d=%27m7 9 5-5 5 5%27/%3E%3C/svg%3E");
+  /* `==高亮==` 那层的底。参照物 obsidian.asar 把它定义在**共用** :root（`--text-highlight-bg`），
+     明暗两档同一个值，只有 `--highlight-mix-blend-mode` 才分档（暗 lighten / 亮 darken），
+     而那一档管的是闪烁与搜索高亮那一层，不管正文里的 `<mark>` ⇒ 我们这里也只需一枚共用色。 */
+  --an-highlight-bg: rgba(255, 208, 0, 0.4);
+  /* 文件列表里「被多选选中」那一行的底。参照物把它定义在共用 :root（obsidian.asar:167874）：
+     `--nav-item-background-selected: color-mix(in oklch, var(--color-accent) 15%, transparent)`，
+     明暗两档同一枚（他那边只有 `--nav-item-color-*` 分档）。我们这侧的强调色是 --an-primary，
+     所以 mix 吃的是它 —— 换皮肤时这一档跟着强调色走，而不是又一处写死的黄。 */
+  --an-nav-item-background-selected: color-mix(in oklch, var(--an-primary) 15%, transparent);
+  /* 蜂群图与危险按钮的两档状态色（代修 R16：这批此前**只有消费点、全仓无定义** ⇒
+     每一处都在吃自己写的兜底值。值逐个取消费点本来就在用的那个数 ⇒ 深色档观感一字不变，
+     变的只是「这一格从此有出处」。定义在 :root 一份，各主题共用（这几支不是明暗对偶色）。 */
+  --swarm-todo: #8a8f94;
+  --swarm-doing: #e0a458;
+  --swarm-done: #4caf82;
+  --swarm-blocked: #d9534f;
+  --swarm-edge: #6b7785;
+  --an-error-hover: #d83a30;               /* 红色「停止」钮的 hover 档（基色 = --an-error） */
+  --an-popover: #232325;                     /* 弹出菜单/下拉浮层表面 */
+  --an-bg-soft: rgba(255, 255, 255, 0.04);
+  --an-danger-bg: rgba(157, 54, 54, 0.18);
+  --an-danger-fg: #ff9a9a;
+  --an-success: #30d158;
+  /* 标注块（callout）那一族 7 支，逐字取自安装包 app.css 的 `.theme-dark` 调色板
+     （`--color-blue/#027aff`、`--color-cyan/#53dfdd`、`--color-green/#44cf6e`、`--color-orange/#e9973f`、
+     `--color-red/#fb464c`、`--color-purple/#a882ff`，灰那一支参照物不分主题：`--callout-quote: #9e9e9e`） */
+  --an-callout-blue: #027aff;
+  --an-callout-cyan: #53dfdd;
+  --an-callout-green: #44cf6e;
+  --an-callout-orange: #e9973f;
+  --an-callout-red: #fb464c;
+  --an-callout-purple: #a882ff;
+  --an-callout-gray: #9e9e9e;
+  --an-success-tint: rgba(52, 199, 89, 0.16);
+  --an-warning-tint: rgba(255, 159, 10, 0.16);
+  --an-text-faint: rgba(255, 255, 255, 0.45);
+  /* 浮层遮罩（详情浮窗用）：暗档 = 纯黑压深一点。
+     与下方亮档那一格成对 —— 只写一档的话，另一档的遮罩会解析不到（透明 = 遮不住），
+     而「看得见但点不动」正是这类浮层最难查的形状。 */
+  --an-mask: rgba(0, 0, 0, 0.55);
+  /* R16 清偿（2026-09-28）：下列基础名状态/强调 token 此前全仓无定义，消费处均带
+     fallback（视觉本就靠兜底值生效，这里补齐定义仅为消除悬空消费、使 R16 对账回到
+     预算内；值 = 各消费处最常见 fallback，不改观感。CLAUDE.md §2.8b） */
+  --an-danger: #ff453a;
+  --an-destructive: #ff453a;
+  --an-warning: #ff9f0a;
+  --an-accent: #4ea1e7;
+  /* 2026-10-21 配色统一：节点包那排「real / then / abort」小标签此前在 11 个文件里各写一遍 #6C5CE7。
+     单一出处；明暗两档同值（与 --an-type-* 同属不分档的共用件）。 */
+  --an-tag: #6c5ce7;
+  /* E：技能标记色（此前 Board 消费了一个全仓从未定义的 --an-skill-accent = R16 悬空消费）。     两条消费点都在 chat-dialog（时间线色块与轨迹行左边框），刻意不复用 --an-accent（那是主色蓝）也不复用接管档位色（那套跟接管人走，语义会撞）。 */
+  --an-skill-accent: #af52de;
+  --accent-light: rgba(255, 255, 255, 0.08);
+  --node-color: var(--an-muted, #8e8e93);
+  --an-node-min-h: 28px;
+  /* ── 身份图标芯片（用户 2026-11-01 第 4、5 条：「应用状态」的图标跟「节点模式」、浮窗、
+     右侧属性栏都不统一，尺寸也不按标准 —— 以应用状态那枚为准）。
+     四颗消费点（画布瓦片 / 应用态页签 / 板块身份条 / 右栏与浮窗标题）只读这一组，
+     不再各写一档：改动前实测 = 20 方（瓦片）/ 22 圆（页签）/ 18 圆（面板），字形 14 但
+     比例四处不同 —— 这正是用户驳回的那一族的根因。
+     底 = 节点类型色，字形 = 白（明暗两档同值：它不是主题色，是芯片色，与 --an-tag 同类）。 */
+  --an-node-chip-size: 22px;
+  --an-node-chip-glyph: 14px;
+  --an-node-chip-radius: 999px;
+  --an-node-chip-ink: #ffffff;
+  /* 运行进度环（用户 2026-11-01 第 4 条：「图标本来就是圆的，上面套一个环 ——
+     转一圈就是完成，0 是灰的，100% 亮主色」）。环画在芯片**外沿**，所以芯片自己
+     不改尺寸；轨道那一圈灰常驻（它就是「0%」这个读数），扫过的那段走主色。 */
+  --an-node-chip-ring-w: 2px;
+  --an-node-chip-ring-gap: 3px;
+  --an-node-chip-ring-track: color-mix(in srgb, var(--an-muted-foreground) 55%, transparent);
+  /* 画布上三类浮层的**唯一**层级表（用户 2026-11-01 第 2 条：「右键菜单被圆环遮挡住了，
+     应该是右键菜单在最上层，其次才是扇形菜单」）。以前这三档散在两个 CSS 文件里各写
+     字面量（菜单 10000 / 扇形 10001 / 浮窗 9000），谁压谁全靠谁先写 —— 菜单就输给了扇形。
+     顺序钉死：浮窗 < 扇形 < 右键菜单。 */
+  --an-z-node-page: 9000;
+  --an-z-fan: 10001;
+  --an-z-context-menu: 10050;
+  --an-leading-normal: 1.5;
+  --error-bg: rgba(255, 69, 58, 0.08);
+  /* R16 清偿（2026-10-03，）：下列 token 此前全仓无定义，消费处一律带 fallback
+     ——「同一个语义值靠兜底跑、查不到出处」就是 R16 悬空消费那一族。补齐定义 = 把
+     「靠兜底」变成「有出处」，取值一律取各消费处现用的那个 fallback，因此正常路径下
+     观感逐像素不变（CLAUDE.md §2.8b）。两处例外：`--overlay-strong` 消费处无兜底，
+     此前该声明整条被丢（win32 滚动条活动态无色），现补值即真生效 = 修一处静默失效。 */
+  --bg-muted: #1c1c1e;                            /* MarketPanel 行情条底衬 */
+  --success: #34c759;                            /* 旧裸名绿，与 --an-success 同语义（勿再新增消费） */
+  --accent-primary: #2d9089;                     /* 主色同义旧名（勿再新增消费） */
+  --an-accent-hover: rgba(255, 255, 255, 0.08);  /* 控件悬浮：强调态 */
+  --an-error-hover: #d83a30;                     /* 控件悬浮：危险态 */
+  --an-error-foreground: #ffffff;                /* 错误底上的前景字 */
+  --an-border-strong: #3a3a3a;                   /* 悬浮/聚焦描边（比 --an-border 重一档） */
+  /* hover / focus 两档**专用描边色**（参照物 --background-modifier-border-hover = --color-base-35、
+     --background-modifier-border-focus = --color-base-40，app.css:2830-2831 + 调色板 2940-2941）。
+     为什么单独一档：他那边"边框色"分三种用途 —— 常态线、悬停线、聚焦线，深浅是递进的；
+     我们此前三处都涂 --an-border 同一枚中性档，导致 hover/focus 那一圈几乎看不见
+     （白板色板圆点、文档阅读属性行的行环都是这条）。缺档就注册进规范件，不在板块里各抄一份。 */
+  --an-border-hover: #3f3f3f;
+  --an-border-focus: #555555;
+  --an-surface-2: var(--an-card, #18181a);       /* 次级表面（比 --an-card 高一层，这里取同值） */
+  --warning-text: #e6a23c;                       /* 警告文案色（与 --an-warning 分档：这是字色） */
+  --overlay-strong: rgba(255, 255, 255, 0.28);   /* 滚动条活动态（win32 壳层） */
+  --sidebar-bg: var(--bg, #111113);              /* 浮动侧栏底衬，随主题 --bg */
+  /* swarm 状态族：群任务看板（GroupMessagesView）四态 + 连线，唯一消费方在那一处 */
+  --swarm-todo: #8a8f94;
+  --swarm-doing: #e0a458;
+  --swarm-done: #4caf82;
+  --swarm-blocked: #d9534f;
+  --swarm-edge: #6b7785;
+  /* ── 接管分色（用户 2026-09-28：「颜色区分按接管人来区分」）──────────────────
+     6 档 ×（fg 描边/字 + bg tint）双主题各定义一次 —— 唯一消费方 = TakeoverBadge 与对话头横幅，
+     它们只引 token 不写魔数。档位**跟接管人走**、在服务端一次算清
+     （runtime/multi-agent/takeover.ts 的 assignTakeoverTones：同一接管人麾下多位助手同色，
+     不同接管人之间线性探测避碰不撞档）⇒ 同一位助手在全仓 9 个身份面同色。 */
+  --an-tone-1-fg: #4fd1c5;  /* 青（主色家族） */
+  --an-tone-1-bg: rgba(45, 144, 137, 0.22);
+  --an-tone-2-fg: #7cb8ff;  /* 蓝 */
+  --an-tone-2-bg: rgba(64, 120, 220, 0.22);
+  --an-tone-3-fg: #c39bff;  /* 紫 */
+  --an-tone-3-bg: rgba(140, 90, 220, 0.22);
+  --an-tone-4-fg: #f3c069;  /* 琥珀 */
+  --an-tone-4-bg: rgba(200, 140, 40, 0.22);
+  --an-tone-5-fg: #7fd88f;  /* 绿 */
+  --an-tone-5-bg: rgba(52, 160, 80, 0.22);
+  /* 第 6 档原本是**危险档那一支红**（#ff9a9a == --an-danger-fg）。用户 2026-09-30 指着它问
+     「那个红色错误是什么东西」—— 在这个应用里红色唯一该说的意思是错误，而接管不是错误。
+     所以换成玫红：与其余五档仍然互相分得开，但不再借用错误色。（刻意保留 6 档容量，
+     不把「去掉一种颜色」做成「少一个接管人位」。） */
+  --an-tone-6-fg: #ff9ecb;  /* 玫红 */
+  --an-tone-6-bg: rgba(200, 80, 150, 0.20);
+
+  /* ─── 目标 / 计划 那一族的两枚色（现读本机 Qoder CN 0.4.11 的 app.asar）────────
+   * 参照物的类名是 bg-pink-bg / text-pink 与 bg-sage-bg / text-sage，取值抄他暗档：
+   * --q217606 #f472b6 / --q6eaa22 #3a1d2c / --q46803f #8fc9ae / --q298e6f #1c2e25。
+   * 这四枚只给「输入框那两枚模式胶囊」和「对话底部那条目标条」用，别处要色请走 tone 六档。 */
+  --an-goal-fg: #f472b6;
+  --an-goal-bg: #3a1d2c;
+  /* 目标条那一格的底 = 参照物的 color-mix(pink-bg 55%, bg-container #0e0e0e)，当场算出来收成一枚 token */
+  --an-goal-bar-bg: #26161e;
+  --an-plan-fg: #8fc9ae;
+  --an-plan-bg: #1c2e25;
+  /* 参照物那一族「快捷键徽标」的色（app.asar @80017244 暗档现读：
+     `--info-bg: hsl(215,100%,6%)` / `--info-text: hsl(216,87%,65%)`，
+     ＋菜单里「计划」那一行右侧那枚 `Shift+Tab` 用的就是它） */
+  --an-info-fg: #5896f3;
+  --an-info-bg: #000d1f;
+
+  /* ─── 白板（.canvas）那六枚上色档 —— jsoncanvas 的 color:"1".."6" 走这里 ─────────
+   * 参照物的律（现读本机 obsidian.asar 的 app.css）：`--canvas-color-N` 等于 `--color-<hue>`，
+   * 也就是红/橙/黄/绿/青/紫六档；卡片上色再由他那条 `.mod-canvas-color-N` 把 `--canvas-color`
+   * 指到对应的那一枚。⚠ 这一段注释里**不许出现成对的大括号**：design-token-audit ⑨ 用一层扁平正则切这个文件，
+   * 注释里写出那对括号会把 `:root` 那一块切断，三条用例当场变成「取不到暗档」（本笔实测踩过两次）。
+   * 这一档此前**全仓只有消费、没有定义**（色板那六枚方块与上色卡/线在屏上都是解析不到色的），
+   * 所以这两块是补齐，不是新设计。值取参照物自己那两档（暗档 = 他 theme-dark 那一支，亮档 = theme-light 那一支）。 */
+  --canvas-color-1: #fb464c;  /* red */
+  --canvas-color-2: #e9973f;  /* orange */
+  --canvas-color-3: #e0de71;  /* yellow */
+  --canvas-color-4: #44cf6e;  /* green */
+  --canvas-color-5: #53dfdd;  /* cyan */
+  --canvas-color-6: #a882ff;  /* purple */
+  /* 上色卡片/组标题那种"底色是饱和色"的字色（参照物 `--text-on-accent: white` /
+     `--text-on-accent-inverted: black` —— 他那边两档都是**定值不翻面**，因为底色恒饱和）。 */
+  --an-text-on-accent: #ffffff;
+  --an-text-on-accent-inverted: #000000;
+
+  /* ─── 暗档对偶补全（2026-10-07，用户实拍「节点模式为什么是白色的？暗色调怎么会出现白色背景」）───
+   * 病灶不是某一条规则写错，是**这一整块只补了一个方向**：下面亮色档那一段有 119 支 token，
+   * 而暗档 :root 只有其中 90 支 —— 缺的那些在暗色下解析不到，每个消费点只能靠自己写的兜底字面量跑，
+   * 而那些兜底**多数是照亮档写的**。画布就是最响的一起：alpha-styles.css:184
+   * `background-color: var(--an-background, #f2f2f7)`，而 `--an-background` 此前只有亮档定义了
+   * （styles:221 与 alpha-theme.css:290 都在亮调块里）⇒ 暗色下画布被兜底刷成浅灰，
+   * 节点、文字、边框全按暗档走，就成了他截图里"白底浮着一堆黑卡"。
+   *
+   * 补法沿用 / 那两条同一族的口径：**值取各消费处现用兜底里暗档正确的那一个**，
+   * 所以正常路径下观感逐像素不变，变的只是"这一格从此有出处"；三处例外单独写明
+   * （兜底彼此不一致时选暗档该用的那个，另两处会随之变深 —— 那是把"看得见但说不清"的账收平）。
+   * 另有 5 个消费点写的是**裸 var(--x)**（没有兜底）：那条声明在暗色下整条被丢，
+   * 补上定义即真生效 —— 与 --overlay-strong 那一次同形。
+   *
+   * 零消费的那 9 支（--an-page-border / --an-line-* / --an-port-ring / --an-swatch-ring /
+   * --an-code-line-num / --an-shadow-node-hover / --an-shadow-text / --an-overlay /
+   * --base-background / --comfy-input 的亮档那份）刻意不跟着补：没人读的东西再配一档对偶
+   * 只是把悬空面扩大一倍。它们由下面那条"对称锁"按消费点数自动豁免。
+   * 锁名：design-token-audit ⑨「明暗两档的 token 集必须对称（有消费者就不许只写一档）」。 */
+  --an-background: #0a0a0b;               /* 画布/应用基底：= .node-editor-shell 暗档自己那份 --bg，也是 theme.ts 给 bolt-dark 声明的底色 */
+  --an-grid-dot: rgba(255, 255, 255, 0.035);    /* 点阵要跟着底色翻面：亮档是黑点，暗档用黑点就是"画布没有点阵"。0.035 是他实拍第二轮点的「浅一点」—— 暗底上白点比亮底上黑点显眼得多，同一档数值不等于同一档观感 */
+  --an-grid-dot-soft: rgba(255, 255, 255, 0.025);
+  --an-input-foreground: #f5f5f7;         /* 输入框上的字（亮档 #1d1d1f 的反面）*/
+  --an-muted: #8e8e93;                    /* 46 处兜底用的就是这个数，此前全仓无定义 */
+  --an-divider: rgba(255, 255, 255, 0.06);
+  --an-error: #ff453a;                    /* 23 处兜底同值；--an-danger 那支早就有出处，这一支只是补齐 */
+  --an-error-tint: rgba(255, 69, 58, 0.12);
+  --an-error-border: rgba(179, 38, 30, 0.35);   /* R116 悬空清偿：SettingsPetPanel ghost 按钮描边，消费处兜底原值补齐 ⇒ 观感逐像素不变 */
+  --an-text-dim: rgba(255, 255, 255, 0.10);
+  --an-text-soft: rgba(255, 255, 255, 0.6);
+  --an-line-active: rgba(255, 255, 255, 0.35);   /* 连线激活态：亮档那份是黑 0.35，暗档翻成白 0.35（同一条锁扫出来的最后一支）*/
+  --an-code-bg: #1a1a1c;
+  --an-code-lines-bg: rgba(255, 255, 255, 0.03);
+  /* 阴影三支：各处兜底在 0.05 / 0.12 / 0.28 / 0.35 / 0.45 / 0.5 之间漂。暗档取"压得深"的那一档
+     （黑阴影在黑底上 0.05 等于没有），代价是原本写 0.05/0.12 兜底的几处会稍微变实 —— 这是明说的变化。 */
+  --an-shadow-card: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --an-shadow-node: 0 8px 30px rgba(0, 0, 0, 0.5);
+  --an-shadow-float: 0 12px 32px rgba(0, 0, 0, 0.35);
+
+  /* 字体族 / 字号阶梯 / 打包字重档 —— 唯一真相源已收拢到 ./typography.css
+     (2026-09-23; 本文件只留颜色与表面 token) */
+}
+
+/* ─── 亮色对偶 (ui-06: 对齐 .design_projects/alpha-node-ui-redesign/colors_and_type.css `.light` 块) ───
+ * 用户 2026-09-08 拍板: 视觉 Token 主参考 = --an-* 双主题 (暗色默认 + light 切换)。
+ * 驱动: SettingsModal applyNamedTheme → documentElement[data-theme="light"]。
+ * 覆盖应用外壳(非 .node-editor-shell)及所有全局 --an-* 消费方的浅色映射,
+ * 闭合用户问题 4「配色浅深模式不统一」。节点编辑器作用域的浅色覆盖在 node-editor/alpha-design-tokens.css (更高特异性, 不冲突)。 */
+/* ui-43 修复 (用户 2026-09-13「黑底黑字」): 应用态主题 id 来自 theme.ts (warm-paper 等
+   9 个亮调 id), 原亮调块只匹配 light → 其余亮调主题下设置弹窗/各面板吃 :root 暗值 → 黑底黑字。
+   选择器显式列举全部亮调 id (theme.ts dark:false 为真相源); 暗调 id 走 :root 默认。 */
+[data-theme="light"],
+[data-theme="paper"],
+[data-theme="warm-paper"],
+[data-theme="new-warm-paper"],
+[data-theme="high-contrast"],
+[data-theme="grass-aroma"],
+[data-theme="contemplation"],
+[data-theme="absolutely"],
+[data-theme="delve"],
+[data-theme="deep-think"],
+[data-theme="coral"] {
+  --an-background: #f2f2f7;
+  --an-foreground: #1d1d1f;
+  --an-card: #ffffff;
+  --an-card-foreground: #1d1d1f;
+  --an-header: #ffffff;
+  --an-header-foreground: #1d1d1f;
+  --an-input: #f2f2f7;
+  --an-input-foreground: #1d1d1f;
+  --an-input-border: rgba(0, 0, 0, 0.08);
+  --an-muted: #6e6e73;
+  --an-muted-foreground: #8e8e93;
+  /* 关系图谱的点色（亮档对偶；与 :root 那条同一出处：Obsidian --text-muted / --text-faint） */
+  --an-graph-node: #5c5c5c;
+  --an-graph-node-unresolved: #ababab;
+  --an-border: rgba(0, 0, 0, 0.10);
+  /* hover / focus 两档描边的**亮档**对偶，值取参照物 theme-light 那一支的 --color-base-35 / -40。
+     上面 :root 有定义、这一档没有 = 亮主题下这两圈直接解析不到（对称锁会点名）。 */
+  --an-border-hover: #d4d4d4;
+  --an-border-focus: #bdbdbd;
+  --an-page-border: rgba(0, 0, 0, 0.10);
+  --an-divider: rgba(0, 0, 0, 0.06);
+  /* 文内查找那两枚底色的**亮档**对偶（参照物 `&light .cm-searchMatch = #ffff0054`、
+     `.cm-searchMatch-selected = #ff6a0054`，@2647342）。缺这一支的话亮主题下高亮是青/品红，
+     在白底上几乎看不清 —— 而他那侧本来就是分两档写的。 */
+  --an-search-match: rgba(255, 255, 0, 0.33);
+  --an-search-match-selected: rgba(255, 106, 0, 0.33);
+  --an-success: #34c759;
+  /* 标注块（callout）那一族 7 支的**亮档**对偶，逐字取自安装包 app.css 的 `.theme-light` 调色板
+     （蓝 #086ddd / 青 #00bfbc / 绿 #08b94e / 橙 #ec7500 / 红 #e93147 / 紫 #7852ee / 灰同暗档）。
+     两档都要有：只写一档就是「切到另一档主题，标注块整片没颜色」（消费处见 chat-markdown.css 那一族规则）。 */
+  --an-callout-blue: #086ddd;
+  --an-callout-cyan: #00bfbc;
+  --an-callout-green: #08b94e;
+  --an-callout-orange: #ec7500;
+  --an-callout-red: #e93147;
+  --an-callout-purple: #7852ee;
+  --an-callout-gray: #9e9e9e;
+  --an-error: #ff453a;
+  --an-error-border: rgba(179, 38, 30, 0.35);   /* R116：与暗档同值（描边色不分主题） */
+  --an-primary-tint: rgba(45, 144, 137, 0.10);
+  /* 分栏拖拽条：浅底上同一条薄荷线（暗档 #00bf97 在白底偏飘，压深一档） */
+  --an-split-line: #0d9a7d;
+  --an-split-line-fade: linear-gradient(
+    to bottom,
+    transparent 0%,
+    var(--an-split-line) 50%,
+    transparent 100%
+  );
+  /* 未保存改动指示：白底上同一档琥珀，压深一档（暗档 #d97706 在白底偏飘） */
+  --an-dirty: #b45309;
+  /* 顶栏底色在基档已声明为 var(--an-card)：本段把 --an-card 改成白，顶栏自动跟成白，不必重写 */
+  --an-success-tint: rgba(52, 199, 89, 0.12);
+  --an-error-tint: rgba(255, 69, 58, 0.12);
+  --an-grid-dot: rgba(0, 0, 0, 0.05);
+  --an-grid-dot-soft: rgba(0, 0, 0, 0.04);
+  --an-line-faint: rgba(0, 0, 0, 0.10);
+  --an-line-soft: rgba(0, 0, 0, 0.10);
+  --an-line-hover: rgba(0, 0, 0, 0.30);
+  --an-line-active: rgba(0, 0, 0, 0.35);
+  --an-line-divider: rgba(0, 0, 0, 0.05);
+  --an-text-dim: rgba(0, 0, 0, 0.10);
+  --an-text-faint: rgba(0, 0, 0, 0.45);
+  --an-text-soft: rgba(0, 0, 0, 0.6);
+  --an-port-ring: rgba(0, 0, 0, 0.10);
+  --an-swatch-ring: rgba(0, 0, 0, 0.10);
+  --an-code-bg: #f2f2f7;
+  --an-code-lines-bg: #f2f2f7;
+  --an-code-line-num: #8e8e93;
+  --an-shadow-card: 0 2px 8px rgba(0, 0, 0, 0.05);
+  --an-shadow-node: 0 2px 8px rgba(0, 0, 0, 0.12);
+  --an-shadow-node-hover: 0 4px 14px rgba(0, 0, 0, 0.15);
+  --an-shadow-float: 0 12px 32px rgba(0, 0, 0, 0.12);
+  --an-shadow-text: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --an-overlay: rgba(0, 0, 0, 0.45);
+
+  /* ── 浅色对偶补全 (唯一源): 应用态/设置对话框/浮层用的文字与表面 token ──
+     此前这些 only 在 alpha-theme.css 暗色 :root 定义, 浅色档漏配 →
+     浅色下白底白字 / 黑字黑底 (用户 2026-09-12 问题 1/2)。统一在此补全后全局生效。 */
+  --bg: #f2f2f7;
+  --bg-color: #f2f2f7;
+  --base-background: #f2f2f7;
+  --text: #1d1d1f;
+  --text-muted: #8e8e93;
+  --descrip-text: #8e8e93;
+  --card: #ffffff;
+  --comfy-menu-bg: #ffffff;
+  --comfy-menu-secondary-bg: #f2f2f7;
+  --comfy-input-bg: #f2f2f7;
+  --comfy-input: #1d1d1f;
+  --input-bg: #f2f2f7;
+  --input-text: #1d1d1f;
+  --border-color: rgba(0, 0, 0, 0.10);
+  --border-subtle: rgba(0, 0, 0, 0.06);
+  --content-bg: rgba(0, 0, 0, 0.02);
+  --content-hover-bg: rgba(0, 0, 0, 0.05);
+  --header-bg: #ffffff;
+  --hover: rgba(0, 0, 0, 0.05);
+  --border: rgba(0, 0, 0, 0.10);
+  --bg-card: #ffffff;
+  --interface-panel-bg: #ffffff;
+  --bg-subtle: #f2f2f7;
+  --overlay-light: rgba(0, 0, 0, 0.05);
+
+  /* 新增 an-* 的浅色对偶 */
+  --an-surface: rgba(0, 0, 0, 0.02);
+  --an-muted-foreground: #8e8e93;
+  --an-card-foreground: #1d1d1f;
+  --an-primary-foreground: #ffffff;
+  --an-input-border: rgba(0, 0, 0, 0.08);
+  --an-hover: rgba(0, 0, 0, 0.05);
+  /* 亮档那一枚：参照物 obsidian.asar 的 `.theme-light` 侧是黑墨 @0.9（暗档那支在上方 :root） */
+  --an-select-arrow: url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23000%27 opacity=%270.9%27 stroke-width=%272%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27 %3E%3Cpath d=%27m7 15 5 5 5-5%27/%3E%3Cpath d=%27m7 9 5-5 5 5%27/%3E%3C/svg%3E");
+  --an-skill-accent: #7d3fa8;
+  --an-popover: #ffffff;
+  --an-bg-soft: rgba(0, 0, 0, 0.03);
+  /* 亮档对偶：墨色半透明，不用纯黑（浅底上纯黑遮罩会把面板边缘切出一圈硬边） */
+  --an-mask: rgba(29, 29, 31, 0.32);
+  --an-danger-bg: rgba(255, 69, 58, 0.08);
+  --an-danger-fg: #b3261e;
+  --an-warning-tint: rgba(255, 159, 10, 0.14);
+  /* 蓝图/警告的浅档实色对偶（暗档在上方 :root；口径与那处注释同）。 */
+  --an-type-blueprint-soft: #e4f2f0;
+  --an-type-blueprint-line: #9ecfca;
+  --an-type-blueprint-ink: #1c6a65;
+  --an-warning-soft: #fdf0d9;
+  --an-warning-line: #e0a44a;
+  --an-warning-ink: #8a5a12;
+  /* 接管分色的浅色对偶（暗档在上方 :root；档位语义见那处注释） */
+  --an-tone-1-fg: #14776f;
+  --an-tone-1-bg: rgba(45, 144, 137, 0.12);
+  --an-tone-2-fg: #1c58c0;
+  --an-tone-2-bg: rgba(41, 98, 214, 0.10);
+  --an-tone-3-fg: #6b3fc4;
+  --an-tone-3-bg: rgba(120, 70, 200, 0.10);
+  --an-tone-4-fg: #8f5c07;
+  --an-tone-4-bg: rgba(200, 140, 40, 0.14);
+  --an-tone-5-fg: #1c7a35;
+  --an-tone-5-bg: rgba(52, 160, 80, 0.12);
+  /* 同一条理由的浅色对偶：第 6 档不再等于 --an-danger-fg（#b3261e），改玫红 */
+  --an-tone-6-fg: #a32d6e;
+  --an-tone-6-bg: rgba(200, 80, 150, 0.10);
+  /* 亮档对偶（同一段参照物的 light 那一支）：--q217606 #da5597 / --q6eaa22 #f5e4f2 /
+     --q46803f #7cb196 / --q298e6f #f0f3f2 */
+  --an-goal-fg: #da5597;
+  --an-goal-bg: #f5e4f2;
+  /* 亮档同一条 mix：pink-bg #f5e4f2 55% + bg-container #fff */
+  --an-goal-bar-bg: #faf0f8;
+  --an-plan-fg: #7cb196;
+  --an-plan-bg: #f0f3f2;
+  /* 亮档对偶（参照物 @80016335：`--info-bg: hsl(208,100%,97%)` / `--info-text: hsl(210,92%,45%)`） */
+  --an-info-fg: #0973dc;
+  --an-info-bg: #f0f8ff;
+  /* 白板六枚上色档的亮档对偶（暗档在上面 :root；取值 = 参照物 theme-light 那一支） */
+  --canvas-color-1: #e93147;
+  --canvas-color-2: #ec7500;
+  --canvas-color-3: #e0ac00;
+  --canvas-color-4: #08b94e;
+  --canvas-color-5: #00bfbc;
+  --canvas-color-6: #7852ee;
+  --an-text-on-accent: #ffffff;
+  --an-text-on-accent-inverted: #000000;
+}
+
+/* ─── 接管分色：档位 → 局部别名（--tk-fg / --tk-bg）的**唯一映射处** ─────────────
+   用户 2026-09-28「多个 agent 接管后用不同颜色区分」：TakeoverBadge（9 个身份面）与单聊
+   对话头横幅共用这一处映射，两边都不许再各写 6 条规则（§0 硬规则 2）。
+   消费方写法 = `var(--tk-fg)` **不带兜底**：档位恒由服务端给出（1..TAKEOVER_TONES），
+   写兜底反而会与上面某一档的真值不等而记进 R16 漂移账。 */
+[data-tk-tone="1"] { --tk-fg: var(--an-tone-1-fg); --tk-bg: var(--an-tone-1-bg); }
+[data-tk-tone="2"] { --tk-fg: var(--an-tone-2-fg); --tk-bg: var(--an-tone-2-bg); }
+[data-tk-tone="3"] { --tk-fg: var(--an-tone-3-fg); --tk-bg: var(--an-tone-3-bg); }
+[data-tk-tone="4"] { --tk-fg: var(--an-tone-4-fg); --tk-bg: var(--an-tone-4-bg); }
+[data-tk-tone="5"] { --tk-fg: var(--an-tone-5-fg); --tk-bg: var(--an-tone-5-bg); }
+[data-tk-tone="6"] { --tk-fg: var(--an-tone-6-fg); --tk-bg: var(--an-tone-6-bg); }
+
+/* ─── J9: 全局滚动条样式 (暗色) ─── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+}
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.28); background-clip: content-box; }
+
+/* ─── J9b: 全局滚动条浅色对偶 (nodes-66 外观补齐) ───
+ * J9 写死白系半透明, 亮调主题下过重。属性选择器 (0,1,0) 稳过 J9 的 (0,0,0)；
+ * 亮调 id 清单与上方浅色 token 块同源 (theme.ts dark:false 为真相源)。 */
+[data-theme="light"] *,
+[data-theme="paper"] *,
+[data-theme="warm-paper"] *,
+[data-theme="new-warm-paper"] *,
+[data-theme="high-contrast"] *,
+[data-theme="grass-aroma"] *,
+[data-theme="contemplation"] *,
+[data-theme="absolutely"] *,
+[data-theme="delve"] *,
+[data-theme="deep-think"] *,
+[data-theme="coral"] * {
+  scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
+}
+[data-theme="light"] *::-webkit-scrollbar-thumb,
+[data-theme="paper"] *::-webkit-scrollbar-thumb,
+[data-theme="warm-paper"] *::-webkit-scrollbar-thumb,
+[data-theme="new-warm-paper"] *::-webkit-scrollbar-thumb,
+[data-theme="high-contrast"] *::-webkit-scrollbar-thumb,
+[data-theme="grass-aroma"] *::-webkit-scrollbar-thumb,
+[data-theme="contemplation"] *::-webkit-scrollbar-thumb,
+[data-theme="absolutely"] *::-webkit-scrollbar-thumb,
+[data-theme="delve"] *::-webkit-scrollbar-thumb,
+[data-theme="deep-think"] *::-webkit-scrollbar-thumb,
+[data-theme="coral"] *::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.16);
+  background-clip: content-box;
+}
+[data-theme="light"] *::-webkit-scrollbar-thumb:hover,
+[data-theme="paper"] *::-webkit-scrollbar-thumb:hover,
+[data-theme="warm-paper"] *::-webkit-scrollbar-thumb:hover,
+[data-theme="new-warm-paper"] *::-webkit-scrollbar-thumb:hover,
+[data-theme="high-contrast"] *::-webkit-scrollbar-thumb:hover,
+[data-theme="grass-aroma"] *::-webkit-scrollbar-thumb:hover,
+[data-theme="contemplation"] *::-webkit-scrollbar-thumb:hover,
+[data-theme="absolutely"] *::-webkit-scrollbar-thumb:hover,
+[data-theme="delve"] *::-webkit-scrollbar-thumb:hover,
+[data-theme="deep-think"] *::-webkit-scrollbar-thumb:hover,
+[data-theme="coral"] *::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.28);
+  background-clip: content-box;
+}

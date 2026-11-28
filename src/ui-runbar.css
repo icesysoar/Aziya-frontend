@@ -1,0 +1,157 @@
+/* ============================================================================
+   runbar.css — W1-③ 画布运行入口（RunButton 挂载后的样式）
+   ============================================================================
+   背景：RunButton 此前只 import 未挂载，全仓也没有它的样式（挂上去会是一排裸按钮）。
+   这里补齐最小可用样式：吸附态跟在画布顶栏右侧，浮动态保持 fixed 拖拽；
+   `__why` 是禁用原因的可读落点（不是 title 悬停才看得到）。
+   ============================================================================ */
+
+.alpha-workspace-header__right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.alpha-runbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--an-foreground);
+  font-size: 12px;
+  line-height: 1;
+  max-width: 100%;
+}
+.alpha-runbar--floating {
+  padding: 5px 8px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .28);
+}
+
+/* 撕扯柄：只在浮动态有意义，吸附态给一点低存在感 */
+.alpha-runbar__grip {
+  display: grid;
+  grid-template-columns: repeat(2, 3px);
+  grid-template-rows: repeat(3, 3px);
+  gap: 2px;
+  padding: 2px;
+  cursor: grab;
+  opacity: .45;
+}
+.alpha-runbar__grip:hover { opacity: .9; }
+.alpha-runbar__grip--dragging { cursor: grabbing; opacity: 1; }
+.alpha-runbar__grip-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.alpha-runbar__batch-badge {
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--an-accent) 45%, transparent);
+  border-radius: 999px;
+  color: var(--an-accent);
+  font-size: 11px;
+}
+
+.alpha-runbar__group { position: relative; display: inline-flex; }
+.alpha-runbar__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px 0 0 6px;
+  background: #2d9089;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.alpha-runbar__btn:hover:not(:disabled) { background: #34a49c; }
+.alpha-runbar__btn:disabled { opacity: .55; cursor: not-allowed; }
+.alpha-runbar__btn--step { background: var(--card); border-color: var(--border); color: inherit; border-radius: 6px; }
+.alpha-runbar__btn--continue { background: #2d9089; color: #fff; border-radius: 6px; }
+.alpha-runbar__icon { display: inline-flex; }
+.alpha-runbar__label { white-space: nowrap; }
+.alpha-runbar__dropdown {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 5px 5px 4px;
+  border: 1px solid transparent;
+  border-left: 1px solid rgba(255, 255, 255, .22);
+  border-radius: 0 6px 6px 0;
+  background: #2d9089;
+  color: #fff;
+  cursor: pointer;
+}
+.alpha-runbar__dropdown:hover { background: #34a49c; }
+
+.alpha-runbar__menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 168px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .3);
+}
+.alpha-runbar__menu-item {
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.alpha-runbar__menu-item:hover,
+.alpha-runbar__menu-item--active { background: color-mix(in srgb, var(--an-accent) 14%, transparent); }
+.alpha-runbar__menu-label { display: block; font-size: 12px; }
+.alpha-runbar__menu-desc { display: block; margin-top: 2px; font-size: 10.5px; color: var(--an-muted-foreground); }
+
+.alpha-runbar__cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid color-mix(in srgb, #c0392b 45%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, #c0392b 14%, transparent);
+  color: #e0645a;
+  cursor: pointer;
+}
+.alpha-runbar__cancel:hover { background: color-mix(in srgb, #c0392b 24%, transparent); }
+
+.alpha-runbar__queue {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--an-muted-foreground, #8e8e93);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.alpha-runbar__queue:hover { color: inherit; border-color: color-mix(in srgb, currentColor 35%, transparent); }
+
+/* 禁用原因：吸附态下跟在按钮后面；够宽就一行，不够就换行，不靠 title */
+.alpha-runbar__why {
+  max-width: 300px;
+  color: var(--an-muted-foreground);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.alpha-runbar__overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: transparent;
+}

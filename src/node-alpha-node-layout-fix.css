@@ -1,0 +1,3022 @@
+/*
+ * alpha-node-layout-fix.css
+ * ============================================================================
+ * 节点布局精确对齐设计稿修复层 (v2)
+ *
+ * 目标文件: type-encoding.html (展开) + collapsed-form.html (收起)
+ * 加载顺序: alpha-styles.css 之后，main.ts 全局加载（已取代原 flow-styles.css 死文件）
+ * 作用域: .node-editor-shell (不污染全局)
+ *
+ * 修复清单:
+ *   F1. 多行 textarea 溢出 34px 行高 → 行自适应高度
+ *   F2. label 宽度不统一 → 全部 62px 固定宽
+ *   F3. textarea 样式对齐设计稿 .node-textarea
+ *   F4. 收起形式 150x36 胶囊完善（**已废止** → ui-57 Houdini 板式，见文末）
+ *   F5. widget 控件垂直居中
+ *   F6. 端口定位微调（**已废止** → ui-57 Houdini 端口/悬停提示，见文末）
+ *
+ * ui-57（2026-09-16）Houdini 板式外观 = 本文件**末节**，是本文件里
+ * 「节点板体 / 端口 / 端口悬停提示 / 连线线型」的唯一现行真相源；
+ * 其上所有与之冲突的旧规则均已就地标注「已废止」。
+ *
+ * ⚠️ 回归修复（2026-09-16 同日，接用户「改了后聊天界面没法用了」）：
+ *   末节首版有三条规则在**折叠节点**上造成回归，已就地修正（规则处均有注释）：
+ *   ① 板体 width:max-content → 名称 absolute 后板体塌成 64px ⇒ 改弹性宽度 auto
+ *   ② 名称 position:absolute「板外右侧」→ 相邻节点名称互相压叠 ⇒ 收回板内 flex
+ *   ③ 板高 26px + overflow:visible 而 body 无隐藏规则 ⇒ 内容溢出板外 ⇒ 显式隐藏
+ *   另修 handle::before 外扩命中区抢指针事件（加 pointer-events:none）。
+ *   改动只影响折叠态（--compact / --collapsed），展开态与聊天视图不受影响。
+ */
+
+/* ═══════════════════════════════════════════════════
+   F1. 多行 widget 行自适应高度 (核心修复)
+   设计稿: textarea/code 区域在 body 内自然展开,
+   不应被 34px 固定行高裁剪.
+   ═══════════════════════════════════════════════════ */
+
+.node-editor-shell .alpha-node__row--widget:has(.alpha-widget--textarea),
+.node-editor-shell .alpha-node__row--widget:has(textarea) {
+  height: auto;
+  min-height: var(--an-node-row-h, 34px);
+  align-items: flex-start;      /* 顶部对齐 (textarea 左上角对齐 label) */
+  padding-top: 2px;             /* 微调让 textarea 与 label 视觉 baseline 对齐 */
+}
+
+/* widget 容器在有 textarea 时也自适应 */
+.node-editor-shell .alpha-node__widget:has(.alpha-widget--textarea),
+.node-editor-shell .alpha-node__widget:has(textarea) {
+  align-items: flex-start;
+  height: auto;
+  min-height: var(--an-widget-h, 28px);
+}
+
+/* ═══════════════════════════════════════════════════
+   F1b. 多行文本框随节点体撑满（2026-10-26，用户实拍：节点拖大后 prompt 框不跟）
+   ═══════════════════════════════════════════════════
+   原版口径（ComfyUI 最常用的提示词节点 CLIPTextEncode / TextEncodeQwenImageEditPlus）：
+   文本框高度 = 节点体剩余高度 —— 拖大节点框跟着长。此前 F1 的行/容器恒 height:auto
+   （抱内容），节点拖高后多出来的全是空白，用户只能手托 textarea。
+   判据：
+   · 行链逐级放行 flex（inputs → row → widget 容器），textarea 自己 flex 撑满；
+   · 节点是内容高（没拖过）时容器没有可分配富余 ⇒ 框保持 rows 高，行为不变；
+   · 只挂 :has(.alpha-widget--textarea)，其他控件行不受影响。
+   ⚠ 皮肤锁（widget-skin ②）禁把 `.alpha-widget--textarea {` 抄进本文件 ——
+     这里全部走 :has() 前缀选择器，框自身的尺寸/把手仍只在皮肤那一处。 */
+.node-editor-shell .alpha-node__inputs {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.node-editor-shell .alpha-node__row--widget:has(.alpha-widget--textarea) {
+  flex: 1 1 auto;
+  min-height: 60px;
+  align-items: stretch;         /* 覆盖 F1 的 flex-start：容器要吃满行高，框才有的撑 */
+}
+.node-editor-shell .alpha-node__widget:has(.alpha-widget--textarea) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* textarea 本体接 flex 撑满 —— 按标签名选（皮肤锁②禁本文件出现裸 .alpha-widget--textarea
+   选择器；组件根就是 <textarea class="alpha-widget--textarea">，同一颗，一个意思） */
+.node-editor-shell .alpha-node__widget:has(.alpha-widget--textarea) > textarea {
+  flex: 1 1 auto;
+}
+
+/* ═══════════════════════════════════════════════════
+   F2. label 宽度统一 62px (设计稿 .node-row__name)
+   ═══════════════════════════════════════════════════ */
+
+/* 行内 label (非 widget 内): 纯端口标签也用 62px */
+.node-editor-shell .alpha-node__row--input .alpha-node__label {
+  width: 62px;
+  min-width: 62px;
+  max-width: 62px;
+  flex: none;                    /* 覆盖默认 flex:1 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* widget 内的 label 保持 62px (已有但强化) */
+.node-editor-shell .alpha-node__widget > .alpha-node__label {
+  width: 62px;
+  min-width: 62px;
+  max-width: 62px;
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* value 行 label 也统一 */
+.node-editor-shell .alpha-node__row--value .alpha-node__label {
+  width: 62px;
+  min-width: 62px;
+  max-width: 62px;
+  flex: none;
+}
+
+/* ═══════════════════════════════════════════════════
+   F3 / AB.2.2（textarea 皮肤 + widget 气泡化变体）—— 已迁出本文件（）
+   控件皮肤唯一真相源 = alpha-node-widget-skin.css。这里原有 15 条 !important 的
+   textarea 规则挂在 .node-editor-shell 作用域下（应用形态卡片里取不到，两个消费方
+   各自手 patch 过），而气泡变体 .alpha-widget--bubble 全仓零生产者 —— 两条一并退役。
+   「皮肤只此一份」由 src/tests/unit/widget-skin.test.ts 与门禁 R12 的
+   verifyWidgetSkinContract 钉住：抄回来 = 当场红。
+   ═══════════════════════════════════════════════════ */
+
+/* ═══════════════════════════════════════════════════
+   F4. 收起形式（150×36 胶囊）已废止 —— ui-57（2026-09-16）
+   现行收起态 = Houdini 板式（26px 扁平板 + 板外右侧名称），
+   规则见文末「ui-57 Houdini 板式外观」一节。此处不再重复定义。
+   ═══════════════════════════════════════════════════ */
+
+/* ═══════════════════════════════════════════════════
+   F5（widget 控件尺寸严格化）—— 已迁出本文件（）
+   原本这里是 .alpha-widget / .an-select / .an-slider / .an-toggle 的 height !important
+   三件套，其中挑着 `-block` 后缀少写的那一条（.an-slider）选的类名从来不存在 ——
+   组件吐的是 .an-slider-block（widgets.ts:377），所以那条规则自写下那天起一次没命中过。
+   尺寸与皮肤现在都归 alpha-node-widget-skin.css（只按控件类名命中，不按宿主作用域）。
+   ═══════════════════════════════════════════════════ */
+
+/* ═══════════════════════════════════════════════════
+   F6. 端口「输入隐藏/输出常显」与 connected ring 已废止 —— ui-57（2026-09-16）
+   对齐 Houdini：所有端口常显（未连线的降透明度），端口为骑压在上下边缘的小圆点，
+   悬停高亮 + 悬停才显示名称提示。规则见文末「ui-57 Houdini 板式外观」一节。
+   ═══════════════════════════════════════════════════ */
+/* nodes-14 V2: 参数提升端口 (壳输入由内部 widget 暴露) — 菱形 + 青色描边, 区别于普通端口 */
+.node-editor-shell .alpha-node__handle--promoted {
+  width: 12px !important;
+  height: 12px !important;
+  border-radius: 2px !important;
+  transform: rotate(45deg) !important;
+  border: 1px solid var(--an-accent, #4ea1e7) !important;
+  outline: 1px dashed rgba(78, 161, 231, 0.45) !important;
+}
+/* ⚠ 这四条**必须把定位那半段一起写进来**，不能只写 `rotate(45deg)`。
+   本文件末尾「端口推出板体」那一条（`.node-editor-shell .vue-flow__handle-top` 等）给所有把手的是
+     top:0 + transform: translate(-50%, calc(-100% - var(--an-port-offset)))
+   —— 那一句同时负责**水平居中**（-50%）和**把圆点整颗推到框线外**。而形状这一条的选择器多一档类
+   （`--promoted` + 方向 = (0,3,0) 打 (0,2,0)），两边都带 `!important` ⇒ 赢的是形状那条，
+   于是提升格把居中与推出**整条丢掉**：点落在 `left%` 当左边缘、`top:0` 当上边缘 ——
+   用户 2026-10-06 实拍那三枚「嵌到节点内部」的灰菱形就是这个（他原话：「接口位移，而且选中后还是
+   显示错误的，就是它已经嵌到了那个节点内部位置不对」；普通圆点那颗没事，因为它不带 --promoted）。
+   正确写法是先平移再转：平移在父级坐标系里做（不受旋转影响），旋转只改这枚方块的朝向。
+   锁：`subgraph-takeover.test.ts` ⑮-6（钉四条里 translate 与 rotate 必须同时在场）。 */
+.node-editor-shell .alpha-node__handle--promoted.vue-flow__handle-top {
+  transform: translate(-50%, calc(-100% - var(--an-port-offset))) rotate(45deg) !important;
+}
+.node-editor-shell .alpha-node__handle--promoted.vue-flow__handle-bottom {
+  transform: translate(-50%, var(--an-port-offset)) rotate(45deg) !important;
+}
+.node-editor-shell .alpha-node__handle--promoted.vue-flow__handle-left {
+  transform: translate(calc(-100% - var(--an-port-offset)), -50%) rotate(45deg) !important;
+}
+.node-editor-shell .alpha-node__handle--promoted.vue-flow__handle-right {
+  transform: translate(var(--an-port-offset), -50%) rotate(45deg) !important;
+}
+
+/* ── ：菱形把手的悬停胶囊不许跟着转 ──────────────────────────────
+   上面那条把 **整个元素** 转了 45°（nodes-14 V2 那枚菱形就是这个做法），
+   而名字那颗是它的 `::after` 子盒子 —— 父级的 transform 会带着子盒子一起转，
+   于是用户实拍到「现在有显示字了，但是它斜了 45°，这是什么意思」。
+   （这句"有字了"是 刚补上的：以前那两个 attr 是空的，只剩一对括号，
+     歪不歪根本看不出来 —— 修好一个缺陷会露出旁边那个。）
+
+   解法两步，缺一不可：
+     ① 把胶囊自己 `rotate(-45deg)` 转回来（文字正了）；
+     ② 但锚点仍在**父级的局部坐标系**里 —— 在那里往"上"挪，转完就变成斜着挪。
+        要屏幕上正上方 22px，局部位移就是 R(-45)·(0,-22) = (-15.6,-15.6)（22/√2 ≈ 15.56）；
+        底边那颗要正下方 22px ⇒ 局部 (+15.6,+15.6)。
+   只转不补偿 = 字正了但点跑到斜对角；只补偿不转 = 字还是歪的。两个数一起改才对。 */
+.node-editor-shell .alpha-node__handle--promoted.vue-flow__handle-top::after {
+  left: calc(50% - 15.6px);
+  top: calc(50% - 15.6px);
+  bottom: auto;
+  transform: rotate(-45deg) translate(-50%, -50%);
+}
+.node-editor-shell .alpha-node__handle--promoted.vue-flow__handle-bottom::after {
+  left: calc(50% + 15.6px);
+  top: calc(50% + 15.6px);
+  bottom: auto;
+  transform: rotate(-45deg) translate(-50%, -50%);
+}
+
+/* ═══════════════════════════════════════════════════
+   ui 三轮「端口常显标注」已废止 —— ui-57（2026-09-16）
+   用户要求（Houdini 口径）：端口名标注**只在鼠标指到该端口时**才出现，
+   常显标注在密集图里互相压字（用户截图实证）。现行规则见文末
+   「ui-57 Houdini 板式外观 · 端口悬停提示」一节。
+   ═══════════════════════════════════════════════════ */
+
+/* ═══════════════════════════════════════════════════
+   F7. 底栏 footer 精确 30px (强化已有规则)
+   ═���═════════════════════════════════════════════════ */
+
+.node-editor-shell .alpha-node__footer {
+  height: var(--an-node-footer-h, 30px) !important;
+  min-height: var(--an-node-footer-h, 30px) !important;
+  padding: 0 12px !important;
+  border-top: 1px solid var(--an-divider, rgba(255,255,255,0.06)) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-shrink: 0;
+}
+
+/* help 圆圈 ? */
+.node-editor-shell .alpha-node__help {
+  width: 14px !important;
+  height: 14px !important;
+  border-radius: 50% !important;
+  border: 1px solid var(--an-line-active, rgba(255,255,255,0.35)) !important;
+  color: var(--an-text-dim, rgba(255,255,255,0.10)) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 11px !important;
+  line-height: 1 !important;
+  cursor: help !important;
+  flex-shrink: 0;
+}
+
+/* output label (RESPONSE/DATA/PARAM 等) */
+.node-editor-shell .alpha-node__output-label-footer {
+  font-size: var(--an-text-sm, 12px) !important;
+  color: var(--an-muted, #8e8e93) !important;
+  font-family: var(--font-family-mono, monospace) !important;
+  letter-spacing: 0.04em !important;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+/* ═══════════════════════════════════════════════════
+   F8. body 区域间距确保
+   ═══════════════════════════════════════════════════ */
+
+.node-editor-shell .alpha-node__body {
+  padding: 10px 12px 14px 14px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;               /* 防止内容撑开节点 */
+}
+
+/* inputs 容器 */
+.node-editor-shell .alpha-node__inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* outputs 容器 (通常为空, 端口在底部边缘) */
+.node-editor-shell .alpha-node__outputs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ═══════════════════════════════════════════════════
+   F9. 标题栏强化 (38px / 深灰底 / 统一圆角)
+   ═══════════════════════════════════════════════════ */
+
+/* 助手活动可视链路（用户 2026-10-05）: 机器面/接管助手正在执行本节点 →
+   标题栏品牌 teal 描边 + 名字着色；与顶端工作流 tab 外框高亮同一视觉语言。
+   class 由 node-registry 节点壳按「活动状态.nodeId === 本节点 id」挂（轮询 3s）。 */
+.node-editor-shell .alpha-node--assistant-operating .alpha-node__title {
+  box-shadow: inset 0 0 0 1.5px var(--an-primary, #2d9089),
+    inset 0 -1px 0 0 var(--an-divider, rgba(255,255,255,0.06)) !important;
+}
+.node-editor-shell .alpha-node--assistant-operating .alpha-node__title-text {
+  color: var(--an-primary, #2d9089) !important;
+  font-weight: 700 !important;
+}
+
+.node-editor-shell .alpha-node__title {
+  height: var(--an-node-header-h, 38px) !important;
+  /* 原 `line-height: var(--an-node-header-h)` 与 font 简写互斥 (简写会重置行高),
+     且本元素是 flex + align-items:center 已负责居中, 故去掉。
+     折叠态在下方 ui-57 节以更高特异性压回 --an-text-sm。 */
+  /* (用户「整体外形参考 ComfyUI」): ComfyUI 的标题条带**节点类型色**，而这里此前是
+     一块中性灰 —— 类型色只落在 22px 那枚图标芯片上，扫一眼整张图认不出谁是谁。
+     改法不是直接刷类型色（那 12 档颜色是用户自己挑的，文字对比度没法保证），
+     而是拿它 18% 混到既有标题底色上：读得出类型，也读得出字。
+     两态（编排 / 应用）各挂一次同一个算式，值仍只从 --an-header 与 --node-color 来。 */
+  background: var(--an-node-header-bg) !important;
+  color: var(--an-header-foreground) !important;
+  padding: 0 12px !important;
+  /* 圆角改吃 --an-node-radius（原来这里写 14px、下面 ui-57 节又打成 5px，同一个角两个说法）*/
+  border-radius: var(--an-node-radius) var(--an-node-radius) 0 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  font: var(--an-font-node-title) !important;
+  box-shadow: inset 0 -1px 0 0 var(--an-divider, rgba(255,255,255,0.06)) !important;
+  user-select: none;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+/* 标题文字溢出省略 */
+.node-editor-shell .alpha-node__title-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ═══════════════════════════════════════════════════
+   F10. 类型图标芯片 (22x22 / 类型色底 / 镂空图标)
+   ═══════════════════════════════════════════════════ */
+
+/* ═══════════════════════════════════════════════════
+   F10. 身份图标芯片 —— 一处解剖学：圆底 + 字形 + 运行进度环
+   ═══════════════════════════════════════════════════
+   渲染只有一枚（`workflow-engine/node-chip.ts` 的 nodeChip）：画布瓦片 / 应用态页签 /
+   暂存区瓷砖 / 右栏标题都调它，只递参数不各画一遍。
+   尺寸/圆角/字形/字形色/环宽/环距只在 `styles/alpha-design-tokens.css` 的 --an-node-chip-*
+   一处定义（用户 2026-11-02 驳回的那一版实测就是 20 方 / 22 圆 / 18 圆 / 14 方 四档不一）。
+   ⚠ 宿主侧只许补排布（下面那几条 `flex: 0 0 auto` 就是全部），再写一档宽/高/圆角
+     就是把这枚芯片重新拆回四副长相。
+   ⚠ 字形色不许等于底色：旧 `.alpha-node__type-icon` 想做"镂空"（stroke: var(--bg)），
+     **从未生效** —— createTypeIcon 给 svg 本体带了 stroke="currentColor" 呈现属性，
+     它压得过继承来的值 ⇒ 字形色 = 底色 = 画了看不见。现在 color 钉成白，几处都真看得见。
+   ⚠ 进度环：环挂在芯片**外沿**，不参与芯片尺寸 ⇒ 几处排布一字不动；轨道那圈灰常驻
+     （它就是 0% 这个读数），扫过的一段走主色；静止的格子根本不画环
+     （读数由 execution-status 的 runProgressOf 给，一处出口）。 */
+
+.node-editor-shell .an-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--an-node-chip-size);
+  height: var(--an-node-chip-size);
+  flex: 0 0 auto;
+  border-radius: var(--an-node-chip-radius);
+  /* 底色四级链：调用方给的 --an-chip-bg → 所在胶囊的类型色 --np-color →
+     画布那颗节点自己的 --node-color → 中性灰。谁在用这枚芯片都不用再写一份底色。 */
+  background: var(--an-chip-bg, var(--np-color, var(--node-color, var(--an-muted, #8e8e93))));
+  color: var(--an-node-chip-ink);
+}
+/* 字形 = createTypeIcon 画的那枚 svg：24 网格 / fill none / 描边 2 + round，
+   与工厂同规格（改一处必须同批改另一处 —— 锁 icon-standard ③ 钉的就是这两处）。 */
+.node-editor-shell .an-chip__icon {
+  display: block;
+  width: var(--an-node-chip-glyph);
+  height: var(--an-node-chip-glyph);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.node-editor-shell .an-chip__ring {
+  position: absolute;
+  inset: calc(0px - var(--an-node-chip-ring-gap) - var(--an-node-chip-ring-w));
+  width: calc(100% + (var(--an-node-chip-ring-gap) + var(--an-node-chip-ring-w)) * 2);
+  height: calc(100% + (var(--an-node-chip-ring-gap) + var(--an-node-chip-ring-w)) * 2);
+  overflow: visible;
+  pointer-events: none;
+}
+.node-editor-shell .an-chip__ring-track {
+  fill: none;
+  stroke: var(--an-node-chip-ring-track);
+  stroke-width: var(--an-node-chip-ring-w);
+}
+.node-editor-shell .an-chip__ring-value {
+  fill: none;
+  stroke: var(--an-primary, #2d9089);
+  stroke-width: var(--an-node-chip-ring-w);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.28s ease;
+}
+/* 范围里有格子出错 ⇒ 环走错误色（与整卡 error 皮肤同一件事，不另造一档色） */
+.node-editor-shell .an-chip.is-failed .an-chip__ring-value { stroke: var(--an-error, #ff453a); }
+/* 在跑而还没满：呼吸一下，别把"停在半路"读成"跑完了" */
+.node-editor-shell .an-chip.is-running .an-chip__ring-value {
+  animation: an-chip-ring-breathe 1.2s ease-in-out infinite;
+}
+@keyframes an-chip-ring-breathe {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .node-editor-shell .an-chip.is-running .an-chip__ring-value { animation: none; }
+}
+/* 拿不出百分比的那一颗（在跑、没有分步读数、范围里也只有它自己）：环走 Windows 那一档
+   —— 一小段弧从一处慢慢长出来、扫过半圈再收回去，转着圈找位置。
+   转的整枚 svg（轨道是整圆，转它看不出来），弧长与偏移走 value 那一圈；
+   规则排在 breathe 之后，同一条元素上后写的赢，扫动时不再叠一层呼吸。 */
+.node-editor-shell .an-chip--sweep .an-chip__ring {
+  animation: an-chip-ring-orbit 1.9s linear infinite;
+  transform-origin: 50% 50%;
+}
+.node-editor-shell .an-chip--sweep .an-chip__ring-value {
+  animation: an-chip-ring-grow 1.55s ease-in-out infinite;
+  transition: none;
+}
+@keyframes an-chip-ring-orbit {
+  to { transform: rotate(360deg); }
+}
+/* 66 ≈ 这一圈的长度（r=10.5 的周长）—— 弧长 + 空白恒等于它，才不会露出第二段 */
+@keyframes an-chip-ring-grow {
+  0%   { stroke-dasharray: 4 62;  stroke-dashoffset: 0; }
+  50%  { stroke-dasharray: 34 32; stroke-dashoffset: -12; }
+  100% { stroke-dasharray: 4 62;  stroke-dashoffset: -64; }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* 不许动的时候退回"看得见的一点点扇形"——静止不等于没在跑，但也不能画成假百分比 */
+  .node-editor-shell .an-chip--sweep .an-chip__ring { animation: none; }
+  .node-editor-shell .an-chip--sweep .an-chip__ring-value { animation: none; }
+}
+
+.node-editor-shell .alpha-node__type-icon {
+  width: 22px !important;
+  height: 22px !important;
+  flex-shrink: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 6px !important;
+  padding: 3px !important;
+  background: var(--node-color, var(--an-muted, #8e8e93)) !important;
+  color: var(--node-color, var(--an-muted, #8e8e93)) !important;
+  /* 这颗点里的图标描边要的是"节点背后那块底"，两档解析值分别是暗 #111113 / 亮 #f2f2f7。
+     原来写 var(--an-background, #f2f2f7)：那一格在暗档**根本没有定义**（alpha-design-tokens.css
+     的 :root 只补了 --an-card/--an-header/--an-input/--an-border，亮档块才加 --an-background），
+     所以暗档靠兜底、亮档靠令牌 —— R16 就按亮档那一份真值把这条报成漂移（871 存量里的一条）。
+     换成 --bg：同一个文件 :root 第 20 行 #111113、亮档块 265 行 #f2f2f7 ⇒ **两档逐字同值**，
+     视觉零变化，存量减一条。这不是把判据改松，是把这行交给一个两档都说得出口的令牌。 */
+  stroke: var(--bg) !important;
+  stroke-width: 2.2 !important;
+}
+
+/* SVG 子元素继承镂空色 */
+.node-editor-shell .alpha-node__type-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* chevron 14x14 */
+.node-editor-shell .alpha-node__chevron {
+  /* 与 .alpha-node__minimize / __compact-expand 同一颗几何（见上方令牌注释）：
+     原来是 14px 裸图标 —— 它是「折叠」这个动作，却长得像个装饰。 */
+  width: var(--an-node-btn-size) !important;
+  height: var(--an-node-btn-size) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box;
+  padding: 3px !important;
+  border-radius: var(--an-node-btn-radius) !important;
+  color: var(--an-text-soft, rgba(255,255,255,0.6)) !important;
+  flex-shrink: 0 !important;
+  cursor: pointer;
+  transition: transform 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.node-editor-shell .alpha-node__chevron:hover {
+  background: var(--an-hover, rgba(255,255,255,0.06)) !important;
+  color: var(--an-foreground, #f5f5f7) !important;
+}
+.node-editor-shell .alpha-node--collapsed .alpha-node__chevron {
+  transform: rotate(-90deg);
+}
+
+/* ── F11: 执行结果回显区 (聊天输出节点显示聊天内容, 证明数据流真实) ─────── */
+/* : 图像产物直接画在节点自己身上（编排形态以前这一格是空的）。
+   ComfyUI 那边是**通用机制**：SaveImage 交回 {ui:{images}}（nodes.py:1727），
+   前端给每个注册节点都挂 addDrawBackgroundHandler（litegraphService.ts:520/627）——
+   所以我们也画在壳上，而不是只在使用态板块里画。一行都不写颜色兜底（R16 零新增）。 */
+.node-editor-shell .alpha-node__thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  padding: 0 8px 6px;
+}
+.node-editor-shell .alpha-node__thumb {
+  flex: 1 1 40%;
+  min-width: 0;
+  max-height: 96px;
+  object-fit: cover;
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-sm);
+}
+.node-editor-shell .alpha-node__thumb-more {
+  flex: 0 0 auto;
+  font-size: var(--an-text-sm);
+  color: var(--an-muted-foreground);
+}
+
+.node-editor-shell .alpha-node__result {
+  margin: 0 12px 10px;
+  padding: 8px 10px;
+  /* ui-57-2: 白色系硬编码 → --an-* token（暗色取值与原来**逐位一致** = 零视觉变更；
+     亮主题下由 [data-theme] 覆盖块给出对偶值，修掉「亮底白边/白底不可见」） */
+  border: 1px solid var(--an-border);
+  border-radius: 8px;
+  background: var(--an-bg-soft, rgba(255, 255, 255, 0.04));
+}
+.node-editor-shell .alpha-node__result-title {
+  font: var(--an-font-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--an-text-soft, rgba(255, 255, 255, 0.5));
+  margin-bottom: 6px;
+}
+.node-editor-shell .alpha-node__result-text {
+  margin: 0;
+  font-family: var(--font-family-mono, monospace);
+  font: var(--an-font-caption);
+  line-height: 1.55;
+  color: var(--an-foreground, #f5f5f7);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   R1 布局修复 · 从 flow-styles.css 迁移的缺失规则
+   背景: flow-styles.css (144KB) 未被任何入口 import, 导致依赖它的
+   工作区按钮(市场入口/设置/缩放)与节点容器样式全部失效。
+   这里把关键规则迁移到本文件(已被 main.ts:43 加载)做局部兜底,
+   避免直接引入 144KB 造成大量既有视觉突变。
+   ═══════════════════════════════════════════════════════════════════ */
+
+/* ── 工作区头部右侧按钮组 (市场入口 / 设置 / 缩放) ── */
+.alpha-workspace-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+/* +/- 缩放按钮组 */
+.alpha-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.alpha-zoom-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--comfy-menu-bg, #232325);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.10));
+  color: var(--content-hover-fg, #f5f5f7);
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 0;
+  transition: background 0.15s;
+}
+.alpha-zoom-btn:hover {
+  background: var(--interface-panel-hover-surface, #2c2c2e);
+}
+/* 2026-11-02 参照物定档：这一对是端点圆角（外侧全圆、内侧贴边方），不是 4px 方角 */
+.alpha-zoom-btn--in { border-radius: 0 999px 999px 0; }
+.alpha-zoom-btn--out { border-radius: 999px 0 0 999px; border-right: none; }
+
+/* 右侧属性面板切换按钮 (含「节点包市场」入口) */
+.alpha-workspace-toggle-panel {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--an-muted-foreground, #8e8e93);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.alpha-workspace-toggle-panel:hover {
+  background: var(--interface-panel-hover-surface, #2c2c2e);
+  border-color: var(--border-subtle);
+  color: var(--an-card-foreground, #f5f5f7);
+}
+.alpha-workspace-toggle-panel--active {
+  background: var(--an-primary-bg);
+  border-color: var(--an-primary-light, #3aa79f);
+  color: var(--an-primary, #2d9089);
+}
+
+/* ── 节点容器 (R1.3: 节点底部看不见) ──
+   高度由内容撑开, 不裁剪底部输出端口/结果区
+   ⚠ :not(.alpha-node--subgraph-io)（2026-10-29）：子图边界块有自己的形状真相源
+   （本文件 1909 行那条胶囊轨道），这条「普通节点卡片」的圆角/描边/底/阴影一格
+   都不该打到它身上 —— 同特异性靠源顺序分胜负，HMR 多次注入后顺序不可依赖
+   （实测圆角被打回 13px）。排除即解，两套形状互不越界。 */
+.alpha-node.alpha-node:not(.alpha-node--subgraph-io) {
+  background: var(--an-card, #18181a);
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-xl, 14px);
+  color: var(--an-card-foreground, #f5f5f7);
+  font-size: var(--an-text-base, 12px);
+  font-family: var(--font-family-body);
+  /* ui-52 V1: 外壳不再写死宽度 —— 由内部 Board 内容撑开。
+     原 `width: var(--an-node-width, 250px)` 使 chat-dialog/sidebar 等 320~420px 的
+     内容溢出外壳（用户「样式都已经露出来了」）。下限保可读、上限防超宽；
+     显式 data.width（手动缩放）经 useNodeResize 行内样式优先，不受此处影响。 */
+  min-width: var(--an-node-min-w, 200px);
+  width: max-content;
+  max-width: var(--an-node-max-w, 720px);
+  opacity: 1;
+  box-shadow: var(--an-shadow-card, 0 2px 8px rgba(0, 0, 0, 0.05));
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;  /* 端口凸出节点边缘 */
+  /* R1.3: 高度由内容撑开（不裁剪底部），超高章节不压缩 */
+  height: auto;
+  max-height: none;
+  min-height: var(--an-node-min-h, 48px);
+}
+
+/* ═══════════════════════════════════════════════════
+   nodes-13: 应用形态就地渲染壳 (alpha-node--app-form)
+   双形态之一 (app) —— 复用 registerUsageRenderer 的 Board 组件。
+   隐藏端口/几何把手 (V4)，保留 title，几何共用 (L2)。
+   ═══════════════════════════════════════════════════ */
+.alpha-node--app-form {
+  padding: 0;
+  overflow: visible;  /* nodes-32: 恢复端口 Handle 露出 (取消 hidden, 否则岸柄被裁剪不可连); nodes-13 V4 隐藏规则已撤 */
+  background: var(--an-card);  /* nodes-30: 消除 --board-bg 悬空偏蓝兜底, 对齐 --an-card 双主题 */
+  /* nodes-66 PM 三次驳回 P1 (2026-09-18): 补齐外壳高度链 —— wrapper 有显式高
+     (fill 写回 data.height / 用户缩放) 时外壳受控于 wrapper, 内容超出**内部滚动**
+     (节点几何即状态, 不得被 Board 内容自然高撑破 → 右栏溢出视口的根因);
+     wrapper 高 auto (未缩放节点) 时 100% 沿链退化为 auto → 仍内容驱动 (ui-52 语义不变)。 */
+  height: 100%;
+}
+.alpha-node__app-shell {
+  display: flex;
+  flex-direction: column;
+  /* ui-52 V1: 用 min-width 而非固定 100% —— 内容更宽时可把外壳一起撑开，
+     不再被父级 250px 硬宽裁住导致内容外露。 */
+  min-width: 100%;
+  /* ui-52 V3 修复（测试员 2026-09-14 实测 ❌）：高度同样不能锁 —— 原 `height: 100%`
+     在父级高度为 auto 时会沿链解析成**定值**，实测 board_left 471/238、board_right 610/308、
+     board_dialog 465/234（scrollHeight ≈ 2× clientHeight）→ 内容垂直溢出节点边框。
+     改 height:auto（内容驱动高度，与 V1 的 width:max-content 同一原则）。
+     nodes-66 PM 三次驳回 P1 (2026-09-18): height:auto 会令 Board 内容自然高**撑破**
+     fill 写回的 data.height（skills 452/profile 354 溢出视口根因）→ 高度链改由
+     .alpha-node--app-form 的 100% 承接（父级定高→外壳定高+子项滚动; 父级 auto→退化内容驱动）。 */
+  height: 100%;
+  overflow: hidden;
+  background: var(--an-card, var(--card, #18181a));  /* nodes-30: 消除 --an-app-bg 悬空偏蓝兜底, 对齐 --an-card */
+  /* : 原来是就地写死 8px —— 与根上的圆角恰好同值，但那是巧合不是约定：
+     改一个不动另一个，节点就会「外壳一个角、内壳一个角」。收成同一个令牌。 */
+  border-radius: var(--an-node-radius);
+}
+.alpha-node__app-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--an-border);  /* nodes-30: 走 --an-* 双主题 */
+  /* (ComfyUI 式标题条): 这一条此前**完全没有底色** —— 而 node-registry 的注释一直写着
+     「标题栏底色由 CSS 统一控制 (var(--an-header))」，那只对编排形态成立，是一句已经存在
+     很久的假话。补上与编排形态同一个算式（同一对令牌，不抄第二份颜色值）。 */
+  background: var(--an-node-header-bg);
+  color: var(--an-header-foreground);
+  /* ui-77: 原吃 --an-font-body (13px/400) → 节点名比其 Board 内容的小标题还小,
+     层级倒挂。与编排形态 .alpha-node__title 共用节点标题档。 */
+  font: var(--an-font-node-title);
+  flex: 0 0 auto;
+}
+.alpha-node__app-title-text {
+  /* ui-57-3 超长文本边界：本元素是 `.alpha-node__app-title`（display:flex + flex:0 0 auto）的
+     flex 子项。flex 子项默认 `min-width:auto` **不会收缩到内容宽度以下**，长标题会把标题栏
+     整体撑宽 → 节点溢出（父级 flex:0 0 auto 又不许它收缩）。
+     补 `min-width:0` 允许收缩 + `flex:1` 吃掉剩余空间，省略号才真正生效。
+     （同行内echo/asr: 定宽标签走 `width/min-width + flex:none` 那条路，两者择一即可。） */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.alpha-node__app-shell > *:last-child {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+/* 节点模式 · **所有**板块的高度总封顶（用户 2026-09-26「有些节点长得太过分了，至少限制
+   一下长度；特别长就给页面滑动效果，不要无限长。这个知识库文档看起来很恐怖，页面都看不到了」）。
+   背景：2026-09-15 已经为对话节点报过同一件事（见下方 .cap-chat-dialog 那条），但那是
+   **单点补丁** —— 只圈了 chat-dialog，所以知识库文档列表灌进几十篇时又把节点撑到上千 px。
+   这里改成按容器通用封顶：内容根不得把画布节点撑过 min(60vh, 560px)，超出走内部滚动。
+   只作用于画布节点形态（.alpha-node--app-form），应用态 dock 面板与 page 模式不受影响。
+   选择器实测校正（2026-09-26 真机量算样式，非推断）：外壳子项有两种排布 ——
+     ① 「知识库文档 / 文档阅读」= [title, .node-content--board]，board 恰是 :last-child；
+     ② 「知识源扫描 / 知识检索」等编排形态 = [title, .node-content--board, N× .vue-flow__handle]，
+        :last-child 命中的是**绝对定位的端口把手**（实测：把手拿到 max-height:466.8px，
+        而 board 仍是 none）⇒ 封顶落空。故按类名锁定内容根 `.node-content`，两种排布都覆盖。
+   overflow:auto 必须与 max-height **同条给出**：上一条 `> *:last-child` 的 auto 在 ② 里同样
+   落在了把手上，board 没有滚动容器 —— 只封顶不给滚动会被外壳的 overflow:hidden **裁掉内容**
+   （看不见 = 比无限长更糟）。 */
+.alpha-node--app-form .alpha-node__app-shell > .node-content {
+  /* 第 2 条（用户「有些节点的内容超出了节点范围，在应用模式下是没办法看到的」）：
+     这条链上原来只有 `min-height/max-height/overflow` 三件，**没有 flex** —— 而
+     `node-content.css` 给内容根写的是 `height:100%`。100% 量的是整个壳高，可它排在标题条
+     **下面**，于是底部必然被外壳的 overflow:hidden 裁掉一截标题条那么高的区域：滚动条能滚，
+     可滚到底那一段仍然在裁剪线以下 = 「下面的内容看不到」。改吃**剩余**高度（flex + height:auto），
+     滚动视口就落在可见区里。 */
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  /* 2026-10-21 用户裁定（「节点显示多少，它的内容就应该显示多少，而不是被截断」）：
+     定高节点（.alpha-node--sized，用户拉过/铺满写回过 data 尺寸）⇒ 上限 = **节点自己的高**：
+     内容铺满、超出走内部滚动；不再吃全局 min(60vh,560px)（拉高后下面空一截、上面还被切）。
+     内容驱动节点（没有 data 尺寸）仍保留旧封顶 —— 实测拆掉它，知识库文档列表那颗会自动长到
+     6486px，正是 2026-09-26「节点长得太过分」那一条。 */
+  max-height: min(60vh, 560px);
+  overflow: auto;
+}
+/* 定高节点：内容铺满它的框（用户 2026-10-21：「节点显示多少，内容就显示多少」） */
+.alpha-node--app-form.alpha-node--sized .alpha-node__app-shell > .node-content {
+  max-height: 100%;
+}
+
+/* 第 3 条：结构最小尺寸 —— 外壳比板块自己的结构还窄/矮时不再压版面，由上面那条的
+   滚动条决定可视宽/高（地板值与「为什么需要它」写在文件顶部那条令牌旁边，只这一处消费）。
+   写在这里而不是各板块自己写 `min-width:720px`：那是把同一条判据抄进 N 个包，
+   下一个加板块的人必然漏（§0 硬规则 2）。 */
+.alpha-node--app-form .alpha-node__app-shell > .node-content > *:first-child {
+  min-width: var(--an-board-min-w);
+  min-height: var(--an-board-min-h);
+}
+/* 节点模式: 对话栏高度上限（用户 2026-09-15「对话内容太长节点高度就越高，不需要」）。
+   画布节点内 .alpha-node__app-shell 是 height:auto（内容驱动），chat-dialog 的 height:100%
+   在 auto 父链退化 → 内容越多节点越高。这里给对话栏一个 max-height 上限，
+   .cap-chat-dialog__list 自身 overflow-y:auto → 超出部分内部滚动，节点不再被撑高。
+   仅命中画布节点模式（.alpha-node--app-form 内），应用态 AppShellView 不受影响。
+   与页面模式 page-renderer.css 的 .page-mode-body .pm-board .cap-chat-dialog__list 同一口径。 */
+.alpha-node--app-form:not(.alpha-node--sized) .alpha-node__app-shell .cap-chat-dialog {
+  /* 同一口径：内容驱动节点保留旧封顶 */
+  max-height: min(60vh, 560px);
+  min-height: 0;
+}
+/* 节点标题栏形态切换 toggle (nodes-13 V1) 已随 2026-10-30「恒瓦片」裁定退役 ——
+   形态切换不再存在，两条规则删除。 */
+
+/* ═══════════════════════════════════════════════════
+   nodes-13 V4: 运行锁 UI 反馈 (alpha-node--locked)
+   锁定时: widget 配置控件只读 (Board 内容交互不锁);
+   端口与几何把手隐藏由 node-registry 条件不渲染实现。
+   ═══════════════════════════════════════════════════ */
+.alpha-node--locked .alpha-node__widget input,
+.alpha-node--locked .alpha-node__widget textarea,
+.alpha-node--locked .alpha-node__widget select,
+.alpha-node--locked .alpha-node__widget button {
+  pointer-events: none !important;
+  opacity: 0.7;
+  user-select: none;
+}
+/* nodes-66 PM 三次驳回 P0-1 (2026-09-18): 内容交互控件不入锁 ——
+   锁定只作用于布局几何与 widget 配置控件 (上组规则仅命中 data 形态 __widget 行);
+   Board 真实 UI (app-form 壳子树: 聊天输入/发送/会话列表按钮等) 必须始终可交互。
+   本条为防御性兜底: 即便未来节点壳在锁定/使用态叠加, app-shell 内容也不得被禁。
+   (注: 使用态整链 pe:none 的真根因在 vue-flow NodeWrapper hasPointerEvents,
+    已于 CanvasPanel 挂 no-op nodeClick 监听修复 —— 见 canvas-panel.ts。) */
+.alpha-node--app-form .alpha-node__app-shell input,
+.alpha-node--app-form .alpha-node__app-shell textarea,
+.alpha-node--app-form .alpha-node__app-shell select,
+.alpha-node--app-form .alpha-node__app-shell button {
+  pointer-events: auto !important;
+}
+.alpha-node--locked .alpha-node__row--input .alpha-node__label,
+.alpha-node--locked .alpha-node__row--input {
+  cursor: default;
+}
+
+/* ═══════════════════════════════════════════════════
+   nodes-13 §1.4: 连线淡化三档呈现
+   fade 档: opacity≈0.25 保留拓扑可见性 (L3 永不隐藏/不消灭连线);
+   hover 该连线或其端点 → 临时完全显形 (恢复此条线); clear 档正常显形(不加类)。
+   ⚠️ nodes-66 PM 驳回修正 (2026-09-18): opacity 必须作用到 **path 本体**
+   (.vue-flow__edge-path) —— 只写在 edge 容器 g 上时容器 computed=0.25 但
+   path computed=1, 实测视觉淡化不成立。验收口径 = path computed opacity = 0.25。
+   ═══════════════════════════════════════════════════ */
+.vue-flow__edge.alpha-edge--fade .vue-flow__edge-path {
+  opacity: 0.25;
+  transition: opacity 0.12s ease;
+}
+.vue-flow__edge.alpha-edge--fade:hover .vue-flow__edge-path,
+.vue-flow__edge.alpha-edge--fade:focus-within .vue-flow__edge-path {
+  opacity: 1;
+}
+
+/* ═══════════════════════════════════════════════════
+   nodes-66 PM 四次驳回 (2026-09-19): 应用形态连线**隐藏**
+   （用户拍板「应用页面不该有连线、担心性能」压制 L3「永不隐藏」）。
+   opacity≤0.05 不可感知；仅应用形态经 styledEdges 加此 class，编排态三档不变。
+   ═══════════════════════════════════════════════════ */
+.vue-flow__edge.alpha-edge--hidden .vue-flow__edge-path {
+  opacity: 0.04;
+  pointer-events: none;
+}
+
+/* ═══════════════════════════════════════════════════
+   nodes-28「150×36 紧凑条」尺寸/图标/名称/展开钮规则已废止 —— ui-57（2026-09-16）
+   现行收起态 = Houdini 板式（26px 扁平板；图标在板内，名称在板外右侧；
+   展开钮 16px 悬停显现）。规则见文末「ui-57 Houdini 板式外观」一节。
+   （放大态标题栏的「最小化」按钮规则仍在下方，未废止。）
+   ═══════════════════════════════════════════════════ */
+/* 放大态标题栏「最小化」按钮 (nodes-28: 应用形态收起为 36px 条; 与 compact-expand 同视觉) */
+.alpha-node--app-form .alpha-node__minimize {
+  appearance: none;
+  border: 1px solid var(--an-input-border);
+  /* ui-57-2: 白色系硬编码 → token（暗色取值与原值逐位一致 = 零视觉变更） */
+  background: var(--an-hover, rgba(255,255,255,0.06));
+  color: var(--an-text-soft, rgba(255,255,255,0.6));
+  font-size: 16px;
+  line-height: 1;
+  width: var(--an-node-btn-size);
+  height: var(--an-node-btn-size);
+  border-radius: var(--an-node-btn-radius);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin-left: auto;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+.alpha-node--app-form .alpha-node__minimize:hover {
+  background: var(--an-primary, #2d9089);
+  /* ui-57-2: 主色底上的前景色走 token（暗色取值与原值一致 = 零视觉变更） */
+  color: var(--an-primary-foreground, #fff);
+}
+/* 端口 10px 圆点 / 紧凑条卡片背景已废止 —— ui-57（2026-09-16），见文末新节 */
+
+/* ═══════════════════════════════════════════════════
+   nodes-38: 节点角缩放手柄 (alpha-node__resize-handle)
+   此前全仓零规则 → 四角手柄 0×0 不可见不可拖 (useNodeResize 已生成 DOM,
+   BeginResize 逻辑完备, 只缺可见样式)。本段补定位/尺寸/光标/悬停显隐。
+   手柄绝对定位在节点四角外凸一半, 悬停节点或手柄时显现并启用指针;
+   收起条 (compact, 固定 150×36) 不放手柄。
+   ═══════════════════════════════════════════════════ */
+/* ─── 手柄本体（2026-11-16 用户定档第三版：就是一条细线，不画胶囊/圆点/菱梭） ───
+   28px 透明热区（外凸一半）；视觉 = 一条 2px 宽的斜线（45° 指向节点角），
+   中段实、往两头慢慢渐变到透明，越到端点越尖 —— 与侧栏/分隔条那几处握手同一族语言。
+   悬停节点才浮现，手柄 hover 只淡入；收起条 (compact) 不放手柄。 */
+.node-editor-shell .alpha-node__resize-handle {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  opacity: 0;
+  pointer-events: none;               /* 隐藏时不拦截节点四角点击 */
+  transform: translateZ(0);
+  transition: opacity 0.12s ease;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+.node-editor-shell .alpha-node__resize-handle::after {
+  content: '';
+  width: 2px;
+  height: 14px;
+  transform: rotate(-45deg);
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    var(--an-primary) 50%,
+    transparent 100%
+  );
+}
+/* 悬停节点(含手柄/拖拽子级均在节点内) → 显现并启用指针 */
+.node-editor-shell .alpha-node:hover .alpha-node__resize-handle,
+.node-editor-shell .alpha-node__resize-handle--active {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* 四角定位 (外凸一半, 便于抓取) + 对角线光标 */
+.node-editor-shell .alpha-node__resize-handle--nw { top: -14px; left: -14px; cursor: nwse-resize; }
+.node-editor-shell .alpha-node__resize-handle--ne { top: -14px; right: -14px; cursor: nesw-resize; }
+.node-editor-shell .alpha-node__resize-handle--sw { bottom: -14px; left: -14px; cursor: nesw-resize; }
+.node-editor-shell .alpha-node__resize-handle--se { bottom: -14px; right: -14px; cursor: nwse-resize; }
+/* 收起条固定 150×36, 不放手柄 */
+.node-editor-shell .alpha-node--compact .alpha-node__resize-handle {
+  display: none !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   ui-57（2026-09-16）Houdini 板式外观
+   ─────────────────────────────────────────────────────────────────
+   用户口径（参考 Houdini Network View；**只取形制、不取配色**）：
+     ① 节点 = 小板：矮扁平矩形，类型图标在板内左侧，节点名在**板外右侧**；
+     ② 端口 = 骑压在节点上下边缘的小圆点（vue-flow 的 top/bottom 定位天然
+        translate(-50%,∓50%) 半进半出，无需改定位），常显、未连线降透明度、悬停高亮；
+     ③ 连线 = 贝塞尔 S 曲线（类型在 CanvasPanel 的 defaultEdgeOptions.type='default'），
+        端口处切线竖直，与 Houdini 走线一致；
+     ④ 端口名标注**只在鼠标指到该端口时**出现（Houdini 的 "Output 1 (output1)"）。
+   配色一律走 --an-* token（暗/亮主题各自生效），不引入 Houdini 的灰黄配色。
+   作用域 .node-editor-shell（与全文件一致）。
+   ═══════════════════════════════════════════════════════════════════ */
+
+.node-editor-shell {
+  /* ── 收起态瓦片 = Houdini 外观蓝图（2026-10-29）─────────────────────────
+     数值来源 $HFS/houdini/config/NodeShapes/rect.json：
+       高宽比 = **0.3 : 1**（outline 的 x 归一到 0..1、y 归一到 0..0.3）—— 这是原文里
+       唯一一个「牌的胖瘦」定义，比任何像素值都硬。110 × 33 = 0.300 逐位对齐。
+       圆角 = 板高 × 该文件左上角起弧点 (0, 0.867) 到顶边 1.0 的纵向跨度 0.133
+     `src/lib/node-tile.ts` 的 tileRadiusPx() 是同一算式，node-tile.test.ts 钉着两边相等。
+     ⚠ 这里原先是 46 × 104（比 0.442）—— 牌比 Houdini 胖 47%，看起来「矮墩墩」，用户
+       2026-10-30：「外形对了但位置尺寸都不对」。收高之后名字/图标/端口全部跟着归位。
+     ⚠ 宽度取 110 而不是随便定：`GraphFootprintMinRadiusInches: 0.3` = 60px 占位半径，
+       1×0.3 的牌半对角 = 0.522 × W，要 ≤ 60 ⇒ W ≤ 114.9。110 落在里面。
+     ⚠ 蓝图容器那条 .alpha-node--bp-compact 仍吃 --an-plate-h（26px 一行条），
+       它是另一族节点、没有换成瓦片 —— 别把两个高度并成一个。 */
+  --an-tile-h: 33px;
+  --an-tile-radius: 4px;              /* = tileRadiusPx(33) */
+  /* 板宽**定死**（1:1 2026-11-21）：rect.json 坐标系把板高锁死 = 板宽×0.3 —— 高 33 只在
+     宽 110 时守恒；旧的 min/max 内容撑开宽会让宽节点比例漂到 0.13。Houdini 节点牌
+     是定宽的（牌里只有图标，名字在牌外），我们同名同宽。 */
+  --an-tile-w: 110px;
+  /* 斜切分隔线的中性灰（浅底节点上白色 22% 等于没画，所以不拿 --an-tile-ink 那一档）*/
+  --an-tile-cut: rgba(118, 118, 136, 0.55);
+  /* vue-flow 主题那组 --node-bg/--edge-bg 本仓从没在令牌表里登记过 ⇒ R16 记成悬空消费。
+     节点底在本仓唯一口径 = 卡面，就地给一条定义（写在 .node-editor-shell 作用域里，
+     比 vue-flow 挂在 :root 的那条更近，所以这就是节点的那张底）。 */
+  --node-bg: var(--an-card, #18181a);
+  /* 旗标色 = NodeGraphDark.inc 原文（GraphBypassFlag / GraphLockFlag / GraphTemplateFlag /
+     GraphDisplayFlag / GraphFilterFlag / GraphWireError）。改色请回抄该文件，别另编一套。 */
+  --an-flag-bypass: #e7cd2f;
+  --an-flag-lock: #ff3300;
+  --an-flag-template: #dd7dd7;
+  --an-flag-display: #308dff;
+  --an-flag-done: #55ffc1;
+  --an-flag-error: #ce5e5e;
+  --an-flag-frozen: #2d9089;             /* Houdini 式冻结：品牌青绿（结果已定在节点上） */
+  --an-plate-h: 26px;                 /* 蓝图容器收起条板高（另一族，见上） */
+  /* 第二轮那套「胶囊壳」板宽/圆角令牌（--an-plate-min-w / max-w / radius）
+     随 2026-10-29 收起态改瓦片一并退役：现在只有 --an-tile-* 三个数在管收起尺寸，
+     留着旧的等于同一件事两处说法。 */
+  /* 第二轮 + 2026-10-28 规范⑥：展开态圆角曾经从 26px 胶囊端头推导（plate-h/2 = 13px）。
+     2026-10-29 收起态换成 Houdini 瓦片后这条推导的参照物没了（tile-h 是 33px，33/2 不是 13），
+     故按「展开态一个字不动」的口径把真值固定下来：仍是 13px，只是不再随板高漂。 */
+  --an-node-radius: 13px;             /* 展开态节点圆角 */
+  /* 第 3 条 (用户「目前的最小比例会影响它原来的结构。整体能不能按照比例缩放而不影响
+     结构？需要设置一个最小比例的限制，超过这个比例后，就用滚动条来决定它的宽度和高度」)：
+     这两个令牌是**板块的结构最小尺寸** —— 画布节点比它更窄/更矮时，不再压缩版面（那会把
+     一行字排成一竖条，量过的那个病），而是由内容根那条 `overflow:auto` 出滚动条。
+     真值只在这一处定义；某个板块要更宽的结构（看板四列）就在自己根上覆盖这个变量，
+     覆盖的是消费点，不是再写一份判据。
+     ⚠ 缺省宽度是 **0**（2026-10-04 用户第二轮：「参数不会因为用户拖动节点外形大小而影响图片的
+     大小，还有些参数我调整节点外形大小后参数被截断了没有显示全」）。上一版缺省写 320px，
+     于是**没有自己覆盖过这个令牌的板**（步骤节点、素材 IO 那两颗）被强加了一条 320 的腰：
+     节点拖窄而内容不跟着窄 ⇒ 图片宽度不变（他要的是 ComfyUI 那样跟着走）、超出的参数行被
+     裁在裁剪线外 ⇒ 读起来就是"截断"。所以缺省回到「跟随节点宽度」，需要多列结构的板自己声明
+     （任务看板那六型都各自写了 360–720px，由 task-scope-chain ④ 组逐型钉着，撤缺省不影响它们）。 */
+  --an-board-min-w: 0px;
+  --an-board-min-h: 120px;
+  /* 第二轮 (用户「整体配色风格：不要用太多颜色，太花里胡哨了，简约一点的纯色调」):
+     标题条此前刷 18% 类型色 —— 一张画布上十几档颜色铺成一片粉底，是「花」的主要来源。
+     类型身份收回到 22px 那枚图标芯片（一处），标题条回到中性面。
+     两态共读**同一个令牌**：同一对颜色值在两处各写一遍，改一处漏一处就是又一次「两态不同款」。 */
+  --an-node-header-bg: var(--an-header);
+  /* 标题栏上的操作件（编排 chevron / 应用形态最小化 / 收起条展开）与形态切换件共用一颗几何
+     —— 原来分别是 14px 无框、20px/5px 方角、16px/3px 方角，三种「同一个动作」三种长相。 */
+  --an-node-btn-size: 20px;
+  --an-node-btn-radius: 999px;
+  --an-plate-border: rgba(255, 255, 255, 0.18);
+  --an-plate-sheen: rgba(255, 255, 255, 0.10);   /* 板顶微光 (扁平但有体积) */
+  --an-node-port-size: 7px;           /* 端口圆点直径 (Houdini 实测 7px; 首版 9px 偏大) */
+  --an-port-gap: 13.5px;              /* 同侧端口固定间距**上限** (Houdini 实测 13.5px/4口,
+                                         27px/2口 → 2 口节点走 CSS 覆盖见下方)。
+                                         空间不足时由 portLeft() 的 min() 等比压缩 */
+  --an-port-offset: 5.4px;            /* 端口圆点**完全在板外**, 距板边缘的间隙。
+                                         目标值来自 rect.json，不是看截图估的：输入端口 y=0.385、
+                                         输出 y=−0.085，牌体占 0..0.3 ⇒ 两侧各离牌边 0.085，
+                                         即 0.085/0.3 × 牌高 31.6 = **8.95px**（圆心到牌边）。
+                                         8.95 = 5.4(间隙) + 3.55(圆点半径)。
+                                         注意: 5.4 = 4.4(视觉间隙) + 1(节点 border 宽)，
+                                         因为 `top:100%` 的基准是 **padding box 底**，
+                                         节点有 1px border 时视觉底边还要再往外 1px。
+                                         若日后改了节点的 border 宽，这个值要同步 +/-。 */
+  --an-port-rim: rgba(255, 255, 255, 0.30);      /* 端口外圈高光 */
+  /* （用户：「接口连上后名字按对应的属性名显示」+「就是一个大型括号的图标」）：
+     子图那两条边界块的「一格占多宽」与「左右留多少」。边界块上的点下面压着属性名，
+     所以它把自己的间距上限（--an-port-gap）覆盖成 slot 宽 —— 算式仍是 portLeft 那唯一一份，
+     换的只是它读的那个值（同 --an-board-min-w 那条「一处令牌 + 板块覆盖取值」的做法）。
+     两个都必须在这里有定义处：消费点不写兜底（R16 零新增）。 */
+  --an-sgio-slot-w: 88px;
+  --an-sgio-pad: 10px;
+  /* （2026-11-22 用户裁定：一颗端口恒一颗点，多线汇同一颗点 —— 散点锚槽间距
+     --an-port-pitch 与装饰点规则随散点样式退役，Houdini 原版没有那个样式。） */
+  --an-port-dim: 0.62;                /* 未连线端口透明度 */
+  --an-port-halo: rgba(45, 144, 137, 0.55);      /* 悬停光晕 */
+  --an-label-shadow: rgba(0, 0, 0, 0.9);         /* 板外名称描边阴影 */
+  --an-tooltip-bg: rgba(14, 14, 16, 0.94);
+}
+.light-theme .node-editor-shell,
+:root[data-theme='light'] .node-editor-shell,
+.paper-theme .node-editor-shell,
+:root[data-theme='paper'] .node-editor-shell {
+  --an-plate-border: rgba(0, 0, 0, 0.22);
+  --an-plate-sheen: rgba(255, 255, 255, 0.7);
+  --an-port-rim: rgba(0, 0, 0, 0.28);
+  /* ui-57-2: 补齐亮色对偶 —— 此前暗块有 --an-port-halo 而亮块缺失（键集不完备），
+     亮主题下只能回落暗色值。此处取与暗块同值 = 零视觉变更，仅使键集完备。 */
+  --an-port-halo: rgba(45, 144, 137, 0.55);
+  --an-port-dim: 0.72;
+  --an-label-shadow: rgba(255, 255, 255, 0.85);
+  /* 亮色主题端口提示: 白底深字, 否则深字配黑底看不清 (ui-60 修复) */
+  --an-tooltip-bg: rgba(255, 255, 255, 0.98);
+}
+
+/* ── ① 板体：紧凑条 (app 形态收起) 与折叠态编排卡统一同一形制 ────────
+   宽度口径 = 弹性区间 [--an-plate-min-w, --an-plate-max-w]，由板内内容
+   (图标 + 名称 + 按钮) 撑开后被 clamp。**不设固定 width**：
+   固定宽会让名称省略号截断，max-content 又会让名称脱离文档流时塌陷
+   (ui-57 首版回归根因，见卡「回归修复」节)。 */
+.node-editor-shell .alpha-node.alpha-node--compact,
+.node-editor-shell .alpha-node.alpha-node--collapsed {
+  /* 1:1 板宽定死（--an-tile-w）：比例锁 0.3（高 33 = 0.3×110），不再内容撑开 */
+  width: var(--an-tile-w) !important;
+  min-width: var(--an-tile-w) !important;
+  max-width: var(--an-tile-w) !important;
+  height: var(--an-tile-h) !important;
+  min-height: var(--an-tile-h) !important;
+  max-height: var(--an-tile-h) !important;
+  padding: 0 !important;
+  /* 描边 2px = Houdini GraphBorderWidth 2（高DPI 3）—— 宽度归 Houdini；
+     色归我们（--an-plate-border 主题分档，2026-11-21 用户裁定「颜色按我们这边为准」，
+     GraphItemBorder: BLACK 实机被否） */
+  border: 2px solid var(--an-plate-border) !important;
+  border-radius: var(--an-tile-radius) !important;
+  background:
+    linear-gradient(180deg, var(--an-plate-sheen), rgba(255, 255, 255, 0) 58%),
+    var(--an-card, #18181a) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45) !important;
+  overflow: visible !important;   /* 端口骑压边缘 + 牌外的节点名都要能画出去 */
+  flex-direction: column;
+  align-items: stretch;
+  box-sizing: border-box;
+}
+
+/* ── 瓦片本体（Houdini NodeShapes/rect.json 的形制）────────────────────────
+   形制三件：① 素板铺底（v25.1 废类型色薄染 —— 用户裁定「不应该没选颜色就有颜色」，
+      唯一染色源 = --node-bg 双层菜单第二排，见下方 ::before）
+   ② 牌里**只有图标**（rect.json 的 icon 区 x 0.38..0.62 居中）；节点名在牌**外**上方
+      —— 用户 2026-10-30：「文字和 houdini 一样在外面哦」
+   ③ 右缘旗标、左缘操作件贴边 —— 中间那格只留给「这是谁」。 */
+.node-editor-shell .alpha-node__tile {
+  position: relative;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 2px 18px;              /* 两端等距：中间那格只放图标（操作件/旗标贴边不占位）。
+                                     纵向 2px：图标 20+3×2 = 26px，占板高 33 的 79% ——
+                                     rect.json 的 icon 区是 0.24/0.3 = 80%，这一档才对得上。 */
+  border-radius: inherit;
+  box-sizing: border-box;
+  /* ⚠ 瓦片**不许**再 clip：节点名住在牌外上方（Houdini 原样），overflow:hidden 会把它
+     整段裁掉 —— 实测 `getBoundingClientRect` 一切正常、屏幕上什么都没有，最难找的一类。
+     圆角裁切改由下面两层各自负责：染色层 `::before` 自带 border-radius:inherit，
+     切板 SVG `.alpha-node__plate` 自己 overflow:hidden。 */
+  overflow: visible;
+}
+/* 染色层：唯一指挥 = --node-bg（双层菜单第二排 / data.bgColor）。
+   v25.1 用户裁定「不应该没选颜色就有颜色」：旧版吃 --node-color（类型色）× 0.16 薄染
+   —— 没选色的瓦片自带类型色、动第一排图标色瓦片跟着变，两个症状同源。
+   没给过 bgColor = transparent 露出素板；给了 = 实色铺满（不用半透明，红线）。 */
+.node-editor-shell .alpha-node__tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--node-bg) /* 定义见本文件 .node-editor-shell 那组瓦片令牌 */;
+  pointer-events: none;
+}
+.node-editor-shell .alpha-node__tile-face {
+  position: relative;   /* 压回 plate 之上（plate 是 z-index:0 的绝对层） */
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+/* ── 5 块切板（NodeShapes/rect.json）─────────────────────────────────────
+   左：圆头 + 旗标槽 0 / 斜切旗标槽 1；中：身份区（图标 + 名字）；右：斜切旗标槽 2 /
+   圆尾 + 旗标槽 3。多边形与斜切横移量全部来自 rect.json 的 `flags`，不在 CSS 里重算。
+   轮廓与圆角**不在这里画** —— 卡片自己那颗圆角就是 rect.json 的 0.133 比例
+   （见 `--an-tile-radius`），再描一遍只会得到两条对不齐的边。 */
+.node-editor-shell .alpha-node__plate {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.node-editor-shell .alpha-node__plate-flag {
+  fill: transparent;
+  stroke: none;
+  transition: fill-opacity .12s ease;
+}
+/* 旗标槽可点（Houdini 式，2026-11-18）：plate 整体 pointer-events:none（不抢板体/连线事件），
+   可点的三槽单独放行 auto。hover 给一圈白描边提示「这块能按」，光标 pointer。 */
+.node-editor-shell .alpha-node__plate-flag--clickable {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.node-editor-shell .alpha-node__plate-flag--clickable:hover {
+  stroke: var(--an-primary);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.node-editor-shell .alpha-node__plate-flag--clickable:active {
+  fill-opacity: .85;
+}
+/* 旗标点亮 = 该块铺**实心**旗标色。
+   ⚠ 原先是 `fill-opacity: .42` 的半透明压暗，两处都不对：
+     ① 原文 `NodeGraphDark.inc` 的 GraphBypassFlag/GraphDisplayFlag 是**实色**，压在牌上不混底；
+     ② 用户红线「不要使用半透明效果」。
+   色值逐条等于 `NodeGraphDark.inc:44-61`（#E7CD2F / #FF3300 / #DD7DD7 / #308DFF）。 */
+.node-editor-shell .alpha-node__plate-flag[data-on="bypass"] { fill: var(--an-flag-bypass); }
+.node-editor-shell .alpha-node__plate-flag[data-on="lock"] { fill: var(--an-flag-lock); }
+.node-editor-shell .alpha-node__plate-flag[data-on="template"] { fill: var(--an-flag-template); }
+.node-editor-shell .alpha-node__plate-flag[data-on="display"] { fill: var(--an-flag-display); }
+/* 真轮廓（非 rect 形状）：data.shape='tilted' 等在 plate 里画注册表那颗真轮廓。
+   rect 不出这层（走卡片自己的圆角，见 .alpha-node__plate 注释）。只描边不填色 ——
+   填色会盖住卡片染色层 --node-bg；描边取与斜切线同族的中性灰，non-scaling-stroke 防拉扁。 */
+.node-editor-shell .alpha-node__plate-outline {
+  fill: none;
+  stroke: var(--an-tile-cut, rgba(118, 118, 136, 0.55));
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+/* 斜切分隔线：非等比缩放下必须走 non-scaling-stroke，否则线宽跟着被拉扁。
+   颜色取**中性灰**而不是 --an-tile-ink（那个是给深底用的白）：浅底节点上白色 22% 等于没画。 */
+.node-editor-shell .alpha-node__plate-cut {
+  stroke: var(--an-tile-cut, rgba(118, 118, 136, 0.55));
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+/* 瓦片里的芯片：几何一律读上面 F10 那一条（以前这里另写 20px + 6px 方角，
+   与应用态页签的 22px 圆成了两副长相 —— 用户 2026-11-02 点的正是这件事）。
+   瓦片是 flex 行，芯片只要求"别被压扁"。 */
+.node-editor-shell .alpha-node__tile .an-chip {
+  flex: 0 0 auto;
+}
+/* 节点名 = **牌右侧、垂直居中**（用户实机对照 Houdini，2026-10-30 截图 + 2026-11-21 二次确认）。
+   ⚠ 知识库 07 §5「名字牌外上方」是对 .inc 键名的误读，已按用户实机口径废弃（两次裁决都指向右侧）。
+   本仓牌高 33 ⇒ 字号 13px（33 × 0.40 = 13.2）、与牌右缘间距 7px（110 × 6.7%）。 */
+.node-editor-shell .alpha-node__tile-name {
+  position: absolute;
+  left: calc(100% + 7px);
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  z-index: 2;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  line-height: 1.2;
+  /* 名字色 2026-11-21 用户裁定「颜色按我们这边为准」：回退 var(--an-muted) 原值。
+     （GraphNameText GREY0.8 实机被否——颜色轴整体不走 Houdini，只走结构/度量/形制。） */
+  color: var(--an-muted);
+  /* 名称仍是板内唯一的可点文字（拖动/选中靠它，与旧紧凑条一致） */
+  pointer-events: auto;
+}
+/* 右缘旗标：语义抄 NodeShapeFlags/sop.json 的四槽，色抄 NodeGraphDark.inc */
+.node-editor-shell .alpha-node__tile-flags {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: none;
+}
+.node-editor-shell .alpha-node__flag {
+  display: block;
+  width: 5px;
+  height: 8px;
+  border-radius: 1.5px;
+  background: var(--an-muted-foreground, #8e8e93);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+}
+.node-editor-shell .alpha-node__flag--bypass { background: var(--an-flag-bypass); }
+.node-editor-shell .alpha-node__flag--lock { background: var(--an-flag-lock); }
+.node-editor-shell .alpha-node__flag--template { background: var(--an-flag-template); }
+.node-editor-shell .alpha-node__flag--display { background: var(--an-flag-display); }
+.node-editor-shell .alpha-node__flag--done { background: var(--an-flag-done); }
+.node-editor-shell .alpha-node__flag--error { background: var(--an-flag-error); }
+.node-editor-shell .alpha-node__flag--frozen { background: var(--an-flag-frozen); }
+/* 牌子上原来的两个操作件（? 说明 / +展开）已随 2026-10-30 用户令整块删除 ——
+   展开入口改为**双击瓦片**（renderNodeTile 根上的 onDblclick），对应
+   .alpha-node__tile-actions / __tile-btn 两条死规则一并退役。
+   说明正文仍在展开态标题栏与表单头两颗 ? 上。 */
+/* 端口腔：收起态是方头小块（Houdini 的接口是形状边缘上的小方块，不是圆点） */
+.node-editor-shell .alpha-node--compact .alpha-node__handle,
+.node-editor-shell .alpha-node--collapsed .alpha-node__handle {
+  border-radius: 2px;
+}
+
+/* --compact 条与 --collapsed 卡此前各有一段「左右 padding / 板内间距」的口径，
+   现在两态共用上面那块瓦片（内边距在 .alpha-node__tile 上，
+   左 26 让操作件、右 22 让旗标），板体自身不再留内边距。 */
+
+/* 板内主体、类型芯片尺寸、chevron / 形态切换钮、名称省略号这四组旧规则
+   （2026-10-28 那版 26px 胶囊条的写法）随收起态改瓦片一并退役：
+   对应元素 __compact / __compact-name / __title / __title-text 在收起态已不再渲染，
+   尺寸只由 .alpha-node__tile / __tile-name / __tile-btn 那一组说话。 */
+
+/* 折叠态隐藏 content body ────────────────────────────────────────────
+   板高被锁 33px（rect.json 的 0.3:1）且板体 overflow:visible (为了端口骑压边缘), 而 .alpha-node__body
+   内部**没有任何隐藏规则** → 内容会溢出到板外 (ui-57 首版「prompt 裸浮」回归根因)。
+   此处在折叠态显式关闭 body/结果区, 端口仍由 handle 独立渲染不受影响。 */
+.node-editor-shell .alpha-node--collapsed .alpha-node__body,
+.node-editor-shell .alpha-node--collapsed .alpha-node__result,
+.node-editor-shell .alpha-node--collapsed .alpha-node__status-bar {
+  display: none !important;
+}
+
+/* 展开钮 / 名称的旧口径（__.alpha-node__compact-expand 18px 同半径对称、
+   __compact-name 省略号）已并入 .alpha-node__tile-btn / .alpha-node__tile-name。 */
+
+/* ── 板内节点名 ────────────────────────────────────────────────────
+   注：Houdini 原形制的「板外名称」实测会让板体失去宽度来源（紧凑条塌成 64px、
+   相邻节点名称互相压叠），故名称仍在板内 —— 但改成 Houdini 的**居中堆叠**
+   （图标在上、名称在下），不再是从左到右的「图标 + 名称 + 按钮」一排。 */
+
+/* 板悬停 / 选中反馈 */
+.node-editor-shell .alpha-node--compact:hover,
+.node-editor-shell .alpha-node--collapsed:hover {
+  border-color: var(--an-muted-foreground, #8e8e93) !important;
+}
+.node-editor-shell .alpha-node--compact.alpha-node--selected,
+.node-editor-shell .alpha-node--collapsed.alpha-node--selected {
+  border-color: var(--an-primary, #2d9089) !important;
+  box-shadow:
+    0 0 0 1px var(--an-primary, #2d9089),
+    0 1px 3px rgba(0, 0, 0, 0.45) !important;
+}
+/* ：展开态此前**没有任何选中态** —— `props.selected` 只挂在编排壳的 class 上，
+   而上面那条只覆盖 26px 那条板。用户点中一个大节点，除了拖动手柄亮一下之外
+   界面不说「是它」。补一条与板同款的环（ComfyUI 也是靠描边环表达选中）。
+   不写 --an-shadow-card 那层：它只在亮色档定义，暗色下会让整条 box-shadow 失效 = 暗色没环。 */
+.node-editor-shell .alpha-node--selected {
+  border-color: var(--an-primary) !important;
+  box-shadow:
+    0 0 0 1px var(--an-primary),
+    0 1px 3px rgba(0, 0, 0, 0.45) !important;
+}
+
+/* ── ①「忽略」的画布反馈 ───────────────────────────────────────────
+   切完开关画布上一点变化没有 —— 用户只能靠记忆分辨哪颗被跳过了，而引擎是真的跳过了它。
+   三条同时说话，各管一种读法：
+     虚线描边   = 「这一颗被跨过」，不是坏了也不是报错
+     正文压暗   = 它这一轮不参与
+     右上角角标 = 压暗之后单看灰度读不出**原因**，那句话得写出来
+   刻意不用危险红：这个应用里红色唯一的意思是错误（给接管色换玫红是同一条判据），
+   而「我选择这一轮不跑它」既不是错误也不是警告。
+   三种形态都覆盖：编排卡 / 应用大卡 / 26px 收起条 —— 前两者有 __body，收起条只有标题行，
+   所以标题与正文一起压暗而不是只压 body（只压 body 的话收起条上什么都不变）。 ── */
+/* ── ①「忽略」的画布反馈 · 对齐 ComfyUI 那种「整卡退到后面」──────────
+   切完开关画布上一点变化没有 —— 用户只能靠记忆分辨哪颗被跳过了（而引擎真的跳过了它）。
+   用户 2026-10-05 那句是「节点忽略显示没有靠近 comfyui 那种显示方式，现在这个方式太不起眼了」，
+   所以这一轮先**现读参照物**再动手（E:\comfyui-fe = ComfyUI 官方前端源码，不凭记忆）：
+     整卡压透明度        LGraphNode.vue:387-398 → bypassed/muted 都是 globalOpacity * 0.5，
+                        乘在 Comfy.Node.Opacity（默认 1）上 ⇒ 标题、正文、widget、端口一起退后；
+     一层灰/紫色罩      LGraphNode.vue:634-643 → `before:bg-bypass/60`（token --color-bypass），
+                        inset 0 + 圆角随卡 + pointer-events:none —— 是**蒙一层**，不是换底色；
+     标题栏角标          NodeHeader.vue:146-152 → Bypassed / Muted 各一枚小牌；
+     端口不单独处理      新版整卡一起淡（老版 LGraphCanvas.ts:5717-5723 反而给端口正常 alpha）；
+     参照里**没有**的：虚线边框、降饱和、斜纹（setLineDash 只出现在选中高亮那段）。
+   于是这一版的取舍：整卡 0.5 与那层罩都照抄（这就是「显眼」的来源），
+   而**保留**我们原有的两处 —— 虚线（立它时说「被跨过而不是报错」，参照物里没有这条，
+   但它是我们的读法且与新加的压暗不冲突）与那颗「忽略」牌（牌给的是**原因**，压暗给的是状态；
+   参照物用角标承担同一件事，措辞不同、职责一样）。
+   刻意不用危险红：这个应用里红色唯一的意思是错误（给接管色换玫红是同一条判据）。
+   三种形态都覆盖：编排卡 / 应用大卡 / 26px 收起条 —— 压暗挂在**根元素**上，
+   三形态一次到位（旧写法挂在 __body/__title 上，收起条只有标题行、且端口照常亮）。
+   罩不吃指针：jsdom 不做命中测试，只有源码里写着 pointer-events 才拦得住（同 ⑦ 组那条锁）。 ── */
+.node-editor-shell .alpha-node--bypassed {
+  /* Houdini 分部件淡化（2026-11-18 用户裁定「以 Houdini 视觉为准」，推翻旧的对齐 ComfyUI 整卡压暗）。
+     六档混合比抄本机 $HFS/houdini/config/NodeGraphCommon.inc 原文：
+       GraphBypassColorBlend 0.9 / NameColorBlend 0.7 / ConnectorColorBlend 0.7 /
+       BorderColorBlend 0.35 / IconAlpha 0.4 / BadgeAlpha 0.4。
+     blend = 朝背景混的比例 ⇒ 越高越退后；落到 CSS 用 opacity = (1 − blend)。 */
+  --an-bypass-plate: 0.1;
+  --an-bypass-name: 0.3;
+  --an-bypass-connector: 0.3;
+  --an-bypass-border: 0.65;
+  --an-bypass-icon: 0.6;
+  --an-bypass-badge: 0.6;
+}
+/* Houdini 分部件淡化：各部件按 --an-bypass-* 各自退后，不再整卡一刀切。
+   牌体退最狠（0.1，几乎退成背景）、标题/接口淡一档（0.3 仍可读）、描边最后丢（0.65）。
+   只改 opacity 不挪布局 —— 端口/标题位置一根不动，避免「连线没接到接口上」那族回归。 */
+.node-editor-shell .alpha-node--bypassed .alpha-node__plate { opacity: var(--an-bypass-plate); }
+.node-editor-shell .alpha-node--bypassed .alpha-node__title { opacity: var(--an-bypass-name); }
+.node-editor-shell .alpha-node--bypassed .alpha-node__title-text { opacity: var(--an-bypass-name); }
+.node-editor-shell .alpha-node--bypassed .vue-flow__handle { opacity: var(--an-bypass-connector); }
+.node-editor-shell .alpha-node--bypassed .alpha-node__flag { opacity: var(--an-bypass-icon); }
+.node-editor-shell .alpha-node--bypassed::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--an-muted-foreground) 45%, transparent);
+  pointer-events: none;
+}
+/* ── 静音（Mute，`mode:4` → `data.muted`）：压暗与那层罩**复用上面 --bypassed 那三条**，
+   这里只改两件小事，都不新增 color-mix（新增会把 bypass-display ① 那组它自己的验牙弄红 —— 见 ）：
+   ① 牌上的原因：忽略＝「接线跨过它」，静音＝「它连产物一起没了」，这两个读法不能共用一块牌；
+   ② 虚线：那条边是 给「被跨过」立的读法，静音不跨过任何线 ⇒ 收回到实线，免得屏上说假话。
+   挂类那一侧（workflow-engine/node-registry.ts 三处）给静音同时挂上 --bypassed 与 --muted。 */
+
+/* ── ②「运行到哪里亮哪里」─────────────────────────────────────────
+   此前 --running/--done/--error 只长在编排卡的 class 上而全仓**没有任何 CSS**，
+   加上默认形态就是应用形态（renderAppFormShell 之前根本不挂这三枚）⇒ 活着的画布
+   跑图时一点状态都没有。现在三形态（编排卡 / 应用大卡 / 收起条）都挂类，这里一处给皮肤。
+   判据分工：running=主色呼吸环（ComfyUI 蓝→本应用主色青绿，动效即「此刻在跑」）；
+   done=成功描边一闪（瞬时读数，clearTransientStatuses 后即散）；
+   error=危险红实环并保留（失败点要留在画布上指得出来）。
+   刻意不与 --selected 的静态主色环混：selected 是一圈静止 1px，running 是**脉冲扩散**的 3px，
+   两者叠加时脉冲在外层、静止环在内层，读得出「选中且正在跑」。 ── */
+.node-editor-shell .alpha-node--running {
+  border-color: var(--an-primary) !important;
+  animation: alpha-node-running-pulse 1.15s ease-in-out infinite;
+}
+@keyframes alpha-node-running-pulse {
+  0%, 100% { box-shadow: 0 0 0 1px var(--an-primary), 0 0 0 0 rgba(45, 144, 137, 0.45); }
+  50%      { box-shadow: 0 0 0 1px var(--an-primary), 0 0 0 5px rgba(45, 144, 137, 0); }
+}
+.node-editor-shell .alpha-node--done {
+  border-color: var(--an-success) !important;
+  box-shadow: 0 0 0 1px var(--an-success);
+}
+.node-editor-shell .alpha-node--error {
+  border-color: var(--an-danger-fg) !important;
+  box-shadow: 0 0 0 1px var(--an-danger-fg);
+}
+
+/* ── 2026-10-05 助手远程操控（用户裁定 1a）：助手正在操作这颗节点 ────────────
+   2026-10-22：环色改为**接管色档**（--tk-fg/--tk-bg，与对话头横幅/头像角标同色）；
+   没档位（机器面或旧后端）才回落老琥珀。角标（agentId）同色。
+   高亮生命周期由 agent-op-status.ts 的 10s TTL 保证，断线也不残留。 ── */
+.alpha-node.alpha-node--agent-op {
+  border-color: var(--tk-fg, var(--an-warning)) !important;
+  box-shadow: 0 0 0 1px var(--tk-fg, var(--an-warning)), 0 0 0 4px var(--tk-bg, var(--an-warning-tint));
+}
+.alpha-node__agent-badge {
+  color: #fff;
+  background: var(--tk-fg, var(--an-warning));
+}
+
+/* ── 瓦片底边那条 3px 的进度条整族退役（用户 2026-11-02 实拍：「我们已经有一个圆环了，
+   就不需要底部这条也来参与显示它在运行了」）───────────────────────────────────────
+   退役的是**载体**不是读数：nodeProgress 那份数据照旧进 execution-status，板块与日志照旧读它，
+   屏上「跑到哪了」从此只有图标外环那一圈（.an-chip__ring，见上方 F10 与 node-chip.ts）。
+   连带清掉的：`.alpha-node__progress` / `__progress-fill` / `--indeterminate` 三档皮肤、
+   `alpha-node-progress-slide` 那对 keyframes、以及 `--an-node-progress` 这个只给它用的自定义属性
+   （留着声明就是 R16 眼里的悬空令牌）。DOM 侧 renderNodeProgressBar 一并删除 —— 皮肤与 DOM
+   留一边就是本仓记过十九种的那个同形：类名在、规则没了，或反过来。 */
+
+/* 放大态 (应用形态 Board 壳 / 编排卡) 同步扁平化: 一处圆角 + 轻阴影
+   : 圆角从 --an-plate-radius 换成 --an-node-radius —— 板圆角是给 26px 那条胶囊用的，
+   展开态节点借它用就是「三层圆角并存」里的第二层。
+   标题条的圆角不再在这里重说一遍 —— 上面 .alpha-node__title 那条就是它唯一的一处。 */
+.node-editor-shell .alpha-node.alpha-node:not(.alpha-node--compact):not(.alpha-node--collapsed):not(.alpha-node--subgraph-io) {
+  border-radius: var(--an-node-radius) !important;
+}
+
+/* ── ② 端口：Houdini 小圆点（**完全在板外**，常显 / 悬停高亮）─────────────
+   ⚠️ ui-57 三次修正（2026-09-16 用户「接口与节点外观有遮挡，挡住文字」）：
+
+   **之前的实现是错的**。首/二版让端口「骑压在节点边缘」（vue-flow 的
+   `translate(-50%,∓50%)` 天然半进半出），但 Houdini 的端口**根本不在板上**。
+
+   对参考图逐像素连通域量化（`.trash/measure-ports4.mjs`，9 个节点样本）得到铁证：
+     端口直径 = **7px**（全部样本一致）
+     端口到板边缘的间隙 = **2.5px**（全部样本一致）→ 端口 100% 落在板外
+     端口横向间距 = 4 口 **13.5px** / 2 口 **27px**（与板宽无关）
+     板 = 67×21px（半宽 33.5）
+
+   「骑压边缘」为什么必然遮挡文字：端口圆心在板边缘上 → 圆点一半探入板内
+   7px（含光晕更多），而板高仅 26px、文字就在其中 → 密集端口的圆点直接压在
+   板内文字上（用户截图的「简介 / LLM调用 / sidebar-right」即此）。
+
+   修正 = 端口整体退出板体，用 `--an-port-offset` 把它推到板外间隙处：
+     上边缘端口 → bottom: 100% + 间隙   （板外、上方）
+     下边缘端口 → top:    100% + 间隙   （板外、下方）
+   配合 `--an-port-gap`（间距）与 `--an-node-port-size`（直径）三变量齐调。
+   ──────────────────────────────────────────────────────────────────── */
+.node-editor-shell .alpha-node__handle {
+  display: block !important;            /* 收起态/app 形态的端口一律渲染 */
+  width: var(--an-node-port-size) !important;
+  height: var(--an-node-port-size) !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  border: none !important;              /* Houdini 端口是**实心**圆点, 无描边 (首版加了外圈高光) */
+  border-radius: 50% !important;
+  box-shadow: none !important;          /* 同上: 去投影, 纯扁平实心 ← 参考图无任何外发光 */
+  opacity: var(--an-port-dim);
+  overflow: visible !important;         /* 提示框不被裁剪 */
+  transition: opacity 0.12s ease, box-shadow 0.12s ease, width 0.12s ease !important;
+  z-index: 6;
+}
+/* ── 接线标准呈现（2026-11-21 goal）：必连输入没接线 ⇒ 端口点红环常显 ─────────
+   Houdini missing-input 语义：这颗节点是摆设，跑之前就说出来。判据住
+   port-types.requiredPortMissing（与执行闸 checkRequiredInputs 同一套三层判据）。
+   红环画在把手外沿（不占布局盒，不挤邻端口）；连上线即撤。 */
+.node-editor-shell .alpha-node__handle--missing {
+  box-shadow: 0 0 0 2px var(--an-error, #ff453a) !important;
+}
+.node-editor-shell .alpha-node__handle--missing::after {
+  border-color: var(--an-error, #ff453a) !important;
+  color: var(--an-error, #ff453a) !important;
+}
+/* ── 无障碍：端口按**数据类型**形状区分（色盲友好；opt-in 缺省关）────────────
+   语义住 port-types.getPortShape（rect 文档 / circle 数值 / diamond 裁决），此前渲染层
+   零消费者 ⇒ 端口点全是同一种圆、只靠颜色区分，色盲无法分辨。开着由渲染层按类型给
+   .alpha-node__handle--type-* 类名，这里只回答「每形状长什么样」：
+     · rect   ⇒ 方角（border-radius:0）
+     · circle ⇒ 圆（缺省那条 50%，这里显式写一遍免得依赖顺序）
+     · diamond⇒ 菱（旋转 45° 的方，clip-path 比 transform 稳：不动布局盒、不挤邻端口）
+   形状是颜色之外的第二条通道 —— 色盲用户开这项即能靠形状分辨类型。缺省关 ⇒ 端口点仍是圆。 */
+.node-editor-shell .alpha-node__handle--type-rect {
+  border-radius: 0 !important;
+}
+.node-editor-shell .alpha-node__handle--type-circle {
+  border-radius: 50% !important;
+}
+.node-editor-shell .alpha-node__handle--type-diamond {
+  border-radius: 0 !important;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%) !important;
+}
+/* 命中区跟着形状走：原来它是 50% 圆，胶囊下两侧各 4px 的斜角会点不中 */
+/* （胶囊退役，此条随 2026-11-21 Houdini 散点裁定一并删除；圆点命中区本就是全圆） */
+/* 端口推出板体：**重写 vue-flow 的 translate 定位**，让 --an-port-offset 就是真实视觉间隙。
+   vue-flow 原规则（`.vue-flow__handle-top/bottom`）用
+     top:0 / bottom:0 + transform: translate(-50%, ∓50%)
+   即「圆心锚在框线上」= 骑压边缘。这里改成「圆点整体退到框线外」：
+     上下方向：圆点**整**个在框外，用 transform 的 y 分量推出去
+     水平方向：保留 -50% 居中（端口按 left 值水平排布）
+
+   三条硬约束（踩坑后固化，勿回退）：
+   ① **上下端口都改用 `top` 定位**（不再用 `bottom`）：因为 `bottom:100%` / `bottom:0`
+      的基准是 **padding box**（节点有 1px border 时与视觉边缘差 1px），且两者方向
+      相反会导致上下不对称。统一锚在 `top` 上，上下用同一套数学：
+        上端口: top: 0 + translateY(-100% - offset)  → 圆点底边离框顶 = offset
+        下端口: top: 100% + translateY(offset)        → 圆点顶边离框底 = offset
+   ② **offset 必须按「圆点外缘到框线」定义**，故 translateY 用 `100%`（= 整个圆点高）
+      而非 `50%`（= 圆心锚线 → 半进半出 → 必然遮挡板内文字）。
+   ③ 不用 `margin` 推开：margin 会参与 offsetParent 的布局计算，干扰 vue-flow 的
+      handleBounds 测量（连线落点会偏）。
+   ⚠️ 不要退回 vue-flow 的 translate(-50%,∓50%) —— 那是「半进半出」，必然遮挡板内文字。 */
+.node-editor-shell .vue-flow__handle-top {
+  top: 0 !important;
+  bottom: auto !important;
+  transform: translate(-50%, calc(-100% - var(--an-port-offset))) !important;
+}
+.node-editor-shell .vue-flow__handle-bottom {
+  top: 100% !important;
+  bottom: auto !important;
+  transform: translate(-50%, var(--an-port-offset)) !important;
+}
+/* 左右遗留端口同理（当前规范为「顶部进/底部出」，左右仅在旧图上出现，一并修正） */
+.node-editor-shell .vue-flow__handle-left {
+  left: 0 !important;
+  right: auto !important;
+  transform: translate(calc(-100% - var(--an-port-offset)), -50%) !important;
+}
+.node-editor-shell .vue-flow__handle-right {
+  left: 100% !important;
+  right: auto !important;
+  transform: translate(var(--an-port-offset), -50%) !important;
+}
+/* 命中区外扩 4px (不改视觉): 圆点更好指、更好点
+   pointer-events:none —— 外扩区不得抢板体/连线的指针事件 (可点面积仍是圆点本身) */
+.node-editor-shell .alpha-node__handle::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+/* 悬停: 只提亮 + 细光环（参考图无外发光, 故光晕很克制） */
+.node-editor-shell .alpha-node__handle:hover {
+  opacity: 1 !important;
+  box-shadow: 0 0 0 2px var(--an-port-halo) !important;
+}
+/* 已连线端口: 常显（Houdini 里连线端口与未连线端口外观一致, 只差透明度） */
+.node-editor-shell .alpha-node__handle.vue-flow__handle-connected {
+  opacity: 1 !important;
+}
+/* ── 应用形态端口可读性档（2026-09-26 用户报「连线连在没有接口的上面」）─────────
+   根因实测：端口「完全板外 + 暗淡 0.62」这套数学按编排小板（Houdini 67×21）定稿；
+   wq 全族等应用形态节点（data.form='app'）卡片高、字段满宽，顶边中央的悬空暗点
+   与板内内容视觉脱钩 —— 用户认不出那就是接口。
+   修法（最小介入）：应用形态作用域内未连线端口提亮 0.62 → 0.85；
+   已连线（connected !important 恒 1）与悬停（1 + 光环）分档不丢。
+   编排小板不受影响（作用域限 .alpha-node--app-form）。
+   本块为呈现契约承重结构之一，由门禁 R12 锁定（verify-node-integrity.ts
+   verifyPortPresentationContract）—— 只许调参，不许删块。 */
+.node-editor-shell .alpha-node--app-form .alpha-node__handle {
+  opacity: 0.85;
+}
+
+/* ── 端口间距: 固定 px、按需压缩、双边留距（ui-57 二次修正）────────────
+   定位由 portLeft() 生成，落在 handle 的内联 style.left：
+  /* ── 端口间距: 固定 px、按需压缩、双边留距（ui-57 三次修正定稿）──────────
+   定位由 portLeft() 生成，落在 handle 的内联 style.left：
+     calc(50% + <pf> * min(var(--an-port-gap),
+                            (100% - 2*max(var(--an-node-port-size),
+                                           var(--an-port-margin))) / (N-1)))
+   变量在本块声明（作用在 .alpha-node__handle 上，内联 style 引用同元素变量可解析）。
+   `100%` 基准 = handle 包含块的 padding box = 节点 clientWidth
+   （含 border 的 offsetWidth 107 → 105，实测反推确认）。
+   · 节点够宽 = 用满 --an-port-gap（三次修正后 = Houdini 实测值 13.5px）
+   · 不够宽   = 等比压缩，首末端口圆心距节点边缘恒留 max(半径, margin)
+   ⚠️ 首版曾用「固定 px + max-width 夹取」，**夹取无效**（calc 的 ± 偏移无法
+      被 min/max 夹取），实测 8 输入节点左右各溢出 9.2px。
+      二版只保证不溢出 → 首末端口圆心落在圆角区，视觉上像要滑出去。
+      三版（二次修正）加 --an-port-margin 双边留距。
+      四版（三次修正）按 Houdini 实测把直径 9→7、间距 18→13.5、并新增板外间隙。
+   端口数为偶数时落在整数格、奇数时中位端口正好居中 —— 上下两组端口始终共用
+   同一个节点中心轴（旧版百分比均分在偶数个时整体偏半格）。 */
+.node-editor-shell .alpha-node__handle {
+  --an-port-margin: 6px;   /* 首末端口到节点边缘的最小留距（压缩态生效；节点够宽时不参与） */
+}
+/* Houdini 实测：2 口节点间距 27px（= 4 口 13.5px 的两倍）—— 端口数少时留白更大。
+   用 :has() 按端口数覆盖间距；不支持 :has() 的浏览器回落 13.5px（略密，可接受）。 */
+.node-editor-shell .alpha-node:has(.vue-flow__handle:nth-child(2):last-child) .alpha-node__handle {
+  --an-port-gap: 27px;
+}
+
+/* ── ④ 端口名提示: 只在鼠标指到该端口时出现 ──────────────────────── */
+.node-editor-shell .alpha-node__handle::after {
+  display: none;                        /* 默认不显示 (取代 ui 三轮的常显标注) */
+  content: attr(data-label) ' (' attr(data-porttype) ')';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 2px 7px;
+  border: 1px solid var(--an-plate-border);
+  border-radius: 3px;
+  background: var(--an-tooltip-bg);
+  color: var(--an-foreground, #f5f5f7);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+.node-editor-shell .alpha-node__handle:hover::after { display: block; }
+/* 顶边端口 → 提示框在节点上方; 底边端口 → 在节点下方; 左右遗留端口 → 侧向 */
+.node-editor-shell .vue-flow__handle[data-handlepos='top']::after { bottom: calc(100% + 9px); }
+.node-editor-shell .vue-flow__handle[data-handlepos='bottom']::after { top: calc(100% + 9px); }
+.node-editor-shell .vue-flow__handle[data-handlepos='left']::after {
+  left: calc(100% + 9px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+.node-editor-shell .vue-flow__handle[data-handlepos='right']::after {
+  left: auto;
+  right: calc(100% + 9px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* ── ④b 容器端口名牌（2026-10-29，对齐 ComfyUI 子图节点）：接口的名字常驻在点旁边 ──
+   只这颗容器吃（BlueprintContainerNode 渲染，别的节点没有这个类名）。水平位置由组件
+   inline `left` 给（与它的点同一把 portLeft ⇒ 名字永远正对自己的点），这里只管形状。
+   名牌摆在节点框外（顶边点的上方 / 底边点的下方）—— 框内是标题栏与底栏，摆进去两头打架。
+   收起态所有点合并到 50%，组件自己不渲染名牌，这里无需再管。 */
+.node-editor-shell .alpha-node__port-label {
+  position: absolute;
+  z-index: 55;
+  max-width: 42px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 1.2;
+  color: var(--an-muted-foreground);
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.node-editor-shell .alpha-node__port-label--in { top: -22px; }
+.node-editor-shell .alpha-node__port-label--out { bottom: -22px; }
+
+/* ── ③ 连线: 直角折线 + 固定圆角 (类型切换在 CanvasPanel) ────────────
+   ui-57 二次修正 (2026-09-16 用户「节点接线曲率不一致」)：
+   首版按贝塞尔实现是**误判参考图**。对参考图逐像素量化后确认 Houdini 实为
+   「竖直出入 + 长直段 + 固定半径圆角」，证据：单条连线上存在 74px / 58px 的
+   连续纯直段，S 曲线不会有这么长的直段。
+   贝塞尔的病根 = 控制点长度 0.5×两点距离（随距离线性变化）→ 近陡远缓。
+   现行 = smoothstep + borderRadius:8 固定圆角（见 CanvasPanel defaultEdgeOptions）。
+   ⚠️ 勿回退为贝塞尔 —— 曲率会再次随距离漂移。 */
+.node-editor-shell .vue-flow__edge-path,
+.node-editor-shell .vue-flow__connection-path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.node-editor-shell .vue-flow__edge:hover .vue-flow__edge-path,
+.node-editor-shell .vue-flow__edge.selected .vue-flow__edge-path {
+  stroke: var(--an-primary, #2d9089);
+}
+.node-editor-shell .vue-flow__connection-path {
+  stroke: var(--an-primary, #2d9089);
+  stroke-width: 1.6;
+}
+
+
+/* ═══════════════════════════════════════════════════
+   nodes-66 PM 七次驳回 三 (2026-09-19): 应用态节点接口隐藏
+   CanvasPanel 画布容器应用态(编辑/使用)挂 np-canvas--app 类,
+   隐藏 .vue-flow__handle (display:none 连命中区一起消失);
+   编排态无该类 → handles 保留可连线。
+   ═══════════════════════════════════════════════════ */
+.np-canvas--app .vue-flow__handle { display: none !important; }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   第③笔 · 圆形问号 + 悬停/点击说明（components/help-tip.ts 的唯一皮肤）
+   用户：「做成一个圆形的问号按钮，鼠标经过或点击时弹出说明」「所有说明按钮统一放在
+   折叠按钮左边」「仅作说明的内容都整合进这里」。
+   皮肤为什么写在 CSS 文件而不是组件里：那个组件是 **.ts 函数式组件**（后端 Node 直跑的
+   可达图上不能有 .vue —— 8787 崩过一次，凭据在 help-tip.ts 头注），.ts 带不了 <style>。
+   令牌一律不写兜底：下面用到的 --an-* 全部在 :root 有定义（写兜底反而制造 R16 漂移账）。
+   ═══════════════════════════════════════════════════════════════════════════ */
+/* 组件的单根壳：display:contents ⇒ 这层盒子在布局上不存在，
+   既不额外占一格间距，也不会退化成 fragment（fragment 会让测试/卸载路径收不掉 body 上的浮层） */
+.alpha-help-slot {
+  display: contents;
+}
+.alpha-help {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  font-size: var(--an-text-sm);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--an-muted-foreground);
+  border: 1px solid var(--an-muted-foreground);
+  border-radius: 50%;
+  cursor: help;
+  user-select: none;
+}
+.alpha-help:hover,
+.alpha-help:focus,
+.alpha-help.is-pinned {
+  color: var(--an-primary);
+  border-color: var(--an-primary);
+  outline: none;
+}
+.alpha-help__pop {
+  position: fixed;
+  z-index: 10000;
+  transform: translateY(-100%);
+  /* ④：一颗问号现在要装下「节点说明 + 参数 + 端口接线」这份小文档，
+     320px 读起来是一条竖排长句 —— 放宽到 380，同时把宽度上限与 help-tip.ts 的
+     POP_MAX_W（夹紧视口用）保持同一个数，两边不一致就会一边算居中一边算夹紧。 */
+  max-width: 380px;
+  padding: 8px 11px;
+  font: var(--an-font-caption);
+  line-height: 1.5;
+  /* 正文是结构化块（p / h / li 各自成元素），不再是「一段带 \n 的纯文本」——
+     pre-line 会把块间换行与元素间距叠成双倍空白 */
+  white-space: normal;
+  color: var(--an-card-foreground);
+  background: var(--an-popover);
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-md);
+  pointer-events: none;
+}
+/* ── Markdown 块的排版（渲染成 VNode，见 components/help-tip.ts + lib/md-lite.ts）──
+   每一档都吃既有令牌，不写颜色兜底（R16）。 */
+.alpha-help__h {
+  display: block;
+  margin-top: 8px;
+  font-weight: 600;
+  color: var(--an-card-foreground);
+}
+.alpha-help__h:first-child { margin-top: 0; }
+.alpha-help__p { display: block; }
+.alpha-help__p + .alpha-help__p { margin-top: 6px; }
+.alpha-help__list { display: block; margin-top: 4px; }
+.alpha-help__li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-left: 2px;
+}
+.alpha-help__bullet {
+  flex: 0 0 auto;
+  color: var(--an-muted-foreground);
+}
+.alpha-help__pop code {
+  padding: 0 4px;
+  border-radius: var(--an-radius-sm);
+  background: var(--an-input);
+  color: var(--an-card-foreground);
+  font-family: var(--font-family-mono);
+  font-size: 0.95em;
+}
+.alpha-help__pop strong { font-weight: 600; color: var(--an-card-foreground); }
+/* 朝下那一支：不做上移自身高度的位移（朝上是用 top 落到触发件上沿，朝下是落到下沿） */
+.alpha-help__pop--below {
+  transform: none;
+}
+
+/* ── 分组框（打组）的皮肤 · 2026-10-02（同日第二轮：拆前后两层，见 GroupLayer 头注）─────
+   病根有两条，都不在「样式没写」这一层：
+   ① 这三组类名在整仓**曾经一条规则都没有**（GroupLayer 一直有 DOM、有坐标、有标题），
+      所以用户看到的永远是「没有那个浅蓝色的框」；
+   ② 规则补上之后仍然选不中 —— vue-flow 的 `.vue-flow__viewport` 是 z-index:4 的
+      **整块铺满且吃指针**的板，而这一层从前只有 z-index:1 ⇒ 每一个鼠标事件都被那块板
+      接走，标题条一次都没收到过（用户 2026-10-02：「鼠标还是跟在画布上一样，相当于选不中」）。
+   所以层次刻意分成两条，两条的目的不一样：
+     后层 z:3（< 视口 4）＝ 矩形的可见形状，画在节点**底下**，与 ComfyUI 同一个层次；
+     前层 z:5（> 视口 4）＝ 只有标题条与右下角把手吃指针，zone 本体透明也不吃，
+                            否则组里的节点就全点不到了（那是把一种病换成另一种病）。
+   颜色由 GroupLayer 自己算好写在 style 的 --group-color 上（档位跟接管分色同一套算法），
+   这里只画形状与层次，不另存一份配色表。 */
+.alpha-group-layer { position: absolute; inset: 0; pointer-events: none; }
+.alpha-group-layer__back { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 3; pointer-events: none; }
+.alpha-group-layer__front { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 5; pointer-events: none; }
+.alpha-group {
+  position: absolute;
+  border: 1px solid var(--group-color);
+  border-radius: var(--an-radius-md);
+  background: color-mix(in srgb, var(--group-color) 5%, transparent);
+}
+/* 选中态两层一起说话：前层的标题条加深，后层的描边加粗 —— 只亮一条会读成「 hover 」 */
+.alpha-group.is-active {
+  border-width: 2px;
+  background: color-mix(in srgb, var(--group-color) 12%, transparent);
+}
+/* 前层的定位盒：与后层同一套 left/top/width/height（同一个 style 出口算的，见 GroupLayer:styleOf） */
+.alpha-group__zone { position: absolute; pointer-events: none; }
+.alpha-group__header {
+  position: absolute; top: 0; left: 0; right: 0;
+  /* 高度**不在这里写**：由组件按 lib/node-groups.ts:GROUP_HEADER_H 给 inline，
+     一份数两处写就是「改了 CSS 而拖动区还是旧高度」那种漂移 */
+  /* 本文件没有全局 box-sizing 复位（1819 行那条注释说的就是这件事），而这条有 1px 下边框：
+     不声明就会画成 38 + 1 = 39，比节头顶那条高 1px —— 用户这次报的正是「高度不一样」。 */
+  box-sizing: border-box;
+  display: flex; align-items: center;  gap: var(--an-space-15, .375rem);  padding: 0 var(--an-space-2, .5rem);
+  background: color-mix(in srgb, var(--group-color) 26%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--group-color) 38%, transparent);
+  border-radius: calc(var(--an-radius-md) - 2px) calc(var(--an-radius-md) - 2px) 0 0;
+  cursor: move; user-select: none;
+  /* 只有这一条与下面那颗把手吃指针：点它 = 选中组内全部节点（于是顶部菜单也一起来） */
+  pointer-events: auto;
+}
+.alpha-group__zone.is-active .alpha-group__header {
+  background: color-mix(in srgb, var(--group-color) 46%, transparent);
+}
+.alpha-group__title {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--an-font-caption); font-weight: 600; color: var(--an-card-foreground);
+}
+/* 框里有几颗节点直接写在标题条上：「组里有没有人」是这块框唯一说不清的账（③） */
+.alpha-group__count {
+  flex: 0 0 auto; margin-left: auto; padding: 0 5px;
+  font: var(--an-font-caption); font-variant-numeric: tabular-nums;
+  color: var(--an-card-foreground);
+  background: color-mix(in srgb, var(--group-color) 34%, transparent);
+  border-radius: var(--an-radius-sm);
+}
+/* 「整组忽略 / 整组运行」（用户 2026-10-04 指着组标题条右端那个红框）
+   两颗钮住在标题条里 ⇒ 继承那一层的 pointer-events:auto（前层才吃指针，见 GroupLayer 头注）。
+   形状与节点身上那颗折叠钮同一族（--an-node-btn-*），不再各画一种长相。 */
+.alpha-group__actions {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; margin-left: 6px;
+}
+.alpha-group__btn {
+  display: inline-flex; align-items: center; gap: 3px;
+  /* 与节点身上那枚折叠钮同一档尺寸：组标题条现在与节点头同高（GROUP_HEADER_H = --an-node-header-h），
+     原来那一档「矮 4px」是为了挤进 20px 的旧条子（20 + 1px 边框就顶出去了），留白一挪就没这个约束了 */
+  height: var(--an-node-btn-size);  padding: 0 var(--an-space-15, .375rem);
+  font: var(--an-font-caption); font-variant-numeric: tabular-nums;
+  color: var(--an-card-foreground);
+  background: color-mix(in srgb, var(--group-color) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--group-color) 46%, transparent);
+  border-radius: var(--an-node-btn-radius);
+  cursor: pointer; white-space: nowrap;
+}
+/* 折叠钮只有箭头一个字符 ⇒ 方的一档，别拉成长条 */
+.alpha-group__btn--collapse {
+  min-width: var(--an-node-btn-size); padding: 0 var(--an-space-1, .25rem); justify-content: center;
+}
+/* 折叠着 = 整块框在屏上就是这一条：四条角都圆、底下那条分割线撤掉（下面没有身体了，
+   留着就是「一条 bar 底部凭空多一根线」） */
+.alpha-group.is-collapsed { border-radius: var(--an-radius-md); }
+.alpha-group__zone.is-collapsed .alpha-group__header {
+  border-bottom: 0;
+  border-radius: calc(var(--an-radius-md) - 2px);
+}
+.alpha-group__btn:hover {
+  background: color-mix(in srgb, var(--group-color) 40%, transparent);
+}
+.alpha-group__btn:focus-visible {
+  /* 环用主色本体，不新造 --an-focus-ring 那种没定义处的令牌（R16 悬空消费那一族） */
+  outline: 2px solid var(--an-primary); outline-offset: 1px;
+}
+/* 整组都忽略着 ⇒ 这颗钮该亮（读数与状态同源：is-on 由 batchAllOn 给，不是本地猜） */
+.alpha-group__btn--bypass.is-on {
+  color: var(--an-warning);
+  background: color-mix(in srgb, var(--an-warning) 30%, transparent);
+  border-color: color-mix(in srgb, var(--an-warning) 60%, transparent);
+}
+.alpha-group__btn--run {
+  color: var(--an-primary-foreground);
+  background: color-mix(in srgb, var(--an-primary) 78%, transparent);
+  border-color: transparent;
+}
+/* 框里没有产出端 ⇒ 按下去什么都不会发生，那就明说「现在不能按」而不是悄悄不响应 */
+.alpha-group__btn--run.is-off,
+.alpha-group__btn:disabled {
+  cursor: not-allowed;
+  color: var(--an-muted-foreground);
+  background: color-mix(in srgb, var(--an-muted) 22%, transparent);
+  border-color: transparent;
+}
+.alpha-group__resize {
+  position: absolute; right: 0; bottom: 0; width: 18px; height: 18px;
+  pointer-events: auto; cursor: nwse-resize; touch-action: none;
+}
+/* 2026-11-16 用户定档（第三版）：分组右下角把手 = 同一条细线，斜放 45° 指向右下角；
+   2px 宽、中段实、往两头渐变到透明（与节点四角 .alpha-node__resize-handle 同一族）。
+   静息隐身，悬停分组/把手才淡入。 */
+.alpha-group__resize::after {
+  content: ''; position: absolute; right: 5px; bottom: 5px; width: 2px; height: 12px;
+  transform: rotate(-45deg);
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    var(--an-primary) 50%,
+    transparent 100%
+  );
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.alpha-group:hover .alpha-group__resize::after,
+.alpha-group__resize:hover::after {
+  opacity: 1;
+}
+/* 分组右键菜单此前也是「有 DOM 没皮肤」：容器没有底色，菜单项就浮在画布上看不清边界 */
+/* 层级读那一张唯一的表（--an-z-context-menu）：它必须在扇形（--an-z-fan）之上 ——
+   以前这两档散在这里各写字面量（菜单 10000 / 扇形 10001），谁压谁全靠谁先写，
+   于是右键菜单输给了圆环（用户 2026-11-01 第 2 条点名的就是这个）。 */
+.alpha-context-menu {
+  position: fixed; z-index: var(--an-z-context-menu); min-width: 148px; padding: 4px;
+  background: var(--an-popover); border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-md);
+}
+
+/* ── 选中浮窗菜单：历代形状留档 + 仍被复用的皮肤（现行形态见下面「v9 一态一形」）
+   一～三代：选区正上方整条横排（压住节点顶部接口，用户点名）→ 四角簇 → 椭圆弧段环
+   + 展开态右侧竖条；四代～八代一路被否；现行 v9 = Houdini 8 等分固定槽环形。
+   下面只剩**还被 v9 消费**的三族：运行钮的进度环、色板浮层、色块格。
+   横条本体（.sel-toolbar / __btn / __info / __name / __divider / __group）连同
+   它们的 hover / 状态类已随 v9 删除 —— 没有生产者还留着的皮肤，下一个读代码的人
+   会把它当成现行样式（这就是第二份真相源）。
+   档位 10001 不变：画布上任何浮层都要压过 dockview 的分栏把手；钮/旗标 10002。 */
+/* : 那颗 ▶ 在出图期间换成进度环 —— 一条按下去看起来没反应的死三角，正是用户说的
+   「用一下就没了」。环是**确定性**的（描边长度 = 百分比），没有读数时根本不走这一支，
+   所以也不存在「停在 0% 的假进度」。 */
+.sel-toolbar__ring-track { fill: none; opacity: .28; }
+.sel-toolbar__ring-fill {
+  transform: rotate(-90deg);
+  transform-origin: center;
+  stroke-linecap: round;
+}
+.sel-toolbar__color-swatch {
+  width: 14px; height: 14px; padding: 0;
+  border: 1px solid var(--an-border); border-radius: 50%; cursor: pointer;
+}
+.sel-toolbar__color-picker {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 1;
+  display: grid; grid-template-columns: repeat(6, 22px); gap: 4px; padding: 6px;
+  background: var(--an-popover); border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-md);
+}
+
+/* ── v9 一态一形（2026-10-29「Houdini 环形」）────────────────────────────────
+   收起胶囊 / 展开板 / 多选 / 组 = 同一圈环形菜单，圆心 = 选区可视盒中心。
+   几何不在 CSS 里：8 等分固定槽、内径 = 0.7 × 外径（GraphFlyoutInnerRadiusScale
+   原文），path 由 NodeTitleBar 的 ringGeom / sectorPath 算好 —— 这里只管长什么样。
+   材质走主题浮层令牌（--an-popover / --an-border），本段不自带任何色值。 */
+/* 菜单根：全幅透明层 —— 不挡画布（pointer-events none，子件自恢复），同时是
+   「画布可视区」的量尺：出界隐藏以它的 rect 为界。 */
+.sel-menu-root { position: absolute; inset: 0; pointer-events: none; z-index: var(--an-z-fan); }
+/* 选中节点必须**亮在环形菜单之上**（v23.2 用户令「节点要保持在最上面，不要有半透」）：
+   菜单层 z 10001 压着节点，蓝环加厚后内缘扫过节点区域 = 半透明蓝叠在节点上。
+   把 selected 节点抬到 10002 ⇒ 盘/环/扇块全部退到节点身后（与原版参考一致：
+   中心装饰在节点后面）。!important 压 vue-flow 写在 wrapper 上的 inline zIndex。
+   fan 只在选中时渲染，故此规则生效期 == fan 显示期，不污染常态 z 序。 */
+.node-editor-shell .vue-flow__node.selected { z-index: 10002 !important; }
+/* ═══ v27.2（2026-10-30 用户令「粉圆蓝圆要放在节点和节点接口的最下面」）═══
+   旧结构坐实的层级缺陷：.vue-flow 自带 z-index:0（独立层叠上下文），一切节点的
+   z 10002 都困在它里面；.sel-menu-root 是它的兄弟（z 10001）⇒ 上下文内的 10002
+   压不住上下文外的 10001，盘/环永远盖在一切节点与端口上。
+   修法 = DOM 搬家：粉盘/蓝环 Teleport 进 .vue-flow（NodeTitleBar.renderDecorRoot），
+   住下面这层 —— z 2：高于点阵网格(0)，低于分组背板(3)与节点视口(4)；
+   节点、端口、连线、分组框全部亮在圆上面。整层 pointer-events:none ——
+   圆不接任何事件，点击穿透到画布；可点的扇块仍在 z 10001 主层。 */
+.sel-decor-root { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+/* ⚠ 这里**不许**把 pointer-events 还给 .sel-ring 本体：它是铺满全幅的 SVG，
+   一还就等于整块画布都点不动了。只有扇形本体与色板是可点区。 */
+.sel-menu-root .sel-ring__sector,
+.sel-menu-root .sel-ring__picker,
+.sel-menu-root .sel-toolbar__color-picker { pointer-events: auto; }
+/* 环形本体：铺满全幅、不设 viewBox ⇒ SVG 用户单位 = CSS px = pane 本地坐标，1:1。
+   overflow hidden 是有意的：环被钳在画布可视区内，节点大到环装不下时宁可裁掉一角，
+   也不许它爬到右侧属性面板上（侧翼竖条时代靠 clamp 守的那条线，这里靠裁剪守）。 */
+.sel-ring {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  overflow: hidden; user-select: none; pointer-events: none;
+}
+/* 中心两圈（v29.4 2026-10-30 用户令「两个圆不要有暗，最里面的不要透明」）：
+   disc = 主色**实心**圆 —— 不再调透明（原 62% → 100%），暗晕（drop-shadow）整条删掉；
+   ring = 主色淡环（45%），只描线无任何投影。
+   装饰层整体不吃 flyout 的 80% 透明度（.sel-decor 单独拉回 1）——
+   否则实心盘还是被整层压灰，「不要透明」等于没说。 */
+.node-editor-shell .sel-ring.sel-decor { opacity: 1; }
+.node-editor-shell .sel-ring__disc {
+  fill: var(--an-primary);
+  pointer-events: none;
+}
+.node-editor-shell .sel-ring__ring {
+  fill: none;
+  stroke: color-mix(in srgb, var(--an-primary) 45%, transparent);
+  /* stroke-width 不在这里写（2026-10-30）：环厚必须随画布 zoom 缩放（与节点 1:1），
+     CSS 写不出 zoom ⇒ 真相源 = NodeTitleBar 的 RING_WIDTH_PX × z，渲染时 inline 写入。
+     （v23 口径「3.5 + 40、中心线半径 = 盘 + 半宽」不变，只是落点搬进 TS。） */
+  pointer-events: none;
+}
+/* 一个槽 = 一段扇形 + 一枚图标。图标是扇形的**兄弟**节点，故状态色挂在 <g> 上继承。
+   图标色走 --an-flyout-icon 两档变量（v29.3：明暗各一档，不再硬编码灰白）。 */
+.sel-ring__slot { color: var(--an-flyout-icon); cursor: pointer; }
+.sel-ring__slot:hover { color: var(--an-flyout-icon-hover); }
+/* ── 材质 = NodeGraphDark.inc 原文（暗档），不是自己调的白盘 ─────────────────
+   GraphFlyoutBackgroundFlagOn/Off: BLACK + Blend 0.78 / 0.95  ⇒ 区域底是**近黑**
+   GraphFlyoutEdgeFlagOff:          GREY(0.3)                 ⇒ 边线 #4d4d4d
+   GraphFlyoutRegionAlpha:          0.8                       ⇒ 整层 80%
+   ⚠ 这几个值直接决定「看起来像不像 Houdini」：暗档浅色填充会变成几片白纸。
+   v29.3（2026-10-30 用户令「白色调跟着白色调，黑色调跟着黑色调」）：暗档保持
+   NodeGraphDark 近黑薄片；亮档同构换白薄片 + 深图标 —— 亮调 id 清单以 theme.ts
+   dark:false 为真相源（与 alpha-design-tokens.css 同一份列举，勿只列一半）。 */
+.sel-menu-root {
+  --an-flyout-bg: #000;
+  --an-flyout-blend: 0.78;      /* GraphFlyoutBackgroundBlendFlagOn */
+  --an-flyout-edge: #4d4d4d;    /* GraphFlyoutEdgeFlagOff GREY(0.3) */
+  --an-flyout-alpha: 0.8;       /* GraphFlyoutRegionAlpha */
+  --an-flyout-icon: #cccccc;        /* NodeGraphDark: GraphNameText GREY(0.8) */
+  --an-flyout-icon-hover: #ffffff;
+}
+[data-theme="light"] .sel-menu-root,
+[data-theme="paper"] .sel-menu-root,
+[data-theme="warm-paper"] .sel-menu-root,
+[data-theme="new-warm-paper"] .sel-menu-root,
+[data-theme="high-contrast"] .sel-menu-root,
+[data-theme="grass-aroma"] .sel-menu-root,
+[data-theme="contemplation"] .sel-menu-root,
+[data-theme="absolutely"] .sel-menu-root,
+[data-theme="delve"] .sel-menu-root,
+[data-theme="deep-think"] .sel-menu-root,
+[data-theme="coral"] .sel-menu-root {
+  --an-flyout-bg: #fff;
+  --an-flyout-blend: 0.85;      /* 白薄片要在点阵网格上立得住，比暗档略实 */
+  --an-flyout-edge: #c9c9c9;
+  --an-flyout-icon: #444444;
+  --an-flyout-icon-hover: #000000;
+}
+.sel-ring { opacity: var(--an-flyout-alpha); }
+.sel-ring__sector {
+  fill: var(--an-flyout-bg); fill-opacity: var(--an-flyout-blend);
+  stroke: var(--an-flyout-edge); stroke-width: 1;
+  pointer-events: auto;   /* 只让扇形本体吃事件：环内空白与环外都不挡画布 */
+  transition: fill-opacity .12s ease, stroke .12s ease;
+}
+/* 外缘弧线（v28.3）：静态那一半住这里 —— 不填面、端点收圆。
+   颜色与线宽**留在 inline**（`node-title-bar.ts:642-662`）：那两维按选区比例尺 s 逐帧缩，
+   写在这里就成了第二个真相（细的那版实测被 CSS 定值压死过：环厚不跟 s ⇒ 缩小画布糊成一团）。 */
+.sel-ring__track { fill: none; stroke-linecap: round; }
+/* hover（并排图 e1812fd0 左：原版 hover 块 = 深蓝底 + 亮蓝描边（眼睛块那段亮蓝弧），
+   不是灰描边 —— v29.3 起描边与块面的蓝都从 --an-primary 调出（跟主色调走），
+   底色与扇形材质同源（--an-flyout-bg），明暗两档自动成立。 */
+.sel-ring__slot:hover .sel-ring__sector {
+  fill-opacity: 0.95;
+  fill: color-mix(in srgb, var(--an-primary) 18%, var(--an-flyout-bg));
+  stroke: var(--an-primary);
+}
+/* 按下态（2026-10-30 用户裁定「四按钮要能按下去的，可以参考原版」）：
+   Houdini 原版按下 = 块面亮起 + 图标变白（参考图 1b90a96f 的红色 bypass 块同族语义：
+   「这一下吃到我了」）。SVG 里 :active 挂在 <g> 上、扇形是它的子节点 —— 直接继承。
+   v29.3：亮白改走 hover 档变量 —— 暗档仍是白，亮档压到黑（白薄片上白图标看不见）。 */
+.sel-ring__slot:active { color: var(--an-flyout-icon-hover); }
+.sel-ring__slot:active .sel-ring__sector { fill-opacity: 1; stroke: var(--an-flyout-icon-hover); stroke-width: 1.5; }
+/* 状态色三族与侧翼竖条时代同一组语义：忽略=警示橙 / 运行=主色 / 删除=危险色 */
+.sel-ring__slot--active { color: var(--an-warning); }
+.sel-ring__slot--active .sel-ring__sector {
+  fill: color-mix(in srgb, var(--an-warning) 18%, var(--an-popover));
+  stroke: var(--an-warning);
+}
+.sel-ring__slot--run { color: var(--an-primary); }
+.sel-ring__slot--run:hover .sel-ring__sector {
+  fill: color-mix(in srgb, var(--an-primary) 18%, var(--an-popover));
+  stroke: var(--an-primary);
+}
+.sel-ring__slot--running { color: var(--an-primary); }
+.sel-ring__slot--running .sel-ring__sector {
+  fill: color-mix(in srgb, var(--an-primary) 12%, var(--an-popover));
+  stroke: var(--an-primary);
+}
+.sel-ring__slot--danger { color: var(--an-danger-fg); }
+.sel-ring__slot--danger:hover .sel-ring__sector { fill: var(--an-danger-bg); stroke: var(--an-danger-fg); }
+/* 色板开着时那一格亮边（它自己的色板就在环外，得看得出是谁开着） */
+.sel-ring__slot--on .sel-ring__sector { stroke: var(--an-primary); }
+/* 拾色器：弹在环外。锚点由 NodeTitleBar 给 inline left/top + transform（按色槽
+   在东半还是西半翻面），本体沿用 .sel-toolbar__color-picker 的格栅与令牌。 */
+.sel-ring__picker { position: absolute; z-index: 1; pointer-events: auto; }
+.sel-ring__picker .sel-toolbar__color-picker { position: static; top: auto; left: auto; }
+
+/* ── 节点独立页（用户 2026-10-29 第 4 条）──────────────────────────────────
+   内容不再跟着节点原地展开/收起，改由这一页承载。它是**持久**的一页（关掉才消失），
+   与扇形菜单那种「点空白即收」的临时层不同族 ⇒ z 压在菜单（10001）之下，
+   否则一开页就会被扇形盖住。页里是同一个 NodeContent（与使用态 DockNodePanel 同源）。 */
+.alpha-node-page {
+  /* 2026-10-30 用户裁定「不需要节点展开，而是直接在左边显示展开的内容」：
+     页面贴画布**左区**竖直居中弹出（原居中挡住节点本体），点扇形 180°「展开」即达。 */
+  position: absolute; left: 16px; top: 50%; transform: translate(0, -50%);
+  z-index: var(--an-z-node-page); display: flex; flex-direction: column;
+  width: min(680px, 56%); height: min(560px, 76%);
+  background: var(--an-card); border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-lg); overflow: hidden;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.32);
+}
+.alpha-node-page__head {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; border-bottom: 1px solid var(--an-border);
+}
+/* 浮窗页眉里的总线那几颗点（CanvasPanel 挂 class="alpha-node-page__bus"，与属性栏同一份组件）。
+   同 right-side-panel.css 里 .rsp-header-bus 那一格的理由：__title 是 flex:1 1 auto 先让位，
+   这一排不该跟着被压到折行；以前这两个宿主类名都没有规则落点。 */
+.alpha-node-page__bus {
+  flex: none;
+}
+.alpha-node-page__title {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: var(--an-font-node-title); color: var(--an-card-foreground);
+}
+/* __close 关闭钮已随 2026-10-30 用户令退役（页面没有关闭按钮，点外自动关 ——
+   出口在 CanvasPanel 的 onPageOutsideDown）。原两条规则一并删除。 */
+.alpha-node-page__body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px; }
+
+/* ─── 立、改形状：子图下钻里的「连入 / 连出」两条括号 ───────────────
+   方位按本仓唯一口径：上入下出。连入块摆在内容之上、把手开在自己底边；连出块摆在
+   内容之下、把手开在自己顶边。ComfyUI 是左右摆，这里刻意不照抄它的方位（用户
+   2026-10-04「目前它是左右连接的，但我们需要改成上下连接」）。
+
+   按他的第二轮把它从「一张小卡片」改成「一条括号」：
+   「不需要那个输入点和输出点…它是非常简约的，就是一个大型括号的图标」
+   「没有连上的接口就不用显示出来」「反正无论你连多少，都会有一个是空的没连上」
+   ⇒ 卡片壳/标题行/常驻说明段/每行一面底色全部去掉，只留一条横线 + 两端折角 +
+     每一格一颗点（点在块边缘上，名字正对着它）。格数与颜色都不在这份 CSS 里判，
+     这里只负责读得出。新写的行一条颜色兜底都不写：每枚令牌都有自己的定义处（R16 零新增）。
+   ⚠ 上面那句「没有连上的接口就不用显示出来」判的是**下钻里这两块边界**（判据
+     `portShowsOnBlock`），不是退出子图后的那颗外壳 —— 外壳那一屏 2026-10-05 第三次裁定后
+     改成了「没接线的参数格也摆着、也填得动」（判据 `buildShellRows`）。
+     而块这一屏在 也改了：不是把判据放松，是**提升格从此有一根真线**了
+     （用户并排实拍：原版入口块 12 格全有线，我们只出现 5 格数据线）⇒ 按"画得出线才摆"
+     这条原判据，它本来就该摆着。两处仍是两条独立判据，别拿一处去改另一处。 */
+/* ⚠ 选择器必须是双类：`.alpha-node.alpha-node--subgraph-io`（0-2-0）。单类 0-1-0 会被
+   `.alpha-node.alpha-node { min-height: var(--an-node-min-h, 48px) }`（同一特异性等级更高的
+   双类）压成 28px —— 2026-10-29 实测踩过：styleSheets 里 58px 明明在，computed 却是 28。 */
+.alpha-node.alpha-node--subgraph-io {
+  position: relative;
+  /* 终版形态（2026-10-29 五轮裁定「这些都不过关，重新做」）：**普通节点的端口列**。
+     前四轮的「顶栏页签轨道」整族移植（大胶囊轨 + 滑块 + 括号线 + 标签胶囊）两轮实拍
+     全驳回 —— 一颗边界块比内容节点还肿、灰白大胶囊悬在画布上、双层胶囊嵌套。
+     空UI 的 Inputs/Outputs 块之所以不突兀，是因为它**没有形状**：裸点 + 裸名字 + 一行
+     小标题。本仓普通节点的端口行也是这个素度 ⇒ 边界块向它看齐：
+     透明底、无框、无阴影；摆位几何（88px 格宽、把手点、分带）一字不动 —— 连线把手
+     挂在点上，动几何就是动连线。 */
+  /* 宽由派生口按格数算好、以 inline 交进来（同一把 sgioBlockWidth）—— 这里不再写 max-content
+     也不写 max-width：inline 宽与摆位必须是同一个数，而 420px 那种上限会在八格时把块截断，
+     表现就是「点画在框外、名字互相压着」。 */
+  min-height: 58px;
+  padding: 3px;
+  /* inline 交下来的那个宽是**这一块的总宽**（摆位按它居中），必须 border-box，
+     否则块比算式宽出边框/内距、居中就偏（本文件没有全局 box-sizing 复位，各处自己声明）。 */
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  /* 间距上限在这一块覆盖成「一格的名字要占的宽度」：普通节点那 13.5px 是给点用的，
+     而这里的点下面还压着一个属性名 —— 同一把算式（portLeft）不动，只换它读的那个值。 */
+  --an-port-gap: var(--an-sgio-slot-w);
+  /* 一格多高：滑块与格子吃同一个数，两者才是同一个盒子（写两份迟早差 1px，
+     而"滑块比字矮一截"就又是他实拍里那种"位置不对"）。 */
+  --an-sgio-slot-h: 24px;
+}
+/* ── 边界块的「能点 / 已选中」两态（）──────────────────────────────────
+   上面那段五轮定下来的**素度一个字不动**：仍是裸端口列、透明底、无卡片壳、无投影。
+   这里补的只有「状态」这一层读法。原先它直接吃普通节点那条选中环
+   （`.alpha-node--selected` 的 1px 硬边 + 投影）—— 套在一块无圆角、横跨几十像素的
+   透明裸块上，屏上读起来是一根莫名其妙的方框线：既不像「这块被选中」，
+   也不像这块自己的东西。形状语言按它自己的来（括号是 4px 圆角），颜色走蓝图档
+   —— 这两块本来就是同一颗容器的内外两面。
+   悬停**只加深括号线、不加底色**：这块是几百像素宽的透明区，加底就是一整块色斑浮在
+   画布上，正是前几轮被驳回的「它有形状了」。 */
+.alpha-node.alpha-node--subgraph-io {
+  border-radius: 4px;
+  transition: background-color .12s ease, box-shadow .12s ease;
+}
+.alpha-node.alpha-node--subgraph-io:hover .alpha-sgio__bracket {
+  opacity: 1;
+  border-color: var(--an-border-strong, var(--an-border));
+}
+/* 选中 = 蓝图色（实色三档里那一档底 + 那一档线），不再借用普通节点的硬边环。
+   块身选中与格内滑块是两件事：块身 = 「这一块被选中了」（浮窗菜单认的就是它），
+   滑块 = 「我在改这一格」。两者不冲突，也不许互相冒充。 */
+.node-editor-shell .alpha-node--subgraph-io.alpha-node--selected {
+  border-color: transparent !important;
+  background: var(--an-type-blueprint-soft);
+  box-shadow: 0 0 0 1px var(--an-type-blueprint-line) !important;
+}
+.alpha-node--subgraph-io.alpha-node--selected .alpha-sgio__bracket {
+  opacity: 1;
+  border-color: var(--an-type-blueprint-line);
+}
+/* 边界线：一条中性细横线 + 两端向内容侧折一小段 —— 只说「这一层的边界在这里」，
+   不再用类型色横线在画布上画一道（五轮实拍：亮档下那根青绿横线扎眼）。 */
+.alpha-sgio__bracket {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: none;
+  opacity: .7;
+  border-top: 1px solid var(--an-border);
+}
+.alpha-node--subgraph-io--in .alpha-sgio__bracket {
+  bottom: 0;
+  border-top: 0;
+  border-left: 1px solid var(--an-border);
+  border-right: 1px solid var(--an-border);
+  border-bottom: 1px solid var(--an-border);
+  border-radius: 0 0 4px 4px;
+}
+.alpha-node--subgraph-io--out .alpha-sgio__bracket {
+  top: 0;
+  border-left: 1px solid var(--an-border);
+  border-right: 1px solid var(--an-border);
+  border-top: 1px solid var(--an-border);
+  border-radius: 4px 4px 0 0;
+}
+/* 轨道里那一枚**滑块** = 选中那一格的底（第四轮，他第 5 条：「选中那个胶囊滑动过来」）。
+   五轮裁定降素：白底描边投影的「浮起胶囊」（照抄顶栏激活页签那版）在裸端口列上成了画布上
+   最重的一个元素 —— 反客为主。保留「滑动到选中格」这一动态（他点名要的），外观降为一层
+   极淡的 hover 底：看得出选谁、不跟画布抢。几何口径不变（吃 portLeft，calc 可插值）。 */
+.alpha-sgio__slider {
+  position: absolute;
+  z-index: 0;
+  width: var(--an-sgio-slot-w);
+  height: var(--an-sgio-slot-h);
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--an-radius-md);
+  background: var(--an-hover);
+  box-shadow: none;
+  pointer-events: none; /* 它只是底：命中区是压在上面的那一格 */
+  transition: left 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: left;
+}
+/* 滑块与格子吃同一对锚点（连入块贴底、连出块贴顶），否则"滑过来"会停在错的那一行上 */
+.alpha-node--subgraph-io--in .alpha-sgio__slider { bottom: 5px; }
+.alpha-node--subgraph-io--out .alpha-sgio__slider { top: 5px; }
+
+/* 每一格 = **纯文字**，绝对定位在把手同一个 left 上（两边吃同一个 portLeft ⇒ 点不压字）。
+   第四轮，他第 4 条：「不需要每个接口都有胶囊，要跟顶部那样」—— 上一版"每一枚平时都带
+   底与描边"是把他"每一个都有独立的胶囊"那句读反了：顶栏平时就是一行字，胶囊只有选中那一枚，
+   而那一枚由滑块承担。顺带他第 1 条的"互相遮挡"也当场没有东西可遮了 —— 十二个带描边的等宽盒子
+   首尾相接，屏上读起来就是被切成十二段的格子条。
+   描边留 1px **透明**：换色时盒子不许长那 2px（点与字同一个中心，盒子一改宽就又是
+   "点比名字左半个身位" —— 他实拍里那道偏）。 */
+.alpha-sgio__slot {
+  position: absolute;
+  z-index: 1; /* 悬在滑块之上（与 `.wf-tab` 同一手法） */
+  /* 居中那半个身位 + 拖动途中跟着手走的那一段（`--an-sgio-dx` 由组件在拖动时写） */
+  transform: translateX(calc(-50% + var(--an-sgio-dx, 0px)));
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--an-sgio-slot-w);
+  height: var(--an-sgio-slot-h);
+  gap: 2px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--an-muted-foreground);
+  transition: color 0.15s ease;
+  pointer-events: auto;
+}
+.alpha-sgio__slot:hover {
+  color: var(--an-foreground);
+}
+/* 选中那一格只提字色，底交给滑块。这一条留着是**兜底**（滑块哪天没画出来时还看得出选的是哪一格），
+   不是第二套选中样式 —— 同一件事不许长第二种说法。 */
+.alpha-sgio__slot.is-selected {
+  color: var(--an-foreground);
+}
+.alpha-node--subgraph-io--in .alpha-sgio__slot { bottom: 4px; }
+.alpha-node--subgraph-io--out .alpha-sgio__slot { top: 4px; }
+/* 拖一格换序的两态反馈。参照物仍是顶栏（`.wf-tab.dragging` 压到 0.5，数值照抄那一份）。
+   `is-drop-before` 是这里比顶栏多出的一条：顶栏是"掠过即换位"（那片 DOM 稳定），
+   而这块边界一落序就 refreshInterfaceView 重铺整批节点，拖到一半重铺会把正跟手的那个元素换掉，
+   所以这里改成**松手那一刻才写** —— 没有这根插入线，用户看不出会落在哪一格前面。 */
+.alpha-sgio__slot--sortable { cursor: grab; }
+.alpha-sgio__slot.is-dragging { opacity: 0.5; cursor: grabbing; }
+.alpha-sgio__slot.is-drop-before::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: -2px;
+  bottom: -2px;
+  border-left: 2px solid var(--an-primary);
+}
+.alpha-sgio__name {
+  font-family: var(--font-family-mono);
+  font-size: var(--an-text-sm);
+  line-height: 1.25;
+  /* 字色吃那一格的（hover / 选中都在格上换）。这里再写死一份 foreground，那两条就永远看不见效果 */
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* 行内是「名字 + 断了」两枚，名字要**能让步**（flex 子项默认 min-width:auto = 不肯缩），
+     否则角标会把名字撑出格子 —— 那又回到他第 1 条的"互相遮挡"。 */
+  min-width: 0;
+  max-width: 100%;
+}
+/* 名字自己不说「接没接上」这件事：状态只有「里面那一格没了」这一种需要出声，
+   它是一枚小角标而不是一行文字（一整排状态文字就是上一版「太杂」的来源之一）。 */
+.alpha-sgio__flag {
+  font-size: var(--an-text-xs);
+  line-height: 1;
+  padding: 1px 3px;
+  border: 1px solid var(--an-warning);
+  border-radius: var(--an-radius-md);
+  color: var(--an-warning);
+}
+.alpha-sgio__slot--missing .alpha-sgio__name { color: var(--an-warning); }
+/* ⑥：那枚「连入 / 连出」牌整块退役 —— 它压在块角上，第一格的名字必然与它重叠
+   （用户实拍里「连入」和「图片」挤成一团就是这一条）。方向没有丢：它在 aria-label、
+   在悬浮说明的那句状态话里，空块时还在空态那句话里（「…多长一格输入」）。 */
+/* 名字可双击改名（⑦）：改过的格子留一枚极轻的标记，否则「我改的名字」与
+   「它本来就叫这个」在屏上完全一样，用户会以为自己没改成。 */
+.alpha-sgio__name--editable { cursor: text; text-decoration: underline dotted var(--an-border-strong); text-underline-offset: 2px; }
+.alpha-sgio__name--renamed { font-weight: 600; }
+/* 改名那一格（第四轮他第 6 条：「重命名胶囊的框没有对比度」）。
+   三层反差一起给，缺一层都会在某个档位上糊掉：
+   ① 填充 `--an-input` —— 压在**白色滑块**上（亮档 #f2f2f7 vs #fff；暗档 #232325 vs #18181a，
+      两个方向都有明度差，这一条是上一版没有的：那时格与框都是 `--an-card`，同色）；
+   ② 主色描边；③ 主色外圈光（`--an-primary-tint`，两档都有定义）。
+   高度吃满那一格（`--an-sgio-slot-h`），否则一行 15px 的字框在 24px 的轨道里看着像没框。 */
+.alpha-sgio__input {
+  width: calc(var(--an-sgio-slot-w) - 4px);
+  height: var(--an-sgio-slot-h);
+  box-sizing: border-box;
+  font-family: var(--font-family-mono);
+  font-size: var(--an-text-sm);
+  line-height: 1.25;
+  text-align: center;
+  color: var(--an-foreground);
+  background: var(--an-input);
+  border: 1px solid var(--an-primary);
+  border-radius: 999px;
+  box-shadow: 0 0 0 3px var(--an-primary-tint);
+  outline: none;
+}
+/* 空块才出现的那一句（旧版两行常驻说明就是他说「空的又占很大面积」的那一处）。
+   块在空的时候按这句话留了位置（SGIO_EMPTY_MIN_W），所以它居中排、不必再往右躲那枚已退役的牌。 */
+.alpha-sgio__empty {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: var(--an-text-xs);
+  line-height: 26px;
+  color: var(--an-muted-foreground);
+  white-space: nowrap;
+}
+/* 点：实心 = 这一格有线；虚线空心 = 那颗空槽（「拖到我就多长一格」）。
+   位置由把手自己的 top/bottom 决定，这里只把命中区留住（那条「命中区跟着形状走」）。 */
+.alpha-sgio__handle { opacity: 1; }
+.alpha-sgio__handle--new {
+  background: var(--an-card);
+  border-color: var(--an-muted-foreground);
+  border-style: dashed;
+}
+
+/* ─── : 参数被外壳接管（内部那一格 / 属性栏那一行 / 壳上的提升参数行）─────
+   「灰掉」只是不能填，句子才是「为什么不能填」。三处共读同一条判据
+   （subgraph-interface 的 widgetTakeover），所以措辞在这里也只有一套。 */
+.alpha-node__widget--takenover { opacity: .72; }
+.alpha-node__widget-takeover {
+  align-self: flex-start;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--an-border);
+  border-radius: 999px;
+  font-size: var(--an-text-xs);
+  color: var(--an-muted-foreground);
+  background: var(--an-input);
+  white-space: nowrap;
+}
+.alpha-node__widget--takenover .alpha-node__widget-takeover {
+  border-color: var(--an-warning);
+  color: var(--an-warning);
+}
+.node-content__field--takenover { opacity: .78; }
+.node-content__takeover {
+  grid-column: 1 / -1;
+  font-size: var(--an-text-xs);
+  color: var(--an-muted-foreground);
+}
+.node-content__field--takenover .node-content__takeover { color: var(--an-warning); }
+/* 已接线徽标（2026-10-26 统一口径：连上了就是「已接线」）—— 配置表单那一行与三个复刻/媒体板
+   同一枚；控件本体由 createWidget 的 disabled 链灰化，这里只管那枚字。 */
+.node-content__wired {
+  margin-left: 6px; padding: 0 5px; border-radius: var(--an-radius-sm);
+  font: var(--an-font-micro); color: var(--an-primary);
+  border: 1px solid var(--an-primary);
+}
+.node-content__field--wired .node-content__control { opacity: .55; }
+
+/* 待连线拖拽时亮在"那一行"上（用户：「拖到哪一行，那一行的字就高亮」）。
+   这个类由 usePortLink 直接打在被拖到的那一行元素上，而不是靠每个宿主绑一个类 ——
+   参数行长在四个出处加五个板块，逐处传"此刻亮哪一格"总要递漏一处，
+   递漏的表现就是"那一类节点拖上去不亮"（本轮量的第 ① 条病同一形状）。 */
+.azb-link-hover { background: var(--an-primary-tint); border-radius: var(--an-radius-sm); }
+.azb-link-hover :is(.rsp-param-label, .node-content__label, .cap-panel__label, .cf-node__label, .k2r__label, .q21r__label, .ms__label) { color: var(--an-primary); }
+
+/* ②：带板块（usage.block）的节点里，被外壳连线供值的那几格。
+   画布那一行与配置表单早就灰了（createWidget 一条判据），而各包自己画的板块没接到 ——
+   这条横在板块上方的说明是"至少这一屏说真话"的兜底：板块自己接入之后格子会灰，
+   这句仍然留着，因为它说的是"哪几格"，不只在报错。 */
+.node-content__shell-driven {
+  padding: 5px 8px;
+  margin-bottom: 6px;
+  border: 1px solid color-mix(in srgb, var(--an-warning) 45%, transparent);
+  border-radius: var(--an-radius-md);
+  background: color-mix(in srgb, var(--an-warning) 12%, transparent);
+  color: var(--an-warning);
+  font-size: var(--an-text-xs);
+  line-height: 1.5;
+}
+
+/* 外壳上那一行「提升出来的参数」：值仍然住在内部那一格，这里只是它第二个可见面 */
+/* : 「这一颗是蓝图引用」的标题标签 —— 一屏里同时摆着本页实例与别处引用时，
+   两种东西必须先看得出区别，否则「我这一下改动会不会影响别的页面」只能靠猜。
+   刻意不写颜色兜底（新令牌都要有定义处 = R16 那条判据）：锁定用次级色、解锁用警告色，
+   警告色而不是危险红 —— 这个应用里红色唯一的意思是错误（）。 */
+.alpha-node__bp-tag {
+  flex: 0 0 auto;
+  /* ③：auto 让给标题栏末尾那颗「−」/「+」（一行只留一个 auto 边界 —— 两处都写
+     auto 会把剩余空间劈成两半，那枚标签就飘到行中间，读起来像"没对齐"）。
+     标签仍紧贴右侧那颗钮左边，靠的是那颗的 margin-left:auto。 */
+  margin-left: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: var(--an-text-xs);
+  line-height: 1.5;
+  white-space: nowrap;
+  color: var(--an-type-blueprint-ink);
+  background: var(--an-type-blueprint-soft);
+  border: 1px solid var(--an-type-blueprint-line);
+}
+.alpha-node__bp-tag--locked {
+  /* 锁定 = 无副作用，就用基档那套蓝图实色（不再单独写一份 muted） */
+  color: var(--an-type-blueprint-ink);
+}
+.alpha-node__bp-tag--not-locked {
+  /* 写回 = 会动到别处：同族的警报实色档（字/底/边三枚都有定义处，不写 rgba） */
+  color: var(--an-warning-ink);
+  background: var(--an-warning-soft);
+  border-color: var(--an-warning-line);
+}
+
+/* ：壳上的**参数行**不再长自己的皮肤 —— 行、控件、灰态、状态句一律走普通节点那套
+   （`.alpha-node__row--widget` / `.alpha-node__widget` / `.alpha-node__widget--takenover` /
+   `.alpha-node__widget-takeover`，定义在本文件 F2 段与 1782 那一块）。
+   原来那三条 `.alpha-node__bp-param*` 是同一件事的第二份皮肤，删。
+   这里只留普通节点没有的两样：改名的那两枚状态，和下面仍在用的数据行 / 降级行。 */
+
+/* ④：外壳那一行的名字也能双击改名（与里面那块边界同一个写口、同一份优先序）。
+   这两个类只在**改名口注进来了**才会被组件吐出 —— 规则不是装饰，也不许做成永远可点。 */
+.alpha-node__label--editable {
+  cursor: text;
+  text-decoration: underline dotted var(--an-border-strong);
+  text-underline-offset: 2px;
+}
+.alpha-node__label--renamed { font-weight: 600; }
+
+/* 数据行 / 「读不到规格」的降级行不是 widget 行（没有控件要对齐），名字仍按 92px 截断 */
+.alpha-node__bp-row .alpha-node__label {
+  flex: 0 0 auto;
+  max-width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--an-text-sm);
+  color: var(--an-foreground);
+}
+.alpha-node__bp-name-input {
+  flex: 0 1 92px;
+  min-width: 0;
+  font-size: var(--an-text-sm);
+  color: var(--an-foreground);
+  background: var(--an-input);
+  border: 1px solid var(--an-primary);
+  border-radius: var(--an-radius-sm);
+}
+.alpha-node__bp-param-value {
+  font-family: var(--font-family-mono);
+  font-size: var(--an-text-sm);
+  color: var(--an-card-foreground);
+}
+.alpha-node__bp-param-state {
+  flex: 0 0 auto;
+  font-size: var(--an-text-xs);
+  color: var(--an-muted-foreground);
+}
+
+/* ─── : 外壳（退出蓝图后看到的那颗 New Subgraph）补的两件事 ────────────────
+   ① 端口行下面那截灰色路径 = 「这一格接在内部的谁身上」，与里面那块边界共读同一份判据
+      （subgraph-interface 的 portNameFromSource），所以这里也只有一条样式、三处共用。
+      刻意 display:block 而不是把行改成 flex：.alpha-node__row--input 同时被 node-registry
+      的 widget 行用着，动它的排版就是替所有节点改一次版面。
+   ② 卡片底部那颗「进入子图」：进子图这件事此前只写在提示文字里，而按 ComfyUI 的读法它是
+      一个动作 —— 动作要有一颗能点的东西。没有内容可进时 disabled（灰 + not-allowed），
+      不摆一颗按下去什么都不会发生的钮；为什么按不动由 title 里那句 hintText 说。 */
+.alpha-node__bp-src {
+  display: block;
+  font-family: var(--font-family-mono);
+  font-size: var(--an-text-xs);
+  color: var(--an-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 那颗「进入子图」并入节点自己的按钮语言（用户 2026-10-05：「进入子图的按钮UI不是很匹配外观有点不好看」）。
+   对齐的是**同一颗容器上那对「−」/「+」**（.alpha-node__bp-toggle）与组标题条那两颗钮，逐条抄现网：
+     几何 = --an-node-btn-size / --an-node-btn-radius（此前这里写死 999px：同一个壳里两种圆角来源）
+     描边 = --an-input-border（此前用 --an-border，与它楼上那两颗钮不同色）
+     悬停 = 填满主色并把字翻成 primary-foreground（此前只把边框点一下 ⇒ 看着不像能按的东西）
+     字体 = --an-font-caption（与组里那两颗钮同档，不跟着节点正文的字号漂）
+   刻意**不**跟着 .alpha-node__bp-toggle 走「悬停才显形」那一条：那颗是装饰性收起钮，
+   而这一颗是唯一说得出「进得去」的动作，常显。 */
+/* 2026-10-29 用户裁定（对齐 ComfyUI 0.27 实拍）：「进入子图」从一枚小钮升成**全宽按钮条** ——
+   ComfyUI 的子图容器底部就是一条贴底全宽、文字居中的横条（「进入子图」+ 进入图标），
+   是这颗壳上最醒目的动作。DOM 位置不动（仍在 body 内最后一行），靠 CSS 出观感：
+   宽度吃满 body、加高（padding 撑）、背景比正文亮一档。 */
+.alpha-node__bp-enter-row { display: flex; justify-content: center;  width: 100%; margin-top: var(--an-space-2, .5rem); }
+.alpha-node__bp-enter {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  gap: var(--an-space-15, .375rem);
+  width: 100%;
+  height: auto;
+
+  padding: 5px var(--an-space-2, .5rem);
+  border: 1px solid var(--an-input-border);
+  border-radius: var(--an-node-btn-radius);
+  background: var(--an-hover);
+  color: var(--an-text-soft);
+  font: var(--an-font-caption);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.alpha-node__bp-enter:hover:not(:disabled) {
+  background: var(--an-primary);
+  border-color: var(--an-primary);
+  color: var(--an-primary-foreground);
+}
+.alpha-node__bp-enter:focus-visible {
+  /* 环用主色本体，与组里那两颗钮同一条（不新造没定义处的令牌 —— R16 悬空消费那一族） */
+  outline: 2px solid var(--an-primary);
+  outline-offset: 1px;
+}
+.alpha-node__bp-enter:disabled { opacity: .45; cursor: not-allowed; }
+.alpha-node__bp-enter-icon { width: 14px; height: 14px; flex: 0 0 auto; }
+
+/* ─── / : 外壳列「已接上的数据格 + 全部暴露参数格」+ 收起态两行 + 「−」/「+」 ──
+   三条都是用户对着实拍图说的：
+   ① 「连上一个接口，出现一个新属性，而不是像之前那样一大堆都没连上」（10-04）
+      ＋「照 ComfyUI：没接线也要能填，接线后变灰」（10-05 第三次裁定，恢复了参数格）
+      ⇒ 端口行与提升参数行合成一份清单（buildShellRows 一处判据）：**数据格**没连上不上屏，
+      **参数提升格**接没接线都摆着、没接时填得动；顶边那颗把手则每一格都给（不给就接不上）。
+      一行都没有时那句指路的话必须出现（空着不说话 = 用户读成「这块坏了」）。
+   ② 「连上之后显示的属性，与内部节点对应的接口是一模一样的」
+      ⇒ 控件由同一份规格（readWidgetSpec）经同一个 createWidget 渲染，行与灰态的皮肤
+      也照普通节点那套类名（起 `.alpha-node__bp-param*` 那第二份皮肤已删）。
+   ③ 「没有像普通节点那样在后面加个 + 和 −」+「缩成最小后，进入子图的按钮还是在的」
+      ⇒ 一颗 .alpha-node__bp-toggle 承担两态（展开态是「−」、收起态是「+」），
+        收起态不再是 26px 单行板，而是两行：命名 + 那颗「进入子图」。
+   新写的行一条颜色兜底都不写（R16 零新增：每个 var(--…) 都有定义处）。 */
+
+/* 蓝图壳的描边：那轮补的是虚线（「区别于普通节点」）；2026-10-29 用户对齐 ComfyUI
+   实拍后裁定改实线圆角深色卡质感（ComfyUI 0.27 的子图容器就是实线，虚线反而显得"未完成"）。
+   底色不铺（类型色铺满标题条是上一轮被驳回的那版「花里胡哨」），只描边。 */
+.alpha-node--blueprint {
+  border: 1px solid var(--an-type-blueprint-line);
+}
+
+/* 「−」/「+」：与放大态最小化钮、紧凑条展开钮同一对几何令牌（不是同一个类名 ——
+   那两个各自被 .alpha-node--app-form / .alpha-node--compact 作用域锁着，
+   硬套就会出现「一边悬停才显形、一边常显」，同一个动作两种观感）。 */
+.alpha-node__bp-toggle {
+  appearance: none;
+  flex: 0 0 auto;
+  width: var(--an-node-btn-size);
+  height: var(--an-node-btn-size);
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--an-input-border);
+  border-radius: var(--an-node-btn-radius);
+  background: var(--an-hover);
+  color: var(--an-text-soft);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.alpha-node__bp-toggle:hover {
+  background: var(--an-primary);
+  color: var(--an-primary-foreground);
+}
+
+/* （2026-10-29 收起态退役：旧版两行板的规则已删 —— 收起改一行紧凑条，
+   现规则在本文件后段「1a/1c 收起 = 一行紧凑条」那一节。）
+
+/* 端口行（数据端口 / 出口格：没有控件，只有名字 + 来源路径） */
+.alpha-node__bp-rows { display: flex; flex-direction: column; gap: 2px; }
+.alpha-node__bp-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  padding: 2px 0;
+}
+.alpha-node__bp-row .alpha-node__bp-src { flex: 1 1 100%; }
+.alpha-node__bp-row--out .alpha-node__label { color: var(--an-muted-foreground); }
+/* 一行都没有时那句指路的话（不是错误色 —— 这不是出事，是还没接） */
+.alpha-node__bp-empty {
+  padding: 4px 0;
+  font-size: var(--an-text-xs);
+  line-height: 1.5;
+  color: var(--an-muted-foreground);
+}
+
+/* ── 甲 那半件已撤回（）────────────────────────────────────────
+   曾经在这里加过一组 `.alpha-node__row--has-handle` / `.alpha-node__handle--in-row` 的样式，
+   把外壳那一屏的接口点从顶边挪到"自己那一行"的边线上。用户第二次实拍驳回：
+   「没连上的时候是对的，但是已经连上之后，它会错位，不在顶部了，又回到了对应的那个节点那里」。
+   他那句「位置不对」指的是悬停胶囊里那对空括号（CSS 读 data-label/data-porttype 而容器那颗没写，
+   已修），不是点该往下挪。接口点全部留在节点顶/底边那一列 —— 这里不留任何按行定位的规则。 */
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   2026-10-29 第二轮蓝图优化（用户四张实拍图逐条裁定）──────────────────────────
+   1a/1c 收起=一行紧凑条（「进入」芯片收进标题栏）；1b 蓝图一眼认出（左脊+头部色带）；
+   ②「进入子图」钮升为蓝图色横条+节点计数（收起态是芯片）；③双层拾色板；
+   ④下钻顶部横幅 + 画布内嵌描边；⑤边界块升级为「有头面板」。
+   新写的行一条颜色兜底都不写：每枚令牌都有自己的定义处（R16 零新增）。
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── ③ 双层拾色板（节点模式）────────────────────────────────────────────────
+   第一排「图标」= data.color（图标/端口点色），第二排「节点」= data.bgColor（整块底）。
+   每排带头 —— 哪一排管什么不靠猜；正在用的那格点亮；排尾一颗「恢复默认」清色格。 */
+.sel-toolbar__color-picker--two {
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-space-15, .375rem);
+}
+.sel-toolbar__color-row {
+  display: flex;
+  align-items: center;
+  gap: var(--an-space-1, .25rem);
+}
+.sel-toolbar__color-row-label {
+  flex: 0 0 auto;
+  min-width: 24px;
+  font: var(--an-font-caption);
+  color: var(--an-muted-foreground);
+  user-select: none;
+}
+.sel-toolbar__color-swatch.is-active {
+  outline: 2px solid var(--an-primary);
+  outline-offset: 1px;
+}
+/* 清色格：不填色（inline 不给 background），一圈虚线环 = 「无色」 */
+.sel-toolbar__color-swatch--clear {
+  position: relative;
+  background: transparent;
+}
+.sel-toolbar__color-swatch--clear::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px dashed var(--an-muted-foreground);
+  border-radius: 50%;
+}
+
+/* ── ②/③ 节点整体色（双层菜单第二排的落点）──────────────────────────────────
+   data.bgColor 只在用户真给过才落 --node-bg（inline 由渲染根写），[data-bg] 才消费 ——
+   没给过就是默认皮肤。v25 归一：**唯一染色源 = 第二排**（--node-color 只管图标/类型
+   色，不再碰板体 ——houdini-node-skin ① 已同步改素板）。参考空UI：调节时整块都变，
+   底、描边、头部带一起走。 */
+.alpha-node[data-bg] {
+  background: var(--node-bg);
+  border-color: color-mix(in srgb, var(--node-bg) 55%, var(--an-border));
+}
+.alpha-node[data-bg] > .alpha-node__header {
+  background: color-mix(in srgb, var(--node-bg) 22%, transparent);
+}
+
+/* ── 1b 蓝图一眼认出：左脊 + 标题条类型色带 ──────────────────────────────────
+   描边之外再给两道**只在蓝图上出现**的笔迹：左侧 3px 类型色竖脊（画布一瞥的锚点），
+   标题条一条从类型色淡入的横带。普通节点两样都没有。 */
+.alpha-node--blueprint {
+  box-shadow: inset 3px 0 0 0 var(--node-color, var(--an-type-blueprint));
+}
+.alpha-node--blueprint > .alpha-node__header {
+  /* 实色到实色：原来是从 16% 蓝图淡入到完全透明，叠在点阵底上会发脏，
+     且浅档下淡入那一段的子色跟 card 不同族（看起来像一层脏）。 */
+  background: linear-gradient(90deg,
+    var(--an-type-blueprint-soft),
+    var(--an-card) 72%);
+}
+
+/* ── ③b「进入子图」钮：蓝图色横条 + 计数；收起态 = 标题栏芯片 ──────────────── */
+.alpha-node__bp-enter {
+  background: var(--an-type-blueprint-soft);
+  border-color: var(--an-type-blueprint-line);
+  color: var(--an-type-blueprint-ink);
+  font-weight: 600;
+}
+.alpha-node__bp-enter-count {
+  font: var(--an-font-caption);
+  font-weight: 400;
+  opacity: .75;
+}
+/* 芯片（收起态住标题栏）：不吃全宽，吃按钮几何，与那颗「+/−」并排 */
+.alpha-node__bp-enter--chip {
+  width: auto;
+  height: var(--an-node-btn-size);
+  padding: 0 var(--an-space-2, .5rem);
+  gap: 4px;
+  font-weight: 400;
+}
+.alpha-node__bp-enter--chip .alpha-node__bp-enter-icon { width: 12px; height: 12px; }
+
+/* ── 1a/1c 收起 = 一行紧凑条（对齐普通节点收起条）────────────────────────────
+   旧版收起是两行板（命名 + 进入钮）；现在「进入」芯片收进标题栏，整颗壳与普通节点
+   收起条同高同形。旧的两行板规则已退役删除。
+   尺寸必须 !important 压过内联 sizeStyle：data.width/height 由拖拽/落盘定死，
+   普通 CSS 打不赢内联 —— 普通节点那条 `.alpha-node--collapsed`（本文件 976 行起）同一手法。
+   不压的话 body 不渲染了、框还是原来那么高 ——「折叠前后长得一样」（2026-10-29 用户实测截图）。
+   宽度档不抄普通节点的 190px 上限：这行里多住着「蓝图·改」牌 + 「进入」芯片，
+   上限单独给 320px，标题过长省略号截断。 */
+.node-editor-shell .alpha-node.alpha-node--bp-compact {
+  width: auto !important;
+  min-width: 180px !important;
+  max-width: 320px !important;
+  height: var(--an-plate-h) !important;
+  min-height: var(--an-plate-h) !important;
+  max-height: var(--an-plate-h) !important;
+  gap: var(--an-space-1, .25rem) !important;
+  padding: 0 7px !important;
+}
+.node-editor-shell .alpha-node--bp-compact .alpha-node__title {
+  height: 100% !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  align-items: center !important;
+  gap: 5px !important;
+  font-size: var(--an-text-sm, 12px) !important;
+}
+.node-editor-shell .alpha-node--bp-compact .alpha-node__type-icon {
+  width: 18px !important;
+  height: 18px !important;
+  padding: 3px !important;
+  flex-shrink: 0 !important;
+}
+.node-editor-shell .alpha-node--bp-compact .alpha-node__title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node-editor-shell .alpha-node--bp-compact .alpha-node__bp-tag,
+.node-editor-shell .alpha-node--bp-compact .alpha-node__bp-enter,
+.node-editor-shell .alpha-node--bp-compact .alpha-node__bp-toggle {
+  flex: 0 0 auto !important;
+}
+.node-editor-shell .alpha-node--bp-compact .alpha-node__bp-toggle {
+  width: var(--an-node-btn-size) !important;
+  height: var(--an-node-btn-size) !important;
+}
+
+/* ── 3a 双击标题改名：输入框与可编辑暗示 ──────────────────────────────────── */
+.alpha-node__bp-title-input {
+  flex: 1 1 auto;
+  min-width: 60px;
+  height: var(--an-node-btn-size);
+  padding: 0 var(--an-space-2, .5rem);
+  border: 1px solid var(--an-primary);
+  border-radius: var(--an-node-btn-radius);
+  background: var(--an-input);
+  color: var(--an-foreground);
+  font: var(--an-font-caption);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--an-primary-tint);
+}
+.alpha-node__title-text--editable { cursor: text; }
+
+/* ── ④ 下钻提示：顶部横幅 + 画布内嵌描边 ────────────────────────────────────
+   2026-10-29 重做（用户：「这些界面需要重新设计 UI」）：横幅从「四周描边 +
+   微阴影的浮动条」改成**贴边的一条**（无圆角、只留底边线）—— 它横跨全宽，
+   浮动条的四个圆角在视口边缘读起来是两个悬空的角。条内只三件：
+   层图标 · 可点路径 · 右端的返回钮。
+   层识别不再靠「正在编辑子图」五个字（那五个字占的是整条里最贵的位置），
+   改由图标 + 画布内描边两处说。 */
+.alpha-workspace-header {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-height: 0;
+}
+.alpha-subgraph-crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--an-space-2, .5rem);
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--an-space-2, .5rem);
+  border-radius: 0;
+  background: var(--an-card);
+  border-bottom: 1px solid var(--an-border);
+  box-shadow: none;
+}
+.alpha-subgraph-glyph { width: 14px; height: 14px; color: var(--an-muted-foreground); flex: 0 0 auto; }
+/* 路径：根名 › 第 1 层 › … › 当前层。前几级是按钮（点了退到那一层），末级是纯文字。
+   以前 .alpha-subgraph-crumb / -sep / -cur / -up 四个类**全仓没有定义**（只有这里在用），
+   于是路径文字裸继承了外层字号与颜色，与旁边的胶囊、粗体钉子三段三种规格。 */
+.alpha-subgraph-path {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+.alpha-subgraph-crumb { display: inline-flex; align-items: center; min-width: 0; }
+.alpha-subgraph-sep {
+  flex: 0 0 auto;
+  padding: 0 4px;
+  color: var(--an-muted-foreground);
+  font: var(--an-font-caption);
+}
+.alpha-subgraph-cur {
+  font: var(--an-font-caption);
+  font-weight: 500;
+  color: var(--an-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 220px;
+}
+.alpha-subgraph-up {
+  appearance: none;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font: var(--an-font-caption);
+  font-weight: 400;
+  color: var(--an-muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 160px;
+  cursor: pointer;
+}
+.alpha-subgraph-up:hover { color: var(--an-foreground); text-decoration: underline; text-underline-offset: 2px; }
+.alpha-subgraph-up:focus-visible { outline: 2px solid var(--an-primary); outline-offset: 1px; }
+/* 返回钮：右端对齐 + 去阴影（用户：「不要使用半透明效果」—— 阴影也一并收掉）。
+   margin-left:auto 而不是给路径 flex:1：路径要按内容宽，撑满会把 hover 热区拉到整条，
+   点空白也像能点。 */
+.alpha-subgraph-back {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  margin-left: auto;
+  height: 22px;
+  padding: 0 var(--an-space-2, .5rem);
+  border: 1px solid var(--an-border);
+  border-radius: 999px;
+  background: var(--an-card);
+  color: var(--an-foreground);
+  font: var(--an-font-caption);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.alpha-subgraph-back:hover {
+  background: var(--an-hover);
+  border-color: color-mix(in srgb, var(--an-foreground) 25%, var(--an-border));
+}
+.alpha-subgraph-back:focus-visible {
+  outline: 2px solid var(--an-foreground);
+  outline-offset: 1px;
+}
+.np-canvas--in-subgraph::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* 中性淡描边（2026-10-29 四轮裁定去彩）：提示「视野被围起来了」，不再绿色染一圈 */
+  border: 2px solid color-mix(in srgb, var(--an-foreground) 14%, transparent);
+  border-radius: var(--an-radius-lg);
+  z-index: 5;
+}
+
+/* ── ⑤ 边界块头部：一枚「方向标签胶囊」（2026-10-29 二轮裁定）───────────────
+   用户的语言就是顶栏那套：胶囊 + 滑块 + 开关。头部不再做「卡片头」（实测驳回
+   「跟我们原来的 UI 都不统一」），改成 `.wf-tab.assistant` 同款的一枚常驻胶囊
+   （蓝图字 + 描边 + 淡底），摆在背对内容那一排；朝内容那排留给插槽胶囊与滑块。
+   两排胶囊同族、同一语言 —— 块读起来就是「一枚双排开关轨」。 */
+.alpha-sgio__head {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  gap: var(--an-space-1, .25rem);
+  pointer-events: none;
+  user-select: none;
+}
+.alpha-node--subgraph-io--in .alpha-sgio__head { top: 3px; justify-content: flex-start; }
+.alpha-node--subgraph-io--out .alpha-sgio__head { bottom: 3px; justify-content: flex-start; }
+/* ── ⑤ 边界块头部：一行裸小标题（2026-10-29 五轮终版）─────────────────────
+   白底描边胶囊（二/三轮）也一并弃掉 —— 裸端口列上不该有任何「控件形状」。
+   「连入 / 连出」= 一行 muted 小字标题（ComfyUI 的 Inputs/Outputs 同素度），
+   格数淡灰缀在旁边；方向由位置说（背对内容那一排），不再靠包装。 */
+.alpha-sgio__head-word {
+  display: inline-flex;
+  align-items: center;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: var(--an-font-caption);
+  font-weight: 600;
+  color: var(--an-muted-foreground);
+  white-space: nowrap;
+}
+.alpha-sgio__head-count {
+  font: var(--an-font-caption);
+  color: var(--an-muted-foreground);
+}
+/* 空态那句话改垂直居中（头部占了另一侧，不再挤同一行；原规则只做了水平居中） */
+.alpha-node--subgraph-io .alpha-sgio__empty {
+  line-height: normal;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* ═══ v29.1 蓝图壳「瓦片 + 卡内下巴条」（2026-10-30 二轮简化，红框实拍定稿）═══════
+   用户裁定：外形与普通节点**完全同一颗卡**，唯一区别 = 卡片底部内侧多一条「下巴」
+   （Houdini filecache 红框：同卡、细线分隔、右端小图标）—— v29 首版的「绝对定位外挂卡」
+   作废。下巴里只放**无文字图标**：可写格子（有才显示）、锁状态（可写/锁定，唯一状态信息）、
+   进入。下巴**参与节点高度**（flex 第二段，不是绝对定位）⇒ 选区盒与 v28 扇形菜单
+   以整卡为中心，输出端口落在整卡底缘 —— 与 Houdini 同构。 */
+.node-editor-shell .alpha-node.alpha-node--bp-tile {
+  /* 1:1 板宽定死：蓝图壳与普通节点同一颗卡（Houdini subnet 与普通节点同宽） */
+  width: var(--an-tile-w) !important;
+  min-width: var(--an-tile-w) !important;
+  max-width: var(--an-tile-w) !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding: 0 !important;
+  /* 描边宽度归 Houdini（2px 档对应 1px 细卡），色归我们 --an-plate-border（2026-11-21 裁定） */
+  border: 1px solid var(--an-plate-border) !important;
+  border-radius: var(--an-tile-radius) !important;
+  background:
+    linear-gradient(180deg, var(--an-plate-sheen), rgba(255, 255, 255, 0) 58%),
+    var(--an-card, #18181a) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45) !important;
+  overflow: visible !important;
+  flex-direction: column;
+  align-items: stretch;
+  box-sizing: border-box;
+}
+/* 瓦片段固定 33px（不吃 100% —— 根现在是「瓦片 + 下巴」两段） */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__tile {
+  flex: 0 0 var(--an-tile-h);
+  height: var(--an-tile-h);
+}
+/* 下巴条：与瓦片同卡，细线分隔，图标靠右（Houdini 的格子图标就在右下角） */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-chin {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  height: 18px;
+  padding: 0 8px;
+  border-top: 1px solid var(--an-plate-border);
+  box-sizing: border-box;
+}
+/* v29.2 下巴两颗图标钮：锁（点击切换锁定/解锁）+ 四格（点击进入子图）—— 无文字，hover 提亮 */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-lock,
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-enter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--an-muted-foreground);
+  cursor: pointer;
+}
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-lock svg,
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-enter svg { width: 15px; height: 15px; }
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-lock:hover,
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-enter:hover:not(:disabled) { color: var(--an-foreground); }
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-lock:disabled,
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-enter:disabled { opacity: 0.4; cursor: not-allowed; }
+/* 普通节点瓦片不挂浮层端口名牌（名字走悬停胶囊），蓝图壳同一口径 */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__port-label { display: none; }
+/* 改名输入框盖在牌外名字位置（名字在瓦片段垂直中点，不是整卡中点） */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-title-input {
+  position: absolute;
+  left: calc(100% + 7px);
+  top: calc(var(--an-tile-h) / 2);
+  transform: translateY(-50%);
+  width: 160px;
+  z-index: 7;
+}

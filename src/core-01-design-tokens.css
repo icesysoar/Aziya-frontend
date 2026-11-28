@@ -1,0 +1,125 @@
+/* ========================================
+ * 01-design-tokens.css — 设计系统 · 结构 Token（主题无关）
+ * 行号: 4-119 (116 行)
+ * 拆分自 styles.css，由 @import 聚合
+ * ======================================== */
+/* @spec-version: 1 — 这一层的破坏性改动要升号；号的本体在 src/scripts/token-coverage.ts 的 SPEC_LEDGER（两边不一致即红） */
+/* ========================================
+   设计系统 · 结构 Token（主题无关）
+   ======================================== */
+:root {
+    /* 间距 scale（数字 = px 值；9 档，Tailwind/Radix 4px 网格的真实子集） */
+    --space-2: 0.125rem;
+    --space-4: 0.25rem;
+    --space-6: 0.375rem;
+    --space-8: 0.5rem;
+    --space-10: 0.625rem;
+    --space-12: 0.75rem;
+    --space-16: 1rem;
+    --space-24: 1.5rem;
+    --space-32: 2rem;
+    --space-40: 2.5rem;
+    --panel-edge-gap: var(--space-8);
+    --panel-card-bg: var(--bg-card, var(--bg));
+    --panel-card-radius: var(--radius-lg);
+    --panel-card-border: 1px solid rgba(0, 0, 0, 0.08);
+    --panel-card-shadow: none;
+
+    /* 对话列宽 */
+    --chat-column-width: 720px;
+    --chat-input-column-extra: 1.25rem;
+    --chat-input-column-width: calc(var(--chat-column-width) + var(--chat-input-column-extra));
+    --welcome-chat-input-column-width: 40rem;
+    /* --chat-message-font-size 已迁至 ../typography.css §3 阅读排版 */
+
+    /* 圆角 */
+    --radius-xs: 3px;
+    --radius-sm: 5px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --chat-task-block-width: 348px;   /* 任务族块（工具条/Subagent/Workflow 卡）统一宽度 */
+
+    /* 主题可覆盖的抽象 token（默认值和现有视觉一致；主题 CSS 可 override） */
+    --radius-input: 6px;        /* input / select widget / textarea / ghost button / media dropdown */
+    --radius-chat-surface: 16px; /* 聊天输入框外壳 */
+    --radius-card: 8px;         /* SettingsSection body / skill-list-item 首尾 / tool-caps 首尾 */
+    --radius-chat-card: 0px; /* QClaw 风格：消息气泡无圆角 */
+    --radius-chat-card-inner: 0px;
+    --border-width: 1px;        /* 表单控件 / section body 边框粗细 */
+    --link: var(--accent, #2d9089);
+    --link-hover: var(--accent-hover, var(--link));
+    --link-rgb: var(--accent-rgb, 83, 125, 150);
+    /* accent RGB 三元组：供 rgba(var(--accent-rgb), a) 形式的半透明 accent 使用（验证页等） */
+    --accent-rgb: 83, 125, 150;
+    --permission-auto: #5f93aa;
+    --permission-auto-rgb: 95, 147, 170;
+    --permission-auto-border: rgba(var(--permission-auto-rgb), 0.32);
+    --permission-auto-bg: rgba(var(--permission-auto-rgb), 0.08);
+    --tooltip-bg: var(--text);
+    --tooltip-text: var(--bg);
+    --tooltip-border: transparent;
+    --tooltip-shadow: rgba(0, 0, 0, 0.16);
+
+    /* scrim 遮罩分档（样式立法⑤ 任务 B）：overlay/backdrop 压暗背景专用，
+       禁止用于 box-shadow（overlay 语境在暗主题会翻白，见 --overlay-* 同类事故） */
+    --scrim-15: rgba(0, 0, 0, 0.15);
+    --scrim-30: rgba(0, 0, 0, 0.3);
+    --scrim-35: rgba(0, 0, 0, 0.35);
+    --scrim-45: rgba(0, 0, 0, 0.45);
+
+    /* 动效 · 时长（三档：所有 transition / 短动画归到这三档） */
+    --duration-instant: 0.1s;       /* 瞬：hover、关闭、退场、撤销 */
+    --duration-fast:    0.15s;      /* 快：默认（按钮、面板、focus、状态切换）*/
+    --duration-slow:    0.25s;      /* 慢：模态、大块进场、强调动作 */
+
+    /* 动效 · 缓动 */
+    --ease-out:      cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in:       cubic-bezier(0.7, 0, 0.84, 0);
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --ease-smooth:   cubic-bezier(0.22, 0.68, 0, 1);
+
+    /* 字号层级 / 字体族栈 / 打包字重档 —— 唯一真相源已收拢到 ../typography.css
+       (2026-09-23)。本文件只留间距、圆角、动效、灰阶等结构 token。 */
+
+    /* ── ui-06 V4: 危险色/灰阶语义族（组件统一引用, 清硬编码)）── */
+    --gray-50:  #f6f6f7;
+    --gray-100: #e6e6e9;
+    --gray-200: #cfcfd4;
+    --gray-300: #b0b0b5;
+    --gray-400: #8e8e93;
+    --gray-500: #6e6e73;
+    --gray-600: #545457;
+    --gray-700: #3a3a3d;
+    --gray-800: #232325;
+    --gray-900: #18181a;
+    --gray-950: #111113;
+    --danger: #f44336;
+    --danger-bright: #ff453a;
+    --danger-deep: #c62828;
+    --text-dim: var(--gray-500, #666);
+    --text-muted: var(--gray-400, #8e8e93);
+    --text-faint: var(--gray-400, #999);   /* ui-06 V7: 归入 gray 语义族, 消除裸 #999 */
+
+    /* 编辑器排版（正文阶 / 行距 / 行宽）**全部**在 ../typography.css §3 ——
+       这里原来还留着一对 --editor-markdown-content-width: 720px 与 content-padding-x，
+       两个消费数都是 0，而 §3 声明的是另一份值：同一个令牌两个文件各写一个数，
+       谁生效由 import 顺序决定（orig 在 typography 之后 ⇒ 这里的 720 赢过那里的 700）。
+       删掉重复声明 = 让 §3 真的成为那一份唯一真相源，而不是注释里的一句话。 */
+
+    /* 纸质纹理：卡片层默认提亮纸纹，深色主题可关闭补偿 */
+    --paper-texture-card-blend-mode: lighten;
+
+    /* sidebar 宽度 */
+    --sidebar-width: 240px;
+    --jian-sidebar-width: 260px;
+    --channel-inspector-width: 280px;
+    --preview-panel-width: 580px;
+    --jian-columns: 1;
+
+    /* titlebar 高度：toast / 主区域 padding 等所有需要避让 titlebar 的地方统一引用 */
+    --titlebar-h: 44px;
+
+    /* accent 半透明背景（onboarding / 选中态等 subtle accent tint） */
+    --accent-bg: rgba(var(--accent-rgb, 83, 125, 150), 0.08);
+
+}

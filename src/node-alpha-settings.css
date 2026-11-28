@@ -1,0 +1,1188 @@
+/*
+ * alpha-settings.css — 设置 (SettingsModal) 样式
+ * ============================================================================
+ * AA1.1: 从零补齐设置浮窗 CSS。此前 SettingsModal.js 使用 30+ 个 .alpha-settings-*
+ * 类但全仓无任何规则，导致浮窗「贴顶栏下方 / 关不掉 / 内容错乱」。
+ *
+ * （2026-10-08 用户裁定）：从「居中浮窗」改成 Obsidian 那一档「第二个页面」。
+ * 判据取自本机安装包内未压缩的 CSS，四条都是**现读的那几个数**（不是照着观感猜）：
+ *   `.modal.mod-settings` 走 `.modal.mod-sidebar-layout` 那一档 ⇒
+ *     width `var(--modal-width)` = **90vw**、height `var(--modal-height)` = **85vh**、
+ *     max-width **1100px**、max-height **1000px**、padding 0、overflow hidden；
+ *   `.vertical-tab-header` ⇒ `flex: 0 0 25%` + **min-width 200px / max-width 250px**，
+ *     右侧一条 `border-inline-end: var(--border-width) solid var(--divider-color)`；
+ *   `.vertical-tab-content` 那一栏要的结果是 **700px 居中 + 32px gutter**（`--setting-group-max-width: 700px`、
+ *     `--size-4-8: 32px`）；他原句是 `padding-inline: max(32px, calc((100% - 700px) / 2))`，
+ *     **照抄在本结构下算错**（百分比 padding 参照包含块 = dialog 那一圈，而这条是比它窄一条侧栏的 flex 项），
+ *     活页现量只剩 496px ⇒ 这里钉结果不钉原句，理由写在那条规则里；
+ *   `--modal-sidebar-background: var(--modal-background)` ⇒ **侧栏与内容同一个底**，不靠压灰分栏。
+ *
+ * 设计语言：对齐全局 design tokens（暗色基），黑/白 + 单主色 --an-primary（唯一真相源，V3 合并后） + 同色系浅变体；
+ * 不引入 CSS 框架。所有颜色走 CSS 变量，表层色用 --card 回退链（AA1.4 定义 --card 后自动接管）。
+ * ============================================================================
+ */
+
+/* ─── 容器：整页（不是居中浮窗） ────────────────────────────────
+ * 用户 2026-10-08 第二轮：「Obsidian 的设置窗口是独立的，我们的是浮窗型的」——
+ * 上一轮（）把它放大到 90vw×85vh 仍然读起来是"飘在中间的一块"，因为**压暗的遮罩 +
+ * 圆角 + 阴影 + 边框**这四样才是"浮窗"的读感来源，尺寸不是。
+ * 这一轮照抄他那档 `body.is-popout-modal > .modal.mod-settings` 的六条：100%×100%、无边框、
+ * 无圆角、无阴影、关闭交回那一颗 ✕ 与 Esc（他弹成系统窗口时，那六条就是屏幕满幅）。
+ * 下一轮（第二步）另开一颗真·系统窗口指 `#/settings` —— 那时**这套数一个字不用改**，
+ * 只需要 App.vue 认那个 hash 把这层摆满。 */
+.alpha-settings-modal {
+  position: fixed;
+  /* 铺满**所在的那扇窗**：独立那颗窗（主进程指 `#/settings`）里没有应用顶栏，
+     留 48px 就是一条空白；浏览器 / dev 退回本窗整页接管时，顶栏被盖住也由 `document.title`
+     与那一格标题说出"这是设置"（见 App.vue 的 topBarTitle）。 */
+  inset: 0;
+  z-index: 1800;
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+/* 整页没有"外面"可以压暗：画一层半透明底等于自己又把它说回浮窗。
+   这一层不画 ⇒ 也就点不到，关闭的两条出口是右上角那颗 ✕ 与 Esc。 */
+.alpha-settings-overlay {
+  display: none;
+}
+
+.alpha-settings-dialog {
+  position: relative;
+  /* 他那六条的满幅档：宽高一律 100%，上限、圆角、阴影、边框全部撤掉。
+     上一版这里是 90vw / 85vh / 1100×1000 / 圆角 / 双层阴影 —— 那是"对话框被放大"，
+     不是"第二个页面"；用户第二轮点的就是这一读感差。 */
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--card, var(--an-card, var(--comfy-menu-bg, #18181a)));
+  /* P9 修复: dialog 从 flex-column 改 flex-row → sidebar 成为左侧窄竖栏,
+     分类不再整宽堆叠溢出, 亦不再被下方内容区遮挡 (P8① 同源)。 */
+  display: flex;
+  flex-direction: row;
+  overflow: hidden;
+}
+
+/* ─── 独立那颗窗的"标题栏"条带（） ────────────────────────────────────
+ * 用户 2026-10-08 两条连着点的：先是"内容换明调浅色、标题栏还是暗的"，接着是
+ * "顶部的配色跟我们原来的不符合，要对齐原有的" —— 原生标题栏不能染色，能染的只有
+ * Electron 的 `titleBarOverlay`，而它能染的又只有那一条背景与符号色。
+ * 所以这一条**直接用主窗顶栏同一批变量**（`--an-header` / `--an-header-foreground` /
+ * `--topbar-h`）：一处色表，两扇窗同源，换皮肤时两边一起动（渲染层量完报给壳，见 stores/theme.ts）。
+ * 右端留出系统那三颗按钮的位置，别把「设置」那行字压在底下。 */
+/* 那条带子自己的高度：**不复用** `--topbar-h`（那是主窗顶栏的 48px，动它会把主窗一起改）。
+   系统那三颗按钮的尺寸由 overlay 高度给 ⇒ 改这里并由渲染层把量到的值
+   报给主进程（stores/theme.ts 的 syncShellTheme → setTitleBarOverlay），两边不会各说一套。
+   2026-10-09 用户反馈「顶部那个部分有点大」（）：56 → 40px（Windows 原生标题栏一档）。 */
+:root { --popbar-h: 40px; }
+.azb-popbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1900;
+  height: var(--popbar-h, 40px);
+  display: flex;
+  align-items: center;
+  /* 左边不卡死：22px 起 + 一枚主色小点占住"徽标位"，点与字之间 10px（Obsidian 那扇也是
+     图标 + 标题 + 留白，比贴着一行字松）。 */
+  padding-left: 22px;
+  -webkit-app-region: drag; /* 这一条能拖动窗口（原生框没了，拖拽得我们自己给） */
+  background: var(--an-header, #1f1f21);
+  color: var(--an-header-foreground, #fff);
+  border-bottom: 1px solid var(--an-border);
+  font: var(--an-font-body);
+}
+.azb-popbar::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--an-primary, #2d9089);
+}
+.azb-popbar__t {
+  /* 右端留出系统那三颗按钮的位置（约 3×46px），别把「设置」压在底下 */
+  padding-right: 152px;
+  white-space: nowrap;
+  font-weight: 500;
+  font-size: var(--an-text-lg, 14px);
+  letter-spacing: 0.02em;
+}
+/* 条带占掉那段高度要从设置那一屏让出来（它平时是 fixed 铺满整窗，独立窗里上面多一条） */
+.azb-popbar + .alpha-settings-modal { top: var(--popbar-h, 40px); }
+
+/* 嵌入主窗「设置/日志/仓库」合体浮窗（2026-11-12）：只填内容区，不铺满整窗。
+   必须排在上面那条 sibling 规则之后：同特异度时靠顺序赢，否则 top 仍被顶到 40px。 */
+.alpha-settings-modal.is-embedded {
+  position: relative;
+  inset: auto;
+  top: auto;
+  z-index: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+}
+
+/* 2026-10-21：页内关闭钮连它的规则一并删除（用户裁定"不需要两个关闭按钮"——
+   设置独立窗有原生 ×、嵌入态用 Esc）。勿因"少了颗钮"把这条加回来。 */
+
+/* ─── 左侧导航 ──────────────────────────────────────────────── */
+.alpha-settings__sidebar {
+  flex: 0 0 180px;
+  /* Obsidian `.vertical-tab-header` 那一档带宽：`flex: 0 0 25%` + **min 200 / max 250**。
+     flex-basis 留着 180 是必要的 —— 组件里那颗拖宽把手把宽度写成**内联 style**，
+     内联比本条优先，写 25% 也赢不过它；而 min/max 是另一维，内联的 width 会被它夹住，
+     所以这一对数**不靠改组件**就能把整条栏钉进他那 200~250 档（拖拽照样使）。 */
+  min-width: 200px;
+  max-width: 250px;
+  display: flex;
+  flex-direction: column;
+  /* Obsidian 那一条 divider 是**画在侧栏自己边上**的（`.vertical-tab-header { border-inline-end }`），
+     拖宽把手只是块隐形热区，不承担那条线 —— 两边都画就是两条平行线夹一条 6px 空带。 */
+  border-inline-end: 1px solid var(--border-subtle);
+  /* `--modal-sidebar-background: var(--modal-background)` —— 他那侧栏与内容**同一个底**，
+     分栏靠那一条 divider，不靠把左边压灰（与「文件列表」那轮同一条口径）。 */
+  background: transparent;
+  overflow-y: auto;
+}
+
+/* AA1.5: 左侧导航拖宽把手 (指针捕获 + 160~280 夹紧, 宽度由组件内联覆盖)
+   2026-11-16 用户实拍截图定档（第四版）：就是一条细线（与 .az-side__grip 同一条）——
+   2px 宽、**从头走到尾**，整条上透明 → 薄荷实色 → 透明，两头慢慢淡出；
+   静息隐身，悬停/拖动只淡入。 */
+.alpha-settings__resizer {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 7px;
+  cursor: col-resize;
+  background: transparent;
+  user-select: none;
+  touch-action: none;
+}
+.alpha-settings__resizer::after {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0; left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--an-split-line-fade);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.alpha-settings__resizer:hover::after,
+.alpha-settings__resizer:active::after {
+  opacity: 1;
+}
+/* 旧那两条 `:hover/:active { background: var(--an-primary) }` 随 2026-11-02 换形制一并删除：
+   留着就是「一条薄荷线 + 一条实色绿条」同时画，后者的整格铺色会盖住前者。 */
+
+.alpha-settings__sidebar-title {
+  padding: 14px 16px;
+  font: var(--an-font-title);
+  color: var(--an-card-foreground);
+  border-bottom: 1px solid var(--border-subtle);
+  flex: 0 0 auto;
+}
+
+.alpha-settings__categories {
+  display: flex;
+  flex-direction: column;
+  /* 2026-10-09 用户裁定（）：左侧设置项行高/间距整体再高一档（原 2px 太挤） */
+  gap: 4px;
+  /* P5(设置栏): 去掉容器左右内边距, 让分类按钮铺满整行侧栏宽度,
+     避免按钮右侧出现 8~9px 不可点击空隙 (用户反馈"只能点文字才能成功点击") */
+  padding: 8px 0;
+  flex: 1 1 auto;
+}
+
+.alpha-settings__category {
+  display: flex;
+  align-items: center;
+  /* Obsidian `.vertical-tab-nav-item` 原句是 `padding: 4px 8px`；2026-10-09 用户裁定
+     （）行高再高一档 ⇒ 7px 10px + 34px 最小行高（高一点、松一点，其余沿用）。
+     图标与文字之间 margin 仍走 gap。 */
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--an-radius-md);
+  background: transparent;
+  color: var(--an-muted-foreground, var(--an-card-foreground));
+  font: var(--an-font-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.alpha-settings__category:hover {
+  background: var(--content-hover-bg, rgba(255, 255, 255, 0.10));
+  color: var(--an-card-foreground);
+}
+.alpha-settings__category--active {
+  background: var(--an-primary-bg);
+  color: var(--an-primary);
+  font-weight: 600;
+}
+.alpha-settings__category-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  color: inherit;
+}
+.alpha-settings__category-icon svg {
+  display: block;
+}
+
+/* ─── 右侧内容区 ───────────────────────────────────────────── */
+.alpha-settings__content {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  /* Obsidian 的居中那条是 `padding-inline: max(var(--size-4-8), calc((100% - var(--setting-group-max-width)) / 2))`，
+     但**照抄在这里会算错**：活页现量他窗口 876 宽时那一栏只剩 496px（要的是 700 那一档）。
+     成因是百分比 padding 参照的是**包含块**（= dialog 那一圈），而 `.alpha-settings__content`
+     自己是个比包含块窄一条侧栏的 flex 项 —— 他那条公式成立的前提是外面还套一层 container，
+     `.vertical-tab-content` 的包含块≈它自己的宽。这里换成同结果的写法：gutter 留 32px，
+     居中那一栏交给 `.alpha-settings__panel` 自己夹（每一行的分隔线跟着这一栏走，与他那侧一样）。 */
+  padding-block: 22px 40px;
+  padding-inline: 32px;
+}
+
+.alpha-settings__panel {
+  /* `--setting-group-max-width: 700px` 那一档居中 */
+  max-width: 700px;
+  margin-inline: auto;
+  color: var(--an-card-foreground);
+}
+.alpha-settings__panel-title {
+  margin: 0 0 6px;
+  font: var(--an-font-display);
+  color: var(--an-card-foreground);
+}
+.alpha-settings__panel-desc {
+  margin: 0 0 18px;
+  font: var(--an-font-body);
+  color: var(--text-muted);
+}
+
+/* ─── 设置行 ────────────────────────────────────────────────── */
+.alpha-settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.alpha-settings__row--stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+.alpha-settings__row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.alpha-settings__row-label {
+  font: var(--an-font-body);
+  color: var(--an-card-foreground);
+}
+.alpha-settings__row-desc {
+  font: var(--an-font-caption);
+  color: var(--text-muted);
+}
+/* （2026-11-02 aziya 搬运：它那一段「点选式路径行」的类名 .alpha-settings__path-pick 系列
+   在本仓没有生产者 —— 我们的设置屏那一路用的是别的类名，先摘掉，
+   不留「有皮肤没 DOM」的那一条；等顶栏/设置形制那一批再一起接。） */
+
+/* ─── 表单控件 (ui-43 质感升级: 统一圆角/焦点环/自定义下拉箭头, 全 token 双主题) ── */
+.alpha-settings__input,
+.alpha-settings__textarea {
+  background: var(--an-input, var(--comfy-input-bg, #232325));
+  color: var(--an-input-foreground, var(--an-card-foreground));
+  border: 1px solid var(--an-input-border);
+  border-radius: 8px;
+  font: var(--an-font-input);
+  padding: 7px 11px;
+  outline: none;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+.alpha-settings__input::placeholder,
+.alpha-settings__textarea::placeholder {
+  color: var(--an-muted-foreground, #8e8e93);
+  opacity: 0.75;
+}
+.alpha-settings__input:hover,
+.alpha-settings__textarea:hover {
+  border-color: var(--an-primary-dark, rgba(45, 144, 137, 0.55));
+}
+.alpha-settings__input:focus,
+.alpha-settings__textarea:focus {
+  border-color: var(--an-primary, #2d9089);
+  box-shadow: 0 0 0 3px var(--an-primary-tint);
+  background: var(--an-card, var(--comfy-input-bg, #232325));
+}
+.alpha-settings__input,
+.alpha-settings__textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+/* 续（用户 2026-10-21「设置里面的下拉菜单还没有统一」）：
+   设置里所有下拉改吃注册表那一件（`.an-select`），这一格只定版面 —— 盒子、圆角、
+   描边、悬停与展开态一律由 alpha-node-widget-skin.css 那一处画，不再有第二份。
+   高度跟同排文字框对齐（34px）用皮肤自己的旋钮 `--an-widget-h`，不是另写一套皮肤。 */
+.alpha-settings__dd { min-width: 180px; }
+.alpha-settings-modal .an-select { --an-widget-h: 34px; }
+.alpha-settings__textarea {
+  min-height: 72px;
+  resize: both;
+  font-family: var(--font-family-mono, monospace);
+  line-height: 1.55;
+}
+/* 2026-09-14 清理: .settings-demo-block 已随「演示浮窗区块」一并移除（用户口径「不能再有演示模式的东西」） */
+
+/* AA1.6: 助手 tab 品牌位吉祥物卡 (对齐 IcesyAgent 空态 banner 气质) */
+.alpha-settings__mascot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid var(--border-default, rgba(255,255,255,0.10));
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--an-primary, #2d9089), var(--comfy-menu-secondary-bg));
+}
+.alpha-settings__mascot-art {
+  color: var(--an-primary, #2D9089);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+.alpha-settings__mascot-text {
+  font: var(--an-font-body);
+  color: var(--an-muted-foreground, #8e8e93);
+  line-height: 1.5;
+}
+/* 按钮 (ui-43 质感升级: 次级/主/危险三变体 + 键盘焦点环 + 下压反馈, 全 token) */
+.alpha-settings__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  font: 500 var(--an-text-base, 12px)/1.4 var(--font-family-body);
+  border: 1px solid var(--an-input-border);
+  border-radius: 8px;
+  background: var(--an-card, var(--comfy-input-bg, #232325));
+  color: var(--an-foreground, var(--an-card-foreground));
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
+}
+.alpha-settings__btn:hover {
+  border-color: var(--an-primary, #2d9089);
+  background: var(--an-primary-bg);
+}
+.alpha-settings__btn:active {
+  transform: scale(0.98);
+  box-shadow: none;
+}
+.alpha-settings__btn:focus-visible {
+  outline: none;
+  border-color: var(--an-primary, #2d9089);
+  box-shadow: 0 0 0 3px var(--an-primary-tint);
+}
+.alpha-settings__btn--danger {
+  color: var(--an-error, #ff453a);
+}
+.alpha-settings__btn--danger:hover {
+  border-color: var(--an-error, #ff453a);
+  color: var(--an-error, #ff453a);
+  background: rgba(255, 69, 58, 0.10);
+}
+/* ui-43 质感升级: ghost 添加钮 = 虚线边 + 透明底 (模型目录/添加提供方统一) */
+.alpha-settings__btn--ghost {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  color: var(--an-muted-foreground, #8e8e93);
+}
+.alpha-settings__btn--ghost:hover {
+  border-color: var(--an-primary, #2d9089);
+  color: var(--an-primary, #2d9089);
+  background: var(--an-primary-bg);
+}
+
+/* 开关 (div 版 toggle, 对齐现有 alpha-switch 语义) */
+.alpha-settings__row .alpha-switch {
+  position: relative;
+  flex: 0 0 auto;
+}
+.alpha-settings__row .alpha-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.alpha-settings__row .alpha-switch .alpha-switch__slider {
+  position: relative;
+  display: inline-block;
+  width: 40px;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--comfy-input-bg, #232325);
+  border: 1px solid var(--border-default);
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+  box-sizing: border-box;
+}
+.alpha-settings__row .alpha-switch .alpha-switch__slider::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+.alpha-settings__row .alpha-switch input:checked + .alpha-switch__slider {
+  background: var(--an-primary);
+  border-color: var(--an-primary);
+}
+.alpha-settings__row .alpha-switch input:checked + .alpha-switch__slider::before {
+  transform: translateX(18px);
+  background: var(--an-card, #ffffff);
+}
+
+/* 颜色拾取 */
+.alpha-settings__color {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.alpha-settings__color input[type="color"] {
+  width: 30px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+}
+.alpha-settings__color-value {
+  font: var(--an-font-caption);
+  font-family: var(--font-family-mono, monospace);
+  color: var(--text-muted);
+}
+
+/* ─── 快捷键提示块 ──────────────────────────────────────────── */
+.alpha-shortcut-hints {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+.alpha-shortcut-hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.alpha-shortcut-key {
+  display: inline-block;
+  min-width: 126px;
+  padding: 2px 8px;
+  font: var(--an-font-caption);
+  font-family: var(--font-family-mono, monospace);
+  color: var(--an-card-foreground);
+  background: var(--comfy-input-bg, #232325);
+  border: 1px solid var(--border-default);
+  border-radius: 5px;
+  text-align: center;
+}
+.alpha-shortcut-desc {
+  font: var(--an-font-caption);
+  color: var(--text-muted);
+}
+
+/* ─── 快捷键面板 (2026-09-26 重构: 对齐 WorkBuddy 范式 = 搜索栏 + 表格卡 + 键帽 chips) ── */
+.alpha-settings__sc-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.alpha-settings__sc-search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--an-input, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  color: var(--text-muted);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.alpha-settings__sc-search:focus-within {
+  border-color: var(--an-primary, #2d9089);
+  box-shadow: 0 0 0 2px var(--an-primary-bg);
+}
+.alpha-settings__sc-search-icon {
+  display: flex;
+  align-items: center;
+  opacity: 0.6;
+}
+.alpha-settings__sc-search-input {
+  flex: 1;
+  height: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  font: var(--an-font-caption);
+  color: var(--an-card-foreground);
+}
+.alpha-settings__sc-search-input::placeholder {
+  color: var(--text-muted);
+}
+.alpha-settings__sc-count {
+  font: var(--an-font-caption);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.alpha-settings__sc-table {
+  margin-top: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--an-input, rgba(255, 255, 255, 0.03));
+}
+.alpha-settings__sc-head {
+  display: grid;
+  grid-template-columns: 1fr 220px;
+  gap: 12px;
+  padding: 8px 14px;
+  font: var(--an-font-caption);
+  color: var(--text-muted);
+  background: var(--comfy-menu-secondary-bg);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.alpha-settings__sc-group {
+  padding: 10px 14px 4px;
+  font: var(--an-font-caption);
+  font-weight: 600;
+  color: var(--an-primary, #2d9089);
+  letter-spacing: 0.02em;
+}
+.alpha-settings__sc-row {
+  display: grid;
+  grid-template-columns: 1fr 220px;
+  gap: 12px;
+  align-items: center;
+  padding: 7px 14px;
+  border-top: 1px solid var(--border-subtle);
+  transition: background 0.12s ease;
+}
+.alpha-settings__sc-row:hover {
+  background: var(--content-hover-bg, rgba(255, 255, 255, 0.1));
+}
+.alpha-settings__sc-cmd {
+  font: var(--an-font-caption);
+  color: var(--an-card-foreground);
+}
+.alpha-settings__sc-keys {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.alpha-settings__sc-plus {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.alpha-settings__kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  padding: 2px 7px;
+  font: var(--an-font-caption);
+  font-family: var(--font-family-mono, monospace);
+  font-size: 11.5px;
+  color: var(--an-card-foreground);
+  background: var(--comfy-input-bg, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--border-default);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.alpha-settings__sc-empty {
+  padding: 18px 14px;
+  text-align: center;
+  font: var(--an-font-caption);
+  color: var(--text-muted);
+}
+
+/* ─── 模型服务 (厂商卡) ─────────────────────────────────────── */
+/* ui-43: 模型逐行 CRUD + 启用开关 (V1) */
+.alpha-settings__models { display: flex; flex-direction: column; gap: 4px; }
+.alpha-settings__model-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 4px 8px;
+  background: var(--an-input, rgba(255,255,255,0.05));
+  border: 1px solid var(--an-border);
+  border-radius: 6px;
+}
+.alpha-settings__model-id { font: var(--an-font-caption); font-family: var(--font-family-mono, monospace); color: var(--an-foreground, #f5f5f7); }
+.alpha-settings__model-del {
+  border: none; background: none; color: var(--an-muted-foreground, #8e8e93);
+  cursor: pointer; font: var(--an-font-body); padding: 0 4px; line-height: 1;
+}
+.alpha-settings__model-del:hover { color: var(--an-error, #ff453a); }
+.alpha-settings__model-add { display: flex; gap: 6px; }
+.alpha-settings__model-add .alpha-settings__input { flex: 1; }
+.alpha-settings__provider-toggle {
+  display: inline-flex; align-items: center; gap: 4px;
+  font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93);
+  cursor: pointer; user-select: none;
+}
+.alpha-settings__provider-toggle input { cursor: pointer; }
+/* ─── ui-43: DC 两态模型服务 (列表一行卡片 / 编辑展开表单) ─── */
+.alpha-settings__dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--an-muted-foreground, #8e8e93);
+  display: inline-block; flex-shrink: 0;
+}
+.alpha-settings__dot--ok { background: #34c759; }
+.alpha-settings__badge {
+  padding: 1px 6px; border-radius: 4px;
+  background: var(--an-input, rgba(255,255,255,0.06));
+  border: 1px solid var(--an-border);
+  color: var(--an-muted-foreground, #8e8e93);
+  font: var(--an-font-micro);
+}
+.alpha-settings__provider--editing { flex-direction: column; gap: 10px; }
+/* ui-43 质感升级: 折叠钮 = SVG chevron + 展开旋转 (对齐 DC 折叠三角观感) */
+.alpha-settings__adv-toggle {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: none; background: none;
+  color: var(--an-muted-foreground, #8e8e93);
+  font: var(--an-font-body); cursor: pointer;
+  padding: 2px 0;
+  transition: color 0.15s ease;
+}
+.alpha-settings__adv-toggle:hover { color: var(--an-foreground, #f5f5f7); }
+.alpha-settings__adv-toggle-icon { display: inline-flex; transition: transform 0.18s ease; }
+.alpha-settings__adv-toggle.is-open .alpha-settings__adv-toggle-icon { transform: rotate(180deg); }
+.alpha-settings__adv {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--an-border);
+  border-radius: 10px;
+  background: var(--an-input, rgba(255,255,255,0.03));
+}
+.alpha-settings__models-title { font: var(--an-font-heading); color: var(--an-foreground, #f5f5f7); }
+.alpha-settings__models-hint { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); }
+/* ui-43 质感升级: 模型编辑卡 (对齐 DC 模型卡: 卡底圆角 + 收敛留白 + ghost 图标钮) */
+.alpha-settings__model-edit {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 12px;
+  background: var(--an-card, #18181a);
+  border: 1px solid var(--an-border);
+  border-radius: 10px;
+  transition: border-color 0.15s ease;
+}
+.alpha-settings__model-edit:hover { border-color: var(--an-input-border); }
+.alpha-settings__model-edit-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px; align-items: center;
+}
+.alpha-settings__model-edit-row .alpha-settings__input { min-width: 0; }
+.alpha-settings__model-ops { display: inline-flex; align-items: center; gap: 2px; }
+/* ghost 图标钮: 28px 圆角 hover tint; trash hover 红; chevron 展开旋转 */
+.alpha-settings__icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; flex-shrink: 0;
+  border: none; border-radius: 7px;
+  background: transparent;
+  color: var(--an-muted-foreground, #8e8e93);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.alpha-settings__icon-btn:hover { background: var(--an-input, rgba(255,255,255,0.08)); color: var(--an-foreground, #f5f5f7); }
+.alpha-settings__icon-btn.is-open { color: var(--an-foreground, #f5f5f7); }
+.alpha-settings__icon-btn.is-open svg { transition: transform 0.18s ease; transform: rotate(180deg); }
+.alpha-settings__icon-btn--danger:hover { color: var(--an-error, #ff453a); background: rgba(255, 69, 58, 0.10); }
+/* 纵向字段 (label 上 / input 下, 对齐 DC 表单节奏; 解决长标签折行挤压) */
+.alpha-settings__field { display: flex; flex-direction: column; gap: 5px; }
+.alpha-settings__field-label { font: 500 var(--an-text-sm, 12px)/1.4 var(--font-family-body); color: var(--an-muted-foreground, #8e8e93); }
+.alpha-settings__model-edit-adv {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  padding: 10px;
+  border: 1px dashed var(--an-border);
+  border-radius: 8px;
+}
+.alpha-settings__edit-ops { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+/* ui-43 质感升级: 主按钮 = 主色微渐变 + 投影 (高级感核心件) */
+.alpha-settings__btn--primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--an-primary, #2d9089) 92%, var(--an-card, #ffffff)) 0%, var(--an-primary, #2d9089) 100%);
+  color: var(--an-primary-foreground, #fff);
+  border-color: color-mix(in srgb, var(--an-primary, #2d9089) 80%, #000);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.alpha-settings__btn--primary:hover {
+  background: linear-gradient(180deg, var(--an-primary, #2d9089) 0%, var(--an-primary-hover, #36a89f) 100%);
+  border-color: var(--an-primary, #2d9089);
+}
+.alpha-settings__addrow {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  margin-top: 12px;
+}
+/* ui-43 质感升级: provider 卡 = 柔和边框 + hover 提亮 + 微投影 */
+.alpha-settings__provider {
+  border: 1px solid var(--an-border);
+  border-radius: 10px;
+  background: var(--an-card, var(--comfy-menu-secondary-bg));
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.alpha-settings__provider:hover {
+  border-color: var(--an-input-border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+.alpha-settings__provider-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.alpha-settings__provider-name {
+  font: var(--an-font-body);
+  color: var(--an-card-foreground);
+  margin-right: auto;
+}
+.alpha-settings__provider-test {
+  margin-top: 6px;
+  font: var(--an-font-caption);
+}
+.alpha-settings__provider .alpha-settings__row {
+  padding: 2px 0;
+}
+
+/* 本地模型那两页（第十步）**不画框**：与同一页里 .alpha-settings__row 那种
+ * 「一行一条、下面一道细线」的读法对齐。用户 2026-10-27 原话：「引擎与路径这边有个框，
+ * 但是模型与用途这一个又没有框，能不能统一一下？要不就不要框了」。
+ * 为什么不留着 .alpha-settings__provider 再叠一层 inline 覆盖：那个类的语义是
+ * 「一颗提供方 = 一张卡」（在线页靠它把每条分组），本地页整块只有一个容器，
+ * 套着只会显得这一页特殊；而 inline 覆盖会让下一个人在 CSS 里找不着北。 */
+.alpha-settings__block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.alpha-settings__block .alpha-settings__provider-head {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* ─── 关于页 ───────────────────────────────────────────────── */
+/* 2026-09-26 视觉重构 v2: 双卡结构 = Hero 品牌卡 + 信息分组卡(技术栈/软件更新行)
+ * + 居中版权收底。v1 经 CDP 截图实测缺陷: hero 右侧空旷 / 标题贴卡 6px / pills
+ * 悬浮无归属 / logo 阴影圆角与 SVG 自带 35% 圆角错位(方影配圆标)。
+ * 颜色全走 design tokens (--an-primary 系 + --border/--card 回退链), 双主题自适应。 */
+.alpha-settings__about {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 14px;
+  margin-bottom: 8px;
+}
+
+/* Hero 品牌卡: 主色双光晕渐变衬底(左上主 + 右下弱, 消解右侧空旷感), 左对齐版式 */
+.alpha-settings__about-hero {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 24px;
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.10));
+  border-radius: 12px;
+  background:
+    radial-gradient(130% 170% at 0% 0%, var(--an-primary-bg), transparent 62%),
+    radial-gradient(110% 150% at 100% 100%, color-mix(in srgb, var(--an-primary, #2d9089) 7%, transparent), transparent 58%),
+    var(--comfy-menu-secondary-bg);
+}
+
+/* logo 圆角 25px ≈ SVG mask 自带圆角(184/520 ≈ 35.4%) × 72px —— 阴影形状与图标贴合 */
+.alpha-settings__about-logo-img {
+  flex-shrink: 0;
+  width: 72px;
+  height: 72px;
+  border-radius: 25px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.30), 0 2px 5px rgba(0, 0, 0, 0.22);
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.alpha-settings__about-hero-text {
+  min-width: 0;
+}
+
+.alpha-settings__about-name-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.alpha-settings__about-name {
+  font: var(--an-font-display);
+  font-size: 23px;
+  line-height: 1.25;
+  letter-spacing: 0.2px;
+  color: var(--an-card-foreground);
+}
+
+/* 版本徽章: 主色描边 pill, 版本号来自 package.json 单一真相源 */
+.alpha-settings__about-version-badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--an-primary, #2d9089);
+  background: var(--an-primary-bg);
+  color: var(--an-primary);
+  font: var(--an-font-caption);
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+}
+
+.alpha-settings__about-desc {
+  margin-top: 6px;
+  font: var(--an-font-body);
+  line-height: 1.65;
+  color: var(--text-muted);
+  max-width: 470px;
+  text-wrap: balance; /* 两行折行均衡, 消孤字行 */
+}
+
+/* 信息分组卡: 行间 border 分隔, 同卡归属 (iOS 设置页分组范式) */
+.alpha-settings__about-group {
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.10));
+  border-radius: 12px;
+  background: var(--card, var(--an-card, var(--comfy-menu-bg, #18181a)));
+  overflow: hidden;
+}
+
+.alpha-settings__about-group-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 16px;
+}
+
+.alpha-settings__about-group-row + .alpha-settings__about-group-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.alpha-settings__about-group-label {
+  flex-shrink: 0;
+  font: var(--an-font-body);
+  color: var(--an-card-foreground);
+}
+
+/* 技术栈行 (2026-10-18 修版式): 标签顶对齐, 网格吃满剩余宽度。
+ * 旧写法把 .alpha-settings__about-stack 当 flex 行里的 auto 宽子项 —— 网格是在「内在尺寸」下
+ * 求 auto-fill 的列数, 没有确定的可用宽度 ⇒ 只算出 1 列, 12 个依赖全挤成右侧一竖列、左侧空半屏
+ * (用户截图那版)。修法: ① 行内 label 顶对齐, 不再垂中; ② 网格 flex:1 1 0 + min-width:0
+ * 拿到真实可用宽度, auto-fill 才排得出 3~4 列。 */
+.alpha-settings__about-group-row--stack {
+  align-items: flex-start;
+}
+
+/* 技术栈行: 双色调网格 (name + version 分列, 版本等宽字体), 按容器宽度自动排布 */
+.alpha-settings__about-group-row .alpha-settings__about-stack {
+  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.alpha-settings__about-stack-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.10));
+  background: var(--comfy-menu-secondary-bg);
+  font: var(--an-font-caption);
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+
+.alpha-settings__about-stack-name {
+  color: var(--an-card-foreground);
+  /* 列宽收窄时名字先省略, 版本号永远读得全 (等宽列对齐靠 version 右贴) */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 版本号等宽 + 主色: 与名字形成双色调, 扫读即辨 */
+.alpha-settings__about-stack-version {
+  flex-shrink: 0;
+  color: var(--an-primary, #2d9089);
+  font-family: var(--font-family-mono, monospace);
+}
+
+/* 软件更新行: 左信息列(label+desc+状态) + 右按钮, 顶对齐 */
+.alpha-settings__about-group-row--update {
+  align-items: flex-start;
+}
+
+/* 关注作者行: 左 label + 右社媒链接 pills(品牌色), 链接新开页 */
+.alpha-settings__about-group-row--social {
+  align-items: flex-start;
+}
+
+.alpha-settings__about-social {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  row-gap: 8px;
+  min-width: 0;
+}
+
+.alpha-settings__about-social-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font: var(--an-font-caption);
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.alpha-settings__about-social-link:hover {
+  filter: brightness(1.14);
+}
+
+/* 品牌色 (tint 底 + 品牌字色, 深浅主题均可读) */
+.alpha-settings__about-social-link--bilibili {
+  background: rgba(251, 114, 153, 0.15);
+  color: #fb7299;
+  border-color: rgba(251, 114, 153, 0.30);
+}
+
+.alpha-settings__about-social-link--xhs {
+  background: rgba(255, 36, 66, 0.15);
+  color: #ff2442;
+  border-color: rgba(255, 36, 66, 0.30);
+}
+
+.alpha-settings__about-social-link--douyin {
+  background: rgba(37, 244, 238, 0.14);
+  color: #25f4ee;
+  border-color: rgba(37, 244, 238, 0.32);
+}
+
+.alpha-settings__about-social-link--github {
+  background: var(--an-hover, rgba(255, 255, 255, 0.06));
+  color: var(--an-card-foreground);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+
+.alpha-settings__about-update-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.alpha-settings__about-group-row--update .alpha-settings__btn {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.alpha-settings__about-update-status {
+  font: var(--an-font-caption);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.alpha-settings__about-update-status--ok {
+  color: var(--an-primary, #2d9089);
+}
+
+.alpha-settings__about-update-status--error {
+  color: var(--an-error, #ff453a);
+}
+
+.alpha-settings__about-update-status--info {
+  color: var(--text-muted);
+}
+
+/* 版权收底: 居中, 与卡片群拉开间距 */
+.alpha-settings__about-footer {
+  margin-top: 26px;
+  font: var(--an-font-caption);
+  text-align: center;
+  color: var(--text-muted);
+  opacity: 0.75;
+  letter-spacing: 0.3px;
+}
+/* 构建指纹行 (2026-10-16): 提交数 / 短 SHA / 构建时间 —— 每次构建自带可核验指纹,
+ * 「数据老」的根治是让人一眼看出这份构建的新旧, 而不是靠人眼比对版本号 */
+.alpha-settings__about-build-meta {
+  margin-top: 8px;
+  font: var(--an-font-caption);
+  color: var(--text-muted);
+  letter-spacing: 0.2px;
+}
+
+/* 运行时行: Electron/Chromium/Node/V8 真实版本 (无桥整行隐藏, 不留空占位) */
+.alpha-settings__about-group-row--runtime {
+  align-items: flex-start;
+}
+
+.alpha-settings__about-runtime {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  row-gap: 8px;
+  min-width: 0;
+}
+
+.alpha-settings__about-runtime-item {
+  padding: 3px 12px;
+  border-radius: 999px;
+  border: 1px dashed var(--border-default, rgba(255, 255, 255, 0.10));
+  background: transparent;
+  color: var(--an-muted-foreground, var(--an-card-foreground));
+  font: var(--an-font-caption);
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+
+.alpha-settings__about-runtime-item b {
+  font-weight: 600;
+  color: var(--an-card-foreground);
+}
+
+/* 更新行动作组: [检查更新] + (available ? [更新到主线] : null) */
+.alpha-settings__about-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ─── 确认对话框 (ConfirmDialog / confirmDialog()) ───────────────
+ * 2026-09-22: 此前 .alpha-confirm-* 全仓无规则, 弹窗以无样式内容
+ * 掉进 CanvasPanel DOM 流 (表现为「删除确认出现在右上角」)。
+ * 视觉语言对齐本文件设置浮窗: 同遮罩/圆角/阴影/按钮 token。 */
+.alpha-confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1900; /* 高于设置浮窗 (1800), 可在其上层弹出确认 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.alpha-confirm-dialog {
+  width: min(400px, calc(100vw - 48px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 12px;
+  background: var(--card, var(--an-card, var(--comfy-menu-bg, #18181a)));
+  border: 1px solid var(--border-default);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45), 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+.alpha-confirm-dialog__title {
+  font: var(--an-font-title);
+  color: var(--an-card-foreground, #f5f5f7);
+}
+.alpha-confirm-dialog__message {
+  font: var(--an-font-body);
+  line-height: 1.6;
+  color: var(--an-muted-foreground, var(--text-muted));
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.alpha-confirm-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.alpha-confirm-dialog__btn {
+  min-width: 72px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font: var(--an-font-body);
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.08s ease;
+}
+.alpha-confirm-dialog__btn:active {
+  transform: scale(0.98);
+  box-shadow: none;
+}
+.alpha-confirm-dialog__btn--cancel {
+  background: transparent;
+  border-color: var(--border-default);
+  color: var(--an-card-foreground, #f5f5f7);
+}
+.alpha-confirm-dialog__btn--cancel:hover {
+  border-color: var(--an-primary, #2d9089);
+  background: var(--an-primary-bg);
+}
+.alpha-confirm-dialog__btn--confirm {
+  background: var(--an-primary, #2d9089);
+  border-color: var(--an-primary, #2d9089);
+  color: var(--an-primary-foreground, #ffffff);
+}
+.alpha-confirm-dialog__btn--confirm:hover {
+  filter: brightness(1.1);
+}
+.alpha-confirm-dialog__btn--danger {
+  background: var(--an-error, #ff453a);
+  border-color: var(--an-error, #ff453a);
+}

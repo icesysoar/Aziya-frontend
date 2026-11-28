@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": true,
+    "strict": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "types": ["node", "vite/client"]
+  },
+  "include": [
+    "src/mock/server.ts",
+    "src/mock/llm-protocols.ts",
+    // 2026-09-26 删除悬空项 "src/mock/tools/mcp-node-controller.ts" —— 该文件已不在树里
+    //（git ls-files 只剩 mcp-wq-server.ts 与 routes-mcp.ts），留着等于让配置声称存在一个
+    //  不存在的「通用节点控制器」。机器调用面现在归 src/mock/run-surface.ts + routes-run.ts。
+    "src/scripts/**/*.ts",
+    "src/*.test.ts",
+    "src/node-packages/executor-loader.ts",
+    "src/node-packages/*/executor.ts"
+  ]
+}

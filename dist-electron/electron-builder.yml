@@ -1,0 +1,136 @@
+# electron-builder 配置（T-561 交付：三平台安装包）
+# 读法：这一份只管"把已有的三份产物摆进包里"，运行时的事都在 src/ 根。
+#   · 渲染层产物 dist/（`npm run build`）
+#   · 壳的三张入口 dist-electron/*.cjs（`npm run build:electron`，package.json 的 main 指 main.cjs）
+#   · 后端 bundle build/mock-server.js（`node src/scripts/build-backend-bundle.ts --write`，T-558）
+#     ⇒ launcher 打包档去找 resources/mock-server.js（launcher-core.ts 那段），这一格就是把产物搬到它说的位置（T-560 ③）
+appId: com.aziya.app
+productName: Aziya
+copyright: © OpenAziya
+# 版本号从这里出（latest.yml / NSIS / artifactName 全吃这一格），不动仓根 package.json ——
+# 那一格常年有并行会话的在途改动（2026-11-11 实况），打包链不跟它们抢同一个文件。
+# 每轮发版改这里一处；app.asar 里那份 package.json 由 electron-builder 按这格注入。
+extraMetadata:
+  version: 0.0.2
+# 没有原生依赖要重编；关掉它免得在 Windows 上去找 python/node-gyp
+npmRebuild: false
+asar: true
+# 只带中英文两份 Chromium 语言包进包（装机态实测清点：locales 55 枚、解压 48.3 MB、**在包里仍占 8.5 MB**，
+# 而我们那套界面自己出中文、不吃 Chromium 的本地化）。这一格由 electron-builder 自己删（ElectronFramework
+# 的 removeUnusedLanguagesIfNeeded：非白名单的 locales/*.pak 在 --dir 那一步就没了），不是打完再手动扒皮。
+# 界面语言与这一格无关：它影响的是 Chromium 自带的菜单/右键/拼写提示那些字。
+electronLanguages:
+  - zh-CN
+  - en-US
+directories:
+  # 成品包落 `dist-out/`。为什么不是 `release/`：2026-10-21 那次 `release\win-unpacked\resources\*.asar`
+  # 被一个查不到的句柄握死（上一轮试跑打包 exe 留下的子进程），electron-builder 一 unlink 就 EBUSY，
+  # 整条链红在最后一格。换一格是处置，不是偏好；交接口那一步（publish-installer）跟着读同一格。
+  output: dist-pkg
+  buildResources: dist-electron
+
+files:
+  - dist/**
+  # Electron 主进程产物层（2026-11-27）：三份入口 + 图标同住 dist-electron/（构建脚本拷入）
+  - dist-electron/**
+  - package.json
+  - '!**/*.map'
+  - '!node_modules/**'
+  # 前端运行时真正用到的 node_modules 由 bundle 化处理（dist/ 与 out/ 都是成品），
+  # 唯独 ws 留在后端 bundle 内部（T-558 已把打进去了），所以这里不需要带 node_modules。
+
+extraResources:
+  # 装机包自带一份真 Node 运行时（T-562 方案 A）：备料 = `node src/scripts/stage-node-runtime.ts --write`，
+  # 它把当前这台机器上跑构建的那颗 node 拷到 build/node/。刻意不用 Electron 自己当 Node（见 launcher-core 那段注释）。
+  - from: build/node/node.exe
+    to: node.exe
+  - from: build/mock-server.js
+    to: mock-server.js
+  # 本地语音（SenseVoice/TTS）与内置大模型引擎：三枚工作进程与 mock-server.js 同根，
+  # 且 .node 原生件不能进 asar（dlopen 读不到）。⚠ 名字只认 .js 一形（build-backend-bundle 的
+  # WORKER_FILES、voice-*-runner、llama-inproc.resolveWorkerPath 三处同源）—— 10-26 这里曾改成
+  # .mjs，包里装的名字与 bundle 里 resolve 的名字对不上 ⇒ 装机态听写/朗读全废（2026-11-11 实锤）。
+  # 缺 llama 那枚 = 装机态本地模型永远 ENGINE_UNAVAILABLE。改名字必须三处同动。
+  - from: build/voice-local-worker.js
+    to: voice-local-worker.js
+  - from: build/voice-tts-worker.js
+    to: voice-tts-worker.js
+  - from: build/llama-inproc-worker.js
+    to: llama-inproc-worker.js
+  - from: node_modules
+    to: node_modules
+    filter:
+      - 'sherpa-onnx-node/**'
+      - 'sherpa-onnx-*/**'
+  # 内置大模型引擎的运行时闭包（2026-11-11 用户裁定 GPU 全带）：node-llama-cpp + 依赖闭包 +
+  # CPU/CUDA 动态/CUDA 静态兜底三档平台包，编译源码料（llama/ ≈250M）已由备料脚本剔除。
+  # 备料 = `node src/scripts/stage-llm-runtime.ts --write`。缺这一格 ⇒ 装机态本地推理必挂。
+  - from: build/llm-runtime/node_modules
+    to: node_modules
+  # 安装后的二次开发目录：只带规范，不带任何旧业务包。
+  # 旧 node-packages 源码继续留在仓库里供后续转换，但绝不进入安装包。
+  - from: node-packages/README.md
+    to: node-packages/README.md
+  - from: node-packages/aziya.package.schema.json
+    to: node-packages/aziya.package.schema.json
+
+win:
+  target:
+    - nsis
+  icon: src/app-icon.ico
+  # 不往 exe 里写图标/版本资源：那要解 winCodeSign.7z，而它含两个 darwin 的 .dylib 符号链接，
+  # 非管理员机器建不了（实测报「客户端没有所需的特权」）。我们不签名，这一格写掉它就能出包。
+  # ⚠ 但 electron-builder 把"写图标/版本资源"挂在**同一个开关**上 ⇒ 关掉它 = 装机 exe 一直是
+  #   Electron 的默认图标（用户 2026-10-21：「上次就定好运行的 exe 必须是我们这个 logo，怎么又不是了」）。
+  #   那一半由 `node src/scripts/apply-exe-identity.ts` 单独补做（rcedit），并且 `dist-parity.ts`
+  #   会把"图标到底在不在 exe 里"量成退出码 —— 所以这两格要动就一起动，别只关不补。
+  signAndEditExecutable: false
+  artifactName: '${productName}-${version}-Windows-${arch}.${ext}'
+
+# electron 那 158MB 的 zip 走的是 %LOCALAPPDATA%\electron\Cache，ELECTRON_BUILDER_CACHE 管不到它；
+# 本机实测下载报 Access is denied ⇒ 直接用装好的那份（与 zip 同版本同内容，每台装了 electron 的机器都有）。
+# ⚠ 这一格必须在**顶层**：`win:` 下面放它是 ValidationError（2026-10-21 实测）。
+electronDist: node_modules/electron/dist
+
+nsis:
+  oneClick: false
+  # 装到**用户级** `C:\Users\<名>\AppData\Local\Programs\Aziya`（不要 UAC）。2026-10-20 从 perMachine 翻过来，
+  # 理由只有一条：**节点包那一格要能随手放**。`node-packages\` 住在安装目录里（用户要的"和软件在一起"），
+  # 而 Program Files 的 ACL 给普通用户只有 RX（实测：mkdir 拒绝访问，`C:\Program Files\Git` 同一条），
+  # 丢一枚包就要提权、应用自己也写不进去（首启播种只能靠安装器绕）。参照物就是本机 ComfyUI：
+  # 它装在 `AppData\Local\Comfy-Desktop\…`，所以 `custom_nodes\` 可直接写。
+  # ⚠ 这一格**不是**我们指定的，是 `perMachine: false` 那一档在 NSIS 模板里写死的（multiUser.nsh 的
+  # `setInstallModePerUser`：`$INSTDIR = "$LocalAppData\Programs\$APP_FILENAME"`）。2026-10-20 我起初想显式
+  # 钉它、给 yml 加了 `defaultInstallDir` —— electron-builder 26.8.1 的 schema **没有这个键**，
+  # 一跑 `--win nsis` 直接 ValidationError 退出（nsis 那八个合法键里只有 `perMachine` / `menuCategory` /
+  # `allowToChangeInstallationDirectory` 这一族），所以删掉；要改落点只能在安装向导里手选。
+  # 代价（如实写）：一台机器多用户时每人各装一份、开始菜单那档是"仅当前用户"。
+  perMachine: false
+  # ⚠ 这里**不能**给 menuCategory 写名字：electron-builder 把那一枚（`MENU_FILENAME`）同时用在两处 ——
+  # 开始菜单分组 **和** 安装路径（`multiUser.nsh`：`StrCpy $INSTDIR "$PROGRAMFILES64\$MENU_FILENAME\$APP_FILENAME"`）。
+  # 实测写 `Aziya` 就装成 `C:\Program Files\Aziya\Aziya`（用户 2026-10-19 实拍那一层重复目录的成因）。
+  # 关掉之后：不再往路径里多插一层（上面 `defaultInstallDir` 那一格说了算），
+  # 快捷方式落在开始菜单根上 `Aziya.lnk`（`shortcutName` 仍生效）。
+  menuCategory: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: Aziya
+  # ⚠ 卸载**不清用户数据**：会话与设置从来不在安装目录（T-576 起在 `C:\Users\<名>\.aziya`：隐私根就是这一格，
+  # 数据根是它下面的 `data\`；见 src/electron/main/main.ts 的 writableRoots 与 launcher-core 的
+  # defaultWritableRoots）。唯一住在安装目录里的是 `node-packages\`（T-584，用户要"能直接丢包"），
+  # 而卸载/升级都要 `RMDir /r $INSTDIR` ⇒ 由下面这支钩子在删之前把每一枚包复制到
+  # `$LOCALAPPDATA\Aziya-node-packages`，装完再补回安装目录里缺的那几枚（判据同目录 installer.nsh）。
+  # 只复制、同名不覆盖；备份不会被自动清 —— 它是保命网不是同步。
+  include: dist-electron/installer.nsh
+  deleteAppDataOnUninstall: false
+  artifactName: '${productName}-${version}-Windows-${arch}.${ext}'
+
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Utility
+  maintainer: Aziya
+  artifactName: '${productName}-${version}-Linux-${arch}.${ext}'
+
+# mac 那一档不在本机验收范围：dmg/签名/公证只能在 macOS 或 CI 上做（electron-builder 在本机会直接报「Build for macOS is supported only on macOS」），
+# 所以这里不留 mac 段，免得一跑 --win 也被它带成全目标。要出 macOS 包请在 CI 里补回这一段。

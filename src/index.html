@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- : CSP 内容安全策略（2026-10-04 落地, 宪法 §2.12「CSP 落地（对构建产物实测调参）」）。口径四条:
+         ① 脚本只许本源 —— 唯一妥协是 'unsafe-inline': 启动看门狗是内联经典脚本(模块脚本
+            失效时的兜底, 外置会被同一次加载失败波及)。收紧路径 = 外置 watchdog.js + hash/nonce,
+            属后续迭代; 在它落地前, 内联放行是「CSP 先有」与「启动兜底不破」的交换。
+         ② 取数只许本机环回 —— 模型/外部 API/ComfyUI 全部由 Node 后端代理, 渲染层零直连外网 (同口径);
+            ws:// 覆盖后端 8787 与 vite HMR。环回一律按**主机名**放行: Chromium 的 CSP 解析器整条忽略 IPv6
+            字面量 (实测 `[::1]:*` 与 `[::1]:8787` 两种写法都报 invalid source), 而 localhost 那两条已覆盖 ::1 一族。
+         ③ 图片是 ② 的例外, 远程 http(s) 放行 —— 参照物 Obsidian 自己的 CSP 只有 style-src 一条, 对图片零限制;
+            库里从 Obsidian/网页抓来的文档成排靠远程图, 这一挡就是整屏碎图 (2026-10-15 实测 blockedReason:"csp")。
+            放行的只有「浏览器自己 GET 一张图」这一维: 跨源像素读不到 (canvas 会被打污点), ② 的取数口径不变。
+         ④ webview guest 页面有独立安全模型, 不受宿主 CSP 约束 (Chromium 语义, 非本条疏漏); 生产壳以 file:// 加载
+            dist, 'self' 对 file: 的匹配以 --enable-logging 实测为准, 拦到自身产物则在 script-src/style-src 补 file:。
+         ⑤ script-src 里那枚 aziya-package: 是外置节点包的专用只读协议 (, 壳注册、只映射包根那一格,
+            越权 403)。刻意不放行 http://127.0.0.1:* —— 那等于让本机任何一个进程都能给渲染进程喂脚本。
+         ⑥ 视频/音频/PDF 走 ② 同一条本机环回附件口 —— `media-src` / `frame-src` 只写 'self' 会让
+            `<video>` 报 Media load rejected by URL safety check、PDF 那一框整块空白 (2026-10-26 实拍)。
+            放行的只有环回主机:端口, 不是任意 http(s); iframe 的 URL 由我们自己的 reader 生成
+            (DOMPurify 默认剥正文里的 iframe, 那条更宽的放行没有开)。 -->
+    <meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' aziya-package:; style-src 'self' 'unsafe-inline' aziya-package:; img-src 'self' data: blob: aziya-package: http://127.0.0.1:* http://localhost:* https: http:; media-src 'self' data: blob: aziya-package: http://127.0.0.1:* http://localhost:*; connect-src 'self' http://127.0.0.1:* https://127.0.0.1:* ws://127.0.0.1:* wss://127.0.0.1:* http://localhost:* https://localhost:* ws://localhost:* wss://localhost:*; font-src 'self' data: aziya-package:; worker-src 'self' blob: aziya-package:; frame-src 'self' http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- 暖启动键（2026-10-30，开发态整页 reload 时不重播品牌开场）。
+         ⚠ 这一格是**键名的唯一真相源**：下面那段头内联脚本（首帧前）与
+         src/lib/boot-screen.ts（模块加载后）都从这张 meta 读它 —— 不在 TS 里再抄一份
+         （抄了就是第二份真相源，而它错的方式极隐蔽：整页 reload 照旧重播开场，没人知道为什么）。
+         ⚠ 别把这张 meta 挪到 head 内联脚本**后面** —— 脚本要读它的 content。 -->
+    <meta name="oa-boot-warm-key" content="aziya.boot.warm" />
+    <title>Aziya</title>
+    <!-- 字体说明: 本地 @font-face 自托管方案(src/styles/orig/fonts.css + src/assets/fonts/*.woff2)已废弃 ——
+         fonts.css 与全部 111 个 woff2 于 2026-09-22 清理(零引用孤儿, 6.23MB);
+         font-family 栈中的 EB Garamond/Noto Serif SC/JetBrains Mono/PT Serif 依赖系统字体, 未命中时回退 Songti/雅黑/monospace -->
+
+    <!-- ui-79: 品牌位统一 teal 主色 (#2D9089, nodes-66 定案), 弃旧蓝灰 #537D96 -->
+    <link rel="icon" type="image/svg+xml" href="./logo.svg" />
+
+    <style>
+      /* 启动画面样式（2026-10-18 重做）—— 内联于 head，保证 JS 加载前就有东西可看。
+         四条硬约束，改之前先读：
+         ① 首帧背景必须与 Electron 主窗 backgroundColor(#F2F2F7) 同色，否则开窗那一下
+            会先闪一道别的色再变过来（electron/main/main.ts 的三个 BrowserWindow 与本行是同一件事的两端）。
+            2026-10-21：明档底色从暖米 #f8f4ed 改成应用真实的亮档背景 #f2f2f7（用户实拍「启动的时候
+            动画黄黄的」—— 米色是照着旧窗口常量挑的，与应用自己的 --an-background 从来不是一个值）；
+            开了自定义皮肤时再按用户自己那套色覆盖（见下面那段内联脚本的最后一块）。
+         ② 明暗跟**已保存的皮肤**（<html data-oa-boot>，由紧随其后的内联脚本在首帧前写好），
+            不跟系统 —— 旧实现用 prefers-color-scheme，用户存了暗调而系统是亮色时会先白后黑地闪一下；
+         ③ .oa-splash-sub / .oa-splash-meta / .oa-splash-fill 是**契约类名**：index.html 末尾的看门狗与
+            src/lib/boot-screen.ts 按这几个名字改文案、填进度与那行真实读数，改名即断（看门狗里还有第二处引用）；
+         ④ 位移/动效一律走 transform + opacity（合成层），不动 layout —— 启动期主线程正忙。 */
+      html {
+        --oa-boot-bg: #f2f2f7;
+        --oa-boot-fg: #1d1d1f;
+        --oa-boot-sub: #6e6e73;
+        --oa-boot-faint: #8e8e93;
+        --oa-boot-track: rgba(0, 0, 0, 0.09);
+        /* 明调不发光：浅底上任何色晕都会在边缘留下一圈"脏"，实测两版（teal 0.055 / 白 0.72）
+           都看得出来 —— 干脆留纯平，靠 logo 那一枚色块承担全部视觉重量。暗调才用光晕（见下）。 */
+        --oa-boot-glow: transparent;
+        /* 第一帧还不知道走到第几步 ⇒ 0；以前这里写 6% 是个凭空的起步值，
+           与「进度必须是真的」相冲（数第一步的读数从 0 开始最诚实）。 */
+        --oa-boot-progress: 0%;
+      }
+      html[data-oa-boot="dark"] {
+        --oa-boot-bg: #0a0a0b;
+        --oa-boot-fg: #f5f5f7;
+        --oa-boot-sub: #98989d;
+        --oa-boot-faint: #7a7a80;
+        --oa-boot-track: rgba(255, 255, 255, 0.12);
+        --oa-boot-glow: rgba(45, 144, 137, 0.10);
+      }
+      #app-loading {
+        position: fixed;
+        inset: 0;
+        /* 盖住整页（骨架已移出 #app，Vue 挂载不会顺手把它擦掉 —— 由 boot-screen 淡出后摘除）；
+           故障面板 2147483647 仍在它之上 */
+        z-index: 2147483000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background:
+          radial-gradient(72% 54% at 50% 40%, var(--oa-boot-glow), transparent 76%),
+          var(--oa-boot-bg);
+        color: var(--oa-boot-fg);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+        opacity: 1;
+        transition: opacity 0.34s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      /* 启动完成：淡出 + 立刻放行点击（过渡还在跑也不许把用户的第一下点击吃掉） */
+      #app-loading.is-done { opacity: 0; pointer-events: none; }
+      /* 暖启动（2026-10-30，开发态整页 reload）：这一窗已经启动过一次 ⇒ 品牌开场不重播。
+         头内联脚本按同一个键（sessionStorage 的 aziya.boot.warm）把 data-oa-boot-warm 写到 <html>，
+         这一条把它整个藏掉 —— 防「先亮一下再消失」那一帧（那一下比多等 0.3 秒更像卡顿）。
+         ⚠ 只在开发态生效（判据 = preload 递过来的 __ICESY_CONFIG__.dev）：生产档每次启动都要播品牌开场，
+         而 sessionStorage 在 Electron 里跨启动存活 ⇒ 不加这一挡，第二次开应用就没开场了。 */
+      html[data-oa-boot-warm="1"] #app-loading { display: none; }
+      #app-loading .oa-splash {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        transform: translateY(-2.5vh); /* 视觉重心略高于几何中心（人眼把中线上方当中心） */
+      }
+      /* 品牌标 = 与任务栏/窗口图标同一枚（src/public/logo.svg 的形状原样内联，不走网络请求：
+         启动期一次图片请求失败就只剩一个破图框，是「不专业」里最显眼的一种） */
+      #app-loading .oa-splash-logo {
+        display: block;
+        width: 58px;
+        height: 58px;
+        filter: drop-shadow(0 8px 20px rgba(36, 156, 146, 0.24));
+        animation: oa-boot-mark 0.62s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+      }
+      html[data-oa-boot="dark"] #app-loading .oa-splash-logo {
+        filter: drop-shadow(0 10px 26px rgba(36, 156, 146, 0.30));
+      }
+      #app-loading .oa-splash-word {
+        margin-top: 22px;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        animation: oa-boot-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) 0.06s both;
+      }
+      /* 一行品类标签：不是口号，是把「这是个什么软件」在 0.5 秒内交代清楚 */
+      #app-loading .oa-splash-tag {
+        margin-top: 9px;
+        font-size: 10.5px;
+        letter-spacing: 0.18em;
+        color: var(--oa-boot-faint);
+        animation: oa-boot-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) 0.12s both;
+      }
+      #app-loading .oa-splash-progress {
+        margin-top: 34px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        animation: oa-boot-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) 0.18s both;
+      }
+      #app-loading .oa-splash-bar {
+        width: 176px;
+        height: 3px;
+        border-radius: 999px;
+        background: var(--oa-boot-track);
+        overflow: hidden;
+      }
+      /* 真实进度（boot-screen.ts 按启动阶段写 --oa-boot-progress），不是来回扫的假光条 ——
+         假进度在「卡住了」的时候最伤信任：它会一直假装在动 */
+      #app-loading .oa-splash-fill {
+        display: block;
+        width: var(--oa-boot-progress, 0%);
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, #249c92, #3fb3a9);
+        box-shadow: 0 0 10px rgba(45, 144, 137, 0.45);
+        transition: width 0.42s cubic-bezier(0.25, 0.1, 0.25, 1);
+      }
+      #app-loading .oa-splash-sub {
+        margin-top: 13px;
+        min-height: 16px;
+        font-size: 11.5px;
+        letter-spacing: 0.02em;
+        color: var(--oa-boot-sub);
+        text-align: center;
+      }
+      /* 真实读数（2026-10-21 用户：「上面显示的加载数据都是假的」）：第几步 / 已用几秒 /
+         已完成的那几步真的读到了多少 —— 全由 boot-screen.ts 按实际结果写，一个字都不估。
+         tabular-nums：秒数每 200ms 刷一次，等宽数字才不会左右抖。 */
+      #app-loading .oa-splash-meta {
+        margin-top: 7px;
+        min-height: 15px;
+        max-width: 360px;
+        font-size: 10.5px;
+        line-height: 1.6;
+        letter-spacing: 0.04em;
+        color: var(--oa-boot-faint);
+        font-variant-numeric: tabular-nums;
+        text-align: center;
+      }
+      /* 开发者提示默认收起：正常启动时它一个字都不该出现（专业软件不会在开场就教用户开控制台）。
+         只有看门狗判定「确实慢」时才挂 is-slow 放它出来。 */
+      #app-loading .oa-splash-hint {
+        max-width: 320px;
+        height: 0;
+        overflow: hidden;
+        opacity: 0;
+        font-size: 11.5px;
+        line-height: 1.7;
+        color: var(--oa-boot-faint);
+        text-align: center;
+        transition: opacity 0.3s ease;
+      }
+      #app-loading.is-slow .oa-splash-hint { height: auto; margin-top: 14px; opacity: 1; }
+      @keyframes oa-boot-mark {
+        from { opacity: 0; transform: scale(0.94); }
+        to { opacity: 1; transform: none; }
+      }
+      @keyframes oa-boot-rise {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: none; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #app-loading, #app-loading * { animation: none !important; transition: none !important; }
+        #app-loading .oa-splash-fill { transition: none !important; }
+      }
+    </style>
+
+    <!-- 启动皮肤对齐（首帧前执行，必须内联且必须早于 <body> 渲染）：
+         旧实现让骨架明暗跟 prefers-color-scheme，而应用明暗跟 hana-theme 里存的那一档 ——
+         两者不一致时（用户存了暗调、系统是亮色），开场先白后黑地闪一下，是最容易被看出来的廉价感。
+         这里只做一件事：把「待会儿要用的那一档」提前写到 <html data-oa-boot>，让首帧就长对。
+         判据与 src/stores/theme.ts 同口径，逐档对齐（2026-10-18 复刻自 theme.ts:138-168）：
+           · 'auto'      → 跟系统（theme.ts resolve('auto') 同解）
+           · 'dark'      → 暗（theme.ts 旧值特判 dark→bolt-dark）
+           · 'bolt-dark' → 暗（现役暗档）
+           · 空值 / 'warm-paper' / 'light' / 'paper' / 废弃 id（midnight 系）/ 垃圾值 → 明
+             （theme.ts：!isKnown 回落 DEFAULT_THEME='warm-paper'，**不跟系统**）
+         2026-10-18 修：旧版把「空值」也按系统解析、且 darkIds 含两个废弃 id —— 与 theme.ts
+         两处不一致，新装用户（空 LS + 系统暗）与 2026-09-22 皮肤收敛前的存量用户（LS 残留
+         midnight）仍会看到「暗→明」闪一下，正是本段要消灭的现象。parity 测试在
+         src/tests/unit/boot-guard.test.ts（遍历全部可能存储值断言两侧同解）。
+         ⚠ 已知局限（方案固有，非 bug）：LS 是**离线兜底**，可能落后于盘上真相源
+         data/user-settings.json（§1.5）—— 首帧前没有同步读盘的通道，水合发生在挂载前后。
+         清过 LS 而盘上存暗调的用户，首帧仍按明档画、挂载后转暗。别把这段当成「首帧已对齐」。
+         注意：本段**不要**包成 (function(){…})()—— index.html 末尾那段看门狗的测试按
+         `(function ()` 开头定位脚本块，包了会认错靶子。 -->
+    <script>
+      try {
+        const saved = localStorage.getItem('hana-theme') || ''
+        const prefersDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        // 与 theme.ts 逐档同解：只有 auto 跟系统；现役暗档 + 旧值 dark 特判为暗；其余（含空值与
+        // 废弃 id）一律明档 —— theme.ts 对空值/未知 id 回落 warm-paper，不猜系统。
+        const dark = saved === 'auto' ? prefersDark : (saved === 'dark' || saved === 'bolt-dark')
+        document.documentElement.setAttribute('data-oa-boot', dark ? 'dark' : 'light')
+        // 自定义皮肤：首帧就换成用户自己调的那套底色（2026-10-21 用户：「启动的时候动画黄黄的」——
+        // 米色一直没跟着皮肤走）。读到的是 SettingsModal 写下的**当前档**推导值（customColors），
+        // 所以不存在第二套推导；theme 不是 'custom' = 覆盖层关着，一律用默认档，不拿上一次的残留色。
+        try {
+          const s = JSON.parse(localStorage.getItem('alpha_settings_v1') || '{}')
+          const c = s && s.theme === 'custom' ? (s.customColors || {}) : {}
+          const hex = /^#[0-9a-f]{6}$/i
+          const root = document.documentElement.style
+          const bg = hex.test(c['--an-background'] || '') ? c['--an-background'] : ''
+          if (bg) {
+            root.setProperty('--oa-boot-bg', bg)
+            // 底色偏深时那条轨道得翻成浅色，否则 rgba(0,0,0,.09) 在深底上等于不存在
+            const n = parseInt(bg.slice(1), 16)
+            const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
+            root.setProperty('--oa-boot-track', lum < 0.5 ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.09)')
+          }
+          if (hex.test(c['--an-card-foreground'] || '')) root.setProperty('--oa-boot-fg', c['--an-card-foreground'])
+          if (hex.test(c['--an-muted-foreground'] || '')) root.setProperty('--oa-boot-sub', c['--an-muted-foreground'])
+        } catch (e2) { /* 自定义色读不到 ⇒ 用默认档，不阻断启动 */ }
+      } catch (e) {
+        document.documentElement.setAttribute('data-oa-boot', 'light')
+      }
+    </script>
+
+    <!-- 暖启动判定（2026-10-30，开发态整页 reload）：这一窗已经启动过一次 ⇒ 品牌开场不重播。
+         判据两条，缺一不可：
+           ① 开发态 —— 真值源在主进程（IS_DEV），它经 preload 递成 __ICESY_CONFIG__.dev；
+              生产档每次启动都要播品牌开场（sessionStorage 在 Electron 里跨启动存活，
+              不加这一挡，第二次开应用就没开场了）。
+           ② 这一扇窗启动过 —— sessionStorage 里那把键（**键名从上面那张 meta 读**，
+              唯一真相源在 index.html 这一格，不在 TS 里另抄一份）。
+         写在 head 里是为了**首帧之前**就把画面藏掉（首帧闪一下比多等 0.3 秒更像卡顿）。
+         ⚠ 本段不要包成 (function(){…})()—— index.html 末尾看门狗的测试按 `(function ()` 定位脚本块，
+         包了会认错靶子（见上面那段皮肤脚本的同款告诫）。 -->
+    <script>
+      try {
+        var warmCfg = window.__ICESY_CONFIG__ || {}
+        var warmMeta = document.querySelector('meta[name="oa-boot-warm-key"]')
+        var warmKey = warmMeta ? (warmMeta.getAttribute('content') || '') : ''
+        if (warmCfg.dev === true && warmKey && sessionStorage.getItem(warmKey) === '1') {
+          document.documentElement.setAttribute('data-oa-boot-warm', '1')
+        }
+      } catch (e) {
+        /* 读不到就按冷启动走（播品牌开场）—— 不猜 */
+      }
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <!-- 启动骨架（品牌开场）：logo + 字标 + 真实阶段进度。
+         放在 #app **之外**是有意的 —— 挂载时 Vue 会清空 #app，骨架在里面就只能被瞬间擦掉，
+         没有交接可言；在外面则由 src/lib/boot-screen.ts 在首帧渲染完成后淡出再摘除（crossfade）。
+         看门狗按 id 移除本块，id 不可改；.oa-splash-sub / .oa-splash-fill 是契约类名，见 head 注释 ③。 -->
+    <div id="app-loading" role="status" aria-live="polite" aria-busy="true" aria-label="正在启动 Aziya">
+      <div class="oa-splash">
+        <svg class="oa-splash-logo" width="58" height="58" viewBox="0 0 520 520" aria-hidden="true">
+          <defs>
+            <clipPath id="oa-boot-logo-clip">
+              <path d="M0,184.3C0,119.8,0,87.6,12.6,62.9c11-21.7,28.7-39.3,50.3-50.3C87.6,0,119.8,0,184.3,0h151.3C400.2,0,432.5,0,457.1,12.6c21.7,11,39.3,28.7,50.3,50.3,12.6,24.6,12.6,56.9,12.6,121.4v151.3c0,64.5,0,96.8-12.6,121.4-11,21.7-28.7,39.3-50.3,50.3-24.6,12.6-56.9,12.6-121.4,12.6h-151.3c-64.5,0-96.8,0-121.4-12.6-21.7-11-39.3-28.7-50.3-50.3C0,432.5,0,400.2,0,335.7v-151.3Z"/>
+            </clipPath>
+          </defs>
+          <g clip-path="url(#oa-boot-logo-clip)">
+            <rect y=".8" width="520" height="520" fill="#249c92"/>
+            <path fill="#fff" d="M411,438.9c-17.9,0-35.7,0-53.6,0-10.5,0-18.6-4.6-24.4-13.3-3.5-5.2-7-10.4-10.5-15.7-3.2-4.6-7.8-5.5-12.3-2.1-10.4,7.9-21.6,14.6-33.5,20-18.4,8.3-37.7,13.1-57.9,14.3-29.3,1.8-57.2-3.9-83.7-16.6-18.3-8.8-34.7-20.5-49-34.9-28.2-28.4-45.8-62.4-52.1-101.8-7.3-45.9,2.2-88.4,28.1-127.1,18.6-27.8,43-49,73.6-62.7,26.8-12.1,55-16.2,84.2-13.9,29.9,2.3,57.2,12,82.1,28.8,11.6,7.8,22.1,17,31.7,27.2,4,4.2,9.1,4.2,13.2,0,15.5-16.1,30.9-32.1,46.4-48.1,2.9-3,6.5-4.7,10.7-4.7,21.1,0,42.2,0,63.3,0,8.7,0,13.6,9.6,8.8,17-11.3,17.5-22.7,34.9-34,52.4-15.2,23.5-30.3,47-45.4,70.6-2.5,3.8-3.6,8-3.6,12.6,0,41.6,0,83.2,0,124.8,0,7.6,5,12.5,12.7,12.5,20,0,40,0,60,0,7.5,0,12.2,4.5,12.2,12,0,12.3,0,24.7,0,37,0,7-4.9,11.9-11.9,11.9-18.4,0-36.8,0-55.1,0h0ZM294.8,261.7c-.4-23.7-7.3-43.6-22.1-60.8-26-30.2-71.1-38.9-105.9-19.7-28.1,15.4-42.8,40-45.4,71.5-2.2,25.6,5.3,48.5,21.6,68.5,29.7,36.4,82.6,41.9,118.7,11.7,22.5-18.8,32.5-43.6,33.1-71.3Z"/>
+          </g>
+        </svg>
+        <div class="oa-splash-word">Aziya</div>
+        <div class="oa-splash-tag">工作流 · 智能体 · 知识库</div>
+        <div class="oa-splash-progress">
+          <div class="oa-splash-bar"><span class="oa-splash-fill"></span></div>
+          <div class="oa-splash-sub">正在启动…</div>
+          <!-- 真实读数（第几步 / 已用几秒 / 已读到多少）由 boot-screen.ts 写；aria-hidden：
+               它每 200ms 跳一次，放进 aria-live 会把读屏器刷爆。 -->
+          <div class="oa-splash-meta" aria-hidden="true"></div>
+        </div>
+        <div class="oa-splash-hint">若长时间停留在此，请按 Ctrl+Shift+I 打开开发者工具查看控制台报错</div>
+      </div>
+    </div>
+
+    <!-- 看门狗 + 恢复面板：模块脚本在 Electron file:// / 陈旧 dev 预构建 等环境可能静默
+         加载失败或半初始化（历史多次造成整页白屏，如 `reading 'ce'`），一片白无从排查。
+         本脚本用经典脚本兜底：捕获全局错误；挂载后主视图为空白也判定为故障；显示可读诊断
+         + 一键恢复入口（清理布局 / 清理本地数据 / 重载）。主视图代码亦可调用
+         window.__openaziyaFatal__(msg) 复用同一面板（见 src/main.ts 的 app.config.errorHandler）。 -->
+    <script>
+      (function () {
+        // 本应用的持久化键前缀（对照源码常量提取, 见 persists: App.vue / canvas-panel.ts /
+        // workflow-storage.ts / SettingsModal.ts / session-store.ts / skills.ts / theme.ts …）
+        var KEY_PREFIXES = ['openaziya', 'alpha_', 'alpha_vueflow', 'hana-', 'render-mode', 'dockview', 'stash']
+        // 只重置「界面布局」的相关键：布局错乱/几何污染的恢复路径（不动会话、技能、模板等）
+        var LAYOUT_KEYS = [
+          'openaziya_wf_graphs_v1',
+          'openaziya_wf_tabs_v1',
+          'openaziya_stash_dock_pos_v1',
+          'alpha_vueflow_workflow',
+          'render-mode',
+        ]
+        var BACKUP_KEY = '__oa_recovery_backup__'
+
+        function appEl() { return document.getElementById('app') }
+
+        /** 主视图是否「空白」（挂载后仍无可见内容 = 故障） */
+        function isBlank() {
+          var app = appEl()
+          if (!app) return true
+          var kids = app.children
+          for (var i = 0; i < kids.length; i++) {
+            var r = kids[i].getBoundingClientRect()
+            if (r.width > 8 && r.height > 8) return false
+          }
+          return (app.textContent || '').trim().length === 0
+        }
+
+        function keysOf(prefixes) {
+          var out = []
+          try {
+            for (var i = 0; i < localStorage.length; i++) {
+              var k = localStorage.key(i)
+              if (!k || k === BACKUP_KEY) continue
+              for (var j = 0; j < prefixes.length; j++) {
+                if (k.indexOf(prefixes[j]) === 0) { out.push(k); break }
+              }
+            }
+          } catch (e) { /* 隐私模式 */ }
+          return out
+        }
+
+        /** 先备份再清理（备份存 sessionStorage，避免清掉的脏数据又污染 localStorage） */
+        function clearKeys(keys) {
+          var snap = {}
+          try {
+            for (var i = 0; i < keys.length; i++) snap[keys[i]] = localStorage.getItem(keys[i])
+            sessionStorage.setItem(BACKUP_KEY, JSON.stringify({ at: new Date().toISOString(), data: snap }))
+          } catch (e) { /* 备份失败也继续清理 */ }
+          for (var j = 0; j < keys.length; j++) { try { localStorage.removeItem(keys[j]) } catch (e) { /* ignore */ } }
+        }
+
+        function reload() { try { location.reload() } catch (e) { /* ignore */ } }
+
+        /**
+         * 启动失败的「先自愈、再判死刑」预算。
+         * ============================================================================
+         * 为什么必须有：本项目要能被它自己的 agent 改造。agent 写源码是**逐字/逐段**落盘的，
+         * 中间必然出现一瞬间语法不完整的模块；而 dev server / 构建产物一旦被这种半写状态
+         * 服务到，浏览器拿到的就是模块加载失败 —— 旧实现里 error 监听器与 10s 定时器都是
+         * **一次性终局**：立刻铺满故障面板，且此后即使文件 2 秒后就修好了也不会自愈。
+         * 结果：自我改造链路每次编辑都可能把自己锁死在故障页上，必须人回来点一下。
+         *
+         * 现在：瞬时故障（半写文件 / Vite 依赖预构建未完成 / dist 正在被替换）先自动重载，
+         * 60 秒窗口内最多 2 次；额度用尽才升级为故障面板，并在面板上如实说明重试次数。
+         * 额度记在 sessionStorage —— 它跨重载存活（这正是需要的），但换标签页/重启即清零，
+         * 不会造成长期的"永远不再提示"。
+         */
+        var RETRY_KEY = '***'
+        var RETRY_WINDOW_MS = 60000
+        var RETRY_MAX = 2
+
+        function retryState() {
+          try {
+            var raw = sessionStorage.getItem(RETRY_KEY)
+            if (!raw) return { n: 0, t: 0 }
+            var s = JSON.parse(raw)
+            if (!s || typeof s.n !== 'number') return { n: 0, t: 0 }
+            if (!s.t || Date.now() - s.t > RETRY_WINDOW_MS) return { n: 0, t: Date.now() }
+            return s
+          } catch (e) { return { n: 0, t: 0 } }
+        }
+
+        function resetRetryBudget() {
+          try { sessionStorage.removeItem(RETRY_KEY) } catch (e) { /* 隐私模式：无从清零，靠窗口自然过期 */ }
+        }
+
+        /** 未挂载/空白类失败的唯一入口：还有额度就自动重载，没了才显示面板 */
+        function softRetry(reason) {
+          var s = retryState()
+          // 进入重试态：此后主模块再报启动阶段，不许把「正在自动重试」这句实话盖掉
+          var root = document.getElementById('app-loading')
+          // classList.add 而非 className +=：后者不去重（本函数会被重试链路重复调到），
+          // 且 root 初始 className 为空时会留下前导空格
+          if (root) root.classList.add('is-retrying')
+          if (s.n < RETRY_MAX) {
+            try { sessionStorage.setItem(RETRY_KEY, JSON.stringify({ n: s.n + 1, t: Date.now() })) } catch (e) { /* 存不下就直接重载一次 */ }
+            var sub = document.querySelector('#app-loading .oa-splash-sub')
+            if (sub) sub.textContent = '启动未完成，正在自动重试 ' + (s.n + 1) + '/' + RETRY_MAX + '…'
+            setTimeout(reload, 300)
+            return
+          }
+          showFatal(String(reason || '未知错误')
+            + '\n\n（已自动重试 ' + s.n + ' 次仍失败。若此刻有 agent/编辑器正在改源码，多半是文件写了一半 ——'
+            + ' 改完后点「重新加载」，或点「再试一次」重置重试额度。）')
+        }
+
+        function btn(label, hint, handler, primary) {
+          var b = document.createElement('button')
+          b.type = 'button'
+          b.textContent = label
+          b.title = hint || ''
+          // ui-79 + 2026-10-21 正式化：主操作 teal 填充、次操作幽灵钮，两级分明
+          var base =
+            'padding:8px 18px;border-radius:8px;cursor:pointer;font-size:13px;' +
+            'transition:background .15s ease,border-color .15s ease,opacity .15s ease;margin:0'
+          if (primary) {
+            b.style.cssText = base +
+              ';border:1px solid rgba(45,144,137,0.7);background:rgba(45,144,137,0.85);color:#ffffff;font-weight:600'
+            b.onmouseenter = function () { b.style.background = 'rgba(45,144,137,1)' }
+            b.onmouseleave = function () { b.style.background = 'rgba(45,144,137,0.85)' }
+          } else {
+            b.style.cssText = base +
+              ';border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:#c8ccd2'
+            b.onmouseenter = function () { b.style.background = 'rgba(255,255,255,0.12)'; b.style.borderColor = 'rgba(255,255,255,0.3)' }
+            b.onmouseleave = function () { b.style.background = 'rgba(255,255,255,0.06)'; b.style.borderColor = 'rgba(255,255,255,0.16)' }
+          }
+          b.onclick = handler
+          return b
+        }
+
+        /**
+         * 显示恢复面板。
+         * @param {string} msg 错误详情
+         * @param {{force?: boolean}} opts force=主视图代码主动上报（不检查是否空白）
+         */
+        function showFatal(msg, opts) {
+          opts = opts || {}
+          if (window.__OA_FATAL_SHOWN__) return
+          // 界面正常渲染中 → 不打断用户（启动期错误不误报成整页故障）
+          if (!opts.force && window.__APP_MOUNTED__ && !isBlank()) return
+          window.__OA_FATAL_SHOWN__ = true
+
+          var app = appEl()
+          if (!app) return
+          var loading = document.getElementById('app-loading')
+          if (loading && loading.isConnected) loading.remove()
+
+          // 2026-10-21 用户裁定「排版改正式一点、没用的按钮去掉」：
+          // · 容器居中 max-width，间距节奏化（标题竖条 → 错误块 → 自查 → 按钮）
+          // · 按钮 5→2：只留「重新加载」（主）与「复制错误详情」（次）——
+          //   「重置重试额度/重置布局/清空本地数据」三枚是开发者诊断动作且误点代价高（清数据），
+          //   从一级面板撤掉；需要时开发者走 Console（window.__openaziyaFatal__ 与 clearKeys 都在）。
+          var wrap = document.createElement('div')
+          wrap.setAttribute('data-oa-fatal', '1')
+          wrap.style.cssText =
+            'position:fixed;inset:0;overflow:auto;background:#161618;color:#e8e8ea;' +
+            'font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.7;z-index:2147483647;' +
+            'display:flex;justify-content:center;'
+
+          var card = document.createElement('div')
+          card.style.cssText =
+            'max-width:860px;width:100%;padding:48px 56px;'
+
+          var h = document.createElement('div')
+          h.style.cssText = 'display:flex;align-items:center;gap:10px;margin-bottom:18px'
+          var hBar = document.createElement('div')
+          hBar.style.cssText = 'width:4px;height:22px;border-radius:2px;background:#ef5350;flex:none'
+          var hText = document.createElement('div')
+          hText.textContent = 'Aziya 界面未能正常渲染'
+          hText.style.cssText = 'font-size:18px;font-weight:600;color:#e8e8ea;letter-spacing:0.2px'
+          h.appendChild(hBar); h.appendChild(hText)
+
+          var pre = document.createElement('pre')
+          pre.textContent = String(msg || '未知错误')
+          pre.style.cssText =
+            'white-space:pre-wrap;word-break:break-word;max-width:100%;margin:0 0 22px;padding:14px 16px;' +
+            'background:rgba(255,69,58,0.07);border:1px solid rgba(255,69,58,0.28);border-radius:10px;' +
+            'color:#f38ba8;font-size:12.5px;line-height:1.65;font-family:ui-monospace,Consolas,monospace'
+
+          var tip = document.createElement('div')
+          tip.style.cssText = 'font-size:13px;color:#9aa0a6;margin-bottom:26px;padding:14px 16px;' +
+            'background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px'
+          tip.innerHTML =
+            '<b style="color:#c8ccd2">开发/调试环境请先按顺序自查</b>' +
+            '<ol style="margin:8px 0 0;padding-left:20px">' +
+            '<li>用 <b style="color:#c8ccd2">Ctrl+Shift+I</b> 打开开发者工具，在 Console 看首个红色报错。</li>' +
+            '<li>桌面壳（Electron）读的是构建产物：先执行 <b style="color:#c8ccd2">npm run build</b> 再重启，否则会加载到过期 dist。</li>' +
+            '<li>用 dev server 时——<b style="color:#c8ccd2">新增依赖或改过 vite.config 后必须重启 dev server</b>' +
+            '（Vite 依赖预构建不会热更新，半初始化会报 <code>reading \'ce\'</code> / <code>element is not mounted</code> 这类错）。</li>' +
+            '</ol>'
+
+          var bar = document.createElement('div')
+          bar.style.cssText = 'display:flex;align-items:center;gap:12px;padding-top:20px;' +
+            'border-top:1px solid rgba(255,255,255,0.08)'
+          bar.appendChild(btn('重新加载', '保留本地数据直接重载', reload, true))
+          bar.appendChild(btn('复制错误详情', '复制到剪贴板，便于反馈', function () {
+            var text = String(msg || '')
+            try {
+              if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text); return }
+            } catch (e) { /* 回退到选择 */ }
+            try {
+              var ta = document.createElement('textarea')
+              ta.value = text
+              wrap.appendChild(ta)
+              ta.select()
+              document.execCommand('copy')
+              ta.remove()
+            } catch (e) { /* ignore */ }
+          }))
+
+          card.appendChild(h)
+          card.appendChild(pre)
+          card.appendChild(tip)
+          card.appendChild(bar)
+          wrap.appendChild(card)
+          app.innerHTML = ''
+          app.appendChild(wrap)
+        }
+
+        // 供主视图代码复用（src/main.ts: app.config.errorHandler）。
+        // 默认不强制 —— 主视图仍在正常渲染时只记录，不打断用户。
+        window.__openaziyaFatal__ = function (msg, opts) { showFatal(msg, opts || {}) }
+
+        window.addEventListener('error', function (e) {
+          // ResizeObserver loop 是浏览器对"观察回调内再次引起布局"的无害跨帧警告——
+          // 会经 error 事件抛出且被本监听器捕获。切换应用形态等布局抖动常触发一次；
+          // 它不代表模块加载失败，忽略以防整页误显示故障面板。
+          if (e && e.message && /resizeobserver/i.test(e.message)) return
+          // 模块脚本加载/解析失败常经此抛出；挂载后仅当主视图确实空白才升级为故障面板
+          if (!e || !e.message) return
+          if (window.__APP_MOUNTED__ && !isBlank()) return
+          softRetry(e.message + (e.filename ? '\n@ ' + e.filename : ''))
+        })
+        window.addEventListener('unhandledrejection', function (e) {
+          if (window.__APP_MOUNTED__ && !isBlank()) return
+          var r = e && e.reason
+          softRetry('未处理的 Promise 拒绝：' + (r && r.stack ? r.stack : r))
+        })
+
+        // 10s 内若仍未挂载（#app-loading 仍在 / 一片空白）→ 先自动重试，额度用尽才判失败。
+        // 2026-10-13 E2E 实测补的一档：vite dev 冷编译整站在高载下要 40s+，而「文档还在
+        // 加载」（readyState ≠ complete）= 慢但在进展 —— 此时烧重试预算，三次机会会在模块
+        // 真正到齐前耗光，把「等一等就能好」误判成故障面板（且文案误导说文件写了一半）。
+        // 处置：未到 complete 只顺延复查（最多 6 次 ×5s = 共 40s），骨架副标题如实说慢；
+        // 到了 complete 还没挂载 = 真没渲染出来，照旧走预算。jsdom 下 readyState 恒为
+        // complete，boot-guard 锁的 10s 路径不受影响。
+        var mountChecks = 0
+        // 「慢但在动」的第二条读数（2026-10-29 实测补）：readyState 那道只管到"文档还没下来"，
+        // 而 dev 冷启动真正的耗时在文档之后 —— 装载 146 只能力包要 40s+，这段文档早已 complete、
+        // 主视图却还没画出来，旧逻辑就把进展判成故障，连烧三次重试后永远起不来。
+        // boot-screen.ts 每报一个阶段就往启动页上写 data-boot-step；步号在涨 = 有进展。
+        var bootStepSeen = 0
+        var progressExtends = 0
+        function bootStepNow() {
+          var el = document.getElementById('app-loading')
+          if (!el || !el.getAttribute) return 0
+          return Number(el.getAttribute('data-boot-step') || 0) || 0
+        }
+        function checkMounted() {
+          if (window.__APP_MOUNTED__ && !isBlank()) {
+            // 主视图已经画出来了，骨架却还挂在屏上（正常由 src/lib/boot-screen.ts 淡出后摘除；
+            // 它没机会收尾时 —— 比如模块先报错、随后又被热修好 —— 这里替它收场）。
+            // 一张盖住整个应用的启动页，比任何故障面板都更像「这软件坏了」。
+            // 2026-10-18：摘除前先挂 is-done 走同一道 0.34s 淡出（#app-loading base 上有
+            // transition，与 boot-screen.ts 的 FADE_MS 同源）—— 直接 remove 是硬切，
+            // dev 下「模块报错后热修好」时用户会看到一次生硬跳变。两条收尾路径都 remove
+            // 同一元素，remove 幂等；boot-screen.ts 那边有 isConnected 守卫，先到先赢不打架。
+            var stale = document.getElementById('app-loading')
+            if (stale && stale.isConnected) {
+              stale.classList.add('is-done')
+              setTimeout(function () { if (stale.isConnected) stale.remove() }, 400)
+            }
+            return
+          }
+          // 步号在涨 = 应用在往前走 ⇒ 这一拍不算停滞（顺延复查，最多顺延 24 次 ≈ 2 分钟；
+          // 封顶是必须的：卡在同一个阶段不动时，仍旧要照旧烧预算、出故障面板）。
+          var step = bootStepNow()
+          if (step > bootStepSeen && progressExtends < 24) {
+            bootStepSeen = step
+            progressExtends++
+            mountChecks = 0
+            var psub = document.querySelector('#app-loading .oa-splash-sub')
+            if (psub) psub.textContent = '启动中…第 ' + step + ' 步（高载或冷编译时会久一点，没卡住就不重试）'
+            setTimeout(checkMounted, 5000)
+            return
+          }
+          if (document.readyState !== 'complete' && mountChecks < 6) {
+            mountChecks++
+            var sub = document.querySelector('#app-loading .oa-splash-sub')
+            if (sub) sub.textContent = '启动较慢，仍在加载模块…（' + mountChecks + '/6）'
+            // 确实是慢（不是挂）：这时才把「怎么自查」那条提示放出来
+            var slow = document.getElementById('app-loading')
+            // classList.add 而非 className +=：checkMounted 最多循环 6 次，字符串拼接会叠出
+            // " is-slow is-slow…"（功能暂无害 —— boot-screen.ts 用 classList.contains 消费、
+            // CSS 选择器不受重复类影响，但契约靠字符串拼成立是坏味道）
+            if (slow) slow.classList.add('is-slow')
+            setTimeout(checkMounted, 5000)
+            return
+          }
+          softRetry('界面在 10 秒内未完成渲染（模块脚本可能未执行，或主视图渲染为空）。')
+        }
+        setTimeout(checkMounted, 10000)
+        // 挂载后的空白巡检：应用已启动但主视图始终为空（渲染期崩溃且无人兜底）
+        var blankTicks = 0
+        var blankTimer = setInterval(function () {
+          if (window.__OA_FATAL_SHOWN__ || ++blankTicks > 24) { clearInterval(blankTimer); return }
+          if (window.__APP_MOUNTED__ && isBlank()) {
+            clearInterval(blankTimer)
+            softRetry('应用已挂载，但主视图没有任何可见内容（渲染期异常且未被错误边界兜住）。')
+          }
+        }, 500)
+      })()
+    </script>
+    <script type="module" src="/sys-main.ts"></script>
+  </body>
+</html>

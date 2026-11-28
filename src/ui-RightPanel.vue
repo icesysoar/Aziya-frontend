@@ -1,0 +1,1071 @@
+<!--
+  RightPanel.vue — 统一右侧属性面板 (ui-15 三套合一)
+  ============================================================================
+  三套右面板合并为一套容器/样式:
+    节点模式(CanvasPanel) / 编辑态板块(PageLayoutEditor) / 应用态面板节点(AppShellView)
+  共用同一 .right-side-panel + rsp-* token 容器、同一 header(标题+关闭)、
+  同一 tabs、同一 CapabilityPanel 字段渲染器(消除 RightSidePanel 重复实现)。
+
+  数据契约 (prop):
+    - nodes: 节点数组 (含 selected 标记), 节点模式/编辑态通用
+    - nodeDefs: 节点定义表 { [type]: def } (object_info 结构)
+    - blocks: 板块/面板节点 block 数组 (编辑态/应用态可传入)
+    - panelMode: 'node' | 'board' | 'app' —— 决定 content 来源 (默认 'node')
+    - selectedBlockId: 外部选中 block id (board/app 模式, 供 RightPanel 定位 selectedBlock)
+  emits: update-node-title / update-widget / update-node-style / update-node-color /
+         toggle-node-bypass / close
+
+  2026-10-01 (用户「属性栏外观跟节点内容显示一样」): 节点模式下, **界面类板块节点**在
+  「参数」页顶部嵌一块与画布节点**同一个** NodeContent (同组件/同数据/同标题口径) ——
+  节点显示什么界面, 属性栏就显示什么界面 (此前只有 标题/空状态提示 两三个字段, 与节点脱节)。
+  不嵌的两族: ① 参数板节点 (isParamBoardNode: 节点自己就渲染「参数 + 结果板」, 再嵌一份=双表单,
+  例 LLM 调用 —— 用户裁定它本来的样子是对的); ② 编排形态节点 (form:'compose' 画布渲染图元而非界面)。
+
+  ─── 2026-10-16 ComfyUI 化（用户拿两幅实拍图对比：「把我们的属性栏弄到跟 ComfyUI 一样的功能」，
+  **范围裁定 = 外壳级对齐**）───────────────────────────────────────────────────
+  参照物不是截图而是源码：本机 ComfyUI 0.36.0 前端包（comfyui_frontend_package）source map 里
+  的 rightSidePanel/* 原始 Vue 源。逐条对齐后落地的是**面板外壳**这一层:
+    ① 标题旁 ✏ 铅笔钮（点击即改，保留双击改名与右键「重命名」点名同一条入口）;
+    ② tab 三档: 参数 / 信息 / 设置（设置从抬头动作位升级成真 tab，内容是真功能）;
+    ③ 参数页顶部**搜索框**（大小写不敏感子串，命中 label/key/当前值——判据与 CapabilityPanel
+       的 filter prop 同一处）;
+    ④ **可折叠分组**: 「节点内容」与「输入」各带一枚折叠钮，多分组时出「全部折叠/展开」;
+    ⑤ 「输入」分组头一枚 **↻ 重置全部参数**，每行一枚 **↺ 重置为默认值**（ComfyUI 的
+       resetAllParameters / resetToDefault 同款语义；默认值取自 cap.data.defaults 与
+       widget meta.default，不知道默认值的格不摆钮 = 不造假控件）;
+    ⑥ 设置页 = **节点颜色**（12 色板，与节点浮窗/拾色器/右键菜单共读 lib/node-groups.ts 的
+       DEFAULT_COLORS）+ **忽略此节点**（data.bypass，与画布浮窗同一写口）;
+    ⑦ 信息页补 **节点说明**（Markdown 子集，走 md-lite 的共享映射）与 **输入/输出**两张简表;
+    ⑧ 拆两处假话/假控件: 抬头「设置」动作位那张**画布设置**（一个不干活的网格对齐 checkbox，
+       真设置在 SettingsModal）整块退役; 「该节点无可配置参数」在**有节点内容预览时**绝不再出现
+       （预览就在它上面显示着，那句话是界面说反话）——真空态改说 ComfyUI 的措辞「无输入」。
+  **刻意不做的**（外壳级范围，如实记账）: board 类节点（加载图像/各复刻节点）的参数仍住在
+  「节点内容」预览里，搜索框够不进那块（故这类节点不摆搜索框——没有可搜的行就不摆）;
+  ComfyUI 控件行 ⋮ 菜单里的「重命名/收藏」需要 widget label 与收藏夹两份我们还没有的基础设施，
+  未做; 多选时 ComfyUI 按节点分节编辑，我们先诚实列出选中节点并说「暂支持单节点编辑」。
+  ============================================================================
+-->
+<script setup lang="ts">
+import { nextTick, ref, computed, watch, defineComponent, h, type PropType } from 'vue'
+import { useUiStore } from './ui-store.ts'
+// 右键「重命名」点的那一颗（改名那一格只住在本面板，见下面那个 watch）
+import { renameTarget, renameTick } from './dev-rename-request.ts'
+import { getNodeCapability } from './node-capability.ts'
+// ：参数行不再各写一份控件 —— 分派与控件本体都从注册表取（与画布同一张表）
+import { controlOf, planWidgetControl, controlProps } from './core-registry.ts'
+// 2026-10-26 统一接管：属性栏里已连线的输入口也照画布口径禁用（同一份判据 useWiredInputs）
+import { useWiredInputs } from '../node-packages/ui-composables/core/composable-use-wired-inputs.ts'
+// ⑤ 二级扇形（用户 2026-11-03 拍定的形状）。三件都取现成的唯一判据，面板一律不自己算：
+//   分组 = port-family-slots / handleId 拼法 = portHandleId / 每口几条线 = countPortEdges。
+import PortBusPanel from './ui-PortBusPanel.vue'
+import type { SlotPort } from './node-port-family-slots.ts'
+import { familyColor, familyOf, handlePortNameOf, handlePortTypeOf, portHandleId } from './node-port-types.ts'
+import { countPortEdges } from './node-port-edge-count.ts'
+import type { PortConnection } from './composable-use-port-link.ts'
+// 一颗节点的口 → SlotPort[]：与画布侧那把扇形共用同一份派生（同一 handleId 拼法、同一把线数尺子）
+import { portsOfNode, linkKey } from './node-port-slots.ts'
+const AnSearch = controlOf('search'
+)
+import CapabilityPanel from './ui-CapabilityPanel.vue'
+import { panelFieldHit, type PanelField } from './ui-panel-field.ts'
+// vue-flow 对 node.data 无深响应: 面板写回 widgetValues 后自身也要重算显示值，
+// 故订阅外部写入信号 (必须直取这个叶子模块, 经 node-content 会拼出 ESM 环)。
+import { nodeDataRev } from './node-data-rev.ts'
+// 界面类板块节点的「节点内容」预览: 与画布节点同一个 NodeContent (依赖方向单向, 无环 ——
+// node-content 只 import node-capability / board-renderers / widgets, 不认识本面板)
+import { NodeContent, nodeHasBoard, isParamBoardNode, resolveNodeTitle, resolveNodeIcon } from './node-content.ts'
+import { NodeChip } from './node-chip.ts'
+import { helpTextOf } from './node-help.ts'
+import { parseMd, type MdBlock } from './ui-md-lite.ts'
+import { mdToVNodes } from './ui-md-blocks.ts'
+import { DEFAULT_COLORS } from './node-groups.ts'
+import { subgraphEnterDetail } from './node-subgraph-container.ts'
+// 两枚复用件（与节点模式左栏、应用态板块同一副面板）：宽度框架 + 外壳
+import SidePanel from './ui-SidePanel.vue'
+import BoardShell from '../node-packages/common/BoardShell.vue'
+interface RightNode { id: string; type?: string; selected?: boolean; data?: any; position?: any; [k: string]: any }
+interface RightBlock { id: string; blockType?: string; capability?: any; widgetValues?: Record<string, unknown>; nodeType?: string; [k: string]: any }
+
+const props = withDefaults(defineProps<{
+  nodes?: RightNode[]
+  nodeDefs?: Record<string, any>
+  blocks?: RightBlock[]
+  panelMode?: 'node' | 'board' | 'app'
+  selectedBlockId?: string | null
+  /**
+   * ⑤ 二级扇形选完一个口，那根线**怎么起** / **能不能起**。
+   * 两条都必须由宿主把画布现成的那一对接过来（CanvasPanel 的 onConnect 与
+   * alphaIsValidConnection）：面板自己拼一条边就是第二条建边的口 —— 而两条口迟早
+   * 有一条忘了子图接口段那个特例、忘了"整体换新数组"那条渲染短路（见 onConnect 头注）。
+   * 缺省不摆扇形：没有写口的场合（预览、别的宿主）宁可不画这排点。
+   */
+  connectPort?: (params: PortConnection) => void
+  canConnectPort?: (params: PortConnection) => boolean
+  /** 同一把闸的无声版：逐格高亮用它判"这一格此刻能不能落"（不出声、不刷 toast） */
+  canConnectPortSilent?: (params: PortConnection) => boolean
+  /** 右键那一格 = 拆这个口上的线，落点同样是宿主的（与画布右键菜单同一条，见 CanvasPanel.disconnectPortAt） */
+  disconnectPort?: (nodeId: string, handleId: string, opts?: { bundle?: boolean }) => void
+}>(), { nodes: () => [], nodeDefs: () => ({}), blocks: () => [], panelMode: 'node', selectedBlockId: null })
+
+const emit = defineEmits<{
+  (e: 'update-node-title', id: string, title: string): void
+  (e: 'update-widget', id: string, key: string, val: unknown): void
+  (e: 'update-node-style', id: string, style: Record<string, unknown>): void
+  // 2026-10-16 设置页两枚真写口: 颜色落 data.color（画布那颗读的就是它，node-registry:849），
+  // 忽略落 data.bypass（引擎 applyBypass 读的那一格）—— 都走宿主既有实现，不新开写路径。
+  (e: 'update-node-color', id: string, color: string): void
+  // 双层颜色菜单第二排（2026-10-29 用户裁定）：节点**整体**色落 data.bgColor ——
+  // 与画布浮窗那颗「节点」排同一写口（useNodeOperations.onSetNodeBgColor），不新开写路径。
+  (e: 'update-node-bg', id: string, color: string | null): void
+  (e: 'toggle-node-bypass', id: string, next: boolean): void
+  (e: 'close'): void
+}>()
+
+const ui = useUiStore()
+const activeTab = ref('parameters')
+
+// ─── 面板宽度 ───────────────────────────────────────────────────────────
+// 拖拽 / 记忆 / 夹取整套交给 SidePanel（左栏吃的是同一枚件）。这里只留三个数与那个存储键：
+// 上限 640 —— 再宽就把画布挤没了。方向由 side="right" 告诉它（把手在左缘，往左拖变宽）。
+const PANEL_WIDTH_KEY = 'openaziya.right.panel.width.v1'
+
+// ─── 选中状态 ───────────────────────────────────────────────────────────
+const selectedNodes = computed<RightNode[]>(() => props.nodes.filter((n) => n.selected))
+const selectedSingleNode = computed<RightNode | null>(() => (selectedNodes.value.length === 1 ? selectedNodes.value[0] : null))
+/** 标题栏那枚芯片的两格输入：类型与图标键。键走那一片叶子（与画布瓦片同一条链），不在这里推 */
+const headerType = computed(() => (props.panelMode === 'node' ? String(selectedSingleNode.value?.type || '') : ''))
+// 显示名只作"类型为空时的兜底"，不参与字形判定（改名不该换身份）—— 判据在 node-icon-key.ts 一处
+const headerIconKey = computed(() => (headerType.value
+  ? resolveNodeIcon(headerType.value, resolveNodeTitle(selectedSingleNode.value as any))
+  : null))
+// 2026-10-26 统一接管：属性栏这颗选中节点的已连线输入口（与画布/应用态同一条判据）
+const { isWired } = useWiredInputs(() => String(selectedSingleNode.value?.id ?? ''))
+
+// 界面类板块节点 → 「参数」页顶部的节点内容（与画布同一个 NodeContent）。
+// 判据全部转发 node-content 的既有口径，本面板不自造第二套:
+//   · nodeHasBoard      —— 有能力包 usage.block（界面类）才谈得上"节点内容"
+//   · isParamBoardNode  —— 参数板族排除（它们的节点自己渲染参数+结果板，再嵌=双表单）
+//   · form:'compose'    —— 编排形态在画布渲染图元，不是界面
+const previewNode = computed<RightNode | null>(() => {
+  if (props.panelMode !== 'node') return null
+  const n = selectedSingleNode.value
+  if (!n) return null
+  if (!nodeHasBoard(n as any)) return null
+  if (isParamBoardNode(n as any)) return null
+  if ((n.data as any)?.form === 'compose') return null
+  return n
+})
+
+// 板块/面板节点: 外部选中 id 优先, 兜底取首块
+const selectedBlock = computed<RightBlock | null>(() => {
+  if (props.panelMode === 'node') return null
+  const byId = props.blocks.find((b: any) => String(b.id) === String(props.selectedBlockId))
+  if (byId) return byId
+  const bySel = props.blocks.find((b: any) => b.selected || (b as any).nodeId === selectedSingleNode.value?.id)
+  return bySel || props.blocks[0] || null
+})
+
+// 当前选中实体对应的能力包 panel (字段非空才生效)
+const activeCapPanel = computed<any>(() => {
+  let cap: any = null
+  if (props.panelMode === 'node') cap = getNodeCapability(selectedSingleNode.value?.type)
+  else cap = (selectedBlock.value as any)?.capability
+  const p: any = cap?.app?.panel
+  return p && Array.isArray(p.fields) && p.fields.length ? p : null
+})
+
+// 能力包默认值（「重置为默认值」的事实来源，与展示合并视图同一处）
+const capDefaults = computed<Record<string, unknown>>(() => {
+  if (props.panelMode !== 'node') {
+    const b: any = selectedBlock.value
+    const d = b?.capability?.data?.defaults
+    return d && typeof d === 'object' ? d : {}
+  }
+  const d = getNodeCapability(selectedSingleNode.value?.type)?.data?.defaults
+  return d && typeof d === 'object' ? d : {}
+})
+
+// 面板显示 = {...能力包 defaults, ...节点实值} 合并视图 (与节点卡片渲染同源,
+// 消除「节点显默认值/面板空白」脱节)。回写经 set 事件 → writeWidget 落真实
+// widgetValues (缺席时物化)。不在展示层直接改节点数据 —— 选中即改会把
+// 未编辑的工作流误标脏 (脏星签名含 widgetValues)。
+const capDisplayValues = computed<Record<string, unknown>>(() => {
+  void nodeDataRev.value // 面板写回后自身必须重算: vue-flow 对 node.data 无深响应，
+  // 不订阅这个信号就会停在旧值上 (表现为「改了没反应 / 与节点显示不一致」)。
+  if (props.panelMode === 'node') {
+    const n = selectedSingleNode.value
+    const defaults: any = getNodeCapability(n?.type)?.data?.defaults
+    return { ...(defaults && typeof defaults === 'object' ? defaults : {}), ...((n?.data?.widgetValues as any) || {}) }
+  }
+  const b: any = selectedBlock.value
+  const defaults: any = b?.capability?.data?.defaults
+  return { ...(defaults && typeof defaults === 'object' ? defaults : {}), ...((b?.widgetValues as any) || {}) }
+})
+function writeWidget(id: string, key: string, val: unknown) {
+  // 节点态: 一律经宿主 update-widget 回写 —— 宿主走 vue-flow store 真对象,
+  // 面板直改 props 数组项可能落在摄取前旧引用上造成「节点不更新」。
+  // block.widgetValues 是 page-renderer 合成的快照 (mergeWidgetDefaults)，改它只影响
+  // 当前这一帧的显示 —— 早退return会让真对象永远收不到值 (实测: 属性栏改了、store 仍是旧值)。
+  // 故: 快照照写 (即时反馈) + 宿主回写照发 (落盘/执行)。
+  const b = props.blocks.find((x) => String(x.id) === String(id)) as any
+  if (b) {
+    if (!b.widgetValues) b.widgetValues = {}
+    b.widgetValues[key] = val
+  }
+  emit('update-widget', id, key, val)
+}
+/** CapabilityPanel set 事件的当前落点 id (节点/板块两态) */
+const capTargetId = computed(() =>
+  props.panelMode === 'node' ? selectedSingleNode.value?.id : selectedBlock.value?.id,
+)
+
+// ─── tabs ───────────────────────────────────────────────────────────────
+const tabs = computed(() => {
+  const list: Array<{ label: string; value: string }> = []
+  if (props.panelMode === 'node') {
+    const hasSelection = selectedNodes.value.length > 0
+    if (hasSelection) list.push({ label: '参数', value: 'parameters' })
+    else list.push({ label: '节点', value: 'nodes' })
+    if (selectedSingleNode.value) list.push({ label: '信息', value: 'info' })
+    // 2026-10-16: 设置升级为真 tab（节点颜色 + 忽略）—— 与 ComfyUI 的 参数/信息/ 设置 三档同构
+    if (selectedSingleNode.value) list.push({ label: '设置', value: 'settings' })
+  } else {
+    // board / app: 板块设置 + 信息
+    list.push({ label: props.panelMode === 'app' ? '面板' : '设置', value: 'board' })
+    if (selectedBlock.value) list.push({ label: '信息', value: 'info' })
+  }
+  return list
+})
+
+// 首挂也要矫正：空画布时 activeTab 停在 'parameters' 而页签只有「节点」，屏上就是一枚
+// 没点亮的页签配一片空白。当前页不在集合里 ⇒ 落第一页。只碰 activeTab 与 tabs 两样
+// （immediate 会在 setup 期间跑，碰后面才声明的 ref 就是 TDZ）。
+watch(tabs, (list) => {
+  if (!list.some((t) => t.value === activeTab.value)) activeTab.value = list[0]?.value || 'parameters'
+}, { immediate: true })
+
+// 键必须含「选中身份」而不只是数量: 从节点 A 直接点选节点 B 时 length 恒为 1，
+// 只看数量的话 activeTab 会停在 A 的位置上 —— 用户看到的正是「属性栏和选中的节点不对应」。
+watch(() => selectedNodes.value.map((n) => n.id).join('|'), (sig) => {
+  if (props.panelMode !== 'node') return
+  if (!sig) {
+    if (['parameters', 'info', 'settings'].includes(activeTab.value)) activeTab.value = 'nodes'
+  } else if (activeTab.value === 'nodes') {
+    activeTab.value = 'parameters'
+  } else if (activeTab.value === 'settings' && !selectedSingleNode.value) {
+    // 单选变多选: 设置 tab 不在 tabs 里了，落回参数（ ComfyUI 同款 watchEffect 矫正）
+    activeTab.value = 'parameters'
+  }
+  // 换一颗节点 = 另一份参数: 搜索词与折叠态归位（拿着 A 的搜索词看 B 的行 = 凭空少几行）
+  searchQuery.value = ''
+  collapsed.value = { nodeview: false, params: false }
+})
+
+// 状态条读数（与左栏同一节结构：头 / 正文 / 状态条）：选中说身份，没选中说颗数。
+// 旧版右栏没有状态条，两栏一个三段一个两段，壳的「同一副面板」就缺了一节。
+const panelFooter = computed(() => {
+  if (props.panelMode === 'node') {
+    const n = selectedSingleNode.value
+    if (n) return `${n.type || '节点'} · ${n.id}`
+    return `选中 ${selectedNodes.value.length} / 共 ${props.nodes.length} 颗`
+  }
+  const b = selectedBlock.value as any
+  return b ? String(b.blockType || b.id || '') : ''
+})
+
+const panelTitle = computed(() => {
+  if (props.panelMode === 'node') {
+    const n = selectedNodes.value.length
+    if (n === 0) return '工作流概览'
+    if (n === 1) {
+      // 与节点卡片标题**同一个出口**（node-content 的 resolveNodeTitle）。
+      // 从前这里手抄了一遍链条（data.title → 能力包默认 → canvas.title → 类型）——
+      // 抄的那一份没有 `widgetValues.title` 那一档，也没有"标题等于类型串就当没填"那道 guard，
+      // 于是画布念一个名字、属性栏念另一个（同一件事两处各写一遍的下场）。
+      return resolveNodeTitle(selectedNodes.value[0] as any) || '节点'
+    }
+    return '已选中 ' + n + ' 项'
+  }
+  const b = selectedBlock.value
+  if (b) return (b as any).title || (b as any).blockType || '板块设置'
+  return props.panelMode === 'app' ? '能力面板' : '板块设置'
+})
+
+// ─── 标题编辑 ───────────────────────────────────────────────────────────
+const editingTitle = ref(false)
+const titleDraft = ref('')
+function startEditTitle() {
+  if (!selectedSingleNode.value) return
+  titleDraft.value = panelTitle.value
+  editingTitle.value = true
+}
+function commitTitle() {
+  editingTitle.value = false
+  if (selectedSingleNode.value && titleDraft.value.trim()) {
+    emit('update-node-title', selectedSingleNode.value.id, titleDraft.value.trim())
+  }
+}
+function cancelTitle() { editingTitle.value = false }
+
+// 右键「重命名」点的是哪一颗 —— 输入框只有这一处（上面那格），所以那颗钮只负责"点名"：
+// 点名点到本面板当前这一颗时，直接进入改名态并把光标放进那一格（用户 2026-10-09 第 11 条）。
+watch(renameTick, async () => {
+  const id = renameTarget.value
+  if (!id || !selectedSingleNode.value || String(selectedSingleNode.value.id) !== id) return
+  startEditTitle()
+  await nextTick()
+  const el = document.querySelector('.rsp-title-input') as HTMLInputElement | null
+  el?.focus()
+  el?.select()
+})
+
+// ─── 节点 object_info 参数 (节点模式, 非能力包节点回落) ─────────────────
+type ParamEntry = { name: string; widget: any; required: boolean }
+const nodeInputs = computed<ParamEntry[]>(() => {
+  const node = selectedSingleNode.value
+  const def = props.nodeDefs?.[node?.type as string]
+  if (!node || !def || activeCapPanel.value || props.panelMode !== 'node') return []
+  const order = def.input_order || { required: [], optional: [] }
+  const list: ParamEntry[] = []
+  ;(order.required || []).forEach((name: string) => list.push({ name, widget: def.input?.required?.[name], required: true }))
+  ;(order.optional || []).forEach((name: string) => list.push({ name, widget: def.input?.optional?.[name], required: false }))
+  return list.filter((inp) => !inp.name.startsWith('_'))
+})
+
+/**
+ * ⑤ 二级扇形：把这一颗节点的口**按族分组**，一族一颗点，点开选具体口。
+ * 类型一律取 nodeDef 上已经派生好的那两格（`input_port_types` / `output_port_types`，
+ * 唯一算处在 node-capability.ts:279 起）；面板这里只读，不再算第二遍 —— 端口类型
+ * 算两遍是本仓「同一接口能连无数条线」那一族的根因形状。
+ */
+// PortConnection / 起线那一只手都在 usePortLink 里（画布那一半共用同一只手）
+// 「此刻拖到哪一行」那一亮，由那一只手直接把类打在那一行上（样式在
+// alpha-node-layout-fix.css 的 .azb-link-hover 一处）—— 本面板不再自己留一份读数。
+
+const panelDefOf = computed(() => props.nodeDefs?.[String(selectedSingleNode.value?.type ?? '')])
+const inputSlots = computed(() => portsOfNode(selectedSingleNode.value?.id, panelDefOf.value, 'input', ui.edges))
+/** 本面板可当"目标"的那些输入行 ⇒ 行名字要能换算成真实 handleId（同一份 portHandleId 拼法） */
+
+const targetHandleOf = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {}
+  for (const p of inputSlots.value) map[p.label] = p.handleId
+  return map
+})
+
+function widgetVal(name: string) {
+  return selectedSingleNode.value?.data?.widgetValues?.[name] ?? ''
+}
+
+function setWidgetVal(name: string, v: unknown) {
+  if (!selectedSingleNode.value) return
+  emit('update-widget', selectedSingleNode.value.id, name, v)
+}
+// widget 控件类型判定交给注册表（[0] 选项数组 / [1].widget_type 两形状都在 planWidgetControl 里归一）
+function planOfWidget(widget: any) {
+  return planWidgetControl(widget, (widget && widget[1]) || {})
+}
+function controlOfWidget(widget: any) {
+  const p = planOfWidget(widget)
+  return p ? controlOf(p.type) : null
+}
+function propsOfWidget(name: string, widget: any) {
+  const p = planOfWidget(widget)
+  return p ? controlProps(p, { value: widgetVal(name), label: name, fallback: '#000000', disabled: isWired(name) }) : {}
+}
+/** 设置页那枚「忽略此节点」也吃注册表里同一枚开关（原来手写的那颗滑块在本组件里没有样式） */
+const ToggleControl = controlOf('toggle')
+
+// ─── 参数页: 搜索 / 折叠分组 / 重置（2026-10-16 ComfyUI 化）──────────────
+const searchQuery = ref('')
+const collapsed = ref({ nodeview: false, params: false })
+
+/** 面板自己渲染的参数行有哪些来源（ CapabilityPanel 字段 / object_info 回落行，二者互斥） */
+/**
+ * 面板字段 = 包自己声明的那几格，**不自动补齐**。
+ * 为什么不补（当场量过再收回来的）：把"包没列进 panel.fields 的输入口"一律补成行，
+ * 实测会一次给 165 型的属性栏长出 370 行（绝大多数是 `dry_run` / `on_error` 这类通用开关）——
+ * 那不是"接口少了"，那是把包作者刻意不展示的档位摊到每一颗节点上。
+ * 而这些口**照样连得上**：换算表（`targetHandleOf` / `portTargets`）是从 `ports.input` 全量推的，
+ * 与面板画不画那一格无关；画布上那块卡自己画的每一行又都带着 `data-port`（见
+ * `port-landing-coverage.test.ts`）⇒ 屏上永远有一处能落。
+ */
+const capFields = computed<PanelField[]>(() => (activeCapPanel.value?.fields || []) as PanelField[])
+/** 有**渲染得出来的**行才摆搜索框 —— 注意 !previewNode: board 类节点就算声明了
+ *  panel.fields，那些行也不渲染（参数在「节点内容」预览里，④），摆个搜索框
+ *  进去搜谁都不会动，那是假控件（§1.6） */
+const showParamSearch = computed(() =>
+  props.panelMode === 'node' && !!selectedSingleNode.value && !previewNode.value
+  && (capFields.value.length > 0 || nodeInputs.value.length > 0))
+/** 「输入」分组有没有东西可显示（搜索后可能归零 → 走空态） */
+const hasParamSection = computed(() => {
+  if (props.panelMode !== 'node' || !selectedSingleNode.value || previewNode.value) return false
+  if (activeCapPanel.value) return capFieldsShownCount.value > 0
+  return inputRowsMatched.value.length > 0
+})
+const capFieldsShownCount = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return capFields.value.length
+  return capFields.value.filter((f) => panelFieldHit(f, capDisplayValues.value, q)).length
+})
+const inputRowsMatched = computed<ParamEntry[]>(() => {
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return nodeInputs.value
+  return nodeInputs.value.filter((inp) =>
+    inp.name.toLowerCase().includes(q) || String(widgetVal(inp.name)).toLowerCase().includes(q))
+})
+
+/** object_info 行的默认值: meta.default 优先；选项数组（无 widget_type 的原装 object_info
+ *  形状）取首个选项（ComfyUI 语义）；能力包推导形状的首元是控件档（'STRING'/'INT'…）不是默认值 */
+function inputDefault(inp: ParamEntry): unknown {
+  const w: any = inp.widget
+  const meta = w?.[1] || {}
+  if (meta.default !== undefined) return meta.default
+  if (Array.isArray(w?.[0]) && meta.widget_type === undefined) return w[0][0]
+  return undefined
+}
+function rowCanReset(inp: ParamEntry): boolean {
+  const d = inputDefault(inp)
+  if (d === undefined) return false
+  return String(widgetVal(inp.name)) !== String(d)
+}
+function rowReset(inp: ParamEntry): void {
+  const d = inputDefault(inp)
+  if (d !== undefined) setWidgetVal(inp.name, d)
+}
+/** 「↻ 重置全部」按得动按不动: 至少一格有已知默认值 */
+const resettableCount = computed(() => {
+  if (activeCapPanel.value) {
+    return capFields.value.filter((f) => capDefaults.value[f.key] !== undefined).length
+  }
+  return nodeInputs.value.filter((inp) => inputDefault(inp) !== undefined).length
+})
+function resetAllParams(): void {
+  const id = capTargetId.value
+  if (!id) return
+  if (activeCapPanel.value) {
+    for (const f of capFields.value) {
+      const d = capDefaults.value[f.key]
+      if (d !== undefined) writeWidget(String(id), f.key, d)
+    }
+  } else {
+    for (const inp of nodeInputs.value) {
+      const d = inputDefault(inp)
+      if (d !== undefined) writeWidget(String(id), inp.name, d)
+    }
+  }
+}
+
+/** 分组数 > 1 才出「全部折叠/展开」（ComfyUI CollapseToggleButton 的 show 判据同款） */
+const sectionCount = computed(() => (previewNode.value ? 1 : 0) + (hasParamSection.value ? 1 : 0))
+const allCollapsed = computed(() => collapsed.value.nodeview && collapsed.value.params)
+function toggleAllSections(): void {
+  const next = !allCollapsed.value
+  collapsed.value = { nodeview: next, params: next }
+}
+
+// ─── 设置页: 节点颜色 + 忽略（2026-10-16，两枚都走宿主既有写口）──────────
+const nodeColor = computed(() => String(selectedSingleNode.value?.data?.color || ''))
+const typeColor = computed(() => {
+  try { return String(getNodeCapability(selectedSingleNode.value?.type)?.canvas?.color || '') } catch { return '' }
+})
+const bypassOn = computed(() => selectedSingleNode.value?.data?.bypass === true)
+function pickColor(c: string): void {
+  if (selectedSingleNode.value) emit('update-node-color', selectedSingleNode.value.id, c)
+}
+function resetColor(): void {
+  if (selectedSingleNode.value) emit('update-node-color', selectedSingleNode.value.id, typeColor.value)
+}
+// 双层颜色菜单第二排（2026-10-29 用户裁定「另一排调整个节点的颜色」）：整体色 data.bgColor。
+// null = 清掉自定义色回默认皮肤；写口与画布浮窗那颗「节点」排同一处（onSetNodeBgColor）。
+const nodeBgColor = computed(() => String(selectedSingleNode.value?.data?.bgColor || ''))
+function pickBgColor(c: string): void {
+  if (selectedSingleNode.value) emit('update-node-bg', selectedSingleNode.value.id, c)
+}
+function resetBgColor(): void {
+  if (selectedSingleNode.value) emit('update-node-bg', selectedSingleNode.value.id, null)
+}
+
+// ─── 信息页: 子图概览（2026-10-29 用户裁定「补全右侧属性栏的信息」）───────────
+// 能不能进 = subgraphEnterDetail 一处判（画布双击/右键与这颗按钮问的是同一件事），
+// detail 直接复用它 —— 不另拼一份（两处各拼迟早一份带 blueprintId 一份不带）。
+const subgraphOverview = computed(() => {
+  const n = selectedSingleNode.value
+  if (!n) return null
+  const detail = subgraphEnterDetail(n) as {
+    subgraph?: { inputs?: unknown[]; outputs?: unknown[]; nodes?: unknown[] }
+    blueprintId?: string
+    blueprintName?: string
+  } | null
+  if (!detail) return null
+  const sub = detail.subgraph || {}
+  const portNames = (list: unknown[] | undefined) =>
+    (list || []).map((p: any) => String(p?.label || p?.name || p?.id || '')).filter(Boolean)
+  return {
+    isRef: !!detail.blueprintId,
+    name: detail.blueprintName || '',
+    nodeCount: Array.isArray(sub.nodes) ? sub.nodes.length : 0,
+    inNames: portNames(sub.inputs),
+    outNames: portNames(sub.outputs),
+    detail,
+  }
+})
+function enterSubgraphFromPanel(): void {
+  if (!subgraphOverview.value) return
+  window.dispatchEvent(new CustomEvent('alpha-enter-subgraph', { detail: subgraphOverview.value.detail }))
+}
+
+// ─── 信息页: 说明（Markdown 子集共享映射）+ 输入/输出简表 ────────────────
+const infoHelpText = computed(() => {
+  const n = selectedSingleNode.value
+  if (!n) return ''
+  const def = props.nodeDefs?.[n.type as string]
+  let cap: any = null
+  try { cap = getNodeCapability(n.type) } catch { cap = null }
+  // 两处都问: 能力包推导出来的 def 不带 description（capabilityToNodeDef 不抄那一格），
+  // 只问 def 会拿到空串还以为「这颗没说明」
+  return helpTextOf(def) || helpTextOf(cap)
+})
+const infoIo = computed(() => {
+  const n = selectedSingleNode.value
+  const empty = { inputs: [] as Array<{ name: string; type: string }>, outputs: [] as Array<{ name: string; type: string }> }
+  if (!n) return empty
+  let cap: any = null
+  try { cap = getNodeCapability(n.type) } catch { cap = null }
+  const def: any = props.nodeDefs?.[n.type as string] || null
+  const inputs: Array<{ name: string; type: string }> = []
+  const seen = new Set<string>()
+  const pushIn = (name: string, type: string) => { if (!name || seen.has(name)) return; seen.add(name); inputs.push({ name, type }) }
+  if (cap?.canvas?.widgets) {
+    for (const [name, w] of Object.entries<any>(cap.canvas.widgets)) {
+      const meta = Array.isArray(w) ? w[1] : null
+      pushIn(name, String(meta?.widget_type || (Array.isArray(w) && typeof w[0] === 'string' ? w[0] : '') || 'STRING'))
+    }
+  }
+  if (cap?.canvas?.ports?.input) {
+    for (const [name, p] of Object.entries<any>(cap.canvas.ports.input)) pushIn(name, String(p?.type || 'STRING'))
+  }
+  if (def?.input) {
+    for (const [name, spec] of Object.entries<any>(def.input.required || {})) pushIn(name, String(spec?.[1]?.widget_type || 'STRING'))
+    for (const [name, spec] of Object.entries<any>(def.input.optional || {})) pushIn(name, String(spec?.[1]?.widget_type || 'STRING'))
+  }
+  const outputs: Array<{ name: string; type: string }> = []
+  const seenO = new Set<string>()
+  const pushOut = (name: string, type: string) => { if (!name || seenO.has(name)) return; seenO.add(name); outputs.push({ name, type }) }
+  if (cap?.canvas?.ports?.output) {
+    for (const [name, p] of Object.entries<any>(cap.canvas.ports.output)) pushOut(name, String(p?.type || 'STRING'))
+  }
+  if (Array.isArray(def?.output) && Array.isArray(def?.output_name)) {
+    def.output.forEach((t: string, i: number) => pushOut(String(def.output_name[i] ?? 'out' + i), String(t)))
+  }
+  return { inputs, outputs }
+})
+
+/** Markdown 子集块 → VNode 的小宿主（md-lite 的共享映射只产 VNode 数组，模板里要点开渲染）。
+ *  与 HelpTip 同一份映射、不同类名前缀（rsp-help）—— 不为信息页再写第二份 md 渲染。 */
+const MdText = defineComponent({
+  name: 'MdText',
+  props: { blocks: { type: Array as PropType<MdBlock[]>, default: () => [] }, cls: { type: String, default: 'rsp-help' } },
+  setup(p) {
+    return () => h('div', { class: p.cls }, mdToVNodes(p.blocks, p.cls))
+  },
+})
+</script>
+
+<template>
+  <SidePanel
+    class="right-side-panel"
+    side="right"
+    :storage-key="PANEL_WIDTH_KEY"
+    :default-width="320"
+    :min-width="240"
+    :max-width="640"
+    grip-class="rsp-resizer"
+    label="调整属性栏宽度"
+  >
+    <BoardShell :footer="panelFooter" :footer-title="panelFooter">
+      <!-- 芯片 = 与画布瓦片 / 应用态页签**同一枚**（surface="rsp"）：圆底 + 字形 + 运行进度环。
+           这一排从前只有文字，是用户点的"图标跟节点模式不一样"的第三处落点。 -->
+      <template #lead>
+        <NodeChip
+          v-if="headerType && !editingTitle"
+          :type="headerType"
+          :icon-key="headerIconKey"
+          :node="(selectedSingleNode as any)"
+          surface="rsp"
+        />
+      </template>
+      <template #title>
+        <input
+          v-if="editingTitle && selectedSingleNode"
+          class="rsp-title-input"
+          :value="titleDraft"
+          @keyup.enter="commitTitle"
+          @keyup.esc="cancelTitle"
+          @blur="commitTitle"
+          @input="titleDraft = ($event.target as HTMLInputElement).value"
+        />
+        <!-- ✏ 铅笔与 × 关闭 2026-11-03 用户点名撤掉：改名已经能双击，那颗笔是重复入口；
+             面板的关闭不在这里做。 -->
+        <span
+          v-else
+          class="rsp-title"
+          :title="panelMode === 'node' && selectedSingleNode ? '双击编辑标题' : ''"
+          @dblclick="startEditTitle"
+        >{{ panelTitle }}</span>
+      </template>
+      <!-- ③ 接口圆点在标题栏：用户原话「扇形菜单会遮挡住，导致看不清……从上面拖动不会遮挡」。
+           顶部最多四颗（四大类），哪一类有输入进来就显示哪一颗，不写「输入」二字。
+           组件本体仍在 PortBusPanel —— 浮窗那一屏挂的是同一份，不写第二套。 -->
+      <template #actions>
+        <PortBusPanel
+          v-if="panelMode === 'node' && selectedSingleNode && !editingTitle"
+          class="rsp-header-bus"
+          :node="selectedSingleNode"
+          :def="panelDefOf"
+          :nodes="props.nodes"
+          :node-defs="props.nodeDefs"
+          :edges="ui.edges"
+          :connect-port="props.connectPort"
+          :can-connect-port="props.canConnectPort"
+          :can-connect-port-silent="props.canConnectPortSilent"
+          :disconnect-port="props.disconnectPort"
+        />
+      </template>
+
+      <!-- 页签吃规范件 .azb__tabs / .azb__tab（与各板同一副页签），rsp-* 只作认人的钩子 -->
+      <template #strip>
+        <div v-if="tabs.length" class="azb__tabs rsp-tabs">
+          <button
+            v-for="tab in tabs"
+            :key="tab.value"
+            type="button"
+            class="azb__tab rsp-tab"
+            :class="{ 'is-on': activeTab === tab.value }"
+            @click="activeTab = tab.value"
+          >{{ tab.label }}</button>
+        </div>
+        <!-- 搜索行与左栏同一枚共享行（.azb__searchrow）：内衬/间距只此一处，
+             搜索件本体仍是注册表 AnSearch —— 旧版把私有盒子套在它的根上（盒套盒），
+             与左栏长两种样子。住在 strip 里不跟正文滚。 -->
+        <div v-if="showParamSearch" class="azb__searchrow rsp-search-row">
+          <AnSearch
+            v-model="searchQuery"
+            class="azb__search rsp-search"
+            placeholder="搜索参数…"
+            aria-label="搜索参数"
+          />
+          <button
+            v-if="sectionCount > 1"
+            type="button"
+            class="rsp-header-action"
+            :title="allCollapsed ? '全部展开' : '全部折叠'"
+            @click="toggleAllSections"
+          >{{ allCollapsed ? '全部展开' : '全部折叠' }}</button>
+        </div>
+      </template>
+
+      <!-- 内容区 -->
+      <div class="rsp-content">
+      <!-- 宿主自带内容 (board/app 模式经 #content 槽注入, 保 renderer / node-event 原样) -->
+      <slot name="content" :tab="activeTab"></slot>
+      <template v-if="!$slots.content">
+      <!-- ✅ 统一能力包字段渲染 (节点能力包 / 编辑态板块共用 CapabilityPanel; 应用态为只读卡片) -->
+      <template v-if="(activeTab === 'parameters' || activeTab === 'board') && panelMode !== 'app'">
+        <!-- 多选（node 模式）: ComfyUI 此场景按节点分节编辑，我们先诚实列出 + 说清单节点编辑未做 -->
+        <div v-if="panelMode === 'node' && selectedNodes.length > 1" class="rsp-multisel">
+          <div class="rsp-section-title">选中 {{ selectedNodes.length }} 个节点</div>
+          <div
+            v-for="n in selectedNodes"
+            :key="n.id"
+            class="rsp-node-item"
+          >
+            <span class="rsp-node-type">{{ resolveNodeTitle(n) }}</span>
+            <span class="rsp-node-id">{{ n.type }}</span>
+          </div>
+          <div class="rsp-hint">属性栏暂支持单节点编辑 —— 点选其中一颗改它的参数</div>
+        </div>
+
+        <template v-else>
+        <!-- 界面类板块节点: 先给「节点内容」——就是画布上那个节点渲染的同一个 NodeContent，
+             节点长什么样，这里就长什么样；其下才是可编辑字段（标题那类），编辑入口不丢 -->
+        <div v-if="previewNode" class="rsp-nodeview">
+          <!-- 折叠头（node 模式; board 模式无选中节点概念，不摆） -->
+          <div v-if="panelMode === 'node'" class="rsp-section-head" @click="collapsed.nodeview = !collapsed.nodeview">
+            <span class="rsp-section-chevron" :class="{ 'is-collapsed': collapsed.nodeview }">▾</span>
+            <span class="rsp-section-label">节点内容</span>
+          </div>
+          <div v-show="panelMode !== 'node' || !collapsed.nodeview" class="rsp-nodeview__box">
+            <NodeContent :node="previewNode" :is-running="ui.isRunning" />
+          </div>
+        </div>
+        <!-- ④（用户拿实拍图问「属性栏里有些参数重复…这是老样式导致的，只保留最新的」）：
+             有「节点内容」可看可编辑时，**不再另排一份 CapabilityPanel 表单**。
+             两份并排的病不是「占地方」而已 —— 同一份 widgetValues 被两种控件画两遍，
+             实测下面那份的 位深/色彩空间 两格是**空的**（它读的是 panel.fields 声明顺序，
+             而节点卡片读的是画布 widget 顺序），于是界面在同一屏里对同一个参数说两种话。
+             编辑入口没丢：节点内容里那些控件写的就是同一份 widgetValues（writeWidget）。 -->
+        <!-- 「输入」分组头（node 模式; 折叠 + ↻ 重置全部） -->
+        <div v-if="panelMode === 'node' && hasParamSection" class="rsp-section-head" @click="collapsed.params = !collapsed.params">
+          <span class="rsp-section-chevron" :class="{ 'is-collapsed': collapsed.params }">▾</span>
+          <span class="rsp-section-label">输入</span>
+          <button
+            v-if="resettableCount > 0"
+            type="button"
+            class="rsp-iconbtn"
+            title="重置全部参数"
+            aria-label="重置全部参数"
+            @click.stop="resetAllParams"
+          >↻</button>
+        </div>
+        <CapabilityPanel
+          v-if="activeCapPanel && !previewNode"
+          v-show="!collapsed.params"
+          :panel="activeCapPanel"
+          :values="capDisplayValues"
+          :filter="panelMode === 'node' ? searchQuery : ''"
+          :defaults="capDefaults"
+          :comfy="panelMode === 'node'"
+          @set="(key: string, val: unknown) => capTargetId && writeWidget(String(capTargetId), key, val)"
+        />
+        <!-- 节点模式: 非能力包节点回落 object_info 参数（!activeCapPanel 这条以前由 v-else 隐含，
+             现在 CapabilityPanel 的显示条件多了「没有节点内容」，这里必须显式写出来，
+             否则有 panel 声明的板块节点会在两份之外再长出第三份参数表） -->
+        <div
+          v-else-if="panelMode === 'node' && selectedSingleNode && inputRowsMatched.length && !activeCapPanel"
+          v-show="!collapsed.params"
+          class="rsp-params"
+        >
+          <template v-for="inp in inputRowsMatched" :key="inp.name">
+            <!-- data-port：这一行的名字要能被"已接入项"那一栏认成目标（⑤ 的文字→文字落点）。
+                 回落行在这里盖章，能力包字段那批行在 CapabilityPanel 里盖同一枚
+                 （`f.key` 就是端口名，两边同一条换算：口名 → 真把手只住 `targetHandleOf` 那一处）。 -->
+            <div class="rsp-param-row" :data-port="inp.name" :data-link-target="linkKey(selectedSingleNode?.id, targetHandleOf[inp.name] || '')">
+              <div class="rsp-param-head">
+                <label class="rsp-param-label">{{ inp.name }}{{ inp.required ? ' *' : '' }}</label>
+                <!-- 连上了就在名字后面说一声「已接线」：这一枚字与配置表单、三个复刻/媒体板
+                     同一份皮肤（.node-content__wired 定义在 alpha-node-layout-fix.css 一处），
+                     不在这里另画一枚 —— 同一件事长出两种徽标，用户就说不清哪一种是真的。 -->
+                <span v-if="isWired(inp.name)" class="node-content__wired">已接线</span>
+                <!-- ↺ 重置为默认值（ComfyUI WidgetActions 的 resetToDefault；不知道默认值不摆） -->
+                <button
+                  v-if="rowCanReset(inp)"
+                  type="button"
+                  class="rsp-iconbtn rsp-iconbtn--sm"
+                  :title="`将 ${inp.name} 重置为默认值`"
+                  :aria-label="`将 ${inp.name} 重置为默认值`"
+                  @click="rowReset(inp)"
+                >↺</button>
+              </div>
+              <!-- ：object_info 参数行也走注册表 —— 与画布、CapabilityPanel 同一套控件，
+                   原来这条链里 number 还写了两遍（后一遍永远走不到），正是"多版本"的形状。 -->
+              <component
+                :is="controlOfWidget(inp.widget)!"
+                v-if="controlOfWidget(inp.widget)"
+                v-bind="propsOfWidget(inp.name, inp.widget)"
+                @update:model-value="(v: unknown) => setWidgetVal(inp.name, v)"
+              />
+            </div>
+          </template>
+        </div>
+        <!-- 总线那几颗圆点在**标题栏**那一处（见 rsp-header），这里不再挂第二份：
+             用户 2026-11-03 实拍「扇形菜单会遮挡住，导致看不清」⇒ 从栏底搬到顶部。 -->
+        <!-- 空态两句话（ComfyUI 的 inputsNone / noneSearchDesc 同款措辞）:
+             搜过没命中 与 这一颗真没有输入，下一步动作相反，不许混成一句。
+             ⚠ 这一支**独立成 v-if**，不进上面那条 v-else 链: CapabilityPanel 内部按
+             searchQuery 把字段全过滤掉时它的 v-if 仍为真（预览互斥判据管不到搜索），
+             挂在链上就永远走不到这句「没有符合搜索条件的参数」。
+             ⚠ 有「节点内容」预览时**绝不出现** —— 预览就在它上面显示着，
+             那时候说「无可配置参数」是界面说反话（2026-10-16 用户实拍点名的那句）。 -->
+        <div v-if="panelMode === 'node' && selectedSingleNode && !previewNode && !hasParamSection" class="rsp-empty">
+          {{ searchQuery ? '没有符合搜索条件的参数' : '无输入' }}
+        </div>
+        <div v-else-if="panelMode !== 'node' && !selectedBlock" class="rsp-empty">未选中任何板块</div>
+        </template>
+      </template>
+
+      <!-- 信息 -->
+      <div v-if="activeTab === 'info'" class="rsp-info">
+        <div class="rsp-section-title">{{ panelMode === 'node' ? '节点信息' : '板块信息' }}</div>
+        <template v-if="panelMode === 'node' && selectedSingleNode">
+          <table class="rsp-info-table">
+            <tbody>
+              <tr><td class="rsp-info-key">类型</td><td class="rsp-info-val">{{ selectedSingleNode.type }}</td></tr>
+              <tr><td class="rsp-info-key">ID</td><td class="rsp-info-val">{{ selectedSingleNode.id }}</td></tr>
+              <tr><td class="rsp-info-key">分类</td><td class="rsp-info-val">{{ nodeDefs?.[selectedSingleNode.type as string]?.category || '—' }}</td></tr>
+              <tr><td class="rsp-info-key">位置</td><td class="rsp-info-val">({{ Math.round(selectedSingleNode.position?.x ?? 0) }}, {{ Math.round(selectedSingleNode.position?.y ?? 0) }})</td></tr>
+            </tbody>
+          </table>
+          <!-- 子图概览（2026-10-29 用户裁定「补全右侧属性栏的信息」）：容器节点在此多一段 ——
+               种类（实例子图 / 蓝图引用）、内部节点数、接口清单（连入/连出各叫什么名），
+               以及一颗「进入子图」（与画布双击/右键同一条路：subgraphEnterDetail 一处判）。 -->
+          <template v-if="subgraphOverview">
+            <div class="rsp-section-title rsp-section-title--sub">子图概览</div>
+            <table class="rsp-info-table">
+              <tbody>
+                <tr><td class="rsp-info-key">名称</td><td class="rsp-info-val">{{ subgraphOverview.name || '—' }}</td></tr>
+                <tr><td class="rsp-info-key">种类</td><td class="rsp-info-val">{{ subgraphOverview.isRef ? '蓝图引用' : '实例子图' }}</td></tr>
+                <tr><td class="rsp-info-key">内部节点</td><td class="rsp-info-val">{{ subgraphOverview.nodeCount }}</td></tr>
+              </tbody>
+            </table>
+            <template v-if="subgraphOverview.inNames.length">
+              <div class="rsp-io-row" v-for="(nm, i) in subgraphOverview.inNames" :key="'sgi-' + i">
+                <span class="rsp-io-name">{{ nm }}</span>
+                <span class="rsp-io-type">连入</span>
+              </div>
+            </template>
+            <template v-if="subgraphOverview.outNames.length">
+              <div class="rsp-io-row" v-for="(nm, i) in subgraphOverview.outNames" :key="'sgo-' + i">
+                <span class="rsp-io-name">{{ nm }}</span>
+                <span class="rsp-io-type">连出</span>
+              </div>
+            </template>
+            <button
+              type="button"
+              class="rsp-subgraph-enter"
+              @click="enterSubgraphFromPanel"
+            >进入子图 ↘</button>
+          </template>
+          <!-- 说明（ComfyUI 信息页 = NodeHelpContent，我们这颗问号的同一份文案走共享映射内联展开） -->
+          <template v-if="infoHelpText">
+            <div class="rsp-section-title rsp-section-title--sub">说明</div>
+            <MdText :blocks="parseMd(infoHelpText)" cls="rsp-help" />
+          </template>
+          <!-- 输入/输出简表（能力包 canvas.ports/widgets 与 object_info 两处形状都认） -->
+          <template v-if="infoIo.inputs.length">
+            <div class="rsp-section-title rsp-section-title--sub">输入</div>
+            <div v-for="io in infoIo.inputs" :key="'i-' + io.name" class="rsp-io-row">
+              <span class="rsp-io-name">{{ io.name }}</span>
+              <span class="rsp-io-type">{{ io.type }}</span>
+            </div>
+          </template>
+          <template v-if="infoIo.outputs.length">
+            <div class="rsp-section-title rsp-section-title--sub">输出</div>
+            <div v-for="io in infoIo.outputs" :key="'o-' + io.name" class="rsp-io-row">
+              <span class="rsp-io-name">{{ io.name }}</span>
+              <span class="rsp-io-type">{{ io.type }}</span>
+            </div>
+          </template>
+        </template>
+        <template v-else-if="panelMode !== 'node' && selectedBlock">
+          <table class="rsp-info-table">
+            <tbody>
+              <tr><td class="rsp-info-key">类型</td><td class="rsp-info-val">{{ (selectedBlock as any).blockType || '—' }}</td></tr>
+              <tr><td class="rsp-info-key">ID</td><td class="rsp-info-val">{{ (selectedBlock as any).id }}</td></tr>
+              <tr><td class="rsp-info-key">标题</td><td class="rsp-info-val">{{ (selectedBlock as any).title || '—' }}</td></tr>
+            </tbody>
+          </table>
+        </template>
+      </div>
+
+      <!-- 节点列表 -->
+      <div v-if="activeTab === 'nodes'" class="rsp-nodes">
+        <div class="rsp-section-title">画布节点 ({{ nodes.length }})</div>
+        <div v-if="nodes.length === 0" class="rsp-empty">画布为空</div>
+        <div
+          v-for="n in nodes"
+          :key="n.id"
+          class="rsp-node-item"
+          :class="{ 'rsp-node-item--selected': n.selected }"
+        >
+          <span class="rsp-node-type">{{ n.type }}</span>
+          <span class="rsp-node-id">#{{ String(n.id).slice(-6) }}</span>
+        </div>
+      </div>
+
+      <!-- 设置（2026-10-16: 从抬头动作位升级为真 tab; 旧的「画布设置」假控件整块退役——
+           真设置在 SettingsModal，这里只放**这一颗节点**的真设置: 颜色 + 忽略） -->
+      <div v-if="activeTab === 'settings' && panelMode === 'node' && selectedSingleNode" class="rsp-settings">
+        <div class="rsp-section-title">节点设置</div>
+        <div class="rsp-setting-block">
+          <div class="rsp-setting-label">节点颜色</div>
+          <div class="rsp-swatches">
+            <button
+              v-for="c in DEFAULT_COLORS"
+              :key="c"
+              type="button"
+              class="rsp-swatch"
+              :class="{ 'is-on': nodeColor.toLowerCase() === c }"
+              :style="{ background: c }"
+              :title="c"
+              :aria-label="`节点颜色 ${c}`"
+              @click="pickColor(c)"
+            ></button>
+            <button
+              type="button"
+              class="rsp-swatch rsp-swatch--reset"
+              title="恢复类型默认色"
+              aria-label="恢复类型默认色"
+              @click="resetColor"
+            >↺</button>
+          </div>
+        </div>
+        <div class="rsp-setting-block">
+          <!-- 双层颜色菜单第二排（2026-10-29 用户裁定「另一排调整个节点的颜色」）：
+               与画布浮窗那颗「节点」排同一写口（update-node-bg → data.bgColor），null = 清色 -->
+          <div class="rsp-setting-label">节点整体颜色</div>
+          <div class="rsp-swatches">
+            <button
+              v-for="c in DEFAULT_COLORS"
+              :key="'bg-' + c"
+              type="button"
+              class="rsp-swatch"
+              :class="{ 'is-on': nodeBgColor.toLowerCase() === c }"
+              :style="{ background: c }"
+              :title="c"
+              :aria-label="`节点整体颜色 ${c}`"
+              @click="pickBgColor(c)"
+            ></button>
+            <button
+              type="button"
+              class="rsp-swatch rsp-swatch--reset"
+              title="恢复默认底色"
+              aria-label="恢复默认底色"
+              @click="resetBgColor"
+            >↺</button>
+          </div>
+        </div>
+        <div class="rsp-setting-block">
+          <div class="rsp-setting-row">
+            <label class="rsp-setting-label">忽略此节点</label>
+            <ToggleControl
+              :model-value="bypassOn"
+              @update:model-value="(v: string) => selectedSingleNode && emit('toggle-node-bypass', selectedSingleNode.id, v === 'true')"
+            />
+          </div>
+          <div class="rsp-setting-hint">忽略后运行会跳过这一颗 —— 与画布浮窗那颗同一写口</div>
+        </div>
+      </div>
+      </template>
+      </div>
+    </BoardShell>
+  </SidePanel>
+</template>
+
+<style scoped>
+/* 外壳（表面 / 头 / 页签 / 正文滚动）归 BoardShell，宽度与把手归 SidePanel ——
+   这一栏不再自画容器与拖拽条。留在这里的只有本栏独有的那几格。 */
+.rsp-title-input { width: 100%; min-width: 140px; font: var(--an-font-input); padding: 2px 6px; border: 1px solid var(--an-border); border-radius: 6px; background: var(--an-input); color: var(--an-card-foreground); }
+.rsp-header-action { font: var(--an-font-caption); min-height: var(--azb-ctl-h); padding: 2px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--an-muted-foreground); cursor: pointer; }
+.rsp-tab { display: inline-flex; align-items: center; height: var(--azb-tab-h); padding: 0 10px; }
+.rsp-header-action--active { border-color: var(--an-border); color: var(--an-card-foreground); }
+/* 2026-10-21 用户裁定（「右侧菜单栏也一样是满的；满了还超出才显示滑条」）：
+   这一栏改成纵向 flex —— 下面「节点内容」才能吃掉剩余高度，而不是被一个固定上限截断。
+   内衬与滚动归壳的正文（.azb__body），这里不再写第二份，否则是双倍缩进 + 两根滚动条。 */
+.rsp-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.rsp-section-title { font: var(--an-font-caption); font-weight: 600; color: var(--an-muted-foreground, #8e8e93); margin-bottom: 8px; }
+.rsp-section-title--sub { margin-top: 12px; }
+.rsp-empty { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); padding: 12px 0; text-align: center; }
+.rsp-params { display: flex; flex-direction: column; gap: 8px; }
+/* 节点内容预览 (2026-10-01): 盒子只负责定高 + 描边, 内部布局/滚动全归 NodeContent 自己
+   （与 DockNodePanel 同一分工）。定高而非 flex:1 —— 面板还要往下排可编辑字段,
+   预览跟着面板高度长会把字段挤出视口。 */
+.rsp-nodeview { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin-bottom: 12px; }
+.rsp-nodeview__box {
+  /* ④（用户「上面的那个是对的，但是被框住了，导致看到的内容不全」）：
+     原来 height:360px + overflow:hidden 是**定高裁切** —— 内容比 360 高就被静默切掉，
+     既不滚动也不说「下面还有」，用户只能读到看得见的部分（§1.6：看不见比无限长更糟，
+     而这条既看不见又没说）。改成：短内容按内容收（不再顶出一个空框），
+     长内容到顶后内部滚动（可达）。
+     2026-10-16 用户实拍裁定：预览**不包框** —— ComfyUI 的内容直接平铺在面板里，
+     外面那一圈描边 + 圆角 + 底色全部去掉（留了就是「框进去」的形状）。 */
+  /* 铺满剩余高度（min-height 保底，免得下面「输入」那节把预览挤没），内容超出才内部滚。
+     旧的 max-height: min(56vh, 520px) 与节点无关 —— 面板更高时下面空着、内容仍被截。 */
+  flex: 1 1 auto;
+  min-height: 160px;
+  max-height: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+/* 参数行 = ComfyUI 那一档形状（用户 2026-10-07：「我们右侧属性栏对齐 comfyUI」，
+   并订正范围是**整条栏**不是单个框）。原来这里是「标签在左、控件 140px 挤在右」，
+   于是长参数名被省略号吃掉、下拉与文本框只有 140px 宽 —— 图1 里那个 text 框又窄又矮就是它。
+   ComfyUI 的是**标签独占一行、控件满宽在标签下方**：现在同一形状。 */
+.rsp-param-row { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+/* 标签行: 名字 + ↺ 重置钮左右分任（2026-10-16 ComfyUI WidgetActions 的 resetToDefault） */
+.rsp-param-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.rsp-param-label { font: var(--an-font-caption); color: var(--an-card-foreground, #f5f5f7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ：`.rsp-control*` 那套盒子整块退役 —— 参数行改吃注册表控件（`.alpha-widget*` / `.an-*`
+   皮肤一处画盒子），这栏只保留行版面。留着旧规则就是第二份可漂移的长相。 */
+/* ─── 2026-10-16 ComfyUI 化新增一组 ─────────────────────────────── */
+/* 搜索行已搬进壳的 strip 并吃共享 .azb__searchrow（与左栏同一行同一内衬）；
+   这里只留行与正文的间距。旧版 .rsp-search 把私有盒子套在 AnSearch 根上（盒套盒），
+   与左栏长两种样子 —— 形状归 widget 皮肤唯一一份，已整段撤掉。 */
+.rsp-search-row { margin-bottom: 6px; }
+/* 分组头: 折叠chevron + 组名 + 组级动作（↻ 重置全部）。无边框流式排布——
+   边框交给「节点内容」盒子和参数控件自己，头再套一层框就是第三重边框。 */
+.rsp-section-head { display: flex; align-items: center; gap: 6px; padding: 4px 2px; cursor: pointer; user-select: none; }
+.rsp-section-label { font: var(--an-font-caption); font-weight: 600; color: var(--an-muted-foreground, #8e8e93); flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rsp-section-chevron { color: var(--an-muted-foreground, #8e8e93); transition: transform 0.15s ease; flex: 0 0 auto; }
+.rsp-section-chevron.is-collapsed { transform: rotate(-90deg); }
+/* 小图标钮（↻ 组级重置 / ↺ 行级重置）—— 与 cap-panel__reset 同一档尺寸语气 */
+.rsp-iconbtn {
+  flex: 0 0 auto; width: 22px; height: 22px; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  font: var(--an-font-caption); line-height: 1; color: var(--an-muted-foreground, #8e8e93);
+  background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer;
+}
+.rsp-iconbtn:hover { color: var(--an-card-foreground, #f5f5f7); border-color: var(--an-border); }
+.rsp-iconbtn--sm { width: 20px; height: 20px; }
+/* 多选列表 + 一句实话 */
+.rsp-multisel { display: flex; flex-direction: column; gap: 4px; }
+.rsp-hint { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); padding: 8px 0; }
+/* 设置页: 色板 6×2 网格（ComfyUI SetNodeColor 同款预设思路，色板共读 lib/node-groups） */
+.rsp-settings { display: flex; flex-direction: column; gap: 8px; }
+.rsp-setting-block { margin-bottom: 12px; }
+.rsp-setting-label { font: var(--an-font-caption); color: var(--an-card-foreground, #f5f5f7); margin-bottom: 6px; }
+.rsp-setting-row { display: flex; align-items: center; justify-content: space-between; }
+.rsp-setting-hint { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); margin-top: 6px; }
+.rsp-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.rsp-swatch {
+  width: 100%; height: 22px; padding: 0; cursor: pointer;
+  border: 1px solid var(--an-border); border-radius: 6px;
+}
+.rsp-swatch.is-on { outline: 2px solid var(--an-primary, #2d9089); outline-offset: 1px; }
+.rsp-swatch--reset {
+  background: transparent; color: var(--an-muted-foreground, #8e8e93);
+  display: flex; align-items: center; justify-content: center; font: var(--an-font-caption);
+}
+.rsp-swatch--reset:hover { color: var(--an-card-foreground, #f5f5f7); }
+/* 子图概览那颗「进入子图」（2026-10-29 用户裁定「补全右侧属性栏的信息」）：
+   与画布上那颗蓝图色进入条同一语言（蓝图实色淡底），面板内独立一颗。
+   2026-10-29 二次同改：换成三枚实色档，不再 color-mix 半透明。 */
+.rsp-subgraph-enter {
+  appearance: none; display: block; width: 100%;
+  margin-top: var(--an-space-2, .5rem);
+  padding: 6px var(--an-space-2, .5rem);
+  border: 1px solid var(--an-type-blueprint-line);
+  border-radius: var(--an-radius-md);
+  background: var(--an-type-blueprint-soft);
+  color: var(--an-type-blueprint-ink);
+  font: var(--an-font-caption); font-weight: 600;
+  cursor: pointer;
+}
+.rsp-subgraph-enter:hover {
+  background: var(--an-type-blueprint-line);
+  color: var(--an-primary-foreground);
+}
+/* 信息页: 输入/输出简表 */
+.rsp-io-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: var(--an-font-caption); padding: 2px 0; }
+.rsp-io-name { color: var(--an-card-foreground, #f5f5f7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rsp-io-type { color: var(--an-muted-foreground, #8e8e93); flex: 0 0 auto; }
+/* 信息页说明: md-lite 共享映射的 rsp-help 皮肤（与 alpha-help 浮层同结构不同前缀） */
+.rsp-help { display: flex; flex-direction: column; gap: 6px; font: var(--an-font-caption); color: var(--an-card-foreground, #f5f5f7); }
+.rsp-help__h { font-weight: 600; }
+.rsp-help__h--2 { margin-top: 2px; }
+.rsp-help__p { margin: 0; }
+.rsp-help__list { display: flex; flex-direction: column; gap: 2px; }
+.rsp-help__li { display: flex; gap: 6px; }
+.rsp-help__bullet { color: var(--an-muted-foreground, #8e8e93); flex: 0 0 auto; }
+.rsp-help code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--an-input, #232325); border-radius: 4px; padding: 0 4px; }
+.rsp-info-table { width: 100%; border-collapse: collapse; font: var(--an-font-caption); }
+.rsp-info-key { color: var(--an-muted-foreground, #8e8e93); padding: 4px 8px 4px 0; }
+.rsp-info-val { color: var(--an-card-foreground, #f5f5f7); }
+.rsp-node-item { display: flex; gap: 8px; font: var(--an-font-caption); padding: 4px 8px; border-radius: 6px; }
+.rsp-node-item--selected { background: var(--content-hover-bg, rgba(255, 255, 255, 0.08)); }
+.rsp-node-type { color: var(--an-card-foreground, #f5f5f7); }
+.rsp-node-id { color: var(--an-muted-foreground, #8e8e93); }
+.rsp-panels { display: flex; flex-direction: column; gap: 8px; }
+.rsp-panel-card { border: 1px solid var(--an-border); border-radius: 8px; padding: 8px; }
+.rsp-panel-card--active { border-color: var(--an-border); }
+.rsp-panel-card__empty { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); }
+</style>

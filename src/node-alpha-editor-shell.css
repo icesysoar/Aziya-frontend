@@ -1,0 +1,892 @@
+/* alpha-editor-shell.css
+ * ============================================================================
+ * OpenAziya 设计规范 Token 覆盖层 (对齐 .design_projects 规范包)
+ * 作用域: .node-editor-shell —— 仅作用于节点编辑器, 不影响应用其余部分
+ * 设计语言: 黑底白字 (Apple-like) + 项目主色 #2d9089
+ * 类型色板: data #4a8ac9 / param #34c759 / python #ff9500 / blueprint #2d9089
+ *          text #af52de / code #5856d6 / chat #e85d75 / log #a8845c / chart #5ac8fa
+ * 节点尺寸: width 250px / header 38px / row 34px / footer 30px / widget 28px / port 10px
+ * ============================================================================
+ */
+/* @spec-version: 1 — 这一层的破坏性改动要升号；号的本体在 src/scripts/token-coverage.ts 的 SPEC_LEDGER（两边不一致即红） */
+
+.node-editor-shell {
+    /* ── R4.1: 对齐 IcesyAgent bolt-dark 基础 token（通用表面引用这些别名） ── */
+    --bg: #0a0a0b;
+    --bg-card: #111114;
+    --accent: #4f8cf7;
+    --border: rgba(255, 255, 255, 0.07);
+
+    /* ── ui-35/51: assistant 人格节点 token (对齐 assistant-node.html 设计稿) ── */
+    --an-assistant-accent: #2d9089;
+    /* 小地图绕过态紫 —— 抄 ComfyUI minimapCanvasRenderer.ts 的 BYPASS_COLOR（#6a246a），
+       与主色/错误红/成功绿拉开色相，缩略图上一眼分得清「这一颗被绕过」。 */
+    --an-minimap-bypass: #6a246a;
+    --an-assistant-accent-2: #38bdf8;
+    --an-assistant-accent-3: #0f766e;
+    --an-assistant-tint: rgba(45, 144, 137, 0.12);
+    --an-assistant-gradient: linear-gradient(135deg, #2d9089 0%, #38bdf8 50%, #0f766e 100%);
+    --an-assistant-gradient-soft: linear-gradient(135deg, rgba(45, 144, 137, 0.12) 0%, rgba(56, 189, 248, 0.08) 50%, rgba(15, 118, 110, 0.10) 100%);
+    --an-type-persona: #0ea5a0;
+    --an-type-persona-tint: rgba(14, 165, 160, 0.4);
+
+    /* ── 基础表面 (对齐 interface-layout.html 暗色 token) ── */
+    --bg-color: #111113;
+    --base-background: #111113;
+    --comfy-menu-bg: #18181a;
+    --comfy-menu-secondary-bg: #1f1f21;
+    --comfy-input-bg: #232325;
+    --comfy-input: #f5f5f7;
+    --input-text: #f5f5f7;
+    --input-bg: #232325;
+    --descrip-text: #8e8e93;
+    --drag-text: #f5f5f7;
+    --error-text: var(--danger-bright);
+
+    /* 边框 / 分隔 */
+    --border-color: rgba(255, 255, 255, 0.10);
+    --border-default: rgba(255, 255, 255, 0.10);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+
+    /* 主色 (项目主色) → 唯一真相源在全局 :root 的 --an-primary-* */
+    --primary-bg: #2d9089;
+    --primary-fg: #ffffff;
+    --primary-hover-bg: #36a89f;
+    --primary-hover-fg: #ffffff;
+
+    /* 内容区 */
+    --content-bg: rgba(255, 255, 255, 0.06);
+    --content-fg: #f5f5f7;
+    --content-hover-bg: rgba(255, 255, 255, 0.10);
+    --content-hover-fg: #ffffff;
+
+
+    /* 文本 (ui-06 V7: 唯一真相源 = --an-card-foreground / --an-muted-foreground) */
+    --text-muted: #8e8e93;
+
+    --muted-foreground: #8e8e93;
+    --base-foreground: var(--an-card-foreground, #f5f5f7);
+
+    /* 选中 / 悬浮表面 */
+    --interface-panel-selected-surface: rgba(45, 144, 137, 0.16);
+    --interface-panel-hover-surface: rgba(255, 255, 255, 0.06);
+
+    /* 类型色 (对齐 type-encoding.html) */
+    --an-type-data: #4a8ac9;
+    --an-type-param: #34c759;
+    --an-type-python: #ff9500;
+    /* 蓝天图：主色 #2d9089 的同色相明度分档（暗底更亮），实色、不用 alpha。 */
+    --an-type-blueprint: #3aa79f;
+    --an-type-text: #af52de;
+    --an-type-code: #5856d6;
+    --an-type-chat: #e85d75;
+    --an-type-log: #a8845c;
+    --an-type-chart: #5ac8fa;
+
+    /* 连线色 = 本应用主色青绿（--an-primary #2d9089 = logo 色）。
+       用户 2026-11-18 裁定：「所有连接线统一成我们的主色（logo 的青色），不要用蓝色」——
+       Houdini 的 GraphWire（暗 #5F91CC / 亮 #00428F）是蓝，我们跟品牌不跟它。
+       线**统一色不分数据类型**（一眼看出拓扑，颜色不吵）。houdini-edge.ts 消费。 */
+    --an-wire: #2d9089;
+    /* 端口类型色 (ui-10: port-types.js PORT_TYPES 消费, 随主题换肤) */
+    --an-type-datatype-expression: #5AC8FA;
+    --an-type-datatype-settings: #5AC8FA;
+    --an-type-datatype-simid: #FF9F0A;
+    --an-type-datatype-alphaid: #FF9F0A;
+    --an-type-datatype-alphadetail: #5AC8FA;
+    --an-type-datatype-simresult: #5AC8FA;
+    --an-type-datatype-bool: #BF5AF2;
+    --an-type-datatype-json: #98989F;
+    --an-type-datatype-api_get: #5AC8FA;
+    --an-type-datatype-api_post: #5AC8FA;
+    --an-type-datatype-api_patch: #5AC8FA;
+    --an-type-datatype-api_delete: #5AC8FA;
+    --an-type-datatype-api_options: #5AC8FA;
+    --an-type-datatype-data: #98989F;
+    --an-type-datatype-string: #98989F;
+    --an-type-datatype-unknown: #9E9E9E;
+    /* MS-12 小说域端口色（暗档；nv.* 节点族消费, 与各节点主色同族） */
+    --an-type-datatype-novelplan: #5AC8FA;
+    --an-type-datatype-noveldraft: #5AC8FA;
+    --an-type-datatype-novelreport: #BF5AF2;
+    --an-type-datatype-novelfinal: #5AC8FA;
+    --an-type-datatype-novelstate: #5AC8FA;
+    --an-type-datatype-styleref: #FF9F0A;
+    /* nodes-06-1: ComfyUI 七类媒体端口色（暗档；comfyui-port-types.ts 消费 var(--token)） */
+    --an-type-datatype-model: #FF9F0A;
+    --an-type-datatype-clip: #FF9F0A;
+    --an-type-datatype-vae: #FF9F0A;
+    --an-type-datatype-latent: #5AC8FA;
+    --an-type-datatype-image: #5AC8FA;
+    --an-type-datatype-conditioning: #5AC8FA;
+    --an-type-datatype-mask: #5AC8FA;
+    /* 采样链三类型（2026-10-01 sampler 拆分；暗档） */
+    --an-type-datatype-noise: #5AC8FA;
+    --an-type-datatype-sampler: #5AC8FA;
+    --an-type-datatype-sigmas: #5AC8FA;
+    /* 音视频两类型（2026-10-01 多参链 VAEDecodeAudio/CreateVideo；暗档） */
+    --an-type-datatype-audio: #5AC8FA;
+    --an-type-datatype-video: #5AC8FA;
+    /* 提示词 LLM 本地链（2026-10-01 QwenTE 装载器 QWENLLAMA；暗档） */
+    --an-type-datatype-qwenllama: #FF9F0A;
+    /* TE-Speed VOSR2 放大那一段（2026-10-10 补参照物第五组的三颗；暗档；变量名 = 类型名原样小写，见 R10） */
+    --an-type-datatype-te_speed_vosr2_model: #FF9F0A;
+    --an-type-datatype-te_speed_vosr2_settings: #FF9F0A;
+    /* MS-12 小说域端口色（暗档；nv.* 节点族消费, 与各节点主色同族） */
+    --an-type-datatype-novelplan: #5AC8FA;
+    --an-type-datatype-noveldraft: #5AC8FA;
+    --an-type-datatype-novelreport: #BF5AF2;
+    --an-type-datatype-novelfinal: #5AC8FA;
+    --an-type-datatype-novelstate: #5AC8FA;
+    --an-type-datatype-styleref: #FF9F0A;
+    /* MS-11 nodes-68: 验证域端口色（暗档；verify.* 节点族消费, 与验证 tab 主色 #ff9f0a 同族） */
+    --an-type-datatype-verifyevidence: #5AC8FA;
+    --an-type-datatype-gateverdict: #BF5AF2;
+    --an-type-datatype-trustscore: #BF5AF2;
+    --an-type-datatype-verifyreport: #5AC8FA;
+    /* MS-12 小说域端口色（暗档；nv.* 节点族消费, 与各节点主色同族） */
+    --an-type-datatype-novelplan: #5AC8FA;
+    --an-type-datatype-noveldraft: #5AC8FA;
+    --an-type-datatype-novelreport: #BF5AF2;
+    --an-type-datatype-novelfinal: #5AC8FA;
+    --an-type-datatype-novelstate: #5AC8FA;
+    --an-type-datatype-styleref: #FF9F0A;
+    /* MS-10 nodes-70: 知识域端口色（暗档；kb.* 节点族消费, 与知识域主色 #00B894 同族分档） */
+    --an-type-datatype-kbdoc: #5AC8FA;
+    --an-type-datatype-kbfragment: #5AC8FA;
+    --an-type-datatype-kbscored: #BF5AF2;
+    --an-type-datatype-kbcard: #5AC8FA;
+    --an-type-datatype-kbquery: #5AC8FA;
+    --an-type-datatype-kbdocref: #FF9F0A;
+    --an-type-datatype-kbhits: #5AC8FA;
+    /* MS-12 小说域端口色（暗档；nv.* 节点族消费, 与各节点主色同族） */
+    --an-type-datatype-novelplan: #5AC8FA;
+    --an-type-datatype-noveldraft: #5AC8FA;
+    --an-type-datatype-novelreport: #BF5AF2;
+    --an-type-datatype-novelfinal: #5AC8FA;
+    --an-type-datatype-novelstate: #5AC8FA;
+    --an-type-datatype-styleref: #FF9F0A;
+    --an-type-fallback: #f87171;
+
+    /* 节点尺寸 (对齐 expanded-form.html) */
+    --an-node-width: 250px;   /* ui-52: 遗留「统一宽」参考值（外壳已改为内容撑开，仅作兼容保留） */
+    --an-node-min-w: 200px;   /* ui-52 V1: 外壳宽度下限（保可读） */
+    --an-node-max-w: 720px;   /* ui-52 V1: 外壳宽度上限（防超宽内容把外壳拉到失控） */
+    --an-node-header-h: 38px;
+    --an-node-row-h: 34px;
+    --an-node-footer-h: 30px;
+    --an-widget-h: 28px;
+    --an-port-size: 10px;
+
+    /* 节点库/属性面板表面 */
+    --an-card: #18181a;
+    --an-card-foreground: #f5f5f7;
+    --an-muted-foreground: #8e8e93;   /* ui-06 V7: 壳内作用域 an-* muted 真相源 */
+    --an-input: #232325;
+    --an-input-border: rgba(255, 255, 255, 0.12);
+    --an-border: rgba(255, 255, 255, 0.10);
+    --an-divider: rgba(255, 255, 255, 0.06);
+    --an-muted: #8e8e93;
+
+    color: var(--an-card-foreground);
+    background: var(--bg-color);
+}
+
+/* ── ui-10 V4: 浅色主题下端口/节点类型色浅色化, 端口圆点随主题即时换肤 ──
+ * 上头 `.node-editor-shell { }` 的 --an-type-* / --an-type-datatype-* 是暗色默认值。
+ * 此处以更高特异性的主题选择器覆盖亮色调。
+ * 选择器特异性 (0,2,0)+(.node-editor-shell)=0,3,0 > .node-editor-shell 0,1,0。
+ * 亮调 id 清单 = theme.ts dark:false 真相源, 与 styles/alpha-design-tokens.css 浅色块
+ * 一一对应 (ui-43 同口径; nodes-66 补齐: 原只列 light/paper, warm-paper 等 9 套亮调
+ * 在壳内回落暗值 → 应用态 dock 明暗混排)。新增亮调皮肤需两处同步追加。 */
+.light-theme .node-editor-shell,
+:root[data-theme="light"] .node-editor-shell,
+.paper-theme .node-editor-shell,
+:root[data-theme="paper"] .node-editor-shell,
+:root[data-theme="warm-paper"] .node-editor-shell,
+:root[data-theme="new-warm-paper"] .node-editor-shell,
+:root[data-theme="high-contrast"] .node-editor-shell,
+:root[data-theme="grass-aroma"] .node-editor-shell,
+:root[data-theme="contemplation"] .node-editor-shell,
+:root[data-theme="absolutely"] .node-editor-shell,
+:root[data-theme="delve"] .node-editor-shell,
+:root[data-theme="deep-think"] .node-editor-shell,
+:root[data-theme="coral"] .node-editor-shell {
+    --an-type-data: #3672b8;
+    --an-type-param: #24954c;
+    --an-type-python: #d97b00;
+    --an-type-blueprint: #1c6a65;
+    --an-type-text: #7b46c9;
+    --an-type-code: #5047d8;
+    --an-type-chat: #d84f68;
+    --an-type-log: #9a7950;
+    --an-type-chart: #3f9fd6;
+
+    --an-type-datatype-expression: #0D47A1;
+    --an-type-datatype-settings: #0D47A1;
+    --an-type-datatype-simid: #8D6E63;
+    --an-type-datatype-alphaid: #8D6E63;
+    --an-type-datatype-alphadetail: var(--danger-deep);
+    --an-type-datatype-simresult: #0D47A1;
+    --an-type-datatype-bool: #37474F;
+    --an-type-datatype-json: #4CAF50;
+    --an-type-datatype-api_get: #0D47A1;
+    --an-type-datatype-api_post: #0D47A1;
+    --an-type-datatype-api_patch: #0D47A1;
+    --an-type-datatype-api_delete: var(--danger-deep);
+    --an-type-datatype-api_options: #0D47A1;
+    --an-type-datatype-data: #4CAF50;
+    --an-type-datatype-string: #4CAF50;
+    --an-type-datatype-unknown: #6e6e6e;
+    /* 连线色 = 主色青绿（与暗档同色，= logo 色），统一色不分类型。 */
+    --an-wire: #2d9089;
+    /* MS-12 小说域端口色（浅档；nv.* 节点族消费, 与各节点主色同族） */
+    --an-type-datatype-novelplan: #0D47A1;
+    --an-type-datatype-noveldraft: #0D47A1;
+    --an-type-datatype-novelreport: #37474F;
+    --an-type-datatype-novelfinal: #0D47A1;
+    --an-type-datatype-novelstate: #0D47A1;
+    --an-type-datatype-styleref: #8D6E63;
+    /* nodes-06-1: ComfyUI 七类媒体端口色（亮档；同色相取 Material 700/800 深档保浅底对比度） */
+    --an-type-datatype-model: #8D6E63;
+    --an-type-datatype-clip: #8D6E63;
+    --an-type-datatype-vae: #8D6E63;
+    --an-type-datatype-latent: #0D47A1;
+    --an-type-datatype-image: #0D47A1;
+    --an-type-datatype-conditioning: #0D47A1;
+    --an-type-datatype-mask: #0D47A1;
+    /* 采样链三类型（2026-10-01 sampler 拆分；亮档） */
+    --an-type-datatype-noise: #0D47A1;
+    --an-type-datatype-sampler: #0D47A1;
+    --an-type-datatype-sigmas: #0D47A1;
+    /* 音视频两类型（2026-10-01 多参链 VAEDecodeAudio/CreateVideo；亮档） */
+    --an-type-datatype-audio: #0D47A1;
+    --an-type-datatype-video: #0D47A1;
+    /* 提示词 LLM 本地链（2026-10-01 QwenTE 装载器 QWENLLAMA；亮档） */
+    --an-type-datatype-qwenllama: #8D6E63;
+    /* TE-Speed VOSR2 放大那一段（2026-10-10 补参照物第五组的三颗；亮档）。
+       变量名口径 = 端口类型名**原样小写**（下划线保留）—— R10 那条对账按 `type.toLowerCase()` 认，
+       省掉下划线会被判成「类型缺色 + token 成孤儿」两条一起红。 */
+    --an-type-datatype-te_speed_vosr2_model: #8D6E63;
+    --an-type-datatype-te_speed_vosr2_settings: #8D6E63;
+    /* MS-12 小说域端口色（浅档；nv.* 节点族消费, 与各节点主色同族） */
+    --an-type-datatype-novelplan: #0D47A1;
+    --an-type-datatype-noveldraft: #0D47A1;
+    --an-type-datatype-novelreport: #37474F;
+    --an-type-datatype-novelfinal: #0D47A1;
+    --an-type-datatype-novelstate: #0D47A1;
+    --an-type-datatype-styleref: #8D6E63;
+    /* MS-11 nodes-68: 验证域端口色（亮档；同色相取深档保浅底对比度） */
+    --an-type-datatype-verifyevidence: #0D47A1;
+    --an-type-datatype-gateverdict: #37474F;
+    --an-type-datatype-trustscore: #37474F;
+    --an-type-datatype-verifyreport: #0D47A1;
+    /* MS-12 小说域端口色（浅档；nv.* 节点族消费, 与各节点主色同族） */
+    --an-type-datatype-novelplan: #0D47A1;
+    --an-type-datatype-noveldraft: #0D47A1;
+    --an-type-datatype-novelreport: #37474F;
+    --an-type-datatype-novelfinal: #0D47A1;
+    --an-type-datatype-novelstate: #0D47A1;
+    --an-type-datatype-styleref: #8D6E63;
+    /* MS-10 nodes-70: 知识域端口色（亮档；同色相取深档保浅底对比度） */
+    --an-type-datatype-kbdoc: #0D47A1;
+    --an-type-datatype-kbfragment: #0D47A1;
+    --an-type-datatype-kbscored: #37474F;
+    --an-type-datatype-kbcard: #0D47A1;
+    --an-type-datatype-kbquery: #0D47A1;
+    --an-type-datatype-kbdocref: #8D6E63;
+    --an-type-datatype-kbhits: #0D47A1;
+    /* MS-12 小说域端口色（浅档；nv.* 节点族消费, 与各节点主色同族） */
+    --an-type-datatype-novelplan: #0D47A1;
+    --an-type-datatype-noveldraft: #0D47A1;
+    --an-type-datatype-novelreport: #37474F;
+    --an-type-datatype-novelfinal: #0D47A1;
+    --an-type-datatype-novelstate: #0D47A1;
+    --an-type-datatype-styleref: #8D6E63;
+    --an-type-fallback: #d84a36;
+
+    /* ── ui-10 V5: 表面 token 浅色映射（对齐 alpha-theme.css light/paper 块 P18-A 值）──
+     * 上层 .node-editor-shell 的 --an-card/--an-header/--an-border/--an-input/--an-muted 等
+     * 均为暗色字面量, 会遮蔽 :root[data-theme] 的浅色映射 —— 壳层(顶栏/标签栏/日志/上下文
+     * 面板)消费 var(--an-*) 后必须在同作用域补浅色覆盖, 否则切浅色主题仍取暗色。
+     * 此处沿用 V4 同款高特异性选择器 (0,3,0 > 0,1,0), light/paper 两态同值。 */
+    --bg: #f2f2f7;
+    --bg-card: #ffffff;
+    --bg-color: #f2f2f7;
+    --base-background: #f2f2f7;
+    --text-muted: #8e8e93;
+    --descrip-text: #8e8e93;
+    --muted-foreground: #8e8e93;
+    --base-foreground: #333;
+    --an-card: #ffffff;
+    --an-card-foreground: #1c1c1e;
+    --an-muted-foreground: #8e8e93;   /* ui-06 V7: 亮色档壳内 muted 真相源 */
+    --an-header: #f2f2f7;
+    --an-input: #f2f2f7;
+    --an-input-border: rgba(0, 0, 0, 0.12);
+    --an-border: rgba(0, 0, 0, 0.12);
+    --an-divider: rgba(0, 0, 0, 0.06);
+    --an-muted: #8e8e93;
+    --border-color: rgba(0, 0, 0, 0.12);
+    --border-default: rgba(0, 0, 0, 0.12);
+    --border-subtle: rgba(0, 0, 0, 0.08);
+    --content-bg: rgba(0, 0, 0, 0.04);
+    --content-hover-bg: rgba(0, 0, 0, 0.08);
+    --comfy-menu-bg: #f2f2f7;
+    --comfy-menu-secondary-bg: #f2f2f7;
+    --comfy-input-bg: #f2f2f7;
+    --comfy-input: #1c1c1e;
+    --input-bg: #f2f2f7;
+    --input-text: #1c1c1e;
+}
+
+/* ui-52 V1: 节点外壳宽度由**内部内容**撑开（原「设计规范: 节点统一宽 250px」在内容更宽时会外露）。
+   下限保可读、上限防超宽；显式 data.width（手动缩放）经行内样式优先，不受此处影响。 */
+.node-editor-shell .alpha-node {
+    width: max-content;
+    min-width: var(--an-node-min-w, 200px);
+    max-width: var(--an-node-max-w, 720px);
+}
+
+/* ============================================================================
+ * 左侧节点库 / 蓝图库 / 工作流库 (alpha-lib) — 对齐设计稿 workflow-mode-switch.html
+ * node-lib 规范: 头部 + 过滤 chip + 列表 (彩色图标块 + 名称 + 描述两行)。
+ * 作用域 .node-editor-shell 下, 复用 --an-* token, 不硬编码色值。
+ * ========================================================================== */
+.node-editor-shell .alpha-lib {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    position: relative;
+    overflow: hidden;
+}
+.node-editor-shell .alpha-lib__inner {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+/* 头部: 标题 + 计数 (+ 动作按钮) */
+.node-editor-shell .alpha-lib__header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--an-border);
+}
+.node-editor-shell .alpha-lib__title {
+    font: var(--azb-panel-title-font);
+    color: var(--an-card-foreground, #f5f5f7);
+}
+.node-editor-shell .alpha-lib__count {
+    font: var(--an-font-micro);
+    color: var(--an-muted, #8e8e93);
+    white-space: nowrap;
+}
+.node-editor-shell .alpha-lib__header-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+.node-editor-shell .alpha-lib__header-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    color: var(--an-muted, #8e8e93);
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: all 0.12s ease;
+}
+.node-editor-shell .alpha-lib__header-btn:hover {
+    background: var(--an-input, rgba(255,255,255,0.06));
+    color: var(--an-card-foreground, #f5f5f7);
+}
+.node-editor-shell .alpha-lib__header-btn svg { width: 12px; height: 12px; }
+
+/* tabs (全部节点 / 蓝图) */
+.node-editor-shell .alpha-lib__tabs {
+    flex-shrink: 0;
+    display: flex;
+    gap: 2px;
+    padding: 8px 10px 0;
+}
+.node-editor-shell .alpha-lib__tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: var(--azb-tab-h);
+    padding: 5px 10px;
+    font: var(--an-font-caption);
+    color: var(--an-muted, #8e8e93);
+    background: transparent;
+    border: none;
+    border-bottom: 1.5px solid transparent;
+    cursor: pointer;
+    transition: all 0.12s ease;
+}
+.node-editor-shell .alpha-lib__tab:hover { color: var(--an-card-foreground, #f5f5f7); }
+.node-editor-shell .alpha-lib__tab--active {
+    color: var(--an-primary, #2d9089);
+    border-bottom-color: var(--an-primary, #2d9089);
+}
+.node-editor-shell .alpha-lib__tab svg { width: var(--azb-tab-icon); height: var(--azb-tab-icon); }
+/* ui-78: 收藏切换钮 (tab 星标) — 胶囊圆角 + hover 提亮 + 激活金实心 */
+.node-editor-shell .alpha-lib__fav-toggle {
+    margin-left: auto;
+    width: 24px; height: 24px;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--an-muted, #8e8e93);
+    background: transparent;
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+.node-editor-shell .alpha-lib__fav-toggle svg { width: var(--azb-tab-icon); height: var(--azb-tab-icon); }
+.node-editor-shell .alpha-lib__fav-toggle:hover { color: var(--an-card-foreground, #f5f5f7); background: var(--an-input, rgba(255,255,255,0.06)); }
+.node-editor-shell .alpha-lib__fav-toggle.is-active { color: #f2b44c; background: rgba(242, 180, 76, 0.14); }
+.node-editor-shell .alpha-lib__fav-toggle:active { transform: scale(0.92); }
+
+/* 搜索框：本体与边界判据归注册表 `search` 那一型（AnSearch），本板只定位置与宽度 */
+/* 搜索那一枚的形状归 widget 皮肤、行内衬归 cap-board-skin 的 .azb__searchrow；
+   清除钮的形状归 widget 皮肤的 .alpha-search__clear（R156 清死规则：旧 .alpha-lib__search-clear
+   自 AnSearch 收编后零消费者，留着就是第二处声明一个已经不存在的控件形状）。 */
+
+/* 排序工具条 */
+.node-editor-shell .alpha-lib__toolbar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px 8px;
+}
+.node-editor-shell .alpha-lib__toolbar-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font: var(--an-font-micro);
+    color: var(--an-muted, #8e8e93);
+}
+.node-editor-shell .alpha-lib__toolbar-label svg { width: var(--azb-toolbar-icon); height: var(--azb-toolbar-icon); }
+.node-editor-shell .alpha-lib__select {
+    flex: 1;
+    height: var(--azb-ctl-h-lg);
+    /* 这三件都是「简写洗掉共用基座」那一族（实测在这颗钮上量到过）：
+       `background:` 简写会抹掉基座那枚自绘箭头、`padding: 0 6px` 会把右缘 2.4em 挤没、
+       自己再写一条 1px border 会叠在基座的内环上变成两道边。
+       所以这里只给**颜色**，边交给基座那条 inset 环。 */
+    padding: 0 2.4em 0 6px;
+    font: var(--an-font-caption);
+    color: var(--an-card-foreground, #f5f5f7);
+    background-color: var(--an-input, rgba(255,255,255,0.04));
+    border: 0;
+    border-radius: 5px;
+    outline: none;
+}
+
+/* 列表 */
+.node-editor-shell .alpha-lib__content {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+.node-editor-shell .alpha-lib__list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 6px;
+}
+/* 分类组 */
+.node-editor-shell .alpha-lib__category { margin-bottom: 2px; }
+.node-editor-shell .alpha-lib__category-header {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 8px 4px;
+    cursor: pointer;
+    user-select: none;
+}
+.node-editor-shell .alpha-lib__category-header--static { cursor: default; }
+.node-editor-shell .alpha-lib__category-chevron {
+    display: inline-flex;
+    color: var(--an-muted, #8e8e93);
+    flex-shrink: 0;
+}
+.node-editor-shell .alpha-lib__category-chevron svg { width: 10px; height: 10px; }
+.node-editor-shell .alpha-lib__category-name {
+    flex: 1;
+    font: var(--an-font-micro);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--an-muted, #8e8e93);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.node-editor-shell .alpha-lib__category-count {
+    font: var(--an-font-micro);
+    color: var(--an-muted, #8e8e93);
+    opacity: 0.8;
+}
+.node-editor-shell .alpha-lib__category-items {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+/* 列表项: 对齐设计稿 node-lib__item (芯片图标 + 名称 + 描述) */
+.node-editor-shell .alpha-lib__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    cursor: grab;
+    transition: background 0.12s ease;
+    margin-bottom: 1px;
+    min-width: 0;
+}
+.node-editor-shell .alpha-lib__item:hover { background: var(--an-input, rgba(255,255,255,0.05)); }
+.node-editor-shell .alpha-lib__item:active { cursor: grabbing; }
+/* 图标芯片: 圆角 6px 色块, 内为节点同源线性 SVG (ui-60: 替代旧首文字图标) */
+.node-editor-shell .alpha-lib__item-icon {
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--an-type-data, #4a8ac9);
+    background: var(--an-primary-tint);
+}
+.node-editor-shell .alpha-lib__item-icon .alpha-lib__item-icon-svg,
+.node-editor-shell .alpha-lib__item-icon svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+/* 名称 + 描述 (node-lib__name / node-lib__desc) */
+.node-editor-shell .alpha-lib__item-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+.node-editor-shell .alpha-lib__item-label {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    font: var(--an-font-body);
+    font-weight: 500;
+    color: var(--an-card-foreground, #f5f5f7);
+    overflow: hidden;
+}
+/* 第④笔（用户「所有节点都以英文命名，在『全部节点』处需同时显示英文名和中文名」）：
+   一行两截 —— 英文类型 id 为主（它是拖入画布与落盘用的那个名字），中文名紧随其后作次级色。
+   收缩分工是刻意的：窄栏时中文名先让位（可以整段不见），英文名一个字都不许被裁，
+   因为用户要靠它确认「我要拖的是这个」。原先 label 自带的 text-overflow 在这里退役 ——
+   两个子元素各截各的，父层再截就会出现「父截了子也截」的双重省略号。 */
+.node-editor-shell .alpha-lib__item-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.node-editor-shell .alpha-lib__item-cn {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 400;
+    font-size: var(--an-text-sm);
+    color: var(--an-muted-foreground);
+}
+.node-editor-shell .alpha-lib__item-desc {
+    font: var(--an-font-micro);
+    color: var(--an-muted, #8e8e93);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* 蓝图/模板/工作流条目: 图标芯片同节点语言 (见 .alpha-lib__item-icon) */
+.node-editor-shell .alpha-lib__item-meta {
+    font: var(--an-font-micro);
+    color: var(--an-muted, #8e8e93);
+}
+/* 收藏 / 使用 / 包徽标 */
+/* 2026-10-18 照 ComfyUI 的收藏样式：行 hover 才淡入的书签钮（未收藏 = 空心灰，收藏 = 实心主色）。
+   旧版是常显星形 + 0.6 透明 —— 一列里 20 颗星星同时亮着，比收藏本身更抢眼（用户「长得太丑」）。 */
+.node-editor-shell .alpha-lib__item-fav {
+    width: 22px; height: 22px;
+    display: inline-flex; align-items: center; justify-content: center;
+    color: var(--an-muted, #8e8e93);
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+    opacity: 0;
+}
+.node-editor-shell .alpha-lib__item-fav svg { width: 14px; height: 14px; }
+.node-editor-shell .alpha-lib__item:hover .alpha-lib__item-fav,
+.node-editor-shell .alpha-lib__item-fav.is-fav,
+.node-editor-shell .alpha-lib__item-fav:focus-visible { opacity: 1; }
+.node-editor-shell .alpha-lib__item-fav:hover { color: var(--an-card-foreground, #f5f5f7); background: var(--an-input, rgba(255,255,255,0.07)); }
+.node-editor-shell .alpha-lib__item-fav.is-fav { color: var(--an-primary, #2d9089); }
+.node-editor-shell .alpha-lib__item-fav:active { transform: scale(0.9); }
+.node-editor-shell .alpha-lib__item-usage {
+    font: var(--an-font-micro);
+    color: var(--an-muted, #8e8e93);
+    background: var(--an-input, rgba(255,255,255,0.05));
+    border-radius: 8px;
+    padding: 0 5px;
+    line-height: 14px;
+    flex-shrink: 0;
+}
+.node-editor-shell .alpha-lib__item-pkg {
+    font: var(--an-font-micro);
+    color: var(--an-primary, #2d9089);
+    background: var(--an-primary-tint);
+    border-radius: 8px;
+    padding: 0 5px;
+    line-height: 14px;
+    flex-shrink: 0;
+    max-width: 70px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* ─── 悬停预览卡（2026-10-18，照 ComfyUI 的 NodePreview / N-Sidebar 那张浮卡）────────
+   参照物（`NodePreview.vue` + `NodeTreeLeaf.vue`）：卡 300~350px、圆角 12、头部 15px、
+   端口/参数行 12px、端口色点 8px、说明斜体 0.9rem、浮在行右侧 40px、pointer-events:none。
+   我们取 320px（左栏默认 240px，再宽会盖住画布），只画读得到的东西：
+   名字 / 颜色 / 端口 / 参数默认值 / 说明 —— 不猜、不补。 */
+.alpha-lib-preview {
+    width: 320px;
+    border-radius: 12px;
+    border: 1px solid var(--an-border);
+    background: var(--an-card, #18181a);
+    color: var(--an-card-foreground, #f5f5f7);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.30);
+    overflow: hidden;
+    animation: alpha-lib-preview-in 90ms ease-out;
+}
+@keyframes alpha-lib-preview-in { from { opacity: 0; } to { opacity: 1; } }
+.alpha-lib-preview__head {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 12px;
+    color: #fff;
+    font-size: 13px; font-weight: 600; line-height: 1.25;
+}
+.alpha-lib-preview__dot { width: 10px; height: 10px; border-radius: 50%; opacity: 0.92; flex-shrink: 0; }
+.alpha-lib-preview__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alpha-lib-preview__badge {
+    flex-shrink: 0;
+    font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em;
+    padding: 1px 6px; border-radius: 999px;
+    background: rgba(0, 0, 0, 0.26); color: rgba(255, 255, 255, 0.92);
+}
+.alpha-lib-preview__body { padding: 7px 10px 9px; display: flex; flex-direction: column; gap: 1px; }
+.alpha-lib-preview__row { display: flex; align-items: center; gap: 6px; height: 20px; font-size: 11.5px; }
+.alpha-lib-preview__k {
+    flex: 1; min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--an-muted-foreground);
+}
+.alpha-lib-preview__v {
+    flex-shrink: 0; max-width: 58%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-family: var(--font-family-mono, monospace);
+    font-size: 10.5px;
+    color: var(--an-card-foreground, #f5f5f7);
+    opacity: 0.82;
+}
+.alpha-lib-preview__t {
+    flex-shrink: 0;
+    font-size: 9.5px; letter-spacing: 0.03em;
+    color: var(--an-muted, #8e8e93);
+    opacity: 0.85;
+}
+.alpha-lib-preview__pip {
+    width: 8px; height: 8px; border-radius: 50%;
+    /* 端口圆点是**记号**不是表面也不是文字：原写法 `var(--an-muted, #8e8e93)` 在暗档靠兜底
+       才出得来（--an-muted 暗档无定义），等于每档各写一个数。改用两档成对的 --an-text-faint
+       （暗 rgba(255,255,255,.45) / 亮 rgba(0,0,0,.45)），观感不变且只有一处出处。 */
+    background: var(--an-text-faint);
+    flex-shrink: 0;
+}
+.alpha-lib-preview__desc {
+    margin-top: 6px; padding-top: 6px;
+    border-top: 1px solid var(--an-border);
+    font-size: 10.5px; line-height: 1.55;
+    color: var(--an-muted-foreground);
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* 空态 */
+.node-editor-shell .alpha-lib__empty {
+    padding: 24px 12px;
+    text-align: center;
+    font: var(--an-font-caption);
+    color: var(--an-muted, #8e8e93);
+}
+/* 市场那一页（MarketPanel.vue，内容件）：行的语言吃上面 .alpha-lib__item 那一族，
+   这里只补它独有的几格。整行不可拖也不可点（动作在行内那两颗钮上）⇒ 撤掉 grab 与悬停底，
+   否则界面在说「这一行能拖走」，而它拖不动。 */
+.node-editor-shell .alpha-mkt { display: flex; flex-direction: column; }
+.node-editor-shell .alpha-mkt__remote { display: flex; align-items: center; gap: 6px; padding: 2px 0 6px; }
+.node-editor-shell .alpha-mkt__notice {
+    padding: 4px 6px;
+    margin-bottom: 4px;
+    border-radius: var(--an-radius-sm);
+    background: var(--an-bg-soft);
+    font: var(--an-font-caption);
+    color: var(--an-muted-foreground);
+}
+.node-editor-shell .alpha-mkt__item { flex-direction: column; align-items: stretch; gap: 2px; cursor: default; }
+.node-editor-shell .alpha-mkt__item:hover { background: transparent; }
+.node-editor-shell .alpha-mkt__head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.node-editor-shell .alpha-mkt__ver { font: var(--an-font-micro); color: var(--an-muted-foreground); }
+.node-editor-shell .alpha-mkt__acts { margin-left: auto; display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+/* 右侧拖拽条：几何与那根线已收进 cap-board-skin.css 的 .az-side__grip 一处
+   （左右两栏共用 SidePanel.vue）。这里只留 .alpha-lib__resizer 这个钩子名供锁与调试认人，
+   不再写第二份 position/width/cursor —— 那正是「两条分界线两种手感」的成因。 */
+
+/* 左侧节点库 / 右侧属性面板容器表面跟随规范 */
+.node-editor-shell .alpha-lib,
+.node-editor-shell .alpha-node-library,
+.node-editor-shell .rsp-root,
+.node-editor-shell .right-side-panel {
+    background: var(--an-card);
+    color: var(--an-card-foreground);
+    border-color: var(--an-border);
+}
+
+/* 工作区顶部条表面 */
+.node-editor-shell .alpha-workspace-header,
+.node-editor-shell .alpha-minimap {
+    background: var(--an-card);
+    border-color: var(--an-border);
+}
+
+/* ═══════════════════════════════════════════════════════════════════
+   Tab 节点菜单（Houdini Tab menu 形制，2026-11-21 一期）
+   按 Tab 在鼠标处弹出的全量节点搜索面板。形制对齐 Houdini 弹层语言：
+   深色单一面板 + 紧凑行高 + 悬停/激活整行提亮 + 类型名暗一档（两级亮度）。
+   结构在 ui-tab-menu.ts；令牌只消费本文件既有 --an-* 一族，不新增几何档。
+   ═══════════════════════════════════════════════════════════════════ */
+/* 全屏遮罩（Houdini Tab menu 是模态的）：打开期间冻结画布 —— 滚轮/鼠标/右键全被它吃掉，
+   点击 = 关菜单。透明（Houdini 的画布在菜单打开时只是不再响应，不变暗）。 */
+.alpha-tabmenu-shield {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: transparent;
+}
+.alpha-tabmenu {
+    position: fixed;
+    z-index: 10000;
+    width: 360px;
+    max-height: 420px;
+    display: flex;
+    flex-direction: column;
+    background: var(--an-card, #1f1f23);
+    border: 1px solid var(--an-plate-border, rgba(255, 255, 255, 0.09));
+    border-radius: 8px;
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+}
+.alpha-tabmenu__input {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: 100%;
+    height: 34px;
+    padding: 0 12px;
+    border: 0;
+    border-bottom: 1px solid var(--an-border, rgba(255, 255, 255, 0.07));
+    border-radius: 0;
+    outline: none;
+    background: transparent;
+    color: var(--an-foreground, #f5f5f7);
+    font-size: 13px;
+}
+.alpha-tabmenu__input::placeholder { color: var(--an-muted, #8e8e93); }
+.alpha-tabmenu__list {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 4px;
+    /* 滚到头不把滚动链给页面/画布 */
+    overscroll-behavior: contain;
+}
+.alpha-tabmenu__item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 12.5px;
+    line-height: 1.3;
+    color: var(--an-foreground, #f5f5f7);
+    user-select: none;
+}
+.alpha-tabmenu__item.is-active {
+    background: var(--an-primary, #2d9089);
+    color: #fff;
+}
+.alpha-tabmenu__item .an-chip { flex: 0 0 auto; }
+.alpha-tabmenu__item-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+.alpha-tabmenu__item-type {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    /* 类型名暗一档（Houdini GraphNodeTypeText GREY0.4 的两级亮度语言）；
+       激活行翻成白（主色底上灰字读不清） */
+    color: var(--an-muted, #8e8e93);
+}
+.alpha-tabmenu__item.is-active .alpha-tabmenu__item-type { color: rgba(255, 255, 255, 0.75); }
+.alpha-tabmenu__item-cat {
+    flex: 0 0 auto;
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10.5px;
+    color: var(--an-muted, #8e8e93);
+}
+.alpha-tabmenu__item.is-active .alpha-tabmenu__item-cat { color: rgba(255, 255, 255, 0.65); }
+.alpha-tabmenu__empty {
+    padding: 18px 12px;
+    text-align: center;
+    font-size: 12.5px;
+    color: var(--an-muted, #8e8e93);
+}

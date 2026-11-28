@@ -1,0 +1,44 @@
+# 临时文件区
+.tmp/
+
+# 依赖与生成物
+node_modules/
+dist/
+dist-electron/*
+!dist-electron/electron-builder.yml
+!dist-electron/installer.nsh
+dist-out/
+dist-run/
+build/
+
+# 个人数据与密钥
+.env
+*.local
+.aziya/
+data/
+models/
+logs/
+__pycache__/
+*.log
+
+# 内部工作痕迹与本地构建快照（公开仓库禁止提交）
+.workbuddy/
+dist-new/
+dist-pkg/
+
+# 凭据与数据库（即便出现在非 data/ 位置也不外泄）
+*.key
+*.pem
+*.p12
+*.pfx
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+.npmrc
+
+# 系统噪声
+Thumbs.db
+.DS_Store
+*.dll
+*.exe

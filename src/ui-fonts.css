@@ -1,0 +1,36 @@
+/**
+ * fonts.css — 全局字体自托管（@font-face 唯一定义处）
+ * ============================================================================
+ * 当前字体: Inter（西文/数字/符号, latin 子集, 可变字重 100-900）。
+ *   中文不在 Inter 覆盖范围, 自动回退到字体栈后续的系统字体
+ *   (PingFang SC / Microsoft YaHei), 无需为中文单独配字体。
+ *
+ * ⚠️ 字体栈首选接入了本字体的位置:
+ *   - styles/typography.css  §1 字体族栈唯一真相源（--font-family-body 首选 'Inter'；
+ *     旧 --font-ui 双栈已于 2026-09-26 删除, 消费一律 var(--font-family-body)）
+ *   - SettingsModal.ts      FONT_STACKS（设置面板字体切换, system = 默认栈）
+ *
+ * 换/加字体的标准路径（三步）:
+ *   1. woff2 放 src/electron/（2026-11-27 起为字体唯一落点; 原仓根 assets/fonts/ 已清空删除）
+ *   2. 本文件加一个 @font-face（src url 指向它）
+ *   3. 需要可切换时在 SettingsModal FONT_STACKS 加一项
+ * ============================================================================
+ */
+
+/* Inter — 常规体（可变字重, latin 子集） */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./inter-latin-normal.woff2') format('woff2');
+}
+
+/* Inter — 斜体（可变字重, latin 子集） */
+@font-face {
+  font-family: 'Inter';
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./inter-latin-italic.woff2') format('woff2');
+}

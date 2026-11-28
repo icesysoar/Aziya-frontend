@@ -1,0 +1,217 @@
+// @ts-nocheck
+/**
+ * node-executors.ts — 内置节点执行器注册表 (NODE_EXECUTORS)
+ * ============================================================================
+ * 从 execution-engine.ts 拆出（超行数文件治理，纯代码搬移不改行为）。
+ * 每种节点类型注册 execute(inputs, widgetValues, ctx) → Record<portName, value>;
+ * 2026-09-24 旧文档兼容退役 (用户拍板「不再兼容旧文档」): 14 个无定义通道的执行器已删
+ *   (参数/Python/数据源/子图/提交回测 + AppShell/Sidebar/NavItem/ChatWindow/MessageStream/
+ *   Composer/InputBox/SendButton/AttachmentButton)。留下的 10 个逻辑节点**不是**兜底 ——
+ *   它们是节点市场唯一目录条目 core-nodes 的执行后端 (installer.installBuiltin('core-nodes')
+ *   注释写明「executor 由 QG2 回落 NODE_EXECUTORS」), 删它们等于废掉那个内置包。
+ * 运行时注入/注销走 setNodeExecutor(); 子图节点递归调 executeGraph 用动态 import
+ * 打破与 execution-engine 的静态循环。
+ * ============================================================================
+ */
+
+import { getHttpBase } from './core-connection-config.ts';
+import { evalNumericExpr } from './core-expr-eval.ts';
+import { injectPromotedValuesIntoSubgraph } from './node-promote.ts';
+import { logger } from './core-logger.ts';
+import { fetchWithTimeout } from './core-engine-network.ts';
+
+/**
+ * 运行时注入节点执行器（供插件 / 测试覆盖默认实现）。
+ * 同名覆盖；fn 为 undefined 时删除键（注销）；type 非法/空串时忽略。
+ * @param {string} type 节点类型
+ * @param {(inputs:any, wv:any, ctx:any) => any} [fn] 执行器; 传 undefined 表示注销
+ */
+export function setNodeExecutor(type, fn) {
+  if (typeof type !== 'string' || type === '') return;
+  // nodes-11: fn 为 undefined 时删除键（注销）。此前只接受 function, 注销传 undefined 被静默忽略 → 幽灵 executor 永驻。
+  if (typeof fn === 'function') {
+    NODE_EXECUTORS[type] = fn;
+  } else if (fn === undefined) {
+    delete NODE_EXECUTORS[type];
+  }
+}
+
+// ─── 节点执行函数注册表 ──────────────────────────────────────────────────
+
+export const NODE_EXECUTORS = {
+  /**
+   * Switch 节点 — 按 select 档位把输入透传到对应 CASE_n 输出端口
+   */
+  Switch: (inputs, wv) => {
+    const sel = Number((wv && wv.select) || 0);
+    const inputVal = (inputs && (inputs.IN !== undefined ? inputs.IN : Object.values(inputs)[0]));
+    const out = { CASE_0: undefined, CASE_1: undefined, CASE_2: undefined };
+    const key = `CASE_${sel}`;
+    if (key in out) out[key] = inputVal;
+    else out.CASE_0 = inputVal;
+    return out;
+  },
+
+  /**
+   * ForEach 节点 — 遍历输入数组, 逐元素驱动下游 (扇出语义)
+   * 返回 __fanout: 数组, executeGraph 会对直接下游按元素逐个展开执行
+   */
+  ForEach: (inputs, wv, ctx) => {
+    const arr = inputs && Object.values(inputs)[0];
+    const list = Array.isArray(arr) ? arr : [arr].filter(x => x !== undefined);
+    ctx?.log?.(`[ForEach] 遍历 ${list.length} 个元素 (扇出 ${list.length} 个下游批次)`);
+    return { ITEM: list, COUNT: list.length, __fanout: list };
+  },
+
+  /**
+   * ArraySrc 节点 — 内建数组源（PA2）
+   * 把 widget 的 value 解析为数组：优先 JSON 数组字面量，否则按逗号/换行拆分并 trim。
+   * 输出 ARRAY（主端口，可直接连 ForEach 扇出）与 OUTPUT（同义别名）。
+   */
+  ArraySrc: (inputs, wv, ctx) => {
+    const raw = (wv && wv.value !== undefined) ? String(wv.value) : '';
+    let arr = [];
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        arr = Array.isArray(parsed) ? parsed : [parsed];
+      } catch (_) {
+        // JSON 解析失败则退回逗号/换行拆分
+        arr = trimmed.split(/[,\n]/).map((s) => s.trim()).filter((s) => s.length > 0);
+      }
+    } else {
+      arr = trimmed.length > 0
+        ? trimmed.split(/[,\n]/).map((s) => s.trim()).filter((s) => s.length > 0)
+        : [];
+    }
+    ctx?.log?.(`[ArraySrc] 生成 ${arr.length} 个元素`);
+    return { ARRAY: arr, OUTPUT: arr, COUNT: arr.length };
+  },
+
+  /**
+   * HTTP 请求节点 — 请求任意 URL（GET/POST，可配 headers/body，复用 fetchWithTimeout 8s 超时）
+   * 失败不阻断流水线，返回错误文本 + STATUS 0
+   */
+  HTTP: async (inputs, wv, ctx) => {
+    const method = (wv && wv.method) || 'GET';
+    const url = (wv && wv.url) || (inputs && (inputs.url ?? Object.values(inputs)[0])) || '';
+    ctx?.log?.(`[HTTP] ${method} ${url}`);
+    if (!url) return { RESPONSE: '[HTTP] 缺少 URL', STATUS: 0 };
+    try {
+      let headers = {};
+      try { headers = JSON.parse((wv && wv.headers) || '{}'); } catch (_) { logger.warn('execution-engine', 'invalid headers JSON, using {}', _) }
+      const body = (wv && wv.body) || '';
+      const resp = await fetchWithTimeout(url, {
+        method, headers,
+        body: method === 'GET' ? undefined : body,
+      });
+      const text = await resp.text();
+      return { RESPONSE: text, STATUS: resp.status };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      ctx?.warn?.(`[HTTP] 失败: ${msg}`);
+      return { RESPONSE: `[HTTP请求失败] ${msg}`, STATUS: 0 };
+    }
+  },
+
+  /**
+   * JSON 解析 — inputs.data (STRING 或对象) → JSON.parse，输出 { RESULT }
+   * 解析失败返回 [JSON解析失败] 前缀但不抛错（与 LLM 兜底风格一致）
+   */
+  JSON解析: (inputs, wv, ctx) => {
+    let raw = (inputs && (inputs.data ?? Object.values(inputs)[0]))
+    if (raw !== null && typeof raw === 'object') return { RESULT: raw }
+    raw = String(raw ?? '')
+    ctx?.log?.(`[JSON解析] 解析 (${raw.length} 字符)`)
+    try {
+      return { RESULT: JSON.parse(raw) }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      ctx?.warn?.(`[JSON解析] 失败: ${msg}`)
+      return { RESULT: `[JSON解析失败] ${msg}` }
+    }
+  },
+
+  /**
+   * 文本模板 — wv.template 含 {{name}} 占位符，用 inputs 同名值替换
+   */
+  文本模板: (inputs, wv, ctx) => {
+    const template = (wv && wv.template) || ''
+    ctx?.log?.(`[文本模板] 渲染模板 (${template.length} 字符)`)
+    const text = template.replace(/\{\{(\w+)\}\}/g, (_, k) => (inputs && (inputs[k] ?? '')) || '')
+    return { TEXT: text }
+  },
+
+  /**
+   * 数值运算 — wv.expr 形如 a + b * 2。求值走 expr-eval 的词法+递归下降，
+   * **不字符串编译成代码**（旧 new Function 写法可被白名单字符穿透成服务端 RCE，
+   * 详见 expr-eval.ts 头注）。失败返回 [数值运算失败] 前缀且不抛错。
+   */
+  数值运算: (inputs, wv, ctx) => {
+    const expr = (wv && wv.expr) || ''
+    ctx?.log?.(`[数值运算] 计算: ${expr}`)
+    try {
+      return {
+        RESULT: evalNumericExpr(String(expr), (name) => Number((inputs && (inputs[name] ?? 0)) ?? 0)),
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      ctx?.warn?.(`[数值运算] 失败: ${msg}`)
+      return { RESULT: `[数值运算失败] ${msg}` }
+    }
+  },
+
+  /**
+   * 条件 — 对输入值按比较运算符求值，把原值路由到 TRUE/FALSE 两个输出端口
+   */
+  条件: (inputs, wv, ctx) => {
+    const v = inputs && (inputs.value ?? Object.values(inputs)[0])
+    const op = (wv && wv.operator) || '=='
+    const target = (wv && wv.compare) ?? ''
+    let hit = false
+    try {
+      const a = v, b = target
+      switch (op) {
+        case '==': hit = a == b; break
+        case '!=': hit = a != b; break
+        case '>':  hit = Number(a) > Number(b); break
+        case '>=': hit = Number(a) >= Number(b); break
+        case '<':  hit = Number(a) < Number(b); break
+        case '<=': hit = Number(a) <= Number(b); break
+        case 'empty': hit = a === undefined || a === null || a === ''; break
+        default: hit = a == b
+      }
+    } catch (_) { hit = false }
+    ctx?.log?.(`[条件] ${String(v)} ${op} ${target} → ${hit ? 'TRUE' : 'FALSE'}`)
+    return hit ? { TRUE: v, FALSE: undefined } : { TRUE: undefined, FALSE: v }
+  },
+
+  /**
+   * Merge 节点 — 合并多个输入为一个对象/数组
+   */
+  Merge: (inputs) => {
+    const merged = {};
+    let arr = [];
+    let hasObj = false, hasArr = false;
+    for (const [k, v] of Object.entries(inputs || {})) {
+      merged[k] = v;
+      if (Array.isArray(v)) { hasArr = true; arr = arr.concat(v); }
+      else { hasObj = true; }
+    }
+    const out = { MERGED: hasObj ? merged : (hasArr ? arr : Object.values(merged)) };
+    return out;
+  },
+
+  /**
+   * Display 节点 — 透传输入到 OUTPUT (页面渲染时展示)
+   */
+  Display: (inputs) => {
+    const val = inputs && Object.values(inputs)[0];
+    return { OUTPUT: val };
+  },
+  _passthrough: (inputs) => {
+    const vals = Object.values(inputs || {});
+    return { OUTPUT: vals[0], ALL: vals };
+  },
+};

@@ -1,0 +1,96 @@
+/**
+ * node-plate-tokens.ts — 板 / 口 / 边 / 布局 的单一真相源（2026-11-17，Houdini 式）
+ *
+ * 本文件收拢全仓散落的板几何数值；消费侧只从这里取值（或从同值的 CSS --an-*
+ * 变量取渲染值），不得在组件 / 测试里另抄一份（§2.8 同名 token 单一落点纪律的几何版）。
+ *
+ * 段与旧散落处：
+ * - PLATE  板默认宽高、Houdini rect 参考比值、角系数、图标区
+ *   旧处：auto-layout DEFAULTS 的 260/150、node-size 兜底、蓝图 §2 的比例公式
+ * - PORT   端口几何（直径/间距/推出间隙/透明度/加宽/档数上限/扇形槽宽）
+ *   旧处：alpha-node-layout-fix.css 各 --an-* 行 + port-shape.ts PORT_STRETCH_MAX
+ * - LAYOUT 一键排版默认（方向/层内层间间距/外边距/重心轮数）
+ *   旧处：auto-layout DEFAULTS
+ * - EDGE   皮带边几何（弧半径/展开联动/上限/导引段/共线判定）
+ *   旧处：houdini-edge.ts 局部常量
+ *
+ * 值来源（Houdini 权威，逐像素对参考图与 NodeGraphCommon.inc 核定）：
+ * - PORT.size 7 / gap 13.5 / offset 5.4 / dim 0.62 / stretch-w 5 / slot-w 88
+ *   （ui-57 三次修正对 Houdini 参考图实测，行注释见 alpha-node-layout-fix.css）
+ * - EDGE.R_BASE 20.5 = GraphWireRoundedCurveRadius 0.3（逐像素圆弧拟合 RMS 0.19px）；
+ *   EDGE.STUB 16 = GraphWireStubLength 0.20（×77.8≈15.6px）；R_SIZE_RATIO 0.3 /
+ *   R_MAX 64 为节点展开联动（ui-57 十九次修正补充）；STRAIGHT_COS = cos60°
+ *   （用户「45° 仍有 bug → 改 60°」）。
+ * - PLATE 比值与图标区见 docs/node-style-blueprint.md（Houdini rect.json）；本仓当前
+ *   板 260×150（aspect 0.577）保留现状，PLATE 同列「目标值」与「当前值」。
+ *
+ * 改值纪律：JS 改这里 + 同轮改 alpha-node-layout-fix.css 同名 --an-* +
+ * node-plate-tokens.test.ts 绿（CSS 抽数与 JS 逐值交叉断言，缺一即红）。
+ */
+
+export const PLATE = {
+  /** 板兜底宽高 (px)：无声明尺寸节点的默认（auto-layout / node-size 共用） */
+  defaultW: 260,
+  defaultH: 150,
+  /** Houdini rect 目标高宽比（高 = 0.3 × 宽） */
+  aspectRatioTarget: 0.3,
+  /** 本仓当前板高宽比（未迁移前渲染实际值） */
+  aspectRatioCurrent: 150 / 260,
+  /** Houdini corner 纵向跨度（占板高 0.3 的 0.04） */
+  cornerSpan: 0.04,
+  /** 板角半径系数 = 0.04 / 0.3 ≈ 0.133（角半径 = 板高 × 此系数） */
+  cornerFactor: 0.133,
+  /** 图标区：Houdini rect.json icon = [[0.38,0.03],[0.62,0.27]]，板高归一 0.3，
+    *   故宽 24% 水平居中、y 跨板高 10%→90%（80%）竖直居中 */
+  iconZone: { wFrac: 0.24, hFrac: 0.8 },
+} as const
+
+export const PORT = {
+  /** 端口圆点直径 (px)。--an-node-port-size（Houdini 实测；首版 9px 偏大） */
+  size: 7,
+  /** 同侧端口间距上限 (px)。--an-port-gap（Houdini 实测） */
+  gap: 13.5,
+  /** 端口推出板体间隙 (px)：端口圆点完全在板外。--an-port-offset */
+  offset: 5.4,
+  /** 未连线透明度（默认档；应用形态提亮档在 CSS 另设 0.72）。--an-port-dim */
+  dim: 0.62,
+  /** 每多一条连接加宽 (px)。--an-port-stretch-w */
+  stretchW: 5,
+  /** 加宽档数上限（原 PORT_STRETCH_MAX）：再多就不再长 */
+  stretchMax: 5,
+  /** 二级扇形槽宽 (px)。--an-sgio-slot-w */
+  slotW: 88,
+} as const
+
+export const LAYOUT = {
+  dir: 'TB',
+  gapX: 80,
+  gapY: 120,
+  marginX: 40,
+  marginY: 40,
+  barycenterPasses: 4,
+} as const
+
+export const EDGE = {
+  /** 常规（未展开）节点圆弧半径 (px)。Houdini GraphWireRoundedCurveRadius=0.3，逐像素圆弧拟合。 */
+  R_BASE: 20.5,
+  /** 节点展开联动：半径 = 节点高 × 该比例（取两端较高者为特征尺寸） */
+  R_SIZE_RATIO: 0.3,
+  /** 半径上限 (px)，防超大展开节点弧过度夸张 */
+  R_MAX: 64,
+  /** 端口沿法线直导引段 (px)。Houdini GraphWireStubLength=0.20（ui-57 九次修正取 16） */
+  STUB: 16,
+  /** 共线判定 cos60° 阈值；同向夹角 ≤ 60° 视为近直 → 退化斜直线 */
+  STRAIGHT_COS: Math.cos(Math.PI / 3),
+} as const
+
+/** 板角半径 (px) = 板高 × Houdini 角系数。 */
+export const plateCornerRadius = (h: number) => h * PLATE.cornerFactor
+
+/** 板内图标区矩形（左上角 + 宽高，px）：Houdini icon 区落点公式。 */
+export const iconZoneOf = (w: number, h: number) => ({
+  x: (w * (1 - PLATE.iconZone.wFrac)) / 2,
+  y: (h * (1 - PLATE.iconZone.hFrac)) / 2,
+  w: w * PLATE.iconZone.wFrac,
+  h: h * PLATE.iconZone.hFrac,
+})

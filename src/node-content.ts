@@ -1,0 +1,517 @@
+/**
+ * node-content.ts — 节点内容统一组件（PM 十次迭代 Part 1）：节点态与应用态渲染同一个 NodeContent，不再是「各渲染各的」。
+ * 内容形态由节点自身决定：有 usage.block → 该板块的 Board；无 → 配置表单（画布同款 widget 渲染器，配置不丢失）。
+ * 依赖单向无环（环内 TDZ 在本项目两次白屏）：node-registry / app-dock → node-content → node-capability / board-renderers / widgets；
+ * 反向需要的节点定义查询与 widget 渲染器经 setNodeContentHost 注入（依赖倒置，不 import node-registry）。
+ */
+import { computed, defineComponent, h, ref, watch, type PropType, type VNode } from 'vue'
+import { getNodeCapability, capabilityToNodeDef } from './node-capability.ts'
+import { getBoardRendererFromCache, resolveBoardRenderers } from './node-board-renderers.ts'
+import { logger } from './core-logger.ts'
+import { nodeDataRev, nodeDataRevMap } from './node-data-rev.ts'
+import { setWidgetSpecReader } from './node-widget-spec.ts'
+// 图标 key 的解析本体在 node-icon-key.ts（一片叶子：界面层与引擎层共读，
+// 不 import node-registry，无环 —— 环内 TDZ 在本项目两次造成白屏）。
+// 这里只补两份宿主才知道的输入（def.icon 与「是不是蓝图壳」），判据不在本文件重算一遍。
+import { nodeIconKey } from './node-icon-key.ts'
+// 第③笔：与画布标题栏同一个问号件、同一个取法（两态同源，不各写一份）
+import HelpTip from './core-help-tip.ts'
+import { helpTextOf } from './node-help.ts'
+import { linkKey } from './node-port-slots.ts'
+// 「名字住在参数里」那一半的值判据与离线脚本共用一处（同一条链不许两侧各写一份）
+import { nameFromParamValue } from './node-identity.ts'
+import { portHandleId } from './node-port-types.ts'
+// 按键粒度的修订号与它同批导出：node-registry.ts 从本模块 import 两者
+// （只导出 nodeDataRev 会让 node-registry 加载即 SyntaxError，整条执行链起不来）。
+export { nodeDataRev, nodeDataRevMap }
+
+/** 内容组件消费的最小节点形状（vue-flow 节点 / store 内节点同构） */
+export interface NodeContentNode {
+  id?: string
+  type?: string
+  data?: Record<string, any> | null
+  [k: string]: any
+}
+
+/**
+ * Board 载荷 (能力包 Board.vue 的 `block` prop)。
+ * 两态唯一口径 —— 原来节点态用 `data.title`、应用态用解析标题, 同名不同值。
+ */
+export interface NodeBlockPayload {
+  id: string
+  nodeId: string
+  blockType: string
+  /** 节点类型（如 `geo/viewport`）。Board 里“按 node 分支”的族用它；
+   *  blockType 是 usage.block（同族七型相同），不能拿来区分节点。 */
+  nodeType: string
+  title: string
+  widgetValues: Record<string, any>
+}
+
+// ─── 共享管道: 节点 → 内容形态 / 标题 / 载荷 ────────────────────────────────
+// isComposeNode 已随「恒瓦片」裁定删除：data.form 不再有渲染路径消费。
+
+/** 节点 → 能力包 usage.block（无界面能力返回 ''） */
+export function nodeBlockType(node: NodeContentNode | null | undefined): string {
+  const type = String(node?.type || '')
+  if (!type) return ''
+  try {
+    const cap = getNodeCapability(type)
+    return cap && cap.usage ? String(cap.usage.block || '') : ''
+  } catch (e) {
+    return ''
+  }
+}
+
+/** 节点是否有可用界面（Board 渲染器已注册） */
+export function nodeHasBoard(node: NodeContentNode | null | undefined): boolean {
+  return !!nodeBlockType(node)
+}
+
+/**
+ * 「参数板」节点：参数声明在 canvas.widgets、结果渲染委托只读 Board.vue 的族。
+ * 背景：旧 compose 形态能改参数，切新 app 形态后参数区蒸发；此处按 category 判「参数板节点」，
+ * 在 NodeContent 里于只读 Board 之上补回可编辑参数区（画布同款 widget 渲染器，值与 canvas 同源）。
+ * 纳入：自动化 / 炒股 / 知识 / 验证 / Agent 五族 + 3D 族（geo3d：widgets 在 canvas、Board 是只读视口，
+ * 不纳入则属性栏只嵌「节点内容」= 一个未执行的空视口，7 个节点的参数一格都不出现）；
+ * 小说 nv.* 不纳入（用户 2026-10-01「没用的参数优化掉」，其 Board 自带完整编辑控件）；页面外壳族不纳入。
+ * SKIP：Board 自带可编辑控件会成双表单的节点 —— st.trade / sandbox.code / kb.search。
+ */
+const PARAM_BOARD_CATEGORIES = new Set<string>(['自动化', '炒股', '知识', '验证', 'Agent', '3D'])
+const PARAM_BOARD_SKIP_TYPES = new Set<string>(['st.trade', 'sandbox.code', 'kb.search'])
+
+export function isParamBoardNode(node: NodeContentNode | null | undefined): boolean {
+  const type = String(node?.type || '')
+  if (!type || PARAM_BOARD_SKIP_TYPES.has(type)) return false
+  try {
+    const cap = getNodeCapability(type)
+    const cat = String((cap && cap.canvas && (cap.canvas as any).category) || '')
+    return PARAM_BOARD_CATEGORIES.has(cat)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 节点显示名（两态唯一口径）:
+ * 用户给这一颗起的名字（`data.title`，重命名那颗钮写的就是它）
+ *   → 能力包**自己声明过**的 `widgetValues.title` → `data.label` → `data.name`
+ *   → 能力包 canvas.title → 节点定义 display_name → type
+ */
+export function resolveNodeTitle(node: NodeContentNode | null | undefined): string {
+  if (!node) return ''
+  const d = (node.data || {}) as Record<string, any>
+  const type = String(node.type || '')
+  /* 用户给**这一颗**起的名字。右键「重命名」/ 双击标题 / 克隆粘贴让位，写的都是这一格
+     （`useNodeOperations.onUpdateNodeTitle`）。它必须排在能力包标题之前 —— 否则"改了名而画布上
+     那颗还念类型名"，正是本仓数过的假控件那一族（2026-10-10 实测：这份解析里当时**没有** `data.title`
+     这一档，改名写进去没人读）。
+     只认非空、且**不等于类型串**的那一份：导入的图里 `data.title` 常被上游写成类型名本身
+     （converter 那份兜底），让它优先就会把能力包的中文名压成 `kb-doc-list` 这种串。 */
+  const userTitle = String(d.title ?? '').trim()
+  if (userTitle && userTitle !== type) return userTitle
+  let cap: ReturnType<typeof getNodeCapability> | undefined
+  try { cap = getNodeCapability(type) } catch (e) { logger.warn('node-content', '能力包查询异常，走定义兜底:', type, e) }
+  /* 标题那一格必须是**能力包自己声明过的**：板子不吃它、图上却留着旧值 = 上一版名字的残值，
+     拿它当标题会让"改了能力包的名字而用户屏幕上还是旧的"（2026-10-08 实测：文件列表那块板
+     节点上留着 9 月写进去的 `widgetValues.title:"知识库文档"`，排在能力包标题之前，
+     于是板内那一行已经叫「文件列表」而 dock 页签与画布那颗还念旧名）。 */
+  const declaresTitle = !!(cap?.canvas?.widgets && 'title' in (cap.canvas.widgets as Record<string, unknown>))
+  const own = declaresTitle ? d.widgetValues?.title : undefined
+  if (own != null && String(own).trim() !== '') return String(own)
+  if (d.label != null && String(d.label).trim() !== '') return String(d.label)
+  if (d.name != null && String(d.name).trim() !== '') return String(d.name)
+  try {
+    const capTitle = (cap && (cap.canvas?.title || (cap as any).title)) || ''
+    if (capTitle) return String(capTitle)
+  } catch (e) { logger.warn('node-content', '读能力包标题异常，走定义兜底:', type, e) }
+  try {
+    const def = getNodeDef(type)
+    const disp = def?.display_name || def?.name
+    if (disp && String(disp) !== type) return String(disp)
+  } catch (e) { logger.warn('node-content', '读节点定义显示名异常:', type, e) }
+  return type || String(node.id || '')
+}
+
+/**
+ * 「这一颗的名字住在参数里」—— 与上面 `resolveNodeTitle` 那条链**同一组事实**：
+ * 没有用户起的 `data.title`、而能力包声明了 `title` 控件、且那一格此刻有值 ⇒ 屏上念的是参数。
+ * 谁在用这个判断：`graph-identity.ts` 给全图折唯一名时要跳过这些 —— 往它们身上写 `data.title`
+ * 等于把名字从参数手里抢走，从此"改了参数里那个标题而画布不跟着改"（参数是用户改的，
+ * 标签也是用户改的，但两者不是同一格）。跳过的那些仍然占名，别的节点不会去撞它们。
+ */
+export function nameComesFromParam(node: NodeContentNode | null | undefined): boolean {
+  if (!node) return false
+  // 值那一半边（有没有真的写着东西）与离线脚本共用一条判据（lib/node-identity.ts）——
+  // 两边各写一遍"标题住在参数里"，迟早一侧认一侧不认，同一颗节点在盘上与屏上得到两种名字。
+  if (!nameFromParamValue(node as never)) return false
+  const d = (node.data || {}) as Record<string, any>
+  const type = String(node.type || '')
+  const userTitle = String(d.title ?? '').trim()
+  if (userTitle && userTitle !== type) return false
+  let cap: ReturnType<typeof getNodeCapability> | undefined
+  try { cap = getNodeCapability(type) } catch { return false }
+  const declaresTitle = !!(cap?.canvas?.widgets && 'title' in (cap.canvas.widgets as Record<string, unknown>))
+  return declaresTitle
+}
+
+/**
+ * 节点图标 key（两态唯一口径, 2026-10-26 编辑 Dock 补）—— 与画布节点头 createTypeIcon
+ * 同一条链：能力包 canvas.icon（进 def.icon）优先 → 显示名显式映射 → 关键词推断。
+ * 消费方拿 key 去 TYPE_ICON_GLYPHS 取字形（StashDock 底部 Dock 瓷砖）。
+ */
+export function resolveNodeIcon(type: string, title: string): string {
+  // 判据本体在 node-icon-key.ts（一片叶子，界面层与引擎层共读）。这里只补两份宿主才知道的
+  // 输入：注册表/能力包那一份 def.icon，以及「这一颗是不是蓝图壳」。
+  // ⚠ 从前这里最后按 `title || type` 推断 —— 显示名是用户随便起的，改名就该换身份图标，
+  //   于是同一颗节点在画布念一枚、在页签念另一枚（用户 2026-11-02 点的正是这件事）。
+  let defIcon: string | null = null
+  try { defIcon = (getNodeDef(String(type || '')) as any)?.icon || null } catch (e) {
+    logger.warn('node-content', '读节点定义图标异常，走名字推断:', type, e)
+  }
+  let blueprint = false
+  try { blueprint = !!_host.isBlueprintType?.(String(type || '')) } catch { blueprint = false }
+  return nodeIconKey({ type, title, defIcon, blueprint })
+}
+
+/**
+ * 节点底色（两态唯一口径）：用户给这一颗上的色 `data.color` → 节点定义 / 能力包的类型色
+ * → `fallback`。
+ * 从前这条链只写在 `renderWidgetFields` 内部那一行（`d.color || cap.canvas.color || '#2D9089'`），
+ * 应用态页签想用就只能再抄一遍 —— 抄第二遍就是第二个真相源，用户点的
+ * 「配色跟节点模式不一样」正是两处各抄一次的后果。
+ * ⚠ `fallback` 默认**空串**而不是某个色：芯片那一族要的是"查不到就别上色"，
+ *   让它走 CSS 那条中性兜底（`--an-chip-bg → --np-color → --node-color → --an-muted`）；
+ *   而配置表单从前是靠那一句 `|| '#2D9089'` 兜底的，改它等于改配置表单的观感 ⇒
+ *   调用点显式把同一个值传回去，**行为一字未改**，只是出处收成了一处。
+ */
+export function resolveNodeColor(node: NodeContentNode | null | undefined, fallback = ''): string {
+  const d = (node?.data || {}) as Record<string, any>
+  if (d.color) return String(d.color)
+  const type = String(node?.type || '')
+  if (type) {
+    try {
+      const color = (getNodeDef(type) as any)?.color
+      if (color) return String(color)
+    } catch { /* 查不到定义就走兜底，不拿猜的色覆盖中性档 */ }
+  }
+  return fallback
+}
+
+/** 节点 → Board 载荷（两态唯一口径） */
+export function buildNodeBlock(node: NodeContentNode | null | undefined): NodeBlockPayload {
+  const id = String(node?.id || '')
+  const d = (node?.data || {}) as Record<string, any>
+  // nodes-66: 兜底合并 capability.data.defaults (与 page-renderer.mergeWidgetDefaults
+  // 同语义) —— 历史/种子节点 widgetValues={} 时配置型板块 (如右栏开关) 永远空渲染
+  let defaults: Record<string, any> = {}
+  try {
+    const cap = getNodeCapability(String(node?.type || ''))
+    defaults = (cap && cap.data && cap.data.defaults) || {}
+  } catch (e) { logger.warn('node-content', '读能力包默认值异常，保持空默认:', e) }
+  return {
+    id,
+    nodeId: id,
+    blockType: nodeBlockType(node),
+    nodeType: String(node?.type || ''),
+    title: resolveNodeTitle(node),
+    widgetValues: { ...defaults, ...(d.widgetValues || {}) },
+  }
+}
+
+// ─── 依赖倒置: 由 node-registry 注入（避免 node-content → node-registry 的环） ──
+interface NodeContentHost {
+  /** 节点定义查询（node-registry.getNodeDef） */
+  getNodeDef?: (type: string) => any
+  /** 画布同款 widget 渲染器（node-registry.createWidget）——配置表单与画布逐控件一致 */
+  createWidget?: (inp: any, widgetValues: any, nodeId: string, isWidgetConnected: (n: string, w: string) => boolean, nodeColor: string, locked?: boolean, takeover?: any) => VNode | null
+  /** widget 是否已连线 —— 2026-10-26 订正：应用态与画布**同一张图**，连线是同一份真相；
+   *  旧口径「应用态不接线⇒恒 false」写下的那天起，配置表单里连了线的参数就一直是可编的
+   *  （改了也不算数，提交层连线优先＝ 界面在说谎）。实现由 node-registry 注入（countPortEdges）。
+   *  无宿主/无活动 pinia 时退成 false（不假装接管），不报错。 */
+  isWidgetConnected?: (nodeId: string, widgetName: string) => boolean
+  /**
+   * ：这一格是不是被子图外壳的参数接管了（外部正在往壳端口供值）。
+   * 判据不在本文件算 —— 只递读法，避免属性栏与画布两处各判一遍。
+   */
+  takeoverOf?: (nodeId: string, widgetName: string) => { portId: string; label: string; driven: boolean } | null
+  /**
+   * 这一颗是不是蓝图壳（判据在 node-registry 那一侧，本文件只递读法）。
+   * 图标解析要它：蓝图壳的字形键只在 node-icon-key.ts 定义一处，
+   * 画布瓦片靠宿主递 iconOverride、其余几处靠这一格判定 —— 两边指向同一枚立方体。
+   */
+  isBlueprintType?: (type: string) => boolean
+}
+const _host: NodeContentHost = {}
+
+/** node-registry 在自己的模块初始化时注入能力（单向依赖倒置） */
+export function setNodeContentHost(host: NodeContentHost): void {
+  Object.assign(_host, host)
+}
+
+// : 子图外壳要把「接管出来的参数」渲染成与内部**同一个控件**（下拉还是那份选项）。
+// 判据不另立一份：就是这条表单本来用的那个 def 读法（host 注入的定义表优先、能力包兜底），
+// 经 widget-spec 这片叶子注出去 —— 外壳直接 import 本文件会接成循环（实测半夜崩在
+// markRaw / setNodeContentHost 上，见 widget-spec 头注）。
+setWidgetSpecReader((type: string, widgetKey: string) => {
+  const def = getNodeDef(type)
+  const w = def?.input?.required?.[widgetKey] || def?.input?.optional?.[widgetKey]
+  return Array.isArray(w) ? (w as [unknown, Record<string, unknown>?]) : null
+})
+
+/** 节点定义查询（注入前返回 null, 配置表单退化为"当前取值"只读视图） */
+function getNodeDef(type: string): any {
+  if (!type) return null
+  try {
+    const fromHost = _host.getNodeDef ? _host.getNodeDef(type) : null
+    if (fromHost) return fromHost
+  } catch (e) { logger.warn('node-content', '宿主 getNodeDef 异常:', type, e) }
+  // 能力包节点无需定义表: 直接由能力包推导 (与 node-registry.mergeNodeCapabilities 同源同果)
+  try {
+    const cap = getNodeCapability(type)
+    if (cap) return capabilityToNodeDef(type, cap)
+  } catch (e) { logger.warn('node-content', '能力包推导节点定义异常:', type, e) }
+  return null
+}
+
+// ─── 配置表单: 无 Board 节点的内容（与画布同 widget 渲染器） ────────────────
+/** 从节点定义构造画布同构的 widget 输入表 ([name, [widgetType, meta]]) */
+function widgetInputsOf(def: any): Array<{ name: string; widget: any; required: boolean }> {
+  if (!def || !def.input) return []
+  const order = def.input_order || { required: [], optional: [] }
+  const req = def.input?.required || {}
+  const opt = def.input?.optional || {}
+  const out: Array<{ name: string; widget: any; required: boolean }> = []
+  for (const name of (order.required || [])) {
+    if (req[name]) out.push({ name, widget: req[name], required: true })
+  }
+  for (const name of (order.optional || [])) {
+    if (opt[name]) out.push({ name, widget: opt[name], required: false })
+  }
+  return out
+}
+
+/**
+ * 节点定义 → 可编辑控件行（画布同款 widget 渲染器，唯一实现）。
+ * 配置表单（无 Board 节点）与「参数区」（自动化包 Board 上方）共用，保证两处逐控件一致。
+ * 返回空数组 = 无可渲染控件（调用方各自兜底）。
+ */
+function renderWidgetFields(node: NodeContentNode): VNode[] {
+  const d = (node.data || {}) as Record<string, any>
+  const widgetValues = d.widgetValues || {}
+  const nodeId = String(node.id || '')
+  const def = getNodeDef(String(node.type || ''))
+  const nodeColor = resolveNodeColor(node, '#2D9089')
+  const inputs = widgetInputsOf(def)
+  // 2026-10-26 统一接管（用户令「连上了就是已接线，所有节点统一」）：配置表单的连线判据走
+  // 宿主注入的真实现（node-registry 注入 countPortEdges 读共享边表），不再硬编码「没连」。
+  const connOf = (name: string): boolean => {
+    try {
+      return !!_host.isWidgetConnected?.(nodeId, name)
+    } catch {
+      return false // 无活动 pinia（单测/进程内直跑）⇒ 视作未连线，不假装接管
+    }
+  }
+  const rows: VNode[] = []
+  for (const inp of inputs) {
+    const w = inp.widget
+    if (!Array.isArray(w) || w.length < 1) continue
+    const meta = w[1] || {}
+    if (meta.widget_type === 'none') continue // 纯端口, 不渲染控件
+    if (w[0] === 'COMFY_AUTOGROW_V3') continue
+    const takeover = _host.takeoverOf ? _host.takeoverOf(nodeId, inp.name) : null
+    const connected = connOf(inp.name)
+    const ctrl = _host.createWidget
+      ? _host.createWidget(inp, widgetValues, nodeId, connOf, nodeColor, false, takeover)
+      : null
+    if (!ctrl) continue
+    // 给人看的那一格：控件元数据可以自带 `label`（中文名）。没有才回落键名 ——
+    // 键名是给机器与代码用的（`vault_dir` / `include_root_files`），摆到人眼前既看不懂
+    // 又被容器截成「include_roo…」。`title` 里两样都留：显示名 + 键名，报障时说得清是哪个。
+    const shown = String((meta as { label?: unknown }).label || inp.name)
+    const hint = connected ? '已接线：值由上游供给，这里填的不算' : `${shown}（${inp.name}）${inp.required ? '（必填）' : ''}`
+    // data-link-target：这一行也是总线落点之一（浮窗里调参数与属性栏同一套判据、同一个键构造器）。
+    // 不盖章的话浮窗就只有"起点"没有"落点"，那是半件功能。
+    const hid = portHandleId(inp.name, String((inp as any).type || 'STRING'))
+    rows.push(h('div', {
+      class: ['node-content__field', { 'node-content__field--takenover': !!takeover, 'node-content__field--wired': connected }],
+      key: inp.name,
+      'data-link-target': linkKey(node.id, hid),
+      'data-port': inp.name,
+    }, [
+      h('label', { class: 'node-content__label', title: hint }, [
+        shown,
+        // 与三个复刻/媒体板同一枚徽标（同一句口径：连上了就是「已接线」）
+        connected ? h('span', { class: 'node-content__wired' }, '已接线') : null,
+      ]),
+      h('div', { class: 'node-content__control' }, [ctrl]),
+      // 灰掉控件只是「不能填」，说得出为什么不能填才是真话（与画布那一行同一句话的两种落点）
+      takeover ? h('span', { class: 'node-content__takeover' }, takeover.driven
+        ? `被外壳参数「${takeover.label}」接管 · 这里填了不算`
+        : `已暴露为外壳参数「${takeover.label}」· 还没接线，用这里的值`) : null,
+    ]))
+  }
+  return rows
+}
+
+function renderConfigForm(node: NodeContentNode): VNode {
+  const d = (node.data || {}) as Record<string, any>
+  const rows: VNode[] = renderWidgetFields(node)
+  const widgetValues = d.widgetValues || {}
+  // 注入不可用时的兜底: 至少把当前取值显示出来（"配置不丢失"）
+  if (!rows.length) {
+    const keys = Object.keys(widgetValues)
+    if (keys.length) {
+      for (const k of keys) {
+        rows.push(h('div', { class: 'node-content__field', key: k }, [
+          h('label', { class: 'node-content__label' }, k),
+          h('div', { class: 'node-content__control' }, [h('span', { class: 'node-content__value' }, String(widgetValues[k] ?? ''))]),
+        ]))
+      }
+    } else {
+      rows.push(h('div', { class: 'node-content__empty' }, '该节点暂无界面配置项'))
+    }
+  }
+  return h('div', { class: 'node-content node-content--config' }, [
+    h('div', { class: 'node-content__config-head' }, [
+      resolveNodeTitle(node),
+      // 详细说明取契约字段（node.json description），与画布标题栏同一份文案、同一个件
+      h(HelpTip, { text: helpTextOf(getNodeDef(String(node?.type || ''))) }),
+    ]),
+    h('div', { class: 'node-content__config-body' }, rows),
+  ])
+}
+
+// ─── 统一内容组件 ──────────────────────────────────────────────────────────
+/**
+ * 节点内容组件 —— 节点态与应用态**共用同一个组件**。
+ * 渲染规则只取决于节点自身（同一份数据 → 两态结果必然一致）:
+ *   有 usage.block → Board 组件（异步解板, 就绪前渲染占位）
+ *   无 usage.block → 配置表单（picture: 画布同款 widget）
+ */
+export const NodeContent = defineComponent({
+  name: 'NodeContent',
+  props: {
+    node: { type: Object as PropType<NodeContentNode | null>, default: null },
+    isRunning: { type: Boolean, default: false },
+  },
+  emits: ['node-event', 'stop'],
+  setup(props, { emit }) {
+    const tick = ref(0)
+    let resolveStarted = false
+
+    const blockType = computed(() => nodeBlockType(props.node))
+    const boardComp = computed<any>(() => {
+      void tick.value // 解板完成后重算
+      const bt = blockType.value
+      if (!bt) return null
+      const c = getBoardRendererFromCache(bt)
+      return c && !c.__isFallback ? c : null
+    })
+
+    /** 幂等触发异步解板; 完成 → bump tick 触发重渲染 */
+    function ensureRenderer() {
+      const bt = blockType.value
+      if (!bt || boardComp.value || resolveStarted) return
+      resolveStarted = true
+      resolveBoardRenderers()
+        .then(() => { tick.value++ })
+        .catch((e: unknown) => logger.warn('NodeContent', 'Board 渲染器解析失败:', e))
+    }
+    watch(blockType, () => { resolveStarted = false; ensureRenderer() }, { immediate: true })
+
+    function onNodeEvent(p: unknown) {
+      // 与画布 app-form 壳一致: 经 window 事件桥上抛给 App 统一执行
+      if (typeof window !== 'undefined') {
+        try { window.dispatchEvent(new CustomEvent('alpha-node-event', { detail: { ...(p as object) } })) } catch (e) { logger.warn('NodeContent', 'alpha-node-event 派发失败:', e) }
+      }
+      emit('node-event', p)
+    }
+
+    /** ui-62: 「停止」此前是一条**断链** —— Board 里 `emit('stop')`，而本组件的 emits
+     *  没声明 stop、也没往下传 onStop，于是运行中点停止什么也不会发生（用户报
+     *  「一旦发送，点击停止无效」）。按 node-event 同一座桥补上：window 事件给 App 的
+     *  stopRun()，同时保留 emit 供宿组件自用。 */
+    function onBoardStop() {
+      if (typeof window !== 'undefined') {
+        try { window.dispatchEvent(new CustomEvent('alpha-node-stop')) } catch (e) { logger.warn('NodeContent', 'alpha-node-stop 派发失败:', e) }
+      }
+      emit('stop')
+    }
+
+    /**
+     * ②：这颗节点的哪几格现在由**外壳的连线**供值。
+     *
+     * 为什么板块这一侧还要单独问一遍：被接管的格子在**画布那一行**与**属性栏的配置表单**里
+     * 早就灰了（createWidget 里那一条 `locked || takenOver || isWidgetConnected`），而带
+     * usage.block 的节点走的是各包自己画的板块 —— 那一条判据从来没递到那里去（未做③
+     * 记的就是这一格）。于是「提示词被外面连上了，而提示词板块里还能打字」：填进去的值
+     * 运行时会被连线盖掉，界面一个字都没说（§1.6 的「标了不生效」的反面 —— 这里是不但没生效，
+     * 还让人以为自己改了）。
+     *
+     * 判据不另立：走 host.takeoverOf（内部就是 subgraph-interface 的 widgetTakeover），
+     * 问的键是契约里的 input 名 —— 提升关系本来就记在那个键上。
+     */
+    function drivenByShell(node: NodeContentNode): string[] {
+      const def = getNodeDef(String(node?.type || ''))
+      const out: string[] = []
+      for (const inp of widgetInputsOf(def)) {
+        const t = _host.takeoverOf ? _host.takeoverOf(String(node.id || ''), inp.name) : null
+        if (t && t.driven) out.push(t.label || inp.name)
+      }
+      return out
+    }
+
+    /** 有格子被外壳供值才出现这一条（没有也摆一行说明 = 用噪音冒充信息） */
+    function shellDrivenBar(node: NodeContentNode): VNode | null {
+      const names = drivenByShell(node)
+      if (!names.length) return null
+      return h('div', { class: 'node-content__shell-driven' },
+        `这一颗有 ${names.length} 格由外壳的连线供值：${names.join('、')} —— 在下面的板块里改了不算，要改回去先断开那根线`)
+    }
+
+    return () => {
+      // 外部 (右栏面板等) 改 data 后强制重渲染。2026-10-05 性能收口：读**本节点自己的**
+      // 修订号（nodeDataRevMap，按键粒度追踪）—— 全局 ref 会让任何一颗节点的写入触发
+      // 全部 NodeContent 重渲染（节点多时卡的主放大器之一）。全局 ref 仍是面板级消费方在用。
+      void nodeDataRevMap.get(String(props.node?.id || ''))
+      const node = props.node
+      if (!node) return h('div', { class: 'node-content__placeholder' }, '节点不存在')
+      const bt = blockType.value
+      if (bt) {
+        const comp = boardComp.value
+        // 结果区：Board 就绪用它，否则占位并触发解板（异步就绪后 watch 重算）
+        const resultArea = comp
+          ? h(comp, {
+              block: buildNodeBlock(node),
+              isRunning: props.isRunning,
+              onNodeEvent,
+              onStop: onBoardStop,
+            })
+          : (ensureRenderer(), h('div', { class: 'node-content__placeholder' }, '应用形态加载中…'))
+        // 参数板节点（自动化族）：参数声明在 canvas.widgets、结果委托只读 Board —— 旧 compose
+        // 形态能改参数，切 app 形态后参数区蒸发（用户「可操作的都是空的」）。此处补回可编辑
+        // 参数区（画布同款渲染器、值同源 widgetValues），置于结果区之上；参数总是先出，不等解板。
+        if (isParamBoardNode(node)) {
+          const fields = renderWidgetFields(node)
+          if (fields.length) {
+            return h('div', { class: 'node-content node-content--board node-content--with-params' }, [
+              h('div', { class: 'node-content__params' }, [
+                h('div', { class: 'node-content__params-head' }, '参数'),
+                h('div', { class: 'node-content__params-body' }, fields),
+              ]),
+              h('div', { class: 'node-content__result' }, [resultArea]),
+            ])
+          }
+        }
+        return h('div', { class: 'node-content node-content--board' }, [
+          // 板块自己没接这条判据时，至少这一屏要说得出「哪几格现在不由这里定」——
+          // 灰不灰是各板块要不要接入的事，说真话不是。
+          shellDrivenBar(node),
+          resultArea,
+        ])
+      }
+      return renderConfigForm(node)
+    }
+  },
+})

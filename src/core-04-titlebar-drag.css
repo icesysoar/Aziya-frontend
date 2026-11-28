@@ -1,0 +1,230 @@
+/* ========================================
+ * 04-titlebar-drag.css — 标题栏拖拽区
+ * 行号: 293-504 (212 行)
+ * 拆分自 styles.css，由 @import 聚合
+ * ======================================== */
+/* ========================================
+   标题栏拖拽区
+   ======================================== */
+.titlebar {
+    /* relative 接替原 position:fixed 的定位上下文职责：window-controls（Win 三大金刚）、
+       频道标签 .tbTabs、widget dropdown 均 absolute 依赖 titlebar 定位；删则逃逸撑满整个视口 */
+    position: relative;
+    flex-shrink: 0;
+    height: var(--titlebar-h);
+    -webkit-app-region: drag;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 var(--space-12);
+    background-color: var(--bg);
+    border-bottom: 1px solid var(--overlay-light);
+}
+
+/* titlebar 里的 sidebar toggle 按钮 */
+.tb-toggle {
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text, #1c1c1e);
+    cursor: default;
+    transition: background var(--duration-fast), color var(--duration-fast), opacity var(--duration-fast);
+    opacity: 0.9;
+}
+
+.tb-toggle:hover {
+    background: var(--overlay-light);
+    color: var(--text, #1c1c1e);
+    opacity: 1;
+}
+
+.tb-toggle.active {
+    opacity: 1;
+    color: var(--text, #1c1c1e);
+}
+
+/* macOS 红绿灯避让：左按钮留出空间 */
+.tb-toggle-left {
+    margin-left: 68px;
+}
+
+.tb-toggle-right {
+    margin-right: 4px;
+}
+
+.tb-right-group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    pointer-events: auto;
+    -webkit-app-region: no-drag;
+}
+
+/* Windows/Linux：左侧不让位，右侧让位给 window controls */
+html[data-platform="win32"] .tb-toggle-left,
+html[data-platform="linux"] .tb-toggle-left {
+    margin-left: 4px;
+}
+
+/* 右侧整组避让自绘/OS 窗口控制按钮，避免设置/简按钮被覆盖 */
+html[data-platform="win32"] .tb-right-group,
+html[data-platform="linux"] .tb-right-group {
+    margin-right: 140px;
+}
+
+html[data-platform="win32"] .tb-toggle-right,
+html[data-platform="linux"] .tb-toggle-right {
+    margin-right: 4px;
+}
+
+/* 次级窗口透明标题栏：仅作为 window-controls 宿主，不遮挡内容 */
+.titlebar-minimal {
+    background: transparent;
+    border-bottom: none;
+}
+
+/* ── Windows/Linux 自绘窗口控制按钮 ── */
+.window-controls {
+    position: absolute;
+    right: 0;
+    top: 0;
+    height: 100%;
+    display: flex;
+    align-items: stretch;
+    -webkit-app-region: no-drag;
+    pointer-events: auto;
+}
+
+.wc-btn {
+    width: 46px;
+    height: 100%;
+    border: none;
+    background: transparent;
+    color: var(--text, #1c1c1e);
+    cursor: default;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background var(--duration-instant), color var(--duration-instant), opacity var(--duration-instant);
+    opacity: 1;
+}
+
+.wc-btn:hover {
+    background: var(--overlay-light, rgba(0,0,0,0.06));
+    opacity: 1;
+}
+
+.wc-close:hover {
+    background: #e81123;
+    color: #fff;
+    opacity: 1;
+}
+
+.wc-btn svg {
+    stroke-width: 1.25;
+}
+
+/* ── 浮出侧边栏（hover toggle 时滑入的面板） ── */
+.float-sidebar {
+    position: fixed;
+    z-index: 300;
+    top: var(--titlebar-h);
+}
+
+.float-sidebar[data-side="left"] {
+    left: 0;
+    height: 75vh;
+    padding: var(--space-8);
+    transform: translateX(-100%);
+}
+
+.float-sidebar[data-side="right"] {
+    right: 0;
+    bottom: 0;
+    padding: 0 var(--panel-edge-gap);
+    transform: translateX(100%);
+}
+
+.float-sidebar[data-stage="enter"],
+.float-sidebar[data-stage="exit"] {
+    animation-duration: var(--duration-slow);
+    animation-timing-function: var(--ease-smooth);
+    animation-fill-mode: forwards;
+}
+
+.float-sidebar[data-side="left"][data-stage="enter"]  { animation-name: float-sidebar-in-left; }
+.float-sidebar[data-side="left"][data-stage="exit"]   { animation-name: float-sidebar-out-left; }
+.float-sidebar[data-side="right"][data-stage="enter"] { animation-name: float-sidebar-in-right; }
+.float-sidebar[data-side="right"][data-stage="exit"]  { animation-name: float-sidebar-out-right; }
+
+.float-sidebar[data-stage="idle"] {
+    transform: translateX(0);
+}
+
+@keyframes float-sidebar-in-left {
+    from { transform: translateX(-100%); }
+    to   { transform: translateX(0); }
+}
+@keyframes float-sidebar-out-left {
+    from { transform: translateX(0); }
+    to   { transform: translateX(-100%); }
+}
+@keyframes float-sidebar-in-right {
+    from { transform: translateX(100%); }
+    to   { transform: translateX(0); }
+}
+@keyframes float-sidebar-out-right {
+    from { transform: translateX(0); }
+    to   { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .float-sidebar[data-stage="enter"],
+    .float-sidebar[data-stage="exit"] {
+        animation: none;
+    }
+    .float-sidebar[data-stage="enter"],
+    .float-sidebar[data-stage="idle"] {
+        transform: translateX(0);
+    }
+}
+
+/* ── 面板（卡片容器） ── */
+.float-sidebar-panel {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.float-sidebar-panel-left {
+    width: var(--sidebar-width, 240px);
+    overflow: hidden;
+    background: var(--sidebar-bg, var(--bg));
+    border-radius: var(--radius-lg);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04),
+                0 1px 4px rgba(0, 0, 0, 0.03);
+}
+
+.float-sidebar-panel-right {
+    width: var(--jian-sidebar-width, 260px);
+    background: var(--bg);
+    overflow: hidden;
+}
+
+/* ── 左侧面板内部：覆盖 sidebar 原有样式 ── */
+.float-sidebar-panel-left .sidebar-chat-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+}
+

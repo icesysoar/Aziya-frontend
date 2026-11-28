@@ -1,0 +1,205 @@
+/* ============================================================================
+   node-content.css — 统一节点内容组件（NodeContent）外观
+   ----------------------------------------------------------------------------
+   nodes-66 PM 十次迭代 Part 1: 节点态与应用态渲染**同一个** NodeContent 组件
+   （src/workflow-engine/node-content.ts），本文件是它唯一的外观定义。
+
+   ⚠️ 为什么不写在组件里: NodeContent 是 defineComponent + h() 的函数式组件
+   （刻意不用 SFC —— 它同时被 node-registry 的 VNode 树与 dockview 面板消费，
+   SFC scoped 样式在 VNode 场景无法附加 data-v 属性）。故样式为全局类，
+   前缀统一 `.node-content`，不与 `.alpha-node` / `.dock-panel` 命名空间冲突。
+
+   颜色一律走设计 token（含暗/亮两套取值），不硬编码 —— 节点画布（暗）与
+   应用态 dockview 面板（跟随主题）两处都能正确着色。
+   ============================================================================ */
+
+.node-content {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  color: var(--an-card-foreground, #f5f5f7);
+  font: var(--an-font-body);
+}
+
+/* ── 有界面（Board）: 内容铺满，超出走内层组件自身滚动 ───────────────────── */
+.node-content--board > *:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* 仅当板块根**只有一个包装子**（root→wrapper→内容 的三层形态）才继续下铺一层。
+   ⚠️ 曾用 `> *:first-child > *:first-child`（不限兄弟数）→ 无差别命中所有板块的
+   第一个孙元素并强加 flex:1: 记忆面板标题行被拉满整列（内容挤到底部）、
+   sidebar-left「新会话」按钮被纵向撑爆（该板块至今靠 !important 防御性压回）
+   —— 即用户所见「各种高度空白」的系统性根因 (nodes-66 ①⑤ 修复)。 */
+.node-content--board > *:first-child > *:only-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ── 参数板节点（自动化族）: 可编辑参数区 + 只读结果区 ─────────────────── */
+/* 宽度统一：参数板节点受内容驱动宽度影响 —— 控件少的板会被压到 --an-node-min-w
+   (200px) 下限，同列相邻节点宽窄参差（用户「节点大小不一」）。此处给所有
+   参数板节点统一宽度下限，三列对齐；内容更宽时仍可撑开（ui-52 语义不变）。 */
+.alpha-node.alpha-node:has(.node-content--with-params) {
+  min-width: 300px;
+}
+.node-content--with-params {
+  display: flex;
+  flex-direction: column;
+}
+/* 参数区固定在顶部、自身可滚；结果区吃剩余高度并自行滚动（面板与画布节点同形） */
+.node-content--with-params > .node-content__params {
+  flex: 0 0 auto;
+  max-height: 60%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--an-border);
+}
+.node-content__params-head {
+  flex: 0 0 auto;
+  font: var(--an-font-caption);
+  color: var(--an-muted-foreground, #8e8e93);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 10px;
+  opacity: 0.75;
+}
+.node-content__params-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.node-content--with-params > .node-content__result {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.node-content--with-params > .node-content__result > *:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── 解板占位（异步渲染器就绪前的短暂态） ──────────────────────────────── */
+.node-content__placeholder {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  text-align: center;
+  color: var(--an-muted-foreground, #8e8e93);
+  font: var(--an-font-caption);
+}
+
+/* ── 无界面（编排型）节点的配置表单 ────────────────────────────────────── */
+.node-content--config {
+  gap: 8px;
+  padding: 10px;
+  overflow: hidden;
+}
+.node-content__config-head {
+  flex: 0 0 auto;
+  font: var(--an-font-heading);
+  color: var(--an-card-foreground, #f5f5f7);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--an-border);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.node-content__config-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+/* 每项参数一行：标签左、控件右（紧凑；textarea 仍上下排） */
+.node-content__field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--an-widget-h, 28px);
+}
+.node-content__label {
+  flex: 0 0 78px;
+  max-width: 78px;
+  font: var(--an-font-caption);
+  color: var(--an-muted-foreground, #8e8e93);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 多行控件保持上下排列（textarea 需要整行宽度） */
+.node-content__field:has(textarea) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.node-content__field:has(textarea) > .node-content__label {
+  flex: none;
+  max-width: none;
+}
+.node-content__control {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+/* 配置控件（画布同款 widget 渲染器产出）在内容区保持可交互、填满宽度 */
+.node-content__control > * {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 auto;
+}
+.node-content__control input,
+.node-content__control textarea,
+.node-content__control select,
+.node-content__control button {
+  pointer-events: auto;
+}
+
+/* ── 控件皮肤：本文件不再持有（）──────────────────────────────
+   这里原本有两段「控件换肤」：原生 text/number/textarea 一套（圆角 6px、font: --an-font-body）、
+   自绘 select/toggle/slider 一套（同一批属性再写一遍，开关头是硬编码 #fff）。
+   两条病：① 选择器全带 `.node-content__control` 前缀 ⇒ 只有应用形态/配置表单里的控件有皮肤，
+      编排画布上同一条 createWidget 渲染出来的同类控件是裸的（原生白框）；② 6px 圆角与画布
+      那套 8px 不一致，等于「同一控件两种观感」写死在两份文件里。
+   现在皮肤唯一真相源 = alpha-node-widget-skin.css（只按控件类名命中，两态同源）。
+   由 src/tests/unit/widget-skin.test.ts + 门禁 R12 verifyWidgetSkinContract 钉住不许多长一份。
+   ─────────────────────────────────────────────────────────────── */
+.node-content__value {
+  color: var(--an-card-foreground, #f5f5f7);
+  word-break: break-word;
+}
+.node-content__empty {
+  padding: 12px 0;
+  color: var(--an-muted-foreground, #8e8e93);
+  font: var(--an-font-caption);
+}
+
+/* ── 节点态（画布内 app-form 外壳）: 配置表单贴合节点框，不外露 ───────────── */
+.alpha-node--app-form .alpha-node__app-shell > .node-content--config {
+  min-width: 0;
+}

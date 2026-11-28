@@ -1,0 +1,1121 @@
+/* ============================================================================
+ * cap-board-skin.css — 应用态板块（Board.vue）的**唯一一份**外壳皮肤 ()
+ * ============================================================================
+ * 为什么要有这个文件：知识库那十块板块此前每块都自带一套 head / pill / spacer /
+ * body / row / footer / empty+CTA —— 六条只读流水线板（kb.source / kb.extract /
+ * kb.source / kb.extract / kb.compile）的 CSS 逐字相似度接近
+ * 100%，而两份「Obsidian 化」之后的板（kb-doc-list / kb-reader）又各自长成第三种
+ * 样子。同一件事写 N 遍的必然结果就是本仓反复数的那一类：改一处漏 N-1 处，
+ * 于是「同一个应用里同一个动作有三种长相」。
+ *
+ * 口径（与 alpha-node-widget-skin.css 同一条手法）：
+ *   1) **只按共用件吐出的类名命中，不带任何宿主作用域前缀** —— 前缀就是「画布上有皮肤、
+ *      面板里没有」那类分裂的成因，不再复刻一次；
+ *   2) 颜色一律走 --an-* 令牌，**新写的行一条颜色兜底都不写**（R16 零新增：带兜底的
+ *      那一格只要与真值不等就是漂移账，而板块本来就渲染在 --an-* 恒有定义的作用域里）；
+ *   3) 字号一律吃 typography.css 的打包档（--an-font-body/caption/micro/board-title），
+ *      不再出现 13px / 11px 这种阶梯外的魔数 —— 13px 比正文大、比标题小，
+ *      而 11px 干脆不在阶梯上（base=12 / sm=10），它是"每次改稿各留一档"的化石；
+ *   4) 尺寸集中在下面那组 --azb-* 令牌：紧凑化改的是这一处，不是十块板各改一遍。
+ *
+ * 紧凑化的判据不是"看着挤"，而是屏上同一屏能读几条：头部 38→28、底部 30→22、
+ * 行 24→22、meta 文字从阶梯外的 11px 降到 caption(10px)。原来一屏 13 行的板
+ * 现在约 17 行，而字并没有变小到读不出（正文仍走 base=12）。
+ * ========================================================================== */
+/* @spec-version: 1 — 这一层的破坏性改动要升号；号的本体在 src/scripts/token-coverage.ts 的 SPEC_LEDGER（两边不一致即红） */
+:root {
+  --azb-head-h: 28px;      /* 头部条高（原 38px：那 10px 里只装了一行 12px 的字） */
+  --azb-foot-h: 22px;      /* 底部说明条高（原 30px） */
+  --azb-row-h: 22px;       /* 数据行高 */
+  --azb-ctl-h: 22px;       /* 头部小控件高（文字钮 / 图标钮 / 下拉） */
+  --azb-ctl-h-lg: 26px;     /* 正文里的输入件（要按得准，比头部件高一档） */
+  --azb-tab-h: 24px;        /* 节点模式左右栏页签控件高度 */
+  --azb-tab-icon: 14px;     /* 页签 / 收藏图标尺寸 */
+  --azb-toolbar-icon: 12px; /* 排序等工具条图标尺寸 */
+  --azb-title-font: var(--an-font-board-title);
+  --azb-panel-title-font: var(--an-font-heading);
+  --azb-item-title-size: var(--an-text-lg);
+  --azb-pad: 8px;          /* 板块左右内衬（原 10px） */
+  --azb-gap: 6px;          /* 头部与行内的元素间距 */
+  --azb-row-gap: 2px;      /* 行与行之间（原 3~4px） */
+  --azb-radius: var(--an-radius-sm);
+  /* ─── 对话侧栏那一档（用户 2026-10-09 裁定：风格冲突时以**对话的 UI** 为准，不去追 Obsidian 的数）
+     真身在 `src/node-packages/sidebar-left/Board.vue`：搜索件与那颗「＋ 新会话」都是
+     **高 32 / 圆角 8 / 底色 --an-input / 无边框**，分组那一行是 **高 30 / 左右内衬 12**。
+     这些数以前只长在那一块板的 scoped 里（写死的字面量）；本轮提成令牌，给"人用的板"这一族共用。
+     ⚠ 已知的一份债：sidebar-left 自己还没改吃这三枚（它写的是字面量，两边同值）——
+     下一轮把它接过来，否则"一处改了另一处没改"迟早发生。 */
+  --azb-ui-h: 32px;
+  --azb-ui-radius: 8px;
+  --azb-ui-pad: 12px;
+  /* 图标钮横向内边距的缺省值（消费处写的是 `var(--azb-ui-pad-x, var(--azb-gap))`）——
+     在这里落一次定义，R16 就不会把它当「全仓无定义」的悬空消费；宿主仍可覆盖。 */
+  --azb-ui-pad-x: var(--azb-gap);
+  --azb-pill-radius: 999px; /* 胶囊 = 端口胶囊 / 节点板同一套形状语言 */
+  --azb-btn-radius: 999px;
+  /* ─── 表面与抬升（2026-10-25 统一）：卡片 / 列 / 浮层此前各写 6px、8px、3px 三种圆角，
+     同一个视图里三种弧度 = 「每块板各留一档」的化石。这里收敛成两档 + 一档抬升：
+     表面（卡 / 列 / 浮层）走 md=8，小件（标签 / 行内钮 / chip）走 sm=4。 */
+  --azb-radius-card: var(--an-radius-md);
+  --azb-radius-chip: var(--an-radius-sm);
+  --azb-lift: var(--an-shadow-card);      /* 悬浮时那一档抬升：卡片与列共用 */
+  --azb-ease: 120ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+/* 对话侧栏那一档的三个**共用件**：形状只写这一处，板里挂类名即可。
+   （为什么不板里各写一遍：那三枚令牌若只在皮肤里定义、没人消费，就是 R16 点名的"死定义"；
+     而若每个板各自把 32/8/12 抄进自己的 scoped 里，那就是第二处真相源 —— 改了侧栏而板没跟上。
+     两个坑都在这三个类上堵住：类在皮肤里消费令牌，板只选档。） */
+.azb__ui-bar { padding-inline: var(--azb-ui-pad); }
+.azb__ui-btn {
+  height: var(--azb-ui-h);
+  border: none;
+  border-radius: var(--azb-ui-radius);
+  background: transparent;
+}
+/* 侧栏那一档的**图标钮内部件**（注册，还的是 D 那一判量出的 9 格真债）：
+   件本体 .azb__ui-btn 只管高 / 圆角 / 无边框 / 透明底四格，而一排纯图标钮还要「居中、
+   横向内边距、弱化字色、指针」才站得住。此前这些写在两块板自己的 <style> 里 ⇒ 与件本体
+   同为 (0,1,0)，谁赢只看两份 CSS 谁先注入 —— 正是「吃了规范件却被自家 CSS 覆盖」那一族
+   （chat-skin 的 D 档量的就是它；只挂类名不撤私有皮肤 = 假绿）。
+   ⚠ 这一档**只给按钮**：同排的 select 吃的是 .azb__ui-btn 本体，别把 display:inline-flex
+     拍到 select 上（原生下拉的箭头会被这套 flex 顶掉，Chromium 有这一形）。
+   横向内边距与禁用那格的透明度都走旋钮：宿主只把值递进来，不跟件抢声明。 */
+.azb__ui-btn--ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--azb-gap);
+  color: var(--an-muted-foreground);
+  cursor: pointer;
+}
+/* 这一族的状态语言也在件里（D 那一判是按「选择器里出现的类名」归账的，:hover / .is-on /
+   .is-active / .has-active-menu 都在射程 —— 只把基础那一格归件不够，屏上还是两套）。
+   数值逐条照文件列表那一块板撤下来的原文，一字不改：撤债与改外观是两件事。 */
+.azb__ui-btn--ico:hover { background: var(--an-hover); color: var(--an-card-foreground); }
+/* 「这一档就是当前」= 主色淡底 + 主色字（本仓那一族一致的说话方式） */
+.azb__ui-btn--ico.is-on { background: var(--an-primary-tint); color: var(--an-primary); }
+/* 常开着的那一档 = 参照物 `.nav-action-button.is-active`（现读：color 走 --icon-color-focused
+   即 --text-normal，background 走 --background-modifier-hover）。没有这一档的话，那颗开关
+   看着与关着一模一样，而它决定换文档时这棵树动不动（§1.6：状态要看得见）。 */
+.azb__ui-btn--ico.is-active { background: var(--an-hover); color: var(--an-foreground); }
+/* 它自己那份动作菜单正开着：给一圈描边读数（参照物 `.tree-item-self.has-active-menu`） */
+.azb__ui-btn--ico.has-active-menu { box-shadow: 0 0 0 2px var(--an-border); }
+/* 禁用那一格归件（每块板自己写一条 cursor: default 就是第二处真相），透明度留旋钮：
+   阅读器那两颗退前/退后写的是 .38（比件本体那一档更淡），递值不改形状。 */
+.azb__ui-btn:disabled {
+  opacity: var(--azb-ui-disabled-opacity, 0.55);
+  cursor: default;
+}
+.azb__ui-field {
+  height: var(--azb-ui-h);
+  padding: 0 var(--azb-gap);
+  border: none;
+  border-radius: var(--azb-ui-radius);
+  background: var(--an-input);
+  color: var(--an-foreground);
+}
+.azb__ui-field::placeholder { color: var(--an-muted-foreground); }
+
+/* ── 根与三段 ───────────────────────────────────────────────────────────── */
+.azb {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  /* F-03（复验 2026-11-08）：横向可滚 —— 头部/运行钮在窄栏里被挤出容器时仍能拖到；
+     纵向不给滚动条（正文自己滚，不叠第二根）。 */
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--an-card);
+  color: var(--an-card-foreground);
+  font: var(--an-font-body);
+  /* 复验 F-02/F-13（2026-11-07）：面板高度就是用户能看到的行数。矮分栏里那行说明先让位给
+     正文（全文在 title），否则 277 笔委托只剩三四行的滚动缝。 */
+  container-type: size;
+}
+@container (max-height: 380px) {
+  /* 选择器比后面的 `.azb__foot { display: flex }` 多一档（0,2,0 vs 0,1,0）——
+     否则同权重、后者在文件后面，这条查询赢了容器却输给顺序。 */
+  .azb > .azb__foot { display: none; }
+}
+.azb__head {
+  display: flex;
+  align-items: center;
+  gap: var(--azb-gap);
+  flex-shrink: 0;
+  height: var(--azb-head-h);
+  padding: 0 var(--azb-pad);
+  border-bottom: 1px solid var(--an-border);
+}
+.azb__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--azb-title-font);
+  color: var(--an-card-foreground);
+}
+.azb__spacer { flex: 1; min-width: 0; }
+.azb__acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.azb__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--azb-row-gap);
+  padding: 4px var(--azb-pad) 6px;
+}
+/* 头部与正文之间那条（图例 / 三态 Tab / 搜索行 / 摆位条）：不属于正文，
+   所以不跟着滚动 —— 滚一下就丢了筛选器是另一种「看不见」。 */
+.azb__strip {
+  display: flex;
+  align-items: center;
+  gap: var(--azb-gap);
+  flex-shrink: 0;
+  padding: 4px var(--azb-pad) 0;
+}
+/* 面板搜索行（2026-11-12 两栏统一）：左右栏的搜索都住在壳的 strip 里、都挂这一行，
+   内衬/间距只此一处 —— 旧版左栏 margin 8/10、右栏私有盒子套在 AnSearch 根上（盒套盒），
+   同一枚搜索件在两栏长两种样子。**只写版面不写形状**：盒子/颜色/聚焦环仍归
+   alpha-node-widget-skin.css 的 .alpha-select-pop__search* 唯一一份。 */
+.azb__searchrow {
+  display: flex;
+  align-items: center;
+  gap: var(--azb-gap);
+  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+  padding: 4px var(--azb-pad) 0;
+}
+.azb__search { flex: 1 1 auto; min-width: 0; }
+.azb__foot {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  min-width: 0;
+  height: var(--azb-foot-h);
+  padding: 0 var(--azb-pad);
+  border-top: 1px solid var(--an-border);
+  font: var(--an-font-caption);
+  color: var(--an-muted-foreground);
+}
+.azb__foot-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── 侧栏框架（SidePanel.vue）：左右两栏共用的那一根宽度把手 ────────────────
+   此前左栏（.alpha-lib__resizer）与右栏（.rsp-resizer）各写一份几何，宽度、热区、
+   悬停说法都不同 —— 同一个应用里两条分界线两种手感。现在几何与那根线只写这一处，
+   宿主只递一个钩子类名认人。静息不可见：常驻线在画布边上太吵（2026-10-28 定档）。 */
+.az-side {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.az-side.is-resizing { user-select: none; }
+.az-side__grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  z-index: 6;
+  cursor: col-resize;
+  background: transparent;
+}
+.az-side--left > .az-side__grip { right: 0; }
+.az-side--right > .az-side__grip { left: 0; }
+/* 2026-11-16 用户实拍截图定档（第四版）：就是一条细线，**从头走到尾** ——
+   2px 宽、贴住面板分界线，整条上透明 → 薄荷实色 → 透明，两头慢慢淡出、看着尖过去。
+   不画胶囊/圆点/菱梭，也没有描边与阴影；色值只取 --an-split-line-fade 那一条令牌。
+   位置贴住面板那条分界线：左栏贴右缘、右栏贴左缘（居中会内缩 3~4px = 「侧边栏错位」）。 */
+.az-side__grip::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 2px;
+  background: var(--an-split-line-fade);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.az-side--right > .az-side__grip::after {
+  right: auto;
+  left: 0;
+}
+.az-side__grip:hover::after,
+.az-side.is-resizing > .az-side__grip::after {
+  opacity: 1;
+}
+
+/* ── 胶囊（计数 / 状态 / 归属）───────────────────────────────────────────── */
+.azb__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--azb-pill-radius);
+  background: var(--an-primary-tint);
+  color: var(--an-primary);
+  font: var(--an-font-micro);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* 六档语义色。刻意不叫「颜色档」而叫「语义档」：同一支蓝在 A 板是归属、在 B 板是
+   方法，读的人要靠位置而不是颜色去理解 —— 所以每档都必须有明确职责。 */
+.azb__pill--muted { background: var(--an-bg-soft); color: var(--an-muted-foreground); }
+.azb__pill--ok { background: var(--an-success-tint); color: var(--an-success); }
+.azb__pill--warn { background: var(--an-warning-tint); color: var(--an-warning); }
+.azb__pill--info { background: color-mix(in srgb, var(--an-accent) 14%, transparent); color: var(--an-accent); }
+.azb__pill--danger { background: var(--an-danger-bg); color: var(--an-danger); }
+
+/* ── 控件：文字钮 / 图标钮 / 主命令钮 / 运行钮 ───────────────────────────── */
+.azb__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex-shrink: 0;
+  height: var(--azb-ctl-h);
+  padding: 0 8px;
+  border: 1px solid var(--an-border);
+  border-radius: var(--azb-btn-radius);
+  background: transparent;
+  color: var(--an-muted-foreground);
+  font: var(--an-font-micro);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.azb__btn:hover:not(:disabled) {
+  /* 悬停那一下的字色走令牌：板块要表达自己的语义色（例如目标那一档的玫红），
+     改 `--azb-btn-hover-fg` 就行，而不是再写一条私有 `color:` —— 后者正是 chat-skin 的 D 档
+     「吃了规范件却被自家皮肤覆盖」判的东西（只加类名不撤私有皮肤 = 假绿）。
+     缺省仍是卡片前景 ⇒ 现有各板外观一字不变。 */
+  color: var(--azb-btn-hover-fg, var(--an-card-foreground));
+  border-color: var(--an-primary);
+  background: var(--an-primary-tint);
+}
+.azb__btn.is-on {
+  color: var(--an-card-foreground);
+  background: var(--an-primary-tint);
+}
+.azb__btn:disabled { opacity: 0.55; cursor: default; }
+/* 纯图标那一档 = 参照物 `.view-actions .clickable-icon`：不给边框、悬浮只换底、说明走 tooltip。
+   几何与间距只写在这一处 —— 板块自己带 chrome 几何是本仓第 ⑥ 组点名过的那种病。 */
+.azb__btn--ico {
+  gap: 0;
+  /* 横向内边距走旋钮（缺省 4px = 头部那一排的形状）。为什么留旋钮：浮在画布上的那一排
+     图标按键，参照物是 `.canvas-menu .clickable-icon { padding: var(--size-2-3) var(--size-4-2) }`
+     = 6px 8px ⇒ 比头部那一档宽一档。板块把值**递给件**（同一口径见 `.azb__select.an-select` 那句
+     "尺寸一律走件自己的旋钮"），而不是自己再声明一遍 padding —— 后者正是 D 档量到的形状。 */
+  padding: 0 var(--azb-ico-pad-x, 4px);
+  border-color: transparent;
+}
+.azb__btn--ico:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--an-hover);
+}
+/* 2026-11-02 参照物 3b 那一档：焦点蓝环撤掉 —— 这一族按下/选中已经靠同一套变色说话，再叠一圈蓝环就是两处说法。
+   可访问性取舍记在这儿（不是纯审美）：撤的只有这一枚自己的环，下面那条 .azb :is(button,...):focus-visible 的通用环照旧在。
+   要请回这一圈蓝环，一行即可。 */
+.azb__btn:focus-visible { outline: none; }
+/* 主命令 = 主色实底（保存 / 运行一类「按下就有后果」的动作），与弱化文字钮分层 */
+.azb__btn--primary {
+  border-color: var(--an-primary);
+  background: var(--an-primary);
+  color: var(--an-primary-foreground);
+  font: var(--an-font-board-title);
+}
+.azb__btn--primary:hover:not(:disabled) {
+  background: var(--an-primary-hover);
+  border-color: var(--an-primary-hover);
+  color: var(--an-primary-foreground);
+}
+/* 图标件（＋/−、齿轮、橡皮一类）：正方形，靠字形不靠文字 */
+.azb__btn--icon {
+  width: var(--azb-ctl-h);
+  padding: 0;
+  border-radius: var(--azb-radius);
+  font: var(--an-font-heading);
+  line-height: 1;
+}
+/* 紧凑那一档 `--mini`（2026-11-01 补）。此前**六处引用没有定义**（`azb-variant-single` 那把锁抓的
+   就是这一族「名字像规范件、共享那一处不存在」），于是板块只能各自补一条私有 `padding` 去凑 ——
+   那正是 chat-skin 的 D 档量到的形状（`group-settings` 在窄容器里补的那一条）。
+   这里按**现网实际渲染**定这一档：高度仍走 `--azb-ctl-h`（固定高，纵向 padding 不参与盒高），
+   横向紧到 8px ⇒ 屏上逐像素不变。要真做"小一号"（矮一档）改这一处就全线生效，别再去板块里补。 */
+.azb__btn--mini {
+  padding: 2px 8px;
+}
+/* 就地运行件：语义上就是「这一屏的主命令」，所以与主命令钮同一档，
+   不再像原来那样每块板自己调一颗绿色胶囊（那颗绿 #00b894 全仓无出处）。 */
+.azb__btn--run { min-width: 56px; }
+
+/* ── 页签那一族的规范件（2026-10-25 补）
+   为什么要建：`chat:skin` 的 F 档点名「本仓缺这一族的规范件」——同一屏上已经有四套各自实现的页签
+   （对话分段控件 / 轨迹详情页签 / 群频道页签 / 知识库 Base 页签），而闸不能要求一个不存在的形状，
+   否则逼出来的只是第五枚私有类。这两套几何都**从对话那块他已经用了很久的实现里抽出来**
+   （分段控件 = 灰胶囊容器 + 单枚滑块平移；文字页签 = 下划线条 + 选中提字色），
+   所以参照物是现网那一屏，不是新画的样子。容器与滑块的位置各写一处，板块只给类名。 */
+.azb__seg {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 3px;
+  background: var(--an-input);
+  border-radius: 999px;
+}
+/* 页签条自己占一整行（不跟宿主抢宽度）那一档：宽度由内容决定。
+   做成规范件的一个修饰类，而不是让每块板子写 `flex: none` —— 皮肤属性只在一条规则里定义。 */
+.azb__seg--fit { flex: none; }
+.azb__seg-slider {
+  position: absolute;
+  top: 3px; bottom: 3px; left: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 999px;
+  background: var(--an-card);
+  border: 1px solid var(--an-border);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: transform, width;
+}
+.azb__seg-item {
+  position: relative;
+  z-index: 1; /* 悬在滑块之上：底色由滑块独担，自身必须透明，否则遮住那圈描边与阴影 */
+  flex: 1;
+  padding: 4px 12px;
+  border: none;
+  background: none;
+  border-radius: 999px;
+  font: var(--font-600-xxs-12) var(--font-family-body);
+  color: var(--an-muted-foreground);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.azb__seg-item:hover { color: var(--an-card-foreground); }
+.azb__seg-item.is-on { color: var(--an-card-foreground); }
+/* 文字页签那一档（详情条里那种一排小标题）：不要滑块，选中只换底 */
+.azb__tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--an-border);
+}
+.azb__tab {
+  padding: 4px 10px;
+  border: none;
+  border-radius: var(--azb-radius);
+  background: transparent;
+  color: var(--an-muted-foreground);
+  font-size: var(--an-text-sm);
+  font-family: inherit;
+  cursor: pointer;
+}
+.azb__tab:hover { color: var(--an-card-foreground); }
+/* 图标页签那一档：只有图形没有文字的两片页（文件 / 标签）。
+   azb__tab 本身是给文字页签画的，塞一枚 SVG 进去它会靠左偏上 —— 补这一格把图形摆正。
+   几何只住在这份规范件里：板块自己再写一遍 display 就是 D 档点名的「吃了规范件却被自家 CSS 覆盖」。 */
+.azb__tab--icon { display: inline-flex; align-items: center; justify-content: center; padding: 4px 8px; }
+.azb__tab.is-on {
+  color: var(--an-card-foreground);
+  background: var(--an-input);
+}
+
+/* ── 决策钮那一档（批准 / 拒绝）────────────────────────────────────────────
+   2026-10-25：这是整份应用里最该被读对的两颗钮，此前各自写死两个十六进制
+   （`#1f9d55` / `#c0392b`）—— 明暗两档都吃同一组死色，切主题时它不跟。值其余照抄现网，
+   只把这两格换成 `--an-success` / `--an-error`：**这是一次有意的取色统一**（暗档会更亮一档）。 */
+.azb__btn--decision {
+  font-size: 12px; padding: 4px 10px; border-radius: 7px;
+  border: 1px solid var(--an-border);
+  background: var(--an-input); color: var(--an-card-foreground);
+  cursor: pointer;
+}
+.azb__btn--decision.is-yes { border-color: var(--an-success); }
+.azb__btn--decision.is-no:hover { border-color: var(--an-error); }
+
+/* ── 实底那一档（面板工具条上那种「看得见的按钮」）────────────────────────
+   2026-10-25 现量：验证中心那一屏把整颗按钮**重新声明了一遍**（24 颗共用一枚 `.cap-vc__btn`），
+   与 `.azb__btn` 每一维都不同：实底 `--an-input` + 亮字、悬停整颗转主色、字号 12、圆角 6、
+   高度靠 padding 而不是固定 `--azb-ctl-h`。那种形状是正当的（面板里要的是"能按的东西"），
+   缺的只是**它没进规范件**。这一档**逐字照抄现网值、一个数都不改**（= 换名不是改外观），
+   且刻意自包含：不与 `.azb__btn` 叠用，免得基类那格固定高度把这块的 padding 撑法洗掉。 */
+.azb__btn--filled { flex-shrink: 0; padding: 4px 10px; border: 1px solid var(--an-border); border-radius: 6px; background: var(--an-input); color: var(--an-card-foreground); font: 12px var(--font-family-body); cursor: pointer; }
+.azb__btn--filled:hover:not(:disabled) { background: var(--an-primary); color: var(--primary-fg); }
+.azb__btn--filled.is-primary { background: var(--an-primary); color: var(--primary-fg); }
+.azb__btn--filled.is-danger { color: var(--error-text); }
+.azb__btn--filled.is-mini { padding: 2px 8px; font: 11px var(--font-family-body); }
+
+/* ── 图标钮那一档（气泡操作条那种：只有字形、悬停渐显、即时自绘提示）────────
+   2026-10-25 现量：同一件事在两处各写了一份 —— 对话板 `.cap-chat-dialog__op` 与群聊
+   `.group-channel-msg__op`，其余逐字相同，只有行悬停底色一个值不同（`--an-input` 与
+   `--an-hover`）。规范件取 `--an-hover`：那是 token 表里「悬浮表面」那一格，
+   共享弹层族与新加的动作菜单族都吃它（这是一次**口径统一**，对话板的悬停底色会变淡一点）。
+   ⚠ 尺寸两档都是现网真值，不合并：`--icon` = padding 3px / 圆角 4（用户条那一排），
+   `--icon --icon-sq` = 24×24 / padding 0 / 圆角 5（助手条那一排）。 */
+.azb__btn--icon {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 3px; border: none; border-radius: 4px;
+  background: transparent;
+  color: var(--an-muted-foreground);
+  cursor: pointer;
+}
+.azb__btn--icon:hover {
+  color: var(--an-card-foreground);
+  background: var(--an-hover);
+}
+.azb__btn--icon.is-on { color: var(--an-primary); }
+.azb__btn--icon--sq { width: 24px; height: 24px; padding: 0; border-radius: 5px; }
+/* 赞/踩那两枚的悬停色（原先只在助手那一排的私有规则里说过，用户那一排的同一对按钮没有）*/
+.azb__btn--icon.is-up:hover { color: var(--an-success); }
+.azb__btn--icon.is-down:hover { color: var(--an-error); }
+/* 即时自绘提示（原生 title 延迟约 1s、样式归操作系统、暗档几乎看不清 —— 用户 ui-63 点名要改的）。
+   文案源只有 `aria-label` 一处：它既是无障碍名也是提示，不留第二份字符串。
+   ⚠ 没有 aria-label 就不许长出一个空气泡（规范件会被别的板子复用，这一点必须在件里挡掉）。 */
+.azb__btn--icon::after {
+  content: attr(aria-label);
+  position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  padding: 3px 7px; border-radius: 6px; pointer-events: none; white-space: nowrap;
+  border: 1px solid var(--an-border);
+  background: var(--an-popover); color: var(--an-foreground);
+  box-shadow: var(--an-shadow-card);
+  font-size: 10.5px; line-height: 1.4; font-family: var(--font-family-body);
+  opacity: 0; transition: opacity 0.12s ease;
+}
+.azb__btn--icon:not([aria-label])::after { display: none; }
+.azb__btn--icon:hover::after, .azb__btn--icon:focus-visible::after { opacity: 1; }
+
+/* 安静那一档 `.azb__btn--quiet`：图标 + 那句人话、贴着内容走的一枚钮 —— **不带边框、底色透明，
+   悬浮不填色只把字色提一档**。参照物是 `.text-icon-button`（现读 app.css：`display: inline-flex` +
+   `gap/padding: var(--size-2-2)`=4px + `align-items:center` + `white-space: nowrap` + 圆角吃
+   `--button-radius`，没有 hover 填色也没有描边）；`.azb__btn--ico` 那一档是**只有字形没有话**的那一颗，
+   两者不是一件事，所以这里注册新档而不是复用（2026-11-02 从文档阅读那块板的表尾「添加属性」那颗搬上来：
+   那颗吃了 `.azb__btn` 却在板内把边框/底色/内衬/光标又写一遍 = D 档量到的形状）。
+   圆角走仓内已有的 `--azb-radius`：参照物那支 `--button-radius` 我们没有同名 token，硬写名字就是 R16 的
+   悬空消费（这条凭据原来写在阅读那块板里，搬档的时候跟着搬，别让它失效）。
+   ⚠ 屏上有一处跟着变（并如实说是**修**不是坏）：从前悬浮会吃到件本体的那一层主色底（参照物没有那一层），
+     这一档把它按参照物按掉。 */
+.azb__btn--quiet {
+  gap: 4px;
+  /* 参照物这三格合起来读：钮本身 `padding: var(--size-2-2)`=4px 一圈，表尾那一条另给
+     `padding-inline-start: var(--size-2-3)`=6px，而话那一格自己带 `padding-inline-end: 2px`
+     ⇒ 左右实际都是 6px。三格并成一格写在件上，板块只留版面（谁再拆回两处就是第二处真相）。 */
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--azb-radius);
+  background: transparent;
+  white-space: nowrap;
+  overflow: hidden;
+}
+/* 图标直接是这一颗 flex 钮的子项（不再有那层包装 span）：固定尺寸的子项必须自己 `flex: none`，
+   否则一行挤不下时它先被压扁（图谱色块那一枚量过的同一课）。 */
+.azb__btn--quiet > svg { flex: none; }
+.azb__btn--quiet:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: var(--an-foreground);
+}
+
+/* ── 板块工具条那一档（`.azb__strip--toolbar` + 右侧那组 `.azb__strip--end`）────
+   2026-11-02 从 Base 那块板的 <style> 里搬上来：那一排挂着 `.azb__btn`，却又在板内把它自己的
+   边框、字号、内边距、层序阈值重写了一遍（D 档量到的正是「吃了件又被自家 CSS 覆盖」）。
+   这一族的形状本来就是这几档：整排控件同高同字号（此前钮 22 而输入件 26，同一行差 4px 就是
+   "没对齐"）、平时不带边框、悬浮才有一层底（参照物那一排的读法），窄容器里把右侧那组收成纯图标。
+   ⚠ 收成纯图标靠的是 `font-size: 0` 把文字退场 —— 所以每一颗都必须自带 `::before` 的字形，
+     否则窄档下塌成一颗空白钮（看不见也点得着）。阈值 430px = 现网实测那档（309px 面板里
+     整组被挤到屏外），@container 的特征值不收 var()，所以它是这一处唯一的字面量。 */
+.azb__strip--toolbar {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 4px;
+  scrollbar-width: thin;
+  container-type: inline-size;
+}
+.azb__strip--toolbar .azb__btn, .azb__strip--toolbar .azb__input, .azb__strip--toolbar .azb__select {
+  height: var(--azb-ctl-h-lg);
+  font-size: var(--an-text-lg);
+}
+.azb__strip--toolbar .azb__btn--icon { width: var(--azb-ctl-h-lg); }
+/* 扁平化只在这一档里做：`.azb__btn` 那条边框是全仓二十几块板在吃的，主命令钮也不在这条里 */
+.azb__strip--toolbar .azb__btn:not(.azb__btn--primary) { border-color: transparent; }
+.azb__strip--toolbar .azb__btn:not(.azb__btn--primary):hover:not(:disabled) {
+  border-color: transparent; background: var(--an-hover); color: var(--an-card-foreground);
+}
+.azb__strip--toolbar .azb__btn.is-on:not(.azb__btn--primary) { background: var(--an-hover); }
+.azb__strip--end { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 4px; margin-left: auto; }
+/* 一颗菜单 = 触发钮 + 它自己的浮层（浮层走 fixed：板块外壳 overflow:hidden 会剪掉 absolute）；
+   触发那颗不吃 flex 拉伸 —— 工具条窄时宁可整颗换行，也不要被压成半个字。 */
+.azb__mi { position: relative; display: inline-flex; }
+.azb__mi > .azb__btn { flex: 0 0 auto; }
+/* 窄下来收纯图标的只有**触发那颗**：浮层里的菜单行/表单钮吃的是同一族件的其它档，
+   把它们一起压成 0 号字，就成了"点开一份全是空白的菜单"（旧那条私有规则按 `.kbb__mi-btn`
+   收窄，这一条按 `> .azb__mi > .azb__btn` 收到同一批人身上，一个都不多压）。 */
+@container (max-width: 430px) {
+  .azb__strip--end .azb__mi > .azb__btn { font-size: 0; padding: 0 5px; }
+  .azb__strip--end .azb__mi > .azb__btn::before { font-size: var(--an-text-base); }
+}
+/* 代表"当前那一项"的那颗比同排亮一档（参照物 `.bases-toolbar-views-menu .text-icon-button`
+   单独被提亮成 `--text-normal`，不是审美，是它自己的层级） */
+.azb__btn--lead { color: var(--an-card-foreground); }
+/* 行内小件那一档：表格行 / 看板卡上那种「跟着字走、不抢行宽」的小钮。
+   此前 Base 的接取那颗与撤销那颗各写一份同样的三格（= 第二处真相），收进这一处。 */
+.azb__btn--chip { flex-shrink: 0; padding: 0 6px; border-radius: var(--azb-radius-chip); }
+/* 浮在板面上的**控制组图标钮**那一档（白板右上角那一列：设置 / 放大·100%·适合·缩小 / 撤销·重做 / 帮助 / 画笔）。
+   参照物 `.canvas-control-item` 逐条现读（app.css）：`height:auto`、`padding:var(--size-4-2)`(8px)、
+   `border-radius:0`、`box-shadow:none`、`border-bottom:1px solid var(--background-modifier-border)` 且
+   `:last-child` 去掉那条线（分隔线挂在**每一枚**身上，不挂在组上 —— 这一形不是我们叫的）、
+   `:hover{color:--text-normal; background:--interactive-hover}`、`.is-active{color:--color-accent}`（只亮字，不填底）、
+   `.is-disabled svg{color:--text-faint}`、`svg{pointer-events:none}`。
+   此前这一族的几何只活在白板自己的 `<style>` 里 ⇒ A 档点名「按钮没吃规范件」；按用户 2026-11-02 那条口径
+   （规范件里有这一档就用，没有就**注册进来再按规范走**）在这里注册。颜色一律换成我们的 token ⇒ 亮/暗两档都跟主题。 */
+/* 浮在板面上的**实底图标钮**那一档（白板右下角的小地图开关）。
+   与 .azb__btn--ctl（浮在板上的控制组，透明底、靠分隔线相连）是两种说法：这一枚自己带底、
+   带描边、带投影 ⇒ 单独一枚也读得出"这是个能按的东西"。此前这一整套只在白板自己的 <style> 里
+   有一份（32 方 · 描边 · --an-background 底 · 投影 · 悬停转中性底 · is-active 提主色并点亮描边），
+   是 A 档点名的「按钮没吃规范件」；按 2026-11-02 那条口径注册进件，数值照抄不动 ⇒ 屏上逐像素不变。
+   位置（absolute / right / bottom / z-index）仍属板块版面，不进件。 */
+.azb__btn--fab {
+  gap: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-sm);
+  background: var(--an-background);
+  color: var(--an-muted-foreground);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 10%);
+}
+.azb__btn--fab:hover:not(:disabled) { color: var(--an-foreground); border-color: var(--an-border); background: var(--an-hover); }
+.azb__btn--fab.is-active { color: var(--an-primary); border-color: var(--an-primary); background: var(--an-background); }
+
+.azb__btn--ctl {
+  gap: 0;
+  height: auto;
+  padding: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--an-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--an-muted-foreground);
+}
+.azb__btn--ctl:last-child { border-bottom: none; }
+/* 悬停那条要**重述一遍边框**：件本体 `.azb__btn:hover` 给的是 `border-color: --an-primary`，
+   而这一档的边框只有下面那一条分隔线 —— 不重述就是「一悬停，四边亮起一圈主色」，那是另一种形状。 */
+.azb__btn--ctl:hover:not(:disabled) {
+  color: var(--an-foreground);
+  background: var(--an-hover);
+  border: 0;
+  border-bottom: 1px solid var(--an-border);
+}
+.azb__btn--ctl:hover:not(:disabled):last-child { border-bottom: none; }
+.azb__btn--ctl.is-active { color: var(--an-primary); }
+.azb__btn--ctl:disabled,
+.azb__btn--ctl.is-disabled { color: var(--an-muted-foreground); opacity: 0.45; cursor: default; }
+/* 字形不吃点击：这枚钮的命中区整颗都是，图标自己不该变成一个「点了没反应」的目标（参照物同一句）。 */
+.azb__btn--ctl svg { pointer-events: none; }
+
+/* ── 动作菜单（右键/＋ 那一族浮窗）─────────────────────────────────────────
+   2026-10-25 建这一族的本体原因：共享弹层皮肤那份文件**明写**「动作菜单不并入
+   （带分隔线/图标/危险项，语义不是「选一个值」）」，所以 `role="menuitem"` 那一族在规
+   范件里一直没有落点 —— 两处各自抄了一份，五格数值抄出四个不同值（min-width 174/120、
+   圆角 10/8、行圆角 6/5、hover 用 --an-input 与 --an-primary-tint 两把）。
+   ⚠ 其中一处是真缺陷：暗档 `--an-input` = `#232325`，而菜单表面 `--an-popover` 也是
+   `#232325` ⇒ 「鼠标划过不亮」（悬停底色与容器同色）。这一族的 hover 一律走 --an-hover，
+   与共享弹层那族同一个悬浮语言，两档都由主题现推。
+   几何取对话侧栏那一份（用户定的外观基准）；定位仍各块板子自己给（同 alpha-select-pop 那条口径）。 */
+.azb__menu-mask { position: fixed; inset: 0; z-index: 299; }
+.azb__menu {
+  position: fixed;
+  z-index: 300;
+  min-width: 174px;
+  display: flex; flex-direction: column; gap: 1px;
+  padding: 4px;
+  background: var(--an-popover, var(--an-panel));
+  border: 1px solid var(--an-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+.azb__menu-item {
+  display: block; width: 100%; box-sizing: border-box;
+  padding: 6px 10px;
+  border: 0; border-radius: 6px;
+  background: transparent;
+  color: var(--an-foreground);
+  /* 字号吃阶梯（原来这一格写死 12px = typography.css §2 点名的「散落魔数」）。
+     取 lg 那一档是照参照物与现网两条读数定的：Obsidian 的 `.menu-item` 是 `--font-ui-small`=13px，
+     而它 `.menu-item.is-label`（小标题）反而是 `--font-ui-medium`=15px —— 菜单行并不比界面正文小；
+     我们此前把整族钉在 12px，用户 2026-11-02 实测点名「点开后那一列的字体太小了」。
+     ⚠ 这是一次**全仓性的字号统一**：所有吃这一族规范的菜单行都会跟着从 12 变 14，需要实拍验收。 */
+  font-size: var(--an-text-lg); text-align: left; font-family: inherit;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.azb__menu-item:hover { background: var(--an-hover); }
+.azb__menu-item:disabled { opacity: 0.45; cursor: default; }
+.azb__menu-item.is-danger { color: var(--an-error); }
+.azb__menu-item.is-danger:hover { background: rgba(255, 69, 58, 0.10); }
+/* 选中态（"这一档当前就是这样"）：菜单里不带 ✓ 的那一种，只换字色字重。
+   白板卡片菜单的"锁定 / 成组 / 已选类型"吃这一格；板内曾自带一份同名规则 = 第二处真相。 */
+.azb__menu-item.is-active { color: var(--an-primary); font-weight: 600; }
+/* 并排那一档：一行摆几颗同类（对齐/分布/拉伸那三行）。基类是"整行一颗"，
+   并排时文字要居中、不许换行、等分宽度 —— 这几条属于件本身，不属于某一块板。 */
+.azb__menu-item--row { flex: 1 1 auto; padding: 5px 6px; text-align: center; white-space: nowrap; }
+/* 带图标那一档：菜单行里「一枚图标 + 一句 label」的排法（Base 的「⋯」浮层、阅读的「属性类型」菜单
+   都是这一形）。基类是纯文字行（display:block），图标行要的是垂直居中 + 图标与文字的间隙 + 整行不换行
+   —— 这几条同样属于件本身：板块把 display/gap 抄进私有类，就是 D 档点名的"吃了件又自家再画一份"。
+   数值照参照物 `.menu-item` 的现读（gap 8px、nowrap）。 */
+.azb__menu-item--icon { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+/* 选取行那一档：菜单里「选一个值」那种（亮字、行尾让位给 ✓、选中走主色加粗）。
+   现量：侧栏的视图菜单整枚自带一套，且行悬停又用了 `--an-input` —— 暗档它与容器
+   `--an-popover` 同为 `#232325` ⇒ 同一处「鼠标划过不亮」的病，第二次量到（第一处是对话侧栏的右键菜单）。
+   这一档吃基类那格的 `--an-hover`，两档（明/暗）都由主题现推。 */
+.azb__menu-item--pick {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 8px; border-radius: 6px;
+  color: var(--an-foreground);
+}
+.azb__menu-item--pick.is-on { color: var(--an-primary); font-weight: 600; }
+.azb__menu-item--pick.is-on::after { content: '\2713'; font-size: var(--an-text-xs); }
+/* 「左标签 + 右读数」那一档（白板画笔浮层：一行 = 第几档 + 那根线的样本）。
+   与 --pick 同一形但**不挂 ✓**：行尾已经有样本自己说话，再补一枚记号就是两处说法；
+   选中态因此吃基类那一格 .is-active（主色 + 加粗），不是再来一层底色 ——
+   板内原来写的是「选中 = 悬停同一个灰底」，那一形界面说不出"现在选的是哪一根"。
+   间隙 12px 是本族现读（板内原来就是 12），不调到 8：改读数可以，改屏上没有理由。 */
+.azb__menu-item--value {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+/* 药丸那一形的页签（Base「换视图」那枚浮层里的视图页签，一条胶囊一排）。
+   与 .azb__tab 本体那种「透明底 + 选中给一层淡底」是两种层级说法：这一形选中直接转主色实底，
+   因为它排在浮层里、要一眼看出"当前是哪一项视图"。数值照 Base 板内撤下来的原文（2px 8px /
+   字号取阶梯 lg / 描边 / --an-input 底 / 药丸圆角），一字不改 ⇒ 屏上逐像素不变。 */
+.azb__tab--pill {
+  padding: 2px 8px;
+  border: 1px solid var(--an-border);
+  border-radius: var(--azb-pill-radius);
+  background: var(--an-input);
+  font-size: var(--an-text-lg);
+}
+.azb__tab--pill.is-on { color: var(--an-primary-foreground); background: var(--an-primary); border-color: var(--an-primary); }
+/* 页签旁边那两枚行内小动作（改名 / 删除）：与页签同在一枚胶囊里，靠左一条分隔线、
+   字色吃 currentColor ⇒ 选中/未选中的色差自己跟着走，不引新令牌（R16 那份预算只许减）。 */
+.azb__tab-act {
+  padding: 2px 5px;
+  font: var(--an-font-micro);
+  color: inherit;
+  background: none;
+  border: 0;
+  border-left: 1px solid var(--an-border);
+  cursor: pointer;
+  opacity: 0.75;
+}
+.azb__tab-act:hover { opacity: 1; }
+
+/* 分区标题（「新建」「分组方式」那一格格小标）*/
+.azb__menu-label { font-size: var(--an-text-sm); color: var(--an-muted-foreground); padding: 4px 8px 2px; }
+
+.azb__menu-sep { height: 1px; margin: 3px 4px; background: var(--an-border); }
+
+/* ── 数据行 ─────────────────────────────────────────────────────────────── */
+
+/* ── 侧栏那一族的两档：可展开的段落标题 + 整行可点的列表行（注册进规范件）──────
+   几何逐字取自本仓量到的那一份实现（kb-side-panel 的私有规则），注册进这里之后板块那一份整段撤掉 ——
+   只加类名不撤私有皮肤就是假绿（D 档量的正是这件事）。
+   为什么单独立两档而不叠 .azb__btn：段落标题与列表行不是命令钮（参照物侧栏那一族也是整行、
+   透明底、悬停才起底），硬涂命令钮会把行的悬停几何洗成按钮的样子。
+   悬停底色一律 --an-hover：本仓已三次量到 --an-input 在暗档与容器 --an-popover 同色
+   ⇒ 鼠标划过不亮。 */
+.azb__sect-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: none;
+  border-radius: var(--azb-radius);
+  background: transparent;
+  color: var(--an-card-foreground);
+  font: var(--an-font-board-title);
+  text-align: left;
+  cursor: pointer;
+}
+.azb__sect-head:hover { background: var(--an-hover); }
+.azb__list-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 2px 4px;
+  border: none;
+  border-radius: var(--azb-radius);
+  background: transparent;
+  color: var(--an-card-foreground);
+  font: var(--an-font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.azb__list-row:hover { background: var(--an-hover); }
+.azb__list-row:disabled { color: var(--an-muted-foreground); cursor: default; }
+/* 不让人点的那一行（属性用量计数那种只读行）：不悬停、不改色 */
+.azb__list-row--static { cursor: default; }
+.azb__list-row--static:hover { background: transparent; }
+/* 链接那一族：基线对齐 + 主色 + 允许截断（min-width:0 是 flex 里让省略号生效的那一格） */
+.azb__list-row--link {
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  color: var(--an-primary);
+}
+.azb__list-row--link:hover { background: var(--an-hover); }
+/* 图标只从统一库里拿：这一格给那一枚 chevron 留固定槽位，标题文字不随开合抖动 */
+.azb__sect-head .azb__ico-slot { flex-shrink: 0; width: 10px; display: inline-flex; }
+.azb__row {
+  display: flex;
+  align-items: center;
+  gap: var(--azb-gap);
+  flex-shrink: 0;
+  min-width: 0;
+  min-height: var(--azb-row-h);
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--azb-radius);
+  background: var(--an-bg-soft);
+}
+.azb__row--clickable { cursor: pointer; }
+.azb__row--clickable:hover { background: var(--an-hover); }
+/* 标签/胶囊可数但宽度不可预测的行（源库、经验库那两块）：换行而不是把右端那格
+   「N 字」挤出屏外 —— 那一格是筛文档时唯一能比的数。 */
+.azb__row--wrap { flex-wrap: wrap; }
+.azb__row.is-sel {
+  border-color: var(--an-primary);
+  background: var(--an-primary-tint);
+}
+/* 行内三段：主文字（可截断）/ 次级文字（可截断）/ 右端数字。
+   刻意把「截断」写进共用类而不是每块板再写一遍 —— 漏写 flex 收缩就是长标题撑破行。 */
+.azb__label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--an-font-body);
+  color: var(--an-card-foreground);
+}
+.azb__meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--an-font-caption);
+  color: var(--an-muted-foreground);
+}
+.azb__meta--tail { flex: 0 0 auto; margin-left: auto; }
+.azb__num {
+  flex-shrink: 0;
+  text-align: right;
+  font: var(--an-font-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--an-muted-foreground);
+}
+/* ── A股涨跌那一档（）
+   为什么要开这一条：炒股那十块板此前自带 `sb-up / sb-dn`，两个色值写死在私有皮肤里
+   （#f28b82 / #81c995），于是同一个应用里「涨」在别处是绿、到炒股板是红。颜色本身没错 ——
+   A股就是红涨绿跌 —— 错的是这份语义只长在一块板子的 scoped 里，别处接不住、改一处漏十处。
+   现在由本文件一处定义，值直接吃既有的 --an-error / --an-success（暗档会跟着主题走），
+   不再新增任何魔数。 */
+.azb__num--rise { color: var(--an-error); }
+.azb__num--fall { color: var(--an-success); }
+/* 买 / 卖 那一档：A股惯例与涨跌同源（红=买、绿=卖），所以值直接指回上面两枚，
+   不另起一组色 —— 另起就是第三份真相，切主题时它不跟。 */
+.azb__num--buy { color: var(--an-error); }
+.azb__num--sell { color: var(--an-success); }
+/* 回撤深浅两档（F3 的 ddCls 产出这两枚类名）。
+   刻意留在琥珀色系而不指回 --an-error：A股的红是「涨」，把亏损染成红色会读反（与 st-mainstation
+   头注同一条口径）。浅档用 warning-ink（更柔），深档用 warning + 加粗给一层重量差。 */
+.azb__num--dd-mid { color: var(--an-warning-ink); }
+.azb__num--dd-deep { color: var(--an-warning); font-weight: 700; }
+.azb__dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--an-muted-foreground);
+}
+/* `.azb__bar` = 那一根 3px 的身份色条（`.azb__dot` 的兄弟：kb-extract 每行左边那一截，颜色由行自己给）。
+   工具条那一行**不住这个名字** —— kb-base-view 曾借住过一次，于是那一条 3px 宽把整排控件压成了一列
+   （2026-10-06 用户实拍：Base 视图上排序下拉的弹层直接压在表格上）。那一行从此叫 `.azb__strip`。 */
+.azb__bar {
+  width: 3px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 2px;
+  background: var(--an-muted-foreground);
+}
+
+/* ── 表面与卡面：卡片 / 列 / 浮层共用一档圆角与一档抬升 ───────────────────
+   为什么提成共用类：kb-base-view 的卡片视图、看板列、rollup 行此前各写一遍
+   border + border-radius（6px / 8px / 4px 三档），改一次要摸三处，而下一块板
+   照抄时又会抄成第四档。形状只此一处，板里只加排版（padding / gap / 字号）。 */
+.azb__surface {
+  border: 1px solid var(--an-border);
+  border-radius: var(--azb-radius-card);
+  background: var(--an-card);
+}
+/* 拖放落点：整块表面换成成功档，与行内 `.is-kb-drop` 同一语义 */
+.azb__surface--drop {
+  border-color: var(--an-success);
+  background: var(--an-success-tint);
+}
+.azb__card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--an-border);
+  border-radius: var(--azb-radius-card);
+  background: var(--an-card);
+  transition: border-color var(--azb-ease), box-shadow var(--azb-ease);
+}
+.azb__card--hover:hover {
+  border-color: var(--an-primary);
+  box-shadow: var(--azb-lift);
+}
+/* 小件：标签 / chip / 行内小钮。此前 3px、4px、999px 三种弧度并存，
+   同一行列里读起来像三种控件；这里是唯一一处形状。 */
+.azb__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 6px;
+  border: 1px solid var(--an-border);
+  border-radius: var(--azb-radius-chip);
+  color: var(--an-muted-foreground);
+  font: var(--an-font-micro);
+  white-space: nowrap;
+}
+.azb__chip--ghost { border-color: transparent; background: var(--an-bg-soft); }
+/* 键盘焦点环：板里 **所有** 可交互件同一档（此前只有 `.azb__btn` 有，
+   看板卡、表格单元格里的钮、行内动作全靠浏览器默认那一圈蓝，暗色下几乎看不见）。 */
+.azb :is(button, [role="button"], a, input, select, textarea):focus-visible {
+  outline: 1px solid var(--an-primary);
+  outline-offset: 1px;
+}
+
+/* ── 空态 / 引导态 ──────────────────────────────────────────────────────── */
+.azb__empty {
+  padding: 10px 2px;
+  font: var(--an-font-caption);
+  color: var(--an-muted-foreground);
+}
+/* 带出路的空态：一句结论 + 一句为什么 + 一颗动作件。三件事分开三行，
+   比挤成一句长话读得快，也比「只有一句灰字」多给出下一步。 */
+.azb__guide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 2px;
+  text-align: left;
+}
+.azb__guide-title { margin: 0; font: var(--an-font-body); color: var(--an-card-foreground); }
+.azb__guide-hint { margin: 0; font: var(--an-font-caption); color: var(--an-muted-foreground); }
+
+/* ── 表单件（板块自己的搜索框 / 下拉 / 多行）────────────────────────────── */
+/* 注意：<select> 的盒子与弹层皮肤已在 alpha-node-widget-skin.css 一处定义，
+   这里只补「板块里占多高多宽」，不再写第二份 border/background/color。 */
+.azb__input,
+.azb__textarea {
+  min-width: 0;
+  color: var(--an-card-foreground);
+  font: var(--an-font-body);
+}
+.azb__input {
+  height: var(--azb-ctl-h-lg);
+  padding: 0 8px;
+}
+.azb__input { flex: 1 1 auto; }
+/* 坐在行里的那一格（属性表那种「值就是这一格」的排法）：参照物给属性行里的 input 写的是
+   `--input-border-width: 0` + `--input-radius: 0` + 透明底（app.css 的 `.metadata-property` 那一段），
+   ⇒ 可点性由**行外面那一圈环**说，不由控件自己的盒子说。与 `.azb__input` 那一种白底控件、
+   与页签上那枚反色小盒 `.azb-tabgroup__input` 都是三件不同的事，各自一条，不共用形状。
+   2026-11-02 由文档阅读那块板的属性表注册（用户裁的口径：缺哪一档就注册进规范件）——
+   那一格的边框/底色/字号若由板内再写一遍，件与板就是两处真相。 */
+.azb__input--quiet {
+  height: auto;
+  min-height: var(--azb-ctl-h-lg);
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+}
+.azb__input--quiet:hover, .azb__input--quiet:focus { border: 0; background: transparent; outline: none; }
+/* 2026-11-06 实拍订正：这一档从前在 :focus 上留着 .azb__input 那一圈主色 outline ⇒ 属性表里
+   键名那格长出一枚青框输入件。参照物说的是另一件事：input.metadata-property-key-input 逐字写着
+   border: none，编辑那一下亮的是外层 .metadata-property-key:focus-within 的
+   --metadata-label-background-active（= --background-modifier-hover 那一层灰底）。
+   两套说法叠在一起就是"好丑"。焦点的说法归格，件自己不再画第二圈。 */
+/* 坐在**标签位**上的那一枚输入件（属性表键名列）：参照物 `.metadata-property-key` 的字色是
+   `--metadata-label-text-color: var(--text-muted)`，而值那一格是 `--text-normal` ⇒ 键名列淡一档，
+   一行才读得出"这是名字、这是值"。这一档从前没有，板块里两格同色（2026-11-06 实拍：键名与值
+   都是 rgb(28,28,30)）—— 缺档就注册进规范件，不在板内再写一遍颜色（那是两处真相）。 */
+.azb__input--quiet.azb__input--label { color: var(--an-muted-foreground); }
+/* 键盘焦点环那一档（下面那条 .azb :is(…input…):focus-visible 的通用环）在这一档**撤掉**：
+   属性表那一格的焦点说法已经有两处 —— 外层键名格的灰底（参照物 --metadata-label-background-active）
+   与行本体 focus-within 那一圈 2px 环（参照物 --metadata-property-box-shadow-focus）。
+   件上再描一圈就是三套语言叠在一枚输入件上（用户 2026-11-06：「好丑」）。
+   可访问性取舍写清：撤的只是这一枚自己的环，键盘焦点仍然看得见（格 + 行两处都在说话）。 */
+.azb .azb__input--quiet:focus-visible { outline: none; }
+/* 日期 / 日期和时间那一格（照参照物 `.metadata-input-text.mod-date` 两条：`padding-inline-end: 0`
+   与 `width: auto` ⇒ 贴着那串日子走，不铺满一整格），以及**原生件里那串字左对齐**
+   （`.metadata-input-text ::-webkit-date-and-time-value { text-align: start }` ——
+   不写这一条，Chromium 默认把日期右对齐，整行读起来就是"值靠边吊着"）。 */
+.azb__input--date { width: auto; padding-inline-end: 0; }
+.azb__input--date::-webkit-date-and-time-value { text-align: start; }
+/* 页签条上的「就地重命名」那一格：它坐在彩色页签底上，所以要一枚反色小盒
+   （半透明白底 + 无边框），与 `.azb__input` 那一种白底控件是两件事。
+   原先这条住在 ShellBrowserView 的 <style scoped> 里 —— 类名已经叫 `azb-`（共享皮肤那一族），
+   形状却写在使用方 = 第二处控件长相（ui-registry ④ 那把量到它）。盒子归这里，视图只留尺寸用法。 */
+.azb-tabgroup__input {
+  width: 88px;
+  min-width: 0;
+  height: 18px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font: inherit;
+  outline: none;
+}
+.azb__textarea {
+  width: 100%;
+  padding: 6px 8px;
+  resize: none;
+}
+/* ：这一档下拉换成共用件 AnSelect 之后，`.azb__select` 不再单独要这里那三件
+   （height / padding / font 简写）—— 它们与 `.an-select` 自己的声明同为 (0,1,0)，
+   谁赢只取决于两份 CSS 谁先注入，那是「改了没生效」最难查的一种形状。
+   尺寸一律走件自己的旋钮 `--an-widget-h`：宿主只把值递进去，不跟它抢。
+   （原来那条 `padding-right: 2.4em` 是给 UA 箭头腾位的，共用件的箭头在 `__trigger` 里，不需要。） */
+.azb__select.an-select {
+  --an-widget-h: var(--azb-ctl-h-lg);
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 140px;
+}
+
+/* ── 提示条（错误 / 说明 / 只读声明）────────────────────────────────────── */
+.azb__note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--azb-gap);
+  flex-shrink: 0;
+  margin: 0 var(--azb-pad);
+  padding: 4px 8px;
+  border-radius: var(--azb-radius);
+  background: var(--an-bg-soft);
+  font: var(--an-font-caption);
+  color: var(--an-muted-foreground);
+}
+.azb__note--error {
+  background: var(--an-danger-bg);
+  color: var(--an-danger);
+}
+.azb__note--warn {
+  background: var(--an-warning-tint);
+  color: var(--an-warning);
+}
+
+/* ── 浮层两档：拖拽浮影 + 就地那一片错误 ──────────────────────────────────
+   为什么这两块在规范件而不在板块的 scoped 里：它们是 document.createElement 出来
+   **直接挂 body** 的，scoped 那条 `.xxx[data-v-…]` 属性选择器永远配不上 ⇒ 板块里写过的那份
+   几何从来没生效过（本轮 2026-11-06 实测发现：整批拖动的浮影就是一行没皮肤的裸字）。
+   数值逐条现读安装包 app.css：
+     `.drag-ghost` = 3385-3397（padding var(--size-2-3) var(--size-4-2) = 6px 8px、radius-s=4px、
+        底色 --drag-ghost-background = rgba(0,0,0,.85) @2201、字色 #fff @2202、字号 --font-ui-small=13px、
+        字重 --font-medium、max-width 300px、阴影 0 2px 8px、z-index --layer-dragged-item），
+     `.drag-ghost.mod-leaf` = 3398（display:flex），`.drag-ghost-icon` = 3402（margin-right 6px + relative），
+     `.tooltip` = 9325-9345（同样 4px 内衬、radius-s、字色 #FAFAFA、max-width 300px、居中、pointer-events:none、
+        left:50% + translateX(-50%)），`.tooltip.mod-error` = 9354（width 200px、底色 --background-modifier-error
+        = --color-red ⇒ 我们的同值档是 --an-error、字色 --text-on-accent ⇒ --an-text-on-accent）。
+   与他不同的一格写明：他 `.tooltip` 是 fixed 由 JS 摆位，板块要贴在某一格旁边时给一个
+   `.is-anchored`（absolute，锚在最近的定位父件上）——屏上同样浮在光标旁边，不必每块板再造摆位器。 */
+.drag-ghost {
+  position: fixed;
+  top: -9999px;
+  left: 0;
+  z-index: 4000;
+  max-width: 300px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.85);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.drag-ghost.mod-leaf {
+  display: flex;
+  align-items: center;
+}
+.drag-ghost-icon {
+  position: relative;
+  display: inline-flex;
+  margin-right: 6px;
+}
+.tooltip {
+  position: fixed;
+  left: 50%;
+  z-index: 3000;
+  max-width: 300px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.85);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  color: #fafafa;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.tooltip.mod-error {
+  width: 200px;
+  background: var(--an-error);
+  color: var(--an-text-on-accent);
+}
+.tooltip.is-anchored {
+  position: absolute;
+  top: calc(100% + 4px);
+}

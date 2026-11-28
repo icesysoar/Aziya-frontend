@@ -1,0 +1,59 @@
+name: Feature request
+description: Propose a shell capability or a change to the package contract
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        First question: does this belong in the shell, or in an external node package? Business capabilities should be packages.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What limitation are you hitting? Avoid proposing a solution here.
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Where do you think it belongs?
+      options:
+        - Shell runtime
+        - External node package
+        - Package specification (v2)
+        - Build / distribution
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe the smallest change that would solve the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: impact
+    attributes:
+      label: Contract impact
+      options:
+        - label: Changes a node type name, port name, or output key
+          required: false
+        - label: Changes the v2 manifest schema
+          required: false
+        - label: Adds a new shell-side port type
+          required: false
+        - label: Affects the install output
+          required: false
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How should this be verified?
+      description: A concrete command, gate, or observable behaviour.
+    validations:
+      required: true
