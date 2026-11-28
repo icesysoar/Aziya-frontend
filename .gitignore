@@ -8,6 +8,8 @@ dist-electron/*
 !dist-electron/electron-builder.yml
 !dist-electron/installer.nsh
 dist-out/
+dist-pkg/
+dist-v010/
 dist-run/
 build/
 

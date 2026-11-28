@@ -22,12 +22,15 @@ type AutoUpdaterLike = {
   checkForUpdates: () => Promise<{ isUpdateAvailable: boolean; updateInfo?: { version?: string } } | null>
   downloadUpdate: () => Promise<string[]>
   quitAndInstall: () => void
+  setFeedURL: (url: { provider: string; owner: string; repo: string }) => void
   autoInstallOnAppQuit: boolean
 }
 let _autoUpdater: AutoUpdaterLike | null = null
 async function getAutoUpdater(): Promise<AutoUpdaterLike> {
   if (_autoUpdater) return _autoUpdater
   const mod = await import('electron-updater') as unknown as { autoUpdater: AutoUpdaterLike }
+  // 显式喂 GitHub feed：不依赖打包时生成的 app-update.yml（那文件在 --dir 阶段不产出）。
+  mod.autoUpdater.setFeedURL({ provider: 'github', owner: 'icesysoar', repo: 'Aziya-frontend' })
   // 升级包落盘后不自动装（由用户点「更新并重启」显式触发 quitAndInstall）。
   mod.autoUpdater.autoInstallOnAppQuit = false
   _autoUpdater = mod.autoUpdater

@@ -83,6 +83,27 @@ extraResources:
   # 备料 = `node src/scripts/stage-llm-runtime.ts --write`。缺这一格 ⇒ 装机态本地推理必挂。
   - from: build/llm-runtime/node_modules
     to: node_modules
+  # 装机态更新器（external 软依赖，不进 asar）：落到 resources/node_modules/，
+  # 与主进程 import('electron-updater') 的解析路径一致。files 白名单会被 builder 的
+  # 自动 !**/node_modules/** 吃掉，故走 extraResources（与 sherpa/llm 同路）。
+  - from: node_modules/electron-updater
+    to: node_modules/electron-updater
+  - from: node_modules/builder-util-runtime
+    to: node_modules/builder-util-runtime
+  - from: node_modules/fs-extra
+    to: node_modules/fs-extra
+  - from: node_modules/js-yaml
+    to: node_modules/js-yaml
+  - from: node_modules/lazy-val
+    to: node_modules/lazy-val
+  - from: node_modules/lodash.escaperegexp
+    to: node_modules/lodash.escaperegexp
+  - from: node_modules/lodash.isequal
+    to: node_modules/lodash.isequal
+  - from: node_modules/semver
+    to: node_modules/semver
+  - from: node_modules/tiny-typed-emitter
+    to: node_modules/tiny-typed-emitter
   # 安装后的二次开发目录：只带规范，不带任何旧业务包。
   # 旧 node-packages 源码继续留在仓库里供后续转换，但绝不进入安装包。
   - from: node-packages/README.md
