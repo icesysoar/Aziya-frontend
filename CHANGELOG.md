@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project does not yet follow Semantic Versioning for releases.
 
+## [0.1.1] - 2026-11-28
+
+Patch release fixing the shipped installer. The shell remains intentionally minimal — no node packages or workflows are bundled.
+
+### Fixed
+
+- Packaged `Aziya.exe` now carries our icon resource; the v0.1.0 build injected the icon into a different output directory, so Windows showed the default Electron icon.
+- Completed the `electron-updater` dependency closure in the installer (`sax`, `argparse`, `debug`, `graceful-fs`, `jsonfile`, `ms`, `universalify`); previously "Check for updates" failed because the updater could not load.
+
 ## [Unreleased]
 
 ### Added
