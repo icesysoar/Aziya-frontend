@@ -10,6 +10,7 @@ dist-electron/*
 dist-out/
 dist-pkg/
 dist-v010/
+dist-rel-*/
 dist-run/
 build/
 
