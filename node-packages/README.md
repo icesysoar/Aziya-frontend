@@ -1,0 +1,330 @@
+# Aziya 二次开发与节点包规范 v2.0
+
+> 目标：安装后的二次开发只往 `<安装目录>\node-packages\` 放包，不修改应用壳源码，不重新构建 Aziya。
+>
+> 当前仓库里的旧 `node-packages/<slug>/` 是待转换素材，不是 v2 包；它们不会随安装包发布，也不会被新壳注册。
+
+## 1. 边界
+
+### 应用壳负责
+
+- Electron 窗口、托盘、设置与用户数据根
+- 外置节点包扫描、装载、启用、禁用与卸载
+- 节点画布、端口、控件、Board 渲染与执行引擎
+- Agent/MCP 自动化接口
+- 安装包构建
+
+### 节点包负责
+
+- 节点定义、参数控件、端口与应用态 Board
+- 节点自己的业务逻辑
+- 后端执行器与包内静态资源
+- 包版本、权限声明和迁移说明
+
+### 节点包不得做
+
+- 修改 `resources/app.asar`
+- 修改应用壳源码或构建产物
+- 依赖 `src/**`、`node-packages/**` 的仓内路径
+- 依赖 `host-map.generated.ts`
+- 假设安装目录、用户目录或数据根固定
+- 在模块求值期启动定时器、联网、写文件或弹 UI（`check:package` 会打桩 API 并比对活跃 handle，命中即 RED）
+
+## 2. 推荐源码结构
+
+源码目录可以放在任意独立项目中；最终只把构建产物放进 Aziya 外置目录。
+
+```text
+my-node/
+  package.json
+  src/
+    index.ts
+    server.ts
+    board.ts
+  assets/
+    icon.svg
+  scripts/
+    build.mjs
+```
+
+推荐输出：
+
+```text
+<安装目录>\node-packages\
+  README.md
+  aziya.package.schema.json
+  my-node\
+    package.json
+    index.mjs
+    server.mjs        # 可选
+    assets\
+      icon.svg
+```
+
+- 一个目录就是一个包。
+- 目录名必须等于 `package.json.id`。
+- `index.mjs`、`server.mjs` 必须是可直接加载的 ESM。
+- 包内第三方依赖可以提前打包，但 **不得打包 Vue**；Vue 由 `ctx.h` / `ctx.defineComponent` 提供。
+
+## 3. `package.json`
+
+```json
+{
+  "specVersion": 2,
+  "id": "my-node",
+  "name": "我的节点",
+  "version": "1.0.0",
+  "description": "一句话说明这个包做什么",
+  "category": "通用",
+  "author": "作者或团队",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "server": "server.mjs",
+  "types": ["acme.my-node"],
+  "permissions": ["workspace.read", "network.fetch"]
+}
+```
+
+| 字段 | 要求 |
+|---|---|
+| `specVersion` | 必须为 `2` |
+| `id` | 必填；小写字母、数字、连字符；不超过 64 字符；与目录名一致 |
+| `name` | 必填；显示名；不超过 120 字符 |
+| `version` | 必填；SemVer |
+| `description` | 可选；建议写明用途、输入、输出和副作用 |
+| `category` | 可选；节点包面板分组名 |
+| `author` / `license` | 可选；发布信息 |
+| `entry` | 必填；固定 `index.mjs` |
+| `server` | 可选；固定 `server.mjs` |
+| `types` | 必填；本包注册的节点类型名；全局唯一 |
+| `permissions` | 可选；小写点分权限名；用于公示和后续策略扩展 |
+
+`package.json` 是唯一 manifest 来源。`index.mjs` 不需要也不应重复导出一份 manifest。
+
+机器校验：`aziya.package.schema.json`。
+
+## 4. 前端入口 `index.mjs`
+
+```js
+export function register(ctx) {
+  ctx.registerNode({
+    type: 'acme.my-node',
+    title: '我的节点',
+    category: '通用',
+    icon: 'text',
+    color: '#4F8CFF',
+    description: '读取输入，输出处理后的文本。',
+    widgets: {
+      prefix: { type: 'text', default: '' }
+    },
+    inputs: {
+      IN: { type: 'STRING', required: false }
+    },
+    outputs: {
+      OUT: { type: 'STRING' }
+    },
+    defaults: { prefix: '' },
+    execute(inputs, widgets, context) {
+      return { OUT: String(widgets.prefix || '') + String(inputs.IN || '') }
+    },
+    renderBoard(props) {
+      return ctx.h('div', { class: 'my-node-board' }, String(props.value ?? ''))
+    }
+  })
+}
+```
+
+### 4.1 `ctx`
+
+| API | 说明 |
+|---|---|
+| `ctx.h` | Vue `h`，创建 VNode |
+| `ctx.defineComponent` | Vue `defineComponent` |
+| `ctx.manifest` | 当前包的 `package.json` |
+| `ctx.log.info/warn/error` | 日志输出 |
+| `ctx.assetUrl(relativePath)` | 把包内相对资源路径转成 `aziya-package://` 地址 |
+| `ctx.registerNode(definition)` | 注册一个节点 |
+
+### 4.2 节点定义
+
+- `type`：稳定类型名，建议 `命名空间.节点名`，例如 `acme.http.fetch`。
+- `title`：画布和面板显示名。
+- `category`：节点库分类。
+- `icon`：壳内已登记的图标键；不确定时先用 `text`，不要手写 SVG 图标。
+- `color`：`#RRGGBB`。
+- `widgets`：参数控件。
+- `inputs` / `outputs`：端口。
+- `defaults`：只允许填写 `widgets` 中存在的键。
+- `execute`：浏览器执行器，可选。
+- `renderBoard`：应用态 Board，可选。
+
+### 4.3 控件类型
+
+推荐使用以下稳定类型：
+
+- `text`、`textarea`
+- `number`（别名 `int`、`float`、`slider`）
+- `select`（别名 `combo`）
+- `toggle`（别名 `bool`、`boolean`）
+- `color`
+- `file`
+
+`model-select`、`search`、`vault-select` 属于宿主专用控件，新包默认不要使用。
+
+### 4.4 端口规则
+
+- 输入端口统一顶部，输出端口统一底部。
+- 端口名建议使用大写蛇形：`INPUT`、`OUTPUT`、`OPTIONS`。
+- 常用稳定类型：`STRING`、`NUMBER`、`BOOLEAN`、`JSON`、`DATA`、`IMAGE`、`MASK`、`AUDIO`、`VIDEO`。
+- 其他端口类型必须先通过 `shell_node_catalog` 查询当前壳是否已注册；`check:package` 会按壳的 `validPorts()` + Comfy 运行期端口表校验，未注册类型即 RED。
+- `required: true` 的输入表示必须接线；参数控件可以通过默认值满足时不要设为必连。
+- 节点类型名、端口名和输出键一旦发布，不要静默改名；改名必须升主版本并提供迁移说明。
+
+### 4.5 浏览器执行上下文
+
+`execute(inputs, widgets, context)` 的 `context` 当前由执行引擎提供，稳定子集包括：
+
+- `log` / `warn`
+- `signal`
+- `backendUrl`
+- `page`
+- `getVar` / `setVar`
+- `onDelta` / `onToolProgress`
+
+其中 `signal` 用于响应“停止”。节点自己的网络请求应把 `signal` 传给 `fetch`。
+
+## 5. 后端入口 `server.mjs`
+
+```js
+export const executors = {
+  'acme.my-node': async (inputs, context) => {
+    const config = context.readPackageFile('assets/config.json')
+    context.log.info(`读取包内配置 ${config.length} 字节`)
+    return { OUT: String(inputs.IN || '') }
+  }
+}
+```
+
+### 5.1 后端上下文
+
+| API | 说明 |
+|---|---|
+| `context.log` | 日志输出 |
+| `context.paths` | `dataRoot`、`privateRoot`、当前包目录 |
+| `context.readPackageFile(relativePath)` | 读取当前包内文件，返回 `Buffer` |
+| `context.readWorkspace(relativePath)` | 读取当前工作区文件，返回字符串 |
+| `context.writeWorkspace(relativePath, content)` | 写入当前工作区文件 |
+| `context.fetchJson(url, options)` | 宿主 fetch 便捷口 |
+| `context.signal` | 执行取消信号；宿主未提供时不会自动取消 |
+
+`server.mjs` 可以使用 Node 内置模块，但不许导入应用壳内部文件。需要文件、网络、进程、模型等能力时，必须在 `permissions` 中声明。
+
+**安全边界：v2 外部包是用户主动安装的可信代码，不是 OS 沙箱。** `permissions` 当前主要用于公示、审计和后续策略扩展，不代表已经被强制隔离。
+
+## 6. 静态资源
+
+- 资源放在包内 `assets/`。
+- 前端通过 `ctx.assetUrl('assets/icon.svg')` 使用。
+- 后端通过 `context.readPackageFile('assets/config.json')` 使用。
+- 只允许相对路径，禁止 `..`、绝对路径和符号链接。
+- 支持 `.js/.mjs/.json/.css`、常见图片、字体、音视频、`.pdf`、`.wasm`。
+- 不支持 `.exe`、`.dll`、`.bat`、`.cmd` 等可执行文件作为静态资源。
+- 单包硬上限 50 MB（`check:package` 会统计整包字节数，超限即 RED）；大模型、Python 环境等运行时由独立能力包管理，不塞进节点包。
+
+## 7. 安装、启用与卸载
+
+### 安装
+
+将包目录复制到：
+
+```text
+<安装目录>\node-packages\<id>\
+```
+
+新 v2 包第一次被发现时默认启用。刷新节点包面板或重启 Aziya 后生效。
+
+### 启用 / 禁用
+
+- 状态保存在用户工作区的 `settings/node-packages.json`。
+- 禁用只停止装载，不删除包文件。
+- 禁用后节点从节点库和画布隐藏，但已保存工作流里的节点数据保留。
+- 重新启用后节点恢复，原工作流数据不变。
+
+### 卸载
+
+当前“卸载”表示从运行时禁用并摘除注册，不删除磁盘目录。要彻底移除，需先卸载，再手动删除 `<安装目录>\node-packages\<id>\`。
+
+### 远程目录
+
+远程索引拉取与本地包管理在同一个“节点包”面板中。v2 当前标准交付形态是**目录包**；远程 ZIP 自动解压安装尚未纳入 v2.0，不要用旧 `inline` 包格式冒充 v2 安装。
+
+## 8. 校验
+
+每个包发布前必须执行：
+
+```bash
+npm run check:package -- path/to/my-node
+```
+
+校验内容：
+
+- `package.json` 是否符合 schema
+- 目录名与 `id` 是否一致
+- `index.mjs` / `server.mjs` 是否存在
+- 前端是否导出 `register(ctx)`
+- 前后端模块求值期是否零副作用（打桩 + 活跃 handle 差）
+- 单包体积是否 ≤ 50 MB
+- 节点端口类型是否都在壳的已注册端口表内
+- `register(ctx)` 实际注册的类型是否与 `manifest.types` 一致
+- 后端执行器是否都在 `manifest.types` 中
+- `assets` 是否包含不支持的类型或符号链接
+
+只有输出 `PACKAGE=OK` 才算通过。
+
+## 9. Agent 自动化验收
+
+安装版启动后，Agent 先读取免鉴权的 `GET /api/health`，从 `automation` 字段取得 MCP 地址与本地 token。
+
+- MCP：`POST /mcp`
+- 工具清单：`GET /api/automation/tools`
+- 直接调用：`POST /api/automation/invoke`
+- 渲染层直控：`window.__aziyaAutomation.invoke(command, args)`
+
+每个新包至少完成以下验收：
+
+1. `shell_node_catalog` 能看到新节点和端口。
+2. `shell_node_add` 能添加节点。
+3. `shell_node_update` 能改参数。
+4. `shell_edge_connect` 能连接输入/输出。
+5. `shell_verify` 无结构错误。
+6. `shell_run` 能执行并返回声明端口。
+7. 禁用后节点消失，启用后恢复。
+8. 已保存工作流在禁用/启用前后数据不丢失。
+
+## 10. 版本与迁移
+
+- `specVersion` 由壳维护，节点包不能自行升级。
+- 壳升级保持 v2 兼容；破坏性变更必须升 `specVersion`。
+- 包版本遵循 SemVer：
+  - 补丁：修 bug，不改契约
+  - 次版本：新增可选能力，向后兼容
+  - 主版本：改类型名、端口、manifest 或运行语义
+- 旧包转换顺序：
+  1. 先建立 v2 最小包
+  2. 完成装载、注册、执行、卸载验收
+  3. 再逐块搬业务实现
+  4. 最后删除旧 `apply(scope)`、`executor.ts`、`host-map` 和旧播种依赖
+
+## 11. 发布前检查清单
+
+- [ ] `package.json.id` 与目录名一致
+- [ ] `types` 全局唯一
+- [ ] `index.mjs` 无裸模块导入、无 Vue 副本
+- [ ] 模块求值期无副作用
+- [ ] 端口类型已注册
+- [ ] 输出键与声明一致
+- [ ] 资源全部走 `ctx.assetUrl` / `readPackageFile`
+- [ ] 权限声明完整
+- [ ] `npm run check:package` 通过
+- [ ] Agent 八步验收通过
+- [ ] 禁用/启用不丢工作流数据

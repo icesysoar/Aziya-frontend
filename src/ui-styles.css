@@ -1,0 +1,97 @@
+/* ============================================================
+   Icesy · Vue — 应用级覆盖样式
+   完整设计系统聚合自 ./styles/orig/（项目自有主题，参考原 IcesyAgent）。
+   此文件仅保留 Vue 应用根容器与少量非冲突辅助规则。
+   ============================================================ */
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+#app {
+  /* 桥接：OpenAziya 暗色基线优先；Hana/旧组件引用的 --text/--bg 在此兜底,
+     避免未定义变量退化成浏览器默认(白底黑字) —— 修复"有的黑有的白"。
+     字体不在此重定义 —— 直接回落 token 真相源 --font-family-body
+     (styles/typography.css §1; 旧 --font-ui 双栈已于 2026-09-26 删除)。 */
+  --text: var(--an-card-foreground, #f5f5f7);
+  --bg: var(--bg-color, #111113);
+  font-family: var(--font-family-body);
+  color: var(--text);
+  background: var(--bg);
+}
+
+/* 自定义滚动条兜底（原版 11-scrollbar.css 优先） */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+/* ───────── 对话栏滚动条命中区 + 刻度条让位（用户 2026-09-30 报的两条，实测是同一条症状的两半） ─────────
+   ① 本仓在 `*` 上设了 `scrollbar-width: thin` + `scrollbar-color`（`styles/orig/03-base-reset.css:13`、
+      `styles/alpha-design-tokens.css:282`）。Chromium ≥121 的规矩是：**这两个属性一旦是非初始值，
+      该元素就只走标准外观，整套 `::-webkit-scrollbar` 尺寸规则被忽略** —— 于是上面那条 10px 与
+      另外三处的 4/8/10px 一条都没落地，用户看到的确实是 UA 的细条（「滑块老是点不到」）。
+   ② 对话栏右侧那条「会话历史导航刻度条」原本是 `right:1px / width:18px`，而且整个 `nav` 吃指针事件 ——
+      它正好压在滚动条那 12px 上。用户读成「选择历史对话的界面遮挡到了滑动块」，实际挡住它的是我们
+      自己的刻度条：点滚动条命中的是刻度按钮（跳消息），滑块根本拖不动。
+   修法：对话栏这一层把两个标准属性退回 auto（自定义尺寸这才作数）+ 命中区给到 12px；刻度条整条让出
+   那 12px，并且**只有刻度按钮自己吃指针**（容器不吃 —— 少这一条就是「让位了但整列仍然盖住」的假修复）。
+   选择器多带一层类是为了压过组件的 scoped 规则（scoped 编译成 (0,2,0)，这里 (0,3,0)，不靠样式加载顺序）。 */
+.cap-chat-dialog .cap-chat-dialog__list {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+.cap-chat-dialog .cap-chat-dialog__list::-webkit-scrollbar {
+  width: 12px;
+}
+.cap-chat-dialog .cap-chat-dialog__chatwrap .cap-chat-dialog__rail {
+  /* 2026-11-08 轮次导航按 DSH 重做：框 28px、右缘 12px ⇒ 占 12~40px，滚动条 0~12px 仍完全露着。
+     轨道框要 hover 预览 → 指针事件放开；正文右 padding 已是 44px，不会压字。 */
+  right: 12px;
+  width: 28px;
+  pointer-events: auto;
+}
+.cap-chat-dialog .cap-chat-dialog__tick {
+  pointer-events: auto;
+}
+
+/* ───────── R4.6 全局 UI 细节统一（表面无关，低风险） ───────── */
+/* 滚动条轨道/滑块统一暗色（hover 可见度提升） */
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-md);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+  background-clip: content-box;
+}
+/* 可交互控件统一过渡与聚焦可见性（键盘可达） */
+button,
+select,
+input[type="text"],
+input[type="search"],
+textarea {
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent, #4f8cf7);
+  outline-offset: 1px;
+}
+/* 空态/加载态占位文案统一弱化 */
+button:disabled,
+[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

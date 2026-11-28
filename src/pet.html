@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- 宠物页 CSP（与 index.html 同口径收紧）：脚本只许本源（构建期 inline module 被抽成
+         chunk，无需 unsafe-inline）；无任何取数 —— 连接白名单只为 dev 态 Vite HMR 存在，
+         装机态 file:// 下宠物页零 fetch，多余放行不构成暴露面。 -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws://127.0.0.1:* ws://localhost:* http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'"
+    />
+    <title>Aziya 桌面宠物</title>
+    <style>
+      /* ── 窗口是透明的，只有宠物实体可点（命中区由 JS 上报，主进程据此点穿）──
+         尺寸系统：窗口 220×260 起步、60%~160% 缩放。--u = innerWidth/220（JS 每次 resize 设），
+         全部布局用 calc(var(--u) * Npx) —— 窗口多大宠物多大，一处换算。 */
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body {
+        width: 100%; height: 100%;
+        background: transparent;
+        overflow: hidden;
+        user-select: none;
+        -webkit-user-select: none;
+        font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+      }
+      body { cursor: default; }
+      body.hovering #pet { cursor: grab; }
+      body.dragging #pet { cursor: grabbing; }
+
+      /* 语音字幕（主窗报 caption 才显示；在命中区外，点击穿透） */
+      #caption {
+        position: fixed;
+        top: calc(var(--u) * 6px);
+        left: 50%;
+        transform: translateX(-50%);
+        max-width: 94%;
+        padding: calc(var(--u) * 4px) calc(var(--u) * 9px);
+        background: rgba(23, 50, 62, 0.86);
+        color: #eef7f6;
+        font-size: calc(var(--u) * 10.5px);
+        line-height: 1.35;
+        border-radius: calc(var(--u) * 8px);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        opacity: 0;
+        transition: opacity 0.18s ease;
+        pointer-events: none;
+      }
+      body.captioned #caption { opacity: 1; }
+
+      /* 语音声波（listening/speaking 时出现，5 根柱随音量起伏） */
+      #wave {
+        position: fixed;
+        top: calc(var(--u) * 34px);
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: flex-end;
+        gap: calc(var(--u) * 3px);
+        height: calc(var(--u) * 22px);
+        opacity: 0;
+        transition: opacity 0.18s ease;
+        pointer-events: none;
+      }
+      body.voice #wave { opacity: 1; }
+      #wave span {
+        width: calc(var(--u) * 5px);
+        border-radius: calc(var(--u) * 2px);
+        background: #2d9089;
+        height: calc(var(--u) * 6px);
+        transition: height 0.12s ease;
+      }
+      #wave span:nth-child(1) { --k: 5; }
+      #wave span:nth-child(2) { --k: 9; }
+      #wave span:nth-child(3) { --k: 13; }
+      #wave span:nth-child(4) { --k: 9; }
+      #wave span:nth-child(5) { --k: 5; }
+
+      /* 宠物实体（唯一命中区）：x 25..195、y 68..252 的设计坐标 */
+      #pet {
+        position: fixed;
+        left: calc(var(--u) * 25px);
+        bottom: calc(var(--u) * 8px);
+        width: calc(var(--u) * 170px);
+        height: calc(var(--u) * 192px);
+      }
+      body:not(.dragging) #pet { animation: bob 3.4s ease-in-out infinite; }
+      @keyframes bob {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(calc(var(--u) * -3px)); }
+      }
+      #pet svg { width: 100%; height: 100%; display: block; }
+
+      /* 待机呼吸（身体轻微缩放）+ 运行中微光 */
+      #bodyShape { transform-origin: 80px 168px; animation: breathe 3.4s ease-in-out infinite; }
+      @keyframes breathe {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.02); }
+      }
+
+      /* 状态胶囊（贴在肚子上） */
+      #status {
+        position: absolute;
+        left: 50%;
+        bottom: calc(var(--u) * 40px);
+        transform: translateX(-50%);
+        padding: calc(var(--u) * 3px) calc(var(--u) * 8px);
+        background: rgba(23, 50, 62, 0.72);
+        color: #dff1ef;
+        font-size: calc(var(--u) * 9.5px);
+        border-radius: calc(var(--u) * 7px);
+        white-space: nowrap;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        pointer-events: none;
+      }
+      body.running #status { background: rgba(45, 144, 137, 0.9); }
+
+      /* 麦克风钮（点它 = 拉起主窗开始录音） */
+      #mic {
+        position: absolute;
+        right: calc(var(--u) * 0px);
+        bottom: calc(var(--u) * 2px);
+        width: calc(var(--u) * 30px);
+        height: calc(var(--u) * 30px);
+        border: none;
+        border-radius: 50%;
+        background: #17323e;
+        color: #eef7f6;
+        font-size: calc(var(--u) * 13px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: transform 0.12s ease, background 0.12s ease;
+      }
+      #mic:hover { background: #2d9089; transform: scale(1.08); }
+      #mic:active { transform: scale(0.94); }
+
+      /* 停止钮（仅 running 时出现） */
+      #stop {
+        position: absolute;
+        left: 50%;
+        bottom: calc(var(--u) * -2px);
+        transform: translateX(-50%);
+        width: calc(var(--u) * 26px);
+        height: calc(var(--u) * 26px);
+        border: none;
+        border-radius: 50%;
+        background: #d9534f;
+        color: #fff;
+        font-size: calc(var(--u) * 10px);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      body.running #stop { display: flex; }
+      #stop:hover { transform: translateX(-50%) scale(1.1); }
+
+      /* 语音阶段：耳机戴上 */
+      #phones { opacity: 0; transition: opacity 0.2s ease; }
+      body.voice #phones { opacity: 1; }
+      /* thinking：眼睛向上瞟 */
+      body.thinking #pupils { transform: translate(0, -4px); transition: transform 0.3s ease; }
+      /* speaking：嘴动 */
+      body.speaking #mouth { animation: talk 0.5s ease-in-out infinite; }
+      @keyframes talk {
+        0%, 100% { d: path('M68 116 Q80 126 92 116'); }
+        50% { d: path('M68 118 Q80 112 92 118'); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="caption"></div>
+    <div id="wave"><span></span><span></span><span></span><span></span><span></span></div>
+
+    <div id="pet">
+      <svg viewBox="0 0 170 192" aria-hidden="true">
+        <defs>
+          <linearGradient id="gBody" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#43b3a9" />
+            <stop offset="1" stop-color="#2d9089" />
+          </linearGradient>
+        </defs>
+        <!-- 耳机（voice 时戴上） -->
+        <g id="phones">
+          <path d="M 22 92 A 63 60 0 0 1 148 92" fill="none" stroke="#1f6f68" stroke-width="9" stroke-linecap="round" />
+          <rect x="10" y="84" width="20" height="34" rx="10" fill="#1f6f68" />
+          <rect x="140" y="84" width="20" height="34" rx="10" fill="#1f6f68" />
+        </g>
+        <!-- 身体（一块圆润的豆形） -->
+        <path
+          id="bodyShape"
+          d="M 85 24 C 124 24 152 50 152 94 C 152 136 138 172 85 172 C 32 172 18 136 18 94 C 18 50 46 24 85 24 Z"
+          fill="url(#gBody)"
+        />
+        <!-- 腮红 -->
+        <ellipse cx="38" cy="108" rx="9" ry="5.5" fill="#8fd9d1" opacity="0.6" />
+        <ellipse cx="132" cy="108" rx="9" ry="5.5" fill="#8fd9d1" opacity="0.6" />
+        <!-- 眼睛（瞳孔由 JS 做 16 向跟随） -->
+        <circle cx="58" cy="94" r="15" fill="#ffffff" />
+        <circle cx="112" cy="94" r="15" fill="#ffffff" />
+        <g id="pupils">
+          <circle cx="58" cy="94" r="6.5" fill="#17323e" />
+          <circle cx="112" cy="94" r="6.5" fill="#17323e" />
+        </g>
+        <!-- 嘴 -->
+        <path id="mouth" d="M 72 118 Q 85 128 98 118" stroke="#17323e" stroke-width="3" fill="none" stroke-linecap="round" />
+        <!-- 脚 -->
+        <ellipse cx="62" cy="180" rx="14" ry="6" fill="#1f6f68" />
+        <ellipse cx="108" cy="180" rx="14" ry="6" fill="#1f6f68" />
+      </svg>
+      <div id="status">待机</div>
+      <button id="mic" title="说话">🎙</button>
+      <button id="stop" title="停止这一轮">■</button>
+    </div>
+
+    <script type="module">
+      // ── 桌面宠物渲染层（media-pet-window.ts 的对端）──
+      // 契约（sys-preload.ts window.electron.*）：读状态/听广播/报命中区/拖拽/菜单/语音/停止。
+      // 全部调用走可守卫的 px 代理：没有 preload（比如纯浏览器里开这页）就静默降级成静态摆件。
+      const px = window.electron || {}
+      const call = (fn, ...args) => (typeof px[fn] === 'function' ? px[fn](...args) : undefined)
+
+      const $ = (id) => document.getElementById(id)
+      const body = document.body
+      const pet = $('pet')
+      const pupils = $('pupils')
+      const status = $('status')
+      const caption = $('caption')
+      const waveBars = document.querySelectorAll('#wave span')
+
+      let sizePercent = 100
+      let running = false
+      let voicePhase = 'idle'
+
+      /* ── 尺寸换算：--u = innerWidth/220，全部 calc 布局跟着窗口缩放 ── */
+      const applyUnit = () => {
+        document.documentElement.style.setProperty('--u', String(window.innerWidth / 220))
+        reportHits()
+      }
+
+      /* ── 命中区上报：宠物实体 + 两颗钮的窗口内坐标（主进程用它做透明区点穿）── */
+      function reportHits() {
+        const rects = []
+        const add = (node) => {
+          if (!node) return
+          const r = node.getBoundingClientRect()
+          if (r.width > 2 && r.height > 2) rects.push({ x: r.x, y: r.y, w: r.width, h: r.height })
+        }
+        add(pet)
+        add($('mic'))
+        add($('stop'))
+        call('petSetHitRegions', rects)
+      }
+
+      /* ── 状态应用 ── */
+      function applyState(v) {
+        if (!v || typeof v !== 'object') return
+        if (Number.isFinite(Number(v.sizePercent))) {
+          sizePercent = Number(v.sizePercent)
+        }
+        running = v.running === true
+        body.classList.toggle('running', running)
+        if (typeof v.statusText === 'string' && v.statusText) {
+          status.textContent = v.statusText
+        } else {
+          status.textContent = running ? '运行中…' : '待机'
+        }
+        reportHits()
+      }
+
+      /* ── 眼神跟随（主进程每 120ms 报光标偏移）── */
+      call('petOnPointerSample', (v) => {
+        const dx = Number(v?.dx)
+        const dy = Number(v?.dy)
+        const tracking = v?.tracking === true
+        let tx = 0
+        let ty = 0
+        if (tracking && Number.isFinite(dx) && Number.isFinite(dy)) {
+          const len = Math.hypot(dx, dy) || 1
+          const k = Math.min(1, len / 180) * 5 // 最大位移 5（viewBox 单位）
+          tx = (dx / len) * k
+          ty = (dy / len) * k
+        }
+        pupils.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px)`
+        body.classList.toggle('hovering', v?.hovering === true)
+      })
+
+      /* ── 语音阶段（listening/speaking/thinking/idle）：耳机 + 声波 + 字幕 ── */
+      call('petOnVoiceState', (v) => {
+        voicePhase = typeof v?.phase === 'string' ? v.phase : 'idle'
+        const inCall = voicePhase !== 'idle' && voicePhase !== 'error'
+        body.classList.toggle('voice', inCall)
+        body.classList.toggle('listening', voicePhase === 'listening')
+        body.classList.toggle('speaking', voicePhase === 'speaking')
+        body.classList.toggle('thinking', voicePhase === 'thinking')
+        const level = Number(v?.level)
+        const lv = Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 0
+        for (const bar of waveBars) {
+          const k = Number(getComputedStyle(bar).getPropertyValue('--k')) || 6
+          bar.style.height = `calc(var(--u) * ${(6 + lv * k).toFixed(1)}px)`
+        }
+        const cap = typeof v?.caption === 'string' ? v.caption : ''
+        caption.textContent = cap
+        body.classList.toggle('captioned', !!cap)
+      })
+
+      /* ── 主窗广播（在不在跑 / 状态文案）── */
+      call('petOnState', applyState)
+
+      /* ── 拖拽（pointer capture 自绘；没拖动视为点击 → 开主窗）── */
+      let dragging = false
+      let moved = false
+      let downX = 0
+      let downY = 0
+      pet.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return
+        pet.setPointerCapture(e.pointerId)
+        dragging = true
+        moved = false
+        downX = e.screenX
+        downY = e.screenY
+      })
+      pet.addEventListener('pointermove', (e) => {
+        if (!dragging) return
+        if (!moved && Math.hypot(e.screenX - downX, e.screenY - downY) > 6) {
+          moved = true
+          body.classList.add('dragging')
+          call('petDrag', 'start', e.screenX, e.screenY)
+        }
+        if (moved) call('petDrag', 'move', e.screenX, e.screenY)
+      })
+      const finishDrag = (e) => {
+        if (!dragging) return
+        dragging = false
+        body.classList.remove('dragging')
+        if (moved) {
+          call('petDrag', 'end', e.screenX, e.screenY)
+        } else {
+          call('petOpenMain')
+        }
+      }
+      pet.addEventListener('pointerup', finishDrag)
+      pet.addEventListener('pointercancel', finishDrag)
+
+      /* ── 右键 → 原生菜单（尺寸/开主窗/隐藏）── */
+      window.addEventListener('contextmenu', (e) => {
+        e.preventDefault()
+        call('petContextMenu', sizePercent)
+      })
+
+      /* ── 两颗钮（pointerdown 不冒泡，免得拉起拖拽）── */
+      for (const id of ['mic', 'stop']) {
+        const btn = $(id)
+        btn.addEventListener('pointerdown', (e) => e.stopPropagation())
+      }
+      $('mic').addEventListener('click', (e) => {
+        e.stopPropagation()
+        call('petVoice')
+      })
+      $('stop').addEventListener('click', (e) => {
+        e.stopPropagation()
+        call('petStop')
+      })
+
+      /* ── 启动：读一次落盘状态 → 应用 → 上报命中区 ── */
+      ;(async () => {
+        applyUnit()
+        window.addEventListener('resize', applyUnit)
+        if (typeof ResizeObserver === 'function') {
+          new ResizeObserver(() => reportHits()).observe(document.documentElement)
+        }
+        try {
+          applyState(await call('petGetState'))
+        } catch {
+          /* 没有 preload 就当静态摆件 */
+        }
+      })()
+    </script>
+  </body>
+</html>

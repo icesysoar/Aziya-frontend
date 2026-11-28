@@ -1,0 +1,46 @@
+/* stock-board/tokens.css — 炒股展示共享视觉 token（对齐参考系统 dashboard/common.css）
+   A股红涨绿跌 + 深色圆角卡片 + mono tabular 数字。被 st-* 十个 Board 共用（R8 真共享，落 workflow-engine 而非 node-packages）。 */
+.sb-card {
+  background: var(--an-card);
+  border: 1px solid var(--an-border);
+  border-radius: 10px;
+  transition: border-color 0.2s ease;
+}
+.sb-card:hover { border-color: var(--an-border-strong, #3a3a3a); }
+.sb-mono { font-variant-numeric: tabular-nums; }
+.sb-up { color: var(--an-error); }   /* A股红涨：值指回令牌，与 cap-board-skin.css 的 .azb__num--rise 同一档 */
+.sb-dn { color: var(--an-success); }   /* A股绿跌：同上，与 .azb__num--fall 同一档 */
+.sb-muted { color: var(--an-muted-foreground, #8e8e93); }
+.sb-num { font-variant-numeric: tabular-nums; font-family: 'Roboto Mono', 'JetBrains Mono', 'Consolas', monospace; }
+
+/* ── 图表调色板（F3：把 st-mainstation/Board.vue 里写死的 hex 收成一处出处）──
+   值逐字等于原字面量（换来源不换观感）。系列色 1..5 = BENCH_COLORS 四支 + ALPHA_COLORS 青；
+   portfolio = 主站曲线；warn = 择时线/警示橙（现网同一枚 #f59e0b）。
+   涨/跌两支直接指回 --an-error / --an-success（A股红涨绿跌，与 .sb-up/.sb-dn 同一档），不新造色；
+   grid / dd-fill 取现成 --an-border / --an-warning-tint。 */
+:root {
+  --sb-chart-series-1: #2563eb;
+  --sb-chart-series-2: #16a34a;
+  --sb-chart-series-3: #9333ea;
+  --sb-chart-series-4: #0891b2;
+  --sb-chart-series-5: #14b8a6;
+  --sb-chart-portfolio: #e11d48;
+  --sb-chart-warn: #f59e0b;
+  --sb-chart-rise: var(--an-error);
+  --sb-chart-fall: var(--an-success);
+  --sb-chart-grid: var(--an-border);
+  --sb-chart-dd-fill: var(--an-warning-tint);
+}
+/* SVG 消费口：presentation attribute 里写 var() 在部分浏览器不生效 ⇒ 图表改套类名，
+   由下面这条规则把 stroke/fill 落到样式上（整合者把 :stroke="c.color" 换成 :class="c.cls"）。 */
+.sb-chart-line-1 { stroke: var(--sb-chart-series-1); }
+.sb-chart-line-2 { stroke: var(--sb-chart-series-2); }
+.sb-chart-line-3 { stroke: var(--sb-chart-series-3); }
+.sb-chart-line-4 { stroke: var(--sb-chart-series-4); }
+.sb-chart-line-5 { stroke: var(--sb-chart-series-5); }
+.sb-chart-line-portfolio { stroke: var(--sb-chart-portfolio); }
+.sb-chart-line-warn { stroke: var(--sb-chart-warn); }
+.sb-chart-line-rise { stroke: var(--sb-chart-rise); }
+.sb-chart-line-fall { stroke: var(--sb-chart-fall); }
+.sb-chart-grid { stroke: var(--sb-chart-grid); }
+.sb-chart-dd-fill { fill: var(--sb-chart-dd-fill); }

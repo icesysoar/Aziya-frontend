@@ -1,0 +1,642 @@
+<template>
+  <div class="log-panel">
+    <!-- 2026-11-08 用户口径：壳里这扇独立窗就是「日志」的唯一住处，节点内部不再另造一份。
+         「运行端口」页签读的是 run-records 的落盘 outputs（数据采集仍在运行记录层），
+         不是第二套日志 —— 事件流与端口原文分两页，互不混成一片。 -->
+    <div class="log-panel__tabs">
+      <button
+        type="button"
+        class="log-panel__tab"
+        :class="{ 'log-panel__tab--active': tab === 'events' }"
+        @click="tab = 'events'"
+      >事件日志</button>
+      <button
+        type="button"
+        class="log-panel__tab"
+        :class="{ 'log-panel__tab--active': tab === 'ports' }"
+        @click="openPorts"
+      >运行端口</button>
+      <span v-if="tab === 'ports'" class="log-panel__tabs-hint">读自运行记录（run-records 落盘），不是第二份日志</span>
+    </div>
+
+    <template v-if="tab === 'events'">
+    <!-- 2026-11-02 重设计：本件现在是顶部那扇独立「日志」窗的页面本体。
+         右栏/节点态那套折叠语言（折叠箭头、徽章胶囊、头部灰带、过滤条两段堆叠）随编排态
+         常驻面板一起退役 —— 新形态 = 一台标准的日志查看器：一条工具条（搜索 · 类型 · 级别 ·
+         统计 · 清空）+ 全高列表。 -->
+    <div class="log-panel__toolbar">
+      <SearchBox v-model="filterQuery" class="log-panel__search" placeholder="搜索消息 / 类型 / 节点 ID" />
+      <FilterSelect
+        v-model="filterType"
+        class="log-panel__filter"
+        :options="[{ value: '', label: '全部类型' }, ...typeOptions.map((t) => ({ value: t, label: t }))]"
+      />
+      <FilterSelect
+        v-model="filterLevel"
+        class="log-panel__filter"
+        :options="LEVEL_OPTIONS"
+      />
+      <div v-if="logs.length" class="log-panel__stats">
+        <span class="log-panel__total">{{ logs.length }} 条</span>
+        <span v-if="counts.error" class="log-panel__pill log-panel__pill--error">错误 {{ counts.error }}</span>
+        <span v-if="counts.warn" class="log-panel__pill log-panel__pill--warn">警告 {{ counts.warn }}</span>
+      </div>
+      <button class="log-panel__clear" type="button" title="清空全部日志" @click="$emit('clear')">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6" />
+        </svg>
+        <span>清空</span>
+      </button>
+    </div>
+
+    <!-- 按时间正序（2026-11-15 用户裁定：最新一条在最下面，与顶栏胶囊同一口径）。
+         2026-11-07 那次的「点开只看到最旧一条」由贴底解决（见 stickToBottom），不是靠倒序。 -->
+    <div ref="listRef" class="log-panel__list" title="按时间正序：最新一条在最下面（滚轮上滑看更早）" @scroll.passive="updatePin">
+      <div
+        v-for="log in filteredLogs"
+        :key="log.id"
+        class="log-panel__row"
+        :class="`log-panel__row--${log.level}`"
+      >
+        <span class="log-panel__dot" aria-hidden="true"></span>
+        <span class="log-panel__time">{{ formatTime(log.ts) }}</span>
+        <span class="log-panel__type">{{ log.type || '—' }}</span>
+        <span v-if="log.nodeId" class="log-panel__node" :title="'节点 ' + log.nodeId">{{ log.nodeId }}</span>
+        <span class="log-panel__msg">{{ log.message }}</span>
+        <!-- 同文案 3 秒内合并（用户 2026-11-15）：一行说清「同一件事发生了 N 次」 -->
+        <span v-if="(log.count || 1) > 1" class="log-panel__count" :title="`同一条消息在 3 秒内出现了 ${log.count} 次（合并显示）`">×{{ log.count }}</span>
+        <span class="log-panel__dur" v-if="log.nodeId && timingOf(log.nodeId) != null">{{ timingOf(log.nodeId) }}ms</span>
+      </div>
+      <div v-if="filteredLogs.length === 0" class="log-panel__empty">
+        {{ logs.length === 0 ? '暂无日志' : '无匹配结果' }}
+      </div>
+    </div>
+    </template>
+
+    <!-- 运行端口：按运行、按节点看执行器交回的端口原文（DECISION / REASON / ROWS / PATH …）。
+         三态照 run-records 的口径：未采集 / 无输出 / 有值，绝不把「读不到」写成「空」。 -->
+    <template v-else>
+      <div class="log-panel__toolbar">
+        <span class="log-panel__total">{{ runs.length }} 轮 · 单节点 4000 / 单端口 2000 字符上限</span>
+        <button class="log-panel__reload" type="button" @click="reloadRuns">重新载入</button>
+      </div>
+      <div class="log-panel__runs">
+        <div v-if="!runs.length" class="log-panel__empty">
+          运行记录里还没有任何一轮：回主窗点「运行」后，这里会出现。
+        </div>
+        <section v-for="r in runs" :key="r.id" class="run">
+          <button class="run__head" type="button" @click="toggleRun(r.id)">
+            <span class="run__time">{{ formatRunTime(r.startedAt) }}</span>
+            <span class="run__chip" :class="'run__chip--' + r.status">{{ runStatusLabel(r) }}</span>
+            <span class="run__meta">输入：{{ r.userMessage ?? '（未提交 / 无用户输入节点）' }}</span>
+            <span class="run__meta">节点 {{ r.nodes.length }} · 错误 {{ r.errors.length }}</span>
+            <span class="run__meta" v-if="r.summary?.durationMs != null">{{ Math.round(r.summary.durationMs) }}ms</span>
+            <span class="run__expand">{{ expandedRun.has(r.id) ? '收起' : '展开' }}</span>
+          </button>
+          <div v-if="expandedRun.has(r.id)" class="run__body">
+            <table class="run__table">
+              <thead>
+                <tr>
+                  <th>nodeId</th><th>名称</th><th>状态</th><th>耗时</th><th>输出端口原文（可整段选中）</th><th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="n in r.nodes" :key="n.nodeId" :class="{ 'run__n--error': n.status === 'error' }">
+                  <td class="run__id">{{ n.nodeId }}</td>
+                  <td class="run__name" :title="n.name">{{ n.name }}</td>
+                  <td>{{ n.status }}</td>
+                  <td class="run__dur">{{ n.durationMs == null ? '—' : n.durationMs + 'ms' }}</td>
+                  <td class="run__td-out">
+                    <pre class="run__out" :class="{ 'run__out--none': !hasPorts(n) }">{{ outputsText(n.outputs) }}</pre>
+                    <div v-if="n.error" class="run__err">错误原文：{{ n.error }}</div>
+                  </td>
+                  <td class="run__td-copy">
+                    <button class="run__copy" type="button" @click="copyNode(r, n)">{{ copiedKey === keyOf(r, n) ? '已复制' : '复制' }}</button>
+                  </td>
+                </tr>
+                <tr v-if="!r.nodes.length"><td colspan="6" class="run__none">（这轮还没有任何节点开跑）</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+// 两颗控件走全仓唯一注册表：取件只经 controlOf，不写具体组件名（注册表那条「只能从引用里取」）
+import { controlOf } from './core-registry.ts'
+// 运行端口页签 = 运行记录里落盘的那份 outputs（采集在 run-records，本窗只读、不另写日志）
+import { loadRunRecords, outputsText, RUN_RECORDS_STORAGE_KEY, type RunRecord, type RunNodeRecord } from '../node-packages/task/core/task-run-records.ts'
+const FilterSelect = controlOf('select')
+const SearchBox = controlOf('search')
+
+interface ExecLog {
+  id: number
+  ts: number
+  nodeId: string | null
+  type: string | null
+  level: string
+  message: string
+  /** 同文案 3 秒内合并的次数（2026-11-15）；缺省/1 = 只发生过一次 */
+  count?: number
+}
+
+const props = defineProps<{
+  logs: ExecLog[]
+  nodeTimings?: Map<string, number>
+}>()
+
+defineEmits<{
+  (e: 'clear'): void
+}>()
+
+/**
+ * 级别名单必须覆盖**写口真会写出的那些档**，少一档就是「这条日志在屏上看得到、按档筛不出来」。
+ * `success` 这一档以前就漏在名单外 —— 而 `logNotice('success', …)` 天天在写它（保存成功、已创建…），
+ * 于是屏上那几行绿色的记录是唯一一个选不到的级别。
+ */
+const LEVEL_OPTIONS = [
+  { value: '', label: '全部级别' },
+  { value: 'debug', label: 'debug' },
+  { value: 'info', label: 'info' },
+  { value: 'success', label: 'success' },
+  { value: 'warn', label: 'warn' },
+  { value: 'error', label: 'error' },
+]
+
+const filterQuery = ref('')
+const filterType = ref('')
+const filterLevel = ref('')
+
+const typeOptions = computed(() => {
+  const set = new Set<string>()
+  for (const l of props.logs) if (l.type) set.add(l.type)
+  return [...set]
+})
+
+/** 级别统计（全量口径，不随过滤变）：看日志时最先要扫到的是 error/warn，全绿时不占地方 */
+const counts = computed(() => {
+  const c = { error: 0, warn: 0 }
+  for (const l of props.logs) {
+    if (l.level === 'error') c.error++
+    else if (l.level === 'warn') c.warn++
+  }
+  return c
+})
+
+/** 搜索是全文的：节点 ID / 类型 / 消息 三处任一命中即留。
+ *  旧那版只搜 nodeId（占位符也写着「节点 ID」）—— 那一维在整壳日志里几乎没有可读值，
+ *  因为「提示」与 Logger 那两类条目根本没有 nodeId，搜什么都搜不到。 */
+const filteredLogs = computed(() => {
+  const q = filterQuery.value.trim().toLowerCase()
+  return props.logs.filter((l) => {
+    if (q && !(
+      (l.nodeId || '').toLowerCase().includes(q) ||
+      (l.type || '').toLowerCase().includes(q) ||
+      (l.message || '').toLowerCase().includes(q)
+    )) return false
+    if (filterType.value && l.type !== filterType.value) return false
+    if (filterLevel.value && l.level !== filterLevel.value) return false
+    return true
+  })
+})
+
+/* ── 列表贴底（2026-11-15 用户裁定：「最下面那一条」才是最新）──────────────
+   列表改回**按时间正序**（最新在最下面），与顶栏胶囊「停在最新」同一口径；
+   这样滚轮上滑 = 更早、下滑 = 更新，两边说的是同一种顺序。
+   2026-11-07 那次的现场问题是「点开日志窗看到的是最旧一条」——
+   根因是**没有贴底**，不是顺序本身；所以这里补的是贴底，不是把顺序再翻回去。
+   用户自己往上翻着看时不抢滚动位置（只在贴底或强制时才跟）。 */
+const listRef = ref<HTMLElement | null>(null)
+/* 「还在底部」这一格**只在用户滚动时更新**（2026-11-15 实测修正）：
+   以前每次新日志都拿「内容长高之后」的距离去判 <48px，两行一起到（同一帧）就变成 52px
+   ⇒ 判成「用户翻上去了」⇒ 从此再也不跟，最新一条被挤出视野（实测跑一轮掉 130px）。
+   现在：滚动才改 pinBottom，新日志只按这个状态决定跟不跟 —— 用户翻上去仍不抢位置。 */
+const pinBottom = ref(true)
+function updatePin(): void {
+  const el = listRef.value
+  if (!el) return
+  pinBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+}
+function stickToBottom(force = false): void {
+  const el = listRef.value
+  if (!el) return
+  if (force || pinBottom.value) {
+    el.scrollTop = el.scrollHeight
+    pinBottom.value = true
+  }
+}
+watch(() => filteredLogs.value.length, () => nextTick(() => stickToBottom()))
+// 首次挂载：直接把最新一条摆进视野（切回事件页签时也贴一次，见下面 tab 之后那一段）
+onMounted(() => nextTick(() => stickToBottom(true)))
+
+function timingOf(nodeId: string): number | null {
+  const m = props.nodeTimings
+  if (m && m instanceof Map && m.has(nodeId)) return m.get(nodeId) as number
+  return null
+}
+
+/* ── 运行端口页签 ───────────────────────────────────────────────────────
+   数据源：run-records 落到 localStorage 的那份记录（跨窗同源可读）。
+   主窗每写一次就跑 storage 事件 ⇒ 本窗自动重读，不需要再拉一条通道。
+   只读展示：拿不到的仍是「未采集」，不伪造空输出，也不在这里重算结论。 */
+const tab = ref<'events' | 'ports'>('events')
+// 从「运行端口」切回事件日志：贴一次底（此时列表才重新可见，挂载那一次的 clientHeight 是 0）
+watch(tab, () => { if (tab.value === 'events') nextTick(() => stickToBottom(true)) })
+const runs = ref<RunRecord[]>([])
+const expandedRun = ref<Set<string>>(new Set())
+const copiedKey = ref<string | null>(null)
+
+function reloadRuns(): void {
+  runs.value = loadRunRecords()
+}
+function openPorts(): void {
+  tab.value = 'ports'
+  reloadRuns()
+}
+reloadRuns()
+
+function onStorage(e: StorageEvent): void {
+  // key === null：整库被清（清空 localStorage）时也要把屏上的旧数据撤掉
+  if (e.key === RUN_RECORDS_STORAGE_KEY || e.key === null) reloadRuns()
+}
+onMounted(() => window.addEventListener('storage', onStorage))
+onUnmounted(() => window.removeEventListener('storage', onStorage))
+
+function toggleRun(id: string): void {
+  const next = new Set(expandedRun.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  expandedRun.value = next
+}
+
+function runStatusLabel(r: RunRecord): string {
+  if (r.status === 'running') return '运行中'
+  if (r.status === 'thrown') return '运行口异常'
+  return r.errors.length || r.nodes.some((n) => n.status === 'error') ? '完成但有错误' : '完成'
+}
+
+/** 有没有可读端口：undefined = 旧版记录未采集，既不算「有」也不算「没有」。 */
+function hasPorts(n: RunNodeRecord): boolean {
+  return !!n.outputs && Object.keys(n.outputs).length > 0
+}
+
+function keyOf(r: RunRecord, n: RunNodeRecord): string {
+  return `${r.id}:${n.nodeId}`
+}
+
+function formatRunTime(ts: number): string {
+  const d = new Date(ts)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
+async function copyNode(r: RunRecord, n: RunNodeRecord): Promise<void> {
+  const text = `${n.nodeId} ${n.name}\n${outputsText(n.outputs)}`
+  try {
+    await navigator.clipboard.writeText(text)
+    copiedKey.value = keyOf(r, n)
+    setTimeout(() => { if (copiedKey.value === keyOf(r, n)) copiedKey.value = null }, 2500)
+  } catch (e) {
+    // 剪贴板被拦就不说「已复制」：原文留在控制台，仍可手动取。
+    console.warn('[log-panel] 复制失败，原文已打印:', e)
+    console.log(text)
+  }
+}
+
+function formatTime(ts: number): string {
+  const d = new Date(ts)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+</script>
+
+<style scoped>
+/* ── 顶部独立「日志」窗的页面本体（两档皮肤都只吃 token）── */
+.log-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font: var(--an-font-caption);
+  background: var(--bg-color, #111113);
+  color: var(--an-card-foreground, #f5f5f7);
+}
+
+/* ── 工具条：一行装下全部操作（窄窗自动换行兜底）────────────────────────── */
+.log-panel__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--an-space-2, .5rem);
+  padding: var(--an-space-2, .5rem) var(--an-space-3, .75rem);
+  border-bottom: 1px solid var(--an-border);
+  background: var(--an-input, #232325);
+  flex-shrink: 0;
+}
+.log-panel__search {
+  flex: 1 1 180px;
+  min-width: 140px;
+  --an-widget-h: 28px;
+}
+.log-panel__filter {
+  /* 形状全由注册表那一件的皮肤给，这里只留版面（宿主只许定宽，不许再压高度/描边） */
+  --an-widget-h: 28px;
+  flex: 0 1 128px;
+  min-width: 96px;
+}
+
+/* 统计位：总条数 + 有存在的告警档胶囊 */
+.log-panel__stats {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--an-space-15, .375rem);
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.log-panel__total {
+  color: var(--an-muted-foreground, #8e8e93);
+  font-variant-numeric: tabular-nums;
+}
+.log-panel__pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 var(--an-space-2, .5rem);
+  border-radius: 999px;
+  font: var(--an-font-micro);
+  font-variant-numeric: tabular-nums;
+}
+.log-panel__pill--error {
+  color: var(--an-error, #ff453a);
+  background: var(--an-error-tint, rgba(255, 69, 58, 0.14));
+}
+.log-panel__pill--warn {
+  color: var(--an-warning, #ff9f0a);
+  background: var(--an-warning-tint, rgba(255, 159, 10, 0.14));
+}
+
+/* 清空 = 胶囊小按钮；破坏性动作 hover 走红（不用主色绿 —— 绿是"可交互"，不是"删掉全部"） */
+.log-panel__clear {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--an-space-1, .25rem);
+  height: 28px;
+  padding: 0 var(--an-space-3, .75rem);
+  flex: 0 0 auto;
+  border: 1px solid var(--an-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--an-muted-foreground, #8e8e93);
+  font: var(--an-font-body);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.log-panel__clear:hover {
+  background: var(--an-error-tint, rgba(255, 69, 58, 0.14));
+  border-color: var(--an-error, #ff453a);
+  color: var(--an-error, #ff453a);
+}
+
+/* ── 列表：全高滚动。
+   ⚠ 行是 **flex**，不是 grid —— 旧那版写死 `grid-template-columns: 8px 52px 92px 76px 1fr auto`
+   六格，而「节点」那一格是 v-if 的：整壳日志里大多数条目（提示、Logger）没有 nodeId，
+   于是只有四枚子元素，消息被塞进第 4 列那 76px ⇒ 一屏全是删节号。列数随内容变，
+   就不该用固定列网格。── */
+.log-panel__list {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--an-space-1, .25rem) 0;
+  min-height: 0;
+}
+.log-panel__row {
+  display: flex;
+  align-items: center;
+  gap: var(--an-space-2, .5rem);
+  padding: 0 14px;
+  height: 26px;
+  box-sizing: border-box;
+}
+.log-panel__row:hover { background: var(--an-hover, rgba(255, 255, 255, 0.06)); }
+
+/* 级别: 色点 + 文字着色（大中小原则里的"小"色块）。success 以前没有点色 ⇒ 绿档看着像没级别 */
+.log-panel__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.log-panel__row--error .log-panel__dot { background: var(--an-error, #ff453a); }
+.log-panel__row--success { color: var(--an-success); }
+.log-panel__row--success .log-panel__dot { background: var(--an-success); }
+.log-panel__row--warn { color: var(--an-warning, #ff9f0a); }
+.log-panel__row--warn .log-panel__dot { background: var(--an-warning, #ff9f0a); }
+.log-panel__row--info { color: var(--an-type-data, #4a8ac9); }
+.log-panel__row--info .log-panel__dot { background: var(--an-type-data, #4a8ac9); }
+.log-panel__row--debug { color: var(--an-muted-foreground, #8e8e93); }
+.log-panel__row--debug .log-panel__dot { background: var(--an-muted-foreground, #8e8e93); }
+
+.log-panel__time {
+  flex: 0 0 auto;
+  color: var(--an-muted-foreground, #8e8e93);
+  font-variant-numeric: tabular-nums;
+}
+.log-panel__type {
+  flex: 0 1 140px;
+  min-width: 48px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--an-type-blueprint, #3aa79f);
+}
+.log-panel__node {
+  flex: 0 0 auto;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 var(--an-space-15, .375rem);
+  height: 16px;
+  line-height: 16px;
+  border-radius: 4px;
+  font: var(--an-font-micro);
+  color: var(--an-type-data, #4a8ac9);
+  background: var(--an-type-data-tint, rgba(74, 138, 201, 0.12));
+}
+.log-panel__msg {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--an-card-foreground, #f5f5f7);
+}
+.log-panel__row--success .log-panel__msg,
+.log-panel__row--warn .log-panel__msg { color: inherit; }
+/* 合并计数：与消息同一行、不抢宽度（message 是 ellipsis，这一格固定靠右） */
+.log-panel__count {
+  flex: 0 0 auto;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--an-foreground, #f5f5f7) 12%, transparent);
+  color: var(--an-muted-foreground, #a1a1a6);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+.log-panel__dur {
+  flex: 0 0 auto;
+  color: var(--an-type-param, #34c759);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 空态：两种话 —— 一条都没有 vs 有日志但被过滤光（合并成一句就是把读数写假） */
+.log-panel__empty {
+  padding: var(--an-space-8, 2rem) 0;
+  text-align: center;
+  color: var(--an-muted-foreground, #8e8e93);
+}
+
+/* ── 页签：事件日志 / 运行端口（两页互不混排）────────────────────────── */
+.log-panel__tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px 0;
+  border-bottom: 1px solid var(--an-border);
+  background: var(--bg-color, #111113);
+  flex-shrink: 0;
+}
+.log-panel__tab {
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--an-muted-foreground, #8e8e93);
+  font: var(--an-font-caption);
+  cursor: pointer;
+}
+.log-panel__tab:hover { color: var(--an-card-foreground, #f5f5f7); }
+.log-panel__tab--active {
+  color: var(--an-card-foreground, #f5f5f7);
+  background: var(--an-input, #232325);
+  border-color: var(--an-border);
+  margin-bottom: -1px;
+}
+.log-panel__tabs-hint {
+  margin-left: auto;
+  padding-bottom: 6px;
+  color: var(--an-muted-foreground, #8e8e93);
+  font: var(--an-font-micro);
+}
+
+.log-panel__reload {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 var(--an-space-3, .75rem);
+  margin-left: auto;
+  border: 1px solid var(--an-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--an-muted-foreground, #8e8e93);
+  font: var(--an-font-body);
+  cursor: pointer;
+}
+.log-panel__reload:hover {
+  border-color: var(--an-primary);
+  color: var(--an-card-foreground, #f5f5f7);
+}
+
+/* ── 运行端口：按运行 / 按节点 ────────────────────────────────────────── */
+.log-panel__runs {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 6px 12px 12px;
+}
+.run { border: 1px solid var(--an-border); border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+.run__head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.run__head:hover { background: var(--an-hover, rgba(255, 255, 255, 0.06)); }
+.run__time { font-variant-numeric: tabular-nums; color: var(--an-muted-foreground, #8e8e93); }
+.run__chip {
+  height: 18px;
+  line-height: 18px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font: var(--an-font-micro);
+  background: var(--an-input, #232325);
+}
+.run__chip--running { color: var(--an-primary); }
+.run__chip--thrown { color: var(--an-error, #ff453a); background: var(--an-error-tint, rgba(255, 69, 58, 0.14)); }
+.run__meta {
+  color: var(--an-muted-foreground, #8e8e93);
+  font-size: 11px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.run__expand { margin-left: auto; color: var(--an-primary); font-size: 11px; }
+.run__body { border-top: 1px solid var(--an-border); padding: 8px 10px; overflow-x: auto; }
+.run__table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.run__table th, .run__table td {
+  padding: 4px 8px;
+  text-align: left;
+  border-bottom: 1px solid var(--an-border);
+  vertical-align: top;
+}
+.run__table th { color: var(--an-muted-foreground, #8e8e93); font-weight: 500; white-space: nowrap; }
+.run__table tr:last-child td { border-bottom: 0; }
+.run__n--error td { color: var(--an-error, #ff453a); }
+.run__id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--an-type-data, #4a8ac9);
+  white-space: nowrap;
+}
+.run__name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run__dur { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 原文列：可整段选中；超高时列内滚动（截断已在文本里写明，不在样式里悄悄裁） */
+.run__td-out { min-width: 300px; max-width: 640px; }
+.run__out {
+  margin: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+  user-select: text;
+}
+.run__out--none { color: var(--an-muted-foreground, #8e8e93); }
+.run__none { color: var(--an-muted-foreground, #8e8e93); text-align: center; }
+.run__err { margin-top: 4px; color: var(--an-error, #ff453a); font-size: 11px; }
+.run__td-copy { width: 56px; white-space: nowrap; }
+.run__copy {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--an-border);
+  border-radius: 6px;
+  background: var(--an-input, #232325);
+  color: var(--an-card-foreground, #f5f5f7);
+  font: var(--an-font-micro);
+  cursor: pointer;
+}
+.run__copy:hover { border-color: var(--an-primary); }
+</style>

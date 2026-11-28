@@ -1,0 +1,339 @@
+/* alpha-theme.css
+ * ============================================================================
+ * 主题样式 — 严格对齐原版 ComfyUI 暗色主题
+ * ============================================================================
+ * 变量来源: index-Cry9DB_l.css :root + .dark-theme
+ * 侧边栏变量来源: GraphView-Do_cw-KR.css :root
+ * 节点常量来源: promotionUtils-Da2kvHUk.js LiteGraphGlobal
+ *
+ * 设计原则:
+ *   "大-中-小" (大: 黑白基底 / 中: Alpha 主题色 #2D9089 / 小: 中色深浅)
+ *   默认暗色主题, 通过 .light-theme 类切换亮色
+ * ============================================================================
+ */
+/* @spec-version: 1 — 这一层的破坏性改动要升号；号的本体在 src/scripts/token-coverage.ts 的 SPEC_LEDGER（两边不一致即红） */
+
+:root {
+    /* =========================================================================
+     * 基础前景/背景 (暗色主题默认)
+     * ========================================================================= */
+    --bg-color: #202020;
+    --base-background: #202020;
+    --default-transition-duration: 0.1s;
+
+    /* 菜单/输入框 */
+    --comfy-menu-bg: #353535;
+    --comfy-menu-secondary-bg: #292929;
+    --comfy-input-bg: #222;
+    --comfy-input: #ddd;
+    --input-text: #ddd;
+    --input-bg: #222;
+    --descrip-text: var(--text-faint);
+    --drag-text: #ccc;
+    --error-text: #f44;
+
+    /* 边框 */
+    --border-color: #4e4e4e;
+    --border-default: #4e4e4e;
+    --border-subtle: #333;
+
+    /* 表格 */
+    --tr-even-bg-color: #222;
+    --tr-odd-bg-color: #353535;
+
+    /* 主按钮 */
+    --primary-bg: #236692;
+    --primary-fg: #fff;
+    --primary-hover-bg: #3485bb;
+    --primary-hover-fg: #fff;
+
+    /* 内容区 */
+    --content-bg: #4e4e4e;
+    --content-fg: #fff;
+    --content-hover-bg: #222;
+    --content-hover-fg: #fff;
+
+    /* 顶部栏 (对齐参考版 workflow-tabs 38px) */
+    --comfy-topbar-height: 38px;
+    --workflow-tabs-height: 38px;
+
+    /* 文本 (ui-06 V7: 旧名指向 --an-* 单一真相源, 消除第二定义源) */
+  /* 二轮修复(P2): 显式补齐 GroupChatPanel 背景族——此前仅靠组件 fallback 深值,
+     亮色档未定义时 fallback 恒深 → 白主题"深底深字"不可见。暗档显式化与原 fallback 一致。 */
+  --paper-raised: #1f1f21;
+  --paper-surface: #232325;
+  --an-popover: #232325;
+    --fg: #fff;
+    --an-card-foreground: #fff;      /* 暗色档 an-* 字面量 (亮色/paper 档在下方各自覆盖) */
+    --an-muted-foreground: #aaa;
+    --text-muted: var(--text-faint);
+    --muted-foreground: var(--text-faint);
+    --base-foreground: #ddd;
+
+    /* 输入表面 */
+    --input-surface: rgba(130, 130, 130, 0.1);
+
+    /* 语义背景 */
+    --primary-background: #236692;
+    --primary-background-hover: #3485bb;
+    --primary-foreground: #fff;
+    --primary-background-text: #fff;
+    --secondary-background: #353535;
+    --secondary-background-hover: #4a4a4a;
+    --secondary-background-selected: #555;
+    --secondary: #353535;
+    --destructive-background: #ef4444;
+    --destructive-foreground: #fff;
+    --warning-background: #f59e0b;
+    --warning-foreground: #fff;
+    --success-background: #10b981;
+    --success-foreground: #fff;
+    --success-text: #10b981;
+    --error-background: #ef4444;
+
+    /* 边框 (语义) */
+    --border-default: #4e4e4e;
+    --border-subtle: #333;
+
+    /* 节点组件 */
+    --node-border: #555;
+    --node-divider: #444;
+    --node-icon-disabled: var(--text-dim);
+    --node-stroke: #555;
+    --node-stroke-selected: #fff;
+    --node-stroke-error: #e00;
+    --node-stroke-executing: #236692;
+    --node-component-surface: #353535;
+    --node-component-surface-hovered: #444;
+    --node-component-surface-selected: #555;
+    --node-component-surface-highlight: #4a4a4a;
+    --node-component-header: var(--text-faint);
+    --node-component-header-surface: #333;
+    --node-component-header-icon: #aaa;
+    --node-component-border: #555;
+    /* E6: 补齐原版 ComfyUI 缺失的节点组件边框变量 */
+    --node-component-border-error: #ef4444;
+    --node-component-border-executing: #236692;
+    --node-component-border-selected: #fff;
+    --node-component-outline: rgba(255, 255, 255, 0.8);
+    --node-component-ring: rgba(255, 255, 255, 0.6);
+    --node-component-slot-dot-outline: #000;
+    --node-component-slot-dot-outline-opacity-mult: 1;
+    --node-component-slot-dot-outline-opacity: 5%;
+    --node-component-slot-text: #aaa;
+    --node-component-tooltip: #fff;
+    --node-component-tooltip-border: #4e4e4e;
+    --node-component-tooltip-surface: #353535;
+    --node-component-widget-input: #ddd;
+    --node-component-widget-input-surface: #222;
+    --node-component-widget-skeleton-surface: #333;
+    --node-component-executing: #236692;
+    --node-component-disabled: var(--text-dim);
+
+    /* 组件节点 */
+    --component-node-background: #353535;
+    --component-node-border: #555;
+    --component-node-foreground: #ddd;
+    --component-node-foreground-secondary: #aaa;
+    --component-node-widget-background: #222;
+    --component-node-widget-background-hovered: #333;
+    --component-node-widget-background-selected: #444;
+    --component-node-widget-background-disabled: #222;
+    --component-node-widget-background-highlighted: #3a3a3a;
+    --component-node-widget-background-promoted: #2a2a2a;
+    --component-node-widget-background-advanced: rgba(56, 139, 253, 0.15);
+
+    /* 面板/调色板 */
+    --interface-panel-surface: #353535;
+    --interface-panel-selected-surface: #4a4a4a;
+    --interface-panel-hover-surface: #444;
+    --palette-contrast-mix-color: #fff;
+    --palette-interface-panel-surface: #353535;
+    --palette-interface-stroke: #353535;
+    --palette-interface-panel-box-shadow: 1px 1px 8px 0 rgba(0, 0, 0, 0.4);
+
+    /* 侧边栏 */
+    --sidebar-padding: 4px;
+    --sidebar-icon-size: 1rem;
+    --sidebar-default-floating-width: 48px;
+    --sidebar-default-connected-width: calc(48px + 8px);
+    --sidebar-default-item-height: 48px;
+    --sidebar-small-floating-width: 52px;
+    --sidebar-small-connected-width: calc(52px + 8px);
+    --sidebar-small-item-height: 48px;
+    --sidebar-width: 52px;
+    --sidebar-item-height: 48px;
+
+    /* 窗口标题栏 */
+    --window-actions-spacer-width: 0px;
+
+    /* 滚动条 */
+    --scrollbar-thumb: #555;
+    --scrollbar-track: #222;
+}
+
+/* =========================================================================
+ * 暖纸主题 (.paper-theme / [data-theme="paper"]) — AA1.4: 原 AgentChatView 局部
+ * 暖纸覆盖提升为全局主题。暖白纸底 + 墨色字 + #537D96 主色 (对标 IcesyAgent)。
+ * ========================================================================= */
+.paper-theme,
+:root[data-theme="paper"] {
+    --paper-bg: #faf8f5;
+    --paper-surface: #ffffff;
+    --paper-raised: #f4f1ec;
+    --paper-line: rgba(83, 125, 150, 0.16);
+    --paper-text: #2f3336;
+    --paper-muted: #8a8f94;
+
+    --bg: var(--paper-bg);
+    --bg-color: var(--paper-bg);
+    /* ui-06 V7: paper 是独立品牌色调, --an-card-foreground 为中性语义 —— 此处补
+       paper 作用域内的 --an-* 映射, 旧名再单向指向 --an-*, 保持单一真相源。 */
+    --an-card-foreground: var(--paper-text);
+    --an-muted-foreground: var(--paper-muted);
+    --an-header: var(--paper-raised);
+    --an-card: var(--paper-surface);
+    --an-input: var(--paper-surface);
+    --an-border: var(--paper-line);
+    --border: var(--paper-line);
+    --border-color: var(--paper-line);
+    --text: var(--paper-text);
+    --text-light: var(--paper-muted);
+    --text-muted: var(--paper-muted);
+    --overlay-light: rgba(83, 125, 150, 0.06);
+    --overlay-medium: rgba(83, 125, 150, 0.10);
+    --accent: #537D96;
+    --accent-rgb: 83, 125, 150;
+    --accent-hover: #456a80;
+    --user-bg: rgba(83, 125, 150, 0.08);
+    --link: #537D96;
+    --card: var(--paper-surface);
+    --input-bg: var(--paper-surface);
+    --input-text: var(--paper-text);
+    --comfy-menu-bg: var(--paper-raised);
+    --border-subtle: var(--paper-line);
+    --base-background: var(--paper-bg);
+    --scrollbar-thumb: rgba(83, 125, 150, 0.3);
+    --scrollbar-track: var(--paper-raised);
+}
+
+/* =========================================================================
+ * 亮色主题覆盖 (.light-theme / :root[data-theme="light"]) — P19-A: 用 (0,2,0)
+ * data-theme 命中并声明在 design-tokens 之后避免被 :root 暗色覆盖
+ * ========================================================================= */
+.light-theme,
+:root[data-theme="light"] {
+    --fg: #000;
+    --bg-color: #fff;
+    --base-background: #fff;
+    /* ui-43 修复 (用户 2026-09-13「切浅色还是黑」): 本块原有多个变量未随亮色翻转
+       (残留 #222/#353535 暗值) 且特异性(0,2,0)高于 styles 亮调块(0,1,0) → 黑块盖回。
+       此处统一翻转为亮值 (对齐 styles/alpha-design-tokens.css 亮调组口径)。 */
+    --comfy-menu-bg: #ffffff;
+    --comfy-menu-secondary-bg: #f2f2f7;
+    --comfy-input-bg: #f2f2f7;
+    --comfy-input: #1c1c1e;
+    --input-text: #1c1c1e;
+    --input-bg: #f2f2f7;
+    --descrip-text: #6e6e73;
+    --border-color: rgba(0, 0, 0, 0.12);
+    --border-default: rgba(0, 0, 0, 0.12);
+    --border-subtle: rgba(0, 0, 0, 0.08);
+    --tr-even-bg-color: #f2f2f7;
+    --tr-odd-bg-color: #ffffff;
+    --primary-bg: #236692;
+    --content-bg: #f2f2f7;
+    --content-fg: #000;
+    /* 这一档原来写 #adadad —— 同一个亮档里 hover 有三份深浅（#adadad / #e0e0e0 / #f2f2f7），
+       鼠标扫过列表像被压黑一档。对齐到本块里 hover 的主流值 #e0e0e0（与
+       --secondary-background-hover / --node-component-surface-selected 同值）。
+       ⚠ 这是 ② 里唯一一处**可见**的颜色变化（LiteGraph 画布内容条目的悬停底色）；
+       其余那 49 处都是「token 解析不到时才露脸」的兜底漂移，正常路径下视觉不变。 */
+    --content-hover-bg: #e0e0e0;
+    --content-hover-fg: #000;
+    /* 文本 (ui-06 V7: 唯一真相源 = --an-card-foreground; 浅色档 --an-* 见下 P18-A 块) */
+    --fg: #000;
+    --text-muted: var(--text-faint);
+    --muted-foreground: #777;
+    --base-foreground: #333;
+    --input-surface: rgba(0, 0, 0, 0.15);
+    --secondary-background: #f2f2f7;
+    --secondary-background-hover: #e0e0e0;
+    --secondary-background-selected: #ccc;
+    --secondary: #f2f2f7;
+    --node-border: var(--text-faint);
+    --node-component-surface: #fff;
+    --node-component-surface-hovered: #f2f2f7;
+    --node-component-surface-selected: #e0e0e0;
+    --node-component-header-surface: #f2f2f7;
+    --node-component-border: var(--text-faint);
+    --node-stroke: var(--text-faint);
+    --node-stroke-selected: #236692;
+    --component-node-background: #fff;
+    --component-node-border: #ccc;
+    --component-node-foreground: #333;
+    --component-node-widget-background: #f2f2f7;
+    --interface-panel-surface: #ffffff;
+    --palette-interface-panel-surface: #ffffff;
+    --scrollbar-thumb: #ccc;
+    --scrollbar-track: #f2f2f7;
+
+
+    /* P18-A: 补齐 design-tokens 命名空间浅色映射 (对齐 paper 块做法) —
+       否则聊天/编辑/应用壳仍取 :root 暗色值, 浅色方向 P7 复现 */
+    --bg: #f2f2f7;
+    --bg-card: #ffffff;
+    --app-bg: #f2f2f7;
+    --an-header: #f2f2f7;
+    --an-card: #ffffff;
+    --an-input: #f2f2f7;
+    --an-border: rgba(0, 0, 0, 0.12);
+    --an-background: #f2f2f7;
+    --an-foreground: #1c1c1e;
+    --an-card-foreground: #1c1c1e;
+    --an-muted-foreground: #8e8e93;
+    --card: #ffffff;
+    --text: #1c1c1e;
+    --text-light: #6b7178;
+    --accent: #2d9089;
+    --accent-hover: #257a74;
+    --overlay-light: rgba(45, 144, 137, 0.06);
+    --overlay-medium: rgba(45, 144, 137, 0.10);
+    /* 二轮修复(P2): 亮色档补 GroupChatPanel 背景族 (此前 fallback 恒深 → 白主题深底深字不可见) */
+    --paper-raised: #ffffff;
+    --paper-surface: #f2f2f7;
+    --an-popover: #ffffff;
+}
+
+/* =========================================================================
+ * 全局基础样式
+ * ========================================================================= */
+body, html {
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-family-body);
+    background: var(--bg-color);
+    color: var(--an-card-foreground);
+}
+
+/* 滚动条 */
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+}
+::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #777;
+}
+
+/* 选中文本 */
+::selection {
+    background: var(--primary-bg);
+    color: var(--primary-fg);
+}

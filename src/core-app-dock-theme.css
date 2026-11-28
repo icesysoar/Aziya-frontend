@@ -1,0 +1,313 @@
+/* app-dock-theme.css — 应用态 dockview 外壳主题（nodes-66 样式重设计）
+ *
+ * 设计目标: 应用态瓦片工作区的「壳」(tab 条/分组边框/分割条) 完全跟随 --an-* 双主题 token,
+ * 明调/暗调及 12 套命名皮肤自动适配; tab 条 = 与顶栏主 tab 栏（群聊/聊天/知识库）**同语言**：
+ * 轨道统一标准灰 --an-input（全项目唯一灰标准），激活段 = 白/卡面胶囊 + 柔影 + 发丝描边，
+ * 未选中纯文字；主色仅用于分割条/拖拽等交互反馈, 不做大块填充。
+ *
+ * 原理: dockview v8 主题 = CSS 类 (.dockview-theme-light/.dockview-theme-dark) 上的 --dv-* 变量。
+ * 本文件用 `.app-dock .dv-dockview` (0,2,0) 覆写同名变量, 稳定压过主题类 (0,1,0), 无需 !important。
+ * 结构类规则 (.dv-tab 等) 同理加 .app-dock 前缀, 只作用于应用态, 不泄漏到编排态。
+ */
+
+.app-dock .dv-dockview {
+  /* ── 表面 ── */
+  --dv-background-color: var(--bg-color, #111113);
+  --dv-group-view-background-color: var(--an-card, #18181a);
+  --dv-tabs-and-actions-container-background-color: var(--an-input, #232325);
+  --dv-foreground-color: var(--an-foreground, #f5f5f7);
+
+  /* ── 线条 ── */
+  --dv-separator-border: var(--an-border);
+  --dv-tab-divider-color: transparent;
+  /* ── 分割条 ──
+   * 平时只画一根发丝线（可拖但不抢视觉）；悬停/拖动的底色用**软主色**而不是实心主色，
+   * 这样中央那枚握把还能看见。dockview 默认 active 色是 0.5s 后才出来，拖起来像没反应 ⇒ 归零。 */
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--an-primary-soft);
+  --dv-active-sash-transition-delay: 0s;
+
+  /* ── tab 文字/底色: 对齐顶栏 wf-tabs 分段语言 ──
+   * 轨道 = 标准灰 --an-input（与「群聊/聊天/知识库」主 tab 栏同一灰）;
+   * 选中段 = 卡面白胶囊（--an-card, 双主题都浮于轨道）+ 柔影/发丝描边（结构规则补 box-shadow）。
+   * dockview 未点选任何组时全部组都是 .dv-inactive-group,
+   * 故 inactivegroup-visiblepanel 与 activegroup-visiblepanel 同格, 保证当前 tab 恒醒目。 */
+  --dv-activegroup-visiblepanel-tab-background-color: var(--an-card, #fff);
+  --dv-activegroup-visiblepanel-tab-color: var(--an-card-foreground, #f5f5f7);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-hiddenpanel-tab-color: var(--an-muted-foreground, #8e8e93);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--an-card, #fff);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--an-card-foreground, #f5f5f7);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--an-muted-foreground, #8e8e93);
+
+  /* ── 尺寸/字体 ── */
+  --dv-tabs-and-actions-container-height: 36px;
+  --dv-tabs-and-actions-container-font-size: 12px;
+  --dv-tab-font-size: 12px;
+
+  /* ── 交互反馈 ── */
+  --dv-icon-hover-background-color: var(--an-hover, rgba(255, 255, 255, 0.06));
+  --dv-drag-over-background-color: var(--an-primary-soft);
+  --dv-drag-over-border-color: var(--an-primary, #2d9089);
+  --dv-tabs-container-scrollbar-color: var(--an-border);
+}
+
+/* ─── 面板组 = 圆角描边卡片 ─────────────────────────────── */
+.app-dock .dv-groupview,
+.app-dock .dv-group-view {
+  border: 1px solid var(--an-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+/* F-03（复验 2026-11-08）：面板正文容器必须真的可横滚（计算样式量出来是 auto，不是 visible）。
+   窄侧栏里正文比容器宽时，用户能横向拖到底看全；纵向仍交给面板内部自己的滚动件，
+   这里不叠第二根竖滚动条。 */
+.app-dock .dv-content-container {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+/* tab 条 = 标准灰带（顶栏主 tab 栏同灰），发丝细分隔交给分组卡边框, 不再画下划线 */
+.app-dock .dv-tabs-and-actions-container {
+  border-bottom: none;
+}
+
+/* ─── 分段控件胶囊 tab（全圆, 对齐主 tab 栏胶囊语言） ───────────
+ * 这一档是参照物 2026-10-28/11-01 定好的那一版，逐条搬过来（用户 2026-11-02：
+ * 「它的圆是刚好对准在那个胶囊的半圆里面的」—— 说的就是下面这条同心关系）。
+ * 段高 30px = 与顶栏「节点/应用」那枚模式胶囊同高（30 + 3 + 3 = 36 正好填满页签轨）。
+ * ⚠ 唯一我自己动的一处：把 30 与芯片 22 的关系写成 calc 而不是两个各自的字面量 ——
+ *   值一模一样（(30−22)/2 = 4px），但从此改段高或改芯片，那圈白边自动跟着同心，
+ *   不会过两天又变成"圆没对准胶囊"。 */
+.app-dock .dv-tab {
+  --dock-tab-h: 30px;
+  height: var(--dock-tab-h);
+  margin: 3px;
+  padding: 0 var(--an-space-3, .75rem);
+  border-radius: 999px;
+  box-sizing: border-box;
+  transition: background-color 0.15s, color 0.15s, box-shadow 0.15s,
+              padding 0.28s cubic-bezier(0.4, 0, 0.6, 1);
+}
+/* 选中段: 浮起感 = 柔和投影 + 发丝描边 (--an-border 双主题各自翻正) */
+.app-dock .dv-tab.dv-active-tab {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 0.5px var(--an-border);
+}
+/* 激活胶囊：左 4px（芯片四周露那一圈白边）、右 10px 给关闭钮 */
+.app-dock .dv-tab.dv-active-tab {
+  padding-left: calc((var(--dock-tab-h) - var(--an-node-chip-size)) / 2);
+  padding-right: var(--an-space-25, .625rem);
+}
+/* 未选中段悬停: 极浅底提示可点，不抢选中段 */
+.app-dock .dv-tab:not(.dv-active-tab):hover {
+  background-color: var(--an-hover, rgba(255, 255, 255, 0.06));
+}
+/* 非激活 = 一枚正圆：左右 padding 与上下留白同一个数 ⇒ 芯片嵌在胶囊半圆的正中间。
+   ⚠ 底必须是**卡面白**而不是透明：透明露出来的是轨道灰，那圈"白边"就读不出来
+   （参照物那边三轮令「露出一点白色」定下来的就是这一格）。
+   ⚠ 圆靠 padding 推、不靠 width（`width: 30px ⇄ auto` 不可插值 ⇒ 一切换就硬跳）。 */
+.app-dock .dv-tab:not(.dv-active-tab) {
+  justify-content: center;
+  padding-left: calc((var(--dock-tab-h) - var(--an-node-chip-size)) / 2);
+  padding-right: calc((var(--dock-tab-h) - var(--an-node-chip-size)) / 2);
+  background: var(--an-card, #fff);
+}
+/* 关闭钮在未激活那枚整个撤位（不是收宽度）—— 那枚圆里没有 × 的位置 */
+.app-dock .dv-tab:not(.dv-active-tab) .dock-node-tab__close {
+  display: none;
+}
+.app-dock .dv-default-tab {
+  border-radius: 999px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+.app-dock .dv-tab.dv-active-tab .dv-default-tab {
+  font-weight: 600;
+}
+.app-dock .dv-default-tab-content {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ─── 自定义页签本体（dock-node-tab.ts 画的就是这一族）───────────────────
+ * 与顶栏「节点/应用」分段、工作流页签同一套折叠语言：图标常驻，名称只有激活那枚展开。
+ * 芯片的几何/圆角/字色/进度环全在 alpha-node-layout-fix.css 的 F10 那一处（四处共用同一枚），
+ * 这里只补排布 —— 再写一档尺寸就是把这枚芯片拆回两副长相。 */
+.dock-node-tab {
+  display: flex;
+  align-items: center;
+  gap: 0; /* 间距一律走 label 的 margin-left —— gap 会让 0 宽文案也吃一份，圆就变椭圆 */
+  height: 100%;
+  min-width: 0;
+}
+.dock-node-tab .an-chip { flex: 0 0 auto; }
+/* 文案折叠载体（0fr 收 / 激活 1fr 开 —— 同 AppTopShell 的 wf-tab__label） */
+.dock-node-tab__label {
+  display: grid;
+  grid-template-columns: 0fr;
+  overflow: hidden;
+  opacity: 0;
+  transition: grid-template-columns 0.28s cubic-bezier(0.4, 0, 0.6, 1),
+              opacity 0.12s ease,
+              margin-left 0.28s cubic-bezier(0.4, 0, 0.6, 1);
+}
+.dock-node-tab__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 激活页签 = 图标 + 文字（淡入等折叠走完，与顶栏同款延迟，防被还在插值的胶囊切断一截） */
+.app-dock .dv-tab.dv-active-tab .dock-node-tab__label {
+  grid-template-columns: 1fr;
+  opacity: 1;
+  margin-left: var(--an-space-2, .5rem);
+  transition: grid-template-columns 0.28s cubic-bezier(0.4, 0, 0.6, 1),
+              opacity 0.12s ease 0.3s,
+              margin-left 0.28s cubic-bezier(0.4, 0, 0.6, 1);
+}
+/* 自定义页签吃掉了 dockview DefaultTab 自带的关闭钮 —— 这里补回同一枚。
+   类名沿用 .dv-default-tab-action（显形时机/悬停反馈由既有规则管），这里只补按钮基底。 */
+.dock-node-tab__close {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--an-muted-foreground, #8e8e93);
+  cursor: pointer;
+}
+.dock-node-tab--bare { min-width: 12px; }
+
+/* 关闭钮: 悬停/激活才显形, 弱化视觉噪音 */
+.app-dock .dv-default-tab-action {
+  border-radius: 5px;
+  opacity: 0.55;
+  transition: opacity 0.15s, background-color 0.15s;
+}
+.app-dock .dv-default-tab:hover .dv-default-tab-action,
+.app-dock .dv-tab.dv-active-tab .dv-default-tab-action {
+  opacity: 1;
+}
+
+/* tab 溢出计数按钮 (⌄ n) 与主题对齐 */
+.app-dock .dv-tabs-and-actions-container .dv-svg {
+  color: var(--an-muted-foreground, #8e8e93);
+}
+
+/* ─── 分割条: 平时一根发丝线, 悬停显软主色 + 中央握把（参考 DeepSeek 的对话分栏把手） ───
+ * 为什么要在静息时也画线：dockview 的 sash 只有 4px 且全透明，用户根本不知道这里能拖
+ * （2026-10-27 用户：「我们这个宽度可以调节吗」——其实能拖，只是看不见把手）。
+ * 握把是 ::after，可抓区是 ::before 向外各让 2px（8px 总宽）；再宽会压到对话右侧的滚动条。 */
+.app-dock .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash {
+  background-image: linear-gradient(
+    to right,
+    transparent calc(50% - 0.5px),
+    var(--an-border) calc(50% - 0.5px),
+    var(--an-border) calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+}
+.app-dock .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash {
+  background-image: linear-gradient(
+    to bottom,
+    transparent calc(50% - 0.5px),
+    var(--an-border) calc(50% - 0.5px),
+    var(--an-border) calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+}
+@media (hover: hover) and (pointer: fine) {
+  .app-dock .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash::before {
+    content: '';
+    position: absolute; top: 0; bottom: 0; left: -2px; right: -2px;
+  }
+  .app-dock .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash::before {
+    content: '';
+    position: absolute; left: 0; right: 0; top: -2px; bottom: -2px;
+  }
+}
+/* 2026-11-16 用户实拍截图定档（第四版）：分隔条握把 = 一条细线 —— 2px 宽、**从头走到尾**，
+   整条上透明 → 薄荷实色 → 透明，两头慢慢淡出、看着尖过去（与 cap-board-skin.css 的
+   .az-side__grip 同一条线；横向分栏竖线、纵向分栏横线）。
+   静息隐身，悬停/拖动只淡入；无描边/阴影/圆点。 */
+.app-dock .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash::after {
+  content: '';
+  position: absolute; left: 50%; top: 0; bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--an-split-line-fade);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.app-dock .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash::after {
+  content: '';
+  position: absolute; left: 0; right: 0; top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    var(--an-split-line) 50%,
+    transparent 100%
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+/* 握把只在悬停/拖动时出现。⚠ 选择器必须带着上面那条同样长的前缀：
+ * 基础 ::after 是 (0,5,0)，写成 `.dv-sash:hover::after`(0,4,0) 会被基础规则的 opacity:0 压回去
+ * —— 实测悬停时底色变了、握把不出现（2026-10-27）。 */
+.app-dock .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash:not(.dv-disabled):hover::after,
+.app-dock .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash:not(.dv-disabled).dv-sash-active::after,
+.app-dock .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash:not(.dv-disabled):hover::after,
+.app-dock .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash:not(.dv-disabled).dv-sash-active::after {
+  opacity: 1;
+}
+
+/* ─── tab 溢出菜单 (⌄ n 弹层) ───────────────────────────────
+ * dockview 把弹层 portal 挂到 body, 吃不到 .app-dock 作用域里的 --dv-* 覆写,
+ * 故此处直接消费全局 --an-* token (明暗双主题自动对偶)。 */
+.dv-tabs-overflow-container {
+  background-color: var(--an-popover, #1f1f21);
+  border: 1px solid var(--an-border);
+  border-radius: 10px;
+  box-shadow: var(--an-shadow-float);
+  padding: 3px;
+  color: var(--an-foreground, #f5f5f7);
+}
+.dv-tabs-overflow-container .dv-tab {
+  height: 26px;
+  margin: 1px 2px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border-bottom: none !important;
+  background-color: transparent;
+  color: var(--an-muted-foreground, #8e8e93);
+  font: var(--an-font-caption);
+}
+.dv-tabs-overflow-container .dv-tab:hover {
+  background-color: var(--an-hover, rgba(255, 255, 255, 0.06));
+  color: var(--an-foreground, #f5f5f7);
+}
+.dv-tabs-overflow-container .dv-active-tab {
+  background-color: var(--an-card, #fff);
+  color: var(--an-card-foreground, #f5f5f7);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 0.5px var(--an-border);
+  font-weight: 600;
+}
+.dv-tabs-overflow-container .dv-tabs-overflow-group-header {
+  color: var(--an-muted-foreground, #8e8e93);
+  border-bottom-color: var(--an-divider);
+}
+.dv-tabs-overflow-container .dv-tabs-overflow-search input {
+  background: var(--an-input, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--an-border);
+  border-radius: 7px;
+  color: var(--an-foreground, #f5f5f7);
+  outline: none;
+}

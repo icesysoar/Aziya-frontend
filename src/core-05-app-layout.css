@@ -1,0 +1,31 @@
+/* ========================================
+ * 05-app-layout.css — App 布局
+ * 行号: 505-531 (27 行)
+ * 拆分自 styles.css，由 @import 聚合
+ * ======================================== */
+/* ========================================
+   App 布局
+   ======================================== */
+/* titlebar 作为 flex column 第一行，app body 占剩余高度。
+   内容区不再为 titlebar 打 padding-top 补丁，滚动条自然从 titlebar 下方起算。 */
+.app-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+.app {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
+    max-width: 100%;
+}
+
+.main-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0; /* 防止 flex 子项溢出 */
+    position: relative; /* 给 drop overlay 定位 */
+}

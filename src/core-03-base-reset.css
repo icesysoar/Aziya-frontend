@@ -1,0 +1,132 @@
+/* ========================================
+ * 03-base-reset.css — 基础重置
+ * 行号: 184-292 (109 行)
+ * 拆分自 styles.css，由 @import 聚合
+ * ======================================== */
+/* ========================================
+   基础重置
+   ======================================== */
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(128, 128, 128, 0.2) transparent;
+}
+
+*::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+}
+
+*::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+    background: rgba(128, 128, 128, 0.2);
+    border-radius: 2px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+    background: rgba(128, 128, 128, 0.4);
+}
+
+/* Windows 的传统 scrollbar 常驻且视觉重量较高：保留固定宽度，只在实际滚动时显色。
+   平台初始化层通过捕获 scroll 事件给当前滚动目标短暂添加 hana-scroll-active。 */
+html[data-platform="win32"] body * {
+    scrollbar-color: transparent transparent;
+}
+
+html[data-platform="win32"] body .hana-scroll-active {
+    scrollbar-color: var(--overlay-strong) transparent;
+}
+
+html[data-platform="win32"] body *::-webkit-scrollbar-thumb {
+    background: transparent;
+    transition: background var(--duration-slow) var(--ease-out);
+}
+
+html[data-platform="win32"] body .hana-scroll-active::-webkit-scrollbar-thumb {
+    background: var(--overlay-strong);
+}
+
+html[data-platform="win32"] body *::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+}
+
+html, body {
+    height: 100%;
+    overflow: hidden;
+}
+
+/* 表单控件字体统一（2026-09-22）：浏览器 UA 样式不给 button/select/input 继承字体
+   （自带 Arial/system-ui），导致所有按钮/下拉/输入框脱离全局字体栈 --font-family-body 与
+   设置面板字体切换 —— 显式接回继承链。只接管 font-family 不动字号/行高（零布局风险）。 */
+button,
+input,
+optgroup,
+select,
+textarea {
+    font-family: inherit;
+}
+
+body {
+    font-family: var(--font-family-body);
+    background-color: var(--bg);
+    color: var(--text);
+    caret-color: var(--text);
+    line-height: 1.7;
+    /* 原写死 15px：只继承不覆写的元素（页签关闭钮、字形、未设 font 的行内文本）
+       全部停在 15px，比标题档还大 —— 改挂正文档，让继承链也吃阶梯 */
+    font-size: var(--an-text-base, 12px);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* UI 文本默认不可选；真正的文本/编辑内容显式放开。 */
+input,
+textarea,
+select,
+option,
+[contenteditable="true"],
+[contenteditable="true"] *,
+.cm-editor,
+.cm-editor *,
+.md-content,
+.md-content *,
+.preview-markdown,
+.preview-markdown *,
+.preview-code,
+.preview-code *,
+.preview-csv,
+.preview-csv *,
+.preview-docx,
+.preview-docx *,
+[data-selectable="true"],
+[data-selectable="true"] * {
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+.md-content button,
+.md-content .code-block-toolbar-btn,
+.preview-markdown button,
+.preview-code .code-block-toolbar-btn {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* ui-06 V5: 统一 focus-visible 焦点环。鼠标点击 :focus 不显示轮廓（避免原生虚线），
+   仅键盘导航 :focus-visible 显示全局焦点环；组件手搓 box-shadow 焦点样式逐步删除。 */
+:focus:not(:focus-visible) {
+    outline: none;
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}

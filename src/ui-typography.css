@@ -1,0 +1,138 @@
+/* ============================================================
+   typography.css — 全站字体唯一真相源
+   ============================================================
+   调字号只改本文件（历史上字号散在 01-design-tokens.css /
+   alpha-design-tokens.css / 各组件里，改一处要追五处，2026-09-23 收拢）。
+
+   §1 字体族栈      —— 字体文件本身的 @font-face 在 styles/orig/fonts.css，本层只引用
+   §2 主字号阶梯    —— --an-text-* 尺寸档 + --an-font-* 打包档，全站界面文本唯一口径
+   §3 阅读排版      —— markdown **文档面**正文/标题阶（.cap-md-doc 一处消费）；
+                       聊天气泡不在这阶上，它走 chat-markdown.css 的紧凑绝对 px
+   §4 历史残留      —— 零消费或个位数消费的旧阶梯，迁移完即可删
+
+   运行时覆盖：SettingsModal.applyFontSettings 只往 :root 写属性 ——
+   --an-text-* 六档独立数字（字号设置）与 --font-family-body（字体设置）。
+   六档各自独立可调（旧「单旋钮 calc 派生」已废，见 §2 注）。
+
+   消费规范：组件写 `font: var(--an-font-xxx)`（或纯尺寸用 var(--an-text-xxx)），
+   禁止再散落 font-size / font-weight 魔数。字重只用 400 / 500 / 600 三档。
+   字体栈消费一律 var(--font-family-body) / var(--font-family-mono) /
+   var(--font-serif) / var(--font-serif-text) —— 旧 --font-ui / --font-mono
+   双栈已删（2026-09-26 宪法 v1.5 §2.8b 同义双 token 收敛），对账由 R16 把关。
+   ============================================================ */
+:root {
+  /* ── §1 字体族栈（每语义一个栈，一栈一用途）──────────────────────────
+     'Inter' 为自托管全局正文西文字体（fonts.css @font-face, 可变字重）；
+     中文无 Inter 字形, 自动回退 PingFang SC / Microsoft YaHei 系统字体 */
+  --font-family-body: 'Inter', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-family-mono: "SFMono-Regular", Consolas, "JetBrains Mono", "Microsoft YaHei", monospace;
+  --font-serif: 'EB Garamond', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', serif;
+  /* 正文阅读衬线：markdown 预览/编辑正文专用，西文 PT Serif；
+     与 --font-serif（标题/装饰衬线，EB Garamond）区分为 text face vs display face */
+  --font-serif-text: 'PT Serif', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', serif;
+
+  /* ── §2 主字号阶梯 (ui-77) ───────────────────────────────────────────
+     全项目只消费这 6 档语义 token, 禁止散落 font-size/font-weight 魔数。
+     2026-09-23: 六档各自独立可调 —— 设置面板「主题 → 字号」每档一个数字框,
+     实时写 :root 同名 --an-text-* 变量 (SettingsModal.applyFontSettings)。
+     此处数值 = 未设置 / 输入非法时的回落默认, 也是「恢复默认」的真相源。
+     历史: 曾用单旋钮 --an-text-base + calc 派生 (档间差 2px) —— 派生值无法
+     分档微调, 已废; 早先 display/title/heading 写死 px 导致正文反超标题的
+     层级倒挂也一并由本段收口。
+     caption 与 micro 默认同值 —— 2026-10-18 起**不再同值**：用户「我们的字体大小看起来
+     就很别扭，跟 ComfyUI 差一截」。参照物 ComfyUI 用的是 Inter + tailwind 的
+     text-xs(12)/text-sm(14)，而这里两档都压在 10px（角标、时间戳、说明全挤在同一号），
+     于是整屏读起来"密而小"。现改为 micro 11 / caption 12（base 12 不变，避免整仓重排）；
+     想在偶数阶梯上再分档，直接在设置里给两者填不同数字即可，不必改本文件。
+     字重规范: 标题 600 / 正文 400 / 强调按钮与角标 500, 不再用 650/700 等杂值。 */
+  --an-text-xs: 11px;    /* micro   角标计数 / 时间戳 / 描述 */
+  --an-text-sm: 12px;    /* caption 次级说明 / meta / 折叠节点名 */
+  --an-text-base: 12px;  /* body+input 正文 / 节点内容 / 输入控件 / 顶栏工作流名 */
+  --an-text-lg: 14px;    /* heading 卡片/分组标题 · node-title 节点标题栏 */
+  --an-text-xl: 16px;    /* title   面板 / 弹窗区块标题 */
+  --an-text-2xl: 18px;   /* display 页面级大标题 */
+  /* ⚠️ 打包档必须自带 font-family：`font` 简写里 family 是必填项，
+     `font: 400 12px/1.5` 这种缺 family 的展开值是**非法**的 → 整条声明被浏览器
+     丢掉，元素回落到继承来的字号。此前 212 处 `font: var(--an-font-*)` 就是这么
+     集体静默失效的（现场实测：token 解析出 8px，元素 computed 仍是 body 的 15px）。
+     故每个打包档末尾必须挂 var(--font-family-body)。 */
+  --an-font-display: 600 var(--an-text-2xl)/1.35 var(--font-family-body);
+  --an-font-title: 600 var(--an-text-xl)/1.4 var(--font-family-body);
+  --an-font-heading: 600 var(--an-text-lg)/1.45 var(--font-family-body);
+  /* 节点标题栏专用: 编排形态与 app 形态共用同一档, 恒高于正文 */
+  --an-font-node-title: 600 var(--an-text-lg)/1.4 var(--font-family-body);
+  --an-font-body: 400 var(--an-text-base)/1.5 var(--font-family-body);      /* 正文/节点名/列表项 */
+  /* 板块头部标题专用：正文档的字重加一档。原来十块板各写 `font: 600 13px` ——
+     13px 不在阶梯上（base=12 / lg=14），于是「板块标题」比节点标题栏(14)小、
+     比正文(12)大，是个只有历史原因的中间值（收口）。 */
+  --an-font-board-title: 600 var(--an-text-base)/1.4 var(--font-family-body);
+  --an-font-caption: 400 var(--an-text-sm)/1.45 var(--font-family-body);    /* 次级说明/描述/meta */
+  --an-font-micro: 500 var(--an-text-xs)/1.4 var(--font-family-body);
+  /* 便捷语义: 输入/按钮/下拉正文 (跟随缩放) */
+  --an-font-input: 400 var(--an-text-base)/1.4 var(--font-family-body);
+
+  /* ── §3 阅读排版（文档面：知识库阅读器 / 任何带 .cap-md-doc 的正文）──────
+     ⚠ 这一段原来的头注写着「用户设置写入同名变量」，而这一串令牌的消费数是 **0** ——
+     设置面板 applyFontSettings 只写 --an-text-* 六档与 --font-family-body
+     （那份唯一清单是 SettingsModal.ts 的 FONT_STEPS，实测六行里没有编辑器排版档）。
+     也就是说这是一份**没人读的「唯一真相源」**：知识库阅读器的正文/标题/行长当时在
+     kb-reader/Board.vue 里自己写了 16px、1.5、700px 与一串 1.618em/1.462em，
+     而这里声明的 28/21/18/16/15/14 一次都没生效过（「标了不生效」换到字体这一格）。
+     现在由 styles/chat-markdown.css 的 `.cap-md-doc` **一处**消费；聊天气泡不吃这一阶
+     （气泡是紧凑面，标题走绝对 px —— 两份阶各有用途是真的，同一屏上两套阶互相覆盖是假的）。
+
+     标题阶写成 em 比值而不是绝对 px：px 把阶钉死在某个基准上，基准一改就倒挂 ——
+     上面那串里 `h4: 16px` 在 16px 正文的面上就是「标题和正文一样大」。比值跟着面走。 */
+  --editor-markdown-font-family: var(--font-family-body);
+  /* 刻意不是 §1 那两支衬线：orig/fonts.css 只 @font-face 了 Inter，PT Serif / Noto Serif SC
+     都没入库 ⇒ 消费它们等于把正文换成操作系统兜底的宋体/Times，那是一个谁也没验收过的观感变更。
+     衬线正文要等字体文件真的进来再说。 */
+  --editor-markdown-font-size: 16px;
+  --editor-markdown-line-height: 1.5;
+  --editor-markdown-content-width: 700px; /* 可读行宽：值 = 阅读器当时那份字面量，本轮只搬进令牌（换 ch/rem 是观感变更，不在这一笔）*/
+  --editor-markdown-h1-font-size: 1.618em;
+  --editor-markdown-h2-font-size: 1.462em;
+  --editor-markdown-h3-font-size: 1.318em;
+  --editor-markdown-h4-font-size: 1.188em;
+  --editor-markdown-h5-font-size: 1.076em;
+  --editor-markdown-h6-font-size: 1em;
+  /* 标题分色（用户 2026-10-16 追加）：六档**不各走各的 hue** —— 参照物那套彩虹我们不要，
+     全部由主色 `--accent` 推向正文色做一条浓淡阶：h1 最浓（纯主色）→ h6 最淡（快回到正文色，
+     分层主要交给字号那一串比值）。
+     用 `color-mix` 而不是手抄 12 个 hex：暗/亮两档各自跟着本主题的 `--an-foreground` 走，
+     改一处主色全档跟着变，也不会出现"暗档调了、亮档忘了一半"那种半改（本仓数过的形状）。 */
+  --editor-markdown-h1-color: var(--accent);
+  --editor-markdown-h2-color: color-mix(in oklab, var(--accent) 86%, var(--an-foreground));
+  --editor-markdown-h3-color: color-mix(in oklab, var(--accent) 72%, var(--an-foreground));
+  --editor-markdown-h4-color: color-mix(in oklab, var(--accent) 58%, var(--an-foreground));
+  --editor-markdown-h5-color: color-mix(in oklab, var(--accent) 44%, var(--an-foreground));
+  --editor-markdown-h6-color: color-mix(in oklab, var(--accent) 30%, var(--an-foreground));
+  /* 这一段原来还有一条 `--chat-message-font-size: 15px`：消费数 0，气泡的实际字号由
+     .cap-chat-dialog__bubble 自己给。删掉而不是留着 —— 留着就是给下一个人一个「改这里
+     能调气泡字号」的假入口，而它改了什么都不会发生。 */
+
+  /* ── §4 历史残留 (勿在新代码里引用, 见各小节待办) ──────────────────────
+     4a. 旧 6 档字号 (Tailwind/Radix 4px 网格时代): 全仓零消费 → 迁完即删 */
+  --fs-title:   1rem;      /* 区块标题、卡片标题 */
+  --fs-body:    0.9rem;    /* 正文、label */
+  --fs-ui:      0.82rem;   /* 次级 UI 文字、描述 */
+  --fs-caption: 0.78rem;   /* 控件文字、小号正文 */
+  --fs-hint:    0.7rem;    /* 提示、元数据、tag、badge */
+  --fs-micro:   0.62rem;   /* 极小注记：角标计数、时间戳、键位标（2026-07-07 收编第六档） */
+
+  /* 4b. ui-06 V1/V2 打包 type scale: 已被 §2 的 --an-font-* 取代,
+     仅剩 4 处消费 (AppTopShell.vue:858, SessionListView.vue:146,
+     StashDock.vue:337/377) → 迁到 §2 后整组删除 */
+  --font-xl-24: 600 24px/1.4;
+  --font-base-16: 400 16px/1.6;
+  --font-s-14: 400 14px/1.5;
+  --font-xs-13: 400 13px/1.5;
+  --font-xxs-12: 400 12px/1.45;
+  /* ui-06 V1: 特定字重打包变量（500/600；组件曾设 font-weight≠400 时用此族,
+     免受 font 简写重置）—— 同样零消费, 新代码改用 §2 档位 */
+  --font-500-xs-13: 500 13px/1.5;
+  --font-600-xxs-12: 600 12px/1.45;
+  --font-600-xs-13: 600 13px/1.5;
+  --font-600-s-14: 600 14px/1.5;
+  --font-600-base-16: 600 16px/1.6;
+}

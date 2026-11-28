@@ -1,0 +1,144 @@
+import type { WorkflowTypeUsage } from './node-package-usage.ts'
+import type { ShellPackageModule } from './shell-package-runtime.ts'
+import type { ShellPackageManifest } from './shell-package-manifest.ts'
+
+let _diskScanDone = false
+
+export function diskScanDone(): boolean {
+  return _diskScanDone
+}
+
+export function nodePackagesMode(): string {
+  const cfg = (globalThis as unknown as { __ICESY_CONFIG__?: { nodePackagesMode?: string } }).__ICESY_CONFIG__
+  return cfg?.nodePackagesMode || ''
+}
+
+export function isExternalPackagesMode(): boolean {
+  return nodePackagesMode() === 'external'
+}
+
+export interface ExternalLoadReport {
+  mode: 'external' | 'bundled'
+  root: string
+  rootExists: boolean
+  loaded: string[]
+  failed: Array<{ slug: string; error: string }>
+  missingHostKeys: string[]
+  skippedNoEntry: string[]
+  notOpened: string[]
+  bootstrapped: string[]
+  onDisk: Array<{ slug: string; category: string; types: string[] }>
+  modules: Record<string, unknown>
+  v2Modules: Record<string, ShellPackageModule>
+  legacyIgnored: string[]
+  registered: number
+}
+
+async function fetchManifest(apiBase: string, token: string): Promise<{
+  root: string
+  rootExists: boolean
+  state?: { opened: string[]; seen: string[] }
+  packages: Array<{ slug: string; hasEntry: boolean; manifest?: { specVersion?: number; category?: string; types?: string[] } | null }>
+}> {
+  const response = await fetch(apiBase.replace(/\/+$/, '') + '/api/node-packages', { headers: { authorization: 'Bearer ' + token } })
+  if (!response.ok) return { root: '', rootExists: false, packages: [] }
+  return response.json() as Promise<never>
+}
+
+function packageModuleUrl(apiBase: string, slug: string): string {
+  const base = String((globalThis as unknown as { __ICESY_CONFIG__?: { packagesUrlBase?: string } }).__ICESY_CONFIG__?.packagesUrlBase || '')
+  if (base) return base.replace(/\/+$/, '') + '/' + encodeURIComponent(slug) + '/index.mjs?t=' + Date.now()
+  return apiBase.replace(/\/+$/, '') + `/api/node-packages/file?slug=${encodeURIComponent(slug)}&name=index.mjs&t=${Date.now()}`
+}
+
+export async function loadExternalPackages(opts: { apiBase: string; token: string; only?: string[] }): Promise<ExternalLoadReport> {
+  const report: ExternalLoadReport = {
+    mode: 'external',
+    root: '',
+    rootExists: false,
+    loaded: [],
+    failed: [],
+    missingHostKeys: [],
+    skippedNoEntry: [],
+    notOpened: [],
+    bootstrapped: [],
+    onDisk: [],
+    modules: {},
+    v2Modules: {},
+    legacyIgnored: [],
+    registered: 0,
+  }
+  const list = await fetchManifest(opts.apiBase, opts.token)
+  report.root = list.root
+  report.rootExists = list.rootExists
+  let opened: Set<string> | null = list.state ? new Set(list.state.opened) : null
+  const seen = new Set(list.state?.seen || [])
+  const newlyOpened: string[] = []
+  if (!opened) {
+    const all = list.packages.filter((pkg) => pkg.hasEntry && pkg.manifest?.specVersion === 2).map((pkg) => pkg.slug)
+    opened = new Set(all)
+    report.bootstrapped = all
+  } else {
+    for (const pkg of list.packages) {
+      if (pkg.hasEntry && pkg.manifest?.specVersion === 2 && !seen.has(pkg.slug) && !opened.has(pkg.slug)) {
+        opened.add(pkg.slug)
+        newlyOpened.push(pkg.slug)
+      }
+    }
+  }
+  if (opened.size && (newlyOpened.length || report.bootstrapped.length)) {
+    try { await putPackagesState(opts.apiBase, opts.token, [...opened].sort()) } catch { /* 状态写失败不拦装载 */ }
+  }
+  for (const pkg of list.packages) {
+    report.onDisk.push({ slug: pkg.slug, category: String(pkg.manifest?.category || ''), types: (pkg.manifest?.types || []).map(String) })
+    if (opts.only && !opts.only.includes(pkg.slug)) continue
+    if (!opened.has(pkg.slug)) {
+      report.notOpened.push(pkg.slug)
+      continue
+    }
+    if (!pkg.hasEntry) {
+      report.skippedNoEntry.push(pkg.slug)
+      continue
+    }
+    if (pkg.manifest?.specVersion !== 2) {
+      report.legacyIgnored.push(pkg.slug)
+      continue
+    }
+    try {
+      const imported = await import(/* @vite-ignore */ packageModuleUrl(opts.apiBase, pkg.slug)) as ShellPackageModule
+      report.v2Modules[pkg.slug] = { ...imported, manifest: (pkg.manifest || imported.manifest) as ShellPackageManifest }
+      report.loaded.push(pkg.slug)
+    } catch (error) {
+      report.failed.push({ slug: pkg.slug, error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+  report.modules = {}
+  _diskScanDone = true
+  return report
+}
+
+export interface PackagesState {
+  opened: string[]
+  seen: string[]
+}
+
+export async function putPackagesState(apiBase: string, token: string, opened: string[]): Promise<PackagesState> {
+  const response = await fetch(apiBase.replace(/\/+$/, '') + '/api/node-packages/state', {
+    method: 'PUT',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ opened }),
+  })
+  if (!response.ok) throw new Error(`写开启状态失败：HTTP ${response.status}`)
+  return response.json() as Promise<PackagesState>
+}
+
+export async function fetchWorkflowUsage(apiBase: string, token: string): Promise<{ workflows: WorkflowTypeUsage[]; error: string }> {
+  try {
+    const response = await fetch(apiBase.replace(/\/+$/, '') + '/api/node-packages/usage', { headers: { authorization: 'Bearer ' + token } })
+    if (!response.ok) return { workflows: [], error: `HTTP ${response.status}` }
+    const json = await response.json() as { workflows?: WorkflowTypeUsage[] }
+    return { workflows: Array.isArray(json.workflows) ? json.workflows : [], error: '' }
+  } catch (error) {
+    return { workflows: [], error: error instanceof Error ? error.message : String(error) }
+  }
+}

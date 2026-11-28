@@ -1,0 +1,982 @@
+/**
+ * · 节点控件皮肤唯一真相源
+ *
+ * 用户口径：「节点的参数样式（浮点数值、下拉菜单、滑动块、按钮等类型）通通统一成跟 ComfyUI
+ * 一样的样式，形成我们整套节点的统一标准。后续做的时候只要沿用这个标准，出来的节点就达标。」
+ *
+ * 为什么原来不统一（三条实测凭据，不是读码担心）：
+ *  ① `.alpha-widget--text / --number / --color / --file` 全仓**没有任何一条皮肤规则** ——
+ *     暗色主题下就是浏览器原生白框（layout-fix 只给了它们 28px 高度，其余全靠 UA）。
+ *  ② select / toggle / slider 的皮肤只长在 `.node-content__control` 这个作用域里
+ *     （node-content.css 旧「控件换肤」段）⇒ 编排画布上同一批控件是裸的，应用形态卡片里
+ *     才有皮肤。同一条 createWidget 在两个宿主渲染出两种观感，就是这么来的。
+ *  ③ layout-fix 的 `.node-editor-shell .an-slider { height }` 选的类名**根本不存在** ——
+ *     组件吐的是 `.an-slider-block`（widgets.ts:377），那条规则从写下那天起一次没命中过。
+ *  后果是消费方各自手 patch：llm-call/Board.vue 与 CapabilityPanel.vue 都写了同一句注释
+ *     「控件尺寸挂在 .node-editor-shell 作用域下，应用态取不到」，然后给了两套不同的值
+ *     （11px/6px 圆角/2px 内边距  vs  26px 高/0 8px 内边距）。
+ *
+ * 本文件的规则：
+ *  · **只按控件类名命中，不按宿主作用域**（`.node-editor-shell` / `.node-content__control` /
+ *    `.cap-*` 面板一律不参与选择器）—— 作用域就是①②那两条分裂的病根，把皮肤挂在作用域上
+ *    等于把「谁包裹它」当成样式条件。
+ *  · 尺寸/圆角/颜色一律取令牌；令牌只在某个作用域有定义（如 `--an-widget-h` 只定义在
+ *    `.node-editor-shell`）时**必须带兜底且兜底与真值逐字相同**，否则应用态直接拿不到高度。
+ *  · 不写颜色兜底的场合 = 令牌在 :root 有定义（`--an-input`/`--an-border`/`--an-popover` …）。
+ *  · 圆角统一取 `--an-radius-md`（8px）—— 与 定下的节点板圆角 `--an-node-radius` 同值，
+ *    控件嵌在节点里内外一个弧度；旧的 6px 硬编码（node-content 皮肤段、provider 浮层）在此退役。
+ *
+ * ⚠️ 承重结构：本文件与「main.ts 必须装载它」由门禁 R12 的 verifyWidgetSkinContract 锁定，
+ *    单测见 src/tests/unit/widget-skin.test.ts。删块/换作用域/把皮肤抄回别处 = 当场红。
+ */
+
+/* ═══════════════════════════════════════════════════════════════
+   0) 原生 select 的**元素级基座**（①）
+   ───────────────────────────────────────────────────────────────
+   全仓有 67 处 `<select>`（各 Board 的模式/尺寸/族选择），其中只有一部分挂了
+   `.alpha-widget--combo`；剩下那些此前**一条规则都没有** ⇒ 暗色主题下就是浏览器原生白框，
+   用户看到的「好几个外形版本」里最扎眼的那一类就是这个。
+   这一条放在 `.alpha-widget` **之前**只为可读性（基座在前、件在后）；真正的 precedence 是
+   「类 (0,1,0) 恒胜元素 (0,0,1)」，所以 widget 件的高度与内边距不会被它顶掉 ——
+   我第一版在这里写过「写在后面就会顶掉 widget 件」，那是把特异性记成了源码顺序，
+   就地订正：即使写在后面它也顶不动带类的件。
+   只给**盒子与文字**，不给 height/width —— 尺寸是版面，归各板自己（本仓口径：皮肤一处、
+   宽度各处）。各板已有的 `.x-field select {...}`（0,1,1）仍然覆盖这一条，所以本条是
+   纯增量：没被任何规则管到的那批 select 从此不再是白框，被管到的那批形状一字不变。
+   ⚠ 展开后的那份列表是**操作系统画的**，CSS 管不到（Chromium 只对 `<select>` 本身生效）：
+      要真做成同一个形状只能换 AnSelect，那是逐项迁移，本轮用 widget-skin 的
+      `LOCAL_SELECT_SKIN_FROZEN` 记账，不假装这条基座已经把弹层也统一了。
+   ═══════════════════════════════════════════════════════════════ */
+select {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--font-family-body);
+  font-size: var(--an-text-base);
+  color: var(--an-card-foreground);
+  /* 参照物 obsidian.asar 325793 那段 `select, .combobox-button, .dropdown`：
+     `border:0` + `appearance:none`，那条 1px 描边画在 box-shadow 的内环上
+     （--input-shadow 第一段就是 `inset 0 0 0 1px …`），箭头是 background-image。
+     换内环不换观感（同一像素），但 hover/focus 改描边不会推布局、也不吃 1px 高度。 */
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--an-input-border);
+  border-radius: var(--an-radius-md);
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--an-input);
+  background-image: var(--an-select-arrow);
+  background-repeat: no-repeat;
+  background-position: right 0.65em center;
+  background-size: 1em auto;
+  /* 参照物那两格：--dropdown-padding-end 2.4em 给箭头腾位，箭头离右缘 0.65em、宽 1em。
+     只补右缘这一件，左右高度仍归各板的版面规则。 */
+  padding-right: 2.4em;
+}
+@media (hover: hover) {
+  select:hover {
+    /* 参照物 hover 只换两样：底衬更亮一档、shadow 换成 --input-shadow-hover
+       （内环加深 + 落一道 1px 投影）。用 94% 混前景色，暗档变亮、亮档变暗，一条式子两档都对。 */
+    background-color: color-mix(in srgb, var(--an-input) 94%, var(--an-card-foreground));
+    box-shadow: inset 0 0 0 1px var(--an-input-border), 0 1px 2px rgba(0, 0, 0, 0.14);
+  }
+}
+select:focus,
+select:focus-visible {
+  outline: none;
+  /* 参照物是 `0 0 0 3px var(--background-modifier-border-focus)`；3px 这一档照抄，
+     内环留着 —— 只给外环的话聚焦时盒子的边会整条消失（那是它自己靠 --input-shadow
+     整串换掉才没露出来的那一处，我们这里不换整串）。 */
+  box-shadow: inset 0 0 0 1px var(--an-primary), 0 0 0 3px color-mix(in srgb, var(--an-primary) 28%, transparent);
+}
+/* 选项底衬：亮色主题下系统列表跟着窗口色没问题，暗色下不写就是白底黑字压着一行行 */
+select option {
+  background: var(--an-popover);
+  color: var(--an-card-foreground);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   1) 基座 —— 所有 widget 控件共用的盒子
+   ═══════════════════════════════════════════════════════════════ */
+
+.alpha-widget {
+  box-sizing: border-box;
+  height: var(--an-widget-h, 28px);
+  max-height: var(--an-widget-h, 28px);
+  min-width: 0;                       /* 允许在窄节点里收缩，不撑破板 */
+  padding: 0 8px;
+  font-family: var(--font-family-body);
+  font-size: var(--an-text-base);
+  line-height: calc(var(--an-widget-h, 28px) - 2px);
+  color: var(--an-card-foreground);
+  background: var(--an-input);
+  border: 1px solid var(--an-input-border);
+  border-radius: var(--an-radius-md);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.alpha-widget:focus,
+.alpha-widget:focus-visible {
+  outline: none;
+  border-color: var(--an-primary);
+  /* 聚焦环用主色自混，不写 rgba 字面量（写死一份就等于承认令牌不够用） */
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--an-primary) 28%, transparent);
+}
+
+.alpha-widget::placeholder,
+.alpha-widget input::placeholder {
+  color: var(--an-muted-foreground);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   2) 各类型控件
+   ═══════════════════════════════════════════════════════════════ */
+
+/* 文本：占满所在行（应用态一行一项的版面靠这个） */
+.alpha-widget--text {
+  width: 100%;
+}
+
+/* 数值：等宽数字对齐 + 去掉原生步进按钮（ComfyUI 的数值件没有上下箭头；
+   要范围就用滑块件 AnSlider，不是靠拖箭头） */
+.alpha-widget--number {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.alpha-widget--number::-webkit-outer-spin-button,
+.alpha-widget--number::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
+/* 多行文本：尺寸规则在此（原来挂 layout-fix 的 15 条 !important，作用域内才生效） */
+.alpha-widget--textarea {
+  width: 100%;
+  height: auto;
+  /* 2026-10-26 订正（用户实拍：节点拖大后 prompt 框不跟，要手托才行）：**去掉 max-height 上限**。
+     原上限（460）的本意是防手动拖爆画布；现在编排态的框改为**随节点体撑满**（撑满链在
+     alpha-node-layout-fix.css 的 F1b，:has 选择器逐级放行）——节点多高框就多高，上限正好把
+     「拖大节点框不跟」那半个病灶钉回去。原版 ComfyUI 的文本框也没有上限：高度由节点体管。
+     min-height 60 保留：框自身的可读下限；手动拖（resize:both）照旧可用。 */
+  min-height: 60px;
+  padding: 6px 8px;
+  font-family: var(--font-family-mono);
+  font-size: var(--an-text-base);
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+  /* `both` 而不是 `vertical`：他要的是"跟 ComfyUI 一样能调大小"，而横向也一样有用
+     （长 prompt 拉宽比拉高少滚动）。宽度仍被那一行的 flex 夹着，不会撑破节点。 */
+  resize: both;
+}
+
+/* 右下角把手统一（用户 2026-10-21：「拖动那个角标的样式还是不一样 ⇒ 肯定是不同的样式」）：
+   不靠 UA 默认图形（有的框画两段斜线、有的只剩一段），所有 .alpha-widget--textarea 自己画同一枚。 */
+.alpha-widget--textarea::-webkit-resizer {
+  background: transparent
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M11 5 5 11M11 9l-2 2' stroke='%238e8e93' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E")
+    no-repeat right 2px bottom 2px;
+}
+
+/* 颜色：色块自己填满，内描边交给外层盒子 */
+.alpha-widget--color {
+  padding: 2px;
+  cursor: pointer;
+}
+.alpha-widget--color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.alpha-widget--color::-webkit-color-swatch {
+  border: none;
+  border-radius: calc(var(--an-radius-md) - 3px);
+}
+
+/* 文件：外层盒子承担皮肤，原生 input 只留按钮 */
+.alpha-widget--file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: var(--an-text-base);
+  color: var(--an-card-foreground);
+  background: var(--an-input);
+  border: 1px solid var(--an-input-border);
+  border-radius: var(--an-radius-md);
+}
+.alpha-widget--file input[type='file'] {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--an-text-sm);
+  color: var(--an-muted-foreground);
+}
+.alpha-file-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--an-muted-foreground);
+  font-size: var(--an-text-sm);
+}
+
+/* 可自定义的下拉（ProviderModelSelect）：外层只负责定位浮层，不重复画盒子 */
+.alpha-widget--combo-custom {
+  position: relative;
+  overflow: visible;                  /* 浮层要能盖出节点，节点本身是 overflow:hidden */
+  /* （用户实拍「去除这些有两层的」）：这一层**只是定位容器**，盒子由里面
+     `.provider-model-select__row` 那一层画。上一笔我把盒子加到那一行上，
+     却没把 `.alpha-widget` 给这一层的盒子摘掉 ⇒ 520×28 套 502×28 两圈描边，
+     右端看起来就是"框里还有一个框"。
+     ⚠ 必须显式清这几件而不是靠"反正一样"：`.alpha-widget` 那条 (0,1,0) 与这条同特异性，
+     谁赢看源码顺序；而两圈 `--an-input` 底叠在一起本来就比一圈深一档。 */
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   3) 自绘下拉 AnSelect（皮肤在此，不再依赖 .node-content__control）
+   ═══════════════════════════════════════════════════════════════ */
+
+.an-select {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: var(--an-widget-h, 28px);
+  font-size: var(--an-text-base);
+  color: var(--an-card-foreground);
+  background: var(--an-input);
+  border: 1px solid var(--an-input-border);
+  border-radius: var(--an-radius-md);
+}
+.an-select__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  height: 100%;
+  padding: 0 8px;
+  cursor: pointer;
+}
+.an-select__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.an-select__chevron {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  opacity: 0.6;
+}
+.an-select__menu {
+  /* : 这一颗也改成 Teleport 到 body + fixed（定位与宽度由 widgets.ts 的 menuAnchorStyle
+     交回内联样式，与 ProviderModelSelect 同一份算式）。这里**只留形状以外的一件事都不留**：
+     原先那四行 absolute / top / left / right 里，`right: 0` 最坏 —— 它不会被内联样式覆盖掉，
+     fixed 元素同时有 left 与 right 就是"从这儿拉到屏幕右边缘"，下拉会横铺满屏。
+     节点自己是 overflow:hidden（内容不许撑破节点），absolute 子层必被裁 —— 这条 就下过结论。 */
+  z-index: 2600;
+}
+.an-select__item {
+  /* 形状（底衬/圆角/内边距/hover/选中填充/✓）全在 3b) 那一组。这里只补 AnSelect 自己要的
+     「单行不折」—— 浮层宽度靠 menuAnchorStyle 的实宽夹住，不靠 nowrap 撑出横向滚动。
+     2026-10-17：省略号那三件搬去 `__item-label` 那一层了（flex 行上的 text-overflow
+     对它自己那格不生效，省略号要落在被裁的那一层上）。 */
+  white-space: nowrap;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   3b) 选择型下拉的**唯一浮层形状**（① 立宪；照 ComfyUI 那一形补齐两件）
+   ───────────────────────────────────────────────────────────────
+   用户 2026-10-17 实拍三张对照：参照物那形有**弹层顶部的搜索行**与**行尾那枚 ✓ + 选中行填充底色**，
+   而我们屏上四形（原生系统弹层 / AnSelect / ProviderModelSelect / 输入栏两颗）两样都缺，
+   选中只是「变色加粗」。这一版把两样补进**这一段**，不往任何宿主里抄第二份。
+   参照物出处：`E:\comfyui-fe\src\extensions\core\contextMenuFilter.ts:22`（搜索行的准入是
+   `values.length > 4`，不是常驻 ⇒ 短名单没有搜索行，这一条照抄不放宽）、
+   `src\components\ui\single-select\SingleSelect.vue:57-64`（`SelectItemIndicator` + lucide `check`）。
+   ⚠ 刻意没照抄的一层：参照物选中行那枚填充是它的蓝，我们走 `--an-nav-item-background-selected`
+   （= 本档 `--an-primary` 15% 混透明）。基准是本仓既定的「以对话那侧 UI 为准」（2026-10-09 裁定），
+   结构逐层照、颜色不搬第二张色表。
+
+   一处声明，四个落点共读：AnSelect / ProviderModelSelect（这两个由 widgets.ts 吐类名）、
+   输入栏的「选择模型」与「访问模式」两颗（它们把 `.alpha-select-pop` 挂在**自己那份** fixed
+   定位上）。`.alpha-select-pop` / `__item` 是给以后新增选择型下拉的**入口类名** ——
+   挂上就有这一份形状，不必再抄第二份（抄了就是这次要治的病：实测同一件事有 4 种圆角）。
+
+   ⚠ 这一组**刻意不含定位、不含 min-width**：定位各颗自己给（之后画布上这两颗也都
+   Teleport 到 body 走 fixed，算式在 components/menu-anchor.ts 一处；输入栏那两颗本来就是 fixed），
+   而 `min-width:100%` 对 fixed 元素是「视口宽的 100%」，直接铺满屏幕。
+   共用的是**形状**（盒、内边距、圆角、底衬、条目），不是定位。
+   动作菜单（＋ 菜单、右键菜单）不并入：它们带分隔线/图标/危险项，语义不是「选一个值」。
+
+   ⚠ 这一段是 **flex 列 + 列表自己滚**，不是整层滚。加搜索行之前整层 `overflow-y:auto` 就够了；
+   加了搜索行再整层滚，那一行会跟着滚出视野（参照物那行是钉住的）。所以滚的那一层挪到 `__list`，
+   外层只 `overflow:hidden` 把圆角裁住。`min-height:0` 不是多余：flex 子项默认 `min-height:auto`，
+   不写这一条的话列表把外层撑开、`max-height` 直接失效（滚动条永远不出来）。
+   ═══════════════════════════════════════════════════════════════ */
+.alpha-select-pop,
+.an-select__menu,
+.provider-model-select__menu,
+.cap-chat-input__model-menu,
+.cap-chat-input__access-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 220px;
+  overflow: hidden;
+  padding: 4px;
+  background: var(--an-popover);
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-md);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+/* 搜索行：只在名单长到需要它时由共用件吐出来（准入见上面那条参照物判据）。
+   放大镜那枚是**绝对定位在行上**而不是 flex 子项 —— 输入框要铺满这一行，图标浮在它左洞里，
+   照参照物那一格；`pointer-events:none` 是必须的，否则点在图标上不算点在输入框里。 */
+.alpha-select-pop__search,
+.an-select__search,
+.provider-model-select__search {
+  position: relative;
+  flex: none;
+  display: flex;
+}
+.alpha-select-pop__search-icon,
+.an-select__search-icon,
+.provider-model-select__search-icon {
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 12px;
+  height: 12px;
+  color: var(--an-muted-foreground);
+  pointer-events: none;
+}
+.alpha-select-pop__search-input,
+.an-select__search-input,
+.provider-model-select__search-input {
+  width: 100%;
+  min-width: 0;
+  height: var(--azb-ctl-h-lg);
+  box-sizing: border-box;
+  padding: 0 8px 0 23px;
+  font-family: inherit;
+  font-size: var(--an-text-base);
+  color: var(--an-card-foreground);
+  background: var(--an-input);
+  border: 1px solid var(--an-input-border);
+  border-radius: var(--an-radius-sm);
+  outline: none;
+}
+.alpha-select-pop__search-input::placeholder,
+.an-select__search-input::placeholder,
+.provider-model-select__search-input::placeholder {
+  color: var(--an-muted-foreground);
+}
+/* 聚焦环那一档与 0) 段原生基座同一枚算式（内环换主色 + 外环 3px）：
+   参照物那行聚焦时就是这一圈亮边，两档（暗/亮）都由 --an-primary 现推。 */
+.alpha-select-pop__search-input:focus,
+.alpha-select-pop__search-input:focus-visible,
+.an-select__search-input:focus,
+.an-select__search-input:focus-visible,
+.provider-model-select__search-input:focus,
+.provider-model-select__search-input:focus-visible {
+  border-color: var(--an-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--an-primary) 28%, transparent);
+}
+/* 清除钮（R156 补合规单一定义）：AnSearch 吐 .alpha-search__clear，但此前全仓没有任何
+   规则接它 ⇒ 屏上是一枚裸原生按钮（有边框有底）。形状归这里一处，与放大镜同族：
+   绝对定位浮在输入右洞、透明底、悬停才起底；输入在有清除钮时让出右内衬。 */
+.alpha-search__clear {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--an-muted-foreground);
+  cursor: pointer;
+}
+.alpha-search__clear:hover { color: var(--an-card-foreground); background: var(--an-hover); }
+.alpha-search__clear svg { width: 10px; height: 10px; }
+.alpha-search:has(.alpha-search__clear) .alpha-select-pop__search-input { padding-right: 22px; }
+/* 真正滚的那一层 */
+.alpha-select-pop__list,
+.an-select__list,
+.provider-model-select__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.alpha-select-pop__item,
+.an-select__item,
+.provider-model-select__item,
+.cap-chat-input__model-item,
+.cap-chat-input__access-item {
+  /* display/width/text-align/border/background 这五件是给**按钮形**的落点做 UA 复位用的
+     （输入栏那两颗菜单的项是 <button>，不复位就会顶着系统灰底 + 居中文字）。
+     对 div 形的 AnSelect / ProviderModelSelect 是惰性的，不改变它们的形状。
+     ⚠ 这五件必须写在共用这一段里：一旦哪个宿主自己在 scoped 样式里补 `background: none`，
+     它 (0,2,0) 的特异性会盖过下面 (0,2,0) 的 :hover（同为两档，最终靠注入顺序定胜负），
+     于是「鼠标划过不亮」这种病会在两个文件之间来回搬。皮肤只在这里说一次。
+     2026-10-17：`display` 从 block 改成 flex —— 行尾要挂那枚 ✓，文字与勾得分开两层，
+     且 `gap` 让「名字很长」时勾不会被文字挤掉（勾是 flex:none，文字是 flex:1 + 省略号）。 */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 4px 8px;
+  font-family: inherit;                /* <button> 不复位就吃 UA 字体，与同段其它落点不一致 */
+  font-size: var(--an-text-base);
+  color: var(--an-card-foreground);
+  border-radius: var(--an-radius-sm);
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+/* 文字那一层单独管省略：nowrap/hidden/ellipsis 从行上挪到这里，
+   否则 flex 行上的 text-overflow 对它自己那格不生效（省略号要落在**被裁的那一层**上）。 */
+.alpha-select-pop__item-label,
+.an-select__item-label,
+.provider-model-select__item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 行尾那枚 ✓：只在选中那一行被吐出（参照物 `SelectItemIndicator` 同一条 ——
+   它由 reka-ui 只在 checked 时渲染）。`visibility` 而不是 `v-if` 的空间问题不存在：
+   这里根本没有未选中行带勾，所以不需要占位，flex:none 就是"不给它挤掉文字"的意思。 */
+.alpha-select-pop__check,
+.an-select__check,
+.provider-model-select__check {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--an-primary);
+}
+.alpha-select-pop__item:hover,
+.an-select__item:hover,
+.provider-model-select__item:hover,
+.cap-chat-input__model-item:hover,
+.cap-chat-input__access-item:hover {
+  background: var(--an-hover);
+}
+/* 选中那一行：填充底色 + 行尾勾（参照物那一形）。
+   旧写法是「文字变主色 + 加粗」，它把选中态记在字上而参照物记在行上 ——
+   加粗还会让行宽抖一下（同一列的名字长短不一时最明显）。两样都撤。
+   ⚠ `is-active:hover` 那一支不能省：上面 `:hover` 的特异性 (0,2,0) 与 `is-active` 相同，
+   源码顺序在后的 hover 会把选中行的底换掉，鼠标一划选中态就"没了"。 */
+.alpha-select-pop__item.is-active,
+.an-select__item.is-active,
+.provider-model-select__item.is-active,
+.cap-chat-input__model-item.is-active,
+.cap-chat-input__access-item.is-active,
+.alpha-select-pop__item.is-active:hover,
+.an-select__item.is-active:hover,
+.provider-model-select__item.is-active:hover,
+.cap-chat-input__model-item.is-active:hover,
+.cap-chat-input__access-item.is-active:hover {
+  background: var(--an-nav-item-background-selected);
+}
+/* 键盘走过/悬停在**已选中**那一行时，参照物不再叠一层 hover 底（它 data-state=checked 那条
+   把 hover 也指到同一档）。上面 is-active:hover 已经做了同一件事，这里不再另写。 */
+/* 分组标题那一行（用户 2026-10-18 裁定保留：模型清单里好几家供同名模型，平铺就分不出选的是哪家的）。
+   ⚠ 这一层参照物没有 —— ComfyUI 那个 combo 从头到尾一串平铺名字（contextMenuFilter.ts 里没有"组"
+   这个概念）。它是我们为"读得出归属"付的一处偏差，不是漏抄：见 widgets.ts 里 SelectMenuItem.group
+   那条注释。不可点（`cursor:default` + 不吃 hover 底色），否则一屏里会出现两种"看着能点的东西"。 */
+.alpha-select-pop__group,
+.an-select__group,
+.provider-model-select__group {
+  flex: none;
+  padding: 3px 8px 2px;
+  font-size: var(--an-text-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--an-muted-foreground);
+  cursor: default;
+  user-select: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 空候选提示：不可点（点了会把提示文案写进值）—— 这条属选择型共有，所以也在这里只写一遍。
+   `:hover` 那一支**不能省**：上面 `.xxx__item:hover` 的特异性是 (0,2,0)，而 --hint 单类只 (0,1,0)，
+   少写一支鼠标一划上去提示行就变底色，看着像能点（旧代码正是两条都写了，抄过来不能漏半条）。
+   2026-10-17：`provider-model-select__item--hint` 那两支随 markup 归一而删 —— 共用件的提示行现在只吐
+   `alpha-select-pop__item--hint` 一枚（挂一个没有规则的类，与"规则没有消费者"是同一笔债的两个方向）。 */
+.alpha-select-pop__item--hint,
+.alpha-select-pop__item--hint:hover {
+  color: var(--an-muted-foreground);
+  background: transparent;
+  cursor: default;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   4) 开关 AnToggle
+   ═══════════════════════════════════════════════════════════════ */
+
+.an-toggle {
+  display: inline-flex;
+  align-items: center;
+  height: var(--an-widget-h, 28px);
+  cursor: pointer;
+}
+.an-toggle__track {
+  position: relative;
+  width: 34px;
+  height: 18px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--an-input);
+  border: 1px solid var(--an-input-border);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.an-toggle__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--an-primary-foreground);   /* 旧写法是硬编码 #fff，亮色下与轨道边同色看不见 */
+  transition: left 0.15s ease;
+}
+.an-toggle.is-on .an-toggle__track {
+  background: var(--an-primary);
+  border-color: var(--an-primary);
+}
+.an-toggle.is-on .an-toggle__thumb {
+  left: 18px;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   5) 滑块 AnSlider（ComfyUI Node 2.0 的数值件形状：左标签 · 右数值 · 底部填充条）
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── 数值步进器（ComfyUI 原版形态 `− 5.0 +`）────────────────────────────
+ * 用户 2026-10-06 23:17 实拍：「只能输入，它不能选择方向」。
+ * 组件在 `workflow-engine/widgets.ts` 的 `AnNumberStepper`。
+ * 纪律同本文件：只按控件类名命中，**不带宿主作用域**（R12/R12b）——
+ * 编排画布与应用态面板是同一个控件，两边观感必须一致。
+ * 尺寸照 `.an-slider-block` 那一档（同为「一行高的数值控件」），
+ * 高度用 `calc(var(--an-widget-h, 28px) - 4px)` + 兜底，两边取得到同一个值。 */
+.an-number-step {
+  --an-number-accent: var(--an-primary);
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  /* ★ 这里**不许**写 align-items。参照物容器是 `flex h-7 …`（ScrubableNumberInput.vue:4），
+     也就是默认的 `align-items: stretch` —— 中间那一格靠"被拉满行高"才有高度。
+     上一版我照着"垂直居中"的直觉写了 center，而 cell 里两个孩子（输入框与 swipe 层）都是
+     `position: absolute`，没有 in-flow 内容 ⇒ align-items:center 下它的高度塌成 **0**
+     （2026-10-18 离盘实测：cell h=0、input h=8、数字线中心比行中心低 4px）。
+     用户那句「数字是歪的」就是这么来的：一个 8px 的盒子坐在 24px 的行里，谁也居不了中。 */
+  width: 100%;
+  min-width: 0;
+  height: var(--an-widget-h, 28px);      /* 参照物 h-7 = 28px；从前写 -4px 得 24，比同一行的下拉矮一档 */
+  border-radius: var(--an-radius-md);    /* 参照物 rounded-lg，计算值 8px = 我们这一档 */
+  background: var(--an-input);
+  /* 参照物容器没有描边（`border-none` + 一层平底填充）—— 那一圈 1px 是我们自己加的第三档外形 */
+  border: 0;
+  overflow: hidden;
+  user-select: none;
+  /* ★ 可拖动（用户 2026-10-07 00:04：除了加减，还要能按住左右拖）。
+     轨道本身是横向拖 = `ew-resize`（双向箭头），值框那一格仍是 `text`（要能选/输）。
+     `is-dragging` 由组件在拖动期间挂上，用来压掉 hover 底色免得一路闪。 */
+  cursor: ew-resize;
+}
+.an-number-step.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.an-number-step.is-dragging {
+  cursor: ew-resize;
+  /* 从前这里写 border-color: var(--an-number-accent) —— 容器改成无描边之后那条就是死 CSS。
+     参照物拖动途中也不换色（swipe 层只是 cursor-ew-resize），所以不补新信号，只留下面那条压 hover。 */
+}
+.an-number-step.is-dragging .an-number-step__btn:hover {
+  background: transparent; /* 拖动中不给按钮加 hover 底，免得像在点 */
+}
+.an-number-step__btn {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 参照物 `aspect-8/7 h-full`（ScrubableNumberInput.vue:11/58）：行高 28 ⇒ 宽 32。
+     上一版给的是 `28 * 0.85` = 23.8，两颗钮比参照物窄一档、数字那一段就跟着变长。
+     写死算式而不是 aspect-ratio：flex 行里 aspect-ratio 要靠交叉轴反推主轴，
+     宿主把 `--an-widget-h` 改掉时（cap-board-skin 就改过）我要的是**同一个数**跟着走。 */
+  width: calc(var(--an-widget-h, 28px) * 8 / 7);
+  align-self: stretch;
+  padding: 0;
+  border: none;
+  background: transparent;
+  /* inherit 直写（2026-10-16）：上一版写 `var(--an-text-secondary, inherit)`，
+     而 --an-text-secondary 全仓无定义 ⇒ 永远落 fallback，R16 记一笔悬空消费。
+     实际渲染值从来就是 inherit，直写等价且少一笔 token 债。 */
+  color: inherit;
+  font-size: 12px;                      /* 参照物容器 text-xs；字形已换成 SVG，这格只管兜底 */
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+/* 加减号是**画的**，不是打出来的字。参照物用字体图标（`pi pi-minus` / `pi pi-plus`），
+   两条笔画由图标字体保证等长等粗、且在方形里居中；我们不吃那个字体，
+   而从前直接写文字 `−` / `+` —— 同一枚 UI 字体里加号与减号的字身和基线本来就不同，
+   两颗钮读起来一高一低（这一格用户报的"歪"里，数字偏下 4px 是主因，这对不称是次因）。
+   换成 lucide 的 minus/plus（24 viewBox、居中一横一竖），两边几何严格相同。 */
+.an-number-step__glyph {
+  width: 16px;
+  height: 16px;
+  pointer-events: none;                 /* 参照物 `[&_svg]:pointer-events-none`：事件归那颗钮 */
+  flex: none;
+}
+.an-number-step__btn:hover:not(:disabled) {
+  /* 参照物 `hover:bg-base-foreground/20` = 前景色 20%。我们原来是 `--an-hover`（6%），
+     按下去几乎看不出亮 —— 1:1 就照它那一档。两档同一个算式：暗档前景是白 ⇒ 变亮，
+     亮档前景是近黑 ⇒ 变灰，不需要各写一个值。
+     颜色不再在 hover 时换成节点色（参照物不换色，只亮底；换色是我们自己加的第三种信号）。 */
+  background: color-mix(in srgb, var(--an-card-foreground) 20%, transparent);
+}
+.an-number-step__btn:disabled {
+  opacity: 0.3;                       /* 参照物 `disabled:opacity-30`（我们原来是 0.35） */
+  cursor: not-allowed;
+}
+/* ── 数值步进器 = ComfyUI Nodes 2.0 那一档 `− 值 +` 的解剖，逐层照抄 ──────────
+   参照物三份文件合起来才是这一格，缺一读就抄错（我上一版只看到"值背后该有条蓝"，
+   结果蓝画在中间那一段、45% 透明、1px=1 步 —— 三处都不是它的）：
+     · `components/common/ScrubableNumberInput.vue:2-63`   容器 / 两颗钮 / 中间格 / swipe 层
+     · `.../WidgetInputNumberInput.vue:169-178`            `#background` 那一层填充挂在哪
+     · `.../WidgetInputNumberInput.vue:131-144`            sliderWidth 的算法（含 (max−min)/step≥100 不画）
+   层级从下往上是：bg(填充,不吃事件) → − → 中间格(输入 + swipe 覆盖层) → +
+   ⚠ 填充挂在**根节点**这一层，所以它一路铺到 −/+ 底下（参照物 `absolute size-full`）。
+   上一版我把它塞进中间那一段，短的那条蓝就从数字左边才开始，整条读起来是断的。 */
+.an-number-step__bg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: clip;
+  border-radius: inherit;
+  pointer-events: none;               /* 参照物同一条：填充是读数，不吃事件 */
+}
+.an-number-step__fill {
+  height: 100%;
+  width: 0;
+  /* 参照物是 15%，用户 2026-10-21 点名「别人都有颜色、我们的看不出来」⇒ 抬到 30%：
+     仍在数字可读的一档（45% 会糊字），但一眼能看出色块走到了哪。 */
+  background: color-mix(in srgb, var(--an-number-accent) 30%, transparent);
+}
+/* 色块边缘那枚竖条 = 滑块当前位置（用户：「中间的位置有一个滑块」）。
+   它是读数不是交互层（拖动仍走中间那层 swipe），所以 pointer-events: none。 */
+.an-number-step__cap {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 62%;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  background: var(--an-number-accent);
+  pointer-events: none;
+}
+/* 中间那一格：参照物 `relative my-0.25 min-w-[4ch] flex-1` —— 上下各内缩 1px，
+   所以填充那一条在它背后是通高的，视觉上数字那一段比整条浅一档。 */
+.an-number-step__cell {
+  position: relative;
+  z-index: 2;            /* 数字与输入层盖在填充/滑块之上（滑块从数字背后穿过，不挡字） */
+  flex: 1 1 auto;
+  min-width: 4ch;
+  margin: 1px 0;
+  padding: 6px 0;        /* 参照物 `py-1.5` = 6px：数字那一段上下各留这一档，行才读得出"框里有字"而不是"字贴着边" */
+}
+.an-number-step__value {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px;                       /* 参照物 `p-1` */
+  border: 0;
+  background: transparent;            /* 底衬交给根与填充；值框自己再上一块就把填充盖掉了 */
+  color: inherit;
+  /* 参照物这两档：`text-sm`（14px / 行高 20px）且**不换字体**（继承应用的 body 字体）。
+     我们此前是 monospace + 12px + tabular-nums —— 数字本身比参照物小一档、又换成等宽字，
+     这一格读起来就像另一个控件；行高写死 20px 是为了让它真的垂直居中
+     （输入框默认 line-height:normal，配上绝对定位 inset:0 + padding，字会偏上/偏下，正是"歪"）。 */
+  font-family: var(--font-family-body);
+  font-size: 14px;
+  line-height: 20px;
+  /* 参照物没有 text-align 那一档 ⇒ 默认起始端对齐。上一版写 center，
+     于是同一条数字行里，左边那颗钮到字的距离和右边不一样，看着就是"没摆正"。 */
+  text-align: start;
+  outline: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+/* 拖动覆盖层（参照物 `swipeElement`：`absolute inset-0 z-10 cursor-ew-resize`）。
+   它在输入框**之上**，所以默认"按下去 = 拖"，不会顺手把文字选中；
+   一次没拖动的抬起才进编辑态，那时这层让开（下面 `is-editing` 那一档）。
+   我们此前没有这一层 ⇒ 拖动与选字抢同一个 mousedown，就是用户那一轮报的"一拖就把字选蓝了"。 */
+.an-number-step__swipe {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.an-number-step.is-editing .an-number-step__swipe {
+  display: none;
+  pointer-events: none;
+}
+.an-number-step.is-disabled .an-number-step__swipe {
+  cursor: not-allowed;
+}
+/* 聚焦只换描边，**不给值框上底色**：上一版这里写的是 `background: var(--an-input-border)`，
+   那等于一聚焦就把背后那条填充盖掉 —— 参照物的输入是 `bg-transparent focus:outline-0`，
+   聚焦态由整条的外环表达（下面 `:focus-within`）。 */
+.an-number-step:focus-within {
+  border-color: var(--an-number-accent);
+}
+
+.an-slider-block {
+  --slider-fill: var(--an-primary);
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: calc(var(--an-widget-h, 28px) - 4px);
+  overflow: hidden;
+  border-radius: var(--an-radius-md);
+  background: var(--an-input);
+  border: 1px solid var(--an-input-border);
+  cursor: pointer;
+  user-select: none;
+}
+.an-slider-block__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--slider-fill);
+  opacity: 0.35;
+}
+.an-slider-block__label {
+  position: relative;
+  z-index: 1;
+  padding-left: 10px;
+  font-size: var(--an-text-base);
+  line-height: calc(var(--an-widget-h, 28px) - 6px);
+  color: var(--an-card-foreground);
+}
+.an-slider-block__value {
+  position: absolute;
+  right: 10px;
+  top: 0;
+  z-index: 1;
+  font-size: var(--an-text-base);
+  font-variant-numeric: tabular-nums;
+  line-height: calc(var(--an-widget-h, 28px) - 6px);
+  color: var(--an-card-foreground);
+}
+/* 2026-10-02 滑块数字框（AnSlider 从静态值升级为可编辑 input）—— ComfyUI 同款「拖+精确输数」 */
+.an-slider-block__numinput {
+  width: 88px;
+  background: transparent;
+  border: none;
+  outline: none;
+  text-align: right;
+  font: inherit;
+  padding: 0;
+  margin: 0;
+  cursor: text;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.an-slider-block__numinput::-webkit-outer-spin-button,
+.an-slider-block__numinput::-webkit-inner-spin-button {
+  display: none;
+  margin: 0;
+}
+.an-slider-block__thumb {
+  position: absolute;
+  top: 50%;
+  width: 3px;
+  height: 60%;
+  transform: translate(-50%, -50%);
+  border-radius: 2px;
+  background: var(--slider-fill);
+}
+/* 低档位（<20%）用警示色说出口 —— 这个状态类此前有生产者、零皮肤，等于没说过话 */
+.an-slider-block.is-low {
+  --slider-fill: var(--an-warning);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   6) 禁用态（三种控件各有一个 is-disabled，形状一处定义）
+   ═══════════════════════════════════════════════════════════════ */
+
+.alpha-widget:disabled,
+.an-select.is-disabled,
+.an-toggle.is-disabled,
+.an-slider-block.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   6b) 节点菜单的平底控件（input/textarea 的 select 同款盒子）
+   ───────────────────────────────────────────────────────────────
+   2026-10-16 用户统一令（对照 ComfyUI 属性菜单实拍）：「去掉其他节点上的边框，
+   统一成跟 ComfyUI 一样的菜单样式（即没有框框住对应的数据）」——此前 krea2/qwen21
+   复刻板、蓝图板、prompt-enhancer、seed 各抄一份 `border: 1px solid` 输入盒，
+   就是「好几个外形版本」的剩余部分（select 那一半已在 ① 收成元素级皮肤）。
+
+   本类 = 上面第 0 节 select 元素皮肤的 **input/textarea 同款盒子**：有底衬、
+   有圆角、**无描边**；聚焦用内环（不推布局）。只给盒子与文字，不给
+   height/width/flex/padding —— 尺寸是版面，归各板自己（本文件一贯口径）。
+   参照物 = comfyui-nodes/Board.vue 的 `.cf-node__control`（用户已认过的形状）。
+   ═══════════════════════════════════════════════════════════════ */
+.an-menu-control {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  font-family: var(--font-family-body);
+  font-size: var(--an-text-base);
+  color: var(--an-card-foreground);
+  background: var(--an-input);
+  border: 0;
+  border-radius: var(--an-radius-md);
+  outline: none;
+}
+.an-menu-control:focus,
+.an-menu-control:focus-visible {
+  outline: none;
+  /* 内环描边（与 select 皮肤同一手法）：聚焦可见，但不吃 1px 高度、不推布局 */
+  box-shadow: inset 0 0 0 1px var(--an-primary);
+}
+/* 只读/禁用：不换底色，压透明度即可（与第 6 节同口径） */
+.an-menu-control:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   7) provider/model 选择器的行与浮层（从 menu-style.ts 的运行时注入里搬来）
+      搬的原因：那份规则用的是另一套遗留令牌（--text-muted/--card/--border-color/--shadow-pop），
+      与 ③ 的 AnSelect 浮层不同色不同圆角 —— 同一个应用里两种「下拉」观感。
+   ═══════════════════════════════════════════════════════════════ */
+
+.provider-model-select__row {
+  /* /523 之后这一颗的**盒子**由这一行承担（与 `.an-select` 同一档：同高、同底、同描边、同圆角），
+     里面那枚输入改成透明无边框只吃剩下的宽度。
+     ⚠ 为什么不是让输入框自己带盒子、箭头挂在它外面：那正是用户 2026-10-18 指着 LLM 调用那一屏看到的
+     「一个长框 + 右边缘一个小点」—— 外面那一圈描边属于 input，箭头落在它外面的行上，
+     于是同一屏里 provider 那一格与旁边 AnSelect 那一格差一枚箭头的位置和大小。
+     现在两件的解剖一样：盒 → 值 → 盒内右侧那枚 13px 箭头。 */
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  height: var(--an-widget-h, 28px);
+  padding: 0 8px;
+  font-size: var(--an-text-base);
+  color: var(--an-card-foreground);
+  background: var(--an-input);
+  border: 1px solid var(--an-input-border);
+  border-radius: var(--an-radius-md);
+}
+/* 输入那一格不再自己画盒子（描边/圆角/底色都交给上面那一行）*/
+.provider-model-select__row > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-family: inherit;
+  outline: none;
+  box-shadow: none;                 /* 压掉 `.alpha-widget` 那档可能带上的内环 */
+  appearance: none;
+  -webkit-appearance: none;
+}
+.provider-model-select__row:focus-within {
+  border-color: var(--an-primary);
+}
+.provider-model-select__chevron {
+  /* 13px 那档 SVG 箭头，与 `.an-select__chevron` 逐字同值 —— 这两条必须一起改，
+     差 1px 就是同一屏里两枚箭头一眼看得出不同（本仓"形状只在一处"要防的那类）。 */
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  opacity: 0.6;
+  cursor: pointer;
+}
+.provider-model-select__menu {
+  /* 与 .an-select__menu 同一档：这一段只留 z-index，形状与条目（含搜索行、✓、选中填充）
+     全在 3b) 共用段。旧版本在此写着 `position:absolute / top:100% / min-width:100% /
+     max-width:320px` 四件 —— 那颗浮层 之后已改 Teleport 到 body，这四件全被内联样式
+     逐条覆盖，是从写下那天起一次没生效过的死规则（而它长得像"这颗有自己的形状"，
+     正是共用段被绕开的入口）。定位与宽度由 components/menu-anchor.ts 那一处算式交回。 */
+  z-index: 2600;
+}
+
+
+/* ═══════════════════════════════════════════════════════════════
+   8) 行内元信息小件
+   ═══════════════════════════════════════════════════════════════ */
+
+.alpha-node__autogrow-hint,
+.alpha-node__widget-placeholder {
+  font-size: var(--an-text-sm);
+  color: var(--an-muted-foreground);
+}
+
+/* 搜索框没有第二套长相：唯一实现 = 注册表 `search` 那一型（`src/ui/controls/searchbar.ts`），
+   形状取下面 3b) 段的 `.alpha-select-pop__search*`。此前这里那套 `.alpha-search-input`
+   （胶囊 + 10px 字）是同一目标下的第二个方案 —— 只挂类不换组件时，改组件的人以为屏上会跟上，
+   实际只有挂了类的几处动。`ui:check` 现在把「手写搜索 input」与「只挂共用类」都记成存量。 */
+
+/* ═══════════════════════════════════════════════════════════════
+   4) 仓库选择 VaultSelect（2026-11-01）
+   外框就是上面 3) 那颗 AnSelect（本型只是给它换名单 + 加一条浏览兜底），
+   这里只收拾它下面那两行小字：「清单里没有：…」与「没登记进仓库清单」——
+   两句都是真话、都必须说得出来，但它们是注脚不是正文，压到 sm + muted。
+   ═══════════════════════════════════════════════════════════════ */
+
+.vault-select {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vault-select__note {
+  font-size: var(--an-text-sm);
+  color: var(--an-muted-foreground);
+  line-height: 1.35;
+}

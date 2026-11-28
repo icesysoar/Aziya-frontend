@@ -1,0 +1,269 @@
+// 双轨更新：装机态（NSIS 安装包）走 electron-updater + GitHub Release；源码态（git clone）走主线 ff-only 快进。
+// 分流尺 = app.isPackaged：装机后没有 .git，git 分支会直接判 not-git；源码运行读不到 app-update.yml，
+// electron-updater 会报 feed 缺失。两条路互斥，各自只服务自己的部署形态。
+// 诚实边界（不假装成功）：离线 / GitHub 限流 / 工作区脏（源码态）/ 无 Release asset（装机态）。
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { app } from 'electron'
+import { PROJECT_ROOT } from './sys-launcher-core.ts'
+const execFileP = promisify(execFile)
+
+const GITHUB_REPO = 'icesysoar/Aziya-frontend'
+const BRANCH = 'master'
+const GIT_OPTS = { cwd: PROJECT_ROOT, windowsHide: true, timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }
+
+/** 部署形态：true = 安装包（走 electron-updater），false = 源码运行（走 git 快进）。 */
+function isInstalled(): boolean {
+  try { return app.isPackaged === true } catch { return false }
+}
+
+// electron-updater 只在装机态用到，懒加载避免源码态/Electron 未就绪时碰它。
+type AutoUpdaterLike = {
+  checkForUpdates: () => Promise<{ isUpdateAvailable: boolean; updateInfo?: { version?: string } } | null>
+  downloadUpdate: () => Promise<string[]>
+  quitAndInstall: () => void
+  autoInstallOnAppQuit: boolean
+}
+let _autoUpdater: AutoUpdaterLike | null = null
+async function getAutoUpdater(): Promise<AutoUpdaterLike> {
+  if (_autoUpdater) return _autoUpdater
+  const mod = await import('electron-updater') as unknown as { autoUpdater: AutoUpdaterLike }
+  // 升级包落盘后不自动装（由用户点「更新并重启」显式触发 quitAndInstall）。
+  mod.autoUpdater.autoInstallOnAppQuit = false
+  _autoUpdater = mod.autoUpdater
+  return _autoUpdater
+}
+
+export type UpdaterResult = {
+  ok: boolean
+  available: boolean
+  localCommits: number | null
+  remoteCommits: number | null
+  remoteSha: string | null
+  /** 本地**领先**主线（有未推送的本地提交）。它与 available=false 是两回事：
+   *  那种时候界面不许说「已是最新版本（与主线一致）」—— 那句话是假话。 */
+  localAhead?: boolean
+  updated?: boolean
+  error?: string
+  reason?: 'not-git' | 'dirty' | 'offline'
+  /** 部署形态：installed = 安装包 electron-updater；source = 源码 git 快进。 */
+  channel?: 'installed' | 'source'
+  /** 装机态远端版本号（来自 Release tag / latest.yml）。 */
+  remoteVersion?: string
+  /** 当前应用版本号。 */
+  currentVersion?: string
+}
+
+async function git(args: string[]): Promise<string> {
+  const { stdout } = await execFileP('git', args, GIT_OPTS)
+  return stdout.trim()
+}
+
+async function isGitRepo(): Promise<boolean> {
+  try {
+    return (await git(['rev-parse', '--is-inside-work-tree'])) === 'true'
+  } catch {
+    return false
+  }
+}
+
+async function localCommits(): Promise<number | null> {
+  try {
+    const n = Number.parseInt(await git(['rev-list', '--count', 'HEAD']), 10)
+    return Number.isFinite(n) ? n : null
+  } catch {
+    return null
+  }
+}
+
+async function localHead(): Promise<string> {
+  try {
+    return await git(['rev-parse', 'HEAD'])
+  } catch {
+    return ''
+  }
+}
+
+async function dirty(): Promise<boolean> {
+  try {
+    return (await git(['status', '--porcelain'])).length > 0
+  } catch {
+    return false
+  }
+}
+
+// 远端主线提交数：GitHub API /commits?per_page=1 响应头 Link 的 rel=last 页码即总数
+// （公共仓库免鉴权，每小时 60 次上限，对手动点击足够）。API 不可用（离线/限流）时
+// 回落 git ls-remote 比 SHA —— 拿不到计数，但「有没有新提交」依然可判。
+async function remoteInfo(): Promise<{ commits: number | null; sha: string }> {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/commits?per_page=1`, {
+      headers: { 'User-Agent': 'OpenAziya-Updater', Accept: 'application/vnd.github+json' },
+    })
+    if (res.ok) {
+      const link = res.headers.get('link') || ''
+      const m = /[?&]page=(\d+)>;\s*rel="last"/.exec(link)
+      let commits: number | null = m ? Number.parseInt(m[1], 10) : null
+      let sha = ''
+      try {
+        const data = await res.json() as Array<{ sha?: string }>
+        if (Array.isArray(data) && data[0] && data[0].sha) sha = data[0].sha
+      } catch {
+        // body 解析失败不影响计数与 SHA 回落
+      }
+      if (!Number.isFinite(commits)) commits = null
+      return { commits, sha }
+    }
+  } catch {
+    // 离线或 GitHub 不可达 —— 走 ls-remote 回落
+  }
+  const out = await git(['ls-remote', 'origin', `refs/heads/${BRANCH}`])
+  return { commits: null, sha: (out.split(/\s+/)[0]) || '' }
+}
+
+/** 检查更新（分发）：装机态查 GitHub Release，源码态比主线提交数。只读，不改任何东西。 */
+export async function checkForUpdates(): Promise<UpdaterResult> {
+  if (isInstalled()) return checkInstalledUpdate()
+  return checkSourceUpdate()
+}
+
+/** 装机态：electron-updater 查 GitHub Release 的 latest.yml。只读，不下载。 */
+async function checkInstalledUpdate(): Promise<UpdaterResult> {
+  const currentVersion = app.getVersion()
+  try {
+    const updater = await getAutoUpdater()
+    const result = await updater.checkForUpdates()
+    const remoteVersion = result?.updateInfo?.version
+    return {
+      ok: true,
+      available: result?.isUpdateAvailable === true,
+      localCommits: null,
+      remoteCommits: null,
+      remoteSha: null,
+      channel: 'installed',
+      currentVersion,
+      ...(remoteVersion ? { remoteVersion } : {}),
+    }
+  } catch (e) {
+    return {
+      ok: false, available: false, localCommits: null, remoteCommits: null, remoteSha: null,
+      channel: 'installed', currentVersion, reason: 'offline',
+      error: '查询 GitHub Release 失败（离线或仓库未发布安装包）：' + ((e as Error).message || String(e)),
+    }
+  }
+}
+
+/** 源码态：本地 commit 数 vs 远端主线。只读，不改任何东西。 */
+async function checkSourceUpdate(): Promise<UpdaterResult> {
+  if (!(await isGitRepo())) {
+    return { ok: false, available: false, localCommits: null, remoteCommits: null, remoteSha: null, channel: 'source', reason: 'not-git', error: '当前部署不是 git 仓库，无法检查更新' }
+  }
+  const local = await localCommits()
+  let remote: { commits: number | null; sha: string }
+  try {
+    remote = await remoteInfo()
+  } catch {
+    return { ok: false, available: false, localCommits: local, remoteCommits: null, remoteSha: null, channel: 'source', reason: 'offline', error: '连不上 GitHub（离线或被限流），稍后重试' }
+  }
+  const head = await localHead()
+  // 计数可得时比大小；只有 SHA 时比 SHA（不同即有新提交）
+  const available = remote.commits != null && local != null
+    ? remote.commits > local
+    : !!remote.sha && !!head && remote.sha !== head
+  // 本地领先 = 有未推送提交。此时 available 自然是 false，但「没有新版本」与「我们比主线新」
+  // 是两件不同的事，界面要能说得出后者（不然它会显示「已是最新版本（与主线一致）」= 假话）。
+  const localAhead = remote.commits != null && local != null && local > remote.commits
+  return {
+    ok: true,
+    available,
+    localAhead,
+    localCommits: local,
+    remoteCommits: remote.commits,
+    remoteSha: remote.sha ? remote.sha.slice(0, 7) : null,
+    channel: 'source',
+  }
+}
+
+/** 开机横幅判据（纯函数，主进程与渲染层共用一把尺）：
+ *  只在「确有新内容可快进」时提示；非 git / 离线 / 本地领先 / 与主线一致都**不出声** ——
+ *  量不到就说量不到，不许把"没查到"演成"没更新"，也不许每天追着一台永远领先的开发机 nag。 */
+export type StartupNotice = { show: boolean; ahead: number | null }
+export function decideStartupNotice(r: UpdaterResult): StartupNotice {
+  if (!r.ok || !r.available || r.localAhead) return { show: false, ahead: null }
+  const ahead = r.remoteCommits != null && r.localCommits != null ? r.remoteCommits - r.localCommits : null
+  return { show: true, ahead: ahead != null && ahead > 0 ? ahead : null }
+}
+
+/** 执行更新（分发）：装机态下载 Release 安装包；源码态 fetch + ff-only 快进。 */
+export async function applyUpdate(): Promise<UpdaterResult> {
+  if (isInstalled()) return applyInstalledUpdate()
+  return applySourceUpdate()
+}
+
+/** 装机态：下载最新安装包到磁盘。真正安装由 renderer 随后调 quitAndInstall（见 sys-electron-main 的 updater:relaunch）。 */
+async function applyInstalledUpdate(): Promise<UpdaterResult> {
+  const currentVersion = app.getVersion()
+  try {
+    const updater = await getAutoUpdater()
+    const files = await updater.downloadUpdate()
+    return {
+      ok: true,
+      available: false,
+      localCommits: null, remoteCommits: null, remoteSha: null,
+      updated: Array.isArray(files) && files.length > 0,
+      channel: 'installed',
+      currentVersion,
+    }
+  } catch (e) {
+    return {
+      ok: false, available: false, localCommits: null, remoteCommits: null, remoteSha: null,
+      updated: false, channel: 'installed', currentVersion, reason: 'offline',
+      error: '下载安装包失败：' + ((e as Error).message || String(e)),
+    }
+  }
+}
+
+/** 装机态安装已下载的包并重启。由「更新并重启」显式触发，不在下载后偷偷装。 */
+export async function quitAndInstall(): Promise<boolean> {
+  if (!isInstalled()) return false
+  try {
+    const updater = await getAutoUpdater()
+    updater.quitAndInstall()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** 源码态：fetch + merge --ff-only 快进到主线最新。有本地改动时拒绝（不替用户决定丢弃）。 */
+async function applySourceUpdate(): Promise<UpdaterResult> {
+  if (!(await isGitRepo())) {
+    return { ok: false, available: false, localCommits: null, remoteCommits: null, remoteSha: null, updated: false, channel: 'source', reason: 'not-git', error: '当前部署不是 git 仓库，无法自动更新' }
+  }
+  if (await dirty()) {
+    return { ok: false, available: false, localCommits: null, remoteCommits: null, remoteSha: null, updated: false, channel: 'source', reason: 'dirty', error: '工作区有未提交的改动 —— 请先提交或 git stash 后再更新（不替你丢弃任何改动）' }
+  }
+  try {
+    await git(['fetch', 'origin', BRANCH])
+  } catch (e) {
+    return { ok: false, available: false, localCommits: null, remoteCommits: null, remoteSha: null, updated: false, channel: 'source', reason: 'offline', error: 'git fetch 失败：' + ((e as Error).message || String(e)) }
+  }
+  const before = await localCommits()
+  try {
+    await git(['merge', '--ff-only', `origin/${BRANCH}`])
+  } catch (e) {
+    return { ok: false, available: false, localCommits: before, remoteCommits: null, remoteSha: null, updated: false, channel: 'source', error: '快进失败（本地与主线已分叉，或 index 被占用）：' + ((e as Error).message || String(e)) }
+  }
+  const after = await localCommits()
+  return {
+    ok: true,
+    available: false,
+    localCommits: after,
+    // remoteCommits 故意留 null：ff-only 成功后没有再向远端核过一次计数，
+    // 拿 after 冒充「远端也是这个数」是编数据（诚实边界，§1.6）。
+    remoteCommits: null,
+    remoteSha: null,
+    updated: after != null && before != null && after > before,
+    channel: 'source',
+  }
+}
