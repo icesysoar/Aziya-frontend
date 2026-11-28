@@ -190,11 +190,24 @@ async function checkSourceUpdate(): Promise<UpdaterResult> {
 /** 开机横幅判据（纯函数，主进程与渲染层共用一把尺）：
  *  只在「确有新内容可快进」时提示；非 git / 离线 / 本地领先 / 与主线一致都**不出声** ——
  *  量不到就说量不到，不许把"没查到"演成"没更新"，也不许每天追着一台永远领先的开发机 nag。 */
-export type StartupNotice = { show: boolean; ahead: number | null }
+export type StartupNotice = {
+  show: boolean
+  ahead: number | null
+  /** 横幅文案按部署形态分流：装机态报 Release 版本号，源码态才说「主线领先 N 提交」。 */
+  channel?: 'installed' | 'source'
+  remoteVersion?: string
+  currentVersion?: string
+}
 export function decideStartupNotice(r: UpdaterResult): StartupNotice {
   if (!r.ok || !r.available || r.localAhead) return { show: false, ahead: null }
   const ahead = r.remoteCommits != null && r.localCommits != null ? r.remoteCommits - r.localCommits : null
-  return { show: true, ahead: ahead != null && ahead > 0 ? ahead : null }
+  return {
+    show: true,
+    ahead: ahead != null && ahead > 0 ? ahead : null,
+    channel: r.channel,
+    ...(r.remoteVersion ? { remoteVersion: r.remoteVersion } : {}),
+    ...(r.currentVersion ? { currentVersion: r.currentVersion } : {}),
+  }
 }
 
 /** 执行更新（分发）：装机态下载 Release 安装包；源码态 fetch + ff-only 快进。 */

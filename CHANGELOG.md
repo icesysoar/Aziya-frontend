@@ -11,10 +11,11 @@ All notable changes to this project are documented here. Format follows [Keep a 
 - `src/sys-deploy-payload.ts` — dry-run-first helper for deploying v2 packages and workflows into an installed application.
 - Docker Web Shell image published to Docker Hub and GHCR, built from the v0.1.0 renderer assets with explicit no-backend JSON responses.
 - `.github/workflows/docker-publish.yml` for reproducible image builds on version tags and manual dispatch, with optional Docker Hub publishing via `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets.
+- `npm run deploy` — one-line package deployment; `--exe-dir` now defaults to the platform's standard install directory.
 
 ### Changed
 
-- No runtime behaviour changed.
+- Installed-build startup update banner now reports release version numbers instead of source-tree commit counts; source runs keep the "commits ahead" wording.
 
 ## [0.1.0] - 2026-11-27
 

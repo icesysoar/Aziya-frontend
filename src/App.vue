@@ -440,17 +440,28 @@ function onWindowFileDrop(e: DragEvent) {
   void importWorkflowFiles(pickWorkflowFiles(e.dataTransfer?.files))
 }
 // 一次开机只查一次；「暂不」之后本次不再 nag。量不到/离线/本地领先 ⇒ 主进程回 show:false，安静。
-const updBanner = ref<{ ahead: number | null } | null>(null)
+type UpdBannerInfo = {
+  ahead: number | null
+  channel?: 'installed' | 'source'
+  remoteVersion?: string
+  currentVersion?: string
+}
+const updBanner = ref<UpdBannerInfo | null>(null)
 const updBusy = ref(false)
 const updErr = ref('')
 let updDismissed = false
 let updTimer: ReturnType<typeof setTimeout> | null = null
 async function updStartupCheck() {
   if (updDismissed) return
-  const w = window as unknown as { electron?: { updaterStartupNotice?: () => Promise<{ show: boolean; ahead: number | null }> } }
+  const w = window as unknown as { electron?: { updaterStartupNotice?: () => Promise<{ show: boolean } & UpdBannerInfo> } }
   try {
     const n = await w.electron?.updaterStartupNotice?.()
-    if (n?.show) updBanner.value = { ahead: n.ahead ?? null }
+    if (n?.show) updBanner.value = {
+      ahead: n.ahead ?? null,
+      channel: n.channel,
+      remoteVersion: n.remoteVersion,
+      currentVersion: n.currentVersion,
+    }
   } catch { /* 没查到 ≠ 有更新：不出声，也不假装成功 */ }
 }
 async function updApply() {
@@ -2196,10 +2207,13 @@ function cancelPageEdit() {
 
 <template>
   <div class="app-root" :class="rootClass">
-    <!-- 开机自动追主线：落后主线才出现的一次性横幅（独立窗不挂；「暂不」后本次不再提示） -->
+    <!-- 开机自动查更新：确有新版才出现的一次性横幅（独立窗不挂；「暂不」后本次不再提示）。
+         装机态报 Release 版本号，源码态才说「主线领先 N 提交」—— 不把 git 口径讲给安装包用户听。 -->
     <div v-if="updBanner && !isShellBrowserPopout && !isSettingsPopout && !isLogsPopout && !isAuxPopout" class="upd-banner" role="alert">
-      <span class="upd-banner__t">{{ updBanner.ahead != null ? `主线已领先 ${updBanner.ahead} 个提交` : '主线有新版本' }} —— 更新 = 快进到主线最新，重启后生效</span>
-      <button class="upd-banner__b upd-banner__b--go" :disabled="updBusy" @click="updApply">{{ updBusy ? '处理中…' : '更新并重启' }}</button>
+      <span class="upd-banner__t">{{ updBanner.channel === 'installed'
+        ? `发现新版本 v${updBanner.remoteVersion || '?'}（当前 v${updBanner.currentVersion || '?'}）—— 点「更新」下载安装包并重启生效`
+        : (updBanner.ahead != null ? `主线已领先 ${updBanner.ahead} 个提交` : '主线有新版本') + ' —— 更新 = 快进到主线最新，重启后生效' }}</span>
+      <button class="upd-banner__b upd-banner__b--go" :disabled="updBusy" @click="updApply">{{ updBusy ? '处理中…' : (updBanner.channel === 'installed' ? '下载并安装' : '更新并重启') }}</button>
       <button class="upd-banner__b" :disabled="updBusy" @click="updDismiss">暂不</button>
       <span v-if="updErr" class="upd-banner__e">{{ updErr }}</span>
     </div>

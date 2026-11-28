@@ -140,18 +140,19 @@ The two payloads go to **different** locations:
 
 The data root can be overridden with `AZIYA_DATA_ROOT` and `AZIYA_PRIVATE_ROOT` (both must be set together). Workflows are user data; they do **not** belong in the install directory. `<install-dir>/resources/node-packages/` holds read-only specification files, not packages.
 
-Use the bundled deployment helper:
+Use the bundled deployment helper — one line is enough:
 
 ```bash
-node src/sys-deploy-payload.ts \
-  --exe-dir="<install-dir>" \
-  --pkg="<path-to-v2-package>" \
-  --workflow="<path-to-workflow.json>" \
-  --data-root="<data-root>" \
-  --apply
+npm run deploy -- --pkg="<path-to-v2-package>" --apply
 ```
 
-Default behaviour is dry-run. `--apply` writes files; `--force` permits overwriting an existing target. After deployment: restart the app or click the rescan button in the node-package panel, confirm `packagesMode=external`, verify the new types appear in `shell_node_catalog`, and only then open workflows that reference them. A package that fails to load makes its node types invisible — the workflow data itself is preserved.
+`--exe-dir` defaults to the platform's standard install location (Windows: `%LOCALAPPDATA%\Programs\Aziya`), and the data root defaults to `~/.aziya/data`. Supply `--exe-dir` only for a non-standard install, and `--workflow` / `--data-root` when shipping a workflow too:
+
+```bash
+npm run deploy -- --pkg="<pkg>" --workflow="<flow.json>" --exe-dir="<custom-install>" --apply
+```
+
+Run without `--apply` first for a dry-run. `--apply` writes files; `--force` permits overwriting an existing target. After deployment: restart the app or click the rescan button in the node-package panel, confirm `packagesMode=external`, verify the new types appear in `shell_node_catalog`, and only then open workflows that reference them. A package that fails to load makes its node types invisible — the workflow data itself is preserved.
 
 ## Automation
 

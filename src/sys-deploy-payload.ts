@@ -5,10 +5,15 @@
  *   - 节点包：<安装目录>/node-packages/<id>/   （exe 旁，launcher 启动时已 mkdir + W_OK）
  *   - 工作流：<数据根>/workflows/<page>.json    （默认 ~/.aziya/data，不是安装目录）
  *
- * 用法：
- *   node src/sys-deploy-payload.ts --exe-dir=<dir> --pkg=<dir> \
- *        [--workflow=<file.json>] [--data-root=<dir>] [--apply] [--force]
+ * 用法（一行）：
+ *   npm run deploy -- --pkg=<v2包目录> [--workflow=<json>] --apply
  *
+ * 等价于直接调用脚本：
+ *   node src/sys-deploy-payload.ts --pkg=<dir> \
+ *        [--exe-dir=<dir>] [--workflow=<file.json>] [--data-root=<dir>] [--apply] [--force]
+ *
+ * --exe-dir 缺省 = 本平台默认安装目录（Windows 用户级 AppData\Local\Programs\Aziya；
+ * macOS / Linux 按 electron-builder 默认位置推导）；非标准安装位置才需要显式给。
  * 默认 dry-run：只校验和打印计划，不写盘。--apply 才真正复制。
  * 同名目标默认拒绝覆盖；--force 才允许覆盖（用于升级已装包）。
  */
@@ -29,15 +34,26 @@ interface Args {
   force: boolean
 }
 
+/** 缺省安装目录：与 NSIS 用户级安装 / electron-builder 默认落点一致。
+ *  只做路径推导，不访问磁盘；非标准位置请用 --exe-dir 覆盖。 */
+function defaultExeDir(): string {
+  if (process.platform === 'win32') {
+    const local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
+    return path.join(local, 'Programs', 'Aziya')
+  }
+  if (process.platform === 'darwin') return path.join(os.homedir(), 'Applications', 'Aziya.app')
+  return path.join(os.homedir(), 'Aziya')
+}
+
 function parseArgs(argv: string[]): Args {
   const get = (name: string): string | undefined => {
     const hit = argv.find((a) => a.startsWith(`--${name}=`))
     return hit ? hit.slice(name.length + 3) : undefined
   }
-  const exeDir = get('exe-dir')
+  const exeDir = get('exe-dir') || defaultExeDir()
   const pkg = get('pkg')
-  if (!exeDir || !pkg) {
-    throw new Error('缺少必需参数：--exe-dir=<安装目录> --pkg=<v2包目录>')
+  if (!pkg) {
+    throw new Error('缺少必需参数：--pkg=<v2包目录>（安装目录默认 ' + exeDir + '，非标准位置另加 --exe-dir=<dir>）')
   }
   return {
     exeDir: path.resolve(exeDir),
@@ -88,6 +104,9 @@ function validateWorkflow(file: string): { page: string; nodes: number; edges: n
 
 function main(): void {
   const args = parseArgs(process.argv.slice(2))
+  if (!fs.existsSync(args.exeDir)) {
+    throw new Error(`安装目录不存在：${args.exeDir}（非标准安装位置请显式给 --exe-dir=<dir>）`)
+  }
   const pkg = validatePackage(args.pkg)
   const pkgDest = path.join(args.exeDir, 'node-packages', pkg.id)
   const wf = args.workflow ? validateWorkflow(args.workflow) : undefined
