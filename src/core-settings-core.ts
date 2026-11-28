@@ -1,12 +1,9 @@
-// ============================================================================
 // lib/settings-core.ts — 设置读取与开机回放的公共包（R157 从 SettingsModal 迁出）
-// ============================================================================
 // 病根（治理 R157）：main.ts 与 CanvasPanel 静态 import SettingsModal.vue 只为拿
 // applySavedTheme / loadSettings ⇒ 整个设置窗（三百余行模板 + 全部设置块）被拽进首屏
 // 合体 chunk，懒加载失效。回放闭包与 UI 无关，迁公共包后设置窗才能真正按需加载。
 // 迁出内容逐字保持行为：STORAGE_KEY / DEFAULT_SETTINGS / 字体六档 / 自定义色覆盖层 /
 // 命名主题 / 开机回放。SettingsModal 以 re-export 保留公共面（既有测试照旧指它）。
-// ============================================================================
 import { logger } from './core-logger.ts';
 import { readHydratedUserSetting } from './core-user-settings.ts';
 import { applyThemeToDom, resolveTheme, readStoredTheme, persistTheme, isDarkThemeId, refreshShellTheme } from './ui-theme.ts';
@@ -63,7 +60,7 @@ export const DEFAULT_SETTINGS = {
     },
 };
 
-// E5: 把 customColors 写入 :root CSS 变量 (启动回放 + 实时切换)
+// 把 customColors 写入 :root CSS 变量 (启动回放 + 实时切换)
 export function applyCustomTheme(settings: any) {
     if (!settings || settings.theme !== 'custom') return;
     // 存了色位就按当前档推导（只存 customColors 的老数据照旧原样用）
@@ -78,7 +75,7 @@ export function applyCustomTheme(settings: any) {
     refreshShellTheme(); // 自定义色可能改了 --an-header：原生标题栏也要立刻跟上
 }
 
-// E5: 清除 :root 上由 applyCustomTheme 写入的 CSS 变量 (切回 dark/light 时调用)
+// 清除 :root 上由 applyCustomTheme 写入的 CSS 变量 (切回 dark/light 时调用)
 export function clearCustomTheme() {
     const root = document.documentElement;
     // 这里保留一份静态键表给 canvas-theme-follow 锁做「写清对称」判据；
@@ -110,8 +107,8 @@ export function clearCustomTheme() {
     refreshShellTheme();
 }
 
-// AA1.4: 命名主题切换入口 (设置下拉 dark/light/paper 消费)。
-// nodes-66: 不再直接写 data-theme —— 归一化到皮肤 id 后写入唯一真相源 hana-theme,
+// 命名主题切换入口 (设置下拉 dark/light/paper 消费)。
+// 不再直接写 data-theme —— 归一化到皮肤 id 后写入唯一真相源 hana-theme,
 // DOM 回放统一走 stores/theme.ts applyThemeToDom (data-theme + 明暗类同步)。
 export function applyNamedTheme(theme: string) {
     const id = theme === 'light' || theme === 'paper' ? theme : 'bolt-dark';
@@ -120,7 +117,7 @@ export function applyNamedTheme(theme: string) {
     return id;
 }
 
-// ui-75: 全局字体真实生效层 —— 字号是**六档独立数字**（不是单旋钮也不是下拉），
+// 全局字体真实生效层 —— 字号是**六档独立数字**（不是单旋钮也不是下拉），
 // 每档写 :root 一个 --an-text-* 变量，默认值与语义见 styles/typography.css §2。
 // 字体栈覆盖 --font-family-body (styles/typography.css §1 定义, 全应用消费)。
 export const FONT_STACKS: Record<string, string> = {
@@ -128,7 +125,7 @@ export const FONT_STACKS: Record<string, string> = {
     mono: "'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace",
 };
 // 字号六档 = 设置面板「主题 → 字号」的六行数字输入, 也是 applyFontSettings 写
-// :root 的清单。合法区间 8..40：6px 以下肉眼已无差别, 把下限抬到 8 让阶梯真的可辨；
+// root 的清单。合法区间 8..40：6px 以下肉眼已无差别, 把下限抬到 8 让阶梯真的可辨；
 // 旧的越界值会被 readFontSizePx 拒掉, 自动回落 CSS 默认, 不需要额外迁移。
 export const FONT_MIN = 8;
 export const FONT_MAX = 40;
@@ -164,7 +161,7 @@ export function applyFontSettings(settings: any) {
     }
 }
 
-// AA1.4 + P18-B + nodes-66: 应用初始化/设置更新统一入口。
+// 4 + P18-B + nodes-66: 应用初始化/设置更新统一入口。
 // 真相源 = hana-theme; 旧 alpha_settings_v1.theme 仅在 hana-theme 为空时一次性迁移
 // (dark→bolt-dark, light/paper 保留)。'custom' 是 :root 内联变量覆盖层, 与基底皮肤共存。
 export function applySavedTheme() {

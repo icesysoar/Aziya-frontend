@@ -154,8 +154,6 @@ function packChain(items: Candidate[], cap: number): { chunks: string[]; outcome
 
   let list = kept
   // 第一级：超预算先丢**最外层**那些（DSH 说"drop broadest files first as a prefix"）。
-  // 2026-11-07 用户裁定：同一层里不丢主文件 —— 最外层组内从**队尾**丢（CLAUDE.md 在后），
-  // AGENTS.md 在前、优先保留。此前固定丢 list[0]，同层恰好把 AGENTS.md 先丢掉（实测）。
   while (list.length > 1 && cost(list) > cap) {
     const minLevel = Math.min(...list.map((c) => c.level))
     let victim = -1
@@ -250,7 +248,6 @@ export function discoverWorkspaceInstructions(input: DiscoverInput): DiscoverRes
   const text = chunks.join('\n\n')
   const dropped = [...globalPack.dropped, ...projectPack.dropped]
   const trunc = [globalPack.truncatedFrom, projectPack.truncatedFrom].filter(Boolean) as Array<{ path: string; from: number; to: number }>
-  // 2026-11-07 用户裁定：预算标记要写清「合计多少超多少」，否则只看「丢掉 AGENTS.md」
   // 会以为单份文件超了，而真实原因是同链两份相加超（实测 129930 > 65536）。
   const totalOf = (chain: 'global' | 'project') => candidates.filter((c) => c.chain === chain).reduce((n, c) => n + c.bytes, 0)
   const over: string[] = []

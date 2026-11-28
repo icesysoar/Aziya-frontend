@@ -248,7 +248,6 @@ export function themeColorsFor(
   if (theme.palette && Object.keys(theme.palette).length) {
     return deriveThemeColors(theme.palette, theme.overrides, dark, theme.colors)
   }
-  // 老皮肤只存了当年那几格十六进制：先按它的色反推一遍（补上后来才纳管的节点参数控件、菜单那几格），
   // 再用它自己存的值覆盖回去 ⇒ 用户看得见的手感一字不变，但新 token 不再漏色。
   const derived = deriveThemeColors(paletteFromColors(theme.colors || {}), theme.overrides, dark, theme.colors)
   if (dark === !!theme.dark) return { ...derived, ...(theme.colors || {}) }

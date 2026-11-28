@@ -40,7 +40,6 @@ const emit = defineEmits<{
   (e: 'update-widget', id: string, key: string, val: unknown): void
   (e: 'update-node-style', id: string, style: Record<string, unknown>): void
   (e: 'update-node-color', id: string, color: string): void
-  // 双层拾色板第二排（data.bgColor）。**这一枚以前没声明** ⇒ 父侧 h(RightSidePanel,{onUpdateNodeBg})
   // 那个函数落不进 emits，成了一个 fallthrough attr ⇒ 属性栏「节点整体颜色」那一格点了没反应
   // （发射面静态可查这条锁把它点数出来了：right-side-panel-adapter ②）。
   (e: 'update-node-bg', id: string, color: string | null): void

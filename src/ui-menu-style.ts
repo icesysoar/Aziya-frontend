@@ -1,15 +1,12 @@
 // node-editor/menu-style.ts — 右键菜单样式注入（二轮: 主题化 + 子菜单 fixed 定位）
-// ============================================================================
-// 一轮 (2026-09-15): .alpha-context-menu 系列全项目无 CSS → 子菜单常驻平铺。
 // 二轮 (同日用户复测):
-//   ①配色皮肤: 一轮用了不存在的 --an-panel/--an-text fallback 深色常量 → 浅色主题下
-//     菜单黑块。改用 alpha-design-tokens.css 唯一真相源 token (--card/--text/
-//     --border-color/--hover/--shadow-pop), dark/light/paper 三主题自动适配。
-//   ②二级菜单「在原菜单里面显示」: absolute 子菜单被顶级容器 overflow-y:auto 裁剪
-//     → 改 fixed 定位 (menu-render.ts onMouseenter JS 计算, 此处只保留外观)。
-//   ③节点库菜单 (.alpha-lib-ctxmenu, NodeLibraryPanel) 同样裸奔 → 一并补齐。
+// ①配色皮肤: 一轮用了不存在的 --an-panel/--an-text fallback 深色常量 → 浅色主题下
+// 菜单黑块。改用 alpha-design-tokens.css 唯一真相源 token (--card/--text/
+// --border-color/--hover/--shadow-pop), dark/light/paper 三主题自动适配。
+// ②二级菜单「在原菜单里面显示」: absolute 子菜单被顶级容器 overflow-y:auto 裁剪
+// → 改 fixed 定位 (menu-render.ts onMouseenter JS 计算, 此处只保留外观)。
+// ③节点库菜单 (.alpha-lib-ctxmenu, NodeLibraryPanel) 同样裸奔 → 一并补齐。
 // node:test 兼容: document 不存在时静默跳过。
-// ============================================================================
 let injected = false;
 
 export function ensureMenuStyle(): void {
@@ -85,7 +82,7 @@ const MENU_CSS = `
 /* JS 定位兜底: hover 类保底 (无 JS 时退化 absolute 内嵌——不裁剪场景仍可用) */
 .alpha-context-menu__item--has-submenu { overflow: visible; }
 
-/* ═══ provider/model 下拉（ProviderModelSelect）的皮肤：已迁出本文件（）═══
+/* ═══ provider/model 下拉（ProviderModelSelect）的皮肤：已迁出本文件═══
    这段原本用另一套遗留令牌（--text-muted / --card / --border-color / --shadow-pop）画
    行与浮层，圆角 6px、字号 11px —— 与 AnSelect 的浮层不同色不同弧度，于是同一个应用里
    出现两种「下拉」。现在皮肤唯一真相源 = alpha-node-widget-skin.css 的

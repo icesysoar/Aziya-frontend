@@ -225,7 +225,6 @@ async function runVerify(g: Gene) {
     const r = await verifyGeneViaChain(g)
     verifyResult.value = { ...verifyResult.value, [g.id]: { verdict: r.verdict, detail: r.detail, error: r.error } }
     if (r.ok) {
-      // 私有基因回写私有库（此前一律打全局库 ⇒ 本助手来源的基因验证必 404）
       // V-2：evidence 里带验证语义两态 —— behavioral（绑定用例真跑）vs existence（在库检查）
       const modeTag = r.mode === 'behavioral' ? `behavioral:case ${r.caseId || '?'}` : 'existence'
       const agent = g.origin === 'agent' ? String(props.agentId || '') : ''

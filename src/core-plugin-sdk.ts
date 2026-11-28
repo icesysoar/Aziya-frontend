@@ -1,5 +1,4 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 /**
  * plugin-sdk.ts — 插件 SDK（纯 JS，可在 node ESM 单测）。
  * definePlugin({ id, name, version, nodes: [{ type, def, executor }] }) 向节点库注册；

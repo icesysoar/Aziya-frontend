@@ -25,7 +25,7 @@ import { getNodeDef, getAvailability } from './node-registry.ts';
 // QG2: 执行期从节点包注册表动态取 executor（热更后新逻辑即时生效）
 import { nodeRegistry } from './node-package-registry.ts';
 // nodes-49 V3: 必填输入端口检查纯函数（真实数据源 = def.input.required 中纯数据端口）
-// : 「把手 id → 端口名」也一并从那一处来（见下方注释：容器递归执行共读同一份判据）。
+// 「把手 id → 端口名」也一并从那一处来（见下方注释：容器递归执行共读同一份判据）。
 import { checkRequiredInputs, parsePortName } from './node-port-types.ts';
 // 超行数文件治理: 出站网络/流式通道与内置执行器已拆出, 本模块只保留图执行调度
 import { abortOnError, streamLlm } from './core-engine-network.ts';
@@ -40,7 +40,7 @@ import { ancestorClosure } from './node-graph-scope.ts';
 // 「这颗失败了但按 on_error=ignore 放行」的记号与摘要：执行器与运行面共用同一处定义（soft-fail.ts）
 import { takeSoftFail, softFailSummaryLine, type SoftFailure } from './core-soft-fail.ts';
 import { NODE_EXECUTORS } from './node-executors.ts';
-// : 容器（子图）节点的递归执行。判据是「这颗节点带不带 data.subgraph」而不是类型名
+// 容器（子图）节点的递归执行。判据是「这颗节点带不带 data.subgraph」而不是类型名
 //   （见 subgraph-run 头注那条 P3 口径），所以引擎只在这里问一句结构，不认识任何型号。
 import { isContainerNode, runContainerSubgraph } from './node-subgraph-run.ts';
 
@@ -196,7 +196,7 @@ function collectInputs(node, edges, outputs, seeds) {
       inputs[dstPort] = (inputs[dstPort] as unknown[]).concat(val);
     }
   }
-  // : 「无边但有值」的注入位。唯一消费者是容器（子图）的递归执行 —— 外壳那一格被
+  // 「无边但有值」的注入位。唯一消费者是容器（子图）的递归执行 —— 外壳那一格被
   //   外部连了线，值要进到内部那节点的同一个端口上，而这一轮**没有**一条真边代表它
   //   （塞一条假边/假源节点会在文档里长出没人接的线，比没有更坏）。
   //   外部供值优先于内部边值：接口说了「这一轮由外壳供」，内部那条线是作者的默认接法
@@ -357,7 +357,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
         if (port in inputs) inputs[port] = portVal.value;
       }
       const wv = node.data?.widgetValues || {};
-      // : 带 `data.subgraph` 的节点由引擎递归执行（结构性，不是按型号特例 —— 见 subgraph-run 头注）。
+      // 带 `data.subgraph` 的节点由引擎递归执行（结构性，不是按型号特例 —— 见 subgraph-run 头注）。
       //   刻意排在「找不到执行器就透传」那条兜底**之前**，因为兜底会把容器当普通节点交回
       //   `{OUTPUT: 第一条输入}` ⇒ 里面的节点一次都不跑，而界面上这颗容器显示「跑完了」：
       //   本仓最反对的那类假成功。
@@ -368,7 +368,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
       const executor = registered || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough);
       const ctx = {
         nodes, edges, getNodeDef,
-        // : 递归口。容器执行器需要「再跑一张图」，而它不该 import 本文件（循环依赖），
+        // 递归口。容器执行器需要「再跑一张图」，而它不该 import 本文件（循环依赖），
         //   也不该自己攒一套调度（那就是第二份引擎 —— 必填校验、扇入展平、错误形状会分叉）。
         //   转发本层 opts ⇒ 内部节点用**同一张**执行器表、同一个中止信号、同一份身份与模型；
         //   `targetIds` 刻意清掉：那是这一层的范围，带进内部就变成「内部谁都别跑」。
@@ -381,7 +381,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
           __nested: true,
           onNestedRunOrder: (ids: string[]) => opts.onNestedRunOrder?.(nodeId, ids),
         }),
-        // : 长任务（一次整图提交 = ComfyUI 那边真的在采样）自己上报逐节点进度。
+        // 长任务（一次整图提交 = ComfyUI 那边真的在采样）自己上报逐节点进度。
         // 为什么做成注入而不是让执行器直接 import execution-status：那一份是 vue 的 ref，
         // 而执行器住在**后端也可达**的那张图上（`media-io/executor.ts` 同时被两侧读），
         // 把界面状态拖进 Node 侧就是给两侧各造一份真相。缺省不传 ⇒ 执行器只是不上报，不报错。
@@ -392,7 +392,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
         llmProvider: opts.llmProvider,
         // 2026-09-13: 应用态/编辑态发消息 → 发送文本按意图直达 LLM (不依赖用户输入节点→LLM 的边是否接 user_prompt)
         userMessage: opts.userMessage,
-        // : 输入栏准入上下文（sender/strength/reason/ruleHits/名单原串）→ call-llm 拼治理段
+        // 输入栏准入上下文（sender/strength/reason/ruleHits/名单原串）→ call-llm 拼治理段
         governance: opts.governance,
         // ui-61: 输入栏随消息带上的图片（data URL 数组）→ LLM 节点拼多模态 content
         userImages: opts.userImages,
@@ -439,10 +439,10 @@ export async function executeGraph(nodes, edges, opts = {}) {
         // ui-48: 会话权限档位(访问模式) → 危险工具的审批闸据此放行/拒绝。
         //   此前从未从 opts 透传进 ctx → LLM调用 节点只能吃默认值(全放行), 访问模式形同虚设。
         perms: opts.perms,
-        // : 会话工作目录 / 会话 id (注入) → 工具沙箱根与会话级状态键
+        // 会话工作目录 / 会话 id (注入) → 工具沙箱根与会话级状态键
         cwd: opts.cwd,
         sessionId: opts.sessionId,
-        // : 会话绑定助手 id → update_self_profile 定靶（透传进工具 ctx）
+        // 会话绑定助手 id → update_self_profile 定靶（透传进工具 ctx）
         agentId: opts.agentId,
         // 技能模板附加上下文（输入栏选中技能后经 opts.skillPrompt 注入）——
         // 进 system_prompt（模型可见、不出现在用户消息气泡），对齐 TRAE 技能调用
@@ -463,7 +463,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
         agentMemorySection: opts.agentMemorySection,
         // (S4): 派单说明书对等助手清单（{name, publicDescription}）→ LLM 系统提示词「协作助手」段
         dispatchPeers: opts.dispatchPeers,
-        // : 「压缩上下文」产物（会话内 system 摘要消息）→ LLM system prompt 的「上下文检查点」段
+        // 「压缩上下文」产物（会话内 system 摘要消息）→ LLM system prompt 的「上下文检查点」段
         compactionSummary: opts.compactionSummary,
         // -20: 群聊频道三工具（channel_reply/channel_pass/channel_read_context）与
         // 跨轮会话复用（该成员在本频道的近几轮发言）—— 单聊两者都不传，零行为变化。
@@ -472,7 +472,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
         // 群聊工具档位（read/none/full）—— 群成员是来说话的，默认不给写类/装卸工具
         groupToolPolicy: opts.groupToolPolicy,
         __currentNode: node,
-        // ：把**此刻已有的**逐颗出口值交给执行器看。为什么只在这一件事上开这一格：
+        // 把**此刻已有的**逐颗出口值交给执行器看。为什么只在这一件事上开这一格：
         // 「储存图片」那颗在复刻页上是整图提交触发件，而一次提交 = 一次真采样、不可逆。
         // ③⑤ 换成本地引擎之后，链上可能已经全部真算过了 —— 那时再提交就是把算好的东西
         // 丢给上游重烧一遍。判据要能成立，末端必须看得见祖先的回值（只读，不改结果表）。

@@ -20,7 +20,6 @@
 import { computed, defineComponent, h, reactive, ref, Teleport, type VNode } from 'vue'
 // 说明正文按 Markdown 子集渲染成 **VNode 树**（不 innerHTML、不引 markdown-it）——
 // 本件在 mock 后端的静态 import 可达图上，判据与「为什么不拖第三方包」见 lib/md-lite.ts 头注。
-// 块 → VNode 的映射住 md-blocks.ts（2026-10-16 与属性栏信息页共读一份，md-lite 本身零依赖）。
 import { parseMd, mdToPlain, type MdBlock } from './ui-md-lite.ts'
 import { mdToVNodes } from './ui-md-blocks.ts'
 export default defineComponent({

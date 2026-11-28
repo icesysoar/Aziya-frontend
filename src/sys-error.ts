@@ -1,5 +1,5 @@
 /**
- * lib/sys-error.ts — 「把一个 catch 到的东西说成 { code, message }」只有一份（）
+ * lib/sys-error.ts — 「把一个 catch 到的东西说成 { code, message }」只有一份
  * ============================================================================
  * 盘上实测三份逐字相同（mock/atomic-write.ts、mock/task-board-store.ts、mock/task-store.ts）。
  * 这一格是写盘失败时**对用户说的那句话**的来源：`EPERM`（那份文件被别的进程握着）与

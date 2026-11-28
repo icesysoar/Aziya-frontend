@@ -19,18 +19,15 @@
  */
 
 import { getNodeDef, portZoneOf } from './node-registry.ts';
-// nodes-52: UI 复合体节点常量迁 src/shared/ui-node-types.ts (ui-node-defs.ts 已退役)
 import { hasAppShell, APPSHELL_TYPE } from './ui-node-types.ts';
-// N2.1: 使用状态读能力包 usage.block (板块节点一次注册三处消费)
+// 使用状态读能力包 usage.block (板块节点一次注册三处消费)
 import { getNodeCapability } from './node-capability.ts';
 // usage.block 的对话板块判据收在 chat 包内（README §2b：宿主不写节点类型名）。
 import { isChatInputBlock, isChatTerminalBlock } from '../node-packages/chat/core/chat-node-lookup.ts';
-// nodes-31 V1b-3d: hasBoardNodes 改判接口连线 (与连通性判定同源, 不另起一套)
-// nodes-46: 判定收敛到 renderableBoardIds —— 已连通 ∪ 声明 usage.layout.standalone 的配置型板块
-// nodes-66 V2: 模块由 board-layout.ts 收敛为 board-connectivity.ts (几何/栅格一族已退役)
+// b-3d: hasBoardNodes 改判接口连线 (与连通性判定同源, 不另起一套)
+// 判定收敛到 renderableBoardIds —— 已连通 ∪ 声明 usage.layout.standalone 的配置型板块
 import { renderableBoardIds } from './node-board-connectivity.ts';
 
-// ─── 共享类型 (JS→TS 移植: 动态 node/edge/block 结构, 沿用宽松 any) ────────
 type AnyNode = { id: string; type?: string; data?: Record<string, any>; [k: string]: any };
 type AnyEdge = { source: string; target: string; [k: string]: any };
 type ResultMap = Map<string, any>;
@@ -44,7 +41,7 @@ interface PageBlock {
   value?: unknown;
   outputs?: Record<string, any>;
   widgetValues?: Record<string, any>;
-  // nodes-31 V1b-3c: 板块数据端口输入值 (端口已接口接入才吊出, `{port: value}`);
+  // b-3c: 板块数据端口输入值 (端口已接口接入才吊出, `{port: value}`);
   // 渲染器消费时优先端口输入, 未接通回落 widget/default (接口级, 无端口连线则该板块该项不生效)。
   portInputs?: Record<string, string>;
   meta: Record<string, any>;
@@ -61,7 +58,7 @@ const EMPTY_META = (): Record<string, any> => ({});
 // ─── I2: 区块默认几何 / 布局 ────────────────────────────────────────────
 
 // 各区块类型默认高度 (px), 用于自动排布。
-// N2.6/nodes-25: 板块/面板节点高度不再硬编码于此 —— 由能力包 usage.layout.height 声明,
+// 6/nodes-25: 板块/面板节点高度不再硬编码于此 —— 由能力包 usage.layout.height 声明,
 // autoLayout 从 block.capability 动态读取 (删任何节点文件夹零残留)。
 const DEFAULT_BLOCK_HEIGHT: Record<string, number> = {
   'app-shell': 600,
@@ -116,7 +113,7 @@ function applyLayout(blocks: PageBlock[], opts: AnyOpts = {}): PageBlock[] {
       }
     }
   }
-  // L1: 若指定布局模板, 在自定义布局之上再做模板化几何重排
+  // 若指定布局模板, 在自定义布局之上再做模板化几何重排
   if (opts.layoutTemplate) applyLayoutTemplate(blocks, opts.layoutTemplate);
   return blocks;
 }
@@ -174,7 +171,7 @@ function mergeWidgetDefaults(wv: Record<string, any> | undefined, cap: any): Rec
 
 // ─── 区块类型映射: 节点类型 → 区块类型 ──────────────────────────────────
 // ⚠️ 只服务**没有能力包**的历史定义: 有包的节点区块类型读 cap.usage.block (唯一真相源),
-//    所以入包节点不得再往这张表里加类型名 (自包含化门禁会拦)。
+// 所以入包节点不得再往这张表里加类型名 (自包含化门禁会拦)。
 const NODE_TO_BLOCK: Record<string, string> = {
   'Display':     'display',
   'display':     'display',
@@ -182,10 +179,10 @@ const NODE_TO_BLOCK: Record<string, string> = {
   'Merge':       'merge',
   'ForEach':     'foreach',
   'Switch':      'switch',
-  // 2026-09-24 旧文档兼容退役: 参数/数据源/Python/提交回测 + UI 复合体九件套 (AppShell/Sidebar/
+  // 旧文档兼容退役: 参数/数据源/Python/提交回测 + UI 复合体九件套 (AppShell/Sidebar/
   // NavItem/ChatWindow/MessageStream/Composer/InputBox/SendButton/AttachmentButton) 的区块映射
   // 随其执行器一并删去 —— 这些类型在 aziya 无节点包、无 /object_info 定义，只有导入旧文档才可能出现。
-  // nodes-52: UI 复合体节点 (nodes/<slug>/node.json) → 使用态区块 = 节点类型本身,
+  // UI 复合体节点 (nodes/<slug>/node.json) → 使用态区块 = 节点类型本身,
   // 由各包 index.ts 注册的同名渲染器 (Board.vue) 承接, 不再落 CapabilityJsonFallback 兜底。
   'OverlayPanel':      'OverlayPanel',
 };
@@ -198,20 +195,20 @@ function firstOutput(outputs: Record<string, any> | null | undefined): any {
   return vals[0];
 }
 
-// Z3.4: 补齐区块 zone (缺省 main), 保证序列化/分区渲染有稳定字段
+// 补齐区块 zone (缺省 main), 保证序列化/分区渲染有稳定字段
 function finalizeZones(blocks: PageBlock[]): PageBlock[] {
   for (const b of blocks) if (!b.zone) b.zone = 'main';
   return blocks;
 }
 
-// L2: 计算区块数据源 (首个非空输出端口)
+// 计算区块数据源 (首个非空输出端口)
 function dataSourceFor(nodeId: string, outputs: Record<string, any> | null | undefined): { nodeId: string; port: string } {
   if (!outputs || typeof outputs !== 'object') return { nodeId, port: '' };
   const entry = Object.entries(outputs).find(([, v]) => v !== undefined && v !== null);
   return { nodeId, port: entry ? entry[0] : '' };
 }
 
-// L3: 计算区块交互事件绑定 (输入框/按钮 → 触发节点重跑)
+// 计算区块交互事件绑定 (输入框/按钮 → 触发节点重跑)
 // 自包含化: 有包的节点经 usage.events 自声明 (见 node-packages/user-input);
 // 下面的类型名字面量只服务**没有能力包**的历史定义, 不再覆盖已入包的节点。
 function eventsFor(nodeType: string, nodeId: string, wv: Record<string, any>): Record<string, any> | undefined {
@@ -228,14 +225,14 @@ function eventsFor(nodeType: string, nodeId: string, wv: Record<string, any>): R
   return undefined;
 }
 
-// nodes-31 V1b-3c: handle id 约定 "type:端口名:端口类型" (取名段 = index 1), 与 board-layout 一致。
+// b-3c: handle id 约定 "type:端口名:端口类型" (取名段 = index 1), 与 board-layout 一致。
 function handlePortName(handle: unknown): string {
   if (!handle || typeof handle !== 'string') return '';
   const parts = handle.split(':');
   return parts.length >= 2 ? parts[1] : '';
 }
 
-// nodes-31 V1b-3c: 解析板块某数据端口 (ports.input 派生) 的上游源节点输出值。
+// b-3c: 解析板块某数据端口 (ports.input 派生) 的上游源节点输出值。
 // 规则: 存在一条边 target===nodeId 且 targetHandle 端口名===port → 取其源节点执行结果里第一个非空串值。
 // 接口级: 无该端口连线 → 返回 '' (未接通则该板块该项不生效, 消费方回落 widget/default)。
 function resolvePortInputValue(
@@ -261,8 +258,8 @@ function resolvePortInputValue(
   return '';
 }
 
-// nodes-02: 输入栏板块解析「发送目标」逻辑节点 (能力包 chat.role === 'input')。
-// nodes-31 V1b-3d 收敛: 只认与输入栏节点**有接口连线**的锚点节点; 无连边 → 返回 ''
+// 输入栏板块解析「发送目标」逻辑节点 (能力包 chat.role === 'input')。
+// b-3d 收敛: 只认与输入栏节点**有接口连线**的锚点节点; 无连边 → 返回 ''
 // (发送目标为空 = 输入栏不生效)。删掉旧兜底「退回图中第一个用户输入 / 返回自身」。
 export function resolveSendTarget(nodeId: string, nodes: AnyNode[] | null | undefined, edges: AnyEdge[] | null | undefined): string {
   const linked = new Set<string>();
@@ -276,7 +273,7 @@ export function resolveSendTarget(nodeId: string, nodes: AnyNode[] | null | unde
   return '';
 }
 
-// nodes-31 V1b-3d: 与对话栏**图可达**的节点集 —— 存在一条边路径即可 (经中间节点中转也算,
+// b-3d: 与对话栏**图可达**的节点集 —— 存在一条边路径即可 (经中间节点中转也算,
 // 如默认链路 用户输入→chat-input→LLM→对话栏), 杜绝无连线时全量收集 (有接口口径)。
 function reachableSet(fromId: string, edges: AnyEdge[] | null | undefined): Set<string> {
   const reached = new Set([fromId]);
@@ -300,13 +297,13 @@ function reachableSet(fromId: string, edges: AnyEdge[] | null | undefined): Set<
   }
   return reached;
 }
-// nodes-02: 对话栏板块聚合消息流 (nodes-02-3)。
+// 对话栏板块聚合消息流 (nodes-02-3)。
 // 自包含化: 本函数只剩**通用驱动** —— 谁参与聚合、出什么气泡、什么算「模型已回复」
 // 全部来自各节点能力包的 chat 段 (见 node-packages/{user-input,llm-call,chat-output})。
 // 保留的三条宿主级规则 (与节点无关, 是聚合口径):
-//   1. 图可达优先 (nodes-31 V1b-3d): 只收与对话栏有边路径的节点;
-//   2. 孤儿兜底门禁 (ui-47): 主链已产出模型回复时**不**收不可达节点, 防串扰;
-//   3. 时序 = 执行结果顺序 (results 插入序)。
+// 1. 图可达优先 (nodes-31 V1b-3d): 只收与对话栏有边路径的节点;
+// 2. 孤儿兜底门禁 (ui-47): 主链已产出模型回复时**不**收不可达节点, 防串扰;
+// 3. 时序 = 执行结果顺序 (results 插入序)。
 export function collectBoardMessages(dialogNodeId: string, nodes: any, results: ResultMap | null | undefined, edges: AnyEdge[] | null | undefined): any[] {
   const linked = reachableSet(dialogNodeId, edges);
   const outputsOf = (n: any) => results?.get(n.id) || {};
@@ -354,14 +351,14 @@ export function collectBoardMessages(dialogNodeId: string, nodes: any, results: 
   return messages;
 }
 
-// nodes-02: 判断节点图是否为「板块/面板节点」流程 (4 板块 + N2.6 面板节点)
-// nodes-31 V1b-3d 收敛「没连线也能跑」: 不再仅凭「类型存在性」判板块流程——
-//   - 面板节点 (简介/技能面板/记忆面板/自动化配置): 无数据端口、不需连线, 是静态配置面板, 始终走节点图派生;
-//   - 板块节点: 须**至少一个**板块「可渲染」(renderableBoardIds: 数据端口被接口接入, 或声明
-//     usage.layout.standalone 的配置型板块如左右栏; nodes-46 与 AppShellView 同源, 不另起一套),
-//     仅类型存在且既无连线也未声明 standalone 的图不再误判为板块流程。
+// 判断节点图是否为「板块/面板节点」流程 (4 板块 + N2.6 面板节点)
+// b-3d 收敛「没连线也能跑」: 不再仅凭「类型存在性」判板块流程——
+// - 面板节点 (简介/技能面板/记忆面板/自动化配置): 无数据端口、不需连线, 是静态配置面板, 始终走节点图派生;
+// - 板块节点: 须**至少一个**板块「可渲染」(renderableBoardIds: 数据端口被接口接入, 或声明
+// usage.layout.standalone 的配置型板块如左右栏; nodes-46 与 AppShellView 同源, 不另起一套),
+// 仅类型存在且既无连线也未声明 standalone 的图不再误判为板块流程。
 import { getPanelNodeTypes } from './node-capability.ts';
-// 2026-09-18 (nodes-66 实战): 能力包派生已惰性化 (rollup 环内 TDZ 规避), PANEL_SET 随之惰性
+// 能力包派生已惰性化 (rollup 环内 TDZ 规避), PANEL_SET 随之惰性
 let _panelSet: Set<string> | null = null;
 function panelSet(): Set<string> {
   if (!_panelSet) _panelSet = new Set(getPanelNodeTypes());
@@ -376,7 +373,7 @@ export function hasBoardNodes(nodes: any, edges?: AnyEdge[] | null | undefined):
   return renderableBoardIds(nodes, edges || []).size > 0;
 }
 
-// nodes-02: 构建板块节点区块 (无执行器 → 遍历 nodes 建块; 逻辑节点数据聚合进板块)
+// 构建板块节点区块 (无执行器 → 遍历 nodes 建块; 逻辑节点数据聚合进板块)
 function buildBoardBlocks(nodes: AnyNode[], results: ResultMap | null | undefined, opts: AnyOpts = {}): PageBlock[] {
   const blocks: PageBlock[] = [];
   for (const node of nodes) {
@@ -384,9 +381,9 @@ function buildBoardBlocks(nodes: AnyNode[], results: ResultMap | null | undefine
     const cap = getNodeCapability(nodeType);
     if (!cap) continue;
     const def: any = getNodeDef(nodeType);
-    // nodes-50 V2: widgetValues 合并 capability.data.defaults（sidebar-right 开关默认 true, 空 widgetValues 时兜底）
+    // widgetValues 合并 capability.data.defaults（sidebar-right 开关默认 true, 空 widgetValues 时兜底）
     const wv = mergeWidgetDefaults(node.data?.widgetValues, cap);
-    // nodes-42: 从执行结果 map 取本节点 outputs (原硬编码 {} 导致所有 block 拿不到数据)
+    // 从执行结果 map 取本节点 outputs (原硬编码 {} 导致所有 block 拿不到数据)
     const nodeResults = results instanceof Map ? results.get(node.id) : undefined;
     const usageBlock = (cap.usage && cap.usage.block) || nodeType;
     const canvasPorts = (cap.canvas && cap.canvas.ports) || {};
@@ -403,15 +400,15 @@ function buildBoardBlocks(nodes: AnyNode[], results: ResultMap | null | undefine
       widgetValues: wv,
       meta: EMPTY_META(),
       capability: cap,
-      // nodes-44: node.data.zone override 优先 (PageLayoutEditor 改 zone 写回 node.data.zone)
-      // ui-56: 端口 zone 回归画布几何语义(顶进底出), 使用态布局区域优先取 usage.layout.zone 声明,
-      //        输出端口 zone 仅作旧数据兜底 —— 两语义解耦, sidebar 布局不受端口迁移影响。
+      // node.data.zone override 优先 (PageLayoutEditor 改 zone 写回 node.data.zone)
+      // 端口 zone 回归画布几何语义(顶进底出), 使用态布局区域优先取 usage.layout.zone 声明,
+      // 输出端口 zone 仅作旧数据兜底 —— 两语义解耦, sidebar 布局不受端口迁移影响。
       zone: node.data?.zone || (cap.usage?.layout as any)?.zone || (outList[outPort] || {}).zone || 'main',
       dataSource: { nodeId: node.id, port: outPort },
       style: node.data?.style || null,
       icon: node.data?.style?.icon || wv.icon || cap.canvas?.icon || null,
     };
-    // nodes-31 V1b-3c: 板块数据端口输入吊出 (端口已接口接入 → 消费端口值; 未接通不吊出, 渲染器回落 widget)。
+    // b-3c: 板块数据端口输入吊出 (端口已接口接入 → 消费端口值; 未接通不吊出, 渲染器回落 widget)。
     const inputPortList = (canvasPorts.input || {}) as Record<string, { type?: string; zone?: string }>;
     for (const portName of Object.keys(inputPortList)) {
       const v = resolvePortInputValue(node.id, portName, nodes, results, opts.edges || []);
@@ -641,11 +638,11 @@ export function buildPageBlocks(nodes: any, results: ResultMap, opts: AnyOpts = 
 
     const nodeType: string = node.data?.nodeType || node.type || 'Unknown';
     const def: any = getNodeDef(nodeType);
-    // N2.1: 能力包节点 → 使用状态区块类型读 cap.usage.block, 并挂 capability 供应用/使用渲染读取
+    // 能力包节点 → 使用状态区块类型读 cap.usage.block, 并挂 capability 供应用/使用渲染读取
     const capability = getNodeCapability(nodeType);
     const blockType: string = (capability && capability.usage && capability.usage.block) || NODE_TO_BLOCK[nodeType] || 'generic';
     const title = node.data?.label || def?.display_name || nodeType;
-    // nodes-50 V2: 通用模式也合并 capability.data.defaults
+    // 通用模式也合并 capability.data.defaults
     const wv: Record<string, any> = mergeWidgetDefaults(node.data?.widgetValues, capability);
 
     const block: PageBlock = {
@@ -658,15 +655,15 @@ export function buildPageBlocks(nodes: any, results: ResultMap, opts: AnyOpts = 
       outputs,
       widgetValues: wv,
       meta: EMPTY_META(),
-      // N2.1: 挂能力包引用 (应用状态读 cap.app / 使用状态读 cap.usage), 无则 null
+      // 挂能力包引用 (应用状态读 cap.app / 使用状态读 cap.usage), 无则 null
       capability: capability || null,
-      // Z3.4: 区块所属区域 (继承来源节点输出端口 zone, 缺省 main)
+      // 区块所属区域 (继承来源节点输出端口 zone, 缺省 main)
       zone: portZoneOf(def, Object.keys(outputs)[0], 'source') || 'main',
-      // L2: 区块数据源绑定 (来源节点 + 输出端口), 重跑后据此刷新
+      // 区块数据源绑定 (来源节点 + 输出端口), 重跑后据此刷新
       dataSource: dataSourceFor(nodeId, outputs),
-      // L3: 交互事件绑定 (按钮/输入 → 触发节点重跑)
+      // 交互事件绑定 (按钮/输入 → 触发节点重跑)
       events: eventsFor(nodeType, nodeId, wv),
-      // Z6.2: 节点外观 (颜色/图标/标题/尺寸) 继承到区块
+      // 节点外观 (颜色/图标/标题/尺寸) 继承到区块
       style: node.data?.style || null,
       icon: node.data?.style?.icon || wv.icon || def?.icon || null,
     };
@@ -758,7 +755,7 @@ export function buildPageBlocks(nodes: any, results: ResultMap, opts: AnyOpts = 
       meta: {},
       zone: 'overlay',
       events: eventsFor(nodeType, node.id, wv),
-      // Z6.2: 外观继承
+      // 外观继承
       style: node.data?.style || null,
       icon: node.data?.style?.icon || wv.icon || null,
     });

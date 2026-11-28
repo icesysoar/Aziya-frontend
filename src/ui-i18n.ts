@@ -1,5 +1,4 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 // i18n.ts — i18n 装配口（installI18n/t/setLocale/useI18n 单点）
 /**
  * i18n/index.js — 轻量 i18n 框架 (PF1)

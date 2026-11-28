@@ -28,18 +28,16 @@ if (args.length === 0) {
   args.push('.') // 默认启动本项目（package.json -> main 字段）
 }
 
-// 2026-09-30：Windows 下 Chromium 沙箱初始化与第三方沙箱/安全服务冲突（实测本机
+// Windows 下 Chromium 沙箱初始化与第三方沙箱/安全服务冲突（实测本机
 // `codex-windows-sandbox-ser` 服务运行期间，electron 秒退：exit -2147483645 =
 // 0x80000003 STATUS_BREAKPOINT，无任何输出、无 WER 事件；9-28 的 --disable-gpu-sandbox
 // 修复已不覆盖）。二分定位：`--disable-gpu` 不救、`--no-sandbox` 救活。必须在命令行层
 // 追加（broker 初始化之前），写进 main.ts 的 appendSwitch 太晚。
-//
-// 2026-10-04（配套）改条件化：旧形状 win32 一律 --no-sandbox = 无冲突环境也在
+// 改条件化：旧形状 win32 一律 --no-sandbox = 无冲突环境也在
 // 白白放弃沙盒。同日烟测实证沙盒全开可正常启动 ⇒ 改为「检测到冲突才降级」。
 // 判定与检测实现住 sandbox-policy.ts（判据只此一处）；手工出口 = AZIYA_NO_SANDBOX=1。
 if (process.platform === 'win32') {
   const conflictRunning = detectSandboxConflict()
-  // 本机（2026-10-14 实测）没有冲突服务、但内核隔离 / VBS 在跑 —— 只看服务名这一维会漏判，
   // 于是每次开机都要先崩一次（STATUS_BREAKPOINT）再走下面那条自愈重试：白付一次秒退 + 一句红字。
   const kernelIso = detectKernelIsolation()
   if (kernelIso === null) {
@@ -77,7 +75,7 @@ function spawnElectron() {
       process.exit(1)
       return
     }
-    // 2026-10-06：沙盒初始化崩溃（STATUS_BREAKPOINT = 0x80000003 = -2147483645，
+    // 沙盒初始化崩溃（STATUS_BREAKPOINT = 0x80000003 = -2147483645，
     // 无输出、秒退）在本机（VBS/内核隔离等）复现，而 detectSandboxConflict 只查
     // codex 服务名会漏判。改为「崩了自动带 --no-sandbox 重试一次」——自愈且不牺牲
     // 无冲突环境的安全默认。已降级仍崩说明不是沙盒问题，不再重试。

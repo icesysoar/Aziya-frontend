@@ -18,7 +18,7 @@ type ExecFileFn = (file: string, args: readonly string[], options?: Record<strin
 let execFileImpl: ExecFileFn | null = null
 // ⚠ 连"试一下"都不许在浏览器侧发生：vite 会把 `node:child_process` 换成一个**取属性就抛**的桩模块
 // （`__vite-browser-external`），那个抛即便被下面的 catch 吃掉，也照样会被页面的错误遮罩当成未捕获错误报出来
-//（实测遮罩写的是 `Cannot access "node:child_process.execFileSync" in client code`）。
+// （实测遮罩写的是 `Cannot access "node:child_process.execFileSync" in client code`）。
 // 所以先用 `typeof process` 把自己挡在 Node 侧：浏览器里连那个 import 都不发起。
 if (typeof process !== 'undefined' && process.versions?.node) {
   void import('node:child_process')

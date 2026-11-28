@@ -410,7 +410,6 @@ export default {
       empty: 'No activity yet',
       search: 'Search',
     },
-    // Delivered files card (2026-11-13, aligned with DSH ui-deliverables): only files declared via present
     presented: {
       ariaLabel: 'Files delivered in this turn',
       title: 'Delivered files',
@@ -502,7 +501,7 @@ export default {
 
       openAgent: 'Open sub-agent',
     },
-    // : single home of governance wording — admission feedback / seven stages / reason codes
+    // single home of governance wording — admission feedback / seven stages / reason codes
     // (TS code and boards carry stable codes only, never prose)
     governance: {
       admissionBlocked: 'Admission blocked: {reason}',
@@ -595,7 +594,6 @@ export default {
     commandStopped: 'Terminal command interrupted',
     commandDescription: 'Command description',
     genericToolCall: 'Tool call',
-    // 审批痕那五句（与 zh-CN 同键；原先写死在 tool-view.ts 的中文）
     approvalWaiting: 'Waiting for your approval',
     approvalWaitingLeft: 'Waiting for your approval · {left} left',
     approvalAllowedOnce: 'You allowed this once',

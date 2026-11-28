@@ -64,7 +64,6 @@ export async function loadShellBrowserExtensions(): Promise<string[]> {
   return loaded
 }
 
-// ─── B 案：扩展管理页的三个 IPC 后端（2026-10-16 用户裁定）────────────────
 // 停用清单落隐私根 disabled.json（一行一个目录名）——装载时跳过、开关切换即读写它。
 
 function disabledFile(): string {

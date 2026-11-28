@@ -1,5 +1,5 @@
 /**
- * shell-tools.ts — shell 执行工具：bash（）
+ * shell-tools.ts — shell 执行工具：bash
  * ============================================================================
  * 对齐 deepseek-harness tool-bash 的**可观测语义**（自写实现）：
  *   - 输出末附状态标记：`[exit code: N]` / `[timed out after Nms]` / `[killed by signal: X]`
@@ -13,7 +13,7 @@
  */
 
 import type { AgentTool, ToolExecutionContext } from '../node-packages/tool/core/tool-registry.ts'
-// platform-08-1 V8: 后台任务注册表（对齐 dsh jobs 三件套 —— job_list/job_output/job_kill）
+// 后台任务注册表（对齐 dsh jobs 三件套 —— job_list/job_output/job_kill）
 import { jobAppend, jobMark, jobRegister } from '../node-packages/task/core/task-jobs-registry.ts'
 import { killProcessTree } from './core-kill-tree.ts'
 import { utf8Tail } from './core-utf8-tail.ts'
@@ -112,7 +112,7 @@ export const bashTool: AgentTool = {
       if (code !== 'ENOENT') console.warn('[shell] 读开发环境选择失败，按「跟随系统」处理:', code || (e as Error)?.message || e)
     }
 
-    // platform-08-1 V8: run_in_background —— spawn 后不等待，立即返回 job_id。
+    // run_in_background —— spawn 后不等待，立即返回 job_id。
     // 输出实时写入 jobs-registry（保尾 64KB），模型用 job_output 轮询 / job_kill 终止（对齐 dsh）。
     if (args.run_in_background === true || args.run_in_background === 'true') {
       const job = jobRegister({

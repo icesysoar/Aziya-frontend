@@ -30,7 +30,6 @@ const emit = defineEmits<{
   (e: 'disconnect', handleId: string, portName: string): void
 }>()
 
-// 皮肤与右键那一层同源：模块装载就幂等注入（没有它 = 菜单裸奔，本仓 2026-09-15 实测过）
 ensureMenuStyle()
 
 const openFamily = ref<FamilySlot | null>(null)

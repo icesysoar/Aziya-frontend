@@ -80,7 +80,6 @@ function paintMeta(): void {
   const pos = stepTotal ? `第 ${Math.min(stepDone + 1, stepTotal)} / ${stepTotal} 步 · ` : ''
   meta.textContent = `${pos}已用 ${secs}s${stepFacts ? ` · ${stepFacts}` : ''}`
   // 给 index.html 那道启动门看的**活性读数**：只要步号在往前走，应用就是「慢但在动」，
-  // 不许烧自动重试的额度（2026-10-29 实测：dev 冷启动装 146 只能力包要 40s+，门在
   // readyState 已 complete 之后把这段进展判成"没渲染出来"，连烧三次 → 永远起不来）。
   // 刻意用不被 min() 截断的 `stepDone + 1`：截断后最后一步会永远相同，门就再也读不到进展。
   el.setAttribute('data-boot-step', String(stepDone + 1))

@@ -1,5 +1,4 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 /**
  * node-package-registry.ts — 节点注册表热插拔封装（QB1）：registerPackage/unregisterPackage/getNodeDef/
  * getNodeExecutor/listPackages/hasNodeType。additive 兼容壳，不侵入 node-registry 的模块级状态。

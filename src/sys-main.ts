@@ -74,8 +74,8 @@ import './core-04-titlebar-drag.css'
 import './core-05-app-layout.css'
 import './core-11-scrollbar.css'
 // 2) 节点编辑器样式（ComfyUI 暗色）：先于 J1，避免覆盖原型 token
-//    （原壳 src/node-editor/alpha-design-tokens.css —— 大调整时与 styles/ 同名件撞车被挤掉，
-//     改名 alpha-editor-shell.css 归位：作用域 .node-editor-shell 的编辑器皮肤层）
+// （原壳 src/node-editor/alpha-design-tokens.css —— 大调整时与 styles/ 同名件撞车被挤掉，
+// 改名 alpha-editor-shell.css 归位：作用域 .node-editor-shell 的编辑器皮肤层）
 import './node-alpha-editor-shell.css'
 import './node-alpha-theme.css'
 import './node-alpha-styles.css'
@@ -83,18 +83,17 @@ import './node-alpha-node-layout-fix.css'
 // 展开态节点 Houdini「板」形制：素板底色 / 单一表面 / 内距收紧 / 选中描边 / 悬停提缘。
 // 仅作用 .alpha-node--data:not(.compact):not(.collapsed)，与 layout-fix 管理的收起瓦片
 // 选择器互不重叠（R12 结构锁不动），token 已计入 R13/R16 扫描，装载不改变读数。
-// 此前漏配 main.ts 装载序列，Houdini 展开板标准落空（token-coverage 点名“不在 main.ts 序列”）。
 import './node-houdini-node-skin.css'
 // 注册表里 search 型的本体形状（配套 `src/ui/controls/searchbar.ts`；单开一份的理由写在那文件头注）
 import '../node-packages/tool/core/tool-search-skin.css'
-// nodes-66 PM 十次迭代 Part 1: 统一节点内容组件（NodeContent）外观 —— 节点态画布节点与
+// PM 十次迭代 Part 1: 统一节点内容组件（NodeContent）外观 —— 节点态画布节点与
 // 应用态 dockview 面板渲染同一个组件，样式必须同源（函数式组件无 SFC scoped，故为全局类）
 import './node-content.css'
-// : 节点控件皮肤唯一真相源（文本/数值/多行/颜色/文件/下拉/开关/滑块）
+// 节点控件皮肤唯一真相源（文本/数值/多行/颜色/文件/下拉/开关/滑块）
 // 必须排在 layout-fix 与 node-content 之后 —— 那两份里的控件皮肤段本轮整块退役，
 // 万一将来有人再往里抄一份，装载顺序保证这一份是最终赢家。
 import './node-alpha-node-widget-skin.css'
-// : 应用态板块外壳皮肤唯一真相源（head/pill/row/foot/empty/控件）。
+// 应用态板块外壳皮肤唯一真相源（head/pill/row/foot/empty/控件）。
 // 与上一行同一族理由：只按共用类名命中、不带宿主作用域前缀 —— 带前缀就是
 // 「画布上有皮肤、dock 面板里没有」那类分裂的成因。类名彼此不重叠，故装载顺序
 // 不决定胜负；排在这里只为「两份共用皮肤在同一处」，别再有人往板块里抄第三份。
@@ -102,17 +101,17 @@ import './node-cap-board-skin.css'
 import './ui-right-side-panel.css'
 import './node-alpha-settings.css'
 // 3) J1: 原型暗色设计 token (唯一真相源, 全局 :root 级) —— 放在最后, 成为 :root 最终赢家,
-//    覆盖 Hana 浅色 token 与 ComfyUI 默认值, 统一全站暗色基线 (修复"有的黑有的白")
+// 覆盖 Hana 浅色 token 与 ComfyUI 默认值, 统一全站暗色基线 (修复"有的黑有的白")
 import './node-alpha-design-tokens.css'
-// -12 (S12): 聊天消息 Markdown 排版唯一真相源（单聊/群聊共用 .cap-chat-dialog__md 契约类）
+// 聊天消息 Markdown 排版唯一真相源（单聊/群聊共用 .cap-chat-dialog__md 契约类）
 import '../node-packages/chat/core/chat-markdown.css'
 // vue-flow 样式
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
 // 页面模式渲染样式
-// W2.3: page-renderer.css 已下沉到 PageModeView.vue 内（随异步视图按需加载），
-//       此处不再全局同步引入，减少首屏 CSS。
-//       ⚠️ right-side-panel.css 保留在全局：右侧属性面板属编辑器首屏所需，下沉会导致首屏样式缺失。
+// page-renderer.css 已下沉到 PageModeView.vue 内（随异步视图按需加载），
+// 此处不再全局同步引入，减少首屏 CSS。
+// ⚠️ right-side-panel.css 保留在全局：右侧属性面板属编辑器首屏所需，下沉会导致首屏样式缺失。
 
 // 应用根样式 (最后加载, 覆盖前面的)
 import './ui-styles.css'
@@ -122,9 +121,8 @@ import { applySavedTheme } from './core-settings-core.ts'
 import { startThemeSync } from './ui-theme.ts'
 applySavedTheme()
 
-// platform-02-11: 执行日志面板注册为画布 overlay 节点 (模块加载即注册, registerUiBlock 可先于 loadNodeDefs 挂起)
+// 执行日志面板注册为画布 overlay 节点 (模块加载即注册, registerUiBlock 可先于 loadNodeDefs 挂起)
 import './ui-log-ui-block.ts'
-// nodes-66 (2026-09-18): 能力包显式早期装载触发点**不放 main.ts**。背景: 能力包装载已惰性化
 // (node-capability TDZ 规避, platform-07 原语同款)，触发点寄居 log-ui-block.ts (同属 app-core,
 // 经既有 main.ts→app-core 边加载, 不新增跨 chunk 边)。⚠️ 另有仓库级独立问题待立案: 构建
 // 非确定性地复制 pinia 模块 (vendor-vue 偶发两份 defineStore → activePinia undefined 主视图崩),
@@ -148,7 +146,7 @@ import { nodeRegistry } from './node-package-registry.ts'
 // 启动自检那行读数落进「日志窗」（跨窗广播 + 主进程存档：晚开的日志窗也读得到）
 // enableLogFileSink：界面日志同时批量落盘（<私有根>/logs/ui-YYYY-MM-DD.log），外部可 tail
 import { addExecutionLog, enableLogFileSink } from './core-execution-status.ts'
-// ：租约结束后的回合收口驱动（在跑的卡转 stopped，不留「执行中 · 计时在涨」）
+// 租约结束后的回合收口驱动（在跑的卡转 stopped，不留「执行中 · 计时在涨」）
 import { startTakeoverCloseout } from '../node-packages/takeover/core/takeover-closeout.ts'
 import { resolvePackageId } from './node-graph.ts'
 import { pruneDisabled } from './sys-package-enablement.ts'
@@ -160,7 +158,7 @@ import { isExternalPackagesMode, loadExternalPackages } from './node-package-hos
 import { registerShellPackage, unregisterAllShellPackages } from './shell-package-runtime.ts'
 import { installShellAutomationApi } from './shell-automation-runtime.ts'
 import { startShellAutomationRendererBridge } from './shell-automation-bridge.ts'
-// 盘上那张包表交进池子（）：这一格是**唯一**一条把盘表交给消费口的路
+// 盘上那张包表交进池子：这一格是**唯一**一条把盘表交给消费口的路
 import { adoptDiskPackages, registerAllPackages } from '../node-packages/index.ts'
 import { isLightBootEntry } from './sys-boot-entry.ts'
 import { registerComfyPortTypes } from '../node-packages/comfy/core/comfy-comfyui-port-types.ts'
@@ -176,7 +174,6 @@ const LIGHT_BOOT_STEPS = 3
 const lightBoot = isLightBootEntry(typeof location !== 'undefined' ? location.hash : '')
 void (async () => {
   // 启动屏：每报一次 = 上一步真的做完了；`facts` 里只放**已经量到**的真实条数
-  // （2026-10-21 用户：「上面显示的加载数据都是假的」—— 以前那 12/42/58/72/86/94 是按估的时长摊的）
   const bootTotal = lightBoot ? LIGHT_BOOT_STEPS : BOOT_STEPS
   const facts: string[] = []
   bootStage('读取本地设置…', 0, bootTotal)
@@ -189,7 +186,7 @@ void (async () => {
     launch(facts, bootTotal)
     return
   }
-  // : 版本历史 + 自定义模板水合同闸门（须在 mount 前，store setup 直读镜像后的 LS/内存）
+  // 版本历史 + 自定义模板水合同闸门（须在 mount 前，store setup 直读镜像后的 LS/内存）
   bootStage('装载工作流目录…', 1, bootTotal, facts.join(' · '))
   const wf = await hydrateWfCatalog()
   if (wf.templates) setCustomTemplates(wf.templates)
@@ -207,7 +204,7 @@ void (async () => {
   // 禁用集自愈（宪法 §1.4「删掉它 = 它的一切随之消失」）：包不在了，它的 id 不许继续
   // 躺在持久态里（实测 data/ui-state.json 存着 5 个 primitives:* 死 id）。
   // ⚠️ 必须在水合之后、且 define 已发生：更早剪会被水合回来的旧盘值覆盖（实测翻车过一次），
-  //    太晚剪则 resolvePackageId 还认不出任何包 ⇒ 先把装载器拉起来（幂等）。
+  // 太晚剪则 resolvePackageId 还认不出任何包 ⇒ 先把装载器拉起来（幂等）。
   bootStage('装载能力包…', 4, bootTotal, facts.join(' · '))
   // 节点包两条来源，二选一（第三步）：默认 bundled = 今天的老路径（编译期包表）；
   // external = 预览/装机包，去外置目录扫（空目录 ⇒ 一个都不装，屏上 0/0）。
@@ -222,7 +219,6 @@ void (async () => {
     const pkgOpts = { apiBase: pkgCfg.httpBase || '', token: pkgCfg.token || 'mock' }
     // import 回来的命名空间必须**交进包池**才算装上（交表 → 装配），两步一起走：
     // 只 import 不交表时日志写着「装了 6 只」而池子一枚没有，屏上那 138 全是编译期那张表贡献的
-    // （2026-10-21 端到端量到的正是这一格）。
     const rescan = async () => {
       unregisterAllShellPackages()
       const rep = await loadExternalPackages(pkgOpts)
@@ -261,13 +257,12 @@ void (async () => {
   }
   // registerAllPackages 的返回值 = 真的注册上的包数（启动屏那一格读它，不另数一遍）
   const registered = loadBoardCapabilities()
-  // 包档读数口子（2026-11-08 操作员验收要求：别再靠「electron . ⇒ 应该是 bundled」反推）。
   // 一行、字段名固定，全部是**这一进程此刻真的装出来的运行期值**：
-  //   packagesMode = bundled/external（读 node-package-host 的生效档）
-  //   packaged     = 壳登记的真装机态（主进程写进 AZIYA_PACKAGED 的那一枚）
-  //   caps         = 本渲染进程已注册的能力包（含节点包）总数
-  //   uin          = 「用户输入」执行器是否装载（引擎同一解析口径：registry || 内置表）
-  //   executors    = 关键执行器逐个点名（用户输入 / auto.md_write）
+  // packagesMode = bundled/external（读 node-package-host 的生效档）
+  // packaged     = 壳登记的真装机态（主进程写进 AZIYA_PACKAGED 的那一枚）
+  // caps         = 本渲染进程已注册的能力包（含节点包）总数
+  // uin          = 「用户输入」执行器是否装载（引擎同一解析口径：registry || 内置表）
+  // executors    = 关键执行器逐个点名（用户输入 / auto.md_write）
   // 缺陷单可直接搜 `[启动自检]` 或 `packagesMode=`，不要再搜 caps=283 这种一次性的诊断串。
   // 界面日志的文件那一路在这里打开：此后每条都批量落 <私有根>/logs/ui-YYYY-MM-DD.log（外部可 tail）。
   enableLogFileSink()
@@ -299,7 +294,7 @@ function launch(bootFacts: string[] = [], bootTotal: number = BOOT_STEPS): void 
    *  ① 接管收口驱动（在跑的卡转 stopped）—— 副窗没有在跑的卡
    *  ② 知识库板块串联的边总线（lib/kb-wire.ts）—— 副窗不画画布，没有边可路由
    *  ③ 技能注册表开机水合 —— 副窗不跑助手，技能清单对它没有意义
-   * 闸门读 `lib/boot-entry.ts` 的 `isLightBootEntry`（唯一出处，与渲染层同一张表）。
+   * 闸门读 `src/sys-boot-entry.ts` 的 `isLightBootEntry`（唯一出处，与渲染层同一张表）。
    */
   if (!lightBoot) {
     startTakeoverCloseout(pinia)
@@ -332,13 +327,12 @@ function launch(bootFacts: string[] = [], bootTotal: number = BOOT_STEPS): void 
       /* 兜底自身不得再抛 */
     }
   }
-  // PF1: 轻量 i18n 全局挂载 (不引 vue-i18n 外部包, 自实现 t() + setLocale)
+  // 轻量 i18n 全局挂载 (不引 vue-i18n 外部包, 自实现 t() + setLocale)
   installI18n(app)
   bootStage('启动界面…', bootTotal - 1, bootTotal, bootFacts.join(' · '))
   app.mount('#app')
   if (!lightBoot) startShellAutomationRendererBridge()
-  // nodes-66: 挂载完成标志 —— index.html 看门狗据此区分"启动失败"与"已启动但主视图渲染为空"。
-  // 注意：本标志此前从未被写入（旧看门狗只靠 #app-loading 是否仍在侥幸判定），
+  // 挂载完成标志 —— index.html 看门狗据此区分"启动失败"与"已启动但主视图渲染为空"。
   // 恢复面板的挂载后空白巡检必须以它为闸门，故在此显式置位。
   window.__APP_MOUNTED__ = true
   // 启动画面交棒（2026-10-18）：骨架住在 #app 之外，Vue 挂载不会把它擦掉，所以必须由这里收尾。
@@ -346,7 +340,7 @@ function launch(bootFacts: string[] = [], bootTotal: number = BOOT_STEPS): void 
   // finishBoot 自己会等最短可见时长到点再淡出（见 lib/boot-screen.ts ②），此处不另加延时。
   finishBoot(bootFacts.join(' · '))
 
-  // AA1.4 P18-B 兜底: 挂载完成后再次回放已存主题。nodes-66 起主题真相源 =
+  // 4 P18-B 兜底: 挂载完成后再次回放已存主题。nodes-66 起主题真相源 =
   // hana-theme (stores/theme.ts), applySavedTheme 与 themeStore 同源 (均经
   // applyThemeToDom 写 data-theme + 明暗类), 幂等; 此步杜绝挂载期组件 / 陈旧
   // 模块残留把 data-theme 覆盖掉(刷新后主题丢失)的可能。
@@ -357,6 +351,5 @@ function launch(bootFacts: string[] = [], bootTotal: number = BOOT_STEPS): void 
 
   // (数据本地化 Phase G): 技能注册表开机水合 —— 盘上 <私有根>/skills/ 为真相源，
   // 后端不可达时沿用 localStorage 离线缓存（hydrateSkills 自身吞错，不阻断启动）。
-  // ⚠ 副窗不跑助手 ⇒ 不水合（2026-11-12，与上面那三样同一个闸门）。
   if (!lightBoot) void hydrateSkills()
 }

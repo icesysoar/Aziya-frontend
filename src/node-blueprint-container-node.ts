@@ -39,8 +39,7 @@ import { portLeft } from './node-widget-renderers.ts';
 import { drivenInputIds, drivenOutputIds, buildShellRows, portFaceType, portSourceOf, portDisplayName } from './node-subgraph-interface.ts';
 import type { EdgeLike } from './node-subgraph-interface.ts';
 import { subgraphEnterDetail } from './node-subgraph-container.ts';
-// : 忽略态的判据共用引擎那一份（node-registry 三形态挂的就是这两个函数）。
-// 容器以前不挂 —— 引擎那一半一直是好的（applyBypass 按 data.bypass 摘节点并跨线，不看型号），
+// 忽略态的判据共用引擎那一份（node-registry 三形态挂的就是这两个函数）。
 // 于是真实形状是「按下去它真的不跑了，而屏上一点变化没有」⇒ 用户读成「蓝图忽略不了」。
 import { isNodeBypassed, isNodeMuted } from './node-bypass.ts';
 import type { ShellPort } from './node-subgraph-container.ts';
@@ -59,7 +58,7 @@ let warnedNoVueFlow = false;
 // 端口水平分布定位 —— **共用**编排壳那一份（本文件此前有一份 10%–90% 的旧算式，
 // 是 ui-57 重写 portLeft 时漏跟的第二实现：同一节点上两侧端口间距与别的节点不一样，
 // 而没有任何一处会说「这个容器的接口为什么排得不一样」）。
-// : 形状判据同样共用（port-shape.ts），容器不再自己决定圆还是胶囊。
+// 形状判据同样共用（port-shape.ts），容器不再自己决定圆还是胶囊。
 
 export default defineComponent({
   name: 'NodeBlueprintContainer',
@@ -69,7 +68,7 @@ export default defineComponent({
     const nodeRef = ref(null);
     const { sizeStyle } = useNodeResize(props, nodeRef);
 
-    // : 容器也要知道「这个接口接了几条线」—— 与编排壳同一力学：在渲染函数里读
+    // 容器也要知道「这个接口接了几条线」—— 与编排壳同一力学：在渲染函数里读
     // `flow.edges.value` 即注册依赖，接上/断开都会让这个节点重渲染。
     // 不在 vue-flow 上下文（单测直挂、页面模式）时退成「一条都没有」= 圆点，不抛。
     // 形状必须写出来：`(): [] => ...` 不写返回类型，TS 会把空数组字面量推成 never[]，
@@ -136,10 +135,10 @@ const ui = useUiStore();
     function onDoubleClick(e: MouseEvent) {
       e.stopPropagation();
       const bpName = props.data.blueprintName || props.data.label || '子图';
-      // : 蓝图引用也带内容了 —— 载图那一步由 blueprint-ref 把定义水合成一份**只在屏上**的
-      //   data.subgraph（落盘前剥回 blueprintId），所以这里不再需要第二条「去后端取定义」的路：
-      //   一条下钻路、一份内容形状，实例与引用只在"退出时写回哪里"这一步分开。
-      //   nodeId 必须带着：写回定义时要认得出是哪一颗引用发起的（同名蓝图可能有几页在用）。
+      // 蓝图引用也带内容了 —— 载图那一步由 blueprint-ref 把定义水合成一份**只在屏上**的
+      // data.subgraph（落盘前剥回 blueprintId），所以这里不再需要第二条「去后端取定义」的路：
+      // 一条下钻路、一份内容形状，实例与引用只在"退出时写回哪里"这一步分开。
+      // nodeId 必须带着：写回定义时要认得出是哪一颗引用发起的（同名蓝图可能有几页在用）。
       if (props.data.subgraph && typeof props.data.subgraph === 'object') {
         // 参数由契约层那一份给（subgraphEnterDetail）：右键那条路共读同一个构造，
         // 两处各拼一份 detail 迟早一份带 blueprintId 一份不带 —— 而带不带决定改动写回哪里。
@@ -159,20 +158,20 @@ const ui = useUiStore();
     }
 
     // 创建端口 Handle。位置有两种（甲之后）：
-    //  · 边那一列 —— 落在节点上/下边缘、按 `portLeft(index,total)` 水平分布（没接线的数据插座）；
-    //  · 行内 —— 同一颗 <Handle>，只是画在自己那一行里（CSS 把它钉在该行的上/下边缘）。
+    // · 边那一列 —— 落在节点上/下边缘、按 `portLeft(index,total)` 水平分布（没接线的数据插座）；
+    // · 行内 —— 同一颗 <Handle>，只是画在自己那一行里（CSS 把它钉在该行的上/下边缘）。
     // 两种**共用这一个创建函数**：id、颜色、扇出形状、悬浮说明的措辞都不许有第二份算法，
     // 那正是「界面上看到的点与它所属的那一格各说一套」的来源（用户实拍那两句）。
     // 设计稿 type-encoding.html: 端口颜色 = 节点类型色 (蓝图=#2d9089), 非数据类型色
     // id 参数: 实例容器传端口 id (供参数提升连线精确匹配); 蓝图容器传三段格式 (nodes-27:
-    //   旧两段 'type:TYPE' 与全仓 "type:名:TYPE" 约定不一致, vue-flow 找不到把手时
-    //   连线端点回退节点中心 —— 用户反馈「连线乱接穿节点中心」的容器侧根因)。
+    // 旧两段 'type:TYPE' 与全仓 "type:名:TYPE" 约定不一致, vue-flow 找不到把手时
+    // 连线端点回退节点中心 —— 用户反馈「连线乱接穿节点中心」的容器侧根因)。
     // collapseCenter: 折叠态视觉合并 (left 50%), 但仍逐端口渲染保留各自 id —— 边数据不失配。
-    //   （v29：收起态已随「跟普通节点一样」退役，collapseCenter 不再有 true 的调用点，
-    //   参数留着 —— createHandle 的形状契约不动。）
+    // （v29：收起态已随「跟普通节点一样」退役，collapseCenter 不再有 true 的调用点，
+    // 参数留着 —— createHandle 的形状契约不动。）
     function createHandle(type: 'target' | 'source', id: any, portName: string, portType: string, index: number, total: number, color: string, promoted: boolean, collapseCenter = false) {
       const handleId = id;
-      // : 形状判据共读 port-shape.ts（输出可扇出 ⇒ 可多连；容器输入没有基数声明 ⇒ 单连）。
+      // 形状判据共读 port-shape.ts（输出可扇出 ⇒ 可多连；容器输入没有基数声明 ⇒ 单连）。
       // 计数按「整串 handle id 相等」**或**「端口名解析相等」两种都认 —— 实例容器的把手 id 是
       // 端口 id 原值（不是三段格式），只按名字数会把它的线数成 0 条。
       const count = countHandleEdges(handleId, portName, type);
@@ -206,7 +205,7 @@ const ui = useUiStore();
           background: color,
           borderColor: color,
           ...attrs.style,
-          // ：位置只这一条 —— 顶/底边那一列按 `portLeft(index,total)` 均分，
+          // 位置只这一条 —— 顶/底边那一列按 `portLeft(index,total)` 均分，
           // 连没连上都不改（"点跟着行走"那一版把用户那句「位置不对」读反了，已被驳回，见上面那段）
           left: collapseCenter ? '50%' : portLeft(index, total),
         },
@@ -216,7 +215,7 @@ const ui = useUiStore();
 
     return () => {
       const locked = props.data.locked;
-      // : 「引用」与「实例」的判据不写在这里 —— 调 blueprint-ref 那一份（引擎、后端、
+      // 「引用」与「实例」的判据不写在这里 —— 调 blueprint-ref 那一份（引擎、后端、
       // 右键菜单三处问的是同一件事，两处各写一遍就是两份答案）。
       // 注意 hydrated 的引用**也**带 data.subgraph（那份只在屏上），所以不能再用
       // 「有没有 subgraph」来分这两件事，否则引用会被说成实例。
@@ -297,7 +296,6 @@ const ui = useUiStore();
         },
       );
 
-      // v29.1（用户裁定「多余的节点不用写出来」）：下巴不再渲染格子清单与改名口 ——
       // shellRows 只用来数「有几个可写格子」，当图标提示的 title。
       const writableCount = shellRows.length;
 
@@ -310,7 +308,7 @@ const ui = useUiStore();
         const bpName = String(props.data.blueprintName || props.data.label || '子图');
         if (isRef) {
           if (props.data.bpCycle) {
-            // 蓝图套娃（）带来的第四档：A 里面又引用 A（或 A→B→A）。水合到这一层就停手。
+            // 蓝图套娃带来的第四档：A 里面又引用 A（或 A→B→A）。水合到这一层就停手。
             return `这份蓝图「${bpName}」在里面又引用了自己 —— 循环那一层没有展开（要改它请先断开里面那层自引用）`;
           }
           if (props.data.bpMissing) {
@@ -328,11 +326,10 @@ const ui = useUiStore();
       }
 
       // ── 下巴（v29.2 两颗图标钮）─────────────────────────────────────────
-      // 用户 2026-10-30 三轮裁定（红框实拍）：下巴只有两颗**无文字图标钮**：
-      //   ① 锁（闭锁/开锁）= 状态 + 开关：图标形状即状态（锁定 or 可写），点击切换
-      //      data.locked（与右键菜单「解锁/锁定」同一位翻转，不另起第二份语义）；
-      //   ② 四格（feather grid）= **进入**：点击进子图（v29.2 起 chevron 退役 ——
-      //      用户：「用四方形的图标代替掉那一个」；可写格子数降级进它的 title）。
+      // ① 锁（闭锁/开锁）= 状态 + 开关：图标形状即状态（锁定 or 可写），点击切换
+      // data.locked（与右键菜单「解锁/锁定」同一位翻转，不另起第二份语义）；
+      // ② 四格（feather grid）= **进入**：点击进子图（v29.2 起 chevron 退役 ——
+      // 用户：「用四方形的图标代替掉那一个」；可写格子数降级进它的 title）。
       // 不再列可写格子清单、不写「N 节点」计数、不写文字牌。
       function chinButton(paths: string[], cls: string, title: string, aria: string, onClick: (e: MouseEvent) => void, disabled = false) {
         return h('button', {
@@ -368,7 +365,7 @@ const ui = useUiStore();
           'alpha-node--bp-tile',
           {
             'alpha-node--selected': props.selected,
-            // : 与三形态同一枚类、同一条 CSS（压暗 + 灰罩 + 那枚「忽略」牌都挂在根元素上）。
+            // 与三形态同一枚类、同一条 CSS（压暗 + 灰罩 + 那枚「忽略」牌都挂在根元素上）。
             'alpha-node--bypassed': isNodeBypassed(props) || isNodeMuted(props),
             'alpha-node--muted': isNodeMuted(props),
             'alpha-node--running': bpStatus === 'running',

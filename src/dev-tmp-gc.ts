@@ -113,8 +113,7 @@ export function scan(root = REPO, nowMs = Date.now()): TempEntry[] {
   }
   // 流浪件要**递归**才数得全：实测病就在下一层 —— 技能包 scripts 目录里那种下划线开头的一次性探针，
   // 躺在被 git 白名单放行的目录里（`!data/skills/`），只看一层就报「无流浪件」是假绿。
-  //（2026-11-05 把当初心的那两只实例收掉了；这里**不写文件名** —— 点名一个已删的符号等于给它造消费者。
-  //  判据留在递归这一层：例子没了不等于形状没了。）
+  // 判据留在递归这一层：例子没了不等于形状没了。）
   const strayWalk = (dir: string, depth: number): void => {
     if (depth > 4) return
     let ents: fs.Dirent[]
@@ -177,7 +176,6 @@ export interface ReclaimPlan {
 // 那一片在别人正在编辑的目录里，搬走它等于替那个会话决定证据留不留；
 // 而且它落在被跟踪的区域内，git status 认得出主人，由主人自己收。要连那一层一起收是刻意动作：加 --deep。
 // ⚠ 这一段刻意用行注释而不是块注释：块注释里写 glob（形如 双星号紧跟斜杠）会**提前闭合注释**，
-//   本文件 2026-10-12 就红在这上面（Node 的 TS 擦除器随后把下一行中文当代码 ⇒ ERR_INVALID_TYPESCRIPT_SYNTAX）。
 export function actionable(entries: TempEntry[], deep = false): TempEntry[] {
   if (deep) return entries
   return entries.filter((e) => e.inScratch || !e.rel.includes('/'))
@@ -474,7 +472,6 @@ export function ignoredCheck(entries: TempEntry[], root = REPO): string[] {
   for (const e of actionable(entries)) {
     const probe = e.isDir ? `${e.rel}/` : e.rel
     // check-ignore 的退出码折三档（判据在 git-spawn-safe 的 classifyIgnoreExit）：0=被忽略，1=确实没被忽略，
-    // 其余（2/fatal/起不来）= **没量到**。把「没量到」报成「没被忽略」会凭空造债（2026-11-05 实测：
     // `/.tmp/` 明明写在 .gitignore 第 65 行，报告却点名 35 条「没被忽略」，顺着它补重复规则就是把判据改坏）。
     const r = gitSpawnSync(['check-ignore', '-q', probe], { cwd: root })
     const verdict = classifyIgnoreExit(r.code)
@@ -498,7 +495,6 @@ export function formatReport(entries: TempEntry[], notIgnored: string[], staleAf
   out.push(`  临时根占用 ${(usage.bytes / 1048576).toFixed(1)}MB / ${usage.entries} 项 · 预算 ${(usage.budget / 1048576).toFixed(0)}MB`
     + (usage.over ? ` · ✗ 超预算 ${((usage.bytes - usage.budget) / 1048576).toFixed(1)}MB` : ' · ✓ 在预算内'))
   // 根层与深层分开报：--check 只对根层判红（actionable 的口径），✗ 就只能打在根层那一支 ——
-  // 否则屏上一把 ✗、exit 0，读数口自己在教人无视符号（2026-11-04 实测：data/skills 下两支
   // 已入库探针顶着 ✗ 而命令绿着退，且照屏上的 --adopt 收口跑会因「被跟踪 ⇒ 拒绝」反而红）。
   const rootStray = stray.filter((e) => !e.rel.includes('/'))
   const deepStray = stray.filter((e) => e.rel.includes('/'))

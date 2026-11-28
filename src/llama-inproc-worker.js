@@ -52,7 +52,7 @@ function refreshIdleTimer(model) {
   if (idleTimers.has(model)) { clearTimeout(idleTimers.get(model)); idleTimers.delete(model) }
   if (!(IDLE_SECONDS > 0)) return
   idleTimers.set(model, setTimeout(() => {
-    // 2026-10-30 实测的竞态：空闲卸载与**正在生成的那一发**撞上 ⇒ 客户端收到
+    // 实测的竞态：空闲卸载与**正在生成的那一发**撞上 ⇒ 客户端收到
     // `llama_inproc_failed: Object is disposed`，整张图在第一个 LLM 节点就中止。
     // 有在途聊天就顺延，不卸。
     if ((activeChats.get(model) || 0) > 0) { refreshIdleTimer(model); return }
@@ -63,7 +63,6 @@ function refreshIdleTimer(model) {
 async function unloadModel(model) {
   const r = residents.get(model)
   if (!r) return
-  // 有在途生成就不拆：拆了对方会拿到 `Object is disposed`（2026-10-30 实测）
   if ((activeChats.get(model) || 0) > 0) throw new Error(`模型 ${model} 正在生成，暂不能卸载`)
   residents.delete(model)
   if (idleTimers.has(model)) { clearTimeout(idleTimers.get(model)); idleTimers.delete(model) }
@@ -108,10 +107,8 @@ async function doLoad(id, req) {
 
 function residentsSnapshot() {
   // 键才是模型名：驻留表里 `model` 那格放的是 **node-llama-cpp 的 LlamaModel 实例**
-  // （卸载时要 `r.model.dispose()`，见 unloadModel）。此前这里写 `model: r.model`
   // 把实例塞进回包 —— process.send 走 JSON 序列化，GgufInsights 的
   // `_configurationResolver ↔ _ggufInsights` 一环自引用，整帧发不出去
-  // （2026-10-30 实测：`已驻留` 之后紧跟「载入失败，落回 llama-server 旧路：
   // Converting circular structure to JSON」，于是每一发都白载一遍再退回旧路）。
   return [...residents.entries()].map(([name, r]) => ({
     model: name, ctxSize: r.ctxSize, fileBytes: r.fileBytes || 0,
@@ -129,7 +126,7 @@ async function doChat(req) {
   activeChats.set(req.model, (activeChats.get(req.model) || 0) + 1)
   const { LlamaChat, JinjaTemplateChatWrapper } = await import('node-llama-cpp')
   const seq = r.context.getSequence()
-  // 2026-10-30：这族模型是「思考型」——默认包装器把输出全判成 thought 段、正文恒空
+  // 这族模型是「思考型」——默认包装器把输出全判成 thought 段、正文恒空
   // （QwenTE 那一步因此报「模型调用失败」）。用 GGUF 自带的 Jinja 模板 + reasoning 开关，
   // 对应 llama-server 的 chat_template_kwargs.enable_thinking。
   let chatWrapper
@@ -139,7 +136,6 @@ async function doChat(req) {
   }
   const chat = new LlamaChat({ contextSequence: seq, ...(chatWrapper ? { chatWrapper } : {}) })
   // 带 tools 时用 functions 形参：**只给描述、不给 handler** ⇒ 模型生成的调用原样返回
-  // （stopReason=functionCalls），进程内绝不替前端执行（2026-10-30 探针实测）。
   const functions = toolsToFunctions(req.tools)
   const sid = `s${++seqCounter}`
   streams.set(req.id, { seq, sid })
@@ -225,8 +221,6 @@ function toHistory(messages) {
     if (role !== 'assistant' && role !== 'model') continue // tool 消息已折叠进 functionCall.result
     const calls = Array.isArray(m?.tool_calls) ? m.tool_calls : []
     // node-llama-cpp 的 model 项 `response` 必须是**数组**（squashChatHistoryItems 会
-    // `...item.response` / `.filter`）；这里此前塞字符串，模型一旦「只出正文、不带工具」
-    // 下一发就 `item.response.filter is not a function`（2026-11-07 实测第 20 轮崩）。
     if (!calls.length) { if (text) out.push({ type: 'model', response: [text] }); continue }
     const response = []
     if (text) response.push(text)

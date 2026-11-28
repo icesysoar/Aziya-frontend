@@ -1,14 +1,10 @@
 // @ts-nocheck
 /**
- * runtime-data.ts — 运行期数据根布局的唯一真相源（宪法 §0 铁律 2）。用户数据与助手资产的落盘位置
- * 只在本文件定义，其他模块一律 import：**禁写 `join(process.cwd(), 'data', ...)`**，**禁再拼
- * `join(DATA_ROOT, 'sessions', ...)`**。2026-10-20（）起两根缺省都在个人工作区：
- * `PRIVATE_ROOT` = `~\.aziya`（整根不入库）、`DATA_ROOT` = `~\.aziya\data`（运行数据，可再生成）；
- * `PROJECT_ROOT` 仍由本文件位置锚定，只作仓库侧只读资源的锚点。仓库内的 `data/` **不是运行根**。
- * **「这个进程实际读哪里」只认 `GET /api/env`**（）：文档与人都不再手写路径，读数由本模块交出去。
- * `~\.aziya` 那串的拼法在 `user-layout.ts:homeWorkspace()` 一处，壳与后端共 import。
- * 越权一律走 `resolveUnder()`（`path.relative` 判定，不用 `startsWith`），单段名字过 `safeSegment()`。
- * 不消费本模块的例外（CLAUDE.md §4）：`src/scripts` 按 `__dirname` 锚定；本模块自身不依赖 cwd。
+ * 运行期路径的唯一真相源：数据根 / 隐私根 / 仓库根只在此定义，其他模块 import。
+ * 禁写 join(process.cwd(), 'data', ...) 与 join(DATA_ROOT, 'sessions', ...)。
+ * 数据与隐私根缺省同为 `<仓库根>/data`；AZIYA_DATA_ROOT / AZIYA_PRIVATE_ROOT 可覆盖，设置后开机告警。
+ * 越权走 resolveUnder()（path.relative，不用 startsWith），单段名字过 safeSegment()。
+ * 实际读数以 GET /api/env 为准。
  */
 import fs from 'node:fs'
 import { contentTypeByExt } from '../node-packages/net/core/net-content-type.ts'
@@ -18,17 +14,8 @@ import nodeOs from 'node:os' // 保留：部分派生常量（如用户目录回
 // 个人工作区根 + 「根上只留文件夹」布局表：目录名与拼法只在那一处定义，壳侧与后端侧共读
 import { SETTINGS_DIR, settingsFile } from './core-user-layout.ts'
 /**
- * 这份常量表是**两侧共读**的：`src/lib/*` 与 `src/node-packages/*` 里有十一个前端文件按设计 import 它
- * （文件头那条「现在两侧同一锚法」就是这个意思）。而 vite 把 `node:*` 换成「浏览器兼容」替身 ——
- * **导入本身不抛，取属性才抛**。2026-10-12 实测到的形状：
- *   `Error: Module "node:url" has been externalized for browser compatibility.
- *    Cannot access "node:url.fileURLToPath" in client code`
- * 抛在模块求值期（第 99 行那句 `pathMod.resolve(pathMod.dirname(fileURLToPath(...)))`），
- * 后果不是少一格读数而是**整块界面起不来**：dev 白屏 + `npm run build` 红。
- *
- * 修法刻意只做一件事：Node 侧一切照旧（同一个模块、同一个算法、逐字节同一个值），
- * 非 Node 侧换一份**只做字符串拼接**的窄替身，并且绝不读 node 模块的属性。
- * 浏览器拿这些常量只当键名与展示用（LS 键、路径文案），不会去碰 fs —— 真要读盘的一律在后端。
+ * 常量表被前端与后端共读；vite 把 node:* 换成浏览器替身，导入不抛、取属性才抛。
+ * 浏览器侧因此只用纯字符串拼接的 pathMod，绝不读 node 模块属性（读盘一律在后端）。
  */
 /** Node 侧与浏览器侧的分档判据（唯一定义处；下面那份窄替身就是按它切的，别的模块别再自己写一份） */
 export const isNode = typeof process !== 'undefined' && !!((process as unknown as { versions?: { node?: string } })?.versions?.node)
@@ -55,70 +42,26 @@ export function nodeAllowlist(): string[] | null {
   return raw.split(',').map((s) => s.trim()).filter(Boolean)
 }
 
-/**
- * 仓库根 —— 由本文件位置锚定，**不看 `process.cwd()`**。
- *
- * 为什么改：`<cwd>/data` 的口径要求每个启动方都从仓库根起进程，而 Electron 壳恰恰做不到
- * （§4 例外 1 当年就是为它开的：「壳启动时 cwd 不可靠」）。也就是说 cwd 锚点是那个例外的
- * 反面 —— 主进程用 `__filename` 上溯，后端却用 cwd，两份「同一个 data 目录」可以指到两处。
- * 现在两侧同一锚法，例外面收窄到「Electron 主进程不能 import 本模块」这一条技术限制。
- */
-/**
- * 仓库根：从 `import.meta.url` 上溯一级，**不碰 `node:url`**。
- *
- * 为什么不用 `fileURLToPath`：这份常量表被前端按设计 import（见上面那段），而 vite 对
- * 浏览器外替身做**静态**具名解析 —— 连 `import * as url` 之后取 `url.fileURLToPath` 都照样红
- * （实测两条：`"fileURLToPath" is not exported by "__vite-browser-external"`，换成命名空间访问
- * 只是把报错的行号往前挪了一格）。手工剥 `file:///` 前缀在两侧都是同一串字符，Windows 的
- * `C:/…` 形状 `path.dirname/resolve` 本来也吃；Node 侧算出来的值与改之前逐字节相同（锁钉这条）。
- */
+/** 仓库根：由 import.meta.url 上溯一级，不依赖 cwd，也不用 node:url（浏览器替身不支持）。 */
 const moduleUrlPath = decodeURIComponent(String(import.meta?.url || '').replace(/^file:\/\/\/?/, '').split('?')[0])
 export const PROJECT_ROOT = isNode ? pathMod.resolve(pathMod.dirname(moduleUrlPath), '..') : ''
-/**
- * 数据根：`<仓库根>/data`；`AZIYA_DATA_ROOT` 可把整条数据根改指别处（AGENTS.md 的③）。
- *
- * 为什么要这个口：「一份 data/ 只能一个后端」此前只是口头纪律，因为**验证用另一份盘**
- * 物理上做不到 —— 于是实测只能打在用户那台活实例上，的越界事故就是这么发生的。
- * 有了覆盖口，探针可以自带盘，生产目录连被打开的机会都没有。
- *
- * 两条刻意约束：① 缺省**一字不变**（不设 env = 今天逐字节一样的行为），不拿"更安全"当名字
- * 偷偷改默认；② 设了就开机点名 —— 静默换盘比不换盘更危险（人会以为还在生产盘上跑）。
- */
+/** 数据根：`<仓库根>/data`；AZIYA_DATA_ROOT 可整体改指，设置后开机告警，避免静默换盘。 */
 const DATA_ROOT_OVERRIDE = envOf('AZIYA_DATA_ROOT') ? pathMod.resolve(envOf('AZIYA_DATA_ROOT')) : ''
-/**
- * LocalEngine 副本（2026-11-20）：默认工作区改为**仓库内**两兄弟目录 ——
- *   数据根 = `<仓库根>/data`、隐私根 = `<仓库根>/.aziya`。
- * 原版缺省是 `C:\Users\<名>\.aziya`（homeWorkspace(os.homedir())），那是原版个人工作区；
- * 本副本是独立再开发实例，**永不读写原版个人工作区**，故缺省即仓库内，
- * env 覆盖口（AZIYA_DATA_ROOT / AZIYA_PRIVATE_ROOT）保持不变，开机点名逻辑保持不变。
- * 应用壳（2026-11-27 用户裁定）：**两根合一** —— 用户已把 .aziya 的全部内容并入 data/，
- * 隐私根自此 = 数据根 = `<仓库根>/data`；`.aziya` 目录不再生成。
- */
+/** 隐私根缺省与数据根合一（`<仓库根>/data`）；不再生成 `.aziya` 目录。 */
 const HOME_WORKSPACE = isNode ? pathMod.join(PROJECT_ROOT, 'data') : ''
 export const DATA_ROOT = DATA_ROOT_OVERRIDE || (isNode ? pathMod.join(PROJECT_ROOT, 'data') : '')
 if (DATA_ROOT_OVERRIDE) {
-  console.warn(`[runtime-data] AZIYA_DATA_ROOT 已生效：数据根 = ${DATA_ROOT}（不是默认的个人工作区 ~\\.aziya\\data）`)
+  console.warn(`[runtime-data] AZIYA_DATA_ROOT 已生效：数据根 = ${DATA_ROOT}（不是默认的 <仓库根>/data）`)
 }
-/** 最近一次整图运行的按页快照（）：`<数据根>/run-last/<page>.json` */
+/** 最近一次整图运行的按页快照：`<数据根>/run-last/<page>.json` */
 export const RUN_LAST_ROOT = pathMod.join(DATA_ROOT, 'run-last')
-/** 人工委托单（）：`<数据根>/order-slip/<日期>.md` —— 出单脚本与界面读同一格 */
+/** 人工委托单：`<数据根>/order-slip/<日期>.md` —— 出单脚本与界面读同一格 */
 export const ORDER_SLIP_ROOT = pathMod.join(DATA_ROOT, 'order-slip')
-/**
- * 隐私根：缺省 = 个人工作区 `~\.aziya`（`homeWorkspace()`）；`AZIYA_PRIVATE_ROOT` 可改指别处。
- *
- * 为什么拆两根（用户 2026-10-04 裁定，承接 10-03 夜的隐私线盘点）：
- * 此前 `data/` 一根既装要入库的工作数据（workflows/tasks/knowledge/skills），又装永不入库的
- * 个人隐私（画像 / 记忆 / 供应商密钥 / 会话 / 频道），隐私线只能靠 `.gitignore` 里十几条
- * `data/...` 排除行逐条吊着 —— **新增一个同层目录就得记得补一行，漏一次就上云**。现在隐私
- * 整块有自己的根，且 起整根在用户主目录，根本不进仓库。
- *
- * 两条刻意约束（照抄 DATA_ROOT 的口径，不另立标准）：① 缺省与装机态同一格，不搞特殊；
- * ② 设了就开机点名 —— 静默换盘比不换盘更危险；只设一根 = 半隔离，另有横幅点名。
- */
+/** 隐私根可单独覆盖；只覆盖一根时仍会告警，避免误以为已完全隔离。 */
 const PRIVATE_ROOT_OVERRIDE = envOf('AZIYA_PRIVATE_ROOT') ? pathMod.resolve(envOf('AZIYA_PRIVATE_ROOT')) : ''
 export const PRIVATE_ROOT = PRIVATE_ROOT_OVERRIDE || HOME_WORKSPACE
 if (PRIVATE_ROOT_OVERRIDE) {
-  console.warn(`[runtime-data] AZIYA_PRIVATE_ROOT 已生效：隐私根 = ${PRIVATE_ROOT}（不是默认的个人工作区 ~\\.aziya）`)
+  console.warn(`[runtime-data] AZIYA_PRIVATE_ROOT 已生效：隐私根 = ${PRIVATE_ROOT}（不是默认的 <仓库根>/data）`)
 }
 /**
  * ⚠ 只换了一根 = 隐私那半还写在生产盘上 —— 必须出声。
@@ -296,7 +239,7 @@ export const NODE_PACKAGES_ROOT = envOf('AZIYA_NODE_PACKAGES_ROOT')
   ? pathMod.resolve(envOf('AZIYA_NODE_PACKAGES_ROOT'))
   : pathMod.join(PROJECT_ROOT, 'node-packages')
 /**
- * 节点包的**开启状态**（）：`settings/node-packages.json`。
+ * 节点包的**开启状态**：`settings/node-packages.json`。
  * 为什么不写在包目录里 —— 那一格在装机态是程序目录（可能只读），而且「哪些开着」是用户状态，
  * 不是包的内容。形状：`{ opened: slug[], seen: slug[] }`；`seen` 用来区分"出厂就有的"与
  * "用户刚丢进来的"：后者默认**关**（他要自己在面板上开启），前者播种时一并写进 `opened`。
@@ -320,7 +263,7 @@ export const USER_SETTINGS_FILE = settingsFile(PRIVATE_ROOT, 'user-settings.json
  * 2026-10-19 再迁进 `agents/me/` 与助手同构，老的那一份由 `migrate-user-home.ts` **只补不搬**地复制过来。
  */
 export const USER_PROFILE_FILE = pathMod.join(USER_HOME, 'profile.json')
-/** 用户记忆管理（设置·记忆 · 自动归档）—— 与助手同构：`agents/me/memory/user-memory.json`（） */
+/** 用户记忆管理（设置·记忆 · 自动归档）—— 与助手同构：`agents/me/memory/user-memory.json` */
 export const USER_MEMORY_FILE = pathMod.join(USER_MEMORY_DIR, 'user-memory.json')
 /**
  * 行为规则（Trae 吸收第一刀，2026-11-01）—— 用户/项目级 AI 行为约束，两个 markdown：
@@ -362,11 +305,11 @@ export const KB_EMBEDDER_COOLDOWN_FILE = pathMod.join(MEMORY_STATE_ROOT, 'kb-emb
 export const EXPERIENCE_BANK_FILE = pathMod.join(USER_EXPERIENCE_DIR, 'experience-bank.jsonl')
 /** 候选基因（consolidate 提炼出的待验证基因，JSONL 追加；）：`.aziya/memory-state/gene-candidates.jsonl` */
 export const GENE_CANDIDATES_FILE = pathMod.join(USER_EXPERIENCE_DIR, 'gene-candidates.jsonl')
-/** 基因 EMA 计量样本（）：`.aziya/memory-state/gene-stats.jsonl`（读口按 key 折叠成 EvoX 同形现状行） */
+/** 基因 EMA 计量样本：`.aziya/memory-state/gene-stats.jsonl`（读口按 key 折叠成 EvoX 同形现状行） */
 export const GENE_STATS_FILE = pathMod.join(USER_EXPERIENCE_DIR, 'gene-stats.jsonl')
 /** 进化胶囊（采纳凭证包，）：`.aziya/memory-state/capsules.jsonl` */
 export const CAPSULES_FILE = pathMod.join(USER_EXPERIENCE_DIR, 'capsules.jsonl')
-/** 胶囊 routing 复用事件（）：`.aziya/memory-state/capsule-routing.jsonl`（读口按 capsuleId 折叠计数） */
+/** 胶囊 routing 复用事件：`.aziya/memory-state/capsule-routing.jsonl`（读口按 capsuleId 折叠计数） */
 export const CAPSULE_ROUTING_FILE = pathMod.join(USER_EXPERIENCE_DIR, 'capsule-routing.jsonl')
 /** 进化事件流水（，B-5 feedback_envelope）：`.aziya/memory-state/evolution-events.jsonl`（consolidate/adopt/routed 三类，append-only） */
 export const EVOLUTION_EVENTS_FILE = pathMod.join(USER_EXPERIENCE_DIR, 'evolution-events.jsonl')
@@ -392,7 +335,7 @@ export const SIDECARS_FILE = pathMod.join(MEMORY_STATE_ROOT, 'sidecars.json')
  */
 export const TASK_MOVES_FILE = pathMod.join(MEMORY_STATE_ROOT, 'task-moves.jsonl')
 /**
- * 任务结项流水（）：`.aziya/memory-state/task-runs.jsonl`，append-only。
+ * 任务结项流水：`.aziya/memory-state/task-runs.jsonl`，append-only。
  * 带验证裁决与 steps —— 这是「成功的那一轮到底做了什么」唯一可复盘的地方（的 steps 同源）。
  */
 export const TASK_RUNS_FILE = pathMod.join(MEMORY_STATE_ROOT, 'task-runs.jsonl')
@@ -477,7 +420,6 @@ export const WQ_BRAIN_NEXT_RUN_CANDIDATES_FILE = pathMod.join(WQ_BRAIN_ROOT, 'st
  * 落点与 quota.json 同级 —— 都是「一份真相 + 盘上可查」，不另造目录。
  */
 export const WQ_LAUNCH_QUEUE_FILE = pathMod.join(WQ_BRAIN_ROOT, 'state', 'launch-queue.json')
-// wq_vault.py CLI 储存器的队列与守护状态（2026-10-08：面板要能读到操作员 CLI 填的那份，
 // 否则面板看 launch-queue、操作员写 vault_queue —— 两套队列互不相见，就是「内容不更新」）
 export const WQ_BRAIN_VAULT_QUEUE_FILE = pathMod.join(WQ_BRAIN_ROOT, 'vault', 'vault_queue.json')
 export const WQ_BRAIN_VAULT_AUTOPILOT_FILE = pathMod.join(WQ_BRAIN_ROOT, 'vault', 'autopilot.json')
@@ -520,7 +462,6 @@ export const BLENDER_TMP_DIR = pathMod.join(DATA_ROOT, 'blender', 'tmp')
  */
 export const WQ_BRAIN_BOARD_SNAPSHOTS_DIR = pathMod.join(WQ_BRAIN_ROOT, 'board-snapshots')
 
-// ── 炒股流水线（，2026-10-04）：五阶段子图容器运行留痕 + real K 线沉淀 ─────────
 /** sqlite 落点目录 `data/stock-pipeline/`。整目录被 `.gitignore` 的 `data/*` 罩住
  *  （刻意**不**加白名单：db/-wal/-shm 是二进制大文件，照 wq-brain alphas.db 的先例不入库）。 */
 export const STOCK_PIPELINE_ROOT = pathMod.join(DATA_ROOT, 'stock-pipeline')
@@ -553,7 +494,6 @@ export const MEDIA_URL_PREFIX = '/media/'
 /** 媒体归属：助手头像 / 用户头像 */
 const MEDIA_KINDS = ['agents', 'user']
 
-// 「扩展名 → Content-Type」只有一份，在 net-content-type.ts（2026-11-21 合并：这里原先是一张 22 键的
 // MIME_BY_EXT，与 media-token.ts 的 EXT_TYPES、sys-server.ts 里 /itab 那格局部表三份并存，同键零冲突、
 // 只有覆盖不同）。视频那几键的来由照旧：mp4 无正确 MIME 时 <video> 拖进度条/Range 行为退化。
 

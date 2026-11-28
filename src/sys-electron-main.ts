@@ -16,17 +16,15 @@
  *                       不再按 __dirname 上跳固定级数，搬家/打包皆免疫）
  */
 import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, nativeTheme, shell, protocol, session } from 'electron'
-// 交付卡的「打开 / 在文件夹中显示」（2026-11-13）：主进程做存在性 + 后缀两道闸
 import { stat } from 'node:fs/promises'
 import { extname, isAbsolute, normalize } from 'node:path'
 // shell 浏览器宿主（合并修复 2026-10-09：-X theirs 覆盖 import 块而调用点幸存，此处补回）
 import { startShellBrowserHost, adoptGuests, isShellBrowserHostRunning } from './sys-shell-browser.ts'
 import { loadShellBrowserExtensions } from './sys-shell-extensions.ts'
 import { listShellBrowserExtensions, enableShellBrowserExtension, disableShellBrowserExtension } from './sys-shell-extensions.ts'
-// 独立那颗「AI 浏览器」窗（用户 2026-10-08 口径：浏览器要长在应用壳的独立窗口里）
 import { showShellBrowserWindow, hideShellBrowserWindow, getShellBrowserWindow, takeShellBrowserStartUrl, ensureShellBrowserWindow } from './sys-shell-browser-window.ts'
 import { SHELL_BROWSER_SETTING_KEY, SHELL_BROWSER_PARTITION, isShellBrowserOn } from './sys-shell-browser-shared.ts'
-// 四扇独立窗的 hash 段唯一真相源（渲染层轻启动判据读同一张表，见 lib/boot-entry.ts）
+// 四扇独立窗的 hash 段唯一真相源（渲染层轻启动判据读同一张表，见 src/sys-boot-entry.ts）
 // 页签那一份也读同一处：AUX_TABS 与 AuxTab 类型都住在那里，主进程不再自己写一遍字面量联合
 // （两处各写一份 ⇒ 加一个页签时一边加了另一边没加，编译期查不出来）。
 import { POPOUT_HASHES, type AuxTab } from './sys-boot-entry.ts'
@@ -54,10 +52,9 @@ import { packageContentType, resolvePackageRequest } from './sys-package-protoco
 import { selfCheckOutPath } from './core-self-check.ts'
 import { checkDistFreshness } from './sys-dist-freshness.ts'
 import { setupPetWindow, petPageUrl, type PetController } from '../node-packages/media/core/media-pet-window.ts'
-// 开发态后端源码看守（2026-10-30）：算出后端真正会加载的文件，变了就换后端进程。
 import { createBackendWatcher } from './sys-backend-dev-watch.ts'
 import type { BackendWatcher } from './sys-backend-dev-watch.ts'
-// 2026-10-16: 软件更新 (git 主线比对 + ff-only 快进), 替下原 electron-updater 死实现
+// 软件更新 (git 主线比对 + ff-only 快进), 替下原 electron-updater 死实现
 import { checkForUpdates, applyUpdate, decideStartupNotice } from './sys-updater.ts'
 import { killProcessTree } from './core-kill-tree.ts'
 // 装机器用的自检（判据在 shared/self-check.ts）：安装器带 `--self-check` 起一次，
@@ -118,15 +115,12 @@ let quitting = false
  */
 let backendCfg: { httpBase: string; token: string } | null = null
 
-// （2026-10-01 接管祈花实测）：mock 后端日志落盘。
-// mock 模式的 stdout/stderr 此前是**没人消费的 pipe**（real 模式才有 attachRealParser）——
 // 后端打印的每一行都积进 pipe 缓冲黑洞：学员/开发排障看不到任何运行期日志（记过的
 // 「8787 无日志落盘点」在 Electron 拉起形态下的机制根源），崩溃后也无法取证（WQ 群 P0
 // 崩溃循环查案时 WER/CrashDumps/日志三处全空，死因无从对账）。挂在 Electron 侧消费并按天
 // 落 data/logs/backend-YYYYMMDD.log（append）。刻意在壳侧而不是 server.ts 自己写：
 // ① 消费 pipe 本来就是壳的责任（积压不排，内存只会涨）；② main.ts 不 import runtime-data，
 // 否则整条 mock 依赖被拖进产物（comfyRecordIsOurs 注释里同一条纪律）。数据根目录 Low IL
-// 后端可写已实证（2026-10-01 探针），落盘自身失败绝不影响后端与壳（吞进 catch）。
 let backendLogStream: fs.WriteStream | null = null
 let backendLogDay = ''
 let backendLogFallback = false
@@ -139,7 +133,7 @@ function attachMockLogSink(proc: ReturnType<typeof startBackend>, dataRoot?: str
     // 开发态也没有特殊格了（用户 2026-10-20 裁定）：缺省同样落 ~\.aziya\\data\\logs，与装机逐字同一格。
     const dir = path.join(dataRoot || defaultWritableRoots(os.homedir(), 'data').dataRoot, 'logs')
     fs.mkdirSync(dir, { recursive: true })
-    // 2026-10-20 实测：开机时旧实例/杀软短暂占着当天的 backend-YYYYMMDD.log ⇒ createWriteStream
+    // 实测：开机时旧实例/杀软短暂占着当天的 backend-YYYYMMDD.log ⇒ createWriteStream
     // 异步抛 EPERM；这个 error 事件没人接就冒成主进程未捕获异常（弹「A JavaScript error occurred」）。
     // 第一次冲突换本进程专属文件名，再失败就停掉文件日志（stdout 仍在控制台），绝不让日志拖垮壳。
     const name = backendLogFallback ? `backend-${day}-${process.pid}.log` : `backend-${day}.log`
@@ -203,10 +197,8 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: false,
       // 接管这条链靠渲染层每 1s 拉一次 /api/app-bridge/drain；窗口一失焦/最小化，Chromium
-      // 就把这个定时器节流到分钟级 ⇒ 外部控制者的 app_* 动作 20s 等不到派发（2026-10-22
       // 实测两次「这条从未被派发」）。主窗是画布与桥接的唯一宿主，不许被后台节流。
       backgroundThrottling: false,
-      // webview-browser 节点（应用壳内嵌浏览器,2026-09-29）: <webview> 标签默认禁用,
       // 不开此开关桌面端通道无法工作。安全基线不变 —— contextIsolation/nodeIntegration
       // 原样,webview 里跑的是用户主动导航的外网页面,与宿主的隔离由 webview 自身保证。
       webviewTag: true,
@@ -235,7 +227,6 @@ function createWindow() {
   wc.on('did-fail-load', (_e, errorCode, errorDescription, validatedURL) => {
     console.error(`[launcher] 页面加载失败: ${errorCode} ${errorDescription} -> ${validatedURL}`)
   })
-  // Electron 14+ 已移除 'crashed' 事件（原 CJS 里为永不触发的死监听），改用现行事件使诊断真正生效
   wc.on('render-process-gone', (_e, details) => console.error('[launcher] 渲染进程崩溃:', details.reason))
 
   const dev = IS_DEV
@@ -262,7 +253,6 @@ function createWindow() {
     console.error('[pet] 桌面宠物起不来:', (e as Error)?.message || e)
   }
 
-  // 独立窗不再预热（用户 2026-11-07 卡顿口径：「开到哪里运行到哪里」）。
   // 原来的做法是主窗加载完后 1.5/2/2.5/3 秒依次把设置/仓库/日志/AI 浏览器四扇副窗
   // `show:false` 装配起来常驻 —— 点开确实秒上屏，代价是四颗隐藏渲染进程全程全速跑
   // （都写了 backgroundThrottling:false），实测壳自身多烧约 3 核。
@@ -339,7 +329,7 @@ function ensureAuxWindow(tab: AuxTab): BrowserWindow {
   // 这颗窗**不挂应用菜单**：全局那份菜单平时看不见，有原生框就会挤成一条菜单栏。
   w.setMenu(null)
   w.once('ready-to-show', () => { auxReady = true })
-  // 2026-11-07 用户口径：纯展示窗「点了才创建，关了直接销毁」——不再关掉只 hide 常驻。
+  // 用户口径：纯展示窗「点了才创建，关了直接销毁」——不再关掉只 hide 常驻。
   w.on('closed', () => { auxWindow = null; auxReady = false })
   const hash = `/${POPOUT_HASHES.aux}/${tab}`
   if (IS_DEV) {
@@ -485,7 +475,6 @@ async function restartBackendForDev(cfg: BackendConfig, reason: string): Promise
 async function boot() {
   // 预览包自带一份 settings：`resources\preview.json`（由 src/scripts/export-preview.ts 写）。
   // 为什么要有这一格：只靠 run-preview.bat 递 env，用户直接双击 Aziya.exe 就会拿到全量 138 个包
-  // （2026-10-19 实测到这一格错位：我量的是 .bat 那条路 = 0/138，他双击 exe 看到的还是 138/138）。
   // 已经显式给了 env 的话 env 赢（那是开发/排障的操作杆）。
   try {
     const resDir = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath || ''
@@ -517,7 +506,7 @@ async function boot() {
   process.env.ICESY_AUTO_CONNECT = cfg.autoConnect ? '1' : '0'
 
   // 真实模式：先尝试读已有的 server-info.json（复用本机已在跑的 server，避免重复拉起）
-  // platform-11: 复用前探活 —— 死记录视为不存在，照常 spawn（否则会注入死端口）
+  // 复用前探活 —— 死记录视为不存在，照常 spawn（否则会注入死端口）
   let existingServer: Awaited<ReturnType<typeof readServerInfo>> = null
   if (cfg.mode === 'real') {
     const info = readServerInfo()
@@ -547,11 +536,9 @@ async function boot() {
       if (envData && envPriv) {
         // 装机态也认这两个 env（**两个都给才算**，只给一个就是本仓量过两次的半隔离）：
         // 否则打包档永远只能写 `%APPDATA%\aziya`，用户手上那份真工作区（仓库里的 data/ 与 .aziya）读不到 ⇒
-        // 新装的包一开就是空工作区（2026-10-19 用户就是看到"一个工作流都没有"）。
         cfg.writableRoots = { dataRoot: path.resolve(envData), privateRoot: path.resolve(envPriv) }
         console.log(`[launcher] 装机态按 env 指定的工作区：data=${cfg.writableRoots.dataRoot} private=${cfg.writableRoots.privateRoot}`)
       } else {
-        // 用户 2026-10-19 点名这一格：`C:\Users\<名>\.aziya`（隐私根 = 这一根本身，数据根在它下面 `data\`）。
         cfg.writableRoots = defaultWritableRoots(os.homedir(), 'data')
       }
       for (const d of [cfg.writableRoots.dataRoot, cfg.writableRoots.privateRoot]) fs.mkdirSync(d, { recursive: true })
@@ -563,7 +550,7 @@ async function boot() {
       // 找 comfy-runtime.json，永远"没有记录"，退出时整棵 python 树留在盘上（本仓炸过的那个静默形状）。
       process.env.AZIYA_DATA_ROOT = cfg.writableRoots.dataRoot
       process.env.AZIYA_PRIVATE_ROOT = cfg.writableRoots.privateRoot
-      // ：节点包那一格 = **安装目录旁边**（用户要的"和软件在一起，打开就能放包"）。
+      // 节点包那一格 = **安装目录旁边**（用户要的"和软件在一起，打开就能放包"）。
       // 装机档现在装用户级（AppData\Local\Programs\Aziya）⇒ 这一格可写；若有人在向导里把路径改回 Program Files，
       // 这里写不进就当场说出来，不等用户丢完包才发现没生效。
       const pkgsRoot = process.env.AZIYA_NODE_PACKAGES_ROOT || path.join(path.dirname(app.getPath('exe')), 'node-packages')
@@ -580,11 +567,11 @@ async function boot() {
     }
 
     // ⚠ 端口占用预检（自 aziya 壳回灌，2026-10-29 那条）：端口上若已有一个本应用的后端
-    //   （另一个实例，或本机上一次没退干净的残留），本进程拉起的后端会**秒退**（server.ts 的
-    //   端口自愈认出指纹后走「退出复用」，不强杀）。
-    //   ⚠ 本仓与那一份的口径不同：复用同应用的活后端是**既定行为**（readServerInfo 那条同理），
-    //   所以这里只把「端口上站着谁」说出来，不中止启动 —— 中止会打断用户正常开第二个窗口。
-    //   真正要防的是「连上一台陌生后端」，那一格由 server.ts 的 probePort 指纹判据管。
+    // （另一个实例，或本机上一次没退干净的残留），本进程拉起的后端会**秒退**（server.ts 的
+    // 端口自愈认出指纹后走「退出复用」，不强杀）。
+    // ⚠ 本仓与那一份的口径不同：复用同应用的活后端是**既定行为**（readServerInfo 那条同理），
+    // 所以这里只把「端口上站着谁」说出来，不中止启动 —— 中止会打断用户正常开第二个窗口。
+    // 真正要防的是「连上一台陌生后端」，那一格由 server.ts 的 probePort 指纹判据管。
     const occupied = await probeBackendHealth(cfg.httpBase)
     if (occupied) {
       console.log(`[launcher] 端口 ${cfg.httpBase} 上已有一个后端在跑（pid ${occupied.pid}）⇒ 本进程的后端会退出并复用它（不抢也不杀）`)
@@ -600,7 +587,7 @@ async function boot() {
     attachMockLogSink(backendProc, cfg.writableRoots?.dataRoot)
   }
 
-  // 外置包装载协议（）：放在包根 env 定下来之后 —— 装机档那一格是 `<安装目录>\node-packages`，
+  // 外置包装载协议：放在包根 env 定下来之后 —— 装机档那一格是 `<安装目录>\node-packages`，
   // 开发档是仓库同名那一格，两档同一支判据（与 runtime-data 的 NODE_PACKAGES_ROOT 同口径）。
   registerPackageProtocol()
   process.env.AZIYA_PACKAGES_URL_BASE = 'aziya-package:/'
@@ -631,9 +618,9 @@ async function boot() {
   }
 
   // ⚠ 身份核对（自 aziya 壳回灌，2026-10-29 那条）：waitForServer 只判「有没有 HTTP 响应」⇒ 端口上
-  //   别人的后端也能让它过。/api/health 的响应里带 pid ⇒ 说得清端口上站着的是不是本次拉起的那个。
-  //   ⚠ 本仓不因此中止启动（口径与壳那份不同）：复用同应用已有后端是既定行为，见上面那条端口预检；
-  //   这一格只把身份读数说出来 —— 真出现「陌生后端」时 server.ts 的 probePort 指纹判据会拒绝复用并报错退出。
+  // 别人的后端也能让它过。/api/health 的响应里带 pid ⇒ 说得清端口上站着的是不是本次拉起的那个。
+  // ⚠ 本仓不因此中止启动（口径与壳那份不同）：复用同应用已有后端是既定行为，见上面那条端口预检；
+  // 这一格只把身份读数说出来 —— 真出现「陌生后端」时 server.ts 的 probePort 指纹判据会拒绝复用并报错退出。
   if (backendProc) {
     const health = await probeBackendHealth(cfg.httpBase)
     const verdict = backendIdentityVerdict(health, backendProc.pid)
@@ -657,10 +644,9 @@ async function boot() {
     console.log(`[dev-watch] 后端源码看守已开（盯 ${devBackendWatcher.fileCount()} 个文件；改后端代码自动换后端，渲染层不重启）`)
   }
 
-  // （2026-09-27）：dist 构建产物新鲜度检测 —— 源码新于 builtAt ⇒ 界面跑旧前端
   // （实证：接管分流 13:37 提交、dist 停在 13:09，用户消息被旧界面静默吞掉且无告警）。
   // 只在生产模式检测（dev 走 vite 永远最新）；结论经 env → preload 透传渲染层挂横幅。
-  // 装机态再排除一档：那一档 dist 在 app.asar 里、源码根本不在盘上 ⇒ 比出来的"陈旧"是假话（）。
+  // 装机态再排除一档：那一档 dist 在 app.asar 里、源码根本不在盘上 ⇒ 比出来的"陈旧"是假话。
   if (process.env.OPENAZIYA_DEV !== '1' && !IS_PACKAGED) {
     try {
       const v = checkDistFreshness(PROJECT_ROOT)
@@ -723,7 +709,6 @@ async function boot() {
     }
   }
   if (shellFlag) console.log('[launcher] 设置里开了壳内浏览器（shellBrowser=1）')
-  // 宿主**一律启动**（2026-10-25 用户口径：Agent 要能自己打开并操作我们的浏览器）。
   // 之前它挂在 shellBrowser 这个设置后面，而那一格没有设置屏 ⇒ 新机器上宿主永远不跑，
   // Agent 的 browser_open(where=shell) 只能等 12s 桥超时。领帧循环本身不上屏、不建页：
   // 真正的窗口只在有人真要开一页时才由宿主 ensureFirstPage 打开（见 shell-browser.ts）。
@@ -772,10 +757,10 @@ function comfyRecordIsOurs(rec: { pid?: number; python?: string; root?: string }
 }
 
 /** 结束整棵进程树（单 pid 的 TerminateProcess 会留下 python 的子进程，显存不释放） */
-// 树杀收编到唯一一处（）：`src/lib/kill-tree.ts`。这一层只留名字与前缀，
+// 树杀收编到唯一一处：`src/lib/kill-tree.ts`。这一层只留名字与前缀，
 // 免得"这边树杀了、那边还在单杀父进程"那种两份各改一半的病再长回来。
 // ⚠ 返回值是**结论**（树杀成了没、成没成落在单杀上）—— 开发态热重启要据此说话，
-//   不能只当副作用函数用（"调用过 taskkill" ≠ "这棵树真的停了"）。
+// 不能只当副作用函数用（"调用过 taskkill" ≠ "这棵树真的停了"）。
 function killTreeWin(pid: number) {
   return killProcessTree(pid, 'main')
 }
@@ -787,7 +772,6 @@ function killTreeWin(pid: number) {
  * 运行时真值只认 `GET /api/env`。壳仍不 import runtime-data（不把 mock 依赖拖进 main.cjs）。
  */
 function privateRoot(): string {
-  // 应用壳（2026-11-27 两根合一）：开发态隐私根 = 仓库 data/（与后端 PRIVATE_ROOT 同点）；
   // 装机态仍 = 用户主目录 ~/.aziya（原版语义不变）。env 覆盖口优先。
   return process.env.AZIYA_PRIVATE_ROOT
     ? path.resolve(process.env.AZIYA_PRIVATE_ROOT)
@@ -848,7 +832,6 @@ function cleanup() {
 }
 
 // 窗口控制（自定义标题栏的 min/max/close 按钮）
-// 窗控三钮作用于**发消息那一颗窗**（2026-10-21：设置窗与 AI 浏览器窗也改成自绘那套钮，
 // 若仍写死 mainWindow，点设置窗的关闭会把主窗关掉）。取不到 sender 才退回主窗。
 const senderWindow = (e: { sender: Electron.WebContents }): BrowserWindow | null =>
   BrowserWindow.fromWebContents(e.sender) || mainWindow
@@ -868,7 +851,6 @@ ipcMain.handle('win:close', (e) => {
   // 交给窗口自己的 close 事件：主窗默认最小化到托盘；设置窗/浏览器窗是 hide（各自 on('close') 里判）
   senderWindow(e)?.close()
 })
-// 辅助窗（设置 / 仓库 / 日志 共用）：开 = 建/聚焦 + 切到那一页；关 = 直接销毁（2026-11-07 口径）。
 // 三个老通道名保留 —— 渲染层调用点、preload 白名单、外部脚本都不用改。
 ipcMain.handle('settings:open-window', () => { showSettingsWindow(); return { ok: true } })
 ipcMain.handle('settings:close-window', () => { closeAuxWindow(); return { ok: true } })
@@ -913,7 +895,6 @@ ipcMain.on('log-center:append', (e, entry: Record<string, unknown>) => {
   }
 })
 ipcMain.handle('log-center:dump', () => logCenterBuf)
-// 清空（2026-11-11 用户实拍：「日志清空了，关掉再打开又是那些旧日志」）。
 // 从前清空只清**渲染进程自己**那份内存，主进程这份存档原封不动 ⇒ 重开一扇日志窗时
 // `log-center:dump` 把旧存档回放出来 ⇒ 用户看着像"清空这一下是假动作"。
 // 这一条要做三件事：① 存档清掉；② 广播给**除来源外**的所有窗（来源窗自己已经清了）；
@@ -927,7 +908,6 @@ ipcMain.handle('log-center:clear', (e) => {
   return { ok: true }
 })
 
-// ─── 独立那颗「AI 浏览器」窗（壳内落点的门，用户 2026-10-08 口径）───
 // 开 = 装配 + 上屏，并且**顺手把领帧循环带起来**：那条开机开关的原意是
 // 「我没要的时候别在我应用界面上盖一块网页」，不是「我点了窗也不给用」。
 // 所以这里不以开关为准 —— 用户亲手点开这扇窗就是点名要用壳内浏览器。
@@ -948,19 +928,16 @@ ipcMain.handle('shell-browser:close-window', () => {
   hideShellBrowserWindow()
   return { ok: true }
 })
-// ─── 扩展管理（设置窗「扩展」页的三条口，2026-10-16 B 案）──────────────
 ipcMain.handle('shell-extensions:list', () => listShellBrowserExtensions())
 ipcMain.handle('shell-extensions:enable', (_e, dir: string) => enableShellBrowserExtension(String(dir || '')))
 ipcMain.handle('shell-extensions:disable', (_e, p?: { dir?: string; removeDir?: boolean }) =>
   disableShellBrowserExtension(String(p?.dir || ''), !!p?.removeDir))
-// 渲染层挂载后来取一次「这扇窗该落到哪个地址」（读走即清，见 shell-browser-window.ts）
 ipcMain.handle('shell-browser:start-url', () => {
   return { ok: true, url: takeShellBrowserStartUrl(), hasWindow: !!getShellBrowserWindow() }
 })
 
 // 页面里的 target=_blank / window.open：不另开一颗系统原生窗，改成 AI 浏览器里的新标签。
 // 为什么必须接：B 站搜结果点视频就是新窗口打开；Electron 缺省会造一颗没有地址栏的原生窗，
-// Agent 与用户都跟丢（2026-10-25 实测场景）。只认壳内 partition 的 guest，不碰应用自己的窗。
 app.on('web-contents-created', (_e, wc) => {
   try {
     const shellSes = session.fromPartition(SHELL_BROWSER_PARTITION)
@@ -977,7 +954,6 @@ app.on('web-contents-created', (_e, wc) => {
   }
 })
 
-// ─── 站点登录态（2026-10-25 用户要求「浏览器要支持登录」）──────────────
 // partition 本来就是 persist:，cookie/localStorage 跨重启留着；这一组口只把
 // 「这一站登没登录 / 怎么退出」摆到界面上。**cookie 值不出主进程**（只回名字与条数），
 // 因为这条 IPC 的消费方是渲染层，凭据细节没有必要过去。
@@ -1059,14 +1035,14 @@ try {
 // 两个色都是渲染层**现读 CSS 变量**得来的，主进程只转达，不另存一份色表（色表真相源在 CSS）。
 ipcMain.handle('win:set-theme', (_e, p?: { mode?: string; bg?: string; fg?: string; h?: string }) => {
   nativeTheme.themeSource = p?.mode === 'dark' ? 'dark' : 'light'
-  // 2026-10-21：两颗 popout 的三颗钮已改成自绘（与主窗同一套），系统 overlay 不再开启 ——
+  // 两颗 popout 的三颗钮已改成自绘（与主窗同一套），系统 overlay 不再开启 ——
   // 所以这里只剩「原生对话框/滚动条跟随明暗」这一件事。bg/fg/h 仍由渲染层报上来，留给将来需要时用。
   void _e
   void p
   return { ok: true }
 })
 
-// 2026-10-16: 软件更新 —— 转发 updater.ts (git 主线提交数比对 / fetch + merge --ff-only)。
+// 软件更新 —— 转发 updater.ts (git 主线提交数比对 / fetch + merge --ff-only)。
 // 替下原 PE2 的 electron-updater 实现 (该包不在 dependencies, 点击必抛 Cannot find module)
 // 与 updater:status 零消费死桥。渲染侧只读结果对象, 进度/事件流不做 (手动点击场景足够)。
 ipcMain.handle('updater:check', async () => {
@@ -1100,7 +1076,6 @@ ipcMain.handle('updater:startup-notice', async () => {
   }
 })
 // 关注作者社媒链 (关于页「关注作者」): 交系统默认浏览器打开, 不在应用壳内开窗。
-// 用户 2026-10-16: 壳内打开的社媒链等于没人点。只放行 http/https —— file:/custom:
 // 等协议递给出系统 shell 是提权面, 一律拒 (渲染侧已 preventDefault, 这里是二道闸)。
 ipcMain.handle('shell:openExternal', async (_e, url: string) => {
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
@@ -1161,7 +1136,7 @@ ipcMain.handle('shell:showItemInFolder', async (_e, input: string) => {
   }
 })
 
-// ui-72: 原生目录选择对话框（工作区选择器的「＋添加工作区」）→ 返回绝对路径或 null（取消）
+// 原生目录选择对话框（工作区选择器的「＋添加工作区」）→ 返回绝对路径或 null（取消）
 // 「打开本地仓库」与「仓库位置 → 浏览」要的是**系统那个选目录的框**（参照物图 5 就是它）。
 // 这一条不另开新门：工作区「＋添加工作区」用的就是 `dialog:pick-directory`，再开一条同义口
 // 就是两个真相源（宪法 §2.10）。改两处：① 标题可由调用方给（仓库那一屏要的是「选择仓库文件夹」）；
@@ -1223,7 +1198,6 @@ function setupTray() {
         }
         // 只 destroy 主窗撤不掉进程：设置与仓库那两颗预热窗还活着（关掉只是 hide），
         // 而 `window-all-closed` 要等**全部**窗关闭才发 ⇒ 托盘点「退出」后应用照旧在后台跑
-        // （2026-10-19 用户实测「右键关不掉」）。所以这里按窗全关 + 显式 quit，不靠那一条事件替它收尾。
         try { petCtl?.dispose() } catch { /* 已关 */ }
         for (const w of BrowserWindow.getAllWindows()) {
           try { w.destroy() } catch { /* 已经没了 */ }
@@ -1261,18 +1235,17 @@ function setupMenus(win: BrowserWindow) {
   ])
   Menu.setApplicationMenu(appMenu)
 
-  // ⚠ 2026-10-16 用户报「文件列表右键出两层菜单」（截图里那第二层就是这一条：开发者工具 / Reload / 退出）。
   // 从前这里把壳菜单挂在**每一次** `context-menu` 上 ⇒ 应用里任何一块板子的右键菜单都会被它盖住一层，
   // 而参照物那一侧没有这件事（Obsidian 的内容区右键只有它自己的那一层）。
   // 撤的是**入口**不是功能：开发者工具与 Reload 本来就在上面的应用菜单里（accel Ctrl+Shift+I / Ctrl+R 照旧），
   // 「退出」搬进 Aziya 那一栏，一个动作都没少（§参照物没有的从界面撤，功能搬进别处不删）。
 }
 
-// 2026-09-28：部分环境（无独立 GPU / 远程会话 / GPU 进程创建受限）会让 Electron 的 GPU 子进程
+// 部分环境（无独立 GPU / 远程会话 / GPU 进程创建受限）会让 Electron 的 GPU 子进程
 // 反复启动失败并直接 FATAL 退出：gpu_process_host.cc "GPU process launch failed: error_code=18"
 // 与 gpu_data_manager_impl_private.cc "FATAL: GPU process isn't usable. Goodbye." —— 现象 = 应用起不来。
 // 实测 --disable-gpu-sandbox 影响面最小（**不禁 GPU、不动渲染/通用沙箱**，只解 GPU 子进程那层）。
-// 2026-10-04（配套）改条件化：降级跟随启动器的冲突信号 —— launch.ts 检测到冲突服务
+// 改条件化：降级跟随启动器的冲突信号 —— launch.ts 检测到冲突服务
 // （或用户设 AZIYA_NO_SANDBOX=1）才传 AZIYA_SANDBOX_CONFLICT=1；判定住 sandbox-policy.ts 一处，
 // 本文件不写第二份。直接 `electron .` 启动（不经 launch.cjs）时无该 env ⇒ 保持官方默认（沙盒开启）。
 if (process.env.AZIYA_SANDBOX_CONFLICT === '1') {
@@ -1281,7 +1254,6 @@ if (process.env.AZIYA_SANDBOX_CONFLICT === '1') {
 }
 
 // Windows 的任务栏按钮/悬浮预览按 **AppUserModelID** 归组：不设这一格，装机态点任务栏看到的是那颗 exe
-// 自带的 Electron 图标，`BrowserWindow({ icon })` 传的那份就不作数（2026-10-19 用户实测「图标不是我们的」）。
 // NSIS 建的快捷方式会自己写 AUMID，但直接双击 Aziya.exe 那条路没有快捷方式 ⇒ 必须在这儿自己设。
 if (process.platform === 'win32') app.setAppUserModelId('com.aziya.app')
 
@@ -1294,7 +1266,7 @@ protocol.registerSchemesAsPrivileged([
 
 app.whenReady().then(boot)
 app.on('window-all-closed', () => {
-  // PE3: 多窗口支持 — 所有窗口关闭时退出 (macOS 仍惯例保留 dock 行为)
+  // 多窗口支持 — 所有窗口关闭时退出 (macOS 仍惯例保留 dock 行为)
   if (process.platform !== 'darwin') app.quit()
 })
 

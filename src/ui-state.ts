@@ -22,24 +22,24 @@ export const UI_STATE_STATIC_KEYS = [
   'alpha_node_usage',
   'openaziya.sidebar.view.v1',
   'alpha_node_packages_disabled',
-  // 2026-09-26 WQ 因子研究链族：STATE 四不变量（round/path/excluded/submittable/streak），
+  // WQ 因子研究链族：STATE 四不变量（round/path/excluded/submittable/streak），
   // 由 wq/memory 节点执行后写回（node-packages/wq-blueprint/state.ts），跨刷新续跑必需。
   'openaziya_wq_state_v1',
-  // 2026-09-26 MS-12 小说域：当前在写的书 id（章纲驾驶舱选定 → 五 Board 与五执行器共读，
+  // MS-12 小说域：当前在写的书 id（章纲驾驶舱选定 → 五 Board 与五执行器共读，
   // 节点 widget `book` 留空时回落到它）。书自身的 STATE/管道/产物不在这里 —— 走 data/novels/。
   'openaziya_novel_active_book',
-  // 2026-10-06 关系图谱：外观 + 筛选参数（斥力/线长/大小/箭头/深度/筛选/分组配色/两个显示开关）。
+  // 关系图谱：外观 + 筛选参数（斥力/线长/大小/箭头/深度/筛选/分组配色/两个显示开关）。
   // Obsidian 的图谱选项本来就会记住；这份是纯视图偏好，既不写进图也不写进任何文档。
   'openaziya.graph.settings.v1',
-  // 2026-10-07 阅读器悬停预览（Obsidian 的 Page preview）那颗开关。纯视图偏好，不落进任何文档。
+  // 阅读器悬停预览（Obsidian 的 Page preview）那颗开关。纯视图偏好，不落进任何文档。
   'openaziya.reader.preview.v1',
-  // 2026-10-10 阅读器「属性」那一块的折叠态（Obsidian 的 .metadata-container.is-collapsed）。
+  // 阅读器「属性」那一块的折叠态（Obsidian 的 .metadata-container.is-collapsed）。
   // 与上面那颗同性质：视图偏好，不写进任何一篇文档（写进去就等于往别人的 md 里塞我们的私有键）。
   'openaziya.reader.propsFold.v1',
-  // 2026-10-08 Base 视图：拖过的列宽（按「Base 名 + 视图名」分档存）。Obsidian 的列宽本来就是记住的，
+  // Base 视图：拖过的列宽（按「Base 名 + 视图名」分档存）。Obsidian 的列宽本来就是记住的，
   // 而它既不属于那张 *.base 的定义（Obsidian 打开同一份文件时不该看到我们的私有键），也不属于图。
   'openaziya.base.colw.v1',
-  // 2026-10-26 应用态布局快照（编辑抽屉「保存布局/还原布局」）: dock 树 + 暂存名单的
+  // 应用态布局快照（编辑抽屉「保存布局/还原布局」）: dock 树 + 暂存名单的
   // 用户显式快照, 单槽覆盖式。写口 = AppDockLayout（LS 落笔后 pushUiStateKey 上盘）。
   'openaziya.app.layoutSnapshot.v1',
 ] as const

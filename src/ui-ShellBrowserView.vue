@@ -802,7 +802,6 @@ function reopenClosedTab(): void {
 /** 建一颗标签 + 一颗 webview（同 partition ⇒ 逐颗都会被宿主认领，独立会话语义不变）
  *  quiet = 恢复出来的后台标签：第一次加载不抢当前页（重定向也不抢） */
 function createTab(startUrl: string, activate = true, reuseBlank = false, quiet = false): WbTab {
-  // 只有挂载期的重复来路才复用那颗空白页（2026-10-25 实测：开窗/挂载两条路叠出两个「新标签页」）。
   // 用户点「+」/ Ctrl+T 必须真开新标签 —— 复用会把「点了没反应」做成默认行为。
   if (reuseBlank && startUrl === 'about:blank' && tabs.value.length === 1 && (tabs.value[0].url === 'about:blank' || tabs.value[0].url === '')) {
     if (activate) activateTab(tabs.value[0].id)
@@ -820,7 +819,6 @@ function createTab(startUrl: string, activate = true, reuseBlank = false, quiet 
   el.style.border = '0'
   // 必须是 reactive：事件回调里改的是这个对象的字段，而 `isHome` / `zoomPct` 这类 computed
   // 依赖它。塞进 ref([]) 之后拿到的是代理，但**本地这个变量仍指向原始对象** —— 改原始对象的字段
-  // 不会触发依赖（2026-10-25 实测：地址栏已跳到新页，主页遮罩却一直不让位）。
   const tab = reactive<WbTab>({ id, el, title: startUrl === 'about:blank' ? '新标签页' : startUrl, url: startUrl, loading: true, fav: '', zoom: 1 })
   el.addEventListener('dom-ready', () => {
     try { const id = (el as any).getWebContentsId?.(); if (typeof id === 'number') tab.wcId = id } catch { /* 还没挂上就不猜 */ }
@@ -1114,7 +1112,6 @@ async function pollStats(): Promise<void> {
     if (!r.ok) { hostStats.value = null; return }
     const j = await r.json()
     // 后端 stats 没有 `running` 这一格：它给的是「宿主领过几次帧」（hostPolls）。
-    // 旧写法读 j.running 恒为 undefined ⇒ 明明在跑也报「宿主没在领帧」（2026-10-25 实测）。
     const polls = Number(j?.hostPolls || 0)
     const audit = Array.isArray(j?.audit) ? j.audit.slice(-50) : []
     // 后端 stats 没有 pages 这格（页清单在宿主进程里）。现成的真读数在 targets 留痕里：
@@ -1588,7 +1585,6 @@ function loadHome(): HomeState {
         if (groups.length) {
           let pendingOrder: string[] | null = null
           if (doc.widgetsRev !== 3) {
-            // 老档：全局组件先收进「当前分组」，并把内置的常用/开发升级成原版那六类
             const legacyWidgets = Array.isArray(doc.widgets) ? parseWidgetList(doc.widgets) : widgetsFromFlags(doc)
             if (doc.widgetsRev !== 2) {
               for (const type of ['pomodoro', 'calculator', 'habits'] as const) {
@@ -1665,7 +1661,6 @@ function loadHome(): HomeState {
           d.todos = Array.isArray(doc.todos)
             ? doc.todos.filter((t: any) => t && typeof t.text === 'string').map((t: any) => ({ id: String(t.id || uid('t')), text: String(t.text), done: t.done === true }))
             : []
-          // 旧版独立书签（地址栏星 + 收藏页那套）一次性并进主页，然后再也没有第二份收藏
           mergeLegacyBookmarks(d)
           applyDailyReset(d)
           for (const g of d.groups) {
@@ -1679,7 +1674,6 @@ function loadHome(): HomeState {
       }
     }
   } catch { /* 坏档回缺省，不炸整屏 */ }
-  // 旧版扁平快捷方式迁移：第一次进 v2 时把老列表收进「主页」
   try {
     const legacy = JSON.parse(localStorage.getItem('aziya-home-sites') || '[]')
     if (Array.isArray(legacy) && legacy.length) {

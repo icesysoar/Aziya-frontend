@@ -9,7 +9,6 @@ export default {
     return { error: null as string | null }
   },
   errorCaptured(err: unknown, _instance: unknown, info: string): boolean {
-    // 临时诊断：把组件栈打到控制台（2026-11-21 排查 .has 未定义）
     console.error('[boundary]', this.boundary, err, info)
     this.error = `[${err instanceof Error ? err.message : String(err)}]\n(${info})`
     // 返回 false 阻止错误继续向上抛，保住应用其余部分

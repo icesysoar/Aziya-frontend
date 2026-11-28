@@ -11,10 +11,8 @@
  * 四种写法），mermaid 未接（按原文显示并写明"这里没有引擎"）。
  */
 import MarkdownIt from 'markdown-it'
-// 数学公式（2026-11-13 用户目标：对话区输出直接复刻 DSH）：KaTeX 的 **MathML 输出** ——
 // 浏览器原生渲染，不引 KaTeX 字体/样式（那会多出近 1MB 字体）；视觉与 DSH 的公式排版同一档。
 import katex from 'katex'
-// 代码块语法高亮（2026-11-12 用户裁定引入 highlight.js）：只注册常用语言，
 // 主题配色早已住在 chat-markdown.css 的 `.hljs-*` 一节（那边一直等着这个渲染器）。
 import hljs from 'highlight.js/lib/core'
 import hljsJavascript from 'highlight.js/lib/languages/javascript'
@@ -324,10 +322,8 @@ function renderImageHtml(src: string, alt: string, resizable: boolean, assetUrl?
   // 这里照同一档落法；我们那枚拖拽角标存的是行内 style，量到的值照样盖过属性，两者不打架。
   const dim = size && size.w > 0 ? ` width="${Math.round(size.w)}"` + (size.h > 0 ? ` height="${Math.round(size.h)}"` : '') : ''
   // 库内的图（`![[图.png]]` / `![图.png](图.png)`）走附件口：参照物就是把库内那张直接摆出来，
-  // 而我们以前只放行 http(s)/data，从 Obsidian 带过来的文档在这里全成占位字（用户 2026-10-15 报的那条）。
   // 本地 /media/（应用自源，带 token）与 data:image/（内嵌不发请求）豁免守卫；
   // 外部 http(s) 图先过 mcp-ssrf-gate（https-only、无凭据、无端口、主机准入），过不了 = 占位。
-  // 从 Obsidian 带过来的文档在这里不再全成占位字（2026-10-15 用户报的那条）。
   const resolved = SAFE_IMG_SRC.test(src) ? appMediaUrl(src)
     : (assetUrl && IMG_EXT.test(src) ? assetUrl(refOf(src)) : '')
   if (resolved) {
@@ -509,7 +505,6 @@ function assetOf(env: unknown): ((ref: string) => string) | undefined {
     const { target, section, alias } = parseWikiTarget(m[0])
     const hit = state.env.kb.resolve(target)
     // 别名 `[[目标|显示]]` 优先；带小节而没写别名时把小节也显示出来 —— 只显文档名
-    // 等于把「跳到哪一节」藏起来（上一版这里连 `#小节` 都没捕获，语法抄了一份就各自漂），
     // 而 Obsidian 的链接文字本身就是那一节；我们写成「目标 > 小节」是为了两件事都看得见。
     const label = alias || (section ? `${target} > ${section}` : target)
     pushKbAnchor(state, label, 'doc', hit?.name || target, !hit, false, section)
@@ -528,7 +523,6 @@ function assetOf(env: unknown): ((ref: string) => string) | undefined {
     if (silent) return true
     const raw = String(m[1] || '').trim()
     const parsed = parseWikiTarget(m[0])
-    // `![[图.png|300]]` 里那一竖线后面的是**尺寸或别名**，不是文件名的一部分：以前整串 raw 去测扩展名，
     // 带别名的图片嵌入就一路掉进「无法解析」占位（参照物那一档是真图）。
     const file = parsed.target || raw
     const as = embedAlias(parsed.alias)
@@ -665,7 +659,6 @@ function installCallout(md: MdInstance): void {
       if (cnt) { cnt.callout += 1; toks[i].attrSet('data-kbcallout', String(cnt.callout)) }
       if (m[2]) {
         // `+` / `-` 这一位 Obsidian 说的是「这一条**可以**折叠」（默认收起还是默认展开看符号）。
-        // 以前只把 `data-callout-fold` 挂上去而没人消费 ⇒ 那个符号在屏上凭空消失，
         // 用户写下的"收起"这件事既没兑现也没读数（假开关那一族，宪法 §1.6）。
         toks[i].attrJoin('class', 'is-collapsible')
         toks[i].attrSet('data-callout-fold', m[2])

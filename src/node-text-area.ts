@@ -1,4 +1,4 @@
-// ui/controls/text-area.ts — 多行可拉伸文本框 AnTextarea（）
+// ui/controls/text-area.ts — 多行可拉伸文本框 AnTextarea
 // 尺寸/可拉伸/右下把手由 `.alpha-widget--textarea` 一处定义（alpha-node-widget-skin.css）。
 import { defineComponent, h } from 'vue'
 export const AnTextarea = defineComponent({

@@ -1,10 +1,7 @@
-// node-tile.ts — 收起态节点「外观蓝图」（Houdini HDA 形状定义）的移植层。
-//
 // 数据源三份，都是本机 Houdini 21.0.440 的原文，改数值请回抄原值：
-//   $HFS/houdini/config/NodeShapes/rect.json       轮廓点 / 图标区 / 端口锚点
-//   $HFS/houdini/config/NodeShapeFlags/sop.json    旗标语义（bypass / lock / template / display）
-//   $HFS/houdini/config/NodeGraphDark.inc          旗标配色（GraphBypassFlag 等）
-//
+// $HFS/houdini/config/NodeShapes/rect.json       轮廓点 / 图标区 / 端口锚点
+// $HFS/houdini/config/NodeShapeFlags/sop.json    旗标语义（bypass / lock / template / display）
+// $HFS/houdini/config/NodeGraphDark.inc          旗标配色（GraphBypassFlag 等）
 // 落点理由：纯数据 + 纯函数，无 Vue 无 DOM（CLAUDE.md §1 的「前端工具函数」格）。
 // 视觉那一半（底色、字号、旗标位置）在 CSS，本文件只给「形状与语义」，不写颜色。
 
@@ -69,7 +66,6 @@ export function nodeFlagsFor(state?: NodeFlagState | null): NodeFlagId[] {
 
 // ── 5 块切板（rect.json 的 `flags` 四块 + 中间身份区）────────────────────────
 // Houdini 的节点牌不是一块圆角卡片：左右各两块**斜切**旗标块、中间一块留给图标与名字，
-// 一共切 5 块（用户 2026-10-29 原话：「它不是中间是图标，两边各有两个块，一共切成 5 块」）。
 // 下面四组多边形抄自 `NodeShapes/rect.json` 的 `flags.0..3`，只把 y 翻成「0 = 顶」
 // （原文 y 自下而上量到 0.3，这里除以 0.3 再取 1-y，故与 CSS/SVG 的坐标系同向）。
 // ⚠ 斜切是真斜切：分隔线从 (0.1108, 底) 走到 (0.1492, 顶)，横移 3.84% —— 屏幕上呈「/」。
@@ -90,8 +86,8 @@ export const NODE_FLAG_POLYGONS: ReadonlyArray<ReadonlyArray<readonly [number, n
 
 // 4 条分割线 = rect.json 里每块自带的 `edge`（两个端点，y 自下而上量到 0.3）。
 // ⚠ 5 块要有 **4** 条线，只画外侧那一对只会看起来断成 3 段 —— 我第一版就只画了 2 条。
-//   四条依次是：0|1 @0.1108↗0.1492、1|中 @0.2519↗0.2894、中|2 @0.7108↗0.7492、2|3 @0.8508↗0.8892。
-//   四个都向右偏 3.84%，所以屏上四条都是同向的「/」—— 中间那块是**平行四边形**，不是梯形。
+// 四条依次是：0|1 @0.1108↗0.1492、1|中 @0.2519↗0.2894、中|2 @0.7108↗0.7492、2|3 @0.8508↗0.8892。
+// 四个都向右偏 3.84%，所以屏上四条都是同向的「/」—— 中间那块是**平行四边形**，不是梯形。
 const FLAG_EDGES_RAW: ReadonlyArray<readonly [readonly [number, number], readonly [number, number]]> = [
   [[0.1492, 0.3], [0.1108, 0]],   // flags.0.edge
   [[0.2894, 0.3], [0.2519, 0]],   // flags.1.edge

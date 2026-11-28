@@ -54,12 +54,10 @@ import { renderMarkdown } from './ui-markdown.ts'
 // 四格自述的字数上限（单点定义，界面 maxlength、后端写入、自助工具共读这一份）
 import { AGENT_LIMITED_FIELDS, AGENT_TEXT_LIMITS, checkAgentText } from '../node-packages/agent/core/agent-profile-limits.ts'
 import { listSkills } from '../node-packages/skill/core/skill-skills.ts'
-// ：模型清单与输入栏 pill / 设置页那五行「角色模型」共读同一份判据（取数也走 lib/providers 的鉴权单点，
+// 模型清单与输入栏 pill / 设置页那五行「角色模型」共读同一份判据（取数也走 lib/providers 的鉴权单点，
 // 不再在本文件自拼 Authorization —— 那是 那张名单里的一格）
 import { getProvidersSummary } from '../node-packages/llm/core/llm-providers.ts'
 import { modelGroupsFromSummary, type ModelGroup } from '../node-packages/llm/core/llm-provider-models.ts'
-// ：全仓选择型下拉只有共用件那一个形状（分组标题这一层是 2026-10-18 裁定保留的，见 chatModelOptions）
-// ：温度那颗原生滑块也换成注册表里的数值件（加减 + 彩色滑块 + 直填，用户 2026-10-21 点名这一屏）
 import { controlOf } from './core-registry.ts'
 const AnSelect = controlOf('select')
 const AnNumberStepper = controlOf('number')
@@ -161,7 +159,6 @@ const modelGroupsAt = ref(0)
 const cropSrc = ref('')
 const cropOpen = ref(false)
 const fileInputEl = ref<HTMLInputElement | null>(null)
-// 名字那一格的「笔 + 行内输入」搬进共用件 AssistantIdentityRow（2026-11-18 两处宿主同一份 UI）
 const PENCIL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>'
 
 /**

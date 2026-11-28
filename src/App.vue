@@ -11,84 +11,80 @@
 <script setup lang="ts">
 import { computed, ref, watch, defineAsyncComponent, onMounted, onUnmounted, nextTick } from 'vue'
 import { IconClose } from './node-alpha-icons.ts'
-// M1: 文件导入 ref
+// 文件导入 ref
 const importFileRef = ref<HTMLInputElement | null>(null)
 import { useUiStore } from './ui-store.ts'
 // 模型选择唯一口径 (与输入栏模型 pill 共用，防两处各写一套)
 import { checkChatModelAvailable } from '../node-packages/llm/core/llm-providers.ts'
 import { resolveChatModel } from '../node-packages/llm/core/llm-provider-models.ts'
 import { isLoopPlaceholder } from './core-loop-placeholder.ts'
-// nodes-10 ①: 启动注入可用性探测环境快照 (llmProviders 数), 否则 llm:provider 探针恒 false 反向击穿 V4/V5
+// 启动注入可用性探测环境快照 (llmProviders 数), 否则 llm:provider 探针恒 false 反向击穿 V4/V5
 import { setRuntimeLlmProviders } from './core-availability.ts'
-// nodes-66 方案 B: appLayout = dockview serialize() JSON —— 旧 tiling-layout split 树
-// (含 sanitizeAppLayout) 已退役; dockview 自带校验, AppDockLayout 恢复失败自动重建默认三栏。
+// appLayout = dockview serialize() JSON —— 旧 tiling-layout split 树
 import { getHttpBase, buildConnectionConfig } from './core-connection-config.ts'
 // 导入工作流：窗口级文件拖放 + 库面板「导入」按钮共用的载荷判据（纯函数那一份）
 import { dragHasFiles, pickWorkflowFiles } from './wf-workflow-file-drop.ts'
 import { restFetch } from '../node-packages/net/core/net-rest.ts'
-// 接管变更的全局订阅（）：复用框架无关的 ChatSocket 与既有名册刷新通道
+// 接管变更的全局订阅：复用框架无关的 ChatSocket 与既有名册刷新通道
 import { ChatSocket } from '../node-packages/net/core/net-ws.ts'
 import type { ServerEvent } from './core-types.ts'
 import { engineAuthHeaders } from './core-engine-network.ts'
 import { executeGraph } from './core-execution-engine.ts'
-// 2026-09-13 (用户拍板「统一到会话存储」): 板块发送/消息操作与左栏、对话框共用 session-store 数据源
+// 板块发送/消息操作与左栏、对话框共用 session-store 数据源
 import { useSessionStore, deliverToSession, createSessionForAgent, findAgentSessionId, upsertTakeoverTurn, takeoverTurnFields, setStaleTurnSweepHandler } from '../node-packages/session/core/session-store.ts'
 // 会话去向唯一出口：打字进 Super Agent 的判定只走它（不在这里再判 meta.tempSession）
-// ：控制者的工具过程复用未接管路径的同一个展示契约（ToolCallRecord）与同一张卡片
+// 控制者的工具过程复用未接管路径的同一个展示契约（ToolCallRecord）与同一张卡片
 import { toToolCallRecord, orderedToolCalls, type TrajectoryTurn, type ToolCallRecord } from '../node-packages/tool/core/tool-call-record.ts'
-// platform-08-1 V8: ask_user_question 问答卡共享状态（工具阻塞在此，chat-dialog 渲染问答卡）
+// ask_user_question 问答卡共享状态（工具阻塞在此，chat-dialog 渲染问答卡）
 import { askUser, cancelAsk } from './core-ask-user-store.ts'
-// P2: 本轮判活从「跑了多久」换成「还有没有事情在发生」（判据与常量都在这一处）
+// 本轮判活从「跑了多久」换成「还有没有事情在发生」（判据与常量都在这一处）
 import {
   createIdleDeadline,
   FRONTEND_TURN_IDLE_MS,
   TOOL_INFLIGHT_CEILING_MS,
 } from './core-stream-liveness-policy.ts'
-// A3：这一轮为什么失败是**数据**（backend/model/generic），界面那套设计好的「错误/警告」
-// 卡（`chat-dialog/Board.vue` 的 `msgLevel`）读的就是这个位 —— 此前全仓零生产者，那张卡从没亮过。
+// 这一轮为什么失败是**数据**（backend/model/generic），界面那套设计好的「错误/警告」
 import type { LlmErrorKind } from '../node-packages/llm/core/llm-error-data.ts'
 import { kindOfError } from '../node-packages/llm/core/llm-error-data.ts'
-// H1: 结构化执行日志 / 耗时收集
+// 结构化执行日志 / 耗时收集
 import { addExecutionLog, addNodeTiming, clearExecutionLogs, setNodeProgress, clearNodeProgress, noteNodeOutcome, setRunScope } from './core-execution-status.ts'
-// ：「跑了但没算」那一句的落点与措辞（单点在 replica-fragment，两处运行口共用）
+// 「跑了但没算」那一句的落点与措辞（单点在 replica-fragment，两处运行口共用）
 import { announceFragments, nodeOutcomeStatus } from './core-replica-fragment.ts'
-// nodes-66 V2: 仅借用 page-renderer 的纯函数 —— collectBoardMessages (子图执行结果 →
-//   会话消息聚合) + resolveSendTarget。渲染链 (buildPages/pageBlocks) 已退役；
-//   旧的 hasBoardNodes 热启动判据随 2026-11-20「取消自动切换」一并退役，不再导入。
+// 仅借用 page-renderer 的纯函数 —— collectBoardMessages (子图执行结果 →
+// 旧的 hasBoardNodes 热启动判据随 2026-11-20「取消自动切换」一并退役，不再导入。
 import { collectBoardMessages, resolveSendTarget } from './core-page-renderer.ts'
-// M1: 工作流导入导出
+// 工作流导入导出
 import { exportWorkflow, downloadJson, importWorkflowFromFile } from './wf-workflow-io.ts'
 import { currentPageKey } from './wf-workflow-storage.ts'
 import { logger } from './core-logger.ts'
-// nodes-50: 会话绑定助手 → 人格段注入 LLM system_prompt（+ 禁用工具清单）
+// 会话绑定助手 → 人格段注入 LLM system_prompt（+ 禁用工具清单）
 import { fetchAgentPersona, type AgentPersona } from '../node-packages/agent/core/agent-persona.ts'
-// -2 (MS-4 S2): 发送前钩子由 agent 包提供；壳只注入连接/日志/会话数据，不持有压缩实现。
+// 发送前钩子由 agent 包提供；壳只注入连接/日志/会话数据，不持有压缩实现。
 import { createAutoCompaction } from '../node-packages/agent/core/core-auto-compaction.ts'
-// : 助手级技能作用域（agentConfig.skills.enabled → 技能注册表过滤层）
+// 助手级技能作用域（agentConfig.skills.enabled → 技能注册表过滤层）
 import { agentConfigGet, agentTakeoverInbound, agentTakeoverOutbound, agentTakeoverReply } from '../node-packages/agent/core/agent-agents.ts'
-// P2-B：本窗口自己持有接管凭据时，输入框里的话是「以她的名义说话」，不是「问她一个问题」
+// 本窗口自己持有接管凭据时，输入框里的话是「以她的名义说话」，不是「问她一个问题」
 import { heldTakeover } from '../node-packages/takeover/core/takeover-credential.ts'
-// 接管（）：单聊面也认租约 —— 判定与措辞走 lib/agent-takeover 单点
+// 接管：单聊面也认租约 —— 判定与措辞走 lib/agent-takeover 单点
 import { hasTakeoverOutbound, isTakenOver, takeoverOf } from '../node-packages/agent/core/agent-takeover.ts'
 import { takeoverShouldDivert } from '../node-packages/takeover/core/takeover-modes.ts'
-// ：经验入账（自进化环的单聊/画布收尾点；后端不可达静默 —— 经验是增益项不是依赖项）
-// ：同拍送 EMA 计量样本（本轮注入了哪些基因 / 零命中基线 / 成本与成败）
-// ：同拍再送胶囊复用事件（本轮命中过哪几枚胶囊 —— routing 计量）
+// 经验入账（自进化环的单聊/画布收尾点；后端不可达静默 —— 经验是增益项不是依赖项）
+// 同拍送 EMA 计量样本（本轮注入了哪些基因 / 零命中基线 / 成本与成败）
+// 同拍再送胶囊复用事件（本轮命中过哪几枚胶囊 —— routing 计量）
 import { setAgentSkillScope, skillPromptFromNames } from '../node-packages/skill/core/skill-skills.ts'
-// nodes-66 V2: 第二套几何 (pageBlocks / board-layout / buildPagePreview / useLivePageRefresh
-//   / PageTabs) 已从应用态活跃渲染路径退役 —— 应用布局真源 = 节点几何 (position/size)。
-// Z1.3: App.vue 直接消费 ui-store 真两级状态 (phase/stage), 不再经 useModeManager 的 mode shim
-// ui-20: 统一顶栏外壳（替换原 ModeSwitcher + 自造 app-toolbar + 窗控）
+// 第二套几何 (pageBlocks / board-layout / buildPagePreview / useLivePageRefresh
+// / PageTabs) 已从应用态活跃渲染路径退役 —— 应用布局真源 = 节点几何 (position/size)。
+// App.vue 直接消费 ui-store 真两级状态 (phase/stage), 不再经 useModeManager 的 mode shim
+// 统一顶栏外壳（替换原 ModeSwitcher + 自造 app-toolbar + 窗控）
 import AppTopShell from './ui-AppTopShell.vue'
 import WindowControls from './ui-WindowControls.vue'
 import AppRightDrawer from './ui-AppRightDrawer.vue'
-// ui-20: 顶栏主题按钮 → theme store 切换
+// 顶栏主题按钮 → theme store 切换
 import { useThemeStore } from './ui-theme.ts'
-// X2.3: 全局右侧菜单抽屉
-// R157: 设置窗出首屏主路径 —— 异步组件 + 按需挂载（旧版静态 import 且关闭时也无条件
+// 全局右侧菜单抽屉
+// 设置窗出首屏主路径 —— 异步组件 + 按需挂载（旧版静态 import 且关闭时也无条件
 // 挂载，setup 照跑 = 首屏白背一个设置窗的体积与初始化）；chunk 由 manualChunks 放行名单独立成块。
 const SettingsModal = defineAsyncComponent(() => import('./SettingsModal.vue'))
-// W1-③: 依赖预检（用户 2026-11-07 改口径：结论只进日志，画布不再挂横幅）
 import { useRunReadiness } from '../node-packages/task/core/composable-use-run-readiness.ts'
 import AppConfirmModal from './ui-AppConfirmModal.vue'
 // 首启引导向导（2026-10-24 吸收自 IcesyAgent onboarding，精简三步；首启判据在组件内）
@@ -100,15 +96,15 @@ import { findChatInputNode, findChatTerminalNode } from '../node-packages/chat/c
 import { pushSteering, drainSteering, type SteeringItem } from '../node-packages/agent/core/core-steering-bus.ts'
 // 「会话即任务卡」：三档投递（steer/queue/inject）+ 状态机 + 幂等/串行；卡挂会话文档，不另起存储
 import { installSessionCardHost, deliverToSessionCard, noteRoundStarted, noteRoundEnded } from '../node-packages/session/core/session-card.ts'
-// : 助手列表共享态 + 生效助手唯一回落口径（未绑定 → 主助手 → 首个）
+// 助手列表共享态 + 生效助手唯一回落口径（未绑定 → 主助手 → 首个）
 import { useAgentStore } from '../node-packages/agent/core/agent.ts'
-// W2.1: NodeEditorShell 是默认编辑模式（首屏必需），保持同步导入
+// NodeEditorShell 是默认编辑模式（首屏必需），保持同步导入
 import NodeEditorShell from './ui-NodeEditorShell.vue'
 import { SHELL_BROWSER_HASH, SHELL_BROWSER_TITLE } from './sys-shell-browser-shared.ts'
 // 「日志」那扇独立窗：hash 与标题两边共读这一处（主进程拼 URL 也读它）
 import { LOGS_HASH, LOGS_TITLE } from './ui-logs-popout.ts'
 /**
- * 辅助窗（设置/仓库/日志共一扇）：hash 段与页签清单都住 lib/boot-entry.ts，
+ * 辅助窗（设置/仓库/日志共一扇）：hash 段与页签清单都住 src/sys-boot-entry.ts，
  * 主进程拼 URL 与这里判「我该画哪一页」读同一张表（第二份字符串清单早晚先漂）。
  */
 import { POPOUT_HASHES, AUX_TABS, type AuxTab, isLightBootEntry } from './sys-boot-entry.ts'
@@ -117,38 +113,32 @@ const POPOUT_AUX_HASH = POPOUT_HASHES.aux
 import LogPanel from './ui-LogPanel.vue'
 // 多工作流 (2026-09-22 读盘唯一真相源): 空壳裁定 —— 前端不内置任何预置蓝图/种子 tab;
 // 工作流图的数据权威 = 服务端桶 (data/workflows/<page>.json) 唯一通道, localStorage 兜底已退役。
-// S3.2: 全局错误边界
+// 全局错误边界
 import ErrorBoundary from './ui-ErrorBoundary.vue'
-// nodes-23-2: 全局 toast 已并入日志（2026-11-15 用户裁定：右上角弹窗统一由日志管理）；
 // useToastStore 仍在（调用点不改），但不再在这里渲染第二份卡片。
-// 编排（③④⑤）：拆活落票 / 派单走 queue / 轮末回传与对账 —— 判据全在 runtime/agent/orchestration.ts
+// 编排（③④⑤）：拆活落票 / 派单走 queue / 轮末回传与对账 —— 判据全在 node-packages/agent/core/composable-use-orchestration.ts
 import { useOrchestration } from '../node-packages/agent/core/composable-use-orchestration.ts'
-// ui-40 返工 (用户实机复测「切换后还是同一个画布」): 原知识库/验证 = 各自专用真功能画布,
 // 非首屏必需 → 异步按需加载 (与 AppShellView 等同一策略)。
-// -14 P2: 群聊 tab 已节点化 (group-* 四板块走同一 vue-flow 画布), GroupChatCanvas 退役。
-// : 知识库 tab 已节点化 (kb-* 两板块), KnowledgeBaseCanvas 退役。
-// nodes-69: 验证 tab 已节点化 (verify-observe 板块 + run/assert 逻辑链), VerifyCanvas 退役。
+// 群聊 tab 已节点化 (group-* 四板块走同一 vue-flow 画布), GroupChatCanvas 退役。
+// 知识库 tab 已节点化 (kb-* 两板块), KnowledgeBaseCanvas 退役。
+// 验证 tab 已节点化 (verify-observe 板块 + run/assert 逻辑链), VerifyCanvas 退役。
 // 多工作流 tab 域 (System A) composable 化
 import { useWorkflowTabs } from './use-workflow-tabs.ts'
-// app_* 工具面的渲染层宿主（2026-10-04）：工具定义在 runtime/executors/app-tools.ts，
 // 摸状态的那一半在 node-editor/app-shell-host.ts —— 工具表不引状态模块，此处装配注入。
 import { registerAppShellHost } from '../node-packages/agent/core/core-app-tools.ts'
 import { createAppShellHost } from './core-app-shell-host.ts'
 import { registerShellWorkflowAutomationHost } from './shell-automation-runtime.ts'
-// 2026-10-05 助手远程操控（用户裁定 1a/1b）：节点「谁在操作」高亮状态（WS node_agent_op 帧驱动）
-// 接管操作可视链路（2026-10-22）：后端 /api/run/activity 轮询 —— 接管控制器每次调工具都会
 // 带色档/接管者/工具名回来；与节点环共用同一份接管色。
-// 2026-10-31（体积）：三块都非首屏必需 —— 浏览器独立窗只在 popout 挂载、仓库管理页 vaultsOpen 才渲染、
+// 三块都非首屏必需 —— 浏览器独立窗只在 popout 挂载、仓库管理页 vaultsOpen 才渲染、
 // 首启引导首启一次。按需加载后 main.js 不再背着它们（体积台账里 main.js 超预算的主要来源）。
 const ShellBrowserView = defineAsyncComponent(() => import('./ui-ShellBrowserView.vue'))
 const OnboardingDialog = defineAsyncComponent(() => import('./ui-OnboardingDialog.vue'))
 
 const ui = useUiStore()
-// W1-③: 当前工作流可用性（ready / blockedBy）的界面唯一读口；打开工作流、保存、点运行前都会刷新
-// 依赖预检：结论只进日志（用户 2026-11-07），这里只保留刷新入口给右键菜单用
+// 当前工作流可用性（ready / blockedBy）的界面唯一读口；打开工作流、保存、点运行前都会刷新
 const { refresh: refreshReadiness } = useRunReadiness()
 const toast = useToastStore()
-/** 运行中发出的下一条（队列 chip 与收尾自动接上共读这一份，见 stores/chat-queue-store） */
+/** 运行中发出的下一条（队列 chip 与收尾自动接上共读这一份，见 chat 包的 chat-queue-store） */
 const chatQueue = useChatQueueStore()
 /** 编排账的写口：派单/回传/对账都从这里进，App 不另写归属判断 */
 const orchestration = useOrchestration({
@@ -191,7 +181,7 @@ installSessionCardHost({
   hasPendingQueue: (sid) => chatQueue.listFor(sid).some((q) => !q.pushing),
   now: () => Date.now(),
 })
-// : 助手共享 store（列表缓存 + effectiveId）
+// 助手共享 store（列表缓存 + effectiveId）
 const agentStore = useAgentStore()
 // 发送前钩子：判据、阈值、摘要管线与模型切换策略全在 agent 包内（见 core-auto-compaction.ts）。
 // 壳只提供连接配置与日志出口；压缩失败/在途/历史不足时钩子返回 null，发送原样继续。
@@ -199,8 +189,7 @@ const sendPreflight = createAutoCompaction({
   httpBase: () => buildConnectionConfig().httpBase,
   log: (line) => logger.info(line),
 })
-// X2.4: 全局设置入口（任意模式可达，复用 node-editor/SettingsModal）
-// 2026-11-12 用户裁定：设置 / 日志 / 仓库不再各开一扇独立窗，改为**主窗内的一层全屏浮窗**
+// 全局设置入口（任意模式可达，复用 node-editor/SettingsModal）
 // （三页共用左侧页签栏）。开合位与页签住 components/app-aux.ts，主窗只负责渲染。
 import { auxPanelOpen, auxPanelTab, auxPanelCategory, openAuxPanel, switchAuxPanel, closeAuxPanel } from './core-app-aux.ts'
 /**
@@ -251,7 +240,7 @@ function switchAuxTab(t: AuxTab): void {
 if (isAuxPopout) document.title = `${AUX_TAB_LABEL[auxTab.value]} - ${baseDocTitle}`
 /**
  * 「这扇窗只渲染自己」的判据（2026-11-12）。
- * **唯一出处 = `lib/boot-entry.ts` 的 `isLightBootEntry`** —— 主进程拼 URL 时读同一张表，
+ * **唯一出处 = `src/sys-boot-entry.ts` 的 `isLightBootEntry`** —— 主进程拼 URL 时读同一张表，
  * 这里不另写一份名单（第二份清单早晚先漂）。
  *
  * 它管的是**主窗专属副作用**：副窗（设置 / 仓库 / 日志 / 内置浏览器）一个画布节点都不画，
@@ -270,7 +259,7 @@ watch([auxPanelOpen, auxPanelTab], ([on, tab]) => {
 })
 /** 唯一的开设置口：顶栏那颗 ⚙ 与画布内 ⚙ 派发的 `alpha-open-settings` 都打这里（判据一处） */
 function openSettings(category = ''): void {
-  // 2026-11-12：不再问壳开独立窗 —— 主窗内浮窗，工作流不卸载、关闭即回。
+  // 不再问壳开独立窗 —— 主窗内浮窗，工作流不卸载、关闭即回。
   openAuxPanel('settings', category)
 }
 /**
@@ -278,7 +267,7 @@ function openSettings(category = ''): void {
  * 桌面壳开独立窗（与设置窗同构）；纯浏览器里没有这一档 —— 明说一句，不静默什么都不发生。
  */
 function openLogsWin(): void {
-  // 2026-11-12：日志与设置/仓库共用主窗内那层浮窗（不再开独立窗，也不再只限桌面端）。
+  // 日志与设置/仓库共用主窗内那层浮窗（不再开独立窗，也不再只限桌面端）。
   openAuxPanel('logs')
 }
 /** 唯一的开浏览器口：顶栏那颗 🌐 打开独立「AI 浏览器」窗（人与 Agent 共用，插件装在其 partition 上） */
@@ -310,7 +299,7 @@ function markTurnFailure(sessionId: string, src: unknown, text?: string) {
   const last = s?.messages?.[s.messages.length - 1]
   if (last && last.role === 'assistant') {
     // 已有半句正文就留着（红色标的正是那句没说完的话），只有空占位才填人话。
-    // 2026-10-23 补的一格：只标红而不说为什么，屏上是一句**普通的话外加一个红** —— 会话档里
+    // 补的一格：只标红而不说为什么，屏上是一句**普通的话外加一个红** —— 会话档里
     // 那几条「继续摸底。先并行查…」就是这么存下来的，原因只进过一条会消失的横幅。
     // 重复标同一轮不会套两遍：第二次时 `had` 已经含这句，走原样那一条。
     const had = String(last.content || '').trim()
@@ -320,13 +309,13 @@ function markTurnFailure(sessionId: string, src: unknown, text?: string) {
     sess.addMessage({ id: sess.genMsgId('assistant'), role: 'assistant', content: body, timestamp: Date.now(), errorKind: kind }, sessionId)
   }
 }
-// AA1.2: 设置单例化 — 监听 NodeEditorShell ⚙ 派发的 window 事件，统一打开本单例
+// 设置单例化 — 监听 NodeEditorShell ⚙ 派发的 window 事件，统一打开本单例
 function onOpenSettingsEvent(e?: Event) {
   const d = (e as CustomEvent | undefined)?.detail as { category?: string } | undefined
   // 走同一个开设置口（桌面壳里那两颗 ⚙ 都该弹独立窗，不是只有顶栏那颗）
   openSettings(String(d?.category || ''))
 }
-// 2026-09-13 (编辑态节点可交互): 画布内 app 形态 Board 经 window 事件桥上抛 → 复用 runNodeSubgraph 统一执行
+// 画布内 app 形态 Board 经 window 事件桥上抛 → 复用 runNodeSubgraph 统一执行
 function onCanvasNodeEvent(e: Event) {
   const p = (e as CustomEvent).detail
   if (p) void runNodeSubgraph(p)
@@ -450,7 +439,6 @@ function onWindowFileDrop(e: DragEvent) {
   fileDropActive.value = false
   void importWorkflowFiles(pickWorkflowFiles(e.dataTransfer?.files))
 }
-// ─── 开机自动追主线（软件更新横幅 · 用户 2026-10-27「把自动更新功能加上去」）─────────
 // 一次开机只查一次；「暂不」之后本次不再 nag。量不到/离线/本地领先 ⇒ 主进程回 show:false，安静。
 const updBanner = ref<{ ahead: number | null } | null>(null)
 const updBusy = ref(false)
@@ -525,7 +513,7 @@ onUnmounted(() => {
 })
 
 // ─── 计算属性 ────────────────────────────────────────────────────────────
-// ui-04-1: 直接消费新模型 (mode × subState), 替代旧的 phase/stage 真两级
+// 直接消费新模型 (mode × subState), 替代旧的 phase/stage 真两级
 const designActive = computed(() => ui.mode === 'edit' && ui.subState === 'node')
 const appUseActive = computed(() => ui.mode === 'use')
 const appAdjustActive = computed(() => ui.mode === 'edit' && ui.subState === 'app')
@@ -537,7 +525,7 @@ const nodeCount = computed(() => ui.nodes.length)
 const edgeCount = computed(() => ui.edges.length)
 const errorCount = computed(() => ui.executionErrors.length)
 
-// ui-25: 是否已运行过 —— 「首跑自动」判定与顶栏按钮文案(运行/重新运行)的共用判据。
+// 是否已运行过 —— 「首跑自动」判定与顶栏按钮文案(运行/重新运行)的共用判据。
 // 复用现有 executionResults 空性即可, 不新增 store 字段 (设计师路线: 能复用则不新增)。
 const hasRun = computed(() => !!ui.executionResults && ui.executionResults.size > 0)
 
@@ -565,7 +553,7 @@ function onShellMode(m: 'node' | 'app') {
     onModeSwitch({ mode: 'edit' as ModeTarget['mode'], subState: 'node' as EditSubState })
     return
   }
-  // nodes-66 V2: 应用形态默认「使用中」; 编辑中/使用中两态由顶栏胶囊 (onShellEdit) 分派。
+  // 应用形态默认「使用中」; 编辑中/使用中两态由顶栏胶囊 (onShellEdit) 分派。
   onModeSwitch({ mode: 'use' as ModeTarget['mode'] })
 }
 /** 编辑/使用胶囊：编辑中 = edit.app (画布解锁可拖拽调整几何)，使用中 = commitApp (锁定) */
@@ -603,7 +591,7 @@ const {
   onClearWorkflow, onCloseWorkflow,
 } = useWorkflowTabs({ ui, toast })
 
-// nodes-10 ①: 启动注入可用性探测环境快照 —— 拉 providers summary 更新 llmProviders,
+// 启动注入可用性探测环境快照 —— 拉 providers summary 更新 llmProviders,
 // 解「runtimeStatus 无注入 → llm:provider 探针恒 false → LLM 节点永久 unavailable」反向击穿。
 async function syncRuntimeStatus() {
   try {
@@ -636,7 +624,7 @@ function onEnvRecheck() { void syncRuntimeStatus() }
  *   ② 接管轮询 5s / 编排 sweep 60s / 远端轮播 3.2s —— 三条常驻定时器
  *   ③ 一条 WebSocket 常连
  *   ④ 运行时状态注入 + 助手名册 + 依赖预检 —— 每窗各一份
- * 每次点开副窗都要付这份钱。闸门读 `lib/boot-entry.ts` 的 `isLightBootEntry`（唯一出处）。
+ * 每次点开副窗都要付这份钱。闸门读 `src/sys-boot-entry.ts` 的 `isLightBootEntry`（唯一出处）。
  *
  * ⚠ 副窗**仍然要**的没被门掉：跨窗日志通道（`workflow-engine/execution-status.ts` 的模块顶层
  *   接线）、aux 切页订阅、主题回放 —— 那些是副窗自己用的东西。
@@ -651,7 +639,6 @@ function runMainShellSideEffects(): void {
   void agentStore.ensure().catch(() => { /* 后端未起时静默，下一轮再试 */ })
   window.addEventListener('alpha-settings-saved', onEnvRecheck)
   window.addEventListener('focus', onEnvRecheck)
-  // app_* 工具面的渲染层宿主装配（2026-10-04）。
   // 为什么在壳层装、而不在 CanvasPanel 自装：闸门判据（isDirty）住在**工作流树**
   // （useWorkflowTabs，本文件已解构），切工作流（onSelectWorkflow）也只在这里。
   // 画布那半（脏标记的兜底、updateWidget 写通道）由 CanvasPanel 经 canvas-shell.ts
@@ -679,11 +666,11 @@ function runMainShellSideEffects(): void {
   // 两条都是**主窗**的账 —— 副窗既不显示接管状态也不派活，跑它们是纯烧电。
   takeoverPollTimer = window.setInterval(() => { void pollTakeoverReplies() }, TAKEOVER_POLL_MS)
   orchestrationSweepTimer = window.setInterval(() => { orchestration.sweepStale() }, ORCHESTRATION_SWEEP_MS)
-  // 接管变更订阅（）：一条 WebSocket 常连，副窗用不上（它不显示接管角标）。
+  // 接管变更订阅：一条 WebSocket 常连，副窗用不上（它不显示接管角标）。
   const conn = buildConnectionConfig()
   takeoverSocket = new ChatSocket({ wsUrl: conn.wsUrl, token: conn.token, handlers: { onEvent: onTakeoverEvent } })
   takeoverSocket.connect()
-  // : 主进程判定 dist 构建产物落后于源码 ⇒ 界面可能在跑旧版，必须说出来
+  // 主进程判定 dist 构建产物落后于源码 ⇒ 界面可能在跑旧版，必须说出来
   // （实证：接管分流 13:37 提交、壳里的 dist 停在 13:09，用户消息被静默吞掉且零告警）
   const distStale = (globalThis as Record<string, unknown>).__ICESY_CONFIG__ as { distStale?: boolean } | undefined
   if (distStale?.distStale) {
@@ -707,9 +694,8 @@ onUnmounted(() => {
 // 否则关页即静默写盘 (缺 edges 的快照会覆盖服务端 = 数据回弹 / 连线全断的主通道)。
 
 // ─── 模式切换: 编排形态 ↔ 应用形态 ─────────────────────────────────────────
-// nodes-66 V2: 应用形态与编排形态**共用同一 vue-flow 画布** —— 节点自带双形态
-//   (app-form 渲染 Board.vue / compose 渲染编排图元), 布局真源 = 节点几何 (position/size)。
-//   原「执行图 → buildPages → pageBlocks → layoutDraft → AppShellView」第二套渲染链已退役。
+// 应用形态与编排形态**共用同一 vue-flow 画布** —— 节点自带双形态
+// (app-form 渲染 Board.vue / compose 渲染编排图元), 布局真源 = 节点几何 (position/size)。
 
 /** 执行节点图 (顶栏显式「运行」按钮调用)。不再构建第二套页面区块。 */
 async function runGraph() {
@@ -720,17 +706,15 @@ async function runGraph() {
   clearExecutionLogs()
   try {
     const r = await executeGraph(ui.nodes, ui.edges, {
-      // stream-01 P4: 画布运行也要有归属键 —— 原先不传 sessionId，会话级工具状态
       // （todo_write 清单 / jobs 登记表）一律落 'default' 桶，多张图共用同一份。
       // 画布侧的正当归属域是「当前工作流桶」，故按 page 键隔离。
       sessionId: 'wf:' + currentPageKey(),
       onLog: (msg: string) => logger.info('Exec', msg),
       onNodeStart: (nodeId: string) => ui.setNodeStatus(nodeId, 'running'),
-      // : 与画布那条运行口同一读数 —— 长任务（一次整图提交 = ComfyUI 真的在采样几十秒）
+      // 与画布那条运行口同一读数 —— 长任务（一次整图提交 = ComfyUI 真的在采样几十秒）
       // 自己逐帧上报进度，两处宿主各接一份就是「画布上有进度条、聊天里跑同一张图却没有」。
       onNodeProgress: (nodeId: string, p: { value: number; max: number } | null) => {
         // 走 execution-status 那个单点而不是 ui 的转出口：ui-store 今天只转了状态
-        // （`nodeStatus/setNodeStatus/…`），进度不在那份名单里 —— 在那儿加一格就是替别人改口径。
         if (!p) { clearNodeProgress(nodeId); return }
         setNodeProgress(nodeId, p)
       },
@@ -744,7 +728,7 @@ async function runGraph() {
       r.results as unknown as Map<string, Record<string, unknown>>,
       r.logs, r.errors, r.duration,
     )
-    // ：「跑了但交回的是自己的参数」那一类，两条画布运行口都要报到日志面板（措辞由
+    // 「跑了但交回的是自己的参数」那一类，两条画布运行口都要报到日志面板（措辞由
     // replica-fragment 那一处出）。这一条口从前连 onNodeLog 都不接，屏幕上一行读数都没有，
     // 于是整页透传也只显示「运行完成: 29 节点结果, 0 错误」—— 只修另一条口就是半个假修复。
     announceFragments(r.fragments || [], (message) =>
@@ -762,7 +746,7 @@ async function runGraph() {
 
 /** 纯模式切换 (不执行图): 仅切形态, 展示最近 executionResults */
 async function switchToPageMode() {
-  // 2026-10-26：不再被「运行中」挡住。用户原话「输出的时候会被这个运行卡着做不了其他页面的事情」——
+  // 不再被「运行中」挡住。用户原话「输出的时候会被这个运行卡着做不了其他页面的事情」——
   // 一次 K2 整图提交在 ComfyUI 那边真要跑几十秒到几分钟，这段时间连「切到使用态看看别的」都做不到，
   // 而切形态本身**不改任何执行状态**（结果到了照样回填 executionResults，Board 自己会读到）。
   // 仍然拦住的只有「再点一次运行」（runGraph 开头那道 ui.isRunning）—— 那才是会产生第二次真采样的动作。
@@ -777,7 +761,6 @@ async function runAndSwitchToPageMode() {
 }
 
 // ─── 模式切换: 应用形态 → 编排形态 ────────────────────────────────────────
-// 2026-11-20 用户裁定「取消自动切换」：选工作流**不再**自动跳进应用界面（旧的热启动
 // bootApplied 监听器已删）。进入应用界面的唯一入口 = 显式动作（顶栏「应用」按钮、
 // 或每张工作流自己记住的上次界面态，由 applyGraphSideEffects 按 g.ui 恢复）。
 function switchToEditMode() {
@@ -803,7 +786,7 @@ const chatRuns = new Map<string, ChatRunCtx>()
 let latestChatRun: ChatRunCtx | null = null
 /**
  * B：运行期间的输入**排队**，本轮跑完自动接上（对齐 harness 的 followup 语义）。
- * 队列本体住 `stores/chat-queue-store`（界面要画 chip、要能推送/删除，模块数组画不出来）。
+ * 队列本体住 `node-packages/chat/core/chat-queue-store.ts`（界面要画 chip、要能推送/删除，模块数组画不出来）。
  * 按会话分桶：切走会话时排的那条不许在别的会话里发出去。
  */
 /** 收尾时接一条排队的消息（只接一条：那一条自己会再排队，也不会一次倒出整摞） */
@@ -885,7 +868,6 @@ async function preflightAgentModel(sessionId: string): Promise<{
     return { ok: false, reason: `模型 ${picked.model} 不可用：${av.reason}。请换一颗模型再发（不会自动换）。` }
   }
   const provider = String(av.providerId || '')
-  // P2（2026-11-08）：把解析结果**落回会话**。此前只在内存里解析一次、从不写回，于是会话文档与
   // 输入栏 pill 一直挂着 9 月的旧值 —— 看着就是「名册没覆盖会话旧值」。只写 roster 这一档：
   // 用户显式手选（modelSource='user'）的格子归用户，一个字都不动。
   if (picked.source === 'roster') {
@@ -911,12 +893,12 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
   // 编排的对账轮：投给编排会话（常常就是临时会话），但它**不是**接待员在整理需求 ——
   // 标了这一格就走普通一轮（轮末据此判定收口），不能被下面那条 intake 拦截吞掉。
   const reconcileTicketId = String(payload.orchestrationReconcile?.ticketId || '')
-  // AA3.7: 消息操作端口 — 本地语义优先, 不整图重跑:
-  //   OP_EDIT   编辑重发 → 组件已在本地原地替换消息内容, 此处仅拦截防误注入
-  //   OP_REGEN  重生成   → 复用最近一条用户消息文本走正常发送链路
-  //   OP_DELETE 删除消息 → 从对话栏移除并同步 layoutDraft (使用态渲染)
+  // 消息操作端口 — 本地语义优先, 不整图重跑:
+  // OP_EDIT   编辑重发 → 组件已在本地原地替换消息内容, 此处仅拦截防误注入
+  // OP_REGEN  重生成   → 复用最近一条用户消息文本走正常发送链路
+  // OP_DELETE 删除消息 → 从对话栏移除并同步 layoutDraft (使用态渲染)
   if (payload.port === 'OP_EDIT' || payload.port === 'OP_REGEN' || payload.port === 'OP_DELETE') {
-    // 2026-09-13 (用户拍板「统一到会话存储」): 消息操作的唯一数据源 = session-store 当前会话,
+    // 消息操作的唯一数据源 = session-store 当前会话,
     // 与左栏(switchSession)/对话框(读 session)同源, 切会话各自独立。
     const sid = targetSessionId
     const s = sess.findSession(sid)
@@ -960,13 +942,11 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       }
       chatQueue.remove(id)
       void deliverToSessionCard({ ...req, mode: 'queue' }).then((r2) => {
-        // 两种档都落不下才说话（用户 2026-11-07：系统级结论进业务日志/提示，不静默吞）
         if (!r2.ok) toast.showToast('error', r2.rejected || '投递失败', 4600)
       })
     })
     return
   }
-  // 并发口径（2026-10-28）：只看**这一条会话**在不在跑；画布整图那条仍按全局挡（那条是重活）
   if (ui.isSessionRunning(targetSessionId) || (ui.isRunning && !ui.anySessionRunning)) {
     // B：运行期间按发送 = **排队**（本轮跑完自动接上），不再吞掉输入，也不再只回一句
     // 「这一条没有发出」。只有对话那条路（TEXT 且有正文）**且发的就是正在跑的那个会话**才排队 ——
@@ -996,8 +976,6 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
     return
   }
   // P0-2（2026-11-08）：助手会话起轮前的模型可用性预检。不可用 ⇒ **不写用户消息、不起轮**，
-  // 直接把原因作为 failed 回执报回编排层（用户拍板③），并提示换模型（绝不静默换一颗去跑）。
-  // P2（2026-11-08）：可用的那一份解析结果**往下传**，executeGraph 那一处原样消费（不再解析第二遍）。
   let roundModel: { model: string; provider?: string } | null = null
   {
     const pre = await preflightAgentModel(targetSessionId)
@@ -1013,10 +991,9 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
   }
   // P0-1（2026-11-08）：起点节点**必须在乐观上屏之前**定下来。旧实现等进到 try 才用
   // payload.nodeId；派单只带 sessionId ⇒ undefined 起点 ⇒ 空子图 ⇒ 零结果零错误 ⇒ 当成功。
-  // 另：放在这里失败时助手会话里不会留下半截用户消息（用户 2026-11-08 拍板③）。
   const entryNodeId = (() => {
     const nodes = ui.nodes as any[]
-    // P3：载荷里的起点只认**当前画布上真的存在**的那一颗（换了页/换了工作流时不拿旧 id 硬跑）
+    // 载荷里的起点只认**当前画布上真的存在**的那一颗（换了页/换了工作流时不拿旧 id 硬跑）
     const given = String(payload.nodeId || '').trim()
     if (given && nodes.some((n: any) => n.id === given)) return given
     const chatInput = findChatInputNode(nodes)
@@ -1031,13 +1008,11 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
     return
   }
   ui.setRunning(true)
-  // stream-01 P0: 本轮的会话归属在「发送瞬间」定死。此前所有回写都落届时活跃会话，
   // 流式途中切会话/切 tab ⇒ 残余 token 写进另一个会话（用户反馈「串流」的主因之一）。
   const runSessionId = targetSessionId
   // LV3 流式缓冲：标记流式开始，阻止 syncToServer 在流式期间写回（避免多人编辑冲突中断）
   sess.markStreamingStart(String(runSessionId))
   const runSession = () => sess.findSession(runSessionId)
-  // P0-3（2026-11-08）：本轮基线 —— 只认这一轮新冒出来的 assistant 消息，绝不拿历史当产出。
   const roundMessageIds = new Set((runSession()?.messages || []).map((m) => m.id))
   /** 本轮是否真产出（有正文，或有工具调用）；空转判据的唯一口径 */
   const roundProducedOutput = (): boolean => {
@@ -1050,7 +1025,6 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
     return false
   }
   // 收尾上一轮：清除残留的流式标记（若某轮工具占位气泡未被最终文本合并，streaming 会滞留 true
-  // → 新一轮「思考三点/输出光标」会误显在旧气泡上）。用户 2026-09-16 报告：输出完三点仍在动。
   {
     const cs = runSession()
     if (cs) for (const mm of cs.messages) if (mm.streaming) sess.updateMessage(mm.id, mm.content, { streaming: false }, runSessionId)
@@ -1077,18 +1051,18 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
   void noteRoundStarted(runCtx.sid)
   // 这一轮若是编排派来的：认领该会话最早一张 pending 指派（pending→running，一轮只认一张）
   orchestration.markRoundStarted(runCtx.sid)
-  // ui-40 P0 (用户报告「发送没反应」根因修复 #1): 用户消息即时上屏 (乐观渲染)。
+  // (用户报告「发送没反应」根因修复 #1): 用户消息即时上屏 (乐观渲染)。
   // 原实现等 executeGraph 完成末端才与 AI 回复同批写入会话 —— LLM 上游慢/挂起期间
   // 用户长时间看不到自己发的消息, 体感"发送无反应"。此处发送即上屏。
-  // 2026-09-16（用户报「Agent 回复后我的输入内容又发一次」）: 末端「只比对末条」的去重
+  // 末端「只比对末条」的去重
   // 在**工具调用**轮次会失效（占位 assistant 气泡插在中间 → 末条不再是 user）→ 重复追加。
   // 改为记录本轮乐观上屏的用户消息 id, 写库时按 id 判定（见下方 collected 写入段）。
   let optimisticUserId: string | null = null
-  // ：本轮归属（经验入账用）—— runKind 由「子图里有没有 chat-dialog」判定（try 内定），
+  // 本轮归属（经验入账用）—— runKind 由「子图里有没有 chat-dialog」判定（try 内定），
   // runAgentId 是生效助手 id（catch 分支也要用，故在 try 外声明）
   let runKind: 'session' | 'workflow' = 'workflow'
   let runAgentId = ''
-  // ：看门狗中止 ≠ 用户停止（空闲兜底 vs 手动停止）—— 经验入账要分开记
+  // 看门狗中止 ≠ 用户停止（空闲兜底 vs 手动停止）—— 经验入账要分开记
   let watchdogTripped = false
   // 「会话即任务卡」收尾判定：抛异常 ≠ 用户停止；前者要落 blocked 并把报错原文带进卡
   let runFailureText: string | null = null
@@ -1104,7 +1078,6 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       const m = ms[i]
       if (!m || m.role !== 'assistant') continue
       // 「有轨迹只读轨迹，没有才回落消息级」这条规则现在只在 orderedToolCalls 一处
-      // （此前它在这里、气泡的接管横幅、会话导出三处各写一遍 —— 各写一遍就会各漂一份）
       const steps = orderedToolCalls(m as Parameters<typeof orderedToolCalls>[0])
         .map(c => String(c?.name || ''))
         .filter(Boolean)
@@ -1128,7 +1101,7 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
         timestamp: Date.now(),
         // （对齐 TRAE）：技能名随用户消息上屏为气泡标签（模板已注入 system_prompt，不显示全文）
         ...(Array.isArray(payload.skillNames) && payload.skillNames.length ? { skillNames: payload.skillNames } : {}),
-        // ui-61: 图片随消息上屏（气泡里看得见自己发的图）。url 优先（已落盘可回看），
+        // 图片随消息上屏（气泡里看得见自己发的图）。url 优先（已落盘可回看），
         // 没上传成功就退回 dataUrl —— 缩略图与本轮模型输入都还在，但输入栏的 chip 已点名「未上传」。
         ...(Array.isArray(payload.images) && payload.images.length
           ? { images: payload.images.map((im) => ({ name: im.name, url: im.url || im.dataUrl })) }
@@ -1177,7 +1150,7 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
     while (queue.length) {
       const id = queue.shift()!
       for (const e of ui.edges) {
-        // 2026-09-13 (测试员回填修复): 双向扩散取发送节点所在连通分量。
+        // 双向扩散取发送节点所在连通分量。
         // 原只向上游 (`e.target===id`) → 发「用户输入」时下游 LLM调用/聊天输出 不在子图,
         // 造成仅用户消息上屏、无 AI 回复、无 LLM 网络请求（执行链断裂）。
         const peer = e.source === id ? e.target : e.target === id ? e.source : null
@@ -1189,7 +1162,6 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
     }
     const subNodes = ui.nodes.filter((n: any) => subIds.has(n.id))
     const subEdges = ui.edges.filter((e: any) => subIds.has(e.source) && subIds.has(e.target))
-    // P0-1：子图为空 = 这一轮什么都不会执行。此前它会一路走到「零结果零错误 ⇒ 成功」，
     // 这里明确抛错，让 catch 把原因写进会话与编排回执（宁可红一次，不许静默空转）。
     if (!subNodes.length) {
       throw new Error(`子图为空：起点节点 ${entryNodeId} 不在当前画布上（拒绝空跑当成功）`)
@@ -1239,7 +1211,7 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       )
     }
     const reportDelta = (delta: unknown, nodeId?: string) => {
-      // P2：收到增量 = 这轮还活着，重新上弦（放在早退之前：事件确实发生了，
+      // 收到增量 = 这轮还活着，重新上弦（放在早退之前：事件确实发生了，
       // 至于界面上屏不上屏是另一件事）
       liveness.touch()
       // stream-01 P0: 流已收尾后到达的 delta 一律丢弃 —— 否则会为本轮新建一条 streaming 气泡，
@@ -1295,7 +1267,6 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       reasoning: Number(o.completion_tokens_details?.reasoning_tokens ?? 0) || undefined,
       model: (runSession()?.meta as { model?: string } | undefined)?.model || undefined,
       durationMs: Date.now() - (runStart ?? Date.now()),
-      // E：轮数取内核的 `loop.turns`（此前全仓没人往下传，界面上那颗「N 轮」是数用户消息条数凑的）
       rounds: Number(o.turns ?? 0) || undefined,
       // 收口原因原样带下去（max_turns 要在界面上说"被截断"，不许被一句"完成"抹平）
       stopped: (['completed', 'max_turns', 'aborted', 'error'] as const).includes(String(o.stopped) as never)
@@ -1344,12 +1315,11 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
     }
 
     // 2. 执行子图 — quality-03 V3: 本轮输入直达执行链。
-    // 原先在此用 executors 覆盖「用户输入」节点输出 (宿主按类型名特例)；该语义已回包
     // (node-packages/user-input → capability.executor 自读 ctx.userMessage)，
     // 覆盖式注入反而会跳过节点包注册表，故整条注入撤掉。
-    // nodes-50: 会话绑定助手 → 取人格段与禁用工具（未绑定/后端不可达/配置 404 → 空对象，
+    // 会话绑定助手 → 取人格段与禁用工具（未绑定/后端不可达/配置 404 → 空对象，
     // 不阻断发送；5s TTL 缓存，右栏保存配置后最迟 5s 生效）。
-    // : 改用**生效助手**唯一口径 —— 会话未绑定时回落主助手/首个助手，
+    // 改用**生效助手**唯一口径 —— 会话未绑定时回落主助手/首个助手，
     // 与 chip·欢迎页·右栏面板展示的兜底一致（修复「显示研究员、实际跑无 persona 默认链路」）。
     const metaAgentId = String((runSession()?.meta as { launchAgentId?: string } | undefined)?.launchAgentId || '')
     await agentStore.ensure()
@@ -1384,17 +1354,17 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       void pollTakeoverReplies()
       return // finally 负责清看门狗与 isRunning
     }
-    // ── 接管（）：她正被外部控制者代持 ⇒ 单聊也不由她自己答 ──
+    // ── 接管：她正被外部控制者代持 ⇒ 单聊也不由她自己答 ──
     // 生效助手口径与下方 persona 完全一致（同一个 effectiveId），于是「显示的接管状态」
     // 与「实际不答的这个人」不会分叉。租约视图随名册下发，此处不额外发请求。
     const takeoverLease = takeoverOf(agentStore.byId(launchAgentId))
-    // ：分流只跟着**接管模式**走。`delegate`（缺省）= 她这一轮闭嘴、话进控制者的待答收件箱；
+    // 分流只跟着**接管模式**走。`delegate`（缺省）= 她这一轮闭嘴、话进控制者的待答收件箱；
     // `assist` = 她照常自己回答（模型仍是这轮真会用的那个口径，见 resolveChatModel），
     // 控制者只旁听。这一行若不判 mode，「协作」就是名不副实 —— 每条消息都被吞进收件箱，
     // 而横幅同时说着「由她自己回答」。
     if (takeoverLease && takeoverShouldDivert(takeoverLease) && payload.port === 'TEXT' && typeof payload.value === 'string' && payload.value) {
       const tName = agentStore.byId(launchAgentId)?.name || launchAgentId
-      // ui-61: 接管态下图片必须随件走 —— 否则用户的气泡上有图、控制器收件箱里没有，
+      // 接管态下图片必须随件走 —— 否则用户的气泡上有图、控制器收件箱里没有，
       // 而界面一个字都没说（「偷走≠送达」的图片版）。
       const tImgs = Array.isArray(payload.images) ? payload.images : []
       const r = (await agentTakeoverInbound(buildConnectionConfig(), launchAgentId, {
@@ -1409,7 +1379,7 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       sess.addMessage({
         id: sess.genMsgId('system'),
         role: 'system',
-        // ui-61: 有图就报张数；被丢掉多少也报 —— 「转交了」与「转交齐了」是两句话
+        // 有图就报张数；被丢掉多少也报 —— 「转交了」与「转交齐了」是两句话
         content: `${tName} 正被「${takeoverLease.controllerName || '未知'}」接管 —— 这条已转入她的待答收件箱`
           + (tImgs.length ? `（含 ${tImgs.length - Number(r?.imagesDropped || 0)} 张图`
             + (r?.imagesDropped ? `，${r.imagesDropped} 张未能送出` : '') + '）' : '')
@@ -1421,8 +1391,7 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
     const agentPersona = await fetchAgentPersona(launchAgentId).catch(
       () => null as AgentPersona | null,
     )
-    // : 助手技能作用域 —— agentConfig.skills.enabled 作为过滤层注入技能注册表，
-    // 右栏「技能」勾选从此真正生效（此前只写配置、无人消费）。
+    // 助手技能作用域 —— agentConfig.skills.enabled 作为过滤层注入技能注册表，
     // 未绑定助手 / 后端不可达 / enabled 为空 → 不限制（零降级，行为同改动前）。
     if (launchAgentId) {
       const agentCfg = await agentConfigGet(buildConnectionConfig(), launchAgentId).catch(() => null)
@@ -1433,7 +1402,6 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
     }
     // 摘要注入口（判据在 agent 包）：压缩产物随每次发送进入 LLM system prompt。
     const compactionSummary = sendPreflight.summaryOf(runSession()?.messages as never)
-    // 2026-09-29（接管夏梓亚实测修复）：单聊跨轮历史注入 —— 此前单聊 ctx 从不携带
     // chatHistory，模型每轮只见 system + 本轮 user ⇒「上一句交代的事下一句就忘」（用户实测症状）。
     // 群聊链（scheduler → phone-sessions.ts）早有同语义（近 12 条往返进模型），单聊对齐同口径：
     // 只取 user/assistant 纯文本（system 摘要 / 接管提示 / 流式空占位不进），末条 user 若就是
@@ -1443,7 +1411,7 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       const s = runSession()
       if (!s) return undefined
       const raw = [...s.messages]
-        // A3：带 `errorKind` 的那条是「这一轮失败了」的**事实**，不是她说的话 ——
+        // 带 `errorKind` 的那条是「这一轮失败了」的**事实**，不是她说的话 ——
         // 喂回模型等于教它「报一句错就可以交差」，而下一轮本来就该重试。
         // 同一族还有那句占位（工具循环跑完没给正文）：它不是错误所以照上屏，但回灌进历史
         // 就是教模型「宣布一句没正文也算答过」—— 判据单点见 lib/loop-placeholder.ts。
@@ -1484,7 +1452,6 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       ? String((agentStore.byId(boundAgentId) as { chatModel?: string } | null | undefined)?.chatModel || '')
       : ''
     const effectiveModelPick = resolveChatModel({ rosterModel, sessionMeta: metaForModel })
-    // P2（2026-11-08）：绑定助手的会话**直接用预检那一份结果**（模型 + 反查出的 provider 成对），
     // 这里不再自己解析第二遍 —— 「预检说 bonsai2-27b、执行却用会话旧值」正是两处各算一次的产物。
     // roundModel 为空 = 未绑定助手的普通会话 ⇒ 保持原口径（名册为空时的会话旧值 / 节点配置）。
     const execModel = roundModel?.model || effectiveModelPick.model || undefined
@@ -1507,8 +1474,7 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
        * 它由预检按模型名反查清单得出（custom-6 这类不会继承会话里钉的 llamacpp）。
        */
       llmProvider: execProvider,
-      // ui-48: **访问模式真正生效** —— 会话 meta 里的权限档位注入执行引擎。
-      // 此前输入栏/权限浮层把档位写进 session.meta 后**从未传下来**，ctx.perms 恒为 undefined，
+      // **访问模式真正生效** —— 会话 meta 里的权限档位注入执行引擎。
       // 执行层默认全放行 → 用户选「只读」仍会调用工具/写文件（权限形同虚设）。
       perms: (() => {
         const m = (runSession()?.meta || {}) as {
@@ -1516,7 +1482,7 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
           allowTools?: boolean
           fullAccess?: boolean
         }
-        // ui-50b: fullAccess = 「完全权限」档（不限制工作目录）；默认 false
+        // fullAccess = 「完全权限」档（不限制工作目录）；默认 false
         return { allowNetwork: m.allowNetwork !== false, allowTools: m.allowTools !== false, fullAccess: m.fullAccess === true }
       })(),
       /**
@@ -1526,26 +1492,26 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
        * 反推就会把两种独立状态挤成一个枚举 —— 那正是 dsh 把旋钮与 preset 分两层的理由。
        */
       planMode: ((runSession()?.meta || {}) as { planMode?: boolean }).planMode === true,
-      // : 会话工作目录（侧栏「带目录新建」设置）→ 文件工具与命令的执行根，
+      // 会话工作目录（侧栏「带目录新建」设置）→ 文件工具与命令的执行根，
       // 也是写类工具的沙箱边界；未设置则不限制路径（存量行为）。
       cwd: runSession()?.cwd || undefined,
-      // : 会话 id → 会话级工具状态（如 todo_write 清单）
+      // 会话 id → 会话级工具状态（如 todo_write 清单）
       // stream-01 P0: 用本轮定格的 runSessionId（原为届时活跃会话 —— 途中切会话会让工具
       // 清单/沙箱目录落到另一个会话，且与气泡归属不一致）。
       sessionId: runSessionId,
-      // 2026-09-13 (测试员回填修复): 发送的文本按意图直达 LLM —— 不依赖「用户输入」→「LLM」是否实际接上 user_prompt
+      // 发送的文本按意图直达 LLM —— 不依赖「用户输入」→「LLM」是否实际接上 user_prompt
       userMessage: typeof payload.value === 'string' && payload.value ? payload.value : undefined,
       // 技能模板附加上下文（输入栏选中 / 按名兜底解析后的正文）→ 注入 LLM system_prompt（模型可见、不出现在用户消息）
       skillPrompt: resolvedSkillPrompt,
-      // ui-61: 本轮图片（data URL）→ LLM 节点拼成多模态 content parts（模型侧只认 data:image/*;base64）
+      // 本轮图片（data URL）→ LLM 节点拼成多模态 content parts（模型侧只认 data:image/*;base64）
       userImages: Array.isArray(payload.images) && payload.images.length
         ? payload.images.map((im) => im.dataUrl).filter((u) => typeof u === 'string' && u.startsWith('data:image/'))
         : undefined,
-      // : 输入栏准入上下文（sender/strength/reason/ruleHits/名单原串）→ llm-call 拼治理段
+      // 输入栏准入上下文（sender/strength/reason/ruleHits/名单原串）→ llm-call 拼治理段
       governance: payload.governance && typeof payload.governance === 'object' ? payload.governance : undefined,
-      // nodes-50: 助手人格段 + 禁用工具清单（会话绑定了助手才非空）
+      // 助手人格段 + 禁用工具清单（会话绑定了助手才非空）
       agentPrompt: agentPersona?.prompt || undefined,
-      // 2026-11-07：模型弹层的「启用智能体团队协作」只放行/拦下**既有多 Agent 工具族**，
+      // 模型弹层的「启用智能体团队协作」只放行/拦下**既有多 Agent 工具族**，
       // 不另造团队概念。关掉时把协作件并入会话级禁用清单；call-llm 现有的 agentDisabled 过滤直接生效。
       agentToolsDisabled: (() => {
         const base = agentPersona?.disabledTools ?? []
@@ -1556,14 +1522,13 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       })(),
       // b: 档案 `tools.allow` = 危险工具的「可批准范围」，与会话批准 perms.allowTools 分两维
       agentToolsAllow: agentPersona?.allowTools ?? null,
-      // : 会话绑定助手 id → update_self_profile 定靶（模型参数无法指定他人）
+      // 会话绑定助手 id → update_self_profile 定靶（模型参数无法指定他人）
       agentId: launchAgentId || undefined,
-      // V2: 助手档案 style.temperature → 模型采样温度（设了才覆盖节点 widget）
+      // 助手档案 style.temperature → 模型采样温度（设了才覆盖节点 widget）
       agentTemperature: agentPersona?.temperature,
       // (MS-4 B1): 基因段开关（档案 gene.enabled，显式 false 才关）+
-      // 近期对话文本作检索 signals（本轮消息由引擎自取 userMessage，这里补历史上下文）
       agentGeneEnabled: agentPersona?.geneEnabled,
-      // platform-29 (MS-4 B3): 长期记忆段开关（档案 memory.enabled 显式 true 才开）——
+      // (MS-4 B3): 长期记忆段开关（档案 memory.enabled 显式 true 才开）——
       // 引擎装配口按 ctx.agentId 拉 Top5 记忆进 system prompt（右栏「记忆」开关首个真消费者）
       agentMemoryEnabled: agentPersona?.memoryEnabled,
       geneSignals: (() => {
@@ -1574,9 +1539,9 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
           .slice(-6)
           .map((m) => String(m.content).slice(0, 400))
       })(),
-      // 2026-09-29（接管夏梓亚实测修复）：单聊跨轮历史 → 模型消息序（call-llm 消费，群聊同语义）。
+      // 单聊跨轮历史 → 模型消息序（call-llm 消费，群聊同语义）。
       chatHistory,
-      // : 「压缩上下文」产物 → LLM system prompt 的「上下文检查点」段
+      // 「压缩上下文」产物 → LLM system prompt 的「上下文检查点」段
       compactionSummary,
       // (S4): 派单说明书 —— 其余助手档案 publicDescription（「何时派给谁」）注入
       // LLM system prompt 的「协作助手与派单说明书」段；排除当前生效助手自身、空档案跳过
@@ -1597,11 +1562,10 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       },
       onNodeLog: (entry: any) => addExecutionLog(entry),
       onNodeTiming: (nodeId: string, ms: number) => addNodeTiming(nodeId, ms),
-      // platform-08-1 V6: LLM调用 节点的工具循环每执行完一个工具即回调 → 上屏为工具卡片
+      // LLM调用 节点的工具循环每执行完一个工具即回调 → 上屏为工具卡片
       onToolProgress: (rec: any) => reportToolProgress(rec),
-      // platform-08-1 V7: 正文流式增量 → 逐字上屏（跨帧批提交节流，见 reportDelta）
+      // 正文流式增量 → 逐字上屏（跨帧批提交节流，见 reportDelta）
       onDelta: reportDelta,
-      // 思考流式增量 → 同一条气泡的「思考」逐字上屏（此前内核一路送到这里都没人接）
       onReasoningDelta: reportReasoning,
       /**
        * 「推送」的那句话已经被内核灌进下一轮请求 ⇒ 队列 chip 摘掉，并在会话里落成一条**用户消息**
@@ -1629,7 +1593,6 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
         bubbles.clear()
         for (const it of items) {
           chatQueue.remove(it.id)
-          // steered 落牌（2026-11-15 用户报「不知道它有没有看到」）：气泡下摆一行「已插话」，
           // 这句已进模型上下文这件事屏上可见，不用猜。
           sess.addMessage({ id: sess.genMsgId('user'), role: 'user', content: it.text, timestamp: Date.now(), steered: true }, runSessionId)
         }
@@ -1669,11 +1632,11 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
         b.thinking = ''
         flushBubble(b)
       },
-      // platform-08-1 V8: 反问用户 → 挂起问答卡，阻塞到用户在 chat-dialog 提交/跳过，
+      // 反问用户 → 挂起问答卡，阻塞到用户在 chat-dialog 提交/跳过，
       // **或本轮中止**。signal 这一跳必须传下去（ask-user-store 靠它 settle 挂起的 promise）：
       // 不传就是一起死锁 —— 引擎不跟中止竞争，这条 promise 永不落定 → 本函数永不返回
       // → 下面的 finally 跑不到 → ui.setRunning(false) 不复位 → 之后每条发送都被静默丢掉。
-      // P2：这段等待**完全挂起空闲计时且不带顶** —— 人读题与思考的时间不该计入，
+      // 这段等待**完全挂起空闲计时且不带顶** —— 人读题与思考的时间不该计入，
       // 旧 200s 闸掐死问答就是掐在这上面（这也正是它顺手把整条链锁死的那一手）。
       onAskUser: (qs: any[], signal?: AbortSignal) => {
         liveness.pause('ask')
@@ -1700,10 +1663,10 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
     }
 
     // 4. nodes-66 V2: 应用形态直接读节点几何 + session —— 不再刷新第二套 pageBlocks。
-    //    消息回显仍按节点图执行结果聚合 (collectBoardMessages) 并写入 session 当前会话。
+    // 消息回显仍按节点图执行结果聚合 (collectBoardMessages) 并写入 session 当前会话。
     // 主链路：发消息 → runNodeSubgraph → executeGraph（节点图执行）→ 回显到对话栏；
     // 会话有绑定图走图, 无绑定图走裸 LLM 由执行引擎兜底（两态保留）。
-    // 2026-09-13: 画布内 app 形态 chat-dialog 读 session, 使画布发消息即见即所得
+    // 画布内 app 形态 chat-dialog 读 session, 使画布发消息即见即所得
     // stream-01 P0: 收尾闸门无条件置位 —— 原实现嵌在 `if (boardDialogId) → if (cur)` 里，
     // 画布未放 chat-dialog 节点时永不生效 ⇒ run 结束后滞留的 rAF flush 又把 streaming:true 写回会话。
     bubblesClosed = true
@@ -1735,23 +1698,21 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
         r.details = { ...(r.details || {}), error: NEVER_STARTED_TEXT }
       }
     }
-    // ：子图里有 chat-dialog = 单聊回合，否则算画布工作流运行（经验归属如实分档）
+    // 子图里有 chat-dialog = 单聊回合，否则算画布工作流运行（经验归属如实分档）
     if (boardDialogId) runKind = 'session'
     if (boardDialogId) {
       const collected = collectBoardMessages(boardDialogId, ui.nodes, results, ui.edges)
-      // (用户拍板「统一到会话存储」): 板块发送结果同步写 session 当前会话
       // (对话框已改读 session, 左栏 switchSession 同源) → 切会话各自独立、即发即显。
       // 末端同 role+content 去重, 避免重发同问重复追加。
       const cur = runSession()
       if (cur) {
-        // ui-42: 计量聚合 —— LLM 节点冒泡的 __USAGE + 本轮执行耗时/步数, 供消息尾 Usage pill
+        // 计量聚合 —— LLM 节点冒泡的 __USAGE + 本轮执行耗时/步数, 供消息尾 Usage pill
         const llmOut = ([...results.values()] as any[]).find((o: any) => o && o.__USAGE)?.__USAGE as any
         // D：定格那份与运行中冒泡那份共用同一个映射（两处各写一份迟早差一个字段）
-        // 此前这里传的是 `subNodes.length`（子图里有几个节点），标在界面上却写「步」——
         // 真值取本轮实际发生的工具件数，与运行中冒泡那一份同一个口径。
         const runUsage = mapLLMUsage(llmOut, toolRecords.length)
         for (const cm of collected) {
-          // 2026-09-16 去重修正（用户报「Agent 回复后我的输入内容又发一次」）：
+          // 去重修正（用户报「Agent 回复后我的输入内容又发一次」）：
           // 原实现只比对**末条**——一旦本轮因工具调用插入了 assistant 占位气泡，末条变成
           // assistant，user 去重即失效，乐观上屏的那条用户消息会被再追加到助手回复**之后**
           // （现象：自己的话在 Agent 回复后又出现一次）。改为按乐观上屏的 id 判定：
@@ -1802,10 +1763,9 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
             timestamp: Date.now(),
             // assistant 消息挂计量 (user 消息不带)
             usage: cm.role === 'assistant' ? runUsage : undefined,
-            // E：这一轮**用了哪些技能**要在助手侧留一条真记录（此前只有用户气泡挂标签，
             // 而 `skillCalls` 这个字段自声明起零生产者）。没挂技能就不写这个键。
             ...(Array.isArray(payload.skillNames) && payload.skillNames.length ? { skillCalls: payload.skillNames } : {}),
-            // platform-08-1 V6 分支②: 无进度占位时（如模型单轮直返工具块）仍透传工具记录 ——
+            // 分支②: 无进度占位时（如模型单轮直返工具块）仍透传工具记录 ——
             // 原实现丢弃 cm.toolCalls → 工具卡片永远渲染不出来（本卡 V6 修复的渲染断链）
             toolCalls: cm.role === 'assistant' && Array.isArray((cm as any).toolCalls)
               ? (cm as any).toolCalls
@@ -1820,7 +1780,7 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
         }
       }
     }
-    // AA3.9: 用户停止 → 会话末条 assistant 标记 interrupted (画布 chat-dialog 渲染「已停止」)
+    // 用户停止 → 会话末条 assistant 标记 interrupted (画布 chat-dialog 渲染「已停止」)
     if (runCtx.ctrl.signal.aborted) {
       const cs = runSession()
       const last = cs?.messages?.[cs.messages.length - 1]
@@ -1828,22 +1788,20 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       else if (last && last.role === 'user') {
         sess.addMessage({ id: sess.genMsgId('assistant'), role: 'assistant', content: '', timestamp: Date.now(), interrupted: true }, runSessionId)
       }
-      // ：中断收尾入经验库（用户停止不是失败，但「有事发生」—— 同类攒够会提炼成候选基因）
-      // ：同一收尾点送计量样本（goal=0；注入过基因就记在它们头上）
+      // 中断收尾入经验库（用户停止不是失败，但「有事发生」—— 同类攒够会提炼成候选基因）
+      // 同一收尾点送计量样本（goal=0；注入过基因就记在它们头上）
     } else if (Array.isArray(errors) && errors.length) {
-      // A3：这条回合**在对话里要有形状**。引擎把失败节点的错误原文放在 errors[] 里，
-      // 而此前它只进经验库与一条会消失的横幅 ⇒ 用户回头看不出哪一句是失败产物。
+      // 这条回合**在对话里要有形状**。引擎把失败节点的错误原文放在 errors[] 里，
       // 分类走 `kindOfError` 单点（errors 里的是字符串，所以命中的是文本判据那一支）。
       const first = errors[0] as { error?: unknown; errorKind?: unknown } | undefined
       const firstText = typeof first === 'string' ? first : String(first?.error ?? '')
-      // P0-3（2026-11-08）：errors[] 也是**失败**。旧实现只上屏气泡/进经验库，却没设 runFailureText，
       // finally 把 kind 判成 'completed' ⇒ 编排层收到 ready（「401 也报完成」的另一半原因就在这里）。
       runFailureText = firstText || `本轮 ${errors.length} 个节点报错，未产出可用结果`
       ui.setErrorMessage(runFailureText)
       // src 传**整条错误条目**：引擎在那一头已经把 `errorKind` 贴上去了（真 Error 只剩在那里），
       // 只传 `first.error` 那串就等于又退回去对文案猜一次。
       markTurnFailure(runSessionId, first ?? '', firstText)
-      // P12：半句断流的收口要在气泡上同时留下「这一轮被截断」的痕 —— 只标红错误不说中断，
+      // 半句断流的收口要在气泡上同时留下「这一轮被截断」的痕 —— 只标红错误不说中断，
       // 事后看盘分不清「模型报错」与「话没说完就断了」。判据用我们自己产出的那一句话，
       // 不拿 errorKind 猜（errors[] 到这一层只剩文本）。
       if (/上游流在半句处断开/.test(firstText)) {
@@ -1853,22 +1811,20 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
           sess.updateMessage(lastMsg.id, lastMsg.content, { interrupted: true }, runSessionId)
         }
       }
-      // ：同一收尾点送计量样本（goal=0）
+      // 同一收尾点送计量样本（goal=0）
     } else if (runKind === 'session' && !roundProducedOutput()) {
-      // P0-3（2026-11-08）：没有正文、也没有任何工具调用 ⇒ 空转。事故里「跑一轮、什么都没有、
       // 就当完成」就是缺了这一档。现在明确判 failed：不记 goal=1、编排层收到的是 failed 而非 ready。
       const reason = '这一轮没有任何正文、也没有调用任何工具（空转）——按失败计，不计为完成'
       runFailureText = reason
       ui.setErrorMessage(reason)
       markTurnFailure(runSessionId, { errorKind: 'generic' }, reason)
     } else {
-      // ：正常完成收尾 —— 计量样本 goal=1（本轮有注入的基因由此拿到正向读数）
-      // ui-65：成功收尾也入经验库（此前这一支只送计量、不入账 ⇒ 「教一遍」根本进不了库，
+      // 正常完成收尾 —— 计量样本 goal=1（本轮有注入的基因由此拿到正向读数）
       // 这条环只从踩坑里学）。带 steps = 把**这一轮实际的做法**一起交出去，
       // 否则记下的只是「这次成了」，模型照着学不了任何东西。
       const steps = stepsOfRun()
     }
-    // nodes-66 V2: 消息回显统一走 session (画布 chat-dialog 读 session), 不再同步第二套 layoutDraft。
+    // 消息回显统一走 session (画布 chat-dialog 读 session), 不再同步第二套 layoutDraft。
     void logs
     void errors
   } catch (e) {
@@ -1879,18 +1835,17 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       console.error('[App] 子图重跑失败:', e)
       runFailureText = e instanceof Error ? e.message : String(e)
       ui.setErrorMessage(runFailureText)
-      // A3：横幅会说几句，但它是会消失的；这一轮的结局要留在气泡上。
+      // 横幅会说几句，但它是会消失的；这一轮的结局要留在气泡上。
       // `e` 此刻还是**真 Error**（`call-llm` 已把 kind 贴上来），所以这里读到的是上游给的档位，
       // 不是对着一句人话重新猜。
       markTurnFailure(runSessionId, e)
-      // ：抛出异常收尾入经验库（中断分支已各自入账，避免一条回合记两笔）
-      // ：同收尾点送计量样本（goal=0；tokens 未知 → 省略，折叠时跳过成本更新）
+      // 抛出异常收尾入经验库（中断分支已各自入账，避免一条回合记两笔）
+      // 同收尾点送计量样本（goal=0；tokens 未知 → 省略，折叠时跳过成本更新）
     }
   } finally {
     liveness.stop() // P2: 收尾撤弦
-    // V8: 若停止时正挂在「反问用户」上 → 取消问答卡（工具以错误收尾，不留僵尸等待）
+    // 若停止时正挂在「反问用户」上 → 取消问答卡（工具以错误收尾，不留僵尸等待）
     cancelAsk('运行已停止')
-    // 收尾：本轮结束即清除所有残留流式标记 → 「思考三点/输出光标」不再滞留（用户 2026-09-16）
     // stream-01 P0: 扫的是**本轮所属会话**（原扫届时活跃会话 —— 途中切走则本轮气泡永远停在
     // 「流式中」，而新会话被无端清掉 streaming 标记）。
     {
@@ -1924,14 +1879,12 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
   }
 }
 
-// ─── 接管代答回城轮询（，2026-09-27）───────────────────────────────────
 // 为什么必须由浏览器落盘：单聊会话文档的唯一写者就是浏览器（session-store 300ms 整档
 // PUT /api/sessions/store/:id）。服务端若直接往 data/sessions/<id>.json 追加代答，
 // 下一轮整档 PUT 会把它覆盖掉 —— 所以控制器的回话先进出件箱，由这里取回并上屏。
 // 门槛为什么不能只看「正被接管」：租约到期/解除后出件箱里可能还压着控制器临终点出的回话，
 // 跟着角标一起停摆就是把那些话悄悄丢掉（实测第 5 步抓到）。
 // 两者都没有时一轮都不发请求。
-// （2026-09-27）：`initiate` 一条 = 她主动找用户说话（还没有会话）—— 取回后先试投，
 // 回顾无门就在浏览器侧为她新开一个绑定该助手的单聊会话再投；普通代答的 'failed' 语义不变。
 const TAKEOVER_POLL_MS = 5000
 /** 窗口不可见时的取件节流：表照跑，真干活降到 25s 一档（最小化后没必要每 5s 一问） */
@@ -2001,11 +1954,8 @@ async function pollTakeoverReplies(forceRoster = false): Promise<void> {
       // 所以这里也接受它，只要三样过程内容里至少有一样。
       if ((!sid && !initiate) || (!body.trim() && !calls.length && !thinking)) continue
       // 目标会话：带号就用号；主动发起且没号 → 复用她名下最丰富的那条，确实没有才新建
-      // （2026-09-28 用户实测「开了好多会话、每个只回一句」，新建这一处是最后兜底）。
       // ⚠ 但 sid 可能是一个**频道电话键**（group:<频道>:<成员>，群聊/私聊那侧的内存态键，
-      // 见 phone-sessions.ts）—— 它不是盘上/内存里的真实会话 id。此前直接拿它当 target，
       // upsertTakeoverTurn（内存无）与 deliverToSession（盘上也无）双双 failed ⇒ 这条代答被
-      // 判「不在盘上、已丢失」丢掉（2026-11-15 接管实测：赵祈花 DM 兴恒意那条回话就这么丢的）。
       // 修法：sid 解析不成真实会话（频道键 / 内存与盘上都查无）⇒ 回落到她名下的单聊会话，
       // 让回话有处可落 —— 频道里那句话本身仍在频道，这里只是接管代答的落脚点。
       const sidIsReal = !!sid && !!sess.findSession(sid)
@@ -2034,14 +1984,13 @@ async function pollTakeoverReplies(forceRoster = false): Promise<void> {
       }
       let outcome: string = upsertTakeoverTurn(turn)
       if (outcome === 'failed') {
-        // ：本窗口内存没有该会话 → 走盘上拉起兜底投一条，而不是把已经 drain 到手的
+        // 本窗口内存没有该会话 → 走盘上拉起兜底投一条，而不是把已经 drain 到手的
         // 这条静默蒸发掉。拉起后这一条就是该回合的首条，下一条再按回合语义归并。
         outcome = await deliverToSession({
           id: sess.genMsgId('assistant'),
           role: 'assistant',
           timestamp: Date.now(),
           // 与 upsertTakeoverTurn 的新建分支同一份字段拼装（含 的逐轮轨迹）——
-          // 这条「会话不在内存、从盘上拉起再投」的路以前自己拼一遍字段，加读数就要改两处，
           // 漏的那处只会在这条少见的路上静默失真。
           ...takeoverTurnFields(turn),
         } as never, target)
@@ -2071,20 +2020,18 @@ const ORCHESTRATION_SWEEP_MS = 60_000
 let orchestrationSweepTimer: number | null = null
 
 /**
- * 接管变更订阅（）：名册 30s TTL 意味着「外部把谁接管了，用户最长 30 秒才知道」——
+ * 接管变更订阅：名册 30s TTL 意味着「外部把谁接管了，用户最长 30 秒才知道」——
  * 安全相关的事实迟到 30 秒等于没报。服务端在接管 / 代答入箱 / 解除三个时点推
  * `takeover_update`，这里只把它翻译成两个既有动作：刷名册 + 取代答。
  * 刻意不新增第二份状态真相 —— 角标数据仍然只来自 GET /api/agents 的 takeover 字段。
  */
 let takeoverSocket: ChatSocket | null = null
 
-// ─── 2026-10-05 助手远程操控（用户裁定 1a/1b）：WS 两分支的处理器 ─────────────
 // 数据流：agent 经 /api/run/params 落盘 → 后端双广播 → 这里翻译成三个既有动作：
-//   · node_agent_op → agentOp Map（node-registry 据此画琥珀环 + agentId 角标）
-//   · workflow_doc_changed（干净页）→ 800ms 防抖 loadWfGraph 重拉基线（防人 409-rebase 反向覆盖 agent）
-//   · workflow_doc_changed（脏页）→ 只 toast 提醒不覆盖（loadWfGraph 对脏页本就保内存快照）
+// · node_agent_op → agentOp Map（node-registry 据此画琥珀环 + agentId 角标）
+// · workflow_doc_changed（干净页）→ 800ms 防抖 loadWfGraph 重拉基线（防人 409-rebase 反向覆盖 agent）
+// · workflow_doc_changed（脏页）→ 只 toast 提醒不覆盖（loadWfGraph 对脏页本就保内存快照）
 // 跨页帧一律忽略：别的画布变了与本画布无关，切过去时 loadWfGraph 自然拉盘。
-// ─── 接管操作可视链路（2026-10-22，用户要求「操作到哪一步，哪一步亮」）────────
 // 三份读数在这里合流：① 后端活动轮询（接管控制器每次工具调用）；② WS node_agent_op
 // （节点参数写）；③ 名册里的活动接管（接管一成立就亮，哪怕还没动手）。颜色统一取
 // 接管色档（与对话头横幅同一档），没有档位时才回落到机器面主色。
@@ -2117,16 +2064,13 @@ function onRemoteDocChanged(ev: { page?: unknown; by?: unknown }): void {
 
 function onTakeoverEvent(ev: ServerEvent): void {
   if (!ev || ev.type !== 'takeover_update') {
-    // 2026-10-05 助手远程操控：节点操作高亮 + 文档变更重拉（共用本 socket，不新增连接）
+    // 助手远程操控：节点操作高亮 + 文档变更重拉（共用本 socket，不新增连接）
     if (ev && ev.type === 'workflow_doc_changed') { onRemoteDocChanged(ev as never); return }
-    // V-4（2026-10-02）：验证报告下游 —— 用例真跑完成后服务端推 verify_report，toast 通知面立即可见
-    // （REPORT 此前止步于审计台账，没有「人」的出口）。本 socket 是应用级订阅点，共用不新增连接。
     if (ev && ev.type === 'verify_report') {
       const r = ev as { caseName?: string; verdict?: string; qualityScore?: number; taskRejected?: { ok?: boolean; task_id?: string; detail?: string } }
       const v = String(r.verdict || '')
       const t = v === 'PASS' ? 'success' : v === 'REJECT' ? 'error' : 'warning'
       toast.showToast(t, `验证报告 ·【${r.caseName || '用例'}】${v || '未知'}（${r.qualityScore ?? '—'}/100）`, 6000)
-      // 打回反馈（2026-10-02 迭代批）：REJECT 命中 task:<id> 且任务已完成 → 自动打回任务账，
       // toast 单独点名（打回是账本动作，混进判决文案会被看漏）
       if (r.taskRejected) {
         const ok = r.taskRejected.ok === true
@@ -2150,7 +2094,6 @@ function onTakeoverEvent(ev: ServerEvent): void {
   const strandedNote = String((ev as { unansweredNote?: string }).unansweredNote || '')
   if (strandedNote) toast.showToast('warning', strandedNote, 7000)
 }
-// ⚠ WebSocket 的**连接动作**已移进 `runMainShellSideEffects()`（副窗不连）—— 2026-11-12。
 onUnmounted(() => {
   try { takeoverSocket?.close() } catch { /* 关闭失败无需上报：进程都要走了 */ }
   takeoverSocket = null
@@ -2175,15 +2118,13 @@ function onModeSwitch(target: ModeTarget) {
     void enterPageEditMode()
   } else if (ui.subState === 'app') {
     // 使用状态 · 来自「应用·编辑态」: 用户已编辑完布局 → 只做纯提交切换, **不叠加执行**。
-    // ⚠️ ui-25 退改: 原先这里是两个独立 if (commitApp + 再执行) → 会重复动作:
-    //    ① commitApp() 已切到使用态, 再执行属重复; ② 执行末尾会用新派生区块覆盖刚提交的
-    //    layoutDraft(用户布局调整)。故改互斥分支 (else if), 恢复"先完成编辑再切回"语义。
+    // ① commitApp() 已切到使用态, 再执行属重复; ② 执行末尾会用新派生区块覆盖刚提交的
+    // layoutDraft(用户布局调整)。故改互斥分支 (else if), 恢复"先完成编辑再切回"语义。
     // 📌 推演结论 (2026-09-11): 本分支当前从 UI **不可达** —— ModeSwitcher 只有「节点/应用」两段
-    //    (ui-08 已删「使用」段), 进入使用态的实际入口是 finishPageEdit(完成编辑) 与
-    //    runAndSwitchToPageMode(运行/首跑自动)。此处保留互斥结构以防未来回归。
+    // (ui-08 已删「使用」段), 进入使用态的实际入口是 finishPageEdit(完成编辑) 与
+    // runAndSwitchToPageMode(运行/首跑自动)。此处保留互斥结构以防未来回归。
     ui.commitApp()
   } else if (!hasRun.value) {
-    // 用户 2026-09-16 决策: 禁用「首跑自动」—— 进使用态不再自动 executeGraph() 调 Ollama。
     // 未运行过 → 纯切换展示空态/引导页, 只有用户显式点「运行/重新运行」才跑图。
     void switchToPageMode()
   } else {
@@ -2206,7 +2147,7 @@ function shareWorkflow() {
 
 // ─── M1: 工作流导出 (JSON 下载) ─────────────────────────────────────────────
 function exportFlow() {
-  // nodes-66 V2: 应用布局真源 = 节点几何 (position/size), 无独立 layout 可导出
+  // 应用布局真源 = 节点几何 (position/size), 无独立 layout 可导出
   const json = exportWorkflow(ui.nodes, ui.edges, null)
   const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   downloadJson(`openaziya-workflow-${ts}.json`, json)
@@ -2228,7 +2169,7 @@ async function onImportFile(e: Event) {
     return
   }
   ui.setGraph(r.nodes as any[], r.edges as any[])
-  // nodes-66 V2: 导入不再恢复第二套 layout —— 画布节点几何即布局
+  // 导入不再恢复第二套 layout —— 画布节点几何即布局
   logger.info('App', '工作流导入成功:', r.nodes.length, '节点,', r.edges.length, '连线')
 }
 

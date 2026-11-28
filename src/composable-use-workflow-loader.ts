@@ -54,7 +54,7 @@ export function useWorkflowLoader(deps: WorkflowLoaderDeps) {
 
     async function _preloadWorkflowList() {
         try {
-            // ：/api/workflow/list 恒回空数组已退役 410；清单真相源 = /api/workflows/index。
+            // /api/workflow/list 恒回空数组已退役 410；清单真相源 = /api/workflows/index。
             // 盘上 (data/workflows/) 不存在「用户/预设」之分 ⇒ 全部归 user，preset 如实留空。
             const data = (await restFetch(buildConnectionConfig(), '/api/workflows/index', { timeout: 5000 })) as any;
             const user = toLibraryItems(data?.workflows);

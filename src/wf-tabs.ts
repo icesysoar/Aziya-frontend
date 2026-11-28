@@ -144,7 +144,6 @@ async function doPush(): Promise<void> {
   _pushPending = false
 }
 
-// ─── 跨窗同步（2026-09-22 双端一致性）─────────────────────────────────────
 // 应用壳与网页版各是一扇窗 —— tab 清单/激活页以盘上合一文档为准轮询对齐:
 // 2.5s 定时 + focus 立即拉; 服务端文档与本地已知值不同 → 派发
 // 'alpha-wf-tabs-remote' 由 tab 域 (use-workflow-tabs) 应用。
@@ -167,7 +166,7 @@ async function pollWfTabs(): Promise<void> {
 }
 // 副窗（设置 / 日志 / 仓库）是轻启动：它不画工作流，也没有工作流 tab 域要同步。
 // 这一条 2.5s 轮询在副窗里只是白烧电（且会派发 alpha-wf-tabs-remote 给一个没有消费方的页面）。
-// 判据与 main.ts / App.vue / use-workflow-tabs 同源（lib/boot-entry.ts）。
+// 判据与 main.ts / App.vue / use-workflow-tabs 同源（src/sys-boot-entry.ts）。
 const lightBootWfTabs = typeof window !== 'undefined' && isLightBootEntry(window.location.hash)
 if (typeof window !== 'undefined' && !lightBootWfTabs) {
   window.setInterval(() => { void pollWfTabs() }, 2500)

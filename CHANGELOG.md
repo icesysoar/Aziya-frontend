@@ -25,8 +25,4 @@ Initial import.
 - `check:package` gate: manifest schema, directory/id consistency, evaluation-time side-effect probe, 50 MB cap, port whitelist, and types/executors consistency.
 - Agent/MCP automation surface with `shell_*` tools.
 - Installer pipeline with staged Node and local LLM runtimes.
-- Repository carried legacy v1 package material for conversion; installed builds never register or distribute it.
-
-<!-- Replace REPO_OWNER/REPO_NAME with the GitHub slug after the remote is configured. -->
-[Unreleased]: https://github.com/REPO_OWNER/REPO_NAME/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/REPO_OWNER/REPO_NAME/releases/tag/v0.1.0
+- Legacy v1 package material is kept outside the public repository for local conversion; installed builds never register or distribute it.

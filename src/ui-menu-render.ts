@@ -1,17 +1,13 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 // node-editor/menu-render.js — S2.1 CanvasPanel 右键菜单渲染纯函数（拆分自 CanvasPanel.js）
-// ============================================================================
 // 纯渲染函数：不依赖 setup 闭包任何状态，仅用 Vue h + 传入的菜单项结构。
-// T2.3: 菜单项结构收敛为 menu-schema.ts 统一 schema（label/id/icon/color/
+// 菜单项结构收敛为 menu-schema.ts 统一 schema（label/id/icon/color/
 // disabled/danger/submenu/action | null 分隔线）；本模块 = 顶栏与节点内共用的
 // 渲染核心（TopMenuFull 复用 renderMenuIcon, GroupLayer/CanvasPanel 复用
 // renderMenuItems）。
-// ============================================================================
 import { h } from 'vue';
 import { ensureMenuStyle } from './ui-menu-style.ts';
 
-// fix(2026-09-15): 菜单 CSS 此前全项目缺失 → 子菜单常驻平铺 (用户实机截图)。
 // 模块加载即幂等注入 (node:test 无 document 静默跳过, 见 menu-style.ts)。
 ensureMenuStyle();
 
@@ -54,7 +50,6 @@ export function renderMenuItems(items, close) {
             continue;
         }
         if (item.submenu) {
-            // fix(2026-09-15 二轮): submenu 由 CSS absolute+hover 改为 JS 定位 fixed。
             // 根因: 顶级菜单容器 overflow-y:auto 会把 absolute 子菜单裁剪在菜单内部
             // (用户实机:「在原来的菜单里面显示」); fixed 脱离 overflow 裁剪上下文。
             result.push(h('div', {

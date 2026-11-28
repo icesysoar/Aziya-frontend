@@ -49,7 +49,6 @@ export async function probeBackend(timeoutMs = 1500): Promise<BackendProbe> {
     const msg = e instanceof Error
       ? (e.name === 'AbortError' ? `探测超时（${timeoutMs}ms）` : e.message)
       : String(e)
-    // 复验 2026-11-08：`Failed to fetch` 不再摊给用户 —— 统一说「连不上本地后端 <addr>」，
     // 原文只留在 raw（横幅 title / 日志）。
     return {
       ok: false,

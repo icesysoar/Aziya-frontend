@@ -54,7 +54,7 @@ export function useLiteGraphLoader(deps) {
                 setStatus('转换 LiteGraph 工作流中...', 'info');
                 const expanded = await expandWorkflow(workflowJson, false);
                 // 库里那份蓝图清单一起递给转换器：别人文件里的子图正文与用户自己存的蓝图
-                // 形状对上时，导入的壳应**指回库里那一份**（），而不是揣着一个查不到的 UUID。
+                // 形状对上时，导入的壳应**指回库里那一份**，而不是揣着一个查不到的 UUID。
                 const { defs } = await loadBlueprintDefs();
                 const result = litegraphToVueFlow(expanded, nodeDefs.value, defs);
                 // 与上面 vue-flow 那一条同一个口子：转换出来的图先折身份再上屏。

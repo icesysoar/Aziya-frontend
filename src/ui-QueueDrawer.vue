@@ -2,7 +2,7 @@
 /**
  * QueueDrawer.vue —— 运行栏（`.alpha-runbar`）正下方那一片任务队列浮层（N12：替代原左侧抽屉）
  *
- * 2026-10-18 从同名的 h() 那份逐格搬成 SFC（）：数据、判据、类名、行内样式与 DOM 层级一概没改，
+ * 2026-10-18 从同名的 h() 那份逐格搬成 SFC：数据、判据、类名、行内样式与 DOM 层级一概没改，
  * 搬之前头上那枚免检牌子也跟着没了（不是换个地方挂 —— R11 现算少一枚）。
  * ⚠ 观感别记在这笔上：全仓没有一条 CSS 定义那组 `alpha-queue-drawer` 类名，这块浮层靠行内 style 撑着；
  * 补样式会改变看得见的形状，是另一张卡要裁的事。
@@ -45,7 +45,7 @@ type RawItem = [unknown, unknown, QueueTask?]
  *  放在 `<script>` 而不是 `<script setup>` 里，是为了跟搬之前那份逐字同档 —— 它是**导入时**取一次的常量。 */
 const REST_BASE = resolveConfig().httpBase
 
-// D3: 状态配色统一（对齐设计稿 runbar-queue.html 那五档）
+// 状态配色统一（对齐设计稿 runbar-queue.html 那五档）
 const STATUS_COLORS: Record<string, string> = {
   running: '#5F56D2',
   pending: '#F19305',
@@ -169,7 +169,6 @@ async function fetchQueue(): Promise<void> {
       info._elapsed = 0
       merged.push(info)
     }
-    // N11: 已移除 history（History/Completed）那份取数
     for (const item of data.Failed || []) {
       const info = item[2] || (item as unknown as QueueTask) || {}
       info.status = 'failed'

@@ -1,7 +1,0 @@
-{
-  "package": "llm",
-  "workflow": "llm-call",
-  "dataRoot": "data",
-  "modelsRoot": "models",
-  "entry": "nodes/llm-call/index.ts"
-}

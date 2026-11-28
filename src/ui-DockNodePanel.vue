@@ -19,7 +19,7 @@ import { useVueFlow } from '@vue-flow/core'
 import { NodeContent } from './node-content.ts'
 import { useUiStore } from './ui-store.ts'
 import { NODE_INDEX_KEY } from './node-index.ts'
-// ui-61: 栏归属走能力包声明（只有 zone==='bottom' 的钉底栏才贴底排列）
+// 栏归属走能力包声明（只有 zone==='bottom' 的钉底栏才贴底排列）
 import { layoutOf } from './node-capability.ts'
 // 应用态就地运行唯一入口（与画布 onRun 同一引擎管线，零新增真相源）
 import { useBoardRun } from '../node-packages/common/board-run.ts'
@@ -62,7 +62,6 @@ const node = computed(() => {
   return ((flow.nodes.value || []) as any[]).find((n) => n && n.id === id) || null
 })
 
-// ── ③ 产出端右键运行菜单（2026-10-26）──────────────────────────────
 /** 这颗板块是不是产出端（与画布那颗 ▶ 同一条判据；save-image 声明 terminal:true） */
 const isTerminal = computed(() => {
   const n = node.value as { type?: unknown; data?: { nodeType?: unknown } } | null

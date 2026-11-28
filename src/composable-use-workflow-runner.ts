@@ -1,13 +1,6 @@
-// ============================================================================
-// P4 巨文件拆分: canvas-panel.ts 工作流运行组 (Q1 / S4 / nodes-13 / platform-05)
-// ============================================================================
-// 来源: src/node-editor/canvas-panel.ts setup() 内 1583-1677 行 (运行组)
-// 纪律: **零行为变化** —— 状态/函数语义完全保持, 仅搬移位置;
-//       runAbortController 是本组私有可变状态 (外部零引用) → 收进本闭包, 不再留在 CanvasPanel;
-//       其余状态 (isRunning/runMode/showRunModeMenu/queuePanelOpen/queueDrawerTab) 外部仍在用 → 显式注入;
-//       RUN_MODES 常量表以 dep 注入 (不复制, 避免双份真相源);
-//       解构名与原先一致 → onKeyDown / RunButton / render 零改动。
-// ============================================================================
+// runAbortController 是本组私有可变状态 (外部零引用) → 收进本闭包, 不再留在 CanvasPanel;
+// 其余状态 (isRunning/runMode/showRunModeMenu/queuePanelOpen/queueDrawerTab) 外部仍在用 → 显式注入;
+// RUN_MODES 常量表以 dep 注入 (不复制, 避免双份真相源);
 import type { Ref } from 'vue';
 import { executeGraph } from './core-execution-engine.ts';
 import { getNodeCapability } from './node-capability.ts';
@@ -16,10 +9,10 @@ import { addExecutionLog, setNodeStatus, resetNodeStatuses, clearTransientStatus
 import { announceFragments, nodeOutcomeStatus } from './core-replica-fragment.ts';
 import { logger } from './core-logger.ts';
 import { useUiStore } from './ui-store.ts';
-// P0: 画布 Ctrl+Enter / RunButton 与应用壳「运行参数」条共用同一份「用户输入」提交值；
-//      没填/没提交 ⇒ undefined，节点按 on_waiting=stop 自己显式报错等待。
+// 画布 Ctrl+Enter / RunButton 与应用壳「运行参数」条共用同一份「用户输入」提交值；
+// 没填/没提交 ⇒ undefined，节点按 on_waiting=stop 自己显式报错等待。
 import { userMessageForRun, inputSeedsForRun } from '../node-packages/task/core/task-user-input-draft.ts';
-// ：「容器」实例子图执行代理（import 即注册进 NODE_EXECUTORS）—— 画布运行整链
+// 「容器」实例子图执行代理（import 即注册进 NODE_EXECUTORS）—— 画布运行整链
 // 跑进子图容器并经后端统一落库（§1.6 同一份实现）。
 import '../node-packages/stock/core/core-container-executor.ts';
 
@@ -47,14 +40,14 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
         queuePanelOpen, queueDrawerTab, setStatus, RUN_MODES,
     } = deps;
 
-    // platform-05: 画布 executeGraph 取消信号 (本组私有, 外部零引用)
+    // 画布 executeGraph 取消信号 (本组私有, 外部零引用)
     let runAbortController: AbortController | null = null;
-    // nodes-73 B1: 运行结果唯一真相源 = ui.executionResults (Board/板块直读);
-    //   App.vue runGraph 与 RunButton 均未挂载, 画布侧 Ctrl+Enter 是本 composable 唯一活着的运行入口。
+    // B1: 运行结果唯一真相源 = ui.executionResults (Board/板块直读);
+    // App.vue runGraph 与 RunButton 均未挂载, 画布侧 Ctrl+Enter 是本 composable 唯一活着的运行入口。
     const ui = useUiStore();
 
     // ─── Q1: 运行工作流 (graphToPrompt → /api/prompt) ─────────────────
-    // nodes-13 §1.3: 本地节点批量加/解运行锁 (真源 node.data.locked; 触发画布各节点组件经 computed 响应)
+    // §1.3: 本地节点批量加/解运行锁 (真源 node.data.locked; 触发画布各节点组件经 computed 响应)
     function setAllNodesLockedLocal(locked: boolean) {
         nodes.value = nodes.value.map(n => {
             const d = n.data || {};
@@ -83,11 +76,10 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
             targetIds = sel;
         }
         isRunning.value = true;
-        // ②: 画布运行此前从不把节点状态喂进 executeGraph（只有 App.runGraph 挂了 onNodeStart/onNodeDone），
-        //   而 runGraph 未挂载、Ctrl+Enter / RunButton 走的就是本 composable ⇒ 「运行到哪里亮哪里」在活着的
-        //   运行入口上从来没生效过（nodeStatus 恒空）。这里补齐与 runGraph 同一口径的状态回调。
+        // 而 runGraph 未挂载、Ctrl+Enter / RunButton 走的就是本 composable ⇒ 「运行到哪里亮哪里」在活着的
+        // 运行入口上从来没生效过（nodeStatus 恒空）。这里补齐与 runGraph 同一口径的状态回调。
         resetNodeStatuses();
-        // 2026-10-28 用户实拍令「运行时链接的接口会消失、还会卡死不能编辑」⇒ **不再对全部节点加运行锁**。
+        // 用户实拍令「运行时链接的接口会消失、还会卡死不能编辑」⇒ **不再对全部节点加运行锁**。
         // 加锁的后果实测过：把手一隐藏，vue-flow 找不到端点 ⇒ 连线飘成悬空的弧；widget 只读 +
         // draggable=false ⇒ 跑一条十几分钟的链期间整张画布动不了。对照物不是这么干的：
         // ComfyUI 排队跑的时候图照样能改，只有「再点一次 Run」被拦 —— 那一条本来就由 isRunning 管着
@@ -96,14 +88,14 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
         runAbortController = new AbortController();
         setStatus('执行中... [' + getRunModeLabel(runMode.value) + (targetIds ? ` · 到 ${targetIds.length} 颗为止` : '') + ']', 'info');
         try {
-            // platform-05: 画布运行使用浏览器内 executeGraph（与使用态交互同一执行引擎），
+            // 画布运行使用浏览器内 executeGraph（与使用态交互同一执行引擎），
             // 后端旧执行路径已下线（/api/prompt 410），两套引擎行为分叉已消除。
             const userMessage = userMessageForRun(nodes.value);
             const { results, logs, errors, order, duration, bypassed, fragments } = await executeGraph(nodes.value, edges.value, {
                 targetIds,
-                // P0: `用户输入`（影刀复刻四条流程首节点，on_waiting=stop）的提交值从这条口进引擎。
+                // `用户输入`（影刀复刻四条流程首节点，on_waiting=stop）的提交值从这条口进引擎。
                 userMessage,
-                // 2026-11-06 端口契约（42cf2fe8）：节点只读入端口 INPUT，宿主把同一份值投成
+                // 端口契约（42cf2fe8）：节点只读入端口 INPUT，宿主把同一份值投成
                 // 「等价一条上游边」；没提交 ⇒ 不投，节点自己按 on_waiting 显式报等表单。
                 inputSeeds: inputSeedsForRun(nodes.value, userMessage),
                 signal: runAbortController.signal,
@@ -114,7 +106,7 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
                 onNodeLog: (entry: any) => addExecutionLog(entry),
                 // ②: 逐节点状态高亮（与 App.runGraph 逐字节同口径）。
                 onNodeStart: (nodeId: string) => setNodeStatus(nodeId, 'running'),
-                // : 长任务（一次整图提交 = ComfyUI 那边真的在采样几十秒）自己逐帧上报进度。
+                // 长任务（一次整图提交 = ComfyUI 那边真的在采样几十秒）自己逐帧上报进度。
                 // 这条口的意义在于**它带着节点 id**：编译复刻图的键就是画布这颗的 id，
                 // 于是进度条长在真的在跑的那颗上（ComfyUI 同一件事的做法），而不是全局糊一条。
                 // minimax 那族早有此路（③），本笔把它接成引擎的一条通用口而不是各包自己 import
@@ -137,14 +129,14 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
                 // 不传 ⇒ 壳只能按「它自己一颗在跑」画，里面跑了八格屏上也看不出来。
                 onNestedRunOrder: (containerId: string, ids: string[]) => setRunScope(containerId, ids),
             });
-            // ：那一类「跑了但交回的是自己的参数」必须进**屏幕上看得见**的那份结构化日志 ——
+            // 那一类「跑了但交回的是自己的参数」必须进**屏幕上看得见**的那份结构化日志 ——
             // 引擎的 onLog 在这一侧只进控制台，而日志面板读的是 executionLogs
             // （`ui.setPageResults` 那份 logs 按它自己的注释是不覆盖的）。
             announceFragments(fragments || [], (message) =>
                 addExecutionLog({ nodeId: null, type: 'engine', level: 'warn', message }),
             )
-            // nodes-73 B1: 结果上收 ui store (与 App.runGraph 同语义: 写入 + 切使用态),
-            //   usage.block 板块 (kb.source/extract/score/compile Board 等) 由此拿到端口输出。
+            // B1: 结果上收 ui store (与 App.runGraph 同语义: 写入 + 切使用态),
+            // usage.block 板块 (kb.source/extract/score/compile Board 等) 由此拿到端口输出。
             // 限定范围的那一轮走 merge：本轮没执行的节点保留它自己的旧结果，只有被「忽略」的
             // 那些必须从表里删掉 —— 用户明确说了这颗不跑，板块还挂着它上次的输出就是假话。
             ui.setPageResults(
@@ -181,7 +173,6 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
                 setStatus(`执行完成 (${order.length} 节点, ${duration.toFixed(1)}ms)`, 'success');
             }
             // results 是 Map —— 直接进 logger 会被 JSON.stringify 成 {}，日志那格永远
-            // 显示「results:{}」像没跑过（2026-11-20 监控工作流首跑被这格误导）。摊开成对象。
             logger.info('[CanvasPanel] 执行结果:', { results: Object.fromEntries(results), errors, duration });
         } catch (e: any) {
             if (runAbortController?.signal.aborted) {
@@ -194,9 +185,8 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
             isRunning.value = false;
             runAbortController = null;
             setAllNodesLockedLocal(false);
-            // ② 原口径是 running/done 一起散；2026-10-29 用户实拍「跑完屏上什么都没了，
-            //   只亮了一部分」⇒ done 是「这一轮真跑完了哪几颗」的终点读数，必须留下（下一轮开头
-            //   resetNodeStatuses 自己清，不会跨轮累积）。running 与进度照旧清，error 从来不清。
+            // 只亮了一部分」⇒ done 是「这一轮真跑完了哪几颗」的终点读数，必须留下（下一轮开头
+            // resetNodeStatuses 自己清，不会跨轮累积）。running 与进度照旧清，error 从来不清。
             clearRunFinishStatuses();
         }
     }
@@ -212,8 +202,8 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
     }
 
     function onCancelRun() {
-        // S4: 取消运行
-        // platform-05: 真正中断浏览器内 executeGraph (AbortSignal 透传 LLM fetch), 不再只是置标志
+        // 取消运行
+        // 真正中断浏览器内 executeGraph (AbortSignal 透传 LLM fetch), 不再只是置标志
         if (runAbortController) runAbortController.abort();
         // 立即解锁 (executeGraph 检测到 aborted 会 break, 这里即时释放运行锁)
         isRunning.value = false;

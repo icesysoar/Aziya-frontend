@@ -54,9 +54,9 @@ const reportJsonPath = reportJsonArg ? reportJsonArg.slice('--report-json='.leng
 const coverage = argv.includes('--coverage')
 
 // 拆分口径（与 vitest 内部合并顺序一致，见 cli-api 的 `deepMerge({}, configDefaults, viteConfig.test, options)`）：
-//   · 配置文件里的 `test` 块**只有配置文件被加载时才生效**；`config:false` 跳过了加载，
-//     所以必须把测试选项摊到顶层（CLI 形状）传进去 —— 事实仍只有一份，来自 vitest.config.ts。
-//   · vite 层的东西（plugins / resolve）走第 4 参 viteOverrides。
+// · 配置文件里的 `test` 块**只有配置文件被加载时才生效**；`config:false` 跳过了加载，
+// 所以必须把测试选项摊到顶层（CLI 形状）传进去 —— 事实仍只有一份，来自 vitest.config.ts。
+// · vite 层的东西（plugins / resolve）走第 4 参 viteOverrides。
 const { test: testOptions, ...viteOptions } = userConfig
 const vitest = await startVitest(
   'test',
@@ -65,7 +65,7 @@ const vitest = await startVitest(
     ...(testOptions ?? {}),
     ...(cacheDisabled ? { cache: false } : {}),
     ...(coverage ? { coverage: { ...(((testOptions ?? {}).coverage as Record<string, unknown> | undefined) ?? {}), enabled: true } } : {}),
-    // 2026-11-02：走 vitest 官方 json reporter 写 `--report-json` 指定的文件（Jest 兼容形状：
+    // 走 vitest 官方 json reporter 写 `--report-json` 指定的文件（Jest 兼容形状：
     // `testResults[]`，每个文件的 `assertionResults[]` 才是用例）。保留 default 档，stdout 照旧有人读。
     ...(reportJsonPath ? {
       reporters: ['default', ['json', { outputFile: reportJsonPath }]] as unknown as never,

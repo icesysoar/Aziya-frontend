@@ -32,7 +32,7 @@ import { declaredNodeRange, isValidNodeRange, nodeSatisfies } from './node-range
 import { killProcessTree } from './core-kill-tree.ts'
 import backendConfig from './sys-backend-config.ts'
 // ⚠ 判据在 shared/backend-health.ts，**不是** launcher-core.ts —— 后者用 `__dirname`
-//   定位项目根（只能活在 esbuild 出来的 CJS 产物里），原生 ESM 直接 import 会炸。
+// 定位项目根（只能活在 esbuild 出来的 CJS 产物里），原生 ESM 直接 import 会炸。
 import { probeBackendHealth } from './sys-backend-health.ts'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(here, '..')
@@ -86,9 +86,7 @@ function runNodeScript(rel: string, label: string): void {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────
 // 主流程
-// ─────────────────────────────────────────────────────────────────────────
 async function main(): Promise<void> {
   // 0) 横幅
   say('')
@@ -191,7 +189,7 @@ async function main(): Promise<void> {
       cwd: ROOT,
       stdio: 'inherit',
       // 本仓的 launch.cjs 没有 --dev 开关（那是 aziya 壳那侧的启动器）⇒ 开发档直接由 env 认：
-      //   OPENAZIYA_DEV=1 → main.ts 的 IS_DEV；AZIYA_DEV_WEB_ORIGIN = vite 真正绑定的地址。
+      // OPENAZIYA_DEV=1 → main.ts 的 IS_DEV；AZIYA_DEV_WEB_ORIGIN = vite 真正绑定的地址。
       env: { ...process.env, OPENAZIYA_DEV: '1', AZIYA_DEV_WEB_ORIGIN: origin },
     })
     launcherPid = child.pid ?? 0
@@ -240,6 +238,6 @@ async function main(): Promise<void> {
 }
 
 // ⚠ 只在**被直接执行**时才跑（单测 import 本文件只取纯函数）。
-//   判据与 src/scripts/test-inventory.ts 那一条同款：看 argv[1] 是不是本文件。
+// 判据与 src/scripts/test-inventory.ts 那一条同款：看 argv[1] 是不是本文件。
 const invoked = (process.argv[1] ?? '').replace(/\\/g, '/')
 if (invoked.endsWith('dev-shell.ts')) void main()

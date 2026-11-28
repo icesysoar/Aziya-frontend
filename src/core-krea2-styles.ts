@@ -1,9 +1,8 @@
 // mock/krea2-styles.ts — Krea2 397 样式库只读端（nodes-06-7）
-// ============================================================================
 // GPL-3.0 数据边界：样式**不复制入库**，运行期从配置的本地 ComfyUI 安装目录直读
 // （comfyui-easy-use/styles/krea2_397styles-*.json）。目录解析优先级：
-//   环境变量 COMFY_STYLES_DIR > COMFY_INSTALL_DIR/custom_nodes/... > 本机 ComfyUI
-//   Desktop 默认安装根。任何缺失/坏文件 = 结构化降级（ok:false + reason），不抛。
+// 环境变量 COMFY_STYLES_DIR > COMFY_INSTALL_DIR/custom_nodes/... > 本机 ComfyUI
+// Desktop 默认安装根。任何缺失/坏文件 = 结构化降级（ok:false + reason），不抛。
 import fs from 'node:fs'
 import pathMod from 'node:path'
 import os from 'node:os'

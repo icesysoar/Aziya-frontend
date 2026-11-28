@@ -1,18 +1,10 @@
-// ============================================================================
-// P4 巨文件拆分: canvas-panel.ts 子图视图栈/下钻导航 (PB3 / nodes-14 V4)
-// ============================================================================
-// 来源: src/node-editor/canvas-panel.ts setup() 内 535-661 行 (子图组)
-// 纪律: **零行为变化** —— 状态/函数语义完全保持, 仅搬移位置;
-//       外部依赖 (nodes/edges/workflowName/batchUpdate/setStatus) 显式注入;
-//       window 事件监听仍在 setup 同步上下文中注册 (composable 在 setup 顶层被调用),
-//       清理函数照样 push 进 _subgraphCleanups 供 onBeforeUnmount 调用;
-//       解构名与原先一致 → CanvasPanel 其余代码与面包屑 render 零改动。
-//
+// 外部依赖 (nodes/edges/workflowName/batchUpdate/setStatus) 显式注入;
+// window 事件监听仍在 setup 同步上下文中注册 (composable 在 setup 顶层被调用),
+// 清理函数照样 push 进 _subgraphCleanups 供 onBeforeUnmount 调用;
 // 追加（不是顺手扩范围，是用户这一轮点名的两件事）:
-//   下钻视图里长出「连入 / 连出」两块接口（上入下出）与它们到内部节点的派生线，
-//   并在里格拉一根线 = **编辑容器接口段**（提升参数 / 记内部落点），不是往内容段塞一条
-//   没人执行的边。派生件全部不进文档 —— 写回前 stripInterfaceView 剥掉。
-// ============================================================================
+// 下钻视图里长出「连入 / 连出」两块接口（上入下出）与它们到内部节点的派生线，
+// 并在里格拉一根线 = **编辑容器接口段**（提升参数 / 记内部落点），不是往内容段塞一条
+// 没人执行的边。派生件全部不进文档 —— 写回前 stripInterfaceView 剥掉。
 import { ref, computed, nextTick } from 'vue';
 import type { Ref } from 'vue';
 // 页键的唯一出口（= tab 的 type）。这里要它只为一条判据：顶层快照属于**哪一张图**。
@@ -22,7 +14,7 @@ import { loadBlueprintDefs, syncBlueprint } from './node-blueprint-manager.ts';
 import { commitContainerView } from './node-subgraph-container.ts';
 import { definitionFromContainer, findBlueprintDef, isBlueprintRef } from './node-blueprint-ref.ts';
 import { collectNodeHandleIds } from './node-port-types.ts';
-// ：「这一格是插座还是可填字段」两处真事实的取法 —— 把手按浏览器画的那一份认，
+// 「这一格是插座还是可填字段」两处真事实的取法 —— 把手按浏览器画的那一份认，
 // 字段按控件规格那一份认（与外壳那一行、与内部那一屏同一个读法，不再看"用户填没填过"）
 import { readWidgetSpec } from './node-widget-spec.ts';
 import {
@@ -63,7 +55,7 @@ export interface SubgraphNavDeps {
     readGroups?: () => unknown[];
     writeGroups?: (list: unknown) => void;
     /**
-     * 「请重测这几颗节点的把手坐标」（）。
+     * 「请重测这几颗节点的把手坐标」。
      *
      * 为什么需要它：vue-flow 画线吃的不是 DOM 现状，而是它自己那份 `handleBounds` 缓存，
      * 而那份缓存**只在节点盒子尺寸变化时**重测（库里那条 `new ResizeObserver(...)` 就是唯一触发口）。
@@ -76,7 +68,7 @@ export interface SubgraphNavDeps {
 }
 
 /**
- * 接口视图换上去之后，哪几颗节点的把手需要重测（）。
+ * 接口视图换上去之后，哪几颗节点的把手需要重测。
  * 单拎成纯函数是为了能测：这一步"该重测谁"是判据，不该只活在一段没人读的副作用里。
  * 三颗都算上：两块边界（格数变了，点会重排）与那颗壳本身（它的盒子不变，最容易留在旧坐标）。
  */
@@ -93,7 +85,7 @@ interface SubgraphStackEntry {
 }
 
 /**
- * 下钻的**一层**（）。原来这是两份平行数组（面包屑 + 实例容器），靠"长度相等"这个
+ * 下钻的**一层**。原来这是两份平行数组（面包屑 + 实例容器），靠"长度相等"这个
  * 隐含约定对齐。只要有一条路只 push 其中一个 —— 比如进入一份"蓝图引用"（内容来自共享定义、
  * 没有本页实例容器）—— 两个数组就错位：`exit` 弹出的写落在别人那一层上。而"蓝图套蓝图"
  * 恰恰**每一层都是引用**，所以这个错位只在嵌套时露出来（单层时两数组都只有一格，看不出不对）。
@@ -163,7 +155,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     // 放在 onMounted 之外, 使模板(面包屑)能访问 _subgraphStack
     let _topSnapshot: TopSnapshot | null = null;
     /**
-     * **唯一**的下钻栈（）。以前这里是两份平行数组（面包屑 + 实例容器）靠"长度相等"
+     * **唯一**的下钻栈。以前这里是两份平行数组（面包屑 + 实例容器）靠"长度相等"
      * 对齐，一条 push 分支漏了就错位 —— 那正是"蓝图套两层"失效的来路。现在一份。
      */
     const _layers = ref<SubgraphLayer[]>([]);
@@ -178,7 +170,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         nav.beginContainerEdit(null);
         try {
             const defs = await loadBlueprintDefs();
-            // : 旧写法直接读 `defs[uuid].nodes` —— 而 save 那条口存进去的是带 `{definition:{…}}`
+            // 旧写法直接读 `defs[uuid].nodes` —— 而 save 那条口存进去的是带 `{definition:{…}}`
             // 壳的那一份，sync 存的又是没壳的那一份，于是无论谁写这条读法都有一半时候读出空屏。
             // 现在共读 findBlueprintDef 那一处（按 id 或名字，认两种形状）。
             const bp = findBlueprintDef(defs.defs || {}, uuid);
@@ -316,7 +308,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
                 driven, drivenOut,
                 // 改名口注给两块边界（④）：组件只调它，接口段仍由这里一处写
                 rename: onInterfaceRename,
-                // 换序口注给两块边界（）：同上，顺序只由 moveInterfacePort 一处改
+                // 换序口注给两块边界：同上，顺序只由 moveInterfacePort 一处改
                 reorder: onInterfaceReorder,
             },
         );
@@ -331,7 +323,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         void nextTick(() => remeasure?.(remeasureIdsOf(cid, view)));
     }
 
-    // nodes-14 V4 实例容器: 载入实例子图 (data.subgraph) 为画布节点/连线 (不入蓝图库)
+    // 实例容器: 载入实例子图 (data.subgraph) 为画布节点/连线 (不入蓝图库)
     function loadInstanceSubgraph(sub: any, name?: string, outerEdges?: any[]) {
         const subNodes = Array.isArray(sub?.nodes) ? sub.nodes : [];
         // links 为内部连线真源, 兼容已有 edges 字段; 无则为空
@@ -350,7 +342,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         });
         // 这一层自己的分组矩形（①）：没有就是「这一层没有组」，绝不继续画外面那几块
         swapGroups(Array.isArray(sub?.groups) ? sub.groups : []);
-        // : 进去那一刻就把外部供值的快照交给 store（内部那一格的接管态读它），
+        // 进去那一刻就把外部供值的快照交给 store（内部那一格的接管态读它），
         // 再把连入/连出两块与派生线铺上屏。outerEdges 缺省按「没有外部连线」处理而不是猜。
         nav.beginContainerEdit({
             containerId: String(sub?.__containerId || ''),
@@ -376,7 +368,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         return isLockedBlueprintRef(ctx?.containerNode, isBlueprintRef) ? LOCKED_REF_EDIT_HINT : null;
     }
 
-    // nodes-14 V4: 把当前子图编辑视图(内容段)写回容器节点 data.subgraph, 保留接口段(含提升端口)
+    // 把当前子图编辑视图(内容段)写回容器节点 data.subgraph, 保留接口段(含提升端口)
     function commitInstanceEdit(entry: any) {
         if (!entry || !entry.containerNode || !entry.containerNode.data) return false;
         // 接口段读**活的**那份（下钻里拉线改的就是它）；entry.subgraph 是进去那一刻的克隆，
@@ -414,7 +406,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
             return false;
         }
         logger.info('CanvasPanel', '实例子图编辑已写回容器节点 (接口段保留, 内容段更新, 派生件已剥)');
-        // : 蓝图引用的那份内容**不落页面文档**（文档里只有 blueprintId，见 blueprint-ref 头注 ②），
+        // 蓝图引用的那份内容**不落页面文档**（文档里只有 blueprintId，见 blueprint-ref 头注 ②），
         // 所以退到这里必须显式决定它去哪：解锁 ⇒ 写回共享定义；锁定 ⇒ 哪儿都不去，而且要把
         // 「哪儿都不去」当场说出来。原样写进 data.subgraph 就会被存盘那一步剥掉 =
         // 用户在里面改了十分钟，退出、保存、刷新，改动静默消失（§1.6 最反对的那种形状）。
@@ -466,7 +458,6 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     function onInterfaceConnect(params: any): { handled: boolean; note?: string; reason?: string } {
         const ctx = currentContainer();
         if (!ctx) {
-            // ：**不许静默吞**。这一条以前是 `return { handled: false }`，而调用方对
             // 「碰到接口块」那一路无论如何都会 return ⇒ 线拖上去、松手、什么都没有、也没字。
             const reason = noContainerReason();
             setStatus(reason, 'warn');
@@ -498,7 +489,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
           innerNodes: liveInner,
           // 插座按**浏览器画的那一份**认（与 vue-flow 的 handleBounds 同源），字段按规格认。
           // 少注一个参数就会退回旧判据（"看用户填过没有"），那正是他实拍里那枚「断了」的成因。
-          // ：字段那一份问的是「填不填得动」而不是「契约里有没有这一格」—— 复刻族的控件格
+          // 字段那一份问的是「填不填得动」而不是「契约里有没有这一格」—— 复刻族的控件格
           // 同时是进口，只看"有没有"会把 IMAGE 那种纯数据口也当参数摆到壳上（那句假控件）。
           // 定义表还没装载时把手集合是**空**而不是"没有" —— 那时不许把"我没查到"说成"它没有把手"
           // 而拒掉这根线（`buildInterfaceView` 里 `handles.size` 那一道同口径守卫就是为这件事写的）。
@@ -636,14 +627,14 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         }
         if (sub) {
             // 实例型下钻: 记录容器节点引用, 返回时写回节点实例子图。
-            // 写回落点**按层找**（）：
-            //  · 第一层 ⇒ 只认顶层快照里那一份。那条判据一字未松：屏上的对象与
-            //    `_topSnapshot` 里的是两份克隆，认屏上那份就会把这一轮的编辑写进一个
-            //    **不在待保存图里**的对象（改了却没保存上）。
-            //  · 再往里 ⇒ 认「上一级此刻屏上那一批对象」。这批对象在进到更深一层之前被留在
-            //    上一级的栈条目上（上面那行 `prev.view`），退出时重新灌回屏的就是这一批 ——
-            //    所以往它们身上写的值会跟着上一级的 commit 一起被克隆进它自己的父级，
-            //    一层层带到顶层那份图里。嵌套由此自然成立，不需要再加一份数据。
+            // 写回落点**按层找**：
+            // · 第一层 ⇒ 只认顶层快照里那一份。那条判据一字未松：屏上的对象与
+            // `_topSnapshot` 里的是两份克隆，认屏上那份就会把这一轮的编辑写进一个
+            // **不在待保存图里**的对象（改了却没保存上）。
+            // · 再往里 ⇒ 认「上一级此刻屏上那一批对象」。这批对象在进到更深一层之前被留在
+            // 上一级的栈条目上（上面那行 `prev.view`），退出时重新灌回屏的就是这一批 ——
+            // 所以往它们身上写的值会跟着上一级的 commit 一起被克隆进它自己的父级，
+            // 一层层带到顶层那份图里。嵌套由此自然成立，不需要再加一份数据。
             const pool = prev ? nodes.value : _topSnapshot.nodes;
             const containerNode = pool.find((n: any) => String(n.id) === String(detail.nodeId));
             if (!containerNode) {
@@ -659,9 +650,9 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
             // 为什么要带着走：下钻后画布被内容替换，这些线在屏上看不见，
             // 没有它们就只能把「已被接管」猜成「可能没被接管」——那是界面在说假话。
             const outerEdges = (edges.value || []).filter((e: any) => String(e?.target ?? '') === String(detail.nodeId));
-            // : 引用与实例从这一步起分得开 —— 层条目带着「这是哪份蓝图的引用、它锁没锁」，
+            // 引用与实例从这一步起分得开 —— 层条目带着「这是哪份蓝图的引用、它锁没锁」，
             // 退出时那一句「改动去哪」就按这两个键决定（实例走 data.subgraph，引用走定义或拒绝）。
-            // : **面包屑与写回落点是同一个条目**，不再各 push 一份。
+            // **面包屑与写回落点是同一个条目**，不再各 push 一份。
             _layers.value = [..._layers.value, {
                 id: String(detail.nodeId),
                 name,
@@ -805,10 +796,10 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         commitInstanceEdit,
         enterSubgraphFromEvent,
         exitSubgraphFromEvent,
-        // : 换图前"一层都不留"地退出（CanvasPanel 之外也要能调，走 alpha-exit-subgraph-all）
+        // 换图前"一层都不留"地退出（CanvasPanel 之外也要能调，走 alpha-exit-subgraph-all）
         resetSubgraphView,
         storableGraph,
-        // : 接口段的两条编辑口（CanvasPanel 的连线/拆线处理器在这里问一句「这格是不是接口块」）
+        // 接口段的两条编辑口（CanvasPanel 的连线/拆线处理器在这里问一句「这格是不是接口块」）
         onInterfaceConnect,
         onInterfaceDisconnect,
         // ④: 改名口（边界块与外壳行都注这一个）

@@ -15,13 +15,13 @@ if (NODE_ALLOW && !NODE_ALLOW.length) console.log('[node-capability] 节点白�
 import { logger } from './core-logger.ts';
 import { validateBoardCapability } from './node-def-schema.ts';
 import { COMFY_SCALAR_TO_PORT } from '../node-packages/comfy/core/comfy-comfyui-port-types.ts';
-// N7.4/nodes-24: 触发节点包自装载。registerAllPackages 在注册表就绪后经惰性入口执行, 规避 ESM 循环。
+// 4/nodes-24: 触发节点包自装载。registerAllPackages 在注册表就绪后经惰性入口执行, 规避 ESM 循环。
 // 包根已固化为 src/node-packages/ 单一目录 (原语 + 板块一 pass, 顺序由不动点重试解掉)。
 import { registerAllPackages, syncHiddenNodeTypes, bundledTableAdopted } from '../node-packages/index.ts';
 // 档位与「扫盘到没到」两处判断都取自宿主装载器那一份（`isExternalPackagesMode` 全仓只此一支判据）。
 // 这一条边是安全的：node-package-host 只 `import type` 本目录的 node-package-usage，运行期不回头。
 import { isExternalPackagesMode, diskScanDone } from './node-package-host.ts';
-// nodes-11: 板块节点可选声明 executor (执行语义), 注册能力包时联动注册到执行引擎。
+// 板块节点可选声明 executor (执行语义), 注册能力包时联动注册到执行引擎。
 import { setNodeExecutor } from './node-executors.ts';
 
 // ─── 对话聚合契约 (自包含化: 宿主不再按节点类型名分支) ─────────────────────
@@ -91,7 +91,7 @@ export interface BoardCapability {
     terminal?: boolean;
   };
   app?: { panel?: unknown; [k: string]: unknown };
-  // nodes-46: standalone = 声明「可独立渲染」(无需数据接口连线即参与应用态渲染, 如左右栏配置型板块)
+  // standalone = 声明「可独立渲染」(无需数据接口连线即参与应用态渲染, 如左右栏配置型板块)
   usage?: { block: string; layout?: { sizeKey?: string; dims?: string[]; zone?: string; strategy?: string; height?: number; width?: number; standalone?: boolean }; [k: string]: unknown };
   data?: { defaults?: Record<string, unknown> };
   /** 对话语义角色 (见 ChatCapability) —— 声明后本节点参与使用态消息聚合 */
@@ -143,7 +143,7 @@ export function registerNodeCapability(cap: BoardCapability): false | (() => voi
   if (!check.valid) {
     throw new Error(`NodeCapability schema 校验失败 [${cap.type}]: ${check.errors.join('; ')}`);
   }
-  // nodes-51 契约 v1: 端口 zone 违规告警 (warnings 级, 不阻断; ui-56 迁移后升级 fail-fast)
+  // 契约 v1: 端口 zone 违规告警 (warnings 级, 不阻断; ui-56 迁移后升级 fail-fast)
   if (check.warnings && check.warnings.length) {
     for (const w of check.warnings) logger.warn('NodeCapability', `[${cap.type}] ${w}`);
   }
@@ -152,7 +152,7 @@ export function registerNodeCapability(cap: BoardCapability): false | (() => voi
   if (duplicated) {
     logger.warn('NodeCapability', `重复注册覆盖能力包: ${cap.type}`);
   }
-  // nodes-11: 板块声明 executor → 联动注册到执行引擎 (执行图可跑含板块节点的数据流)
+  // 板块声明 executor → 联动注册到执行引擎 (执行图可跑含板块节点的数据流)
   if (typeof cap.executor === 'function') {
     setNodeExecutor(cap.type, cap.executor);
     // 级联注销: 能力包卸载时同步移除执行器, 避免幽灵 executor
@@ -198,7 +198,7 @@ function onCapabilityDisposed(type: string, fn: () => void): boolean {
   return true;
 }
 
-// nodes-56: createCapabilityScope 已收敛为单一真相源 (见 ./capability-scope.ts 叶子模块)。
+// createCapabilityScope 已收敛为单一真相源 (见 ./capability-scope.ts 叶子模块)。
 export { createCapabilityScope } from './core-capability-scope.ts'
 /** 取指定类型的节点能力包 (未注册返回 null) */
 export function getNodeCapability(type: string | null | undefined): BoardCapability | null {
@@ -287,23 +287,22 @@ export function capabilityToNodeDef(type: string, cap: BoardCapability): Record<
     inputOrder.required.push(name);
     // 端口类型表只收字符串。combo 的 widget 首元**按渲染契约就是选项数组**
     // (node-widget-renderers.ts:418 起：数组首元 → ProviderModelSelect / allow_custom datalist /
-    //  AnSelect；字符串首元 + widget_type=combo → 降级文本框)。
+    // AnSelect；字符串首元 + widget_type=combo → 降级文本框)。
     // 原先把 w[0] 原样抄进 input_port_types ⇒ K1 报「输入端口 model 类型非法: gpt-4o,…」，
     // 而这个「非法」其实是合法写法被合成到了错误的表里 —— 修合成，不修节点包。
     // 同一条尺子也要量标量档：`FLOAT` 是**控件档**（渲染器认它），端口域里没有这一格
-    //（合法域 = node-def-schema.ts 的 EXTRA_VALID_PORTS，只有 NUMBER）。实测第二起：
+    // （合法域 = node-def-schema.ts 的 EXTRA_VALID_PORTS，只有 NUMBER）。实测第二起：
     // `wq/data-source` 的 min_coverage ⇒ 整包 K1 不过 ⇒ 那颗节点整套从画布隐形（与 comfyui
-    // 那 8 颗同一症状，2026-10-07 那起是在包自己那侧折的）。折法共读那一份既有表，不另写 map。
     inputPortTypes[name] = typeof w[0] === 'string' && w[0] ? (COMFY_SCALAR_TO_PORT[w[0]] ?? w[0]) : 'STRING';
   }
 
   // ports.input → input.optional (纯端口, 不渲染控件, widget_type: none)
   for (const [name, p] of Object.entries(inputs)) {
-    // ui-57 六次修正 (用户「连接线没有对齐到接口上而是链接在文字上」): 数组**第 0 项必须用端口真实类型**。
+    // 六次修正 (用户「连接线没有对齐到接口上而是链接在文字上」): 数组**第 0 项必须用端口真实类型**。
     // 此处原来硬编码 'STRING', 与下一行的 input_port_types 取真实类型 (`p.type`) 不一致, 造成
     // 「定义推导的 handle id」与「组件实际渲染的 handle id」不同源:
-    //   · 渲染端 createHandle 用 `inp.type` (= 本数组第 0 项) → 拼出 `type:messages:STRING`
-    //   · collectNodeHandleIds 用 `input_port_types[name]` → 推出 `type:messages:JSON`
+    // · 渲染端 createHandle 用 `inp.type` (= 本数组第 0 项) → 拼出 `type:messages:STRING`
+    // · collectNodeHandleIds 用 `input_port_types[name]` → 推出 `type:messages:JSON`
     // 于是 handle 归一 (normalizeEdgesForNodes) 对边上的 `type:messages:JSON` 判定「已合法」
     // (ids.has 命中) 而跳过修复; 但 DOM 上根本没有该把手 → vue-flow 按 handleBounds 找不到
     // → 端点被画到节点边界/中心 = 用户看到的「线接在文字上而不是接口上」。
@@ -349,7 +348,6 @@ export function capabilityToNodeDef(type: string, cap: BoardCapability): Record<
     ...(cap.availability ? { availability: cap.availability } : {}),
     ...(Array.isArray(cap.sinkGeneric) ? { sink_generic: cap.sinkGeneric } : {}),
     ...(cap.deprecated ? { deprecated: cap.deprecated } : {}),
-    // Houdini 式组口折叠（2026-11-17）：包声明的 group_ports 随定义带下去，
     // 画布渲染（node-registry.renderCompactBar）据此把同组前缀的多个入口折成一个组口。
     ...(cap.group_ports ? { group_ports: cap.group_ports } : {}),
   };
@@ -401,11 +399,11 @@ function capabilitiesByCategory(category: string): Record<string, BoardCapabilit
   return out;
 }
 
-// N7.4: 板块/面板插件自装载注册。
-// 2026-09-18 (nodes-66 实战): 顶层立即调用在 rollup 循环 (node-capability → nodes/index →
+// 板块/面板插件自装载注册。
+// 顶层立即调用在 rollup 循环 (node-capability → nodes/index →
 // nodes/<id>/index → registerNodeCapability → node-capability) 拼接顺序翻转时, 访问
 // nodes/index 尚未初始化的 boardModules 表 → "Cannot access before initialization" TDZ 白屏。
-// platform-07 已对原语装载做过同款惰性化; 此处对齐: 首次消费时装载 (彼时循环已解开), 幂等。
+// 已对原语装载做过同款惰性化; 此处对齐: 首次消费时装载 (彼时循环已解开), 幂等。
 let _loadedBoards = 0;
 let _boardsLoaded = false;
 /** 正在装配中（重入闸）。⚠ 这一格不能省：包体自己的 apply 会反过来叫到本函数，
@@ -421,7 +419,6 @@ export function loadBoardCapabilities(): number {
       // ⚠ 只有真装到东西才敢落闩。编译期包表是 main.ts 在 boot 里 `await import('bundled-registry')`
       // 才交给池子的，而本函数在 main.ts 的**静态 import 图**上就被叫到（node-editor/log-ui-block.ts 的模块体）
       // —— 那一刻表还是空的。旧写法先落闩再注册 ⇒ 空表被永久锁死，屏上每一块应用形态板都退化成 JSON 兜底
-      // （2026-10-20 端到端量到：resident=0、261 个渲染器一个没注册；手动再叫 registerAllPackages 立刻 138 枚）。
       // 「表到没到」按档位各问每一路自己的口：外置档问扫盘（编译期那张在打包产物里是**无条件**求值的，
       // 拿它当依据就会抢先落闩、把盘上那一张永远挡在门外 —— 量到的正是这一格）。
       const settled = isExternalPackagesMode() ? diskScanDone() : bundledTableAdopted();
@@ -492,7 +489,7 @@ declare global {
   }
 }
 if (typeof window !== 'undefined') {
-  // nodes-37: 修复 ContextPanel.__NODE_PKG_NAME 从未赋值 → 包名恒显示「内置/未分组」
+  // 修复 ContextPanel.__NODE_PKG_NAME 从未赋值 → 包名恒显示「内置/未分组」
   window.__NODE_PKG_NAME = (type: string): string => {
     const cap = getNodeCapability(type);
     if (cap && cap.canvas && cap.canvas.title) return cap.canvas.title;
@@ -506,7 +503,6 @@ if (typeof window !== 'undefined') {
     capabilityAppFor,
     capabilityUsageFor,
     replaceBoardNode,
-    // 惰性派生 getter (2026-09-18 TDZ 规避): 调试台取值时再触发装载
     get BOARD_NODE_TYPES() { return getBoardNodeTypes(); },
     capabilityToNodeDef,
     mergeNodeCapabilities,

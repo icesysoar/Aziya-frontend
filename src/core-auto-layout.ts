@@ -224,7 +224,6 @@ function computeAutoLayout(
   if (rawLayers.length === 0) rawLayers.push([...ids])
   let layers = orderLayers(rawLayers, preds, origIndex, opt.barycenterPasses)
 
-  // ── 定位：层跟随前层重心 (ui 三轮 2026-09-15 对齐 Houdini) ────────────────
   // 原「整层相对整图中心对齐」使子层全部往画布中心挤 → 连线斜拉混乱。
   // 改为每层水平起点 = 上一层重心 x - 本层长/2 (首层 marginX)：A→B 链垂直下落,
   // 扇形分支跟随父节点走 —— 连线趋垂直, 即 Houdini 观感的主要来源。

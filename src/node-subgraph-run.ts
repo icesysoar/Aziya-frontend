@@ -114,7 +114,7 @@ export async function runContainerSubgraph(
    * 而只有参数格那一条路才会去读它（乙）。
    *
    * ⚠ 提升记录那一支**不问规格**：定义表这一刻读不到（能力包没装载 / 重启中间态）时，
-   * 壳上填过的值照样得进内部那一格。显示那一份问规格是防"假控件"（），
+   * 壳上填过的值照样得进内部那一格。显示那一份问规格是防"假控件"，
    * 执行这一份问规格就会把用户填的值悄悄丢掉 —— 两件不同的事不能共用一个条件。
    */
   const paramCellOfPort = (p: AnyShellPort) => {
@@ -130,7 +130,7 @@ export async function runContainerSubgraph(
     if (!id) continue
     const src = portSourceOf(p)
     if (!driven.has(id)) {
-      // 没被外部供值的参数格：壳上那一格填了什么，就得真的进内部那一格（）。
+      // 没被外部供值的参数格：壳上那一格填了什么，就得真的进内部那一格。
       // 不填就什么都不做 —— 内部那一格自己的默认值说了算，绝不往袋里塞 undefined 冒充"用户填了"。
       const cell = paramCellOfPort(p)
       if (cell && hostWv && hostWv[id] !== undefined) {

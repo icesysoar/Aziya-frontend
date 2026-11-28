@@ -117,10 +117,9 @@ export function writeWfDoc(dir: string, page: string, wf: any): void {
     page,
     name: wf.name,
     version: wf.version ?? null,
-    // S1: 应用态布局/暂存区/界面态/保存时间随图一并上盘
-    // （数据本地化口径 —— 此前这三项只活在浏览器缓存, 布局不一致的根因）
+    // 应用态布局/暂存区/界面态/保存时间随图一并上盘
     appLayout: wf.appLayout ?? null,
-    // : 布局实时通道专用计数（不占 wf.version 乐观锁, 跨窗轮询比对用）
+    // 布局实时通道专用计数（不占 wf.version 乐观锁, 跨窗轮询比对用）
     layoutRev: wf.layoutRev ?? null,
     stashed: wf.stashed ?? null,
     uiState: wf.uiState ?? null,
@@ -183,7 +182,7 @@ export function applyWfDoc(w: any, getPageWf: (page: string) => any): void {
   wf.hasDoc = true
   if (w.name) wf.name = w.name
   if (w.version != null) wf.version = Number(w.version)
-  // S1: 文档里有字段才灌（旧文档缺字段 = 保持未定义, 不抹内存态）
+  // 文档里有字段才灌（旧文档缺字段 = 保持未定义, 不抹内存态）
   if ('appLayout' in w) wf.appLayout = w.appLayout ?? null
   if ('layoutRev' in w) wf.layoutRev = w.layoutRev ?? null
   if ('stashed' in w) wf.stashed = w.stashed ?? null
@@ -196,7 +195,6 @@ export function applyWfDoc(w: any, getPageWf: (page: string) => any): void {
   // type 与 data.nodeType 必须同时改（只改一个就是「组件按 type 找、标题按 nodeType 找」的两半
   // 不一致，付过学费），widget 键也要跟着搬（旧图存 `file` 而通用件只读 `image`），
   // 最后是边的把手端口名（`output-image` 的 `image`/`IMAGE` → 储存图片的 `images`/`images_out`）：
-  // 前三件事以前是这里手写两行 migrateNodeType、widget 键这一半从来没接进后端读侧 ——
   // 一份判据散在两处各做一半，表现就是「这台机器没事，别人 clone 到的图半新半旧」。
   type WfNodeDoc = { id: string; type?: unknown; position?: unknown; data?: Record<string, unknown> }
   const migratedNodes = migrateGraphNodes<WfNodeDoc>(((w.nodes || []).filter((n: any) => n && n.id)) as WfNodeDoc[])
@@ -244,8 +242,7 @@ export function loadWorkflowsFrom(dir: string, legacyFile: string, pageWorkflows
   return Object.keys(pageWorkflows).length
 }
 
-// ============================================================================
-// : 后端注记键的「缺席不覆盖」合并 —— 知识库图三个节点的 data.standalone
+// 后端注记键的「缺席不覆盖」合并 —— 知识库图三个节点的 data.standalone
 // （§2.1 孤儿声明）曾被「保存」抹掉并随提交丢进 git 历史（契约闸 3 红）。
 // 病根两头: 浏览器 serializeNodes 是白名单重建（不认识 standalone ⇒ 内存里就没有），
 // 服务端 POST /api/workflow/default 收到后整桶替换（不与盘上旧档合并）。
@@ -254,9 +251,8 @@ export function loadWorkflowsFrom(dir: string, legacyFile: string, pageWorkflows
 // 缺席语义 = 用户已取消忽略 —— 按缺席保留会让忽略开关永远关不掉
 // （「保存丢字段」反过来变成「删不掉状态」，同一种病换方向复发）。
 // 所以只收「后端写、浏览器序列化从不写」的键；浏览器也写的键一律以本次提交为准。
-// 2026-10-02 实测另两条节点写路径（PUT /api/nodes/:id、PUT /api/workflow/state）
+// 实测另两条节点写路径（PUT /api/nodes/:id、PUT /api/workflow/state）
 // 前端零消费方 —— 若将来接活，必须走本判据，不许各写一份。
-// ============================================================================
 export const PRESERVED_NODE_DATA_KEYS: readonly string[] = ['standalone']
 
 /**

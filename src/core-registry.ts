@@ -205,9 +205,9 @@ export interface WidgetControlPlan {
 export function planWidgetControl(widget: unknown, meta: Record<string, any> = {}): WidgetControlPlan | null {
   if (Array.isArray(widget)) {
     if (meta.data_source === 'providers') return { type: 'model-select', mode: String(meta.data_source_mode || 'model') }
-    // 2026-11-01：候选来自应用自己的仓库清单（`GET /api/knowledge/vaults`），末项可浏览目录并登记。
+    // 候选来自应用自己的仓库清单（`GET /api/knowledge/vaults`），末项可浏览目录并登记。
     // 与 providers 同一处判定 —— 都是「名单不在 widgets 里，而在接口里」，区别只在拉谁的名单。
-    // 2026-11-05：`data_source_mode:'id'` 那一档交回清单 id 而不是路径（读数只认 id）。
+    // `data_source_mode:'id'` 那一档交回清单 id 而不是路径（读数只认 id）。
     // ⚠ **没给 mode 时返回值必须逐字节是 `{ type: 'vault-select' }`**：`vault-select.test.ts` ①
     // 按 toEqual 精确比这一枚，凭空多一个 `mode` 键会把那条既有断言打红（不是断言错，是我改形状）。
     if (meta.data_source === 'kb-vaults') {

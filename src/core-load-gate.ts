@@ -56,7 +56,7 @@ export function verdictForDispatch(sample: HostLoadSample, opts?: { ignoreCpu?: 
   const mem = num(sample && sample.memPct)
   const cpu = num(sample && sample.cpuPct)
   // ignoreCpu：这条线跑在**远端**（云端提供方）时，本机 CPU 与它的推理无关 ——
-  // 2026-10-24 实拍：机器被别的活压到 99%，群聊里用云端 deepseek 的成员一轮都派不出去。
+  // 实拍：机器被别的活压到 99%，群聊里用云端 deepseek 的成员一轮都派不出去。
   // 内存那一维照旧：本机没内存了，编排进程自己也跑不动。判不出落点时调用方不许传这一格。
   if (over(mem, LOAD_GUARD_PCT)) return { allowed: false, reason: 'mem', pct: mem!, sample: { ...sample, memPct: mem, cpuPct: cpu } }
   if (!opts?.ignoreCpu && over(cpu, LOAD_GUARD_PCT)) return { allowed: false, reason: 'cpu', pct: cpu!, sample: { ...sample, memPct: mem, cpuPct: cpu } }

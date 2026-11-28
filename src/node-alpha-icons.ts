@@ -1,5 +1,4 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 // alpha-icons.ts — alpha-* 面板图标组件库（剥离 PrimeIcons，原生 SVG）。
 // 每个图标是 Vue 函数式组件，接收 size/color/class/spin，返回 VNode。
 // 用法：import { IconRefresh } from './node-alpha-icons.ts'；h(IconRefresh, { size: 10 })。
@@ -30,9 +29,9 @@ function _svgIcon(props, path) {
 
 // 旋转动画 (注入全局样式, 仅注入一次)
 // ⚠️ 必须在**首次渲染**时注入，不能在模块求值期注入：本模块被 Board.vue 引到，
-//    而 Board 会被 node-packages 的 import.meta.glob 静态拉进节点包装载链 ——
-//    vitest(environment:node) 与 mock 的纯 Node 导入链里没有 document，import 期摸 DOM
-//    直接 ReferenceError 拖垮整条注册链 (迁 chat-dialog 时实测踩到)。
+// 而 Board 会被 node-packages 的 import.meta.glob 静态拉进节点包装载链 ——
+// vitest(environment:node) 与 mock 的纯 Node 导入链里没有 document，import 期摸 DOM
+// 直接 ReferenceError 拖垮整条注册链 (迁 chat-dialog 时实测踩到)。
 let _spinStyleInjected = false;
 function _injectSpinStyle() {
     if (_spinStyleInjected || typeof document === 'undefined') return;
@@ -42,10 +41,8 @@ function _injectSpinStyle() {
     document.head.appendChild(style);
 }
 
-// ============================================================================
 // 图标组件 (10 种)
 // SVG path 来源: Lucide Icons (https://lucide.dev) - ISC License
-// ============================================================================
 
 // pi-refresh -> Lucide refresh-cw
 export const IconRefresh = (props) => _svgIcon(props, 'M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16M21 21v-5h-5');
@@ -86,9 +83,7 @@ export const IconUser = (props) => _svgIcon(props, 'M20 21v-2a4 4 0 0 0-4-4H8a4 
 // pi-database -> Lucide database
 export const IconDatabase = (props) => _svgIcon(props, 'M12 2C6.48 2 2 4.02 2 6.5v11C2 19.98 6.48 22 12 22s10-2.02 10-4.5v-11C22 4.02 17.52 2 12 2zM2 6.5C2 4.02 6.48 2 12 2s10 2.02 10 4.5-4.48 4.5-10 4.5S2 8.98 2 6.5zM2 12c0 2.48 4.48 4.5 10 4.5s10-2.02 10-4.5M2 17c0 2.48 4.48 4.5 10 4.5s10-2.02 10-4.5');
 
-// ============================================================================
 // 默认导出: 所有图标
-// ============================================================================
 export default {
     IconRefresh,
     IconAlertTriangle,
@@ -103,13 +98,10 @@ export default {
     IconDatabase,
 };
 
-// ============================================================================
-// ui-03（2026-09-02）：harness ic_ds_* 图标（复制自 deepseek-harness，转 Vue）
-// ============================================================================
 // 来源：deepseek-harness/packages/client/ui-primitives/src/icons/index.tsx（ic_ds_* 家族）
 // 规则：① 不引入 Cordis/React，仅抄 SVG path 转 Vue 函数式组件；
-//       ② 不抄 FishLogo（小金鱼 logo）；③ harness 无的（pin/shield/align/rotate）自建 Lucide 风格；
-//       ④ 带 clipPath/mask 的 id 改写为 ds- 前缀，防全局冲突。
+// ② 不抄 FishLogo（小金鱼 logo）；③ harness 无的（pin/shield/align/rotate）自建 Lucide 风格；
+// ④ 带 clipPath/mask 的 id 改写为 ds- 前缀，防全局冲突。
 // 渲染器：harness SVG 内部即用 innerHTML 字符串（path 自带 fill="currentColor"，按原 viewBox 渲染）。
 function _dsIcon(props, viewBox, innerHTML) {
     const size = props.size || 16;
@@ -208,12 +200,9 @@ export const IconRotateCcw = (props) => _dsIcon(props, '0 0 24 24', '<path d="M3
 // 📄 文件 (附件 chip, Lucide file)
 export const IconFile = (props) => _dsIcon(props, '0 0 24 24', '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 2v6h6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>');
 
-// ============================================================================
-// 顶栏模式切换「节点 / 应用」(2026-09-16)
 // 原顶栏用的是手写内联 SVG (比例失衡、12px 下发糊), 现改为标准图标入库。
 // 语义分别取自 Lucide `network`(节点图) 与 Lucide `app-window`(应用窗口),
 // 按 16 网格重绘为线稿 (stroke), 与顶栏其余 16 线稿图标同风格。ISC License。
-// ============================================================================
 const _stroke16 = (inner) =>
     '<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
     inner + '</g>';
@@ -232,7 +221,6 @@ export const IconAppWindow = (props) => _dsIcon(props, '0 0 16 16', _stroke16(
     '<path d="M1.5 6.2h13M4.6 2.5v3.7M7.2 2.5v3.7"/>'
 ));
 
-// ─── 文件列表那块板（kb-doc-list）的 Obsidian 化图标（，2026-10-08）───────────
 // 几何取自本机 Obsidian 安装包内那份 **Lucide 表**（`obsidian.asar` 里 fg 那一份，
 // 每个图标渲染成 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
 // stroke-linecap/linejoin="round"> —— 与 Obsidian 自己画出来的字面一致）。

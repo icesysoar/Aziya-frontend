@@ -38,7 +38,7 @@
 | 位置 | `<安装目录>/node-packages/<id>/` | 仓内 `node-packages/<slug>/`、`system-seed/node-packages/` |
 | 清单 | `package.json`，`specVersion: 2` | `node.json` + `executor.ts` + `index.ts` + `Board.vue` |
 | 入口 | `index.mjs` 导出 `register(ctx)`，可选 `server.mjs` | `apply(scope)`，编译期 glob 装载 |
-| 状态 | 当前实装 **0 个** | 约 404 + 401 个文件，禁止新增 |
+| 状态 | 当前实装 **0 个** | 404 + 401 个文件已移出公开仓库（备份 `F:/临时/Aziya_v1_assets_backup_20261128`），本地保留仅供转换，禁止新增 |
 
 - 新节点一律 v2。v1 素材只减不增；迁移顺序：最小 v2 包 → 装载/注册/执行/卸载验收 → 逐块搬业务 → 删旧 `apply`/`executor.ts`/`host-map`。
 - v2 目录名必须等于 `manifest.id`；`manifest.types` 是节点类型的唯一声明；`register(ctx)` 实际注册的类型必须与之一致（`src/shell-package-runtime.ts:88-133`）。
@@ -91,7 +91,7 @@
 | 2 迁移 | 叶子→枢纽逐包迁 | `grep -rl '"specVersion": 2' node-packages --include=package.json \| wc -l` |
 | 3 切耦合 | 清 src 静态引用、副本、死依赖 | `grep -rl 'node-packages/' src --include='*.ts' --include='*.vue' \| wc -l` |
 
-当前基线：v2 包 **0**；src 引用业务路径 **84 个文件**；死依赖 `@codemirror/*`(6)、`echarts`（src 零 import）；业务 SDK `@larksuiteoapi/node-sdk`、`qrcode` 只服务 bridge 包。
+当前基线：v2 包 **0**；src 引用业务路径 **85 个文件**（本地开发仍依赖仓外素材，装机 external 态不依赖）；死依赖 `@codemirror/*`(6)、`echarts`（src 零 import）；业务 SDK `@larksuiteoapi/node-sdk`、`qrcode` 只服务 bridge 包。业务素材从 git 移除但物理保留：`node-packages/*`（除 README + schema）、`system-seed/` 已加入 `.gitignore`。
 
 ## 7. 已知陷阱
 
@@ -104,3 +104,4 @@
 ## 8. 变更记录
 
 - 2026-11-28：初版。基于 v2 包规范、装机态 external 判定、多专家共识（100%）确立「发布态纯壳、源码态待纯化」路线。
+- 2026-11-28：公开仓库纯化。注释层清理净减约 1638 行；v1 业务素材（404 + 401 文件）移出 git 跟踪并加忽略规则，备份在仓库外；README / CHANGELOG 同步为纯壳口径；多专家二轮共识 100%。

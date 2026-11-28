@@ -1,33 +1,28 @@
 <script lang="ts">
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 // standalone/components/SettingsModal.js
-// ============================================================================
-// S5: 设置弹窗 (分类侧边栏)
-// ============================================================================
+// 设置弹窗 (分类侧边栏)
 // 结构 (ui-75 重组):
-//   - 左侧分类栏: 我的 / 助手 / 记忆 / 技能 / 模型 / 通用 / 主题 / 快捷键 / 关于
-//     (2026-10-04: 记忆自「我的」拆出独立分类; 技能由注册区块提供, order 与硬编分类同一序列, 排在记忆之下)
-//   - 右侧内容区: 根据分类渲染对应设置项
-//   - 设置持久化到 localStorage
-// ui-75 变更: 主题拆独立板块 (皮肤=themeStore 唯一真相源 + 自定义色覆盖层 + 字体全局设置);
-//   快捷键改为 canvas-keymap KEYMAP 派生只读表 (下线假录制/customShortcuts);
-//   软件更新移入「关于」(顺带修复 setStatus 未定义 ReferenceError);
-//   下线标记分类与全部零消费假控件 (enableNotifications/compactMode/syncTheme/
-//   connectionMode/nodeLibraryColorScheme/showCategoryColorBlocks/sortAlphabetically/color*5)。
-// ============================================================================
+// - 左侧分类栏: 我的 / 助手 / 记忆 / 技能 / 模型 / 通用 / 主题 / 快捷键 / 关于
+// - 右侧内容区: 根据分类渲染对应设置项
+// - 设置持久化到 localStorage
+// 变更: 主题拆独立板块 (皮肤=themeStore 唯一真相源 + 自定义色覆盖层 + 字体全局设置);
+// 快捷键改为 canvas-keymap KEYMAP 派生只读表 (下线假录制/customShortcuts);
+// 软件更新移入「关于」(顺带修复 setStatus 未定义 ReferenceError);
+// 下线标记分类与全部零消费假控件 (enableNotifications/compactMode/syncTheme/
+// connectionMode/nodeLibraryColorScheme/showCategoryColorBlocks/sortAlphabetically/color*5)。
 
 import { defineComponent, h, ref, watch, onMounted, onUnmounted } from 'vue';
 import SettingsPathGuardPanel from './ui-SettingsPathGuardPanel.vue'
-// 2026-10-26: 「设置」从助手摘要进来要直接落到 助手 这一页（跨窗口与同窗同一条落点通道）
+// 「设置」从助手摘要进来要直接落到 助手 这一页（跨窗口与同窗同一条落点通道）
 import { readSettingsFocus, SETTINGS_FOCUS_EVENT, SETTINGS_FOCUS_KEY } from './core-settings-focus.ts'
-// R155: 导航宽度拖拽收进公共件（全项目唯一实现），本窗不再自写一份
+// 导航宽度拖拽收进公共件（全项目唯一实现），本窗不再自写一份
 import { usePanelResize } from './composable-use-panel-resize.ts'
 import { useUiStore } from './ui-store.ts';
 import { getProvidersSummary, saveProviderConfig, testProvider, fetchModels, getModelRoles, saveModelRoles, getApiKey } from '../node-packages/llm/core/llm-providers.ts';
 import { MODEL_ROLES, MODEL_ROLE_LABEL, MODEL_ROLE_HINT } from '../node-packages/llm/core/llm-model-roles.ts';
-// ：模型清单的判据单点（输入栏 pill、助手档案卡、画布 LLM 节点、本文件的「默认模型」行共读这一处）。
-// ：地址归一不在这里做（判据一处 = 后端保存那一道，响应 warnings 会点名，保存后 load() 再读回来的就是基址）。
+// 模型清单的判据单点（输入栏 pill、助手档案卡、画布 LLM 节点、本文件的「默认模型」行共读这一处）。
+// 地址归一不在这里做（判据一处 = 后端保存那一道，响应 warnings 会点名，保存后 load() 再读回来的就是基址）。
 import { modelGroupsFromSummary, providerScopeOf, providerNeedsApiKey, splitModelSources } from '../node-packages/llm/core/llm-provider-models.ts';
 // AB.1.2: 模型协议下拉 (枚举/配置表/归一化/白名单)
 import { protocolOptionsFor, normalizeProtocol, isApiWhitelisted } from '../node-packages/llm/core/llm-provider-apis.ts';
@@ -35,25 +30,22 @@ import { protocolOptionsFor, normalizeProtocol, isApiWhitelisted } from '../node
 import { useToastStore } from './ui-toast.ts';
 import { logger } from './core-logger.ts';
 import { buildConnectionConfig } from './core-connection-config.ts';
-// nodes-66: 主题单一真相源 = hana-theme (stores/theme.ts); 本文件只做迁移/覆盖层
-// ui-75: 主题面板皮肤切换直接走 useThemeStore (setTheme = persist + DOM 回放)
+// 主题单一真相源 = hana-theme (stores/theme.ts); 本文件只做迁移/覆盖层
+// 主题面板皮肤切换直接走 useThemeStore (setTheme = persist + DOM 回放)
 import { applyThemeToDom, resolveTheme, readStoredTheme, persistTheme, useThemeStore, refreshShellTheme, isDarkThemeId } from './ui-theme.ts';
-// ui-75: 快捷键唯一真相源 = canvas-keymap KEYMAP (面板只读派生, 下线双源假录制)
+// 快捷键唯一真相源 = canvas-keymap KEYMAP (面板只读派生, 下线双源假录制)
 import { keymapDisplay, KEYMAP_GROUPS } from './node-canvas-keymap.ts';
 // 关于页版本号单一真相源 = 根 package.json (Vite 原生 JSON import; 旧实现硬编码 'v0.0.1' 双源, 改版本必漏改)
-// 应用壳（2026-11-27）：原指 src/package.json（LocalEngine 沙箱 esbuild 替身的壳声明）—— 该文件已随替身退役删除，
 // 版本真相源改指仓库根 package.json（name/version/dependencies 同域）。
 import appPackage from '../package.json';
 // 版本号格式单点 (V0.N = 提交次数即次版本号): 本文件只拼 'V' 前缀, 不做第二次格式化
 import { formatAppVersion } from './core-app-version.ts';
-// R157: 设置读取与开机回放迁公共包（首屏不再静态背设置窗）；re-export 保留公共面
+// 设置读取与开机回放迁公共包（首屏不再静态背设置窗）；re-export 保留公共面
 import { STORAGE_KEY, FONT_STEPS, FONT_MIN, FONT_MAX, applyFontSettings, applyCustomTheme, clearCustomTheme, applyNamedTheme, applySavedTheme, loadSettings } from './core-settings-core.ts';
 export { applySavedTheme, applyCustomTheme, clearCustomTheme, applyNamedTheme, applyFontSettings, loadSettings } from './core-settings-core.ts';
-// ：自定义皮肤的清单/取色/落色住在 lib 叶子，主题 store 与设置面板共读同一份
-// 2026-10-21 续：内置配色（猛男粉/天空蓝/清新绿）也住在同一枚叶子 —— 面板与 store 都只认那一份定义
+// 自定义皮肤的清单/取色/落色住在 lib 叶子，主题 store 与设置面板共读同一份
+// 续：内置配色（猛男粉/天空蓝/清新绿）也住在同一枚叶子 —— 面板与 store 都只认那一份定义
 import { THEME_COLOR_KEYS, THEME_COLOR_GROUPS, THEME_COLOR_LABELS, clearThemeColors, currentThemeColors, toHexColor, buildThemeFile, parseThemeFile, uniqueThemeName, deriveThemeColors, paletteFromColors, themeColorsFor, findBuiltinSkin, builtinColorsFor, builtinTwinOf } from './core-custom-theme.ts';
-// 续（用户 2026-10-21：「设置里面的下拉菜单还没有统一」）：设置里的下拉也吃注册表那一件，
-// 未展开与展开都是同一份外观 —— 此前 __select（原生）与 __input（另一套盒子）各画一份。
 import { controlOf } from './core-registry.ts';
 const AnSelect = controlOf('select');
 
@@ -74,9 +66,9 @@ import {
 } from '../node-packages/chat/core/chat-transcript-view.ts';
 import { listSettingsBlocks, getSettingsBlock, registerSettingsBlock } from './core-settings-blocks.ts';
 
-// N13: 分类树 (ui-75 重组: 主题拆独立板块; 标记/节点库随零消费假控件下线)
+// 分类树 (ui-75 重组: 主题拆独立板块; 标记/节点库随零消费假控件下线)
 // order = 侧边栏全局序列（与注册区块共用一张表，见上方 skills 的 order:35）。
-// 2026-10-04 新增 memory(30)：自「我的」拆出独立分类，排在「助手」之下。
+// 新增 memory(30)：自「我的」拆出独立分类，排在「助手」之下。
 const CATEGORIES = [
     { key: 'modelService', label: '模型', icon: iconModelService, order: 40 },  // ui-62: 高频分类前移 (原居末位)
     { key: 'extensions', label: '扩展', icon: iconGeneral,     order: 45 },  // 2026-10-16: 壳内浏览器扩展管理（B 案）
@@ -84,7 +76,7 @@ const CATEGORIES = [
     { key: 'theme',     label: '主题',    icon: iconTheme,        order: 60 },  // ui-75: 皮肤/自定义色覆盖/字体
     { key: 'shortcuts', label: '快捷键',  icon: iconKeyboard,     order: 70 },
     { key: 'about',     label: '关于',    icon: iconInfo,         order: 80 },
-    // ui-61 下线: browser/work 两分类为零消费死设置; ui-75 下线: marking/library 分类 (其设置项 src 内零消费)
+    // 下线: browser/work 两分类为零消费死设置; ui-75 下线: marking/library 分类 (其设置项 src 内零消费)
 ];
 
 // (Phase H): 设置中枢上盘（localStorage 降为离线兜底）
@@ -97,7 +89,7 @@ export function saveSettings(settings) {
         const raw = JSON.stringify(settings);
         rememberHydratedUserSetting(STORAGE_KEY, raw);
         localStorage.setItem(STORAGE_KEY, raw);
-        // -8 (S8): 设置总线广播 —— lib/group-chat-feature.ts 等响应式消费方同步（同标签页 storage 事件不触发，需手动派发）
+        // 设置总线广播 —— lib/group-chat-feature.ts 等响应式消费方同步（同标签页 storage 事件不触发，需手动派发）
         if (typeof window !== 'undefined') window.dispatchEvent(new Event('alpha-settings-saved'));
         pushUserSettingsKey('alpha_settings_v1');
     } catch (e) { logger.warn('SettingsModal', '保存设置失败:', e); }
@@ -106,7 +98,6 @@ export function saveSettings(settings) {
 // ── 增量 1：外壳改 <template>，面板仍为 h()，由 VNodeHost 承载 ──
 // VNodeHost：让模板能渲染「返回 VNode 的函数」（各分类图标与当前面板）。
 // 后续把某个面板转成模板后，直接从这里摘掉对应 h() 函数即可，一步一提交。
-// （2026-10-09）修复：原先它定义在 setup() 里靠 return 交给模板 —— 普通 <script>
 // 的模板编译没有 bindingMetadata，<VNodeHost> 走运行时 resolveComponent，只查
 // components 选项与全局注册，**setup 返回值不在其列** ⇒ 解析失败回退成原生
 // <vnodehost> 元素（prop 变 HTML attribute），内容区与侧栏图标全空。
@@ -162,13 +153,13 @@ export default defineComponent({
         watch(() => props.open, (on) => { if (on) applySettingsFocus(); });
         const settings = ref(loadSettings());
         const ui = useUiStore();
-        // ui-75: 皮肤切换唯一真相源 (hana-theme via themeStore); 更新按钮状态本地化
+        // 皮肤切换唯一真相源 (hana-theme via themeStore); 更新按钮状态本地化
         const themeStore = useThemeStore();
         const updaterStatus = ref('');
-        // 2026-09-26 关于页重构: 检查中态 (防连点) + 结果着色类型 (ok=主色 / error=红 / info=灰)
+        // 关于页重构: 检查中态 (防连点) + 结果着色类型 (ok=主色 / error=红 / info=灰)
         const updaterChecking = ref(false);
         const updaterStatusKind = ref<'ok' | 'error' | 'info'>('info');
-        // 2026-10-16 更新二态: available=检查发现主线领先 (露出「更新到主线」按钮),
+        // 更新二态: available=检查发现主线领先 (露出「更新到主线」按钮),
         // updating=更新执行中 (防连点)。原 updater:status 事件流随死桥一并删除。
         const updaterAvailable = ref(false);
         const updaterUpdating = ref(false);
@@ -177,7 +168,7 @@ export default defineComponent({
         const themeMsg = ref('');         // 导入/导出的结果（就地提示，不弹窗打断）
         const themeDetailOpen = ref<Record<string, boolean>>({}); // 每组「分别调色」的展开态
 
-        // AA1.5 / R155: 左侧导航宽度可拖 (160~280px, 持久化) — 拖拽实现收进公共包
+        // 5 / R155: 左侧导航宽度可拖 (160~280px, 持久化) — 拖拽实现收进公共包
         // usePanelResize（与侧栏同一枚）；参数与旧版逐字同：同存储键 / 同上下限 / 同缺省。
         const sidebarResize = usePanelResize({ storageKey: 'alpha_settings_sidebar_w', min: 160, max: 280, defaultWidth: 180 });
         const sidebarWidth = sidebarResize.width;
@@ -188,7 +179,7 @@ export default defineComponent({
             applySavedTheme();
         });
 
-        // AA1.1: ESC 关闭之一 (App.vue/AgentChatView 实例均无 Esc, 统一在此兜底)
+        // ESC 关闭之一 (App.vue/AgentChatView 实例均无 Esc, 统一在此兜底)
         // P4 修复: 改 document **capture** 阶段监听。CanvasPanel 在 document capture 用
         // stopPropagation 拦截 Escape (防 vue-flow 重选中), 原 window bubble 监听永远收不到;
         // 同为 document+capture 的监听器不受 stopPropagation 影响 (仅 stopImmediatePropagation 才拦),
@@ -213,16 +204,16 @@ export default defineComponent({
                 if (value === 'custom') applyCustomTheme(settings.value);
                 else clearCustomTheme();
             } else if (key === 'fontSizes' || key === 'fontStack') {
-                // ui-75: 字号六档/字体栈实时写入 :root CSS 变量
+                // 字号六档/字体栈实时写入 :root CSS 变量
                 applyFontSettings(settings.value);
             } else if (key && key.startsWith('customColors.')) {
                 // 单个 customColors 子键变更 → 实时写入 :root
                 if (settings.value.theme === 'custom') applyCustomTheme(settings.value);
             } else if (key === 'logLevel') {
-                // PA4: 日志级别受 Settings 控制 → 同步 Logger + ui-store
+                // 日志级别受 Settings 控制 → 同步 Logger + ui-store
                 ui.setLogLevel(value);
             } else if (key === 'language') {
-                // PF4: 语言切换 — 调用 i18n.setLocale (localStorage 持久化 + 全局响应式)
+                // 语言切换 — 调用 i18n.setLocale (localStorage 持久化 + 全局响应式)
                 // 八报审计: 原此处误用 locale 串调 logger.setLevel (日志级别被脏值覆盖), 已删
                 try {
                     i18nSetLocale(value)
@@ -231,7 +222,7 @@ export default defineComponent({
             emit('update', { key, value, settings: settings.value });
         }
 
-        // E5: 自定义主题拾色器行 (写入 customColors[cssVar])
+        // 自定义主题拾色器行 (写入 customColors[cssVar])
         function borderFallback() {
             // 边框 token 是 rgba(…, 0.10)，拾色器只能给实色；用同深度的一档近似，别拿纯黑冒充
             return themeStore.isDark() ? '#3A3A3C' : '#E5E5EA';
@@ -435,10 +426,9 @@ export default defineComponent({
             ]);
         }
 
-        // ui-75 下线: renderShortcutHints (docs/shortcuts.md 死引用; 键位说明并入快捷键分类真表)、
+        // 下线: renderShortcutHints (docs/shortcuts.md 死引用; 键位说明并入快捷键分类真表)、
         // renderColor (标记分类随零消费 color* 设置下线)。
 
-        // PE2 → ui-75: 检查更新移入「关于」。2026-10-16 重写: 原实现调用未定义的
         // setStatus (点击必抛 ReferenceError), 后补的 electron-updater 实现又因该包不在
         // dependencies 而必崩; 新实现 = 主进程 updater.ts (git 主线提交数比对 + fetch +
         // merge --ff-only), preload 两个真通道 (updaterCheck/updaterUpdate)。重启生效。
@@ -552,7 +542,6 @@ export default defineComponent({
 
 
         // ─── 通用 (ui-75 精简: 主题/字体项移入「主题」分类; 零消费假控件下线) ───
-        // ─── 壳内 AI 浏览器开关（2026-10-09）───────────────────────────────
         // 这一格**不住**在 settings 那团 localStorage 对象里：主进程读的是 user-settings 文档的
         // 顶层键（main.ts 开机读那一次决定要不要起领帧循环），所以走 get/putUserSettingsTopKey。
         // 缺省关是 2026-10-08 那条裁定的一部分，这里只是把「人也能打开它」这条路补上，不改缺省值。
@@ -595,8 +584,8 @@ export default defineComponent({
         function renderGeneralPanel() {
             return h('div', { class: 'alpha-settings__panel' }, [
                 h('h3', { class: 'alpha-settings__panel-title' }, '通用'),
-                // ui-61 下线: showPassRate/showTaskProgress —— Alpha Noise 量化项目残留
-                // ui-75 下线: 通知/紧凑模式/同步后端主题/连线曲线类型 (src 内零读取方)
+                // 下线: showPassRate/showTaskProgress —— Alpha Noise 量化项目残留
+                // 下线: 通知/紧凑模式/同步后端主题/连线曲线类型 (src 内零读取方)
                 renderToggle('显示画布网格', 'showGrid', '在画布背景显示对齐网格'),
                 renderToggle('节点对齐网格', 'snapToGrid', '拖拽节点时自动吸附到网格'),
                 renderShellBrowserRow(),
@@ -614,7 +603,6 @@ export default defineComponent({
                     { value: 'pan',  label: '滚轮平移 (Ctrl+滚轮缩放)' },
                     { value: 'zoom', label: '滚轮缩放 (Ctrl+滚轮平移)' },
                 ], '对齐原版 ComfyUI 默认: 滚轮平移, Ctrl+滚轮缩放'),
-                // 工作步骤展示（2026-11-19）：三行绑的是 store 生效值，渲染层读同一个 policy。
                 // 锁 transcript-view.test.ts ③ 钉住"面板改的就是渲染层读的那一份"。
                 renderBoundSelect('chat.transcript.title', 'chat.transcript.description', transcriptView.value.mode,
                     TRANSCRIPT_VIEW_MODES.map((m) => ({ value: m, label: i18nT(`chat.transcript.${m}`) })),
@@ -1015,14 +1003,13 @@ export default defineComponent({
         }
 
         // ─── 快捷键 (ui-75: KEYMAP 派生只读真表; 原「点击录制」写 customShortcuts 但运行时
-        //     从不读取 = 假控件, 随之下线; 真实自定义绑定为后续任务) ─
-        // 2026-09-26 视觉重构 v2: 对齐 WorkBuddy 快捷键页范式 = 搜索栏 + 计数徽标 +
-        //     表格卡(命令/按键绑定两列, 分组小节标签) + 键帽 chips; 只读语义不变。
+        // 从不读取 = 假控件, 随之下线; 真实自定义绑定为后续任务) ─
+        // 视觉重构 v2: 对齐 WorkBuddy 快捷键页范式 = 搜索栏 + 计数徽标 +
+        // 表格卡(命令/按键绑定两列, 分组小节标签) + 键帽 chips; 只读语义不变。
         const shortcutQuery = ref('');
-        // ─── 2026-10-16 B 案: 壳内浏览器扩展管理 ─────────────────────────
         // 数据口 = preload.shellExtensionsList/Enable/Disable（主进程 shell-extensions.ts）。
         // 启用=装载进壳浏览器 partition（即时生效）；停用=removeExtension+写 disabled.json
-        //（重启不再装）；移除=停用+删目录。装不上（MV3 SW 等）只报错不阻断。
+        // （重启不再装）；移除=停用+删目录。装不上（MV3 SW 等）只报错不阻断。
         const extRows = ref<Array<{ dir: string; name: string; version: string; enabled: boolean; loaded: boolean }>>([]);
         const extBusy = ref(false);
         const extErr = ref('');
@@ -1058,7 +1045,7 @@ export default defineComponent({
                 const r = row.enabled
                     ? await w.electron.shellExtensionsDisable!(row.dir)
                     : await w.electron.shellExtensionsEnable!(row.dir);
-                // 2026-10-18：失败（主进程回 {ok:false} 不抛）时**不再刷新**——刷新成功会把
+                // 失败（主进程回 {ok:false} 不抛）时**不再刷新**——刷新成功会把
                 // 这一句错误清掉，用户看着「点了没反应」而行状态还停在旧值（假成功体感）。
                 // 错误留在屏上等人处理；extBusy 走 finally 复位，按钮不会卡死。
                 if (r && r.ok === false) { extErr.value = String(r.error || '操作失败'); return; }
@@ -1151,17 +1138,17 @@ export default defineComponent({
         }
 
         // ─── ui-75 下线: renderLibraryPanel (3 项设置 src 内零消费) 与
-        //     renderMarkingPanel (color* 5 项徽章配色零消费; 队列徽章实际用 CSS 类) ───
+        // renderMarkingPanel (color* 5 项徽章配色零消费; 队列徽章实际用 CSS 类) ───
 
         // ─── 关于 (ui-75: 软件更新从「通用」迁入本板块) ───────────────────
-        // 2026-09-26 视觉重构 v2: 双卡结构 = Hero 品牌卡 + 信息分组卡 + 版权收底。
-        // 2026-10-16 专业化改版 (用户: 「数据都是老的」「像专业的软件一样」):
-        //   ① 版本徽章 V0.N —— 提交次数即次版本号 (formatAppVersion 单点, lib/app-version.ts);
-        //   ② Hero 补构建指纹行 (提交 #N · 短 SHA · 构建时间) —— 每次构建自带可核验指纹,
-        //      「数据老」的根治是让人看出这份构建的新旧, 不是靠人眼比对;
-        //   ③ 技术栈双色调网格 (name + version 分列; 版本取不到的行整行过滤, 不留 '?');
-        //   ④ 运行时行 (process.versions 直传, 非 Electron 环境整行隐藏);
-        //   ⑤ 行序 = 技术栈 / 运行时 / 软件更新 / 关注作者。
+        // 视觉重构 v2: 双卡结构 = Hero 品牌卡 + 信息分组卡 + 版权收底。
+        // 专业化改版 (用户: 「数据都是老的」「像专业的软件一样」):
+        // ① 版本徽章 V0.N —— 提交次数即次版本号 (formatAppVersion 单点, lib/app-version.ts);
+        // ② Hero 补构建指纹行 (提交 #N · 短 SHA · 构建时间) —— 每次构建自带可核验指纹,
+        // 「数据老」的根治是让人看出这份构建的新旧, 不是靠人眼比对;
+        // ③ 技术栈双色调网格 (name + version 分列; 版本取不到的行整行过滤, 不留 '?');
+        // ④ 运行时行 (process.versions 直传, 非 Electron 环境整行隐藏);
+        // ⑤ 行序 = 技术栈 / 运行时 / 软件更新 / 关注作者。
         function renderAboutPanel() {
             // 技术栈单一真相源 = package.json：版本号实时派生, 依赖一升级关于页自动同步
             // (旧实现硬编码 'Vue 3.5'/'Electron 33' 等, 与真实版本漂移且需手工维护)。
@@ -1227,7 +1214,7 @@ export default defineComponent({
             const openExternal = (url: string): void => {
                 const w = window as unknown as { electron?: { openExternal?: (u: string) => Promise<unknown> } };
                 if (w.electron && typeof w.electron.openExternal === 'function') {
-                    // 2026-10-18：主进程失败是回 {ok:false,error} 而不抛（main.ts shell:openExternal）
+                    // 主进程失败是回 {ok:false,error} 而不抛（main.ts shell:openExternal）
                     // —— 返回值整个丢掉的话，「打开失败」对用户就是死链无提示（§1.6：不许有点了
                     // 没反应的控件）。接了返回值，失败当场 toast。
                     void Promise.resolve(w.electron.openExternal(url)).then((r) => {
@@ -1306,7 +1293,7 @@ export default defineComponent({
             const modelSvcCfg = buildConnectionConfig();
             const providers = ref({});
             const edits = ref({});        // id -> { display_name, base_url, api_key, auth_type, models, models_disabled }
-            // ：分组后的**可选项**（判据走 lib/provider-models 单点：models ∪ custom_models 去重、
+            // 分组后的**可选项**（判据走 lib/provider-models 单点：models ∪ custom_models 去重、
             // 扣掉永久隐藏、禁用的一位整组不进）与「从模板添加」那张表（summary 一并带回，零新端点）。
             const groups = ref([]);
             const templates = ref([]);
@@ -1316,21 +1303,21 @@ export default defineComponent({
             const showKey = ref({});      // id -> bool
             const loaded = ref(false);
             const loading = ref(false);
-            // ui-43 (照 DC 两态): editingId = 编辑中的 provider (null = 列表态);
+            // (照 DC 两态): editingId = 编辑中的 provider (null = 列表态);
             // editForm.models = 模型对象数组 { id, name, context, maxOutput } (providers.json 兼容 models 结构)。
             const editingId = ref(null);
             const customOpen = ref(false);     // 编辑态「自定义设置」折叠
             const advOpen = ref({});           // 编辑态: 模型行高级字段 (上下文窗口/最大输出) 展开
             // 「默认模型」那一格的 refs 已随整枚撤除（第十一步）—— 屏上没有这一行、后端没有那两个口、
             // 兜底链不再读它，留一份 ref 就是留一个"看着像还有这回事"的空壳。
-            // platform-30 (M3): 「在线/本地」分类页签 + ComfyUI 模型区块状态
+            // (M3): 「在线/本地」分类页签 + ComfyUI 模型区块状态
             // （refs 同 P8 纪律：提升 setup 作用域，渲染函数纯读取）
-            // : 第三档「接管」—— 用户要的就是与在线/本地**平级**的那一格（不是藏在某个角落的开关）。
+            // 第三档「接管」—— 用户要的就是与在线/本地**平级**的那一格（不是藏在某个角落的开关）。
             const scopeTab = ref<'online' | 'local'>('online');
             function modelAdvFields(id: string, m: Record<string, any>, patch: (p: Record<string, unknown>) => void) {
-                // 2026-11-07 口径更正（用户明确要求：**留空默认 256K**）：
+                // 口径更正（用户明确要求：**留空默认 256K**）：
                 // · 留空 ⇒ 先按 256K 估算（不超过这颗 GGUF 自带的 context_length）；若权重 + KV 在卡上装不下，
-                //   后端（planLocalContext）会自动降到这颗真跑得起来的上限，并在下面那行提示里说明「实际生效多少、为什么」。
+                // 后端（planLocalContext）会自动降到这颗真跑得起来的上限，并在下面那行提示里说明「实际生效多少、为什么」。
                 // · 填了值 ⇒ 一个字都不改（装不下也照填不误）。
                 const isLocal = scopeOf(id) === 'local'
                 const ctxPlaceholder = isLocal && !m.context
@@ -1378,13 +1365,13 @@ export default defineComponent({
                     .then((r) => {
                         const ps = r.providers || {}
                         providers.value = ps
-                        // ：可选项与模板都从同一份 summary 现算（判据在 lib/provider-models，
+                        // 可选项与模板都从同一份 summary 现算（判据在 lib/provider-models，
                         // 不在本文件再写一遍）；模板 = providerPresets 那张表，零新端点带上来。
                         groups.value = modelGroupsFromSummary(ps)
                         templates.value = Array.isArray(r.templates) ? r.templates : []
                         const e = {}
                         for (const [id, p] of Object.entries(ps)) {
-                            // ：目录与手加两份来源分开水合（判据在 lib/provider-models 的
+                            // 目录与手加两份来源分开水合（判据在 lib/provider-models 的
                             // splitModelSources 单点 —— 摘要在发现成功时会把 custom_models 并进 models 回给
                             // 下拉，编辑态照单全收就等于把手加的几条搬到「下一次发现会被整块替换」的位置，
                             // 那就是「我加的模型又没了」的机制）
@@ -1392,7 +1379,7 @@ export default defineComponent({
                             e[id] = {
                                 display_name: p.display_name || id,
                                 base_url: p.base_url || '',
-                                // ：摘要里的 `api_key` 是**占位**（有密钥就回 '********'，不带真值）。
+                                // 摘要里的 `api_key` 是**占位**（有密钥就回 '********'，不带真值）。
                                 // 原实现直接拿它水合编辑框 ⇒ ① 用户看到的长串被换回 8 个星号（他报的
                                 // 「输入跳回原来的」），② 保存时这份占位又被原样 PUT 回去，把真密钥覆盖掉
                                 // （盘上实证：providers.json 里 custom-1 的 api_key 长度正好是 8）。
@@ -1406,22 +1393,21 @@ export default defineComponent({
                                 auth_type: p.auth_type || 'api-key',
                                 api: p.api || id,
                                 enabled: p.enabled !== false,
-                                // ：徽标与保存都要用到的两位 —— 摘要此前不带 custom，
                                 // 于是「自定义」徽标从来不出现、编辑一次就把这行当成内置模板行。
                                 custom: p.custom === true,
                                 scope: p.scope || (id === 'ollama' ? 'local' : 'online'),
-                                // ui-43: 模型对象数组 (id/name/context/maxOutput; 兼容存量 string[] → 归一)
-                                // ：两份来源分开（见上方 splitModelSources 那段注释）—— 手加的进
+                                // 模型对象数组 (id/name/context/maxOutput; 兼容存量 string[] → 归一)
+                                // 两份来源分开（见上方 splitModelSources 那段注释）—— 手加的进
                                 // `custom_models`，目录的进 `models`，各自有各自的删除语义。
                                 custom_models: rows.hand,
                                 models: rows.catalog,
-                                // ：「永久隐藏」的名单要能在编辑态看到并逐条恢复 —— 它就是
+                                // 「永久隐藏」的名单要能在编辑态看到并逐条恢复 —— 它就是
                                 // 「删了又出现」的那味药：发现成功时远端整表会盖掉你删掉的那条，
                                 // 只有落进这份名单才真的从此不进选择面。
                                 models_disabled: (Array.isArray(p.models_disabled) ? p.models_disabled : []).slice(),
                             }
                         }
-                        // ：未保存的草稿必须活过任何一次刷新/重取 —— 否则他在表单里打到一半，
+                        // 未保存的草稿必须活过任何一次刷新/重取 —— 否则他在表单里打到一半，
                         // 别处一次 load() 就把这行连同他写的字一起抹掉（那就是他说的"操作后就没了"）。
                         for (const did of (draftIds.value || [])) {
                             const keep = (edits.value as Record<string, unknown>)[did]
@@ -1434,11 +1420,9 @@ export default defineComponent({
                     .catch(() => { loaded.value = true })
                     .finally(() => { loading.value = false })
             }
-            // 「默认模型」那一行已整枚撤除（第十一步，用户 2026-10-27：「现在我们不需要设置默认模型了」）。
             // 原来这里是 getDefaultModel 水合 + saveDefault 即时写回；后端那两个口与前端这一行一起撤，
             // 免得留下"屏后还有一格能写但没人读"的第二份缺省 —— 回落链现在是「角色 → 会话当前」，
             // 判据在 mock/llm-runtime.ts 的 pickDefaultModel（那里也同时不再读那一格）。
-            // 五角色分工（2026-10-24 吸收收尾）：五格映射，空 = 跟会话当前那颗（由调用方带进来）
             const roleModels = ref<Record<string, string>>({});
             const roleModelsLoaded = ref(false);
             getModelRoles(cfg).then((r) => { roleModels.value = r || {}; roleModelsLoaded.value = true }).catch((e) => {
@@ -1455,7 +1439,7 @@ export default defineComponent({
                     useToastStore().showToast('error', '角色模型保存失败：' + ((e && e.message) || '未知错误') + ' —— 盘上还是原来那份。');
                 });
             }
-            // Z8.1 修复: 原实现 `if (!loaded.value) load()` 在渲染期间同步改 loading ref,
+            // 1 修复: 原实现 `if (!loaded.value) load()` 在渲染期间同步改 loading ref,
             // 触发 Vue "Maximum recursive updates" 递归更新告警(单测环境直接抛错)。
             // 推迟到渲染完成后的微任务里加载, 渲染函数保持纯读取。
             if (!loaded.value && !loading.value) Promise.resolve().then(load)
@@ -1464,7 +1448,7 @@ export default defineComponent({
                 edits.value = { ...edits.value, [id]: { ...edits.value[id], ...patch } }
             }
             /**
-             * 进编辑态时把**真密钥**取回来填进框（）。
+             * 进编辑态时把**真密钥**取回来填进框。
              * 摘要里的 `api_key` 是占位（`********`），拿它水合就会造成「打进去的长串一保存就跳回 8 个星号」，
              * 而且下一次保存会把这份占位当真值写回去 = 把密钥毁掉。既有 `GET /api/providers/:id/api-key`
              * 就是给这条路用的（此前全仓零消费者 —— 口一直开着，只是没人接）。
@@ -1525,7 +1509,7 @@ export default defineComponent({
                 const modelOut = (m) => ({ id: m.id, name: m.name || m.id, ...(m.context ? { context: m.context } : {}), ...(m.maxOutput ? { maxOutput: m.maxOutput } : {}) })
                 saveProviderConfig(cfg, id, {
                     display_name: e.display_name.trim(), base_url: e.base_url,
-                    // ：只有用户在框里真动过才发这一键。没动 = 「这次不改密钥」，
+                    // 只有用户在框里真动过才发这一键。没动 = 「这次不改密钥」，
                     // 而不是把摘要那份占位原样发回去（发回去就是把真密钥覆盖成 8 个星号）。
                     // 新草稿没有要保护的东西 ⇒ 框里是什么就发什么（含"留空 = 真的没密钥"）。
                     ...(e.key_dirty || fresh ? { api_key: e.api_key } : {}),
@@ -1535,11 +1519,9 @@ export default defineComponent({
                     custom: e.custom === true,
                     scope: e.scope || 'online',
                     models: saveCatalog.map(modelOut),
-                    // ：**手加的**那一份走 custom_models 落盘。写进 `models` 的话，端点一旦能列目录，
+                    // **手加的**那一份走 custom_models 落盘。写进 `models` 的话，端点一旦能列目录，
                     // summary 就用发现结果整块替换 `models`（只并 `custom_models`），手加的会被静默吞掉；
-                    // 而这一键此前没有 HTTP 写口 —— 所以「本地页添加模型」在数据面上原来是不存在的。
                     custom_models: saveCustom.map(modelOut),
-                    // ：隐藏名单随这次保存一起落盘（此前 PUT 不收这个键，所以「删掉一条模型」
                     // 在下一拍实时发现时被原样塞回来）。
                     models_disabled: e.models_disabled || [],
                     enabled: e.enabled !== false,
@@ -1643,7 +1625,7 @@ export default defineComponent({
                 delete rest[id]
                 edits.value = rest
             }
-            // ui-43: 模型级管理 (编辑态表单内) —— 模型行对象数组 { id, name, context?, maxOutput? }
+            // 模型级管理 (编辑态表单内) —— 模型行对象数组 { id, name, context?, maxOutput? }
             function patchModelRow(id, idx, patch) {
                 const e = edits.value[id]
                 const models = (e.models || []).map((m, i) => i === idx ? { ...m, ...patch } : m)
@@ -1653,7 +1635,7 @@ export default defineComponent({
                 const e = edits.value[id]
                 const row = (e.models || [])[idx]
                 const models = (e.models || []).filter((_, i) => i !== idx)
-                // ：删一条模型 = 落进「永久隐藏」名单，而不只是从这份草稿里划掉一行。
+                // 删一条模型 = 落进「永久隐藏」名单，而不只是从这份草稿里划掉一行。
                 // 只删草稿的话，端点实时发现下一拍会把整张远目录再塞回来 —— 那正是用户报的
                 // 「刷新后又出现」在模型级的版本（名单落盘后，选择面从此不再出现它）。
                 const hid = [...(e.models_disabled || [])]
@@ -1666,7 +1648,7 @@ export default defineComponent({
                 const e = edits.value[id]
                 patchEdit(id, { models_disabled: (e.models_disabled || []).filter((s) => s !== mid) })
             }
-            // ：手加的模型走 `custom_models` 这一格（原因见 saveOne 的注释：写进 `models` 的那几条
+            // 手加的模型走 `custom_models` 这一格（原因见 saveOne 的注释：写进 `models` 的那几条
             // 会在端点能列目录时被发现结果整块替换掉）。旧 `addModelRow` 写的就是 `models`，所以删掉它，
             // 不留两个「添加模型」按钮指向两个不同落点 —— 那只会让人猜哪个是真的。
             function addCustomModelRow(id) {
@@ -1773,14 +1755,12 @@ export default defineComponent({
                 return h('div', { class: 'alpha-settings__panel' }, [h('div', { class: 'alpha-settings__panel-desc' }, '加载中…')])
             }
 
-            // ui-43 (照 DC harness 两态): 列表态 = 一行卡片 (名+绿点+自定义badge+编辑/删除);
+            // (照 DC harness 两态): 列表态 = 一行卡片 (名+绿点+自定义badge+编辑/删除);
             // 编辑态 = 点「编辑」展开表单 (API密钥 / ∨自定义设置(API地址/协议/认证/启用) /
             // 模型目录逐行(id+显示名+高级: 上下文窗口/最大输出+删除) / 取消|保存)。
-            // platform-30 (M3): 「在线/本地」分类页签（MS-5 §1.2 口径；Ollama 迁入本地 = 展示分组，
+            // (M3): 「在线/本地」分类页签（MS-5 §1.2 口径；Ollama 迁入本地 = 展示分组，
             // 数据仍住 providersStore 单一真相源——M3-1 裁定）。
             function renderScopeTabs() {
-                // 应用壳（2026-11-27）：两档 —— 在线提供方 / 模型用途（角色分工）。
-                // 接管页签与 ComfyUI 本地引擎页随功能域剥离移除（原项目可取回）。
                 const segs: Array<{ key: 'online' | 'local'; label: string }> = [
                     { key: 'online', label: '在线' },
                     { key: 'local', label: '模型用途' },
@@ -1816,7 +1796,7 @@ export default defineComponent({
                                 }))),
                         ])
                         : h('div', { class: 'alpha-settings__models-hint', style: 'margin-top:6px' }, '还没扫到 .gguf：先去「路径与引擎 → 模型目录 → 生文本（LLM/gguf）」加一条目录路径，再回来点「获取模型」。'),
-                    // 「已隐藏」与在线那一份同构（）：移除只是从选择面拿掉，落盘的是
+                    // 「已隐藏」与在线那一份同构：移除只是从选择面拿掉，落盘的是
                     // models_disabled 名单 —— 名单必须看得见、能逐条恢复，否则就成了「消失了但没人知道为什么」。
                     ...rows.flatMap(([pid, e]) => ((e.models_disabled || []).length
                         ? [h('div', { class: 'alpha-settings__models-hint', key: `hid-${pid}`, style: 'margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center' }, [
@@ -1844,18 +1824,17 @@ export default defineComponent({
                 h('h3', { class: 'alpha-settings__panel-title' }, '模型'),
                 h('div', { class: 'alpha-settings__panel-desc' }, '填入各提供方的 API 密钥即可使用其模型。'),
                 renderScopeTabs(),
-                // : 第三档「接管」**整块换面板** —— 不是让下面那个按 scope 的过滤器在
+                // 第三档「接管」**整块换面板** —— 不是让下面那个按 scope 的过滤器在
                 // 第三档变成谁都匹配不到的空列表（拿空数组冒充「这里有内容」正是 记过的那类假成功）。
                 ...(scopeTab.value === 'local' ? [] : [
                 ...Object.entries(edits.value).filter(([id]) => isDraft(id) || editingId.value === id || scopeOf(id) === scopeTab.value).map(([id, e]) => {
                     const tr = testResults.value[id]
-                    // ui-43 (用户 2026-09-13 口径): 全部提供方均可删除 (预设 OpenAI/Anthropic 等
                     // 不再受 can_delete:false 限制——用户「OpenAI 和其他的都不能用, 要给这些添加可删除按钮」)
                     const canDelete = true
                     const isEditing = editingId.value === id
                     // 绿点判据改读 `has_key`（盘上到底有没有），而不是草稿里那份值 ——
                     // 草稿现在默认是空的，用 `!!e.api_key` 会把每一位都显示成「未配置密钥」。
-                    // ：**不需要密钥的那一档**（本地 Ollama / llama.cpp 走 optional/none）不能再拿
+                    // **不需要密钥的那一档**（本地 Ollama / llama.cpp 走 optional/none）不能再拿
                     // 「有没有密钥」判 —— 否则每一位本地服务都永远挂着一句「未配置密钥」，看着像坏了，
                     // 而它本来就是好的。判据住 lib/provider-models 的 providerNeedsApiKey 单点。
                     const needsKey = providerNeedsApiKey(e)
@@ -1864,7 +1843,7 @@ export default defineComponent({
                     const dot = h('span', { class: 'alpha-settings__dot' + (configured ? ' alpha-settings__dot--ok' : ''), title: needsKey ? (configured ? '已配置 API 密钥' : '未配置密钥') : '这一档不需要密钥（本地服务）' })
                     if (!isEditing) {
                         // ── 列表态: 一行卡片 ──
-                        // platform-10 V1: advisory 目录徽标（已发现 N = 端点实时发现；内置目录 = 回退）+ 发现错误诊断
+                        // advisory 目录徽标（已发现 N = 端点实时发现；内置目录 = 回退）+ 发现错误诊断
                         const pv = providers.value[id] as { discovered?: boolean; error?: string | null; models?: unknown[] } | undefined
                         const discoBadge = pv && pv.discovered
                             ? h('span', { class: 'alpha-settings__badge', style: 'color:#4CA19B', title: '模型目录来自端点实时发现' }, '已发现 ' + ((pv.models || []).length))
@@ -1892,17 +1871,17 @@ export default defineComponent({
                             dot,
                             h('span', { style: 'flex:1' }),
                             h('button', { class: 'alpha-settings__btn', style: 'cursor:pointer', onClick: () => testOne(id) }, ['测活']),
-                            // platform-10 V2: 测试连接 = 未保存草稿直连探询（dsh LlmModelDiscoveryRequest 语义），发现结果直接填入本行模型目录
+                            // 测试连接 = 未保存草稿直连探询（dsh LlmModelDiscoveryRequest 语义），发现结果直接填入本行模型目录
                             h('button', { class: 'alpha-settings__btn', style: 'cursor:pointer', onClick: () => fetchModelsOne(id) }, ['拉取模型']),
                         ]),
-                        // ：名字必须由人给，且随时能改（原表单**没有这一行** —— 想改名只能把整行删了重建；
+                        // 名字必须由人给，且随时能改（原表单**没有这一行** —— 想改名只能把整行删了重建；
                         // 而新增时程序替他起的「自定义提供方 N」又直接落盘，于是列表里先多出一行他没要过的名字）。
                         renderRow('名称', h('input', {
                             class: 'alpha-settings__input', value: e.display_name,
                             placeholder: '如 SenseNova（这个名字会出现在提供方列表与模型下拉的分组里）',
                             onInput: (ev) => patchEdit(id, { display_name: (ev.target as HTMLInputElement).value }),
                         })),
-                        // ：这一格现在只放两种东西 —— 空（没动过，保存时不发这一键）或用户重新粘的真值。
+                        // 这一格现在只放两种东西 —— 空（没动过，保存时不发这一键）或用户重新粘的真值。
                         // 摘要那份占位再也不会进到这里，所以「打完一长串、保存后跳回 8 个星号」这条路断了。
                         renderRow('API 密钥', h('div', { style: 'display:flex;gap:6px;min-width:0;align-items:center' }, [
                             h('input', {
@@ -1969,7 +1948,6 @@ export default defineComponent({
                                     ? '本地服务常常不对外列目录（llama.cpp / vLLM 单模型档 / Open WebUI 代理）—— 这里填的 id 必须与 `--alias`（或 Ollama 的模型名）逐字一致，写错了选得上但调不通。'
                                     : '这一位的端点没能列出目录，所以给你留一条手填的路：id 要和上游真正认的名字一致。能拉取时请优先点「拉取模型」。'),
                                 ...(e.custom_models || []).map((m, i) => {
-                                    // 手加行与目录行同一套展开器（2026-11-07 用户裁定）：落点是 custom_models，
                                     // 保存链路本来就保留 context / maxOutput 两键（saveOne 与后端 PUT 都不做白名单裁切）。
                                     const advKey = `cm-${id}:${i}`
                                     return h('div', { class: 'alpha-settings__model-edit', key: `cm-${m.id || i}` }, [
@@ -1987,7 +1965,7 @@ export default defineComponent({
                                 h('button', { class: 'alpha-settings__btn alpha-settings__btn--ghost', style: 'cursor:pointer;align-self:stretch;justify-content:center', onClick: () => addCustomModelRow(id) }, ['＋ 添加模型']),
                               ])
                             : null,
-                        // ：永久隐藏的名单必须看得见、能逐条恢复 —— 否则「删了又出现」修完就换成
+                        // 永久隐藏的名单必须看得见、能逐条恢复 —— 否则「删了又出现」修完就换成
                         // 「消失了但没人知道为什么」，那是同一种界面不说真话。
                         (e.models_disabled || []).length
                             ? h('div', { class: 'alpha-settings__models-hint', style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center' }, [
@@ -2007,7 +1985,7 @@ export default defineComponent({
                         ]),
                     ])
                 }),
-                // ：添加入口两档页签**都有**（原来只有在线有，本地页签整块换成 ComfyUI 块 ——
+                // 添加入口两档页签**都有**（原来只有在线有，本地页签整块换成 ComfyUI 块 ——
                 // 于是 llama.cpp / vLLM 这类本地服务在界面上没有任何添加路径，这正是用户那句
                 // 「本地模型里面没办法再添加了」）。区分的是**加进来的那位属于哪一档**，
                 // 不是「只有一档能加」：模板按页签的 scope 过滤，自建的那位也按页签落 scope。
@@ -2015,8 +1993,7 @@ export default defineComponent({
                     const tabScope: 'online' | 'local' = scopeTab.value === 'local' ? 'local' : 'online'
                     const tplList = (templates.value || []).filter((t) => ((t.scope === 'local' ? 'local' : 'online') === tabScope))
                     return h('div', { class: 'alpha-settings__addrow' }, [
-                        // ：那 6 家（OpenAI/Anthropic/Gemini/DeepSeek/通义/Ollama）从此**只在这条下拉里出现**。
-                        // 此前它们每次开机自动灌进列表，而「删除」那条路是断的（deletedProviderIds 漏传 ⇒ 500），
+                        // 那 6 家（OpenAI/Anthropic/Gemini/DeepSeek/通义/Ollama）从此**只在这条下拉里出现**。
                         // 于是用户看到的是「删了又出现」。现在要哪家就点哪家，没配的不再占行。
                         // 原「＋ 添加提供方」（建一个空白「新提供方 N」）与「＋ 添加自定义提供方」是同一件事的两种叫法，
                         // 合成一条：模板列表里挑不到就自建。
@@ -2041,13 +2018,10 @@ export default defineComponent({
                     ])
                 })(),
                 ]),
-                // ─── 模型用途页（应用壳 2026-11-27：原「本地模型」两页中的角色用途页保留；
-                // 「路径与引擎」ComfyUI 块随功能域剥离移除，原项目可取回）───
+                // 「路径与引擎」ComfyUI 配置已迁出壳，由对应节点包提供
                 ...(scopeTab.value === 'local' ? [
-                // 用途表的一句话口径（用户 2026-10-27：②③ 本来就是一回事 —— 一行 = 一类活用它那颗模型）。
                 // 读数的实话：空着不是"没生效"，是跟会话当前选的那颗。
                 h('div', { class: 'alpha-settings__panel-desc' }, '每一行是一类活用它自己的模型；留空就跟会话当前选的那颗。'),
-                // ──「默认模型」那一行整枚撤除（第十一步，用户 2026-10-27：「现在我们不需要设置默认
                 // 模型了，那些默认模型的东西好像也不需要了」）。原来它是全局第一顺位：没点名的调用先读它。
                 // 现在这一页剩下的每一行空着就是「跟会话当前那颗」—— 那件事本来就该由调用方把自己那条
                 // 会话的模型带进来，不该由一份全局缺省替他决定（撤的完整依据写在 mock/llm-runtime.ts）。
@@ -2055,7 +2029,6 @@ export default defineComponent({
                 // 它挪到下面五角色那五行上，同一个 AnSelect、同一份 groups。
                 // 「获取模型」（2026-11-07 用户口径：加完目录路径要有「获取模型」这一步，跟在线模型一样）
                 renderLocalFetchBlock(),
-                // 五角色分工（2026-10-24 吸收收尾）：没点名的调用按角色查这张表；某一格空着 = 跟会话当前那颗
                 ...MODEL_ROLES.map((role) => {
                     const flat = groups.value.flatMap((g) => (g.models || []).map((m) => ({ value: m.id, label: `${g.providerName} / ${m.name}` })));
                     const cur = roleModels.value[role] || '';
@@ -2072,7 +2045,6 @@ export default defineComponent({
                             'onUpdate:modelValue': (v) => saveRoleModel(role, String(v)),
                         }),
                         h('div', { class: 'alpha-settings__models-hint' }, MODEL_ROLE_HINT[role]),
-                        // 选中的是机内那颗（内置 llama.cpp）时，就地给上下文窗口这一格（2026-11-07 用户口径）
                         renderRoleContextEditor(cur),
                     ]));
                 }),
@@ -2087,10 +2059,10 @@ export default defineComponent({
             about:     renderAboutPanel,
             modelService: renderModelServicePanel,
             extensions: renderExtensionsPanel, // 2026-10-16: 壳内浏览器扩展管理（B 案）
-            // ui-61 下线: work/browser 面板; ui-75 下线: library/marking 面板 (零消费死设置)
+            // 下线: work/browser 面板; ui-75 下线: library/marking 面板 (零消费死设置)
         };
 
-        // Z4.3: 注册表驱动的分类 (来自 settings-blocks, 区分类别 icon 适配为函数)
+        // 注册表驱动的分类 (来自 settings-blocks, 区分类别 icon 适配为函数)
         // 带上 order：侧边栏要把硬编分类与注册区块放进**同一条序列**排序，
         // 否则 concat 只能把区块整体追加到末尾（skills 就永远压不了位）。
         const extCategories = listSettingsBlocks().map(b => ({
@@ -2101,12 +2073,12 @@ export default defineComponent({
             isBlock: true,
         }));
 
-        // 2026-10-04: 合并后按 order 升序（order 缺失者排到末尾，兼容旧注册调用）。
+        // 合并后按 order 升序（order 缺失者排到末尾，兼容旧注册调用）。
         const sidebarCategories = CATEGORIES.concat(extCategories)
             .slice()
             .sort((a, b) => (a.order ?? Number.MAX_SAFE_INTEGER) - (b.order ?? Number.MAX_SAFE_INTEGER));
 
-        // Z4.3: 内容区优先渲染注册区块; 否则走原有的硬编分类
+        // 内容区优先渲染注册区块; 否则走原有的硬编分类
         function renderActiveContent() {
             const block = getSettingsBlock(activeCategory.value);
             if (block) {
@@ -2130,9 +2102,7 @@ export default defineComponent({
     },
 });
 
-// ============================================================================
 // 图标函数 (Lucide 风格内联 SVG)
-// ============================================================================
 
 function iconGeneral() {
     // 通用: 齿轮
@@ -2142,19 +2112,17 @@ function iconGeneral() {
     ]);
 }
 
-// ui-75 下线: iconLibrary (节点库分类随零消费设置删除), iconSpider (本文件内零引用)
+// 下线: iconLibrary (节点库分类随零消费设置删除), iconSpider (本文件内零引用)
 
-// ui-03 收尾: 设置区块图标渲染 (语义 key → SVG; 其余原样返回)
+// 收尾: 设置区块图标渲染 (语义 key → SVG; 其余原样返回)
 function settingsBlockIcon(name) {
     if (name === 'dsh') {
-        // DSH 聊天 (2026-11-20: 对话气泡, 与同组 outline 描边风对齐)
         return h('svg', { width: '16', height: '16', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, [
             h('path', { d: 'M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.8-3.2A8.5 8.5 0 1 1 21 11.5Z' }),
             h('path', { d: 'M8.5 10h7M8.5 13.5h4' }),
         ]);
     }
     if (name === 'ninfer') {
-        // LocalEngine 引擎 (2026-11-20: 芯片+引脚, 与同组 outline 描边风对齐)
         return h('svg', { width: '16', height: '16', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, [
             h('rect', { x: '7', y: '7', width: '10', height: '10', rx: '1.5' }),
             h('path', { d: 'M10 2.5v3M14 2.5v3M10 18.5v3M14 18.5v3M2.5 10h3M2.5 14h3M18.5 10h3M18.5 14h3' }),
@@ -2169,7 +2137,6 @@ function settingsBlockIcon(name) {
         ]);
     }
     if (name === 'hook') {
-        // 钩子 (2026-10-05: 锚钩, 与同组 outline 描边风对齐)
         return h('svg', { width: '16', height: '16', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, [
             h('circle', { cx: '12', cy: '4.5', r: '2' }),
             h('path', { d: 'M12 6.5v8a4 4 0 0 1-8 0v-1' }),
@@ -2177,7 +2144,6 @@ function settingsBlockIcon(name) {
         ]);
     }
     if (name === 'devEnv') {
-        // 开发环境 (2026-10-05: 终端窗 + 提示符, 与同组 outline 描边风对齐)
         return h('svg', { width: '16', height: '16', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, [
             h('rect', { x: '3', y: '4', width: '18', height: '16', rx: '2' }),
             h('path', { d: 'm7 9 3 3-3 3' }),
@@ -2185,7 +2151,6 @@ function settingsBlockIcon(name) {
         ]);
     }
     if (name === 'database' || name === '🗄' || name === '🗃') {
-        // 数据管理 (2026-10-04: 圆柱数据库, 与同组 outline 描边风对齐)
         return h('svg', { width: '16', height: '16', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, [
             h('ellipse', { cx: '12', cy: '5', rx: '9', ry: '3' }),
             h('path', { d: 'M21 12c0 1.66-4 3-9 3s-9-1.34-9-3' }),
@@ -2216,7 +2181,7 @@ function iconSearch() {
 }
 
 function iconTheme() {
-    // ui-75: 主题分类图标 (原「标记」调色板图标转用)
+    // 主题分类图标 (原「标记」调色板图标转用)
     return h('svg', { width: '16', height: '16', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, [
         h('circle', { cx: '13.5', cy: '6.5', r: '0.5', fill: 'currentColor' }),
         h('circle', { cx: '17.5', cy: '10.5', r: '0.5', fill: 'currentColor' }),
@@ -2243,7 +2208,7 @@ function iconModelService() {
         h('line', { x1: '7', y1: '16.5', x2: '7.01', y2: '16.5' }),
     ]);
 }
-// 2026-10-21：原 iconClose（画右上角那颗关闭钮的 ✕ 形）随按钮一并移除。
+// 原 iconClose（画右上角那颗关闭钮的 ✕ 形）随按钮一并移除。
 // 设置独立窗有原生关闭、嵌入态用 Esc，页内不再需要这颗图标 —— 函数留着就是死代码。
 
 </script>

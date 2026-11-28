@@ -1,5 +1,4 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 /**
  * flow/blueprint-manager.ts — 子图蓝图的加载/展开/压缩/同步，脱离 ComfyUI 运行时。
  * - loadBlueprintDefs ← /api/subgraph/defs；expandWorkflow 蓝图引用→完整定义（加载时）；
@@ -18,7 +17,7 @@ const REST_BASE = (typeof process !== 'undefined' && process.env && process.env.
 let _blueprintDefs = null;      // { uuid: sg_def }
 let _blueprintNameIndex = null; // { name: uuid }
 let _loadingPromise = null;
-// : 「没读到」与「读到了、清单是空的」是两件事 —— 引用节点要能说得出是哪一种，
+// 「没读到」与「读到了、清单是空的」是两件事 —— 引用节点要能说得出是哪一种，
 // 因为下一步动作相反（前者是查后端/重试，后者是「这份蓝图确实不在了，请重新存为蓝图」）。
 let _lastLoadError = '';
 

@@ -8,7 +8,6 @@
  */
 
 // 附件的扩展名→类型那张表一处住在 lib/kb-asset-kinds.ts（扫盘那侧与附件读口读同一份）。
-// 这儿以前自己列了四行字面量正则 ⇒ 库里出现过三种"哪些算视频"的答法，本仓那条一能力一描述源（§0 硬规则 2）。
 import { KB_ASSET_EXT_BY_KIND } from '../node-packages/kb/core/kb-asset-kinds.ts'
 export type CanvasSide = 'top' | 'right' | 'bottom' | 'left'
 export type CanvasNodeKind = 'text' | 'file' | 'link' | 'group' | 'draw'

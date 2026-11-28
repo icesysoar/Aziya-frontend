@@ -1,10 +1,8 @@
 // canvas-geometry.ts — 画布坐标几何纯函数 (platform-02-6 / W7.2 抽取)
-// ============================================================================
 // 职责：把 CanvasPanel 里的坐标换算/几何运算抽为无副作用纯函数，便于单测与复用。
-//   - screenToFlow       屏幕(client)坐标 → vue-flow 画布流坐标（减容器左上角、减平移、除以缩放）
-//   - minimapClickToFlow 小地图点击坐标 → vue-flow 画布流坐标（含 scale 缩放 + offset 平移）
+// - screenToFlow       屏幕(client)坐标 → vue-flow 画布流坐标（减容器左上角、减平移、除以缩放）
+// - minimapClickToFlow 小地图点击坐标 → vue-flow 画布流坐标（含 scale 缩放 + offset 平移）
 // 纪律：只搬运算、不改行为；调用方保持原偏移/缩放语义。
-// ============================================================================
 
 export interface CanvasPoint {
   x: number

@@ -102,9 +102,7 @@ const { band, arm, disarm } = usePortLink({
   canConnect: (pc) => !!props.canConnectPort?.(pc),
   canConnectSilent: (pc) => (props.canConnectPortSilent ? !!props.canConnectPortSilent(pc) : true),
   connect: (pc) => props.connectPort?.(pc),
-  // 线从**那颗族点的中心**出来（用户 2026-11-03：「从它的中心点拉出一条线」）。
   // 顺序必须**先点、后备浮层**：换成下拉之后浮层挂在点的下方，它自己的中心比点偏出几十像素 ——
-  // 拿浮层当起点，线看着就像从清单中间长出来的（上一版两者重合，这一条从没被量到过）。
   // 在武装那一刻取一次存住：菜单随后就关，每帧去查会查到 null（症状是"一动就没"）。
   originOf: () => {
     const el = document.querySelector('.pfm__dot.is-open') || document.querySelector('.pfm__pop')

@@ -54,7 +54,6 @@ export function sanitizeBlueprintId(raw: unknown): string {
 export function canonicalBlueprintDef(raw: unknown, idHint = ''): BlueprintDef | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const src = raw as Record<string, unknown>
-  // 后端 /api/subgraph/save 当年存的是 `{name, display_name, category, definition:{…}}` 这一层壳，
   // 而 /api/subgraph/sync 存的是**没有壳**的那一份 —— 同一个键空间里两种形状并存，
   // 读者必然有一半时候读到空。这里把壳认下来并拆掉，旧档不至于读不出来。
   const inner = (src.definition && typeof src.definition === 'object' && !Array.isArray(src.definition))
@@ -407,7 +406,7 @@ export function unresolvedRefReason(node: unknown): string {
  * 摘干净（连 blueprintName/blueprintCategory 一起）：留着名字而它已经不是引用，
  * 下一句「改动写回哪」就开始两说。
  *
- * ⚠ 还要搬一件事（）：引用壳上填过的参数值住在这颗壳的 `data.widgetValues`（按壳端口 id 记），
+ * ⚠ 还要搬一件事：引用壳上填过的参数值住在这颗壳的 `data.widgetValues`（按壳端口 id 记），
  * 而解包之后这一颗是实例了 —— 实例的读法直接看内部那一格。不搬的结果是
  * 「我在这页填的三个值，一解包全没了」，那是静默丢用户的输入。
  * 搬完把这些键从宿主袋里删掉：留着就是一格两处各有一份值，下一次读谁优先没人说得清。

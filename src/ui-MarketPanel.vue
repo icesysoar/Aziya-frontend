@@ -1,25 +1,21 @@
 <script setup lang="ts">
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 // node-editor/MarketPanel.vue
-// ============================================================================
 // 节点包市场 —— 节点模式左侧栏的「市场」页（内容件，不自带外壳）
 // 列出"可安装目录"(packages/catalog.ts) 与"已安装"(nodeRegistry.listPackages)。
-// 2026-11-12 统一成一个面板：此前它是左栏第三种独立外壳（写死 300px、自带头部与关闭钮、
 // 整套内联 style）。现在外壳交给 SidePanel + BoardShell，搜索框也交给库那一枚
 // （query 由宿主递进来，与「节点包」页同一口径），本件只出内容：行吃 .alpha-lib__item
 // 那一族、钮吃规范件 .azb__btn —— 侧栏里不再有两种行。
-// 2026-10-18 由 .ts 改写为 SFC，四类交互原样保留（安装卸载 / 启停 / 搜索 / 拉远程索引），
+// 由 .ts 改写为 SFC，四类交互原样保留（安装卸载 / 启停 / 搜索 / 拉远程索引），
 // CATEGORY_ORDER 排序未动；@ts-nocheck 是既有迁移债（market/installer/remote 三模块无类型），
 // R11 预算账上零增减。
-// ============================================================================
 
 import { ref, computed } from 'vue';
 import { nodeRegistry } from './node-package-registry.ts';
 import { marketItemsFromRegistry } from '../node-packages/stock/core/stock-market.ts';
-// QD2: 安装/卸载编排（内置包安装免 node:fs）
+// 安装/卸载编排（内置包安装免 node:fs）
 import { installer, installBuiltin, installRemote } from './sys-installer.ts';
-// QD4: 远程包源（fetch 索引 + 校验）
+// 远程包源（fetch 索引 + 校验）
 import { fetchRemoteCatalog } from './sys-remote.ts';
 // Vite 解析静态目录数据（浏览器不能走 node:fs 的 scanNodePackages）
 import catalog from './core-catalog.ts';
@@ -33,7 +29,7 @@ const props = withDefaults(defineProps<{
 
 const installedBump = ref(0); // nodeRegistry 非响应式，安装/卸载后强制重算
 const notice = ref('');
-// QD4: 远程包源
+// 远程包源
 const remoteUrl = ref('');
 const remoteCatalog = ref([]); // 远程拉取合并进的目录
 const remoteLoading = ref(false);
@@ -42,7 +38,7 @@ const remoteLoading = ref(false);
 const items = computed(() => {
   void installedBump.value; // 依赖变化触发重算
   const available = [...((catalog && catalog.catalog) || []), ...remoteCatalog.value];
-  // nodes-57: installed 由注册表派生（唯一真相源），目录只给静态元数据
+  // installed 由注册表派生（唯一真相源），目录只给静态元数据
   const all = marketItemsFromRegistry({ registry: nodeRegistry, available });
   const q = props.query.trim().toLowerCase();
   const filtered = q ? all.filter((x) =>
@@ -68,7 +64,7 @@ function metaText(p) {
 
 async function onInstall(p) {
   try {
-    // R3.8: 远程/内联包走 installRemote（inline 直接注册），否则内置安装
+    // 远程/内联包走 installRemote（inline 直接注册），否则内置安装
     if (p.inline) await installRemote(p, { registry: nodeRegistry });
     else await installBuiltin(p.id, { registry: nodeRegistry });
     installedBump.value++;
@@ -90,7 +86,7 @@ function onUninstall(p) {
   }
 }
 
-// QD3: 启用/禁用开关（接 QB2 + 画布隐藏/恢复）
+// 启用/禁用开关（接 QB2 + 画布隐藏/恢复）
 function onToggleEnabled(p) {
   try {
     installer.setEnabled(p.id, !p.enabled);
@@ -101,7 +97,7 @@ function onToggleEnabled(p) {
   }
 }
 
-// QD4: 拉取远程索引并合并进目录
+// 拉取远程索引并合并进目录
 async function onFetchRemote() {
   const url = remoteUrl.value.trim();
   if (!url) { notice.value = '请输入远程索引 URL'; return; }

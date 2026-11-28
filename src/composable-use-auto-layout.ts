@@ -25,7 +25,6 @@ export function useAutoLayout(deps: AutoLayoutDeps) {
   const { nodes, edges, flowViewport, setStatus, fitView } = deps;
 
         // 自动布局: 复用纯函数内核 (V1: 拓扑分层 + 前驱重心交叉最小化 + 尺寸感知无重叠)
-        // 二轮修复 (2026-09-15 用户「节点全部堆在一起」): vue-flow 实测尺寸在 dimensions 字段,
         // 顶层 width/height 通常不存在 → 大量节点落 260×150 兜底 → 实际更宽的板块节点相邻重叠。
         // 现从 DOM getBoundingClientRect 实测每个节点边缘 (÷zoom 换算画布坐标) 经 sizeOverride 注入,
         // 算法按真实边缘装箱 —— 即用户要的「按节点的边缘算」。
@@ -53,7 +52,7 @@ export function useAutoLayout(deps: AutoLayoutDeps) {
             nodes.value = next;
             nextTick(() => {
                 // ⚠ 归位失败**不阻断**布局结果（节点已经摆好了），但不许静默吞掉 ——
-                //   这一支原来是一个空 catch，读代码的人看不出「这里是故意放过的」。
+                // 这一支原来是一个空 catch，读代码的人看不出「这里是故意放过的」。
                 try { fitView({ padding: 60 }); }
                 catch (e) { logger.warn('[CanvasPanel] 布局后归位失败（不影响布局结果）:', e) }
             });

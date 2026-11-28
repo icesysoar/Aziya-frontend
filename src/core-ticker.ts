@@ -1,18 +1,16 @@
 // @ts-nocheck
-// -1 (MS-4 S1) · 群聊 ticker 调度内核 —— bookmark 增量投递
-// ============================================================================
+// · 群聊 ticker 调度内核 —— bookmark 增量投递
 // 移植 IcesyAgent channel-ticker 的「调度灵魂」（协议对齐，不搬代码）：
-//   ① per-member bookmark：成员被唤醒时只投递「其上次已读之后」的未读增量（旁观记忆），
-//      而非全量历史投影；投递窗口 ≤deliveryLimit 条，超出取最新并记 droppedUnreadCount。
-//   ② 送达滑动窗口合并：windowMs 内连续到达的多条消息合并为一轮唤醒，
-//      每成员每轮只收到一次投递（不重复投递）。
-//   ③ bookmark 推进纪律：仅「显式决策」推进——回复了才推进；
-//      generate 返回 null（@未指向的静默跳过）或抛错（=abort 语义）不推进，下轮重投不丢。
-//   ④ guard limit 防失控：单条活动链的唤醒轮数上限 = max(1,成员数)×guardLimitPerMember，
-//      超限触发 `guard_limit` 事件告警并拒后续轮；链静默 quietMs 后预算回血。
-//      （默认 12/成员 对齐 IcesyAgent DEFAULT_AGENT_PHONE_GUARD_LIMIT_PER_MEMBER；
-//       设置面存取归 S7 频道设置组，ticker 消费——本卡先以默认值运行。）
-//
+// ① per-member bookmark：成员被唤醒时只投递「其上次已读之后」的未读增量（旁观记忆），
+// 而非全量历史投影；投递窗口 ≤deliveryLimit 条，超出取最新并记 droppedUnreadCount。
+// ② 送达滑动窗口合并：windowMs 内连续到达的多条消息合并为一轮唤醒，
+// 每成员每轮只收到一次投递（不重复投递）。
+// ③ bookmark 推进纪律：仅「显式决策」推进——回复了才推进；
+// generate 返回 null（@未指向的静默跳过）或抛错（=abort 语义）不推进，下轮重投不丢。
+// ④ guard limit 防失控：单条活动链的唤醒轮数上限 = max(1,成员数)×guardLimitPerMember，
+// 超限触发 `guard_limit` 事件告警并拒后续轮；链静默 quietMs 后预算回血。
+// （默认 12/成员 对齐 IcesyAgent DEFAULT_AGENT_PHONE_GUARD_LIMIT_PER_MEMBER；
+// 设置面存取归 S7 频道设置组，ticker 消费——本卡先以默认值运行。）
 // 设计约束：本模块**无 IO、时钟可注入**——generate（成员应答）与 now（毫秒时钟）由宿主注入，
 // mock 后端注入 createTickerGenerate（S10 起成员应答 = 引擎节点图一次执行），
 // 单测注入 fake 完成「谁被投递/何时投递」的调度级断言。
@@ -37,11 +35,9 @@ export const DM_PACE_MS = 10_000
  */
 export const RESUME_WINDOW_MS = 10 * 60_000
 
-// ============================================================================
 // Batch 3 () · 群聊在途治理：在途闸 / 去重 / 内容分级
 // 落点唯一 = 本文件既有调度内核（不新建 per-sender 队列，违宪法 §0 硬规则 2）。
 // 闸值常量，缺省与现状兼容（未达上限行为不变）。
-// ============================================================================
 /** 全局在途上限（同时处于 running 的频道数）—— 突发保护，避免资源耗尽 */
 export const GLOBAL_INFLIGHT_MAX = 64
 /** 单频道在途上限（排队中的轮次深度）—— 单频道突发保护 */
@@ -433,7 +429,7 @@ export function createChannelTicker(options: TickerOptions) {
   }
 
   function guardLimitOf(ch: TickerChannel): number {
-    // -7 (S7)：频道设置 guardLimit 显式覆写动态默认（仅 ≥1 整数有效，非法值已在 API 层消毒）
+    // 频道设置 guardLimit 显式覆写动态默认（仅 ≥1 整数有效，非法值已在 API 层消毒）
     const own = ch && ch.settings && ch.settings.guardLimit
     if (Number.isInteger(own) && (own as number) >= 1) return own as number
     return Math.max(1, ch.members.length) * guardPerMember
@@ -494,12 +490,11 @@ export function createChannelTicker(options: TickerOptions) {
     // Batch 3 ()：在途闸——全局 + 单频道双上限。超限不丢消息，只推迟（重敲窗口稍后重试），
     // 并在同一波突发里只提示一次（backpressureAt 冷却）。消息已在 ch.messages 里，bookmark
     // 会在容量释放后自然推进，绝不静默丢。
-    //
     // 两档语义不同（避免死锁）：
-    //   · 全局闸（globalInflight ≥ 64）= 硬停：容量真耗尽，重敲窗口等其他频道收口后再放行。
-    //     queued 只在真跑一轮时 -1，所以这里若也硬停单频道 ⇒ queued 永不下降 ⇒ 死循环。
-    //   · 单频道闸（queued ≥ 8）= 预警：队列深度超阈值，发提示但**照常跑这一轮**（queued 照减），
-    //     否则 queued 永不下降、永远卡在 backpressure。消息一条不丢，只是提醒用户"在排队"。
+    // · 全局闸（globalInflight ≥ 64）= 硬停：容量真耗尽，重敲窗口等其他频道收口后再放行。
+    // queued 只在真跑一轮时 -1，所以这里若也硬停单频道 ⇒ queued 永不下降 ⇒ 死循环。
+    // · 单频道闸（queued ≥ 8）= 预警：队列深度超阈值，发提示但**照常跑这一轮**（queued 照减），
+    // 否则 queued 永不下降、永远卡在 backpressure。消息一条不丢，只是提醒用户"在排队"。
     const overGlobal = globalInflight >= GLOBAL_INFLIGHT_MAX
     const chanMax = channelInflightMax(ch)
     const overChannel = st.queued >= chanMax
@@ -521,10 +516,9 @@ export function createChannelTicker(options: TickerOptions) {
       // overChannel：只预警不硬停，继续往下跑这一轮（queued 在下面 -1）。
     }
     const limit = guardLimitOf(ch)
-    // ★ 2026-11-07 实测（dm-pace ①）：`st.running = true` 原本写在这里，而下面私聊那两档闸
-    //   （跳数上限 / 冷却）都在这行之后 `return`、且**不复位** running ⇒ 被 pace 过一次的频道从此
-    //   永远走上面 `if (st.running)` 那条早退，重敲窗口链断在第一跳，那一侧再也不回话（实测 0 次投递）。
-    //   ⇒ 占额度这三行挪到两档闸之后、真跑这一轮之前；早退那两档照旧不烧轮次预算、也不占在途额度。
+    // （跳数上限 / 冷却）都在这行之后 `return`、且**不复位** running ⇒ 被 pace 过一次的频道从此
+    // 永远走上面 `if (st.running)` 那条早退，重敲窗口链断在第一跳，那一侧再也不回话（实测 0 次投递）。
+    // ⇒ 占额度这三行挪到两档闸之后、真跑这一轮之前；早退那两档照旧不烧轮次预算、也不占在途额度。
     // 私聊那一族必须有跳数上限（参照物 dm-router 的 MAX_ROUNDS 那一格）：两位助手在私聊里
     // 互相回话时，每一条回复都是一条"新消息"，会再把对方唤醒 —— 没有这一闸就是一段**自我喂养的
     // 死循环**，烧的是本机模型的 token。数的是尾部**连续**的助手发言：人一开口，计数自然归零。
@@ -538,7 +532,7 @@ export function createChannelTicker(options: TickerOptions) {
         if (m?.dmOpener) break
         // 系统行（任务卡/委派卡）不是谁说的话：既不计数、也不断开继续往前数。
         // 把它们算进跳数，会把「对方交差 → 派活方回执」那一轮挤到上限之外 ——
-        // 2026-10-25 实测：卡 + 回执 + 交差正好凑满 3 跳，最后一条回执永远发不出去。
+        // 实测：卡 + 回执 + 交差正好凑满 3 跳，最后一条回执永远发不出去。
         if (s === 'system' || m?.taskRef) continue
         hops += 1
       }
@@ -556,7 +550,6 @@ export function createChannelTicker(options: TickerOptions) {
           // 只在「差得合理」这一档才慢下来：`waitMs > DM_PACE_MS` 意味着那条时间戳来自未来
           // （时钟跳/写错），那种情况下无限重敲窗口 = 私聊永远不再回话 —— 宁可不停 pacing 也不许卡死。
           if (waitMs > 0 && waitMs <= DM_PACE_MS) {
-            // 只在**这一段冷却开头**记一条（2026-10-24 实跑：整段 12 秒里敲了 27 次窗口 ⇒ 27 条
             // dm_paced 把 50 格的事件环几乎占满，真错误会被挤出去）。一段冷却 = 一条：起点只在
             // 冷却结束时清掉（下面那句 `st.pacedAt = undefined`）。
             if (st.pacedAt == null) {
@@ -667,7 +660,6 @@ export function createChannelTicker(options: TickerOptions) {
         }
         const msg = out
         // 降级气泡 = 「这一轮没跑成」的**通知**，不是她的发言：成员那一格必须同口径
-        // （此前走的是 replied 那一档 ⇒ 气泡里说着失败，格子上顶着「刚回了话」）。
         // 同一个错在同一频道里只说第一条，其余折叠 —— 折叠的是重复，不是这件事（outcome 一位一记）。
         const isDegrade = !!(msg as { origin?: { degrade?: boolean } }).origin?.degrade
         if (isDegrade) {
@@ -708,7 +700,6 @@ export function createChannelTicker(options: TickerOptions) {
       } else if (realReplies && !ac.signal.aborted) {
         // **链式接话**（参照物那条自动运行）：这一轮有人说了话 ⇒ 对其他成员那是一条新到的未读。
         // 不重新敲钟，群聊就永远停在「人问一句、大家各答一次」然后彻底安静 —— 助手之间接不起话，
-        // 「让所有助手自己跑起来」这件事在界面上就永远不成立（2026-10-24 用户：还是没办法自动运行）。
         // 预算这一格是**兜底**：`st.checks` 每轮 +1、到 guardLimit 就停（缺省 成员数×12，
         // 频道「轮次上限」可调），静默超 quietMs 才回血 —— 所以链自己烧不出无限轮，
         // 但一轮链确实会连着花掉若干次生成：把它当"值不值"看的人请去调那一格，不是来改这里。
@@ -835,7 +826,6 @@ export function createChannelTicker(options: TickerOptions) {
       }
       if (t - st.lastFireAt < interval) return 'not_due'
       // 正常轮次正在跑 ⇒ 本次插话不开火，且**不消费间隔**（lastFireAt 不动，下轮扫描再试）。
-      // 此前插话这条支路没有 st.running 闸（runRound 自己有），同一批未读会被两条 generate
       // 各答一遍 —— 症状是同一个问题在群里收到两条几乎一样的回复。
       if (st.running) return 'not_due'
       if (!ch.messages.length) return 'empty'
@@ -1013,7 +1003,7 @@ export function createChannelTicker(options: TickerOptions) {
           backpressureHits: st.backpressureHits,
           dedupHits: st.dedupHits,
           classCounts: { ...st.classCounts },
-          // -20 送达可见性：正在送达谁 + 本轮进度（前端据此显示「正在送达 X（n/m）」）
+          // 送达可见性：正在送达谁 + 本轮进度（前端据此显示「正在送达 X（n/m）」）
           delivering: st.delivering,
           deliveredCount: st.deliveredCount,
           memberTotal: st.memberTotal,

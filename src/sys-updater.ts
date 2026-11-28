@@ -1,5 +1,3 @@
-// updater.ts — 软件更新（Git 主线比对 + ff-only 快进，2026-10-16）
-// ─────────────────────────────────────────────────────────────────
 // 背景：原 updater:check 实现 require('electron-updater')，但该包不在 dependencies、
 // 本仓也没有 electron-builder 发布管线 ⇒ 点击必抛 Cannot find module，更新功能是死的。
 // 本仓实际部署形态 = git clone（origin = github.com/icesysoar/OpenAziya，分支 master），

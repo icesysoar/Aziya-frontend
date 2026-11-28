@@ -1,16 +1,14 @@
 // canvas-drag.ts — 画布节点拖拽状态机 (platform-02-8 / W7.4 抽取)
-// ============================================================================
 // 职责：把 CanvasPanel 里「从节点库拖拽创建节点」的 HTML5 DnD 生命周期封装为可单测模块。
 // 状态机（三态）：
-//   idle ──(dragstart: setData+effectAllowed)──▶ dragging ──(drop: getData→建节点)──▶ idle
-//                                          └──(dragover: preventDefault+dropEffect)──┘
+// idle ──(dragstart: setData+effectAllowed)──▶ dragging ──(drop: getData→建节点)──▶ idle
+// └──(dragover: preventDefault+dropEffect)──┘
 // 只搬行为（MIME 常量 / 载荷读写 / 放行判定），不改语义。
-// ============================================================================
 
 /** 节点拖拽载荷的 MIME 类型（与 localStorage/渲染无关，仅 DnD dataTransfer 内标识） */
 export const NODE_DRAG_MIME = 'application/alpha-node-type'
 /**
- * 蓝图拖拽载荷单独一个键（）。
+ * 蓝图拖拽载荷单独一个键。
  *
  * 为什么不复用上面那条、只在值里塞前缀：值里塞前缀 = 每个读的人都要再记一条"看到 X 前缀就当 Y 处理"
  * 的暗规，而这条暗规正是这次坏掉的东西 —— 蓝图条目以前把 `def.id` 当节点类型写进 NODE_DRAG_MIME，

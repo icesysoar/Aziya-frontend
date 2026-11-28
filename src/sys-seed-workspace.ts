@@ -149,7 +149,6 @@ export function mergeUpgradeBackup(backupRoot: string, factoryPkgsRoot: string, 
       continue
     }
     if (looksLikeFactoryBundle(path.join(backupRoot, e.name))) {
-      // 名册里没有它 = 这一版已退役；而它的 manifest 是出厂打包器写的那份形状 ⇒ 不是用户自制，是旧代码。
       // 从前这一支落在 restoredCustom 里（"名册外一律当自制"），于是每一版退役的出厂包都会在
       // 下一次重装时被备份根请回来，且再也清不掉（备份根只当保命网、本体永不删）。
       out.skippedRetired.push(e.name)
@@ -220,7 +219,6 @@ export function seedWorkspace(srcRoot: string, dstRoot: string, opts: SeedOption
           out.skipped.push(name)
           continue
         }
-        // 用户没动过 + 出厂更新了 ⇒ 刷新；删不掉（被占用）⇒ 保旧版，不拦启动
         try {
           fs.rmSync(dst, { recursive: true, force: true })
           fs.cpSync(srcItem, dst, { recursive: true })
@@ -340,9 +338,7 @@ export function seedPackagesState(privateRoot: string, nodePackagesRoot: string,
         .map((e) => e.name).sort()
     } catch { return '' }
     fs.mkdirSync(path.dirname(file), { recursive: true })
-    // ⚠ 一枚可装载的都没扫到时**不写这份文档**（2026-10-21 装机实测：NSIS 钩子把包多套了一层 ⇒
     // 扫出来 0 枚带入口的，而这一写就把 `opened: []` 永久钉死了 —— 文档已存在，以后谁都不会再播种，
-    // 用户重装好也还是 0 枚）。留空 = 让渲染层第一轮扫盘成功后再按当时的盘写它的 bootstrap。
     if (!slugs.length) return ''
     writeJsonAtomic(file, { opened: slugs, seen: slugs })
     return file

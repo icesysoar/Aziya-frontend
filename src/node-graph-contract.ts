@@ -117,9 +117,9 @@ export function checkWorkflowEdges(doc: { nodes?: unknown[]; edges?: unknown[] }
     }
     const st = typeOfNode(s as never)
     const tt = typeOfNode(t as never)
-    // : 端口表按**节点**取，不按类型名取 —— 容器（子图）节点的接口写在它自己身上
-    //   （`data.subgraph.inputs/outputs`），拿 '容器' 去查契约表永远查不到，
-    //   于是接进壳口的边会被记成「看不见」（一张其实一条口都没核的图，看起来像过了）。
+    // 端口表按**节点**取，不按类型名取 —— 容器（子图）节点的接口写在它自己身上
+    // （`data.subgraph.inputs/outputs`），拿 '容器' 去查契约表永远查不到，
+    // 于是接进壳口的边会被记成「看不见」（一张其实一条口都没核的图，看起来像过了）。
     const sp = portsFor(s, table)
     const tp = portsFor(t, table)
     if (!sp || !tp) {

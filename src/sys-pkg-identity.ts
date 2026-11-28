@@ -1,8 +1,8 @@
 /**
- * pkg-identity.ts —— 「出厂那一枚包，就是这一版编出来的那一枚字节」这一维的唯一定义（）。
+ * pkg-identity.ts —— 「出厂那一枚包，就是这一版编出来的那一枚字节」这一维的唯一定义。
  *
  * 为什么要单独一叶：三个消费者要说同一句话 —— 构建侧（`build-node-packages.ts`）往清单里**写**身份、
- * 校验侧（`dist-parity.ts` 第④条）按身份**比**两侧、出厂件装箱单（）点名的是**同一份**身份。
+ * 校验侧（`dist-parity.ts` 第④条）按身份**比**两侧、出厂件装箱单点名的是**同一份**身份。
  * 各写一遍哈希迟早两边打脸（宪法 §0 硬规则 2）。
  *
  * ⚠ 与 `src/electron/shared/seed-workspace.ts` 的 `contentFingerprint`/`hashTree` 不是同一件事：

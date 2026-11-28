@@ -465,7 +465,7 @@ export function buildInterfaceView(
     /** 改名口（④）：由下钻导航注进来，块只调它 —— 组件不碰接口段，写只走 renameInterfacePort 一处。
      *  注不进来时界面上那颗改名入口整块不出现（不是按了没反应：没有落点的控件就是假控件）。 */
     rename?: RenamePort
-    /** 换序口（）：同上，块只调它，顺序只由 `moveInterfacePort` 一处改。
+    /** 换序口：同上，块只调它，顺序只由 `moveInterfacePort` 一处改。
      *  注不进来时格子上**不该**出现"可拖"的样子 —— 拖了没落点就是假控件。 */
     reorder?: ReorderPort
   } = {},
@@ -512,7 +512,7 @@ export function buildInterfaceView(
         type: portFaceType(src, p),
         state,
         src: srcText,
-        // ：这一格**有没有线可画**（下面那一段就是按这同一份事实决定画不画）。
+        // 这一格**有没有线可画**（下面那一段就是按这同一份事实决定画不画）。
         // 块上摆的、线上画的、状态说的必须来自同一个判断 —— 分成两处就迟早出现
         // 「块上写着已接到…而图上那根线不存在」或反过来"有线没格"。
         visible: portShowsOnBlock(src, isDriven, !!(target && node && resolved)),
@@ -521,9 +521,7 @@ export function buildInterfaceView(
       ports.push({ dir, ...row })
       if (!target || !node || !resolved) continue
       // 每一格都画线（，用户拿 ComfyUI 的入口块并排对照后定的）：
-      // 原版那 12 格里 `模型系列`、`主模型`、`提示词` 这些**参数提升格也是一根真线**，
       // 从入口块一路拉到里面那一行的插座上 —— 于是"这格暴露的是谁"是看得见的，不用猜。
-      // 我们以前只在外部真供值时才画（的理由是「画一条看起来接上了的线会把还能填的
       // 格子显示成不能填」），但"还能不能填"从来不是由这根线说的，由 `state` 与壳上那一行的
       // 灰态说（`computedDisabled` 同一条：连上 ⇒ 不可填，不是消失）—— 那条理由站不住，
       // 代价就是你截图里那样：入口块上只有 5 根线，另外 7 格在块上根本不出现。
@@ -578,8 +576,6 @@ export function buildInterfaceView(
       type: SG_INPUT_NODE_TYPE,
       position: { x: inAt.x, y: topY - 150 },
       data: {
-        // label 给右侧「节点」清单与读屏：代理节点以前只有 type（'子图入口'）没有 label，
-        // 清单拿 id 兜底就漏出「#nput__」这种半截机器名（2026-10-29 实测）。
         label: '连入', dir: 'in', ports: inList, title: '连入（外部供值）',
         slots: inAt.slots, width: inAt.width, rename: opts.rename, reorder: opts.reorder,
       },
@@ -674,7 +670,7 @@ export function applyInterfaceConnect(
 
   if (params.source === SG_INPUT_NODE_ID) {
     const handle = String(params.sourceHandle ?? '')
-    // 落在空槽上 = **长一格**；落在已有那一格上 = 改这一格接的是谁。两个落点两件事（）。
+    // 落在空槽上 = **长一格**；落在已有那一格上 = 改这一格接的是谁。两个落点两件事。
     const growing = isNewSlotHandle(handle)
     const portId = growing ? '' : handle.replace(SG_OUT_HANDLE, '')
     const nodeId = String(params.target ?? '')
@@ -889,7 +885,7 @@ export interface ReorderResult {
 export type ReorderPort = (dir: 'in' | 'out', portId: string, beforeId: string) => ReorderResult
 
 /**
- * 把一格在接口序列里挪个位置（）。用户指着应用顶部那排工作流标签说：
+ * 把一格在接口序列里挪个位置。用户指着应用顶部那排工作流标签说：
  * 「参考一下工作流顶部的那个工作流，同样是可以重命名、可以拖动位置的，
  *  这样子才可以形成一套完整的、可用的蓝图内部的输入和输出」
  *
@@ -1121,7 +1117,6 @@ export function buildShellRows(
     // 落点那颗节点还在不在，两侧都要问（输入侧上面已经问）：不问的话，内部出口被删掉之后
     // 壳上这一行还写着「已接到 …」，而它接的东西早就不存在了 —— 那是替界面说一件没发生的事。
     const node = src ? inner.find((n) => String(n?.id ?? '') === src.nodeId) : undefined
-    // 2026-10-29 用户裁定：里面接了就在外面摆一行 —— 上面注释里那句「只连了线出来却没有内容」。
     // 外面还没人取走（没 drivenOut）但内部真有落点 ⇒ 摆一行说「已接内部出口」，不再等外面接线才出现。
     if (!src && !drivenOut.has(id)) continue
     rows.push({
@@ -1140,7 +1135,7 @@ export function buildShellRows(
 }
 
 /**
- * 外壳那一行的值袋从哪读、往哪写（）。两种容器两个去处，规则只这一处：
+ * 外壳那一行的值袋从哪读、往哪写。两种容器两个去处，规则只这一处：
  *  · **本页实例**（`isRef=false`）⇒ 直接交回内部那一格的 `widgetValues` —— 现成通路，已被 `workflow-storage.ts` 的白名单一起收走，刷新不丢，结构上也不可能残留。
  *  · **蓝图引用** ⇒ 水合出来的那份 `subgraph` 落盘前会被整块剥掉（`stripBlueprintHydration`），往内部写等于没写
  *    —— 用户看到的就是「填完刷新，值反弹回定义」。所以引用壳上填的值住**这颗壳自己的** `hostWv`，键是**壳端口 id**

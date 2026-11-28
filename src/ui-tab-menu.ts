@@ -1,15 +1,12 @@
-// ui-tab-menu.ts — Tab 节点菜单（Houdini Tab menu 形制，2026-11-21 一期）
-// ============================================================================
 // 交互对齐 Houdini 网络编辑器的 Tab menu 三段式：
-//   按 Tab → 鼠标处弹出深色搜索面板 → 输入过滤（每项带节点图标）→ 回车/点击就地建节点。
+// 按 Tab → 鼠标处弹出深色搜索面板 → 输入过滤（每项带节点图标）→ 回车/点击就地建节点。
 // 原料全部现成，本文件只补 UI 一层：
-//   · 列表数据 = byCategory（nodes-12 起 {names, defs} 双结构）+ nodeDefs（display_name/icon/color）
-//   · 图标   = nodeChip 唯一渲染处（surface:'tab'），键经 nodeIconKey 一处解析
-//   · 建节点 = CanvasPanel 的 onPick（createNodeInstance + claimNewNode，与拖出/克隆同一条身份判据）
+// · 列表数据 = byCategory（nodes-12 起 {names, defs} 双结构）+ nodeDefs（display_name/icon/color）
+// · 图标   = nodeChip 唯一渲染处（surface:'tab'），键经 nodeIconKey 一处解析
+// · 建节点 = CanvasPanel 的 onPick（createNodeInstance + claimNewNode，与拖出/克隆同一条身份判据）
 // 关闭三路：Esc（输入框内）、外点（capture mousedown）、选中一项。
 // 落点 = 打开那一刻的鼠标位置（组件自记 pointermove；键盘党没动过鼠标退回视口中心）。
 // 样式在 node-alpha-editor-shell.css 的 .alpha-tabmenu 一组。
-// ============================================================================
 
 import { defineComponent, h, ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
 import { nodeChip } from './node-chip.ts';
@@ -76,7 +73,6 @@ export default defineComponent({
 
         // ── 开关副作用：重置输入 + 抢焦点 / 外点关闭 / **锚点一次性捕获** ──
         // Houdini 语义：节点创建在「按 Tab 那一刻」的鼠标处（菜单打开后不再跟鼠标）。
-        // 旧版在 pick 那一刻才读锚点 —— 菜单打开后鼠标在菜单/遮罩上移动，
         // CanvasPanel 的 lastCanvasPointer 不再更新（它只记画布上的 move），
         // 落点就冻结在打开前的旧位置 = 「建出来的节点不在鼠标下」的实测 bug。
         const openPos = ref<{ x: number; y: number } | null>(null);
@@ -131,7 +127,6 @@ export default defineComponent({
             y = Math.max(8, Math.min(y, window.innerHeight - 430));
             // ── 全屏遮罩（Houdini Tab menu 是**模态**的）────────────────────────
             // 打开期间画布必须冻结：滚轮不再缩放画布、鼠标移动不再触发节点悬停/框选、
-            // 右键不再弹画布菜单 —— 旧版菜单只是「浮在上面」，画布还活着，滚轮一滚
             // 画布在菜单底下缩放、鼠标一动悬停高亮乱闪（用户实测的两族 bug）。
             // 遮罩吃掉 wheel/mousedown/contextmenu；点击遮罩 = 关菜单（与外点关闭同一口径）。
             const shield = h('div', {

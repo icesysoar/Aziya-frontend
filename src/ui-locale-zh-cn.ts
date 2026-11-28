@@ -73,8 +73,8 @@ export default {
     welcomeSub: '有什么可以帮你？发送一条消息开始对话。',
       aiGenerated: '由 AI 生成',
     stopped: '已停止',
-    // 2026-11-12 对齐 DSH `message.think` = 「思考」：标题是**固定词**，不随时态变成「已思考」
-    //（「已思考」是我们旧词条，DSH 源码里没有这个键；历史轮与正在思考读同一句）
+    // 对齐 DSH `message.think` = 「思考」：标题是**固定词**，不随时态变成「已思考」
+    // （「已思考」是我们旧词条，DSH 源码里没有这个键；历史轮与正在思考读同一句）
     thought: '思考',
     copy: '复制',
     copied: '已复制',
@@ -108,7 +108,7 @@ export default {
     // 组头那一句（读实自 `chatActivity.running` 与 `chatActivity.completedTools`）：
     // 件数写在**句子**里（「执行工具 3 次」），不是「工具调用 · 3」那种标签+数字的拼法。
     // 他们另有 `processed:"已处理"` 与 `completedTools_one` —— 本仓**没有那两个生产者**
-    //（卡片只在两件以上才生成组头），所以不建空词条；失败数仍由组头右侧那枚红字说，
+    // （卡片只在两件以上才生成组头），所以不建空词条；失败数仍由组头右侧那枚红字说，
     // 不折进这句（同一个数字在一行里说两遍就是噪声）。
     completedTools: '执行工具 {count} 次',
     // 闭合组头的**动作类别聚合**（对齐 DSH `message.stepProcess.done.*` + `processTitle`）：
@@ -128,7 +128,6 @@ export default {
     processDoneTools: '已调用工具',
     // DSH 原文的工具标题（`ui-conversation/src/client/locales.ts` 的 `tool.title.*`，逐条照抄）。
     // 只给**源码形态**的行用；截图形态沿用本仓既有措辞（「终端命令」那一套）——
-    // 两套并存是用户 2026-11-12 的裁定（旧分支保留，等二次改造再合并），不是两份口径打架。
     dshToolTitle_search: '搜索',
     dshToolTitle_read: '读取',
     dshToolTitle_bash: '运行命令',
@@ -196,9 +195,7 @@ export default {
     // 对应队列与暂停控制，本仓没有那两个状态位 ⇒ 不建词条、不画控件（不造假控件）。
     // 反过来我们的 `interrupted`（应用在它跑完之前退出了）他们那边没有这一档 —— 它必须照实说，
     // 而且不许并进「已停止」：那是一次被人停掉的运行，这是一次**没有结论**的运行。
-    // 这一块读数的标题。原先叫「后台任务」，但前台命令现在也会进这张账（只为"跑的时候看得见输出"，
     // 跑完就离开这一堆），所以标题取中性词「任务」。种类词**只给前台那一档**（`jobForeground`）：
-    // 后台那一行再挂一枚「后台任务」就是与块标题重复，2026-10-11 真引擎截图量过那一列是噪声
     tasksTitle: '任务',
     jobForeground: '前台命令',
     jobsActive: '运行中 · {count}',
@@ -220,9 +217,9 @@ export default {
     // 「读取/写入」这类动词短语在他们那边是「读取文件/写入文件」，命令那件统一叫「终端命令」。
     // 表里没有的键是本仓自己的工具（工作流、群聊、节点包、后台任务），沿用同一读法补齐；
     // ⚠ `skill` 那一件**他们表里没有动词**（读实：`chatActivity.toolNames` 整块里没有 skill 键；
-    //   bundle 里与技能有关的文案是**种类词**与**另一栏**：`skill:"技能"`（输入框那一族的种类标签）、
-    //   `skillSelected:"Skill {{name}} 已选择"`、以及回合证据分栏里的 `runtime:"技能与 MCP"`）。
-    //   所以行首这句「使用技能」是**我们自己的读法**（与左右各行动词同型），不是抄来的 —— 别当"对齐"引用它。
+    // bundle 里与技能有关的文案是**种类词**与**另一栏**：`skill:"技能"`（输入框那一族的种类标签）、
+    // `skillSelected:"Skill {{name}} 已选择"`、以及回合证据分栏里的 `runtime:"技能与 MCP"`）。
+    // 所以行首这句「使用技能」是**我们自己的读法**（与左右各行动词同型），不是抄来的 —— 别当"对齐"引用它。
     // 而 todo_* 叫「步骤」不是「任务」—— 那边的步骤状态（待处理/处理中/已完成/已阻塞）就是这份清单的四态，
     // 叫「任务」会与 createChatSession 那一族（他们叫「创建任务/查询任务」）撞名。
     tools: {
@@ -269,12 +266,11 @@ export default {
       channel_pass: '保持沉默',
       channel_read_context: '读取群上下文',
       ask_user_question: '询问用户',
-      // ── 这一批 58 件是 2026-10-11 对着参照物那一屏补的：注册表里真上屏的工具此前没有词条，
-      //    界面上就把 browser_click 折成「browser click」上屏。网页那一族的措辞**照搬**他们
-      //    `chatActivity.toolNames.browser`（列出浏览器页面 / 点击网页元素 / 读取网页内容 / 截取网页 …），
-      //    桌面那一族他们表里没有对应件 ⇒ 措辞我们自己定（动词 + 宾语，与上面同一型）。
-      //    ⚠ 只给**真进 createAgentTools 的那些**建词条：web-tools 里的 bing / brave / duckduckgo / tavily
-      //    是搜索供应商的实现件、不面上屏，所以不建空词条（与"没有状态位就不建词条、不画控件"同一条纪律）。
+      // 界面上就把 browser_click 折成「browser click」上屏。网页那一族的措辞**照搬**他们
+      // `chatActivity.toolNames.browser`（列出浏览器页面 / 点击网页元素 / 读取网页内容 / 截取网页 …），
+      // 桌面那一族他们表里没有对应件 ⇒ 措辞我们自己定（动词 + 宾语，与上面同一型）。
+      // ⚠ 只给**真进 createAgentTools 的那些**建词条：web-tools 里的 bing / brave / duckduckgo / tavily
+      // 是搜索供应商的实现件、不面上屏，所以不建空词条（与"没有状态位就不建词条、不画控件"同一条纪律）。
       browser_open: '打开网页',
       browser_navigate: '在当前页打开网址',
       browser_pages: '列出浏览器页面',
@@ -339,9 +335,8 @@ export default {
       read_text_file: '读取文本文件',
       task_update: '更新任务账',
     },
-    // ── 2026-10-15 对标取证新增六组（逐键出处记在 docs/qoder-agent-parity-20261015.md）。
     // ⚠ 只给本仓真有生产者的格子建词条：对面有、我们发不出值的档（撤销/审阅两颗钮、
-    //   subagentRole 十二档、hook.status 的 cancelled/incomplete）一律不建，也不画控件。
+    // subagentRole 十二档、hook.status 的 cancelled/incomplete）一律不建，也不画控件。
     processing: {
       cooking: '准备回复...',
       hmm: '嗯，我看看...',
@@ -444,7 +439,6 @@ export default {
       empty: '暂无执行记录',
       search: '搜索',
     },
-    // 交付文件卡（2026-11-13，对齐 DSH ui-deliverables）：只摆 present 声明过的成品
     presented: {
       ariaLabel: '本回合交付的文件',
       title: '交付文件',
@@ -539,7 +533,7 @@ export default {
 
       openAgent: '打开子智能体',
     },
-    // ：治理措辞唯一落点 —— 准入反馈 / 七态阶段 / 原因码（TS 与 Board 里只出现 code）
+    // 治理措辞唯一落点 —— 准入反馈 / 七态阶段 / 原因码（TS 与 Board 里只出现 code）
     governance: {
       admissionBlocked: '准入未通过：{reason}',
       stage: {
@@ -664,7 +658,6 @@ export default {
     // 展开体里「拿不到这一次的完整数据」时说的两句实话（不把缺数据演成成功）
     toolNoData: '上游未回传参数与输出',
     toolNoOutput: '上游未回传输出（这次调用没有带回结果）',
-    // 2026-11-12 用户裁定：DSH 没有裸的「准备中」—— 等待首个增量时它说的是
     // `message.stepProcess.thinking`「正在分析请求」（工具排队才用 `prepare.*`「准备调用工具」）。
     // 这里只换文案，阶段机仍是 preparing（没有内容/推理/在跑工具时的兜底档）。
     stagePreparing: '正在分析请求',

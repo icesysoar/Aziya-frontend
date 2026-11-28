@@ -1,15 +1,11 @@
-// ============================================================================
 // composables/use-panel-resize.ts — 面板宽度拖拽的**唯一实现**（公共包，R155）
-// ============================================================================
 // 病根（治理循环 R155 切片）：同一件事写过三遍 —— SidePanel（mouse 事件）、
-// SettingsModal 导航（pointer 事件）、已退役的 WorkflowLibraryPanel。三份的上下限、
 // 容错、落盘时机各不一样，改一处漏两处。收编后宿主只递参数：
-//   · 存储键 / 上下限 / 缺省宽 / 方向符号（右栏把手在左缘 ⇒ 位移取反）；
-//   · 事件族统一 **pointer + setPointerCapture**（与 ComfyUI 小地图交互同族，
-//     鼠标/触摸同路；出界拖拽不丢）；
-//   · 存储读写失败**出声**（console.warn），不静默吞 —— 静默 catch 是冻结账上的债。
+// · 存储键 / 上下限 / 缺省宽 / 方向符号（右栏把手在左缘 ⇒ 位移取反）；
+// · 事件族统一 **pointer + setPointerCapture**（与 ComfyUI 小地图交互同族，
+// 鼠标/触摸同路；出界拖拽不丢）；
+// · 存储读写失败**出声**（console.warn），不静默吞 —— 静默 catch 是冻结账上的债。
 // 卸载即解绑（onBeforeUnmount）：拖到一半被卸载不留 document 上的幽灵监听。
-// ============================================================================
 import { onBeforeUnmount, ref } from 'vue'
 import type { Ref } from 'vue'
 export interface PanelResizeOptions {

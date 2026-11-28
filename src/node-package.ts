@@ -14,13 +14,13 @@
  */
 import type { Component } from 'vue'
 import { logger } from './core-logger.ts'
-// nodes-56: createCapabilityScope 已收敛为单一真相源 (见 ./capability-scope.ts 叶子模块)。
+// createCapabilityScope 已收敛为单一真相源 (见 ./capability-scope.ts 叶子模块)。
 // 该叶子仅依赖 Logger，不回边到 node-capability/boards，故不再需要本地副本，ESM 循环自然断开。
 import { createCapabilityScope, type CapabilityScope } from './core-capability-scope.ts'
 export { createCapabilityScope, type CapabilityScope }
 // M3 触达收窄: apply(scope) 交给包的类型 (纯类型模块，零运行时依赖)
 import type { SandboxScope } from './core-sandbox-scope.ts'
-// nodes-59: Fiber 6 态状态机（叶子模块，仅依赖 Logger，无 ESM 循环）
+// Fiber 6 态状态机（叶子模块，仅依赖 Logger，无 ESM 循环）
 import {
   FiberState,
   createFiber,
@@ -205,7 +205,6 @@ export function familyTableErrors(pkgId: string, caps: readonly unknown[]): stri
   return errors
 }
 
-// ─── 登记对账探针 (2026-09-25 共识决议 #3) ───────────────────────────────────
 /**
  * 装配方注入「当前已注册的全部节点类型名」的取法 (能力表 ∪ 使用态渲染器表)。
  * 本文件不直接 import 那两张表 —— 会接上 node-capability → node-packages/index →
@@ -239,7 +238,7 @@ export function loadNodePackage(
     config?: Record<string, unknown>
   } = {},
 ): LoadedNodePackage {
-  // nodes-59: 创建 Fiber 并立即进入 LOADING（PENDING→LOADING 为初始装载窗口）
+  // 创建 Fiber 并立即进入 LOADING（PENDING→LOADING 为初始装载窗口）
   const tentativeId = ext.packageId ?? (mod && (mod as { manifest?: PackageManifest }).manifest?.id) ?? 'unknown'
   const fiber = createFiber(tentativeId)
   const fail = (err: Error): never => {
@@ -317,7 +316,6 @@ export function loadNodePackage(
       scope.dispose()
       return fail(e instanceof Error ? e : new Error(String(e)))
     }
-    // 4.5) manifest.types 与实际注册对账 —— 漏登记当场拦 (决议 #3, 用户 2026-09-25 拍板「当场拦住」)。
     // 只判「实际注册了但清单没写」这一个方向: 清单多写的名字对隐形表无害 (顶多多藏一条)，
     // 且部分包会在清单里登记本会话尚未走到的那一步。
     if (probe && before) {
@@ -398,8 +396,8 @@ export function canUnloadNode(
 
 // ─── nodes-60: inject 动态依赖解析 (对标 dsh fiber.inject) ───────────────────
 // 与 nodes-20「受保护卸载」互补，不是替代：
-//   - nodes-20 静态保护：被依赖时**拒绝**卸载（防误删共享依赖，需人工先卸依赖方）
-//   - nodes-60 动态级联：依赖消失 → 依赖方**自动卸载**；依赖恢复 → 依赖方**自动重载**
+// - nodes-20 静态保护：被依赖时**拒绝**卸载（防误删共享依赖，需人工先卸依赖方）
+// - nodes-60 动态级联：依赖消失 → 依赖方**自动卸载**；依赖恢复 → 依赖方**自动重载**
 // 两者共用同一 `{ id -> { scope, manifest, inject } }` 池，调用方按场景选用。
 
 /** nodes-60: 依赖匹配 —— 精确 id；或 'ns:name' 声明被 'ns' 桶命中（与 computeRefCounts 桶语义一致） */

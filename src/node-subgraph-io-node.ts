@@ -23,7 +23,7 @@ type PortRow = BlockPort
 
 /** 派生口注进来的改名函数（没注 = 这一屏不给改名入口） */
 type RenameFn = RenamePort | null | undefined
-/** 换序口（）。没注进来就**不给可拖的样子** —— 拖了没落点就是假控件（与改名入口同一条规矩） */
+/** 换序口。没注进来就**不给可拖的样子** —— 拖了没落点就是假控件（与改名入口同一条规矩） */
 type ReorderFn = ReorderPort | null | undefined
 
 interface BlockData {
@@ -35,7 +35,7 @@ interface BlockData {
   /** 这一块的宽度（同上；缺省时才按格数现算一次，用同一把 sgioBlockWidth） */
   width?: number
   rename?: RenameFn
-  /** 换序口（）：注不进来就不给"可拖"的样子，与 rename 同一条规矩 */
+  /** 换序口：注不进来就不给"可拖"的样子，与 rename 同一条规矩 */
   reorder?: ReorderFn
 }
 
@@ -288,7 +288,6 @@ export default defineComponent({
           width: `${width}px`,
         },
       }, [
-        // 头部：方向词 + 格数（2026-10-29 用户裁定「对齐空UI 的有头面板」）——
         // 无头悬空胶囊是实拍图1 那句「突兀」的主因：看不清这块是什么、属于谁。
         // 位置永远在**背对内容**的那一侧（连入块头在上、连出块头在下）：
         // 朝内容那一侧留给把手与滑块，头部不跟它们抢一行。
@@ -302,7 +301,6 @@ export default defineComponent({
         slider,
         ...slots,
         // 一块上一格都没有时，那颗空点旁边还得有一句「怎么让它不空」——
-        // 但它是**空态说明**，不是常驻提示，所以只在空的时候出现（旧版那两行长说明天天占位）。
         !ports.length ? h('span', { class: 'alpha-sgio__empty' }, emptyTitle) : null,
       ])
     }

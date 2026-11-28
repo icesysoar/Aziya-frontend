@@ -66,7 +66,6 @@ export default tseslint.config(
       '.tmp-*/**',
       // vite/vitest 的 timestamp 残留（.gitignore:19-21 已挡，形状同上）
       '*.timestamp-*.mjs',
-      // ── 2026-10-26 补：同一族漏的第二批，量出来比第一批还大 ──
       // 现读 `npx eslint .` 修语料前报 22343 条（16076 error / 6267 warning），其中 **15108 条（68%）出自产物**：
       // `.trash/`、`build/`、`dist-run*/`、`system-seed/` 这四格就吃掉 744 只文件，
       // 最重的单只是 `build/mock-server.js`（3551 条）。挡掉之后同一支命令报 **5909 条（418 error / 5491 warning，875 只文件）**，

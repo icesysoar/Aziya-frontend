@@ -4,8 +4,8 @@ import { fileURLToPath, URL } from 'node:url'
 import fs from 'node:fs'
 
 // 两个坐标（2026-11-05 起必须都在 server.fs.allow 里，原因见下方 server 段注释）：
-//   ROOT      = 本配置文件所在目录 = 工作目录形态（本机是 Downloads\openaziya，junction）
-//   REAL_ROOT = 它 realpath 之后的真身（本机 .aziya\openaziya）；无 junction 时两者相同
+// ROOT      = 本配置文件所在目录 = 工作目录形态（本机是 Downloads\openaziya，junction）
+// REAL_ROOT = 它 realpath 之后的真身（本机 .aziya\openaziya）；无 junction 时两者相同
 const ROOT = fileURLToPath(new URL('.', import.meta.url))
 const REAL_ROOT = ((): string => {
   try { return fs.realpathSync.native(ROOT) } catch { return ROOT }
@@ -24,7 +24,6 @@ export default defineConfig({
   // 关于页组件引用 __APP_COMMITS__ / __APP_COMMIT_SHA__ / __APP_BUILD_TIME__ (vite.config.ts
   // 构建时注入)。vitest 不走 vite.config.ts, 这里补同族 define, 否则挂载关于页即
   // ReferenceError。取值只服务测试断言 (about-updater.test.ts), 与真实构建解耦。
-  // ⚠ 出处（2026-10-18 核，防后人误当真值）：4194 = 2026-10-16 立项时的 HEAD 提交数快照，
   // **不是当前提交数**（同日复核真实 HEAD 已 4305）；它只喂「V0.N 格式 + 挂载不炸」的牙口，
   // 真实版本号永远由构建时 `git rev-list --count HEAD` 现读（vite.config.ts:12）。
   // 每次提交 +1 就会让这里的快照过期 —— 故意不跟：跟了就等于在测试里复刻 git 调用，
@@ -38,17 +37,16 @@ export default defineConfig({
     alias: {
       '@': fileURLToPath(new URL('.', import.meta.url)),
     },
-    // 2026-09-28：本仓开发盘常为网络映射盘（Z: → \\<host>\<share>）。Vite 默认对模块做 realpath
+    // 本仓开发盘常为网络映射盘（Z: → \\<host>\<share>）。Vite 默认对模块做 realpath
     // 解析，会把映射盘 cwd 还原成 UNC 真身，中文段还会被 GBK 污染 ⇒ ERR_MODULE_NOT_FOUND
     // （vite-node 兜不住）。当初因此设 true，理由附一句「本地盘 node_modules 无 symlink ⇒
-    // no-op」。**该前提自 2026-10-30 起失效**：node_modules 447 条全是指向 .aziya/handoff/
     // typecheck-env-20261030 的 junction。true 下 setupFiles 被 realpath 到真身坐标、测试链
     // 走 junction 坐标 ⇒ 同一 registry 模块双实例 ⇒ 录用注册表空（node 域「用例跑全、断言
     // 全红」就是这个形状）。改 false：两链统一走 junction 坐标。读数见本条提交说明
     // （实验件留在 .tmp/ctx-experiment/，未入库）。
     preserveSymlinks: false,
   },
-  // 2026-11-05 新增，治 jsdom 域（vitest 的 test 块没有 fs 选项，这条只能走 vite 层 server.fs）。
+  // 新增，治 jsdom 域（vitest 的 test 块没有 fs 选项，这条只能走 vite 层 server.fs）。
   // 机制：jsdom 环境 transformMode="web"（vitest 2.1.9 resolveConfig）⇒ loadAndTransform 走非
   // ssr 分支 ⇒ 先过 isFileServingAllowed；其默认 allow 只含 junction 根 + vitest/vite 的 dist
   // ⇒ 真身坐标被拦 ⇒ 根本不发起 readFile ⇒ code=null ⇒ 报「Does the file exist?」（文件确实在）。
@@ -84,10 +82,9 @@ export default defineConfig({
     // 落点随 从仓库根迁入 src/tests/：根目录只留配置，测试件住测试目录。
     coverage: {
       provider: 'v8',
-      // ⚠ 2026-11-01 补 `json-summary`：只有 `text-summary` 时，覆盖率这件事**量不到逐文件缺口**
-      //  （终端只给四个总数），于是「补测试」只能靠猜哪只文件没测到 —— 目标里的「单测覆盖」因此
-      //  长期停在口头。加这一档把每只文件的 % 落到 reportsDirectory 那份 JSON 里（同一目录、
-      //  gitignored，不改产品构建，也不改任何判据阈值：`all` 的范围与 include/exclude 一字未动）。
+      // （终端只给四个总数），于是「补测试」只能靠猜哪只文件没测到 —— 目标里的「单测覆盖」因此
+      // 长期停在口头。加这一档把每只文件的 % 落到 reportsDirectory 那份 JSON 里（同一目录、
+      // gitignored，不改产品构建，也不改任何判据阈值：`all` 的范围与 include/exclude 一字未动）。
       reporter: ['text-summary', 'json-summary'],
       reportsDirectory: '.tmp/cov',
       reportOnFailure: true,

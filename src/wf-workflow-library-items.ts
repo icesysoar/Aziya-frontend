@@ -1,5 +1,5 @@
 /**
- * workflow-library-items.ts — 工作流库条目的唯一映射口（）
+ * workflow-library-items.ts — 工作流库条目的唯一映射口
  *
  * 真相源 `GET /api/workflows/index` 的文档形状 { page, name, nodeCount, … } →
  * 面板消费的 { id, file, name, node_count, edge_count, saved_at }。画布加载菜单

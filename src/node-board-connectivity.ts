@@ -1,5 +1,4 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 /**
  * board-connectivity.ts — 板块「可渲染」判定（接口级，nodes-66 V2 收敛后的唯一残留）。
  * - connectedNodeIds：通过节点能力包数据端口接入的节点 id 集合。
@@ -9,7 +8,7 @@
 
 import { getNodeCapability } from './node-capability.ts';
 
-// nodes-31 V1b-2 接口级判定: handle id 约定 "type:端口名:端口类型" (取名段 = index 1)。
+// b-2 接口级判定: handle id 约定 "type:端口名:端口类型" (取名段 = index 1)。
 function handlePortName(handle) {
   if (!handle || typeof handle !== 'string') return '';
   const parts = handle.split(':');

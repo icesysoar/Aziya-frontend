@@ -23,7 +23,7 @@ import { serializeClipboardNodes, buildPastedNode, anchorPastedPositions } from 
 import { matchShortcut } from './node-canvas-keymap.ts';
 import { startNodeDrag, readNodeDragPayload, allowNodeDrop, startBlueprintDrag, readBlueprintDragPayload } from './node-canvas-drag.ts';
 import { isInterfaceNodeId } from './node-subgraph-interface.ts';
-// : 从库里**拖**一张蓝图到画布 = 摆一颗引用壳，与右键「添加到画布」同一个造壳口（blueprint-ref）。
+// 从库里**拖**一张蓝图到画布 = 摆一颗引用壳，与右键「添加到画布」同一个造壳口（blueprint-ref）。
 import { blueprintRefNode, findBlueprintDef } from './node-blueprint-ref.ts';
 import { loadBlueprintDefs } from './node-blueprint-manager.ts';
 
@@ -38,7 +38,7 @@ export function useDragAndKeys(deps: any) {
         createGroupFromSelection,
         onInterfaceDisconnect,
         flowViewport, flowInstance,
-        // : 落点换算与鼠标当前位置都由 CanvasPanel 注入（rect 与视口它手上才有，
+        // 落点换算与鼠标当前位置都由 CanvasPanel 注入（rect 与视口它手上才有，
         // 公式仍只有一份住 canvas-geometry.screenToFlow —— 这里不重算一遍）
         flowPointAt, pointerAnchor,
         // Tab 节点菜单（Houdini 式，2026-11-21 一期）：开启动作住 CanvasPanel（ref 与渲染在那边）
@@ -49,7 +49,7 @@ export function useDragAndKeys(deps: any) {
 
     // 拖拽创建节点 (W7.4: DnD 生命周期下沉 canvas-drag.ts)
     function onDragStart(event: any, nodeType: any, kind?: string) {
-        // : 库里那一栏拖出来的是**一张蓝图**（不是节点类型）—— 载荷必须分开写，
+        // 库里那一栏拖出来的是**一张蓝图**（不是节点类型）—— 载荷必须分开写，
         // 否则落点只能拿 def.id 去 createNodeInstance 查契约，查不到就退成一颗「未知: xxx」空壳。
         if (kind === 'blueprint') startBlueprintDrag(event, String(nodeType ?? ''));
         else startNodeDrag(event, nodeType);
@@ -219,7 +219,7 @@ export function useDragAndKeys(deps: any) {
     function deleteSelection(): number {
         const selected = nodes.value.filter((n: any) => n.selected);
         const selectedEdges = edges.value.filter((e: any) => e.selected);
-        // : 下钻视图里「连入 / 连出」两块是**派生件**（从容器接口段现算出来的），
+        // 下钻视图里「连入 / 连出」两块是**派生件**（从容器接口段现算出来的），
         // 删它们没有意义 —— 下次进去还在。该删的是它们连到内部那根线：拆线 = 撤销这一格
         // 的提升/落点，判据走 subgraph-interface 那一份，不在这里自己 filter 一遍。
         const ifaceEdges = typeof onInterfaceDisconnect === 'function'
@@ -270,7 +270,7 @@ export function useDragAndKeys(deps: any) {
         (window as any).__clipboardSize = getClipboard().length;
     }
 
-    // : 剪切（Ctrl+X）= 复制那一个写口 + 删除那一条路，两步都不新造判据。
+    // 剪切（Ctrl+X）= 复制那一个写口 + 删除那一条路，两步都不新造判据。
     // 用户的具体场景是「在蓝图内部想把它剪切到外面」：剪贴板住 CanvasPanel 的 module 级
     // _globalClipboard（跨图、跨下钻层都共享，见 1200 行那条注入），所以剪掉之后走面包屑
     // 退出这一层、再粘贴，那颗就落在外面 —— 此前没有这一步是因为**根本没有剪切这个动作**，
@@ -293,7 +293,7 @@ export function useDragAndKeys(deps: any) {
             setStatus('剪贴板为空', 'error');
             return;
         }
-        // : 锚点算在纯函数里（anchorPastedPositions），无锚点回 null ⇒ 退回级联，
+        // 锚点算在纯函数里（anchorPastedPositions），无锚点回 null ⇒ 退回级联，
         // 不去假装知道鼠标在哪。
         const spots = anchorPastedPositions(getClipboard(), anchor);
         // 取消当前选中, 选中新粘贴的节点
@@ -320,7 +320,7 @@ export function useDragAndKeys(deps: any) {
         logger.info('[CanvasPanel] 粘贴:', getClipboard().length, '个节点', anchor ? '落在鼠标处' : '(级联偏移)');
     }
 
-    // : Ctrl+V 与右键「粘贴」的落点 = 鼠标当前那一处（鼠标没在画布上动过时退回级联偏移）。
+    // Ctrl+V 与右键「粘贴」的落点 = 鼠标当前那一处（鼠标没在画布上动过时退回级联偏移）。
     // 为什么用 pointermove 记位置而不是 event 参数：键盘按下那一刻事件里没有坐标，只能提前记。
     // 为什么记的是 client 坐标而不是流坐标：记的时候每次 move 都要读 rect（一次布局查询），
     // 而粘贴是低频动作 —— 把 rect 的代价挪到粘贴那一次，鼠标划过画布时一次都不读。

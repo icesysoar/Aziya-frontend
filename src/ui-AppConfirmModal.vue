@@ -22,7 +22,6 @@ function accept(): void {
 
 function onKey(ev: KeyboardEvent): void {
   // ⚠ 必须先问开态（2026-11-21 Tab 菜单 E2E 实测根因）：这条监听**永远挂在 window 捕获阶段**，
-  // 旧版不管模态开没开，见 Esc 就 stopPropagation+preventDefault —— window 捕获比 document
   // 捕获更早，全应用的 Esc（Tab 菜单 / 右键菜单 / 任何输入框）都被它吞掉。
   if (!confirmIsOpen.value) return
   if (ev.key !== 'Escape') return

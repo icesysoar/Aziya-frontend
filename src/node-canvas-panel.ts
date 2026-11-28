@@ -419,7 +419,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         // A6/E4: 控制说明角标状态 (V/H/Q 切换)
         const showLinks = ref(true);       // V 连线显示
         const flippedH = ref(false);       // H 水平翻转
-        // : 这里曾有 `const muted = ref(false) // Q 静音` —— 它写的 data.muted 全仓没人读，
+        // 这里曾有 `const muted = ref(false) // Q 静音` —— 它写的 data.muted 全仓没人读，
         // 那枚开关跟着一起没了（快捷键现在走 onToggleBypass 那一个真写口，方向由 batchNext 给，
         // 不需要本地那一份"整批开还是整批关"的翻转状态：本地翻转就是「按两次看哪一边」那种病）。
 
@@ -482,7 +482,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         function onToggleBypassViaKey() {
             const selected = nodes.value.filter(n => n.selected);
             if (selected.length === 0) { setStatus('请先选中节点', 'error'); return; }
-            // : 这一枚此前写的是 `data.muted` —— 全仓没有任何人读它（引擎不读、存盘不收、画布不画），
+            // 这一枚此前写的是 `data.muted` —— 全仓没有任何人读它（引擎不读、存盘不收、画布不画），
             // 于是 m / q 按下去**什么都不会发生**，而快捷键面板上写着「静音 / 取消静音」：
             // 那就是 治过的那个假开关，从右键菜单赶走后又在快捷键里留了一份。
             // 现在它落进本应用真有的那一态（忽略 = 这一轮不执行、接线跨过）。
@@ -808,7 +808,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         // ⚠️ 必须投影：GraphNode 含 handleBounds/parent 等循环引用，直接塞进 store 会让 liveGraph 的 JSON clone 抛错并返回 null = 保存写出空图。
         //    data 保持**同引用**，这样属性栏写的 widgetValues 也一并跟上 (与位置同一类丢失)。
         function projectGraphForStore() {
-            // : 在子图里时，屏上那几颗**不是**这张图 —— 它们是某颗容器的内容段。
+            // 在子图里时，屏上那几颗**不是**这张图 —— 它们是某颗容器的内容段。
             //   直接把屏上的图写进 ui-store，会让「未保存的星」、tab 快照与「保存」三处都读到
             //   里面那几颗，用户按一次保存就把整页换成子图（一次双击 = 一次删页）。
             //   所以这里问一句「这张图现在该怎么存」：在子图里 ⇒ 先把这一屏写回那颗容器，
@@ -887,7 +887,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             // 不接这一对，就是用户实拍里那四块空框与「在里面移动、外面也跟着动」。
             readGroups: () => ui.groups,
             writeGroups: (list) => ui.setGroups(list),
-            // : 接口段换了一格 ⇒ 请 vue-flow 重测这几颗的把手坐标。
+            // 接口段换了一格 ⇒ 请 vue-flow 重测这几颗的把手坐标。
             // 库里那份缓存只在节点盒子尺寸变化时自己重算（ResizeObserver 那一条），
             // 而壳的宽是人定的、加一格不改盒子 —— 不喊这一声，线就停在旧坐标上（用户那句"连线错位"）。
             remeasure: (ids: string[]) => {
@@ -914,7 +914,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             }
             // nodes-14 V4: 实例型容器 type='容器' 用 BlueprintContainerNode 渲染 (不在 /object_info, 显式补)
             types['容器'] ||= getNodeComponent('容器');
-            // : 下钻视图里的两块接口同理 —— 它们不是能力包型，没有 def，不显式补就退成
+            // 下钻视图里的两块接口同理 —— 它们不是能力包型，没有 def，不显式补就退成
             // 「只有标签的一块壳」（未注册型在 vue-flow 里的表现，本仓为这一族付过几次学费）。
             types[SG_INPUT_NODE_TYPE] ||= getNodeComponent(SG_INPUT_NODE_TYPE);
             types[SG_OUTPUT_NODE_TYPE] ||= getNodeComponent(SG_OUTPUT_NODE_TYPE);
@@ -1202,7 +1202,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             markDirty,
             workspaces,
             activeWorkspaceId,
-            // : 「这张图现在该怎么存」的唯一判据在导航那一处 —— 保存 / 另存 / 导出三条路
+            // 「这张图现在该怎么存」的唯一判据在导航那一处 —— 保存 / 另存 / 导出三条路
             //   共用它，不在每个保存口各问一遍「现在是不是在子图里」（那会长出第二份判断，
             //   早晚一边记得一边忘）。
             storable: storableGraph,
@@ -1259,7 +1259,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         function onConnect(params) {
             // 本次拖拽已有合法落点：随后的 onConnectEnd 不得再合成「块身长一格」。
             _connHandled = true;
-            // : 下钻视图里连到「连入 / 连出」块 = 编辑容器接口段（参数提升 / 记内部落点）。
+            // 下钻视图里连到「连入 / 连出」块 = 编辑容器接口段（参数提升 / 记内部落点）。
             // 这条线**不进内容段**：它是接口段的派生形状，存两份就早晚打脸（重进时按接口段重算，
             // 用户看到的线与刚拖出来的那条可能不是同一根 —— 那时没人说得清谁是真的）。
             if (_subgraphStack.value.length && (isInterfaceNodeId(params?.source) || isInterfaceNodeId(params?.target))) {
@@ -1458,7 +1458,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onRenameWorkflow,
             onSave,
             onSaveAs,
-            // : 与保存/导出共读导航那一处的「这张图现在该怎么存」（不在这里重判一遍）
+            // 与保存/导出共读导航那一处的「这张图现在该怎么存」（不在这里重判一遍）
             storable: storableGraph,
         });
 
@@ -1525,11 +1525,11 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onToggleWireValues: () => ui.toggleWireValues(),
             autoLayout,
             createGroupFromSelection,
-            // : 下钻里删掉一条接口线 = 撤销那一格的提升/落点（判据在 subgraph-interface）
+            // 下钻里删掉一条接口线 = 撤销那一格的提升/落点（判据在 subgraph-interface）
             onInterfaceDisconnect,
             flowViewport,
             flowInstance,
-            // : 落点换算与鼠标当前位置（公式在 canvas-geometry，rect 与视口在这里取）
+            // 落点换算与鼠标当前位置（公式在 canvas-geometry，rect 与视口在这里取）
             flowPointAt,
             pointerAnchor,
             // Tab 节点菜单：开启动作住这里（ref 与渲染在本文件，分发见 keymap 'openTabMenu'）
@@ -1547,7 +1547,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         const {
             onConvertToSubgraph,
             onCreateInstanceContainer,
-            // : 蓝图引用的四个动作（解锁/写回定义/重载/解包）
+            // 蓝图引用的四个动作（解锁/写回定义/重载/解包）
             onUpdateBlueprint,
             onReloadFromBlueprint,
             onUnbundle,
@@ -1643,7 +1643,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             groups,
             byCategory,
             workflowList,
-            // : 「添加图」那块空框也走 store 那一个会归一的写口（旧写法自己拼形状、
+            // 「添加图」那块空框也走 store 那一个会归一的写口（旧写法自己拼形状、
             // 还自带一份色板 —— 塞进 computed 背后那个数组看着成了，其实绕开了 normalize）。
             addGroup: (g) => ui.addGroup(g),
             contextMenu,
@@ -1652,7 +1652,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onSetNodeColor,
             onResetNode,
             onDuplicateNodes,
-            // : 忽略/折叠走 useNodeOperations 那一个写口（产新数组引用 ⇒ 画布上那颗
+            // 忽略/折叠走 useNodeOperations 那一个写口（产新数组引用 ⇒ 画布上那颗
             // 「已忽略」的虚线与角标跟得上）；单独输出走与浮窗那颗 ▶ 同一个运行口。
             onToggleBypass,
             // Houdini 式冻结（2026-11-18）：快照从运行结果唯一真相源 ui.executionResults 取。
@@ -1666,7 +1666,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onRun,
             onConvertToSubgraph,
             onCreateInstanceContainer,
-            // : 引用节点右键那四件事的落点（判据在 useContextMenu 里问 isBlueprintRef 一处）
+            // 引用节点右键那四件事的落点（判据在 useContextMenu 里问 isBlueprintRef 一处）
             onUpdateBlueprint,
             onReloadFromBlueprint,
             onUnbundle,
@@ -1682,7 +1682,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             distributeHorizontally,
             autoLayout,
             pasteClipboard,
-            // : 右键菜单那三条入口与快捷键共用同一批实现（粘贴落在鼠标处、复制、剪切）
+            // 右键菜单那三条入口与快捷键共用同一批实现（粘贴落在鼠标处、复制、剪切）
             pasteAtPointer,
             copySelection,
             cutSelection,
@@ -1857,7 +1857,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         'data-render-mode': renderMode.value,
                         onDrop: onDrop,
                         onDragover: onDragOver,
-                        // : 记鼠标当前位置（Ctrl+V / 右键粘贴的落点）。写的是非响应式对象，
+                        // 记鼠标当前位置（Ctrl+V / 右键粘贴的落点）。写的是非响应式对象，
                         // 每次 move 只改三个字段，不触发任何重渲染。
                         onPointermove: rememberCanvasPointer,
                     }, [

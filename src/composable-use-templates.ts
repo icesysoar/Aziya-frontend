@@ -14,11 +14,11 @@ export function useTemplates(deps) {
   const { nodes, edges, flowInstance, setStatus } = deps;
 
         // ── K5: 节点模板与预设 ──
-        // : 自定义模板读写收口 template-store（原局部 loadCustomTemplates 每次现读 localStorage）
+        // 自定义模板读写收口 template-store（原局部 loadCustomTemplates 每次现读 localStorage）
         // 内置模板 + 自定义模板（响应式，水合/保存即时生效）
         const templates = computed(() => [...builtinTemplates, ...customTemplates.value]);
 
-        // ui-24 退改: 模板市场浮层 (.tpl-market) 由 NodeEditorShell 持有, 画布侧无法直接切换其显隐 ——
+        // 退改: 模板市场浮层 (.tpl-market) 由 NodeEditorShell 持有, 画布侧无法直接切换其显隐 ——
         // 走 window 事件桥请求打开 (与既有 alpha-workflow-action 桥同款: 跨组件不持有对方实例)。
         // 原实现误接 __canvasToggleLeftPanelByMode('market') → 打开的是「节点包市场」(装插件), 与套用模板无关。
         function dispatchOpenTemplateMarket() {

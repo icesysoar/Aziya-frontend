@@ -5,7 +5,7 @@
  * 在 onMounted 内调用一次; 所有跨区符号经 deps 惰性求值, 注册时机与语义与拆出前一致。
  */
 import { createNodeInstance } from './node-registry.ts';
-// : 「把蓝图摆到画布上」走的是引用，不是 createNodeInstance —— 引用节点没有 node.json 契约，
+// 「把蓝图摆到画布上」走的是引用，不是 createNodeInstance —— 引用节点没有 node.json 契约，
 // 走那条路只会拿到 fallback 组件（一颗说不出自己是什么的壳）。形状判据共读 blueprint-ref 那一份。
 import { blueprintRefNode, findBlueprintDef } from './node-blueprint-ref.ts';
 import { loadBlueprintDefs } from './node-blueprint-manager.ts';
@@ -37,7 +37,7 @@ export function registerCanvasDebugApi(d) {
                         logger.info('canvas-debug', '没找到这份蓝图:', String(idOrName));
                         return null;
                     }
-                    // : 造壳只有一处（blueprint-ref 的 blueprintRefNode）—— 库里右键这一条与
+                    // 造壳只有一处（blueprint-ref 的 blueprintRefNode）—— 库里右键这一条与
                     // 从库里**拖**出来那一条（useDragAndKeys.onDrop）必须交回同一份形状，
                     // 两处各拼 `type/data/position` 就是"同一件事两种形状"那一族。
                     const node = blueprintRefNode(def, { x, y });
@@ -50,7 +50,7 @@ export function registerCanvasDebugApi(d) {
                 window.__canvasSave = (...a) => d.onSave(...a);
                 window.__canvasLoad = (...a) => d.onLoad(...a);
 
-                // O2: 按模式 toggle (第二次点击同模式 → 收拢面板)
+                // 按模式 toggle (第二次点击同模式 → 收拢面板)
                 window.__canvasToggleLeftPanelByMode = (mode) => {
                     if (d.leftPanelMode.value === mode && d.showLeftPanel.value) {
                         d.showLeftPanel.value = false;  // 同模式已开 → 收拢
@@ -59,18 +59,18 @@ export function registerCanvasDebugApi(d) {
                         d.showLeftPanel.value = true;   // 切模式或打开
                     }
                 };
-                // ui-20: 顶栏「收起/展开左栏」全局开关 (供 App.vue 分派: 节点态控制画布左栏)
+                // 顶栏「收起/展开左栏」全局开关 (供 App.vue 分派: 节点态控制画布左栏)
                 window.__canvasToggleLeftPanel = () => { d.showLeftPanel.value = !d.showLeftPanel.value; };
                 // 节点包热装卸后重建节点定义 (NodePackagesPanel 装卸成功即调, 让节点库即时跟进)
                 window.__canvasReloadNodeDefs = async () => { await d.reloadNodeDefs(); };
-                // ui-20: 顶栏「收起/展开右栏」全局开关 (节点态 = 右侧属性面板)
+                // 顶栏「收起/展开右栏」全局开关 (节点态 = 右侧属性面板)
                 window.__canvasToggleRightPanel = () => { d.showRightPanel.value = !d.showRightPanel.value; };
                 // A3+D4: 暴露 QueueDrawer 开关给外部调用 (N11: 不再由"历史"项调用, 保留通用 API)
                 window.__canvasOpenQueueDrawer = (tab) => {
                     d.queueDrawerTab.value = tab || 'active';
                     d.queuePanelOpen.value = true;
                 };
-                // B3: 调试用 - 直接在屏幕坐标 (x, y) 触发画布右键菜单
+                // 调试用 - 直接在屏幕坐标 (x, y) 触发画布右键菜单
                 window.__canvasShowPaneMenu = (clientX, clientY) => {
                     d.onPaneContextMenu({ event: { preventDefault() {}, stopPropagation() {}, clientX, clientY } });
                 };
@@ -89,8 +89,8 @@ export function registerCanvasDebugApi(d) {
                     try { return d.flowViewport.value?.zoom || 1; }
                     catch(e) { return 1; }
                 };
-                // AA1.2: 设置弹窗开关钩子随本地实例删除（单例到 App.vue）；设置入口走 NodeEditorShell ⚙ → alpha-open-settings
-                // K2: MiniMap 显隐控制
+                // 设置弹窗开关钩子随本地实例删除（单例到 App.vue）；设置入口走 NodeEditorShell ⚙ → alpha-open-settings
+                // MiniMap 显隐控制
                 window.__canvasToggleMinimap = () => { d.minimapVisible.value = !d.minimapVisible.value; };
                 window.__canvasShowMinimap = () => { d.minimapVisible.value = true; };
                 window.__canvasHideMinimap = () => { d.minimapVisible.value = false; };

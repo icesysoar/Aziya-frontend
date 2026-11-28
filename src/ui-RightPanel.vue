@@ -51,12 +51,12 @@ import { useUiStore } from './ui-store.ts'
 // 右键「重命名」点的那一颗（改名那一格只住在本面板，见下面那个 watch）
 import { renameTarget, renameTick } from './dev-rename-request.ts'
 import { getNodeCapability } from './node-capability.ts'
-// ：参数行不再各写一份控件 —— 分派与控件本体都从注册表取（与画布同一张表）
+// 参数行不再各写一份控件 —— 分派与控件本体都从注册表取（与画布同一张表）
 import { controlOf, planWidgetControl, controlProps } from './core-registry.ts'
-// 2026-10-26 统一接管：属性栏里已连线的输入口也照画布口径禁用（同一份判据 useWiredInputs）
+// 统一接管：属性栏里已连线的输入口也照画布口径禁用（同一份判据 useWiredInputs）
 import { useWiredInputs } from '../node-packages/ui-composables/core/composable-use-wired-inputs.ts'
 // ⑤ 二级扇形（用户 2026-11-03 拍定的形状）。三件都取现成的唯一判据，面板一律不自己算：
-//   分组 = port-family-slots / handleId 拼法 = portHandleId / 每口几条线 = countPortEdges。
+// 分组 = port-family-slots / handleId 拼法 = portHandleId / 每口几条线 = countPortEdges。
 import PortBusPanel from './ui-PortBusPanel.vue'
 import type { SlotPort } from './node-port-family-slots.ts'
 import { familyColor, familyOf, handlePortNameOf, handlePortTypeOf, portHandleId } from './node-port-types.ts'
@@ -111,10 +111,9 @@ const emit = defineEmits<{
   (e: 'update-node-title', id: string, title: string): void
   (e: 'update-widget', id: string, key: string, val: unknown): void
   (e: 'update-node-style', id: string, style: Record<string, unknown>): void
-  // 2026-10-16 设置页两枚真写口: 颜色落 data.color（画布那颗读的就是它，node-registry:849），
+  // 设置页两枚真写口: 颜色落 data.color（画布那颗读的就是它，node-registry:849），
   // 忽略落 data.bypass（引擎 applyBypass 读的那一格）—— 都走宿主既有实现，不新开写路径。
   (e: 'update-node-color', id: string, color: string): void
-  // 双层颜色菜单第二排（2026-10-29 用户裁定）：节点**整体**色落 data.bgColor ——
   // 与画布浮窗那颗「节点」排同一写口（useNodeOperations.onSetNodeBgColor），不新开写路径。
   (e: 'update-node-bg', id: string, color: string | null): void
   (e: 'toggle-node-bypass', id: string, next: boolean): void
@@ -138,14 +137,14 @@ const headerType = computed(() => (props.panelMode === 'node' ? String(selectedS
 const headerIconKey = computed(() => (headerType.value
   ? resolveNodeIcon(headerType.value, resolveNodeTitle(selectedSingleNode.value as any))
   : null))
-// 2026-10-26 统一接管：属性栏这颗选中节点的已连线输入口（与画布/应用态同一条判据）
+// 统一接管：属性栏这颗选中节点的已连线输入口（与画布/应用态同一条判据）
 const { isWired } = useWiredInputs(() => String(selectedSingleNode.value?.id ?? ''))
 
 // 界面类板块节点 → 「参数」页顶部的节点内容（与画布同一个 NodeContent）。
 // 判据全部转发 node-content 的既有口径，本面板不自造第二套:
-//   · nodeHasBoard      —— 有能力包 usage.block（界面类）才谈得上"节点内容"
-//   · isParamBoardNode  —— 参数板族排除（它们的节点自己渲染参数+结果板，再嵌=双表单）
-//   · form:'compose'    —— 编排形态在画布渲染图元，不是界面
+// · nodeHasBoard      —— 有能力包 usage.block（界面类）才谈得上"节点内容"
+// · isParamBoardNode  —— 参数板族排除（它们的节点自己渲染参数+结果板，再嵌=双表单）
+// · form:'compose'    —— 编排形态在画布渲染图元，不是界面
 const previewNode = computed<RightNode | null>(() => {
   if (props.panelMode !== 'node') return null
   const n = selectedSingleNode.value
@@ -227,7 +226,7 @@ const tabs = computed(() => {
     if (hasSelection) list.push({ label: '参数', value: 'parameters' })
     else list.push({ label: '节点', value: 'nodes' })
     if (selectedSingleNode.value) list.push({ label: '信息', value: 'info' })
-    // 2026-10-16: 设置升级为真 tab（节点颜色 + 忽略）—— 与 ComfyUI 的 参数/信息/ 设置 三档同构
+    // 设置升级为真 tab（节点颜色 + 忽略）—— 与 ComfyUI 的 参数/信息/ 设置 三档同构
     if (selectedSingleNode.value) list.push({ label: '设置', value: 'settings' })
   } else {
     // board / app: 板块设置 + 信息
@@ -262,7 +261,6 @@ watch(() => selectedNodes.value.map((n) => n.id).join('|'), (sig) => {
 })
 
 // 状态条读数（与左栏同一节结构：头 / 正文 / 状态条）：选中说身份，没选中说颗数。
-// 旧版右栏没有状态条，两栏一个三段一个两段，壳的「同一副面板」就缺了一节。
 const panelFooter = computed(() => {
   if (props.panelMode === 'node') {
     const n = selectedSingleNode.value
@@ -308,7 +306,6 @@ function commitTitle() {
 function cancelTitle() { editingTitle.value = false }
 
 // 右键「重命名」点的是哪一颗 —— 输入框只有这一处（上面那格），所以那颗钮只负责"点名"：
-// 点名点到本面板当前这一颗时，直接进入改名态并把光标放进那一格（用户 2026-10-09 第 11 条）。
 watch(renameTick, async () => {
   const id = renameTarget.value
   if (!id || !selectedSingleNode.value || String(selectedSingleNode.value.id) !== id) return
@@ -375,7 +372,6 @@ function propsOfWidget(name: string, widget: any) {
 /** 设置页那枚「忽略此节点」也吃注册表里同一枚开关（原来手写的那颗滑块在本组件里没有样式） */
 const ToggleControl = controlOf('toggle')
 
-// ─── 参数页: 搜索 / 折叠分组 / 重置（2026-10-16 ComfyUI 化）──────────────
 const searchQuery = ref('')
 const collapsed = ref({ nodeview: false, params: false })
 
@@ -463,7 +459,6 @@ function toggleAllSections(): void {
   collapsed.value = { nodeview: next, params: next }
 }
 
-// ─── 设置页: 节点颜色 + 忽略（2026-10-16，两枚都走宿主既有写口）──────────
 const nodeColor = computed(() => String(selectedSingleNode.value?.data?.color || ''))
 const typeColor = computed(() => {
   try { return String(getNodeCapability(selectedSingleNode.value?.type)?.canvas?.color || '') } catch { return '' }
@@ -475,7 +470,6 @@ function pickColor(c: string): void {
 function resetColor(): void {
   if (selectedSingleNode.value) emit('update-node-color', selectedSingleNode.value.id, typeColor.value)
 }
-// 双层颜色菜单第二排（2026-10-29 用户裁定「另一排调整个节点的颜色」）：整体色 data.bgColor。
 // null = 清掉自定义色回默认皮肤；写口与画布浮窗那颗「节点」排同一处（onSetNodeBgColor）。
 const nodeBgColor = computed(() => String(selectedSingleNode.value?.data?.bgColor || ''))
 function pickBgColor(c: string): void {
@@ -485,7 +479,6 @@ function resetBgColor(): void {
   if (selectedSingleNode.value) emit('update-node-bg', selectedSingleNode.value.id, null)
 }
 
-// ─── 信息页: 子图概览（2026-10-29 用户裁定「补全右侧属性栏的信息」）───────────
 // 能不能进 = subgraphEnterDetail 一处判（画布双击/右键与这颗按钮问的是同一件事），
 // detail 直接复用它 —— 不另拼一份（两处各拼迟早一份带 blueprintId 一份不带）。
 const subgraphOverview = computed(() => {

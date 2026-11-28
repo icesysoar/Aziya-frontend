@@ -12,7 +12,6 @@
  */
 
 // aziya 空壳裁定: 蓝图模板市场内置模板清零 —— 纯壳不预置任何模板, 市场从零开始。
-// 原 openaziya 内置模板 (对话 App / LLM 对话三件套 / 数据流水线 / 自动化流程等) 已移除。
 
 /** 蓝图模板结构（nodes/edges 为 vueFlow 图结构, 见文件头注释） */
 export interface BuiltinTemplate {

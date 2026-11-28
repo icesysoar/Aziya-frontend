@@ -147,7 +147,7 @@ export function createActionLedger(store: LaunchActionsStore) {
       return n
     },
     /**
-     * 等待超时清扫（）：pending 且调用方判定「已过下界」的行 → `timed_out`（**终态**，不是失败）。
+     * 等待超时清扫：pending 且调用方判定「已过下界」的行 → `timed_out`（**终态**，不是失败）。
      * 下界从哪来、原因码写什么，都是**消费方的域知识**（聊天域 = payload.reviewDeadlineAt +
      * 'approval_timed_out'，wq 域不用这档），由参数注入 —— 通用件知道「审批」就是越界。
      * timed_out 不计 attempts（没人跑过它），不碰 failStreak/problem（那不是执行失败）。

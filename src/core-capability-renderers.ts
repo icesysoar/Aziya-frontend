@@ -11,7 +11,7 @@
  * ============================================================================
  */
 import type { Component } from 'vue'
-// N7.3: 未知 blockType 的 JSON 兜底渲染器 (白条占位根治)
+// 未知 blockType 的 JSON 兜底渲染器 (白条占位根治)
 import CapabilityJsonFallback from './ui-CapabilityJsonFallback.vue'
 /** 能力包 usage.block → 使用状态渲染器组件 (动态注册表) */
 const _renderers = new Map<string, Component>()

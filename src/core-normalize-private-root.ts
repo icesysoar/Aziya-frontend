@@ -1,5 +1,5 @@
 /**
- * normalize-private-root.ts —— 把隐私根**根上的散文件**收进对应文件夹（）。
+ * normalize-private-root.ts —— 把隐私根**根上的散文件**收进对应文件夹。
  * 与 migrate-user-home 那一支同型但方向不同：那支是「只补不搬」（怕洗掉用户改过的），
  * 这一支是**同一份文件换格子** ⇒ 真搬（rename）。三条边界：
  * ① 目标已存在 ⇒ 不覆盖，把根上那份挪进 `settings/backup/` 留档；② 一个文件都不删；

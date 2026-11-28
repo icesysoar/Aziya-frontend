@@ -23,9 +23,7 @@ import {
 import { registerWfTabsSource, touchWfTabs, getHydratedTabs, ensureTabForType } from './wf-tabs.ts'
 // 顶栏那枚 `*` 的真相源是**本文件的 `dirtyTypes`**（不是 CanvasPanel 那份本地 workspaces.isDirty）。
 // 应用态板块写参数走 `workflow-engine/node-param.ts` → `ui.nodes`，本文件那个基线 watch 看不见
-// `widgetValues` 换引用 ⇒ 板块改了参数而星不亮、也就没人提示去存盘（2026-10-10 实拍四条同根）。
 import { setNodeParamDirtySink } from './node-param.ts'
-// 开发态「未保存改动」的会话快照（2026-10-30）：纯逻辑与口径都在 lib/dev-wf-snapshot.ts，
 // 本文件只负责「什么时候写、什么时候读」。
 import {
   DEV_SNAPSHOT_KEY,
@@ -63,7 +61,7 @@ interface WfGraph {
  * 副窗（设置 / 日志 / 仓库）**不许写 wf-tabs**（2026-11-12 用户报「打开设置后工作流页签直接没了」）。
  * 根因：副窗是轻启动（main.ts 跳过 hydrateWfTabs）⇒ 这里 `initialTabs` 恒 null ⇒ 下面那行
  * 「首启无盘档立即上盘」会在副窗里把一份默认空白页签 PUT 到盘上，主窗再被跨窗轮询同步过去，
- * 用户的工作流页签就整份消失。判据与 main.ts/App.vue 同源（lib/boot-entry.ts 的 isLightBootEntry）。
+ * 用户的工作流页签就整份消失。判据与 main.ts/App.vue 同源（src/sys-boot-entry.ts 的 isLightBootEntry）。
  */
 const lightBootWf = typeof window !== 'undefined' && isLightBootEntry(window.location.hash)
 const initialTabs = getHydratedTabs()
@@ -115,7 +113,6 @@ try { localStorage.removeItem('alpha_vueflow_workflow') } catch { /* 隐私模�
 const dirtyTypes = ref<string[]>([])
 const cleanSig = new Map<string, string>()
 
-// ─── 开发态：未保存改动的会话快照（2026-10-30）──────────────────────────────
 // 为什么有这一格：改后端代码会让**渲染层整页 reload**（vite 对 .ts 没有 HMR 边界），而未保存的
 // 改动只住在本文件的内存闭包（`wfGraphs` + `dirtyTypes`）⇒ 刷新即丢 —— 用户原话「像重启」最疼的半。
 // 口径（用户 2026-10-30 选定，四条一条不许改）：**只在开发态**（判据 = `__ICESY_CONFIG__.dev`）；
@@ -237,7 +234,6 @@ function sigOf(g: WfGraph): string {
     return JSON.stringify({
       n: ((g.nodes || []) as any[]).map(nodeSig),
       e: ((g.edges || []) as any[]).map(edgeSig),
-      // `l: g.appLayout` 整格**移出**签名（2026-10-07 他点名的那一条）：应用模式那些瓦片的
       // 位置与大小就是「窗口挪动位置和调整大小」本身 ⇒ 不催保存。
       // 它照样会随任何一次真实保存上盘（saveToServer 一直带着 appLayout），
       // 少这一格只是不再为"你挪了个窗口"亮星 —— 不是不存。
@@ -445,7 +441,6 @@ function remoteToGraph(remote: any): WfGraph {
  *  脏 tab 续用内存快照 (未保存改动不丢, 星标警示)；干净 tab 每次重新拉盘。 */
 async function loadWfGraph(type: string) {
   window.__NODE_PAGE = type
-  // 2026-11-13 用户报「切换工作流很卡」：原先只有 dirty 才走内存，非 dirty 每次切都
   // 网络拉盘 + 反序列化 —— 但切走时 saveCurrentWf() 已经把内存那份存过盘，切回来拉到的
   // 就是同一份内容。内存有图就直接用（省一次往返；dirty 与否都一样），首次打开/内存没有
   // 的（别处建的工作流）仍走盘。多窗口同时开同一张图的场景不覆盖 —— 那是另一个量级的问题。

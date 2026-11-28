@@ -32,7 +32,7 @@ interface KeymapEntry {
 const KEYMAP: KeymapEntry[] = [
   // ── Ctrl/Cmd 组合（mod:'ctrl'）───────────────────────────────────────
   { mod: 'ctrl', key: 'c', action: 'copy', pd: true },
-  // : 剪切 —— 此前 KEYMAP 里根本没有 x，全仓也没有第二处入口（用户「剪切到外面就没办法操作」）。
+  // 剪切 —— 此前 KEYMAP 里根本没有 x，全仓也没有第二处入口（用户「剪切到外面就没办法操作」）。
   // 动作 = 复制 + 删掉选中，走的就是 Delete 那一条删除路（判据不留两份，见 useDragAndKeys.cutSelection）。
   { mod: 'ctrl', key: 'x', action: 'cut', pd: true },
   { mod: 'ctrl', key: 'v', action: 'paste', pd: true },
@@ -151,7 +151,7 @@ const ACTION_DESC: Record<string, string> = {
   openTabMenu: '打开节点搜索菜单（Tab，Houdini 式）',
   runToggle: '运行 / 停止切换',
   fitViewSingle: '缩放到选中节点',
-  // : 这一枚此前写着「静音 / 取消静音」而它写的 `data.muted` 全仓没人读 ⇒ 按下去什么都不会发生。
+  // 这一枚此前写着「静音 / 取消静音」而它写的 `data.muted` 全仓没人读 ⇒ 按下去什么都不会发生。
   // 现在它落进本应用真有的那一态（忽略 = 不执行、接线跨过），名字与话一起跟上。
   toggleBypass: '忽略 / 取消忽略（不执行，接线跨过）',
   toggleFlipH: '水平翻转',
@@ -200,7 +200,7 @@ const ACTION_GROUP: Record<string, string> = {
   run: 'run', runToggle: 'run', queueActive: 'run', queueFailed: 'run', queueClose: 'run',
   zoomIn: 'canvas', zoomOut: 'canvas', zoomReset: 'canvas', zoomResetSingle: 'canvas',
   fitView: 'canvas', fitViewSingle: 'canvas', clearCanvas: 'canvas', autoLayout: 'canvas',
-  // 忽略归「跑什么」那一组，不归「看」：它改的是这一轮执行不执行它，不是视图开关（）
+  // 忽略归「跑什么」那一组，不归「看」：它改的是这一轮执行不执行它，不是视图开关
   escape: 'view', toggleFlipH: 'view', flipV: 'view',
   toggleWireValues: 'view',
   toggleBypass: 'run',

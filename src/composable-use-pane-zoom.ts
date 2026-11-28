@@ -6,14 +6,12 @@
 export function usePaneZoom(deps) {
   const { appCanvasActive, flowViewport, flowVueFlowRef, flowInstance, setStatus } = deps;
 
-        // C4: 双击画布空白处放大 1.5× (对齐原版 ComfyUI)
         // 实现: 用 onPaneClick 检测 300ms 内同位置第二次点击 = 双击
         // 放大以鼠标位置为中心, 平滑 200ms 缓动; 达到 maxZoom (2.5) 时不再放大
         let _lastPaneClickTs = 0;
         let _lastPaneClickX = 0;
         let _lastPaneClickY = 0;
         function onPaneClick(event) {
-            // nodes-66 PM 四次驳回 (2026-09-19): 应用形态（使用中 + 编辑·应用）双击空白放大关闭
             if (appCanvasActive.value) return;
             const now = Date.now();
             const dx = Math.abs(event.clientX - _lastPaneClickX);

@@ -1,10 +1,6 @@
-// P4 巨文件拆分 (CanvasPanel) 第10刀 — 节点操作组
-// 原属 canvas-panel.ts setup 内 1721-1824 行区块，零行为变化搬运。
-//
 // 覆盖: VueFlow 双向绑定回写 (onUpdateNodes/onUpdateEdges)
-//     + RightSidePanel 回调 (标题/widget/外观/关闭)
-//     + NodeTitleBar 回调 (折叠/删除/复制/设色/BYPASS)
-//
+// + RightSidePanel 回调 (标题/widget/外观/关闭)
+// + NodeTitleBar 回调 (折叠/删除/复制/设色/BYPASS)
 // 依赖全部显式注入，不闭包 CanvasPanel 的其它 setup 状态。
 
 import { reactive } from 'vue';
@@ -14,7 +10,7 @@ import { nodeDataRev, bumpNodeDataRev } from './node-data-rev.ts';
 import { uniqueNodeTitle } from './node-title.ts';
 // 画布身份折：让位按**屏上念的那一串**算、id 保证不撞（判据本体在 lib/node-identity.ts）
 import { claimNewNode, takenCanvasNames } from './node-graph-identity.ts';
-// : 批量方向的那一份判据（浮窗菜单、右键菜单、组标题条那两颗钮也读这一份）
+// 批量方向的那一份判据（浮窗菜单、右键菜单、组标题条那两颗钮也读这一份）
 import { batchNext } from './core-batch-state.ts';
 
 export function useNodeOperations({
@@ -39,7 +35,7 @@ export function useNodeOperations({
     // 面板回写: 改 store 节点 data 后 bump 信号 —— vue-flow 对 node.data
     // 无深响应, 卡片渲染订阅信号才能感知「组件外」写入
     // (右栏「改了节点不动」根因; 信号定义见 node-data-rev.ts)。
-    // 2026-10-05 性能收口：按节点 bump（nodeDataRevMap）—— 写哪颗只有那颗卡片重 diff；
+    // 性能收口：按节点 bump（nodeDataRevMap）—— 写哪颗只有那颗卡片重 diff；
     // 全局 nodeDataRev 仍保留 bump（RightPanel 等面板级消费方读它，单组件成本可忽略）。
     function patchNodeData(nodeId: string, mutate: (data: any) => void) {
         const vf = getVF();
@@ -59,8 +55,8 @@ export function useNodeOperations({
     function onUpdateNodes(newNodes: any) {
         // 保留 data 引用 (widgetValues 等响应式对象不变)
         // 去重: VueFlow 每次回写新外层数组引用, 若不判等直接赋值,
-        //   :nodes/:edges → styledEdges/nodeTypes → :nodeTypes/:edges prop 新引用 → watch → 再回写 → 无限递归
-        //   (Maximum recursive updates)。仅当节点真变化才替换, 破 v-model 自反馈环。
+        // nodes/:edges → styledEdges/nodeTypes → :nodeTypes/:edges prop 新引用 → watch → 再回写 → 无限递归
+        // (Maximum recursive updates)。仅当节点真变化才替换, 破 v-model 自反馈环。
         if (newNodes === nodes.value) return;
         if (nodes.value.length === newNodes.length && nodes.value.every((n: any, i: number) => n === newNodes[i])) return;
         nodes.value = newNodes;
@@ -90,7 +86,7 @@ export function useNodeOperations({
         });
     }
 
-    // Z6.1/Z6.2: 更新节点外观 (node.data.style)
+    // 1/Z6.2: 更新节点外观 (node.data.style)
     function onUpdateNodeStyle(nodeId: string, stylePatch: any) {
         patchNodeData(nodeId, (d) => {
             d.style = { ...(d.style || {}), ...stylePatch };
@@ -112,7 +108,7 @@ export function useNodeOperations({
 
     // NodeTitleBar 回调: 复制节点
     function onDuplicateNodes(nodeIds: string[]) {
-        // 2026-10-05 修正（克隆件永远堆在画布左上角）：这里读的是 `src.position[0]/[1]`，
+        // 修正（克隆件永远堆在画布左上角）：这里读的是 `src.position[0]/[1]`，
         // 而全仓库节点的 position 是 **{x, y}**（createNodeInstance / alignSelection /
         // NodeTitleBar 包围盒都是这个形状）⇒ 两个下标恒为 undefined ⇒ `|| 0` ⇒ 每一份克隆
         // 都落在 (30,30)。界面上读出来就是「Ctrl+D 之后节点凭空出现在左上角，还一个个叠着」。
@@ -154,7 +150,7 @@ export function useNodeOperations({
         }
     }
 
-    // S4: 设置节点自定义颜色 (必须返回新数组触发 vue-flow 重渲染)。
+    // 设置节点自定义颜色 (必须返回新数组触发 vue-flow 重渲染)。
     // color 传 null = 清掉自定义色（双层拾色板那颗「恢复默认」格），回到类型默认色。
     function onSetNodeColor(nodeId: string, color: string | null) {
         nodes.value = nodes.value.map((n: any) => {
@@ -167,7 +163,6 @@ export function useNodeOperations({
         logger.info('[CanvasPanel] 节点颜色设置:', nodeId, color);
     }
 
-    // 双层颜色菜单第二排（2026-10-29 用户裁定）：节点**整体**色 data.bgColor。
     // 与第一排（图标/端口点色）分开落：普通节点卡片与蓝图外壳各有一处 CSS 消费 --node-bg。
     // null = 清掉，回到默认皮肤；同样必须新数组引用触发 vue-flow 重渲染（与上面同一口径）。
     function onSetNodeBgColor(nodeId: string, color: string | null) {
@@ -181,7 +176,7 @@ export function useNodeOperations({
         logger.info('[CanvasPanel] 节点整体色设置:', nodeId, color);
     }
 
-    // S4: 切换 BYPASS 模式 (忽略节点)。接受单个 id 或一批 id（框选后整批操作），
+    // 切换 BYPASS 模式 (忽略节点)。接受单个 id 或一批 id（框选后整批操作），
     // 与折叠那一颗同一口径：调用方给了显式目标值就照它刷，这里不再各自判方向。
     // 引擎侧读的是 node.data.bypass（applyBypass），所以这一格**必须**是新数组引用 ——
     // vue-flow 按数组引用重渲染，就地改 data 会让画布上的「已忽略」变灰状态不刷新。
@@ -190,7 +185,6 @@ export function useNodeOperations({
         if (ids.size === 0) return false;
         // 改判这条的**内容**（要防的事一字未松，还是「不许有第二份方向判据」）：
         // 旧默认是逐颗各自取反 —— 单颗等价，但快捷键那条路不走菜单，混合选区按一次就刷成
-        // 「2 开 1 关」（在菜单里治掉的正是这个形状，当时快捷键那条没经过菜单所以没被治到）。
         // 现在默认由叶子那份 batchNext 给：单颗的行为一字不变，混合选区整批「把这件事做完」。
         const next = state === undefined
             ? batchNext(nodes.value.filter((n: any) => ids.has(n.id)), 'bypass')
@@ -203,7 +197,6 @@ export function useNodeOperations({
         return next;
     }
 
-    // Houdini 式冻结（2026-11-18 用户需求）：把上一轮结果**定在节点上**。
     // snapshot 由调用方从 ui.executionResults 取这颗的上一轮结果（plain object）；
     // data.frozenResults 存进工作流 JSON ⇒ 文件变大，与 Houdini 冻结同原理。
     // 新数组引用口径与 onToggleBypass 一致（vue-flow 才重渲染）。
@@ -229,11 +222,10 @@ export function useNodeOperations({
         return true;
     }
 
-    // Houdini 式旗标槽点击（2026-11-18 用户「四个边的按钮都能按功能去点击」）：
     // 牌上四块斜切槽（bypass/lock/template/display）各自可点，点一下翻对应状态。
     // 与 onToggleBypass 同一口径（新数组引用 ⇒ vue-flow 重渲染），同一份判据不另立。
     // ⚠ display 槽在本仓是**运行态**（正在跑/已完成/出错），不是用户可翻的状态 ——
-    //   它由 execution-status 驱动，翻它会与引擎抢同一格 ⇒ 那一槽不给用户点。
+    // 它由 execution-status 驱动，翻它会与引擎抢同一格 ⇒ 那一槽不给用户点。
     function onToggleNodeFlag(nodeId: string, flag: 'bypass' | 'locked' | 'muted'): boolean {
         const target = nodes.value.find((n: any) => n.id === nodeId);
         if (!target) return false;

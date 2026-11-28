@@ -164,7 +164,6 @@ export function resolveNodeIcon(type: string, title: string): string {
   // 判据本体在 node-icon-key.ts（一片叶子，界面层与引擎层共读）。这里只补两份宿主才知道的
   // 输入：注册表/能力包那一份 def.icon，以及「这一颗是不是蓝图壳」。
   // ⚠ 从前这里最后按 `title || type` 推断 —— 显示名是用户随便起的，改名就该换身份图标，
-  //   于是同一颗节点在画布念一枚、在页签念另一枚（用户 2026-11-02 点的正是这件事）。
   let defIcon: string | null = null
   try { defIcon = (getNodeDef(String(type || '')) as any)?.icon || null } catch (e) {
     logger.warn('node-content', '读节点定义图标异常，走名字推断:', type, e)
@@ -202,7 +201,7 @@ export function resolveNodeColor(node: NodeContentNode | null | undefined, fallb
 export function buildNodeBlock(node: NodeContentNode | null | undefined): NodeBlockPayload {
   const id = String(node?.id || '')
   const d = (node?.data || {}) as Record<string, any>
-  // nodes-66: 兜底合并 capability.data.defaults (与 page-renderer.mergeWidgetDefaults
+  // 兜底合并 capability.data.defaults (与 page-renderer.mergeWidgetDefaults
   // 同语义) —— 历史/种子节点 widgetValues={} 时配置型板块 (如右栏开关) 永远空渲染
   let defaults: Record<string, any> = {}
   try {
@@ -249,7 +248,7 @@ export function setNodeContentHost(host: NodeContentHost): void {
   Object.assign(_host, host)
 }
 
-// : 子图外壳要把「接管出来的参数」渲染成与内部**同一个控件**（下拉还是那份选项）。
+// 子图外壳要把「接管出来的参数」渲染成与内部**同一个控件**（下拉还是那份选项）。
 // 判据不另立一份：就是这条表单本来用的那个 def 读法（host 注入的定义表优先、能力包兜底），
 // 经 widget-spec 这片叶子注出去 —— 外壳直接 import 本文件会接成循环（实测半夜崩在
 // markRaw / setNodeContentHost 上，见 widget-spec 头注）。
@@ -303,7 +302,7 @@ function renderWidgetFields(node: NodeContentNode): VNode[] {
   const def = getNodeDef(String(node.type || ''))
   const nodeColor = resolveNodeColor(node, '#2D9089')
   const inputs = widgetInputsOf(def)
-  // 2026-10-26 统一接管（用户令「连上了就是已接线，所有节点统一」）：配置表单的连线判据走
+  // 统一接管（用户令「连上了就是已接线，所有节点统一」）：配置表单的连线判据走
   // 宿主注入的真实现（node-registry 注入 countPortEdges 读共享边表），不再硬编码「没连」。
   const connOf = (name: string): boolean => {
     try {
@@ -471,7 +470,6 @@ export const NodeContent = defineComponent({
     }
 
     return () => {
-      // 外部 (右栏面板等) 改 data 后强制重渲染。2026-10-05 性能收口：读**本节点自己的**
       // 修订号（nodeDataRevMap，按键粒度追踪）—— 全局 ref 会让任何一颗节点的写入触发
       // 全部 NodeContent 重渲染（节点多时卡的主放大器之一）。全局 ref 仍是面板级消费方在用。
       void nodeDataRevMap.get(String(props.node?.id || ''))

@@ -68,7 +68,6 @@ function packageWorkflowToDoc(slug: string, wf: Record<string, any>, pkgsDir: st
     // 系统默认旗标：删除闸门与工作流库的「不可删」展示都读这一格
     systemDefault: true,
     package: slug,
-    // 出厂默认版式（用户 2026-11-20 裁定）：包内 workflow.json 若带 appLayout /
     // stashed / uiState，播种时一并落下 —— 「恢复出厂设置」恢复到的就是包里存的
     // 这一版；包没带（旧包）⇒ null，走应用态默认构造。
     appLayout: wf.appLayout ?? null,

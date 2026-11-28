@@ -33,7 +33,7 @@ export const useWorkflowVersionsStore = defineStore('workflowVersions', () => {
         localStorage.setItem(VERSIONS_KEY, JSON.stringify(versions.value))
       }
     } catch { /* 忽略持久化失败 */ }
-    // ：localStorage 降离线兜底镜像，盘上（data/workflow-versions.json）为准 → 整表上盘
+    // localStorage 降离线兜底镜像，盘上（data/workflow-versions.json）为准 → 整表上盘
     void pushVersions(versions.value)
   }
 

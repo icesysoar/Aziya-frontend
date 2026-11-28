@@ -29,7 +29,7 @@ import './core-app-dock-theme.css'
 import { useVueFlow } from '@vue-flow/core'
 import { useUiStore } from './ui-store.ts'
 import { zoneAreaOfType, layoutOf } from './node-capability.ts'
-// ui-60: 纵栈「声明最小高」地板（纯函数，独立可测；病因与算法见该文件头注）
+// 纵栈「声明最小高」地板（纯函数，独立可测；病因与算法见该文件头注）
 import { distributeStackHeights, toRatios, STACK_GROUP_MIN_PX } from './core-stack-min-height.ts'
 // F-03：侧栏最小可用宽是纯函数（可单测），组件只把栏归属喂进去
 import { enforceSideMinWidths } from './ui-side-min-width.ts'
@@ -45,7 +45,6 @@ import {
 import { nodeBlockType, resolveNodeTitle, resolveNodeIcon } from './node-content.ts'
 import { logger } from './core-logger.ts'
 // F-P0-01: 「后端没连上」必须自己说出来 —— 探针与文案的唯一落点见该文件头注。
-// 2026-11-09 用户裁定「撤掉横幅，只写日志」：运行态不再常驻断连横幅，断连/恢复改写统一日志
 // （顶部「日志」窗可见；先例 W1-③ use-run-readiness.ts 结论只进日志）。
 import { backendBase, probeBackend } from './sys-backend-health.ts'
 // 断线文案的唯一源（冷启动列表与断连日志行共用，复验 2026-11-08）
@@ -54,7 +53,6 @@ import { backendOfflineSentence } from './sys-backend-offline.ts'
 import { logNotice } from './core-execution-status.ts'
 import DockNodePanel from './ui-DockNodePanel.vue'
 // 全壳规范「图标常驻 + 未激活只剩图标」的第三处落点：应用态每块板块顶上那枚页签
-// （此前只有文字，而编排态画布上那颗节点的头是图标 —— 同一颗节点两副面孔）。见 dock-node-tab.ts 头注
 import DockNodeTab from './ui-dock-node-tab.ts'
 import RailPanel from './ui-RailPanel.vue'
 import StashDock from './ui-StashDock.vue'
@@ -103,7 +101,6 @@ function labelSashes(): void {
   if (!root) return
   for (const el of root.querySelectorAll<HTMLElement>('.dv-sash')) {
     // 只看**直接装着它**的 split-view：dockview 的 split 会套娃，`closest('.dv-horizontal')`
-    // 会一路走到外层的水平分栏去 —— 横向的那根 sash 就会被误标成「调宽」（2026-10-27 实测）。
     const split = el.parentElement?.parentElement
     const vertical = !!split?.classList.contains('dv-horizontal')
     const text = vertical ? '拖动调整左右宽度' : '拖动调整上下高度'
@@ -503,7 +500,6 @@ function hostViewport(): { width: number; height: number } {
   return size
 }
 
-// ── 布局快照（编辑抽屉「保存/还原」; 2026-10-26 用户需求） ────────────────────
 // 快照住 ui-state 白名单键（盘上真相源 .aziya/settings/ui-state.json, LS 只是离线兜底
 // —— CLAUDE.md §2.4）, 单槽覆盖式。dock 树里面板 id = 节点 id, 跨工作流还原时暂存
 // 名单按当前图过滤、树里多出的面板由 reconcile 摘除 —— 不会把别图节点塞进本图。
@@ -576,8 +572,6 @@ async function checkBackend() {
     return
   }
   backendFailures += 1
-  // 复验 F-P0-01（2026-11-07）：第一次心跳失败先挂 suspect 再快速复探一次：真断了 ~2 秒内落到
-  // offline，只是抖一下就自己回 online，不用等下一个轮次。（2026-11-09 起 suspect 不再上屏）
   backendState.value = 'suspect'
   backendKind.value = r.kind
   backendDetail.value = r.detail
@@ -601,7 +595,6 @@ async function checkBackend() {
 function scheduleBackendProbe() {
   if (backendTimer != null) window.clearTimeout(backendTimer)
   // 在线 5s（健康端点很轻，复验要求断线别让人干等半分钟）；疑似/离线 4s。
-  // （2026-11-09 起无手动重试入口 —— 横幅随裁定撤除，恢复靠这条轮询与断网/回前台事件驱动）
   const delay = backendState.value === 'online' ? 5000 : 4000
   backendTimer = window.setTimeout(() => { backendTimer = null; void checkBackend() }, delay)
 }
@@ -646,7 +639,6 @@ onMounted(async () => {
   // 复验 F-P0-01：断网 / 切回前台这两件事浏览器自己知道，别等下一条 10s 轮次
   window.addEventListener('offline', probeNow)
   document.addEventListener('visibilitychange', onVisibilityProbe)
-  // F-03（复验 2026-11-08）：运行中拖窗口变窄 → 侧栏抬回 220（同一套纯函数，当前快照为输入）
   window.addEventListener('resize', onViewportResize)
   // 群聊 × 聊天融合: 左栏选定会话/群频道 → 承载面 tab 切到前台 (见 activateNodePanel)
   window.addEventListener('openaziya:dock-activate-node', onDockActivateRequest)
@@ -694,7 +686,7 @@ const basePanel = (p: Participant) => ({
   component: 'node-panel',
   title: p.title,
   params: { nodeId: p.id },
-  // ui-60: 钉底栏（输入栏）向 dockview 立一条「不许拖到内容自然高以下」的下限。
+  // 钉底栏（输入栏）向 dockview 立一条「不许拖到内容自然高以下」的下限。
   // 病因是实测量出来的：面板能被拖/被反序列化成 62px，而输入栏内容需要 ~136px，
   // `.dock-node-panel{overflow:hidden}` 于是把整条工具行（＋ / 权限 / 模型 / 上下文 / **发送**）
   // 裁到不可点 —— 用户看到的就是「输入栏里的功能被遮挡没法使用」。
@@ -721,12 +713,10 @@ function onDockActivateRequest(e: Event) {
   activateNodePanel(String((e as CustomEvent).detail?.nodeId || ''))
 }
 
-// ── 空栏位占位栏（用户七报 2026-09-21）────────────────────────────────────────
 // 「整页纯白 + 拖入全变中栏」的根治: 空栏用**真实 dockview 面板**（RailPanel）占住
 // 左/中/右列位 —— 拖入某栏的板块替换该栏占位（列宽即栏范围）, 空栏保持虚线提示可见。
 // 边界口径: 占位**不进持久化**（schedulePersist 先 stripRailsFromJson, appLayout 永不含占位）;
-// ⚠️ applyCollapse 的**静息快照是瞬态内存**、例外地含占位（2026-10-28: 剥占位会破坏分支尺寸和,
-//    展开被 dockview 归一化 + ensureRails 注入两轮重排 ⇒ 收起再展开列宽跳变）—— 两口径不同, 别混。
+// 展开被 dockview 归一化 + ensureRails 注入两轮重排 ⇒ 收起再展开列宽跳变）—— 两口径不同, 别混。
 // **参与栏归属投票**（railZoneByPanel 把占位 id 记为对应 zone,
 // 顶栏钮对占位栏整列摘挂与真板块同机件）; 误关自愈（onDidRemovePanel 见占位被关 → ensureRails）。
 type RailZone = 'left' | 'center' | 'right'
@@ -856,7 +846,7 @@ function injectRailsIntoJson(json: any, missing: RailZone[]): boolean {
   json.panels = json.panels || {}
   json.grid = json.grid || {}
   // ⚠️ 空树后 dockview 根分支方向回落 VERTICAL（Gridview.clear/重建默认值, core:982 实测）
-  //   → 三占位叶会竖排。本应用根层恒为三**列**（水平分裂）, 强制 HORIZONTAL。
+  // → 三占位叶会竖排。本应用根层恒为三**列**（水平分裂）, 强制 HORIZONTAL。
   json.grid.orientation = 'HORIZONTAL'
   let root = json.grid?.root
   if (!root || root.type !== 'branch' || !Array.isArray(root.data)) {
@@ -869,8 +859,8 @@ function injectRailsIntoJson(json: any, missing: RailZone[]): boolean {
     const rid = railPanelId(z)
     if (!json.panels[rid]) {
       // ⚠️ 序列化契约（dockview 8 DefaultDockviewDeserialzier.fromJSON 实测）: 组件名读
-      //   `view.content.id` 或 legacy `contentComponent`——写 `component`/`rendererName`
-      //   会被忽略成 'unknown' → "Failed to find Vue Component 'unknown'" 整树回滚。
+      // `view.content.id` 或 legacy `contentComponent`——写 `component`/`rendererName`
+      // 会被忽略成 'unknown' → "Failed to find Vue Component 'unknown'" 整树回滚。
       json.panels[rid] = {
         id: rid, content: {}, title: '', params: { zone: z },
         contentComponent: 'rail-panel',
@@ -1210,7 +1200,7 @@ function applyDefaultProportions() {
     root.data.forEach((child: any) => {
       if (child?.type === 'branch' && Array.isArray(child.data) && child.data.length > 1) {
         const hs = child.data.map(groupH) as number[]
-        // ui-60 修复: 纯比例分配会让「声明高本来就小」的钉底栏（输入栏 150）被同栈的对话栏
+        // 修复: 纯比例分配会让「声明高本来就小」的钉底栏（输入栏 150）被同栈的对话栏
         // 按比例吃掉 —— 实测分到 100px（面板净高 62）而它内容自然高 ≈136 ⇒ overflow:hidden
         // 把整条工具行连同**发送钮**一起裁掉。地板按能力包声明高给（非比例、非画布几何）。
         const fl = child.data.map((c: any) => stackFloorOf(c, zoneOfPanel))
@@ -1244,15 +1234,15 @@ function reconcile() {
   // 被收起的栏是**有意摘除**的，不是失效：不认这条就会在任意一次补挂时把整栏复活
   // （实测：收起左栏后再拖一块进中栏，左栏的 Agent 对话 当场回到 @0）。
   // ⚠️ 只认**静息快照的切面**，不能现算几何：收起后剩余列整体平移（实测中栏贴到 x=0），
-  //    按几何会把「刚拖回来的板块」「静息树里根本没有的板块」判成收起侧 → 补挂当场被吞。
+  // 按几何会把「刚拖回来的板块」「静息树里根本没有的板块」判成收起侧 → 补挂当场被吞。
   const hiddenByCollapse = (pid: string) => {
     const z = restSnap?.slices.get(pid)
     if (!z) return false
     return (z === 'left' && ui.appZonesCollapsed.left) || (z === 'right' && ui.appZonesCollapsed.right)
   }
   // ⚠️ 带着**新鲜落点意图**的板块绝不能被这道过滤掉：它刚被用户放到某个可见栏上，
-  //    只是自身的栏归属记录还指向被收起的那一栏 —— 一并过滤就把它吞了
-  //    （实测：收起左栏后把「会话列表」拖进中栏，它从暂存区消失且画面毫无变化）。
+  // 只是自身的栏归属记录还指向被收起的那一栏 —— 一并过滤就把它吞了
+  // （实测：收起左栏后把「会话列表」拖进中栏，它从暂存区消失且画面毫无变化）。
   const visible = participants.value.filter((p) => !hiddenByCollapse(panelId(p.id)) || pendingPlace.has(p.id))
   const valid = new Set(visible.map((p) => panelId(p.id)))
   if (valid.size || api.panels.some((p) => !isRailId(p.id))) {
@@ -1274,9 +1264,9 @@ function mountParticipant(part: Participant) {
   if (!api) return
   const pid = panelId(part.id)
   // ⚠️ 无显式落点时必须回落到「这个板块自己的栏归属」，否则 railZ=null → 走无 position 的
-  //    addPanel → dockview 把它放成根组（最左列），中栏占位原地不动。
-  //    实测：重置到暂存区后拖一块进中栏，落点算的是 center，板块却落在最左列 ——
-  //    因为空 dock 分支走 buildInitial，压根没消费落点意图（用户两轮报的同一条）。
+  // addPanel → dockview 把它放成根组（最左列），中栏占位原地不动。
+  // 实测：重置到暂存区后拖一块进中栏，落点算的是 center，板块却落在最左列 ——
+  // 因为空 dock 分支走 buildInitial，压根没消费落点意图（用户两轮报的同一条）。
   const want = pendingPlace.get(part.id) ?? part.zone
   pendingPlace.delete(part.id)
   // 记住这次落栏意图：占位牌被替掉后，它是「这一栏是谁」的唯一凭据（见 placedIntent 注释）
@@ -1458,9 +1448,9 @@ function syncLayout() {
     const realCount = api.panels.reduce((a: number, p) => a + (isRailId(p.id) ? 0 : 1), 0)
     if (!realCount) {
       // ⚠️ 有落点意图时**绝不回灌快照**：从暂存区拖出时 dock 里往往只剩占位（realCount=0），
-      //    旧实现在这里 tryRestore() 把盘上旧布局整树灌回来 —— 刚算好的落点被覆盖，
-      //    板块落在旧快照的位置（实测：拖进中栏却出现在最左列，宽度 726/117/146 就是旧树的）。
-      //    这也正是「收起再展开后一片混乱」的同一条路径。
+      // 旧实现在这里 tryRestore() 把盘上旧布局整树灌回来 —— 刚算好的落点被覆盖，
+      // 板块落在旧快照的位置（实测：拖进中栏却出现在最左列，宽度 726/117/146 就是旧树的）。
+      // 这也正是「收起再展开后一片混乱」的同一条路径。
       if (!pendingPlace.size && tryRestore()) { collapsedEmptyIds = null; reconcile(); syncTitles(); ensureRails(); enforceStackFloors(); refreshViewportReflowSignature(); return }
       if (!participants.value.length) { ensureRails(); return }
       // 收起态且真空 dock 是「摘空时的正确空态」（参与者 ⊆ 摘空签名）→ 不得走
@@ -1484,7 +1474,7 @@ function syncLayout() {
       // 收起态下 dock 从空重建（五报 E5 形态: 重置后胶囊拖回）→ 刚挂板块**保持可见**
       // （拖放意图优先, 钮的语义由下一次收起/展开兑现）。
       // ⚠️ 不得回退到 ui.appLayout 重灌: 重置后拖回的孤板会被旧全量布局(含已入胶囊板块)
-      //   复活。appZonesCollapsed 会话级不持久化 → 真首建必为展开态, 此分支不承担挂载时重摘职责。
+      // 复活。appZonesCollapsed 会话级不持久化 → 真首建必为展开态, 此分支不承担挂载时重摘职责。
       ensureRails()
       return
     }
@@ -1535,7 +1525,7 @@ function onReady(event: DockviewReadyEvent) {
     apiRef.value = event.api as unknown as DockApiLike
     // 真机探针钩子（同 window.__canvasToggleLeftPanel 口径）: 真机复现「真单组拖并」形态用
     // ⚠️ 树手术必须走 treeOp 门（七报）: 探针直调 fromJSON 会触发 onDidRemovePanel,
-    //    被 X=收进暂存区 语义误读 → 全部板块瞬间进胶囊（E1 空现场假红根因）。
+    // 被 X=收进暂存区 语义误读 → 全部板块瞬间进胶囊（E1 空现场假红根因）。
     ;(window as any).__appDockApi = {
       get panels() { return apiRef.value?.panels || [] },
       activateNode: (id: string) => activateNodePanel(String(id || '')),

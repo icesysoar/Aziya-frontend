@@ -1,5 +1,4 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 /**
  * flow/converter.ts — LiteGraph 工作流 ↔ vue-flow 转换器。
  * - litegraphToVueFlow(workflow, nodeDefs) 读入；vueFlowToLiteGraph(nodes, edges) 存盘。
@@ -89,7 +88,7 @@ export function litegraphToVueFlow(workflow, nodeDefs, bpLibrary: Record<string,
   // 不能照抄 ComfyUI 那一套 `{title, bounding:[x,y,w,h]}`：画布的组层、组标题那对钮、
   // 复刻族「组开关」那块板全都按我们的键读 —— 照抄的结果是**导入后一个组都不显示**，
   // 而那四枚组开关正好是靠组名筛的（properties.matchTitle），组没了它们就没了可管的东西。
-  // 2026-10-10 拿参照物那张 29 颗的整合图实测确认过这一条。
+  // 拿参照物那张 29 颗的整合图实测确认过这一条。
   const groups = Array.isArray(workflow.groups) ? workflow.groups.map(g => {
     const b = Array.isArray(g.bounding) ? g.bounding : [0, 0, 0, 0];
     return {
@@ -131,17 +130,16 @@ function convertNode(lgNode, lookupDef, bpIndex, importFamily = 'qwen21r', bpLib
 
   const nodeId = String(lgNode.id);
   const rawTypeEarly = lgNode.type || '未知';
-  // ★ 纯注释件直接不导入（2026-10-21 用户裁定「Label (rgthree) 淘汰，完全删除」）：
-  //   Label/Note 是 ComfyUI 前端的画布注释，零口零控件，导入进来只是一颗空壳
-  //   （「本节点没有控件」那一行就是它）——源图里带了的在这一步丢掉，画布上不再出现。
-  //   Fast Groups Bypasser **不在**跳过名单：它有真出口（组开关板按 matchTitle 管组员 bypass）。
+  // Label/Note 是 ComfyUI 前端的画布注释，零口零控件，导入进来只是一颗空壳
+  // （「本节点没有控件」那一行就是它）——源图里带了的在这一步丢掉，画布上不再出现。
+  // Fast Groups Bypasser **不在**跳过名单：它有真出口（组开关板按 matchTitle 管组员 bypass）。
   if (rawTypeEarly === 'Label (rgthree)' || rawTypeEarly === 'Note') return null;
 
   // 别人的 ComfyUI 图带的是 `class_type`（`LoadImage` / `TE_text_display`），而我们仓里的 id 带命名空间。
   // 先照这一张表换一次；换不出来**原样留着**（口径见 comfy-import-types.ts 的③：
   // 留着一个"未注册、说得清"的，好过猜一个近似名字——后者是"连上了而算的是另一件事"）。
   // ⚠ 查定义仍按**原始 class_type**：第二实参那份 nodeDefs 是 ComfyUI 的 object_info，键就是它；
-  //   拿换过的 id 去查会一律落空，于是 widget 名与端口名全丢（那才是真的"导入进来但看不懂"）。
+  // 拿换过的 id 去查会一律落空，于是 widget 名与端口名全丢（那才是真的"导入进来但看不懂"）。
   const rawType = rawTypeEarly;
   const nodeType = importTypeForComfyClass(rawType, importFamily) || rawType;
   const def = lookupDef(rawType);
@@ -333,7 +331,6 @@ function resolveSourceHandle(srcNode, slot, lookupDef) {
   if (Array.isArray(srcNode.outputs) && srcNode.outputs[slot]) {
     const out = srcNode.outputs[slot];
     // 我们画布那套把手 id 是 `type:<端口名>:<类型>` 三段（端口名可以带中文 ⇒ 读侧按最后一个冒号切，
-    // 见 krea2-replica/client.ts 的 portOf）。以前这里交回两段的 `type:<类型>` ——
     // 别人图里同一类型往往有好几个出口（`IMAGE` 口与 `images` 口都叫 IMAGE），
     // 两段名落到哪一口是"碰运气"，实测就是「线画得出而下游拿到空」。
     return 'type:' + (out.name || out.label || 'output') + ':' + (out.type || 'STRING');

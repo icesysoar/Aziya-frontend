@@ -14,22 +14,18 @@ contextBridge.exposeInMainWorld('__ICESY_CONFIG__', {
   wsUrl: process.env.ICESY_WS_URL || '',
   token: process.env.ICESY_TOKEN || '',
   autoConnect: process.env.ICESY_AUTO_CONNECT === '1',
-  // ：主进程启动时检测 dist 构建产物落后于源码（消费方 dist-freshness.ts），
-  // dev 模式恒 false。渲染层据此挂「界面可能是旧版」横幅。
+  // 主进程启动时检测 dist 构建产物落后于源码（消费方 dist-freshness.ts），
   distStale: process.env.OPENAZIYA_DIST_STALE === '1',
   // 节点白名单要**两侧同一个值**：主进程/后端读 env，渲染层读不到 process.env（envOf 在浏览器恒空串）⇒
-  // 不递这一格的话，后端只注册名单内、界面那侧仍按全量装载，屏上就是「138/138 已装载」那种假裁剪（2026-10-19 实测到）。
   nodeAllowlist: process.env.AZIYA_NODE_ALLOWLIST || '',
   // 节点包来源：'' / 'bundled' = 编译期包表；'external' = 扫「安装目录旁 node-packages」那一格。
   // 装机与预览包由壳给 'external'（main.ts 那一条缺省 + preview.json），开发态留空 = 编译期那张。
-  // ⚠ 2026-10-20 曾因为这一档给 external 而整屏应用形态变成参数文字：那时包文件走
   // http://127.0.0.1:8787 发，而界面 CSP 只写 `script-src 'self'` ⇒ 每一枚 import 失败。
   // 通道改成一枚只读自定义协议 `aziya-package:/` 之后才通（[[]] 选定、[[]] 落地、[[]] 收口）。
   nodePackagesMode: process.env.AZIYA_PACKAGES_MODE || '',
-  // 外置包文件的取址前缀（）：壳注册的只读协议，只映射到包根那一格。
+  // 外置包文件的取址前缀：壳注册的只读协议，只映射到包根那一格。
   // 空 = 没有这个协议（纯浏览器里跑渲染层），装载器退回后端那条 HTTP 口。
   packagesUrlBase: process.env.AZIYA_PACKAGES_URL_BASE || '',
-  // 装机档标记（2026-10-27）：窗口标题据此区分「Aziya」与「Aziya Shell」——
   // 壳与原版主线是两个应用，任务栏/窗口列表上必须一眼分得清。
   packaged: process.env.AZIYA_PACKAGED === '1',
   // 开发档标记（2026-10-30）：主进程把 IS_DEV 归一成这一枚 env 递进来（判据只在主进程一处）。
@@ -64,7 +60,7 @@ contextBridge.exposeInMainWorld('electron', {
     ipcRenderer.on('win:maximize-changed', (_e, v) => cb && cb(v))
   },
   windowIsMaximized: () => ipcRenderer.invoke('win:is-maximized'),
-  // 2026-10-16: 软件更新 (git 主线比对 + ff-only 快进; 主进程 updater.ts 实现)
+  // 软件更新 (git 主线比对 + ff-only 快进; 主进程 updater.ts 实现)
   updaterCheck: () => ipcRenderer.invoke('updater:check'),
   updaterUpdate: () => ipcRenderer.invoke('updater:update'),
   updaterRelaunch: () => ipcRenderer.invoke('updater:relaunch'),
@@ -77,17 +73,15 @@ contextBridge.exposeInMainWorld('electron', {
     v8: process.versions.v8,
   },
   // 关注作者社媒链 (关于页): Electron 壳内 <a target=_blank> 不唤系统浏览器 (要么没反应,
-  // 要么在壳内开窗) —— 用户 2026-10-16 口径: 壳内打开的社媒链等于没人点。一律走
   // shell.openExternal 交系统默认浏览器 (main.ts 'shell:openExternal' handle)。
   openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url),
-  // 交付文件卡（2026-11-13，对齐 DSH ui-deliverables 的 native open）：
   // 只递绝对路径；存在性 / 普通文件 / 可执行后缀三道闸都在主进程（渲染层不做第二份判据）。
   openPath: (path: string) => ipcRenderer.invoke('shell:openPath', path),
   showItemInFolder: (path: string) => ipcRenderer.invoke('shell:showItemInFolder', path),
-  // ui-72: 原生目录选择（工作区「＋添加工作区」/ 仓库那一屏的「浏览」「打开本地仓库」）→ 绝对路径 | null
+  // 原生目录选择（工作区「＋添加工作区」/ 仓库那一屏的「浏览」「打开本地仓库」）→ 绝对路径 | null
   // 标题可由调用方给；父窗由主进程按发消息那颗窗定（从独立仓库窗里点时框要挂在那扇窗上）
   pickDirectory: (p?: { title?: string }) => ipcRenderer.invoke('dialog:pick-directory', p || {}),
-  // ：设置那一屏的独立窗口。开 = show（主进程已预热/没有则现装配），关 = hide 不销毁
+  // 设置那一屏的独立窗口。开 = show（主进程已预热/没有则现装配），关 = hide 不销毁
   openSettingsWindow: () => ipcRenderer.invoke('settings:open-window'),
   closeSettingsWindow: () => ipcRenderer.invoke('settings:close-window'),
   // 「管理仓库」= 参照物那扇 vault 启动器：独立系统窗，不是主窗里的一层浮窗（同一套装配做法）
@@ -101,23 +95,19 @@ contextBridge.exposeInMainWorld('electron', {
     onUpdate: (cb: (entry: unknown) => void) => {
       ipcRenderer.on('log-center:append', (_e, entry) => cb && cb(entry))
     },
-    // 清空（2026-11-11）：clear = 请主进程把那份存档清掉；onClear = 别的窗清空了，本窗跟着清。
     // 少 onClear 那一半 ⇒ 主窗清了这扇，别的窗的屏上仍是旧的（两扇窗各说各话）。
     clear: () => ipcRenderer.invoke('log-center:clear'),
     onClear: (cb: () => void) => {
       ipcRenderer.on('log-center:clear', () => cb && cb())
     },
   },
-  // 「日志」独立窗（用户 2026-11-02 点名）：同一份包指 `#/logs`，开 = show/现装配
   openLogsWindow: () => ipcRenderer.invoke('logs:open-window'),
-  // 辅助窗切页（2026-11-08）：设置/仓库/日志共用一扇窗，主窗再点另一项时只切页不新开窗。
   // 返回取消订阅函数（与 onShellBrowserOpenTab 同一形状）。
   onAuxSwitchTab: (cb: (tab: string) => void) => {
     const handler = (_e: unknown, tab: unknown) => cb(String(tab || ''))
     ipcRenderer.on('aux:switch-tab', handler as never)
     return () => { ipcRenderer.removeListener('aux:switch-tab', handler as never) }
   },
-  // 库位跨窗广播（2026-11-11）：辅助窗里切了库 ⇒ 主窗那一格也得跟着翻。
   // 从前切库只改**本窗**的内存 + localStorage ⇒ 回到主窗还是上一枚库（两扇窗各说各话）。
   // publish 只往别的窗发；收到的那一窗**不许往回发**（否则两扇窗来回甩，永不停）。
   kbVaultChanged: {
@@ -138,7 +128,6 @@ contextBridge.exposeInMainWorld('electron', {
   // 这扇窗挂载后问一次「该落哪个地址」（读走即清，主进程不越过渲染层去驱动那颗 guest）
   shellBrowserStartUrl: () => ipcRenderer.invoke('shell-browser:start-url'),
   // ── 桌面宠物（pet-window.ts）：浮窗自己读状态/改开关与尺寸；主窗报「在不在跑」 ──
-  // ⚠ 这一整块 2026-10-26 被 origin/master 那次合并抹掉过一次（只有 out/preload.cjs 还留着），
   // 而下一次 build 会用这份源覆盖那枚产物 —— 宠物麦克风就会回到「点了没人接」。
   petGetState: () => ipcRenderer.invoke('pet:get-state'),
   petSetEnabled: (enabled: boolean) => ipcRenderer.invoke('pet:set-enabled', enabled),
@@ -186,7 +175,6 @@ contextBridge.exposeInMainWorld('electron', {
     ipcRenderer.on('pet:stop-requested', handler as never)
     return () => { ipcRenderer.removeListener('pet:stop-requested', handler as never) }
   },
-  // 站点登录态（2026-10-25）：只回 cookie 条数与名字，**不回值**；退出登录走下面那两条
   shellBrowserSiteState: (url: string) => ipcRenderer.invoke('shell-browser:site-state', { url }),
   shellBrowserClearSite: (url: string) => ipcRenderer.invoke('shell-browser:clear-site', { url }),
   shellBrowserClearLogin: () => ipcRenderer.invoke('shell-browser:clear-login'),
@@ -215,6 +203,5 @@ contextBridge.exposeInMainWorld('electron', {
     return () => { ipcRenderer.removeListener('shell-browser:close-tab', handler as never) }
   },
   // 皮肤报给主进程：明暗（原生框）+ 顶栏那两个色（`titleBarOverlay` 能染色，原生标题栏不能）。
-  // 值由渲染层现读 CSS 变量，主进程不抄第二份色表（用户 2026-10-08：顶部配色要跟我们原有的一致）
   setWindowTheme: (p: Record<string, string>) => ipcRenderer.invoke('win:set-theme', p),
 })

@@ -1,13 +1,13 @@
 // @ts-nocheck
 // · 上下文构造层
 // 职责：把单个 agent 的「身份配置」派生为独立 system/user prompt（群历史投影 + 身份注入），
-//       并解析消息中的 @提及。本层不调 LLM、不编排，只产出纯文本，便于单测与复用。
+// 并解析消息中的 @提及。本层不调 LLM、不编排，只产出纯文本，便于单测与复用。
 // 设计：context（本文）= prompt 构造，scheduler = 编排；两层单向依赖，互不持有对方状态。
-// -5 (S5)：语气模仿/预设开场段的渲染委托 runtime/agent/system-prompt.ts（单聊/群聊唯一实现）。
+// 语气模仿/预设开场段的渲染委托 runtime/agent/system-prompt.ts（单聊/群聊唯一实现）。
 import { buildMoodImitationSection, buildBeginDialogsSection } from './sys-system-prompt.ts'
 // 第2件：群聊人格段同样过那一把体量闸（判据一处，不在这里写第二份预算）
 import { assembleBudgetedPrompt, type PromptPart } from './core-prompt-budget.ts'
-// ：身份简介的唯一取数口（零依赖纯函数，mock 侧可安全 import）
+// 身份简介的唯一取数口（零依赖纯函数，mock 侧可安全 import）
 import { identityText } from '../node-packages/agent/core/agent-identity.ts'
 import { archiveParts, pinsSection, skillsSection } from './core-prompt-parts.ts'
 /** 群内一条消息 */
@@ -249,12 +249,11 @@ export function buildAgentSystemPrompt(cfg: AgentConfig): string {
   // pins 是这段里唯一没有自身上限的数组 —— 它以前只会把整段撑大，现在会在超预算时先于
   // 身份与发言规则让路（顺序住 prompt-budget.ts，不在这里各写一份）。
   const parts: PromptPart[] = []
-  // ：identity 实测有对象形状，旧写法 `cfg.identity.trim()` 直接 TypeError ⇒ 她在群里
+  // identity 实测有对象形状，旧写法 `cfg.identity.trim()` 直接 TypeError ⇒ 她在群里
   // 每一轮都炸、永远说不出话。取数走唯一口径（空即没有，不编内容）。
   const identity = identityText(cfg.identity).trim()
   const mood = buildMoodImitationSection(cfg.moodImitationDialogs)
   const begins = buildBeginDialogsSection(cfg.beginDialogs)
-  // 存在性只从 `lib/prompt-parts.ts` 那一格读（此前这里自己写一份 if，与单聊 persona 各说各话）
   const keys = archiveParts({
     identity,
     ishiki: cfg.ishiki,
@@ -268,7 +267,7 @@ export function buildAgentSystemPrompt(cfg: AgentConfig): string {
   if (keys.includes('personality')) parts.push({ key: 'personality', text: `\n## 性格\n${String(cfg.ishiki).trim()}` })
   if (keys.includes('pins')) parts.push({ key: 'pins', text: pinsSection(cfg.pins) })
   if (keys.includes('skills')) parts.push({ key: 'skills', text: skillsSection(cfg.skills?.enabled) })
-  // -5 (S5): 语气模仿/预设开场段 —— 与单聊 persona 共用 system-prompt.ts 唯一渲染实现
+  // 语气模仿/预设开场段 —— 与单聊 persona 共用 system-prompt.ts 唯一渲染实现
   if (keys.includes('mood')) parts.push({ key: 'mood', text: `\n${mood}` })
   if (keys.includes('beginDialogs')) parts.push({ key: 'beginDialogs', text: `\n${begins}` })
   parts.push({
@@ -325,7 +324,7 @@ export function buildAgentUserPrompt(
   if (delivery && delivery.unread && delivery.unread.length) {
     p += buildUnreadReminder(delivery) + '\n\n'
   } else {
-    // -11 (S11)：兜底投影同样剔除任务卡片消息（taskRef）——卡片只归前端渲染，
+    // 兜底投影同样剔除任务卡片消息（taskRef）——卡片只归前端渲染，
     // 任何 prompt 通路零泄漏。
     const recent = history
       .filter((m) => !m.taskRef)
@@ -344,7 +343,7 @@ export function buildAgentUserPrompt(
     return p
   }
   p += `【当前用户消息】${currentUserMsg}\n`
-  // -6 (S6)：引用行投影（引用唤醒与纯上下文引用都渲染，被引用者用第二人称）
+  // 引用行投影（引用唤醒与纯上下文引用都渲染，被引用者用第二人称）
   if (delivery && delivery.quote && String(delivery.quote.body || '').trim()) {
     const qb = String(delivery.quote.body).trim()
     p += `（这条消息引用了${delivery.quoteWake ? '你的' : `「${delivery.quote.who}」的`}发言：「${qb.length > 200 ? qb.slice(0, 200) + '…' : qb}」）\n`

@@ -1,5 +1,5 @@
 /**
- * user-layout.ts — 用户工作区（隐私根）那一格**根上只留文件夹**的布局表（）。
+ * user-layout.ts — 用户工作区（隐私根）那一格**根上只留文件夹**的布局表。
  * 为什么要单独一个叶子：这些文件名此前有 8 处各自 `join(根, 'xxx.json')`，而根这一格在壳侧、
  * 后端侧、测试侧是三套求值方式（env / 常量 / 形参）—— 拼法散着就迟早有一处先漂。
  * 判据只在这一处：目录名 + 哪些文件归它 + 唯一一处拼法。
@@ -33,7 +33,7 @@ export function settingsFile(privateRoot: string, name: SettingsBasename | strin
 }
 
 /**
- * 个人工作区那一格（`~/.aziya`）—— **唯一拼法**（）。
+ * 个人工作区那一格（`~/.aziya`）—— **唯一拼法**。
  * 此前壳侧 `main.ts:privateRoot()` 与后端 `runtime-data.ts` 各推一遍，两处注释还停在旧口径；
  * 现在两侧共 import 这一枚叶子，改根只改这里。浏览器侧同样不碰 `node:path`（同 settingsFile 的分档）。
  */

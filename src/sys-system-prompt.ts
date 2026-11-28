@@ -1,5 +1,5 @@
 /**
- * system-prompt.ts — Agent 工具使用系统提示词装配（）
+ * system-prompt.ts — Agent 工具使用系统提示词装配
  * ============================================================================
  * 背景：用户实测「本地模型只会吐一段话，不会干活」。根因有二 —— ① 模型手里没有干活的工具
  * （已由 补齐 read/write/edit/glob/grep/bash/todo_write）；② **提示词从没要求它动手**
@@ -467,10 +467,10 @@ function stableParts(opts: BuildSystemPromptOptions, manual: string, flow: strin
   // 用户记忆段（动态沉淀的事实与偏好）—— 先说用户是谁，再说记住了什么
   const userMemorySection = String(opts.userMemorySection || '').trim()
   if (userMemorySection) parts.push({ key: 'userMemory', text: userMemorySection })
-  // -4 (S4): 派单说明书段 —— 我是谁、能与谁协作（派单决策依据）
+  // 派单说明书段 —— 我是谁、能与谁协作（派单决策依据）
   const dispatchSection = buildDispatchPeersSection(opts.dispatchPeers)
   if (dispatchSection) parts.push({ key: 'dispatchPeers', text: dispatchSection })
-  // L1：只列本轮已装配的工具的用法契约（没装配的写法一个都不出现）
+  // 只列本轮已装配的工具的用法契约（没装配的写法一个都不出现）
   const manualText = String(manual || '').trim()
   if (manualText) parts.push({ key: 'toolManual', text: manualText })
   // 文件引用：@ 记号怎么读 —— 只在 read 真在场时说（与参照物同一条判据）
@@ -481,7 +481,7 @@ function stableParts(opts: BuildSystemPromptOptions, manual: string, flow: strin
   if (hasToolNamed(opts, 'present')) parts.push({ key: 'present', text: PRESENT_SECTION })
   // 团队板怎么协作 —— 只在 team_task_* 真装配时教（板开关在工具面，段里只教流程与"任务不通知"）
   if (hasToolNamed(opts, 'team_task_create')) parts.push({ key: 'team', text: TEAM_SECTION })
-  // L2：环境静态事实（工作目录 / 固定落点 / 平台）。时间在 L4，不在这里。
+  // 环境静态事实（工作目录 / 固定落点 / 平台）。时间在 L4，不在这里。
   const env = envSection(opts)
   if (env) parts.push({ key: 'env', text: env })
   // 流程层（含收口判据）
@@ -492,7 +492,7 @@ function stableParts(opts: BuildSystemPromptOptions, manual: string, flow: strin
    * 这条不是排版偏好 —— 它决定「用户显式点名的东西」在本地小模型上到底有没有被读到。
    */
   if (user && user !== DEFAULT_USER_PROMPT) parts.push({ key: 'userPrompt', text: user })
-  // : 压缩产物挂尾 —— 位序与旧的字符串追加一致（键 checkpoint 进了名单才有读数）
+  // 压缩产物挂尾 —— 位序与旧的字符串追加一致（键 checkpoint 进了名单才有读数）
   const checkpoint = buildCheckpointSection(opts.checkpoint)
   if (checkpoint) parts.push({ key: 'checkpoint', text: checkpoint })
   return parts

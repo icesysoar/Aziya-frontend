@@ -1,5 +1,5 @@
 // @ts-nocheck
-// platform-07: 原 .mjs 迁移（纯 JS 零标注渐进类型化起点——类型检查随渐进补标注逐步开启）
+// 原 .mjs 迁移（纯 JS 零标注渐进类型化起点——类型检查随渐进补标注逐步开启）
 // OpenAziya 模拟后端（仅用于前端离线验证）
 // 实现：POST /api/sessions/new + WebSocket /ws 事件流 + Desk/Channels/Knowledge/Agents REST 路由
 // 模拟 OpenAziya 后端协议（响应形状与前端约定一致）
@@ -23,26 +23,24 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import pathMod from 'node:path'
 import { createLlmRuntime } from '../node-packages/llm/core/llm-runtime.ts'
-// : Agent 自主档案调整 —— 工具 handler 注册在本进程（agentConfigs 即存储真源）
+// Agent 自主档案调整 —— 工具 handler 注册在本进程（agentConfigs 即存储真源）
 import { registerSelfProfileHandler } from '../node-packages/agent/core/core-self-profile-tool.ts'
-// WorkBuddy 式记忆对齐（2026-09-28）：memory 工具的落盘实现注册在本进程
 // （self 走 loadMemory/persistMemory；user 走 user-memory-store，同为各自真相源）
 import { registerMemoryHandler, runMemoryAction, runUserMemoryAction } from '../node-packages/memory/core/memory-tool.ts'
 import { loadUserMemory, persistUserMemory, normalizeUserMemoryEntry, normalizeMemoryContent, MAX_USER_MEMORY_ENTRIES } from '../node-packages/memory/core/core-user-memory-store.ts'
 import { registerWorkflowRunHost } from './wf-workflow-tools.ts'
-// 附件写口的二进制上行（）：上限判据、content-length 解析、收流状态机全住在 kb-assets
+// 附件写口的二进制上行：上限判据、content-length 解析、收流状态机全住在 kb-assets
 // 那一片叶里，这里只做接线 —— 与 avatar 那条分流同构，判据不在这里抄第二份。
 import { writeKbAsset, KB_MEDIA_MAX_BYTES, kbAssetCapOf, declaredContentLength, makeUploadCollector } from '../node-packages/kb/core/kb-assets.ts'
-// 媒体生成族宿主（2026-10-26 用户裁定「固定流程」：跑哪张图、去哪取件，图不绑死）
 import { registerMediaRunHost } from '../node-packages/media/core/media-tools.ts'
 import { listMediaWorkflows, runMediaWorkflow, type MediaRunDeps, type MediaPageDoc } from '../node-packages/comfy/core/comfy-media-run.ts'
 // 路径闸（四级，2026-10-24 吸收）：fs 工具面的策略加载器在此注册 —— 读 settings/path-guard.json
 // （TTL 2s 缓存，低频小文档），未配置/读不到 = 返回 null = 工具面行为与今天逐字节一致。
 import { setPathGuardLoader } from './core-fs-common.ts'
 import { settingsFile } from './core-runtime-data.ts'
-// : 外部工具面 subagent 件（后端 job 化子代理，注册见 registerWorkflowRunHost 块后）
+// 外部工具面 subagent 件（后端 job 化子代理，注册见 registerWorkflowRunHost 块后）
 import { registerSubagentJobHost, resolvePresetAgent } from '../node-packages/agent/core/agent-subagent-job-tool.ts'
-// G12: 用户/助手定时提示（对 DSH schedule_*）CRUD 宿主注册；落点 schedules.json（runtime-data.ts）
+// 用户/助手定时提示（对 DSH schedule_*）CRUD 宿主注册；落点 schedules.json（runtime-data.ts）
 import { registerScheduleHost } from '../node-packages/task/core/task-schedule-dsh-tools.ts'
 import { listSchedules, getSchedule, createSchedule, updateSchedule, deleteSchedule } from '../node-packages/task/core/task-schedule-store.ts'
 import { startScheduleTick } from '../node-packages/task/core/task-schedule-service.ts'
@@ -53,7 +51,7 @@ import { instructionsForSession } from './core-workspace-instructions-host.ts'
 import { capabilities, getRunState, pagesUsingType, runNode, runWorkflow } from '../node-packages/task/core/task-run-surface.ts'
 // 正向授权：专责清单的解析与裁决是纯函数（界面侧读同一份解析，不另立口径）
 import { decideWorkflowAccess, parseOwnedWorkflows, type AccessRequest, type OwnedWorkflow } from './wf-workflow-ownership.ts'
-// nodes-17: 后端执行器 glob 装配 —— 取代下方手写 NODE_EXEC 字典 (定义与执行器相距两千行靠字符串配对)
+// 后端执行器 glob 装配 —— 取代下方手写 NODE_EXEC 字典 (定义与执行器相距两千行靠字符串配对)
 import { EXECUTOR_MAP, ALPHA_NODES } from '../node-packages/executor-loader.ts'
 import { createShellServerContext, loadShellPackageServers } from './sys-shell-package-server.ts'
 const shellServerPackages = await loadShellPackageServers()
@@ -70,9 +68,9 @@ if (shellServerPackages.report.loaded.length || shellServerPackages.report.faile
 }
 // 群聊移植: 把冷路径执行器登记进引擎表 (见下方 NODE_EXEC 循环)
 import { setNodeExecutor } from './node-executors.ts'
-// : 多 Agent 协作运行时（subagent 委派 + agentTeams 群聊编排）—— 替换群聊占位模板
-// -1: 群聊回复编排入口从「全量历史逐成员直调」改为 ticker.arrive 增量投递；
-//   -10 (S10): 成员应答生成统一走执行引擎节点图，本文件只取 createTickerGenerate 构造应答工厂。
+// 多 Agent 协作运行时（subagent 委派 + agentTeams 群聊编排）—— 替换群聊占位模板
+// 群聊回复编排入口从「全量历史逐成员直调」改为 ticker.arrive 增量投递；
+// 成员应答生成统一走执行引擎节点图，本文件只取 createTickerGenerate 构造应答工厂。
 import { createTickerGenerate, pickExpertMember } from '../node-packages/bridge/core/core-scheduler.ts'
 // 群聊压缩的裸 LLM 调用已入 agent 包；宿主只负责把它注入 ticker。
 import { callLlmForGroupCompact } from '../node-packages/agent/core/core-group-compact-llm.ts'
@@ -83,7 +81,7 @@ import { createTakeoverStore, unansweredNoteText } from '../node-packages/takeov
 // 分流判据的唯一来源（模式注册表）：群聊这条分流点必须与单聊那条问同一个答案
 import { takeoverShouldDivert } from '../node-packages/takeover/core/takeover-modes.ts'
 import { orderMembersByMention, resolveWakeSet } from './core-context.ts'
-// -1 (MS-4 S1): ticker 调度内核 —— bookmark 增量投递 + 滑窗合并 + guard limit 防失控
+// ticker 调度内核 —— bookmark 增量投递 + 滑窗合并 + guard limit 防失控
 import { createChannelTicker, cursorOf } from './core-ticker.ts'
 // 成功轮的"真干活"工具名抽取（判据只住 experience-core 一处）—— recordGroupSuccess 的 steps 来源
 import { workToolsOf } from '../node-packages/experience/core/experience-core.ts'
@@ -97,20 +95,20 @@ import {
   SwarmStore,
   type TeamRoster,
 } from '../node-packages/agent/core/agent-swarm.ts'
-// nodes-17 提取：工作流拓扑工具（纯函数）
+// 提取：工作流拓扑工具（纯函数）
 import { topoSort, portOf } from './node-graph-topo.ts'
-// ：模型清单的**唯一取数口径**（三处前端下拉与本文件的画布下拉共读这一份实现）。
+// 模型清单的**唯一取数口径**（三处前端下拉与本文件的画布下拉共读这一份实现）。
 // 它住在一个零依赖叶子模块里，不是住 lib/providers.ts —— 后者带 HTTP 客户端，不该被后端进程拖进来。
 import { providerModelsOf, normalizeProviderBaseUrl, providerScopeOf, isBuiltinLlamaProvider, explicitContextOf, parseTokenField } from '../node-packages/llm/core/llm-provider-models.ts'
 // 第八步：每型「从哪些目录读」那一列的算法只在一处（GET 与 PUT 两个回包共读同一份判据）。
 import { comfyDirPlan } from '../node-packages/comfy/core/comfy-dir-plan.ts'
-// ：摘要里那份「有密钥但不带值」的占位只有一处定义（本文件与 routes-desk 的守卫共读它）。
+// 摘要里那份「有密钥但不带值」的占位只有一处定义（本文件与 routes-desk 的守卫共读它）。
 import { maskApiKey } from '../node-packages/net/core/net-api-credentials.ts'
 // 纯展示工具（纯函数）
 import { svgImage } from './core-svg.ts'
-// platform-04-1 (MS-5): ComfyUI 跨域代理 + 产物登记最小版（逻辑独立成模块可单测，本文件只接线）
+// (MS-5): ComfyUI 跨域代理 + 产物登记最小版（逻辑独立成模块可单测，本文件只接线）
 import { forwardComfyProxy, comfyUpstreamBase, resolveComfyUpstream, clearComfyUpstreamCache, looksLikeComfy } from '../node-packages/comfy/core/comfy-proxy.ts'
-// 2026-10-13 ：界面上按 ▶ 那一路的本地引擎落点（判据一处 routes-comfy-engine.ts）
+// 界面上按 ▶ 那一路的本地引擎落点（判据一处 routes-comfy-engine.ts）
 import { handleComfyEngineRoutes } from '../node-packages/routes/core/routes-comfy-engine.ts'
 // 收尾：语音两型「模型住在哪」的落点判据（设置里那一列的第一条 = 下载落点，逐条查谁齐了用谁）。
 import { setVoiceModelSettingsReader } from '../node-packages/voice/core/voice-model-dir.ts'
@@ -118,18 +116,17 @@ import { createComfyWsBridge } from '../node-packages/comfy/core/comfy-ws-proxy.
 import { saveAsset, readAsset, MAX_ASSET_BYTES } from './sys-assets-store.ts'
 import { migrateUserHome } from './dev-migrate-user-home.ts'
 import { normalizePrivateRoot } from './core-normalize-private-root.ts'
-// 2026-09-20: 画布工作流落盘（每工作流一个文档 + 旧单包迁移），逻辑独立成模块可单测，本文件只接线
+// 画布工作流落盘（每工作流一个文档 + 旧单包迁移），逻辑独立成模块可单测，本文件只接线
 import { createPageWfStorage } from './wf-page-storage.ts'
 import { persistWorkflowsTo, loadWorkflowsFrom, listWorkflowDocs, renameWorkflowDoc, deleteWorkflowDoc, readWorkflowDoc, applyWfDoc } from './wf-workflow-store.ts'
-// 2026-10-05 助手远程操控：params 直写盘后把页文档灌回内存桶（见 createPageWfStorage 下方注册处）
+// 助手远程操控：params 直写盘后把页文档灌回内存桶（见 createPageWfStorage 下方注册处）
 import { registerWfMemorySync } from './wf-memory-bridge.ts'
 import { writeJsonAtomic } from './core-atomic-write.ts'
 import { handleWorkflowMetaRoutes, handleNodeCrudRoutes } from '../node-packages/routes/core/routes-workflow.ts'
 // 第一步：节点包外置根的读面（只列目录/发文件，不装不卸）
 import { handleNodePackageRoutes } from '../node-packages/routes/core/routes-node-packages.ts'
 import { handleSessionRoutes } from '../node-packages/routes/core/routes-sessions.ts'
-// 外部 Hook（Claude Code / Codex 方言）：配置读面 + 跑命令口（2026-11-13）
-// : 五域内存态统一落盘层（data/memory-state/<domain>.json，盘上=真相源）
+// 五域内存态统一落盘层（data/memory-state/<domain>.json，盘上=真相源）
 import { loadOrSeedState, persistState, cleanTmpRemnants, docBackedIndex } from '../node-packages/memory/core/memory-state-store.ts'
 import { installJobPersistence } from '../node-packages/task/core/task-job-persistence.ts'
 import { createKbLlmTargetService } from '../node-packages/kb/core/kb-llm-target-service.ts'
@@ -137,7 +134,6 @@ import { handleAgentRoutes, wakeTakeoverWaiters } from '../node-packages/routes/
 import { runDailySweep } from '../node-packages/memory/core/memory-governance.ts'
 import { createMemoryBackup } from '../node-packages/memory/core/memory-backup.ts'
 import { handleLlmRoutes } from '../node-packages/routes/core/routes-llm.ts'
-// 共享任务板（跨 agent 认领/收口/释放/转接）：文件早已入库，此前一直没挂到分发表。
 // 它与任务台共用同一道「持有未过期接管约」判据（见下方 handleTaskRoutes 处的 leaseHeld）。
 import { setAgentRoots } from '../node-packages/agent/core/agent-state-root.ts'
 // 会话状态三台引擎（目标 / 清单 / 计划）的落点注册。它们不能自己 import runtime-data：
@@ -153,15 +149,15 @@ setJobNoticeSource((sessionId) => drainJobNotices(sessionId))
 setInstructionSource((sessionId, cwd, touched) => instructionsForSession(sessionId, cwd, touched))
 import { recordExperience } from '../node-packages/experience/core/experience-store.ts'
 import { recordGeneSamples } from '../node-packages/experience/core/experience-gene-stats-store.ts'
-// ：自进化环的循环状态机（状态文档 data/memory-state/evolution-state.json）+
+// 自进化环的循环状态机（状态文档 data/memory-state/evolution-state.json）+
 // 胶囊复用事件落盘（客户端的 HTTP 上报口在 routes-experience，群聊侧在本文件直写）
 import { createEvolutionRunner } from '../node-packages/experience/core/experience-evolution-state.ts'
 import { recordCapsuleRouting } from '../node-packages/experience/core/experience-capsule-routing-store.ts'
-// ：人格漂移态（每 agent 三轴随应答结果微调；落盘 per-agent personality-state.json）
+// 人格漂移态（每 agent 三轴随应答结果微调；落盘 per-agent personality-state.json）
 import { driftPersonality, readPersonality } from '../node-packages/memory/core/memory-personality-store.ts'
 import { buildPersonalityDriftSection } from '../node-packages/memory/core/memory-personality-state-core.ts'
 import { handleProviderProbeRoutes, handleMirrorRoutes, handleProvidersWiringRoutes, handleOauthPluginRoutes } from '../node-packages/routes/core/routes-settings.ts'
-// 2026-09-26: 小说域（MS-12 nv.*）落盘路由 /api/novels*（一书一家，data/novels/）
+// 小说域（MS-12 nv.*）落盘路由 /api/novels*（一书一家，data/novels/）
 import { handlePanelRoutes } from '../node-packages/routes/core/routes-panel.ts'
 // 合并修复（2026-10-09）：-X theirs 在 import 块这个冲突 hunk 上取了主线版，把 dev 侧三根
 // 接线 import 冲掉而 L943/L2270 的调用点幸存 —— 补回，形状照 531cfe71 原版。
@@ -174,16 +170,16 @@ import { BROWSER_SELFTEST_LAB_HTML } from '../node-packages/net/core/net-browser
 import { startScheduler } from '../node-packages/automation/core/automation-scheduler.ts'
 // 社交平台：微信/飞书适配器的唯一启动口（收消息写收件箱，回流画布仍走同一条 runWorkflow）
 import { startBridgeAdapters } from '../node-packages/bridge/core/bridge-senders.ts'
-// 2026-09-26: WQ 因子研究域（挖掘会话引擎 /api/wq/digging，节点包 wq-blueprint 消费）
-// 2026-09-26: WQ 因子研究域·后端可编程执行端点（/api/wq/run 等，MCP 工具转发目标）
-// 2026-09-26: 机器调用面通用端点（/api/run/*，§2.7 落点；MCP 通用 server 的转发目标）
+// WQ 因子研究域（挖掘会话引擎 /api/wq/digging，节点包 wq-blueprint 消费）
+// WQ 因子研究域·后端可编程执行端点（/api/wq/run 等，MCP 工具转发目标）
+// 机器调用面通用端点（/api/run/*，§2.7 落点；MCP 通用 server 的转发目标）
 import { handleRunRoutes } from '../node-packages/routes/core/routes-run.ts'
 // 开发环境（对齐 TraeCode）：运行时扫描 / 单路径探测（设置·开发环境区块的数据口）
 import { loadChannelsFrom, createChannelFlusher } from '../node-packages/bridge/core/bridge-channels-store.ts'
 import { loadKbDocs, writeKbDoc, removeKbDoc, safeKbFilename } from '../node-packages/kb/core/kb-knowledge-store.ts'
-// 2026-09-28（接管实测）：kb_search / kb_read 两件 Agent 工具的取数实现 + 跨助手只读引用白名单
+// kb_search / kb_read 两件 Agent 工具的取数实现 + 跨助手只读引用白名单
 import { registerKbToolHost } from '../node-packages/kb/core/kb-tool.ts'
-// 2026-09-29 接管能力补齐：页面动作面 + 应用数据读写面（宿主注册见 registerWorkflowRunHost 块后）
+// 接管能力补齐：页面动作面 + 应用数据读写面（宿主注册见 registerWorkflowRunHost 块后）
 import { registerPageCommandHost } from '../node-packages/agent/core/core-page-tools.ts'
 import { registerAppBridgeHost } from '../node-packages/agent/core/core-app-tools.ts'
 import { ShellAutomationBridge } from './shell-automation-bridge.ts'
@@ -206,7 +202,7 @@ import { buildBoardView } from '../node-packages/routes/core/routes-tasks.ts'
 import { syncLedgerAndBoard, editBoardCard, editBoardVision, moveBoardCard, undoBoardMove } from '../node-packages/task/core/task-board-store.ts'
 import { DEFAULT_TASK_PATHS } from '../node-packages/task/core/task-store.ts'
 import { nowStamp } from './core-time-stamp.ts'
-// 2026-10-23：助手自述四格的字数上限（界面 / 自助工具 / 这里三方共读同一份）
+// 助手自述四格的字数上限（界面 / 自助工具 / 这里三方共读同一份）
 import { AGENT_LIMITED_FIELDS, checkAgentText } from '../node-packages/agent/core/agent-profile-limits.ts'
 import { readKbVisibleDoc, runKbToolSearch } from '../node-packages/kb/core/kb-knowledge-runtime.ts'
 import { kbSharesFile, loadKbShares, shareGrantsFor } from '../node-packages/kb/core/kb-shares.ts'
@@ -233,11 +229,11 @@ import { deriveAgentId, englishNameOfAgentDoc } from '../node-packages/agent/cor
 // 续: 出厂星名 id → 档案英文名的一次性 rekey（目录=id=英文名，含全部引用面改写）
 // + ensureEnglishNames：只补 englishName 字段、不动键（覆盖全部助手）
 import { rekeySeedAgents, ensureEnglishNames } from '../node-packages/agent/core/agent-rename.ts'
-// nodes-06-7 (MS-5): Krea2 397 样式只读端（GPL 边界 = 运行期直读配置的本地 ComfyUI 目录，不入库）
+// (MS-5): Krea2 397 样式只读端（GPL 边界 = 运行期直读配置的本地 ComfyUI 目录，不入库）
 import { readKrea2Styles } from './core-krea2-styles.ts'
-// platform-30 (MS-5 M3): ComfyUI 本机模型库只读枚举（fs 全收 mock 侧；渲染进程零枚举）
+// (MS-5 M3): ComfyUI 本机模型库只读枚举（fs 全收 mock 侧；渲染进程零枚举）
 import { scanComfyModels, resolveComfyRoot, defaultComfyRoot, filesForType, splitLlmFiles, COMFY_MODEL_TYPES } from '../node-packages/comfy/core/comfy-models.ts'
-// ：我们自拉自持的本地 GGUF 运行时（server.ts 是 @ts-nocheck，漏 import 不会在类型检查里喊，
+// 我们自拉自持的本地 GGUF 运行时（server.ts 是 @ts-nocheck，漏 import 不会在类型检查里喊，
 // 只会在第一次 POST /api/llama/serve 时炸成 ReferenceError —— 这一行就是为了让它别走到那一步）
 import { LLAMA_DEFAULT_PORT, llamaBaseUrl } from '../node-packages/llm/core/llm-llama-runtime.ts'
 // B 路线（2026-10-26）：内置 llama.cpp 加载器（进程内 + IPC，零端口）。决策层住 llama-inproc.ts，
@@ -246,13 +242,13 @@ import { LlamaInproc } from '../node-packages/llm/core/llm-llama-inproc.ts'
 // 显存估算的唯一尺子（KV/权重一行多少字节）也住在协议叶子；载入失败时按它给「最多能载多少」
 import { DEFAULT_KV_BYTES_PER_TOKEN } from '../node-packages/llm/core/llm-llama-inproc-protocol.ts'
 import { kvBytesPerTokenOfFile, ggufContextLengthOfFile, planLocalContext } from '../node-packages/llm/core/llm-gguf-meta.ts'
-// 显存协调器（）：外部 llama-server 强制卸载（捕获 argv）+ 我方跑完恢复；Ollama 走 keep_alive=0
+// 显存协调器：外部 llama-server 强制卸载（捕获 argv）+ 我方跑完恢复；Ollama 走 keep_alive=0
 import { evictExternalLlamaServers, unloadOllamaModels, restoreEvicted, type EvictedServer } from '../node-packages/llm/core/llm-vram-guard.ts'
-// ：我们自己的模型目录（「模型在哪」不再绑死 ComfyUI 安装根；三层来源见 model-store.ts 文件头）
+// 我们自己的模型目录（「模型在哪」不再绑死 ComfyUI 安装根；三层来源见 model-store.ts 文件头）
 import { scanModelsAvailable, resolveModelFile, resolveLlamaGguf, llamaGgufCatalog, llamaNameMatchesModelFile, foldServedModelId, listStoreContents, adoptIntoStore, adoptMany, ourModelsRoot, extraModelRoots, modelRootsOf, dirListOf, gpuTotalBytes } from '../node-packages/llm/core/llm-model-store.ts'
 import { scanComfyInputs } from '../node-packages/comfy/core/comfy-inputs.ts'
-// 2026-09-28: 视频工作流输入/输出文档目录（data/media/inputs|outputs，路径可在设置调整）
-// 2026-10-21: 补临时文件目录（<隐私根>/temp，用户四条裁定之 1；collectOutputVideo 经它暂存）
+// 视频工作流输入/输出文档目录（data/media/inputs|outputs，路径可在设置调整）
+// 补临时文件目录（<隐私根>/temp，用户四条裁定之 1；collectOutputVideo 经它暂存）
 import {
   resolveVideoInputDir,
   resolveVideoOutputDir,
@@ -264,17 +260,17 @@ import {
   mediaContentType,
   sanitizeMediaName,
 } from '../node-packages/media/core/media-videoio.ts'
-// 2026-09-25: krea2 节点族 ComfyUI 依赖自检（声明在节点包内 comfy-deps.ts；本模块只校验 + 合成人话文案）
+// krea2 节点族 ComfyUI 依赖自检（声明在节点包内 comfy-deps.ts；本模块只校验 + 合成人话文案）
 import { depsCheckerOf } from '../node-packages/comfy/core/comfy-deps-check.ts'
-// 2026-09-25: ComfyUI 生命周期（探测→拉起→就绪→停止；归属铁律=只杀自己拉起的）
+// ComfyUI 生命周期（探测→拉起→就绪→停止；归属铁律=只杀自己拉起的）
 import { comfyStatus, startComfy, stopComfy, adoptOrCleanStaleRecord, registerComfyExitCleanup, recordedComfyUpstream } from '../node-packages/comfy/core/comfy-runtime.ts'
-// ：侧车登记账孤儿回收（kill 复用 comfy-runtime.killTree，不建第二份执行序）
+// 侧车登记账孤儿回收（kill 复用 comfy-runtime.killTree，不建第二份执行序）
 import { recoverSidecars, type SidecarRecord } from './core-sidecar-supervisor.ts'
 import { killTree, pidCommandLine } from '../node-packages/comfy/core/comfy-runtime.ts'
-// 2026-09-25: 代理层自动拉起分流（纯逻辑，可注入单测）
+// 代理层自动拉起分流（纯逻辑，可注入单测）
 import { proxyWithAutostart } from '../node-packages/comfy/core/comfy-autostart.ts'
 import { llamaIdleSeconds, LLAMA_IDLE_DEFAULT_MINUTES, LLAMA_IDLE_MIN_MINUTES, LLAMA_IDLE_MAX_MINUTES } from '../node-packages/llm/core/llm-llama-idle-policy.ts'
-// platform-26: 运行期数据根布局唯一真相源（data/ 分层契约 + 越权安全解析 + 媒体 MIME）
+// 运行期数据根布局唯一真相源（data/ 分层契约 + 越权安全解析 + 媒体 MIME）
 import {
   DATA_ROOT,
   MEDIA_ROOT,
@@ -412,11 +408,11 @@ const fileBodies = {
 
 // c: 助手档案持久化（原为内存数组 —— 后端重启/回收即全丢，用户实测"昨晚有今天没"）
 // (数据本地化 F): 升格为**目录化** —— 每助手一个家 `data/agents/<id>/`
-//   （agent.json 元数据 + config.json 详细配置），与 knowledge/skills/memory 同住；
-//   旧 `data/agents.json` + `data/agent-configs.json` 两个扁平整包首启自动拆分迁移
-//   （整包改名 *.migrated 备份），启动语义对齐 workflow/knowledge-store：
-//   目录有文档 → 文档为真相源（删除不复活）；无文档 → legacy → 种子。
-//   路径常量已收口 runtime-data.ts：AGENT_HOME_ROOT（宪法 §4）
+// （agent.json 元数据 + config.json 详细配置），与 knowledge/skills/memory 同住；
+// 旧 `data/agents.json` + `data/agent-configs.json` 两个扁平整包首启自动拆分迁移
+// （整包改名 *.migrated 备份），启动语义对齐 workflow/knowledge-store：
+// 目录有文档 → 文档为真相源（删除不复活）；无文档 → legacy → 种子。
+// 路径常量已收口 runtime-data.ts：AGENT_HOME_ROOT（宪法 §4）
 /**
  * 写单个助手两份文档（元数据 + 当前内存配置）。
  * 返回 null = 落盘成功；返回字符串 = **没落盘**的原因（调用方必须转达，不得回 ok）。
@@ -450,8 +446,7 @@ function persistAgents(): string[] {
   }
   return errs
 }
-// : 非名单助手一律 404 —— 旧实现 identity/ishiki/pinned 先 `agentConfigs[id] = {}`
-// 凭空收编未知 id，迁移期孤儿 config 键会在下次 boot 被扫成幽灵助手。
+// 非名单助手一律 404 —— 旧实现 identity/ishiki/pinned 先 `agentConfigs[id] = {}`
 function agentMetaOr404(id: string, res: any): any | null {
   const base = agents.find((a) => a.id === id)
   if (!base) { send(res, 404, { error: 'agent not found' }); return null }
@@ -486,7 +481,7 @@ function loadAgentsBoot(): { agents: any[]; configs: Record<string, any> } {
   // ⇒ 这一格不会长出一枚假助手（锁 `user-home-shape.test.ts` 钉着这条）。
   const um = migrateUserHome()
   if (um.profile || um.avatars.length || um.moved.length) console.log(`[mock] 设置·我的 已收进 agents/me/（profile ${um.profile ? '复制' : '未动'}、头像 ${um.avatars.length} 枚、记忆与经验 ${um.moved.length} 件，老落点原样留着）${um.note !== 'none' ? `〔${um.note}〕` : ''}`)
-  // ：根上那些散文件收进 settings/ 与 agents/me/legacy/（必须跑在上面那一步**之后** ——
+  // 根上那些散文件收进 settings/ 与 agents/me/legacy/（必须跑在上面那一步**之后** ——
   // 那几枚旧落点是 migrate-user-home 的源，先搬走就等于把没迁完的数据藏起来）
   const rn = normalizePrivateRoot()
   if (rn.moved.length || rn.archived.length) console.log(`[mock] 工作区根目录整理：换格子 ${rn.moved.length} 枚${rn.archived.length ? `、目标已有故挪进 backup/ 留档 ${rn.archived.length} 枚` : ''}（一个文件都没删）`)
@@ -550,9 +545,8 @@ function loadAgentsBoot(): { agents: any[]; configs: Record<string, any> } {
 }
 function seedAgents(): any[] {
   // aziya 空壳裁定: 不内置任何出厂助手, 返回空清单 (删除即真相, 永不复活)。
-  // 原 openaziya 四助手种子 (athena/boreas/cygnus/drake) 已移除。
   return []
-  // ：`return []` 之后那段**永不执行**的旧种子数组已删（四助手带 chatModel 'gpt-4o'/'claude'
+  // `return []` 之后那段**永不执行**的旧种子数组已删（四助手带 chatModel 'gpt-4o'/'claude'
   // 挂在文件里，正是「注释与代码不符 + 演示名长得像还活着」的那类形状 —— 本卡要治的病）。
 }
 const agentsBoot = loadAgentsBoot()
@@ -560,10 +554,8 @@ const agentsBoot = loadAgentsBoot()
 let agents = sortAgentsByOrder(agentsBoot.agents)
 const agentConfigsFromBoot = agentsBoot.configs
 
-// nodes-50: 助理**详细配置**（identity/ishiki/style/pins/记忆/技能/知识库/工具）持久化 ——
-// 此前 agentConfigs 只存在内存，后端重启即回种子值（用户改的简介/意识/风格全丢）。
-// : 落盘位点 = `data/agents/<id>/config.json`（见上 agentsBoot）。
-// : 深合并（对象递归、数组整体替换）。此前 config PUT 是顶层展开的浅合并，
+// 助理**详细配置**（identity/ishiki/style/pins/记忆/技能/知识库/工具）持久化 ——
+// 落盘位点 = `data/agents/<id>/config.json`（见上 agentsBoot）。
 // 前端只传 agent:{name} 就会把 agent.style / agent.chatModel 等嵌套字段整块抹掉。
 function isPlainObj(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Array.isArray(v)
@@ -577,15 +569,13 @@ function deepMerge(base: Record<string, any>, patch: Record<string, any>): Recor
 }
 // ---------- 助手记忆文件存储 (/23 + platform-29 原子写) 拆至 mock/memory-file-store.ts ----------
 // ---------- 供应商 / 模型（供 ProvidersTab 真实接线）----------
-// platform-30 (M3): scope 展示分类。★ 2026-10-27 用户重划：**本地 = 应用自己的运行时直接加载模型文件**
 // （内置 llama.cpp，判据单点在 lib/provider-models.providerScopeOf）；Ollama / LocalEngine / vLLM 这类
 // "填 base_url 走 OpenAI 协议"的引擎**算在线**，哪怕地址在 127.0.0.1。
 // 单一真相源不变：数据仍全部住 providersStore，scope 只是视图维度（M3-1 裁定：不建第二套本地供应商存储）。
-//
 // 起这张表**只是模板表**：它不再在开机时灌进 providersStore。两个病因一起修的 ——
 // ① 这 6 行对没配过任何一家密钥的人是演示清单；② 用户删它们时那条路本来就是断的
-//   （`deletedProviderIds` 没传进 `handleBridgeDeskRoutes` ⇒ 点删除就抛异常变 500、`_deleted` 永不落盘，
-//    于是重启后被这张表原样灌回来 = 「删了又出现」）。
+// （`deletedProviderIds` 没传进 `handleBridgeDeskRoutes` ⇒ 点删除就抛异常变 500、`_deleted` 永不落盘，
+// 于是重启后被这张表原样灌回来 = 「删了又出现」）。
 // 表本身要留着：`llm-runtime.ts` 的 shape / `auth_type==='optional'` 兜底读它（第 1 项清单里的消费者），
 // 而且「添加提供方 · 从模板」也要读它。手抄的演示模型名（原 `defaultModelsByApi` 13 项）已整块删除：
 // 清单只来自 settings/providers.json（真配置）、「拉取模型」（真端点）与用户手加的 custom_models。
@@ -605,14 +595,14 @@ function providerTemplates() {
 }
 // 运行时供应商态（id -> 配置）。null 表示删除。
 const providersStore = {}
-// platform-10 补: 删除态持久化 —— 预设供应商被用户删除后, 重启不应被 providerPresets 重新种回
+// 补: 删除态持久化 —— 预设供应商被用户删除后, 重启不应被 providerPresets 重新种回
 const deletedProviderIds = new Set<string>()
 
 // 凭据信封：主密钥一处生成，providers 与 global-models 两侧共用（判据一处 = §0 硬规则 2）。
 const credentialKey = loadOrCreateMasterKey(pathMod.dirname(PROVIDERS_FILE))
 
-// Z2.1: 供应商配置持久化（落盘 settings/providers.json，重启保留；预设为兜底）
-// ：api_key 落盘一律信封 —— 盘上不再有明文密钥（存量明文在下次落盘时自动升级）。
+// 供应商配置持久化（落盘 settings/providers.json，重启保留；预设为兜底）
+// api_key 落盘一律信封 —— 盘上不再有明文密钥（存量明文在下次落盘时自动升级）。
 function persistProviders() {
   bumpProvidersRevision()
   try {
@@ -626,7 +616,6 @@ function persistProviders() {
         custom_models: p.custom_models || [], type: p.type, auth_type: p.auth_type,
         supports_oauth: p.supports_oauth, can_delete: p.can_delete, custom: p.custom,
         scope: p.scope || 'online',
-        // ：这两键此前不在快照里 ⇒ 「启用」开关与「永久隐藏」都是内存态，重启即回退（那一族）。
         enabled: p.enabled !== false, models_disabled: p.models_disabled || [],
       }
     }
@@ -647,10 +636,9 @@ function loadPersistedProviders() {
         providersStore[id] = { id, display_name: id, base_url: '', api: id, api_key: '', headers: {}, models: [], type: 'api-key', auth_type: 'api-key', supports_oauth: false, can_delete: true, custom: true }
       }
       const cur = providersStore[id]
-      // ：api_key 先过信封 —— 非信封值（存量明文）原样收（openSecret 回 null ⇒ 明文进内存能用，
+      // api_key 先过信封 —— 非信封值（存量明文）原样收（openSecret 回 null ⇒ 明文进内存能用，
       // 下次落盘自动升级成信封）；信封但解不开（密钥换了/密文被改）= 空串，绝不把乱码当密钥用（fail-closed）。
       // ⚠ null 分支必须显式回退原值：api_key 已从下方字段循环摘除，漏了这行 = 存量明文档的密钥在读档时静默丢失
-      // （2026-10-25 冒烟实证：明文档重启后 api_key 变空串）。
       if (saved.api_key !== undefined) {
         const opened = openSecret(String(saved.api_key), credentialKey)
         cur.api_key = opened === null ? String(saved.api_key) : opened
@@ -668,12 +656,12 @@ function loadPersistedProviders() {
 }
 loadPersistedProviders()
 
-// platform-30 (M3): ComfyUI 安装路径设置 —— 设置页「本地」区块唯一落盘（settings/comfy-settings.json）。
+// (M3): ComfyUI 安装路径设置 —— 设置页「本地」区块唯一落盘（settings/comfy-settings.json）。
 // 解析优先级仍是 env COMFY_INSTALL_DIR > 本文件 installDir > Desktop 默认（mock/comfy-models.ts），
 // env 最优先 = 冒烟/多实例隔离操作杆（与 krea2-styles resolveStylesDir 同构口径）。
-// 2026-09-25 扩字段：pythonPath（运行时覆盖，同 env COMFY_PYTHON 之下）/ keepRunning（aziya 退出后是否保留 ComfyUI）。
+// 扩字段：pythonPath（运行时覆盖，同 env COMFY_PYTHON 之下）/ keepRunning（aziya 退出后是否保留 ComfyUI）。
 // 收尾：把「读现值」这一件事递给语音那两型的落点判据（mock/voice-model-dir.ts）。
-// 2026-11-21:「循环依赖」这条理由已经消失——`loadComfySettings` 搬到 comfy-settings.ts（叶子），语音那边
+// 「循环依赖」这条理由已经消失——`loadComfySettings` 搬到 comfy-settings.ts（叶子），语音那边
 // 可以直接 import 它。这里的注入是**遗留的接缝**，不是必需的：留着它行为不变；要拆这条接缝得先确认
 // 语音那一族没有第二个读设置的人（别把同一个事实接成两条口）。
 // 每次现读不缓存：设置页保存完，语音那一行下一轮轮询就该说真话（宁可读一次小 JSON，不报一个旧落点）。
@@ -686,11 +674,11 @@ setVoiceModelSettingsReader(() => loadComfySettings())
  * 只在用户显式请求 /api/comfy/deps 时调用（全量 object_info 体积大，不做常驻缓存）。
  */
 
-// platform-10 V4: providers 写并发防护 —— 单调 revision，前端写回带 expectedRevision，过期写被 409 拒绝（学 dsh settings seam）
+// providers 写并发防护 —— 单调 revision，前端写回带 expectedRevision，过期写被 409 拒绝（学 dsh settings seam）
 let providersRevision = 1
 function bumpProvidersRevision() { providersRevision++ }
 
-// platform-10 V1: 通用模型目录发现（学 dsh advisory 语义：目录是建议性的，发现失败回退内置清单且绝不因此拒绝请求）
+// 通用模型目录发现（学 dsh advisory 语义：目录是建议性的，发现失败回退内置清单且绝不因此拒绝请求）
 // OpenAI 兼容端点: GET {base}/models（404 且 base 未含版本段时再试 {base}/v1/models）；Ollama 走原生 /api/tags。
 // 结果缓存 TTL 60s，错误也缓存（含 error 文案供前端诊断展示），避免每次 summary 都打端点。
 const discoveredCache = new Map() // id -> { models: {id,name}[], at: number, error: string|null }
@@ -702,7 +690,7 @@ async function discoverProviderModels(p) {
   let out
   try {
     let models
-    // 内置 llama.cpp（）：「拉取模型」= 扫描专属目录的盘上名册，自动填充 ——
+    // 内置 llama.cpp：「拉取模型」= 扫描专属目录的盘上名册，自动填充 ——
     // 不打 {base}/models（那只会回当前载入的一颗）。用户在设置里勾选/删行后，
     // summary 层按勾选收敛（见 buildProviderSummary 的 llamacpp 分支）。
     if (String(p.base_url || '').includes('/api/llama/p/')) {
@@ -748,8 +736,6 @@ async function discoverProviderModels(p) {
 }
 
 // 一份文件两件事：`roles` = 五角色分工（2026-10-24 加法一格，判据 lib/model-roles.ts，**这一半在读**），
-// `provider` / `model` = 当年那个「全局默认模型」（platform-10 V3）。
-// 第十一步（用户 2026-10-27）：后两格**不再有任何读者** —— 设置页那一行、那两个口、
 // 兜底链里那一顺位一起撤了。为什么代码还留着这两格：那是**人的数据**（盘上真有），
 // 撤一个功能不等于删他存过的东西；写回时原样带上，他要恢复自己搬得回去。
 let defaultModel: { provider: string; model: string; roles?: Record<string, string> } = { provider: '', model: '', roles: {} }
@@ -781,7 +767,7 @@ function llamaScanOpts() {
   const ownOnly = ownDirs.length > 0
   return {
     kind: 'llm' as const,
-    // 2026-10-29 用户口径「依赖不该用 ComfyUI 的，用我们自己的」：专属目录一配就**只扫它**。
+    // 用户口径「依赖不该用 ComfyUI 的，用我们自己的」：专属目录一配就**只扫它**。
     // 从前是「排最前但两边都列」—— 下拉里他自己的 `E:/ollama/*.gguf` 与 ComfyUI 安装目录那几颗
     // 混在同一行里，选错一个就去 ComfyUI 那份加载。没配专属目录时行为一字不变（照旧走 ComfyUI 根）。
     comfyModelsDir: ownOnly ? '' : pathMod.join(rootRes.root || '', 'models'),
@@ -817,13 +803,12 @@ function llamaProviderModels(cached: unknown) {
   const scanOpts = llamaScanOpts()
   const diskFiles = llamaGgufCatalog(scanOpts).files
   const onDisk = [...diskFiles.keys()]
-  // 2026-11-07 用户裁定：盘上扫出来的那颗也要带着用户在设置里存的「上下文窗口 / 最大输出」。
   // 旧写法只留 id ⇒ 窗口存进 providers.json 之后，下一次 summary 又把它抹成空白（存了看不见）。
   const storedAll = (Array.isArray(cached) ? cached : [])
     .map((m) => (typeof m === 'string' ? { id: m } : (m && typeof m === 'object' ? m as { id?: unknown; name?: unknown; context?: unknown; maxOutput?: unknown } : { id: '' })))
     .map((m) => ({
       id: String(m.id || ''),
-      // 2026-11-07 用户口径：用户在设置里改的**显示名**必须活下来 —— 旧写法只认 id，
+      // 用户口径：用户在设置里改的**显示名**必须活下来 —— 旧写法只认 id，
       // 于是「行里改了个名字，下拉里还是文件名」。
       name: typeof m.name === 'string' ? m.name : '',
       context: m.context,
@@ -891,7 +876,6 @@ function buildProviderSummary(p) {
   const isOurLlama = isBuiltinLlamaProvider(p.base_url)
   // 那条「按勾选收敛」的判据**由用户 2026-10-28 撤销**：内置 llama.cpp 这一档从此恒等于盘上全量。
   // 撤的理由是当场量到的：盘上 `models/LLM` 有 5 颗主模型，下拉只给 2 颗 —— 那两道"勾"是清单里
-  // 存着的 4 行（2026-10-26 那次「默认模型切内置」留下的，其中两行在盘上根本没有对应文件）。
   // 「盘上有却选不到」比「清单里有行没勾」难查得多，而且用户的第一反应是以为路径扫漏了。
   // `p.models` 那一列不是没用了：它仍是「拉取模型」写回的落点，也仍提供"还能解析到的别名"
   // （llamaProviderModels 里 kept 那一半）—— 只是不再决定谁能进下拉。
@@ -906,7 +890,6 @@ function buildProviderSummary(p) {
     headers: p.headers || {},
     models,
     custom_models: p.custom_models || [],
-    // ：这两键此前**不在响应里** —— 于是设置页那句「禁用的提供方不进入对话模型下拉」与
     // 「永久隐藏」都在消费侧拿不到值（那条 enabled 判据恒假）。现在原样带出，过滤规则住
     // lib/provider-models.ts 的 providerModelsOf/modelGroupsFromSummary 那一份实现里
     // （三处下拉与画布下拉共读，不各写一遍）。
@@ -915,8 +898,7 @@ function buildProviderSummary(p) {
     has_credentials: hasKey,
     supports_oauth: !!p.supports_oauth,
     can_delete: p.can_delete !== false,
-    // ：这一位是不是用户自建的 —— 界面要显示「自定义」徽标，更要能在编辑后**原样带回**
-    // （此前响应里没这个键，界面上那个徽标从来不出现，而编辑保存也不带它 = 一个永远读不到的标记）
+    // 这一位是不是用户自建的 —— 界面要显示「自定义」徽标，更要能在编辑后**原样带回**
     custom: p.custom === true,
     is_configured: hasKey || p.auth_type === 'optional' || p.auth_type === 'none',
     config_status: hasKey ? 'ok' : (p.auth_type === 'optional' || p.auth_type === 'none' ? 'ok' : 'needs_setup'),
@@ -926,7 +908,7 @@ function buildProviderSummary(p) {
   }
 }
 // 全局模型偏好（utility / vision 等）
-// : 曾是纯内存态, PUT 后重启即丢（连 search.api_key 都不上盘）——
+// 曾是纯内存态, PUT 后重启即丢（连 search.api_key 都不上盘）——
 // 现接 data/memory-state/global-models.json（盘上=真相源, 空/坏才用种子播种）。
 {
   // 同上一条的失败形状：这一段也只是打扫，扫不动不许带走启动。
@@ -939,10 +921,8 @@ function buildProviderSummary(p) {
 }
 {
   // 宪法 §2.13「临时件只住 .tmp/<所有者>/」的**机械保证**那一半：开机扫一次超 TTL 的临时件。
-  // 只靠人敲 `npm run tmp:gc` 已经被证伪过一次 —— 那条命令 2026-10-03 就在盘上，
   // 而 2026-10-12 实测根层积了 109 项 / 698MB，没人跑过第二遍。判据一处：src/scripts/tmp-gc.ts。
   // ⚠ 这一句不许裸调：它内部要跑 `git ls-files`（120s 上限），而这里是模块顶层 ——
-  // 它一抛，后端在 listen 之前就死掉，用户看到的是整张界面空白（2026-10-13 实测：工作树里
   // 多出一个几 GB 的临时目录就把这一次启动拖到超时，前端因此全黑）。
   // 扫不干净只是「这次没清临时件」，把产品弄死才是事故。所以：报出来，继续开机。
   // 而且**不许占主线程**：sweepExpired 内部是 execFileSync('git ls-files')，同步跑在
@@ -971,7 +951,7 @@ function buildProviderSummary(p) {
 }
 const GLOBAL_MODELS_SEED = { utility: 'gpt-4o', utility_large: 'claude-opus-4', vision: 'gpt-4o', vision_enabled: false, search: { provider: '', api_key: '' } }
 let globalModels = loadOrSeedState(MEMORY_STATE_ROOT, 'global-models', GLOBAL_MODELS_SEED)
-// ：global-models.json 里的 search.api_key 同走凭据信封 —— 盘上信封、内存明文；
+// global-models.json 里的 search.api_key 同走凭据信封 —— 盘上信封、内存明文；
 // 存量明文原样收（openSecret 回 null），下次 persistGlobalModels 自动升级。
 if (globalModels.search && globalModels.search.api_key) {
   const openedSearchKey = openSecret(String(globalModels.search.api_key), credentialKey)
@@ -981,7 +961,7 @@ if (globalModels.search && globalModels.search.api_key) {
 function mergeGlobalModels(patch) { globalModels = { ...globalModels, ...patch } }
 function mergeGlobalModelsSearch(patch) { globalModels.search = { ...globalModels.search, ...patch } }
 function persistGlobalModels() {
-  // ：search.api_key 落盘前 seal（浅拷贝即可 —— search 只有一层）。
+  // search.api_key 落盘前 seal（浅拷贝即可 —— search 只有一层）。
   if (globalModels.search && globalModels.search.api_key) {
     const sealed = { ...globalModels, search: { ...globalModels.search, api_key: sealSecret(String(globalModels.search.api_key), credentialKey) } }
     persistState(MEMORY_STATE_ROOT, 'global-models', sealed)
@@ -991,12 +971,11 @@ function persistGlobalModels() {
 }
 
 // 每个助理的详细配置（identity/ishiki/style/pins/记忆/技能/知识库/工具）
-// nodes-50: 持久化到 data/agent-configs.json（种子见上方 seedAgentConfigs()）
+// 持久化到 data/agent-configs.json（种子见上方 seedAgentConfigs()）
 function seedAgentConfigs(): Record<string, any> {
   // aziya 空壳裁定: 不内置任何助手详细配置 —— 名册与档案一律由 data/agents/ 盘上扫描决定。
   // 这里原本挂着一整块 4 位演示助手（研究员/工程师/写手/Mock Agent）的详细配置，但它长在
   // `return {}` 之后 = 构造性不可达的死码；下方 mock 活动流与任务清单里那些 researcher/coder
-  // 只是演示字符串，没有任何读者靠这份种子取档案。2026-09-27 随「幽灵 disabled」一并删除：
   // 那份配置往 disabled 里塞了一个 'workflow'，而注册表里从来没有这件工具（今天工作流驱动
   // 能力的真名是 workflow_* 四件，名册见 runtime/executors/tool-catalog.ts），一直在空转。
   return {}
@@ -1016,7 +995,7 @@ setPathGuardLoader(async () => {
   return policy
 })
 
-// : Agent 自主档案调整 —— update_self_profile 的执行实现（写会话绑定助手的
+// Agent 自主档案调整 —— update_self_profile 的执行实现（写会话绑定助手的
 // identity/ishiki 后落盘；前端 agent-loop 收到成功 → 广播 agents-updated → 面板即时刷新）
 registerSelfProfileHandler((agentId, patch) => {
   const cfg = agentConfigs[agentId]
@@ -1040,7 +1019,6 @@ registerSelfProfileHandler((agentId, patch) => {
   return { ok: true, agent_id: agentId, updated: Object.keys(patch).filter((k) => patch[k] !== undefined) }
 })
 
-// WorkBuddy 式记忆对齐（2026-09-28）：memory 工具（save/list/search/update/forget）的执行实现。
 // scope=self  → 既有 `agent:<id>` 长期记忆单一真相源（memory-file-store）；
 // scope=user → 用户的记忆管理库（user-memory-store，条目盖 source:'agent'+from 溯源）。
 // 两者与各自 REST 端点、注入段同格 —— 零新存储零新端点。动作逻辑在纯函数（单测共用）；这里只接线。
@@ -1110,8 +1088,7 @@ registerWorkflowRunHost({
       // 它才会当轮换招数（改页 / 去问用户）；返回体的 ok:false 会被读成一次正常结果。
       if (!d.allow) throw new Error(`专责限制：${d.reason}`)
     }
-    // : actor 一并下传 —— 引擎 ctx.agentId 供经验库一族执行器按助手取数
-    // ui-66: 同一次下传把「替他跑」的模型/供应商也定好（此前这一格是空的 = 静默换模型）
+    // actor 一并下传 —— 引擎 ctx.agentId 供经验库一族执行器按助手取数
     return runWorkflow(page, opts, { ...actor, ...llmIdentityOf(actor?.agentId) })
   },
   runNode: (body, actor) => {
@@ -1124,7 +1101,7 @@ registerWorkflowRunHost({
   },
 })
 
-// 2026-09-29 接管能力补齐：`page_command` / `data_store` 两件的执行宿主。
+// 接管能力补齐：`page_command` / `data_store` 两件的执行宿主。
 // 两件都只做一件事：**带着自己的凭据打自己这台后端的既有端点**。
 // 为什么这样落而不是在这里重写一遍业务逻辑：业务逻辑的真相源就在那些路由里
 // （板块点的、脚本 curl 的都是它们），工具面再实现一份就是第二个真相源，
@@ -1155,7 +1132,7 @@ async function callOwnBackend(method: string, path: string, body?: unknown): Pro
 
 registerPageCommandHost({ call: callOwnBackend })
 registerDataStoreHost({ call: callOwnBackend })
-// G12: 用户/助手定时提示 CRUD 宿主（落 .aziya/memory-state/schedules.json）。
+// 用户/助手定时提示 CRUD 宿主（落 .aziya/memory-state/schedules.json）。
 // 只读面（list/view）与写面（create/edit/delete）同一套 store 函数收口，
 // 危险件打不上 danger（局部改本地盘、不联网、不碰外部世界），子代理拒闸在工具 execute。
 registerScheduleHost({
@@ -1165,7 +1142,7 @@ registerScheduleHost({
   update: updateSchedule,
   delete: deleteSchedule,
 })
-// G12: 定时 tick（对 DSH scheduler tick，1-min 守卫）。
+// 定时 tick（对 DSH scheduler tick，1-min 守卫）。
 // 本后端无会话卡宿主（只在渲染层），投递 = 如实记「到点、起回合归客户端」（§E 32/33 预期差（架构））。
 const scheduleTick = startScheduleTick({
   deliver: (r, info) => {
@@ -1174,7 +1151,6 @@ const scheduleTick = startScheduleTick({
     )
   },
 })
-// 应用壳桥接（app_* 跨进程通道，2026-10-04）：后端进程摸不到画布状态，
 // 经「提交 → 渲染层 drain 执行 → report 回填 → 这里取结果」四步转发。
 // 与 page_command 的 callOwnBackend 同一形状（同机自调 /api/），但多一次等待回程。
 /** 桥接轮询节奏（后端侧）：与渲染层 drain 轮询同量级，取回程要跨一跳。 */
@@ -1252,8 +1228,6 @@ registerTeamTaskStoreHost({
   },
 })
 
-// （2026-09-27）：外部工具面的子代理委派件 —— subagent 的后端执行实现。
-// 此前 subagent 只在会话侧注入（call-llm 拿父会话模型通道闭包），接管者经
 // /api/agent/tool 调它报「未知工具」—— 接管态下子代理能力完全不可达（实测）。
 // 这里用与群聊 scheduler 同一装配口（executeGraph 单 LLM 节点）跑后台子循环：
 // 模型/人格/记忆/白名单全部从 agentId 档案来，工具面剔除 subagent（封死「子再派孙」）
@@ -1272,7 +1246,6 @@ registerSubagentJobHost({
     }
     const cfg = (agentConfigs[String(identityId)] || {}) as Record<string, any>
     const disabled = Array.isArray(cfg?.tools?.disabled) ? [...cfg.tools.disabled.map(String)] : []
-    // 双件必剔（2026-09-28 起是两个**不同名**的件）：subagent/subagent_job 防递归黑洞
     // （后端子循环里再派子代理 = 无限委派），ask_user_question 无 UI 宿主。
     // 只按旧名剔一件会漏：本装配口起的子循环走 call-llm，它同时看得见注入件与远端静态表里的 job 件。
     for (const t of ['ask_user_question', 'subagent', 'subagent_job']) if (!disabled.includes(t)) disabled.push(t)
@@ -1283,7 +1256,7 @@ registerSubagentJobHost({
     }
     // job_kill 的终止句柄挂到子循环的 AbortSignal 上 —— 终止性操作必须真的能终止
     jobMark(job, { child: { kill: () => ac.abort() } })
-    // ui-66：起跑前先把「这一轮到底用哪个模型、供应商是谁定的、这名字在本地清单里有没有」
+    // 起跑前先把「这一轮到底用哪个模型、供应商是谁定的、这名字在本地清单里有没有」
     // 写进 job —— 外部控制器只看得到 job_output，这一行不说，它就只能猜自己雇的那位跑的是谁。
     // preset 命中时 ident 取**预设档案**那一格（人格换档 = 模型也跟着换，同一档案同一位"她"）。
     const ident = llmIdentityOf(String(identityId || ''))
@@ -1305,7 +1278,7 @@ registerSubagentJobHost({
       }
     }
     const { buildAgentSystemPrompt } = await import('./core-context.ts')
-    // ：漂移态投影（有观察才拼段；identityId 空/非法时 readPersonality 落到 safeSegment 家 —— 投影无害）
+    // 漂移态投影（有观察才拼段；identityId 空/非法时 readPersonality 落到 safeSegment 家 —— 投影无害）
     const persona = buildAgentSystemPrompt(cfg) + buildPersonalityDriftSection(identityId ? readPersonality(String(identityId)) : null)
     // 组图细节收在 llm 包（run-llm-graph.ts）——宿主不再手写节点类型字面量（README §2b）
     const { runLlmNode } = await import('../node-packages/llm/core/run-llm-graph.ts')
@@ -1325,12 +1298,12 @@ registerSubagentJobHost({
         sessionId: sessionId || job.sessionId,
         // 工作目录显式给：不给则工具落 PRIVATE_ROOT（用户工作区 ~/.aziya）兜底，打包态也不会落到只读的 resources
         cwd: cwd || PRIVATE_ROOT,
-        // ui-66：模型与供应商都从上面那同一个 ident 取（两份编号 = 一条事实的第二个真相源）
+        // 模型与供应商都从上面那同一个 ident 取（两份编号 = 一条事实的第二个真相源）
         ...(ident.llmModel ? { llmModel: ident.llmModel, llmProvider: ident.llmProvider } : {}),
         signal: ac.signal,
         // 逐轮进度**实时**写进 job —— 控制器轮询 job_output 时看到的，应当与用户在界面上看到的
         // 那份「[子代理:x] 第 N 轮 → k 次工具调用」对等。这里原本是 `log: () => {}`（吞掉），
-        // 日志只在子循环结束后一次性倒出 ⇒ 外部控制者全程是盲的（）。
+        // 日志只在子循环结束后一次性倒出 ⇒ 外部控制者全程是盲的。
         log: (m: unknown) => { jobAppend(job, 'stdout', `[log] ${String(m)}\n`) },
       },
     })
@@ -1341,8 +1314,6 @@ registerSubagentJobHost({
   },
 })
 
-// 知识库 Agent 工具（kb_search / kb_read，2026-09-28 接管实测新增）的执行实现。
-// 自动化动作面登记给 agent 工具（2026-10-07，浏览器操控 / 桌面操控两族）。
 // 为什么走宿主注入而不是让工具自己 import routes-automation：本进程就是 /api/automation 的宿主，
 // 而那份 import（哪怕写在 execute 里的动态 import）会被 rollup 跟着打进渲染层 ——
 // routes-automation → desktop-control → runtime-data 的 fileURLToPath 不是浏览器能有的东西，
@@ -1365,11 +1336,10 @@ registerKbToolHost({
   }),
 })
 
-// ：原 `modelCatalog`（8 项演示目录，供 GET /api/models）已整块删除 —— 它的客户端
+// 原 `modelCatalog`（8 项演示目录，供 GET /api/models）已整块删除 —— 它的客户端
 // `lib/agents.ts modelsList` 全仓零消费者 = 死端点，而它把 'qwen' 的 provider 写成 'ollama'
 // 这类形状一旦被接上就是第二份假真相。端点本身改 410 指路（见 mock/routes-agents.ts）。
 
-// aziya 空壳裁定: 不内置任何出厂频道 (原 c1 产品研发 / c2 研究员 DM / c3 主助手 DM 已移除)。
 const CHANNELS_SEED = []
 const _CHANNELS_SEED_RETIRED = [
   {
@@ -1399,7 +1369,7 @@ const _CHANNELS_SEED_RETIRED = [
     ],
   },
   {
-    // -8 (S8): 主助手 DM —— 私聊分区「仅显示主助手」过滤的命中样本
+    // 主助手 DM —— 私聊分区「仅显示主助手」过滤的命中样本
     id: 'c3',
     name: '与 夏梓亚Aziya',
     peerName: '夏梓亚Aziya',
@@ -1459,7 +1429,7 @@ function markUserRead(ch) {
 
 // ---- -1 (MS-4 S1)：群聊 ticker 调度实例 ----
 // 用户消息到达 → arrive 滑窗合并 → 一轮唤醒逐成员按 bookmark 增量投递 → 回复入群并推进 bookmark。
-// -10 (S10)：成员应答生成通道唯一 = execution-engine LLM调用 节点图（旧 streamLlm 直调已删），
+// 成员应答生成通道唯一 = execution-engine LLM调用 节点图（旧 streamLlm 直调已删），
 // generate 每次现取当前 agentConfigs/agents 绑定（懒构造，避免模块初始化顺序耦合）。
 /** 频道 → { 被委派成员 id: 蜂群任务 id }：POST 时登记，轮次结束（回复到达）时收口。
  * （数据本地化收尾）：曾是纯内存，崩溃即丢 = 任务卡永远 doing（实测踩过）——
@@ -1495,16 +1465,16 @@ const takeovers = createTakeoverStore({
     console.log(`[takeover] ${agentId} 的租约自然到期（持有者「${lease.controller.name}」）→ 推解除通知`)
     if (broadcastTakeover) broadcastTakeover(agentId, after, { takenOver: false, expired: true, unanswered, unansweredNote: unansweredNoteText(unanswered) })
   },
-  // ：真变更即落盘（空取件/纯读不响 —— 浏览器每 5s 轮询不会变成每 5s 写盘）
+  // 真变更即落盘（空取件/纯读不响 —— 浏览器每 5s 轮询不会变成每 5s 写盘）
   onChange: () => persistState(MEMORY_STATE_ROOT, 'takeover-state', takeovers.snapshot()),
 })
-// 开机水合（）：坏档 ⇒ 一条不恢复；已过期的丢；未过期的原样续存（租约内的 leaseId 依然有效）
+// 开机水合：坏档 ⇒ 一条不恢复；已过期的丢；未过期的原样续存（租约内的 leaseId 依然有效）
 {
   const restored = takeovers.restore(loadOrSeedState(MEMORY_STATE_ROOT, 'takeover-state', {}))
   if (restored) console.log(`[takeover] 从盘上续存 ${restored} 条租约（重启不再全员解除；人类可随时无条件解除）`)
 }
 
-// ：侧车登记账孤儿回收（上次进程没来得及清的残账；kill 复用 killTree；账外进程绝不碰）
+// 侧车登记账孤儿回收（上次进程没来得及清的残账；kill 复用 killTree；账外进程绝不碰）
 {
   const readLedger = (): SidecarRecord[] => {
     try { const v = JSON.parse(fs.readFileSync(SIDECARS_FILE, 'utf-8')); return Array.isArray(v) ? v : [] } catch { return [] }
@@ -1515,7 +1485,6 @@ const takeovers = createTakeoverStore({
   recoverSidecars({ deps: { readLedger, writeLedger, kill: (pid: number) => killTree(pid) } })
 }
 
-// Phase 4 ③：子代理/后台任务表从盘上续存（此前纯内存 ⇒ 重启后 job_id 全变「未知任务」）。
 // running 一律改判 interrupted 并写一行说明 —— 落的是账不是运行，见 job-persistence.ts 头注。
 {
   const j = installJobPersistence()
@@ -1527,7 +1496,7 @@ const takeovers = createTakeoverStore({
  * 自己弃权（pass）与未被唤醒（null）是正常决策，不入。
  */
 function recordGroupFailure(info: { memberId: string; channel: string; kind: string; reason: string }): void {
-  // ：人格漂移 —— 只有 graph_error（她的图/工具这轮真出错）才算人格信号：
+  // 人格漂移 —— 只有 graph_error（她的图/工具这轮真出错）才算人格信号：
   // model_error 是基础设施背锅（429/不可达），严谨度不该替环境埋单 —— 与经验库「只入有事发生的」同裁定
   if (info.kind === 'graph_error') {
     const dr = driftPersonality(info.memberId, { verdict: 'failed' })
@@ -1552,7 +1521,7 @@ function recordGroupFailure(info: { memberId: string; channel: string; kind: str
  * 与单聊侧同形状（domain='group'），落盘失败只吼不崩（计量是增益项）。
  */
 function recordGroupSample(info: { memberId: string; channel: string; geneIds: string[]; tokens?: number; goal: 0 | 1 }): void {
-  // ：成功应答才漂（goal=0 恒伴随 onFailure —— graph_error 在那边漂，model_error 不漂；
+  // 成功应答才漂（goal=0 恒伴随 onFailure —— graph_error 在那边漂，model_error 不漂；
   // 这里再调就双计）。generation = 成功应答数，与 gene-stats「没装配不送」同门：没有对照证据不动性格
   if (info.goal === 1) {
     const dr = driftPersonality(info.memberId, { verdict: 'completed' })
@@ -1799,7 +1768,6 @@ const channelTicker = createChannelTicker({
   },
   // 接管分流（见 runtime/multi-agent/takeover.ts）：该成员名下有有效租约时，
   // 「本来会叫醒它」的那批消息改投待答收件箱，本轮由它**弃权**（'pass' 会推进 bookmark，
-  // 与它自己 channel_pass 同一语义）；本来就不会叫醒它的，照旧返回 null（bookmark 不动 ⇒ 零行为变化）。
   // 唤醒口径唯一 = resolveWakeSet（与 scheduler 的 generate 入口共用，不另立一套 @ 判定）。
   generate: (memberId, delivery, ch) => {
     // 网页模型：只发文字、不调工具；唤醒矩阵与普通成员同一条（被 @/引用才被点名）
@@ -1819,7 +1787,7 @@ const channelTicker = createChannelTicker({
       return generateWebModelReply(memberId, delivery, ch)
     }
     const lease = takeovers.get(memberId)
-    // ：分流还要看**模式**。`assist`（协作）= 她照常在群里回答，控制者不夺这一轮，
+    // 分流还要看**模式**。`assist`（协作）= 她照常在群里回答，控制者不夺这一轮，
     // 于是这批消息也不进收件箱；`delegate`（缺省）才走下面的弃权路径。判错这一行的后果很具体：
     // 「协作」会被实现成「她闭嘴」，而名册上的措辞已经改口说「由她自己回答」（§1.6 两头都要真）。
     if (!lease || !takeoverShouldDivert(lease)) {
@@ -1827,13 +1795,12 @@ const channelTicker = createChannelTicker({
         agentConfigs,
         agents,
         (msg) => console.log('[graph]', msg),
-        // ：成员应答真失败（模型不可达/图抛错）→ 经验库入账（自进化环的群聊入账点）
+        // 成员应答真失败（模型不可达/图抛错）→ 经验库入账（自进化环的群聊入账点）
         (info) => recordGroupFailure(info),
-        // ：成员应答的计量样本 → gene-stats（EMA 环的群聊入账点）
+        // 成员应答的计量样本 → gene-stats（EMA 环的群聊入账点）
         (info) => recordGroupSample(info),
-        // ：同拍带走本轮胶囊复用登记 → capsule-routing（零复用不送；直写 store）
+        // 同拍带走本轮胶囊复用登记 → capsule-routing（零复用不送；直写 store）
         (info) => recordGroupCapsules(info),
-        // 失败的对称面：成功才落经验/做法签名（此前群聊只有失败才记 ⇒ 基因/做法空转）
         (info) => recordGroupSuccess(info),
         /**
          * 任务板接入：成员在群里看得到这块板、能认领、能交差（dsh 的 Agent Teams task board）。
@@ -1901,7 +1868,7 @@ const channelTicker = createChannelTicker({
   },
   onEvent: (e) => {
     console.warn('[ticker]', e.type, `channel=${e.channel}`, JSON.stringify(e.detail))
-    // ：唤醒预算耗尽 = 链挂死（真事件）→ 入经验库；同类攒够即被提炼成候选基因
+    // 唤醒预算耗尽 = 链挂死（真事件）→ 入经验库；同类攒够即被提炼成候选基因
     if (e.type === 'guard_limit') {
       const d = (e.detail || {}) as { checks?: number; limit?: number; members?: number }
       const r = recordExperience({
@@ -1919,12 +1886,11 @@ const channelTicker = createChannelTicker({
   onRound: (ch, replies) => {
     // 成员回复一落地就推 WS：慢模型（实测 76s）的迟到回复不能只靠前端轮询去撞
     for (const m of replies) broadcastChannel(ch.name, m)
-    // ：回复在 ticker.ts:258 已 push 进 ch.messages（onRound 在其后回调），
+    // 回复在 ticker.ts:258 已 push 进 ch.messages（onRound 在其后回调），
     // 这里即时落盘，把「请求周期外写入靠 2s 兜底」的丢失窗口收到 0（主动插话 :374 同样走这里）
     persistChannelsNow()
     if (!replies.length) return
-    // ：失败占位（origin.degrade，如模型 429 限流/不可达的「这一轮没跑成」）**不是应答** ——
-    // 把它算进完成集，成员根本没答成的那一轮也会把委派任务收口成 done（2026-10-25 实测：
+    // 失败占位（origin.degrade，如模型 429 限流/不可达的「这一轮没跑成」）**不是应答** ——
     // sample-user 429 占位把「知识群/t1」收成 done，板上留下一条没人干过的「已完成」）。占位照常
     // 入聊天流给人看，但不推进任何任务状态。
     const doneIds = new Set(
@@ -1955,11 +1921,10 @@ function settleDelegations(scope: string, doneIds: Set<string>, reason: string, 
     if (res.ok) {
       r = res.roster
       changed = true
-      // ：群任务完成回流进化燃料 —— 收口即入账一条 completed 经验，与失败侧
-      // recordGroupFailure 对称（此前群聊只写 gene-stats 与 capsule-routing 两路计量，
+      // 群任务完成回流进化燃料 —— 收口即入账一条 completed 经验，与失败侧
       // 蜂群干过的活不进经验库 ⇒ 提炼环看不见它）。落盘失败如实打日志，不影响收口本身。
       const t = res.task
-      // ：收口成功也带"真干活"工具名（从该成员这一轮 reply 的 origin.toolsUsed 取），
+      // 收口成功也带"真干活"工具名（从该成员这一轮 reply 的 origin.toolsUsed 取），
       // 否则群任务的 recipe 签名只吃失败侧 —— 与 recordGroupSuccess 同一判据（workToolsOf）
       const replyForMid = (replies || []).find((m) => (m.origin?.agentId || m.sender) === mid)
       const steps = replyForMid ? workToolsOf(replyForMid.origin?.toolsUsed) : []
@@ -1997,15 +1962,13 @@ const proactiveSweep = setInterval(() => {
 if (typeof (proactiveSweep as any).unref === 'function') (proactiveSweep as any).unref()
 
 // ---- ：自进化环的循环状态机（EvoX `active-evolution-status.json` 的对应物）----
-// 的固定 10 分钟 setInterval（evolutionSweep）已退役：无状态扫表达不了「空转退避 /
 // 上轮结果 / 累计计数 / 启用开关」。现在一轮 = evolution.runCycle：
-//   互斥（passInFlight）→ consolidateCandidates（与面板「提炼」按钮同一实现；产出**不直接进
-//   基因库** —— 面板「候选基因（待验证）」里由人采纳，候选 ≠ 基因红线不破）→ 四态迁移
-//   （成功有产出 → 空转清零；成功空转 → 间隔 * 2^n 封顶 1h；失败 → lastError 落档、错误 ≠ 空转）
-//   → finally 落盘 + setTimeout 重排（可变间隔用链式单表）。状态文档 = data/memory-state/evolution-state.json。
+// 互斥（passInFlight）→ consolidateCandidates（与面板「提炼」按钮同一实现；产出**不直接进
+// 基因库** —— 面板「候选基因（待验证）」里由人采纳，候选 ≠ 基因红线不破）→ 四态迁移
+// （成功有产出 → 空转清零；成功空转 → 间隔 * 2^n 封顶 1h；失败 → lastError 落档、错误 ≠ 空转）
+// → finally 落盘 + setTimeout 重排（可变间隔用链式单表）。状态文档 = data/memory-state/evolution-state.json。
 const evolution = createEvolutionRunner()
 
-// aziya 空壳裁定: 不内置任何出厂知识文档 (原 RAG/向量库/工程笔记三篇已移除)。
 const KB_SEED = []
 const _KB_SEED_RETIRED = [
   {
@@ -2070,7 +2033,7 @@ const kbDocs = loadKbDocs(GLOBAL_KB_ROOT, AGENT_HOME_ROOT, KB_SEED)
 
 
 // ---------- HTTP 辅助 ----------
-// platform-22 P0-1: 本地 mock 鉴权（REST 与 WS 同源同卡）
+// -1: 本地 mock 鉴权（REST 与 WS 同源同卡）
 // 期望 token = 环境变量 MOCK_TOKEN，缺省 'mock'（对齐前端 src/config.ts 默认 token）。
 // 仅绑定 127.0.0.1，且所有非 OPTIONS / 非公开探针请求须带有效 token。
 const EXPECTED_TOKEN = process.env.MOCK_TOKEN || 'mock'
@@ -2110,7 +2073,6 @@ function sendUploadJson(res, code, obj) {
 function handleAvatarUpload(path, q, buf, headers, res) {
   const am = path.match(/^\/api\/agents\/([^/]+)\/avatar$/)
   const isUser = path === '/api/user/avatar'
-  // 「我的」与助手同构（用户 2026-10-19 裁定）：真人那一格就是 `agents/me/` ⇒ 落点、旧头像清理、
   // 对外 URL 三条都走助手那一条路，不再另设一套。老值 `/media/user/…` 仍能解析（mediaPhysicalRoot 那条留着）。
   const id = am ? decodeURIComponent(am[1]) : USER_HOME_SLUG
   const kind = 'agents'
@@ -2189,7 +2151,7 @@ const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', originAllowed(origin) ? origin : 'null')
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,PATCH,OPTIONS')
-  // platform-22 P0-1 补口：上面的 CORS 白名单只拦「浏览器读响应」，不拦「服务端执行」。
+  // -1 补口：上面的 CORS 白名单只拦「浏览器读响应」，不拦「服务端执行」。
   // 第三方网页可用 text/plain 简单请求（不触发预检）+ `?token=` 直接打到写/执行路由
   // （本文件下方无视 Content-Type 一律 JSON.parse 请求体），响应读不到但副作用已发生
   // —— 含 /api/exec/python 这类直接 execSync 的端点。⇒ 显式携带非法 Origin 的请求一律拒。
@@ -2206,11 +2168,10 @@ const server = http.createServer((req, res) => {
   }
   const url = new URL(req.url, 'http://localhost')
   const path = url.pathname
-  // ─── /itab/* 静态口（2026-10-21 用户点名「直接复刻 iTab」）────────────────
   // iTab 新标签页是打包过的 Chrome 扩展，代码搬不动，但页面本体是纯静态站点 ——
   // 解压到用户数据根 home-itab/ 后从这里伺服，AI 浏览器的新标签直接开它（http 免中文路径）。
   // ⚠ 必须免鉴权：webview 导航带不了 Authorization 头（与 /api/health 同级的豁免；
-  //   内容是本机 127.0.0.1 only 的用户自放静态文件，风险面与直接双击打开相同）。
+  // 内容是本机 127.0.0.1 only 的用户自放静态文件，风险面与直接双击打开相同）。
   if (path === '/itab' || path === '/itab/' || path.startsWith('/itab/')) {
     const rel = path === '/itab' || path === '/itab/' ? 'newtab.html' : decodeURIComponent(path.slice('/itab/'.length))
     const root = pathMod.join(PRIVATE_ROOT, 'home-itab')
@@ -2220,7 +2181,6 @@ const server = http.createServer((req, res) => {
       res.end('forbidden')
       return
     }
-    // 内容类型只有一份（net-content-type.ts，2026-11-21 合并）：这里原先是一份 16 键的局部表，
     // 与媒体那两份同键零冲突、只是覆盖不同（它缺视频/音频，另两缺网页与字体）。
     try {
       if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
@@ -2237,7 +2197,7 @@ const server = http.createServer((req, res) => {
     }
     return
   }
-  // platform-22 P0-1: 鉴权门 —— OPTIONS 预检与公开探针 /api/health 免 token
+  // -1: 鉴权门 —— OPTIONS 预检与公开探针 /api/health 免 token
   if (path !== '/api/health') {
     const t = tokenFromRequest(req)
     if (!tokenMatches(t, EXPECTED_TOKEN)) {
@@ -2255,31 +2215,24 @@ const server = http.createServer((req, res) => {
   }
   const q = url.searchParams
 
-  // 2026-10-26：`GET /api/comfy/engine/last-run` —— 上一轮跑图的逐帧轨迹（只读诊断口）。
-  // 为什么要有它：跑图这件事以前**只在屏幕上说话**，屏幕一旦没读数（旧前端 / 面板收起 /
+  // `GET /api/comfy/engine/last-run` —— 上一轮跑图的逐帧轨迹（只读诊断口）。
   // 用户只看到"卡住"），现场就彻底消失了，连"到底报没报错、卡在哪一颗"都无从查起
-  // （2026-10-26 实测吃过这个亏：引擎空闲握着 19GB 显存而没有任何地方留下那一轮干了什么）。
   // 这里只记**最近一轮**的帧（带相对毫秒），不落盘、不含图内容，够答"它跑到哪、说了什么"。
   if (path === '/api/comfy/engine/last-run' && (req.method === 'GET' || req.method === 'HEAD')) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify(lastEngineRun || { note: '还没有跑过图（这一进程里）' }))
     return
   }
-  // 2026-10-13 ：`POST /api/comfy/engine/prompt` —— 界面上按 ▶ 那一路的本地引擎落点。
+  // `POST /api/comfy/engine/prompt` —— 界面上按 ▶ 那一路的本地引擎落点。
   // 浏览器里的 executeGraph 跑到末端「储存图片」时，那片 Node 引擎叶它引不动（求值期就抛），
-  // 于是把**已经编译好的 API 图**交给我们这一侧，由移植进来的 ComfyUI 节点代码逐颗算完回产物。
   // 判据与三条边界（只收编译图 / 不回退提交 / 引擎起不来就点名）在 mock/routes-comfy-engine.ts。
   if (path === '/api/comfy/engine/prompt' && req.method === 'POST') {
-    // 2026-10-26：`?stream=1` = 走 SSE 逐帧回报「现在算到哪一颗」（界面那条 ▶ 用）。
+    // `?stream=1` = 走 SSE 逐帧回报「现在算到哪一颗」（界面那条 ▶ 用）。
     // 不带的调用方（MCP/机器面/既有锁）拿到的响应与旧版逐字节相同。
     const wantStream = /[?&]stream=1(&|$)/.test(url.search || '')
     // 一颗的等待预算：默认 900 秒够图像链，但视频链里 `SelfLiftH3Sampler` 一颗就要二十几分钟
-    // （2026-10-28 实测 1350s：低清 6 步 + 高清 6 步在同一颗里），沿默认会被判「引擎没回」——
     // 界面上就是「跑到一半说没就没」。调用侧可带 `?nodeTimeoutMs=`。
-    // ⚠ 2026-10-30 实测把旧封顶（1 小时）撞穿了：参考素材**真进条件**之后，`ref_image_size=max`
-    //   按原版 tooltip「每次采样都带参考 token，可能慢数倍」，同一颗 SelfLift 跑到 3600 秒还没完
-    //   （此前不带参考时整轮才 6 分钟）。封顶放到 4 小时 —— 它只是「判没回话」的上限，
-    //   不是目标值；真跑多久仍由引擎决定。
+    // 不是目标值；真跑多久仍由引擎决定。
     const nodeTimeoutMs = Math.min(14_400_000, Math.max(0, Math.trunc(Number(url.searchParams.get('nodeTimeoutMs')) || 0)))
     const chunks: Buffer[] = []
     req.on('data', (c: Buffer) => chunks.push(c))
@@ -2319,7 +2272,6 @@ const server = http.createServer((req, res) => {
           Connection: 'keep-alive',
           'X-Accel-Buffering': 'no',
         })
-        // 立刻一帧：移植引擎首次要把 ComfyUI 那套节点代码载进 python（实测 40-50s），
         // 这段如果屏幕上没有字，用户看到的就是"点了没反应"。
         frame({ type: 'start' })
       }
@@ -2380,7 +2332,7 @@ const server = http.createServer((req, res) => {
     return
   }
 
-  // platform-04-1 V2: /api/comfy/proxy/* → ComfyUI 上游（COMFY_UPSTREAM，缺省 comfyUpstreamBase()）。
+  // /api/comfy/proxy/* → ComfyUI 上游（COMFY_UPSTREAM，缺省 comfyUpstreamBase()）。
   // 在 createServer 层分流 = 上下行字节直走 Buffer（handle 的 JSON 字符串通道对二进制有损，
   // 头像教训同源）；鉴权沿用上方 token 门，不豁免。
   if (path.startsWith('/api/comfy/proxy/')) {
@@ -2399,9 +2351,9 @@ const server = http.createServer((req, res) => {
         return res.end(JSON.stringify({ ok: false, error: 'too_large', limit: MAX_ASSET_BYTES }))
       }
       try {
-        // 2026-09-25: 自动拉起分流提取到 comfy-autostart.ts（纯逻辑可单测）——
+        // 自动拉起分流提取到 comfy-autostart.ts（纯逻辑可单测）——
         // 上游不可达且回环 → 先拉起再重试转发；非回环绝不误起本机进程；失败按端点给人话/503
-        // 2026-10-26：先定「这一轮打谁」再转发 —— 缺省 8190 会打到自家 llama-server 上
+        // 先定「这一轮打谁」再转发 —— 缺省 8190 会打到自家 llama-server 上
         // （K2 出不了图/报错指向错对象的真因，判据与来由见 comfy-proxy.ts 的 resolveComfyUpstream）。
         const comfySettings = loadComfySettings()
         // extraCandidates = 我们自己拉起那台的记录 upstream（启动换过口的新实例就住那里，排最前）
@@ -2419,7 +2371,6 @@ const server = http.createServer((req, res) => {
           ? await proxyWithAutostart(picked.base, proxyReq, comfySettings)
           : await forwardComfyProxy(picked.base, proxyReq)
         try { res.setHeader('X-Comfy-Upstream', `${picked.base} (${picked.source})`) } catch { /* 头已发出，忽略 */ }
-        // 2026-10-01 性能修复 #3：/view 媒体字节给短缓存 —— 此前一律 no-store，同一张缩略图
         // 每次节点重渲染都重走「上游 webp 重编码 + 全量传输」（ComfyUI 原生前端带缓存头，
         // 是两端口观感差距的主因之一）。只缓存 GET /view 的 2xx 媒体响应；/prompt、/history
         // 等动态端点维持 no-store。max-age=60 的 stale 窗口只影响「同名覆盖」罕见场景；
@@ -2444,7 +2395,7 @@ const server = http.createServer((req, res) => {
     return
   }
 
-  // : 二进制上行（头像）必须**单独收 Buffer**。下方 JSON 通道用 `body += c`
+  // 二进制上行（头像）必须**单独收 Buffer**。下方 JSON 通道用 `body += c`
   // 字符串累加 —— Buffer 经隐式 utf8 转换是**有损**的（非法字节变 U+FFFD），
   // 图片一旦走那条路，落盘就是坏图。故在 JSON 通道之前分流。
   if (req.method === 'PUT' && isAvatarUploadPath(path)) {
@@ -2550,7 +2501,6 @@ const server = http.createServer((req, res) => {
     } catch {
       /* ignore */
     }
-    // platform-09: 顶层异常兜底 —— 此前任一路由抛异常 = uncaughtException = 整个后端进程崩溃
     // （一个畸形请求即可打挂 8787）。现在统一捕获 → 结构化 500，进程存活。
     try {
       handle(req.method, path, q, json, res, req)
@@ -2616,11 +2566,9 @@ const bridgeMessagesMap = {
   ],
 }
 
-// ---- mcp servers（扩展：status / tools / oauth / 按助理绑定，对齐原版能力）----
-// : 三态打包一个文档落 data/memory-state/mcp.json（用户手配 connector 重启全回种子已是历史）
+// 三态打包一个文档落 data/memory-state/mcp.json（用户手配 connector 重启全回种子已是历史）
 // 预置清单只放 wq-factors（WQ 因子研究后端可编程执行入口），其余连接器仍从零开始。
 
-// aziya 空壳裁定: 活动流与假会话清零 (原三条演示活动已移除)。
 const activities = []
 const activitySessions = {}
 const _ACTIVITIES_RETIRED = [
@@ -2655,9 +2603,9 @@ function persistCron() { persistState(MEMORY_STATE_ROOT, 'cron-jobs', cronJobs) 
 // 原 `skillsByAgent` 是模块级硬编码名单，键还是 researcher/coder/writer 这类早已不存在
 // 的助手 id，POST /api/skills/install 也只往内存数组 push 一行假记录 —— 用户真正上传的
 // 技能从头到尾没进过磁盘（正文活在浏览器 localStorage，清缓存即丢）。现在：
-//   <私有根>/skills/<名>/SKILL.md   每技能一个目录（frontmatter name/description + 正文模板）
-//   settings/skills-state.json      启停与已删除名单（扩展技能也在名单管辖内，它无正文文档）
-//   （仓库里的 data/skills 是可入库的编辑语料，不是运行时读的那一格 —— 起技能整根在私有根）
+// <私有根>/skills/<名>/SKILL.md   每技能一个目录（frontmatter name/description + 正文模板）
+// settings/skills-state.json      启停与已删除名单（扩展技能也在名单管辖内，它无正文文档）
+// （仓库里的 data/skills 是可入库的编辑语料，不是运行时读的那一格 —— 起技能整根在私有根）
 const skillsBoot = loadSkillsFrom(GLOBAL_SKILL_ROOT, SKILL_STATE_FILE)
 let skillRecords = skillsBoot.skills
 // 技能域拆出路由经它保住 `let skillRecords` 重绑定语义 (见 mock/routes-skills.ts)
@@ -2702,11 +2650,10 @@ function skillViews(agentId = '') {
   const scope = agentId && agentId !== '__all__' ? agentConfigs[agentId]?.skills?.enabled : null
   return Array.isArray(scope) && scope.length ? all.filter((s) => scope.includes(s.name)) : all
 }
-// V4：bundlesByAgent 僵尸域已删（硬编码内存假名单，两路由在客户端的包装全库零调用——见卡调研记录）
+// bundlesByAgent 僵尸域已删（硬编码内存假名单，两路由在客户端的包装全库零调用——见卡调研记录）
 let configStore = { desk: { heartbeat_master: true } }
 
 // 插件：已安装 + 市场清单（：单文档 data/memory-state/plugins.json，两数组原地增删改保持引用一致）
-// aziya 空壳裁定: 已装/市场插件清单清零 (原核心助手/网页搜索等演示条目已移除)。
 const PLUGINS_SEED = {
   installed: [],
   marketplace: [],
@@ -2719,11 +2666,10 @@ pluginsState.marketplace = marketplacePlugins
 function persistPlugins() { persistState(MEMORY_STATE_ROOT, 'plugins', pluginsState) }
 
 // ---------- 节点编辑器 /object_info 数据（Agent 节点类型）----------
-// nodes-16: 定义单一真相源 —— alphaNodes 由 nodes/*/node.json 装配 (消灭手写字典)
+// 定义单一真相源 —— alphaNodes 由 nodes/*/node.json 装配 (消灭手写字典)
 const alphaNodes = ALPHA_NODES
 
-// nodes-40: 聚合所有已配置 provider 的模型，注入 LLM调用 节点 model 下拉 —— 使下拉真实反映「设置」里的模型服务。
-// 起只吃**真配置**：原先这里无条件并了一整张手抄演示模型表（defaultModelsByApi 13 项）再补一次
+// 聚合所有已配置 provider 的模型，注入 LLM调用 节点 model 下拉 —— 使下拉真实反映「设置」里的模型服务。
 // 'gpt-4o'，于是用户在设置里删什么都白删 —— 画布那一栏永远有那 14 个名字。合并/去重/永久隐藏的规则
 // 走 lib/providers.ts 的 providerModelsOf（与三处前端下拉同一份实现）。
 function aggregateLlmModelOptions() {
@@ -2745,7 +2691,7 @@ function objectInfoPayload() {
   return payload
 }
 
-// platform-09: 子图蓝图持久化存储（settings/subgraphs.json，重启存活）
+// 子图蓝图持久化存储（settings/subgraphs.json，重启存活）
 function loadSubgraphs(): Record<string, any> {
   try {
     const v = JSON.parse(fs.readFileSync(SUBGRAPHS_FILE, 'utf-8'))
@@ -2760,11 +2706,11 @@ function persistSubgraphs() {
 }
 const subgraphsStore: Record<string, any> = loadSubgraphs()
 
-// platform-04-1: 生成产物落盘根（data/assets/，与 settings/subgraphs.json 同级）
+// 生成产物落盘根（data/assets/，与 settings/subgraphs.json 同级）
 // 常量 ASSETS_ROOT 已收口 runtime-data.ts（宪法 §4）
 
 function handle(method, path, q, json, res, req) {
-  // platform-22 P0-3: 公开协议指纹端点（供 probePort 判定占用端口是否为本应用实例）
+  // -3: 公开协议指纹端点（供 probePort 判定占用端口是否为本应用实例）
   // pid 一并回（与开机那行 `[mock] ... (pid=...)` 同一个理由）：壳侧要能核对「端口上站着的就是我拉起的那一个」，
   // 判据在 src/electron/shared/backend-health.ts 的 backendIdentityVerdict（热重启 / 身份读数都吃这一格）。
   if (method === 'GET' && path === '/api/health') {
@@ -2825,15 +2771,11 @@ function handle(method, path, q, json, res, req) {
     res.writeHead(200, { 'Content-Type': a.contentType, 'Cache-Control': 'no-store' })
     return res.end(a.buf)
   }
-  // ---- 2026-09-28: 视频工作流输入/输出文档统一 data/ 管理（需求 2a/2b）----
   // 输入文档：上传即归档 inputDir（真相源）+ 拷贝一份进 ComfyUI input/（运行副本）。
   // 输出文档：SaveVideo 产物从 ComfyUI output/ 经 /view 取回归档 outputDir。
   // ── 静态取图：`/media/inputs/<file>` 与 `/media/outputs/<file>` ──
-  // ★ 2026-10-07 补（用户实测「拖进去的图像它不显示」的真凶）：
-  //   前端 `archivedInputUrl`（comfy-media-url.ts:100）一直在拼这两个地址，
-  //   而**此前没有任何路由服务它们** ⇒ 拖进来的图必然 404，预览永远空白；
-  //   它只能退到 `/api/comfy/proxy/view`（转发 ComfyUI 8188）⇒ ComfyUI 没跑就还是空。
-  //   口径：**图存在我们自己的项目目录**（用户 2026-10-07 15:23 定），所以取图也从这里出。
+  // 前端 `archivedInputUrl`（comfy-media-url.ts:100）一直在拼这两个地址，
+  // 它只能退到 `/api/comfy/proxy/view`（转发 ComfyUI 8188）⇒ ComfyUI 没跑就还是空。
   if (method === 'GET' && (path.startsWith('/media/inputs/') || path.startsWith('/media/outputs/'))) {
     const inputs = path.startsWith('/media/inputs/')
     const prefix = inputs ? '/media/inputs/' : '/media/outputs/'
@@ -2843,11 +2785,7 @@ function handle(method, path, q, json, res, req) {
     let name = ''
     try { name = decodeURIComponent(path.slice(prefix.length)) } catch { name = path.slice(prefix.length) }
     // 平铺的旧口径照旧（上传与归档都落平铺名），但**允许一层有界的相对子目录**：
-    // 移植引擎那一轮的产物按 comfyUI 的 filename_prefix 落在 `<outputs>/video/xxx.mp4`
-    // （SaveVideo 的原版形状），而 comfy 侧的 /view 也从来支持子目录 —— 本通道此前只取
-    // 最后一段，于是「跑成功了、地址取不到文件」（2026-10-28 实测出片后预览 404）。
     // 安全性走单一判据：`sanitizeMediaName`（最后一段）+ `resolveUnder`（根内与穿越），这一格不再自己写一遍
-    // （2026-11-21 合并）。行为差别要说清：`resolveUnder` 对含 `..` 段的输入是**拒**（400 bad_path），
     // 以前这一格是把 `..` 默默丢掉再解析 —— 合法路径（`video/xxx.mp4`）两边一样，只有越权输入变了。
     const segs = name.replace(/\\/g, '/').split('/').filter(Boolean)
     if (!segs.length) return send(res, 400, { ok: false, error: 'bad_name' })
@@ -2956,7 +2894,7 @@ function handle(method, path, q, json, res, req) {
     // handle 是同步函数 → fire-and-forget 异步回包（与 /api/comfy/deps 同款约定）
     void collectOutputVideo({
       outputDir: outDir.dir,
-      // 2026-10-21：产物先落临时目录再进输出目录（半截下载不污染真相源；解析与输入/输出同构）
+      // 产物先落临时目录再进输出目录（半截下载不污染真相源；解析与输入/输出同构）
       tempDir: resolveVideoTempDir(process.env, loadComfySettings()).dir,
       saveRef: (json.saveRef && typeof json.saveRef === 'object' ? json.saveRef : json) as Record<string, unknown>,
       comfyUpstream: comfyUpstreamBase(),
@@ -2970,11 +2908,9 @@ function handle(method, path, q, json, res, req) {
     return send(res, 200, readKrea2Styles())
   }
   // ---- platform-30 (M3): ComfyUI 本地模型设置 + 只读枚举（fs 全在 mock 侧；渲染进程零枚举）----
-  // Comfy 那一族（2026-11-21 切进 routes-comfy.ts）：前缀互斥 ⇒ 位置等价。
-  // ：`models/LLM` 一拆二（主模型档 / 视觉投影档）。原版那颗加载器把同一个目录当两个下拉用
   // （comfyUI-llama-TE/nodes.py:205-208），所以「哪枚是投影件」必须由后端一处算完再给前端 ——
   // 前端自己再写一遍正则，就是下一颗「图片档拿不到视觉塔」的成因。判据在 comfy-models.ts。
-  // ：我们自己的模型目录读数（设置页「选模型那个位置」下面那一格）。
+  // 我们自己的模型目录读数（设置页「选模型那个位置」下面那一格）。
   // `reachable` 才是「这颗现在真拿得到」—— 指针指向的文件被挪走/删了会当场露出来。
   if (method === 'GET' && path === '/api/models/store') {
     const storeRoot = ourModelsRoot()
@@ -2991,7 +2927,7 @@ function handle(method, path, q, json, res, req) {
       refs,
     })
   }
-  // ：把一枚模型收进我们的目录。默认**只登记指针**（本机实测跨盘 link=EXDEV、symlink=EPERM，
+  // 把一枚模型收进我们的目录。默认**只登记指针**（本机实测跨盘 link=EXDEV、symlink=EPERM，
   // 而复制一份 16.5GB 是凭空多占盘），`copy:true` 才是明确要实体文件。回包里 `mode` 说的是
   // **实际做到的那一步**，不是请求做的那一步。
   if (method === 'POST' && path === '/api/models/store/adopt') {
@@ -3002,7 +2938,7 @@ function handle(method, path, q, json, res, req) {
     const r = adoptIntoStore({ kind, name, sourcePath, copy: json?.copy === true })
     return send(res, r.ok ? 200 : 400, { ...r, root: ourModelsRoot() })
   }
-  // ：整类收编 —— 把「现在只能从 ComfyUI 目录读到的那些」一次性登记进我们的目录。
+  // 整类收编 —— 把「现在只能从 ComfyUI 目录读到的那些」一次性登记进我们的目录。
   // 这就是用户那句「你把对应的模型读取出来，放到一个文件夹里」的落点：登记不占盘，
   // 之后模型放哪、ComfyUI 装没装，都不再影响我们的图能不能找到它。
   if (method === 'POST' && path === '/api/models/store/adopt-comfy') {
@@ -3026,18 +2962,15 @@ function handle(method, path, q, json, res, req) {
       note: count('pointer') > 0 ? '其中只登记了指针（链接不可用且未开复制），模型文件仍在原处；要实体请带 copy:true 再收一次' : '',
     })
   }
-  // ：把「本机 models/LLM 里那颗 .gguf（+ 配套投影件）」在**我们自己的** 8190 上拉起来。
-  // 为什么非要有这一条：原版 `QwenTE_ModelLoader` 是**进程内**直接载文件
+  // 把「本机 models/LLM 里那颗 .gguf（+ 配套投影件）」在**我们自己的** 8190 上拉起来。
   // （comfyUI-llama-TE/nodes.py:1085-1232，并按 mmproj 建视觉 chat_handler :1156-1173），
-  // 而我们此前只把名字交给**已经起好的** llama-server ⇒ 那批 .gguf 一个都不在它清单里，
   // 图片档更是被上游一句 `image input is not supported - hint: provide the mmproj` 挡死。
-  // 2026-10-30 起不再有独立二进制：模型的装载/卸载全归内置引擎（llama-inproc.ts）。
+  // 起不再有独立二进制：模型的装载/卸载全归内置引擎（llama-inproc.ts）。
   // 空闲卸载那一格：GET 看现在设成几分钟，POST 改它（0 = 载上就一直占着，不睡眠）
-  // 本地 llama 运行时那几条分支（2026-11-21 切进 routes-llama.ts）：调用点位置不变 ⇒ 派发顺序不变。
-  // 2026-09-25: 节点族依赖自检（声明在节点包内；fs 口径常得、上游口径仅 ComfyUI 在跑时得）。
-  // 2026-09-26 泛化：?package=minimax-h3 分发到对应包的依赖表（缺省 krea2，老消费方零改动）。
+  // 节点族依赖自检（声明在节点包内；fs 口径常得、上游口径仅 ComfyUI 在跑时得）。
+  // 泛化：?package=minimax-h3 分发到对应包的依赖表（缺省 krea2，老消费方零改动）。
   // handle 是同步函数 → fire-and-forget 异步回包（保持"已处理"返回值约定不被 Promise 污染）。
-  // 2026-09-25: ComfyUI 运行时状态 / 启停（生命周期在 comfy-runtime.ts；handle 同步 → fire-and-forget 回包）。
+  // ComfyUI 运行时状态 / 启停（生命周期在 comfy-runtime.ts；handle 同步 → fire-and-forget 回包）。
   // status: deep=1 才做 python 深探（约 10 秒，spawnSync 阻塞一瞬）；start: 幂等，可能等 120 秒（前端超时已放宽）。
   // ---- platform-26: 二进制媒体服务（头像等二进制资产）----
   // 契约：GET /media/<kind>/[<id>/]<file>，物理根 = data/media/（见 mock/runtime-data.ts）。
@@ -3053,10 +2986,8 @@ function handle(method, path, q, json, res, req) {
       res.writeHead(400, { 'Content-Type': 'application/json' })
       return res.end(JSON.stringify({ error: 'bad_request', message: '路径编码非法' }))
     }
-    // 三个媒体根按首段分派（2026-10-04 隐私根拆分 + 助手头像迁入）：
-    //   /media/user/*          → .aziya/media/    （真人头像）
-    //   /media/agents/<id>/*   → .aziya/agents/   （助手头像，2026-10-04 从共享根迁入）
-    //   /media/<其它>          → data/media/      （ComfyUI 上传/产出，共享）
+    // /media/user/*          → .aziya/media/    （真人头像）
+    // /media/<其它>          → data/media/      （ComfyUI 上传/产出，共享）
     // URL 形状与配置里存的值**逐字节不变**（mediaUrlPath 未改），只是物理根不同 ——
     // 前端 resolveAvatarSrc 与已落库的 /media/... 路径因此零迁移。
     const abs = mediaAbsOf(rel)
@@ -3097,9 +3028,8 @@ function handle(method, path, q, json, res, req) {
   if (handleSessionRoutes({ method, path, res, send, json, SESSIONS_ROOT })) return
   // ---- 外部 Hook：状态 / 执行（渲染层没有 spawn 权限，命令必须在后端跑）----
 
-  // 移动端 PWA 最小切片（2026-10-24 吸收）：PWA 壳三件 + 设备密钥配对 + 只读会话列表。
   // 完整手机端（继续聊天/工作台文件/扫码配对）未吸收，如实见 routes-mobile.ts 头注。
-  // 2026-10-04 数据管理（复刻 WorkBuddy）：只读报两个根的落盘位置, 归档仍走会话通道
+  // 数据管理（复刻 WorkBuddy）：只读报两个根的落盘位置, 归档仍走会话通道
   // 统一壳自动化桥接与 MCP/HTTP 工具面。
   if (shellAutomationBridge.routes({ method, path, q, json, send: (code, body) => send(res, code, body) })) return
   if (handleShellAutomationRoutes({ method, path, json, send: (code, body) => send(res, code, body) }, (command, args, by) => shellAutomationBridge.submitAndWait(command, args, by))) return
@@ -3168,7 +3098,6 @@ function handle(method, path, q, json, res, req) {
 
   // ---------- 桥接 / 动态 / 自动化面板 (拆至 mock/routes-desk.ts) ----------
   // ---------- 桥接 / 动态 / 自动化面板 (拆至 mock/routes-desk.ts) ----------
-  // ：`deletedProviderIds` 此前**漏传**（本行原来只到 defaultModelsByApi/persistProviders 为止），
   // 于是 routes-desk.ts 删除分支里那句 `deletedProviderIds.add(id)` 是对 undefined 调方法 = 每次点「删除」
   // 都抛异常 → 顶层兜底转 500 → `persistProviders()` 没跑到 → `_deleted` 永不落盘 → 重启被模板表灌回来。
   // `defaultModelsByApi` 随那份手抄演示模型表一起删除（它唯一的消费者就是那条 seed_default_models）。
@@ -3179,7 +3108,6 @@ function handle(method, path, q, json, res, req) {
   // ---------- 技能面板 + 基因库 (拆至 mock/routes-skills.ts) ----------
 
   // ---------- 经验库 / 候选基因 / 采纳（自进化环；起共用循环状态机，拆至 mock/routes-experience.ts） ----------
-  // 任务台（清单权威源 board.json +任务账导出）：用户 2026-10-02 裁定「搬进结构化存储，AGENTS.md 变导出」
   // `leaseHeld` = 领任务那道闸（宪法 §2.14）要的**唯一**新增依赖：查「这个人此刻持没持有
   // 未过期的接管约」。刻意复用 `takeovers.isTaken()`（读时顺带判过期），不另写一份
   // 「租约有效吗」的判据（§0 硬规则 2）。fail-closed：闭包恒答 boolean，读时抛错也答 false。
@@ -3208,7 +3136,6 @@ function handle(method, path, q, json, res, req) {
 // ---------- 节点编辑器 页面工作流存储 (模块级单例, 供 handle 与 WS 执行器共用; 拆至 mock/wf-page-storage.ts) ----------
 const { pageWorkflows, getPageWf, pageOf, persistWorkflows, WORKFLOWS_ROOT, seedDefaultWorkflow } = createPageWfStorage()
 
-// ── 2026-10-05 助手远程操控（P0 修复）：params 直写盘后把页文档灌回内存桶 ──
 // 交叉验证实测：setGraphParams 直写盘（file-truth），而 POST /api/workflow/default 走
 // 内存桶 + persistWorkflows() 全桶回写 —— agent 刚写的参数没进内存桶，人一次保存就
 // 把它整份静默冲掉（lastActor 消失实测复现），且内存 version 落后使乐观锁比对失真。
@@ -3220,7 +3147,6 @@ registerWfMemorySync((page) => {
   return true
 })
 
-// ── 2026-10-26 媒体生成工具宿主（media_workflows / media_workflow_run）──────────
 // 「固定流程」的装配：编译/提交/轮询/取件的口径全在 comfy-media-run.ts，这里只递真依赖
 // （盘上工作流文档 = 真相源；输出目录 = 设置里那一格；上游 = 我们自己那台 ComfyUI）。
 const mediaRunDeps: MediaRunDeps = {
@@ -3249,7 +3175,6 @@ const mediaRunDeps: MediaRunDeps = {
   collect: (opts) => collectOutputVideo(opts),
   // 生图前让显存 / 跑完恢复外部（机制本体就是 makeRoomForOurModel + scheduleVramRestore，勿另抄）
   makeRoom: () => makeRoomForOurModel(),
-  // 跑完恢复外部引擎——**立刻拉回并等就绪**（2026-10-26 实测改）：她的聊天大模型（bonsai2-27b）
   // 就住在被卸掉的那台外接引擎上（custom-6 → 8091），同一回合的收尾轮马上要它答话；
   // 走 90s 延迟排程会让收尾轮 ECONNREFUSED。/free 已先卸生图模型，显存装得回来。
   // ready 判据 = 引擎 /health 探 200（llama-server 系与 LocalEngine 兼容口都有），上限 180s。
@@ -3376,13 +3301,12 @@ function writeLlamaSeed(s: { model: string; mmproj: string; ctxSize: number }): 
 }
 
 // ---------- B 路线（2026-10-26）：内置 llama.cpp 加载器 —— 进程内驻留 + IPC，零端口 ----------
-// 用户裁定：照 ComfyUI 的进程内加载重构；「装得下就共存，装不下逐 LRU」；旧引擎保留为后备。
 // 驻留与驱逐的判据在 llama-inproc-protocol.ts，决策在本文件这一段的 tryServeInproc，
 // worker（llama-inproc-worker.js）只执行。空闲睡眠与旧路同一格（llama-idle-policy）。
 
 const llamaInproc = new LlamaInproc({ idleSeconds: () => llamaIdleSeconds(readLlamaIdleMinutes()) })
 
-// ── 显存协调器宿主侧（）─────────────────────────────────────────────────
+// ── 显存协调器宿主侧─────────────────────────────────────────────────
 // 判据在 vram-guard.ts（叶子）；这里只持恢复账、接真进程口、在两条加载路径上挂「让路」。
 const vramEvicted: EvictedServer[] = []
 let vramRestoreTimer: ReturnType<typeof setTimeout> | null = null
@@ -3442,7 +3366,7 @@ function scheduleVramRestore(delayMs = 90_000): void {
 function inprocEligible(json: unknown): boolean {
   const b = json as Record<string, unknown> | null | undefined
   if (!b || typeof b.model !== 'string' || !b.model.trim()) return false
-  // 2026-10-30：带 tools 的请求**也走内置引擎**（探针实测：不给 handler 时 node-llama-cpp 只把
+  // 带 tools 的请求**也走内置引擎**（探针实测：不给 handler 时 node-llama-cpp 只把
   // functionCalls 交回来、不执行 ⇒ 前端 agent 循环照旧自己跑工具）。唯一还排除的是多模态消息：
   // 内置这一层只吃文本，收下就等于把图悄悄丢掉。
   for (const m of Array.isArray(b.messages) ? b.messages : []) {
@@ -3478,7 +3402,6 @@ async function tryServeInproc(json: Record<string, unknown>, res): Promise<boole
     }))
     return true
   }
-  // 2026-11-07 用户裁定（口径更正）：自愈/首发载入也按**模型设置**，与 serve 走同一个裁定口
   // `planLocalContext`（填了就照填、留空才 256K 并在装不下时自动降）。seed 里的 ctxSize 只留作对照。
   const plan = planLocalContext({
     filePath: hit.path,
@@ -3502,7 +3425,7 @@ async function tryServeInproc(json: Record<string, unknown>, res): Promise<boole
   }
   if ('e' in raced && raced.e) {
     if (raced.e.name === 'INPROC_VRAM_INSUFFICIENT') {
-      // ：显存不够 ⇒ 卸外部让路，重试一次；仍不够才拒绝（拒绝的话把「已卸载谁」如实带上）
+      // 显存不够 ⇒ 卸外部让路，重试一次；仍不够才拒绝（拒绝的话把「已卸载谁」如实带上）
       const madeRoom = await makeRoomForOurModel()
       if (madeRoom) {
         try {
@@ -3523,7 +3446,6 @@ async function tryServeInproc(json: Record<string, unknown>, res): Promise<boole
       return true
     }
   }
-  // 载上了 ⇒ 记下这颗的窗口（下一次按它载）。以前这一笔写在「拉起 llama-server」那支，
   // 本地只剩内置引擎之后写在这里（两处都写会变成两份真相）。
   writeLlamaSeed({ model: wantName, mmproj: '', ctxSize: ctxSize })
   const wantsStream = json.stream === true
@@ -3606,7 +3528,7 @@ async function tryServeInproc(json: Record<string, unknown>, res): Promise<boole
 const llmRt = createLlmRuntime({
   providersStore,
   providerPresets,
-  // ：把**同一份**发现缓存（`discoveredCache`，带 TTL）交给「名字→哪位提供方」的判据读 ——
+  // 把**同一份**发现缓存（`discoveredCache`，带 TTL）交给「名字→哪位提供方」的判据读 ——
   // 只读缓存、绝不在判据里发请求（在那里发就是第二个发现实现，还把一次起名变成一次网络往返）。
   // 缺了这一格，只靠实时发现列出目录的本地服务（llama.cpp 单模型）会被下面的 Ollama 兜底抢走：
   // pill 里选得到、盘上那份 models 却是空的 ⇒「我选了它，它说 Ollama 没这个模型」。
@@ -3645,7 +3567,6 @@ const llmRt = createLlmRuntime({
     return 0
   },
   // 五角色分工查表（2026-10-24）：闭包读活值（设置改了立刻生效），空缺角色回落全局缺省
-  // —— 2026-11-01 起与 kb 侧共用上面那一处 `roleModelOf`，不再各写一遍。
   roleModelOf,
 })
 
@@ -3670,7 +3591,7 @@ setTaskPlanLlmExecutor(async (req) => {
   return String((out as { content?: unknown })?.content ?? '')
 })
 
-// nodes-17: 手写 NODE_EXEC 字典已废弃 —— 执行器迁至 src/node-packages/<slug>/executor.ts，
+// 手写 NODE_EXEC 字典已废弃 —— 执行器迁至 src/node-packages/<slug>/executor.ts，
 // 由 glob 装配进 EXECUTOR_MAP（fail-fast：缺 runtime/requires/类型重复即抛错），此处只有引擎兜底。
 const NODE_EXEC = EXECUTOR_MAP
 
@@ -3703,12 +3624,10 @@ function computeInputs(nodeId, node, edges, outputs, ctx) {
   return inputs
 }
 
-// ─── platform-05: 后端图执行已下线（双引擎统一）────────────────────────────
 // 原 `runGraph` / `runChatWorkflow`（双引擎之后端侧真执行路径）已删除：统一口径 = 前端
-// `executeGraph`（用户 2026-09-09 拍板；两面清单见任务卡）。删除红线条件均满足——
 // 全仓三方 grep（src/tests/mock-server）零真消费方、对照两面清单 ✓、清单记录于 cards。
 // 下方 `topoSort` / `computeInputs` / `NODE_EXEC(=EXECUTOR_MAP)` 保留为执行引擎底座
-//（nodes-17 glob 装配产物），供未来引擎适配器（platform-04-x）复用。
+// （nodes-17 glob 装配产物），供未来引擎适配器（platform-04-x）复用。
 
 
 
@@ -3721,7 +3640,7 @@ createComfyWsBridge({ server, tokenValid })
 // 端口占用自愈：避免重复启动 electron 时旧 mock 进程占着 8787 导致新实例崩溃、
 // 进而整个应用“未连接 / 对话不可用”。占用且已有服务在响应 → 直接退出复用；
 // 占用但无响应（僵尸 TIME_WAIT）→ 等待后重试原端口。
-// platform-22 P0-3: 复用前校验协议指纹（探测本应用特征端点），不再强杀占用进程。
+// -3: 复用前校验协议指纹（探测本应用特征端点），不再强杀占用进程。
 // 返回 { alive, isOurs }：alive=端口有 HTTP 响应；isOurs=响应匹配本应用指纹。
 function probePort(port) {
   return new Promise((resolve) => {
@@ -3746,11 +3665,9 @@ function probePort(port) {
 // 启动的 mock，进程已死但端口仍被 OS 占用）占据时，尽力找到并结束该 PID，
 // 让本进程可以正常绑定。仅在「端口占用且无响应」时调用，不会误杀正常后端
 // （正常后端会被 probePort 识别为「存活」而走复用分支，根本不会到这里）。
-// platform-22 P0-3: 已移除 killPort 强杀逻辑（taskkill /F /T 会误杀无关进程）。
 // 端口冲突改由 startServer 探测协议指纹后明确报错退出，交由用户决策。
 
 async function startServer(port) {
-  // P0 修复（星痕翼挖掘群反馈 2026-09-28，接管祈花实测代修）：
   // wq/digging 真实回测走 routes-wq.ts 的 execFile timeout=660s，而 Node 18+ 的
   // http server 默认 requestTimeout=300s 会先把 HTTP 连接拆掉 ⇒ 客户端 305s 收到
   // "fetch failed"，brain_client 子进程却还在跑到 660s 才被杀 —— 结果无人接收。
@@ -3760,14 +3677,13 @@ async function startServer(port) {
   let attempt = 0
   const tryListen = () =>
     new Promise((resolve, reject) => {
-      // platform-22 P0-1: 仅绑定回环地址，拒绝局域网外部访问
+      // -1: 仅绑定回环地址，拒绝局域网外部访问
       const srv = server.listen(port, '127.0.0.1', () => resolve(true))
       srv.once('error', (err) => reject(err))
     })
   while (attempt < 30) {
     try {
       await tryListen()
-      // pid 是有意打出来的（2026-10-01 星痕翼挖掘群反馈）：后端被换掉时（watch 重启/误杀/崩溃拉起），
       // 客户端只见连接被 RST、进程侧没有任何凭据可对；有了这行，终端里 pid 一变就是被重启过。
       console.log(`[mock] OpenAziya 协议模拟后端已启动 (pid=${process.pid}):`)
       // 唯一读数横幅：两根、来源、是否半隔离一次说清；精确值只认 GET /api/env。
@@ -3786,13 +3702,11 @@ async function startServer(port) {
       } catch (e) {
         console.warn('[mock] 记忆治理开机 sweep 失败（不影响启动）:', e instanceof Error ? e.message : String(e))
       }
-      // 2026-10-23 用户裁定：**不许开机就抢显存载本地模型** —— 「我不一定使用本地模型，贸然开启就会很卡」。
-      // 原先这里有一个 setTimeout(prewarmLlamaFromSeed, 3000)，理由是那台前端 180/240 秒的空闲闸会把
       // 「第一条消息上现载 16.5 GB（实测 145–286 秒）」掐成报错。两个理由今天都翻过来了：
       // ① 卡的实测账：4090 只有 24 GiB，桌面合成器 + Premiere 这类就占 1–2 GiB，一台闲置的 LocalEngine
-      //    还能报出「剩 18 GiB」的假宽裕（WDDM 把它自己的 8 GiB 换出到内存）—— 开机多载一颗 27B 就是整机卡死。
+      // 还能报出「剩 18 GiB」的假宽裕（WDDM 把它自己的 8 GiB 换出到内存）—— 开机多载一颗 27B 就是整机卡死。
       // ② 他要的是「用到才起」。现载那几分钟由**点名本地模型的请求**触发（代理口 /api/llama/p/ 的自愈那条腿），
-      //    不再由开机触发。函数本体一并删掉：留着没人调就是零消费者导出，也是下一个人「顺手接回去」的诱饵。
+      // 不再由开机触发。函数本体一并删掉：留着没人调就是零消费者导出，也是下一个人「顺手接回去」的诱饵。
       // 副作用要说明白：重启后第一次点名本地模型会等 145–286 秒（这是选择，不是故障）；
       // 「第一次加载给一句可见的等待提示」还没做，等他要再说，不偷偷扩这一刀。
       console.log(`       WS  : ws://127.0.0.1:${port}/ws`)
@@ -3824,7 +3738,7 @@ async function startServer(port) {
   process.exit(1)
 }
 
-// platform-09: 进程级兜底 —— Node 15+ 未处理的 Promise 拒绝默认崩进程；
+// 进程级兜底 —— Node 15+ 未处理的 Promise 拒绝默认崩进程；
 // 路由内 async 链路（如 automation/executors）一旦有漏网 rejection 就打挂后端。
 // 统一记录但不退出，保证「一个异常请求 ≠ 整个后端下线」。
 process.on('unhandledRejection', (reason) => {
@@ -3834,11 +3748,11 @@ process.on('uncaughtException', (err) => {
   console.error('[mock] 未捕获异常(已兜底):', err)
 })
 
-// 2026-09-25: ComfyUI 生命周期接线（让项目独立启动，不再手动开 Comfy-Desktop）——
-//   · adoptOrCleanStaleRecord：启动时收养已有实例（node --watch 重启不重复拉起），死记录清理
-//   · registerComfyExitCleanup：进程退出/信号时只杀「本进程拉起的」ComfyUI（外部实例绝不触碰）
-//   · Electron 壳另有一道兜底（main.ts cleanup 读同一份 data/comfy-runtime.json）——
-//     Windows 下 mock 被 TerminateProcess 时上面的 exit 处理器不会执行，必须双保险
+// ComfyUI 生命周期接线（让项目独立启动，不再手动开 Comfy-Desktop）——
+// · adoptOrCleanStaleRecord：启动时收养已有实例（node --watch 重启不重复拉起），死记录清理
+// · registerComfyExitCleanup：进程退出/信号时只杀「本进程拉起的」ComfyUI（外部实例绝不触碰）
+// · Electron 壳另有一道兜底（main.ts cleanup 读同一份 data/comfy-runtime.json）——
+// Windows 下 mock 被 TerminateProcess 时上面的 exit 处理器不会执行，必须双保险
 adoptOrCleanStaleRecord()
 registerComfyExitCleanup()
 

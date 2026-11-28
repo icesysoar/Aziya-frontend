@@ -1,5 +1,5 @@
 /**
- * dist-freshness.ts — 生产壳 dist 构建产物新鲜度检测（）：接管实测中 dist 停在旧构建、用户界面跑旧前端、发送被静默吞掉。
+ * dist-freshness.ts — 生产壳 dist 构建产物新鲜度检测：接管实测中 dist 停在旧构建、用户界面跑旧前端、发送被静默吞掉。
  * 判据：build.ts 成功时往 dist/build-info.json 落 builtAt；壳启动时对比渲染层源码最新 mtime，任一源文件新于 builtAt ⇒ 产物落后。
  * 刻意不对比 git 提交（构建常发生在提交之前，哈希不是「构建时源码状态」的可靠锚点）；build-info.json 缺失 ⇒ 不判落后（只对「自己构建过」的产物负责，宁可漏报不瞎报）。
  * 扫描范围 = src/ 与当前仍被宿主静态引用的 node-packages/，排除 .tmp 与 node_modules。

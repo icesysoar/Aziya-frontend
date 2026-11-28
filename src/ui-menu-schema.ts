@@ -1,22 +1,18 @@
 // node-editor/menu-schema.ts — 统一菜单项 schema（T2.3 单一真相源）
-// ============================================================================
 // 顶栏菜单(TopMenuFull)与节点内右键菜单(CanvasPanel/GroupLayer, 经 menu-render.ts
 // 渲染)共用同一套菜单项结构：
-//
-//   MenuItem = {
-//     id?:       string        // 稳定标识（顶栏场景 = emit 事件名; 亦作测试 key）
-//     label:     string        // 显示文本（色板项可为颜色码）
-//     icon?:     string        // SVG path d（14x14 stroke 线性图标, renderMenuIcon 渲染）
-//     color?:    string        // 色板项：label 前色块背景
-//     disabled?: boolean       // 禁用态（置灰、不可点）
-//     danger?:   boolean       // 危险操作（红字, 如删除/取消分组）
-//     submenu?:  MenuItem[]    // 子菜单（hover 展开）
-//     action?:   () => void    // 点击动作（节点内场景; 与 id 二选一）
-//   } | null                                  // null = 分隔线
-//
+// MenuItem = {
+// id?:       string        // 稳定标识（顶栏场景 = emit 事件名; 亦作测试 key）
+// label:     string        // 显示文本（色板项可为颜色码）
+// icon?:     string        // SVG path d（14x14 stroke 线性图标, renderMenuIcon 渲染）
+// color?:    string        // 色板项：label 前色块背景
+// disabled?: boolean       // 禁用态（置灰、不可点）
+// danger?:   boolean       // 危险操作（红字, 如删除/取消分组）
+// submenu?:  MenuItem[]    // 子菜单（hover 展开）
+// action?:   () => void    // 点击动作（节点内场景; 与 id 二选一）
+// } | null                                  // null = 分隔线
 // 校验规则（validateMenuItems）：label 必填；action 与 id 至少其一（顶栏 id→emit、
 // 节点内 action→闭包）；分隔线(null)透传；submenu 递归校验。
-// ============================================================================
 
 export type MenuItem = null | {
   id?: string

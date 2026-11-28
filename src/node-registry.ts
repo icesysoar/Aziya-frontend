@@ -50,7 +50,7 @@ export { availabilityEpoch } from './core-availability.ts';
 
 // 取端口所属 zone, 缺省 main. nodeDef.zones 是 { 端口名: zone } 映射.
 // 第三个参数 dir ('target' | 'source') 是给**同名又进又出**那一形准备的：`zones` 这张表按端口名记、不带方向（node-capability.ts 的 :313 写输入、
-// :327 写输出，输出那趟跑在后面），所以一个名字既是进口又是出口时，表里只剩输出的那一条。ComfyUI 原版就是这样：`/object_info/SaveImage` 实测
+// 327 写输出，输出那趟跑在后面），所以一个名字既是进口又是出口时，表里只剩输出的那一条。ComfyUI 原版就是这样：`/object_info/SaveImage` 实测
 // `input.required.images = IMAGE` 且 `output_name = ["images"]` —— 进出同名同类型，不是我们自己发明的（2026-10-08 实拍）。
 // 后果是进口的 'top' 被出口 'bottom' 覆盖 ⇒ 两点都贴底边、且按 index/total 算出同一个 left 偏移，画布上叠成一枚 = 用户报的「接口反了」。
 // 判据只有一条，且只在「确实同名」时才让这条不可读的数据靠边站：回落到 'main'，而 main 对本仓默认方位的定义就是「输入贴顶 / 输出贴底」
@@ -117,7 +117,7 @@ export { resolveBoardRenderers, getBoardRendererFromCache };
 // 这条由锁 `mock-real-boot.test.ts` 钉着（真起一个后端 + 应答 /api/agents），别再靠肉眼扫。
 import { setNodeContentHost, resolveNodeTitle, nodeDataRev } from './node-content.ts';
 
-// : 属性栏/参数区也要说得出「这格被外壳接管了」—— 接管判据只有一份（subgraph-interface
+// 属性栏/参数区也要说得出「这格被外壳接管了」—— 接管判据只有一份（subgraph-interface
 // 的 widgetTakeover，经 store 接上响应式），这里只是把它递给 node-content，不在那边重算一遍。
 let takeoverDegraded = false;
 setNodeContentHost({
@@ -162,7 +162,7 @@ import { listPlugins } from './core-plugin-sdk.ts';
 import BlueprintContainerNode from './node-blueprint-container-node.ts';
 // 共享瓦片（renderCompactBar 与蓝图壳同一颗瓦片）：isNodeLocked 也从那儿来（原 isNodeLockedInline）。
 import { renderNodeTile, isNodeLocked } from './node-tile-view.ts';
-// ：子图下钻视图里的「连入 / 连出」两块（派生件，不进文档）
+// 子图下钻视图里的「连入 / 连出」两块（派生件，不进文档）
 import SubgraphIONode from './node-subgraph-io-node.ts';
 import { useCanvasNavigationStore } from './node-canvas-navigation.ts';
 import { SG_INPUT_NODE_TYPE, SG_OUTPUT_NODE_TYPE } from './node-subgraph-interface.ts';
@@ -218,7 +218,7 @@ setRegistrationProbe(() => listNodeCapabilities());
 const _customComponents = {
   // nodes-14 V4: 实例型容器 (节点 data.subgraph 即实例子图, 复用 BlueprintContainerNode 壳渲染 + 双击下钻)
   '容器': markRaw(BlueprintContainerNode),
-  // : 子图下钻里的两块接口（同一组件两种方位，靠 data.dir 分）。
+  // 子图下钻里的两块接口（同一组件两种方位，靠 data.dir 分）。
   // 它们不是能力包类型、没有 node.json，所以只在这张组件表里出现；节点库列不出来是刻意的
   // —— 用户不该能从库里拖一颗「连入」出来（那东西只有在下钻视图里、由接口段派生才有意义）。
   [SG_INPUT_NODE_TYPE]: markRaw(SubgraphIONode),
@@ -472,7 +472,7 @@ async function loadNodeDefsNow(forceRefresh = false) {
       mergeNodeCapabilities(_nodesDef); // N2.1: 合并能力包节点 (4 板块) 的 canvas 定义
       applyNodeAvailability(_nodesDef); // nodes-10: 登记可用性声明 (nodeDef.availability / 内置映射)
       normalizeNodeCategories(_nodesDef); // nodes-34: 统一分类词表归一 (数据源级)
-      // ：先按「哪颗节点有包可归」重算兜底包与隐形表，再剪 —— 顺序反了剪的就是上一轮的账
+      // 先按「哪颗节点有包可归」重算兜底包与隐形表，再剪 —— 顺序反了剪的就是上一轮的账
       syncBackendVisibility(_nodesDef);
       pruneHiddenNodePackages(_nodesDef); // 未装载节点包 ⇒ 它的节点在此彻底消失 (库/画布同一判定源)
       markReplicaDuplicateExposure(_nodesDef); // I 批: 复刻族重复暴露收敛 (库不列副方, 见 REPLICA_DUPLICATE_EXPOSURE)
@@ -793,7 +793,7 @@ function createNodeComponent(nodeDef) {
       }
       // 2026-09-13 (编辑态节点可交互): app 形态就地 Board 对齐应用态 → 发送钮运行中禁用
       const uiInst = useUiStore();
-      // : 正在下钻编辑哪一颗容器 → 内部那一格是不是被壳端口接管。
+      // 正在下钻编辑哪一颗容器 → 内部那一格是不是被壳端口接管。
       // 在渲染函数里读（不是 setup 里一次性算）：接口段是活引用，浮窗菜单「暴露参数」改了它，
       // 下钻视图里的接管态要当场跟着变。
       const navStore = useCanvasNavigationStore();
@@ -809,7 +809,7 @@ function createNodeComponent(nodeDef) {
       // handleEdgeCount → 每次都读 flow.edges.value ⇒ 任何一颗节点连/拆一根线，全部 N 颗
       // 节点的渲染都重跑（O(N) 放大器之二）。现在边表变化时各节点只重算这个 computed
       // （共享索引查表 O(端口数)），**端口连接数没变的节点不重渲染**（Vue computed 结果
-      // 不变则下游渲染 effect 跳过）。countPortEdges 共享索引（）继续承担 O(边数) 建表。
+      // 不变则下游渲染 effect 跳过）。countPortEdges 共享索引继续承担 O(边数) 建表。
       // 同引用稳定化的记忆格（放 setup 闭包：跨重算保留；放 computed 内每次重置就失去意义）
       let lastCounts: Map<string, number> | null = null;
       const portShapeSig = computed(() => {
@@ -886,7 +886,7 @@ function createNodeComponent(nodeDef) {
           nodeRef, sizeStyle, renderResizeHandle, locked: derivedLock.value,
           onExpand: openNodePageFromTile, onFlagClick: toggleFlagFromTile, status: props.data.status || 'idle',
           displayTitle: titleText,
-          // : 瓦片也是节点 —— 形状判据从同一个闭包递过去，不在那侧另数一遍 edges
+          // 瓦片也是节点 —— 形状判据从同一个闭包递过去，不在那侧另数一遍 edges
           shapeOf: (name, dir, def) => shapeOf(props.id, name, dir, def),
         });
       };
@@ -948,7 +948,7 @@ export function foldShownByGroupPorts(shownIn: any[], gpDecl: any): any[] {
 }
 
 function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor, allInputs, allOutputs, opts) {
-  // : 同 renderAppFormShell —— shapeOf 缺席就退回改动前的圆点形状
+  // 同 renderAppFormShell —— shapeOf 缺席就退回改动前的圆点形状
   const { nodeRef = { value: null }, sizeStyle = { value: {} }, locked = false, onExpand = () => {}, displayTitle = nodeName, shapeOf = null, onFlagClick = null } = opts || {};
   // 输入端口默认隐藏 (悬停/已连接才显示), 输出端口沿底部边缘
   // ④ 一族一颗点（用户 2026-11-03 拍定，接口封顶 4）。

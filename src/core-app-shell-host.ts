@@ -1,22 +1,15 @@
 // node-editor/app-shell-host.ts
-// ============================================================================
 // 渲染层「应用壳宿主」实现（app_* 工具面的另一半）
-// ============================================================================
 // app-tools.ts 只定义工具与形状，摸画布的活全在这里（注册式注入，与
 // page_command 的 registerPageCommandHost 同一形状：工具表不引状态模块，
 // 状态模块在挂载时把实现注册进去）。
-//
 // 为什么要有这一层：`createAgentTools()` 的同一份表在**两个进程各跑一份**
-//（渲染层 agent-loop.ts:225 本地直调 / 后端 routes-llm.ts:124 一份），
+// （渲染层 agent-loop.ts:225 本地直调 / 后端 routes-llm.ts:124 一份），
 // 工具定义可以共一份，但「读 store / 改 nodes」这种事只有渲染层那份能做。
-//
-// 在场闸（B 方案，用户 2026-10-04 拍板，见 docs/decision-node-param-boundary-20261004.md）：
-//   `setNodeParam` 在**当前工作区有未保存改动**时拒绝写入。
-//   判据用 `isDirty(activeWfType)` —— 该函数已在 use-workflow-tabs 导出，
-//   且经 CanvasPanel 的 deep watch 覆盖 widget 值变化，工具层不另造一份判据。
-//
+// `setNodeParam` 在**当前工作区有未保存改动**时拒绝写入。
+// 判据用 `isDirty(activeWfType)` —— 该函数已在 use-workflow-tabs 导出，
+// 且经 CanvasPanel 的 deep watch 覆盖 widget 值变化，工具层不另造一份判据。
 // 挂载点：canvas-panel.ts 的 onMounted（它已持有 nodes/edges 与 wfTabs 的全部句柄）。
-// ============================================================================
 
 import type { AppShellHost, AppStateSnapshot } from '../node-packages/agent/core/core-app-tools.ts'
 import { canvasIsDirty, takeCanvasShell } from './node-canvas-shell.ts'

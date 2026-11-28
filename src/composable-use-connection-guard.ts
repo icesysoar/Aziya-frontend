@@ -31,7 +31,7 @@ export function useConnectionGuard(deps) {
             // (vue-flow-core.mjs:4602), edges prop 变化时逐条传**带 id 的 edge** (:4858)。
             // 故按 id 判定: 已有边一律放行 (保护存量数据), 新连线必走完整校验。
             if (params?.id) return { ok: true, reason: '' };
-            // ：连到子图那两块边界上（含尾部那颗空槽）= **编辑接口段**，不是一条数据边。
+            // 连到子图那两块边界上（含尾部那颗空槽）= **编辑接口段**，不是一条数据边。
             // 走完整套规则会被判「端口类型不匹配」：边界块的把手 id 是 `sg-out:…`，
             // parseHandleType 认不出类型就回 STRING，于是把内部那根 MASK / IMAGE 把手永远挡死 ——
             // 用户看到的就是「拖上去没反应」，而那句拒因说的是一件根本没发生的事。
@@ -59,7 +59,7 @@ export function useConnectionGuard(deps) {
         function alphaIsValidConnectionSilent(params) {
             return judgeConnection(params).ok;
         }
-        // nodes-27 V2: 拒绝反馈 toast。拖拽悬停过程中 isValidConnection 会被逐帧调用,
+        // 拒绝反馈 toast。拖拽悬停过程中 isValidConnection 会被逐帧调用,
         // 800ms 内同因去重, 避免 toast 疯狂叠加。
         let _lastRejectKey = '';
         let _lastRejectAt = 0;

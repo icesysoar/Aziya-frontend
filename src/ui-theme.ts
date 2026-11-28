@@ -161,7 +161,6 @@ function flushShellTheme(): void {
     mode,
     bg: cs.getPropertyValue('--an-header').trim() || (mode === 'dark' ? '#1f1f21' : '#ffffff'),
     fg: cs.getPropertyValue('--an-header-foreground').trim() || (mode === 'dark' ? '#ffffff' : '#1f1f21'),
-    // 带子多高 = 系统那三颗按钮多大（用户 2026-10-08：按钮挤、比例小）。
     // 同一个变量两处用：CSS 画这条，壳按它给 overlay 定高 —— 不在主进程再写一个 48。
     h: cs.getPropertyValue('--popbar-h').trim() || '40px',
   })
@@ -189,7 +188,7 @@ export function persistTheme(id: string): void {
     /* ignore */
   }
   // (Phase H): 皮肤真相源上盘（settings/user-settings.json），localStorage 降兜底。
-  // 2026-10-20：主题改用立即上推 —— 防抖窗口内刷新会让开机水合把用户刚点的档覆盖回旧值。
+  // 主题改用立即上推 —— 防抖窗口内刷新会让开机水合把用户刚点的档覆盖回旧值。
   pushUserSettingsKeyNow('hana-theme')
 }
 
@@ -334,7 +333,6 @@ export function startThemeSync(replay: () => void): void {
           : (isKnown(stored) ? stored : DEFAULT_THEME)
       } catch { /* pinia 尚未激活（极早期 / 单测） */ }
       // 颜色由同一个 replay 决定：它既认「存下来的皮肤」，也认临时颜色覆盖层。
-      // 这里若再 clearThemeColors()，就会把另一扇窗正在调的覆盖层擦掉（2026-10-20 实测：
       // 设置窗调色后主窗必须重启才变，正是这一步把刚写的颜色清掉了）。
       replay()
       try { useThemeStore().apply() } catch { /* 同上 */ }

@@ -25,7 +25,7 @@ function typeShapeClass(portType: unknown): string | null {
   return 'alpha-node__handle--type-' + getPortShape(String(portType || 'STRING'))
 }
 import { logger } from './core-logger.ts';
-// ：控件只从注册表取（分派 + 传参两张表都在 registry.ts 一处）
+// 控件只从注册表取（分派 + 传参两张表都在 registry.ts 一处）
 import { controlOf, planWidgetControl, controlProps } from './core-registry.ts';
 
 // 由 zone + 端口方向决定 Handle 在节点的哪条边
@@ -472,7 +472,7 @@ export function createWidgetHandle(name, portType, isConnected, index, total, co
   // 仅放行已是 CSS var 的主题覆盖, 硬编码 hex 不回灌端口(否则短路 token)
   const isThemeVar = typeof color === 'string' && color.indexOf('var(') === 0;
   const portColor = isThemeVar ? color : getPortColor(portType);
-  // ：连接数优先取调用方给的（它已经把 edges 扫过一遍了），没给才退回布尔 ——
+  // 连接数优先取调用方给的（它已经把 edges 扫过一遍了），没给才退回布尔 ——
   // 布尔换算成 1 条，于是「已连接」永远只能画一个圆的：widget 口要变胶囊，
   // 必须拿到真实条数，而不是在渲染层用 true/false 猜一个。
   const given = Number(shape && shape.count)
@@ -524,7 +524,7 @@ export function createWidget(inp, widgetValues, nodeId, isWidgetConnected, nodeC
   const val = widgetValues[name];
 
   // 判断 widget 是否已连接外部输入 (连接后禁用控件) 或处于运行锁态 (nodes-15 V3c/V3f 只读)
-  // ：第三种「这一格不再由我说了算」= 子图里被壳端口接管（外部真在供值）。
+  // 第三种「这一格不再由我说了算」= 子图里被壳端口接管（外部真在供值）。
   // 两条来源在这里**合并成一个布尔**，不是两处各判一遍 —— 接管关系由
   // subgraph-interface 的 widgetTakeover 算（它只认接口段），连线由调用方那条
   // isWidgetConnected 算（它只认真存在的边），谁也不许把自己那份判据抄进对方。

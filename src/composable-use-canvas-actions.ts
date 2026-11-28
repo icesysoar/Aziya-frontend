@@ -1,13 +1,6 @@
-// ============================================================================
-// P4 巨文件拆分: canvas-panel.ts 画布动作组 (A5 主菜单 / N7 工作流管理 / B-top-3 缩放)
-// ============================================================================
-// 来源: src/node-editor/canvas-panel.ts setup() 内 1635-1835 行 (重置/导出/刷新/视图/复制删除/缩放/剪贴板)
-// 纪律: **零行为变化** —— 函数语义完全保持, 仅搬移位置;
-//       外部依赖全部显式注入 (16 项, 但都是直接传引用, 无深度耦合);
-//       REST_BASE 由本模块从 config 单一真相源取 (与 CanvasPanel 同源);
-//       解构名与原先一致 → TopMenuFull 回调 / 侧栏 action 表 / render 零改动。
+// 外部依赖全部显式注入 (16 项, 但都是直接传引用, 无深度耦合);
+// REST_BASE 由本模块从 config 单一真相源取 (与 CanvasPanel 同源);
 // 注意: loadLiteGraphWorkflow 不在此组 (它是 useWorkflowLoader 的 dep, 留在原位以避免 TDZ)。
-// ============================================================================
 import type { Ref } from 'vue';
 import { resolveConfig } from './core-connection-config.ts';
 import { loadAndRegisterAll } from './node-registry.ts';
@@ -74,7 +67,7 @@ export function useCanvasActions(deps: CanvasActionsDeps) {
     // ─── 重置画布 ────────────────────────────────────────────────
     async function onReset() {
         if (nodes.value.length === 0) return;
-        // J1: 使用自定义确认对话框 (替代原生 confirm)
+        // 使用自定义确认对话框 (替代原生 confirm)
         const ok = await confirmDialog({
             title: '确认清空画布',
             message: '未保存的修改将丢失, 是否继续?',
@@ -88,7 +81,6 @@ export function useCanvasActions(deps: CanvasActionsDeps) {
         setStatus('画布已清空', 'info');
     }
 
-    // ─── A5: TopMenuFull 回调 (对齐原版 ComfyUI 主菜单 10 项) ───────
     // Save (API Format): 导出为 ComfyUI API JSON 格式 (prompt 字典, 节点 id 为 key)
     function onExportApi() {
         if (nodes.value.length === 0) {
@@ -148,9 +140,9 @@ export function useCanvasActions(deps: CanvasActionsDeps) {
         }
     }
 
-    // N7: 导出工作流 (vue-flow JSON 格式, 含节点位置/widgetValues)
+    // 导出工作流 (vue-flow JSON 格式, 含节点位置/widgetValues)
     // ⚠️ 与 useWorkflowPersistence 内的 onExportWorkflowFile (ui 六轮版, 已改名) 是两套实现,
-    //    CanvasPanel 作用域下「导出」走的是本函数 (详见第 7 刀 commit 说明)。
+    // CanvasPanel 作用域下「导出」走的是本函数 (详见第 7 刀 commit 说明)。
     function onExportWorkflow() {
         const view = viewForFile();
         if (view.nodes.length === 0) {
@@ -175,7 +167,7 @@ export function useCanvasActions(deps: CanvasActionsDeps) {
         setStatus('已导出工作流: ' + a.download, 'success');
     }
 
-    // N7: 复制工作流 (保存副本, 不改变当前工作流名)
+    // 复制工作流 (保存副本, 不改变当前工作流名)
     async function onDuplicateWorkflow() {
         const view = viewForFile();
         if (view.nodes.length === 0) {
@@ -184,13 +176,13 @@ export function useCanvasActions(deps: CanvasActionsDeps) {
         }
         const copyName = view.name + '_副本';
         flushRegisteredDockLayout();
-        // nodes-66 V2: 应用布局真源 = 节点几何, 复制不带独立 layout。
+        // 应用布局真源 = 节点几何, 复制不带独立 layout。
         const ok = await saveToServer(view.nodes, view.edges, copyName, null, useUiStore().appLayout, useUiStore().groups);
         if (ok) setStatus('已复制为: ' + copyName, 'success');
         else setStatus('复制失败 (服务端未确认)', 'error');
     }
 
-    // N7: 侧栏"工作流"子菜单 → window CustomEvent 桥接 → 调用对应函数
+    // 侧栏"工作流"子菜单 → window CustomEvent 桥接 → 调用对应函数
     function onWorkflowAction(e: any) {
         const action = e?.detail;
         if (!action) return;
@@ -202,7 +194,7 @@ export function useCanvasActions(deps: CanvasActionsDeps) {
             'export':       onExportWorkflow,
             'export-api':   onExportApi,
             'clear':        onClear,
-            // ui-40 返工: 'new-empty' 已从本表移除 —— 原实现调 addWorkspace() 只往本组件的
+            // 返工: 'new-empty' 已从本表移除 —— 原实现调 addWorkspace() 只往本组件的
             // System B(workspaces) 加孤儿工作区: 顶栏 tab 不出现、不进持久化、随后任何顶栏
             // 切换都会被 alpha-load-graph 覆盖 → 用户观感「加号点了没反应」。
             // 现由 App.vue 统一监听 alpha-workflow-action('new-empty') → onNewWorkflow('blank')。
@@ -215,7 +207,6 @@ export function useCanvasActions(deps: CanvasActionsDeps) {
         }
     }
 
-    // B-top-3: +/- 缩放按钮 (步长 0.1, 限 0.1-2.0, 对齐原版)
     function onZoomIn() {
         try {
             const cur = flowViewport.value?.zoom || 1;
@@ -234,7 +225,6 @@ export function useCanvasActions(deps: CanvasActionsDeps) {
     // View Queue: 切换队列面板 (复用 onToggleQueue)
     function onViewQueue() { onToggleQueue(); }
 
-    // N11: 已移除 onViewHistory (View History 菜单项已删除)
 
     // Clipspace: 显示剪贴板空间 (当前实现: 弹出已复制节点列表)
     function onClipspace() {

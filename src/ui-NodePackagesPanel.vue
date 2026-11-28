@@ -27,7 +27,6 @@ import { fetchRemoteCatalog } from './sys-remote.ts'
 import catalog from './core-catalog.ts'
 // 连接配置单一真相源（platform-12）：网页档下 __ICESY_CONFIG__.httpBase 是空的，
 // 裸读那枚会把「明明连着同源后端」读成「还没连上后端」——装载开关与关联读数全闸死
-// （2026-11-20 「节点包打不开」的根因之二）。改走 getHttpBase/buildConnectionConfig 同一口。
 import { getHttpBase, buildConnectionConfig } from './core-connection-config.ts'
 type Entry = {
   id: string

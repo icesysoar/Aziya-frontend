@@ -107,10 +107,9 @@ export function ensureShellBrowserWindow(): BrowserWindow {
     minHeight: 420,
     frame: false,
     titleBarStyle: 'hidden',
-    // 2026-10-21：三颗窗控改成与主窗同一套自绘（views/ShellBrowserView.vue 里挂 WindowControls），
+    // 三颗窗控改成与主窗同一套自绘（views/ShellBrowserView.vue 里挂 WindowControls），
     // 系统 titleBarOverlay 撤掉 —— 否则两套钮并存，而且那套跟主窗不一样。
     show: false,
-    // 首帧底色随暗色主题走（2026-10-20 Edge 化观感：这扇窗默认深色，亮色主题由渲染层 token 现刷）
     backgroundColor: '#1F1F21',
     title: SHELL_BROWSER_TITLE,
     icon: path.join(__dirname, 'app-icon.ico'),
@@ -128,9 +127,9 @@ export function ensureShellBrowserWindow(): BrowserWindow {
   const w = shellWindow
   // 与设置窗同理：不挂应用菜单，否则那条菜单栏会挤在自绘带下面
   w.setMenu(null)
-  // 2026-11-07 用户口径「空闲就真关闭，不藏起来养着」：
-  //   ① 里面正跑着任务（最近 60s 有过驱动帧）⇒ 先藏起来，别把活会话掐了；
-  //   ② 其余情况（用户只是看看就走）⇒ 放行关闭 → 真销毁，下次要用重新开。
+  // 用户口径「空闲就真关闭，不藏起来养着」：
+  // ① 里面正跑着任务（最近 60s 有过驱动帧）⇒ 先藏起来，别把活会话掐了；
+  // ② 其余情况（用户只是看看就走）⇒ 放行关闭 → 真销毁，下次要用重新开。
   // 历史存在渲染层 localStorage（aziya-browser-history），所以关窗不丢历史。
   w.on('close', (e) => {
     if (Date.now() - lastAgentFrameAt <= AGENT_ACTIVE_MS) {

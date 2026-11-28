@@ -1,5 +1,5 @@
 // @ts-nocheck
-// nodes-17: 工作流拓扑工具（纯函数，从 mock-server.ts 提取，便于单测）
+// 工作流拓扑工具（纯函数，从 mock-server.ts 提取，便于单测）
 // 不依赖 mock-server 模块级状态，调用方（computeInputs / executeGraph）经 import 引用，单向依赖。
 
 function topoSort(nodes, edges) {
@@ -32,7 +32,7 @@ function topoSort(nodes, edges) {
 function portOf(handle) {
   if (!handle) return null
   // handle id 约定: "type:端口名:端口类型" → 端口名取第二段
-  //              "widget:端口名"         → 端口名取 : 后部分
+  // "widget:端口名"         → 端口名取 : 后部分
   if (handle.startsWith('type:')) {
     const parts = handle.split(':')
     return parts[1] || null

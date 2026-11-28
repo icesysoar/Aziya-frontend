@@ -33,7 +33,7 @@ declare module '*/execution-engine.ts' {
     duration: number
   }>
   // 返回的是 { order, cycle } 而不是 string[]：从前的声明写成 string[] 与实现不符（类型谎言），
-  // 2026-10-27 修对 —— 顺带让 serializer 改为 re-export 之后，调试面拿到的形状一致。
+  // 修对 —— 顺带让 serializer 改为 re-export 之后，调试面拿到的形状一致。
   export function topologicalSort(nodes: any[], edges: any[]): { order: string[]; cycle: string[] }
   export function parsePortName(handleId: string | undefined | null): string
 }

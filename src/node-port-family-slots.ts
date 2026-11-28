@@ -146,8 +146,6 @@ export function portSlotPositions(ports: SlotPort[]): Map<string, PortSlotPos> {
     byZone.get(z)!.push(p)
   }
   for (const [zone, list] of byZone) {
-    // Houdini 标准（2026-11-18 用户裁定还掉技术债）：每个口**单独一颗点、均匀铺开**，
-    // 不再「一族一颗点叠位」（那是当年没法做每口定位时的临时方案）。每个把手仍在
     // （各自位置），线照旧按 handleId 找到端点 ⇒ 不会重新触发「连线没接到接口上」回归。
     // 族色/族形状仍按 familyOf 给（接口色 ≠ 线色）。
     list.forEach((p, portIndex) => {

@@ -1,20 +1,10 @@
-// ============================================================================
-// P4 巨文件拆分: canvas-panel.ts MiniMap 组 (S1/ui-50) —— 内聚组提取为 composable
-// ============================================================================
-// 来源: src/node-editor/canvas-panel.ts setup() 内 274-280 (minimapOptions) + 518-674 (MiniMap 组)
-// 纪律: **零行为变化** —— 状态/计算/函数语义完全保持, 仅搬移位置;
-//       外部依赖 (nodes/edges) 显式注入; useVueFlow(FLOW_ID) 仍在 setup 同步上下文中调用;
-//       解构名与原先一致 → CanvasPanel 其余代码与 render 零改动。
-// ----------------------------------------------------------------------------
-// 2026-11-12 ComfyUI 对齐（源码: Comfy-Org/ComfyUI_frontend src/renderer/extensions/minimap/）:
-//   · useMinimapInteraction: 按住拖拽 = 连续平移（setPointerCapture），滚轮 = 以指针处的
-//     世界坐标为锚缩放（0.9/1.1，夹取 0.1~10）—— 旧版只有单击跳转 + 中心缩放；
-//   · useMinimapSettings / MiniMapPanel: 五项开关（类型色/连线/分组/绕过/错误）要有 UI 且持久化
-//     —— 旧版四个开关住在状态里却没有任何入口（N4 撤菜单时连 UI 一起撤了），等于死选项；
-//   · minimapCanvasRenderer: 着色优先级 bypass > 类型色 > 主色；描边 error > running >
-//     finished；绘制顺序 groups → links → nodes。判据收在 minimapNodePaint 一个纯函数里。
-//   树状（Houdini）结构不动：小地图只读当前子图层的 nodes/edges/groups，不改建图语义。
-// ============================================================================
+// 外部依赖 (nodes/edges) 显式注入; useVueFlow(FLOW_ID) 仍在 setup 同步上下文中调用;
+// ComfyUI 对齐（源码: Comfy-Org/ComfyUI_frontend src/renderer/extensions/minimap/）:
+// · useMinimapInteraction: 按住拖拽 = 连续平移（setPointerCapture），滚轮 = 以指针处的
+// · useMinimapSettings / MiniMapPanel: 五项开关（类型色/连线/分组/绕过/错误）要有 UI 且持久化
+// · minimapCanvasRenderer: 着色优先级 bypass > 类型色 > 主色；描边 error > running >
+// finished；绘制顺序 groups → links → nodes。判据收在 minimapNodePaint 一个纯函数里。
+// 树状（Houdini）结构不动：小地图只读当前子图层的 nodes/edges/groups，不改建图语义。
 import { ref, computed } from 'vue';
 import type { Ref } from 'vue';
 import { useVueFlow } from '@vue-flow/core';
@@ -120,8 +110,6 @@ function loadMinimapVisible(): boolean {
 export function useMinimap(deps: MinimapDeps) {
     const { nodes, edges } = deps;
 
-    // S4: MiniMap 显示选项 — 2026-11-12 起五项开关有 UI（头部齿轮弹层）且落盘持久化，
-    // 与 ComfyUI MiniMapPanel 的五个 checkbox 同口径；旧版撤菜单时把 UI 一起撤了，开关成死选项。
     const minimapOptions = ref<Record<string, boolean>>(loadMinimapOptions());
 
     function saveMinimapOptions() {
@@ -150,7 +138,7 @@ export function useMinimap(deps: MinimapDeps) {
     const minimapVisible = ref(loadMinimapVisible());
     // 设置弹层开合（头部齿轮）—— ComfyUI 把五项开关放在小地图旁的面板里，我们收进弹层不占画布
     const minimapSettingsOpen = ref(false);
-    // ui-50: 点击跳转视觉反馈 (瞬态高亮覆盖层, 解决"点击无反馈/卡顿感")
+    // 点击跳转视觉反馈 (瞬态高亮覆盖层, 解决"点击无反馈/卡顿感")
     const minimapFlash = ref(false);
     let _minimapFlashTimer: ReturnType<typeof setTimeout> | null = null;
     // 拖拽平移态（ComfyUI useMinimapInteraction.isDragging 同款）
@@ -178,7 +166,7 @@ export function useMinimap(deps: MinimapDeps) {
         return { minX, minY, maxX, maxY, width, height };
     });
 
-    // ui-78: 当前视口在世界(流)坐标系中的矩形 —— 随 flowViewport (zoom/pan) 实时变化
+    // 当前视口在世界(流)坐标系中的矩形 —— 随 flowViewport (zoom/pan) 实时变化
     const viewportWorldRect = computed(() => {
         const vp = flowViewport?.value;
         if (!vp) return null;
@@ -198,7 +186,7 @@ export function useMinimap(deps: MinimapDeps) {
         };
     });
 
-    // ui-78: 小地图总范围 = 节点 bbox ∪ 当前视口世界矩形。
+    // 小地图总范围 = 节点 bbox ∪ 当前视口世界矩形。
     // 之前只取节点 bbox: 单节点时 scale 被放大到近似充满 minimap, 视口框 = vw/zoom*scale
     // 恒大于 minimap 被裁剪 → 框"填满"、比例失真、缩放后框不变 (用户 ui-78 反馈)。
     // 并入视口后: 视口框始终完整落在 minimap 内, 且随 zoom/pan 真实变化。
@@ -238,13 +226,13 @@ export function useMinimap(deps: MinimapDeps) {
             y: v.y * t.scale + t.offsetY,
             w: v.w * t.scale,
             h: v.h * t.scale,
-            // ui-50: 保留流坐标宽高, 供最小尺寸钳制使用
+            // 保留流坐标宽高, 供最小尺寸钳制使用
             flowW: v.w,
             flowH: v.h,
         };
     });
 
-    // ui-50: 视口框最小可视角 — 放大(zoom 高)时 flowW/flowH 缩到极小,
+    // 视口框最小可视角 — 放大(zoom 高)时 flowW/flowH 缩到极小,
     // 直接用会看不见当前视口位置; 钳到最小 6×6px, 保证"放大后仍能看到边框在哪"。
     const minimapViewportDraw = computed(() => {
         const r = viewportRect.value;
@@ -266,7 +254,7 @@ export function useMinimap(deps: MinimapDeps) {
         const t = minimapTransform.value;
         if (!b || !t.scale) return;
         const { flowX, flowY } = minimapClickToFlow(clientX, clientY, rect, t);
-        // ui-50: 瞬态高亮 — 即时视觉反馈 (防"点击无响应/卡顿"体感)
+        // 瞬态高亮 — 即时视觉反馈 (防"点击无响应/卡顿"体感)
         minimapFlash.value = true;
         if (_minimapFlashTimer) clearTimeout(_minimapFlashTimer);
         _minimapFlashTimer = setTimeout(() => { minimapFlash.value = false; _minimapFlashTimer = null; }, 180);
@@ -283,7 +271,6 @@ export function useMinimap(deps: MinimapDeps) {
     }
 
     // ComfyUI useMinimapInteraction.handlePointerDown：按住即定位 + 捕获指针，
-    // 之后 move 连续平移 —— 旧版只有单击一次跳转，拖不动视口框。
     function onMinimapPointerDown(e: any) {
         if (e.button !== undefined && e.button !== 0) return;
         e.preventDefault();
@@ -318,7 +305,7 @@ export function useMinimap(deps: MinimapDeps) {
         }
     }
 
-    // ui-50: 最小化到 28×28 图标态 (设计稿三态) / 展开 —— 显隐落盘（Comfy.Minimap.Visible 同款）
+    // 最小化到 28×28 图标态 (设计稿三态) / 展开 —— 显隐落盘（Comfy.Minimap.Visible 同款）
     function setMinimapVisible(v: boolean) {
         minimapVisible.value = v;
         if (!v) minimapSettingsOpen.value = false;
@@ -355,7 +342,6 @@ export function useMinimap(deps: MinimapDeps) {
     }
 
     // ComfyUI useMinimapInteraction.handleWheel：以指针处的世界坐标为锚缩放（0.9/1.1，
-    // 夹取 0.1~10）。旧版 zoomIn/zoomOut 只绕画布中心缩 —— 滚轮时指针指的那块会跑掉。
     function onMinimapWheel(e: any) {
         e.preventDefault();
         e.stopPropagation();

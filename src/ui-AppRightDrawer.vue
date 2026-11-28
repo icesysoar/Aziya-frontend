@@ -19,7 +19,7 @@ const ctxStats = computed(() => ({
   chars: activeMsgs.value.reduce((n, m) => n + m.content.length, 0),
   model: ui.currentModel || '默认模型',
 }))
-// nodes-37 V2: 「信息」面板补读画布节点图（节点数/连线数/所用节点包），
+// 「信息」面板补读画布节点图（节点数/连线数/所用节点包），
 // 与 ContextPanel 复用同一份数据口径（ui store nodes/edges + __NODE_PKG_NAME）
 const graphStats = computed(() => {
   const nodes = (ui.nodes as unknown as any[]) || []
@@ -44,7 +44,7 @@ const graphStats = computed(() => {
 function close() {
   ui.setRightDrawerOpen(false)
 }
-// ui-23: 设置入口已统一到 App.vue 顶栏, 此处 openSettings 函数已删除
+// 设置入口已统一到 App.vue 顶栏, 此处 openSettings 函数已删除
 </script>
 
 <template>

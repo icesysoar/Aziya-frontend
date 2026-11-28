@@ -1,5 +1,4 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 /**
  * availability.ts — 节点包可用性门（nodes-10，对标 hermes check_fn）。
  * - manifest 只声明具名探测 key（不内联函数），实现经 registerProbe 登记；内置 always/never/

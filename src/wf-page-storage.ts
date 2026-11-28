@@ -18,8 +18,7 @@ function getPageWf(page) {
 }
 function pageOf(q) { return (q && q.get('page')) || 'chat' }
 
-// platform-09: 画布工作流持久化 —— 此前 nodes/edges 只存内存, mock 重启即丢用户画布。
-// 2026-09-20 (用户「每一个工作流都要存成文档的形式」): 存储逻辑抽到 workflow-store.ts
+// 存储逻辑抽到 workflow-store.ts
 // (可单测层, 同 assets-store 模式) —— 每工作流一个文档 data/workflows/<page>.json,
 // 首载自动迁移旧单包 workflows.json (改名 .migrated 备份), version 一并落盘。
 // 所有图变更路由仍收口到 persistWorkflows()。（落点常量 WORKFLOWS_ROOT / LEGACY_WORKFLOWS_FILE 见 runtime-data.ts）

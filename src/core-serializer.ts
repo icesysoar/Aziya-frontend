@@ -1,5 +1,4 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 // flow/serializer.ts — vue-flow 工作流序列化器：节点图 → ComfyUI prompt JSON（提交 /api/prompt）。
 // 形状：{ "节点ID": { class_type, inputs: { 参数名: widget值 | ["源节点ID", 输出端口序号] } } }。
 // 规则：widgetValues 直接作字符串；edges 连到别的节点 → [源id, 端口序号]；widget slot 连线覆盖 widget 值；
@@ -24,8 +23,8 @@ export function graphToPrompt(nodes, edges) {
   const prompt = {};
 
   // 1. 构建边索引: target_node + target_handle → [source_node, source_output_index]
-  //    主端口 Handle id = "type:端口类型", widget slot Handle id = "widget:端口名"
-  //    source Handle id = "type:端口类型", 需要按端口名查找输出序号
+  // 主端口 Handle id = "type:端口类型", widget slot Handle id = "widget:端口名"
+  // source Handle id = "type:端口类型", 需要按端口名查找输出序号
   const edgeIndex = new Map();  // key = `${targetNodeId}||${targetHandleId}` → [sourceNodeId, sourceOutputIndex]
   for (const edge of edges) {
     const key = edge.target + '||' + (edge.targetHandle || '');
@@ -58,8 +57,8 @@ export function graphToPrompt(nodes, edges) {
 
       // 主端口连接: targetHandle 以 "type:" 开头
       // handle id 约定 (与 node-registry createHandle 一致): "type:端口名:端口类型"
-      //   主输入端口: type:<输入名>:<类型>   (如 type:user_prompt:STRING)
-      //   widget slot: widget:<输入名>       (如 widget:user_prompt)
+      // 主输入端口: type:<输入名>:<类型>   (如 type:user_prompt:STRING)
+      // widget slot: widget:<输入名>       (如 widget:user_prompt)
       const portType = nodeDef.input_port_types?.[inputName] || 'STRING';
       const mainHandleId = 'type:' + inputName + ':' + portType;
       const widgetHandleId = 'widget:' + inputName;
@@ -181,7 +180,6 @@ export { topologicalSort };
 export async function submitWorkflow(nodes, edges) {
   // ─── platform-05: 非执行路径声明 ───
   // 本函数 POST /api/prompt 已于 platform-05 改为 410（后端图执行下线，执行统一到前端
-  // executeGraph，用户 2026-09-09 拍板）。保留导出仅为 window.AlphaSerializer 调试面兼容，
   // 不再承载任何执行语义。
   const prompt = graphToPrompt(nodes, edges);
   logger.info('Serializer', 'graphToPrompt 输出:', prompt);

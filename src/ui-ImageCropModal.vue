@@ -133,7 +133,7 @@ export function pctToSliderT(pct: number, minPct: number, maxPct: number): numbe
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-// ：缩放那一格换成注册表的数值件（自带 ± 与彩色滑块），原来那两颗「缩小/放大」是同一件事的第二份
+// 缩放那一格换成注册表的数值件（自带 ± 与彩色滑块），原来那两颗「缩小/放大」是同一件事的第二份
 import { controlOf } from './core-registry.ts'
 const AnNumberStepper = controlOf('number')
 
@@ -189,7 +189,7 @@ function fit() {
   clampOffset()
 }
 watch(scale, () => {
-  // ui-53d（用户反馈「缩放不能是 0 有问题，图像没办法拉满」）：**不钳制缩放语义**——
+  // （用户反馈「缩放不能是 0 有问题，图像没办法拉满」）：**不钳制缩放语义**——
   // 允许自由缩小摆构图；图片小于裁剪框时 clampOffset 自动居中（lim=0），确认输出不足区域补白底。
   clampOffset()
 })
@@ -274,7 +274,7 @@ function confirm() {
   const sx = (VIEW / 2 - CROP / 2 - leftX) / scale.value
   const sy = (VIEW / 2 - CROP / 2 - leftY) / scale.value
   ctx.drawImage(el, sx, sy, CROP / scale.value, CROP / scale.value, 0, 0, OUT, OUT)
-  // : 输出二进制 Blob（不再 toDataURL）—— 调用方直接 PUT 上传，落盘为真图片文件。
+  // 输出二进制 Blob（不再 toDataURL）—— 调用方直接 PUT 上传，落盘为真图片文件。
   // toBlob 是异步回调；拿不到 blob（极少数编码失败）时按取消处理，绝不产出半成品。
   canvas.toBlob(
     (blob) => { blob ? emit('confirm', blob) : emit('cancel') },

@@ -1,7 +1,5 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 // ui/controls/number.ts — 数值步进器 AnNumberStepper（从 widgets.ts 搬来，一字未改）
-// ============================================================================
 // 解剖逐层照 ComfyUI Nodes 2.0：ScrubableNumberInput.vue + WidgetInputNumberInput.vue
 // （容器 → background 填充 → − → 中间格(输入 + swipe 覆盖层) → +）。
 // 每一处"照抄/刻意不照抄"的理由写在它自己那条注释上，别只看代码就改。
@@ -107,7 +105,6 @@ export const AnNumberStepper = defineComponent({
         }
         const s = Number(props.step) || 1
         // **每 10 像素 = 1 步**（逐字照参照物 `ScrubableNumberInput.vue:139-144` 那个
-        // `((distanceX - dragDelta) / 10) | 0` + 累加回写）。我上一版是"1 像素 = 1 步"，
         // 于是 step=1 的整数档拖 30 像素就跳 30，手感比参照物快十倍 —— 用户说的"体验不一样"
         // 指的就是这个，不是颜色。按住 Shift 仍走 0.1× 精调（参照物没有这一档，是我们加的，
         // 保留是因为大范围 INT 没有它就没法细调；这一层差异在下面点名）。
@@ -182,7 +179,6 @@ export const AnNumberStepper = defineComponent({
       // 不能再靠按钮里那两个字当名字（换成 SVG 就没有文字了）。
       'aria-label': title,
       // 参照物：到边界就 disabled（`canDecrement = v > min`、`canIncrement = v < max`），
-      // 不是"按下去没反应"。我们此前是一路可点、bump 里悄悄 no-op ⇒ 屏上读不出"已经到底了"。
       disabled: props.disabled || (sign < 0 ? !(current() > Number(props.min ?? -Infinity)) : !(current() < Number(props.max ?? Infinity))),
       tabindex: -1,                      // 参照物同一条：键盘路径走输入框，不落在加减钮上
       onMousedown: (e) => e.stopPropagation(),
@@ -194,17 +190,14 @@ export const AnNumberStepper = defineComponent({
       style: props.nodeColor ? { '--an-number-accent': props.nodeColor } : {},
       // 根这一层只拦冒泡（画布会把一次 mousedown 当成拖节点起点），**不再**在根上起拖动 ——
       // 拖动改到下面那层 swipe 上，与参照物一致（`ScrubableNumberInput.vue:39-45` 的 swipeElement）。
-      // 上一版把 `onMousedown: onTrackMouseDown` 挂在根上，改成覆盖层时我把它整条删了 ⇒
       // 拖不动 + 画布跟着节点跑，`comfyui-nodes-mirror` ②g 那条锁当场抓到。
       onMousedown: (e) => e.stopPropagation(),
     }, [
       // 填充层挂在**根节点**上、盖住整条（连 −/+ 底下），不是只画中间那一段
       // —— 参照物 `ScrubableNumberInput.vue:6` 那个 `<slot name="background">` 就挂在容器第一层，
-      //   `WidgetInputNumberInput.vue:169-178` 填的是 `absolute size-full` + 内层 `width:sliderWidth%`。
-      // 我上一版把它放进中间的 track 里，于是短的那条蓝只从数字左边起，整条读起来是断的。
+      // `WidgetInputNumberInput.vue:169-178` 填的是 `absolute size-full` + 内层 `width:sliderWidth%`。
       h('div', { class: 'an-number-step__bg', 'aria-hidden': 'true' }, [
         h('div', { class: 'an-number-step__fill', style: { width: sliderPct() + '%' } }),
-        // 色块边缘那枚竖条 = 滑块当前位置（用户 2026-10-21：「中间的位置有一个滑块」）
         hasRange ? h('div', { class: 'an-number-step__cap', style: { left: sliderPct() + '%' } }) : null,
       ]),
       btn(-1, '\u51cf 1 \u6b65'),
@@ -236,7 +229,6 @@ export const AnNumberStepper = defineComponent({
         }),
         // 那一层"拖动覆盖层"（参照物 `swipeElement`）：默认盖住输入框，所以**按下去是拖，不是选字**；
         // 一次没拖动的抬起才进编辑态（focus + 全选），编辑期间这层 `display:none` 让开。
-        // 我们此前是"输入框自己吃点击、根节点吃 mousedown"，结果是双击选字与拖动互相抢，
         // 用户那一轮报的"按住拖会顺手把文字选中了"就是这一层没有导致的。
         h('div', {
           class: 'an-number-step__swipe',

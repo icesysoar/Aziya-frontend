@@ -1,6 +1,5 @@
 /**
- * node-def-schema.ts — 节点定义 schema 规范化 (K1)
- * ============================================================================
+ * 节点定义 schema 规范化：统一字段结构并提供校验。
  * 统一所有节点定义 (通用/原子/UI/插件) 的字段结构, 提供校验:
  *   - 必填字段 (name / display_name / category / description / color)
  *   - 端口类型合法性 (input_port_types / output_port_types 必须在 PORT_TYPES 表内)
@@ -16,7 +15,7 @@ import { PORT_TYPES, ZONES } from './node-port-types.ts';
 
 // ─── 字段白名单 ─────────────────────────────────────────────────────────────
 // ⚠ 导出是为了让 `src/scripts/contract-schema-drift.ts` 读**同一份**名单 ——
-//   那里再抄一份就漏过（本文件 EXTRA_VALID_PORTS 那行记的就是这个旧事故）。
+// 那里再抄一份就漏过（本文件 EXTRA_VALID_PORTS 那行记的就是这个旧事故）。
 export const NODE_DEF_SCHEMA = {
   // 必填基础字段
   requiredFields: ['name', 'display_name', 'category', 'description', 'color'],
@@ -34,7 +33,7 @@ export const NODE_DEF_SCHEMA = {
   colorPattern: /^#[0-9a-fA-F]{6}$/,
 };
 
-// nodes-06-1: 端口类型表在运行时可扩展（ComfyUI 七类媒体端口经 registerComfyPortTypes()
+// 端口类型表在运行时可扩展（ComfyUI 七类媒体端口经 registerComfyPortTypes()
 // 注入共享 PORT_TYPES），故「合法端口集」改为**按需计算**而非模块加载时快照 ——
 // 否则运行期注册的类型会被 validateNodeDef 误判为「类型非法」。
 /** 合法端口类型的额外一档（引擎基础类型之外）。**导出**是为了让锁读同一个事实——
@@ -209,7 +208,7 @@ const BOARD_CAP_REQUIRED = ['canvas', 'app', 'usage', 'data'];
 
 // ─── nodes-51 契约 v1: 端口 zone 规范 ─────────────────────────────────────
 // 规范: 顶部=输入, 底部=输出, 左右两侧不提供接口。main = 输入贴顶/输出贴底(默认), 视为合规。
-// ui-56: 存量 6 包 left/right 已迁移, 违规升级为 fail-fast (errors)。
+// 存量 6 包 left/right 已迁移, 违规升级为 fail-fast (errors)。
 const PORT_ZONE_SPEC = {
   allowed: ['top', 'bottom', 'main'],
   forbidden: ['left', 'right', 'overlay'],
@@ -238,7 +237,7 @@ export function validateBoardCapability(cap: any): { valid: boolean; errors: str
   if (cap.usage && (typeof cap.usage.block !== 'string' || !cap.usage.block)) {
     errors.push('usage.block 须为非空字符串 (渲染器注册键)');
   }
-  // N7.5: usage.layout 布局声明段软校验 (可选; 若声明须含 strategy, sizeKey/dims/zone 可选)
+  // usage.layout 布局声明段软校验 (可选; 若声明须含 strategy, sizeKey/dims/zone 可选)
   if (cap.usage && cap.usage.layout != null) {
     const L = cap.usage.layout;
     if (typeof L !== 'object') {
@@ -255,11 +254,11 @@ export function validateBoardCapability(cap: any): { valid: boolean; errors: str
   if (cap.canvas && (!cap.canvas.title || typeof cap.canvas.title !== 'string')) {
     errors.push('canvas.title 须为非空字符串');
   }
-  // nodes-51 契约 v1: canvas.icon 必填 (节点收起态图标条的唯一来源, fail-fast)
+  // 契约 v1: canvas.icon 必填 (节点收起态图标条的唯一来源, fail-fast)
   if (cap.canvas && (!cap.canvas.icon || typeof cap.canvas.icon !== 'string')) {
     errors.push('canvas.icon 须为非空字符串 (契约 v1: 收起态图标唯一来源)');
   }
-  // nodes-49 V5: canvas.ports 端口声明校验（type ∈ VALID_PORTS / zone / cardinality / accepts）
+  // canvas.ports 端口声明校验（type ∈ VALID_PORTS / zone / cardinality / accepts）
   if (cap.canvas?.ports && typeof cap.canvas.ports === 'object') {
     const portsObj = cap.canvas.ports as Record<string, unknown>;
     for (const dir of ['input', 'output']) {
@@ -273,7 +272,7 @@ export function validateBoardCapability(cap: any): { valid: boolean; errors: str
         if (decl.zone !== undefined && !ZONES.includes(decl.zone)) {
           errors.push(`canvas.ports.${dir}.${p} zone 非法: ${decl.zone} (合法: ${ZONES.join('/')})`);
         }
-        // nodes-51/ui-56 契约 v1: 顶进底出, 左右禁端口 —— 存量已迁移, 违规 fail-fast
+        // /ui-56 契约 v1: 顶进底出, 左右禁端口 —— 存量已迁移, 违规 fail-fast
         if (decl.zone !== undefined && (PORT_ZONE_SPEC.forbidden as readonly string[]).includes(decl.zone)) {
           errors.push(`canvas.ports.${dir}.${p} zone '${decl.zone}' 违反顶进底出规范 (合法: ${PORT_ZONE_SPEC.allowed.join('/')})`);
         }

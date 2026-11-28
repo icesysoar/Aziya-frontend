@@ -1,11 +1,9 @@
 // canvas-serialize.ts — 画布剪贴板序列化纯函数 (platform-02-7 / W7.3 抽取)
-// ============================================================================
 // 职责：把 CanvasPanel 里 copySelection / pasteClipboard 的纯数据变换抽为无副作用函数，
-//       便于单测与复用。只搬数据形状，不改行为。
-//   - serializeClipboardNodes  选中节点 → 剪贴板项（深拷贝 data，剥离响应式代理）
-//   - buildPastedNode          剪贴板项 → 新粘贴节点（显式落点优先，否则 30px/次 级联）
-//   - anchorPastedPositions    整团剪贴板项 → 各自该落的绝对坐标（团块中心对锚点）
-// ============================================================================
+// 便于单测与复用。只搬数据形状，不改行为。
+// - serializeClipboardNodes  选中节点 → 剪贴板项（深拷贝 data，剥离响应式代理）
+// - buildPastedNode          剪贴板项 → 新粘贴节点（显式落点优先，否则 30px/次 级联）
+// - anchorPastedPositions    整团剪贴板项 → 各自该落的绝对坐标（团块中心对锚点）
 
 export interface SerializableNode {
   type: string

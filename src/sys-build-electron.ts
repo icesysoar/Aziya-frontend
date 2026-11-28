@@ -48,7 +48,6 @@ for (const { in: entry, out } of entries) {
   console.log('[build-electron] ' + path.relative(root, out))
 }
 
-// 图标以 dist-electron 现存为准（2026-11-27 用户裁定：src 不放同名重复物）——
 // 仅当 src 还有图标源时才覆盖拷贝；否则保留现存的（它们随 gitignore 策略由仓库携带）。
 for (const icon of ['app-icon.ico', 'tray-icon.png']) {
   const from = path.join(srcDir, icon)

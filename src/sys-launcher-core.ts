@@ -92,7 +92,6 @@ export function planBackendLaunch(p: {
   const bundledNode = p.resourcesPath ? `${p.resourcesPath}/${process.platform === 'win32' ? 'node.exe' : 'node'}` : ''
   const useBundle = p.packaged && !!p.resourcesPath
   // 打包档的工作目录取 resources 那一层：它是盘上真实存在的目录，而 PROJECT_ROOT 是 app.asar 里的路径
-  //（归档不是目录 ⇒ 拿它当 cwd 会让 spawn 报成「exe 找不到」，2026-10-19 装机实测踩过）。
   const cwd = useBundle ? String(p.resourcesPath) : p.projectRoot || PROJECT_ROOT
   if (p.writableRoots) {
     env.AZIYA_DATA_ROOT = p.writableRoots.dataRoot
@@ -245,14 +244,13 @@ export function startBackend(cfg: BackendConfig, packaged: boolean): ReturnType<
       stdio: ['ignore', 'pipe', 'pipe'],
     })
   }
-  // platform-07: dev = 系统 node 直跑 src/mock/server.ts（Node 原生擦类型）；
+  // dev = 系统 node 直跑 src/mock/server.ts（Node 原生擦类型）；
   // 打包 = Electron 自带那颗 Node 跑 resources 下的编译产物 mock-server.js。
   // ⚠ 装机态那台机器上没有系统 node（①），所以执行体跟着这一档一起换；判据抽在
   // planBackendLaunch() 那一个纯函数里 —— 它不 import electron，所以能在 vitest 里真求值。
   // 「打包态」这一维**只由调用方给**（壳侧 app.isPackaged），不许从 process.resourcesPath 推：
   // 开发态的 Electron 一样有 resourcesPath（指向 node_modules/electron/dist/resources，那里面只有
   // default_app.asar）⇒ 拿它当判据就会去 spawn 一颗不存在的 resources/node.exe，后端静默不起、
-  // 界面全线空（2026-10-20 用户看到的「我的载入中 / 助手 0 枚」正是这一形）。
   const launch = planBackendLaunch({
     packaged,
     resourcesPath: (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath,

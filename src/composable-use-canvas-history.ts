@@ -1,10 +1,3 @@
-// ============================================================================
-// P4 巨文件拆分: canvas-panel.ts 撤销/重做历史栈 (E2) —— 内聚组提取为 composable
-// ============================================================================
-// 来源: src/node-editor/canvas-panel.ts setup() 内 475-516 行 (_history 组)
-// 纪律: **零行为变化** —— 快照式历史栈语义完全保持, 仅搬移位置;
-//       外部依赖 (nodes/edges/setStatus) 显式注入, 解构名与原先一致 → 调用方零改动。
-// ============================================================================
 import type { Ref } from 'vue';
 
 export interface CanvasHistoryDeps {
@@ -25,7 +18,7 @@ interface HistorySnapshot {
 export function useCanvasHistory(deps: CanvasHistoryDeps) {
     const { nodes, edges, setStatus } = deps;
 
-    // E2: 撤销/重做历史栈 (简单快照式, 最多 50 步)
+    // 撤销/重做历史栈 (简单快照式, 最多 50 步)
     const _history: HistorySnapshot[] = [{
         nodes: JSON.parse(JSON.stringify(nodes.value)),
         edges: JSON.parse(JSON.stringify(edges.value)),

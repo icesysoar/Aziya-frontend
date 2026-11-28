@@ -18,7 +18,7 @@
   ============================================================================
 -->
 <script setup lang="ts">
-// ：控件本体与分派都从注册表取（这一屏不再 import 具体控件，也不再 switch kind）
+// 控件本体与分派都从注册表取（这一屏不再 import 具体控件，也不再 switch kind）
 import { controlOf, planForKind, controlProps } from './core-registry.ts'
 // 形状与搜索判据住共享叶子 panel-field.ts（RightPanel 参数页共用同一处，§0 硬规则 2）
 import { panelFieldHit, type PanelField, type CapPanel } from './ui-panel-field.ts'
@@ -147,7 +147,7 @@ function resetField(f: PanelField): void {
 }
 .cap-panel__reset:hover { color: var(--an-card-foreground, #f5f5f7); border-color: var(--an-border); }
 .cap-panel__label { font: var(--an-font-caption); color: var(--an-card-foreground, #f5f5f7); }
-/* 控件格：**只定宽**，盒子/底衬/圆角一律由 `.alpha-widget*` / `.an-*` 皮肤画（） */
+/* 控件格：**只定宽**，盒子/底衬/圆角一律由 `.alpha-widget*` / `.an-*` 皮肤画 */
 .cap-panel__ctl { width: 140px; min-width: 0; }
 .cap-panel__row--stack .cap-panel__ctl { width: 100%; }
 .cap-panel__value { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); }

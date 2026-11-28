@@ -12,30 +12,27 @@
 import { onMounted, onBeforeUnmount, watch, ref, nextTick, computed } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
 import { loadAndRegisterAll } from './node-registry.ts'
-// nodes-53: consumer 节点 (Terminal / MultiAgent) 已迁 nodes/<slug>/ 自装载
+// consumer 节点 (Terminal / MultiAgent) 已迁 nodes/<slug>/ 自装载
 // (定义走 node.json 装配, 前端执行器由 nodes/terminal、nodes/multi-agent 的 apply 注册),
 // consumer-nodes.ts 退役 —— 此处不再需要显式注册调用。
-// nodes-04-1: 自动化动作执行器注册入口（AI 影刀 / ai-shadowbot 能力移植）
 import { registerAutomationExecutors } from '../node-packages/automation/core/automation-executors.ts'
 import { logger } from './core-logger.ts'
 // 复验 2026-11-08：断线判据与文案的唯一源（冷启动/运行态共用，见该文件头注）
 import { backendOfflineHeadline, backendOfflineTail, describeBackendError } from './sys-backend-offline.ts'
-// H4: 蓝图模板市场
+// 蓝图模板市场
 import { builtinTemplates, instantiateTemplate } from './core-builtin-templates.ts'
 import { useUiStore } from './ui-store.ts'
-// ui-23: IconSettings 已无引用, 待后续清理 (暂不删 import 以免漏查)
 import CanvasPanel from './node-canvas-panel.ts'
-// nodes-66 方案 B (2026-09-19 用户拍板): 应用态改用 dockview-vue 瓦片工作区 ——
 // 放弃 VueFlow override 路线（内部 store 残留瓦片坐标, 八次裁决封死）。
 // 画布 v-show 隐藏**不卸载**: VueFlow 内部 store 全程只见编排几何, 切回零残留。
 import AppDockLayout from './AppDockLayout.vue'
-// nodes-66 方案 B 加固 (PM 九次驳回「整页白屏」): 应用态工作区自带独立错误边界 ——
+// 加固 (PM 九次驳回「整页白屏」): 应用态工作区自带独立错误边界 ——
 // dockview 内部异常只降级该区域, 绝不拖垮整页主视图 (编排画布保持可用)。
 import ErrorBoundary from './ui-ErrorBoundary.vue'
-// O1: 自定义标题栏窗口控制（最小化/最大化/关闭）
-// T3.1: WindowControls 已上移 App.vue 总顶栏, 本组件不再导入
-// H1: 结构化执行日志面板
-// ui-17: 下架重复 ContextPanel 与空自动化日志面板 —— 画布节点图统计已收敛到
+// 自定义标题栏窗口控制（最小化/最大化/关闭）
+// WindowControls 已上移 App.vue 总顶栏, 本组件不再导入
+// 结构化执行日志面板
+// 下架重复 ContextPanel 与空自动化日志面板 —— 画布节点图统计已收敛到
 // AppRightDrawer (ⓘ 右侧导航「画布」分节)，上下文/自动日志按钮一并移除
 
 // 与 CanvasPanel 内部使用的 FLOW_ID 一致
@@ -43,7 +40,7 @@ const FLOW_ID = 'alpha-main-flow'
 
 const ui = useUiStore()
 
-// nodes-66 复验 (PM 驳回修复): 应用形态 (使用中 / 编辑·应用) 下画布必须**同尺寸** ——
+// 复验 (PM 驳回修复): 应用形态 (使用中 / 编辑·应用) 下画布必须**同尺寸** ——
 // 编辑·应用若被日志面板挤压 (173px), 铺满会按小视口写回几何, 污染使用态布局。
 // 日志面板是编排工具, 应用形态 (含编辑·应用) 一律不渲染。
 const appCanvasActive = computed(() => ui.mode === 'use' || (ui.mode === 'edit' && ui.subState === 'app'))
@@ -56,9 +53,9 @@ const loading = ref(true)
 const loadError = ref('')
 const loadErrorRaw = ref('')
 const loadErrorOffline = ref(false)
-// H4: 模板市场显隐
+// 模板市场显隐
 const showTemplateMarket = ref(false)
-// ui-24 退改: 画布侧 (CanvasPanel 空态卡「套用模板」) 通过 window 事件桥请求打开模板市场 —
+// 退改: 画布侧 (CanvasPanel 空态卡「套用模板」) 通过 window 事件桥请求打开模板市场 —
 // 模板市场浮层 (.tpl-market) 由本组件持有, 画布侧不能直接切其显隐 (与 alpha-workflow-action 桥同款)
 function onOpenTemplateMarket() {
   showTemplateMarket.value = true
@@ -66,7 +63,7 @@ function onOpenTemplateMarket() {
 function applyTemplate(templateId: string) {
   const graph = instantiateTemplate(templateId)
   if (!graph) return
-  // nodes-43: 改走 flow.setNodes/setEdges (vue-flow store) — 原 ui.setGraph 只写 ui-store
+  // 改走 flow.setNodes/setEdges (vue-flow store) — 原 ui.setGraph 只写 ui-store
   // 不进 vue-flow, 导致点击模板后仅缩放画布不落节点图
   try {
     if (typeof (flow as any).setNodes === 'function') (flow as any).setNodes(graph.nodes)
@@ -81,9 +78,8 @@ function applyTemplate(templateId: string) {
 }
 
 onMounted(async () => {
-  // ui-24 退改: 监听画布侧「打开模板市场」请求 (跨组件事件桥, 卸载时移除)
+  // 退改: 监听画布侧「打开模板市场」请求 (跨组件事件桥, 卸载时移除)
   window.addEventListener('alpha-open-template-market', onOpenTemplateMarket)
-  // 用户 2026-09-13 多工作流: App 切 tab 派发 alpha-load-graph → 整体替换画布图 (含空白工作流)
   window.addEventListener('alpha-load-graph', onLoadGraph)
   try {
     await loadAndRegisterAll()
@@ -118,7 +114,7 @@ function onLoadGraph(e: Event) {
   nextTick(() => { try { (flow as any).fitView?.({ padding: 60 }) } catch { /* ignore */ } })
 }
 
-// ui-24 退改: 移除模板市场事件桥监听 (与 onMounted 添加成对)
+// 退改: 移除模板市场事件桥监听 (与 onMounted 添加成对)
 onBeforeUnmount(() => {
   window.removeEventListener('alpha-open-template-market', onOpenTemplateMarket)
   window.removeEventListener('alpha-load-graph', onLoadGraph)
@@ -126,7 +122,6 @@ onBeforeUnmount(() => {
 
 // 同步 vue-flow store 的 nodes/edges 到 ui store (供执行引擎读取)
 // 用 watch + flush:'post' 确保在 DOM 更新后读取最新值
-//
 // 改的是**这两颗 watch 各写一半**的那个形状（用户实拍「进入蓝图没出来去点别的工作流，
 // 图直接报废」，实测盘上 .aziya/workflows/wq.json 00:41:47 那一次就是「A 图的节点 + B 图的边」）。
 // 旧写法：节点那一条写 `ui.setGraph(snapshot, ui.edges)`、边那一条写 `ui.setGraph(ui.nodes, snapshot)`
@@ -154,9 +149,9 @@ function syncPair() {
 watch(() => flow.nodes.value, () => { syncPair() }, { deep: false, flush: 'post' })
 watch(() => flow.edges.value, () => { syncPair() }, { deep: false, flush: 'post' })
 
-// ui-23: 设置入口已统一到 App.vue 顶栏, 此处 openSettings 函数已删除
+// 设置入口已统一到 App.vue 顶栏, 此处 openSettings 函数已删除
 
-// T3.2: 节点包管理已上提 App.vue 总顶栏, 本组件不再持有
+// 节点包管理已上提 App.vue 总顶栏, 本组件不再持有
 </script>
 
 <template>

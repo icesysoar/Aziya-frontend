@@ -1,12 +1,8 @@
-// ============================================================================
-// P4 巨文件拆分: canvas-panel.ts 实例容器/子图转换 (S4/PC4 / nodes-14 V4)，来源 setup() 2293-2412 行
-// 纪律: 零行为变化 —— 仅搬移位置；外部依赖 (nodes/edges/batchUpdate/setStatus) 显式注入；
-//       saveSubgraph / logger 直接 import；解构名与原先一致 → onNodeContextMenu 与 NodeTitleBar 零改动。
+// saveSubgraph / logger 直接 import；解构名与原先一致 → onNodeContextMenu 与 NodeTitleBar 零改动。
 // 修"创建口"三条断链（用户口径：要 Houdini HDA 那样的子工作流）：
-//  ① /api/subgraph/save 只回 {success,name} 而这里等 saved.uuid ⇒ 每次转换都抛且一字节没落盘（.aziya/subgraphs.json 一直是 {}）；后端已补 id/uuid。
-//  ② 旧引用 {type:'__blueprint__:'+id,...} 是空壳，isBlueprintUuid 只认真 UUID ⇒ 画布上连组件都找不到；现统一 `'容器'` + data.blueprintId。
-//  ③「存为蓝图」与「转成本页实例」原来各写收纳逻辑（一份带接口重映射一份不带）⇒ 现共读 harvest() 一处。
-// ============================================================================
+// ① /api/subgraph/save 只回 {success,name} 而这里等 saved.uuid ⇒ 每次转换都抛且一字节没落盘（.aziya/subgraphs.json 一直是 {}）；后端已补 id/uuid。
+// ② 旧引用 {type:'__blueprint__:'+id,...} 是空壳，isBlueprintUuid 只认真 UUID ⇒ 画布上连组件都找不到；现统一 `'容器'` + data.blueprintId。
+// ③「存为蓝图」与「转成本页实例」原来各写收纳逻辑（一份带接口重映射一份不带）⇒ 现共读 harvest() 一处。
 import type { Ref } from 'vue';
 // 分组归属的判据只有一份（几何现算），收纳这里问它「这块框里的人是不是全在我选中的这批里」，
 // 以及「套在里面的子框有哪几块」（groupFrameIds —— 搬父框必须连着搬它们）。
@@ -82,10 +78,10 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
         const containerId = 'cont_' + Date.now().toString(36);
         const containerInputs: any[] = [];   // 外部 → 选中: 容器输入端口 { id, label, type, from }
         const containerOutputs: any[] = [];  // 选中 → 外部: 容器输出端口 { id, label, type, from }
-        // nodes-14 缺陷修复: 转换后原选中节点 id 消失, 「一端在选中集」的外部边若原样保留
-        //   → 指向不存在的节点 id → Vue Flow 报 "Edge source or target is missing" 且静默丢连线。
-        //   这里把这些边重连到容器节点, 并为容器补对应接口端口 (输入/输出), 保持外部连线不丢失。
-        // : 端口必须记住**它接的是内部哪一个节点的哪一个把手**（`from`）。
+        // 缺陷修复: 转换后原选中节点 id 消失, 「一端在选中集」的外部边若原样保留
+        // → 指向不存在的节点 id → Vue Flow 报 "Edge source or target is missing" 且静默丢连线。
+        // 这里把这些边重连到容器节点, 并为容器补对应接口端口 (输入/输出), 保持外部连线不丢失。
+        // 端口必须记住**它接的是内部哪一个节点的哪一个把手**（`from`）。
         // 旧形状只按把手名去重（pid = e.targetHandle），于是「两颗内部节点都收 type:TEXT:STRING」
         // 会被并成一个壳端口、两根外部线重连到同一个把手 —— 转换那一刻就分不出谁是谁了，
         // 下钻里的连入块也画不出第二根线（这不是显示问题，是转换把连线关系弄丢了）。
@@ -128,10 +124,10 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
             });
         const keepNodes = nodes.value.filter((n: any) => !selectedIds.has(n.id) && n.id !== containerId);
         // 分组矩形跟着它圈的人走（①）。判据只有「整框都在选中里」这一种才搬：
-        //  · 整框都在 ⇒ 这块框说的是这一层里的事，搬进子图，页面上撤掉（留着就是一块空框）；
-        //  · 只圈到一部分 ⇒ 留在页面上是对的（容器就站在原来那批人的位置上，几何现算的成员
-        //    判据会自己把它改成"框里还剩谁"），不替用户删掉他还有一半在用的框；
-        //  · 本来就空的框 ⇒ 与这次收纳无关，一字不动。
+        // · 整框都在 ⇒ 这块框说的是这一层里的事，搬进子图，页面上撤掉（留着就是一块空框）；
+        // · 只圈到一部分 ⇒ 留在页面上是对的（容器就站在原来那批人的位置上，几何现算的成员
+        // 判据会自己把它改成"框里还剩谁"），不替用户删掉他还有一半在用的框；
+        // · 本来就空的框 ⇒ 与这次收纳无关，一字不动。
         const all = Array.isArray(readGroups?.()) ? readGroups!() : [];
         const picked = new Set<string>();
         for (const g of all) {
@@ -141,7 +137,7 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
                 picked.add(String((g as { id?: unknown }).id ?? ''));
             }
         }
-        // 套娃（）：搬走一块框时，套在它下面的子框（以及子框的子框）一起走 ——
+        // 套娃：搬走一块框时，套在它下面的子框（以及子框的子框）一起走 ——
         // 留下一块「父框不见了」的子框，就是用户实拍里那种没人认领的空框。
         // 子孙名单的判据不在这里再写一遍（lib/node-groups.ts:groupFrameIds 一份）。
         const expanded = new Set<string>();

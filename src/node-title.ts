@@ -72,7 +72,6 @@ export function nameNewNode<T extends { type?: string; data?: Record<string, unk
   return node
 }
 
-// ── 人**亲手输入**的名字撞了也给尾号（用户 2026-11-04 推翻 2026-10-09 那条「照原样收」：
 // 「每一个名词都是唯一的，如果是重复的，必须在后面加尾缀号」）。这一段**没有实现**，
 // 实现落在 `useNodeOperations.onUpdateNodeTitle`（唯一那条标题写口）与 CanvasPanel 那层接线：
 // 两条口径的差别不在名字归谁管，而在**要不要出声** —— 这一路改的是人刚打下去的那一串，

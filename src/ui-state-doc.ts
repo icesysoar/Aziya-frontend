@@ -17,7 +17,6 @@ import fs from 'node:fs'
 import pathMod from 'node:path'
 // §4 落点铁律：路径常量只在 runtime-data.ts 定义。本文件曾是第二个定义处
 // （自建 PROJECT_ROOT + 再拼 data/ui-state.json、data/workflows），与 runtime-data 的
-// UI_STATE_FILE / WORKFLOWS_ROOT 同域双值 —— 2026-09-27 收口，消费方一律改引 runtime-data。
 import { UI_STATE_FILE } from './core-runtime-data.ts'
 /** 读盘上 ui-state 镜像（{ key: value } 文档）；文件缺失/畸形/半写 → 空文档 */
 export function readUiStateDoc(): Record<string, string> {

@@ -1,11 +1,4 @@
-// ============================================================================
-// P4 巨文件拆分: canvas-panel.ts 多 tab 工作区 (System B) —— 内聚组提取为 composable
-// ============================================================================
-// 来源: src/node-editor/canvas-panel.ts setup() 内 257-350 行 (workspaces 组)
-// 纪律: **零行为变化** —— 状态/函数语义与签名完全保持, 仅搬移位置;
-//       外部依赖 (nodes/edges/workflowName/batchUpdate/setStatus) 改为显式注入,
-//       调用方解构出的标识符名与原先一致 → CanvasPanel 其余代码与 render 零改动。
-// ============================================================================
+// 外部依赖 (nodes/edges/workflowName/batchUpdate/setStatus) 改为显式注入,
 import { ref } from 'vue';
 import type { Ref } from 'vue';
 
@@ -35,7 +28,7 @@ export interface WorkspaceTabsDeps {
 export function useWorkspaceTabs(deps: WorkspaceTabsDeps) {
     const { nodes, edges, workflowName, batchUpdate, setStatus } = deps;
 
-    // S4: 多 tab 工作区 (对齐 ComfyUI 顶部 Workflow Tabs)
+    // 多 tab 工作区 (对齐 ComfyUI 顶部 Workflow Tabs)
     // isDirty: 跟踪每个工作区是否有未保存修改 (tab 标题显示 * 星号)
     const workspaces = ref<WorkspaceTab[]>([
         { id: 'ws_default', name: '基础工作流', nodes: [], edges: [], isDirty: false },

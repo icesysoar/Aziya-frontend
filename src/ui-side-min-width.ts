@@ -69,7 +69,6 @@ export function enforceSideMinWidths(
     side: sideOf(c, i),
   }))
 
-  // 复验 F-03（2026-11-07）：一列里混着左/中/右三档时 columnSide 判 mid（并列 = 归属不清），
   // 于是「中列不止一条」——旧实现只在**恰好一条中列**时才动手，遇到这种真实布局就整条静默跳过。
   // 现在不再要求中列唯一：每列各自有地板，差额按「高于地板的余量」比例从其他列扣。
   let midIdx = sides.filter((s) => s.side === 'mid').map((s) => s.i)

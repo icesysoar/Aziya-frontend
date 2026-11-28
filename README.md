@@ -166,15 +166,14 @@ Per-package acceptance uses `shell_node_catalog`, `shell_node_add`, `shell_node_
 
 ```text
 src/                 Shell runtime: Electron main/preload, renderer, canvas, engine, gates
-node-packages/       Legacy v1 source material, pending conversion. Not shipped.
-system-seed/         Local development seed material. Not shipped.
+node-packages/       Package specification only (README.md + aziya.package.schema.json)
 dist-electron/       Electron build configuration and main-process output
 build/               Staged runtime assets for installers
 data/                Local development workspace data (gitignored)
 CLAUDE.md            Project-level constraints for contributors and agents
 ```
 
-Legacy v1 material under `node-packages/` and `system-seed/` is not registered by installed builds and must not be extended. New nodes are v2 packages only.
+This repository intentionally contains no node implementations. Legacy v1 material is kept outside the public repository for local conversion only; installed builds never register or distribute it. New nodes are v2 packages only.
 
 ## Documentation
 

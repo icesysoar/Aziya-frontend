@@ -1,7 +1,5 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 // ui/controls/select.ts — 只读选择型下拉 AnSelect（从 widgets.ts 搬来，一字未改）
-// ============================================================================
 // 全仓"选一个值"只有这一型 + model-select 那一型；原生 <select> 已由 ui-registry 那道闸拦下。
 import { defineComponent, h, ref, computed, onBeforeUnmount, onMounted, nextTick, Teleport } from 'vue'
 import { scopeTabsOf } from '../node-packages/llm/core/llm-provider-models.ts'
@@ -62,12 +60,10 @@ export const AnSelect = defineComponent({
     const menuStyle = ref({});
 
     const all = computed(() => anSelectOptions(props.options));
-    // ★ 2026-10-20 用户裁定「统一模型下拉、头部 tab 切换」：候选的 group 带「在线·/本地·」
-    //   档位前缀（modelGroupsFromSummary 的组名口径）时自动出现 tab 行——调用方零改动，
-    //   AnSelect 家族的分组下拉全部自动获得（助手档案卡/设置页等一处处接不用了）。
-    //   2026-10-26 起「内置 · X」（应用自带的 llama.cpp）也自成档位；2026-10-27 重划后档位只剩
-    //   内置 / 在线（「本地」那一档的判据没了 —— 外接引擎与在线走同一类协议端点）；
-    //   tab 集合单点在 scopeTabsOf，这里只认前缀。
+    // 档位前缀（modelGroupsFromSummary 的组名口径）时自动出现 tab 行——调用方零改动，
+    // AnSelect 家族的分组下拉全部自动获得（助手档案卡/设置页等一处处接不用了）。
+    // 内置 / 在线（「本地」那一档的判据没了 —— 外接引擎与在线走同一类协议端点）；
+    // tab 集合单点在 scopeTabsOf，这里只认前缀。
     const activeTab = ref('');
     const hasScopeTabs = computed(() =>
       all.value.some((o: any) => {

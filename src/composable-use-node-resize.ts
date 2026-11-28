@@ -1,5 +1,4 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 ﻿/**
  * useNodeResize.js — vue-flow 节点四角缩放组合式函数
  *
@@ -19,7 +18,7 @@
 
 import { h, computed, reactive, ref, watch, onScopeDispose } from 'vue';
 import { useVueFlow } from '@vue-flow/core';
-// ui-57-1: 尺寸链唯一实现（此前本文件自写 `Number(props.data?.width) || 0` 判空）
+// 尺寸链唯一实现（此前本文件自写 `Number(props.data?.width) || 0` 判空）
 import { resolveDeclaredSize, nodeSizeStyle, isManuallySized } from './node-size.ts';
 
 const MIN_WIDTH = 140;
@@ -35,7 +34,7 @@ export function useNodeResize(props, nodeRef) {
         flow = null;
     }
 
-    // ui-57-1: 初值改走尺寸链唯一实现 —— 只取「声明级」`data.width/height`（渲染侧语义 = 用户手动
+    // 初值改走尺寸链唯一实现 —— 只取「声明级」`data.width/height`（渲染侧语义 = 用户手动
     // 缩放下限），缺失/非法一律 0（= 无下限，外壳继续由内容撑开）。
     // 注意**不可**在此处改用 `resolveNodeSize()`：那会读 vue-flow 实测 `dimensions`，
     // 等于把外壳钉死在当前尺寸 → 内容变宽时裁切（ui-52 明令禁止的回归）。
@@ -47,14 +46,13 @@ export function useNodeResize(props, nodeRef) {
         height: declared.h ?? 0,
     });
 
-    // ui-52 V1/V2: 输出**尺寸下限**而非硬宽高。
+    // /V2: 输出**尺寸下限**而非硬宽高。
     // 原 s.width/s.height 会把外壳钉死成「保存过的旧尺寸」—— `data.width` 实测有 7 处写入点
     // （手动缩放 useNodeResize:119 / App.vue:929 布局写回 / AppShellView:440 / PageLayoutEditor:231 /
-    //  converter.js:180 旧 LiteGraph 转换 / workflow-storage.js:286,357 存档还原），
+    // converter.js:180 旧 LiteGraph 转换 / workflow-storage.js:286,357 存档还原），
     // 一旦命中行内样式即**压过 CSS 的 width:max-content**，内容更宽时被裁 → 用户所说「样式都已经露出来了」。
     // 改 minWidth/minHeight 后：仍保留「手动缩放的下限」语义，但内容更宽时外壳可继续被撑开。
-    //
-    // 2026-10-04 补第二态（用户「拖动节点外形大小不影响图片的大小，还有些参数被截断没有显示全」，
+    // 补第二态（用户「拖动节点外形大小不影响图片的大小，还有些参数被截断没有显示全」，
     // 且他明确说这是**所有节点**共有的问题）：下限语义治住了「旧尺寸裁内容」，代价是
     // **手动缩放不再跟手** —— CSS 那三条 `width: max-content` / `max-width: 720px` /
     // `min-width: 200px`（参数板另给 300px）里，行内 `width` 压得住第一条、压不住后两条
@@ -64,17 +62,14 @@ export function useNodeResize(props, nodeRef) {
     // （那 7 处写入点里大多数不是人手拖的），所以另存 `data.sized`，只有下面的 onUp 写它。
     const manual = ref(isManuallySized(props));
     // ⚠ 形状映射必须在这里做：`size` 是 reactive({width, height})，而出口要的是 {w, h}
-    //（与 resolveDeclaredSize 的返回同形）。上一版我直接把 `size` 递进去 —— 那两个键根本
     // 不存在，于是出口永远返回 {}，行内样式**一条都不输出**：下限也没了、硬尺寸也没了，
     // 所有节点一起变成「拖手柄没有反应」（用户 2026-10-04 当场报回「被锁死了」）。
-    // 14 条例子当时全绿，因为它们按函数签名造夹具，而不是按调用方真传的形状跑 ——
     // 只有真调用才暴露这种不匹配，所以 node-resize-hard 里补了一条 mount 真组合函数的行为例。
-    //
-    // 2026-10-04 第三轮（用户：「我要的是跟 ComfyUI 那样可以自由拖动，但是拖动过程是很顺畅、
+    // 第三轮（用户：「我要的是跟 ComfyUI 那样可以自由拖动，但是拖动过程是很顺畅、
     // 会自适应内容大小的」）。参照物是读它的打包前端拿到的，不是印象：ComfyUI 的节点画在
     // canvas 上，resize 只改 `node.size` 并 `node?.onResize?.(node.size)` 通知一次布局
     // （凭据：comfyui_frontend_package 的 source map 里
-    //  src/renderer/core/canvas/litegraph/notifyLayoutChanges.ts:18 原文），
+    // src/renderer/core/canvas/litegraph/notifyLayoutChanges.ts:18 原文），
     // **每帧没有任何 DOM 重建**。我们这边一颗节点 = 标题条 + N 个端口把手 + 板块组件，
     // 每 mousemove 都走 reactive → computed → 整棵 VNode 重渲染，而浏览器 mousemove 约
     // 100 次/秒、屏幕 60 帧 ⇒ 每帧白做近两遍全量 patch，手感就是"粘"。
@@ -132,7 +127,7 @@ export function useNodeResize(props, nodeRef) {
         document.removeEventListener('mouseup', onGlobalUp);
     });
 
-    // nodes-66 复验 (PM 驳回修复): data.width/height 是几何唯一真源 (fill 铺满 / 分割条 /
+    // 复验 (PM 驳回修复): data.width/height 是几何唯一真源 (fill 铺满 / 分割条 /
     // 节点包写回全走 updateNode data), 外壳必须**响应式跟随** —— 原 declared 是 setup 期
     // 一次性快照, 程序化写回的尺寸永远不生效 (渲染冻结在载图时值, 铺满后板块互相重叠)。
     // 仅同步「下限」语义不变 (ui-52 红线: 仍是 min 而非硬尺寸, 内容更宽仍可撑开)。
@@ -268,7 +263,7 @@ export function useNodeResize(props, nodeRef) {
     }
 
     function renderHandle(corner) {
-        // 2026-11-16 用户定档：角把手就是一条细线（视觉全在 CSS 的 ::after 上）；
+        // 用户定档：角把手就是一条细线（视觉全在 CSS 的 ::after 上）；
         // DOM 只留 28px 透明热区 + 光标，不再画 L 型 SVG。
         return h('div', {
             class: ['alpha-node__resize-handle', `alpha-node__resize-handle--${corner}`],

@@ -85,7 +85,7 @@ export function pickIntakeModel(pointed: string, roleModel: string, localCandida
   const r = String(roleModel || '').trim()
   if (r) return r
   // ③ 挑本地最小且够地板的那一颗 —— 判据本体在 lib/local-model-pick.ts（知识库节点同一把尺）；
-  //    挑不到（没有够地板的候选）⇒ 回落当前模型，不猜。
+  // 挑不到（没有够地板的候选）⇒ 回落当前模型，不猜。
   const picked = pickSmallestLocalModel(localCandidates)
   return picked || String(fallback || '').trim()
 }
@@ -251,7 +251,6 @@ async function askLlm(
         user_prompt: `这段对话（最后一句是刚听到的）：\n${dialogue}`,
         temperature: 0,
         max_tokens: maxTokens,
-        // 思考开关（2026-11-08 实测）：这族本地模型默认开思维链，1500/3000 预算会被 reasoning
         // 整段吃光、正文回空；显式关掉后同一问 4.2 秒出 1252 字完整 JSON（finish=stop）。
         // 只关**接待员这一发**：助手干活那边要不要思考，不由接待层替它们决定。
         enable_thinking: false,

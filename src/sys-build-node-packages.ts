@@ -13,7 +13,6 @@ const SELF_NAME = import.meta.url.split('/').pop()
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-// SFC 真编译（用户 2026-10-19 选 A：外置包连板块 UI 一起外置）。上一版把 .vue 当纯文本塞进产物 ⇒ 板块渲染不出来。
 import { compileScript, compileStyle, compileTemplate, parse as parseSfc } from '@vue/compiler-sfc'
 // 外部化名单只有一处定义（与 vite.config 的 rollupOptions.external 共读同一把尺）
 import { isNodeOnlyModule } from './node-only-modules.ts'
@@ -115,11 +114,10 @@ export function hostShimPlugin(srcRoot: string, collect: Set<string>, cssSink?: 
         const pkg = path.relative(srcRoot, args.path).split(/[\\/]/)[0]
         // ⚠ 样式不在 SFC 处逐个注入（第三处死穴）：宿主的 injectCss(包名, css) 是整包一个
         // style 元素、按调用**覆盖** —— 每个 SFC 抢一次，整包只剩最后执行的 SFC 的 CSS（实测
-        // chat-dialog 的 AgentSwitchChip 样式被 Board.vue 洗掉 ⇒ 头像 img 失去 24px 约束满窗）。
+        // 同一包内先注入的组件样式会被后注入者覆盖 ⇒ 尺寸约束失效）。
         // 改成这里只**汇总**，buildOnePackage 在产物末尾一次性注入整包聚合 CSS。
         if (css.trim()) cssSink?.(pkg, css)
         // 编译出来的还是 TS（`<script setup lang="ts">` 里的 interface 等）⇒ 必须按 ts 交给 esbuild，
-        // 报 'js' 会在第一处 interface 上炸（2026-10-19 实测：Expected ";" but found "CapBlock"）
         return { contents: code, loader: lang === 'ts' ? 'ts' : 'js' }
       })
       b.onLoad({ filter: /.*/, namespace: NS }, (args) => ({
@@ -202,7 +200,7 @@ export async function buildOnePackage(slug: string, destRoot: string, srcRoot: s
     metafile: true,
   })
   // 整包聚合 CSS 一次性注入（在产物末尾 ⇒ 无论宿主是覆盖语义还是累积语义，完整样式都落进页面；
-  // ：装机实测多 SFC 包逐个注入会被宿主的覆盖语义洗成只剩最后一枚 SFC）
+  // 装机实测多 SFC 包逐个注入会被宿主的覆盖语义洗成只剩最后一枚 SFC）
   if (write) {
     const all = [...pkgCss.values()].join('\n')
     if (all.trim()) {
@@ -211,7 +209,7 @@ export async function buildOnePackage(slug: string, destRoot: string, srcRoot: s
     const category = readPackageCategory(slug, srcRoot)
     const types = await readPackageTypes(slug, srcRoot)
     const version = readPackageVersion(slug, srcRoot)
-    // 身份两格（）：version 从源码 manifest 抄，sha256 按**落盘之后的产物字节**算 ——
+    // 身份两格：version 从源码 manifest 抄，sha256 按**落盘之后的产物字节**算 ——
     // CSS 在上面已一次性聚合注入，所以这里盖住的就是真正出厂的那一段；先写清单再算哈希会自我指涉。
     const sha256 = sha256File(outfile)
     fs.writeFileSync(
@@ -319,7 +317,7 @@ async function main(argv: string[]): Promise<number> {
   fs.writeFileSync(mapFile, lines.join(String.fromCharCode(10)))
   console.log(`  宿主注入表 → node-packages/host-map.generated.ts（${entries.length} 个键，跳过 node:* ${hostKeys.size - entries.length} 个，其中 Node-only 给空壳 ${stubbed} 个）`)
   // 顺序闸：这张表是被 vite 打进渲染层产物的，**改在 bundle 之后 = 那份产物用的还是旧表**。
-  // 2026-10-21 装机实测到的正是这一格：表 14:36 重写、bundle 14:35:48 构建 ⇒ 盘上那 5 枚知识库
+  // 装机实测到的正是这一格：表 14:36 重写、bundle 14:35:48 构建 ⇒ 盘上那 5 枚知识库
   // 板块 import 不到 `src/lib/kb-wire.ts`，静默不上屏（界面上看着像"没样式"）。
   const builtInfo = path.join(ROOT, 'dist', 'build-info.json')
   if (fs.existsSync(builtInfo) && fs.statSync(builtInfo).mtimeMs > fs.statSync(mapFile).mtimeMs) {

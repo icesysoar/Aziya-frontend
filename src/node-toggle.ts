@@ -1,5 +1,4 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 // ui/controls/toggle.ts — 开关 AnToggle（从 widgets.ts 搬来，一字未改）
 import { defineComponent, h, computed, onBeforeUnmount } from 'vue'
 export const AnToggle = defineComponent({

@@ -10,7 +10,7 @@
  *   `createAgentTools()` 会被 `remote.ts` 打进**浏览器包**（`call-llm.ts` 在 app-core chunk 里），
  *   而 run-surface 顶层静态引 `node:fs` / `node:path` 与整棵 wq 执行器树。动态 import 也只是
  *   把它挪进一个异步 chunk —— 浏览器里那段 chunk 永远执行不到，却要在构建期解析、在 dist 里
- *   留一份死货。同 `self-profile-tool.ts`（）的分工：schema 住在 executors，
+ *   留一份死货。同 `self-profile-tool.ts`的分工：schema 住在 executors，
  *   真实现在后端启动时登记。未登记 = 诚实抛错，不伪装成功（§1.6）。
  *
  * 权限边界照 §2.7 B1：**只读 + 运行**，四件里没有一件能改图（增删节点 / 连线 / 写 workflow 文档）。
@@ -18,7 +18,7 @@
  * 属于重跑准备，需要人明确在场，不归模型自主决定的范围。
  */
 import type { AgentTool } from '../node-packages/tool/core/tool-registry.ts'
-// P5：值导入（写成 import type 就是跑起来才 ReferenceError，判据见 tool-deadline 锁 ⑤-4）
+// 值导入（写成 import type 就是跑起来才 ReferenceError，判据见 tool-deadline 锁 ⑤-4）
 import { BACKEND_CALL_DEADLINE_MS } from '../node-packages/tool/core/tool-registry.ts'
 import { structuredToolResult } from './core-structured-result.ts'
 /** 调用者身份（正向授权要读它；由 ctx.agentId 透传，模型无法伪称他人） */
@@ -30,7 +30,6 @@ export interface WorkflowRunActor {
 export interface WorkflowRunHost {
   capabilities(): unknown
   // `inputs` 是按 nodeId/type 覆盖 widgetValues 的那条口（run-surface 早已支持、
-  // REST 的 /api/run/workflow 也一直在传）。此前工具面**独独不能传** ⇒ 同一个整链运行，
   // 人从 REST 能喂参数、控制器从工具喂不进去，只能退化成「跑一轮默认参数」。
   // 这是 §1.6「人机同一契约」上的一个真实缺口，2026-09-29 补齐。
   runWorkflow(page: string, opts?: { allowPartial?: boolean, inputs?: Record<string, Record<string, unknown>>, /** 「单独输出」：目标 ∪ 全部祖先；与浏览器面 executeGraph 同一个参数名 */ targetIds?: string[] }, actor?: WorkflowRunActor): Promise<unknown> | unknown
@@ -98,7 +97,7 @@ const workflowCapabilitiesTool: AgentTool = {
     required: [],
   },
   concurrencySafe: true,
-  // P5：与 workflow_run 同一族（同一个后端宿主，挂住就整轮等不到回话）。
+  // 与 workflow_run 同一族（同一个后端宿主，挂住就整轮等不到回话）。
   deadlineMs: BACKEND_CALL_DEADLINE_MS,
   async execute(args: Record<string, unknown>) {
     const page = String(args?.page || '').trim() || undefined
@@ -137,8 +136,8 @@ const workflowRunTool: AgentTool = {
     required: ['page'],
   },
   dangerous: true,
-  // P5：整链一轮实测 101–170s（任务账 /的读数），所以时限必须宽于
-  //        任何一条合法运行，又不能高过回合看门狗 —— 口径只在 BACKEND_CALL_DEADLINE_MS 一处。
+  // 整链一轮实测 101–170s（任务账 /的读数），所以时限必须宽于
+  // 任何一条合法运行，又不能高过回合看门狗 —— 口径只在 BACKEND_CALL_DEADLINE_MS 一处。
   deadlineMs: BACKEND_CALL_DEADLINE_MS,
   async execute(args: Record<string, unknown>, ctx?: { agentId?: string }) {
     const page = String(args?.page || '').trim()
@@ -169,7 +168,7 @@ const workflowRunTool: AgentTool = {
     // 与 update_self_profile 同一口径，专责裁决因此不可被提示词绕过。
     // 返回必须走 structuredToolResult：运行面回 `ok:false`（单节点错误收进 errors，
     // 整链照跑完）时工具面要**自报失败**（同一口径、page_command 同一实现）——
-    // 2026-09-30 接管实测 wf-tasks：换 id 重跑时 task/claim 抛了「已被 …领取」，外层却
+    // 接管实测 wf-tasks：换 id 重跑时 task/claim 抛了「已被 …领取」，外层却
     // ok:true，把领取冲突折叠成假成功（§1.6）。
     const result = (await needHost().runWorkflow(
       page,
@@ -195,7 +194,7 @@ const workflowRunNodeTool: AgentTool = {
     required: ['type'],
   },
   dangerous: true,
-  // P5：与 workflow_run 同一族（同上）。
+  // 与 workflow_run 同一族（同上）。
   deadlineMs: BACKEND_CALL_DEADLINE_MS,
   async execute(args: Record<string, unknown>, ctx?: { agentId?: string }) {
     const type = String(args?.type || '').trim()
@@ -220,7 +219,7 @@ const workflowStateTool: AgentTool = {
     required: [],
   },
   concurrencySafe: true,
-  // P5：与 workflow_run 同一族（同上）。
+  // 与 workflow_run 同一族（同上）。
   deadlineMs: BACKEND_CALL_DEADLINE_MS,
   async execute(args: Record<string, unknown>) {
     return needHost().getRunState(String(args?.page || 'wq').trim() || 'wq')

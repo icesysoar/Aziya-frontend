@@ -49,7 +49,7 @@ function rewriteUserAvatarUrl(v: unknown): string {
 
 export function migrateUserHome(): UserHomeMigration {
   const out: UserHomeMigration = { profile: false, avatars: [], moved: [], note: 'none' }
-  // ① 记忆与经验那一族（）：逐件**只补不搬** —— 目标已有就是幂等，不写第二份也不报错。
+  // ① 记忆与经验那一族：逐件**只补不搬** —— 目标已有就是幂等，不写第二份也不报错。
   for (const [from, to] of FAMILY) {
     if (!fs.existsSync(from) || fs.existsSync(to)) continue
     try {

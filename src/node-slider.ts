@@ -1,9 +1,7 @@
 // @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 // ui/controls/slider.ts — 实色块滑块 AnSlider（从 widgets.ts 搬来，一字未改）
-// ============================================================================
 // ⚠ ComfyUI 家族板块**不再渲染这一型**（统一令：滑块退役成 number 那一型），
-//    它仍被非蓝图节点用着，所以件留着、由 node-menu-unify 那条锁钉住"蓝图族不许 import 它"。
+// 它仍被非蓝图节点用着，所以件留着、由 node-menu-unify 那条锁钉住"蓝图族不许 import 它"。
 import { defineComponent, h, ref, computed, onBeforeUnmount } from 'vue'
 export const AnSlider = defineComponent({
   name: 'AnSlider',
@@ -104,7 +102,7 @@ export const AnSlider = defineComponent({
     }, [
       h('div', { class: 'an-slider-block__fill', style: { width: pct.value + '%' } }),
       h('span', { class: 'an-slider-block__label' }, props.label),
-      // 2026-10-02 用户实测：滑块只能拖、不能精确输数（大范围 INT 一像素跨几百）。
+      // 用户实测：滑块只能拖、不能精确输数（大范围 INT 一像素跨几百）。
       // ComfyUI 同款组合：滑块 + 右侧可编辑数字框（双向同步，输入经 clamp 步进对齐）。
       h('input', {
         class: 'an-slider-block__value an-slider-block__numinput',
@@ -129,7 +127,6 @@ export const AnSlider = defineComponent({
   },
 });
 
-// ─── AnNumberStepper: 数值步进器（ComfyUI 原版形态：`− 5.0 +`）─────────────────
 /**
  * AnNumberStepper — 数值步进器（ComfyUI 原版形态 `− 5.0 +`）：`−/+` 各走一个 step，中间值框可直接键入，
  * 任意位置按住左右拖按像素换算步数。为什么不是 AnSlider：滑块拖动、步进器按键，手感不同；且全局皮肤

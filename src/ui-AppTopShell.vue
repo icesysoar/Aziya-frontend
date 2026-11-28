@@ -20,7 +20,6 @@ import { IconNodes, IconAppWindow, IconFile } from './node-alpha-icons.ts'
 // 那一扇独立窗的标题与 hash 同一个来源（主进程拼 URL、渲染层认 hash 都读它，不各写一遍）
 import { LOGS_TITLE } from './ui-logs-popout.ts'
 import WindowControls from './ui-WindowControls.vue'
-// 助手活动可视链路（用户 2026-10-05）：被机器面/接管助手操作中的工作流 tab 外框高亮。
 // 模块级单例轮询（3s），与 CanvasPanel/node-registry 共读同一份状态。
 import { useAssistantActivity } from '../node-packages/agent/core/composable-use-assistant-activity.ts'
 import type { AssistantActivityState } from '../node-packages/agent/core/composable-use-assistant-activity.ts'
@@ -100,10 +99,8 @@ const emit = defineEmits<{
 
 const isApp = computed(() => props.mode === 'app')
 
-// ─── 顶栏实时日志胶囊（用户 2026-11-15）──────────────────────────────
 // 「不点击时实时展示最新的那一条，点击后进日志」：就是日志流最新的一条，不做 debug 过滤。
-// （上一版过滤 debug，结果跑图时一直是启动时那条预加载日志，用户当场指出「不是最新」）
-// 2026-11-15 二次反馈：①「老是显示在最顶部」—— 跨窗回放的存量可能在本窗新日志之后才灌进来，
+// 二次反馈：①「老是显示在最顶部」—— 跨窗回放的存量可能在本窗新日志之后才灌进来，
 // 取数组末位会取到旧条目 ⇒ 按 ts 找真正最新的那条；②「滚轮回看」—— 上滑看更早、下滑看更新。
 type LiveLog = { ts?: number; type?: string | null; level?: string; message?: string; count?: number }
 const logList = computed<LiveLog[]>(() => executionLogs.value as LiveLog[])
@@ -146,7 +143,6 @@ const liveLogTitle = computed(() => {
   return `${LOGS_TITLE} · ${one.type || '记录'} · ${one.message || ''}${back}（滚轮翻看，点击查看全部）`
 })
 
-// ─── 展开 / 收起（用户 2026-11-15 四次反馈）────────────────────────────
 // 没有新消息时只留一枚图标（就是胶囊前方的第四颗圆钮）；新日志一到就拉长显示内容；
 // 连续 20~30 秒没有新日志再收回图标。两种形态都可点，点击照旧进完整日志。
 const LOG_CAP_IDLE_COLLAPSE_MS = 25000
@@ -224,11 +220,9 @@ onUnmounted(() => {
   if (logCollapseTimer) clearTimeout(logCollapseTimer)
 })
 
-// ─── 助手活动可视链路（用户 2026-10-05）────────────────────────────────
 // 被机器面/接管助手操作中的工作流 tab 外框高亮：活动状态单例轮询（3s），
 // page 匹配的 tab 挂 assistant class。单节点调试（page=null）不参与 tab 高亮 ——
 // 它没有「哪张图」可说，如实不显示比指错一张强（§1.6）。
-// 多人同时在接管（用户 2026-10-22）⇒ 读数按**页**分组：一枚胶囊只吃动这张图的那一位，
 // 两个人各动一张图时是两枚点两种颜色，不是后一位把前一位顶掉。
 const { activities: assistantActivities } = useAssistantActivity()
 /** 一条活动落在哪张图（page 为空的接管工具调用归到眼前打开的页签，与 node_agent_op 同口径） */
@@ -285,7 +279,6 @@ function tabTitle(tab: TabItem): string | undefined {
   return `${label ? `${label} · ` : ''}有未保存改动（Ctrl+S 保存，或右键标签保存）`
 }
 
-// ─── 节点/应用 分段（2026-11-02 用户定档：滑块取消，改「激活段自带宽胶囊」）───
 // 原来那枚平移滑块按 offsetLeft/offsetWidth 算，而现在文字只在激活段展开
 // ⇒ 切换瞬间宽度就变了、滑块会算在旧尺寸上，索性整体去掉，避免两个真相源打架。
 const modeToggleRef = ref<HTMLElement | null>(null)
@@ -301,7 +294,6 @@ watch(
   () => props.workflows,
   (ws) => {
     // 「最近关闭」只在父级确认后派生：本地还在而 props 里消失 = 真被关掉的那批。
-    // 预记（旧版在 closeTab 里先记）会在确认框点「取消」后留下假关闭记录。
     const alive = new Set((ws || []).map((w: WorkspaceTab) => w.type))
     for (const t of tabList.value) {
       if (!alive.has(t.type) && !closedList.value.some((c) => c.type === t.type)) {
@@ -336,14 +328,14 @@ function scrollActiveIntoView() {
 watch([activeType, () => tabList.value.length], () => { void nextTick(scrollActiveIntoView) })
 watch(visibleTabs, () => { void nextTick(scrollActiveIntoView) })
 
-// 2026-11-02 搬运 + 用户实报「关闭工作流时会收缩导致卡一下」。逐帧量到的是：
-//   关之前 轨道宽 334；删掉那一格后新激活页当场塌成 26px（轨道 334→194，**一步塌掉 140**）；
-//   紧接着它再花 0.28s 从 26 长回 139（轨道 194→307，又长回 113）——一塌一长就是那个「卡」。
+// 搬运 + 用户实报「关闭工作流时会收缩导致卡一下」。逐帧量到的是：
+// 关之前 轨道宽 334；删掉那一格后新激活页当场塌成 26px（轨道 334→194，**一步塌掉 140**）；
+// 紧接着它再花 0.28s 从 26 长回 139（轨道 194→307，又长回 113）——一塌一长就是那个「卡」。
 // 新建是同一个病的镜像：新页签是**新元素**（没有过渡、一出现就是满宽 139），
-//   而原来那个激活页签还在 0.28s 里往 26 塌 ⇒ 轨道先冲高 141、再缩回 108。
+// 而原来那个激活页签还在 0.28s 里往 26 塌 ⇒ 轨道先冲高 141、再缩回 108。
 // 共同点：「格的增删」是瞬时的，「激活态转移」却带 0.28s 过渡。两者叠加必然先冲后收。
 // 处置：**增删那一次让几何一步到位** —— pre-flush 先挂 `--no-anim`（此时还没打补丁），
-//   补丁落定两帧后摘掉，之后的点击切换照常带过渡。
+// 补丁落定两帧后摘掉，之后的点击切换照常带过渡。
 watch(
   visibleTabs,
   (next, prev) => {
@@ -362,8 +354,7 @@ watch(
   { flush: 'pre' },
 )
 
-// ─── 用户 2026-10-03: tabs 翻页按钮 —— 溢出轨道时两端出现 < / > 圆钮（样式同加号钮），
-//     点击按页（一个轨道宽）滚动；不溢出时隐藏，只剩最后的「新建工作流」加号 ───
+// 点击按页（一个轨道宽）滚动；不溢出时隐藏，只剩最后的「新建工作流」加号 ───
 const canScrollLeft = ref(false)
 const canScrollRight = ref(false)
 function updateTabOverflow() {
@@ -393,7 +384,6 @@ watch(
   () => { void nextTick(updateTabOverflow) },
 )
 
-// 2026-10-19 用户实报「弹未保存确认框时标签已经没了」：原先这里先置 tab.closed=true
 // （标签立刻从轨道消失、还提前切走激活页），然后才 emit 让父级弹确认 —— 先斩后奏。
 // 且确认框点「取消」后没有任何人撤销 closed，标签永远回不来。
 // 现在关闭请求只上报：标签的消失由父级确认后 props.workflows 变化驱动（下方 watch）。
@@ -417,7 +407,6 @@ function selectWorkflow(type: string) {
   void nextTick(() => glidePillToActive())
 }
 
-// ─── 用户 2026-09-16: tabs 拖拽排序 ─────────────────────────────────
 // HTML5 DnD; dragover 时实时换位 (视觉即时跟随), dragend 才把最终顺序交给父组件持久化。
 const dragType = ref<string | null>(null)
 function onTabDragStart(e: DragEvent, tab: TabItem) {
@@ -447,8 +436,6 @@ function reorderTab(fromType: string, toType: string) {
   tabList.value.splice(to, 0, moved)
 }
 
-// ─── 用户 2026-09-16 / 2026-11-02 二次定档: 滑块式选中高亮保留 ────────────
-// ⚠ 2026-11-13 重写驱动方式（用户实拍「页签收成圆球、文字/图标穿帮出来」+「切换卡」）：
 // 旧实现 = 「切换前预量落位几何快照 + slider 自己跑 CSS transition」——快照与 tab 真实几何
 // 是两套动态（tab 在 0.28s 里插值、slider 只知道快照），漂移靠 7 层补丁追（预量/滑行窗口/
 // midFlight 钉回/逐帧跟随/settle 对表……），实拍证明还会脱节。
@@ -540,7 +527,6 @@ onUnmounted(() => {
   cancelAnimationFrame(pillAnimRaf)
 })
 
-// ─── ui-65: tab 右键菜单 (用户 2026-09-16, 对齐空 UI 工作流右键参考) ─────
 type CtxItem = { id: string; label: string; danger?: boolean }
 const ctxItems: Array<CtxItem | 'divider'> = [
   { id: 'rename', label: '重命名' },
@@ -653,7 +639,6 @@ function onCtxAction(id: string) {
   }
 }
 
-// aziya 空壳裁定: 加号 = 直接新建空白工作流 (原弹出菜单已移除, 工作流浏览入口在节点库「工作流」Tab)。
 function newWorkflow() {
   emit('new-workflow', 'blank')
 }

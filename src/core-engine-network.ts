@@ -11,11 +11,11 @@
  */
 
 import { getHttpBase, authHeaders } from './core-connection-config.ts';
-// P3：读循环的空闲上限与后端共读**同一处实现**（判据在 stream-liveness-policy）。
+// 读循环的空闲上限与后端共读**同一处实现**（判据在 stream-liveness-policy）。
 // 这里取 FRONTEND_TURN_IDLE_MS 而不是后端那个值，是为了让后端先说话 —— 它知道是哪个
 // 上游、卡在哪一步；前端抢在前头只能报一句没信息的「流断了」。
 import { readWithIdle, FRONTEND_TURN_IDLE_MS } from './core-stream-liveness-policy.ts';
-// A2：错误帧还原成 Error 时把 kind/code/outcome 一起带上 —— 旧写法 `new Error(String(obj.error))`
+// 错误帧还原成 Error 时把 kind/code/outcome 一起带上 —— 旧写法 `new Error(String(obj.error))`
 // 把结构在这一行丢掉，于是上层永远分不出「后端不可达」与「模型配置坏了」（它俩的下一步动作相反）。
 import { frameError } from '../node-packages/llm/core/llm-error-data.ts';
 // 第4件：成本熔断。这一处是**唯一漏斗** —— 聊天主循环、收尾轮、子代理、群聊成员生成、
@@ -106,7 +106,7 @@ export function abortOnError(errors, throwOnError = false) {
  * @returns {Promise<string>} 完整回复文本
  */
 export async function streamLlm(params, hooks = {}, backendUrl = getHttpBase()) {
-  // ui-47 V4: 空/无效 model 兜底 —— 解构默认值只对 undefined 生效, 显式传 ''/null 会带空 model
+  // 空/无效 model 兜底 —— 解构默认值只对 undefined 生效, 显式传 ''/null 会带空 model
   // 发请求 (后端无法解析供应商 → 长挂)。绝不静默带空 model 发请求。
   const model = String(params?.model || '').trim() || 'gpt-4o';
   const { system_prompt = '', user_prompt = '', temperature = '0.7', provider } = params || {};
@@ -148,11 +148,11 @@ export async function streamLlm(params, hooks = {}, backendUrl = getHttpBase()) 
         if (!payload) continue;
         try {
           const obj = JSON.parse(payload);
-          // AA3.2: deepseek-r1 等推理模型在 OpenAI 兼容 SSE 里经 delta.reasoning_content 输出思考
+          // deepseek-r1 等推理模型在 OpenAI 兼容 SSE 里经 delta.reasoning_content 输出思考
           const rc = obj.choices && obj.choices[0] && obj.choices[0].delta && obj.choices[0].delta.reasoning_content;
           if (typeof rc === 'string' && rc) { thinking += rc; onThinking?.(rc); }
           if (obj.delta) { full += obj.delta; onDelta?.(obj.delta); }
-          // ui-42: 计量透传 —— OpenAI 兼容流末尾 chunk 携带 usage (prompt/completion/cached tokens)
+          // 计量透传 —— OpenAI 兼容流末尾 chunk 携带 usage (prompt/completion/cached tokens)
           if (obj.usage) { onUsage?.(obj.usage); }
           if (obj.done) { /* stream end */ }
           if (obj.error) { onError?.(frameError(obj)); }
@@ -162,12 +162,12 @@ export async function streamLlm(params, hooks = {}, backendUrl = getHttpBase()) 
     onDone?.();
     return full;
   } catch (e) {
-    // Z5.1: 用户主动停止 (AbortError) — 不报错误, 已输出的部分即为最终内容
+    // 用户主动停止 (AbortError) — 不报错误, 已输出的部分即为最终内容
     if (e && e.name === 'AbortError') {
       onDone?.();
       return full;
     }
-    // platform-08-2: 超时 (TimeoutError) 既不等于用户中止、也不是「后端不可达」——
+    // 超时 (TimeoutError) 既不等于用户中止、也不是「后端不可达」——
     // 不再静默把半截内容当结果返回，也不做直连 Ollama 降级（同一目标再等一轮只会白等一倍），
     // 直接把「超时 + 目标 URL」报给上层，用户才知道该等模型加载还是改配置。
     if (e && e.name === 'TimeoutError') {
@@ -176,7 +176,6 @@ export async function streamLlm(params, hooks = {}, backendUrl = getHttpBase()) 
       onDone?.();
       throw te;
     }
-    // platform-08-3（用户拍板「只用设置→模型服务的调用方式，不要直连本机」）:
     // 删除「网络错误 → 前端直连本机 Ollama」的旧回落（directOllamaStream）。
     // 后端不可达/网络错误 = 诚实失败：onError 上抛错误卡（V4），不再有任何本地直连。
     const msg = `模型 ${model} 流式调用失败: 后端不可达或上游异常 (${e instanceof Error ? e.message : String(e)})`;
@@ -212,7 +211,7 @@ export async function streamAgentLlm(params, hooks = {}, backendUrl = getHttpBas
   if (!verdict.allowed) throw new Error(deniedText(verdict));
   const resp = await fetchWithTimeout(backendUrl + '/api/agent/llm/stream', {
     method: 'POST',
-    // -16: 与单轮分支同款自带鉴权头 —— 浏览器宿主靠 main.ts 的 window.fetch 补丁注入
+    // 与单轮分支同款自带鉴权头 —— 浏览器宿主靠 main.ts 的 window.fetch 补丁注入
     // Bearer，而 **Node 宿主（mock 后端里的群聊 ticker）没有该补丁** → 缺此头即 HTTP 401，
     // 群聊成员回复的工具循环第一轮就被打回「未配置模型服务或生成失败」。
     headers: { 'Content-Type': 'application/json', ...engineAuthHeaders() },

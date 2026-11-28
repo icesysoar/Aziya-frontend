@@ -45,34 +45,28 @@ export const LEGACY_TYPE_NAMES: Record<string, string> = {
   '文本显示': 'prompt-enhancer/text-display',
   'Qwen模型装载': 'prompt-enhancer/qwen-loader',
   'Qwen图像推理': 'prompt-enhancer/qwen-infer',
-  // ── 「加载图片」五份声明合一（排查出来的那一组，用户 2026-10-03 下令合并）──
   'krea2r/LoadImage': 'comfyui-nodes/load-image',
   'qwen21r/LoadImage': 'comfyui-nodes/load-image',
   'krea2/image-load': 'comfyui-nodes/load-image',
   'qwen21/load-image': 'comfyui-nodes/load-image',
   'minimax-h3/reference-image': 'comfyui-nodes/load-image',
-  // 「加载图片 / 保存图片」搬进 ComfyUI 官方镜像（2026-10-07 用户令：全部统一到一个官方节点分类里，
-  // 并且这两个通用件其实就是 ComfyUI 的 LoadImage / SaveImage，按原版修正）
   'media-io/load-image': 'comfyui-nodes/load-image',
   'media-io/save-image': 'comfyui-nodes/save-image',
   // LoraLoaderModelOnly 两份合一（2026-10-07：`krea2r` 与 `qwen21r` 端口签名全等，收编进
-  // `comfyui-nodes/lora-loader-model-only`；控件形态按 ComfyUI 原版取，千问那份的 INT 已纠正为 FLOAT）
   'krea2r/LoraLoaderModelOnly': 'comfyui-nodes/lora-loader-model-only',
   'qwen21r/LoraLoaderModelOnly': 'comfyui-nodes/lora-loader-model-only',
-  // VAEDecode 两份合一（2026-10-07：`krea2r/` 与 `qwen21r/` 签名全等且都零控件）
   'krea2r/VAEDecode': 'comfyui-nodes/vae-decode',
   'qwen21r/VAEDecode': 'comfyui-nodes/vae-decode',
-  // ── 视频工作流清理（2026-10-28 用户令「不合格的节点全部删除，跟 ComfyUI 一模一样」）──
   // 这一批是**同名同功能的 1:1 原生件接管**（简化/合并件删除，规格进 `comfyui-nodes/video-specs.ts`）。
   // 读侧要不要登记？要 —— 旧图快照、别人机器上的副本、被前端内存回写的旧页都还带着旧 id；
   // 不登记就是「画布上空白方块」（那一族）。只登「一颗换一颗」的：
-  //   vae-decode / vae-decode-audio  端口逐字相同（samples+vae → IMAGE / AUDIO）
-  //   create-video / save-video      控件键是旧键的超集（旧图缺的 codec 走缺省）
-  //   random-noise / ksampler-select / basic-scheduler  官方件放错了包，逐字搬家
-  //   math                           控件同叫 expression，**入端口 a/b/c → values.a/b/c**（见下面端口迁移表）
+  // vae-decode / vae-decode-audio  端口逐字相同（samples+vae → IMAGE / AUDIO）
+  // create-video / save-video      控件键是旧键的超集（旧图缺的 codec 走缺省）
+  // random-noise / ksampler-select / basic-scheduler  官方件放错了包，逐字搬家
+  // math                           控件同叫 expression，**入端口 a/b/c → values.a/b/c**（见下面端口迁移表）
   // ⚠ **`minimax-h3/reference-video` 不登记**：它是「LoadVideo + GetVideoComponents 合并」的一颗，
-  //   1:1 拆成两颗之后，自动迁移没有「凭空多造一颗节点」的语义 —— 硬映射成 load-video 会把它原本
-  //   交给生成节点的 REF_AUDIO 一口悄悄丢掉。这类旧图要人看一次（本机那张页面已按新形状重建）。
+  // 1:1 拆成两颗之后，自动迁移没有「凭空多造一颗节点」的语义 —— 硬映射成 load-video 会把它原本
+  // 交给生成节点的 REF_AUDIO 一口悄悄丢掉。这类旧图要人看一次（本机那张页面已按新形状重建）。
   'minimax-h3/vae-decode': 'comfyui-nodes/vae-decode',
   'minimax-h3/vae-decode-audio': 'comfyui-nodes/vae-decode-audio',
   'minimax-h3/create-video': 'comfyui-nodes/create-video',
@@ -81,36 +75,31 @@ export const LEGACY_TYPE_NAMES: Record<string, string> = {
   'minimax-h3/ksampler-select': 'comfyui-nodes/ksampler-select',
   'minimax-h3/basic-scheduler': 'comfyui-nodes/basic-scheduler',
   'minimax-h3/math': 'comfyui-nodes/comfy-math-expression',
-  // ImageScaleToTotalPixels 补收（2026-10-07：qwen21r 一份，图上 8 颗；krea2r 没声明过它）
   'qwen21r/ImageScaleToTotalPixels': 'comfyui-nodes/image-scale-to-total-pixels',
-  // Seed (rgthree) 三合一（2026-10-03 同一轮指令：「三个种子节点都要合并成统一的一个」）
   'minimax-h3/seed': 'common/seed',
   'krea2r/Seed': 'common/seed',
   'qwen21r/Seed': 'common/seed',
   // 「储存图片」三合一（同一轮的第二条：「保存图片和视频的节点…都要合并成一个『储存图片』的节点，
-  //  功能要跟空 UI 的保存图片一模一样：保存与命名 + 预览」）。
+  // 功能要跟空 UI 的保存图片一模一样：保存与命名 + 预览」）。
   // ⚠ 这一案还换了**端口名**（进口 image→images、出口 IMAGE→images_out），所以边的把手也要迁 ——
-  //    那张表就在下面 `LEGACY_PORT_NAMES_BY_TYPE`，两条通道共读 `migrateGraphEdges`。
+  // 那张表就在下面 `LEGACY_PORT_NAMES_BY_TYPE`，两条通道共读 `migrateGraphEdges`。
   'krea2r/SaveImage': 'comfyui-nodes/save-image',
   'qwen21r/SaveImage': 'comfyui-nodes/save-image',
   'qwen21/output-image': 'comfyui-nodes/save-image',
-  // ── 「ComfyUI 官方节点」组三颗 loader 收编（2026-10-27 用户令）──
   // 判据不是「名字像」，是 node.json 的**真端口签名全等**（required 键集 + optional 键集 + output 序列
   // 三项全等）+ description 复核排除「同形异义」。这六份各自成对，逐字相同：
-  //   UNETLoader  opt=[unet_name, weight_dtype] out=[MODEL]
-  //   CLIPLoader   opt=[clip_name, device, type] out=[CLIP]
-  //   VAELoader    opt=[vae_name]                out=[VAE]
-  // 落点新包 `comfyui-nodes`（用户 2026-10-27：「它们都属于 ComfyUI 节点，就把它放到 ComfyUI 的组里面。
+  // UNETLoader  opt=[unet_name, weight_dtype] out=[MODEL]
+  // CLIPLoader   opt=[clip_name, device, type] out=[CLIP]
+  // VAELoader    opt=[vae_name]                out=[VAE]
   // 后期我可能还会增加更多的 ComfyUI 节点，这样我让程序员做的时候，他应该能看到 ComfyUI 对应的节点，
   // 只要我补充我们缺的节点就可以了」）—— 一个 ComfyUI class_type 一份契约，缺哪颗补哪颗。
-  //
   // ⚠ **只比端口数量会漏**：另有三组名字极像而签名不同的一律不在本表 ——
-  //   `krea2r/VAEDecode`(全 optional) vs `qwen21r/VAEDecode`(全 required)、
-  //   `krea2r/LoraLoaderModelOnly`(model 在 optional) vs `qwen21r/`(model 在 required)、
-  //   `krea2r/TE_text_display` vs `qwen21r/TEtextdisplay`。
-  //   数量一样、语义不同，合了就静默改语义（SaveImage 那次换端口名 `image`→`images` 是同款前车之鉴）。
-  //   另 `minimax-h3/unet-loader` / `qwen21/unet-loader` 也不在：名字几乎一样，但那两颗是
-  //   **折叠版的参数块**（前者连 input/output 都没有），与复刻的 loader 不是同一个东西。
+  // `krea2r/VAEDecode`(全 optional) vs `qwen21r/VAEDecode`(全 required)、
+  // `krea2r/LoraLoaderModelOnly`(model 在 optional) vs `qwen21r/`(model 在 required)、
+  // `krea2r/TE_text_display` vs `qwen21r/TEtextdisplay`。
+  // 数量一样、语义不同，合了就静默改语义（SaveImage 那次换端口名 `image`→`images` 是同款前车之鉴）。
+  // 另 `minimax-h3/unet-loader` / `qwen21/unet-loader` 也不在：名字几乎一样，但那两颗是
+  // **折叠版的参数块**（前者连 input/output 都没有），与复刻的 loader 不是同一个东西。
   'krea2r/UNETLoader': 'comfyui-nodes/unet-loader',
   'qwen21r/UNETLoader': 'comfyui-nodes/unet-loader',
   'krea2r/CLIPLoader': 'comfyui-nodes/clip-loader',
@@ -118,21 +107,20 @@ export const LEGACY_TYPE_NAMES: Record<string, string> = {
   'krea2r/VAELoader': 'comfyui-nodes/vae-loader',
   'qwen21r/VAELoader': 'comfyui-nodes/vae-loader',
   // ── 折叠版（blueprint 家族）两颗 loader 收编：node.json 没写 ports（形状真身在 `family-defs.ts`），
-  //   逐字对照四份 widgets/outputs 全等才并（unet-loader 两份 [unet_name, weight_dtype]→MODEL、vae-loader 两份 [vae_name]→VAE）。
+  // 逐字对照四份 widgets/outputs 全等才并（unet-loader 两份 [unet_name, weight_dtype]→MODEL、vae-loader 两份 [vae_name]→VAE）。
   // ⚠ **折叠版的收编方式与复刻版不同**：折叠版 loader 是**编译链的一环** —— loaderFragmentOf()（minimax-h3/flow-run.ts）
-  //   把 widgetValues 拼成片段 {unet, unet_weight_dtype}，再由主节点 build-prompt.ts 合成整图 prompt ⇒ 那些 case 与
-  //   qwen21/comfy-deps.ts 的装载条目**必须保留**（改成同时认新旧 id），删的只是 family-defs.ts 里的形状声明。
-  //   CLIP 那两颗**不在本表**：折叠版第三个口叫 clip_type（官方叫 type）且砍掉了 device，要加控件键搬运表才能并。
+  // 把 widgetValues 拼成片段 {unet, unet_weight_dtype}，再由主节点 build-prompt.ts 合成整图 prompt ⇒ 那些 case 与
+  // qwen21/comfy-deps.ts 的装载条目**必须保留**（改成同时认新旧 id），删的只是 family-defs.ts 里的形状声明。
+  // CLIP 那两颗**不在本表**：折叠版第三个口叫 clip_type（官方叫 type）且砍掉了 device，要加控件键搬运表才能并。
 
   // ── 三颗 ComfyUI 官方节点收编：两份签名全等；边界与取值域一律**逐字取自 ComfyUI 0.38.2 源码**，
-  //   不照复刻源图取（那份是某张图的实际配置，或抄了折叠版没写边界的控件，照它取会带错）。
-  //   PrimitiveFloat = [value]（number）→ [FLOAT]，域取复刻侧 ±9.22e18；⚠ FLOAT 无同名别名 → 归 NUMBER
-  //   （comfyui-port-types.ts:99），复刻侧 outputs[0].type="NUMBER" 与折叠侧 outputs:{FLOAT:'NUMBER'} 是同一件事。
-  //   EmptyLatentImage = [width, height, batch_size]（全 INT）→ [LATENT]；width/height INT(1024, min 16,
-  //   max MAX_RESOLUTION=16384, step 8)、batch_size INT(1, min 1, max 4096)（nodes.py:1259-1261 与 :55）；
-  //   边界齐不齐直接决定画布上是步进器还是裸输入框。
-  //   ResolutionSelector = [aspect_ratio, megapixels, multiple] → [width, height]（nodes_resolution.py:40-67）：
-  //   aspect_ratio 原版是 Combo（8 档枚举，复刻侧误标 textarea）、megapixels 1.0（复刻 0.5）、multiple 8（复刻 32）；原版的 preview 控件先不做。
+  // 不照复刻源图取（那份是某张图的实际配置，或抄了折叠版没写边界的控件，照它取会带错）。
+  // PrimitiveFloat = [value]（number）→ [FLOAT]，域取复刻侧 ±9.22e18；⚠ FLOAT 无同名别名 → 归 NUMBER
+  // （comfyui-port-types.ts:99），复刻侧 outputs[0].type="NUMBER" 与折叠侧 outputs:{FLOAT:'NUMBER'} 是同一件事。
+  // EmptyLatentImage = [width, height, batch_size]（全 INT）→ [LATENT]；width/height INT(1024, min 16,
+  // max MAX_RESOLUTION=16384, step 8)、batch_size INT(1, min 1, max 4096)（nodes.py:1259-1261 与 :55）；
+  // 边界齐不齐直接决定画布上是步进器还是裸输入框。
+  // ResolutionSelector = [aspect_ratio, megapixels, multiple] → [width, height]（nodes_resolution.py:40-67）：
   'krea2r/ResolutionSelector': 'comfyui-nodes/resolution-selector',
   'qwen21r/ResolutionSelector': 'comfyui-nodes/resolution-selector',
   'krea2r/EmptyLatentImage': 'comfyui-nodes/empty-latent-image',
@@ -143,19 +131,17 @@ export const LEGACY_TYPE_NAMES: Record<string, string> = {
   'qwen21/unet-loader': 'comfyui-nodes/unet-loader',
   'minimax-h3/vae-loader': 'comfyui-nodes/vae-loader',
   'qwen21/vae-loader': 'comfyui-nodes/vae-loader',
-  // ── MiniMax 视频流第二批收编（2026-10-26 用户令「重复的合并掉，最少的代码最多的功能」）──
   // 四份都过「真端口签名全等」判据（与上面 loader 收编同一条）：
-  //   CLIPLoader   mini=[clip_name, clip_type] vs 官方=[clip_name, device, type] —— 控件键差一截
-  //     ⇒ 配套 LEGACY_WIDGET_KEYS['comfyui-nodes/clip-loader']（clip_type→type）；
-  //     官方 type 枚举 31 档含 minimax（nodes.py:1021），mini 页存的 'minimax' 直通。
-  //   LoraLoaderModelOnly mini 出口叫 model_out，官方叫 MODEL ⇒ 配套 LEGACY_PORT_NAMES_BY_TYPE。
-  //   VAEDecode      mini=[samples, vae]→IMAGE 与官方全等（krea2r/qwen21r 不并的原因是它俩互不相同，
-  //     mini 版与官方版没有那组差异）。
-  //   ResolutionSelector mini=[aspect_ratio, megapixels, multiple]→[width, height] 键集与官方全等
-  //     （megapixels/multiple 默认值差异是实例值不是签名）。
+  // CLIPLoader   mini=[clip_name, clip_type] vs 官方=[clip_name, device, type] —— 控件键差一截
+  // ⇒ 配套 LEGACY_WIDGET_KEYS['comfyui-nodes/clip-loader']（clip_type→type）；
+  // 官方 type 枚举 31 档含 minimax（nodes.py:1021），mini 页存的 'minimax' 直通。
+  // LoraLoaderModelOnly mini 出口叫 model_out，官方叫 MODEL ⇒ 配套 LEGACY_PORT_NAMES_BY_TYPE。
+  // VAEDecode      mini=[samples, vae]→IMAGE 与官方全等（krea2r/qwen21r 不并的原因是它俩互不相同，
+  // mini 版与官方版没有那组差异）。
+  // ResolutionSelector mini=[aspect_ratio, megapixels, multiple]→[width, height] 键集与官方全等
+  // （megapixels/multiple 默认值差异是实例值不是签名）。
   'minimax-h3/clip-loader': 'comfyui-nodes/clip-loader',
   'minimax-h3/lora-loader': 'comfyui-nodes/lora-loader-model-only',
-  // vae-decode 在 2026-10-28 已随「删简化件」整型迁走（见上面那组注释）：编译链改由
   // `comfyui-nodes/vae-decode` 等 1:1 原生件承接，不再有「声明留着、图上另有其型」的两份语义。
   'qwen21/vae-decode': 'comfyui-nodes/vae-decode',
   'minimax-h3/resolution-select': 'comfyui-nodes/resolution-selector',
@@ -173,7 +159,6 @@ export const LEGACY_TYPE_NAMES: Record<string, string> = {
 export const LEGACY_WIDGET_KEYS: Record<string, Record<string, string>> = {
   'comfyui-nodes/load-image': { file: 'image' },
   'media-io/load-image': { file: 'image' },
-  // MiniMax 折叠版 CLIP 那格叫 clip_type（官方叫 type）—— 收编配套搬运（2026-10-26）
   'comfyui-nodes/clip-loader': { clip_type: 'type' },
 }
 
@@ -240,15 +225,13 @@ export const LEGACY_PORT_NAMES_BY_TYPE: Record<string, Record<string, string>> =
   // 出端口名这一格随「按 ComfyUI 原版修正」改了：RETURN_NAMES 是 `images`，不再是 `images_out`
   // 两个旧输入名都指到新输入 `images`，两个旧出口名都指到新出口 `images`
   // （复刻族的旧出口叫 `IMAGE`，media-io 的旧出口叫 `images_out` —— 这张表按**新** type 建键，
-  //  迁移时已经分不出是哪一份形状，所以两个旧名都收，一条不漏）
+  // 迁移时已经分不出是哪一份形状，所以两个旧名都收，一条不漏）
   'comfyui-nodes/save-image': { image: 'images', IMAGE: 'images', images_out: 'images' },
   'media-io/save-image': { image: 'images', IMAGE: 'images', images_out: 'images' },
-  // MiniMax 折叠版 LoraLoaderModelOnly 出口叫 model_out（官方叫 MODEL）—— 收编配套（2026-10-26）
   'comfyui-nodes/lora-loader-model-only': { model_out: 'MODEL' },
   // 数学表达式：旧简化件三个裸字母口 a/b/c，1:1 原生件按 ComfyUI 的 autogrow 叫 values.a/b/c
   'comfyui-nodes/comfy-math-expression': { a: 'values.a', b: 'values.b', c: 'values.c' },
   // CreateVideo 的出口：旧合并件那格叫小写 `video`，1:1 原生件按 ComfyUI 的 RETURN_TYPES 叫 `VIDEO`
-  // （入口两版都叫 images/audio，不动）。2026-10-28 那轮删合并件时只登记了**类型**这一半，
   // 端口这一半漏了 ⇒ 存量图上「合成视频 → 保存视频」那根边的把手指到一个不存在的出口，
   // 画布看着连着、成片一步是空的（R15 量出来的是这一条）。那颗件没有名为 `video` 的入口，映射不会误伤。
   'comfyui-nodes/create-video': { video: 'VIDEO' },

@@ -28,7 +28,6 @@ const MENU_ITEMS = [
   { id: 'load-default', label: 'Load Default', icon: 'M12 2L2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5' },
   { id: 'reset-view', label: 'Reset View', icon: 'M3 12a9 9 0 1 0 9-9 M3 4v5h5 M12 8v4l3 2' },
   { id: 'view-queue', label: 'View Queue', icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z' },
-  // N11: 已移除 View History 菜单项
 ] as const
 
 /** schema 自检（构建期防线: id/label/icon 结构错误即时暴露）—— 与原实现同款，未删 */

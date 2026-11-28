@@ -28,7 +28,6 @@ import { fetchWithTimeout } from './core-engine-network.ts';
  */
 export function setNodeExecutor(type, fn) {
   if (typeof type !== 'string' || type === '') return;
-  // nodes-11: fn 为 undefined 时删除键（注销）。此前只接受 function, 注销传 undefined 被静默忽略 → 幽灵 executor 永驻。
   if (typeof fn === 'function') {
     NODE_EXECUTORS[type] = fn;
   } else if (fn === undefined) {

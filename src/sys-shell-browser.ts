@@ -148,7 +148,6 @@ function watchEvents(p: ShellPage) {
     }
     scheduleFlush()
   })
-  // 清尸（2026-10-21 实测「Object has been destroyed」的根源）：渲染层关掉那颗标签
   // ⇒ guest 销毁 ⇒ pages 表里这颗就成了尸体，驱动下一帧挑页挑到它当场炸。
   // 事件驱动摘除 + pick 前再 gc 一道（双保险），关标签后驱动照常落到活页上。
   p.wc.once('destroyed', () => {
@@ -169,7 +168,6 @@ async function createPage(url: string, win: BrowserWindow): Promise<ShellPage> {
   const onBrowserWin = isShellBrowserWindow(win)
   const top = onBrowserWin ? SHELL_BROWSER_CHROME_H : 40
   const bottomGap = onBrowserWin ? SHELL_BROWSER_STATUS_H : 40
-  // 独立窗的标签在左侧竖栏（2026-10-25），网页让开左边那一列；主窗兜底形态维持旧留白。
   const leftGap = onBrowserWin ? SHELL_BROWSER_TAB_RAIL_W : 0
   view.setBounds({ x: leftGap, y: top, width: Math.max(320, b.width - leftGap - 40), height: Math.max(240, b.height - top - bottomGap) })
   // **先导航，再登记**。`registerPage` 只在 `wc.isLoading()` 时等文档提交，而一颗刚 new 出来、
@@ -179,7 +177,6 @@ async function createPage(url: string, win: BrowserWindow): Promise<ShellPage> {
   // 导航失败不往外抛（断网 / 域名死了）：registerPage 等到 did-fail-load 就放行，后面的命令如实报错。
   // 这颗 view 先只提交一个 about:blank 文档（§82 那条硬不变量仍然保住：登记时必须有已提交文档，
   // blank 就是，而且它秒回），真导航交给驱动随后发的那一次 Page.navigate。
-  // 为什么不在这里就 loadURL(目标 url)（2026-10-10 实测，A/B/A 三趟）：那样同一页被加载两遍，
   // 而第二遍 `Page.navigate` 的 CDP 应答要等第一趟提交完 —— 闲鱼第一趟本身 8~10s，
   // 正好把那道 12s 帧超时顶穿：整图第一颗「打开网页」稳红、单动作探针却常绿就是这个形状。
   void view.webContents.loadURL('about:blank').catch(() => {})
@@ -220,7 +217,6 @@ async function registerPageInner(
   }
   p.sessionId = 'S' + p.targetId
   // **先入表、后等加载**：页面一点开就要能被 Target.getTargets 看见（attach 会等 attached），
-  // 否则「点链接开新页」在有 4s 观察窗的驱动侧看起来像没开（2026-10-25 B 站实测：
   // 搜索页加载超过观察窗 ⇒ 自动跟页落空、wait_for 打在旧页上）。
   pages.push(p)
   const dropSelf = (why: string) => {
@@ -238,7 +234,6 @@ async function registerPageInner(
     })
   }
   // 等 8 秒的窗口里 guest 可能已被渲染层销毁（关标签 / 面板卸载）：死页不许入表 ——
-  // 入了就是「attach 失败被吞 + Runtime.enable 当场炸」那条实测链（2026-10-21）。
   if (wc.isDestroyed()) {
     dropSelf('等文档期间 guest 已销毁')
     throw new Error('guest 在登记前已被销毁（标签关得太快）')
@@ -271,10 +266,8 @@ export function adoptGuests(win: BrowserWindow): void {
   win.webContents.on('did-attach-webview', (_e, guest) => {
     if (!isShellSlotWc(guest)) return
     // 同一颗 guest 重复上报（Electron 在挂载/重挂时可能发两次）⇒ 只登记一次：
-    // 登记两页会让驱动在两颗同 wc 的 target 之间挑花眼（2026-10-25 实测：开窗后多出一颗空白标签）。
     if (pages.some((p) => !p.wc.isDestroyed() && p.wc.id === guest.id)) return
     // Agent 驱动的是后台标签/被别的应用遮住的窗：Chromium 会节流渲染与截图
-    // （Page.captureScreenshot 在这种状态下**不报错而是永不返回**，2026-10-25 实测）。
     // 这一族天生要给 Agent 后台驱动，关掉节流是能力前提，不是性能调优。
     try { guest.setBackgroundThrottling(false) } catch (e) {
       console.warn(`[shell-browser] 关后台节流没成功（截图/后台操作可能变慢）：${String((e as Error)?.message || e)}`)
@@ -395,7 +388,6 @@ async function ensureFirstPage(): Promise<void> {
       console.warn(`[shell-browser] 独立浏览器窗开不出来：${String((e as Error)?.message || e)}`)
     }
     // 这扇窗是**运行时才出现**的：宿主开机时 adoptGuests 只挂到了主窗，新窗不补挂就永远
-    // 收不到 did-attach-webview ⇒ Agent 新开的标签没人认领（2026-10-25 实测：只能 4s 后退回原生 view）。
     const opened = getShellBrowserWindow()
     if (opened && !opened.isDestroyed()) adoptGuests(opened)
     // 等的是**事件**，不是定长数：那颗 `<webview>` 要等独立窗的渲染层把那一屏 JS 跑完才挂得上，
@@ -466,7 +458,6 @@ async function handle(frame: { id?: number; method?: string; params?: Record<str
       p.url = String(p.wc.getURL() || p.url)
       p.title = String(p.wc.getTitle() || p.title)
     }
-    // 实证留痕（2026-10-21 追「Object has been destroyed」）：targets 快照进 audit，
     // A/D = 页活/死 —— 驱动 attach 的对象与它随后死没死，看这条就够定位。
     void reportAudit('targets', pages.map((p) => `${p.targetId}(${p.origin}):${p.wc.isDestroyed() ? 'D' : 'A'}:${p.url.slice(0, 50)}`).join(' | ') || '(空)')
     return { result: { targetInfos: pages.map((p) => ({ targetId: p.targetId, type: 'page', url: p.url, title: p.title })) } }
@@ -499,7 +490,6 @@ async function handle(frame: { id?: number; method?: string; params?: Record<str
     // 驱动随后照样会对这个 targetId 发 `Page.navigate`，所以"开新页去节点上那个 url"这件事仍然成立。
     // 只复用**还停在空白首页**的那一颗：那是开窗时渲染层挂上的初始标签，复用它是为了不在
     // 第一次打开时叠出「空白页 + 目标页」两颗。已经有真页了还复用 = Agent 永远开不出第二颗标签
-    // （2026-10-25 实测：browser_page_new 把当前页导航走，用户看不到它另开了一页）。
     const sole = pages.length === 1 ? pages[0] : null
     let soleBlank = false
     if (sole && sole.origin === 'adopted' && !sole.wc.isDestroyed()) {
@@ -569,7 +559,7 @@ async function handle(frame: { id?: number; method?: string; params?: Record<str
   }
   try {
     // 要跟页面真交互的帧（导航 / Input 鼠标键盘 / 截图）都先把窗带回前台 ——
-    // 2026-10-21 实测：窗未显示时 **Input.dispatchMouseEvent(mouseWheel) 与 captureScreenshot 一样
+    // 实测：窗未显示时 **Input.dispatchMouseEvent(mouseWheel) 与 captureScreenshot 一样
     // 不报错而是永不返回**，一帧挂死就把串行循环拖瘫（后续帧全部桥超时）。「跑工作流要看得见
     // 浏览器在跑」是既定口径，交互前带前台正是它的落点。
     if (method === 'Page.navigate' || method === 'Page.reload' || method.startsWith('Input.') || method === 'Page.captureScreenshot') reveal(p)
@@ -611,7 +601,6 @@ async function claimLoop() {
     // 并且把真实原因作为该帧的错误送回去。
     let out: { result?: unknown; error?: string }
     try {
-      // 单帧永不返回的防波堤（2026-10-21 实测：隐藏/离屏窗上 captureScreenshot 等命令**
       // 不报错而是永不返回**，串行循环就此卡死 —— 之后每一帧全部 12s 桥超时，链路整体瘫痪）。
       // race 到点就放弃那一帧、送回错误，循环照常领下一帧（放弃后旧 handle 若迟到，桥按 id 找不到人，如实丢）。
       out = await Promise.race([

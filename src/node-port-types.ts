@@ -629,7 +629,7 @@ export function handlePortNameOf(handleId) {
 /**
  * 从 handle id 解析端口**类型**（'type:名:IMAGE' → IMAGE）—— 就是 parseHandleType 那份，
  * 导出只为堵住第二个解析口：子图边界块「拖一根线长一格」时要按内部那根把手的真实类型
- * 给新格子记 type（）。不导出它就会有人在别处再 split 一遍 ':'，于是同一根把手
+ * 给新格子记 type。不导出它就会有人在别处再 split 一遍 ':'，于是同一根把手
  * 在连线闸里是 IMAGE、在边界块上是 STRING —— 那种分叉的表现是「线接上了但跑起来类型不对」。
  */
 export function handlePortTypeOf(handleId) {
