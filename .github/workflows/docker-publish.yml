@@ -70,7 +70,7 @@ jobs:
 
           node - <<'NODE'
           const fs = require('fs')
-          const file = 'docker/context/index.html'
+          const file = 'docker/context/dist/index.html'
           let html = fs.readFileSync(file, 'utf8')
           if (!html.includes('web-config.js')) {
             html = html.replace('<script type="module"', '<script src="./web-config.js"></script>\n    <script type="module"')
