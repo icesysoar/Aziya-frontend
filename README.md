@@ -63,6 +63,20 @@ npm run dist:parity    # Verify install output consistency
 
 `npm run dist:prep` runs the full preparation chain: frontend build, external-dependency check, Electron build, backend bundle, Node runtime staging, and LLM runtime staging. Release output lands in `dist-pkg/` / `dist-out/`.
 
+## Docker Web Shell
+
+The repository also publishes a static Web Shell image built from the renderer assets of the v0.1.0 release installer:
+
+```bash
+docker run --rm -p 8080:80 ghcr.io/icesysoar/aziya-frontend:0.1.0-web
+```
+
+Open <http://localhost:8080>. The image is tagged `ghcr.io/icesysoar/aziya-frontend:<version>` and `latest`.
+
+This is a **browser preview of the shell UI**, not a containerized Electron desktop app. It deliberately excludes native window controls, tray integration, auto-update, filesystem access, the local backend, and node-package loading. Automation endpoints return JSON errors instead of falling back to HTML. Use the Windows installer when you need the full desktop shell.
+
+The image is rebuilt by `.github/workflows/docker-publish.yml` on version tags and can also be dispatched manually.
+
 ## Node packages (v2)
 
 A package is one directory. The directory name must equal `manifest.id`.

@@ -9,6 +9,8 @@ All notable changes to this project are documented here. Format follows [Keep a 
 - Project-level constraints (`CLAUDE.md`) covering shell/package boundaries, load modes, deployment paths, gates, and known traps.
 - GitHub standard documentation: `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, this changelog, and issue/PR templates.
 - `src/sys-deploy-payload.ts` — dry-run-first helper for deploying v2 packages and workflows into an installed application.
+- Docker Web Shell image published to GHCR, built from the v0.1.0 renderer assets with explicit no-backend JSON responses.
+- `.github/workflows/docker-publish.yml` for reproducible image builds on version tags and manual dispatch.
 
 ### Changed
 

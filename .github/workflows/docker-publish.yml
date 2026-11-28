@@ -1,0 +1,108 @@
+name: Publish Docker image
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Image version tag (for example 0.1.0-web)'
+        required: true
+        default: 'dev'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download the published v0.1.0 installer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p release
+          gh release download v0.1.0 \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'Aziya-0.1.0-Windows-x64.exe' \
+            --dir release
+
+      - name: Extract renderer assets from app.asar
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+
+          ASSET="release/Aziya-0.1.0-Windows-x64.exe"
+          test -f "$ASSET"
+
+          7z x "$ASSET" -o"$RUNNER_TEMP/nsis" -y >/dev/null
+          ASAR="$(find "$RUNNER_TEMP/nsis" -type f -name app.asar | head -n 1)"
+          if [ -z "$ASAR" ]; then
+            BUNDLE="$(find "$RUNNER_TEMP/nsis" -type f -iname 'app-64.7z' | head -n 1)"
+            test -n "$BUNDLE"
+            7z x "$BUNDLE" -o"$RUNNER_TEMP/app" -y >/dev/null
+            ASAR="$(find "$RUNNER_TEMP/app" -type f -name app.asar | head -n 1)"
+          fi
+          test -n "$ASAR"
+
+          npx --yes @electron/asar extract "$ASAR" "$RUNNER_TEMP/asar"
+          test -f "$RUNNER_TEMP/asar/dist/index.html"
+
+          mkdir -p docker/context/dist
+          cp -R "$RUNNER_TEMP/asar/dist/." docker/context/dist/
+          cp docker/Dockerfile docker/context/Dockerfile
+          cp docker/nginx.conf docker/context/nginx.conf
+          cp docker/web-config.js docker/context/web-config.js
+
+          node - <<'NODE'
+          const fs = require('fs')
+          const file = 'docker/context/index.html'
+          let html = fs.readFileSync(file, 'utf8')
+          if (!html.includes('web-config.js')) {
+            html = html.replace('<script type="module"', '<script src="./web-config.js"></script>\n    <script type="module"')
+            fs.writeFileSync(file, html)
+          }
+          NODE
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push image
+        env:
+          REF_VERSION: ${{ github.event.inputs.version || github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          VERSION="${REF_VERSION#v}"
+          OWNER_LOWER="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
+          IMAGE="ghcr.io/${OWNER_LOWER}/aziya-frontend"
+
+          docker build \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --label "org.opencontainers.image.title=Aziya Web Shell" \
+            -t "$IMAGE:$VERSION" \
+            -t "$IMAGE:latest" \
+            docker/context
+
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:latest"
+
+          echo "IMAGE=$IMAGE:$VERSION" >> "$GITHUB_ENV"
