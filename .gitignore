@@ -11,6 +11,7 @@ dist-out/
 dist-pkg/
 dist-v010/
 dist-rel-*/
+dist-v011/
 dist-run/
 build/
 

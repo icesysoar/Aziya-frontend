@@ -10,7 +10,7 @@ copyright: © OpenAziya
 # 版本号从这里出（latest.yml / NSIS / artifactName / app-update.yml 全吃这一格）。
 # 与仓根 package.json 的 version 保持一致：每轮发版两处同改，app.asar 那份由 builder 注入。
 extraMetadata:
-  version: 0.1.0
+  version: 0.1.1
 # electron-updater 的更新源：打包时写进 app-update.yml，装机态据此查 GitHub Release。
 publish:
   provider: github
@@ -50,6 +50,13 @@ files:
   - 'node_modules/lodash.isequal/**'
   - 'node_modules/semver/**'
   - 'node_modules/tiny-typed-emitter/**'
+  - 'node_modules/argparse/**'
+  - 'node_modules/debug/**'
+  - 'node_modules/graceful-fs/**'
+  - 'node_modules/jsonfile/**'
+  - 'node_modules/ms/**'
+  - 'node_modules/sax/**'
+  - 'node_modules/universalify/**'
   - '!**/*.map'
   - '!node_modules/**'
   # 前端运行时真正用到的 node_modules 由 bundle 化处理（dist/ 与 out/ 都是成品），
@@ -104,6 +111,20 @@ extraResources:
     to: node_modules/semver
   - from: node_modules/tiny-typed-emitter
     to: node_modules/tiny-typed-emitter
+  - from: node_modules/argparse
+    to: node_modules/argparse
+  - from: node_modules/debug
+    to: node_modules/debug
+  - from: node_modules/graceful-fs
+    to: node_modules/graceful-fs
+  - from: node_modules/jsonfile
+    to: node_modules/jsonfile
+  - from: node_modules/ms
+    to: node_modules/ms
+  - from: node_modules/sax
+    to: node_modules/sax
+  - from: node_modules/universalify
+    to: node_modules/universalify
   # 安装后的二次开发目录：只带规范，不带任何旧业务包。
   # 旧 node-packages 源码继续留在仓库里供后续转换，但绝不进入安装包。
   - from: node-packages/README.md
