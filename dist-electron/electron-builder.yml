@@ -28,10 +28,14 @@ electronLanguages:
   - zh-CN
   - en-US
 directories:
-  # 成品包落 `dist-out/`。为什么不是 `release/`：2026-10-21 那次 `release\win-unpacked\resources\*.asar`
-  # 被一个查不到的句柄握死（上一轮试跑打包 exe 留下的子进程），electron-builder 一 unlink 就 EBUSY，
-  # 整条链红在最后一格。换一格是处置，不是偏好；交接口那一步（publish-installer）跟着读同一格。
-  output: dist-pkg
+  # 成品**唯一**落点：仓根 `out/`。新版直接覆盖旧版，不留版本目录（2026-11-29 用户裁定）。
+  # 历史教训：早期为绕开 EBUSY，发版时复制一份 builder-v0XX.yml 把 output 改成 dist-v0XX，
+  # 结果仓根堆出 dist-v010/v011/v012… 每个 1G+，而 git 里只有源码，旧包毫无价值。
+  # 现在这条路由 src/sys-dist-guard.ts 守着：output 不是 out 就拒绝打包，
+  # 打包前后自动删掉其余 dist-* 旧产物、out/ 里非当前版本的安装包、ad-hoc 配置。
+  # 被占用时由 src/sys-dist-locks.ts 处理：本仓进程自动结束，仓外进程点名报出，
+  # **绝不换目录绕过**。改这一格必须同改：dist-clean 默认值、parity、exe-identity、dist:win 的 --prepackaged。
+  output: out
   buildResources: dist-electron
 
 files:
@@ -57,6 +61,9 @@ files:
   - 'node_modules/ms/**'
   - 'node_modules/sax/**'
   - 'node_modules/universalify/**'
+  # 本地发版用的临时 builder-*.yml 不进分发包（它们是 gitignore 的构建脚手架，
+  # 含本机目录名与排障注释，不属于纯壳产品内容）。
+  - '!dist-electron/builder-*.yml'
   - '!**/*.map'
   - '!node_modules/**'
   # 前端运行时真正用到的 node_modules 由 bundle 化处理（dist/ 与 out/ 都是成品），
@@ -127,10 +134,36 @@ extraResources:
     to: node_modules/universalify
   # 安装后的二次开发目录：只带规范，不带任何旧业务包。
   # 旧 node-packages 源码继续留在仓库里供后续转换，但绝不进入安装包。
+  # 契约（PACKAGE-CONTRACT.md）是硬规则本体：缺了它，装机器上只有 README 的字段说明、
+  # 没有"不合规就不装载"这六条 —— 写包的人会按自己理解来，闸也判不出该说什么。
+  - from: node-packages/PACKAGE-CONTRACT.md
+    to: node-packages/PACKAGE-CONTRACT.md
   - from: node-packages/README.md
     to: node-packages/README.md
+  - from: node-packages/AGENTS.md
+    to: node-packages/AGENTS.md
   - from: node-packages/aziya.package.schema.json
     to: node-packages/aziya.package.schema.json
+  - from: node-packages/_template
+    to: node-packages/_template
+
+# 安装根那一格（`$INSTDIR\node-packages\`）：**写包的人打开的就是这里**。
+# 上面那组 extraResources 只落 `resources\`（只读区），没人会去那儿找规则 ⇒ 规则在装机态等于不存在，
+# 别人只能按自己理解写包，再被闸拦下来（2026-11-29 用户点出来的正是这一格）。
+# 这里直接把 4 份规范 + 骨架摆到 exe 旁边，安装完立刻可读，不用等首启。
+# 只写固定文件名，不碰用户自己放进去的包目录；升级后即使被 RMDir /r 清掉，
+# 这一格会在安装时重写一遍，启动时 `sys-package-docs` 还会再同步一次（双保险）。
+extraFiles:
+  - from: node-packages/PACKAGE-CONTRACT.md
+    to: node-packages/PACKAGE-CONTRACT.md
+  - from: node-packages/README.md
+    to: node-packages/README.md
+  - from: node-packages/AGENTS.md
+    to: node-packages/AGENTS.md
+  - from: node-packages/aziya.package.schema.json
+    to: node-packages/aziya.package.schema.json
+  - from: node-packages/_template
+    to: node-packages/_template
 
 win:
   target:

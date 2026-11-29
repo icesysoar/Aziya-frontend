@@ -1,50 +1,4 @@
-<!--
-  RightPanel.vue — 统一右侧属性面板 (ui-15 三套合一)
-  ============================================================================
-  三套右面板合并为一套容器/样式:
-    节点模式(CanvasPanel) / 编辑态板块(PageLayoutEditor) / 应用态面板节点(AppShellView)
-  共用同一 .right-side-panel + rsp-* token 容器、同一 header(标题+关闭)、
-  同一 tabs、同一 CapabilityPanel 字段渲染器(消除 RightSidePanel 重复实现)。
-
-  数据契约 (prop):
-    - nodes: 节点数组 (含 selected 标记), 节点模式/编辑态通用
-    - nodeDefs: 节点定义表 { [type]: def } (object_info 结构)
-    - blocks: 板块/面板节点 block 数组 (编辑态/应用态可传入)
-    - panelMode: 'node' | 'board' | 'app' —— 决定 content 来源 (默认 'node')
-    - selectedBlockId: 外部选中 block id (board/app 模式, 供 RightPanel 定位 selectedBlock)
-  emits: update-node-title / update-widget / update-node-style / update-node-color /
-         toggle-node-bypass / close
-
-  2026-10-01 (用户「属性栏外观跟节点内容显示一样」): 节点模式下, **界面类板块节点**在
-  「参数」页顶部嵌一块与画布节点**同一个** NodeContent (同组件/同数据/同标题口径) ——
-  节点显示什么界面, 属性栏就显示什么界面 (此前只有 标题/空状态提示 两三个字段, 与节点脱节)。
-  不嵌的两族: ① 参数板节点 (isParamBoardNode: 节点自己就渲染「参数 + 结果板」, 再嵌一份=双表单,
-  例 LLM 调用 —— 用户裁定它本来的样子是对的); ② 编排形态节点 (form:'compose' 画布渲染图元而非界面)。
-
-  ─── 2026-10-16 ComfyUI 化（用户拿两幅实拍图对比：「把我们的属性栏弄到跟 ComfyUI 一样的功能」，
-  **范围裁定 = 外壳级对齐**）───────────────────────────────────────────────────
-  参照物不是截图而是源码：本机 ComfyUI 0.36.0 前端包（comfyui_frontend_package）source map 里
-  的 rightSidePanel/* 原始 Vue 源。逐条对齐后落地的是**面板外壳**这一层:
-    ① 标题旁 ✏ 铅笔钮（点击即改，保留双击改名与右键「重命名」点名同一条入口）;
-    ② tab 三档: 参数 / 信息 / 设置（设置从抬头动作位升级成真 tab，内容是真功能）;
-    ③ 参数页顶部**搜索框**（大小写不敏感子串，命中 label/key/当前值——判据与 CapabilityPanel
-       的 filter prop 同一处）;
-    ④ **可折叠分组**: 「节点内容」与「输入」各带一枚折叠钮，多分组时出「全部折叠/展开」;
-    ⑤ 「输入」分组头一枚 **↻ 重置全部参数**，每行一枚 **↺ 重置为默认值**（ComfyUI 的
-       resetAllParameters / resetToDefault 同款语义；默认值取自 cap.data.defaults 与
-       widget meta.default，不知道默认值的格不摆钮 = 不造假控件）;
-    ⑥ 设置页 = **节点颜色**（12 色板，与节点浮窗/拾色器/右键菜单共读 lib/node-groups.ts 的
-       DEFAULT_COLORS）+ **忽略此节点**（data.bypass，与画布浮窗同一写口）;
-    ⑦ 信息页补 **节点说明**（Markdown 子集，走 md-lite 的共享映射）与 **输入/输出**两张简表;
-    ⑧ 拆两处假话/假控件: 抬头「设置」动作位那张**画布设置**（一个不干活的网格对齐 checkbox，
-       真设置在 SettingsModal）整块退役; 「该节点无可配置参数」在**有节点内容预览时**绝不再出现
-       （预览就在它上面显示着，那句话是界面说反话）——真空态改说 ComfyUI 的措辞「无输入」。
-  **刻意不做的**（外壳级范围，如实记账）: board 类节点（加载图像/各复刻节点）的参数仍住在
-  「节点内容」预览里，搜索框够不进那块（故这类节点不摆搜索框——没有可搜的行就不摆）;
-  ComfyUI 控件行 ⋮ 菜单里的「重命名/收藏」需要 widget label 与收藏夹两份我们还没有的基础设施，
-  未做; 多选时 ComfyUI 按节点分节编辑，我们先诚实列出选中节点并说「暂支持单节点编辑」。
-  ============================================================================
--->
+<!--；RightPanel.vue — 统一右侧属性面板 (ui-15 三套合一)；三套右面板合并为一套容器/样式:；节点模式(CanvasPanel) / 编辑态板块(PageLayoutEditor) / 应用态面板节点(AppShellView)；共用同一 .right-side-panel + rsp-* token 容器、同一 header(标题+关闭)、；同一 tabs、同一 CapabilityPanel 字段渲染器(消除 RightSidePanel 重复实现)；数据契约 (prop):；- nodes: 节点数组 (含 selected 标记), 节点模式/编辑态通用；- nodeDefs: 节点定义表 { [type]: def } (object_info 结构)；- blocks: 板块/面板节点 block 数组 (编辑态/应用态可传入)；- panelMode: 'node' | 'board' | 'app' —— 决定 content 来源 (默认 'node')；- selectedBlockId: 外部选中 block id (board/app 模式, 供 RightPanel 定位 selectedBlock)；emits: update-node-title / update-widget / update-node-style / update-node-color；toggle-node-bypass / close；2026-10-01 (用户「属性栏外观跟节点内容显示一样」): 节点模式下, **界面类板块节点**在；「参数」页顶部嵌一块与画布节点**同一个** NodeContent (同组件/同数据/同标题口径) ——；节点显示什么界面, 属性栏就显示什么界面 (此前只有 标题/空状态提示 两三个字段, 与节点脱节)；不嵌的两族: ① 参数板节点 (isParamBoardNode: 节点自己就渲染「参数 + 结果板」, 再嵌一份=双表单；例 LLM 调用 —— 用户裁定它本来的样子是对的); ② 编排形态节点 (form:'compose' 画布渲染图元而非界面)；─── 2026-10-16 ComfyUI 化（用户拿两幅实拍图对比：「把我们的属性栏弄到跟 ComfyUI 一样的功能」；范围裁定 = 外壳级对齐**）───────────────────────────────────────────────────；参照物不是截图而是源码：本机 ComfyUI 0.36.0 前端包（comfyui_frontend_package）source map 里；的 rightSidePanel/* 原始 Vue 源。逐条对齐后落地的是**面板外壳**这一层:；① 标题旁 ✏ 铅笔钮（点击即改，保留双击改名与右键「重命名」点名同一条入口）；② tab 三档: 参数 / 信息 / 设置（设置从抬头动作位升级成真 tab，内容是真功能）；③ 参数页顶部**搜索框**（大小写不敏感子串，命中 label/key/当前值——判据与 CapabilityPanel；的 filter prop 同一处）；④ **可折叠分组**: 「节点内容」与「输入」各带一枚折叠钮，多分组时出「全部折叠/展开」；⑤ 「输入」分组头一枚 **↻ 重置全部参数**，每行一枚 **↺ 重置为默认值**（ComfyUI 的；resetAllParameters / resetToDefault 同款语义；默认值取自 cap.data.defaults 与；widget meta.default，不知道默认值的格不摆钮 = 不造假控件）；⑥ 设置页 = **节点颜色**（12 色板，与节点浮窗/拾色器/右键菜单共读 lib/node-groups.ts 的；DEFAULT_COLORS）+ **忽略此节点**（data.bypass，与画布浮窗同一写口）；⑦ 信息页补 **节点说明**（Markdown 子集，走 md-lite 的共享映射）与 **输入/输出**两张简表；⑧ 拆两处假话/假控件: 抬头「设置」动作位那张**画布设置**（一个不干活的网格对齐 checkbox；真设置在 SettingsModal）整块退役; 「该节点无可配置参数」在**有节点内容预览时**绝不再出现；（预览就在它上面显示着，那句话是界面说反话）——真空态改说 ComfyUI 的措辞「无输入」；刻意不做的**（外壳级范围，如实记账）: board 类节点（加载图像/各复刻节点）的参数仍住在；「节点内容」预览里，搜索框够不进那块（故这类节点不摆搜索框——没有可搜的行就不摆）；ComfyUI 控件行 ⋮ 菜单里的「重命名/收藏」需要 widget label 与收藏夹两份我们还没有的基础设施；未做; 多选时 ComfyUI 按节点分节编辑，我们先诚实列出选中节点并说「暂支持单节点编辑」；-->
 <script setup lang="ts">
 import { nextTick, ref, computed, watch, defineComponent, h, type PropType } from 'vue'
 import { useUiStore } from './ui-store.ts'
@@ -55,8 +9,7 @@ import { getNodeCapability } from './node-capability.ts'
 import { controlOf, planWidgetControl, controlProps } from './core-registry.ts'
 // 统一接管：属性栏里已连线的输入口也照画布口径禁用（同一份判据 useWiredInputs）
 import { useWiredInputs } from '../node-packages/ui-composables/core/composable-use-wired-inputs.ts'
-// ⑤ 二级扇形（用户 2026-11-03 拍定的形状）。三件都取现成的唯一判据，面板一律不自己算：
-// 分组 = port-family-slots / handleId 拼法 = portHandleId / 每口几条线 = countPortEdges。
+// ⑤ 二级扇形（用户 2026-11-03 拍定的形状）。三件都取现成的唯一判据，面板一律不自己算：分组 = port-family-slots / handleId 拼法 = portHandleId / 每口几条线 = countPortEdges
 import PortBusPanel from './ui-PortBusPanel.vue'
 import type { SlotPort } from './node-port-family-slots.ts'
 import { familyColor, familyOf, handlePortNameOf, handlePortTypeOf, portHandleId } from './node-port-types.ts'
@@ -68,11 +21,9 @@ const AnSearch = controlOf('search'
 )
 import CapabilityPanel from './ui-CapabilityPanel.vue'
 import { panelFieldHit, type PanelField } from './ui-panel-field.ts'
-// vue-flow 对 node.data 无深响应: 面板写回 widgetValues 后自身也要重算显示值，
-// 故订阅外部写入信号 (必须直取这个叶子模块, 经 node-content 会拼出 ESM 环)。
+// vue-flow 对 node.data 无深响应: 面板写回 widgetValues 后自身也要重算显示值；故订阅外部写入信号 (必须直取这个叶子模块, 经 node-content 会拼出 ESM 环)
 import { nodeDataRev } from './node-data-rev.ts'
-// 界面类板块节点的「节点内容」预览: 与画布节点同一个 NodeContent (依赖方向单向, 无环 ——
-// node-content 只 import node-capability / board-renderers / widgets, 不认识本面板)
+// 界面类板块节点的「节点内容」预览: 与画布节点同一个 NodeContent (依赖方向单向, 无环 ——；node-content 只 import node-capability / board-renderers / widgets, 不认识本面板)
 import { NodeContent, nodeHasBoard, isParamBoardNode, resolveNodeTitle, resolveNodeIcon } from './node-content.ts'
 import { NodeChip } from './node-chip.ts'
 import { helpTextOf } from './node-help.ts'
@@ -92,13 +43,7 @@ const props = withDefaults(defineProps<{
   blocks?: RightBlock[]
   panelMode?: 'node' | 'board' | 'app'
   selectedBlockId?: string | null
-  /**
-   * ⑤ 二级扇形选完一个口，那根线**怎么起** / **能不能起**。
-   * 两条都必须由宿主把画布现成的那一对接过来（CanvasPanel 的 onConnect 与
-   * alphaIsValidConnection）：面板自己拼一条边就是第二条建边的口 —— 而两条口迟早
-   * 有一条忘了子图接口段那个特例、忘了"整体换新数组"那条渲染短路（见 onConnect 头注）。
-   * 缺省不摆扇形：没有写口的场合（预览、别的宿主）宁可不画这排点。
-   */
+  /* ⑤ 二级扇形选完一个口，那根线**怎么起** / **能不能起**；两条都必须由宿主把画布现成的那一对接过来（CanvasPanel 的 onConnect 与；alphaIsValidConnection）：面板自己拼一条边就是第二条建边的口 —— 而两条口迟早；有一条忘了子图接口段那个特例、忘了"整体换新数组"那条渲染短路（见 onConnect 头注）；缺省不摆扇形：没有写口的场合（预览、别的宿主）宁可不画这排点 */
   connectPort?: (params: PortConnection) => void
   canConnectPort?: (params: PortConnection) => boolean
   /** 同一把闸的无声版：逐格高亮用它判"这一格此刻能不能落"（不出声、不刷 toast） */
@@ -111,8 +56,7 @@ const emit = defineEmits<{
   (e: 'update-node-title', id: string, title: string): void
   (e: 'update-widget', id: string, key: string, val: unknown): void
   (e: 'update-node-style', id: string, style: Record<string, unknown>): void
-  // 设置页两枚真写口: 颜色落 data.color（画布那颗读的就是它，node-registry:849），
-  // 忽略落 data.bypass（引擎 applyBypass 读的那一格）—— 都走宿主既有实现，不新开写路径。
+  // 设置页两枚真写口: 颜色落 data.color（画布那颗读的就是它，node-registry:849）；忽略落 data.bypass（引擎 applyBypass 读的那一格）—— 都走宿主既有实现，不新开写路径
   (e: 'update-node-color', id: string, color: string): void
   // 与画布浮窗那颗「节点」排同一写口（useNodeOperations.onSetNodeBgColor），不新开写路径。
   (e: 'update-node-bg', id: string, color: string | null): void
@@ -123,9 +67,7 @@ const emit = defineEmits<{
 const ui = useUiStore()
 const activeTab = ref('parameters')
 
-// ─── 面板宽度 ───────────────────────────────────────────────────────────
-// 拖拽 / 记忆 / 夹取整套交给 SidePanel（左栏吃的是同一枚件）。这里只留三个数与那个存储键：
-// 上限 640 —— 再宽就把画布挤没了。方向由 side="right" 告诉它（把手在左缘，往左拖变宽）。
+// ─── 面板宽度 ───────────────────────────────────────────────────────────；拖拽 / 记忆 / 夹取整套交给 SidePanel（左栏吃的是同一枚件）。这里只留三个数与那个存储键：上限 640 —— 再宽就把画布挤没了。方向由 side="right" 告诉它（把手在左缘，往左拖变宽）
 const PANEL_WIDTH_KEY = 'openaziya.right.panel.width.v1'
 
 // ─── 选中状态 ───────────────────────────────────────────────────────────
@@ -140,11 +82,7 @@ const headerIconKey = computed(() => (headerType.value
 // 统一接管：属性栏这颗选中节点的已连线输入口（与画布/应用态同一条判据）
 const { isWired } = useWiredInputs(() => String(selectedSingleNode.value?.id ?? ''))
 
-// 界面类板块节点 → 「参数」页顶部的节点内容（与画布同一个 NodeContent）。
-// 判据全部转发 node-content 的既有口径，本面板不自造第二套:
-// · nodeHasBoard      —— 有能力包 usage.block（界面类）才谈得上"节点内容"
-// · isParamBoardNode  —— 参数板族排除（它们的节点自己渲染参数+结果板，再嵌=双表单）
-// · form:'compose'    —— 编排形态在画布渲染图元，不是界面
+// 界面类板块节点 → 「参数」页顶部的节点内容（与画布同一个 NodeContent）；判据全部转发 node-content 的既有口径，本面板不自造第二套:；· nodeHasBoard      —— 有能力包 usage.block（界面类）才谈得上"节点内容"；· isParamBoardNode  —— 参数板族排除（它们的节点自己渲染参数+结果板，再嵌=双表单）；· form:'compose'    —— 编排形态在画布渲染图元，不是界面
 const previewNode = computed<RightNode | null>(() => {
   if (props.panelMode !== 'node') return null
   const n = selectedSingleNode.value
@@ -184,10 +122,7 @@ const capDefaults = computed<Record<string, unknown>>(() => {
   return d && typeof d === 'object' ? d : {}
 })
 
-// 面板显示 = {...能力包 defaults, ...节点实值} 合并视图 (与节点卡片渲染同源,
-// 消除「节点显默认值/面板空白」脱节)。回写经 set 事件 → writeWidget 落真实
-// widgetValues (缺席时物化)。不在展示层直接改节点数据 —— 选中即改会把
-// 未编辑的工作流误标脏 (脏星签名含 widgetValues)。
+// 面板显示 = {...能力包 defaults, ...节点实值} 合并视图 (与节点卡片渲染同源；消除「节点显默认值/面板空白」脱节)。回写经 set 事件 → writeWidget 落真实；widgetValues (缺席时物化)。不在展示层直接改节点数据 —— 选中即改会把；未编辑的工作流误标脏 (脏星签名含 widgetValues)
 const capDisplayValues = computed<Record<string, unknown>>(() => {
   void nodeDataRev.value // 面板写回后自身必须重算: vue-flow 对 node.data 无深响应，
   // 不订阅这个信号就会停在旧值上 (表现为「改了没反应 / 与节点显示不一致」)。
@@ -201,11 +136,7 @@ const capDisplayValues = computed<Record<string, unknown>>(() => {
   return { ...(defaults && typeof defaults === 'object' ? defaults : {}), ...((b?.widgetValues as any) || {}) }
 })
 function writeWidget(id: string, key: string, val: unknown) {
-  // 节点态: 一律经宿主 update-widget 回写 —— 宿主走 vue-flow store 真对象,
-  // 面板直改 props 数组项可能落在摄取前旧引用上造成「节点不更新」。
-  // block.widgetValues 是 page-renderer 合成的快照 (mergeWidgetDefaults)，改它只影响
-  // 当前这一帧的显示 —— 早退return会让真对象永远收不到值 (实测: 属性栏改了、store 仍是旧值)。
-  // 故: 快照照写 (即时反馈) + 宿主回写照发 (落盘/执行)。
+  // 节点态: 一律经宿主 update-widget 回写 —— 宿主走 vue-flow store 真对象；面板直改 props 数组项可能落在摄取前旧引用上造成「节点不更新」；block.widgetValues 是 page-renderer 合成的快照 (mergeWidgetDefaults)，改它只影响；当前这一帧的显示 —— 早退return会让真对象永远收不到值 (实测: 属性栏改了、store 仍是旧值)；故: 快照照写 (即时反馈) + 宿主回写照发 (落盘/执行)
   const b = props.blocks.find((x) => String(x.id) === String(id)) as any
   if (b) {
     if (!b.widgetValues) b.widgetValues = {}
@@ -236,15 +167,12 @@ const tabs = computed(() => {
   return list
 })
 
-// 首挂也要矫正：空画布时 activeTab 停在 'parameters' 而页签只有「节点」，屏上就是一枚
-// 没点亮的页签配一片空白。当前页不在集合里 ⇒ 落第一页。只碰 activeTab 与 tabs 两样
-// （immediate 会在 setup 期间跑，碰后面才声明的 ref 就是 TDZ）。
+// 首挂也要矫正：空画布时 activeTab 停在 'parameters' 而页签只有「节点」，屏上就是一枚；没点亮的页签配一片空白。当前页不在集合里 ⇒ 落第一页。只碰 activeTab 与 tabs 两样；（immediate 会在 setup 期间跑，碰后面才声明的 ref 就是 TDZ）
 watch(tabs, (list) => {
   if (!list.some((t) => t.value === activeTab.value)) activeTab.value = list[0]?.value || 'parameters'
 }, { immediate: true })
 
-// 键必须含「选中身份」而不只是数量: 从节点 A 直接点选节点 B 时 length 恒为 1，
-// 只看数量的话 activeTab 会停在 A 的位置上 —— 用户看到的正是「属性栏和选中的节点不对应」。
+// 键必须含「选中身份」而不只是数量: 从节点 A 直接点选节点 B 时 length 恒为 1；只看数量的话 activeTab 会停在 A 的位置上 —— 用户看到的正是「属性栏和选中的节点不对应」
 watch(() => selectedNodes.value.map((n) => n.id).join('|'), (sig) => {
   if (props.panelMode !== 'node') return
   if (!sig) {
@@ -276,10 +204,7 @@ const panelTitle = computed(() => {
     const n = selectedNodes.value.length
     if (n === 0) return '工作流概览'
     if (n === 1) {
-      // 与节点卡片标题**同一个出口**（node-content 的 resolveNodeTitle）。
-      // 从前这里手抄了一遍链条（data.title → 能力包默认 → canvas.title → 类型）——
-      // 抄的那一份没有 `widgetValues.title` 那一档，也没有"标题等于类型串就当没填"那道 guard，
-      // 于是画布念一个名字、属性栏念另一个（同一件事两处各写一遍的下场）。
+      // 与节点卡片标题**同一个出口**（node-content 的 resolveNodeTitle）；从前这里手抄了一遍链条（data.title → 能力包默认 → canvas.title → 类型）——；抄的那一份没有 `widgetValues.title` 那一档，也没有"标题等于类型串就当没填"那道 guard；于是画布念一个名字、属性栏念另一个（同一件事两处各写一遍的下场）
       return resolveNodeTitle(selectedNodes.value[0] as any) || '节点'
     }
     return '已选中 ' + n + ' 项'
@@ -329,15 +254,8 @@ const nodeInputs = computed<ParamEntry[]>(() => {
   return list.filter((inp) => !inp.name.startsWith('_'))
 })
 
-/**
- * ⑤ 二级扇形：把这一颗节点的口**按族分组**，一族一颗点，点开选具体口。
- * 类型一律取 nodeDef 上已经派生好的那两格（`input_port_types` / `output_port_types`，
- * 唯一算处在 node-capability.ts:279 起）；面板这里只读，不再算第二遍 —— 端口类型
- * 算两遍是本仓「同一接口能连无数条线」那一族的根因形状。
- */
-// PortConnection / 起线那一只手都在 usePortLink 里（画布那一半共用同一只手）
-// 「此刻拖到哪一行」那一亮，由那一只手直接把类打在那一行上（样式在
-// alpha-node-layout-fix.css 的 .azb-link-hover 一处）—— 本面板不再自己留一份读数。
+/* ⑤ 二级扇形：把这一颗节点的口**按族分组**，一族一颗点，点开选具体口；类型一律取 nodeDef 上已经派生好的那两格（`input_port_types` / `output_port_types`；唯一算处在 node-capability.ts:279 起）；面板这里只读，不再算第二遍 —— 端口类型；算两遍是本仓「同一接口能连无数条线」那一族的根因形状 */
+// PortConnection / 起线那一只手都在 usePortLink 里（画布那一半共用同一只手）；「此刻拖到哪一行」那一亮，由那一只手直接把类打在那一行上（样式在；alpha-node-layout-fix.css 的 .azb-link-hover 一处）—— 本面板不再自己留一份读数
 
 const panelDefOf = computed(() => props.nodeDefs?.[String(selectedSingleNode.value?.type ?? '')])
 const inputSlots = computed(() => portsOfNode(selectedSingleNode.value?.id, panelDefOf.value, 'input', ui.edges))
@@ -363,7 +281,8 @@ function planOfWidget(widget: any) {
 }
 function controlOfWidget(widget: any) {
   const p = planOfWidget(widget)
-  return p ? controlOf(p.type) : null
+  // 临时控件（第三方注册件）本体在 plan.component；官方型才走 controlOf
+  return p ? (p.component || controlOf(p.type as Exclude<typeof p.type, '__temp'>)) : null
 }
 function propsOfWidget(name: string, widget: any) {
   const p = planOfWidget(widget)
@@ -376,19 +295,9 @@ const searchQuery = ref('')
 const collapsed = ref({ nodeview: false, params: false })
 
 /** 面板自己渲染的参数行有哪些来源（ CapabilityPanel 字段 / object_info 回落行，二者互斥） */
-/**
- * 面板字段 = 包自己声明的那几格，**不自动补齐**。
- * 为什么不补（当场量过再收回来的）：把"包没列进 panel.fields 的输入口"一律补成行，
- * 实测会一次给 165 型的属性栏长出 370 行（绝大多数是 `dry_run` / `on_error` 这类通用开关）——
- * 那不是"接口少了"，那是把包作者刻意不展示的档位摊到每一颗节点上。
- * 而这些口**照样连得上**：换算表（`targetHandleOf` / `portTargets`）是从 `ports.input` 全量推的，
- * 与面板画不画那一格无关；画布上那块卡自己画的每一行又都带着 `data-port`（见
- * `port-landing-coverage.test.ts`）⇒ 屏上永远有一处能落。
- */
+/* 面板字段 = 包自己声明的那几格，**不自动补齐**；为什么不补（当场量过再收回来的）：把"包没列进 panel.fields 的输入口"一律补成行；实测会一次给 165 型的属性栏长出 370 行（绝大多数是 `dry_run` / `on_error` 这类通用开关）——；那不是"接口少了"，那是把包作者刻意不展示的档位摊到每一颗节点上；而这些口**照样连得上**：换算表（`targetHandleOf` / `portTargets`）是从 `ports.input` 全量推的；与面板画不画那一格无关；画布上那块卡自己画的每一行又都带着 `data-port`（见；`port-landing-coverage.test.ts`）⇒ 屏上永远有一处能落 */
 const capFields = computed<PanelField[]>(() => (activeCapPanel.value?.fields || []) as PanelField[])
-/** 有**渲染得出来的**行才摆搜索框 —— 注意 !previewNode: board 类节点就算声明了
- *  panel.fields，那些行也不渲染（参数在「节点内容」预览里，④），摆个搜索框
- *  进去搜谁都不会动，那是假控件（§1.6） */
+/* 有**渲染得出来的**行才摆搜索框 —— 注意 !previewNode: board 类节点就算声明了；panel.fields，那些行也不渲染（参数在「节点内容」预览里，④），摆个搜索框；进去搜谁都不会动，那是假控件（§1.6） */
 const showParamSearch = computed(() =>
   props.panelMode === 'node' && !!selectedSingleNode.value && !previewNode.value
   && (capFields.value.length > 0 || nodeInputs.value.length > 0))
@@ -479,8 +388,7 @@ function resetBgColor(): void {
   if (selectedSingleNode.value) emit('update-node-bg', selectedSingleNode.value.id, null)
 }
 
-// 能不能进 = subgraphEnterDetail 一处判（画布双击/右键与这颗按钮问的是同一件事），
-// detail 直接复用它 —— 不另拼一份（两处各拼迟早一份带 blueprintId 一份不带）。
+// 能不能进 = subgraphEnterDetail 一处判（画布双击/右键与这颗按钮问的是同一件事）；detail 直接复用它 —— 不另拼一份（两处各拼迟早一份带 blueprintId 一份不带）
 const subgraphOverview = computed(() => {
   const n = selectedSingleNode.value
   if (!n) return null
@@ -514,8 +422,7 @@ const infoHelpText = computed(() => {
   const def = props.nodeDefs?.[n.type as string]
   let cap: any = null
   try { cap = getNodeCapability(n.type) } catch { cap = null }
-  // 两处都问: 能力包推导出来的 def 不带 description（capabilityToNodeDef 不抄那一格），
-  // 只问 def 会拿到空串还以为「这颗没说明」
+  // 两处都问: 能力包推导出来的 def 不带 description（capabilityToNodeDef 不抄那一格）；只问 def 会拿到空串还以为「这颗没说明」
   return helpTextOf(def) || helpTextOf(cap)
 })
 const infoIo = computed(() => {
@@ -606,9 +513,7 @@ const MdText = defineComponent({
           @dblclick="startEditTitle"
         >{{ panelTitle }}</span>
       </template>
-      <!-- ③ 接口圆点在标题栏：用户原话「扇形菜单会遮挡住，导致看不清……从上面拖动不会遮挡」。
-           顶部最多四颗（四大类），哪一类有输入进来就显示哪一颗，不写「输入」二字。
-           组件本体仍在 PortBusPanel —— 浮窗那一屏挂的是同一份，不写第二套。 -->
+      <!-- ③ 接口圆点在标题栏：用户原话「扇形菜单会遮挡住，导致看不清……从上面拖动不会遮挡」；顶部最多四颗（四大类），哪一类有输入进来就显示哪一颗，不写「输入」二字；组件本体仍在 PortBusPanel —— 浮窗那一屏挂的是同一份，不写第二套。 -->
       <template #actions>
         <PortBusPanel
           v-if="panelMode === 'node' && selectedSingleNode && !editingTitle"
@@ -637,9 +542,7 @@ const MdText = defineComponent({
             @click="activeTab = tab.value"
           >{{ tab.label }}</button>
         </div>
-        <!-- 搜索行与左栏同一枚共享行（.azb__searchrow）：内衬/间距只此一处，
-             搜索件本体仍是注册表 AnSearch —— 旧版把私有盒子套在它的根上（盒套盒），
-             与左栏长两种样子。住在 strip 里不跟正文滚。 -->
+        <!-- 搜索行与左栏同一枚共享行（.azb__searchrow）：内衬/间距只此一处；搜索件本体仍是注册表 AnSearch —— 旧版把私有盒子套在它的根上（盒套盒）；与左栏长两种样子。住在 strip 里不跟正文滚。 -->
         <div v-if="showParamSearch" class="azb__searchrow rsp-search-row">
           <AnSearch
             v-model="searchQuery"
@@ -691,12 +594,7 @@ const MdText = defineComponent({
             <NodeContent :node="previewNode" :is-running="ui.isRunning" />
           </div>
         </div>
-        <!-- ④（用户拿实拍图问「属性栏里有些参数重复…这是老样式导致的，只保留最新的」）：
-             有「节点内容」可看可编辑时，**不再另排一份 CapabilityPanel 表单**。
-             两份并排的病不是「占地方」而已 —— 同一份 widgetValues 被两种控件画两遍，
-             实测下面那份的 位深/色彩空间 两格是**空的**（它读的是 panel.fields 声明顺序，
-             而节点卡片读的是画布 widget 顺序），于是界面在同一屏里对同一个参数说两种话。
-             编辑入口没丢：节点内容里那些控件写的就是同一份 widgetValues（writeWidget）。 -->
+        <!-- ④（用户拿实拍图问「属性栏里有些参数重复…这是老样式导致的，只保留最新的」）：有「节点内容」可看可编辑时，**不再另排一份 CapabilityPanel 表单**；两份并排的病不是「占地方」而已 —— 同一份 widgetValues 被两种控件画两遍；实测下面那份的 位深/色彩空间 两格是**空的**（它读的是 panel.fields 声明顺序；而节点卡片读的是画布 widget 顺序），于是界面在同一屏里对同一个参数说两种话；编辑入口没丢：节点内容里那些控件写的就是同一份 widgetValues（writeWidget）。 -->
         <!-- 「输入」分组头（node 模式; 折叠 + ↻ 重置全部） -->
         <div v-if="panelMode === 'node' && hasParamSection" class="rsp-section-head" @click="collapsed.params = !collapsed.params">
           <span class="rsp-section-chevron" :class="{ 'is-collapsed': collapsed.params }">▾</span>
@@ -720,24 +618,18 @@ const MdText = defineComponent({
           :comfy="panelMode === 'node'"
           @set="(key: string, val: unknown) => capTargetId && writeWidget(String(capTargetId), key, val)"
         />
-        <!-- 节点模式: 非能力包节点回落 object_info 参数（!activeCapPanel 这条以前由 v-else 隐含，
-             现在 CapabilityPanel 的显示条件多了「没有节点内容」，这里必须显式写出来，
-             否则有 panel 声明的板块节点会在两份之外再长出第三份参数表） -->
+        <!-- 节点模式: 非能力包节点回落 object_info 参数（!activeCapPanel 这条以前由 v-else 隐含；现在 CapabilityPanel 的显示条件多了「没有节点内容」，这里必须显式写出来；否则有 panel 声明的板块节点会在两份之外再长出第三份参数表） -->
         <div
           v-else-if="panelMode === 'node' && selectedSingleNode && inputRowsMatched.length && !activeCapPanel"
           v-show="!collapsed.params"
           class="rsp-params"
         >
           <template v-for="inp in inputRowsMatched" :key="inp.name">
-            <!-- data-port：这一行的名字要能被"已接入项"那一栏认成目标（⑤ 的文字→文字落点）。
-                 回落行在这里盖章，能力包字段那批行在 CapabilityPanel 里盖同一枚
-                 （`f.key` 就是端口名，两边同一条换算：口名 → 真把手只住 `targetHandleOf` 那一处）。 -->
+            <!-- data-port：这一行的名字要能被"已接入项"那一栏认成目标（⑤ 的文字→文字落点）；回落行在这里盖章，能力包字段那批行在 CapabilityPanel 里盖同一枚；（`f.key` 就是端口名，两边同一条换算：口名 → 真把手只住 `targetHandleOf` 那一处）。 -->
             <div class="rsp-param-row" :data-port="inp.name" :data-link-target="linkKey(selectedSingleNode?.id, targetHandleOf[inp.name] || '')">
               <div class="rsp-param-head">
                 <label class="rsp-param-label">{{ inp.name }}{{ inp.required ? ' *' : '' }}</label>
-                <!-- 连上了就在名字后面说一声「已接线」：这一枚字与配置表单、三个复刻/媒体板
-                     同一份皮肤（.node-content__wired 定义在 alpha-node-layout-fix.css 一处），
-                     不在这里另画一枚 —— 同一件事长出两种徽标，用户就说不清哪一种是真的。 -->
+                <!-- 连上了就在名字后面说一声「已接线」：这一枚字与配置表单、三个复刻/媒体板；同一份皮肤（.node-content__wired 定义在 alpha-node-layout-fix.css 一处）；不在这里另画一枚 —— 同一件事长出两种徽标，用户就说不清哪一种是真的。 -->
                 <span v-if="isWired(inp.name)" class="node-content__wired">已接线</span>
                 <!-- ↺ 重置为默认值（ComfyUI WidgetActions 的 resetToDefault；不知道默认值不摆） -->
                 <button
@@ -762,13 +654,7 @@ const MdText = defineComponent({
         </div>
         <!-- 总线那几颗圆点在**标题栏**那一处（见 rsp-header），这里不再挂第二份：
              用户 2026-11-03 实拍「扇形菜单会遮挡住，导致看不清」⇒ 从栏底搬到顶部。 -->
-        <!-- 空态两句话（ComfyUI 的 inputsNone / noneSearchDesc 同款措辞）:
-             搜过没命中 与 这一颗真没有输入，下一步动作相反，不许混成一句。
-             ⚠ 这一支**独立成 v-if**，不进上面那条 v-else 链: CapabilityPanel 内部按
-             searchQuery 把字段全过滤掉时它的 v-if 仍为真（预览互斥判据管不到搜索），
-             挂在链上就永远走不到这句「没有符合搜索条件的参数」。
-             ⚠ 有「节点内容」预览时**绝不出现** —— 预览就在它上面显示着，
-             那时候说「无可配置参数」是界面说反话（2026-10-16 用户实拍点名的那句）。 -->
+        <!-- 空态两句话（ComfyUI 的 inputsNone / noneSearchDesc 同款措辞）:；搜过没命中 与 这一颗真没有输入，下一步动作相反，不许混成一句；⚠ 这一支**独立成 v-if**，不进上面那条 v-else 链: CapabilityPanel 内部按；searchQuery 把字段全过滤掉时它的 v-if 仍为真（预览互斥判据管不到搜索）；挂在链上就永远走不到这句「没有符合搜索条件的参数」；⚠ 有「节点内容」预览时**绝不出现** —— 预览就在它上面显示着；那时候说「无可配置参数」是界面说反话（2026-10-16 用户实拍点名的那句）。 -->
         <div v-if="panelMode === 'node' && selectedSingleNode && !previewNode && !hasParamSection" class="rsp-empty">
           {{ searchQuery ? '没有符合搜索条件的参数' : '无输入' }}
         </div>
@@ -788,9 +674,7 @@ const MdText = defineComponent({
               <tr><td class="rsp-info-key">位置</td><td class="rsp-info-val">({{ Math.round(selectedSingleNode.position?.x ?? 0) }}, {{ Math.round(selectedSingleNode.position?.y ?? 0) }})</td></tr>
             </tbody>
           </table>
-          <!-- 子图概览（2026-10-29 用户裁定「补全右侧属性栏的信息」）：容器节点在此多一段 ——
-               种类（实例子图 / 蓝图引用）、内部节点数、接口清单（连入/连出各叫什么名），
-               以及一颗「进入子图」（与画布双击/右键同一条路：subgraphEnterDetail 一处判）。 -->
+          <!-- 子图概览（2026-10-29 用户裁定「补全右侧属性栏的信息」）：容器节点在此多一段 ——；种类（实例子图 / 蓝图引用）、内部节点数、接口清单（连入/连出各叫什么名）；以及一颗「进入子图」（与画布双击/右键同一条路：subgraphEnterDetail 一处判）。 -->
           <template v-if="subgraphOverview">
             <div class="rsp-section-title rsp-section-title--sub">子图概览</div>
             <table class="rsp-info-table">
@@ -941,26 +825,16 @@ const MdText = defineComponent({
 .rsp-header-action { font: var(--an-font-caption); min-height: var(--azb-ctl-h); padding: 2px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--an-muted-foreground); cursor: pointer; }
 .rsp-tab { display: inline-flex; align-items: center; height: var(--azb-tab-h); padding: 0 10px; }
 .rsp-header-action--active { border-color: var(--an-border); color: var(--an-card-foreground); }
-/* 2026-10-21 用户裁定（「右侧菜单栏也一样是满的；满了还超出才显示滑条」）：
-   这一栏改成纵向 flex —— 下面「节点内容」才能吃掉剩余高度，而不是被一个固定上限截断。
-   内衬与滚动归壳的正文（.azb__body），这里不再写第二份，否则是双倍缩进 + 两根滚动条。 */
+/* 2026-10-21 用户裁定（「右侧菜单栏也一样是满的；满了还超出才显示滑条」）：这一栏改成纵向 flex —— 下面「节点内容」才能吃掉剩余高度，而不是被一个固定上限截断；内衬与滚动归壳的正文（.azb__body），这里不再写第二份，否则是双倍缩进 + 两根滚动条 */
 .rsp-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .rsp-section-title { font: var(--an-font-caption); font-weight: 600; color: var(--an-muted-foreground, #8e8e93); margin-bottom: 8px; }
 .rsp-section-title--sub { margin-top: 12px; }
 .rsp-empty { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); padding: 12px 0; text-align: center; }
 .rsp-params { display: flex; flex-direction: column; gap: 8px; }
-/* 节点内容预览 (2026-10-01): 盒子只负责定高 + 描边, 内部布局/滚动全归 NodeContent 自己
-   （与 DockNodePanel 同一分工）。定高而非 flex:1 —— 面板还要往下排可编辑字段,
-   预览跟着面板高度长会把字段挤出视口。 */
+/* 节点内容预览 (2026-10-01): 盒子只负责定高 + 描边, 内部布局/滚动全归 NodeContent 自己；（与 DockNodePanel 同一分工）。定高而非 flex:1 —— 面板还要往下排可编辑字段；预览跟着面板高度长会把字段挤出视口 */
 .rsp-nodeview { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin-bottom: 12px; }
 .rsp-nodeview__box {
-  /* ④（用户「上面的那个是对的，但是被框住了，导致看到的内容不全」）：
-     原来 height:360px + overflow:hidden 是**定高裁切** —— 内容比 360 高就被静默切掉，
-     既不滚动也不说「下面还有」，用户只能读到看得见的部分（§1.6：看不见比无限长更糟，
-     而这条既看不见又没说）。改成：短内容按内容收（不再顶出一个空框），
-     长内容到顶后内部滚动（可达）。
-     2026-10-16 用户实拍裁定：预览**不包框** —— ComfyUI 的内容直接平铺在面板里，
-     外面那一圈描边 + 圆角 + 底色全部去掉（留了就是「框进去」的形状）。 */
+  /* ④（用户「上面的那个是对的，但是被框住了，导致看到的内容不全」）：原来 height:360px + overflow:hidden 是**定高裁切** —— 内容比 360 高就被静默切掉；既不滚动也不说「下面还有」，用户只能读到看得见的部分（§1.6：看不见比无限长更糟；而这条既看不见又没说）。改成：短内容按内容收（不再顶出一个空框）；长内容到顶后内部滚动（可达）；2026-10-16 用户实拍裁定：预览**不包框** —— ComfyUI 的内容直接平铺在面板里；外面那一圈描边 + 圆角 + 底色全部去掉（留了就是「框进去」的形状） */
   /* 铺满剩余高度（min-height 保底，免得下面「输入」那节把预览挤没），内容超出才内部滚。
      旧的 max-height: min(56vh, 520px) 与节点无关 —— 面板更高时下面空着、内容仍被截。 */
   flex: 1 1 auto;
@@ -969,10 +843,7 @@ const MdText = defineComponent({
   overflow-y: auto;
   overflow-x: hidden;
 }
-/* 参数行 = ComfyUI 那一档形状（用户 2026-10-07：「我们右侧属性栏对齐 comfyUI」，
-   并订正范围是**整条栏**不是单个框）。原来这里是「标签在左、控件 140px 挤在右」，
-   于是长参数名被省略号吃掉、下拉与文本框只有 140px 宽 —— 图1 里那个 text 框又窄又矮就是它。
-   ComfyUI 的是**标签独占一行、控件满宽在标签下方**：现在同一形状。 */
+/* 参数行 = ComfyUI 那一档形状（用户 2026-10-07：「我们右侧属性栏对齐 comfyUI」；并订正范围是**整条栏**不是单个框）。原来这里是「标签在左、控件 140px 挤在右」；于是长参数名被省略号吃掉、下拉与文本框只有 140px 宽 —— 图1 里那个 text 框又窄又矮就是它；ComfyUI 的是**标签独占一行、控件满宽在标签下方**：现在同一形状 */
 .rsp-param-row { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 /* 标签行: 名字 + ↺ 重置钮左右分任（2026-10-16 ComfyUI WidgetActions 的 resetToDefault） */
 .rsp-param-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
@@ -980,9 +851,7 @@ const MdText = defineComponent({
 /* ：`.rsp-control*` 那套盒子整块退役 —— 参数行改吃注册表控件（`.alpha-widget*` / `.an-*`
    皮肤一处画盒子），这栏只保留行版面。留着旧规则就是第二份可漂移的长相。 */
 /* ─── 2026-10-16 ComfyUI 化新增一组 ─────────────────────────────── */
-/* 搜索行已搬进壳的 strip 并吃共享 .azb__searchrow（与左栏同一行同一内衬）；
-   这里只留行与正文的间距。旧版 .rsp-search 把私有盒子套在 AnSearch 根上（盒套盒），
-   与左栏长两种样子 —— 形状归 widget 皮肤唯一一份，已整段撤掉。 */
+/* 搜索行已搬进壳的 strip 并吃共享 .azb__searchrow（与左栏同一行同一内衬）；这里只留行与正文的间距。旧版 .rsp-search 把私有盒子套在 AnSearch 根上（盒套盒）；与左栏长两种样子 —— 形状归 widget 皮肤唯一一份，已整段撤掉 */
 .rsp-search-row { margin-bottom: 6px; }
 /* 分组头: 折叠chevron + 组名 + 组级动作（↻ 重置全部）。无边框流式排布——
    边框交给「节点内容」盒子和参数控件自己，头再套一层框就是第三重边框。 */
@@ -1019,9 +888,7 @@ const MdText = defineComponent({
   display: flex; align-items: center; justify-content: center; font: var(--an-font-caption);
 }
 .rsp-swatch--reset:hover { color: var(--an-card-foreground, #f5f5f7); }
-/* 子图概览那颗「进入子图」（2026-10-29 用户裁定「补全右侧属性栏的信息」）：
-   与画布上那颗蓝图色进入条同一语言（蓝图实色淡底），面板内独立一颗。
-   2026-10-29 二次同改：换成三枚实色档，不再 color-mix 半透明。 */
+/* 子图概览那颗「进入子图」（2026-10-29 用户裁定「补全右侧属性栏的信息」）：与画布上那颗蓝图色进入条同一语言（蓝图实色淡底），面板内独立一颗；2026-10-29 二次同改：换成三枚实色档，不再 color-mix 半透明 */
 .rsp-subgraph-enter {
   appearance: none; display: block; width: 100%;
   margin-top: var(--an-space-2, .5rem);

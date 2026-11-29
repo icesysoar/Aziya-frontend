@@ -1,29 +1,6 @@
-/**
- * dev-shell.ts — 开发态一条命令起齐 vite + Electron 窗口（自 aziya 壳回灌，2026-10-30）
- * ============================================================================
- * 用户诉求：「优化下修改代码会自动刷新相当是重启一样的」。
- * 这一条命令把开发态那两样东西一次拉齐：
- *   · vite dev server（渲染层：.vue 走 HMR，.ts 走 full reload）
- *   · Electron 窗口（经既有 `src/electron/out/launch.cjs` 那条路：沙盒策略 / 日志落盘 / READY 标记都在那一层）
- *   · 后端 8787（**由 Electron 主进程拉起** —— 后端是主进程的孩子，不是本脚本的）
- */
-/**
- * 为什么后端不由本脚本拉：后端只能有**一个主人**。主进程已经会 spawn 它、探它的身份、
- * 收它、并在源码变更时换它（见 `src/electron/main/main.ts` 的 dev-watch 那一段）。
- * 本脚本再拉一份 ⇒ 两个进程抢 8787，而「复用已有后端」那条既定口径会把本进程的孩子洗掉。
- */
-/**
- * 为什么端口不写死：vite 的 `server.port` 被占时会**静默换号**（本仓 vite.config.ts 没设 strictPort）。
- * 写死 33333 的后果是 Electron 连到**别的站**（或连不上），而界面上看不出任何异常。
- * 所以这里从 vite 自己的启动输出里读出它**真正**绑定的地址，再经 `AZIYA_DEV_WEB_ORIGIN`
- * 递给主进程（主进程那一侧的判据在 main.ts 的 `DEV_WEB_ORIGIN`，只此一处）。
- *
- * 用法：node src/scripts/dev-shell.ts（即 `npm run dev:shell`）
- *   Ctrl+C 收干净（vite + Electron 那一棵树）。
- * ⚠ 本仓的 launch.cjs **没有** `--dev` 这个开关（那是 aziya 壳那侧的启动器），所以这里直接把
- *   开发态的环境变量递进去（OPENAZIYA_DEV=1 ⇒ main.ts 的 IS_DEV）。
- * ============================================================================
- */
+/* dev-shell.ts — 开发态一条命令起齐 vite + Electron 窗口（自 aziya 壳回灌，2026-10-30）；用户诉求：「优化下修改代码会自动刷新相当是重启一样的」；这一条命令把开发态那两样东西一次拉齐：· vite dev server（渲染层：.vue 走 HMR，.ts 走 full reload）；· Electron 窗口（经既有 `src/electron/out/launch.cjs` 那条路：沙盒策略 / 日志落盘 / READY 标记都在那一层）；· 后端 8787（**由 Electron 主进程拉起** —— 后端是主进程的孩子，不是本脚本的） */
+/* 为什么后端不由本脚本拉：后端只能有**一个主人**。主进程已经会 spawn 它、探它的身份、；收它、并在源码变更时换它（见 `src/electron/main/main.ts` 的 dev-watch 那一段）；本脚本再拉一份 ⇒ 两个进程抢 8787，而「复用已有后端」那条既定口径会把本进程的孩子洗掉 */
+/* 为什么端口不写死：即使 `vite.config.ts` 现在设了 `strictPort`（端口被占就直接失败、不静默换号）；缺省端口仍然只有**一处真源**（配置里的 `server.port` = 33366）—— 各处再抄一遍迟早脱节；抄错的后果是 Electron 连到**别的站**（或连不上），而界面上看不出任何异常；所以这里从 vite 自己的启动输出里读出它**真正**绑定的地址，再经 `AZIYA_DEV_WEB_ORIGIN`；递给主进程（主进程那一侧的判据在 main.ts 的 `DEV_WEB_ORIGIN`，只此一处）；用法：node src/scripts/dev-shell.ts（即 `npm run dev:shell`）；Ctrl+C 收干净（vite + Electron 那一棵树）；⚠ 本仓的 launch.cjs **没有** `--dev` 这个开关（那是 aziya 壳那侧的启动器），所以这里直接把；开发态的环境变量递进去（OPENAZIYA_DEV=1 ⇒ main.ts 的 IS_DEV） */
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -31,8 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { declaredNodeRange, isValidNodeRange, nodeSatisfies } from './node-range.ts'
 import { killProcessTree } from './core-kill-tree.ts'
 import backendConfig from './sys-backend-config.ts'
-// ⚠ 判据在 shared/backend-health.ts，**不是** launcher-core.ts —— 后者用 `__dirname`
-// 定位项目根（只能活在 esbuild 出来的 CJS 产物里），原生 ESM 直接 import 会炸。
+// ⚠ 判据在 shared/backend-health.ts，**不是** launcher-core.ts —— 后者用 `__dirname`；定位项目根（只能活在 esbuild 出来的 CJS 产物里），原生 ESM 直接 import 会炸
 import { probeBackendHealth } from './sys-backend-health.ts'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(here, '..')
@@ -52,26 +28,13 @@ function fail(title: string, detail: string, hint?: string): never {
   process.exit(1)
 }
 
-/**
- * 剥掉 ANSI 转义序列（颜色码）。
- *
- * ⚠ 这一步不是洁癖：vite 的输出**即便不是 TTY 也带颜色码**，而且颜色码会插在 URL **中间** ——
- * 实测那一行是 `…Local\x1b[22m:   \x1b[36mhttp://localhost:\x1b[1m23334\x1b[22m/\x1b[39m`
- * ⇒ 不剥色码，「Local:」这四个字后面跟的不是一个冒号而是转义序列 ⇒ URL 根本匹配不到
- * ⇒ 整条开发链卡在「vite 起来了但 Electron 不起来」。
- */
+/* 剥掉 ANSI 转义序列（颜色码）；⚠ 这一步不是洁癖：vite 的输出**即便不是 TTY 也带颜色码**，而且颜色码会插在 URL **中间** ——；实测那一行是 `…Local\x1b[22m:   \x1b[36mhttp://localhost:\x1b[1m23334\x1b[22m/\x1b[39m`；⇒ 不剥色码，「Local:」这四个字后面跟的不是一个冒号而是转义序列 ⇒ URL 根本匹配不到；⇒ 整条开发链卡在「vite 起来了但 Electron 不起来」 */
 function stripAnsi(text: string): string {
   // eslint-disable-next-line no-control-regex
   return text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '')
 }
 
-/**
- * 从 vite 的启动输出里读出它**真正**绑定的地址。
- *
- * vite 5 的形状：`➜  Local:   http://localhost:33333/`（带颜色码，见 stripAnsi）。
- * ⚠ 端口被占时这一行的端口会变（静默换号）—— 这正是**不能**在别处写死缺省端口（本仓 33333）的原因。
- * 读不到就返回 null（不许猜一个默认端口顶上去：猜错的后果是连到别的站，且看不出异常）。
- */
+/* 从 vite 的启动输出里读出它**真正**绑定的地址；vite 5 的形状：`➜  Local:   http://localhost:33366/`（带颜色码，见 stripAnsi）；⚠ 端口被占时这一行的端口会变（旧配置静默换号；现在 strictPort 会直接失败）；—— 这正是**不能**在别处写死缺省端口（本仓 33366）的原因；读不到就返回 null（不许猜一个默认端口顶上去：猜错的后果是连到别的站，且看不出异常） */
 export function parseViteLocalUrl(text: string): string | null {
   const m = stripAnsi(text).match(/Local:\s*(https?:\/\/[^\s/]+)/)
   return m ? m[1].replace(/\/+$/, '') : null
@@ -127,8 +90,7 @@ async function main(): Promise<void> {
   if (!fs.existsSync(path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe'))) {
     fail('electron 二进制缺失', 'node_modules 装得不全', '在项目根执行：npm install')
   }
-  // 主进程产物每次重建：Electron 跑的是 bundle，改了 main.ts 不重建就还是旧壳。
-  // （esbuild 一秒内跑完；这一步不做类型检查 —— 类型门禁在 npm run gate）
+  // 主进程产物每次重建：Electron 跑的是 bundle，改了 main.ts 不重建就还是旧壳；（esbuild 一秒内跑完；这一步不做类型检查 —— 类型门禁在 npm run gate）
   runNodeScript(BUILD_ELECTRON, '主进程产物构建')
   if (!fs.existsSync(LAUNCH_CJS)) {
     fail('启动器产物缺失', path.relative(ROOT, LAUNCH_CJS), '上面那步应该已经构建过')
@@ -188,8 +150,7 @@ async function main(): Promise<void> {
     const child = spawn(process.execPath, [LAUNCH_CJS], {
       cwd: ROOT,
       stdio: 'inherit',
-      // 本仓的 launch.cjs 没有 --dev 开关（那是 aziya 壳那侧的启动器）⇒ 开发档直接由 env 认：
-      // OPENAZIYA_DEV=1 → main.ts 的 IS_DEV；AZIYA_DEV_WEB_ORIGIN = vite 真正绑定的地址。
+      // 本仓的 launch.cjs 没有 --dev 开关（那是 aziya 壳那侧的启动器）⇒ 开发档直接由 env 认：OPENAZIYA_DEV=1 → main.ts 的 IS_DEV；AZIYA_DEV_WEB_ORIGIN = vite 真正绑定的地址
       env: { ...process.env, OPENAZIYA_DEV: '1', AZIYA_DEV_WEB_ORIGIN: origin },
     })
     launcherPid = child.pid ?? 0
@@ -237,7 +198,6 @@ async function main(): Promise<void> {
   }, 60000).unref?.()
 }
 
-// ⚠ 只在**被直接执行**时才跑（单测 import 本文件只取纯函数）。
-// 判据与 src/scripts/test-inventory.ts 那一条同款：看 argv[1] 是不是本文件。
+// ⚠ 只在**被直接执行**时才跑（单测 import 本文件只取纯函数）；判据与 src/scripts/test-inventory.ts 那一条同款：看 argv[1] 是不是本文件
 const invoked = (process.argv[1] ?? '').replace(/\\/g, '/')
 if (invoked.endsWith('dev-shell.ts')) void main()

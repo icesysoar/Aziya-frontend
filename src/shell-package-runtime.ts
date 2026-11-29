@@ -1,6 +1,8 @@
 import { defineComponent, h, type Component, type VNodeChild } from 'vue'
 import { registerNodeCapability, type BoardCapability } from './node-capability.ts'
 import { registerUsageRenderer } from './core-capability-renderers.ts'
+// 临时控件（第三方版本）：官方控件目录不够用时，包自行登记临时样式，仅供暂时使用；攒够后官方审核升级进 UI_TYPES（机制与升级通道见 node-widget-temp.ts / 契约 §8.4）
+import { registerTempWidget, unregisterTempWidgetsByPkg } from './node-widget-temp.ts'
 import { checkShellPackageManifest, type ShellPackageManifest } from './shell-package-manifest.ts'
 export type { ShellPackageManifest } from './shell-package-manifest.ts'
 
@@ -26,6 +28,8 @@ export interface ShellPackageContext {
   log: Pick<Console, 'info' | 'warn' | 'error'>
   assetUrl: (relativePath: string) => string
   registerNode: (definition: ShellNodeDefinition) => void
+  /* 临时控件登记（第三方版本，2026-11-29 用户令）：官方控件目录（11 型）不够用时；包自带控件临时注册 —— word 必须带本包前缀 `<manifest.id>.<名字>`（防撞名）；包卸载自动注销。widget 声明里 `type: '<word>'` 即用。仅供暂时使用：攒够后由壳方审核，值得的并入官方 UI_TYPES（下一版叠加）；组件契约：props 收 modelValue，emit update:modelValue（与官方控件同一条值链） */
+  registerWidget: (word: string, component: Component, meta?: { title?: string }) => void
 }
 
 export interface ShellPackageModule {
@@ -115,6 +119,11 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       if (board) localDisposers.push(registerUsageRenderer(capability.usage!.block, board))
       localTypes.add(definition.type)
       registeredTypes.add(definition.type)
+    },
+    registerWidget(word, component, meta) {
+      // 前缀闸在 registerTempWidget 里（word 必须 = `<manifest.id>.<名字>`）；注销函数挂进 localDisposers —— 包被卸载（或装载中途报错回滚）时临时件一起走
+      const dispose = registerTempWidget(word, manifest!.id, component, meta)
+      localDisposers.push(dispose)
     },
   }
 

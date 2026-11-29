@@ -1,42 +1,18 @@
-/* ============================================================================
-   houdini-node-skin.css — 展开态节点的 Houdini「板」形制
-   依据不是印象，是本仓已落地的三份 Houdini 原文（出处与搬法见 `src/lib/node-tile.ts` 头注）：
-   rect.json（轮廓/图标区/端口锚点）· sop.json（旗标语义）· NodeGraphDark.inc（旗标配色）。
-   展开态取同一套语言里**能用在「高卡片」上**的四条：面被类型色染过、板缘比板面亮、
-   无投影（扁平）、单一表面（名字与内容靠字重与内距分层，不靠分割线）。
-
-   为什么单独一个文件：收起态瓦片（`--an-tile-*` 一族）在 `alpha-node-layout-fix.css`
-   883–1160 段有协作者在途改造，那份文件另有两条门禁（R12 端口呈现数学、R12c 控件皮肤
-   不许回流）。同文件并行改会互相冲掉；两族形制落两份文件，各自可回滚。
-   ⚠ 不覆盖：收起态瓦片 / 子图边界块 / 应用态紧凑条 —— 各有自己的形状真相源。
-   ============================================================================ */
+/* houdini-node-skin.css — 展开态节点的 Houdini「板」形制；依据不是印象，是本仓已落地的三份 Houdini 原文（出处与搬法见 `src/lib/node-tile.ts` 头注）：rect.json（轮廓/图标区/端口锚点）· sop.json（旗标语义）· NodeGraphDark.inc（旗标配色）；展开态取同一套语言里**能用在「高卡片」上**的四条：面被类型色染过、板缘比板面亮、；无投影（扁平）、单一表面（名字与内容靠字重与内距分层，不靠分割线）；为什么单独一个文件：收起态瓦片（`--an-tile-*` 一族）在 `alpha-node-layout-fix.css`；883–1160 段有协作者在途改造，那份文件另有两条门禁（R12 端口呈现数学、R12c 控件皮肤；不许回流）。同文件并行改会互相冲掉；两族形制落两份文件，各自可回滚；⚠ 不覆盖：收起态瓦片 / 子图边界块 / 应用态紧凑条 —— 各有自己的形状真相源 */
 
 .node-editor-shell {
-  /* ⚠ --an-node-tint 已随 v25 删除（用户裁定「不应该没选颜色就有颜色」）：
-     板体不再被类型色按比例染底 —— 唯一染色源是 --node-bg（双层菜单第二排）。
-     谁想给板体加「类型色淡染」先回来读这条注释，别把令牌加回来绕开裁定。 */
+  /* ⚠ --an-node-tint 已随 v25 删除（用户裁定「不应该没选颜色就有颜色」）：板体不再被类型色按比例染底 —— 唯一染色源是 --node-bg（双层菜单第二排）；谁想给板体加「类型色淡染」先回来读这条注释，别把令牌加回来绕开裁定 */
   /* 投影：Houdini 的板靠亮描边立起来，不靠落地阴影。留 1px 只是让板在浅底上不飘。 */
   --an-node-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
-  /* 选中描边色 —— v29.4（2026-10-30 用户裁定「按照我们的配色来，不要黄色了，
-     边框也不要透明」）：不再走 Houdini `PaletteSelected: YELLOW`，直接读主色令牌
-     （#2d9089 实心，与端口高光/运行态同一个色源）；本令牌只此一处定义：
-     收起瓦片 / 展开板 / 编排卡三条选中规则都读它，否则又回到
-     「同一件事两处说法、改一处漏一处」。 */
-  --an-node-ring-selected: var(--an-primary);
+  /* 选中描边色 —— 2026-11-29 **用户第二次翻案**，以这句为准：「我说的绿色是我们自己 logo 的主题色，结果你给我弄出一个青色出来」；⇒ 他上一轮说「浅蓝色」并不是要 Houdini 那枚 #BFDBFF，而是嫌当时的青绿不像自家 logo；我按字面换成 #7FA7E6（浅蓝）才是错的那一步 —— 那是「青色」，不是他要的绿；取值：`src/public/logo.svg` 的 `.cls-4` = **#249C92**（logo 底那块绿，app 主色 #2d9089 同族）；令牌只给「环轨道」用（alpha-node-layout-fix.css 的 --an-node-flag-ring 那一段）；不再参与 border/box-shadow 双描 —— 一枚令牌 + 一条轨道 = 选中与旗标永不同时出两圈 */
+  --an-node-ring-selected: #249c92;
 }
 :root[data-theme='light'] .node-editor-shell,
 .light-theme .node-editor-shell {
   --an-node-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-/* ── ① 板体：默认素板，只听「节点颜色」（第二排）的指挥 ──────────────
-   v25 用户裁定「不应该没选颜色就有颜色」：旧版 background 吃 --node-color
-   （= 图标/类型色，第一排的值）—— 动图标色节点跟着变、没选节点色也有类型色打底。
-   归一：板体只消费 --node-bg（data.bgColor，双层菜单第二排落点），没给过 = 素板
-   --an-card。选择器排除三种「不归这里管」的形态：
-     --compact / --collapsed = 收起态瓦片（--an-tile-* 一族）
-     --subgraph-io          = 子图边界块（裸端口列，「没有形状」就是它的形状）
-   不用半透明叠层（红线）：纯色替换。 */
+/* ── ① 板体：默认素板，只听「节点颜色」（第二排）的指挥 ──────────────；v25 用户裁定「不应该没选颜色就有颜色」：旧版 background 吃 --node-color；（= 图标/类型色，第一排的值）—— 动图标色节点跟着变、没选节点色也有类型色打底；归一：板体只消费 --node-bg（data.bgColor，双层菜单第二排落点），没给过 = 素板；--an-card。选择器排除三种「不归这里管」的形态：--compact / --collapsed = 收起态瓦片（--an-tile-* 一族）；--subgraph-io          = 子图边界块（裸端口列，「没有形状」就是它的形状）；不用半透明叠层（红线）：纯色替换 */
 .node-editor-shell
   .alpha-node--data:not(.alpha-node--compact):not(.alpha-node--collapsed):not(.alpha-node--subgraph-io) {
   background: var(--node-bg, var(--an-card)) !important;
@@ -52,10 +28,7 @@
   background: transparent;
 }
 
-/* ── ② 单一表面：标题条不再是「一条带底的条」 ─────────────────────────
-   Houdini 的板里名字与参数在同一张面上，没有分割线。我们此前标题条与卡面
-   同色（--an-node-header-bg: var(--an-card)）却仍挂着一条 inset 底线 ——
-   那条线是「两个面」的化石。底色与线一起去掉，分层交给字重与内距。 */
+/* ── ② 单一表面：标题条不再是「一条带底的条」 ─────────────────────────；Houdini 的板里名字与参数在同一张面上，没有分割线。我们此前标题条与卡面；同色（--an-node-header-bg: var(--an-card)）却仍挂着一条 inset 底线 ——；那条线是「两个面」的化石。底色与线一起去掉，分层交给字重与内距 */
 .node-editor-shell .alpha-node__title {
   background: transparent !important;
   box-shadow: none !important;
@@ -66,11 +39,7 @@
   border-bottom: 0;
 }
 
-/* ── ③ 编排卡题名顺序：图标最左、名字中段、操作件右端 ────────────────
-   Houdini 的板是「先看见这是谁（图标 + 名），再看能对它做什么」。
-   我们此前的 DOM 顺序是 帮助 / 折叠 / 图标 / 名 / 形态切换 —— 身份被两枚
-   操作件推到中间。DOM 不动（node-registry 与协作者在途），用 order 重排：
-   视觉顺序与 DOM 顺序不一致，只在「身份 vs 操作」这种纯版式分组里成立。 */
+/* ── ③ 编排卡题名顺序：图标最左、名字中段、操作件右端 ────────────────；Houdini 的板是「先看见这是谁（图标 + 名），再看能对它做什么」；我们此前的 DOM 顺序是 帮助 / 折叠 / 图标 / 名 / 形态切换 —— 身份被两枚；操作件推到中间。DOM 不动（node-registry 与协作者在途），用 order 重排：视觉顺序与 DOM 顺序不一致，只在「身份 vs 操作」这种纯版式分组里成立 */
 .node-editor-shell .alpha-node__title > .alpha-node__type-icon { order: 1; }
 .node-editor-shell .alpha-node__title > .alpha-node__title-text {
   order: 2;
@@ -81,28 +50,13 @@
 .node-editor-shell .alpha-node__title > .alpha-node__chevron { order: 4; }
 /* （alpha-node__form-toggle 已随 2026-10-30 恒瓦片裁定退役 —— 形态切换钮不再存在） */
 
-/* ── ④ 内距收紧 ───────────────────────────────────────────────────────
-   Houdini 的板内留白极窄，参数行贴着板缘走。原来 10/12/14/14 + gap 6
-   是按「卡片」定的；改成板之后同一份内容会显得空。 */
+/* ── ④ 内距收紧 ───────────────────────────────────────────────────────；Houdini 的板内留白极窄，参数行贴着板缘走。原来 10/12/14/14 + gap 6；是按「卡片」定的；改成板之后同一份内容会显得空 */
 .node-editor-shell .alpha-node__body {
   padding: 8px 10px 10px 10px !important;
   gap: 5px !important;
 }
 
-/* ── ⑤ 选中：描边说话，不靠投影 ───────────────────────────────────────
-   原规则是 1px 硬边 + 投影，且**三态各写一份**（收起瓦片用 --an-primary、展开板用
-   --an-primary、编排卡用 --an-primary）。曾按 Houdini `PaletteSelected: YELLOW` 收成
-   暖黄一枚令牌；v29.4 用户裁定改回「我们的配色」—— 令牌值换成 var(--an-primary)
-   （#2d9089 实心），三条规则与「只此一枚令牌」的结构不动：
-   同一颗节点收起/展开长得一样，才是「一个形态」。 */
-.node-editor-shell .alpha-node--data.alpha-node--selected,
-.node-editor-shell .alpha-node--compact.alpha-node--selected,
-.node-editor-shell .alpha-node--collapsed.alpha-node--selected {
-  border-color: var(--an-node-ring-selected) !important;
-  box-shadow:
-    0 0 0 1px var(--an-node-ring-selected),
-    var(--an-node-shadow) !important;
-}
+/* ── ⑤ 选中：只借「环」说话，板体一笔不动 ─────────────────────────────；2026-11-29 用户实拍（三重框）：选中曾同时改 border-color + 加 `box-shadow 0 0 0 1px`；再叠上旗标环（outline 2px）⇒ 一颗节点上出现青边 + 青环 + 粉环三层，Houdini 一辈子；不会这样。现在选中只把颜色交给唯一那条环轨道（看 alpha-node-layout-fix.css 的；`--an-node-flag-ring` 段：`.alpha-node--selected` ⇒ `--an-node-ring-selected`）；这里**刻意什么都不写**，避免又长回第二层框 */
 
 /* ── ⑥ 悬停：板缘提到高光档 ───────────────────────────────────────────
    用 --an-port-rim（本仓「外圈高光」那颗令牌），不另编一个亮度值。 */

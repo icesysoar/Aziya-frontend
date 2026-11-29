@@ -61,7 +61,7 @@ npm run dist:linux     # AppImage / deb
 npm run dist:parity    # Verify install output consistency
 ```
 
-`npm run dist:prep` runs the full preparation chain: frontend build, external-dependency check, Electron build, backend bundle, Node runtime staging, and LLM runtime staging. Release output lands in `dist-pkg/` / `dist-out/`.
+`npm run dist:prep` runs the full preparation chain: frontend build, external-dependency check, Electron build, backend bundle, Node runtime staging, and LLM runtime staging. Release output lands in `out/` (single fixed folder — a new build overwrites the previous one; never create versioned output dirs).
 
 ## Docker Web Shell
 

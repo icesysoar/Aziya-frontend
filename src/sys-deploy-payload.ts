@@ -1,29 +1,23 @@
-/**
- * sys-deploy-payload.ts — 把 v2 节点包与工作流投放进「已安装」的 Aziya
- * ===========================================================================
- * 装机后两个落点不同目录（见 CLAUDE.md §3）：
- *   - 节点包：<安装目录>/node-packages/<id>/   （exe 旁，launcher 启动时已 mkdir + W_OK）
- *   - 工作流：<数据根>/workflows/<page>.json    （默认 ~/.aziya/data，不是安装目录）
- *
- * 用法（一行）：
- *   npm run deploy -- --pkg=<v2包目录> [--workflow=<json>] --apply
- *
- * 等价于直接调用脚本：
- *   node src/sys-deploy-payload.ts --pkg=<dir> \
- *        [--exe-dir=<dir>] [--workflow=<file.json>] [--data-root=<dir>] [--apply] [--force]
- *
- * --exe-dir 缺省 = 本平台默认安装目录（Windows 用户级 AppData\Local\Programs\Aziya；
- * macOS / Linux 按 electron-builder 默认位置推导）；非标准安装位置才需要显式给。
- * 默认 dry-run：只校验和打印计划，不写盘。--apply 才真正复制。
- * 同名目标默认拒绝覆盖；--force 才允许覆盖（用于升级已装包）。
- */
+/* sys-deploy-payload.ts — 把 v2 节点包与工作流投放进「已安装」的 Aziya；装机后两个落点不同目录（见 CLAUDE.md §3）：- 节点包：<安装目录>/node-packages/<id>/   （exe 旁，launcher 启动时已 mkdir + W_OK）；- 工作流：<数据根>/workflows/<page>.json    （默认 ~/.aziya/data，不是安装目录）；用法（一行）：npm run deploy -- --pkg=<v2包目录> [--workflow=<json>] --apply；等价于直接调用脚本：node src/sys-deploy-payload.ts --pkg=<dir> \；[--exe-dir=<dir>] [--workflow=<file.json>] [--data-root=<dir>] [--apply] [--force]；--exe-dir 缺省 = 本平台默认安装目录（Windows 用户级 AppData\Local\Programs\Aziya；macOS / Linux 按 electron-builder 默认位置推导）；非标准安装位置才需要显式给；默认 dry-run：只校验和打印计划，不写盘。--apply 才真正复制；同名目标默认拒绝覆盖；--force 才允许覆盖（用于升级已装包） */
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { fileURLToPath } from 'node:url'
+import { checkPackageContract, PACKAGE_CONTRACT_FILE } from './shell-package-contract.ts'
 
-const MAX_PACKAGE_BYTES = 50 * 1024 * 1024
-const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const PAGE_RE = /^[A-Za-z0-9_-]{1,64}$/
+/** 规则本体在仓库里那一份（deploy 用它给缺 R7 副本的包补上） */
+const RULE_SOURCE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'node-packages', PACKAGE_CONTRACT_FILE)
+
+/** R7：包必须自带规则副本。缺了就补 —— 让写包的人少踩一次坑，而不是被闸拦一次。 */
+function ensureRuleCopy(dir: string, apply: boolean): 'present' | 'would-add' | 'added' | 'no-source' {
+  const target = path.join(dir, PACKAGE_CONTRACT_FILE)
+  if (fs.existsSync(target)) return 'present'
+  if (!fs.existsSync(RULE_SOURCE)) return 'no-source'
+  if (!apply) return 'would-add'
+  fs.copyFileSync(RULE_SOURCE, target)
+  return 'added'
+}
 
 interface Args {
   exeDir: string
@@ -65,29 +59,15 @@ function parseArgs(argv: string[]): Args {
   }
 }
 
-function dirBytes(dir: string): number {
-  let total = 0
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) total += dirBytes(full)
-    else if (entry.isFile()) total += fs.statSync(full).size
-  }
-  return total
-}
-
-function validatePackage(src: string): { id: string; types: string[]; bytes: number } {
+function validatePackage(src: string, opts: { expectRuleCopyAuto?: boolean } = {}): { id: string; types: string[]; bytes: number; workflows: number } {
   if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) throw new Error(`包目录不存在：${src}`)
-  const manifestPath = path.join(src, 'package.json')
-  if (!fs.existsSync(manifestPath)) throw new Error(`缺少 package.json：${src}`)
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as Record<string, any>
-  if (manifest.specVersion !== 2) throw new Error(`specVersion 必须为 2（实得 ${String(manifest.specVersion)}）`)
-  if (typeof manifest.id !== 'string' || !ID_RE.test(manifest.id)) throw new Error(`id 非法：${String(manifest.id)}`)
-  if (path.basename(src) !== manifest.id) throw new Error(`目录名 ${path.basename(src)} 与 manifest.id ${manifest.id} 不一致`)
-  if (!Array.isArray(manifest.types) || manifest.types.length === 0) throw new Error('types 必须是非空数组')
-  if (!fs.existsSync(path.join(src, 'index.mjs'))) throw new Error('缺少入口 index.mjs')
-  const bytes = dirBytes(src)
-  if (bytes > MAX_PACKAGE_BYTES) throw new Error(`包体积 ${bytes} 超过 50MB 上限`)
-  return { id: manifest.id, types: manifest.types as string[], bytes }
+  if (!fs.existsSync(path.join(src, 'package.json'))) throw new Error(`缺少 package.json：${src}`)
+  // 契约判定只有一份实现（与运行时闸、check:package 同源）：投放这一步就挡，别等装机器上才发现
+  const check = checkPackageContract(src, { expectRuleCopyAuto: opts.expectRuleCopyAuto })
+  if (!check.ok) throw new Error(`契约未通过（node-packages/PACKAGE-CONTRACT.md）：\n  ${check.errors.join('\n  ')}`)
+  for (const warning of check.warnings) console.warn(`  ⚠ ${warning}`)
+  const manifest = JSON.parse(fs.readFileSync(path.join(src, 'package.json'), 'utf8')) as Record<string, any>
+  return { id: String(manifest.id), types: manifest.types as string[], bytes: check.bytes, workflows: check.workflows.length }
 }
 
 function validateWorkflow(file: string): { page: string; nodes: number; edges: number } {
@@ -107,7 +87,11 @@ function main(): void {
   if (!fs.existsSync(args.exeDir)) {
     throw new Error(`安装目录不存在：${args.exeDir}（非标准安装位置请显式给 --exe-dir=<dir>）`)
   }
-  const pkg = validatePackage(args.pkg)
+  const rule = ensureRuleCopy(args.pkg, args.apply)
+  if (rule === 'added') console.log(`R7 已补规则副本：${args.pkg}\\${PACKAGE_CONTRACT_FILE}`)
+  else if (rule === 'would-add') console.log(`R7 包内缺 ${PACKAGE_CONTRACT_FILE}，--apply 时会自动补一份`)
+  else if (rule === 'no-source') console.warn(`⚠ 仓库里找不到 ${PACKAGE_CONTRACT_FILE}，无法自动补 R7 副本`)
+  const pkg = validatePackage(args.pkg, { expectRuleCopyAuto: true })
   const pkgDest = path.join(args.exeDir, 'node-packages', pkg.id)
   const wf = args.workflow ? validateWorkflow(args.workflow) : undefined
   const wfDest = wf ? path.join(args.dataRoot, 'workflows', `${wf.page}.json`) : undefined
@@ -115,8 +99,10 @@ function main(): void {
   console.log('=== 投放计划 ===')
   console.log(`节点包  ${args.pkg}`)
   console.log(`     → ${pkgDest}  (${pkg.types.length} 型, ${(pkg.bytes / 1024).toFixed(1)} KB)`)
+  // 预设工作流随包走：壳启动时物化到工作流目录（PACKAGE-CONTRACT.md R1）；--workflow 只用于「额外再放一张图」，不是包内预设工作流的必经之路
+  if (pkg.workflows) console.log(`预设工作流 ${pkg.workflows} 张（包内 workflows/，重启后由壳物化到工作流目录）`)
   if (wf && wfDest) {
-    console.log(`工作流  ${args.workflow}`)
+    console.log(`附带工作流  ${args.workflow}`)
     console.log(`     → ${wfDest}  (${wf.nodes} 节点, ${wf.edges} 边)`)
   }
   console.log(`模式    ${args.apply ? 'APPLY（写盘）' : 'DRY-RUN（不写盘）'}${args.force ? ' + FORCE（可覆盖）' : ''}`)

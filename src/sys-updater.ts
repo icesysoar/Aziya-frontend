@@ -1,7 +1,4 @@
-// 双轨更新：装机态（NSIS 安装包）走 electron-updater + GitHub Release；源码态（git clone）走主线 ff-only 快进。
-// 分流尺 = app.isPackaged：装机后没有 .git，git 分支会直接判 not-git；源码运行读不到 app-update.yml，
-// electron-updater 会报 feed 缺失。两条路互斥，各自只服务自己的部署形态。
-// 诚实边界（不假装成功）：离线 / GitHub 限流 / 工作区脏（源码态）/ 无 Release asset（装机态）。
+// 双轨更新：装机态（NSIS 安装包）走 electron-updater + GitHub Release；源码态（git clone）走主线 ff-only 快进；分流尺 = app.isPackaged：装机后没有 .git，git 分支会直接判 not-git；源码运行读不到 app-update.yml；electron-updater 会报 feed 缺失。两条路互斥，各自只服务自己的部署形态；诚实边界（不假装成功）：离线 / GitHub 限流 / 工作区脏（源码态）/ 无 Release asset（装机态）
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { app } from 'electron'
@@ -28,12 +25,19 @@ type AutoUpdaterLike = {
 let _autoUpdater: AutoUpdaterLike | null = null
 async function getAutoUpdater(): Promise<AutoUpdaterLike> {
   if (_autoUpdater) return _autoUpdater
-  const mod = await import('electron-updater') as unknown as { autoUpdater: AutoUpdaterLike }
+  // electron-updater 6.x 的 autoUpdater 是 `Object.defineProperty(exports, 'autoUpdater', {get})`；动态 getter：Node 的 CJS 命名导出静态分析（cjs-module-lexer）抓不到它，所以；`import('electron-updater')` 的 namespace 上 autoUpdater 是 undefined（实测 namespace keys；只有 AppImageUpdater/NsisUpdater/default/module.exports…），真身在 default.autoUpdater；只取 mod.autoUpdater 会在装机态报 `Cannot read properties of undefined (reading 'setFeedURL')`；兼容三种形态：命名导出 / default 上的实例 / module.exports 上的实例
+  const mod = await import('electron-updater') as unknown as {
+    autoUpdater?: AutoUpdaterLike
+    default?: { autoUpdater?: AutoUpdaterLike }
+    'module.exports'?: { autoUpdater?: AutoUpdaterLike }
+  }
+  const updater = mod.autoUpdater ?? mod.default?.autoUpdater ?? mod['module.exports']?.autoUpdater
+  if (!updater) throw new Error('electron-updater 模块已加载但找不到 autoUpdater 实例（导出结构不兼容）')
   // 显式喂 GitHub feed：不依赖打包时生成的 app-update.yml（那文件在 --dir 阶段不产出）。
-  mod.autoUpdater.setFeedURL({ provider: 'github', owner: 'icesysoar', repo: 'Aziya-frontend' })
+  updater.setFeedURL({ provider: 'github', owner: 'icesysoar', repo: 'Aziya-frontend' })
   // 升级包落盘后不自动装（由用户点「更新并重启」显式触发 quitAndInstall）。
-  mod.autoUpdater.autoInstallOnAppQuit = false
-  _autoUpdater = mod.autoUpdater
+  updater.autoInstallOnAppQuit = false
+  _autoUpdater = updater
   return _autoUpdater
 }
 
@@ -95,9 +99,7 @@ async function dirty(): Promise<boolean> {
   }
 }
 
-// 远端主线提交数：GitHub API /commits?per_page=1 响应头 Link 的 rel=last 页码即总数
-// （公共仓库免鉴权，每小时 60 次上限，对手动点击足够）。API 不可用（离线/限流）时
-// 回落 git ls-remote 比 SHA —— 拿不到计数，但「有没有新提交」依然可判。
+// 远端主线提交数：GitHub API /commits?per_page=1 响应头 Link 的 rel=last 页码即总数；（公共仓库免鉴权，每小时 60 次上限，对手动点击足够）。API 不可用（离线/限流）时；回落 git ls-remote 比 SHA —— 拿不到计数，但「有没有新提交」依然可判
 async function remoteInfo(): Promise<{ commits: number | null; sha: string }> {
   try {
     const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/commits?per_page=1`, {
@@ -173,8 +175,7 @@ async function checkSourceUpdate(): Promise<UpdaterResult> {
   const available = remote.commits != null && local != null
     ? remote.commits > local
     : !!remote.sha && !!head && remote.sha !== head
-  // 本地领先 = 有未推送提交。此时 available 自然是 false，但「没有新版本」与「我们比主线新」
-  // 是两件不同的事，界面要能说得出后者（不然它会显示「已是最新版本（与主线一致）」= 假话）。
+  // 本地领先 = 有未推送提交。此时 available 自然是 false，但「没有新版本」与「我们比主线新」；是两件不同的事，界面要能说得出后者（不然它会显示「已是最新版本（与主线一致）」= 假话）
   const localAhead = remote.commits != null && local != null && local > remote.commits
   return {
     ok: true,
@@ -187,9 +188,7 @@ async function checkSourceUpdate(): Promise<UpdaterResult> {
   }
 }
 
-/** 开机横幅判据（纯函数，主进程与渲染层共用一把尺）：
- *  只在「确有新内容可快进」时提示；非 git / 离线 / 本地领先 / 与主线一致都**不出声** ——
- *  量不到就说量不到，不许把"没查到"演成"没更新"，也不许每天追着一台永远领先的开发机 nag。 */
+/* 开机横幅判据（纯函数，主进程与渲染层共用一把尺）：只在「确有新内容可快进」时提示；非 git / 离线 / 本地领先 / 与主线一致都**不出声** ——；量不到就说量不到，不许把"没查到"演成"没更新"，也不许每天追着一台永远领先的开发机 nag */
 export type StartupNotice = {
   show: boolean
   ahead: number | null
@@ -275,8 +274,7 @@ async function applySourceUpdate(): Promise<UpdaterResult> {
     ok: true,
     available: false,
     localCommits: after,
-    // remoteCommits 故意留 null：ff-only 成功后没有再向远端核过一次计数，
-    // 拿 after 冒充「远端也是这个数」是编数据（诚实边界，§1.6）。
+    // remoteCommits 故意留 null：ff-only 成功后没有再向远端核过一次计数；拿 after 冒充「远端也是这个数」是编数据（诚实边界，§1.6）
     remoteCommits: null,
     remoteSha: null,
     updated: after != null && before != null && after > before,

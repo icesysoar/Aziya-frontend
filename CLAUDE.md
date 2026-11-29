@@ -1,12 +1,12 @@
 # CLAUDE.md — Aziya Shell 项目宪法
 
 > 本文件是项目级最高约束。与全局规则冲突时以本文件为准。
-> 最后更新：2026-11-28。事实来源：根目录 `package.json`、`node-packages/README.md`（v2）、`system-seed/node-packages/README.md`（v1）。
+> 最后更新：2026-11-29。事实来源：根目录 `package.json`、`node-packages/PACKAGE-CONTRACT.md`（contract-2，硬规则）、`node-packages/README.md`（v2 字段说明）、`node-packages/AGENTS.md`（给 Agent 的行动指令）。
 
 ## 0. 项目定位
 
 - **这是应用壳，不是业务应用。** `package.json` 自述 `Aziya Shell`：「业务能力由安装后 node-packages 目录提供」。
-- 发布包只装壳 + 规范：`dist-electron/electron-builder.yml` 的 `files`/`extraResources` 只带 `node-packages/README.md` 与 `aziya.package.schema.json`，不带任何业务包。
+- 发布包只装壳 + 规范：`dist-electron/electron-builder.yml` 的 `files`/`extraResources` 只带 `node-packages/PACKAGE-CONTRACT.md`、`README.md` 与 `aziya.package.schema.json`，不带任何业务包。
 - 装机态默认 `external`（`src/sys-packages-mode.ts:8-11`）；开发态默认 `bundled`（编译期包表），仅作排障口子。
 - 判断「改动是否越界」的唯一标准：**它是否让壳依赖了某个具体业务节点？** 是 → 拒绝。
 
@@ -16,6 +16,7 @@
 - Electron 窗口、托盘、设置、用户数据根、安装包构建。
 - 外置节点包扫描、装载、启用/禁用、卸载；节点画布、端口、控件、Board 渲染与执行引擎。
 - Agent / MCP 自动化接口（`shell_*` 工具）。
+- 代码禁止超过一行的的备注，如有多于一行的的需要停下手头工作，优先处理这些备注。
 
 ### 包负责
 - 节点定义、参数控件、端口、应用态 Board、业务逻辑、后端执行器、包内静态资源、版本与权限声明。
@@ -41,6 +42,16 @@
 | 状态 | 当前实装 **0 个** | 404 + 401 个文件已移出公开仓库（备份 `F:/临时/Aziya_v1_assets_backup_20261128`），本地保留仅供转换，禁止新增 |
 
 - 新节点一律 v2。v1 素材只减不增；迁移顺序：最小 v2 包 → 装载/注册/执行/卸载验收 → 逐块搬业务 → 删旧 `apply`/`executor.ts`/`host-map`。
+- **v2 包必须满足 `node-packages/PACKAGE-CONTRACT.md` 的七条硬规则（contract-2）**，缺一条就不装载：
+  ① 必带预设工作流（`workflows/*.json`，图里节点全部来自本包 types）；
+  ② 依赖/引擎/代码全在包目录内（禁裸包名、绝对路径、远程导入）；
+  ③ 绑定设置走壳开放接口（`ctx.*` / `context.store`），落点 `<隐私根>/package-data/<id>/`；
+  ④ 删包即净（节点、工作流、私有数据一起消失）；
+  ⑤ 内容只在本包目录；
+  ⑥ 唯一例外是壳生成的登记表 `node-packages/registry.json`（登记动作写在包内 `package.json`）；
+  ⑦ 包内必须自带 `PACKAGE-CONTRACT.md` 副本且版本不落后（规则随包走，包被拷走也能自解释）。
+- **规则本体必须出现在安装目录**（不只是源码树）：`extraFiles` 把 4 份规范 + `_template/` 摆到 `$INSTDIR\node-packages\`；启动时 `src/sys-package-docs.ts` 再从 `resources\node-packages\` 同步一次（升级 `RMDir /r`、用户手删都能自愈）。
+- 判定实现只有一份：`src/shell-package-contract.ts`，三处调用者（扫描接口 / 后端执行器装载 / `check:package`）共用，文档与代码同版本（`contract-N`）。
 - v2 目录名必须等于 `manifest.id`；`manifest.types` 是节点类型的唯一声明；`register(ctx)` 实际注册的类型必须与之一致（`src/shell-package-runtime.ts:88-133`）。
 - 类型名、端口名、输出键发布后不得静默改名；改名必须升主版本并提供迁移说明。
 
@@ -53,11 +64,13 @@
 
 ### 装机后投放（应用态）
 
-- **节点包根** = `<安装目录>/node-packages/<id>/`（exe 旁）。launcher 启动时 `mkdir` + `W_OK` 检查（`sys-electron-main.ts:569-577`）；只装载 `specVersion=2`，旧包忽略。`<安装目录>/resources/node-packages/` 只有 README + schema，是只读规范，不是包根。
+- **节点包根** = `<安装目录>/node-packages/<id>/`（exe 旁）。launcher 启动时 `mkdir` + `W_OK` 检查（`sys-electron-main.ts:569-577`）；只装载 `specVersion=2`，旧包忽略。同目录下 `PACKAGE-CONTRACT.md` / `README.md` / `AGENTS.md` / `aziya.package.schema.json` / `_template/` 是规范与骨架、`registry.json` 是登记表（都不是包；`.` / `_` 开头的目录不扫描）。`<安装目录>/resources/node-packages/` 是同一批规范的只读副本，同时充当启动播种的源头。
 - **工作流根** = 默认 `C:\Users\<名>\.aziya\data\workflows\<page>.json`（`core-workspace-roots.ts:18-23`）；装机态可用 `AZIYA_DATA_ROOT` + `AZIYA_PRIVATE_ROOT` 覆盖（两个必须同时给，否则半隔离）。**禁止把工作流写进安装目录** —— 那是用户数据，不在程序区。
+- **包内预设工作流由壳物化**：`src/sys-node-package-bootstrap.ts` 在每次后端启动时扫描 → 校验 → 把 `workflows/*.json` 铺到工作流根（只补不覆盖，用户改过的以用户为准），并重建 `registry.json`；包删掉后它种下的图与 `package-data/<id>/` 一起清。
 - 生效方式：包放入目录后重启应用或点节点包面板 ⟳；工作流走 `POST /api/workflows/import`（归一 + 同名不覆盖）或落盘后重新打开。
 - 顺序铁律：先包装载成功 → `shell_node_catalog` 能查到 type → 再导入引用该 type 的工作流，否则节点被隐形表滤掉。
 - 投放工具：`node src/sys-deploy-payload.ts --exe-dir=<安装目录> --pkg=<v2包目录> [--workflow=<json>] [--data-root=<dir>] [--apply] [--force]`。默认 dry-run、同名不覆盖；`--force` 才覆盖。
+- **前端热替换（免重装）**：`npm run patch:install [-- --dir=<安装目录>] [--keep=3]` = `npm run build` + 解开 `<安装目录>/resources/app.asar` → 换其 `dist/` → 重打覆盖（原件备份成 `app.asar.bak-<时间戳>`，只留最近 N 份）。只动渲染层，不碰 `dist-electron/`、`package.json`、`node-packages/`。Electron 对 asar 按需读，**替换后必须完全退出（含托盘）再开**；应用更新/重装会覆盖掉这份热补丁。
 
 ## 4. 开发规则（AI 必读）
 
@@ -68,17 +81,47 @@
 5. **文档只存数据。** 工作流文档存 type 名 + widget 值 + 边 + 布局，不存实现代码；禁用/卸载只隐形、不删数据。
 6. **端口/控件白名单。** 新端口类型必须先确认壳已注册；`check:package` 按 `validPorts()` 判红。
 7. **求值期零副作用。** `index.mjs`/`server.mjs` 顶层不得启动定时器、联网、写文件或弹 UI。
-8. **权限只公示。** `permissions` 当前不代表 OS 沙箱隔离；v2 包是用户主动安装的可信代码。
+8. **权限登记即开放。** `permissions` 不只是公示：未登记 `network.fetch` 时 `context.fetchJson` 直接抛错；包私有持久化只在 `context.store`（落 `package-data/<id>/`）。没有 OS 级沙箱，v2 包仍是用户主动安装的可信代码。
+9. **契约是硬闸。** 写包前读 `node-packages/PACKAGE-CONTRACT.md`；`npm run check:package` 判红就是不能交付，禁止绕过闸改包。装机器上不合规的包**不装载**（节点、预设工作流、后端执行器全不出现），不是警告后照跑。
+
+## 4.1 端口段（2026-11-29 用户裁定：dev 端口改 33366）
+
+| 端口 | 归属 | 说明 |
+|---|---|---|
+| **33366** | **本仓 vite dev**（`npm run dev`） | `vite.config.ts` 的 `server.port`，`strictPort: true`；`src/dev-url.ts` 缺省同号 |
+| **8201** | 本壳后端 aziya-shell | `sys-server.ts` / `sys-backend-config.ts` 缺省；vite `proxy` 的 `/api`、`/ws` 目标 |
+| 8095 | 主入口 router | 托管 dist，反代到内部 mock |
+| 8100 / 8101 | ❌ **不是我们的** | `D:\NInfer`（openaziya）的 vite / mock。dev 曾钉在 8100，浏览器那个页面其实是别人的项目 |
+
+**判身份不看端口号，看 `/api/health` 的 `app`**：`aziya-shell` = 本壳，`openaziya-mock` = 母项目。
+**禁止**再把任何前端/后端地址指回 8100/8101，也禁止在别处另抄一份缺省端口（唯一真源 `server.port` + `DEV_WEB_ORIGIN`）。
+验证 UI 前先确认 `http://127.0.0.1:33366/api/health` 回的是 `aziya-shell`；起 dev 前需有本壳后端在跑（`npm run mock` 或已装壳）。
+
+
 
 ## 5. 门禁（改动后按序跑）
 
 | 命令 | 用途 |
 |---|---|
-| `npm run check:package -- <pkg>` | 单包 schema/副作用/体积/端口/types 一致性；必须输出 `PACKAGE=OK` |
+| `npm run check:package -- <pkg>` | 契约（R1–R7）+ schema + 副作用 + 端口 + types 一致性；必须输出 `PACKAGE=OK ... workflows=N 张` |
 | `npm run diff:node` | 与旧树定义对账（drift/orphan 非零退出） |
 | `npm run typecheck` | 全量类型检查 |
 | `npm test` | 单测 |
 | `npm run dist:parity` | 装机产物一致性 |
+| `npm run dist:guard` | 成品目录唯一性校验 + **自动清理**：`directories.output` 必须是 `out`；删仓根 `dist-*` 旧产物、ad-hoc `builder-*.yml`、`out/` 里非当前版本的安装包 |
+
+**成品目录固定为仓根 `out/`**：新版直接覆盖旧版，仓根永远只有一个成品目录、一份 `electron-builder.yml`。
+**禁止**为发版复制 `builder-v0XX.yml` 改 `output` 绕开 EBUSY（那是 `dist-v010/v011/v012` 越堆越多的成因）。
+**清理全自动**，不需要人再敲命令（2026-11-29 用户裁定）：`dist:dir` / `dist:win` 开头与结尾各跑一次
+`sys-dist-guard`（sweep），删旧产物目录、旧版本安装包、ad-hoc 配置；`sys-dist-clean` 与 guard 共用
+`src/sys-dist-locks.ts`：占用者是**本仓内**进程（`out/win-unpacked/Aziya.exe` 等）→ 自动 `taskkill /T /F`
+后重删，占用者是**仓外**进程（装机版 Aziya、编辑器索引、杀毒）→ 不动，点名报出来。旧包淘汰靠 git 历史，不靠本地留档。
+
+**应用态默认摆放（2026-11-29 用户裁定：不许全堆中栏）**：
+- 栏归属唯一实现 `src/core-zone-balance.ts`：记录 → 能力包声明 `usage.layout.zone` → 画布外侧边缘 → 其余进候选池，按 `(y, x, id)` 稳定排序逐个补「当前数量最少的栏」⇒ 三栏数量差 ≤ 1。
+- 布局规则版本 `APP_LAYOUT_VERSION`（`core-zone-record.ts`）：版本缺失/落后的旧 `ui.appLayout` **不恢复**，按现行规则重建一次（只丢摆放，不丢暂存区）。改摆放规则必须 +1。
+- 列宽一律写**像素**（`applyDefaultProportions` / `enforceSideMinWidths`）：dockview v8 的 `fromJSON` 按像素解析 `size`；写 `0.2` 这种比例会被钳成 `minimumWidth≈100px` ⇒ 侧栏 110px、中文标题逐字竖排。
+- 空栏占位（`ui-RailPanel.vue`）**始终挂在树上** —— 它是列骨架与「拖入替位」的锚点，删掉会让首建退化成「无 position 的根组」乱序；使用态渲染为透明，只有编辑态画虚线提示。
 
 八步 Agent 验收（每个新包必做）：`shell_node_catalog` → `shell_node_add` → `shell_node_update` → `shell_edge_connect` → `shell_verify` → `shell_run` → 禁用/启用 → 数据不丢。
 

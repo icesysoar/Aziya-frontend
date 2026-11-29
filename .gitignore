@@ -7,12 +7,11 @@ dist/
 dist-electron/*
 !dist-electron/electron-builder.yml
 !dist-electron/installer.nsh
-dist-out/
-dist-pkg/
-dist-v010/
-dist-rel-*/
-dist-v011/
-dist-run/
+# 成品目录只有一个：out（新版覆盖旧版）。其余 dist-* 一律视为旧版本编译包，
+# 实体由 src/sys-dist-guard.ts 在构建成功后删除，这里再兜一层防止误提交。
+out/
+dist-*/
+!dist-electron/
 build/
 
 # 个人数据与密钥
@@ -31,10 +30,14 @@ dist-new/
 dist-pkg/
 
 # v1 业务节点包素材：仅供本地转换与排障，不随公开仓库发布。
-# 规范文件 README.md 与 aziya.package.schema.json 保留（安装包需要它们）。
+# 规范文件 README.md / PACKAGE-CONTRACT.md / aziya.package.schema.json 保留（安装包需要它们；
+# 契约是硬规则本体，漏了白名单 = clone 下来的人看不到规则，只能自己猜）。
 node-packages/*
 !node-packages/README.md
+!node-packages/PACKAGE-CONTRACT.md
+!node-packages/AGENTS.md
 !node-packages/aziya.package.schema.json
+!node-packages/_template/
 system-seed/
 
 # 凭据与数据库（即便出现在非 data/ 位置也不外泄）

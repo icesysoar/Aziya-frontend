@@ -1,34 +1,4 @@
-/**
- * blueprint-container-node.ts — vue-flow 子图蓝图容器节点（Batch Q - Q4）：在主画布上代表一个子图蓝图实例，是子图展开/折叠的入口。
- * 数据来源 (props.data)：blueprintId（蓝图 UUID，与节点 type 一致）· blueprintName（显示名）· locked（true=锁定，false=可编辑）·
- * inputs（[{ name, type, linkIds }]）· outputs（[{ name, type, links }]）。
- * ⚠ **v29（2026-10-30「瓦片 + 下巴」整卡重做）**：用户贴 Houdini filecache1 实拍定稿 ——
- *   蓝图壳与普通节点**同一颗瓦片**（nodes/node-tile-view.ts 的共享件：5 块切板 + 图标 +
- *   牌外名字 + 右缘旗标；双击瓦片 = 进入子图、双击名字 = 改名），底下多挂一条**下巴**
- *   （.alpha-node__bp-chin，绝对定位挂在瓦片正下方、左右各收 6%）：
- *   里面放「蓝图可写的格子」（SubgraphShellRows —— 外部真连的数据格 + 参数提升格）+
- *   引用作用域牌（蓝图·锁定 / 蓝图·写回）+ 内部节点计数 + 「进入」芯片。
- *   下巴**不占节点根的布局高度** ⇒ 节点 dimensions 仍是瓦片 —— v28 选中扇形菜单的
- *   同心圆几何原样成立（圆心 = 选区盒中心，不会被下巴拉低）；输出把手仍落瓦片底缘。
- *   旧卡那套（标题栏 + body + 底栏 + 收起一行条 + 「−/+」收起钮 + resize 角）随本轮整块退役 ——
- *   「剩下的就跟普通的节点一样」（用户原话）；data.collapsed 旧字段读取方为零，盘上遗留无害。
- *   ⚠ **v29.1（同日二轮简化，红框实拍定稿）**：下巴不是「卡下面外挂的一片」，是**同一张卡**
- *   底部内侧的一条（Houdini filecache 红框：同卡、细线分隔、右端小图标）——v29 首版的
- *   绝对定位外挂卡作废。元素全改**无文字图标**：可写格子（feather grid，有才显示）、
- *   锁状态（闭锁/开锁 = 「可写 or 锁定」，唯一保留的状态信息）、进入（chevron 右）；
- *   格子清单（SubgraphShellRows）、「N 节点」计数、文字牌全部不再渲染（「多余的节点
- *   不用写出来」）。下巴**参与节点高度**（不是绝对定位）⇒ 选区盒与 v28 扇形菜单
- *   以整卡（瓦片 + 下巴）为中心，与 Houdini 一致。
- *   ⚠ **v29.2（同日三轮，红框实拍定稿）**：下巴收成两颗**图标钮** ——
- *   ① 四格（feather grid）= **进入**：点击进子图，替代 chevron（Houdini 的格子图标
- *   本来就在下巴右端；可写格子数降级进它的 title）；② 锁 = 点击**切换**锁定/解锁
- *   （data.locked 一位翻转，与右键菜单同一份语义）。chevron 退役。
- * 交互沿用 v28 之前已接好的路：双击进子图（subgraphEnterDetail 一份构造）、壳上端口行与提升
- * 参数行的名字与来源路径都读 subgraph-interface 那一份判据（portLabelOf / portNameFromSource）
- * —— 里面那块边界与外面这颗壳必须说同一个名字。：① 壳上那一屏**只列外部真连上的格**
- * （判据在 buildShellRows 一处）；② 连上那一格渲染的控件与内部**同一份规格**并且 disabled；
- * ③（v29 改判）「进入」不再随收起态搬家 —— 它常驻下巴脚线。
- */
+/* blueprint-container-node.ts — vue-flow 子图蓝图容器节点（Batch Q - Q4）：在主画布上代表一个子图蓝图实例，是子图展开/折叠的入口；数据来源 (props.data)：blueprintId（蓝图 UUID，与节点 type 一致）· blueprintName（显示名）· locked（true=锁定，false=可编辑）·；inputs（[{ name, type, linkIds }]）· outputs（[{ name, type, links }]）；⚠ **v29（2026-10-30「瓦片 + 下巴」整卡重做）**：用户贴 Houdini filecache1 实拍定稿 ——；蓝图壳与普通节点**同一颗瓦片**（nodes/node-tile-view.ts 的共享件：5 块切板 + 图标 +；牌外名字 + 右缘旗标；双击瓦片 = 进入子图、双击名字 = 改名），底下多挂一条**下巴；（.alpha-node__bp-chin，绝对定位挂在瓦片正下方、左右各收 6%）：里面放「蓝图可写的格子」（SubgraphShellRows —— 外部真连的数据格 + 参数提升格）+；引用作用域牌（蓝图·锁定 / 蓝图·写回）+ 内部节点计数 + 「进入」芯片；下巴**不占节点根的布局高度** ⇒ 节点 dimensions 仍是瓦片 —— v28 选中扇形菜单的；同心圆几何原样成立（圆心 = 选区盒中心，不会被下巴拉低）；输出把手仍落瓦片底缘；旧卡那套（标题栏 + body + 底栏 + 收起一行条 + 「−/+」收起钮 + resize 角）随本轮整块退役 ——；「剩下的就跟普通的节点一样」（用户原话）；data.collapsed 旧字段读取方为零，盘上遗留无害；⚠ **v29.1（同日二轮简化，红框实拍定稿）**：下巴不是「卡下面外挂的一片」，是**同一张卡；底部内侧的一条（Houdini filecache 红框：同卡、细线分隔、右端小图标）——v29 首版的；绝对定位外挂卡作废。元素全改**无文字图标**：可写格子（feather grid，有才显示）、；锁状态（闭锁/开锁 = 「可写 or 锁定」，唯一保留的状态信息）、进入（chevron 右）；格子清单（SubgraphShellRows）、「N 节点」计数、文字牌全部不再渲染（「多余的节点；不用写出来」）。下巴**参与节点高度**（不是绝对定位）⇒ 选区盒与 v28 扇形菜单；以整卡（瓦片 + 下巴）为中心，与 Houdini 一致；⚠ **v29.2（同日三轮，红框实拍定稿）**：下巴收成两颗**图标钮** ——；① 四格（feather grid）= **进入**：点击进子图，替代 chevron（Houdini 的格子图标；本来就在下巴右端；可写格子数降级进它的 title）；② 锁 = 点击**切换**锁定/解锁；（data.locked 一位翻转，与右键菜单同一份语义）。chevron 退役；交互沿用 v28 之前已接好的路：双击进子图（subgraphEnterDetail 一份构造）、壳上端口行与提升；参数行的名字与来源路径都读 subgraph-interface 那一份判据（portLabelOf / portNameFromSource）；—— 里面那块边界与外面这颗壳必须说同一个名字。：① 壳上那一屏**只列外部真连上的格；（判据在 buildShellRows 一处）；② 连上那一格渲染的控件与内部**同一份规格**并且 disabled；③（v29 改判）「进入」不再随收起态搬家 —— 它常驻下巴脚线 */
 import { defineComponent, h, reactive, ref } from 'vue';
 import { Handle, Position, useVueFlow } from '@vue-flow/core';
 import { getPortColor, portHandleId, handlePortNameOf } from './node-port-types.ts';
@@ -39,8 +9,7 @@ import { portLeft } from './node-widget-renderers.ts';
 import { drivenInputIds, drivenOutputIds, buildShellRows, portFaceType, portSourceOf, portDisplayName } from './node-subgraph-interface.ts';
 import type { EdgeLike } from './node-subgraph-interface.ts';
 import { subgraphEnterDetail } from './node-subgraph-container.ts';
-// 忽略态的判据共用引擎那一份（node-registry 三形态挂的就是这两个函数）。
-// 于是真实形状是「按下去它真的不跑了，而屏上一点变化没有」⇒ 用户读成「蓝图忽略不了」。
+// 忽略态的判据共用引擎那一份（node-registry 三形态挂的就是这两个函数）；于是真实形状是「按下去它真的不跑了，而屏上一点变化没有」⇒ 用户读成「蓝图忽略不了」
 import { isNodeBypassed, isNodeMuted } from './node-bypass.ts';
 import type { ShellPort } from './node-subgraph-container.ts';
 // v29：瓦片与普通节点**同一颗**（renderCompactBar 共读的共享件）——蓝图壳自己不再长第二份皮肤。
@@ -55,10 +24,7 @@ const BLUEPRINT_COLOR = 'var(--an-type-blueprint)';
 // 只在第一次「拿不到 VueFlow 上下文」时出声一次（每次挂载都喊就是噪音，不出声就是静默吞）
 let warnedNoVueFlow = false;
 
-// 端口水平分布定位 —— **共用**编排壳那一份（本文件此前有一份 10%–90% 的旧算式，
-// 是 ui-57 重写 portLeft 时漏跟的第二实现：同一节点上两侧端口间距与别的节点不一样，
-// 而没有任何一处会说「这个容器的接口为什么排得不一样」）。
-// 形状判据同样共用（port-shape.ts），容器不再自己决定圆还是胶囊。
+// 端口水平分布定位 —— **共用**编排壳那一份（本文件此前有一份 10%–90% 的旧算式；是 ui-57 重写 portLeft 时漏跟的第二实现：同一节点上两侧端口间距与别的节点不一样；而没有任何一处会说「这个容器的接口为什么排得不一样」）；形状判据同样共用（port-shape.ts），容器不再自己决定圆还是胶囊
 
 export default defineComponent({
   name: 'NodeBlueprintContainer',
@@ -68,12 +34,7 @@ export default defineComponent({
     const nodeRef = ref(null);
     const { sizeStyle } = useNodeResize(props, nodeRef);
 
-    // 容器也要知道「这个接口接了几条线」—— 与编排壳同一力学：在渲染函数里读
-    // `flow.edges.value` 即注册依赖，接上/断开都会让这个节点重渲染。
-    // 不在 vue-flow 上下文（单测直挂、页面模式）时退成「一条都没有」= 圆点，不抛。
-    // 形状必须写出来：`(): [] => ...` 不写返回类型，TS 会把空数组字面量推成 never[]，
-    // 于是下面每一条 e.source/e.targetHandle 都报「属性不存在」（本仓那句老话：
-    // 不显式写形状，类型就替你猜）。
+    // 容器也要知道「这个接口接了几条线」—— 与编排壳同一力学：在渲染函数里读；`flow.edges.value` 即注册依赖，接上/断开都会让这个节点重渲染；不在 vue-flow 上下文（单测直挂、页面模式）时退成「一条都没有」= 圆点，不抛；形状必须写出来：`(): [] => ...` 不写返回类型，TS 会把空数组字面量推成 never[]；于是下面每一条 e.source/e.targetHandle 都报「属性不存在」（本仓那句老话：不显式写形状，类型就替你猜）
     type EdgeLike = { source?: string; target?: string; sourceHandle?: string | null; targetHandle?: string | null };
     let getEdges: () => EdgeLike[] = () => [];
     try {
@@ -82,8 +43,7 @@ export default defineComponent({
 const ui = useUiStore();
       getEdges = () => flow.edges.value as EdgeLike[];
     } catch {
-      // 不在 VueFlow 作用域内（单测直挂、页面模式）：形状退回默认「一条都没有」= 圆点，连线功能不受影响。
-      // 必须出一行声而不是拿注释填空 —— 静默 catch 是本仓 ⑧ 那条只许减的账，涨一笔就连坐别人下一次提交。
+      // 不在 VueFlow 作用域内（单测直挂、页面模式）：形状退回默认「一条都没有」= 圆点，连线功能不受影响；必须出一行声而不是拿注释填空 —— 静默 catch 是本仓 ⑧ 那条只许减的账，涨一笔就连坐别人下一次提交
       if (!warnedNoVueFlow) {
         warnedNoVueFlow = true;
         logger.info('BlueprintContainer', '不在 VueFlow 上下文内，接口形状按「无连线」渲染（圆点）');
@@ -111,10 +71,7 @@ const ui = useUiStore();
     if (!props.data.outputs) props.data.outputs = [];
     if (!props.data.widgetValues) props.data.widgetValues = reactive({});
 
-    // 双击标题改名（2026-10-29 用户裁定，参考空UI/ComfyUI）。本地态必须住 setup ——
-    // 与边界块改名同一坑：render 体里的 ref 每次重渲染都是新的，handler 写进的是上一个。
-    // 提交只写 display 名（blueprintName），类型 id / blueprintId 一个字节不动。
-    // v29 落点变化：名字住在瓦片牌外（Houdini 原样），双击名字 = 改名（onNameDblclick 接进共享瓦片）。
+    // 双击标题改名（2026-10-29 用户裁定，参考空UI/ComfyUI）。本地态必须住 setup ——；与边界块改名同一坑：render 体里的 ref 每次重渲染都是新的，handler 写进的是上一个；提交只写 display 名（blueprintName），类型 id / blueprintId 一个字节不动；v29 落点变化：名字住在瓦片牌外（Houdini 原样），双击名字 = 改名（onNameDblclick 接进共享瓦片）
     const titleEditing = ref(false);
     const titleDraft = ref('');
     function startTitleEdit(e: MouseEvent) {
@@ -129,27 +86,20 @@ const ui = useUiStore();
       if (v) props.data.blueprintName = v;
     }
 
-    // 双击进入子图 (PB3: 通过 window CustomEvent 通知 CanvasPanel 加载, 避免响应式 watch 链自递归)
-    // 双模式: 蓝图型传 blueprintId(uuid), 实例型传 subgraph 副本 (data.subgraph 深拷贝, 与契约层 loadContainerView 一致)
-    // v29 入口：双击**瓦片**（与普通节点双击开独立页同一手势位）+ 下巴那颗「进入」芯片。
+    // 双击进入子图 (PB3: 通过 window CustomEvent 通知 CanvasPanel 加载, 避免响应式 watch 链自递归)；双模式: 蓝图型传 blueprintId(uuid), 实例型传 subgraph 副本 (data.subgraph 深拷贝, 与契约层 loadContainerView 一致)；v29 入口：双击**瓦片**（与普通节点双击开独立页同一手势位）+ 下巴那颗「进入」芯片
     function onDoubleClick(e: MouseEvent) {
       e.stopPropagation();
       const bpName = props.data.blueprintName || props.data.label || '子图';
-      // 蓝图引用也带内容了 —— 载图那一步由 blueprint-ref 把定义水合成一份**只在屏上**的
-      // data.subgraph（落盘前剥回 blueprintId），所以这里不再需要第二条「去后端取定义」的路：
-      // 一条下钻路、一份内容形状，实例与引用只在"退出时写回哪里"这一步分开。
-      // nodeId 必须带着：写回定义时要认得出是哪一颗引用发起的（同名蓝图可能有几页在用）。
+      // 蓝图引用也带内容了 —— 载图那一步由 blueprint-ref 把定义水合成一份**只在屏上**的；data.subgraph（落盘前剥回 blueprintId），所以这里不再需要第二条「去后端取定义」的路：一条下钻路、一份内容形状，实例与引用只在"退出时写回哪里"这一步分开；nodeId 必须带着：写回定义时要认得出是哪一颗引用发起的（同名蓝图可能有几页在用）
       if (props.data.subgraph && typeof props.data.subgraph === 'object') {
-        // 参数由契约层那一份给（subgraphEnterDetail）：右键那条路共读同一个构造，
-        // 两处各拼一份 detail 迟早一份带 blueprintId 一份不带 —— 而带不带决定改动写回哪里。
+        // 参数由契约层那一份给（subgraphEnterDetail）：右键那条路共读同一个构造；两处各拼一份 detail 迟早一份带 blueprintId 一份不带 —— 而带不带决定改动写回哪里
         const detail = subgraphEnterDetail({ id: props.id, data: props.data });
         if (!detail) return;
         window.dispatchEvent(new CustomEvent('alpha-enter-subgraph', { detail }));
         logger.info('BlueprintContainer', props.data.blueprintId ? '双击进入蓝图引用:' : '双击进入实例子图:', bpName, 'node=', props.id);
         return;
       }
-      // 没有内容也没有引用 ⇒ 没东西可进；这一句必须出声而不是安静地什么都不做
-      // （用户按了双击而界面一个字不说，读起来就是「这个功能没做」—— 本卡今天第四次撞同一族）。
+      // 没有内容也没有引用 ⇒ 没东西可进；这一句必须出声而不是安静地什么都不做；（用户按了双击而界面一个字不说，读起来就是「这个功能没做」—— 本卡今天第四次撞同一族）
       if (props.data.blueprintId) {
         logger.info('BlueprintContainer', '这份蓝图的内容还没水合上来:', String(props.data.blueprintId));
         return;
@@ -157,23 +107,10 @@ const ui = useUiStore();
       logger.info('BlueprintContainer', '这颗节点既没有子图内容也没有 blueprintId，双击没有可去的地方');
     }
 
-    // 创建端口 Handle。位置有两种（甲之后）：
-    // · 边那一列 —— 落在节点上/下边缘、按 `portLeft(index,total)` 水平分布（没接线的数据插座）；
-    // · 行内 —— 同一颗 <Handle>，只是画在自己那一行里（CSS 把它钉在该行的上/下边缘）。
-    // 两种**共用这一个创建函数**：id、颜色、扇出形状、悬浮说明的措辞都不许有第二份算法，
-    // 那正是「界面上看到的点与它所属的那一格各说一套」的来源（用户实拍那两句）。
-    // 设计稿 type-encoding.html: 端口颜色 = 节点类型色 (蓝图=#2d9089), 非数据类型色
-    // id 参数: 实例容器传端口 id (供参数提升连线精确匹配); 蓝图容器传三段格式 (nodes-27:
-    // 旧两段 'type:TYPE' 与全仓 "type:名:TYPE" 约定不一致, vue-flow 找不到把手时
-    // 连线端点回退节点中心 —— 用户反馈「连线乱接穿节点中心」的容器侧根因)。
-    // collapseCenter: 折叠态视觉合并 (left 50%), 但仍逐端口渲染保留各自 id —— 边数据不失配。
-    // （v29：收起态已随「跟普通节点一样」退役，collapseCenter 不再有 true 的调用点，
-    // 参数留着 —— createHandle 的形状契约不动。）
+    // 创建端口 Handle。位置有两种（甲之后）：· 边那一列 —— 落在节点上/下边缘、按 `portLeft(index,total)` 水平分布（没接线的数据插座）；· 行内 —— 同一颗 <Handle>，只是画在自己那一行里（CSS 把它钉在该行的上/下边缘）；两种**共用这一个创建函数**：id、颜色、扇出形状、悬浮说明的措辞都不许有第二份算法；那正是「界面上看到的点与它所属的那一格各说一套」的来源（用户实拍那两句）；设计稿 type-encoding.html: 端口颜色 = 节点类型色 (蓝图=#2d9089), 非数据类型色；id 参数: 实例容器传端口 id (供参数提升连线精确匹配); 蓝图容器传三段格式 (nodes-27:；旧两段 'type:TYPE' 与全仓 "type:名:TYPE" 约定不一致, vue-flow 找不到把手时；连线端点回退节点中心 —— 用户反馈「连线乱接穿节点中心」的容器侧根因)；collapseCenter: 折叠态视觉合并 (left 50%), 但仍逐端口渲染保留各自 id —— 边数据不失配；（v29：收起态已随「跟普通节点一样」退役，collapseCenter 不再有 true 的调用点；参数留着 —— createHandle 的形状契约不动。）
     function createHandle(type: 'target' | 'source', id: any, portName: string, portType: string, index: number, total: number, color: string, promoted: boolean, collapseCenter = false) {
       const handleId = id;
-      // 形状判据共读 port-shape.ts（输出可扇出 ⇒ 可多连；容器输入没有基数声明 ⇒ 单连）。
-      // 计数按「整串 handle id 相等」**或**「端口名解析相等」两种都认 —— 实例容器的把手 id 是
-      // 端口 id 原值（不是三段格式），只按名字数会把它的线数成 0 条。
+      // 形状判据共读 port-shape.ts（输出可扇出 ⇒ 可多连；容器输入没有基数声明 ⇒ 单连）；计数按「整串 handle id 相等」**或**「端口名解析相等」两种都认 —— 实例容器的把手 id 是；端口 id 原值（不是三段格式），只按名字数会把它的线数成 0 条
       const count = countHandleEdges(handleId, portName, type);
       const attrs = portShapeAttrs(type === 'source', count);
       return h(Handle, {
@@ -181,15 +118,7 @@ const ui = useUiStore();
         id: handleId,
         position: type === 'target' ? Position.Top : Position.Bottom,
         'aria-label': (portName || '') + ' (' + portType + ')' + attrs.capsuleLabel,
-        /**
-         * ：那颗悬停胶囊是 **CSS `::after` 读 `data-label` / `data-porttype`** 拼出来的
-         * （`alpha-node-layout-fix.css:1311`：`content: attr(data-label) ' (' attr(data-porttype) ')'`）。
-         * 普通节点那一份把手（`node-widget-renderers.ts:418`）一直带着这两个属性，
-         * 而容器这颗以前只写了 `aria-label` ⇒ 两个 attr 都是空 ⇒ 用户实拍那句
-         * 「鼠标经过的时候只有显示括号，而不是显示内部连接后显示的名称」—— 屏幕上就是一个空括号「 ( )」。
-         * 名字走调用方传进来的那一份（= 行上显示的同一个词，判据在 `portDisplayName` 一处），
-         * 所以"行写的"与"点说的"从此是同一句话，不再一处解析一处现拼。
-         */
+        /* ：那颗悬停胶囊是 **CSS `::after` 读 `data-label` / `data-porttype`** 拼出来的；（`alpha-node-layout-fix.css:1311`：`content: attr(data-label) ' (' attr(data-porttype) ')'`）；普通节点那一份把手（`node-widget-renderers.ts:418`）一直带着这两个属性；而容器这颗以前只写了 `aria-label` ⇒ 两个 attr 都是空 ⇒ 用户实拍那句；「鼠标经过的时候只有显示括号，而不是显示内部连接后显示的名称」—— 屏幕上就是一个空括号「 ( )」；名字走调用方传进来的那一份（= 行上显示的同一个词，判据在 `portDisplayName` 一处）；所以"行写的"与"点说的"从此是同一句话，不再一处解析一处现拼 */
         'data-label': portName || '',
         'data-porttype': portType || 'STRING',
         class: [
@@ -197,16 +126,14 @@ const ui = useUiStore();
           'alpha-node__handle--' + type,
           promoted ? 'alpha-node__handle--promoted' : null,
           ...attrs.cls,
-          // 无障碍（opt-in）：开着按数据类型给端口点形状（rect 方/circle 圆/diamond 菱），
-          // 给颜色之外第二条通道。缺省关 ⇒ 不加这类 ⇒ 端口点仍是圆（默认视图零变化）。
+          // 无障碍（opt-in）：开着按数据类型给端口点形状（rect 方/circle 圆/diamond 菱）；给颜色之外第二条通道。缺省关 ⇒ 不加这类 ⇒ 端口点仍是圆（默认视图零变化）
           ui.colorBlindShapes ? 'alpha-node__handle--type-' + getPortShape(portType) : null,
         ],
         style: {
           background: color,
           borderColor: color,
           ...attrs.style,
-          // 位置只这一条 —— 顶/底边那一列按 `portLeft(index,total)` 均分，
-          // 连没连上都不改（"点跟着行走"那一版把用户那句「位置不对」读反了，已被驳回，见上面那段）
+          // 位置只这一条 —— 顶/底边那一列按 `portLeft(index,total)` 均分；连没连上都不改（"点跟着行走"那一版把用户那句「位置不对」读反了，已被驳回，见上面那段）
           left: collapseCenter ? '50%' : portLeft(index, total),
         },
         title: promoted ? (props.data.label || '') + ' (参数提升: 连线值覆盖内部默认值)' : undefined,
@@ -215,14 +142,9 @@ const ui = useUiStore();
 
     return () => {
       const locked = props.data.locked;
-      // 「引用」与「实例」的判据不写在这里 —— 调 blueprint-ref 那一份（引擎、后端、
-      // 右键菜单三处问的是同一件事，两处各写一遍就是两份答案）。
-      // 注意 hydrated 的引用**也**带 data.subgraph（那份只在屏上），所以不能再用
-      // 「有没有 subgraph」来分这两件事，否则引用会被说成实例。
+      // 「引用」与「实例」的判据不写在这里 —— 调 blueprint-ref 那一份（引擎、后端、；右键菜单三处问的是同一件事，两处各写一遍就是两份答案）；注意 hydrated 的引用**也**带 data.subgraph（那份只在屏上），所以不能再用；「有没有 subgraph」来分这两件事，否则引用会被说成实例
       const isRef = !!props.data.blueprintId;
-      // 把手 id 方案与「这一颗现在有没有内容」绑，不与「它是引用还是实例」绑：
-      // 引用被水合之后同样带着内容段，它的壳端口用的是接口段里的端口 id（与外部边的重连同源）。
-      // 只有那种「type 就是蓝图 UUID、端口靠类型名拼」的旧 LiteGraph 引用才走三段格式。
+      // 把手 id 方案与「这一颗现在有没有内容」绑，不与「它是引用还是实例」绑：引用被水合之后同样带着内容段，它的壳端口用的是接口段里的端口 id（与外部边的重连同源）；只有那种「type 就是蓝图 UUID、端口靠类型名拼」的旧 LiteGraph 引用才走三段格式
       const hasContent = !!(props.data.subgraph && typeof props.data.subgraph === 'object');
       const name = props.data.blueprintName || '子图蓝图';
       const inputs = props.data.inputs || [];
@@ -230,19 +152,12 @@ const ui = useUiStore();
       // 设计稿: 端口色=节点类型色 (蓝图色, 支持用户自定义颜色覆盖)
       const nodeColor = props.data?.color || BLUEPRINT_COLOR;
 
-      // （用户：「接口连上的那个地方，它会变成对应的属性…」）：壳上这几颗点的**颜色**跟着
-      // 这根线另一头那个端口走（`portFaceType` 与边界块共读同一份）。只改颜色与悬浮说明里的
-      // 类型字样，不改把手 id —— id 是边数据里的身份，拿现读类型去拼 id 就是「端点穿节点中心」
-      // 那一族（/都记过）。
+      // （用户：「接口连上的那个地方，它会变成对应的属性…」）：壳上这几颗点的**颜色**跟着；这根线另一头那个端口走（`portFaceType` 与边界块共读同一份）。只改颜色与悬浮说明里的；类型字样，不改把手 id —— id 是边数据里的身份，拿现读类型去拼 id 就是「端点穿节点中心」；那一族（/都记过）
       const faceOf = (port: any) => {
         const face = portFaceType(portSourceOf(port), port)
         return { type: face, color: getPortColor(face) }
       }
-      /**
-       * 顶边那一排 = **接口段的每一格都给一颗把手**（，无条件）。
-       * （用户第二次实拍驳回「点骑在自己那一行」）：**接口那排点全部留在整个节点的
-       * 顶边 / 底边，连没连上都不动位置。** 行只负责名字、来源与那一格的值。
-       */
+      /* 顶边那一排 = **接口段的每一格都给一颗把手**（，无条件）；（用户第二次实拍驳回「点骑在自己那一行」）：**接口那排点全部留在整个节点的；顶边 / 底边，连没连上都不动位置。** 行只负责名字、来源与那一格的值 */
       const shellEdges = getEdges() as EdgeLike[];
       const drivenIn = drivenInputIds(inputs as ShellPort[], shellEdges, props.id);
       /** 把手 id 的取法只这一处（两种容器两套 id 方案的事实在这里汇合） */
@@ -260,11 +175,7 @@ const ui = useUiStore();
           nameOfPort(out),
           faceOf(out).type, idx, (outputs || []).length, faceOf(out).color, false, false));
 
-      /**
-       * 端口名牌（2026-10-29 用户裁定，对齐 ComfyUI 的子图节点）：每颗把手旁**常驻**一枚名字。
-       * 名字读 `nameOfPort`（与行上、与悬停胶囊同一份判据），水平位置与它的点**同一把**
-       * `portLeft` ⇒ 名字永远正对着自己的点。间距上限沿用容器根上的 --an-port-gap: 44px。
-       */
+      /* 端口名牌（2026-10-29 用户裁定，对齐 ComfyUI 的子图节点）：每颗把手旁**常驻**一枚名字；名字读 `nameOfPort`（与行上、与悬停胶囊同一份判据），水平位置与它的点**同一把；`portLeft` ⇒ 名字永远正对着自己的点。间距上限沿用容器根上的 --an-port-gap: 44px */
       const portLabel = (name: string, portType: string, dir: 'in' | 'out', idx: number, total: number) =>
         h('span', {
           class: ['alpha-node__port-label', 'alpha-node__port-label--' + dir],
@@ -277,12 +188,7 @@ const ui = useUiStore();
       const outputLabels = (outputs || []).map((out: any, idx: number) =>
         portLabel(nameOfPort(out), faceOf(out).type, 'out', idx, (outputs || []).length));
 
-      /**
-       * 下巴里该出现哪几行（①② + /的参数格例外）。
-       * 判据不在本文件里：`buildShellRows` 那一处收「外部真在这格上供值」的数据端口，加上
-       * 「没接线但真读得出控件规格」的参数提升格。行与点的关系：把手每格都给、全在边那一列，
-       * 行只管名字与值。
-       */
+      /* 下巴里该出现哪几行（①② + /的参数格例外）；判据不在本文件里：`buildShellRows` 那一处收「外部真在这格上供值」的数据端口，加上；「没接线但真读得出控件规格」的参数提升格。行与点的关系：把手每格都给、全在边那一列；行只管名字与值 */
       const subForRows = (props.data as { subgraph?: { nodes?: Array<Record<string, any>> } } | undefined)?.subgraph;
       const shellRows = buildShellRows(
         {
@@ -300,10 +206,7 @@ const ui = useUiStore();
       const writableCount = shellRows.length;
 
       const bpStatus = nodeStatus.value.get(props.id);
-      /**
-       * 「这一颗到底是什么」—— 六种说法各一句（§1.6）。v29 起只挂在「进入」芯片的 title 上
-       * （旧底栏 HelpTip 已随整卡重做退役）。
-       */
+      /* 「这一颗到底是什么」—— 六种说法各一句（§1.6）。v29 起只挂在「进入」芯片的 title 上；（旧底栏 HelpTip 已随整卡重做退役） */
       function hintText(): string {
         const bpName = String(props.data.blueprintName || props.data.label || '子图');
         if (isRef) {
@@ -325,12 +228,7 @@ const ui = useUiStore();
         return '双击进入子图 · 里面的改动会写回这颗容器';
       }
 
-      // ── 下巴（v29.2 两颗图标钮）─────────────────────────────────────────
-      // ① 锁（闭锁/开锁）= 状态 + 开关：图标形状即状态（锁定 or 可写），点击切换
-      // data.locked（与右键菜单「解锁/锁定」同一位翻转，不另起第二份语义）；
-      // ② 四格（feather grid）= **进入**：点击进子图（v29.2 起 chevron 退役 ——
-      // 用户：「用四方形的图标代替掉那一个」；可写格子数降级进它的 title）。
-      // 不再列可写格子清单、不写「N 节点」计数、不写文字牌。
+      // ── 下巴（v29.2 两颗图标钮）─────────────────────────────────────────；① 锁（闭锁/开锁）= 状态 + 开关：图标形状即状态（锁定 or 可写），点击切换；data.locked（与右键菜单「解锁/锁定」同一位翻转，不另起第二份语义）；② 四格（feather grid）= **进入**：点击进子图（v29.2 起 chevron 退役 ——；用户：「用四方形的图标代替掉那一个」；可写格子数降级进它的 title）；不再列可写格子清单、不写「N 节点」计数、不写文字牌
       function chinButton(paths: string[], cls: string, title: string, aria: string, onClick: (e: MouseEvent) => void, disabled = false) {
         return h('button', {
           type: 'button',
@@ -366,8 +264,10 @@ const ui = useUiStore();
           {
             'alpha-node--selected': props.selected,
             // 与三形态同一枚类、同一条 CSS（压暗 + 灰罩 + 那枚「忽略」牌都挂在根元素上）。
-            'alpha-node--bypassed': isNodeBypassed(props) || isNodeMuted(props),
+            'alpha-node--bypassed': isNodeBypassed(props),
             'alpha-node--muted': isNodeMuted(props),
+            // 冻结（软锁）环：与普通瓦片同一颗令牌，见 node-alpha-node-layout-fix.css 的「旗标环」段
+            'alpha-node--frozen': !!(props.data && (props.data as Record<string, unknown>).frozen),
             'alpha-node--running': bpStatus === 'running',
             'alpha-node--done': bpStatus === 'done',
             'alpha-node--error': bpStatus === 'error',

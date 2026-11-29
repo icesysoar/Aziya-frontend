@@ -3,12 +3,15 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { DATA_ROOT, PRIVATE_ROOT, PROJECT_ROOT, resolveUnder } from './core-runtime-data.ts'
 import { checkShellPackageManifest } from './shell-package-manifest.ts'
+import { checkPackageContract } from './shell-package-contract.ts'
 
 export interface ShellServerPackageReport {
   root: string
   loaded: string[]
   failed: Array<{ slug: string; error: string }>
   ignored: string[]
+  /** 契约闸挡下的包（与 failed 分开记：一个是"写坏了"，一个是"没按规则做"） */
+  blocked: Array<{ slug: string; errors: string[] }>
 }
 
 export interface ShellServerContext {
@@ -18,6 +21,8 @@ export interface ShellServerContext {
   readPackageFile: (relativePath: string) => Buffer
   readWorkspace: (relativePath: string) => string
   writeWorkspace: (relativePath: string, content: string) => void
+  /** R3：包私有持久化。物理落点 `<隐私根>/package-data/<id>/`，删包时由壳整格删除。 */
+  store: { read: (key: string) => unknown; write: (key: string, value: unknown) => void }
   signal: AbortSignal
 }
 
@@ -33,12 +38,12 @@ function manifestOf(dir: string): Record<string, unknown> | null {
 }
 
 export async function loadShellPackageServers(root: string = process.env.AZIYA_NODE_PACKAGES_ROOT || path.join(PROJECT_ROOT, 'node-packages')): Promise<{ executors: Record<string, ShellExecutor>; executorRoots: Record<string, string>; report: ShellServerPackageReport }> {
-  const report: ShellServerPackageReport = { root, loaded: [], failed: [], ignored: [] }
+  const report: ShellServerPackageReport = { root, loaded: [], failed: [], ignored: [], blocked: [] }
   const executors: Record<string, ShellExecutor> = {}
   const executorRoots: Record<string, string> = {}
   if (!root || !fs.existsSync(root)) return { executors, executorRoots, report }
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+    if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_')) continue
     const dir = path.join(root, entry.name)
     const manifestFile = path.join(dir, 'package.json')
     if (!fs.existsSync(manifestFile)) {
@@ -57,6 +62,13 @@ export async function loadShellPackageServers(root: string = process.env.AZIYA_N
     const manifestErrors = checkShellPackageManifest(manifest)
     if (manifestErrors.length || manifest.id !== entry.name) {
       report.failed.push({ slug: entry.name, error: manifestErrors.join('；') || `目录名 ${entry.name} 与 manifest.id ${String(manifest.id)} 不一致` })
+      continue
+    }
+    // 运行闸：没按契约做的包，后端执行器一个都不许注册（与扫描接口、渲染层同一份判定）
+    const contract = checkPackageContract(dir)
+    if (!contract.ok) {
+      report.blocked.push({ slug: entry.name, errors: contract.errors })
+      report.failed.push({ slug: entry.name, error: `契约未通过：${contract.errors[0] || '未知原因'}${contract.errors.length > 1 ? ` 等 ${contract.errors.length} 项` : ''}` })
       continue
     }
     if (manifest.server !== 'server.mjs') continue
@@ -83,27 +95,37 @@ export async function loadShellPackageServers(root: string = process.env.AZIYA_N
   return { executors, executorRoots, report }
 }
 
+/* 后端上下文。**包写不到包外面**：`readWorkspace/writeWorkspace/store` 全部落在；`<隐私根>/package-data/<包 id>/` 这一格里 —— R4「删包即净」靠这一条成立；壳删目录时连它一起删（`prunePackageData`）；以前这里直接指 `PRIVATE_ROOT`，等于把整个用户隐私根交给包，改不动痕迹也删不干净 */
 export function createShellServerContext(packageRoot: string): ShellServerContext {
+  const packageId = path.basename(packageRoot)
+  const privateDir = path.join(PRIVATE_ROOT, 'package-data', packageId)
   const readPackageFile = (relativePath: string): Buffer => {
     const file = resolveUnder(packageRoot, relativePath)
     if (!file) throw new Error('package 路径越界')
     return fs.readFileSync(file)
   }
   const readWorkspace = (relativePath: string): string => {
-    const file = resolveUnder(PRIVATE_ROOT, relativePath)
-    if (!file) throw new Error('workspace 路径越界')
+    const file = resolveUnder(privateDir, relativePath)
+    if (!file) throw new Error('package 路径越界')
     return fs.readFileSync(file, 'utf8')
   }
   const writeWorkspace = (relativePath: string, content: string): void => {
-    const file = resolveUnder(PRIVATE_ROOT, relativePath)
-    if (!file) throw new Error('workspace 路径越界')
+    const file = resolveUnder(privateDir, relativePath)
+    if (!file) throw new Error('package 路径越界')
     fs.mkdirSync(path.dirname(file), { recursive: true })
     fs.writeFileSync(file, content, 'utf8')
   }
+  const storeKey = (key: string): string => {
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(key)) throw new Error('store 键只允许字母数字点下划线连字符，≤64')
+    return path.join(privateDir, `${key}.json`)
+  }
   return {
     log: console,
-    paths: { dataRoot: DATA_ROOT, privateRoot: PRIVATE_ROOT, packageRoot },
+    paths: { dataRoot: DATA_ROOT, privateRoot: privateDir, packageRoot },
     fetchJson: async (url, options) => {
+      // 权限登记了才开放：manifest.permissions 里有 network.fetch 才能发请求
+      const declared = readManifestPermissions(packageRoot)
+      if (!declared.includes('network.fetch')) throw new Error('未在 manifest.permissions 登记 network.fetch，禁止联网')
       const response = await fetch(url, options)
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       return response.json()
@@ -111,6 +133,46 @@ export function createShellServerContext(packageRoot: string): ShellServerContex
     readPackageFile,
     readWorkspace,
     writeWorkspace,
+    store: {
+      read: (key) => {
+        const file = storeKey(key)
+        if (!fs.existsSync(file)) return null
+        try { return JSON.parse(fs.readFileSync(file, 'utf8')) } catch { return null }
+      },
+      write: (key, value) => {
+        const file = storeKey(key)
+        fs.mkdirSync(path.dirname(file), { recursive: true })
+        fs.writeFileSync(file, JSON.stringify(value), 'utf8')
+      },
+    },
     signal: new AbortController().signal,
   }
+}
+
+function readManifestPermissions(packageRoot: string): string[] {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(packageRoot, 'package.json'), 'utf8')) as { permissions?: unknown }
+    return Array.isArray(manifest.permissions) ? manifest.permissions.map(String) : []
+  } catch { return [] }
+}
+
+/** R4：包没了，它的私有数据也不该留在用户根里（启动时由包扫描调用） */
+export function prunePackageData(root: string, dataRoot: string = PRIVATE_ROOT): string[] {
+  const base = path.join(dataRoot, 'package-data')
+  if (!fs.existsSync(base)) return []
+  const alive = new Set<string>()
+  if (root && fs.existsSync(root)) {
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (entry.isDirectory() && !entry.name.startsWith('.')) alive.add(entry.name)
+    }
+  }
+  const removed: string[] = []
+  for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
+    if (!entry.isDirectory() || alive.has(entry.name)) continue
+    try {
+      fs.rmSync(path.join(base, entry.name), { recursive: true, force: true })
+      removed.push(entry.name)
+    } catch { /* 删不掉就留着，下次再试 */ }
+  }
+  return removed
 }

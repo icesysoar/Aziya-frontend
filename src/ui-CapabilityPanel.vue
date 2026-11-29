@@ -1,22 +1,4 @@
-<!--
-  CapabilityPanel.vue — 板块节点应用状态配置面板 (nodes-02 系列)
-  ============================================================================
-  渲染能力包 app.panel.fields (单一真相源: 与 canvas.widgets 同键)。
-  改动写回 values (node.data.widgetValues 同引用) → 使用状态同步生效 (联动验证)。
-  目前支持 kind: text / toggle / multiline / combo (N2.6; combo + data_source='providers'
-  走 ProviderModelSelect 实时下拉); 其余降级为只读展示。
-
-  2026-10-16 属性栏 ComfyUI 化（用户「把我们的属性栏弄到跟 ComfyUI 一样的功能」）新增三个
-  可选 prop，全部**不影响不传它们的宿主**（board/app 模式的「板块设置」页照旧）：
-    · comfy   —— 行形状换成 ComfyUI 那一档：标签独占一行、控件满宽在下方、行尾一枚
-                「重置为默认值」（↺，仅当 defaults 给了这一格且当前值≠默认值时出现）。
-                这正是 2026-10-07 用户在 object_info 回落行上同款的那一档（标签上下、满宽），
-                当时只改了 RightPanel 自己渲染的那批行，cap-panel 这批还是左右挤的旧形状。
-    · filter  —— 搜索串（属性栏参数页顶那个搜索框）：非空时只渲染 label/key/当前值
-                命中（大小写不敏感子串）的字段。判据只此一处，面板不另写一套过滤。
-    · defaults—— 能力包 data.defaults（宿主合并视图的「默认」那一半）：有它才谈得上重置。
-  ============================================================================
--->
+<!--；CapabilityPanel.vue — 板块节点应用状态配置面板 (nodes-02 系列)；渲染能力包 app.panel.fields (单一真相源: 与 canvas.widgets 同键)；改动写回 values (node.data.widgetValues 同引用) → 使用状态同步生效 (联动验证)；目前支持 kind: text / toggle / multiline / combo (N2.6; combo + data_source='providers'；走 ProviderModelSelect 实时下拉); 其余降级为只读展示；2026-10-16 属性栏 ComfyUI 化（用户「把我们的属性栏弄到跟 ComfyUI 一样的功能」）新增三个；可选 prop，全部**不影响不传它们的宿主**（board/app 模式的「板块设置」页照旧）：· comfy   —— 行形状换成 ComfyUI 那一档：标签独占一行、控件满宽在下方、行尾一枚；「重置为默认值」（↺，仅当 defaults 给了这一格且当前值≠默认值时出现）；这正是 2026-10-07 用户在 object_info 回落行上同款的那一档（标签上下、满宽）；当时只改了 RightPanel 自己渲染的那批行，cap-panel 这批还是左右挤的旧形状；· filter  —— 搜索串（属性栏参数页顶那个搜索框）：非空时只渲染 label/key/当前值；命中（大小写不敏感子串）的字段。判据只此一处，面板不另写一套过滤；· defaults—— 能力包 data.defaults（宿主合并视图的「默认」那一半）：有它才谈得上重置；-->
 <script setup lang="ts">
 // 控件本体与分派都从注册表取（这一屏不再 import 具体控件，也不再 switch kind）
 import { controlOf, planForKind, controlProps } from './core-registry.ts'
@@ -33,8 +15,7 @@ const props = defineProps<{
   defaults?: Record<string, unknown>
 }>()
 
-// values 可能是宿主合成的展示快照 (defaults 合并), 直接改它会静默丢失 →
-// 一律经 set 事件交宿主写回真实 widgetValues。
+// values 可能是宿主合成的展示快照 (defaults 合并), 直接改它会静默丢失 →；一律经 set 事件交宿主写回真实 widgetValues
 const emit = defineEmits<{
   (e: 'set', key: string, val: unknown): void
 }>()
@@ -56,7 +37,8 @@ function planOf(f: PanelField) {
 }
 function controlOfField(f: PanelField) {
   const p = planOf(f)
-  return p ? controlOf(p.type) : null
+  // 临时控件（第三方注册件）本体在 plan.component；官方型才走 controlOf
+  return p ? (p.component || controlOf(p.type)) : null
 }
 function propsOf(f: PanelField) {
   const p = planOf(f)
@@ -151,8 +133,5 @@ function resetField(f: PanelField): void {
 .cap-panel__ctl { width: 140px; min-width: 0; }
 .cap-panel__row--stack .cap-panel__ctl { width: 100%; }
 .cap-panel__value { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); }
-/* ：`.cap-panel__select` 与它那两条 `option` 成对设色的规则整块删除。
-   那两套规则的存在理由就是「原生 select 的弹层由系统绘制，CSS 管不到 ⇒ 只能给 option 补色」——
-   换成共用件 AnSelect 之后弹层是我们自己画的（暗/亮两档都由 --an-* 现推），
-   那两条从"必要的补丁"变成"没人消费的规则"。留着比没写更坏：下一个人会以为这颗还是原生件。 */
+/* ：`.cap-panel__select` 与它那两条 `option` 成对设色的规则整块删除；那两套规则的存在理由就是「原生 select 的弹层由系统绘制，CSS 管不到 ⇒ 只能给 option 补色」——；换成共用件 AnSelect 之后弹层是我们自己画的（暗/亮两档都由 --an-* 现推）；那两条从"必要的补丁"变成"没人消费的规则"。留着比没写更坏：下一个人会以为这颗还是原生件 */
 </style>

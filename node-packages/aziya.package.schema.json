@@ -2,9 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aziya.local/schemas/aziya.package.schema.json",
   "title": "Aziya external node package manifest",
+  "description": "契约见同目录 PACKAGE-CONTRACT.md（contract-1）。workflows 必填：每个包至少交付一张包内预设工作流。",
   "type": "object",
   "additionalProperties": false,
-  "required": ["specVersion", "id", "name", "version", "entry", "types"],
+  "required": ["specVersion", "id", "name", "version", "entry", "types", "workflows"],
   "properties": {
     "specVersion": { "const": 2 },
     "id": {
@@ -29,6 +30,12 @@
       "minItems": 1,
       "uniqueItems": true,
       "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+    },
+    "workflows": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^workflows/[^\\\\/]+\\.json$", "maxLength": 200 }
     },
     "permissions": {
       "type": "array",

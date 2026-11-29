@@ -1,22 +1,7 @@
-// @ts-nocheck
-// platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
-/**
- * execution-status.js — 节点执行状态 / 单步断点 (F2/F3) 运行时状态
- * 纯 JS 模块 (无 TS 类型), 供节点渲染组件在纯 node 单测环境外使用。
- * 同时被 ui-store.ts 重新导出, 使 App.vue / CanvasPanel 等仍从 ui-store 取。
- */
+// @ts-nocheck；platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
+/* execution-status.js — 节点执行状态 / 单步断点 (F2/F3) 运行时状态；纯 JS 模块 (无 TS 类型), 供节点渲染组件在纯 node 单测环境外使用；同时被 ui-store.ts 重新导出, 使 App.vue / CanvasPanel 等仍从 ui-store 取 */
 
-// ─── 节点执行状态 (画布高亮) ─────────────────────────────
-// running → 执行中; done → 成功; error → 失败 (执行结束后保留 error, 清除 running/done)
-//
-// 2026-10-05 性能收口（用户报「节点多时卡」）：原先 `ref(new Map())` 每次写入都**整表替换**
-// ⇒ 所有 N 颗节点卡的渲染都订阅了整个 ref，跑一次工作流 = 每个状态/进度帧 × N 张卡重 diff。
-// 改为「**内层 reactive Map + 稳定快照外壳**」：`.value.get(id)` 的读取形状一字不变
-// （minimax-video-ux 锁的就是这个形状），但 reactive Map 的 get 是**按键粒度**追踪 ——
-// set 哪颗只有那颗卡重渲染（O(N) → O(1)）。外壳 ref 永不替换（reset 用 inner.clear()）。
-//
-// ⚠️ 写侧纪律：**不许再出现 `nodeStatus.value = ...` 这类整表替换** —— 那会把粒度打回全局。
-// 迭代消费方（如 App.vue 的 agentOps.values()）读 reactive Map 的迭代也是正常追踪。
+// ─── 节点执行状态 (画布高亮) ─────────────────────────────；running → 执行中; done → 成功; error → 失败 (执行结束后保留 error, 清除 running/done)；2026-10-05 性能收口（用户报「节点多时卡」）：原先 `ref(new Map())` 每次写入都**整表替换；⇒ 所有 N 颗节点卡的渲染都订阅了整个 ref，跑一次工作流 = 每个状态/进度帧 × N 张卡重 diff；改为「**内层 reactive Map + 稳定快照外壳**」：`.value.get(id)` 的读取形状一字不变；（minimax-video-ux 锁的就是这个形状），但 reactive Map 的 get 是**按键粒度**追踪 ——；set 哪颗只有那颗卡重渲染（O(N) → O(1)）。外壳 ref 永不替换（reset 用 inner.clear()）；⚠️ 写侧纪律：**不许再出现 `nodeStatus.value = ...` 这类整表替换** —— 那会把粒度打回全局；迭代消费方（如 App.vue 的 agentOps.values()）读 reactive Map 的迭代也是正常追踪
 import { reactive, ref } from 'vue';
 import { nodeOutcomeStatus } from './core-replica-fragment.ts'
 type StatusMap = Map<string, string>
@@ -26,8 +11,7 @@ export const nodeStatus = ref(statusView as StatusMap)
 
 export function setNodeStatus(id: string, status: string) {
   if (!id) return
-  // 空串 = 「这一档不画」：直接摘掉那一格，而不是留一条 '' 在表里
-  // （「全是参数回显、其实没算」那颗就靠这个回到无状态，等引擎真报到它再亮）
+  // 空串 = 「这一档不画」：直接摘掉那一格，而不是留一条 '' 在表里；（「全是参数回显、其实没算」那颗就靠这个回到无状态，等引擎真报到它再亮）
   if (!status) {
     if (statusInner.has(String(id))) statusInner.delete(String(id))
     return
@@ -43,14 +27,7 @@ export function clearTransientStatuses() {
   }
 }
 
-/**
- * 一轮跑完的收尾（2026-10-29 用户实拍：「跑完屏上什么都没了，只亮了一部分」）。
- * · `running` 是「这一刻在跑」的瞬时读数 ⇒ 清；
- * · `done` 是「这一轮真跑完了哪几颗」⇒ **留下** —— 它是「跑到哪亮到哪」这件事的终点读数，
- *   清掉就等于把刚做完的活从屏上抹掉（而下一轮开头各入口都调 resetNodeStatuses，不会跨轮累积）；
- * · `error` 从来不在清之列（失败点要留在画布上指得出来）；
- * · 进度全部清 —— 一条停在半路的条子比没有条子更坏。
- */
+/* 一轮跑完的收尾（2026-10-29 用户实拍：「跑完屏上什么都没了，只亮了一部分」）；· `running` 是「这一刻在跑」的瞬时读数 ⇒ 清；· `done` 是「这一轮真跑完了哪几颗」⇒ **留下** —— 它是「跑到哪亮到哪」这件事的终点读数；清掉就等于把刚做完的活从屏上抹掉（而下一轮开头各入口都调 resetNodeStatuses，不会跨轮累积）；· `error` 从来不在清之列（失败点要留在画布上指得出来）；· 进度全部清 —— 一条停在半路的条子比没有条子更坏 */
 export function clearRunFinishStatuses() {
   for (const [id, s] of statusInner) {
     if (s === 'running') statusInner.delete(id)
@@ -68,11 +45,7 @@ export function resetNodeStatuses() {
   clearRunScope()
 }
 
-// ─── 节点采样进度 (ComfyUI progress 事件转发; ③) ────────────────
-// nodeId → { value, max, node? } —— 生成节点跑 ComfyUI 采样时按 WS progress 帧实时更新。
-// 与 nodeStatus 分离: 状态是「running/done/error」这种离散档, 进度是「第几步/共几步」这种
-// 连续读数; 只有正在 running 的节点会带进度, 结束/取消即清 (见 clearNodeProgress)。
-// 同上：内层 reactive Map（按节点粒度），外壳形状不变。
+// ─── 节点采样进度 (ComfyUI progress 事件转发; ③) ────────────────；nodeId → { value, max, node? } —— 生成节点跑 ComfyUI 采样时按 WS progress 帧实时更新；与 nodeStatus 分离: 状态是「running/done/error」这种离散档, 进度是「第几步/共几步」这种；连续读数; 只有正在 running 的节点会带进度, 结束/取消即清 (见 clearNodeProgress)；同上：内层 reactive Map（按节点粒度），外壳形状不变
 const progressInner: Map<string, { value: number; max: number; node?: string }> = reactive(new Map())
 const progressView = {
   get: (k: string) => progressInner.get(k),
@@ -88,10 +61,7 @@ export function setNodeProgress(id: string, p: { value: number; max: number; nod
   progressInner.set(String(id), { value: p?.value ?? 0, max: p?.max ?? 0, ...(p?.node !== undefined ? { node: p.node } : {}) })
 }
 /** 清某节点进度 (该节点执行完/被跳过/取消时) */
-// ─── 报错原文（2026-10-29 用户：「有好几个节点亮起，到底是哪里出问题了？」）──────────
-// 状态那一格只能说「这颗红了」，说不出**为什么**；错因从前只活在 executeGraph 返回的 errors 数组里，
-// 画布上一个字都看不到（前端实测：报错那颗的卡上既没有文字也没有悬浮说明，只有红点）。
-// 这一张表按节点存错因，标题上那枚 ⚠ 的悬浮说明与中止提示都从这一处取。
+// ─── 报错原文（2026-10-29 用户：「有好几个节点亮起，到底是哪里出问题了？」）──────────；状态那一格只能说「这颗红了」，说不出**为什么**；错因从前只活在 executeGraph 返回的 errors 数组里；画布上一个字都看不到（前端实测：报错那颗的卡上既没有文字也没有悬浮说明，只有红点）；这一张表按节点存错因，标题上那枚 ⚠ 的悬浮说明与中止提示都从这一处取
 const errorInner: Map<string, string> = reactive(new Map())
 const errorView = {
   get: (k: string) => errorInner.get(String(k)),
@@ -109,11 +79,7 @@ function clearNodeErrorText(id: string) {
   errorInner.delete(String(id))
 }
 
-/**
- * 「这颗这一轮的结果该怎么写」的唯一一口：状态 + 错因两格一起落。
- * 四条运行入口从前各写一遍 setNodeStatus(...nodeOutcomeStatus(...))，而**错因那一格谁都没写** ——
- * 合成一口之后既不会有「一条口有红点、另一条口连红点都没有」，也不会有红点而无原因。
- */
+/* 「这颗这一轮的结果该怎么写」的唯一一口：状态 + 错因两格一起落；四条运行入口从前各写一遍 setNodeStatus(...nodeOutcomeStatus(...))，而**错因那一格谁都没写** ——；合成一口之后既不会有「一条口有红点、另一条口连红点都没有」，也不会有红点而无原因 */
 export function noteNodeOutcome(id: string, out?: unknown, err?: unknown): void {
   setNodeStatus(id, nodeOutcomeStatus(out, err))
   if (err) setNodeErrorText(id, err)
@@ -125,12 +91,7 @@ export function clearNodeProgress(id: string) {
   progressInner.delete(String(id))
 }
 
-// ─── 容器内部本轮跑的是哪些格（蓝图壳那圈进度环的分母，2026-11-02 从参照物搬来）──────
-// 引擎在容器内拓扑序算完、开跑**之前**那一刻交出来（execution-engine 的 onNestedRunOrder）。
-// 为什么非要这一刻：这个数此前只活在 executeGraph 的局部变量里，跑完才进日志与返回值
-// ⇒ 「这颗壳跑到哪了」在屏上从来没有答案（环没有分母可画）。
-// ⚠ 只剩「容器内部」这一份清单：外层那份（本轮整屏跑哪几颗）在 2026-11-02 统一标准之后
-//   没有读者了 —— 环改成「此刻在跑的那一颗才亮」，分母只用来把壳折成内部各格的总数。
+// ─── 容器内部本轮跑的是哪些格（蓝图壳那圈进度环的分母，2026-11-02 从参照物搬来）──────；引擎在容器内拓扑序算完、开跑**之前**那一刻交出来（execution-engine 的 onNestedRunOrder）；为什么非要这一刻：这个数此前只活在 executeGraph 的局部变量里，跑完才进日志与返回值；⇒ 「这颗壳跑到哪了」在屏上从来没有答案（环没有分母可画）；⚠ 只剩「容器内部」这一份清单：外层那份（本轮整屏跑哪几颗）在 2026-11-02 统一标准之后；没有读者了 —— 环改成「此刻在跑的那一颗才亮」，分母只用来把壳折成内部各格的总数
 const _runScope = ref(new Map<string, string[]>())
 
 /** 某颗容器内部本轮的执行清单（内层报上来的那份） */
@@ -178,33 +139,12 @@ export interface RunProgress {
   active: boolean
   /** 范围里有格子出错（环走错误色，与整卡的 error 皮肤同一件事） */
   failed: boolean
-  /**
-   * 在跑，但没有任何能折成百分比的读数（这一颗既没报分步、范围里也只有它自己）。
-   * 用户 2026-11-02 的口径：这种情形**不许画成停在某处的假百分比**，也不许什么都不画
-   * —— 环走 Windows 那一档「从一处慢慢长出来」的扫动，说得出口的是「在跑」而不是「跑到几成」。
-   */
+  /* 在跑，但没有任何能折成百分比的读数（这一颗既没报分步、范围里也只有它自己）；用户 2026-11-02 的口径：这种情形**不许画成停在某处的假百分比**，也不许什么都不画；—— 环走 Windows 那一档「从一处慢慢长出来」的扫动，说得出口的是「在跑」而不是「跑到几成」 */
   indeterminate: boolean
 }
 
-/**
- * 图标上那圈进度环读的那一份数 —— **唯一出口**（四处消费点不许各算一遍）。
- * 三条来源按优先级：
- *  ① 采样器真报了连续进度（`nodeProgress`，第几步/共几步）⇒ 直接用它；
- *  ② 蓝图壳：内部本轮各格**合起来的总进度**（里面跑 A、跑 B，环说的是这两格加起来的完成度，
- *     不是壳自己那一颗）；
- *  ③ 普通格：它在本轮清单里就算一颗（running ⇒ 空环呼吸；done/error ⇒ 满环）。
- * 三条都不成立（这一格本轮没排上、也没在跑）⇒ 交回 null，**不画环**：
- * 静止的格子顶着一圈灰环装作排队中，就是界面在说假话。
- */
-/**
- * 图标外环那一圈的读数。**统一标准（用户 2026-11-02）**：只挂在「此刻在跑」的那一颗上 ——
- * 哪个节点在运行就在那个节点亮，没在运行的不亮。
- * 为什么把 `done` 也排除掉（它此前会画成一整圈满环）：2026-10-29 那次「跑完屏上什么都没了」
- * 留下的是**瓦片自己的 done 皮肤与旗标**（`.alpha-node--done` / `alpha-node__flag--done`），
- * 那一格本来就在说「这颗跑完了」；环再说一遍同一件事，结果是一轮之后满屏挂着环，
- * 「哪个在跑」这个唯一的读数被淹掉 —— 两条载体各说各的才是要修的。
- * 出错那颗同理：它由红点 + 错因（瓦片 title）指出来，环不亮（它没在跑）。
- */
+/* 图标上那圈进度环读的那一份数 —— **唯一出口**（四处消费点不许各算一遍）；三条来源按优先级：① 采样器真报了连续进度（`nodeProgress`，第几步/共几步）⇒ 直接用它；② 蓝图壳：内部本轮各格**合起来的总进度**（里面跑 A、跑 B，环说的是这两格加起来的完成度；不是壳自己那一颗）；③ 普通格：它在本轮清单里就算一颗（running ⇒ 空环呼吸；done/error ⇒ 满环）；三条都不成立（这一格本轮没排上、也没在跑）⇒ 交回 null，**不画环**：静止的格子顶着一圈灰环装作排队中，就是界面在说假话 */
+/* 图标外环那一圈的读数。**统一标准（用户 2026-11-02）**：只挂在「此刻在跑」的那一颗上 ——；哪个节点在运行就在那个节点亮，没在运行的不亮；为什么把 `done` 也排除掉（它此前会画成一整圈满环）：2026-10-29 那次「跑完屏上什么都没了」；留下的是**瓦片自己的 done 皮肤**（`.alpha-node--done`；旗标那支 `alpha-node__flag--done`；已于 2026-11-29 随「运行态不是 Houdini 旗标」裁定退役），那一格本来就在说「这颗跑完了」；环再说一遍同一件事，结果是一轮之后满屏挂着环；「哪个在跑」这个唯一的读数被淹掉 —— 两条载体各说各的才是要修的；出错那颗同理：它由板缘红环 + 错因（瓦片 title）指出来，环不亮（它没在跑） */
 export function runProgressOf(node): RunProgress | null {
   if (!node || node.id == null) return null
   const self = String(node.id)
@@ -221,11 +161,7 @@ export function runProgressOf(node): RunProgress | null {
   return { value: c.done / c.total, total: c.total, done: c.done, active: true, failed: c.failed, indeterminate }
 }
 
-// ─── 单步执行 (F3) ─────────────────────────────────
-// 2026-11-21 死代码清理（重放）：breakpoints/toggleBreakpoint/clearBreakpoints 已删 ——
-// 集合只有「写入」没有「读取」（执行器的 pauseAt 闸门从未被喂过断点清单），
-// 右键菜单「在此处断点」是纯摆设（用户拍板「删掉，以后再说」）。
-// 单步暂停那一套（isPaused/pauseAt/continueRun/stepOnce）保留，属执行器既有接口。
+// ─── 单步执行 (F3) ─────────────────────────────────；2026-11-21 死代码清理（重放）：breakpoints/toggleBreakpoint/clearBreakpoints 已删 ——；集合只有「写入」没有「读取」（执行器的 pauseAt 闸门从未被喂过断点清单）；右键菜单「在此处断点」是纯摆设（用户拍板「删掉，以后再说」）；单步暂停那一套（isPaused/pauseAt/continueRun/stepOnce）保留，属执行器既有接口
 export const isPaused = ref(false);
 /** 单步模式: 每个节点执行前都暂停 (而非仅断点) */
 export const stepAllMode = ref(false);
@@ -258,25 +194,13 @@ export function stepOnce() {
   r && r();
 }
 
-// ─── 统一日志（全壳日志的唯一真相源）──────────────────────────────
-// 结构化日志: { id, ts, nodeId, type, level, message }
-// 这一条流吃四个来源，写口只有 addExecutionLog 这一处：
-//   ① 节点执行日志（nodeId + type=节点类型，跑图时由 onNodeLog 灌）
-//   ② 应用提示（type='提示'，即原右上角那枚 toast 的内容 —— 见 logNotice）
-//   ③ Logger sink（type=scope，画布/蓝图那些运行日志 —— 原先另有一条 consoleLogs 流，
-//      它有生产者没读者，属于「有第二份账、谁都看不见」的死流，已就地拆除）
-//   ④ 其它窗广播进来的条目（见下面那段跨窗接线）
+// ─── 统一日志（全壳日志的唯一真相源）──────────────────────────────；结构化日志: { id, ts, nodeId, type, level, message }；这一条流吃四个来源，写口只有 addExecutionLog 这一处：① 节点执行日志（nodeId + type=节点类型，跑图时由 onNodeLog 灌）；② 应用提示（type='提示'，即原右上角那枚 toast 的内容 —— 见 logNotice）；③ Logger sink（type=scope，画布/蓝图那些运行日志 —— 原先另有一条 consoleLogs 流；它有生产者没读者，属于「有第二份账、谁都看不见」的死流，已就地拆除）；④ 其它窗广播进来的条目（见下面那段跨窗接线）
 export const executionLogs = ref([])
 // 节点耗时: nodeId -> 毫秒 (用于日志面板耗时统计)
 export const nodeTimings = ref(new Map())
 let _logSeq = 0
 
-/**
- * 同文案合并窗口（用户 2026-11-15 口径）：3 秒内同一条文案只占一行，行尾显示 ×N。
- * 为什么需要：一次失败会被两条通道各说一遍（toast → `提示`、错误条 → `报错`），
- * 从前屏幕上就是同一条消息连着两行 —— 读起来像两件事，实际是一件。
- * 级别取**更严重**的那一档（提示 + 报错 ⇒ 报错），时间跟着最近一次。
- */
+/* 同文案合并窗口（用户 2026-11-15 口径）：3 秒内同一条文案只占一行，行尾显示 ×N；为什么需要：一次失败会被两条通道各说一遍（toast → `提示`、错误条 → `报错`）；从前屏幕上就是同一条消息连着两行 —— 读起来像两件事，实际是一件；级别取**更严重**的那一档（提示 + 报错 ⇒ 报错），时间跟着最近一次 */
 export const LOG_MERGE_WINDOW_MS = 3000
 const LEVEL_RANK = { debug: 1, info: 2, success: 3, warn: 4, error: 5 }
 function rankOf(level) { return LEVEL_RANK[level] || 2 }
@@ -289,8 +213,7 @@ function _pushExecutionLog(entry) {
   const all = executionLogs.value
   const last = all.length ? all[all.length - 1] : null
   if (last && last.message === message && ts - last.ts <= LOG_MERGE_WINDOW_MS) {
-    // 更严重的那一档连**类型**一起顶上来：否则屏幕上会出现「提示 ×2」却染着报错色，
-    // 读的人会以为提示通道出了错（实景：toast 先写提示、错误条紧跟一条同文案的报错）。
+    // 更严重的那一档连**类型**一起顶上来：否则屏幕上会出现「提示 ×2」却染着报错色；读的人会以为提示通道出了错（实景：toast 先写提示、错误条紧跟一条同文案的报错）
     const escalate = rankOf(level) > rankOf(last.level)
     // 级别相同时（两边都是 error）也换掉泛化的「提示」：明确的通道名比通用名更说明问题
     const specific = !escalate && last.type === '提示' && entry.type && entry.type !== '提示'
@@ -332,11 +255,7 @@ export function addExecutionLog(entry) {
   _queueLogFile(item)
   return item
 }
-/* ── 文件那一路（用户 2026-11-15：「外部要能实时查看」）──────────────────
-   走**既有**入口 `POST /api/logs/ui`（后端 `appendUiLog` 落 <私有根>/logs/ui-YYYY-MM-DD.log），
-   不新造第二套通道。批量：攒 800ms 或满 50 条发一次，绝不每条一发 HTTP。
-   开关由主入口显式打开（`enableLogFileSink`）—— 单测里没人开，就不会在测试进程里发网络。
-   落盘失败一律吞掉：界面那一份已经在屏上，写文件失败不能反过来影响业务。 */
+/* ── 文件那一路（用户 2026-11-15：「外部要能实时查看」）──────────────────；走**既有**入口 `POST /api/logs/ui`（后端 `appendUiLog` 落 <私有根>/logs/ui-YYYY-MM-DD.log）；不新造第二套通道。批量：攒 800ms 或满 50 条发一次，绝不每条一发 HTTP；开关由主入口显式打开（`enableLogFileSink`）—— 单测里没人开，就不会在测试进程里发网络；落盘失败一律吞掉：界面那一份已经在屏上，写文件失败不能反过来影响业务 */
 const LOG_FILE_FLUSH_MS = 800
 const LOG_FILE_BATCH_MAX = 50
 let _fileSinkOn = false
@@ -348,8 +267,7 @@ export function enableLogFileSink() { _fileSinkOn = true }
 
 function _queueLogFile(item) {
   if (!_fileSinkOn) return
-  // `merged` = 这一条是「同文案合并」写出来的（文件是只能追加的，外部 tail 的人靠这一格
-  // 分得清「真的又发生了一次」和「同一次被合并计数」；日志页那一侧看的是 ×N）
+  // `merged` = 这一条是「同文案合并」写出来的（文件是只能追加的，外部 tail 的人靠这一格；分得清「真的又发生了一次」和「同一次被合并计数」；日志页那一侧看的是 ×N）
   _fileQueue.push({ ts: item.ts, level: item.level, type: item.type, nodeId: item.nodeId, message: item.message, count: item.count, merged: item.count > 1 })
   if (_fileQueue.length >= LOG_FILE_BATCH_MAX) { void _flushLogFile(); return }
   if (_fileTimer) return
@@ -386,12 +304,7 @@ export function addNodeTiming(nodeId, ms) {
   nodeTimings.value = next
 }
 
-/**
- * 清空那一格（2026-11-11 用户实拍：「日志清空了，关掉再打开又是那些旧日志」）。
- * 从前只清**本窗**的内存：主进程那份存档（`logCenterBuf`）原封不动 ⇒ 重开一扇日志窗时
- * `dump()` 把旧存档回放出来 ⇒ 用户看着像"清空这一下是假动作"。
- * 三件一起做：本地清 · 通知主进程清存档（主进程再广播给别的窗）· 收到广播的窗跟着清。
- */
+/* 清空那一格（2026-11-11 用户实拍：「日志清空了，关掉再打开又是那些旧日志」）；从前只清**本窗**的内存：主进程那份存档（`logCenterBuf`）原封不动 ⇒ 重开一扇日志窗时；`dump()` 把旧存档回放出来 ⇒ 用户看着像"清空这一下是假动作"；三件一起做：本地清 · 通知主进程清存档（主进程再广播给别的窗）· 收到广播的窗跟着清 */
 export function clearExecutionLogs() {
   _clearLocal()
   const electron = (typeof window !== 'undefined')
@@ -412,8 +325,7 @@ function _clearLocal(): void {
   _fileQueue = []
 }
 
-// ─── 跨窗汇聚接线（模块加载即挂；纯浏览器环境静默跳过）───────────────────
-// 打开即拉一次主进程存档（其他窗在我打开前写的日志），再订阅增量。
+// ─── 跨窗汇聚接线（模块加载即挂；纯浏览器环境静默跳过）───────────────────；打开即拉一次主进程存档（其他窗在我打开前写的日志），再订阅增量
 ;(() => {
   const electron = (typeof window !== 'undefined')
     ? (window as unknown as {
@@ -441,7 +353,5 @@ function _clearLocal(): void {
   } catch { /* 通道异常不影响本地日志 */ }
 })()
 
-// （2026-11-02 搬运时并入：PA4 那条 consoleLogs 通用流上面那条统一流已经管着同一件事 ——
-//   它生前只有 CanvasPanel 一处 sink 喂入、零 UI 消费，属于「有生产者没读者」的死流。
-//   Logger sink 现在直接写 addExecutionLog（type=scope），第二真相源就地拆除。）
+// （2026-11-02 搬运时并入：PA4 那条 consoleLogs 通用流上面那条统一流已经管着同一件事 ——；它生前只有 CanvasPanel 一处 sink 喂入、零 UI 消费，属于「有生产者没读者」的死流；Logger sink 现在直接写 addExecutionLog（type=scope），第二真相源就地拆除。）
 

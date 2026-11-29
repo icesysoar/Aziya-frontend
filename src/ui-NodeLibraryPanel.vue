@@ -1,10 +1,5 @@
 <script setup lang="ts">
-// @ts-nocheck
-// node-editor/NodeLibraryPanel.vue — 节点模式**唯一**的左侧栏（：h() → SFC）
-// 功能：可拖宽 / 搜索 / 排序 / 节点·蓝图·工作流·节点包四页 / 分类折叠 / 右键菜单 / 悬停预览
-// 宽度拖拽各写一份、头部各长一样、切页要整件换掉。现在外壳 = SidePanel（宽度）+ BoardShell
-// （头/正文/底，与应用态板块同一枚件），市场并入第五页、工作流库那件退役（它的两枚独有入口
-// 搬进工作流页）。侧栏只剩这一件，搜索框也只剩一枚（五页共用同一把尺子）。
+// @ts-nocheck；node-editor/NodeLibraryPanel.vue — 节点模式**唯一**的左侧栏（：h() → SFC）；功能：可拖宽 / 搜索 / 排序 / 节点·蓝图·工作流·节点包四页 / 分类折叠 / 右键菜单 / 悬停预览；宽度拖拽各写一份、头部各长一样、切页要整件换掉。现在外壳 = SidePanel（宽度）+ BoardShell；（头/正文/底，与应用态板块同一枚件），市场并入第五页、工作流库那件退役（它的两枚独有入口；搬进工作流页）。侧栏只剩这一件，搜索框也只剩一枚（五页共用同一把尺子）
 import { ref, computed, reactive, watch, onMounted, onBeforeUnmount, h } from 'vue'
 import { AnSearch, AnSelect } from './node-widgets.ts'
 import { loadBlueprintDefs, getBlueprintDef, deleteSubgraph } from './node-blueprint-manager.ts'
@@ -14,7 +9,7 @@ import { renderMenuItems } from './ui-menu-render.ts'
 import { confirmDialog } from './ui-ConfirmDialog.vue'
 import { getAvailability, getAvailabilityResult, availabilityEpoch } from './node-registry.ts'
 import { pushUiStateKey } from './ui-state.ts'
-import { TYPE_ICON_GLYPHS } from './node-widget-renderers.ts'
+import { catalogGlyph } from './node-icon-catalog.ts'
 import { nodeIconKey } from './node-icon-key.ts'
 import { toLibraryItems } from './wf-workflow-library-items.ts'
 // 两枚复用件：宽度框架 + 与应用态板块同一枚外壳
@@ -64,8 +59,7 @@ async function loadWorkflows() {
   workflowLoading.value = true
   try {
     const data = await restFetch(buildConnectionConfig(), '/api/workflows/index', { timeout: 5000 })
-    // 映射只有一处（workflow-library-items）：画布加载菜单与这一页共读同一份，
-    // 各写一遍就是「同一个端点两种条目形状」迟早漂的那种病。
+    // 映射只有一处（workflow-library-items）：画布加载菜单与这一页共读同一份；各写一遍就是「同一个端点两种条目形状」迟早漂的那种病
     workflowList.value = toLibraryItems(data?.workflows)
   } catch (e) {
     console.warn('[NodeLibraryPanel] 工作流清单加载失败:', e)
@@ -424,10 +418,10 @@ const IconBookmark = (p) => h('svg', {
   h('path', { d: 'M6 3.5h12a1 1 0 0 1 1 1v16l-7-4.2-7 4.2v-16a1 1 0 0 1 1-1z' }),
 ])
 const NodeIcon = (p) => {
-  // 键的解析只有一处（node-icon-key.ts）：绕过它自己走映射表 + 名字推断，
-  // 就会出现「节点库念一枚、画布那颗念另一枚」—— 与页签那一族同一个病。
+  // 键的解析只有一处（node-icon-key.ts）：绕过它自己走映射表 + 名字推断；就会出现「节点库念一枚、画布那颗念另一枚」—— 与页签那一族同一个病
   const key = nodeIconKey({ type: p.name, defIcon: p.iconOverride })
-  const glyph = TYPE_ICON_GLYPHS[key] || TYPE_ICON_GLYPHS.data
+  // 2026-11-29 统一兜底：与画布同一读数 catalogGlyph（认不出 = 同一枚 data + 告警）
+  const glyph = catalogGlyph(key).glyph
   return h('svg', { class: 'alpha-lib__item-icon-svg', viewBox: '0 0 24 24', fill: 'none' }, glyph)
 }
 
@@ -573,14 +567,12 @@ function workflowMeta(wf) {
   return bits.join(' · ')
 }
 
-// ─── 头部读数 ───────────────────────────────────────────────
-// 收藏与计数都是「节点那一维」的事：节点包与市场两页不摆（它们各自有组/枚读数）。
+// ─── 头部读数 ───────────────────────────────────────────────；收藏与计数都是「节点那一维」的事：节点包与市场两页不摆（它们各自有组/枚读数）
 const isNodeish = computed(() => activeTab.value !== 'packages')
 const headerCount = computed(() => activeTab.value === 'nodes' ? filteredNodeCount.value : activeTab.value === 'workflows' ? (workflowList.value || []).length : blueprintList.value.length)
 const headerTotal = computed(() => activeTab.value === 'nodes' ? totalNodeCount.value : activeTab.value === 'workflows' ? (workflowList.value || []).length : Object.keys(blueprintDefs.value || {}).length)
 const searchPlaceholder = computed(() => activeTab.value === 'nodes' ? '搜索节点...' : activeTab.value === 'workflows' ? '搜索工作流...' : activeTab.value === 'packages' ? '搜索节点包 / 市场...' : '搜索蓝图...')
-// 计数读数走壳的状态条（footer）：头部那一行在 240px 默认宽里要装下五枚页签 + 收藏 + 收起，
-// 再塞一枚 41px 的计数就溢出（实测 scrollWidth 270 > 224）。状态条本来就是板块放读数的地方。
+// 计数读数走壳的状态条（footer）：头部那一行在 240px 默认宽里要装下五枚页签 + 收藏 + 收起；再塞一枚 41px 的计数就溢出（实测 scrollWidth 270 > 224）。状态条本来就是板块放读数的地方
 const boardFooter = computed(() => {
   if (!isNodeish.value) return ''
   const unit = activeTab.value === 'nodes' ? '节点' : activeTab.value === 'workflows' ? '工作流' : '蓝图'
@@ -640,8 +632,7 @@ function buildCtxMenuItems() {
       { label: '删除蓝图', danger: true, action: () => ctxDeleteBlueprint(n.name) },
     ]
   }
-  // 宪法②：节点包系统默认工作流（systemDefault）不可删也不改名 —— 删除/重命名两项直接不出现，
-  // 服务端 deleteWorkflowDoc 还有第二道闸（双保险，不依赖 UI 纪律）。
+  // 宪法②：节点包系统默认工作流（systemDefault）不可删也不改名 —— 删除/重命名两项直接不出现；服务端 deleteWorkflowDoc 还有第二道闸（双保险，不依赖 UI 纪律）
   const wfItem = workflowList.value.find((w) => w && w.id === n.name)
   const isSystemDefault = !!(wfItem && wfItem.systemDefault)
   return [
@@ -887,12 +878,7 @@ const ctxMenuStyle = computed(() => ({
 </template>
 
 <style scoped>
-/* 头部收成一行（用户 2026-10-21）：页签只留图标，收藏紧跟页签成一组，计数在状态条。
-   选择器一律带 `.alpha-lib` 前缀 —— 皮肤里那几格是 `.node-editor-shell .alpha-lib__x`（两位），
-   不带前缀打不中，改了就静默没样式。
-   2026-11-12 两栏统一：这一行坐在 BoardShell 头部里，高度**不再私抬令牌**（旧版 34px
-   与右栏 28px 错开一条线）—— 页签/收藏收进 24px 档去适配壳的 --azb-head-h，左右与应用态
-   板块同一条头线。自带内衬与下边线撤掉，壳已经给了。 */
+/* 头部收成一行（用户 2026-10-21）：页签只留图标，收藏紧跟页签成一组，计数在状态条；选择器一律带 `.alpha-lib` 前缀 —— 皮肤里那几格是 `.node-editor-shell .alpha-lib__x`（两位）；不带前缀打不中，改了就静默没样式；2026-11-12 两栏统一：这一行坐在 BoardShell 头部里，高度**不再私抬令牌**（旧版 34px；与右栏 28px 错开一条线）—— 页签/收藏收进 24px 档去适配壳的 --azb-head-h，左右与应用态；板块同一条头线。自带内衬与下边线撤掉，壳已经给了 */
 .alpha-lib .alpha-lib__header {
   flex: 1;
   min-width: 0;
@@ -930,13 +916,7 @@ const ctxMenuStyle = computed(() => ({
 /* 三页各自的滚动区在壳的正文里吃满剩余高度（壳正文本身不滚，滚的是页内那一层） */
 .alpha-lib .alpha-lib__content,
 .alpha-lib .alpha-pkgs--embedded { flex: 1 1 auto; min-height: 0; }
-/* 行排版（用户 2026-10-21「主文字和描述文字一样大，没有重点」）：主文字上一档并加粗，说明不动。
-   原状实测：名称走 --an-font-body = 12px，且 label 自带的 font-weight:500 与说明（micro 也是 500）
-   只差 1px 号、字重相同 —— 屏上就是「两行一样大」。名称取阶梯上的 lg 档（--an-text-lg），
-   不写 13px 那种不在阶上的中间值（typography.css §2 记的教训：13 只有历史原因，没有层级）。
-   --an-lib-icon = 芯片边长，按「一行大字 + 一行小字」的总高现算（lg×1.35 + 行距 1 + xs×1.4），
-   挂在字号档上：用户在「设置 → 主题 → 字号」里改这两档时图标跟着走，不会又脱节。
-   它定义在 .alpha-lib 上、由同在这一栏里的「节点包」页（NodePackagesPanel）共读 —— 一个数只写一处。 */
+/* 行排版（用户 2026-10-21「主文字和描述文字一样大，没有重点」）：主文字上一档并加粗，说明不动；原状实测：名称走 --an-font-body = 12px，且 label 自带的 font-weight:500 与说明（micro 也是 500）；只差 1px 号、字重相同 —— 屏上就是「两行一样大」。名称取阶梯上的 lg 档（--an-text-lg）；不写 13px 那种不在阶上的中间值（typography.css §2 记的教训：13 只有历史原因，没有层级）；--an-lib-icon = 芯片边长，按「一行大字 + 一行小字」的总高现算（lg×1.35 + 行距 1 + xs×1.4）；挂在字号档上：用户在「设置 → 主题 → 字号」里改这两档时图标跟着走，不会又脱节；它定义在 .alpha-lib 上、由同在这一栏里的「节点包」页（NodePackagesPanel）共读 —— 一个数只写一处 */
 .alpha-lib {
   --an-lib-icon: calc(var(--an-text-lg) * 1.35 + var(--an-text-xs) * 1.4 + 1px);
 }

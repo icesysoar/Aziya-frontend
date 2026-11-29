@@ -1,13 +1,5 @@
 // @ts-nocheck
-/**
- * use-context-menu.ts — 画布三类右键菜单 (节点 / 连线 / 空白) 的构建与关闭
- * ============================================================================
- * 从 canvas-panel.ts 拆出（超行数文件治理，纯代码搬移不改行为）。
- * 菜单数据 = { x, y, items: [{label, action, submenu?, disabled?}] } 写入 contextMenu ref;
- * 渲染见 CanvasPanel render 内 renderMenuItems (menu-render.ts)。
- * 所有 setup 闭包符号经 deps 注入 (与 useDragAndKeys / useWorkflowPersistence 同法)。
- * ============================================================================
- */
+/* use-context-menu.ts — 画布三类右键菜单 (节点 / 连线 / 空白) 的构建与关闭；从 canvas-panel.ts 拆出（超行数文件治理，纯代码搬移不改行为）；菜单数据 = { x, y, items: [{label, action, submenu?, disabled?}] } 写入 contextMenu ref；渲染见 CanvasPanel render 内 renderMenuItems (menu-render.ts)；所有 setup 闭包符号经 deps 注入 (与 useDragAndKeys / useWorkflowPersistence 同法) */
 
 import { nextTick } from 'vue';
 import { DEFAULT_COLORS } from './node-groups.ts';
@@ -16,34 +8,25 @@ import { createNodeInstance } from './node-registry.ts';
 // 节点命名：右键「重命名」点名哪一颗（一格消息，输入框住在右侧面板）+ 新建那一颗的重名让位
 import { requestNodeRename } from './dev-rename-request.ts';
 import { claimNewNode } from './node-graph-identity.ts';
-// 画布上一根线代表**一捆**（同源同目标同族只画一根，见 port-bus-fold.ts）：
-// 断那根线 = 断那一捆，否则断一条后另一条接管代表位、线又长回来（用户「要再断两次它才断」）
+// 画布上一根线代表**一捆**（同源同目标同族只画一根，见 port-bus-fold.ts）：断那根线 = 断那一捆，否则断一条后另一条接管代表位、线又长回来（用户「要再断两次它才断」）
 import { expandToBundle } from './node-port-bus-fold.ts';
-// 落点换算已收归 CanvasPanel 注入的 flowPointAt（公式在 canvas-geometry.screenToFlow），
-// 这里不再自己引那份只减硬编码偏移的老函数。
+// 落点换算已收归 CanvasPanel 注入的 flowPointAt（公式在 canvas-geometry.screenToFlow）；这里不再自己引那份只减硬编码偏移的老函数
 import { clampMenuPosition } from './ui-menu-position.ts';
-// 批量方向判据与节点浮窗菜单共读同一处（两份各自取反 = 一个入口说「忽略这 3 颗」而另一个
-// 入口的行为是「2 颗忽略 1 颗取消」，那正是本文件旧 Bypass 那枚在混合选区下的形状）。
+// 批量方向判据与节点浮窗菜单共读同一处（两份各自取反 = 一个入口说「忽略这 3 颗」而另一个；入口的行为是「2 颗忽略 1 颗取消」，那正是本文件旧 Bypass 那枚在混合选区下的形状）
 import { batchNext } from './core-batch-state.ts';
 // 「这颗是不是蓝图引用」的判据只有一份（blueprint-ref），菜单在这里问而不自己写组合。
 import { isBlueprintRef } from './node-blueprint-ref.ts';
 // 下钻参数由契约层一处构造（与双击那条同一个函数），这里不再自己拼 detail。
 import { subgraphEnterDetail } from './node-subgraph-container.ts';
-// ②: 下钻里那条接口线的删除必须走同一个判据（与 Delete 键那条共读 onInterfaceDisconnect），
-// 这里的 import 只为认「这条线是不是接口线」—— 真正的撤销在 subgraph-interface 那一处。
+// ②: 下钻里那条接口线的删除必须走同一个判据（与 Delete 键那条共读 onInterfaceDisconnect）；这里的 import 只为认「这条线是不是接口线」—— 真正的撤销在 subgraph-interface 那一处
 import { isInterfaceNodeId, isLockedBlueprintRef, LOCKED_REF_EDIT_HINT } from './node-subgraph-interface.ts';
 // ④：视频产物右键菜单 —— 产物地址/路径口径与板块共读同一处（comfyViewUrl），不抄第二份 :8188 直连。
 import { comfyViewUrl, type ComfyImageRef } from '../node-packages/comfy/core/comfy-media-url.ts';
-// 「添加图」那块空框的形状与色档轮转、以及「它套在谁家里」的判据都在 lib/node-groups.ts
-// 一份（这里曾自带第二份色板，并把没归一的条目直接塞进数组）。
+// 「添加图」那块空框的形状与色档轮转、以及「它套在谁家里」的判据都在 lib/node-groups.ts；一份（这里曾自带第二份色板，并把没归一的条目直接塞进数组）
 import { makeGroup, groupParentId } from './node-groups.ts';
 import { getHttpBase } from './core-connection-config.ts';
 
-/**
- * ④：从节点 widgetValues.last_video 归一出产物引用（Board.vue / StepBoard.vue 同款三态：
- * 裸文件名字符串 / {filename,subfolder,type} 对象）。没有产物 → null（菜单就不挂产物项，
- * 不摆一个点开没反应的假项）。
- */
+/* ④：从节点 widgetValues.last_video 归一出产物引用（Board.vue / StepBoard.vue 同款三态：裸文件名字符串 / {filename,subfolder,type} 对象）。没有产物 → null（菜单就不挂产物项；不摆一个点开没反应的假项） */
 function nodeProductRef(node) {
   const lv = node?.data?.widgetValues?.last_video;
   if (!lv) return null;
@@ -69,9 +52,12 @@ export function useContextMenu(deps) {
     onConvertToSubgraph, onCreateInstanceContainer,
     // 蓝图引用的四个动作（解锁/写回定义/重载/解包）—— 判据与落点都在 useInstanceContainer
     onUpdateBlueprint, onReloadFromBlueprint, onUnbundle, onExplodeContainer, onToggleBlueprintLock,
-    // 忽略/折叠的**唯一写口**在 useNodeOperations（那里产出新数组引用 ⇒ vue-flow 才重渲染，
-    // 画布上那颗「已忽略」的虚线才会跟上）；这里不再自己 n.data.x = !n.data.x 就地改。
+    // 忽略/折叠的**唯一写口**在 useNodeOperations（那里产出新数组引用 ⇒ vue-flow 才重渲染；画布上那颗「已忽略」的虚线才会跟上）；这里不再自己 n.data.x = !n.data.x 就地改
     onToggleBypass,
+    // 牌上另外三面旗（静音 / 锁定 / 输出节点）与瓦片槽位、浮窗环**同一个写口**：三条入口各写一份就地改数据，就是「按左边和按右边结果不一样」的来源（用户 2026-11-29 的原话）
+    onToggleNodeFlag,
+    // 「展开＝打开这颗的独立页」原来只在浮窗环上（270°）。环收成四面旗之后这条动作；只能住进右键菜单，否则删环＝删功能
+    onOpenNodePage,
     // snapshot 由 getLastResults 从 ui.executionResults 取（运行结果唯一真相源，nodes-73 B1）。
     onFreezeNode, onUnfreezeNode, getLastResults,
     // 「单独输出」的右键入口 = 与浮窗那颗 ▶ 同一个运行口（目标 ∪ 全部祖先）。
@@ -80,8 +66,7 @@ export function useContextMenu(deps) {
     // ②: 断开一条**接口线**的撤销口（与 Delete 键那条同一个函数，判据不留两份）
     onInterfaceDisconnect,
     alignSelection, distributeHorizontally, autoLayout,
-    // 粘贴要有落点（鼠标那一处），复制/剪切要有入口 —— 三条都复用 useDragAndKeys 的实现，
-    // flowPointAt 是那一份唯一的屏幕→流换算（CanvasPanel 提供，因为 rect 与视口在它手上）。
+    // 粘贴要有落点（鼠标那一处），复制/剪切要有入口 —— 三条都复用 useDragAndKeys 的实现；flowPointAt 是那一份唯一的屏幕→流换算（CanvasPanel 提供，因为 rect 与视口在它手上）
     pasteClipboard, pasteAtPointer, copySelection, cutSelection, flowPointAt, getClipboard,
     onSave, onSaveAsFile, onExportWorkflow, onImportWorkflow,
   } = deps;
@@ -99,13 +84,9 @@ export function useContextMenu(deps) {
             }
         }
 
-        // 菜单越界翻转定位
-        // 估算菜单尺寸 (min-width 180, 单项高度 ~28px, 分隔线 9px)
-        // 若右溢出则左翻 (x - menuW), 若下溢出则上翻 (y - menuH)
-        // clampMenuPosition 已抽至 ./menu-position.ts (import)
+        // 菜单越界翻转定位；估算菜单尺寸 (min-width 180, 单项高度 ~28px, 分隔线 9px)；若右溢出则左翻 (x - menuW), 若下溢出则上翻 (y - menuH)；clampMenuPosition 已抽至 ./menu-position.ts (import)
 
-        // 顺序: 删除 / 颜色▸ / 转子图 / Bypass / 克隆 / Reset（折叠/切换形态已随恒瓦片退役）
-        // vue-flow nodeContextMenu 事件参数: { event, node }
+        // 顺序: 删除 / 颜色▸ / 转子图 / Bypass / 克隆 / Reset（折叠/切换形态已随恒瓦片退役）；vue-flow nodeContextMenu 事件参数: { event, node }
         function onNodeContextMenu(params) {
             const e = params.event;
             const node = params.node;
@@ -119,9 +100,7 @@ export function useContextMenu(deps) {
             const selectedNodes = nodes.value.filter(n => n.selected);
             const multi = selectedNodes.length > 1;
             const selectedIds = selectedNodes.map(n => n.id);
-            // 这两枚的方向都走 lib/batch-state.ts 那一个函数（整批都开着才关，混合一律开），
-            // 与节点上方浮窗菜单完全同一个判据 —— 旧的 `allBypass ? ... : ...` + 循环里逐颗取反
-            // 在混合选区下会做出「菜单写着 Bypass、实际有的被忽略有的被取消忽略」。
+            // 这两枚的方向都走 lib/batch-state.ts 那一个函数（整批都开着才关，混合一律开）；与节点上方浮窗菜单完全同一个判据 —— 旧的 `allBypass ? ... : ...` + 循环里逐颗取反；在混合选区下会做出「菜单写着 Bypass、实际有的被忽略有的被取消忽略」
             const nextBypass = batchNext(selectedNodes, 'bypass');
 
             // 颜色子菜单 - 12 色板 + 清除颜色
@@ -163,9 +142,7 @@ export function useContextMenu(deps) {
                     exposeSubmenu.push({
                         label: (sn.data?.label || sn.data?.title || sn.type || sn.id) + ' → ' + wk,
                         action: () => {
-                            // 锁定的引用上，暴露参数改的是**接口段**（住在共享定义里），
-                            // 写进这一页的水合副本等于没写 —— 保存剥掉、刷新回定义。
-                            // 与下钻里那三条同一道闸、同一句拒因（subgraph-interface 一处出口）。
+                            // 锁定的引用上，暴露参数改的是**接口段**（住在共享定义里）；写进这一页的水合副本等于没写 —— 保存剥掉、刷新回定义；与下钻里那三条同一道闸、同一句拒因（subgraph-interface 一处出口）
                             if (isLockedBlueprintRef(node, isBlueprintRef)) { setStatus(LOCKED_REF_EDIT_HINT, 'warn'); return; }
                             const sub = node.data.subgraph;
                             const r = promoteWidgetToInput(sub.inputs, { nodeId: String(sn.id), widgetKey: wk, label: wk, type: 'STRING' });
@@ -213,10 +190,7 @@ export function useContextMenu(deps) {
                 });
             }
 
-            // ④：产物右键菜单 —— 只在「单选 + 这颗节点确实有产物（widgetValues.last_video）」时出现。
-            // 四项各管一件事：打开看 / 复制路径 / 重新归档 / 清除。多选不挂（产物是逐节点的，批量清除
-            // 反而危险）。清除必须走 nodes.value.map 产出**新引用**：上面选区归一时已把 node 换成新对象，
-            // 直接改事件带来的旧 node 引用不会上屏（这是本文件其余写口都用 map 的同一原因）。
+            // ④：产物右键菜单 —— 只在「单选 + 这颗节点确实有产物（widgetValues.last_video）」时出现；四项各管一件事：打开看 / 复制路径 / 重新归档 / 清除。多选不挂（产物是逐节点的，批量清除；反而危险）。清除必须走 nodes.value.map 产出**新引用**：上面选区归一时已把 node 换成新对象；直接改事件带来的旧 node 引用不会上屏（这是本文件其余写口都用 map 的同一原因）
             const productRef = !multi ? nodeProductRef(node) : null;
             const productItems = [];
             if (productRef) {
@@ -273,10 +247,7 @@ export function useContextMenu(deps) {
             }
 
             const items = [
-                // 复用 enterSubgraphFromEvent 下钻协议 (快照/栈/写回), 与容器双击行为一致
-                // detail 由契约层那一份构造给（subgraphEnterDetail）—— 旧写法在这里自己拼，
-                // 而它漏了 blueprintId/locked，于是水合过的引用从右键进来会被当成实例：
-                // 退出时写进 data.subgraph、存盘又被剥掉 = 改十分钟一句不说地没了。
+                // 复用 enterSubgraphFromEvent 下钻协议 (快照/栈/写回), 与容器双击行为一致；detail 由契约层那一份构造给（subgraphEnterDetail）—— 旧写法在这里自己拼；而它漏了 blueprintId/locked，于是水合过的引用从右键进来会被当成实例：退出时写进 data.subgraph、存盘又被剥掉 = 改十分钟一句不说地没了
                 ...(isSingleContainer ? [{
                     label: '进入子图编辑',
                     action: () => {
@@ -290,8 +261,7 @@ export function useContextMenu(deps) {
                     action: () => enterSubgraphFromEvent({ uuid: node.data.blueprintId, name: node.data.blueprintName || node.data.blueprintId }),
                 }] : []),
                 ...productItems,
-                // 只能背快捷键。两条都走 useDragAndKeys 那两个函数（与 Ctrl+C / Ctrl+X 同一个写口）——
-                // 剪切里面那条「接口派生件删不掉、该拆的是那根线」的判据只有一份，不在这里重拼。
+                // 只能背快捷键。两条都走 useDragAndKeys 那两个函数（与 Ctrl+C / Ctrl+X 同一个写口）——；剪切里面那条「接口派生件删不掉、该拆的是那根线」的判据只有一份，不在这里重拼
                 {
                     label: '复制' + (multi ? ' (' + selectedNodes.length + ')' : '') + ' (Ctrl+C)',
                     action: () => copySelection(),
@@ -317,17 +287,12 @@ export function useContextMenu(deps) {
                     submenu: colorSubmenu,
                 },
                 {
-                  // 存成**共享蓝图定义**（Houdini 的 HDA 那一步）—— 收纳 + POST 定义 +
-                  // 原位摆一颗引用；引用在文档里只带 blueprintId，内容住在定义那一份，
-                  // 所以别处也能摆、改定义会一起变。单选多选都成立（harvest 就是按选区收）。
+                  // 存成**共享蓝图定义**（Houdini 的 HDA 那一步）—— 收纳 + POST 定义 +；原位摆一颗引用；引用在文档里只带 blueprintId，内容住在定义那一份；所以别处也能摆、改定义会一起变。单选多选都成立（harvest 就是按选区收）
                   label: `存为蓝图（${multi ? '选中的 ' + selectedNodes.length + ' 颗' : '这颗'}）`,
                   action: () => { onConvertToSubgraph(multi ? undefined : node.id); },
                 },
                 {
-                    // 打组 = 画一个圈住这几颗的矩形（成员按几何现算，不产生新节点），
-                    // 与「存为蓝图」是两件不同的事，措辞各说各的（§1.6）。
-                    // 单选那一支原来写着「转换为子图」而它做的是"把内容收进本页这颗节点"，
-                    // 现在库里那条真叫存为蓝图，所以这一支把落点写在名字里（两条不再共用一个名头）。
+                    // 打组 = 画一个圈住这几颗的矩形（成员按几何现算，不产生新节点）；与「存为蓝图」是两件不同的事，措辞各说各的（§1.6）；单选那一支原来写着「转换为子图」而它做的是"把内容收进本页这颗节点"；现在库里那条真叫存为蓝图，所以这一支把落点写在名字里（两条不再共用一个名头）
                     label: multi ? `打组（把选中的 ${selectedNodes.length} 颗圈起来）` : '转换为实例子图（只收进本页）',
                     action: () => {
                         if (multi) {
@@ -337,14 +302,12 @@ export function useContextMenu(deps) {
                         }
                     },
                 },
-                // 一排「点了没反应」的灰项 —— 直接**不出现**（条件 spread），菜单只剩
-                // 当下真可用的动作，不再用 disabled 假控件占行。
+                // 一排「点了没反应」的灰项 —— 直接**不出现**（条件 spread），菜单只剩；当下真可用的动作，不再用 disabled 假控件占行
                 ...(isSingleContainer ? [{
                     label: '暴露内部参数',
                     submenu: exposeSubmenu,
                 }] : []),
-                // 引用节点才有的四件事（Houdini 那一套的四个动作）。
-                // 对本页实例出现就是假控件 —— 所以按 isBlueprintRef 那一份判据筛，不在此处重写。
+                // 引用节点才有的四件事（Houdini 那一套的四个动作）；对本页实例出现就是假控件 —— 所以按 isBlueprintRef 那一份判据筛，不在此处重写
                 ...(isBlueprintRef(node) ? [
                     {
                         label: node?.data?.locked ? '解锁这份蓝图（退出这一层时改动写回定义）' : '锁定这份蓝图（改动不再写回定义）',
@@ -355,8 +318,7 @@ export function useContextMenu(deps) {
                     { label: '解包成本页实例（脱离蓝图，只改本页）', action: () => onUnbundle(node) },
                 ] : []),
                 ...(isSingleContainer ? [{
-                    // 引用与本页实例都能解散，两件不同的事措辞各说各的：解包 = 还是这一颗、只是脱离蓝图；
-                    // 解散 = 壳没了、里面那几颗回到这一页（判据在 subgraph-explode 一处）。
+                    // 引用与本页实例都能解散，两件不同的事措辞各说各的：解包 = 还是这一颗、只是脱离蓝图；解散 = 壳没了、里面那几颗回到这一页（判据在 subgraph-explode 一处）
                     label: isBlueprintRef(node) ? '解散这个蓝图（里面的节点放回这一页，蓝图本身还在库里）' : '解散这个子图（里面的节点放回这一页）',
                     action: () => onExplodeContainer(node),
                 }] : []),
@@ -365,24 +327,36 @@ export function useContextMenu(deps) {
                     submenu: revokeSubmenu,
                 }] : []),
                 {
-                    // 「单独输出」：与节点上方浮窗那颗 ▶ 同一个运行口（目标 ∪ 全部祖先）。
-                    // 多选时作用域就是整个选区，措辞里的数字要说清楚「跑到这几颗为止」。
+                    // 「单独输出」：与节点上方浮窗那颗 ▶ 同一个运行口（目标 ∪ 全部祖先）；多选时作用域就是整个选区，措辞里的数字要说清楚「跑到这几颗为止」
                     label: '单独输出' + (multi ? ` (${selectedNodes.length} 颗及其上游)` : '（连同它的上游）'),
                     action: () => onRun({ targetIds: selectedIds }),
                     disabled: selectedNodes.length === 0,
                 },
                 {
-                    // 措辞按**要点下去会做什么**说，而不是按现在的状态猜：整批已忽略才写「取消」，
-                    // 混合选区写「忽略这 N 颗」并带上数量 —— 旧写法在混合时会让菜单说「Bypass」
-                    // 而实际把其中一颗的忽略**关掉**了。
+                    // 措辞按**要点下去会做什么**说，而不是按现在的状态猜：整批已忽略才写「取消」；混合选区写「忽略这 N 颗」并带上数量 —— 旧写法在混合时会让菜单说「Bypass」；而实际把其中一颗的忽略**关掉**了
                     label: (nextBypass ? '忽略' : '取消忽略') + (multi ? ` (${selectedNodes.length})` : ' (Bypass)'),
                     action: () => onToggleBypass(selectedIds, nextBypass),
                     disabled: selectedNodes.length === 0,
                 },
+                // 瓦片牌上另外三面旗（sop.json 槽 1 / 槽 2 / 槽 3）。它们此前只长在牌上；右键菜单里没有对应项 —— 于是「圆盘上的按钮」和「右键的功能」像两套东西；2026-11-29 起三条入口（牌面槽位 / 浮窗环 / 右键菜单）共用 onToggleNodeFlag；这一个写口：按哪边，结果逐字节一样
                 {
-                    // Houdini 式冻结：冻结后这颗不再执行，直接用定在节点上的上一轮结果快照
-                    // （快照存进工作流 JSON ⇒ 文件变大，与 Houdini 同原理）。单颗才给点 ——
-                    // 快照是逐颗的，批量冻结没有清晰语义。
+                    label: (selectedNodes[0]?.data?.locked ? '解锁（运行锁）' : '锁定（运行锁 Lock）'),
+                    action: () => { for (const id of selectedIds) onToggleNodeFlag(id, 'locked'); },
+                    disabled: selectedNodes.length === 0,
+                },
+                {
+                    label: (selectedNodes[0]?.data?.muted ? '取消静音' : '静音（在图上但不参与计算 Template）'),
+                    action: () => { for (const id of selectedIds) onToggleNodeFlag(id, 'muted'); },
+                    disabled: selectedNodes.length === 0,
+                },
+                {
+                    // display 是互斥的（一个网络只认一颗输出节点）—— 多选时只认第一颗；靠 disabled 说清楚，不让「点一下静默丢一半」发生
+                    label: (selectedNodes[0]?.data?.display ? '取消输出节点' : '设为输出节点（Display：跑图停在这颗）'),
+                    action: () => { if (selectedNodes[0]) onToggleNodeFlag(selectedNodes[0].id, 'display'); },
+                    disabled: selectedNodes.length !== 1,
+                },
+                {
+                    // Houdini 式冻结：冻结后这颗不再执行，直接用定在节点上的上一轮结果快照；（快照存进工作流 JSON ⇒ 文件变大，与 Houdini 同原理）。单颗才给点 ——；快照是逐颗的，批量冻结没有清晰语义
                     label: (selectedNodes[0]?.data?.frozen ? '解冻（恢复跟随上游）' : '冻结（把上次结果定在这颗节点上）'),
                     action: () => {
                         const id = selectedNodes[0].id;
@@ -392,10 +366,13 @@ export function useContextMenu(deps) {
                     disabled: selectedNodes.length !== 1,
                 },
                 {
-                    // 这里**不另造一个输入框**：改名那一格只住在右侧面板标题栏（`RightPanel` 的
-                    // `startEditTitle`，与「双击标题编辑」同一个入口、同一个写口 `update-node-title`）。
-                    // 这一颗只负责"点名要改哪一颗"，剩下的走的是已经存在的那条路 ——
-                    // 两处各做一个输入框，迟早一边能改一边改不动（§0 硬规则 2）。
+                    // 「展开」这颗节点的内容页（原先只有浮窗环 270° 那一格）：环改成四面旗之后；它是唯一入口，所以搬进菜单 —— 删环不许删功能
+                    label: '打开节点页（在画布左侧展开内容）',
+                    action: () => { if (selectedNodes[0]) onOpenNodePage(selectedNodes[0].id); },
+                    disabled: selectedNodes.length !== 1,
+                },
+                {
+                    // 这里**不另造一个输入框**：改名那一格只住在右侧面板标题栏（`RightPanel` 的；`startEditTitle`，与「双击标题编辑」同一个入口、同一个写口 `update-node-title`）；这一颗只负责"点名要改哪一颗"，剩下的走的是已经存在的那条路 ——；两处各做一个输入框，迟早一边能改一边改不动（§0 硬规则 2）
                     label: '重命名' + (selectedNodes.length === 1 ? '' : ` (${selectedNodes.length} 颗，只能改一颗)`),
                     action: () => { if (selectedNodes.length === 1) requestNodeRename(selectedNodes[0].id); },
                     disabled: selectedNodes.length !== 1,
@@ -425,8 +402,7 @@ export function useContextMenu(deps) {
             });
         }
 
-        // 连线右键菜单 — 断开连线 / 选中 / 信息
-        // vue-flow edgeContextMenu 事件参数: { event, edge }
+        // 连线右键菜单 — 断开连线 / 选中 / 信息；vue-flow edgeContextMenu 事件参数: { event, edge }
         function onEdgeContextMenu(params) {
             const e = params.event;
             const edge = params.edge;
@@ -446,10 +422,7 @@ export function useContextMenu(deps) {
                     {
                         label: '断开连线 (Delete)',
                         action: () => {
-                            // ②: 下钻视图里这条线是**接口段的派生形状**（连入/连出 ↔ 内部那一格）。
-                            // 裸 filter 只把它从屏上摘掉，接口段里的落点还在 ⇒ 下一次派生它又长回来，
-                            // 用户读到的就是「断掉之后接口不会减少回去」（他这句点名的那一条）。
-                            // 走与 Delete 键同一个撤销口：两头都没线的那一格会被真的撤掉。
+                            // ②: 下钻视图里这条线是**接口段的派生形状**（连入/连出 ↔ 内部那一格）；裸 filter 只把它从屏上摘掉，接口段里的落点还在 ⇒ 下一次派生它又长回来；用户读到的就是「断掉之后接口不会减少回去」（他这句点名的那一条）；走与 Delete 键同一个撤销口：两头都没线的那一格会被真的撤掉
                             const touchesInterface = isInterfaceNodeId(edge.source) || isInterfaceNodeId(edge.target);
                             if (touchesInterface && typeof onInterfaceDisconnect === 'function' && onInterfaceDisconnect(edge)) {
                                 pushHistory();
@@ -463,8 +436,7 @@ export function useContextMenu(deps) {
                             setStatus('已断开 ' + bundle.length + ' 条连线: ' + srcLabel + ' → ' + tgtLabel, 'info');
                         },
                     },
-                    // （「选中连线」已删 —— 右键那一刻本函数就已单选这条线（上方 L451），
-                    // 这个项是同一件事的第二颗按钮；「连线信息」只回显一遍句柄名，无操作。
+                    // （「选中连线」已删 —— 右键那一刻本函数就已单选这条线（上方 L451）；这个项是同一件事的第二颗按钮；「连线信息」只回显一遍句柄名，无操作
                 ],
             };
             // 右键菜单 Esc 关闭
@@ -481,9 +453,7 @@ export function useContextMenu(deps) {
             // 框选之后右键落在空白上时，选区就是这次菜单的作用域（不选就没有选区级条目）
             const paneSelected = nodes.value.filter(n => n.selected);
 
-            // 1. 添加节点 ▸ (按 category 分组多级子菜单)
-            // 此处仍按旧数组结构 names.map 消费 → TypeError: names.map is not a function →
-            // 右键菜单构建即崩 → 画布空白右键菜单完全弹不出 (NodeLibraryPanel 已适配, 此处漏改)。
+            // 1. 添加节点 ▸ (按 category 分组多级子菜单)；此处仍按旧数组结构 names.map 消费 → TypeError: names.map is not a function →；右键菜单构建即崩 → 画布空白右键菜单完全弹不出 (NodeLibraryPanel 已适配, 此处漏改)
             const addItems = [];
             for (const [cat, entry] of Object.entries(byCategory.value)) {
                 const names = Array.isArray(entry) ? entry : (entry && Array.isArray(entry.names) ? entry.names : []);
@@ -502,10 +472,7 @@ export function useContextMenu(deps) {
             }
 
             function onAddGroup() {
-                // 这块空框改走 lib 那一份构造函数 + store 那一个写口。
-                // 旧写法在这里自带一组 GROUP_COLORS（全仓第二份色板）、写进一格没人读的
-                // `nodeIds`（③ 已经把它从判据里拆掉），并且绕开归一直接 push 到
-                // computed 背后的数组 —— 三处都是「一份事实两处定义」的的形状。
+                // 这块空框改走 lib 那一份构造函数 + store 那一个写口；旧写法在这里自带一组 GROUP_COLORS（全仓第二份色板）、写进一格没人读的；`nodeIds`（③ 已经把它从判据里拆掉），并且绕开归一直接 push 到；computed 背后的数组 —— 三处都是「一份事实两处定义」的的形状
                 const idx = groups.value.length;
                 const g = makeGroup(
                     'group_' + Date.now(),
@@ -514,8 +481,7 @@ export function useContextMenu(deps) {
                     idx,
                 );
                 addGroup(g);
-                // 空框也算父子（判据只看几何）：套在谁家里要说出来，不然下一次拖外层时
-                // 「它怎么也跟着走」会变成一件没人解释过的事。
+                // 空框也算父子（判据只看几何）：套在谁家里要说出来，不然下一次拖外层时；「它怎么也跟着走」会变成一件没人解释过的事
                 const pid = groupParentId(groups.value.filter((x) => x.id !== g.id), g);
                 const parent = pid ? groups.value.find((x) => x.id === pid) : null;
                 setStatus('已添加分组框' + (parent ? ` · 套在「${parent.name}」里` : ''), 'info');
@@ -523,9 +489,7 @@ export function useContextMenu(deps) {
 
             // 统一实现见上方 autoLayout() —— 拓扑分层 + DOM 实测边缘装箱。
 
-            // POST /api/workflow/save、「节点模板」子菜单调 GET /api/workflow/template/<名> ——
-            // 两条路由服务端从未实现 (实测 404)，点了只会静默失败。
-            // 节点级模板另有可用实现: 节点库右键「保存为模板」→ saveNodeAsTemplate()。
+            // POST /api/workflow/save、「节点模板」子菜单调 GET /api/workflow/template/<名> ——；两条路由服务端从未实现 (实测 404)，点了只会静默失败；节点级模板另有可用实现: 节点库右键「保存为模板」→ saveNodeAsTemplate()
 
             const layoutSubmenu = [
                 { label: '左对齐', action: () => { alignSelection('left'); pushHistory(); } },
@@ -539,9 +503,7 @@ export function useContextMenu(deps) {
                 { label: '自动布局 (拓扑分层)', action: () => { autoLayout(); pushHistory(); } },
             ];
             const items = [
-                // 框选之后最常见的右键落点其实在这片**空白**上（框里框外都有节点时，指针
-                // 右键菜单没有补全」。选中的节点存在时把选区级动作挂在最前面，与节点右键、浮窗
-                // 菜单同一个写口同一个判据，不再另算一遍。
+                // 框选之后最常见的右键落点其实在这片**空白**上（框里框外都有节点时，指针；右键菜单没有补全」。选中的节点存在时把选区级动作挂在最前面，与节点右键、浮窗；菜单同一个写口同一个判据，不再另算一遍
                 ...(paneSelected.length ? [
                     {
                         label: `单独输出（选中的 ${paneSelected.length} 颗及其上游）`,
@@ -551,9 +513,7 @@ export function useContextMenu(deps) {
                         label: (batchNext(paneSelected, 'bypass') ? '忽略' : '取消忽略') + `（选中的 ${paneSelected.length} 颗）`,
                         action: () => onToggleBypass(paneSelected.map(n => n.id), batchNext(paneSelected, 'bypass')),
                     },
-                    // 空框，nodeIds 为空），把选中节点圈成组的那条只藏在节点右键里那个「转换为子图」的
-                    // 误名下 ⇒ 用户「多选后的右键菜单没有…被区分了」。这里按选区真数补一条显式入口，
-                    // 与节点菜单、createGroupFromSelection 同一个写口（≥2 才成立，不足由它如实拒）。
+                    // 空框，nodeIds 为空），把选中节点圈成组的那条只藏在节点右键里那个「转换为子图」的；误名下 ⇒ 用户「多选后的右键菜单没有…被区分了」。这里按选区真数补一条显式入口；与节点菜单、createGroupFromSelection 同一个写口（≥2 才成立，不足由它如实拒）
                     ...(paneSelected.length >= 2 ? [{
                         label: `打组（把选中的 ${paneSelected.length} 颗圈起来）`,
                         action: () => createGroupFromSelection(),
@@ -565,17 +525,12 @@ export function useContextMenu(deps) {
                 { label: '添加图', action: onAddGroup },
                 // 贴在离手很远的地方。现在落在鼠标那一处（与 Ctrl+V 同一个函数、同一个判据）。
                 { label: '粘贴 (Ctrl+V)', action: () => pasteAtPointer(), disabled: !getClipboard() },
-                // 自动布局提为一级入口 (原藏在「对齐与布局」二级子菜单, 用户感知不到功能存在;
-                // 同一实现 autoLayout(), 快捷键 Ctrl+Shift+L, 算法 = auto-layout.ts 拓扑分层+交叉最小化)
-                // ui 三轮: 原并列的「整理布局节点」项已合并进本项 (两入口同一算法)
+                // 自动布局提为一级入口 (原藏在「对齐与布局」二级子菜单, 用户感知不到功能存在；同一实现 autoLayout(), 快捷键 Ctrl+Shift+L, 算法 = auto-layout.ts 拓扑分层+交叉最小化)；ui 三轮: 原并列的「整理布局节点」项已合并进本项 (两入口同一算法)
                 { label: '自动布局 (Ctrl+Shift+L)', action: () => { autoLayout(); pushHistory(); }, disabled: nodes.value.length === 0 },
                 { label: '对齐与布局 ▸', submenu: layoutSubmenu, disabled: false },
                 // （节点没有展开态了，这两个动作没有可作用的对象）。
                 null,
-                // ui 六轮: 自动保存已删, 本项曾为保存主入口;
-                // → use-workflow-tabs.onSaveWorkflow)，画布空白右键不再挂「保存工作流」，
-                // 两处入口并存时用户分不清哪个才是真上盘 (实测即「保存的东西好像不一样」)。
-                // Ctrl+S 仍走同一 onSaveWorkflow，不作为菜单项出现。
+                // ui 六轮: 自动保存已删, 本项曾为保存主入口；→ use-workflow-tabs.onSaveWorkflow)，画布空白右键不再挂「保存工作流」；两处入口并存时用户分不清哪个才是真上盘 (实测即「保存的东西好像不一样」)；Ctrl+S 仍走同一 onSaveWorkflow，不作为菜单项出现
                 { label: '另存为 (导出文件)', action: () => { onSaveAsFile(); } },
                 { label: '导出文档 (JSON)', action: () => { onExportWorkflow(); } },
                 { label: '导入文档 (JSON)', action: () => { onImportWorkflow(); } },

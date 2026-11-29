@@ -1,0 +1,15 @@
+{
+  "specVersion": 2,
+  "id": "my-node",
+  "name": "我的节点包",
+  "version": "0.1.0",
+  "description": "把包名、节点类型与工作流换成你自己的；这份骨架本身可装载、可运行。",
+  "category": "模板",
+  "author": "你的名字",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "server": "server.mjs",
+  "types": ["my.hello"],
+  "workflows": ["workflows/my-hello.json"],
+  "permissions": []
+}

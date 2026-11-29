@@ -1,20 +1,7 @@
-<!--
-  StashDock.vue — 编辑态「暂存区」底部 Dock（macOS Dock 样式, 2026-10-26 二版）
-  ============================================================================
-  一版教训（用户反馈「跟苹果差距很远 + 收起只下去一半」）:
-    · 文字长条芯片 / 顶沿把手行都不像 macOS ⇒ 二版改**纯图标瓷砖**（与节点库图标同源）,
-      名字走悬停提示; 把手行整个移除 —— Dock 常驻贴底居中, 没有「收起」这回事
-      （一版收起 bug 的根源: translateY(calc(100%-18px)) 扣不掉 14px 底距, 永远露半截）。
-    · 动画全走 transform/opacity（合成器路径）: 入场滑升、悬停放大涟漪（纯 CSS
-      :hover + 相邻兄弟 + :has, 零 JS 逐帧）、按压回弹; prefers-reduced-motion 全降级。
-    · 拖动幽灵 Teleport 到 body: 容器 backdrop-filter 会劫持 fixed 后代的包含块。
-    · 本组件只负责「Dock 外观 + 芯片拖动 + 动作按钮」; 落点判定 / 快照读写 / 布局重建
-      由父组件 AppDockLayout 完成（保存 / 还原 / 收空 / 恢复出厂四动作）。
-  ============================================================================
--->
+<!--；StashDock.vue — 编辑态「暂存区」底部 Dock（macOS Dock 样式, 2026-10-26 二版）；一版教训（用户反馈「跟苹果差距很远 + 收起只下去一半」）:；· 文字长条芯片 / 顶沿把手行都不像 macOS ⇒ 二版改**纯图标瓷砖**（与节点库图标同源）；名字走悬停提示; 把手行整个移除 —— Dock 常驻贴底居中, 没有「收起」这回事；（一版收起 bug 的根源: translateY(calc(100%-18px)) 扣不掉 14px 底距, 永远露半截）；· 动画全走 transform/opacity（合成器路径）: 入场滑升、悬停放大涟漪（纯 CSS；:hover + 相邻兄弟 + :has, 零 JS 逐帧）、按压回弹; prefers-reduced-motion 全降级；· 拖动幽灵 Teleport 到 body: 容器 backdrop-filter 会劫持 fixed 后代的包含块；· 本组件只负责「Dock 外观 + 芯片拖动 + 动作按钮」; 落点判定 / 快照读写 / 布局重建；由父组件 AppDockLayout 完成（保存 / 还原 / 收空 / 恢复出厂四动作）；-->
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
-import { TYPE_ICON_GLYPHS } from './node-widget-renderers.ts'
+import { catalogGlyph } from './node-icon-catalog.ts'
 import { nodeIconKey } from './node-icon-key.ts'
 const props = defineProps<{
   /** 存放项（节点 id + 节点类型 + 显示名; icon = 画布节点头同一解析链的 TYPE_ICON_GLYPHS key） */
@@ -38,12 +25,7 @@ const emit = defineEmits<{
   (e: 'factory'): void
 }>()
 
-/** ui-60: 板块对应图标 —— key 由父组件按画布节点头同一解析链给出（resolveNodeIcon）,
- *  这里只兜底名字推断。
- *  ⚠ 字形经 v-html 注入, 元素上**没有** scoped data-v 属性 ⇒ scoped CSS 的
- *  `.stash-dock__chip-icon svg { stroke/尺寸 }` 永远匹配不上（一版瓷砖空白的根因:
- *  根 svg 只写了 fill="none" 而描边在 CSS 里 —— fill 吃掉字形 = 什么都看不见）。
- *  因此 stroke/线帽/尺寸全部内联在 svg 根元素上, 不依赖任何 CSS。 */
+/* ui-60: 板块对应图标 —— key 由父组件按画布节点头同一解析链给出（resolveNodeIcon）；这里只兜底名字推断；⚠ 字形经 v-html 注入, 元素上**没有** scoped data-v 属性 ⇒ scoped CSS 的；`.stash-dock__chip-icon svg { stroke/尺寸 }` 永远匹配不上（一版瓷砖空白的根因:；根 svg 只写了 fill="none" 而描边在 CSS 里 —— fill 吃掉字形 = 什么都看不见）；因此 stroke/线帽/尺寸全部内联在 svg 根元素上, 不依赖任何 CSS */
 function vnodeToHtml(v: any): string {
   if (v == null || v === false) return ''
   if (typeof v === 'string' || typeof v === 'number') return String(v)
@@ -57,10 +39,10 @@ function vnodeToHtml(v: any): string {
   return `<${tag}${attrs}>${vnodeToHtml(v.children)}</${tag}>`
 }
 function chipIcon(iconKey: string | undefined, type?: string): string {
-  // 兜底也按**类型**走那一片叶子（从前这里是 `inferTypeIconKey(title)` —— 显示名是用户随便起的，
-  // 改名就该换身份，而且同一颗节点在页签与暂存区会念两个字形）
+  // 兜底也按**类型**走那一片叶子（从前这里是 `inferTypeIconKey(title)` —— 显示名是用户随便起的；改名就该换身份，而且同一颗节点在页签与暂存区会念两个字形）
   const key = iconKey || nodeIconKey({ type: String(type || '') })
-  const glyph = (TYPE_ICON_GLYPHS as Record<string, any>)[key] || (TYPE_ICON_GLYPHS as Record<string, any>).data
+  // 2026-11-29 统一兜底：与画布同一读数 catalogGlyph
+  const glyph = catalogGlyph(key).glyph
   return `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${vnodeToHtml(glyph)}</svg>`
 }
 

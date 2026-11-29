@@ -4,6 +4,12 @@
 >
 > 当前仓库里的旧 `node-packages/<slug>/` 是待转换素材，不是 v2 包；它们不会随安装包发布，也不会被新壳注册。
 
+> ⚠ **先读同目录的 `PACKAGE-CONTRACT.md`**。那是硬规则（七条），本文件只是字段说明。
+> 不合规的包**不会被装载**：节点不出现在目录、预设工作流不出现在列表、后端执行器不注册 —— 不是警告后照跑。
+>
+> 给 Agent / 接手的人：先读同目录 `AGENTS.md`（三分钟版行动指令）。
+> 想直接开工：复制 `_template/my-node/` 改名，那就是一只合规包的完整骨架（下划线开头不参与扫描）。
+
 ## 1. 边界
 
 ### 应用壳负责
@@ -16,7 +22,9 @@
 
 ### 节点包负责
 
-- 节点定义、参数控件、端口与应用态 Board
+- 节点定义、端口与应用态 Board
+- 参数控件**只声明类型词**（控件本体由壳的官方目录渲染，见 PACKAGE-CONTRACT §8.4）；
+  官方目录没有的样式才走临时注册 `ctx.registerWidget`（§8.5，够数后审核升级）
 - 节点自己的业务逻辑
 - 后端执行器与包内静态资源
 - 包版本、权限声明和迁移说明
@@ -51,20 +59,29 @@ my-node/
 
 ```text
 <安装目录>\node-packages\
-  README.md
+  PACKAGE-CONTRACT.md      # 硬规则，先读这份
+  README.md                # 本文件
+  AGENTS.md                # 给 Agent / 接手的人的行动指令
   aziya.package.schema.json
+  registry.json            # 壳生成（登记表），勿手改
+  _template\               # 合规骨架，复制改名即可（下划线开头 = 不扫描）
   my-node\
     package.json
+    PACKAGE-CONTRACT.md    # R7：规则副本必须随包走
     index.mjs
     server.mjs        # 可选
+    workflows\
+      my-page.json    # 必填：至少一张预设工作流
     assets\
       icon.svg
 ```
 
-- 一个目录就是一个包。
+- 一个目录就是一个包；`.` / `_` 开头的目录不参与扫描。
 - 目录名必须等于 `package.json.id`。
+- `PACKAGE-CONTRACT.md` 是包的一部分（R7）：包被单独拷走时，接手的人仍能看到规则。
 - `index.mjs`、`server.mjs` 必须是可直接加载的 ESM。
 - 包内第三方依赖可以提前打包，但 **不得打包 Vue**；Vue 由 `ctx.h` / `ctx.defineComponent` 提供。
+- 依赖必须落在包内（`lib/`、`node_modules/`）；引包外的东西会被契约闸判红。
 
 ## 3. `package.json`
 
@@ -81,6 +98,7 @@ my-node/
   "entry": "index.mjs",
   "server": "server.mjs",
   "types": ["acme.my-node"],
+  "workflows": ["workflows/my-page.json"],
   "permissions": ["workspace.read", "network.fetch"]
 }
 ```
@@ -97,7 +115,8 @@ my-node/
 | `entry` | 必填；固定 `index.mjs` |
 | `server` | 可选；固定 `server.mjs` |
 | `types` | 必填；本包注册的节点类型名；全局唯一 |
-| `permissions` | 可选；小写点分权限名；用于公示和后续策略扩展 |
+| `workflows` | **必填**；包内预设工作流路径（`workflows/*.json`），至少一张；图里的节点必须全部来自本包 `types` |
+| `permissions` | 可选；小写点分权限名；用于公示与能力开放（`network.fetch` 必须登记才能联网） |
 
 `package.json` 是唯一 manifest 来源。`index.mjs` 不需要也不应重复导出一份 manifest。
 

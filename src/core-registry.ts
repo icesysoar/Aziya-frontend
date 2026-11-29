@@ -1,23 +1,9 @@
-/**
- * ui/registry.ts — 全仓 UI 控件类型的**唯一注册表**（建，补齐）
- * ============================================================================
- * 用户 2026-10-18 原话：「弄个 UI 注册机制，然后只能在注册里面引用；如果引用的类型
- * 对新功能不支持的时候就可以改进那个文件，后续那个 UI 类型就全面支持该类型的」。
- * 2026-10-21 裁定「所有节点的参数样式全部规范化」后，这里从 5 型扩到**全部参数型**，
- * 并加了两张表：
- *  · `UI_ALIASES` —— 同一个角色长出过的历史名字（multiline / int / bool / combo …）一律折到一型；
- *  · `planWidgetControl` / `controlProps` —— 三处渲染（画布 / 属性栏 / 各板）共用的**分派与传参**。
- *
- * 三条规矩（都有闸，`ui-registry.test.ts` + `ui:check`）：
- *  ① 板块与画布都只能从这张表取件，不许直接 import `ui/controls/*`；
- *  ② 某一型不支持你要的功能 ⇒ **改它那个文件 + 这里的 `props` 契约**，改完所有引用自动跟上；
- *  ③ 新增一型必须在这里登记，且必须带一条屏上判据（`spec.lock`）；
- *     新增一个 `widget_type` 词也必须进 `UI_ALIASES` 或 `canvasWidget`，否则 `ui:check` 红。
- * 版面（宽高、摆在哪一行）仍归各板，只有**控件本体**归这里 —— 两者混在一起就是旧病。
- */
+/* ui/registry.ts — 全仓 UI 控件类型的**唯一注册表**（建，补齐）；用户 2026-10-18 原话：「弄个 UI 注册机制，然后只能在注册里面引用；如果引用的类型；对新功能不支持的时候就可以改进那个文件，后续那个 UI 类型就全面支持该类型的」；2026-10-21 裁定「所有节点的参数样式全部规范化」后，这里从 5 型扩到**全部参数型**；并加了两张表：· `UI_ALIASES` —— 同一个角色长出过的历史名字（multiline / int / bool / combo …）一律折到一型；· `planWidgetControl` / `controlProps` —— 三处渲染（画布 / 属性栏 / 各板）共用的**分派与传参**；三条规矩（都有闸，`ui-registry.test.ts` + `ui:check`）：① 板块与画布都只能从这张表取件，不许直接 import `ui/controls/*`；② 某一型不支持你要的功能 ⇒ **改它那个文件 + 这里的 `props` 契约**，改完所有引用自动跟上；③ 新增一型必须在这里登记，且必须带一条屏上判据（`spec.lock`）；新增一个 `widget_type` 词也必须进 `UI_ALIASES` 或 `canvasWidget`，否则 `ui:check` 红；版面（宽高、摆在哪一行）仍归各板，只有**控件本体**归这里 —— 两者混在一起就是旧病 */
 // @spec-version: 1 — 这一层的破坏性改动要升号；号的本体在 src/scripts/token-coverage.ts 的 SPEC_LEDGER（两边不一致即红）
 import type { Component } from 'vue'
 import { UI_ALIASES, UI_TYPE_IDS, uiTypeOf, type UiType } from './ui-types.ts'
+// 临时控件注册表（第三方版本）：官方词表未命中时查这里 —— 机制见 node-widget-temp.ts 头注
+import { lookupTempWidget } from './node-widget-temp.ts'
 export { UI_ALIASES, UI_TYPE_IDS, uiTypeOf }
 export type { UiType }
 
@@ -185,7 +171,12 @@ export function typeOfWidget(widgetType: string): UiTypeSpec | null {
 
 /** 三处渲染共用的分派结果：哪一型 + 那一型要吃的额外参数 */
 export interface WidgetControlPlan {
-  type: UiType
+  /** '__temp' = 包临时注册的第三方控件（本体在 component，官方词表未命中才走这） */
+  type: UiType | '__temp'
+  /** 临时控件本体（type==='__temp' 时必有）；官方型恒空 —— 本体归 controlOf */
+  component?: Component
+  /** true = 第三方临时注册件（升级候选，见 node-widget-temp.ts） */
+  temp?: boolean
   options?: string[]
   /** model-select：拉哪一档候选（model / provider / llm-model …） */
   mode?: string
@@ -197,19 +188,11 @@ export interface WidgetControlPlan {
   rows?: number
 }
 
-/**
- * 能力包/object_info 的 widget 声明 → 控件分派。
- * `widget[0]` 是选项数组 → 下拉；`meta.widget_type` 说了算；`meta.multiline` 只把默认档改成多行。
- * 这一条同时供画布 `createWidget` 与属性栏两处使用 —— 分派只此一处。
- */
+/* 能力包/object_info 的 widget 声明 → 控件分派；`widget[0]` 是选项数组 → 下拉；`meta.widget_type` 说了算；`meta.multiline` 只把默认档改成多行；这一条同时供画布 `createWidget` 与属性栏两处使用 —— 分派只此一处 */
 export function planWidgetControl(widget: unknown, meta: Record<string, any> = {}): WidgetControlPlan | null {
   if (Array.isArray(widget)) {
     if (meta.data_source === 'providers') return { type: 'model-select', mode: String(meta.data_source_mode || 'model') }
-    // 候选来自应用自己的仓库清单（`GET /api/knowledge/vaults`），末项可浏览目录并登记。
-    // 与 providers 同一处判定 —— 都是「名单不在 widgets 里，而在接口里」，区别只在拉谁的名单。
-    // `data_source_mode:'id'` 那一档交回清单 id 而不是路径（读数只认 id）。
-    // ⚠ **没给 mode 时返回值必须逐字节是 `{ type: 'vault-select' }`**：`vault-select.test.ts` ①
-    // 按 toEqual 精确比这一枚，凭空多一个 `mode` 键会把那条既有断言打红（不是断言错，是我改形状）。
+    // 候选来自应用自己的仓库清单（`GET /api/knowledge/vaults`），末项可浏览目录并登记；与 providers 同一处判定 —— 都是「名单不在 widgets 里，而在接口里」，区别只在拉谁的名单；`data_source_mode:'id'` 那一档交回清单 id 而不是路径（读数只认 id）；⚠ **没给 mode 时返回值必须逐字节是 `{ type: 'vault-select' }`**：`vault-select.test.ts` ①；按 toEqual 精确比这一枚，凭空多一个 `mode` 键会把那条既有断言打红（不是断言错，是我改形状）
     if (meta.data_source === 'kb-vaults') {
       return meta.data_source_mode
         ? { type: 'vault-select', mode: String(meta.data_source_mode) }
@@ -227,11 +210,17 @@ export function planWidgetControl(widget: unknown, meta: Record<string, any> = {
   return plan
 }
 
-/** field.kind / widget_type 字符串 → 控件分派（属性栏两处与画布共用同一套边界规则） */
+/* field.kind / widget_type 字符串 → 控件分派（属性栏两处与画布共用同一套边界规则）；2026-11-29 补第三层：官方词表未命中 → 查临时控件注册表（包经 ctx.registerWidget；登记的第三方样式）。临时件走 plan.component 渲染 —— **消费方不许对 plan.type 直接；controlOf**，一律 `plan.component || controlOf(plan.type)`（三处消费方已同批改） */
 export function planForKind(kind: string, meta: Record<string, any> = {}): WidgetControlPlan | null {
   if (String(kind || '').trim() === 'none') return null  // 纯端口，不画控件
   const multiline = meta.multiline === true
-  const base0 = uiTypeOf(kind) || 'text'
+  const official = uiTypeOf(kind)
+  if (!official) {
+    // 第三层：临时控件（第三方临时注册，仅供暂时使用；审核后并入官方目录）
+    const temp = lookupTempWidget(String(kind || '').trim())
+    if (temp) return { type: '__temp', component: temp.component, temp: true }
+  }
+  const base0 = official || 'text'
   // `multiline` 是历史写法，只把**单行文本**升成多行；其它型（下拉/数值/开关）不受它影响
   const type = multiline && base0 === 'text' ? 'textarea' : base0
   if (!type) return null
@@ -282,8 +271,7 @@ export function controlProps(plan: WidgetControlPlan, ctx: ControlContext): Reco
     if (plan.options) base.options = plan.options
   }
   if (plan.type === 'vault-select' && plan.mode) {
-    // 只在契约真写了 `data_source_mode` 时才把这一格传下去：不传 = 组件缺省那档（路径），
-    // 与加这一格之前的传参逐字一致（`vault_dir` 那类执行器吃的还是路径）
+    // 只在契约真写了 `data_source_mode` 时才把这一格传下去：不传 = 组件缺省那档（路径）；与加这一格之前的传参逐字一致（`vault_dir` 那类执行器吃的还是路径）
     base.mode = plan.mode
   }
   if (plan.type === 'number') {

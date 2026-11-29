@@ -1,12 +1,4 @@
-/**
- * apply-exe-identity.ts —— 把"我们的身份"写进打包出来的 exe，并且**量回来证明写进去了**。
- * 为什么要有这一支：electron-builder.yml 里 `signAndEditExecutable: false` 是 10-19 定死的
- * （非管理员机器解不开 winCodeSign 的符号链接，整包都出不来），而 electron-builder 的
- * "写图标/版本资源"恰好挂在同一个开关上 ⇒ 关掉它 = 装机 exe 一直是 Electron 的默认图标。
- * 用户 2026-10-21 的原话：上次就定过"运行的 exe 必须是我们这个 logo"，这次又变回默认 ——
- * 说明这件事没被系统地钉住。所以这里用 rcedit 单独补做那一半，并把**验**做成退出码。
- * 用法：node src/scripts/apply-exe-identity.ts [--exe=<路径>] [--check-only]
- */
+/* apply-exe-identity.ts —— 把"我们的身份"写进打包出来的 exe，并且**量回来证明写进去了**；为什么要有这一支：electron-builder.yml 里 `signAndEditExecutable: false` 是 10-19 定死的；（非管理员机器解不开 winCodeSign 的符号链接，整包都出不来），而 electron-builder 的；"写图标/版本资源"恰好挂在同一个开关上 ⇒ 关掉它 = 装机 exe 一直是 Electron 的默认图标；用户 2026-10-21 的原话：上次就定过"运行的 exe 必须是我们这个 logo"，这次又变回默认 ——；说明这件事没被系统地钉住。所以这里用 rcedit 单独补做那一半，并把**验**做成退出码；用法：node src/scripts/apply-exe-identity.ts [--exe=<路径>] [--check-only] */
 import { execFileSync } from 'node:child_process'
 const SELF_NAME = import.meta.url.split('/').pop()
 import fs from 'node:fs'
@@ -41,7 +33,7 @@ function main(argv: string[]) {
     const h = argv.find((a) => a.startsWith(`--${k}=`))
     return h ? h.slice(k.length + 3) : d
   }
-  const exe = path.resolve(ROOT, argOf('exe', 'dist-out/win-unpacked/Aziya.exe'))
+  const exe = path.resolve(ROOT, argOf('exe', 'out/win-unpacked/Aziya.exe'))
   const checkOnly = argv.includes('--check-only')
   if (!fs.existsSync(exe)) { console.error(`CHECK=RED 找不到 exe：${exe}（先跑 electron-builder --dir）`); return 1 }
   if (!fs.existsSync(ICO)) { console.error(`CHECK=RED 图标源不在盘上：${ICO}`); return 1 }

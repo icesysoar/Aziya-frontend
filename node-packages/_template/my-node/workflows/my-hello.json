@@ -1,0 +1,28 @@
+{
+  "name": "示例工作流（单节点）",
+  "page": "my-hello",
+  "version": 1,
+  "appLayout": "app",
+  "layoutRev": 1,
+  "stashed": false,
+  "uiState": {},
+  "notes": "",
+  "groups": [],
+  "nodes": [
+    {
+      "id": "my_hello_1",
+      "type": "my.hello",
+      "position": { "x": 120, "y": 120 },
+      "data": {
+        "nodeType": "my.hello",
+        "title": "示例节点",
+        "widgetValues": { "greeting": "你好", "mode": "dated" },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "form": "app"
+      }
+    }
+  ],
+  "edges": []
+}
