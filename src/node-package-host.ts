@@ -23,6 +23,8 @@ export interface ExternalLoadReport {
   rootExists: boolean
   loaded: string[]
   failed: Array<{ slug: string; error: string }>
+  /** 契约闸挡下的包：与 failed 分开，面板上能直接告诉写包的人"哪条规则没过" */
+  blocked: Array<{ slug: string; errors: string[] }>
   missingHostKeys: string[]
   skippedNoEntry: string[]
   notOpened: string[]
@@ -34,11 +36,17 @@ export interface ExternalLoadReport {
   registered: number
 }
 
+interface PackageConformance {
+  ok: boolean
+  errors: string[]
+  warnings: string[]
+}
+
 async function fetchManifest(apiBase: string, token: string): Promise<{
   root: string
   rootExists: boolean
   state?: { opened: string[]; seen: string[] }
-  packages: Array<{ slug: string; hasEntry: boolean; manifest?: { specVersion?: number; category?: string; types?: string[] } | null }>
+  packages: Array<{ slug: string; hasEntry: boolean; manifest?: { specVersion?: number; category?: string; types?: string[] } | null; conformance?: PackageConformance }>
 }> {
   const response = await fetch(apiBase.replace(/\/+$/, '') + '/api/node-packages', { headers: { authorization: 'Bearer ' + token } })
   if (!response.ok) return { root: '', rootExists: false, packages: [] }
@@ -58,6 +66,7 @@ export async function loadExternalPackages(opts: { apiBase: string; token: strin
     rootExists: false,
     loaded: [],
     failed: [],
+    blocked: [],
     missingHostKeys: [],
     skippedNoEntry: [],
     notOpened: [],
@@ -102,6 +111,11 @@ export async function loadExternalPackages(opts: { apiBase: string; token: strin
     }
     if (pkg.manifest?.specVersion !== 2) {
       report.legacyIgnored.push(pkg.slug)
+      continue
+    }
+    // 运行闸（渲染层这一道）：后端已按 PACKAGE-CONTRACT.md 判过，这里只认结果；请求没带回 conformance（老后端）⇒ 不拦，避免升级期误杀；带了就必须 ok
+    if (pkg.conformance && !pkg.conformance.ok) {
+      report.blocked.push({ slug: pkg.slug, errors: pkg.conformance.errors })
       continue
     }
     try {

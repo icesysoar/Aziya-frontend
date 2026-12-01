@@ -61,7 +61,21 @@ npm run dist:linux     # AppImage / deb
 npm run dist:parity    # Verify install output consistency
 ```
 
-`npm run dist:prep` runs the full preparation chain: frontend build, external-dependency check, Electron build, backend bundle, Node runtime staging, and LLM runtime staging. Release output lands in `dist-pkg/` / `dist-out/`.
+`npm run dist:prep` runs the full preparation chain: frontend build, external-dependency check, Electron build, backend bundle, Node runtime staging, and LLM runtime staging. Release output lands in `out/` (single fixed folder — a new build overwrites the previous one; never create versioned output dirs).
+
+## Docker Web Shell
+
+The repository also publishes a static Web Shell image built from the renderer assets of the v0.1.0 release installer:
+
+```bash
+docker run --rm -p 8080:80 soarazero/aziya-frontend:0.1.0-web
+```
+
+Open <http://localhost:8080>. The same image is mirrored at `ghcr.io/icesysoar/aziya-frontend:0.1.0-web`. Both registries use `<version>` and `latest` tags.
+
+This is a **browser preview of the shell UI**, not a containerized Electron desktop app. It deliberately excludes native window controls, tray integration, auto-update, filesystem access, the local backend, and node-package loading. Automation endpoints return JSON errors instead of falling back to HTML. Use the Windows installer when you need the full desktop shell.
+
+The image is rebuilt by `.github/workflows/docker-publish.yml` on version tags and can also be dispatched manually.
 
 ## Node packages (v2)
 
@@ -126,18 +140,19 @@ The two payloads go to **different** locations:
 
 The data root can be overridden with `AZIYA_DATA_ROOT` and `AZIYA_PRIVATE_ROOT` (both must be set together). Workflows are user data; they do **not** belong in the install directory. `<install-dir>/resources/node-packages/` holds read-only specification files, not packages.
 
-Use the bundled deployment helper:
+Use the bundled deployment helper — one line is enough:
 
 ```bash
-node src/sys-deploy-payload.ts \
-  --exe-dir="<install-dir>" \
-  --pkg="<path-to-v2-package>" \
-  --workflow="<path-to-workflow.json>" \
-  --data-root="<data-root>" \
-  --apply
+npm run deploy -- --pkg="<path-to-v2-package>" --apply
 ```
 
-Default behaviour is dry-run. `--apply` writes files; `--force` permits overwriting an existing target. After deployment: restart the app or click the rescan button in the node-package panel, confirm `packagesMode=external`, verify the new types appear in `shell_node_catalog`, and only then open workflows that reference them. A package that fails to load makes its node types invisible — the workflow data itself is preserved.
+`--exe-dir` defaults to the platform's standard install location (Windows: `%LOCALAPPDATA%\Programs\Aziya`), and the data root defaults to `~/.aziya/data`. Supply `--exe-dir` only for a non-standard install, and `--workflow` / `--data-root` when shipping a workflow too:
+
+```bash
+npm run deploy -- --pkg="<pkg>" --workflow="<flow.json>" --exe-dir="<custom-install>" --apply
+```
+
+Run without `--apply` first for a dry-run. `--apply` writes files; `--force` permits overwriting an existing target. After deployment: restart the app or click the rescan button in the node-package panel, confirm `packagesMode=external`, verify the new types appear in `shell_node_catalog`, and only then open workflows that reference them. A package that fails to load makes its node types invisible — the workflow data itself is preserved.
 
 ## Automation
 

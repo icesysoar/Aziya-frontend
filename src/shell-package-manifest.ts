@@ -12,12 +12,14 @@ export interface ShellPackageManifest {
   entry: 'index.mjs'
   server?: 'server.mjs'
   types: string[]
+  /** R1：包内预设工作流（相对包根，`workflows/*.json`）；至少一项，缺了整包不装载 */
+  workflows: string[]
   permissions?: string[]
 }
 
 const KEYS = new Set([
   'specVersion', 'id', 'name', 'version', 'description', 'category', 'author', 'license',
-  'entry', 'server', 'types', 'permissions',
+  'entry', 'server', 'types', 'workflows', 'permissions',
 ])
 
 export function checkShellPackageManifest(value: unknown): string[] {
@@ -35,6 +37,17 @@ export function checkShellPackageManifest(value: unknown): string[] {
   if (manifest.server !== undefined && manifest.server !== 'server.mjs') errors.push('server 必须为 server.mjs')
   if (!Array.isArray(manifest.types) || !manifest.types.length || manifest.types.some((type) => typeof type !== 'string' || !type || type.length > 200)) errors.push('types 必须是非空字符串数组，每项不超过 200 字符')
   if (Array.isArray(manifest.types) && new Set(manifest.types).size !== manifest.types.length) errors.push('types 不允许重复')
+  // R1（contract-1）：预设工作流是交付物的一半，不是可选件
+  if (!Array.isArray(manifest.workflows) || !manifest.workflows.length) {
+    errors.push('workflows 必须是非空数组：每个包至少交付一张包内预设工作流（workflows/*.json）')
+  } else {
+    for (const rel of manifest.workflows) {
+      if (typeof rel !== 'string' || !/^workflows\/[^\\/]+\.json$/.test(rel) || rel.length > 200) {
+        errors.push(`workflows 每项必须是 workflows/<文件名>.json：${String(rel)}`)
+      }
+    }
+    if (new Set(manifest.workflows).size !== manifest.workflows.length) errors.push('workflows 不允许重复')
+  }
   if (manifest.description !== undefined && (typeof manifest.description !== 'string' || manifest.description.length > 2000)) errors.push('description 必须是不超过 2000 字符的字符串')
   for (const [key, max] of [['category', 80], ['author', 120], ['license', 80]] as const) {
     if (manifest[key] !== undefined && (typeof manifest[key] !== 'string' || manifest[key].length > max)) errors.push(`${key} 必须是不超过 ${max} 字符的字符串`)

@@ -40,7 +40,11 @@ body:
     id: version
     attributes:
       label: Version
-      placeholder: "0.1.0"
+      description: The `v...` badge shown in Settings → About.
+      # ⚠ 这里**不许写死**某个版本号（2026-11-30 修）：原来写死了一版，
+      # 壳升级之后这个提示就变成了「误导用户填旧版本」。改成给格式示例，
+      # 用户照着自己装的那一版填 —— 提示不随壳升级而失真。
+      placeholder: "x.y.z"
     validations:
       required: true
   - type: input

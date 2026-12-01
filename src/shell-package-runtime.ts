@@ -1,7 +1,11 @@
 import { defineComponent, h, type Component, type VNodeChild } from 'vue'
 import { registerNodeCapability, type BoardCapability } from './node-capability.ts'
 import { registerUsageRenderer } from './core-capability-renderers.ts'
+import type { ContainerSubgraph } from './node-subgraph-container.ts'
+// 临时控件（第三方版本）：官方控件目录不够用时，包自行登记临时样式，仅供暂时使用；攒够后官方审核升级进 UI_TYPES（机制与升级通道见 node-widget-temp.ts / 契约 §8.4）
+import { registerTempWidget, unregisterTempWidgetsByPkg } from './node-widget-temp.ts'
 import { checkShellPackageManifest, type ShellPackageManifest } from './shell-package-manifest.ts'
+import { panelFieldsOfWidgets } from './ui-panel-field.ts'
 export type { ShellPackageManifest } from './shell-package-manifest.ts'
 
 export interface ShellNodeDefinition {
@@ -17,6 +21,13 @@ export interface ShellNodeDefinition {
   defaults?: Record<string, unknown>
   execute?: (inputs: Record<string, unknown>, widgets: Record<string, unknown>, context: unknown) => unknown
   renderBoard?: (props: Record<string, unknown>) => VNodeChild
+  /**
+   * 复合节点（Houdini HDA 对应物）：这个节点本身不是普通执行器，而是一整棵子图。
+   * 壳会把它当成容器节点实例化（data.subgraph / data.inputs / data.outputs），
+   * 画布用容器壳渲染，引擎递归执行内部节点。声明了 subgraph 的节点不应再声明
+   * widgets / inputs / outputs / execute —— 它的接口就是 subgraph.inputs / subgraph.outputs。
+   */
+  subgraph?: ContainerSubgraph
 }
 
 export interface ShellPackageContext {
@@ -26,6 +37,8 @@ export interface ShellPackageContext {
   log: Pick<Console, 'info' | 'warn' | 'error'>
   assetUrl: (relativePath: string) => string
   registerNode: (definition: ShellNodeDefinition) => void
+  /* 临时控件登记（第三方版本，2026-11-29 用户令）：官方控件目录（11 型）不够用时；包自带控件临时注册 —— word 必须带本包前缀 `<manifest.id>.<名字>`（防撞名）；包卸载自动注销。widget 声明里 `type: '<word>'` 即用。仅供暂时使用：攒够后由壳方审核，值得的并入官方 UI_TYPES（下一版叠加）；组件契约：props 收 modelValue，emit update:modelValue（与官方控件同一条值链） */
+  registerWidget: (word: string, component: Component, meta?: { title?: string }) => () => void
 }
 
 export interface ShellPackageModule {
@@ -56,8 +69,11 @@ function nodeCapability(definition: ShellNodeDefinition, manifest: ShellPackageM
       description: definition.description || manifest.description || definition.title,
       widgets,
       ports: { input: inputs, output: outputs },
+      // 复合节点：子图本身即接口；画布按容器壳渲染（判据是 data.subgraph），
+      // 普通 ports/widgets 对容器节点不生效，但保留不伤（引擎按 isContainerNode 递归）。
+      ...(definition.subgraph ? { subgraph: definition.subgraph } : {}),
     },
-    app: { panel: { fields: Object.keys(definition.widgets || {}) } },
+    app: { panel: { fields: panelFieldsOfWidgets(definition.widgets || {}) } },
     usage: { block, layout: { strategy: 'standalone', standalone: true } },
     data: { defaults: definition.defaults || {} },
     ...(definition.execute ? { executor: definition.execute } : {}),
@@ -66,9 +82,16 @@ function nodeCapability(definition: ShellNodeDefinition, manifest: ShellPackageM
     const renderBoard = definition.renderBoard
     capability.__shellBoard = defineComponent({
       name: `ShellPackageBoard-${manifest.id}-${definition.type}`,
-      props: ['value', 'node', 'outputs', 'widgetValues'],
+      /* 2026-11-30 修：NodeContent 是 Board 的唯一挂载点，它传的是 `block`（buildNodeBlock 载荷：{ nodeId, blockType, nodeType, title, widgetValues }）；旧声明只收 value/node/outputs/widgetValues，未声明 block 会落进 attrs，包内 renderBoard 拿到的 props 里一个字段都没有 —— 表现为「所有面板恒定空/尚未运行」。此处按壳实际传参声明 block，并把 block.widgetValues 抬到顺位第一 */
+      props: ['block', 'value', 'node', 'outputs', 'widgetValues'],
       setup(props) {
-        return () => renderBoard(props as unknown as Record<string, unknown>)
+        return () => {
+          const p = props as unknown as Record<string, unknown>
+          const block = (p.block || null) as { widgetValues?: Record<string, unknown> } | null
+          const own = (p.widgetValues || {}) as Record<string, unknown>
+          const merged = { ...((block && block.widgetValues) || {}), ...own }
+          return renderBoard({ ...p, block, widgetValues: merged })
+        }
       },
     }) as Component
   }
@@ -107,6 +130,11 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       if (!manifest!.types.includes(definition.type)) throw new Error(`节点 ${definition.type} 未在 manifest.types 中声明`)
       if (localTypes.has(definition.type)) throw new Error(`包内节点类型重复：${definition.type}`)
       if (registeredTypes.has(definition.type)) throw new Error(`节点类型冲突：${definition.type}`)
+      // 复合节点与普通节点互斥：有 subgraph 的节点由引擎递归执行，不能自带 execute；
+      // 也不能再声明普通 widgets/inputs/outputs —— 它的接口就是 subgraph.inputs/outputs。
+      if (definition.subgraph && (definition.execute || definition.widgets || definition.inputs || definition.outputs)) {
+        throw new Error(`节点 ${definition.type} 同时声明了 subgraph 与普通字段（execute/widgets/inputs/outputs）：复合节点只能用 subgraph.inputs/outputs 作为接口`)
+      }
       const capability = nodeCapability(definition, manifest!)
       const dispose = registerNodeCapability(capability)
       if (!dispose) throw new Error(`节点 ${definition.type} 被宿主拒绝注册`)
@@ -115,6 +143,12 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       if (board) localDisposers.push(registerUsageRenderer(capability.usage!.block, board))
       localTypes.add(definition.type)
       registeredTypes.add(definition.type)
+    },
+    registerWidget(word, component, meta) {
+      // 前缀闸在 registerTempWidget 里（word 必须 = `<manifest.id>.<名字>`）；注销函数挂进 localDisposers —— 包被卸载（或装载中途报错回滚）时临时件一起走
+      const dispose = registerTempWidget(word, manifest!.id, component, meta)
+      localDisposers.push(dispose)
+      return dispose
     },
   }
 
@@ -139,6 +173,7 @@ export function unregisterShellPackage(slug: string): boolean {
   for (const dispose of entry.cleanup.reverse()) {
     try { dispose() } catch { /* 继续清理 */ }
   }
+  unregisterTempWidgetsByPkg(slug)
   for (const type of entry.types) registeredTypes.delete(type)
   disposers.delete(slug)
   return true

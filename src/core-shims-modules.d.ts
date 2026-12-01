@@ -22,6 +22,9 @@ declare module '*/execution-engine.ts' {
     nodes: any[],
     edges: any[],
     options?: {
+      cookCache?: any
+      cache?: boolean
+      cacheNamespace?: string
       onLog?: (msg: string) => void
       onNodeDone?: (nodeId: string, nodeType: string, outputs?: Record<string, unknown>, err?: unknown) => void
     }

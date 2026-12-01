@@ -15,8 +15,23 @@ export interface PanelField {
   key: string
   label: string
   kind?: string
-  options?: string[]
+  options?: unknown[]
   [k: string]: unknown
+}
+
+export interface PanelWidgetDefinition {
+  type: string
+  label?: string
+  [k: string]: unknown
+}
+
+export function panelFieldsOfWidgets(widgets: Record<string, PanelWidgetDefinition>): PanelField[] {
+  return Object.entries(widgets || {}).map(([key, widget]) => ({
+    ...widget,
+    key,
+    label: String(widget.label || key),
+    kind: widget.type,
+  }))
 }
 
 export interface CapPanel {

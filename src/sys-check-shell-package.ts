@@ -1,16 +1,24 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { checkShellPackageManifest, type ShellPackageManifest } from './shell-package-manifest.ts'
-import { PACKAGE_FILE_EXTS } from './sys-package-protocol.ts'
+import type { ShellPackageManifest } from './shell-package-manifest.ts'
+import { checkPackageContract } from './shell-package-contract.ts'
 import { validPorts } from './node-def-schema.ts'
 import { COMFY_PORT_FAMILIES } from './node-port-family-comfy.ts'
+import { uiTypeOf } from './ui-types.ts'
 
-const MAX_PACKAGE_BYTES = 50 * 1024 * 1024
+/* `npm run check:package -- <包目录>` —— 交付前自检；静态项（R1/R2/R4/R5、目录形状、体积）全部交给 `shell-package-contract.ts`：那份实现同时是运行时闸，文档说的和装机器上跑的必然是同一套口径；这里只补**必须真跑一次模块**才判得出的项：求值期副作用、register 里声明了什么、；端口类型是否注册、defaults 键是否越界、执行器键是否越界 */
 
 function argDir(): string {
   const flag = process.argv.find((arg) => arg.startsWith('--dir='))
   return path.resolve(flag ? flag.slice(6) : process.argv[2] || '')
+}
+
+/* 去掉行注释与块注释，避免把“context.fetchJson(url)”这种注释里的示例当成真实调用。只用于静态判定，不改变源码。 */
+function stripComments(source: string): string {
+  return source
+    .replace(/\/\/[^\n]*/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
 }
 
 function activeSnapshot(): Record<string, number> {
@@ -21,9 +29,7 @@ function activeSnapshot(): Record<string, number> {
   return out
 }
 
-/** 打桩常见副作用 API，记录 import 求值期是否触碰；同时比对活跃 handle 增量。
- *  注意：ESM named import 在实例化时绑定，运行时 patch 对象抓不到那种写法 ——
- *  handle 差是对这条漏网的兜底（fs 写会留下 FSReqCallback / FileHandle）。 */
+/* 打桩常见副作用 API，记录 import 求值期是否触碰；同时比对活跃 handle 增量；注意：ESM named import 在实例化时绑定，运行时 patch 对象抓不到那种写法 ——；handle 差是对这条漏网的兜底（fs 写会留下 FSReqCallback / FileHandle） */
 async function probeSideEffects(fn: () => Promise<void>): Promise<string[]> {
   const hits = new Set<string>()
   const saved: Array<() => void> = []
@@ -54,19 +60,6 @@ async function probeSideEffects(fn: () => Promise<void>): Promise<string[]> {
   return [...hits]
 }
 
-function packageBytes(dir: string): number {
-  let total = 0
-  const walk = (current: string): void => {
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
-      const file = path.join(current, entry.name)
-      if (entry.isDirectory()) walk(file)
-      else if (entry.isFile()) total += fs.statSync(file).size
-    }
-  }
-  walk(dir)
-  return total
-}
-
 /** 合法端口类型 = 宿主静态唯一源 ∪ Comfy 运行期注入源；校验器不复制第三份白名单。 */
 function legalPortTypes(): Set<string> {
   const set = validPorts()
@@ -80,46 +73,17 @@ async function main(): Promise<number> {
     console.error('PACKAGE=RED 请传入节点包目录：npm run check:package -- <path>')
     return 1
   }
-  const errors: string[] = []
-  const manifestFile = path.join(dir, 'package.json')
-  if (!fs.existsSync(manifestFile)) {
-    console.error('PACKAGE=RED 缺 package.json')
-    return 1
-  }
-  let manifest: ShellPackageManifest
-  try {
-    manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8')) as ShellPackageManifest
-  } catch (error) {
-    console.error(`PACKAGE=RED package.json 不是合法 JSON：${error instanceof Error ? error.message : String(error)}`)
-    return 1
-  }
-  errors.push(...checkShellPackageManifest(manifest))
-  if (manifest.id !== path.basename(dir)) errors.push(`目录名 ${path.basename(dir)} 与 manifest.id ${manifest.id} 不一致`)
-  const entry = path.join(dir, manifest.entry || 'index.mjs')
-  if (!fs.existsSync(entry)) errors.push('缺 index.mjs')
-  if (manifest.server && !fs.existsSync(path.join(dir, manifest.server))) errors.push('manifest 声明了 server.mjs，但文件不存在')
-  const assets = path.join(dir, 'assets')
-  if (fs.existsSync(assets)) {
-    const walk = (current: string): void => {
-      for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
-        const file = path.join(current, entry.name)
-        if (entry.isSymbolicLink()) errors.push(`assets 不允许符号链接：${path.relative(dir, file)}`)
-        else if (entry.isDirectory()) walk(file)
-        else if (!PACKAGE_FILE_EXTS.includes(path.extname(entry.name).toLowerCase())) errors.push(`assets 文件类型不支持：${path.relative(dir, file)}`)
-      }
-    }
-    walk(assets)
-  }
-  if (errors.length) {
-    for (const error of errors) console.error(`PACKAGE=RED ${error}`)
+  const contract = checkPackageContract(dir)
+  for (const warning of contract.warnings) console.warn(`PACKAGE=WARN ${warning}`)
+  if (!contract.ok) {
+    for (const error of contract.errors) console.error(`PACKAGE=RED ${error}`)
     return 1
   }
 
-  const bytes = packageBytes(dir)
-  if (bytes > MAX_PACKAGE_BYTES) {
-    console.error(`PACKAGE=RED 包体积 ${(bytes / 1048576).toFixed(1)}MB 超过 50MB 上限`)
-    return 1
-  }
+  const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as ShellPackageManifest
+  const errors: string[] = []
+  const warnings: string[] = []
+  const entry = path.join(dir, manifest.entry || 'index.mjs')
 
   let frontend: { register?: unknown }
   const frontendEffects = await probeSideEffects(async () => {
@@ -129,7 +93,8 @@ async function main(): Promise<number> {
   if (typeof frontend!.register !== 'function') {
     errors.push('index.mjs 必须导出 register(ctx)')
   } else {
-    const definitions: Array<{ type?: string; inputs?: Record<string, { type?: string }>; outputs?: Record<string, { type?: string }> }> = []
+    const definitions: Array<{ type?: string; shape?: unknown; flags?: unknown; help?: unknown; inputs?: Record<string, { type?: string }>; outputs?: Record<string, { type?: string }>; widgets?: Record<string, unknown>; defaults?: Record<string, unknown>; execute?: unknown; subgraph?: Record<string, unknown> }> = []
+    const tempWidgetWords = new Set<string>()
     const ctx = {
       h: () => null,
       defineComponent: (value: unknown) => value,
@@ -141,6 +106,14 @@ async function main(): Promise<number> {
           definitions.push(definition as { type?: string; inputs?: Record<string, { type?: string }>; outputs?: Record<string, { type?: string }> })
         }
       },
+      registerWidget: (word: string, component: unknown, meta?: { title?: string }) => {
+        const w = String(word)
+        if (!w.startsWith(manifest.id + '.')) {
+          errors.push(`registerWidget 的词必须带本包前缀（契约 R11）：${w}（应为 ${manifest.id}.<名>）`)
+        }
+        tempWidgetWords.add(w)
+        return () => {}
+      },
     }
     try {
       await (frontend!.register as (ctx: unknown) => void | Promise<void>)(ctx)
@@ -150,6 +123,31 @@ async function main(): Promise<number> {
     const legal = legalPortTypes()
     for (const def of definitions) {
       const label = String(def.type || '(未命名节点)')
+      // R8（contract-3）：外观归壳 —— 节点定义不得声明 shape / flags
+      if (def.shape !== undefined || def.flags !== undefined) {
+        errors.push(`外观字段禁止由节点声明（契约 R8）：${label} 声明了 shape/flags —— 形状与旗标由壳按类型派生，请删掉该字段`);
+      }
+      // R10（contract-3）：help 若声明必须是 1–2000 字符的非空字符串
+      if (def.help !== undefined) {
+        if (typeof def.help !== 'string' || def.help.length === 0) {
+          errors.push(`help 必须是字符串且非空（契约 R10）：${label}.help`);
+        } else if (def.help.length > 2000) {
+          errors.push(`help 超过 2000 字符（契约 R10）：${label}.help`);
+        }
+      }
+      // defaults 只允许写 widgets 里存在的键（写错键 ⇒ 默认值静默失效）
+      const widgetKeys = new Set(Object.keys(def.widgets || {}))
+      for (const key of Object.keys(def.defaults || {})) {
+        if (!widgetKeys.has(key)) errors.push(`defaults 键不在 widgets 里：${label}.${key}`)
+      }
+      // R11（contract-3）：widget 类型必须是词表里的词 —— 类型决定控件，壳统一渲染，包只声明类型词
+      for (const [name, w] of Object.entries(def.widgets || {})) {
+        const wtype = String((w as { type?: unknown } | null)?.type || '')
+        if (!wtype) continue
+        if (!uiTypeOf(wtype) && !tempWidgetWords.has(wtype)) {
+          errors.push(`widget 类型未注册（契约 R11）：${label}.widgets.${name}=${wtype} —— 只能用官方词表，或用 registerWidget('${manifest.id}.<名>') 注册临时控件`);
+        }
+      }
       for (const [name, port] of Object.entries(def.inputs || {})) {
         const type = String(port?.type || '')
         if (type && !legal.has(type)) errors.push(`端口类型未注册：${label}.inputs.${name}=${type}`)
@@ -158,16 +156,63 @@ async function main(): Promise<number> {
         const type = String(port?.type || '')
         if (type && !legal.has(type)) errors.push(`端口类型未注册：${label}.outputs.${name}=${type}`)
       }
+      // 复合节点（契约 §9）：subgraph 与 execute/widgets/inputs/outputs 互斥，子图结构必须完整
+      if (def.subgraph) {
+        if (!Array.isArray(def.subgraph.nodes) || def.subgraph.nodes.length === 0) {
+          errors.push(`复合节点 subgraph.nodes 必须是非空数组：${label}`)
+        } else {
+          for (const inner of def.subgraph.nodes) {
+            if (!inner || typeof inner !== 'object' || !inner.type) {
+              errors.push(`subgraph.nodes 里有一格内部节点缺 type：${label}`)
+              continue
+            }
+            const innerType = String(inner.type)
+            if (!manifest.types.includes(innerType)) {
+              errors.push(`复合节点内部节点类型不在本包 manifest.types 里：${label} → ${innerType}（契约 §9 C3）`)
+            }
+          }
+        }
+        if (def.subgraph.inputs !== undefined && !Array.isArray(def.subgraph.inputs)) {
+          errors.push(`复合节点 subgraph.inputs 须为数组：${label}`)
+        }
+        if (def.subgraph.outputs !== undefined && !Array.isArray(def.subgraph.outputs)) {
+          errors.push(`复合节点 subgraph.outputs 须为数组：${label}`)
+        }
+        if (def.execute || def.widgets || def.inputs || def.outputs) {
+          errors.push(`复合节点不能同时声明 execute/widgets/inputs/outputs（契约 §9 C4/C5）：${label}`)
+        }
+      }
+
+      // 端口数红线（契约 §11 P1）：普通节点 inputs+outputs 超过 8 个判红；
+      // 复合节点算 subgraph.inputs+outputs。Houdini 普通节点输入口基本 0–3 个，
+      // 超过 8 个多半是“配置冒充端口”或“流水线冒充节点”，交付前拦下。
+      const portCount = def.subgraph
+        ? ((Array.isArray(def.subgraph.inputs) ? def.subgraph.inputs.length : 0) +
+          (Array.isArray(def.subgraph.outputs) ? def.subgraph.outputs.length : 0))
+        : ((def.inputs ? Object.keys(def.inputs).length : 0) +
+          (def.outputs ? Object.keys(def.outputs).length : 0));
+      if (portCount > 8) {
+        errors.push(`节点端口过多（${label}）：共 ${portCount} 口，超过契约 §11 P1 的 8 口红线——把配置挪到 widgets，或拆成复合节点`);
+      }
     }
     const registered = new Set(definitions.map((def) => String(def.type)))
     for (const type of manifest.types) if (!registered.has(type)) errors.push(`manifest.types 声明了未注册节点：${type}`)
   }
+
   if (manifest.server) {
     let backend: { executors?: Record<string, unknown> }
     const backendEffects = await probeSideEffects(async () => {
       backend = await import(pathToFileURL(path.join(dir, manifest.server!)).href + `?t=${Date.now()}`) as { executors?: Record<string, unknown> }
     })
     if (backendEffects.length) errors.push(`server.mjs 模块求值期副作用：${backendEffects.join(',')}`)
+    // 契约 §9 B4：server.mjs 用了 fetchJson，就必须登记 network.fetch；没登记，运行时 fetchJson 直接抛错，节点“连不上”
+    const serverSource = stripComments(fs.readFileSync(path.join(dir, manifest.server!), 'utf8'))
+    if (/\bfetchJson\s*\(/.test(serverSource)) {
+      const permissions = Array.isArray(manifest.permissions) ? manifest.permissions.map(String) : []
+      if (!permissions.includes('network.fetch')) {
+        errors.push('server.mjs 使用 fetchJson，但 manifest.permissions 未登记 network.fetch（契约 §10 B4）')
+      }
+    }
     if (!backend!.executors || typeof backend!.executors !== 'object' || Array.isArray(backend!.executors)) {
       errors.push('server.mjs 必须导出 executors 对象')
     } else {
@@ -181,7 +226,8 @@ async function main(): Promise<number> {
     for (const error of errors) console.error(`PACKAGE=RED ${error}`)
     return 1
   }
-  console.log(`PACKAGE=OK id=${manifest.id} version=${manifest.version} types=${manifest.types.join(',')}`)
+  for (const warning of warnings) console.warn(`PACKAGE=WARN ${warning}`)
+  console.log(`PACKAGE=OK id=${manifest.id} version=${manifest.version} types=${manifest.types.length} 型 workflows=${contract.workflows.length} 张（包 ${(contract.bytes / 1024).toFixed(1)} KB）`)
   return 0
 }
 

@@ -209,6 +209,49 @@ export const NODE_EXECUTORS = {
     const val = inputs && Object.values(inputs)[0];
     return { OUTPUT: val };
   },
+  /**
+   * 合并 (Merge) — 多个同型输入合并为一个输出（Houdini Sop/merge 对应物）。
+   * IN 口多连接时 inputs.IN 是数组，单连接是单值：数组拼、对象合、字符串接、否则收进数组。
+   */
+  合并: (inputs) => {
+    const raw = inputs && inputs.IN;
+    const values = Array.isArray(raw) ? raw : (raw === undefined || raw === null ? [] : [raw]);
+    const vals = values.filter((v) => v !== undefined && v !== null);
+    if (vals.length === 0) return { MERGED: undefined };
+    if (vals.length === 1) return { MERGED: vals[0] };
+    if (vals.every((v) => Array.isArray(v))) return { MERGED: vals.reduce((a, v) => a.concat(v), []) };
+    if (vals.every((v) => v && typeof v === 'object' && !Array.isArray(v))) return { MERGED: vals.reduce((a, v) => ({ ...a, ...v }), {}) };
+    if (vals.every((v) => typeof v === 'string')) return { MERGED: vals.join('') };
+    return { MERGED: vals };
+  },
+
+  /**
+   * 分裂 (Split) — 一个输入拆成多个输出（合并的反操作）。
+   * IN 口是数组则按元素拆到 OUT1/OUT2/OUT3；非数组则三个口都拿到原值（广播）。
+   */
+  分裂: (inputs) => {
+    const raw = inputs && inputs.IN;
+    if (Array.isArray(raw)) {
+      return { OUT1: raw[0], OUT2: raw[1], OUT3: raw[2] };
+    }
+    return { OUT1: raw, OUT2: raw, OUT3: raw };
+  },
+
+  /**
+   * 循环 (Loop) — 子图容器 + count，把循环体跑 count 次并聚合输出（Houdini Sop/loop 对应物）。
+   * 复用 runContainerSubgraph 跑每一轮（动态 import 避循环依赖），OUT = 每轮 body 出口的数组。
+   */
+  async 循环(inputs, wv, ctx) {
+    const count = Math.max(1, Math.floor(Number(wv && wv.count) || 3));
+    const { runContainerSubgraph } = await import('./node-subgraph-run.ts');
+    const rounds = [];
+    for (let i = 0; i < count; i++) {
+      const res = await runContainerSubgraph(inputs, wv, ctx);
+      rounds.push(res);
+    }
+    ctx.log?.(`[循环] 跑完 ${count} 轮`);
+    return { OUT: rounds };
+  },
   _passthrough: (inputs) => {
     const vals = Object.values(inputs || {});
     return { OUTPUT: vals[0], ALL: vals };

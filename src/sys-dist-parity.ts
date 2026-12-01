@@ -11,7 +11,7 @@ const argOf = (key: string, fallback: string): string => {
   const hit = process.argv.find((arg) => arg.startsWith(`--${key}=`))
   return hit ? hit.slice(key.length + 3) : fallback
 }
-const UNPACKED = path.resolve(ROOT, argOf('dir', 'dist-out/win-unpacked'))
+const UNPACKED = path.resolve(ROOT, argOf('dir', 'out/win-unpacked'))
 const EXE = path.join(UNPACKED, 'Aziya.exe')
 const RES = path.join(UNPACKED, 'resources')
 const rows: Array<{ label: string; ok: boolean; detail: string }> = []
@@ -76,7 +76,10 @@ const packageRoot = path.join(UNPACKED, 'node-packages')
 const packageReadme = path.join(packageRoot, 'README.md')
 const packageSchema = path.join(packageRoot, 'aziya.package.schema.json')
 const packageDirs = fs.existsSync(packageRoot)
-  ? fs.readdirSync(packageRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name)
+  ? fs.readdirSync(packageRoot, { withFileTypes: true })
+      // `_` 与 `.` 开头是**规范脚手架**（`_template/`、`_template/my-node/`），不是预装业务包：装载器与契约扫描本来就跳过它们（2026-11-29 合同 R7 起同一口径），这里必须同源，否则出货必假红
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_') && !entry.name.startsWith('.'))
+      .map((entry) => entry.name)
   : []
 const systemSeedPacked = fs.existsSync(path.join(RES, 'system'))
 add('④ 外置节点目录边界', fs.existsSync(packageReadme) && fs.existsSync(packageSchema) && packageDirs.length === 0 && !systemSeedPacked,
@@ -121,7 +124,8 @@ async function evaluate(wsUrl: string, expression: string): Promise<unknown> {
         const payload = JSON.parse(String(message.data))
         if (payload.id !== 1) return
         clearTimeout(timer)
-        resolve(payload.result?.value ?? null)
+        // CDP 的 Runtime.evaluate 回包是 `{result:{result:{type,value}}}`：少走一层就恒为 undefined；于是 readShellState 永远拿 null、⑤ 永远 registered=? 假红（2026-11-29 实测）
+        resolve(payload.result?.result?.value ?? null)
       }
       ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { returnByValue: true, expression } }))
     })
@@ -145,6 +149,8 @@ async function readShellState(cdpPort: number): Promise<Record<string, unknown> 
       const report = window.__aziyaLastRescan || null
       return JSON.stringify({
         mounted: window.__APP_MOUNTED__ === true,
+        // 挂载与扫盘不是同一时刻：rescan 是 async，页面早已 mounted 而报告还没发布；这里把"报告是否已就位"一起带走，调用方要等到 ready 才认这一帧（否则 registered=null 假红）
+        ready: !!report,
         automation: window.__aziyaAutomation?.version || null,
         mode: report?.mode || '',
         root: report?.root || '',
@@ -157,7 +163,8 @@ async function readShellState(cdpPort: number): Promise<Record<string, unknown> 
     if (typeof value === 'string') {
       try {
         const state = JSON.parse(value) as Record<string, unknown>
-        if (state.mounted) return state
+        // 只要 mounted 但报告没就位，就继续等 —— 提前返回会让 ⑤ 拿 null 判红（2026-11-29 实测）
+        if (state.mounted && state.ready) return state
       } catch { /* 不是主窗，继续找 */ }
     }
   }
@@ -176,6 +183,8 @@ async function bootOnce(noSandbox: boolean, base: number): Promise<{ up: boolean
     AZIYA_DATA_ROOT: path.join(sandbox, 'priv', 'aziya-data'),
     AZIYA_PRIVATE_ROOT: path.join(sandbox, 'priv'),
     AZIYA_NODE_PACKAGES_ROOT: path.join(sandbox, 'pkgs'),
+    // 档位由 preload 从这条环境变量读进 __ICESY_CONFIG__.nodePackagesMode（src/sys-preload.ts:25）；探针 ⑤ 断言的正是"external 档 + 空目录 ⇒ 0 个包"，不设它就退回 bundled 分支：没有扫盘报告、registered 恒为 null，于是永远假红（2026-11-29 实测）
+    AZIYA_PACKAGES_MODE: 'external',
   }
   delete env.ELECTRON_RUN_AS_NODE
   const child = spawn(EXE, [`--user-data-dir=${path.join(sandbox, 'ud')}`, `--remote-debugging-port=${cdp}`, ...(noSandbox ? ['--no-sandbox'] : [])], {
@@ -224,9 +233,12 @@ else {
   let result = await bootOnce(false, basePort)
   let mode = '沙盒开'
   const gpuCrash = /GPU process launch failed|GPU process isn't usable/.test(result.tail)
-  if (!result.up && (NON_ASCII || gpuCrash) && result.code === '0x80000003') {
+  // 两种失败都要降级重试：① 退出码 0x80000003（十进制 2147483651）—— GPU 崩在启动前；② 起来了但拿不到扫盘报告 —— 沙箱内 preload 没跑起来，__ICESY_CONFIG__ 缺失 ⇒ 退回 bundled 档；于是 __aziyaLastRescan 永远不发（2026-11-29 实测：--no-sandbox 下 2 秒就有报告）；只在中文构建路径或日志里确实有 GPU 崩溃时重试，避免掩盖真正的启动故障
+  const breakpointExit = result.code === '0x80000003' || result.code === String(0x80000003 >>> 0)
+  const noReport = result.up && !result.state
+  if (((!result.up && breakpointExit) || noReport) && (NON_ASCII || gpuCrash)) {
     result = await bootOnce(true, await pickBase())
-    mode = '沙盒开秒退，降级为 --no-sandbox'
+    mode = result.up ? '沙箱内起不来/无报告，降级为 --no-sandbox' : '沙盒开与 --no-sandbox 都没起来'
   }
   const state = result.state
   const emptyExternal = !!state

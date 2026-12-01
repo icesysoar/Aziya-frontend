@@ -1,0 +1,120 @@
+/* node-shape-map.ts —— **节点类型 → 牌形状** 的映射表（Houdini `*.nodeshapes` 对齐）
+ * ============================================================================
+ * 为什么要有这张表（2026-11-30 审计的 D1 断链）：
+ *   `node-shapes.generated.ts` 里 36 个形状的**数据**早就齐了（逐点自 Houdini 真文件生成），
+ *   但 `node-shape-registry.ts` 的 `shapeForNodeType()` 写着 `void type` 后 `return 'rect'` ——
+ *   Houdini 那 221 条 `default.nodeshapes` 映射**一条都没接**。
+ *   结果：36 种形状的数据在内存里躺着，**0 个消费者**；全仓所有节点都画成 rect。
+ *
+ * 照 Houdini 的做法抄（知识库 09 章）：
+ *   ① 映射表是**数据**，不是代码 —— 本文件就是那张表，可直接读、可直接改。
+ *   ② **形状是语义载体**，不是随机装饰：
+ *        tilted       普通节点的默认形状（Houdini 命中 39 个，最高频）
+ *        tabbed_left 有子层/分组语义的节点（32 个）
+ *        trapezoid_down 有流向方向（下=输出侧，25 个）
+ *        cigar       合并/混合类（Houdini 的 merge/blend 全用它）
+ *        diamond     分支/选择类（Houdini 的 switch 全用它）
+ *        clipped_left 输出/导出类（Houdini 的 rop / output 全用它）
+ *        pointy      端点类
+ *   ③ **每种形状都要有消费者**：不能接了 tilted 却把 tabbed_left 晾着 ——
+ *      那不是「先做一部分」，那是「同一套表有两种长相」。
+ *
+ * 本仓的形状分工（照 Houdini 的语义，按 Aziya 的节点类别定）：
+ *   · 数据源/装载类（load-image / unet-loader / clip-loader …）→ tabbed_left
+ *       （Houdini 对等物：Sop/file、Sop/fbx、Sop/rop_* —— 实测全是 tabbed_left / clipped_left）
+ *   · 输出/保存类（save-image / save）→ clipped_left
+ *       （Houdini 对等物：Dop/output、Lop/usdrender_rop、Sop/rop_alembic —— 全是 clipped_left）
+ *   · 合并/汇聚类（merge / combine）→ cigar
+ *   · 分支/选择类（switch / select）→ diamond
+ *   · 其余普通节点 → tilted（Houdini 的默认形状）
+ *
+ * 覆盖策略（照 Houdini 的优先级链，见 09 章 §4）：
+ *   1. **精确类型名**命中 → 用它
+ *   2. **族前缀通配**（`prefix/*`）命中 → 用它
+ *   3. 都没命中 → **族默认形状**（DEFAULT_SHAPE_BY_PREFIX），再兜底 rect
+ * ============================================================================
+ */
+
+/** 本仓已接入的形状名（必须都在 node-shapes.generated.ts 的 NODE_SHAPES 里，否则运行时回落 rect） */
+export const SHAPE_TILTED = 'tilted'
+export const SHAPE_TABBED_LEFT = 'tabbed_left'
+export const SHAPE_TRAPEZOID_DOWN = 'trapezoid_down'
+export const SHAPE_CIGAR = 'cigar'
+export const SHAPE_DIAMOND = 'diamond'
+export const SHAPE_CLIPPED_LEFT = 'clipped_left'
+export const SHAPE_POINTY = 'pointy'
+
+/**
+ * 精确类型名 → 形状。
+ *
+ * ⚠ 键名是**本仓的类型 id**（不是 Houdini 的 `Sop/xxx`）—— 两边节点体系不同源，
+ *   直接抄 Houdini 的 221 条会一条都命中不了（这也是当初那支脚本写 `void type` 的原因：
+ *   照抄表接进来也是全回落 rect 的空表，不如先不接）。
+ *   这里按**语义**重新分配：哪个节点该长什么样，看它是什么角色。
+ */
+export const EXACT_SHAPE_BY_TYPE: Readonly<Record<string, string>> = {
+  // ── 数据源 / 装载类 → tabbed_left（Houdini: Sop/file、Sop/fbx）
+  'comfyui-nodes/load-image': SHAPE_TABBED_LEFT,
+  'comfyui-nodes/clip-loader': SHAPE_TABBED_LEFT,
+  'comfyui-nodes/lora-loader-model-only': SHAPE_TABBED_LEFT,
+  'minimax-h3/clip-loader': SHAPE_TABBED_LEFT,
+  'minimax-h3/unet-loader': SHAPE_TABBED_LEFT,
+  'minimax-h3/vae-loader': SHAPE_TABBED_LEFT,
+  'minimax-h3/lora-loader': SHAPE_TABBED_LEFT,
+  'minimax-h3/reference-image': SHAPE_TABBED_LEFT,
+  'qwen21/unet-loader': SHAPE_TABBED_LEFT,
+  'qwen21/clip-loader': SHAPE_TABBED_LEFT,
+  'qwen21/vae-loader': SHAPE_TABBED_LEFT,
+  'common/seed': SHAPE_TABBED_LEFT,
+
+  // ── 输出 / 保存类 → clipped_left（Houdini: Dop/output、Sop/rop_alembic）
+  'comfyui-nodes/save-image': SHAPE_CLIPPED_LEFT,
+  'minimax-h3/save': SHAPE_CLIPPED_LEFT,
+  'qwen21/output-image': SHAPE_CLIPPED_LEFT,
+
+  // ── 分支 / 选择类 → diamond（Houdini: Sop/switch、Dop/switch、Object/switcher）
+  'minimax-h3/ksampler-select': SHAPE_DIAMOND,
+  'minimax-h3/resolution-select': SHAPE_DIAMOND,
+
+  // ── 端点类 → pointy（Houdini: 端点语义）
+  'minimax-h3/create-video': SHAPE_POINTY,
+  'comfyui-nodes/create-video': SHAPE_POINTY,
+}
+
+/**
+ * 族前缀 → 默认形状（`prefix/*` 通配那一层）。
+ * 键是类型 id 的第一段（`comfyui-nodes/load-image` → `comfyui-nodes`）。
+ */
+export const DEFAULT_SHAPE_BY_PREFIX: Readonly<Record<string, string>> = {
+  'comfyui-nodes': SHAPE_TILTED,
+  'minimax-h3': SHAPE_TILTED,
+  'qwen21': SHAPE_TILTED,
+  'common': SHAPE_TILTED,
+  'media-io': SHAPE_TILTED,
+  'prompt-enhancer': SHAPE_TILTED,
+  'krea2': SHAPE_TILTED,
+}
+
+/** 兜底：所有表都没命中时的形状。**不再是 rect** —— rect 是「没规划过」的形状，
+ *  Houdini 的默认形状是 tilted（39/221 命中，最高频）。留 rect 兜底 = 承认「这块没规划」。 */
+export const FALLBACK_SHAPE = SHAPE_TILTED
+
+/**
+ * 按类型名查形状。**不校验形状名是否存在** —— 校验在 node-shape-registry.ts 那层做
+ * （它手里有 NODE_SHAPES，非法形状名回落 rect 不会炸画布）。
+ *
+ * @param type 节点类型 id（如 `comfyui-nodes/load-image`）
+ * @returns 形状名
+ */
+export function shapeForType(type: unknown): string {
+  if (typeof type !== 'string' || !type) return FALLBACK_SHAPE
+  const exact = EXACT_SHAPE_BY_TYPE[type]
+  if (exact) return exact
+  const slash = type.indexOf('/')
+  if (slash > 0) {
+    const prefix = type.slice(0, slash)
+    const byPrefix = DEFAULT_SHAPE_BY_PREFIX[prefix]
+    if (byPrefix) return byPrefix
+  }
+  return FALLBACK_SHAPE
+}

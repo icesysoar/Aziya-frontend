@@ -21,6 +21,7 @@
 type Tok =
   | { kind: 'num'; value: number; at: number }
   | { kind: 'id'; name: string; at: number }
+  | { kind: 'str'; value: string; at: number }
   | { kind: 'op'; op: string; at: number }
 
 const isDigit = (c: string) => c >= '0' && c <= '9'
@@ -30,7 +31,7 @@ const isSpace = (c: string) => c === ' ' || c === '\t' || c === '\n' || c === '\
 
 /** 报错回显用的 token 原文（不回显求值结果，只回显源码片段） */
 const describeTok = (t: Tok): string =>
-  t.kind === 'id' ? t.name : t.kind === 'num' ? String(t.value) : t.op
+  t.kind === 'id' ? t.name : t.kind === 'num' ? String(t.value) : t.kind === 'str' ? JSON.stringify(t.value) : t.op
 
 function tokenize(src: string): Tok[] {
   const out: Tok[] = []
@@ -68,6 +69,19 @@ function tokenize(src: string): Tok[] {
       i = j
       continue
     }
+    if (c === "'" || c === '"') {
+      const quote = c
+      let j = i + 1
+      let text = ''
+      while (j < src.length && src[j] !== quote) {
+        text += src[j]
+        j++
+      }
+      if (j >= src.length) throw new Error(`字符串未闭合「${quote}」（第 ${i + 1} 个字符）`)
+      out.push({ kind: 'str', value: text, at: i })
+      i = j + 1
+      continue
+    }
     if (c === '(' || c === ')' || c === '+' || c === '-' || c === '*' || c === '/') {
       out.push({ kind: 'op', op: c, at: i })
       i++
@@ -84,6 +98,26 @@ function tokenize(src: string): Tok[] {
  * `[数值运算失败] …`（与旧实现的失败口径一致）。
  */
 export function evalNumericExpr(expr: string, readVar: (name: string) => number): number {
+  return evalExpr(expr, readVar, null)
+}
+
+/**
+ * 通道表达式求值：在 `evalNumericExpr` 基础上允许 `ch('节点ID/参数名')`。
+ * `resolveChannel` 负责把路径折成数值；循环引用与缺失节点都会抛 Error。
+ */
+export function evalChannelExpr(
+  expr: string,
+  readVar: (name: string) => number,
+  resolveChannel: (path: string) => number,
+): number {
+  return evalExpr(expr, readVar, resolveChannel)
+}
+
+function evalExpr(
+  expr: string,
+  readVar: (name: string) => number,
+  resolveChannel: ((path: string) => number) | null,
+): number {
   const t = tokenize(String(expr ?? ''))
   let p = 0
   const peek = (): Tok | undefined => t[p]
@@ -119,12 +153,33 @@ export function evalNumericExpr(expr: string, readVar: (name: string) => number)
     }
     return parsePrimary()
   }
+  const parseStringArg = (): string => {
+    const x = peek()
+    if (!x || x.kind !== 'str') throw new Error(`ch() 参数必须是字符串（第 ${x ? x.at : -1} 个字符）`)
+    p++
+    return x.value
+  }
   const parsePrimary = (): number => {
     const x = peek()
     if (!x) throw new Error('表达式意外结束')
     if (x.kind === 'num') { p++; return x.value }
+    if (x.kind === 'str') throw new Error(`不允许独立字符串（第 ${x.at + 1} 个字符）`)
     // 标识符**只查表**：拿不到任何对象、任何函数 —— 这是整件事的意义所在
-    if (x.kind === 'id') { p++; return readVar(x.name) }
+    if (x.kind === 'id') {
+      p++
+      const next = peek()
+      if (next && next.kind === 'op' && next.op === '(') {
+        p++
+        if (x.name !== 'ch') throw new Error(`未知函数「${x.name}」（第 ${x.at + 1} 个字符）`)
+        if (!resolveChannel) throw new Error(`不支持通道表达式（第 ${x.at + 1} 个字符）`)
+        const path = parseStringArg()
+        const close = peek()
+        if (!close || close.kind !== 'op' || close.op !== ')') throw new Error(`缺少右括号「)」（第 ${x.at + 1} 个字符之后）`)
+        p++
+        return resolveChannel(path)
+      }
+      return readVar(x.name)
+    }
     if (x.kind === 'op' && x.op === '(') {
       p++
       const v = parseExpr()
@@ -143,4 +198,65 @@ export function evalNumericExpr(expr: string, readVar: (name: string) => number)
   }
   if (!Number.isFinite(value)) throw new Error('结果非有限数值')
   return value
+}
+
+export interface NodeExpressionContext {
+  nodeId: string
+  node: unknown
+  nodeMap: Map<string, unknown>
+  resolved: Map<string, Record<string, unknown>>
+  visiting: Set<string>
+}
+
+/**
+ * 解析一个节点的 widgetValues；`data.expressions` 里的键会用通道表达式求值。
+ * 没有表达式时返回原 widgetValues（不复制，保持既有引用语义）。
+ */
+export function resolveNodeWidgetValues(
+  nodeId: string,
+  node: unknown,
+  nodeMap: Map<string, unknown>,
+  resolved: Map<string, Record<string, unknown>> = new Map(),
+  visiting: Set<string> = new Set(),
+): Record<string, unknown> {
+  const data = node && typeof node === 'object' ? (node as Record<string, unknown>).data : undefined
+  const widgetValues = ((data && typeof data === 'object' ? (data as Record<string, unknown>).widgetValues : undefined) as Record<string, unknown> | undefined) || {}
+  const expressions = ((data && typeof data === 'object' ? (data as Record<string, unknown>).expressions : undefined) as Record<string, unknown> | undefined) || {}
+  if (!Object.keys(expressions).length) return widgetValues as Record<string, unknown>
+
+  if (visiting.has(nodeId)) {
+    const err = new Error(`表达式循环引用: ${nodeId}`)
+    ;(err as { reason?: string }).reason = 'expression-cycle'
+    throw err
+  }
+  visiting.add(nodeId)
+
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(widgetValues)) out[key] = value
+
+  for (const [key, expr] of Object.entries(expressions)) {
+    if (typeof expr !== 'string' || !expr) continue
+    out[key] = evalChannelExpr(expr, (name) => {
+      if (name === key) return Number(widgetValues[key] ?? 0)
+      if (Object.prototype.hasOwnProperty.call(out, name)) return Number(out[name] ?? 0)
+      return Number(widgetValues[name] ?? 0)
+    }, (path) => {
+      const idx = path.indexOf('/')
+      if (idx <= 0) throw new Error(`非法通道路径「${path}」`)
+      const targetId = path.slice(0, idx)
+      const paramName = path.slice(idx + 1)
+      if (targetId === nodeId) return Number(widgetValues[paramName] ?? 0)
+      const target = nodeMap.get(targetId)
+      if (!target) throw new Error(`通道引用找不到节点「${targetId}」`)
+      const targetValues = resolveNodeWidgetValues(targetId, target, nodeMap, resolved, visiting)
+      if (targetValues[paramName] === undefined || targetValues[paramName] === null) {
+        throw new Error(`通道引用找不到参数「${targetId}/${paramName}」`)
+      }
+      return Number(targetValues[paramName])
+    })
+  }
+
+  visiting.delete(nodeId)
+  resolved.set(nodeId, out)
+  return out
 }

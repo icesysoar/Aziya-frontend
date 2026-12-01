@@ -1,0 +1,125 @@
+name: Release
+
+# 为什么要有这个 workflow（2026-11-30 补）：此前发版**全靠人手动**跑
+#   npm run dist:win → 手动推 tag → 手动建 Release → 手动传 3 个资产
+# 每一步都靠人记着，漏一步就出「tag 推了但 Release 没建」「latest.yml 没传」
+# 「装到新版但 updater 指向旧版」这类事故 —— 这正是「安装包版本混乱」的源头。
+# 现在整条链在 CI 里跑完，且**版本号三处互校**（照 Houdini 的做法抄：
+# 目录名 / setup_bash / exe FileVersion 三处互证，见知识库 18 章）：
+#   ① tag 推导的版本  ② package.json 的 version  ③ 打出来的 exe 的 FileVersion
+# 三处必须一致，不一致直接判红 —— 不出「各说各话」的包。
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'   # 只认三段式 semver tag（v1.0.0）
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (for example 1.0.0)'
+        required: true
+
+permissions:
+  contents: write   # 建 Release / 传资产要写权限
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    # 第一关：tag 与 package.json 对不对得上。不对就别浪费十几分钟去构建。
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve and verify version
+        id: check
+        run: |
+          REF="${{ github.event.inputs.version || github.ref_name }}"
+          VERSION="$(printf '%s' "$REF" | sed -e 's/^v//')"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          echo "tag 推导版本：$VERSION"
+          echo "package.json：$PKG_VERSION"
+          if [ "$VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::tag（$VERSION）与 package.json（$PKG_VERSION）不一致 —— 不构建。"
+            echo "::error::改版本请用：npm run version:bump -- --set=$VERSION（它会改写 package.json 并跑互校）"
+            exit 1
+          fi
+          echo "版本一致 ✓"
+
+  build:
+    needs: verify
+    # 必须用 windows：NSIS 只能在 Windows 上打
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build installer
+        env:
+          # electron-builder 自己要跑 electron-builder 的依赖树
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run dist:win
+
+      - name: Version parity (strict)
+        # 打包完再校一次：产物里的版本必须与 tag 一致。
+        # 这一关抓的是「构建过程里版本被某处改掉了」——
+        # 单看 tag 与 package.json 是看不出来的（它们本来就一致）。
+        run: node src/sys-version-parity.ts --strict
+
+      - name: Collect release assets
+        id: assets
+        shell: pwsh
+        run: |
+          $version = '${{ needs.verify.outputs.version }}'
+          $expected = @(
+            "Aziya-$version-Windows-x64.exe",
+            "Aziya-$version-Windows-x64.exe.blockmap",
+            "latest.yml"
+          )
+          $missing = @()
+          foreach ($name in $expected) {
+            $path = Join-Path 'out' $name
+            if (Test-Path $path) {
+              Write-Host "found: $name"
+            } else {
+              Write-Host "MISSING: $name"
+              $missing += $name
+            }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Error "缺少发布资产：$($missing -join ', ')"
+            exit 1
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          # tag 用触发的那一个（workflow_dispatch 时用版本号补一个 tag）
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', needs.verify.outputs.version) }}
+          name: ${{ needs.verify.outputs.version }}
+          draft: false
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            out/Aziya-${{ needs.verify.outputs.version }}-Windows-x64.exe
+            out/Aziya-${{ needs.verify.outputs.version }}-Windows-x64.exe.blockmap
+            out/latest.yml
+
+      - name: Upload artifacts (for debugging)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aziya-${{ needs.verify.outputs.version }}-Windows-x64
+          path: |
+            out/Aziya-${{ needs.verify.outputs.version }}-Windows-x64.exe
+            out/Aziya-${{ needs.verify.outputs.version }}-Windows-x64.exe.blockmap
+            out/latest.yml
+          retention-days: 30
