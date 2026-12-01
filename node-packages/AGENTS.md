@@ -53,7 +53,7 @@
 ## 端口设计（Houdini 口径）
 
 - 端口只装数据流，配置走 `widgets`
-- 普通节点 `inputs + outputs` 不要超过 8 个；超过就在 `check:package` 里被 WARN
+- 普通节点 `inputs + outputs` 不要超过 8 个；超过就在 `check:package` 里判红
 - 同族端口很多时，考虑复合节点（`subgraph`）或端口组
 - 复杂流水线不要塞进一颗大节点，拆成复合节点
 

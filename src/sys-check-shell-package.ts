@@ -153,15 +153,16 @@ async function main(): Promise<number> {
         }
       }
 
-      // 端口数红线（契约 §11 P1）：普通节点 inputs+outputs 超过 8 个时报 WARN；
-      // 复合节点算 subgraph.inputs+outputs。超过不一定是错，但多半是“配置冒充端口”或“流水线冒充节点”。
+      // 端口数红线（契约 §11 P1）：普通节点 inputs+outputs 超过 8 个判红；
+      // 复合节点算 subgraph.inputs+outputs。Houdini 普通节点输入口基本 0–3 个，
+      // 超过 8 个多半是“配置冒充端口”或“流水线冒充节点”，交付前拦下。
       const portCount = def.subgraph
         ? ((Array.isArray(def.subgraph.inputs) ? def.subgraph.inputs.length : 0) +
           (Array.isArray(def.subgraph.outputs) ? def.subgraph.outputs.length : 0))
         : ((def.inputs ? Object.keys(def.inputs).length : 0) +
           (def.outputs ? Object.keys(def.outputs).length : 0));
       if (portCount > 8) {
-        warnings.push(`节点端口过多（${label}）：共 ${portCount} 口，超过契约 §11 P1 的 8 口红线——考虑把配置挪到 widgets，或拆成复合节点`);
+        errors.push(`节点端口过多（${label}）：共 ${portCount} 口，超过契约 §11 P1 的 8 口红线——把配置挪到 widgets，或拆成复合节点`);
       }
     }
     const registered = new Set(definitions.map((def) => String(def.type)))
