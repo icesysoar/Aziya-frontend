@@ -1,9 +1,10 @@
 // runAbortController 是本组私有可变状态 (外部零引用) → 收进本闭包, 不再留在 CanvasPanel；其余状态 (isRunning/runMode/showRunModeMenu/queuePanelOpen/queueDrawerTab) 外部仍在用 → 显式注入；RUN_MODES 常量表以 dep 注入 (不复制, 避免双份真相源)
 import type { Ref } from 'vue';
 import { executeGraph } from './core-execution-engine.ts';
+import { NodeCookCache } from './node-cook-cache.ts';
 import { getNodeCapability } from './node-capability.ts';
 import { currentPageKey } from './wf-workflow-storage.ts';
-import { addExecutionLog, setNodeStatus, resetNodeStatuses, clearTransientStatuses, clearRunFinishStatuses, clearNodeProgress, setNodeProgress, noteNodeOutcome, nodeErrorText, setRunScope } from './core-execution-status.ts';
+import { addExecutionLog, setNodeStatus, resetNodeStatuses, clearTransientStatuses, clearRunFinishStatuses, clearNodeProgress, setNodeProgress, noteNodeOutcome, nodeErrorText, setRunScope, setNodeRuntime } from './core-execution-status.ts';
 import { announceFragments, nodeOutcomeStatus } from './core-replica-fragment.ts';
 import { logger } from './core-logger.ts';
 import { useUiStore } from './ui-store.ts';
@@ -38,6 +39,7 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
 
     // 画布 executeGraph 取消信号 (本组私有, 外部零引用)
     let runAbortController: AbortController | null = null;
+    const cookCache = new NodeCookCache();
     // B1: 运行结果唯一真相源 = ui.executionResults (Board/板块直读)；App.vue runGraph 与 RunButton 均未挂载, 画布侧 Ctrl+Enter 是本 composable 唯一活着的运行入口
     const ui = useUiStore();
 
@@ -81,6 +83,7 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
             // 画布运行使用浏览器内 executeGraph（与使用态交互同一执行引擎）；后端旧执行路径已下线（/api/prompt 410），两套引擎行为分叉已消除
             const userMessage = userMessageForRun(nodes.value);
             const { results, logs, errors, order, duration, bypassed, fragments } = await executeGraph(nodes.value, edges.value, {
+                cookCache,
                 targetIds,
                 // `用户输入`（影刀复刻四条流程首节点，on_waiting=stop）的提交值从这条口进引擎。
                 userMessage,
@@ -106,6 +109,17 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
                 },
                 // 蓝图壳那圈进度环的分母（容器内部本轮跑哪几颗，见 execution-engine 的 onNestedRunOrder）；不传 ⇒ 壳只能按「它自己一颗在跑」画，里面跑了八格屏上也看不出来
                 onNestedRunOrder: (containerId: string, ids: string[]) => setRunScope(containerId, ids),
+                onNodeRuntime: (nodeId: string, runtime: unknown) => {
+                    const r = runtime as { evaluation?: { status?: string; cookCount?: number; revision?: number; duration?: number } } | null
+                    if (!r?.evaluation) return
+                    setNodeRuntime(nodeId, {
+                        status: r.evaluation.status || 'done',
+                        cookCount: r.evaluation.cookCount ?? 0,
+                        revision: r.evaluation.revision ?? 0,
+                        cached: r.evaluation.status === 'cached',
+                        duration: r.evaluation.duration,
+                    })
+                },
             });
             // 那一类「跑了但交回的是自己的参数」必须进**屏幕上看得见**的那份结构化日志 ——；引擎的 onLog 在这一侧只进控制台，而日志面板读的是 executionLogs；（`ui.setPageResults` 那份 logs 按它自己的注释是不覆盖的）
             announceFragments(fragments || [], (message) =>

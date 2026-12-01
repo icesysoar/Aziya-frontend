@@ -43,6 +43,9 @@ import { NODE_EXECUTORS } from './node-executors.ts';
 // 容器（子图）节点的递归执行。判据是「这颗节点带不带 data.subgraph」而不是类型名
 //   （见 subgraph-run 头注那条 P3 口径），所以引擎只在这里问一句结构，不认识任何型号。
 import { isContainerNode, runContainerSubgraph } from './node-subgraph-run.ts';
+import { adaptLegacyExecutor, createEvaluationResult, createNodeRuntimeSnapshot } from './node-runtime-contract.ts';
+import { cacheKeyFor, cloneOutputs } from './node-cook-cache.ts';
+import { resolveNodeWidgetValues } from './core-expr-eval.ts';
 
 // ─── 前端直连 Ollama 已下线（platform-08-3，用户拍板「只用设置→模型服务里配置的调用方式」）───
 // 历史包袱已删除：directOllamaChat / directOllamaStream / ollamaChatEndpoint / ollamaModelName
@@ -249,6 +252,8 @@ export async function executeGraph(nodes, edges, opts = {}) {
   const execSignal = opts.signal || null;
   // 允许调用方注入/覆盖节点执行器 (便于测试与扩展)
   const executors = opts.executors || NODE_EXECUTORS;
+  const cookCache = opts.cache === false ? null : (opts.cookCache || null);
+  const cacheNamespace = String(opts.cacheNamespace || '');
   // QG2: 执行期动态解析 executor —— 每次节点执行都现取（非闭包缓存），热更后新逻辑即时生效。
   //   注入式(opts.executors)测试恒定用注入 map；生产优先节点包注册表，回落内置 NODE_EXECUTORS。
   const resolveExecutor = (nodeType) => {
@@ -271,6 +276,9 @@ export async function executeGraph(nodes, edges, opts = {}) {
   }
   if (bypass.bypassed.length > 0) {
     _log(`[Engine] 忽略 ${bypass.bypassed.length} 个节点(不执行, 接线已跨过): ${bypass.bypassed.join(', ')}`);
+  }
+  if (cookCache) {
+    for (const id of bypass.muted) cookCache.invalidate(id, edges, cacheNamespace);
   }
   nodes = bypass.nodes;
   edges = bypass.edges;
@@ -304,6 +312,9 @@ export async function executeGraph(nodes, edges, opts = {}) {
 
   // 2. 节点 ID → 节点对象索引
   const nodeMap = new Map(nodes.map(n => [n.id, n]));
+  // 表达式解析的同一轮结果表：A 的表达式引用 B，B 的表达式引用 A 会在这一步报循环；
+  // 同一轮里重复解析同一个节点不会二次递归
+  const resolvedWidgetValues = new Map<string, Record<string, unknown>>();
 
   // 环上的节点根本没执行，此前只写日志不进 errors ⇒ 调用方 (routes-wq-run / MCP 工具)
   // 拿到 errors.length===0 就报 ok:true，一整轮空跑被当成成功。
@@ -334,6 +345,8 @@ export async function executeGraph(nodes, edges, opts = {}) {
     const nodeType = node.data?.nodeType || node.type;
     opts.onNodeStart?.(nodeId, nodeType);
     const _t0 = performance.now();
+    let runtime = null;
+    const reportRuntime = () => { if (runtime) opts.onNodeRuntime?.(nodeId, runtime); };
 
     // Houdini 式冻结（2026-11-18 用户需求）：data.frozen 的节点**不再执行**，直接用
     // 冻结那一刻定在节点上的快照 data.frozenResults（UI 冻结时把 ui.executionResults
@@ -341,6 +354,10 @@ export async function executeGraph(nodes, edges, opts = {}) {
     // 上游改了也不影响它：它压根不看 inputs，所以排到拓扑序里也只在命中时零成本出结果。
     if (node.data?.frozen && node.data?.frozenResults && typeof node.data.frozenResults === 'object') {
       const frozen = { ...node.data.frozenResults };
+      cookCache?.invalidate(nodeId, edges, cacheNamespace);
+      runtime = createNodeRuntimeSnapshot(nodeType, null, node);
+      runtime.evaluation = createEvaluationResult(frozen, 'frozen', Math.round(performance.now() - _t0), 0, { frozen: true });
+      reportRuntime();
       results.set(nodeId, frozen);
       _log(`[Engine] ❄️ ${nodeType} (${nodeId}) 已冻结 — 不执行，用定在节点上的快照`);
       opts.onNodeDone?.(nodeId, nodeType, frozen, { frozen: true });
@@ -349,14 +366,17 @@ export async function executeGraph(nodes, edges, opts = {}) {
 
     // inputs 提升到 try 外: catch 需要访问它定位端口 (K2)
     let inputs = {};
+    let cacheKey = null;
     try {
+      const legacyDef = typeof getNodeDef === 'function' ? getNodeDef(nodeType) : null;
+      runtime = createNodeRuntimeSnapshot(nodeType, legacyDef, node);
       inputs = collectInputs(node, edges, results, (opts.inputSeeds && opts.inputSeeds[nodeId]) || null);
       // 应用扇出覆盖: overrides[srcId] = { port: value }
       for (const [srcId, portVal] of Object.entries(overrides)) {
         const port = portVal.port;
         if (port in inputs) inputs[port] = portVal.value;
       }
-      const wv = node.data?.widgetValues || {};
+      const wv = resolveNodeWidgetValues(nodeId, node, nodeMap, resolvedWidgetValues);
       // 带 `data.subgraph` 的节点由引擎递归执行（结构性，不是按型号特例 —— 见 subgraph-run 头注）。
       //   刻意排在「找不到执行器就透传」那条兜底**之前**，因为兜底会把容器当普通节点交回
       //   `{OUTPUT: 第一条输入}` ⇒ 里面的节点一次都不跑，而界面上这颗容器显示「跑完了」：
@@ -368,6 +388,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
       const executor = registered || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough);
       const ctx = {
         nodes, edges, getNodeDef,
+        runtime,
         // 递归口。容器执行器需要「再跑一张图」，而它不该 import 本文件（循环依赖），
         //   也不该自己攒一套调度（那就是第二份引擎 —— 必填校验、扇入展平、错误形状会分叉）。
         //   转发本层 opts ⇒ 内部节点用**同一张**执行器表、同一个中止信号、同一份身份与模型；
@@ -376,6 +397,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
           ...opts,
           ...(extra || {}),
           targetIds: undefined,
+          cacheNamespace: `${cacheNamespace}/${nodeId}`,
           // 内层这一轮绑在触发它的那颗容器上报（onNestedRunOrder）—— 环只按「此刻在跑的
           // 那一颗」亮，壳要的是自己内部那一份清单，不存在被外层覆盖的问题。
           __nested: true,
@@ -483,7 +505,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
       // ① 节点定义 def.input.required（真实定义源）仅对纯数据端口（widget_type==='none',
       //   值只能来自连线）强制, 带 widget 的必填项有默认值可执行不误伤;
       // ② def 缺失时回落实例级 node.data.input_order.required 全量必填（K2 契约保留）。
-      const def0 = typeof ctx.getNodeDef === 'function' ? ctx.getNodeDef(nodeType) : null;
+      const def0 = legacyDef;
       let missingPorts = [];
       if (def0) {
         missingPorts = checkRequiredInputs(def0, inputs);
@@ -509,28 +531,75 @@ export async function executeGraph(nodes, edges, opts = {}) {
         err.reason = av.reason || undefined;
         throw err;
       }
+      if (cookCache && runtime?.definition.cacheable && !runtime.definition.timeDependent && !isContainerNode(node)) {
+        const subgraph = node.data?.subgraph ?? (node.data?.blueprintId
+          ? { blueprintId: node.data.blueprintId, bpVersion: node.data.bpVersion }
+          : undefined)
+        cacheKey = cacheKeyFor({
+          namespace: cacheNamespace,
+          nodeId,
+          nodeType,
+          context: runtime.context,
+          definition: runtime.definition,
+          parameters: runtime.parameters,
+          inputs,
+          subgraph,
+          scope: `${opts.sessionId || ''}|${opts.page || ''}`,
+        })
+        const cached = cacheKey ? cookCache.get(cacheKey) : null
+        const cachedOutputs = cached ? cloneOutputs(cached.outputs) : null
+        if (cached && cachedOutputs) {
+          results.set(nodeId, cachedOutputs)
+          runtime.evaluation = createEvaluationResult(cachedOutputs, 'cached', 0, cached.cookCount)
+          runtime.evaluation.revision = cached.revision
+          runtime.dirty = { parameterDirty: false, inputDirty: false, definitionDirty: false }
+          _log(`[Engine] 缓存命中 ${nodeType} (${nodeId}) — 不重算`)
+          reportRuntime();
+          opts.onNodeDone?.(nodeId, nodeType, cachedOutputs)
+          return
+        }
+      }
       // B：与 signal 赛跑 —— 否则一条不吃 signal 的执行器就把「停止」变成一条死按钮
-      const out = await awaitWithAbort(executor(inputs, wv, { ...ctx, nodeId }), execSignal, `${nodeType} (${nodeId})`);
+      const invoke = adaptLegacyExecutor(executor);
+      const out = await awaitWithAbort(invoke(inputs, wv, { ...ctx, nodeId }), execSignal, `${nodeType} (${nodeId})`);
       const normalized = {};
       if (out && typeof out === 'object') {
         for (const [k, v] of Object.entries(out)) normalized[k] = v;
       }
-      // 「没做」不等于「失败」，但更不等于「做了」：复刻族那两族的执行器交回的是参数回显，
-      // 引擎若照旧计入成功，整页透传就会报成 29/29（2026-10-09 实测），人对着空图无从查起。
       const sf = takeSoftFail(normalized, nodeId, nodeType);
       if (sf) softFailures.push(sf);
-      if (allReplicaFragments(Object.values(normalized))) fragmentNodes.push(nodeId);
+      const isFragment = allReplicaFragments(Object.values(normalized));
+      if (isFragment) fragmentNodes.push(nodeId);
+      const durationMs = Math.round(performance.now() - _t0);
+      if (runtime) {
+        runtime.evaluation = createEvaluationResult(normalized, 'done', durationMs, 1);
+        runtime.dirty = { parameterDirty: false, inputDirty: false, definitionDirty: false };
+      }
+      if (cookCache && cacheKey && !sf && !isFragment) {
+        const entry = cookCache.commit(cacheKey, cacheNamespace, nodeId, normalized, durationMs, Object.keys(overrides).length > 0);
+        if (entry && runtime) {
+          runtime.evaluation.revision = entry.revision;
+          runtime.evaluation.cookCount = entry.cookCount;
+        }
+      }
+      reportRuntime();
       results.set(nodeId, normalized);
       opts.onNodeDone?.(nodeId, nodeType, normalized);
     } catch (err) {
       // AA3.9: 用户停止 — AbortError 不记入 errors, 仅标记该节点为"已停止"
       if (err && err.name === 'AbortError') {
         _log(`[Engine] ${nodeType} (${nodeId}) 已被用户停止`);
+        cookCache?.invalidate(nodeId, edges, cacheNamespace);
+        if (runtime) runtime.evaluation = createEvaluationResult({}, 'aborted', Math.round(performance.now() - _t0), 0, err);
+        reportRuntime();
         opts.onNodeDone?.(nodeId, nodeType, {}, { aborted: true });
         results.set(nodeId, {});
         return;
       }
       const msg = err instanceof Error ? err.message : String(err);
+      cookCache?.invalidate(nodeId, edges, cacheNamespace);
+      if (runtime) runtime.evaluation = createEvaluationResult({}, 'error', Math.round(performance.now() - _t0), 0, err);
+      reportRuntime();
       // A3：`error: msg` 是既有契约（消费方按字符串读，不改它），但**分类跟着一起出去** ——
       // 调用方拿到的是 `{ error, errorKind, errorCode }`，于是界面能分色、经验库能分档，
       // 而不是让最外层面对一句人话再猜一遍。

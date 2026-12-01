@@ -2,6 +2,7 @@
 /* node-icon-catalog.ts — 壳的**节点图标目录**（2026-11-29 用户令「图标由壳提供，做节点的人来选」）；统一模板的家法（一份目录，三处消费同一份字形）：· 画布瓦片 / 节点库条目 / 暂存区瓷砖 / 应用态页签 / 属性栏芯片 —— 全部走；`createTypeIcon`（键由 node-icon-key.ts 解析）或 `TYPE_ICON_GLYPHS[key]`；字形只有这一份，改一枚全屏跟着变；· 做节点的包**只准选 key**（`canvas.icon: '<key>'`），不许自带 SVG 当节点图标 ——；自带图标 = 第二种样式 = 用户口中「节点样式不统一」的根源；· key 写错（目录里没有）：不画 + 点名告警一次（createTypeIcon），谁没登记一眼可见；· 想加新字形：只改这一个文件（字形 + 不用改别处），key 自然进目录；目录清单见 node-packages/PACKAGE-CONTRACT.md「统一模板与图标」一节（随本表同步更新） */
 import { h } from 'vue';
 import { logger } from './core-logger.ts';
+import { resolveIconAlias } from './node-icon-alias.ts';
 
 /* 节点类型图标 SVG 字形表 (对齐设计稿 type-encoding.html)；Lucide 线性风格; 目录清单见 node-packages/PACKAGE-CONTRACT.md §8.2（随本表同步） */
 export const TYPE_ICON_GLYPHS = {
@@ -283,7 +284,8 @@ export const DEFAULT_ICON_KEY = 'data'
 const _warnedKeys = new Set<string>()
 
 export function catalogGlyph(key: unknown): { glyph: any[] | null; key: string; known: boolean } {
-  const k = String(key || '').trim() || DEFAULT_ICON_KEY
+  const raw = String(key || '').trim() || DEFAULT_ICON_KEY
+  const k = resolveIconAlias(raw)
   const glyph = (TYPE_ICON_GLYPHS as Record<string, any>)[k]
   if (glyph) return { glyph, key: k, known: true }
   if (!_warnedKeys.has(k)) {

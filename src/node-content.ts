@@ -483,7 +483,7 @@ export const NodePagePanel = defineComponent({
         // 右键断开不在这里做：那一手收在 PortBusPanel 的一只共用监听里；（凡是盖了落点章的行都归它，板块自己画的那些行也一起管到）；这里只挡浏览器自己的菜单，免得在页里点右键跳出系统菜单
         onContextmenu: (e: MouseEvent) => e.preventDefault(),
       }, [
-        h('div', { class: 'alpha-node-page__head' }, [
+        props.embedded ? null : h('div', { class: 'alpha-node-page__head' }, [
           // 2026-11-29 用户令「应用板块、节点、全部节点三处图标必须统一」：页眉挂同一枚字形（键走 resolveNodeIcon 同一条解析链 + catalogGlyph 同一兜底）
           h('span', { class: 'alpha-node-page__icon' }, [
             createTypeIcon(String(node.type || ''), resolveNodeIcon(String(node.type || ''), title.value) || null, 'alpha-node-page__icon-svg'),

@@ -4,6 +4,7 @@ import { registerUsageRenderer } from './core-capability-renderers.ts'
 // 临时控件（第三方版本）：官方控件目录不够用时，包自行登记临时样式，仅供暂时使用；攒够后官方审核升级进 UI_TYPES（机制与升级通道见 node-widget-temp.ts / 契约 §8.4）
 import { registerTempWidget, unregisterTempWidgetsByPkg } from './node-widget-temp.ts'
 import { checkShellPackageManifest, type ShellPackageManifest } from './shell-package-manifest.ts'
+import { panelFieldsOfWidgets } from './ui-panel-field.ts'
 export type { ShellPackageManifest } from './shell-package-manifest.ts'
 
 export interface ShellNodeDefinition {
@@ -29,7 +30,7 @@ export interface ShellPackageContext {
   assetUrl: (relativePath: string) => string
   registerNode: (definition: ShellNodeDefinition) => void
   /* 临时控件登记（第三方版本，2026-11-29 用户令）：官方控件目录（11 型）不够用时；包自带控件临时注册 —— word 必须带本包前缀 `<manifest.id>.<名字>`（防撞名）；包卸载自动注销。widget 声明里 `type: '<word>'` 即用。仅供暂时使用：攒够后由壳方审核，值得的并入官方 UI_TYPES（下一版叠加）；组件契约：props 收 modelValue，emit update:modelValue（与官方控件同一条值链） */
-  registerWidget: (word: string, component: Component, meta?: { title?: string }) => void
+  registerWidget: (word: string, component: Component, meta?: { title?: string }) => () => void
 }
 
 export interface ShellPackageModule {
@@ -61,7 +62,7 @@ function nodeCapability(definition: ShellNodeDefinition, manifest: ShellPackageM
       widgets,
       ports: { input: inputs, output: outputs },
     },
-    app: { panel: { fields: Object.keys(definition.widgets || {}) } },
+    app: { panel: { fields: panelFieldsOfWidgets(definition.widgets || {}) } },
     usage: { block, layout: { strategy: 'standalone', standalone: true } },
     data: { defaults: definition.defaults || {} },
     ...(definition.execute ? { executor: definition.execute } : {}),
@@ -70,9 +71,16 @@ function nodeCapability(definition: ShellNodeDefinition, manifest: ShellPackageM
     const renderBoard = definition.renderBoard
     capability.__shellBoard = defineComponent({
       name: `ShellPackageBoard-${manifest.id}-${definition.type}`,
-      props: ['value', 'node', 'outputs', 'widgetValues'],
+      /* 2026-11-30 修：NodeContent 是 Board 的唯一挂载点，它传的是 `block`（buildNodeBlock 载荷：{ nodeId, blockType, nodeType, title, widgetValues }）；旧声明只收 value/node/outputs/widgetValues，未声明 block 会落进 attrs，包内 renderBoard 拿到的 props 里一个字段都没有 —— 表现为「所有面板恒定空/尚未运行」。此处按壳实际传参声明 block，并把 block.widgetValues 抬到顺位第一 */
+      props: ['block', 'value', 'node', 'outputs', 'widgetValues'],
       setup(props) {
-        return () => renderBoard(props as unknown as Record<string, unknown>)
+        return () => {
+          const p = props as unknown as Record<string, unknown>
+          const block = (p.block || null) as { widgetValues?: Record<string, unknown> } | null
+          const own = (p.widgetValues || {}) as Record<string, unknown>
+          const merged = { ...((block && block.widgetValues) || {}), ...own }
+          return renderBoard({ ...p, block, widgetValues: merged })
+        }
       },
     }) as Component
   }
@@ -124,6 +132,7 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       // 前缀闸在 registerTempWidget 里（word 必须 = `<manifest.id>.<名字>`）；注销函数挂进 localDisposers —— 包被卸载（或装载中途报错回滚）时临时件一起走
       const dispose = registerTempWidget(word, manifest!.id, component, meta)
       localDisposers.push(dispose)
+      return dispose
     },
   }
 
@@ -148,6 +157,7 @@ export function unregisterShellPackage(slug: string): boolean {
   for (const dispose of entry.cleanup.reverse()) {
     try { dispose() } catch { /* 继续清理 */ }
   }
+  unregisterTempWidgetsByPkg(slug)
   for (const type of entry.types) registeredTypes.delete(type)
   disposers.delete(slug)
   return true

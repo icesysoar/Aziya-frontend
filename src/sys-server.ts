@@ -133,6 +133,12 @@ import { handleWorkflowMetaRoutes, handleNodeCrudRoutes } from '../node-packages
 // 第一步：节点包外置根的读面（只列目录/发文件，不装不卸）
 import { handleNodePackageRoutes } from '../node-packages/routes/core/routes-node-packages.ts'
 import { handleSessionRoutes } from '../node-packages/routes/core/routes-sessions.ts'
+import { handleSkillRoutes } from '../node-packages/routes/core/routes-skills.ts'
+import { handleExperienceRoutes } from '../node-packages/routes/core/routes-experience.ts'
+import { handleVerifyRoutes } from '../node-packages/routes/core/routes-verify.ts'
+import { handleAgentStateRoutes } from '../node-packages/routes/core/routes-agent-state.ts'
+import { handleVoiceRoutes } from '../node-packages/routes/core/routes-voice.ts'
+import { handleEnvRoutes } from '../node-packages/routes/core/routes-env.ts'
 // 五域内存态统一落盘层（data/memory-state/<domain>.json，盘上=真相源）
 import { loadOrSeedState, persistState, cleanTmpRemnants, docBackedIndex } from '../node-packages/memory/core/memory-state-store.ts'
 import { installJobPersistence } from '../node-packages/task/core/task-job-persistence.ts'
@@ -2341,6 +2347,16 @@ function handle(method, path, q, json, res, req) {
       },
     })
   }
+  if (handleEnvRoutes({ method, path, q, res, send, contextLimitOf: (m, p) => llmRt.contextLimitOf(m, p), contextLimitForCrop: (m, p) => llmRt.contextLimitForCrop(m, p) })) return
+  if (path === '/api/voice/capability' || path === '/api/voice/transcribe'
+    || path === '/api/voice/model' || path === '/api/voice/model/state'
+    || path === '/api/voice/model/download' || path === '/api/voice/model/cancel'
+    || path.startsWith('/api/tts/')) {
+    void handleVoiceRoutes({ method, path, res, send, json, providers: providersStore })
+      .then((handled) => { if (!handled) send(res, 404, { ok: false, error: '这条语音口没被认出来' }) })
+      .catch((e) => send(res, 500, { ok: false, error: `语音这一口自己坏了：${String((e as Error)?.message || e)}` }))
+    return true
+  }
   // ── 多 Agent 中枢（registry 读写 + CDP 探测/投递）：整体外移 routes-agent-hub.ts，行为零改动 ──；---- platform-04-1 V3: 生成产物登记最小版（04-4 media-assets 归位时替换宿主）----
   if (method === 'POST' && path === '/api/assets') {
     const r = saveAsset(ASSETS_ROOT, json.name, json.dataBase64)
@@ -2604,12 +2620,119 @@ function handle(method, path, q, json, res, req) {
   // ---- desk files + fs read (拆至 mock/routes-desk.ts) ----
 
   // ---- channels 群聊域 + swarm 蜂群任务图 (拆至 mock/routes-channels.ts) ----
+  if (method === 'GET' && path === '/api/channels') {
+    return send(res, 200, {
+      ok: true,
+      channels: channels.map((channel: any) => {
+        const last = channel.messages?.[channel.messages.length - 1]
+        return {
+          ...channel,
+          lastMessage: String(last?.body || ''),
+          lastSender: String(last?.sender || ''),
+          lastTimestamp: last?.timestamp || '',
+          newMessageCount: userUnread(channel),
+          busyMembers: channelTicker.busyMembersIn(String(channel.name || '')),
+        }
+      }),
+      bookmarks: channelTicker.bookmarksJson(),
+    })
+  }
+  if (method === 'GET' && path === '/api/channels/export') {
+    return send(res, 200, { kind: 'openaziya.channels', version: 1, exportedAt: new Date().toISOString(), channels })
+  }
+  if (method === 'POST' && path === '/api/channels/import') {
+    const incoming = Array.isArray(json?.channels) ? json.channels : []
+    let imported = 0
+    for (const raw of incoming) {
+      if (!raw || typeof raw !== 'object' || !String(raw.name || '').trim()) continue
+      const name = String(raw.name).trim()
+      if (channels.some((channel: any) => channel.name === name)) continue
+      channels.push({
+        ...raw,
+        id: String(raw.id || crypto.randomUUID()),
+        name,
+        members: Array.isArray(raw.members) ? raw.members.map(String) : [],
+        messages: Array.isArray(raw.messages) ? raw.messages : [],
+        settings: raw.settings && typeof raw.settings === 'object' ? raw.settings : {},
+      })
+      imported += 1
+    }
+    persistChannelsNow()
+    return send(res, 200, { ok: true, imported })
+  }
+  const channelRoute = path.match(/^\/api\/channels\/([^/]+)(?:\/([^/]+))?$/)
+  if (channelRoute) {
+    const name = decodeURIComponent(channelRoute[1])
+    const action = channelRoute[2] || ''
+    const channel = channels.find((item: any) => item.name === name)
+    if (method === 'GET' && !action) {
+      if (!channel) return send(res, 404, { ok: false, error: 'not_found' })
+      markUserRead(channel)
+      return send(res, 200, { ok: true, ...channel, newMessageCount: 0, busyMembers: channelTicker.busyMembersIn(name) })
+    }
+    if (method === 'POST' && action === 'messages') {
+      if (!channel) return send(res, 404, { ok: false, error: 'not_found' })
+      const body = String(json?.body || '').trim()
+      if (!body) return send(res, 400, { ok: false, error: 'body 不能为空' })
+      const message = { id: String(json?.id || crypto.randomUUID()), sender: 'user', body, timestamp: new Date().toISOString() }
+      channel.messages = Array.isArray(channel.messages) ? channel.messages : []
+      channel.messages.push(message)
+      persistChannelsNow()
+      channelTicker.arrive(channel)
+      return send(res, 200, { ok: true, message, channel })
+    }
+    if (method === 'GET' && action === 'export') {
+      if (!channel) return send(res, 404, { ok: false, error: 'not_found' })
+      const markdown = [`# ${channel.name}`, '', ...(channel.messages || []).map((message: any) => `**${message.sender || '?'}** · ${message.timestamp || ''}\n\n${message.body || ''}`)].join('\n\n')
+      return send(res, 200, { ok: true, markdown, filename: `${channel.name}.md` })
+    }
+    if (method === 'PATCH' && !action) {
+      if (!channel) return send(res, 404, { ok: false, error: 'not_found' })
+      const nextName = String(json?.name || channel.name).trim()
+      if (!nextName) return send(res, 400, { ok: false, error: 'name 不能为空' })
+      if (nextName !== channel.name) {
+        if (channels.some((item: any) => item.name === nextName)) return send(res, 409, { ok: false, error: '频道重名' })
+        channelTicker.rename(channel.name, nextName)
+        channel.name = nextName
+      }
+      if (json?.description !== undefined) channel.description = String(json.description)
+      if (json?.pinned !== undefined) channel.pinned = json.pinned === true
+      if (Array.isArray(json?.members)) channel.members = json.members.map(String)
+      if (json?.settings && typeof json.settings === 'object') channel.settings = { ...(channel.settings || {}), ...json.settings }
+      if (json?.allowNetwork !== undefined) channel.allowNetwork = json.allowNetwork !== false
+      if (json?.allowTools !== undefined) channel.allowTools = json.allowTools !== false
+      persistChannelsNow()
+      return send(res, 200, { ok: true, channel })
+    }
+    if (method === 'DELETE' && !action) {
+      if (!channel) return send(res, 404, { ok: false, error: 'not_found' })
+      channelTicker.forget(name)
+      removeChannelByName(name)
+      persistChannelsNow()
+      return send(res, 200, { ok: true, deleted: true })
+    }
+  }
+  if (method === 'POST' && path === '/api/channels') {
+    const name = String(json?.name || '').trim()
+    const members = Array.isArray(json?.members) ? json.members.map(String) : []
+    if (!name) return send(res, 400, { ok: false, error: 'name 不能为空' })
+    if (channels.some((channel: any) => channel.name === name)) return send(res, 409, { ok: false, error: '频道重名' })
+    const channel = {
+      id: String(json?.id || crypto.randomUUID()), name, description: String(json?.description || ''),
+      members, messages: [], pinned: false, settings: json?.settings && typeof json.settings === 'object' ? json.settings : {},
+      allowNetwork: json?.allowNetwork !== false, allowTools: json?.allowTools !== false,
+    }
+    channels.push(channel)
+    persistChannelsNow()
+    return send(res, 200, { ok: true, channel })
+  }
 
   // ---- knowledge 知识库域 (拆至 mock/routes-knowledge.ts) ----；agentConfigs / channelTicker / takeovers 是 `source:'agents'` 那一档的行来源（Base 卡片当接管屏）：busy 徽标仍只认 ticker 那一个真相源，接管读数仍只从 viewTakeover 出（在 takeover-rows 那一处）
 
   // ---- novels 小说域 (拆至 mock/routes-novel.ts，一书一家落 data/novels/) ----
 
   // ---- verify + mcp (拆至 mock/routes-verify.ts / mock/routes-mcp.ts) ----
+  if (handleVerifyRoutes({ method, path, q, res, send, json })) return
 
   // ---------- 预览面板 (PreviewPanel) ----------
   const previewFiles = {
@@ -2635,10 +2758,13 @@ function handle(method, path, q, json, res, req) {
   // ---------- 桥接 / 动态 / 自动化面板 (拆至 mock/routes-desk.ts) ----------；---------- 桥接 / 动态 / 自动化面板 (拆至 mock/routes-desk.ts) ----------；于是 routes-desk.ts 删除分支里那句 `deletedProviderIds.add(id)` 是对 undefined 调方法 = 每次点「删除」；都抛异常 → 顶层兜底转 500 → `persistProviders()` 没跑到 → `_deleted` 永不落盘 → 重启被模板表灌回来；`defaultModelsByApi` 随那份手抄演示模型表一起删除（它唯一的消费者就是那条 seed_default_models）；第二轮：`invalidateDiscovery` —— 改了地址/密钥/协议之后，那份 60s 的**发现错误缓存**必须跟着作废；不做的后果是实打实的：把端口从 8080 改对成 8081，一分钟内界面仍在替你旧地址的失败说话；（`拉取模型` 直接回缓存里那句 fetch failed），用户读到的就是「我改了但它没生效」
 
   // ---------- 技能面板 + 基因库 (拆至 mock/routes-skills.ts) ----------
+  if (handleSkillRoutes({ method, path, q, res, send, json, skillState, skillRecords: () => skillRecords, addSkillRecord: (rec) => skillRecords.push(rec), GLOBAL_SKILL_ROOT, skillViews, persistSkillState, removeSkillRecord })) return
 
   // ---------- 经验库 / 候选基因 / 采纳（自进化环；起共用循环状态机，拆至 mock/routes-experience.ts） ----------；`leaseHeld` = 领任务那道闸（宪法 §2.14）要的**唯一**新增依赖：查「这个人此刻持没持有；未过期的接管约」。刻意复用 `takeovers.isTaken()`（读时顺带判过期），不另写一份；「租约有效吗」的判据（§0 硬规则 2）。fail-closed：闭包恒答 boolean，读时抛错也答 false；人生台账（/ M2）：收益流水 + 学习时长 + 五指标概览；判据在 life-ledger-store 一处；共享任务板：与任务台同一道闸、同一份「接管约」判据（不另写一份）
+  if (handleExperienceRoutes({ method, path, res, send, json, evolution })) return
 
   // ---------- 会话级「目标 / 计划」(Qoder CN 对齐；拆至 mock/routes-agent-state.ts) ----------；这一族**不过领任务那道闸**：它改的是单个会话的临时状态，不是项目任务账。理由写在文件头
+  if (handleAgentStateRoutes({ method, path, q, res, send, json, SESSIONS_ROOT })) return
 
   // ---------- 供应商测活 / 模型发现 / 全局模型偏好 (拆至 mock/routes-settings.ts, probeProvider 已提模块级) ----------
   if (handleProviderProbeRoutes({ method, path, res, send, json, providersStore, globalModels, discoverProviderModels, persistGlobalModels, mergeGlobalModels, mergeGlobalModelsSearch })) return

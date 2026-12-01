@@ -5,7 +5,7 @@ import { nodeFlagsFor, polygonPoints, plateSlotTokens } from './node-tile.ts';
 import { isNodeBypassed, isNodeMuted } from './node-bypass.ts';
 // 形状注册表（Houdini NodeShapes/*.json 生成的 36 形状 + type->shape 查表）；本笔先接 rect（与 lib/node-tile.ts 旧常量逐位一致，零视觉变化）；其余形状逐颗接 + 截图验收
 import { shapeForNodeType, plateGeometry, shapeOutline } from './node-shape-registry.ts';
-import { nodeStatus, nodeErrorText } from './core-execution-status.ts';
+import { nodeStatus, nodeErrorText, nodeRuntime } from './core-execution-status.ts';
 import { nodeChip } from './node-chip.ts';
 import { nodeIconKey } from './node-icon-key.ts';
 
@@ -140,6 +140,29 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
         ? (e: MouseEvent) => { e.stopPropagation(); onNameDblclick(e); }
         : undefined,
     }, displayTitle),
+    // 运行时徽章（Houdini cooking 状态）：cached / err / run / #N。只在有非默认状态时才画，避免把每个静态节点都污染
+    (() => {
+      const runtime = nodeRuntime.value.get(String(props.id))
+      if (!runtime) return []
+      const badge = runtime.cached ? 'cached'
+        : runtime.status === 'error' ? 'err'
+        : runtime.status === 'cooking' ? 'run'
+        : runtime.status === 'done' && runtime.cookCount > 1 ? `#${runtime.cookCount}`
+        : ''
+      return badge ? [h('span', {
+        class: 'alpha-node__runtime-badge',
+        title: `运行时状态: ${badge}`,
+        style: {
+          fontSize: '10px',
+          color: '#fff',
+          background: 'rgba(0,0,0,0.35)',
+          borderRadius: '3px',
+          marginLeft: '4px',
+          lineHeight: '1',
+          pointerEvents: 'none',
+        },
+      }, badge)] : []
+    })(),
     h('div', { class: 'alpha-node__tile-face' }, [
       // 芯片（圆底 + 字形 + 运行进度环）只有一枚组件，几处消费点共用 —— 见 node-chip.ts 头注；键由 nodeIconKey 一处解析：绕过它自己递 null 给工厂，就会「画布念一枚、页签念另一枚」
       nodeChip({

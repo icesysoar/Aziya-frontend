@@ -7,10 +7,8 @@
 appId: com.aziya.app
 productName: Aziya
 copyright: © OpenAziya
-# 版本号从这里出（latest.yml / NSIS / artifactName / app-update.yml 全吃这一格）。
-# 与仓根 package.json 的 version 保持一致：每轮发版两处同改，app.asar 那份由 builder 注入。
-extraMetadata:
-  version: 0.1.1
+# 版本号不写在这里：唯一手写点是仓根 package.json 的 version，
+# electron-builder 默认继承它（latest.yml / NSIS / artifactName / app-update.yml 全吃这一份）。
 # electron-updater 的更新源：打包时写进 app-update.yml，装机态据此查 GitHub Release。
 publish:
   provider: github

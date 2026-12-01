@@ -14,6 +14,11 @@
    ============================================================================ */
 
 .node-content {
+  --panel: var(--an-card);
+  --field: var(--an-input);
+  --fg: var(--an-card-foreground);
+  --muted: var(--an-muted-foreground);
+  --border: var(--an-border);
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -31,6 +36,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  background-color: var(--an-card) !important;
+  color: var(--an-card-foreground) !important;
 }
 /* 仅当板块根**只有一个包装子**（root→wrapper→内容 的三层形态）才继续下铺一层。
    ⚠️ 曾用 `> *:first-child > *:first-child`（不限兄弟数）→ 无差别命中所有板块的

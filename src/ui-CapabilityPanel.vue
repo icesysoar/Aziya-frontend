@@ -26,26 +26,27 @@ function setVal(key: string, v: unknown) {
 
 /** 这一格该落哪一型（判据与画布同一张表；认不出的走只读展示，不造假控件） */
 function planOf(f: PanelField) {
-  return planForKind(String(f.kind || 'text'), {
-    options: f.options,
-    data_source: f.data_source,
-    data_source_mode: f.data_source_mode,
-    min: f.min,
-    max: f.max,
-    step: f.step,
-  })
+  return planForKind(String(f.kind || 'text'), f)
 }
 function controlOfField(f: PanelField) {
   const p = planOf(f)
   // 临时控件（第三方注册件）本体在 plan.component；官方型才走 controlOf
-  return p ? (p.component || controlOf(p.type)) : null
+  return p ? (p.component || controlOf(p.type as Exclude<typeof p.type, '__temp'>)) : null
 }
 function propsOf(f: PanelField) {
   const p = planOf(f)
-  return p ? controlProps(p, { value: props.values?.[f.key], label: f.label, rows: 4, fallback: '#000000' }) : {}
+  const rows = p?.type === '__temp' ? (f.rows as number | undefined) : 4
+  return p ? controlProps(p, {
+    value: props.values?.[f.key],
+    label: f.label,
+    rows,
+    placeholder: f.placeholder as string | undefined,
+    fallback: '#000000',
+  }) : {}
 }
 function isArea(f: PanelField): boolean {
-  return planOf(f)?.type === 'textarea'
+  const p = planOf(f)
+  return p?.type === 'textarea' || (p?.type === '__temp' && f.rows !== undefined)
 }
 
 /** 搜索命中判据住共享叶子 panel-field.ts，这里只做字段过滤 */

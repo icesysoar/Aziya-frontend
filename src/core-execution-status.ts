@@ -40,8 +40,8 @@ export function clearRunFinishStatuses() {
 export function resetNodeStatuses() {
   statusInner.clear()
   progressInner.clear()
-  // 新一轮开头是全新的账：上一轮的错因不许留着指这一轮的路
   errorInner.clear()
+  runtimeInner.clear()
   clearRunScope()
 }
 
@@ -77,6 +77,35 @@ function setNodeErrorText(id: string, text: unknown) {
 }
 function clearNodeErrorText(id: string) {
   errorInner.delete(String(id))
+}
+
+// ─── 节点运行时状态（Houdini cooking 状态：dirty/cached/cooking/error 等）────────
+interface NodeRuntimeInfo {
+  status: string
+  cookCount: number
+  revision: number
+  cached: boolean
+  duration?: number
+}
+const runtimeInner: Map<string, NodeRuntimeInfo> = reactive(new Map())
+const runtimeView = {
+  get: (k: string) => runtimeInner.get(k),
+  has: (k: string) => runtimeInner.has(k),
+}
+export const nodeRuntime = ref(runtimeView)
+
+export function setNodeRuntime(id: string, info: NodeRuntimeInfo | null | undefined) {
+  if (!id) return
+  if (!info) {
+    runtimeInner.delete(String(id))
+    return
+  }
+  runtimeInner.set(String(id), info)
+}
+
+export function clearNodeRuntime(id: string) {
+  if (!id) return
+  runtimeInner.delete(String(id))
 }
 
 /* 「这颗这一轮的结果该怎么写」的唯一一口：状态 + 错因两格一起落；四条运行入口从前各写一遍 setNodeStatus(...nodeOutcomeStatus(...))，而**错因那一格谁都没写** ——；合成一口之后既不会有「一条口有红点、另一条口连红点都没有」，也不会有红点而无原因 */

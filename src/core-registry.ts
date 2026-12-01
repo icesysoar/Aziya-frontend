@@ -177,7 +177,9 @@ export interface WidgetControlPlan {
   component?: Component
   /** true = 第三方临时注册件（升级候选，见 node-widget-temp.ts） */
   temp?: boolean
-  options?: string[]
+  /** 临时控件显式契约属性；官方型继续使用下方具名字段 */
+  props?: Record<string, unknown>
+  options?: unknown[]
   /** model-select：拉哪一档候选（model / provider / llm-model …） */
   mode?: string
   /** text：可自由输入时的候选提示 */
@@ -186,6 +188,33 @@ export interface WidgetControlPlan {
   max?: number
   step?: number
   rows?: number
+}
+
+export const TEMP_WIDGET_PROP_KEYS = [
+  'options', 'min', 'max', 'step', 'rows', 'datalist', 'mode', 'placeholder',
+  'searchPlaceholder', 'multiple', 'label', 'nodeColor', 'fallback',
+] as const
+
+function tempWidgetProps(meta: Record<string, any>): Record<string, unknown> {
+  const props: Record<string, unknown> = {}
+  for (const key of TEMP_WIDGET_PROP_KEYS) {
+    if (meta[key] !== undefined) props[key] = meta[key]
+  }
+  for (const key of ['min', 'max', 'step', 'rows'] as const) {
+    if (props[key] !== undefined && props[key] !== '') props[key] = Number(props[key])
+  }
+  if (Array.isArray(props.options)) props.options = [...props.options]
+  if (Array.isArray(props.datalist)) props.datalist = props.datalist.map((item) => String(item))
+  if (props.mode !== undefined) props.mode = String(props.mode)
+  if (props.placeholder !== undefined) props.placeholder = String(props.placeholder)
+  return props
+}
+
+function declaredTempProps(component: Component | undefined, props: Record<string, unknown>): Record<string, unknown> {
+  const declared = (component as { props?: unknown } | undefined)?.props
+  if (!declared) return props
+  const keys = new Set(Array.isArray(declared) ? declared : Object.keys(declared as Record<string, unknown>))
+  return Object.fromEntries(Object.entries(props).filter(([key]) => keys.has(key)))
 }
 
 /* 能力包/object_info 的 widget 声明 → 控件分派；`widget[0]` 是选项数组 → 下拉；`meta.widget_type` 说了算；`meta.multiline` 只把默认档改成多行；这一条同时供画布 `createWidget` 与属性栏两处使用 —— 分派只此一处 */
@@ -218,7 +247,11 @@ export function planForKind(kind: string, meta: Record<string, any> = {}): Widge
   if (!official) {
     // 第三层：临时控件（第三方临时注册，仅供暂时使用；审核后并入官方目录）
     const temp = lookupTempWidget(String(kind || '').trim())
-    if (temp) return { type: '__temp', component: temp.component, temp: true }
+    if (temp) {
+      return { type: '__temp', component: temp.component, temp: true, props: tempWidgetProps(meta) }
+    }
+    // 带包前缀的词一定来自临时控件契约；注册表已清理时降级为只读，不能伪装成官方输入框。
+    if (String(kind || '').includes('.')) return null
   }
   const base0 = official || 'text'
   // `multiline` 是历史写法，只把**单行文本**升成多行；其它型（下拉/数值/开关）不受它影响
@@ -234,7 +267,7 @@ export function planForKind(kind: string, meta: Record<string, any> = {}): Widge
     plan.step = meta.step !== undefined ? Number(meta.step) : (k === 'int' || k === 'slider' ? 1 : 0.01)
   }
   if (type === 'textarea' && meta.rows !== undefined) plan.rows = Number(meta.rows) || 3
-  if (type === 'select' && Array.isArray(meta.options)) plan.options = meta.options.map((o: unknown) => String(o))
+  if (type === 'select' && Array.isArray(meta.options)) plan.options = [...meta.options]
   // 能力包 panel.fields 的 providers 那一档与画布 widget 同一判据：下拉候选来自 provider 清单
   if (plan.type === 'select' && meta.data_source === 'providers') plan.type = 'model-select'
   // 同一档的另一种来源（写的是字符串 widget 而不是候选数组时，也得落到仓库选择器上）
@@ -258,6 +291,24 @@ export interface ControlContext {
 }
 
 export function controlProps(plan: WidgetControlPlan, ctx: ControlContext): Record<string, unknown> {
+  if (plan.type === '__temp') {
+    const base: Record<string, unknown> = {
+      ...(plan.props || {}),
+      modelValue: ctx.value == null ? '' : ctx.value,
+      disabled: !!ctx.disabled,
+    }
+    const hostProps: Record<string, unknown> = {
+      placeholder: ctx.placeholder,
+      rows: ctx.rows,
+      label: ctx.label,
+      nodeColor: ctx.nodeColor,
+      fallback: ctx.fallback,
+    }
+    for (const [key, value] of Object.entries(hostProps)) {
+      if (base[key] === undefined && value !== undefined) base[key] = key === 'rows' ? Number(value) : String(value)
+    }
+    return declaredTempProps(plan.component, base)
+  }
   const base: Record<string, unknown> = {
     modelValue: ctx.value == null ? '' : ctx.value,
     disabled: !!ctx.disabled,

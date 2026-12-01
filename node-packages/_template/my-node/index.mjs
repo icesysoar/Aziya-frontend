@@ -36,7 +36,7 @@ export function register(ctx) {
     },
     renderBoard(view) {
       const value = view?.outputs?.OUT ?? view?.value ?? ''
-      return ctx.h('div', { style: 'padding:12px;font:13px/1.6 system-ui;color:var(--fg,#222)' }, [
+      return ctx.h('div', { style: 'padding:12px;font:13px/1.6 system-ui;color:var(--an-card-foreground);background:transparent' }, [
         ctx.h('div', { style: 'opacity:.6;margin-bottom:6px' }, '示例节点输出'),
         ctx.h('div', null, String(value || '还没有运行')),
       ])

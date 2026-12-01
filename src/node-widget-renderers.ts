@@ -159,14 +159,19 @@ export function createWidget(inp, widgetValues, nodeId, isWidgetConnected, nodeC
   const value = plan.type === 'number'
     ? (val !== undefined && val !== '' ? val : (plan.min !== undefined ? plan.min : 0))
     : (plan.type === 'select' && (val === undefined || val === '')
-      ? (plan.options && plan.options[0]) || ''
+      ? (() => {
+          const first = plan.options?.[0]
+          return first && typeof first === 'object' && 'value' in first ? (first as { value: unknown }).value : first
+        })() ?? ''
       : val);
   const props = controlProps(plan, {
     value,
     disabled: connected,
-    label: name,
+    label: meta.label || name,
     nodeColor,
     fallback: '#2D9089',
+    placeholder: meta.placeholder,
+    rows: meta.rows,
   });
   return h(plan.component || controlOf(plan.type), {
     ...props,

@@ -28,6 +28,7 @@ export const NODE_DEF_SCHEMA = {
     'sink_generic', // nodes-49 V1: STRING/DATA sink 泛型通道显式声明 string[]（[] = 显式收紧）
     'port_cardinality', // nodes-49 V2: 端口基数声明 { 端口名: 'single'|'multiple' }
     'port_accepts', // nodes-49 V4: 端口契约声明 { 端口名: 来源节点类型白名单 string[] }
+    'context', 'contexts', 'definitionVersion', 'cacheable', 'timeDependent',
   ],
   // 颜色格式: #RRGGBB
   colorPattern: /^#[0-9a-fA-F]{6}$/,
@@ -99,6 +100,21 @@ export function validateNodeDef(def: any): { valid: boolean; errors: string[] } 
   }
 
   // 2.7 nodes-49: 连接规范声明校验（sink_generic / port_cardinality / port_accepts）
+  if (def.cacheable !== undefined && typeof def.cacheable !== 'boolean') {
+    errors.push('cacheable 须为 boolean（纯函数节点显式 opt-in）')
+  }
+  if (def.timeDependent !== undefined && typeof def.timeDependent !== 'boolean') {
+    errors.push('timeDependent 须为 boolean')
+  }
+  if (def.definitionVersion !== undefined && (typeof def.definitionVersion !== 'number' || !Number.isFinite(def.definitionVersion) || def.definitionVersion <= 0)) {
+    errors.push('definitionVersion 须为正数')
+  }
+  if (def.context !== undefined && typeof def.context !== 'string') {
+    errors.push('context 须为 string')
+  }
+  if (def.contexts !== undefined && (!Array.isArray(def.contexts) || def.contexts.some((item: unknown) => typeof item !== 'string'))) {
+    errors.push('contexts 须为 string[]')
+  }
   if (def.sink_generic !== undefined) {
     if (!Array.isArray(def.sink_generic) || (def.sink_generic as unknown[]).some((p) => typeof p !== 'string')) {
       errors.push('sink_generic 须为 string[]（STRING/DATA sink 泛型端口名清单; [] 表示显式收紧）');

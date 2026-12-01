@@ -163,6 +163,7 @@ export function register(ctx) {
 | `ctx.log.info/warn/error` | 日志输出 |
 | `ctx.assetUrl(relativePath)` | 把包内相对资源路径转成 `aziya-package://` 地址 |
 | `ctx.registerNode(definition)` | 注册一个节点 |
+| `ctx.registerWidget(word, component, meta?)` | 注册包内临时参数控件；返回可重复调用的注销函数，正式契约见 `PACKAGE-CONTRACT.md` §8.5 |
 
 ### 4.2 节点定义
 
@@ -177,6 +178,15 @@ export function register(ctx) {
 - `execute`：浏览器执行器，可选。
 - `renderBoard`：应用态 Board，可选。
 
+#### 4.2.1 Board 背景归壳
+
+节点页、浮窗、Dock 面板和属性栏的背景由壳主题统一控制。Board 根节点不要写死白底/黑底；使用 `transparent` 或壳变量：
+
+- 新包：`var(--an-card)`、`var(--an-input)`、`var(--an-card-foreground)`、`var(--an-border)`。
+- 兼容变量：`--panel`、`--field`、`--fg`、`--muted`、`--border`，由 `NodeContent` 自动桥接到当前主题。
+
+完整规则见 `PACKAGE-CONTRACT.md` §8.6。
+
 ### 4.3 控件类型
 
 推荐使用以下稳定类型：
@@ -189,6 +199,36 @@ export function register(ctx) {
 - `file`
 
 `model-select`、`search`、`vault-select` 属于宿主专用控件，新包默认不要使用。
+
+#### 4.3.1 临时参数控件 `ctx.registerWidget`
+
+官方目录没有所需样式时，包可注册自己的临时组件。正式签名与完整规则以 `PACKAGE-CONTRACT.md` §8.5 为准：
+
+```js
+const dispose = ctx.registerWidget('acme.select', ctx.defineComponent({
+  props: {
+    modelValue: { type: [String, Number], default: '' },
+    disabled: Boolean,
+    placeholder: String,
+    options: { type: Array, default: () => [] },
+  },
+  emits: ['update:modelValue'],
+  setup(props, { emit }) {
+    return () => ctx.h('select', {
+      value: props.modelValue,
+      disabled: props.disabled,
+      onChange: (event) => emit('update:modelValue', event.target.value),
+    }, props.options.map((option) => ctx.h('option', { value: option.value }, option.label)))
+  },
+}), { title: '通用下拉' })
+```
+
+- `word` 必须为 `<manifest.id>.<名字>`；官方词优先。
+- 组件必须声明 `modelValue` 并 emit `update:modelValue`；壳固定传 `disabled`。
+- widget 声明可透传 `options`、`min`、`max`、`step`、`rows`、`datalist`、`mode`、`placeholder`、`searchPlaceholder`、`multiple`、`label`、`nodeColor`、`fallback`；组件必须在 `props` 中声明才会收到。
+- 同一个词可家族化复用，例如多个不同 `options` 的下拉参数共用 `acme.select`。
+- 节点页/画布内容区与右侧属性栏共用同一契约；包禁用、卸载、重载时壳会调用注销函数并清空旧注册。
+- 不得打包 Vue，不得引用壳源码、`resources/app.asar` 或包外文件。
 
 ### 4.4 端口规则
 

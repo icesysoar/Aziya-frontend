@@ -12,6 +12,22 @@ const REAL_ROOT = ((): string => {
 })()
 
 /**
+ * 仓根 package.json 的 version（**版本号唯一真相源**，见 src/sys-version-source.ts）。
+ * 这里不 import 那个模块 —— vitest.config.ts 是配置入口，早于任何 alias/插件解析，
+ * 直接读文件最省事也最不容易被链路变化波及。读不到就回落 '0.0.0'（**只喂测试**，
+ * 出货路径上的版本号一律走 vite.config.ts 从 package.json 读）。
+ */
+function readAppVersion(): string {
+  try {
+    const raw = fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+    const version = String((JSON.parse(raw) as { version?: string }).version || '')
+    return version || '0.0.0'
+  } catch {
+    return '0.0.0'
+  }
+}
+
+/**
  * vitest.config.ts — 单测配置（回归防护验收门）
  * - alias 与 vite.config.ts 同源（'@' -> src），保证测试内导入与运行时解析一致
  * - environment: node —— 全部单测为纯逻辑/契约校验，无需 DOM
@@ -28,8 +44,12 @@ export default defineConfig({
   // 真实版本号永远由构建时 `git rev-list --count HEAD` 现读（vite.config.ts:12）。
   // 每次提交 +1 就会让这里的快照过期 —— 故意不跟：跟了就等于在测试里复刻 git 调用，
   // 而测试环境读 git 正是要绕开的（见 src/scripts/vitest-run.ts 头注）。
+  // ⚠ __APP_VERSION__ 原来写死 '0.1.0-test'（2026-11-30 治「版本号散点」时改）：
+  //   写死的意思是「壳升到 0.1.2 后这个值还停在 0.1.0」⇒ 与 package.json 说的不是同一版。
+  //   现在从 package.json 读真相源再缀 '-test'（仍是合法 semver 预发布号），
+  //   既不会漂，也保留了「这是测试值、不是出货值」的标记。
   define: {
-    __APP_VERSION__: JSON.stringify('0.1.0-test'),
+    __APP_VERSION__: JSON.stringify(`${readAppVersion()}-test`),
     __APP_COMMITS__: JSON.stringify(4194),
     __APP_COMMIT_SHA__: JSON.stringify('testsha'),
     __APP_BUILD_TIME__: JSON.stringify('2026-10-16T00:00:00.000Z'),

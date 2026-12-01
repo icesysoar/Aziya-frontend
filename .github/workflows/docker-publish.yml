@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Image version tag (for example 0.1.0-web)'
+        description: 'Image version tag (for example x.y.z-web)'
         required: true
         default: 'dev'
 
@@ -34,22 +34,46 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Download the published v0.1.0 installer
+      # ⚠ 版本号**不许写死**（2026-11-30 修）：原来这里写死旧版本 tag +
+      # `--pattern 'Aziya-<旧版本>-Windows-x64.exe'` ⇒ 推新 tag，产出的镜像里
+      # 装的仍是旧版本的壳（tag 与镜像内容各说各话，且没有任何一处会报错）。
+      # 现在改成从触发它的 tag 推导：ref_name 去掉 v 前缀、再去掉 -web 之类后缀
+      # ⇒ 应用版本。tag 是 `v1.2.3` 与 `v1.2.3-web` 都能推出同一个 1.2.3。
+      - name: Resolve version from tag
+        id: ver
+        run: |
+          REF="${{ github.event.inputs.version || github.ref_name }}"
+          APP_VERSION="$(printf '%s' "$REF" | sed -e 's/^v//' -e 's/-.*$//')"
+          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "image_tag=$(printf '%s' "$REF" | sed -e 's/^v//')" >> "$GITHUB_OUTPUT"
+          # 与仓内 package.json 对一下：tag 与源码版本必须一致，否则镜像装的是另一个版本
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          echo "pkg_version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$APP_VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::tag 推导出的应用版本 $APP_VERSION 与 package.json 的 $PKG_VERSION 不一致 —— 镜像会装错版本"
+            exit 1
+          fi
+          echo "版本一致：$APP_VERSION"
+
+      - name: Download the published installer
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APP_VERSION: ${{ steps.ver.outputs.app_version }}
         run: |
           mkdir -p release
-          gh release download v0.1.0 \
+          gh release download "v$APP_VERSION" \
             --repo "$GITHUB_REPOSITORY" \
-            --pattern 'Aziya-0.1.0-Windows-x64.exe' \
+            --pattern "Aziya-$APP_VERSION-Windows-x64.exe" \
             --dir release
 
       - name: Extract renderer assets from app.asar
+        env:
+          APP_VERSION: ${{ steps.ver.outputs.app_version }}
         run: |
           sudo apt-get update
           sudo apt-get install -y p7zip-full
 
-          ASSET="release/Aziya-0.1.0-Windows-x64.exe"
+          ASSET="release/Aziya-$APP_VERSION-Windows-x64.exe"
           test -f "$ASSET"
 
           7z x "$ASSET" -o"$RUNNER_TEMP/nsis" -y >/dev/null
@@ -100,12 +124,12 @@ jobs:
 
       - name: Build and push image
         env:
-          REF_VERSION: ${{ github.event.inputs.version || github.ref_name }}
+          IMAGE_TAG: ${{ steps.ver.outputs.image_tag }}
           OWNER: ${{ github.repository_owner }}
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          VERSION="${REF_VERSION#v}"
+          VERSION="$IMAGE_TAG"
           OWNER_LOWER="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
           IMAGE="ghcr.io/${OWNER_LOWER}/aziya-frontend"
 

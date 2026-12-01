@@ -53,6 +53,7 @@
 | 包内静态文件 | `ctx.assetUrl('assets/x.svg')` | `context.readPackageFile('assets/x.json')` |
 | 包私有持久化 | —— | `context.store.read(key)` / `.write(key, value)` |
 | 节点定义 | `ctx.registerNode(def)` | —— |
+| 临时参数控件 | `ctx.registerWidget(word, component, meta)` | —— |
 | 渲染原语 | `ctx.h` / `ctx.defineComponent` | —— |
 | 日志 | `ctx.log.info/warn/error` | `context.log.*` |
 | 网络（需登记 `network.fetch`） | —— | `context.fetchJson(url)` |
@@ -289,3 +290,156 @@ PACKAGE=OK id=my-node version=1.0.0 types=2 型 workflows=1 张
 缺 `PACKAGE-CONTRACT.md` 副本时，把包根的这份文件复制进去即可（`npm run deploy` 会自动做）。
 
 最后一步永远是**删目录验证**：把包目录移到别处 → 重启 → 节点、工作流、面板条目全消失；移回来 → 全恢复。做不到就别交付。
+---
+
+## 8. 统一模板与图标（2026-11-29 用户令：所有节点按壳的统一标准执行）
+
+### 8.1 节点外观归壳，包只交内容
+
+节点长什么样**不由包决定**，壳的统一模板说了算：
+
+| 层 | 归属 | 包要做的 |
+|---|---|---|
+| 画布瓦片（Houdini 形切板 + 四旗） | 壳模板 | 什么都不用做 |
+| 节点页/浮窗/应用面板/属性栏（同一页壳） | 壳模板（`NodePagePanel` + `NodeContent`） | 什么都不用做 |
+| 参数控件（文本/下拉/数值/开关…） | 壳控件注册表 | 在 `widgets` 里**声明**类型与默认值 |
+| 运行结果展示（Board） | 壳容器 + 包内容 | 包可提供 `renderBoard` / usage.block，但壳负责摆位与标题 |
+
+包**不许**自带节点外壳样式、自带参数表单皮肤、自带浮窗 —— 那是第二套模板，
+是「节点样式不统一」的根源。包的一切自定义都发生在**壳划出的内容区**里。
+
+### 8.2 图标：只准从壳目录选 key
+
+节点图标（瓦片、节点库、页签、暂存区、属性栏芯片共用同一枚）由壳的图标目录
+`src/node-icon-catalog.ts` 提供。包在 `registerNode({ icon: '<key>' })` /
+能力包 `canvas.icon: '<key>'` 里**只能填目录里已有的 key**：
+
+```text
+blueprint box calendar chart chat check code cpu data database edit filter gauge
+globe graph image imageSave layout list log param puzzle python refresh send
+sparkles swap table text user wallet warn
+```
+
+- **兜底统一**（2026-11-29 用户令「图标必须统一」）：key 认不出时，**所有屏面
+  （瓦片/节点库/全部节点/页签/暂存区/页壳页眉）画同一枚兜底 `data` + 启动日志
+  点名** —— 不再出现「库面一枚、画布另一枚/不画」的两副面孔。
+- 页壳页眉（浮窗/应用面板）也挂同一枚图标：一颗节点在任何屏面都是同一个样子。
+
+- 不填 → 壳按类型名推断（关键词启发式 + 显式映射），大多数情况不用填。
+- 填了目录里没有的 key → **不画** + 启动日志点名（`图标未登记，不画：<key>`），
+  不会伪装成别的图标。
+- 想要新字形：向壳的目录提（改 `node-icon-catalog.ts` 一处，全屏五处消费点一起变），
+  **不要**在包里自带 svg 当节点图标。`assets/icon.svg` 只作包内素材/快照用途，
+  不再是节点图标的来源。
+
+### 8.3 为什么这样定
+
+一个节点要在五处屏面出现（瓦片/库/页签/暂存/芯片）。样式归壳后：
+壳改一次模板，所有节点（现有 + 未来的）全部跟随；包作者要做的只剩
+「声明参数、写执行器、画内容板」—— 这就是统一标准。
+
+### 8.4 参数控件：官方目录（壳提供，包只准选用）
+
+参数控件（滑块、浮点数、下拉、文本、开关、搜索框…）也由壳统一提供 —— 节点作者
+**不画控件**，只在 `widgets` 里声明类型词，壳按官方目录渲染成统一样式：
+
+| widget_type 词 | 渲染型 | 说明 |
+|---|---|---|
+| `string` / `text` / `auto` | 单行文本 | 候选数组 + `allow_custom` = 可输入带提示 |
+| `multiline` / `area` / `code` | 多行文本 | `rows` 控行数 |
+| `int` / `float` / `number` / `slider` | 数值步进器 | `min`/`max`/`step`；滑块已并入步进器（统一令） |
+| `combo` / `select` | 下拉（只选不填） | 选项来自 widget 声明的候选数组 |
+| `bool` / `boolean` / `toggle` | 开关 | 值是串 `'true'/'false'` |
+| `color` | 取色块 | |
+| `file` | 文件选择 | |
+| 搜索框 | 搜索行 | 面板搜索条统一件（`AnSearch`），面板自行挂载 |
+| 模型选择 | ProviderModelSelect | `data_source:'providers'` 走模型清单 |
+| 仓库选择 | VaultSelect | `data_source:'kb-vaults'` 走知识库清单 |
+
+分派只此一处（`core-registry.planWidgetControl`）：画布、属性栏、浮窗、应用面板
+读同一张表 —— 同一个参数在四处长得一模一样。
+
+### 8.5 临时控件：第三方临时注册（够数后审核升级）
+
+官方目录不可能一开始覆盖所有样式。遇到**官方没有**的属性样式时，包可用 `ctx.registerWidget` 登记临时组件：
+
+```js
+// index.mjs 的 register(ctx) 里；组件必须由 ctx.defineComponent 创建，不许打包 Vue
+const FamilySelect = ctx.defineComponent({
+  name: 'AcmeFamilySelect',
+  props: {
+    modelValue: { type: [String, Number], default: '' },
+    disabled: Boolean,
+    placeholder: String,
+    options: { type: Array, default: () => [] },
+  },
+  emits: ['update:modelValue'],
+  setup(props, { emit }) {
+    return () => ctx.h('select', {
+      value: props.modelValue,
+      disabled: props.disabled,
+      onChange: (event) => emit('update:modelValue', event.target.value),
+    }, props.options.map((option) => ctx.h('option', { value: option.value }, option.label)))
+  },
+})
+
+const dispose = ctx.registerWidget('acme.select', FamilySelect, { title: '通用下拉' })
+
+// 同一个控件词可服务多个参数；差异全部来自 widgets 元数据
+widgets: {
+  render_mode: {
+    type: 'acme.select',
+    default: 'markdown',
+    options: [
+      { label: '文本', value: 'text' },
+      { label: 'Markdown', value: 'markdown' },
+    ],
+  },
+}
+```
+
+正式签名：
+
+```ts
+ctx.registerWidget(
+  word: `<manifest.id>.<名字>`,
+  component: Component,
+  meta?: { title?: string },
+): () => void
+```
+
+规则：
+
+- **词必须带包前缀** `<manifest.id>.<名字>`；不带前缀或前缀与当前包不一致会被拒绝。
+- **官方词优先**；临时件只补官方目录的空白。
+- **值契约固定**：组件声明 `modelValue` prop，并 emit `update:modelValue`；值走同一份 `widgetValues`。
+- **禁用与占位**：壳固定传入 `disabled: boolean`；`placeholder` 来自 widget 声明。
+- **元数据透传**：壳会把 widget 声明中的 `options`、`min`、`max`、`step`、`rows`、`datalist`、`mode`、`placeholder`、`searchPlaceholder`、`multiple`、`label`、`nodeColor`、`fallback` 传给组件；组件必须在 `props` 中声明才会收到，未声明的字段不会作为 attr 泄漏。
+- **家族复用**：一个控件词可服务多个参数；`options` 支持原始值或 `{ label, value, group? }`，数值字段会归一为 number。
+- **两条渲染链共用**：节点页/画布内容区与右侧属性栏使用同一分派与传参契约；组件不要自行读取壳源码或包外文件。
+- **清理**：返回值是可重复调用的注销函数；包禁用、卸载、重载时壳会调用它。旧注销函数不会误删同包重载后的新组件。
+- **注销后不伪装**：带包前缀的词在注册表清理后不再降级成官方输入框；残留引用按只读值展示。
+- **临时件仅供暂时使用**：它会进入 `listTempWidgets()` 审核清单；值得加入官方版本的样式由壳方审核后在下一版并入官方目录。
+- **contract-2 边界不变**：包仍不得打包 Vue、引用壳源码/`resources/app.asar`/包外文件；组件只能使用 `ctx.h` / `ctx.defineComponent` 与包内代码。
+
+### 8.6 Board 背景与主题变量
+
+节点页、浮窗、Dock 面板、属性栏的**背景与主体文字颜色归壳控制**。包只在壳划出的内容区里画结果，不得用硬编码白底/黑底把节点页涂成另一套主题。
+
+壳在 `NodeContent` 根节点提供以下兼容变量，Board 可直接使用：
+
+| 变量 | 壳主题来源 | 用途 |
+|---|---|---|
+| `--panel` | `--an-card` | Board 主体/卡片背景 |
+| `--field` | `--an-input` | 参数分区/输入框背景 |
+| `--fg` | `--an-card-foreground` | 主体文字 |
+| `--muted` | `--an-muted-foreground` | 次要文字 |
+| `--border` | `--an-border` | 分隔线与边框 |
+
+规则：
+
+- 新包优先直接使用壳 token：`var(--an-card)`、`var(--an-input)`、`var(--an-card-foreground)`。
+- 旧包可继续使用 `--panel` / `--field` / `--fg` / `--muted` / `--border`，壳会桥接到当前主题。
+- Board 根节点不要写死 `background:#fff` / `color:#fff`；根背景应为 `transparent` 或 `var(--panel)`。
+- 壳会对 Board 根节点的 `background-color` 与 `color` 做最终覆盖；包只在内部内容元素使用语义色。
+- 包可以给图表、状态点、图片等**内容元素**使用语义色，但不能覆盖节点页、参数区、Dock 面板的壳背景。

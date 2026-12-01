@@ -53,6 +53,7 @@
 | 包内静态文件 | `ctx.assetUrl('assets/x.svg')` | `context.readPackageFile('assets/x.json')` |
 | 包私有持久化 | —— | `context.store.read(key)` / `.write(key, value)` |
 | 节点定义 | `ctx.registerNode(def)` | —— |
+| 临时参数控件 | `ctx.registerWidget(word, component, meta)` | —— |
 | 渲染原语 | `ctx.h` / `ctx.defineComponent` | —— |
 | 日志 | `ctx.log.info/warn/error` | `context.log.*` |
 | 网络（需登记 `network.fetch`） | —— | `context.fetchJson(url)` |
@@ -360,29 +361,85 @@ sparkles swap table text user wallet warn
 
 ### 8.5 临时控件：第三方临时注册（够数后审核升级）
 
-官方目录不可能一开始覆盖所有样式。遇到**官方没有**的属性样式时：
+官方目录不可能一开始覆盖所有样式。遇到**官方没有**的属性样式时，包可用 `ctx.registerWidget` 登记临时组件：
 
 ```js
-// index.mjs 的 register(ctx) 里：
-ctx.registerWidget('acme.plan.slider-range', ctx.defineComponent({
-  props: ['modelValue', 'disabled'],      // 契约：收 modelValue
-  emits: ['update:modelValue'],           //         发 update:modelValue
-  template: '<input type="range" ... />'  // 临时样式本体
-}), { title: '区间滑块' })
+// index.mjs 的 register(ctx) 里；组件必须由 ctx.defineComponent 创建，不许打包 Vue
+const FamilySelect = ctx.defineComponent({
+  name: 'AcmeFamilySelect',
+  props: {
+    modelValue: { type: [String, Number], default: '' },
+    disabled: Boolean,
+    placeholder: String,
+    options: { type: Array, default: () => [] },
+  },
+  emits: ['update:modelValue'],
+  setup(props, { emit }) {
+    return () => ctx.h('select', {
+      value: props.modelValue,
+      disabled: props.disabled,
+      onChange: (event) => emit('update:modelValue', event.target.value),
+    }, props.options.map((option) => ctx.h('option', { value: option.value }, option.label)))
+  },
+})
 
-// 节点的 widgets 里用带前缀的词引用：
-widgets: { range: { type: 'acme.plan.slider-range', default: [0, 100] } }
+const dispose = ctx.registerWidget('acme.select', FamilySelect, { title: '通用下拉' })
+
+// 同一个控件词可服务多个参数；差异全部来自 widgets 元数据
+widgets: {
+  render_mode: {
+    type: 'acme.select',
+    default: 'markdown',
+    options: [
+      { label: '文本', value: 'text' },
+      { label: 'Markdown', value: 'markdown' },
+    ],
+  },
+}
 ```
 
-规矩：
+正式签名：
 
-- **词必须带包前缀** `<manifest.id>.<名字>` —— 第三方命名空间，跨包永不撞名；
-  不带前缀的登记会被拒。
-- 临时件**仅供暂时使用**：它是第三方版本，不是官方标准；包卸载时自动注销。
-- 控件契约与官方件同一条：props 收 `modelValue`、emit `update:modelValue` ——
-  值走同一份 widgetValues，浮窗/应用面板/属性栏的实时同步天然成立。
-- **升级通道**：临时注册的控件会进壳的审核清单（`listTempWidgets()`）。
-  等数量够多，壳方审核筛选，值得加入官方版本的样式在**下一版更新时**并入
-  官方目录（`ui-types.ts` 词表 + `core-registry.ts` UI_TYPES），词去掉包前缀、
-  样式按官方皮肤重画 —— 到那时所有节点自动跟随，包侧把词改回官方词即可。
-- 官方词命中时临时件**轮不上**：官方永远优先，临时件只补空白。
+```ts
+ctx.registerWidget(
+  word: `<manifest.id>.<名字>`,
+  component: Component,
+  meta?: { title?: string },
+): () => void
+```
+
+规则：
+
+- **词必须带包前缀** `<manifest.id>.<名字>`；不带前缀或前缀与当前包不一致会被拒绝。
+- **官方词优先**；临时件只补官方目录的空白。
+- **值契约固定**：组件声明 `modelValue` prop，并 emit `update:modelValue`；值走同一份 `widgetValues`。
+- **禁用与占位**：壳固定传入 `disabled: boolean`；`placeholder` 来自 widget 声明。
+- **元数据透传**：壳会把 widget 声明中的 `options`、`min`、`max`、`step`、`rows`、`datalist`、`mode`、`placeholder`、`searchPlaceholder`、`multiple`、`label`、`nodeColor`、`fallback` 传给组件；组件必须在 `props` 中声明才会收到，未声明的字段不会作为 attr 泄漏。
+- **家族复用**：一个控件词可服务多个参数；`options` 支持原始值或 `{ label, value, group? }`，数值字段会归一为 number。
+- **两条渲染链共用**：节点页/画布内容区与右侧属性栏使用同一分派与传参契约；组件不要自行读取壳源码或包外文件。
+- **清理**：返回值是可重复调用的注销函数；包禁用、卸载、重载时壳会调用它。旧注销函数不会误删同包重载后的新组件。
+- **注销后不伪装**：带包前缀的词在注册表清理后不再降级成官方输入框；残留引用按只读值展示。
+- **临时件仅供暂时使用**：它会进入 `listTempWidgets()` 审核清单；值得加入官方版本的样式由壳方审核后在下一版并入官方目录。
+- **contract-2 边界不变**：包仍不得打包 Vue、引用壳源码/`resources/app.asar`/包外文件；组件只能使用 `ctx.h` / `ctx.defineComponent` 与包内代码。
+
+### 8.6 Board 背景与主题变量
+
+节点页、浮窗、Dock 面板、属性栏的**背景与主体文字颜色归壳控制**。包只在壳划出的内容区里画结果，不得用硬编码白底/黑底把节点页涂成另一套主题。
+
+壳在 `NodeContent` 根节点提供以下兼容变量，Board 可直接使用：
+
+| 变量 | 壳主题来源 | 用途 |
+|---|---|---|
+| `--panel` | `--an-card` | Board 主体/卡片背景 |
+| `--field` | `--an-input` | 参数分区/输入框背景 |
+| `--fg` | `--an-card-foreground` | 主体文字 |
+| `--muted` | `--an-muted-foreground` | 次要文字 |
+| `--border` | `--an-border` | 分隔线与边框 |
+
+规则：
+
+- 新包优先直接使用壳 token：`var(--an-card)`、`var(--an-input)`、`var(--an-card-foreground)`。
+- 旧包可继续使用 `--panel` / `--field` / `--fg` / `--muted` / `--border`，壳会桥接到当前主题。
+- Board 根节点不要写死 `background:#fff` / `color:#fff`；根背景应为 `transparent` 或 `var(--panel)`。
+- 壳会对 Board 根节点的 `background-color` 与 `color` 做最终覆盖；包只在内部内容元素使用语义色。
+- 包可以给图表、状态点、图片等**内容元素**使用语义色，但不能覆盖节点页、参数区、Dock 面板的壳背景。

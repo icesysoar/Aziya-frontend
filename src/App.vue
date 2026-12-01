@@ -30,6 +30,7 @@ import { ChatSocket } from '../node-packages/net/core/net-ws.ts'
 import type { ServerEvent } from './core-types.ts'
 import { engineAuthHeaders } from './core-engine-network.ts'
 import { executeGraph } from './core-execution-engine.ts'
+import { NodeCookCache } from './node-cook-cache.ts'
 // 板块发送/消息操作与左栏、对话框共用 session-store 数据源
 import { useSessionStore, deliverToSession, createSessionForAgent, findAgentSessionId, upsertTakeoverTurn, takeoverTurnFields, setStaleTurnSweepHandler } from '../node-packages/session/core/session-store.ts'
 // 会话去向唯一出口：打字进 Super Agent 的判定只走它（不在这里再判 meta.tempSession）
@@ -47,7 +48,7 @@ import {
 import type { LlmErrorKind } from '../node-packages/llm/core/llm-error-data.ts'
 import { kindOfError } from '../node-packages/llm/core/llm-error-data.ts'
 // 结构化执行日志 / 耗时收集
-import { addExecutionLog, addNodeTiming, clearExecutionLogs, setNodeProgress, clearNodeProgress, noteNodeOutcome, setRunScope } from './core-execution-status.ts'
+import { addExecutionLog, addNodeTiming, clearExecutionLogs, setNodeProgress, clearNodeProgress, noteNodeOutcome, setRunScope, setNodeRuntime } from './core-execution-status.ts'
 // 「跑了但没算」那一句的落点与措辞（单点在 replica-fragment，两处运行口共用）
 import { announceFragments, nodeOutcomeStatus } from './core-replica-fragment.ts'
 // 仅借用 page-renderer 的纯函数 —— collectBoardMessages (子图执行结果 →
@@ -251,6 +252,7 @@ if (isAuxPopout) document.title = `${AUX_TAB_LABEL[auxTab.value]} - ${baseDocTit
  * 的模块顶层接线）、aux 切页订阅、主题回放 —— 那些是副窗自己要用的。
  */
 const lightBoot = isLightBootEntry(window.location.hash)
+const cookCache = new NodeCookCache()
 /** 「管理仓库」那扇独立窗（参照物的 vault 启动器）：同一份包指 `#/vaults`，开合位与"是不是那颗窗"
  *  都只住 components/app-vaults.ts 一处 —— 这里只补它的标题，不另判一次 hash。 */
 const topBarTitle = computed(() => (auxPanelOpen.value ? AUX_TAB_LABEL[auxPanelTab.value] : 'OpenAziya'))
@@ -717,6 +719,7 @@ async function runGraph() {
   clearExecutionLogs()
   try {
     const r = await executeGraph(ui.nodes, ui.edges, {
+      cookCache,
       // （todo_write 清单 / jobs 登记表）一律落 'default' 桶，多张图共用同一份。
       // 画布侧的正当归属域是「当前工作流桶」，故按 page 键隔离。
       sessionId: 'wf:' + currentPageKey(),
@@ -734,6 +737,17 @@ async function runGraph() {
       // 蓝图壳那圈进度环的分母（容器内部本轮跑哪几颗，开跑前那一刻交出来）。
       // 不传 ⇒ 壳只能按「它自己一颗在跑」画，里面跑了八格屏上也看不出来。
       onNestedRunOrder: (containerId: string, ids: string[]) => setRunScope(containerId, ids),
+      onNodeRuntime: (nodeId: string, runtime: unknown) => {
+        const r = runtime as { evaluation?: { status?: string; cookCount?: number; revision?: number; duration?: number } } | null
+        if (!r?.evaluation) return
+        setNodeRuntime(nodeId, {
+          status: r.evaluation.status || 'done',
+          cookCount: r.evaluation.cookCount ?? 0,
+          revision: r.evaluation.revision ?? 0,
+          cached: r.evaluation.status === 'cached',
+          duration: r.evaluation.duration,
+        })
+      },
     })
     ui.setPageResults(
       r.results as unknown as Map<string, Record<string, unknown>>,
@@ -1475,6 +1489,7 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
         return typeof meta?.provider === 'string' && meta.provider ? meta.provider : undefined
       })()
     const { results, logs, errors } = await executeGraph(subNodes, subEdges, {
+      cookCache,
       signal: runCtx.ctrl.signal,
       // 编辑态消息流: 让 LLM调用 节点使用会话自己选中的模型（多窗口独立，不回落全局）
       // 模型优先级口径（P0-2）：用户手选 > 名册 chatModel > 名册为空时的会话旧值
@@ -1510,6 +1525,17 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       // stream-01 P0: 用本轮定格的 runSessionId（原为届时活跃会话 —— 途中切会话会让工具
       // 清单/沙箱目录落到另一个会话，且与气泡归属不一致）。
       sessionId: runSessionId,
+      onNodeRuntime: (nodeId: string, runtime: unknown) => {
+        const r = runtime as { evaluation?: { status?: string; cookCount?: number; revision?: number; duration?: number } } | null
+        if (!r?.evaluation) return
+        setNodeRuntime(nodeId, {
+          status: r.evaluation.status || 'done',
+          cookCount: r.evaluation.cookCount ?? 0,
+          revision: r.evaluation.revision ?? 0,
+          cached: r.evaluation.status === 'cached',
+          duration: r.evaluation.duration,
+        })
+      },
       // 发送的文本按意图直达 LLM —— 不依赖「用户输入」→「LLM」是否实际接上 user_prompt
       userMessage: typeof payload.value === 'string' && payload.value ? payload.value : undefined,
       // 技能模板附加上下文（输入栏选中 / 按名兜底解析后的正文）→ 注入 LLM system_prompt（模型可见、不出现在用户消息）
