@@ -81,6 +81,7 @@ async function main(): Promise<number> {
 
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as ShellPackageManifest
   const errors: string[] = []
+  const warnings: string[] = []
   const entry = path.join(dir, manifest.entry || 'index.mjs')
 
   let frontend: { register?: unknown }
@@ -151,6 +152,17 @@ async function main(): Promise<number> {
           errors.push(`复合节点不能同时声明 execute/widgets/inputs/outputs（契约 §9 C4/C5）：${label}`)
         }
       }
+
+      // 端口数红线（契约 §11 P1）：普通节点 inputs+outputs 超过 8 个时报 WARN；
+      // 复合节点算 subgraph.inputs+outputs。超过不一定是错，但多半是“配置冒充端口”或“流水线冒充节点”。
+      const portCount = def.subgraph
+        ? ((Array.isArray(def.subgraph.inputs) ? def.subgraph.inputs.length : 0) +
+          (Array.isArray(def.subgraph.outputs) ? def.subgraph.outputs.length : 0))
+        : ((def.inputs ? Object.keys(def.inputs).length : 0) +
+          (def.outputs ? Object.keys(def.outputs).length : 0));
+      if (portCount > 8) {
+        warnings.push(`节点端口过多（${label}）：共 ${portCount} 口，超过契约 §11 P1 的 8 口红线——考虑把配置挪到 widgets，或拆成复合节点`);
+      }
     }
     const registered = new Set(definitions.map((def) => String(def.type)))
     for (const type of manifest.types) if (!registered.has(type)) errors.push(`manifest.types 声明了未注册节点：${type}`)
@@ -183,6 +195,7 @@ async function main(): Promise<number> {
     for (const error of errors) console.error(`PACKAGE=RED ${error}`)
     return 1
   }
+  for (const warning of warnings) console.warn(`PACKAGE=WARN ${warning}`)
   console.log(`PACKAGE=OK id=${manifest.id} version=${manifest.version} types=${manifest.types.length} 型 workflows=${contract.workflows.length} 张（包 ${(contract.bytes / 1024).toFixed(1)} KB）`)
   return 0
 }
