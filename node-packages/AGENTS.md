@@ -5,7 +5,7 @@
 
 ## 读的顺序（不许跳）
 
-1. `PACKAGE-CONTRACT.md` —— 规则本体，七条硬规则 + 目录形状 + 接口表。判红原因就是它的编号。
+1. `PACKAGE-CONTRACT.md` —— 规则本体，硬规则 R1–R10（contract-3）+ 目录形状 + 接口表。判红原因就是它的编号。
 2. `README.md` —— 字段表、装载链路、当前能力边界。
 3. `aziya.package.schema.json` —— `package.json` 的机器校验（写包时对照）。
 4. `registry.json` —— 壳生成的登记表（只读）。`state: "blocked"` 的包看 `blockedBy` 里的原因。

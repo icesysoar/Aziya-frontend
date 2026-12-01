@@ -5,6 +5,7 @@ import type { ShellPackageManifest } from './shell-package-manifest.ts'
 import { checkPackageContract } from './shell-package-contract.ts'
 import { validPorts } from './node-def-schema.ts'
 import { COMFY_PORT_FAMILIES } from './node-port-family-comfy.ts'
+import { uiTypeOf } from './ui-types.ts'
 
 /* `npm run check:package -- <包目录>` —— 交付前自检；静态项（R1/R2/R4/R5、目录形状、体积）全部交给 `shell-package-contract.ts`：那份实现同时是运行时闸，文档说的和装机器上跑的必然是同一套口径；这里只补**必须真跑一次模块**才判得出的项：求值期副作用、register 里声明了什么、；端口类型是否注册、defaults 键是否越界、执行器键是否越界 */
 
@@ -92,7 +93,8 @@ async function main(): Promise<number> {
   if (typeof frontend!.register !== 'function') {
     errors.push('index.mjs 必须导出 register(ctx)')
   } else {
-    const definitions: Array<{ type?: string; inputs?: Record<string, { type?: string }>; outputs?: Record<string, { type?: string }>; widgets?: Record<string, unknown>; defaults?: Record<string, unknown>; execute?: unknown; subgraph?: Record<string, unknown> }> = []
+    const definitions: Array<{ type?: string; shape?: unknown; flags?: unknown; help?: unknown; inputs?: Record<string, { type?: string }>; outputs?: Record<string, { type?: string }>; widgets?: Record<string, unknown>; defaults?: Record<string, unknown>; execute?: unknown; subgraph?: Record<string, unknown> }> = []
+    const tempWidgetWords = new Set<string>()
     const ctx = {
       h: () => null,
       defineComponent: (value: unknown) => value,
@@ -104,6 +106,14 @@ async function main(): Promise<number> {
           definitions.push(definition as { type?: string; inputs?: Record<string, { type?: string }>; outputs?: Record<string, { type?: string }> })
         }
       },
+      registerWidget: (word: string, component: unknown, meta?: { title?: string }) => {
+        const w = String(word)
+        if (!w.startsWith(manifest.id + '.')) {
+          errors.push(`registerWidget 的词必须带本包前缀（契约 R11）：${w}（应为 ${manifest.id}.<名>）`)
+        }
+        tempWidgetWords.add(w)
+        return () => {}
+      },
     }
     try {
       await (frontend!.register as (ctx: unknown) => void | Promise<void>)(ctx)
@@ -113,10 +123,30 @@ async function main(): Promise<number> {
     const legal = legalPortTypes()
     for (const def of definitions) {
       const label = String(def.type || '(未命名节点)')
+      // R8（contract-3）：外观归壳 —— 节点定义不得声明 shape / flags
+      if (def.shape !== undefined || def.flags !== undefined) {
+        errors.push(`外观字段禁止由节点声明（契约 R8）：${label} 声明了 shape/flags —— 形状与旗标由壳按类型派生，请删掉该字段`);
+      }
+      // R10（contract-3）：help 若声明必须是 1–2000 字符的非空字符串
+      if (def.help !== undefined) {
+        if (typeof def.help !== 'string' || def.help.length === 0) {
+          errors.push(`help 必须是字符串且非空（契约 R10）：${label}.help`);
+        } else if (def.help.length > 2000) {
+          errors.push(`help 超过 2000 字符（契约 R10）：${label}.help`);
+        }
+      }
       // defaults 只允许写 widgets 里存在的键（写错键 ⇒ 默认值静默失效）
       const widgetKeys = new Set(Object.keys(def.widgets || {}))
       for (const key of Object.keys(def.defaults || {})) {
         if (!widgetKeys.has(key)) errors.push(`defaults 键不在 widgets 里：${label}.${key}`)
+      }
+      // R11（contract-3）：widget 类型必须是词表里的词 —— 类型决定控件，壳统一渲染，包只声明类型词
+      for (const [name, w] of Object.entries(def.widgets || {})) {
+        const wtype = String((w as { type?: unknown } | null)?.type || '')
+        if (!wtype) continue
+        if (!uiTypeOf(wtype) && !tempWidgetWords.has(wtype)) {
+          errors.push(`widget 类型未注册（契约 R11）：${label}.widgets.${name}=${wtype} —— 只能用官方词表，或用 registerWidget('${manifest.id}.<名>') 注册临时控件`);
+        }
       }
       for (const [name, port] of Object.entries(def.inputs || {})) {
         const type = String(port?.type || '')

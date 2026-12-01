@@ -16,6 +16,7 @@ export function register(ctx) {
     icon: 'sparkles',
     color: '#4F8CFF',
     description: '把上游文本按模式输出；无上游时用默认问候语',
+    help: '读取上游 SRC 文本；没有上游时使用 greeting 默认值。mode=dated 时拼接当日日期。',
     widgets: {
       greeting: { type: 'text', default: '你好' },
       mode: {
@@ -53,6 +54,7 @@ export function register(ctx) {
     icon: 'blueprint',
     color: '#4F8CFF',
     description: '由 my.hello 组成的大节点：输入文本、输出结果',
+    help: '复合节点（Houdini HDA 对应物）：把 my.hello 收进一颗大节点。接口即 subgraph.inputs/outputs，执行时递归跑内部节点。',
     subgraph: {
       name: '复合节点',
       inputs: [

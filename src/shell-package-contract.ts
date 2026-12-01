@@ -6,7 +6,7 @@ import { checkShellPackageManifest, type ShellPackageManifest } from './shell-pa
 import { PACKAGE_FILE_EXTS } from './sys-package-protocol.ts'
 
 /** 契约版本：文档第 0 节那句「contract-N」与这里同源，改规则必须同时改两处。 */
-export const SHELL_PACKAGE_CONTRACT_VERSION = '2'
+export const SHELL_PACKAGE_CONTRACT_VERSION = '3'
 /** R7：包内必须自带规则副本，文件名固定 */
 export const PACKAGE_CONTRACT_FILE = 'PACKAGE-CONTRACT.md'
 const MAX_PACKAGE_BYTES = 50 * 1024 * 1024

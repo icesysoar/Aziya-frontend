@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://aziya.local/schemas/aziya.package.schema.json",
   "title": "Aziya external node package manifest",
-  "description": "契约见同目录 PACKAGE-CONTRACT.md（contract-1）。workflows 必填：每个包至少交付一张包内预设工作流。",
+  "description": "契约见同目录 PACKAGE-CONTRACT.md（contract-3）。workflows 必填：每个包至少交付一张包内预设工作流。",
   "type": "object",
   "additionalProperties": false,
   "required": ["specVersion", "id", "name", "version", "entry", "types", "workflows"],

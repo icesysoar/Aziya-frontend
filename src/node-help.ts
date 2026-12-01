@@ -13,6 +13,7 @@
  */
 
 type HelpBearing = {
+  help?: unknown
   description?: unknown
   canvas?: { description?: unknown }
   meta?: { description?: unknown }
@@ -21,7 +22,11 @@ type HelpBearing = {
 /** 取节点的详细说明；读不到就返回空串（HelpTip 拿到空串整块不渲染，比挂一个点开没内容的问号诚实） */
 export function helpTextOf(def: HelpBearing): string {
   if (!def) return ''
-  const raw = def.description ?? def.canvas?.description ?? def.meta?.description
+  // 契约 R10：help（详述）优先于 description（一句话）；help 空/非字符串时回落 description
+  const help = def.help
+  const raw = (typeof help === 'string' && help.trim() !== '')
+    ? help
+    : (def.description ?? def.canvas?.description ?? def.meta?.description)
   if (raw == null) return ''
   const text = String(raw).trim()
   // 占位式空文案（'-'、'无'、'TODO'）不算说明：那些字出现在浮层里，用户会以为节点坏了
