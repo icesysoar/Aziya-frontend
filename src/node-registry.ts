@@ -122,6 +122,8 @@ import { useToastStore } from './ui-toast.ts';
 import { useUiStore } from './ui-store.ts';
 // K1: 节点定义 schema 校验
 import { validateNodeDefs } from './node-def-schema.ts';
+// 壳内置通用节点 (合并/循环/分裂): 定义住 core-nodes.ts, 每次加载合并进 _nodesDef (执行器已在 NODE_EXECUTORS)
+import { nodeDefs as coreNodeDefs } from './core-nodes.ts';
 // S 批：REST 一律绝对地址（避免依赖 dev proxy，脱离 dev 时相对地址打 :5173 达 8787 后端失败）
 import { getHttpBase } from './core-connection-config.ts';
 // 图像产物条（nodeOutputRefs/renderNodeOutputStrip）已随 2026-10-30「恒瓦片」裁定退役；（Board/独立页自己的产物区还活着）—— 识别口径仍归 lib/comfy-output-refs.ts，消费方在那里
@@ -316,6 +318,14 @@ function markReplicaDuplicateExposure(nodesDef: Record<string, any>): void {
   }
 }
 
+/** 把壳内置通用节点 (core-nodes) 的定义合并进 _nodesDef；已存在的同名类型不覆盖 (包/能力包可遮蔽内置) */
+function mergeCoreNodes(nodesDef) {
+  if (!nodesDef || typeof nodesDef !== 'object') return;
+  for (const [type, def] of Object.entries(coreNodeDefs || {})) {
+    if (nodesDef[type]) continue; // 已有定义优先 (能力包/插件可覆盖内置)
+    nodesDef[type] = def;
+  }
+}
 async function loadNodeDefsNow(forceRefresh = false) {
   try {
     const resp = await fetch(`${REST_BASE}/object_info`);
@@ -326,6 +336,7 @@ async function loadNodeDefsNow(forceRefresh = false) {
     try {
       applyUiBlocks(); // T6.1: 合并任意 UI 区块=节点
       mergeNodeCapabilities(_nodesDef); // N2.1: 合并能力包节点 (4 板块) 的 canvas 定义
+      mergeCoreNodes(_nodesDef); // 壳内置通用节点 (合并/循环/分裂)
       applyNodeAvailability(_nodesDef); // nodes-10: 登记可用性声明 (nodeDef.availability / 内置映射)
       normalizeNodeCategories(_nodesDef); // nodes-34: 统一分类词表归一 (数据源级)
       // 先按「哪颗节点有包可归」重算兜底包与隐形表，再剪 —— 顺序反了剪的就是上一轮的账
@@ -353,6 +364,7 @@ async function loadNodeDefsNow(forceRefresh = false) {
         try {
           applyUiBlocks(); // T6.1: 兜底场景也合并任意 UI 区块=节点
           mergeNodeCapabilities(_nodesDef); // N2.1: 兜底场景也合并能力包节点
+          mergeCoreNodes(_nodesDef); // 兜底场景同口径合并壳内置通用节点
           applyNodeAvailability(_nodesDef); // nodes-10: 兜底场景也登记可用性声明 (对齐主路径)
           normalizeNodeCategories(_nodesDef); // nodes-34: 兜底场景同样归一分类
           pruneHiddenNodePackages(_nodesDef); // 兜底场景同口径剪枝
