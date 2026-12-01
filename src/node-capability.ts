@@ -89,6 +89,11 @@ export interface BoardCapability {
      * 那是另一种「改了但说不出」）。
      */
     terminal?: boolean;
+    /**
+     * 复合节点（Houdini HDA 对应物）：节点本身是一棵子图。
+     * 画布按容器壳渲染（判据 data.subgraph），引擎递归执行；包侧不再声明普通 ports/widgets。
+     */
+    subgraph?: Record<string, unknown>;
   };
   app?: { panel?: unknown; [k: string]: unknown };
   // standalone = 声明「可独立渲染」(无需数据接口连线即参与应用态渲染, 如左右栏配置型板块)
@@ -350,6 +355,8 @@ export function capabilityToNodeDef(type: string, cap: BoardCapability): Record<
     ...(cap.deprecated ? { deprecated: cap.deprecated } : {}),
     // 画布渲染（node-registry.renderCompactBar）据此把同组前缀的多个入口折成一个组口。
     ...(cap.group_ports ? { group_ports: cap.group_ports } : {}),
+    // 复合节点：子图随定义带下去，createNodeInstance 会把它落到 data.subgraph
+    ...(canvas.subgraph ? { subgraph: canvas.subgraph } : {}),
   };
 }
 

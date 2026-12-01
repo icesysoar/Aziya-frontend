@@ -29,6 +29,7 @@ export const NODE_DEF_SCHEMA = {
     'port_cardinality', // nodes-49 V2: 端口基数声明 { 端口名: 'single'|'multiple' }
     'port_accepts', // nodes-49 V4: 端口契约声明 { 端口名: 来源节点类型白名单 string[] }
     'context', 'contexts', 'definitionVersion', 'cacheable', 'timeDependent',
+    'subgraph', // 复合节点（Houdini HDA 对应物）：节点本身是一棵子图
   ],
   // 颜色格式: #RRGGBB
   colorPattern: /^#[0-9a-fA-F]{6}$/,
@@ -135,6 +136,23 @@ export function validateNodeDef(def: any): { valid: boolean; errors: string[] } 
     } else {
       for (const [p, v] of Object.entries(def.port_accepts as Record<string, unknown>)) {
         if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) errors.push(`端口 ${p} 的 accepts 须为 string[]`);
+      }
+    }
+  }
+
+  // 2.8 复合节点（subgraph）结构校验
+  if (def.subgraph !== undefined && def.subgraph !== null) {
+    if (typeof def.subgraph !== 'object') {
+      errors.push('subgraph 须为对象');
+    } else {
+      if (!Array.isArray(def.subgraph.nodes) || def.subgraph.nodes.length === 0) {
+        errors.push('subgraph.nodes 必须是非空数组');
+      }
+      if (def.subgraph.inputs !== undefined && !Array.isArray(def.subgraph.inputs)) {
+        errors.push('subgraph.inputs 须为数组');
+      }
+      if (def.subgraph.outputs !== undefined && !Array.isArray(def.subgraph.outputs)) {
+        errors.push('subgraph.outputs 须为数组');
       }
     }
   }

@@ -1,0 +1,28 @@
+{
+  "name": "示例工作流（复合节点）",
+  "page": "my-composite",
+  "version": 1,
+  "appLayout": "app",
+  "layoutRev": 1,
+  "stashed": false,
+  "uiState": {},
+  "notes": "",
+  "groups": [],
+  "nodes": [
+    {
+      "id": "my_composite_1",
+      "type": "my.composite",
+      "position": { "x": 120, "y": 120 },
+      "data": {
+        "nodeType": "my.composite",
+        "title": "复合节点（示例）",
+        "widgetValues": {},
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "form": "app"
+      }
+    }
+  ],
+  "edges": []
+}

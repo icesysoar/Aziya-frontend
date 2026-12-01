@@ -48,7 +48,7 @@
 - 执行器要捕获连接错误，不许吞掉、不许挂起
 - 长请求要传 `context.signal`
 
-完整规则与后果见 `PACKAGE-CONTRACT.md` §9。
+完整规则与后果见 `PACKAGE-CONTRACT.md` §10。
 
 ## 闸在哪（别指望绕过）
 

@@ -43,5 +43,38 @@ export function register(ctx) {
     },
   })
 
-  ctx.log.info('my-node: 已注册 1 个节点')
+  // 复合节点示例：把上面的 my.hello 收进一颗“大节点”。
+  // 它的接口就是 subgraph.inputs / subgraph.outputs；执行时壳会递归跑里面的 my.hello。
+  // 注意：复合节点不能同时声明 widgets / inputs / outputs / execute。
+  ctx.registerNode({
+    type: 'my.composite',
+    title: '复合节点（示例）',
+    category: '模板',
+    icon: 'blueprint',
+    color: '#4F8CFF',
+    description: '由 my.hello 组成的大节点：输入文本、输出结果',
+    subgraph: {
+      name: '复合节点',
+      inputs: [
+        { id: 'in_text', name: '文本', type: 'STRING', from: { nodeId: 'n1', handle: 'type:SRC:STRING' } },
+      ],
+      outputs: [
+        { id: 'out_text', name: '结果', type: 'STRING', from: { nodeId: 'n1', handle: 'type:OUT:STRING' } },
+      ],
+      nodes: [
+        {
+          id: 'n1',
+          type: 'my.hello',
+          position: { x: 0, y: 0 },
+          data: {
+            label: '示例节点',
+            widgetValues: { greeting: '你好', mode: 'dated' },
+          },
+        },
+      ],
+      links: [],
+    },
+  })
+
+  ctx.log.info('my-node: 已注册 2 个节点')
 }

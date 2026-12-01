@@ -812,6 +812,7 @@ export function createNodeInstance(nodeType, position) {
     };
   }
   const id = nodeType + '_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+  const subgraph = (def as { subgraph?: Record<string, unknown> }).subgraph;
   return {
     id,
     type: nodeType,  // vue-flow 会用这个 type 查找注册的组件
@@ -820,6 +821,14 @@ export function createNodeInstance(nodeType, position) {
       nodeType,
       widgetValues: null,  // 组件 setup 时初始化
       label: def.display_name || def.name || nodeType,
+      // 复合节点：把子图落到 data.subgraph，并搬出接口段到 data.inputs / data.outputs。
+      // 深拷贝，避免不同实例共享同一份子图对象（用户在一张图里拖两颗同型复合节点，
+      // 改一颗不能改到另一颗）。画布靠 containerTypeKeysFrom 看到 data.subgraph 就按容器壳渲染。
+      ...(subgraph && typeof subgraph === 'object' ? {
+        subgraph: JSON.parse(JSON.stringify(subgraph)),
+        inputs: JSON.parse(JSON.stringify((subgraph as { inputs?: unknown[] }).inputs || [])),
+        outputs: JSON.parse(JSON.stringify((subgraph as { outputs?: unknown[] }).outputs || [])),
+      } : {}),
     },
   };
 }

@@ -9,7 +9,7 @@
   "license": "MIT",
   "entry": "index.mjs",
   "server": "server.mjs",
-  "types": ["my.hello"],
-  "workflows": ["workflows/my-hello.json"],
+  "types": ["my.hello", "my.composite"],
+  "workflows": ["workflows/my-hello.json", "workflows/my-composite.json"],
   "permissions": []
 }

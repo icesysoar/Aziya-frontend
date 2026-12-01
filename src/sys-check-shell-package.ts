@@ -91,7 +91,7 @@ async function main(): Promise<number> {
   if (typeof frontend!.register !== 'function') {
     errors.push('index.mjs 必须导出 register(ctx)')
   } else {
-    const definitions: Array<{ type?: string; inputs?: Record<string, { type?: string }>; outputs?: Record<string, { type?: string }>; widgets?: Record<string, unknown>; defaults?: Record<string, unknown> }> = []
+    const definitions: Array<{ type?: string; inputs?: Record<string, { type?: string }>; outputs?: Record<string, { type?: string }>; widgets?: Record<string, unknown>; defaults?: Record<string, unknown>; execute?: unknown; subgraph?: Record<string, unknown> }> = []
     const ctx = {
       h: () => null,
       defineComponent: (value: unknown) => value,
@@ -125,6 +125,32 @@ async function main(): Promise<number> {
         const type = String(port?.type || '')
         if (type && !legal.has(type)) errors.push(`端口类型未注册：${label}.outputs.${name}=${type}`)
       }
+      // 复合节点（契约 §9）：subgraph 与 execute/widgets/inputs/outputs 互斥，子图结构必须完整
+      if (def.subgraph) {
+        if (!Array.isArray(def.subgraph.nodes) || def.subgraph.nodes.length === 0) {
+          errors.push(`复合节点 subgraph.nodes 必须是非空数组：${label}`)
+        } else {
+          for (const inner of def.subgraph.nodes) {
+            if (!inner || typeof inner !== 'object' || !inner.type) {
+              errors.push(`subgraph.nodes 里有一格内部节点缺 type：${label}`)
+              continue
+            }
+            const innerType = String(inner.type)
+            if (!manifest.types.includes(innerType)) {
+              errors.push(`复合节点内部节点类型不在本包 manifest.types 里：${label} → ${innerType}（契约 §9 C3）`)
+            }
+          }
+        }
+        if (def.subgraph.inputs !== undefined && !Array.isArray(def.subgraph.inputs)) {
+          errors.push(`复合节点 subgraph.inputs 须为数组：${label}`)
+        }
+        if (def.subgraph.outputs !== undefined && !Array.isArray(def.subgraph.outputs)) {
+          errors.push(`复合节点 subgraph.outputs 须为数组：${label}`)
+        }
+        if (def.execute || def.widgets || def.inputs || def.outputs) {
+          errors.push(`复合节点不能同时声明 execute/widgets/inputs/outputs（契约 §9 C4/C5）：${label}`)
+        }
+      }
     }
     const registered = new Set(definitions.map((def) => String(def.type)))
     for (const type of manifest.types) if (!registered.has(type)) errors.push(`manifest.types 声明了未注册节点：${type}`)
@@ -141,7 +167,7 @@ async function main(): Promise<number> {
     if (/\bfetchJson\s*\(/.test(serverSource)) {
       const permissions = Array.isArray(manifest.permissions) ? manifest.permissions.map(String) : []
       if (!permissions.includes('network.fetch')) {
-        errors.push('server.mjs 使用 fetchJson，但 manifest.permissions 未登记 network.fetch（契约 §9 B4）')
+        errors.push('server.mjs 使用 fetchJson，但 manifest.permissions 未登记 network.fetch（契约 §10 B4）')
       }
     }
     if (!backend!.executors || typeof backend!.executors !== 'object' || Array.isArray(backend!.executors)) {

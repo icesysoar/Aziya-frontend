@@ -1,6 +1,7 @@
 import { defineComponent, h, type Component, type VNodeChild } from 'vue'
 import { registerNodeCapability, type BoardCapability } from './node-capability.ts'
 import { registerUsageRenderer } from './core-capability-renderers.ts'
+import type { ContainerSubgraph } from './node-subgraph-container.ts'
 // 临时控件（第三方版本）：官方控件目录不够用时，包自行登记临时样式，仅供暂时使用；攒够后官方审核升级进 UI_TYPES（机制与升级通道见 node-widget-temp.ts / 契约 §8.4）
 import { registerTempWidget, unregisterTempWidgetsByPkg } from './node-widget-temp.ts'
 import { checkShellPackageManifest, type ShellPackageManifest } from './shell-package-manifest.ts'
@@ -20,6 +21,13 @@ export interface ShellNodeDefinition {
   defaults?: Record<string, unknown>
   execute?: (inputs: Record<string, unknown>, widgets: Record<string, unknown>, context: unknown) => unknown
   renderBoard?: (props: Record<string, unknown>) => VNodeChild
+  /**
+   * 复合节点（Houdini HDA 对应物）：这个节点本身不是普通执行器，而是一整棵子图。
+   * 壳会把它当成容器节点实例化（data.subgraph / data.inputs / data.outputs），
+   * 画布用容器壳渲染，引擎递归执行内部节点。声明了 subgraph 的节点不应再声明
+   * widgets / inputs / outputs / execute —— 它的接口就是 subgraph.inputs / subgraph.outputs。
+   */
+  subgraph?: ContainerSubgraph
 }
 
 export interface ShellPackageContext {
@@ -61,6 +69,9 @@ function nodeCapability(definition: ShellNodeDefinition, manifest: ShellPackageM
       description: definition.description || manifest.description || definition.title,
       widgets,
       ports: { input: inputs, output: outputs },
+      // 复合节点：子图本身即接口；画布按容器壳渲染（判据是 data.subgraph），
+      // 普通 ports/widgets 对容器节点不生效，但保留不伤（引擎按 isContainerNode 递归）。
+      ...(definition.subgraph ? { subgraph: definition.subgraph } : {}),
     },
     app: { panel: { fields: panelFieldsOfWidgets(definition.widgets || {}) } },
     usage: { block, layout: { strategy: 'standalone', standalone: true } },
@@ -119,6 +130,11 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       if (!manifest!.types.includes(definition.type)) throw new Error(`节点 ${definition.type} 未在 manifest.types 中声明`)
       if (localTypes.has(definition.type)) throw new Error(`包内节点类型重复：${definition.type}`)
       if (registeredTypes.has(definition.type)) throw new Error(`节点类型冲突：${definition.type}`)
+      // 复合节点与普通节点互斥：有 subgraph 的节点由引擎递归执行，不能自带 execute；
+      // 也不能再声明普通 widgets/inputs/outputs —— 它的接口就是 subgraph.inputs/outputs。
+      if (definition.subgraph && (definition.execute || definition.widgets || definition.inputs || definition.outputs)) {
+        throw new Error(`节点 ${definition.type} 同时声明了 subgraph 与普通字段（execute/widgets/inputs/outputs）：复合节点只能用 subgraph.inputs/outputs 作为接口`)
+      }
       const capability = nodeCapability(definition, manifest!)
       const dispose = registerNodeCapability(capability)
       if (!dispose) throw new Error(`节点 ${definition.type} 被宿主拒绝注册`)

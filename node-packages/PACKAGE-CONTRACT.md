@@ -446,7 +446,60 @@ ctx.registerWidget(
 
 ---
 
-## 9. 后端连接标准（防止“做完连不上”）
+## 9. 复合节点（Houdini HDA 对应物）
+
+一个节点包里的节点不只能是“一个执行器”，还可以是**一整棵子图**——Houdini 里的 HDA（Houdini Digital Asset）就是这种“大节点由基础节点合并而成”的东西。它让节点可以复用：写一次基础节点，之后很多大节点都是把它们接起来、暴露几个接口口。
+
+### 9.1 声明方式
+
+`index.mjs` 的 `registerNode` 里，声明 `subgraph` 的节点就是复合节点。它**不能**同时声明 `widgets` / `inputs` / `outputs` / `execute`——复合节点的接口就是子图的 `inputs` / `outputs`，执行就是递归跑子图里的节点。
+
+```js
+ctx.registerNode({
+  type: 'my-node.composite',
+  title: '我的复合节点',
+  category: '模板',
+  icon: 'blueprint',
+  subgraph: {
+    name: '我的复合节点',
+    inputs: [
+      { id: 'in_text', name: '文本', type: 'STRING', from: { nodeId: 'n1', handle: 'type:SRC:STRING' } },
+    ],
+    outputs: [
+      { id: 'out_text', name: '结果', type: 'STRING', from: { nodeId: 'n2', handle: 'type:OUT:STRING' } },
+    ],
+    nodes: [
+      { id: 'n1', type: 'my-node.hello', position: { x: 0, y: 0 }, data: { label: '示例节点' } },
+      { id: 'n2', type: 'my-node.other', position: { x: 0, y: 150 }, data: { label: '另一个节点' } },
+    ],
+    links: [
+      { id: 'l1', source: 'n1', target: 'n2', sourceHandle: 'type:OUT:STRING', targetHandle: 'type:SRC:STRING' },
+    ],
+  },
+})
+```
+
+### 9.2 规则
+
+| # | 规则 | 说明 |
+|---|---|---|
+| C1 | `subgraph.nodes` 非空 | 空子图交不出东西，判红 |
+| C2 | `subgraph.inputs` / `outputs` 都是数组 | 可为空数组，但必须是数组 |
+| C3 | 内部节点类型必须属于本包 | 只能用本包 `manifest.types` 里的类型；不依赖其他包的节点（R4：删包要能删干净） |
+| C4 | 复合节点不能声明 `execute` | 执行由引擎递归跑子图；自带执行器会覆盖递归，把子图当成普通节点 |
+| C5 | 复合节点不能声明普通 `widgets` / `inputs` / `outputs` | 它的接口是 `subgraph.inputs` / `subgraph.outputs`，再声明普通端口就是第二套接口 |
+| C6 | 内部连线用 `sourceHandle` / `targetHandle` | 三段格式（`type:名:类型`）或裸名；与画布连线同一份口径 |
+
+### 9.3 为什么这样做
+
+- **可复用**：基础节点写一次，多个复合节点可以复用同一批基础节点，避免每个大节点都重写一遍逻辑。
+- **可嵌套**：复合节点本身也是节点，可以放进更大的子图；Houdini 的 HDA 也可以套 HDA。
+- **接口显式**：复合节点对外只有 `subgraph.inputs` / `subgraph.outputs`，用户接线时看到的是接口，不是内部细节。
+- **执行统一**：引擎已有容器递归执行器（`subgraph-run.ts`），复合节点复用同一套语义，不需要为包再写一份。
+
+---
+
+## 10. 后端连接标准（防止“做完连不上”）
 
 后端执行器（`server.mjs` 的 `executors`）只负责“拿到输入、算完、返回输出”。它不是服务器，不是进程，也不是常驻服务。所有外部通信都必须走 `context.fetchJson`，并满足下面六条：
 
