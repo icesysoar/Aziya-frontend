@@ -13,6 +13,13 @@ function argDir(): string {
   return path.resolve(flag ? flag.slice(6) : process.argv[2] || '')
 }
 
+/* 去掉行注释与块注释，避免把“context.fetchJson(url)”这种注释里的示例当成真实调用。只用于静态判定，不改变源码。 */
+function stripComments(source: string): string {
+  return source
+    .replace(/\/\/[^\n]*/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+}
+
 function activeSnapshot(): Record<string, number> {
   const out: Record<string, number> = {}
   for (const type of (process as unknown as { getActiveResourcesInfo?: () => string[] }).getActiveResourcesInfo?.() || []) {
@@ -129,6 +136,14 @@ async function main(): Promise<number> {
       backend = await import(pathToFileURL(path.join(dir, manifest.server!)).href + `?t=${Date.now()}`) as { executors?: Record<string, unknown> }
     })
     if (backendEffects.length) errors.push(`server.mjs 模块求值期副作用：${backendEffects.join(',')}`)
+    // 契约 §9 B4：server.mjs 用了 fetchJson，就必须登记 network.fetch；没登记，运行时 fetchJson 直接抛错，节点“连不上”
+    const serverSource = stripComments(fs.readFileSync(path.join(dir, manifest.server!), 'utf8'))
+    if (/\bfetchJson\s*\(/.test(serverSource)) {
+      const permissions = Array.isArray(manifest.permissions) ? manifest.permissions.map(String) : []
+      if (!permissions.includes('network.fetch')) {
+        errors.push('server.mjs 使用 fetchJson，但 manifest.permissions 未登记 network.fetch（契约 §9 B4）')
+      }
+    }
     if (!backend!.executors || typeof backend!.executors !== 'object' || Array.isArray(backend!.executors)) {
       errors.push('server.mjs 必须导出 executors 对象')
     } else {

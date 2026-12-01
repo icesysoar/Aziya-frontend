@@ -39,6 +39,17 @@
 | 把 `.bak` / `.tmp` / `~` 残留留在包里 | 安装版不是工作区，判红 |
 | 改壳源码、往 `resources/` 或 `src/` 抄东西 | 包必须完全独立，删包要能删干净 |
 
+## 后端连接（六条，少一条就“连不上”）
+
+- 只用 `context.fetchJson`，禁全局 `fetch` / `http` / `https` / `axios` / `node-fetch`
+- URL 必须绝对 `http://` 或 `https://`
+- 服务端必须返回 JSON
+- 联网必须在 `manifest.permissions` 登记 `network.fetch`
+- 执行器要捕获连接错误，不许吞掉、不许挂起
+- 长请求要传 `context.signal`
+
+完整规则与后果见 `PACKAGE-CONTRACT.md` §9。
+
 ## 闸在哪（别指望绕过）
 
 同一份判定跑在四处：启动扫描、后端执行器装载、渲染层装载、`npm run check:package`。

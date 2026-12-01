@@ -443,3 +443,24 @@ ctx.registerWidget(
 - Board 根节点不要写死 `background:#fff` / `color:#fff`；根背景应为 `transparent` 或 `var(--panel)`。
 - 壳会对 Board 根节点的 `background-color` 与 `color` 做最终覆盖；包只在内部内容元素使用语义色。
 - 包可以给图表、状态点、图片等**内容元素**使用语义色，但不能覆盖节点页、参数区、Dock 面板的壳背景。
+
+---
+
+## 9. 后端连接标准（防止“做完连不上”）
+
+后端执行器（`server.mjs` 的 `executors`）只负责“拿到输入、算完、返回输出”。它不是服务器，不是进程，也不是常驻服务。所有外部通信都必须走 `context.fetchJson`，并满足下面六条：
+
+| # | 规则 | 违反后果 |
+|---|---|---|
+| B1 | 只用 `context.fetchJson(url, options)`；禁全局 `fetch` / `http` / `https` / `axios` / `node-fetch` | 执行器加载失败或运行期不可控 |
+| B2 | `url` 必须是绝对 `http://` 或 `https://` 地址；禁相对路径、`file://`、内网裸 IP 假设 | `fetchJson` 抛错，节点“连不上” |
+| B3 | 服务端必须返回 JSON；`fetchJson` 只解析 JSON 体，不返回文本/二进制 | 非 JSON 响应抛错 |
+| B4 | 需要联网时，`manifest.permissions` 必须含 `network.fetch` | `fetchJson` 抛“未登记 network.fetch” |
+| B5 | 执行器必须捕获连接错误并返回可解释的 fallback 或抛出明确错误；不许吞掉、不许挂起 | 节点状态不清，整图卡死 |
+| B6 | 长请求要传 `context.signal`；用户停止时请求必须取消 | 停止无效，资源泄漏 |
+
+**执行器返回值**：必须是一个对象，键名与节点声明的 `outputs` 一一对应。缺了某个输出键，引擎按“该端口未产生”处理，不会自动补空。
+
+**禁止常驻**：`server.mjs` 的模块求值期和执行器内都不得启动服务器、WebSocket、定时器、长连接。执行器是“一次调用一次返回”，不是服务进程。
+
+**为什么**：很多“节点连不上”其实不是网络问题，而是包自己开了一个壳没有的通道（全局 fetch、相对 URL、没登记权限、服务端不是 JSON）。把这六条钉死，节点包作者就不会在交付前踩到这些坑。
