@@ -28,6 +28,9 @@ import catalog from './core-catalog.ts'
 // 连接配置单一真相源（platform-12）：网页档下 __ICESY_CONFIG__.httpBase 是空的，
 // 裸读那枚会把「明明连着同源后端」读成「还没连上后端」——装载开关与关联读数全闸死
 import { getHttpBase, buildConnectionConfig } from './core-connection-config.ts'
+// .azpkg 导入 / 盘上卸载（2026-12-07 分发标准）：走后端统一闸（契约不过不落盘）
+import { restFetch } from '../node-packages/net/core/net-rest.ts'
+import { askConfirm } from './core-app-confirm.ts'
 type Entry = {
   id: string
   slug?: string
@@ -125,6 +128,8 @@ const showAdvanced = ref(false)
 /** 盘上每张工作流用到哪些节点类型（「关联工作流」那一格的数据源，）。读不到 ≠ 「没有图用它」 */
 const usage = ref<WorkflowTypeUsage[]>([])
 const usageError = ref('')
+/** .azpkg 导入进行中（按钮转文案，防连点） */
+const importing = ref(false)
 /** 展开看详情的大包（可同时展开多组；默认全收起 —— 13 组摊开 138 行就是原来那面"看不出什么"的墙） */
 const expanded = ref<Set<string>>(new Set())
 /** 按包名 / 组名 / 节点类型名过滤，外加一档「只看没开启的」 */
@@ -479,6 +484,64 @@ async function toggleInstalled(m: GroupRow) {
   } else await setSlugOpened(m.slug, true)
 }
 
+/** 导入 .azpkg（2026-12-07 分发标准）：pickFile → POST /api/node-packages/import → 契约闸/落盘/物化全在后端；
+ *  同 id 已存在 → needsForce 弹确认（写明升级/降级）→ 带 force 重发；桌面壳没有 pickFile 时如实说明 */
+async function importAzpkgFlow(force = false, pickedPath?: string) {
+  const electron = (window as unknown as { electron?: { pickFile?: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }> }) => Promise<string | null> } }).electron
+  let file = pickedPath || ''
+  if (!file) {
+    if (!electron?.pickFile) {
+      notice.value = { kind: 'info', text: '导入 .azpkg 需要在桌面应用里进行（网页态请把包解压进节点包目录后点 ⟳）' }
+      return
+    }
+    file = (await electron.pickFile({ title: '选择节点包（.azpkg）', filters: [{ name: 'Aziya 节点包', extensions: ['azpkg'] }] })) || ''
+    if (!file) return
+  }
+  const cfg = buildConnectionConfig()
+  if (!cfg.httpBase) { notice.value = { kind: 'err', text: '还没连上后端 ⇒ 导入不了' }; return }
+  importing.value = true
+  notice.value = { kind: 'info', text: '正在校验导入…' }
+  try {
+    const r = await (restFetch(cfg, '/api/node-packages/import', { method: 'POST', timeout: 60000, body: { file, force } }) as Promise<{ ok?: boolean; needsForce?: boolean; id?: string; version?: string; oldVersion?: string; newVersion?: string; downgrade?: boolean; workflows?: number; error?: string }>)
+    if (r.needsForce) {
+      const dir = r.downgrade ? '降级' : '升级'
+      const go = await askConfirm({ title: `覆盖安装 ${r.id}`, body: `已装 v${r.oldVersion || '—'}，导入的是 v${r.newVersion || '—'}（${dir}）。将覆盖包目录；预设工作流与用户改过的图保留。确定覆盖？`, cta: '覆盖安装', destructive: true })
+      if (go) await importAzpkgFlow(true, file)
+      else notice.value = { kind: 'info', text: '已取消覆盖' }
+      return
+    }
+    if (r.ok) {
+      notice.value = { kind: 'ok', text: `已导入 ${r.id} v${r.version}（预设工作流 ${r.workflows || 0} 张）—— 点 ⟳ 或重启后装载` }
+      await refresh()
+    } else {
+      notice.value = { kind: 'err', text: `导入失败：${r.error || '未知错误'}` }
+    }
+  } catch (e) {
+    notice.value = { kind: 'err', text: `导入失败：${String((e as Error)?.message || e)}` }
+  } finally {
+    importing.value = false
+  }
+}
+
+/** 盘上物理删除（区别于「禁用/池内卸载」）：删 node-packages/<id> 目录 + package-data + 开启状态，后端一并重建登记表 */
+async function removeOnDisk(slug: string) {
+  const go = await askConfirm({ title: `删除 ${slug}`, body: `将从节点包目录删除 ${slug}（含其节点、预设工作流与私有数据 package-data/${slug}），不可恢复。确定删除？`, cta: '删除', destructive: true })
+  if (!go) return
+  const cfg = buildConnectionConfig()
+  if (!cfg.httpBase) { notice.value = { kind: 'err', text: '还没连上后端 ⇒ 删不了' }; return }
+  try {
+    const r = await (restFetch(cfg, `/api/node-packages/${encodeURIComponent(slug)}`, { method: 'DELETE', timeout: 30000 }) as Promise<{ ok?: boolean; error?: string; removedData?: boolean }>)
+    if (r.ok) {
+      notice.value = { kind: 'ok', text: `已删除 ${slug}${r.removedData ? '（私有数据一并清除）' : ''}` }
+      await refresh()
+    } else {
+      notice.value = { kind: 'err', text: `删除失败：${r.error || '未知错误'}` }
+    }
+  } catch (e) {
+    notice.value = { kind: 'err', text: `删除失败：${String((e as Error)?.message || e)}` }
+  }
+}
+
 async function pullRemoteCatalog() {
   const url = remoteUrl.value.trim()
   if (!url) {
@@ -635,6 +698,7 @@ onMounted(refresh)
         <span class="alpha-lib__title">节点包</span>
         <div class="alpha-lib__header-actions">
           <span class="alpha-lib__count">{{ visibleGroups.length }} 组 · {{ tallyPackages }} 枚 · {{ tallyNodes }} 颗</span>
+          <button class="alpha-lib__header-btn" title="导入 .azpkg 节点包" aria-label="导入 .azpkg 节点包" @click="importAzpkgFlow()">{{ importing ? '…' : '⤓' }}</button>
           <button class="alpha-lib__header-btn" title="重新扫描" aria-label="重新扫描" @click="refresh">⟳</button>
           <button v-if="onBack" class="alpha-lib__header-btn" title="返回节点库" aria-label="返回节点库" @click="onBack()">←</button>
         </div>
@@ -643,6 +707,7 @@ onMounted(refresh)
       <div v-if="embedded" class="alpha-pkgs__tools">
         <span class="alpha-pkgs__tally">{{ visibleGroups.length }} 组 · {{ tallyPackages }} 枚 · {{ tallyNodes }} 颗</span>
         <button class="alpha-pkgs__chip" :class="{ 'is-on': onlyClosed }" :aria-pressed="onlyClosed" title="只看没装载的" @click="onlyClosed = !onlyClosed">未装载</button>
+        <button class="alpha-pkgs__chip" title="导入 .azpkg 节点包" @click="importAzpkgFlow()">{{ importing ? '导入中…' : '导入 .azpkg' }}</button>
         <button class="alpha-pkgs__link alpha-pkgs__rescan" title="重新扫描" @click="refresh">⟳</button>
       </div>
 
@@ -722,6 +787,7 @@ onMounted(refresh)
                 <template v-else>
                   <button class="alpha-pkgs__btn" type="button" @click="toggleInstalled(m)">{{ m.opened ? '禁用' : '启用' }}</button>
                   <button class="alpha-pkgs__btn alpha-pkgs__btn--danger" type="button" @click="uninstallItem(m)">卸载</button>
+                  <button v-if="onDisk.some((d) => d.slug === m.slug)" class="alpha-pkgs__btn alpha-pkgs__btn--danger" type="button" title="物理删除：连包目录与私有数据一起删（不可恢复）" @click="removeOnDisk(m.slug)">删除</button>
                   <button v-if="m.entry" class="alpha-pkgs__btn" type="button" @click="onReload(m.entry)">重载</button>
                 </template>
               </div>

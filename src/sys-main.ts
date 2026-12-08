@@ -97,6 +97,13 @@ applySavedTheme()
 
 // 执行日志面板注册为画布 overlay 节点 (模块加载即注册, registerUiBlock 可先于 loadNodeDefs 挂起)
 import './ui-log-ui-block.ts'
+// 两枚 .vue 由前端入口注册（node-content / capability-renderers 是后端 mock 可达文件，禁静态 import .vue）
+import { setPortBusPanelComponent } from './node-content.ts'
+import PortBusPanel from './ui-PortBusPanel.vue'
+import { setCapabilityJsonFallback } from './core-capability-renderers.ts'
+import CapabilityJsonFallback from './ui-CapabilityJsonFallback.vue'
+setPortBusPanelComponent(PortBusPanel)
+setCapabilityJsonFallback(CapabilityJsonFallback)
 // (node-capability TDZ 规避, platform-07 原语同款)，触发点寄居 log-ui-block.ts (同属 app-core；经既有 main.ts→app-core 边加载, 不新增跨 chunk 边)。⚠️ 另有仓库级独立问题待立案: 构建；非确定性地复制 pinia 模块 (vendor-vue 偶发两份 defineStore → activePinia undefined 主视图崩)；与源码 import 方式无关 (同源构建多次单/双份并存), 疑 app-core↔index 循环 chunk 边界触发
 
 // ─── (数据本地化 Phase H): 启动闸门 = 设置水合完成 ──────────────────；主题/i18n/Pinia 各 store 的 localStorage 初值必须取自「盘上=真相源」；故先 await 水合再 createApp/mount。hydrateUserSettings 自带 2s 超时且离线吞错；最坏延迟远小于 index.html 的 10s 看门狗；:106 的首次 applySavedTheme 仍即时回放；本地旧值防白屏，水合后这次改用盘上值重放
@@ -111,7 +118,8 @@ import { listNodeCapabilities, loadBoardCapabilities } from './node-capability.t
 import { NODE_EXECUTORS } from './node-executors.ts'
 import { nodeRegistry } from './node-package-registry.ts'
 // 启动自检那行读数落进「日志窗」（跨窗广播 + 主进程存档：晚开的日志窗也读得到）；enableLogFileSink：界面日志同时批量落盘（<私有根>/logs/ui-YYYY-MM-DD.log），外部可 tail
-import { addExecutionLog, enableLogFileSink } from './core-execution-status.ts'
+import { addExecutionLog, enableLogFileSink, setCurrentPageKeyProvider } from './core-execution-status.ts'
+import { setSharedPageKeyProvider } from './core-package-shared.ts'
 // 租约结束后的回合收口驱动（在跑的卡转 stopped，不留「执行中 · 计时在涨」）
 import { startTakeoverCloseout } from '../node-packages/takeover/core/takeover-closeout.ts'
 import { resolvePackageId } from './node-graph.ts'
@@ -207,6 +215,11 @@ void (async () => {
   const registered = loadBoardCapabilities()
   // 一行、字段名固定，全部是**这一进程此刻真的装出来的运行期值**：packagesMode = bundled/external（读 node-package-host 的生效档）；packaged     = 壳登记的真装机态（主进程写进 AZIYA_PACKAGED 的那一枚）；caps         = 本渲染进程已注册的能力包（含节点包）总数；uin          = 「用户输入」执行器是否装载（引擎同一解析口径：registry || 内置表）；executors    = 关键执行器逐个点名（用户输入 / auto.md_write）；缺陷单可直接搜 `[启动自检]` 或 `packagesMode=`，不要再搜 caps=283 这种一次性的诊断串；界面日志的文件那一路在这里打开：此后每条都批量落 <私有根>/logs/ui-YYYY-MM-DD.log（外部可 tail）
   enableLogFileSink()
+  // 工作流字段补页口：没带 page 的日志（logger sink / 提示 / 片段公告）按当前页补戳（2026-12-04 统一标准）；同一份页键喂给包共享总线的作用域（2026-12-06 壳补 #2）
+  void import('./wf-workflow-storage.ts').then((m) => {
+    setCurrentPageKeyProvider(() => m.currentPageKey())
+    setSharedPageKeyProvider(() => m.currentPageKey())
+  })
   {
     const mode = isExternalPackagesMode() ? 'external' : 'bundled'
     // 渲染层没有 process.env：装机态由 preload 把主进程那枚 AZIYA_PACKAGED 原样递进 __ICESY_CONFIG__.packaged

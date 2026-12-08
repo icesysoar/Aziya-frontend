@@ -59,6 +59,13 @@ const IS_PACKAGED = app.isPackaged && process.defaultApp !== true
 
 let mainWindow: BrowserWindow | null = null
 let backendProc: ReturnType<typeof startBackend> | null = null
+/** 当前后端的完整启动配置（后端死亡重拉时复用同一份，见 backendRespawn） */
+let backendLaunchCfg: BackendConfig | null = null
+/** 该进程退出要忽略（开发态热重启故意杀 / 退出清理），防止其 exit 触发重拉 */
+let backendProcToIgnore: NodeJS.ChildProcess | null = null
+/** 连续失败的重拉次数（封顶 BACKEND_RESPAWN_MAX 后停手并通知渲染层） */
+let backendRespawnAttempts = 0
+let backendRespawnTimer: NodeJS.Timeout | null = null
 let tray: Tray | null = null
 /** 桌面宠物那扇浮窗（pet-window.ts）；开机就起，暂停/隐藏都走它 */
 let petCtl: PetController | null = null
@@ -123,6 +130,8 @@ function attachMockLogSink(proc: ReturnType<typeof startBackend>, dataRoot?: str
     } catch (e) {
       console.error('[main] 后端退出日志收尾失败:', e instanceof Error ? e.message : e)
     }
+    // 非预期退出 → 重拉（开发态热重启的故意杀与退出清理除外）
+    void handleBackendExit(proc)
   })
 }
 
@@ -341,6 +350,7 @@ async function restartBackendForDev(cfg: BackendConfig, reason: string): Promise
   try {
     if (backendProc && !backendProc.killed && typeof backendProc.pid === 'number') {
       const oldPid = backendProc.pid
+      backendProcToIgnore = backendProc
       const r = killTreeWin(oldPid)
       console.log(`[dev-watch] 后端源码变更（${reason}）⇒ 收掉旧进程 pid=${oldPid}（${r.mode}／${r.ok ? 'ok' : '失败'}${r.error ? '：' + r.error : ''}）`)
       backendProc = null
@@ -350,6 +360,10 @@ async function restartBackendForDev(cfg: BackendConfig, reason: string): Promise
       return
     }
     backendProc = startBackend(cfg, IS_PACKAGED)
+    // 热重启是有意换进程：清掉可能排队中的死亡重拉，避免两起撞车
+    if (backendRespawnTimer != null) clearTimeout(backendRespawnTimer)
+    backendRespawnTimer = null
+    backendRespawnAttempts = 0
     backendProc.on('error', (e: Error) => { console.error('[launcher] 后端进程起不来：', e.message) })
     attachMockLogSink(backendProc, cfg.writableRoots?.dataRoot)
     const health = await waitBackendUp(cfg.httpBase, 10000)
@@ -368,6 +382,72 @@ async function restartBackendForDev(cfg: BackendConfig, reason: string): Promise
   } finally {
     backendRestarting = false
   }
+}
+
+/* 后端死亡重拉（2026-12-01 WQ 实测缺陷二）：打包版后端进程退出后只写日志、GUI 全失败、用户只能重启整个应用；现在指数退避重拉（1s/5s/30s，封顶 5 次，防真死进程无限重试），重拉全部失败后通知渲染层上横幅 */
+const BACKEND_RESPAWN_DELAYS = [1000, 5000, 30000, 30000, 30000]
+const BACKEND_RESPAWN_MAX = 5
+
+/** 把后端状态推给主窗渲染层（窗口可能正在关闭，吞掉即可） */
+function sendBackendState(payload: { state: 'up' | 'down'; reason?: string }): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try { mainWindow.webContents.send('backend:state', payload) } catch { /* 窗已在关闭流程 */ }
+  }
+}
+
+/** 后端退出后的判定：故意杀/退出清理直接跳过；端口上已有同应用实例 ⇒ 是「复用现有实例」语义，不算失败 */
+async function handleBackendExit(proc: NodeJS.ChildProcess): Promise<void> {
+  if (proc === backendProcToIgnore) {
+    backendProcToIgnore = null
+    return
+  }
+  if (quitting) return
+  const cfg = backendLaunchCfg
+  if (!cfg) return
+  const health = await probeBackendHealth(cfg.httpBase)
+  if (health && health.app === 'aziya-shell') {
+    console.log(`[launcher] 后端退出但端口 ${cfg.httpBase} 已有同应用实例（pid ${health.pid}）在应答 ⇒ 复用，不重拉`)
+    backendRespawnAttempts = 0
+    sendBackendState({ state: 'up' })
+    return
+  }
+  scheduleBackendRespawn(cfg)
+}
+
+/** 按退避表排队下次重拉；连续失败达封顶就停手并通知渲染层（持久横幅） */
+function scheduleBackendRespawn(cfg: BackendConfig): void {
+  if (quitting) return
+  if (backendRespawnAttempts >= BACKEND_RESPAWN_MAX) {
+    backendRespawnAttempts = 0
+    console.error(`[launcher] 后端重拉已尽力 ${BACKEND_RESPAWN_MAX} 次均失败 ⇒ 停止重拉，请释放端口或检查后端日志`)
+    sendBackendState({ state: 'down', reason: `后端启动失败，已自动重拉 ${BACKEND_RESPAWN_MAX} 次均未成功` })
+    return
+  }
+  if (backendRespawnTimer != null) clearTimeout(backendRespawnTimer)
+  const delay = BACKEND_RESPAWN_DELAYS[backendRespawnAttempts] ?? BACKEND_RESPAWN_DELAYS[BACKEND_RESPAWN_DELAYS.length - 1]
+  backendRespawnAttempts += 1
+  console.log(`[launcher] 后端退出 ⇒ ${delay / 1000}s 后第 ${backendRespawnAttempts} 次重拉（封顶 ${BACKEND_RESPAWN_MAX}）`)
+  backendRespawnTimer = setTimeout(() => {
+    backendRespawnTimer = null
+    if (quitting) return
+    try {
+      backendProc = startBackend(cfg, IS_PACKAGED)
+      backendProc.on('error', (e) => { console.error(`[launcher] 后端进程起不来：${e.message}`) })
+      attachMockLogSink(backendProc, cfg.writableRoots?.dataRoot)
+    } catch (e) {
+      console.error('[launcher] 后端重拉 spawn 失败:', e instanceof Error ? e.message : e)
+      return
+    }
+    void waitBackendUp(cfg.httpBase, 10000).then((health) => {
+      if (health) {
+        backendRespawnAttempts = 0
+        console.log(`[launcher] 后端重拉成功（pid ${health.pid}）`)
+        sendBackendState({ state: 'up' })
+      } else {
+        console.error(`[launcher] 后端重拉后 10s 仍未应答 ${cfg.httpBase}（看后端日志）`)
+      }
+    })
+  }, delay)
 }
 
 async function boot() {
@@ -467,6 +547,7 @@ async function boot() {
     }
 
     backendProc = startBackend(cfg, IS_PACKAGED)
+    backendLaunchCfg = cfg
     // 子进程起不来时这一格必须是**一行看得见的日志**，不是主进程异常框（2026-10-19 装机实测：spawn 报 ENOENT 没人接 ⇒ Node 把它抛成未捕获异常 ⇒ Electron 弹「A JavaScript error；occurred in the main process」，而界面只是停在启动故障门 —— 框把真原因挡住了）
     backendProc.on('error', (e: Error) => {
       console.error(`[launcher] 后端进程起不来：${e.message}`)
@@ -675,7 +756,10 @@ function cleanup() {
     try { devBackendWatcher.stop() } catch { /* ignore */ }
     devBackendWatcher = null
   }
+  if (backendRespawnTimer != null) clearTimeout(backendRespawnTimer)
+  backendRespawnTimer = null
   if (backendProc && !backendProc.killed) {
+    backendProcToIgnore = backendProc
     try {
       backendProc.kill('SIGTERM')
     } catch {
@@ -734,9 +818,10 @@ ipcMain.on('log-center:append', (e, entry: Record<string, unknown>) => {
   const item = { ...entry, origin: e.sender.id }
   logCenterBuf.push(item)
   if (logCenterBuf.length > LOG_CENTER_CAP) logCenterBuf.splice(0, logCenterBuf.length - LOG_CENTER_CAP)
+  // 2026-12-04 统一标准：广播含发送窗（__echo=true）—— 以前排除发送窗，包 Board 直推 logCenter 的行（wq-blueprint 拉取日志等）同窗永远看不见；渲染层靠 _uid 认出自己 addExecutionLog 发的那条不重灌，__echo 且无 _uid 的就是 Board 直推，同窗第一次进屏
   for (const w of BrowserWindow.getAllWindows()) {
-    if (w.webContents.id === e.sender.id || w.isDestroyed()) continue
-    try { w.webContents.send('log-center:append', item) } catch { /* 目标窗已在关闭流程 */ }
+    if (w.isDestroyed()) continue
+    try { w.webContents.send('log-center:append', w.webContents.id === e.sender.id ? { ...item, __echo: true } : item) } catch { /* 目标窗已在关闭流程 */ }
   }
 })
 ipcMain.handle('log-center:dump', () => logCenterBuf)
@@ -968,6 +1053,19 @@ ipcMain.handle('dialog:pick-directory', async (_e, p?: { title?: string }) => {
   const r = await dialog.showOpenDialog(host, {
     title: typeof p?.title === 'string' && p.title ? p.title : '选择工作区目录',
     properties: ['openDirectory', 'createDirectory'],
+  })
+  if (r.canceled || !r.filePaths?.length) return null
+  return r.filePaths[0]
+})
+
+// 单文件选择（2026-12-07 节点包导入用）：filters 由调用方给（如 [{ name: 'Aziya 节点包', extensions: ['azpkg'] }]）；取消=null
+ipcMain.handle('dialog:pick-file', async (_e, p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }> }) => {
+  const host = BrowserWindow.fromWebContents(_e.sender) ?? mainWindow
+  if (!host) return null
+  const r = await dialog.showOpenDialog(host, {
+    title: typeof p?.title === 'string' && p.title ? p.title : '选择文件',
+    properties: ['openFile'],
+    filters: Array.isArray(p?.filters) ? p!.filters! : undefined,
   })
   if (r.canceled || !r.filePaths?.length) return null
   return r.filePaths[0]

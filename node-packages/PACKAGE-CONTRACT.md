@@ -55,8 +55,15 @@
 | 节点定义 | `ctx.registerNode(def)` | —— |
 | 临时参数控件 | `ctx.registerWidget(word, component, meta)` | —— |
 | 渲染原语 | `ctx.h` / `ctx.defineComponent` | —— |
-| 日志 | `ctx.log.info/warn/error` | `context.log.*` |
+| 参数控件 | `ctx.controls.select/number/text/textarea/search({value, options?, min?, max?, step?, rows?, placeholder?, disabled, onChange/onInput, class?, style?, title?})`（2026-12-08 追加：壳官方控件的统一开口，本体与画布/属性栏同一注册表 —— 板内参数禁再自绘裸原生 `<select>`/`<input>`；`class/style/title` 经 attrs 落控件根） | —— |
+| 日志 | `ctx.log.info/warn/error`（注册期）；统一日志写入口 `ctx.logCenter.append(entry)`（2026-12-04 追加：条目进全壳日志窗与文件，工作流字段由壳权威补戳，勿直摸 `window.electron`） | `context.log.*` |
 | 网络（需登记 `network.fetch`） | —— | `context.fetchJson(url)` |
+| 板→本包 server | `ctx.invoke(route, body)`（2026-12-06 追加：进程内转交 server.mjs 的 `invoke(route, body, context)`，不经 TCP，禁再自监听 127.0.0.1 端口） | —— |
+| 板级持久化 | `ctx.storage.get/set(key)`（2026-12-06 追加：落 `package-data/<id>/`，删包即净，R4；禁 localStorage） | `context.store.read/write(key)` |
+| 跨板总线 | `ctx.shared.get/set/on(key)`（2026-12-06 追加：按工作流页分作用域，换页即销毁；on 返回退订函数；禁 `window.__*__` 全局） | —— |
+| 系统目录选择 | `ctx.pickDirectory({title})`（2026-12-06 追加：取消返回 null；无桌面壳恒 null；禁 `window.electron`） | —— |
+| 弹层 | `ctx.dialog.confirm/prompt({title, message, ...})`（2026-12-06 追加：壳统一皮肤；confirm 回 boolean、prompt 回文字/取消 null；禁 `window.prompt/confirm`） | —— |
+| 用户设置只读 | —— | `context.settings.read(name)`（2026-12-06 追加：读 `<隐私根>/settings/<name>.json`，须登记 `settings.read`；禁 homedir() 拼路径） |
 
 - `context.store` 的物理落点是 `<隐私根>/package-data/<id>/`，**一个包一格，互不可见**
 - 包被删除时，壳连这一格一起删 —— 这就是 R4 的"干净"
@@ -163,6 +170,17 @@
 - `entry` 固定 `index.mjs`，`server` 固定 `server.mjs`（写了就必须存在）
 - 包内不得出现 `.bak` / `.orig` / `.tmp` / `~` 结尾的开发残留（安装版不是工作区）
 - `assets/` 里的文件必须至少被引用一次（`assetUrl` / `readPackageFile`），否则视为死资源
+
+---
+
+## 2.1 分发（.azpkg，2026-12-07 新增）
+
+- **格式**：`.azpkg` = ZIP 容器，包内容在压缩包**根层**（package.json 在根，不套目录）；文件名 `<id>-<version>.azpkg`
+- **打包**：`npm run pack:package -- <包目录> [--out=<目录>] [--force]` —— 打包前强制过 R1–R7 闸，不合规拒绝产包；`--force` 只允许覆盖同名输出文件
+- **导入**：应用内「节点包面板 → 导入 .azpkg」选文件（后端解压 → 同一套契约闸 → 落 `<包根>/<manifest.id>/` → 物化预设工作流 + 重建登记表）；同 id 已存在会提示覆盖（升级/降级都写明）
+- **兜底**：把 .azpkg 当 zip 解压出的根层文件放进 `node-packages/<id>/`，重启或点 ⟳（与手动放置同一套闸）
+- **卸载**：面板包详情里的「删除」= 物理删除目录 + 私有数据（R4）；「禁用/卸载」= 只隐形不删数据
+- 打包排除：`.git/`、`.tmp/`、`*.log`、`.DS_Store`、`Thumbs.db`
 
 ---
 

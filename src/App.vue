@@ -317,10 +317,13 @@ function onOpenSettingsEvent(e?: Event) {
   // 走同一个开设置口（桌面壳里那两颗 ⚙ 都该弹独立窗，不是只有顶栏那颗）
   openSettings(String(d?.category || ''))
 }
-// 画布内 app 形态 Board 经 window 事件桥上抛 → 复用 runNodeSubgraph 统一执行
+// 画布内 app 形态 Board 经 window 事件桥上抛 → 复用 runNodeSubgraph 统一执行；kind:'log' 的板事件不是运行请求，改道统一日志（2026-12-04 SHELL_FIX 建议五：否则包板发日志会误触发一次节点运行）
 function onCanvasNodeEvent(e: Event) {
   const p = (e as CustomEvent).detail
-  if (p) void runNodeSubgraph(p)
+  if (!p) return
+  const d = p as Record<string, unknown>
+  if (d.kind === 'log') { addExecutionLog({ nodeId: d.nodeId, type: d.type, level: d.level, message: d.message }); return }
+  void runNodeSubgraph(p)
 }
 /** ui-40 返工: 顶栏 tab → 专用画布种类 (按 tab.kind, 新建的同类 tab 也能落到同一画布;
  *  编排态例外——所有 tab 都显示各自节点图)。
@@ -723,6 +726,8 @@ async function runGraph() {
       // （todo_write 清单 / jobs 登记表）一律落 'default' 桶，多张图共用同一份。
       // 画布侧的正当归属域是「当前工作流桶」，故按 page 键隔离。
       sessionId: 'wf:' + currentPageKey(),
+      // 2026-12-04 统一标准：节点日志带 page（工作流），日志面板按图筛
+      page: currentPageKey(),
       onLog: (msg: string) => logger.info('Exec', msg),
       onNodeStart: (nodeId: string) => ui.setNodeStatus(nodeId, 'running'),
       // 与画布那条运行口同一读数 —— 长任务（一次整图提交 = ComfyUI 真的在采样几十秒）

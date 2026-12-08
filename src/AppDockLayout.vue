@@ -8,11 +8,13 @@ import 'dockview-vue/dist/styles/dockview.css'
 import './core-app-dock-theme.css'
 import { useVueFlow } from '@vue-flow/core'
 import { useUiStore } from './ui-store.ts'
+// Agent 自动化宿主注册口（shell_app_block_move / column_resize / layout_reset）
+import { registerShellAppAutomationHost } from './shell-automation-runtime.ts'
 import { zoneAreaOfType, layoutOf } from './node-capability.ts'
 // 纵栈「声明最小高」地板（纯函数，独立可测；病因与算法见该文件头注）
 import { distributeStackHeights, toRatios, STACK_GROUP_MIN_PX } from './core-stack-min-height.ts'
 // F-03：侧栏最小可用宽是纯函数（可单测），组件只把栏归属喂进去
-import { enforceSideMinWidths } from './ui-side-min-width.ts'
+import { enforceSideMinWidths, columnWidthsPx } from './ui-side-min-width.ts'
 import { leafIdsOf, findColumnLayer } from './core-fill-layout.ts'
 // 2026-11-29 用户裁定：默认摆放三栏均衡（纯函数，见 core-zone-balance.ts 头注）
 import { assignBalancedZones } from './core-zone-balance.ts'
@@ -395,6 +397,13 @@ const backendDetail = ref('')
 const backendAddr = backendBase()
 let backendTimer: number | null = null
 let backendFailures = 0
+// 主进程判定后端重拉失败后推送（backend:state）：持续横幅，直到后端恢复；与运行态断连不同 —— 只在本进程重拉用尽时出现
+const backendDownBanner = ref<{ reason: string } | null>(null)
+let backendStateDispose: (() => void) | null = null
+function onBackendStatePayload(payload: { state: 'up' | 'down'; reason?: string }) {
+  if (payload.state === 'down' && payload.reason) backendDownBanner.value = { reason: payload.reason }
+  else backendDownBanner.value = null
+}
 const sleep = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms))
 /** 断连日志行：与冷启动列表同一句式（backend-offline.ts 是唯一文案源）；端口被占用才换具体说明 */
 function offlineLogLine(): string {
@@ -491,12 +500,18 @@ onMounted(async () => {
   window.addEventListener('offline', probeNow)
   document.addEventListener('visibilitychange', onVisibilityProbe)
   window.addEventListener('resize', onViewportResize)
+  backendStateDispose = (window as unknown as { electron?: { onBackendState?: (cb: (p: { state: 'up' | 'down'; reason?: string }) => void) => (() => void) | undefined } }).electron?.onBackendState?.(onBackendStatePayload) ?? null
   // 群聊 × 聊天融合: 左栏选定会话/群频道 → 承载面 tab 切到前台 (见 activateNodePanel)
   window.addEventListener('openaziya:dock-activate-node', onDockActivateRequest)
   themeAttrObs = new MutationObserver(() => {
     themeId.value = document.documentElement.getAttribute('data-theme') || ''
   })
   themeAttrObs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  registerShellAppAutomationHost({
+    moveBlock: (input) => appMoveBlock(input.nodeId, input.zone),
+    resizeColumn: (input) => appResizeColumn(input.column, input.width),
+    resetLayout: () => appResetLayout(),
+  })
 })
 let layoutDispos: { dispose: () => void } | null = null
 let panelCloseDispos: { dispose: () => void } | null = null
@@ -1148,6 +1163,11 @@ function tryRestore() {
 /* F-03（复验 2026-11-08）：窗口**运行中**变窄时 dockview 按相对比例压列 —— 左栏被压成 185px；中文标题逐字竖排。宽度真变了才重跑同一套「侧栏抬到 220、差额摊给其余列」；输入先落成 canonical 快照，再从它恢复；纯窄屏重排不覆盖存档，放大后也不会把小窗比例当基线 */
 let lastRefitW = 0
 let viewportResizeTimer: number | null = null
+/** 拆掉单子链（branch → [branch] → …）到真正的列层；与 ui-side-min-width 的判据同一份 */
+function unwrapToColumns(node: any): any {
+  while (node && node.type === 'branch' && Array.isArray(node.data) && node.data.length === 1) node = node.data[0]
+  return node
+}
 function refitSidesToViewport(): void {
   const api = apiRef.value
   if (!api || !dockReady.value) return
@@ -1159,32 +1179,54 @@ function refitSidesToViewport(): void {
   if (curW <= 0) return
   // 先收下用户尚未防抖落账的真实改动；纯尺寸重排产生的派生树不会被 persistNow 写入。
   persistNow()
-  // 从 canonical 快照重新分配当前宽度，避免“小窗压过的比例”在放大后继续当基线。
-  if (tryRestore()) {
-    reconcile()
-    syncTitles()
-    ensureRails()
-    enforceStackFloors()
-    refreshViewportReflowSignature()
-    scheduleSashLabels()
-    return
-  }
+  // F-03 重平衡（2026-12-01 根治）：读树（不销毁）→ 算目标列宽 → 逐列写回；fromJSON 会拆掉全部 group/panel 重建（Vue 组件全量卸载重挂、所有板重水合），只允许在面板集合/分组结构真正变化时走（加板/关板/切换工作流）， resize 路径不再调用 tryRestore
   let snap: any
   try { snap = api.toJSON() } catch { return }
   if (!snap?.grid?.root) return
   const data = JSON.parse(JSON.stringify(snap)) as any
-  data.grid.width = curW
-  data.grid.height = hostViewport().height
-  if (data.grid.root.type === 'leaf') data.grid.root = { type: 'branch', data: [data.grid.root] }
   const zoneOfPanel = new Map<string, Zone>()
   for (const p of participants.value) zoneOfPanel.set(panelId(p.id), p.zone)
   for (const z of RAIL_ZONES) zoneOfPanel.set(railPanelId(z), z === 'center' ? 'center' : z)
   if (!enforceSideMinWidths(data.grid.root, Math.max(240, curW), (c: any) => columnSide(c, zoneOfPanel))) return
-  viewportReflow = true
+  // 先让活树按新容器尺寸重排（不重建），再逐列设宽
   api.layout?.(curW, hostViewport().height, true)
-  treeOp(() => api.fromJSON(data))
+  const root = unwrapToColumns(data.grid.root)
+  if (!root || root.type !== 'branch' || !Array.isArray(root.data)) return
+  const cols = root.data as any[]
+  const curWidths = columnWidthsPx(root, curW)
+  for (let i = 0; i < cols.length; i++) {
+    const col = cols[i]
+    if (col.type !== 'leaf' || typeof col.data?.id !== 'string') continue
+    const target = Number(col.size)
+    if (!Number.isFinite(target) || Math.abs(target - (curWidths[i] || 0)) <= 0.5) continue
+    const group = (api as any).getGroup?.(col.data.id)
+    if (!group?.api?.setSize) continue
+    try { group.api.setSize({ width: target }) } catch (e) { logger.warn('AppDock', 'resize 列宽设置失败:', col.data.id, e) }
+  }
+  viewportReflow = true
+  reconcile()
+  syncTitles()
+  ensureRails()
+  enforceStackFloors()
   refreshViewportReflowSignature()
   scheduleSashLabels()
+  // 罕见回退：分支列（一栏内拆多行）无法用组 API 设宽；实测列宽偏离目标超过 resize 阈值时，整树 fromJSON 重建（保持旧行为）
+  try {
+    const check = api.toJSON() as any
+    const checkRoot = check?.grid?.root ? unwrapToColumns(check.grid.root) : null
+    if (checkRoot && checkRoot.type === 'branch' && Array.isArray(checkRoot.data)) {
+      const actual = columnWidthsPx(checkRoot, curW)
+      const off = cols.some((c: any, i: number) => Math.abs((actual[i] || 0) - Number(c.size)) > 8)
+      if (off) {
+        data.grid.width = curW
+        data.grid.height = hostViewport().height
+        if (data.grid.root.type === 'leaf') data.grid.root = { type: 'branch', data: [data.grid.root] }
+        treeOp(() => api.fromJSON(data))
+        refreshViewportReflowSignature()
+        scheduleSashLabels()
+      }
+    }
+  } catch (e) { logger.warn('AppDock', 'resize 复核失败（保留增量结果）:', e) }
 }
 function onViewportResize(): void {
   const w = hostViewport().width
@@ -1523,6 +1565,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityProbe)
   window.removeEventListener('openaziya:dock-activate-node', onDockActivateRequest)
   window.removeEventListener('resize', onViewportResize)
+  backendStateDispose?.()
+  backendStateDispose = null
   if (viewportResizeTimer != null) { window.clearTimeout(viewportResizeTimer); viewportResizeTimer = null }
   if (layoutMeasureTimer != null) { window.clearTimeout(layoutMeasureTimer); layoutMeasureTimer = null }
   dockResizeObserver?.disconnect()
@@ -1542,6 +1586,7 @@ onBeforeUnmount(() => {
   panelCloseDispos = null
   apiRef.value = null
   dockReady.value = false
+  registerShellAppAutomationHost(null)
   delete (window as any).__appDockFlushLayout
   // 收起是**会话内视图开关**: 组件销毁即回落展开态（dockview 可见性随组件消亡, 标志位必须同步；否则重挂载后按钮图标与实际布局漂移）
   if (ui.appZonesCollapsed.left) ui.toggleAppZoneCollapsed('left')
@@ -1617,6 +1662,58 @@ function factoryResetLayout() {
   syncLayout()
   toastBus.showToast('success', '已恢复出厂布局（默认三栏）')
 }
+
+/* ── Agent 自动化宿主（shell_app_* 三条命令的落点，语义与拖拽同源） ─────────── */
+function appMoveBlock(nodeId: string, zone: 'left' | 'right' | 'main' | 'bottom') {
+  const api = apiRef.value
+  if (!api || !dockReady.value) throw new Error('应用工作区尚未就绪，稍后再试')
+  const z: Zone = zone === 'main' ? 'center' : zone
+  const part = participants.value.find((p) => p.id === nodeId)
+  if (!part) {
+    // 收在暂存区的块 = 未挂载面板：与「拖出胶囊落栏」同一条路（意图 + unstash）
+    if (!allNodes.value.some((p) => p.id === nodeId)) throw new Error(`找不到应用块：${nodeId}`)
+    pendingPlace.set(nodeId, z)
+    ui.unstashNode(nodeId)
+    persistNow()
+    return
+  }
+  const existing = api.panels.find((p) => p.id === panelId(nodeId))
+  if (existing) treeOp(() => api.removePanel(existing))
+  pendingPlace.set(nodeId, z)
+  mountParticipant(part)
+  persistNow()
+}
+function appResizeColumn(column: 'left' | 'right' | 'main', width: number) {
+  const api = apiRef.value
+  if (!api || !dockReady.value) throw new Error('应用工作区尚未就绪，稍后再试')
+  const json = api.toJSON() as any
+  let root = json?.grid?.root
+  if (!root || root.type !== 'branch' || !Array.isArray(root.data)) throw new Error('当前布局没有可调的列结构')
+  while (root.type === 'branch' && root.data.length === 1) root = root.data[0]
+  if (!root || root.type !== 'branch' || !Array.isArray(root.data) || root.data.length < 2) throw new Error('当前布局没有可调的列结构')
+  const target = column === 'main' ? 'mid' : column
+  const zoneByPanel = railZoneByPanel()
+  const sides = root.data.map((child: any) => columnSide(child, zoneByPanel))
+  const idx = sides.indexOf(target as 'left' | 'right' | 'mid')
+  if (idx < 0) throw new Error(`当前布局里没有${column === 'main' ? '中' : column}栏列`)
+  // 列宽一律写像素（fromJSON 按 px 解析，见 applyDefaultProportions 头注）；其余列按原比例分摊余宽
+  const W = Math.max(360, hostViewport().width)
+  const px = column === 'main' ? Math.max(240, Math.round(width)) : Math.max(120, Math.min(Math.round(width), W - 240))
+  let restTotal = 0
+  root.data.forEach((child: any, i: number) => { if (i !== idx) restTotal += Math.max(0, Number(child.size) || 0) })
+  const restW = Math.max(160, W - px)
+  root.data.forEach((child: any, i: number) => {
+    if (i === idx) { child.size = px; return }
+    const share = restTotal > 0 ? Math.max(0, Number(child.size) || 0) / restTotal : 1 / Math.max(1, root.data.length - 1)
+    child.size = Math.max(80, Math.round(restW * share))
+  })
+  treeOp(() => api.fromJSON(json))
+  persistNow()
+}
+function appResetLayout() {
+  if (!apiRef.value || !dockReady.value) throw new Error('应用工作区尚未就绪，稍后再试')
+  factoryResetLayout()
+}
 </script>
 
 <template>
@@ -1624,6 +1721,10 @@ function factoryResetLayout() {
     <!-- F-P0-01（2026-11-07 立横幅）→ 2026-11-09 用户裁定「撤掉横幅，只写日志」：断连落 offline / 恢复连上各往统一日志记一条（顶部「日志」窗可见），运行态不再常驻横幅；「空面板 ≠ 没有数据」的语义仍由 backend-offline.ts 那张文案表负责（冷启动列表等仍在用）。 -->
     <!-- PM 十次迭代 Part 3: 原右上角 toolbar（浅蓝「编辑中 · 布局可调」+ 重置按钮）已移除 ——
          它绝对定位压在 dockview 面板上遮挡编辑; 重置入口下沉到可拖动的暂存区浮窗内。 -->
+    <!-- 后端启动失败横幅：主进程判定重拉用尽后推送（backend:state）；与 2026-11-09「撤掉横幅，只写日志」裁定不同 —— 那时没有自动重拉，断连是常态；现在重拉 5 次都失败才出现，直到后端恢复才消失 -->
+    <div v-if="backendDownBanner" class="app-dock__backend-banner" role="alert">
+      <span class="app-dock__backend-banner__t">{{ backendDownBanner.reason }}{{ backendDetail ? ` —— ${backendDetail}` : '' }}</span>
+    </div>
     <div class="app-dock__grid">
       <DockviewVue
         v-if="dockMountable"
@@ -1672,6 +1773,27 @@ function factoryResetLayout() {
 }
 /* F-P0-01 断连横幅的样式一族已随 2026-11-09「撤掉横幅，只写日志」裁定整族撤除；
    断连/恢复的读数改走统一日志（见 checkBackend 附近那格头注）。 */
+/* 后端启动失败横幅（主进程 backend:state 驱动）：红底单行，压在 dockview 之上 */
+.app-dock__backend-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  padding: 6px 12px;
+  background: var(--an-danger-bg, rgba(255, 69, 58, 0.12));
+  color: var(--an-danger-fg, #b3261e);
+  font: 12px var(--font-family-body);
+  border-bottom: 1px solid color-mix(in srgb, var(--an-danger, #ff453a) 25%, transparent);
+}
+.app-dock__backend-banner__t {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .app-dock__grid {
   position: relative;
   flex: 1;

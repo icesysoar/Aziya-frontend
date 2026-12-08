@@ -408,6 +408,10 @@
 
         /** 未挂载/空白类失败的唯一入口：还有额度就自动重载，没了才显示面板 */
         function softRetry(reason) {
+          // fetch 型失败（后端没就绪）不烧 reload 预算：窗口可以先于后端出现在屏上（agent 经启动器
+          // 拉起时尤其如此），渲染层首探打空是时序问题不是故障 —— 持续等后端 binds 完再重载一次。
+          // 2026-12-08 实测：reload 只隔 300ms，2 次预算在 1s 内烧光，停进故障面板，正是 agent 端「白屏」。
+          if (/Failed to fetch|fetch failed|ECONNREFUSED|ERR_CONNECTION/i.test(String(reason || ''))) { waitForBackendThenReload(reason); return }
           var s = retryState()
           // 进入重试态：此后主模块再报启动阶段，不许把「正在自动重试」这句实话盖掉
           var root = document.getElementById('app-loading')
@@ -424,6 +428,28 @@
           showFatal(String(reason || '未知错误')
             + '\n\n（已自动重试 ' + s.n + ' 次仍失败。若此刻有 agent/编辑器正在改源码，多半是文件写了一半 ——'
             + ' 改完后点「重新加载」，或点「再试一次」重置重试额度。）')
+        }
+
+        /** 等后端 binds 完（≤40s，2s 一探）再重载；探的是配置里的绝对地址，file:// 下相对路径永远打不中 */
+        var BACKEND_WAITING = false
+        function waitForBackendThenReload(reason) {
+          if (BACKEND_WAITING) return
+          BACKEND_WAITING = true
+          var cfg = window.__ICESY_CONFIG__ || {}
+          var url = String(cfg.httpBase || '') + '/api/health'
+          var opts = { headers: { Authorization: 'Bearer ' + String(cfg.token || 'mock') }, cache: 'no-store' }
+          var tries = 0
+          var tick = function () {
+            var done = function (ok) {
+              if (ok) { reload(); return }
+              if (tries >= 20) { BACKEND_WAITING = false; showFatal(String(reason || '') + '\n\n（等待后端就绪超时。若刚杀过进程，稍等片刻点「重新加载」。）'); return }
+              var sub = document.querySelector('#app-loading .oa-splash-sub')
+              if (sub) sub.textContent = '后端尚未就绪，持续等待（' + (tries * 2) + 's）…'
+              setTimeout(tick, 2000)
+            }
+            try { fetch(url, opts).then(function (r) { done(r && r.ok) }).catch(function () { done(false) }) } catch (e) { done(false) }
+          }
+          tick()
         }
 
         function btn(label, hint, handler, primary) {

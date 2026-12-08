@@ -58,6 +58,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true) })
             v-model="confirmState.value"
             class="an-modal-input"
             type="text"
+            :placeholder="confirmState.placeholder"
             data-testid="app-confirm-input"
             @keydown.enter.prevent="accept()"
           >

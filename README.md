@@ -154,6 +154,14 @@ npm run deploy -- --pkg="<pkg>" --workflow="<flow.json>" --exe-dir="<custom-inst
 
 Run without `--apply` first for a dry-run. `--apply` writes files; `--force` permits overwriting an existing target. After deployment: restart the app or click the rescan button in the node-package panel, confirm `packagesMode=external`, verify the new types appear in `shell_node_catalog`, and only then open workflows that reference them. A package that fails to load makes its node types invisible — the workflow data itself is preserved.
 
+To **share a package with other users**, build a `.azpkg` distribution file (ZIP container, package contents at the archive root):
+
+```bash
+npm run pack:package -- <path-to-package>          # → <id>-<version>.azpkg (contract gate enforced)
+```
+
+Recipients install it inside the app: node-package panel → 「导入 .azpkg」→ pick the file (the backend extracts, runs the same R1–R7 contract gate, drops the package into the packages root and materializes its preset workflows). Fallback without the desktop shell: unzip the `.azpkg` and put the extracted root-level files into `<install-dir>\node-packages\<id>\`, then restart or rescan.
+
 ## Automation
 
 The installed app exposes a `GET /api/health` endpoint intended for local Agent integration. It reports an `automation` field with the MCP endpoint and a local token; treat that token as sensitive and keep the endpoint bound to the local machine.

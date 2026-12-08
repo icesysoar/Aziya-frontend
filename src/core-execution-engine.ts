@@ -423,9 +423,9 @@ export async function executeGraph(nodes, edges, opts = {}) {
         globals,
         getVar: (k) => globals[k],
         setVar: (k, v) => { globals[k] = v; return v; },
-        // H1: 日志携带 nodeId/type, 供节点级过滤与跳转
-        log: (m) => { _log(`  ${m}`); opts.onNodeLog?.({ nodeId, type: nodeType, level: 'info', message: m }); },
-        warn: (m) => { _log(`  [WARN] ${m}`); opts.onNodeLog?.({ nodeId, type: nodeType, level: 'warn', message: m }); },
+        // H1: 日志携带 nodeId/type, 供节点级过滤与跳转；2026-12-04 统一标准再带 page（工作流），日志面板按图筛
+        log: (m) => { _log(`  ${m}`); opts.onNodeLog?.({ nodeId, type: nodeType, level: 'info', page: opts.page, message: m }); },
+        warn: (m) => { _log(`  [WARN] ${m}`); opts.onNodeLog?.({ nodeId, type: nodeType, level: 'warn', page: opts.page, message: m }); },
         // platform-08-2: 后端基址透传 —— 此前 ctx 从未携带 backendUrl，节点内
         // `(ctx&&ctx.backendUrl)||getHttpBase()` 恒回落 8787；非默认后端（Electron 独立后端 /
         // MOCK_PORT 临时探针实例）被静默忽略，排查时会把请求打到错误的后端。
@@ -607,7 +607,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
       // K2: 错误定位到具体输入端口
       const port = err && err.port ? err.port : (Object.keys(inputs)[0] || 'unknown');
       _log(`[Engine] ❌ ${nodeType} (${nodeId}) 执行失败 @${port}: ${msg}`);
-      opts.onNodeLog?.({ nodeId, type: nodeType, level: 'error', message: `执行失败: ${msg}` });
+      opts.onNodeLog?.({ nodeId, type: nodeType, level: 'error', page: opts.page, message: `执行失败: ${msg}` });
       // nodes-10 V5: 不可用拦截的错误携带 reason (结构化 { error, reason, nodeId })
       errors.push({ nodeId, nodeType, error: msg, port, reason: err && err.reason ? err.reason : undefined, errorKind: emeta.errorKind, ...(emeta.errorCode ? { errorCode: emeta.errorCode } : {}) });
       results.set(nodeId, {});

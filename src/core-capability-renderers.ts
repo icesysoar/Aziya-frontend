@@ -11,8 +11,10 @@
  * ============================================================================
  */
 import type { Component } from 'vue'
-// 未知 blockType 的 JSON 兜底渲染器 (白条占位根治)
-import CapabilityJsonFallback from './ui-CapabilityJsonFallback.vue'
+// 后端（npm run mock）也会加载本文件，静态 import .vue 会炸 ERR_UNKNOWN_FILE_EXTENSION —— 真组件由前端入口经 setCapabilityJsonFallback 注册
+let _jsonFallback: Component | null = null
+export function setCapabilityJsonFallback(comp: Component): void { _jsonFallback = comp }
+const JsonFallbackShell = (props: { block?: unknown }) => null
 /** 能力包 usage.block → 使用状态渲染器组件 (动态注册表) */
 const _renderers = new Map<string, Component>()
 
@@ -31,7 +33,7 @@ export function unregisterUsageRenderer(blockType: string): boolean {
 /** 取指定区块类型的使用状态渲染器 (未注册 → JSON fallback 兜底, 恒非 null) */
 export function usageRendererFor(blockType: string | null | undefined): Component {
   if (blockType && _renderers.has(blockType)) return _renderers.get(blockType)!
-  return CapabilityJsonFallback
+  return _jsonFallback || JsonFallbackShell
 }
 
 /** 列出全部已注册的渲染器键 (供调试/治理) */

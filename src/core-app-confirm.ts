@@ -17,17 +17,20 @@ export type ConfirmSpec = {
   cta?: string
   /** 参照物那一档 `button.mod-destructive.mod-cta`：删除类动作把主按钮换成错误色 */
   destructive?: boolean
+  /** 输入档专用（2026-12-06 壳补 #6 给包开放）：占位提示与预填默认值 */
+  placeholder?: string
+  defaultValue?: string
 }
 
 export type ConfirmState = {
   open: boolean
   /** 'prompt' 那一档多画一行输入框，主按钮交回文字而不是真假（参照物 `inputPrompt`） */
   kind: 'confirm' | 'prompt'
-  title: string; body: string; cta: string; destructive: boolean; value: string
+  title: string; body: string; cta: string; destructive: boolean; value: string; placeholder: string
 }
 
 export const confirmState = reactive<ConfirmState>({
-  open: false, kind: 'confirm', title: '', body: '', cta: '确定', destructive: false, value: '',
+  open: false, kind: 'confirm', title: '', body: '', cta: '确定', destructive: false, value: '', placeholder: '',
 })
 
 type Settler = (v: boolean | string | null) => void
@@ -51,7 +54,8 @@ function show(spec: ConfirmSpec, kind: 'confirm' | 'prompt'): void {
   confirmState.body = spec.body
   confirmState.cta = spec.cta || (kind === 'prompt' ? '好' : '确定')
   confirmState.destructive = !!spec.destructive
-  confirmState.value = ''
+  confirmState.value = kind === 'prompt' ? String(spec.defaultValue ?? '') : ''
+  confirmState.placeholder = spec.placeholder || ''
 }
 
 /**

@@ -25,7 +25,12 @@
          常驻面板一起退役 —— 新形态 = 一台标准的日志查看器：一条工具条（搜索 · 类型 · 级别 ·
          统计 · 清空）+ 全高列表。 -->
     <div class="log-panel__toolbar">
-      <SearchBox v-model="filterQuery" class="log-panel__search" placeholder="搜索消息 / 类型 / 节点 ID" />
+      <SearchBox v-model="filterQuery" class="log-panel__search" placeholder="搜索消息 / 工作流 / 类型 / 节点 ID" />
+      <FilterSelect
+        v-model="filterPage"
+        class="log-panel__filter log-panel__filter--page"
+        :options="[{ value: '', label: '全部工作流' }, ...pageOptions.map((p) => ({ value: p, label: p }))]"
+      />
       <FilterSelect
         v-model="filterType"
         class="log-panel__filter"
@@ -61,8 +66,11 @@
         <span class="log-panel__dot" aria-hidden="true"></span>
         <span class="log-panel__time">{{ formatTime(log.ts) }}</span>
         <span class="log-panel__type">{{ log.type || '—' }}</span>
+        <!-- 工作流（2026-12-04 统一标准）：日志属于哪一张图；没带页戳的显示 '—'，不伪造归属 -->
+        <span class="log-panel__page" :title="'工作流 ' + (log.page || '（未标注）')">{{ log.page || '—' }}</span>
         <span v-if="log.nodeId" class="log-panel__node" :title="'节点 ' + log.nodeId">{{ log.nodeId }}</span>
-        <span class="log-panel__msg">{{ log.message }}</span>
+        <!-- 空内容兜底：来源没带 message（各包字段名不齐的历史数据）也要说得出口，不留一条看不见字的空行 -->
+        <span class="log-panel__msg">{{ log.message || '（这条日志没有内容：来源没带消息字段）' }}</span>
         <!-- 同文案 3 秒内合并（用户 2026-11-15）：一行说清「同一件事发生了 N 次」 -->
         <span v-if="(log.count || 1) > 1" class="log-panel__count" :title="`同一条消息在 3 秒内出现了 ${log.count} 次（合并显示）`">×{{ log.count }}</span>
         <span class="log-panel__dur" v-if="log.nodeId && timingOf(log.nodeId) != null">{{ timingOf(log.nodeId) }}ms</span>
@@ -130,6 +138,11 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { controlOf } from './core-registry.ts'
 // 运行端口页签 = 运行记录里落盘的那份 outputs（采集在 run-records，本窗只读、不另写日志）
 import { loadRunRecords, outputsText, RUN_RECORDS_STORAGE_KEY, type RunRecord, type RunNodeRecord } from '../node-packages/task/core/task-run-records.ts'
+// 后端文件日志（ui-*.log 尾部）回放进屏：后端直写的预检/技能扫描不经跨窗广播，不读文件就看不见
+import { ingestExternalLogs } from './core-execution-status.ts'
+// 文件历史走统一 REST 口（带 token）；buildConnectionConfig 真身在 core-connection-config
+import { restFetch } from '../node-packages/net/core/net-rest.ts'
+import { buildConnectionConfig } from './core-connection-config.ts'
 const FilterSelect = controlOf('select')
 const SearchBox = controlOf('search')
 
@@ -138,6 +151,8 @@ interface ExecLog {
   ts: number
   nodeId: string | null
   type: string | null
+  /** 工作流（页键）：2026-12-04 统一标准新增 —— 日志必须标明属于哪一张图 */
+  page?: string | null
   level: string
   message: string
   /** 同文案 3 秒内合并的次数（2026-11-15）；缺省/1 = 只发生过一次 */
@@ -170,10 +185,18 @@ const LEVEL_OPTIONS = [
 const filterQuery = ref('')
 const filterType = ref('')
 const filterLevel = ref('')
+const filterPage = ref('')
 
 const typeOptions = computed(() => {
   const set = new Set<string>()
   for (const l of props.logs) if (l.type) set.add(l.type)
+  return [...set]
+})
+
+/** 工作流清单（全量口径）：有 page 的才进下拉，'—' 那种没带页戳的不给选项 */
+const pageOptions = computed(() => {
+  const set = new Set<string>()
+  for (const l of props.logs) if (l.page) set.add(l.page)
   return [...set]
 })
 
@@ -187,19 +210,21 @@ const counts = computed(() => {
   return c
 })
 
-/** 搜索是全文的：节点 ID / 类型 / 消息 三处任一命中即留。
+/** 搜索是全文的：工作流 / 节点 ID / 类型 / 消息 四处任一命中即留。
  *  旧那版只搜 nodeId（占位符也写着「节点 ID」）—— 那一维在整壳日志里几乎没有可读值，
  *  因为「提示」与 Logger 那两类条目根本没有 nodeId，搜什么都搜不到。 */
 const filteredLogs = computed(() => {
   const q = filterQuery.value.trim().toLowerCase()
   return props.logs.filter((l) => {
     if (q && !(
+      (l.page || '').toLowerCase().includes(q) ||
       (l.nodeId || '').toLowerCase().includes(q) ||
       (l.type || '').toLowerCase().includes(q) ||
       (l.message || '').toLowerCase().includes(q)
     )) return false
     if (filterType.value && l.type !== filterType.value) return false
     if (filterLevel.value && l.level !== filterLevel.value) return false
+    if (filterPage.value && (l.page || '') !== filterPage.value) return false
     return true
   })
 })
@@ -312,6 +337,50 @@ function formatTime(ts: number): string {
   const p = (n: number) => String(n).padStart(2, '0')
   return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
 }
+
+/* ── 文件历史接入（2026-12-04 统一标准）：后端直写的日志（预检/技能扫描，带真实 page）只落 ui-*.log 不经跨窗广播，窗口按天拉尾部回放进屏并按指纹去重（同毫秒同字段的重复行与「合并行」的首次行不再出现） */
+const LEVEL_ALIAS: Record<string, string> = { warning: 'warn', notice: 'warn', err: 'error', fail: 'error', failed: 'error', ok: 'success' }
+function normLevel(l: unknown): string {
+  const s = String(l ?? 'info').toLowerCase()
+  return LEVEL_ALIAS[s] || s
+}
+function rowFp(l: { ts?: unknown; level?: unknown; type?: unknown; nodeId?: unknown; page?: unknown; message?: unknown }): string {
+  return [l.ts, normLevel(l.level), l.type ?? '', l.nodeId ?? '', l.page ?? '', l.message ?? ''].join('|')
+}
+function historyDayOf(now: number): string {
+  const d = new Date(now)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+let _histBusy = false
+async function loadFileHistory(): Promise<void> {
+  if (_histBusy) return
+  _histBusy = true
+  try {
+    const data = await restFetch(buildConnectionConfig(), `/api/logs/ui?date=${historyDayOf(Date.now())}&tail=300`, { method: 'GET', timeout: 4000 }) as { rows?: Record<string, unknown>[] } | null
+    const rows = Array.isArray(data?.rows) ? data!.rows! : []
+    if (!rows.length) return
+    const seen = new Set(props.logs.map(rowFp))
+    const mergedHeads = props.logs.filter((l) => (l.count || 1) > 1)
+    const fresh = rows.filter((r) => {
+      if (seen.has(rowFp(r))) return false
+      // 合并对：文件里同一条消息的「首次行」（count=1、早于合并行）在内存里只剩合并行 ⇒ 跳
+      const ts = typeof r.ts === 'number' ? r.ts : (typeof r.ts === 'string' ? new Date(r.ts).getTime() : 0)
+      for (const m of mergedHeads) {
+        if (m.message === r.message && (m.page || null) === (r.page ?? null) && normLevel(m.level) === normLevel(r.level) && ts <= m.ts) return false
+      }
+      return true
+    })
+    if (fresh.length) ingestExternalLogs(fresh)
+  } catch { /* 后端不可达：只显示内存那份，不报错 */ }
+  finally { _histBusy = false }
+}
+let _histTimer: ReturnType<typeof setInterval> | null = null
+onMounted(() => {
+  void loadFileHistory()
+  _histTimer = setInterval(() => { if (tab.value === 'events') void loadFileHistory() }, 15000)
+})
+onUnmounted(() => { if (_histTimer) { clearInterval(_histTimer); _histTimer = null } })
 </script>
 
 <style scoped>
@@ -346,6 +415,9 @@ function formatTime(ts: number): string {
   --an-widget-h: 28px;
   flex: 0 1 128px;
   min-width: 96px;
+}
+.log-panel__filter--page {
+  flex: 0 1 150px;
 }
 
 /* 统计位：总条数 + 有存在的告警档胶囊 */
@@ -464,6 +536,21 @@ function formatTime(ts: number): string {
   font: var(--an-font-micro);
   color: var(--an-type-data, #4a8ac9);
   background: var(--an-type-data-tint, rgba(74, 138, 201, 0.12));
+}
+/* 工作流 chip：与节点 chip 同形不同色（param 绿），一眼分清「哪张图」和「哪颗节点」 */
+.log-panel__page {
+  flex: 0 0 auto;
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 var(--an-space-15, .375rem);
+  height: 16px;
+  line-height: 16px;
+  border-radius: 4px;
+  font: var(--an-font-micro);
+  color: var(--an-type-param, #34c759);
+  background: var(--an-type-param-tint, rgba(52, 199, 89, 0.12));
 }
 .log-panel__msg {
   flex: 1 1 auto;

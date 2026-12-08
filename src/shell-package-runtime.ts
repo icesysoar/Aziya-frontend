@@ -4,6 +4,17 @@ import { registerUsageRenderer } from './core-capability-renderers.ts'
 import type { ContainerSubgraph } from './node-subgraph-container.ts'
 // 临时控件（第三方版本）：官方控件目录不够用时，包自行登记临时样式，仅供暂时使用；攒够后官方审核升级进 UI_TYPES（机制与升级通道见 node-widget-temp.ts / 契约 §8.4）
 import { registerTempWidget, unregisterTempWidgetsByPkg } from './node-widget-temp.ts'
+// 统一日志写入口：ctx.logCenter.append 落到 addExecutionLog（页面字段由执行状态层权威补戳）
+import { addExecutionLog } from './core-execution-status.ts'
+// 跨板总线（2026-12-06 壳补 #2）：替代各包自带的 window.__KB_SHARED__，按工作流页分桶、壳负责销毁
+import { createPackageShared, setSharedPageKeyProvider } from './core-package-shared.ts'
+// 统一弹层（2026-12-06 壳补 #6）：复用壳已有的确认/输入弹窗，包不再各写一套或用 window.prompt
+import { askConfirm, askPrompt } from './core-app-confirm.ts'
+// 带鉴权的后端 REST（2026-12-06 壳补 #1/#4：ctx.invoke / ctx.storage 的传输层）
+import { restFetch } from '../node-packages/net/core/net-rest.ts'
+import { buildConnectionConfig } from './core-connection-config.ts'
+// 官方控件开放（契约 §8.4 宿主侧落点）：包板经 ctx.controls 取壳注册表的统一样式控件，禁自绘裸原生 select/input（2026-12-08 用户令）
+import { controlOf } from './core-registry.ts'
 import { checkShellPackageManifest, type ShellPackageManifest } from './shell-package-manifest.ts'
 import { panelFieldsOfWidgets } from './ui-panel-field.ts'
 export type { ShellPackageManifest } from './shell-package-manifest.ts'
@@ -37,13 +48,101 @@ export interface ShellPackageContext {
   log: Pick<Console, 'info' | 'warn' | 'error'>
   assetUrl: (relativePath: string) => string
   registerNode: (definition: ShellNodeDefinition) => void
+  /* 官方控件工厂（契约 §8.4）：板内参数控件从这里取（select/number/text/textarea/search），本体是壳注册表（core-registry）的同一批组件 —— class/style/title 经 attrs 落到控件根，值走 modelValue 链 */
+  controls: ShellPackageControls
   /* 临时控件登记（第三方版本，2026-11-29 用户令）：官方控件目录（11 型）不够用时；包自带控件临时注册 —— word 必须带本包前缀 `<manifest.id>.<名字>`（防撞名）；包卸载自动注销。widget 声明里 `type: '<word>'` 即用。仅供暂时使用：攒够后由壳方审核，值得的并入官方 UI_TYPES（下一版叠加）；组件契约：props 收 modelValue，emit update:modelValue（与官方控件同一条值链） */
   registerWidget: (word: string, component: Component, meta?: { title?: string }) => () => void
+  /* 统一日志写入口（2026-12-04 SHELL_FIX 建议三 3.2.3）：包经 register(ctx) 拿到的受控通道，摆脱对 window.electron 的直依赖；壳在工作流字段上做权威补戳 —— 条目没带 page 就按当前页注入 */
+  logCenter: { append: (entry: { ts?: number | string; nodeId?: string | null; type?: string | null; level?: string; page?: string | null; message: string; count?: number }) => unknown }
+  /* 板→本包 server.mjs 的进程内调用口（2026-12-06 壳补 #1，最重要）：server.mjs 导出 invoke(route, body, context)，壳经后端路由转交，不经 TCP；manifest 必须声明 server.mjs。取代七个 127.0.0.1:821x 环回监听 */
+  invoke: (route: string, body?: unknown) => Promise<unknown>
+  /* 板级持久化（2026-12-06 壳补 #4）：物理落点 `<隐私根>/package-data/<id>/`（R4 删包即净），取代 localStorage */
+  storage: { get: (key: string) => Promise<unknown>; set: (key: string, value: unknown) => Promise<void> }
+  /* 跨板总线（2026-12-06 壳补 #2）：按工作流页分作用域，换页即销毁；on 返回退订函数 */
+  shared: { get: (key: string) => unknown; set: (key: string, value: unknown) => void; on: (key: string, fn: (value: unknown, key: string) => void) => () => void }
+  /* 系统目录选择（2026-12-06 壳补 #3）：取消返回 null（与 Electron 语义一致）；无桌面壳（纯浏览器）恒 null */
+  pickDirectory: (opts?: { title?: string }) => Promise<string | null>
+  /* 统一皮肤弹层（2026-12-06 壳补 #6）：confirm 回 boolean，prompt 回文字（取消 null）——替代 window.prompt/confirm */
+  dialog: {
+    confirm: (opts: { title: string; message?: string; confirmText?: string }) => Promise<boolean>
+    prompt: (opts: { title: string; message?: string; placeholder?: string; default?: string }) => Promise<string | null>
+  }
 }
 
 export interface ShellPackageModule {
   manifest?: ShellPackageManifest
   register?: (context: ShellPackageContext) => void | Promise<void>
+}
+
+/** ctx.controls 的形状：包只给值与回调，控件本体/样式归壳注册表（禁包自绘裸原生控件） */
+export interface ShellPackageControls {
+  select(opts: { value?: unknown; options: Array<string | { value: unknown; label?: string; hint?: string }>; disabled?: boolean; placeholder?: string; onChange: (v: unknown) => void; class?: string; style?: string; title?: string }): VNodeChild
+  number(opts: { value?: unknown; min?: number; max?: number; step?: number; disabled?: boolean; onChange: (v: unknown) => void; class?: string; style?: string; title?: string }): VNodeChild
+  text(opts: { value?: unknown; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; class?: string; style?: string; title?: string }): VNodeChild
+  textarea(opts: { value?: unknown; rows?: number; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; class?: string; style?: string; title?: string }): VNodeChild
+  search(opts: { value?: unknown; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; onSearch?: () => void; class?: string; style?: string; title?: string }): VNodeChild
+}
+
+function controlAttrs(o: { class?: string; style?: string; title?: string }): Record<string, unknown> {
+  const attrs: Record<string, unknown> = {}
+  if (o.class) attrs.class = o.class
+  if (o.style) attrs.style = o.style
+  if (o.title) attrs.title = o.title
+  return attrs
+}
+
+const shellControls: ShellPackageControls = {
+  select(opts) {
+    return h(controlOf('select'), {
+      modelValue: opts.value == null ? '' : opts.value,
+      options: opts.options || [],
+      disabled: !!opts.disabled,
+      placeholder: opts.placeholder || '请选择',
+      ...controlAttrs(opts),
+      'onUpdate:modelValue': (v: unknown) => opts.onChange(v),
+    }) as VNodeChild
+  },
+  number(opts) {
+    return h(controlOf('number'), {
+      modelValue: opts.value == null ? '' : opts.value,
+      min: opts.min,
+      max: opts.max,
+      step: opts.step == null ? 1 : opts.step,
+      disabled: !!opts.disabled,
+      ...controlAttrs(opts),
+      'onUpdate:modelValue': (v: unknown) => opts.onChange(v),
+    }) as VNodeChild
+  },
+  text(opts) {
+    return h(controlOf('text'), {
+      modelValue: opts.value == null ? '' : String(opts.value),
+      placeholder: opts.placeholder || '',
+      disabled: !!opts.disabled,
+      ...controlAttrs(opts),
+      'onUpdate:modelValue': (v: string) => opts.onInput(v),
+    }) as VNodeChild
+  },
+  textarea(opts) {
+    return h(controlOf('textarea'), {
+      modelValue: opts.value == null ? '' : String(opts.value),
+      rows: opts.rows == null ? 3 : opts.rows,
+      placeholder: opts.placeholder || '',
+      disabled: !!opts.disabled,
+      ...controlAttrs(opts),
+      'onUpdate:modelValue': (v: string) => opts.onInput(v),
+    }) as VNodeChild
+  },
+  search(opts) {
+    return h(controlOf('search'), {
+      modelValue: opts.value == null ? '' : String(opts.value),
+      placeholder: opts.placeholder || '搜索…',
+      disabled: !!opts.disabled,
+      ...controlAttrs(opts),
+      // onSearch 走 keydown 冒泡：AnSearch 根是 div，回车从内层 input 冒上来（与原板 Enter 搜索同语义）
+      onKeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && opts.onSearch) { e.preventDefault(); opts.onSearch() } },
+      'onUpdate:modelValue': (v: string) => opts.onInput(v),
+    }) as VNodeChild
+  },
 }
 
 const disposers = new Map<string, { cleanup: Array<() => void>; types: string[] }>()
@@ -83,13 +182,14 @@ function nodeCapability(definition: ShellNodeDefinition, manifest: ShellPackageM
     capability.__shellBoard = defineComponent({
       name: `ShellPackageBoard-${manifest.id}-${definition.type}`,
       /* 2026-11-30 修：NodeContent 是 Board 的唯一挂载点，它传的是 `block`（buildNodeBlock 载荷：{ nodeId, blockType, nodeType, title, widgetValues }）；旧声明只收 value/node/outputs/widgetValues，未声明 block 会落进 attrs，包内 renderBoard 拿到的 props 里一个字段都没有 —— 表现为「所有面板恒定空/尚未运行」。此处按壳实际传参声明 block，并把 block.widgetValues 抬到顺位第一 */
-      props: ['block', 'value', 'node', 'outputs', 'widgetValues'],
+      props: ['block', 'value', 'node', 'outputs', 'widgetValues', 'isRunning', 'onNodeEvent', 'onStop'],
       setup(props) {
         return () => {
           const p = props as unknown as Record<string, unknown>
           const block = (p.block || null) as { widgetValues?: Record<string, unknown> } | null
           const own = (p.widgetValues || {}) as Record<string, unknown>
           const merged = { ...((block && block.widgetValues) || {}), ...own }
+          // isRunning/onNodeEvent/onStop 随 props 展开（2026-12-04 SHELL_FIX 建议五：包板拿得到运行态/停止/事件通道，摆脱 window.electron 直依赖）
           return renderBoard({ ...p, block, widgetValues: merged })
         }
       },
@@ -104,7 +204,7 @@ function assetUrl(slug: string, relativePath: string): string {
   const encoded = segments.map(encodeURIComponent).join('/')
   const config = (globalThis as unknown as { __ICESY_CONFIG__?: { packagesUrlBase?: string; httpBase?: string } }).__ICESY_CONFIG__ || {}
   if (config.packagesUrlBase) return config.packagesUrlBase.replace(/\/+$/, '') + `/${encodeURIComponent(slug)}/${encoded}`
-  if (config.httpBase) return config.httpBase.replace(/\/+$/, '') + `/api/node-packages/file?slug=${encodeURIComponent(slug)}&name=${encoded}`
+  if (config.httpBase) return config.httpBase.replace(/\/+$/, '') + `/api/node-packages/file/${encodeURIComponent(slug)}/${encoded}`
   throw new Error('当前运行环境没有外置包资源地址')
 }
 
@@ -123,6 +223,7 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
     defineComponent,
     manifest: manifest!,
     log: console,
+    controls: shellControls,
     assetUrl: (relativePath) => assetUrl(slug, relativePath),
     registerNode(definition) {
       if (!definition || typeof definition.type !== 'string' || !definition.type) throw new Error('registerNode 缺少 type')
@@ -149,6 +250,36 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       const dispose = registerTempWidget(word, manifest!.id, component, meta)
       localDisposers.push(dispose)
       return dispose
+    },
+    logCenter: {
+      append(entry) { return addExecutionLog(entry) },
+    },
+    invoke(route, body) {
+      // 板→本包 server.mjs：经后端路由进程内转交（POST /api/node-packages/<id>/invoke），不经 TCP（2026-12-06 壳补 #1）
+      return restFetch(buildConnectionConfig(), `/api/node-packages/${encodeURIComponent(slug)}/invoke`, {
+        method: 'POST',
+        timeout: 30000,
+        body: { route: String(route || ''), body: body ?? null },
+      }) as Promise<unknown>
+    },
+    storage: {
+      async get(key) {
+        const data = await restFetch(buildConnectionConfig(), `/api/node-packages/${encodeURIComponent(slug)}/storage?key=${encodeURIComponent(String(key || ''))}`, { method: 'GET', timeout: 8000 }) as { value?: unknown } | null
+        return (data && 'value' in data) ? data.value : null
+      },
+      async set(key, value) {
+        await restFetch(buildConnectionConfig(), `/api/node-packages/${encodeURIComponent(slug)}/storage`, { method: 'POST', timeout: 8000, body: { key: String(key || ''), value: value ?? null } })
+      },
+    },
+    shared: createPackageShared(),
+    async pickDirectory(opts) {
+      const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { pickDirectory?: (p?: { title?: string }) => Promise<string | null> } }).electron : undefined
+      if (!electron?.pickDirectory) return null // 纯浏览器环境没有系统框：取消语义恒 null
+      try { return (await electron.pickDirectory({ title: opts?.title })) ?? null } catch { return null }
+    },
+    dialog: {
+      confirm(opts) { return askConfirm({ title: opts.title, body: opts.message || '', cta: opts.confirmText }) },
+      prompt(opts) { return askPrompt({ title: opts.title, body: opts.message || '', placeholder: opts.placeholder, defaultValue: opts.default }) },
     },
   }
 

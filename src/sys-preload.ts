@@ -59,6 +59,13 @@ contextBridge.exposeInMainWorld('electron', {
   onMaximizeChange: (cb: (v: boolean) => void) => {
     ipcRenderer.on('win:maximize-changed', (_e, v) => cb && cb(v))
   },
+  // 后端启动失败横幅：主进程判定重拉用尽后推 backend:state；返回取消订阅（渲染层随组件挂载/卸载）
+  onBackendState: (cb: (payload: { state: 'up' | 'down'; reason?: string }) => void) => {
+    const handler = (_e: unknown, payload: unknown) => cb && cb(payload as { state: 'up' | 'down'; reason?: string })
+    ipcRenderer.on('backend:state', handler as never)
+    return () => { ipcRenderer.removeListener('backend:state', handler as never) }
+  },
+
   windowIsMaximized: () => ipcRenderer.invoke('win:is-maximized'),
   // 软件更新 (git 主线比对 + ff-only 快进; 主进程 updater.ts 实现)
   updaterCheck: () => ipcRenderer.invoke('updater:check'),
@@ -81,14 +88,15 @@ contextBridge.exposeInMainWorld('electron', {
   // 原生目录选择（工作区「＋添加工作区」/ 仓库那一屏的「浏览」「打开本地仓库」）→ 绝对路径 | null
   // 标题可由调用方给；父窗由主进程按发消息那颗窗定（从独立仓库窗里点时框要挂在那扇窗上）
   pickDirectory: (p?: { title?: string }) => ipcRenderer.invoke('dialog:pick-directory', p || {}),
+  // 原生单文件选择（节点包面板「导入 .azpkg」用）→ 绝对路径 | null；filters 由调用方给
+  pickFile: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }> }) => ipcRenderer.invoke('dialog:pick-file', p || {}),
   // 设置那一屏的独立窗口。开 = show（主进程已预热/没有则现装配），关 = hide 不销毁
   openSettingsWindow: () => ipcRenderer.invoke('settings:open-window'),
   closeSettingsWindow: () => ipcRenderer.invoke('settings:close-window'),
   // 「管理仓库」= 参照物那扇 vault 启动器：独立系统窗，不是主窗里的一层浮窗（同一套装配做法）
   openVaultsWindow: () => ipcRenderer.invoke('vaults:open-window'),
   closeVaultsWindow: () => ipcRenderer.invoke('vaults:close-window'),
-  // 「日志」中心：本窗写入 → 主进程存档并广播给其他窗（来源被排除，不重复）；
-  // dump 拉存量（开窗/启动时回放一次），onUpdate 订阅增量。渲染层入口见 execution-status.ts。
+  // 「日志」中心：本窗写入 → 主进程存档并广播（2026-12-04 起含发送窗回显，条目带 __echo/_uid 由渲染层去重）；dump 拉存量（开窗/启动时回放一次），onUpdate 订阅增量。渲染层入口见 execution-status.ts。
   logCenter: {
     append: (entry: unknown) => ipcRenderer.send('log-center:append', entry),
     dump: () => ipcRenderer.invoke('log-center:dump'),

@@ -875,6 +875,13 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         edges.value = edges.value.filter((edge) => edge.source !== nodeId && edge.target !== nodeId) as never[];
                         pushHistory();
                     },
+                    // 禁用 = data.bypass=true（引擎短路进边到出边，数据与边都不删）；必须重造数组保 vue-flow 响应
+                    setNodeEnabled: ({ nodeId, enabled }) => {
+                        const node = nodes.value.find((item) => item.id === nodeId);
+                        if (!node) throw new Error(`找不到节点：${nodeId}`);
+                        nodes.value = nodes.value.map((item) => item.id === nodeId ? { ...item, data: { ...(item.data || {}), bypass: !enabled } } : item) as never[];
+                        pushHistory();
+                    },
                     connect: ({ source, target, sourceHandle, targetHandle }) => {
                         const sourceNode = nodes.value.find((item) => item.id === source);
                         const targetNode = nodes.value.find((item) => item.id === target);

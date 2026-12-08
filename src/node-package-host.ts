@@ -56,7 +56,8 @@ async function fetchManifest(apiBase: string, token: string): Promise<{
 function packageModuleUrl(apiBase: string, slug: string): string {
   const base = String((globalThis as unknown as { __ICESY_CONFIG__?: { packagesUrlBase?: string } }).__ICESY_CONFIG__?.packagesUrlBase || '')
   if (base) return base.replace(/\/+$/, '') + '/' + encodeURIComponent(slug) + '/index.mjs?t=' + Date.now()
-  return apiBase.replace(/\/+$/, '') + `/api/node-packages/file?slug=${encodeURIComponent(slug)}&name=index.mjs&t=${Date.now()}`
+  // 路径形：包内相对 import 要贴着模块 URL 解析，查询串形状会让 `./lib/x.js` 解析到 /api/node-packages/… 404
+  return apiBase.replace(/\/+$/, '') + `/api/node-packages/file/${encodeURIComponent(slug)}/index.mjs?t=${Date.now()}`
 }
 
 export async function loadExternalPackages(opts: { apiBase: string; token: string; only?: string[] }): Promise<ExternalLoadReport> {
