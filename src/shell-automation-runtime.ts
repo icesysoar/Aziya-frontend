@@ -25,6 +25,7 @@ export interface ShellCanvasAutomationHost {
   addNode: (input: { type: string; x?: number; y?: number; widgets?: Record<string, unknown> }) => string
   updateNode: (input: { nodeId: string; widgets?: Record<string, unknown>; position?: { x: number; y: number } }) => void
   removeNode: (nodeId: string) => void
+  setNodeEnabled: (input: { nodeId: string; enabled: boolean }) => void
   connect: (input: { source: string; target: string; sourceHandle?: string; targetHandle?: string }) => string
   disconnect: (edgeId: string) => void
   run: (input: { targetIds?: string[] }) => unknown
@@ -39,8 +40,16 @@ export interface ShellWorkflowAutomationHost {
   current: () => string
 }
 
+/** 应用态（dockview 工作区）宿主：挪块 / 调列宽 / 恢复默认布局 */
+export interface ShellAppAutomationHost {
+  moveBlock: (input: { nodeId: string; zone: 'left' | 'right' | 'main' | 'bottom' }) => void
+  resizeColumn: (input: { column: 'left' | 'right' | 'main'; width: number }) => void
+  resetLayout: () => void
+}
+
 let canvasHost: ShellCanvasAutomationHost | null = null
 let workflowHost: ShellWorkflowAutomationHost | null = null
+let appHost: ShellAppAutomationHost | null = null
 let revision = 0
 
 export function registerShellCanvasAutomationHost(host: ShellCanvasAutomationHost | null): void {
@@ -51,6 +60,10 @@ export function registerShellCanvasAutomationHost(host: ShellCanvasAutomationHos
 
 export function registerShellWorkflowAutomationHost(host: ShellWorkflowAutomationHost | null): void {
   workflowHost = host
+}
+
+export function registerShellAppAutomationHost(host: ShellAppAutomationHost | null): void {
+  appHost = host
 }
 
 function toPlain(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
@@ -81,6 +94,11 @@ function needCanvas(): ShellCanvasAutomationHost {
 function needWorkflow(): ShellWorkflowAutomationHost {
   if (!workflowHost) throw new Error('工作流自动化宿主未挂载：请先打开 Aziya 主窗口')
   return workflowHost
+}
+
+function needApp(): ShellAppAutomationHost {
+  if (!appHost) throw new Error('应用工作区自动化宿主未挂载：请先进入应用态工作区')
+  return appHost
 }
 
 function changed(): { ok: true; revision: number } {
@@ -128,6 +146,7 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
       commands: SHELL_AUTOMATION_TOOLS.map((tool) => tool.name),
       canvasMounted: !!canvasHost,
       workflowMounted: !!workflowHost,
+      appMounted: !!appHost,
       workflow: workflowHost ? workflowHost.current() : null,
       revision,
     }
@@ -155,6 +174,16 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
     return { results, ok: results.every((result) => result.ok), revision }
   }
 
+  if (command === 'shell_app_block_move') {
+    needApp().moveBlock({ nodeId: String(args.nodeId), zone: args.zone as 'left' | 'right' | 'main' | 'bottom' })
+    return { nodeId: String(args.nodeId), zone: args.zone, ...changed() }
+  }
+  if (command === 'shell_app_column_resize') {
+    needApp().resizeColumn({ column: args.column as 'left' | 'right' | 'main', width: Number(args.width) })
+    return { column: args.column, width: Number(args.width), ...changed() }
+  }
+  if (command === 'shell_app_layout_reset') { needApp().resetLayout(); return changed() }
+
   const canvas = needCanvas()
   if (command === 'shell_snapshot') return toPlain(canvas.snapshot())
   if (command === 'shell_node_catalog') return { nodes: canvas.catalog(String(args.query || '')) }
@@ -179,6 +208,10 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
     return { nodeId: String(args.nodeId), ...changed() }
   }
   if (command === 'shell_node_remove') { canvas.removeNode(String(args.nodeId)); return { nodeId: String(args.nodeId), ...changed() } }
+  if (command === 'shell_node_enable') {
+    canvas.setNodeEnabled({ nodeId: String(args.nodeId), enabled: args.enabled === true })
+    return { nodeId: String(args.nodeId), enabled: args.enabled === true, ...changed() }
+  }
   if (command === 'shell_edge_connect') {
     const edgeId = canvas.connect({
       source: String(args.source),
@@ -222,6 +255,7 @@ export function shellAutomationSnapshotForLog(): Record<string, unknown> {
     version: SHELL_AUTOMATION_VERSION,
     canvasMounted: !!canvasHost,
     workflowMounted: !!workflowHost,
+    appMounted: !!appHost,
     workflow: workflowHost?.current() || null,
     revision,
   }

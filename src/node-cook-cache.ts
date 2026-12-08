@@ -122,7 +122,11 @@ export function cacheKeyFor(input: CookCacheKeyInput): string | null {
 export class NodeCookCache {
   private readonly entries = new Map<string, CookCacheEntry>()
 
-  constructor(private readonly maxEntries = 2000) {}
+  readonly maxEntries: number
+
+  constructor(maxEntries = 2000) {
+    this.maxEntries = maxEntries
+  }
 
   get(key: string): CookCacheEntry | undefined {
     return this.entries.get(key)

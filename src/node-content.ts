@@ -4,13 +4,17 @@ import { getNodeCapability, capabilityToNodeDef } from './node-capability.ts'
 import { getBoardRendererFromCache, resolveBoardRenderers } from './node-board-renderers.ts'
 import { logger } from './core-logger.ts'
 import { nodeDataRev, nodeDataRevMap, bumpNodeDataRev } from './node-data-rev.ts'
+// 节点最近一次输出（2026-12-06 壳补 #7）：板读真 outputs，sidecar 环回数据面退役
+import { outputsOf } from './core-execution-status.ts'
 import { setWidgetSpecReader } from './node-widget-spec.ts'
 // 图标 key 的解析本体在 node-icon-key.ts（一片叶子：界面层与引擎层共读；不 import node-registry，无环 —— 环内 TDZ 在本项目两次造成白屏）；这里只补两份宿主才知道的输入（def.icon 与「是不是蓝图壳」），判据不在本文件重算一遍
 import { nodeIconKey } from './node-icon-key.ts'
 // 第③笔：与画布标题栏同一个问号件、同一个取法（两态同源，不各写一份）
 import HelpTip from './core-help-tip.ts'
 // 页壳的总线排（2026-11-29 并档）：与属性栏共用同一个组件，壳只负责挂载
-import PortBusPanel from './ui-PortBusPanel.vue'
+// 后端（npm run mock）经 engine→registry 链会加载本文件，静态 import .vue 会直接炸 ERR_UNKNOWN_FILE_EXTENSION —— 组件由前端入口经 setPortBusPanelComponent 注册
+let PortBusPanel: any = null
+export function setPortBusPanelComponent(comp: any): void { PortBusPanel = comp }
 // 页眉图标：与画布瓦片/节点库/暂存区同一枚（node-icon-catalog 目录 + 同一条解析链）
 import { createTypeIcon } from './node-icon-catalog.ts'
 import { helpTextOf } from './node-help.ts'
@@ -412,6 +416,7 @@ export const NodeContent = defineComponent({
               // ⚠ 必须递 blockPayload.value（被写回网监听的那一份）；不能现场再 buildNodeBlock —— 那样板改的就是没人看的副本
               block: blockPayload.value,
               isRunning: props.isRunning,
+              outputs: outputsOf(String(props.node?.id || '')),
               onNodeEvent,
               onStop: onBoardStop,
             })
@@ -489,7 +494,7 @@ export const NodePagePanel = defineComponent({
             createTypeIcon(String(node.type || ''), resolveNodeIcon(String(node.type || ''), title.value) || null, 'alpha-node-page__icon-svg'),
           ]),
           h('span', { class: 'alpha-node-page__title' }, title.value),
-          hasBus ? h(PortBusPanel, {
+          hasBus && PortBusPanel ? h(PortBusPanel, {
             class: 'alpha-node-page__bus',
             node,
             def: (props.nodeDefs || {})[String(node.type || '')] || null,

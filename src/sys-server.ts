@@ -47,6 +47,7 @@ import { decideWorkflowAccess, parseOwnedWorkflows, type AccessRequest, type Own
 // 后端执行器 glob 装配 —— 取代下方手写 NODE_EXEC 字典 (定义与执行器相距两千行靠字符串配对)
 import { EXECUTOR_MAP, ALPHA_NODES } from '../node-packages/executor-loader.ts'
 import { createShellServerContext, loadShellPackageServers } from './sys-shell-package-server.ts'
+import { importAzpkg, uninstallPackage } from './sys-package-import.ts'
 import { bootstrapNodePackages } from './sys-node-package-bootstrap.ts'
 import { ensurePackageDocs, describePackageDocs } from './sys-package-docs.ts'
 // 规则本体先落地：装机器上 node-packages\ 里必须有 PACKAGE-CONTRACT.md，写包的人/Agent 才读得到规则；这一步幂等（内容一致不写盘），升级被 RMDir /r 清掉、用户手删，下次启动都补回来
@@ -211,7 +212,7 @@ import { readKbVisibleDoc, runKbToolSearch } from '../node-packages/kb/core/kb-k
 import { kbSharesFile, loadKbShares, shareGrantsFor } from '../node-packages/kb/core/kb-shares.ts'
 // (数据本地化 Phase G): 技能落盘 —— 每技能 <私有根>/skills/<名>/SKILL.md + 启停/删除名单
 import { loadSkillsFrom, writeSkillState } from '../node-packages/skill/core/skill-store.ts'
-import { appendUiLog } from './ui-log.ts'
+import { appendUiLog, uiLogFileOf } from './ui-log.ts'
 // (数据本地化 F): 助手信息目录化落盘 —— 每助手 data/agents/<id>/{agent,config}.json；S3 (V4): 再加整档案导出包 / 导入落盘（buildAgentBundle / applyAgentBundle）；S4 (V5): 再加双文档孤儿键归一（normalizeAgentDoc / normalizeAgentConfig）
 import {
   scanAgentHomes,
@@ -1860,6 +1861,55 @@ const server = http.createServer((req, res) => {
   }
   const q = url.searchParams
 
+  // `POST /api/logs/ui` —— 界面日志落盘统一口（2026-12-04 补上缺失的路由：前端 addExecutionLog 的文件 sink 与预检 persistLog 一直在 POST，本仓后端此前没人接 ⇒ dev 态这一路整条是死的）；body { entries: [...] } 逐行 JSONL 追加 <私有根>/logs/ui-YYYY-MM-DD.log；每条自带 page（工作流）/type/nodeId，不带 ts 的以服务器时刻为准
+  if (path === '/api/logs/ui' && req.method === 'POST') {
+    const chunks: Buffer[] = []
+    req.on('data', (c: Buffer) => chunks.push(c))
+    req.on('end', () => {
+      let entries: unknown[] = []
+      try {
+        const json = JSON.parse(Buffer.concat(chunks).toString('utf-8') || '{}')
+        if (Array.isArray(json?.entries)) entries = json.entries
+      } catch { /* 坏 body 按 0 条处理，不回 5xx 打脸写日志的人 */ }
+      const root = pathMod.dirname(SESSIONS_ROOT)
+      let written = 0
+      for (const e of entries) {
+        if (!e || typeof e !== 'object') continue
+        const rec = e as Record<string, unknown>
+        const tsNum = typeof rec.ts === 'number' ? rec.ts : (typeof rec.ts === 'string' && rec.ts ? new Date(rec.ts).getTime() : NaN)
+        const now = Number.isFinite(tsNum) ? tsNum : undefined
+        const { ts: _t, ...fields } = rec
+        if (appendUiLog(root, fields, now as number | undefined)) written++
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify({ ok: true, written }))
+    })
+    return
+  }
+  // `GET /api/logs/ui?date=YYYY-MM-DD&tail=N` —— 日志窗拉文件存量（后端直写的预检/技能扫描只落文件、不经跨窗广播，窗口不读文件就永远看不见；date 必须是 YYYY-MM-DD，防路径穿越）
+  if (path === '/api/logs/ui' && req.method === 'GET') {
+    const date = String(q.get('date') || '')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify({ error: 'bad date' }))
+      return
+    }
+    const tail = Math.min(1000, Math.max(1, Math.trunc(Number(q.get('tail')) || 300)))
+    const file = uiLogFileOf(pathMod.dirname(SESSIONS_ROOT))
+    const fileForDate = pathMod.join(pathMod.dirname(file), `ui-${date}.log`)
+    let rows: unknown[] = []
+    try {
+      const text = fs.existsSync(fileForDate) ? fs.readFileSync(fileForDate, 'utf-8') : ''
+      const lines = text.split('\n').filter((l) => l.trim())
+      for (const line of lines.slice(-tail)) {
+        try { rows.push(JSON.parse(line)) } catch { /* 半行（写盘中被读到）跳过 */ }
+      }
+    } catch { rows = [] }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+    res.end(JSON.stringify({ ok: true, date, rows }))
+    return
+  }
+
   // `GET /api/comfy/engine/last-run` —— 上一轮跑图的逐帧轨迹（只读诊断口）；用户只看到"卡住"），现场就彻底消失了，连"到底报没报错、卡在哪一颗"都无从查起；这里只记**最近一轮**的帧（带相对毫秒），不落盘、不含图内容，够答"它跑到哪、说了什么"
   if (path === '/api/comfy/engine/last-run' && (req.method === 'GET' || req.method === 'HEAD')) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
@@ -2582,6 +2632,61 @@ function handle(method, path, q, json, res, req) {
   if (handleNodeCrudRoutes({ method, path, q, json, res, send, pageOf, getPageWf, persistWorkflows, seedDefaultWorkflow, alphaNodes })) return
   // ---- 节点包外置根：列目录 / 发文件（拆至 mock/routes-node-packages.ts，第一步）----
   if (handleNodePackageRoutes({ method, path, q, res, send, json })) return
+  // ---- .azpkg 导入（2026-12-07 分发标准）：渲染层 pickFile 拿到绝对路径 POST 过来；后端解压→契约闸→落盘→物化；needsForce = 同 id 已存在，前端二次确认后带 force 重发 ----
+  if (path === '/api/node-packages/import' && method === 'POST') {
+    const body = (json as { file?: unknown; force?: unknown }) || {}
+    try { send(res, 200, importAzpkg({ file: String(body.file ?? ''), force: body.force === true })) }
+    catch (error) { send(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) }) }
+    return
+  }
+  // ---- 卸载节点包（删目录 + 清 package-data + 摘开启状态 + 重建登记表）；rescan 由面板触发 ----
+  {
+    const m = path.match(/^\/api\/node-packages\/([A-Za-z0-9._-]+)\/?$/)
+    if (m && method === 'DELETE') {
+      try { send(res, 200, uninstallPackage({ slug: m[1] })) }
+      catch (error) { send(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) }) }
+      return
+    }
+  }
+  // ---- 节点包进程内调用口（2026-12-06 壳补 #1）：板 ctx.invoke → 本包 server.mjs 的 invoke(route, body, context)，不经 TCP；slug 必须命中已装载的 invoker（顺带挡路径穿越）----
+  {
+    const m = path.match(/^\/api\/node-packages\/([A-Za-z0-9._-]+)\/invoke$/)
+    if (m && method === 'POST') {
+      const entry = shellServerPackages.invokers[m[1]]
+      if (!entry) { send(res, 404, { error: `包 ${m[1]} 未声明 server.mjs 的 invoke（或未装载）` }); return }
+      const body = (json as { route?: unknown; body?: unknown }) || {}
+      // handle() 不是 async：invoke 可能要等外部资源，异步段用 IIFE 包住，异常结构化 500 不炸进程
+      void (async () => {
+        try {
+          const context = createShellServerContext(entry.root)
+          const out = await entry.invoke(String(body.route ?? ''), body.body ?? null, context)
+          send(res, 200, { ok: true, value: out === undefined ? null : out })
+        } catch (error) {
+          send(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) })
+        }
+      })()
+      return
+    }
+  }
+  // ---- 节点包板级持久化（2026-12-06 壳补 #4）：物理落点 <隐私根>/package-data/<id>/（R4 删包即净），替代包板用 localStorage ----
+  {
+    const m = path.match(/^\/api\/node-packages\/([A-Za-z0-9._-]+)\/storage$/)
+    if (m) {
+      const dir = resolveUnder(shellServerPackages.report.root, m[1])
+      if (!dir || !fs.existsSync(dir)) { send(res, 404, { error: `包 ${m[1]} 不在节点包根里` }); return }
+      const store = createShellServerContext(dir).store
+      if (method === 'GET') {
+        const key = String((q as URLSearchParams)?.get?.('key') ?? '')
+        try { send(res, 200, { ok: true, key, value: store.read(key) }) } catch (error) { send(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) }) }
+        return
+      }
+      if (method === 'POST') {
+        const body = (json as { key?: unknown; value?: unknown }) || {}
+        try { store.write(String(body.key ?? ''), body.value ?? null); send(res, 200, { ok: true }) } catch (error) { send(res, 400, { ok: false, error: error instanceof Error ? error.message : String(error) }) }
+        return
+      }
+    }
+  }
   // ---- 单聊会话落盘 REST / 导入导出 (拆至 mock/routes-sessions.ts) ----
   if (handleSessionRoutes({ method, path, res, send, json, SESSIONS_ROOT })) return
   // ---- 外部 Hook：状态 / 执行（渲染层没有 spawn 权限，命令必须在后端跑）----
@@ -3221,21 +3326,29 @@ createComfyWsBridge({ server, tokenValid })
 
 // 端口占用自愈：避免重复启动 electron 时旧 mock 进程占着 8787 导致新实例崩溃、；进而整个应用“未连接 / 对话不可用”。占用且已有服务在响应 → 直接退出复用；占用但无响应（僵尸 TIME_WAIT）→ 等待后重试原端口；-3: 复用前校验协议指纹（探测本应用特征端点），不再强杀占用进程；返回 { alive, isOurs }：alive=端口有 HTTP 响应；isOurs=响应匹配本应用指纹
 function probePort(port) {
-  return new Promise((resolve) => {
-    const req = http.get({ host: '127.0.0.1', port, path: '/api/health', timeout: 800 }, (res) => {
+  const attempt = () => new Promise((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/api/health', timeout: 3000 }, (res) => {
       let data = ''
       res.on('data', (c) => (data += c))
       res.on('end', () => {
         try {
           const j = JSON.parse(data)
-          resolve({ alive: true, isOurs: !!(j && j.app === 'aziya-shell') })
+          resolve({ alive: true, isOurs: !!(j && j.app === 'aziya-shell'), timedOut: false })
         } catch {
-          resolve({ alive: true, isOurs: false })
+          resolve({ alive: true, isOurs: false, timedOut: false })
         }
       })
     })
-    req.on('error', () => resolve({ alive: false, isOurs: false }))
-    req.on('timeout', () => { req.destroy(); resolve({ alive: false, isOurs: false }) })
+    req.on('error', () => resolve({ alive: false, isOurs: false, timedOut: false }))
+    req.on('timeout', () => { req.destroy(); resolve({ alive: false, isOurs: false, timedOut: true }) })
+  })
+  // 慢响应实例首探可能超时（2026-12-01 WQ 实测: 一次存活实例被判定为无响应）：超时放宽到 3s，且仅对超时重试 2 次再判；连接拒绝对应立刻返回，不浪费重试
+  return attempt().then((r) => {
+    if (r.alive || !r.timedOut) return { alive: r.alive, isOurs: r.isOurs }
+    return attempt().then((r2) => {
+      if (r2.alive || !r2.timedOut) return { alive: r2.alive, isOurs: r2.isOurs }
+      return attempt().then((r3) => ({ alive: r3.alive, isOurs: r3.isOurs }))
+    })
   })
 }
 

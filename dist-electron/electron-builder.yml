@@ -140,6 +140,8 @@ extraResources:
     to: node-packages/README.md
   - from: node-packages/AGENTS.md
     to: node-packages/AGENTS.md
+  - from: node-packages/aziya-agent-launch.ps1
+    to: node-packages/aziya-agent-launch.ps1
   - from: node-packages/aziya.package.schema.json
     to: node-packages/aziya.package.schema.json
   - from: node-packages/_template
@@ -158,6 +160,8 @@ extraFiles:
     to: node-packages/README.md
   - from: node-packages/AGENTS.md
     to: node-packages/AGENTS.md
+  - from: node-packages/aziya-agent-launch.ps1
+    to: node-packages/aziya-agent-launch.ps1
   - from: node-packages/aziya.package.schema.json
     to: node-packages/aziya.package.schema.json
   - from: node-packages/_template

@@ -108,9 +108,23 @@ export function clearNodeRuntime(id: string) {
   runtimeInner.delete(String(id))
 }
 
-/* 「这颗这一轮的结果该怎么写」的唯一一口：状态 + 错因两格一起落；四条运行入口从前各写一遍 setNodeStatus(...nodeOutcomeStatus(...))，而**错因那一格谁都没写** ——；合成一口之后既不会有「一条口有红点、另一条口连红点都没有」，也不会有红点而无原因 */
+// ─── 节点最近一次输出（2026-12-06 壳补 #7：应用态板拿真 outputs，sidecar 环回数据面退役）──；引擎每颗节点落结果时同步写这里；板读的是「最近一轮」，响应式（新一轮跑完板自己刷新）
+const outputsInner = reactive(new Map<string, Record<string, unknown>>())
+export function setNodeOutputs(id: string, outputs: Record<string, unknown> | null | undefined) {
+  const key = String(id || '')
+  if (!key) return
+  if (!outputs) { outputsInner.delete(key); return }
+  outputsInner.set(key, outputs)
+}
+export function outputsOf(id: string): Record<string, unknown> | null { return outputsInner.get(String(id || '')) || null }
+export function clearNodeOutputs(): void { outputsInner.clear() }
+
+/* 「这颗这一轮的结果该怎么写」的唯一一口：状态 + 错因两格一起落；四条运行入口从前各写一遍 setNodeStatus(...nodeOutcomeStatus(...))，而**错因那一格谁都没写** ——；合成一口之后既不会有「一条口有红点、另一条口连红点都没有」，也不会有红点而无原因；2026-12-06 壳补 #7：顺手把 out 记进节点输出登记表（应用态板读真 outputs，sidecar 环回退役）；out 非对象（裸值）包一层 { value: out }，端口名对不上的板读 .value */
 export function noteNodeOutcome(id: string, out?: unknown, err?: unknown): void {
   setNodeStatus(id, nodeOutcomeStatus(out, err))
+  if (out !== undefined && out !== null && typeof out === 'object' && !Array.isArray(out)) setNodeOutputs(id, out as Record<string, unknown>)
+  else if (out === undefined || out === null) setNodeOutputs(id, null)
+  else setNodeOutputs(id, { value: out })
   if (err) setNodeErrorText(id, err)
   else clearNodeErrorText(id)
 }
@@ -223,8 +237,8 @@ export function stepOnce() {
   r && r();
 }
 
-// ─── 统一日志（全壳日志的唯一真相源）──────────────────────────────；结构化日志: { id, ts, nodeId, type, level, message }；这一条流吃四个来源，写口只有 addExecutionLog 这一处：① 节点执行日志（nodeId + type=节点类型，跑图时由 onNodeLog 灌）；② 应用提示（type='提示'，即原右上角那枚 toast 的内容 —— 见 logNotice）；③ Logger sink（type=scope，画布/蓝图那些运行日志 —— 原先另有一条 consoleLogs 流；它有生产者没读者，属于「有第二份账、谁都看不见」的死流，已就地拆除）；④ 其它窗广播进来的条目（见下面那段跨窗接线）
-export const executionLogs = ref([])
+// ─── 统一日志（全壳日志的唯一真相源）──────────────────────────────；结构化日志: { id, ts, nodeId, type, level, page, message }；这一条流吃四个来源，写口只有 addExecutionLog 这一处：① 节点执行日志（nodeId + type=节点类型 + page=工作流，跑图时由 onNodeLog 灌）；② 应用提示（type='提示'，即原右上角那枚 toast 的内容 —— 见 logNotice）；③ Logger sink（type=scope，画布/蓝图那些运行日志 —— 原先另有一条 consoleLogs 流；它有生产者没读者，属于「有第二份账、谁都看不见」的死流，已就地拆除）；④ 其它窗广播进来的条目（见下面那段跨窗接线）；⑤ 包 Board 经 logCenter.append 直推的条目（2026-12-04 统一标准：主进程回显给发送窗，见 __echo）
+export const executionLogs = ref<any[]>([])
 // 节点耗时: nodeId -> 毫秒 (用于日志面板耗时统计)
 export const nodeTimings = ref(new Map())
 let _logSeq = 0
@@ -234,24 +248,58 @@ export const LOG_MERGE_WINDOW_MS = 3000
 const LEVEL_RANK = { debug: 1, info: 2, success: 3, warn: 4, error: 5 }
 function rankOf(level) { return LEVEL_RANK[level] || 2 }
 
-/** 本地入列（不跨窗转发）。外来回放与自身写入最终都走这一层 —— 合并对两边一视同仁。 */
-function _pushExecutionLog(entry) {
-  const message = String(entry.message ?? '')
-  const level = entry.level || 'info'
-  const ts = Date.now()
+// ─── 入口归一化（2026-12-04 统一标准）──────────────────────────────；五个来源（引擎 / 提示 / logger / 跨窗广播 / 包 Board 直推）字段形状各写各的，谁不守约谁的内容就显示不出来；这一层把所有已知别名收敛到同一份 schema：{ ts, level, type, nodeId, page, message, count }；ts 收毫秒数或 ISO 字符串（wq-blueprint Board 直推的就是 ISO），级别收 warning→warn、err/fail→error、ok→success，message 收 message/msg/text/line/content，工作流收 page/workflow/wf/工作流
+interface NormalizedLog { ts: number; level: string; type: string | null; nodeId: string | null; page: string | null; message: string; count: number }
+export function normalizeLogEntry(raw: unknown): NormalizedLog {
+  const e = (raw && typeof raw === 'object') ? (raw as Record<string, unknown>) : {}
+  const pick = (...keys: string[]) => { for (const k of keys) { const v = e[k]; if (v !== undefined && v !== null && v !== '') return v } return undefined }
+  const rawTs = pick('ts', 'time', 'timestamp')
+  let ts = Date.now()
+  if (typeof rawTs === 'number' && Number.isFinite(rawTs) && rawTs > 0) ts = rawTs
+  else if (typeof rawTs === 'string' && rawTs) { const d = new Date(rawTs); if (!Number.isNaN(d.getTime())) ts = d.getTime() }
+  const rawLevel = String(pick('level', 'severity') ?? 'info').toLowerCase()
+  const level = rawLevel === 'warning' || rawLevel === 'notice' ? 'warn' : (rawLevel === 'err' || rawLevel === 'fail' || rawLevel === 'failed') ? 'error' : rawLevel === 'ok' ? 'success' : (rawLevel in LEVEL_RANK) ? rawLevel : 'info'
+  const rawMsg = pick('message', 'msg', 'text', 'line', 'content')
+  const message = rawMsg instanceof Error ? (rawMsg.stack || rawMsg.message) : (typeof rawMsg === 'object' ? JSON.stringify(rawMsg) : String(rawMsg ?? ''))
+  return {
+    ts,
+    level,
+    type: pick('type', 'scope', 'source', 'module', 'category') != null ? String(pick('type', 'scope', 'source', 'module', 'category')) : null,
+    nodeId: pick('nodeId', 'node_id', 'node') != null ? String(pick('nodeId', 'node_id', 'node')) : null,
+    page: pick('page', 'workflow', 'wf', '工作流') != null ? String(pick('page', 'workflow', 'wf', '工作流')) : null,
+    message,
+    count: Number(pick('count')) || 1,
+  }
+}
+
+// ─── 工作流字段（用户 2026-12-04：日志必须标明属于哪一张图）──────────；写口自己带 page 的（引擎 / 包 Board）以写口为准；没带的（logger sink / logNotice / 片段公告）由这里补当前页 —— 提供器由 sys-main 开机注入（wf-workflow-storage 那串 import 拉太重，直 import 会成环）
+let _pageProvider: (() => string | null) | null = null
+export function setCurrentPageKeyProvider(fn: (() => string | null) | null | undefined): void { _pageProvider = typeof fn === 'function' ? fn : null }
+function currentPageKeyOf(): string | null { try { return (_pageProvider && _pageProvider()) || null } catch { return null } }
+
+/** 本地入列（不跨窗转发）；opts.remote=true = 跨窗/回放进来的（不补页、不落盘，对面窗已补过写过） */
+function _pushExecutionLog(entry: unknown, opts?: { remote?: boolean }) {
+  const remote = !!(opts && opts.remote)
+  const n = normalizeLogEntry(entry)
+  const message = n.message
+  const level = n.level
+  const ts = n.ts
+  const page = n.page || (remote ? null : currentPageKeyOf())
+  const type = n.type
+  const nodeId = n.nodeId
   const all = executionLogs.value
   const last = all.length ? all[all.length - 1] : null
-  if (last && last.message === message && ts - last.ts <= LOG_MERGE_WINDOW_MS) {
+  if (last && last.message === message && last.page === page && ts - last.ts <= LOG_MERGE_WINDOW_MS) {
     // 更严重的那一档连**类型**一起顶上来：否则屏幕上会出现「提示 ×2」却染着报错色；读的人会以为提示通道出了错（实景：toast 先写提示、错误条紧跟一条同文案的报错）
     const escalate = rankOf(level) > rankOf(last.level)
     // 级别相同时（两边都是 error）也换掉泛化的「提示」：明确的通道名比通用名更说明问题
-    const specific = !escalate && last.type === '提示' && entry.type && entry.type !== '提示'
+    const specific = !escalate && last.type === '提示' && type && type !== '提示'
     const merged = {
       ...last,
       ts, // 跟最近一次：顶栏胶囊按 ts 挑「最新」，合并后它才是最新那条
       level: escalate ? level : last.level,
-      type: escalate || specific ? (entry.type ?? last.type) : last.type,
-      count: (last.count || 1) + 1,
+      type: escalate || specific ? (type ?? last.type) : last.type,
+      count: (last.count || 1) + (n.count || 1),
     }
     executionLogs.value = [...all.slice(0, -1), merged]
     return merged
@@ -259,26 +307,33 @@ function _pushExecutionLog(entry) {
   const item = {
     id: ++_logSeq,
     ts,
-    nodeId: entry.nodeId ?? null,
-    type: entry.type ?? null,
+    nodeId,
+    type,
     level,
+    page,
     message,
-    count: Number(entry.count) || 1,
+    count: n.count,
   }
   executionLogs.value = [...executionLogs.value, item].slice(-500) // 保留最近 500 条
   return item
 }
 
-/** 跨窗通道：本窗写一条 → 主进程存档并广播给其他窗（来源窗被排除，天然不重复）。
- *  `count` 一起带过去：对面窗走的也是 `_pushExecutionLog`，同一套 3 秒合并会自动对上。 */
-function _relayToOtherWindows(item) {
+/* ── 跨窗去重（2026-12-04 同窗回显）──────────────────────────────；本窗经 addExecutionLog 写的条目，主进程现在也回显给本窗（为了让包 Board 直推 logCenter 的行能同窗可见）—— 靠 _uid 认出「自己刚发出去的那条」不再灌一遍 */
+const _relaySeen: Set<string> = new Set()
+
+/** 跨窗通道：本窗写一条 → 主进程存档并广播（含本窗回显，__echo 标记）。`page`/`_uid` 一起带：对面窗同一套 3 秒合并自动对上，本窗靠 _uid 去重。 */
+let _relaySeq = 0
+function _relayToOtherWindows(item: Record<string, any>) {
+  const uid = `${item.ts}-${++_relaySeq}`
+  _relaySeen.add(uid)
+  if (_relaySeen.size > 200) _relaySeen.clear()
   const electron = (typeof window !== 'undefined')
     ? (window as unknown as { electron?: { logCenter?: { append?: (e: unknown) => void } } }).electron
     : undefined
-  try { electron?.logCenter?.append?.({ ts: item.ts, nodeId: item.nodeId, type: item.type, level: item.level, message: item.message, count: item.count }) } catch { /* 纯浏览器环境没有通道，本地日志照常工作 */ }
+  try { electron?.logCenter?.append?.({ ts: item.ts, nodeId: item.nodeId, type: item.type, level: item.level, page: item.page, message: item.message, count: item.count, _uid: uid }) } catch { /* 纯浏览器环境没有通道，本地日志照常工作 */ }
 }
 
-export function addExecutionLog(entry) {
+export function addExecutionLog(entry: unknown) {
   const item = _pushExecutionLog(entry)
   _relayToOtherWindows(item)
   _queueLogFile(item)
@@ -296,8 +351,8 @@ export function enableLogFileSink() { _fileSinkOn = true }
 
 function _queueLogFile(item) {
   if (!_fileSinkOn) return
-  // `merged` = 这一条是「同文案合并」写出来的（文件是只能追加的，外部 tail 的人靠这一格；分得清「真的又发生了一次」和「同一次被合并计数」；日志页那一侧看的是 ×N）
-  _fileQueue.push({ ts: item.ts, level: item.level, type: item.type, nodeId: item.nodeId, message: item.message, count: item.count, merged: item.count > 1 })
+  // `merged` = 这一条是「同文案合并」写出来的（文件是只能追加的，外部 tail 的人靠这一格；分得清「真的又发生了一次」和「同一次被合并计数」；日志页那一侧看的是 ×N）；page 跟条目走（2026-12-04：不再统一写成「日志」，工作流归属在文件里也要保得住）
+  _fileQueue.push({ ts: item.ts, level: item.level, type: item.type, nodeId: item.nodeId, page: item.page, message: item.message, count: item.count, merged: item.count > 1 })
   if (_fileQueue.length >= LOG_FILE_BATCH_MAX) { void _flushLogFile(); return }
   if (_fileTimer) return
   _fileTimer = setTimeout(() => { _fileTimer = null; void _flushLogFile() }, LOG_FILE_FLUSH_MS)
@@ -310,12 +365,12 @@ async function _flushLogFile() {
   try {
     const [{ restFetch }, { buildConnectionConfig }] = await Promise.all([
       import('../node-packages/net/core/net-rest.ts'),
-      import('./core-config.ts'),
+      import('./core-connection-config.ts'), // 2026-12-04 修正：buildConnectionConfig 真身在 core-connection-config（原先 import core-config 是错的 ⇒ 文件 sink 每次都静默炸，从未落过盘）
     ])
     await restFetch(buildConnectionConfig(), '/api/logs/ui', {
       method: 'POST',
       timeout: 4000,
-      body: { page: '日志', entries: batch },
+      body: { entries: batch }, // 条目各自带 page（工作流），不再由这里统一盖「日志」戳
     })
   } catch { /* 后端不可达/写盘失败：界面日志照常，文件这半静默跳过 */ }
 }
@@ -350,11 +405,19 @@ function _clearLocal(): void {
   nodeTimings.value = new Map()
   _logSeq = 0
   _clearSeq++
+  _relaySeen.clear()
   // 清空连「还没发出去的那一批」一起丢：否则清屏后文件里又冒出几条已经看不见的旧行
   _fileQueue = []
 }
 
-// ─── 跨窗汇聚接线（模块加载即挂；纯浏览器环境静默跳过）───────────────────；打开即拉一次主进程存档（其他窗在我打开前写的日志），再订阅增量
+/** 后端文件日志（ui-*.log 尾部）回放进屏：只进内存，不回写文件、不广播、不盖页戳（这些行在文件里已经带 page）。 */
+export function ingestExternalLogs(rows: unknown) {
+  for (const row of (Array.isArray(rows) ? rows : [])) {
+    if (row && typeof row === 'object') _pushExecutionLog(row, { remote: true })
+  }
+}
+
+// ─── 跨窗汇聚接线（模块加载即挂；纯浏览器环境静默跳过）───────────────────；打开即拉一次主进程存档（其他窗在我打开前写的日志），再订阅增量；2026-12-04 统一标准：主进程广播含发送窗回显 —— 本窗 addExecutionLog 的条目靠 `_uid` 认出不再灌一遍；包 Board 直推的条目（无 `_uid`、`__echo=true`）本窗第一次真正进屏（以前被「排除发送窗」挡住，WQ 拉取日志同窗永远看不见的就是它）；远端条目一律 remote=true（不补页、不落盘）
 ;(() => {
   const electron = (typeof window !== 'undefined')
     ? (window as unknown as {
@@ -369,15 +432,28 @@ function _clearLocal(): void {
       }).electron
     : undefined
   if (!electron?.logCenter) return
+  const ingestRelay = (entry: unknown) => {
+    const e = (entry && typeof entry === 'object') ? entry as Record<string, unknown> : {}
+    const uid = typeof e._uid === 'string' ? e._uid : null
+    if (uid) {
+      // 见过 = 本窗自己发出去的那条（回显）⇒ 丢；没见过 = 别的窗写的那条 ⇒ 照常进屏
+      if (_relaySeen.has(uid)) return
+      _relaySeen.add(uid); if (_relaySeen.size > 200) _relaySeen.clear()
+    }
+    const echoMine = e.__echo === true && !uid // 本窗包 Board 直推的那条：算本地来源，补页 + 落盘
+    _pushExecutionLog(e, { remote: !echoMine })
+  }
   try {
-    electron.logCenter.onUpdate?.((entry) => { _pushExecutionLog(entry as Record<string, unknown>) })
+    electron.logCenter.onUpdate?.(ingestRelay)
     // 别的窗清空了 ⇒ 本窗跟着清（否则两扇窗各说各话）
     electron.logCenter.onClear?.(() => { _clearLocal() })
     // 拉存量在途时若被清过 ⇒ 那份回放已过期（世代对不上就不灌回来）
     const seqAtRequest = _clearSeq
     void electron.logCenter.dump?.()?.then?.((list) => {
       if (_clearSeq !== seqAtRequest) return
-      for (const entry of (list || [])) _pushExecutionLog(entry as Record<string, unknown>)
+      for (const entry of (list || [])) {
+        _pushExecutionLog(entry as Record<string, unknown>, { remote: true }) // 存档回放一律当远端：对面窗已补页、已落盘；_uid 在归一化层被丢弃，不影响
+      }
     })
   } catch { /* 通道异常不影响本地日志 */ }
 })()

@@ -1,4 +1,4 @@
-export const SHELL_AUTOMATION_VERSION = 1
+export const SHELL_AUTOMATION_VERSION = 2
 
 export const SHELL_AUTOMATION_TOOLS = [
   {
@@ -158,6 +158,50 @@ export const SHELL_AUTOMATION_TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'shell_node_enable',
+    description: 'Enable or disable a node on the current canvas. Disable writes data.bypass=true (short-circuits edges, does not delete data or edges).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        nodeId: { type: 'string', minLength: 1 },
+        enabled: { type: 'boolean' },
+      },
+      required: ['nodeId', 'enabled'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'shell_app_block_move',
+    description: 'Move an application-state block (node panel) to a column: left, right, main (center) or bottom.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        nodeId: { type: 'string', minLength: 1 },
+        zone: { type: 'string', enum: ['left', 'right', 'main', 'bottom'] },
+      },
+      required: ['nodeId', 'zone'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'shell_app_column_resize',
+    description: 'Resize an application-state column (left, right or main) in pixels.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        column: { type: 'string', enum: ['left', 'right', 'main'] },
+        width: { type: 'number', minimum: 80 },
+      },
+      required: ['column', 'width'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'shell_app_layout_reset',
+    description: 'Reset the application-state dock layout to the shell default (zone-balance rebuild; stashed nodes are kept).',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
 ] as const
 
 export type ShellAutomationCommand = (typeof SHELL_AUTOMATION_TOOLS)[number]['name']
@@ -189,6 +233,18 @@ export function checkShellAutomationArgs(command: ShellAutomationCommand, args: 
   if (command === 'shell_node_remove') needString('nodeId')
   if (command === 'shell_edge_connect') { needString('source'); needString('target') }
   if (command === 'shell_edge_disconnect') needString('edgeId')
+  if (command === 'shell_node_enable') {
+    needString('nodeId')
+    if (typeof value.enabled !== 'boolean') errors.push('enabled 必须是布尔值')
+  }
+  if (command === 'shell_app_block_move') {
+    needString('nodeId')
+    if (value.zone !== 'left' && value.zone !== 'right' && value.zone !== 'main' && value.zone !== 'bottom') errors.push('zone 必须是 left/right/main/bottom 之一')
+  }
+  if (command === 'shell_app_column_resize') {
+    if (value.column !== 'left' && value.column !== 'right' && value.column !== 'main') errors.push('column 必须是 left/right/main 之一')
+    if (typeof value.width !== 'number' || !Number.isFinite(value.width) || value.width < 80) errors.push('width 必须是不小于 80 的有限数字（像素）')
+  }
   if (command === 'shell_batch') {
     if (!Array.isArray(value.operations) || !value.operations.length) errors.push('operations 必须是非空数组')
     else for (const [index, operation] of value.operations.entries()) {

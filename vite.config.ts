@@ -171,7 +171,8 @@ export default defineConfig({
       '/api/stats': 'http://127.0.0.1:8095',
       '/api/context/text': 'http://127.0.0.1:8095',
       // 前端统一走 33366 单端口，后端是**本壳自己的** aziya-shell（8201）；⚠️ 这里曾指向 8101 —— 那是 openaziya 母项目 mock 的监听位（`/api/health` 自报；`app:"openaziya-mock"`）。dev 界面于是读写**别人的数据盘**，这类"串端口"比端口冲突更难查；8201 是本壳后端缺省位（sys-server.ts / sys-backend-config.ts 同口径），`/api/health`；自报 `app:"aziya-shell"`；起 dev 前先 `npm run mock`（或让已装壳在跑）
-      '/api': 'http://127.0.0.1:8201',
+      // headers 注入令牌只服务浏览器预览档的外置包动态 import（原生 import() 带不了 Authorization，2026-12-08 实测 401 装不上包）
+      '/api': { target: 'http://127.0.0.1:8201', headers: { Authorization: 'Bearer mock' } },
       '/ws': { target: 'ws://127.0.0.1:8201', ws: true },
       '/dsh': {
         target: 'http://127.0.0.1:8095', ws: true, changeOrigin: true,

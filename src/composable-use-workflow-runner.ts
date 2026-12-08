@@ -92,6 +92,8 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
                 signal: runAbortController.signal,
                 // stream-01 P4: 与 App.runGraph 同一口径 —— 会话级工具状态按当前工作流桶隔离；不再全落 'default'（多张图并发/先后运行时 todo·jobs 互相串）
                 sessionId: 'wf:' + currentPageKey(),
+                // 2026-12-04 统一标准：节点日志带 page（工作流），日志面板按图筛
+                page: currentPageKey(),
                 onLog: (msg: string) => logger.info('[Engine]', msg),
                 onNodeLog: (entry: any) => addExecutionLog(entry),
                 // ②: 逐节点状态高亮（与 App.runGraph 逐字节同口径）。
