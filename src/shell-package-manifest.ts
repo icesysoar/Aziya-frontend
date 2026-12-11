@@ -15,11 +15,17 @@ export interface ShellPackageManifest {
   /** R1：包内预设工作流（相对包根，`workflows/*.json`）；至少一项，缺了整包不装载 */
   workflows: string[]
   permissions?: string[]
+  /** 依赖的其他包（本包工作流/面板引用了它们的节点）；version 精确匹配被依赖包 manifest.version */
+  dependencies?: Array<{ id: string; version: string }>
+  /** 对外共享哪些节点（收窄用）；缺省 = types 全部可被依赖方引用 */
+  exports?: string[]
+  /** 弃用标记：装载照常但面板与日志告警，提示迁移 */
+  deprecated?: boolean
 }
 
 const KEYS = new Set([
   'specVersion', 'id', 'name', 'version', 'description', 'category', 'author', 'license',
-  'entry', 'server', 'types', 'workflows', 'permissions',
+  'entry', 'server', 'types', 'workflows', 'permissions', 'dependencies', 'exports', 'deprecated',
 ])
 
 export function checkShellPackageManifest(value: unknown): string[] {
@@ -57,5 +63,30 @@ export function checkShellPackageManifest(value: unknown): string[] {
       errors.push('permissions 必须是小写点分权限名数组')
     } else if (new Set(manifest.permissions).size !== manifest.permissions.length) errors.push('permissions 不允许重复')
   }
+  if (manifest.dependencies !== undefined) {
+    if (!Array.isArray(manifest.dependencies)) errors.push('dependencies 必须是数组')
+    else {
+      const seenIds = new Set<string>()
+      for (const dep of manifest.dependencies) {
+        const depId = (dep as { id?: unknown })?.id
+        const depVer = (dep as { version?: unknown })?.version
+        if (!dep || typeof dep !== 'object') { errors.push('dependencies 每项必须是 {id, version} 对象'); continue }
+        if (typeof depId !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(depId) || depId.length > 64) errors.push(`dependencies.id 不合法：${String(depId)}（与包 id 同一格式）`)
+        if (depId === manifest.id) errors.push('dependencies 不允许自引用')
+        if (seenIds.has(String(depId))) errors.push(`dependencies 不允许重复：${String(depId)}`)
+        seenIds.add(String(depId))
+        if (typeof depVer !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/.test(depVer)) errors.push(`dependencies.version 必须是 SemVer：${String(depVer)}`)
+      }
+    }
+  }
+  if (manifest.exports !== undefined) {
+    if (!Array.isArray(manifest.exports) || manifest.exports.some((t) => typeof t !== 'string' || !t)) errors.push('exports 必须是非空字符串数组')
+    else if (Array.isArray(manifest.types)) {
+      const local = new Set(manifest.types)
+      for (const t of manifest.exports) if (!local.has(String(t))) errors.push(`exports 里的类型必须在 types 里声明过：${String(t)}`)
+      if (new Set(manifest.exports).size !== manifest.exports.length) errors.push('exports 不允许重复')
+    }
+  }
+  if (manifest.deprecated !== undefined && typeof manifest.deprecated !== 'boolean') errors.push('deprecated 必须是布尔')
   return errors
 }

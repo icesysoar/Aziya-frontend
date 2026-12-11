@@ -1,6 +1,14 @@
-import { checkShellAutomationArgs, isShellAutomationCommand, SHELL_AUTOMATION_TOOLS, SHELL_AUTOMATION_VERSION, type ShellAutomationCommand } from './shell-automation-contract.ts'
+import { checkShellAutomationArgs, isShellAutomationCommand, SHELL_AUTOMATION_TOOLS, SHELL_AUTOMATION_VERSION, type ShellAutomationCommand, type StatusStripPlacement } from './shell-automation-contract.ts'
+import { SHELL_PACKAGE_CONTRACT_VERSION } from './shell-contract-version.ts'
 import { topologicalSort } from './core-execution-engine.ts'
 import { checkWorkflowEdges, type PortTable } from './node-graph-contract.ts'
+// 只读查询命令的真相源：能力注册表 + 包档位（shell_node_def / shell_pkg_info）
+import { getNodeCapability, listNodeCapabilities, boardCapabilitiesReady } from './node-capability.ts'
+import { listTempWidgets } from './node-widget-temp.ts'
+import { nodePackagesMode } from './node-package-host.ts'
+
+declare const __APP_VERSION__: string
+const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
 
 export interface ShellGraphSnapshot {
   workflow?: string
@@ -26,6 +34,12 @@ export interface ShellCanvasAutomationHost {
   updateNode: (input: { nodeId: string; widgets?: Record<string, unknown>; position?: { x: number; y: number } }) => void
   removeNode: (nodeId: string) => void
   setNodeEnabled: (input: { nodeId: string; enabled: boolean }) => void
+  portsOf: (input: { nodeId?: string; type?: string }) => {
+    id: string | null
+    type: string
+    outputs: Array<{ name: string; portType: string; handle: string }>
+    inputs: Array<{ name: string; portType: string; required: boolean; handle: string }>
+  }
   connect: (input: { source: string; target: string; sourceHandle?: string; targetHandle?: string }) => string
   disconnect: (edgeId: string) => void
   run: (input: { targetIds?: string[] }) => unknown
@@ -44,7 +58,9 @@ export interface ShellWorkflowAutomationHost {
 export interface ShellAppAutomationHost {
   moveBlock: (input: { nodeId: string; zone: 'left' | 'right' | 'main' | 'bottom' }) => void
   resizeColumn: (input: { column: 'left' | 'right' | 'main'; width: number }) => void
-  resetLayout: () => void
+  resizePanel: (input: { panel: string; width?: number; height?: number }) => Promise<{ panel: string; width: number | null; height: number | null; rect: { x: number; y: number; w: number; h: number } | null }>
+  resetLayout: () => { stashedNodes?: string[] | null; participantCount?: number; panelCount?: number } | void
+  setStatusStrip: (input: { panel?: string; placement: StatusStripPlacement }) => Promise<Array<{ panel: string; placement: StatusStripPlacement; visible: boolean; rect: { x: number; y: number; w: number; h: number } | null }>>
 }
 
 let canvasHost: ShellCanvasAutomationHost | null = null
@@ -135,14 +151,90 @@ function verifyGraph(snapshot: ShellGraphSnapshot, catalog: ShellNodeCatalogEntr
   }
 }
 
+/* UI 自动化：直接操作壳窗口里的可见元素；只在渲染层执行（后端 bundle 不跑这条路径），定位只认本窗口 DOM */
+function uiVisible(el: Element): boolean {
+  const rect = (el as HTMLElement).getBoundingClientRect()
+  if (rect.width <= 1 || rect.height <= 1) return false
+  const style = getComputedStyle(el)
+  return style.visibility !== 'hidden' && style.display !== 'none' && style.pointerEvents !== 'none'
+}
+
+function uiDescribe(el: Element): Record<string, unknown> {
+  const rect = (el as HTMLElement).getBoundingClientRect()
+  return {
+    tag: el.tagName.toLowerCase(),
+    text: (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+    x: Math.round(rect.x),
+    y: Math.round(rect.y),
+    w: Math.round(rect.width),
+    h: Math.round(rect.height),
+  }
+}
+
+function uiTargetsOf(args: Record<string, unknown>): Element[] {
+  const selector = typeof args.selector === 'string' ? args.selector.trim() : ''
+  const text = typeof args.text === 'string' ? args.text.trim() : ''
+  if (selector) {
+    try {
+      return Array.from(document.querySelectorAll(selector)).filter(uiVisible)
+    } catch { throw new Error(`无效 selector：${selector}`) }
+  }
+  const candidates = document.querySelectorAll('button, [role="button"], a, .dv-tab, .wf-tab, [class*="btn"], label, summary, input[type="checkbox"], [onclick]')
+  const hits = Array.from(candidates).filter((el) => uiVisible(el) && (el.textContent || '').trim().includes(text))
+  const exact = hits.filter((el) => (el.textContent || '').trim() === text)
+  const pool = exact.length ? exact : hits
+  return pool.filter((el) => !pool.some((other) => other !== el && el.contains(other)))
+}
+
+function uiClick(args: Record<string, unknown>): Record<string, unknown> {
+  const targets = uiTargetsOf(args)
+  if (!targets.length) throw new Error('没有可见元素命中（用 shell_ui_read 先看界面上有什么）')
+  const index = typeof args.index === 'number' && Number.isFinite(args.index) ? Math.floor(args.index) : 0
+  const el = targets[index] as HTMLElement | undefined
+  if (!el) throw new Error(`index 越界：命中 ${targets.length} 个可见元素，index=${index}`)
+  const rect = el.getBoundingClientRect()
+  const point = { bubbles: true, cancelable: true, clientX: rect.x + rect.width / 2, clientY: rect.y + rect.height / 2 }
+  el.dispatchEvent(new PointerEvent('pointerdown', point))
+  el.dispatchEvent(new MouseEvent('mousedown', point))
+  el.dispatchEvent(new PointerEvent('pointerup', point))
+  el.dispatchEvent(new MouseEvent('mouseup', point))
+  el.click()
+  return { clicked: uiDescribe(el), matches: targets.length, index }
+}
+
+function uiRead(args: Record<string, unknown>): Record<string, unknown> {
+  const limit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? Math.min(Math.max(Math.floor(args.limit), 1), 100) : 20
+  const selector = typeof args.selector === 'string' ? args.selector.trim() : ''
+  if (selector) {
+    let all: Element[]
+    try { all = Array.from(document.querySelectorAll(selector)) } catch { throw new Error(`无效 selector：${selector}`) }
+    const visible = all.filter(uiVisible)
+    return { selector, total: all.length, visible: visible.length, items: visible.slice(0, limit).map(uiDescribe) }
+  }
+  const buttons = Array.from(document.querySelectorAll('button, [role="button"], .dv-tab, .wf-tab')).filter(uiVisible).map(uiDescribe)
+  return {
+    title: document.title,
+    text: (document.body?.innerText || '').replace(/[ \t]+/g, ' ').slice(0, 3000),
+    buttons: buttons.slice(0, limit),
+  }
+}
+
 async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown): Promise<unknown> {
   const errors = checkShellAutomationArgs(command, rawArgs)
   if (errors.length) throw new Error(errors.join('；'))
   const args = (rawArgs || {}) as Record<string, unknown>
 
+  if (command === 'shell_shell_restart') {
+    const electron = (window as unknown as { electron?: { shellRestart?: () => Promise<{ ok: boolean; installed: boolean }> } }).electron
+    if (!electron?.shellRestart) throw new Error('当前环境未提供壳重启接口：请在 Electron 应用壳内调用（Web 预览态无此能力）')
+    const res = await electron.shellRestart()
+    return { ok: true, restarting: true, base: 'http://127.0.0.1:8201', installed: !!res?.installed, reason: args.reason == null ? null : String(args.reason) }
+  }
   if (command === 'shell_capabilities') {
     return {
       version: SHELL_AUTOMATION_VERSION,
+      shellVersion: APP_VERSION,
+      contractVersion: SHELL_PACKAGE_CONTRACT_VERSION,
       commands: SHELL_AUTOMATION_TOOLS.map((tool) => tool.name),
       canvasMounted: !!canvasHost,
       workflowMounted: !!workflowHost,
@@ -182,7 +274,95 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
     needApp().resizeColumn({ column: args.column as 'left' | 'right' | 'main', width: Number(args.width) })
     return { column: args.column, width: Number(args.width), ...changed() }
   }
-  if (command === 'shell_app_layout_reset') { needApp().resetLayout(); return changed() }
+  if (command === 'shell_app_panel_resize') {
+    const result = await needApp().resizePanel({
+      panel: String(args.panel),
+      width: args.width == null ? undefined : Number(args.width),
+      height: args.height == null ? undefined : Number(args.height),
+    })
+    return { ...result, ...changed() }
+  }
+  if (command === 'shell_app_layout_reset') { const info = needApp().resetLayout(); return { ...(info || {}), ...changed() } }
+  if (command === 'shell_app_status_strip') {
+    const panelArg = args.panel == null ? undefined : String(args.panel)
+    const items = await needApp().setStatusStrip({ panel: panelArg, placement: args.placement as StatusStripPlacement })
+    return panelArg ? { ...(items[0] || {}), ...changed() } : { results: items, ...changed() }
+  }
+
+  if (command === 'shell_git_status' || command === 'shell_git_log') {
+    const sid = String(args.sessionId || '').trim()
+    if (!sid) throw new Error('sessionId 不能为空：Git 工具以当前对话绑定的文件夹为作用域')
+    const qs = new URLSearchParams({ sessionId: sid })
+    if (args.cwd != null) qs.set('path', String(args.cwd))
+    if (command === 'shell_git_log' && args.limit != null) qs.set('limit', String(Math.max(1, Math.min(50, Math.floor(Number(args.limit) || 10)))))
+    // 装机态窗口是 file:// 协议，相对 fetch 会落到 file:///api —— 必须+127.0.0.1 绝对地址；dev 态走 vite 代理保持相对
+    const isFile = typeof window !== 'undefined' && window.location.protocol === 'file:'
+    const base = typeof window === 'undefined' || isFile ? `http://127.0.0.1:${Number(process.env.MOCK_PORT) || 8201}` : ''
+    const apiPath = command === 'shell_git_status' ? '/api/agent/git-status' : '/api/agent/git-log'
+    const res = await fetch(`${base}${apiPath}?${qs.toString()}`, { method: 'GET', headers: { accept: 'application/json' } })
+    const body = await res.json().catch(() => ({})) as Record<string, unknown>
+    if (!res.ok || body.ok === false) throw new Error(String(body.message || body.error || `Git 接口 HTTP ${res.status}`))
+    return body
+  }
+
+  if (command === 'shell_widget_temp_list') {
+    const list = listTempWidgets()
+    return { count: list.length, results: list.map((w) => ({ word: w.word, pkg: w.pkg, title: w.title || null, registeredAt: w.at || null })) }
+  }
+
+  if (command === 'shell_review_run') {
+    const isFile2 = typeof window !== 'undefined' && window.location.protocol === 'file:'
+    const rbase = typeof window === 'undefined' || isFile2 ? `http://127.0.0.1:${Number(process.env.MOCK_PORT) || 8201}` : ''
+    const qs2 = new URLSearchParams({ commandsCount: String(SHELL_AUTOMATION_TOOLS.length), actualCount: String(SHELL_AUTOMATION_TOOLS.length) })
+    const rres = await fetch(`${rbase}/api/agent/review?${qs2.toString()}`, { headers: { accept: 'application/json' } })
+    const rbody = await rres.json().catch(() => ({})) as Record<string, unknown>
+    if (!rres.ok) throw new Error(String(rbody.message || rbody.error || `审核接口 HTTP ${rres.status}`))
+    return rbody
+  }
+
+  if (command === 'shell_ui_click') return uiClick(args)
+  if (command === 'shell_ui_read') return uiRead(args)
+
+  if (command === 'shell_node_def') {
+    const type = String(args.type || '').trim()
+    const cap = getNodeCapability(type)
+    if (!cap) throw new Error(`未注册的节点类型：${type || '（空）'}。可用类型见 shell_node_catalog`)
+    return toPlain({
+      type,
+      title: cap.canvas?.title ?? null,
+      category: cap.canvas?.category ?? null,
+      icon: cap.canvas?.icon ?? null,
+      color: cap.canvas?.color ?? null,
+      description: cap.canvas?.description ?? null,
+      deprecated: cap.deprecated ?? null,
+      widgets: cap.canvas?.widgets ?? {},
+      ports: cap.canvas?.ports ?? {},
+      defaults: cap.data?.defaults ?? {},
+      layout: cap.usage?.layout ?? {},
+      terminal: cap.canvas?.terminal ?? null,
+      chatRole: cap.chat?.role ?? null,
+    })
+  }
+  if (command === 'shell_pkg_info') {
+    const types = listNodeCapabilities()
+    const nameOf = (t: string): string => {
+      try { return String((window as unknown as { __NODE_PKG_NAME?: (t: string) => string }).__NODE_PKG_NAME?.(t) || t) } catch { return t }
+    }
+    const items = types.map((t) => {
+      const cap = getNodeCapability(t)
+      const l = cap?.usage?.layout || {}
+      return {
+        type: t,
+        pkg: nameOf(t),
+        title: cap?.canvas?.title ?? null,
+        category: cap?.canvas?.category ?? null,
+        zone: (l as { zone?: string }).zone || null,
+        standalone: (l as { standalone?: boolean }).standalone ?? null,
+        deprecated: !!(cap && cap.deprecated),
+      }
+    })
+    return { packagesMode: nodePackagesMode(), registryReady: boardCapabilitiesReady(), typeCount: types.length, types: items }
+  }
 
   const canvas = needCanvas()
   if (command === 'shell_snapshot') return toPlain(canvas.snapshot())
@@ -222,6 +402,26 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
     return { edgeId, ...changed() }
   }
   if (command === 'shell_edge_disconnect') { canvas.disconnect(String(args.edgeId)); return { edgeId: String(args.edgeId), ...changed() } }
+  if (command === 'shell_node_ports') {
+    const nodeId = typeof args.nodeId === 'string' && args.nodeId.trim() ? String(args.nodeId.trim()) : undefined
+    const type = typeof args.type === 'string' && args.type.trim() ? String(args.type.trim()) : undefined
+    return canvas.portsOf({ nodeId, type })
+  }
+  if (command === 'shell_edge_chain') {
+    const ids = (args.nodeIds as string[]).map((x) => String(x).trim())
+    const edges: Array<{ source: string; target: string; edgeId: string }> = []
+    for (let i = 0; i < ids.length - 1; i++) {
+      const a = canvas.portsOf({ nodeId: ids[i] })
+      const b = canvas.portsOf({ nodeId: ids[i + 1] })
+      const src = a.outputs.length === 1 ? a.outputs[0].handle : ''
+      const requiredInputs = b.inputs.filter((p) => p.required)
+      const tgt = requiredInputs.length === 1 ? requiredInputs[0].handle : (b.inputs.length === 1 ? b.inputs[0].handle : '')
+      if (!src || !tgt) throw new Error(`串联第 ${i + 1}→${i + 2} 段端口不唯一，请改用 shell_edge_connect 并显式给 handle：${ids[i]} 输出 [${a.outputs.map((p) => p.handle).join('、') || '无'}] → ${ids[i + 1]} 输入 [${b.inputs.map((p) => p.handle).join('、') || '无'}]`)
+      const edgeId = canvas.connect({ source: ids[i], target: ids[i + 1], sourceHandle: src, targetHandle: tgt })
+      edges.push({ source: ids[i], target: ids[i + 1], edgeId })
+    }
+    return { edges, count: edges.length, ...changed() }
+  }
   if (command === 'shell_run') {
     const targetIds = Array.isArray(args.targetIds) ? args.targetIds.filter((value): value is string => typeof value === 'string' && !!value) : undefined
     return canvas.run(targetIds?.length ? { targetIds } : {})

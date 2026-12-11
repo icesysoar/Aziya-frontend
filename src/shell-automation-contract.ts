@@ -1,4 +1,4 @@
-export const SHELL_AUTOMATION_VERSION = 2
+export const SHELL_AUTOMATION_VERSION = 6
 
 export const SHELL_AUTOMATION_TOOLS = [
   {
@@ -81,7 +81,7 @@ export const SHELL_AUTOMATION_TOOLS = [
   },
   {
     name: 'shell_edge_connect',
-    description: 'Connect two nodes using the same edge writer as the canvas.',
+    description: 'Connect two nodes using the same edge writer as the canvas. Handles accept either the exact handle id (type:port:PTYPE) or a bare port name; errors list the available handles.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -198,13 +198,130 @@ export const SHELL_AUTOMATION_TOOLS = [
     },
   },
   {
+    name: 'shell_app_panel_resize',
+    description: 'Resize an app-mode dock panel by title or id: width adjusts its inner column, height adjusts its stacked group; returns the measured bounding box. Use shell_app_layout_reset to restore.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        panel: { type: 'string', minLength: 1 },
+        width: { type: 'number', minimum: 80 },
+        height: { type: 'number', minimum: 80 },
+      },
+      required: ['panel'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'shell_app_layout_reset',
     description: 'Reset the application-state dock layout to the shell default (zone-balance rebuild; stashed nodes are kept).',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'shell_ui_click',
+    description: 'Click a visible element in the shell window: locate by CSS selector or by visible text (buttons/tabs/labels).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        selector: { type: 'string' },
+        text: { type: 'string' },
+        index: { type: 'number', minimum: 0 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'shell_ui_read',
+    description: 'Read visible UI state: overall window text and clickable buttons, or elements matched by a CSS selector.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        selector: { type: 'string' },
+        limit: { type: 'number', minimum: 1 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'shell_node_ports',
+    description: 'List the exact connect handles of a node: by canvas nodeId or by type. Returns outputs/inputs with name, port type, required flag and the handle id to pass to shell_edge_connect.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        nodeId: { type: 'string' },
+        type: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'shell_edge_chain',
+    description: 'Connect canvas nodes in series (A→B→C…) auto-resolving ports when unambiguous; when ambiguous it stops with the exact handle list to use in shell_edge_connect.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        nodeIds: { type: 'array', minItems: 2, items: { type: 'string', minLength: 1 } },
+      },
+      required: ['nodeIds'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'shell_node_def',
+    description: 'Read one node type full definition from the capability registry: title/category/widgets schema/ports/defaults/app-layout declaration; read-only, works before any canvas is mounted.',
+    inputSchema: {
+      type: 'object',
+      properties: { type: { type: 'string', minLength: 1 } },
+      required: ['type'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'shell_pkg_info',
+    description: 'List registered node types grouped with package name and app-layout declaration (zone/standalone); read-only snapshot of what is loaded in this shell.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'shell_shell_restart',
+    description: 'Restart the Aziya shell process and wait for the automation bridge to be ready. Returns an ack immediately; the actual restart runs asynchronously.',
+    inputSchema: { type: 'object', properties: { reason: { type: 'string' } }, additionalProperties: false },
+  },
+  {
+    name: 'shell_app_status_strip',
+    description: 'Set the app-mode panel tab strip placement to top/bottom/left/right or hidden; omit panel to apply to all strips. Returns the placement and measured rect.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        panel: { type: 'string' },
+        placement: { type: 'string', enum: ['top', 'bottom', 'left', 'right', 'hidden'] },
+      },
+      required: ['placement'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'shell_git_status',
+    description: 'Read-only git status scoped to the folder bound to a chat session (git status --porcelain=v1 -b); sessionId required, optional cwd is a relative subfolder of that folder only.',
+    inputSchema: { type: 'object', properties: { sessionId: { type: 'string' }, cwd: { type: 'string' } }, required: ['sessionId'], additionalProperties: false },
+  },
+  {
+    name: 'shell_git_log',
+    description: 'Read-only git log scoped to the folder bound to a chat session; sessionId required, optional cwd is a relative subfolder, limit defaults to 10 and is capped at 50.',
+    inputSchema: { type: 'object', properties: { sessionId: { type: 'string' }, cwd: { type: 'string' }, limit: { type: 'number' } }, required: ['sessionId'], additionalProperties: false },
+  },
+  {
+    name: 'shell_widget_temp_list',
+    description: 'List registered temp widgets (upgrade candidates for the official control catalog); read-only review list for the shell-side promotion process.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'shell_review_run',
+    description: 'Run the shell self-review: contract version consistency, command-count sync, rule-copy freshness, package states, and shell-boundary spot checks; Agent must call this after changing shell or package code and must not ship on FAIL.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
 ] as const
 
 export type ShellAutomationCommand = (typeof SHELL_AUTOMATION_TOOLS)[number]['name']
+export type StatusStripPlacement = 'top' | 'bottom' | 'left' | 'right' | 'hidden'
 
 const TOOL_BY_NAME = new Map<string, (typeof SHELL_AUTOMATION_TOOLS)[number]>(SHELL_AUTOMATION_TOOLS.map((tool) => [tool.name, tool]))
 
@@ -245,6 +362,43 @@ export function checkShellAutomationArgs(command: ShellAutomationCommand, args: 
     if (value.column !== 'left' && value.column !== 'right' && value.column !== 'main') errors.push('column 必须是 left/right/main 之一')
     if (typeof value.width !== 'number' || !Number.isFinite(value.width) || value.width < 80) errors.push('width 必须是不小于 80 的有限数字（像素）')
   }
+  if (command === 'shell_app_panel_resize') {
+    if (typeof value.panel !== 'string' || !value.panel.trim()) errors.push('panel 必填：面板标题或面板 id')
+    const hasW = value.width != null
+    const hasH = value.height != null
+    if (!hasW && !hasH) errors.push('width 与 height 至少给一个')
+    if (hasW && (typeof value.width !== 'number' || !Number.isFinite(value.width) || value.width < 80)) errors.push('width 必须是不小于 80 的有限数字（像素）')
+    if (hasH && (typeof value.height !== 'number' || !Number.isFinite(value.height) || value.height < 80)) errors.push('height 必须是不小于 80 的有限数字（像素）')
+  }
+  if (command === 'shell_ui_click') {
+    const hasSelector = typeof value.selector === 'string' && !!value.selector.trim()
+    const hasText = typeof value.text === 'string' && !!value.text.trim()
+    if (!hasSelector && !hasText) errors.push('selector 与 text 至少给一个')
+    if (value.index !== undefined && (typeof value.index !== 'number' || !Number.isFinite(value.index) || value.index < 0)) errors.push('index 必须是不小于 0 的数字')
+  }
+  if (command === 'shell_ui_read') {
+    if (value.selector !== undefined && (typeof value.selector !== 'string' || !value.selector.trim())) errors.push('selector 必须是非空字符串')
+    if (value.limit !== undefined && (typeof value.limit !== 'number' || !Number.isFinite(value.limit) || value.limit < 1)) errors.push('limit 必须是不小于 1 的数字')
+  }
+  if (command === 'shell_node_ports') {
+    const hasNode = typeof value.nodeId === 'string' && !!value.nodeId.trim()
+    const hasType = typeof value.type === 'string' && !!value.type.trim()
+    if (!hasNode && !hasType) errors.push('nodeId 与 type 至少给一个')
+  }
+  if (command === 'shell_edge_chain') {
+    if (!Array.isArray(value.nodeIds) || value.nodeIds.length < 2 || !value.nodeIds.every((x) => typeof x === 'string' && !!x.trim())) errors.push('nodeIds 必须是至少 2 个非空字符串的数组')
+  }
+  if (command === 'shell_node_def') needString('type')
+  if (command === 'shell_shell_restart' && value.reason !== undefined && typeof value.reason !== 'string') errors.push('reason 必须是字符串')
+  if (command === 'shell_app_status_strip') {
+    if (value.panel !== undefined && (typeof value.panel !== 'string' || !value.panel.trim())) errors.push('panel 必须是非空字符串')
+    if (value.placement !== 'top' && value.placement !== 'bottom' && value.placement !== 'left' && value.placement !== 'right' && value.placement !== 'hidden') errors.push('placement 必须是 top/bottom/left/right/hidden 之一')
+  }
+  if (command === 'shell_git_log') {
+    if (typeof value.sessionId !== 'string' || !value.sessionId.trim()) errors.push('sessionId 必须是非空字符串：Git 工具以当前对话绑定的文件夹为作用域')
+    if (value.limit !== undefined && (typeof value.limit !== 'number' || !Number.isFinite(value.limit) || value.limit < 1 || value.limit > 50)) errors.push('limit 必须是 1–50 的数字')
+  }
+  if (command === 'shell_git_status' && (typeof value.sessionId !== 'string' || !value.sessionId.trim())) errors.push('sessionId 必须是非空字符串：Git 工具以当前对话绑定的文件夹为作用域')
   if (command === 'shell_batch') {
     if (!Array.isArray(value.operations) || !value.operations.length) errors.push('operations 必须是非空数组')
     else for (const [index, operation] of value.operations.entries()) {

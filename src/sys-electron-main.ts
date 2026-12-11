@@ -15,7 +15,7 @@ import path from 'path'
 import fs from 'fs'
 import { ensurePackageDocs, describePackageDocs } from './sys-package-docs.ts'
 import os from 'node:os'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import {
   resolveBackendConfig,
   waitForServer,
@@ -982,6 +982,20 @@ ipcMain.handle('updater:relaunch', async () => {
   setTimeout(() => app.exit(0), 300)
   return { ok: true, installed: false }
 })
+// Agent 自动化重启：装机档拉启动器（顶掉旧实例 + 等就绪）；源码档 relaunch 自身。
+ipcMain.handle('shell:restart', async () => {
+  const launcher = path.join(path.dirname(process.execPath), 'node-packages', 'aziya-agent-launch.cmd')
+  if (IS_PACKAGED && fs.existsSync(launcher)) {
+    spawn('explorer.exe', [launcher, 'start'], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+    setTimeout(() => app.exit(0), 300)
+    return { ok: true, installed: true }
+  }
+  app.relaunch()
+  setTimeout(() => app.exit(0), 300)
+  return { ok: true, installed: false }
+})
+
+// 只读 Git 已改走后端会话 cwd 围栏（/api/agent/git-status|git-log，routes-agent-state.ts）；main 侧不再经手
 // 开机自查的**判据只在这一处**（decideStartupNotice）：渲染层只拿 {show, ahead} 画横幅；不在界面上抄第二份「什么时候该提示」——非 git/离线/本地领先/量不到 ⇒ show:false，安静
 ipcMain.handle('updater:startup-notice', async () => {
   try {
@@ -1170,7 +1184,31 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'aziya-package', privileges: { standard: true, supportFetchAPI: true, corsEnabled: true } },
 ])
 
-app.whenReady().then(boot)
+// 双开裁定（2026-12-09 用户令）：**新实例顶掉旧实例**，绝不允许并存 —— 并存时第二个后端抢不到 8201，窗口白屏；旧实例收到 second-instance 即整退（与托盘「退出」同一套清理），新实例等锁到手再 boot，等不到（20s）就放弃本次启动
+app.on('second-instance', () => {
+  quitting = true
+  if (backendProc && !backendProc.killed) {
+    try { backendProc.kill('SIGTERM') } catch { /* ignore */ }
+  }
+  try { petCtl?.dispose() } catch { /* 已关 */ }
+  for (const w of BrowserWindow.getAllWindows()) {
+    try { w.destroy() } catch { /* 已经没了 */ }
+  }
+  app.quit()
+})
+if (!app.requestSingleInstanceLock()) {
+  void (async () => {
+    const deadline = Date.now() + 20000
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      if (app.requestSingleInstanceLock()) { app.whenReady().then(boot); return }
+    }
+    console.error('[main] 旧实例 20s 内没有退出，本次启动放弃（避免双后端抢 8201 出白屏）')
+    app.exit(2)
+  })()
+} else {
+  app.whenReady().then(boot)
+}
 app.on('window-all-closed', () => {
   // 多窗口支持 — 所有窗口关闭时退出 (macOS 仍惯例保留 dock 行为)
   if (process.platform !== 'darwin') app.quit()

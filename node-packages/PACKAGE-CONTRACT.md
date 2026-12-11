@@ -3,9 +3,12 @@
 > 这份文件是**规则本体**，不是建议。壳在每次启动时按它判定每一个包；不合规的包不会装载、节点不会出现在目录、工作流不会出现、后端执行器不会注册。
 >
 > 现场只有两件事可做：① 把包做成本文件描述的形状；② 把它放进 `<安装目录>\node-packages\<id>\`。除此之外不需要改壳的任何东西。
-> 契约版本：`contract-3`（`specVersion` 仍为 `2`，本文件是 v2 之上追加的硬约束）
+> 契约版本：`contract-6`（`specVersion` 仍为 `2`，本文件是 v2 之上追加的硬约束）
 >
 > **从 contract-3 起，每个包必须自带本文件的一份副本**（见 R7）—— 包离开壳也能自解释，接手的人不必去猜规则在哪。
+> **contract-4 新增 R12**：数值步进器的参数名必须内嵌进胶囊（见 R12）。
+> **contract-5 新增 R13**：板内参数控件（开关/文本/选择/数字）一律走 `ctx.controls.*` 工厂，禁自绘禁复刻（见 R13）；工厂同步新增 `toggle` 开口。
+> **contract-6 新增跨包引用与归属（T 系列）**：manifest 加 `dependencies` / `exports` / `deprecated`；R1 放宽为"本包 ∪ 已声明依赖包"，未声明引用判红并列出缺谁；R2 的代码隔离不变，数据层按 `包/类型` 经壳解析引用合法；类型撞名、循环依赖、依赖缺失/版本不符一律判红；卸载被依赖包被拦；归属铁律与三路径见 §15；参数化范式见 §16。
 
 ---
 
@@ -15,7 +18,7 @@
 
 ---
 
-## 1. 硬规则（核心 R1–R7；contract-3 新增 R8、R10、R11；外观细则见 §12，参数与命名准则见 §13/§14）
+## 1. 硬规则（核心 R1–R7；contract-3 新增 R8、R10、R11；contract-4 新增 R12；外观细则见 §12，参数与命名准则见 §13/§14）
 
 ### R1 必带预设工作流，且工作流里的节点全部来自本包
 
@@ -23,7 +26,7 @@
 
 - 位置固定：`workflows/*.json`
 - 必须在 `manifest.workflows` 里逐个列出，不能靠"壳自己去找"
-- 工作流文档里的 `nodes[].type` ⊆ `manifest.types`；引用了别的包的节点 = 不合规（那会让这个包不能独立删除）
+- 工作流文档里的 `nodes[].type` ⊆ 本包 `manifest.types` ∪ **已声明依赖包**的节点（contract-6 放宽）：跨包引用按 `包/类型` 或 `包.命名空间` 全名书写、并在 manifest.dependencies 里声明 `{"id":"<包id>","version":"<该包版本>"}`；**未声明引用 = 判红并提示缺谁**；引用的类型在任何包里都不存在也判红
 - 每张工作流的 `page` 全局唯一；撞名时后装载者判红
 
 **反例**：交了 9 个节点、0 张图 → 用户打开应用看不到任何东西，不知道节点该怎么接。判红。
@@ -41,6 +44,7 @@
 **禁止**：裸包名（包内没有对应 `node_modules`）、绝对路径（`C:\...`、`/opt/...`）、`file://` 外部路径、`http(s)://` 远程导入、`../../` 越出包根。
 
 **禁止**：引用壳源码、`resources/app.asar`、其他包的目录、仓库里的 `src/**`。壳升级不该让你的包报错，你的包也不该让壳报错。
+**contract-6 例外（数据层引用）**：R2 管的是**代码** import；工作流/面板里按 `包/类型` 全名**引用**其他包的节点合法（壳做中间人解析，包与包互不见文件），前提是 manifest.dependencies 已声明。直接读其他包目录文件仍然判红。
 
 **反例**：`import { registerNode } from '../../src/core-registry.ts'` —— 壳一升版就断。判红。
 
@@ -55,7 +59,7 @@
 | 节点定义 | `ctx.registerNode(def)` | —— |
 | 临时参数控件 | `ctx.registerWidget(word, component, meta)` | —— |
 | 渲染原语 | `ctx.h` / `ctx.defineComponent` | —— |
-| 参数控件 | `ctx.controls.select/number/text/textarea/search({value, options?, min?, max?, step?, rows?, placeholder?, disabled, onChange/onInput, class?, style?, title?})`（2026-12-08 追加：壳官方控件的统一开口，本体与画布/属性栏同一注册表 —— 板内参数禁再自绘裸原生 `<select>`/`<input>`；`class/style/title` 经 attrs 落控件根） | —— |
+| 参数控件 | `ctx.controls.select/toggle/number/text/textarea/search({value, options?, min?, max?, step?, rows?, placeholder?, disabled, onChange/onInput, class?, style?, title?})`（2026-12-08 追加：壳官方控件的统一开口，本体与画布/属性栏同一注册表 —— 板内参数禁再自绘裸原生 `<select>`/`<input>`；2026-12-10 contract-5 追加 `toggle` 开口并升格为硬规则 R13：板内参数控件禁自绘、禁复刻壳类名、禁自造开关样式；`class/style/title` 经 attrs 落控件根） | —— |
 | 日志 | `ctx.log.info/warn/error`（注册期）；统一日志写入口 `ctx.logCenter.append(entry)`（2026-12-04 追加：条目进全壳日志窗与文件，工作流字段由壳权威补戳，勿直摸 `window.electron`） | `context.log.*` |
 | 网络（需登记 `network.fetch`） | —— | `context.fetchJson(url)` |
 | 板→本包 server | `ctx.invoke(route, body)`（2026-12-06 追加：进程内转交 server.mjs 的 `invoke(route, body, context)`，不经 TCP，禁再自监听 127.0.0.1 端口） | —— |
@@ -97,12 +101,12 @@
 
 ### R7 包内必须自带本契约副本
 
-包根必须有 `PACKAGE-CONTRACT.md`，且首屏那行版本号与壳当前契约一致（现在是 `contract-3`）。
+包根必须有 `PACKAGE-CONTRACT.md`，且首屏那行版本号与壳当前契约一致（现在是 `contract-5`）。
 
 - 位置固定：`<包目录>/PACKAGE-CONTRACT.md`
 - 内容：本文件的完整副本，不许删节、不许只留链接
 - 来源：从 `<安装目录>\node-packages\PACKAGE-CONTRACT.md` 复制；`npm run deploy` 与模板包都会自动带上
-- 版本落后（`contract-1` 的副本放进 `contract-3` 的壳）⇒ 判红 —— 说明这只包是按旧规则写的，先对齐再装载
+- 版本落后（`contract-4` 的副本放进 `contract-5` 的壳）⇒ 判红 —— 说明这只包是按旧规则写的，先对齐再装载
 
 **为什么**：包可能被单独拷走、被另一个团队接手、被 Agent 读。规则跟着包走，接手的人第一眼就能看见约束，
 而不是"先跑一次、被闸拦下、再回来问规则在哪"。
@@ -136,6 +140,31 @@
 - `type` 不是词表里的、也不是本包前缀的临时词 ⇒ 判红（闸会检查）。
 
 **为什么**：Houdini 的参数类型是一个**闭表**——每个 `parm` 的 `type` 必须是 Houdini 核心认得的那种之一，控件由宿主按类型画，节点作者不指定控件。我们没有词表就把 `type` 当成自由文本，就会出现「同一参数在不同包里长得不同」，统一性垮掉。R11 把词表变成硬约束。
+
+### R12 数值步进器：参数名内嵌进胶囊，外部不得重复（contract-4 新增）
+
+Board / 自绘面板里的**数值步进器**（壳控件工厂 `ctx.controls.number(...)` 产出的那颗 `− 值 +` 胶囊），参数名必须画在**胶囊内部左端**，数值右对齐——整条控件一行收口。
+
+- 调 `controls.number(...)` 时**必须传 `label`**（参数名，`f.label || f.name` 这一类）；不传会兜出误导性占位文字，判红（闸会检查）。
+- 胶囊外部**不得再画一行重复的参数名**——label 已经在胶囊里，外面那行是重复信息，挤占面板高度。
+- 走壳 widget 声明路径的参数（`widget_type: 'number'`，由壳统一渲染的）天然合规，无需任何改动。
+- 自绘仿壳胶囊（复用 `.an-number-step` 类名的）同此规范：参数名用 `.an-number-step__label` 画进胶囊，事件归 swipe 层。
+
+**为什么**：2026-12-09 用户令。此前各包两种写法并存（外部标签行 + 「− 值 +」条），既浪费一行高度，又出现「胶囊里有名字、外面还有一行」的重复与「胶囊里没有名字、只靠外面一行」的错位。统一收进胶囊后每格参数一行，面板紧凑且三包观感一致。闸的实现是静态检查：`controls.number(` 调用的参数窗口里没有 `label:` 即判红。
+
+### R13 板内参数控件禁自绘，一律走 ctx.controls.*（contract-5 新增）
+
+Board / 自绘面板里的**参数控件**（开关、文本框、下拉、数字步进器、搜索框）一律通过壳官方开口 `ctx.controls.toggle/select/number/text/textarea/search(...)` 创建，不得自绘。三种判红模式（静态检查）：
+
+1. **复刻壳类名**——包源码里出现 `'an-toggle'` / `'an-number-step'` / `'an-select'` 等壳皮肤类名直造 DOM。工厂本体与画布、属性栏同源，复刻只会做出一个「长得像但行为不同、升级后不同步」的赝品。
+2. **裸原生控件**——`h('input'` / `h('select'` / `h('textarea'` / `createElement('input')` 直造。规范 §参数控件（2026-12-08）早已禁止，contract-5 起升格为判红。
+3. **自造开关样式**——`__switch` / `switch-knob` 类名自造一套开关。同一壳里开关有 N 种长相即源于此，统一 `ctx.controls.toggle`。
+
+工厂的 `toggle` 开口（contract-5 新增）：`ctx.controls.toggle({ value, disabled, onChange, class?, style?, title? })`，值为布尔，`onChange(v: boolean)`。
+
+**键盘/焦点回调（2026-12-11）**：各工厂 opts 可带 `onKeydown` / `onFocus` / `onBlur`（可空）。用途边界：给包监听**用户**键盘/焦点（如编辑器 Ctrl+S 保存）用；`search` 的内置回车先调包的 `onKeydown`，未被 `preventDefault` 才触发内置搜索。Agent 自动化继续走 `shell_ui_click` / `shell_ui_read`，与此开口不冲突。R13 不变：包仍禁自绘 `input`/`textarea`/`select`。
+
+**为什么**：2026-12-10 用户令。审计发现开关被重复造了 5 套（壳 AnToggle + wq-stage1 复刻 + kb-workflow 复刻 ×2 + chat-workflow 自造 ×3），文本框有裸 `input` 直造。控件观感与行为的一致性是壳的底线：工厂产的控件跟着壳升级（皮肤、交互、可访问性一起变），自绘的永远不会。
 
 ---
 
@@ -216,6 +245,8 @@
 | `workflows` | **是** | 至少 1 项；相对包根的 `workflows/*.json` 路径 |
 | `permissions` | 否 | 小写点分；用于公示与能力开放 |
 | `description` / `category` / `author` / `license` | 否 | 说明性字段 |
+
+**内置布局（可选，2026-12-11）**：`workflows/*.json` 文档加 `appLayout` 字段即可内置应用态摆放——做法：先在壳里把应用态摆好并保存，把文档里的 `appLayout` 值拷进包内 workflow.json。播种后该工作流带 `systemDefault` 旗标：加载即按此布局 1:1 还原、用户**不可删**；用户改坏后可经 `POST /api/workflows/reset-package`（body `{page}`）恢复到包内原版（删盘上文档 → 包装载重播）。
 
 `package.json` 是唯一 manifest 来源。`index.mjs` 不要重复导出一份。
 
@@ -468,6 +499,7 @@ ctx.registerWidget(
 - **清理**：返回值是可重复调用的注销函数；包禁用、卸载、重载时壳会调用它。旧注销函数不会误删同包重载后的新组件。
 - **注销后不伪装**：带包前缀的词在注册表清理后不再降级成官方输入框；残留引用按只读值展示。
 - **临时件仅供暂时使用**：它会进入 `listTempWidgets()` 审核清单；值得加入官方版本的样式由壳方审核后在下一版并入官方目录。
+- **转正流程（contract-6 明确）**：壳方经 `shell_widget_temp_list` 审核清单筛出值得共用的型 → 并入官方词表（core-registry UI_TYPES）并升契约版本 → 包作者下一版把 `type` 改用官方词、删掉自己的临时注册——从此全壳共用一份实现；**转正前各包的临时件互不复用**（带包前缀隔离），这正是要尽快审核收编的原因。
 - **contract-3 边界不变**：包仍不得打包 Vue、引用壳源码/`resources/app.asar`/包外文件；组件只能使用 `ctx.h` / `ctx.defineComponent` 与包内代码。
 
 ### 8.6 Board 背景与主题变量
@@ -712,3 +744,77 @@ widgets: {
 ### 14.3 为什么
 
 Houdini 的 `::2.0` 让同一节点可以有多个版本并存。我们尚未实现 per-type 版本，但**把命名与版本规则立成标准**，节点作者才知道什么时候该升版本、怎么通知下游。
+
+---
+
+## 15. 归属与维护规则（contract-6 新增：单一真源）
+
+**目标**：一个节点定义，全壳只注册一次；N 个工作流引用它，而不是复制它 N 份。
+
+### 15.1 铁律：谁定义谁拥有，归属跟注册它的包走
+
+- 节点归属的唯一真源 = **注册它的包**（registry.json 的 types 全名 → 包 id），不是 type 名里的前缀 —— 前缀（`krea2r/`、`kb.`、裸名）是注册者的**命名空间**，历史与包 id 不强制一致；同一命名空间只能由一个包注册（撞名判红保证）。
+- 依赖方只**引用**（type 全名字符串），不复制定义、不把别人的节点抄进自己 manifest.types。
+- 消费方无权直接改共享节点：提需求给提供方，或显式分叉成新名字（归分叉者）。
+
+### 15.2 依赖声明与卸载闸
+
+- 引用其他包节点必须 `dependencies: [{"id": "<包id>", "version": "<精确版本>"}]`；版本精确匹配，缺包/版本不符/循环依赖/类型撞名一律判红（不装载）。
+- 装载按依赖拓扑序：被依赖包先装，单例注册一次，全员引用同一份。
+- 卸载被依赖的包被拦下（报"被 X 依赖"）；包下线走弃用流程：manifest 标 `"deprecated": true`（装载照常 + 面板/日志告警）→ 迁移期 → 再下架。
+
+### 15.3 三路径判据（功能差异怎么处置）
+
+| 路径 | 判据 | 动作 |
+|---|---|---|
+| 参数化 | 差异能用 widget/参数表达 | 原作者上游升级，消费方填不同参数值，**不分叉** |
+| 提升公共件 | 多个包都要用、与业务解耦的基础节点 | 提升为壳公共资产（如 `aziya/chat`），壳维护，进公共命名空间 |
+| 分叉 | 谈不拢，或差异伤筋动骨（端口/语义不同） | 显式分叉成新类型名，归分叉者维护，与原节点并存 |
+
+### 15.4 向后兼容（硬要求）
+
+- 共享节点升级后，所有既有工作流的参数与表现必须照常：新增可选 widget / 新增输出 = 次版本；修 bug = 补丁版。
+- 改端口 / 输出键 / 执行语义 = **主版本 + 迁移期**，禁止就地改坏老工作流；依赖方按精确版本锁定，升级由依赖方主动跟进。
+
+---
+
+## 16. 参数化范式（contract-6：先参数化，后分叉）
+
+**能用参数表达的差异，禁止复制节点。** 一个节点靠 widgets 覆盖尽可能多的场景：
+
+- 样式 / 行为差异 → 声明成 widget（`ctx.controls.select/toggle/number/...`，见 R13 与 §13），工作流里同一 type 的每颗节点填自己的值 —— 机制已存在，无需新开口。
+- 节点 `defaults` 给合理默认；widget 命名见 §13；参数不得隐式改端口拓扑（端口变化 = 新节点）。
+- 自查句：**"这个差异，用户能不能在该节点属性栏里改出来？"** 能 → 加 widget；不能 → 走 §15.3 三路径。
+
+---
+
+## 附录：规则 → 拦截点对照表（contract-6）
+
+每条规则的机器拦截点一目了然；"机制保证" = 不需要检查，实现本身让违规不可能发生；"对比测试" = 视觉/交互语义，由壳侧测试守门。
+
+| 规则 | 拦截点 | 时机 |
+|---|---|---|
+| R1 工作流来源（本包∪已声明依赖） | 静态闸 `checkPackageContract` + 跨包复核 | 装载/交付自检 |
+| R2 代码全在包内 | 静态闸 import 闭包扫描 | 装载/交付自检 |
+| R3 私有区落点 | 机制保证（`context.store` 强制 `package-data/<id>/`） | 运行期 |
+| R4 删包即净 | 静态闸残留文件 + bootstrap 清理机制 | 装载/卸载 |
+| R5 目录名=manifest.id | 静态闸 | 装载/交付自检 |
+| R6 登记表唯一例外 | 机制保证（壳生成 registry.json） | 启动 |
+| R7 契约副本不落后 | 静态闸 + `shell_review_run` 副本新鲜度 | 装载/自审 |
+| R8 外观归壳 | 运行闸（register 打桩判 shape/flags） | check:package |
+| R10 help 规格 | 运行闸 | check:package |
+| R11 widget 词表 | 运行闸（官方词表 + registerWidget 前缀） | check:package |
+| R12 步进器 label | 静态闸（调用窗口扫 label:） | 装载/交付自检 |
+| R13 禁自绘控件 | 静态闸三模式 + 判红文案指路注册 | 装载/交付自检 |
+| §8.2 图标 key | 运行闸（catalogGlyph known） | check:package |
+| §8.5 临时控件 | 机制（前缀强制/自动注销）+ `shell_widget_temp_list` 审核清单 | 运行期 |
+| §8.6 Board 背景主题 | 静态闸警告（硬编码白底/白字） | 交付自检 |
+| §9 复合节点 C3/C4/C5 | 运行闸 | check:package |
+| §10 后端连接 B4/executors/types | 运行闸；连接实操运行期报错 | check:package/执行 |
+| §11 P1 八口红线 + zone 派生 | 运行闸 + 机制保证（zone 强制 top/bottom，见壳侧对比测试） | check:package/装载 |
+| §12 外观三层解耦 | R8 同源 + 壳侧 shape 派生对比测试 | check:package |
+| §13 参数规格 | R10/R11/defaults 键越界（运行闸）+ 壳侧缺省值链对比测试 | check:package |
+| §14 命名与版本 | schema SemVer 静态闸；改名对账走 git 历史审查 | 交付 |
+| §15 归属与依赖 | 跨包复核（撞名/环/版本/exports）+ 卸载拦截 + block 前缀对比测试 | 装载/卸载 |
+| §16 参数化范式 | 设计指南（无机器判据，靠交付评审） | 人工 |
+| 契约版本三处同源 / 命令数同步 | `shell_review_run`（Agent 改完必审） | 自审 |

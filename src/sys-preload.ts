@@ -71,6 +71,7 @@ contextBridge.exposeInMainWorld('electron', {
   updaterCheck: () => ipcRenderer.invoke('updater:check'),
   updaterUpdate: () => ipcRenderer.invoke('updater:update'),
   updaterRelaunch: () => ipcRenderer.invoke('updater:relaunch'),
+  shellRestart: () => ipcRenderer.invoke('shell:restart'),
   updaterStartupNotice: () => ipcRenderer.invoke('updater:startup-notice'),
   // 运行时版本直传 (不过 IPC, 与 platform 同风格): 关于页「运行时」行的真相源 = process.versions
   runtimeVersions: {

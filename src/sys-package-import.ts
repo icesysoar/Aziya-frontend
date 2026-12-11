@@ -109,7 +109,7 @@ export function importAzpkg(opts: ImportOpts): ImportResult {
   }
 }
 
-export interface UninstallOpts { slug: string; root?: string; privateRoot?: string; workflowsRoot?: string; stateFile?: string }
+export interface UninstallOpts { slug: string; root?: string; privateRoot?: string; workflowsRoot?: string; stateFile?: string; /** 明确 force 才允许删还被依赖的包（默认拦截） */ force?: boolean }
 export interface UninstallResult { ok: boolean; id?: string; removedData?: boolean; error?: string }
 
 export function uninstallPackage(opts: UninstallOpts): UninstallResult {
@@ -118,6 +118,20 @@ export function uninstallPackage(opts: UninstallOpts): UninstallResult {
   const privateRoot = opts.privateRoot ?? PRIVATE_ROOT
   const workflowsRoot = opts.workflowsRoot ?? WORKFLOWS_ROOT
   if (!SLUG_RE.test(slug)) return { ok: false, error: `slug 不合法：${slug}` }
+  // 删除闸门（T6）：先查反向依赖 —— 有包声明依赖它就拦下，除非显式 force
+  if (!opts.force) {
+    const consumers: string[] = []
+    try {
+      for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+        if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_') || entry.name === 'node_modules' || entry.name === slug) continue
+        try {
+          const m = JSON.parse(fs.readFileSync(path.join(root, entry.name, 'package.json'), 'utf8'))
+          if (m?.specVersion === 2 && Array.isArray(m.dependencies) && m.dependencies.some((d: { id?: unknown }) => d?.id === slug)) consumers.push(entry.name)
+        } catch { /* 邻居包 manifest 坏了不拦卸载 */ }
+      }
+    } catch { /* 包根读不了交给后面的删除逻辑报错 */ }
+    if (consumers.length) return { ok: false, error: `包 ${slug} 被以下包依赖：${consumers.join('、')} —— 先迁移它们的引用（或在依赖方移除 dependencies 声明），确要强删带 force` }
+  }
   const dir = resolveUnder(root, slug)
   if (!dir || !fs.existsSync(dir)) return { ok: false, error: '包不在节点包根里（可能已卸载）' }
   try { fs.rmSync(dir, { recursive: true, force: true }) } catch { return { ok: false, error: `包目录删不掉（被占用？）：${dir}` } }

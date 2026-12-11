@@ -116,6 +116,11 @@ my-node/
 | `server` | 可选；固定 `server.mjs` |
 | `types` | 必填；本包注册的节点类型名；全局唯一 |
 | `workflows` | **必填**；包内预设工作流路径（`workflows/*.json`），至少一张；图里的节点必须全部来自本包 `types` |
+| `dependencies` | 可选；引用其他包节点时必须声明 `{"id","version"}`（版本精确匹配）；未声明引用判红 |
+| `exports` | 可选；收窄对外共享面（缺省全公开）；被依赖方未导出的节点被引用判红 |
+| `deprecated` | 可选；弃用标记，装载照常但面板/日志告警；卸载被依赖的包会被拦（`force` 可越过） |
+
+内置布局（可选）：`workflows/*.json` 文档加 `appLayout` 字段（先在壳里摆好应用态并保存，把文档里的 `appLayout` 值拷进来）——播种后该工作流带 `systemDefault` 旗标：加载即 1:1 还原布局、用户不可删，改坏后经 `POST /api/workflows/reset-package`（body `{page}`）恢复到包内原版。
 | `permissions` | 可选；小写点分权限名；用于公示与能力开放（`network.fetch` 必须登记才能联网） |
 
 `package.json` 是唯一 manifest 来源。`index.mjs` 不需要也不应重复导出一份 manifest。
@@ -254,6 +259,49 @@ const dispose = ctx.registerWidget('acme.select', ctx.defineComponent({
 
 其中 `signal` 用于响应“停止”。节点自己的网络请求应把 `signal` 传给 `fetch`。
 
+### 4.6 应用态布局与响应式样式规范
+
+**一、布局声明（`registerNode` 的 `layout` 字段，可选）**
+
+节点进入应用态（dockview 工作区）时，壳按三栏均衡规则摆放。包可以用 `layout` 参与摆放决策：
+
+```js
+ctx.registerNode({
+  type: 'acme.chat',
+  // …
+  layout: { zone: 'left', height: 220 }   // zone: 'left' | 'right' | 'bottom' | 'center'
+})
+```
+
+| 字段 | 说明 |
+|---|---|
+| `zone` | 栏归属语义：`left` / `right` / `bottom`（中栏底部）有业务含义，会被均衡算法尊重；`center` 或缺省 = 进入候选池按「当前数量最少的栏」分配（三栏数量差 ≤ 1） |
+| `height` | 纵向堆叠时这一块的最小像素高（如输入栏类钉底板块） |
+| `width` | 首建侧栏时建议列宽（像素） |
+| `standalone` | 是否可独立渲染（缺省 `true`） |
+
+用户手动拖过的布局以用户为准（侧车记录冻结，声明只在「无记录」时生效）。
+
+**二、参数区响应式样式（壳自动，包不需要写断点）**
+
+参数控件行的排布以**内容区自身宽度**为准，随面板拖动连续适配（像打字一样自动换行重排）：
+
+| 内容区宽度 | 档位 | 行为 |
+|---|---|---|
+| ≥ 520px | 宽敞 | 默认：标签左 78px，控件右 |
+| 360 – 519px | 标准 | 标签缩到 64px，控件加宽 |
+| < 360px | 紧凑 | 标签上、控件下（整行堆叠）；内边距 8px、行距收紧 |
+
+- 断点实现 = CSS 容器查询（`.node-content` 宽度），节点画布、应用态面板、属性栏三处共用同一套。
+- 包自绘 Board 时**不要**再写自己的宽度断点或硬编码列宽；控件一律走 `ctx.controls`（契约 §8.4），即可免费获得上述适配。
+- 高度另有独立规则：面板高 ≤ 420px 时参数区自动让位给结果区（放高/最大化后恢复）。
+
+**三、Agent 调整面板宽高的接口（壳自动化命令）**
+
+应用态面板的宽高可被 Agent 通过 `shell_app_panel_resize`（按面板标题/id，像素）与 `shell_app_column_resize`（外栏）调整，`shell_app_block_move` 挪栏、`shell_app_layout_reset` 还原。语义以**分栏**为单位：width = 最近一级左右分栏的列界（同列 / 同 tab 组面板一起变宽），height = 最近一级上下分栏的行界；分配基数是分栏自身实际总额，嵌套布局下像素精确生效。完整口径（含边界报错与实测包围盒断言方式）见本目录 `AGENTS.md` 的「应用态宽高调整口径」节。
+
+给包作者的提示：**不要假设面板只有一个固定宽度** —— 你的 Board 会在 240px 窄列到整个应用区之间被连续调整，务必走第二节（容器查询断点 + `ctx.controls`），不要写死像素。
+
 ## 5. 后端入口 `server.mjs`
 
 ```js
@@ -354,13 +402,14 @@ npm run check:package -- path/to/my-node
 每个新包至少完成以下验收：
 
 1. `shell_node_catalog` 能看到新节点和端口。
-2. `shell_node_add` 能添加节点。
-3. `shell_node_update` 能改参数。
-4. `shell_edge_connect` 能连接输入/输出。
-5. `shell_verify` 无结构错误。
-6. `shell_run` 能执行并返回声明端口。
-7. 禁用后节点消失，启用后恢复。
-8. 已保存工作流在禁用/启用前后数据不丢失。
+2. `shell_node_def` 能查到这一型的完整定义（widgets/ports/defaults/layout 声明）。
+3. `shell_node_add` 能添加节点。
+4. `shell_node_update` 能改参数。
+5. `shell_edge_connect` 能连接输入/输出。
+6. `shell_verify` 无结构错误。
+7. `shell_run` 能执行并返回声明端口。
+8. 禁用后节点消失，启用后恢复。
+9. 已保存工作流在禁用/启用前后数据不丢失。
 
 ## 10. 版本与迁移
 

@@ -4,7 +4,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { NODE_PACKAGES_ROOT, PRIVATE_ROOT, WORKFLOWS_ROOT, settingsFile } from './core-runtime-data.ts'
 import { writeJsonAtomic } from './core-atomic-write.ts'
-import { checkPackageContract, SHELL_PACKAGE_CONTRACT_VERSION } from './shell-package-contract.ts'
+import { checkPackageContract, checkCrossPackage, loadOrderOf, type PackageContractCheck, SHELL_PACKAGE_CONTRACT_VERSION } from './shell-package-contract.ts'
 import { prunePackageData } from './sys-shell-package-server.ts'
 
 /** 物化记账：一张图一行，记「谁种的、种下去那一版的指纹」 */
@@ -22,6 +22,9 @@ export interface RegistryEntry {
   server: boolean
   state: 'active' | 'blocked'
   blockedBy: string[]
+  dependencies?: Array<{ id: string; version: string }>
+  exports?: string[]
+  deprecated?: boolean
 }
 
 export interface NodePackageBootstrapReport {
@@ -81,6 +84,7 @@ export function bootstrapNodePackages(opts: { root?: string; workflowsRoot?: str
   const entries: RegistryEntry[] = []
   const active: Array<{ id: string; dir: string; workflows: Array<{ rel: string; page: string }> }> = []
   const seenPages = new Map<string, string>()
+  const checks: PackageContractCheck[] = []
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
     // `.` / `_` 开头不扫描：`_template` 是骨架范本，不是包
     if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_') || entry.name === 'node_modules') continue
@@ -91,7 +95,16 @@ export function bootstrapNodePackages(opts: { root?: string; workflowsRoot?: str
     })()
     // 仓库里那些 npm 用途的 package.json（`@ninfer/llm` 之类）不是节点包：只有 specVersion 2 才进判定
     if (manifest.specVersion !== 2) continue
-    const check = checkPackageContract(dir, { seenPages })
+    checks.push(checkPackageContract(dir, { seenPages }))
+  }
+  // 跨包复核（依赖存在/版本精确匹配/exports 收窄/引用全名归属/循环依赖/类型撞名）→ 判红全部落 blocked
+  checkCrossPackage(checks)
+  // 装载按依赖拓扑序：被依赖包先装（单例注册一次，依赖方引用同一份）
+  for (const check of loadOrderOf(checks)) {
+    const dir = path.join(root, check.id)
+    const manifest = (() => {
+      try { return JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')) as Record<string, any> } catch { return {} as Record<string, any> }
+    })()
     entries.push({
       id: check.id,
       name: String(manifest.name || check.id),
@@ -102,6 +115,9 @@ export function bootstrapNodePackages(opts: { root?: string; workflowsRoot?: str
       server: check.hasServer,
       state: check.ok ? 'active' : 'blocked',
       blockedBy: check.errors,
+      dependencies: check.dependencies.length ? check.dependencies : undefined,
+      exports: check.exports.length ? check.exports : undefined,
+      deprecated: check.deprecated || undefined,
     })
     if (check.ok) {
       active.push({ id: check.id, dir, workflows: check.workflows.map((wf) => ({ rel: wf.file, page: wf.page })) })
@@ -110,7 +126,6 @@ export function bootstrapNodePackages(opts: { root?: string; workflowsRoot?: str
       report.blocked.push({ id: check.id, errors: check.errors })
     }
   }
-  entries.sort((a, b) => a.id.localeCompare(b.id))
   const registry = writeRegistry(root, entries, settingsFile(privateRoot, 'package-registry.json'))
   report.registryFile = registry.file
   report.error = registry.error
