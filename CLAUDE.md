@@ -70,7 +70,7 @@
 - 生效方式：包放入目录后重启应用或点节点包面板 ⟳；工作流走 `POST /api/workflows/import`（归一 + 同名不覆盖）或落盘后重新打开。
 - 顺序铁律：先包装载成功 → `shell_node_catalog` 能查到 type → 再导入引用该 type 的工作流，否则节点被隐形表滤掉。
 - 投放工具：`node src/sys-deploy-payload.ts --exe-dir=<安装目录> --pkg=<v2包目录> [--workflow=<json>] [--data-root=<dir>] [--apply] [--force]`。默认 dry-run、同名不覆盖；`--force` 才覆盖。
-- **前端热替换（免重装）**：`npm run patch:install [-- --dir=<安装目录>] [--keep=3]` = `npm run build` + 解开 `<安装目录>/resources/app.asar` → 换其 `dist/` → 重打覆盖（原件备份成 `app.asar.bak-<时间戳>`，只留最近 N 份）。只动渲染层，不碰 `dist-electron/`、`package.json`、`node-packages/`。Electron 对 asar 按需读，**替换后必须完全退出（含托盘）再开**；应用更新/重装会覆盖掉这份热补丁。
+- **前端热替换（免重装）**：`npm run patch:install [-- --dir=<安装目录>] [--keep=3]` = `npm run build` + 解开 `<安装目录>/resources/app.asar` → 换其 `dist/` → 重打覆盖（原件备份成 `app.asar.bak-<时间戳>`，只留最近 N 份）。只动渲染层，不碰 `dist-electron/`、`package.json`、`node-packages/`；改了主进程（`sys-electron-main.ts` 等）加 `-- --with-electron` 连 `dist-electron/` 一起换（需先 `npm run build:electron`，`sys-patch-install.ts` 支持）。Electron 对 asar 按需读，**替换后必须完全退出（含托盘）再开**；应用更新/重装会覆盖掉这份热补丁。
 
 ## 4. 开发规则（AI 必读）
 
@@ -104,9 +104,9 @@
 | 命令 | 用途 |
 |---|---|
 | `npm run check:package -- <pkg>` | 契约（R1–R7）+ schema + 副作用 + 端口 + types 一致性；必须输出 `PACKAGE=OK ... workflows=N 张` |
-| `npm run diff:node` | 与旧树定义对账（drift/orphan 非零退出） |
 | `npm run typecheck` | 全量类型检查 |
 | `npm test` | 单测 |
+| `shell_review_run`（自动化命令） | 壳自审：契约三处同源 / 命令数同步 / 副本新鲜度 / 包状态 / 壳边界抽查；Agent 改完壳或包代码必须调用，FAIL 不交付（秒级，重门禁仍走上面两项） |
 | `npm run dist:parity` | 装机产物一致性 |
 | `npm run dist:guard` | 成品目录唯一性校验 + **自动清理**：`directories.output` 必须是 `out`；删仓根 `dist-*` 旧产物、ad-hoc `builder-*.yml`、`out/` 里非当前版本的安装包 |
 

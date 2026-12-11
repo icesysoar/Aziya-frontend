@@ -3,9 +3,21 @@ import type { ShellPackageModule } from './shell-package-runtime.ts'
 import type { ShellPackageManifest } from './shell-package-manifest.ts'
 
 let _diskScanDone = false
+let _registrationDone = false
 
 export function diskScanDone(): boolean {
   return _diskScanDone
+}
+
+/** 外置包「注册完成」信号：import 完 ≠ 注册完成（注册在调用方的 microtask 续段里）；
+ *  loadBoardCapabilities 的落闩必须等这一格，否则闩落时注册表还是空的、再也不重试（2026-12-09 实测死锁根因） */
+export function packagesRegistered(): boolean {
+  return _registrationDone
+}
+
+export function markPackagesRegistered(): void {
+  _diskScanDone = true
+  _registrationDone = true
 }
 
 export function nodePackagesMode(): string {
@@ -46,7 +58,7 @@ async function fetchManifest(apiBase: string, token: string): Promise<{
   root: string
   rootExists: boolean
   state?: { opened: string[]; seen: string[] }
-  packages: Array<{ slug: string; hasEntry: boolean; manifest?: { specVersion?: number; category?: string; types?: string[] } | null; conformance?: PackageConformance }>
+  packages: Array<{ slug: string; hasEntry: boolean; manifest?: { specVersion?: number; category?: string; types?: string[]; dependencies?: Array<{ id?: string; version?: string }> } | null; conformance?: PackageConformance }>
 }> {
   const response = await fetch(apiBase.replace(/\/+$/, '') + '/api/node-packages', { headers: { authorization: 'Bearer ' + token } })
   if (!response.ok) return { root: '', rootExists: false, packages: [] }
@@ -99,7 +111,24 @@ export async function loadExternalPackages(opts: { apiBase: string; token: strin
   if (opened.size && (newlyOpened.length || report.bootstrapped.length)) {
     try { await putPackagesState(opts.apiBase, opts.token, [...opened].sort()) } catch { /* 状态写失败不拦装载 */ }
   }
-  for (const pkg of list.packages) {
+  // T3：装载按依赖拓扑序（被依赖包先 import ⇒ 单例注册顺序稳定）；环/缺失已由后端闸 blocked，这里只排可装载的
+  const loadable = list.packages.filter((pkg) => pkg.hasEntry && pkg.manifest?.specVersion === 2 && (!pkg.conformance || pkg.conformance.ok))
+  const order = new Map<string, number>()
+  {
+    const bySlug = new Map(loadable.map((pkg) => [pkg.slug, pkg] as const))
+    const visited = new Set<string>()
+    let seq = 0
+    const visit = (slug: string, pathSeen: Set<string>): void => {
+      if (visited.has(slug) || pathSeen.has(slug) || !bySlug.has(slug)) return
+      pathSeen.add(slug)
+      const deps = (bySlug.get(slug)!.manifest?.dependencies || []) as Array<{ id?: string }>
+      for (const dep of deps) visit(String(dep?.id || ''), pathSeen)
+      pathSeen.delete(slug)
+      order.set(slug, seq++)
+    }
+    for (const pkg of loadable) visit(pkg.slug, new Set())
+  }
+  for (const pkg of [...list.packages].sort((a, b) => (order.get(a.slug) ?? 1e9) - (order.get(b.slug) ?? 1e9))) {
     report.onDisk.push({ slug: pkg.slug, category: String(pkg.manifest?.category || ''), types: (pkg.manifest?.types || []).map(String) })
     if (opts.only && !opts.only.includes(pkg.slug)) continue
     if (!opened.has(pkg.slug)) {

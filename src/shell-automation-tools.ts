@@ -1,7 +1,7 @@
 import type { AgentTool } from '../node-packages/tool/core/tool-registry.ts'
 import { SHELL_AUTOMATION_TOOLS, type ShellAutomationCommand } from './shell-automation-contract.ts'
 
-const READ_ONLY = new Set<ShellAutomationCommand>(['shell_capabilities', 'shell_snapshot', 'shell_workflow_list', 'shell_node_catalog', 'shell_verify'])
+const READ_ONLY = new Set<ShellAutomationCommand>(['shell_capabilities', 'shell_snapshot', 'shell_workflow_list', 'shell_node_catalog', 'shell_verify', 'shell_git_status', 'shell_git_log', 'shell_widget_temp_list', 'shell_review_run'])
 
 async function execute(command: ShellAutomationCommand, args: Record<string, unknown>, ctx?: { agentId?: string }) {
   if (typeof window !== 'undefined') {

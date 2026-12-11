@@ -30,6 +30,8 @@ export interface ShellNodeDefinition {
   inputs?: Record<string, { type: string; required?: boolean; [key: string]: unknown }>
   outputs?: Record<string, { type: string; [key: string]: unknown }>
   defaults?: Record<string, unknown>
+  /** 应用态布局声明（可选，规范见 node-packages/README.md §4.6）：zone 参与三栏均衡；height/width 首建尺寸地板 */
+  layout?: { zone?: 'left' | 'right' | 'bottom' | 'center'; height?: number; width?: number; standalone?: boolean }
   execute?: (inputs: Record<string, unknown>, widgets: Record<string, unknown>, context: unknown) => unknown
   renderBoard?: (props: Record<string, unknown>) => VNodeChild
   /**
@@ -76,11 +78,29 @@ export interface ShellPackageModule {
 
 /** ctx.controls 的形状：包只给值与回调，控件本体/样式归壳注册表（禁包自绘裸原生控件） */
 export interface ShellPackageControls {
-  select(opts: { value?: unknown; options: Array<string | { value: unknown; label?: string; hint?: string }>; disabled?: boolean; placeholder?: string; onChange: (v: unknown) => void; class?: string; style?: string; title?: string }): VNodeChild
-  number(opts: { value?: unknown; min?: number; max?: number; step?: number; disabled?: boolean; onChange: (v: unknown) => void; class?: string; style?: string; title?: string }): VNodeChild
-  text(opts: { value?: unknown; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; class?: string; style?: string; title?: string }): VNodeChild
-  textarea(opts: { value?: unknown; rows?: number; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; class?: string; style?: string; title?: string }): VNodeChild
-  search(opts: { value?: unknown; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; onSearch?: () => void; class?: string; style?: string; title?: string }): VNodeChild
+  select(opts: { value?: unknown; options: Array<string | { value: unknown; label?: string; hint?: string }>; disabled?: boolean; placeholder?: string; onChange: (v: unknown) => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
+  toggle(opts: { value?: unknown; disabled?: boolean; onChange: (v: boolean) => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
+  color(opts: { value?: unknown; disabled?: boolean; onChange: (v: string) => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
+  number(opts: { value?: unknown; min?: number; max?: number; step?: number; disabled?: boolean; onChange: (v: unknown) => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
+  text(opts: { value?: unknown; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
+  textarea(opts: { value?: unknown; rows?: number; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
+  search(opts: { value?: unknown; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; onSearch?: () => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
+}
+
+/** 包监听用户键盘/焦点的受控开口（Ctrl+S 等用途）；Agent 自动化继续走 shell_ui_*，两不相干 */
+export interface ShellControlEvents {
+  onKeydown?: (e: KeyboardEvent) => void
+  onFocus?: (e: FocusEvent) => void
+  onBlur?: (e: FocusEvent) => void
+}
+
+/** 事件落到控件根元素：keydown 冒泡直透；focus/blur 不冒泡 → 以 focusin/focusout 语义（控件内任何元素获得/失去焦点即触发） */
+function controlEvents(o: ShellControlEvents): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (o.onKeydown) out.onKeydown = o.onKeydown
+  if (o.onFocus) out.onFocusin = o.onFocus
+  if (o.onBlur) out.onFocusout = o.onBlur
+  return out
 }
 
 function controlAttrs(o: { class?: string; style?: string; title?: string }): Record<string, unknown> {
@@ -91,7 +111,7 @@ function controlAttrs(o: { class?: string; style?: string; title?: string }): Re
   return attrs
 }
 
-const shellControls: ShellPackageControls = {
+export const shellControls: ShellPackageControls = {
   select(opts) {
     return h(controlOf('select'), {
       modelValue: opts.value == null ? '' : opts.value,
@@ -99,7 +119,28 @@ const shellControls: ShellPackageControls = {
       disabled: !!opts.disabled,
       placeholder: opts.placeholder || '请选择',
       ...controlAttrs(opts),
+      ...controlEvents(opts),
       'onUpdate:modelValue': (v: unknown) => opts.onChange(v),
+    }) as VNodeChild
+  },
+  toggle(opts) {
+    // contract-5 新增开口（2026-12-10 用户令）：板内开关统一走工厂，收编此前各包的自绘/复刻实现
+    return h(controlOf('toggle'), {
+      modelValue: opts.value === true || opts.value === 'true' ? 'true' : 'false',
+      disabled: !!opts.disabled,
+      ...controlAttrs(opts),
+      ...controlEvents(opts),
+      'onUpdate:modelValue': (v: unknown) => opts.onChange(v === true || v === 'true'),
+    }) as VNodeChild
+  },
+  color(opts) {
+    // contract-5 新增开口：取色块统一走工厂（registry 已有 AnColor，此前只差壳出口）
+    return h(controlOf('color'), {
+      modelValue: opts.value == null ? '' : String(opts.value),
+      disabled: !!opts.disabled,
+      ...controlAttrs(opts),
+      ...controlEvents(opts),
+      'onUpdate:modelValue': (v: unknown) => opts.onChange(String(v)),
     }) as VNodeChild
   },
   number(opts) {
@@ -108,8 +149,11 @@ const shellControls: ShellPackageControls = {
       min: opts.min,
       max: opts.max,
       step: opts.step == null ? 1 : opts.step,
+      // 标题内嵌档（2026-12-09）：包传来的参数名画进胶囊左端；不传就不渲染 label（组件 default 已改空串）
+      label: (opts as { label?: string }).label || '',
       disabled: !!opts.disabled,
       ...controlAttrs(opts),
+      ...controlEvents(opts),
       'onUpdate:modelValue': (v: unknown) => opts.onChange(v),
     }) as VNodeChild
   },
@@ -119,6 +163,7 @@ const shellControls: ShellPackageControls = {
       placeholder: opts.placeholder || '',
       disabled: !!opts.disabled,
       ...controlAttrs(opts),
+      ...controlEvents(opts),
       'onUpdate:modelValue': (v: string) => opts.onInput(v),
     }) as VNodeChild
   },
@@ -129,6 +174,7 @@ const shellControls: ShellPackageControls = {
       placeholder: opts.placeholder || '',
       disabled: !!opts.disabled,
       ...controlAttrs(opts),
+      ...controlEvents(opts),
       'onUpdate:modelValue': (v: string) => opts.onInput(v),
     }) as VNodeChild
   },
@@ -138,8 +184,9 @@ const shellControls: ShellPackageControls = {
       placeholder: opts.placeholder || '搜索…',
       disabled: !!opts.disabled,
       ...controlAttrs(opts),
-      // onSearch 走 keydown 冒泡：AnSearch 根是 div，回车从内层 input 冒上来（与原板 Enter 搜索同语义）
-      onKeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' && opts.onSearch) { e.preventDefault(); opts.onSearch() } },
+      ...controlEvents(opts),
+      // onSearch 走 keydown 冒泡：AnSearch 根是 div，回车从内层 input 冒上来（与原板 Enter 搜索同语义）；包的 onKeydown 先行，未被 preventDefault 才走内置 Enter
+      onKeydown: (e: KeyboardEvent) => { opts.onKeydown?.(e); if (!e.defaultPrevented && e.key === 'Enter' && opts.onSearch) { e.preventDefault(); opts.onSearch() } },
       'onUpdate:modelValue': (v: string) => opts.onInput(v),
     }) as VNodeChild
   },
@@ -148,7 +195,8 @@ const shellControls: ShellPackageControls = {
 const disposers = new Map<string, { cleanup: Array<() => void>; types: string[] }>()
 const registeredTypes = new Set<string>()
 
-function nodeCapability(definition: ShellNodeDefinition, manifest: ShellPackageManifest): BoardCapability {
+// 导出供对比测试直测派生语义（§11 zone 强制 / §15 block 前缀）；生产路径只有 registerNode 一处调用
+export function nodeCapability(definition: ShellNodeDefinition, manifest: ShellPackageManifest): BoardCapability {
   const widgets: Record<string, unknown> = {}
   for (const [name, widget] of Object.entries(definition.widgets || {})) {
     widgets[name] = [widget.type, { ...widget, default: definition.defaults?.[name] ?? widget.default }]
@@ -173,7 +221,7 @@ function nodeCapability(definition: ShellNodeDefinition, manifest: ShellPackageM
       ...(definition.subgraph ? { subgraph: definition.subgraph } : {}),
     },
     app: { panel: { fields: panelFieldsOfWidgets(definition.widgets || {}) } },
-    usage: { block, layout: { strategy: 'standalone', standalone: true } },
+    usage: { block, layout: { ...(definition.layout || {}), strategy: 'standalone', standalone: definition.layout?.standalone ?? true } },
     data: { defaults: definition.defaults || {} },
     ...(definition.execute ? { executor: definition.execute } : {}),
   }

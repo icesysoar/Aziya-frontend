@@ -5,8 +5,9 @@ import { builtinModules } from 'node:module'
 import { checkShellPackageManifest, type ShellPackageManifest } from './shell-package-manifest.ts'
 import { PACKAGE_FILE_EXTS } from './sys-package-protocol.ts'
 
-/** 契约版本：文档第 0 节那句「contract-N」与这里同源，改规则必须同时改两处。 */
-export const SHELL_PACKAGE_CONTRACT_VERSION = '3'
+/** 契约版本：唯一落点在 shell-contract-version.ts（渲染层 capabilities 也要读它，这里不能带 node 内置） */
+export { SHELL_PACKAGE_CONTRACT_VERSION } from './shell-contract-version.ts'
+import { SHELL_PACKAGE_CONTRACT_VERSION } from './shell-contract-version.ts'
 /** R7：包内必须自带规则副本，文件名固定 */
 export const PACKAGE_CONTRACT_FILE = 'PACKAGE-CONTRACT.md'
 const MAX_PACKAGE_BYTES = 50 * 1024 * 1024
@@ -31,10 +32,18 @@ export interface PackageContractCheck {
   /** 提示项：不拦，但会显示在面板上 */
   warnings: string[]
   types: string[]
+  /** manifest.version 直通（依赖版本精确匹配用） */
+  version: string
   workflows: ContractWorkflowRef[]
   permissions: string[]
   hasServer: boolean
   bytes: number
+  /** 本包声明依赖的其他包 {id, version}（manifest.dependencies 直通） */
+  dependencies: Array<{ id: string; version: string }>
+  /** 对外共享的节点（exports 直通；空数组 = 未声明 = 默认全公开） */
+  exports: string[]
+  /** 弃用标记 */
+  deprecated: boolean
 }
 
 const BUILTIN = new Set<string>([...builtinModules, ...builtinModules.map((name) => 'node:' + name)])
@@ -124,12 +133,13 @@ function checkImports(dir: string, entryFiles: string[]): string[] {
   return errors
 }
 
-/** R1：至少一张预设工作流，且图里每个节点都是本包声明过的类型 */
+/** R1：至少一张预设工作流，且图里每个节点都是本包声明过的类型，或已声明依赖包的节点（T2 放宽：数据层跨包引用合法，代码隔离照旧） */
 function checkWorkflows(dir: string, manifest: ShellPackageManifest, seenPages?: Map<string, string>): { errors: string[]; workflows: ContractWorkflowRef[] } {
   const errors: string[] = []
   const workflows: ContractWorkflowRef[] = []
   const declared = Array.isArray(manifest.workflows) ? manifest.workflows : []
   const local = new Set(manifest.types)
+  const declaredDeps = new Set((Array.isArray(manifest.dependencies) ? manifest.dependencies : []).map((dep) => String(dep.id)))
   for (const rel of declared) {
     const file = path.resolve(dir, rel)
     if (!isUnder(dir, file)) { errors.push(`R1 workflows 路径越出包根：${rel}`); continue }
@@ -150,8 +160,16 @@ function checkWorkflows(dir: string, manifest: ShellPackageManifest, seenPages?:
       const type = String(node?.type || '')
       if (!type) { errors.push(`R1 ${rel} 有节点缺 type：${String(node?.id || '?')}`); continue }
       types.add(type)
-      if (!local.has(type)) {
-        errors.push(`R1 ${rel} 用了非本包节点 ${type} —— 预设工作流只能由本包 types 构成（否则删包后这张图会留悬空节点）`)
+      if (local.has(type)) continue
+      const external = /^[A-Za-z0-9][A-Za-z0-9_-]*([./])[A-Za-z0-9]/.test(type)
+      if (external && declaredDeps.size) {
+        // 带命名空间的跨包引用：是否真属于某个已声明依赖包，由 checkPackageRoot 全名比对复核；单包校验（check:package）只查声明形式
+        continue
+      }
+      if (external) {
+        errors.push(`R1 ${rel} 引用了外部节点 ${type} —— 跨包引用必须在 manifest.dependencies 声明，如加 "dependencies":[{"id":"<包id>","version":"<该包版本>"}]`)
+      } else {
+        errors.push(`R1 ${rel} 用了非本包节点 ${type} —— 预设工作流只能由本包 types 或已声明依赖包的节点构成（否则删包后这张图会留悬空节点）`)
       }
     }
     const rawPage = String(doc.page || path.basename(rel).replace(/\.json$/i, '')).trim()
@@ -193,8 +211,72 @@ function checkRuleCopy(dir: string): string[] {
   return []
 }
 
+/** R13：板内参数控件禁自绘（2026-12-10 用户令，contract-5 新增）——统一走 ctx.controls.* 工厂，
+ *  三种禁止模式：
+ *  A 复刻壳类名直造（'an-toggle' / 'an-number-step' / 'an-select' 出现在包源码 = 复刻壳皮肤）
+ *  B 裸原生控件直造（h('input' / h('select' / h('textarea' / createElement(...) —— 工厂本体不在包内，包里出现就是自绘）
+ *  C 自造开关全套（__switch / switch-knob 类名）—— 同一开关多种长相的根源
+ *  启发式判定：宁可多报（作者照规范改成工厂调用即可消红）不可漏报。 */
+function checkSelfDrawnControls(dir: string, files: string[], pkgId: string): string[] {
+  const errors: string[] = []
+  // 排除 vendor/（第三方打包件，如 CodeMirror）与纯样式模块（*-css-* / style-*，CSS 文本里的开关样式不算自绘控件本体）
+  const codeFiles = files.filter((rel) => /\.(mjs|js)$/.test(rel)
+    && !rel.startsWith('node_modules/')
+    && !/(^|\/)vendor\//.test(rel)
+    && !/(^|\/)[^/]*(css|style)[^/]*\.(mjs|js)$/.test(rel))
+  const patternA = /['"`]an-(toggle|number-step|select|slider-block|color|dropdown)['"`]/
+  const patternB = /\bh\(\s*['"`](input|select|textarea)['"`]|createElement\(\s*['"`](input|select|textarea)['"`]/
+  const patternC = /__switch[\s{.'`-]|switch-knob/
+  for (const rel of codeFiles) {
+    let source = ''
+    try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
+    if (patternA.test(source)) errors.push(`R13 ${rel} 里复刻了壳控件类名（an-toggle/an-number-step 等）—— 板内参数控件必须走 ctx.controls.* 工厂，不得复制壳皮肤自造；官方词表没有你要的型时，用 ctx.registerWidget('${pkgId}.<名>') 注册，攒够后由壳收编进官方词表`)
+    if (patternB.test(source)) errors.push(`R13 ${rel} 里直造了裸原生控件（h('input'/'select'/'textarea')）—— 文本/选择/开关一律走 ctx.controls.text/select/toggle，工厂本体与画布、属性栏同源；官方词表没有你要的型时，用 ctx.registerWidget('${pkgId}.<名>') 注册，攒够后由壳收编进官方词表`)
+    if (patternC.test(source)) errors.push(`R13 ${rel} 里自造了开关样式（__switch/switch-knob）—— 开关统一用 ctx.controls.toggle，不再各包一套长相；确需新型开关时用 ctx.registerWidget('${pkgId}.<名>') 注册，攒够后由壳收编进官方词表`)
+  }
+  return errors
+}
+
+/** R12：数值步进器标题内嵌（2026-12-09 用户令，contract-4 新增）——包内自绘数字控件经壳控件工厂
+ *  （ctx.controls.number）创建时必须传 label（参数名画进胶囊左端），不得在外面再画一行重复标签。
+ *  静态判定：抓 `CONTROLS.number(` / `controls.number(` 调用，其调用参数窗口里必须出现 `label:`。
+ *  正则近似即可：宁可多报（人工判掉）不可漏报；直接用壳 widget 声明路径（widget_type:'number'）的包天然合规。 */
+function checkNumberWidgetLabel(dir: string, files: string[]): string[] {
+  const errors: string[] = []
+  const codeFiles = files.filter((rel) => /\.(mjs|js)$/.test(rel) && !rel.startsWith('node_modules/'))
+  for (const rel of codeFiles) {
+    let source = ''
+    try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
+    const re = /\b(?:CONTROLS|controls)\.number\s*\(/g
+    let m: RegExpExecArray | null
+    while ((m = re.exec(source))) {
+      // 调用参数窗口：从命中点起 400 字符（够覆盖一行式与多行式调用）
+      const window = source.slice(m.index, m.index + 400)
+      if (!/\blabel\s*:/.test(window)) {
+        errors.push(`R12 ${rel} 里 controls.number(...) 调用没传 label —— 数值步进器的参数名必须内嵌进胶囊（不传会兜出误导性文字，且外部不得再画一行重复标签）`)
+        break
+      }
+    }
+  }
+  return errors
+}
+
+/** §8.6：Board 根背景/文字色归壳主题桥接，包写死 background:#fff / color:#fff = 白壳黑壳两副面孔。
+ *  启发式只警告不判红：内容元素（图表/状态点）用语义色合法，命中请人工确认是不是根节点。 */
+function checkBoardHardcodedBackground(dir: string, files: string[]): string[] {
+  const warnings: string[] = []
+  const targets = files.filter((rel) => /\.(mjs|js|css|vue)$/.test(rel) && !rel.startsWith('node_modules/') && !/(^|\/)vendor\//.test(rel))
+  const pattern = /background(?:-color)?\s*:\s*(?:#fff\b|#ffffff\b|white\b)|(?<![-a-z])color\s*:\s*(?:#fff\b|#ffffff\b|white\b)/i
+  for (const rel of targets) {
+    let source = ''
+    try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
+    if (pattern.test(source)) warnings.push(`§8.6 ${rel} 里出现写死的白底/白字（background/color: #fff|white）—— Board 根节点背景应为 transparent 或 var(--panel)，文字用 var(--fg)；内容元素确认后再保留`)
+  }
+  return warnings
+}
+
 /** 目录形状：残留文件、死资源、支持的资产类型、体积 */
-function checkShape(dir: string): { errors: string[]; warnings: string[]; bytes: number } {
+function checkShape(dir: string): { errors: string[]; warnings: string[]; bytes: number; files: string[] } {
   const errors: string[] = []
   const warnings: string[] = []
   const files = listFiles(dir)
@@ -218,7 +300,7 @@ function checkShape(dir: string): { errors: string[]; warnings: string[]; bytes:
   for (const rel of files) { try { bytes += fs.statSync(path.join(dir, rel)).size } catch { /* 读不到不计 */ } }
   if (bytes > MAX_PACKAGE_BYTES) errors.push(`包体积 ${(bytes / 1048576).toFixed(1)}MB 超过 50MB 上限`)
   if (files.some((rel) => rel.startsWith('src/'))) warnings.push('包内带 src/ 源码目录：可以留，但请确认它确实是运行时需要的')
-  return { errors, warnings, bytes }
+  return { errors, warnings, bytes, files }
 }
 
 export interface ContractOptions {
@@ -231,7 +313,7 @@ export interface ContractOptions {
 /* 判定一只包。`dir` 必须是包目录本身（目录名已等于 manifest.id 才叫合规包）；这里的失败一律是**阻断**：调用方不许"记一条警告然后照跑" */
 export function checkPackageContract(dir: string, opts: ContractOptions = {}): PackageContractCheck {
   const id = path.basename(dir)
-  const out: PackageContractCheck = { id, ok: false, errors: [], warnings: [], types: [], workflows: [], permissions: [], hasServer: false, bytes: 0 }
+  const out: PackageContractCheck = { id, ok: false, errors: [], warnings: [], types: [], version: '', workflows: [], permissions: [], hasServer: false, bytes: 0, dependencies: [], exports: [], deprecated: false }
   const manifestFile = path.join(dir, 'package.json')
   if (!fs.existsSync(manifestFile)) { out.errors.push('缺 package.json'); return out }
   let manifest: ShellPackageManifest
@@ -245,7 +327,11 @@ export function checkPackageContract(dir: string, opts: ContractOptions = {}): P
   }
   out.errors.push(...checkShellPackageManifest(manifest).map((error) => `manifest：${error}`))
   out.types = Array.isArray(manifest.types) ? manifest.types.map(String) : []
+  out.version = typeof manifest.version === 'string' ? manifest.version : ''
   out.permissions = Array.isArray(manifest.permissions) ? manifest.permissions.map(String) : []
+  out.dependencies = Array.isArray(manifest.dependencies) ? manifest.dependencies.map((dep) => ({ id: String(dep.id), version: String(dep.version) })) : []
+  out.exports = Array.isArray(manifest.exports) ? manifest.exports.map(String) : []
+  out.deprecated = manifest.deprecated === true
   if (manifest.id !== id) out.errors.push(`R5 目录名 ${id} 与 manifest.id ${String(manifest.id)} 不一致（目录名是唯一身份）`)
 
   const entry = path.join(dir, 'index.mjs')
@@ -268,6 +354,9 @@ export function checkPackageContract(dir: string, opts: ContractOptions = {}): P
   out.errors.push(...shape.errors)
   out.warnings.push(...shape.warnings)
   out.bytes = shape.bytes
+  out.errors.push(...checkNumberWidgetLabel(dir, shape.files))
+  out.errors.push(...checkSelfDrawnControls(dir, shape.files, String(manifest.id || '')))
+  out.warnings.push(...checkBoardHardcodedBackground(dir, shape.files))
 
   out.ok = out.errors.length === 0
   return out
@@ -283,5 +372,88 @@ export function checkPackageRoot(root: string): PackageContractCheck[] {
     if (!fs.existsSync(path.join(root, entry.name, 'package.json'))) continue
     out.push(checkPackageContract(path.join(root, entry.name), { seenPages }))
   }
+  checkCrossPackage(out)
   return out.sort((a, b) => a.id.localeCompare(b.id))
+}
+
+/** 跨包复核（T2/T3 闸门，root 级才有全量信息）：依赖存在与版本精确匹配、exports 收窄、引用全名归属、循环依赖、类型撞名。错误写进对应包的 errors（= blocked） */
+export function checkCrossPackage(checks: PackageContractCheck[]): void {
+  const byId = new Map<string, PackageContractCheck>()
+  for (const check of checks) byId.set(check.id, check)
+  // 归属表：type 全名 → 注册包。同一 type 多包注册 = 撞名，全部判红（注册归属是唯一真源，type 前缀不等于包 id）
+  const ownerOf = new Map<string, string[]>()
+  for (const check of checks) for (const type of check.types) (ownerOf.get(type) || ownerOf.set(type, []).get(type)!).push(check.id)
+  for (const [type, owners] of ownerOf) {
+    if (owners.length > 1) for (const id of owners) byId.get(id)!.errors.push(`R1 类型撞名：${type} 同时由 ${owners.join('、')} 注册 —— 节点地址全壳唯一，后装载会静默覆盖前者的历史到此为止`)
+  }
+  // 循环依赖检测（依赖图 DFS）
+  const color = new Map<string, 1 | 2>()
+  const stack: string[] = []
+  const visit = (id: string): void => {
+    const mark = color.get(id)
+    if (mark === 2) return
+    if (mark === 1) {
+      const cycle = [...stack.slice(stack.indexOf(id)), id].join(' → ')
+      for (const member of stack.slice(stack.indexOf(id))) byId.get(member)?.errors.push(`依赖成环：${cycle}（循环依赖一律判红，请拆公共节点进上游或公共包）`)
+      return
+    }
+    color.set(id, 1)
+    stack.push(id)
+    for (const dep of byId.get(id)?.dependencies || []) if (byId.has(dep.id)) visit(dep.id)
+    stack.pop()
+    color.set(id, 2)
+  }
+  for (const check of checks) visit(check.id)
+  // 逐包：依赖存在性 / 版本精确匹配 / exports 收窄 / 工作流外部引用全名归属
+  for (const check of checks) {
+    if (check.deprecated) check.warnings.push('该包已标记 deprecated（弃用）：装载照常，请迁移到替代节点后下架')
+    for (const dep of check.dependencies) {
+      const target = byId.get(dep.id)
+      if (!target) { check.errors.push(`依赖的包不存在：${dep.id}（检查包是否已安装、id 拼写）`); continue }
+      if (target.version !== dep.version) { check.errors.push(`依赖版本不符：${dep.id} 需要 ${dep.version}，实际 ${target.version || '?'}（版本精确匹配）`); continue }
+      if (target.deprecated) check.warnings.push(`依赖的包 ${dep.id} 已弃用：请尽快迁移`)
+    }
+    const exported = check.exports.length ? new Set(check.exports) : null
+    if (exported) for (const type of check.types) {
+      if (!exported.has(type)) {
+        for (const other of checks) {
+          if (other.id === check.id) continue
+          if (other.dependencies.some((dep) => dep.id === check.id)) other.errors.push(`引用了 ${check.id} 未导出的节点 ${type} —— 该包用 exports 收窄了共享面（可引：${check.exports.join('、') || '（空）'}）`)
+        }
+      }
+    }
+    for (const wf of check.workflows) {
+      for (const type of wf.types) {
+        if (check.types.includes(type)) continue
+        const owners = ownerOf.get(type) || []
+        const declared = new Set(check.dependencies.map((dep) => dep.id))
+        const hit = owners.find((owner) => declared.has(owner))
+        if (hit) continue
+        if (!owners.length) check.errors.push(`R1 ${wf.file} 引用的节点 ${type} 在任何包里都不存在（依赖包未装载或类型已改名）`)
+        else check.errors.push(`R1 ${wf.file} 引用了 ${owners.join('、')} 的节点 ${type} —— 未在 manifest.dependencies 声明，请加 {"id":"${owners[0]}","version":"<版本>"} 后再交付`)
+      }
+    }
+  }
+}
+
+/** 装载排序（T3）：依赖在前被依赖方在后（拓扑序）；有环或依赖缺失的包原地返回（调用方已判红 blocked，不参与装载） */
+export function loadOrderOf(checks: PackageContractCheck[]): PackageContractCheck[] {
+  const ok = checks.filter((check) => check.ok)
+  const byId = new Map(ok.map((check) => [check.id, check]))
+  const done = new Set<string>()
+  const out: PackageContractCheck[] = []
+  const visit = (check: PackageContractCheck, seen: Set<string>): void => {
+    if (done.has(check.id) || seen.has(check.id)) return
+    seen.add(check.id)
+    for (const dep of check.dependencies) {
+      const target = byId.get(dep.id)
+      if (target) visit(target, seen)
+    }
+    seen.delete(check.id)
+    done.add(check.id)
+    out.push(check)
+  }
+  for (const check of ok) visit(check, new Set())
+  for (const check of checks) if (!check.ok) out.push(check)
+  return out
 }

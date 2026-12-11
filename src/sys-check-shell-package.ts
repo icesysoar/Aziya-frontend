@@ -6,6 +6,7 @@ import { checkPackageContract } from './shell-package-contract.ts'
 import { validPorts } from './node-def-schema.ts'
 import { COMFY_PORT_FAMILIES } from './node-port-family-comfy.ts'
 import { uiTypeOf } from './ui-types.ts'
+import { catalogGlyph } from './node-icon-catalog.ts'
 
 /* `npm run check:package -- <包目录>` —— 交付前自检；静态项（R1/R2/R4/R5、目录形状、体积）全部交给 `shell-package-contract.ts`：那份实现同时是运行时闸，文档说的和装机器上跑的必然是同一套口径；这里只补**必须真跑一次模块**才判得出的项：求值期副作用、register 里声明了什么、；端口类型是否注册、defaults 键是否越界、执行器键是否越界 */
 
@@ -126,6 +127,12 @@ async function main(): Promise<number> {
       // R8（contract-3）：外观归壳 —— 节点定义不得声明 shape / flags
       if (def.shape !== undefined || def.flags !== undefined) {
         errors.push(`外观字段禁止由节点声明（契约 R8）：${label} 声明了 shape/flags —— 形状与旗标由壳按类型派生，请删掉该字段`);
+      }
+      // §8.2（contract-6 转程序检查）：canvas.icon 只准从壳图标目录选 key，未知 key 判红（运行时原本只告警一次）
+      const canvas = (def as { canvas?: { icon?: unknown } }).canvas
+      if (canvas && canvas.icon !== undefined) {
+        const icon = String(canvas.icon || '').trim()
+        if (icon && !catalogGlyph(icon).known) errors.push(`§8.2 ${label} 的 canvas.icon="${icon}" 不在壳图标目录 —— 只准选 key（清单见 PACKAGE-CONTRACT.md §8.2），不许自带 SVG 或写错 key`)
       }
       // R10（contract-3）：help 若声明必须是 1–2000 字符的非空字符串
       if (def.help !== undefined) {

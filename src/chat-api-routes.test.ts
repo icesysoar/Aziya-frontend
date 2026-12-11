@@ -216,6 +216,26 @@ describe('聊天页目标、计划与工作区 API', () => {
       ...base, method: 'GET', path: '/api/agent/workspace-file', q: new URLSearchParams('sessionId=chat-api-session&path=../outside.txt'),
     })
     expect(escaped.code).toBe(403)
+    // 只读 Git 两路由复用同一会话 cwd 围栏：越界 403；未绑定 cwd 报明确错误；非 Git 仓库报 not_a_repo 不回退
+    const gitEscaped = await invoke(agent.handleAgentStateRoutes, {
+      ...base, method: 'GET', path: '/api/agent/git-status', q: new URLSearchParams('sessionId=chat-api-session&path=../outside.txt'),
+    })
+    expect(gitEscaped.code).toBe(403)
+    sessions.saveSessionDoc(runtimeData.SESSIONS_ROOT, { id: 'no-cwd-session', messages: [], createdAt: 1, updatedAt: 1 })
+    const gitNoCwd = await invoke(agent.handleAgentStateRoutes, {
+      ...base, method: 'GET', path: '/api/agent/git-log', q: new URLSearchParams('sessionId=no-cwd-session'),
+    })
+    expect(gitNoCwd.code).toBe(400)
+    expect(gitNoCwd.body.error).toBe('no_cwd')
+    const gitNotRepo = await invoke(agent.handleAgentStateRoutes, {
+      ...base, method: 'GET', path: '/api/agent/git-status', q: new URLSearchParams('sessionId=chat-api-session'),
+    })
+    expect(gitNotRepo.code).toBe(400)
+    expect(gitNotRepo.body.error).toBe('not_a_repo')
+    const gitLogNotRepo = await invoke(agent.handleAgentStateRoutes, {
+      ...base, method: 'GET', path: '/api/agent/git-log', q: new URLSearchParams('sessionId=chat-api-session&limit=5'),
+    })
+    expect(gitLogNotRepo.body.error).toBe('not_a_repo')
   })
 })
 

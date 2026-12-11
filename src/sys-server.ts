@@ -17,6 +17,7 @@ import http from 'node:http'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import pathMod from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createLlmRuntime } from '../node-packages/llm/core/llm-runtime.ts'
 // Agent 自主档案调整 —— 工具 handler 注册在本进程（agentConfigs 即存储真源）
 import { registerSelfProfileHandler } from '../node-packages/agent/core/core-self-profile-tool.ts'
@@ -188,6 +189,12 @@ import { registerPageCommandHost } from '../node-packages/agent/core/core-page-t
 import { registerAppBridgeHost } from '../node-packages/agent/core/core-app-tools.ts'
 import { ShellAutomationBridge } from './shell-automation-bridge.ts'
 import { handleShellAutomationRoutes } from './shell-automation-http.ts'
+import { SHELL_AUTOMATION_VERSION } from './shell-automation-contract.ts'
+import { SHELL_PACKAGE_CONTRACT_VERSION } from './shell-contract-version.ts'
+
+declare const __APP_VERSION__: string
+/* 壳版本：打包时 esbuild define 注入；dev 直跑（tsx）没有 define 就回读仓库 package.json */
+const APP_VERSION = typeof __APP_VERSION__ === 'string' && __APP_VERSION__ ? __APP_VERSION__ : (() => { try { return String(JSON.parse(fs.readFileSync(pathMod.resolve(pathMod.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version || '') } catch { return '' } })()
 import { registerDataStoreHost } from '../node-packages/agent/core/core-store-tools.ts'
 import { registerTaskBoardHost } from '../node-packages/task/core/task-tools.ts'
 import { registerTeamTaskStoreHost } from '../node-packages/agent/core/agent-team-task-tools.ts'
@@ -2361,13 +2368,15 @@ function handle(method, path, q, json, res, req) {
       app: 'aziya-shell',
       v: 2,
       pid: process.pid,
+      version: APP_VERSION,
+      contractVersion: SHELL_PACKAGE_CONTRACT_VERSION,
       shellPackages: {
         loaded: shellServerPackages.report.loaded,
         failed: shellServerPackages.report.failed,
         ignoredLegacy: shellServerPackages.report.ignored,
       },
       automation: {
-        version: 1,
+        version: SHELL_AUTOMATION_VERSION,
         mcpUrl: `http://127.0.0.1:${PORT}/mcp`,
         toolsUrl: `http://127.0.0.1:${PORT}/api/automation/tools`,
         invokeUrl: `http://127.0.0.1:${PORT}/api/automation/invoke`,
@@ -2382,13 +2391,15 @@ function handle(method, path, q, json, res, req) {
       privateRoot: PRIVATE_ROOT,
       nodePackagesRoot: NODE_PACKAGES_ROOT || shellServerPackages.report.root,
       rootsMeta: ROOTS_META,
+      version: APP_VERSION,
+      contractVersion: SHELL_PACKAGE_CONTRACT_VERSION,
       shellPackages: {
         loaded: shellServerPackages.report.loaded,
         failed: shellServerPackages.report.failed,
         ignoredLegacy: shellServerPackages.report.ignored,
       },
       automation: {
-        version: 1,
+        version: SHELL_AUTOMATION_VERSION,
         mcpUrl: `http://127.0.0.1:${PORT}/mcp`,
         toolsUrl: `http://127.0.0.1:${PORT}/api/automation/tools`,
         invokeUrl: `http://127.0.0.1:${PORT}/api/automation/invoke`,
@@ -2625,7 +2636,7 @@ function handle(method, path, q, json, res, req) {
     return res.end(buf)
   }
   // ---- object_info / 蓝图 / 子图 / 工作流文档 / 队列·历史 / prompt 下线 (拆至 mock/routes-workflow.ts) ----
-  if (handleWorkflowMetaRoutes({ method, path, q, json, res, send, objectInfoPayload, subgraphsStore, persistSubgraphs, WORKFLOWS_ROOT, pageWorkflows })) return
+  if (handleWorkflowMetaRoutes({ method, path, q, json, res, send, objectInfoPayload, subgraphsStore, persistSubgraphs, WORKFLOWS_ROOT, pageWorkflows, getPageWf })) return
   // ---- 自动化动作执行 + 审计 (拆至 mock/routes-automation.ts, 域内自闭环) ----；---- 壳内浏览器：主进程领帧的三条口 (拆至 mock/routes-shell-browser.ts, ) ----
   if (handleShellBrowserRoutes({ method, path, q, json, res, send })) return
   // ---- WQ 因子研究：挖掘会话引擎 (拆至 mock/routes-wq.ts) ----；---- WQ 平台官网面：alpha 核验 / 点塔提交 / 已提交清单 (拆至 mock/wq-platform.ts，) ----；---- WQ 因子研究：后端可编程执行端点 (拆至 mock/routes-wq-run.ts, MCP 工具转发目标) ----；---- 机器调用面通用端点 /api/run/*（只读+运行，§2.7；域专属 *-run.ts 到此为止） ----；---- 炒股域：真实行情/快照/模拟账户（妙想 MX Skill；拆至 mock/routes-stock.ts） ----；---- 节点 CRUD / 工作流状态 / 默认工作流(乐观锁) / 布局通道 / 列表 / 节点类型 (拆至 mock/routes-workflow.ts) ----
