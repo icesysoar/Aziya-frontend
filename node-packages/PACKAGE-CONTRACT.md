@@ -246,7 +246,7 @@ Board / 自绘面板里的**参数控件**（开关、文本框、下拉、数�
 | `permissions` | 否 | 小写点分；用于公示与能力开放 |
 | `description` / `category` / `author` / `license` | 否 | 说明性字段 |
 
-**内置布局（可选，2026-12-11）**：`workflows/*.json` 文档加 `appLayout` 字段即可内置应用态摆放——做法：先在壳里把应用态摆好并保存，把文档里的 `appLayout` 值拷进包内 workflow.json。播种后该工作流带 `systemDefault` 旗标：加载即按此布局 1:1 还原、用户**不可删**；用户改坏后可经 `POST /api/workflows/reset-package`（body `{page}`）恢复到包内原版（删盘上文档 → 包装载重播）。
+**内置布局（可选，2026-12-11 锁定版）**：`workflows/*.json` 文档加 `appLayout` 字段即可内置应用态摆放——做法：先在壳里把应用态摆好并保存，把文档里的 `appLayout` 值拷进包内 workflow.json，并在 `appLayout` 顶层加 `"presetLocked": true` 与 `"__aziyaLayoutVersion": 6`。播种后该工作流带 `systemDefault` 旗标：加载即按此布局 1:1 还原、用户**不可删**；**预设锁定**——用户拖拽只改屏上样子（存 localStorage），**不写回文档**，切走切回自动回到你的预设；用户拖坏后"恢复出厂布局"回默认三栏，切走切回又回预设；版本号漏填也会被壳补上恢复（但填了旧版本号会被丢弃重建）。用户改坏文档可经 `POST /api/workflows/reset-package`（body `{page}`）恢复到包内原版。不开 `ctx.layout.*` 之类的新权限——写入权本来就通。
 
 `package.json` 是唯一 manifest 来源。`index.mjs` 不要重复导出一份。
 

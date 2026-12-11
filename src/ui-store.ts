@@ -436,6 +436,13 @@ export const useUiStore = defineStore('ui', () => {
   // appRects 显示 override / appMaximizePane / orchReset 已随方案 C 退役。
   const appLayout = ref<unknown>(null)
 
+  /** 当前 appLayout 是否为包作者锁定预设（随图走：载入 presetLocked 图 = true，载其他图 = false）。flush/persist/watcher 三处据此决定「写回 or 存 localStorage」。 */
+  const appLayoutPresetLocked = ref(false)
+
+  function setAppLayoutPresetLocked(locked: boolean) {
+    appLayoutPresetLocked.value = locked
+  }
+
   /** 写入应用态布局快照（复制防外部引用漂移）。null = 清空快照。 */
   function setAppLayout(tree: unknown) {
     appLayout.value = tree ? (JSON.parse(JSON.stringify(tree))) : null
@@ -637,6 +644,8 @@ export const useUiStore = defineStore('ui', () => {
     discardApp,
     // nodes-66 方案 B: 应用形态 dockview 布局快照
     appLayout,
+    appLayoutPresetLocked,
+    setAppLayoutPresetLocked,
     setAppLayout,
     stashedNodes,
     setStashedNodes,

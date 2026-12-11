@@ -120,7 +120,7 @@ my-node/
 | `exports` | 可选；收窄对外共享面（缺省全公开）；被依赖方未导出的节点被引用判红 |
 | `deprecated` | 可选；弃用标记，装载照常但面板/日志告警；卸载被依赖的包会被拦（`force` 可越过） |
 
-内置布局（可选）：`workflows/*.json` 文档加 `appLayout` 字段（先在壳里摆好应用态并保存，把文档里的 `appLayout` 值拷进来）——播种后该工作流带 `systemDefault` 旗标：加载即 1:1 还原布局、用户不可删，改坏后经 `POST /api/workflows/reset-package`（body `{page}`）恢复到包内原版。
+内置布局（可选，锁定版）：`workflows/*.json` 文档加 `appLayout` 字段（先在壳里摆好应用态并保存，把文档里的 `appLayout` 值拷进来），并在 `appLayout` 顶层加 `"presetLocked": true` 和 `"__aziyaLayoutVersion": 6`——播种后该工作流带 `systemDefault` 旗标：加载即 1:1 还原布局、用户不可删；预设锁定，用户拖拽不写回文档，切走切回自动回预设；改坏经 `POST /api/workflows/reset-package`（body `{page}`）恢复到包内原版。
 | `permissions` | 可选；小写点分权限名；用于公示与能力开放（`network.fetch` 必须登记才能联网） |
 
 `package.json` 是唯一 manifest 来源。`index.mjs` 不需要也不应重复导出一份 manifest。

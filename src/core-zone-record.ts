@@ -84,6 +84,14 @@ export function isTornLayout(dockPanelIds: string[], participantIds: string[]): 
 export const APP_LAYOUT_VERSION = 6
 export const LAYOUT_VERSION_KEY = '__aziyaLayoutVersion'
 
+/** 预设锁定标记（2026-12-11 用户拍板）：工作流文档 appLayout 顶层 `presetLocked: true` = 包作者内置预设。
+ *  锁定语义：预设（文档）> 用户拖拽（localStorage，按图分键）> 默认三栏；屏上拖拽结果**不写回文档**，预设永不冲掉。 */
+export const PRESET_LOCKED_KEY = 'presetLocked'
+
+export function isPresetLocked(appLayout: unknown): boolean {
+  return !!(appLayout as Record<string, unknown> | null | undefined)?.[PRESET_LOCKED_KEY]
+}
+
 export function readLayoutVersion(appLayout: unknown): number {
   const v = (appLayout as Record<string, unknown> | null | undefined)?.[LAYOUT_VERSION_KEY]
   const n = Number(v)
