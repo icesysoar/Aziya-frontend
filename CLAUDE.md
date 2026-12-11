@@ -71,6 +71,7 @@
 - 顺序铁律：先包装载成功 → `shell_node_catalog` 能查到 type → 再导入引用该 type 的工作流，否则节点被隐形表滤掉。
 - 投放工具：`node src/sys-deploy-payload.ts --exe-dir=<安装目录> --pkg=<v2包目录> [--workflow=<json>] [--data-root=<dir>] [--apply] [--force]`。默认 dry-run、同名不覆盖；`--force` 才覆盖。
 - **前端热替换（免重装）**：`npm run patch:install [-- --dir=<安装目录>] [--keep=3]` = `npm run build` + 解开 `<安装目录>/resources/app.asar` → 换其 `dist/` → 重打覆盖（原件备份成 `app.asar.bak-<时间戳>`，只留最近 N 份）。只动渲染层，不碰 `dist-electron/`、`package.json`、`node-packages/`；改了主进程（`sys-electron-main.ts` 等）加 `-- --with-electron` 连 `dist-electron/` 一起换（需先 `npm run build:electron`，`sys-patch-install.ts` 支持）。Electron 对 asar 按需读，**替换后必须完全退出（含托盘）再开**；应用更新/重装会覆盖掉这份热补丁。
+- **CDP 调试口（默认关闭）**：设环境变量 `AZIYA_CDP_PORT=<1-65535>` 再启动壳即开启 `http://127.0.0.1:<端口>`（开发者调试节点包/截屏用，`sys-electron-main.ts` 在 app ready 前 appendSwitch）。**开着时任何本机进程都能经 CDP 控制壳、读会话数据** —— 只允许调试会话临时设置，用完移除变量并重启；不设或值不合法即保持关闭（启动日志会打印开启/拒绝原因）。
 
 ## 4. 开发规则（AI 必读）
 
