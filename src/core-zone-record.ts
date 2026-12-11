@@ -81,7 +81,7 @@ export function isTornLayout(dockPanelIds: string[], participantIds: string[]): 
 }
 
 /* 应用态布局**规则版本**（2026-11-29 默认摆放改为三栏均衡后立）；旧快照是按「画布几何判栏」那套规则生成的 —— 里面记的是「全部 center」；直接恢复就等于把新规则废掉。版本号缺失或落后 ⇒ 丢弃旧快照、按现行规则重建一次；只丢布局，不丢暂存区（暂存区是用户的选择，与摆放规则无关） */
-export const APP_LAYOUT_VERSION = 5
+export const APP_LAYOUT_VERSION = 6
 export const LAYOUT_VERSION_KEY = '__aziyaLayoutVersion'
 
 export function readLayoutVersion(appLayout: unknown): number {

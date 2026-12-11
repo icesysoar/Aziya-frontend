@@ -20,7 +20,7 @@ import { COMFY_SCALAR_TO_PORT } from '../node-packages/comfy/core/comfy-comfyui-
 import { registerAllPackages, syncHiddenNodeTypes, bundledTableAdopted } from '../node-packages/index.ts';
 // 档位与「扫盘到没到」两处判断都取自宿主装载器那一份（`isExternalPackagesMode` 全仓只此一支判据）。
 // 这一条边是安全的：node-package-host 只 `import type` 本目录的 node-package-usage，运行期不回头。
-import { isExternalPackagesMode, diskScanDone } from './node-package-host.ts';
+import { isExternalPackagesMode, packagesRegistered } from './node-package-host.ts';
 // 板块节点可选声明 executor (执行语义), 注册能力包时联动注册到执行引擎。
 import { setNodeExecutor } from './node-executors.ts';
 
@@ -154,6 +154,7 @@ export function registerNodeCapability(cap: BoardCapability): false | (() => voi
   }
   const duplicated = _capabilities.has(cap.type);
   _capabilities.set(cap.type, cap);
+  _registryRev++;
   if (duplicated) {
     logger.warn('NodeCapability', `重复注册覆盖能力包: ${cap.type}`);
   }
@@ -172,6 +173,7 @@ export function registerNodeCapability(cap: BoardCapability): false | (() => voi
     if (disposed) return;
     disposed = true;
     _capabilities.delete(cap.type);
+    _registryRev++;
     runDisposeHooks(cap.type);
     logger.info('NodeCapability', '注销能力包:', cap.type);
   };
@@ -185,6 +187,7 @@ export function registerNodeCapability(cap: BoardCapability): false | (() => voi
 export function unregisterNodeCapability(type: string): boolean {
   if (!type || !_capabilities.has(type)) return false;
   _capabilities.delete(type);
+  _registryRev++;
   runDisposeHooks(type);
   logger.info('NodeCapability', '注销能力包:', type);
   return true;
@@ -222,6 +225,18 @@ export function hasNodeCapability(type: string): boolean {
 export function listNodeCapabilities(): string[] {
   loadBoardCapabilities();
   return [..._capabilities.keys()];
+}
+
+/** 注册表是否已定盘（外置档=包注册完成 / bundled=包表已交）：未定盘前 hasBoard 类判据不可信 */
+export function boardCapabilitiesReady(): boolean {
+  loadBoardCapabilities();
+  return _boardsLoaded;
+}
+
+/** 注册表修订号：任何注册/注销都 +1 —— 注册表不是响应式数据源，消费方（如应用态 allNodes）拿它当轮询比对键做失效 */
+let _registryRev = 0;
+export function capabilityRegistryRev(): number {
+  return _registryRev;
 }
 
 /** 取能力包的 app 段 (应用状态面板描述, 未注册返回 null) */
@@ -428,7 +443,7 @@ export function loadBoardCapabilities(): number {
       // —— 那一刻表还是空的。旧写法先落闩再注册 ⇒ 空表被永久锁死，屏上每一块应用形态板都退化成 JSON 兜底
       // 「表到没到」按档位各问每一路自己的口：外置档问扫盘（编译期那张在打包产物里是**无条件**求值的，
       // 拿它当依据就会抢先落闩、把盘上那一张永远挡在门外 —— 量到的正是这一格）。
-      const settled = isExternalPackagesMode() ? diskScanDone() : bundledTableAdopted();
+      const settled = isExternalPackagesMode() ? packagesRegistered() : bundledTableAdopted();
       n = settled ? registerAllPackages() : 0;
       // 装到东西 ⇒ 落闩；一张空表但包表已经交过来（外置档 = 本来就该 0 枚）也落闩，免得每个消费方都重跑一遍。
       // 只有「表还没交过来」那一段不落闩 —— 下一次叫到再试。

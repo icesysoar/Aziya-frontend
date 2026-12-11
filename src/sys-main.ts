@@ -128,7 +128,7 @@ import { installI18n, reloadLocale } from './ui-i18n.ts'
 // 启动画面（index.html #app-loading）的唯一驱动口：每一步真的做完了才报一格，收尾走淡出交接
 import { bootStage, finishBoot } from './sys-boot-screen.ts'
 // 外置节点包的宿主侧装载（只在 external 档用）
-import { isExternalPackagesMode, loadExternalPackages } from './node-package-host.ts'
+import { isExternalPackagesMode, loadExternalPackages, markPackagesRegistered } from './node-package-host.ts'
 import { registerShellPackage, unregisterAllShellPackages } from './shell-package-runtime.ts'
 import { installShellAutomationApi } from './shell-automation-runtime.ts'
 import { startShellAutomationRendererBridge } from './shell-automation-bridge.ts'
@@ -193,6 +193,7 @@ void (async () => {
         }
       }
       ;(window as unknown as { __aziyaLastRescan?: unknown }).__aziyaLastRescan = rep
+      markPackagesRegistered()
       console.log(`[main] 外置节点包：import ${rep.loaded.length} 只、注册 ${rep.registered} 只、失败 ${rep.failed.length} 只、契约阻断 ${rep.blocked.length} 只、旧契约忽略 ${rep.legacyIgnored.length} 只（外置根 ${rep.root || '?'}，在盘=${rep.rootExists}）`)
       for (const f of rep.failed.slice(0, 3)) console.warn(`[main] 外置包装载失败 ${f.slug}: ${f.error}`)
       for (const b of rep.blocked) console.warn(`[main] 契约阻断 ${b.slug}：${b.errors.slice(0, 3).join('；')}${b.errors.length > 3 ? ` 等 ${b.errors.length} 项` : ''}（规则见 node-packages/PACKAGE-CONTRACT.md）`)

@@ -84,6 +84,7 @@ export function plan(root: string): BackendBundlePlan {
       define: {
         __dirname: '__aziyaDirname',
         __filename: '__aziyaFilename',
+        __APP_VERSION__: JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version || ''),
       },
       plugins: [vueStub],
       metafile: true,

@@ -121,10 +121,12 @@ const ctxStyle = computed(() => ({
   overflow: hidden;
   background: var(--an-card, #ffffff);
   /* 复验（2026-11-07）：委托簿这类在上下分栏里只有 ~296px 高的面板，参数区（67px）一占，
-     277 笔就只剩几行。矮面板参数区先让位（放高/最大化后面板够高时照常显示）。 */
-  container-type: size;
+     277 笔就只剩几行。矮面板参数区先让位（放高/最大化后面板够高时照常显示）。
+     命名容器：NodeContent 自身已是宽度容器（ncwidth），高度断点必须点名走本壳，否则高度查询落在
+     inline-size 容器上恒不命中（2026-12-09 响应式规范引入时实测口径） */
+  container: dockpanel / size;
 }
-@container (max-height: 420px) {
+@container dockpanel (max-height: 420px) {
   .dock-node-panel :deep(.node-content__params) { display: none; }
 }
 .dock-node-panel > :deep(*:first-child) {

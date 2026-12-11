@@ -167,7 +167,9 @@ export function createWidget(inp, widgetValues, nodeId, isWidgetConnected, nodeC
   const props = controlProps(plan, {
     value,
     disabled: connected,
-    label: meta.label || name,
+    // 包侧 widget meta 的 label 常是 LiteGraph 惯例默认值 'value'，不是给人看的参数名；
+    // 标题内嵌档（2026-12-09）里它会被画进胶囊，顶掉真名 —— 默认值时回退参数名
+    label: meta.label && String(meta.label).toLowerCase() !== 'value' ? meta.label : name,
     nodeColor,
     fallback: '#2D9089',
     placeholder: meta.placeholder,

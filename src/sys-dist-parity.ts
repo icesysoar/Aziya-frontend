@@ -5,6 +5,7 @@ import http from 'node:http'
 import net from 'node:net'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { SHELL_AUTOMATION_VERSION } from './shell-automation-contract.ts'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const argOf = (key: string, fallback: string): string => {
@@ -243,7 +244,7 @@ else {
   const state = result.state
   const emptyExternal = !!state
     && state.mounted === true
-    && state.automation === 1
+    && state.automation === SHELL_AUTOMATION_VERSION
     && state.mode === 'external'
     && state.registered === 0
     && state.failed === 0

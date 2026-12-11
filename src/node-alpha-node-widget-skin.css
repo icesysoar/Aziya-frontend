@@ -707,13 +707,18 @@ select option {
   min-width: 4ch;
   margin: 1px 0;
   padding: 6px 0;        /* 参照物 `py-1.5` = 6px：数字那一段上下各留这一档，行才读得出"框里有字"而不是"字贴着边" */
+  /* 2026-12-09 标题内嵌档：label 与数值改成流内 flex 互斥占位 —— 之前两个都是绝对定位
+   （label 占左 60%、input 全宽右对齐），胶囊一窄（工具条内联那档）两段文字就叠印成一团。 */
+  display: flex;
+  align-items: stretch;
 }
 .an-number-step__value {
-  position: absolute;
-  inset: 0;
-  width: 100%;
+  position: static;
+  flex: 0 1 auto;
+  width: 4.5em;          /* 数值区固定起占，label 再长也从这里截断，不进数值区 */
+  min-width: 2ch;
   box-sizing: border-box;
-  padding: 4px;                       /* 参照物 `p-1` */
+  padding: 4px 10px 4px 2px;          /* 右 10px 给右对齐的数字留呼吸；左让给 label */
   border: 0;
   background: transparent;            /* 底衬交给根与填充；值框自己再上一块就把填充盖掉了 */
   color: inherit;
@@ -724,14 +729,31 @@ select option {
   font-family: var(--font-family-body);
   font-size: 14px;
   line-height: 20px;
-  /* 参照物没有 text-align 那一档 ⇒ 默认起始端对齐。上一版写 center，
-     于是同一条数字行里，左边那颗钮到字的距离和右边不一样，看着就是"没摆正"。 */
-  text-align: start;
+  /* 2026-12-09 标题内嵌档：数值右对齐（贴近加号），label 占左端 —— 参照 ComfyUI n_jobs 胶囊 */
+  text-align: end;
   outline: none;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   cursor: text;
+}
+/* 标题内嵌（2026-12-09 用户令）：标签画在胶囊内左端，事件归 swipe 层（按住即拖）。
+   绝对定位不参与 input 的流内布局，右对齐的数字与它只在超宽时才相碰 —— 两边都有 ellipsis。 */
+.an-number-step__label {
+  position: static;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 2px 0 10px;
+  font-family: var(--font-family-body);
+  font-size: 13px;
+  color: var(--an-card-foreground);
+  opacity: 0.92;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
 }
 /* 拖动覆盖层（参照物 `swipeElement`：`absolute inset-0 z-10 cursor-ew-resize`）。
    它在输入框**之上**，所以默认"按下去 = 拖"，不会顺手把文字选中；

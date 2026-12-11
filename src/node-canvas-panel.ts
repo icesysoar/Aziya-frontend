@@ -882,18 +882,48 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         nodes.value = nodes.value.map((item) => item.id === nodeId ? { ...item, data: { ...(item.data || {}), bypass: !enabled } } : item) as never[];
                         pushHistory();
                     },
+                    // 端口真相：把内部 handle（type:端口名:端口类型）原样交出来 —— Agent 连线就照抄这里，不用猜格式
+                    portsOf: ({ nodeId, type }) => {
+                        const node = nodeId ? nodes.value.find((item) => item.id === nodeId) : undefined;
+                        const nodeType = String(node?.type || type || '');
+                        if (!nodeType) throw new Error('nodeId 与 type 至少给一个，且 nodeId 必须在当前画布上');
+                        const def = getNodeDef(nodeType);
+                        if (!def) throw new Error(`节点类型不存在：${nodeType}`);
+                        const outputs = (def.output_name || []).map((name: string) => {
+                            const ptype = String(def.output_port_types?.[name] || 'STRING');
+                            return { name, portType: ptype, handle: `type:${name}:${ptype}` };
+                        });
+                        const required = Object.keys(def.input?.required || {});
+                        const optional = Object.keys(def.input?.optional || {});
+                        const inputs = [...required, ...optional].map((name) => {
+                            const ptype = String(def.input_port_types?.[name] || 'STRING');
+                            return { name, portType: ptype, required: required.includes(name), handle: `type:${name}:${ptype}` };
+                        });
+                        return { id: node ? String(node.id) : null, type: nodeType, outputs, inputs };
+                    },
                     connect: ({ source, target, sourceHandle, targetHandle }) => {
                         const sourceNode = nodes.value.find((item) => item.id === source);
                         const targetNode = nodes.value.find((item) => item.id === target);
                         if (!sourceNode || !targetNode) throw new Error(`连线端点不存在：${!sourceNode ? source : target}`);
                         const sourceDef = getNodeDef(sourceNode.type);
                         const targetDef = getNodeDef(targetNode.type);
-                        const sourceOutputs = sourceDef?.output_name || [];
-                        const targetRequired = Object.keys(targetDef?.input?.required || {});
-                        const targetOptional = Object.keys(targetDef?.input?.optional || {});
-                        const resolvedSourceHandle = sourceHandle || (sourceOutputs.length === 1 ? `type:${sourceOutputs[0]}:${sourceDef?.output_port_types?.[sourceOutputs[0]] || 'STRING'}` : '');
-                        const resolvedTargetHandle = targetHandle || ([...targetRequired, ...targetOptional].length === 1 ? `type:${[...targetRequired, ...targetOptional][0]}:${targetDef?.input_port_types?.[[...targetRequired, ...targetOptional][0]] || 'STRING'}` : '');
-                        if (!resolvedSourceHandle || !resolvedTargetHandle) throw new Error('多个端口时必须显式给出 sourceHandle 与 targetHandle；可先用 shell_node_catalog 查询');
+                        const sourceHandles = (sourceDef?.output_name || []).map((name: string) => `type:${name}:${sourceDef?.output_port_types?.[name] || 'STRING'}`);
+                        const targetNames = [...Object.keys(targetDef?.input?.required || {}), ...Object.keys(targetDef?.input?.optional || {})];
+                        const targetHandles = targetNames.map((name) => `type:${name}:${targetDef?.input_port_types?.[name] || 'STRING'}`);
+                        // handle 支持两种写法：完整 type:名:类型，或裸端口名（按名字解析）；都不中就把可用的全列出来
+                        const resolveOne = (given: string | undefined, available: string[], kind: string): string => {
+                            if (!given) return '';
+                            if (available.includes(given)) return given;
+                            const byName = available.find((h) => h.split(':')[1] === given);
+                            if (byName) return byName;
+                            throw new Error(`${kind} 不在可用端口里：${given}。可用：${available.join('、') || '（无）'}`);
+                        };
+                        const resolvedSourceHandle = resolveOne(sourceHandle, sourceHandles, 'sourceHandle') || (sourceHandles.length === 1 ? sourceHandles[0] : '');
+                        const resolvedTargetHandle = resolveOne(targetHandle, targetHandles, 'targetHandle') || (targetHandles.length === 1 ? targetHandles[0] : '');
+                        if (!resolvedSourceHandle || !resolvedTargetHandle) throw new Error(`多个端口时必须显式给 handle。source 可用：${sourceHandles.join('、') || '（无）'}；target 可用：${targetHandles.join('、') || '（无）'}`);
+                        // 同两端同端口只允许一条边：已存在就幂等返回原 id，不再造重复边（自动化反复重试不会污染图）
+                        const existing = edges.value.find((edge) => edge.source === source && edge.target === target && edge.sourceHandle === resolvedSourceHandle && edge.targetHandle === resolvedTargetHandle);
+                        if (existing) return String(existing.id);
                         const edgeId = String(onConnect({ source, target, sourceHandle: resolvedSourceHandle, targetHandle: resolvedTargetHandle }));
                         pushHistory();
                         return edgeId;

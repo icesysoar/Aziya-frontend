@@ -1,5 +1,6 @@
 /* node-content.ts — 节点内容统一组件（PM 十次迭代 Part 1）：节点态与应用态渲染同一个 NodeContent，不再是「各渲染各的」；内容形态由节点自身决定：有 usage.block → 该板块的 Board；无 → 配置表单（画布同款 widget 渲染器，配置不丢失）；依赖单向无环（环内 TDZ 在本项目两次白屏）：node-registry / app-dock → node-content → node-capability / board-renderers / widgets；反向需要的节点定义查询与 widget 渲染器经 setNodeContentHost 注入（依赖倒置，不 import node-registry） */
 import { computed, defineComponent, h, ref, watch, type PropType, type VNode } from 'vue'
+import { shellControls } from './shell-package-runtime.ts'
 import { getNodeCapability, capabilityToNodeDef } from './node-capability.ts'
 import { getBoardRendererFromCache, resolveBoardRenderers } from './node-board-renderers.ts'
 import { logger } from './core-logger.ts'
@@ -262,18 +263,23 @@ function renderWidgetFields(node: NodeContentNode): VNode[] {
     const hint = connected ? '已接线：值由上游供给，这里填的不算' : `${shown}（${inp.name}）${inp.required ? '（必填）' : ''}`
     // data-link-target：这一行也是总线落点之一（浮窗里调参数与属性栏同一套判据、同一个键构造器）；不盖章的话浮窗就只有"起点"没有"落点"，那是半件功能
     const hid = portHandleId(inp.name, String((inp as any).type || 'STRING'))
+    // 数值步进器内嵌标题（2026-12-09 用户令，样式参照 ComfyUI n_jobs 胶囊）：label 已画进控件左端，
+    // 外部标签行不再渲染 —— 省一行高度；「已接线」徽标跟着挪到行尾，不丢接线状态
+    const isNumberRow = ['int', 'float', 'number', 'slider'].includes(String((meta as { widget_type?: unknown }).widget_type ?? w[0]).toLowerCase())
     rows.push(h('div', {
-      class: ['node-content__field', { 'node-content__field--takenover': !!takeover, 'node-content__field--wired': connected }],
+      class: ['node-content__field', { 'node-content__field--takenover': !!takeover, 'node-content__field--wired': connected, 'node-content__field--inline-label': isNumberRow }],
       key: inp.name,
+      title: isNumberRow ? `${shown}（${inp.name}）${inp.required ? '（必填）' : ''}` : undefined,
       'data-link-target': linkKey(node.id, hid),
       'data-port': inp.name,
     }, [
-      h('label', { class: 'node-content__label', title: hint }, [
+      isNumberRow ? null : h('label', { class: 'node-content__label', title: hint }, [
         shown,
         // 与三个复刻/媒体板同一枚徽标（同一句口径：连上了就是「已接线」）
         connected ? h('span', { class: 'node-content__wired' }, '已接线') : null,
       ]),
       h('div', { class: 'node-content__control' }, [ctrl]),
+      isNumberRow && connected ? h('span', { class: 'node-content__wired' }, '已接线') : null,
       // 灰掉控件只是「不能填」，说得出为什么不能填才是真话（与画布那一行同一句话的两种落点）
       takeover ? h('span', { class: 'node-content__takeover' }, takeover.driven
         ? `被外壳参数「${takeover.label}」接管 · 这里填了不算`
@@ -419,6 +425,8 @@ export const NodeContent = defineComponent({
               outputs: outputsOf(String(props.node?.id || '')),
               onNodeEvent,
               onStop: onBoardStop,
+              // R13（contract-5）：板块内的参数控件统一走壳工厂 —— 给所有板块（含 v1）递 controls
+              controls: shellControls,
             })
           : (ensureRenderer(), h('div', { class: 'node-content__placeholder' }, '应用形态加载中…'))
         // 参数板节点（自动化族）：参数声明在 canvas.widgets、结果委托只读 Board —— 旧 compose；形态能改参数，切 app 形态后参数区蒸发（用户「可操作的都是空的」）。此处补回可编辑；参数区（画布同款渲染器、值同源 widgetValues），置于结果区之上；参数总是先出，不等解板

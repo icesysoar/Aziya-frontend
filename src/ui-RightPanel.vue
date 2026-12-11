@@ -328,6 +328,12 @@ function inputDefault(inp: ParamEntry): unknown {
   if (Array.isArray(w?.[0]) && meta.widget_type === undefined) return w[0][0]
   return undefined
 }
+/** 数值步进器内嵌标题行（2026-12-09 用户令）：label 画进控件左端，外部标题不再渲染 */
+function isNumberRow(inp: ParamEntry): boolean {
+  const anyInp = inp as Record<string, unknown>
+  const meta = anyInp.widget_type ?? (Array.isArray(anyInp.widget) ? (anyInp.widget[1] as Record<string, unknown> | undefined)?.widget_type : undefined)
+  return ['int', 'float', 'number', 'slider'].includes(String(meta ?? '').toLowerCase())
+}
 function rowCanReset(inp: ParamEntry): boolean {
   const d = inputDefault(inp)
   if (d === undefined) return false
@@ -627,8 +633,8 @@ const MdText = defineComponent({
           <template v-for="inp in inputRowsMatched" :key="inp.name">
             <!-- data-port：这一行的名字要能被"已接入项"那一栏认成目标（⑤ 的文字→文字落点）；回落行在这里盖章，能力包字段那批行在 CapabilityPanel 里盖同一枚；（`f.key` 就是端口名，两边同一条换算：口名 → 真把手只住 `targetHandleOf` 那一处）。 -->
             <div class="rsp-param-row" :data-port="inp.name" :data-link-target="linkKey(selectedSingleNode?.id, targetHandleOf[inp.name] || '')">
-              <div class="rsp-param-head">
-                <label class="rsp-param-label">{{ inp.name }}{{ inp.required ? ' *' : '' }}</label>
+              <div class="rsp-param-head" :title="isNumberRow(inp) ? `${inp.name}${inp.required ? '（必填）' : ''}` : undefined">
+                <label v-if="!isNumberRow(inp)" class="rsp-param-label">{{ inp.name }}{{ inp.required ? ' *' : '' }}</label>
                 <!-- 连上了就在名字后面说一声「已接线」：这一枚字与配置表单、三个复刻/媒体板；同一份皮肤（.node-content__wired 定义在 alpha-node-layout-fix.css 一处）；不在这里另画一枚 —— 同一件事长出两种徽标，用户就说不清哪一种是真的。 -->
                 <span v-if="isWired(inp.name)" class="node-content__wired">已接线</span>
                 <!-- ↺ 重置为默认值（ComfyUI WidgetActions 的 resetToDefault；不知道默认值不摆） -->

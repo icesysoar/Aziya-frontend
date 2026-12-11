@@ -10,7 +10,7 @@ import { useVueFlow } from '@vue-flow/core'
 import { useUiStore } from './ui-store.ts'
 // Agent 自动化宿主注册口（shell_app_block_move / column_resize / layout_reset）
 import { registerShellAppAutomationHost } from './shell-automation-runtime.ts'
-import { zoneAreaOfType, layoutOf } from './node-capability.ts'
+import { zoneAreaOfType, layoutOf, boardCapabilitiesReady, capabilityRegistryRev, listNodeCapabilities } from './node-capability.ts'
 // 纵栈「声明最小高」地板（纯函数，独立可测；病因与算法见该文件头注）
 import { distributeStackHeights, toRatios, STACK_GROUP_MIN_PX } from './core-stack-min-height.ts'
 // F-03：侧栏最小可用宽是纯函数（可单测），组件只把栏归属喂进去
@@ -38,6 +38,11 @@ import { logNotice } from './core-execution-status.ts'
 import DockNodePanel from './ui-DockNodePanel.vue'
 // 全壳规范「图标常驻 + 未激活只剩图标」的第三处落点：应用态每块板块顶上那枚页签
 import DockNodeTab from './ui-dock-node-tab.ts'
+import AppStatusStrip from './ui-AppStatusStrip.vue'
+import type { StatusStripPlacement } from './shell-automation-contract.ts'
+import {
+  readHydratedUserSetting, rememberHydratedUserSetting, pushUserSettingsKey,
+} from './core-user-settings.ts'
 import RailPanel from './ui-RailPanel.vue'
 import StashDock from './ui-StashDock.vue'
 import { useToastStore } from './ui-toast.ts'
@@ -122,8 +127,24 @@ function declaredZoneOfType(type: string): Zone {
   return 'center'
 }
 /* 栏归属优先级（2026-11-29 第二版：默认摆放三栏均衡，见 core-zone-balance.ts 头注）：① **记录**（zone-record 侧车，用户拖过就冻结）；② 能力包声明 usage.layout.zone（left/right/bottom 是业务语义）；③ 画布上明确偏到外侧的，认编排意图；④ 其余**不再一律判中栏** —— 按固定样式均衡分到左/中/右（数量差 ≤ 1）；旧版第 ③ 档是「中心 x 落在 0.4/0.6 分界」，而编排图本来就摆在画布中部 ⇒ 全判 center；⇒ 用户报的「进入应用状态全堆中间」。画布坐标是编排图的真相，不是应用页的真相 */
+/* 能力注册表定盘旗 + 修订号（响应式）：注册表不是响应式数据源，外置档注册晚于挂载、面板 ⟳ 重注册都会让 hasBoard 缓存过期 —— 轮询比对修订号，变了就翻转 refs 让 allNodes 失效重算；定盘且修订号连续两拍稳定即停表 */
+const capsReady = ref(boardCapabilitiesReady())
+const capsRev = ref(capabilityRegistryRev())
+{
+  let stableTicks = 0
+  const capsTimer = window.setInterval(() => {
+    const ready = boardCapabilitiesReady()
+    const rev = capabilityRegistryRev()
+    if (ready !== capsReady.value || rev !== capsRev.value) { capsReady.value = ready; capsRev.value = rev; stableTicks = 0 }
+    else if (ready) stableTicks++
+    if (ready && stableTicks >= 2) window.clearInterval(capsTimer)
+  }, 300)
+  onBeforeUnmount(() => window.clearInterval(capsTimer))
+}
 /* 全部可见节点（编排图真源 = VueFlow store；应用态只读 data/type，绝不写几何）；标题/是否有界面统一走 node-content 的共享口径 —— 与节点态画布节点逐字一致 */
 const allNodes = computed<Participant[]>(() => {
+  void capsReady.value
+  void capsRev.value
   const hostW = hostViewport().width
   // 栏归属侧车整轮读一次（每节点一次 readZoneRecord 会把 O(1) 变成 O(n²)）；旧规则（无版本号 / 版本落后）产出的「全 center」记录不采信，否则均衡分配被它压死
   const zoneRec = isLayoutVersionCurrent(ui.appLayout) ? readZoneRecord(ui.appLayout) : {}
@@ -510,7 +531,9 @@ onMounted(async () => {
   registerShellAppAutomationHost({
     moveBlock: (input) => appMoveBlock(input.nodeId, input.zone),
     resizeColumn: (input) => appResizeColumn(input.column, input.width),
+    resizePanel: (input) => appResizePanel(input),
     resetLayout: () => appResetLayout(),
+    setStatusStrip: (input) => applyStatusStrip(input),
   })
 })
 let layoutDispos: { dispose: () => void } | null = null
@@ -577,9 +600,17 @@ const isRailId = (id: string) => railZoneOfPanelId(id) !== null
 
 /** 内部树手术（fromJSON/clear/removePanel）期间的 onDidRemovePanel 静默门 */
 let treeOpDepth = 0
+/* dockview-vue 会把关闭事件经 Vue 调度器**延迟**派发：同步 depth 计数拦不住「手术关闭」在后续同步挂载时补燃，
+   面板被误读成用户 X → 逐个暂收（2026-12-09 reset 实测根因）。故 treeOp 记录手术前面板清单，事件按 id+时间窗二次抑制 */
+let lastTreeOpEnd = 0
+const lastOpPanelIds = new Set<string>()
 function treeOp(fn: () => void): void {
+  const before = apiRef.value ? apiRef.value.panels.map((p) => p.id) : []
   treeOpDepth++
   try { fn() } finally { treeOpDepth-- }
+  lastTreeOpEnd = Date.now()
+  lastOpPanelIds.clear()
+  for (const id of before) lastOpPanelIds.add(id)
 }
 
 /** 序列化树里剥离全部占位（返回新对象; 供持久化 / 静息快照口径） */
@@ -847,12 +878,24 @@ function flushLayout(): void {
   } catch (e) { logger.warn('AppDock', '布局即时落账失败:', e) }
 }
 
-/** 暂存集合初始化（仅编辑态；已初始化则不动） */
+/** 默认暂存集合的现算版：computed 里缓存的 hasBoard 是非响应式读数（注册表异步填充后不自动失效），暂存固化这类决策点必须绕开缓存现算 */
+function computeDefaultStashIds(): string[] {
+  const out: string[] = []
+  for (const n of ((flow.nodes.value || []) as any[])) {
+    if (!n || n.hidden) continue
+    const d = n.data || {}
+    if (!nodeBlockType({ id: String(n.id), type: String(n.type || ''), data: d })) out.push(String(n.id))
+  }
+  return out
+}
+
+/** 暂存集合初始化（仅编辑态；已初始化则不动；⚠ 能力注册表未定盘时 hasBoard 全不可信 —— 此时固化默认集合就是死锁之源，必须等） */
 function initStashIfNeeded() {
   if (!editable.value) return
   if (ui.stashedNodes !== null) return
+  if (!capsReady.value) return
   if (!allNodes.value.length) return
-  ui.setStashedNodes(defaultStashIds.value)
+  ui.setStashedNodes(computeDefaultStashIds())
 }
 
 /** 初次建栏: 左（会话区）| 中（对话 + 底部输入）| 右（助手信息/技能/记忆, 纵向堆叠） */
@@ -885,6 +928,15 @@ function buildInitial() {
     addOnce(basePanel(first))
     centerRef = panelId(first.id)
   }
+  // 中栏余下参与者纵堆在 first 之下（旧版只挂第一块，其余 center 无人挂载 → 面板数缺失）
+  let centerTail = centerRef
+  byZone.center.slice(1).forEach((p) => {
+    const prev = centerTail
+    addOnce(prev
+      ? { ...basePanel(p), position: { referencePanel: prev, direction: 'below' } }
+      : basePanel(p))
+    centerTail = panelId(p.id)
+  })
   // 左栏: 首个切出, 其余纵向堆叠
   byZone.left.forEach((p, i) => {
     if (added.has(panelId(p.id))) return
@@ -1375,12 +1427,14 @@ function onReady(event: DockviewReadyEvent) {
     try { event.api.updateOptions({ disableDnd: !editable.value }) } catch (e) { /* 旧版无此选项 */ }
     initStashIfNeeded()
     syncLayout()
+    restoreStatusStrips()
     scheduleSashLabels()
     layoutDispos = event.api.onDidLayoutChange(() => { schedulePersist(); scheduleSashLabels() })
     // 板块 tab 上的 X（用户七报: 「点 X 应还原到暂存区」）: dockview 关闭 → 收进胶囊 + 即时落盘；treeOp 门内的内部手术（fromJSON/clear/内部 removePanel）不算用户关闭
     panelCloseDispos = event.api.onDidRemovePanel((panel: { id: string }) => {
       if (treeOpDepth > 0) return
       const id = String(panel?.id || '')
+      if (id && lastOpPanelIds.has(id) && Date.now() - lastTreeOpEnd < 1000) return
       if (isRailId(id)) { ensureRails(); return } // 占位被误关 → 自愈补回
       const nid = nodeIdOfPanel(id)
       if (!nid) return
@@ -1410,7 +1464,7 @@ watch(() => ui.appLayout, (v) => {
   lastAppliedZoneSig = recSig
   const s = JSON.stringify(v)
   if (s === lastPersistedJson) { if (recChanged) ensureRails(); return }
-  if (tryRestore()) { reconcile(); ensureRails(); enforceStackFloors(); refreshViewportReflowSignature() }
+  if (tryRestore()) { reconcile(); ensureRails(); enforceStackFloors(); refreshViewportReflowSignature(); restoreStatusStrips() }
 })
 
 // 图变化 → 对账（新增/删除/隐藏板块）
@@ -1426,7 +1480,7 @@ watch(() => ({ ...ui.appZonesCollapsed }), (cur, prev) => {
   applyCollapse({ left: !!cur.left, right: !!cur.right })
 })
 
-// 编辑态出现时补一次暂存集合初始化（首屏可能是 use 态）
+// 编辑态出现时补一次暂存集合初始化（首屏可能是 use 态）；注册表定盘晚于进应用态时也补一次
 watch(editable, (ed) => {
   const api = apiRef.value
   if (ed) initStashIfNeeded()
@@ -1435,6 +1489,7 @@ watch(editable, (ed) => {
   // 占位生死跟编辑态走（见 ensureRails 的 showRails）：进编辑态补空栏落点，回使用态收掉
   if (dockReady.value) scheduleRailsCheck()
 })
+watch(capsReady, (ok) => { if (ok) initStashIfNeeded() })
 
 // ── 暂存区交互 ──────────────────────────────────────────────────────────────
 /** 拖 tab 到暂存区 = 隐藏（读取 dockview tab 上的 data-tab-panel-id, 见 DOM 结构） */
@@ -1584,6 +1639,7 @@ onBeforeUnmount(() => {
   layoutDispos = null
   panelCloseDispos?.dispose?.()
   panelCloseDispos = null
+  if (stripClose) { document.removeEventListener('click', stripClose); stripClose = null }
   apiRef.value = null
   dockReady.value = false
   registerShellAppAutomationHost(null)
@@ -1656,7 +1712,8 @@ function factoryResetLayout() {
   if (ui.appZonesCollapsed.left) ui.toggleAppZoneCollapsed('left')
   if (ui.appZonesCollapsed.right) ui.toggleAppZoneCollapsed('right')
   ui.setAppLayout(null)
-  ui.setStashedNodes(null)
+  // 恢复出厂 = 暂存集合一并回到默认口径：定盘后默认集（无板编排型）可信；未定盘时不许写盘（会固化错误默认集），保持 null 让 initStashIfNeeded 定盘后重初始化
+  if (capsReady.value || ui.stashedNodes !== null) ui.setStashedNodes(capsReady.value ? computeDefaultStashIds() : ui.stashedNodes)
   if (!api) return
   treeOp(() => emptyDock(api))
   syncLayout()
@@ -1713,11 +1770,254 @@ function appResizeColumn(column: 'left' | 'right' | 'main', width: number) {
 function appResetLayout() {
   if (!apiRef.value || !dockReady.value) throw new Error('应用工作区尚未就绪，稍后再试')
   factoryResetLayout()
+  // 回传重置瞬间的装配事实（暂存集合 / 参与者 / 面板数 / 无板类型 / 注册表读数），Agent 可据此判断「少挂了谁」
+  const firstNode = ((flow.nodes.value || []) as any[])[0] as { type?: unknown } | undefined
+  return {
+    stashedNodes: Array.isArray(ui.stashedNodes) ? [...ui.stashedNodes] : null,
+    participantCount: participants.value.length,
+    panelCount: apiRef.value.panels.length,
+    capsReady: capsReady.value,
+    registrySize: listNodeCapabilities().length,
+    flowNodeCount: ((flow.nodes.value || []) as any[]).length,
+    noBoardTypes: [...new Set(allNodes.value.filter((p) => !p.hasBoard).map((p) => p.type))],
+    freshBoardFirstNode: firstNode ? nodeBlockType({ id: 'probe', type: String(firstNode.type || ''), data: {} }) : '(no nodes)',
+  }
+}
+const STATUS_STRIP_KEY = 'openaziya.appStatusStrip'
+type StripMap = Record<string, StatusStripPlacement>
+const stripCtx = ref({ visible: false, x: 0, y: 0, panelId: '', placement: 'top' as StatusStripPlacement })
+let stripClose: (() => void) | null = null
+
+function readStripMap(): StripMap {
+  let raw = readHydratedUserSetting(STATUS_STRIP_KEY)
+  if (!raw) { try { raw = localStorage.getItem(STATUS_STRIP_KEY) } catch { raw = null } }
+  if (!raw) return {}
+  try {
+    const doc = JSON.parse(raw) as { byPanel?: Record<string, unknown> }
+    const by = doc?.byPanel && typeof doc.byPanel === 'object' ? doc.byPanel : {}
+    const out: StripMap = {}
+    for (const [id, v] of Object.entries(by)) {
+      if (v === 'top' || v === 'bottom' || v === 'left' || v === 'right' || v === 'hidden') out[id] = v
+    }
+    return out
+  } catch { return {} }
+}
+function writeStripMap(map: StripMap): void {
+  const raw = JSON.stringify({ byPanel: map })
+  rememberHydratedUserSetting(STATUS_STRIP_KEY, raw)
+  try { localStorage.setItem(STATUS_STRIP_KEY, raw) } catch { /* 离线兜底：内存已记 */ }
+  pushUserSettingsKey(STATUS_STRIP_KEY)
+}
+function stripPlacementOf(panelId: string): StatusStripPlacement {
+  return readStripMap()[panelId] || 'top'
+}
+function restoreStatusStrips(): void {
+  const api = apiRef.value
+  if (!api || !dockReady.value) return
+  const map = readStripMap()
+  const items: Array<{ panel: any; placement: StatusStripPlacement }> = []
+  for (const p of api.panels) {
+    const v = map[String(p.id)]
+    if (v) items.push({ panel: p, placement: v })
+  }
+  if (items.length) applyGroupHeaders(items)
+}
+function resolveStripPanel(want: string): any | null {
+  const api = apiRef.value
+  if (!api) return null
+  const exact = api.panels.find((p) => p.id === want || p.title === want)
+  if (exact) return exact
+  const fuzzy = api.panels.filter((p) => (p.title || '').includes(want))
+  return fuzzy.length === 1 ? fuzzy[0] : null
+}
+function applyGroupHeaders(items: Array<{ panel: any; placement: StatusStripPlacement }>): void {
+  const api = apiRef.value
+  if (!api) return
+  for (const { panel, placement } of items) {
+    const groupApi = (panel?.api as any)?.group?.api
+    if (groupApi && typeof groupApi.setHeaderPosition === 'function' && placement !== 'hidden') {
+      try { groupApi.setHeaderPosition(placement) } catch { /* 组已拆/关闭：交给 JSON 兜底 */ }
+    }
+  }
+  const json = api.toJSON() as any
+  for (const { panel, placement } of items) {
+    const pid = String(panel.id)
+    visitGroups(json, (g) => {
+      if (!Array.isArray(g.views) || !g.views.includes(pid)) return
+      if (placement === 'hidden') g.hideHeader = true
+      else delete g.hideHeader
+      if (placement !== 'hidden') g.headerPosition = placement
+    })
+  }
+  treeOp(() => api.fromJSON(json))
+}
+function visitGroups(json: any, fn: (group: any) => void): void {
+  const walk = (n: any): void => {
+    if (!n) return
+    if (n.type === 'leaf' && n.data && typeof n.data === 'object') { fn(n.data); return }
+    if (Array.isArray(n.data)) for (const c of n.data) walk(c)
+  }
+  walk(json?.grid?.root)
+}
+function stripRect(panelId: string): { x: number; y: number; w: number; h: number } | null {
+  const panel: any = apiRef.value?.panels.find((p) => p.id === panelId)
+  const el = panel?.group?.element?.querySelector?.('.dv-tabs-and-actions-container') as HTMLElement | null
+  if (!el) return null
+  const r = el.getBoundingClientRect()
+  return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) }
+}
+async function applyStatusStrip(input: { panel?: string; placement: StatusStripPlacement }) {
+  const api = apiRef.value
+  if (!api || !dockReady.value) throw new Error('应用工作区尚未就绪，稍后再试')
+  const map = readStripMap()
+  const targets: any[] = []
+  if (input.panel) {
+    const p = resolveStripPanel(input.panel)
+    if (!p) throw new Error(`找不到面板：${input.panel}`)
+    targets.push(p)
+  } else {
+    for (const p of api.panels) if (!isRailId(p.id)) targets.push(p)
+  }
+  const results: Array<{ panel: string; placement: StatusStripPlacement; visible: boolean; rect: { x: number; y: number; w: number; h: number } | null }> = []
+  for (const p of targets) map[String(p.id)] = input.placement
+  applyGroupHeaders(targets.map((panel) => ({ panel, placement: input.placement })))
+  writeStripMap(map)
+  await nextTick()
+  for (const p of targets) {
+    const pid = String(p.id)
+    // fromJSON 会换掉 panel 实例：按 id 重新取活对象量 rect
+    const live: any = api.panels.find((x) => x.id === pid) || p
+    results.push({
+      panel: live.title || pid,
+      placement: input.placement,
+      visible: input.placement !== 'hidden',
+      rect: input.placement === 'hidden' ? null : stripRect(pid),
+    })
+  }
+  return results
+}
+function closeStripCtx(): void {
+  stripCtx.value.visible = false
+  if (stripClose) { document.removeEventListener('click', stripClose); stripClose = null }
+}
+function onStripSelect(placement: StatusStripPlacement): void {
+  const pid = stripCtx.value.panelId
+  closeStripCtx()
+  void applyStatusStrip({ panel: pid, placement })
+}
+function onDockContextMenu(e: MouseEvent): void {
+  const t = e.target as HTMLElement | null
+  const tab = t?.closest?.('.dv-tab') as HTMLElement | null
+  if (!tab || !rootEl.value?.contains(tab)) return
+  const pid = tab.getAttribute('data-tab-panel-id') || ''
+  if (!pid || isRailId(pid)) return
+  e.preventDefault()
+  e.stopPropagation()
+  if (stripClose) document.removeEventListener('click', stripClose)
+  stripCtx.value = { visible: true, x: e.clientX, y: e.clientY, panelId: pid, placement: stripPlacementOf(pid) }
+  stripClose = closeStripCtx
+  setTimeout(() => { if (stripClose) document.addEventListener('click', stripClose) }, 0)
+}
+
+async function appResizePanel(input: { panel: string; width?: number; height?: number }) {
+  const api = apiRef.value
+  if (!api || !dockReady.value) throw new Error('应用工作区尚未就绪，稍后再试')
+  const want = String(input.panel || '').trim()
+  if (!want) throw new Error('panel 必填：面板标题或面板 id')
+  // 切应用态后板块可能还躺在暂存区（Board 未加载完就被默认暂存规则收走）：按标题找到节点后走与拖出胶囊同一条 unstash 路，再轮询等挂载（最多 10 秒）
+  let exact: any = null
+  let fuzzy: any[] = []
+  let unstashed = false
+  const tryUnstashByTitle = (t: string): boolean => {
+    const cands = allNodes.value.filter((p) => p.title === t || (p.title || '').includes(t))
+    if (cands.length !== 1 || !cands[0].hasBoard) return false
+    const part = cands[0]
+    const z = (part.zone === 'center' ? 'main' : part.zone) as 'left' | 'right' | 'main' | 'bottom'
+    try { appMoveBlock(part.id, z); return true } catch { return false }
+  }
+  const deadline = Date.now() + 10000
+  while (Date.now() < deadline) {
+    exact = api.panels.find((p) => p.title === want || p.id === want)
+    fuzzy = exact ? [] : api.panels.filter((p) => (p.title || '').includes(want))
+    if (exact || fuzzy.length) break
+    if (!unstashed) unstashed = tryUnstashByTitle(want)
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+  if (!exact && fuzzy.length > 1) throw new Error(`面板标题命中多个，请用完整标题：${fuzzy.map((p) => p.title || p.id).join('、')}`)
+  const target = exact || fuzzy[0]
+  if (!target) throw new Error(`找不到面板：${want}。当前面板：${api.panels.map((p) => p.title || p.id).join('、') || '（无）'}`)
+  const json = api.toJSON() as any
+  const root = json?.grid?.root
+  if (!root) throw new Error('当前布局没有可调结构')
+  let path: any[] | null = null
+  const visit = (node: any, trail: any[]): boolean => {
+    if (!node) return false
+    if (node.type === 'leaf' && Array.isArray(node.data?.views) && node.data.views.includes(target.id)) { path = [...trail, node]; return true }
+    if (!Array.isArray(node.data)) return false
+    for (const child of node.data) if (visit(child, [...trail, node])) return true
+    return false
+  }
+  visit(root, [])
+  if (!path) throw new Error(`面板结构定位失败：${target.title || target.id}`)
+  const leafPath: any[] = path
+  // 宽 = 最近一级横向分支的孩子（列界），高 = 最近一级纵向分支的孩子（行界）；branch 序列化不带 orientation，轴向真相源 = grid.orientation（根轴）逐层交替 —— 按「根恒横向」的深度奇偶猜会在单列纵堆布局把宽度写进行高（实测 rect.w 恒不变、height 反而变）
+  const gridOri = String(json?.grid?.orientation || 'HORIZONTAL').toUpperCase() === 'VERTICAL' ? 'VERTICAL' : 'HORIZONTAL'
+  const axisAt = (depth: number) => (depth % 2 === 0 ? gridOri : gridOri === 'HORIZONTAL' ? 'VERTICAL' : 'HORIZONTAL')
+  const ownerOf = (orient: string) => {
+    for (let i = path!.length - 1; i >= 1; i--) {
+      const parent = path![i - 1]
+      const eff = String(parent.orientation || '').toUpperCase() || axisAt(i - 1)
+      if (eff === orient) return { node: path![i], parent }
+    }
+    return null
+  }
+  // 分配基数用该分栏自身实际总额（children size 之和），不用视口宽高 —— 嵌套分栏只占视口一部分，按视口总额算会把请求按比例缩水（实测 height=250 → 125）
+  const applySplit = (siblings: any[], target: any, req: unknown, minSelf: number) => {
+    const total = siblings.reduce((a: number, s: any) => a + Math.max(0, Number(s.size) || 0), 0)
+    const px = Math.max(minSelf, Math.min(Math.round(Number(req)), total - 80 * Math.max(0, siblings.length - 1)))
+    let restTotal = 0
+    siblings.forEach((sib: any) => { if (sib !== target) restTotal += Math.max(0, Number(sib.size) || 0) })
+    const rest = Math.max(80 * Math.max(0, siblings.length - 1), total - px)
+    siblings.forEach((sib: any) => {
+      if (sib === target) { sib.size = px; return }
+      const share = restTotal > 0 ? Math.max(0, Number(sib.size) || 0) / restTotal : 1 / Math.max(1, siblings.length - 1)
+      sib.size = Math.max(80, Math.round(rest * share))
+    })
+  }
+  if (input.width != null) {
+    const owner = ownerOf('HORIZONTAL')
+    const viewsOf = (n: any): string[] => (Array.isArray(n?.data?.views) ? n.data.views : [])
+    const isRailNode = owner && viewsOf(owner.node).length > 0 && viewsOf(owner.node).every((v: string) => isRailId(v))
+    if (!owner) throw new Error('该面板独占当前布局整行（宽度即整个应用区），没有可单独调整的列宽')
+    if (owner.parent === root && isRailNode) throw new Error('该面板是外栏占位，宽度请用 shell_app_column_resize 调外栏')
+    applySplit(owner.parent.data, owner.node, input.width, 120)
+  }
+  if (input.height != null) {
+    const owner = ownerOf('VERTICAL')
+    if (!owner || owner.node !== leafPath[leafPath.length - 1]) throw new Error(`面板「${target.title || target.id}」独占当前列的整段高度，高度不可单独调`)
+    applySplit(owner.parent.data, owner.node, input.height, 80)
+  }
+  treeOp(() => api.fromJSON(json))
+  persistNow()
+  let rect: any = null
+  for (let i = 0; i < 20; i++) {
+    await nextTick()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const live = api.panels.find((p) => p.id === target.id) || target
+    rect = (live as any).group?.element?.getBoundingClientRect()
+    if (rect && rect.width > 0 && rect.height > 0) break
+  }
+  return {
+    panel: target.title || target.id,
+    width: rect ? Math.round(rect.width) : null,
+    height: rect ? Math.round(rect.height) : null,
+    rect: rect ? { x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.width), h: Math.round(rect.height) } : null,
+  }
 }
 </script>
 
 <template>
-  <div ref="rootEl" class="app-dock" :class="{ 'app-dock--edit': editable }" data-app-dock>
+  <div ref="rootEl" class="app-dock" :class="{ 'app-dock--edit': editable }" data-app-dock @contextmenu="onDockContextMenu">
     <!-- F-P0-01（2026-11-07 立横幅）→ 2026-11-09 用户裁定「撤掉横幅，只写日志」：断连落 offline / 恢复连上各往统一日志记一条（顶部「日志」窗可见），运行态不再常驻横幅；「空面板 ≠ 没有数据」的语义仍由 backend-offline.ts 那张文案表负责（冷启动列表等仍在用）。 -->
     <!-- PM 十次迭代 Part 3: 原右上角 toolbar（浅蓝「编辑中 · 布局可调」+ 重置按钮）已移除 ——
          它绝对定位压在 dockview 面板上遮挡编辑; 重置入口下沉到可拖动的暂存区浮窗内。 -->
@@ -1759,6 +2059,14 @@ function appResetLayout() {
       @save="saveLayoutSnapshot"
       @restore="restoreLayoutSnapshot"
       @factory="factoryResetLayout"
+    />
+    <AppStatusStrip
+      :visible="stripCtx.visible"
+      :x="stripCtx.x"
+      :y="stripCtx.y"
+      :placement="stripCtx.placement"
+      @select="onStripSelect"
+      @close="closeStripCtx"
     />
   </div>
 </template>
@@ -1846,5 +2154,14 @@ function appResetLayout() {
 /* 使用中: 隐藏板块 tab 上的 X（收进暂存区是编辑态语义; 七报: X = 还原到暂存区） */
 .app-dock:not(.app-dock--edit) :deep(.dv-default-tab-action) {
   display: none !important;
+}
+/* tab 条竖排（左/右）：只留图标，点击区≥28px */
+.app-dock :deep(.dv-groupview-header-left .dock-node-tab__label),
+.app-dock :deep(.dv-groupview-header-right .dock-node-tab__label) {
+  display: none !important;
+}
+.app-dock :deep(.dv-groupview-header-left .dv-tab),
+.app-dock :deep(.dv-groupview-header-right .dv-tab) {
+  min-height: 28px;
 }
 </style>
