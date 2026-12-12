@@ -996,7 +996,23 @@ ipcMain.handle('updater:relaunch', async () => {
 ipcMain.handle('shell:restart', async () => {
   const launcher = path.join(path.dirname(process.execPath), 'node-packages', 'aziya-agent-launch.cmd')
   if (IS_PACKAGED && fs.existsSync(launcher)) {
-    spawn('explorer.exe', [launcher, 'start'], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+    // 竞态修复（2026-12-12 包作者实测：restart 后进程归零、3 分钟轮询无响应）：
+    // 启动器 start 有 ready 短路 —— 主进程 app.exit 后独立的后端 node.exe 还存活几秒，8201 仍响应
+    // ⇒ 启动器判定「已在跑」直接返回不拉新实例 ⇒ 旧壳死透后什么都不剩。
+    // 修法：先杀自己的后端（8201 立即空）+ 延迟 2.5s 再经 cmd 跑启动器（不经 explorer——它对 .cmd 的
+    // 文件关联转发不吃第二个参数）——启动器 Get-Status 必然不通 ⇒ 必走拉起分支。
+    try {
+      backendProcToIgnore = backendProc   // 我们主动杀的，别触发死亡重拉
+      backendProc?.kill()
+    } catch { /* 后端已死无所谓 */ }
+    // 经 powershell 而非 cmd：Node spawn 会给含空格参数自动加引号，cmd /s 的引号规则跟嵌套引号一撞就静默炸
+    // （2026-12-12 二次实测：cmd 版 50s 内启动器根本没被执行）；ps1 路径用单引号包裹，双引号只包整条 -Command，互不嵌套
+    const launcherPs1 = path.join(path.dirname(process.execPath), 'node-packages', 'aziya-agent-launch.ps1')
+    if (fs.existsSync(launcherPs1)) {
+      spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `Start-Sleep -Seconds 2; & '${launcherPs1}' start`], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+    } else {
+      spawn('cmd.exe', ['/d', '/s', '/c', `timeout /t 2 /nobreak >nul & call "${launcher}" start`], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+    }
     setTimeout(() => app.exit(0), 300)
     return { ok: true, installed: true }
   }
