@@ -42,7 +42,9 @@ function main(argv: string[]) {
   const version = String(pkg.version || '0.0.0')
 
   if (!checkOnly) {
-    const rcedit = path.join(ROOT, 'node_modules', 'rcedit', 'bin', process.platform === 'win32' ? 'rcedit-x64.exe' : 'rcedit')
+    // 2026-12-14：这台机器对「中文路径下的 EXE 执行」一律 exit 5 静默死（app-builder/7za/rcedit 全家）——
+    // rcedit 在 node_modules（中文路径）里 ⇒ 优先用 AZIYA_RCEDIT_PATH 指向的英文路径副本（release.cjs 搬运），没有才回落 node_modules
+    const rcedit = process.env.AZIYA_RCEDIT_PATH || path.join(ROOT, 'node_modules', 'rcedit', 'bin', process.platform === 'win32' ? 'rcedit-x64.exe' : 'rcedit')
     if (!fs.existsSync(rcedit)) { console.error('CHECK=RED 依赖里没有 rcedit（node_modules/rcedit/bin）'); return 1 }
     // ⚠ 这台机器上 %TEMP% 里建临时文件会被拒（esbuild 同一族），rcedit 也要写临时 ⇒ 指进仓内
     const tmp = path.join(ROOT, '.tmp', 'apply-exe-identity')

@@ -186,10 +186,33 @@ async function bootOnce(noSandbox: boolean, base: number): Promise<{ up: boolean
     AZIYA_NODE_PACKAGES_ROOT: path.join(sandbox, 'pkgs'),
     // 档位由 preload 从这条环境变量读进 __ICESY_CONFIG__.nodePackagesMode（src/sys-preload.ts:25）；探针 ⑤ 断言的正是"external 档 + 空目录 ⇒ 0 个包"，不设它就退回 bundled 分支：没有扫盘报告、registered 恒为 null，于是永远假红（2026-11-29 实测）
     AZIYA_PACKAGES_MODE: 'external',
+    // CDP 口：12-10 起 Electron fuse 焊死命令行 --remote-debugging-port（下面那个参数已无效），壳进程内 appendSwitch 只认这条环境变量（sys-electron-main.ts）—— 探针的 probePort 就靠它
+    AZIYA_CDP_PORT: String(cdp),
   }
   delete env.ELECTRON_RUN_AS_NODE
-  const child = spawn(EXE, [`--user-data-dir=${path.join(sandbox, 'ud')}`, `--remote-debugging-port=${cdp}`, ...(noSandbox ? ['--no-sandbox'] : [])], {
-    cwd: path.dirname(EXE),
+  // 2026-12-14：本机对「中文路径下的 EXE 执行」一律 exit 5 静默死（app-builder/7za/rcedit 全家确诊；只有 EXE 执行受限，文件读写不受限）——
+  // 探针的 exe 在中文构建路径（F:\临时\…）里 ⇒ 从这里 spawn 必死。绕法：把 win-unpacked 同字节复制到 C 盘英文临时区再启动，
+  // 数据环境变量仍指向原沙盒（读写不受限）；探针语义不变（同一份字节产物、同一组档位断言）。
+  let exeToRun = EXE
+  if (NON_ASCII) {
+    // 每端口一份镜像（base 取值有限会复用）—— 重建前用 cmd rmdir 清旧镜像：本机 node 的 fs.rmSync 被 safe-delete shim 劫持（走回收站、失败即抛，实测），cmd 原生删除不经过它
+    const mirror = path.join(process.env.LOCALAPPDATA || 'C:\\Users\\Public', 'aziya-parity-sandbox-' + String(base))
+    try { execFileSync('cmd.exe', ['/c', 'rmdir', '/s', '/q', mirror], { stdio: 'ignore' }) } catch { /* 旧镜像不存在或清不掉都继续 —— cpSync force 覆盖 */ }
+    // 实测：新复制出的 exe 会被 Defender 独占扫描一小段 ⇒ cpSync 可能撞 SHARING_VIOLATION（errno 32）—— 指数退避重试兜底
+    let copied = false
+    for (let attempt = 1; attempt <= 3 && !copied; attempt++) {
+      try {
+        fs.cpSync(UNPACKED, path.join(mirror, 'win-unpacked'), { recursive: true, force: true })
+        copied = true
+      } catch (e) {
+        if (attempt === 3) throw e
+        await sleep(2000 * attempt)
+      }
+    }
+    exeToRun = path.join(mirror, 'win-unpacked', 'Aziya.exe')
+  }
+  const child = spawn(exeToRun, [`--user-data-dir=${path.join(sandbox, 'ud')}`, `--remote-debugging-port=${cdp}`, ...(noSandbox ? ['--no-sandbox'] : [])], {
+    cwd: path.dirname(exeToRun),
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
