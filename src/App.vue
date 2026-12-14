@@ -692,8 +692,10 @@ function runMainShellSideEffects(): void {
   if (distStale?.distStale) {
     toast.showToast('warning', '界面可能是旧版：构建产物落后于源码 —— 请运行 npm run build 后重启应用', 12000)
   }
-  // 开机自动追主线：晚 6 秒后台查一次（不抢启动），判据在主进程 decideStartupNotice，这里只画横幅
+  // 开机自动追主线：晚 6 秒后台查一次（不抢启动），判据在主进程 decideStartupNotice，这里只画横幅；
+  // 之后每 6 小时再查一次（2026-12-14 用户要求「像正常升级补丁一样自动检测」）—— 长开壳的用户靠开机那一次永远追不上白天发的新版；横幅被手动关掉（updDismissed）就整个停，不 nag
   updTimer = setTimeout(() => { void updStartupCheck() }, 6000)
+  updTimer = setInterval(() => { if (!updDismissed) void updStartupCheck() }, 6 * 60 * 60 * 1000)
 }
 onMounted(() => {
   // 副窗只渲染自己 —— 主窗专属的那一整套（工作流图 / 三条定时器 / WebSocket / 运行时注入）不装。

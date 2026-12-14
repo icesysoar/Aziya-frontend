@@ -59,6 +59,8 @@ export type UpdaterResult = {
   remoteVersion?: string
   /** 当前应用版本号。 */
   currentVersion?: string
+  /** 2026-12-14 诚实口径：本地比 GitHub 最新 Release 还新（发布流程没跟上）—— 与 available=false 是两回事，界面不许只说「已是最新」。 */
+  localAheadRelease?: boolean
 }
 
 async function git(args: string[]): Promise<string> {
@@ -132,6 +134,17 @@ export async function checkForUpdates(): Promise<UpdaterResult> {
   return checkSourceUpdate()
 }
 
+/** 语义版本比较：>0 = a 新于 b。electron-updater 的 isUpdateAvailable 只回答"远端可升"；本地**领先** Release（发布流程没跟上）它不表达 —— 设置页要知道这层，才能把「已是最新」说诚实。 */
+function compareSemver(a: string, b: string): number {
+  const pa = String(a || '').split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0)
+  const pb = String(b || '').split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0)
+  for (let i = 0; i < 3; i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0)
+    if (d) return d > 0 ? 1 : -1
+  }
+  return 0
+}
+
 /** 装机态：electron-updater 查 GitHub Release 的 latest.yml。只读，不下载。 */
 async function checkInstalledUpdate(): Promise<UpdaterResult> {
   const currentVersion = app.getVersion()
@@ -139,6 +152,7 @@ async function checkInstalledUpdate(): Promise<UpdaterResult> {
     const updater = await getAutoUpdater()
     const result = await updater.checkForUpdates()
     const remoteVersion = result?.updateInfo?.version
+    const ahead = remoteVersion ? compareSemver(currentVersion, remoteVersion) > 0 : false
     return {
       ok: true,
       available: result?.isUpdateAvailable === true,
@@ -148,6 +162,7 @@ async function checkInstalledUpdate(): Promise<UpdaterResult> {
       channel: 'installed',
       currentVersion,
       ...(remoteVersion ? { remoteVersion } : {}),
+      ...(ahead ? { localAheadRelease: true } : {}),
     }
   } catch (e) {
     return {

@@ -438,7 +438,7 @@ export default defineComponent({
             return h('div', { class: 'alpha-settings__about-group-row alpha-settings__about-group-row--update' }, [
                 h('div', { class: 'alpha-settings__about-update-info' }, [
                     h('div', { class: 'alpha-settings__row-label' }, '软件更新'),
-                    h('div', { class: 'alpha-settings__row-desc' }, '安装包从 GitHub Release 检查新版本；源码运行与主线比对。更新后重启生效。'),
+                    h('div', { class: 'alpha-settings__row-desc' }, '当前版本 v' + (appPackage as unknown as { version: string }).version + ' —— 安装包从 GitHub Release 检查新版本；源码运行与主线比对。更新后重启生效。'),
                     updaterStatus.value
                         ? h('span', {
                               class: 'alpha-settings__about-update-status alpha-settings__about-update-status--' + updaterStatusKind.value,
@@ -486,10 +486,12 @@ export default defineComponent({
                     updaterChannel.value = r.channel === 'installed' ? 'installed' : 'source';
                     updaterStatusKind.value = 'ok';
                     if (r.channel === 'installed') {
-                        // 装机态：报版本号，不报提交数（安装包用户看不到 git）
+                        // 装机态：报版本号，不报提交数（安装包用户看不到 git）；本地比 Release 新（发布流程没跟上）要明说，不许含糊成"已是最新"（2026-12-14 用户报「版本信息说不清更新到哪版」）
                         updaterStatus.value = r.available
                             ? '发现新版本 v' + (r.remoteVersion || '?') + '（当前 v' + (r.currentVersion || '?') + '），点「下载安装包」升级'
-                            : '已是最新版本（v' + (r.currentVersion || '?') + '）';
+                            : r.localAheadRelease
+                                ? '当前 v' + (r.currentVersion || '?') + ' 比 GitHub Release（v' + (r.remoteVersion || '?') + '）还新 —— 发布流程尚未跟上，暂无可升级的安装包'
+                                : '已是最新版本（v' + (r.currentVersion || '?') + '，与 GitHub Release v' + (r.remoteVersion || '?') + ' 一致）';
                     } else if (r.available) {
                         const ahead = r.remoteCommits != null && r.localCommits != null
                             ? r.remoteCommits - r.localCommits
