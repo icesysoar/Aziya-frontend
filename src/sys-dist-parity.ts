@@ -209,6 +209,10 @@ async function bootOnce(noSandbox: boolean, base: number): Promise<{ up: boolean
         await sleep(2000 * attempt)
       }
     }
+    // 2026-12-14 node.exe 改按需下载（不随包）—— 探针无网也要验后端：把 staging 备料（build/node/node.exe）补进镜像
+    const stagedNode = path.join(ROOT, 'build', 'node', process.platform === 'win32' ? 'node.exe' : 'node')
+    const mirrorNode = path.join(mirror, 'win-unpacked', 'resources', process.platform === 'win32' ? 'node.exe' : 'node')
+    if (fs.existsSync(stagedNode) && !fs.existsSync(mirrorNode)) fs.copyFileSync(stagedNode, mirrorNode)
     exeToRun = path.join(mirror, 'win-unpacked', 'Aziya.exe')
   }
   const child = spawn(exeToRun, [`--user-data-dir=${path.join(sandbox, 'ud')}`, `--remote-debugging-port=${cdp}`, ...(noSandbox ? ['--no-sandbox'] : [])], {
@@ -297,9 +301,15 @@ else {
 
 {
   const modules = path.join(RES, 'node_modules')
-  const wanted = ['node-llama-cpp', '@node-llama-cpp/win-x64', '@node-llama-cpp/win-x64-cuda', '@node-llama-cpp/win-x64-cuda-ext', 'sherpa-onnx-node', 'sherpa-onnx-win-x64']
+  // 2026-12-14 瘦身裁定（用户）：@node-llama-cpp 全家族 + sherpa 语音二进制**剪出安装包**（本地推理/语音是工作流按需件，架构降级安全）；
+  // node.exe 改按需下载（ensureNodeRuntime，nodejs.org 直链）⇒ 探针镜像里由 build/node/node.exe 预置补齐。
+  // ⑦ 判据反转：剪掉的**应缺席**（多出来 = 打包配置回退）；electron-updater 闭包**应在位**（更新器必需）
+  const unwanted = ['node-llama-cpp', '@node-llama-cpp/win-x64', '@node-llama-cpp/win-x64-cuda', '@node-llama-cpp/win-x64-cuda-ext', 'sherpa-onnx-node', 'sherpa-onnx-win-x64']
+  const wanted = ['electron-updater', 'builder-util-runtime', 'fs-extra', 'js-yaml', 'semver']
+  const leaked = unwanted.filter((name) => fs.existsSync(path.join(modules, ...name.split('/'))))
   const missing = wanted.filter((name) => !fs.existsSync(path.join(modules, ...name.split('/'))))
-  add('⑦ 装机运行时在位', missing.length === 0, missing.length ? `缺 ${missing.join(', ')}` : `${wanted.length} 个运行时包全部在位`)
+  add('⑦ 装机运行时在位', leaked.length === 0 && missing.length === 0,
+    leaked.length ? `瘦身回退（应剪未剪）：${leaked.join(', ')}` : missing.length ? `缺 ${missing.join(', ')}` : `瘦身生效（按需件未混入）+ 更新器闭包 ${wanted.length} 个在位`)
 }
 
 const red = rows.filter((row) => !row.ok)

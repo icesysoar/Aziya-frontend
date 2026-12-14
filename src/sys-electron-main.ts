@@ -384,13 +384,18 @@ async function restartBackendForDev(cfg: BackendConfig, reason: string): Promise
       console.error(`[dev-watch] 端口 ${cfg.httpBase} 5 秒内没让出来 ⇒ 这一轮热重启放弃（不抢也不杀端口上的东西）`)
       return
     }
-    backendProc = startBackend(cfg, IS_PACKAGED)
-    // 热重启是有意换进程：清掉可能排队中的死亡重拉，避免两起撞车
-    if (backendRespawnTimer != null) clearTimeout(backendRespawnTimer)
-    backendRespawnTimer = null
-    backendRespawnAttempts = 0
-    backendProc.on('error', (e: Error) => { console.error('[launcher] 后端进程起不来：', e.message) })
-    attachMockLogSink(backendProc, cfg.writableRoots?.dataRoot)
+    backendProc = await startBackendWithRuntime(cfg)
+    if (backendProc) {
+      // 热重启是有意换进程：清掉可能排队中的死亡重拉，避免两起撞车
+      if (backendRespawnTimer != null) clearTimeout(backendRespawnTimer)
+      backendRespawnTimer = null
+      backendRespawnAttempts = 0
+      backendProc.on('error', (e: Error) => { console.error('[launcher] 后端进程起不来：', e.message) })
+      attachMockLogSink(backendProc, cfg.writableRoots?.dataRoot)
+    } else {
+      console.error('[launcher] node 运行时未就绪 —— 后端暂不起，走重拉节奏自动重试')
+      scheduleBackendRespawn(cfg)
+    }
     const health = await waitBackendUp(cfg.httpBase, 10000)
     if (!health) {
       console.error(`[dev-watch] 新后端 10 秒内没应答 ${cfg.httpBase} ⇒ 界面此刻连不上后端（多半是代码有语法错，看上面那几行后端日志）`)
@@ -440,6 +445,41 @@ async function handleBackendExit(proc: NodeJS.ChildProcess): Promise<void> {
 }
 
 /** 按退避表排队下次重拉；连续失败达封顶就停手并通知渲染层（持久横幅） */
+// ── node 运行时按需下载（2026-12-14 瘦身裁定：node.exe 不随包，装机/升级后首次启动检测补齐）──
+// 版本与 sys-stage-node-runtime 备料的那颗 node 对应（本机构建机 = v24.12.0）—— 升级构建机 node 时同步改这里
+const NODE_RUNTIME_VERSION = 'v24.12.0'
+const NODE_RUNTIME_MIN_BYTES = 50 * 1024 * 1024
+async function ensureNodeRuntime(): Promise<boolean> {
+  if (!IS_PACKAGED) return true
+  const resDir = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath || ''
+  const nodeExe = path.join(resDir, 'node.exe')
+  if (fs.existsSync(nodeExe)) return true
+  if (process.platform !== 'win32') return false
+  const url = `https://nodejs.org/dist/${NODE_RUNTIME_VERSION}/win-x64/node.exe`
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      console.log(`[launcher] node 运行时不在位 —— 从 nodejs.org 下载 ${NODE_RUNTIME_VERSION}（第 ${attempt}/3 次，约 80MB）...`)
+      const res = await fetch(url, { signal: AbortSignal.timeout(600_000) })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const buf = Buffer.from(await res.arrayBuffer())
+      if (buf.length < NODE_RUNTIME_MIN_BYTES) throw new Error(`文件过小（${Math.round(buf.length / 1048576)}MB）—— 下载不完整`)
+      fs.mkdirSync(resDir, { recursive: true })
+      fs.writeFileSync(nodeExe, buf)
+      console.log(`[launcher] node 运行时就绪：${nodeExe}（${Math.round(buf.length / 1048576)}MB）`)
+      return true
+    } catch (e) {
+      console.error(`[launcher] node 运行时下载失败：${e instanceof Error ? e.message : e}`)
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 5000 * attempt))
+    }
+  }
+  return false
+}
+// 统一入口：node 运行时就绪后才 spawn 后端；未就绪返回 null —— 调用方走既有重拉节奏自动重试
+async function startBackendWithRuntime(cfg: BackendConfig): Promise<ReturnType<typeof startBackend> | null> {
+  if (!(await ensureNodeRuntime())) return null
+  return startBackend(cfg, IS_PACKAGED)
+}
+
 function scheduleBackendRespawn(cfg: BackendConfig): void {
   if (quitting) return
   if (backendRespawnAttempts >= BACKEND_RESPAWN_MAX) {
@@ -455,22 +495,26 @@ function scheduleBackendRespawn(cfg: BackendConfig): void {
   backendRespawnTimer = setTimeout(() => {
     backendRespawnTimer = null
     if (quitting) return
-    try {
-      backendProc = startBackend(cfg, IS_PACKAGED)
+    void (async () => {
+      backendProc = await startBackendWithRuntime(cfg)
+      if (!backendProc) {
+        console.error('[launcher] node 运行时未就绪 —— 重拉放弃，走下一轮重拉节奏')
+        scheduleBackendRespawn(cfg)
+        return
+      }
       backendProc.on('error', (e) => { console.error(`[launcher] 后端进程起不来：${e.message}`) })
       attachMockLogSink(backendProc, cfg.writableRoots?.dataRoot)
-    } catch (e) {
-      console.error('[launcher] 后端重拉 spawn 失败:', e instanceof Error ? e.message : e)
-      return
-    }
-    void waitBackendUp(cfg.httpBase, 10000).then((health) => {
-      if (health) {
-        backendRespawnAttempts = 0
-        console.log(`[launcher] 后端重拉成功（pid ${health.pid}）`)
-        sendBackendState({ state: 'up' })
-      } else {
-        console.error(`[launcher] 后端重拉后 10s 仍未应答 ${cfg.httpBase}（看后端日志）`)
-      }
+      void waitBackendUp(cfg.httpBase, 10000).then((health) => {
+        if (health) {
+          backendRespawnAttempts = 0
+          console.log(`[launcher] 后端重拉成功（pid ${health.pid}）`)
+          sendBackendState({ state: 'up' })
+        } else {
+          console.error(`[launcher] 后端重拉后 10s 仍未应答 ${cfg.httpBase}（看后端日志）`)
+        }
+      })
+    })().catch((e) => {
+      console.error('[launcher] 后端重拉异常:', e instanceof Error ? e.message : e)
     })
   }, delay)
 }
@@ -571,13 +615,18 @@ async function boot() {
       console.log(`[launcher] 端口 ${cfg.httpBase} 上已有一个后端在跑（pid ${occupied.pid}）⇒ 本进程的后端会退出并复用它（不抢也不杀）`)
     }
 
-    backendProc = startBackend(cfg, IS_PACKAGED)
-    backendLaunchCfg = cfg
-    // 子进程起不来时这一格必须是**一行看得见的日志**，不是主进程异常框（2026-10-19 装机实测：spawn 报 ENOENT 没人接 ⇒ Node 把它抛成未捕获异常 ⇒ Electron 弹「A JavaScript error；occurred in the main process」，而界面只是停在启动故障门 —— 框把真原因挡住了）
-    backendProc.on('error', (e: Error) => {
-      console.error(`[launcher] 后端进程起不来：${e.message}`)
-    })
-    attachMockLogSink(backendProc, cfg.writableRoots?.dataRoot)
+    backendProc = await startBackendWithRuntime(cfg)
+    if (!backendProc) {
+      console.error('[launcher] node 运行时未就绪 —— 后端暂不起，走重拉节奏自动重试（下载完成后自愈）')
+      scheduleBackendRespawn(cfg)
+    } else {
+      backendLaunchCfg = cfg
+      // 子进程起不来时这一格必须是**一行看得见的日志**，不是主进程异常框（2026-10-19 装机实测：spawn 报 ENOENT 没人接 ⇒ Node 把它抛成未捕获异常 ⇒ Electron 弹「A JavaScript error occurred in the main process」，而界面只是停在启动故障门 —— 框把真原因挡住了）
+      backendProc.on('error', (e: Error) => {
+        console.error(`[launcher] 后端进程起不来：${e.message}`)
+      })
+      attachMockLogSink(backendProc, cfg.writableRoots?.dataRoot)
+    }
   }
 
   // 外置包装载协议：放在包根 env 定下来之后 —— 装机档那一格是 `<安装目录>\node-packages`；开发档是仓库同名那一格，两档同一支判据（与 runtime-data 的 NODE_PACKAGES_ROOT 同口径）
