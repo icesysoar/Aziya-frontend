@@ -125,7 +125,11 @@ export function noteNodeOutcome(id: string, out?: unknown, err?: unknown): void 
   if (out !== undefined && out !== null && typeof out === 'object' && !Array.isArray(out)) setNodeOutputs(id, out as Record<string, unknown>)
   else if (out === undefined || out === null) setNodeOutputs(id, null)
   else setNodeOutputs(id, { value: out })
-  if (err) setNodeErrorText(id, err)
+  if (err) {
+    setNodeErrorText(id, err)
+    // 2026-12-14 默认反馈口（用户拍板：报错默认可见、Agent 免开关）：错因不只挂在节点卡片上 —— 同步进事件日志（顶栏胶囊/日志窗/独立窗 + 落盘 ui-*.log），包作者不开 DevTools 也看得到；Agent 走 shell_logs_recent 直接读
+    addExecutionLog({ type: '节点', level: 'error', nodeId: String(id), message: `节点 ${id} 运行失败：${String((err as Error)?.message || err).slice(0, 200)}` })
+  }
   else clearNodeErrorText(id)
 }
 

@@ -195,8 +195,9 @@ void (async () => {
       ;(window as unknown as { __aziyaLastRescan?: unknown }).__aziyaLastRescan = rep
       markPackagesRegistered()
       console.log(`[main] 外置节点包：import ${rep.loaded.length} 只、注册 ${rep.registered} 只、失败 ${rep.failed.length} 只、契约阻断 ${rep.blocked.length} 只、旧契约忽略 ${rep.legacyIgnored.length} 只（外置根 ${rep.root || '?'}，在盘=${rep.rootExists}）`)
-      for (const f of rep.failed.slice(0, 3)) console.warn(`[main] 外置包装载失败 ${f.slug}: ${f.error}`)
-      for (const b of rep.blocked) console.warn(`[main] 契约阻断 ${b.slug}：${b.errors.slice(0, 3).join('；')}${b.errors.length > 3 ? ` 等 ${b.errors.length} 项` : ''}（规则见 node-packages/PACKAGE-CONTRACT.md）`)
+      // 2026-12-14 统一事件日志：包作者要知道自己错在哪 —— 阻断/失败逐包进事件日志（顶栏胶囊+日志窗立即可见），不再只留在 devtools 的 console；落盘由 enableLogFileSink 之后的批量队列负责，启动早期这几条只在内存（事件窗仍看得到）；同拍 console.error 一份 —— 作者开 DevTools 时 Console 默认就能看到（用户 2026-12-14 截图诉求），量低频不刷屏
+      for (const f of rep.failed) { console.error(`[main] 外置包装载失败 ${f.slug}: ${f.error}`); addExecutionLog({ type: '包', level: 'error', message: `外置包装载失败 ${f.slug}: ${f.error}` }) }
+      for (const b of rep.blocked) { console.error(`[main] 契约阻断 ${b.slug}：${b.errors.slice(0, 3).join('；')}${b.errors.length > 3 ? ` 等 ${b.errors.length} 项` : ''}（规则见 node-packages/PACKAGE-CONTRACT.md）`); addExecutionLog({ type: '包', level: 'error', message: `契约阻断 ${b.slug}：${b.errors.slice(0, 3).join('；')}${b.errors.length > 3 ? ` 等 ${b.errors.length} 项` : ''}（规则见 node-packages/PACKAGE-CONTRACT.md）` }) }
       try {
         await (window as unknown as { __canvasReloadNodeDefs?: () => Promise<void> }).__canvasReloadNodeDefs?.()
       } catch (e) {

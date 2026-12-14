@@ -2186,6 +2186,11 @@ const server = http.createServer((req, res) => {
 })
 
 function send(res, code, obj, raw = false) {
+  // 2026-12-14 韧性护栏：偶发双发（实测 GET /api/app-bridge/drain 走出 ERR_HTTP_HEADERS_SENT「路由处理异常」刷进错误日志）—— headers 已发就放弃这一次写：响应已经出去了，再写只会炸成假报错误导排障；打一行 warn 留痕即止
+  if (res.headersSent) {
+    try { console.warn(`[mock] 双发拦截：${res.req?.method || '?'} ${res.req?.url || '?'} 已响应过，忽略本次 ${code}`) } catch { /* res.req 缺席不拦日志 */ }
+    return
+  }
   res.writeHead(code, {
     'Content-Type': raw ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8',
     // 禁止浏览器缓存 GET 响应，避免「写入后读回旧值」导致前端状态不刷新

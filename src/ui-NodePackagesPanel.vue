@@ -121,6 +121,8 @@ const notOpened = ref<string[]>([])
 const packagesRoot = ref('')
 /** 扫盘带回来的每一枚包（含没开的）+ 它的 category 与它带的节点类型，分组与关联工作流都要用 */
 const onDisk = ref<Array<{ slug: string; category: string; types: string[] }>>([])
+/** 契约没过的包（slug + 逐条原因）：包作者要知道自己错在哪 —— 被拦的包不在装载列表里，这里必须列出来（2026-12-14） */
+const blockedPkgs = ref<Array<{ slug: string; errors: string[] }>>([])
 /** 开启名单（= 盘上有的减去没开的）；编译期档下盘上清单为空，退回"池子里 resident 即开着" */
 const openedSet = computed(() => new Set(onDisk.value.map((d) => d.slug).filter((s) => !notOpened.value.includes(s))))
 /** 高级区（热装卸 / 依赖 / 级联确认）默认收起，日常只需要上面那两级开关 */
@@ -160,12 +162,13 @@ async function scanDisk() {
   // 没挂这个钩子（编译期档）就是 undefined，行为与改之前逐字相同。
   try {
     const rep = (await (window as unknown as { __aziyaRescanPackages?: () => Promise<unknown> }).__aziyaRescanPackages?.()) as
-      | { notOpened?: string[]; root?: string; onDisk?: Array<{ slug: string; category: string; types?: string[] }> }
+      | { notOpened?: string[]; root?: string; onDisk?: Array<{ slug: string; category: string; types?: string[] }>; blocked?: Array<{ slug: string; errors?: string[] }> }
       | undefined
     notOpened.value = Array.isArray(rep?.notOpened) ? rep.notOpened : []
     onDisk.value = Array.isArray(rep?.onDisk)
       ? rep.onDisk.map((d) => ({ slug: String(d.slug), category: String(d.category || ''), types: Array.isArray(d.types) ? d.types.map(String) : [] }))
       : []
+    blockedPkgs.value = Array.isArray(rep?.blocked) ? rep.blocked.map((b) => ({ slug: String(b.slug), errors: Array.isArray(b.errors) ? b.errors.map(String) : [] })) : []
     if (rep?.root) packagesRoot.value = String(rep.root)
   } catch { /* 扫盘失败不拦读数：下面照旧按池子显示 */ }
   // 关联工作流那格的数据源（盘上的图现算，不是第二份索引）。读不到就明说读不到。
@@ -732,6 +735,14 @@ onMounted(refresh)
       <div v-if="apiMissing" class="alpha-pkgs__notice alpha-pkgs__notice--err">节点包 API 未就绪</div>
       <div v-if="usageError" class="alpha-pkgs__notice alpha-pkgs__notice--err">关联工作流没读到（{{ usageError }}）</div>
 
+      <div v-if="blockedPkgs.length" class="alpha-pkgs__blocked">
+        <div class="alpha-pkgs__notice alpha-pkgs__notice--err">未通过检查 {{ blockedPkgs.length }} 只 —— 修完点 ⟳ 重新扫描（规则见 node-packages/PACKAGE-CONTRACT.md）</div>
+        <div v-for="b in blockedPkgs" :key="b.slug" class="alpha-pkgs__blocked-item">
+          <span class="alpha-pkgs__blocked-slug">▸ {{ b.slug }}</span>
+          <ul class="alpha-pkgs__blocked-errors"><li v-for="(e, i) in b.errors" :key="i">{{ e }}</li></ul>
+        </div>
+      </div>
+
       <div class="alpha-lib__content">
         <div v-if="!visibleGroups.length && !apiMissing" class="alpha-lib__empty">
           {{ groups.length ? '没有符合条件的包（清空搜索或取消「未装载」）' : '暂无节点包' }}
@@ -1058,6 +1069,13 @@ onMounted(refresh)
 }
 .alpha-pkgs__notice--ok { color: var(--an-primary); }
 .alpha-pkgs__notice--err { color: var(--destructive-background); }
+
+/* 未通过检查区块（2026-12-14）：包作者的错误反馈常驻位 —— slug 加粗、逐条原因缩进列表 */
+.alpha-pkgs__blocked { border-bottom: 1px solid var(--an-border); padding-bottom: 6px; }
+.alpha-pkgs__blocked .alpha-pkgs__notice--err { font-weight: 600; }
+.alpha-pkgs__blocked-slug { display: block; padding: 2px 12px 0; font: var(--an-font-caption); font-weight: 700; color: var(--destructive-background); }
+.alpha-pkgs__blocked-errors { margin: 2px 0 4px; padding-left: 28px; }
+.alpha-pkgs__blocked-errors li { font: var(--an-font-caption); color: var(--an-muted-foreground); word-break: break-all; }
 
 /* 底部高级区：一行链接 + 收起后的紧凑列表 */
 .alpha-pkgs__foot {

@@ -116,8 +116,23 @@ function attachMockLogSink(proc: ReturnType<typeof startBackend>, dataRoot?: str
       console.error('[main] 后端日志开头写入失败（后端与壳继续跑）:', e instanceof Error ? e.message : e)
     }
   }
+  let lineTail = ''
+  const relayToUi = (chunk: Buffer): void => {
+    lineTail += chunk.toString('utf8')
+    const lines = lineTail.split('\n')
+    lineTail = lines.pop() || ''
+    for (const line of lines) {
+      const text = line.trim()
+      if (!text) continue
+      // 只导关键行：契约/启动/重拉/报错；请求明细等高频行留在 backend-*.log，不刷屏顶栏
+      if (!/^===|\[main\]|\[shell-packages\]|\[launcher\]|\[dev-watch\]|\[runtime-data\]|\[tmp\]|error|warn|失败|阻断|异常/i.test(text)) continue
+      const level = /error|失败|阻断|异常/i.test(text) ? 'error' : /warn/i.test(text) ? 'warn' : 'info'
+      pushLogCenter({ ts: Date.now(), type: '后端', level, page: '后端', message: text.slice(0, 500) })
+    }
+  }
   const sink = (chunk: Buffer): void => {
     try {
+      relayToUi(chunk)
       if (backendLogDisabled) return
       const day = new Date().toISOString().slice(0, 10).replace(/-/g, '')
       if (!backendLogStream || day !== backendLogDay) {
@@ -805,6 +820,19 @@ ipcMain.handle('vaults:open-window', () => { showVaultsWindow(); return { ok: tr
 ipcMain.handle('vaults:close-window', () => { closeAuxWindow(); return { ok: true } })
 ipcMain.handle('logs:open-window', () => { showLogsWindow(); return { ok: true } })
 
+// 2026-12-14 开发者工具面（用户拍板全开）：包作者/Agent 的截屏口 —— 窄面只读、无参数、只拍主窗；装机态渲染层拍不了自己的合成帧（capturePage 只在主进程可用），Agent 走 shell_ui_screenshot 一条命令拿到 PNG，不用裸连 CDP
+ipcMain.handle('shell:capture-page', async () => {
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
+  if (!win) return { ok: false, error: '没有可截的窗口（壳可能还在启动）' }
+  try {
+    const image = await win.webContents.capturePage()
+    const size = image.getSize()
+    return { ok: true, w: size.width, h: size.height, dataUrl: image.toDataURL() }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+})
+
 /* 库位跨窗广播（2026-11-11）：辅助窗里切了库 ⇒ 主窗那一格也得跟着翻；从前切库只改**本窗**的内存 + localStorage ⇒ 回到主窗仍是上一枚库（用户看着像"切了没生效"）；这一条只做转发：来源窗自己已经翻过了，不回发（回发 = 两扇窗来回甩，永不停） */
 ipcMain.on('kb-vault:changed', (e, id: unknown) => {
   const v = String(id || '')
@@ -823,17 +851,18 @@ function closeAuxWindow(): void {
 // ── 日志中心：跨窗汇聚的唯一存档 ────────────────────────────────────；「日志」窗要汇总**整个应用壳**的提示，而主窗/设置窗/AI 浏览器窗是几个渲染进程；内存里的日志流互不可见 ⇒ 每条日志 append 到这里（带来源窗 id），存最近 500 条；再广播给**除来源外**的所有窗 —— 来源窗自己已经画过了，排除掉即天然不重复；500 这一档与渲染层 `executionLogs` 那条封顶逐字相同：两边各定一个数，早晚会有一边先漂
 const LOG_CENTER_CAP = 500
 const logCenterBuf: Array<Record<string, unknown>> = []
-ipcMain.on('log-center:append', (e, entry: Record<string, unknown>) => {
+function pushLogCenter(entry: Record<string, unknown>, originId?: number): void {
   if (!entry || typeof entry !== 'object') return
-  const item = { ...entry, origin: e.sender.id }
+  const item = { ...entry, ...(originId === undefined ? {} : { origin: originId }) }
   logCenterBuf.push(item)
   if (logCenterBuf.length > LOG_CENTER_CAP) logCenterBuf.splice(0, logCenterBuf.length - LOG_CENTER_CAP)
   // 2026-12-04 统一标准：广播含发送窗（__echo=true）—— 以前排除发送窗，包 Board 直推 logCenter 的行（wq-blueprint 拉取日志等）同窗永远看不见；渲染层靠 _uid 认出自己 addExecutionLog 发的那条不重灌，__echo 且无 _uid 的就是 Board 直推，同窗第一次进屏
   for (const w of BrowserWindow.getAllWindows()) {
     if (w.isDestroyed()) continue
-    try { w.webContents.send('log-center:append', w.webContents.id === e.sender.id ? { ...item, __echo: true } : item) } catch { /* 目标窗已在关闭流程 */ }
+    try { w.webContents.send('log-center:append', originId !== undefined && w.webContents.id === originId ? { ...item, __echo: true } : item) } catch { /* 目标窗已在关闭流程 */ }
   }
-})
+}
+ipcMain.on('log-center:append', (e, entry: Record<string, unknown>) => pushLogCenter(entry, e.sender.id))
 ipcMain.handle('log-center:dump', () => logCenterBuf)
 // 从前清空只清**渲染进程自己**那份内存，主进程这份存档原封不动 ⇒ 重开一扇日志窗时；`log-center:dump` 把旧存档回放出来 ⇒ 用户看着像"清空这一下是假动作"；这一条要做三件事：① 存档清掉；② 广播给**除来源外**的所有窗（来源窗自己已经清了）；③ 回一句 ok，让调用方知道这条通道是通的
 ipcMain.handle('log-center:clear', (e) => {

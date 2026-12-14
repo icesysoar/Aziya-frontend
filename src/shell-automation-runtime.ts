@@ -6,6 +6,7 @@ import { checkWorkflowEdges, type PortTable } from './node-graph-contract.ts'
 import { getNodeCapability, listNodeCapabilities, boardCapabilitiesReady } from './node-capability.ts'
 import { listTempWidgets } from './node-widget-temp.ts'
 import { nodePackagesMode } from './node-package-host.ts'
+import { executionLogs, nodeStatus, nodeErrorText, outputsOf } from './core-execution-status.ts'
 
 declare const __APP_VERSION__: string
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
@@ -142,11 +143,19 @@ function verifyGraph(snapshot: ShellGraphSnapshot, catalog: ShellNodeCatalogEntr
   for (const issue of checkWorkflowEdges(snapshot, 'canvas', table)) issues.push({ kind: issue.kind, detail: issue.detail })
   const sorted = topologicalSort(snapshot.nodes, snapshot.edges)
   for (const nodeId of sorted.cycle) issues.push({ kind: 'cycle', detail: `节点参与循环依赖：${nodeId}` })
+  // 2026-12-14 包作者体感修正：type_unverifiable = 端点无端口契约**核不了**（壳内置的 用户输入/LLM调用 等都没有契约表），是"看不见"不是"错了" —— 系统其余判定（锁计数按 kind !== 'type_unverifiable' 数）早把它排除在硬错外，verify 的 ok 也对齐；否则内置页面一开 verify 永远红，作者建的图再对也拿到 ok:false，误判成自己的包坏了
+  const HARD = new Set(['node_id_missing', 'duplicate_node', 'node_type_missing', 'source_port_missing', 'target_port_missing', 'node_missing', 'duplicate_edge', 'cycle'])
+  const errors = issues.filter((i) => HARD.has(i.kind))
+  const warnings = issues.filter((i) => !HARD.has(i.kind))
   return {
-    ok: issues.length === 0,
+    ok: errors.length === 0,
+    errorCount: errors.length,
+    warningCount: warnings.length,
     nodeCount: snapshot.nodes.length,
     edgeCount: snapshot.edges.length,
     topologicalOrder: sorted.order,
+    errors,
+    warnings,
     issues,
   }
 }
@@ -361,7 +370,41 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
         deprecated: !!(cap && cap.deprecated),
       }
     })
-    return { packagesMode: nodePackagesMode(), registryReady: boardCapabilitiesReady(), typeCount: types.length, types: items }
+    // 2026-12-14 包作者反馈口：只列已装载类型 = 被拦的包在返回里**隐形**，作者查不到自己错在哪；这里把最近一次扫盘的契约阻断（slug+逐条原因）与装载失败一并带回 —— 被拦的包不在 types 里，但必须在这张清单里
+    const last = (window as unknown as { __aziyaLastRescan?: { blocked?: Array<{ slug: string; errors: string[] }>; failed?: Array<{ slug: string; error: string }> } }).__aziyaLastRescan
+    const blocked = Array.isArray(last?.blocked) ? last.blocked.map((b) => ({ slug: String(b.slug), errors: Array.isArray(b.errors) ? b.errors.map(String) : [] })) : []
+    const failed = Array.isArray(last?.failed) ? last.failed.map((f) => ({ slug: String(f.slug), error: String(f.error || '') })) : []
+    return { packagesMode: nodePackagesMode(), registryReady: boardCapabilitiesReady(), typeCount: types.length, types: items, blockedCount: blocked.length, blocked, failedCount: failed.length, failed }
+  }
+  if (command === 'shell_logs_recent') {
+    // 2026-12-14 Agent 免开关读报错（用户拍板）：节点运行错（noteNodeOutcome）与包契约阻断/装载失败都默认落事件日志；这里给 Agent 同一份 —— level=error 一条命令拿到全部失败现场，不用开 DevTools 也不用翻文件
+    const all = Array.isArray(executionLogs.value) ? executionLogs.value : []
+    const level = String(args.level || '')
+    const limit = Math.max(1, Math.min(200, Number(args.limit) || 50))
+    const filtered = level ? all.filter((l) => l?.level === level) : all
+    return { total: filtered.length, returned: Math.min(limit, filtered.length), logs: filtered.slice(-limit).map((l) => ({ ts: l.ts, level: l.level, type: l.type, nodeId: l.nodeId || null, page: l.page || null, message: l.message })) }
+  }
+  if (command === 'shell_ui_screenshot') {
+    // 2026-12-14 开发者工具面：Agent 一条命令截主窗（PNG dataURL）—— 布局/视觉问题自己看，不再找用户要截图；通道在 preload 窄面（shell:capture-page → 主进程 capturePage）
+    const cap = (window as unknown as { __aziyaShellCapture?: { page: () => Promise<{ ok: boolean; error?: string; w?: number; h?: number; dataUrl?: string }> } }).__aziyaShellCapture
+    if (!cap?.page) throw new Error('截屏通道未就绪（preload 是旧版）—— 重启壳后再试')
+    return await cap.page()
+  }
+  if (command === 'shell_node_inspect') {
+    // 2026-12-14 节点级调试口：右侧属性面板那一格报错（错因/状态/最近输出）给 Agent 同一份 —— 包作者不用点选节点，Agent 一条命令看单颗节点的失败现场
+    const id = String(args.nodeId || '')
+    if (!id) throw new Error('nodeId 必填')
+    const canvas = needCanvas()
+    const snap = toPlain(canvas.snapshot()) as { nodes?: Array<Record<string, unknown> & { id: string; type: string }> }
+    const node = (snap.nodes || []).find((n) => n.id === id) || null
+    return {
+      nodeId: id,
+      exists: !!node,
+      node: node ? { type: node.type, widgets: (node as { widgets?: unknown }).widgets ?? null, title: (node as { title?: unknown }).title ?? null } : null,
+      status: nodeStatus.value.get(id) || null,
+      error: nodeErrorText.value.get(id) || null,
+      outputs: outputsOf(id),
+    }
   }
 
   const canvas = needCanvas()
