@@ -1,6 +1,8 @@
 // 双轨更新：装机态（NSIS 安装包）走 electron-updater + GitHub Release；源码态（git clone）走主线 ff-only 快进；分流尺 = app.isPackaged：装机后没有 .git，git 分支会直接判 not-git；源码运行读不到 app-update.yml；electron-updater 会报 feed 缺失。两条路互斥，各自只服务自己的部署形态；诚实边界（不假装成功）：离线 / GitHub 限流 / 工作区脏（源码态）/ 无 Release asset（装机态）
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import fs from 'node:fs'
+import path from 'node:path'
 import { app } from 'electron'
 import { PROJECT_ROOT } from './sys-launcher-core.ts'
 const execFileP = promisify(execFile)
@@ -35,6 +37,14 @@ async function getAutoUpdater(): Promise<AutoUpdaterLike> {
   if (!updater) throw new Error('electron-updater 模块已加载但找不到 autoUpdater 实例（导出结构不兼容）')
   // 显式喂 GitHub feed：不依赖打包时生成的 app-update.yml（那文件在 --dir 阶段不产出）。
   updater.setFeedURL({ provider: 'github', owner: 'icesysoar', repo: 'Aziya-frontend' })
+  // 2026-12-14 自愈：electron-updater 的**下载**阶段仍读 <resources>/app-update.yml（实测缺它 ⇒ check 通、下载 ENOENT，真 GitHub feed 同样炸）；旧安装包/热补丁形态可能没有 —— 这里补写一份与上方 feed 逐字一致
+  try {
+    const updYml = path.join(path.dirname(app.getAppPath()), 'app-update.yml')
+    if (!fs.existsSync(updYml)) {
+      fs.writeFileSync(updYml, 'provider: github\nowner: icesysoar\nrepo: Aziya-frontend\nupdaterCacheDirName: aziya-updater\n')
+      console.log('[updater] 已补写 app-update.yml（下载必需，原先缺失）')
+    }
+  } catch { /* 只读目录写不了就跳过：patch:install 每次都会补种 */ }
   // 升级包落盘后不自动装（由用户点「更新并重启」显式触发 quitAndInstall）。
   updater.autoInstallOnAppQuit = false
   _autoUpdater = updater
@@ -235,6 +245,9 @@ async function applyInstalledUpdate(): Promise<UpdaterResult> {
   const currentVersion = app.getVersion()
   try {
     const updater = await getAutoUpdater()
+    // 2026-12-14 修「Please check update first」（实测：设置页独立点「下载安装包」不先点检查必炸）—— electron-updater 的 downloadUpdate 依赖最近一次 check 留下的 updateInfo，没有就拒绝；下载前先查一次（顺手把 remoteVersion 一起带回）
+    const check = await updater.checkForUpdates()
+    const remoteVersion = check?.updateInfo?.version
     const files = await updater.downloadUpdate()
     return {
       ok: true,
@@ -243,6 +256,7 @@ async function applyInstalledUpdate(): Promise<UpdaterResult> {
       updated: Array.isArray(files) && files.length > 0,
       channel: 'installed',
       currentVersion,
+      ...(remoteVersion ? { remoteVersion } : {}),
     }
   } catch (e) {
     return {

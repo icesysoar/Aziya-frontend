@@ -107,6 +107,14 @@ function main(): number {
 
   const mb = (fs.statSync(ASAR).size / 1024 / 1024).toFixed(2)
   console.log(`[patch] OK ${ASAR} ← dist/（${mb} MB）`)
+  // 2026-12-14 更新器必需文件补种：electron-updater 下载阶段读 <resources>/app-update.yml（provider 配置）——实测装机缺它 ⇒ check 成功但下载 ENOENT（真 GitHub feed 同样炸）。旧安装包没带这份文件，热补丁每次顺手补种，更新闭环不再缺角
+  try {
+    const updYml = path.join(path.dirname(ASAR), 'app-update.yml')
+    if (!fs.existsSync(updYml)) {
+      fs.writeFileSync(updYml, 'provider: github\nowner: icesysoar\nrepo: Aziya-frontend\nupdaterCacheDirName: aziya-updater\n')
+      console.log('[patch] 补种 app-update.yml（electron-updater 下载必需，原先缺失）')
+    }
+  } catch (e) { console.warn('[patch] app-update.yml 补种失败（不影响代码替换）：', (e as Error).message) }
   console.log(`[patch] 备份 ${path.basename(bak)}；重开 Aziya 即见新界面`)
   return 0
 }
