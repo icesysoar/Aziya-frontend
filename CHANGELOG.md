@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project does not yet follow Semantic Versioning for releases.
 
+## [0.1.6] - 2026-12-14
+
+Differential-update probe release: verifies that upgrades only download changed blocks (framework is unchanged between versions). No functional changes.
+
+## [0.1.5] - 2026-12-14
+
+Slimming release: installer 368MB → 105MB (-72%). Local LLM inference (@node-llama-cpp), voice binaries and node.exe moved out of the package (on-demand / workflow-scoped); updater retry hardening; silent install fix.
+
 ## [0.1.1] - 2026-11-28
 
 Patch release fixing the shipped installer. The shell remains intentionally minimal — no node packages or workflows are bundled.
