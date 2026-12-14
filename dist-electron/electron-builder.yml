@@ -70,8 +70,6 @@ files:
 extraResources:
   # 装机包自带一份真 Node 运行时（T-562 方案 A）：备料 = `node src/scripts/stage-node-runtime.ts --write`，
   # 它把当前这台机器上跑构建的那颗 node 拷到 build/node/。刻意不用 Electron 自己当 Node（见 launcher-core 那段注释）。
-  - from: build/node/node.exe
-    to: node.exe
   - from: build/mock-server.js
     to: mock-server.js
   # 本地语音（SenseVoice/TTS）与内置大模型引擎：三枚工作进程与 mock-server.js 同根，
@@ -85,16 +83,9 @@ extraResources:
     to: voice-tts-worker.js
   - from: build/llama-inproc-worker.js
     to: llama-inproc-worker.js
-  - from: node_modules
-    to: node_modules
-    filter:
-      - 'sherpa-onnx-node/**'
-      - 'sherpa-onnx-*/**'
   # 内置大模型引擎的运行时闭包（2026-11-11 用户裁定 GPU 全带）：node-llama-cpp + 依赖闭包 +
   # CPU/CUDA 动态/CUDA 静态兜底三档平台包，编译源码料（llama/ ≈250M）已由备料脚本剔除。
   # 备料 = `node src/scripts/stage-llm-runtime.ts --write`。缺这一格 ⇒ 装机态本地推理必挂。
-  - from: build/llm-runtime/node_modules
-    to: node_modules
   # 装机态更新器（external 软依赖，不进 asar）：落到 resources/node_modules/，
   # 与主进程 import('electron-updater') 的解析路径一致。files 白名单会被 builder 的
   # 自动 !**/node_modules/** 吃掉，故走 extraResources（与 sherpa/llm 同路）。
