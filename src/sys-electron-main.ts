@@ -35,7 +35,6 @@ import { resolvePackagesMode } from './sys-packages-mode.ts'
 import { packageContentType, resolvePackageRequest } from './sys-package-protocol.ts'
 import { selfCheckOutPath } from './core-self-check.ts'
 import { checkDistFreshness } from './sys-dist-freshness.ts'
-import { setupPetWindow, petPageUrl, type PetController } from '../node-packages/media/core/media-pet-window.ts'
 import { createBackendWatcher } from './sys-backend-dev-watch.ts'
 import type { BackendWatcher } from './sys-backend-dev-watch.ts'
 // 软件更新（双轨：装机态 electron-updater / 源码态 git 快进）
@@ -78,7 +77,6 @@ let backendRespawnAttempts = 0
 let backendRespawnTimer: NodeJS.Timeout | null = null
 let tray: Tray | null = null
 /** 桌面宠物那扇浮窗（pet-window.ts）；开机就起，暂停/隐藏都走它 */
-let petCtl: PetController | null = null
 /** 托盘到底能不能用（图标读不到就是枚点不着的图标，那时「关闭」必须真退出，不能收进看不见的托盘） */
 let trayUsable = false
 let quitting = false
@@ -217,17 +215,6 @@ function createWindow() {
     mainWindow.loadFile(target).catch((e) => console.error('[launcher] loadFile 失败:', e.message))
   }
 
-  // 桌面宠物：独立 frameless/transparent 浮窗，开机即起（开关/尺寸/位置落 userData）；起不来不许拖垮主窗 —— 记一条日志，主窗照常
-  try {
-    petCtl = setupPetWindow({
-      url: petPageUrl(dev, PROJECT_ROOT),
-      preload: path.join(__dirname, 'preload.cjs'),
-      getMainWindow: () => mainWindow,
-      onChange: () => setupTray(),
-    })
-  } catch (e) {
-    console.error('[pet] 桌面宠物起不来:', (e as Error)?.message || e)
-  }
 
   // 原来的做法是主窗加载完后 1.5/2/2.5/3 秒依次把设置/仓库/日志/AI 浏览器四扇副窗；`show:false` 装配起来常驻 —— 点开确实秒上屏，代价是四颗隐藏渲染进程全程全速跑；（都写了 backgroundThrottling:false），实测壳自身多烧约 3 核；现在：纯展示的三扇点了才创建、关了直接销毁；AI 浏览器窗空闲也真关（见 shell-browser-window.ts）
 
@@ -1210,7 +1197,6 @@ function setupTray() {
       }
     })
   }
-  const petOn = petCtl?.state().enabled !== false
   const ctxMenu = Menu.buildFromTemplate([
     {
       label: '显示窗口',
@@ -1221,10 +1207,6 @@ function setupTray() {
         }
       },
     },
-    {
-      label: petOn ? '隐藏桌面宠物' : '显示桌面宠物',
-      click: () => { petCtl?.setEnabled(!petOn) },
-    },
     { type: 'separator' },
     {
       label: '退出',
@@ -1234,7 +1216,6 @@ function setupTray() {
           try { backendProc.kill('SIGTERM') } catch { /* ignore */ }
         }
         // 只 destroy 主窗撤不掉进程：设置与仓库那两颗预热窗还活着（关掉只是 hide）；而 `window-all-closed` 要等**全部**窗关闭才发 ⇒ 托盘点「退出」后应用照旧在后台跑
-        try { petCtl?.dispose() } catch { /* 已关 */ }
         for (const w of BrowserWindow.getAllWindows()) {
           try { w.destroy() } catch { /* 已经没了 */ }
         }
@@ -1294,7 +1275,6 @@ app.on('second-instance', () => {
   if (backendProc && !backendProc.killed) {
     try { backendProc.kill('SIGTERM') } catch { /* ignore */ }
   }
-  try { petCtl?.dispose() } catch { /* 已关 */ }
   for (const w of BrowserWindow.getAllWindows()) {
     try { w.destroy() } catch { /* 已经没了 */ }
   }
