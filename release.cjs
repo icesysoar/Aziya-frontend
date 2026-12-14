@@ -91,7 +91,7 @@ run('node src/sys-dist-externals.ts --check')
 run('npm run build:electron')
 run('node src/sys-build-backend-bundle.ts --write')
 run('node src/sys-stage-node-runtime.ts --write')
-run('node src/sys-stage-llm-runtime.ts --write')
+// stage-llm-runtime 已剪（2026-12-14 瘦身：@node-llama-cpp 全家族移出安装包，见 electron-builder.yml extraResources）
 run(`npx electron-builder --config dist-electron/electron-builder.yml --dir -c.directories.output=${STAGE}`)
 run(`node src/sys-dist-assemble.ts --from=${STAGE}/win-unpacked`)
 run('node src/core-apply-exe-identity.ts')
