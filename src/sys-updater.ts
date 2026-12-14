@@ -20,7 +20,7 @@ function isInstalled(): boolean {
 type AutoUpdaterLike = {
   checkForUpdates: () => Promise<{ isUpdateAvailable: boolean; updateInfo?: { version?: string } } | null>
   downloadUpdate: () => Promise<string[]>
-  quitAndInstall: () => void
+  quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => void
   setFeedURL: (url: { provider: string; owner: string; repo: string }) => void
   autoInstallOnAppQuit: boolean
 }
@@ -155,12 +155,31 @@ function compareSemver(a: string, b: string): number {
   return 0
 }
 
+// 2026-12-14 本机网络实测：到 github.com 主站（releases.atom / releases.latest）间歇性超时（ERR_CONNECTION_TIMED_OUT），一次失败不代表下次失败（错误里甚至带着上一次成功拿到的 feed）——
+// 检查/下载都加指数退避重试；download 的重试还有额外价值：electron-updater 带 blockmap 差分续传，网络抖动断开后重试只补剩余部分
+async function withRetry<T>(label: string, fn: () => Promise<T>, attempts = 3, baseDelayMs = 4000): Promise<T> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await fn()
+    } catch (e) {
+      lastError = e
+      if (attempt < attempts) {
+        const delay = baseDelayMs * attempt
+        console.warn(`[updater] ${label} 第 ${attempt} 次失败（${(e as Error).message || e}），${delay / 1000}s 后重试`)
+        await new Promise((resolve) => setTimeout(resolve, delay))
+      }
+    }
+  }
+  throw lastError
+}
+
 /** 装机态：electron-updater 查 GitHub Release 的 latest.yml。只读，不下载。 */
 async function checkInstalledUpdate(): Promise<UpdaterResult> {
   const currentVersion = app.getVersion()
   try {
     const updater = await getAutoUpdater()
-    const result = await updater.checkForUpdates()
+    const result = await withRetry('检查更新', () => updater.checkForUpdates())
     const remoteVersion = result?.updateInfo?.version
     const ahead = remoteVersion ? compareSemver(currentVersion, remoteVersion) > 0 : false
     return {
@@ -246,9 +265,9 @@ async function applyInstalledUpdate(): Promise<UpdaterResult> {
   try {
     const updater = await getAutoUpdater()
     // 2026-12-14 修「Please check update first」（实测：设置页独立点「下载安装包」不先点检查必炸）—— electron-updater 的 downloadUpdate 依赖最近一次 check 留下的 updateInfo，没有就拒绝；下载前先查一次（顺手把 remoteVersion 一起带回）
-    const check = await updater.checkForUpdates()
+    const check = await withRetry('检查更新', () => updater.checkForUpdates())
     const remoteVersion = check?.updateInfo?.version
-    const files = await updater.downloadUpdate()
+    const files = await withRetry('下载安装包', () => updater.downloadUpdate(), 3, 6000)
     return {
       ok: true,
       available: false,
@@ -272,7 +291,7 @@ export async function quitAndInstall(): Promise<boolean> {
   if (!isInstalled()) return false
   try {
     const updater = await getAutoUpdater()
-    updater.quitAndInstall()
+    updater.quitAndInstall(true, true)
     return true
   } catch {
     return false
