@@ -1045,7 +1045,12 @@ ipcMain.handle('updater:check', async () => {
 })
 ipcMain.handle('updater:update', async () => {
   try {
-    return await applyUpdate()
+    return await applyUpdate((p) => {
+      // 下载进度实时推给主窗横幅（「下载中 45%（1.2MB/s）」——慢网络下「处理中…」被当成卡死，2026-12-14 虚拟机实测教训）
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        try { mainWindow.webContents.send('updater:progress', p) } catch { /* 窗已在关闭流程 */ }
+      }
+    })
   } catch (e) {
     return { ok: false, available: false, localCommits: null, remoteCommits: null, remoteSha: null, updated: false, error: (e as Error).message || String(e) }
   }

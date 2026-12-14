@@ -23,6 +23,9 @@ type AutoUpdaterLike = {
   quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => void
   setFeedURL: (url: { provider: string; owner: string; repo: string }) => void
   autoInstallOnAppQuit: boolean
+  // EventEmitter 基类自带：download-progress 进度事件挂这里（2026-12-14 升级横幅进度条用——慢网络下「处理中…」没有百分比，用户以为卡死，实测教训）
+  on?: (event: string, cb: (p: unknown) => void) => void
+  removeAllListeners?: (event?: string) => void
 }
 let _autoUpdater: AutoUpdaterLike | null = null
 async function getAutoUpdater(): Promise<AutoUpdaterLike> {
@@ -253,17 +256,35 @@ export function decideStartupNotice(r: UpdaterResult): StartupNotice {
   }
 }
 
-/** 执行更新（分发）：装机态下载 Release 安装包；源码态 fetch + ff-only 快进。 */
-export async function applyUpdate(): Promise<UpdaterResult> {
-  if (isInstalled()) return applyInstalledUpdate()
+/** 执行更新（分发）：装机态下载 Release 安装包；源码态 fetch + ff-only 快进。progressCb：装机态下载进度回调（渲染层横幅用）。 */
+export async function applyUpdate(progressCb?: (p: UpdProgress) => void): Promise<UpdaterResult> {
+  if (isInstalled()) return applyInstalledUpdate(progressCb)
   return applySourceUpdate()
 }
 
+/** 升级进度（渲染层横幅显示用） */
+export type UpdProgress = { percent: number; mbps: number }
+
 /** 装机态：下载最新安装包到磁盘。真正安装由 renderer 随后调 quitAndInstall（见 sys-electron-main 的 updater:relaunch）。 */
-async function applyInstalledUpdate(): Promise<UpdaterResult> {
+async function applyInstalledUpdate(progressCb?: (p: UpdProgress) => void): Promise<UpdaterResult> {
   const currentVersion = app.getVersion()
   try {
     const updater = await getAutoUpdater()
+    // 挂下载进度事件（横幅显示百分比——慢网络下「处理中…」被当成卡死，2026-12-14 虚拟机实测教训）；_autoUpdater 有缓存，防重复挂先清
+    if (progressCb && typeof updater.on === 'function') {
+      try {
+        updater.removeAllListeners?.('download-progress')
+        updater.on('download-progress', (raw: unknown) => {
+          const p = raw as { percent?: number; bytesPerSecond?: number }
+          try {
+            progressCb({
+              percent: Math.max(0, Math.min(100, Math.round(p.percent || 0))),
+              mbps: Math.round((p.bytesPerSecond || 0) / 1048576 * 10) / 10,
+            })
+          } catch { /* 回调异常不影响下载 */ }
+        })
+      } catch { /* 进度可选，失败不影响升级 */ }
+    }
     // 2026-12-14 修「Please check update first」（实测：设置页独立点「下载安装包」不先点检查必炸）—— electron-updater 的 downloadUpdate 依赖最近一次 check 留下的 updateInfo，没有就拒绝；下载前先查一次（顺手把 remoteVersion 一起带回）
     const check = await withRetry('检查更新', () => updater.checkForUpdates())
     const remoteVersion = check?.updateInfo?.version

@@ -453,6 +453,7 @@ type UpdBannerInfo = {
 }
 const updBanner = ref<UpdBannerInfo | null>(null)
 const updBusy = ref(false)
+const updProgress = ref<{ percent: number; mbps: number } | null>(null)
 const updErr = ref('')
 let updDismissed = false
 let updTimer: ReturnType<typeof setTimeout> | null = null
@@ -470,10 +471,13 @@ async function updStartupCheck() {
   } catch { /* 没查到 ≠ 有更新：不出声，也不假装成功 */ }
 }
 async function updApply() {
-  const w = window as unknown as { electron?: { updaterUpdate?: () => Promise<any>; updaterRelaunch?: () => Promise<any> } }
+  const w = window as unknown as { electron?: { updaterUpdate?: () => Promise<any>; updaterRelaunch?: () => Promise<any>; updaterOnProgress?: (cb: (p: { percent: number; mbps: number }) => void) => void } }
   if (!w.electron?.updaterUpdate) return
   updBusy.value = true
+  updProgress.value = null
   updErr.value = ''
+  // 下载进度实时显示（慢网络下「处理中…」没有百分比，用户以为卡死——2026-12-14 虚拟机实测教训）
+  w.electron.updaterOnProgress?.((p) => { updProgress.value = p })
   try {
     const r = await w.electron.updaterUpdate()
     if (r?.ok && r?.updated) await w.electron.updaterRelaunch?.()
@@ -482,6 +486,7 @@ async function updApply() {
     updErr.value = String((e as Error)?.message || e)
   }
   updBusy.value = false
+  updProgress.value = null
 }
 function updDismiss() {
   updDismissed = true
@@ -2246,7 +2251,7 @@ function cancelPageEdit() {
       <span class="upd-banner__t">{{ updBanner.channel === 'installed'
         ? `发现新版本 v${updBanner.remoteVersion || '?'}（当前 v${updBanner.currentVersion || '?'}）—— 点「更新」下载安装包并重启生效`
         : (updBanner.ahead != null ? `主线已领先 ${updBanner.ahead} 个提交` : '主线有新版本') + ' —— 更新 = 快进到主线最新，重启后生效' }}</span>
-      <button class="upd-banner__b upd-banner__b--go" :disabled="updBusy" @click="updApply">{{ updBusy ? '处理中…' : (updBanner.channel === 'installed' ? '下载并安装' : '更新并重启') }}</button>
+      <button class="upd-banner__b upd-banner__b--go" :disabled="updBusy" @click="updApply">{{ updBusy ? (updProgress ? `下载中 ${updProgress.percent}%（${updProgress.mbps}MB/s）` : '准备下载…') : (updBanner.channel === 'installed' ? '下载并安装' : '更新并重启') }}</button>
       <button class="upd-banner__b" :disabled="updBusy" @click="updDismiss">暂不</button>
       <span v-if="updErr" class="upd-banner__e">{{ updErr }}</span>
     </div>
