@@ -70,6 +70,8 @@ files:
 extraResources:
   # 装机包自带一份真 Node 运行时（T-562 方案 A）：备料 = `node src/scripts/stage-node-runtime.ts --write`，
   # 它把当前这台机器上跑构建的那颗 node 拷到 build/node/。刻意不用 Electron 自己当 Node（见 launcher-core 那段注释）。
+  - from: build/node/node.exe
+    to: node.exe
   - from: build/mock-server.js
     to: mock-server.js
   # 本地语音（SenseVoice/TTS）与内置大模型引擎：三枚工作进程与 mock-server.js 同根，
