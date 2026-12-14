@@ -227,10 +227,9 @@ export default defineConfig({
     // 拆包：把重型第三方依赖拆成独立 vendor chunk；消除主 chunk >500kB 告警并提升首屏加载（vendor 可独立缓存）；注意：base:'./' 已保证相对路径，file:// 下多 chunk 仍可正常加载
     rollupOptions: {
       // 两页入口：主界面 + 桌面宠物（独立透明浮窗，pet.html；不引主包的 store/依赖）；⚠ 必须给**相对**路径：此前用 import.meta.url 锚绝对路径，Node 会把 junction；解析到实路径 —— 从 Downloads 联结点 cwd build 时 rollup 收到 `../../.aziya/openaziya/pet.html`；直接拒收（实测复现于 vite:build-html emitFile）。相对路径由 vite 按 root 解析，root 由；build.ts 显式传 cwd 派生值 ⇒ 两条 cwd 路径构建同型
+      // 两页入口改为单页（2026-12-14 用户裁定：桌面宠物属节点包生态，壳里不再带 pet 入口；media-pet-window 引用已同步剪除）
       input: {
         main: path.join(ROOT, 'src/index.html'),
-        // 桌面宠物独立页（media-pet-window 装机态 loadFile dist/pet.html）：独立 bundle，不引主包的
-        pet: path.join(ROOT, 'src/pet.html'),
       },
       // lib/dev-env-store.ts 是 Node 侧「开发环境」读取器（文件头自称；「只允许被动态 import」），其函数内 await import('../mock/runtime-data.ts')；指向 node:fs/node:url 域 —— rollup 默认**跟随动态 import** 打包目标，导致；vite-browser-external 上 named import（fileURLToPath）build 即崩（dist 半成品白屏）；修 = external 掉这条链：动态 import 原样保留在产物里，浏览器侧永不执行到；（唯一调用方是 runtime/executors 的工具 execute，跑在 Node 后端），不炸也不打包；静态消费方 mock/routes-env.ts / routes-llm.ts 是后端文件，本就不进前端 bundle；补：下面这几片叶也走同一条 external，不是新判据、是同一把尺；`common/local-pose.ts`、`common/local-python.ts`、`qwen21-blueprint/local-pose.ts`、；`qwen21-replica/local-upscale.ts` 用**相对** specifier 引 mock/runtime-data.ts；（`'../../mock/runtime-data.ts'`），而上面那条 alias 的 key 是**绝对路径** ⇒；相对写法命中不了 alias，真·Node 文件被静态打进前端 chunk，`fileURLToPath` named import；当场 build 崩。这几片都是 Node-only 执行器（spawn 本地 python），浏览器侧永不执行；与 dev-env-store 同型同判据，因此并入 external 名单；stub 头注明写它只满足 build 形状，越扩越全 = 把浏览器→Node 的违规边藏起来；交付实测把名单收窄了两格，而且**不是改判据、是那条判据本身错了**：`mock/runtime-data.ts` 与 `mock/comfy-python.ts` 都被打成了**静态**说明符（产物里；`import "../src/mock/runtime-data.ts"` / `import{resolveComfyPython}from"../src/mock/comfy-python.ts"`）；dev 有 vite 服务这个 URL、装机态 file:// 下 404 ⇒ 整条模块图断掉 ⇒ 界面永远停在启动门；runtime-data 本来就写成两侧共读（isNode 那一档只做字符串拼接），comfy-python 改成默认导入；`node:child_process`（浏览器拿到空壳、浏览器侧不调用 probeTorch）⇒ 两片都能打进产物，不必再 external；留在名单里的三格是真只在 Node 侧跑、且浏览器侧只经由动态 import 触及（实测过那条链）；名单本体挪进 src/node-only-modules.ts（一条尺子两处读）
       external: (id) => isNodeOnlyModule(id),

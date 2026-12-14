@@ -64,6 +64,8 @@ files:
   - '!dist-electron/builder-*.yml'
   - '!**/*.map'
   - '!node_modules/**'
+  - '!dist/pet.html'
+  - '!dist/assets/pet-*'
   # 前端运行时真正用到的 node_modules 由 bundle 化处理（dist/ 与 out/ 都是成品），
   # 唯独 ws 留在后端 bundle 内部（T-558 已把打进去了），所以这里不需要带 node_modules。
 
@@ -139,8 +141,6 @@ extraResources:
     to: node-packages/aziya-agent-launch.cmd
   - from: node-packages/aziya.package.schema.json
     to: node-packages/aziya.package.schema.json
-  - from: node-packages/_template
-    to: node-packages/_template
 
 # 安装根那一格（`$INSTDIR\node-packages\`）：**写包的人打开的就是这里**。
 # 上面那组 extraResources 只落 `resources\`（只读区），没人会去那儿找规则 ⇒ 规则在装机态等于不存在，
@@ -161,8 +161,6 @@ extraFiles:
     to: node-packages/aziya-agent-launch.cmd
   - from: node-packages/aziya.package.schema.json
     to: node-packages/aziya.package.schema.json
-  - from: node-packages/_template
-    to: node-packages/_template
 
 win:
   target:
