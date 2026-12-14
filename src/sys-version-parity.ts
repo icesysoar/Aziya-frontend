@@ -212,7 +212,9 @@ rows.push({ label: '① package.json（基准）', state: 'ok', detail: base })
 // ── ⑤ exe 的 FileVersion / ProductVersion（Windows 属性里那串）──────────
 {
   const exe = path.join(ROOT, 'out', 'win-unpacked', 'Aziya.exe')
-  const rcedit = path.join(ROOT, 'node_modules', 'rcedit', 'bin', process.platform === 'win32' ? 'rcedit-x64.exe' : 'rcedit')
+  // 2026-12-14：本机对「中文路径下的 EXE 执行」一律 exit 5 静默死 —— rcedit 在 node_modules（中文路径）里，
+  // 读版本资源也一样死（实测「查不到」）⇒ 优先用 AZIYA_RCEDIT_PATH 指向的英文路径副本（release.cjs 搬运）
+  const rcedit = process.env.AZIYA_RCEDIT_PATH || path.join(ROOT, 'node_modules', 'rcedit', 'bin', process.platform === 'win32' ? 'rcedit-x64.exe' : 'rcedit')
   if (!fs.existsSync(exe)) {
     rows.push({ label: '⑤ exe FileVersion', state: STRICT ? 'red' : 'skip', detail: '没解包过（先跑 dist:dir）' })
   } else if (!fs.existsSync(rcedit)) {
