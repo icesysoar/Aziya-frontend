@@ -56,3 +56,6 @@ Thumbs.db
 .DS_Store
 *.dll
 *.exe
+
+# IDE 私有目录（Trae 等）—— 严格筛选，不入仓
+.trae/
