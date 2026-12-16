@@ -11,6 +11,7 @@
  */
 import { LOGS_HASH } from './ui-logs-popout.ts'
 import { SHELL_BROWSER_HASH } from './sys-shell-browser-shared.ts'
+import { CHAT_WORKBENCH_HASH } from './chat-workbench-shared.ts'
 /** 四扇独立窗的 hash 段。主进程拼 URL 与渲染层分辨「我该只画哪一屏」都读这一张表。 */
 export const POPOUT_HASHES = {
   /** 2026-11-08：设置/仓库/日志三页共用**同一扇**辅助窗，hash 形如 `#/aux/settings` */
@@ -18,6 +19,8 @@ export const POPOUT_HASHES = {
   settings: 'settings',
   logs: LOGS_HASH,
   shellBrowser: SHELL_BROWSER_HASH,
+  /** 聊天页样板：只渲染四块积木 + 22 槽位，不挂主窗画布与定时器 */
+  chatWorkbench: CHAT_WORKBENCH_HASH,
 } as const
 
 /** 辅助窗的三个页签（渲染层按第二段切页；主进程只管拼 URL） */
@@ -31,7 +34,7 @@ export type AuxTab = (typeof AUX_TABS)[number]
  *   它从前漏在这个名单外 ⇒ 从那个老 hash 进来的窗会跑**整条**启动链（138 只节点包 + 画布），
  *   而它只要一块日志面板 —— 那正是「日志打开很卡」的一条。
  */
-export const LIGHT_BOOT_HASHES = ['aux', 'settings', 'logs', 'shell-browser'] as const
+export const LIGHT_BOOT_HASHES = ['aux', 'settings', 'logs', 'shell-browser', CHAT_WORKBENCH_HASH] as const
 
 /**
  * `#/settings`、`#/shell-browser`（可带子路径 / 查询串）⇒ 轻启动。`#/vaults` 随知识库功能域退役。
