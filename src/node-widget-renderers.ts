@@ -5,11 +5,16 @@ import { h } from 'vue';
 import { Handle, Position } from '@vue-flow/core';
 import { getPortColor , getPortShape } from './node-port-types.ts';
 import { portShapeAttrs } from './node-port-shape.ts';
+import { applySyntaxScheme } from './syntax-color-schemes.ts';
 
 // 无障碍：端口按数据类型形状区分（色盲友好）的开关。本文件是纯叶子模块（不碰 store）；故由持有 store 的调用方（CanvasPanel）置一次：setColorBlindShapes(ui.colorBlindShapes)；缺省 false ⇒ createHandle/createWidgetHandle 不给 type-shape 类 ⇒ 端口点仍是圆（默认视图零变化）
 let _colorBlindShapes = false
 export function setColorBlindShapes(v: unknown) {
   _colorBlindShapes = v === true
+  // 无障碍一次接通两条通道：端口形状（本文件 typeShapeClass）+ 语法配色方案（13 键表）。
+  // 色盲开 → Color_Blind 方案；关 → Default。方案值写成 --an-syntax-*，参数框后续读它即可；
+  // 当前无语法高亮消费点 ⇒ 纯变量落盘、零视觉变化（Houdini 三层换肤的第三层落地点）。
+  applySyntaxScheme(_colorBlindShapes ? 'Color_Blind' : 'Default')
 }
 /** 给端口点叠数据类型形状类（gated _colorBlindShapes）；widget 口无独立类型时回落 rect。 */
 function typeShapeClass(portType: unknown): string | null {

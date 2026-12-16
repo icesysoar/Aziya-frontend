@@ -15,6 +15,7 @@ import { isEdgeTypeMismatch } from './node-port-types.ts';
 import { EDGE } from './node-plate-tokens.ts';
 import { wireEdgeValues } from './core-wire-values.ts';
 import { useUiStore } from './ui-store.ts';
+import { resolveWireStyle, wireStyleVar } from './wire-style-table.ts';
 
 /** 端口朝向 → 单位法线向量 */
 function normalOf(position) {
@@ -353,6 +354,14 @@ export const HoudiniEdge = {
                 const wv = wireEdgeValues(uiStore.executionResults, [{ id: props.id, source: props.source, sourceHandle: props.sourceHandle }]);
                 wireLabel = wv.get(String(props.id))?.display || undefined;
             }
+            // 独立连线样式表（Houdini default.wirestyles 对齐）：边可用 data.wireStyle 声明样式名，
+            // 查表拿 token/宽度/虚线；空表或没声明 => 全 null => 保留下面内建默认（零视觉变化）。
+            // 颜色只走语义 token（wireStyleVar 拼 --an-），换主题自动跟随，不在渲染层写死。
+            const declaredStyle = (attrs as { data?: { wireStyle?: unknown } }).data?.wireStyle;
+            const ws = resolveWireStyle(declaredStyle, mismatch);
+            const strokeFromTable = ws.colorToken ? wireStyleVar(ws.colorToken) : null;
+            const widthFromTable = ws.width;
+            const dashFromTable = ws.dashArray;
             return h(BaseEdge, {
                 ...attrs,
                 path, labelX, labelY,
@@ -366,17 +375,18 @@ export const HoudiniEdge = {
                 } : {}),
                 style: mismatch
                     ? {
-                        stroke: 'var(--an-error, #ff453a)',
-                        color: 'var(--an-error, #ff453a)',
-                        strokeWidth: 2.5,
-                        strokeDasharray: '5 3',
+                        stroke: strokeFromTable || 'var(--an-error, #ff453a)',
+                        color: strokeFromTable || 'var(--an-error, #ff453a)',
+                        strokeWidth: widthFromTable ?? 2.5,
+                        ...(dashFromTable || !strokeFromTable ? { strokeDasharray: dashFromTable || '5 3' } : {}),
                         strokeLinecap: 'round',
                         strokeLinejoin: 'round',
                     }
                     : {
-                        stroke,
-                        color: stroke,
-                        strokeWidth: 1.6,
+                        stroke: strokeFromTable || stroke,
+                        color: strokeFromTable || stroke,
+                        strokeWidth: widthFromTable ?? 1.6,
+                        ...(dashFromTable ? { strokeDasharray: dashFromTable } : {}),
                         strokeLinecap: 'round',
                         strokeLinejoin: 'round',
                         // Houdini GraphWireNodeSelectionBlend 0.4（NodeGraphCommon.inc）：
