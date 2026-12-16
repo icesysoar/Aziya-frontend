@@ -26,19 +26,7 @@
 }
 .cw__bar-title { font-weight: var(--font-weight-semibold, 600); }
 .cw__bar-note { color: var(--text-muted); margin-inline-start: auto; }
-.cw__bar-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--an-space-8);
-  height: var(--an-space-8);
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.cw__bar-close:hover { background: var(--content-bg); color: var(--text); }
+/* 关闭钮走壳标准族（azb__btn--ico）；这里不再自带颜色与边框 */
 
 /* ── 三栏骨架 ───────────────────────────────────────────────────────────── */
 .cw__body {
@@ -73,16 +61,17 @@
   color: var(--text-muted);
   font-size: var(--font-size-small, 0.75rem);
 }
+/* 会话项走壳标准按钮族：统一高度/圆角/悬停/禁用，选中态只加一条侧边语义 */
 .cw__session {
-  padding: var(--an-space-3) var(--an-space-4);
+  justify-content: flex-start;
+  text-align: start;
   border-inline-start: var(--space-4) solid transparent;
-  cursor: pointer;
+  border-radius: 0;
 }
-.cw__session:hover { background: var(--content-bg); }
 .cw__session.is-on {
-  background: var(--an-primary-bg);
   border-inline-start-color: var(--accent);
   color: var(--text);
+  background: var(--an-primary-bg);
 }
 .cw__ctx { margin-top: auto; padding: var(--an-space-4); border-top: var(--border-width) solid var(--border-subtle); }
 .cw__ctx-title,
@@ -147,6 +136,7 @@
   background: var(--content-bg);
   font-size: var(--font-size-small, 0.75rem);
 }
+.cw__tool-toggle { margin-inline-start: auto; }
 .cw__tool-name { color: var(--accent); font-weight: var(--font-weight-semibold, 600); }
 .cw__tool-status { border-radius: var(--an-radius-pill); padding: 0 var(--an-space-2); background: var(--an-primary-bg); }
 .cw__tool-status.is-done { color: var(--accent); }
@@ -174,15 +164,7 @@
 }
 .cw__composer-foot { display: flex; align-items: center; justify-content: space-between; padding-top: var(--an-space-2); }
 .cw__hint { color: var(--text-muted); font-size: var(--font-size-small, 0.75rem); }
-.cw__send {
-  padding: var(--an-space-2) var(--an-space-4);
-  border: none;
-  border-radius: var(--radius-input);
-  background: var(--accent);
-  color: var(--bg);
-  cursor: pointer;
-}
-.cw__send:hover { background: var(--accent-hover); }
+/* 发送钮走壳标准族的主命令档（azb__btn--primary），这里不再自带配色 */
 
 /* ── 右栏：22 槽位参数面板 ─────────────────────────────────────────────── */
 .cw__count { margin-inline-start: var(--an-space-2); }

@@ -8,7 +8,7 @@ import { computed, reactive } from 'vue'
 import { controlOf, controlProps, planForKind } from './core-registry.ts'
 import {
   AGENT_SLOTS, CHAT_BLOCKS, SAMPLE_CONTEXT, SAMPLE_MESSAGES,
-  type AgentSlot,
+  type AgentSlot, type SampleMessage,
 } from './chat-workbench-data.ts'
 import { CHAT_WORKBENCH_TITLE } from './chat-workbench-shared.ts'
 import { IconClose } from './node-alpha-icons.ts'
@@ -48,6 +48,29 @@ const groups = computed(() => {
   return out
 })
 const composerText = reactive({ value: '把这三份资料里的共同结论整理一下，标出来源。' })
+
+// 页面上的示例交互：假数据只在这层被改，四块积木与槽位数据本身不动。
+const messages = reactive<SampleMessage[]>(SAMPLE_MESSAGES.map((m) => ({ ...m })))
+const sessions = reactive([
+  '资料整理 · 三号任务', '模型档位对比', 'MCP 接入排查',
+])
+const activeSession = reactive({ index: 0 })
+const folded = reactive<Record<string, boolean>>({})
+
+function sendMessage() {
+  const text = composerText.value.trim()
+  if (!text) return
+  messages.push({
+    id: `m-local-${messages.length + 1}`,
+    role: 'user',
+    author: '我',
+    time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }),
+    text,
+  })
+  composerText.value = ''
+}
+function pickSession(i: number) { activeSession.index = i }
+function toggleTool(id: string) { folded[id] = !folded[id] }
 </script>
 
 <template>
@@ -55,16 +78,21 @@ const composerText = reactive({ value: '把这三份资料里的共同结论整�
     <header class="cw__bar">
       <span class="cw__bar-title">{{ CHAT_WORKBENCH_TITLE }} · 标准页面</span>
       <span class="cw__bar-note">四块官方积木 · 22 槽位 · 全壳 token</span>
-      <button class="cw__bar-close" type="button" aria-label="关闭" @click="emit('close')"><IconClose /></button>
+      <button class="azb__btn azb__btn--ico cw__bar-close" type="button" aria-label="关闭" @click="emit('close')"><IconClose /></button>
     </header>
 
     <div class="cw__body">
       <!-- 左栏：会话 + 上下文引用块 -->
       <aside class="cw__rail">
         <div class="cw__rail-head">会话</div>
-        <div class="cw__session is-on">资料整理 · 三号任务</div>
-        <div class="cw__session">模型档位对比</div>
-        <div class="cw__session">MCP 接入排查</div>
+        <button
+          v-for="(s, i) in sessions"
+          :key="s"
+          class="azb__btn cw__session"
+          :class="{ 'is-on': activeSession.index === i }"
+          type="button"
+          @click="pickSession(i)"
+        >{{ s }}</button>
 
         <section class="cw__ctx" :data-block="blockOf('chat.context').id">
           <h3 class="cw__ctx-title">{{ blockOf('chat.context').title }}</h3>
@@ -78,7 +106,7 @@ const composerText = reactive({ value: '把这三份资料里的共同结论整�
       <!-- 主列：消息流 + 输入区 -->
       <main class="cw__main">
         <section class="cw__messages" :data-block="blockOf('chat.messages').id">
-          <article v-for="m in SAMPLE_MESSAGES" :key="m.id" class="cw__msg" :class="`cw__msg--${m.role}`">
+          <article v-for="m in messages" :key="m.id" class="cw__msg" :class="`cw__msg--${m.role}`">
             <div class="cw__avatar">{{ m.author.slice(0, 1) }}</div>
             <div class="cw__bubble">
               <div class="cw__meta"><span class="cw__author">{{ m.author }}</span><span class="cw__time">{{ m.time }}</span></div>
@@ -87,7 +115,13 @@ const composerText = reactive({ value: '把这三份资料里的共同结论整�
               <div v-if="m.tool" :data-block="blockOf('chat.toolcard').id" class="cw__tool">
                 <span class="cw__tool-name">{{ m.tool.name }}</span>
                 <span class="cw__tool-status" :class="m.tool.status === 'done' ? 'is-done' : 'is-running'">{{ m.tool.status }}</span>
-                <span class="cw__tool-detail">{{ m.tool.detail }}</span>
+                <button
+                  class="azb__btn azb__btn--mini cw__tool-toggle"
+                  type="button"
+                  :aria-expanded="!folded[m.id]"
+                  @click="toggleTool(m.id)"
+                >{{ folded[m.id] ? '展开结果' : '收起结果' }}</button>
+                <span v-if="!folded[m.id]" class="cw__tool-detail">{{ m.tool.detail }}</span>
               </div>
             </div>
           </article>
@@ -103,7 +137,7 @@ const composerText = reactive({ value: '把这三份资料里的共同结论整�
           />
           <div class="cw__composer-foot">
             <span class="cw__hint">技能：pdf · web-search</span>
-            <button class="cw__send" type="button">发送</button>
+            <button class="azb__btn azb__btn--primary cw__send" type="button" @click="sendMessage">发送</button>
           </div>
         </section>
       </main>

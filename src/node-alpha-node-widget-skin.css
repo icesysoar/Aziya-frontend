@@ -193,7 +193,7 @@ select option {
   border-radius: calc(var(--an-radius-md) - 3px);
 }
 
-/* 文件：外层盒子承担皮肤，原生 input 只留按钮 */
+/* 文件：外层盒子承担布局，按钮走壳标准族 —— 原生 input 只做文件落点，不裸奔 */
 .alpha-widget--file {
   display: flex;
   align-items: center;
@@ -205,12 +205,12 @@ select option {
   border: 1px solid var(--an-input-border);
   border-radius: var(--an-radius-md);
 }
-.alpha-widget--file input[type='file'] {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  font-size: var(--an-text-sm);
-  color: var(--an-muted-foreground);
+.alpha-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 .alpha-file-name {
   flex: 1 1 auto;
@@ -1049,26 +1049,9 @@ select option {
   min-width: 0;
 }
 
+/* 增删行按壳标准按钮族渲染：下面这两条只做布局钩子，
+   颜色/边框/圆角/字号/禁用态全交 .azb__btn 及其 --mini/--icon 变体。 */
 .an-struct-list__del,
 .an-struct-list__add {
   flex: 0 0 auto;
-  font-family: var(--font-family-body);
-  font-size: var(--an-text-sm);
-  color: var(--an-foreground);
-  background: var(--an-field-bg);
-  border: 1px solid var(--an-border);
-  border-radius: var(--an-radius-sm);
-  padding: var(--an-space-1) var(--an-space-2);
-  cursor: pointer;
-}
-
-.an-struct-list__del:hover:not(:disabled),
-.an-struct-list__add:hover:not(:disabled) {
-  border-color: var(--an-border-hover);
-}
-
-.an-struct-list__del:disabled,
-.an-struct-list__add:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
 }
