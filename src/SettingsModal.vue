@@ -37,6 +37,9 @@ import { applyThemeToDom, resolveTheme, readStoredTheme, persistTheme, useThemeS
 import { keymapDisplay, KEYMAP_GROUPS } from './node-canvas-keymap.ts';
 // 关于页版本只认构建期注入的 __APP_VERSION__（vite 从根 package.json 读，与安装包同源）。
 import { checkStatusOf, updateStatusOf } from './updater-view.ts';
+// 技术栈表格读根 package.json 的 dependencies/devDependencies（版本号仍走 __APP_VERSION__）。
+// 04e56c2 改版本单一真相源时误删本 import，renderAboutPanel 仍引用 appPackage → 关于页 ReferenceError 白屏；此处补回。
+import appPackage from '../package.json';
 
 // 版本号格式单点 (V0.N = 提交次数即次版本号): 本文件只拼 'V' 前缀, 不做第二次格式化
 // 设置读取与开机回放迁公共包（首屏不再静态背设置窗）；re-export 保留公共面
