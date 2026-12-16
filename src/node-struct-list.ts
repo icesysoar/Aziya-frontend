@@ -71,7 +71,8 @@ export const AnStructList = defineComponent({
           rows.map((row, i) => h('div', { class: 'an-struct-list__row', key: `r-${i}` }, [
             ...fields.map((f) => h('div', { class: 'an-struct-list__cell', key: f.key }, [cell(f, row, i)])),
             h('button', {
-              class: 'an-struct-list__del',
+              // 壳标准按钮族（mini/icon）在前，私有类只做识别钩子、不再自带颜色尺寸
+              class: 'azb__btn azb__btn--mini azb__btn--icon an-struct-list__del',
               type: 'button',
               disabled: props.disabled,
               title: '删除这一行',
@@ -79,7 +80,7 @@ export const AnStructList = defineComponent({
             }, '×'),
           ]))),
         h('button', {
-          class: 'an-struct-list__add',
+          class: 'azb__btn azb__btn--mini an-struct-list__add',
           type: 'button',
           disabled: props.disabled,
           onClick: addRow,
