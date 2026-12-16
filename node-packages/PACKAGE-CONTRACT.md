@@ -834,7 +834,7 @@ Houdini 的 `::2.0` 让同一节点可以有多个版本并存。我们尚未实
 ### BE-02 编译后格式明确
 - 分发物是 `.azpkg`（ZIP 容器），由壳的 `npm run pack:package -- <包>` 产出，作者不自定义格式。
 - 包根至少含：`package.json`、`index.mjs`、`server.mjs`（声明 server 时）、`PACKAGE-CONTRACT.md`（R7）。
-- **后端以源码为产物**：壳运行期 `import()` 直接加载 `server.mjs`；不要求预编译 bundle（兼容多技术栈）。自带 `dist/` 的声明入口字段留 contract-8。
+- **后端以源码为产物**：壳运行期 `import()` 直接加载 `server.mjs`；不要求预编译 bundle（兼容多技术栈）。自带 `dist/` 的声明入口字段留待后续契约版本定义。
 
 ### BE-03 用壳工具实现前端外形（归口，判据不变）
 - 现有 DS-01（禁硬编码色）、DS-02（禁自带 CSS）、R8（禁 shape/flags）、R13（禁自绘控件）、R11（widget 词表）、§8.2（图标 key）统一归属 BE-03。判据实现不动，只是口径归口。
