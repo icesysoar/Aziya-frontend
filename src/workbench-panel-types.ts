@@ -51,6 +51,31 @@ export interface WorkbenchBranch {
   behind?: number
 }
 
+/** 面板头/条里的下拉选择（壳画控件，回调只回传字符串值） */
+export interface WorkbenchSelect {
+  value?: string
+  options: Array<{ label: string; value: string }>
+  title?: string
+  disabled?: boolean
+  onChange?: (value: string) => void
+}
+
+/** 轻量提示条：文本 + 可选展开详情（如截断提示、诊断信息） */
+export interface WorkbenchNotice {
+  kind?: 'info' | 'warning' | 'error'
+  text: string
+  details?: string
+}
+
+/** 仓库/分支信息条（图标 + 名称 + 文本 + 箭头） */
+export interface SourceControlBranchBar {
+  icon?: string
+  project?: string
+  text?: string
+  arrows?: string
+  title?: string
+}
+
 export type SourceControlFileStatus = 'M' | 'A' | 'D' | 'R' | '?' | 'C' | 'U'
 
 export interface SourceControlItem {
@@ -63,6 +88,14 @@ export interface SourceControlItem {
   /** 行尾统计文本（如 "+8 -2"），纯文本，颜色由壳按 status 给 */
   stat?: string
   active?: boolean
+  /** 行类型：默认 file；dir=目录（可展开，用 expanded/count）；plain=纯文本行（无图标/无状态列） */
+  kind?: 'file' | 'dir' | 'plain'
+  /** 缩进层级（树形行） */
+  depth?: number
+  expanded?: boolean
+  count?: number
+  /** 行内动作按钮（+ 暂存 / − 取消暂存…），壳画成小按钮，点击回传 (itemId, actionId) */
+  actions?: WorkbenchAction[]
 }
 
 export interface SourceControlGroup {
@@ -71,6 +104,10 @@ export interface SourceControlGroup {
   count?: number
   expanded?: boolean
   items: SourceControlItem[]
+  /** 组头右侧动作（如「全部暂存」） */
+  actions?: WorkbenchAction[]
+  /** 组尾等宽统计文本（如 `git diff --stat`） */
+  stat?: string
 }
 
 export interface SourceControlCommitBox {
@@ -93,6 +130,15 @@ export interface SourceControlCommitBox {
   onInput?: (value: string) => void
   /** 回车/点提交按钮 */
   onSubmit?: () => void
+  /** 多行提交框（textarea；默认单行 input） */
+  multiline?: boolean
+  /** 提交按钮禁用（与 disabled/busy 叠加） */
+  submitDisabled?: boolean
+  /** 提交区附加动作按钮（如「发布 Branch」），壳画成整行按钮，回调回传 id */
+  actions?: WorkbenchAction[]
+  onAction?: (id: string) => void
+  /** 提交输出（命令输出文本，壳渲染成等宽结果块） */
+  output?: string
 }
 
 export interface SourceControlGraphRef {
@@ -113,16 +159,47 @@ export interface SourceControlGraphEntry {
   icon?: string
   /** 行尾分支/标记（蓝色胶囊，如 main） */
   refs?: SourceControlGraphRef[]
+  /** 第二行元信息（作者 · 时间） */
+  meta?: string
+  /** 无 ref 时显示的短哈希（壳画成弱化胶囊） */
+  hash?: string
+  /** 节点语义色：primary 头节点 / success main / warning 其它 ref / muted 无 ref */
+  tone?: 'primary' | 'success' | 'warning' | 'muted'
 }
 
 export interface SourceControlGraph {
   title?: string
   /** 工具栏里的下拉文案（原版「自动」） */
   autoLabel?: string
+  /** 「自动」是否开启（壳加高亮态） */
+  autoActive?: boolean
+  /** 点「自动」切换 */
+  onAuto?: () => void
   toolbar?: WorkbenchAction[]
   onToolbarAction?: (id: string) => void
   entries?: SourceControlGraphEntry[]
   onSelectEntry?: (id: string) => void
+}
+
+/** 审查摘要块：分类计数 chip + 文件按钮 + 等宽统计 */
+export interface WorkbenchReviewSummary {
+  title?: string
+  meta?: string
+  counts?: Array<{ id: string; label: string }>
+  emptyText?: string
+  files?: Array<{ id: string; label: string; title?: string }>
+  onFile?: (id: string) => void
+  stat?: string
+}
+
+/** 多文件差异块（壳用自有 diff 渲染器画） */
+export interface WorkbenchReviewDiffs {
+  title?: string
+  meta?: string
+  loading?: boolean
+  loadingText?: string
+  error?: string
+  files?: EditorDiffFile[]
 }
 
 export interface SourceControlReview {
@@ -132,6 +209,15 @@ export interface SourceControlReview {
   onToggle?: () => void
   /** 折叠态右侧摘要文案（可选） */
   hint?: string
+  /** 语义触发按钮（如「总结并审查」），壳画整行主按钮 */
+  prompt?: { id?: string; label: string; title?: string; onTrigger?: () => void }
+  /** 对比选择条（当前分支 → 上游分支） */
+  compare?: { from?: { label?: string; title?: string }; to?: { label?: string; title?: string } }
+  /** 语义动作按钮（如「改动摘要」「全部改动」；active 表示展开中） */
+  actions?: WorkbenchAction[]
+  onAction?: (id: string) => void
+  summary?: WorkbenchReviewSummary
+  diffs?: WorkbenchReviewDiffs
 }
 
 /** 面板通用状态尾巴（四类面板共用） */
@@ -143,24 +229,46 @@ export interface WorkbenchPanelStateProps {
   loadingText?: string
   /** state='empty' 或没有内容可渲染时的空态（actions 仅在编辑器的空态入口使用） */
   empty?: { title?: string; hint?: string; icon?: string; actions?: WorkbenchAction[] }
+  /** 轻量提示条（不改变就绪态；如文件截断告警、仓库缺失诊断） */
+  notice?: WorkbenchNotice
 }
 
 export interface SourceControlParams extends WorkbenchPanelStateProps {
   /** 面板题头（默认「源代码管理」） */
   title?: string
+  /** 题头次级文本（如分支名） */
+  meta?: string
+  /** 题头下拉（如工具模式切换） */
+  select?: WorkbenchSelect
   /** 顶部更改区标题（默认「更改」） */
   heading?: string
+  /** 顶部更改区折叠态 / 折叠回调 */
+  headingCollapsed?: boolean
+  onToggleHeading?: () => void
+  /** 顶部更改区右侧动作（刷新 / 全部暂存 / 提交已暂存…） */
+  headingActions?: WorkbenchAction[]
+  onHeadingAction?: (id: string) => void
   views?: WorkbenchViewTab[]
   activeView?: string
   onSelectView?: (id: string) => void
   branch?: WorkbenchBranch
+  /** 仓库/分支信息行（可选，展示在提交区之后） */
+  branchBar?: SourceControlBranchBar
+  /** 筛选输入（如「筛选变更文件」） */
+  filter?: { value?: string; placeholder?: string; onInput?: (value: string) => void }
   /** 题头工具条动作（... 更多等） */
   toolbar?: WorkbenchAction[]
   onToolbarAction?: (id: string) => void
   commit?: SourceControlCommitBox
   groups?: SourceControlGroup[]
   onSelectItem?: (id: string) => void
+  /** 点目录行（id 由包给出，通常为 `dir:<path>`） */
+  onToggleItem?: (id: string) => void
   onToggleGroup?: (id: string) => void
+  /** 分组头动作回调 */
+  onGroupAction?: (groupId: string, actionId: string) => void
+  /** 文件行动作回调（暂存/取消暂存…） */
+  onItemAction?: (itemId: string, actionId: string) => void
   review?: SourceControlReview
   graph?: SourceControlGraph
 }
@@ -185,6 +293,13 @@ export interface EditorCodeDoc {
   lines: string[] | string
   startLine?: number
   readOnly?: boolean
+  /** 可编辑：壳渲染高亮层 + 透明 textarea 叠层，输入回调回传整段文本 */
+  editable?: boolean
+  /** 当前光标所在行（高亮行号） */
+  currentLine?: number
+  onInput?: (value: string) => void
+  /** 光标移动回调（壳自己从 textarea 算行/列并回传） */
+  onCaret?: (pos: { line: number; col: number }) => void
 }
 
 export interface EditorMarkdownDoc {
@@ -199,24 +314,44 @@ export interface EditorDiffLine {
   newNo?: number | string
 }
 
-export interface EditorDiffDoc {
-  kind: 'diff'
+export interface EditorDiffFile {
+  id?: string
   file?: string
   lines: EditorDiffLine[]
+}
+
+export interface EditorDiffDoc {
+  kind: 'diff'
+  /** 单文件时的文件路径 */
+  file?: string
+  /** 单文件行（与 files 二选一） */
+  lines?: EditorDiffLine[]
+  /** 多文件 diff（如「全部改动」） */
+  files?: EditorDiffFile[]
 }
 
 export type EditorDocument = EditorCodeDoc | EditorMarkdownDoc | EditorDiffDoc
 
 export interface EditorParams extends WorkbenchPanelStateProps {
   title?: string
+  /** 标题旁状态文本（如 未保存 / 已保存） */
+  meta?: string
   tabs?: EditorTab[]
   activeTab?: string
   onSelectTab?: (id: string) => void
   onCloseTab?: (id: string) => void
+  /** 面包屑（如 项目 / src / app.ts） */
+  crumbs?: string[]
+  /** 路径输入行（输入后回车/点按钮重新读取） */
+  pathInput?: { value?: string; placeholder?: string; disabled?: boolean; onInput?: (value: string) => void; onSubmit?: () => void }
   /** 右侧工具条（预览 / 只读 …） */
   toolbar?: WorkbenchAction[]
   onToolbarAction?: (id: string) => void
   document?: EditorDocument | null
+  /** 底部状态栏条目（如 行/列、编码、语言、分支） */
+  statusbar?: Array<{ id?: string; text: string; tone?: 'muted' | 'dirty' | 'warn' | 'accent' | 'end' }>
+  /** Ctrl/Cmd+S 保存快捷键回调（壳在面板根上监听并阻止默认行为） */
+  onSaveShortcut?: () => void
   /** 空态动作（如“与 AI 对话 / Editor 内 AI 编码”） */
   onEmptyAction?: (id: string) => void
 }
@@ -264,14 +399,14 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
   'workbench.sourceControl': {
     id: 'workbench.sourceControl',
     label: '工作台 · 源代码管理/资源管理器面板',
-    params: ['title', 'heading', 'views', 'activeView', 'onSelectView', 'branch', 'toolbar', 'onToolbarAction', 'commit', 'groups', 'onSelectItem', 'onToggleGroup', 'review', 'graph', 'state', 'error', 'loadingText', 'empty'],
+    params: ['title', 'meta', 'select', 'heading', 'headingCollapsed', 'onToggleHeading', 'headingActions', 'onHeadingAction', 'views', 'activeView', 'onSelectView', 'branch', 'branchBar', 'filter', 'toolbar', 'onToolbarAction', 'commit', 'groups', 'onSelectItem', 'onToggleItem', 'onToggleGroup', 'onGroupAction', 'onItemAction', 'review', 'graph', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'sourceControl',
   },
   'workbench.editor': {
     id: 'workbench.editor',
     label: '工作台 · 代码编辑器面板',
-    params: ['title', 'tabs', 'activeTab', 'onSelectTab', 'onCloseTab', 'toolbar', 'onToolbarAction', 'document', 'onEmptyAction', 'state', 'error', 'loadingText', 'empty'],
+    params: ['title', 'meta', 'tabs', 'activeTab', 'onSelectTab', 'onCloseTab', 'crumbs', 'pathInput', 'toolbar', 'onToolbarAction', 'document', 'statusbar', 'onSaveShortcut', 'onEmptyAction', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'editor',
   },

@@ -572,6 +572,8 @@ renderBoard(view) {
 ```
 
 - 当前官方面板型（`workbench.sourceControl` / `workbench.editor`，目录在壳 `workbench-panel-types.ts`，后续按同法扩 `agentChat` / `terminal`）。
+- 扩展参数（包正式接入用）：`sourceControl` 支持头 `meta`/`select`、`headingCollapsed`/`onToggleHeading`/`headingActions`/`onHeadingAction`、`branchBar`、`filter`、`notice`、分组 `actions`/`stat` 与回调 `onGroupAction`、行 `kind:'file'|'dir'|'plain'`/`depth`/`expanded`/`count`/`actions` 与 `onToggleItem`/`onItemAction`、提交框 `multiline`/`submitDisabled`/`actions`/`onAction`/`output`、`review.prompt`/`compare`/`actions`/`onAction`/`summary`/`diffs`、图形条目 `meta`/`hash`/`tone` 与 `onAuto`；`editor` 支持 `meta`/`crumbs`/`pathInput`/`statusbar`/`onSaveShortcut`/`notice`、可编辑代码文档（`editable`/`currentLine`/`onInput`/`onCaret`）、多文件 `diff.files`。仍全部是业务数据/语义枚举/回调，不含外观键。
+- 样例接入：`trae-workflow` 的 Git 面板与编辑器已从自绘改为调用 `ctx.panels.sourceControl/editor`（包内对应 CSS 已删，DS 三层闸 PACKAGE=OK）；其余面板（explorer/terminal/chat 等）后续按同法迁移。
 - 1:1 原版 Trae CN IDE 口径：浅色档颜色/尺寸逐点量自实机（白底 / `#edeff2` 输入 / `#31353a` 深灰提交键 / `#0063d3` 蓝图形线与胶囊 / `#0cc973` 星标 / 圆标计数 / 键帽），全在壳 `workbench-tokens.css`（`--an-wb-*`，暗色档另有一份）与 `workbench-panels.css`；图标由壳内联 SVG 提供（`workbench-icons.ts`），包不再自带图标字体。
 - 参数只收业务数据、语义枚举、回调；**任何一层**（含视图页签/工具按钮/分组条目/文件标签/文档/空态动作）都不得传 `class` / `style` / 颜色 / 尺寸 / HTML 插槽——传了不生效（渲染器只读白名单字段），测试/闸用 `auditWorkbenchParams`（`workbench-panel-types.ts`）点名违规路径。状态统一 `loading / ready / empty / error`，未知值回落 `ready`；文件状态只认 `M/A/D/R/?/C/U`，其余不出徽标。键帽提示（`shortcut`）也由壳画成 `<kbd>`，包不写 HTML。
 - 颜色 / 字号 / 间距 / 圆角 / 明暗主题全部来自壳的 `--an-wb-*`（以及 `--an-*`）与壳自己的面板样式文件；包内仍不得自带 CSS / 私有变量 / 硬编码色值（DS-01/02/03 仍生效）。
