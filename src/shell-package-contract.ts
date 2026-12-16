@@ -331,6 +331,27 @@ function checkPackageStyles(dir: string, files: string[]): string[] {
     .map((rel) => `DS-02 包内自带样式文件 ${rel} —— 外观由壳设计系统统一提供，包不得注入 CSS`)
 }
 
+// DS-03：外观 token 只有壳能定义；只拦定义(--name:值)不拦消费(var)，只放行 --an-*，悬空消费交 R16。
+function checkPrivateTokens(dir: string, files: string[]): string[] {
+  const errors: string[] = []
+  const targets = files.filter((rel) => /\.(mjs|js|css|vue|ts)$/.test(rel) && !rel.startsWith('node_modules/'))
+  // CSS 自定义属性定义：`--name:` 声明位；前面不得是类名字符（排除 .btn--primary:hover 这类 BEM 后缀）
+  const def = /(?<![a-zA-Z0-9_-])(--([a-zA-Z][a-zA-Z0-9-]*))\s*:/g
+  for (const rel of targets) {
+    let source = ''
+    try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
+    const seen = new Set<string>()
+    for (const m of source.matchAll(def)) {
+      const name = m[1]
+      if (name.startsWith('--an-')) continue        // 壳 token 前缀：包不得定义也不该出现，暂只放行（DS-01/§8.6 管颜色）
+      if (seen.has(name)) continue
+      seen.add(name)
+      errors.push(`DS-03 ${rel} 自定义外观 token ${name} —— 外观 token 只有壳能定义，包只准消费 var(--an-*)；自造变量换主题不跟随`)
+    }
+  }
+  return errors
+}
+
 /** CP-01：包只能在壳开放的槽位内贡献 UI，不得自造菜单 */
 function checkSelfMadeMenu(dir: string, files: string[]): string[] {
   const errors: string[] = []
@@ -443,6 +464,7 @@ export function checkPackageContract(dir: string, opts: ContractOptions = {}): P
   out.errors.push(...checkSelfDrawnControls(dir, shape.files, String(manifest.id || '')))
   out.errors.push(...checkPackageColors(dir, shape.files))
   out.errors.push(...checkPackageStyles(dir, shape.files))
+  out.errors.push(...checkPrivateTokens(dir, shape.files))
   out.errors.push(...checkSelfMadeMenu(dir, shape.files))
   out.errors.push(...checkCapabilityDeclarations(dir, manifest, shape.files))
   out.errors.push(...checkBackendShape(dir, shape.files))
