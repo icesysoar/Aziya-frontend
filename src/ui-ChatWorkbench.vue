@@ -11,7 +11,9 @@ import {
   type AgentSlot, type SampleMessage,
 } from './chat-workbench-data.ts'
 import { CHAT_WORKBENCH_TITLE } from './chat-workbench-shared.ts'
-import { IconClose } from './node-alpha-icons.ts'
+import {
+  IconClose, IconCopy, IconLink, IconEdit, IconRotateCcw, IconTrash,
+} from './node-alpha-icons.ts'
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -68,9 +70,48 @@ function sendMessage() {
     text,
   })
   composerText.value = ''
+  quoted.author = ''
+  quoted.text = ''
 }
 function pickSession(i: number) { activeSession.index = i }
 function toggleTool(id: string) { folded[id] = !folded[id] }
+
+// 消息操作条：形状照 openaziya 聊天工作流 AA3.7 现行口径（用户：复制/引用/编辑；助手：复制/重生成/删除）
+const quoted = reactive({ author: '', text: '' })
+const editing = reactive<Record<string, boolean>>({})
+const editText = reactive<Record<string, string>>({})
+const copied = reactive<Record<string, boolean>>({})
+const clock = () => new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+
+function copyMessage(m: SampleMessage) {
+  void navigator.clipboard?.writeText(m.text)
+  copied[m.id] = true
+}
+function quoteMessage(m: SampleMessage) {
+  quoted.author = m.author
+  quoted.text = m.text
+}
+function beginEdit(m: SampleMessage) {
+  editing[m.id] = true
+  editText[m.id] = m.text
+}
+function saveEdit(m: SampleMessage) {
+  m.text = editText[m.id] ?? m.text
+  editing[m.id] = false
+}
+function regenerate(m: SampleMessage) {
+  messages.push({
+    id: `m-regen-${messages.length + 1}`,
+    role: 'assistant',
+    author: '资料员',
+    time: clock(),
+    text: m.text,
+  })
+}
+function deleteMessage(m: SampleMessage) {
+  const i = messages.findIndex((x) => x.id === m.id)
+  if (i >= 0) messages.splice(i, 1)
+}
 </script>
 
 <template>
@@ -110,7 +151,67 @@ function toggleTool(id: string) { folded[id] = !folded[id] }
             <div class="cw__avatar">{{ m.author.slice(0, 1) }}</div>
             <div class="cw__bubble">
               <div class="cw__meta"><span class="cw__author">{{ m.author }}</span><span class="cw__time">{{ m.time }}</span></div>
-              <p class="cw__text">{{ m.text }}</p>
+              <textarea
+                v-if="editing[m.id]"
+                class="cw__edit-field alpha-widget--textarea"
+                rows="2"
+                :value="editText[m.id]"
+                @input="editText[m.id] = ($event.target as HTMLTextAreaElement).value"
+              />
+              <p v-else class="cw__text">{{ m.text }}</p>
+
+              <!-- 操作条：原版 AA3.7 现行口径，用户 复制/引用/编辑；助手 复制/重生成/删除 -->
+              <div class="cw__ops">
+                <button
+                  class="azb__btn--icon"
+                  type="button"
+                  aria-label="复制"
+                  title="复制"
+                  data-msg-action="copy"
+                  @click="copyMessage(m)"
+                ><IconCopy /></button>
+                <template v-if="m.role === 'user'">
+                  <button
+                    class="azb__btn--icon"
+                    type="button"
+                    aria-label="引用"
+                    title="引用"
+                    data-msg-action="quote"
+                    @click="quoteMessage(m)"
+                  ><IconLink /></button>
+                  <button
+                    class="azb__btn--icon"
+                    type="button"
+                    aria-label="编辑"
+                    title="编辑"
+                    data-msg-action="edit"
+                    @click="beginEdit(m)"
+                  ><IconEdit /></button>
+                </template>
+                <template v-else>
+                  <button
+                    class="azb__btn--icon azb__btn--icon--sq"
+                    type="button"
+                    aria-label="重新生成"
+                    title="重新生成"
+                    data-msg-action="regenerate"
+                    @click="regenerate(m)"
+                  ><IconRotateCcw /></button>
+                  <button
+                    class="azb__btn--icon azb__btn--icon--sq"
+                    type="button"
+                    aria-label="删除"
+                    title="删除"
+                    data-msg-action="delete"
+                    @click="deleteMessage(m)"
+                  ><IconTrash /></button>
+                </template>
+                <span v-if="copied[m.id]" class="cw__copied">已复制</span>
+                <span v-if="editing[m.id]" class="cw__ops-edit">
+                  <button class="azb__btn azb__btn--mini" type="button" data-edit-save @click="saveEdit(m)">保存</button>
+                  <button class="azb__btn azb__btn--mini" type="button" @click="editing[m.id] = false">取消</button>
+                </span>
+              </div>
 
               <div v-if="m.tool" :data-block="blockOf('chat.toolcard').id" class="cw__tool">
                 <span class="cw__tool-name">{{ m.tool.name }}</span>
@@ -128,6 +229,18 @@ function toggleTool(id: string) { folded[id] = !folded[id] }
         </section>
 
         <section class="cw__composer" :data-block="blockOf('chat.composer').id">
+          <div v-if="quoted.text" class="cw__quote-bar">
+            <span class="cw__quote-author">{{ quoted.author }}</span>
+            <span class="cw__quote-text">{{ quoted.text }}</span>
+            <button
+              class="azb__btn--icon"
+              type="button"
+              aria-label="取消引用"
+              title="取消引用"
+              data-quote-cancel
+              @click="quoted.author = ''; quoted.text = ''"
+            ><IconClose /></button>
+          </div>
           <textarea
             class="cw__composer-text alpha-widget--textarea"
             rows="3"
