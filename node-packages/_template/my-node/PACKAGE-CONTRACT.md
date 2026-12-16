@@ -525,6 +525,12 @@ ctx.registerWidget(
 - 壳会对 Board 根节点的 `background-color` 与 `color` 做最终覆盖；包只在内部内容元素使用语义色。
 - 包可以给图表、状态点、图片等**内容元素**使用语义色，但不能覆盖节点页、参数区、Dock 面板的壳背景。
 
+#### DS-03 外观 token 只有壳能定义（Board 外观标准）
+包可以在 CSS 字符串里写样式规则，但**不得自定义 CSS 变量**（`:root{--xxx:值}`）。外观 token 只有壳能定义，包一律消费 `var(--an-*)`。自造 token（如 `--azb-gap`、`--flair-background`）换主题时不跟随壳，等于另起一套样式系统，`check:package` 判 RED。
+- 判据：扫包内 `.mjs/.js/.css/.vue/.ts` 源码里的 `--name:` 声明位；前缀非 `--an-*` 即判红（含 vendor/ 子目录）。BEM 类名后缀（`.btn--primary:hover`）不算声明，不误伤。
+- 悬空消费（消费了壳和包都没定义的 token，如 `--an-text`）本期不拦，交 R16 主题审计。
+- 附带：DS-01 管硬编码色值、DS-02 管 `.css` 文件、DS-03 管 CSS 字符串里的私有 token 定义，三道互补。
+
 ---
 
 ## 9. 复合节点（Houdini HDA 对应物）
