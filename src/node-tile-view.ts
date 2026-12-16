@@ -1,7 +1,10 @@
 // node-tile-view.ts — 收起态瓦片（Houdini NodeShapes/rect.json 形制）的**共享渲染层；为什么住 nodes/：两处要同一颗瓦片 —— node-registry 的 renderCompactBar（普通节点；收起条 / 编排折叠卡）与 BlueprintContainerNode（蓝图壳 v29 起「瓦片 + 下巴」）；蓝图壳不能反回来 import node-registry：后者静态 import 蓝图壳（getContainerComponent）；反向就是添一组循环依赖（C-07 冻结账 = 1 组，只许减不许增）⇒ 抽成这份叶子模块；「瓦片长什么样」只有这一份实现（两处各抄一份 = 第二真相源）；只依赖叶子模块（lib/node-tile / node-bypass / execution-status / node-widget-renderers）；不 import 任何会回到 node-registry 的东西 —— 依赖图上它是被两处共享的汇点，不是环；形状与旗标语义来自 Houdini 原文（lib/node-tile.ts 是判据，本文件只拼装）；颜色在 CSS（alpha-node-layout-fix.css 的 .alpha-node__plate-* / __flag-*）
 
 import { h, type VNode } from 'vue';
-import { nodeFlagsFor, polygonPoints, plateSlotTokens } from './node-tile.ts';
+import { nodeFlagsFor, polygonPoints } from './node-tile.ts';
+// 族旗标接线：显示令牌与点击派发同读一张族表（node-flag-family.ts），不再各写一份 sop 四槽
+import { flagFamilyForType, flagMissingReason, flagSlotOverflow, plateSlotTokensForFamily } from './node-flag-family-wiring.ts';
+import { flagFamilyOf } from './node-flag-family.ts';
 import { isNodeBypassed, isNodeMuted } from './node-bypass.ts';
 // 形状注册表（Houdini NodeShapes/*.json 生成的 36 形状 + type->shape 查表）；本笔先接 rect（与 lib/node-tile.ts 旧常量逐位一致，零视觉变化）；其余形状逐颗接 + 截图验收
 import { shapeForNodeType, plateGeometry, shapeOutline } from './node-shape-registry.ts';
@@ -23,20 +26,24 @@ const FLAG_TITLES: Record<string, string> = {
   display: '输出节点（显示旗：跑图跑到它为止）',
 };
 
-/** 槽位 → 该槽的代表旗（`NodeShapeFlags/sop.json` 的 0..3；槽 1 的第二旗见 softlock）。 */
-const SLOT_FLAG_TITLE = ['bypass', 'lock', 'template', 'display'] as const;
+// Houdini 旗字母 → 本仓状态键（与 node-flag-family-wiring 同一套语义）；提示文案按字母取，**不按槽号** —— vop 族的槽 3 是 bypass，写死「槽 3 = 输出节点」就会骗人
+const STATE_BY_LETTER: Readonly<Record<string, string>> = { b: 'bypass', l: 'lock', K: 'softlock', t: 'template', d: 'display' };
 
 /* 一块旗标槽的悬停说明：**说自己是谁**，再补「这一下会怎样」；四槽都给（含素板），因为用户只能靠颜色认按钮 —— 没有文字时，点粉块亮黄旗会被读成「按钮错乱」 */
-function slotTitle(slot: number, token: string | null, clickable: boolean): string {
-  const base = token === 'softlock'
-    ? FLAG_TITLES.softlock
-    : FLAG_TITLES[SLOT_FLAG_TITLE[slot]] || '';
-  if (!clickable) return `${base} · 由执行状态驱动，不能手动切换`;
-  // 槽 3 = display（输出节点）。它是**可保存的开关**（data.display，同类只留一颗）；不是「跑一下」那类瞬时动作 —— 跑一下屏上什么都不留，用户读起来就是「按了没反应」
-  if (slot === 3) return `${base} · ${token ? '再点一次取消输出标记' : '点击标记为输出节点（跑图停在这颗）'}`;
+function slotTitle(slot: number, token: string | null, clickable: boolean, family: string): string {
+  const at = flagFamilyOf(family)?.slots.find((s) => s.slot === slot);
+  const gap = flagMissingReason(family, slot);
+  // 族里这槽是本仓没实现的旗：标题点名报出，不静默留一块素板让人猜
+  if (gap) return `${gap} · 暂不可点`;
+  const stateKey = token === 'softlock' ? 'softlock' : at ? STATE_BY_LETTER[at.flag] : undefined;
+  const base = (stateKey && FLAG_TITLES[stateKey]) || '';
+  const prefix = at ? `[${family}/${at.flag}] ` : '';
+  if (!clickable) return `${prefix}${base} · 由执行状态驱动，不能手动切换`;
+  // display 是**可保存的开关**（data.display，同类只留一颗）；不是「跑一下」那类瞬时动作 —— 跑一下屏上什么都不留，用户读起来就是「按了没反应」
+  if (stateKey === 'display') return `${prefix}${base} · ${token ? '再点一次取消输出标记' : '点击标记为输出节点（跑图停在这颗）'}`;
   // 槽 1 是 Houdini 的「一槽双旗」：本仓把第二旗（软锁 K）接到 Shift 上 —— 不写进提示；就等于这功能不存在（原文 sop.json 靠右键菜单切换，我们这层没有菜单）
-  const softHint = slot === 1 ? '（Shift+点击 = 冻结/解冻）' : '';
-  return `${base} · ${token ? '再点一次关闭' : '点击开启'}${softHint}`;
+  const softHint = at?.secondaryFlag && STATE_BY_LETTER[at.secondaryFlag] ? '（Shift+点击 = 冻结/解冻）' : '';
+  return `${prefix}${base} · ${token ? '再点一次关闭' : '点击开启'}${softHint}`;
 }
 
 export interface TileOpts {
@@ -78,9 +85,13 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     ? nodeDef.display_name
     : '';
   // ── 5 块切板（Houdini rect.json）──────────────────────────────────────────；左右各两块斜切旗标块 + 中间身份区 = 5 块。轮廓与圆角由卡片自己承担；（`tileRadiusPx(--an-tile-h)` 就是 rect.json 那颗圆角），这里只补**斜切分隔；与**四块旗标区的着色** —— 重复画一遍轮廓只会得到两条对不齐的边；viewBox 用 0..1 单位 + preserveAspectRatio:none ⇒ 多边形比例直接是原文比例；描边一律 `vector-effect: non-scaling-stroke`，否则非等比缩放会把分隔线拉成一片；四槽着色令牌（Houdini sop.json 的 0..3）：槽 1 一槽双旗 —— lock 压软锁（原文 bothcolor）；运行结果态（done / error）**不在牌上**：原文没有这两支旗，改由板缘环表达（CSS `--done/--error`）
-  const slotTokens = plateSlotTokens(flags);
+  // 族按节点类型取（显示令牌与此后点击派发同读一张表）；几何仍由形状注册表给，换肤不动结构
+  const family = flagFamilyForType(nodeName);
+  const slotTokens = plateSlotTokensForFamily(flags, family);
   // 牌几何从形状注册表取（本笔 shapeForNodeType 缺省 rect）。四块旗标 poly + 四条斜切线 edge；都是该形状自己的（rect 与旧 NODE_FLAG_POLYGONS/EDGES 逐位一致；换形状时这里自动跟上）；每节点形状覆写（data.shape='tilted' 等）优先，否则按类型查表（缺省 rect）
   const plateGeo = plateGeometry(shapeForNodeType(typeName, (props.data as { shape?: unknown } | undefined)?.shape));
+  const overflow = flagSlotOverflow(family, plateGeo.polygons.length);
+  if (overflow.length) console.warn(`[节点旗标] ${overflow.join('；')}；请回抄对应 NodeShapeFlags 或扩瓦片几何。`);
   const plate = h('svg', {
     class: 'alpha-node__plate',
     viewBox: '0 0 1 1',
@@ -122,7 +133,7 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
       } : {}),
     },
     // 悬停说明住在 SVG 里（原先挂在那枚已退役的右缘小方块上）：牌上没有文字层，而；「这块是哪个旗、现在开没开」得说得出话。**四槽一律给**（2026-11-29 用户实拍反馈；「按了粉块成了忽略」—— 素板块没有任何提示时，人只能靠颜色猜，猜错就以为按钮错乱）；文案顺序与 sop.json 槽位一致；slot 1 亮了软锁时改说「冻结」
-    [h('title', slotTitle(slot, token, clickable))]);
+    [h('title', slotTitle(slot, token, clickable, family))]);
   }));
   // 徽章与描边同源：一处推导，节点只显示一种状态（票 03）
   const badge = badgeForRuntime(nodeRuntime.value.get(String(props.id)))
