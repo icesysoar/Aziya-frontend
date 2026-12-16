@@ -4,10 +4,11 @@ import path from 'node:path'
 import http from 'node:http'
 import net from 'node:net'
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
+import { REPO_ROOT } from './sys-version-source.ts'
 import { SHELL_AUTOMATION_VERSION } from './shell-automation-contract.ts'
+import { scanRendererSources, parityFreshnessOf } from './sys-dist-freshness.ts'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = REPO_ROOT
 const argOf = (key: string, fallback: string): string => {
   const hit = process.argv.find((arg) => arg.startsWith(`--${key}=`))
   return hit ? hit.slice(key.length + 3) : fallback
@@ -19,24 +20,6 @@ const rows: Array<{ label: string; ok: boolean; detail: string }> = []
 const add = (label: string, ok: boolean, detail: string): void => { rows.push({ label, ok, detail }) }
 const sha256 = (file: string): string => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
-function newestUnder(dirs: string[]): { time: number; file: string } {
-  let newest = { time: 0, file: '' }
-  const walk = (dir: string): void => {
-    if (!fs.existsSync(dir)) return
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === '.tmp' || entry.name === 'node_modules') continue
-      const file = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(file)
-      else if (/\.(?:ts|js|mjs|cjs|vue|css|html|json)$/.test(entry.name)) {
-        const time = fs.statSync(file).mtimeMs
-        if (time > newest.time) newest = { time, file: path.relative(ROOT, file).split(path.sep).join('/') }
-      }
-    }
-  }
-  dirs.forEach(walk)
-  return newest
-}
 
 if (!fs.existsSync(EXE)) add('① exe 图标', false, `找不到 ${path.relative(ROOT, EXE)}（先跑 electron-builder --dir）`)
 else {
@@ -50,17 +33,11 @@ else {
 }
 
 const infoFile = path.join(ROOT, 'dist', 'build-info.json')
-if (!fs.existsSync(infoFile)) add('② 渲染层产物新鲜', false, 'dist/build-info.json 不在（先跑 npm run build）')
-else {
-  const builtAt = Date.parse(String((JSON.parse(fs.readFileSync(infoFile, 'utf8')) as { builtAt?: string }).builtAt || ''))
-  const newest = newestUnder([path.join(ROOT, 'src'), path.join(ROOT, 'node-packages')])
-  add('② 渲染层产物新鲜', Number.isFinite(builtAt) && newest.time <= builtAt,
-    Number.isFinite(builtAt)
-      ? newest.time <= builtAt
-        ? `构建于 ${new Date(builtAt).toISOString()}，不旧于最新源 ${newest.file}`
-        : `源文件 ${newest.file} 比 dist 新，先 npm run build 再重造包`
-      : 'build-info.json 的 builtAt 不是有效时间')
-}
+const hasBuildInfo = fs.existsSync(infoFile)
+const builtAt = hasBuildInfo ? Date.parse(String((JSON.parse(fs.readFileSync(infoFile, 'utf8')) as { builtAt?: string }).builtAt || '')) : Number.NaN
+const paritySources = scanRendererSources(ROOT, (rel) => /\.(?:ts|js|mjs|cjs|vue|css|html|json)$/.test(rel))
+const parityVerdict = parityFreshnessOf(builtAt, paritySources, hasBuildInfo)
+add('② 渲染层产物新鲜', parityVerdict.ok, parityVerdict.detail)
 
 const asar = path.join(RES, 'app.asar')
 const assets = path.join(ROOT, 'dist', 'assets')
@@ -294,8 +271,8 @@ else {
     if (!fs.existsSync(packed) || !fs.existsSync(built)) problems.push(`${name} 缺失`)
     else if (sha256(packed) !== sha256(built)) problems.push(`${name} 包内与 build/ 不是同一份`)
   }
-  const newest = newestUnder([path.join(ROOT, 'src'), path.join(ROOT, 'node-packages')])
-  if (fs.statSync(builtBackend).mtimeMs < newest.time) problems.push(`后端产物旧于 ${newest.file}`)
+  const newest = paritySources.reduce((best, s) => (s.mtimeMs > best.mtimeMs ? s : best), { relPath: '', mtimeMs: 0 })
+  if (fs.statSync(builtBackend).mtimeMs < newest.mtimeMs) problems.push(`后端产物旧于 ${newest.relPath}`)
   add('⑥ 后端产物同源', problems.length === 0, problems.length ? problems.join('；') : `${backendArtifacts.length} 件产物逐字节同源且不旧于源码`)
 }
 

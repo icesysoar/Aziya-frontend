@@ -22,6 +22,19 @@ export class ShellAutomationBridge {
   private requests = new Map<string, ShellBridgeRequest>()
   private sequence = 0
 
+  // 候选 2：窗口心跳。drain 被拉 = 渲染层活着；无心跳/心跳过期 ⇒ submitAndWait 立即失败，不盲等。
+  private clock: () => number = () => Date.now()
+  private lastDrainAt = 0
+  private everDrained = false
+  readonly presenceTimeoutMs = 1500
+
+  setClock(fn: () => number): void { if (typeof fn === 'function') this.clock = fn }
+  notePresence(): void { this.lastDrainAt = this.clock(); this.everDrained = true }
+  private hasLiveWindow(): boolean {
+    if (!this.everDrained) return false
+    return this.clock() - this.lastDrainAt <= this.presenceTimeoutMs
+  }
+
   submit(action: string, args: Record<string, unknown>, by = ''): ShellBridgeRequest {
     const request: ShellBridgeRequest = {
       requestId: `shell-${Date.now().toString(36)}-${(++this.sequence).toString(36)}`,
@@ -37,6 +50,7 @@ export class ShellAutomationBridge {
   }
 
   drain(): ShellBridgeRequest | null {
+    this.notePresence()
     const request = [...this.requests.values()].find((item) => item.state === 'pending')
     if (!request) return null
     request.state = 'delivered'
@@ -66,9 +80,10 @@ export class ShellAutomationBridge {
   }
 
   async submitAndWait(action: string, args: Record<string, unknown>, by = '', timeoutMs = 30_000): Promise<{ ok: boolean; result?: unknown; error?: string }> {
+    if (!this.hasLiveWindow()) return { ok: false, error: 'Aziya 主窗未打开或渲染层未就绪：等不到窗口心跳，命令未执行。请打开主窗后重试。' }
     const request = this.submit(action, args, by)
-    const deadline = Date.now() + timeoutMs
-    while (Date.now() < deadline) {
+    const deadline = this.clock() + timeoutMs
+    while (this.clock() < deadline) {
       const current = this.requests.get(request.requestId)
       if (current?.state === 'done') return { ok: true, result: current.result }
       if (current?.state === 'error') return { ok: false, error: current.error || '渲染层执行失败' }

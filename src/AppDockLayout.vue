@@ -25,9 +25,10 @@ import {
   readZoneRecord, withZoneRecord, mergeZoneRecord, isTornLayout,
   stripPanels, treePanelIds,
   APP_LAYOUT_VERSION, isLayoutVersionCurrent, readLayoutVersion, withLayoutVersion,
-  isPresetLocked, PRESET_LOCKED_KEY, LAYOUT_VERSION_KEY,
+  isPresetLocked, PRESET_LOCKED_KEY,
   type ZoneRecord,
 } from './core-zone-record.ts'
+import { resolveLayoutToRestore, createLayoutAside } from './layout-policy.ts'
 import { nodeBlockType, resolveNodeTitle, resolveNodeIcon } from './node-content.ts'
 import { logger } from './core-logger.ts'
 // F-P0-01: 「后端没连上」必须自己说出来 —— 探针与文案的唯一落点见该文件头注；（顶部「日志」窗可见；先例 W1-③ use-run-readiness.ts 结论只进日志）
@@ -843,9 +844,10 @@ function snapshotForStore(api: DockApiLike): any | null {
   return withLayoutVersion(withZoneRecord(json, mergeZoneRecord(prev, fresh, keep, override)), APP_LAYOUT_VERSION)
 }
 
-/** 锁定预设图：屏上拖拽结果改存 localStorage（按图分键），**不写 ui.appLayout** —— 文档预设永不冲掉，切走切回自动回到预设（2026-12-11 用户拍板「预设不允许被用户拖拽覆盖」） */
+const layoutAside = createLayoutAside()
+/** 锁定预设图：屏上拖拽结果存"用户那一层"（按图分键），**不写 ui.appLayout** —— 文档预设永不冲掉，切走切回优先恢复用户拖拽（2026-12-15 用户裁定：拖过的布局要留住） */
 function persistUserLayoutAside(s: string): void {
-  try { localStorage.setItem('openaziya.userAppLayout.' + String(window.__NODE_PAGE || ''), s) } catch (e) { logger.warn('AppDock', '用户布局暂存失败:', e) }
+  layoutAside.write(String(window.__NODE_PAGE || ''), s)
 }
 
 /** 立即落盘当前**去占位**布局（X 关板/拖入暂存区后调用, 防 syncLayout tryRestore 用旧布局复活） */
@@ -1190,18 +1192,16 @@ function tryRestore() {
   if (!api) return false
   viewportReflow = false
   lastReflowJson = ''
-  const saved = ui.appLayout as unknown
-  if (!saved || typeof saved !== 'object' || !(saved as any).grid) return false
-  // 布局规则版本门（2026-11-29）：旧快照是按「画布几何判栏」生成的，记录里是「全 center」；直接恢复等于把新的三栏均衡摆法废掉。版本落后 ⇒ 丢弃旧树，按现行规则重建一次；只丢摆放，不动暂存区（那是用户的选择，与摆放规则无关）
-  // 预设豁免（2026-12-11）：包作者手写的 presetLocked 布局常不带版本号 —— 缺失时按现行 APP_LAYOUT_VERSION 补版本后恢复，不整棵丢弃；带**旧**版本号的预设仍丢弃（规则变了硬恢复会把新规则废掉）
-  if (!isLayoutVersionCurrent(saved)) {
-    if (isPresetLocked(saved) && !readLayoutVersion(saved)) {
-      ;(saved as Record<string, unknown>)[LAYOUT_VERSION_KEY] = APP_LAYOUT_VERSION
-    } else {
-      logger.warn('AppDock', `布局快照版本 ${readLayoutVersion(saved) || '(无)'} < ${APP_LAYOUT_VERSION}，按三栏均衡重建默认摆放`)
-      return false
-    }
-  }
+  // 恢复哪一份（用户拖拽 / 预设 / 默认）+ 版本门，统一由 layout-policy 裁决：预设锁定图的合法用户拖拽优先，预设打底；不改入参
+  const resolution = resolveLayoutToRestore({
+    preset: ui.appLayout as unknown,
+    userAside: layoutAside.read(String(window.__NODE_PAGE || '')),
+    locked: !!ui.appLayoutPresetLocked,
+    version: APP_LAYOUT_VERSION,
+  })
+  if (resolution.reason) logger.warn('AppDock', resolution.reason)
+  if (resolution.source === 'none' || !resolution.layout) return false
+  const saved = resolution.layout
   try {
     const data = JSON.parse(JSON.stringify(saved)) as any
     const zoneOfPanel = new Map<string, Zone>()
@@ -1722,8 +1722,8 @@ function factoryResetLayout() {
   lastPersistedJson = ''
   viewportReflow = false
   lastReflowJson = ''
-  // 恢复出厂一并清掉本图的用户拖拽缓存（localStorage）—— 回预设（锁定图切走切回经 M2 重拉盘回到文档预设）或默认三栏（普通图）
-  try { localStorage.removeItem('openaziya.userAppLayout.' + String(window.__NODE_PAGE || '')) } catch { /* 清不掉不影响重置 */ }
+  // 恢复出厂一并清掉本图的用户拖拽缓存 —— 回预设或默认三栏
+  layoutAside.clear(String(window.__NODE_PAGE || ''))
   // 收起态先展开（同 resetLayout 口径）: 重建必须以全量树为起点
   if (ui.appZonesCollapsed.left) ui.toggleAppZoneCollapsed('left')
   if (ui.appZonesCollapsed.right) ui.toggleAppZoneCollapsed('right')

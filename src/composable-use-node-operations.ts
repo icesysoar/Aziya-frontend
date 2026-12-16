@@ -2,6 +2,7 @@
 
 import { reactive } from 'vue';
 import { logger } from './core-logger.ts';
+import { markStaleFrom } from './core-execution-status.ts';
 import { nodeDataRev, bumpNodeDataRev } from './node-data-rev.ts';
 // 节点命名的那一份判据（重名自动让尾号；用户 2026-10-09 第 11 条，2026-11-04 扩到手输那一路）
 import { uniqueNodeTitle } from './node-title.ts';
@@ -66,9 +67,16 @@ export function useNodeOperations({
 
     // RightSidePanel 回调: 更新 widget 值 (整体换新引用, 保证下游 computed 感知)
     function onUpdateWidget(nodeId: string, widgetName: string, value: any) {
+        const vf = getVF();
+        const node = (vf ? vf.findNode(nodeId) : null) || nodes.value.find((n: any) => n.id === nodeId);
+        const prev = node?.data?.widgetValues?.[widgetName];
         patchNodeData(nodeId, (d) => {
             d.widgetValues = { ...(d.widgetValues || {}), [widgetName]: value };
         });
+        // 值没变不标脏：同一值重复回写不该把跑好的节点打回「待重算」
+        if (JSON.stringify(prev) === JSON.stringify(value)) return;
+        // 写通道同一条：参数变 ⇒ 这颗和下游变「待重算」（判据在 core-execution-status.markStaleFrom 一处）
+        markStaleFrom(nodeId, Array.isArray(edges) ? edges : (edges?.value || []));
     }
 
     // 1/Z6.2: 更新节点外观 (node.data.style)

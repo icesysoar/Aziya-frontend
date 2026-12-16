@@ -5,7 +5,7 @@ import { nodeFlagsFor, polygonPoints, plateSlotTokens } from './node-tile.ts';
 import { isNodeBypassed, isNodeMuted } from './node-bypass.ts';
 // 形状注册表（Houdini NodeShapes/*.json 生成的 36 形状 + type->shape 查表）；本笔先接 rect（与 lib/node-tile.ts 旧常量逐位一致，零视觉变化）；其余形状逐颗接 + 截图验收
 import { shapeForNodeType, plateGeometry, shapeOutline } from './node-shape-registry.ts';
-import { nodeStatus, nodeErrorText, nodeRuntime } from './core-execution-status.ts';
+import { nodeStatus, nodeErrorText, nodeRuntime, badgeForRuntime } from './core-execution-status.ts';
 import { nodeChip } from './node-chip.ts';
 import { nodeIconKey } from './node-icon-key.ts';
 
@@ -124,9 +124,12 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     // 悬停说明住在 SVG 里（原先挂在那枚已退役的右缘小方块上）：牌上没有文字层，而；「这块是哪个旗、现在开没开」得说得出话。**四槽一律给**（2026-11-29 用户实拍反馈；「按了粉块成了忽略」—— 素板块没有任何提示时，人只能靠颜色猜，猜错就以为按钮错乱）；文案顺序与 sop.json 槽位一致；slot 1 亮了软锁时改说「冻结」
     [h('title', slotTitle(slot, token, clickable))]);
   }));
+  // 徽章与描边同源：一处推导，节点只显示一种状态（票 03）
+  const badge = badgeForRuntime(nodeRuntime.value.get(String(props.id)))
   return h('div', {
     class: 'alpha-node__tile',
     'data-shape': plateGeo.name,
+    'data-runtime-danger': badge?.danger ? '1' : undefined,
     title: (typeName ? `${displayTitle} · ${typeName}` : displayTitle) + (errWhy ? ` · 出错：${errWhy}` : ''),
     // 2026-10-30 用户令（红叉实拍）：瓦片上的 ? 与 +/∨ 两颗圆钮**删掉** —— 内容入口；为**双击瓦片**（stopPropagation 防止冒泡到画布双击缩放）。恒瓦片后双击 = 打开；独立页（onToggle 实参由 renderCompactBar 递 openNodePageFromTile）
     onDblclick: (e: MouseEvent) => { e.stopPropagation(); onToggle(e); },
@@ -140,29 +143,20 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
         ? (e: MouseEvent) => { e.stopPropagation(); onNameDblclick(e); }
         : undefined,
     }, displayTitle),
-    // 运行时徽章（Houdini cooking 状态）：cached / err / run / #N。只在有非默认状态时才画，避免把每个静态节点都污染
-    (() => {
-      const runtime = nodeRuntime.value.get(String(props.id))
-      if (!runtime) return []
-      const badge = runtime.cached ? 'cached'
-        : runtime.status === 'error' ? 'err'
-        : runtime.status === 'cooking' ? 'run'
-        : runtime.status === 'done' && runtime.cookCount > 1 ? `#${runtime.cookCount}`
-        : ''
-      return badge ? [h('span', {
-        class: 'alpha-node__runtime-badge',
-        title: `运行时状态: ${badge}`,
-        style: {
-          fontSize: '10px',
-          color: '#fff',
-          background: 'rgba(0,0,0,0.35)',
-          borderRadius: '3px',
-          marginLeft: '4px',
-          lineHeight: '1',
-          pointerEvents: 'none',
-        },
-      }, badge)] : []
-    })(),
+    // 运行时徽章：八态图标与文案都来自状态真源的映射表（票 03），本文件只画不判
+    badge ? [h('span', {
+      class: 'alpha-node__runtime-badge',
+      title: badge.title,
+      style: {
+        fontSize: '10px',
+        color: '#fff',
+        background: 'rgba(0,0,0,0.35)',
+        borderRadius: '3px',
+        marginLeft: '4px',
+        lineHeight: '1',
+        pointerEvents: 'none',
+      },
+    }, badge.icon)] : [],
     h('div', { class: 'alpha-node__tile-face' }, [
       // 芯片（圆底 + 字形 + 运行进度环）只有一枚组件，几处消费点共用 —— 见 node-chip.ts 头注；键由 nodeIconKey 一处解析：绕过它自己递 null 给工厂，就会「画布念一枚、页签念另一枚」
       nodeChip({

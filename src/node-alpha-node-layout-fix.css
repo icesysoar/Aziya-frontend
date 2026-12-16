@@ -805,6 +805,8 @@
   /* ⚠ 瓦片**不许**再 clip：节点名住在牌外上方（Houdini 原样），overflow:hidden 会把它；整段裁掉 —— 实测 `getBoundingClientRect` 一切正常、屏幕上什么都没有，最难找的一类；圆角裁切改由下面两层各自负责：染色层 `::before` 自带 border-radius:inherit；切板 SVG `.alpha-node__plate` 自己 overflow:hidden */
   overflow: visible;
 }
+/* 运行时异常描边（票 03）：出错/被中止的瓦片在缩到最小时靠这圈红环认出，不依赖要看清徽章文字 */
+.node-editor-shell .alpha-node__tile[data-runtime-danger='1'] { outline: 2px solid var(--an-danger-fg); outline-offset: 1px; }
 /* 染色层：唯一指挥 = --node-bg（双层菜单第二排 / data.bgColor）；v25.1 用户裁定「不应该没选颜色就有颜色」：旧版吃 --node-color（类型色）× 0.16 薄染；—— 没选色的瓦片自带类型色、动第一排图标色瓦片跟着变，两个症状同源；没给过 bgColor = transparent 露出素板；给了 = 实色铺满（不用半透明，红线） */
 .node-editor-shell .alpha-node__tile::before {
   content: '';

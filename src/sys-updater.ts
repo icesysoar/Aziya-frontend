@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { app } from 'electron'
 import { PROJECT_ROOT } from './sys-launcher-core.ts'
+import { semverCompare as compareSemver } from './sys-version-source.ts'
 const execFileP = promisify(execFile)
 
 const GITHUB_REPO = 'icesysoar/Aziya-frontend'
@@ -145,17 +146,6 @@ async function remoteInfo(): Promise<{ commits: number | null; sha: string }> {
 export async function checkForUpdates(): Promise<UpdaterResult> {
   if (isInstalled()) return checkInstalledUpdate()
   return checkSourceUpdate()
-}
-
-/** 语义版本比较：>0 = a 新于 b。electron-updater 的 isUpdateAvailable 只回答"远端可升"；本地**领先** Release（发布流程没跟上）它不表达 —— 设置页要知道这层，才能把「已是最新」说诚实。 */
-function compareSemver(a: string, b: string): number {
-  const pa = String(a || '').split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0)
-  const pb = String(b || '').split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0)
-  for (let i = 0; i < 3; i++) {
-    const d = (pa[i] || 0) - (pb[i] || 0)
-    if (d) return d > 0 ? 1 : -1
-  }
-  return 0
 }
 
 // 2026-12-14 本机网络实测：到 github.com 主站（releases.atom / releases.latest）间歇性超时（ERR_CONNECTION_TIMED_OUT），一次失败不代表下次失败（错误里甚至带着上一次成功拿到的 feed）——

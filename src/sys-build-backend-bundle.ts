@@ -8,7 +8,7 @@ import { build, type Plugin } from 'esbuild'
 const SELF_NAME = import.meta.url.split('/').pop()
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { REPO_ROOT, PACKAGE_JSON, readVersionOf } from './sys-version-source.ts'
 const OUT_DIR = 'build'
 const OUT_FILE = 'mock-server.js'
 /** 后端产物旁边必须有的独立工作进程（原生推理不能塞进 bundle 的同步路径里跑）：
@@ -84,7 +84,7 @@ export function plan(root: string): BackendBundlePlan {
       define: {
         __dirname: '__aziyaDirname',
         __filename: '__aziyaFilename',
-        __APP_VERSION__: JSON.stringify(JSON.parse(fs.readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).version || ''),
+        __APP_VERSION__: JSON.stringify(readVersionOf(fs.readFileSync(PACKAGE_JSON, 'utf8'))),
       },
       plugins: [vueStub],
       metafile: true,
@@ -126,7 +126,7 @@ function stamp(file: string): { exists: boolean; mtimeMs: number; bytes: number 
 }
 
 async function main(argv: string[] = process.argv.slice(2)): Promise<number> {
-  const root = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..')
+  const root = REPO_ROOT
   const p = plan(root)
   const before = stamp(p.outfile)
   const newestSource = (() => {

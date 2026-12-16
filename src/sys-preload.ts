@@ -8,6 +8,7 @@
  * sandbox:false 下主进程以 require 加载），webPreferences.preload 路径同目录。
  */
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { createProgressSubscription } from './updater-view.ts'
 
 // 2026-12-14 开发者工具面（用户拍板全开）：包作者/Agent 调试节点的截屏通道 —— 窄面只读（无参数、只拍主窗，主进程 capturePage）；装机态渲染层拍不了自己的合成帧，必须走主进程
 contextBridge.exposeInMainWorld('__aziyaShellCapture', {
@@ -77,9 +78,11 @@ contextBridge.exposeInMainWorld('electron', {
   updaterCheck: () => ipcRenderer.invoke('updater:check'),
   updaterUpdate: () => ipcRenderer.invoke('updater:update'),
   // 下载进度推送（横幅「下载中 45%」——主进程 updater:progress 通道）
-  updaterOnProgress: (cb: (p: { percent: number; mbps: number }) => void) => {
-    ipcRenderer.on('updater:progress', (_e, d) => { try { cb(d) } catch { /* 渲染层回调异常不影响推送 */ } })
-  },
+  updaterOnProgress: (cb: (p: { percent: number; mbps: number }) => void) => createProgressSubscription(
+    (event, handler) => ipcRenderer.on(event, handler),
+    (event, handler) => ipcRenderer.removeListener(event, handler),
+    cb,
+  ),
   updaterRelaunch: () => ipcRenderer.invoke('updater:relaunch'),
   shellRestart: () => ipcRenderer.invoke('shell:restart'),
   updaterStartupNotice: () => ipcRenderer.invoke('updater:startup-notice'),

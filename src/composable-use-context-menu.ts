@@ -15,7 +15,7 @@ import { clampMenuPosition } from './ui-menu-position.ts';
 // 批量方向判据与节点浮窗菜单共读同一处（两份各自取反 = 一个入口说「忽略这 3 颗」而另一个；入口的行为是「2 颗忽略 1 颗取消」，那正是本文件旧 Bypass 那枚在混合选区下的形状）
 import { batchNext } from './core-batch-state.ts';
 // 「这颗是不是蓝图引用」的判据只有一份（blueprint-ref），菜单在这里问而不自己写组合。
-import { isBlueprintRef } from './node-blueprint-ref.ts';
+import { isBlueprintRef, applyBlueprintVersionChoiceToNode } from './node-blueprint-ref.ts';
 // 下钻参数由契约层一处构造（与双击那条同一个函数），这里不再自己拼 detail。
 import { subgraphEnterDetail } from './node-subgraph-container.ts';
 // ②: 下钻里那条接口线的删除必须走同一个判据（与 Delete 键那条共读 onInterfaceDisconnect）；这里的 import 只为认「这条线是不是接口线」—— 真正的撤销在 subgraph-interface 那一处
@@ -25,6 +25,7 @@ import { comfyViewUrl, type ComfyImageRef } from '../node-packages/comfy/core/co
 // 「添加图」那块空框的形状与色档轮转、以及「它套在谁家里」的判据都在 lib/node-groups.ts；一份（这里曾自带第二份色板，并把没归一的条目直接塞进数组）
 import { makeGroup, groupParentId } from './node-groups.ts';
 import { getHttpBase } from './core-connection-config.ts';
+import { isDisplayFlag } from './node-display-flag.ts';
 
 /* ④：从节点 widgetValues.last_video 归一出产物引用（Board.vue / StepBoard.vue 同款三态：裸文件名字符串 / {filename,subfolder,type} 对象）。没有产物 → null（菜单就不挂产物项；不摆一个点开没反应的假项） */
 function nodeProductRef(node) {
@@ -313,6 +314,29 @@ export function useContextMenu(deps) {
                         label: node?.data?.locked ? '解锁这份蓝图（退出这一层时改动写回定义）' : '锁定这份蓝图（改动不再写回定义）',
                         action: () => onToggleBlueprintLock(node),
                     },
+                    ...(node?.data?.bpUpgrade ? [
+                        {
+                            label: `升级到 v${node.data.bpUpgrade.to}（${node.data.bpUpgrade.changes.join('；')}）`,
+                            action: () => {
+                                const r = applyBlueprintVersionChoiceToNode(node, 'upgrade', node.data.bpLatest);
+                                setStatus(r.note, r.ok ? 'success' : 'warn');
+                            },
+                        },
+                        ...(node?.data?.bpPinned ? [{
+                            label: `回退到 v${node.data.bpUpgrade.from}（只读旧版快照）`,
+                            action: () => {
+                                const r = applyBlueprintVersionChoiceToNode(node, 'rollback');
+                                setStatus(r.note, r.ok ? 'success' : 'warn');
+                            },
+                        }] : []),
+                    ] : []),
+                    ...(node?.data?.bpRolledBack && node?.data?.bpLatest ? [{
+                        label: `回到最新版 v${node.data.bpLatest.version || '?'}`,
+                        action: () => {
+                            const r = applyBlueprintVersionChoiceToNode(node, 'upgrade', node.data.bpLatest);
+                            setStatus(r.note, r.ok ? 'success' : 'warn');
+                        },
+                    }] : []),
                     { label: '更新蓝图（把这一颗的内容写回定义）', action: () => onUpdateBlueprint(node) },
                     { label: '从蓝图重载（丢掉本地那份，回到定义）', action: () => onReloadFromBlueprint(node) },
                     { label: '解包成本页实例（脱离蓝图，只改本页）', action: () => onUnbundle(node) },
@@ -351,7 +375,7 @@ export function useContextMenu(deps) {
                 },
                 {
                     // display 是互斥的（一个网络只认一颗输出节点）—— 多选时只认第一颗；靠 disabled 说清楚，不让「点一下静默丢一半」发生
-                    label: (selectedNodes[0]?.data?.display ? '取消输出节点' : '设为输出节点（Display：跑图停在这颗）'),
+                    label: (isDisplayFlag(selectedNodes[0]) ? '取消输出节点' : '设为输出节点（Display：跑图停在这颗）'),
                     action: () => { if (selectedNodes[0]) onToggleNodeFlag(selectedNodes[0].id, 'display'); },
                     disabled: selectedNodes.length !== 1,
                 },

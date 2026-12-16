@@ -8,16 +8,15 @@ import { checkPackageContract } from './shell-package-contract.ts'
 import { prunePackageData } from './sys-shell-package-server.ts'
 import { bootstrapNodePackages } from './sys-node-package-bootstrap.ts'
 import { writeJsonAtomic } from './core-atomic-write.ts'
+import { semverCompare } from './sys-version-source.ts'
 
 export interface ImportResult { ok: boolean; id?: string; version?: string; files?: number; workflows?: number; needsForce?: boolean; oldVersion?: string; newVersion?: string; downgrade?: boolean; error?: string }
 
 const SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
-function versionRank(v: string): number[] { return String(v || '0').split('.').map((n) => parseInt(n, 10) || 0) }
 function versionCmp(a: string, b: string): 'lt' | 'eq' | 'gt' {
-  const pa = versionRank(a); const pb = versionRank(b)
-  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) < (pb[i] || 0)) return 'lt'; if ((pa[i] || 0) > (pb[i] || 0)) return 'gt' }
-  return 'eq'
+  const d = semverCompare(a, b)
+  return d < 0 ? 'lt' : d > 0 ? 'gt' : 'eq'
 }
 
 function readManifestOf(dir: string): Record<string, any> | null {

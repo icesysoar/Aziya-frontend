@@ -40,6 +40,7 @@ import type { BackendWatcher } from './sys-backend-dev-watch.ts'
 // 软件更新（双轨：装机态 electron-updater / 源码态 git 快进）
 import { checkForUpdates, applyUpdate, decideStartupNotice, quitAndInstall } from './sys-updater.ts'
 import { killProcessTree } from './core-kill-tree.ts'
+import { parseLauncherStatus, decideRestartAction } from './shell-restart-handshake.ts'
 // 装机器用的自检（判据在 shared/self-check.ts）：安装器带 `--self-check` 起一次；能跑到这一行就证明主进程进了 JS —— 崩在它之前的那些形状（本机实测：exe 路径含非 ASCII ×；Chromium 沙盒开 ⇒ 秒退 0x80000003、一个字不吐）就正好量得出来；位置要紧：必须在这一堆开机动作之前 —— 不开窗、不起后端、不播种、不写用户那一份数据
 const SELF_CHECK = selfCheckOutPath(process.argv)
 if (SELF_CHECK !== null) {
@@ -648,7 +649,7 @@ async function boot() {
   // ⚠ 身份核对（自 aziya 壳回灌，2026-10-29 那条）：waitForServer 只判「有没有 HTTP 响应」⇒ 端口上；别人的后端也能让它过。/api/health 的响应里带 pid ⇒ 说得清端口上站着的是不是本次拉起的那个；⚠ 本仓不因此中止启动（口径与壳那份不同）：复用同应用已有后端是既定行为，见上面那条端口预检；这一格只把身份读数说出来 —— 真出现「陌生后端」时 server.ts 的 probePort 指纹判据会拒绝复用并报错退出
   if (backendProc) {
     const health = await probeBackendHealth(cfg.httpBase)
-    const verdict = backendIdentityVerdict(health, backendProc?.pid ?? 0)
+    const verdict = backendIdentityVerdict(health, backendProc.pid)
     if (!verdict.ok) {
       console.warn(`[launcher] 后端身份核对：${verdict.msg}（本仓按「复用已有后端」的既定口径继续）`)
     } else {
@@ -1066,22 +1067,33 @@ ipcMain.handle('updater:relaunch', async () => {
 ipcMain.handle('shell:restart', async () => {
   const launcher = path.join(path.dirname(process.execPath), 'node-packages', 'aziya-agent-launch.cmd')
   if (IS_PACKAGED && fs.existsSync(launcher)) {
-    // 竞态修复（2026-12-12 包作者实测：restart 后进程归零、3 分钟轮询无响应）：
-    // 启动器 start 有 ready 短路 —— 主进程 app.exit 后独立的后端 node.exe 还存活几秒，8201 仍响应
-    // ⇒ 启动器判定「已在跑」直接返回不拉新实例 ⇒ 旧壳死透后什么都不剩。
-    // 修法：先杀自己的后端（8201 立即空）+ 延迟 2.5s 再经 cmd 跑启动器（不经 explorer——它对 .cmd 的
-    // 文件关联转发不吃第二个参数）——启动器 Get-Status 必然不通 ⇒ 必走拉起分支。
-    try {
-      backendProcToIgnore = backendProc   // 我们主动杀的，别触发死亡重拉
-      backendProc?.kill()
-    } catch { /* 后端已死无所谓 */ }
-    // 经 powershell 而非 cmd：Node spawn 会给含空格参数自动加引号，cmd /s 的引号规则跟嵌套引号一撞就静默炸
-    // （2026-12-12 二次实测：cmd 版 50s 内启动器根本没被执行）；ps1 路径用单引号包裹，双引号只包整条 -Command，互不嵌套
+    // 握手修复：以启动器 status 读数替代固定等待，判据全在 shell-restart-handshake（避免 ready 短路不拉新实例）
     const launcherPs1 = path.join(path.dirname(process.execPath), 'node-packages', 'aziya-agent-launch.ps1')
+    const probe = (): ReturnType<typeof parseLauncherStatus> => {
+      if (!fs.existsSync(launcherPs1)) return null
+      try {
+        const out = execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', launcherPs1, 'status'], { encoding: 'utf8', timeout: 4000, windowsHide: true })
+        return parseLauncherStatus(out)
+      } catch { return null }
+    }
+    if (decideRestartAction(probe(), 'before-stop', 0, 8000) === 'stop') {
+      try {
+        backendProcToIgnore = backendProc   // 我们主动杀的，别触发死亡重拉
+        backendProc?.kill()
+      } catch { /* 后端已死无所谓 */ }
+      // 轮询 status 取代固定等待：占着就等、空了立即拉、超时也拉（总比进程归零强）
+      const began = Date.now()
+      for (;;) {
+        const action = decideRestartAction(probe(), 'after-stop', Date.now() - began, 8000)
+        if (action !== 'wait') break
+        await new Promise((r) => setTimeout(r, 300))
+      }
+    }
+    // 经 powershell 而非 cmd：node 对含空格参数自动加引号会撞 cmd /s 规则静默炸；ps1 路径用单引号，双引号只包整条 -Command
     if (fs.existsSync(launcherPs1)) {
-      spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `Start-Sleep -Seconds 2; & '${launcherPs1}' start`], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+      spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `& '${launcherPs1}' start`], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
     } else {
-      spawn('cmd.exe', ['/d', '/s', '/c', `timeout /t 2 /nobreak >nul & call "${launcher}" start`], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+      spawn('cmd.exe', ['/d', '/s', '/c', `call "${launcher}" start`], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
     }
     setTimeout(() => app.exit(0), 300)
     return { ok: true, installed: true }

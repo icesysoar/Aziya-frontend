@@ -35,9 +35,9 @@ import { buildConnectionConfig } from './core-connection-config.ts';
 import { applyThemeToDom, resolveTheme, readStoredTheme, persistTheme, useThemeStore, refreshShellTheme, isDarkThemeId } from './ui-theme.ts';
 // 快捷键唯一真相源 = canvas-keymap KEYMAP (面板只读派生, 下线双源假录制)
 import { keymapDisplay, KEYMAP_GROUPS } from './node-canvas-keymap.ts';
-// 关于页版本号单一真相源 = 根 package.json (Vite 原生 JSON import; 旧实现硬编码 'v0.0.1' 双源, 改版本必漏改)
-// 版本真相源改指仓库根 package.json（name/version/dependencies 同域）。
-import appPackage from '../package.json';
+// 关于页版本只认构建期注入的 __APP_VERSION__（vite 从根 package.json 读，与安装包同源）。
+import { checkStatusOf, updateStatusOf } from './updater-view.ts';
+
 // 版本号格式单点 (V0.N = 提交次数即次版本号): 本文件只拼 'V' 前缀, 不做第二次格式化
 // 设置读取与开机回放迁公共包（首屏不再静态背设置窗）；re-export 保留公共面
 import { STORAGE_KEY, FONT_STEPS, FONT_MIN, FONT_MAX, applyFontSettings, applyCustomTheme, clearCustomTheme, applyNamedTheme, applySavedTheme, loadSettings } from './core-settings-core.ts';
@@ -438,7 +438,7 @@ export default defineComponent({
             return h('div', { class: 'alpha-settings__about-group-row alpha-settings__about-group-row--update' }, [
                 h('div', { class: 'alpha-settings__about-update-info' }, [
                     h('div', { class: 'alpha-settings__row-label' }, '软件更新'),
-                    h('div', { class: 'alpha-settings__row-desc' }, '当前版本 v' + (appPackage as unknown as { version: string }).version + ' —— 安装包从 GitHub Release 检查新版本；源码运行与主线比对。更新后重启生效。'),
+                    h('div', { class: 'alpha-settings__row-desc' }, '当前版本 v' + __APP_VERSION__ + ' —— 安装包从 GitHub Release 检查新版本；源码运行与主线比对。更新后重启生效。'),
                     updaterStatus.value
                         ? h('span', {
                               class: 'alpha-settings__about-update-status alpha-settings__about-update-status--' + updaterStatusKind.value,
@@ -481,40 +481,11 @@ export default defineComponent({
             updaterStatus.value = '';
             try {
                 const r = await window.electron.updaterCheck();
-                if (r.ok) {
-                    updaterAvailable.value = !!r.available;
-                    updaterChannel.value = r.channel === 'installed' ? 'installed' : 'source';
-                    updaterStatusKind.value = 'ok';
-                    if (r.channel === 'installed') {
-                        // 装机态：报版本号，不报提交数（安装包用户看不到 git）；本地比 Release 新（发布流程没跟上）要明说，不许含糊成"已是最新"（2026-12-14 用户报「版本信息说不清更新到哪版」）
-                        updaterStatus.value = r.available
-                            ? '发现新版本 v' + (r.remoteVersion || '?') + '（当前 v' + (r.currentVersion || '?') + '），点「下载安装包」升级'
-                            : r.localAheadRelease
-                                ? '当前 v' + (r.currentVersion || '?') + ' 比 GitHub Release（v' + (r.remoteVersion || '?') + '）还新 —— 发布流程尚未跟上，暂无可升级的安装包'
-                                : '已是最新版本（v' + (r.currentVersion || '?') + '，与 GitHub Release v' + (r.remoteVersion || '?') + ' 一致）';
-                    } else if (r.available) {
-                        const ahead = r.remoteCommits != null && r.localCommits != null
-                            ? r.remoteCommits - r.localCommits
-                            : null;
-                        updaterStatus.value = ahead != null
-                            ? '主线领先 ' + ahead + ' 个提交（本地 ' + r.localCommits + ' / 主线 ' + r.remoteCommits + '）'
-                            : '主线有新的提交，点「更新到主线」升级';
-                    } else {
-                        // 本地领先（有未推送提交）与「真的一致」是两件事 —— 不许把前者说成"已是最新版本"
-                        if (r.localAhead && r.localCommits != null && r.remoteCommits != null) {
-                            updaterStatusKind.value = 'info';
-                            updaterStatus.value = '本地领先主线 ' + (r.localCommits - r.remoteCommits) + ' 个提交（有未推送的本地提交）—— 主线暂无新内容';
-                        } else {
-                            updaterStatus.value = r.localCommits != null
-                                ? '已是最新版本（与主线一致，共 ' + r.localCommits + ' 个提交）'
-                                : '已是最新版本';
-                        }
-                    }
-                } else {
-                    updaterAvailable.value = false;
-                    updaterStatusKind.value = 'error';
-                    updaterStatus.value = '检查更新失败: ' + (r.error || '未知');
-                }
+                const v = checkStatusOf(r);
+                updaterAvailable.value = v.available;
+                updaterChannel.value = v.channel;
+                updaterStatusKind.value = v.kind;
+                updaterStatus.value = v.text;
             } catch (e) {
                 updaterAvailable.value = false;
                 updaterStatusKind.value = 'error';
@@ -536,21 +507,11 @@ export default defineComponent({
             updaterUpdating.value = true;
             try {
                 const r = await window.electron.updaterUpdate();
-                if (r.ok && r.updated) {
-                    updaterAvailable.value = false;
-                    updaterInstallReady.value = r.channel === 'installed';
-                    updaterStatusKind.value = 'ok';
-                    updaterStatus.value = r.channel === 'installed'
-                        ? '安装包已下载，点「重启并安装」完成升级'
-                        : '已快进到主线最新（' + r.localCommits + ' 个提交）—— 重启应用后生效';
-                } else if (r.ok && !r.updated) {
-                    updaterAvailable.value = false;
-                    updaterStatusKind.value = 'info';
-                    updaterStatus.value = r.channel === 'installed' ? '没有可下载的安装包' : '无需更新：已与主线一致';
-                } else {
-                    updaterStatusKind.value = 'error';
-                    updaterStatus.value = '更新失败: ' + (r.error || '未知');
-                }
+                const v = updateStatusOf(r);
+                updaterAvailable.value = v.available;
+                updaterInstallReady.value = v.installReady;
+                updaterStatusKind.value = v.kind;
+                updaterStatus.value = v.text;
             } catch (e) {
                 updaterStatusKind.value = 'error';
                 updaterStatus.value = '更新失败: ' + (e?.message || e);
