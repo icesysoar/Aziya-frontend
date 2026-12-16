@@ -12,6 +12,8 @@ import { countPortEdges } from './node-port-edge-count.ts';
 import { isNodeBypassed } from './node-bypass.ts';
 // 静音（别人那张图上带的 `mode:4`，导入时写成 `data.muted`）：引擎那一半在 node-bypass.ts 已生效；这三处挂类点是**屏上**那一半 —— 一颗亮着却不执行的颗，用户读到的就是「界面在说反话」；压暗复用忽略那一条现成的规则（所以静音也挂 `alpha-node--bypassed`），牌面文字由 CSS 里那条；组合选择器换成「静音」。**刻意不再写一套灰罩**：那条锁自己的验牙会被我多出来的 color-mix 弄红；详见 .aziya/tasks/board.md 的
 import { isNodeMuted } from './node-bypass.ts';
+// 节点图标色单一口径：用户选色 > 包声明色 > Houdini default.nodecolors 类型色 > CSS 中性灰；只写 --node-color，不碰板体 --node-bg（v25 素板裁定）
+import { resolveNodeColor } from './node-type-color.ts';
 // 收起态瓦片：形状与旗标语义来自 Houdini 的外观蓝图（lib/node-tile.ts 只给判据，颜色在 CSS）；—— 瓦片拼装（renderNodeTile）已搬进 nodes/node-tile-view.ts 共享件，本文件只取件；助手活动可视链路（用户 2026-10-05）：机器面/接管助手正在操作本节点 → 标题高亮；状态源 = 后端 /api/run/activity 的前端单例轮询（composable 模块级单例，与 AppTopShell 同一份）；⚠️ 这里只接 `isNodeOperating(id)`（**按键粒度**），刻意不接那份整页状态 ref：卡片渲染函数读一个 ref 就等于给全部 N 张卡注册依赖，而那条轮询每 3 秒回一次 ——；换一次引用就是一次全画布重渲染（用户 2026-10-05 报「切工作流卡、顶部滑块卡、整体很卡」；的主因之一）。按键索引只有真变（换节点/收工）才惊动涉及的那一两张卡；顶栏那种**面板级**消费方（就一处 tab 列表）读整份 ref 才是正确用法，两者刻意分开
 import { isNodeOperating } from '../node-packages/agent/core/composable-use-assistant-activity.ts';
 // nodes-10: 可用性门求值核心 (TTL 缓存 + 抖动容错)
@@ -667,7 +669,8 @@ function createNodeComponent(nodeDef) {
 
       return () => {
         // 节点类型色 (test: nodes-13 P0 TDZ 修复 —— 上移声明到 app 分支之前, 供 renderAppFormShell 使用)
-        const nodeColor = props.data?.color || color;
+        // 2026-12-16 接 211 条 Houdini 类型色：包没声明色时按类型兜底（node-type-color.ts）；只影响 --node-color，板体素板不动
+        const nodeColor = resolveNodeColor({ declaredColor: props.data?.color, defColor: color, type: nodeName });
         // ui-57 十一次修正: 节点显示标题 = 属性栏「标题」配置 (widgetValues.title, 非空时)；否则回退类型名 —— 属性栏与节点显示保持一致 (chat-dialog 等能力包节点有 title widget)；nodes-66 PM 十次迭代 Part 1: 改为**共享口径** resolveNodeTitle —— 与应用态 dockview；面板标题同源, 否则节点态露出内部 type (chat-dialog) 而应用态是中文名 (对话栏)；两态"内容没对上"的可见根因之一即此
         const titleText = resolveNodeTitle({ id: props.id, type: nodeName, data: props.data });
         // nodes-29: 读取异步 renderer 就绪信号 (订阅依赖), 就绪后自动重渲染, 无需用户手动折叠
