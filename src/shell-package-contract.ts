@@ -234,11 +234,13 @@ function checkRuleCopy(dir: string): string[] {
   try { text = fs.readFileSync(file, 'utf8') } catch {
     return [`R7 ${PACKAGE_CONTRACT_FILE} 读不出来（权限或编码问题）`]
   }
-  // 文档首屏写着 `契约版本：contract-N`；抓最大的那个数字，认最新口径
-  let version = 0
-  for (const m of text.matchAll(/contract-(\d+)/g)) version = Math.max(version, Number(m[1]))
+  // 版本只认首屏声明行「契约版本：contract-N」，正文里任何 contract-N 字面（历史引用、
+  // 迁移说明、未来版本占位）都不参与判定——全文取 max 会让正文更大的数字掩盖真实落后，
+  // 也会让没有声明行的文档靠正文数字蒙混过关（contract-version-parse.test.ts 锁死）。
+  const decl = text.match(/契约版本[：:]\s*`?contract-(\d+)`?/m)
   const current = Number(SHELL_PACKAGE_CONTRACT_VERSION)
-  if (!version) return [`R7 ${PACKAGE_CONTRACT_FILE} 里找不到 contract-N 版本标记（是不是只留了链接或删节了？）`]
+  if (!decl) return [`R7 ${PACKAGE_CONTRACT_FILE} 首屏找不到「契约版本：contract-N」声明行（正文里的 contract-N 不算；是不是只留了链接或删节了？）`]
+  const version = Number(decl[1])
   if (version < current) {
     return [`R7 包内规则副本是 contract-${version}，壳当前是 contract-${current}：把新版 ${PACKAGE_CONTRACT_FILE} 复制进去再交付`]
   }
