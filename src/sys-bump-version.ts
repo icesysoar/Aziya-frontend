@@ -25,16 +25,16 @@
  * ============================================================================
  */
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { execFileSync } from 'node:child_process'
 import {
+  REPO_ROOT,
   appVersion,
   bumpVersion,
   isValidVersion,
   writeAppVersion,
 } from './sys-version-source.ts'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = REPO_ROOT
 
 const argv = process.argv.slice(2)
 const show = argv.includes('--show')

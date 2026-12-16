@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process'
 const SELF_NAME = import.meta.url.split('/').pop()
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-const ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..')
+import { REPO_ROOT, readVersionOf } from './sys-version-source.ts'
+const ROOT = REPO_ROOT
 const ICO = path.join(ROOT, 'src', 'app-icon.ico')
 
 /** 我们那份 .ico 里最大的一枚图标的原始字节（PNG 或 BMP），拿它当"这图标是我们的"的指纹 */
@@ -38,8 +38,7 @@ function main(argv: string[]) {
   if (!fs.existsSync(exe)) { console.error(`CHECK=RED 找不到 exe：${exe}（先跑 electron-builder --dir）`); return 1 }
   if (!fs.existsSync(ICO)) { console.error(`CHECK=RED 图标源不在盘上：${ICO}`); return 1 }
   const fp = icoFingerprint()
-  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { version?: string, name?: string }
-  const version = String(pkg.version || '0.0.0')
+  const version = readVersionOf(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) || '0.0.0'
 
   if (!checkOnly) {
     // 2026-12-14：这台机器对「中文路径下的 EXE 执行」一律 exit 5 静默死（app-builder/7za/rcedit 全家）——

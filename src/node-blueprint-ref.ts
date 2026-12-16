@@ -9,6 +9,7 @@ import type { ShellPort } from './node-subgraph-container.ts'
 // 端口名的唯一取法（三段把手 `type:<名>:<类型>` 与 `widget:<名>` 都在它那儿）。
 // 形状指纹要读端口名，自己再拼一份 split(':') 就是第二真相源 —— 端口名可以带冒号时两边会分叉。
 import { parsePortName } from './node-port-types.ts'
+import { blueprintUpgradeNotice, applyBlueprintVersionChoice } from './node-blueprint-versioning.ts'
 /** 一份蓝图定义 —— 与实例子图同形，额外带归属（name/category）与版本 */
 export interface BlueprintDef {
   id: string
@@ -25,6 +26,8 @@ export interface BlueprintDef {
    * 读成「这一层没有组」是对的，读成「继续用外面那份」就是他实拍里那四块空框。
    */
   groups?: unknown[]
+  params?: Record<string, unknown>
+  defaults?: Record<string, unknown>
 }
 
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
@@ -78,6 +81,8 @@ export function canonicalBlueprintDef(raw: unknown, idHint = ''): BlueprintDef |
     nodes,
     links,
     groups: arr(inner.groups),
+    params: (inner.params && typeof inner.params === 'object') ? inner.params as Record<string, unknown> : undefined,
+    defaults: (inner.defaults && typeof inner.defaults === 'object') ? inner.defaults as Record<string, unknown> : undefined,
   }
 }
 
@@ -228,28 +233,41 @@ function hydrateLevel(
         return { ...node, data: { ...node.data, bpMissing: true } }
       }
       changed = true
-      // 内容段先克隆再下探：定义是**共享**的那一份，就地改会把别人那一页的图也改了。
-      const inner = JSON.parse(JSON.stringify(def.nodes)) as unknown[]
+      // 旧版工作流先说清「升级会改什么」；带快照时继续用旧内容，不带才退回库里最新那份。
+      const notice = blueprintUpgradeNotice(node.data, def)
+      const pinned = (node.data?.bpPinned && typeof node.data.bpPinned === 'object') ? node.data.bpPinned as Record<string, unknown> : null
+      const usePinned = !!(notice && pinned && Array.isArray(pinned.nodes))
+      const content = usePinned ? pinned : def
+      const shownVersion = usePinned ? notice!.from : def.version
+      const inner = JSON.parse(JSON.stringify(content.nodes || [])) as unknown[]
       const deeper = hydrateLevel(inner, defs, [...path, bid])
+      const contentInputs = JSON.parse(JSON.stringify(content.inputs || []))
+      const contentOutputs = JSON.parse(JSON.stringify(content.outputs || []))
       return {
         ...node,
         data: {
           ...node.data,
           bpHydrated: true,
-          bpVersion: def.version,
+          bpVersion: shownVersion,
+          bpUpgrade: notice || undefined,
+          bpLatest: def,
+          bpPinned: pinned || undefined,
+          bpParams: content.params || node.data?.bpParams,
+          bpDefaults: content.defaults || node.data?.bpDefaults,
           blueprintName: node.data?.blueprintName || def.display_name || def.name,
-          inputs: JSON.parse(JSON.stringify(def.inputs)),
-          outputs: JSON.parse(JSON.stringify(def.outputs)),
+          inputs: contentInputs,
+          outputs: contentOutputs,
           subgraph: {
             id: def.id,
             name: def.name,
-            version: def.version,
-            inputs: JSON.parse(JSON.stringify(def.inputs)),
-            outputs: JSON.parse(JSON.stringify(def.outputs)),
+            version: shownVersion,
+            params: content.params,
+            defaults: content.defaults,
+            inputs: contentInputs,
+            outputs: contentOutputs,
             nodes: deeper.nodes,
-            links: JSON.parse(JSON.stringify(def.links)),
-            // 这一层的分组矩形也一起水合上来（①）：下钻读的就是这份 data.subgraph
-            groups: JSON.parse(JSON.stringify(def.groups || [])),
+            links: JSON.parse(JSON.stringify(content.links || [])),
+            groups: JSON.parse(JSON.stringify(content.groups || [])),
           },
         },
       }
@@ -294,7 +312,7 @@ export function stripBlueprintHydration(nodes: unknown[]): unknown[] {
     if (!data.bpHydrated && nextSub === sub) return n
     changed = true
     if (data.bpHydrated) {
-      const { bpHydrated: _h, subgraph: _s, ...rest } = data
+      const { bpHydrated: _h, bpLatest: _l, subgraph: _s, ...rest } = data
       // inputs/outputs 也来自定义 ⇒ 一并剥（引用自己的接口没有独立意义：它**就是**定义的接口）
       delete rest.inputs
       delete rest.outputs
@@ -303,6 +321,52 @@ export function stripBlueprintHydration(nodes: unknown[]): unknown[] {
     return { ...node, data: { ...data, subgraph: nextSub } }
   })
   return changed ? out : nodes
+}
+
+/** 票 07：引用节点上随图走的面板定义，与库里那份定义形状一致。 */
+export function blueprintParamDefOf(node: unknown): Record<string, unknown> | null {
+  const data = (node as { data?: Record<string, unknown> } | null | undefined)?.data
+  const params = data?.bpParams ?? (data?.subgraph as Record<string, unknown> | undefined)?.params
+  return params && typeof params === 'object' ? params as Record<string, unknown> : null
+}
+
+/** 票 07：引用壳上填的值按键记在宿主袋；面板读值时映射回参数键。 */
+export function blueprintParamValuesOf(node: unknown): Record<string, unknown> {
+  const data = (node as { data?: Record<string, unknown> } | null | undefined)?.data
+  const defaults = (data?.bpDefaults && typeof data.bpDefaults === 'object') ? data.bpDefaults as Record<string, unknown> : {}
+  const host = (data?.widgetValues && typeof data.widgetValues === 'object') ? data.widgetValues as Record<string, unknown> : {}
+  const def = blueprintParamDefOf(node) || {}
+  const keys = new Set<string>([
+    ...Object.keys((def.input as Record<string, unknown> | undefined)?.required || {}),
+    ...Object.keys((def.input as Record<string, unknown> | undefined)?.optional || {}),
+  ])
+  const values: Record<string, unknown> = { ...defaults }
+  for (const port of (data?.inputs as Array<Record<string, unknown>> | undefined) || []) {
+    const promoted = port?.promotedFrom as { widgetKey?: unknown } | undefined
+    const key = String(promoted?.widgetKey ?? '')
+    const id = String(port?.id ?? '')
+    if (keys.has(key) && id && Object.prototype.hasOwnProperty.call(host, id)) values[key] = host[id]
+  }
+  return values
+}
+
+/** 票 07：参数键 → 引用壳上的端口 id（宿主值袋按端口 id 存，不能按键存）。 */
+export function blueprintParamPortIdOf(node: unknown, key: string): string {
+  const data = (node as { data?: Record<string, unknown> } | null | undefined)?.data
+  for (const port of (data?.inputs as Array<Record<string, unknown>> | undefined) || []) {
+    const promoted = port?.promotedFrom as { widgetKey?: unknown } | undefined
+    if (String(promoted?.widgetKey ?? '') === String(key)) return String(port?.id ?? '')
+  }
+  return ''
+}
+
+/** 票 07：右键升级/回退共用的写口，提示文案也只在这里拼。 */
+export function applyBlueprintVersionChoiceToNode(node: unknown, choice: 'upgrade' | 'rollback', latest: unknown = null): { ok: boolean; note: string } {
+  const data = (node as { data?: Record<string, unknown> } | null | undefined)?.data
+  if (!data) return { ok: false, note: '这颗节点没有数据可改' }
+  const r = applyBlueprintVersionChoice(data, choice, latest)
+  if (r.ok) data.bpUpgrade = null
+  return r
 }
 
 /**
@@ -379,6 +443,8 @@ export function definitionFromContainer(node: unknown, id = ''): BlueprintDef | 
     nodes: arr(sub.nodes),
     links: linksOf(sub),
     groups: arr(sub.groups),
+    params: (sub.params && typeof sub.params === 'object') ? sub.params as Record<string, unknown> : undefined,
+    defaults: (sub.defaults && typeof sub.defaults === 'object') ? sub.defaults as Record<string, unknown> : undefined,
   }
 }
 

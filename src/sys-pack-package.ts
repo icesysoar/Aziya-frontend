@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { checkPackageContract } from './shell-package-contract.ts'
+import { semverCompare } from './sys-version-source.ts'
 
 const EXCLUDES = ['.git', '.tmp', '.DS_Store', 'Thumbs.db']
 // bsdtar 的 --exclude 支持 glob；*.log 单列（.git/.tmp 整目录）
@@ -20,15 +21,11 @@ function parseArgs(argv: string[]): { pkg: string; out: string; force: boolean }
   return { pkg: dir, out: outDir, force: argv.includes('--force') }
 }
 
-function semverLt(a: string, b: string): boolean {
-  const pa = String(a || '0').split('.').map((n) => parseInt(n, 10) || 0)
-  const pb = String(b || '0').split('.').map((n) => parseInt(n, 10) || 0)
-  for (let i = 0; i < 3; i++) { if ((pa[i] || 0) < (pb[i] || 0)) return true; if ((pa[i] || 0) > (pb[i] || 0)) return false }
-  return false
+/** 版本比较导出给导入路由复用（needsForce 提示「升级/降级」文案）；尺子只有一把 */
+export function compareVersions(a: string, b: string): 'lt' | 'eq' | 'gt' {
+  const d = semverCompare(a, b)
+  return d < 0 ? 'lt' : d > 0 ? 'gt' : 'eq'
 }
-
-/** 版本比较导出给导入路由复用（needsForce 提示「升级/降级」文案） */
-export function compareVersions(a: string, b: string): 'lt' | 'eq' | 'gt' { return semverLt(a, b) ? 'lt' : semverLt(b, a) ? 'gt' : 'eq' }
 
 function main(): void {
   const args = parseArgs(process.argv.slice(2))

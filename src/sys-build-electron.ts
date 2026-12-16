@@ -13,9 +13,9 @@
 import { build } from 'esbuild'
 import path from 'path'
 import fs from 'fs'
-import { fileURLToPath } from 'url'
-const scriptDir = path.dirname(fileURLToPath(import.meta.url))
-const root = path.resolve(scriptDir, '..')
+import { REPO_ROOT } from './sys-version-source.ts'
+import { assertSafeBundle } from './sys-bundle-guard.ts'
+const root = REPO_ROOT
 /** 源码与图标根：src/（图标是构建输入，随产物拷走） */
 const srcDir = path.join(root, 'src')
 /** 产物落点：dist-electron/（与 dist/ 并列的主进程构建产物层，gitignore） */
@@ -54,11 +54,17 @@ for (const icon of ['app-icon.ico', 'tray-icon.png']) {
   if (fs.existsSync(from)) fs.copyFileSync(from, path.join(outdir, icon))
 }
 
-// 产物清单校验（缺失即 fail-fast，避免 package.json main 指向悬空）
+// 产物清单 + 装箱边界校验（缺失或裸取路径即 fail-fast，坏包不进门）
 for (const { out } of entries) {
   if (!fs.existsSync(out)) {
     console.error('[build-electron] 产物缺失: ' + out)
     process.exit(1)
   }
+  try {
+    assertSafeBundle(fs.readFileSync(out, 'utf8'), path.relative(root, out))
+  } catch (error) {
+    console.error('[build-electron] ' + (error instanceof Error ? error.message : String(error)))
+    process.exit(1)
+  }
 }
-console.log('[build-electron] 完成 (3 产物 + 2 图标 -> dist-electron/)')
+console.log('[build-electron] 完成 (3 产物 + 2 图标 -> dist-electron/；装箱边界闸已过)')

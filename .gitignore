@@ -61,3 +61,7 @@ Thumbs.db
 
 # IDE 私有目录（Trae 等）—— 严格筛选，不入仓
 .trae/
+.cursor/
+
+# 本地会话状态工件
+.soara-rigor-state.md

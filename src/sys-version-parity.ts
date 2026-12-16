@@ -25,10 +25,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
-import { appVersion } from './sys-version-source.ts'
+import { REPO_ROOT, appVersion } from './sys-version-source.ts'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = REPO_ROOT
 const STRICT = process.argv.includes('--strict')
 
 type Row = { label: string; state: 'ok' | 'red' | 'skip'; detail: string }

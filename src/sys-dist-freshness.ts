@@ -37,8 +37,8 @@ export function judgeDistFreshness(builtAtMs: number, sourceFiles: SourceFileSta
     : { stale: false, reason: 'fresh', builtAtMs, offenders: [] }
 }
 
-/** fs 薄壳：递归收集渲染层源码的 mtime。relPath 以 projectRoot 为基准。 */
-function scanRendererSources(projectRoot: string): SourceFileStamp[] {
+/** fs 薄壳：递归收集渲染层源码的 mtime。relPath 以 projectRoot 为基准；includeFile 是可替换的过滤插口（发布闸注入自己的后缀白名单）。 */
+export function scanRendererSources(projectRoot: string, includeFile?: (rel: string) => boolean): SourceFileStamp[] {
   const stamps: SourceFileStamp[] = []
   const walk = (dir: string, relFrom: string) => {
     let entries: fs.Dirent[]
@@ -54,6 +54,7 @@ function scanRendererSources(projectRoot: string): SourceFileStamp[] {
         if (EXCLUDED_DIRS.includes(entry.name)) continue
         walk(abs, rel)
       } else if (entry.isFile()) {
+        if (includeFile && !includeFile(rel)) continue
         try {
           stamps.push({ relPath: rel, mtimeMs: fs.statSync(abs).mtimeMs })
         } catch { /* 读取瞬间被删：跳过 */ }
@@ -63,6 +64,16 @@ function scanRendererSources(projectRoot: string): SourceFileStamp[] {
   walk(path.join(projectRoot, 'src'), 'src')
   walk(path.join(projectRoot, 'node-packages'), 'node-packages')
   return stamps
+}
+
+/** 发布闸专用：与横幅共用 judgeDistFreshness，只把「缺 build-info」这层判得更严（闸不许无锚点放行）。 */
+export function parityFreshnessOf(builtAtMs: number, sources: SourceFileStamp[], hasBuildInfo: boolean): { ok: boolean; detail: string } {
+  if (!hasBuildInfo) return { ok: false, detail: 'dist/build-info.json 不在（先跑 npm run build）' }
+  if (!Number.isFinite(builtAtMs)) return { ok: false, detail: 'build-info.json 的 builtAt 不是有效时间' }
+  const verdict = judgeDistFreshness(builtAtMs, sources)
+  if (verdict.stale) return { ok: false, detail: `源文件 ${verdict.offenders[0]} 比 dist 新，先 npm run build 再重造包` }
+  const newest = sources.reduce((best, s) => (s.mtimeMs > best.mtimeMs ? s : best), { relPath: '', mtimeMs: 0 })
+  return { ok: true, detail: `构建于 ${new Date(builtAtMs).toISOString()}，不旧于最新源 ${newest.relPath}` }
 }
 
 /** 组合入口：projectRoot 下读 build-info.json + 扫源码，给最终裁决 */

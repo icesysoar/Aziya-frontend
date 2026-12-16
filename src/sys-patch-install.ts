@@ -2,9 +2,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync, execSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { REPO_ROOT, readVersionOf, patchVersionOf } from './sys-version-source.ts'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = REPO_ROOT
 const ASAR_BIN = path.join(ROOT, 'node_modules', '@electron', 'asar', 'bin', 'asar.js')
 const WITH_ELECTRON = process.argv.includes('--with-electron')
 
@@ -80,14 +80,14 @@ function main(): number {
   }
   // 2026-12-14 版本号单一真源（用户报「更新后设置里版本停留原版」）：热补丁更新了代码却不更新 asar 里的 package.json ⇒ app.getVersion()（electron-updater 的比对基线）永远停在**安装时**的版本，设置页（dist 编译期）与更新器（asar package.json）两处版本号打架 —— 打包前把仓根 version 写进 asar 的 package.json，代码更新到哪版、壳就自报哪版
   try {
-    const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { version?: string }
+    const rootVer = readVersionOf(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
     const asarPkgPath = path.join(WORK, 'package.json')
-    if (rootPkg.version && fs.existsSync(asarPkgPath)) {
-      const asarPkg = JSON.parse(fs.readFileSync(asarPkgPath, 'utf8')) as { version?: string }
-      if (asarPkg.version !== rootPkg.version) {
-        asarPkg.version = rootPkg.version
-        fs.writeFileSync(asarPkgPath, JSON.stringify(asarPkg, null, 2))
-        console.log(`[patch] 版本号同步：asar package.json ${asarPkg.version === rootPkg.version ? '' : asarPkg.version + ' → '}${rootPkg.version}`)
+    if (rootVer && fs.existsSync(asarPkgPath)) {
+      const asarRaw = fs.readFileSync(asarPkgPath, 'utf8')
+      const asarVer = readVersionOf(asarRaw)
+      if (asarVer !== rootVer) {
+        fs.writeFileSync(asarPkgPath, patchVersionOf(asarRaw, rootVer))
+        console.log(`[patch] 版本号同步：asar package.json ${asarVer || '(无)'} → ${rootVer}`)
       }
     }
   } catch (e) { console.warn('[patch] 版本号同步跳过（package.json 读写失败，不影响代码替换）：', (e as Error).message) }

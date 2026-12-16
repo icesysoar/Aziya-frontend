@@ -220,7 +220,7 @@ import { readKbVisibleDoc, runKbToolSearch } from '../node-packages/kb/core/kb-k
 import { kbSharesFile, loadKbShares, shareGrantsFor } from '../node-packages/kb/core/kb-shares.ts'
 // (数据本地化 Phase G): 技能落盘 —— 每技能 <私有根>/skills/<名>/SKILL.md + 启停/删除名单
 import { loadSkillsFrom, writeSkillState } from '../node-packages/skill/core/skill-store.ts'
-import { appendUiLog, uiLogFileOf } from './ui-log.ts'
+import { appendUiLog, truncateUiLog, uiLogFileOf } from './ui-log.ts'
 // (数据本地化 F): 助手信息目录化落盘 —— 每助手 data/agents/<id>/{agent,config}.json；S3 (V4): 再加整档案导出包 / 导入落盘（buildAgentBundle / applyAgentBundle）；S4 (V5): 再加双文档孤儿键归一（normalizeAgentDoc / normalizeAgentConfig）
 import {
   scanAgentHomes,
@@ -1915,6 +1915,20 @@ const server = http.createServer((req, res) => {
     } catch { rows = [] }
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
     res.end(JSON.stringify({ ok: true, date, rows }))
+    return
+  }
+
+  // `DELETE /api/logs/ui?date=YYYY-MM-DD` —— 「清空」必须落到文件：只清界面内存的话，日志窗每 15 秒 tail 一次就把清掉的行又灌回来（2026-12-14 用户实拍：清空后仍显示两小时前的时间）
+  if (path === '/api/logs/ui' && req.method === 'DELETE') {
+    const date = String(q.get('date') || '')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify({ error: 'bad date' }))
+      return
+    }
+    const ok = truncateUiLog(pathMod.dirname(SESSIONS_ROOT), date)
+    res.writeHead(ok ? 200 : 500, { 'Content-Type': 'application/json; charset=utf-8' })
+    res.end(JSON.stringify({ ok, date }))
     return
   }
 

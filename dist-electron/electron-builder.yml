@@ -141,6 +141,9 @@ extraResources:
     to: node-packages/aziya-agent-launch.cmd
   - from: node-packages/aziya.package.schema.json
     to: node-packages/aziya.package.schema.json
+  # 合规骨架：启动播种的源头必须有它，装机 _template 副本才补得出来（自审「契约副本=主契约」探测这一格）
+  - from: node-packages/_template
+    to: node-packages/_template
 
 # 安装根那一格（`$INSTDIR\node-packages\`）：**写包的人打开的就是这里**。
 # 上面那组 extraResources 只落 `resources\`（只读区），没人会去那儿找规则 ⇒ 规则在装机态等于不存在，
@@ -161,6 +164,8 @@ extraFiles:
     to: node-packages/aziya-agent-launch.cmd
   - from: node-packages/aziya.package.schema.json
     to: node-packages/aziya.package.schema.json
+  - from: node-packages/_template
+    to: node-packages/_template
 
 win:
   target:

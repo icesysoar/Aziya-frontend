@@ -6,7 +6,11 @@ import { useUiStore } from './ui-store.ts'
 import { renameTarget, renameTick } from './dev-rename-request.ts'
 import { getNodeCapability } from './node-capability.ts'
 // 参数行不再各写一份控件 —— 分派与控件本体都从注册表取（与画布同一张表）
-import { controlOf, planWidgetControl, controlProps } from './core-registry.ts'
+import { controlOf } from './core-registry.ts'
+// 参数行规划（顺序 / label / help / 条件隐藏）唯一出处，票 05
+import { planParamRows } from './node-param-plan.ts'
+// 票 07：蓝图引用自带面板定义与值，换机器不再依赖原图里那颗节点的类型定义。
+import { blueprintParamDefOf, blueprintParamValuesOf, blueprintParamPortIdOf } from './node-blueprint-ref.ts'
 // 统一接管：属性栏里已连线的输入口也照画布口径禁用（同一份判据 useWiredInputs）
 import { useWiredInputs } from '../node-packages/ui-composables/core/composable-use-wired-inputs.ts'
 // ⑤ 二级扇形（用户 2026-11-03 拍定的形状）。三件都取现成的唯一判据，面板一律不自己算：分组 = port-family-slots / handleId 拼法 = portHandleId / 每口几条线 = countPortEdges
@@ -80,7 +84,7 @@ const headerIconKey = computed(() => (headerType.value
   ? resolveNodeIcon(headerType.value, resolveNodeTitle(selectedSingleNode.value as any))
   : null))
 // 统一接管：属性栏这颗选中节点的已连线输入口（与画布/应用态同一条判据）
-const { isWired } = useWiredInputs(() => String(selectedSingleNode.value?.id ?? ''))
+const { wired, isWired } = useWiredInputs(() => String(selectedSingleNode.value?.id ?? ''))
 
 // 界面类板块节点 → 「参数」页顶部的节点内容（与画布同一个 NodeContent）；判据全部转发 node-content 的既有口径，本面板不自造第二套:；· nodeHasBoard      —— 有能力包 usage.block（界面类）才谈得上"节点内容"；· isParamBoardNode  —— 参数板族排除（它们的节点自己渲染参数+结果板，再嵌=双表单）；· form:'compose'    —— 编排形态在画布渲染图元，不是界面
 const previewNode = computed<RightNode | null>(() => {
@@ -242,16 +246,17 @@ watch(renameTick, async () => {
 })
 
 // ─── 节点 object_info 参数 (节点模式, 非能力包节点回落) ─────────────────
-type ParamEntry = { name: string; widget: any; required: boolean }
+// 行顺序 / 控件 / label / help / 条件隐藏都由 node-param-plan 一处规划（票 05）
+type ParamEntry = { name: string; widget: any; required: boolean; label: string; help: string; visible: boolean; controlKind: string | null; tempComponent?: unknown; props: Record<string, unknown> }
 const nodeInputs = computed<ParamEntry[]>(() => {
   const node = selectedSingleNode.value
-  const def = props.nodeDefs?.[node?.type as string]
-  if (!node || !def || activeCapPanel.value || props.panelMode !== 'node') return []
-  const order = def.input_order || { required: [], optional: [] }
-  const list: ParamEntry[] = []
-  ;(order.required || []).forEach((name: string) => list.push({ name, widget: def.input?.required?.[name], required: true }))
-  ;(order.optional || []).forEach((name: string) => list.push({ name, widget: def.input?.optional?.[name], required: false }))
-  return list.filter((inp) => !inp.name.startsWith('_'))
+  if (!node || activeCapPanel.value || props.panelMode !== 'node') return []
+  const owned = blueprintParamDefOf(node)
+  const def = owned || props.nodeDefs?.[node?.type as string]
+  if (!def) return []
+  const values = owned ? blueprintParamValuesOf(node) : (node.data?.widgetValues || {})
+  return planParamRows(def, values, { wiredKeys: [...wired.value] })
+    .map((r) => ({ name: r.key, widget: r.widget, required: r.required, label: r.label, help: r.help, visible: r.visible, controlKind: r.controlKind, tempComponent: r.tempComponent, props: r.props }))
 })
 
 /* ⑤ 二级扇形：把这一颗节点的口**按族分组**，一族一颗点，点开选具体口；类型一律取 nodeDef 上已经派生好的那两格（`input_port_types` / `output_port_types`；唯一算处在 node-capability.ts:279 起）；面板这里只读，不再算第二遍 —— 端口类型；算两遍是本仓「同一接口能连无数条线」那一族的根因形状 */
@@ -268,25 +273,22 @@ const targetHandleOf = computed<Record<string, string>>(() => {
 })
 
 function widgetVal(name: string) {
-  return selectedSingleNode.value?.data?.widgetValues?.[name] ?? ''
+  const n = selectedSingleNode.value
+  if (!n) return ''
+  if (blueprintParamDefOf(n)) return blueprintParamValuesOf(n)[name] ?? ''
+  return n.data?.widgetValues?.[name] ?? ''
 }
 
 function setWidgetVal(name: string, v: unknown) {
-  if (!selectedSingleNode.value) return
-  emit('update-widget', selectedSingleNode.value.id, name, v)
+  const n = selectedSingleNode.value
+  if (!n) return
+  const portId = blueprintParamDefOf(n) ? blueprintParamPortIdOf(n, name) : ''
+  emit('update-widget', n.id, portId || name, v)
 }
-// widget 控件类型判定交给注册表（[0] 选项数组 / [1].widget_type 两形状都在 planWidgetControl 里归一）
-function planOfWidget(widget: any) {
-  return planWidgetControl(widget, (widget && widget[1]) || {})
-}
-function controlOfWidget(widget: any) {
-  const p = planOfWidget(widget)
-  // 临时控件（第三方注册件）本体在 plan.component；官方型才走 controlOf
-  return p ? (p.component || controlOf(p.type as Exclude<typeof p.type, '__temp'>)) : null
-}
-function propsOfWidget(name: string, widget: any) {
-  const p = planOfWidget(widget)
-  return p ? controlProps(p, { value: widgetVal(name), label: name, fallback: '#000000', disabled: isWired(name) }) : {}
+// 控件本体：临时件用规划行里带的本体，官方型从注册表取（分派已在 node-param-plan 一处算完，这里不再判第二遍）
+function controlOfRow(inp: ParamEntry) {
+  if (!inp.controlKind) return null
+  return (inp.tempComponent as any) || controlOf(inp.controlKind as any)
 }
 /** 设置页那枚「忽略此节点」也吃注册表里同一枚开关（原来手写的那颗滑块在本组件里没有样式） */
 const ToggleControl = controlOf('toggle')
@@ -314,9 +316,12 @@ const capFieldsShownCount = computed(() => {
 })
 const inputRowsMatched = computed<ParamEntry[]>(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return nodeInputs.value
-  return nodeInputs.value.filter((inp) =>
-    inp.name.toLowerCase().includes(q) || String(widgetVal(inp.name)).toLowerCase().includes(q))
+  // 条件隐藏：不满足 showWhen 的行根本不进渲染，也不参与搜索命中（票 05）
+  const visible = nodeInputs.value.filter((inp) => inp.visible)
+  if (!q) return visible
+  return visible.filter((inp) =>
+    inp.name.toLowerCase().includes(q) || inp.label.toLowerCase().includes(q)
+    || String(widgetVal(inp.name)).toLowerCase().includes(q))
 })
 
 /** object_info 行的默认值: meta.default 优先；选项数组（无 widget_type 的原装 object_info
@@ -413,6 +418,8 @@ const subgraphOverview = computed(() => {
     nodeCount: Array.isArray(sub.nodes) ? sub.nodes.length : 0,
     inNames: portNames(sub.inputs),
     outNames: portNames(sub.outputs),
+    version: Number(n.data?.bpVersion || (sub as Record<string, unknown>).version || 1),
+    upgrade: n.data?.bpUpgrade ? String(n.data.bpUpgrade.changes || '').split(',').join('；') : '',
     detail,
   }
 })
@@ -633,8 +640,8 @@ const MdText = defineComponent({
           <template v-for="inp in inputRowsMatched" :key="inp.name">
             <!-- data-port：这一行的名字要能被"已接入项"那一栏认成目标（⑤ 的文字→文字落点）；回落行在这里盖章，能力包字段那批行在 CapabilityPanel 里盖同一枚；（`f.key` 就是端口名，两边同一条换算：口名 → 真把手只住 `targetHandleOf` 那一处）。 -->
             <div class="rsp-param-row" :data-port="inp.name" :data-link-target="linkKey(selectedSingleNode?.id, targetHandleOf[inp.name] || '')">
-              <div class="rsp-param-head" :title="isNumberRow(inp) ? `${inp.name}${inp.required ? '（必填）' : ''}` : undefined">
-                <label v-if="!isNumberRow(inp)" class="rsp-param-label">{{ inp.name }}{{ inp.required ? ' *' : '' }}</label>
+              <div class="rsp-param-head" :title="inp.help || (isNumberRow(inp) ? `${inp.name}${inp.required ? '（必填）' : ''}` : undefined)">
+                <label v-if="!isNumberRow(inp)" class="rsp-param-label">{{ inp.label }}{{ inp.required ? ' *' : '' }}</label>
                 <!-- 连上了就在名字后面说一声「已接线」：这一枚字与配置表单、三个复刻/媒体板；同一份皮肤（.node-content__wired 定义在 alpha-node-layout-fix.css 一处）；不在这里另画一枚 —— 同一件事长出两种徽标，用户就说不清哪一种是真的。 -->
                 <span v-if="isWired(inp.name)" class="node-content__wired">已接线</span>
                 <!-- ↺ 重置为默认值（ComfyUI WidgetActions 的 resetToDefault；不知道默认值不摆） -->
@@ -650,9 +657,9 @@ const MdText = defineComponent({
               <!-- ：object_info 参数行也走注册表 —— 与画布、CapabilityPanel 同一套控件，
                    原来这条链里 number 还写了两遍（后一遍永远走不到），正是"多版本"的形状。 -->
               <component
-                :is="controlOfWidget(inp.widget)!"
-                v-if="controlOfWidget(inp.widget)"
-                v-bind="propsOfWidget(inp.name, inp.widget)"
+                :is="controlOfRow(inp)!"
+                v-if="controlOfRow(inp)"
+                v-bind="inp.props"
                 @update:model-value="(v: unknown) => setWidgetVal(inp.name, v)"
               />
             </div>
@@ -688,6 +695,8 @@ const MdText = defineComponent({
                 <tr><td class="rsp-info-key">名称</td><td class="rsp-info-val">{{ subgraphOverview.name || '—' }}</td></tr>
                 <tr><td class="rsp-info-key">种类</td><td class="rsp-info-val">{{ subgraphOverview.isRef ? '蓝图引用' : '实例子图' }}</td></tr>
                 <tr><td class="rsp-info-key">内部节点</td><td class="rsp-info-val">{{ subgraphOverview.nodeCount }}</td></tr>
+                <tr v-if="subgraphOverview.isRef"><td class="rsp-info-key">版本</td><td class="rsp-info-val">v{{ subgraphOverview.version }}</td></tr>
+                <tr v-if="subgraphOverview.upgrade"><td class="rsp-info-key">可升级</td><td class="rsp-info-val">{{ subgraphOverview.upgrade }}</td></tr>
               </tbody>
             </table>
             <template v-if="subgraphOverview.inNames.length">

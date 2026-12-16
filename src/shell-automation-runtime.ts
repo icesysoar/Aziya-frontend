@@ -1,4 +1,5 @@
 import { checkShellAutomationArgs, isShellAutomationCommand, SHELL_AUTOMATION_TOOLS, SHELL_AUTOMATION_VERSION, type ShellAutomationCommand, type StatusStripPlacement } from './shell-automation-contract.ts'
+import { restartReportOf } from './shell-restart-handshake.ts'
 import { SHELL_PACKAGE_CONTRACT_VERSION } from './shell-contract-version.ts'
 import { topologicalSort } from './core-execution-engine.ts'
 import { checkWorkflowEdges, type PortTable } from './node-graph-contract.ts'
@@ -237,7 +238,8 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
     const electron = (window as unknown as { electron?: { shellRestart?: () => Promise<{ ok: boolean; installed: boolean }> } }).electron
     if (!electron?.shellRestart) throw new Error('当前环境未提供壳重启接口：请在 Electron 应用壳内调用（Web 预览态无此能力）')
     const res = await electron.shellRestart()
-    return { ok: true, restarting: true, base: 'http://127.0.0.1:8201', installed: !!res?.installed, reason: args.reason == null ? null : String(args.reason) }
+    const verdict = restartReportOf(res)
+    return { ...verdict, base: 'http://127.0.0.1:8201', reason: args.reason == null ? null : String(args.reason) }
   }
   if (command === 'shell_capabilities') {
     return {

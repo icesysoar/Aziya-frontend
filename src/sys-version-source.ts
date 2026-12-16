@@ -24,21 +24,30 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-
-/** 仓根 package.json 的绝对路径 */
-export const PACKAGE_JSON = path.join(ROOT, 'package.json')
-
-/** 读一份 JSON；读不到或解析失败返回 null（**不抛** —— 版本读不到不该拖垮构建） */
-function readJson(file: string): Record<string, unknown> | null {
+/**
+ * 仓根解析：纯函数 + 安全降级（2026-12-15 修 Electron 主进程启动即崩）。
+ * 病根：本模块被 sys-updater 打进 main.cjs 后，esbuild 把 import.meta.url 变成
+ * `var import_meta = {}`，直接 fileURLToPath(undefined) 抛 ERR_INVALID_ARG_TYPE，
+ * 主进程 Object.<anonymous> 当场崩、窗口起不来。旧模块 sys-package-docs.ts 早有
+ * try/catch 兜底，这里照抄同一口径：源码态正常解析，装箱态取不到就给空串，
+ * 调用方（appVersion 等）本来就在 own try/catch 里，读不到就返回空串、绝不拖垮进程。
+ */
+export function repoRootOf(moduleUrl: string | undefined): string {
+  if (!moduleUrl) return ''
   try {
-    if (!fs.existsSync(file)) return null
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null
+    return path.resolve(path.dirname(fileURLToPath(moduleUrl)), '..')
   } catch {
-    return null
+    return ''
   }
 }
+
+const ROOT = repoRootOf(import.meta.url)
+
+/** 仓根的单一答复处：所有打包/发版脚本与版本读写共读这一处，不许各算一遍（票 08） */
+export const REPO_ROOT = ROOT
+
+/** 仓根 package.json 的绝对路径（装箱态取不到时为空串，调用方自行处理） */
+export const PACKAGE_JSON = ROOT ? path.join(ROOT, 'package.json') : ''
 
 /**
  * 应用版本号（唯一真相源的值）。
@@ -46,8 +55,11 @@ function readJson(file: string): Record<string, unknown> | null {
  * 这里不替它们编一个 '0.0.0' 假版本（那会让「版本对不上」的排查变成追鬼）。
  */
 export function appVersion(): string {
-  const pkg = readJson(PACKAGE_JSON)
-  return String(pkg?.version || '')
+  try {
+    return readVersionOf(fs.readFileSync(PACKAGE_JSON, 'utf8'))
+  } catch {
+    return ''
+  }
 }
 
 /**
@@ -59,6 +71,40 @@ const SEMVER_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?
 
 export function isValidVersion(version: string): boolean {
   return SEMVER_RE.test(version)
+}
+
+/** 纯读：从 package.json 文本取 version；坏数据/缺字段返回空串，不抛 */
+export function readVersionOf(raw: string): string {
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object') return ''
+    const v = (parsed as Record<string, unknown>).version
+    return typeof v === 'string' ? v : ''
+  } catch {
+    return ''
+  }
+}
+
+/** 唯一比较尺：>0 = a 新，<0 = b 新，0 = 同。后缀不参与三段比较（与 updater / dist-bump 既有口径一致） */
+export function semverCompare(a: string, b: string): number {
+  const pa = String(a || '').split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0)
+  const pb = String(b || '').split(/[.-]/).map((x) => Number.parseInt(x, 10) || 0)
+  for (let i = 0; i < 3; i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0)
+    if (d) return d > 0 ? 1 : -1
+  }
+  return 0
+}
+
+/** 纯写：只替换文本里第一个 version 值，其余字节逐字保留；异常写法回落整份序列化 */
+export function patchVersionOf(raw: string, next: string): string {
+  if (!isValidVersion(next)) throw new Error(`版本号不合法，拒绝写入：${next}`)
+  if (readVersionOf(raw) === next) return raw
+  const patched = raw.replace(/("version"\s*:\s*)"[^"]*"/, `$1"${next}"`)
+  if (patched !== raw) return patched
+  const pkg = JSON.parse(raw) as Record<string, unknown>
+  pkg.version = next
+  return `${JSON.stringify(pkg, null, 2)}\n`
 }
 
 /**
@@ -86,19 +132,9 @@ export function bumpVersion(current: string, level: 'patch' | 'minor' | 'major' 
  * 免得这一笔把整个 package.json 重排成另一个样子，git diff 变成噪音。
  */
 export function writeAppVersion(next: string): void {
-  if (!isValidVersion(next)) throw new Error(`版本号不合法，拒绝写入：${next}`)
   const raw = fs.readFileSync(PACKAGE_JSON, 'utf8')
-  const pkg = JSON.parse(raw) as Record<string, unknown>
-  if (String(pkg.version || '') === next) return
-  // 只替换 version 那一个值，不重新序列化整份 JSON
-  const patched = raw.replace(/("version"\s*:\s*)"[^"]*"/, `$1"${next}"`)
-  if (patched === raw) {
-    // 没匹配上（键序或写法异常）⇒ 退到「改对象再序列化」，但仍只改这一个字段
-    pkg.version = next
-    fs.writeFileSync(PACKAGE_JSON, `${JSON.stringify(pkg, null, 2)}\n`)
-    return
-  }
-  fs.writeFileSync(PACKAGE_JSON, patched)
+  const patched = patchVersionOf(raw, next)
+  if (patched !== raw) fs.writeFileSync(PACKAGE_JSON, patched)
 }
 
 

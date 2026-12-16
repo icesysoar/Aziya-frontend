@@ -12,6 +12,7 @@
 import { computed, ref, watch, defineAsyncComponent, onMounted, onUnmounted, nextTick } from 'vue'
 let docChangedTimer: number | null = null
 import { IconClose } from './node-alpha-icons.ts'
+import { bannerTextOf, bannerActionOf } from './updater-view.ts'
 // 文件导入 ref
 const importFileRef = ref<HTMLInputElement | null>(null)
 import { useUiStore } from './ui-store.ts'
@@ -49,7 +50,7 @@ import {
 import type { LlmErrorKind } from '../node-packages/llm/core/llm-error-data.ts'
 import { kindOfError } from '../node-packages/llm/core/llm-error-data.ts'
 // 结构化执行日志 / 耗时收集
-import { addExecutionLog, addNodeTiming, clearExecutionLogs, setNodeProgress, clearNodeProgress, noteNodeOutcome, setRunScope, setNodeRuntime } from './core-execution-status.ts'
+import { addExecutionLog, addNodeTiming, applyNodeRuntime, clearExecutionLogs, setNodeProgress, clearNodeProgress, noteNodeOutcome, setRunScope } from './core-execution-status.ts'
 // 「跑了但没算」那一句的落点与措辞（单点在 replica-fragment，两处运行口共用）
 import { announceFragments, nodeOutcomeStatus } from './core-replica-fragment.ts'
 // 仅借用 page-renderer 的纯函数 —— collectBoardMessages (子图执行结果 →
@@ -472,22 +473,24 @@ async function updStartupCheck() {
   } catch { /* 没查到 ≠ 有更新：不出声，也不假装成功 */ }
 }
 async function updApply() {
-  const w = window as unknown as { electron?: { updaterUpdate?: () => Promise<any>; updaterRelaunch?: () => Promise<any>; updaterOnProgress?: (cb: (p: { percent: number; mbps: number }) => void) => void } }
+  const w = window as unknown as { electron?: { updaterUpdate?: () => Promise<any>; updaterRelaunch?: () => Promise<any>; updaterOnProgress?: (cb: (p: { percent: number; mbps: number }) => void) => (() => void) | void } }
   if (!w.electron?.updaterUpdate) return
   updBusy.value = true
   updProgress.value = null
   updErr.value = ''
   // 下载进度实时显示（慢网络下「处理中…」没有百分比，用户以为卡死——2026-12-14 虚拟机实测教训）
-  w.electron.updaterOnProgress?.((p) => { updProgress.value = p })
+  const stopProgress = w.electron.updaterOnProgress?.((p) => { updProgress.value = p })
   try {
     const r = await w.electron.updaterUpdate()
     if (r?.ok && r?.updated) await w.electron.updaterRelaunch?.()
     else updErr.value = String(r?.error || '快进未生效（本地与主线可能已分叉）')
   } catch (e) {
     updErr.value = String((e as Error)?.message || e)
+  } finally {
+    if (typeof stopProgress === 'function') stopProgress()
+    updBusy.value = false
+    updProgress.value = null
   }
-  updBusy.value = false
-  updProgress.value = null
 }
 function updDismiss() {
   updDismissed = true
@@ -750,17 +753,8 @@ async function runGraph() {
       // 蓝图壳那圈进度环的分母（容器内部本轮跑哪几颗，开跑前那一刻交出来）。
       // 不传 ⇒ 壳只能按「它自己一颗在跑」画，里面跑了八格屏上也看不出来。
       onNestedRunOrder: (containerId: string, ids: string[]) => setRunScope(containerId, ids),
-      onNodeRuntime: (nodeId: string, runtime: unknown) => {
-        const r = runtime as { evaluation?: { status?: string; cookCount?: number; revision?: number; duration?: number } } | null
-        if (!r?.evaluation) return
-        setNodeRuntime(nodeId, {
-          status: r.evaluation.status || 'done',
-          cookCount: r.evaluation.cookCount ?? 0,
-          revision: r.evaluation.revision ?? 0,
-          cached: r.evaluation.status === 'cached',
-          duration: r.evaluation.duration,
-        })
-      },
+      // 推导只在 core-execution-status 一处：本文件两条运行入口不再各抄一份映射
+      onNodeRuntime: (nodeId: string, runtime: unknown) => applyNodeRuntime(nodeId, runtime),
     })
     ui.setPageResults(
       r.results as unknown as Map<string, Record<string, unknown>>,
@@ -1538,17 +1532,8 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       // stream-01 P0: 用本轮定格的 runSessionId（原为届时活跃会话 —— 途中切会话会让工具
       // 清单/沙箱目录落到另一个会话，且与气泡归属不一致）。
       sessionId: runSessionId,
-      onNodeRuntime: (nodeId: string, runtime: unknown) => {
-        const r = runtime as { evaluation?: { status?: string; cookCount?: number; revision?: number; duration?: number } } | null
-        if (!r?.evaluation) return
-        setNodeRuntime(nodeId, {
-          status: r.evaluation.status || 'done',
-          cookCount: r.evaluation.cookCount ?? 0,
-          revision: r.evaluation.revision ?? 0,
-          cached: r.evaluation.status === 'cached',
-          duration: r.evaluation.duration,
-        })
-      },
+      // 推导只在 core-execution-status 一处：本文件两条运行入口不再各抄一份映射
+      onNodeRuntime: (nodeId: string, runtime: unknown) => applyNodeRuntime(nodeId, runtime),
       // 发送的文本按意图直达 LLM —— 不依赖「用户输入」→「LLM」是否实际接上 user_prompt
       userMessage: typeof payload.value === 'string' && payload.value ? payload.value : undefined,
       // 技能模板附加上下文（输入栏选中 / 按名兜底解析后的正文）→ 注入 LLM system_prompt（模型可见、不出现在用户消息）
@@ -2249,10 +2234,8 @@ function cancelPageEdit() {
     <!-- 开机自动查更新：确有新版才出现的一次性横幅（独立窗不挂；「暂不」后本次不再提示）。
          装机态报 Release 版本号，源码态才说「主线领先 N 提交」—— 不把 git 口径讲给安装包用户听。 -->
     <div v-if="updBanner && !isShellBrowserPopout && !isSettingsPopout && !isLogsPopout && !isAuxPopout" class="upd-banner" role="alert">
-      <span class="upd-banner__t">{{ updBanner.channel === 'installed'
-        ? `发现新版本 v${updBanner.remoteVersion || '?'}（当前 v${updBanner.currentVersion || '?'}）—— 点「更新」下载安装包并重启生效`
-        : (updBanner.ahead != null ? `主线已领先 ${updBanner.ahead} 个提交` : '主线有新版本') + ' —— 更新 = 快进到主线最新，重启后生效' }}</span>
-      <button class="upd-banner__b upd-banner__b--go" :disabled="updBusy" @click="updApply">{{ updBusy ? (updProgress ? `下载中 ${updProgress.percent}%（${updProgress.mbps}MB/s）` : '准备下载…') : (updBanner.channel === 'installed' ? '下载并安装' : '更新并重启') }}</button>
+      <span class="upd-banner__t">{{ bannerTextOf(updBanner) }}</span>
+      <button class="upd-banner__b upd-banner__b--go" :disabled="updBusy" @click="updApply">{{ bannerActionOf(updBanner, updBusy, updProgress) }}</button>
       <button class="upd-banner__b" :disabled="updBusy" @click="updDismiss">暂不</button>
       <span v-if="updErr" class="upd-banner__e">{{ updErr }}</span>
     </div>

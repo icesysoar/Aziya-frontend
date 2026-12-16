@@ -1,10 +1,10 @@
 /* sys-dist-guard.ts —— 成品目录唯一化守卫（**全自动**，2026-11-29 用户裁定第二版）；用户裁定：安装包输出固定在仓根 `out/`，每次打包自动清掉旧版本，不需要人再敲任何清理命令；所以本脚本默认就是「清」：--sweep（默认）  ① 删掉仓根一切 `dist-*` 成品目录（历史遗留，git 里只有源码，旧包无价值）；② 删掉 ad-hoc 的 `dist-electron/builder-*.yml`（那是「换目录绕开 EBUSY」的入口）；③ 删掉 `out/` 里**非当前版本**的安装包（`Aziya-0.1.0-*.exe` 之类；builder 不会清，留着就是老版本残骸）；被占用时先查句柄：本仓进程自动结束，仓外进程只点名不动（见 sys-dist-locks.ts）；--assert        只读：验证 `directories.output` 就是 `out`，列出待清项但**不删；--prune         等同于 --sweep（保留旧名，历史命令不失效）；删不掉时的态度：**永不阻断打包**。遗留物不是本次交付物，可能是仓外进程（编辑器索引、杀毒扫描）；临时握着句柄；`out/` 自身清不干净由 sys-dist-clean 在打包前拦（那时还没产出，必须停）；用法：node src/sys-dist-guard.ts [--sweep|--assert|--prune]；退出码：0 = 通过；1 = 配置不对（output 不是 out） */
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { removeTree, describeLockers, type Locker } from './sys-dist-locks.ts'
+import { REPO_ROOT, readVersionOf } from './sys-version-source.ts'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = REPO_ROOT
 const CONFIG = path.join(ROOT, 'dist-electron', 'electron-builder.yml')
 const OUT = path.join(ROOT, 'out')
 // 保留：out = 交付物；dist = 渲染层构建产物；dist-electron = 配置与入口
@@ -92,8 +92,7 @@ function currentVersion(): string {
   const fromYml = readYmlKey(CONFIG, 'extraMetadata', 'version')
   if (fromYml) return fromYml
   try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { version?: string }
-    return String(pkg.version || '')
+    return readVersionOf(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
   } catch {
     return ''
   }

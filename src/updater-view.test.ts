@@ -1,0 +1,70 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from 'vitest'
+import { checkStatusOf, updateStatusOf, bannerTextOf, bannerActionOf, createProgressSubscription } from './updater-view.ts'
+
+const installed = (extra: Record<string, unknown> = {}) => ({ ok: true, available: true, channel: 'installed' as const, remoteVersion: '0.2.0', currentVersion: '0.1.1', localCommits: null, remoteCommits: null, ...extra })
+
+describe('升级文案一处定 · 检查更新', () => {
+  it('装机态：有新版报版本号；本地领先如实说；一致才说最新', () => {
+    expect(checkStatusOf(installed()).text).toContain('发现新版本 v0.2.0')
+    expect(checkStatusOf(installed({ available: false, localAheadRelease: true })).text).toContain('发布流程尚未跟上')
+    expect(checkStatusOf(installed({ available: false })).text).toContain('已是最新版本')
+  })
+
+  it('源码态：领先提交数 / 有提交 / 本地领先 / 一致，四种说法不混', () => {
+    const base = { ok: true, channel: 'source' as const, localCommits: 10, remoteCommits: 13 }
+    expect(checkStatusOf({ ...base, available: true }).text).toContain('主线领先 3 个提交')
+    expect(checkStatusOf({ ...base, available: true, remoteCommits: null }).text).toContain('主线有新的提交')
+    expect(checkStatusOf({ ...base, available: false, localAhead: true, remoteCommits: 8 }).text).toContain('本地领先主线 2 个提交')
+    expect(checkStatusOf({ ...base, available: false }).text).toContain('已是最新版本（与主线一致')
+  })
+
+  it('查失败就报错，不假装最新', () => {
+    const r = checkStatusOf({ ok: false, available: false, error: '离线' })
+    expect(r.kind).toBe('error')
+    expect(r.text).toContain('离线')
+    expect(r.available).toBe(false)
+  })
+})
+
+describe('升级文案一处定 · 执行更新与横幅', () => {
+  it('执行后文案按渠道分流，装机态露「重启并安装」', () => {
+    expect(updateStatusOf(installed({ available: false, updated: true })).installReady).toBe(true)
+    expect(updateStatusOf(installed({ available: false, updated: true })).text).toContain('重启并安装')
+    expect(updateStatusOf({ ok: true, available: false, updated: true, channel: 'source' as const, localCommits: 12 }).text).toContain('重启应用后生效')
+  })
+
+  it('横幅文案/按钮同样从判据生成', () => {
+    expect(bannerTextOf({ show: true, ahead: 3, channel: 'source' })).toContain('主线已领先 3 个提交')
+    expect(bannerTextOf({ show: true, channel: 'installed', remoteVersion: '0.2.0', currentVersion: '0.1.1' })).toContain('v0.2.0')
+    expect(bannerActionOf({ show: true, channel: 'installed' }, true, { percent: 45, mbps: 2.1 })).toContain('45%')
+    expect(bannerActionOf({ show: true, channel: 'source' }, false, null)).toBe('更新并重启')
+  })
+})
+
+describe('进度监听可撤销', () => {
+  it('返回的解绑把手只摘掉自己挂的那个回调', () => {
+    const added: Array<{ event: string; cb: (...a: unknown[]) => void }> = []
+    const removed: Array<{ event: string; cb: unknown }> = []
+    const add = (event: string, cb: (...a: unknown[]) => void) => { added.push({ event, cb }) }
+    const remove = (event: string, cb: unknown) => { removed.push({ event, cb }) }
+    const seen: number[] = []
+    const stop = createProgressSubscription(add, remove, (p: { percent: number }) => { seen.push(p.percent) })
+    expect(added).toHaveLength(1)
+    added[0].cb({}, { percent: 20 })
+    expect(seen).toEqual([20])
+    stop()
+    expect(removed).toHaveLength(1)
+    expect(removed[0].event).toBe(added[0].event)
+    expect(removed[0].cb).toBe(added[0].cb)
+  })
+
+  it('回调抛异常不外泄，解绑可重复调用', () => {
+    const added: Array<{ event: string; cb: (...a: unknown[]) => void }> = []
+    const remove = vi.fn()
+    const stop = createProgressSubscription((e, cb) => added.push({ event: e, cb }), remove, () => { throw new Error('boom') })
+    expect(() => added[0].cb({}, {})).not.toThrow()
+    stop(); stop()
+    expect(remove).toHaveBeenCalledTimes(2)
+  })
+})

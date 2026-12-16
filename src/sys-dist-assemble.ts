@@ -1,9 +1,9 @@
 /* sys-dist-assemble.ts —— 把临时构建区同步成唯一成品目录；为什么要有这一步（2026-11-29）：成品目录 `out/` 按规矩要"先清空再写"。但这台机器上 `out/win-unpacked/resources`；会被外部进程长期握住（实测：文件与父目录都改名/删除被拒，只允许覆盖写）；于是 electron-builder 的 emptyDir 一定失败，`dist:win` 永远红在第一步；处置不是"换个目录绕开"（那正是 dist-v0XX 越堆越多、dist-clean 存在的理由被架空的原因）；而是改**构建顺序**：electron-builder 打在临时区 `.tmp/dist-stage/win-unpacked`（每次可清）；打完再由本脚本**逐文件覆盖同步**进 `out/win-unpacked`；· 覆盖写：被占文件只要允许写就能更新（实测可通过）；· 多出来的旧文件：尝试删除；删不掉只警告（它已不是本次产物的一部分，但也不会被装进安装包）；这样 `out/` 仍然是唯一成品目录，且不依赖"没有别的进程开着文件"这个前提；用法：node src/sys-dist-assemble.ts [--from=.tmp/dist-stage/win-unpacked] [--to=out/win-unpacked]；退出码：0 = 同步完成（可能有警告）；1 = 关键文件没同步成功 */
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { REPO_ROOT } from './sys-version-source.ts'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = REPO_ROOT
 const argOf = (name: string, dflt: string): string => {
   const hit = process.argv.find((a) => a.startsWith(`--${name}=`))
   return hit ? hit.slice(name.length + 3) : dflt

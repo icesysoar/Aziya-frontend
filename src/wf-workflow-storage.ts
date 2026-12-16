@@ -21,6 +21,8 @@ import { migrateNodeType, migrateGraphEdges } from './node-type-names.ts';
 // 「忽略」判据只有一处（引擎那边读的是同一个函数）—— 存盘读写各自再判一次真值形状，
 // 就是「切了没反应、刷新还没了」那个假开关的两个病灶之一。
 import { isNodeBypassed, isNodeMuted } from './node-bypass.ts';
+// 出口标记判据只有一处：存盘/读回/运行都读这同一份，形状分叉就是「设了出口刷新就没了」
+import { isDisplayFlag } from './node-display-flag.ts';
 // 「这一枚组开关管哪一组」的判据（与导入器、那块板共读一份）—— 存盘/读回两侧都用它，别各写一遍形状
 import { matchSpecOf } from '../node-packages/bridge/core/bridge-group-switch-match.ts';
 // 容器（子图）落盘。代理节点是**为那块屏算出来的**，不是数据 —— 写进文档就成了
@@ -402,7 +404,7 @@ function normalizeSubgraphForSave(sg, nodeId) {
   return out;
 }
 
-function serializeNodes(nodes) {
+export function serializeNodes(nodes) {
   // 蓝图引用在**上屏时**才被水合出定义的内容（hydrateBlueprintRefs），存盘必须剥回去 ——
   // 留着就是「每页各存一份定义」，改了别处不跟着变，正好是他这句「像 Houdini 的 HDA」的反面。
   // 剥这件事写在存盘形状的唯一口里，而不是散在四条保存路径上（右键保存 / 另存 / 导出 / 自愈）。
@@ -443,6 +445,8 @@ function serializeNodes(nodes) {
     // 症状是别人那张图里静音的三颗，我们导进来一保存就全部活过来，
     // 于是「两张图行为不一样」在导入之后又被持久化制造出来一遍（修的是导入那一半）。
     if (isNodeMuted(n)) out.data.muted = true;
+    // 出口标记必须落盘：白名单没这一项时，用户设的出口一刷新就没了，「跑图停在这颗」变回全图跑
+    if (isDisplayFlag(n)) out.data.display = true;
     // 组开关那条「管哪一组」必须落盘：这一格是**白名单制**，没列进来的键刷新就没了，
     // 症状不是报错而是「导进来的四枚各管一组，刷新后四枚都管全部」——屏上改了、文档里没留。
     const gsSave = matchSpecOf(d.groupSwitch ?? d.properties);
@@ -454,6 +458,13 @@ function serializeNodes(nodes) {
       out.data.locked = d.locked !== false;
       out.data.inputs = Array.isArray(d.inputs) ? d.inputs.map(i => ({ ...i })) : [];
       out.data.outputs = Array.isArray(d.outputs) ? d.outputs.map(o => ({ ...o })) : [];
+      // 票 07：版本、面板定义与旧版快照随图走，换机器打开不依赖原图那一份缓存。
+      if (d.bpVersion != null) out.data.bpVersion = d.bpVersion;
+      if (d.bpParams && typeof d.bpParams === 'object') out.data.bpParams = JSON.parse(JSON.stringify(d.bpParams));
+      if (d.bpDefaults && typeof d.bpDefaults === 'object') out.data.bpDefaults = JSON.parse(JSON.stringify(d.bpDefaults));
+      if (d.bpPinned && typeof d.bpPinned === 'object') out.data.bpPinned = JSON.parse(JSON.stringify(d.bpPinned));
+      if (d.bpUpgrade && typeof d.bpUpgrade === 'object') out.data.bpUpgrade = JSON.parse(JSON.stringify(d.bpUpgrade));
+      if (d.bpRolledBack === true) out.data.bpRolledBack = true;
     }
     // 实例子图（容器节点的全部内容段 + 接口段）必须落盘。
     // 时把 `data.subgraph` 整袋丢掉：画布上那颗壳还在、里面那些节点刷新后没了。
@@ -553,6 +564,8 @@ function deserializeNodes(nodes) {
     if (isNodeBypassed({ data: d })) out.data.bypass = true;
     // 与上面存盘那一侧同一个判据（`isNodeMuted` 只有一处定义）：判据不同形就是「存得下、读不回」
     if (isNodeMuted({ data: d })) out.data.muted = true;
+    // 出口读回：与写侧同一个判据；缺这半边就是「存得下、读不回」，刷新后出口消失
+    if (isDisplayFlag({ data: d })) out.data.display = true;
     // 与存盘那一侧同一个判据（两份 `matchSpecOf` 都来自 group-switch-match.ts）：
     // 「存得下、读不回」= 界面上看着对，刷新后四枚开关又都管全部（真浏览器抓到的就是这条）
     const gsLoad = matchSpecOf(d.groupSwitch ?? d.properties);
@@ -564,6 +577,12 @@ function deserializeNodes(nodes) {
       out.data.locked = d.locked !== false;
       out.data.inputs = Array.isArray(d.inputs) ? d.inputs.map(i => ({ ...i })) : [];
       out.data.outputs = Array.isArray(d.outputs) ? d.outputs.map(o => ({ ...o })) : [];
+      // 票 07：版本与参数定义随文档读回；水合层据此决定提示升级还是沿用旧快照。
+      if (d.bpVersion != null) out.data.bpVersion = d.bpVersion;
+      if (d.bpParams && typeof d.bpParams === 'object') out.data.bpParams = JSON.parse(JSON.stringify(d.bpParams));
+      if (d.bpDefaults && typeof d.bpDefaults === 'object') out.data.bpDefaults = JSON.parse(JSON.stringify(d.bpDefaults));
+      if (d.bpPinned && typeof d.bpPinned === 'object') out.data.bpPinned = JSON.parse(JSON.stringify(d.bpPinned));
+      if (d.bpRolledBack === true) out.data.bpRolledBack = true;
     }
     // 实例子图读回 —— 判据与写侧同一个函数（两侧各写一遍形状，早晚一边存得下、
     // 一边读不回，那就是「保存成功而刷新变空」那一族）。
