@@ -2,28 +2,30 @@
  * workbench-panels.ts —— 官方「工作台面板」渲染函数（包调它，不自己写 CSS）
  * ============================================================================
  * 用法（包内 renderBoard，包继续自己调渲染函数，返回壳给的 VNode）：
- *   import type { PackageContext } from ...
- *   renderBoard(view) { return ctx.panels.sourceControl({ views, activeView, groups, ...回调 }) }
- *   renderBoard(view) { return ctx.panels.editor({ tabs, activeTab, document, ...回调 }) }
+ *   renderBoard(view) { return ctx.panels.sourceControl({ title, branch, commit, groups, review, graph, ...回调 }) }
+ *   renderBoard(view) { return ctx.panels.editor({ tabs, activeTab, document, empty: { actions }, ...回调 }) }
  *
  * 边界：
  *   · 这里只吃业务数据/语义枚举/回调；不接收 className/style/HTML；DOM 结构与类名归壳；
- *   · 颜色只用壳 `--an-*` 语义 token（见 workbench-panels.css），明暗/高对比自动跟随；
- *   · 交互靠回调（onSelectView/onSelectItem/onToggleGroup/onCommit/onToolbarAction/onEmptyAction）。
+ *   · 颜色/字体只用壳 `--an-*` / `--an-wb-*` token（见 workbench-tokens.css + workbench-panels.css），
+ *     明暗/高对比自动跟随；原版 IDE 细节（深灰提交键、圆标、蓝图形线、键帽）在壳内一次对齐。
  */
 import { h, type VNodeChild } from 'vue'
 import { parseMd, type MdInline } from './ui-md-lite.ts'
+import { wbIcon } from './workbench-icons.ts'
 import {
   normalizeSourceStatus,
   normalizeWorkbenchState,
   type EditorDocument,
   type EditorParams,
   type EditorTab,
+  type SourceControlGraph,
+  type SourceControlGraphEntry,
   type SourceControlGroup,
   type SourceControlItem,
   type SourceControlParams,
+  type SourceControlReview,
   type WorkbenchAction,
-  type WorkbenchViewTab,
 } from './workbench-panel-types.ts'
 
 function call(fn: unknown, ...args: unknown[]): void {
@@ -59,81 +61,48 @@ function actionButton(a: WorkbenchAction, onAction: (id: string) => void): VNode
   if (a.primary) cls.push('an-wb-iconbtn--primary')
   if (a.danger) cls.push('an-wb-iconbtn--danger')
   if (a.active) cls.push('is-active')
-  const label = str(a.label) || (a.icon ? '◈' : '·')
+  const ico = wbIcon(a.icon || (a.label ? '' : 'ellipsis'))
+  const label = str(a.label)
   return h('button', {
     type: 'button',
     class: cls,
-    title: str(a.title) || str(a.label) || a.id,
-    'aria-label': str(a.title) || str(a.label) || a.id,
+    title: str(a.title) || label || a.id,
+    'aria-label': str(a.title) || label || a.id,
     'data-action': a.id,
     disabled: !!a.disabled,
     onClick: () => call(onAction, a.id),
-  }, [h('span', { class: 'an-wb-iconbtn__glyph', 'data-icon': str(a.icon) || undefined }, label)])
+  }, [ico, label ? h('span', { class: 'an-wb-iconbtn__label' }, label) : null])
 }
 
-function viewTabs(views: WorkbenchViewTab[], activeView: string, onSelect?: (id: string) => void): VNodeChild | null {
-  if (!Array.isArray(views) || !views.length) return null
-  return h('div', { class: 'an-wb-views', role: 'tablist' }, views.map((v) => {
-    const active = v.active === true || (activeView ? v.id === activeView : false)
-    return h('button', {
-      type: 'button',
-      role: 'tab',
-      class: ['an-wb-viewtab', active ? 'is-active' : ''],
-      title: str(v.label) || v.id,
-      'aria-selected': active ? 'true' : 'false',
-      'data-view': v.id,
-      onClick: () => call(onSelect, v.id),
-    }, [
-      h('span', { class: 'an-wb-viewtab__label' }, str(v.label) || v.id),
-      v.badge != null && v.badge !== '' ? h('span', { class: 'an-wb-badge' }, str(v.badge)) : null,
-    ])
-  }))
+function statusMeta(status: string): { cls: string; label: string } {
+  if (status === '?') return { cls: 'is-untracked', label: 'U' }
+  return { cls: `is-${status.toLowerCase()}`, label: status }
 }
 
-const BRANCH_STATES = ['clean', 'changes', 'conflict', 'detached'] as const
-
-function normalizeBranchState(state: unknown): (typeof BRANCH_STATES)[number] {
-  return typeof state === 'string' && (BRANCH_STATES as readonly string[]).includes(state)
-    ? state as (typeof BRANCH_STATES)[number]
-    : 'clean'
-}
-
-function branchChip(branch: SourceControlParams['branch']): VNodeChild | null {
-  if (!branch || !branch.name) return null
-  const state = normalizeBranchState(branch.state)
-  const meta: string[] = []
-  if (typeof branch.ahead === 'number' && branch.ahead > 0) meta.push(`↑${branch.ahead}`)
-  if (typeof branch.behind === 'number' && branch.behind > 0) meta.push(`↓${branch.behind}`)
-  return h('span', {
-    class: ['an-wb-branch', `is-${state}`],
-    title: branch.name,
-    'data-branch-state': state,
-  }, [
-    h('span', { class: 'an-wb-branch__dot' }),
-    h('span', { class: 'an-wb-branch__name' }, branch.name),
-    meta.length ? h('span', { class: 'an-wb-branch__meta' }, meta.join(' ')) : null,
-  ])
-}
-
-function statusBadge(item: SourceControlItem): VNodeChild | null {
-  const status = normalizeSourceStatus(item.status)
-  if (!status) return null
-  const label = status === '?' ? 'U' : status
-  return h('span', { class: ['an-wb-status', `is-${status === '?' ? 'untracked' : status.toLowerCase()}`], title: status }, label)
+function fileIconName(item: SourceControlItem): string {
+  if (item.icon) return item.icon
+  const p = (str(item.path) || str(item.name)).toLowerCase()
+  if (/\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/.test(p)) return 'image'
+  if (/\.(ts|tsx|js|jsx|mjs|cjs|json|css|vue)$/.test(p)) return 'code'
+  if (/\.(md|markdown)$/.test(p)) return 'markdown'
+  return 'file'
 }
 
 function sourceRow(item: SourceControlItem, onSelect?: (id: string) => void): VNodeChild {
-  const name = str(item.name) || str(item.path)
+  const status = normalizeSourceStatus(item.status)
+  const meta = status ? statusMeta(status) : null
+  const iconName = fileIconName(item)
   return h('button', {
     type: 'button',
     class: ['an-wb-row', item.active ? 'is-active' : ''],
-    title: str(item.path) || name,
+    title: str(item.path) || str(item.name),
     'data-item': item.id,
     onClick: () => call(onSelect, item.id),
   }, [
-    statusBadge(item),
-    h('span', { class: 'an-wb-row__name' }, name),
+    h('span', { class: ['an-wb-row__icon', `is-${iconName}`] }, wbIcon(iconName)),
+    h('span', { class: 'an-wb-row__name' }, str(item.name) || str(item.path)),
     item.stat ? h('span', { class: 'an-wb-row__stat' }, item.stat) : null,
+    meta ? h('span', { class: ['an-wb-row__status', meta.cls], title: status || '' }, meta.label) : null,
   ])
 }
 
@@ -147,9 +116,9 @@ function sourceGroup(group: SourceControlGroup, p: SourceControlParams): VNodeCh
       'aria-expanded': expanded ? 'true' : 'false',
       onClick: () => call(p.onToggleGroup, group.id),
     }, [
-      h('span', { class: 'an-wb-caret', 'aria-hidden': 'true' }, expanded ? '▾' : '▸'),
+      h('span', { class: 'an-wb-caret' }, wbIcon(expanded ? 'chevron-down' : 'chevron-right')),
       h('span', { class: 'an-wb-group__label' }, str(group.label) || group.id),
-      h('span', { class: 'an-wb-group__count' }, String(count)),
+      h('span', { class: 'an-wb-count' }, String(count)),
     ]),
     expanded
       ? h('div', { class: 'an-wb-rows', role: 'list' }, (group.items || []).map((item) => sourceRow(item, p.onSelectItem)))
@@ -157,59 +126,178 @@ function sourceGroup(group: SourceControlGroup, p: SourceControlParams): VNodeCh
   ])
 }
 
+function reviewSection(review: SourceControlReview | undefined): VNodeChild | null {
+  if (!review) return null
+  const collapsed = review.collapsed !== false
+  return h('button', {
+    type: 'button',
+    class: ['an-wb-section__head', collapsed ? 'is-collapsed' : 'is-open'],
+    'aria-expanded': collapsed ? 'false' : 'true',
+    'data-review': 'section',
+    onClick: () => call(review.onToggle),
+  }, [
+    h('span', { class: 'an-wb-caret' }, wbIcon(collapsed ? 'chevron-right' : 'chevron-down')),
+    h('span', { class: 'an-wb-section__label' }, str(review.label) || '智能体审查'),
+    review.hint ? h('span', { class: 'an-wb-section__hint' }, str(review.hint)) : null,
+  ])
+}
+
+function graphRow(entry: SourceControlGraphEntry, graph: SourceControlGraph): VNodeChild {
+  const refs = Array.isArray(entry.refs) ? entry.refs : []
+  return h('button', {
+    type: 'button',
+    class: ['an-wb-graphrow', entry.active ? 'is-active' : '', entry.head ? 'is-head' : ''],
+    title: str(entry.subject),
+    'data-entry': entry.id,
+    onClick: () => call(graph.onSelectEntry, entry.id),
+  }, [
+    h('span', { class: 'an-wb-graphrow__gutter', 'aria-hidden': 'true' }, [
+      h('span', { class: 'an-wb-graphrow__line' }),
+      h('span', { class: ['an-wb-graphrow__dot', entry.head ? 'is-head' : ''] }),
+    ]),
+    h('span', { class: 'an-wb-graphrow__subject' }, str(entry.subject)),
+    h('span', { class: 'an-wb-graphrow__end' }, [
+      ...refs.map((ref) => h('span', {
+        class: ['an-wb-ref', `is-${str(ref.kind) || 'branch'}`],
+        'data-ref': ref.id,
+      }, [wbIcon('target', 'an-wb-ref__ico'), h('span', {}, str(ref.label) || ref.id)])),
+      entry.icon ? h('span', { class: ['an-wb-graphrow__ico', `is-${entry.icon}`] }, wbIcon(entry.icon)) : null,
+    ]),
+  ])
+}
+
+function graphSection(graph: SourceControlGraph | undefined): VNodeChild | null {
+  if (!graph) return null
+  const entries = Array.isArray(graph.entries) ? graph.entries : []
+  const toolbar = Array.isArray(graph.toolbar) ? graph.toolbar : []
+  return h('section', { class: 'an-wb-graph', 'data-graph': 'section' }, [
+    h('header', { class: 'an-wb-graph__head' }, [
+      h('span', { class: 'an-wb-caret' }, wbIcon('chevron-down')),
+      h('span', { class: 'an-wb-graph__title' }, str(graph.title) || '图形'),
+      h('span', { class: 'an-wb__spacer' }),
+      graph.autoLabel ? h('span', { class: 'an-wb-graph__auto' }, [wbIcon('branch'), h('span', {}, str(graph.autoLabel))]) : null,
+      toolbar.length
+        ? h('div', { class: 'an-wb-graph__tools' }, toolbar.map((a) => actionButton(a, (id) => call(graph.onToolbarAction, id))))
+        : null,
+    ]),
+    entries.length
+      ? h('div', { class: 'an-wb-graph__list', role: 'list' }, entries.map((entry) => graphRow(entry, graph)))
+      : null,
+  ])
+}
+
+function commitBlock(p: SourceControlParams, state: string): VNodeChild | null {
+  const commit = p.commit
+  if (!commit || state === 'loading' || state === 'error') return null
+  const branchName = str(p.branch?.name)
+  const fallbackPlaceholder = branchName ? `提交变更内容(Ctrl+Enter 在“${branchName}”提交)` : '提交变更内容(Ctrl+Enter 提交)'
+  const submitLabel = str(commit.submitLabel) || '提交'
+  const submitHint = commit.submitHint === undefined ? 'Ctrl+Enter' : str(commit.submitHint)
+  const input = h('input', {
+    class: 'an-wb-commit__input',
+    type: 'text',
+    value: str(commit.value),
+    placeholder: str(commit.placeholder) || fallbackPlaceholder,
+    disabled: !!commit.disabled || !!commit.busy,
+    'aria-label': '提交信息',
+    onInput: (ev: Event) => call(commit.onInput, (ev.target as HTMLInputElement | null)?.value ?? ''),
+    onKeydown: (ev: KeyboardEvent) => { if (ev.key === 'Enter') call(commit.onSubmit) },
+  })
+  return h('div', { class: 'an-wb-commit' }, [
+    h('div', { class: 'an-wb-commit__box' }, [
+      input,
+      commit.onGenerate
+        ? h('button', {
+            type: 'button',
+            class: 'an-wb-commit__gen',
+            title: str(commit.generateTitle) || '生成提交信息',
+            'aria-label': str(commit.generateTitle) || '生成提交信息',
+            onClick: () => call(commit.onGenerate),
+          }, wbIcon('sparkle'))
+        : null,
+      commit.onMore
+        ? h('button', {
+            type: 'button',
+            class: 'an-wb-commit__more',
+            title: str(commit.moreTitle) || '更多提交选项',
+            'aria-label': str(commit.moreTitle) || '更多提交选项',
+            onClick: () => call(commit.onMore),
+          }, wbIcon('chevron-down'))
+        : null,
+    ]),
+    h('div', { class: ['an-wb-commit__bar', commit.onMore ? 'has-more' : ''] }, [
+      h('button', {
+        type: 'button',
+        class: 'an-wb-btn an-wb-btn--primary an-wb-commit__btn',
+        disabled: !!commit.disabled || !!commit.busy,
+        title: submitLabel,
+        onClick: () => call(commit.onSubmit),
+      }, [
+        wbIcon('check'),
+        h('span', { class: 'an-wb-commit__label' }, commit.busy ? '…' : submitLabel),
+        submitHint ? h('span', { class: 'an-wb-commit__hint' }, submitHint) : null,
+      ]),
+      commit.onMore
+        ? h('button', {
+            type: 'button',
+            class: 'an-wb-btn an-wb-btn--primary an-wb-commit__drop',
+            title: str(commit.moreTitle) || '更多提交选项',
+            'aria-label': str(commit.moreTitle) || '更多提交选项',
+            disabled: !!commit.disabled || !!commit.busy,
+            onClick: () => call(commit.onMore),
+          }, wbIcon('chevron-down'))
+        : null,
+    ]),
+  ])
+}
+
 function renderSourceControl(params: SourceControlParams): VNodeChild {
   const p = params || {}
   const state = normalizeWorkbenchState(p.state)
+  const groups = Array.isArray(p.groups) ? p.groups : []
   const views = Array.isArray(p.views) ? p.views : []
   const activeView = str(p.activeView) || (views.find((v) => v.active)?.id ?? views[0]?.id ?? '')
-  const groups = Array.isArray(p.groups) ? p.groups : []
   const title = str(p.title) || views.find((v) => v.id === activeView)?.label || '源代码管理'
 
-  let body: VNodeChild
   const stateNode = stateBlock(state, str(p.error), str(p.loadingText), p.empty)
+  let body: VNodeChild
   if (stateNode) body = stateNode
-  else if (!groups.length) body = stateBlock('empty', '', '', p.empty || { title: '没有更改', hint: '工作区是干净的' }) as VNodeChild
-  else body = h('div', { class: 'an-wb-scroll' }, groups.map((g) => sourceGroup(g, p)))
-
-  const commit = p.commit
-  const commitNode = commit && state !== 'loading' && state !== 'error'
-    ? h('div', { class: 'an-wb-commit' }, [
-        h('input', {
-          class: 'an-wb-commit__input',
-          type: 'text',
-          value: str(commit.value),
-          placeholder: str(commit.placeholder) || '提交信息',
-          disabled: !!commit.disabled || !!commit.busy,
-          'aria-label': '提交信息',
-          onInput: (ev: Event) => call(commit.onInput, (ev.target as HTMLInputElement | null)?.value ?? ''),
-          onKeydown: (ev: KeyboardEvent) => { if (ev.key === 'Enter') call(commit.onSubmit) },
-        }),
-        h('button', {
-          type: 'button',
-          class: 'an-wb-btn an-wb-btn--primary an-wb-commit__btn',
-          disabled: !!commit.disabled || !!commit.busy,
-          title: '提交',
-          onClick: () => call(commit.onSubmit),
-        }, commit.busy ? '…' : '✓'),
-      ])
-    : null
+  else {
+    const parts: VNodeChild[] = []
+    const heading = str(p.heading) || '更改'
+    parts.push(h('div', { class: 'an-wb-source__heading' }, [
+      h('span', { class: 'an-wb-caret' }, wbIcon('chevron-down')),
+      h('span', { class: 'an-wb-source__heading-label' }, heading),
+    ]))
+    const commitNode = commitBlock(p, state)
+    if (commitNode) parts.push(commitNode)
+    if (groups.length) {
+      parts.push(h('div', { class: 'an-wb-scroll' }, groups.map((g) => sourceGroup(g, p))))
+    } else {
+      parts.push(h('div', { class: 'an-wb-scroll an-wb-scroll--empty' }, [
+        h('div', { class: 'an-wb-state an-wb-state--empty' }, [
+          h('strong', { class: 'an-wb-state__title' }, str(p.empty?.title) || '没有更改'),
+          h('span', { class: 'an-wb-state__hint' }, str(p.empty?.hint) || '工作区是干净的'),
+        ]),
+      ]))
+    }
+    body = h('div', { class: 'an-wb-source__body' }, parts)
+  }
 
   return h('div', {
     class: ['an-wb', 'an-wb-source', `an-wb--${state}`],
     'data-panel': 'workbench.sourceControl',
   }, [
     h('header', { class: 'an-wb__head' }, [
-      views.length
-        ? viewTabs(views, activeView, p.onSelectView)
-        : h('strong', { class: 'an-wb__title' }, title),
-      branchChip(p.branch),
+      h('strong', { class: 'an-wb__title' }, title),
       h('span', { class: 'an-wb__spacer' }),
       Array.isArray(p.toolbar) && p.toolbar.length
         ? h('div', { class: 'an-wb__tools' }, p.toolbar.map((a) => actionButton(a, (id) => call(p.onToolbarAction, id))))
         : null,
     ]),
-    commitNode,
     body,
+    reviewSection(p.review),
+    graphSection(p.graph),
   ])
 }
 
@@ -231,7 +319,7 @@ function editorTabs(params: EditorParams): VNodeChild | null {
         class: 'an-wb-filetab__main',
         onClick: () => call(params.onSelectTab, t.id),
       }, [
-        t.icon ? h('span', { class: 'an-wb-filetab__icon', 'data-icon': t.icon }, '◈') : null,
+        t.icon ? h('span', { class: 'an-wb-filetab__icon' }, wbIcon(t.icon)) : null,
         h('span', { class: 'an-wb-filetab__title' }, str(t.title) || t.id),
         t.dirty ? h('span', { class: 'an-wb-filetab__dirty', title: '未保存' }, '•') : null,
       ]),
@@ -298,17 +386,30 @@ function renderEditorDoc(doc: EditorDocument | null | undefined, params: EditorP
   return null
 }
 
+function keycaps(shortcut: string): VNodeChild {
+  const keys = shortcut.split('+').map((k) => k.trim()).filter(Boolean)
+  const out: VNodeChild[] = []
+  keys.forEach((k, i) => {
+    if (i) out.push(h('span', { class: 'an-wb-keyplus' }, '+'))
+    out.push(h('kbd', { class: 'an-wb-kbd' }, k))
+  })
+  return h('span', { class: 'an-wb-keys' }, out)
+}
+
 function emptyActions(actions: WorkbenchAction[] | undefined, onAction?: (id: string) => void): VNodeChild | null {
   if (!Array.isArray(actions) || !actions.length) return null
-  return h('div', { class: 'an-wb-empty__actions' }, actions.map((a) =>
+  return h('div', { class: 'an-wb-empty-actions' }, actions.map((a) =>
     h('button', {
       type: 'button',
-      class: ['an-wb-empty__action', a.primary ? 'an-wb-empty__action--primary' : ''],
+      class: ['an-wb-empty__action'],
       disabled: !!a.disabled,
       'data-action': a.id,
       title: str(a.title) || str(a.label) || a.id,
       onClick: () => call(onAction, a.id),
-    }, [a.icon ? h('span', { class: 'an-wb-empty__action-icon', 'data-icon': str(a.icon) }, '◈') : null, h('span', {}, str(a.label) || a.id)]),
+    }, [
+      h('span', { class: 'an-wb-empty__action-label' }, str(a.label) || a.id),
+      a.shortcut ? keycaps(str(a.shortcut)) : null,
+    ]),
   ))
 }
 
@@ -318,11 +419,14 @@ function renderEditor(params: EditorParams): VNodeChild {
   const tabs = Array.isArray(p.tabs) ? p.tabs : []
   const title = str(p.title) || tabs.find((t) => t.id === str(p.activeTab) || t.active)?.title || '代码编辑器'
 
-  const emptyNode = (): VNodeChild => h('div', { class: 'an-wb-state an-wb-state--empty an-wb-editor__empty' }, [
-    h('strong', { class: 'an-wb-state__title' }, str(p.empty?.title) || (state === 'empty' ? '暂无内容' : '没有打开的文件')),
-    p.empty?.hint ? h('span', { class: 'an-wb-state__hint' }, str(p.empty.hint)) : null,
-    emptyActions(p.empty?.actions, p.onEmptyAction),
-  ])
+  const emptyNode = (): VNodeChild => {
+    const actionsNode = emptyActions(p.empty?.actions, p.onEmptyAction)
+    if (actionsNode) return h('div', { class: 'an-wb-state an-wb-state--empty an-wb-editor__empty an-wb-editor__empty--actions' }, [actionsNode])
+    return h('div', { class: 'an-wb-state an-wb-state--empty an-wb-editor__empty' }, [
+      h('strong', { class: 'an-wb-state__title' }, str(p.empty?.title) || (state === 'empty' ? '暂无内容' : '没有打开的文件')),
+      p.empty?.hint ? h('span', { class: 'an-wb-state__hint' }, str(p.empty.hint)) : null,
+    ])
+  }
 
   let body: VNodeChild
   if (state === 'loading' || state === 'error') body = stateBlock(state, str(p.error), str(p.loadingText), p.empty) as VNodeChild

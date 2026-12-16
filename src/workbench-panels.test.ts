@@ -12,8 +12,9 @@ import {
   normalizeWorkbenchState,
 } from './workbench-panel-types.ts'
 import { shellWorkbenchPanels } from './workbench-panels.ts'
+import { WORKBENCH_ICON_NAMES } from './workbench-icons.ts'
 
-/* 官方工作台面板渲染函数的契约测试：骨架结构 / 状态 / 回调 / 参数边界 / 样式只走壳 token。 */
+/* 官方工作台面板渲染函数的契约测试：原版 IDE 骨架 / 状态 / 回调 / 参数边界 / 1:1 细节 token。 */
 
 function walk(node: unknown, visit: (v: VNode) => void): void {
   if (Array.isArray(node)) { for (const n of node) walk(n, visit); return }
@@ -65,7 +66,7 @@ describe('工作台面板类型目录（壳官方唯一真相源）', () => {
 
   it('参数边界：收业务数据/状态/回调；class / style / 任意 HTML 插槽被点名非法', () => {
     expect(illegalWorkbenchParams('workbench.editor', { tabs: [], activeTab: 'a', document: null, onSelectTab: () => {} })).toEqual([])
-    expect(illegalWorkbenchParams('workbench.sourceControl', { groups: [], onSelectItem: () => {} })).toEqual([])
+    expect(illegalWorkbenchParams('workbench.sourceControl', { groups: [], onSelectItem: () => {}, heading: '更改', review: {}, graph: {} })).toEqual([])
     expect(illegalWorkbenchParams('workbench.editor', { className: 'x', style: 'color:red', html: '<b>' }).sort()).toEqual(['className', 'html', 'style'])
     expect(illegalWorkbenchParams('workbench.sourceControl', { css: '.x{}' })).toEqual(['css'])
   })
@@ -73,9 +74,11 @@ describe('工作台面板类型目录（壳官方唯一真相源）', () => {
   it('嵌套边界：外观/注入键在任意一层都被点名，未知顶层键单列；合规参数零问题', () => {
     const clean = auditWorkbenchParams('workbench.sourceControl', {
       views: [{ id: 'git', label: '源代码管理' }], activeView: 'git', branch: { name: 'main', state: 'changes' },
-      commit: { value: '', placeholder: '提交信息' },
+      commit: { value: '', placeholder: '提交信息', submitLabel: '提交', submitHint: 'Ctrl+Enter' },
       groups: [{ id: 'g', label: '更改', items: [{ id: 'a', path: 'src/a.ts', status: 'M' }] }],
-      toolbar: [{ id: 'refresh', label: '刷新', icon: 'refresh' }],
+      review: { label: '智能体审查', collapsed: true },
+      graph: { title: '图形', entries: [{ id: 'c1', subject: 'x', refs: [{ id: 'main', label: 'main' }] }] },
+      toolbar: [{ id: 'more', icon: 'ellipsis' }],
     })
     expect(clean).toEqual([])
     const issues = auditWorkbenchParams('workbench.sourceControl', {
@@ -96,7 +99,7 @@ describe('工作台面板类型目录（壳官方唯一真相源）', () => {
     expect(auditWorkbenchParams('workbench.editor', [1, 2])).toEqual([])
   })
 
-  it('状态/枚举归一：未知 state 回落 ready，未知分支态回落 clean，非法文件状态不出徽标/class', () => {
+  it('状态/枚举归一：未知 state 回落 ready，非法文件状态不出徽标/class', () => {
     expect(normalizeWorkbenchState('loading')).toBe('loading')
     expect(normalizeWorkbenchState('weird')).toBe('ready')
     expect(normalizeWorkbenchState(undefined)).toBe('ready')
@@ -111,22 +114,19 @@ describe('工作台面板类型目录（壳官方唯一真相源）', () => {
 })
 
 describe('参数边界在渲染层强制：传了外观键也不生效、不拼任意 class', () => {
-  it('sourceControl：顶层/嵌套 style、class、html 全部丢弃，非法文件状态不出徽标', () => {
+  it('sourceControl：顶层/嵌套 style、class、html 全部丢弃，非法文件状态不出状态字母', () => {
     const vnode = shellWorkbenchPanels.sourceControl({
-      views: [{ id: 'git', label: '源代码管理' }],
-      activeView: 'git',
       class: 'evil-root', className: 'evil-root2', style: { color: 'red' }, html: '<b>evil</b>',
       branch: { name: 'main', state: 'evil-state' },
       groups: [{ id: 'g', label: '更改', style: { background: 'red' }, className: 'evil-group',
         items: [{ id: 'a', path: 'src/a.ts', name: 'src/a.ts', status: 'X;color:red', style: 'color:red', className: 'evil-item' }] }],
-      toolbar: [{ id: 'refresh', label: '刷新', style: 'display:none', className: 'evil-btn' }],
-      onSelectView: 'not-a-function',
+      toolbar: [{ id: 'more', icon: 'ellipsis', style: 'display:none', className: 'evil-btn' }],
+      onSelectItem: 'not-a-function',
     } as any) as unknown as VNode
     const text = allText(vnode)
     expect(text).not.toContain('evil')
     expect(text).not.toContain('<b>')
-    const all = findAll(vnode, () => true)
-    for (const v of all) {
+    for (const v of findAll(vnode, () => true)) {
       const props = (v.props || {}) as Record<string, unknown>
       expect('html' in props).toBe(false)
       expect('innerHTML' in props).toBe(false)
@@ -134,10 +134,7 @@ describe('参数边界在渲染层强制：传了外观键也不生效、不拼�
       expect(JSON.stringify(props)).not.toContain('color:red')
       expect(JSON.stringify(props)).not.toContain('background')
     }
-    // 未知状态不生成 is-* 徽标；分支非法态归一到 is-clean
-    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-status')).length).toBe(0)
-    const branchChip = findAll(vnode, (v) => classOf(v).includes('an-wb-branch'))[0]
-    expect(classOf(branchChip)).toContain('is-clean')
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-row__status')).length).toBe(0)
     expect(classOf(vnode)).toContain('an-wb-source')
     expect(classOf(vnode)).not.toContain('evil')
   })
@@ -150,25 +147,27 @@ describe('参数边界在渲染层强制：传了外观键也不生效、不拼�
     expect(classOf(weird)).toContain('an-wb--ready')
     expect(classOf(weird)).not.toContain('weird')
     expect(allText(weird)).toContain('没有打开的文件')
-    const emptyAction = findAll(weird, (v) => classOf(v).includes('an-wb-state--empty'))
-    expect(emptyAction.length).toBe(1)
-    // 非函数回调点击不抛
+    expect(findAll(weird, (v) => classOf(v).includes('an-wb-state--empty')).length).toBe(1)
     expect(() => findAll(weird, () => true).forEach((v) => (v.props as any)?.onClick?.())).not.toThrow()
   })
 })
 
-describe('workbench.sourceControl 渲染', () => {
+describe('workbench.sourceControl 渲染（原版 IDE 面板骨架）', () => {
   const base = () => {
     const calls: string[] = []
     const vnode = shellWorkbenchPanels.sourceControl({
-      views: [{ id: 'git', label: '源代码管理', badge: 17 }, { id: 'explorer', label: '资源管理器' }],
-      activeView: 'git',
-      onSelectView: (id) => calls.push(`view:${id}`),
+      title: '源代码管理',
+      heading: '更改',
       branch: { name: 'main', state: 'changes', ahead: 2 },
-      toolbar: [{ id: 'refresh', title: '刷新', icon: 'refresh' }, { id: 'more', title: '更多' }],
+      toolbar: [{ id: 'more', icon: 'ellipsis', title: '更多操作' }],
       onToolbarAction: (id) => calls.push(`tool:${id}`),
-      commit: { value: '发车', placeholder: '提交信息', onInput: (v) => calls.push(`commit-in:${v}`), onSubmit: () => calls.push('commit-out') },
-      groups: [{ id: 'changes', label: '更改', count: 2, expanded: true, items: [
+      commit: {
+        value: '发车', onInput: (v) => calls.push(`commit-in:${v}`), onSubmit: () => calls.push('commit-out'),
+        onGenerate: () => calls.push('generate'), generateTitle: 'AI 生成提交信息',
+        onMore: () => calls.push('more'), moreTitle: '更多提交选项',
+      },
+      groups: [{ id: 'changes', label: '更改', count: 3, expanded: true, items: [
+        { id: 'img', path: 'evidence-app.png', name: 'evidence-app.png', status: 'D' },
         { id: 'a', path: 'src/a.ts', name: 'src/a.ts', status: 'M', stat: '+8 -2' },
         { id: 'b', path: 'src/new.ts', name: 'src/new.ts', status: 'A' },
       ] }],
@@ -178,36 +177,66 @@ describe('workbench.sourceControl 渲染', () => {
     return { vnode, calls }
   }
 
-  it('骨架：根带 data-panel、视图页签、分支芯片、提交行、分组与文件行（含状态/统计）', () => {
+  it('骨架：题头 + 更改标题 + 提交输入/深灰提交键 + 圆标分组 + 图标/名称/状态字母', () => {
     const { vnode } = base()
     expect((vnode.props as any)['data-panel']).toBe('workbench.sourceControl')
     expect(classOf(vnode)).toContain('an-wb-source')
     const text = allText(vnode)
-    for (const s of ['源代码管理', '资源管理器', '17', 'main', '↑2', '更改', 'src/a.ts', '+8 -2', 'src/new.ts']) expect(text).toContain(s)
-    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-status') && classOf(v).includes('is-m')).length).toBe(1)
-    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-status') && classOf(v).includes('is-a')).length).toBe(1)
-    const activeTab = findAll(vnode, (v) => classOf(v).includes('an-wb-viewtab') && classOf(v).includes('is-active'))
-    expect(activeTab.length).toBe(1)
+    for (const s of ['源代码管理', '更改', '提交', 'Ctrl+Enter', '3', 'evidence-app.png', 'src/a.ts', '+8 -2', 'src/new.ts', 'D', 'M', 'A']) expect(text).toContain(s)
+    expect(text).not.toContain('资源管理器')
+    const input = findAll(vnode, (v) => v.type === 'input')[0]
+    expect((input.props as any).placeholder).toBe('提交变更内容(Ctrl+Enter 在“main”提交)')
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-row__status') && classOf(v).includes('is-d')).length).toBe(1)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-row__status') && classOf(v).includes('is-m')).length).toBe(1)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-row__status') && classOf(v).includes('is-a')).length).toBe(1)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-row__icon') && classOf(v).includes('is-image')).length).toBe(1)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-count')).length).toBe(1)
+    const gen = findAll(vnode, (v) => classOf(v).includes('an-wb-commit__gen'))
+    expect(gen.length).toBe(1)
+    expect((gen[0].props as any)['aria-label']).toBe('AI 生成提交信息')
   })
 
-  it('回调：点页签/工具按钮/文件行/折叠/提交都只回传 id 或值，不把 DOM 抛给包', () => {
+  it('回调：工具按钮/文件行/折叠/提交/生成/更多都只回传 id 或值', () => {
     const { vnode, calls } = base()
-    const viewBtn = findAll(vnode, (v) => (v.props as any)?.['data-view'] === 'explorer')[0]
-    ;(viewBtn.props as any).onClick()
-    const toolBtn = findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'refresh')[0]
-    ;(toolBtn.props as any).onClick()
-    const row = findAll(vnode, (v) => (v.props as any)?.['data-item'] === 'b')[0]
-    ;(row.props as any).onClick()
-    const groupHead = findAll(vnode, (v) => classOf(v).includes('an-wb-group__head'))[0]
-    ;(groupHead.props as any).onClick()
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'more')[0].props as any).onClick()
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-item'] === 'b')[0].props as any).onClick()
+    ;(findAll(vnode, (v) => classOf(v).includes('an-wb-group__head'))[0].props as any).onClick()
     const input = findAll(vnode, (v) => v.type === 'input')[0]
     ;(input.props as any).onInput({ target: { value: '新消息' } })
-    const submit = findAll(vnode, (v) => classOf(v).includes('an-wb-commit__btn'))[0]
-    ;(submit.props as any).onClick()
-    expect(calls).toEqual(['view:explorer', 'tool:refresh', 'item:b', 'group:changes', 'commit-in:新消息', 'commit-out'])
+    ;(findAll(vnode, (v) => classOf(v).includes('an-wb-commit__btn'))[0].props as any).onClick()
+    ;(findAll(vnode, (v) => classOf(v).includes('an-wb-commit__gen'))[0].props as any).onClick()
+    ;(findAll(vnode, (v) => classOf(v).includes('an-wb-commit__drop'))[0].props as any).onClick()
+    expect(calls).toEqual(['tool:more', 'item:b', 'group:changes', 'commit-in:新消息', 'commit-out', 'generate', 'more'])
   })
 
-  it('状态：loading / error / empty 三态都出统一状态块，且不再渲染文件行', () => {
+  it('智能体审查 + 图形区：折叠行、自动工具条、HEAD 圆环、蓝色 main 胶囊、点条目回传 id', () => {
+    const calls: string[] = []
+    const vnode = shellWorkbenchPanels.sourceControl({
+      review: { label: '智能体审查', collapsed: true, onToggle: () => calls.push('review') },
+      graph: {
+        title: '图形', autoLabel: '自动',
+        toolbar: [{ id: 'target', icon: 'target' }, { id: 'refresh', icon: 'refresh' }, { id: 'more', icon: 'ellipsis' }],
+        onToolbarAction: (id) => calls.push(`tool:${id}`),
+        entries: [
+          { id: 'c1', subject: '1:1 还原：编辑器 tab 高度 40px', head: true, active: true, refs: [{ id: 'main', label: 'main', kind: 'branch' }], icon: 'file-check' },
+          { id: 'c2', subject: 'review: 真实 Git diff 预览' },
+          { id: 'c3', subject: '对话区对照页' },
+        ],
+        onSelectEntry: (id) => calls.push(`entry:${id}`),
+      },
+    }) as unknown as VNode
+    const text = allText(vnode)
+    for (const s of ['智能体审查', '图形', '自动', '1:1 还原：编辑器 tab 高度 40px', 'main', '对话区对照页']) expect(text).toContain(s)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-graphrow__dot') && classOf(v).includes('is-head')).length).toBe(1)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-ref') && classOf(v).includes('is-branch')).length).toBe(1)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-graphrow') && classOf(v).includes('is-active')).length).toBe(1)
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-review'] === 'section')[0].props as any).onClick()
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-entry'] === 'c2')[0].props as any).onClick()
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'refresh')[0].props as any).onClick()
+    expect(calls).toEqual(['review', 'entry:c2', 'tool:refresh'])
+  })
+
+  it('状态：loading / error / empty 三态出统一状态块，且不再渲染文件行', () => {
     const loading = allText(shellWorkbenchPanels.sourceControl({ state: 'loading', loadingText: '正在读更改…' }))
     expect(loading).toContain('正在读更改…')
     const error = shellWorkbenchPanels.sourceControl({ state: 'error', error: '读不到 git 状态' })
@@ -227,12 +256,12 @@ describe('workbench.editor 渲染', () => {
     const vnode = shellWorkbenchPanels.editor({
       tabs: [
         { id: 'contract', title: 'PACKAGE-CONTRACT.md', icon: 'markdown', active: true, dirty: true },
-        { id: 'index', title: 'index.ts', icon: 'typescript' },
+        { id: 'index', title: 'index.ts', icon: 'code' },
       ],
       activeTab: 'contract',
       onSelectTab: (id) => calls.push(`tab:${id}`),
       onCloseTab: (id) => calls.push(`close:${id}`),
-      toolbar: [{ id: 'preview', title: '预览', active: true }, { id: 'readonly', title: '只读', icon: 'lock' }],
+      toolbar: [{ id: 'preview', title: '预览', active: true }, { id: 'readonly', title: '只读', icon: 'file' }],
       onToolbarAction: (id) => calls.push(`tool:${id}`),
       document: { kind: 'markdown', source: '# 标题\n\n这是 **粗体** 与 `code`\n\n- 条目一\n- 条目二' },
     }) as unknown as VNode
@@ -274,18 +303,23 @@ describe('workbench.editor 渲染', () => {
     expect(allText(vnode)).toContain('src/a.ts')
   })
 
-  it('空态：给 actions 出入口按钮（如 与 AI 对话 / Editor 内 AI 编码），点击回传 id', () => {
+  it('空态：原版两行入口 + 键帽（Ctrl+U / Ctrl+I），无多余标题，点击回传 id', () => {
     const calls: string[] = []
     const vnode = shellWorkbenchPanels.editor({
       state: 'empty',
-      empty: { title: '没有打开的文件', hint: '选一个文件开始', actions: [
-        { id: 'chat', label: '与 AI 对话', primary: true },
-        { id: 'edit', label: 'Editor 内 AI 编码' },
+      empty: { actions: [
+        { id: 'chat', label: '与 AI 对话', shortcut: 'Ctrl+U' },
+        { id: 'edit', label: 'Editor 内 AI 编码', shortcut: 'Ctrl+I' },
       ] },
       onEmptyAction: (id) => calls.push(id),
     })
-    expect(allText(vnode)).toContain('与 AI 对话')
-    expect(allText(vnode)).toContain('Editor 内 AI 编码')
+    const text = allText(vnode)
+    expect(text).toContain('与 AI 对话')
+    expect(text).toContain('Editor 内 AI 编码')
+    expect(text).not.toContain('没有打开的文件')
+    const kbd = findAll(vnode, (v) => v.type === 'kbd').map((v) => allText(v.children).trim())
+    expect(kbd).toEqual(['Ctrl', 'U', 'Ctrl', 'I'])
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-keyplus')).length).toBe(2)
     const btns = findAll(vnode, (v) => classOf(v).split(/\s+/).includes('an-wb-empty__action'))
     expect(btns.length).toBe(2)
     ;(btns[0].props as any).onClick()
@@ -293,25 +327,64 @@ describe('workbench.editor 渲染', () => {
   })
 })
 
-describe('接线与样式边界', () => {
+describe('接线、图标与 1:1 样式边界', () => {
   const read = (p: string) => fs.readFileSync(path.join(process.cwd(), p), 'utf8')
 
-  it('运行时注入 ctx.panels 且全局样式入口导入面板样式', () => {
+  it('运行时注入 ctx.panels 且全局样式入口按序导入 token + 面板样式', () => {
     const runtime = read('src/shell-package-runtime.ts')
     expect(runtime).toMatch(/panels:\s*ShellWorkbenchPanelsApi/)
     expect(runtime).toMatch(/panels:\s*shellWorkbenchPanels/)
-    expect(read('src/sys-main.ts')).toContain("import './workbench-panels.css'")
+    const main = read('src/sys-main.ts')
+    expect(main).toContain("import './workbench-tokens.css'")
+    expect(main).toContain("import './workbench-panels.css'")
   })
 
-  it('面板 CSS 只消费壳 token：无颜色字面量、无私有变量定义、无 rgb/hsl 函数', () => {
-    const css = read('src/workbench-panels.css')
+  it('图标归壳：内联 SVG 目录覆盖 IDE 面板需要的全部字形（不再依赖包字体 codicon）', () => {
+    for (const name of ['chevron-down', 'chevron-right', 'ellipsis', 'check', 'sparkle', 'file', 'image', 'code', 'markdown', 'branch', 'target', 'history', 'diff', 'cloud', 'refresh', 'file-check']) {
+      expect(WORKBENCH_ICON_NAMES, `缺图标：${name}`).toContain(name)
+    }
+    const iconFile = read('src/workbench-icons.ts')
+    expect(iconFile).toContain("h('svg'")
+    expect(iconFile).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+  })
+
+  it('面板 CSS 只消费壳 token（--an-wb-*）：无颜色字面量、无私有变量定义、无 rgb/hsl 函数', () => {
+    const css = read('src/workbench-panels.css').replace(/\/\*[\s\S]*?\*\//g, '')
     expect(css).not.toMatch(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/)
     expect(css).not.toMatch(/\b(?:rgb|rgba|hsl|hsla)\s*\(/i)
     expect(css).not.toMatch(/(?<![a-zA-Z0-9_-])--[a-zA-Z][a-zA-Z0-9-]*\s*:/)
-    expect(css).toContain('var(--an-card)')
-    expect(css).toContain('var(--an-primary)')
-    expect(css).toContain('color-mix(in srgb, var(--an-success)')
-    for (const cls of ['.an-wb-row', '.an-wb-tabs', '.an-wb-filetab', '.an-wb-md', '.an-wb-editor__body']) expect(css).toContain(cls)
+    expect(css).toContain('var(--an-wb-input-bg)')
+    expect(css).toContain('var(--an-wb-commit-bg)')
+    expect(css).toContain('var(--an-wb-accent)')
+    expect(css).toContain('color-mix(in srgb, var(--an-wb-success)')
+    for (const cls of ['.an-wb-row', '.an-wb-tabs', '.an-wb-filetab', '.an-wb-md', '.an-wb-graphrow', '.an-wb-ref', '.an-wb-kbd']) expect(css).toContain(cls)
+  })
+
+  it('1:1 细节锁定：原版 IDE 量得的尺寸/圆角/颜色档写进壳 token 与规则', () => {
+    const css = read('src/workbench-panels.css')
+    const tokens = read('src/workbench-tokens.css')
+    // 量自原版 335px 源代码管理面板：33 头 / 27 输入 / 30 提交键 / 5px 圆角 / 24 文件行 / 18 圆标 / 23 图形行
+    const block = (sel: string) => {
+      const start = css.indexOf(`${sel} {`)
+      if (start < 0) return ''
+      return css.slice(start, css.indexOf('}', start) + 1)
+    }
+    expect(block('.an-wb__head')).toMatch(/height:\s*33px/)
+    expect(block('.an-wb-commit__box')).toMatch(/height:\s*27px/)
+    expect(block('.an-wb-commit__box')).toMatch(/border-radius:\s*5px/)
+    expect(block('.an-wb-btn')).toMatch(/height:\s*30px/)
+    expect(block('.an-wb-count')).toMatch(/border-radius:\s*999px/)
+    expect(block('.an-wb-group__head')).toMatch(/height:\s*25px/)
+    expect(block('.an-wb-row')).toMatch(/height:\s*24px/)
+    expect(block('.an-wb-graphrow')).toMatch(/min-height:\s*23px/)
+    expect(block('.an-wb-empty__action')).toMatch(/min-width:\s*196px/)
+    // 组合色不可被基础 button 规则盖掉（原版深灰按钮白字、绿色星标）
+    expect(css).toMatch(/\.an-wb button, \.an-wb input \{ font: inherit; \}/)
+    expect(css).not.toMatch(/\.an-wb button, \.an-wb input \{[^}]*color:\s*inherit/)
+    expect(css).toContain('.an-wb-graphrow__dot.is-head')
+    expect(css).toContain('.an-wb-kbd')
+    // 浅色档测量值：白底、#edeff2 输入、#31353a 提交键、#0063d3 蓝、#0cc973 星标
+    for (const v of ['#ffffff', '#edeff2', '#31353a', '#0063d3', '#0cc973', '#d93030']) expect(tokens.toLowerCase()).toContain(v)
   })
 
   it('渲染器不写颜色/class 透传：源码里没有 style: 字符串或用户 className 直落', () => {
@@ -323,11 +396,13 @@ describe('接线与样式边界', () => {
     expect(ts).toContain("data-panel': 'workbench.editor'")
   })
 
-  it('样式所消费的每个 token 都在壳里有定义（含字体 token），无悬空 var（明暗档继承同一真相源）', () => {
+  it('样式所消费的每个 token 都在壳里有定义（含 workbench-tokens 与字体 token），无悬空 var', () => {
     const css = read('src/workbench-panels.css').replace(/\/\*[\s\S]*?\*\//g, '')
     const used = [...new Set(Array.from(css.matchAll(/var\(\s*(--[a-z0-9-]+)/g), (m) => m[1]))]
     expect(used.length).toBeGreaterThan(12)
+    expect(used.some((t) => t.startsWith('--an-wb-'))).toBe(true)
     const defs = [
+      read('src/workbench-tokens.css'),
       read('src/node-alpha-design-tokens.css'),
       read('src/core-01-design-tokens.css'),
       read('src/ui-typography.css'),
@@ -339,9 +414,8 @@ describe('接线与样式边界', () => {
     const css = read('src/workbench-panels.css')
     for (const needle of [
       ':hover', ':focus-visible', ':disabled', 'an-wb-state--loading', 'an-wb-state--empty', 'an-wb-state--error',
-      'is-active', 'is-dirty', 'is-add', 'is-del', 'an-wb-empty__action', 'an-wb-commit__input:focus',
+      'is-active', 'is-dirty', 'is-add', 'is-del', 'an-wb-empty__action', 'focus-within',
     ]) expect(css, `样式缺：${needle}`).toContain(needle)
-    // 长内容不把布局撑破
     for (const rule of ['text-overflow: ellipsis', 'overflow-wrap: anywhere', 'min-width: 0'])
       expect(css).toContain(rule)
   })
