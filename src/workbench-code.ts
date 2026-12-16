@@ -58,3 +58,41 @@ export function highlightCodeHtml(code: string, language: string): string {
   out.push(escHtml(source.slice(last)))
   return out.join('')
 }
+
+function escapeMarkdown(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[char] as string))
+}
+
+/** 工作台文档 Markdown → 安全 HTML（先整体转义再生成有限标签；支持代码块/行内码/粗体/标题/列表/表格/段落）。 */
+export function renderMarkdownHtml(source: string): string {
+  const text = String(source || '')
+  const codeBlocks: string[] = []
+  let body = text.replace(/```([^\n`]*)\n?([\s\S]*?)```/g, (_match, lang, code) => {
+    const index = codeBlocks.length
+    codeBlocks.push(`<pre class="an-wb-md-pre"><div class="an-wb-md-pre__lang">${escapeMarkdown(String(lang || 'text'))}</div><code>${escapeMarkdown(String(code).replace(/\n$/, ''))}</code></pre>`)
+    return `\u0000CODE${index}\u0000`
+  })
+  body = escapeMarkdown(body)
+  body = body.replace(/`([^`\n]+)`/g, '<code class="an-wb-md__code">$1</code>')
+  body = body.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+  body = body.replace(/^###\s+(.+)$/gm, '<h4 class="an-wb-md__h4">$1</h4>')
+  body = body.replace(/^##\s+(.+)$/gm, '<h3 class="an-wb-md__h3">$1</h3>')
+  body = body.replace(/^#\s+(.+)$/gm, '<h3 class="an-wb-md__h3">$1</h3>')
+  body = body.replace(/^[-*]\s+(.+)$/gm, '<div class="an-wb-md-li">• $1</div>')
+  body = body.replace(/^\d+\.\s+(.+)$/gm, '<div class="an-wb-md-li an-wb-md-li--num">$1</div>')
+  body = body.replace(/(^\|.+\|\s*\n\|[\s:|-]+\|\s*\n(?:\|.+\|\s*\n?)*)/gm, (table) => {
+    const rows = table.trim().split(/\n/).filter((row) => row.trim())
+    if (rows.length < 2) return table
+    const cells = (row: string) => row.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim())
+    const head = cells(rows[0])
+    const bodyRows = rows.slice(2).map(cells)
+    return `<table class="an-wb-md-table"><thead><tr>${head.map((cell) => `<th>${cell}</th>`).join('')}</tr></thead><tbody>${bodyRows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+  })
+  body = body.replace(/\n{2,}/g, '</p><p>')
+  body = body.replace(/\n/g, '<br>')
+  body = `<p>${body}</p>`
+  body = body.replace(/\u0000CODE(\d+)\u0000/g, (_match, index) => codeBlocks[Number(index)] || '')
+  return body
+}

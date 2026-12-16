@@ -11,9 +11,8 @@
  *     明暗/高对比自动跟随；原版 IDE 细节（深灰提交键、圆标、蓝图形线、键帽）在壳内一次对齐。
  */
 import { h, type VNodeChild } from 'vue'
-import { parseMd, type MdInline } from './ui-md-lite.ts'
 import { wbIcon } from './workbench-icons.ts'
-import { highlightCodeHtml } from './workbench-code.ts'
+import { highlightCodeHtml, renderMarkdownHtml } from './workbench-code.ts'
 import {
   normalizeSourceStatus,
   normalizeWorkbenchState,
@@ -37,14 +36,6 @@ function call(fn: unknown, ...args: unknown[]): void {
 
 function str(v: unknown): string {
   return typeof v === 'string' ? v : v == null ? '' : String(v)
-}
-
-function inlineNodes(inline: MdInline): VNodeChild[] {
-  return inline.map((span) => {
-    if (span.code) return h('code', { class: 'an-wb-md__code' }, span.text)
-    if (span.strong) return h('strong', {}, span.text)
-    return h('span', {}, span.text)
-  })
 }
 
 function stateBlock(state: string, error: string, loadingText: string, empty: { title?: string; hint?: string } | undefined): VNodeChild | null {
@@ -507,7 +498,7 @@ function renderSourceControl(params: SourceControlParams): VNodeChild {
             'data-heading-action': a.id,
             disabled: !!a.disabled,
             onClick: () => call(p.onHeadingAction, a.id),
-          }, [wbIcon(a.icon || 'ellipsis'), str(a.label) ? h('span', { class: 'an-wb-iconbtn__label' }, str(a.label)) : null])))
+          }, [a.icon ? wbIcon(a.icon) : null, str(a.label) ? h('span', { class: 'an-wb-iconbtn__label' }, str(a.label)) : null])))
         : null,
     ]))
     const commitNode = commitBlock(p, state)
@@ -602,17 +593,7 @@ function editorTabs(params: EditorParams): VNodeChild | null {
 }
 
 function renderMarkdownDoc(source: string): VNodeChild {
-  const blocks = parseMd(source)
-  if (!blocks.length) return h('div', { class: 'an-wb-md' })
-  return h('div', { class: 'an-wb-md' }, blocks.map((b) => {
-    if (b.type === 'h') {
-      const level = Math.min(6, Math.max(1, b.level))
-      return h(`h${level}`, { class: `an-wb-md__h${level}` }, inlineNodes(b.inline))
-    }
-    if (b.type === 'ul') return h('ul', { class: 'an-wb-md__list' }, b.items.map((it) => h('li', {}, inlineNodes(it))))
-    if (b.type === 'ol') return h('ol', { class: 'an-wb-md__list' }, b.items.map((it) => h('li', {}, inlineNodes(it))))
-    return h('p', { class: 'an-wb-md__p' }, inlineNodes(b.inline))
-  }))
+  return h('div', { class: 'an-wb-md', innerHTML: renderMarkdownHtml(source) })
 }
 
 function docLines(doc: { lines?: string[] | string }): string[] {
@@ -760,7 +741,7 @@ function renderEditor(params: EditorParams): VNodeChild {
   }, [
     h('header', { class: 'an-wb__head an-wb-editor__head' }, [
       editorTabs(p) || h('strong', { class: 'an-wb__title' }, title),
-      str(p.meta) ? h('span', { class: 'an-wb__meta', title: str(p.meta) }, str(p.meta)) : null,
+      str(p.meta) && !tabs.length ? h('span', { class: 'an-wb__meta', title: str(p.meta) }, str(p.meta)) : null,
       h('span', { class: 'an-wb__spacer' }),
       Array.isArray(p.toolbar) && p.toolbar.length
         ? h('div', { class: 'an-wb__tools' }, p.toolbar.map((a) => actionButton(a, (id) => call(p.onToolbarAction, id))))
