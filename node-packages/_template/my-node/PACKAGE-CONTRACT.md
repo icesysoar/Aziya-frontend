@@ -531,6 +531,39 @@ ctx.registerWidget(
 - 悬空消费（消费了壳和包都没定义的 token，如 `--an-text`）本期不拦，交 R16 主题审计。
 - 附带：DS-01 管硬编码色值、DS-02 管 `.css` 文件、DS-03 管 CSS 字符串里的私有 token 定义，三道互补。
 
+### 8.7 工作台面板渲染函数 `ctx.panels`（官方参数类型，contract-7 增补）
+
+Agent 工作台这类「IDE 面板」不再由包自绘 DOM + 自写 CSS：壳提供**官方面板渲染函数**，包继续在自己 `renderBoard` 里调它并返回结果，骨架/类名/颜色/度量/状态全归壳。
+
+```js
+// 包内 renderBoard（包继续自己调渲染函数；回调里改完状态再重渲染）
+renderBoard(view) {
+  return ctx.panels.sourceControl({
+    views: [{ id: 'git', label: '源代码管理', badge: 17 }, { id: 'explorer', label: '资源管理器' }],
+    activeView: 'git',
+    branch: { name: 'main', state: 'changes', ahead: 2 },
+    commit: { value, placeholder: '提交信息', onInput, onSubmit },
+    groups: [{ id: 'changes', label: '更改', count: 2, expanded: true,
+      items: [{ id: 'a', path: 'src/a.ts', name: 'src/a.ts', status: 'M', stat: '+8 -2' }] }],
+    onSelectView, onToolbarAction, onSelectItem, onToggleGroup,
+  })
+}
+renderBoard(view) {
+  return ctx.panels.editor({
+    tabs: [{ id: 'f', title: 'README.md', active: true, dirty: false, icon: 'markdown' }],
+    activeTab: 'f', onSelectTab, onCloseTab,
+    toolbar: [{ id: 'preview', label: '预览', active: true }], onToolbarAction,
+    document: { kind: 'markdown', source } // 或 {kind:'code',language,lines,startLine,readOnly} / {kind:'diff',file,lines}
+    // 空态：{ state: 'empty', empty: { title, hint, actions: [{ id:'chat', label:'与 AI 对话', primary:true }] }, onEmptyAction }
+  })
+}
+```
+
+- 当前官方面板型（`workbench.sourceControl` / `workbench.editor`，目录在壳 `workbench-panel-types.ts`，后续按同法扩 `agentChat` / `terminal`）。
+- 参数只收业务数据、语义枚举、回调；**不得**传 `class` / `style` / 颜色 / 尺寸 / HTML 插槽（传了不生效；后续闸会判红）。状态统一 `loading / ready / empty / error`。
+- 颜色 / 字号 / 间距 / 圆角 / 明暗主题全部来自壳的 `--an-*` 与壳自己的面板样式文件；包内仍不得自带 CSS / 私有变量 / 硬编码色值（DS-01/02/03 仍生效）。
+- 面板需要的官方表单控件由壳内部用同一份控件注册表渲染，包不用也不该自己画。
+
 ---
 
 ## 9. 复合节点（Houdini HDA 对应物）
