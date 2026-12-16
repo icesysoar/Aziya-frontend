@@ -275,6 +275,56 @@ function checkBoardHardcodedBackground(dir: string, files: string[]): string[] {
   return warnings
 }
 
+/** DS-01：颜色归壳设计系统，包不得自带硬编码色值（主题只换值不换名，包只声明语义） */
+function checkPackageColors(dir: string, files: string[]): string[] {
+  const errors: string[] = []
+  const targets = files.filter((rel) => /\.(mjs|js|css|vue)$/.test(rel) && !rel.startsWith('node_modules/') && !/(^|\/)vendor\//.test(rel))
+  const hex = /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/
+  const fn = /\b(?:rgb|rgba|hsl|hsla)\s*\(/i
+  for (const rel of targets) {
+    let source = ''
+    try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
+    const hit = source.match(hex) || source.match(fn)
+    if (hit) errors.push(`DS-01 ${rel} 出现硬编码颜色 ${hit[0]} —— 外观归壳设计系统，包只准用 var(--token) 或省略让壳按类型派生`)
+  }
+  return errors
+}
+
+/** DS-02：包不得自带样式文件（壳提供外观/排版/主题，包只声明业务积木） */
+function checkPackageStyles(dir: string, files: string[]): string[] {
+  return files.filter((rel) => /\.css$/i.test(rel) && !rel.startsWith('node_modules/') && !/(^|\/)vendor\//.test(rel))
+    .map((rel) => `DS-02 包内自带样式文件 ${rel} —— 外观由壳设计系统统一提供，包不得注入 CSS`)
+}
+
+/** CP-01：包只能在壳开放的槽位内贡献 UI，不得自造菜单 */
+function checkSelfMadeMenu(dir: string, files: string[]): string[] {
+  const errors: string[] = []
+  const targets = files.filter((rel) => /\.(mjs|js|vue)$/.test(rel) && !rel.startsWith('node_modules/') && !/(^|\/)vendor\//.test(rel))
+  const pattern = /addEventListener\s*\(\s*['"`]contextmenu|class\s*:\s*['"`][^'"`]*menu/i
+  for (const rel of targets) {
+    let source = ''
+    try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
+    const hit = source.match(pattern)
+    if (hit) errors.push(`CP-01 ${rel} 自造菜单 ${hit[0].trim()} —— 包只能在壳开放的槽位内贡献 UI，菜单/面板由壳提供`)
+  }
+  return errors
+}
+
+/** CN-01：外部网络 API 必须在 permissions 登记（缺能力不拦载 = 运行时静默失败） */
+function checkCapabilityDeclarations(dir: string, manifest: ShellPackageManifest, files: string[]): string[] {
+  const errors: string[] = []
+  const permissions = new Set((Array.isArray(manifest.permissions) ? manifest.permissions : []).map(String))
+  if (permissions.has('network.fetch')) return errors
+  const targets = files.filter((rel) => /\.(mjs|js)$/.test(rel) && !rel.startsWith('node_modules/') && !/(^|\/)vendor\//.test(rel))
+  const fetchCall = /(?<![\w$.])fetch\s*\(/
+  for (const rel of targets) {
+    let source = ''
+    try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
+    if (fetchCall.test(source)) errors.push(`CN-01 ${rel} 使用了 fetch 但 manifest.permissions 未登记 network.fetch —— 缺能力不拦载，运行时静默失败`)
+  }
+  return errors
+}
+
 /** 目录形状：残留文件、死资源、支持的资产类型、体积 */
 function checkShape(dir: string): { errors: string[]; warnings: string[]; bytes: number; files: string[] } {
   const errors: string[] = []
@@ -356,6 +406,10 @@ export function checkPackageContract(dir: string, opts: ContractOptions = {}): P
   out.bytes = shape.bytes
   out.errors.push(...checkNumberWidgetLabel(dir, shape.files))
   out.errors.push(...checkSelfDrawnControls(dir, shape.files, String(manifest.id || '')))
+  out.errors.push(...checkPackageColors(dir, shape.files))
+  out.errors.push(...checkPackageStyles(dir, shape.files))
+  out.errors.push(...checkSelfMadeMenu(dir, shape.files))
+  out.errors.push(...checkCapabilityDeclarations(dir, manifest, shape.files))
   out.warnings.push(...checkBoardHardcodedBackground(dir, shape.files))
 
   out.ok = out.errors.length === 0
