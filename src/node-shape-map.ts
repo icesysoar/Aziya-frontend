@@ -79,6 +79,15 @@ export const EXACT_SHAPE_BY_TYPE: Readonly<Record<string, string>> = {
   // ── 端点类 → pointy（Houdini: 端点语义）
   'minimax-h3/create-video': SHAPE_POINTY,
   'comfyui-nodes/create-video': SHAPE_POINTY,
+
+  // ── WQ 真实多口节点 → 弧线形状（试跑。Houdini 语义：cigar=合并/混合、diamond=分支/选择）
+  //    memory：5 入 3 出，把 round_result/reject_delta/exclude_delta/decision/digging_batch 汇聚进来 → cigar
+  //    gate：1 入 3 出，一路闸门分出三路 → diamond
+  //    scope：4 入 2 出，按范围挑数据 → diamond
+  //    加这三行 = 一处配置：端口位置/角度自动按形状锚点走（isExplicitShapeType 自动启用）
+  'wq/memory': SHAPE_CIGAR,
+  'wq/gate': SHAPE_DIAMOND,
+  'wq/scope': SHAPE_DIAMOND,
 }
 
 /**
