@@ -25,13 +25,26 @@ describe('node-port-anchors — 形状表带角度锚点的消费层', () => {
     expect(a[0].angle).not.toBe(a[1].angle)
   })
 
-  it('anchorForPort：端口数 ≤ 锚点数时逐口取形状锚点；超出回落 null（渲染侧走旧等距）', () => {
+  it('anchorForPort：端口数 ≤ 锚点数时居中采样；超出回落 null（渲染侧走旧等距）', () => {
+    // tilted 11 锚点放 3 端口 → 居中取 anchor[4..6]，不是前 3 个（否则全挤左）
+    const all = portAnchorsOf('tilted', 'input')
     const a0 = anchorForPort('tilted', 'input', 0, 3)
     expect(a0).not.toBeNull()
-    expect(a0!.x).toBeCloseTo(portAnchorsOf('tilted', 'input')[0].x, 6)
-    expect(anchorForPort('tilted', 'input', 2, 3)).not.toBeNull()
-    // 形状只有 11 个锚点，第 12 个端口没有锚点 → null
+    expect(a0!.x).toBeCloseTo(all[4].x, 6)
+    expect(anchorForPort('tilted', 'input', 2, 3)!.x).toBeCloseTo(all[6].x, 6)
+    // 居中对称：3 端口组的中心锚点 ≈ 全部锚点组的中心
+    expect(anchorForPort('tilted', 'input', 1, 3)!.x).toBeCloseTo(all[5].x, 6)
+    // 端口数超过形状锚点数 → null
     expect(anchorForPort('tilted', 'input', 11, 12)).toBeNull()
+    expect(anchorForPort('bone', 'input', 0, 9)).toBeNull() // bone 只有 8 锚点
+  })
+
+  it('真实节点少输入不挤左边：2 端口居中落在牌中（x≈0.42/0.50 而非 0.115/0.19）', () => {
+    const a0 = anchorForPort('tilted', 'input', 0, 2)!
+    const a1 = anchorForPort('tilted', 'input', 1, 2)!
+    expect(a0.x).toBeGreaterThan(0.35)
+    expect(a1.x).toBeLessThan(0.65)
+    expect(a0.x).toBeLessThan(a1.x)
   })
 
   it('未知形状 / 无锚点形状（shop）→ 空表与 null，绝不抛', () => {
@@ -62,6 +75,7 @@ describe('node-port-anchors — 形状表带角度锚点的消费层', () => {
     expect(src).toMatch(/import\s*\{[^}]*anchorForPort[^}]*\}\s*from\s*'\.\/node-port-anchors\.ts'/)
     const anchorPasses = src.match(/anchorForPort\(_shapeName,\s*'(input|output)'/g) || []
     expect(anchorPasses.length).toBeGreaterThanOrEqual(2)
-    expect(src).toMatch(/_portAnchorsOn\s*=\s*_data\.portAnchors\s*===\s*true/)
+    // 启用判据：显式 portAnchors 或 精确登记形状的真实节点（一处配置）
+    expect(src).toMatch(/_portAnchorsOn\s*=\s*_data\.portAnchors\s*===\s*true\s*\|\|\s*isExplicitShapeType\(nodeName\)/)
   })
 })

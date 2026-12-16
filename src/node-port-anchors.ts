@@ -49,13 +49,20 @@ export function portAnchorCount(shape: unknown, dir: 'input' | 'output'): number
 
 /**
  * 第 index 个端口（共 total 个）在形状里的锚点；null = 形状没有对应锚点，
- * 渲染层据此回退旧 portLeft() 等距逻辑。端口数 ≤ 锚点数才逐口配，超出不硬造。
+ * 渲染层据此回退旧 portLeft() 等距逻辑。
+ *
+ * 居中采样：形状锚点数 M 通常多于节点真实端口数 N（如 tilted 11 锚点 / load-image 2 输入）。
+ * 若直接取前 N 个，端口全挤在牌左侧；按 Houdini「端口组围绕牌中心对称」的口径，
+ * 从 M 个锚点里居中取连续的 N 个（start = floor((M-N)/2)），少端口也能对称落在牌中。
+ * 端口数超过锚点数（N>M）时多余端口回 null（渲染层回退旧等距），不硬造锚点。
  */
 export function anchorForPort(shape: unknown, dir: 'input' | 'output', index: number, total: number): PortAnchor | null {
   if (!Number.isFinite(index) || !Number.isFinite(total) || total <= 0) return null
   const anchors = portAnchorsOf(shape, dir)
-  if (!anchors.length || index < 0 || index >= anchors.length || index >= total) return null
-  return anchors[index]
+  if (!anchors.length || index < 0 || index >= total) return null
+  if (total > anchors.length) return null
+  const start = Math.floor((anchors.length - total) / 2)
+  return anchors[start + index] ?? null
 }
 
 /**
