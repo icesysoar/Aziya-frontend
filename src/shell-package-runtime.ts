@@ -15,6 +15,7 @@ import { restFetch } from '../node-packages/net/core/net-rest.ts'
 import { buildConnectionConfig } from './core-connection-config.ts'
 // 官方控件开放（契约 §8.4 宿主侧落点）：包板经 ctx.controls 取壳注册表的统一样式控件，禁自绘裸原生 select/input（2026-12-08 用户令）
 import { controlOf } from './core-registry.ts'
+import { shellWorkbenchPanels, type ShellWorkbenchPanelsApi } from './workbench-panels.ts'
 import { checkShellPackageManifest, type ShellPackageManifest } from './shell-package-manifest.ts'
 import { panelFieldsOfWidgets } from './ui-panel-field.ts'
 export type { ShellPackageManifest } from './shell-package-manifest.ts'
@@ -52,6 +53,8 @@ export interface ShellPackageContext {
   registerNode: (definition: ShellNodeDefinition) => void
   /* 官方控件工厂（契约 §8.4）：板内参数控件从这里取（select/number/text/textarea/search），本体是壳注册表（core-registry）的同一批组件 —— class/style/title 经 attrs 落到控件根，值走 modelValue 链 */
   controls: ShellPackageControls
+  /* 官方工作台面板渲染函数（契约 §8.7）：包继续自己调渲染函数（renderBoard 里返回它的结果），骨架/CSS/token 全归壳；先开 sourceControl / editor 两型（workbench-panel-types.ts 是目录真相源） */
+  panels: ShellWorkbenchPanelsApi
   /* 临时控件登记（第三方版本，2026-11-29 用户令）：官方控件目录（11 型）不够用时；包自带控件临时注册 —— word 必须带本包前缀 `<manifest.id>.<名字>`（防撞名）；包卸载自动注销。widget 声明里 `type: '<word>'` 即用。仅供暂时使用：攒够后由壳方审核，值得的并入官方 UI_TYPES（下一版叠加）；组件契约：props 收 modelValue，emit update:modelValue（与官方控件同一条值链） */
   registerWidget: (word: string, component: Component, meta?: { title?: string }) => () => void
   /* 统一日志写入口（2026-12-04 SHELL_FIX 建议三 3.2.3）：包经 register(ctx) 拿到的受控通道，摆脱对 window.electron 的直依赖；壳在工作流字段上做权威补戳 —— 条目没带 page 就按当前页注入 */
@@ -272,6 +275,7 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
     manifest: manifest!,
     log: console,
     controls: shellControls,
+    panels: shellWorkbenchPanels,
     assetUrl: (relativePath) => assetUrl(slug, relativePath),
     registerNode(definition) {
       if (!definition || typeof definition.type !== 'string' || !definition.type) throw new Error('registerNode 缺少 type')

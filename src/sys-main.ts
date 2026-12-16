@@ -77,6 +77,8 @@ import './node-content.css'
 import './node-alpha-node-widget-skin.css'
 // 应用态板块外壳皮肤唯一真相源（head/pill/row/foot/empty/控件）；与上一行同一族理由：只按共用类名命中、不带宿主作用域前缀 —— 带前缀就是；「画布上有皮肤、dock 面板里没有」那类分裂的成因。类名彼此不重叠，故装载顺序；不决定胜负；排在这里只为「两份共用皮肤在同一处」，别再有人往板块里抄第三份
 import './node-cap-board-skin.css'
+// 官方工作台面板骨架（ctx.panels.sourceControl / editor）：类名 an-wb*，颜色只用 --an-*；包不再自带 CSS
+import './workbench-panels.css'
 import './ui-right-side-panel.css'
 import './node-alpha-settings.css'
 // 3) J1: 原型暗色设计 token (唯一真相源, 全局 :root 级) —— 放在最后, 成为 :root 最终赢家；覆盖 Hana 浅色 token 与 ComfyUI 默认值, 统一全站暗色基线 (修复"有的黑有的白")

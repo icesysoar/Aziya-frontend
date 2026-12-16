@@ -1,0 +1,207 @@
+/**
+ * workbench-panel-types.ts —— Agent 工作台「面板参数类型」的官方面（壳唯一真相源）
+ * ============================================================================
+ * 为什么要有这一格：节点参数控件目录（UI_TYPES）只覆盖表单控件（文本/下拉/数值/开关…），
+ * 没有“面板骨架”这一级，于是 Agent 工作台这类节点只能在包里自绘 DOM + 注入巨量 CSS
+ * （trae-workflow：335 个私有类、23 个私有变量、422 处样式引用 → 闸 DS-03 判红 23 条）。
+ * 本目录是包作者可选的**官方面板类型**：包只传业务数据/状态/动作，骨架与样式归壳。
+ *
+ * 三层家法（与控件目录 UI_TYPES、图标目录同一套）：
+ *   ① 官方面板目录（本文件）——壳维护，包只选用，渲染函数在 workbench-panels.ts；
+ *   ② 临时面板注册（后续，照 registerWidget 的形状：词必须带 `<包id>.` 前缀，够数审核升级）；
+ *   ③ 契约词表（PACKAGE-CONTRACT.md）——写包的人看得到。
+ *
+ * 字段宪法（与 SPEC.md 一致）：
+ *   · 参数只放业务数据 / 语义枚举 / 回调；**不放** class / style / 颜色 / 尺寸 / 任意 HTML 插槽；
+ *   · 统一状态 `WorkbenchPanelState`；统一动作 `WorkbenchAction`（id + label/icon，壳画按钮，回调给包）；
+ *   · 明暗 / 高对比 / 色盲主题、密度、间距由壳的 `--an-*` token 与 workbench-panels.css 决定。
+ */
+
+export type WorkbenchPanelId = 'workbench.sourceControl' | 'workbench.editor'
+
+export type WorkbenchPanelState = 'loading' | 'ready' | 'empty' | 'error'
+
+/** 顶部视图切换（源代码管理 / 资源管理器 / 任务…） */
+export interface WorkbenchViewTab {
+  id: string
+  label: string
+  icon?: string
+  badge?: string | number
+  active?: boolean
+}
+
+/** 通用动作：壳负责按钮外观（primary/danger/disabled/active），包只收回调 id */
+export interface WorkbenchAction {
+  id: string
+  label?: string
+  icon?: string
+  title?: string
+  primary?: boolean
+  danger?: boolean
+  disabled?: boolean
+  active?: boolean
+}
+
+export interface WorkbenchBranch {
+  name: string
+  state?: 'clean' | 'changes' | 'conflict' | 'detached'
+  ahead?: number
+  behind?: number
+}
+
+export type SourceControlFileStatus = 'M' | 'A' | 'D' | 'R' | '?' | 'C' | 'U'
+
+export interface SourceControlItem {
+  id: string
+  /** 相对工作区路径（展示用，壳做省略） */
+  path: string
+  name?: string
+  status?: SourceControlFileStatus
+  icon?: string
+  /** 行尾统计文本（如 "+8 -2"），纯文本，颜色由壳按 status 给 */
+  stat?: string
+  active?: boolean
+}
+
+export interface SourceControlGroup {
+  id: string
+  label: string
+  count?: number
+  expanded?: boolean
+  items: SourceControlItem[]
+}
+
+export interface SourceControlCommitBox {
+  value?: string
+  placeholder?: string
+  disabled?: boolean
+  busy?: boolean
+  /** 输入变化回调（受控：包把值写回后重新调本渲染函数） */
+  onInput?: (value: string) => void
+  /** 回车/点提交按钮 */
+  onSubmit?: () => void
+}
+
+/** 面板通用状态尾巴（四类面板共用） */
+export interface WorkbenchPanelStateProps {
+  state?: WorkbenchPanelState
+  /** state='error' 时的错误文本 */
+  error?: string
+  /** state='loading' 时可选文案 */
+  loadingText?: string
+  /** state='empty' 或没有内容可渲染时的空态（actions 仅在编辑器的空态入口使用） */
+  empty?: { title?: string; hint?: string; icon?: string; actions?: WorkbenchAction[] }
+}
+
+export interface SourceControlParams extends WorkbenchPanelStateProps {
+  /** 面板题头（可省略，壳用当前 view label 兜底） */
+  title?: string
+  views?: WorkbenchViewTab[]
+  activeView?: string
+  onSelectView?: (id: string) => void
+  branch?: WorkbenchBranch
+  /** 题头工具条动作（刷新/新建/更多…） */
+  toolbar?: WorkbenchAction[]
+  onToolbarAction?: (id: string) => void
+  commit?: SourceControlCommitBox
+  groups?: SourceControlGroup[]
+  onSelectItem?: (id: string) => void
+  onToggleGroup?: (id: string) => void
+}
+
+export type EditorTabKind = 'code' | 'markdown' | 'preview' | 'diff'
+
+export interface EditorTab {
+  id: string
+  title: string
+  icon?: string
+  dirty?: boolean
+  active?: boolean
+  kind?: EditorTabKind
+  /** 关闭按钮：给了 onCloseTab 才出现 */
+  closable?: boolean
+}
+
+export interface EditorCodeDoc {
+  kind: 'code'
+  language?: string
+  /** 文本或逐行数组都接受（壳统一切行） */
+  lines: string[] | string
+  startLine?: number
+  readOnly?: boolean
+}
+
+export interface EditorMarkdownDoc {
+  kind: 'markdown'
+  source: string
+}
+
+export interface EditorDiffLine {
+  kind: 'add' | 'del' | 'ctx' | 'hunk' | 'meta'
+  text: string
+  oldNo?: number | string
+  newNo?: number | string
+}
+
+export interface EditorDiffDoc {
+  kind: 'diff'
+  file?: string
+  lines: EditorDiffLine[]
+}
+
+export type EditorDocument = EditorCodeDoc | EditorMarkdownDoc | EditorDiffDoc
+
+export interface EditorParams extends WorkbenchPanelStateProps {
+  title?: string
+  tabs?: EditorTab[]
+  activeTab?: string
+  onSelectTab?: (id: string) => void
+  onCloseTab?: (id: string) => void
+  /** 右侧工具条（预览 / 只读 …） */
+  toolbar?: WorkbenchAction[]
+  onToolbarAction?: (id: string) => void
+  document?: EditorDocument | null
+  /** 空态动作（如“与 AI 对话 / Editor 内 AI 编码”） */
+  onEmptyAction?: (id: string) => void
+}
+
+/** 官方面板目录项：类型元数据（契约/测试/文档共用；渲染实现按 id 分派） */
+export interface WorkbenchPanelSpec {
+  id: WorkbenchPanelId
+  label: string
+  /** 该型允许的参数顶层键（锁死「不许传 class/style」的边界） */
+  params: readonly string[]
+  states: readonly WorkbenchPanelState[]
+  /** 对应渲染函数名（workbench-panels.ts 导出对象上的键） */
+  render: 'sourceControl' | 'editor'
+}
+
+export const WORKBENCH_PANEL_STATES: readonly WorkbenchPanelState[] = ['loading', 'ready', 'empty', 'error']
+
+export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelSpec>> = {
+  'workbench.sourceControl': {
+    id: 'workbench.sourceControl',
+    label: '工作台 · 源代码管理/资源管理器面板',
+    params: ['title', 'views', 'activeView', 'onSelectView', 'branch', 'toolbar', 'onToolbarAction', 'commit', 'groups', 'onSelectItem', 'onToggleGroup', 'state', 'error', 'loadingText', 'empty'],
+    states: WORKBENCH_PANEL_STATES,
+    render: 'sourceControl',
+  },
+  'workbench.editor': {
+    id: 'workbench.editor',
+    label: '工作台 · 代码编辑器面板',
+    params: ['title', 'tabs', 'activeTab', 'onSelectTab', 'onCloseTab', 'toolbar', 'onToolbarAction', 'document', 'onEmptyAction', 'state', 'error', 'loadingText', 'empty'],
+    states: WORKBENCH_PANEL_STATES,
+    render: 'editor',
+  },
+}
+
+/**
+ * 参数边界检查（给测试与将来闸用）：只允许目录里登记的顶层键。
+ * 返回违规键名数组（空 = 合规）。绝不抛 —— 渲染层照常容错。
+ */
+export function illegalWorkbenchParams(type: WorkbenchPanelId, params: unknown): string[] {
+  const spec = WORKBENCH_PANELS[type]
+  if (!spec || !params || typeof params !== 'object') return []
+  const allowed = new Set(spec.params)
+  return Object.keys(params as Record<string, unknown>).filter((key) => !allowed.has(key))
+}
