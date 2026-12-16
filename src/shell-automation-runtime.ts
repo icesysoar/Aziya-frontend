@@ -324,8 +324,10 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
   if (command === 'shell_review_run') {
     const isFile2 = typeof window !== 'undefined' && window.location.protocol === 'file:'
     const rbase = typeof window === 'undefined' || isFile2 ? `http://127.0.0.1:${Number(process.env.MOCK_PORT) || 8201}` : ''
-    const qs2 = new URLSearchParams({ commandsCount: String(SHELL_AUTOMATION_TOOLS.length), actualCount: String(SHELL_AUTOMATION_TOOLS.length) })
-    const rres = await fetch(`${rbase}/api/agent/review?${qs2.toString()}`, { headers: { accept: 'application/json' } })
+    // 命令数校验在服务端自助完成：服务端读 AGENTS.md 声明数与真表长度比。
+    // 旧版这里把两个参数都填 SHELL_AUTOMATION_TOOLS.length（自比较假闸，永远相等）——已移除，
+    // 避免前端传的「声明数」冒充真实声明（shell-review-checks.ts 是真判据）。
+    const rres = await fetch(`${rbase}/api/agent/review`, { headers: { accept: 'application/json' } })
     const rbody = await rres.json().catch(() => ({})) as Record<string, unknown>
     if (!rres.ok) throw new Error(String(rbody.message || rbody.error || `审核接口 HTTP ${rres.status}`))
     return rbody

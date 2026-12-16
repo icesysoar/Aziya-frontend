@@ -132,7 +132,8 @@
 
 | 规则 | 强制手段（代码） | 证伪记录 |
 |---|---|---|
-| 契约版本只认 `PACKAGE-CONTRACT.md` 首屏「契约版本：contract-N」声明行，正文 `contract-N` 一律不参与判定 | `checkRuleCopy` 首屏正则；`src/contract-version-parse.test.ts` | `.scratch/verify-aziya/145945/`：改前 RED 2 失败（正文 contract-99 掩盖落后 contract-6 / 无声明行靠正文蒙混），改后 GREEN 4 通过，全量 45 文件 295 用例绿 |
+| 契约版本只认 `PACKAGE-CONTRACT.md` 首屏「契约版本：contract-N」声明行，正文 `contract-N` 一律不参与判定 | `checkRuleCopy` + 自审 `declaredContractVersion`（`src/shell-review-checks.ts`）；`src/contract-version-parse.test.ts` | `.scratch/verify-aziya/145945/`：改前 RED 2 失败（正文 contract-99 掩盖落后 contract-6 / 无声明行靠正文蒙混），改后 GREEN 4 通过，全量 45→46 文件 295→303 用例绿 |
+| `shell_review_run` 的「AGENTS 命令数=真表」不得自比较：服务端读 AGENTS.md 声明数与真表长度比，忽略前端传参 | `commandCountCheck` + `declaredCommandCount`（`src/shell-review-checks.ts`）；路由 `node-packages/routes/core/routes-agent-state.ts`；`src/shell-review-checks.test.ts` | `.scratch/verify-aziya/145945/`：改前 RED（前端两端都填真表长度、永远相等），改后隔离后端实证——AGENTS 改 99 条→`failed:1`「声明 99 vs 真表 36」，复原 36→`failed:0`；单测 8 用例绿 |
 | `vendor/` 不是判据盲区，违规塞进去照常判红；只有 `node_modules/` 豁免 | `src/shell-package-contract.ts` 移除 6 处 vendor 豁免；`src/vendor-gate.test.ts` | `.scratch/verify-aziya/144058/`：RED 6 失败 → GREEN 8 通过，全量 44 文件 291 用例绿 |
 
 ## 6. 仓库纯化路线（当前状态）
