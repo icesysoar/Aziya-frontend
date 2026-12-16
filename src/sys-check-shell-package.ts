@@ -102,6 +102,8 @@ async function main(): Promise<number> {
       manifest,
       log: console,
       assetUrl: (relative: string) => relative,
+      // 与运行时 PackageContext 对齐：register 期引用 ctx.panels 不应在本闸里炸/误报
+      panels: { sourceControl: () => null, editor: () => null },
       registerNode: (definition: unknown) => {
         if (definition && typeof definition === 'object') {
           definitions.push(definition as { type?: string; inputs?: Record<string, { type?: string }>; outputs?: Record<string, { type?: string }> })
