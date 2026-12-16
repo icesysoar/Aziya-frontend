@@ -721,9 +721,11 @@
      —— 原来分别是 14px 无框、20px/5px 方角、16px/3px 方角，三种「同一个动作」三种长相。 */
   --an-node-btn-size: 20px;
   --an-node-btn-radius: 999px;
+  --an-plate-border-w: 2px;           /* 板描边宽度 (Houdini GraphBorderWidth 2；高DPI 3 见文件末 media query)。与色分离，宽度归 Houdini */
   --an-plate-border: rgba(255, 255, 255, 0.18);
   --an-plate-sheen: rgba(255, 255, 255, 0.10);   /* 板顶微光 (扁平但有体积) */
-  --an-node-port-size: 7px;           /* 端口圆点直径 (Houdini 实测 7px; 首版 9px 偏大) */
+  --an-node-port-size: 7px;           /* 端口**视觉**直径 (Houdini 实测 7px; 首版 9px 偏大) */
+  --an-port-hit-size: 15px;           /* 端口**命中**直径 (Houdini PickRadius 0.15 vs Radius 0.045；与视觉直径分离, 换主题互不影响)。真相源 node-plate-tokens.ts PORT.pickSize, 改动须同轮对齐 */
   --an-port-gap: 13.5px;              /* 同侧端口固定间距**上限** (Houdini 实测 13.5px/4口,
                                          27px/2口 → 2 口节点走 CSS 覆盖见下方)。
                                          空间不足时由 portLeft() 的 min() 等比压缩 */
@@ -775,7 +777,7 @@
   max-height: var(--an-tile-h) !important;
   padding: 0 !important;
   /* 描边 2px = Houdini GraphBorderWidth 2（高DPI 3）—— 宽度归 Houdini；色归我们（--an-plate-border 主题分档，2026-11-21 用户裁定「颜色按我们这边为准」；GraphItemBorder: BLACK 实机被否） */
-  border: 2px solid var(--an-plate-border) !important;
+  border: var(--an-plate-border-w) solid var(--an-plate-border) !important;
   border-radius: var(--an-tile-radius) !important;
   background:
     linear-gradient(180deg, var(--an-plate-sheen), rgba(255, 255, 255, 0) 58%),
@@ -1093,12 +1095,14 @@
   right: auto !important;
   transform: translate(var(--an-port-offset), -50%) !important;
 }
-/* 命中区外扩 4px (不改视觉): 圆点更好指、更好点
-   pointer-events:none —— 外扩区不得抢板体/连线的指针事件 (可点面积仍是圆点本身) */
+/* 命中区外扩 = (命中直径 − 视觉直径)/2 (不改视觉): 圆点更好指、更好点。
+   两直径各自成令牌 (--an-port-hit-size / --an-node-port-size)，与 node-plate-tokens.ts PORT.pickSize/size 同值 ——
+   Houdini GraphConnectorRadius vs PickRadius 分离：改视觉不动命中、换主题互不影响。
+   pointer-events:none —— 承重 R12 契约：外扩区不得抢板体/连线的指针事件 (不挪可点语义、零交互回归) */
 .node-editor-shell .alpha-node__handle::before {
   content: '';
   position: absolute;
-  inset: -4px;
+  inset: calc((var(--an-node-port-size, 7px) - var(--an-port-hit-size, 15px)) / 2);
   border-radius: 50%;
   pointer-events: none;
 }
@@ -2334,4 +2338,13 @@
   transform: translateY(-50%);
   width: 160px;
   z-index: 7;
+}
+
+/* ── 高 DPI 描边单独加粗（Houdini GraphBorderWidth 2 / GraphHighDPIBorderWidth 3）────────
+   度量与配色分离：1x 屏保持 2px（零视觉变化），≥2dppx 屏把描边 token 覆盖成 3px。
+   只动宽度令牌，不动颜色/几何/布局 —— 换主题、换 DPI 互不失效。 */
+@media (min-resolution: 2dppx) {
+  .node-editor-shell {
+    --an-plate-border-w: 3px;
+  }
 }
