@@ -126,6 +126,15 @@
 
 八步 Agent 验收（每个新包必做）：`shell_node_catalog` → `shell_node_add` → `shell_node_update` → `shell_edge_connect` → `shell_verify` → `shell_run` → 禁用/启用 → 数据不丢。
 
+### 5.1 重复错误 → 强制手段对照表
+
+同类错误出现两次即建行；新检查必须在真实旧错误上证伪（RED→GREEN）才收编。只有文字没有强制手段的条目禁止留表。
+
+| 规则 | 强制手段（代码） | 证伪记录 |
+|---|---|---|
+| 契约版本只认 `PACKAGE-CONTRACT.md` 首屏「契约版本：contract-N」声明行，正文 `contract-N` 一律不参与判定 | `checkRuleCopy` 首屏正则；`src/contract-version-parse.test.ts` | `.scratch/verify-aziya/145945/`：改前 RED 2 失败（正文 contract-99 掩盖落后 contract-6 / 无声明行靠正文蒙混），改后 GREEN 4 通过，全量 45 文件 295 用例绿 |
+| `vendor/` 不是判据盲区，违规塞进去照常判红；只有 `node_modules/` 豁免 | `src/shell-package-contract.ts` 移除 6 处 vendor 豁免；`src/vendor-gate.test.ts` | `.scratch/verify-aziya/144058/`：RED 6 失败 → GREEN 8 通过，全量 44 文件 291 用例绿 |
+
 ## 6. 仓库纯化路线（当前状态）
 
 | 阶段 | 动作 | 核验命令 |
