@@ -3,12 +3,13 @@
 > 这份文件是**规则本体**，不是建议。壳在每次启动时按它判定每一个包；不合规的包不会装载、节点不会出现在目录、工作流不会出现、后端执行器不会注册。
 >
 > 现场只有两件事可做：① 把包做成本文件描述的形状；② 把它放进 `<安装目录>\node-packages\<id>\`。除此之外不需要改壳的任何东西。
-> 契约版本：`contract-6`（`specVersion` 仍为 `2`，本文件是 v2 之上追加的硬约束）
+> 契约版本：`contract-7`（`specVersion` 仍为 `2`，本文件是 v2 之上追加的硬约束）
 >
 > **从 contract-3 起，每个包必须自带本文件的一份副本**（见 R7）—— 包离开壳也能自解释，接手的人不必去猜规则在哪。
 > **contract-4 新增 R12**：数值步进器的参数名必须内嵌进胶囊（见 R12）。
 > **contract-5 新增 R13**：板内参数控件（开关/文本/选择/数字）一律走 `ctx.controls.*` 工厂，禁自绘禁复刻（见 R13）；工厂同步新增 `toggle` 开口。
 > **contract-6 新增跨包引用与归属（T 系列）**：manifest 加 `dependencies` / `exports` / `deprecated`；R1 放宽为"本包 ∪ 已声明依赖包"，未声明引用判红并列出缺谁；R2 的代码隔离不变，数据层按 `包/类型` 经壳解析引用合法；类型撞名、循环依赖、依赖缺失/版本不符一律判红；卸载被依赖包被拦；归属铁律与三路径见 §15；参数化范式见 §16。
+> **contract-7 新增后端规范（BE 系列）与外观判据归口**：前端外形全部归壳（DS-01/02、R8/R13、§8.2 图标、R11 widget 词表统一归属 BE-03，判据不变只归口）；后端代码必须全在包目录内（BE-01，复用 R2 import 闭包）；后端以源码为产物、`.azpkg` 由壳工具打包（BE-02）；目录/命名统一且违规判红（BE-04 新增静态判据）；能力登记/executors 结构归 BE-05（判据不变只归口）。唯一 color-accent = `#2d9089`（logo 色）。详见 §17。
 
 ---
 
@@ -818,3 +819,49 @@ Houdini 的 `::2.0` 让同一节点可以有多个版本并存。我们尚未实
 | §15 归属与依赖 | 跨包复核（撞名/环/版本/exports）+ 卸载拦截 + block 前缀对比测试 | 装载/卸载 |
 | §16 参数化范式 | 设计指南（无机器判据，靠交付评审） | 人工 |
 | 契约版本三处同源 / 命令数同步 | `shell_review_run`（Agent 改完必审） | 自审 |
+
+---
+
+## 17. 后端规范 BE 系列（contract-7 新增）
+
+**分工铁律**：前端全部由壳控制——节点本体、端口、板、参数控件、图标、颜色、排版都由壳提供，包只声明业务积木类型/端口词/参数值。后端由包作者实现、放在自己包内、经壳前端连接；后端规范由壳制定，不按规范直接判红不放行。**兼容各种功能与技术栈**：判据只看文件「在哪、叫什么、入口对不对」，不解析后端业务内容，作者用 Node/Python/任意经 spawn 的语言都可。
+
+### BE-01 后端代码必须全在包目录内
+- 后端全部可执行代码（`.mjs/.js/.cjs/.py` 及数据文件）必须在 `<包>/` 内，壳不跨包寻找。
+- `server.mjs` 的 import 闭包只许：Node 内置 / 包内相对文件 / 包内 `node_modules` / 已声明依赖包。越出包根、绝对路径、包外地址一律判红。复用 R2 口径（`shell-package-contract.ts:checkImports`），不另开第二份。
+- Python 等由 `server.mjs` 经 `spawn/execFile` 调用的脚本须落在包内；引用包外路径判红。
+
+### BE-02 编译后格式明确
+- 分发物是 `.azpkg`（ZIP 容器），由壳的 `npm run pack:package -- <包>` 产出，作者不自定义格式。
+- 包根至少含：`package.json`、`index.mjs`、`server.mjs`（声明 server 时）、`PACKAGE-CONTRACT.md`（R7）。
+- **后端以源码为产物**：壳运行期 `import()` 直接加载 `server.mjs`；不要求预编译 bundle（兼容多技术栈）。自带 `dist/` 的声明入口字段留 contract-8。
+
+### BE-03 用壳工具实现前端外形（归口，判据不变）
+- 现有 DS-01（禁硬编码色）、DS-02（禁自带 CSS）、R8（禁 shape/flags）、R13（禁自绘控件）、R11（widget 词表）、§8.2（图标 key）统一归属 BE-03。判据实现不动，只是口径归口。
+- 壳的编译工具：`src/sys-build-node-packages.ts`、`sys-pack-package.ts`；包不自带前端构建链。
+- **唯一 color-accent = `#2d9089`**（logo 色；`--an-primary`/`--accent` 同值）。
+
+### BE-04 目录形状与命名统一（本版新增判据）
+- 推荐目录（现有包已符合，不强迫改）：
+  ```
+  <pkg>/{package.json,index.mjs,server.mjs,PACKAGE-CONTRACT.md,workflows/*.json,
+         nodes/<slug>/{register.js,execute.js} | nodes/<slug>.js,
+         lib/, server/, shared/, brain/, assets/}
+  ```
+- 命名：文件名/目录名只许 `[A-Za-z0-9._-]`，禁空格/大写/中文/备份后缀（后者 R4 已判红）。
+- **判红**：① 文件名含非法字符；② `nodes/<slug>/` 有目录却既无 `register.js`/`execute.js` 又无单文件实现 `<slug>.js`。
+- **兼容**：单文件节点（`nodes/<slug>.js`）、Python 目录（`brain/`）、后端辅助目录（`server/`）均合法。
+
+### BE-05 能力登记与执行器结构（归口，判据不变）
+- `server.mjs` 用 `fetchJson` 未登记 `network.fetch` → 判红（§10 B4）。
+- 未导出 `executors` 对象、键未在 `manifest.types` 声明、值非函数 → 判红（§10）。
+- 现有 `sys-check-shell-package.ts` 实现不动，归口 BE-05。
+
+### 规则 → 拦截点（追加）
+| BE | 拦截点 | 层 |
+|---|---|---|
+| BE-01 | `checkPackageContract` → checkImports（复用 R2） | 装载/自检 |
+| BE-02 | schema + `sys-pack-package.ts` | 打包/自检 |
+| BE-03 | DS/R 既有静态判据 | 装载/自检 |
+| BE-04 | `checkPackageContract` → checkBackendShape（新增） | 装载/自检 |
+| BE-05 | `sys-check-shell-package.ts` 既有运行闸 | 交付自检 |

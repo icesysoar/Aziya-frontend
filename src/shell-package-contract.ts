@@ -133,6 +133,40 @@ function checkImports(dir: string, entryFiles: string[]): string[] {
   return errors
 }
 
+/** BE-04（contract-7）：后端目录形状与命名统一 —— 只看路径/文件名，不解析业务内容，兼容任意技术栈。
+ *  允许两种节点实现形态：① nodes/<slug>/register.js + execute.js；② nodes/<slug>.js 单文件。
+ *  文件名只许 [A-Za-z0-9._-]；有 nodes/<slug>/ 目录却既无 register/execute 又无同名单文件 → 判红。 */
+function checkBackendShape(dir: string, files: string[]): string[] {
+  const errors: string[] = []
+  const fileSet = new Set(files)
+  for (const rel of files) {
+    const name = rel.split('/').pop() || ''
+    if (!/^[A-Za-z0-9._-]+$/.test(name)) {
+      errors.push(`BE-04 文件名/目录名不合规：${rel}（只许 [A-Za-z0-9._-]，禁空格/大写/中文）`)
+    }
+  }
+  const dirs = new Set<string>()
+  for (const rel of files) {
+    const parts = rel.split('/')
+    if (parts[0] === 'nodes' && parts.length >= 3) dirs.add(parts[1])
+  }
+  for (const slug of dirs) {
+    const prefix = `nodes/${slug}/`
+    const hasReg = files.some((f) => f.startsWith(prefix) && /register\.(js|mjs)$/.test(f))
+    const hasExec = files.some((f) => f.startsWith(prefix) && /(execute|executor)\.(js|mjs)$/.test(f))
+    const hasSingle = fileSet.has(`nodes/${slug}.js`) || fileSet.has(`nodes/${slug}.mjs`) ||
+      files.some((f) => {
+        if (!f.startsWith(prefix)) return false
+        const rest = f.slice(prefix.length)
+        return /^[^/]+\.(js|mjs)$/.test(rest) && !/register|execute|executor/.test(rest)
+      })
+    if (!hasReg || !hasExec) {
+      if (!hasSingle) errors.push(`BE-04 节点目录 ${prefix} 缺 register.js/execute.js，且无单文件实现（${slug}.js）`)
+    }
+  }
+  return errors
+}
+
 /** R1：至少一张预设工作流，且图里每个节点都是本包声明过的类型，或已声明依赖包的节点（T2 放宽：数据层跨包引用合法，代码隔离照旧） */
 function checkWorkflows(dir: string, manifest: ShellPackageManifest, seenPages?: Map<string, string>): { errors: string[]; workflows: ContractWorkflowRef[] } {
   const errors: string[] = []
@@ -410,6 +444,7 @@ export function checkPackageContract(dir: string, opts: ContractOptions = {}): P
   out.errors.push(...checkPackageStyles(dir, shape.files))
   out.errors.push(...checkSelfMadeMenu(dir, shape.files))
   out.errors.push(...checkCapabilityDeclarations(dir, manifest, shape.files))
+  out.errors.push(...checkBackendShape(dir, shape.files))
   out.warnings.push(...checkBoardHardcodedBackground(dir, shape.files))
 
   out.ok = out.errors.length === 0
