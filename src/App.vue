@@ -12,7 +12,7 @@
 import { computed, ref, watch, defineAsyncComponent, onMounted, onUnmounted, nextTick } from 'vue'
 let docChangedTimer: number | null = null
 import { IconClose } from './node-alpha-icons.ts'
-import { bannerTextOf, bannerActionOf } from './updater-view.ts'
+import { askConfirm } from './core-app-confirm.ts'
 // 文件导入 ref
 const importFileRef = ref<HTMLInputElement | null>(null)
 import { useUiStore } from './ui-store.ts'
@@ -455,12 +455,23 @@ type UpdBannerInfo = {
 }
 const updBanner = ref<UpdBannerInfo | null>(null)
 const updBusy = ref(false)
+const updReady = ref(false)          // 下载完成，等第二次确认再安装
+const updInstalling = ref(false)
 const updProgress = ref<{ percent: number; mbps: number } | null>(null)
 const updErr = ref('')
-let updDismissed = false
 let updTimer: ReturnType<typeof setTimeout> | null = null
+
+// logo 按钮的升级态：有新版→箭头；下载中→外圈按百分比转；下载完→转满等确认。
+// 装好了或出了错就退回常态（错误走确认框告诉用户，不在 logo 上挂永久红点）。
+const updLogoState = computed<'none' | 'available' | 'downloading' | 'ready'>(() => {
+  if (updInstalling.value) return 'none'
+  if (updErr.value) return 'none'
+  if (updReady.value) return 'ready'
+  if (updBusy.value) return 'downloading'
+  if (updBanner.value) return 'available'
+  return 'none'
+})
 async function updStartupCheck() {
-  if (updDismissed) return
   const w = window as unknown as { electron?: { updaterStartupNotice?: () => Promise<{ show: boolean } & UpdBannerInfo> } }
   try {
     const n = await w.electron?.updaterStartupNotice?.()
@@ -472,18 +483,49 @@ async function updStartupCheck() {
     }
   } catch { /* 没查到 ≠ 有更新：不出声，也不假装成功 */ }
 }
-async function updApply() {
-  const w = window as unknown as { electron?: { updaterUpdate?: () => Promise<any>; updaterRelaunch?: () => Promise<any>; updaterOnProgress?: (cb: (p: { percent: number; mbps: number }) => void) => (() => void) | void } }
+
+// WorkBuddy 式四步（用户 2026-12-16）：
+// ① 有更新 → logo 变箭头（updLogoState）  ② 点箭头 → 问「是否升级」
+// ③ 确定 → 下载，外圈进度环转              ④ 下载完 → 问「是否安装」，确定则重启装好
+async function onUpdateClick() {
+  if (updBusy.value || updInstalling.value) return
+  if (updReady.value) {
+    const yes = await askConfirm({
+      title: '下载完成',
+      body: '升级包已下载完成。现在安装并重启应用？',
+      cta: '安装并重启',
+    })
+    if (!yes) return
+    const w = window as unknown as { electron?: { updaterRelaunch?: () => Promise<any> } }
+    if (!w.electron?.updaterRelaunch) return
+    updInstalling.value = true
+    try { await w.electron.updaterRelaunch() }
+    catch (e) { updInstalling.value = false; updErr.value = String((e as Error)?.message || e) }
+    return
+  }
+  const info = updBanner.value
+  if (!info) return
+  const ver = info.remoteVersion ? ` v${info.remoteVersion}` : ''
+  const yes = await askConfirm({
+    title: '发现新版本',
+    body: `发现新版本${ver}（当前${info.currentVersion ? ` v${info.currentVersion}` : '版本'}）。现在开始下载升级包？`,
+    cta: '开始升级',
+  })
+  if (!yes) return
+  await updDownload()
+}
+async function updDownload() {
+  const w = window as unknown as { electron?: { updaterUpdate?: () => Promise<any>; updaterOnProgress?: (cb: (p: { percent: number; mbps: number }) => void) => (() => void) | void } }
   if (!w.electron?.updaterUpdate) return
   updBusy.value = true
   updProgress.value = null
   updErr.value = ''
-  // 下载进度实时显示（慢网络下「处理中…」没有百分比，用户以为卡死——2026-12-14 虚拟机实测教训）
+  // 下载进度驱动 logo 外圈进度环（慢网络下也要看得到在动）
   const stopProgress = w.electron.updaterOnProgress?.((p) => { updProgress.value = p })
   try {
     const r = await w.electron.updaterUpdate()
-    if (r?.ok && r?.updated) await w.electron.updaterRelaunch?.()
-    else updErr.value = String(r?.error || '快进未生效（本地与主线可能已分叉）')
+    if (r?.ok && r?.updated) updReady.value = true
+    else updErr.value = String(r?.error || '下载未完成（本地与主线可能已分叉）')
   } catch (e) {
     updErr.value = String((e as Error)?.message || e)
   } finally {
@@ -491,10 +533,6 @@ async function updApply() {
     updBusy.value = false
     updProgress.value = null
   }
-}
-function updDismiss() {
-  updDismissed = true
-  updBanner.value = null
 }
 onMounted(() => {
   window.addEventListener('alpha-open-settings', onOpenSettingsEvent)
@@ -701,10 +739,11 @@ function runMainShellSideEffects(): void {
   if (distStale?.distStale) {
     toast.showToast('warning', '界面可能是旧版：构建产物落后于源码 —— 请运行 npm run build 后重启应用', 12000)
   }
-  // 开机自动追主线：晚 6 秒后台查一次（不抢启动），判据在主进程 decideStartupNotice，这里只画横幅；
-  // 之后每 6 小时再查一次（2026-12-14 用户要求「像正常升级补丁一样自动检测」）—— 长开壳的用户靠开机那一次永远追不上白天发的新版；横幅被手动关掉（updDismissed）就整个停，不 nag
+  // 开机自动查更新：晚 6 秒后台查一次（不抢启动），判据在主进程 decideStartupNotice，有新版就把 logo 变成箭头；
+  // 之后每 6 小时再查一次 —— 长开壳的用户靠开机那一次追不上白天发的新版。
+  // 升级提示不再有「暂不」横幅：箭头一直在，用户想升就点、不想点不影响使用。
   updTimer = setTimeout(() => { void updStartupCheck() }, 6000)
-  updTimer = setInterval(() => { if (!updDismissed) void updStartupCheck() }, 6 * 60 * 60 * 1000)
+  updTimer = setInterval(() => { void updStartupCheck() }, 6 * 60 * 60 * 1000)
 }
 onMounted(() => {
   // 副窗只渲染自己 —— 主窗专属的那一整套（工作流图 / 三条定时器 / WebSocket / 运行时注入）不装。
@@ -2231,14 +2270,9 @@ function cancelPageEdit() {
 
 <template>
   <div class="app-root" :class="rootClass">
-    <!-- 开机自动查更新：确有新版才出现的一次性横幅（独立窗不挂；「暂不」后本次不再提示）。
-         装机态报 Release 版本号，源码态才说「主线领先 N 提交」—— 不把 git 口径讲给安装包用户听。 -->
-    <div v-if="updBanner && !isShellBrowserPopout && !isSettingsPopout && !isLogsPopout && !isAuxPopout" class="upd-banner" role="alert">
-      <span class="upd-banner__t">{{ bannerTextOf(updBanner) }}</span>
-      <button class="upd-banner__b upd-banner__b--go" :disabled="updBusy" @click="updApply">{{ bannerActionOf(updBanner, updBusy, updProgress) }}</button>
-      <button class="upd-banner__b" :disabled="updBusy" @click="updDismiss">暂不</button>
-      <span v-if="updErr" class="upd-banner__e">{{ updErr }}</span>
-    </div>
+    <!-- 升级提示改为 logo 上的向上箭头（WorkBuddy 式四步，2026-12-16 用户裁定）：
+         有新版时顶栏 logo 变箭头，点它走「确认→下载→转圈→确认安装」；横幅已退役。 -->
+
     <!-- 辅助窗（2026-11-08 用户裁定）：设置 / 仓库 / 日志共一扇，左窄栏切页。
          三块面板原样复用，不新造视觉；每页只在选中时挂载（打开设一下就关，不需要常驻）。 -->
     <template v-if="isAuxPopout">
@@ -2287,6 +2321,9 @@ function cancelPageEdit() {
     <template v-else>
     <!-- ui-20: 统一顶栏外壳（对齐设计稿 workflow-mode-switch.html；业务动作已按用户口径暂隐） -->
     <AppTopShell
+      :update-state="updLogoState"
+      :update-progress="updProgress?.percent ?? 0"
+      @update-click="onUpdateClick"
       :title="topBarTitle"
       :file-name="wfFileName"
       :mode="shellMode"
@@ -2825,23 +2862,4 @@ function cancelPageEdit() {
   transition: opacity 0.15s ease;
 }
 .app-empty-wf__btn:hover { opacity: 0.9; }
-/* 开机自动追主线横幅（一次性，顶部居中，不遮顶栏操作） */
-.upd-banner {
-  position: fixed; top: 40px; left: 50%; transform: translateX(-50%); z-index: 9990;
-  display: flex; align-items: center; gap: 10px;
-  padding: 8px 14px; border-radius: 10px;
-  /* 这两格刻意写死：`--an-bg-elevated` / `--an-text` 全仓没有定义处，浏览器永远落在 fallback 上，
-     写成 var() 只是给 R16 记一笔悬空消费（明暗两套皮肤下这条横幅都保持深色，本来就不跟皮肤走）。 */
-  background: #2b2b30; color: #e8e8ea;
-  border: 1px solid --an-border); box-shadow: 0 6px 24px rgba(0,0,0,.35);
-  font-size: 13px; max-width: min(720px, 92vw);
-}
-.upd-banner__t { flex: 1 1 auto; }
-.upd-banner__b {
-  flex: 0 0 auto; padding: 4px 12px; border-radius: 7px; cursor: pointer;
-  border: 1px solid --an-border); background: transparent; color: inherit; font-size: 12px;
-}
-.upd-banner__b--go { background: --an-accent); border-color: transparent; color: #fff; }
-.upd-banner__b:disabled { opacity: .55; cursor: default; }
-.upd-banner__e { flex: 0 1 100%; color: var(--an-danger, #ff7a7a); font-size: 12px; }
 </style>
