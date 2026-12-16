@@ -33,7 +33,7 @@ export function openVaultManager(): void {
    * （工作流留在背后，关闭即回；也不再因为副窗启动而把 wf-tabs 覆盖掉）。
    * 独立窗那条 hash（#/vaults）仍可被外部直达；主窗入口不再走 IPC。
    */
-  openAuxPanel('vaults')
+  openAuxPanel('vaults' as Parameters<typeof openAuxPanel>[0])
 }
 
 export function closeVaultManager(): void {

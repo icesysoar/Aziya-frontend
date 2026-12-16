@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// @ts-nocheck；node-editor/NodeLibraryPanel.vue — 节点模式**唯一**的左侧栏（：h() → SFC）；功能：可拖宽 / 搜索 / 排序 / 节点·蓝图·工作流·节点包四页 / 分类折叠 / 右键菜单 / 悬停预览；宽度拖拽各写一份、头部各长一样、切页要整件换掉。现在外壳 = SidePanel（宽度）+ BoardShell；（头/正文/底，与应用态板块同一枚件），市场并入第五页、工作流库那件退役（它的两枚独有入口；搬进工作流页）。侧栏只剩这一件，搜索框也只剩一枚（五页共用同一把尺子）
+// @ts-nocheck
+//；node-editor/NodeLibraryPanel.vue — 节点模式**唯一**的左侧栏（：h() → SFC）；功能：可拖宽 / 搜索 / 排序 / 节点·蓝图·工作流·节点包四页 / 分类折叠 / 右键菜单 / 悬停预览；宽度拖拽各写一份、头部各长一样、切页要整件换掉。现在外壳 = SidePanel（宽度）+ BoardShell；（头/正文/底，与应用态板块同一枚件），市场并入第五页、工作流库那件退役（它的两枚独有入口；搬进工作流页）。侧栏只剩这一件，搜索框也只剩一枚（五页共用同一把尺子）
 import { ref, computed, reactive, watch, onMounted, onBeforeUnmount, h } from 'vue'
 import { AnSearch, AnSelect } from './node-widgets.ts'
 import { loadBlueprintDefs, getBlueprintDef, deleteSubgraph } from './node-blueprint-manager.ts'
