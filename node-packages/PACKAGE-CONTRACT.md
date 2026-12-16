@@ -560,7 +560,7 @@ renderBoard(view) {
 ```
 
 - 当前官方面板型（`workbench.sourceControl` / `workbench.editor`，目录在壳 `workbench-panel-types.ts`，后续按同法扩 `agentChat` / `terminal`）。
-- 参数只收业务数据、语义枚举、回调；**不得**传 `class` / `style` / 颜色 / 尺寸 / HTML 插槽（传了不生效；后续闸会判红）。状态统一 `loading / ready / empty / error`。
+- 参数只收业务数据、语义枚举、回调；**任何一层**（含视图页签/工具按钮/分组条目/文件标签/文档/空态动作）都不得传 `class` / `style` / 颜色 / 尺寸 / HTML 插槽——传了不生效（渲染器只读白名单字段），测试/闸用 `auditWorkbenchParams`（`workbench-panel-types.ts`）点名违规路径。状态统一 `loading / ready / empty / error`，未知值回落 `ready`；文件状态只认 `M/A/D/R/?/C/U`，其余不出徽标。
 - 颜色 / 字号 / 间距 / 圆角 / 明暗主题全部来自壳的 `--an-*` 与壳自己的面板样式文件；包内仍不得自带 CSS / 私有变量 / 硬编码色值（DS-01/02/03 仍生效）。
 - 面板需要的官方表单控件由壳内部用同一份控件注册表渲染，包不用也不该自己画。
 
