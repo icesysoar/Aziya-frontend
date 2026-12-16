@@ -13,15 +13,17 @@
  */
 import { h, type VNodeChild } from 'vue'
 import { parseMd, type MdInline } from './ui-md-lite.ts'
-import type {
-  EditorDocument,
-  EditorParams,
-  EditorTab,
-  SourceControlGroup,
-  SourceControlItem,
-  SourceControlParams,
-  WorkbenchAction,
-  WorkbenchViewTab,
+import {
+  normalizeSourceStatus,
+  normalizeWorkbenchState,
+  type EditorDocument,
+  type EditorParams,
+  type EditorTab,
+  type SourceControlGroup,
+  type SourceControlItem,
+  type SourceControlParams,
+  type WorkbenchAction,
+  type WorkbenchViewTab,
 } from './workbench-panel-types.ts'
 
 function call(fn: unknown, ...args: unknown[]): void {
@@ -88,9 +90,17 @@ function viewTabs(views: WorkbenchViewTab[], activeView: string, onSelect?: (id:
   }))
 }
 
+const BRANCH_STATES = ['clean', 'changes', 'conflict', 'detached'] as const
+
+function normalizeBranchState(state: unknown): (typeof BRANCH_STATES)[number] {
+  return typeof state === 'string' && (BRANCH_STATES as readonly string[]).includes(state)
+    ? state as (typeof BRANCH_STATES)[number]
+    : 'clean'
+}
+
 function branchChip(branch: SourceControlParams['branch']): VNodeChild | null {
   if (!branch || !branch.name) return null
-  const state = branch.state || 'clean'
+  const state = normalizeBranchState(branch.state)
   const meta: string[] = []
   if (typeof branch.ahead === 'number' && branch.ahead > 0) meta.push(`↑${branch.ahead}`)
   if (typeof branch.behind === 'number' && branch.behind > 0) meta.push(`↓${branch.behind}`)
@@ -106,9 +116,10 @@ function branchChip(branch: SourceControlParams['branch']): VNodeChild | null {
 }
 
 function statusBadge(item: SourceControlItem): VNodeChild | null {
-  if (!item.status) return null
-  const label = item.status === '?' ? 'U' : item.status
-  return h('span', { class: ['an-wb-status', `is-${item.status === '?' ? 'untracked' : item.status.toLowerCase()}`], title: item.status }, label)
+  const status = normalizeSourceStatus(item.status)
+  if (!status) return null
+  const label = status === '?' ? 'U' : status
+  return h('span', { class: ['an-wb-status', `is-${status === '?' ? 'untracked' : status.toLowerCase()}`], title: status }, label)
 }
 
 function sourceRow(item: SourceControlItem, onSelect?: (id: string) => void): VNodeChild {
@@ -148,7 +159,7 @@ function sourceGroup(group: SourceControlGroup, p: SourceControlParams): VNodeCh
 
 function renderSourceControl(params: SourceControlParams): VNodeChild {
   const p = params || {}
-  const state = p.state || 'ready'
+  const state = normalizeWorkbenchState(p.state)
   const views = Array.isArray(p.views) ? p.views : []
   const activeView = str(p.activeView) || (views.find((v) => v.active)?.id ?? views[0]?.id ?? '')
   const groups = Array.isArray(p.groups) ? p.groups : []
@@ -280,10 +291,11 @@ function renderDiffDoc(doc: Extract<EditorDocument, { kind: 'diff' }>): VNodeChi
 }
 
 function renderEditorDoc(doc: EditorDocument | null | undefined, params: EditorParams): VNodeChild | null {
-  if (!doc) return null
+  if (!doc || typeof doc !== 'object') return null
   if (doc.kind === 'markdown') return renderMarkdownDoc(str((doc as { source?: unknown }).source))
   if (doc.kind === 'diff') return renderDiffDoc(doc)
-  return renderCodeDoc(doc)
+  if (doc.kind === 'code') return renderCodeDoc(doc)
+  return null
 }
 
 function emptyActions(actions: WorkbenchAction[] | undefined, onAction?: (id: string) => void): VNodeChild | null {
@@ -302,7 +314,7 @@ function emptyActions(actions: WorkbenchAction[] | undefined, onAction?: (id: st
 
 function renderEditor(params: EditorParams): VNodeChild {
   const p = params || {}
-  const state = p.state || 'ready'
+  const state = normalizeWorkbenchState(p.state)
   const tabs = Array.isArray(p.tabs) ? p.tabs : []
   const title = str(p.title) || tabs.find((t) => t.id === str(p.activeTab) || t.active)?.title || '代码编辑器'
 

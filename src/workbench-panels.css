@@ -39,7 +39,8 @@
 .an-wb__spacer { flex: 1 1 auto; min-width: 0; }
 .an-wb__tools { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 
-.an-wb-views { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.an-wb-views { display: inline-flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.an-wb-views::-webkit-scrollbar { height: 0; }
 .an-wb-viewtab {
   display: inline-flex;
   align-items: center;
@@ -128,16 +129,20 @@
   font-size: 11.5px;
 }
 .an-wb-state__title { color: var(--an-card-foreground); font-size: 12px; font-weight: 500; }
-.an-wb-state__hint { max-width: 320px; line-height: 1.6; word-break: break-word; }
+.an-wb-state__hint { max-width: 320px; line-height: 1.6; word-break: break-word; overflow-wrap: anywhere; }
 .an-wb-state--error { color: var(--an-danger); }
+.an-wb-state--loading { color: var(--an-muted-foreground); }
+.an-wb-state--empty .an-wb-state__title { color: var(--an-card-foreground); }
 .an-wb-state--error .an-wb-state__title { color: var(--an-danger); }
 
 /* ── 源代码管理（workbench.sourceControl）────────────────────── */
 .an-wb-branch {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: 4px;
   min-width: 0;
+  max-width: 46%;
   height: 22px;
   padding: 0 6px;
   border-radius: 999px;
@@ -175,6 +180,7 @@
   font: 12px/1.4 var(--font-family-body);
 }
 .an-wb-commit__input::placeholder { color: var(--an-muted-foreground); }
+.an-wb-commit__input:focus { border-color: var(--an-primary); outline: none; }
 .an-wb-commit__btn { width: 28px; height: 26px; padding: 0; flex: none; }
 
 .an-wb-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 0 10px; }
@@ -226,7 +232,8 @@
   text-align: left;
   cursor: pointer;
 }
-.an-wb-row:hover { background: var(--an-hover); }
+.an-wb-row:hover:not(:disabled) { background: var(--an-hover); }
+.an-wb-row:disabled { opacity: .45; cursor: not-allowed; }
 .an-wb-row.is-active { background: var(--an-bg-soft); }
 .an-wb-row__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .an-wb-row__stat { flex: none; color: var(--an-muted-foreground); font-size: 10.5px; font-family: var(--font-family-mono); }
@@ -284,6 +291,7 @@
 .an-wb-filetab__icon { flex: none; color: var(--an-muted-foreground); font-size: 11px; }
 .an-wb-filetab__title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .an-wb-filetab__dirty { flex: none; color: var(--an-muted-foreground); font-size: 12px; line-height: 1; }
+.an-wb-filetab.is-dirty .an-wb-filetab__dirty { color: var(--an-warning); }
 .an-wb-filetab__close {
   flex: none;
   width: 20px;
@@ -316,6 +324,7 @@
   cursor: pointer;
 }
 .an-wb-empty__action:hover:not(:disabled) { background: var(--an-hover); border-color: var(--an-border-strong); }
+.an-wb-empty__action:disabled { opacity: .45; cursor: not-allowed; }
 .an-wb-empty__action--primary { border-color: var(--an-primary); color: var(--an-primary); }
 
 /* 只读文档：代码 / diff / Markdown 预览 */
@@ -357,7 +366,7 @@
 .an-wb-diff__sign { flex: none; width: 16px; text-align: center; user-select: none; }
 .an-wb-diff__text { flex: 1 1 auto; min-width: 0; padding-right: 12px; }
 
-.an-wb-md { max-width: 860px; margin: 0 auto; padding: 18px 28px 32px; color: var(--an-card-foreground); font-size: 13px; line-height: 1.75; }
+.an-wb-md { max-width: 860px; margin: 0 auto; padding: 18px 28px 32px; color: var(--an-card-foreground); font-size: 13px; line-height: 1.75; overflow-wrap: anywhere; }
 .an-wb-md__h1, .an-wb-md__h2, .an-wb-md__h3, .an-wb-md__h4, .an-wb-md__h5, .an-wb-md__h6 {
   margin: 1.1em 0 .45em;
   color: var(--an-card-foreground);

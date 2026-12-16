@@ -5,7 +5,11 @@ import type { VNode } from 'vue'
 import {
   WORKBENCH_PANELS,
   WORKBENCH_PANEL_STATES,
+  WORKBENCH_FORBIDDEN_PARAM_KEYS,
   illegalWorkbenchParams,
+  auditWorkbenchParams,
+  normalizeSourceStatus,
+  normalizeWorkbenchState,
 } from './workbench-panel-types.ts'
 import { shellWorkbenchPanels } from './workbench-panels.ts'
 
@@ -64,6 +68,92 @@ describe('工作台面板类型目录（壳官方唯一真相源）', () => {
     expect(illegalWorkbenchParams('workbench.sourceControl', { groups: [], onSelectItem: () => {} })).toEqual([])
     expect(illegalWorkbenchParams('workbench.editor', { className: 'x', style: 'color:red', html: '<b>' }).sort()).toEqual(['className', 'html', 'style'])
     expect(illegalWorkbenchParams('workbench.sourceControl', { css: '.x{}' })).toEqual(['css'])
+  })
+
+  it('嵌套边界：外观/注入键在任意一层都被点名，未知顶层键单列；合规参数零问题', () => {
+    const clean = auditWorkbenchParams('workbench.sourceControl', {
+      views: [{ id: 'git', label: '源代码管理' }], activeView: 'git', branch: { name: 'main', state: 'changes' },
+      commit: { value: '', placeholder: '提交信息' },
+      groups: [{ id: 'g', label: '更改', items: [{ id: 'a', path: 'src/a.ts', status: 'M' }] }],
+      toolbar: [{ id: 'refresh', label: '刷新', icon: 'refresh' }],
+    })
+    expect(clean).toEqual([])
+    const issues = auditWorkbenchParams('workbench.sourceControl', {
+      html: '<b>x</b>',
+      zoom: 1,
+      groups: [{ id: 'g', label: '更改', items: [{ id: 'a', path: 'p', style: { color: 'red' }, className: 'evil' }] }],
+      toolbar: [{ id: 'r', label: '刷新', color: 'red' }],
+    })
+    const got = issues.map((i) => `${i.reason}:${i.path}`).sort()
+    expect(got).toEqual([
+      'forbidden-visual:groups[0].items[0].className',
+      'forbidden-visual:groups[0].items[0].style',
+      'forbidden-visual:html',
+      'forbidden-visual:toolbar[0].color',
+      'unknown-param:zoom',
+    ])
+    expect(auditWorkbenchParams('workbench.editor', null)).toEqual([])
+    expect(auditWorkbenchParams('workbench.editor', [1, 2])).toEqual([])
+  })
+
+  it('状态/枚举归一：未知 state 回落 ready，未知分支态回落 clean，非法文件状态不出徽标/class', () => {
+    expect(normalizeWorkbenchState('loading')).toBe('loading')
+    expect(normalizeWorkbenchState('weird')).toBe('ready')
+    expect(normalizeWorkbenchState(undefined)).toBe('ready')
+    expect(normalizeSourceStatus('M')).toBe('M')
+    expect(normalizeSourceStatus('?')).toBe('?')
+    expect(normalizeSourceStatus('X onclick=alert(1)')).toBeNull()
+    expect(normalizeSourceStatus(undefined)).toBeNull()
+    expect(WORKBENCH_FORBIDDEN_PARAM_KEYS).toContain('style')
+    expect(WORKBENCH_FORBIDDEN_PARAM_KEYS).toContain('className')
+    expect(WORKBENCH_FORBIDDEN_PARAM_KEYS).toContain('html')
+  })
+})
+
+describe('参数边界在渲染层强制：传了外观键也不生效、不拼任意 class', () => {
+  it('sourceControl：顶层/嵌套 style、class、html 全部丢弃，非法文件状态不出徽标', () => {
+    const vnode = shellWorkbenchPanels.sourceControl({
+      views: [{ id: 'git', label: '源代码管理' }],
+      activeView: 'git',
+      class: 'evil-root', className: 'evil-root2', style: { color: 'red' }, html: '<b>evil</b>',
+      branch: { name: 'main', state: 'evil-state' },
+      groups: [{ id: 'g', label: '更改', style: { background: 'red' }, className: 'evil-group',
+        items: [{ id: 'a', path: 'src/a.ts', name: 'src/a.ts', status: 'X;color:red', style: 'color:red', className: 'evil-item' }] }],
+      toolbar: [{ id: 'refresh', label: '刷新', style: 'display:none', className: 'evil-btn' }],
+      onSelectView: 'not-a-function',
+    } as any) as unknown as VNode
+    const text = allText(vnode)
+    expect(text).not.toContain('evil')
+    expect(text).not.toContain('<b>')
+    const all = findAll(vnode, () => true)
+    for (const v of all) {
+      const props = (v.props || {}) as Record<string, unknown>
+      expect('html' in props).toBe(false)
+      expect('innerHTML' in props).toBe(false)
+      expect(JSON.stringify(props)).not.toContain('evil')
+      expect(JSON.stringify(props)).not.toContain('color:red')
+      expect(JSON.stringify(props)).not.toContain('background')
+    }
+    // 未知状态不生成 is-* 徽标；分支非法态归一到 is-clean
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-status')).length).toBe(0)
+    const branchChip = findAll(vnode, (v) => classOf(v).includes('an-wb-branch'))[0]
+    expect(classOf(branchChip)).toContain('is-clean')
+    expect(classOf(vnode)).toContain('an-wb-source')
+    expect(classOf(vnode)).not.toContain('evil')
+  })
+
+  it('editor：非法 state 落回 ready、未知 document.kind 走空态不抛、非函数回调不炸', () => {
+    const weird = shellWorkbenchPanels.editor({
+      state: 'weird', tabs: [{ id: 'a', title: 'a.ts' }], document: { kind: 'evil', lines: ['x'] },
+      onSelectTab: 123,
+    } as any) as unknown as VNode
+    expect(classOf(weird)).toContain('an-wb--ready')
+    expect(classOf(weird)).not.toContain('weird')
+    expect(allText(weird)).toContain('没有打开的文件')
+    const emptyAction = findAll(weird, (v) => classOf(v).includes('an-wb-state--empty'))
+    expect(emptyAction.length).toBe(1)
+    // 非函数回调点击不抛
+    expect(() => findAll(weird, () => true).forEach((v) => (v.props as any)?.onClick?.())).not.toThrow()
   })
 })
 
@@ -231,5 +321,28 @@ describe('接线与样式边界', () => {
     expect(ts).not.toMatch(/\.className\b/)
     expect(ts).toContain("data-panel': 'workbench.sourceControl'")
     expect(ts).toContain("data-panel': 'workbench.editor'")
+  })
+
+  it('样式所消费的每个 token 都在壳里有定义（含字体 token），无悬空 var（明暗档继承同一真相源）', () => {
+    const css = read('src/workbench-panels.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    const used = [...new Set(Array.from(css.matchAll(/var\(\s*(--[a-z0-9-]+)/g), (m) => m[1]))]
+    expect(used.length).toBeGreaterThan(12)
+    const defs = [
+      read('src/node-alpha-design-tokens.css'),
+      read('src/core-01-design-tokens.css'),
+      read('src/ui-typography.css'),
+    ].join('\n')
+    for (const token of used) expect(defs, `未定义的 token：${token}`).toContain(`${token}:`)
+  })
+
+  it('样式覆盖所有交互与状态：hover / focus-visible / disabled / 三态 / active / dirty', () => {
+    const css = read('src/workbench-panels.css')
+    for (const needle of [
+      ':hover', ':focus-visible', ':disabled', 'an-wb-state--loading', 'an-wb-state--empty', 'an-wb-state--error',
+      'is-active', 'is-dirty', 'is-add', 'is-del', 'an-wb-empty__action', 'an-wb-commit__input:focus',
+    ]) expect(css, `样式缺：${needle}`).toContain(needle)
+    // 长内容不把布局撑破
+    for (const rule of ['text-overflow: ellipsis', 'overflow-wrap: anywhere', 'min-width: 0'])
+      expect(css).toContain(rule)
   })
 })

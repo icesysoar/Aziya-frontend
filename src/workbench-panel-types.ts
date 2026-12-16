@@ -178,6 +178,32 @@ export interface WorkbenchPanelSpec {
 
 export const WORKBENCH_PANEL_STATES: readonly WorkbenchPanelState[] = ['loading', 'ready', 'empty', 'error']
 
+/**
+ * 不许出现在参数任何一层（顶层或嵌套）的外观/注入键。
+ * 面板骨架、颜色、尺寸、DOM 结构全部归壳：这些键传了也不生效，`auditWorkbenchParams` 会点名。
+ */
+export const WORKBENCH_FORBIDDEN_PARAM_KEYS: readonly string[] = [
+  'class', 'className', 'style', 'css', 'cssText', 'html', 'innerHTML', 'outerHTML',
+  'dangerouslySetInnerHTML', 'rawHtml', 'children', 'dom', 'vnode', 'template',
+  'color', 'background', 'backgroundColor', 'fontSize', 'fontFamily', 'padding', 'margin', 'border', 'radius', 'shadow',
+]
+
+/** 未知状态归一：只认四态，其余回落 ready（不把任意字符串拼进 class）。 */
+export function normalizeWorkbenchState(state: unknown): WorkbenchPanelState {
+  return typeof state === 'string' && (WORKBENCH_PANEL_STATES as readonly string[]).includes(state)
+    ? state as WorkbenchPanelState
+    : 'ready'
+}
+
+const SOURCE_STATUSES: readonly SourceControlFileStatus[] = ['M', 'A', 'D', 'R', '?', 'C', 'U']
+
+/** 文件状态归一：只认白名单，其余返回 null（不拼出未知 class / 徽标）。 */
+export function normalizeSourceStatus(status: unknown): SourceControlFileStatus | null {
+  return typeof status === 'string' && (SOURCE_STATUSES as readonly string[]).includes(status)
+    ? status as SourceControlFileStatus
+    : null
+}
+
 export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelSpec>> = {
   'workbench.sourceControl': {
     id: 'workbench.sourceControl',
@@ -203,5 +229,47 @@ export function illegalWorkbenchParams(type: WorkbenchPanelId, params: unknown):
   const spec = WORKBENCH_PANELS[type]
   if (!spec || !params || typeof params !== 'object') return []
   const allowed = new Set(spec.params)
-  return Object.keys(params as Record<string, unknown>).filter((key) => !allowed.has(key))
+  const forbidden = new Set(WORKBENCH_FORBIDDEN_PARAM_KEYS)
+  return Object.keys(params as Record<string, unknown>).filter((key) => !allowed.has(key) || forbidden.has(key))
+}
+
+export interface WorkbenchParamIssue {
+  /** 出错位置（如 `groups[0].items[1].style`、`document.className`） */
+  path: string
+  key: string
+  reason: 'forbidden-visual' | 'unknown-param'
+}
+
+/**
+ * 全量体检（顶层 + 嵌套）：① 顶层只能出现目录登记的键；② 任意一层不得出现外观/注入键。
+ * 渲染函数本身从不展开未登记字段；本函数是显式点名器（测试/闸/文档同源），绝不抛。
+ */
+export function auditWorkbenchParams(type: WorkbenchPanelId, params: unknown): WorkbenchParamIssue[] {
+  const spec = WORKBENCH_PANELS[type]
+  if (!spec || !params || typeof params !== 'object' || Array.isArray(params)) return []
+  const allowed = new Set(spec.params)
+  const forbidden = new Set(WORKBENCH_FORBIDDEN_PARAM_KEYS)
+  const issues: WorkbenchParamIssue[] = []
+  const seen = new WeakSet<object>()
+
+  const walk = (value: unknown, path: string, top: boolean): void => {
+    if (!value || typeof value !== 'object') return
+    if (seen.has(value)) return
+    seen.add(value)
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walk(item, `${path}[${index}]`, false))
+      return
+    }
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      const at = path ? `${path}.${key}` : key
+      if (forbidden.has(key)) {
+        issues.push({ path: at, key, reason: 'forbidden-visual' })
+        continue // 整个子树都不认，不再往外观对象里继续点名
+      }
+      if (top && !allowed.has(key)) issues.push({ path: at, key, reason: 'unknown-param' })
+      if (typeof child !== 'function') walk(child, at, false)
+    }
+  }
+  walk(params, '', true)
+  return issues
 }
