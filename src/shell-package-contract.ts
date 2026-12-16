@@ -253,10 +253,9 @@ function checkRuleCopy(dir: string): string[] {
  *  启发式判定：宁可多报（作者照规范改成工厂调用即可消红）不可漏报。 */
 function checkSelfDrawnControls(dir: string, files: string[], pkgId: string): string[] {
   const errors: string[] = []
-  // 排除 vendor/（第三方打包件，如 CodeMirror）与纯样式模块（*-css-* / style-*，CSS 文本里的开关样式不算自绘控件本体）
+  // vendor/ 也扫（自己写的样式塞进 vendor 不算第三方）；只豁免 node_modules 与纯样式模块（CSS 文本里的开关样式不算自绘控件本体）
   const codeFiles = files.filter((rel) => /\.(mjs|js)$/.test(rel)
     && !rel.startsWith('node_modules/')
-    && !/(^|\/)vendor\//.test(rel)
     && !/(^|\/)[^/]*(css|style)[^/]*\.(mjs|js)$/.test(rel))
   const patternA = /['"`]an-(toggle|number-step|select|slider-block|color|dropdown)['"`]/
   const patternB = /\bh\(\s*['"`](input|select|textarea)['"`]|createElement\(\s*['"`](input|select|textarea)['"`]/
@@ -299,7 +298,7 @@ function checkNumberWidgetLabel(dir: string, files: string[]): string[] {
  *  启发式只警告不判红：内容元素（图表/状态点）用语义色合法，命中请人工确认是不是根节点。 */
 function checkBoardHardcodedBackground(dir: string, files: string[]): string[] {
   const warnings: string[] = []
-  const targets = files.filter((rel) => /\.(mjs|js|css|vue)$/.test(rel) && !rel.startsWith('node_modules/') && !/(^|\/)vendor\//.test(rel))
+  const targets = files.filter((rel) => /\.(mjs|js|css|vue)$/.test(rel) && !rel.startsWith('node_modules/'))
   const pattern = /background(?:-color)?\s*:\s*(?:#fff\b|#ffffff\b|white\b)|(?<![-a-z])color\s*:\s*(?:#fff\b|#ffffff\b|white\b)/i
   for (const rel of targets) {
     let source = ''
@@ -312,7 +311,7 @@ function checkBoardHardcodedBackground(dir: string, files: string[]): string[] {
 /** DS-01：颜色归壳设计系统，包不得自带硬编码色值（主题只换值不换名，包只声明语义） */
 function checkPackageColors(dir: string, files: string[]): string[] {
   const errors: string[] = []
-  const targets = files.filter((rel) => /\.(mjs|js|css|vue)$/.test(rel) && !rel.startsWith('node_modules/') && !/(^|\/)vendor\//.test(rel))
+  const targets = files.filter((rel) => /\.(mjs|js|css|vue)$/.test(rel) && !rel.startsWith('node_modules/'))
   const hex = /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/
   const fn = /\b(?:rgb|rgba|hsl|hsla)\s*\(/i
   for (const rel of targets) {
@@ -326,14 +325,14 @@ function checkPackageColors(dir: string, files: string[]): string[] {
 
 /** DS-02：包不得自带样式文件（壳提供外观/排版/主题，包只声明业务积木） */
 function checkPackageStyles(dir: string, files: string[]): string[] {
-  return files.filter((rel) => /\.css$/i.test(rel) && !rel.startsWith('node_modules/') && !/(^|\/)vendor\//.test(rel))
+  return files.filter((rel) => /\.css$/i.test(rel) && !rel.startsWith('node_modules/'))
     .map((rel) => `DS-02 包内自带样式文件 ${rel} —— 外观由壳设计系统统一提供，包不得注入 CSS`)
 }
 
 /** CP-01：包只能在壳开放的槽位内贡献 UI，不得自造菜单 */
 function checkSelfMadeMenu(dir: string, files: string[]): string[] {
   const errors: string[] = []
-  const targets = files.filter((rel) => /\.(mjs|js|vue)$/.test(rel) && !rel.startsWith('node_modules/') && !/(^|\/)vendor\//.test(rel))
+  const targets = files.filter((rel) => /\.(mjs|js|vue)$/.test(rel) && !rel.startsWith('node_modules/'))
   const pattern = /addEventListener\s*\(\s*['"`]contextmenu|class\s*:\s*['"`][^'"`]*menu/i
   for (const rel of targets) {
     let source = ''
@@ -349,7 +348,7 @@ function checkCapabilityDeclarations(dir: string, manifest: ShellPackageManifest
   const errors: string[] = []
   const permissions = new Set((Array.isArray(manifest.permissions) ? manifest.permissions : []).map(String))
   if (permissions.has('network.fetch')) return errors
-  const targets = files.filter((rel) => /\.(mjs|js)$/.test(rel) && !rel.startsWith('node_modules/') && !/(^|\/)vendor\//.test(rel))
+  const targets = files.filter((rel) => /\.(mjs|js)$/.test(rel) && !rel.startsWith('node_modules/'))
   const fetchCall = /(?<![\w$.])fetch\s*\(/
   for (const rel of targets) {
     let source = ''
