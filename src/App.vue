@@ -111,6 +111,9 @@ import { LOGS_HASH, LOGS_TITLE } from './ui-logs-popout.ts'
  * 主进程拼 URL 与这里判「我该画哪一页」读同一张表（第二份字符串清单早晚先漂）。
  */
 import { POPOUT_HASHES, AUX_TABS, type AuxTab, isLightBootEntry } from './sys-boot-entry.ts'
+// 聊天页样板：四块官方积木 + 22 槽位，只画这一屏，不挂主窗的画布/定时器
+import ChatWorkbench from './ui-ChatWorkbench.vue'
+import { CHAT_WORKBENCH_HASH, CHAT_WORKBENCH_TITLE } from './chat-workbench-shared.ts'
 const POPOUT_AUX_HASH = POPOUT_HASHES.aux
 // 日志面板：那一扇独立窗画的就是它（与画布上那块日志节点同一个本体，不另画一份）
 import LogPanel from './ui-LogPanel.vue'
@@ -227,6 +230,9 @@ if (isLogsPopout) document.title = `${LOGS_TITLE} - ${baseDocTitle}`
  * 主窗再点另一项 ⇒ 主进程发 `aux:switch-tab`，这里只换页签（不新开窗、不重载）。
  */
 const isAuxPopout = new RegExp(`^#\\/${POPOUT_AUX_HASH}(\\/|$)`).test(window.location.hash)
+/** 聊天页样板（用户 2026-12-16 点名「接着做聊天页面长什么样」）：独立 hash 直达，轻启动 */
+const isChatWorkbench = new RegExp(`^#\\/${CHAT_WORKBENCH_HASH}(\\/|$)`).test(window.location.hash)
+if (isChatWorkbench) document.title = `${CHAT_WORKBENCH_TITLE} - ${baseDocTitle}`
 const AUX_TAB_LABEL: Record<AuxTab, string> = { settings: '设置', logs: '日志' }
 function auxTabOfHash(): AuxTab {
   const m = window.location.hash.match(new RegExp(`^#\\/${POPOUT_AUX_HASH}\\/([a-z-]+)`))
@@ -2275,7 +2281,11 @@ function cancelPageEdit() {
 
     <!-- 辅助窗（2026-11-08 用户裁定）：设置 / 仓库 / 日志共一扇，左窄栏切页。
          三块面板原样复用，不新造视觉；每页只在选中时挂载（打开设一下就关，不需要常驻）。 -->
-    <template v-if="isAuxPopout">
+    <!-- 聊天页样板：只摆四块积木 + 22 槽位，顶栏 / dock / 画布都不挂载 -->
+    <template v-if="isChatWorkbench">
+      <ChatWorkbench @close="closeSettingsPopout()" />
+    </template>
+    <template v-else-if="isAuxPopout">
       <div class="azb-popbar">
         <span class="azb-popbar__t">{{ AUX_TAB_LABEL[auxTab] }}</span>
         <WindowControls class="azb-popbar__ctl" />
@@ -2450,7 +2460,7 @@ function cancelPageEdit() {
   </div>
   <!-- 首启引导只属于主窗：AI 浏览器 / 设置 / 仓库 / 日志这四颗 popout 不该被它盖住页面
        （2026-10-25 实测：B 站页面上方浮着「欢迎使用 OpenAziya」，用户以为页没开出来）。 -->
-  <OnboardingDialog v-if="!isShellBrowserPopout && !isSettingsPopout && !isLogsPopout && !isAuxPopout" />
+  <OnboardingDialog v-if="!isShellBrowserPopout && !isSettingsPopout && !isLogsPopout && !isAuxPopout && !isChatWorkbench" />
 </template>
 
 <style>

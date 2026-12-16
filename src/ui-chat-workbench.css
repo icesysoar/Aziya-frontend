@@ -1,0 +1,194 @@
+/* ==========================================================================
+   ui-chat-workbench.css — 聊天页样板的全部视觉
+   铁律：颜色/间距/圆角/字体一律取壳 token，本文件零硬编码颜色。
+   包作者照这屏学：只声明积木与槽位，不写自己的样式。
+   ========================================================================== */
+
+.cw {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--bg, var(--paper-bg));
+  color: var(--text, var(--paper-text));
+  font-family: var(--font-ui, inherit);
+  font-size: var(--font-size-body, 0.875rem);
+}
+
+/* ── 标题带 ─────────────────────────────────────────────────────────────── */
+.cw__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--an-space-3);
+  height: var(--titlebar-h);
+  padding-inline: var(--an-space-4);
+  border-bottom: var(--border-width) solid var(--border-color);
+  background: var(--card, var(--bg-card));
+}
+.cw__bar-title { font-weight: var(--font-weight-semibold, 600); }
+.cw__bar-note { color: var(--text-muted); margin-inline-start: auto; }
+.cw__bar-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--an-space-8);
+  height: var(--an-space-8);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.cw__bar-close:hover { background: var(--content-bg); color: var(--text); }
+
+/* ── 三栏骨架 ───────────────────────────────────────────────────────────── */
+.cw__body {
+  display: grid;
+  /* --sidebar-width 在 node-alpha-theme 被折叠态覆盖成 52px（会话名竖排的实证）；
+     这一屏左栏要固定列表宽，取未被主题覆盖的 --jian-sidebar-width */
+  grid-template-columns: var(--jian-sidebar-width) minmax(0, 1fr) var(--channel-inspector-width);
+  flex: 1;
+  min-height: 0;
+}
+.cw__rail,
+.cw__params {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--card, var(--bg-card));
+}
+.cw__rail { border-inline-end: var(--border-width) solid var(--border-color); }
+.cw__params { border-inline-start: var(--border-width) solid var(--border-color); }
+.cw__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ── 左栏：会话 + 上下文引用 ─────────────────────────────────────────────── */
+.cw__rail-head,
+.cw__params-head {
+  padding: var(--an-space-3) var(--an-space-4);
+  border-bottom: var(--border-width) solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: var(--font-size-small, 0.75rem);
+}
+.cw__session {
+  padding: var(--an-space-3) var(--an-space-4);
+  border-inline-start: var(--space-4) solid transparent;
+  cursor: pointer;
+}
+.cw__session:hover { background: var(--content-bg); }
+.cw__session.is-on {
+  background: var(--an-primary-bg);
+  border-inline-start-color: var(--accent);
+  color: var(--text);
+}
+.cw__ctx { margin-top: auto; padding: var(--an-space-4); border-top: var(--border-width) solid var(--border-subtle); }
+.cw__ctx-title,
+.cw__group-title {
+  margin: 0 0 var(--an-space-2);
+  font-size: var(--font-size-small, 0.75rem);
+  color: var(--text-muted);
+  font-weight: var(--font-weight-semibold, 600);
+}
+.cw__ctx-item { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--an-space-2) 0; }
+.cw__ctx-src { color: var(--accent); font-size: var(--font-size-small, 0.75rem); }
+.cw__ctx-quote {
+  color: var(--text-dim);
+  padding-inline-start: var(--an-space-2);
+  border-inline-start: var(--space-4) solid var(--border-color);
+}
+
+/* ── 主列：消息流 ───────────────────────────────────────────────────────── */
+.cw__messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--an-space-6) var(--an-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-space-5);
+}
+.cw__msg { display: flex; gap: var(--an-space-3); max-width: var(--chat-column-width); }
+.cw__msg--assistant { align-self: flex-start; }
+.cw__msg--user { align-self: flex-end; flex-direction: row-reverse; }
+.cw__avatar {
+  flex: 0 0 auto;
+  width: var(--an-space-8);
+  height: var(--an-space-8);
+  display: grid;
+  place-items: center;
+  border-radius: var(--an-avatar-radius);
+  background: var(--an-primary-bg);
+  color: var(--accent);
+}
+.cw__bubble {
+  min-width: 0;
+  padding: var(--an-space-3) var(--an-space-4);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--panel-card-bg);
+}
+.cw__meta { display: flex; gap: var(--an-space-2); align-items: baseline; }
+.cw__author { font-weight: var(--font-weight-semibold, 600); }
+.cw__time { color: var(--text-muted); font-size: var(--font-size-small, 0.75rem); }
+.cw__text { margin: var(--an-space-2) 0 0; line-height: var(--line-height-body, 1.6); white-space: pre-wrap; }
+
+/* ── 工具卡（消息内嵌积木）──────────────────────────────────────────────── */
+.cw__tool {
+  display: flex;
+  align-items: center;
+  gap: var(--an-space-2);
+  margin-top: var(--an-space-3);
+  padding: var(--an-space-2) var(--an-space-3);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--content-bg);
+  font-size: var(--font-size-small, 0.75rem);
+}
+.cw__tool-name { color: var(--accent); font-weight: var(--font-weight-semibold, 600); }
+.cw__tool-status { border-radius: var(--an-radius-pill); padding: 0 var(--an-space-2); background: var(--an-primary-bg); }
+.cw__tool-status.is-done { color: var(--accent); }
+.cw__tool-status.is-running { color: var(--text-muted); }
+.cw__tool-detail { color: var(--text-dim); }
+
+/* ── 输入区积木 ─────────────────────────────────────────────────────────── */
+.cw__composer {
+  flex: 0 0 auto;
+  margin: 0 var(--an-space-6) var(--an-space-5);
+  padding: var(--an-space-3);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-chat-surface);
+  background: var(--card, var(--bg-card));
+}
+.cw__composer-text {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.cw__composer-foot { display: flex; align-items: center; justify-content: space-between; padding-top: var(--an-space-2); }
+.cw__hint { color: var(--text-muted); font-size: var(--font-size-small, 0.75rem); }
+.cw__send {
+  padding: var(--an-space-2) var(--an-space-4);
+  border: none;
+  border-radius: var(--radius-input);
+  background: var(--accent);
+  color: var(--bg);
+  cursor: pointer;
+}
+.cw__send:hover { background: var(--accent-hover); }
+
+/* ── 右栏：22 槽位参数面板 ─────────────────────────────────────────────── */
+.cw__count { margin-inline-start: var(--an-space-2); }
+.cw__params-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--an-space-3) var(--an-space-4); }
+.cw__group { padding-block: var(--an-space-3); border-bottom: var(--border-width) solid var(--border-subtle); }
+.cw__row { display: flex; flex-direction: column; gap: var(--space-4); padding-block: var(--an-space-2); }
+.cw__label { display: flex; flex-direction: column; gap: var(--space-2); }
+.cw__slot-id { color: var(--text-muted); font-size: var(--font-size-tiny, 0.6875rem); }
+.cw__control { width: 100%; }
