@@ -524,16 +524,19 @@ function renderSourceControl(params: SourceControlParams): VNodeChild {
         }),
       ]))
     }
-    if (groups.length) {
-      parts.push(h('div', { class: 'an-wb-scroll' }, groups.map((g) => sourceGroup(g, p))))
-    } else {
-      parts.push(h('div', { class: 'an-wb-scroll an-wb-scroll--empty' }, [
-        h('div', { class: 'an-wb-state an-wb-state--empty' }, [
-          h('strong', { class: 'an-wb-state__title' }, str(p.empty?.title) || '没有更改'),
-          h('span', { class: 'an-wb-state__hint' }, str(p.empty?.hint) || '工作区是干净的'),
-        ]),
+    const scrollParts: VNodeChild[] = []
+    if (groups.length) scrollParts.push(...groups.map((g) => sourceGroup(g, p)))
+    else {
+      scrollParts.push(h('div', { class: 'an-wb-state an-wb-state--empty' }, [
+        h('strong', { class: 'an-wb-state__title' }, str(p.empty?.title) || '没有更改'),
+        h('span', { class: 'an-wb-state__hint' }, str(p.empty?.hint) || '工作区是干净的'),
       ]))
     }
+    const reviewNode = reviewSection(p.review)
+    if (reviewNode) scrollParts.push(reviewNode)
+    const graphNode = graphSection(p.graph)
+    if (graphNode) scrollParts.push(graphNode)
+    parts.push(h('div', { class: ['an-wb-scroll', groups.length ? '' : 'an-wb-scroll--empty'] }, scrollParts))
     body = h('div', { class: 'an-wb-source__body' }, parts)
   }
 
@@ -552,8 +555,6 @@ function renderSourceControl(params: SourceControlParams): VNodeChild {
     ]),
     noticeBlock(p.notice),
     body,
-    reviewSection(p.review),
-    graphSection(p.graph),
   ])
 }
 
