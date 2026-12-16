@@ -145,7 +145,7 @@ export function strays(entries: TempEntry[]): TempEntry[] {
 
 function trackedSet(root = REPO): Set<string> {
   try {
-    return new Set(gitRunSafe(['ls-files'], { cwd: root }).split(/\r?\n/).map((s) => s.trim()).filter(Boolean))
+    return new Set(gitRunSafe(['ls-files'], { cwd: root }).split(/\r?\n/).map((s: string) => s.trim()).filter(Boolean))
   } catch (e) {
     // 夹具/独立临时目录不在 git 树里：没有「被跟踪」这回事（sweep 的用例就在这种目录上跑）。
     // 但在 git 树里读不到就必须停手 —— 那种失败下继续删，删的可能是被跟踪文件。

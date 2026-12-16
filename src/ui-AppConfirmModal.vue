@@ -23,7 +23,7 @@ function accept(): void {
 function onKey(ev: KeyboardEvent): void {
   // ⚠ 必须先问开态（2026-11-21 Tab 菜单 E2E 实测根因）：这条监听**永远挂在 window 捕获阶段**，
   // 捕获更早，全应用的 Esc（Tab 菜单 / 右键菜单 / 任何输入框）都被它吞掉。
-  if (!confirmIsOpen.value) return
+  if (!confirmIsOpen()) return
   if (ev.key !== 'Escape') return
   ev.stopPropagation()
   ev.preventDefault()

@@ -1,4 +1,5 @@
-// @ts-nocheck；platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
+// @ts-nocheck
+//；platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 /* execution-status.js — 节点执行状态 / 单步断点 (F2/F3) 运行时状态；纯 JS 模块 (无 TS 类型), 供节点渲染组件在纯 node 单测环境外使用；同时被 ui-store.ts 重新导出, 使 App.vue / CanvasPanel 等仍从 ui-store 取 */
 
 // ─── 节点执行状态 (画布高亮) ─────────────────────────────；running → 执行中; done → 成功; error → 失败 (执行结束后保留 error, 清除 running/done)；2026-10-05 性能收口（用户报「节点多时卡」）：原先 `ref(new Map())` 每次写入都**整表替换；⇒ 所有 N 颗节点卡的渲染都订阅了整个 ref，跑一次工作流 = 每个状态/进度帧 × N 张卡重 diff；改为「**内层 reactive Map + 稳定快照外壳**」：`.value.get(id)` 的读取形状一字不变；（minimax-video-ux 锁的就是这个形状），但 reactive Map 的 get 是**按键粒度**追踪 ——；set 哪颗只有那颗卡重渲染（O(N) → O(1)）。外壳 ref 永不替换（reset 用 inner.clear()）；⚠️ 写侧纪律：**不许再出现 `nodeStatus.value = ...` 这类整表替换** —— 那会把粒度打回全局；迭代消费方（如 App.vue 的 agentOps.values()）读 reactive Map 的迭代也是正常追踪

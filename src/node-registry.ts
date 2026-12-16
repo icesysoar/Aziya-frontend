@@ -1,4 +1,5 @@
-// @ts-nocheck；platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
+// @ts-nocheck
+//；platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 /* node-registry.js — vue-flow 节点定义加载器与组件注册表；从后端 /object_info 获取 ALPHA_NODES, 为每个节点类型创建 Vue 组件, 注册到 vue-flow 画布；节点类型: 通用节点 (6 个): 参数, Python, Switch, ForEach, Merge, Display · 原子节点 (18 个): 数据源, 提交回测, ... (node_defs/*.json) · 共 24 个；ALPHA_NODES 结构 (来自 /object_info)，每个类型名下带：input: { required: {...}, optional: {...} } · output: ["DATA"] · output_name: ["DATA"] · input_order: { required: [...], optional: [...] } ·；name, display_name, category, description, color, api_endpoint, exec_func ·；input_port_types: { dataset_id: "STRING", ... } · output_port_types: { DATA: "DATA" } · port_types: { 完整端口类型表 } */
 
 import { defineComponent, h, ref, reactive, markRaw, computed } from 'vue';

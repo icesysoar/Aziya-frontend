@@ -1,4 +1,5 @@
-// @ts-nocheck；platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）；standalone/components/CanvasPanel.js —— vue-flow 画布面板 (Batch O - O5 + Batch P - P6 + Batch S - S1)；功能: 左侧节点库侧边栏 (按 category 分组, 24 个节点) · 中间 vue-flow 画布 · 右侧 RightSidePanel 属性面板 (P6, 对齐原版 ComfyUI)；· 拖拽节点到画布创建实例 · 节点连线 (带端口类型校验) · 选中节点后 Delete 键删除 · 缩放/平移 (vue-flow 默认)；· S1: 右键菜单 (节点操作 + 画布操作) + 快捷键 (Ctrl+C/V/A) · MiniMap (纯 SVG, 无新依赖, 180x120, 点击定位)
+// @ts-nocheck
+//；platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）；standalone/components/CanvasPanel.js —— vue-flow 画布面板 (Batch O - O5 + Batch P - P6 + Batch S - S1)；功能: 左侧节点库侧边栏 (按 category 分组, 24 个节点) · 中间 vue-flow 画布 · 右侧 RightSidePanel 属性面板 (P6, 对齐原版 ComfyUI)；· 拖拽节点到画布创建实例 · 节点连线 (带端口类型校验) · 选中节点后 Delete 键删除 · 缩放/平移 (vue-flow 默认)；· S1: 右键菜单 (节点操作 + 画布操作) + 快捷键 (Ctrl+C/V/A) · MiniMap (纯 SVG, 无新依赖, 180x120, 点击定位)
 
 // H3: 跨图剪贴板 — module 级, 使不同画布实例 (跨图) 可相互粘贴
 let _globalClipboard = null;

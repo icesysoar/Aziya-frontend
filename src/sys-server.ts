@@ -1,4 +1,5 @@
-// @ts-nocheck；原 .mjs 迁移（纯 JS 零标注渐进类型化起点——类型检查随渐进补标注逐步开启）；OpenAziya 模拟后端（仅用于前端离线验证）；实现：POST /api/sessions/new + WebSocket /ws 事件流 + Desk/Channels/Knowledge/Agents REST 路由；模拟 OpenAziya 后端协议（响应形状与前端约定一致）
+// @ts-nocheck
+//；原 .mjs 迁移（纯 JS 零标注渐进类型化起点——类型检查随渐进补标注逐步开启）；OpenAziya 模拟后端（仅用于前端离线验证）；实现：POST /api/sessions/new + WebSocket /ws 事件流 + Desk/Channels/Knowledge/Agents REST 路由；模拟 OpenAziya 后端协议（响应形状与前端约定一致）
 import { WebSocketServer } from 'ws'
 import { loadComfySettings, persistComfySettings, type ComfySettingsDoc } from '../node-packages/comfy/core/comfy-settings.ts'
 import { originAllowed, tokenFromRequest, tokenMatches } from '../node-packages/net/core/net-request-guard.ts'

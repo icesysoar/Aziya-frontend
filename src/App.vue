@@ -10,6 +10,7 @@
 -->
 <script setup lang="ts">
 import { computed, ref, watch, defineAsyncComponent, onMounted, onUnmounted, nextTick } from 'vue'
+let docChangedTimer: number | null = null
 import { IconClose } from './node-alpha-icons.ts'
 // 文件导入 ref
 const importFileRef = ref<HTMLInputElement | null>(null)

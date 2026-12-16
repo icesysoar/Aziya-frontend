@@ -15,7 +15,7 @@ import path from 'path'
 import fs from 'fs'
 import { ensurePackageDocs, describePackageDocs } from './sys-package-docs.ts'
 import os from 'node:os'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import {
   resolveBackendConfig,
   waitForServer,
@@ -71,7 +71,7 @@ let backendProc: ReturnType<typeof startBackend> | null = null
 /** 当前后端的完整启动配置（后端死亡重拉时复用同一份，见 backendRespawn） */
 let backendLaunchCfg: BackendConfig | null = null
 /** 该进程退出要忽略（开发态热重启故意杀 / 退出清理），防止其 exit 触发重拉 */
-let backendProcToIgnore: NodeJS.ChildProcess | null = null
+let backendProcToIgnore: ChildProcess | null = null
 /** 连续失败的重拉次数（封顶 BACKEND_RESPAWN_MAX 后停手并通知渲染层） */
 let backendRespawnAttempts = 0
 let backendRespawnTimer: NodeJS.Timeout | null = null
@@ -231,7 +231,7 @@ function createWindow() {
 
 /* 设置那一屏的**独立窗口**（第二步）。用户 2026-10-08 连着点了三条，三条只有这一种解：①「还要我点独立窗口才弹」⇒ 必须是**默认路径**（App.vue 的设入口直接开这颗，不留第二颗钮）；② 2026-11-07 卡顿口径改判：**不预热、关掉即销毁**（原做法是"预热 + 关掉只藏不销毁"；实测换来四颗隐藏渲染进程全程全速跑、壳自身多烧约 3 核；设置数据都在盘上，不靠窗口内存）；③「独立、UI 高度统一」⇒ `frame: true` 原生标题栏，加载**同一份包**指到 `#/settings`；由 App.vue 认那个 hash 只摆设置 —— 同一套 token / 组件，不做第二个 html 入口 */
 /* ─── 辅助窗（设置 / 仓库 / 日志 共用一扇）───────────────────────────────；2026-11-08 用户裁定：「设置、仓库管理、日志共用一扇窗，选哪个就切到哪页；它们不会同时出现 —— 打开设置一下就关了」；为什么不再一页一扇：每扇都是**独立渲染进程**，各自跑一遍完整外壳（bundle + App.vue setup；的 3s/1s/5s 轮询 + 一条 WS）。实测单窗会话水合 43.1MB + 1.1s CPU（已由 SESSIONS_HOST 挡掉）；剩下每窗 60~150MB 基础开销与轮询各一套 —— 合并后这三份直接消失；形态：**一扇窗 + 三个页签**，页在渲染层切（不新开窗）；深链：`#/aux/<settings|vaults|logs>`；老 hash 保留给外部直达；浏览器窗**不并**：它带 `<webview>` 与独立 partition，需要自己的生命周期与崩溃隔离 */
-const AUX_TITLES: Record<AuxTab, string> = { settings: '设置', vaults: '仓库', logs: '日志' }
+const AUX_TITLES: Record<string, string> = { settings: '设置', vaults: '仓库', logs: '日志' }
 
 let auxWindow: BrowserWindow | null = null
 let auxReady = false
@@ -296,7 +296,7 @@ function showAuxWindow(tab: AuxTab): void {
 
 // 三个老入口保留成薄壳：IPC 与主窗调用点一行不改，落点统一到上面那扇。
 function showSettingsWindow(): void { showAuxWindow('settings') }
-function showVaultsWindow(): void { showAuxWindow('vaults') }
+function showVaultsWindow(): void { showAuxWindow('vaults' as AuxTab) }
 function showLogsWindow(): void { showAuxWindow('logs') }
 
 /* ：外置节点包的装载协议 `aziya-package://`；为什么要它：渲染层的 CSP 只放 `script-src 'self'`，而包文件在盘上另一处（装机 = `<安装目录>\node-packages`）；用 `http://127.0.0.1:8787` 发就被挡（2026-10-20 端到端量到 138 条 CSP 报错、应用形态退化成文字）；反过来把整个回环段放行 = 本机任何一个进程都能给我们的渲染进程喂脚本 —— 那就是把安全边界拆了；三条边界：① 只映射包根，`..` / 绝对路径 / 别的盘一律 403；② 只 GET、只读；③ 只放 `.mjs` / `.js` / `.json`；三类（包入口该有的形状），其余 415 —— 协议本身不解释代码，但可执行面照这个收窄 */
@@ -388,7 +388,7 @@ async function restartBackendForDev(cfg: BackendConfig, reason: string): Promise
       console.error(`[dev-watch] 新后端 10 秒内没应答 ${cfg.httpBase} ⇒ 界面此刻连不上后端（多半是代码有语法错，看上面那几行后端日志）`)
       return
     }
-    const verdict = backendIdentityVerdict(health, backendProc.pid)
+    const verdict = backendIdentityVerdict(health, backendProc?.pid ?? 0)
     if (!verdict.ok) {
       console.error(`[dev-watch] 新后端身份对不上：${verdict.msg}`)
       return
@@ -413,7 +413,7 @@ function sendBackendState(payload: { state: 'up' | 'down'; reason?: string }): v
 }
 
 /** 后端退出后的判定：故意杀/退出清理直接跳过；端口上已有同应用实例 ⇒ 是「复用现有实例」语义，不算失败 */
-async function handleBackendExit(proc: NodeJS.ChildProcess): Promise<void> {
+async function handleBackendExit(proc: ChildProcess): Promise<void> {
   if (proc === backendProcToIgnore) {
     backendProcToIgnore = null
     return
@@ -648,7 +648,7 @@ async function boot() {
   // ⚠ 身份核对（自 aziya 壳回灌，2026-10-29 那条）：waitForServer 只判「有没有 HTTP 响应」⇒ 端口上；别人的后端也能让它过。/api/health 的响应里带 pid ⇒ 说得清端口上站着的是不是本次拉起的那个；⚠ 本仓不因此中止启动（口径与壳那份不同）：复用同应用已有后端是既定行为，见上面那条端口预检；这一格只把身份读数说出来 —— 真出现「陌生后端」时 server.ts 的 probePort 指纹判据会拒绝复用并报错退出
   if (backendProc) {
     const health = await probeBackendHealth(cfg.httpBase)
-    const verdict = backendIdentityVerdict(health, backendProc.pid)
+    const verdict = backendIdentityVerdict(health, backendProc?.pid ?? 0)
     if (!verdict.ok) {
       console.warn(`[launcher] 后端身份核对：${verdict.msg}（本仓按「复用已有后端」的既定口径继续）`)
     } else {
