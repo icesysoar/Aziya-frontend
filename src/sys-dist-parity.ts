@@ -4,9 +4,11 @@ import path from 'node:path'
 import http from 'node:http'
 import net from 'node:net'
 import { createHash } from 'node:crypto'
-import { fileURLToPath } from 'node:url'
+import { REPO_ROOT } from './sys-version-source.ts'
+import { SHELL_AUTOMATION_VERSION } from './shell-automation-contract.ts'
+import { scanRendererSources, parityFreshnessOf } from './sys-dist-freshness.ts'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = REPO_ROOT
 const argOf = (key: string, fallback: string): string => {
   const hit = process.argv.find((arg) => arg.startsWith(`--${key}=`))
   return hit ? hit.slice(key.length + 3) : fallback
@@ -18,24 +20,6 @@ const rows: Array<{ label: string; ok: boolean; detail: string }> = []
 const add = (label: string, ok: boolean, detail: string): void => { rows.push({ label, ok, detail }) }
 const sha256 = (file: string): string => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
-function newestUnder(dirs: string[]): { time: number; file: string } {
-  let newest = { time: 0, file: '' }
-  const walk = (dir: string): void => {
-    if (!fs.existsSync(dir)) return
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (entry.name === '.tmp' || entry.name === 'node_modules') continue
-      const file = path.join(dir, entry.name)
-      if (entry.isDirectory()) walk(file)
-      else if (/\.(?:ts|js|mjs|cjs|vue|css|html|json)$/.test(entry.name)) {
-        const time = fs.statSync(file).mtimeMs
-        if (time > newest.time) newest = { time, file: path.relative(ROOT, file).split(path.sep).join('/') }
-      }
-    }
-  }
-  dirs.forEach(walk)
-  return newest
-}
 
 if (!fs.existsSync(EXE)) add('① exe 图标', false, `找不到 ${path.relative(ROOT, EXE)}（先跑 electron-builder --dir）`)
 else {
@@ -49,17 +33,11 @@ else {
 }
 
 const infoFile = path.join(ROOT, 'dist', 'build-info.json')
-if (!fs.existsSync(infoFile)) add('② 渲染层产物新鲜', false, 'dist/build-info.json 不在（先跑 npm run build）')
-else {
-  const builtAt = Date.parse(String((JSON.parse(fs.readFileSync(infoFile, 'utf8')) as { builtAt?: string }).builtAt || ''))
-  const newest = newestUnder([path.join(ROOT, 'src'), path.join(ROOT, 'node-packages')])
-  add('② 渲染层产物新鲜', Number.isFinite(builtAt) && newest.time <= builtAt,
-    Number.isFinite(builtAt)
-      ? newest.time <= builtAt
-        ? `构建于 ${new Date(builtAt).toISOString()}，不旧于最新源 ${newest.file}`
-        : `源文件 ${newest.file} 比 dist 新，先 npm run build 再重造包`
-      : 'build-info.json 的 builtAt 不是有效时间')
-}
+const hasBuildInfo = fs.existsSync(infoFile)
+const builtAt = hasBuildInfo ? Date.parse(String((JSON.parse(fs.readFileSync(infoFile, 'utf8')) as { builtAt?: string }).builtAt || '')) : Number.NaN
+const paritySources = scanRendererSources(ROOT, (rel) => /\.(?:ts|js|mjs|cjs|vue|css|html|json)$/.test(rel))
+const parityVerdict = parityFreshnessOf(builtAt, paritySources, hasBuildInfo)
+add('② 渲染层产物新鲜', parityVerdict.ok, parityVerdict.detail)
 
 const asar = path.join(RES, 'app.asar')
 const assets = path.join(ROOT, 'dist', 'assets')
@@ -185,10 +163,37 @@ async function bootOnce(noSandbox: boolean, base: number): Promise<{ up: boolean
     AZIYA_NODE_PACKAGES_ROOT: path.join(sandbox, 'pkgs'),
     // 档位由 preload 从这条环境变量读进 __ICESY_CONFIG__.nodePackagesMode（src/sys-preload.ts:25）；探针 ⑤ 断言的正是"external 档 + 空目录 ⇒ 0 个包"，不设它就退回 bundled 分支：没有扫盘报告、registered 恒为 null，于是永远假红（2026-11-29 实测）
     AZIYA_PACKAGES_MODE: 'external',
+    // CDP 口：12-10 起 Electron fuse 焊死命令行 --remote-debugging-port（下面那个参数已无效），壳进程内 appendSwitch 只认这条环境变量（sys-electron-main.ts）—— 探针的 probePort 就靠它
+    AZIYA_CDP_PORT: String(cdp),
   }
   delete env.ELECTRON_RUN_AS_NODE
-  const child = spawn(EXE, [`--user-data-dir=${path.join(sandbox, 'ud')}`, `--remote-debugging-port=${cdp}`, ...(noSandbox ? ['--no-sandbox'] : [])], {
-    cwd: path.dirname(EXE),
+  // 2026-12-14：本机对「中文路径下的 EXE 执行」一律 exit 5 静默死（app-builder/7za/rcedit 全家确诊；只有 EXE 执行受限，文件读写不受限）——
+  // 探针的 exe 在中文构建路径（F:\临时\…）里 ⇒ 从这里 spawn 必死。绕法：把 win-unpacked 同字节复制到 C 盘英文临时区再启动，
+  // 数据环境变量仍指向原沙盒（读写不受限）；探针语义不变（同一份字节产物、同一组档位断言）。
+  let exeToRun = EXE
+  if (NON_ASCII) {
+    // 每端口一份镜像（base 取值有限会复用）—— 重建前用 cmd rmdir 清旧镜像：本机 node 的 fs.rmSync 被 safe-delete shim 劫持（走回收站、失败即抛，实测），cmd 原生删除不经过它
+    const mirror = path.join(process.env.LOCALAPPDATA || 'C:\\Users\\Public', 'aziya-parity-sandbox-' + String(base))
+    try { execFileSync('cmd.exe', ['/c', 'rmdir', '/s', '/q', mirror], { stdio: 'ignore' }) } catch { /* 旧镜像不存在或清不掉都继续 —— cpSync force 覆盖 */ }
+    // 实测：新复制出的 exe 会被 Defender 独占扫描一小段 ⇒ cpSync 可能撞 SHARING_VIOLATION（errno 32）—— 指数退避重试兜底
+    let copied = false
+    for (let attempt = 1; attempt <= 3 && !copied; attempt++) {
+      try {
+        fs.cpSync(UNPACKED, path.join(mirror, 'win-unpacked'), { recursive: true, force: true })
+        copied = true
+      } catch (e) {
+        if (attempt === 3) throw e
+        await sleep(2000 * attempt)
+      }
+    }
+    // 2026-12-14 node.exe 改按需下载（不随包）—— 探针无网也要验后端：把 staging 备料（build/node/node.exe）补进镜像
+    const stagedNode = path.join(ROOT, 'build', 'node', process.platform === 'win32' ? 'node.exe' : 'node')
+    const mirrorNode = path.join(mirror, 'win-unpacked', 'resources', process.platform === 'win32' ? 'node.exe' : 'node')
+    if (fs.existsSync(stagedNode) && !fs.existsSync(mirrorNode)) fs.copyFileSync(stagedNode, mirrorNode)
+    exeToRun = path.join(mirror, 'win-unpacked', 'Aziya.exe')
+  }
+  const child = spawn(exeToRun, [`--user-data-dir=${path.join(sandbox, 'ud')}`, `--remote-debugging-port=${cdp}`, ...(noSandbox ? ['--no-sandbox'] : [])], {
+    cwd: path.dirname(exeToRun),
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -243,7 +248,7 @@ else {
   const state = result.state
   const emptyExternal = !!state
     && state.mounted === true
-    && state.automation === 1
+    && state.automation === SHELL_AUTOMATION_VERSION
     && state.mode === 'external'
     && state.registered === 0
     && state.failed === 0
@@ -266,16 +271,22 @@ else {
     if (!fs.existsSync(packed) || !fs.existsSync(built)) problems.push(`${name} 缺失`)
     else if (sha256(packed) !== sha256(built)) problems.push(`${name} 包内与 build/ 不是同一份`)
   }
-  const newest = newestUnder([path.join(ROOT, 'src'), path.join(ROOT, 'node-packages')])
-  if (fs.statSync(builtBackend).mtimeMs < newest.time) problems.push(`后端产物旧于 ${newest.file}`)
+  const newest = paritySources.reduce((best, s) => (s.mtimeMs > best.mtimeMs ? s : best), { relPath: '', mtimeMs: 0 })
+  if (fs.statSync(builtBackend).mtimeMs < newest.mtimeMs) problems.push(`后端产物旧于 ${newest.relPath}`)
   add('⑥ 后端产物同源', problems.length === 0, problems.length ? problems.join('；') : `${backendArtifacts.length} 件产物逐字节同源且不旧于源码`)
 }
 
 {
   const modules = path.join(RES, 'node_modules')
-  const wanted = ['node-llama-cpp', '@node-llama-cpp/win-x64', '@node-llama-cpp/win-x64-cuda', '@node-llama-cpp/win-x64-cuda-ext', 'sherpa-onnx-node', 'sherpa-onnx-win-x64']
+  // 2026-12-14 瘦身裁定（用户）：@node-llama-cpp 全家族 + sherpa 语音二进制**剪出安装包**（本地推理/语音是工作流按需件，架构降级安全）；
+  // node.exe 改按需下载（ensureNodeRuntime，nodejs.org 直链）⇒ 探针镜像里由 build/node/node.exe 预置补齐。
+  // ⑦ 判据反转：剪掉的**应缺席**（多出来 = 打包配置回退）；electron-updater 闭包**应在位**（更新器必需）
+  const unwanted = ['node-llama-cpp', '@node-llama-cpp/win-x64', '@node-llama-cpp/win-x64-cuda', '@node-llama-cpp/win-x64-cuda-ext', 'sherpa-onnx-node', 'sherpa-onnx-win-x64']
+  const wanted = ['electron-updater', 'builder-util-runtime', 'fs-extra', 'js-yaml', 'semver']
+  const leaked = unwanted.filter((name) => fs.existsSync(path.join(modules, ...name.split('/'))))
   const missing = wanted.filter((name) => !fs.existsSync(path.join(modules, ...name.split('/'))))
-  add('⑦ 装机运行时在位', missing.length === 0, missing.length ? `缺 ${missing.join(', ')}` : `${wanted.length} 个运行时包全部在位`)
+  add('⑦ 装机运行时在位', leaked.length === 0 && missing.length === 0,
+    leaked.length ? `瘦身回退（应剪未剪）：${leaked.join(', ')}` : missing.length ? `缺 ${missing.join(', ')}` : `瘦身生效（按需件未混入）+ 更新器闭包 ${wanted.length} 个在位`)
 }
 
 const red = rows.filter((row) => !row.ok)

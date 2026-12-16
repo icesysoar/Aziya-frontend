@@ -1023,7 +1023,9 @@
    尺寸一律走件自己的旋钮 `--an-widget-h`：宿主只把值递进去，不跟它抢。
    （原来那条 `padding-right: 2.4em` 是给 UA 箭头腾位的，共用件的箭头在 `__trigger` 里，不需要。） */
 .azb__select.an-select {
-  --an-widget-h: var(--azb-ctl-h-lg);
+  /* 2026-12-16：此前引用包私有 --azb-ctl-h-lg=26px ⇒ 壳反向依赖包、包迁移即悬空。
+     改取壳标准 --an-widget-h-md（同值 26px，视觉零变化），出处收归壳真相源。 */
+  --an-widget-h: var(--an-widget-h-md);
   flex: 0 1 auto;
   min-width: 0;
   max-width: 140px;

@@ -50,3 +50,18 @@ export interface MarketAdapter {
   blocker(env: NodeJS.ProcessEnv): string | null
   fetchKline(req: KlineRequest, env: NodeJS.ProcessEnv): Promise<AdapterKline>
 }
+
+/* --- 兼容门面：历史 import 从本文件取这些协议类型，真实定义在下列来源；type-only 转发，零运行时依赖 --- */
+export type {
+  ConnectionConfig,
+  Agent,
+  AgentTakeoverView,
+  Channel,
+  ChannelMessage,
+  ChannelSettings,
+  ServerEvent,
+  KbAgent,
+  KbFile,
+  KbSearchHit,
+  KbScopeKind,
+} from '../node-packages/net/core/net-ws-protocol.ts'

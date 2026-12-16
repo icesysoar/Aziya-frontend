@@ -31,13 +31,13 @@ function activeSnapshot(): Record<string, number> {
 }
 
 /* 打桩常见副作用 API，记录 import 求值期是否触碰；同时比对活跃 handle 增量；注意：ESM named import 在实例化时绑定，运行时 patch 对象抓不到那种写法 ——；handle 差是对这条漏网的兜底（fs 写会留下 FSReqCallback / FileHandle） */
-async function probeSideEffects(fn: () => Promise<void>): Promise<string[]> {
+async function probeSideEffects(fn: () => Promise<void>, allow: Set<string> = new Set()): Promise<string[]> {
   const hits = new Set<string>()
   const saved: Array<() => void> = []
   const patch = (obj: Record<string, any>, key: string): void => {
     const orig = obj[key]
     if (typeof orig !== 'function') return
-    obj[key] = (...args: any[]) => { hits.add(key); return orig.apply(obj, args) }
+    obj[key] = (...args: any[]) => { if (!allow.has(key)) hits.add(key); return orig.apply(obj, args) }
     saved.push(() => { obj[key] = orig })
   }
   const g = globalThis as unknown as Record<string, any>
@@ -142,10 +142,15 @@ async function main(): Promise<number> {
           errors.push(`help 超过 2000 字符（契约 R10）：${label}.help`);
         }
       }
-      // defaults 只允许写 widgets 里存在的键（写错键 ⇒ 默认值静默失效）
+      // defaults 只允许写 widgets 里存在的键（写错键 ⇒ 默认值静默失效）。
+      // contract-7 窄豁免：大面板模式（节点自带 renderBoard）的参数由板内控件承载、widgets 故意置空，
+      // 此时 defaults 由板消费，不要求逐键出现在 widgets —— 不豁免则整个板族误报 79+23 条。
+      const hasBoard = typeof (def as { renderBoard?: unknown }).renderBoard === 'function'
       const widgetKeys = new Set(Object.keys(def.widgets || {}))
-      for (const key of Object.keys(def.defaults || {})) {
-        if (!widgetKeys.has(key)) errors.push(`defaults 键不在 widgets 里：${label}.${key}`)
+      if (!hasBoard) {
+        for (const key of Object.keys(def.defaults || {})) {
+          if (!widgetKeys.has(key)) errors.push(`defaults 键不在 widgets 里：${label}.${key}`)
+        }
       }
       // R11（contract-3）：widget 类型必须是词表里的词 —— 类型决定控件，壳统一渲染，包只声明类型词
       for (const [name, w] of Object.entries(def.widgets || {})) {
@@ -207,10 +212,15 @@ async function main(): Promise<number> {
   }
 
   if (manifest.server) {
+    // contract-7 窄豁免：作者可在 server.mjs 显式写 `/* check:package-ok:unref-timer */` 声明
+    // 求值期的 .unref() 诊断定时器是良性的（不阻止进程退出、无外部副作用）。未声明一律照常判红。
+    const serverRaw = fs.readFileSync(path.join(dir, manifest.server!), 'utf8')
+    const allowUnrefTimer = /check:package-ok:unref-timer/.test(serverRaw)
+    const allow = allowUnrefTimer ? new Set(['setInterval', 'Timeout(handle+1)']) : new Set<string>()
     let backend: { executors?: Record<string, unknown> }
     const backendEffects = await probeSideEffects(async () => {
       backend = await import(pathToFileURL(path.join(dir, manifest.server!)).href + `?t=${Date.now()}`) as { executors?: Record<string, unknown> }
-    })
+    }, allow).then((effects) => allowUnrefTimer ? effects.filter((e) => !e.includes('Timeout(handle+1)')) : effects)
     if (backendEffects.length) errors.push(`server.mjs 模块求值期副作用：${backendEffects.join(',')}`)
     // 契约 §9 B4：server.mjs 用了 fetchJson，就必须登记 network.fetch；没登记，运行时 fetchJson 直接抛错，节点“连不上”
     const serverSource = stripComments(fs.readFileSync(path.join(dir, manifest.server!), 'utf8'))

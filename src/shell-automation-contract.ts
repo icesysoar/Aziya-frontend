@@ -318,6 +318,21 @@ export const SHELL_AUTOMATION_TOOLS = [
     description: 'Run the shell self-review: contract version consistency, command-count sync, rule-copy freshness, package states, and shell-boundary spot checks; Agent must call this after changing shell or package code and must not ship on FAIL.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
+  {
+    name: 'shell_logs_recent',
+    description: 'Read recent event-log entries (ts/level/type/nodeId/page/message): node run errors and package blocks land here automatically with no toggle to flip; args: limit (default 50, max 200), level filter (error/warn/info).',
+    inputSchema: { type: 'object', properties: { limit: { type: 'number' }, level: { type: 'string' } }, additionalProperties: false },
+  },
+  {
+    name: 'shell_ui_screenshot',
+    description: 'Capture the main window as a PNG data URL (see what the user sees; verify layout/visual bugs without asking the user for screenshots). Returns { ok, w, h, dataUrl }.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'shell_node_inspect',
+    description: 'Inspect one node for debugging: existence, widget values, run status, last error text, last outputs — the same error the property panel shows, readable by agents; args: nodeId (required).',
+    inputSchema: { type: 'object', properties: { nodeId: { type: 'string' } }, required: ['nodeId'], additionalProperties: false },
+  },
 ] as const
 
 export type ShellAutomationCommand = (typeof SHELL_AUTOMATION_TOOLS)[number]['name']

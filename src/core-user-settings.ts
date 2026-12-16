@@ -27,6 +27,8 @@ export const USER_SYNC_KEYS = [
   'openaziya.router',
   // 工作步骤展示（四档 + 折叠时机 + 折叠后留哪些回复）—— 真相源在 chat-dialog/transcript-view.ts
   'openaziya.chat.transcriptView',
+  // 应用态面板 tab 条的摆放（byPanel: panelId -> top/bottom/left/right/hidden）
+  'openaziya.appStatusStrip',
   ] as const
 
 export type UserSyncKey = (typeof USER_SYNC_KEYS)[number]

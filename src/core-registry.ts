@@ -18,6 +18,7 @@ import { AnColor } from './node-color-picker.ts'
 import { AnFile } from './core-file-picker.ts'
 import { AnSearch } from '../node-packages/tool/core/tool-searchbar.ts'
 import { VaultSelect } from '../node-packages/kb/core/kb-vault-select.ts'
+import { AnStructList } from './node-struct-list.ts'
 export interface UiTypeSpec {
   id: UiType
   /** 给人读的型名（报错与文档用，不参与匹配） */
@@ -66,6 +67,27 @@ export const UI_TYPES: Record<UiType, UiTypeSpec> = {
     canvasWidget: ['combo'],
     lock: 'select-menu-comfy-form',
     note: '值必须来自名单。要"能自由输入"用 model-select；名单 >4 才给搜索行（照参照物 contextMenuFilter.ts:22）。',
+  },
+  'multi-select': {
+    id: 'multi-select',
+    label: '多选集合（N 选多）',
+    // 唯一实现就是 AnSelect 的多选档 —— 同一份弹层/搜索/皮肤，不另起炉灶
+    component: AnSelect,
+    props: ['modelValue', 'options', 'disabled', 'placeholder', 'searchPlaceholder', 'multiple'],
+    skin: ['.an-select', '.alpha-select-pop'],
+    canvasWidget: ['multiselect', 'tags'],
+    lock: 'select-menu-comfy-form',
+    note: '值是数组；工具白名单/技能引用/项目作用域这类集合槽位用它。与 select 共用实现，差别只在 multiple 恒真、值恒为数组。',
+  },
+  'struct-list': {
+    id: 'struct-list',
+    label: '结构化列表（每行多字段）',
+    component: AnStructList,
+    props: ['modelValue', 'fields', 'disabled'],
+    skin: ['.an-struct-list'],
+    canvasWidget: [],
+    lock: 'agent-control-types',
+    note: '数组里每格是一条记录（MCP 连接器/模型通道）；字段由 fields 声明，单格控件仍从注册表取，颜色尺寸全取壳 token。',
   },
   'model-select': {
     id: 'model-select',
@@ -180,6 +202,10 @@ export interface WidgetControlPlan {
   /** 临时控件显式契约属性；官方型继续使用下方具名字段 */
   props?: Record<string, unknown>
   options?: unknown[]
+  /** multi-select：恒真（多选是这一型的语义，不是调用方的一个开关） */
+  multiple?: boolean
+  /** struct-list：列结构 [{key,label,kind,options?}]，单格控件据此从注册表取 */
+  fields?: unknown[]
   /** model-select：拉哪一档候选（model / provider / llm-model …） */
   mode?: string
   /** text：可自由输入时的候选提示 */
@@ -268,6 +294,11 @@ export function planForKind(kind: string, meta: Record<string, any> = {}): Widge
   }
   if (type === 'textarea' && meta.rows !== undefined) plan.rows = Number(meta.rows) || 3
   if (type === 'select' && Array.isArray(meta.options)) plan.options = [...meta.options]
+  // 多选集合：候选必须给（不给就退化成空名单的勾选框，等于没配）；multiple 恒真由本型自身决定，不看包侧
+  if (type === 'multi-select' && Array.isArray(meta.options)) plan.options = [...meta.options]
+  if (type === 'multi-select') plan.multiple = true
+  // 结构化列表：fields 是列结构契约，原样透传（宿主声明每列 key/label/kind）
+  if (type === 'struct-list' && Array.isArray(meta.fields)) plan.fields = [...meta.fields]
   // 能力包 panel.fields 的 providers 那一档与画布 widget 同一判据：下拉候选来自 provider 清单
   if (plan.type === 'select' && meta.data_source === 'providers') plan.type = 'model-select'
   // 同一档的另一种来源（写的是字符串 widget 而不是候选数组时，也得落到仓库选择器上）
@@ -316,6 +347,18 @@ export function controlProps(plan: WidgetControlPlan, ctx: ControlContext): Reco
   if (plan.type === 'select') {
     base.options = plan.options || []
     base.placeholder = ctx.placeholder || ((plan.options && plan.options.length) ? '请选择' : '(空选项)')
+  }
+  if (plan.type === 'multi-select') {
+    base.options = plan.options || []
+    base.placeholder = ctx.placeholder || ((plan.options && plan.options.length) ? '请选择' : '(空选项)')
+    base.multiple = true
+    // 值是「一袋」：脏数据（''/字符串/null）归一成数组，绝不把裸串塞给多选件
+    const v = ctx.value
+    base.modelValue = Array.isArray(v) ? v : (v === undefined || v === null || v === '' ? [] : [v])
+  }
+  if (plan.type === 'struct-list') {
+    base.fields = plan.fields || []
+    base.modelValue = Array.isArray(ctx.value) ? ctx.value : []
   }
   if (plan.type === 'model-select') {
     base.mode = plan.mode || 'model'

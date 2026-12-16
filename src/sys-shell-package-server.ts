@@ -46,7 +46,7 @@ export async function loadShellPackageServers(root: string = process.env.AZIYA_N
   const executors: Record<string, ShellExecutor> = {}
   const executorRoots: Record<string, string> = {}
   const invokers: Record<string, { invoke: ShellInvoker; root: string }> = {}
-  if (!root || !fs.existsSync(root)) return { executors, executorRoots, report }
+  if (!root || !fs.existsSync(root)) return { executors, executorRoots, invokers, report }
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
     if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_')) continue
     const dir = path.join(root, entry.name)

@@ -64,6 +64,8 @@ files:
   - '!dist-electron/builder-*.yml'
   - '!**/*.map'
   - '!node_modules/**'
+  - '!dist/pet.html'
+  - '!dist/assets/pet-*'
   # 前端运行时真正用到的 node_modules 由 bundle 化处理（dist/ 与 out/ 都是成品），
   # 唯独 ws 留在后端 bundle 内部（T-558 已把打进去了），所以这里不需要带 node_modules。
 
@@ -85,16 +87,9 @@ extraResources:
     to: voice-tts-worker.js
   - from: build/llama-inproc-worker.js
     to: llama-inproc-worker.js
-  - from: node_modules
-    to: node_modules
-    filter:
-      - 'sherpa-onnx-node/**'
-      - 'sherpa-onnx-*/**'
   # 内置大模型引擎的运行时闭包（2026-11-11 用户裁定 GPU 全带）：node-llama-cpp + 依赖闭包 +
   # CPU/CUDA 动态/CUDA 静态兜底三档平台包，编译源码料（llama/ ≈250M）已由备料脚本剔除。
   # 备料 = `node src/scripts/stage-llm-runtime.ts --write`。缺这一格 ⇒ 装机态本地推理必挂。
-  - from: build/llm-runtime/node_modules
-    to: node_modules
   # 装机态更新器（external 软依赖，不进 asar）：落到 resources/node_modules/，
   # 与主进程 import('electron-updater') 的解析路径一致。files 白名单会被 builder 的
   # 自动 !**/node_modules/** 吃掉，故走 extraResources（与 sherpa/llm 同路）。
@@ -142,8 +137,11 @@ extraResources:
     to: node-packages/AGENTS.md
   - from: node-packages/aziya-agent-launch.ps1
     to: node-packages/aziya-agent-launch.ps1
+  - from: node-packages/aziya-agent-launch.cmd
+    to: node-packages/aziya-agent-launch.cmd
   - from: node-packages/aziya.package.schema.json
     to: node-packages/aziya.package.schema.json
+  # 合规骨架：启动播种的源头必须有它，装机 _template 副本才补得出来（自审「契约副本=主契约」探测这一格）
   - from: node-packages/_template
     to: node-packages/_template
 
@@ -162,6 +160,8 @@ extraFiles:
     to: node-packages/AGENTS.md
   - from: node-packages/aziya-agent-launch.ps1
     to: node-packages/aziya-agent-launch.ps1
+  - from: node-packages/aziya-agent-launch.cmd
+    to: node-packages/aziya-agent-launch.cmd
   - from: node-packages/aziya.package.schema.json
     to: node-packages/aziya.package.schema.json
   - from: node-packages/_template

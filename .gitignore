@@ -1,5 +1,7 @@
 # 临时文件区
 .tmp/
+# 验证证据与回退副本：本地留存供复验/回退，不随公开仓库发布
+.scratch/
 
 # 依赖与生成物
 node_modules/
@@ -56,3 +58,10 @@ Thumbs.db
 .DS_Store
 *.dll
 *.exe
+
+# IDE 私有目录（Trae 等）—— 严格筛选，不入仓
+.trae/
+.cursor/
+
+# 本地会话状态工件
+.soara-rigor-state.md

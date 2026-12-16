@@ -50,6 +50,10 @@ const props = withDefaults(
     /** 应用态：dock 左/右栏位已收起 → 按钮箭头反向 + 高亮，图标随状态更新 */
     leftCollapsed?: boolean
     rightCollapsed?: boolean
+    /** 升级态（用户 2026-12-16 定的 WorkBuddy 式交互）：none=常态 available=有新版 downloading=下载中 ready=下载完待安装 */
+    updateState?: 'none' | 'available' | 'downloading' | 'ready'
+    /** 下载进度 0-100（驱动箭头外圈转圈，转满 = 下载完成） */
+    updateProgress?: number
   }>(),
   {
     title: 'OpenAziya',
@@ -64,6 +68,8 @@ const props = withDefaults(
     showPanels: true,
     leftCollapsed: false,
     rightCollapsed: false,
+    updateState: 'none',
+    updateProgress: 0,
   },
 )
 
@@ -95,6 +101,8 @@ const emit = defineEmits<{
   (e: 'new-workflow', kind?: string): void
   (e: 'toggle-left-panel'): void
   (e: 'toggle-right-panel'): void
+  /** 升级态下点 logo：交给父组件弹确认 / 走升级流程 */
+  (e: 'update-click'): void
 }>()
 
 const isApp = computed(() => props.mode === 'app')
@@ -653,6 +661,21 @@ function toggleEdit() {
 function toggleLeft() { emit('toggle-left-panel') }
 function toggleRight() { emit('toggle-right-panel') }
 
+// ─── 升级态（WorkBuddy 式）─────────────────────────────────────────
+// logo 在升级态让位给向上箭头 + 外圈进度环：点一下走父组件的四步升级流程，
+// 不再收起侧栏。环用 stroke-dashoffset 走 0→满，转满一圈 = 下载完成。
+const UPDATE_RING_R = 11
+const UPDATE_RING_C = 2 * Math.PI * UPDATE_RING_R
+const isUpdate = computed(() => props.updateState !== 'none')
+const ringOffset = computed(() => {
+  const pct = Math.max(0, Math.min(100, Number(props.updateProgress) || 0))
+  return UPDATE_RING_C * (1 - pct / 100)
+})
+function onBrandClick() {
+  if (isUpdate.value) { emit('update-click'); return }
+  if (props.showPanels) toggleLeft()
+}
+
 // Ctrl+1=编排, Ctrl+2=应用
 function onKey(e: KeyboardEvent) {
   if (!e.ctrlKey && !e.metaKey) return
@@ -674,13 +697,24 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
            位置：用户 2026-10-18 定的最左位不变，右邻让出的 8px 间隙还给日志胶囊。 -->
       <button
         class="ws-brand-toggle"
-        :class="{ 'is-plain': !showPanels }"
+        :class="{ 'is-plain': !showPanels, 'is-update': isUpdate, 'is-downloading': updateState === 'downloading', 'is-ready': updateState === 'ready' }"
         type="button"
-        :title="showPanels ? (leftCollapsed ? '展开左侧栏' : '收起左侧栏') : title"
-        :aria-label="showPanels ? (leftCollapsed ? '展开左侧栏' : '收起左侧栏') : title"
-        @click="showPanels && toggleLeft()"
+        :title="isUpdate ? (updateState === 'ready' ? '升级包已下载完成，点此完成升级' : updateState === 'downloading' ? '正在下载升级包…' : '发现新版本，点此升级') : (showPanels ? (leftCollapsed ? '展开左侧栏' : '收起左侧栏') : title)"
+        :aria-label="isUpdate ? '升级应用' : (showPanels ? (leftCollapsed ? '展开左侧栏' : '收起左侧栏') : title)"
+        @click="onBrandClick"
       >
-        <span class="ws-brand-toggle__logo" aria-hidden="true">
+        <!-- 升级态：向上箭头 + 外圈进度环（下载中按百分比转，下载完转满） -->
+        <span v-if="isUpdate" class="ws-brand-toggle__update" aria-hidden="true">
+          <svg viewBox="0 0 28 28">
+            <circle class="ws-brand-toggle__update-track" cx="14" cy="14" :r="UPDATE_RING_R" />
+            <circle
+              class="ws-brand-toggle__update-ring" cx="14" cy="14" :r="UPDATE_RING_R"
+              :stroke-dasharray="UPDATE_RING_C" :stroke-dashoffset="ringOffset"
+            />
+            <path class="ws-brand-toggle__update-arrow" d="M14 18.5V9.5M14 9.5l-3.6 3.6M14 9.5l3.6 3.6" />
+          </svg>
+        </span>
+        <span v-else class="ws-brand-toggle__logo" aria-hidden="true">
           <svg viewBox="0 0 520 520" aria-hidden="true">
             <defs>
               <clipPath id="oa-topbar-logo-clip">
@@ -693,7 +727,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
             </g>
           </svg>
         </span>
-        <span v-if="showPanels" class="ws-brand-toggle__panel" aria-hidden="true">
+        <span v-if="showPanels && !isUpdate" class="ws-brand-toggle__panel" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
             <rect x="3" y="3" width="18" height="18" />
             <line x1="9" y1="3" x2="9" y2="21" />
@@ -1029,6 +1063,56 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
 .ws-brand-toggle.is-plain:focus-visible { background: transparent; }
 .ws-brand-toggle.is-plain:hover .ws-brand-toggle__logo,
 .ws-brand-toggle.is-plain:focus-visible .ws-brand-toggle__logo { opacity: 1; transform: none; }
+
+/* 升级态：向上箭头 + 外圈进度环（WorkBuddy 式，用户 2026-12-16）。
+   固定品牌青不走主题 token —— 与启动画面/任务栏同一枚 logo 色，升级是品牌动作。 */
+.ws-brand-toggle__update {
+  display: flex;
+  width: 26px;
+  height: 26px;
+  color: #249c92;
+}
+.ws-brand-toggle__update svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ws-brand-toggle__update-track {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  opacity: 0.18;
+}
+.ws-brand-toggle__update-ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 14px 14px;
+  transition: stroke-dashoffset 0.25s linear;
+}
+.ws-brand-toggle__update-arrow {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* 下载中整圈缓慢自转，给出「在动」的信号；转满后停住，等第二次确认 */
+.ws-brand-toggle.is-downloading .ws-brand-toggle__update-arrow {
+  animation: oa-up-arrow-pulse 1.4s ease-in-out infinite;
+}
+@keyframes oa-up-arrow-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+/* 升级态 hover 不再淡出成侧栏图标：整枚保持可见 */
+.ws-brand-toggle.is-update:hover .ws-brand-toggle__update,
+.ws-brand-toggle.is-update:focus-visible .ws-brand-toggle__update {
+  transform: scale(1.06);
+}
 
 .ws-topbar__center {
   flex: 1;

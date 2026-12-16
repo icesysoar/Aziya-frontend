@@ -20,8 +20,8 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-const root = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..')
+import { REPO_ROOT } from './sys-version-source.ts'
+const root = REPO_ROOT
 const ENTRY = 'node-llama-cpp'
 /** 随包带的平台包：CPU 档 + CUDA 动态档（要机器自备 cublas/cudart）+ CUDA 静态兜底档（自带，370M）。 */
 const PLATFORM_KEEP = new Set([

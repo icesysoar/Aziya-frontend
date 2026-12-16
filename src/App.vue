@@ -10,7 +10,9 @@
 -->
 <script setup lang="ts">
 import { computed, ref, watch, defineAsyncComponent, onMounted, onUnmounted, nextTick } from 'vue'
+let docChangedTimer: number | null = null
 import { IconClose } from './node-alpha-icons.ts'
+import { askConfirm } from './core-app-confirm.ts'
 // 文件导入 ref
 const importFileRef = ref<HTMLInputElement | null>(null)
 import { useUiStore } from './ui-store.ts'
@@ -48,7 +50,7 @@ import {
 import type { LlmErrorKind } from '../node-packages/llm/core/llm-error-data.ts'
 import { kindOfError } from '../node-packages/llm/core/llm-error-data.ts'
 // 结构化执行日志 / 耗时收集
-import { addExecutionLog, addNodeTiming, clearExecutionLogs, setNodeProgress, clearNodeProgress, noteNodeOutcome, setRunScope, setNodeRuntime } from './core-execution-status.ts'
+import { addExecutionLog, addNodeTiming, applyNodeRuntime, clearExecutionLogs, setNodeProgress, clearNodeProgress, noteNodeOutcome, setRunScope } from './core-execution-status.ts'
 // 「跑了但没算」那一句的落点与措辞（单点在 replica-fragment，两处运行口共用）
 import { announceFragments, nodeOutcomeStatus } from './core-replica-fragment.ts'
 // 仅借用 page-renderer 的纯函数 —— collectBoardMessages (子图执行结果 →
@@ -109,6 +111,9 @@ import { LOGS_HASH, LOGS_TITLE } from './ui-logs-popout.ts'
  * 主进程拼 URL 与这里判「我该画哪一页」读同一张表（第二份字符串清单早晚先漂）。
  */
 import { POPOUT_HASHES, AUX_TABS, type AuxTab, isLightBootEntry } from './sys-boot-entry.ts'
+// 聊天页样板：四块官方积木 + 22 槽位，只画这一屏，不挂主窗的画布/定时器
+import ChatWorkbench from './ui-ChatWorkbench.vue'
+import { CHAT_WORKBENCH_HASH, CHAT_WORKBENCH_TITLE } from './chat-workbench-shared.ts'
 const POPOUT_AUX_HASH = POPOUT_HASHES.aux
 // 日志面板：那一扇独立窗画的就是它（与画布上那块日志节点同一个本体，不另画一份）
 import LogPanel from './ui-LogPanel.vue'
@@ -225,6 +230,9 @@ if (isLogsPopout) document.title = `${LOGS_TITLE} - ${baseDocTitle}`
  * 主窗再点另一项 ⇒ 主进程发 `aux:switch-tab`，这里只换页签（不新开窗、不重载）。
  */
 const isAuxPopout = new RegExp(`^#\\/${POPOUT_AUX_HASH}(\\/|$)`).test(window.location.hash)
+/** 聊天页样板（用户 2026-12-16 点名「接着做聊天页面长什么样」）：独立 hash 直达，轻启动 */
+const isChatWorkbench = new RegExp(`^#\\/${CHAT_WORKBENCH_HASH}(\\/|$)`).test(window.location.hash)
+if (isChatWorkbench) document.title = `${CHAT_WORKBENCH_TITLE} - ${baseDocTitle}`
 const AUX_TAB_LABEL: Record<AuxTab, string> = { settings: '设置', logs: '日志' }
 function auxTabOfHash(): AuxTab {
   const m = window.location.hash.match(new RegExp(`^#\\/${POPOUT_AUX_HASH}\\/([a-z-]+)`))
@@ -453,11 +461,23 @@ type UpdBannerInfo = {
 }
 const updBanner = ref<UpdBannerInfo | null>(null)
 const updBusy = ref(false)
+const updReady = ref(false)          // 下载完成，等第二次确认再安装
+const updInstalling = ref(false)
+const updProgress = ref<{ percent: number; mbps: number } | null>(null)
 const updErr = ref('')
-let updDismissed = false
 let updTimer: ReturnType<typeof setTimeout> | null = null
+
+// logo 按钮的升级态：有新版→箭头；下载中→外圈按百分比转；下载完→转满等确认。
+// 装好了或出了错就退回常态（错误走确认框告诉用户，不在 logo 上挂永久红点）。
+const updLogoState = computed<'none' | 'available' | 'downloading' | 'ready'>(() => {
+  if (updInstalling.value) return 'none'
+  if (updErr.value) return 'none'
+  if (updReady.value) return 'ready'
+  if (updBusy.value) return 'downloading'
+  if (updBanner.value) return 'available'
+  return 'none'
+})
 async function updStartupCheck() {
-  if (updDismissed) return
   const w = window as unknown as { electron?: { updaterStartupNotice?: () => Promise<{ show: boolean } & UpdBannerInfo> } }
   try {
     const n = await w.electron?.updaterStartupNotice?.()
@@ -469,23 +489,56 @@ async function updStartupCheck() {
     }
   } catch { /* 没查到 ≠ 有更新：不出声，也不假装成功 */ }
 }
-async function updApply() {
-  const w = window as unknown as { electron?: { updaterUpdate?: () => Promise<any>; updaterRelaunch?: () => Promise<any> } }
+
+// WorkBuddy 式四步（用户 2026-12-16）：
+// ① 有更新 → logo 变箭头（updLogoState）  ② 点箭头 → 问「是否升级」
+// ③ 确定 → 下载，外圈进度环转              ④ 下载完 → 问「是否安装」，确定则重启装好
+async function onUpdateClick() {
+  if (updBusy.value || updInstalling.value) return
+  if (updReady.value) {
+    const yes = await askConfirm({
+      title: '下载完成',
+      body: '升级包已下载完成。现在安装并重启应用？',
+      cta: '安装并重启',
+    })
+    if (!yes) return
+    const w = window as unknown as { electron?: { updaterRelaunch?: () => Promise<any> } }
+    if (!w.electron?.updaterRelaunch) return
+    updInstalling.value = true
+    try { await w.electron.updaterRelaunch() }
+    catch (e) { updInstalling.value = false; updErr.value = String((e as Error)?.message || e) }
+    return
+  }
+  const info = updBanner.value
+  if (!info) return
+  const ver = info.remoteVersion ? ` v${info.remoteVersion}` : ''
+  const yes = await askConfirm({
+    title: '发现新版本',
+    body: `发现新版本${ver}（当前${info.currentVersion ? ` v${info.currentVersion}` : '版本'}）。现在开始下载升级包？`,
+    cta: '开始升级',
+  })
+  if (!yes) return
+  await updDownload()
+}
+async function updDownload() {
+  const w = window as unknown as { electron?: { updaterUpdate?: () => Promise<any>; updaterOnProgress?: (cb: (p: { percent: number; mbps: number }) => void) => (() => void) | void } }
   if (!w.electron?.updaterUpdate) return
   updBusy.value = true
+  updProgress.value = null
   updErr.value = ''
+  // 下载进度驱动 logo 外圈进度环（慢网络下也要看得到在动）
+  const stopProgress = w.electron.updaterOnProgress?.((p) => { updProgress.value = p })
   try {
     const r = await w.electron.updaterUpdate()
-    if (r?.ok && r?.updated) await w.electron.updaterRelaunch?.()
-    else updErr.value = String(r?.error || '快进未生效（本地与主线可能已分叉）')
+    if (r?.ok && r?.updated) updReady.value = true
+    else updErr.value = String(r?.error || '下载未完成（本地与主线可能已分叉）')
   } catch (e) {
     updErr.value = String((e as Error)?.message || e)
+  } finally {
+    if (typeof stopProgress === 'function') stopProgress()
+    updBusy.value = false
+    updProgress.value = null
   }
-  updBusy.value = false
-}
-function updDismiss() {
-  updDismissed = true
-  updBanner.value = null
 }
 onMounted(() => {
   window.addEventListener('alpha-open-settings', onOpenSettingsEvent)
@@ -692,8 +745,11 @@ function runMainShellSideEffects(): void {
   if (distStale?.distStale) {
     toast.showToast('warning', '界面可能是旧版：构建产物落后于源码 —— 请运行 npm run build 后重启应用', 12000)
   }
-  // 开机自动追主线：晚 6 秒后台查一次（不抢启动），判据在主进程 decideStartupNotice，这里只画横幅
+  // 开机自动查更新：晚 6 秒后台查一次（不抢启动），判据在主进程 decideStartupNotice，有新版就把 logo 变成箭头；
+  // 之后每 6 小时再查一次 —— 长开壳的用户靠开机那一次追不上白天发的新版。
+  // 升级提示不再有「暂不」横幅：箭头一直在，用户想升就点、不想点不影响使用。
   updTimer = setTimeout(() => { void updStartupCheck() }, 6000)
+  updTimer = setInterval(() => { void updStartupCheck() }, 6 * 60 * 60 * 1000)
 }
 onMounted(() => {
   // 副窗只渲染自己 —— 主窗专属的那一整套（工作流图 / 三条定时器 / WebSocket / 运行时注入）不装。
@@ -742,17 +798,8 @@ async function runGraph() {
       // 蓝图壳那圈进度环的分母（容器内部本轮跑哪几颗，开跑前那一刻交出来）。
       // 不传 ⇒ 壳只能按「它自己一颗在跑」画，里面跑了八格屏上也看不出来。
       onNestedRunOrder: (containerId: string, ids: string[]) => setRunScope(containerId, ids),
-      onNodeRuntime: (nodeId: string, runtime: unknown) => {
-        const r = runtime as { evaluation?: { status?: string; cookCount?: number; revision?: number; duration?: number } } | null
-        if (!r?.evaluation) return
-        setNodeRuntime(nodeId, {
-          status: r.evaluation.status || 'done',
-          cookCount: r.evaluation.cookCount ?? 0,
-          revision: r.evaluation.revision ?? 0,
-          cached: r.evaluation.status === 'cached',
-          duration: r.evaluation.duration,
-        })
-      },
+      // 推导只在 core-execution-status 一处：本文件两条运行入口不再各抄一份映射
+      onNodeRuntime: (nodeId: string, runtime: unknown) => applyNodeRuntime(nodeId, runtime),
     })
     ui.setPageResults(
       r.results as unknown as Map<string, Record<string, unknown>>,
@@ -1530,17 +1577,8 @@ async function runNodeSubgraph(payload: { blockId: string; nodeId: string; port:
       // stream-01 P0: 用本轮定格的 runSessionId（原为届时活跃会话 —— 途中切会话会让工具
       // 清单/沙箱目录落到另一个会话，且与气泡归属不一致）。
       sessionId: runSessionId,
-      onNodeRuntime: (nodeId: string, runtime: unknown) => {
-        const r = runtime as { evaluation?: { status?: string; cookCount?: number; revision?: number; duration?: number } } | null
-        if (!r?.evaluation) return
-        setNodeRuntime(nodeId, {
-          status: r.evaluation.status || 'done',
-          cookCount: r.evaluation.cookCount ?? 0,
-          revision: r.evaluation.revision ?? 0,
-          cached: r.evaluation.status === 'cached',
-          duration: r.evaluation.duration,
-        })
-      },
+      // 推导只在 core-execution-status 一处：本文件两条运行入口不再各抄一份映射
+      onNodeRuntime: (nodeId: string, runtime: unknown) => applyNodeRuntime(nodeId, runtime),
       // 发送的文本按意图直达 LLM —— 不依赖「用户输入」→「LLM」是否实际接上 user_prompt
       userMessage: typeof payload.value === 'string' && payload.value ? payload.value : undefined,
       // 技能模板附加上下文（输入栏选中 / 按名兜底解析后的正文）→ 注入 LLM system_prompt（模型可见、不出现在用户消息）
@@ -2238,19 +2276,16 @@ function cancelPageEdit() {
 
 <template>
   <div class="app-root" :class="rootClass">
-    <!-- 开机自动查更新：确有新版才出现的一次性横幅（独立窗不挂；「暂不」后本次不再提示）。
-         装机态报 Release 版本号，源码态才说「主线领先 N 提交」—— 不把 git 口径讲给安装包用户听。 -->
-    <div v-if="updBanner && !isShellBrowserPopout && !isSettingsPopout && !isLogsPopout && !isAuxPopout" class="upd-banner" role="alert">
-      <span class="upd-banner__t">{{ updBanner.channel === 'installed'
-        ? `发现新版本 v${updBanner.remoteVersion || '?'}（当前 v${updBanner.currentVersion || '?'}）—— 点「更新」下载安装包并重启生效`
-        : (updBanner.ahead != null ? `主线已领先 ${updBanner.ahead} 个提交` : '主线有新版本') + ' —— 更新 = 快进到主线最新，重启后生效' }}</span>
-      <button class="upd-banner__b upd-banner__b--go" :disabled="updBusy" @click="updApply">{{ updBusy ? '处理中…' : (updBanner.channel === 'installed' ? '下载并安装' : '更新并重启') }}</button>
-      <button class="upd-banner__b" :disabled="updBusy" @click="updDismiss">暂不</button>
-      <span v-if="updErr" class="upd-banner__e">{{ updErr }}</span>
-    </div>
+    <!-- 升级提示改为 logo 上的向上箭头（WorkBuddy 式四步，2026-12-16 用户裁定）：
+         有新版时顶栏 logo 变箭头，点它走「确认→下载→转圈→确认安装」；横幅已退役。 -->
+
     <!-- 辅助窗（2026-11-08 用户裁定）：设置 / 仓库 / 日志共一扇，左窄栏切页。
          三块面板原样复用，不新造视觉；每页只在选中时挂载（打开设一下就关，不需要常驻）。 -->
-    <template v-if="isAuxPopout">
+    <!-- 聊天页样板：只摆四块积木 + 22 槽位，顶栏 / dock / 画布都不挂载 -->
+    <template v-if="isChatWorkbench">
+      <ChatWorkbench @close="closeSettingsPopout()" />
+    </template>
+    <template v-else-if="isAuxPopout">
       <div class="azb-popbar">
         <span class="azb-popbar__t">{{ AUX_TAB_LABEL[auxTab] }}</span>
         <WindowControls class="azb-popbar__ctl" />
@@ -2296,6 +2331,9 @@ function cancelPageEdit() {
     <template v-else>
     <!-- ui-20: 统一顶栏外壳（对齐设计稿 workflow-mode-switch.html；业务动作已按用户口径暂隐） -->
     <AppTopShell
+      :update-state="updLogoState"
+      :update-progress="updProgress?.percent ?? 0"
+      @update-click="onUpdateClick"
       :title="topBarTitle"
       :file-name="wfFileName"
       :mode="shellMode"
@@ -2422,7 +2460,7 @@ function cancelPageEdit() {
   </div>
   <!-- 首启引导只属于主窗：AI 浏览器 / 设置 / 仓库 / 日志这四颗 popout 不该被它盖住页面
        （2026-10-25 实测：B 站页面上方浮着「欢迎使用 OpenAziya」，用户以为页没开出来）。 -->
-  <OnboardingDialog v-if="!isShellBrowserPopout && !isSettingsPopout && !isLogsPopout && !isAuxPopout" />
+  <OnboardingDialog v-if="!isShellBrowserPopout && !isSettingsPopout && !isLogsPopout && !isAuxPopout && !isChatWorkbench" />
 </template>
 
 <style>
@@ -2834,23 +2872,4 @@ function cancelPageEdit() {
   transition: opacity 0.15s ease;
 }
 .app-empty-wf__btn:hover { opacity: 0.9; }
-/* 开机自动追主线横幅（一次性，顶部居中，不遮顶栏操作） */
-.upd-banner {
-  position: fixed; top: 40px; left: 50%; transform: translateX(-50%); z-index: 9990;
-  display: flex; align-items: center; gap: 10px;
-  padding: 8px 14px; border-radius: 10px;
-  /* 这两格刻意写死：`--an-bg-elevated` / `--an-text` 全仓没有定义处，浏览器永远落在 fallback 上，
-     写成 var() 只是给 R16 记一笔悬空消费（明暗两套皮肤下这条横幅都保持深色，本来就不跟皮肤走）。 */
-  background: #2b2b30; color: #e8e8ea;
-  border: 1px solid --an-border); box-shadow: 0 6px 24px rgba(0,0,0,.35);
-  font-size: 13px; max-width: min(720px, 92vw);
-}
-.upd-banner__t { flex: 1 1 auto; }
-.upd-banner__b {
-  flex: 0 0 auto; padding: 4px 12px; border-radius: 7px; cursor: pointer;
-  border: 1px solid --an-border); background: transparent; color: inherit; font-size: 12px;
-}
-.upd-banner__b--go { background: --an-accent); border-color: transparent; color: #fff; }
-.upd-banner__b:disabled { opacity: .55; cursor: default; }
-.upd-banner__e { flex: 0 1 100%; color: var(--an-danger, #ff7a7a); font-size: 12px; }
 </style>

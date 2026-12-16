@@ -12,7 +12,7 @@ import { build, type Plugin } from 'esbuild'
 const SELF_NAME = import.meta.url.split('/').pop()
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { REPO_ROOT } from './sys-version-source.ts'
 import { compileScript, compileStyle, compileTemplate, parse as parseSfc } from '@vue/compiler-sfc'
 // 外部化名单只有一处定义（与 vite.config 的 rollupOptions.external 共读同一把尺）
 import { isNodeOnlyModule } from './node-only-modules.ts'
@@ -20,7 +20,7 @@ import { isNodeOnlyModule } from './node-only-modules.ts'
 import { sha256File } from './sys-pkg-identity.ts'
 // 构建期把「这枚包贡献哪些节点类型」读全的那一把梯子（判据一处，/ ）
 import { collectTypeGaps, resolvePackageTypes, type TypeGap } from './sys-package-types.ts'
-const ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..')
+const ROOT = REPO_ROOT
 const PKG_SRC = path.join(ROOT, 'node-packages')
 
 /** 一只包在盘上的形状（源，不是产物） */

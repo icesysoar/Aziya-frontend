@@ -5,11 +5,17 @@ import { h } from 'vue';
 import { Handle, Position } from '@vue-flow/core';
 import { getPortColor , getPortShape } from './node-port-types.ts';
 import { portShapeAttrs } from './node-port-shape.ts';
+import { applySyntaxScheme } from './syntax-color-schemes.ts';
+import { anchorHandleStyle, type PortAnchor } from './node-port-anchors.ts';
 
 // 无障碍：端口按数据类型形状区分（色盲友好）的开关。本文件是纯叶子模块（不碰 store）；故由持有 store 的调用方（CanvasPanel）置一次：setColorBlindShapes(ui.colorBlindShapes)；缺省 false ⇒ createHandle/createWidgetHandle 不给 type-shape 类 ⇒ 端口点仍是圆（默认视图零变化）
 let _colorBlindShapes = false
 export function setColorBlindShapes(v: unknown) {
   _colorBlindShapes = v === true
+  // 无障碍一次接通两条通道：端口形状（本文件 typeShapeClass）+ 语法配色方案（13 键表）。
+  // 色盲开 → Color_Blind 方案；关 → Default。方案值写成 --an-syntax-*，参数框后续读它即可；
+  // 当前无语法高亮消费点 ⇒ 纯变量落盘、零视觉变化（Houdini 三层换肤的第三层落地点）。
+  applySyntaxScheme(_colorBlindShapes ? 'Color_Blind' : 'Default')
 }
 /** 给端口点叠数据类型形状类（gated _colorBlindShapes）；widget 口无独立类型时回落 rect。 */
 function typeShapeClass(portType: unknown): string | null {
@@ -52,7 +58,7 @@ export function portLeft(index: number, total: number) {
 }
 
 /* 创建 vue-flow Handle 元素 (定位在节点上/下边缘)；@param {string} type 'target' (输入) | 'source' (输出)；@param {string} name 端口名；@param {string} portType 端口类型 (Expression/SimID/...)；@param {number} index 端口序号 (用于水平分布定位)；@param {number} total 同侧端口总数 (用于水平分布定位)；@param {Object} [shape] { allowsMultiple, count } —— 椭圆胶囊的判据输入（port-shape.ts）；省略 = 一律按圆渲染（旧调用点零行为变化）；但四条渲染路径都**不该**省略；漏一条就是那一处的接口永远不会变椭圆；（上一版这里还有一个 layout 参数给宽卡片开「整宽均分」档，2026-10-01 第二轮；按用户口径撤掉：间距只能是上限，铺满不是均分。)；@returns {Object} VNode */
-export function createHandle(type, name, portType, index, total, color, zone, shape) {
+export function createHandle(type, name, portType, index, total, color, zone, shape, anchor?: PortAnchor | null) {
   // Handle id 格式: "type:端口名:端口类型" (唯一 ID, 供 isValidConnection 解析类型)；例: 输入 user_prompt → "type:user_prompt:STRING"; 输出 RESPONSE → "type:RESPONSE:STRING"；统一端口名约定后, 后端执行器 portOf() 取第二段=端口名, 种子边缘按此渲染
   const handleId = 'type:' + name + ':' + portType;
   // ui-10: 端口色默认走数据类型 token (var(--an-type-datatype-*)) 随主题换肤；仅当调用方传入的已是 CSS var 主题覆盖时放行, 后端/nodeDef 硬编码 hex 不回灌端口(否则短路 token 导致端口不随主题)
@@ -60,9 +66,14 @@ export function createHandle(type, name, portType, index, total, color, zone, sh
   const portColor = isThemeVar ? color : getPortColor(portType);
   // Z3.1: zone 决定 Handle 贴在节点的哪条边; 左右边时偏移轴从 left 改为 top
   const pos = zonePosition(type, zone);
-  const offsetStyle = (pos === Position.Left || pos === Position.Right)
-    ? { top: portLeft(index, total) }
-    : { left: portLeft(index, total) };
+  // 端口锚点（opt-in）：形状表带角度锚点命中时，按锚点 x 定位、angle 写入 CSS 变量；
+  // anchor 缺席（绝大多数现状节点）→ 完全走原 portLeft() 等距，零视觉变化。
+  // y 是 Houdini 牌外坐标，不落到点位置；--an-port-angle 供连线方向将来消费。
+  const offsetStyle = anchor
+    ? anchorHandleStyle(anchor)
+    : (pos === Position.Left || pos === Position.Right)
+      ? { top: portLeft(index, total) }
+      : { left: portLeft(index, total) };
   const attrs = portShapeAttrs(
     !!(shape && shape.allowsMultiple),
     Number(shape && shape.count) || 0,
@@ -167,7 +178,9 @@ export function createWidget(inp, widgetValues, nodeId, isWidgetConnected, nodeC
   const props = controlProps(plan, {
     value,
     disabled: connected,
-    label: meta.label || name,
+    // 包侧 widget meta 的 label 常是 LiteGraph 惯例默认值 'value'，不是给人看的参数名；
+    // 标题内嵌档（2026-12-09）里它会被画进胶囊，顶掉真名 —— 默认值时回退参数名
+    label: meta.label && String(meta.label).toLowerCase() !== 'value' ? meta.label : name,
     nodeColor,
     fallback: '#2D9089',
     placeholder: meta.placeholder,

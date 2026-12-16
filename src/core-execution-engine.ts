@@ -46,6 +46,7 @@ import { isContainerNode, runContainerSubgraph } from './node-subgraph-run.ts';
 import { adaptLegacyExecutor, createEvaluationResult, createNodeRuntimeSnapshot } from './node-runtime-contract.ts';
 import { cacheKeyFor, cloneOutputs } from './node-cook-cache.ts';
 import { resolveNodeWidgetValues } from './core-expr-eval.ts';
+import { projectNodeInputs } from './node-port-attributes.ts';
 
 // ─── 前端直连 Ollama 已下线（platform-08-3，用户拍板「只用设置→模型服务里配置的调用方式」）───
 // 历史包袱已删除：directOllamaChat / directOllamaStream / ollamaChatEndpoint / ollamaModelName
@@ -376,6 +377,11 @@ export async function executeGraph(nodes, edges, opts = {}) {
         const port = portVal.port;
         if (port in inputs) inputs[port] = portVal.value;
       }
+      // 端口属性流（票 06）：下游 def.input_attributes 声明只消费哪些字段 ⇒ 投影后再进缓存键与执行器；无声明零改动
+      const attr = projectNodeInputs(inputs, node, edges, { nodeMap, getDef: (t) => typeof getNodeDef === 'function' ? getNodeDef(t) : null });
+      inputs = attr.inputs;
+      for (const w of (attr as { warnings?: string[] }).warnings || []) opts.onNodeLog?.({ nodeId, type: nodeType, level: 'warn', page: opts.page, message: w });
+      if (attr.errors.length) { const e = new Error(attr.errors.join('; ')); e.port = attr.errors[0].includes('端口 IN') ? 'IN' : undefined; throw e; }
       const wv = resolveNodeWidgetValues(nodeId, node, nodeMap, resolvedWidgetValues);
       // 带 `data.subgraph` 的节点由引擎递归执行（结构性，不是按型号特例 —— 见 subgraph-run 头注）。
       //   刻意排在「找不到执行器就透传」那条兜底**之前**，因为兜底会把容器当普通节点交回

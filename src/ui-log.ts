@@ -16,6 +16,18 @@ export function uiLogFileOf(root: string, now: number = Date.now()): string {
   return pathMod.join(root, 'logs', `ui-${day}.log`)
 }
 
+/** 截断某天界面日志（「清空」的真动作；date 由调用方按 YYYY-MM-DD 校验好再传，缺省=今天）。 */
+export function truncateUiLog(root: string, date?: string): boolean {
+  try {
+    const p = date ? pathMod.join(root, 'logs', `ui-${date}.log`) : uiLogFileOf(root)
+    fs.mkdirSync(pathMod.dirname(p), { recursive: true })
+    fs.writeFileSync(p, '', 'utf-8')
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** 追加一行界面日志（JSONL）。返回是否真的写进去了（测试要看这个真值）。 */
 export function appendUiLog(root: string, entry: Record<string, unknown>, now: number = Date.now()): boolean {
   try {

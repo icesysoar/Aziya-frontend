@@ -54,9 +54,18 @@ describe('node tile runtime badge', () => {
     expect(badge.text()).toBe('#2')
   })
 
-  it('does not render a badge for a plain first cook', () => {
+  it('renders done badge for a plain first cook (票 03：七态各有图标，no silent state)', () => {
     setNodeRuntime('a', { status: 'done', cookCount: 1, revision: 1, cached: false })
     const wrapper = mountTile('a', {})
-    expect(wrapper.find('.alpha-node__runtime-badge').exists()).toBe(false)
+    expect(wrapper.find('.alpha-node__runtime-badge').text()).toBe('done')
+  })
+
+  it('renders 待算 with a plain-words reason for a stale runtime state', () => {
+    setNodeRuntime('a', { status: 'stale', cookCount: 0, revision: 0, cached: false })
+    const wrapper = mountTile('a', {})
+    const badge = wrapper.find('.alpha-node__runtime-badge')
+    expect(badge.exists()).toBe(true)
+    expect(badge.text()).toBe('待算')
+    expect(badge.attributes('title')).toContain('待重算')
   })
 })

@@ -1,8 +1,11 @@
 // 双轨更新：装机态（NSIS 安装包）走 electron-updater + GitHub Release；源码态（git clone）走主线 ff-only 快进；分流尺 = app.isPackaged：装机后没有 .git，git 分支会直接判 not-git；源码运行读不到 app-update.yml；electron-updater 会报 feed 缺失。两条路互斥，各自只服务自己的部署形态；诚实边界（不假装成功）：离线 / GitHub 限流 / 工作区脏（源码态）/ 无 Release asset（装机态）
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import fs from 'node:fs'
+import path from 'node:path'
 import { app } from 'electron'
 import { PROJECT_ROOT } from './sys-launcher-core.ts'
+import { semverCompare as compareSemver } from './sys-version-source.ts'
 const execFileP = promisify(execFile)
 
 const GITHUB_REPO = 'icesysoar/Aziya-frontend'
@@ -18,9 +21,12 @@ function isInstalled(): boolean {
 type AutoUpdaterLike = {
   checkForUpdates: () => Promise<{ isUpdateAvailable: boolean; updateInfo?: { version?: string } } | null>
   downloadUpdate: () => Promise<string[]>
-  quitAndInstall: () => void
+  quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => void
   setFeedURL: (url: { provider: string; owner: string; repo: string }) => void
   autoInstallOnAppQuit: boolean
+  // EventEmitter 基类自带：download-progress 进度事件挂这里（2026-12-14 升级横幅进度条用——慢网络下「处理中…」没有百分比，用户以为卡死，实测教训）
+  on?: (event: string, cb: (p: unknown) => void) => void
+  removeAllListeners?: (event?: string) => void
 }
 let _autoUpdater: AutoUpdaterLike | null = null
 async function getAutoUpdater(): Promise<AutoUpdaterLike> {
@@ -35,6 +41,14 @@ async function getAutoUpdater(): Promise<AutoUpdaterLike> {
   if (!updater) throw new Error('electron-updater 模块已加载但找不到 autoUpdater 实例（导出结构不兼容）')
   // 显式喂 GitHub feed：不依赖打包时生成的 app-update.yml（那文件在 --dir 阶段不产出）。
   updater.setFeedURL({ provider: 'github', owner: 'icesysoar', repo: 'Aziya-frontend' })
+  // 2026-12-14 自愈：electron-updater 的**下载**阶段仍读 <resources>/app-update.yml（实测缺它 ⇒ check 通、下载 ENOENT，真 GitHub feed 同样炸）；旧安装包/热补丁形态可能没有 —— 这里补写一份与上方 feed 逐字一致
+  try {
+    const updYml = path.join(path.dirname(app.getAppPath()), 'app-update.yml')
+    if (!fs.existsSync(updYml)) {
+      fs.writeFileSync(updYml, 'provider: github\nowner: icesysoar\nrepo: Aziya-frontend\nupdaterCacheDirName: aziya-updater\n')
+      console.log('[updater] 已补写 app-update.yml（下载必需，原先缺失）')
+    }
+  } catch { /* 只读目录写不了就跳过：patch:install 每次都会补种 */ }
   // 升级包落盘后不自动装（由用户点「更新并重启」显式触发 quitAndInstall）。
   updater.autoInstallOnAppQuit = false
   _autoUpdater = updater
@@ -59,6 +73,8 @@ export type UpdaterResult = {
   remoteVersion?: string
   /** 当前应用版本号。 */
   currentVersion?: string
+  /** 2026-12-14 诚实口径：本地比 GitHub 最新 Release 还新（发布流程没跟上）—— 与 available=false 是两回事，界面不许只说「已是最新」。 */
+  localAheadRelease?: boolean
 }
 
 async function git(args: string[]): Promise<string> {
@@ -132,13 +148,33 @@ export async function checkForUpdates(): Promise<UpdaterResult> {
   return checkSourceUpdate()
 }
 
+// 2026-12-14 本机网络实测：到 github.com 主站（releases.atom / releases.latest）间歇性超时（ERR_CONNECTION_TIMED_OUT），一次失败不代表下次失败（错误里甚至带着上一次成功拿到的 feed）——
+// 检查/下载都加指数退避重试；download 的重试还有额外价值：electron-updater 带 blockmap 差分续传，网络抖动断开后重试只补剩余部分
+async function withRetry<T>(label: string, fn: () => Promise<T>, attempts = 3, baseDelayMs = 4000): Promise<T> {
+  let lastError: unknown
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await fn()
+    } catch (e) {
+      lastError = e
+      if (attempt < attempts) {
+        const delay = baseDelayMs * attempt
+        console.warn(`[updater] ${label} 第 ${attempt} 次失败（${(e as Error).message || e}），${delay / 1000}s 后重试`)
+        await new Promise((resolve) => setTimeout(resolve, delay))
+      }
+    }
+  }
+  throw lastError
+}
+
 /** 装机态：electron-updater 查 GitHub Release 的 latest.yml。只读，不下载。 */
 async function checkInstalledUpdate(): Promise<UpdaterResult> {
   const currentVersion = app.getVersion()
   try {
     const updater = await getAutoUpdater()
-    const result = await updater.checkForUpdates()
+    const result = await withRetry('检查更新', () => updater.checkForUpdates())
     const remoteVersion = result?.updateInfo?.version
+    const ahead = remoteVersion ? compareSemver(currentVersion, remoteVersion) > 0 : false
     return {
       ok: true,
       available: result?.isUpdateAvailable === true,
@@ -148,6 +184,7 @@ async function checkInstalledUpdate(): Promise<UpdaterResult> {
       channel: 'installed',
       currentVersion,
       ...(remoteVersion ? { remoteVersion } : {}),
+      ...(ahead ? { localAheadRelease: true } : {}),
     }
   } catch (e) {
     return {
@@ -209,18 +246,39 @@ export function decideStartupNotice(r: UpdaterResult): StartupNotice {
   }
 }
 
-/** 执行更新（分发）：装机态下载 Release 安装包；源码态 fetch + ff-only 快进。 */
-export async function applyUpdate(): Promise<UpdaterResult> {
-  if (isInstalled()) return applyInstalledUpdate()
+/** 执行更新（分发）：装机态下载 Release 安装包；源码态 fetch + ff-only 快进。progressCb：装机态下载进度回调（渲染层横幅用）。 */
+export async function applyUpdate(progressCb?: (p: UpdProgress) => void): Promise<UpdaterResult> {
+  if (isInstalled()) return applyInstalledUpdate(progressCb)
   return applySourceUpdate()
 }
 
+/** 升级进度（渲染层横幅显示用） */
+export type UpdProgress = { percent: number; mbps: number }
+
 /** 装机态：下载最新安装包到磁盘。真正安装由 renderer 随后调 quitAndInstall（见 sys-electron-main 的 updater:relaunch）。 */
-async function applyInstalledUpdate(): Promise<UpdaterResult> {
+async function applyInstalledUpdate(progressCb?: (p: UpdProgress) => void): Promise<UpdaterResult> {
   const currentVersion = app.getVersion()
   try {
     const updater = await getAutoUpdater()
-    const files = await updater.downloadUpdate()
+    // 挂下载进度事件（横幅显示百分比——慢网络下「处理中…」被当成卡死，2026-12-14 虚拟机实测教训）；_autoUpdater 有缓存，防重复挂先清
+    if (progressCb && typeof updater.on === 'function') {
+      try {
+        updater.removeAllListeners?.('download-progress')
+        updater.on('download-progress', (raw: unknown) => {
+          const p = raw as { percent?: number; bytesPerSecond?: number }
+          try {
+            progressCb({
+              percent: Math.max(0, Math.min(100, Math.round(p.percent || 0))),
+              mbps: Math.round((p.bytesPerSecond || 0) / 1048576 * 10) / 10,
+            })
+          } catch { /* 回调异常不影响下载 */ }
+        })
+      } catch { /* 进度可选，失败不影响升级 */ }
+    }
+    // 2026-12-14 修「Please check update first」（实测：设置页独立点「下载安装包」不先点检查必炸）—— electron-updater 的 downloadUpdate 依赖最近一次 check 留下的 updateInfo，没有就拒绝；下载前先查一次（顺手把 remoteVersion 一起带回）
+    const check = await withRetry('检查更新', () => updater.checkForUpdates())
+    const remoteVersion = check?.updateInfo?.version
+    const files = await withRetry('下载安装包', () => updater.downloadUpdate(), 3, 6000)
     return {
       ok: true,
       available: false,
@@ -228,6 +286,7 @@ async function applyInstalledUpdate(): Promise<UpdaterResult> {
       updated: Array.isArray(files) && files.length > 0,
       channel: 'installed',
       currentVersion,
+      ...(remoteVersion ? { remoteVersion } : {}),
     }
   } catch (e) {
     return {
@@ -243,7 +302,7 @@ export async function quitAndInstall(): Promise<boolean> {
   if (!isInstalled()) return false
   try {
     const updater = await getAutoUpdater()
-    updater.quitAndInstall()
+    updater.quitAndInstall(true, true)
     return true
   } catch {
     return false

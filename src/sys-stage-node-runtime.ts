@@ -19,8 +19,8 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-const root = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..')
+import { REPO_ROOT } from './sys-version-source.ts'
+const root = REPO_ROOT
 const exeName = process.platform === 'win32' ? 'node.exe' : 'node'
 const SRC = process.execPath
 const OUT_DIR = path.join(root, 'build', 'node')

@@ -7,6 +7,8 @@
 // 没人执行的边。派生件全部不进文档 —— 写回前 stripInterfaceView 剥掉。
 import { ref, computed, nextTick } from 'vue';
 import type { Ref } from 'vue';
+// 候选 4：写回蓝图时节点版本/快照/参数与另一条写回路径共用同一口，避免两处各写一份。
+import { writeBackBlueprintVersion } from './node-blueprint-versioning.ts';
 // 页键的唯一出口（= tab 的 type）。这里要它只为一条判据：顶层快照属于**哪一张图**。
 // 不吃 window.__NODE_PAGE 那个内联三元式 —— 那条早已收成 currentPageKey() 一处（workflow-storage.ts:47）。
 import { currentPageKey } from './wf-workflow-storage.ts';
@@ -431,8 +433,9 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         if (!def) { setStatus('这一层里没有可写回的内容，蓝图没动', 'warn'); return }
         setStatus('正在把改动写回蓝图「' + (entry.blueprintName || entry.blueprintId) + '」…', 'info');
         syncBlueprint(entry.blueprintId, entry.blueprintName || '', def).then((r: any) => {
-            if (entry.containerNode?.data) entry.containerNode.data.bpVersion = r?.version ?? def.version;
-            setStatus('已写回蓝图「' + (r?.name || entry.blueprintName || entry.blueprintId) + '」—— 用它的页面下次载入会跟着变', 'success');
+            const written = { ...def, version: r?.version ?? def.version };
+            const wb = entry.containerNode?.data ? writeBackBlueprintVersion(entry.containerNode.data, written) : null;
+            setStatus('已写回蓝图「' + (r?.name || entry.blueprintName || entry.blueprintId) + '」—— ' + (wb?.note || '用它的页面下次载入会跟着变'), 'success');
         }).catch((e: any) => {
             setStatus('写回蓝图失败：改动现在只在这块屏上，刷新就没了（' + (e?.message || e) + '）', 'error');
         });

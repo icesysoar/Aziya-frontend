@@ -121,6 +121,8 @@ export function writeWfDoc(dir: string, page: string, wf: any): void {
     appLayout: wf.appLayout ?? null,
     // 布局实时通道专用计数（不占 wf.version 乐观锁, 跨窗轮询比对用）
     layoutRev: wf.layoutRev ?? null,
+    // 出身旗标上盘（systemDefault/package 与播种文档同源；非预置图 undefined 被 JSON 省略, 不污染手工文档）
+    ...(wf.systemDefault === true ? { systemDefault: true, package: wf.package ?? undefined } : {}),
     stashed: wf.stashed ?? null,
     uiState: wf.uiState ?? null,
     savedAt: wf.savedAt ?? null,
@@ -185,6 +187,10 @@ export function applyWfDoc(w: any, getPageWf: (page: string) => any): void {
   // 文档里有字段才灌（旧文档缺字段 = 保持未定义, 不抹内存态）
   if ('appLayout' in w) wf.appLayout = w.appLayout ?? null
   if ('layoutRev' in w) wf.layoutRev = w.layoutRev ?? null
+  // 出身旗标随图灌内存（2026-12-11 修复：此前读侧漏灌 ⇒ 写盘白名单也漏 ⇒ 任何一次全量落盘就把
+  // 播种写的 systemDefault 洗掉，「恢复出厂」对所有被保存过的包预置图永久失效）
+  if ('systemDefault' in w) wf.systemDefault = w.systemDefault === true
+  if ('package' in w) wf.package = w.package ?? undefined
   if ('stashed' in w) wf.stashed = w.stashed ?? null
   if ('uiState' in w) wf.uiState = w.uiState ?? null
   // ③: 开机水合分组 —— 文档里没有这个键（老文档）保持未定义，

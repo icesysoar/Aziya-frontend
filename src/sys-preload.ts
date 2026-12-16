@@ -8,11 +8,18 @@
  * sandbox:false 下主进程以 require 加载），webPreferences.preload 路径同目录。
  */
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { createProgressSubscription } from './updater-view.ts'
+
+// 2026-12-14 开发者工具面（用户拍板全开）：包作者/Agent 调试节点的截屏通道 —— 窄面只读（无参数、只拍主窗，主进程 capturePage）；装机态渲染层拍不了自己的合成帧，必须走主进程
+contextBridge.exposeInMainWorld('__aziyaShellCapture', {
+  page: () => ipcRenderer.invoke('shell:capture-page'),
+})
 
 contextBridge.exposeInMainWorld('__ICESY_CONFIG__', {
-  httpBase: process.env.ICESY_HTTP_BASE || '',
+  // 2026-12-14 兜底：装机态 ICESY_HTTP_BASE/TOKEN 没人设 ⇒ 包拿空基址发相对请求 ⇒ file:// 下全变 file:///C:/api/…（实测 wq-blueprint 看板一次跑链 269 条 ERR_FILE_NOT_FOUND，把 Console 里真正的报错全淹了）。壳后端固定 8201（health/automation 全在这口），token 本机回环约定 mock —— 双双兜底，包照抄配置即得绝对地址
+  httpBase: process.env.ICESY_HTTP_BASE || 'http://127.0.0.1:8201',
   wsUrl: process.env.ICESY_WS_URL || '',
-  token: process.env.ICESY_TOKEN || '',
+  token: process.env.ICESY_TOKEN || 'mock',
   autoConnect: process.env.ICESY_AUTO_CONNECT === '1',
   // 主进程启动时检测 dist 构建产物落后于源码（消费方 dist-freshness.ts），
   distStale: process.env.OPENAZIYA_DIST_STALE === '1',
@@ -70,6 +77,12 @@ contextBridge.exposeInMainWorld('electron', {
   // 软件更新 (git 主线比对 + ff-only 快进; 主进程 updater.ts 实现)
   updaterCheck: () => ipcRenderer.invoke('updater:check'),
   updaterUpdate: () => ipcRenderer.invoke('updater:update'),
+  // 下载进度推送（横幅「下载中 45%」——主进程 updater:progress 通道）
+  updaterOnProgress: (cb: (p: { percent: number; mbps: number }) => void) => createProgressSubscription(
+    (event, handler) => ipcRenderer.on(event, handler),
+    (event, handler) => ipcRenderer.removeListener(event, handler),
+    cb,
+  ),
   updaterRelaunch: () => ipcRenderer.invoke('updater:relaunch'),
   shellRestart: () => ipcRenderer.invoke('shell:restart'),
   updaterStartupNotice: () => ipcRenderer.invoke('updater:startup-notice'),

@@ -11,7 +11,7 @@ export const AnNumberStepper = defineComponent({
     min: { type: Number, default: undefined },
     max: { type: Number, default: undefined },
     step: { type: Number, default: 1 },
-    label: { type: String, default: 'value' },
+    label: { type: String, default: '' },
     disabled: { type: Boolean, default: false },
     nodeColor: { type: String, default: '' },
   },
@@ -202,6 +202,9 @@ export const AnNumberStepper = defineComponent({
       ]),
       btn(-1, '\u51cf 1 \u6b65'),
       h('div', { class: 'an-number-step__cell' }, [
+        // 标题内嵌（2026-12-09 用户令，样式参照 ComfyUI n_jobs 那档）：标签画在胶囊内左端，
+        // 数值右对齐到加号前——省掉外部标签行，整条更紧凑；label 为空就不渲染（兼容未传宿主）
+        props.label ? h('span', { class: 'an-number-step__label' }, props.label) : null,
         h('input', {
           class: 'an-number-step__value',
           ref: inputEl,

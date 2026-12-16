@@ -79,6 +79,15 @@ export const EXACT_SHAPE_BY_TYPE: Readonly<Record<string, string>> = {
   // ── 端点类 → pointy（Houdini: 端点语义）
   'minimax-h3/create-video': SHAPE_POINTY,
   'comfyui-nodes/create-video': SHAPE_POINTY,
+
+  // ── WQ 真实多口节点 → 弧线形状（试跑。Houdini 语义：cigar=合并/混合、diamond=分支/选择）
+  //    memory：5 入 3 出，把 round_result/reject_delta/exclude_delta/decision/digging_batch 汇聚进来 → cigar
+  //    gate：1 入 3 出，一路闸门分出三路 → diamond
+  //    scope：4 入 2 出，按范围挑数据 → diamond
+  //    加这三行 = 一处配置：端口位置/角度自动按形状锚点走（isExplicitShapeType 自动启用）
+  'wq/memory': SHAPE_CIGAR,
+  'wq/gate': SHAPE_DIAMOND,
+  'wq/scope': SHAPE_DIAMOND,
 }
 
 /**
@@ -106,6 +115,16 @@ export const FALLBACK_SHAPE = SHAPE_TILTED
  * @param type 节点类型 id（如 `comfyui-nodes/load-image`）
  * @returns 形状名
  */
+/**
+ * 该类型是否**精确登记**了形状（在 EXACT_SHAPE_BY_TYPE 里有条目）。
+ * 用途：精确登记形状 = 壳已为这颗真实节点规划过语义 ⇒ 端口锚点随形状自动启用
+ * （形状表加一行 = 一处配置，端口带角度/数量逐形状配自动跟上）；
+ * 仅靠族前缀兜底的节点未规划端口语义 ⇒ 继续走旧 portLeft() 等距，零视觉变化。
+ */
+export function isExplicitShapeType(type: unknown): boolean {
+  return typeof type === 'string' && Object.prototype.hasOwnProperty.call(EXACT_SHAPE_BY_TYPE, type)
+}
+
 export function shapeForType(type: unknown): string {
   if (typeof type !== 'string' || !type) return FALLBACK_SHAPE
   const exact = EXACT_SHAPE_BY_TYPE[type]

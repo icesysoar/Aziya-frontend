@@ -1,4 +1,5 @@
-// @ts-nocheck；节点选中浮窗：单选与组共用同心圆 + 外圈按钮的扇形菜单；多选走右键菜单（不摆环）；现行几何：圆心 = 节点中心，盘/环垫在节点与端口之下；槽位 45/135/225/315 四个角；（12/3/6/9 点留空），组模式取 45/225/270。尺寸判据见 FLAG_ACTS 与 fanGeom；v30（2026-11-29）：环上**只留四面旗**（bypass / lock / template / display）；点击只派发与牌面槽位同一个 window 事件 ⇒ 与牌面共用 CanvasPanel 的唯一写口
+// @ts-nocheck
+        //；节点选中浮窗：单选与组共用同心圆 + 外圈按钮的扇形菜单；多选走右键菜单（不摆环）；现行几何：圆心 = 节点中心，盘/环垫在节点与端口之下；槽位 45/135/225/315 四个角；（12/3/6/9 点留空），组模式取 45/225/270。尺寸判据见 FLAG_ACTS 与 fanGeom；v30（2026-11-29）：环上**只留四面旗**（bypass / lock / template / display）；点击只派发与牌面槽位同一个 window 事件 ⇒ 与牌面共用 CanvasPanel 的唯一写口
 
 import { defineComponent, h, ref, computed, watch, Teleport } from 'vue';
 // 组的色板与 GroupLayer / CanvasPanel / lib 共读同一份 —— 本文件再抄一组就会有两套档位；⚠ 这个 import 是测试跑出来的：本文件带 `@ts-nocheck`，「用了符号没 import」类型闸根本；看不见（的 jobMark、的 isApiKeyMask 同一族），运行到展开色板那一步才炸

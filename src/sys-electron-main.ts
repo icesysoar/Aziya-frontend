@@ -15,7 +15,7 @@ import path from 'path'
 import fs from 'fs'
 import { ensurePackageDocs, describePackageDocs } from './sys-package-docs.ts'
 import os from 'node:os'
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import {
   resolveBackendConfig,
   waitForServer,
@@ -35,12 +35,12 @@ import { resolvePackagesMode } from './sys-packages-mode.ts'
 import { packageContentType, resolvePackageRequest } from './sys-package-protocol.ts'
 import { selfCheckOutPath } from './core-self-check.ts'
 import { checkDistFreshness } from './sys-dist-freshness.ts'
-import { setupPetWindow, petPageUrl, type PetController } from '../node-packages/media/core/media-pet-window.ts'
 import { createBackendWatcher } from './sys-backend-dev-watch.ts'
 import type { BackendWatcher } from './sys-backend-dev-watch.ts'
 // 软件更新（双轨：装机态 electron-updater / 源码态 git 快进）
 import { checkForUpdates, applyUpdate, decideStartupNotice, quitAndInstall } from './sys-updater.ts'
 import { killProcessTree } from './core-kill-tree.ts'
+import { parseLauncherStatus, decideRestartAction } from './shell-restart-handshake.ts'
 // 装机器用的自检（判据在 shared/self-check.ts）：安装器带 `--self-check` 起一次；能跑到这一行就证明主进程进了 JS —— 崩在它之前的那些形状（本机实测：exe 路径含非 ASCII ×；Chromium 沙盒开 ⇒ 秒退 0x80000003、一个字不吐）就正好量得出来；位置要紧：必须在这一堆开机动作之前 —— 不开窗、不起后端、不播种、不写用户那一份数据
 const SELF_CHECK = selfCheckOutPath(process.argv)
 if (SELF_CHECK !== null) {
@@ -57,18 +57,27 @@ const IS_DEV = process.env.AZIYA_DEV === '1' || process.env.OPENAZIYA_DEV === '1
 /* 装机态判据 —— **全仓只此一处**，下面每一处要用它的地方都读这一枚，不许再各写一遍 `app.isPackaged`；（2026-11-08 实测教训：8 处各写一遍时，判据一错就是八处一起错，且没人说得清哪一处是"真源"）；为什么不能只信 `app.isPackaged`：本机 Electron 44.5.1 实测 `electron .` 下；`app.isPackaged` 也返回 **true**（同一进程 `process.defaultApp=true`），与文档语义相反；只信它会把这台开发机当装机档，接着是这条会反复咬人的形状：装机档误判 → `AZIYA_PACKAGES_MODE=external`（外置包经 `aziya-package://` 一枚也 import 不进来；实测 148/148 全失败、`caps=0`）→ **节点包 0 枚** → 所有**只有节点包执行器**的节点；（如「用户输入」）被 `executeGraph` 静默降级成 `_passthrough`（只出 OUTPUT/ALL，声明过的；FORM 等端口根本不存在）→ 下游 `collectInputs` 拿到 `undefined` 直接跳过 → 表现为；「上游 done、下游空串」。同一判据还带崩另外两格：数据根建成空的（`AZIYA_PACKAGED=1`）、；后端去 spawn `<dist>\resources\node.exe`（开发机没这个文件，后端起不来）；正宗装机态 = 跑在打包后的 ASAR 里 **且** 不是被 `electron .` 当默认 App 拉起的；真装机 exe 的 `process.defaultApp` 是 undefined，两个判据同时成立才是装机档；`AZIYA_PACKAGES_MODE` 只能当排障口子，不许拿它当长期解法（那会把上面这条形状藏起来） */
 const IS_PACKAGED = app.isPackaged && process.defaultApp !== true
 
+/* CDP 调试口开关（2026-12-11 用户拍板方案 A）：**默认关闭**；开发者调试节点包/截屏时设环境变量 AZIYA_CDP_PORT=<端口> 显式开启。
+ * appendSwitch 必须在 app ready 之前调用才有生效；开着时任何本机进程都能经 CDP 控制壳、读会话数据 —— 只允许调试会话临时设置，用完即关（不留常开）。 */
+const AZIYA_CDP_PORT = Number(process.env.AZIYA_CDP_PORT || '')
+if (AZIYA_CDP_PORT > 0 && AZIYA_CDP_PORT <= 65535) {
+  app.commandLine.appendSwitch('remote-debugging-port', String(AZIYA_CDP_PORT))
+  console.log(`[shell] CDP 调试口已开启：http://127.0.0.1:${AZIYA_CDP_PORT}（AZIYA_CDP_PORT 显式开启；调试完请移除该环境变量并重启）`)
+} else if (process.env.AZIYA_CDP_PORT) {
+  console.warn(`[shell] AZIYA_CDP_PORT="${process.env.AZIYA_CDP_PORT}" 不合法（需要 1–65535 的数字），CDP 保持关闭`)
+}
+
 let mainWindow: BrowserWindow | null = null
 let backendProc: ReturnType<typeof startBackend> | null = null
 /** 当前后端的完整启动配置（后端死亡重拉时复用同一份，见 backendRespawn） */
 let backendLaunchCfg: BackendConfig | null = null
 /** 该进程退出要忽略（开发态热重启故意杀 / 退出清理），防止其 exit 触发重拉 */
-let backendProcToIgnore: NodeJS.ChildProcess | null = null
+let backendProcToIgnore: ChildProcess | null = null
 /** 连续失败的重拉次数（封顶 BACKEND_RESPAWN_MAX 后停手并通知渲染层） */
 let backendRespawnAttempts = 0
 let backendRespawnTimer: NodeJS.Timeout | null = null
 let tray: Tray | null = null
 /** 桌面宠物那扇浮窗（pet-window.ts）；开机就起，暂停/隐藏都走它 */
-let petCtl: PetController | null = null
 /** 托盘到底能不能用（图标读不到就是枚点不着的图标，那时「关闭」必须真退出，不能收进看不见的托盘） */
 let trayUsable = false
 let quitting = false
@@ -106,8 +115,23 @@ function attachMockLogSink(proc: ReturnType<typeof startBackend>, dataRoot?: str
       console.error('[main] 后端日志开头写入失败（后端与壳继续跑）:', e instanceof Error ? e.message : e)
     }
   }
+  let lineTail = ''
+  const relayToUi = (chunk: Buffer): void => {
+    lineTail += chunk.toString('utf8')
+    const lines = lineTail.split('\n')
+    lineTail = lines.pop() || ''
+    for (const line of lines) {
+      const text = line.trim()
+      if (!text) continue
+      // 只导关键行：契约/启动/重拉/报错；请求明细等高频行留在 backend-*.log，不刷屏顶栏
+      if (!/^===|\[main\]|\[shell-packages\]|\[launcher\]|\[dev-watch\]|\[runtime-data\]|\[tmp\]|error|warn|失败|阻断|异常/i.test(text)) continue
+      const level = /error|失败|阻断|异常/i.test(text) ? 'error' : /warn/i.test(text) ? 'warn' : 'info'
+      pushLogCenter({ ts: Date.now(), type: '后端', level, page: '后端', message: text.slice(0, 500) })
+    }
+  }
   const sink = (chunk: Buffer): void => {
     try {
+      relayToUi(chunk)
       if (backendLogDisabled) return
       const day = new Date().toISOString().slice(0, 10).replace(/-/g, '')
       if (!backendLogStream || day !== backendLogDay) {
@@ -192,17 +216,6 @@ function createWindow() {
     mainWindow.loadFile(target).catch((e) => console.error('[launcher] loadFile 失败:', e.message))
   }
 
-  // 桌面宠物：独立 frameless/transparent 浮窗，开机即起（开关/尺寸/位置落 userData）；起不来不许拖垮主窗 —— 记一条日志，主窗照常
-  try {
-    petCtl = setupPetWindow({
-      url: petPageUrl(dev, PROJECT_ROOT),
-      preload: path.join(__dirname, 'preload.cjs'),
-      getMainWindow: () => mainWindow,
-      onChange: () => setupTray(),
-    })
-  } catch (e) {
-    console.error('[pet] 桌面宠物起不来:', (e as Error)?.message || e)
-  }
 
   // 原来的做法是主窗加载完后 1.5/2/2.5/3 秒依次把设置/仓库/日志/AI 浏览器四扇副窗；`show:false` 装配起来常驻 —— 点开确实秒上屏，代价是四颗隐藏渲染进程全程全速跑；（都写了 backgroundThrottling:false），实测壳自身多烧约 3 核；现在：纯展示的三扇点了才创建、关了直接销毁；AI 浏览器窗空闲也真关（见 shell-browser-window.ts）
 
@@ -219,7 +232,7 @@ function createWindow() {
 
 /* 设置那一屏的**独立窗口**（第二步）。用户 2026-10-08 连着点了三条，三条只有这一种解：①「还要我点独立窗口才弹」⇒ 必须是**默认路径**（App.vue 的设入口直接开这颗，不留第二颗钮）；② 2026-11-07 卡顿口径改判：**不预热、关掉即销毁**（原做法是"预热 + 关掉只藏不销毁"；实测换来四颗隐藏渲染进程全程全速跑、壳自身多烧约 3 核；设置数据都在盘上，不靠窗口内存）；③「独立、UI 高度统一」⇒ `frame: true` 原生标题栏，加载**同一份包**指到 `#/settings`；由 App.vue 认那个 hash 只摆设置 —— 同一套 token / 组件，不做第二个 html 入口 */
 /* ─── 辅助窗（设置 / 仓库 / 日志 共用一扇）───────────────────────────────；2026-11-08 用户裁定：「设置、仓库管理、日志共用一扇窗，选哪个就切到哪页；它们不会同时出现 —— 打开设置一下就关了」；为什么不再一页一扇：每扇都是**独立渲染进程**，各自跑一遍完整外壳（bundle + App.vue setup；的 3s/1s/5s 轮询 + 一条 WS）。实测单窗会话水合 43.1MB + 1.1s CPU（已由 SESSIONS_HOST 挡掉）；剩下每窗 60~150MB 基础开销与轮询各一套 —— 合并后这三份直接消失；形态：**一扇窗 + 三个页签**，页在渲染层切（不新开窗）；深链：`#/aux/<settings|vaults|logs>`；老 hash 保留给外部直达；浏览器窗**不并**：它带 `<webview>` 与独立 partition，需要自己的生命周期与崩溃隔离 */
-const AUX_TITLES: Record<AuxTab, string> = { settings: '设置', vaults: '仓库', logs: '日志' }
+const AUX_TITLES: Record<string, string> = { settings: '设置', vaults: '仓库', logs: '日志' }
 
 let auxWindow: BrowserWindow | null = null
 let auxReady = false
@@ -284,7 +297,7 @@ function showAuxWindow(tab: AuxTab): void {
 
 // 三个老入口保留成薄壳：IPC 与主窗调用点一行不改，落点统一到上面那扇。
 function showSettingsWindow(): void { showAuxWindow('settings') }
-function showVaultsWindow(): void { showAuxWindow('vaults') }
+function showVaultsWindow(): void { showAuxWindow('vaults' as AuxTab) }
 function showLogsWindow(): void { showAuxWindow('logs') }
 
 /* ：外置节点包的装载协议 `aziya-package://`；为什么要它：渲染层的 CSP 只放 `script-src 'self'`，而包文件在盘上另一处（装机 = `<安装目录>\node-packages`）；用 `http://127.0.0.1:8787` 发就被挡（2026-10-20 端到端量到 138 条 CSP 报错、应用形态退化成文字）；反过来把整个回环段放行 = 本机任何一个进程都能给我们的渲染进程喂脚本 —— 那就是把安全边界拆了；三条边界：① 只映射包根，`..` / 绝对路径 / 别的盘一律 403；② 只 GET、只读；③ 只放 `.mjs` / `.js` / `.json`；三类（包入口该有的形状），其余 415 —— 协议本身不解释代码，但可执行面照这个收窄 */
@@ -359,19 +372,24 @@ async function restartBackendForDev(cfg: BackendConfig, reason: string): Promise
       console.error(`[dev-watch] 端口 ${cfg.httpBase} 5 秒内没让出来 ⇒ 这一轮热重启放弃（不抢也不杀端口上的东西）`)
       return
     }
-    backendProc = startBackend(cfg, IS_PACKAGED)
-    // 热重启是有意换进程：清掉可能排队中的死亡重拉，避免两起撞车
-    if (backendRespawnTimer != null) clearTimeout(backendRespawnTimer)
-    backendRespawnTimer = null
-    backendRespawnAttempts = 0
-    backendProc.on('error', (e: Error) => { console.error('[launcher] 后端进程起不来：', e.message) })
-    attachMockLogSink(backendProc, cfg.writableRoots?.dataRoot)
+    backendProc = await startBackendWithRuntime(cfg)
+    if (backendProc) {
+      // 热重启是有意换进程：清掉可能排队中的死亡重拉，避免两起撞车
+      if (backendRespawnTimer != null) clearTimeout(backendRespawnTimer)
+      backendRespawnTimer = null
+      backendRespawnAttempts = 0
+      backendProc.on('error', (e: Error) => { console.error('[launcher] 后端进程起不来：', e.message) })
+      attachMockLogSink(backendProc, cfg.writableRoots?.dataRoot)
+    } else {
+      console.error('[launcher] node 运行时未就绪 —— 后端暂不起，走重拉节奏自动重试')
+      scheduleBackendRespawn(cfg)
+    }
     const health = await waitBackendUp(cfg.httpBase, 10000)
     if (!health) {
       console.error(`[dev-watch] 新后端 10 秒内没应答 ${cfg.httpBase} ⇒ 界面此刻连不上后端（多半是代码有语法错，看上面那几行后端日志）`)
       return
     }
-    const verdict = backendIdentityVerdict(health, backendProc.pid)
+    const verdict = backendIdentityVerdict(health, backendProc?.pid ?? 0)
     if (!verdict.ok) {
       console.error(`[dev-watch] 新后端身份对不上：${verdict.msg}`)
       return
@@ -396,7 +414,7 @@ function sendBackendState(payload: { state: 'up' | 'down'; reason?: string }): v
 }
 
 /** 后端退出后的判定：故意杀/退出清理直接跳过；端口上已有同应用实例 ⇒ 是「复用现有实例」语义，不算失败 */
-async function handleBackendExit(proc: NodeJS.ChildProcess): Promise<void> {
+async function handleBackendExit(proc: ChildProcess): Promise<void> {
   if (proc === backendProcToIgnore) {
     backendProcToIgnore = null
     return
@@ -415,6 +433,41 @@ async function handleBackendExit(proc: NodeJS.ChildProcess): Promise<void> {
 }
 
 /** 按退避表排队下次重拉；连续失败达封顶就停手并通知渲染层（持久横幅） */
+// ── node 运行时按需下载（2026-12-14 瘦身裁定：node.exe 不随包，装机/升级后首次启动检测补齐）──
+// 版本与 sys-stage-node-runtime 备料的那颗 node 对应（本机构建机 = v24.12.0）—— 升级构建机 node 时同步改这里
+const NODE_RUNTIME_VERSION = 'v24.12.0'
+const NODE_RUNTIME_MIN_BYTES = 50 * 1024 * 1024
+async function ensureNodeRuntime(): Promise<boolean> {
+  if (!IS_PACKAGED) return true
+  const resDir = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath || ''
+  const nodeExe = path.join(resDir, 'node.exe')
+  if (fs.existsSync(nodeExe)) return true
+  if (process.platform !== 'win32') return false
+  const url = `https://nodejs.org/dist/${NODE_RUNTIME_VERSION}/win-x64/node.exe`
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      console.log(`[launcher] node 运行时不在位 —— 从 nodejs.org 下载 ${NODE_RUNTIME_VERSION}（第 ${attempt}/3 次，约 80MB）...`)
+      const res = await fetch(url, { signal: AbortSignal.timeout(600_000) })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const buf = Buffer.from(await res.arrayBuffer())
+      if (buf.length < NODE_RUNTIME_MIN_BYTES) throw new Error(`文件过小（${Math.round(buf.length / 1048576)}MB）—— 下载不完整`)
+      fs.mkdirSync(resDir, { recursive: true })
+      fs.writeFileSync(nodeExe, buf)
+      console.log(`[launcher] node 运行时就绪：${nodeExe}（${Math.round(buf.length / 1048576)}MB）`)
+      return true
+    } catch (e) {
+      console.error(`[launcher] node 运行时下载失败：${e instanceof Error ? e.message : e}`)
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 5000 * attempt))
+    }
+  }
+  return false
+}
+// 统一入口：node 运行时就绪后才 spawn 后端；未就绪返回 null —— 调用方走既有重拉节奏自动重试
+async function startBackendWithRuntime(cfg: BackendConfig): Promise<ReturnType<typeof startBackend> | null> {
+  if (!(await ensureNodeRuntime())) return null
+  return startBackend(cfg, IS_PACKAGED)
+}
+
 function scheduleBackendRespawn(cfg: BackendConfig): void {
   if (quitting) return
   if (backendRespawnAttempts >= BACKEND_RESPAWN_MAX) {
@@ -430,22 +483,26 @@ function scheduleBackendRespawn(cfg: BackendConfig): void {
   backendRespawnTimer = setTimeout(() => {
     backendRespawnTimer = null
     if (quitting) return
-    try {
-      backendProc = startBackend(cfg, IS_PACKAGED)
+    void (async () => {
+      backendProc = await startBackendWithRuntime(cfg)
+      if (!backendProc) {
+        console.error('[launcher] node 运行时未就绪 —— 重拉放弃，走下一轮重拉节奏')
+        scheduleBackendRespawn(cfg)
+        return
+      }
       backendProc.on('error', (e) => { console.error(`[launcher] 后端进程起不来：${e.message}`) })
       attachMockLogSink(backendProc, cfg.writableRoots?.dataRoot)
-    } catch (e) {
-      console.error('[launcher] 后端重拉 spawn 失败:', e instanceof Error ? e.message : e)
-      return
-    }
-    void waitBackendUp(cfg.httpBase, 10000).then((health) => {
-      if (health) {
-        backendRespawnAttempts = 0
-        console.log(`[launcher] 后端重拉成功（pid ${health.pid}）`)
-        sendBackendState({ state: 'up' })
-      } else {
-        console.error(`[launcher] 后端重拉后 10s 仍未应答 ${cfg.httpBase}（看后端日志）`)
-      }
+      void waitBackendUp(cfg.httpBase, 10000).then((health) => {
+        if (health) {
+          backendRespawnAttempts = 0
+          console.log(`[launcher] 后端重拉成功（pid ${health.pid}）`)
+          sendBackendState({ state: 'up' })
+        } else {
+          console.error(`[launcher] 后端重拉后 10s 仍未应答 ${cfg.httpBase}（看后端日志）`)
+        }
+      })
+    })().catch((e) => {
+      console.error('[launcher] 后端重拉异常:', e instanceof Error ? e.message : e)
     })
   }, delay)
 }
@@ -546,13 +603,18 @@ async function boot() {
       console.log(`[launcher] 端口 ${cfg.httpBase} 上已有一个后端在跑（pid ${occupied.pid}）⇒ 本进程的后端会退出并复用它（不抢也不杀）`)
     }
 
-    backendProc = startBackend(cfg, IS_PACKAGED)
-    backendLaunchCfg = cfg
-    // 子进程起不来时这一格必须是**一行看得见的日志**，不是主进程异常框（2026-10-19 装机实测：spawn 报 ENOENT 没人接 ⇒ Node 把它抛成未捕获异常 ⇒ Electron 弹「A JavaScript error；occurred in the main process」，而界面只是停在启动故障门 —— 框把真原因挡住了）
-    backendProc.on('error', (e: Error) => {
-      console.error(`[launcher] 后端进程起不来：${e.message}`)
-    })
-    attachMockLogSink(backendProc, cfg.writableRoots?.dataRoot)
+    backendProc = await startBackendWithRuntime(cfg)
+    if (!backendProc) {
+      console.error('[launcher] node 运行时未就绪 —— 后端暂不起，走重拉节奏自动重试（下载完成后自愈）')
+      scheduleBackendRespawn(cfg)
+    } else {
+      backendLaunchCfg = cfg
+      // 子进程起不来时这一格必须是**一行看得见的日志**，不是主进程异常框（2026-10-19 装机实测：spawn 报 ENOENT 没人接 ⇒ Node 把它抛成未捕获异常 ⇒ Electron 弹「A JavaScript error occurred in the main process」，而界面只是停在启动故障门 —— 框把真原因挡住了）
+      backendProc.on('error', (e: Error) => {
+        console.error(`[launcher] 后端进程起不来：${e.message}`)
+      })
+      attachMockLogSink(backendProc, cfg.writableRoots?.dataRoot)
+    }
   }
 
   // 外置包装载协议：放在包根 env 定下来之后 —— 装机档那一格是 `<安装目录>\node-packages`；开发档是仓库同名那一格，两档同一支判据（与 runtime-data 的 NODE_PACKAGES_ROOT 同口径）
@@ -795,6 +857,19 @@ ipcMain.handle('vaults:open-window', () => { showVaultsWindow(); return { ok: tr
 ipcMain.handle('vaults:close-window', () => { closeAuxWindow(); return { ok: true } })
 ipcMain.handle('logs:open-window', () => { showLogsWindow(); return { ok: true } })
 
+// 2026-12-14 开发者工具面（用户拍板全开）：包作者/Agent 的截屏口 —— 窄面只读、无参数、只拍主窗；装机态渲染层拍不了自己的合成帧（capturePage 只在主进程可用），Agent 走 shell_ui_screenshot 一条命令拿到 PNG，不用裸连 CDP
+ipcMain.handle('shell:capture-page', async () => {
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : BrowserWindow.getAllWindows().find((w) => !w.isDestroyed())
+  if (!win) return { ok: false, error: '没有可截的窗口（壳可能还在启动）' }
+  try {
+    const image = await win.webContents.capturePage()
+    const size = image.getSize()
+    return { ok: true, w: size.width, h: size.height, dataUrl: image.toDataURL() }
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e) }
+  }
+})
+
 /* 库位跨窗广播（2026-11-11）：辅助窗里切了库 ⇒ 主窗那一格也得跟着翻；从前切库只改**本窗**的内存 + localStorage ⇒ 回到主窗仍是上一枚库（用户看着像"切了没生效"）；这一条只做转发：来源窗自己已经翻过了，不回发（回发 = 两扇窗来回甩，永不停） */
 ipcMain.on('kb-vault:changed', (e, id: unknown) => {
   const v = String(id || '')
@@ -813,17 +888,18 @@ function closeAuxWindow(): void {
 // ── 日志中心：跨窗汇聚的唯一存档 ────────────────────────────────────；「日志」窗要汇总**整个应用壳**的提示，而主窗/设置窗/AI 浏览器窗是几个渲染进程；内存里的日志流互不可见 ⇒ 每条日志 append 到这里（带来源窗 id），存最近 500 条；再广播给**除来源外**的所有窗 —— 来源窗自己已经画过了，排除掉即天然不重复；500 这一档与渲染层 `executionLogs` 那条封顶逐字相同：两边各定一个数，早晚会有一边先漂
 const LOG_CENTER_CAP = 500
 const logCenterBuf: Array<Record<string, unknown>> = []
-ipcMain.on('log-center:append', (e, entry: Record<string, unknown>) => {
+function pushLogCenter(entry: Record<string, unknown>, originId?: number): void {
   if (!entry || typeof entry !== 'object') return
-  const item = { ...entry, origin: e.sender.id }
+  const item = { ...entry, ...(originId === undefined ? {} : { origin: originId }) }
   logCenterBuf.push(item)
   if (logCenterBuf.length > LOG_CENTER_CAP) logCenterBuf.splice(0, logCenterBuf.length - LOG_CENTER_CAP)
   // 2026-12-04 统一标准：广播含发送窗（__echo=true）—— 以前排除发送窗，包 Board 直推 logCenter 的行（wq-blueprint 拉取日志等）同窗永远看不见；渲染层靠 _uid 认出自己 addExecutionLog 发的那条不重灌，__echo 且无 _uid 的就是 Board 直推，同窗第一次进屏
   for (const w of BrowserWindow.getAllWindows()) {
     if (w.isDestroyed()) continue
-    try { w.webContents.send('log-center:append', w.webContents.id === e.sender.id ? { ...item, __echo: true } : item) } catch { /* 目标窗已在关闭流程 */ }
+    try { w.webContents.send('log-center:append', originId !== undefined && w.webContents.id === originId ? { ...item, __echo: true } : item) } catch { /* 目标窗已在关闭流程 */ }
   }
-})
+}
+ipcMain.on('log-center:append', (e, entry: Record<string, unknown>) => pushLogCenter(entry, e.sender.id))
 ipcMain.handle('log-center:dump', () => logCenterBuf)
 // 从前清空只清**渲染进程自己**那份内存，主进程这份存档原封不动 ⇒ 重开一扇日志窗时；`log-center:dump` 把旧存档回放出来 ⇒ 用户看着像"清空这一下是假动作"；这一条要做三件事：① 存档清掉；② 广播给**除来源外**的所有窗（来源窗自己已经清了）；③ 回一句 ok，让调用方知道这条通道是通的
 ipcMain.handle('log-center:clear', (e) => {
@@ -970,7 +1046,12 @@ ipcMain.handle('updater:check', async () => {
 })
 ipcMain.handle('updater:update', async () => {
   try {
-    return await applyUpdate()
+    return await applyUpdate((p) => {
+      // 下载进度实时推给主窗横幅（「下载中 45%（1.2MB/s）」——慢网络下「处理中…」被当成卡死，2026-12-14 虚拟机实测教训）
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        try { mainWindow.webContents.send('updater:progress', p) } catch { /* 窗已在关闭流程 */ }
+      }
+    })
   } catch (e) {
     return { ok: false, available: false, localCommits: null, remoteCommits: null, remoteSha: null, updated: false, error: (e as Error).message || String(e) }
   }
@@ -986,7 +1067,34 @@ ipcMain.handle('updater:relaunch', async () => {
 ipcMain.handle('shell:restart', async () => {
   const launcher = path.join(path.dirname(process.execPath), 'node-packages', 'aziya-agent-launch.cmd')
   if (IS_PACKAGED && fs.existsSync(launcher)) {
-    spawn('explorer.exe', [launcher, 'start'], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+    // 握手修复：以启动器 status 读数替代固定等待，判据全在 shell-restart-handshake（避免 ready 短路不拉新实例）
+    const launcherPs1 = path.join(path.dirname(process.execPath), 'node-packages', 'aziya-agent-launch.ps1')
+    const probe = (): ReturnType<typeof parseLauncherStatus> => {
+      if (!fs.existsSync(launcherPs1)) return null
+      try {
+        const out = execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', launcherPs1, 'status'], { encoding: 'utf8', timeout: 4000, windowsHide: true })
+        return parseLauncherStatus(out)
+      } catch { return null }
+    }
+    if (decideRestartAction(probe(), 'before-stop', 0, 8000) === 'stop') {
+      try {
+        backendProcToIgnore = backendProc   // 我们主动杀的，别触发死亡重拉
+        backendProc?.kill()
+      } catch { /* 后端已死无所谓 */ }
+      // 轮询 status 取代固定等待：占着就等、空了立即拉、超时也拉（总比进程归零强）
+      const began = Date.now()
+      for (;;) {
+        const action = decideRestartAction(probe(), 'after-stop', Date.now() - began, 8000)
+        if (action !== 'wait') break
+        await new Promise((r) => setTimeout(r, 300))
+      }
+    }
+    // 经 powershell 而非 cmd：node 对含空格参数自动加引号会撞 cmd /s 规则静默炸；ps1 路径用单引号，双引号只包整条 -Command
+    if (fs.existsSync(launcherPs1)) {
+      spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `& '${launcherPs1}' start`], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+    } else {
+      spawn('cmd.exe', ['/d', '/s', '/c', `call "${launcher}" start`], { detached: true, stdio: 'ignore', windowsHide: true }).unref()
+    }
     setTimeout(() => app.exit(0), 300)
     return { ok: true, installed: true }
   }
@@ -1106,7 +1214,6 @@ function setupTray() {
       }
     })
   }
-  const petOn = petCtl?.state().enabled !== false
   const ctxMenu = Menu.buildFromTemplate([
     {
       label: '显示窗口',
@@ -1117,10 +1224,6 @@ function setupTray() {
         }
       },
     },
-    {
-      label: petOn ? '隐藏桌面宠物' : '显示桌面宠物',
-      click: () => { petCtl?.setEnabled(!petOn) },
-    },
     { type: 'separator' },
     {
       label: '退出',
@@ -1130,7 +1233,6 @@ function setupTray() {
           try { backendProc.kill('SIGTERM') } catch { /* ignore */ }
         }
         // 只 destroy 主窗撤不掉进程：设置与仓库那两颗预热窗还活着（关掉只是 hide）；而 `window-all-closed` 要等**全部**窗关闭才发 ⇒ 托盘点「退出」后应用照旧在后台跑
-        try { petCtl?.dispose() } catch { /* 已关 */ }
         for (const w of BrowserWindow.getAllWindows()) {
           try { w.destroy() } catch { /* 已经没了 */ }
         }
@@ -1190,7 +1292,6 @@ app.on('second-instance', () => {
   if (backendProc && !backendProc.killed) {
     try { backendProc.kill('SIGTERM') } catch { /* ignore */ }
   }
-  try { petCtl?.dispose() } catch { /* 已关 */ }
   for (const w of BrowserWindow.getAllWindows()) {
     try { w.destroy() } catch { /* 已经没了 */ }
   }

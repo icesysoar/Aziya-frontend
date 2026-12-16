@@ -1,4 +1,5 @@
-// @ts-nocheck；platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
+// @ts-nocheck
+//；platform-09: JS→TS 迁移期标注（原 .js，类型化随后续卡渐进补齐）
 /* node-registry.js — vue-flow 节点定义加载器与组件注册表；从后端 /object_info 获取 ALPHA_NODES, 为每个节点类型创建 Vue 组件, 注册到 vue-flow 画布；节点类型: 通用节点 (6 个): 参数, Python, Switch, ForEach, Merge, Display · 原子节点 (18 个): 数据源, 提交回测, ... (node_defs/*.json) · 共 24 个；ALPHA_NODES 结构 (来自 /object_info)，每个类型名下带：input: { required: {...}, optional: {...} } · output: ["DATA"] · output_name: ["DATA"] · input_order: { required: [...], optional: [...] } ·；name, display_name, category, description, color, api_endpoint, exec_func ·；input_port_types: { dataset_id: "STRING", ... } · output_port_types: { DATA: "DATA" } · port_types: { 完整端口类型表 } */
 
 import { defineComponent, h, ref, reactive, markRaw, computed } from 'vue';
@@ -11,6 +12,9 @@ import { countPortEdges } from './node-port-edge-count.ts';
 import { isNodeBypassed } from './node-bypass.ts';
 // 静音（别人那张图上带的 `mode:4`，导入时写成 `data.muted`）：引擎那一半在 node-bypass.ts 已生效；这三处挂类点是**屏上**那一半 —— 一颗亮着却不执行的颗，用户读到的就是「界面在说反话」；压暗复用忽略那一条现成的规则（所以静音也挂 `alpha-node--bypassed`），牌面文字由 CSS 里那条；组合选择器换成「静音」。**刻意不再写一套灰罩**：那条锁自己的验牙会被我多出来的 color-mix 弄红；详见 .aziya/tasks/board.md 的
 import { isNodeMuted } from './node-bypass.ts';
+// 节点图标色单一口径：用户选色 > 包声明色 > Houdini default.nodecolors 类型色 > CSS 中性灰；只写 --node-color，不碰板体 --node-bg（v25 素板裁定）
+import { resolveNodeColor } from './node-type-color.ts';
+import { flagFamilyForType, flagKeyAtSlot, flagMissingReason } from './node-flag-family-wiring.ts';
 // 收起态瓦片：形状与旗标语义来自 Houdini 的外观蓝图（lib/node-tile.ts 只给判据，颜色在 CSS）；—— 瓦片拼装（renderNodeTile）已搬进 nodes/node-tile-view.ts 共享件，本文件只取件；助手活动可视链路（用户 2026-10-05）：机器面/接管助手正在操作本节点 → 标题高亮；状态源 = 后端 /api/run/activity 的前端单例轮询（composable 模块级单例，与 AppTopShell 同一份）；⚠️ 这里只接 `isNodeOperating(id)`（**按键粒度**），刻意不接那份整页状态 ref：卡片渲染函数读一个 ref 就等于给全部 N 张卡注册依赖，而那条轮询每 3 秒回一次 ——；换一次引用就是一次全画布重渲染（用户 2026-10-05 报「切工作流卡、顶部滑块卡、整体很卡」；的主因之一）。按键索引只有真变（换节点/收工）才惊动涉及的那一两张卡；顶栏那种**面板级**消费方（就一处 tab 列表）读整份 ref 才是正确用法，两者刻意分开
 import { isNodeOperating } from '../node-packages/agent/core/composable-use-assistant-activity.ts';
 // nodes-10: 可用性门求值核心 (TTL 缓存 + 抖动容错)
@@ -111,6 +115,11 @@ import { useNodeResize } from './composable-use-node-resize.ts';
 import { resolveDeclaredSize } from './node-size.ts';
 // nodes-13 V1: 应用形态就地渲染复用使用态渲染器 (capability-renderers)；⚠️ 不能顶层静态 import —— capability-renderers.ts 内联 import 了 8 个 Board.vue；顶层静态依赖会让纯 Node(node:test)/vite 两条路径都拖入 .vue 解析 (Node 不认 .vue → ERR_UNKNOWN_FILE_EXTENSION)；因此改在渲染到 app 形态时异步 import() + ref 持有组件 (vite 能解析 .vue; node:test 顶层不触发动态加载)；自定义 widget 控件 (修复 combo 点击冲突 + slider 样式对齐设计稿)；超行数文件治理: 端口/图标/widget VNode 渲染助手拆至 node-widget-renderers.ts (单向依赖, 无环)
 import { createWidget, createHandle, createWidgetHandle } from './node-widget-renderers.ts';
+// 端口带角度锚点（Houdini NodeShapes inputs/outputs）：只在节点显式声明 data.portAnchors 时启用，
+// 形状取 data.shape 覆写或类型查表；未声明的节点完全走原 portLeft() 等距 → 零视觉变化。
+import { shapeForNodeType } from './node-shape-registry.ts';
+import { isExplicitShapeType } from './node-shape-map.ts';
+import { anchorForPort } from './node-port-anchors.ts';
 // 第③笔：节点详细说明的问号悬浮件。文案唯一取法住 node-help.ts（一片叶子，零 import）；瓦片上那枚「?」（与 +/∨ 两颗圆钮）已随 2026-10-30 用户红叉令整枚退役 —— 内容入口是**双击瓦片；（判据与去向记在 `nodes/node-tile-view.ts:107-109`）。连带两枚 import 一起摘掉：恒瓦片换代后这文件里既没有那颗问号的挂载点，也没有取说明函数的调用点（现读各只剩 import 行）；留着就是"声明还挂在已拆掉的那个宿主上"，下一个人会照注释以为画布标题栏还有一枚问号；详细说明这一件本身没退役：它仍由属性栏/配置表单那一头挂（`node-content.ts:374`）；取法仍是同一份 `node-help.ts:helpTextOf` —— 一头挂，就不会出现两边各写一份迟早漂开；nodes-52/nodes-53: UI 复合体 / PB1 / 自动化动作 / consumer 四套集中定义已全部迁至；nodes/<slug>/node.json (经 /object_info 装配) —— 顶层不再有任何 mergeXxxNodeDefs；N2.1: 节点能力包 (一次注册三处消费) — 画布渲染读 cap.canvas
 import { mergeNodeCapabilities, getNodeCapability, capabilityToNodeDef, layoutOf, listNodeCapabilities, syncBackendVisibility } from './node-capability.ts';
 import { setRegistrationProbe } from './node-package.ts';
@@ -594,9 +603,14 @@ function createNodeComponent(nodeDef) {
 
       // Houdini 式旗标槽点击（2026-11-18 用户「四个边的按钮都能按功能去点击」）：与 openNodePageFromTile 同一先例 —— 节点渲染层拿不到 CanvasPanel 的 ref，走 window 事件桥；slot → 旗标映射照 Houdini NodeShapeFlags/sop.json：0 bypass / 1 lock(+secondary K 软锁)；2 template(mute) / 3 display。**四槽全部可点**，且四槽都翻可保存的数据位；（bypass / locked / muted / display，2026-11-29：display 从「跑一下」改成输出节点标记）；槽 1 的第二旗（软锁 K）落在这里：Shift+点击槽 1 = 冻结/解冻（`softlock` 交给；CanvasPanel 走 onFreezeNode 那一对写口，它会顺带把快照定进 data.frozenResults）
       function toggleFlagFromTile(slot: number, e?: MouseEvent) {
-        const flagMap = { 0: 'bypass', 1: 'locked', 2: 'muted', 3: 'display' } as const;
-        const flag = slot === 1 && e && e.shiftKey ? 'softlock' : (flagMap as Record<number, string>)[slot];
-        if (!flag) return;
+        // 显示层（node-tile-view）与此派发同读一张族表：族把旗字母放哪个槽，点击就翻回哪个状态位
+        const family = flagFamilyForType(nodeName);
+        const flag = flagKeyAtSlot(family, slot, !!(e && e.shiftKey));
+        if (!flag) {
+          const why = flagMissingReason(family, slot);
+          if (why) console.warn(`[节点旗标] ${why}；点击已忽略，未改动任何状态。`);
+          return;
+        }
         window.dispatchEvent(new CustomEvent('alpha-node-flag-toggle', { detail: { nodeId: props.id, flag } }));
       }
 
@@ -666,7 +680,8 @@ function createNodeComponent(nodeDef) {
 
       return () => {
         // 节点类型色 (test: nodes-13 P0 TDZ 修复 —— 上移声明到 app 分支之前, 供 renderAppFormShell 使用)
-        const nodeColor = props.data?.color || color;
+        // 2026-12-16 接 211 条 Houdini 类型色：包没声明色时按类型兜底（node-type-color.ts）；只影响 --node-color，板体素板不动
+        const nodeColor = resolveNodeColor({ declaredColor: props.data?.color, defColor: color, type: nodeName });
         // ui-57 十一次修正: 节点显示标题 = 属性栏「标题」配置 (widgetValues.title, 非空时)；否则回退类型名 —— 属性栏与节点显示保持一致 (chat-dialog 等能力包节点有 title widget)；nodes-66 PM 十次迭代 Part 1: 改为**共享口径** resolveNodeTitle —— 与应用态 dockview；面板标题同源, 否则节点态露出内部 type (chat-dialog) 而应用态是中文名 (对话栏)；两态"内容没对上"的可见根因之一即此
         const titleText = resolveNodeTitle({ id: props.id, type: nodeName, data: props.data });
         // nodes-29: 读取异步 renderer 就绪信号 (订阅依赖), 就绪后自动重渲染, 无需用户手动折叠
@@ -722,6 +737,14 @@ export function foldShownByGroupPorts(shownIn: any[], gpDecl: any): any[] {
 function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor, allInputs, allOutputs, opts) {
   // 同 renderAppFormShell —— shapeOf 缺席就退回改动前的圆点形状
   const { nodeRef = { value: null }, sizeStyle = { value: {} }, locked = false, onExpand = () => {}, displayTitle = nodeName, shapeOf = null, onFlagClick = null } = opts || {};
+  // 端口锚点启用判据（一处配置 = 形状表精确登记一行）：
+  //   · data.portAnchors === true（显式强制）或
+  //   · type 在 EXACT_SHAPE_BY_TYPE 精确登记（壳已为这颗真实节点规划形状语义）
+  //   ⇒ 按形状锚点定位端口（带角度、数量逐形状配）；形状 = data.shape 覆写优先，否则按类型查表。
+  //   仅靠族前缀兜底的未规划节点 → anchor 恒 null → 走原 portLeft() 等距，零视觉变化。
+  const _data = (props && props.data) || {};
+  const _shapeName = shapeForNodeType(nodeName, _data.shape);
+  const _portAnchorsOn = _data.portAnchors === true || isExplicitShapeType(nodeName);
   // 输入端口默认隐藏 (悬停/已连接才显示), 输出端口沿底部边缘；④ 一族一颗点（用户 2026-11-03 拍定，接口封顶 4）；★ 只改**位置**，一个把手都不删：vue-flow 按 handleBounds 里的 id 找边的端点；少一个把手 = 那条线的头扎回节点中心（port-types.ts:380 记过那一族，用户原话；「连线没有接到接口上」）。所以同族的真实把手全部留着、叠在同一格上；★ 分组只吃**真的会画出来的**那些口：inputShowsHandle 滤掉的配置项不占接口；把它们算进分组会让格位整体错位一格（少画一颗、每颗偏一点，比不并更难查）；Houdini 式组口折叠（2026-11-17）：节点定义带 group_ports 时，把共享组前缀的多个入口；折成一个组口代表（组名 + 组类型），顶边只占一格；展开/提交仍按组内逐口走；没有声明 group_ports 的节点完全不受影响（零风险）。设计：docs/design/group-port-folding-20261117.md
   const gpDecl = nodeDef && nodeDef.group_ports;
   // 修复（2026-11-17）：c568cff69 组口折叠改动引用了 shownIn，却把折叠前的那行声明一起删了 ——；整个应用态画布当场 ReferenceError（renderCompactBar 的 shownIn is not defined）；这行是折叠逻辑的输入本身（真的会画出来的那些口），不是遗留死码；按折叠前的原样补回
@@ -740,14 +763,20 @@ function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor, allInp
     const t = String(inp.type || 'STRING');
     const p = inPos.get(portHandleId(String(inp.name), t));
     // 折叠后这一格里叠着同族的多个把手，屏上看到的是"最上面那个"的颜色；按类型取色会让 widget 口（INT/FLOAT/COMBO 两张型表都不在册 → 回兜底灰；而兜底灰与 K 族同色）把 V 族那颗点画成 K 的颜色 —— 违反用户 rule 2；「这个圆形相当于外面这些管线我们定好的那 4 个颜色」。所以递**族色**；（胶囊那套按线数变形的行为是 的旧裁定，本笔不动。）
-    return createHandle('target', inp.name, t, p ? p.slot : idx, p ? p.slots : foldedShown.length, familyColor(p ? p.family : familyOf(t)), portZoneOf(nodeDef, inp.name, 'target'),
-      shapeOf && shapeOf(inp.name, 'target', nodeDef))
+    const _idx = p ? p.slot : idx;
+    const _total = p ? p.slots : foldedShown.length;
+    return createHandle('target', inp.name, t, _idx, _total, familyColor(p ? p.family : familyOf(t)), portZoneOf(nodeDef, inp.name, 'target'),
+      shapeOf && shapeOf(inp.name, 'target', nodeDef),
+      _portAnchorsOn ? anchorForPort(_shapeName, 'input', _idx, _total) : null)
   }).filter(Boolean);
   const outPorts = (allOutputs || []).map((out: any, idx: number) => {
     const t = String(out.type || 'STRING');
     const p = outPos.get(portHandleId(String(out.name), t));
-    return createHandle('source', out.name, t, p ? p.slot : idx, p ? p.slots : (allOutputs || []).length, familyColor(p ? p.family : familyOf(t)), portZoneOf(nodeDef, out.name, 'source'),
-      shapeOf && shapeOf(out.name, 'source', nodeDef))
+    const _idx = p ? p.slot : idx;
+    const _total = p ? p.slots : (allOutputs || []).length;
+    return createHandle('source', out.name, t, _idx, _total, familyColor(p ? p.family : familyOf(t)), portZoneOf(nodeDef, out.name, 'source'),
+      shapeOf && shapeOf(out.name, 'source', nodeDef),
+      _portAnchorsOn ? anchorForPort(_shapeName, 'output', _idx, _total) : null)
   });
   return h('div', {
     ref: nodeRef,

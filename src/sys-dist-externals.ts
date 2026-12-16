@@ -12,7 +12,7 @@
 import fs from 'node:fs'
 const SELF_NAME = import.meta.url.split('/').pop()
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { REPO_ROOT } from './sys-version-source.ts'
 /** 一条静态说明符：`import …from"X"` 或 `import"X"`（空格可有可无），X 是以 `./`/`../` 开头的 `.ts`/`.tsx`。
  *  口径就一条：**成品里不该出现"直接加载 .ts"** —— 那是指向仓内源码的说明符，只有 dev 的 vite 服务得了。 */
 const STATIC_TO_SRC = /(?:^|[;\s}])import\s*(?:[^;"']*from\s*)?["'](\.\.?\/[^"']+\.(?:ts|tsx))["']/g
@@ -59,7 +59,7 @@ export function auditDist(distDir: string): DistAudit {
 }
 
 function main(argv: string[]): number {
-  const root = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '..')
+  const root = REPO_ROOT
   const distDir = path.join(root, 'dist')
   const a = auditDist(distDir)
   if (a.missing) {

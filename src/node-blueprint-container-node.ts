@@ -37,10 +37,11 @@ export default defineComponent({
     // 容器也要知道「这个接口接了几条线」—— 与编排壳同一力学：在渲染函数里读；`flow.edges.value` 即注册依赖，接上/断开都会让这个节点重渲染；不在 vue-flow 上下文（单测直挂、页面模式）时退成「一条都没有」= 圆点，不抛；形状必须写出来：`(): [] => ...` 不写返回类型，TS 会把空数组字面量推成 never[]；于是下面每一条 e.source/e.targetHandle 都报「属性不存在」（本仓那句老话：不显式写形状，类型就替你猜）
     type EdgeLike = { source?: string; target?: string; sourceHandle?: string | null; targetHandle?: string | null };
     let getEdges: () => EdgeLike[] = () => [];
+    // 无障碍：端口按数据类型形状区分（色盲友好）。缺省关 ⇒ 不给 type-shape 类 ⇒ 端口点仍是圆。
+    // 必须在 try 外：createHandle（块外）也读它，放在 try 内会让块外作用域看不到 ui。
+    const ui = useUiStore();
     try {
       const flow = useVueFlow();
-// 无障碍：端口按数据类型形状区分（色盲友好）。缺省关 ⇒ 不给 type-shape 类 ⇒ 端口点仍是圆。
-const ui = useUiStore();
       getEdges = () => flow.edges.value as EdgeLike[];
     } catch {
       // 不在 VueFlow 作用域内（单测直挂、页面模式）：形状退回默认「一条都没有」= 圆点，连线功能不受影响；必须出一行声而不是拿注释填空 —— 静默 catch 是本仓 ⑧ 那条只许减的账，涨一笔就连坐别人下一次提交

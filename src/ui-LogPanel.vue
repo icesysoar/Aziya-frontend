@@ -376,11 +376,17 @@ async function loadFileHistory(): Promise<void> {
   finally { _histBusy = false }
 }
 let _histTimer: ReturnType<typeof setInterval> | null = null
+/* 后台窗口的定时器会被节流/挂起 ⇒ 回到前台补拉一次，否则屏上还停在两小时前那一批（2026-12-14 实拍） */
+function onFocus(): void { if (tab.value === 'events') void loadFileHistory() }
 onMounted(() => {
   void loadFileHistory()
   _histTimer = setInterval(() => { if (tab.value === 'events') void loadFileHistory() }, 15000)
+  window.addEventListener('focus', onFocus)
 })
-onUnmounted(() => { if (_histTimer) { clearInterval(_histTimer); _histTimer = null } })
+onUnmounted(() => {
+  if (_histTimer) { clearInterval(_histTimer); _histTimer = null }
+  window.removeEventListener('focus', onFocus)
+})
 </script>
 
 <style scoped>

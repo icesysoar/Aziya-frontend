@@ -1,4 +1,5 @@
-// @ts-nocheck；原 .mjs 迁移（纯 JS 零标注渐进类型化起点——类型检查随渐进补标注逐步开启）；OpenAziya 模拟后端（仅用于前端离线验证）；实现：POST /api/sessions/new + WebSocket /ws 事件流 + Desk/Channels/Knowledge/Agents REST 路由；模拟 OpenAziya 后端协议（响应形状与前端约定一致）
+// @ts-nocheck
+//；原 .mjs 迁移（纯 JS 零标注渐进类型化起点——类型检查随渐进补标注逐步开启）；OpenAziya 模拟后端（仅用于前端离线验证）；实现：POST /api/sessions/new + WebSocket /ws 事件流 + Desk/Channels/Knowledge/Agents REST 路由；模拟 OpenAziya 后端协议（响应形状与前端约定一致）
 import { WebSocketServer } from 'ws'
 import { loadComfySettings, persistComfySettings, type ComfySettingsDoc } from '../node-packages/comfy/core/comfy-settings.ts'
 import { originAllowed, tokenFromRequest, tokenMatches } from '../node-packages/net/core/net-request-guard.ts'
@@ -219,7 +220,7 @@ import { readKbVisibleDoc, runKbToolSearch } from '../node-packages/kb/core/kb-k
 import { kbSharesFile, loadKbShares, shareGrantsFor } from '../node-packages/kb/core/kb-shares.ts'
 // (数据本地化 Phase G): 技能落盘 —— 每技能 <私有根>/skills/<名>/SKILL.md + 启停/删除名单
 import { loadSkillsFrom, writeSkillState } from '../node-packages/skill/core/skill-store.ts'
-import { appendUiLog, uiLogFileOf } from './ui-log.ts'
+import { appendUiLog, truncateUiLog, uiLogFileOf } from './ui-log.ts'
 // (数据本地化 F): 助手信息目录化落盘 —— 每助手 data/agents/<id>/{agent,config}.json；S3 (V4): 再加整档案导出包 / 导入落盘（buildAgentBundle / applyAgentBundle）；S4 (V5): 再加双文档孤儿键归一（normalizeAgentDoc / normalizeAgentConfig）
 import {
   scanAgentHomes,
@@ -1917,6 +1918,20 @@ const server = http.createServer((req, res) => {
     return
   }
 
+  // `DELETE /api/logs/ui?date=YYYY-MM-DD` —— 「清空」必须落到文件：只清界面内存的话，日志窗每 15 秒 tail 一次就把清掉的行又灌回来（2026-12-14 用户实拍：清空后仍显示两小时前的时间）
+  if (path === '/api/logs/ui' && req.method === 'DELETE') {
+    const date = String(q.get('date') || '')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' })
+      res.end(JSON.stringify({ error: 'bad date' }))
+      return
+    }
+    const ok = truncateUiLog(pathMod.dirname(SESSIONS_ROOT), date)
+    res.writeHead(ok ? 200 : 500, { 'Content-Type': 'application/json; charset=utf-8' })
+    res.end(JSON.stringify({ ok, date }))
+    return
+  }
+
   // `GET /api/comfy/engine/last-run` —— 上一轮跑图的逐帧轨迹（只读诊断口）；用户只看到"卡住"），现场就彻底消失了，连"到底报没报错、卡在哪一颗"都无从查起；这里只记**最近一轮**的帧（带相对毫秒），不落盘、不含图内容，够答"它跑到哪、说了什么"
   if (path === '/api/comfy/engine/last-run' && (req.method === 'GET' || req.method === 'HEAD')) {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
@@ -2186,6 +2201,11 @@ const server = http.createServer((req, res) => {
 })
 
 function send(res, code, obj, raw = false) {
+  // 2026-12-14 韧性护栏：偶发双发（实测 GET /api/app-bridge/drain 走出 ERR_HTTP_HEADERS_SENT「路由处理异常」刷进错误日志）—— headers 已发就放弃这一次写：响应已经出去了，再写只会炸成假报错误导排障；打一行 warn 留痕即止
+  if (res.headersSent) {
+    try { console.warn(`[mock] 双发拦截：${res.req?.method || '?'} ${res.req?.url || '?'} 已响应过，忽略本次 ${code}`) } catch { /* res.req 缺席不拦日志 */ }
+    return
+  }
   res.writeHead(code, {
     'Content-Type': raw ? 'text/plain; charset=utf-8' : 'application/json; charset=utf-8',
     // 禁止浏览器缓存 GET 响应，避免「写入后读回旧值」导致前端状态不刷新

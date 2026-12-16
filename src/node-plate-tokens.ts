@@ -46,8 +46,12 @@ export const PLATE = {
 } as const
 
 export const PORT = {
-  /** 端口圆点直径 (px)。--an-node-port-size（Houdini 实测；首版 9px 偏大） */
+  /** 端口圆点**视觉**直径 (px)。--an-node-port-size（Houdini 实测 7px；首版 9px 偏大） */
   size: 7,
+  /** 端口**命中**直径 (px)。Houdini GraphConnectorRadius 0.045 vs PickRadius 0.15 ≈ 3.33×；
+   *  本仓取 15px（视觉 7 + 每边外扩 4），与 alpha-node-layout-fix.css 既有 ::before inset:-4px 逐字一致。
+   *  ★ 与 size 分离：换主题/改视觉点不动命中，改命中不动视觉（Houdini 两度量各自独立）。 */
+  pickSize: 15,
   /** 同侧端口间距上限 (px)。--an-port-gap（Houdini 实测） */
   gap: 13.5,
   /** 端口推出板体间隙 (px)：端口圆点完全在板外。--an-port-offset */
@@ -83,6 +87,12 @@ export const EDGE = {
   /** 共线判定 cos60° 阈值；同向夹角 ≤ 60° 视为近直 → 退化斜直线 */
   STRAIGHT_COS: Math.cos(Math.PI / 3),
 } as const
+
+/** 命中区每边外扩 (px) = (命中直径 − 视觉直径)/2。喂 CSS ::before inset。 */
+export const portHitInset = () => (PORT.pickSize - PORT.size) / 2
+
+/** 命中区直径 (px)。与视觉直径 PORT.size 分离，各自成令牌。 */
+export const portHitDiameter = () => PORT.pickSize
 
 /** 板角半径 (px) = 板高 × Houdini 角系数。 */
 export const plateCornerRadius = (h: number) => h * PLATE.cornerFactor

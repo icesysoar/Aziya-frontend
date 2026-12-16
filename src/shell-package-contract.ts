@@ -133,6 +133,40 @@ function checkImports(dir: string, entryFiles: string[]): string[] {
   return errors
 }
 
+/** BE-04（contract-7）：后端目录形状与命名统一 —— 只看路径/文件名，不解析业务内容，兼容任意技术栈。
+ *  允许两种节点实现形态：① nodes/<slug>/register.js + execute.js；② nodes/<slug>.js 单文件。
+ *  文件名只许 [A-Za-z0-9._-]；有 nodes/<slug>/ 目录却既无 register/execute 又无同名单文件 → 判红。 */
+function checkBackendShape(dir: string, files: string[]): string[] {
+  const errors: string[] = []
+  const fileSet = new Set(files)
+  for (const rel of files) {
+    const name = rel.split('/').pop() || ''
+    if (!/^[A-Za-z0-9._-]+$/.test(name)) {
+      errors.push(`BE-04 文件名/目录名不合规：${rel}（只许 [A-Za-z0-9._-]，禁空格/大写/中文）`)
+    }
+  }
+  const dirs = new Set<string>()
+  for (const rel of files) {
+    const parts = rel.split('/')
+    if (parts[0] === 'nodes' && parts.length >= 3) dirs.add(parts[1])
+  }
+  for (const slug of dirs) {
+    const prefix = `nodes/${slug}/`
+    const hasReg = files.some((f) => f.startsWith(prefix) && /register\.(js|mjs)$/.test(f))
+    const hasExec = files.some((f) => f.startsWith(prefix) && /(execute|executor)\.(js|mjs)$/.test(f))
+    const hasSingle = fileSet.has(`nodes/${slug}.js`) || fileSet.has(`nodes/${slug}.mjs`) ||
+      files.some((f) => {
+        if (!f.startsWith(prefix)) return false
+        const rest = f.slice(prefix.length)
+        return /^[^/]+\.(js|mjs)$/.test(rest) && !/register|execute|executor/.test(rest)
+      })
+    if (!hasReg || !hasExec) {
+      if (!hasSingle) errors.push(`BE-04 节点目录 ${prefix} 缺 register.js/execute.js，且无单文件实现（${slug}.js）`)
+    }
+  }
+  return errors
+}
+
 /** R1：至少一张预设工作流，且图里每个节点都是本包声明过的类型，或已声明依赖包的节点（T2 放宽：数据层跨包引用合法，代码隔离照旧） */
 function checkWorkflows(dir: string, manifest: ShellPackageManifest, seenPages?: Map<string, string>): { errors: string[]; workflows: ContractWorkflowRef[] } {
   const errors: string[] = []
@@ -200,11 +234,13 @@ function checkRuleCopy(dir: string): string[] {
   try { text = fs.readFileSync(file, 'utf8') } catch {
     return [`R7 ${PACKAGE_CONTRACT_FILE} 读不出来（权限或编码问题）`]
   }
-  // 文档首屏写着 `契约版本：contract-N`；抓最大的那个数字，认最新口径
-  let version = 0
-  for (const m of text.matchAll(/contract-(\d+)/g)) version = Math.max(version, Number(m[1]))
+  // 版本只认首屏声明行「契约版本：contract-N」，正文里任何 contract-N 字面（历史引用、
+  // 迁移说明、未来版本占位）都不参与判定——全文取 max 会让正文更大的数字掩盖真实落后，
+  // 也会让没有声明行的文档靠正文数字蒙混过关（contract-version-parse.test.ts 锁死）。
+  const decl = text.match(/契约版本[：:]\s*`?contract-(\d+)`?/m)
   const current = Number(SHELL_PACKAGE_CONTRACT_VERSION)
-  if (!version) return [`R7 ${PACKAGE_CONTRACT_FILE} 里找不到 contract-N 版本标记（是不是只留了链接或删节了？）`]
+  if (!decl) return [`R7 ${PACKAGE_CONTRACT_FILE} 首屏找不到「契约版本：contract-N」声明行（正文里的 contract-N 不算；是不是只留了链接或删节了？）`]
+  const version = Number(decl[1])
   if (version < current) {
     return [`R7 包内规则副本是 contract-${version}，壳当前是 contract-${current}：把新版 ${PACKAGE_CONTRACT_FILE} 复制进去再交付`]
   }
@@ -219,10 +255,9 @@ function checkRuleCopy(dir: string): string[] {
  *  启发式判定：宁可多报（作者照规范改成工厂调用即可消红）不可漏报。 */
 function checkSelfDrawnControls(dir: string, files: string[], pkgId: string): string[] {
   const errors: string[] = []
-  // 排除 vendor/（第三方打包件，如 CodeMirror）与纯样式模块（*-css-* / style-*，CSS 文本里的开关样式不算自绘控件本体）
+  // vendor/ 也扫（自己写的样式塞进 vendor 不算第三方）；只豁免 node_modules 与纯样式模块（CSS 文本里的开关样式不算自绘控件本体）
   const codeFiles = files.filter((rel) => /\.(mjs|js)$/.test(rel)
     && !rel.startsWith('node_modules/')
-    && !/(^|\/)vendor\//.test(rel)
     && !/(^|\/)[^/]*(css|style)[^/]*\.(mjs|js)$/.test(rel))
   const patternA = /['"`]an-(toggle|number-step|select|slider-block|color|dropdown)['"`]/
   const patternB = /\bh\(\s*['"`](input|select|textarea)['"`]|createElement\(\s*['"`](input|select|textarea)['"`]/
@@ -265,7 +300,7 @@ function checkNumberWidgetLabel(dir: string, files: string[]): string[] {
  *  启发式只警告不判红：内容元素（图表/状态点）用语义色合法，命中请人工确认是不是根节点。 */
 function checkBoardHardcodedBackground(dir: string, files: string[]): string[] {
   const warnings: string[] = []
-  const targets = files.filter((rel) => /\.(mjs|js|css|vue)$/.test(rel) && !rel.startsWith('node_modules/') && !/(^|\/)vendor\//.test(rel))
+  const targets = files.filter((rel) => /\.(mjs|js|css|vue)$/.test(rel) && !rel.startsWith('node_modules/'))
   const pattern = /background(?:-color)?\s*:\s*(?:#fff\b|#ffffff\b|white\b)|(?<![-a-z])color\s*:\s*(?:#fff\b|#ffffff\b|white\b)/i
   for (const rel of targets) {
     let source = ''
@@ -273,6 +308,77 @@ function checkBoardHardcodedBackground(dir: string, files: string[]): string[] {
     if (pattern.test(source)) warnings.push(`§8.6 ${rel} 里出现写死的白底/白字（background/color: #fff|white）—— Board 根节点背景应为 transparent 或 var(--panel)，文字用 var(--fg)；内容元素确认后再保留`)
   }
   return warnings
+}
+
+/** DS-01：颜色归壳设计系统，包不得自带硬编码色值（主题只换值不换名，包只声明语义） */
+function checkPackageColors(dir: string, files: string[]): string[] {
+  const errors: string[] = []
+  const targets = files.filter((rel) => /\.(mjs|js|css|vue)$/.test(rel) && !rel.startsWith('node_modules/'))
+  const hex = /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/
+  const fn = /\b(?:rgb|rgba|hsl|hsla)\s*\(/i
+  for (const rel of targets) {
+    let source = ''
+    try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
+    const hit = source.match(hex) || source.match(fn)
+    if (hit) errors.push(`DS-01 ${rel} 出现硬编码颜色 ${hit[0]} —— 外观归壳设计系统，包只准用 var(--token) 或省略让壳按类型派生`)
+  }
+  return errors
+}
+
+/** DS-02：包不得自带样式文件（壳提供外观/排版/主题，包只声明业务积木） */
+function checkPackageStyles(dir: string, files: string[]): string[] {
+  return files.filter((rel) => /\.css$/i.test(rel) && !rel.startsWith('node_modules/'))
+    .map((rel) => `DS-02 包内自带样式文件 ${rel} —— 外观由壳设计系统统一提供，包不得注入 CSS`)
+}
+
+// DS-03：外观 token 只有壳能定义；只拦定义(--name:值)不拦消费(var)，只放行 --an-*，悬空消费交 R16。
+function checkPrivateTokens(dir: string, files: string[]): string[] {
+  const errors: string[] = []
+  const targets = files.filter((rel) => /\.(mjs|js|css|vue|ts)$/.test(rel) && !rel.startsWith('node_modules/'))
+  // CSS 自定义属性定义：`--name:` 声明位；前面不得是类名字符（排除 .btn--primary:hover 这类 BEM 后缀）
+  const def = /(?<![a-zA-Z0-9_-])(--([a-zA-Z][a-zA-Z0-9-]*))\s*:/g
+  for (const rel of targets) {
+    let source = ''
+    try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
+    const seen = new Set<string>()
+    for (const m of source.matchAll(def)) {
+      const name = m[1]
+      if (name.startsWith('--an-')) continue        // 壳 token 前缀：包不得定义也不该出现，暂只放行（DS-01/§8.6 管颜色）
+      if (seen.has(name)) continue
+      seen.add(name)
+      errors.push(`DS-03 ${rel} 自定义外观 token ${name} —— 外观 token 只有壳能定义，包只准消费 var(--an-*)；自造变量换主题不跟随`)
+    }
+  }
+  return errors
+}
+
+/** CP-01：包只能在壳开放的槽位内贡献 UI，不得自造菜单 */
+function checkSelfMadeMenu(dir: string, files: string[]): string[] {
+  const errors: string[] = []
+  const targets = files.filter((rel) => /\.(mjs|js|vue)$/.test(rel) && !rel.startsWith('node_modules/'))
+  const pattern = /addEventListener\s*\(\s*['"`]contextmenu|class\s*:\s*['"`][^'"`]*menu/i
+  for (const rel of targets) {
+    let source = ''
+    try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
+    const hit = source.match(pattern)
+    if (hit) errors.push(`CP-01 ${rel} 自造菜单 ${hit[0].trim()} —— 包只能在壳开放的槽位内贡献 UI，菜单/面板由壳提供`)
+  }
+  return errors
+}
+
+/** CN-01：外部网络 API 必须在 permissions 登记（缺能力不拦载 = 运行时静默失败） */
+function checkCapabilityDeclarations(dir: string, manifest: ShellPackageManifest, files: string[]): string[] {
+  const errors: string[] = []
+  const permissions = new Set((Array.isArray(manifest.permissions) ? manifest.permissions : []).map(String))
+  if (permissions.has('network.fetch')) return errors
+  const targets = files.filter((rel) => /\.(mjs|js)$/.test(rel) && !rel.startsWith('node_modules/'))
+  const fetchCall = /(?<![\w$.])fetch\s*\(/
+  for (const rel of targets) {
+    let source = ''
+    try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
+    if (fetchCall.test(source)) errors.push(`CN-01 ${rel} 使用了 fetch 但 manifest.permissions 未登记 network.fetch —— 缺能力不拦载，运行时静默失败`)
+  }
+  return errors
 }
 
 /** 目录形状：残留文件、死资源、支持的资产类型、体积 */
@@ -356,6 +462,12 @@ export function checkPackageContract(dir: string, opts: ContractOptions = {}): P
   out.bytes = shape.bytes
   out.errors.push(...checkNumberWidgetLabel(dir, shape.files))
   out.errors.push(...checkSelfDrawnControls(dir, shape.files, String(manifest.id || '')))
+  out.errors.push(...checkPackageColors(dir, shape.files))
+  out.errors.push(...checkPackageStyles(dir, shape.files))
+  out.errors.push(...checkPrivateTokens(dir, shape.files))
+  out.errors.push(...checkSelfMadeMenu(dir, shape.files))
+  out.errors.push(...checkCapabilityDeclarations(dir, manifest, shape.files))
+  out.errors.push(...checkBackendShape(dir, shape.files))
   out.warnings.push(...checkBoardHardcodedBackground(dir, shape.files))
 
   out.ok = out.errors.length === 0

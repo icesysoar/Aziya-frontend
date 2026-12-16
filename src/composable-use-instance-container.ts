@@ -8,6 +8,8 @@ import type { Ref } from 'vue';
 // 以及「套在里面的子框有哪几块」（groupFrameIds —— 搬父框必须连着搬它们）。
 import { groupMemberIds, groupFrameIds } from './node-groups.ts';
 import { saveSubgraph, syncBlueprint, loadBlueprintDefs } from './node-blueprint-manager.ts';
+// 票 07：存成蓝图那一刻就把参数面板规格与版本封进定义，换机器只剩一份数据可搬。
+import { sealBlueprintDef, writeBackBlueprintVersion } from './node-blueprint-versioning.ts';
 // 「解散这个蓝图/子图」：摊平那一步的判据是纯函数（外面那些边怎么改写、哪些线无处可落），
 // 放在这里就变成"读了源码说接了参数" —— 它要能被真数据喂进来证伪。
 import { explodeContainer } from './node-subgraph-explode.ts';
@@ -212,9 +214,10 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
     async function onConvertToSubgraph(nodeId?: string) {
         const h = harvest(nodeId);
         if (!h) return;
+        const sealed = sealBlueprintDef({ ...h.subgraph, name: h.baseName, version: 1 });
         let saved: any = null;
         try {
-            saved = await saveSubgraph(h.subgraph as any, { name: h.baseName, display_name: h.baseName, category: '用户' });
+            saved = await saveSubgraph(sealed, { name: h.baseName, display_name: h.baseName, category: '用户' });
         } catch (e: any) {
             setStatus('存为蓝图失败，画布没动: ' + (e?.message || e), 'error');
             logger.error('CanvasPanel', '存为蓝图失败:', h.baseName, e);
@@ -231,19 +234,12 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
             type: '容器',
             position: h.position,
             data: blueprintRefData({
+                ...sealed,
                 id: String(id),
                 name: h.baseName,
                 display_name: h.baseName,
                 category: '用户',
-                version: 1,
-                inputs: h.subgraph.inputs as any[],
-                outputs: h.subgraph.outputs as any[],
-                nodes: h.subgraph.nodes as unknown[],
-                links: h.subgraph.links as unknown[],
-                // 定义也带这一层的分组（①）：不带的话，别的页面把这份蓝图加到画布再进去，
-                // 会看见同样的"框没了"。
-                groups: h.subgraph.groups as unknown[],
-            }),
+            } as any),
         };
         batchUpdate(() => {
             // 与上面实例子图那一条同一个口子：壳的名字要唯一（同一份蓝图存两次 ⇒ 屏上两行同名）。
@@ -275,9 +271,13 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
             setStatus('没有「要写回哪一份蓝图」的凭据 —— 它不是蓝图引用，也没有名字', 'warn');
             return false;
         }
+        const sealed = sealBlueprintDef(def);
+        const oldVersion = Number(sealed.version) || 1;
+        const written = { ...sealed, version: oldVersion + 1 };
         try {
-            const r = await syncBlueprint(id || name, name, def);
-            setStatus(`已把改动写回蓝图「${(r && r.name) || name || id}」—— 用它的页面下次载入会跟着变`, 'success');
+            const r = await syncBlueprint(id || name, name, written);
+            const wb = writeBackBlueprintVersion(data, written);
+            setStatus(`已把改动写回蓝图「${(r && r.name) || name || id}」v${data.bpVersion} —— ${wb.note}`, 'success');
             logger.info('CanvasPanel', '更新蓝图:', name || id, 'id=', r?.id || id);
             return true;
         } catch (e: any) {
@@ -313,6 +313,9 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
                 outputs: JSON.parse(JSON.stringify(def.outputs)),
                 subgraph: JSON.parse(JSON.stringify(def)),
                 bpVersion: def.version,
+                bpParams: def.params ? JSON.parse(JSON.stringify(def.params)) : undefined,
+                bpDefaults: def.defaults ? JSON.parse(JSON.stringify(def.defaults)) : undefined,
+                bpUpgrade: null,
             };
         });
         setStatus(`已从蓝图「${def.display_name || def.name}」重载（定义 version ${def.version}）`, 'success');

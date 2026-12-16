@@ -37,6 +37,7 @@ import { confirmDialog } from './ui-ConfirmDialog.vue'
 import type { Mode, EditSubState } from './ui-store.ts'
 import { onPageHideFlush } from './core-user-settings.ts'
 import { flushRegisteredDockLayout } from './core-dock-layout-stability.ts'
+import { isPresetLocked } from './core-zone-record.ts'
 export function useWorkflowTabs(deps: { ui: any; toast: any }) {
   const { ui, toast } = deps
 
@@ -445,6 +446,16 @@ async function loadWfGraph(type: string) {
   // 就是同一份内容。内存有图就直接用（省一次往返；dirty 与否都一样），首次打开/内存没有
   // 的（别处建的工作流）仍走盘。多窗口同时开同一张图的场景不覆盖 —— 那是另一个量级的问题。
   if (wfGraphs[type]) {
+    // 预设锁定图（干净 tab）：切回时重拉盘刷新内存图的 appLayout —— 文档是预设唯一真相源，包作者改了预设要能被读到；脏 tab 不拉（保护未保存改动）
+    if (!isDirty(type) && isPresetLocked(wfGraphs[type].appLayout)) {
+      try {
+        const remote = await loadCanvasFromServer()
+        if (remote && typeof remote === 'object') {
+          wfGraphs[type] = remoteToGraph(remote)
+          beginBaseline(type)
+        }
+      } catch (e) { logger.warn('App', '预设图重拉盘失败，沿用内存快照:', type, e) }
+    }
     await applyGraphSideEffects(type, wfGraphs[type])
     if (!isDirty(type)) beginBaseline(type)
     return
@@ -483,6 +494,8 @@ async function applyGraphSideEffects(type: string, g: WfGraph) {
   window.dispatchEvent(new CustomEvent('alpha-load-graph', { detail: g }))
   await nextTick()
   if (g.appLayout) ui.setAppLayout(g.appLayout)
+  // 锁定旗标随图走：载入 presetLocked 预设图 → flush/persist/watcher 三处改为「预设优先」（不写回、绕过签名短路）；载普通图 → 恢复常规写回
+  ui.setAppLayoutPresetLocked(isPresetLocked(g.appLayout))
   ui.setStashedNodes(g.stashed ?? null)
   // ③: 载图必须同时换组 —— 只换节点不换分组，就会把上一张图的框
   // 留在这一张图上（那些框里此刻框着的是**这张**图的节点，纯属串台的假分组）。

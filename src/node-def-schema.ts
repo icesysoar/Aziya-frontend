@@ -30,6 +30,8 @@ export const NODE_DEF_SCHEMA = {
     'port_accepts', // nodes-49 V4: 端口契约声明 { 端口名: 来源节点类型白名单 string[] }
     'context', 'contexts', 'definitionVersion', 'cacheable', 'timeDependent',
     'subgraph', // 复合节点（Houdini HDA 对应物）：节点本身是一棵子图
+    'port_attributes', // 票 06：输出端口声明字段表 { 端口: { 字段名: 类型 } }
+    'input_attributes', // 票 06：输入端口声明只消费哪些字段 { 端口: string[] }
   ],
   // 颜色格式: #RRGGBB
   colorPattern: /^#[0-9a-fA-F]{6}$/,
@@ -136,6 +138,28 @@ export function validateNodeDef(def: any): { valid: boolean; errors: string[] } 
     } else {
       for (const [p, v] of Object.entries(def.port_accepts as Record<string, unknown>)) {
         if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) errors.push(`端口 ${p} 的 accepts 须为 string[]`);
+      }
+    }
+  }
+
+  // 2.7b 票 06：端口属性流声明形状校验
+  if (def.port_attributes !== undefined && def.port_attributes !== null) {
+    if (typeof def.port_attributes !== 'object' || Array.isArray(def.port_attributes)) {
+      errors.push('port_attributes 须为对象 { 端口名: { 字段名: 类型名 } }');
+    } else {
+      for (const [p, v] of Object.entries(def.port_attributes as Record<string, unknown>)) {
+        if (!v || typeof v !== 'object' || Array.isArray(v) || Object.values(v as Record<string, unknown>).some((t) => typeof t !== 'string')) {
+          errors.push(`端口 ${p} 的 port_attributes 须为 { 字段名: 类型名 }`);
+        }
+      }
+    }
+  }
+  if (def.input_attributes !== undefined && def.input_attributes !== null) {
+    if (typeof def.input_attributes !== 'object' || Array.isArray(def.input_attributes)) {
+      errors.push('input_attributes 须为对象 { 端口名: 字段名[] }');
+    } else {
+      for (const [p, v] of Object.entries(def.input_attributes as Record<string, unknown>)) {
+        if (!Array.isArray(v) || v.some((x: unknown) => typeof x !== 'string')) errors.push(`端口 ${p} 的 input_attributes 须为 string[]`);
       }
     }
   }

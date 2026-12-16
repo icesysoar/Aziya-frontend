@@ -3,8 +3,10 @@ import type { Ref } from 'vue';
 import { executeGraph } from './core-execution-engine.ts';
 import { NodeCookCache } from './node-cook-cache.ts';
 import { getNodeCapability } from './node-capability.ts';
+// 运行目标的唯一判据（显式选中/工具目标优先，否则认图上出口，都没有跑全图）
+import { resolveRunTarget } from './node-display-flag.ts';
 import { currentPageKey } from './wf-workflow-storage.ts';
-import { addExecutionLog, setNodeStatus, resetNodeStatuses, clearTransientStatuses, clearRunFinishStatuses, clearNodeProgress, setNodeProgress, noteNodeOutcome, nodeErrorText, setRunScope, setNodeRuntime } from './core-execution-status.ts';
+import { addExecutionLog, applyNodeRuntime, setNodeStatus, resetNodeStatuses, clearTransientStatuses, clearRunFinishStatuses, clearNodeProgress, setNodeProgress, noteNodeOutcome, nodeErrorText, setRunScope } from './core-execution-status.ts';
 import { announceFragments, nodeOutcomeStatus } from './core-replica-fragment.ts';
 import { logger } from './core-logger.ts';
 import { useUiStore } from './ui-store.ts';
@@ -68,11 +70,8 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
             }
             targetIds = sel;
         }
-        // 输出节点（Houdini display flag，2026-11-29）：没给目标、也不是「只跑选中」时；用户标过输出节点就以它当终点 —— 这就是那颗蓝旗的全部意义（「跑图跑到这一颗」）；没标过就照旧跑全图（不替用户猜终点）。一颗都没有 display 位 ⇒ 行为与从前逐字节一致
-        if (!targetIds) {
-            const displays = nodes.value.filter(n => n.data?.display).map(n => n.id);
-            if (displays.length) targetIds = displays;
-        }
+        // 输出节点（Houdini display flag）：显式目标/选中 > 图上出口 > 跑全图；判据在 node-display-flag 一处，右键/存盘/运行同形
+        targetIds = resolveRunTarget(nodes.value, targetIds);
         isRunning.value = true;
         // 而 runGraph 未挂载、Ctrl+Enter / RunButton 走的就是本 composable ⇒ 「运行到哪里亮哪里」在活着的；运行入口上从来没生效过（nodeStatus 恒空）。这里补齐与 runGraph 同一口径的状态回调
         resetNodeStatuses();
@@ -111,17 +110,8 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
                 },
                 // 蓝图壳那圈进度环的分母（容器内部本轮跑哪几颗，见 execution-engine 的 onNestedRunOrder）；不传 ⇒ 壳只能按「它自己一颗在跑」画，里面跑了八格屏上也看不出来
                 onNestedRunOrder: (containerId: string, ids: string[]) => setRunScope(containerId, ids),
-                onNodeRuntime: (nodeId: string, runtime: unknown) => {
-                    const r = runtime as { evaluation?: { status?: string; cookCount?: number; revision?: number; duration?: number } } | null
-                    if (!r?.evaluation) return
-                    setNodeRuntime(nodeId, {
-                        status: r.evaluation.status || 'done',
-                        cookCount: r.evaluation.cookCount ?? 0,
-                        revision: r.evaluation.revision ?? 0,
-                        cached: r.evaluation.status === 'cached',
-                        duration: r.evaluation.duration,
-                    })
-                },
+                // 推导只在 core-execution-status 一处（与 App 两条入口共读）
+                onNodeRuntime: (nodeId: string, runtime: unknown) => applyNodeRuntime(nodeId, runtime),
             });
             // 那一类「跑了但交回的是自己的参数」必须进**屏幕上看得见**的那份结构化日志 ——；引擎的 onLog 在这一侧只进控制台，而日志面板读的是 executionLogs；（`ui.setPageResults` 那份 logs 按它自己的注释是不覆盖的）
             announceFragments(fragments || [], (message) =>

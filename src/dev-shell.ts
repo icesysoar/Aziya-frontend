@@ -9,7 +9,7 @@ import { declaredNodeRange, isValidNodeRange, nodeSatisfies } from './node-range
 import { killProcessTree } from './core-kill-tree.ts'
 import backendConfig from './sys-backend-config.ts'
 // ⚠ 判据在 shared/backend-health.ts，**不是** launcher-core.ts —— 后者用 `__dirname`；定位项目根（只能活在 esbuild 出来的 CJS 产物里），原生 ESM 直接 import 会炸
-import { probeBackendHealth } from './sys-backend-health.ts'
+import { probeBackend } from './sys-backend-health.ts'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(here, '..')
 const VITE_BIN = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js')
@@ -99,10 +99,10 @@ async function main(): Promise<void> {
 
   // 3) 后端端口预检（不抢也不杀）
   const httpBase = backendConfig.mock.httpBase
-  const occupied = await probeBackendHealth(httpBase)
-  if (occupied) {
+  const occupied = await probeBackend()
+  if (occupied.ok) {
     fail(
-      `端口 ${httpBase} 上已有一个后端在跑（pid ${occupied.pid}）`,
+      `端口 ${httpBase} 上已有一个后端在跑（${occupied.detail}）`,
       '开发态那条热循环要**自己持有**后端进程：端口上站着别人的 ⇒ 本进程的孩子会退出复用，改了后端代码换不动它',
       '先停掉那一个（任务管理器），或设 MOCK_PORT 换一个端口再起本命令（离盘验证请同时给 AZIYA_DATA_ROOT 与 AZIYA_PRIVATE_ROOT）',
     )

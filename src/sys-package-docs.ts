@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { NODE_PACKAGES_ROOT, PROJECT_ROOT, envOf, isNode } from './core-runtime-data.ts'
 
 /** 必须出现在包根的三份规范 + 一份给 Agent 的行动指令 + 一枚 Agent 调起/驱动壳的启动器（2026-12-08 用户令） */
-export const PACKAGE_DOC_FILES = ['PACKAGE-CONTRACT.md', 'README.md', 'aziya.package.schema.json', 'AGENTS.md', 'aziya-agent-launch.ps1'] as const
+export const PACKAGE_DOC_FILES = ['PACKAGE-CONTRACT.md', 'README.md', 'aziya.package.schema.json', 'AGENTS.md', 'aziya-agent-launch.ps1', 'aziya-agent-launch.cmd'] as const
 /** 合规骨架目录：写包的人复制一份改名就能开工 */
 export const PACKAGE_TEMPLATE_DIR = '_template'
 

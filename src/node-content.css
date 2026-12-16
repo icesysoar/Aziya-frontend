@@ -27,6 +27,10 @@
   min-height: 0;
   color: var(--an-card-foreground, #f5f5f7);
   font: var(--an-font-body);
+  /* 响应式规范锚点（断点表见 node-packages/README.md §4.6）：以本组件自身宽度为容器，
+     面板/画布节点/属性栏三处共用同一套断点，宽度变了样式自动重排 */
+  container-type: inline-size;
+  container-name: ncwidth;
 }
 
 /* ── 有界面（Board）: 内容铺满，超出走内层组件自身滚动 ───────────────────── */
@@ -174,6 +178,10 @@
   display: flex;
   align-items: center;
 }
+/* 数值步进器内嵌标题行（2026-12-09）：无外部标签，行尾徽标不挤压控件 */
+.node-content__field--inline-label > .node-content__wired {
+  flex: 0 0 auto;
+}
 /* 配置控件（画布同款 widget 渲染器产出）在内容区保持可交互、填满宽度 */
 .node-content__control > * {
   min-width: 0;
@@ -185,6 +193,41 @@
 .node-content__control select,
 .node-content__control button {
   pointer-events: auto;
+}
+
+/* ── 宽度响应式规范（node-packages/README.md §4.6 的实现落点） ────────────────
+   三档（ncwidth 容器 = .node-content 自身宽度）：
+   宽敞 ≥520px：标签左 78px + 控件右（默认，无覆写）
+   标准 360–519px：标签缩到 64px，控件多占一行宽
+   紧凑 <360px：标签上、控件下（整行堆叠），内边距与行距收紧
+   像打字一样随宽度连续适配 —— 面板拖窄时行自动换形，不遮挡、不截断控件 */
+@container ncwidth (max-width: 519.5px) {
+  .node-content__label {
+    flex-basis: 64px;
+    max-width: 64px;
+  }
+}
+@container ncwidth (max-width: 359.5px) {
+  .node-content__field {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .node-content__label {
+    flex: none;
+    max-width: none;
+  }
+  .node-content--with-params > .node-content__params {
+    padding: 6px 8px 8px;
+    gap: 5px;
+  }
+  .node-content__params-body {
+    gap: 5px;
+  }
+  .node-content--config {
+    gap: 6px;
+    padding: 8px;
+  }
 }
 
 /* ── 控件皮肤：本文件不再持有──────────────────────────────
