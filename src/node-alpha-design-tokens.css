@@ -16,6 +16,10 @@
   --an-radius-md: 8px;
   --an-radius-lg: 12px;
   --an-radius-xl: 14px;
+  /* 胶囊圆角（2026-12-16 节点包外观归一补齐）：wq-blueprint 原包私有 --azb-pill-radius /
+     --azb-btn-radius = 999px，壳此前只有 --an-node-chip-radius（身份芯片专用，语义不同）。
+     按钮/标签等「全圆端头」统一取本档；标准仍按「只有消费过的档位有定义」——本档有包侧消费。 */
+  --an-radius-pill: 999px;
   /* 助手/用户头像的外框半径 —— 「散装拼起来感」的收口处（2026-10-18 用户实测点名：
      同一个助手在单聊面板是 50% 圆、设置页档案卡 12px、切换 chip 9px、
      聊天对话框干脆没定义 ⇒ 四副面孔）。取值 10px（圆角方块），理由：
@@ -37,6 +41,7 @@
      3~8 这五档同批补上（`--an-space-7` 全仓没人消费，立它就是给死定义账再添一条）。
      这一族现在**只有消费过的档位有定义**：新加一档之前先去看有没有人消费，别照序号补齐 ——
      照序号补齐 = 凭空造几条死定义。 */
+  --an-space-0: .125rem; /* 2px —— 比 space-1(4px) 更细一档，wq-blueprint 行间距原值；有包侧消费才立档 */
   --an-space-1: .25rem;
   --an-space-2: .5rem;
   --an-space-3: .75rem;
@@ -103,11 +108,24 @@
   --shadow-pop: 0 8px 32px rgba(0, 0, 0, 0.45);
   --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.30);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* 动效一档（2026-12-16 节点包外观归一补齐）：wq-blueprint 原包 --azb-ease
+     = 120ms cubic-bezier(0.2,0.7,0.3,1)，壳此前零「时长+曲线」成对 token，
+     包只能内联。收归壳后包侧写 var(--an-transition) 即可。 */
+  --an-transition: 120ms cubic-bezier(0.2, 0.7, 0.3, 1);
 
   /* ── 尺寸 ── */
   --sidebar-w: 248px;
   --topbar-h: 48px; /* ui-30: 对齐设计稿 app-shell-layout.html (.app-topbar 48px 固定) */
   --composer-h: 72px;
+  /* ── 控件高度阶梯（2026-12-16 节点包外观归一补齐）──
+     wq-blueprint 原包私有四档高度 head/foot/row/ctl/ui = 28/22/22/22/32px。
+     此前壳只在 .node-editor-shell 局部定义 --an-widget-h:28px，包侧取不到 ⇒ 自造私有档。
+     现在四档收归壳真相源，值逐档取原包实测（视觉零变化）；局部那处 28px 定义与
+     --an-widget-h 同值，不冲突。有包侧消费才立档。 */
+  --an-widget-h: 28px;
+  --an-widget-h-sm: 22px;
+  --an-widget-h-md: 26px;
+  --an-widget-h-lg: 32px;
 
   /* ── 兼容旧设计系统别名（O4 收口：统一暗色兜底，避免未定义退化白底）── */
   --bg-card: var(--card, #18181a);
@@ -231,6 +249,17 @@
   --an-danger-bg: rgba(157, 54, 54, 0.18);
   --an-danger-fg: #ff9a9a;
   --an-success: #30d158;
+  /* ── 节点包外观归一补齐的 4 档（2026-12-16）──
+     这四支此前只在 wq-blueprint 的 .mjs 字符串里写死，包侧无法跟随主题。
+     暗档值逐字取原包实测 ⇒ 暗档视觉零变化；亮档对偶在下方 light 块。
+     · --an-field-bg：tabgroup 输入框底（原 rgba(255,255,255,0.22)）
+     · --an-overlay-solid + --an-overlay-foreground：drag-ghost / tooltip 浮层底与字
+       （原 background rgba(0,0,0,0.85) + color #fff/#fafafa）
+     · --an-danger-tint：危险态淡底（原 rgba(255,69,58,0.10)，与 --an-danger-bg 的 0.18 是两档，不合并） */
+  --an-field-bg: rgba(255, 255, 255, 0.22);
+  --an-overlay-solid: rgba(0, 0, 0, 0.85);
+  --an-overlay-foreground: #ffffff;
+  --an-danger-tint: rgba(255, 69, 58, 0.10);
   /* 标注块（callout）那一族 7 支，逐字取自安装包 app.css 的 `.theme-dark` 调色板
      （`--color-blue/#027aff`、`--color-cyan/#53dfdd`、`--color-green/#44cf6e`、`--color-orange/#e9973f`、
      `--color-red/#fb464c`、`--color-purple/#a882ff`，灰那一支参照物不分主题：`--callout-quote: #9e9e9e`） */
@@ -554,6 +583,12 @@
   --an-mask: rgba(29, 29, 31, 0.32);
   --an-danger-bg: rgba(255, 69, 58, 0.08);
   --an-danger-fg: #b3261e;
+  /* 节点包外观归一对偶（见暗档同组注释）：亮档不照抄暗档数值（白字在白底会消失），
+     按主题翻面取对偶值；暗档才是原包逐字值 ⇒ 暗档零变化、亮档可跟随主题。 */
+  --an-field-bg: rgba(0, 0, 0, 0.06);
+  --an-overlay-solid: rgba(29, 29, 31, 0.92);
+  --an-overlay-foreground: #1d1d1f;
+  --an-danger-tint: rgba(255, 69, 58, 0.08);
   --an-warning-tint: rgba(255, 159, 10, 0.14);
   /* 蓝图/警告的浅档实色对偶（暗档在上方 :root；口径与那处注释同）。 */
   --an-type-blueprint-soft: #e4f2f0;
