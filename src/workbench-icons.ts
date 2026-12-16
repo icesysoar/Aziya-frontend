@@ -1,0 +1,84 @@
+/**
+ * workbench-icons.ts —— 官方面板图标（壳内联 SVG，零字体、零依赖）
+ * 原版 IDE 用 codicon；包不再自带字体，图标字形归壳统一提供：`wbIcon(name)` 返回 VNode（16 视窗）。
+ */
+import { h, type VNode, type VNodeChild } from 'vue'
+
+const PATHS: Readonly<Record<string, VNodeChild[]>> = {
+  'chevron-down': [h('path', { d: 'M3.8 6.2 8 10.4l4.2-4.2' })],
+  'chevron-right': [h('path', { d: 'M6.2 3.8 10.4 8l-4.2 4.2' })],
+  ellipsis: [
+    h('circle', { cx: '3.4', cy: '8', r: '1.15', fill: 'currentColor', stroke: 'none' }),
+    h('circle', { cx: '8', cy: '8', r: '1.15', fill: 'currentColor', stroke: 'none' }),
+    h('circle', { cx: '12.6', cy: '8', r: '1.15', fill: 'currentColor', stroke: 'none' }),
+  ],
+  check: [h('path', { d: 'M3.2 8.6 6.4 11.8 13 4.9' })],
+  sparkle: [
+    h('path', { d: 'M8 1.8 9.3 6 13.5 7.4 9.3 8.8 8 13 6.7 8.8 2.5 7.4 6.7 6Z', fill: 'currentColor', stroke: 'none' }),
+    h('path', { d: 'M13 2.2l.5 1.4 1.4.5-1.4.5L13 6l-.5-1.4-1.4-.5 1.4-.5Z', fill: 'currentColor', stroke: 'none' }),
+  ],
+  file: [h('path', { d: 'M4 1.8h5l3 3v9.4H4Z', fill: 'none' }), h('path', { d: 'M9 1.8v3h3' })],
+  image: [
+    h('rect', { x: '1.8', y: '2.8', width: '12.4', height: '10.4', rx: '1.4', fill: 'none' }),
+    h('circle', { cx: '5.4', cy: '6.2', r: '1.05', fill: 'currentColor', stroke: 'none' }),
+    h('path', { d: 'M2.4 12.1 5.8 8.9l2.2 2 2-2.4 3.4 3.6', fill: 'none' }),
+  ],
+  code: [h('path', { d: 'M5.4 4.2 2 8l3.4 3.8M10.6 4.2 14 8l-3.4 3.8' })],
+  markdown: [
+    h('rect', { x: '1.6', y: '3.2', width: '12.8', height: '9.6', rx: '1.5', fill: 'none' }),
+    h('path', { d: 'M4.2 10.4V5.8l2 2.2 2-2.2v4.6M11 5.8v4.4M9.8 9l1.2 1.5L12.2 9' }),
+  ],
+  branch: [
+    h('circle', { cx: '4.4', cy: '3.4', r: '1.6', fill: 'none' }),
+    h('circle', { cx: '4.4', cy: '12.6', r: '1.6', fill: 'none' }),
+    h('circle', { cx: '11.6', cy: '4.8', r: '1.6', fill: 'none' }),
+    h('path', { d: 'M4.4 5v6M6 3.6h2.4A3.2 3.2 0 0 1 11.6 6.8v2' }),
+  ],
+  target: [
+    h('circle', { cx: '8', cy: '8', r: '4.6', fill: 'none' }),
+    h('circle', { cx: '8', cy: '8', r: '1.6', fill: 'currentColor', stroke: 'none' }),
+  ],
+  history: [
+    h('path', { d: 'M2.8 8a5.2 5.2 0 1 0 1.6-3.8', fill: 'none' }),
+    h('path', { d: 'M2.6 2.6v2.8h2.8M8 5v3.2l2 1.2' }),
+  ],
+  diff: [
+    h('path', { d: 'M4.6 3v4.2M2.5 5.1h4.2M2.5 11.2h4.2', fill: 'none' }),
+    h('path', { d: 'M10.8 2.6v10.8', fill: 'none' }),
+  ],
+  cloud: [
+    h('path', { d: 'M4.4 11.6h7.2a2.6 2.6 0 0 0 .4-5.2 4.2 4.2 0 0 0-8-1.2 3.2 3.2 0 0 0 .4 6.4Z', fill: 'none' }),
+    h('path', { d: 'M8 7.2v3.4M6.4 9.4 8 11l1.6-1.6', fill: 'none' }),
+  ],
+  refresh: [
+    h('path', { d: 'M12.6 8a4.6 4.6 0 1 1-1.4-3.3', fill: 'none' }),
+    h('path', { d: 'M12.8 2.8v2.6h-2.6', fill: 'none' }),
+  ],
+  folder: [h('path', { d: 'M1.8 4.2h4.4l1.4 1.5h6.6v7.1H1.8Z', fill: 'none' })],
+  'file-check': [
+    h('path', { d: 'M4 1.8h5l3 3v9.4H4Z', fill: 'none' }),
+    h('path', { d: 'M9 1.8v3h3M6.2 10.4l1.4 1.4 2.4-2.6', fill: 'none' }),
+  ],
+}
+
+export function wbIcon(name: unknown, cls?: string): VNode {
+  const key = typeof name === 'string' ? name : ''
+  const paths = PATHS[key]
+  if (!paths) return h('span', { class: ['an-wb-ico', 'an-wb-ico--none', cls || ''], 'aria-hidden': 'true' })
+  return h('svg', {
+    class: ['an-wb-ico', cls || ''],
+    viewBox: '0 0 16 16',
+    width: '16',
+    height: '16',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.5',
+    'stroke-linecap': 'round',
+    'stroke-linejoin': 'round',
+    'aria-hidden': 'true',
+    focusable: 'false',
+    'data-ico': key,
+  }, paths)
+}
+
+export const WORKBENCH_ICON_NAMES = Object.keys(PATHS)

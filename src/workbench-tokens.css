@@ -1,0 +1,96 @@
+/* workbench-tokens.css — 官方工作台面板（IDE 口径）的壳级语义 token（唯一落点；包不得定义）
+ * 取值来源：原版 Trae CN IDE 实机截图逐点测量（浅色档：白底/浅灰输入/深灰提交键/蓝图形线/绿星标）；
+ * 暗色档默认映射壳既有 --an-* 语义，换主题自动跟随。
+ */
+:root {
+  --an-wb-surface: var(--an-card);
+  --an-wb-surface-soft: var(--an-bg-soft);
+  --an-wb-border: var(--an-border);
+  --an-wb-border-strong: var(--an-border-strong);
+  --an-wb-text: var(--an-card-foreground);
+  --an-wb-text-muted: var(--an-muted-foreground);
+  --an-wb-text-subtle: var(--an-text-faint);
+  --an-wb-hover: var(--an-hover);
+  --an-wb-selected: var(--an-bg-soft);
+  --an-wb-input-bg: var(--an-input);
+  --an-wb-input-border: var(--an-border-strong);
+  --an-wb-input-placeholder: var(--an-muted-foreground);
+  --an-wb-commit-bg: #2d3138;
+  --an-wb-commit-bg-hover: #3a3f47;
+  --an-wb-commit-fg: #ffffff;
+  --an-wb-commit-hint: #b5bac2;
+  --an-wb-commit-divider: rgba(255, 255, 255, 0.22);
+  --an-wb-accent: #3794ff;
+  --an-wb-accent-fg: #ffffff;
+  --an-wb-success: #3fb950;
+  --an-wb-warning: #d29922;
+  --an-wb-danger: #f85149;
+  --an-wb-sparkle: #0cc973;
+  --an-wb-icon-image: #f4b42a;
+  --an-wb-icon-code: #4d9de0;
+  --an-wb-icon-markdown: #6cb6ff;
+  --an-wb-icon-file: #8b9199;
+  --an-wb-graph-line: #44576e;
+  --an-wb-badge-bg: #2a2d34;
+  --an-wb-badge-border: #3d424a;
+  --an-wb-badge-fg: #b9bec6;
+  --an-wb-kbd-bg: #2a2d34;
+  --an-wb-kbd-border: #3f444c;
+  --an-wb-kbd-fg: #cfd4da;
+  --an-wb-empty-text: #8f959d;
+  --an-wb-tabbar-bg: #202124;
+  --an-wb-tab-active-bg: var(--an-card);
+  --an-wb-code-bg: var(--an-code-bg);
+}
+
+/* 浅色档：逐点取自原版 Trae CN IDE 实机（#ffffff 底 / #edeff2 输入 / #31353a 提交键 / #0063d3 蓝） */
+[data-theme="light"],
+[data-theme="paper"],
+[data-theme="warm-paper"],
+[data-theme="new-warm-paper"],
+[data-theme="high-contrast"],
+[data-theme="grass-aroma"],
+[data-theme="contemplation"],
+[data-theme="absolutely"],
+[data-theme="delve"],
+[data-theme="deep-think"],
+[data-theme="coral"] {
+  --an-wb-surface: #ffffff;
+  --an-wb-surface-soft: #f3f5f8;
+  --an-wb-border: #e5e8eb;
+  --an-wb-border-strong: #d5dae1;
+  --an-wb-text: #31353a;
+  --an-wb-text-muted: #6b7076;
+  --an-wb-text-subtle: #8b9097;
+  --an-wb-hover: #f3f4f6;
+  --an-wb-selected: #e7e9ec;
+  --an-wb-input-bg: #edeff2;
+  --an-wb-input-border: #d0d7e2;
+  --an-wb-input-placeholder: #7c8188;
+  --an-wb-commit-bg: #31353a;
+  --an-wb-commit-bg-hover: #3d4248;
+  --an-wb-commit-fg: #ffffff;
+  --an-wb-commit-hint: #b9bec5;
+  --an-wb-commit-divider: rgba(255, 255, 255, 0.2);
+  --an-wb-accent: #0063d3;
+  --an-wb-accent-fg: #ffffff;
+  --an-wb-success: #2b9a56;
+  --an-wb-warning: #d9822b;
+  --an-wb-danger: #d93030;
+  --an-wb-sparkle: #0cc973;
+  --an-wb-icon-image: #f4b42a;
+  --an-wb-icon-code: #2f74c0;
+  --an-wb-icon-markdown: #3b82d6;
+  --an-wb-icon-file: #8a9098;
+  --an-wb-graph-line: #80b1e9;
+  --an-wb-badge-bg: #ffffff;
+  --an-wb-badge-border: #dfe3e8;
+  --an-wb-badge-fg: #6b7076;
+  --an-wb-kbd-bg: #f5f6f7;
+  --an-wb-kbd-border: #e2e5e9;
+  --an-wb-kbd-fg: #4a4f55;
+  --an-wb-empty-text: #6e7379;
+  --an-wb-tabbar-bg: #f3f5f8;
+  --an-wb-tab-active-bg: #ffffff;
+  --an-wb-code-bg: #f8f9fa;
+}

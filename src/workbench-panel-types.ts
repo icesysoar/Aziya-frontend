@@ -36,6 +36,8 @@ export interface WorkbenchAction {
   label?: string
   icon?: string
   title?: string
+  /** 键帽提示（编辑器空态等，如 `Ctrl+U`），壳画成键帽，包不写 kbd HTML */
+  shortcut?: string
   primary?: boolean
   danger?: boolean
   disabled?: boolean
@@ -73,13 +75,63 @@ export interface SourceControlGroup {
 
 export interface SourceControlCommitBox {
   value?: string
+  /** 不传时壳按分支名拼「提交变更内容(Ctrl+Enter 在“main”提交)」 */
   placeholder?: string
   disabled?: boolean
   busy?: boolean
+  /** 提交按钮主文案（默认「提交」） */
+  submitLabel?: string
+  /** 提交按钮快捷键提示（默认「Ctrl+Enter」；空串 = 不显示） */
+  submitHint?: string
+  /** 输入框右侧绿色星标按钮（AI 生成提交信息）；不给回调则不显示 */
+  generateTitle?: string
+  onGenerate?: () => void
+  /** 右侧下拉/更多（提交选项）；不给回调则不显示对应段 */
+  moreTitle?: string
+  onMore?: () => void
   /** 输入变化回调（受控：包把值写回后重新调本渲染函数） */
   onInput?: (value: string) => void
   /** 回车/点提交按钮 */
   onSubmit?: () => void
+}
+
+export interface SourceControlGraphRef {
+  id: string
+  label: string
+  /** 语义种类：分支/HEAD/标签（壳决定配色，不收色值） */
+  kind?: 'branch' | 'head' | 'tag'
+}
+
+export interface SourceControlGraphEntry {
+  id: string
+  subject: string
+  /** 当前选中/悬停行（原版浅灰底） */
+  active?: boolean
+  /** 头节点：圆环大点 */
+  head?: boolean
+  /** 条目右侧小图标（如 file-check） */
+  icon?: string
+  /** 行尾分支/标记（蓝色胶囊，如 main） */
+  refs?: SourceControlGraphRef[]
+}
+
+export interface SourceControlGraph {
+  title?: string
+  /** 工具栏里的下拉文案（原版「自动」） */
+  autoLabel?: string
+  toolbar?: WorkbenchAction[]
+  onToolbarAction?: (id: string) => void
+  entries?: SourceControlGraphEntry[]
+  onSelectEntry?: (id: string) => void
+}
+
+export interface SourceControlReview {
+  /** 默认「智能体审查」 */
+  label?: string
+  collapsed?: boolean
+  onToggle?: () => void
+  /** 折叠态右侧摘要文案（可选） */
+  hint?: string
 }
 
 /** 面板通用状态尾巴（四类面板共用） */
@@ -94,19 +146,23 @@ export interface WorkbenchPanelStateProps {
 }
 
 export interface SourceControlParams extends WorkbenchPanelStateProps {
-  /** 面板题头（可省略，壳用当前 view label 兜底） */
+  /** 面板题头（默认「源代码管理」） */
   title?: string
+  /** 顶部更改区标题（默认「更改」） */
+  heading?: string
   views?: WorkbenchViewTab[]
   activeView?: string
   onSelectView?: (id: string) => void
   branch?: WorkbenchBranch
-  /** 题头工具条动作（刷新/新建/更多…） */
+  /** 题头工具条动作（... 更多等） */
   toolbar?: WorkbenchAction[]
   onToolbarAction?: (id: string) => void
   commit?: SourceControlCommitBox
   groups?: SourceControlGroup[]
   onSelectItem?: (id: string) => void
   onToggleGroup?: (id: string) => void
+  review?: SourceControlReview
+  graph?: SourceControlGraph
 }
 
 export type EditorTabKind = 'code' | 'markdown' | 'preview' | 'diff'
@@ -208,7 +264,7 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
   'workbench.sourceControl': {
     id: 'workbench.sourceControl',
     label: '工作台 · 源代码管理/资源管理器面板',
-    params: ['title', 'views', 'activeView', 'onSelectView', 'branch', 'toolbar', 'onToolbarAction', 'commit', 'groups', 'onSelectItem', 'onToggleGroup', 'state', 'error', 'loadingText', 'empty'],
+    params: ['title', 'heading', 'views', 'activeView', 'onSelectView', 'branch', 'toolbar', 'onToolbarAction', 'commit', 'groups', 'onSelectItem', 'onToggleGroup', 'review', 'graph', 'state', 'error', 'loadingText', 'empty'],
     states: WORKBENCH_PANEL_STATES,
     render: 'sourceControl',
   },

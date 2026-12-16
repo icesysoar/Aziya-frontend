@@ -539,13 +539,23 @@ Agent 工作台这类「IDE 面板」不再由包自绘 DOM + 自写 CSS：壳�
 // 包内 renderBoard（包继续自己调渲染函数；回调里改完状态再重渲染）
 renderBoard(view) {
   return ctx.panels.sourceControl({
-    views: [{ id: 'git', label: '源代码管理', badge: 17 }, { id: 'explorer', label: '资源管理器' }],
-    activeView: 'git',
-    branch: { name: 'main', state: 'changes', ahead: 2 },
-    commit: { value, placeholder: '提交信息', onInput, onSubmit },
-    groups: [{ id: 'changes', label: '更改', count: 2, expanded: true,
-      items: [{ id: 'a', path: 'src/a.ts', name: 'src/a.ts', status: 'M', stat: '+8 -2' }] }],
-    onSelectView, onToolbarAction, onSelectItem, onToggleGroup,
+    title: '源代码管理', heading: '更改',
+    branch: { name: 'main', state: 'changes' },
+    toolbar: [{ id: 'more', icon: 'ellipsis', title: '更多操作' }], onToolbarAction,
+    commit: {
+      value, onInput, onSubmit,
+      onGenerate, generateTitle: 'AI 生成提交信息', onMore, moreTitle: '更多提交选项',
+      // 默认按钮「提交」+「Ctrl+Enter」，placeholder 缺省按分支拼「提交变更内容(Ctrl+Enter 在“main”提交)」
+    },
+    groups: [{ id: 'changes', label: '更改', count: 1, expanded: true,
+      items: [{ id: 'a', path: 'src/a.ts', name: 'src/a.ts', status: 'M' }] }],
+    onSelectItem, onToggleGroup,
+    review: { label: '智能体审查', collapsed: true, onToggle },
+    graph: { title: '图形', autoLabel: '自动', onToolbarAction,
+      toolbar: [{ id: 'refresh', icon: 'refresh' }, { id: 'more', icon: 'ellipsis' }],
+      entries: [{ id: 'c1', subject: '…', head: true, active: true, icon: 'file-check',
+        refs: [{ id: 'main', label: 'main', kind: 'branch' }] }],
+      onSelectEntry },
   })
 }
 renderBoard(view) {
@@ -554,14 +564,17 @@ renderBoard(view) {
     activeTab: 'f', onSelectTab, onCloseTab,
     toolbar: [{ id: 'preview', label: '预览', active: true }], onToolbarAction,
     document: { kind: 'markdown', source } // 或 {kind:'code',language,lines,startLine,readOnly} / {kind:'diff',file,lines}
-    // 空态：{ state: 'empty', empty: { title, hint, actions: [{ id:'chat', label:'与 AI 对话', primary:true }] }, onEmptyAction }
+    // 原版空态：{ state: 'empty', empty: { actions: [
+    //   { id:'chat', label:'与 AI 对话', shortcut:'Ctrl+U' },
+    //   { id:'edit', label:'Editor 内 AI 编码', shortcut:'Ctrl+I' } ] }, onEmptyAction }
   })
 }
 ```
 
 - 当前官方面板型（`workbench.sourceControl` / `workbench.editor`，目录在壳 `workbench-panel-types.ts`，后续按同法扩 `agentChat` / `terminal`）。
-- 参数只收业务数据、语义枚举、回调；**任何一层**（含视图页签/工具按钮/分组条目/文件标签/文档/空态动作）都不得传 `class` / `style` / 颜色 / 尺寸 / HTML 插槽——传了不生效（渲染器只读白名单字段），测试/闸用 `auditWorkbenchParams`（`workbench-panel-types.ts`）点名违规路径。状态统一 `loading / ready / empty / error`，未知值回落 `ready`；文件状态只认 `M/A/D/R/?/C/U`，其余不出徽标。
-- 颜色 / 字号 / 间距 / 圆角 / 明暗主题全部来自壳的 `--an-*` 与壳自己的面板样式文件；包内仍不得自带 CSS / 私有变量 / 硬编码色值（DS-01/02/03 仍生效）。
+- 1:1 原版 Trae CN IDE 口径：浅色档颜色/尺寸逐点量自实机（白底 / `#edeff2` 输入 / `#31353a` 深灰提交键 / `#0063d3` 蓝图形线与胶囊 / `#0cc973` 星标 / 圆标计数 / 键帽），全在壳 `workbench-tokens.css`（`--an-wb-*`，暗色档另有一份）与 `workbench-panels.css`；图标由壳内联 SVG 提供（`workbench-icons.ts`），包不再自带图标字体。
+- 参数只收业务数据、语义枚举、回调；**任何一层**（含视图页签/工具按钮/分组条目/文件标签/文档/空态动作）都不得传 `class` / `style` / 颜色 / 尺寸 / HTML 插槽——传了不生效（渲染器只读白名单字段），测试/闸用 `auditWorkbenchParams`（`workbench-panel-types.ts`）点名违规路径。状态统一 `loading / ready / empty / error`，未知值回落 `ready`；文件状态只认 `M/A/D/R/?/C/U`，其余不出徽标。键帽提示（`shortcut`）也由壳画成 `<kbd>`，包不写 HTML。
+- 颜色 / 字号 / 间距 / 圆角 / 明暗主题全部来自壳的 `--an-wb-*`（以及 `--an-*`）与壳自己的面板样式文件；包内仍不得自带 CSS / 私有变量 / 硬编码色值（DS-01/02/03 仍生效）。
 - 面板需要的官方表单控件由壳内部用同一份控件注册表渲染，包不用也不该自己画。
 
 ---
