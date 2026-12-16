@@ -4,7 +4,8 @@
 >
 > 当前仓库里的旧 `node-packages/<slug>/` 是待转换素材，不是 v2 包；它们不会随安装包发布，也不会被新壳注册。
 
-> ⚠ **先读同目录的 `PACKAGE-CONTRACT.md`**。那是硬规则（R1–R10，contract-3 新增 R8/R10），本文件只是字段说明。
+> ⚠ **先读同目录的 `PACKAGE-CONTRACT.md`**。那是硬规则（R1–R13、§17 BE 系列，当前 contract-7），本文件只是字段说明。
+> 只想快速知道"外观哪些归壳、哪些归我"：直接看 `PACKAGE-CONTRACT.md` §12（外观全归壳，包只交内容；颜色只走壳 token）。
 > 不合规的包**不会被装载**：节点不出现在目录、预设工作流不出现在列表、后端执行器不注册 —— 不是警告后照跑。
 >
 > 给 Agent / 接手的人：先读同目录 `AGENTS.md`（三分钟版行动指令）。
@@ -176,9 +177,9 @@ export function register(ctx) {
 - `title`：画布和面板显示名。
 - `category`：节点库分类。
 - `icon`：壳内已登记的图标键；不确定时先用 `text`，不要手写 SVG 图标。
-- `color`：`#RRGGBB`。
+- `color`：**建议省略**（不声明时壳按类型派生图标色）；确需声明只填壳语义 token（`var(--an-*)`），不得写 `#RRGGBB` / `rgb()` 等色值（DS-01 判红）、不得定义私有 CSS 变量（DS-03 判红）、不得自带 `.css`（DS-02 判红）。
 - `help`：详细帮助（字符串），可选（契约 R10）。
-- **形状 / 旗标：不要声明**（契约 R8）—— 由壳按类型派生；包只声明 icon / color / help / category。
+- **形状 / 旗标 / 端口位置与出线角度 / 连线样式 / 尺寸度量 / 主题与无障碍配色：都不要声明**（契约 R8）—— 全由壳按类型与族统一发放；包只声明 `icon` / `category` / `description` / `help`、参数、端口名与类型、IO 数量、业务逻辑。详见 `PACKAGE-CONTRACT.md` §12。
 - `widgets`：参数控件。
 - `inputs` / `outputs`：端口。
 - `defaults`：只允许填写 `widgets` 中存在的键。
