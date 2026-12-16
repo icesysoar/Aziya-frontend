@@ -18,9 +18,12 @@ export type UiType =
   | 'file'
   | 'search'
   | 'vault-select'
+  | 'multi-select'
+  | 'struct-list'
 
 export const UI_TYPE_IDS: readonly UiType[] = [
   'text', 'textarea', 'number', 'slider', 'select', 'model-select', 'toggle', 'color', 'file', 'search', 'vault-select',
+  'multi-select', 'struct-list',
 ]
 
 /**
@@ -45,6 +48,16 @@ export const UI_ALIASES: Record<string, UiType> = {
   toggle: 'toggle',
   combo: 'select',
   select: 'select',
+  // Agent 通用槽位的多值集合：工具白名单 / 技能引用 / 项目作用域都是 N 选多，
+  // 逗号拼串会丢结构也没法校验，一律落这一型（AnSelect 本就支持 multiple，取它做唯一实现）
+  multiselect: 'multi-select',
+  multi_select: 'multi-select',
+  tags: 'multi-select',
+  'multi-select': 'multi-select',
+  // 结构化列表：MCP 连接器 / 自定义模型通道这类「每行多字段」的数组
+  structlist: 'struct-list',
+  struct_list: 'struct-list',
+  'struct-list': 'struct-list',
   color: 'color',
   file: 'file',
 }

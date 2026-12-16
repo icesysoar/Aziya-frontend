@@ -1002,3 +1002,73 @@ select option {
   color: var(--an-muted-foreground);
   line-height: 1.35;
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   5) Agent 通用参数槽位新增两型的皮肤（2026-12-16）
+   multi-select 复用 3b) 的 AnSelect 皮肤，不另写（它本身就是那颗件开了 multiple）。
+   struct-list 是唯一新件：只给「行的排布 + 增删按钮」的形状，颜色/间距/圆角
+   一律取壳 token（用户设计权归属铁律：包作者不自定义色、壳选主题它跟随）。
+   ═══════════════════════════════════════════════════════════════ */
+
+.an-struct-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-space-2);
+  min-width: 0;
+  width: 100%;
+}
+
+.an-struct-list.is-disabled {
+  opacity: 0.6;
+}
+
+.an-struct-list__head,
+.an-struct-list__row {
+  display: flex;
+  align-items: center;
+  gap: var(--an-space-2);
+}
+
+.an-struct-list__head {
+  font-size: var(--an-text-sm);
+  color: var(--an-muted-foreground);
+}
+
+.an-struct-list__th {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.an-struct-list__row {
+  padding-bottom: var(--an-space-2);
+  border-bottom: 1px solid var(--an-divider);
+}
+
+.an-struct-list__cell {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.an-struct-list__del,
+.an-struct-list__add {
+  flex: 0 0 auto;
+  font-family: var(--font-family-body);
+  font-size: var(--an-text-sm);
+  color: var(--an-foreground);
+  background: var(--an-field-bg);
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-sm);
+  padding: var(--an-space-1) var(--an-space-2);
+  cursor: pointer;
+}
+
+.an-struct-list__del:hover:not(:disabled),
+.an-struct-list__add:hover:not(:disabled) {
+  border-color: var(--an-border-hover);
+}
+
+.an-struct-list__del:disabled,
+.an-struct-list__add:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
