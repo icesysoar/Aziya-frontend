@@ -740,7 +740,11 @@
 .an-wb__more-summary.an-wb-chat__tool-summary { display: inline-flex; align-items: center; width: auto; height: 24px; gap: 4px; padding: 3px 6px; white-space: nowrap; }
 .an-wb-chat__tool-summary:hover { background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); border-radius: 4px; }
 /* ＋菜单浮层向上展开：不遮挡输入区，240px 宽，每项 12px、图标 16px、描述 11px 灰 */
-.an-wb-chat__tool--menu .an-wb__more-menu { bottom: calc(100% + 4px); top: auto; width: 240px; }
+/* 浮层改相对 composer（position:relative）定位：details 设 static 交出包含块，避免左侧触发器的 240px 菜单向左溢出 .an-wb 的 overflow:hidden */
+.an-wb-chat__tool--menu.an-wb__more { position: static; }
+/* 长列表（如 103 项模型）向上展开不能溢出面板顶部：限高 + 内部滚动，保证浮层整体落在面板内 */
+.an-wb-chat__tool--menu .an-wb__more-menu { bottom: calc(100% + 6px); top: auto; left: 0; right: auto; width: 240px; max-width: calc(100% - 12px); max-height: min(60vh, 420px); overflow-y: auto; }
+.an-wb-chat__tool--menu[data-composer-model] .an-wb__more-menu { left: auto; right: 0; }
 .an-wb-chat__tool--menu .an-wb__more-item { font-size: 12px; }
 .an-wb-chat__tool--menu .an-wb__more-item .an-wb-ico, .an-wb-chat__tool--menu .an-wb__more-item .an-wb-codicon { width: 16px; height: 16px; }
 .an-wb-chat__tool--menu .an-wb__more-item-desc { font-size: 11px; color: var(--an-wb-text-muted); }
@@ -788,3 +792,14 @@
 .an-wb-codicon[data-glyph='\\eb3b']::before { content: '\eb3b'; }
 .an-wb-codicon[data-glyph='\\eb6c']::before { content: '\eb6c'; }
 .an-wb-codicon[data-glyph='\\eb6b']::before { content: '\eb6b'; }
+/* 修复轮：原版化字形（码点逐字取自原版 Trae CN workbench.desktop.main.css） */
+.an-wb-codicon[data-glyph='\\eab6']::before { content: '\eab6'; }
+.an-wb-codicon[data-glyph='\\eab7']::before { content: '\eab7'; }
+.an-wb-codicon[data-glyph='\\eb73']::before { content: '\eb73'; }
+.an-wb-codicon[data-glyph='\\ec11']::before { content: '\ec11'; }
+.an-wb-codicon[data-glyph='\\ec73']::before { content: '\ec73'; }
+.an-wb-codicon[data-glyph='\\eb15']::before { content: '\eb15'; }
+.an-wb-codicon[data-glyph='\\eb14']::before { content: '\eb14'; }
+.an-wb-codicon[data-glyph='\\eb28']::before { content: '\eb28'; }
+.an-wb-codicon[data-glyph='\\ec14']::before { content: '\ec14'; }
+.an-wb-codicon[data-glyph='\\ec13']::before { content: '\ec13'; }
