@@ -31,7 +31,7 @@
       ${If} $R2 != 0
         InitPluginsDir
         SetOutPath "$PLUGINSDIR"
-        File "brand-installer.bmp"
+        File "${BUILD_RESOURCES_DIR}\brand-installer.bmp"
 
         ; SS_BITMAP(0xE) | WS_CHILD(0x40000000) | WS_VISIBLE(0x10000000)
         System::Call 'user32::LoadImage(p 0, t "$PLUGINSDIR\brand-installer.bmp", i ${IMAGE_BITMAP}, i 0, i 0, i ${LR_LOADFROMFILE})p.r0'
