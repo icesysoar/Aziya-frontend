@@ -105,8 +105,19 @@ export const CODICON_GLYPHS: Readonly<Record<string, string>> = {
   list: '\\eb84',         // list-flat
   tree: '\\eb86',         // list-tree
   repo: '\\ea62',         // repo
-  check: '\\ea6e',        // check
+  check: '\\eab2',        // check（原版码点，修正此前 \ea6e 的错抄）
   plus: '\\ea60',         // add
+  // 对话区：逐字取自原版 workbench.desktop.main.css 的 .codicon-*:before
+  history: '\\ea82',      // history
+  gear: '\\eaf8',         // gear
+  attach: '\\ec34',       // attach
+  sparkle: '\\ec10',      // sparkle
+  copy: '\\ebcc',         // copy
+  arrowUp: '\\eaa1',      // arrow-up
+  stop: '\\ea87',         // stop
+  discard: '\\eae2',      // discard
+  terminal: '\\ea85',     // terminal
+  goToFile: '\\ea94',     // go-to-file
 }
 
 const CODICON_CLASS: Readonly<Record<string, string>> = {
@@ -114,6 +125,10 @@ const CODICON_CLASS: Readonly<Record<string, string>> = {
   refresh: 'codicon-refresh', ellipsis: 'codicon-ellipsis', filter: 'codicon-filter',
   cloud: 'codicon-cloud-download', sync: 'codicon-sync', list: 'codicon-list-flat',
   tree: 'codicon-list-tree', repo: 'codicon-repo', check: 'codicon-check', plus: 'codicon-add',
+  history: 'codicon-history', gear: 'codicon-gear', attach: 'codicon-attach',
+  sparkle: 'codicon-sparkle', copy: 'codicon-copy', arrowUp: 'codicon-arrow-up',
+  stop: 'codicon-stop', discard: 'codicon-discard', terminal: 'codicon-terminal',
+  goToFile: 'codicon-go-to-file',
 }
 
 /** 原版 codicon 字形 VNode：`<i class="codicon codicon-XXX">` + 码点，供动作按钮使用。 */

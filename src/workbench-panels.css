@@ -59,8 +59,18 @@
 .an-wb-codicon[data-glyph='\\eb84']::before { content: '\eb84'; }
 .an-wb-codicon[data-glyph='\\eb86']::before { content: '\eb86'; }
 .an-wb-codicon[data-glyph='\\ea62']::before { content: '\ea62'; }
-.an-wb-codicon[data-glyph='\\ea6e']::before { content: '\ea6e'; }
+.an-wb-codicon[data-glyph='\\eab2']::before { content: '\eab2'; }
 .an-wb-codicon[data-glyph='\\ea60']::before { content: '\ea60'; }
+.an-wb-codicon[data-glyph='\\ea82']::before { content: '\ea82'; }
+.an-wb-codicon[data-glyph='\\eaf8']::before { content: '\eaf8'; }
+.an-wb-codicon[data-glyph='\\ec34']::before { content: '\ec34'; }
+.an-wb-codicon[data-glyph='\\ec10']::before { content: '\ec10'; }
+.an-wb-codicon[data-glyph='\\ebcc']::before { content: '\ebcc'; }
+.an-wb-codicon[data-glyph='\\eaa1']::before { content: '\eaa1'; }
+.an-wb-codicon[data-glyph='\\ea87']::before { content: '\ea87'; }
+.an-wb-codicon[data-glyph='\\eae2']::before { content: '\eae2'; }
+.an-wb-codicon[data-glyph='\\ea85']::before { content: '\ea85'; }
+.an-wb-codicon[data-glyph='\\ea94']::before { content: '\ea94'; }
 
 /* ── 通用头 / 图标按钮 ─────────────────────────────────────────── */
 .an-wb__head {

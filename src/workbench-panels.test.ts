@@ -423,6 +423,21 @@ describe('接线、图标与 1:1 样式边界', () => {
     expect(findAll(btn as VNode, (v) => v.type === 'svg').length).toBe(0)
   })
 
+  it('对话区 codicon：标题栏/输入区/消息区字形码点与 CSS content 一一对应', () => {
+    // 原版 workbench.desktop.main.css 逐字提取；对话按钮不得再手画 SVG。
+    const chatGlyphs: Record<string, string> = {
+      check: '\\eab2', plus: '\\ea60', ellipsis: '\\ea7c', history: '\\ea82', gear: '\\eaf8',
+      attach: '\\ec34', sparkle: '\\ec10', copy: '\\ebcc', arrowUp: '\\eaa1', stop: '\\ea87',
+      discard: '\\eae2', terminal: '\\ea85', goToFile: '\\ea94',
+    }
+    const css = fs.readFileSync(path.join(process.cwd(), 'src/workbench-panels.css'), 'utf8')
+    for (const [name, point] of Object.entries(chatGlyphs)) {
+      expect(CODICON_GLYPHS[name], `缺对话 codicon 码点：${name}`).toBe(point)
+      // CSS 选择器里 \\ 才匹配属性值中的单个反斜杠；content 用单反斜杠才是字形转义。
+      expect(css, `CSS 缺 codicon content：${name}`).toContain(`[data-glyph='${point.replace('\\', '\\\\')}']::before { content: '${point}'; }`)
+    }
+  })
+
   it('面板 CSS 只消费壳 token（--an-wb-*）：无颜色字面量、无私有变量定义、无 rgb/hsl 函数', () => {
     const css = read('src/workbench-panels.css').replace(/\/\*[\s\S]*?\*\//g, '')
     expect(css).not.toMatch(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/)
