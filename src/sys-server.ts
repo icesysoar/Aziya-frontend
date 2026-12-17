@@ -2867,6 +2867,10 @@ function handle(method, path, q, json, res, req) {
 
   // ---- novels 小说域 (拆至 mock/routes-novel.ts，一书一家落 data/novels/) ----
 
+  // ---- 机器调用面 /api/run/*（§2.7）：GET /api/run/capabilities 是首屏与画布的依赖预检读口。
+  // 曾只 import 不挂载 ⇒ 装机后端恒 404，顶栏常驻「预检失败」黄条；这里补上真实挂载。
+  if (handleRunRoutes({ method, path, q, res, send })) return
+
   // ---- verify + mcp (拆至 mock/routes-verify.ts / mock/routes-mcp.ts) ----
   if (handleVerifyRoutes({ method, path, q, res, send, json })) return
 
