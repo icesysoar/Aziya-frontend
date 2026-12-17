@@ -260,7 +260,10 @@
 .an-wb-section__hint { margin-left: auto; font-size: 12px; color: var(--an-wb-text-muted); }
 
 .an-wb-graph { flex: none; display: flex; flex-direction: column; padding-top: 2px; }
-.an-wb-graph__head { flex: none; display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px 0 12px; color: var(--an-wb-text); }
+.an-wb-graph__bar { flex: none; display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px 0 4px; }
+.an-wb-graph__head { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 4px; color: var(--an-wb-text); }
+.an-wb-graph__head--toggle { margin: 0; border: 0; background: transparent; cursor: pointer; font: inherit; border-radius: 4px; height: 24px; }
+.an-wb-graph__head--toggle:hover { background: var(--an-wb-hover); }
 .an-wb-graph__title { flex: none; font-size: 13px; font-weight: 600; }
 .an-wb-graph__auto { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; color: var(--an-wb-text-muted); white-space: nowrap; }
 .an-wb-graph__auto svg { width: 13px; height: 13px; }

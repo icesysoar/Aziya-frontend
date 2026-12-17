@@ -560,6 +560,8 @@ renderBoard(view) {
       summary: { text: 'M × 1（暂存 0 · 未暂存 1）', files: [{ id: 'src/a.ts', label: 'src/a.ts' }], onFile, stat: '1 file changed' },
     },
     graph: { title: '图形', autoLabel: '自动', onToolbarAction,
+      // 原版行为：区头可折叠（collapsed/onToggle）；点条目 onSelectEntry 打开该提交的多文件差异
+      collapsed: false, onToggle,
       toolbar: [{ id: 'refresh', icon: 'refresh' }, { id: 'more', icon: 'ellipsis' }],
       entries: [{ id: 'c1', subject: '…', head: true, active: true, icon: 'file-check',
         refs: [{ id: 'main', label: 'main', kind: 'branch' }] }],
@@ -580,7 +582,7 @@ renderBoard(view) {
 ```
 
 - 当前官方面板型（`workbench.sourceControl` / `workbench.editor`，目录在壳 `workbench-panel-types.ts`，后续按同法扩 `agentChat` / `terminal`）。
-- 扩展参数（包正式接入用）：`sourceControl` 支持头 `meta`/`select`、`branchBar`、`filter`、`notice`、分组 `actions`/`stat` 与回调 `onGroupAction`、行 `kind:'file'|'dir'|'plain'`/`depth`/`expanded`/`count`/`actions` 与 `onToggleItem`/`onItemAction`、提交框 `multiline`/`submitDisabled`/`actions`/`onAction`/`output`、`review.prompt`（`onTrigger`/`onMenu` 分裂按钮）/`compare`/`description`/`summary`（`text`/`files`/`stat`）、图形条目 `meta`/`hash`/`tone` 与 `onAuto`；`editor` 支持 `meta`/`crumbs`/`pathInput`/`statusbar`/`onSaveShortcut`/`notice`、可编辑代码文档（`editable`/`currentLine`/`onInput`/`onCaret`）、多文件 `diff.files`。仍全部是业务数据/语义枚举/回调，不含外观键。
+- 扩展参数（包正式接入用）：`sourceControl` 支持头 `meta`/`select`、`branchBar`、`filter`、`notice`、分组 `actions`/`stat` 与回调 `onGroupAction`、行 `kind:'file'|'dir'|'plain'`/`depth`/`expanded`/`count`/`actions` 与 `onToggleItem`/`onItemAction`、提交框 `multiline`/`submitDisabled`/`actions`/`onAction`/`output`、`review.prompt`（`onTrigger`/`onMenu` 分裂按钮）/`compare`/`description`/`summary`（`text`/`files`/`stat`）、图形区头折叠 `graph.collapsed`/`onToggle`、图形条目 `meta`/`hash`/`tone` 与 `onAuto`/`onSelectEntry`（原版行为：点 commit 条目打开该提交的多文件差异）；`editor` 支持 `meta`/`crumbs`/`pathInput`/`statusbar`/`onSaveShortcut`/`notice`、可编辑代码文档（`editable`/`currentLine`/`onInput`/`onCaret`）、多文件 `diff.files`。仍全部是业务数据/语义枚举/回调，不含外观键。
 - 双「更改」防线：`heading`/`headingCollapsed`/`onToggleHeading`/`headingActions`/`onHeadingAction` 已从官方面板删除——「更改」标题只由分组头渲染一处（对齐原版 SCM：提交框之后直接是更改分组），折叠/全部暂存等动作挂分组头 `actions`（图标 `plus`/`minus` 由壳提供）。
 - 样例接入：`trae-workflow` 的 Git 面板与编辑器已从自绘改为调用 `ctx.panels.sourceControl/editor`（包内对应 CSS 已删，DS 三层闸 PACKAGE=OK）；其余面板（explorer/terminal/chat 等）后续按同法迁移。
 - 1:1 原版 Trae CN IDE 口径：浅色档颜色/尺寸逐点量自实机（白底 / `#edeff2` 输入 / `#31353a` 深灰提交键 / `#0063d3` 蓝图形线与胶囊 / `#0cc973` 星标 / 圆标计数 / 键帽），全在壳 `workbench-tokens.css`（`--an-wb-*`，暗色档另有一份）与 `workbench-panels.css`；图标由壳内联 SVG 提供（`workbench-icons.ts`），包不再自带图标字体。

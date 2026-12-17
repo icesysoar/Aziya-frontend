@@ -450,7 +450,7 @@ describe('扩展块：正式接入 trae-workflow 所需能力', () => {
         compare: { from: { label: 'main' }, to: { label: 'origin/main' } },
         summary: { title: '改动总结', text: 'M × 1（暂存 0 · 未暂存 1）', files: [{ id: 'src/a.ts', label: 'src/a.ts' }], onFile: (id) => calls.push(`file:${id}`), stat: '1 file changed' },
       },
-      graph: { title: '图形', autoLabel: '自动', autoActive: true, onAuto: () => calls.push('auto'), entries: [
+      graph: { title: '图形', autoLabel: '自动', autoActive: true, onAuto: () => calls.push('auto'), onSelectEntry: (id) => calls.push(`entry:${id}`), onToggle: () => calls.push('graph-toggle'), entries: [
         { id: 'c1', subject: 's1', head: true, tone: 'primary', meta: 'me · now', refs: [{ id: 'main', label: 'main' }] },
         { id: 'c2', subject: 's2', tone: 'success', meta: 'me · now' },
       ] },
@@ -474,8 +474,20 @@ describe('扩展块：正式接入 trae-workflow 所需能力', () => {
     ;(findAll(vnode, (v) => (v.props as any)?.['data-prompt'] === 'trigger')[0].props as any).onClick()
     ;(findAll(vnode, (v) => (v.props as any)?.['data-prompt'] === 'menu')[0].props as any).onClick()
     ;(findAll(vnode, (v) => (v.props as any)?.['data-file'] === 'src/a.ts')[0].props as any).onClick()
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-entry'] === 'c1')[0].props as any).onClick()
     ;(findAll(vnode, (v) => classOf(v).includes('an-wb-graph__auto'))[0].props as any).onClick()
-    expect(calls).toEqual(['select:full', 'in:next', 'submit', 'commit-act:publish', 'filter:a', 'toggle:dir:g:W:src', 'group-act:worktree:stage-all', 'item:src/a.ts', 'item-act:src/a.ts:stage', 'prompt', 'prompt-menu', 'file:src/a.ts', 'auto'])
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-graph'] === 'head' && v.type === 'button')[0].props as any).onClick()
+    expect(calls).toEqual(['select:full', 'in:next', 'submit', 'commit-act:publish', 'filter:a', 'toggle:dir:g:W:src', 'group-act:worktree:stage-all', 'item:src/a.ts', 'item-act:src/a.ts:stage', 'prompt', 'prompt-menu', 'file:src/a.ts', 'entry:c1', 'auto', 'graph-toggle'])
+  })
+
+  it('sourceControl：图形区折叠后不渲染条目，区头仍可点开', () => {
+    const vnode = shellWorkbenchPanels.sourceControl({
+      graph: { title: '图形', collapsed: true, onToggle: () => {}, entries: [{ id: 'c1', subject: 's1' }] },
+    }) as unknown as VNode
+    const text = allText(vnode)
+    expect(text).toContain('图形')
+    expect(text).not.toContain('s1')
+    expect(findAll(vnode, (v) => (v.props as any)?.['data-entry'] === 'c1').length).toBe(0)
   })
 
   it('editor：面包屑/路径输入/状态栏/可编辑代码/提示条/Ctrl+S 快捷键', () => {
