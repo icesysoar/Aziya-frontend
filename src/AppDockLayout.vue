@@ -1824,6 +1824,19 @@ const stripTextForTabs = computed<Record<string, StripTextValue>>(() => {
 })
 provide(DOCK_STRIP_TEXT_KEY, stripTextForTabs)
 
+// 右键「显示文字 / 选激活的主体才显示」作用于整个堆叠组，不是被右键的那单枚：
+// 组里所有 panel 写同一份 mode，切到组内别的 tab 不必再设一遍。
+// 设置表的键仍是 panel id（panel:xxx），页签拿裸 nodeId 由 stripTextForTabs 翻译。
+function groupPanelIdsOf(pid: string): string[] {
+  const api = apiRef.value
+  if (!api) return [pid]
+  const panel: any = api.panels.find((p: any) => String(p.id) === pid)
+  const members: string[] = Array.isArray(panel?.group?.panels)
+    ? panel.group.panels.map((p: any) => String(p.id)).filter(Boolean)
+    : []
+  return members.length > 0 ? members : [pid]
+}
+
 function readStripDoc(): StripDoc {
   let raw = readHydratedUserSetting(STATUS_STRIP_KEY)
   if (!raw) { try { raw = localStorage.getItem(STATUS_STRIP_KEY) } catch { raw = null } }
@@ -1977,7 +1990,10 @@ function onStripSelect(action: StripMenuAction): void {
     const next: StripTextMode = action === 'text'
       ? (current === 'off' ? 'all' : 'off')
       : (current === 'active' ? 'all' : 'active')
-    stripTextRef.value = { ...stripTextRef.value, [pid]: next }
+    const patch = { ...stripTextRef.value }
+    // 整组统一：同组每枚都写同一 mode，切到组内别的面板不用再设一遍
+    for (const memberPid of groupPanelIdsOf(pid)) patch[memberPid] = next
+    stripTextRef.value = patch
     writeStripDoc({ byPanel: readStripMap(), lastByPanel: stripLast, textByPanel: stripTextRef.value })
     return
   }

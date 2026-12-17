@@ -109,4 +109,21 @@ describe('应用态 tab 条：隐藏可再点回来、文字可开关、竖排�
     expect(m![1]).not.toMatch(/flex-direction:\s*column/)
     expect(m![1]).toMatch(/flex-direction:\s*row/)
   })
+
+  it('竖排副文本框必须包住旋转后的文字：label 宽随内容、text 不裁切', () => {
+    const css = read('src/core-app-dock-theme.css')
+    const lab = css.match(/\.dv-tabs-and-actions-container\.dv-groupview-header-vertical \.dock-node-tab__label\s*\{([\s\S]*?)\}/)
+    expect(lab, '竖排 label 规则块应存在').toBeTruthy()
+    expect(lab![1]).toMatch(/width:\s*fit-content|width:\s*max-content|width:\s*auto/)
+    const txt = css.match(/\.dv-tabs-and-actions-container\.dv-groupview-header-vertical \.dock-node-tab__text\s*\{([\s\S]*?)\}/)
+    expect(txt, '竖排 text 规则块应存在').toBeTruthy()
+    expect(txt![1]).toMatch(/overflow:\s*visible|overflow:\s*clip/)
+    expect(txt![1]).not.toMatch(/text-overflow:\s*ellipsis/)
+  })
+
+  it('右键文字设置作用于整个堆叠组：写入时按同组 panel 展开，不是只写被右键那枚', () => {
+    const layout = read('src/AppDockLayout.vue')
+    expect(layout).toMatch(/function\s+groupPanelIdsOf|groupPanelsOf|panelsInGroup/)
+    expect(layout).toMatch(/for \(const \w+ of groupPanelIdsOf\(pid\)\)/)
+  })
 })

@@ -222,10 +222,18 @@
   margin-left: var(--an-space-1, .25rem);
   writing-mode: vertical-rl;
   text-orientation: sideways;
+  /* 副文本框必须包住旋转后的文字：宽度随内容撑开（fit-content），
+     否则 label 卡在字段默认宽，侧躺文字（横排整行转 90°）会露出框外 */
+  width: fit-content;
 }
 .app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dock-node-tab__text {
   writing-mode: vertical-rl;
   text-orientation: sideways;
+  /* 收掉横排的 ellipsis/裁切：竖排下它把侧躺文字截断成露出框外的一截；
+     保留 nowrap 确保整行转 90° 不折行 */
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
 }
 .app-dock .dock-node-tab--text-off .dock-node-tab__label { display: none; }
 /* 原版行为重开：只有被点中的那枚显示文字，其余只留图标；激活态问 dockview 的 class */
