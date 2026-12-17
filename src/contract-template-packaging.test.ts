@@ -101,7 +101,7 @@ describe('给包作者的规则：安装版可见、副本同文、不指向源�
   })
 
   it('contract-10 契约写明 SCM 两态与新官方面板（文档与代码同源）', () => {
-    expect(master).toMatch(/契约版本：`contract-10`/)
+    expect(master).toMatch(/契约版本：`contract-11`/)
     expect(master).toMatch(/`ctx\.panels\.agentChat`/)
     expect(master).toMatch(/`ctx\.panels\.explorer`/)
     expect(master).toMatch(/`ctx\.panels\.terminal`/)

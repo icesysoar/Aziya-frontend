@@ -1193,6 +1193,19 @@ ipcMain.handle('dialog:pick-file', async (_e, p?: { title?: string; filters?: Ar
   return r.filePaths[0]
 })
 
+// 多文件选择（contract-11 新增，节点包 ctx.pickFiles 用）：filters 由调用方给；multiple=true 允许多选，返回全量路径数组；取消=null
+ipcMain.handle('dialog:pick-files', async (_e, p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multiple?: boolean }) => {
+  const host = BrowserWindow.fromWebContents(_e.sender) ?? mainWindow
+  if (!host) return null
+  const r = await dialog.showOpenDialog(host, {
+    title: typeof p?.title === 'string' && p.title ? p.title : '选择文件',
+    properties: p?.multiple === true ? ['openFile', 'multiSelections'] : ['openFile'],
+    filters: Array.isArray(p?.filters) ? p!.filters! : undefined,
+  })
+  if (r.canceled || !r.filePaths?.length) return null
+  return r.filePaths
+})
+
 // 系统托盘：后台运行图标 + 菜单（显示 / 退出）
 function setupTray() {
   // 菜单每次按**当下**状态重画（桌面宠物开关会变）：托盘实例只建一次，菜单可重建。

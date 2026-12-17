@@ -23,8 +23,8 @@ function makePackage(id: string, contractDoc: string): string {
 }
 
 describe('R7 契约版本只认首屏声明行，正文 contract-N 字面不得干扰', () => {
-  it('正例：首屏 contract-10，正文无干扰 → OK', () => {
-    const r = checkPackageContract(makePackage('cv-ok', '# 契约\n\n契约版本：contract-10\n'))
+  it('正例：首屏 contract-11，正文无干扰 → OK', () => {
+    const r = checkPackageContract(makePackage('cv-ok', '# 契约\n\n契约版本：contract-11\n'))
     expect(r.errors.some((e) => e.startsWith('R7'))).toBe(false)
   })
 
@@ -34,8 +34,8 @@ describe('R7 契约版本只认首屏声明行，正文 contract-N 字面不得�
     expect(r.errors.some((e) => e.startsWith('R7') && e.includes('contract-6'))).toBe(true)
   })
 
-  it('首屏 10 + 正文历史引用 contract-6 → 不误判落后', () => {
-    const doc = '# 契约\n\n契约版本：contract-10\n\n历史：contract-6 时的旧规则见变更记录。\n'
+  it('首屏 11 + 正文历史引用 contract-6 → 不误判落后', () => {
+    const doc = '# 契约\n\n契约版本：contract-11\n\n历史：contract-6 时的旧规则见变更记录。\n'
     const r = checkPackageContract(makePackage('cv-hist', doc))
     expect(r.errors.some((e) => e.startsWith('R7'))).toBe(false)
   })
