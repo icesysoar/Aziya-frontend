@@ -130,6 +130,9 @@ export const CODICON_GLYPHS: Readonly<Record<string, string>> = {
   commentAdd: '\\ea6b', commentDiscussion: '\\eac7', search: '\\ea6d', desktopDownload: '\\ea78',
   share: '\\ec25', close: '\\ea76', shield: '\\eb53', robot: '\\ec20', mic: '\\ec12', quote: '\\eb33',
   fileMedia: '\\eaea', remove: '\\eb3b', thumbsup: '\\eb6c', thumbsdown: '\\eb6b',
+  // 修复轮：原版化 Unicode 冒充字形，码点逐字取自原版 Trae CN workbench.desktop.main.css
+  chevronRight: '\\eab6', chevronUp: '\\eab7', unfold: '\\eb73', insert: '\\ec11', forward: '\\ec73',
+  link: '\\eb15', linkExternal: '\\eb14', openPreview: '\\eb28', thumbsupFilled: '\\ec14', thumbsdownFilled: '\\ec13',
 }
 
 const CODICON_CLASS: Readonly<Record<string, string>> = {
@@ -148,6 +151,10 @@ const CODICON_CLASS: Readonly<Record<string, string>> = {
   desktopDownload: 'codicon-desktop-download', share: 'codicon-share', close: 'codicon-close', shield: 'codicon-shield',
   robot: 'codicon-robot', mic: 'codicon-mic', quote: 'codicon-quote', fileMedia: 'codicon-file-media',
   remove: 'codicon-remove', thumbsup: 'codicon-thumbsup', thumbsdown: 'codicon-thumbsdown',
+  chevronRight: 'codicon-chevron-right', chevronUp: 'codicon-chevron-up', unfold: 'codicon-unfold',
+  insert: 'codicon-insert', forward: 'codicon-forward', link: 'codicon-link',
+  linkExternal: 'codicon-link-external', openPreview: 'codicon-open-preview',
+  thumbsupFilled: 'codicon-thumbsup-filled', thumbsdownFilled: 'codicon-thumbsdown-filled',
 }
 
 /** 原版 codicon 字形 VNode：`<i class="codicon codicon-XXX">` + 码点，供动作按钮使用。 */

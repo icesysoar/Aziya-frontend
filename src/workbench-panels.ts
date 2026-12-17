@@ -899,7 +899,7 @@ function toolCard(call: ChatToolCall, messageId: string, p: AgentChatParams): VN
       h('span', { class: 'an-wb-tool__name' }, str(call.title) || str(call.name) || '工具调用'),
       call.summary ? h('span', { class: 'an-wb-tool__summary', title: str(call.summary) }, str(call.summary)) : null,
       typeof call.duration === 'number' ? h('span', { class: 'an-wb-tool__time' }, `${(call.duration / 1000).toFixed(1)}s`) : null,
-      h('span', { class: 'an-wb-tool__chevron' }, open ? '⌃' : '⌄'),
+      h('span', { class: 'an-wb-tool__chevron' }, [codicon(open ? 'chevronUp' : 'chevronDown')]),
     ]),
     open ? h('div', { class: 'an-wb-tool__detail' }, [
       h('div', { class: 'an-wb-tool__label' }, '参数'),
@@ -930,7 +930,7 @@ function changesCard(message: ChatMessage, p: AgentChatParams): VNodeChild {
   }, [
     codicon('file') || wbIcon('file'),
     h('strong', {}, `${c.count} 个文件已更改`),
-    h('span', { class: 'an-wb-msg__changes-diff' }, '⇅'),
+    h('span', { class: 'an-wb-msg__changes-diff' }, [codicon('unfold')]),
     typeof c.additions === 'number' ? h('span', { class: 'an-wb-msg__changes-add' }, `+${c.additions}`) : null,
     typeof c.deletions === 'number' ? h('span', { class: 'an-wb-msg__changes-del' }, `-${c.deletions}`) : null,
     h('span', { class: 'an-wb-msg__changes-actions' }, [
@@ -943,7 +943,7 @@ function changesCard(message: ChatMessage, p: AgentChatParams): VNodeChild {
         type: 'button', class: 'an-wb-msg__changes-btn', title: '打开更改', 'aria-label': '打开更改',
         'data-change-action': 'open-changes',
         onClick: (ev?: Event) => { ev?.stopPropagation(); call2(p.onMessageAction, message.id, 'open-changes') },
-      }, '↗'),
+      }, [codicon('linkExternal')]),
     ]),
   ])
   return h('div', { class: 'an-wb-msg__changes' }, [
@@ -961,13 +961,13 @@ function changesCard(message: ChatMessage, p: AgentChatParams): VNodeChild {
 function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
   const actions = (message.actions || []).map((a) => h('button', {
     type: 'button',
-    class: 'an-wb-msg__action',
+    class: ['an-wb-msg__action', a.active ? 'is-active' : ''],
     title: str(a.title) || str(a.label) || a.id,
     'aria-label': str(a.title) || str(a.label) || a.id,
     'data-action': a.id,
     disabled: !!a.disabled,
     onClick: () => call2(p.onMessageAction, message.id, a.id),
-  }, codicon(a.icon) || wbIcon(a.icon || '')))
+  }, [codicon(a.icon)]))
   const meta = message.meta
     ? h('span', { class: 'an-wb-msg__meta' }, [
         codicon('diff') || wbIcon('diff'),
@@ -1100,7 +1100,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
       ? h('div', { class: 'an-wb-chat__reviewbar' }, [
           h('span', { class: 'an-wb-chat__review-label' }, [
             h('strong', {}, str(p.reviewBar.label)),
-            h('span', { class: 'an-wb-msg__changes-diff' }, '⇅'),
+            h('span', { class: 'an-wb-msg__changes-diff' }, [codicon('unfold')]),
           ]),
           h('span', { class: 'an-wb__spacer' }),
           h('button', {
@@ -1205,7 +1205,7 @@ function explorerNode(node: ExplorerTreeNode, p: ExplorerParams): VNodeChild {
       onClick: () => folder ? call(p.onToggle, node.path) : call(p.onSelect, node.path),
     }, [
       folder
-        ? h('span', { class: 'an-wb-tree__caret' }, open ? '⌄' : '⌃')
+        ? h('span', { class: 'an-wb-tree__caret' }, [codicon(open ? 'chevronDown' : 'chevronRight')])
         : h('span', { class: 'an-wb-tree__caret an-wb-tree__caret--leaf' }),
       codicon(folder ? 'folder' : node.status ? 'fileCode' : 'file') || wbIcon(folder ? 'folder' : 'file'),
       h('span', { class: 'an-wb-tree__name' }, str(node.name) || str(node.path)),

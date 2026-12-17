@@ -12,7 +12,7 @@ import {
   normalizeWorkbenchState,
 } from './workbench-panel-types.ts'
 import { shellWorkbenchPanels } from './workbench-panels.ts'
-import { WORKBENCH_ICON_NAMES, CODICON_GLYPHS } from './workbench-icons.ts'
+import { WORKBENCH_ICON_NAMES, CODICON_GLYPHS, codicon } from './workbench-icons.ts'
 
 /* 官方工作台面板渲染函数的契约测试：原版 IDE 骨架 / 状态 / 回调 / 参数边界 / 1:1 细节 token。 */
 
@@ -1028,7 +1028,7 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     expect(send).toMatch(/width:\s*28px/)
     expect(send).toMatch(/height:\s*28px/)
     expect(send).toMatch(/border-radius:\s*6px/)
-    expect(text).toMatch(/\.an-wb-chat__tool--menu\s+\.an-wb__more-menu\s*\{[^}]*bottom:\s*calc\(100%\s*\+\s*4px\)[^}]*top:\s*auto[^}]*\}/)
+    expect(text).toMatch(/\.an-wb-chat__tool--menu\s+\.an-wb__more-menu\s*\{[^}]*bottom:\s*calc\(100%\s*\+\s*6px\)[^}]*top:\s*auto[^}]*\}/)
     expect(text).toMatch(/\.an-wb-chat__tool--menu\s+\.an-wb__more-menu[^{]*\{[^}]*width:\s*240px/)
   })
 
@@ -1123,5 +1123,95 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     expect(text).toMatch(/\.an-wb-msg__thinking[^{]*\{[^}]*border-left:\s*0/)
     expect(text).toMatch(/\.an-wb-chat__followup\s*\{[^}]*border-radius:\s*8px[^}]*\}/)
     expect(text).not.toMatch(/\.an-wb-chat__followup\s*\{[^}]*color:\s*var\(--an-wb-accent\)/)
+  })
+
+  // ── 修复轮：浮层裁切 + 图标原版化（contract-11 保持） ──────────────────
+  it('C1 composer 菜单浮层：details 设 static，定位包含块上移到 composer，向上展开并落在面板内', () => {
+    const text = css().replace(/\s+/g, ' ')
+    // details 触发器脱离 position:relative，浮层不再相对 24px 按钮定位
+    expect(text, 'details 必须设 static 才能把定位包含块交给 composer').toMatch(
+      /\.an-wb-chat__tool--menu\.an-wb__more\s*\{[^}]*position:\s*static[^}]*\}/)
+    const menu = text.match(/\.an-wb-chat__tool--menu \.an-wb__more-menu\s*\{[^}]*\}/)?.[0] || ''
+    expect(menu, '浮层向上展开').toMatch(/top:\s*auto/)
+    expect(menu, '浮层底边贴近触发器上方 6px').toMatch(/bottom:\s*calc\(100%\s*\+\s*6px\)/)
+    expect(menu, '左对齐触发器').toMatch(/left:\s*0/)
+    expect(menu, '取消默认 right:0').toMatch(/right:\s*auto/)
+    expect(menu).toMatch(/width:\s*240px/)
+    expect(menu, '横向不溢出面板').toMatch(/max-width:\s*calc\(100%\s*-\s*12px\)/)
+    expect(menu, '长列表(103 项模型)限高+滚动，纵向不溢出面板顶部').toMatch(/max-height:/)
+    expect(menu, '浮层内部滚动').toMatch(/overflow-y:\s*auto/)
+    const model = text.match(/\.an-wb-chat__tool--menu\[data-composer-model\] \.an-wb__more-menu\s*\{[^}]*\}/)?.[0] || ''
+    expect(model, 'model 在右端，菜单改右对齐').toMatch(/left:\s*auto/)
+    expect(model).toMatch(/right:\s*0/)
+    expect(text, 'composer 仍需 position:relative 作包含块').toMatch(
+      /\.an-wb-chat__composer\s*\{[^}]*position:\s*relative/)
+  })
+
+  it('C2 补 10 个原版 codicon：registry GLYPHS + CSS data-glyph + codicon() 可产出字形', () => {
+    const glyphs: Record<string, string> = {
+      chevronRight: '\\eab6', chevronUp: '\\eab7', unfold: '\\eb73', insert: '\\ec11', forward: '\\ec73',
+      link: '\\eb15', linkExternal: '\\eb14', openPreview: '\\eb28', thumbsupFilled: '\\ec14', thumbsdownFilled: '\\ec13',
+    }
+    const raw = css().replace(/\s+/g, ' ')
+    for (const [name, point] of Object.entries(glyphs)) {
+      expect(CODICON_GLYPHS[name], `registry 缺码点：${name}`).toBe(point)
+      expect(codicon(name), `codicon() 产不出字形：${name}`).toBeTruthy()
+      expect(raw, `CSS 缺 data-glyph 规则：${name}`).toContain(
+        `[data-glyph='${point.replace('\\', '\\\\')}']::before { content: '${point}'; }`)
+    }
+  })
+
+  it('C3 图标原版化：changes/工具/树/消息操作不再输出 Unicode 冒充字形，全走 codicon', () => {
+    const chat = shellWorkbenchPanels.agentChat({
+      messages: [{
+        id: 'm1', role: 'assistant',
+        changes: { count: 2, files: [{ id: 'f1', path: 'a.ts' }], expanded: true },
+        actions: [{ id: 'like', icon: 'thumbsupFilled', active: true }, { id: 'dislike', icon: 'thumbsdownFilled' }],
+        tools: [{ id: 't1', name: 'bash', status: 'success', expanded: true }], toolsOpen: true,
+      }],
+      reviewBar: { label: '2 个文件待审查', busy: false },
+      composer: {},
+    } as any) as unknown as VNode
+    const text = allText(chat)
+    expect(text, '不允许 ⇅ 冒充 unfold').not.toContain('⇅')
+    expect(text, '不允许 ↗ 冒充 linkExternal').not.toContain('↗')
+    expect(text, '不允许 ⌃/⌄ 冒充 chevron').not.toMatch(/[⌃⌄]/)
+    // 新增字形确实渲染为 data-glyph 节点（chevronDown/Right 折叠态由 C4 资源管理器覆盖）
+    for (const point of ['\\eb73', '\\eb14', '\\eab7']) {
+      expect(findAll(chat, (v) => (v.props as any)?.['data-glyph'] === point).length,
+        `未渲染 codicon ${point}`).toBeGreaterThan(0)
+    }
+    // 消息操作 active 态
+    const like = findAll(chat, (v) => (v.props as any)?.['data-action'] === 'like')[0]
+    expect(like, '消息操作按钮').toBeTruthy()
+    expect(classOf(like), 'like 按钮 active 态必须落到 class').toContain('is-active')
+    expect(findAll(like as VNode, (v) => (v.props as any)?.['data-glyph'] === '\\ec14').length,
+      'active 用 thumbsupFilled 字形').toBeGreaterThan(0)
+  })
+
+  it('C4 资源管理器 caret 展开/折叠用 chevron codicon，不回落手画 SVG', () => {
+    const tree = shellWorkbenchPanels.explorer({
+      title: '资源管理器',
+      nodes: [
+        { id: 'a', path: 'a', name: 'src', kind: 'folder', expanded: true, children: [
+          { id: 'b', path: 'a/b.ts', name: 'b.ts', kind: 'file' },
+        ] },
+        { id: 'c', path: 'c', name: 'docs', kind: 'folder', expanded: false },
+      ],
+    } as any) as unknown as VNode
+    const carets = findAll(tree, (v) => classOf(v).includes('an-wb-tree__caret'))
+    const glyphCarets = carets.filter((v) => {
+      const kids = Array.isArray(v.children) ? v.children : []
+      return kids.some((k) => (k as VNode)?.props && (k as VNode).props!['data-glyph'])
+    })
+    expect(glyphCarets.length, '折叠节点 caret 走 codicon').toBeGreaterThan(0)
+    // 展开=chevronDown(\eab4)、折叠=chevronRight(\eab6)
+    expect(findAll(tree, (v) => (v.props as any)?.['data-glyph'] === '\\eab4').length).toBeGreaterThan(0)
+    expect(findAll(tree, (v) => (v.props as any)?.['data-glyph'] === '\\eab6').length).toBeGreaterThan(0)
+    const svgCarets = carets.filter((v) => {
+      const kids = Array.isArray(v.children) ? v.children : []
+      return kids.some((k) => String((k as VNode)?.type) === 'svg')
+    })
+    expect(svgCarets.length, 'caret 不得回落手画 SVG').toBe(0)
   })
 })
