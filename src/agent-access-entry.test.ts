@@ -28,6 +28,7 @@ describe('智能体入口（默认开启的本机 MCP/HTTP）', () => {
     expect(isAgentEntryPath('/mcp')).toBe(true)
     expect(isAgentEntryPath('/api/automation/tools')).toBe(true)
     expect(isAgentEntryPath('/api/automation/invoke')).toBe(true)
+    expect(isAgentEntryPath('/api/automation/execute')).toBe(true)
     expect(isAgentEntryPath('/api/app-bridge/submit')).toBe(true)
     expect(isAgentEntryPath('/api/app-bridge/drain')).toBe(false)
     expect(isAgentEntryPath('/api/health')).toBe(false)

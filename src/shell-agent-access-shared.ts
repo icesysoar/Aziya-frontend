@@ -29,5 +29,6 @@ export function isAgentEntryPath(path: string): boolean {
   return path === '/mcp'
     || path === '/api/automation/tools'
     || path === '/api/automation/invoke'
+    || path === '/api/automation/execute'
     || path === '/api/app-bridge/submit'
 }
