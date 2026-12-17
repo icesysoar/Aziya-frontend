@@ -326,26 +326,34 @@ function graphRow(entry: SourceControlGraphEntry, graph: SourceControlGraph): VN
 
 function graphSection(graph: SourceControlGraph | undefined): VNodeChild | null {
   if (!graph) return null
+  const collapsed = graph.collapsed === true
   const entries = Array.isArray(graph.entries) ? graph.entries : []
   const toolbar = Array.isArray(graph.toolbar) ? graph.toolbar : []
-  return h('section', { class: 'an-wb-graph', 'data-graph': 'section' }, [
-    h('header', { class: 'an-wb-graph__head' }, [
-      h('span', { class: 'an-wb-caret' }, wbIcon('chevron-down')),
-      h('span', { class: 'an-wb-graph__title' }, str(graph.title) || '图形'),
-      h('span', { class: 'an-wb__spacer' }),
-      graph.autoLabel
-        ? h(graph.onAuto ? 'button' : 'span', {
-            type: graph.onAuto ? 'button' : undefined,
-            class: ['an-wb-graph__auto', graph.autoActive ? 'is-active' : ''],
-            title: str(graph.autoLabel),
-            onClick: graph.onAuto ? () => call(graph.onAuto) : undefined,
-          }, [wbIcon('refresh'), h('span', {}, str(graph.autoLabel))])
-        : null,
-      toolbar.length
-        ? h('div', { class: 'an-wb-graph__tools' }, toolbar.map((a) => actionButton(a, (id) => call(graph.onToolbarAction, id))))
-        : null,
-    ]),
-    entries.length
+  const head = h(graph.onToggle ? 'button' : 'div', {
+    class: ['an-wb-graph__head', graph.onToggle ? 'an-wb-graph__head--toggle' : ''],
+    type: graph.onToggle ? 'button' : undefined,
+    'aria-expanded': graph.onToggle ? (collapsed ? 'false' : 'true') : undefined,
+    'data-graph': 'head',
+    title: graph.onToggle ? (str(graph.title) || '图形') : undefined,
+    onClick: graph.onToggle ? () => call(graph.onToggle) : undefined,
+  }, [
+    h('span', { class: 'an-wb-caret' }, wbIcon(collapsed ? 'chevron-right' : 'chevron-down')),
+    h('span', { class: 'an-wb-graph__title' }, str(graph.title) || '图形'),
+  ])
+  const autoNode = graph.autoLabel
+    ? h(graph.onAuto ? 'button' : 'span', {
+        type: graph.onAuto ? 'button' : undefined,
+        class: ['an-wb-graph__auto', graph.autoActive ? 'is-active' : ''],
+        title: str(graph.autoLabel),
+        onClick: graph.onAuto ? () => call(graph.onAuto) : undefined,
+      }, [wbIcon('refresh'), h('span', {}, str(graph.autoLabel))])
+    : null
+  const toolsNode = toolbar.length
+    ? h('div', { class: 'an-wb-graph__tools' }, toolbar.map((a) => actionButton(a, (id) => call(graph.onToolbarAction, id))))
+    : null
+  return h('section', { class: ['an-wb-graph', collapsed ? 'is-collapsed' : 'is-open'], 'data-graph': 'section' }, [
+    h('div', { class: 'an-wb-graph__bar' }, [head, h('span', { class: 'an-wb__spacer' }), autoNode, toolsNode]),
+    !collapsed && entries.length
       ? h('div', { class: 'an-wb-graph__list', role: 'list' }, entries.map((entry) => graphRow(entry, graph)))
       : null,
   ])

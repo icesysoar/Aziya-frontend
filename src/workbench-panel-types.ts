@@ -169,6 +169,9 @@ export interface SourceControlGraphEntry {
 
 export interface SourceControlGraph {
   title?: string
+  /** 区头折叠态 / 折叠回调（原版视图区头可点） */
+  collapsed?: boolean
+  onToggle?: () => void
   /** 工具栏里的下拉文案（原版「自动」） */
   autoLabel?: string
   /** 「自动」是否开启（壳加高亮态） */
