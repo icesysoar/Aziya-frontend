@@ -67,8 +67,8 @@ export interface ShellPackageContext {
   shared: { get: (key: string) => unknown; set: (key: string, value: unknown) => void; on: (key: string, fn: (value: unknown, key: string) => void) => () => void }
   /* 系统目录选择（2026-12-06 壳补 #3）：取消返回 null（与 Electron 语义一致）；无桌面壳（纯浏览器）恒 null */
   pickDirectory: (opts?: { title?: string }) => Promise<string | null>
-  /* 系统文件选择（contract-11 新增）：一次返回全量路径数组；取消返回 null；无桌面壳（纯浏览器）恒 null；filters/multiple 原样透传给 preload */
-  pickFiles: (opts?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multiple?: boolean }) => Promise<string[] | null>
+  /* 系统文件选择：一次返回全量 [{path(绝对路径),name,size?}]；取消返回 null；无桌面壳（纯浏览器）恒 null；filters/multi 原样透传给 preload；每次调用经 logCenter 留审计 */
+  pickFiles: (opts?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multi?: boolean }) => Promise<Array<{ path: string; name: string; size?: number }> | null>
   /* 统一皮肤弹层（2026-12-06 壳补 #6）：confirm 回 boolean，prompt 回文字（取消 null）——替代 window.prompt/confirm */
   dialog: {
     confirm: (opts: { title: string; message?: string; confirmText?: string }) => Promise<boolean>
@@ -332,13 +332,26 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       try { return (await electron.pickDirectory({ title: opts?.title })) ?? null } catch { return null }
     },
     async pickFiles(opts) {
-      // contract-11 新增：走独立的 dialog:pick-files 通道（不动单数 pickFile，.azpkg 导入仍在用）
-      const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { pickFiles?: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multiple?: boolean }) => Promise<string[] | null> } }).electron : undefined
-      if (!electron?.pickFiles) return null // 纯浏览器环境没有系统框：取消语义恒 null
+      // 走独立的 dialog:pick-files 通道（不动单数 pickFile，.azpkg 导入仍在用）；包侧只经 ctx（R3 禁直摸 window.electron）
+      type Picked = Array<{ path: string; name: string; size?: number }>
+      const audit = (message: string, level: 'info' | 'warn') => {
+        try {
+          addExecutionLog({ type: 'pickFiles', level, message, nodeId: null })
+        } catch { /* 审计失败不影响选择结果 */ }
+      }
+      const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { pickFiles?: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multi?: boolean }) => Promise<Picked | null> } }).electron : undefined
+      if (!electron?.pickFiles) { audit('无桌面壳，文件选择不可用', 'warn'); return null } // 纯浏览器环境没有系统框：取消语义恒 null
       try {
-        const picked = await electron.pickFiles({ title: opts?.title, filters: opts?.filters, multiple: opts?.multiple })
-        return Array.isArray(picked) && picked.length ? picked : null // 空数组等同取消，与 pickDirectory 同语义
-      } catch { return null }
+        const picked = await electron.pickFiles({ title: opts?.title, filters: opts?.filters, multi: opts?.multi })
+        // 形状闸：只认非空的对象数组，挡住旧 preload 万一回字符串数组（空数组/坏形状等同取消）
+        const ok = Array.isArray(picked) && picked.length > 0 && picked.every((r) => r && typeof r.path === 'string' && typeof r.name === 'string')
+        if (!ok) { audit('取消或无有效文件', 'info'); return null }
+        audit(`已选 ${picked.length} 个文件`, 'info')
+        return picked
+      } catch (e) {
+        audit(`文件选择失败：${(e as Error)?.message || e}`, 'warn')
+        return null
+      }
     },
     dialog: {
       confirm(opts) { return askConfirm({ title: opts.title, body: opts.message || '', cta: opts.confirmText }) },

@@ -1193,17 +1193,22 @@ ipcMain.handle('dialog:pick-file', async (_e, p?: { title?: string; filters?: Ar
   return r.filePaths[0]
 })
 
-// 多文件选择（contract-11 新增，节点包 ctx.pickFiles 用）：filters 由调用方给；multiple=true 允许多选，返回全量路径数组；取消=null
-ipcMain.handle('dialog:pick-files', async (_e, p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multiple?: boolean }) => {
+// 多文件选择（节点包 ctx.pickFiles 用）：filters 由调用方给；multi=true 允许多选；返回全量 [{path,name,size?}]（绝对路径）；取消=null
+// 注意：这里在主进程做，包侧遵 R3 只经 ctx.pickFiles，不得直摸 window.electron。
+ipcMain.handle('dialog:pick-files', async (_e, p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multi?: boolean }) => {
   const host = BrowserWindow.fromWebContents(_e.sender) ?? mainWindow
   if (!host) return null
   const r = await dialog.showOpenDialog(host, {
-    title: typeof p?.title === 'string' && p.title ? p.title : '选择文件',
-    properties: p?.multiple === true ? ['openFile', 'multiSelections'] : ['openFile'],
+    title: typeof p?.title === 'string' && p.title ? p.title : '请选择最多 20 个文件，总大小不超过 100 MB',
+    properties: p?.multi === true ? ['openFile', 'multiSelections'] : ['openFile'],
     filters: Array.isArray(p?.filters) ? p!.filters! : undefined,
   })
   if (r.canceled || !r.filePaths?.length) return null
-  return r.filePaths
+  return Promise.all(r.filePaths.map(async (full) => {
+    const row: { path: string; name: string; size?: number } = { path: full, name: path.basename(full) }
+    try { const st = await stat(full); if (st.isFile()) row.size = st.size } catch { /* 文件刚被移走：size 缺省，不影响返回清单 */ }
+    return row
+  }))
 })
 
 // 系统托盘：后台运行图标 + 菜单（显示 / 退出）

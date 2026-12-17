@@ -780,6 +780,23 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
     expect(calls).toEqual(['more', 'menu:cmd'])
   })
 
+  it('composer 菜单项 description：有就渲染第二行灰字，没有就不渲染', () => {
+    const vnode = shellWorkbenchPanels.agentChat({ composer: {
+      value: '',
+      menu: [
+        { id: 'a1', label: '兴恒意', description: '通用编程助手' },
+        { id: 'a2', label: '仅标签' },
+      ],
+    } } as any) as unknown as VNode
+    const withDesc = findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'a1')[0]
+    const noDesc = findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'a2')[0]
+    expect(allText(withDesc)).toContain('兴恒意')
+    expect(allText(withDesc)).toContain('通用编程助手')
+    expect(findAll(withDesc, (v) => classOf(v).includes('an-wb__more-item-desc')).length).toBe(1)
+    expect(allText(noDesc)).not.toContain('undefined')
+    expect(findAll(noDesc, (v) => classOf(v).includes('an-wb__more-item-desc')).length).toBe(0)
+  })
+
   it('approval / agent / model：有 menu 时点开浮层选档（非循环切换），无 menu 保留原回调', () => {
     const calls: string[] = []
     const vnode = shellWorkbenchPanels.agentChat({ composer: {

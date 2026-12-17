@@ -2,7 +2,7 @@
  * 分组①：端口 zone 强制派生（§11：包声明什么 zone 都不算数，输入恒 top、输出恒 bottom——左右不提供接口，机制保证）；
  * 分组②：§15 归属前缀 block = `shell:<manifest.id>:<type>`（注册归属的真源形状）；
  * 分组③：widgets 缺省值链（definition.defaults 覆盖 widget.default，包侧 defaults 键越界由 check:package 判）；
- * 分组④：contract-11 ctx.pickFiles 透传（多文件通道、取消/无桌面壳 null） */
+ * 分组④：ctx.pickFiles 透传（multi 多选、[{path,name,size?}]、取消/空/坏形状/无桌面壳 null） */
 import { describe, expect, it, vi } from 'vitest'
 import { nodeCapability, registerShellPackage, unregisterShellPackage } from './shell-package-runtime.ts'
 import type { ShellNodeDefinition, ShellPackageManifest, ShellPackageContext } from './shell-package-runtime.ts'
@@ -60,32 +60,49 @@ describe('contract-11 ctx.pickFiles 透传', () => {
     }
   }
 
-  it('多选：opts 原样透传 preload，返回路径数组', async () => {
-    const spy = vi.fn(async () => ['/tmp/a.md', '/tmp/b.md'])
+  const files = [
+    { path: 'C:\\docs\\a.md', name: 'a.md', size: 12 },
+    { path: 'C:\\docs\\b.png', name: 'b.png', size: 340 },
+  ]
+
+  it('多选：opts 原样透传 preload，返回 [{path,name,size?}]', async () => {
+    const spy = vi.fn(async () => files)
     await withCtx({ pickFiles: spy }, async (ctx) => {
       const filters = [{ name: 'Markdown', extensions: ['md'] }]
-      const picked = await ctx.pickFiles({ title: '导入', filters, multiple: true })
+      const picked = await ctx.pickFiles({ title: '导入', filters, multi: true })
       expect(spy).toHaveBeenCalledTimes(1)
-      expect(spy).toHaveBeenCalledWith({ title: '导入', filters, multiple: true })
-      expect(picked).toEqual(['/tmp/a.md', '/tmp/b.md'])
+      expect(spy).toHaveBeenCalledWith({ title: '导入', filters, multi: true })
+      expect(picked).toEqual(files)
     })
   })
 
   it('取消：preload 返回 null → ctx 返回 null', async () => {
     await withCtx({ pickFiles: vi.fn(async () => null) }, async (ctx) => {
-      expect(await ctx.pickFiles({ multiple: true })).toBeNull()
+      expect(await ctx.pickFiles({ multi: true })).toBeNull()
+    })
+  })
+
+  it('空数组等同取消', async () => {
+    await withCtx({ pickFiles: vi.fn(async () => []) }, async (ctx) => {
+      expect(await ctx.pickFiles({ multi: true })).toBeNull()
+    })
+  })
+
+  it('旧形状（字符串数组）被挡：不冒到包侧，返回 null', async () => {
+    await withCtx({ pickFiles: vi.fn(async () => ['/tmp/a.md']) }, async (ctx) => {
+      expect(await ctx.pickFiles({ multi: true })).toBeNull()
     })
   })
 
   it('无桌面壳：window.electron 缺失 → 恒 null', async () => {
     await withCtx(undefined, async (ctx) => {
-      expect(await ctx.pickFiles({ multiple: true })).toBeNull()
+      expect(await ctx.pickFiles({ multi: true })).toBeNull()
     })
   })
 
   it('preload 抛错 → 安静返回 null（不冒到包侧）', async () => {
     await withCtx({ pickFiles: vi.fn(async () => { throw new Error('boom') }) }, async (ctx) => {
-      expect(await ctx.pickFiles({ multiple: true })).toBeNull()
+      expect(await ctx.pickFiles({ multi: true })).toBeNull()
     })
   })
 })

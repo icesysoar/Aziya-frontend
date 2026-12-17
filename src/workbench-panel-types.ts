@@ -396,6 +396,8 @@ export interface AgentChatWelcome {
 export interface ComposerMenuItem {
   id: string
   label: string
+  /** 菜单项第二行灰色小字（助手描述/模型提供方说明等）；浮层里 label 下方 12px 灰字展示 */
+  description?: string
   icon?: string
   active?: boolean
   disabled?: boolean
