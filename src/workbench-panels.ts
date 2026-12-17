@@ -155,47 +155,430 @@ function headerTools(actions: WorkbenchAction[] | undefined, variant: 'icons' | 
 }
 
 /**
- * composer 档位按钮：有 menu 走原生 details 浮层点选（onMenuSelect 回 id），无 menu 保留普通按钮回调。
- * 样式与 headerTools 的『…』浮层同源，包只给 id / label / icon / active，不碰 DOM 与 CSS。
+ * composer 浮窗（＋ / 审批 / 助手 / 模型）：单一控制器（同时只开一个）+ fixed 定位（随触发器矩形计算）。
+ * 包只传菜单数据与回调；DOM/定位/互斥/搜索过滤全在壳侧，不反写 Vue 状态。
  */
-function composerMenuButton(opts: {
-  items?: ComposerMenuItem[]
-  onMenuSelect?: (id: string) => void
-  onClick?: () => void
-  label?: string
+type ComposerMenuKey = 'plus' | 'approve' | 'agent' | 'model'
+
+let openComposerMenuKey: ComposerMenuKey | null = null
+let composerMenuGlobalsBound = false
+let composerMenuHoverTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearComposerMenuHoverTimer(): void {
+  if (composerMenuHoverTimer !== null) {
+    clearTimeout(composerMenuHoverTimer)
+    composerMenuHoverTimer = null
+  }
+}
+
+function resetComposerSubmenu(sub: Element): void {
+  const input = sub.querySelector('.an-wb-composer-sub__input') as HTMLInputElement | null
+  if (input) input.value = ''
+  sub.querySelectorAll('.an-wb-composer-sub__item').forEach((it) => it.removeAttribute('hidden'))
+  const list = sub.querySelector('.an-wb-composer-sub__list')
+  if (list) list.removeAttribute('hidden')
+  const empty = sub.querySelector('.an-wb-composer-sub__empty')
+  if (empty) empty.setAttribute('hidden', '')
+}
+
+function closeComposerMenus(): void {
+  clearComposerMenuHoverTimer()
+  if (typeof document !== 'undefined') {
+    document.querySelectorAll('.an-wb-composer-menu').forEach((m) => {
+      m.setAttribute('hidden', '')
+      m.classList.remove('is-open')
+      m.querySelectorAll('.an-wb-composer-sub').forEach((s) => {
+        const subEl = s as HTMLElement
+        subEl.setAttribute('hidden', '')
+        subEl.classList.remove('is-sub-open', 'is-left')
+        subEl.style.top = ''
+        subEl.style.width = ''
+        subEl.style.maxWidth = ''
+        resetComposerSubmenu(subEl)
+      })
+      m.querySelectorAll('.an-wb__more-item[aria-expanded]').forEach((it) => it.setAttribute('aria-expanded', 'false'))
+    })
+    document.querySelectorAll('[data-composer-menu-trigger]').forEach((t) => {
+      t.classList.remove('is-open')
+      t.setAttribute('aria-expanded', 'false')
+    })
+  }
+  openComposerMenuKey = null
+}
+
+/** 打开时按触发器矩形定位：优先上方、左侧对齐，放不下改右对齐并 clamp 进面板/窗口；base 修正兼容 containing-block */
+function positionComposerMenu(menu: HTMLElement, trigger: Element): void {
+  const win = menu.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null)
+  if (!win) return
+  const r = trigger.getBoundingClientRect()
+  const root = trigger.closest('.an-wb-chat') as HTMLElement | null
+  const rootRect = root?.getBoundingClientRect?.()
+  const gap = 6
+  menu.style.left = '0px'
+  menu.style.top = '0px'
+  const base = menu.getBoundingClientRect()
+  const w = menu.offsetWidth || base.width
+  const h = menu.offsetHeight || base.height
+  const winMinX = 8
+  const winMaxX = Math.max(winMinX, win.innerWidth - w - 8)
+  // 优先收进面板内（内边距 4px），面板比菜单还窄时退到窗口 clamp [8, innerWidth-w-8]
+  let minX = winMinX
+  let maxX = winMaxX
+  if (rootRect) {
+    const pMin = Math.max(winMinX, rootRect.left + 4)
+    const pMax = Math.min(winMaxX, rootRect.right - 4 - w)
+    if (pMax >= pMin) { minX = pMin; maxX = pMax }
+  }
+  let x = r.left
+  if (x > maxX) x = r.right - w
+  x = Math.min(Math.max(x, minX), maxX)
+  const limitBottom = Math.min(win.innerHeight, rootRect ? rootRect.bottom : win.innerHeight) - 4
+  const above = r.top - gap - h
+  const below = r.bottom + gap
+  const y = above >= 8 ? above : (below + h <= limitBottom ? below : Math.max(8, Math.min(above, limitBottom - h)))
+  menu.style.left = `${x - base.left}px`
+  menu.style.top = `${y - base.top}px`
+}
+
+function hideComposerSubmenus(menu: Element): void {
+  menu.querySelectorAll('.an-wb-composer-sub').forEach((s) => {
+    s.setAttribute('hidden', '')
+    s.classList.remove('is-sub-open', 'is-left')
+  })
+  menu.querySelectorAll('.an-wb__more-item[aria-expanded]').forEach((it) => it.setAttribute('aria-expanded', 'false'))
+}
+
+/** 子面板紧贴主面板右侧；右侧放不下且左侧能放下就放左侧，否则整体左移保证不裁切；纵向 clamp */
+function positionComposerSubmenu(menu: HTMLElement, sub: HTMLElement): void {
+  const win = menu.ownerDocument?.defaultView || (typeof window !== 'undefined' ? window : null)
+  if (!win) return
+  const root = menu.closest('.an-wb-chat') as HTMLElement | null
+  const rootRect = root?.getBoundingClientRect?.()
+  const pad = 8
+  const limitLeft = Math.max(pad, (rootRect ? rootRect.left : 0) + 4)
+  const limitRight = Math.min(win.innerWidth, rootRect ? rootRect.right : win.innerWidth) - 4
+  const limitBottom = Math.min(win.innerHeight, rootRect ? rootRect.bottom : win.innerHeight) - 4
+  sub.style.top = '0px'
+  sub.style.width = ''
+  sub.style.maxWidth = ''
+  let menuRect = menu.getBoundingClientRect()
+  let subW = sub.offsetWidth || sub.getBoundingClientRect().width
+  const menuW = menuRect.width
+  let sideLeft = false
+  if (menuRect.right + subW > limitRight && menuRect.left - subW < limitLeft) {
+    // 两侧都放不下：把子面板压到面板剩余宽度，保证 main + sub 整体收进面板不裁切
+    const avail = Math.max(0, limitRight - limitLeft - menuW)
+    if (avail > 0 && subW > avail) {
+      sub.style.width = `${avail}px`
+      sub.style.maxWidth = `${avail}px`
+      subW = avail
+    }
+  }
+  if (menuRect.right + subW > limitRight) {
+    if (menuRect.left - subW >= limitLeft) {
+      sideLeft = true
+    } else {
+      const targetLeft = Math.max(limitLeft, limitRight - subW - menuW)
+      const curLeft = parseFloat(menu.style.left) || 0
+      menu.style.left = `${curLeft + (targetLeft - menuRect.left)}px`
+      menuRect = menu.getBoundingClientRect()
+      sideLeft = false
+    }
+  }
+  if (sideLeft) sub.classList.add('is-left')
+  else sub.classList.remove('is-left')
+  const sr = sub.getBoundingClientRect()
+  let dy = 0
+  if (sr.bottom > limitBottom) dy = limitBottom - sr.bottom
+  if (sr.top + dy < pad) dy += pad - (sr.top + dy)
+  sub.style.top = `${dy}px`
+}
+
+function openComposerSubmenu(menu: HTMLElement, subId: string, onFirstOpen?: () => void): void {
+  const subs = Array.from(menu.querySelectorAll('.an-wb-composer-sub')) as HTMLElement[]
+  const target = subs.find((s) => s.getAttribute('data-submenu-for') === subId)
+  if (!target) return
+  const wasOpen = target.classList.contains('is-sub-open')
+  subs.forEach((s) => {
+    if (s === target) return
+    s.setAttribute('hidden', '')
+    s.classList.remove('is-sub-open', 'is-left')
+  })
+  menu.querySelectorAll('.an-wb__more-item[aria-expanded]').forEach((it) => {
+    it.setAttribute('aria-expanded', it.getAttribute('data-action') === subId ? 'true' : 'false')
+  })
+  const list = target.querySelector('.an-wb-composer-sub__list') as HTMLElement | null
+  if (list) {
+    const mh = Number(list.getAttribute('data-max-height') || '')
+    list.style.maxHeight = `${Number.isFinite(mh) && mh > 0 ? mh : 320}px`
+  }
+  target.removeAttribute('hidden')
+  target.classList.add('is-sub-open')
+  positionComposerSubmenu(menu, target)
+  filterComposerSubmenu(target, target.querySelector('.an-wb-composer-sub__input') as HTMLInputElement | null)
+  if (!wasOpen) onFirstOpen?.()
+}
+
+function filterComposerSubmenu(sub: HTMLElement, input: HTMLInputElement | null): void {
+  const q = (input?.value || '').trim().toLowerCase()
+  let visible = 0
+  sub.querySelectorAll('.an-wb-composer-sub__item').forEach((item) => {
+    const hay = (item.getAttribute('data-search') || '').toLowerCase()
+    if (!q || hay.includes(q)) { item.removeAttribute('hidden'); visible += 1 } else item.setAttribute('hidden', '')
+  })
+  const list = sub.querySelector('.an-wb-composer-sub__list')
+  if (list) {
+    if (visible === 0) list.setAttribute('hidden', '')
+    else list.removeAttribute('hidden')
+  }
+  const empty = sub.querySelector('.an-wb-composer-sub__empty')
+  if (empty) {
+    if (visible > 0) empty.setAttribute('hidden', '')
+    else empty.removeAttribute('hidden')
+  }
+}
+
+function ensureComposerMenuGlobals(): void {
+  if (composerMenuGlobalsBound || typeof document === 'undefined') return
+  composerMenuGlobalsBound = true
+  document.addEventListener('pointerdown', (ev: Event) => {
+    if (!openComposerMenuKey) return
+    const target = ev.target as Element | null
+    if (target?.closest?.('[data-composer-menu], [data-composer-menu-trigger]')) return
+    closeComposerMenus()
+  }, true)
+  document.addEventListener('keydown', (ev: Event) => {
+    if ((ev as KeyboardEvent).key === 'Escape' && openComposerMenuKey) closeComposerMenus()
+  }, true)
+  document.addEventListener('scroll', (ev: Event) => {
+    if (!openComposerMenuKey) return
+    const target = ev.target as Element | null
+    if (target?.closest?.('.an-wb-chat__scroll')) closeComposerMenus()
+  }, true)
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => { if (openComposerMenuKey) closeComposerMenus() })
+  }
+}
+
+function openComposerMenu(key: ComposerMenuKey, trigger: Element | null): void {
+  if (typeof document === 'undefined' || !trigger) return
+  const root = trigger.closest('.an-wb-chat')
+  const menu = (root || document).querySelector(`[data-composer-menu="${key}"]`) as HTMLElement | null
+  if (!menu) return
+  closeComposerMenus()
+  ensureComposerMenuGlobals()
+  menu.removeAttribute('hidden')
+  menu.classList.add('is-open')
+  trigger.classList.add('is-open')
+  trigger.setAttribute('aria-expanded', 'true')
+  positionComposerMenu(menu, trigger)
+  openComposerMenuKey = key
+}
+
+function toggleComposerMenu(key: ComposerMenuKey, trigger: Element | null): void {
+  if (openComposerMenuKey === key) { closeComposerMenus(); return }
+  openComposerMenu(key, trigger)
+}
+
+function repositionOpenComposerMenu(key: ComposerMenuKey, menu: HTMLElement | null): void {
+  if (!menu || openComposerMenuKey !== key || menu.hasAttribute('hidden') || typeof document === 'undefined') return
+  const trigger = document.querySelector(`[data-composer-menu-trigger="${key}"]`)
+  if (trigger) positionComposerMenu(menu, trigger)
+  const openSub = menu.querySelector('.an-wb-composer-sub.is-sub-open') as HTMLElement | null
+  if (openSub) positionComposerSubmenu(menu, openSub)
+}
+
+/** composer 底行工具按钮（菜单触发器或普通按钮共用同款外观） */
+function composerToolButton(opts: {
+  menuKey?: ComposerMenuKey
+  marker: string
   icon?: string
   iconAfter?: string
+  label?: string
   title?: string
+  active?: boolean
+  onClick?: () => void
+}): VNodeChild {
+  const label = str(opts.label)
+  const title = str(opts.title) || label || opts.menuKey || opts.marker
+  const key = opts.menuKey
+  const props: Record<string, unknown> = {
+    type: 'button',
+    class: ['an-wb-chat__tool', 'an-wb__more-summary', 'an-wb-chat__tool-summary', 'an-wb-composer-trigger', opts.active ? 'is-active' : ''],
+    title,
+    'aria-label': title,
+    [opts.marker]: '',
+    onClick: (ev?: Event) => {
+      if (key) {
+        const btn = (ev as Event | undefined)?.currentTarget as HTMLElement | null
+        toggleComposerMenu(key, btn)
+      } else call(opts.onClick)
+    },
+  }
+  if (key) {
+    props['data-composer-menu-trigger'] = key
+    props['aria-haspopup'] = 'menu'
+    props['aria-expanded'] = 'false'
+  }
+  return h('button', props, [
+    opts.icon ? anWbIcon(opts.icon) : null,
+    label ? h('span', {}, label) : null,
+    opts.iconAfter ? anWbIcon(opts.iconAfter) : null,
+  ])
+}
+
+function composerMenuItemVNode(item: ComposerMenuItem, onChange: (id: string) => void): VNodeChild {
+  if (item.separator) return h('div', { class: 'an-wb-composer-sep', role: 'separator' })
+  const sub = item.submenu && typeof item.submenu === 'object' ? item.submenu : null
+  const hasSub = !!(sub || item.kind === 'submenu')
+  const disabled = !!item.disabled
+  const openSub = (menu: HTMLElement | null): void => {
+    if (!menu || !hasSub || disabled) return
+    openComposerSubmenu(menu, item.id, item.id === 'project-files' ? () => call(onChange, 'project-files') : undefined)
+  }
+  const props: Record<string, unknown> = {
+    type: 'button',
+    class: [
+      'an-wb__more-item',
+      hasSub ? 'an-wb-composer-item--submenu' : '',
+      item.active ? 'is-active' : '',
+      disabled ? 'is-disabled' : '',
+    ],
+    role: 'menuitem',
+    'data-action': item.id,
+    disabled,
+    onClick: (ev?: Event) => {
+      if (disabled) return
+      if (hasSub) {
+        clearComposerMenuHoverTimer()
+        const btn = (ev as Event | undefined)?.currentTarget as HTMLElement | null
+        openSub(btn?.closest?.('.an-wb-composer-menu') as HTMLElement | null)
+      } else {
+        closeComposerMenus()
+        call(onChange, item.id)
+      }
+    },
+    onPointerenter: (ev?: Event) => {
+      if (disabled) return
+      const cur = (ev as Event | undefined)?.currentTarget as HTMLElement | null
+      const menuEl = cur?.closest?.('.an-wb-composer-menu') as HTMLElement | null
+      if (!menuEl) return
+      clearComposerMenuHoverTimer()
+      if (!hasSub) { hideComposerSubmenus(menuEl); return }
+      composerMenuHoverTimer = setTimeout(() => {
+        composerMenuHoverTimer = null
+        openSub(menuEl)
+      }, 120)
+    },
+  }
+  if (hasSub) {
+    props['aria-haspopup'] = 'menu'
+    props['aria-expanded'] = 'false'
+  }
+  return h('button', props, [
+    item.icon ? anWbIcon(item.icon) : null,
+    h('span', { class: 'an-wb__more-item-text' }, [
+      h('span', { class: 'an-wb__more-item-label' }, str(item.label) || item.id),
+      str(item.description) ? h('span', { class: 'an-wb__more-item-desc' }, str(item.description)) : null,
+    ]),
+    item.active ? h('span', { class: 'an-wb__more-item-check' }, anWbIcon('check')) : null,
+    hasSub ? h('span', { class: 'an-wb-composer-item__chevron', 'aria-hidden': 'true' }, anWbIcon('chevronRight')) : null,
+  ])
+}
+
+function composerSubmenuVNode(item: ComposerMenuItem, onChange: (id: string) => void): VNodeChild {
+  const sub = item.submenu
+  if (!sub || typeof sub !== 'object') return null
+  const items = Array.isArray(sub.items) ? sub.items : []
+  const footer = Array.isArray(sub.footer) ? sub.footer : []
+  return h('div', {
+    class: 'an-wb-composer-sub',
+    'data-submenu-for': item.id,
+    role: 'menu',
+    hidden: true,
+    onVnodeUpdated: (vn: { el?: unknown }) => {
+      const el = vn?.el as HTMLElement | null
+      if (!el || el.hasAttribute('hidden')) return
+      filterComposerSubmenu(el, el.querySelector('.an-wb-composer-sub__input') as HTMLInputElement | null)
+    },
+  }, [
+    sub.searchable
+      ? h('div', { class: 'an-wb-composer-sub__search' }, [
+          h('span', { class: 'an-wb-composer-sub__search-ico', 'aria-hidden': 'true' }, anWbIcon('search')),
+          h('input', {
+            class: 'an-wb-composer-sub__input',
+            type: 'text',
+            placeholder: str(sub.searchPlaceholder) || '搜索',
+            'aria-label': str(sub.searchPlaceholder) || '搜索',
+            onInput: (ev?: Event) => {
+              const input = (ev as Event | undefined)?.target as HTMLInputElement | null
+              const panel = input?.closest?.('.an-wb-composer-sub') as HTMLElement | null
+              if (panel) filterComposerSubmenu(panel, input)
+            },
+          }),
+        ])
+      : null,
+    h('div', {
+      class: 'an-wb-composer-sub__list',
+      role: 'group',
+      'data-max-height': typeof sub.maxHeight === 'number' && sub.maxHeight > 0 ? String(sub.maxHeight) : '',
+    }, items.map((it) => h('button', {
+      type: 'button',
+      class: ['an-wb-composer-sub__item', it.active ? 'is-active' : '', it.disabled ? 'is-disabled' : ''],
+      role: 'menuitem',
+      'data-action': it.id,
+      'data-search': `${str(it.label)} ${str(it.description)}`.toLowerCase(),
+      disabled: !!it.disabled,
+      onClick: () => {
+        if (it.disabled) return
+        closeComposerMenus()
+        call(onChange, it.id)
+      },
+    }, [
+      it.icon ? h('span', { class: 'an-wb-composer-sub__item-ico' }, anWbIcon(it.icon)) : null,
+      h('span', { class: 'an-wb-composer-sub__item-text' }, [
+        h('span', { class: 'an-wb-composer-sub__item-label' }, str(it.label) || it.id),
+        str(it.description) ? h('span', { class: 'an-wb-composer-sub__item-desc' }, str(it.description)) : null,
+      ]),
+      it.active ? h('span', { class: 'an-wb-composer-sub__item-check' }, anWbIcon('check')) : null,
+    ]))),
+    h('div', { class: 'an-wb-composer-sub__empty', hidden: true }, [
+      h('div', { class: 'an-wb-composer-sub__empty-title' }, str(sub.emptyText) || '无匹配结果'),
+      str(sub.emptyDescription) ? h('div', { class: 'an-wb-composer-sub__empty-desc' }, str(sub.emptyDescription)) : null,
+    ]),
+    footer.length
+      ? h('div', { class: 'an-wb-composer-sub__footer' }, footer.map((f) => h('button', {
+          type: 'button', class: 'an-wb-composer-subfooter-item', role: 'menuitem', 'data-action': f.id,
+          onClick: () => { closeComposerMenus(); call(onChange, f.id) },
+        }, [
+          f.icon ? h('span', { class: 'an-wb-composer-sub__footer-ico' }, anWbIcon(f.icon)) : null,
+          h('span', {}, str(f.label) || f.id),
+        ])))
+      : null,
+  ])
+}
+
+function composerMenuPanel(opts: {
+  menuKey: ComposerMenuKey
+  items: ComposerMenuItem[]
+  onMenuSelect?: (id: string) => void
   menuTitle?: string
   menuMoreLabel?: string
   onMenuMore?: () => void
-  active?: boolean
-  marker: string
-  menuMarker?: string
 }): VNodeChild {
-  const label = str(opts.label)
-  const title = str(opts.title) || label || opts.marker
-  const ico = opts.icon ? anWbIcon(opts.icon) : null
-  const after = opts.iconAfter ? (anWbIcon(opts.iconAfter)) : null
   const items = Array.isArray(opts.items) ? opts.items : []
-  if (!items.length) {
-    return h('button', {
-      type: 'button',
-      class: ['an-wb-chat__tool', opts.active ? 'is-active' : ''],
-      title,
-      'aria-label': title,
-      [opts.marker]: '',
-      onClick: () => call(opts.onClick),
-    }, [ico, label ? h('span', {}, label) : null, after])
-  }
-  return h('details', {
-    class: ['an-wb__more', 'an-wb-chat__tool', 'an-wb-chat__tool--menu', opts.active ? 'is-active' : ''],
-    [opts.marker]: '',
-    [opts.menuMarker || '']: '',
+  const onChange = (id: string): void => { call(opts.onMenuSelect, id) }
+  const subs = items.filter((it) => !it.separator && it.submenu && typeof it.submenu === 'object')
+  return h('div', {
+    class: 'an-wb-composer-menu',
+    'data-composer-menu': opts.menuKey,
+    role: 'menu',
+    hidden: true,
+    onVnodeUpdated: (vn: { el?: unknown }) => {
+      repositionOpenComposerMenu(opts.menuKey, (vn?.el as HTMLElement | null) || null)
+    },
   }, [
-    h('summary', { class: 'an-wb__more-summary an-wb-chat__tool-summary', title, 'aria-label': title },
-      [ico, label ? h('span', {}, label) : null, after]),
-    h('div', { class: 'an-wb__more-menu', role: 'menu' }, [
+    h('div', { class: 'an-wb-composer-menu__main' }, [
       (str(opts.menuTitle) || str(opts.menuMoreLabel))
         ? h('div', { class: 'an-wb__more-menu-title' }, [
             str(opts.menuTitle) ? h('span', { class: 'an-wb__more-menu-title-text' }, str(opts.menuTitle)) : null,
@@ -204,25 +587,9 @@ function composerMenuButton(opts: {
               : null,
           ])
         : null,
-      ...items.map((item) => h('button', {
-      type: 'button',
-      class: ['an-wb__more-item', item.active && 'is-active', item.disabled && 'is-disabled'],
-      role: 'menuitem',
-      'data-action': item.id,
-      disabled: !!item.disabled,
-      onClick: (ev?: Event) => {
-        ;((ev as Event | undefined)?.currentTarget as HTMLElement | null)?.closest?.('details')?.removeAttribute('open')
-        call(opts.onMenuSelect, item.id)
-      },
-    }, [
-      item.icon ? anWbIcon(item.icon) : null,
-      h('span', { class: 'an-wb__more-item-text' }, [
-        h('span', { class: 'an-wb__more-item-label' }, str(item.label) || item.id),
-        str(item.description) ? h('span', { class: 'an-wb__more-item-desc' }, str(item.description)) : null,
-      ]),
-      item.active ? h('span', { class: 'an-wb__more-item-check' }, anWbIcon('check')) : null,
-    ])),
-  ])
+      ...items.map((item) => composerMenuItemVNode(item, onChange)),
+    ]),
+    ...subs.map((item) => composerSubmenuVNode(item, onChange)),
   ])
 }
 
@@ -1207,6 +1574,26 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
   const contexts = Array.isArray(composer.contexts) ? composer.contexts : []
   const timeline = Array.isArray(p.timeline) ? p.timeline : []
   const send = composer.send || {}
+  const plusItems = Array.isArray(composer.menu) ? composer.menu : []
+  const approveMenu = composer.autoApprove?.menu
+  const approveItems = Array.isArray(approveMenu) ? approveMenu : []
+  const agentMenu = composer.agent?.menu
+  const agentItems = Array.isArray(agentMenu) ? agentMenu : []
+  const modelMenu = composer.model?.menu
+  const modelItems = Array.isArray(modelMenu) ? modelMenu : []
+  const composerMenuPanels = [
+    plusItems.length ? composerMenuPanel({ menuKey: 'plus', items: plusItems, onMenuSelect: composer.onMenuSelect }) : null,
+    approveItems.length
+      ? composerMenuPanel({
+          menuKey: 'approve', items: approveItems, onMenuSelect: composer.autoApprove?.onMenuSelect,
+          menuTitle: str(composer.autoApprove?.menuTitle),
+          menuMoreLabel: str(composer.autoApprove?.menuMoreLabel),
+          onMenuMore: composer.autoApprove?.onMenuMore,
+        })
+      : null,
+    agentItems.length ? composerMenuPanel({ menuKey: 'agent', items: agentItems, onMenuSelect: composer.agent?.onMenuSelect }) : null,
+    modelItems.length ? composerMenuPanel({ menuKey: 'model', items: modelItems, onMenuSelect: composer.model?.onMenuSelect }) : null,
+  ].filter(Boolean)
   return h('div', { class: ['an-wb', 'an-wb-chat', `an-wb--${state}`], 'data-panel': 'workbench.agentChat' }, [
     h('header', { class: 'an-wb__head an-wb-chat__head' }, [
       h('strong', { class: 'an-wb-chat__logo' }, 'TRAE'),
@@ -1362,48 +1749,36 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         },
       }),
       h('div', { class: 'an-wb-chat__tools' }, [
-        // 原版底行次序：＋最左 → 自动审批 → Agent → 弹性空隙 → 模型 → 麦克风 → 发送
-        // ＋更多：有 menu 走浮层选「命令 / 插件 / 技能 / 上下文」，只有 onMore 时是普通按钮
-        composer.menu?.length
-          ? composerMenuButton({
-              marker: 'data-composer-more', menuMarker: 'data-composer-menu',
-              icon: 'plus', title: '更多', active: false,
-              items: composer.menu, onMenuSelect: composer.onMenuSelect,
-            })
+        // 原版底行次序：＋最左 → 自动审批 → Agent → 弹性空隙 → 模型 → 麦克风 → 发送（四个菜单触发器由单一控制器互斥打开）
+        plusItems.length
+          ? composerToolButton({ menuKey: 'plus', marker: 'data-composer-more', icon: 'plus', title: '更多' })
           : (composer.onMore
-              ? h('button', {
-                  type: 'button', class: 'an-wb-chat__tool', title: '更多', 'aria-label': '更多',
-                  'data-composer-more': '', onClick: () => call(composer.onMore),
-                }, anWbIcon('plus'))
+              ? composerToolButton({ marker: 'data-composer-more', icon: 'plus', title: '更多', onClick: () => call(composer.onMore) })
               : null),
         composer.autoApprove
-          ? composerMenuButton({
-              marker: 'data-composer-approve', menuMarker: 'data-composer-menu-autoApprove',
-              icon: str(composer.autoApprove.icon) || 'shield', iconAfter: str(composer.autoApprove.iconAfter) || 'chevronDown',
-              menuTitle: str(composer.autoApprove.menuTitle),
-              menuMoreLabel: str(composer.autoApprove.menuMoreLabel), onMenuMore: composer.autoApprove.onMenuMore,
-              label: str(composer.autoApprove.label) || '自动审批',
-              active: !!composer.autoApprove.active,
-              items: composer.autoApprove.menu, onMenuSelect: composer.autoApprove.onMenuSelect,
-              onClick: () => composer.autoApprove?.onToggle?.(),
-            })
+          ? (approveItems.length
+              ? composerToolButton({
+                  menuKey: 'approve', marker: 'data-composer-approve',
+                  icon: str(composer.autoApprove.icon) || 'shield', iconAfter: str(composer.autoApprove.iconAfter) || 'chevronDown',
+                  label: str(composer.autoApprove.label) || '自动审批', active: !!composer.autoApprove.active,
+                })
+              : composerToolButton({
+                  marker: 'data-composer-approve',
+                  icon: str(composer.autoApprove.icon) || 'shield', iconAfter: str(composer.autoApprove.iconAfter) || 'chevronDown',
+                  label: str(composer.autoApprove.label) || '自动审批', active: !!composer.autoApprove.active,
+                  onClick: () => composer.autoApprove?.onToggle?.(),
+                }))
           : null,
         composer.agent
-          ? composerMenuButton({
-              marker: 'data-composer-agent', menuMarker: 'data-composer-menu-agent',
-              icon: 'robot', iconAfter: str(composer.agent.iconAfter) || 'chevronDown', label: str(composer.agent.label),
-              items: composer.agent.menu, onMenuSelect: composer.agent.onMenuSelect,
-              onClick: () => composer.agent?.onSelect?.(),
-            })
+          ? (agentItems.length
+              ? composerToolButton({ menuKey: 'agent', marker: 'data-composer-agent', icon: 'robot', iconAfter: str(composer.agent.iconAfter) || 'chevronDown', label: str(composer.agent.label) })
+              : composerToolButton({ marker: 'data-composer-agent', icon: 'robot', iconAfter: str(composer.agent.iconAfter) || 'chevronDown', label: str(composer.agent.label), onClick: () => composer.agent?.onSelect?.() }))
           : null,
         h('span', { class: 'an-wb__spacer' }),
         composer.model
-          ? composerMenuButton({
-              marker: 'data-composer-model', menuMarker: 'data-composer-menu-model',
-              iconAfter: 'chevronDown', label: str(composer.model.label),
-              items: composer.model.menu, onMenuSelect: composer.model.onMenuSelect,
-              onClick: () => composer.model?.onSelect?.(),
-            })
+          ? (modelItems.length
+              ? composerToolButton({ menuKey: 'model', marker: 'data-composer-model', iconAfter: 'chevronDown', label: str(composer.model.label) })
+              : composerToolButton({ marker: 'data-composer-model', iconAfter: 'chevronDown', label: str(composer.model.label), onClick: () => composer.model?.onSelect?.() }))
           : null,
         // 原版无独立回形针按钮：包已不再传 onAttach，兼容保留但不占据底行顺序
         composer.microphone
@@ -1421,6 +1796,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
           : (anWbIcon('arrowUp'))),
       ]),
     ]),
+    ...composerMenuPanels,
   ])
 }
 

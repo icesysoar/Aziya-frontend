@@ -785,7 +785,7 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
     expect(plusBtn, 'tools 行必须有 ＋更多 按钮').toBeTruthy()
     ;(plusBtn.props as any).onClick()
     expect(calls).toEqual(['more'])
-    expect(findAll(noMenu, (v) => (v.props as any)?.['data-composer-menu'] === '').length).toBe(0)
+    expect(findAll(noMenu, (v) => (v.props as any)?.['data-composer-menu'] !== undefined).length).toBe(0)
 
     const withMenu = shellWorkbenchPanels.agentChat({ composer: {
       ...base,
@@ -795,8 +795,10 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
       ],
       onMenuSelect: (id: string) => calls.push(`menu:${id}`),
     } } as any) as unknown as VNode
-    const pop = findAll(withMenu, (v) => (v.props as any)?.['data-composer-menu'] === '')[0]
-    expect(pop, '有 menu 时画浮层').toBeTruthy()
+    const pop = findAll(withMenu, (v) => (v.props as any)?.['data-composer-menu'] === 'plus')[0]
+    expect(pop, '有 menu 时画 plus 浮层').toBeTruthy()
+    const trigger = findAll(withMenu, (v) => (v.props as any)?.['data-composer-menu-trigger'] === 'plus')[0]
+    expect(trigger, '触发器带 data-composer-menu-trigger=plus').toBeTruthy()
     const cmd = findAll(withMenu, (v) => (v.props as any)?.['data-action'] === 'cmd')[0]
     expect(cmd, '浮层菜单项用 data-action 可定位').toBeTruthy()
     ;(cmd.props as any).onClick()
@@ -835,9 +837,11 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
         onMenuSelect: (id: string) => calls.push(`model:${id}`) },
       send: {},
     } } as any) as unknown as VNode
-    for (const key of ['autoApprove', 'agent', 'model']) {
-      expect(findAll(vnode, (v) => (v.props as any)?.[`data-composer-menu-${key}`] === '').length,
+    for (const key of ['approve', 'agent', 'model']) {
+      expect(findAll(vnode, (v) => (v.props as any)?.['data-composer-menu'] === key).length,
         `${key} 有 menu 时应画浮层`).toBe(1)
+      expect(findAll(vnode, (v) => (v.props as any)?.['data-composer-menu-trigger'] === key).length,
+        `${key} 触发器`).toBe(1)
     }
     ;(findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'yolo')[0].props as any).onClick()
     ;(findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'reviewer')[0].props as any).onClick()
@@ -854,6 +858,7 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
     for (const marker of ['data-composer-approve', 'data-composer-agent', 'data-composer-model']) {
       const btn = findAll(plain, (v) => (v.props as any)?.[marker] === '')[0]
       expect(btn, `${marker} 无 menu 时是普通按钮`).toBeTruthy()
+      expect((btn.props as any)?.['data-composer-menu-trigger'], '无 menu 不挂浮层控制器').toBeUndefined()
       ;(btn.props as any).onClick()
     }
     expect(calls.slice(-3)).toEqual(['toggle', 'agent-select', 'model-select'])
@@ -1050,8 +1055,8 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     expect(send).toMatch(/width:\s*28px/)
     expect(send).toMatch(/height:\s*28px/)
     expect(send).toMatch(/border-radius:\s*6px/)
-    expect(text).toMatch(/\.an-wb-chat__tool--menu\s+\.an-wb__more-menu\s*\{[^}]*bottom:\s*calc\(100%\s*\+\s*6px\)[^}]*top:\s*auto[^}]*\}/)
-    expect(text).toMatch(/\.an-wb-chat__tool--menu\s+\.an-wb__more-menu[^{]*\{[^}]*width:\s*240px/)
+    expect(text).toMatch(/\.an-wb-composer-menu\s*\{[^}]*position:\s*fixed[^}]*z-index:\s*10000[^}]*\}/)
+    expect(text).toMatch(/\.an-wb-composer-menu\[data-composer-menu="plus"\]\s*\{[^}]*width:\s*208px/)
   })
 
   it('B4 assistant 头隐藏，运行中在消息末尾出三点；用户 actions 默认 hover 显示', () => {
@@ -1147,25 +1152,25 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     expect(text).not.toMatch(/\.an-wb-chat__followup\s*\{[^}]*color:\s*var\(--an-wb-accent\)/)
   })
 
-  // ── 修复轮：浮层裁切 + 图标原版化（contract-11 保持） ──────────────────
-  it('C1 composer 菜单浮层：details 设 static，定位包含块上移到 composer，向上展开并落在面板内', () => {
+  // ── 修复轮：浮层互斥 + fixed 定位（contract-11 保持） ──────────────────
+  it('C1 composer 浮窗：单一控制器 fixed 定位（不裁切），宽度 208/240/260 + 子面板 300/cqw', () => {
     const text = css().replace(/\s+/g, ' ')
-    // details 触发器脱离 position:relative，浮层不再相对 24px 按钮定位
-    expect(text, 'details 必须设 static 才能把定位包含块交给 composer').toMatch(
-      /\.an-wb-chat__tool--menu\.an-wb__more\s*\{[^}]*position:\s*static[^}]*\}/)
-    const menu = text.match(/\.an-wb-chat__tool--menu \.an-wb__more-menu\s*\{[^}]*\}/)?.[0] || ''
-    expect(menu, '浮层向上展开').toMatch(/top:\s*auto/)
-    expect(menu, '浮层底边贴近触发器上方 6px').toMatch(/bottom:\s*calc\(100%\s*\+\s*6px\)/)
-    expect(menu, '左对齐触发器').toMatch(/left:\s*0/)
-    expect(menu, '取消默认 right:0').toMatch(/right:\s*auto/)
-    expect(menu).toMatch(/width:\s*240px/)
-    expect(menu, '横向不溢出面板').toMatch(/max-width:\s*calc\(100%\s*-\s*12px\)/)
-    expect(menu, '长列表(103 项模型)限高+滚动，纵向不溢出面板顶部').toMatch(/max-height:/)
-    expect(menu, '浮层内部滚动').toMatch(/overflow-y:\s*auto/)
-    const model = text.match(/\.an-wb-chat__tool--menu\[data-composer-model\] \.an-wb__more-menu\s*\{[^}]*\}/)?.[0] || ''
-    expect(model, 'model 在右端，菜单改右对齐').toMatch(/left:\s*auto/)
-    expect(model).toMatch(/right:\s*0/)
-    expect(text, 'composer 仍需 position:relative 作包含块').toMatch(
+    const menu = text.match(/\.an-wb-composer-menu\s*\{[^}]*\}/)?.[0] || ''
+    expect(menu, '浮窗 fixed + z-index 10000').toMatch(/position:\s*fixed/)
+    expect(menu).toMatch(/z-index:\s*10000/)
+    expect(menu, '主面板 padding 6px + 圆角 12px').toMatch(/padding:\s*6px/)
+    expect(menu).toMatch(/border-radius:\s*12px/)
+    expect(menu, 'popover 背景 + 浮层阴影').toMatch(/background:\s*var\(--an-popover, var\(--an-wb-surface\)\)/)
+    expect(menu).toMatch(/box-shadow:\s*var\(--an-shadow-float\)/)
+    expect(text, 'hidden 生效').toMatch(/\.an-wb-composer-menu\[hidden\]\s*\{[^}]*display:\s*none/)
+    expect(text, '＋主菜单 208px').toMatch(/\.an-wb-composer-menu\[data-composer-menu="plus"\]\s*\{[^}]*width:\s*208px/)
+    expect(text, '审批 240px').toMatch(/\.an-wb-composer-menu\[data-composer-menu="approve"\]\s*\{[^}]*width:\s*240px/)
+    expect(text, '助手/模型 260px').toMatch(/\.an-wb-composer-menu\[data-composer-menu="agent"\],\s*\.an-wb-composer-menu\[data-composer-menu="model"\]\s*\{[^}]*width:\s*260px/)
+    expect(text, '＋主菜单项 32px 高').toMatch(/\.an-wb-composer-menu\[data-composer-menu="plus"\] \.an-wb__more-item\s*\{[^}]*height:\s*32px/)
+    expect(text, '子面板贴主面板右侧 + 300/cqw').toMatch(/\.an-wb-composer-sub\s*\{[^}]*left:\s*100%[^}]*width:\s*min\(300px, calc\(100cqw - 220px\)\)/)
+    expect(text, '空间不够放左侧').toMatch(/\.an-wb-composer-sub\.is-left\s*\{[^}]*left:\s*auto[^}]*right:\s*100%/)
+    expect(text, '旧 details 浮层定位规则已移除').not.toMatch(/\.an-wb-chat__tool--menu/)
+    expect(text, 'composer 仍需 position:relative（enhance 定位）').toMatch(
       /\.an-wb-chat__composer\s*\{[^}]*position:\s*relative/)
   })
 
@@ -1234,9 +1239,9 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
 describe('D 原版 Trae SOLO SVG 图标化', () => {
   const css = () => fs.readFileSync(path.join(process.cwd(), 'src/workbench-panels.css'), 'utf8').replace(/\s+/g, ' ')
 
-  it('D1 ORIG_ICON_SVG 84 键 + anWbIcon 原版直出优先/别名/回落/size/className', () => {
-    expect(Object.keys(ORIG_ICON_SVG).length, '原版图标库键数').toBe(84)
-    for (const k of ['code', 'markdown', 'folderOpen', 'folder-open', 'openPreview', 'open-preview', 'link', 'forward', 'error', 'sync', 'arrowRight', 'arrowLeft', 'comment', 'download', 'thumbsupFilled', 'thumbsdownFilled'])
+  it('D1 ORIG_ICON_SVG 92 键 + anWbIcon 原版直出优先/别名/回落/size/className', () => {
+    expect(Object.keys(ORIG_ICON_SVG).length, '原版图标库键数').toBe(92)
+    for (const k of ['code', 'markdown', 'folderOpen', 'folder-open', 'openPreview', 'open-preview', 'link', 'forward', 'error', 'sync', 'arrowRight', 'arrowLeft', 'comment', 'download', 'thumbsupFilled', 'thumbsdownFilled', 'projectFiles', 'myArtifacts', 'command', 'app', 'skill', 'larkDoc', 'larkContact', 'explore', 'attach'])
       expect(Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, k), `新图标表缺键：${k}`).toBe(true)
     const v = anWbIcon('commentAdd') as VNode
     expect(classOf(v), '命中出 an-wb-orig-icon').toContain('an-wb-orig-icon')
