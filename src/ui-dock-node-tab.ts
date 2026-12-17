@@ -12,12 +12,13 @@ import { computed, defineComponent, h, inject, type InjectionKey, type Ref } fro
 import { NODE_INDEX_KEY } from './node-index.ts'
 import { resolveNodeTitle, resolveNodeIcon, resolveNodeColor } from './node-content.ts'
 import { nodeChip } from './node-chip.ts'
+import type { StripTextValue } from './core-status-strip-visibility.ts'
 import { IconClose } from './node-alpha-icons.ts'
 import { logger } from './core-logger.ts'
 type AnyNode = { id?: string; type?: string; data?: Record<string, any> } | null | undefined
 
 /** 应用态右键菜单的「显示文字」按面板生效：容器给表，页签只查自己那一项 */
-export const DOCK_STRIP_TEXT_KEY: InjectionKey<Ref<Record<string, boolean>>> = Symbol('aziya-dock-strip-text')
+export const DOCK_STRIP_TEXT_KEY: InjectionKey<Ref<Record<string, StripTextValue>>> = Symbol('aziya-dock-strip-text')
 
 export default defineComponent({
   name: 'DockNodeTab',
@@ -42,10 +43,13 @@ export default defineComponent({
       // 稳定抓手：节点类型名把点换下划线（st.mainstation → dock-tab-st_mainstation），
       // 页面不必再靠「类名 + 文本」两条件去认一枚页签。
       // 原版 Trae 面板标题只出现在面板头：这类页签常驻图标，不重复展开文字（应用态由 CSS 收起）
+      const mode = stripText?.value?.[nodeId.value]
       const cls = [
         'dock-node-tab',
         type.startsWith('trae.') ? 'dock-node-tab--no-title' : '',
-        stripText?.value?.[nodeId.value] === false ? 'dock-node-tab--text-off' : '',
+        mode === false || mode === 'off' ? 'dock-node-tab--text-off' : '',
+        // 「仅激活显示」靠 dockview 自己加在 .dv-tab 上的 dv-active-tab 判，别在组件里猜激活态
+        mode === 'active' ? 'dock-node-tab--text-active-only' : '',
       ]
       return h('div', { class: cls, title, 'data-testid': `dock-tab-${type.replace(/\./g, '_')}` }, [
         // 芯片 = 四处共用的那一枚（圆底 + 字形 + 运行进度环，见 node-chip.ts 头注）。

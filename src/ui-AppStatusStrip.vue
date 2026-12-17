@@ -3,7 +3,7 @@
 import { computed, h } from 'vue'
 import { renderMenuItems } from './ui-menu-render.ts'
 import type { StatusStripPlacement } from './shell-automation-contract.ts'
-import type { StripMenuAction } from './core-status-strip-visibility.ts'
+import { stripTextModeOf, type StripMenuAction, type StripTextValue } from './core-status-strip-visibility.ts'
 
 const props = defineProps<{
   visible: boolean
@@ -12,8 +12,8 @@ const props = defineProps<{
   placement: StatusStripPlacement
   /** 应用态「编辑中」：此时选隐藏只记档，实际隐藏只在「使用中」生效 */
   editing?: boolean
-  /** 该面板的页签文字是否显示（显式关掉才隐藏） */
-  textVisible?: boolean
+  /** 该面板的页签文字模式：全部显示 / 仅激活显示 / 隐藏 */
+  textMode?: StripTextValue
 }>()
 const emit = defineEmits<{ (e: 'select', action: StripMenuAction): void; (e: 'close'): void }>()
 
@@ -24,12 +24,13 @@ const ITEMS: Array<{ id: StripMenuAction; label: string }> = [
   { id: 'right', label: '右边' },
   { id: 'hidden', label: '隐藏' },
   { id: 'text', label: '显示文字' },
+  { id: 'text-active', label: '选激活的主体才显示' },
 ]
 
 const style = computed(() => ({
   position: 'fixed' as const,
   left: Math.min(props.x, (typeof window !== 'undefined' ? window.innerWidth : 1920) - 150) + 'px',
-  top: Math.min(props.y, (typeof window !== 'undefined' ? window.innerHeight : 1080) - 200) + 'px',
+  top: Math.min(props.y, (typeof window !== 'undefined' ? window.innerHeight : 1080) - 230) + 'px',
   zIndex: 10000,
 }))
 
@@ -42,7 +43,11 @@ const menuVNodes = computed(() => renderMenuItems(
       : it.id === 'hidden' && props.editing
         ? '隐藏（仅「使用中」生效）'
         : it.label,
-    checked: it.id === 'text' ? props.textVisible !== false : it.id === props.placement,
+    checked: it.id === 'text'
+      ? stripTextModeOf(props.textMode) !== 'off'
+      : it.id === 'text-active'
+        ? stripTextModeOf(props.textMode) === 'active'
+        : it.id === props.placement,
     action: () => emit('select', it.id),
   })),
   () => emit('close'),
