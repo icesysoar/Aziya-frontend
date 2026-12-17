@@ -1053,6 +1053,151 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
   ])
 }
 
+/* ── 右侧轮次导航（DSH TurnNavigator 1:1）：纯 DOM 驱动，滚轮/点击/悬停都不反写 Vue 状态 ── */
+const RAIL_TURN_SPACING = 10
+const RAIL_INSET = 6
+const RAIL_REVEAL_PAD = 24
+const railActiveIdx = new WeakMap<Element, number>()
+const railPointerInside = new WeakMap<Element, boolean>()
+const railPreviewIdx = new WeakMap<Element, number>()
+const railCleanups = new WeakMap<Element, () => void>()
+
+function cssEscapeValue(value: string): string {
+  return typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(value) : value.replace(/["\\]/g, '\\$&')
+}
+
+function railChatRoot(el: Element | null): HTMLElement | null {
+  return (el?.closest?.('.an-wb-chat') as HTMLElement | null) || null
+}
+
+function updateRailFade(scroller: HTMLElement | null): void {
+  if (!scroller) return
+  const top = scroller.scrollTop || 0
+  const max = (scroller.scrollHeight || 0) - (scroller.clientHeight || 0)
+  scroller.classList?.toggle?.('is-fade-top', top > 1)
+  scroller.classList?.toggle?.('is-fade-bottom', top < max - 1)
+}
+
+function positionRailPreview(nav: HTMLElement, index: number): void {
+  const preview = nav.querySelector?.('.an-wb-rail__preview') as HTMLElement | null
+  const scroller = nav.querySelector?.('.an-wb-rail__scroller') as HTMLElement | null
+  if (!preview || !scroller) return
+  const center = RAIL_INSET + index * RAIL_TURN_SPACING - (scroller.scrollTop || 0)
+  preview.style?.setProperty?.('--turn-preview-center', `${center}px`)
+}
+
+function showRailPreview(tick: HTMLElement, index: number, prompt: string, response: string): void {
+  const nav = tick.closest?.('.an-wb-rail') as HTMLElement | null
+  if (!nav) return
+  const preview = nav.querySelector?.('.an-wb-rail__preview') as HTMLElement | null
+  if (!preview) return
+  const turn = tick.getAttribute?.('data-turn') || String(index + 1)
+  const pEl = preview.querySelector?.('.an-wb-rail__preview-prompt') as HTMLElement | null
+  const rEl = preview.querySelector?.('.an-wb-rail__preview-response') as HTMLElement | null
+  if (pEl) pEl.textContent = prompt || `第 ${turn} 轮`
+  if (rEl) {
+    rEl.textContent = response
+    if (response) rEl.removeAttribute?.('hidden')
+    else rEl.setAttribute?.('hidden', '')
+  }
+  preview.removeAttribute?.('hidden')
+  nav.querySelectorAll?.('.an-wb-rail__tick.is-preview').forEach((el) => el.classList.remove('is-preview'))
+  tick.classList.add('is-preview')
+  railPreviewIdx.set(nav, index)
+  positionRailPreview(nav, index)
+}
+
+function hideRailPreview(nav: HTMLElement | null): void {
+  if (!nav) return
+  const preview = nav.querySelector?.('.an-wb-rail__preview') as HTMLElement | null
+  preview?.setAttribute?.('hidden', '')
+  nav.querySelectorAll?.('.an-wb-rail__tick.is-preview').forEach((el) => el.classList.remove('is-preview'))
+  railPreviewIdx.delete(nav)
+}
+
+function jumpRailTurn(tick: HTMLElement): void {
+  const root = railChatRoot(tick)
+  const sc = root?.querySelector?.('.an-wb-chat__scroll') as HTMLElement | null
+  const startId = tick.getAttribute?.('data-start-id') || ''
+  if (!sc || !startId) return
+  const row = sc.querySelector?.(`[data-message="${cssEscapeValue(startId)}"]`) as HTMLElement | null
+  if (!row) return
+  const scRect = sc.getBoundingClientRect?.()
+  const rowRect = row.getBoundingClientRect?.()
+  if (!scRect || !rowRect) return
+  const top = (sc.scrollTop || 0) + rowRect.top - scRect.top - 8
+  if (typeof sc.scrollTo === 'function') sc.scrollTo({ top, behavior: 'smooth' })
+  else sc.scrollTop = top
+}
+
+function syncRailActive(root: HTMLElement | null): void {
+  if (!root) return
+  const sc = root.querySelector?.('.an-wb-chat__scroll') as HTMLElement | null
+  const nav = root.querySelector?.('.an-wb-rail') as HTMLElement | null
+  const ticks = nav ? (Array.from(nav.querySelectorAll?.('.an-wb-rail__tick') || []) as HTMLElement[]) : []
+  if (!sc || !nav || !ticks.length) return
+  const scRect = sc.getBoundingClientRect?.()
+  if (!scRect) return
+  const line = scRect.top + Math.min(96, scRect.height * 0.2)
+  const rows = Array.from(sc.querySelectorAll?.('[data-message]') || []) as HTMLElement[]
+  const order = rows.map((r) => r.getAttribute?.('data-message') || '')
+  const atBottom = (sc.scrollTop || 0) + (sc.clientHeight || 0) >= (sc.scrollHeight || 0) - 8
+  let activeIdx = 0
+  if (atBottom) {
+    activeIdx = ticks.length - 1
+  } else {
+    let lastRow = -1
+    rows.forEach((r, i) => {
+      const top = r.getBoundingClientRect?.().top ?? Infinity
+      if (top <= line) lastRow = i
+    })
+    if (lastRow >= 0) {
+      let found = -1
+      ticks.forEach((t, i) => {
+        const si = order.indexOf(t.getAttribute?.('data-start-id') || '')
+        if (si >= 0 && si <= lastRow) found = i
+      })
+      activeIdx = found >= 0 ? found : 0
+    }
+  }
+  ticks.forEach((t, i) => t.classList?.toggle?.('is-active', i === activeIdx))
+  const scroller = nav.querySelector?.('.an-wb-rail__scroller') as HTMLElement | null
+  updateRailFade(scroller)
+  const prev = railActiveIdx.get(nav)
+  railActiveIdx.set(nav, activeIdx)
+  if (prev === activeIdx || railPointerInside.get(nav)) return
+  if (!scroller || !(scroller.clientHeight > 0)) return
+  const center = RAIL_INSET + activeIdx * RAIL_TURN_SPACING
+  const viewTop = scroller.scrollTop || 0
+  const viewHeight = scroller.clientHeight
+  if (center >= viewTop + RAIL_REVEAL_PAD && center <= viewTop + viewHeight - RAIL_REVEAL_PAD) return
+  const max = Math.max(0, (scroller.scrollHeight || 0) - viewHeight)
+  const target = Math.max(0, Math.min(max, center - viewHeight / 2))
+  if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top: target, behavior: 'smooth' })
+  else scroller.scrollTop = target
+}
+
+function attachRail(nav: HTMLElement): void {
+  const root = railChatRoot(nav)
+  const sc = root?.querySelector?.('.an-wb-chat__scroll') as HTMLElement | null
+  const scroller = nav.querySelector?.('.an-wb-rail__scroller') as HTMLElement | null
+  if (!root || !sc) return
+  const onChatScroll = (): void => { syncRailActive(root) }
+  const onRailScroll = (): void => {
+    updateRailFade(scroller)
+    const idx = railPreviewIdx.get(nav)
+    if (typeof idx === 'number') positionRailPreview(nav, idx)
+  }
+  sc.addEventListener('scroll', onChatScroll, { passive: true })
+  scroller?.addEventListener('scroll', onRailScroll, { passive: true })
+  railCleanups.set(nav, () => {
+    sc.removeEventListener('scroll', onChatScroll)
+    scroller?.removeEventListener('scroll', onRailScroll)
+  })
+  updateRailFade(scroller)
+  syncRailActive(root)
+}
+
 function renderAgentChat(params: AgentChatParams): VNodeChild {
   const p = params || ({} as AgentChatParams)
   const state = normalizeWorkbenchState(p.state)
@@ -1097,31 +1242,71 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
           }, [str(s.title), anWbIcon('arrowRight')])))
         : null,
     ]),
-    timeline.length > 1
-      ? h('nav', { class: 'an-wb-chat__timeline', 'aria-label': '对话时间轴' }, timeline.map((item, i) => {
-          const idx = typeof item.index === 'number' ? item.index : i + 1
-          const head = [str(item.label), str(item.time)].filter(Boolean).join(' · ')
-          const preview = str(item.preview)
-          const title = `${idx}. ${head}${preview ? `\n${preview}` : ''}`
-          return h('button', {
-            type: 'button',
-            class: ['an-wb-chat__timeline-dot', item.role === 'user' ? 'is-user' : 'is-assistant'],
-            title,
-            'aria-label': title,
-            'data-timeline-id': str(item.id),
-            onClick: (ev?: Event) => {
-              const btn = (ev as Event | undefined)?.currentTarget as HTMLElement | null
-              const id = str(item.id)
-              const esc = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(id) : id.replace(/["\\]/g, '\\$&')
-              const root = btn?.closest?.('.an-wb-chat')
-              const msg = root?.querySelector?.(`[data-message="${esc}"]`)
-              msg?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
-              const nav = btn?.closest?.('.an-wb-chat__timeline')
-              nav?.querySelectorAll?.('.an-wb-chat__timeline-dot').forEach((d) => d.classList.remove('is-active'))
-              btn?.classList?.add('is-active')
-            },
-          })
-        }))
+    timeline.length >= 2
+      ? h('nav', {
+          class: 'an-wb-rail',
+          'aria-label': '对话轮次导航',
+          onVnodeMounted: (vn: { el?: unknown }) => {
+            const el = vn?.el as HTMLElement | null
+            if (el) attachRail(el)
+          },
+          onVnodeUpdated: (vn: { el?: unknown }) => {
+            const el = vn?.el as HTMLElement | null
+            if (el) syncRailActive(railChatRoot(el))
+          },
+          onVnodeBeforeUnmount: (vn: { el?: unknown }) => {
+            const el = vn?.el as HTMLElement | null
+            if (!el) return
+            railCleanups.get(el)?.()
+            railCleanups.delete(el)
+            railActiveIdx.delete(el)
+            railPointerInside.delete(el)
+            railPreviewIdx.delete(el)
+          },
+          onPointerenter: (ev?: Event) => {
+            const el = (ev as Event | undefined)?.currentTarget as HTMLElement | null
+            if (el) railPointerInside.set(el, true)
+          },
+          onPointerleave: (ev?: Event) => {
+            const el = (ev as Event | undefined)?.currentTarget as HTMLElement | null
+            if (!el) return
+            railPointerInside.set(el, false)
+            hideRailPreview(el)
+          },
+          onFocusout: (ev?: Event) => {
+            const el = (ev as Event | undefined)?.currentTarget as HTMLElement | null
+            if (el) hideRailPreview(el)
+          },
+        }, [
+          h('div', { class: 'an-wb-rail__scroller' }, [
+            h('div', { class: 'an-wb-rail__marks' }, timeline.map((t, i) => {
+              const turn = typeof t.turn === 'number' && Number.isFinite(t.turn) ? t.turn : i + 1
+              return h('button', {
+                type: 'button',
+                class: ['an-wb-rail__tick', t.loaded === false ? 'is-unloaded' : ''],
+                'data-turn': str(turn),
+                'data-start-id': str(t.startId),
+                'aria-label': `跳转到第 ${turn} 轮`,
+                onClick: (ev?: Event) => {
+                  const btn = (ev as Event | undefined)?.currentTarget as HTMLElement | null
+                  if (btn) jumpRailTurn(btn)
+                },
+                onPointermove: (ev?: Event) => {
+                  const btn = (ev as Event | undefined)?.currentTarget as HTMLElement | null
+                  if (btn) showRailPreview(btn, i, str(t.prompt), str(t.response))
+                },
+                onFocus: (ev?: Event) => {
+                  const btn = (ev as Event | undefined)?.currentTarget as HTMLElement | null
+                  if (btn) showRailPreview(btn, i, str(t.prompt), str(t.response))
+                },
+              })
+            })),
+          ]),
+          h('div', { class: 'an-wb-rail__preview', role: 'tooltip', hidden: true }, [
+            h('div', { class: 'an-wb-rail__preview-prompt' }),
+            h('div', { class: 'an-wb-rail__preview-response' }),
+          ]),
+        ])
       : null,
     p.queue
       ? h('div', { class: 'an-wb-chat__queue' }, [

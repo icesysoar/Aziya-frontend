@@ -433,13 +433,21 @@ export interface AgentChatComposer {
   menu?: ComposerMenuItem[]
   onMenuSelect?: (id: string) => void
 }
-/** 对话流时间轴点：id 对应消息的 data-message，点一下滚动定位 */
+/** 对话轮次导航数据（DSH TurnNavigator 口径）：一条 = 一轮，点刻度跳到该轮 startId 消息 */
 export interface ChatTimelineItem {
-  id: string
-  index: number
-  role: 'user' | 'assistant'
-  label?: string
-  preview?: string
+  /** 轮次号（从 1 起），刻度 aria-label / 预览兜底文案用 */
+  turn: number
+  id?: string
+  /** 该轮锚定消息 id（对应消息行 data-message，点击跳到这里） */
+  startId: string
+  endId?: string
+  startIndex?: number
+  endIndex?: number
+  /** 该轮用户句（最多 50 字），预览卡第一行 */
+  prompt?: string
+  /** 该轮最后一条助手回复（最多 120 字），预览卡第二行 */
+  response?: string
+  loaded?: boolean
   at?: string
   time?: string
 }
@@ -456,7 +464,7 @@ export interface AgentChatParams extends WorkbenchPanelStateProps {
   messages?: ChatMessage[]
   welcome?: AgentChatWelcome
   followups?: ChatSuggestion[]
-  /** 右侧对话流时间轴（包传）：>1 条才显示，点一条跳到对应消息 */
+  /** 右侧对话轮次导航（包传）：>=2 轮才显示，点刻度跳到该轮用户消息 */
   timeline?: ChatTimelineItem[]
   /** 排队/全部确认提醒卡 */
   queue?: { label: string; detail?: string; onConfirm?: () => void }
