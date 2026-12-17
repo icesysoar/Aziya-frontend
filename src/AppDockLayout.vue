@@ -1812,8 +1812,17 @@ const stripCtx = ref({ visible: false, x: 0, y: 0, panelId: '', placement: 'top'
 const stripTextRef = ref<Record<string, boolean>>({})
 let stripLast: StripMap = {}
 let stripClose: (() => void) | null = null
-// 页签组件按面板读这份设置，切「显示文字」不必重建 dock 布局
-provide(DOCK_STRIP_TEXT_KEY, stripTextRef)
+// 页签组件拿到的 nodeId 是裸 id，而设置表按面板 id（panel:xxx）存 —— 这里做一次翻译，
+// 否则「显示文字」的开关永远查不到那枚页签（截图里勾着却依旧没字就是这个断点）。
+const stripTextForTabs = computed<Record<string, boolean>>(() => {
+  const out: Record<string, boolean> = {}
+  for (const [pid, v] of Object.entries(stripTextRef.value)) {
+    const nid = nodeIdOfPanel(pid)
+    if (nid) out[nid] = v
+  }
+  return out
+})
+provide(DOCK_STRIP_TEXT_KEY, stripTextForTabs)
 
 function readStripDoc(): StripDoc {
   let raw = readHydratedUserSetting(STATUS_STRIP_KEY)

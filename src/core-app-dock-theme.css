@@ -158,13 +158,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 原版 Trae 面板（源代码管理/编辑器/对话…）标题由面板头唯一给出：页签只留图标，
-   免得同一列多一行 36px 双标题；切换仍靠这枚图标，面板增减/拖拽能力不变。 */
-.app-dock .dv-tab:has(.dock-node-tab--no-title) {
+/* Trae 类面板原先整族藏文字（面板头已有标题）；2026-12-17 用户定调「显示文字」为开关：
+   勾选/缺省时文字照常显示，只有主动关掉（text-off）才退回纯图标，横竖都一样。 */
+.app-dock .dv-tab:has(.dock-node-tab--no-title.dock-node-tab--text-off) {
   padding-left: 3px;
   padding-right: 3px;
 }
-.app-dock .dv-tab:has(.dock-node-tab--no-title) .dock-node-tab__label { display: none; }
+.app-dock .dv-tab:has(.dock-node-tab--no-title.dock-node-tab--text-off) .dock-node-tab__label { display: none; }
 .app-dock .dv-tab:has(.dock-node-tab--no-title) .dock-node-tab__close { display: none; }
 
 /* 激活页签 = 图标 + 文字（淡入等折叠走完，与顶栏同款延迟，防被还在插值的胶囊切断一截） */
