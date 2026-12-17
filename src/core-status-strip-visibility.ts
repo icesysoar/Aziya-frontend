@@ -36,6 +36,45 @@ export function toggleStripPlacement(current: StatusStripPlacement, last?: Statu
 }
 
 /**
+ * 摆放/隐藏按「整个堆叠组」生效：组头是组级属性（一个 views 数组共用一个 hideHeader），
+ * 但存档按 panel id 存。写的时候必须给同组每枚都写同一个值 —— 否则切态恢复逐枚 apply 时，
+ * 同组最后一枚的旧值（如 hidden）会把整组盖回去，用户刚设的「不隐藏」就丢了。
+ */
+export function writeGroupPlacement(
+  map: Record<string, StatusStripPlacement>,
+  last: Record<string, StatusStripPlacement>,
+  members: string[],
+  placement: StatusStripPlacement,
+): void {
+  for (const id of members) {
+    map[id] = placement
+    if (placement !== 'hidden') last[id] = placement
+  }
+}
+
+/** 组的规范摆放值：组内已统一写；老存档不一致时取第一枚有值的，没设过返回 null（恢复时不该动它） */
+export function groupPlacementOfMembers(
+  members: string[],
+  map: Record<string, StatusStripPlacement>,
+): StatusStripPlacement | null {
+  for (const id of members) {
+    if (map[id]) return map[id]
+  }
+  return null
+}
+
+/** 组的规范「上次摆放」：取消隐藏要回到整组上次的位置，不是被右键那一枚自己的 */
+export function groupLastOfMembers(
+  members: string[],
+  last: Record<string, StatusStripPlacement>,
+): StatusStripPlacement | undefined {
+  for (const id of members) {
+    if (last[id]) return last[id]
+  }
+  return undefined
+}
+
+/**
  * 页签文字三态：全部显示（缺省）/ 仅当前激活那枚显示（原版行为）/ 隐藏。
  * 老存档里的 true/false 原样升级为 all/off，不需要迁移脚本。
  */
