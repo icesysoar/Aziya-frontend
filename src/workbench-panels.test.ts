@@ -611,7 +611,12 @@ describe('接线、图标与 1:1 样式边界', () => {
       read('src/core-01-design-tokens.css'),
       read('src/ui-typography.css'),
     ].join('\n')
-    for (const token of used) expect(defs, `未定义的 token：${token}`).toContain(`${token}:`)
+    // 本地定位变量（如预览卡 --turn-preview-center）由渲染层 setProperty 写入，同样算「壳里有定义」
+    const runtimeVars = [...new Set(Array.from(read('src/workbench-panels.ts').matchAll(/setProperty\??\.?\(\s*['"](--[a-z0-9-]+)['"]/g), (m) => m[1]))]
+    for (const token of used) {
+      expect(defs.includes(`${token}:`) || runtimeVars.includes(token), `未定义的 token：${token}`).toBe(true)
+    }
+    expect(runtimeVars, '--turn-preview-center 由渲染层写入').toContain('--turn-preview-center')
   })
 
   it('样式覆盖所有交互与状态：hover / focus-visible / disabled / 三态 / active / dirty', () => {
@@ -1395,54 +1400,53 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     expect(ts, '渲染器使用 anWbIcon').toMatch(/anWbIcon\(/)
   })
 
-  it('E1 时间轴：>1 条才渲染 nav、按角色着色、点击滚动并切 is-active', () => {
+  it('E1 轮次导航：>=2 轮才渲染 nav、一轮一刻度、预览卡结构', () => {
     const timeline = [
-      { id: 'u1', index: 1, role: 'user', label: '用户', preview: '修一下 bug', time: '12:01' },
-      { id: 'a1', index: 2, role: 'assistant', label: '助手', preview: '已修复', time: '12:02' },
+      { turn: 1, id: 't1', startId: 'u1', endId: 'a1', startIndex: 0, endIndex: 1, prompt: '修一下 bug', response: '已修复', loaded: true, at: '2026-12-18T00:00:00Z', time: '12:01' },
+      { turn: 2, id: 't2', startId: 'u2', endId: 'a2', startIndex: 2, endIndex: 3, prompt: '', response: '', loaded: false, at: '2026-12-18T00:01:00Z', time: '12:02' },
     ]
     const one = shellWorkbenchPanels.agentChat({ timeline: [timeline[0]], composer: {} } as any) as unknown as VNode
-    expect(findAll(one, (v) => classOf(v).includes('an-wb-chat__timeline')).length, '仅 1 条不显示').toBe(0)
+    expect(findAll(one, (v) => classOf(v).includes('an-wb-rail')).length, '仅 1 轮不显示').toBe(0)
 
-    const vnode = shellWorkbenchPanels.agentChat({
-      messages: [{ id: 'u1', role: 'user', content: '修一下 bug' }, { id: 'a1', role: 'assistant', content: '已修复' }],
-      timeline, composer: {},
-    } as any) as unknown as VNode
-    const nav = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__timeline'))[0]
-    expect(nav, '>1 显示时间轴').toBeTruthy()
-    expect(nav.props?.['aria-label']).toBe('对话时间轴')
-    const dots = findAll(nav as VNode, (v) => classOf(v).includes('an-wb-chat__timeline-dot'))
-    expect(dots.length).toBe(2)
-    expect(classOf(dots[0])).toContain('is-user')
-    expect(classOf(dots[1])).toContain('is-assistant')
-    expect(dots[0].props?.['data-timeline-id']).toBe('u1')
-    expect(dots[0].props?.title).toBe('1. 用户 · 12:01\n修一下 bug')
-
-    const scrolled: any[] = []
-    const added: string[] = []
-    const removed: string[] = []
-    const dotEl: any = {
-      classList: { add: (c: string) => added.push(c) },
-      closest: (sel: string) => sel === '.an-wb-chat'
-        ? { querySelector: (q: string) => ({ scrollIntoView: (o: any) => scrolled.push({ q, o }) }) }
-        : { querySelectorAll: () => [{ classList: { remove: (c: string) => removed.push(c) } }] },
-    }
-    ;(dots[1].props as any).onClick({ currentTarget: dotEl })
-    expect(added, '点击点切 is-active').toContain('is-active')
-    expect(removed, '其余点清 is-active').toContain('is-active')
-    expect(scrolled[0].q, '定位到对应消息').toBe('[data-message="a1"]')
-    expect(scrolled[0].o).toEqual({ behavior: 'smooth', block: 'start' })
-
+    const vnode = shellWorkbenchPanels.agentChat({ timeline, composer: {} } as any) as unknown as VNode
+    const nav = findAll(vnode, (v) => classOf(v).includes('an-wb-rail'))[0]
+    expect(nav, '>=2 轮显示轮次导航').toBeTruthy()
+    expect(nav.props?.['aria-label']).toBe('对话轮次导航')
+    expect(findAll(nav as VNode, (v) => classOf(v).includes('an-wb-rail__scroller')).length, 'scroller 容器').toBe(1)
+    expect(findAll(nav as VNode, (v) => classOf(v).includes('an-wb-rail__marks')).length, 'marks 容器').toBe(1)
+    const ticks = findAll(nav as VNode, (v) => classOf(v).includes('an-wb-rail__tick'))
+    expect(ticks.length, '一轮一刻度（不是一条消息一个）').toBe(2)
+    expect(ticks[0].props?.type).toBe('button')
+    expect(ticks[0].props?.['data-turn']).toBe('1')
+    expect(ticks[0].props?.['data-start-id']).toBe('u1')
+    expect(ticks[0].props?.['aria-label']).toBe('跳转到第 1 轮')
+    expect(classOf(ticks[0])).not.toContain('is-unloaded')
+    expect(classOf(ticks[1])).toContain('is-unloaded')
+    const preview = findAll(nav as VNode, (v) => classOf(v).includes('an-wb-rail__preview'))[0]
+    expect(preview, '预览卡').toBeTruthy()
+    expect(preview.props?.role).toBe('tooltip')
+    expect(preview.props?.hidden).toBe(true)
+    expect(findAll(preview as VNode, (v) => classOf(v).includes('an-wb-rail__preview-prompt')).length).toBe(1)
+    expect(findAll(preview as VNode, (v) => classOf(v).includes('an-wb-rail__preview-response')).length).toBe(1)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__timeline')).length, '旧时间轴 DOM 已移除').toBe(0)
     expect(illegalWorkbenchParams('workbench.agentChat', { timeline, reviewBar: {}, composer: {} }), 'timeline/reviewBar 已入白名单').toEqual([])
   })
 
-  it('E2 对话流 CSS：时间轴/去聚焦蓝框/操作条 muted/头部圆形 hover 与分隔线', () => {
+  it('E2 对话流 CSS：TurnNavigator/去聚焦蓝框/操作条 muted/头部圆形 hover/AA3.1 气泡', () => {
     const text = css()
-    expect(text).toMatch(/\.an-wb-chat\s*\{[^}]*position:\s*relative[^}]*\}/)
-    expect(text).toMatch(/\.an-wb-chat__scroll\s*\{[^}]*padding:\s*16px 30px 16px 24px/)
-    expect(text).toMatch(/\.an-wb-chat__timeline\s*\{[^}]*position:\s*absolute[^}]*right:\s*8px[^}]*top:\s*48px[^}]*bottom:\s*150px/)
-    expect(text).toMatch(/\.an-wb-chat__timeline-dot\s*\{[^}]*width:\s*4px[^}]*height:\s*12px/)
-    expect(text).toMatch(/\.an-wb-chat__timeline-dot\.is-user\s*\{[^}]*background:\s*var\(--an-wb-accent\)/)
-    expect(text).toMatch(/\.an-wb-chat__timeline-dot\.is-active\s*\{[^}]*background:\s*var\(--an-wb-accent\)[^}]*box-shadow:/)
+    expect(text).toMatch(/\.an-wb-chat\s*\{[^}]*position:\s*relative[^}]*container-type:\s*inline-size/)
+    expect(text).toMatch(/\.an-wb-chat__scroll\s*\{[^}]*padding:\s*16px 48px 16px 24px/)
+    expect(text).toMatch(/\.an-wb-rail\s*\{[^}]*position:\s*absolute[^}]*top:\s*50%[^}]*right:\s*12px[^}]*width:\s*28px/)
+    expect(text).toMatch(/\.an-wb-rail__scroller\s*\{[^}]*overflow-y:\s*auto[^}]*scrollbar-width:\s*none/)
+    expect(text).toMatch(/\.an-wb-rail__scroller\.is-fade-top\s*\{[^}]*linear-gradient/)
+    expect(text).toMatch(/\.an-wb-rail__tick\s*\{[^}]*height:\s*10px/)
+    expect(text).toMatch(/\.an-wb-rail__tick::before\s*\{[^}]*width:\s*20px[^}]*height:\s*2px/)
+    expect(text).toMatch(/\.an-wb-rail__tick\.is-active::before\s*\{[^}]*background:\s*var\(--an-wb-text\)/)
+    expect(text).toMatch(/\.an-wb-rail__tick\.is-preview::before\s*\{[^}]*background:\s*var\(--an-wb-text-muted\)/)
+    expect(text).toMatch(/\.an-wb-rail__preview\s*\{[^}]*--turn-preview-center[^}]*width:\s*min\(300px, calc\(100cqw - 120px\)\)/)
+    expect(text).toMatch(/\.an-wb-rail__preview\[hidden\]\s*\{[^}]*display:\s*none/)
+    expect(text).toMatch(/@container \(max-width:\s*360px\)\s*\{\s*\.an-wb-rail\s*\{[^}]*display:\s*none/)
+    expect(text).not.toMatch(/an-wb-chat__timeline/)
     expect(text).toMatch(/\.an-wb-chat__input:focus,\s*\.an-wb-chat__input:focus-visible\s*\{[^}]*outline:\s*none\s*!important/)
     expect(text).toMatch(/\.an-wb-chat__composer:focus-within\s*\{[^}]*outline:\s*none\s*!important/)
     expect(text).toMatch(/\.an-wb textarea:focus-visible\s*\{[^}]*outline:\s*none/)
@@ -1451,6 +1455,9 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     expect(text).toMatch(/\.an-wb-msg__action\.is-active\s*\{[^}]*color:\s*var\(--an-wb-accent\)/)
     expect(text).toMatch(/\.an-wb-chat__head \.an-wb-iconbtn:hover:not\(:disabled\)\s*\{[^}]*border-radius:\s*50%/)
     expect(text).toMatch(/\.an-wb-chat__head \.an-wb__tools \.an-wb-iconbtn\[data-action="close"\]::before\s*\{[^}]*width:\s*1px/)
+    expect(text).toMatch(/\.an-wb-chat__messages\s*\{[^}]*gap:\s*16px/)
+    expect(text).toMatch(/\.an-wb-msg--user \.an-wb-msg__content\s*\{[^}]*padding:\s*10px 16px[^}]*border-radius:\s*22px[^}]*max-width:\s*min\(calc\(704px \* 0\.702\),\s*82%\)/)
+    expect(text).toMatch(/\.an-wb-msg \.an-wb-md\s*\{[^}]*line-height:\s*24px/)
   })
 
   it('E3 followup 按钮内用原版 arrowRight SVG，CSS 不再用 ::after 字符箭头', () => {

@@ -644,7 +644,7 @@
 
 /* ── contract-10：对话 / 资源管理器 / 终端（骨架与度量归壳） ───────────── */
 .an-wb-chat, .an-wb-explorer, .an-wb-terminal { height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--an-card); color: var(--an-wb-text); }
-.an-wb-chat { position: relative; }
+.an-wb-chat { position: relative; container-type: inline-size; }
 /* 原版 agentChat 头部：logo 与标题左、七枚动作右，图标 16px / 间距 14px / hover 圆形浅底 */
 .an-wb-chat__head.an-wb__head { gap: 14px; }
 .an-wb-chat__head .an-wb-iconbtn { width: 16px; height: 16px; }
@@ -656,18 +656,35 @@
 .an-wb-chat__title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .an-wb-chat__badge { padding: 1px 6px; border-radius: 999px; background: var(--an-wb-accent); color: var(--an-wb-accent-fg); font-size: 10px; }
 .an-wb-chat__scroll, .an-wb-explorer__body, .an-wb-terminal__output { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px 14px; }
-.an-wb-chat__scroll { padding: 16px 30px 16px 24px; }
-/* 右侧对话流时间轴：包传 timeline（>1 才渲染），点一下滚到对应消息 */
-.an-wb-chat__timeline { position: absolute; right: 8px; top: 48px; bottom: 150px; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 5px; overflow-y: auto; scrollbar-width: none; padding: 2px; }
-.an-wb-chat__timeline::-webkit-scrollbar { display: none; }
-.an-wb-chat__timeline-dot { flex: none; width: 4px; height: 12px; padding: 0; border: 0; border-radius: 2px; background: color-mix(in srgb, var(--an-wb-text) 26%, transparent); cursor: pointer; transition: background .12s, transform .12s; }
-.an-wb-chat__timeline-dot.is-user { background: var(--an-wb-accent); }
-.an-wb-chat__timeline-dot:hover { transform: scaleX(1.6); background: var(--an-wb-accent); }
-.an-wb-chat__timeline-dot.is-active { background: var(--an-wb-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--an-wb-accent) 24%, transparent); }
-.an-wb-chat__messages { max-width: 704px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+.an-wb-chat__scroll { padding: 16px 48px 16px 24px; }
+/* 右侧轮次导航（DSH TurnNavigator 1:1）：一轮一刻度 20×2 横条，悬停出预览卡 */
+.an-wb-rail { position: absolute; top: 50%; right: 12px; width: 28px; max-height: clamp(0px, calc(100% - 64px), 420px); transform: translateY(-50%); z-index: 7; contain: layout; cursor: pointer; }
+.an-wb-rail__scroller { position: relative; max-height: inherit; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.an-wb-rail__scroller::-webkit-scrollbar { display: none; }
+.an-wb-rail__scroller.is-fade-top { -webkit-mask-image: linear-gradient(to bottom, transparent 0, currentColor 24px); mask-image: linear-gradient(to bottom, transparent 0, currentColor 24px); }
+.an-wb-rail__scroller.is-fade-bottom { -webkit-mask-image: linear-gradient(to bottom, currentColor calc(100% - 24px), transparent 100%); mask-image: linear-gradient(to bottom, currentColor calc(100% - 24px), transparent 100%); }
+.an-wb-rail__scroller.is-fade-top.is-fade-bottom { -webkit-mask-image: linear-gradient(to bottom, transparent 0, currentColor 24px, currentColor calc(100% - 24px), transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, currentColor 24px, currentColor calc(100% - 24px), transparent 100%); }
+.an-wb-rail__marks { display: flex; flex-direction: column; padding: 1px 0; }
+.an-wb-rail__tick { position: relative; flex: none; width: 100%; height: 10px; margin: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.an-wb-rail__tick::before { content: ''; position: absolute; top: 50%; right: 0; width: 20px; height: 2px; border-radius: 2px; background: var(--an-wb-border); transform: translateY(-50%) scaleX(0.6); transform-origin: right center; transition: transform 140ms ease, background-color 140ms ease; }
+.an-wb-rail__tick.is-unloaded::before { transform: translateY(-50%) scaleX(0.4); opacity: 0.6; }
+.an-wb-rail__tick.is-preview::before { transform: translateY(-50%) scaleX(0.9); background: var(--an-wb-text-muted); }
+.an-wb-rail__tick.is-active::before { transform: translateY(-50%) scaleX(1); background: var(--an-wb-text); }
+.an-wb-rail__tick:focus-visible { outline: none; }
+.an-wb-rail__tick:focus-visible::before { transform: translateY(-50%) scaleX(1); background: var(--an-wb-accent); }
+.an-wb-rail__tick.is-busy::before { animation: an-wb-rail-busy 1s ease-in-out infinite; }
+@keyframes an-wb-rail-busy { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.an-wb-rail__preview { position: absolute; top: clamp(0px, calc(var(--turn-preview-center) - 50px), calc(100% - 100px)); right: calc(100% + 10px); box-sizing: border-box; width: min(300px, calc(100cqw - 120px)); max-height: 100px; overflow: hidden; padding: 10px 12px; border-radius: 16px; color: var(--an-wb-text); background: var(--an-popover, var(--an-wb-surface)); box-shadow: var(--an-shadow-float); pointer-events: none; animation: an-wb-rail-preview-enter 120ms ease-out; transition: top 140ms cubic-bezier(.2, .8, .2, 1); }
+.an-wb-rail__preview[hidden] { display: none; }
+.an-wb-rail__preview-prompt { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 20px; font-weight: 500; }
+.an-wb-rail__preview-response { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; font-size: 12px; line-height: 18px; color: var(--an-wb-text-muted); }
+@keyframes an-wb-rail-preview-enter { from { opacity: 0; transform: translateX(4px); } to { opacity: 1; transform: translateX(0); } }
+/* 参考实现 @container (max-width: 900px) 会藏整条轨道；节点面板宽约 508px 必须仍显示，断点压到 360px */
+@container (max-width: 360px) { .an-wb-rail { display: none; } }
+.an-wb-chat__messages { max-width: 704px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 .an-wb-msg { display: flex; flex-direction: column; gap: 6px; font: 13px/1.75 var(--font-family-body); }
 .an-wb-msg--user { align-self: flex-end; max-width: 85%; align-items: flex-end; }
-.an-wb-msg--user .an-wb-msg__content { padding: 8px 12px; border-radius: 10px; background: var(--an-wb-surface-soft); overflow-wrap: anywhere; }
+.an-wb-msg--user .an-wb-msg__content { padding: 10px 16px; border-radius: 22px; max-width: min(calc(704px * 0.702), 82%); background: var(--an-wb-surface-soft); overflow-wrap: anywhere; }
 .an-wb-msg--user .an-wb-msg__footer { opacity: 0; transition: opacity .12s; }
 .an-wb-msg--user:hover .an-wb-msg__footer, .an-wb-msg--user:focus-within .an-wb-msg__footer { opacity: 1; }
 .an-wb-msg__contexts, .an-wb-chat__contexts, .an-wb-chat__rules { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
@@ -698,7 +715,7 @@
 .an-wb-msg__action { padding: 2px 4px; border-radius: 4px; color: var(--an-wb-text-muted); }
 .an-wb-msg__action:hover { background: var(--an-hover); color: var(--an-wb-text); }
 .an-wb-msg__action.is-active { color: var(--an-wb-accent); }
-.an-wb-msg .an-wb-md { max-width: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.75; }
+.an-wb-msg .an-wb-md { max-width: none; margin: 0; padding: 0; font-size: 13px; line-height: 24px; text-align: left; }
 .an-wb-msg__action .an-wb-ico, .an-wb-msg__action .an-wb-codicon, .an-wb-msg__action .an-wb-orig-icon { width: 16px; height: 16px; }
 
 /* 原版文件更改卡片 */
