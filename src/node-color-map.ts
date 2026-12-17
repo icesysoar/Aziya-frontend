@@ -215,6 +215,21 @@ export const NODE_COLOR_MAP: Readonly<Record<string, readonly [number, number, n
   "Lop/editlayer_end": [0.665, 0.825, 0.9],
 };
 
+/**
+ * Houdini 颜色主题档原文镜像（实读本机 Houdini 21.0.440，2026-12-17）。
+ * `default.nodecolors` = 211 条（即上表，逐条零差异，原文两处越界值 9/95 已钳到 1）；
+ * `nocolors.nodecolors` = 空档，原文 `data: [ ]` —— 空是 Houdini 插件式设计的「关」，
+ * 不是漏配。原文**没有** `*` 全局默认色档：未命中的类型宿主不染色（本仓 FALLBACK_HOUDINI_KEY=null 忠实对齐）。
+ * 这里镜像两档做数据真相源 + 测试锁，防止以后按想象编一个「Houdini 默认色」。
+ */
+export const HOUDINI_COLOR_THEMES: {
+  default: { name: string; data: Readonly<Record<string, readonly [number, number, number]>> }
+  nocolors: { name: string; data: Readonly<Record<string, never>> }
+} = {
+  default: { name: 'Default Theme', data: NODE_COLOR_MAP },
+  nocolors: { name: 'No Colors Theme', data: {} },
+}
+
 export function nodeColorOf(type: string): string | null {
   if (typeof type !== 'string' || !type) return null
   const exact = NODE_COLOR_MAP[type]
