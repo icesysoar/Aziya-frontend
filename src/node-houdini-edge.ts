@@ -16,7 +16,6 @@ import { EDGE } from './node-plate-tokens.ts';
 import { wireEdgeValues } from './core-wire-values.ts';
 import { useUiStore } from './ui-store.ts';
 import { resolveWireStyle, wireStyleVar } from './wire-style-table.ts';
-import { getNodeDef } from './node-registry.ts';
 import { wireNormalForHandle } from './node-wire-angle.ts';
 
 /** 端口朝向 → 单位法线向量 */
@@ -374,7 +373,11 @@ export const HoudiniEdge = {
             // 查表拿 token/宽度/虚线；空表或没声明 => 全 null => 保留下面内建默认（零视觉变化）。
             // 颜色只走语义 token（wireStyleVar 拼 --an-），换主题自动跟随，不在渲染层写死。
             const declaredStyle = (attrs as { data?: { wireStyle?: unknown } }).data?.wireStyle;
-            const ws = resolveWireStyle(declaredStyle, mismatch);
+            // 未声明 wireStyle 的边走 `*` 默认档（Houdini default.wirestyles 的「空档」语义：
+            // 档为空则查表全 null、回落内建默认；档有规则则整张画布统一生效）。
+            // 不写 `?? '*'` 的话 undefined 会在 wireStyleFor 第 45 行直接 return null，
+            // 即使以后往 `*` 填了默认档也永远够不到 —— 这正是"表建了不通电"的断链。
+            const ws = resolveWireStyle(declaredStyle ?? '*', mismatch);
             const strokeFromTable = ws.colorToken ? wireStyleVar(ws.colorToken) : null;
             const widthFromTable = ws.width;
             const dashFromTable = ws.dashArray;
