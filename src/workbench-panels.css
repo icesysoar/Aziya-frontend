@@ -100,7 +100,9 @@
 .an-wb__more-item:hover:not(:disabled) { background: var(--an-hover); }
 .an-wb__more-item:disabled { opacity: .45; cursor: not-allowed; }
 .an-wb__more-item .an-wb-ico, .an-wb__more-item .an-wb-codicon, .an-wb__more-item .an-wb-orig-icon { width: 15px; height: 15px; flex: none; }
-.an-wb__more-menu-title { margin-bottom: 7px; padding: 2px 8px 0; color: var(--an-wb-text-muted); font-family: var(--font-family-body); font-size: 12px; line-height: 1.4; text-align: left; }
+.an-wb__more-menu-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; padding: 2px 8px 0; color: var(--an-wb-text-muted); font-family: var(--font-family-body); font-size: 12px; line-height: 1.4; text-align: left; }
+.an-wb .an-wb__more-menu-more { flex: none; padding: 0; border: 0; background: transparent; color: var(--an-wb-text-muted); font-size: 11px; font-family: var(--font-family-body); line-height: 1.4; cursor: pointer; }
+.an-wb .an-wb__more-menu-more:hover { color: var(--an-wb-accent); }
 .an-wb__more-item-text { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; }
 .an-wb__more-item-label { display: block; }
 .an-wb__more-item-desc { display: block; font-size: 12px; color: var(--an-wb-text-muted, var(--an-muted-foreground)); }
@@ -681,9 +683,10 @@
 .an-wb-tool__label { margin: 5px 0 2px; color: var(--an-wb-text-muted); font-size: 11px; }
 .an-wb-tool__detail pre { margin: 0; padding: 6px 8px; border-radius: 4px; background: var(--an-wb-code-bg); font: 11px/1.5 var(--font-family-mono); overflow: auto; white-space: pre-wrap; }
 .an-wb-tool__error { color: var(--an-wb-danger); }
-.an-wb-msg__footer { display: flex; align-items: center; gap: 4px; color: var(--an-wb-text-muted); }
+.an-wb-msg__footer { display: flex; align-items: center; gap: 8px; color: var(--an-wb-text-muted); }
 .an-wb-msg__action { padding: 2px 4px; border-radius: 4px; }
 .an-wb-msg__action:hover { background: var(--an-hover); }
+.an-wb-msg__action.is-active { color: var(--an-wb-accent); }
 .an-wb-msg .an-wb-md { max-width: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.75; }
 .an-wb-msg__action .an-wb-ico, .an-wb-msg__action .an-wb-codicon { width: 16px; height: 16px; }
 
