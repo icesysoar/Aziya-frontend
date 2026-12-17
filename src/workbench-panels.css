@@ -99,7 +99,8 @@
 .an-wb__more-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--an-wb-text); font: 12px/1.4 var(--font-family-body); text-align: left; cursor: pointer; }
 .an-wb__more-item:hover:not(:disabled) { background: var(--an-hover); }
 .an-wb__more-item:disabled { opacity: .45; cursor: not-allowed; }
-.an-wb__more-item .an-wb-ico, .an-wb__more-item .an-wb-codicon { width: 15px; height: 15px; flex: none; }
+.an-wb__more-item .an-wb-ico, .an-wb__more-item .an-wb-codicon, .an-wb__more-item .an-wb-orig-icon { width: 15px; height: 15px; flex: none; }
+.an-wb__more-menu-title { margin-bottom: 7px; padding: 2px 8px 0; color: var(--an-wb-text-muted); font-family: var(--font-family-body); font-size: 12px; line-height: 1.4; text-align: left; }
 .an-wb__more-item-text { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; }
 .an-wb__more-item-label { display: block; }
 .an-wb__more-item-desc { display: block; font-size: 12px; color: var(--an-wb-text-muted, var(--an-muted-foreground)); }
@@ -746,7 +747,7 @@
 .an-wb-chat__tool--menu .an-wb__more-menu { bottom: calc(100% + 6px); top: auto; left: 0; right: auto; width: 240px; max-width: calc(100% - 12px); max-height: min(60vh, 420px); overflow-y: auto; }
 .an-wb-chat__tool--menu[data-composer-model] .an-wb__more-menu { left: auto; right: 0; }
 .an-wb-chat__tool--menu .an-wb__more-item { font-size: 12px; }
-.an-wb-chat__tool--menu .an-wb__more-item .an-wb-ico, .an-wb-chat__tool--menu .an-wb__more-item .an-wb-codicon { width: 16px; height: 16px; }
+.an-wb-chat__tool--menu .an-wb__more-item .an-wb-ico, .an-wb-chat__tool--menu .an-wb__more-item .an-wb-codicon, .an-wb-chat__tool--menu .an-wb__more-item .an-wb-orig-icon { width: 16px; height: 16px; }
 .an-wb-chat__tool--menu .an-wb__more-item-desc { font-size: 11px; color: var(--an-wb-text-muted); }
 .an-wb__more-item.is-active { color: var(--an-wb-accent); }
 .an-wb__more-item-check { margin-left: auto; display: inline-flex; }

@@ -3,6 +3,7 @@
  * 原版 IDE 用 codicon；包不再自带字体，图标字形归壳统一提供：`wbIcon(name)` 返回 VNode（16 视窗）。
  */
 import { h, type VNode, type VNodeChild } from 'vue'
+import { ORIG_ICON_SVG } from './workbench-orig-icons.ts'
 
 const PATHS: Readonly<Record<string, VNodeChild[]>> = {
   'chevron-down': [h('path', { d: 'M3.8 6.2 8 10.4l4.2-4.2' })],
@@ -167,6 +168,93 @@ export function codicon(name: unknown, cls?: string): VNode | null {
     'data-glyph': CODICON_GLYPHS[key],
     'aria-hidden': 'true',
   })
+}
+
+/**
+ * 原版 Trae SOLO SVG 图标（逐字取自原版 @byted-icube/ai-modules-chat 的 arco-design.mjs）。
+ * 统一入口：命中 ORIG_ICON_SVG 出 span.an-wb-orig-icon > svg(viewBox 0 0 16 16, fill currentColor)；
+ * 未命中回落 codicon 字形，再未命中回落 wbIcon 手画兜底。名字支持 camelCase / kebab-case / 显式别名。
+ */
+const ORIG_ALIASES: Readonly<Record<string, string>> = {
+  code: 'fileCode',
+  markdown: 'fileText',
+  'settings-gear': 'gear',
+  'thumbs-up': 'thumbsup',
+  'thumbs-down': 'thumbsdown',
+  thumbsupFilled: 'thumbsup',
+  thumbsdownFilled: 'thumbsdown',
+  'file-check': 'check',
+  'arrow': 'arrowUp',
+  'send': 'arrowUp',
+  'minus': 'remove',
+  'sync': 'refresh',
+  'folder-open': 'folder',
+  'file-code': 'fileCode',
+  'file-text': 'fileText',
+  'open-preview': 'linkExternal',
+  'go-to-file': 'goToFile',
+  'comment': 'commentDiscussion',
+  'insert': 'plus',
+  'forward': 'arrow',
+  'link': 'linkExternal',
+  'error': 'close',
+  'file-code-check': 'fileCode',
+}
+
+function origKey(name: string): string {
+  if (!name) return ''
+  if (Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, name)) return name
+  if (Object.prototype.hasOwnProperty.call(ORIG_ALIASES, name)) {
+    const alias = ORIG_ALIASES[name]
+    if (Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, alias)) return alias
+  }
+  // kebab-case → camelCase：chevron-down → chevronDown、new-file → newFile、comment-add → commentAdd
+  const camel = name.replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase())
+  if (camel !== name && Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, camel)) return camel
+  // camelCase → kebab-case 再查别名：thumbsUp → thumbs-up → thumbsup
+  const kebab = name.replace(/([A-Z])/g, '-$1').toLowerCase()
+  if (Object.prototype.hasOwnProperty.call(ORIG_ALIASES, kebab)) {
+    const alias = ORIG_ALIASES[kebab]
+    if (Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, alias)) return alias
+  }
+  return ''
+}
+
+/** 把受控的原版 SVG 片段（仅 <path .../>）解析为 VNode 子树，避免 innerHTML（渲染层禁用户输入 HTML）。 */
+function parseOrigSvgPaths(fragment: string): VNode[] {
+  const out: VNode[] = []
+  const re = /<path\s+([^>]*?)\s*\/?>/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(fragment))) {
+    const attrs: Record<string, string> = {}
+    const are = /([a-zA-Z-]+)\s*=\s*"([^"]*)"/g
+    let a: RegExpExecArray | null
+    while ((a = are.exec(m[1]))) attrs[a[1]] = a[2]
+    out.push(h('path', attrs))
+  }
+  return out
+}
+
+export function anWbIcon(name: unknown, size = 16, className = ''): VNode {
+  const key = origKey(typeof name === 'string' ? name : '')
+  if (key) {
+    return h('span', {
+      class: ['an-wb-orig-icon', className],
+      style: `width:${size}px;height:${size}px;display:inline-flex;align-items:center;justify-content:center;flex:none`,
+      'data-orig-icon': key,
+      'aria-hidden': 'true',
+    }, [
+      h('svg', {
+        width: size,
+        height: size,
+        viewBox: '0 0 16 16',
+        fill: 'currentColor',
+        'aria-hidden': 'true',
+        focusable: 'false',
+      }, parseOrigSvgPaths(ORIG_ICON_SVG[key])),
+    ])
+  }
+  return codicon(name) || wbIcon(typeof name === 'string' ? name : '')
 }
 
 export const WORKBENCH_ICON_NAMES = Object.keys(PATHS)
