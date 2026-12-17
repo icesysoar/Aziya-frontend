@@ -4,7 +4,7 @@
 >
 > 参照物：Houdini 21.0.440 的 `config/NodeShapes/rect.json`、`config/NodeShapeFlags/sop.json`、`config/NodeGraphCommon.inc`、`config/NodeGraphDark.inc`。
 >
-> 纪律：改值必须同时改 `src/node-plate-tokens.ts` 与 `src/alpha-node-layout-fix.css` 的同名 `--an-*` 变量；`node-plate-tokens.test.ts` 绿才算完。
+> 纪律：改值必须同时改 `src/node-plate-tokens.ts` 与 `src/node-alpha-node-layout-fix.css` 的同名 `--an-*` 变量；`node-plate-tokens.test.ts` 绿才算完（该文件确实存在，交叉断言 JS × CSS 默认档）。
 
 ---
 
@@ -146,7 +146,7 @@ Houdini 的形状是语义载体，不是装饰。Aziya 的 36 种形状数据�
 
 ## 7. 改值纪律
 
-1. **JS 与 CSS 同轮改**：`node-plate-tokens.ts` 与 `alpha-node-layout-fix.css` 的同名 `--an-*` 必须一起动。
-2. **测试锁住**：`node-plate-tokens.test.ts` 对 CSS 抽数与 JS 逐值交叉断言，缺一即红。
+1. **JS 与 CSS 同轮改**：`node-plate-tokens.ts` 与 `node-alpha-node-layout-fix.css` 的同名 `--an-*` 必须一起动。
+2. **测试锁**：见 `src/node-plate-tokens.test.ts`（代码即规则，本文件不复述断言内容）。
 3. **不硬编码**：组件/测试里不得再抄一份几何值；消费侧只从 `node-plate-tokens.ts` 或同值的 CSS 变量取。
 4. **Houdini 原文为准**：数值改动前回抄 Houdini 的 `NodeGraphCommon.inc` / `NodeShapes/*.json`，不凭截图估计。

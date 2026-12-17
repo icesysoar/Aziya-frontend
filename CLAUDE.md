@@ -58,7 +58,7 @@
 ## 3. 运行模式
 
 - `external`：扫描安装目录 `node-packages/`，`specVersion !== 2` 的旧包被忽略；v2 包 import `index.mjs` 并注册。
-- `bundled`：`src/node-packages/bundled-registry.ts` 编译期包表，dev 排障用，非默认交付形态。
+- `bundled`：编译期包表档，由 `src/sys-packages-mode.ts` 的 `resolvePackagesMode()` 决定（显式给 `bundled` 才走），dev 排障用，非默认交付形态；无独立 registry 源文件。
 - 切换入口：`AZIYA_PACKAGES_MODE`（`sys-preload.ts` 透传），启动自检日志搜 `[启动自检]` / `packagesMode=`。
 - 面板 ⟳ 钩子 `__aziyaRescanPackages` 走完整 rescan：卸载 → 扫盘 → 交表 → 装配。
 
