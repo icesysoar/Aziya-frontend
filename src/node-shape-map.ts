@@ -84,10 +84,63 @@ export const EXACT_SHAPE_BY_TYPE: Readonly<Record<string, string>> = {
   //    memory：5 入 3 出，把 round_result/reject_delta/exclude_delta/decision/digging_batch 汇聚进来 → cigar
   //    gate：1 入 3 出，一路闸门分出三路 → diamond
   //    scope：4 入 2 出，按范围挑数据 → diamond
-  //    加这三行 = 一处配置：端口位置/角度自动按形状锚点走（isExplicitShapeType 自动启用）
   'wq/memory': SHAPE_CIGAR,
   'wq/gate': SHAPE_DIAMOND,
   'wq/scope': SHAPE_DIAMOND,
+
+  // ── 覆盖面补全（2026-12-17）：LEGACY_TYPE_NAMES 迁移目标里真实存在、但原先只靠族前缀兜底的 18 型。
+  //    形状语义照 Houdini（loader→tabbed_left / output→clipped_left / switch→diamond / 普通→tilted）。
+  //    ⚠ 这些只是「形状已规划」；**不**自动启用端口锚点（见 NODE_ANCHOR_TYPES），零视觉变化。
+  'comfyui-nodes/basic-scheduler': SHAPE_TILTED,
+  'comfyui-nodes/comfy-math-expression': SHAPE_TILTED,
+  'comfyui-nodes/empty-latent-image': SHAPE_TILTED,
+  'comfyui-nodes/image-scale-to-total-pixels': SHAPE_TILTED,
+  'comfyui-nodes/ksampler-select': SHAPE_DIAMOND,
+  'comfyui-nodes/primitive-float': SHAPE_TILTED,
+  'comfyui-nodes/random-noise': SHAPE_TILTED,
+  'comfyui-nodes/resolution-selector': SHAPE_TILTED,
+  'comfyui-nodes/save-video': SHAPE_CLIPPED_LEFT,
+  'comfyui-nodes/unet-loader': SHAPE_TABBED_LEFT,
+  'comfyui-nodes/vae-decode': SHAPE_TILTED,
+  'comfyui-nodes/vae-decode-audio': SHAPE_TILTED,
+  'comfyui-nodes/vae-loader': SHAPE_TABBED_LEFT,
+  'prompt-enhancer/enhancer': SHAPE_TILTED,
+  'prompt-enhancer/qwen-infer': SHAPE_TILTED,
+  'prompt-enhancer/qwen-loader': SHAPE_TABBED_LEFT,
+  'prompt-enhancer/text': SHAPE_TILTED,
+  'prompt-enhancer/text-display': SHAPE_TILTED,
+
+  // ── WQ 其余 11 型（register.js 有真实定义）：按角色分形状，同样不自动启锚点。
+  'wq/alphas-db': SHAPE_TABBED_LEFT,   // 数据库/存储 → 装载族
+  'wq/data-source': SHAPE_TABBED_LEFT, // 数据源 → 装载族
+  'wq/digging': SHAPE_TILTED,          // 挖掘引擎 → 普通计算
+  'wq/harden': SHAPE_TILTED,           // 稳健审计 → 普通计算
+  'wq/hypothesis': SHAPE_TILTED,       // 假设生成 → 普通计算
+  'wq/launcher': SHAPE_CLIPPED_LEFT,   // 开局指挥/启动 → 输出族
+  'wq/pyramid': SHAPE_TILTED,          // 库内优选 → 普通计算
+  'wq/repair': SHAPE_TILTED,           // 归因修复 → 普通计算
+  'wq/strategy': SHAPE_TILTED,         // 表达式储存器 → 普通计算
+  'wq/submit': SHAPE_CLIPPED_LEFT,     // 提交舱 → 输出族
+  'wq/vault': SHAPE_TABBED_LEFT,       // 表达式储存器 → 装载族
+}
+
+/**
+ * 自动启用形状锚点的**白名单**（端口按 Houdini 弧线锚点摆 + 连线吃角度）。
+ *
+ * 与 EXACT_SHAPE_BY_TYPE 刻意分离：形状表是「这颗节点长什么样」（覆盖面要全），
+ * 锚点表是「端口要不要按形状重排 + 连线改角度」（视觉变化，只给真跑过的）。
+ * 只有 wq 三型做过弧线试跑（node-arc-anchors.test.ts 逐口角度锁），其余精确登记节点
+ * 仍走原等距端口 —— 扩面 30 型不改画布视觉。要新增进白名单必须先补逐口锚点验收。
+ */
+export const NODE_ANCHOR_TYPES: ReadonlySet<string> = new Set([
+  'wq/memory',
+  'wq/gate',
+  'wq/scope',
+])
+
+/** 该类型是否自动启用形状锚点（改端口位置/连线角度）。data.portAnchors===true 是显式 opt-in，走另一路。 */
+export function isAnchorEnabledType(type: unknown): boolean {
+  return typeof type === 'string' && NODE_ANCHOR_TYPES.has(type)
 }
 
 /**
