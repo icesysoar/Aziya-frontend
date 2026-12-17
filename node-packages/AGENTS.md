@@ -17,7 +17,7 @@
 > 「壳起不来」先看三条：① 用的是不是启动器；② 任务管理器里有没有残留 `Aziya.exe`（有就先杀）；③ `status` 返回什么 JSON。
 > **2026-12-14 新增兜底（已实测）**：本仓 exe 路径含非 ASCII 字符（如 `F:\临时\…`）时，explorer 代理拉起**无声失败**（无进程无端口，等满 60s 超时）——这是包作者「start 三分钟起不来」的根因。启动器现已自动处理：检测到非 ASCII 路径直接改拉**装机版**（`%LOCALAPPDATA%\Programs\Aziya\Aziya.exe`，纯英文路径，~10s 就绪，返回 JSON 带 `fallback:"installed-nonascii"`）；纯 ASCII 路径仍优先本仓形态，失败且环境干净时二次兜底。**冷启动实测：80s（旧逻辑白等）→ 10s（快判直达）**。
 
-壳自带 **36 条 `shell_*` 自动化命令**（建图 / 改参 / 连线断线与串联 / 端口查询 / 校验 / 运行 / 存盘 / 启停节点 / 摆应用布局与调面板宽高与标签条 / 重启壳 / 读点界面 / 点界面 / 截主窗 / 查单颗节点 / 只读 Git / 临时控件审核清单 / 壳自审 / 读事件日志），HTTP 与 MCP 双协议同源。
+壳自带 **39 条 `shell_*` 自动化命令**（建图 / 改参 / 连线断线与串联 / 端口查询 / 校验 / 运行 / 存盘 / 启停节点 / 摆应用布局与调面板宽高与标签条 / 重启壳 / 读点界面 / 点界面 / 截主窗 / 查单颗节点 / 只读 Git / 临时控件审核清单 / 壳自审 / 读事件日志 / 作者底座槽位表 / 能力缺口 / 积木目录），HTTP 与 MCP 双协议同源。
 其他 Agent **不需要人点界面**，三步把壳变成你的测试台架：
 
 重启节点壳：`POST /api/automation/invoke` 调 `shell_shell_restart`；或命令行执行 `aziya-agent-launch.cmd start`（已运行时 = 顶掉旧实例并重启，会等新实例 `automationReady` 才返回）。Agent 验证节点包时**禁止要求人工重启**。
@@ -74,6 +74,9 @@
 | `shell_logs_recent` | 只读：最近事件日志（`{limit?=50, level?}`）——节点运行错（type:节点）与包契约阻断/装载失败（type:包）**默认自动落这里，无开关**；Agent 查"我的包/节点为什么失败"第一站，不用开 DevTools |
 | `shell_ui_screenshot` | 只读：截主窗整屏（PNG dataURL，`{ok,w,h,dataUrl}`）——布局/视觉问题 Agent 自己看，不再找用户要截图 |
 | `shell_node_inspect` | 只读：单颗节点调试口（`{nodeId}`）→ `{exists,node{type,widgets,title},status,error,outputs}` —— 右侧属性面板那格报错的 Agent 同源版；配合 `shell_node_add` 返回的 nodeId 用 |
+| `shell_slot_slots` | 只读：官方菜单槽位表 + 各包已登记贡献 → `{official,contributions}`；验作者在固定槽位里的声明，不翻源码 |
+| `shell_capability_gaps` | 只读：全局能力缺口（带 pkg/状态/申请入口）+ 审核清单 → `{gaps,reviews}`；与契约闸共读同一判据 |
+| `shell_block_catalog` | 只读：官方积木目录契约（类型/字段/渲染/落栏）+ 已启用集合 → `{defs,enabled}`；第一批未定时 enabled 为空 |
 | `shell_ui_read` | 读壳窗口可见界面：全文 + 可点按钮清单；给 `selector` 则读指定元素（tag/文本/坐标） |
 | `shell_ui_click` | 点壳窗口里的可见元素：按 `selector` 或可见 `text` 定位，`index` 选第几个命中；text **精确命中优先**、无精确才子串（2026-12-09 修：避免「节点」误命中「…视图节点」标签） |
 

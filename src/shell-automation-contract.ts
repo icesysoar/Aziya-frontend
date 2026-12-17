@@ -333,6 +333,21 @@ export const SHELL_AUTOMATION_TOOLS = [
     description: 'Inspect one node for debugging: existence, widget values, run status, last error text, last outputs — the same error the property panel shows, readable by agents; args: nodeId (required).',
     inputSchema: { type: 'object', properties: { nodeId: { type: 'string' } }, required: ['nodeId'], additionalProperties: false },
   },
+  {
+    name: 'shell_slot_slots',
+    description: 'Author-base query: list official menu slots (mode/context/slot) and all registered package menu contributions; read-only snapshot for verifying slot declarations without reading source.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'shell_capability_gaps',
+    description: 'Author-base query: list open capability gaps (kind/key/status/reason/apply entry) and the review list (pending/adopted/declined); read-only, one judgment source with the contract gate.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'shell_block_catalog',
+    description: 'Author-base query: list official app-block catalog definitions (kind/fields/render contract/zone) and the enabled set; read-only. Empty enabled set means first batch is not chosen yet.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
 ] as const
 
 export type ShellAutomationCommand = (typeof SHELL_AUTOMATION_TOOLS)[number]['name']

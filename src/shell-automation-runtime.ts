@@ -6,6 +6,10 @@ import { checkWorkflowEdges, type PortTable } from './node-graph-contract.ts'
 // 只读查询命令的真相源：能力注册表 + 包档位（shell_node_def / shell_pkg_info）
 import { getNodeCapability, listNodeCapabilities, boardCapabilitiesReady } from './node-capability.ts'
 import { listTempWidgets } from './node-widget-temp.ts'
+// 作者底座只读查询（第 4 步）：槽位/能力缺口/积木目录，与闸共读同一批真源
+import { officialSlots, listMenuContributions } from './node-mode-slots.ts'
+import { allCapabilityGaps, listCapabilityReviews } from './node-capability-requests.ts'
+import { listBlockDefs, listOfficialBlocks } from './node-block-catalog.ts'
 import { nodePackagesMode } from './node-package-host.ts'
 import { executionLogs, nodeStatus, nodeErrorText, outputsOf } from './core-execution-status.ts'
 
@@ -319,6 +323,18 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
   if (command === 'shell_widget_temp_list') {
     const list = listTempWidgets()
     return { count: list.length, results: list.map((w) => ({ word: w.word, pkg: w.pkg, title: w.title || null, registeredAt: w.at || null })) }
+  }
+
+  if (command === 'shell_slot_slots') {
+    return { official: officialSlots(), contributions: listMenuContributions().map((c) => ({ ...c })) }
+  }
+
+  if (command === 'shell_capability_gaps') {
+    return { gaps: allCapabilityGaps(), reviews: listCapabilityReviews() }
+  }
+
+  if (command === 'shell_block_catalog') {
+    return { defs: listBlockDefs().map((d) => ({ ...d })), enabled: listOfficialBlocks() }
   }
 
   if (command === 'shell_review_run') {
