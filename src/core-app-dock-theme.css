@@ -158,6 +158,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 原版 Trae 面板（源代码管理/编辑器/对话…）标题由面板头唯一给出：页签只留图标，
+   免得同一列多一行 36px 双标题；切换仍靠这枚图标，面板增减/拖拽能力不变。 */
+.app-dock .dv-tab:has(.dock-node-tab--no-title) {
+  padding-left: 3px;
+  padding-right: 3px;
+}
+.app-dock .dv-tab:has(.dock-node-tab--no-title) .dock-node-tab__label { display: none; }
+.app-dock .dv-tab:has(.dock-node-tab--no-title) .dock-node-tab__close { display: none; }
+
 /* 激活页签 = 图标 + 文字（淡入等折叠走完，与顶栏同款延迟，防被还在插值的胶囊切断一截） */
 .app-dock .dv-tab.dv-active-tab .dock-node-tab__label {
   grid-template-columns: 1fr;
@@ -167,6 +176,47 @@
               opacity 0.12s ease 0.3s,
               margin-left 0.28s cubic-bezier(0.4, 0, 0.6, 1);
 }
+/* ─── 摆放方向：横排保留文字，竖排旋转 90°（用户 2026-12-17 定调） ───
+ * 上/下：每枚页签都带文字；左/右：文字写作 vertical-rl（顺时针 90°），圆片保持正圆。
+ * 「显示文字」关掉时按面板打 text-off，整族收起，不影响其它面板。 */
+.app-dock .dv-tabs-and-actions-container:not(.dv-groupview-header-vertical) .dock-node-tab__label {
+  grid-template-columns: 1fr;
+  opacity: 1;
+  margin-left: var(--an-space-2, .5rem);
+}
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dv-tab,
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dv-tab.dv-active-tab,
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dv-tab:not(.dv-active-tab) {
+  /* 轨道宽 36 - 上下各 3 的 margin = 30，与 --dock-tab-h 同一枚数； padding 四边 4 让 22 的圆片同心居中 */
+  width: var(--dock-tab-h);
+  height: auto;
+  min-height: var(--dock-tab-h);
+  margin: 3px;
+  padding: calc((var(--dock-tab-h) - var(--an-node-chip-size)) / 2);
+  justify-content: center;
+}
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dv-tab .dv-default-tab {
+  height: auto;
+  width: 100%;
+  flex-direction: column;
+}
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dock-node-tab {
+  flex-direction: column;
+  height: auto;
+  align-items: center;
+}
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dock-node-tab__label {
+  grid-template-columns: 1fr;
+  opacity: 1;
+  margin-left: 0;
+  margin-top: var(--an-space-1, .25rem);
+  writing-mode: vertical-rl;
+}
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dock-node-tab__text {
+  writing-mode: vertical-rl;
+}
+.app-dock .dock-node-tab--text-off .dock-node-tab__label { display: none; }
+
 /* 自定义页签吃掉了 dockview DefaultTab 自带的关闭钮 —— 这里补回同一枚。
    类名沿用 .dv-default-tab-action（显形时机/悬停反馈由既有规则管），这里只补按钮基底。 */
 .dock-node-tab__close {
