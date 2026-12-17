@@ -8,6 +8,7 @@ import { COMFY_PORT_FAMILIES } from './node-port-family-comfy.ts'
 import { uiTypeOf } from './ui-types.ts'
 import { catalogGlyph } from './node-icon-catalog.ts'
 import { checkDeclaredContributions, contributionErrors, type DeclaredContributions } from './sys-check-contributions.ts'
+import { invokeExportErrors } from './shell-package-invoke-contract.ts'
 
 /* `npm run check:package -- <包目录>` —— 交付前自检；静态项（R1/R2/R4/R5、目录形状、体积）全部交给 `shell-package-contract.ts`：那份实现同时是运行时闸，文档说的和装机器上跑的必然是同一套口径；这里只补**必须真跑一次模块**才判得出的项：求值期副作用、register 里声明了什么、；端口类型是否注册、defaults 键是否越界、执行器键是否越界 */
 
@@ -88,6 +89,8 @@ async function main(): Promise<number> {
   const entry = path.join(dir, manifest.entry || 'index.mjs')
 
   let frontend: { register?: unknown }
+  let declaredSlotCount = 0
+  let serverInvokeType = 'undefined'
   const frontendEffects = await probeSideEffects(async () => {
     frontend = await import(pathToFileURL(entry).href + `?t=${Date.now()}`) as { register?: unknown }
   })
@@ -134,6 +137,7 @@ async function main(): Promise<number> {
     // 声明层闸（09 票第 1 步）：与运行时共读同一判据。越界槽位/能力格式错判红，
     // 官方未提供的能力（缺口）也判红并写明申请入口与状态 —— 缺能力不静默放过（09 票缺口反馈闭环）。
     for (const msg of contributionErrors(checkDeclaredContributions(manifest.id, declared))) errors.push(msg)
+    declaredSlotCount = declaredSlots.length
     const legal = legalPortTypes()
     for (const def of definitions) {
       const label = String(def.type || '(未命名节点)')
@@ -230,11 +234,12 @@ async function main(): Promise<number> {
     const serverRaw = fs.readFileSync(path.join(dir, manifest.server!), 'utf8')
     const allowUnrefTimer = /check:package-ok:unref-timer/.test(serverRaw)
     const allow = allowUnrefTimer ? new Set(['setInterval', 'Timeout(handle+1)']) : new Set<string>()
-    let backend: { executors?: Record<string, unknown> }
+    let backend: { executors?: Record<string, unknown>; invoke?: unknown } | undefined
     const backendEffects = await probeSideEffects(async () => {
-      backend = await import(pathToFileURL(path.join(dir, manifest.server!)).href + `?t=${Date.now()}`) as { executors?: Record<string, unknown> }
+      backend = await import(pathToFileURL(path.join(dir, manifest.server!)).href + `?t=${Date.now()}`) as { executors?: Record<string, unknown>; invoke?: unknown }
     }, allow).then((effects) => allowUnrefTimer ? effects.filter((e) => !e.includes('Timeout(handle+1)')) : effects)
     if (backendEffects.length) errors.push(`server.mjs 模块求值期副作用：${backendEffects.join(',')}`)
+    serverInvokeType = typeof backend?.invoke
     // 契约 §9 B4：server.mjs 用了 fetchJson，就必须登记 network.fetch；没登记，运行时 fetchJson 直接抛错，节点“连不上”
     const serverSource = stripComments(fs.readFileSync(path.join(dir, manifest.server!), 'utf8'))
     if (/\bfetchJson\s*\(/.test(serverSource)) {
@@ -252,6 +257,8 @@ async function main(): Promise<number> {
       }
     }
   }
+  // 菜单动作的执行口契约：声明了动作就必须有 server.mjs + 函数 invoke，否则真点击必 404
+  for (const msg of invokeExportErrors({ slotCount: declaredSlotCount, hasServer: !!manifest.server, invokeType: serverInvokeType })) errors.push(msg)
   if (errors.length) {
     for (const error of errors) console.error(`PACKAGE=RED ${error}`)
     return 1

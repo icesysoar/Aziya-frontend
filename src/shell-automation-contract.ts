@@ -37,7 +37,7 @@ export const SHELL_AUTOMATION_TOOLS = [
   },
   {
     name: 'shell_node_add',
-    description: 'Add a node to the current canvas using the same node factory as the UI.',
+    description: 'Add a node to the current canvas using the same node factory as the UI. This only changes in-memory state: call shell_save to persist, otherwise the node is lost on reload.',
     inputSchema: {
       type: 'object',
       properties: {

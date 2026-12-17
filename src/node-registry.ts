@@ -738,11 +738,8 @@ export function foldShownByGroupPorts(shownIn: any[], gpDecl: any): any[] {
 export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor, allInputs, allOutputs, opts) {
   // 同 renderAppFormShell —— shapeOf 缺席就退回改动前的圆点形状
   const { nodeRef = { value: null }, sizeStyle = { value: {} }, locked = false, onExpand = () => {}, displayTitle = nodeName, shapeOf = null, onFlagClick = null } = opts || {};
-  // 端口锚点启用判据（一处配置 = 形状表精确登记一行）：
-  //   · data.portAnchors === true（显式强制）或
-  //   · type 在 EXACT_SHAPE_BY_TYPE 精确登记（壳已为这颗真实节点规划形状语义）
-  //   ⇒ 按形状锚点定位端口（带角度、数量逐形状配）；形状 = data.shape 覆写优先，否则按类型查表。
-  //   仅靠族前缀兜底的未规划节点 → anchor 恒 null → 走原 portLeft() 等距，零视觉变化。
+  // 端口锚点启用判据：data.portAnchors 显式强制，或类型进 NODE_ANCHOR_TYPES 白名单。
+  // 形状精确登记不自动开锚点；形状 = data.shape 覆写优先，否则按 type id 查表。
   const _data = (props && props.data) || {};
   const _shapeName = shapeForNodeType(nodeName, _data.shape);
   const _portAnchorsOn = _data.portAnchors === true || isAnchorEnabledType(nodeName);

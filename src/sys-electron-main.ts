@@ -31,6 +31,8 @@ import { DEV_WEB_ORIGIN, devUrl } from './dev-url.ts'
 import type { BackendConfig } from './sys-launcher-core.ts'
 import { defaultWritableRoots } from './core-workspace-roots.ts'
 import { settingsFile, homeWorkspace } from './core-user-layout.ts'
+// userData 隔离判据（唯一出处）：显式绝对路径才允许隔离，其余一律回退默认，绝不共用用户实例 profile 顶掉 8201
+import { USER_DATA_OVERRIDE_ENV, resolveUserDataDir } from './core-userdata-isolation.ts'
 import { resolvePackagesMode } from './sys-packages-mode.ts'
 import { packageContentType, resolvePackageRequest } from './sys-package-protocol.ts'
 import { selfCheckOutPath } from './core-self-check.ts'
@@ -49,7 +51,14 @@ if (SELF_CHECK !== null) {
 }
 
 // Aziya 与旧 OpenAziya 共用 Electron 用户目录会把 localStorage、缓存和窗口状态串在一起；壳的用户目录独立于业务工作区；业务数据仍由下面的 writableRoots 单独管理
-app.setPath('userData', path.join(app.getPath('appData'), 'AziyaShell'))
+// 隔离副本只在显式给了 AZIYA_USER_DATA_DIR（绝对路径）时才换目录；没给就还是 AziyaShell，现网行为不变。
+// 2026-12-17 血泪：此前这里无条件写死 appData/AziyaShell，连 --user-data-dir 都被覆盖，副本与用户实例共用
+// profile → Electron 单例锁把 8201 顶掉。判据收敛在 core-userdata-isolation，主进程只读它给的最终目录。
+const userDataResolution = resolveUserDataDir(process.env as Record<string, string | undefined>, app.getPath('appData'))
+app.setPath('userData', userDataResolution.dir)
+if (userDataResolution.isolated) {
+  console.log(`[shell] userData 隔离：${userDataResolution.dir}（${USER_DATA_OVERRIDE_ENV}；与用户实例 profile 分开）`)
+}
 
 /* 开发态判据：OPENAZIYA_DEV=1（本仓既有的名字）或 AZIYA_DEV=1（开发态编排脚本递进来的名字）；两个名字都认是有原因的：除了 `src/scripts/windows-launcher.bat`，还有别的入口会直接拉；electron（不经 launch.cjs），那里只设了旧名 —— 只认新名会让那条路悄悄走进生产分支 */
 const IS_DEV = process.env.AZIYA_DEV === '1' || process.env.OPENAZIYA_DEV === '1'

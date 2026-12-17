@@ -60,6 +60,7 @@ import { collectBoardMessages, resolveSendTarget } from './core-page-renderer.ts
 import { exportWorkflow, downloadJson, importWorkflowFromFile } from './wf-workflow-io.ts'
 import { currentPageKey } from './wf-workflow-storage.ts'
 import { logger } from './core-logger.ts'
+import { createUnsavedGuard } from './core-unsaved-guard.ts'
 // 会话绑定助手 → 人格段注入 LLM system_prompt（+ 禁用工具清单）
 import { fetchAgentPersona, type AgentPersona } from '../node-packages/agent/core/agent-persona.ts'
 // 发送前钩子由 agent 包提供；壳只注入连接/日志/会话数据，不持有压缩实现。
@@ -2179,9 +2180,13 @@ onUnmounted(() => {
   takeoverSocket = null
 })
 if (typeof window !== 'undefined') {
-  window.addEventListener('beforeunload', () => {
+  // 未保存离开提醒（用户 2026-12-18 定「修掉空画布」：保存仍纯手动，只在丢数据前喊一声）。
+  // 脏判据复用工作流树那一份 isDirtyWorkflow，不另造第二份；每次离开现读，不在注册时快照。
+  const unsavedGuard = createUnsavedGuard(() => isDirtyWorkflow(activeWfType.value))
+  window.addEventListener('beforeunload', (ev) => {
     window.clearInterval(takeoverPollTimer ?? undefined)
     window.clearInterval(orchestrationSweepTimer ?? undefined)
+    unsavedGuard(ev)
   }, { once: true })
 }
 

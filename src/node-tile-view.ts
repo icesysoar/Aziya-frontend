@@ -88,8 +88,8 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   // 族按节点类型取（显示令牌与此后点击派发同读一张表）；几何仍由形状注册表给，换肤不动结构
   const family = flagFamilyForType(nodeName);
   const slotTokens = plateSlotTokensForFamily(flags, family);
-  // 牌几何从形状注册表取（本笔 shapeForNodeType 缺省 rect）。四块旗标 poly + 四条斜切线 edge；都是该形状自己的（rect 与旧 NODE_FLAG_POLYGONS/EDGES 逐位一致；换形状时这里自动跟上）；每节点形状覆写（data.shape='tilted' 等）优先，否则按类型查表（缺省 rect）
-  const plateGeo = plateGeometry(shapeForNodeType(typeName, (props.data as { shape?: unknown } | undefined)?.shape));
+  // 牌几何从形状注册表取：data.shape 覆写优先，否则按 type id 查表；display_name 只给人看，不参与形状判据。
+  const plateGeo = plateGeometry(shapeForNodeType(nodeName, (props.data as { shape?: unknown } | undefined)?.shape));
   const overflow = flagSlotOverflow(family, plateGeo.polygons.length);
   if (overflow.length) console.warn(`[节点旗标] ${overflow.join('；')}；请回抄对应 NodeShapeFlags 或扩瓦片几何。`);
   const plate = h('svg', {

@@ -32,8 +32,8 @@ export interface PlateGeometry {
 }
 
 /**
- * 节点形状解析：**每节点覆写优先**（data.shape 写合法形状名就用它），否则按类型查表，
- * 都没有回落 rect（Houdini 内建默认形状）。
+ * 节点形状解析：**每节点覆写优先**（data.shape 写合法形状名就用它），否则按 type id 查表；
+ * 表里没命中时由 node-shape-map 回落 tilted，只有形状名不在注册表里才回 rect 防止画布炸。
  *
  * 为什么留 data.shape 这条覆写：本仓节点类型 id（ASCII 自动化 id）与 Houdini 族名
  * （'Sop/attribfade'）不同源，default.nodeshapes 的 221 条映射对本仓当前节点零消费者

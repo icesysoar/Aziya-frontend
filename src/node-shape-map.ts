@@ -168,12 +168,7 @@ export const FALLBACK_SHAPE = SHAPE_TILTED
  * @param type 节点类型 id（如 `comfyui-nodes/load-image`）
  * @returns 形状名
  */
-/**
- * 该类型是否**精确登记**了形状（在 EXACT_SHAPE_BY_TYPE 里有条目）。
- * 用途：精确登记形状 = 壳已为这颗真实节点规划过语义 ⇒ 端口锚点随形状自动启用
- * （形状表加一行 = 一处配置，端口带角度/数量逐形状配自动跟上）；
- * 仅靠族前缀兜底的节点未规划端口语义 ⇒ 继续走旧 portLeft() 等距，零视觉变化。
- */
+/** 该类型是否精确登记了形状；端口锚点另有白名单 NODE_ANCHOR_TYPES，形状扩面不自动改端口视觉。 */
 export function isExplicitShapeType(type: unknown): boolean {
   return typeof type === 'string' && Object.prototype.hasOwnProperty.call(EXACT_SHAPE_BY_TYPE, type)
 }

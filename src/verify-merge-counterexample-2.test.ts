@@ -9,10 +9,11 @@
  *   - auto.regex_match: ~/.aziya/workflows/automation.json
  *
  * 真 cook 路径说明（如实，不编）：画布执行器 dry_run=false 会 POST /api/automation/execute，
- * 而本仓与装机后端只挂了 /api/automation/invoke（agent 工具面），execute 路由未挂 ⇒ 语义级真 cook
- * 在本仓走不通（与上一对 gate 作废同源）。本反例跑的是执行器**默认 dry_run 分支**——
- * 它是执行器真实、可复现、零外部依赖的那条路径（不 fetch）。证伪对象是**输出端口契约形状**
- * （几个口、什么口），这是代码级硬事实，不靠标题/类型名。
+ * 此前本仓与装机后端只挂 /api/automation/invoke ⇒ 语义级真 cook 走不通（与上一对 gate 作废同源）。
+ * 2026-12-18 已补 src/automation-execute-core.ts（纯计算白名单内核）+ 路由，
+ * 真 execute 路径的三例契约比对见 src/automation-execute-core.test.ts（危险动作拒绝无沙箱执行）。
+ * 本文件保留执行器**默认 dry_run 分支**的历史证伪——它是执行器真实、可复现、零外部依赖的那条路径
+ * （不 fetch）。证伪对象是**输出端口契约形状**（几个口、什么口），代码级硬事实，不靠标题/类型名。
  */
 import { describe, it, expect } from 'vitest'
 import { makeAutomationExecutor } from '../node-packages/automation/core/automation-executors.ts'
@@ -26,8 +27,9 @@ const actionOf = (id: string) => {
 const parseCook = makeAutomationExecutor(actionOf('auto.json_parse'))
 const regexCook = makeAutomationExecutor(actionOf('auto.regex_match'))
 
-// 用户真实图里的业务参数原样；只把执行模式显式设为执行器默认 dry_run=true
-// （原图存的是 'false'，但本仓后端没有 execute 路由，置 false 必然 POST 失败——见头注）。
+// 用户真实图里的业务参数原样；执行模式显式设为执行器默认 dry_run=true。
+// 原图存的是 'false'：彼时无 execute 路由，置 false 必然 POST 失败；现路由已补，
+// 但本文件仍固定演练分支以保持历史证伪可复现，真执行路径由 automation-execute-core.test.ts 覆盖。
 const PARSE_REAL = { text: '', pick: 'pass', dry_run: 'true' }
 const REGEX_REAL = { text: '{"name":"aziya"}', pattern: '"name":\\s*"([^"]+)"', flags: 'g', dry_run: 'true' }
 

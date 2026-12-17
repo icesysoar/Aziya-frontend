@@ -203,19 +203,23 @@ const ORIG_ALIASES: Readonly<Record<string, string>> = {
 
 function origKey(name: string): string {
   if (!name) return ''
+  // 顺序：原版直出键 → kebab→camel（chevron-down → chevronDown、open-preview → openPreview）→ 显式别名 → camel→kebab 别名。
+  // 已收录进 ORIG_ICON_SVG 的键永远直接命中，别名只兜底原版表里没有的名字（不再让 code/markdown 等落到手画 PATHS）。
   if (Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, name)) return name
+  const camel = name.replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase())
+  if (camel !== name && Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, camel)) return camel
   if (Object.prototype.hasOwnProperty.call(ORIG_ALIASES, name)) {
     const alias = ORIG_ALIASES[name]
     if (Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, alias)) return alias
   }
-  // kebab-case → camelCase：chevron-down → chevronDown、new-file → newFile、comment-add → commentAdd
-  const camel = name.replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase())
-  if (camel !== name && Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, camel)) return camel
-  // camelCase → kebab-case 再查别名：thumbsUp → thumbs-up → thumbsup
+  // camelCase → kebab-case 再查原版直出/别名：thumbsUp → thumbs-up → thumbsup
   const kebab = name.replace(/([A-Z])/g, '-$1').toLowerCase()
-  if (Object.prototype.hasOwnProperty.call(ORIG_ALIASES, kebab)) {
-    const alias = ORIG_ALIASES[kebab]
-    if (Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, alias)) return alias
+  if (kebab !== name) {
+    if (Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, kebab)) return kebab
+    if (Object.prototype.hasOwnProperty.call(ORIG_ALIASES, kebab)) {
+      const alias = ORIG_ALIASES[kebab]
+      if (Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, alias)) return alias
+    }
   }
   return ''
 }

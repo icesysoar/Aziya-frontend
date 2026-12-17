@@ -9,9 +9,12 @@ import {
 } from './node-capability-requests.ts'
 
 const GAP_PKG = 'gaps-fixture'
+// 转正门槛：adopted 需 ≥2 个不同包声明。第二包只为满足新门槛，断言语义不变。
+const GAP_PKG_2 = 'gaps-fixture-second'
 
 afterEach(() => {
   unregisterCapabilitiesByPkg(GAP_PKG)
+  unregisterCapabilitiesByPkg(GAP_PKG_2)
   clearCapabilityReview('block', 'chart')
   clearCapabilityReview('block', 'status-probe')
 })
@@ -64,6 +67,8 @@ describe('缺口判定与状态流转', () => {
     expect(assessCapability(req).available).toBe(false)
     clearCapabilityReview('block', 'status-probe')
     expect(assessCapability(req).status).toBe('pending')
+    registerCapabilityRequests(GAP_PKG, [req])
+    registerCapabilityRequests(GAP_PKG_2, [req])
     setCapabilityReview(GAP_PKG, req, 'adopted', '收编进目录')
     expect(assessCapability(req).available).toBe(true)
     expect(isOfficialCapability('block', 'status-probe')).toBe(true)
@@ -93,6 +98,7 @@ describe('装载闸判据与删包即净', () => {
     expect(check[0]).toContain('block:my-chart [pending]')
     expect(check[0]).toContain(CAPABILITY_APPLY_ENTRY)
 
+    registerCapabilityRequests(GAP_PKG_2, [{ kind: 'block', key: 'my-chart' }])
     setCapabilityReview(GAP_PKG, { kind: 'block', key: 'my-chart' }, 'adopted')
     expect(checkCapabilityRequests(GAP_PKG)).toEqual([])
     dispose()

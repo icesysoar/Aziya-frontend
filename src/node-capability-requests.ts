@@ -19,7 +19,10 @@ export interface CapabilityAssessment extends CapabilityRequest {
 
 export const CAPABILITY_KINDS: readonly CapabilityKind[] = ['block', 'slot', 'permission']
 export const CAPABILITY_STATUSES: readonly CapabilityStatus[] = ['pending', 'adopted', 'declined']
-export const CAPABILITY_APPLY_ENTRY = '在 .scratch/node-state/issues/ 新开能力申请票（写明 kind / key / 用途），由壳方审核收编；收编前不要自绘绕过'
+export const CAPABILITY_APPLY_ENTRY = '在 .scratch/node-state/issues/ 新开能力申请票（写明 kind / key / 用途），由壳方审核收编；收编前不要自绘绕过；同一能力需 ≥2 个不同包声明才准转正'
+
+/** 转正门槛（用户 2026-12-18 拍板「双包复用才审」）：同一 (kind,key) 至少这几个不同包声明才准进官方目录 */
+export const ADOPTION_MIN_PKGS = 2
 
 export function capabilityKey(req: CapabilityRequest): string {
   return `${req.kind}:${String(req.key || '').trim()}`
@@ -86,9 +89,40 @@ export function assessCapability(req: CapabilityRequest): CapabilityAssessment {
   }
 }
 
+/** 声明某能力的不同包集合（按包 id 去重；同包重复声明不算两包） */
+export function declaringPkgsOf(kind: CapabilityKind, key: string): string[] {
+  const id = capabilityKey({ kind, key })
+  const pkgs = new Set<string>()
+  for (const entry of declared.values()) {
+    if (entry.requests.some((r) => capabilityKey(r) === id)) pkgs.add(entry.pkg)
+  }
+  return [...pkgs].sort()
+}
+
+/** 门槛核验：原生已在官方目录的能力免检；临时件必须 ≥ADOPTION_MIN_PKGS 个不同包声明 */
+export function adoptionGate(req: CapabilityRequest): { allowed: boolean; pkgs: string[]; reason: string } {
+  const errs = validateCapabilityRequest(req)
+  if (errs.length) throw new Error(errs.join('；'))
+  const alreadyOfficial = isOfficialCapability(req.kind, req.key) || (req.kind === 'block' && isOfficialBlock(req.key))
+  if (alreadyOfficial) return { allowed: true, pkgs: [], reason: '原生官方能力，免门槛' }
+  const pkgs = declaringPkgsOf(req.kind, req.key)
+  const allowed = pkgs.length >= ADOPTION_MIN_PKGS
+  return {
+    allowed,
+    pkgs,
+    reason: allowed
+      ? `双包复用达标：${pkgs.join(' / ')}`
+      : `转正门槛未达：需 ≥${ADOPTION_MIN_PKGS} 个不同包声明，当前 ${pkgs.length} 个${pkgs.length ? `（${pkgs.join(' / ')}）` : ''}`,
+  }
+}
+
 export function setCapabilityReview(pkg: string, req: CapabilityRequest, status: CapabilityStatus, note?: string): void {
   if (!CAPABILITY_STATUSES.includes(status)) throw new Error('状态必须是 pending/adopted/declined')
   const id = capabilityKey(req)
+  if (status === 'adopted') {
+    const gate = adoptionGate(req)
+    if (!gate.allowed) throw new Error(gate.reason)
+  }
   reviews.set(id, { pkg: String(pkg || '').trim(), status, note: note ? String(note) : null, at: Date.now() })
   if (status === 'adopted') registerOfficialCapability(req.kind, req.key, note)
 }
@@ -123,6 +157,15 @@ export function capabilityGaps(pkg: string): CapabilityAssessment[] {
   return entry.requests.map(assessCapability)
     .filter((a) => !a.available)
     .sort((a, b) => capabilityKey(a).localeCompare(capabilityKey(b)))
+}
+/**
+ * 只读：某包声明过的积木 key（去空白，可能已 available，不是缺口视图）。
+ * 落栏判据用它查目录 zone；这里只如实给声明，不按 key 判可用、不猜落栏。
+ */
+export function declaredBlockKindsOfPkg(pkg: string): string[] {
+  const entry = declared.get(String(pkg || '').trim())
+  if (!entry) return []
+  return entry.requests.filter((r) => r.kind === 'block').map((r) => String(r.key).trim()).filter(Boolean)
 }
 /** 全局缺口视图（只读）：聚合所有已声明包的缺口，带 pkg 字段，供自动化清单查询。 */
 export function allCapabilityGaps(): Array<CapabilityAssessment & { pkg: string }> {

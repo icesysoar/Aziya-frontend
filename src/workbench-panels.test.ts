@@ -611,7 +611,12 @@ describe('接线、图标与 1:1 样式边界', () => {
       read('src/core-01-design-tokens.css'),
       read('src/ui-typography.css'),
     ].join('\n')
-    for (const token of used) expect(defs, `未定义的 token：${token}`).toContain(`${token}:`)
+    // 本地定位变量（如预览卡 --turn-preview-center）由渲染层 setProperty 写入，同样算「壳里有定义」
+    const runtimeVars = [...new Set(Array.from(read('src/workbench-panels.ts').matchAll(/setProperty\??\.?\(\s*['"](--[a-z0-9-]+)['"]/g), (m) => m[1]))]
+    for (const token of used) {
+      expect(defs.includes(`${token}:`) || runtimeVars.includes(token), `未定义的 token：${token}`).toBe(true)
+    }
+    expect(runtimeVars, '--turn-preview-center 由渲染层写入').toContain('--turn-preview-center')
   })
 
   it('样式覆盖所有交互与状态：hover / focus-visible / disabled / 三态 / active / dirty', () => {
@@ -780,7 +785,7 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
     expect(plusBtn, 'tools 行必须有 ＋更多 按钮').toBeTruthy()
     ;(plusBtn.props as any).onClick()
     expect(calls).toEqual(['more'])
-    expect(findAll(noMenu, (v) => (v.props as any)?.['data-composer-menu'] === '').length).toBe(0)
+    expect(findAll(noMenu, (v) => (v.props as any)?.['data-composer-menu'] !== undefined).length).toBe(0)
 
     const withMenu = shellWorkbenchPanels.agentChat({ composer: {
       ...base,
@@ -790,8 +795,10 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
       ],
       onMenuSelect: (id: string) => calls.push(`menu:${id}`),
     } } as any) as unknown as VNode
-    const pop = findAll(withMenu, (v) => (v.props as any)?.['data-composer-menu'] === '')[0]
-    expect(pop, '有 menu 时画浮层').toBeTruthy()
+    const pop = findAll(withMenu, (v) => (v.props as any)?.['data-composer-menu'] === 'plus')[0]
+    expect(pop, '有 menu 时画 plus 浮层').toBeTruthy()
+    const trigger = findAll(withMenu, (v) => (v.props as any)?.['data-composer-menu-trigger'] === 'plus')[0]
+    expect(trigger, '触发器带 data-composer-menu-trigger=plus').toBeTruthy()
     const cmd = findAll(withMenu, (v) => (v.props as any)?.['data-action'] === 'cmd')[0]
     expect(cmd, '浮层菜单项用 data-action 可定位').toBeTruthy()
     ;(cmd.props as any).onClick()
@@ -830,9 +837,11 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
         onMenuSelect: (id: string) => calls.push(`model:${id}`) },
       send: {},
     } } as any) as unknown as VNode
-    for (const key of ['autoApprove', 'agent', 'model']) {
-      expect(findAll(vnode, (v) => (v.props as any)?.[`data-composer-menu-${key}`] === '').length,
+    for (const key of ['approve', 'agent', 'model']) {
+      expect(findAll(vnode, (v) => (v.props as any)?.['data-composer-menu'] === key).length,
         `${key} 有 menu 时应画浮层`).toBe(1)
+      expect(findAll(vnode, (v) => (v.props as any)?.['data-composer-menu-trigger'] === key).length,
+        `${key} 触发器`).toBe(1)
     }
     ;(findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'yolo')[0].props as any).onClick()
     ;(findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'reviewer')[0].props as any).onClick()
@@ -849,6 +858,7 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
     for (const marker of ['data-composer-approve', 'data-composer-agent', 'data-composer-model']) {
       const btn = findAll(plain, (v) => (v.props as any)?.[marker] === '')[0]
       expect(btn, `${marker} 无 menu 时是普通按钮`).toBeTruthy()
+      expect((btn.props as any)?.['data-composer-menu-trigger'], '无 menu 不挂浮层控制器').toBeUndefined()
       ;(btn.props as any).onClick()
     }
     expect(calls.slice(-3)).toEqual(['toggle', 'agent-select', 'model-select'])
@@ -1045,8 +1055,8 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     expect(send).toMatch(/width:\s*28px/)
     expect(send).toMatch(/height:\s*28px/)
     expect(send).toMatch(/border-radius:\s*6px/)
-    expect(text).toMatch(/\.an-wb-chat__tool--menu\s+\.an-wb__more-menu\s*\{[^}]*bottom:\s*calc\(100%\s*\+\s*6px\)[^}]*top:\s*auto[^}]*\}/)
-    expect(text).toMatch(/\.an-wb-chat__tool--menu\s+\.an-wb__more-menu[^{]*\{[^}]*width:\s*240px/)
+    expect(text).toMatch(/\.an-wb-composer-menu\s*\{[^}]*position:\s*fixed[^}]*z-index:\s*10000[^}]*\}/)
+    expect(text).toMatch(/\.an-wb-composer-menu\[data-composer-menu="plus"\]\s*\{[^}]*width:\s*208px/)
   })
 
   it('B4 assistant 头隐藏，运行中在消息末尾出三点；用户 actions 默认 hover 显示', () => {
@@ -1142,25 +1152,25 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     expect(text).not.toMatch(/\.an-wb-chat__followup\s*\{[^}]*color:\s*var\(--an-wb-accent\)/)
   })
 
-  // ── 修复轮：浮层裁切 + 图标原版化（contract-11 保持） ──────────────────
-  it('C1 composer 菜单浮层：details 设 static，定位包含块上移到 composer，向上展开并落在面板内', () => {
+  // ── 修复轮：浮层互斥 + fixed 定位（contract-11 保持） ──────────────────
+  it('C1 composer 浮窗：单一控制器 fixed 定位（不裁切），宽度 208/240/260 + 子面板 300/cqw', () => {
     const text = css().replace(/\s+/g, ' ')
-    // details 触发器脱离 position:relative，浮层不再相对 24px 按钮定位
-    expect(text, 'details 必须设 static 才能把定位包含块交给 composer').toMatch(
-      /\.an-wb-chat__tool--menu\.an-wb__more\s*\{[^}]*position:\s*static[^}]*\}/)
-    const menu = text.match(/\.an-wb-chat__tool--menu \.an-wb__more-menu\s*\{[^}]*\}/)?.[0] || ''
-    expect(menu, '浮层向上展开').toMatch(/top:\s*auto/)
-    expect(menu, '浮层底边贴近触发器上方 6px').toMatch(/bottom:\s*calc\(100%\s*\+\s*6px\)/)
-    expect(menu, '左对齐触发器').toMatch(/left:\s*0/)
-    expect(menu, '取消默认 right:0').toMatch(/right:\s*auto/)
-    expect(menu).toMatch(/width:\s*240px/)
-    expect(menu, '横向不溢出面板').toMatch(/max-width:\s*calc\(100%\s*-\s*12px\)/)
-    expect(menu, '长列表(103 项模型)限高+滚动，纵向不溢出面板顶部').toMatch(/max-height:/)
-    expect(menu, '浮层内部滚动').toMatch(/overflow-y:\s*auto/)
-    const model = text.match(/\.an-wb-chat__tool--menu\[data-composer-model\] \.an-wb__more-menu\s*\{[^}]*\}/)?.[0] || ''
-    expect(model, 'model 在右端，菜单改右对齐').toMatch(/left:\s*auto/)
-    expect(model).toMatch(/right:\s*0/)
-    expect(text, 'composer 仍需 position:relative 作包含块').toMatch(
+    const menu = text.match(/\.an-wb-composer-menu\s*\{[^}]*\}/)?.[0] || ''
+    expect(menu, '浮窗 fixed + z-index 10000').toMatch(/position:\s*fixed/)
+    expect(menu).toMatch(/z-index:\s*10000/)
+    expect(menu, '主面板 padding 6px + 圆角 12px').toMatch(/padding:\s*6px/)
+    expect(menu).toMatch(/border-radius:\s*12px/)
+    expect(menu, 'popover 背景 + 浮层阴影').toMatch(/background:\s*var\(--an-popover, var\(--an-wb-surface\)\)/)
+    expect(menu).toMatch(/box-shadow:\s*var\(--an-shadow-float\)/)
+    expect(text, 'hidden 生效').toMatch(/\.an-wb-composer-menu\[hidden\]\s*\{[^}]*display:\s*none/)
+    expect(text, '＋主菜单 208px').toMatch(/\.an-wb-composer-menu\[data-composer-menu="plus"\]\s*\{[^}]*width:\s*208px/)
+    expect(text, '审批 240px').toMatch(/\.an-wb-composer-menu\[data-composer-menu="approve"\]\s*\{[^}]*width:\s*240px/)
+    expect(text, '助手/模型 260px').toMatch(/\.an-wb-composer-menu\[data-composer-menu="agent"\],\s*\.an-wb-composer-menu\[data-composer-menu="model"\]\s*\{[^}]*width:\s*260px/)
+    expect(text, '＋主菜单项 32px 高').toMatch(/\.an-wb-composer-menu\[data-composer-menu="plus"\] \.an-wb__more-item\s*\{[^}]*height:\s*32px/)
+    expect(text, '子面板贴主面板右侧 + 300/cqw').toMatch(/\.an-wb-composer-sub\s*\{[^}]*left:\s*100%[^}]*width:\s*min\(300px, calc\(100cqw - 220px\)\)/)
+    expect(text, '空间不够放左侧').toMatch(/\.an-wb-composer-sub\.is-left\s*\{[^}]*left:\s*auto[^}]*right:\s*100%/)
+    expect(text, '旧 details 浮层定位规则已移除').not.toMatch(/\.an-wb-chat__tool--menu/)
+    expect(text, 'composer 仍需 position:relative（enhance 定位）').toMatch(
       /\.an-wb-chat__composer\s*\{[^}]*position:\s*relative/)
   })
 
@@ -1202,7 +1212,7 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     const like = findAll(chat, (v) => (v.props as any)?.['data-action'] === 'like')[0]
     expect(like, '消息操作按钮').toBeTruthy()
     expect(classOf(like), 'like 按钮 active 态必须落到 class').toContain('is-active')
-    expect(origKeys(like as VNode), 'active 用原版 thumbsup SVG（filled 映射原版 thumbsup）').toContain('thumbsup')
+    expect(origKeys(like as VNode), 'active 用新版原版 thumbsupFilled 直接命中').toContain('thumbsupFilled')
   })
 
   it('C4 资源管理器 caret 展开/折叠用原版 chevron SVG，不回落手画/字体图标', () => {
@@ -1229,8 +1239,10 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
 describe('D 原版 Trae SOLO SVG 图标化', () => {
   const css = () => fs.readFileSync(path.join(process.cwd(), 'src/workbench-panels.css'), 'utf8').replace(/\s+/g, ' ')
 
-  it('D1 ORIG_ICON_SVG 68 键 + anWbIcon 命中/别名/回落/size/className', () => {
-    expect(Object.keys(ORIG_ICON_SVG).length, '原版图标库键数').toBe(68)
+  it('D1 ORIG_ICON_SVG 92 键 + anWbIcon 原版直出优先/别名/回落/size/className', () => {
+    expect(Object.keys(ORIG_ICON_SVG).length, '原版图标库键数').toBe(92)
+    for (const k of ['code', 'markdown', 'folderOpen', 'folder-open', 'openPreview', 'open-preview', 'link', 'forward', 'error', 'sync', 'arrowRight', 'arrowLeft', 'comment', 'download', 'thumbsupFilled', 'thumbsdownFilled', 'projectFiles', 'myArtifacts', 'command', 'app', 'skill', 'larkDoc', 'larkContact', 'explore', 'attach'])
+      expect(Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, k), `新图标表缺键：${k}`).toBe(true)
     const v = anWbIcon('commentAdd') as VNode
     expect(classOf(v), '命中出 an-wb-orig-icon').toContain('an-wb-orig-icon')
     expect((v.props as any)['data-orig-icon']).toBe('commentAdd')
@@ -1244,12 +1256,15 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     expect(svg.children && 'innerHTML' in (svg as any)).toBeFalsy()
     expect(paths[0].props?.d, 'path d 取自原版 SVG').toBeTruthy()
     expect(ORIG_ICON_SVG.commentAdd).toContain(paths[0].props?.d as string)
-    // kebab→camel + 用户点名的别名
+    // kebab→camel + 原版直出优先（code/markdown 不再借 fileCode/fileText 手画兜底）
     for (const [input, key] of Object.entries({
       'chevron-down': 'chevronDown', 'thumbs-up': 'thumbsup', 'thumbs-down': 'thumbsdown',
       'file-code': 'fileCode', 'new-file': 'newFile', 'comment-add': 'commentAdd',
-      'file-media': 'fileMedia', 'cloud-upload': 'cloudUpload', code: 'fileCode',
-      markdown: 'fileText', 'settings-gear': 'gear',
+      'file-media': 'fileMedia', 'cloud-upload': 'cloudUpload', code: 'code',
+      markdown: 'markdown', 'settings-gear': 'gear', 'open-preview': 'open-preview',
+      'folder-open': 'folder-open', openPreview: 'openPreview', folderOpen: 'folderOpen',
+      link: 'link', forward: 'forward', error: 'error', comment: 'comment', sync: 'sync',
+      arrowRight: 'arrowRight', thumbsupFilled: 'thumbsupFilled', thumbsdownFilled: 'thumbsdownFilled',
     })) {
       expect((anWbIcon(input) as VNode).props?.['data-orig-icon'], `${input}→${key}`).toBe(key)
     }
@@ -1337,10 +1352,150 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     expect(css(), 'menuTitle 下边距 6-8px').toMatch(/\.an-wb__more-menu-title\s*\{[^}]*margin-bottom:\s*[678]px[^}]*\}/)
   })
 
+  it('D4b 底行箭头：autoApprove / agent 默认 chevronDown，包可覆盖', () => {
+    const vnode = shellWorkbenchPanels.agentChat({ composer: {
+      autoApprove: { label: '完全访问' },
+      agent: { label: '兴恒意' },
+      model: { label: 'Claude' },
+    } } as any) as unknown as VNode
+    for (const marker of ['data-composer-approve', 'data-composer-agent', 'data-composer-model']) {
+      const host = findAll(vnode, (v) => Object.prototype.hasOwnProperty.call(v.props || {}, marker))[0]
+      expect(host, marker).toBeTruthy()
+      expect(origKeys(host as VNode), `${marker} 末位 chevronDown`).toContain('chevronDown')
+    }
+    const overridden = shellWorkbenchPanels.agentChat({ composer: {
+      autoApprove: { label: 'A', iconAfter: 'chevronUp' },
+      agent: { label: 'B', iconAfter: 'chevronUp' },
+    } } as any) as unknown as VNode
+    for (const marker of ['data-composer-approve', 'data-composer-agent']) {
+      const host = findAll(overridden, (v) => Object.prototype.hasOwnProperty.call(v.props || {}, marker))[0]
+      expect(origKeys(host as VNode), `${marker} 包覆盖 chevronUp`).toContain('chevronUp')
+      expect(origKeys(host as VNode), `${marker} 不再默认 chevronDown`).not.toContain('chevronDown')
+    }
+  })
+
+  it('D4c 权限浮层标题行右侧「了解更多」：按钮 + 回调 + flex 样式', () => {
+    let clicked = 0
+    const vnode = shellWorkbenchPanels.agentChat({ composer: {
+      autoApprove: {
+        label: '完全访问', menuTitle: '如何批准 Agent 的操作？',
+        menuMoreLabel: '了解更多', onMenuMore: () => { clicked += 1 },
+        menu: [{ id: 'full', label: '完全访问' }],
+      },
+    } } as any) as unknown as VNode
+    const more = findAll(vnode, (v) => classOf(v).includes('an-wb__more-menu-more'))[0]
+    expect(more, '了解更多按钮').toBeTruthy()
+    expect(allText(more as VNode), '按钮文案来自包').toContain('了解更多')
+    ;((more as VNode).props as any).onClick()
+    expect(clicked, '点击回包 onMenuMore').toBe(1)
+    expect(css(), '标题行 flex').toMatch(/\.an-wb__more-menu-title\s*\{[^}]*display:\s*flex[^}]*\}/)
+    expect(css(), '了解更多小号').toMatch(/\.an-wb__more-menu-more\s*\{[^}]*font-size:\s*1[012]px[^}]*\}/)
+    expect(css(), '了解更多 hover accent').toMatch(/\.an-wb__more-menu-more:hover\s*\{[^}]*color:\s*var\(--an-wb-accent\)[^}]*\}/)
+  })
+
+  it('D4d 消息操作条：激活态 accent + footer gap 8px', () => {
+    expect(css(), 'is-active 用 accent').toMatch(/\.an-wb-msg__action\.is-active\s*\{[^}]*color:\s*var\(--an-wb-accent\)[^}]*\}/)
+    expect(css(), 'footer gap 8px').toMatch(/\.an-wb-msg__footer\s*\{[^}]*gap:\s*8px[^}]*\}/)
+  })
+
   it('D5 渲染器源码全量改走 anWbIcon：无 codicon(/wbIcon( 调用残留', () => {
     const ts = fs.readFileSync(path.join(process.cwd(), 'src/workbench-panels.ts'), 'utf8')
     expect(ts, '渲染层不得再调 codicon(').not.toMatch(/codicon\(/)
     expect(ts, '渲染层不得再调 wbIcon(').not.toMatch(/wbIcon\(/)
     expect(ts, '渲染器使用 anWbIcon').toMatch(/anWbIcon\(/)
+  })
+
+  it('E1 轮次导航：>=2 轮才渲染 nav、一轮一刻度、预览卡结构', () => {
+    const timeline = [
+      { turn: 1, id: 't1', startId: 'u1', endId: 'a1', startIndex: 0, endIndex: 1, prompt: '修一下 bug', response: '已修复', loaded: true, at: '2026-12-18T00:00:00Z', time: '12:01' },
+      { turn: 2, id: 't2', startId: 'u2', endId: 'a2', startIndex: 2, endIndex: 3, prompt: '', response: '', loaded: false, at: '2026-12-18T00:01:00Z', time: '12:02' },
+    ]
+    const one = shellWorkbenchPanels.agentChat({ timeline: [timeline[0]], composer: {} } as any) as unknown as VNode
+    expect(findAll(one, (v) => classOf(v).includes('an-wb-rail')).length, '仅 1 轮不显示').toBe(0)
+
+    const vnode = shellWorkbenchPanels.agentChat({ timeline, composer: {} } as any) as unknown as VNode
+    const nav = findAll(vnode, (v) => classOf(v).includes('an-wb-rail'))[0]
+    expect(nav, '>=2 轮显示轮次导航').toBeTruthy()
+    expect(nav.props?.['aria-label']).toBe('对话轮次导航')
+    expect(findAll(nav as VNode, (v) => classOf(v).includes('an-wb-rail__scroller')).length, 'scroller 容器').toBe(1)
+    expect(findAll(nav as VNode, (v) => classOf(v).includes('an-wb-rail__marks')).length, 'marks 容器').toBe(1)
+    const ticks = findAll(nav as VNode, (v) => classOf(v).includes('an-wb-rail__tick'))
+    expect(ticks.length, '一轮一刻度（不是一条消息一个）').toBe(2)
+    expect(ticks[0].props?.type).toBe('button')
+    expect(ticks[0].props?.['data-turn']).toBe('1')
+    expect(ticks[0].props?.['data-start-id']).toBe('u1')
+    expect(ticks[0].props?.['aria-label']).toBe('跳转到第 1 轮')
+    expect(classOf(ticks[0])).not.toContain('is-unloaded')
+    expect(classOf(ticks[1])).toContain('is-unloaded')
+    const preview = findAll(nav as VNode, (v) => classOf(v).includes('an-wb-rail__preview'))[0]
+    expect(preview, '预览卡').toBeTruthy()
+    expect(preview.props?.role).toBe('tooltip')
+    expect(preview.props?.hidden).toBe(true)
+    expect(findAll(preview as VNode, (v) => classOf(v).includes('an-wb-rail__preview-prompt')).length).toBe(1)
+    expect(findAll(preview as VNode, (v) => classOf(v).includes('an-wb-rail__preview-response')).length).toBe(1)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__timeline')).length, '旧时间轴 DOM 已移除').toBe(0)
+    expect(illegalWorkbenchParams('workbench.agentChat', { timeline, reviewBar: {}, composer: {} }), 'timeline/reviewBar 已入白名单').toEqual([])
+  })
+
+  it('E2 对话流 CSS：TurnNavigator/去聚焦蓝框/操作条 muted/头部圆形 hover/AA3.1 气泡', () => {
+    const text = css()
+    expect(text).toMatch(/\.an-wb-chat\s*\{[^}]*position:\s*relative[^}]*container-type:\s*inline-size/)
+    expect(text).toMatch(/\.an-wb-chat__scroll\s*\{[^}]*padding:\s*16px 48px 16px 24px/)
+    expect(text).toMatch(/\.an-wb-rail\s*\{[^}]*position:\s*absolute[^}]*top:\s*50%[^}]*right:\s*12px[^}]*width:\s*28px/)
+    expect(text).toMatch(/\.an-wb-rail__scroller\s*\{[^}]*overflow-y:\s*auto[^}]*scrollbar-width:\s*none/)
+    expect(text).toMatch(/\.an-wb-rail__scroller\.is-fade-top\s*\{[^}]*linear-gradient/)
+    expect(text).toMatch(/\.an-wb-rail__tick\s*\{[^}]*height:\s*10px/)
+    expect(text).toMatch(/\.an-wb-rail__tick::before\s*\{[^}]*width:\s*20px[^}]*height:\s*2px/)
+    expect(text).toMatch(/\.an-wb-rail__tick\.is-active::before\s*\{[^}]*background:\s*var\(--an-wb-text\)/)
+    expect(text).toMatch(/\.an-wb-rail__tick\.is-preview::before\s*\{[^}]*background:\s*var\(--an-wb-text-muted\)/)
+    expect(text).toMatch(/\.an-wb-rail__preview\s*\{[^}]*--turn-preview-center[^}]*width:\s*min\(300px, calc\(100cqw - 120px\)\)/)
+    expect(text).toMatch(/\.an-wb-rail__preview\[hidden\]\s*\{[^}]*display:\s*none/)
+    expect(text).toMatch(/@container \(max-width:\s*360px\)\s*\{\s*\.an-wb-rail\s*\{[^}]*display:\s*none/)
+    expect(text).not.toMatch(/an-wb-chat__timeline/)
+    expect(text).toMatch(/\.an-wb-chat__input:focus,\s*\.an-wb-chat__input:focus-visible\s*\{[^}]*outline:\s*none\s*!important/)
+    expect(text).toMatch(/\.an-wb-chat__composer:focus-within\s*\{[^}]*outline:\s*none\s*!important/)
+    expect(text).toMatch(/\.an-wb textarea:focus-visible\s*\{[^}]*outline:\s*none/)
+    expect(text).toMatch(/\.an-wb-msg__action\s*\{[^}]*color:\s*var\(--an-wb-text-muted\)/)
+    expect(text).toMatch(/\.an-wb-msg__action:hover\s*\{[^}]*color:\s*var\(--an-wb-text\)/)
+    expect(text).toMatch(/\.an-wb-msg__action\.is-active\s*\{[^}]*color:\s*var\(--an-wb-accent\)/)
+    expect(text).toMatch(/\.an-wb-chat__head \.an-wb-iconbtn:hover:not\(:disabled\)\s*\{[^}]*border-radius:\s*50%/)
+    expect(text).toMatch(/\.an-wb-chat__head \.an-wb__tools \.an-wb-iconbtn\[data-action="close"\]::before\s*\{[^}]*width:\s*1px/)
+    expect(text).toMatch(/\.an-wb-chat__messages\s*\{[^}]*gap:\s*16px/)
+    expect(text).toMatch(/\.an-wb-msg--user \.an-wb-msg__content\s*\{[^}]*padding:\s*10px 16px[^}]*border-radius:\s*22px[^}]*max-width:\s*min\(calc\(704px \* 0\.702\),\s*82%\)/)
+    expect(text).toMatch(/\.an-wb-msg \.an-wb-md\s*\{[^}]*line-height:\s*24px/)
+  })
+
+  it('E3 followup 按钮内用原版 arrowRight SVG，CSS 不再用 ::after 字符箭头', () => {
+    const vnode = shellWorkbenchPanels.agentChat({ followups: [{ id: 'f1', title: '继续完成' }], composer: {} } as any) as unknown as VNode
+    const fu = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__followup'))[0]
+    expect(fu, 'followup 按钮').toBeTruthy()
+    expect(origKeys(fu as VNode), '箭头是原版 arrowRight').toContain('arrowRight')
+    expect(allText(fu as VNode)).toContain('继续完成')
+    expect(css(), '不再伪元素字符箭头').not.toMatch(/\.an-wb-chat__followup::after/)
+  })
+
+  it('E4 文件图标 code、markdown 走原版 SVG 而非手画 PATHS', () => {
+    const scm = shellWorkbenchPanels.sourceControl({
+      groups: [{ id: 'g1', title: 'changes', items: [
+        { id: 'a', path: 'src/app.ts', name: 'app.ts', status: 'M' },
+        { id: 'b', path: 'README.md', name: 'README.md', status: 'M' },
+      ] }],
+    } as any) as unknown as VNode
+    const keys = origKeys(scm)
+    expect(keys, 'code 原版直出').toContain('code')
+    expect(keys, 'markdown 原版直出').toContain('markdown')
+    expect(keys, '不再借 fileCode 手画兜底').not.toContain('fileCode')
+    expect(keys, '不再借 fileText 手画兜底').not.toContain('fileText')
+    expect(legacyIcons(scm).length, '不得回落手画 PATHS').toBe(0)
+    // 头部七枚全有原版 SVG 键且零手画残留
+    const acts = [
+      { id: 'commentAdd', icon: 'commentAdd' }, { id: 'history', icon: 'history' },
+      { id: 'commentDiscussion', icon: 'commentDiscussion' }, { id: 'search', icon: 'search' },
+      { id: 'desktopDownload', icon: 'desktopDownload' }, { id: 'share', icon: 'share' }, { id: 'close', icon: 'close' },
+    ]
+    const chat = shellWorkbenchPanels.agentChat({ headerActions: acts as any, composer: {} } as any) as unknown as VNode
+    const all = findAll(chat, (v) => (v.props as any)?.['data-action'] !== undefined)
+    for (const a of acts) expect(all.some((v) => origKeys(v as VNode).includes(a.icon)), `头部缺 ${a.icon}`).toBe(true)
+    expect(legacyIcons(chat).length, '头部零手画残留').toBe(0)
   })
 })
