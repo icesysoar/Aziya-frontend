@@ -770,23 +770,66 @@
 .an-wb-chat__tools { display: flex; align-items: center; gap: 4px; padding: 4px 6px; }
 .an-wb-chat__tool { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--an-wb-text-muted); font-size: 12px; cursor: pointer; }
 .an-wb-chat__tool.is-active { color: var(--an-wb-accent); }
-.an-wb-chat__tool--menu { padding: 0; }
 .an-wb-chat__tool-summary { gap: 4px; padding: 3px 6px; white-space: nowrap; font-size: 12px; }
 /* 档位按钮覆盖 .an-wb__more-summary 的 inline-grid + width:24px：图标与文字横排，自适应宽度，避免「自动/自定义规则/Agent」被裁 */
 .an-wb__more-summary.an-wb-chat__tool-summary { display: inline-flex; align-items: center; width: auto; height: 24px; gap: 4px; padding: 3px 6px; white-space: nowrap; }
 .an-wb-chat__tool-summary:hover { background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); border-radius: 4px; }
-/* ＋菜单浮层向上展开：不遮挡输入区，240px 宽，每项 12px、图标 16px、描述 11px 灰 */
-/* 浮层改相对 composer（position:relative）定位：details 设 static 交出包含块，避免左侧触发器的 240px 菜单向左溢出 .an-wb 的 overflow:hidden */
-.an-wb-chat__tool--menu.an-wb__more { position: static; }
-/* 长列表（如 103 项模型）向上展开不能溢出面板顶部：限高 + 内部滚动，保证浮层整体落在面板内 */
-.an-wb-chat__tool--menu .an-wb__more-menu { bottom: calc(100% + 6px); top: auto; left: 0; right: auto; width: 240px; max-width: calc(100% - 12px); max-height: min(60vh, 420px); overflow-y: auto; }
-.an-wb-chat__tool--menu[data-composer-model] .an-wb__more-menu { left: auto; right: 0; }
-.an-wb-chat__tool--menu .an-wb__more-item { font-size: 12px; }
-.an-wb-chat__tool--menu .an-wb__more-item .an-wb-ico, .an-wb-chat__tool--menu .an-wb__more-item .an-wb-codicon, .an-wb-chat__tool--menu .an-wb__more-item .an-wb-orig-icon { width: 16px; height: 16px; }
-.an-wb-chat__tool--menu .an-wb__more-item-desc { font-size: 11px; color: var(--an-wb-text-muted); }
+.an-wb-composer-trigger.is-open, .an-wb-composer-trigger.is-active { color: var(--an-wb-accent); }
+/* ── composer 浮窗（＋ / 审批 / 助手 / 模型）：单一控制器 + fixed 定位，不被 .an-wb overflow 裁切 ── */
+.an-wb-composer-menu { position: fixed; z-index: 10000; box-sizing: border-box; padding: 6px; border-radius: 12px; background: var(--an-popover, var(--an-wb-surface)); box-shadow: var(--an-shadow-float); }
+.an-wb-composer-menu[hidden] { display: none; }
+.an-wb-composer-menu[data-composer-menu="plus"] { width: 208px; }
+.an-wb-composer-menu[data-composer-menu="approve"] { width: 240px; }
+.an-wb-composer-menu[data-composer-menu="agent"], .an-wb-composer-menu[data-composer-menu="model"] { width: 260px; }
+.an-wb-composer-menu__main { max-height: min(60vh, 420px); overflow-y: auto; }
+.an-wb-composer-menu .an-wb__more-menu-title { margin-bottom: 6px; padding: 4px 8px 0; }
+.an-wb-composer-menu .an-wb__more-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--an-wb-text); font: 13px/1.4 var(--font-family-body); text-align: left; cursor: pointer; }
+.an-wb-composer-menu .an-wb__more-item:hover:not(:disabled) { background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); }
+.an-wb-composer-menu .an-wb__more-item.is-active { color: var(--an-wb-accent); }
+.an-wb-composer-menu .an-wb__more-item.is-disabled, .an-wb-composer-menu .an-wb__more-item:disabled { opacity: .45; cursor: not-allowed; }
+.an-wb-composer-menu .an-wb__more-item .an-wb-ico, .an-wb-composer-menu .an-wb__more-item .an-wb-codicon, .an-wb-composer-menu .an-wb__more-item .an-wb-orig-icon { width: 16px; height: 16px; flex: none; }
+.an-wb-composer-menu .an-wb__more-item-text { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.an-wb-composer-menu .an-wb__more-item-label { display: block; }
+.an-wb-composer-menu .an-wb__more-item-desc { display: block; font-size: 11px; color: var(--an-wb-text-muted); }
+.an-wb-composer-menu .an-wb__more-item-check { margin-left: auto; display: inline-flex; flex: none; }
+.an-wb-composer-menu[data-composer-menu="plus"] .an-wb__more-item { height: 32px; padding: 0 10px; }
+.an-wb-composer-item__chevron { margin-left: auto; display: inline-flex; align-items: center; color: var(--an-wb-text-muted); }
+.an-wb-composer-item__chevron .an-wb-orig-icon { width: 16px; height: 16px; }
+.an-wb-composer-sep { height: 1px; margin: 4px 0; border-top: 1px solid var(--an-wb-border); }
 .an-wb__more-item.is-active { color: var(--an-wb-accent); }
 .an-wb__more-item-check { margin-left: auto; display: inline-flex; }
 .an-wb__more-item.is-disabled { opacity: .45; cursor: not-allowed; }
+/* 子面板：紧贴主面板右侧（放不下改左侧），宽 300 或窄面板 cqw，圆角 12 / 同阴影 */
+.an-wb-composer-sub { position: absolute; top: 0; left: 100%; z-index: 1; box-sizing: border-box; display: flex; flex-direction: column; width: 300px; width: min(300px, calc(100cqw - 220px)); min-width: 0; max-height: min(80vh, 520px); padding: 6px; border-radius: 12px; background: var(--an-popover, var(--an-wb-surface)); box-shadow: var(--an-shadow-float); }
+.an-wb-composer-sub.is-left { left: auto; right: 100%; }
+.an-wb-composer-sub[hidden] { display: none; }
+.an-wb-composer-sub__search { display: flex; align-items: center; gap: 6px; flex: none; height: 30px; padding: 0 8px; margin-bottom: 4px; border-radius: 8px; background: color-mix(in srgb, var(--an-wb-text) 6%, transparent); color: var(--an-wb-text-muted); }
+.an-wb-composer-sub__search-ico { display: inline-flex; flex: none; }
+.an-wb-composer-sub__search-ico .an-wb-orig-icon { width: 16px; height: 16px; }
+.an-wb-composer-sub__input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: transparent; color: var(--an-wb-text); font: 12px/1.4 var(--font-family-body); }
+.an-wb-composer-sub__input::placeholder { color: var(--an-wb-text-muted); }
+.an-wb-composer-sub__input:focus, .an-wb-composer-sub__input:focus-visible { outline: none !important; box-shadow: none !important; }
+.an-wb-composer-sub__list { flex: 1 1 auto; min-height: 0; max-height: 320px; overflow-y: auto; }
+.an-wb-composer-sub__list[hidden], .an-wb-composer-sub__item[hidden], .an-wb-composer-sub__empty[hidden] { display: none; }
+.an-wb-composer-sub__item { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--an-wb-text); font: inherit; text-align: left; cursor: pointer; }
+.an-wb-composer-sub__item:hover:not(:disabled) { background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); }
+.an-wb-composer-sub__item.is-active { color: var(--an-wb-accent); }
+.an-wb-composer-sub__item:disabled, .an-wb-composer-sub__item.is-disabled { opacity: .45; cursor: not-allowed; }
+.an-wb-composer-sub__item-ico { display: inline-flex; flex: none; color: var(--an-wb-text-muted); }
+.an-wb-composer-sub__item-ico .an-wb-orig-icon, .an-wb-composer-sub__footer-ico .an-wb-orig-icon { width: 16px; height: 16px; }
+.an-wb-composer-sub__item-text { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.an-wb-composer-sub__item-label { display: block; font-size: 13px; font-weight: 500; line-height: 18px; }
+.an-wb-composer-sub__item-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--an-wb-text-muted); font-size: 12px; line-height: 16px; }
+.an-wb-composer-sub__item-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--an-wb-text-muted); font-size: 12px; line-height: 16px; }
+.an-wb-composer-sub__item-check { display: inline-flex; flex: none; margin-left: auto; color: var(--an-wb-accent); }
+.an-wb-composer-sub__item-check .an-wb-orig-icon { width: 16px; height: 16px; }
+.an-wb-composer-sub__empty { padding: 24px; text-align: center; }
+.an-wb-composer-sub__empty-title { font-size: 13px; color: var(--an-wb-text); }
+.an-wb-composer-sub__empty-desc { margin-top: 4px; font-size: 12px; color: var(--an-wb-text-muted); }
+.an-wb-composer-sub__footer { flex: none; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--an-wb-border); }
+.an-wb-composer-subfooter-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--an-wb-text-muted); font: 12px/1.4 var(--font-family-body); text-align: left; cursor: pointer; }
+.an-wb-composer-subfooter-item:hover { background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); color: var(--an-wb-text); }
+.an-wb-composer-sub__footer-ico { display: inline-flex; flex: none; }
 .an-wb-chat__send { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: var(--an-wb-accent); color: var(--an-wb-accent-fg); cursor: pointer; }
 .an-wb-chat__send:not(.is-filled) { background: color-mix(in srgb, var(--an-wb-accent) 30%, transparent); }
 .an-wb-chat__send.is-stop { background: var(--an-wb-accent); }

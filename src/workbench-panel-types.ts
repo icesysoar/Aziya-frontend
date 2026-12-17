@@ -402,7 +402,32 @@ export interface AgentChatWelcome {
   description?: string
   suggestions?: ChatSuggestion[]
 }
-/** composer 档位选择项：与 WorkbenchAction 同形（id / label / icon / active / disabled），壳画浮层，包给语义 */
+/** 子菜单列表项（＋菜单子面板）：图标 + 名称 + 描述（最多 2 行） */
+export interface ComposerSubmenuItem {
+  id: string
+  label: string
+  description?: string
+  icon?: string
+  active?: boolean
+  disabled?: boolean
+}
+/** 子菜单底部入口（管理技能 / 探索更多技能 等） */
+export interface ComposerSubmenuFooterItem {
+  id: string
+  label: string
+  icon?: string
+}
+/** composer 二级面板：可搜索列表 + 空态 + 底部入口；点叶子回 onMenuSelect(id) */
+export interface ComposerSubmenu {
+  searchable?: boolean
+  searchPlaceholder?: string
+  maxHeight?: number
+  items: ComposerSubmenuItem[]
+  emptyText?: string
+  emptyDescription?: string
+  footer?: ComposerSubmenuFooterItem[]
+}
+/** composer 菜单项：缺省叶子动作；separator:true 画分隔线；带 submenu（或 kind:'submenu'）打开二级面板 */
 export interface ComposerMenuItem {
   id: string
   label: string
@@ -411,6 +436,14 @@ export interface ComposerMenuItem {
   icon?: string
   active?: boolean
   disabled?: boolean
+  /** 分组分隔线：只画 1px 线，不参与点击 */
+  separator?: boolean
+  /** 形态：action 叶子直接点击；submenu 打开二级面板（缺省看有无 submenu） */
+  kind?: 'action' | 'submenu'
+  /** 子菜单呈现形态（包侧可传 tree；壳保留语义字段） */
+  presentation?: 'tree'
+  /** 二级面板数据（kind='submenu' 或带此字段即视为父项） */
+  submenu?: ComposerSubmenu
 }
 export interface AgentChatComposer {
   value?: string
