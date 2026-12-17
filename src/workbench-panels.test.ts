@@ -55,8 +55,8 @@ function classOf(v: VNode): string {
 }
 
 describe('工作台面板类型目录（壳官方唯一真相源）', () => {
-  it('登记 sourceControl / editor 两型，状态集合统一四态', () => {
-    expect(Object.keys(WORKBENCH_PANELS).sort()).toEqual(['workbench.editor', 'workbench.sourceControl'])
+  it('登记 SCM / 编辑器 / 对话 / 资源管理器 / 终端五型，状态集合统一四态', () => {
+    expect(Object.keys(WORKBENCH_PANELS).sort()).toEqual(['workbench.agentChat', 'workbench.editor', 'workbench.explorer', 'workbench.sourceControl', 'workbench.terminal'])
     for (const spec of Object.values(WORKBENCH_PANELS)) {
       expect(spec.states).toEqual(WORKBENCH_PANEL_STATES)
       expect(spec.params.length).toBeGreaterThan(5)
@@ -198,6 +198,40 @@ describe('workbench.sourceControl 渲染（原版 IDE 面板骨架）', () => {
     expect((gen[0].props as any)['aria-label']).toBe('AI 生成提交信息')
   })
 
+  it('原版提交两态：无上游=云上传「发布 Branch」整宽键；有上游=✓ 提交 + Ctrl+Enter', () => {
+    const calls: string[] = []
+    const params = (mode: 'commit' | 'publish') => ({
+      title: '源代码管理', branch: { name: 'main' }, toolbarStyle: 'more' as const,
+      toolbar: [{ id: 'stash', icon: 'discard', label: '全部暂存到 stash' }],
+      onToolbarAction: (id: string) => calls.push(`tool:${id}`),
+      commit: { mode, onInput: () => {}, onSubmit: () => calls.push('submit'), onMore: () => calls.push('more') },
+    })
+    const publish = shellWorkbenchPanels.sourceControl(params('publish')) as unknown as VNode
+    expect(allText(publish)).toContain('发布 Branch')
+    expect((findAll(publish, (v) => v.type === 'input')[0].props as any).placeholder).toBe('提交变更内容(Ctrl+Enter 在“main”提交)')
+    expect(findAll(publish, (v) => (v.props as any)?.['data-glyph'] === CODICON_GLYPHS.cloudUpload).length).toBe(1)
+    const commit = shellWorkbenchPanels.sourceControl(params('commit')) as unknown as VNode
+    expect(allText(commit)).toContain('提交')
+    expect(findAll(commit, (v) => classOf(v).includes('an-wb-commit__hint')).length).toBe(1)
+    expect(findAll(commit, (v) => (v.props as any)?.['data-glyph'] === CODICON_GLYPHS.check).length).toBeGreaterThan(0)
+    expect(findAll(commit, (v) => (v.props as any)?.['data-glyph'] === CODICON_GLYPHS.chevronDown).length).toBe(2)
+  })
+
+  it('原版题头只露一枚「…」：动作进菜单，点完自动收起并回传 id', () => {
+    const calls: string[] = []
+    const vnode = shellWorkbenchPanels.sourceControl({
+      title: '源代码管理', toolbarStyle: 'more',
+      toolbar: [{ id: 'refresh', icon: 'refresh', label: '刷新状态' }, { id: 'stash', icon: 'discard', label: '全部暂存' }],
+      onToolbarAction: (id) => calls.push(id),
+    }) as unknown as VNode
+    expect(findAll(vnode, (v) => (v.props as any)?.['data-header-more'] !== undefined).length).toBe(1)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb__tools')).length).toBe(0)
+    const items = findAll(vnode, (v) => classOf(v).includes('an-wb__more-item'))
+    expect(items.length).toBe(2)
+    ;(items[0].props as any).onClick({ currentTarget: { closest: () => ({ removeAttribute: () => {} }) } })
+    expect(calls).toEqual(['refresh'])
+  })
+
   it('回调：工具按钮/文件行/折叠/提交/生成/更多都只回传 id 或值', () => {
     const { vnode, calls } = base()
     ;(findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'more')[0].props as any).onClick()
@@ -281,6 +315,47 @@ describe('workbench.sourceControl 渲染（原版 IDE 面板骨架）', () => {
     act((v) => (v.props as any)?.['data-entry-file'] === 'src/a.ts').onClick()
     act((v) => (v.props as any)?.['data-action'] === 'refs').onClick()
     expect(calls).toEqual(['changes', 'review', 'toggle:c1', 'hover:c1', 'file:c1:src/a.ts', 'tool:refs'])
+  })
+
+  it('图形工具条：原版七枚动作不叠加，筛选/更多点开真菜单并回传语义 id', () => {
+    const calls: string[] = []
+    const menu = (prefix: string, ids: string[]) => ids.map((id) => ({ id: `${prefix}:${id}`, label: id, icon: 'branch' }))
+    const vnode = shellWorkbenchPanels.sourceControl({
+      graph: {
+        title: '图形',
+        toolbar: [
+          { id: 'refs', icon: 'branch', label: '自动', menu: menu('refs', ['auto', 'branch', 'all']) },
+          { id: 'reveal', icon: 'target' },
+          { id: 'filter', icon: 'filter', menu: menu('filter', ['auto', 'branch', 'all']) },
+          { id: 'view', icon: 'split' },
+          { id: 'sync', icon: 'cloud' },
+          { id: 'refresh', icon: 'refresh' },
+          { id: 'more', icon: 'ellipsis', menu: menu('more', ['sync', 'stash', 'refresh']) },
+        ],
+        onToolbarAction: (id: string) => calls.push(id),
+        entries: [{ id: 'c1', subject: '提交主题' }],
+      },
+    }) as unknown as VNode
+    const bar = findAll(vnode, (v) => classOf(v).split(/\s+/).includes('an-wb-graph__tools'))[0]
+    expect(bar).toBeTruthy()
+    expect((bar.children as VNode[]).length).toBe(7)
+    const pops = findAll(vnode, (v) => (v.props as any)?.['data-graph-pop'] !== undefined)
+    expect(pops.map((v) => (v.props as any)['data-graph-pop'])).toEqual(['refs', 'filter', 'more'])
+    for (const pop of pops) {
+      expect(findAll(pop, (v) => classOf(v).includes('an-wb-graph__menu-item')).length).toBeGreaterThan(0)
+    }
+    const clickMenu = (id: string) => (findAll(vnode, (v) => (v.props as any)?.['data-action'] === id)[0].props as any)
+      .onClick({ currentTarget: { closest: () => ({ removeAttribute: () => {} }) } })
+    clickMenu('refs:auto')
+    clickMenu('more:refresh')
+    expect(calls).toEqual(['refs:auto', 'more:refresh'])
+    const css = fs.readFileSync(path.join(process.cwd(), 'src/workbench-panels.css'), 'utf8')
+    expect(css).toMatch(/\.an-wb-graph__tools \{[^}]*gap:\s*2px/)
+    expect(css).toMatch(/\.an-wb-graph__tools \.an-wb-iconbtn svg \{[^}]*width:\s*14px/)
+    expect(css).toContain('.an-wb-graph__pop > summary::-webkit-details-marker')
+    expect(css).toMatch(/\.an-wb-graph__menu \{[^}]*left:\s*0/)
+    expect(css).toMatch(/\.an-wb-graph__menu \{[^}]*bottom:\s*24px/)
+    expect(css).toContain('.an-wb-graph__pop:last-child .an-wb-graph__menu')
   })
 
   it('状态：loading / error / empty 三态出统一状态块，且不再渲染文件行', () => {
@@ -640,5 +715,84 @@ describe('扩展块：正式接入 trae-workflow 所需能力', () => {
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-diff__line') && classOf(v).includes('is-add')).length).toBe(1)
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-diff__line') && classOf(v).includes('is-meta')).length).toBe(1)
     expect(allText(vnode)).toContain('src/b.ts')
+  })
+})
+
+describe('contract-10 新增官方面板：agentChat / explorer / terminal', () => {
+  it('agentChat：头图标组、消息操作条、参考规则、排队卡、composer 全由壳画', () => {
+    const calls: string[] = []
+    const vnode = shellWorkbenchPanels.agentChat({
+      title: 'TRAE 对话', subtitle: 'E:/proj', badge: '运行中',
+      headerActions: [{ id: 'new', icon: 'plus', title: '新建对话' }, { id: 'history', icon: 'history', title: '历史任务' }],
+      headerMenu: [{ id: 'export', icon: 'ellipsis', label: '导出会话' }],
+      onHeaderAction: (id: string) => calls.push(`head:${id}`),
+      messages: [
+        { id: 'u1', role: 'user', content: '修一下 bug', contexts: [{ id: 'c1', label: 'CLAUDE.md' }], actions: [{ id: 'copy', icon: 'copy', title: '复制' }] },
+        { id: 'a1', role: 'assistant', model: 'sonnet', content: '已修复', tools: [{ id: 't1', name: 'bash', status: 'success', title: '运行测试', summary: 'npm test' }], actions: [{ id: 'delete', icon: 'discard', title: '删除' }] },
+      ],
+      queue: { label: '2/3 个任务已完成', onConfirm: () => calls.push('confirm') },
+      rules: { chips: [{ id: 'r1', label: '1 rules · CLAUDE.md' }] },
+      followups: [{ id: 'f1', title: '继续完成上面的任务' }],
+      onMessageAction: (id: string, action: string) => calls.push(`msg:${id}:${action}`),
+      onSuggestion: (id: string) => calls.push(`suggest:${id}`),
+      composer: { value: '', autoApprove: { label: '自动审批', active: true }, agent: { label: 'Agent' }, model: { label: 'sonnet' }, microphone: { icon: 'attach', title: '语音' }, send: { onSend: () => calls.push('send') }, onInput: (v: string) => calls.push(`input:${v}`) },
+    } as any) as unknown as VNode
+    expect((vnode.props as any)['data-panel']).toBe('workbench.agentChat')
+    expect(allText(vnode)).toContain('TRAE 对话')
+    expect(allText(vnode)).toContain('修一下 bug')
+    const md = findAll(vnode, (v) => classOf(v).includes('an-wb-md'))[0]
+    expect(String((md.props as any).innerHTML)).toContain('已修复')
+    expect(allText(vnode)).toContain('参考内容')
+    expect(allText(vnode)).toContain('自动审批')
+    expect(findAll(vnode, (v) => (v.props as any)?.['data-message'] === 'u1').length).toBe(1)
+    expect(findAll(vnode, (v) => (v.props as any)?.['data-tool'] === 't1').length).toBe(1)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__input')).length).toBe(1)
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'copy')[0].props as any).onClick()
+    ;(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__queue-confirm'))[0].props as any).onClick()
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-suggestion'] === 'f1')[0].props as any).onClick()
+    ;(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__send'))[0].props as any).onClick()
+    expect(calls).toEqual(['msg:u1:copy', 'confirm', 'suggest:f1', 'send'])
+  })
+
+  it('explorer / terminal：树与命令行只收业务数据，回调带回真实路径与命令', () => {
+    const calls: string[] = []
+    const explorer = shellWorkbenchPanels.explorer({
+      title: '资源管理器',
+      toolbar: [{ id: 'new', icon: 'plus', label: '新建文件' }],
+      onToolbarAction: (id: string) => calls.push(`tool:${id}`),
+      pathInput: { value: 'E:/proj', onInput: (v: string) => calls.push(`path:${v}`) },
+      filter: { value: 'src', onInput: (v: string) => calls.push(`filter:${v}`) },
+      nodes: [{ id: 'src', path: 'src', name: 'src', kind: 'folder', expanded: true, children: [
+        { id: 'a', path: 'src/a.ts', name: 'a.ts', kind: 'file', status: 'M' },
+      ] }],
+      onSelect: (path: string) => calls.push(`select:${path}`),
+      onToggle: (path: string) => calls.push(`toggle:${path}`),
+    } as any) as unknown as VNode
+    expect((explorer.props as any)['data-panel']).toBe('workbench.explorer')
+    expect(allText(explorer)).toContain('a.ts')
+    expect(findAll(explorer, (v) => classOf(v).includes('an-wb-tree__children')).length).toBe(1)
+    ;(findAll(explorer, (v) => (v.props as any)?.['data-path'] === 'src/a.ts')[0].children as any[])[0].props.onClick()
+    ;(findAll(explorer, (v) => (v.props as any)?.['data-path'] === 'src')[0].children as any[])[0].props.onClick()
+    expect(calls).toEqual(['select:src/a.ts', 'toggle:src'])
+
+    const terminal = shellWorkbenchPanels.terminal({
+      title: '终端',
+      lines: [{ id: 'l1', text: '$ git status', kind: 'echo' }],
+      output: 'nothing to commit',
+      command: { value: 'git status', onInput: (v: string) => calls.push(`cmd:${v}`), onSubmit: () => calls.push('run') },
+    } as any) as unknown as VNode
+    expect((terminal.props as any)['data-panel']).toBe('workbench.terminal')
+    expect(allText(terminal)).toContain('nothing to commit')
+    const input = findAll(terminal, (v) => classOf(v).includes('an-wb-terminal__input'))[0]
+    ;(input.props as any).onInput({ target: { value: 'ls' } })
+    ;(input.props as any).onKeydown({ key: 'Enter', defaultPrevented: false, preventDefault() {} })
+    expect(calls).toEqual(['select:src/a.ts', 'toggle:src', 'cmd:ls', 'run'])
+  })
+
+  it('五型面板的非法外观参数都在任意嵌套层被拦住', () => {
+    for (const id of Object.keys(WORKBENCH_PANELS) as Array<keyof typeof WORKBENCH_PANELS>) {
+      const keys = auditWorkbenchParams(id, { class: 'x', composer: { style: 'color:red' }, nodes: [{ innerHTML: '<b>' }] }).map((i) => i.key)
+      for (const forbidden of ['class', 'innerHTML', 'style']) expect(keys, `${id} 未拦住 ${forbidden}`).toContain(forbidden)
+    }
   })
 })

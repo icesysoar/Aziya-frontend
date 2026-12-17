@@ -17,7 +17,7 @@
  *   · 明暗 / 高对比 / 色盲主题、密度、间距由壳的 `--an-*` token 与 workbench-panels.css 决定。
  */
 
-export type WorkbenchPanelId = 'workbench.sourceControl' | 'workbench.editor'
+export type WorkbenchPanelId = 'workbench.sourceControl' | 'workbench.editor' | 'workbench.agentChat' | 'workbench.explorer' | 'workbench.terminal'
 
 export type WorkbenchPanelState = 'loading' | 'ready' | 'empty' | 'error'
 
@@ -42,6 +42,8 @@ export interface WorkbenchAction {
   danger?: boolean
   disabled?: boolean
   active?: boolean
+  /** 原生 details 菜单项：壳画浮层，包只给语义动作；图形工具条的「筛选 / 更多」用 */
+  menu?: WorkbenchAction[]
 }
 
 export interface WorkbenchBranch {
@@ -94,6 +96,10 @@ export interface SourceControlCommitBox {
   placeholder?: string
   disabled?: boolean
   busy?: boolean
+  /** 原版两态：有上游=提交（✓ + Ctrl+Enter 键帽）；无上游=发布 Branch（云上传字形）。默认 commit */
+  mode?: 'commit' | 'publish'
+  /** 发布态主按钮文案（默认「发布 Branch」） */
+  publishLabel?: string
   /** 提交按钮主文案（默认「提交」） */
   submitLabel?: string
   /** 提交按钮快捷键提示（默认「Ctrl+Enter」；空串 = 不显示） */
@@ -208,7 +214,16 @@ export interface SourceControlReview {
   }
 }
 
-/** 面板通用状态尾巴（四类面板共用） */
+/** 面板通用空态：统一 title/hint/actions；text 是资源管理器/终端的单行文字空态 */
+export interface WorkbenchEmpty {
+  title?: string
+  hint?: string
+  icon?: string
+  actions?: WorkbenchAction[]
+  text?: string
+}
+
+/** 面板通用状态尾巴（五类面板共用） */
 export interface WorkbenchPanelStateProps {
   state?: WorkbenchPanelState
   /** state='error' 时的错误文本 */
@@ -216,7 +231,7 @@ export interface WorkbenchPanelStateProps {
   /** state='loading' 时可选文案 */
   loadingText?: string
   /** state='empty' 或没有内容可渲染时的空态（actions 仅在编辑器的空态入口使用） */
-  empty?: { title?: string; hint?: string; icon?: string; actions?: WorkbenchAction[] }
+  empty?: WorkbenchEmpty
   /** 轻量提示条（不改变就绪态；如文件截断告警、仓库缺失诊断） */
   notice?: WorkbenchNotice
 }
@@ -230,6 +245,8 @@ export interface SourceControlParams extends WorkbenchPanelStateProps {
   branch?: WorkbenchBranch
   /** 题头工具条动作（刷新 / 发布 / … 更多等） */
   toolbar?: WorkbenchAction[]
+  /** icons=逐枚图标（旧版）；more=只显一枚「…」，动作收进弹出菜单（原版 SCM） */
+  toolbarStyle?: 'icons' | 'more'
   onToolbarAction?: (id: string) => void
   commit?: SourceControlCommitBox
   /** 顶层更改区（提交框 + 文件分组）的可折叠头 */
@@ -330,6 +347,123 @@ export interface EditorParams extends WorkbenchPanelStateProps {
   onEmptyAction?: (id: string) => void
 }
 
+/* ── contract-10 新增官方面板：agentChat / explorer / terminal ──────────────
+ * 仍是同一条家法：包只做业务数据与回调，头部图标组、消息操作条、参考内容/规则、
+ * 排队提醒、composer、文件树与终端输出的全部 DOM / 样式由壳给出。 */
+
+export interface ChatChip { id: string; label: string; title?: string }
+export interface ChatToolCall {
+  id: string
+  name?: string
+  title?: string
+  summary?: string
+  status?: 'running' | 'success' | 'failed'
+  duration?: number
+  args?: unknown
+  output?: string
+  error?: string
+  expanded?: boolean
+  actions?: WorkbenchAction[]
+}
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content?: string
+  markdown?: boolean
+  contexts?: ChatChip[]
+  model?: string
+  status?: 'running' | 'success' | 'stopped' | 'error'
+  time?: string
+  thinking?: string
+  thinkingOpen?: boolean
+  progress?: { phase?: string; label: string; round?: number }
+  tools?: ChatToolCall[]
+  /** 工具步骤组是否展开（原版默认折叠，运行中或有失败时展开） */
+  toolsOpen?: boolean
+  /** 原版工具活动汇总文案（如「读取 1 个文件；执行 1 条命令」），不传则壳按次数兜底 */
+  toolsSummary?: string
+  error?: string
+  actions?: WorkbenchAction[]
+}
+export interface ChatSuggestion { id: string; title: string; detail?: string }
+export interface AgentChatWelcome {
+  eyebrow?: string
+  title: string
+  description?: string
+  suggestions?: ChatSuggestion[]
+}
+export interface AgentChatComposer {
+  value?: string
+  placeholder?: string
+  disabled?: boolean
+  contexts?: ChatChip[]
+  autoApprove?: { label?: string; active?: boolean; onToggle?: () => void }
+  agent?: { label: string; onSelect?: () => void }
+  model?: { label: string; onSelect?: () => void }
+  microphone?: { icon?: string; title?: string; onClick?: () => void }
+  send?: { label?: string; disabled?: boolean; onSend?: () => void }
+  onInput?: (value: string) => void
+  onAttach?: () => void
+  onMore?: () => void
+}
+export interface AgentChatParams extends WorkbenchPanelStateProps {
+  title?: string
+  /** 无欢迎卡、无消息时的空态文案 */
+  emptyText?: string
+  subtitle?: string
+  badge?: string
+  headerActions?: WorkbenchAction[]
+  onHeaderAction?: (id: string) => void
+  /** 标题栏「…」菜单（壳画浮层，包只给真动作） */
+  headerMenu?: WorkbenchAction[]
+  messages?: ChatMessage[]
+  welcome?: AgentChatWelcome
+  followups?: ChatSuggestion[]
+  /** 排队/全部确认提醒卡 */
+  queue?: { label: string; detail?: string; onConfirm?: () => void }
+  rules?: { label?: string; chips?: ChatChip[] }
+  composer: AgentChatComposer
+  onMessageAction?: (messageId: string, actionId: string) => void
+  onToolToggle?: (messageId: string, toolId: string) => void
+  onSuggestion?: (id: string, text: string) => void
+}
+
+export interface ExplorerTreeNode {
+  id: string
+  path: string
+  name?: string
+  kind?: 'file' | 'folder'
+  depth?: number
+  expanded?: boolean
+  status?: string
+  children?: ExplorerTreeNode[]
+  actions?: WorkbenchAction[]
+}
+export interface ExplorerParams extends WorkbenchPanelStateProps {
+  title?: string
+  toolbar?: WorkbenchAction[]
+  onToolbarAction?: (id: string) => void
+  pathInput?: { value?: string; placeholder?: string; onInput?: (value: string) => void; onSubmit?: () => void }
+  filter?: { value?: string; placeholder?: string; onInput?: (value: string) => void; onSubmit?: () => void }
+  nodes?: ExplorerTreeNode[]
+  onSelect?: (path: string) => void
+  onToggle?: (path: string) => void
+  onNodeAction?: (path: string, actionId: string) => void
+}
+
+export interface TerminalLine { id: string; text: string; kind?: 'echo' | 'output' | 'error' }
+export interface TerminalParams extends WorkbenchPanelStateProps {
+  title?: string
+  subtitle?: string
+  toolbar?: WorkbenchAction[]
+  onToolbarAction?: (id: string) => void
+  pathInput?: { value?: string; placeholder?: string; onInput?: (value: string) => void }
+  lines?: TerminalLine[]
+  output?: string
+  error?: string
+  command?: { value?: string; placeholder?: string; disabled?: boolean; onInput?: (value: string) => void; onSubmit?: () => void; onKeydown?: (event: KeyboardEvent) => void }
+}
+
 /** 官方面板目录项：类型元数据（契约/测试/文档共用；渲染实现按 id 分派） */
 export interface WorkbenchPanelSpec {
   id: WorkbenchPanelId
@@ -338,7 +472,7 @@ export interface WorkbenchPanelSpec {
   params: readonly string[]
   states: readonly WorkbenchPanelState[]
   /** 对应渲染函数名（workbench-panels.ts 导出对象上的键） */
-  render: 'sourceControl' | 'editor'
+  render: 'sourceControl' | 'editor' | 'agentChat' | 'explorer' | 'terminal'
 }
 
 export const WORKBENCH_PANEL_STATES: readonly WorkbenchPanelState[] = ['loading', 'ready', 'empty', 'error']
@@ -373,7 +507,7 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
   'workbench.sourceControl': {
     id: 'workbench.sourceControl',
     label: '工作台 · 源代码管理/资源管理器面板',
-    params: ['title', 'views', 'activeView', 'onSelectView', 'branch', 'toolbar', 'onToolbarAction', 'commit', 'changes', 'groups', 'onSelectItem', 'onToggleItem', 'onToggleGroup', 'onGroupAction', 'onItemAction', 'review', 'graph', 'state', 'error', 'loadingText', 'empty', 'notice'],
+    params: ['title', 'views', 'activeView', 'onSelectView', 'branch', 'toolbar', 'toolbarStyle', 'onToolbarAction', 'commit', 'changes', 'groups', 'onSelectItem', 'onToggleItem', 'onToggleGroup', 'onGroupAction', 'onItemAction', 'review', 'graph', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'sourceControl',
   },
@@ -383,6 +517,27 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
     params: ['title', 'meta', 'tabs', 'activeTab', 'onSelectTab', 'onCloseTab', 'crumbs', 'pathInput', 'toolbar', 'onToolbarAction', 'document', 'statusbar', 'onSaveShortcut', 'onEmptyAction', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'editor',
+  },
+  'workbench.agentChat': {
+    id: 'workbench.agentChat',
+    label: '工作台 · TRAE 对话面板',
+    params: ['title', 'subtitle', 'badge', 'emptyText', 'headerActions', 'onHeaderAction', 'headerMenu', 'messages', 'welcome', 'followups', 'queue', 'rules', 'composer', 'onMessageAction', 'onToolToggle', 'onSuggestion', 'state', 'error', 'loadingText', 'empty', 'notice'],
+    states: WORKBENCH_PANEL_STATES,
+    render: 'agentChat',
+  },
+  'workbench.explorer': {
+    id: 'workbench.explorer',
+    label: '工作台 · 资源管理器面板',
+    params: ['title', 'toolbar', 'onToolbarAction', 'pathInput', 'filter', 'nodes', 'empty', 'onSelect', 'onToggle', 'onNodeAction', 'state', 'error', 'loadingText', 'notice'],
+    states: WORKBENCH_PANEL_STATES,
+    render: 'explorer',
+  },
+  'workbench.terminal': {
+    id: 'workbench.terminal',
+    label: '工作台 · 终端面板',
+    params: ['title', 'subtitle', 'toolbar', 'onToolbarAction', 'pathInput', 'lines', 'output', 'error', 'empty', 'command', 'state', 'loadingText', 'notice'],
+    states: WORKBENCH_PANEL_STATES,
+    render: 'terminal',
   },
 }
 
