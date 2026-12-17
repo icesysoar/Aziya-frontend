@@ -13,6 +13,8 @@ const PATHS: Readonly<Record<string, VNodeChild[]>> = {
     h('circle', { cx: '12.6', cy: '8', r: '1.15', fill: 'currentColor', stroke: 'none' }),
   ],
   check: [h('path', { d: 'M3.2 8.6 6.4 11.8 13 4.9' })],
+  plus: [h('path', { d: 'M8 3.2v9.6M3.2 8h9.6' })],
+  minus: [h('path', { d: 'M3.2 8h9.6' })],
   sparkle: [
     h('path', { d: 'M8 1.8 9.3 6 13.5 7.4 9.3 8.8 8 13 6.7 8.8 2.5 7.4 6.7 6Z', fill: 'currentColor', stroke: 'none' }),
     h('path', { d: 'M13 2.2l.5 1.4 1.4.5-1.4.5L13 6l-.5-1.4-1.4-.5 1.4-.5Z', fill: 'currentColor', stroke: 'none' }),

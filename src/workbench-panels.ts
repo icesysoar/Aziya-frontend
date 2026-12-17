@@ -214,19 +214,16 @@ function sourceGroup(group: SourceControlGroup, p: SourceControlParams): VNodeCh
   ])
 }
 
+/** 审查总结块（原版 summary）：标题 + 总结文本 + 可点文件行 + 等宽统计 */
 function reviewSummaryNode(review: SourceControlReview): VNodeChild | null {
   const summary = review.summary
   if (!summary) return null
-  const counts = Array.isArray(summary.counts) ? summary.counts : []
   const files = Array.isArray(summary.files) ? summary.files : []
   return h('div', { class: 'an-wb-summary', 'data-review': 'summary' }, [
     h('div', { class: 'an-wb-summary__head' }, [
-      h('strong', { class: 'an-wb-summary__title' }, str(summary.title) || '改动摘要'),
-      summary.meta ? h('span', { class: 'an-wb-summary__meta' }, str(summary.meta)) : null,
+      h('strong', { class: 'an-wb-summary__title' }, str(summary.title) || '改动总结'),
     ]),
-    counts.length
-      ? h('div', { class: 'an-wb-summary__counts' }, counts.map((c) => h('span', { class: 'an-wb-summary__chip', 'data-count': c.id }, str(c.label))))
-      : h('div', { class: 'an-wb-summary__empty' }, str(summary.emptyText) || '没有未提交的变更'),
+    str(summary.text) ? h('div', { class: 'an-wb-summary__text' }, str(summary.text)) : null,
     files.length
       ? h('div', { class: 'an-wb-summary__files' }, files.map((f) => h('button', {
           type: 'button',
@@ -240,45 +237,10 @@ function reviewSummaryNode(review: SourceControlReview): VNodeChild | null {
   ])
 }
 
-function reviewDiffsNode(review: SourceControlReview): VNodeChild | null {
-  const diffs = review.diffs
-  if (!diffs) return null
-  const files = Array.isArray(diffs.files) ? diffs.files : []
-  let body: VNodeChild
-  if (diffs.error) body = h('div', { class: 'an-wb-diffs__error' }, str(diffs.error))
-  else if (diffs.loading && !files.length) body = h('div', { class: 'an-wb-diffs__loading' }, str(diffs.loadingText) || '读取中…')
-  else if (files.length) body = h('div', { class: 'an-wb-diffs__files' }, files.map((f) => renderDiffDoc({ kind: 'diff', file: f.file, lines: f.lines })))
-  else body = h('div', { class: 'an-wb-diffs__empty' }, '没有可显示的差异')
-  return h('div', { class: 'an-wb-diffs', 'data-review': 'diffs' }, [
-    h('div', { class: 'an-wb-summary__head' }, [
-      h('strong', { class: 'an-wb-summary__title' }, str(diffs.title) || '全部改动'),
-      diffs.meta ? h('span', { class: 'an-wb-summary__meta' }, str(diffs.meta)) : null,
-    ]),
-    body,
-  ])
-}
-
 function reviewSection(review: SourceControlReview | undefined): VNodeChild | null {
   if (!review) return null
   const collapsed = review.collapsed === true
-  const actions = Array.isArray(review.actions) ? review.actions : []
   const parts: VNodeChild[] = []
-  if (review.prompt) {
-    parts.push(h('button', {
-      type: 'button',
-      class: 'an-wb-review__prompt',
-      title: str(review.prompt.title) || str(review.prompt.label),
-      'data-prompt': review.prompt.id || 'prompt',
-      onClick: () => call(review.prompt?.onTrigger),
-    }, [
-      h('span', { class: 'an-wb-review__dots', 'aria-hidden': 'true' }, [
-        h('i', { class: 'an-wb-dot is-accent' }), h('i', { class: 'an-wb-dot is-success' }),
-        h('i', { class: 'an-wb-dot is-warning' }), h('i', { class: 'an-wb-dot is-accent2' }),
-      ]),
-      h('span', { class: 'an-wb-review__prompt-label' }, str(review.prompt.label)),
-      h('span', { class: 'an-wb-review__caret', 'aria-hidden': 'true' }, '▾'),
-    ]))
-  }
   if (review.compare) {
     const from = review.compare.from || {}
     const to = review.compare.to || {}
@@ -288,20 +250,34 @@ function reviewSection(review: SourceControlReview | undefined): VNodeChild | nu
       h('span', { class: 'an-wb-review__box', title: str(to.title) || str(to.label) }, str(to.label) || ''),
     ]))
   }
-  if (actions.length) {
-    parts.push(h('div', { class: 'an-wb-review__actions' }, actions.map((a) => h('button', {
-      type: 'button',
-      class: ['an-wb-chipbtn', a.active ? 'is-active' : ''],
-      title: str(a.title) || str(a.label) || a.id,
-      'data-review-action': a.id,
-      disabled: !!a.disabled,
-      onClick: () => call(review.onAction, a.id),
-    }, str(a.label) || wbIcon(a.icon || 'ellipsis')))))
+  if (review.prompt) {
+    // 原版分裂按钮：主段触发任务，▾ 段切任务文案（总结并审查/审查/总结），无四点装饰
+    parts.push(h('div', { class: 'an-wb-review__promptbar' }, [
+      h('button', {
+        type: 'button',
+        class: ['an-wb-review__prompt', review.prompt.busy ? 'is-busy' : ''],
+        title: str(review.prompt.title) || str(review.prompt.label),
+        'data-prompt': 'trigger',
+        disabled: !!review.prompt.busy,
+        onClick: () => call(review.prompt?.onTrigger),
+      }, [h('span', { class: 'an-wb-review__prompt-label' }, str(review.prompt.label))]),
+      review.prompt.onMenu
+        ? h('button', {
+            type: 'button',
+            class: 'an-wb-review__prompt-menu',
+            title: '切换审查任务',
+            'aria-label': '切换审查任务',
+            'data-prompt': 'menu',
+            onClick: () => call(review.prompt?.onMenu),
+          }, wbIcon('chevron-down'))
+        : null,
+    ]))
+  }
+  if (str(review.description)) {
+    parts.push(h('div', { class: 'an-wb-review__desc', role: 'status' }, str(review.description)))
   }
   const summaryNode = reviewSummaryNode(review)
   if (summaryNode) parts.push(summaryNode)
-  const diffsNode = reviewDiffsNode(review)
-  if (diffsNode) parts.push(diffsNode)
 
   return h('section', { class: ['an-wb-review', collapsed ? 'is-collapsed' : 'is-open'], 'data-review': 'section-wrap' }, [
     h('button', {
@@ -469,38 +445,13 @@ function renderSourceControl(params: SourceControlParams): VNodeChild {
   const views = Array.isArray(p.views) ? p.views : []
   const activeView = str(p.activeView) || (views.find((v) => v.active)?.id ?? views[0]?.id ?? '')
   const title = str(p.title) || views.find((v) => v.id === activeView)?.label || '源代码管理'
-  const headingActions = Array.isArray(p.headingActions) ? p.headingActions : []
 
   const stateNode = stateBlock(state, str(p.error), str(p.loadingText), p.empty)
   let body: VNodeChild
   if (stateNode) body = stateNode
   else {
     const parts: VNodeChild[] = []
-    const heading = str(p.heading) || '更改'
-    const headingLabel = h('span', { class: 'an-wb-source__heading-label' }, heading)
-    const headingCaret = h('span', { class: 'an-wb-caret' }, wbIcon(p.headingCollapsed ? 'chevron-right' : 'chevron-down'))
-    parts.push(h('div', { class: 'an-wb-source__heading' }, [
-      p.onToggleHeading
-        ? h('button', {
-            type: 'button',
-            class: 'an-wb-source__heading-toggle',
-            'aria-expanded': p.headingCollapsed ? 'false' : 'true',
-            title: heading,
-            onClick: () => call(p.onToggleHeading),
-          }, [headingCaret, headingLabel])
-        : h('span', { class: 'an-wb-source__heading-toggle' }, [headingCaret, headingLabel]),
-      headingActions.length
-        ? h('span', { class: 'an-wb-source__heading-acts' }, headingActions.map((a) => h('button', {
-            type: 'button',
-            class: ['an-wb-iconbtn', 'an-wb-iconbtn--sm', a.active ? 'is-active' : ''],
-            title: str(a.title) || str(a.label) || a.id,
-            'aria-label': str(a.title) || str(a.label) || a.id,
-            'data-heading-action': a.id,
-            disabled: !!a.disabled,
-            onClick: () => call(p.onHeadingAction, a.id),
-          }, [a.icon ? wbIcon(a.icon) : null, str(a.label) ? h('span', { class: 'an-wb-iconbtn__label' }, str(a.label)) : null])))
-        : null,
-    ]))
+    // 原版骨架：提交框之后直接是「更改」分组头（组头即标题，不再画一层独立 heading，避免双「更改」）
     const commitNode = commitBlock(p, state)
     if (commitNode) parts.push(commitNode)
     if (p.branchBar) {

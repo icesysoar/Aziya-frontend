@@ -181,27 +181,6 @@ export interface SourceControlGraph {
   onSelectEntry?: (id: string) => void
 }
 
-/** 审查摘要块：分类计数 chip + 文件按钮 + 等宽统计 */
-export interface WorkbenchReviewSummary {
-  title?: string
-  meta?: string
-  counts?: Array<{ id: string; label: string }>
-  emptyText?: string
-  files?: Array<{ id: string; label: string; title?: string }>
-  onFile?: (id: string) => void
-  stat?: string
-}
-
-/** 多文件差异块（壳用自有 diff 渲染器画） */
-export interface WorkbenchReviewDiffs {
-  title?: string
-  meta?: string
-  loading?: boolean
-  loadingText?: string
-  error?: string
-  files?: EditorDiffFile[]
-}
-
 export interface SourceControlReview {
   /** 默认「智能体审查」 */
   label?: string
@@ -209,15 +188,23 @@ export interface SourceControlReview {
   onToggle?: () => void
   /** 折叠态右侧摘要文案（可选） */
   hint?: string
-  /** 语义触发按钮（如「总结并审查」），壳画整行主按钮 */
-  prompt?: { id?: string; label: string; title?: string; onTrigger?: () => void }
-  /** 对比选择条（当前分支 → 上游分支） */
+  /** 分支对比条（当前分支 → 对比分支，原版在区块顶部） */
   compare?: { from?: { label?: string; title?: string }; to?: { label?: string; title?: string } }
-  /** 语义动作按钮（如「改动摘要」「全部改动」；active 表示展开中） */
-  actions?: WorkbenchAction[]
-  onAction?: (id: string) => void
-  summary?: WorkbenchReviewSummary
-  diffs?: WorkbenchReviewDiffs
+  /**
+   * 主触发按钮（原版「总结并审查」分裂按钮）：主段点击 onTrigger；
+   * ▾ 段点击 onMenu（包切换任务文案后重新渲染，如 总结并审查/审查/总结）。
+   */
+  prompt?: { label: string; title?: string; busy?: boolean; onTrigger?: () => void; onMenu?: () => void }
+  /** 触发后的一行状态说明（如「请求已填入聊天输入区」） */
+  description?: string
+  /** 改动总结块：总结文本 + 可点文件行 + 等宽统计（原版 summary 文件行样式） */
+  summary?: {
+    title?: string
+    text?: string
+    files?: Array<{ id: string; label: string; title?: string }>
+    onFile?: (id: string) => void
+    stat?: string
+  }
 }
 
 /** 面板通用状态尾巴（四类面板共用） */
@@ -240,14 +227,6 @@ export interface SourceControlParams extends WorkbenchPanelStateProps {
   meta?: string
   /** 题头下拉（如工具模式切换） */
   select?: WorkbenchSelect
-  /** 顶部更改区标题（默认「更改」） */
-  heading?: string
-  /** 顶部更改区折叠态 / 折叠回调 */
-  headingCollapsed?: boolean
-  onToggleHeading?: () => void
-  /** 顶部更改区右侧动作（刷新 / 全部暂存 / 提交已暂存…） */
-  headingActions?: WorkbenchAction[]
-  onHeadingAction?: (id: string) => void
   views?: WorkbenchViewTab[]
   activeView?: string
   onSelectView?: (id: string) => void
@@ -399,7 +378,7 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
   'workbench.sourceControl': {
     id: 'workbench.sourceControl',
     label: '工作台 · 源代码管理/资源管理器面板',
-    params: ['title', 'meta', 'select', 'heading', 'headingCollapsed', 'onToggleHeading', 'headingActions', 'onHeadingAction', 'views', 'activeView', 'onSelectView', 'branch', 'branchBar', 'filter', 'toolbar', 'onToolbarAction', 'commit', 'groups', 'onSelectItem', 'onToggleItem', 'onToggleGroup', 'onGroupAction', 'onItemAction', 'review', 'graph', 'state', 'error', 'loadingText', 'empty', 'notice'],
+    params: ['title', 'meta', 'select', 'views', 'activeView', 'onSelectView', 'branch', 'branchBar', 'filter', 'toolbar', 'onToolbarAction', 'commit', 'groups', 'onSelectItem', 'onToggleItem', 'onToggleGroup', 'onGroupAction', 'onItemAction', 'review', 'graph', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'sourceControl',
   },
