@@ -202,7 +202,10 @@ function composerMenuButton(opts: {
       },
     }, [
       codicon(item.icon) || wbIcon(item.icon || ''),
-      h('span', {}, str(item.label) || item.id),
+      h('span', { class: 'an-wb__more-item-text' }, [
+        h('span', { class: 'an-wb__more-item-label' }, str(item.label) || item.id),
+        str(item.description) ? h('span', { class: 'an-wb__more-item-desc' }, str(item.description)) : null,
+      ]),
       item.active ? h('span', { class: 'an-wb__more-item-check' }, codicon('check') || wbIcon('check')) : null,
     ]))),
   ])

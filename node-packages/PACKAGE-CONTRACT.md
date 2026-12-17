@@ -9,7 +9,7 @@
 > **contract-4 新增 R12**：数值步进器的参数名必须内嵌进胶囊（见 R12）。
 > **contract-5 新增 R13**：板内参数控件（开关/文本/选择/数字）一律走 `ctx.controls.*` 工厂，禁自绘禁复刻（见 R13）；工厂同步新增 `toggle` 开口。
 > **contract-6 新增跨包引用与归属（T 系列）**：manifest 加 `dependencies` / `exports` / `deprecated`；R1 放宽为"本包 ∪ 已声明依赖包"，未声明引用判红并列出缺谁；R2 的代码隔离不变，数据层按 `包/类型` 经壳解析引用合法；类型撞名、循环依赖、依赖缺失/版本不符一律判红；卸载被依赖包被拦；归属铁律与三路径见 §15；参数化范式见 §16。
-> **contract-11（2026-12-17）新增 `ctx.pickFiles()`**：节点包可经 `ctx.pickFiles({title, filters, multiple})` 调原生多文件选择，一次返回 `string[] | null`（取消/无桌面壳恒 null，禁 `window.electron`）；底层走独立 `dialog:pick-files` 通道，不动单数 `pickFile`。纯加法接口，旧包不调用不受影响。
+> **节点包 `ctx.pickFiles()`**：节点包可经 `ctx.pickFiles({title, filters, multi})` 调原生多文件选择，一次返回 `Array<{path,name,size?}> | null`（path 为绝对路径；取消/无桌面壳恒 null；禁 `window.electron`；每次经 `ctx.logCenter` 留审计）；底层走独立 `dialog:pick-files` 通道，不动单数 `pickFile`。纯加法接口，旧包不调用不受影响。
 > **contract-10（2026-12-17）官方面板扩到五型，SCM 对齐原版提交区**：`ctx.panels.agentChat/explorer/terminal` 入官方面板目录，对话/资源管理器/终端的骨架、图标、消息操作条、工具卡、文件树、命令行与样式全部归壳，包只传业务数据与回调；`sourceControl` 新增 `commit.mode: 'commit' | 'publish'`、`publishLabel`、`toolbarStyle: 'icons' | 'more'`：无上游是整宽「发布 Branch」主按钮（云上传字形），有上游是「提交」+ `Ctrl+Enter` 键帽，标题行只留一枚「…」。占位符仍由壳按分支拼「提交变更内容(Ctrl+Enter 在“main”提交)」。
 > **contract-9（2026-12-17）补齐原版 SCM 图形交互**：顶层 `changes.collapsed/onToggle` 折叠提交框+分组；`graph.toolbar` 补齐 refs/reveal/filter/view/sync/refresh/more 七个功能按钮（label/icon/active 由壳画）；条目 `expanded`/`files`/`hover`（作者/时间/正文/统计/引用/hash）实现点提交展开改动文件、悬停展示提交内容，`onToggleEntry`/`onHoverEntry`/`onSelectFile` 回传 id。对话浮窗从输入区布局移出（包 CSS 绝对定位）。
 > **contract-8（2026-12-17）删除原版没有的面板参数**：对齐原版 Trae CN SCM 结构，`sourceControl` 删去头 `meta`/`select`、`branchBar`、`filter`、提交框 `actions`/`onAction`/`output`、分组 `stat`、文件行 `stat`、`review.hint`、`summary.title`/`summary.stat`、图形 `autoLabel`/`autoActive`/`onAuto`、条目 `meta`/`hash`（发布动作移到标题行工具条图标；组行高对齐原版 22px）。**contract-7 新增后端规范（BE 系列）与外观判据归口**：前端外形全部归壳（DS-01/02、R8/R13、§8.2 图标、R11 widget 词表统一归属 BE-03，判据不变只归口）；后端代码必须全在包目录内（BE-01，复用 R2 import 闭包）；后端以源码为产物、`.azpkg` 由壳工具打包（BE-02）；目录/命名统一且违规判红（BE-04 新增静态判据）；能力登记/executors 结构归 BE-05（判据不变只归口）。唯一 color-accent = `#2d9089`（logo 色）。详见 §17。
@@ -71,7 +71,7 @@
 | 板级持久化 | `ctx.storage.get/set(key)`（2026-12-06 追加：落 `package-data/<id>/`，删包即净，R4；禁 localStorage） | `context.store.read/write(key)` |
 | 跨板总线 | `ctx.shared.get/set/on(key)`（2026-12-06 追加：按工作流页分作用域，换页即销毁；on 返回退订函数；禁 `window.__*__` 全局） | —— |
 | 系统目录选择 | `ctx.pickDirectory({title})`（2026-12-06 追加：取消返回 null；无桌面壳恒 null；禁 `window.electron`） | —— |
-| 文件选择（contract-11） | `ctx.pickFiles({title?, filters?, multiple?})` → `string[] \| null`，一次返回全量路径数组；取消/无桌面壳恒 null；禁 `window.electron`（filters 形如 `[{name, extensions:[]}]`，multiple 决定能否多选） | —— |
+| 文件选择 | `ctx.pickFiles({title?, filters?, multi?})` → `Array<{path,name,size?}> \| null`，一次返回全量文件清单（path 为绝对路径）；取消/无桌面壳恒 null；每次调用经 `ctx.logCenter` 留审计；禁 `window.electron`（filters 形如 `[{name, extensions:[]}]`，multi 决定能否多选） | —— |
 | 弹层 | `ctx.dialog.confirm/prompt({title, message, ...})`（2026-12-06 追加：壳统一皮肤；confirm 回 boolean、prompt 回文字/取消 null；禁 `window.prompt/confirm`） | —— |
 | 用户设置只读 | —— | `context.settings.read(name)`（2026-12-06 追加：读 `<隐私根>/settings/<name>.json`，须登记 `settings.read`；禁 homedir() 拼路径） |
 

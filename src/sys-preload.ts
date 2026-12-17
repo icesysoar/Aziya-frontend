@@ -104,8 +104,8 @@ contextBridge.exposeInMainWorld('electron', {
   pickDirectory: (p?: { title?: string }) => ipcRenderer.invoke('dialog:pick-directory', p || {}),
   // 原生单文件选择（节点包面板「导入 .azpkg」用）→ 绝对路径 | null；filters 由调用方给
   pickFile: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }> }) => ipcRenderer.invoke('dialog:pick-file', p || {}),
-  // contract-11 新增：原生多文件选择（节点包 ctx.pickFiles 用）→ 绝对路径数组 | null；multiple 决定是否允许多选
-  pickFiles: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multiple?: boolean }) => ipcRenderer.invoke('dialog:pick-files', p || {}),
+  // 原生多文件选择（节点包 ctx.pickFiles 用）→ [{path,name,size?}] | null；multi 决定是否允许多选（包侧走 ctx，不直摸 window.electron）
+  pickFiles: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multi?: boolean }) => ipcRenderer.invoke('dialog:pick-files', p || {}),
   // 设置那一屏的独立窗口。开 = show（主进程已预热/没有则现装配），关 = hide 不销毁
   openSettingsWindow: () => ipcRenderer.invoke('settings:open-window'),
   closeSettingsWindow: () => ipcRenderer.invoke('settings:close-window'),
