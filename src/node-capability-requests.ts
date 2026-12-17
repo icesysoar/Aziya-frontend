@@ -124,6 +124,17 @@ export function capabilityGaps(pkg: string): CapabilityAssessment[] {
     .filter((a) => !a.available)
     .sort((a, b) => capabilityKey(a).localeCompare(capabilityKey(b)))
 }
+/** 全局缺口视图（只读）：聚合所有已声明包的缺口，带 pkg 字段，供自动化清单查询。 */
+export function allCapabilityGaps(): Array<CapabilityAssessment & { pkg: string }> {
+  const out: Array<CapabilityAssessment & { pkg: string }> = []
+  for (const [pkg, entry] of declared) {
+    for (const a of entry.requests.map(assessCapability)) {
+      if (!a.available) out.push({ ...a, pkg })
+    }
+  }
+  return out.sort((a, b) => a.pkg.localeCompare(b.pkg) || capabilityKey(a).localeCompare(capabilityKey(b)))
+}
+
 export function checkCapabilityRequests(pkg: string): string[] {
   return capabilityGaps(pkg).map((gap) => `${capabilityKey(gap)} [${gap.status}] 壳未提供：${gap.reason || gap.key}；申请：${gap.applyEntry}`)
 }
