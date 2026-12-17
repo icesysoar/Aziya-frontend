@@ -539,7 +539,7 @@ Agent 工作台这类「IDE 面板」不再由包自绘 DOM + 自写 CSS：壳�
 // 包内 renderBoard（包继续自己调渲染函数；回调里改完状态再重渲染）
 renderBoard(view) {
   return ctx.panels.sourceControl({
-    title: '源代码管理', heading: '更改',
+    title: '源代码管理',
     branch: { name: 'main', state: 'changes' },
     toolbar: [{ id: 'more', icon: 'ellipsis', title: '更多操作' }], onToolbarAction,
     commit: {
@@ -547,10 +547,18 @@ renderBoard(view) {
       onGenerate, generateTitle: 'AI 生成提交信息', onMore, moreTitle: '更多提交选项',
       // 默认按钮「提交」+「Ctrl+Enter」，placeholder 缺省按分支拼「提交变更内容(Ctrl+Enter 在“main”提交)」
     },
+    // 提交框之后直接是「更改」分组头（组头即标题，壳不再画独立 heading，避免双「更改」）
     groups: [{ id: 'changes', label: '更改', count: 1, expanded: true,
+      actions: [{ id: 'stage-all', icon: 'plus', title: '全部暂存' }],
       items: [{ id: 'a', path: 'src/a.ts', name: 'src/a.ts', status: 'M' }] }],
-    onSelectItem, onToggleGroup,
-    review: { label: '智能体审查', collapsed: true, onToggle },
+    onSelectItem, onToggleGroup, onGroupAction,
+    review: {
+      label: '智能体审查', collapsed: true, onToggle,
+      // 原版结构：分支对比条 → 分裂主按钮（主段 onTrigger / ▾ 段 onMenu 切任务）→ 状态说明行 → 总结块
+      prompt: { label: '总结并审查', onTrigger, onMenu },
+      description: '已把「总结并审查」请求填入聊天输入区',
+      summary: { text: 'M × 1（暂存 0 · 未暂存 1）', files: [{ id: 'src/a.ts', label: 'src/a.ts' }], onFile, stat: '1 file changed' },
+    },
     graph: { title: '图形', autoLabel: '自动', onToolbarAction,
       toolbar: [{ id: 'refresh', icon: 'refresh' }, { id: 'more', icon: 'ellipsis' }],
       entries: [{ id: 'c1', subject: '…', head: true, active: true, icon: 'file-check',
@@ -572,7 +580,8 @@ renderBoard(view) {
 ```
 
 - 当前官方面板型（`workbench.sourceControl` / `workbench.editor`，目录在壳 `workbench-panel-types.ts`，后续按同法扩 `agentChat` / `terminal`）。
-- 扩展参数（包正式接入用）：`sourceControl` 支持头 `meta`/`select`、`headingCollapsed`/`onToggleHeading`/`headingActions`/`onHeadingAction`、`branchBar`、`filter`、`notice`、分组 `actions`/`stat` 与回调 `onGroupAction`、行 `kind:'file'|'dir'|'plain'`/`depth`/`expanded`/`count`/`actions` 与 `onToggleItem`/`onItemAction`、提交框 `multiline`/`submitDisabled`/`actions`/`onAction`/`output`、`review.prompt`/`compare`/`actions`/`onAction`/`summary`/`diffs`、图形条目 `meta`/`hash`/`tone` 与 `onAuto`；`editor` 支持 `meta`/`crumbs`/`pathInput`/`statusbar`/`onSaveShortcut`/`notice`、可编辑代码文档（`editable`/`currentLine`/`onInput`/`onCaret`）、多文件 `diff.files`。仍全部是业务数据/语义枚举/回调，不含外观键。
+- 扩展参数（包正式接入用）：`sourceControl` 支持头 `meta`/`select`、`branchBar`、`filter`、`notice`、分组 `actions`/`stat` 与回调 `onGroupAction`、行 `kind:'file'|'dir'|'plain'`/`depth`/`expanded`/`count`/`actions` 与 `onToggleItem`/`onItemAction`、提交框 `multiline`/`submitDisabled`/`actions`/`onAction`/`output`、`review.prompt`（`onTrigger`/`onMenu` 分裂按钮）/`compare`/`description`/`summary`（`text`/`files`/`stat`）、图形条目 `meta`/`hash`/`tone` 与 `onAuto`；`editor` 支持 `meta`/`crumbs`/`pathInput`/`statusbar`/`onSaveShortcut`/`notice`、可编辑代码文档（`editable`/`currentLine`/`onInput`/`onCaret`）、多文件 `diff.files`。仍全部是业务数据/语义枚举/回调，不含外观键。
+- 双「更改」防线：`heading`/`headingCollapsed`/`onToggleHeading`/`headingActions`/`onHeadingAction` 已从官方面板删除——「更改」标题只由分组头渲染一处（对齐原版 SCM：提交框之后直接是更改分组），折叠/全部暂存等动作挂分组头 `actions`（图标 `plus`/`minus` 由壳提供）。
 - 样例接入：`trae-workflow` 的 Git 面板与编辑器已从自绘改为调用 `ctx.panels.sourceControl/editor`（包内对应 CSS 已删，DS 三层闸 PACKAGE=OK）；其余面板（explorer/terminal/chat 等）后续按同法迁移。
 - 1:1 原版 Trae CN IDE 口径：浅色档颜色/尺寸逐点量自实机（白底 / `#edeff2` 输入 / `#31353a` 深灰提交键 / `#0063d3` 蓝图形线与胶囊 / `#0cc973` 星标 / 圆标计数 / 键帽），全在壳 `workbench-tokens.css`（`--an-wb-*`，暗色档另有一份）与 `workbench-panels.css`；图标由壳内联 SVG 提供（`workbench-icons.ts`），包不再自带图标字体。
 - 参数只收业务数据、语义枚举、回调；**任何一层**（含视图页签/工具按钮/分组条目/文件标签/文档/空态动作）都不得传 `class` / `style` / 颜色 / 尺寸 / HTML 插槽——传了不生效（渲染器只读白名单字段），测试/闸用 `auditWorkbenchParams`（`workbench-panel-types.ts`）点名违规路径。状态统一 `loading / ready / empty / error`，未知值回落 `ready`；文件状态只认 `M/A/D/R/?/C/U`，其余不出徽标。键帽提示（`shortcut`）也由壳画成 `<kbd>`，包不写 HTML。
