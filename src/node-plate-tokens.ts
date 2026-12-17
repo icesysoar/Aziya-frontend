@@ -21,21 +21,20 @@
  *   EDGE.STUB 16 = GraphWireStubLength 0.20（×77.8≈15.6px）；R_SIZE_RATIO 0.3 /
  *   R_MAX 64 为节点展开联动（ui-57 十九次修正补充）；STRAIGHT_COS = cos60°
  *   （用户「45° 仍有 bug → 改 60°」）。
- * - PLATE 比值与图标区见 docs/node-style-blueprint.md（Houdini rect.json）；本仓当前
- *   板 260×150（aspect 0.577）保留现状，PLATE 同列「目标值」与「当前值」。
+ * - PLATE 只放图标区与角系数；板的高宽比 0.3 由收起态瓦片承担（110×33，
+ *   node-tile.test.ts 锁 CSS × JS × rect.json 三方一致）。260×150 是布局兜底占位，
+ *   不是板尺寸，也不参与任何高宽比判定——旧版在此标「aspect 0.577 未对齐」系误标。
  *
  * 改值纪律：JS 改这里 + 同轮改 alpha-node-layout-fix.css 同名 --an-* +
  * node-plate-tokens.test.ts 绿（CSS 抽数与 JS 逐值交叉断言，缺一即红）。
  */
 
 export const PLATE = {
-  /** 板兜底宽高 (px)：无声明尺寸节点的默认（auto-layout / node-size 共用） */
+  /** 布局兜底宽高 (px)：无声明尺寸节点时 auto-layout / node-size 的占位估算。
+   *  ⚠ 不是「板的形状」——板（收起态瓦片）是 110×33 = 0.3，由 node-tile.test.ts 交叉断言锁住；
+   *  这两个数只进布局层间距计算，改它们不会改渲染板形，也不是高宽比来源。 */
   defaultW: 260,
   defaultH: 150,
-  /** Houdini rect 目标高宽比（高 = 0.3 × 宽） */
-  aspectRatioTarget: 0.3,
-  /** 本仓当前板高宽比（未迁移前渲染实际值） */
-  aspectRatioCurrent: 150 / 260,
   /** Houdini corner 纵向跨度（占板高 0.3 的 0.04） */
   cornerSpan: 0.04,
   /** 板角半径系数 = 0.04 / 0.3 ≈ 0.133（角半径 = 板高 × 此系数） */
