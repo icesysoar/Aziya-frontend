@@ -66,6 +66,16 @@ export const PORT = {
   slotW: 88,
 } as const
 
+/** 节点头部动作按钮（编排 / 最小化 / 折叠 / 组标题条 / 进子图）共用几何。
+ *  CSS 默认档 --an-node-btn-size / --an-node-btn-radius；原先只在 CSS 一行里，
+ *  蓝图无按钮章节 ⇒ 各按钮各写各的。纳入令牌 + 交叉断言后以代码为准。 */
+export const BUTTON = {
+  /** 按钮边长 (px)。统一所有节点头部动作按钮，禁各自写死。 */
+  size: 20,
+  /** 圆角 (px)。999 = 全胶囊；与同一颗容器上的 −/+ 折叠钮同族。 */
+  radius: 999,
+} as const
+
 export const LAYOUT = {
   dir: 'TB',
   gapX: 80,
