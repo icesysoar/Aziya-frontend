@@ -48,13 +48,13 @@ describe('缺口判定与状态流转', () => {
   })
 
   it('官方没有的能力 available=false、status=pending，带明确申请入口', () => {
-    const req: CapabilityRequest = { kind: 'block', key: 'chart', reason: '画趋势图' }
+    const req: CapabilityRequest = { kind: 'block', key: 'my-chart', reason: '画趋势图' }
     const a = assessCapability(req)
     expect(a.available).toBe(false)
     expect(a.status).toBe('pending')
     expect(a.applyEntry).toBe(CAPABILITY_APPLY_ENTRY)
     expect(a.note).toBeNull()
-    expect(capabilityKey(req)).toBe('block:chart')
+    expect(capabilityKey(req)).toBe('block:my-chart')
   })
 
   it('壳方拒绝后 status=declined 仍算缺口；收编后变 available/adopted 且进官方目录', () => {
@@ -81,19 +81,19 @@ describe('缺口判定与状态流转', () => {
 describe('装载闸判据与删包即净', () => {
   it('缺口清单写明缺哪项+状态+申请入口；合法声明不拦', () => {
     const dispose = registerCapabilityRequests(GAP_PKG, [
-      { kind: 'block', key: 'chart', reason: '趋势图' },
+      { kind: 'block', key: 'my-chart', reason: '趋势图' },
       { kind: 'slot', key: 'node.flags' },
       { kind: 'permission', key: 'network.fetch' },
     ])
     const gaps = capabilityGaps(GAP_PKG)
     expect(gaps).toHaveLength(1)
-    expect(gaps[0].key).toBe('chart')
+    expect(gaps[0].key).toBe('my-chart')
     const check = checkCapabilityRequests(GAP_PKG)
     expect(check).toHaveLength(1)
-    expect(check[0]).toContain('block:chart [pending]')
+    expect(check[0]).toContain('block:my-chart [pending]')
     expect(check[0]).toContain(CAPABILITY_APPLY_ENTRY)
 
-    setCapabilityReview(GAP_PKG, { kind: 'block', key: 'chart' }, 'adopted')
+    setCapabilityReview(GAP_PKG, { kind: 'block', key: 'my-chart' }, 'adopted')
     expect(checkCapabilityRequests(GAP_PKG)).toEqual([])
     dispose()
     expect(capabilityGaps(GAP_PKG)).toEqual([])
