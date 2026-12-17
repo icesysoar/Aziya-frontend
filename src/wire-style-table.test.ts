@@ -3,6 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {
   WIRE_STYLE_TABLE,
+  HOUDINI_WIRE_STYLE_THEMES,
+  wireShapeFor,
   wireStyleFor,
   wireStrokeToken,
   wireStrokeWidth,
@@ -15,6 +17,30 @@ import {
 describe('wire-style-table（独立连线样式表，对齐 Houdini default.wirestyles）', () => {
   it('默认样式表为空：零规则 = 走壳内建默认，不改任何视觉', () => {
     expect(Object.keys(WIRE_STYLE_TABLE).length).toBe(0)
+  })
+
+  it('Houdini 三档逐字镜像：default 原文 data 为空，rounded/roundedh 各一条规则', () => {
+    // 原文实读 Houdini 21.0.440：default.wirestyles / rounded.wirestyles / roundedh.wirestyles
+    expect(HOUDINI_WIRE_STYLE_THEMES.default).toEqual({
+      name: 'Default Wire Style Theme', data: [],
+    })
+    expect(HOUDINI_WIRE_STYLE_THEMES.rounded).toEqual({
+      name: 'Rounded Wire Style Theme', data: [['*', 'rounded']],
+    })
+    expect(HOUDINI_WIRE_STYLE_THEMES.roundedh).toEqual({
+      name: 'Rounded Wire Style in VOPs Theme', data: [['Vop', 'rounded']],
+    })
+  })
+
+  it('线型查表：default 全空，rounded 通配命中一切，roundedh 只 Vop 族', () => {
+    expect(wireShapeFor('default', '*')).toBeNull()
+    expect(wireShapeFor('default', 'Vop/foo')).toBeNull()
+    expect(wireShapeFor('rounded', 'anything')).toBe('rounded')
+    expect(wireShapeFor('rounded', 'Vop/foo')).toBe('rounded')
+    expect(wireShapeFor('roundedh', 'Vop')).toBe('rounded')
+    // 原文键是精确 "Vop"，不是族通配 —— 不替 Houdini 发明匹配语义
+    expect(wireShapeFor('roundedh', 'Vop/foo')).toBeNull()
+    expect(wireShapeFor('roundedh', 'sop/foo')).toBeNull()
   })
 
   it('未命中任何规则时，各取值为 null（消费侧据此回落内建默认）', () => {
