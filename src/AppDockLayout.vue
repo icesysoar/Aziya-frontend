@@ -11,6 +11,8 @@ import { useUiStore } from './ui-store.ts'
 // Agent 自动化宿主注册口（shell_app_block_move / column_resize / layout_reset）
 import { registerShellAppAutomationHost } from './shell-automation-runtime.ts'
 import { zoneAreaOfType, layoutOf, boardCapabilitiesReady, capabilityRegistryRev, listNodeCapabilities } from './node-capability.ts'
+// 积木目录 zone 接进落栏判据（纯函数，见 node-block-landing.ts）：包只声明积木 key，落栏由官方目录决定
+import { declaredZoneForNode } from './node-block-landing.ts'
 // 纵栈「声明最小高」地板（纯函数，独立可测；病因与算法见该文件头注）
 import { distributeStackHeights, toRatios, STACK_GROUP_MIN_PX } from './core-stack-min-height.ts'
 // F-03：侧栏最小可用宽是纯函数（可单测），组件只把栏归属喂进去
@@ -130,10 +132,9 @@ interface Participant {
   hasBoard: boolean
 }
 /* 声明口径的栏归属（能力包 usage.layout.zone），**不含记录、不含画布几何、不含宿主类型名**；必须与 resolveZone 同源：否则无记录的页种不出归属；⚠️ 这里曾挂着 `sidebar-left/sidebar-right/chat-input/nav-item` 四条按类型名的硬编码兜底；（宪法 §2.1 禁「节点专属判断留在宿主」）。2026-09-26 装载期实测四个包的；zoneAreaOfType 已各自返回 left/right/bottom（nav-item 无包 = 死分支），故全部删除 */
-function declaredZoneOfType(type: string): Zone {
-  const declared = zoneAreaOfType(type)
-  if (declared === 'left' || declared === 'right' || declared === 'bottom') return declared
-  return 'center'
+function declaredZoneOfType(type: string, blockType: string): Zone {
+  // 判据本体是纯函数（测的就是它）：节点自己声明优先，其次包积木目录 zone，都没有才 center
+  return declaredZoneForNode(blockType, zoneAreaOfType(type))
 }
 /* 栏归属优先级（2026-11-29 第二版：默认摆放三栏均衡，见 core-zone-balance.ts 头注）：① **记录**（zone-record 侧车，用户拖过就冻结）；② 能力包声明 usage.layout.zone（left/right/bottom 是业务语义）；③ 画布上明确偏到外侧的，认编排意图；④ 其余**不再一律判中栏** —— 按固定样式均衡分到左/中/右（数量差 ≤ 1）；旧版第 ③ 档是「中心 x 落在 0.4/0.6 分界」，而编排图本来就摆在画布中部 ⇒ 全判 center；⇒ 用户报的「进入应用状态全堆中间」。画布坐标是编排图的真相，不是应用页的真相 */
 /* 能力注册表定盘旗 + 修订号（响应式）：注册表不是响应式数据源，外置档注册晚于挂载、面板 ⟳ 重注册都会让 hasBoard 缓存过期 —— 轮询比对修订号，变了就翻转 refs 让 allNodes 失效重算；定盘且修订号连续两拍稳定即停表 */
@@ -157,7 +158,7 @@ const allNodes = computed<Participant[]>(() => {
   const hostW = hostViewport().width
   // 栏归属侧车整轮读一次（每节点一次 readZoneRecord 会把 O(1) 变成 O(n²)）；旧规则（无版本号 / 版本落后）产出的「全 center」记录不采信，否则均衡分配被它压死
   const zoneRec = isLayoutVersionCurrent(ui.appLayout) ? readZoneRecord(ui.appLayout) : {}
-  const rows: Array<{ id: string; type: string; rect: { x: number; y: number; w: number; h: number }; title: string; hasBoard: boolean; h: number }> = []
+  const rows: Array<{ id: string; type: string; blockType: string; rect: { x: number; y: number; w: number; h: number }; title: string; hasBoard: boolean; h: number }> = []
   for (const n of ((flow.nodes.value || []) as any[])) {
     if (!n || n.hidden) continue
     const d = n.data || {}
@@ -169,12 +170,14 @@ const allNodes = computed<Participant[]>(() => {
       w: Number(d.width) || Number(n.dimensions?.width) || 240,
       h: Number(d.height) || Number(n.dimensions?.height) || 160,
     }
+    const blockType = nodeBlockType({ id, type, data: d })
     rows.push({
       id,
       type,
+      blockType,
       rect,
       title: resolveNodeTitle({ id, type, data: d }),
-      hasBoard: !!nodeBlockType({ id, type, data: d }),
+      hasBoard: !!blockType,
       h: rect.h || Number(layoutOf(type).height) || 160,
     })
   }
@@ -182,7 +185,7 @@ const allNodes = computed<Participant[]>(() => {
     rows.map((r) => ({
       id: r.id,
       recorded: zoneRec[`panel:${r.id}`] ?? null,
-      declared: declaredZoneOfType(r.type),
+      declared: declaredZoneOfType(r.type, r.blockType),
       x: r.rect.x,
       y: r.rect.y,
       w: r.rect.w,

@@ -124,6 +124,15 @@ export function capabilityGaps(pkg: string): CapabilityAssessment[] {
     .filter((a) => !a.available)
     .sort((a, b) => capabilityKey(a).localeCompare(capabilityKey(b)))
 }
+/**
+ * 只读：某包声明过的积木 key（去空白，可能已 available，不是缺口视图）。
+ * 落栏判据用它查目录 zone；这里只如实给声明，不按 key 判可用、不猜落栏。
+ */
+export function declaredBlockKindsOfPkg(pkg: string): string[] {
+  const entry = declared.get(String(pkg || '').trim())
+  if (!entry) return []
+  return entry.requests.filter((r) => r.kind === 'block').map((r) => String(r.key).trim()).filter(Boolean)
+}
 /** 全局缺口视图（只读）：聚合所有已声明包的缺口，带 pkg 字段，供自动化清单查询。 */
 export function allCapabilityGaps(): Array<CapabilityAssessment & { pkg: string }> {
   const out: Array<CapabilityAssessment & { pkg: string }> = []
