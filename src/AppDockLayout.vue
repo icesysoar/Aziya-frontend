@@ -43,8 +43,8 @@ import DockNodeTab, { DOCK_STRIP_TEXT_KEY } from './ui-dock-node-tab.ts'
 import AppStatusStrip from './ui-AppStatusStrip.vue'
 import type { StatusStripPlacement } from './shell-automation-contract.ts'
 import {
-  isStripHeaderHidden, isStripHeaderVisible, isStripTextVisible, stripHeaderPosition, toggleStripPlacement,
-  type StripMenuAction,
+  isStripHeaderHidden, isStripHeaderVisible, stripTextModeOf, stripHeaderPosition, toggleStripPlacement,
+  type StripMenuAction, type StripTextMode, type StripTextValue,
 } from './core-status-strip-visibility.ts'
 import {
   readHydratedUserSetting, rememberHydratedUserSetting, pushUserSettingsKey,
@@ -1807,15 +1807,15 @@ function appResetLayout() {
 }
 const STATUS_STRIP_KEY = 'openaziya.appStatusStrip'
 type StripMap = Record<string, StatusStripPlacement>
-type StripDoc = { byPanel: StripMap; lastByPanel: StripMap; textByPanel: Record<string, boolean> }
+type StripDoc = { byPanel: StripMap; lastByPanel: StripMap; textByPanel: Record<string, StripTextValue> }
 const stripCtx = ref({ visible: false, x: 0, y: 0, panelId: '', placement: 'top' as StatusStripPlacement })
-const stripTextRef = ref<Record<string, boolean>>({})
+const stripTextRef = ref<Record<string, StripTextValue>>({})
 let stripLast: StripMap = {}
 let stripClose: (() => void) | null = null
 // 页签组件拿到的 nodeId 是裸 id，而设置表按面板 id（panel:xxx）存 —— 这里做一次翻译，
 // 否则「显示文字」的开关永远查不到那枚页签（截图里勾着却依旧没字就是这个断点）。
-const stripTextForTabs = computed<Record<string, boolean>>(() => {
-  const out: Record<string, boolean> = {}
+const stripTextForTabs = computed<Record<string, StripTextValue>>(() => {
+  const out: Record<string, StripTextValue> = {}
   for (const [pid, v] of Object.entries(stripTextRef.value)) {
     const nid = nodeIdOfPanel(pid)
     if (nid) out[nid] = v
@@ -1839,10 +1839,10 @@ function readStripDoc(): StripDoc {
       }
       return out
     }
-    const text: Record<string, boolean> = {}
+    const text: Record<string, StripTextValue> = {}
     if (doc.textByPanel && typeof doc.textByPanel === 'object') {
       for (const [id, v] of Object.entries(doc.textByPanel)) {
-        if (typeof v === 'boolean') text[id] = v
+        if (typeof v === 'boolean' || v === 'all' || v === 'active' || v === 'off') text[id] = v
       }
     }
     return { byPanel: pick(doc.byPanel), lastByPanel: pick(doc.lastByPanel), textByPanel: text }
@@ -1972,8 +1972,11 @@ function onStripSelect(action: StripMenuAction): void {
   const pid = stripCtx.value.panelId
   closeStripCtx()
   if (!pid) return
-  if (action === 'text') {
-    const next = !isStripTextVisible(stripTextRef.value, pid)
+  if (action === 'text' || action === 'text-active') {
+    const current = stripTextModeOf(stripTextRef.value[pid])
+    const next: StripTextMode = action === 'text'
+      ? (current === 'off' ? 'all' : 'off')
+      : (current === 'active' ? 'all' : 'active')
     stripTextRef.value = { ...stripTextRef.value, [pid]: next }
     writeStripDoc({ byPanel: readStripMap(), lastByPanel: stripLast, textByPanel: stripTextRef.value })
     return
@@ -2144,7 +2147,7 @@ async function appResizePanel(input: { panel: string; width?: number; height?: n
       :y="stripCtx.y"
       :placement="stripCtx.placement"
       :editing="editable"
-      :text-visible="isStripTextVisible(stripTextRef, stripCtx.panelId)"
+      :text-mode="stripTextModeOf(stripTextRef[stripCtx.panelId])"
       @select="onStripSelect"
       @close="closeStripCtx"
     />

@@ -176,9 +176,10 @@
               opacity 0.12s ease 0.3s,
               margin-left 0.28s cubic-bezier(0.4, 0, 0.6, 1);
 }
-/* ─── 摆放方向：横排保留文字，竖排旋转 90°（用户 2026-12-17 定调） ───
- * 上/下：每枚页签都带文字；左/右：文字写作 vertical-rl（顺时针 90°），圆片保持正圆。
- * 「显示文字」关掉时按面板打 text-off，整族收起，不影响其它面板。 */
+/* ─── 摆放方向：横排保留文字，竖排把横排整行转 90°（用户 2026-12-17 定调） ───
+ * 上/下：按开启的文字模式显示；左/右：vertical-rl + text-orientation:sideways，
+ * 即横排那行字整体顺时针转 90°，不是逐字竖排（逐字竖排中文会直立，读起来不是同一行）。
+ * text-off 全关；text-active-only 时非激活页签的文字由 dv-active-tab 判据收起。 */
 .app-dock .dv-tabs-and-actions-container:not(.dv-groupview-header-vertical) .dock-node-tab__label {
   grid-template-columns: 1fr;
   opacity: 1;
@@ -211,11 +212,15 @@
   margin-left: 0;
   margin-top: var(--an-space-1, .25rem);
   writing-mode: vertical-rl;
+  text-orientation: sideways;
 }
 .app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dock-node-tab__text {
   writing-mode: vertical-rl;
+  text-orientation: sideways;
 }
 .app-dock .dock-node-tab--text-off .dock-node-tab__label { display: none; }
+/* 原版行为重开：只有被点中的那枚显示文字，其余只留图标；激活态问 dockview 的 class */
+.app-dock .dv-tab:not(.dv-active-tab) .dock-node-tab--text-active-only .dock-node-tab__label { display: none; }
 
 /* 自定义页签吃掉了 dockview DefaultTab 自带的关闭钮 —— 这里补回同一枚。
    类名沿用 .dv-default-tab-action（显形时机/悬停反馈由既有规则管），这里只补按钮基底。 */

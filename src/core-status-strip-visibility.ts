@@ -23,8 +23,8 @@ export function isStripHeaderVisible(placement: StatusStripPlacement, editing: b
   return !isStripHeaderHidden(placement, editing)
 }
 
-/** 右键菜单动作：四个方向 + 隐藏开关 + 文字开关 */
-export type StripMenuAction = StatusStripPlacement | 'text'
+/** 右键菜单动作：四个方向 + 隐藏开关 + 文字开关/仅激活开关 */
+export type StripMenuAction = StatusStripPlacement | 'text' | 'text-active'
 
 /**
  * 隐藏是开关而不是单向阀：再点一次回到上次摆放位置，没记过就回顶部。
@@ -35,7 +35,24 @@ export function toggleStripPlacement(current: StatusStripPlacement, last?: Statu
   return last && last !== 'hidden' ? last : 'top'
 }
 
-/** 文字默认显示：只有显式 false 才是用户主动关掉 */
-export function isStripTextVisible(textByPanel: Record<string, boolean>, panelId: string): boolean {
-  return textByPanel[panelId] !== false
+/**
+ * 页签文字三态：全部显示（缺省）/ 仅当前激活那枚显示（原版行为）/ 隐藏。
+ * 老存档里的 true/false 原样升级为 all/off，不需要迁移脚本。
+ */
+export type StripTextMode = 'all' | 'active' | 'off'
+export type StripTextValue = boolean | StripTextMode
+
+export function stripTextModeOf(raw: unknown): StripTextMode {
+  if (raw === 'active') return 'active'
+  if (raw === false || raw === 'off') return 'off'
+  return 'all'
+}
+
+export function stripTextVisibleForMode(mode: StripTextMode, active: boolean): boolean {
+  return mode !== 'off' && (mode === 'all' || active)
+}
+
+/** 兼容老判据：布尔表按三态口径读，缺省仍是显示 */
+export function isStripTextVisible(textByPanel: Record<string, StripTextValue>, panelId: string): boolean {
+  return stripTextModeOf(textByPanel[panelId]) !== 'off'
 }
