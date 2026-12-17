@@ -1,4 +1,5 @@
 import { isShellAutomationCommand, SHELL_AUTOMATION_TOOLS, SHELL_AUTOMATION_VERSION } from './shell-automation-contract.ts'
+import { executeAutomationAction } from './automation-execute-core.ts'
 
 export type ShellAutomationInvoker = (command: string, args: unknown, by?: string) => Promise<{ ok: boolean; result?: unknown; error?: string }>
 
@@ -29,6 +30,16 @@ export function handleShellAutomationRoutes(ctx: ShellAutomationHttpContext, inv
       .then((out) => send(200, out))
       .catch((error) => send(200, { ok: false, error: error instanceof Error ? error.message : String(error) }))
     return true
+  }
+  // 画布执行器 dry_run=false 的真执行口（此前只挂 invoke → 必然 404，语义级 cook 走不通）。
+  // 只跑纯计算白名单，危险动作回 400 且不在后端开无沙箱执行面。
+  if (method === 'POST' && path === '/api/automation/execute') {
+    const action = String(json.action || '')
+    const params = json.params && typeof json.params === 'object' && !Array.isArray(json.params)
+      ? json.params as Record<string, unknown>
+      : {}
+    const out = executeAutomationAction(action, params)
+    return send(out.ok ? 200 : 400, out)
   }
   if (path !== '/mcp') return false
   if (method === 'GET') return send(405, { ok: false, error: 'MCP Streamable HTTP 使用 POST；此实现为无状态 JSON-RPC' })
