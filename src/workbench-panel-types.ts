@@ -392,19 +392,30 @@ export interface AgentChatWelcome {
   description?: string
   suggestions?: ChatSuggestion[]
 }
+/** composer 档位选择项：与 WorkbenchAction 同形（id / label / icon / active / disabled），壳画浮层，包给语义 */
+export interface ComposerMenuItem {
+  id: string
+  label: string
+  icon?: string
+  active?: boolean
+  disabled?: boolean
+}
 export interface AgentChatComposer {
   value?: string
   placeholder?: string
   disabled?: boolean
   contexts?: ChatChip[]
-  autoApprove?: { label?: string; active?: boolean; onToggle?: () => void }
-  agent?: { label: string; onSelect?: () => void }
-  model?: { label: string; onSelect?: () => void }
+  autoApprove?: { label?: string; active?: boolean; onToggle?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
+  agent?: { label: string; onSelect?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
+  model?: { label: string; onSelect?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
   microphone?: { icon?: string; title?: string; onClick?: () => void }
   send?: { label?: string; disabled?: boolean; onSend?: () => void }
   onInput?: (value: string) => void
   onAttach?: () => void
   onMore?: () => void
+  /** ＋更多 浮层：给菜单项时点开选择（onMenuSelect 回 id）；只给 onMore 则是普通按钮 */
+  menu?: ComposerMenuItem[]
+  onMenuSelect?: (id: string) => void
 }
 export interface AgentChatParams extends WorkbenchPanelStateProps {
   title?: string

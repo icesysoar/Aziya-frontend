@@ -685,6 +685,12 @@
 .an-wb-chat__tools { display: flex; align-items: center; gap: 4px; padding: 4px 6px; }
 .an-wb-chat__tool { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--an-wb-text-muted); font-size: 11px; cursor: pointer; }
 .an-wb-chat__tool.is-active { color: var(--an-wb-accent); }
+.an-wb-chat__tool--menu { padding: 0; }
+.an-wb-chat__tool-summary { gap: 4px; padding: 3px 6px; white-space: nowrap; }
+.an-wb-chat__tool-summary:hover { background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); border-radius: 4px; }
+.an-wb__more-item.is-active { color: var(--an-wb-accent); }
+.an-wb__more-item-check { margin-left: auto; display: inline-flex; }
+.an-wb__more-item.is-disabled { opacity: .45; cursor: not-allowed; }
 .an-wb-chat__send { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 5px; background: var(--an-wb-accent); color: var(--an-wb-accent-fg); cursor: pointer; }
 .an-wb-chat__send:disabled { opacity: .5; cursor: not-allowed; }
 .an-wb-explorer__filter { flex: none; padding: 6px 12px; }

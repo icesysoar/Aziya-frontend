@@ -18,6 +18,8 @@ import { enforceSideMinWidths, columnWidthsPx } from './ui-side-min-width.ts'
 import { leafIdsOf, findColumnLayer } from './core-fill-layout.ts'
 // 2026-11-29 用户裁定：默认摆放三栏均衡（纯函数，见 core-zone-balance.ts 头注）
 import { assignBalancedZones } from './core-zone-balance.ts'
+// 应用块查找：nodeId 可按 id / type / title 解析，收在暂存区的也能恢复（纯函数，见 app-block-resolve.ts）
+import { resolveAppBlockId } from './app-block-resolve.ts'
 import {
   canPersistDockLayout, dockZoneFromRects, prepareDockLayoutRestore, resolveDockViewport,
 } from './core-dock-layout-stability.ts'
@@ -1747,18 +1749,21 @@ function appMoveBlock(nodeId: string, zone: 'left' | 'right' | 'main' | 'bottom'
   const api = apiRef.value
   if (!api || !dockReady.value) throw new Error('应用工作区尚未就绪，稍后再试')
   const z: Zone = zone === 'main' ? 'center' : zone
-  const part = participants.value.find((p) => p.id === nodeId)
+  // 自动化可拿 type / title 引用应用块（实测 shell_app_block_move 传 trae.chat，真实 id 是 n_chat）；
+  // 解析不到才报错；解析出的真身若在暂存区，走与「拖出胶囊落栏」同一条路（意图 + unstash）
+  const hit = resolveAppBlockId(nodeId, allNodes.value, ui.stashedNodes)
+  if (!hit) throw new Error(`找不到应用块：${nodeId}`)
+  const realId = hit.id
+  const part = participants.value.find((p) => p.id === realId)
   if (!part) {
-    // 收在暂存区的块 = 未挂载面板：与「拖出胶囊落栏」同一条路（意图 + unstash）
-    if (!allNodes.value.some((p) => p.id === nodeId)) throw new Error(`找不到应用块：${nodeId}`)
-    pendingPlace.set(nodeId, z)
-    ui.unstashNode(nodeId)
+    pendingPlace.set(realId, z)
+    ui.unstashNode(realId)
     persistNow()
     return
   }
-  const existing = api.panels.find((p) => p.id === panelId(nodeId))
+  const existing = api.panels.find((p) => p.id === panelId(realId))
   if (existing) treeOp(() => api.removePanel(existing))
-  pendingPlace.set(nodeId, z)
+  pendingPlace.set(realId, z)
   mountParticipant(part)
   persistNow()
 }
