@@ -16,15 +16,21 @@ import { highlightCodeHtml, renderMarkdownHtml } from './workbench-code.ts'
 import {
   normalizeSourceStatus,
   normalizeWorkbenchState,
+  type AgentChatParams,
+  type ChatMessage,
+  type ChatToolCall,
   type EditorDocument,
   type EditorParams,
   type EditorTab,
+  type ExplorerParams,
+  type ExplorerTreeNode,
   type SourceControlGraph,
   type SourceControlGraphEntry,
   type SourceControlGroup,
   type SourceControlItem,
   type SourceControlParams,
   type SourceControlReview,
+  type TerminalParams,
   type WorkbenchAction,
   type WorkbenchNotice,
 } from './workbench-panel-types.ts'
@@ -81,6 +87,70 @@ function actionButton(a: WorkbenchAction, onAction: (id: string) => void): VNode
     disabled: !!a.disabled,
     onClick: () => call(onAction, a.id),
   }, [ico, label ? h('span', { class: 'an-wb-iconbtn__label' }, label) : null])
+}
+
+/**
+ * 图形工具条：原版是七枚动作，「筛选 / 更多」点击后要有可操作的浮层。
+ * 浮层走原生 details，状态归浏览器，包仍只传 id / label / icon / menu，不碰 DOM 与 CSS。
+ */
+function graphToolbar(actions: WorkbenchAction[] | undefined, onAction: ((id: string) => void) | undefined): VNodeChild {
+  if (!Array.isArray(actions) || !actions.length) return null
+  return h('div', { class: 'an-wb-graph__tools' }, actions.map((a) => {
+    const label = str(a.label)
+    const title = str(a.title) || label || a.id
+    const ico = codicon(a.icon) || wbIcon(a.icon || (label ? '' : 'ellipsis'))
+    const menu = Array.isArray(a.menu) ? a.menu : []
+    if (!menu.length) return actionButton(a, (id) => call(onAction, id))
+    return h('details', {
+      class: ['an-wb-graph__pop', a.active ? 'is-active' : ''],
+      'data-graph-pop': a.id,
+    }, [
+      h('summary', {
+        class: ['an-wb-iconbtn', label ? 'an-wb-iconbtn--labeled' : '', a.active ? 'is-active' : ''],
+        title,
+        'aria-label': title,
+      }, [ico, label ? h('span', { class: 'an-wb-iconbtn__label' }, label) : null]),
+      h('div', { class: 'an-wb-graph__menu', role: 'menu' }, menu.map((item) => h('button', {
+        type: 'button',
+        class: 'an-wb-graph__menu-item',
+        role: 'menuitem',
+        'data-action': item.id,
+        disabled: !!item.disabled,
+        onClick: (ev: Event) => {
+          ;(ev.currentTarget as HTMLElement | null)?.closest?.('details')?.removeAttribute('open')
+          call(onAction, item.id)
+        },
+      }, [
+        codicon(item.icon) || wbIcon(item.icon || ''),
+        h('span', {}, str(item.label) || str(item.title) || item.id),
+      ]))),
+    ])
+  }))
+}
+
+/** 题头动作：原版 SCM 只露一枚「…」，真动作收进菜单；其余面板仍逐枚图标。 */
+function headerTools(actions: WorkbenchAction[] | undefined, variant: 'icons' | 'more' | undefined, onAction: ((id: string) => void) | undefined): VNodeChild {
+  if (!Array.isArray(actions) || !actions.length) return null
+  if (variant !== 'more') {
+    return h('div', { class: 'an-wb__tools' }, actions.map((a) => actionButton(a, (id) => call(onAction, id))))
+  }
+  return h('details', { class: 'an-wb__more', 'data-header-more': '' }, [
+    h('summary', { class: 'an-wb__more-summary', title: '更多操作', 'aria-label': '更多操作' }, codicon('ellipsis') || wbIcon('ellipsis')),
+    h('div', { class: 'an-wb__more-menu', role: 'menu' }, actions.map((a) => h('button', {
+      type: 'button',
+      class: 'an-wb__more-item',
+      role: 'menuitem',
+      'data-action': a.id,
+      disabled: !!a.disabled,
+      onClick: (ev: Event) => {
+        ;(ev.currentTarget as HTMLElement | null)?.closest?.('details')?.removeAttribute('open')
+        call(onAction, a.id)
+      },
+    }, [
+      codicon(a.icon) || wbIcon(a.icon || ''),
+      h('span', {}, str(a.label) || str(a.title) || a.id),
+    ]))),
+  ])
 }
 
 function statusMeta(status: string): { cls: string; label: string } {
@@ -375,9 +445,7 @@ function graphSection(graph: SourceControlGraph | undefined): VNodeChild | null 
     h('span', { class: 'an-wb-caret' }, wbIcon(collapsed ? 'chevron-right' : 'chevron-down')),
     h('span', { class: 'an-wb-graph__title' }, str(graph.title) || '图形'),
   ])
-  const toolsNode = toolbar.length
-    ? h('div', { class: 'an-wb-graph__tools' }, toolbar.map((a) => actionButton(a, (id) => call(graph.onToolbarAction, id))))
-    : null
+  const toolsNode = graphToolbar(toolbar, (id) => call(graph.onToolbarAction, id))
   return h('section', { class: ['an-wb-graph', collapsed ? 'is-collapsed' : 'is-open'], 'data-graph': 'section' }, [
     h('div', { class: 'an-wb-graph__bar' }, [head, h('span', { class: 'an-wb__spacer' }), toolsNode]),
     !collapsed && entries.length
@@ -391,8 +459,10 @@ function commitBlock(p: SourceControlParams, state: string): VNodeChild | null {
   if (!commit || state === 'loading' || state === 'error') return null
   const branchName = str(p.branch?.name)
   const fallbackPlaceholder = branchName ? `提交变更内容(Ctrl+Enter 在“${branchName}”提交)` : '提交变更内容(Ctrl+Enter 提交)'
-  const submitLabel = str(commit.submitLabel) || '提交'
-  const submitHint = commit.submitHint === undefined ? 'Ctrl+Enter' : str(commit.submitHint)
+  const publishing = commit.mode === 'publish'
+  // 原版两态：有上游 = ✓ 提交（Ctrl+Enter 键帽）；无上游 = 云上传「发布 Branch」整宽主按钮
+  const submitLabel = publishing ? (str(commit.publishLabel) || '发布 Branch') : (str(commit.submitLabel) || '提交')
+  const submitHint = publishing ? '' : (commit.submitHint === undefined ? 'Ctrl+Enter' : str(commit.submitHint))
   const inputDisabled = !!commit.disabled || !!commit.busy
   const submitDisabled = inputDisabled || !!commit.submitDisabled
   const input = commit.multiline
@@ -434,7 +504,7 @@ function commitBlock(p: SourceControlParams, state: string): VNodeChild | null {
             title: str(commit.moreTitle) || '更多提交选项',
             'aria-label': str(commit.moreTitle) || '更多提交选项',
             onClick: () => call(commit.onMore),
-          }, wbIcon('chevron-down'))
+          }, codicon('chevronDown') || wbIcon('chevron-down'))
         : null,
     ]),
     h('div', { class: ['an-wb-commit__bar', commit.onMore ? 'has-more' : ''] }, [
@@ -445,7 +515,7 @@ function commitBlock(p: SourceControlParams, state: string): VNodeChild | null {
         title: submitLabel,
         onClick: () => call(commit.onSubmit),
       }, [
-        wbIcon('check'),
+        codicon(publishing ? 'cloudUpload' : 'check') || wbIcon(publishing ? 'cloud' : 'check'),
         h('span', { class: 'an-wb-commit__label' }, commit.busy ? '…' : submitLabel),
         submitHint ? h('span', { class: 'an-wb-commit__hint' }, submitHint) : null,
       ]),
@@ -457,7 +527,7 @@ function commitBlock(p: SourceControlParams, state: string): VNodeChild | null {
             'aria-label': str(commit.moreTitle) || '更多提交选项',
             disabled: submitDisabled,
             onClick: () => call(commit.onMore),
-          }, wbIcon('chevron-down'))
+          }, codicon('chevronDown') || wbIcon('chevron-down'))
         : null,
     ]),
   ])
@@ -521,9 +591,7 @@ function renderSourceControl(params: SourceControlParams): VNodeChild {
     h('header', { class: 'an-wb__head' }, [
       h('strong', { class: 'an-wb__title' }, title),
       h('span', { class: 'an-wb__spacer' }),
-      Array.isArray(p.toolbar) && p.toolbar.length
-        ? h('div', { class: 'an-wb__tools' }, p.toolbar.map((a) => actionButton(a, (id) => call(p.onToolbarAction, id))))
-        : null,
+      headerTools(p.toolbar, p.toolbarStyle, p.onToolbarAction),
     ]),
     noticeBlock(p.notice),
     body,
@@ -757,10 +825,320 @@ function renderEditor(params: EditorParams): VNodeChild {
   ])
 }
 
-/** 给 `ctx.panels` 用的两组渲染函数（名字与 WORKBENCH_PANELS[].render 对齐） */
+/* ── contract-10：对话 / 资源管理器 / 终端，骨架全归壳 ───────────────────── */
+
+function toolCard(call: ChatToolCall, messageId: string, p: AgentChatParams): VNodeChild {
+  const open = !!call.expanded
+  return h('div', { class: ['an-wb-tool', `is-${call.status || 'running'}`], 'data-tool': call.id }, [
+    h('button', {
+      type: 'button',
+      class: 'an-wb-tool__row',
+      onClick: () => call2(p.onToolToggle, messageId, call.id),
+    }, [
+      h('span', { class: 'an-wb-tool__state' }, codicon(call.status === 'failed' ? 'error' : call.status === 'success' ? 'check' : 'history') || wbIcon('check')),
+      h('span', { class: 'an-wb-tool__name' }, str(call.title) || str(call.name) || '工具调用'),
+      call.summary ? h('span', { class: 'an-wb-tool__summary', title: str(call.summary) }, str(call.summary)) : null,
+      typeof call.duration === 'number' ? h('span', { class: 'an-wb-tool__time' }, `${(call.duration / 1000).toFixed(1)}s`) : null,
+      h('span', { class: 'an-wb-tool__chevron' }, open ? '⌃' : '⌄'),
+    ]),
+    open ? h('div', { class: 'an-wb-tool__detail' }, [
+      h('div', { class: 'an-wb-tool__label' }, '参数'),
+      h('pre', {}, JSON.stringify(call.args || {}, null, 2)),
+      call.output ? h('div', { class: 'an-wb-tool__label' }, '结果') : null,
+      call.output ? h('pre', { class: 'an-wb-tool__output' }, str(call.output).slice(0, 16000)) : null,
+      call.error ? h('div', { class: 'an-wb-tool__error' }, str(call.error)) : null,
+      (call.actions || []).map((a) => h('button', {
+        type: 'button', class: 'an-wb-tool__action', 'data-action': a.id,
+        onClick: () => call2(p.onMessageAction, messageId, a.id),
+      }, str(a.label) || a.id)),
+    ]) : null,
+  ])
+}
+
+/** `call` 这个名字在本文件已被通用回调助手占用，这里单独一个别名避免遮蔽。 */
+function call2(fn: unknown, ...args: unknown[]): void {
+  call(fn, ...args)
+}
+
+function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
+  const actions = (message.actions || []).map((a) => h('button', {
+    type: 'button',
+    class: 'an-wb-msg__action',
+    title: str(a.title) || str(a.label) || a.id,
+    'aria-label': str(a.title) || str(a.label) || a.id,
+    'data-action': a.id,
+    disabled: !!a.disabled,
+    onClick: () => call2(p.onMessageAction, message.id, a.id),
+  }, codicon(a.icon) || wbIcon(a.icon || '')))
+  if (message.role === 'user') {
+    return h('article', { class: 'an-wb-msg an-wb-msg--user', 'data-message': message.id }, [
+      (message.contexts || []).length
+        ? h('div', { class: 'an-wb-msg__contexts' }, (message.contexts || []).map((c) => h('span', { class: 'an-wb-chip' }, `@ ${str(c.label)}`)))
+        : null,
+      h('div', { class: 'an-wb-msg__content' }, str(message.content)),
+      actions.length ? h('div', { class: 'an-wb-msg__footer' }, actions) : null,
+    ])
+  }
+  const tools = Array.isArray(message.tools) ? message.tools : []
+  return h('article', { class: 'an-wb-msg an-wb-msg--assistant', 'data-message': message.id }, [
+    h('div', { class: 'an-wb-msg__agent' }, [
+      h('strong', {}, 'TRAE'),
+      message.model ? h('span', { class: 'an-wb-msg__model' }, str(message.model)) : null,
+      message.status === 'running' ? h('span', { class: 'an-wb-msg__typing' }, [h('i'), h('i'), h('i')]) : null,
+    ]),
+    message.thinking
+      ? h('div', { class: 'an-wb-msg__thinking' }, [
+          h('button', { type: 'button', onClick: () => call2(p.onMessageAction, message.id, message.thinkingOpen ? 'hide-thinking' : 'show-thinking') },
+            message.thinkingOpen ? '收起思考过程' : '查看思考过程'),
+          message.thinkingOpen ? h('pre', {}, str(message.thinking)) : null,
+        ])
+      : null,
+    message.progress
+      ? h('div', { class: 'an-wb-msg__progress' }, [
+          h('span', { class: 'an-wb-msg__pulse' }),
+          h('span', {}, str(message.progress.label)),
+          typeof message.progress.round === 'number' ? h('span', {}, `R${message.progress.round + 1}`) : null,
+        ])
+      : null,
+    tools.length
+      ? h('div', { class: 'an-wb-msg__tools' }, [
+          h('button', {
+            type: 'button', class: 'an-wb-msg__tools-head',
+            onClick: () => call2(p.onMessageAction, message.id, 'toggle-tools'),
+          }, [
+            codicon(tools.every((t) => t.status === 'success') ? 'check' : 'history') || wbIcon('check'),
+            h('span', {}, str(message.toolsSummary) || `工具调用 ${tools.length} 次`),
+          ]),
+          ...(message.toolsOpen !== false ? tools.map((t) => toolCard(t, message.id, p)) : []),
+        ])
+      : null,
+    message.content && message.content.trim()
+      ? h('div', { class: 'an-wb-md', innerHTML: renderMarkdownHtml(message.content) })
+      : null,
+    message.error ? h('div', { class: 'an-wb-msg__error' }, str(message.error)) : null,
+    actions.length || message.time
+      ? h('div', { class: 'an-wb-msg__footer' }, [actions, message.time ? h('span', { class: 'an-wb-msg__time' }, str(message.time)) : null])
+      : null,
+  ])
+}
+
+function renderAgentChat(params: AgentChatParams): VNodeChild {
+  const p = params || ({} as AgentChatParams)
+  const state = normalizeWorkbenchState(p.state)
+  const messages = Array.isArray(p.messages) ? p.messages : []
+  const welcome = p.welcome
+  const composer = p.composer || {}
+  const contexts = Array.isArray(composer.contexts) ? composer.contexts : []
+  const send = composer.send || {}
+  return h('div', { class: ['an-wb', 'an-wb-chat', `an-wb--${state}`], 'data-panel': 'workbench.agentChat' }, [
+    h('header', { class: 'an-wb__head an-wb-chat__head' }, [
+      h('strong', { class: 'an-wb-chat__logo' }, 'TRAE'),
+      h('span', { class: 'an-wb-chat__title', title: str(p.subtitle) || str(p.title) }, str(p.title) || '新任务'),
+      p.badge ? h('span', { class: 'an-wb-chat__badge' }, str(p.badge)) : null,
+      h('span', { class: 'an-wb__spacer' }),
+      headerTools(p.headerActions, 'icons', p.onHeaderAction),
+      headerTools(p.headerMenu, 'more', p.onHeaderAction),
+    ]),
+    h('div', { class: 'an-wb-chat__scroll' }, [
+      state === 'loading' || state === 'error'
+        ? stateBlock(state, str(p.error), str(p.loadingText), undefined)
+        : messages.length
+          ? h('div', { class: 'an-wb-chat__messages' }, messages.map((m) => chatMessage(m, p)))
+          : welcome
+            ? h('div', { class: 'an-wb-chat__welcome' }, [
+                welcome.eyebrow ? h('div', { class: 'an-wb-chat__eyebrow' }, [codicon('sparkle') || wbIcon('sparkle'), str(welcome.eyebrow)]) : null,
+                h('h1', {}, str(welcome.title)),
+                welcome.description ? h('p', {}, str(welcome.description)) : null,
+                (welcome.suggestions || []).length
+                  ? h('div', { class: 'an-wb-chat__suggestions' }, (welcome.suggestions || []).map((s) => h('button', {
+                      type: 'button', class: 'an-wb-chat__suggestion', 'data-suggestion': s.id,
+                      onClick: () => call2(p.onSuggestion, s.id, s.title),
+                    }, [h('strong', {}, str(s.title)), s.detail ? h('small', {}, str(s.detail)) : null])))
+                  : null,
+              ])
+            : h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.emptyText) || '暂无消息'),
+      (p.followups || []).length
+        ? h('div', { class: 'an-wb-chat__followups' }, (p.followups || []).map((s) => h('button', {
+            type: 'button', class: 'an-wb-chat__followup', 'data-suggestion': s.id,
+            onClick: () => call2(p.onSuggestion, s.id, s.title),
+          }, str(s.title))))
+        : null,
+    ]),
+    p.queue
+      ? h('div', { class: 'an-wb-chat__queue' }, [
+          h('strong', {}, str(p.queue.label)),
+          p.queue.detail ? h('span', {}, str(p.queue.detail)) : null,
+          p.queue.onConfirm ? h('button', { type: 'button', class: 'an-wb-chat__queue-confirm', onClick: () => p.queue?.onConfirm?.() }, '全部确认') : null,
+        ])
+      : null,
+    p.rules && (p.rules.chips || []).length
+      ? h('div', { class: 'an-wb-chat__rules', title: '项目规则会自动加入系统提示' }, [
+          h('span', { class: 'an-wb-chat__rules-label' }, str(p.rules.label) || '参考内容'),
+          (p.rules.chips || []).map((c) => h('span', { class: 'an-wb-chip', title: str(c.title) }, str(c.label))),
+        ])
+      : null,
+    h('div', { class: 'an-wb-chat__composer' }, [
+      contexts.length
+        ? h('div', { class: 'an-wb-chat__contexts' }, contexts.map((c) => h('span', { class: 'an-wb-chip', 'data-context': c.id }, str(c.label))))
+        : null,
+      h('textarea', {
+        class: 'an-wb-chat__input',
+        rows: 2,
+        value: str(composer.value),
+        placeholder: str(composer.placeholder) || '添加上下文，/ 使用命令和技能',
+        disabled: !!composer.disabled,
+        'aria-label': '聊天输入',
+        onInput: (ev: Event) => call(composer.onInput, (ev.target as HTMLTextAreaElement | null)?.value ?? ''),
+        onKeydown: (ev: KeyboardEvent) => {
+          if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); call(send.onSend) }
+        },
+      }),
+      h('div', { class: 'an-wb-chat__tools' }, [
+        composer.autoApprove
+          ? h('button', {
+              type: 'button', class: ['an-wb-chat__tool', composer.autoApprove.active ? 'is-active' : ''],
+              onClick: () => composer.autoApprove?.onToggle?.(),
+            }, [codicon('check') || wbIcon('check'), h('span', {}, str(composer.autoApprove.label) || '自动审批')])
+          : null,
+        composer.agent
+          ? h('button', { type: 'button', class: 'an-wb-chat__tool', onClick: () => composer.agent?.onSelect?.() }, [codicon('sparkle') || wbIcon('sparkle'), h('span', {}, str(composer.agent.label))])
+          : null,
+        composer.model
+          ? h('button', { type: 'button', class: 'an-wb-chat__tool', onClick: () => composer.model?.onSelect?.() }, [h('span', {}, str(composer.model.label))])
+          : null,
+        h('span', { class: 'an-wb__spacer' }),
+        composer.onAttach
+          ? h('button', { type: 'button', class: 'an-wb-iconbtn', title: '附加文件', 'aria-label': '附加文件', onClick: () => composer.onAttach?.() }, codicon('attach') || wbIcon('file'))
+          : null,
+        composer.microphone
+          ? h('button', { type: 'button', class: 'an-wb-iconbtn', title: str(composer.microphone.title) || '语音输入', 'aria-label': '语音输入', onClick: () => call(composer.microphone?.onClick) }, codicon(composer.microphone.icon) || wbIcon('file'))
+          : null,
+        h('button', {
+          type: 'button', class: 'an-wb-chat__send', disabled: !!send.disabled || !!composer.disabled,
+          title: str(send.label) || '发送', 'aria-label': str(send.label) || '发送',
+          onClick: () => call(send.onSend),
+        }, codicon('arrowUp') || wbIcon('chevron-right')),
+      ]),
+    ]),
+  ])
+}
+
+function explorerNode(node: ExplorerTreeNode, p: ExplorerParams): VNodeChild {
+  const folder = node.kind === 'folder'
+  const open = !!node.expanded
+  return h('div', { class: ['an-wb-tree__node', folder ? 'is-folder' : 'is-file'], 'data-path': node.path }, [
+    h('button', {
+      type: 'button', class: 'an-wb-tree__row',
+      onClick: () => folder ? call(p.onToggle, node.path) : call(p.onSelect, node.path),
+    }, [
+      folder
+        ? h('span', { class: 'an-wb-tree__caret' }, open ? '⌄' : '⌃')
+        : h('span', { class: 'an-wb-tree__caret an-wb-tree__caret--leaf' }),
+      codicon(folder ? 'folder' : node.status ? 'fileCode' : 'file') || wbIcon(folder ? 'folder' : 'file'),
+      h('span', { class: 'an-wb-tree__name' }, str(node.name) || str(node.path)),
+      node.status ? h('span', { class: 'an-wb-tree__status' }, str(node.status)) : null,
+      (node.actions || []).map((a) => h('button', {
+        type: 'button', class: 'an-wb-iconbtn', title: str(a.title) || a.id, 'data-action': a.id,
+        onClick: (ev: Event) => { ev.stopPropagation(); call(p.onNodeAction, node.path, a.id) },
+      }, codicon(a.icon) || wbIcon(a.icon || ''))),
+    ]),
+    folder && open && node.children?.length
+      ? h('div', { class: 'an-wb-tree__children' }, node.children.map((c) => explorerNode(c, p)))
+      : null,
+  ])
+}
+
+function renderExplorer(params: ExplorerParams): VNodeChild {
+  const p = params || ({} as ExplorerParams)
+  const state = normalizeWorkbenchState(p.state)
+  const nodes = Array.isArray(p.nodes) ? p.nodes : []
+  return h('div', { class: ['an-wb', 'an-wb-explorer', `an-wb--${state}`], 'data-panel': 'workbench.explorer' }, [
+    h('header', { class: 'an-wb__head' }, [
+      h('strong', { class: 'an-wb__title' }, str(p.title) || '资源管理器'),
+      h('span', { class: 'an-wb__spacer' }),
+      headerTools(p.toolbar, 'icons', p.onToolbarAction),
+    ]),
+    p.pathInput
+      ? h('div', { class: 'an-wb-pathbar' }, [
+          h('input', {
+            class: 'an-wb-pathbar__input', type: 'text', value: str(p.pathInput.value),
+            placeholder: str(p.pathInput.placeholder) || '工作区绝对路径', 'aria-label': '工作区绝对路径',
+            onInput: (ev: Event) => call(p.pathInput?.onInput, (ev.target as HTMLInputElement | null)?.value ?? ''),
+            onKeydown: (ev: KeyboardEvent) => { if (ev.key === 'Enter') call(p.pathInput?.onSubmit) },
+          }),
+          h('button', { type: 'button', class: 'an-wb-iconbtn', title: '打开', 'aria-label': '打开', onClick: () => call(p.pathInput?.onSubmit) }, wbIcon('folder')),
+        ])
+      : null,
+    p.filter
+      ? h('div', { class: 'an-wb-explorer__filter' }, [
+          h('input', {
+            class: 'an-wb-explorer__filter-input', type: 'search', value: str(p.filter.value),
+            placeholder: str(p.filter.placeholder) || '筛选文件', 'aria-label': '筛选文件',
+            onInput: (ev: Event) => call(p.filter?.onInput, (ev.target as HTMLInputElement | null)?.value ?? ''),
+            onKeydown: (ev: KeyboardEvent) => { if (ev.key === 'Enter') call(p.filter?.onSubmit) },
+          }),
+        ])
+      : null,
+    noticeBlock(p.notice),
+    h('div', { class: 'an-wb-explorer__body' }, [
+      nodes.length ? nodes.map((n) => explorerNode(n, p)) : h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.empty?.text) || '没有匹配文件'),
+    ]),
+  ])
+}
+
+function renderTerminal(params: TerminalParams): VNodeChild {
+  const p = params || ({} as TerminalParams)
+  const state = normalizeWorkbenchState(p.state)
+  const lines = Array.isArray(p.lines) ? p.lines : []
+  const command = p.command || {}
+  return h('div', { class: ['an-wb', 'an-wb-terminal', `an-wb--${state}`], 'data-panel': 'workbench.terminal' }, [
+    h('header', { class: 'an-wb__head' }, [
+      h('strong', { class: 'an-wb__title' }, str(p.title) || '终端'),
+      p.subtitle ? h('span', { class: 'an-wb__subtitle' }, str(p.subtitle)) : null,
+      h('span', { class: 'an-wb__spacer' }),
+      headerTools(p.toolbar, 'icons', p.onToolbarAction),
+    ]),
+    p.pathInput
+      ? h('div', { class: 'an-wb-pathbar' }, [
+          h('input', {
+            class: 'an-wb-pathbar__input', type: 'text', value: str(p.pathInput.value),
+            placeholder: str(p.pathInput.placeholder) || '命令工作目录', 'aria-label': '命令工作目录',
+            onInput: (ev: Event) => call(p.pathInput?.onInput, (ev.target as HTMLInputElement | null)?.value ?? ''),
+          }),
+        ])
+      : null,
+    h('div', { class: 'an-wb-terminal__output' }, [
+      ...lines.map((l) => h('div', { class: ['an-wb-terminal__line', `is-${l.kind || 'output'}`], 'data-line': l.id }, str(l.text))),
+      p.output ? h('pre', { class: 'an-wb-terminal__text' }, str(p.output)) : null,
+      !lines.length && !p.output ? h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.empty?.text) || '输入命令并执行') : null,
+    ]),
+    p.error ? h('div', { class: 'an-wb-notice is-error', role: 'alert' }, str(p.error)) : null,
+    h('div', { class: 'an-wb-terminal__command' }, [
+      h('input', {
+        class: 'an-wb-terminal__input', type: 'text', value: str(command.value),
+        placeholder: str(command.placeholder) || '输入命令', 'aria-label': '命令输入',
+        disabled: !!command.disabled,
+        onInput: (ev: Event) => call(command.onInput, (ev.target as HTMLInputElement | null)?.value ?? ''),
+        onKeydown: (ev: KeyboardEvent) => {
+          call(command.onKeydown, ev)
+          if (ev.key === 'Enter' && !ev.defaultPrevented) call(command.onSubmit)
+        },
+      }),
+      h('button', {
+        type: 'button', class: 'an-wb-iconbtn', title: '执行命令', 'aria-label': '执行命令', disabled: !!command.disabled,
+        onClick: () => call(command.onSubmit),
+      }, codicon('terminal') || wbIcon('terminal')),
+    ]),
+  ])
+}
+
+/** 给 `ctx.panels` 用的渲染函数（名字与 WORKBENCH_PANELS[].render 对齐） */
 export const shellWorkbenchPanels = {
   sourceControl: renderSourceControl,
   editor: renderEditor,
+  agentChat: renderAgentChat,
+  explorer: renderExplorer,
+  terminal: renderTerminal,
 } as const
 
 export type ShellWorkbenchPanelsApi = typeof shellWorkbenchPanels
