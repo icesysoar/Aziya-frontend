@@ -12,7 +12,8 @@ import {
   normalizeWorkbenchState,
 } from './workbench-panel-types.ts'
 import { shellWorkbenchPanels } from './workbench-panels.ts'
-import { WORKBENCH_ICON_NAMES, CODICON_GLYPHS } from './workbench-icons.ts'
+import { WORKBENCH_ICON_NAMES, CODICON_GLYPHS, codicon, anWbIcon } from './workbench-icons.ts'
+import { ORIG_ICON_SVG } from './workbench-orig-icons.ts'
 
 /* 官方工作台面板渲染函数的契约测试：原版 IDE 骨架 / 状态 / 回调 / 参数边界 / 1:1 细节 token。 */
 
@@ -52,6 +53,21 @@ function classOf(v: VNode): string {
   if (typeof c === 'string') return c
   if (Array.isArray(c)) return c.filter(Boolean).join(' ')
   return ''
+}
+
+/** 原版 SVG 图标节点：span.an-wb-orig-icon[data-orig-icon] */
+function origIcons(vnode: unknown): VNode[] {
+  return findAll(vnode, (v) => classOf(v).includes('an-wb-orig-icon') && typeof (v.props as any)?.['data-orig-icon'] === 'string')
+}
+function origKeys(vnode: unknown): string[] {
+  return origIcons(vnode).map((v) => (v.props as any)['data-orig-icon'])
+}
+/** 手画 wbIcon / codicon 字体节点：图标原版化后不应再出现在渲染层（按 class token 精确匹配，避免 an-wb-iconbtn 误命中） */
+function legacyIcons(vnode: unknown): VNode[] {
+  return findAll(vnode, (v) => {
+    const tokens = classOf(v).split(/\s+/)
+    return tokens.includes('an-wb-ico') || tokens.includes('an-wb-codicon')
+  })
 }
 
 describe('工作台面板类型目录（壳官方唯一真相源）', () => {
@@ -209,12 +225,12 @@ describe('workbench.sourceControl 渲染（原版 IDE 面板骨架）', () => {
     const publish = shellWorkbenchPanels.sourceControl(params('publish')) as unknown as VNode
     expect(allText(publish)).toContain('发布 Branch')
     expect((findAll(publish, (v) => v.type === 'input')[0].props as any).placeholder).toBe('提交变更内容(Ctrl+Enter 在“main”提交)')
-    expect(findAll(publish, (v) => (v.props as any)?.['data-glyph'] === CODICON_GLYPHS.cloudUpload).length).toBe(1)
+    expect(origKeys(publish).filter((k) => k === 'cloudUpload').length).toBe(1)
     const commit = shellWorkbenchPanels.sourceControl(params('commit')) as unknown as VNode
     expect(allText(commit)).toContain('提交')
     expect(findAll(commit, (v) => classOf(v).includes('an-wb-commit__hint')).length).toBe(1)
-    expect(findAll(commit, (v) => (v.props as any)?.['data-glyph'] === CODICON_GLYPHS.check).length).toBeGreaterThan(0)
-    expect(findAll(commit, (v) => (v.props as any)?.['data-glyph'] === CODICON_GLYPHS.chevronDown).length).toBe(2)
+    expect(origKeys(commit).filter((k) => k === 'check').length).toBeGreaterThan(0)
+    expect(origKeys(commit).filter((k) => k === 'chevronDown').length).toBe(2)
   })
 
   it('原版题头只露一枚「…」：动作进菜单，点完自动收起并回传 id', () => {
@@ -467,7 +483,9 @@ describe('接线、图标与 1:1 样式边界', () => {
       expect(WORKBENCH_ICON_NAMES, `缺图标：${name}`).toContain(name)
     }
     const iconFile = read('src/workbench-icons.ts')
-    expect(iconFile).toContain("h('svg'")
+    const origFile = read('src/workbench-orig-icons.ts')
+    expect(iconFile, '统一入口 anWbIcon').toContain('anWbIcon')
+    expect(origFile, '原版 SVG 库接入').toContain('ORIG_ICON_SVG')
     expect(iconFile).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   })
 
@@ -490,12 +508,12 @@ describe('接线、图标与 1:1 样式边界', () => {
       },
     }) as unknown as VNode
     const btn = findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'refs')[0]
-    const glyph = findAll(btn as VNode, (v) => classOf(v).includes('an-wb-codicon'))[0]
-    expect(glyph, '动作按钮必须用 codicon 字体字形').toBeTruthy()
-    expect(classOf(glyph)).toContain('codicon-git-branch')
-    expect(glyph.props?.['data-glyph']).toBe('\\ec6f')
-    // 同一按钮下不得再有手画 SVG图标
-    expect(findAll(btn as VNode, (v) => v.type === 'svg').length).toBe(0)
+    expect(origKeys(btn as VNode), '动作按钮必须用原版 Trae SVG branch').toContain('branch')
+    // 原版图标即内嵌 svg（fill currentColor），不得再回落手画 wbIcon/codicon 字体
+    const ico = origIcons(btn as VNode)[0]
+    const svg = findAll(ico as VNode, (v) => v.type === 'svg')[0]
+    expect(svg.props?.fill, '原版 SVG fill currentColor').toBe('currentColor')
+    expect(legacyIcons(btn as VNode).length, '不得回落 codicon/手画').toBe(0)
   })
 
   it('对话区 codicon：标题栏/输入区/消息区字形码点与 CSS content 一一对应', () => {
@@ -528,8 +546,8 @@ describe('接线、图标与 1:1 样式边界', () => {
     // 目录描述：原版 resourceLabel.setFile 的 description = 目录
     expect(allText(file as VNode), '文件行必须带目录描述 src').toContain('src')
     // 文件类型用 codicon 字体字形，不得手画 SVG
-    expect(findAll(file as VNode, (v) => classOf(v).includes('an-wb-codicon')).length, '文件类型须用 codicon 字形').toBeGreaterThan(0)
-    expect(findAll(file as VNode, (v) => v.type === 'svg').length, '文件行不得手画 SVG').toBe(0)
+    expect(origKeys(file as VNode), '文件类型须用原版 Trae SVG fileCode').toContain('fileCode')
+    expect(legacyIcons(file as VNode).length, '文件行不得回落 codicon/手画').toBe(0)
     // 图形占位连线（原版 graph-placeholder）
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-graphfile__placeholder')).length).toBeGreaterThan(0)
   })
@@ -876,5 +894,453 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
       const keys = auditWorkbenchParams(id, { class: 'x', composer: { style: 'color:red' }, nodes: [{ innerHTML: '<b>' }] }).map((i) => i.key)
       for (const forbidden of ['class', 'innerHTML', 'style']) expect(keys, `${id} 未拦住 ${forbidden}`).toContain(forbidden)
     }
+  })
+})
+
+/* ── 原版 Trae CN agentChat 对齐（2026-12-17）────────────────────────────── */
+describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
+  const css = () => fs.readFileSync(path.join(process.cwd(), 'src/workbench-panels.css'), 'utf8').replace(/\s+/g, ' ')
+
+  it('A1 图形工具条 labeled summary 横向排列，不再竖排裁剪', () => {
+    expect(css()).toMatch(/\.an-wb-graph__pop\s*>\s*summary\.an-wb-iconbtn--labeled\s*\{[^}]*display:\s*inline-flex[^}]*\}/)
+    expect(css()).toMatch(/\.an-wb-graph__pop\s*>\s*summary\.an-wb-iconbtn--labeled\s*\{[^}]*align-items:\s*center[^}]*\}/)
+    expect(css()).toMatch(/\.an-wb-graph__pop\s*>\s*summary\.an-wb-iconbtn--labeled\s*\{[^}]*gap:\s*3px[^}]*\}/)
+  })
+
+  it('A2 composer 档位按钮覆盖 inline-grid+24px，横向自适应不被裁', () => {
+    const rule = css().match(/\.an-wb__more-summary\.an-wb-chat__tool-summary\s*\{[^}]*\}/)?.[0] || ''
+    expect(rule, '缺组合选择器规则').toBeTruthy()
+    expect(rule).toMatch(/display:\s*inline-flex/)
+    expect(rule).toMatch(/align-items:\s*center/)
+    expect(rule).toMatch(/width:\s*auto/)
+    expect(rule).toMatch(/height:\s*24px/)
+    expect(rule).toMatch(/gap:\s*4px/)
+    expect(rule).toMatch(/padding:\s*3px 6px/)
+    expect(rule).toMatch(/white-space:\s*nowrap/)
+  })
+
+  it('B1 十四个原版字形：码点表与 CSS data-glyph 一一对应', () => {
+    const glyphs: Record<string, string> = {
+      commentAdd: '\\ea6b', commentDiscussion: '\\eac7', search: '\\ea6d', desktopDownload: '\\ea78',
+      share: '\\ec25', close: '\\ea76', shield: '\\eb53', robot: '\\ec20', mic: '\\ec12', quote: '\\eb33',
+      fileMedia: '\\eaea', remove: '\\eb3b', thumbsup: '\\eb6c', thumbsdown: '\\eb6b',
+    }
+    const raw = css()
+    for (const [name, point] of Object.entries(glyphs)) {
+      expect(CODICON_GLYPHS[name], `缺码点：${name}`).toBe(point)
+      expect(raw.replace(/\s+/g, ' '), `CSS 缺字形规则：${name}`).toContain(
+        `[data-glyph='${point.replace('\\', '\\\\')}']::before { content: '${point}'; }`,
+      )
+    }
+  })
+
+  it('B2 头部：title 空不回退「新任务」，badge 仅显式传，默认无 headerMenu「…」', () => {
+    const vnode = shellWorkbenchPanels.agentChat({ composer: {} } as any) as unknown as VNode
+    expect(allText(vnode)).not.toContain('新任务')
+    expect(allText(vnode)).not.toContain('更多操作')
+    expect(findAll(vnode, (v) => (v.props as any)?.['data-header-more'] === '').length).toBe(0)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__badge')).length).toBe(0)
+    // 显式传入时显现
+    const full = shellWorkbenchPanels.agentChat({ title: '任务 A', badge: '运行中', composer: {} } as any) as unknown as VNode
+    expect(allText(full)).toContain('任务 A')
+    expect(allText(full)).toContain('运行中')
+  })
+
+  it('B2 头部：headerActions 七枚原版字形逐枚渲染并回传 id', () => {
+    const calls: string[] = []
+    const acts = [
+      { id: 'commentAdd', icon: 'commentAdd' }, { id: 'history', icon: 'history' },
+      { id: 'commentDiscussion', icon: 'commentDiscussion' }, { id: 'search', icon: 'search' },
+      { id: 'desktopDownload', icon: 'desktopDownload' }, { id: 'share', icon: 'share' }, { id: 'close', icon: 'close' },
+    ]
+    const vnode = shellWorkbenchPanels.agentChat({ headerActions: acts as any, onHeaderAction: (id: string) => calls.push(id), composer: {} } as any) as unknown as VNode
+    for (const a of acts) {
+      const btn = findAll(vnode, (v) => (v.props as any)?.['data-action'] === a.id)[0]
+      expect(btn, `缺头部动作：${a.id}`).toBeTruthy()
+      expect(origKeys(btn as VNode), `${a.id} 未用原版 Trae SVG`).toContain(a.icon)
+      ;(btn.props as any).onClick()
+    }
+    expect(calls).toEqual(acts.map((a) => a.id))
+  })
+
+  it('B2 头部 CSS：16px 图标、gap 14px、hover 圆角浅灰底', () => {
+    const text = css()
+    const headRule = text.match(/\.an-wb-chat__head[^{]*\{[^}]*\}/g)?.join(' ') || ''
+    expect(headRule, '缺 chat 头部布局规则').toMatch(/gap:\s*14px/)
+    expect(text).toMatch(/\.an-wb-chat__head\s+\.an-wb-iconbtn[^{]*\{[^}]*width:\s*16px[^}]*\}/)
+    expect(text).toMatch(/\.an-wb-chat__head\s+\.an-wb-iconbtn:hover[^{]*\{[^}]*border-radius:[^}]*\}/)
+  })
+
+  it('B3 composer 底行顺序与图标：+ → approve(shield) → agent(robot) → spacer → model(chevronDown) → mic → send(arrowUp)', () => {
+    const vnode = shellWorkbenchPanels.agentChat({ composer: {
+      value: 'hi',
+      menu: [{ id: 'cmd', label: '命令' }],
+      autoApprove: { label: '自动', menu: [{ id: 'a', label: 'A' }] },
+      agent: { label: 'Agent', menu: [{ id: 'r', label: 'R' }] },
+      model: { label: 'sonnet', menu: [{ id: 's', label: 'S' }] },
+      microphone: { icon: 'mic' },
+      send: {},
+    } } as any) as unknown as VNode
+    const tools = findAll(vnode, (v) => classOf(v).split(/\s+/).includes('an-wb-chat__tools'))[0]
+    const kids = (tools.children as any[]).filter(Boolean)
+    const mark = (v: any): string => {
+      for (const k of ['data-composer-more', 'data-composer-approve', 'data-composer-agent', 'data-composer-model']) {
+        if (v.props?.[k] === '') return k
+      }
+      if (v.props?.['data-composer-mic'] === '') return 'mic'
+      if (classOf(v).includes('an-wb__spacer')) return 'spacer'
+      if (classOf(v).includes('an-wb-chat__send')) return 'send'
+      return ''
+    }
+    expect(kids.map(mark).filter(Boolean)).toEqual([
+      'data-composer-more', 'data-composer-approve', 'data-composer-agent', 'spacer', 'data-composer-model', 'mic', 'send',
+    ])
+    const glyphOf = (marker: string) => {
+      const host = findAll(vnode, (v) => (v.props as any)?.[marker] === '')[0]
+      return origKeys(host as VNode)
+    }
+    expect(glyphOf('data-composer-approve')).toContain('shield')
+    expect(glyphOf('data-composer-agent')).toContain('robot')
+    expect(glyphOf('data-composer-more')).toContain('plus')
+    expect(glyphOf('data-composer-model')).toContain('chevronDown')
+    expect(glyphOf('data-composer-model')).not.toContain('sparkle')
+    expect(glyphOf('data-composer-mic')).toContain('mic')
+  })
+
+  it('B3 send：disabled 只受 send.disabled，composer.disabled 不屏蔽；运行中出 stop 方块', () => {
+    const base = { value: 'x', disabled: true, menu: [{ id: 'c', label: '命令' }] }
+    const normal = shellWorkbenchPanels.agentChat({ composer: { ...base, send: { disabled: false } } } as any) as unknown as VNode
+    const send1 = findAll(normal, (v) => classOf(v).includes('an-wb-chat__send'))[0]
+    expect(send1.props?.disabled, 'composer.disabled 不应屏蔽 send').toBe(false)
+    expect(origKeys(send1 as VNode).filter((k) => k === 'arrowUp').length).toBe(1)
+
+    const stopped = shellWorkbenchPanels.agentChat({ composer: { ...base, send: { running: true } } } as any) as unknown as VNode
+    const send2 = findAll(stopped, (v) => classOf(v).includes('an-wb-chat__send'))[0]
+    expect(origKeys(send2 as VNode).filter((k) => k === 'stop').length).toBe(1)
+    expect(send2.props?.disabled).toBe(false)
+  })
+
+  it('B3 enhance 可选槽位：右上角 sparkle 按钮回传 onClick；不传则不渲染', () => {
+    const none = shellWorkbenchPanels.agentChat({ composer: {} } as any) as unknown as VNode
+    expect(findAll(none, (v) => (v.props as any)?.['data-composer-enhance'] === '').length).toBe(0)
+    let hit = false
+    const vnode = shellWorkbenchPanels.agentChat({ composer: { enhance: { title: '优化输入', onClick: () => { hit = true } } } } as any) as unknown as VNode
+    const btn = findAll(vnode, (v) => (v.props as any)?.['data-composer-enhance'] === '')[0]
+    expect(btn, '缺 enhance 按钮').toBeTruthy()
+    expect(origKeys(btn as VNode).filter((k) => k === 'sparkle').length).toBe(1)
+    ;(btn.props as any).onClick()
+    expect(hit).toBe(true)
+  })
+
+  it('B3 composer CSS：浅灰 12px 大圆角、textarea64/13、send28/6、菜单向上240px', () => {
+    const text = css()
+    const composer = text.match(/\.an-wb-chat__composer\s*\{[^}]*\}/)?.[0] || ''
+    expect(composer).toMatch(/border-radius:\s*12px/)
+    expect(composer).toMatch(/margin:\s*0 12px 10px/)
+    expect(composer).toMatch(/padding:\s*4px 6px 6px/)
+    const input = text.match(/\.an-wb-chat__input\s*\{[^}]*\}/)?.[0] || ''
+    expect(input).toMatch(/min-height:\s*64px/)
+    expect(input).toMatch(/13px/)
+    const send = text.match(/\.an-wb-chat__send[^{]*\{[^}]*\}/)?.[0] || ''
+    expect(send).toMatch(/width:\s*28px/)
+    expect(send).toMatch(/height:\s*28px/)
+    expect(send).toMatch(/border-radius:\s*6px/)
+    expect(text).toMatch(/\.an-wb-chat__tool--menu\s+\.an-wb__more-menu\s*\{[^}]*bottom:\s*calc\(100%\s*\+\s*6px\)[^}]*top:\s*auto[^}]*\}/)
+    expect(text).toMatch(/\.an-wb-chat__tool--menu\s+\.an-wb__more-menu[^{]*\{[^}]*width:\s*240px/)
+  })
+
+  it('B4 assistant 头隐藏，运行中在消息末尾出三点；用户 actions 默认 hover 显示', () => {
+    const done = shellWorkbenchPanels.agentChat({ messages: [
+      { id: 'a1', role: 'assistant', model: 'sonnet', content: 'ok' },
+    ], composer: {} } as any) as unknown as VNode
+    expect(findAll(done, (v) => classOf(v).includes('an-wb-msg__agent')).length, '原版无 TRAE+模型头').toBe(0)
+    expect(allText(done)).not.toContain('sonnet')
+
+    const running = shellWorkbenchPanels.agentChat({ messages: [
+      { id: 'a2', role: 'assistant', status: 'running', content: 'thinking' },
+    ], composer: {} } as any) as unknown as VNode
+    expect(findAll(running, (v) => classOf(v).includes('an-wb-msg__typing')).length).toBe(1)
+
+    const user = shellWorkbenchPanels.agentChat({ messages: [
+      { id: 'u1', role: 'user', content: 'hi', actions: [{ id: 'copy', icon: 'copy' }] },
+    ], composer: {} } as any) as unknown as VNode
+    expect(findAll(user, (v) => classOf(v).includes('an-wb-msg__footer')).length).toBeGreaterThan(0)
+    expect(css()).toMatch(/\.an-wb-msg--user\s+\.an-wb-msg__footer\s*\{[^}]*opacity:\s*0[^}]*\}/)
+    expect(css()).toMatch(/\.an-wb-msg--user:hover\s+\.an-wb-msg__footer[^{]*\{[^}]*opacity:\s*1[^}]*\}/)
+  })
+
+  it('B4 changes 卡片：+N/-N、展开文件行、头/↗/文件路径三种回调', () => {
+    const calls: string[] = []
+    const vnode = shellWorkbenchPanels.agentChat({ messages: [
+      { id: 'm1', role: 'assistant', changes: {
+        count: 3, additions: 12, deletions: 4, expanded: true,
+        files: [{ id: 'f1', path: 'src/a.ts' }, { id: 'f2', path: 'src/b.ts' }],
+      } },
+    ], onMessageAction: (id: string, action: string) => calls.push(`${id}:${action}`), composer: {} } as any) as unknown as VNode
+    expect(allText(vnode)).toContain('3 个文件已更改')
+    expect(allText(vnode)).toContain('+12')
+    expect(allText(vnode)).toContain('-4')
+    const card = findAll(vnode, (v) => classOf(v).includes('an-wb-msg__changes'))[0]
+    expect(card).toBeTruthy()
+    const head = findAll(card as VNode, (v) => classOf(v).includes('an-wb-msg__changes-head'))[0]
+    ;(head.props as any).onClick()
+    const open = findAll(card as VNode, (v) => (v.props as any)?.['data-change-action'] === 'open-changes')[0]
+    expect(open).toBeTruthy(); (open.props as any).onClick()
+    const file = findAll(card as VNode, (v) => (v.props as any)?.['data-change-path'] === 'src/a.ts')[0]
+    expect(file).toBeTruthy(); (file.props as any).onClick()
+    expect(calls).toEqual(['m1:toggle-changes', 'm1:open-changes', 'm1:open-change:src/a.ts'])
+    expect(findAll(card as VNode, (v) => (v.props as any)?.['data-change-path']).length).toBe(2)
+    // 无 additions 时不显 +N
+    const noNum = shellWorkbenchPanels.agentChat({ messages: [
+      { id: 'm2', role: 'assistant', changes: { count: 1, files: [] } },
+    ], composer: {} } as any) as unknown as VNode
+    expect(allText(noNum)).not.toContain('+undefined')
+  })
+
+  it('B4 meta 圆环进度与 reviewBar 全部撤销/保留回调', () => {
+    const vnode = shellWorkbenchPanels.agentChat({
+      messages: [{ id: 'm1', role: 'assistant', content: 'x', meta: { label: '代码变更', percent: 66 } }],
+      reviewBar: { label: '2 个文件待审查', busy: false, onDiscard: () => {}, onKeep: () => {} },
+      composer: {},
+    } as any) as unknown as VNode
+    expect(allText(vnode)).toContain('代码变更')
+    expect(allText(vnode)).toContain('66%')
+    const ring = findAll(vnode, (v) => classOf(v).includes('an-wb-msg__meta-ring'))[0]
+    expect(ring, 'meta 圆环进度').toBeTruthy()
+    const arc = findAll(ring as VNode, (v) => typeof (v.props as any)?.['stroke-dasharray'] === 'string')[0]
+    expect(arc, '圆环按 percent 画出弧长').toBeTruthy()
+    expect((arc.props as any)['stroke-dasharray']).not.toBe('0.00 28.27')
+    const bar = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__reviewbar'))[0]
+    expect(bar).toBeTruthy()
+    expect(allText(bar as VNode)).toContain('2 个文件待审查')
+    expect(allText(bar as VNode)).toContain('全部撤销')
+    expect(allText(bar as VNode)).toContain('全部保留')
+  })
+
+  it('B4 reviewBar busy 禁用；工具汇总默认收起、thinking/progress 无左边框、followups 胶囊', () => {
+    const busy = shellWorkbenchPanels.agentChat({
+      reviewBar: { label: '3 个文件待审查', busy: true }, composer: {},
+    } as any) as unknown as VNode
+    const discards = findAll(busy, (v) => classOf(v).includes('an-wb-chat__review-discard'))
+    const keeps = findAll(busy, (v) => classOf(v).includes('an-wb-chat__review-keep'))
+    expect(discards[0].props?.disabled).toBe(true)
+    expect(keeps[0].props?.disabled).toBe(true)
+
+    const collapsed = shellWorkbenchPanels.agentChat({ messages: [
+      { id: 'm1', role: 'assistant', tools: [
+        { id: 't1', name: 'bash', status: 'success' }, { id: 't2', name: 'read', status: 'success' },
+      ], toolsOpen: false, thinking: 'hmm', progress: { label: '执行中' } },
+    ], composer: {} } as any) as unknown as VNode
+    expect(findAll(collapsed, (v) => (v.props as any)?.['data-tool'] === 't1').length, '工具汇总默认收起').toBe(0)
+    expect(findAll(collapsed, (v) => classOf(v).includes('an-wb-msg__thinking')).length).toBe(1)
+    expect(findAll(collapsed, (v) => classOf(v).includes('an-wb-msg__progress')).length).toBe(1)
+
+    const text = css()
+    expect(text).toMatch(/\.an-wb-msg__tools\s*\{[^}]*border:\s*0/)
+    expect(text).toMatch(/\.an-wb-msg__thinking[^{]*\{[^}]*border-left:\s*0/)
+    expect(text).toMatch(/\.an-wb-chat__followup\s*\{[^}]*border-radius:\s*8px[^}]*\}/)
+    expect(text).not.toMatch(/\.an-wb-chat__followup\s*\{[^}]*color:\s*var\(--an-wb-accent\)/)
+  })
+
+  // ── 修复轮：浮层裁切 + 图标原版化（contract-11 保持） ──────────────────
+  it('C1 composer 菜单浮层：details 设 static，定位包含块上移到 composer，向上展开并落在面板内', () => {
+    const text = css().replace(/\s+/g, ' ')
+    // details 触发器脱离 position:relative，浮层不再相对 24px 按钮定位
+    expect(text, 'details 必须设 static 才能把定位包含块交给 composer').toMatch(
+      /\.an-wb-chat__tool--menu\.an-wb__more\s*\{[^}]*position:\s*static[^}]*\}/)
+    const menu = text.match(/\.an-wb-chat__tool--menu \.an-wb__more-menu\s*\{[^}]*\}/)?.[0] || ''
+    expect(menu, '浮层向上展开').toMatch(/top:\s*auto/)
+    expect(menu, '浮层底边贴近触发器上方 6px').toMatch(/bottom:\s*calc\(100%\s*\+\s*6px\)/)
+    expect(menu, '左对齐触发器').toMatch(/left:\s*0/)
+    expect(menu, '取消默认 right:0').toMatch(/right:\s*auto/)
+    expect(menu).toMatch(/width:\s*240px/)
+    expect(menu, '横向不溢出面板').toMatch(/max-width:\s*calc\(100%\s*-\s*12px\)/)
+    expect(menu, '长列表(103 项模型)限高+滚动，纵向不溢出面板顶部').toMatch(/max-height:/)
+    expect(menu, '浮层内部滚动').toMatch(/overflow-y:\s*auto/)
+    const model = text.match(/\.an-wb-chat__tool--menu\[data-composer-model\] \.an-wb__more-menu\s*\{[^}]*\}/)?.[0] || ''
+    expect(model, 'model 在右端，菜单改右对齐').toMatch(/left:\s*auto/)
+    expect(model).toMatch(/right:\s*0/)
+    expect(text, 'composer 仍需 position:relative 作包含块').toMatch(
+      /\.an-wb-chat__composer\s*\{[^}]*position:\s*relative/)
+  })
+
+  it('C2 补 10 个原版 codicon：registry GLYPHS + CSS data-glyph + codicon() 可产出字形', () => {
+    const glyphs: Record<string, string> = {
+      chevronRight: '\\eab6', chevronUp: '\\eab7', unfold: '\\eb73', insert: '\\ec11', forward: '\\ec73',
+      link: '\\eb15', linkExternal: '\\eb14', openPreview: '\\eb28', thumbsupFilled: '\\ec14', thumbsdownFilled: '\\ec13',
+    }
+    const raw = css().replace(/\s+/g, ' ')
+    for (const [name, point] of Object.entries(glyphs)) {
+      expect(CODICON_GLYPHS[name], `registry 缺码点：${name}`).toBe(point)
+      expect(codicon(name), `codicon() 产不出字形：${name}`).toBeTruthy()
+      expect(raw, `CSS 缺 data-glyph 规则：${name}`).toContain(
+        `[data-glyph='${point.replace('\\', '\\\\')}']::before { content: '${point}'; }`)
+    }
+  })
+
+  it('C3 图标原版化：changes/工具/树/消息操作不再输出 Unicode 冒充字形，全走 codicon', () => {
+    const chat = shellWorkbenchPanels.agentChat({
+      messages: [{
+        id: 'm1', role: 'assistant',
+        changes: { count: 2, files: [{ id: 'f1', path: 'a.ts' }], expanded: true },
+        actions: [{ id: 'like', icon: 'thumbsupFilled', active: true }, { id: 'dislike', icon: 'thumbsdownFilled' }],
+        tools: [{ id: 't1', name: 'bash', status: 'success', expanded: true }], toolsOpen: true,
+      }],
+      reviewBar: { label: '2 个文件待审查', busy: false },
+      composer: {},
+    } as any) as unknown as VNode
+    const text = allText(chat)
+    expect(text, '不允许 ⇅ 冒充 unfold').not.toContain('⇅')
+    expect(text, '不允许 ↗ 冒充 linkExternal').not.toContain('↗')
+    expect(text, '不允许 ⌃/⌄ 冒充 chevron').not.toMatch(/[⌃⌄]/)
+    // 新增字形确实渲染为 data-glyph 节点（chevronDown/Right 折叠态由 C4 资源管理器覆盖）
+    for (const key of ['unfold', 'linkExternal', 'chevronUp']) {
+      expect(origKeys(chat).filter((k) => k === key).length,
+        `未渲染原版 Trae SVG ${key}`).toBeGreaterThan(0)
+    }
+    // 消息操作 active 态
+    const like = findAll(chat, (v) => (v.props as any)?.['data-action'] === 'like')[0]
+    expect(like, '消息操作按钮').toBeTruthy()
+    expect(classOf(like), 'like 按钮 active 态必须落到 class').toContain('is-active')
+    expect(origKeys(like as VNode), 'active 用原版 thumbsup SVG（filled 映射原版 thumbsup）').toContain('thumbsup')
+  })
+
+  it('C4 资源管理器 caret 展开/折叠用原版 chevron SVG，不回落手画/字体图标', () => {
+    const tree = shellWorkbenchPanels.explorer({
+      title: '资源管理器',
+      nodes: [
+        { id: 'a', path: 'a', name: 'src', kind: 'folder', expanded: true, children: [
+          { id: 'b', path: 'a/b.ts', name: 'b.ts', kind: 'file' },
+        ] },
+        { id: 'c', path: 'c', name: 'docs', kind: 'folder', expanded: false },
+      ],
+    } as any) as unknown as VNode
+    const carets = findAll(tree, (v) => classOf(v).includes('an-wb-tree__caret'))
+    const origCarets = carets.filter((v) => origIcons(v as VNode).length > 0)
+    expect(origCarets.length, '折叠节点 caret 走原版 Trae SVG').toBeGreaterThan(0)
+    // 展开=chevronDown、折叠=chevronRight
+    expect(origKeys(tree).filter((k) => k === 'chevronDown').length).toBeGreaterThan(0)
+    expect(origKeys(tree).filter((k) => k === 'chevronRight').length).toBeGreaterThan(0)
+    expect(legacyIcons(tree).length, 'caret 不得回落手画 wbIcon/codicon 字体').toBe(0)
+  })
+})
+
+/* ── 原版 Trae SOLO SVG 图标库接入（contract-11 不变）───────────────────── */
+describe('D 原版 Trae SOLO SVG 图标化', () => {
+  const css = () => fs.readFileSync(path.join(process.cwd(), 'src/workbench-panels.css'), 'utf8').replace(/\s+/g, ' ')
+
+  it('D1 ORIG_ICON_SVG 68 键 + anWbIcon 命中/别名/回落/size/className', () => {
+    expect(Object.keys(ORIG_ICON_SVG).length, '原版图标库键数').toBe(68)
+    const v = anWbIcon('commentAdd') as VNode
+    expect(classOf(v), '命中出 an-wb-orig-icon').toContain('an-wb-orig-icon')
+    expect((v.props as any)['data-orig-icon']).toBe('commentAdd')
+    expect((v.props as any).style, 'span 带 size inline style').toMatch(/width:\s*16px/)
+    const svg = findAll(v, (x) => x.type === 'svg')[0]
+    expect(svg, '内嵌 svg').toBeTruthy()
+    expect(svg.props?.viewBox).toBe('0 0 16 16')
+    expect(svg.props?.fill).toBe('currentColor')
+    const paths = findAll(svg as VNode, (x) => x.type === 'path')
+    expect(paths.length, 'svg 内填原版 path（非 innerHTML）').toBeGreaterThan(0)
+    expect(svg.children && 'innerHTML' in (svg as any)).toBeFalsy()
+    expect(paths[0].props?.d, 'path d 取自原版 SVG').toBeTruthy()
+    expect(ORIG_ICON_SVG.commentAdd).toContain(paths[0].props?.d as string)
+    // kebab→camel + 用户点名的别名
+    for (const [input, key] of Object.entries({
+      'chevron-down': 'chevronDown', 'thumbs-up': 'thumbsup', 'thumbs-down': 'thumbsdown',
+      'file-code': 'fileCode', 'new-file': 'newFile', 'comment-add': 'commentAdd',
+      'file-media': 'fileMedia', 'cloud-upload': 'cloudUpload', code: 'fileCode',
+      markdown: 'fileText', 'settings-gear': 'gear',
+    })) {
+      expect((anWbIcon(input) as VNode).props?.['data-orig-icon'], `${input}→${key}`).toBe(key)
+    }
+    // 未命中回落：orig/codicon 都没有但 wbIcon 有的键 → 手画兜底；只有 codicon 有的键（不在此例）回落 codicon
+    expect(classOf(anWbIcon('split') as VNode)).toContain('an-wb-ico')
+    // size / className
+    const c = anWbIcon('plus', 12, 'my-cls') as VNode
+    expect((c.props as any).style).toMatch(/width:\s*12px/)
+    expect(classOf(c)).toContain('my-cls')
+  })
+
+  it('D2 头部七枚 + composer 底行全部 data-orig-icon，无手画/字体图标', () => {
+    const acts = [
+      { id: 'commentAdd', icon: 'commentAdd' }, { id: 'history', icon: 'history' },
+      { id: 'commentDiscussion', icon: 'commentDiscussion' }, { id: 'search', icon: 'search' },
+      { id: 'desktopDownload', icon: 'desktopDownload' }, { id: 'share', icon: 'share' }, { id: 'close', icon: 'close' },
+    ]
+    const vnode = shellWorkbenchPanels.agentChat({
+      headerActions: acts as any, composer: {
+        value: 'x',
+        menu: [{ id: 'ctx', label: '引用', icon: 'at' }],
+        autoApprove: { label: '自动', icon: 'approvalAuto', menu: [{ id: 'a', label: 'A', icon: 'approvalAuto' }] },
+        agent: { label: 'Agent', menu: [{ id: 'r', label: 'R', icon: 'robot' }] },
+        model: { label: 'sonnet', menu: [{ id: 'm', label: 'M', icon: 'cpu' }] },
+        microphone: {}, send: {},
+      },
+    } as any) as unknown as VNode
+    const keys = origKeys(vnode)
+    for (const k of ['commentAdd', 'history', 'commentDiscussion', 'search', 'desktopDownload', 'share', 'close',
+      'plus', 'approvalAuto', 'robot', 'at', 'cpu']) expect(keys, `缺原版 SVG：${k}`).toContain(k)
+    expect(legacyIcons(vnode).map((v) => `${classOf(v)}|${(v.props as any)?.['data-ico'] || (v.props as any)?.['data-glyph'] || ''}`), '渲染层不得有手画 wbIcon/codicon').toEqual([])
+  })
+
+  it('D3 消息操作/changesCard/工具行/资源管理器图标全部走原版 SVG', () => {
+    const vnode = shellWorkbenchPanels.agentChat({
+      composer: {},
+      messages: [{
+        id: 'm1', role: 'assistant', content: 'ok', status: 'done',
+        actions: [
+          { id: 'copy', icon: 'copy' }, { id: 'retry', icon: 'retry' }, { id: 'quote', icon: 'quote' },
+          { id: 'edit', icon: 'edit' }, { id: 'trash', icon: 'trash' },
+        ],
+        changes: { count: 2, additions: 3, deletions: 1, files: [{ id: 'a', path: 'src/a.ts' }], expanded: true },
+        tools: [{ id: 't1', title: 'run', status: 'success', detail: 'x', expanded: true }], toolsOpen: true,
+      }] as any,
+    } as any) as unknown as VNode
+    const keys = origKeys(vnode)
+    for (const k of ['copy', 'retry', 'quote', 'edit', 'trash', 'file', 'unfold', 'linkExternal', 'chevronUp', 'check'])
+      expect(keys, `消息区缺原版 SVG：${k}`).toContain(k)
+    const explorer = shellWorkbenchPanels.explorer({
+      nodes: [{ id: 'src', path: 'src', kind: 'folder', expanded: true, children: [{ id: 'a', path: 'src/a.ts', kind: 'file', status: 'M' }] }],
+      toolbar: [{ id: 'newFile', icon: 'newFile' }, { id: 'refresh', icon: 'refresh' }] as any,
+    } as any) as unknown as VNode
+    const exKeys = origKeys(explorer)
+    for (const k of ['newFile', 'refresh', 'chevronDown', 'folder', 'fileCode'])
+      expect(exKeys, `资源管理器缺原版 SVG：${k}`).toContain(k)
+  })
+
+  it('D4 autoApprove.icon 随档位切换 + menuTitle 顶部标题行 + 菜单项两行原版图标', () => {
+    const vnode = shellWorkbenchPanels.agentChat({ composer: {
+      autoApprove: {
+        label: '自动', icon: 'approvalAuto', menuTitle: '如何批准 Agent 的操作？',
+        menu: [
+          { id: 'manual', label: '手动审批', icon: 'approvalManual', description: '每次询问' },
+          { id: 'auto', label: '自动审批', icon: 'approvalAuto', description: '自动批准', active: true },
+          { id: 'full', label: '完全访问', icon: 'approvalFullAccess', description: '不询问' },
+          { id: 'custom', label: '自定义', icon: 'settings', description: '自定义规则' },
+        ],
+      },
+    } } as any) as unknown as VNode
+    // 触发图标来自包传 icon，不再写死 shield
+    const approveHost = findAll(vnode, (v) => Object.prototype.hasOwnProperty.call(v.props || {}, 'data-composer-approve'))[0]
+    expect(approveHost, '权限触发按钮').toBeTruthy()
+    expect(origKeys(approveHost as VNode), '触发图标随档位走 approvalAuto').toContain('approvalAuto')
+    expect(origKeys(approveHost as VNode)).not.toContain('shield')
+    // menuTitle 顶部标题行
+    expect(allText(vnode)).toContain('如何批准 Agent 的操作？')
+    const title = findAll(vnode, (v) => classOf(v).includes('an-wb__more-menu-title'))[0]
+    expect(title, 'menuTitle 标题行').toBeTruthy()
+    // 四档菜单项图标走 anWbIcon，description 两行
+    const keys = origKeys(vnode)
+    for (const k of ['approvalManual', 'approvalAuto', 'approvalFullAccess', 'settings']) expect(keys).toContain(k)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb__more-item-desc')).length).toBeGreaterThanOrEqual(4)
+    expect(css(), 'menuTitle 样式 12-13px').toMatch(/\.an-wb__more-menu-title\s*\{[^}]*font-size:\s*1[23]px[^}]*\}/)
+    expect(css(), 'menuTitle 下边距 6-8px').toMatch(/\.an-wb__more-menu-title\s*\{[^}]*margin-bottom:\s*[678]px[^}]*\}/)
+  })
+
+  it('D5 渲染器源码全量改走 anWbIcon：无 codicon(/wbIcon( 调用残留', () => {
+    const ts = fs.readFileSync(path.join(process.cwd(), 'src/workbench-panels.ts'), 'utf8')
+    expect(ts, '渲染层不得再调 codicon(').not.toMatch(/codicon\(/)
+    expect(ts, '渲染层不得再调 wbIcon(').not.toMatch(/wbIcon\(/)
+    expect(ts, '渲染器使用 anWbIcon').toMatch(/anWbIcon\(/)
   })
 })

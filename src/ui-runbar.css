@@ -74,8 +74,8 @@
 }
 .alpha-runbar__btn:hover:not(:disabled) { background: #34a49c; }
 .alpha-runbar__btn:disabled { opacity: .55; cursor: not-allowed; }
-.alpha-runbar__btn--step { background: var(--card); border-color: var(--border); color: inherit; border-radius: 6px; }
-.alpha-runbar__btn--continue { background: #2d9089; color: #fff; border-radius: 6px; }
+.alpha-runbar__btn--step { background: var(--card); border-color: var(--border); color: inherit; border-radius: var(--an-btn-filled-radius); }
+.alpha-runbar__btn--continue { background: #2d9089; color: #fff; border-radius: var(--an-btn-filled-radius); }
 .alpha-runbar__icon { display: inline-flex; }
 .alpha-runbar__label { white-space: nowrap; }
 .alpha-runbar__dropdown {

@@ -1,5 +1,6 @@
 // node-capability-requests.ts — 能力声明与缺口登记：包声明所需积木/菜单槽位/权限，壳核对官方目录给出缺哪项+申请入口+状态（待审/已收编/暂不提供）；判据单一出处，契约闸与运行时共读
 import { MENU_CONTEXTS, MENU_SLOTS, isMenuContext } from './node-mode-slots.ts'
+import { isOfficialBlock } from './node-block-catalog.ts'
 
 export type CapabilityKind = 'block' | 'slot' | 'permission'
 export type CapabilityStatus = 'pending' | 'adopted' | 'declined'
@@ -72,7 +73,8 @@ export function assessCapability(req: CapabilityRequest): CapabilityAssessment {
   const errs = validateCapabilityRequest(req)
   if (errs.length) throw new Error(errs.join('；'))
   const id = capabilityKey(req)
-  const available = official.has(id)
+  // 积木增加「目录已启用」通道，与旧 adopted 通道（official）并集；其余能力仍只查 official
+  const available = official.has(id) || (req.kind === 'block' && isOfficialBlock(req.key))
   const review = reviews.get(id)
   const status: CapabilityStatus = available ? 'adopted' : (review?.status || 'pending')
   return {
@@ -122,6 +124,17 @@ export function capabilityGaps(pkg: string): CapabilityAssessment[] {
     .filter((a) => !a.available)
     .sort((a, b) => capabilityKey(a).localeCompare(capabilityKey(b)))
 }
+/** 全局缺口视图（只读）：聚合所有已声明包的缺口，带 pkg 字段，供自动化清单查询。 */
+export function allCapabilityGaps(): Array<CapabilityAssessment & { pkg: string }> {
+  const out: Array<CapabilityAssessment & { pkg: string }> = []
+  for (const [pkg, entry] of declared) {
+    for (const a of entry.requests.map(assessCapability)) {
+      if (!a.available) out.push({ ...a, pkg })
+    }
+  }
+  return out.sort((a, b) => a.pkg.localeCompare(b.pkg) || capabilityKey(a).localeCompare(capabilityKey(b)))
+}
+
 export function checkCapabilityRequests(pkg: string): string[] {
   return capabilityGaps(pkg).map((gap) => `${capabilityKey(gap)} [${gap.status}] 壳未提供：${gap.reason || gap.key}；申请：${gap.applyEntry}`)
 }

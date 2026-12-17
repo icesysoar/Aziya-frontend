@@ -69,10 +69,24 @@ export const PORT = {
  *  CSS 默认档 --an-node-btn-size / --an-node-btn-radius；原先只在 CSS 一行里，
  *  蓝图无按钮章节 ⇒ 各按钮各写各的。纳入令牌 + 交叉断言后以代码为准。 */
 export const BUTTON = {
-  /** 按钮边长 (px)。统一所有节点头部动作按钮，禁各自写死。 */
+  /** 节点头部动作按钮边长 (px)。统一所有节点头部动作按钮，禁各自写死。 */
   size: 20,
-  /** 圆角 (px)。999 = 全胶囊；与同一颗容器上的 −/+ 折叠钮同族。 */
+  /** 节点头部动作按钮圆角 (px)。999 = 全胶囊；与同一颗容器上的 −/+ 折叠钮同族。 */
   radius: 999,
+
+  // ── 面板按钮族（2026-12-17 收编散点）：值 = 收编前现网真值，零视觉变化 ──
+  /** 面板图标钮边长 (px)。workbench 图形工具条 / --sm 原写死 22px。 */
+  iconSize: 22,
+  /** 面板图标钮圆角 (px)。原写死 4px。 */
+  iconRadius: 4,
+  /** 实底图标钮边长 (px)。azb__btn--icon--sq 原写死 24px。 */
+  tileSize: 24,
+  /** 实底图标钮圆角 (px)。原写死 5px。 */
+  tileRadius: 5,
+  /** 实底文字钮圆角 (px)。azb__btn--filled / runbar step|continue 原写死 6px。 */
+  filledRadius: 6,
+  /** 标题栏图标字形边长 (px)。alpha-lib__header-btn svg 原写死 12px。 */
+  glyphSize: 12,
 } as const
 
 export const LAYOUT = {

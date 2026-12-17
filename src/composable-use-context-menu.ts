@@ -18,6 +18,10 @@ import { batchNext } from './core-batch-state.ts';
 import { isBlueprintRef, applyBlueprintVersionChoiceToNode } from './node-blueprint-ref.ts';
 // 下钻参数由契约层一处构造（与双击那条同一个函数），这里不再自己拼 detail。
 import { subgraphEnterDetail } from './node-subgraph-container.ts';
+// 作者底座菜单（09 票第 5 步，用户定：不按模式筛全显示；点击走 invoke(word)→包 server.mjs）
+import { listMenuContributions } from './node-mode-slots.ts';
+import { contributionMenuItems } from './contribution-menu-items.ts';
+import { invokeContribution } from './shell-contribution-invoke.ts';
 // ②: 下钻里那条接口线的删除必须走同一个判据（与 Delete 键那条共读 onInterfaceDisconnect）；这里的 import 只为认「这条线是不是接口线」—— 真正的撤销在 subgraph-interface 那一处
 import { isInterfaceNodeId, isLockedBlueprintRef, LOCKED_REF_EDIT_HINT } from './node-subgraph-interface.ts';
 // ④：视频产物右键菜单 —— 产物地址/路径口径与板块共读同一处（comfyViewUrl），不抄第二份 :8188 直连。
@@ -417,6 +421,15 @@ export function useContextMenu(deps) {
                     disabled: selectedNodes.length === 0,
                 },
             ];
+            // 越界翻转                ];
+            // 作者底座：包在 node.custom 等槽位贡献的动作/子菜单/链接，按当前节点类型追加（不按模式筛，全显示）。
+            // 点击经 invokeContribution(word,{nodeId}) → 后端转交包 server.mjs 的 invoke(route)；失败用状态条说人话，不静默。
+            const contributed = contributionMenuItems(
+                listMenuContributions(), 'node', selectedNodes[0]?.type,
+                (word, payload) => { void invokeContribution(word, payload).then((r) => { if (!r.ok) setStatus?.(`菜单动作失败：${r.error || word}`); }); },
+                selectedNodes[0]?.id ?? null,
+            );
+            items.push(...contributed);
             // 越界翻转定位
             const pos = clampMenuPosition(e.clientX, e.clientY);
             contextMenu.value = { x: pos.x, y: pos.y, items };

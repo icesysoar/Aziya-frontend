@@ -1,7 +1,7 @@
 import type { AgentTool } from '../node-packages/tool/core/tool-registry.ts'
 import { SHELL_AUTOMATION_TOOLS, type ShellAutomationCommand } from './shell-automation-contract.ts'
 
-const READ_ONLY = new Set<ShellAutomationCommand>(['shell_capabilities', 'shell_snapshot', 'shell_workflow_list', 'shell_node_catalog', 'shell_verify', 'shell_git_status', 'shell_git_log', 'shell_widget_temp_list', 'shell_review_run', 'shell_logs_recent'])
+export const READ_ONLY_COMMANDS = new Set<ShellAutomationCommand>(['shell_capabilities', 'shell_snapshot', 'shell_workflow_list', 'shell_node_catalog', 'shell_verify', 'shell_git_status', 'shell_git_log', 'shell_widget_temp_list', 'shell_review_run', 'shell_logs_recent', 'shell_slot_slots', 'shell_capability_gaps', 'shell_block_catalog'])
 
 async function execute(command: ShellAutomationCommand, args: Record<string, unknown>, ctx?: { agentId?: string }) {
   if (typeof window !== 'undefined') {
@@ -23,8 +23,8 @@ export const shellAutomationTools: AgentTool[] = SHELL_AUTOMATION_TOOLS.map((too
   name: tool.name,
   description: tool.description,
   parameters: tool.inputSchema as AgentTool['parameters'],
-  dangerous: !READ_ONLY.has(tool.name),
-  concurrencySafe: READ_ONLY.has(tool.name),
+  dangerous: !READ_ONLY_COMMANDS.has(tool.name),
+  concurrencySafe: READ_ONLY_COMMANDS.has(tool.name),
   deadlineMs: 60_000,
   async execute(args: Record<string, unknown>, ctx?: { agentId?: string }) {
     return execute(tool.name, args, ctx)

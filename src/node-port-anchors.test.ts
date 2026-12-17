@@ -75,7 +75,7 @@ describe('node-port-anchors — 形状表带角度锚点的消费层', () => {
     expect(src).toMatch(/import\s*\{[^}]*anchorForPort[^}]*\}\s*from\s*'\.\/node-port-anchors\.ts'/)
     const anchorPasses = src.match(/anchorForPort\(_shapeName,\s*'(input|output)'/g) || []
     expect(anchorPasses.length).toBeGreaterThanOrEqual(2)
-    // 启用判据：显式 portAnchors 或 精确登记形状的真实节点（一处配置）
-    expect(src).toMatch(/_portAnchorsOn\s*=\s*_data\.portAnchors\s*===\s*true\s*\|\|\s*isExplicitShapeType\(nodeName\)/)
+    // 启用判据：显式 portAnchors 或 锚点白名单类型（2026-12-17 拆判据：精确登记形状 ≠ 启锚点）
+    expect(src).toMatch(/_portAnchorsOn\s*=\s*_data\.portAnchors\s*===\s*true\s*\|\|\s*isAnchorEnabledType\(nodeName\)/)
   })
 })

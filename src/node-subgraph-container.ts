@@ -41,6 +41,13 @@ export interface ContainerSubgraph {
   minInputs?: number
   maxInputs?: number
   /**
+   * 网络类型（类型化网络地基）：决定哪类节点能进这层。缺席/未知 = 'generic' = 不设限
+   * ⇒ 老容器零改即兼容。判据与执行期校验都在 core-network-kind.ts（零依赖叶子）。
+   */
+  networkType?: 'generic' | 'data' | 'control' | 'ui' | 'task'
+  /** 该网络产出的数据类型锚（本轮只存不校验，留作后续连线类型强校验的单一出处） */
+  dataKind?: string
+  /**
    * 这一层自己的分组矩形（①）。缺席 = 这一层没有组，**不是**「继续用外面那份」：
    * 矩形此前是整页一份的全局列表，下钻只换 nodes/edges，于是外面那几块框被送进里面，
    * 而在里面拖动一块写回的也是那份全局列表（用户实拍：四块空框 + 「外面也会跟着动」）。

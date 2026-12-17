@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { NODE_COLOR_MAP, nodeColorOf } from './node-color-map.ts'
+import { NODE_COLOR_MAP, HOUDINI_COLOR_THEMES, nodeColorOf } from './node-color-map.ts'
 
 describe('node-color-map', () => {
+  it('Houdini 两档原文镜像：default=211 条、nocolors=空档（无 * 全局默认色）', () => {
+    expect(HOUDINI_COLOR_THEMES.default.name).toBe('Default Theme')
+    expect(HOUDINI_COLOR_THEMES.default.data).toBe(NODE_COLOR_MAP)
+    expect(Object.keys(HOUDINI_COLOR_THEMES.default.data).length).toBe(211)
+    expect(HOUDINI_COLOR_THEMES.nocolors).toEqual({ name: 'No Colors Theme', data: {} })
+    // 原文没有全局默认色档 —— 未命中类型不染色，交给 CSS 中性灰
+    expect(Object.keys(NODE_COLOR_MAP)).not.toContain('*')
+  })
+
   it('contains the 211 Houdini default.nodecolors entries', () => {
     expect(Object.keys(NODE_COLOR_MAP).length).toBe(211)
   })

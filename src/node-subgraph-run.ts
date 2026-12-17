@@ -9,6 +9,7 @@
 import { parsePortName } from './node-port-types.ts'
 import { drivenInputIds, paramCellOf, portSourceOf, readMinInputs } from './node-subgraph-interface.ts'
 import { readWidgetSpec } from './node-widget-spec.ts'
+import { networkAcceptsNode, normalizeNetworkType, type NetworkKindDef } from './core-network-kind.ts'
 import type { AnyShellPort, EdgeLike } from './node-subgraph-interface.ts'
 /** 递归执行口：由引擎注入（见 execution-engine 的 ctx.runGraph），本文件不 import 引擎 ⇒ 没有循环依赖 */
 export type RunGraphFn = (
@@ -21,6 +22,8 @@ interface ContainerCtx {
   __currentNode?: { id?: string; data?: Record<string, unknown> }
   edges?: EdgeLike[]
   runGraph?: RunGraphFn
+  /** 引擎注入的节点定义查询（用于类型化网络准入校验）；缺席时校验自动跳过 */
+  getNodeDef?: (type: string) => Record<string, unknown> | null
   log?: (m: string) => void
   warn?: (m: string) => void
 }
@@ -85,6 +88,22 @@ export async function runContainerSubgraph(
   }
   const innerSrc = Array.isArray(sub.nodes) ? (sub.nodes as Array<Record<string, unknown>>) : []
   if (!innerSrc.length) throw new Error(`${label}：里面一个节点都没有 —— 空容器交不出任何东西，双击进去放节点`)
+
+  // 类型化网络准入（地基第一件）：带类型且节点定义明确声明了别的归属 → 拒绝执行，
+  // 对齐 Houdini「节点不属于该网络」的 fail-fast。判据在零依赖叶子；getNodeDef 由引擎注入 ctx。
+  // 缺省/generic/无定义一律放行 ⇒ 老容器与老节点零改（兼容矩阵见方案文档）。
+  const netKind = normalizeNetworkType(sub.networkType)
+  if (netKind !== 'generic' && typeof ctx?.getNodeDef === 'function') {
+    const bad = innerSrc.find((n) => {
+      const type = String((n as { type?: unknown } | null)?.type ?? '')
+      if (!type) return false
+      return !networkAcceptsNode(netKind, ctx.getNodeDef!(type) as NetworkKindDef | null)
+    })
+    if (bad) {
+      const badType = String((bad as { type?: unknown } | null)?.type ?? '(未命名)')
+      throw new Error(`${label}：这层是「${netKind}」网络，节点「${badType}」不属于该类网络 —— 换同类节点或把这层改为通用网络`)
+    }
+  }
 
   // 深拷贝：参数提升的运行时覆盖绝不能写回文档（写回去 = 把「这一轮外部给了什么值」
   // 永久烙进用户的那一格默认值里，下一轮他就再也填不回自己的值了）。

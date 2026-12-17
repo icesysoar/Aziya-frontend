@@ -384,6 +384,16 @@ export interface ChatMessage {
   toolsSummary?: string
   error?: string
   actions?: WorkbenchAction[]
+  /** 原版「N 个文件已更改」卡片：包已给真实 git 统计，壳只负责渲染与回调 */
+  changes?: {
+    count: number
+    additions?: number
+    deletions?: number
+    files?: Array<{ id: string; path: string }>
+    expanded?: boolean
+  }
+  /** footer 右端元信息：小图标 + label + 竖线 + 圆环进度 + 百分比 */
+  meta?: { label?: string; percent?: number }
 }
 export interface ChatSuggestion { id: string; title: string; detail?: string }
 export interface AgentChatWelcome {
@@ -407,11 +417,15 @@ export interface AgentChatComposer {
   placeholder?: string
   disabled?: boolean
   contexts?: ChatChip[]
-  autoApprove?: { label?: string; active?: boolean; onToggle?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
+  /** 权限触发按钮：icon 按当前档位传 approvalManual/approvalAuto/approvalFullAccess/settings（缺省 shield）；menuTitle 是下拉顶部标题行 */
+  autoApprove?: { label?: string; icon?: string; menuTitle?: string; active?: boolean; onToggle?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
   agent?: { label: string; onSelect?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
   model?: { label: string; onSelect?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
   microphone?: { icon?: string; title?: string; onClick?: () => void }
-  send?: { label?: string; disabled?: boolean; onSend?: () => void }
+  /** running=true 时 send 出 stop 方块；disabled 只受本对象 disabled 控制，不被 composer.disabled 屏蔽 */
+  send?: { label?: string; disabled?: boolean; running?: boolean; onSend?: () => void }
+  /** 可选：右上角 ✦「优化输入」入口，包侧后续接「优化输入」 */
+  enhance?: { title?: string; onClick?: () => void }
   onInput?: (value: string) => void
   onAttach?: () => void
   onMore?: () => void
@@ -435,6 +449,15 @@ export interface AgentChatParams extends WorkbenchPanelStateProps {
   /** 排队/全部确认提醒卡 */
   queue?: { label: string; detail?: string; onConfirm?: () => void }
   rules?: { label?: string; chips?: ChatChip[] }
+  /** 顶部审查栏（composer 上方、rules 下方）：N 个文件待审查 + 全部撤销/保留 */
+  reviewBar?: {
+    label: string
+    discardLabel?: string
+    keepLabel?: string
+    busy?: boolean
+    onDiscard?: () => void
+    onKeep?: () => void
+  }
   composer: AgentChatComposer
   onMessageAction?: (messageId: string, actionId: string) => void
   onToolToggle?: (messageId: string, toolId: string) => void

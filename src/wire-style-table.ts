@@ -33,6 +33,47 @@ export interface WireStyle {
 /** 样式表：键 = 节点/边类型 id，支持 `族/*` 通配（精确优先）。默认空。 */
 export const WIRE_STYLE_TABLE: Record<string, WireStyle> = {}
 
+/**
+ * Houdini `config/*.wirestyles` 原文镜像（实读本机 Houdini 21.0.440，2026-12-17）。
+ * 三档的 `data` 逐字对齐原文件——默认档原文就是空数组，空是插件式设计的「关」，
+ * 不是没接线的欠账；`rounded` / `roundedh` 是可选主题档，原文只给通配/族规则。
+ *
+ * 本仓的默认表 WIRE_STYLE_TABLE 仍为空，与 Houdini `default.wirestyles` 一致。
+ * 这里的三档是**数据真相源 + 测试锁**，防止以后有人按想象编一个「Houdini 默认线型」。
+ * Houdini 原生的线型名 `rounded` 在本仓没有对应字段（本仓出线已是圆角皮带几何），
+ * 故只镜像不映射——不编造不存在的字段。
+ */
+export interface HoudiniWireStyleTheme {
+  name: string
+  data: ReadonlyArray<readonly [string, string]>
+}
+export const HOUDINI_WIRE_STYLE_THEMES: {
+  default: HoudiniWireStyleTheme
+  rounded: HoudiniWireStyleTheme
+  roundedh: HoudiniWireStyleTheme
+} = {
+  default: { name: 'Default Wire Style Theme', data: [] },
+  rounded: { name: 'Rounded Wire Style Theme', data: [['*', 'rounded']] },
+  roundedh: { name: 'Rounded Wire Style in VOPs Theme', data: [['Vop', 'rounded']] },
+}
+
+/**
+ * 从 Houdini 原生主题档查某类型的线型名：精确 → 族前缀 → `*`（不用本仓查表，只读镜像）。
+ * default 档恒 null；rounded 档恒 `'rounded'`；roundedh 档仅 `Vop` 族命中。
+ */
+export function wireShapeFor(theme: keyof typeof HOUDINI_WIRE_STYLE_THEMES, type: string): string | null {
+  const data = HOUDINI_WIRE_STYLE_THEMES[theme].data
+  const exact = data.find(([key]) => key === type)
+  if (exact) return exact[1]
+  const slash = type.indexOf('/')
+  if (slash > 0) {
+    const wildcard = data.find(([key]) => key === type.slice(0, slash + 1) + '*')
+    if (wildcard) return wildcard[1]
+  }
+  const all = data.find(([key]) => key === '*')
+  return all ? all[1] : null
+}
+
 /** 合并后的样式：字段缺省为 null，消费侧据此回落内建默认。 */
 export interface ResolvedWireStyle {
   colorToken: string | null
