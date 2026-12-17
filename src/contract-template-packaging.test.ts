@@ -55,6 +55,24 @@ describe('给包作者的规则：安装版可见、副本同文、不指向源�
     expect(tpl).toBe(master)
   })
 
+  it('仓内每一份包内契约副本都与主契约逐字一致（R7 不再留陈旧副本）', () => {
+    const root = path.join(repo, 'node-packages')
+    const copies: string[] = []
+    const walk = (dir: string): void => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === 'node_modules' || entry.name === '.git') continue
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) walk(full)
+        else if (entry.name === 'PACKAGE-CONTRACT.md' && full !== path.join(root, 'PACKAGE-CONTRACT.md')) copies.push(full)
+      }
+    }
+    walk(root)
+    expect(copies.length).toBeGreaterThan(0)
+    for (const file of copies) {
+      expect(fs.readFileSync(file, 'utf8'), `陈旧副本：${path.relative(repo, file)}`).toBe(master)
+    }
+  })
+
   it('安装根 + resources 两处都铺 PACKAGE_DOC_FILES 每一份', () => {
     for (const name of PACKAGE_DOC_FILES) {
       expect(fs.existsSync(path.join(repo, 'node-packages', name))).toBe(true)
@@ -80,5 +98,14 @@ describe('给包作者的规则：安装版可见、副本同文、不指向源�
     }
     // 首屏就给作者一句话结论
     expect(master.slice(0, 2500)).toContain('外观全归壳')
+  })
+
+  it('contract-10 契约写明 SCM 两态与新官方面板（文档与代码同源）', () => {
+    expect(master).toMatch(/契约版本：`contract-10`/)
+    expect(master).toMatch(/`ctx\.panels\.agentChat`/)
+    expect(master).toMatch(/`ctx\.panels\.explorer`/)
+    expect(master).toMatch(/`ctx\.panels\.terminal`/)
+    expect(master).toMatch(/mode\?: 'commit' \| 'publish'/)
+    expect(master).toMatch(/toolbarStyle\?: 'icons' \| 'more'/)
   })
 })

@@ -3,12 +3,13 @@
 > 这份文件是**规则本体**，不是建议。壳在每次启动时按它判定每一个包；不合规的包不会装载、节点不会出现在目录、工作流不会出现、后端执行器不会注册。
 >
 > 现场只有两件事可做：① 把包做成本文件描述的形状；② 把它放进 `<安装目录>\node-packages\<id>\`。除此之外不需要改壳的任何东西。
-> 契约版本：`contract-9`（`specVersion` 仍为 `2`，本文件是 v2 之上追加的硬约束）
+> 契约版本：`contract-10`（`specVersion` 仍为 `2`，本文件是 v2 之上追加的硬约束）
 >
 > **从 contract-3 起，每个包必须自带本文件的一份副本**（见 R7）—— 包离开壳也能自解释，接手的人不必去猜规则在哪。
 > **contract-4 新增 R12**：数值步进器的参数名必须内嵌进胶囊（见 R12）。
 > **contract-5 新增 R13**：板内参数控件（开关/文本/选择/数字）一律走 `ctx.controls.*` 工厂，禁自绘禁复刻（见 R13）；工厂同步新增 `toggle` 开口。
 > **contract-6 新增跨包引用与归属（T 系列）**：manifest 加 `dependencies` / `exports` / `deprecated`；R1 放宽为"本包 ∪ 已声明依赖包"，未声明引用判红并列出缺谁；R2 的代码隔离不变，数据层按 `包/类型` 经壳解析引用合法；类型撞名、循环依赖、依赖缺失/版本不符一律判红；卸载被依赖包被拦；归属铁律与三路径见 §15；参数化范式见 §16。
+> **contract-10（2026-12-17）官方面板扩到五型，SCM 对齐原版提交区**：`ctx.panels.agentChat/explorer/terminal` 入官方面板目录，对话/资源管理器/终端的骨架、图标、消息操作条、工具卡、文件树、命令行与样式全部归壳，包只传业务数据与回调；`sourceControl` 新增 `commit.mode: 'commit' | 'publish'`、`publishLabel`、`toolbarStyle: 'icons' | 'more'`：无上游是整宽「发布 Branch」主按钮（云上传字形），有上游是「提交」+ `Ctrl+Enter` 键帽，标题行只留一枚「…」。占位符仍由壳按分支拼「提交变更内容(Ctrl+Enter 在“main”提交)」。
 > **contract-9（2026-12-17）补齐原版 SCM 图形交互**：顶层 `changes.collapsed/onToggle` 折叠提交框+分组；`graph.toolbar` 补齐 refs/reveal/filter/view/sync/refresh/more 七个功能按钮（label/icon/active 由壳画）；条目 `expanded`/`files`/`hover`（作者/时间/正文/统计/引用/hash）实现点提交展开改动文件、悬停展示提交内容，`onToggleEntry`/`onHoverEntry`/`onSelectFile` 回传 id。对话浮窗从输入区布局移出（包 CSS 绝对定位）。
 > **contract-8（2026-12-17）删除原版没有的面板参数**：对齐原版 Trae CN SCM 结构，`sourceControl` 删去头 `meta`/`select`、`branchBar`、`filter`、提交框 `actions`/`onAction`/`output`、分组 `stat`、文件行 `stat`、`review.hint`、`summary.title`/`summary.stat`、图形 `autoLabel`/`autoActive`/`onAuto`、条目 `meta`/`hash`（发布动作移到标题行工具条图标；组行高对齐原版 22px）。**contract-7 新增后端规范（BE 系列）与外观判据归口**：前端外形全部归壳（DS-01/02、R8/R13、§8.2 图标、R11 widget 词表统一归属 BE-03，判据不变只归口）；后端代码必须全在包目录内（BE-01，复用 R2 import 闭包）；后端以源码为产物、`.azpkg` 由壳工具打包（BE-02）；目录/命名统一且违规判红（BE-04 新增静态判据）；能力登记/executors 结构归 BE-05（判据不变只归口）。唯一 color-accent = `#2d9089`（logo 色）。详见 §17。
 > **外观全归壳（2026-12-16 更新，给写包的人）**：形状 / 旗标 / 颜色 / 端口位置与出线角度 / 连线样式 / 尺寸度量与高分屏描边 / 主题与无障碍配色，全部由壳按类型与族查表发放；包只交图标 key、名称、分类、参数、端口名与类型、IO 数量、业务逻辑。**颜色只走壳 token**：不写死色值（DS-01 判红）、不定义私有 CSS 变量（DS-03 判红）、不自带样式文件（DS-02 判红），换主题自动跟随；唯一强调色是壳的 logo 色 `#2d9089`。详见 §12。
@@ -104,7 +105,7 @@
 
 ### R7 包内必须自带本契约副本
 
-包根必须有 `PACKAGE-CONTRACT.md`，且首屏那行版本号与壳当前契约一致（现在是 `contract-5`）。
+包根必须有 `PACKAGE-CONTRACT.md`，且首屏那行版本号与壳当前契约一致（现在是 `contract-10`）。
 
 - 位置固定：`<包目录>/PACKAGE-CONTRACT.md`
 - 内容：本文件的完整副本，不许删节、不许只留链接
@@ -546,7 +547,8 @@ renderBoard(view) {
     commit: {
       value, onInput, onSubmit,
       onGenerate, generateTitle: 'AI 生成提交信息', onMore, moreTitle: '更多提交选项',
-      // 默认按钮「提交」+「Ctrl+Enter」，placeholder 缺省按分支拼「提交变更内容(Ctrl+Enter 在“main”提交)」
+      // 原版两态：mode:'commit' =「提交」+ Ctrl+Enter；mode:'publish' = 整宽「发布 Branch」按钮
+      // placeholder 缺省按分支拼「提交变更内容(Ctrl+Enter 在“main”提交)」；题头只留 more 菜单
     },
     changes: { collapsed: false, onToggle }, // 顶层「更改」区：提交框+文件分组整段折叠
     groups: [{ id: 'changes', label: '更改', count: 1, expanded: true,
@@ -584,14 +586,45 @@ renderBoard(view) {
     //   { id:'edit', label:'Editor 内 AI 编码', shortcut:'Ctrl+I' } ] }, onEmptyAction }
   })
 }
+renderBoard(view) {
+  return ctx.panels.agentChat({
+    title: '新任务', subtitle: cwd,
+    headerActions: [{ id: 'new', icon: 'plus', title: '新建对话' }],
+    headerMenu: [{ id: 'settings', icon: 'gear', label: '聊天设置' }], onHeaderAction,
+    messages: [{ id: 'm1', role: 'assistant', markdown: true, content: '…',
+      tools: [{ id: 't1', name: '读取文件', status: 'success', args, output }], toolsOpen: false }],
+    welcome: { title: '让想法，成为作品', suggestions: [{ id: 's1', title: '分析项目结构' }] },
+    composer: { value, onInput, onAttach, onMore,
+      autoApprove: { label: '自动审批', onToggle }, agent: { label: 'SOLO AGENT', onSelect },
+      model: { label: 'sensenova-6.8-flash-lite', onSelect }, send: { onSend } },
+    onMessageAction, onToolToggle, onSuggestion,
+  })
+}
+renderBoard(view) {
+  return ctx.panels.explorer({
+    title: '资源管理器', toolbar: [{ id: 'new', icon: 'newFile', title: '新建文件' }], onToolbarAction,
+    pathInput: { value: cwd, onInput }, filter: { value, onInput },
+    nodes: [{ id: 'src', path: 'src', kind: 'folder', expanded: true,
+      children: [{ id: 'src/a.ts', path: 'src/a.ts', kind: 'file' }] }],
+    onSelect, onToggle, onNodeAction,
+  })
+}
+renderBoard(view) {
+  return ctx.panels.terminal({
+    title: '终端', toolbar: [{ id: 'clear', icon: 'trash', title: '清空' }], onToolbarAction,
+    lines: [{ id: 'l1', kind: 'echo', text: '$ npm test' }],
+    command: { value, placeholder: '输入命令并执行', onInput, onSubmit },
+  })
+}
 ```
 
-- 当前官方面板型（`workbench.sourceControl` / `workbench.editor`，目录在壳 `workbench-panel-types.ts`，后续按同法扩 `agentChat` / `terminal`）。
-- 扩展参数（包正式接入用）：`sourceControl` 支持 `notice`、分组 `actions` 与回调 `onGroupAction`、行 `kind:'file'|'dir'|'plain'`/`depth`/`expanded`/`count`/`actions` 与 `onToggleItem`/`onItemAction`、提交框 `multiline`/`submitDisabled`、`review.prompt`（`onTrigger`/`onMenu` 分裂按钮）/`compare`/`description`/`summary`（`text`/`files`）、顶层 `changes.collapsed/onToggle`、图形区头折叠 `graph.collapsed`/`onToggle`、七按钮工具条、图形条目 `tone`/`expanded`/`files`/`hover` 与 `onSelectEntry`/`onToggleEntry`/`onHoverEntry`/`onSelectFile`（原版行为：点 commit 条目打开该提交的多文件差异）；`editor` 支持 `meta`/`crumbs`/`pathInput`/`statusbar`/`onSaveShortcut`/`notice`、可编辑代码文档（`editable`/`currentLine`/`onInput`/`onCaret`）、多文件 `diff.files`。仍全部是业务数据/语义枚举/回调，不含外观键。
-- **contract-8 多余块防线（对齐原版 SCM，别再传这些）**：原版 SCM 主视图只有 提交框+提交键、更改/暂存的更改 两组、智能体审查区、图形 pane——头 `meta`/`select`、`branchBar`、`filter`、提交框附加按钮/输出块、分组与文件行统计、`最近提交/标记/分支/远程/stash` 组、图形第二行元信息/哈希胶囊/「自动」钮**都传不了**（类型已删，渲染层不认）；提交历史只走 `graph`，发布动作挂标题行 `toolbar`。
+- 当前官方面板型（五型）：`workbench.sourceControl` / `workbench.editor` / `workbench.agentChat` / `workbench.explorer` / `workbench.terminal`，目录在壳 `workbench-panel-types.ts`、渲染实现在 `workbench-panels.ts`；包侧开口是 `ctx.panels.sourceControl` / `ctx.panels.editor` / `ctx.panels.agentChat` / `ctx.panels.explorer` / `ctx.panels.terminal`。
+- **contract-10 SCM 两态参数**：`commit.mode?: 'commit' | 'publish'`（有上游=提交 + `Ctrl+Enter`，无上游=整宽「发布 Branch」主按钮 + 云上传字形）、`commit.publishLabel?` / `submitLabel?` / `submitHint?`；标题行用 `toolbarStyle?: 'icons' | 'more'`，原版 SCM 取 `more`（只显一枚「…」，真动作进弹出菜单，发布不再占标题行图标）。提交框右侧 sparkle 与下拉箭头由壳画，包不给回调就不显示。
+- 扩展参数（包正式接入用）：`sourceControl` 支持 `notice`、分组 `actions` 与回调 `onGroupAction`、行 `kind:'file'|'dir'|'plain'`/`depth`/`expanded`/`count`/`actions` 与 `onToggleItem`/`onItemAction`、提交框 `multiline`/`submitDisabled`、`review.prompt`（`onTrigger`/`onMenu` 分裂按钮）/`compare`/`description`/`summary`（`text`/`files`）、顶层 `changes.collapsed/onToggle`、图形区头折叠 `graph.collapsed`/`onToggle`、七按钮工具条、图形条目 `tone`/`expanded`/`files`/`hover` 与 `onSelectEntry`/`onToggleEntry`/`onHoverEntry`/`onSelectFile`（原版行为：点 commit 条目打开该提交的多文件差异）；`editor` 支持 `meta`/`crumbs`/`pathInput`/`statusbar`/`onSaveShortcut`/`notice`、可编辑代码文档（`editable`/`currentLine`/`onInput`/`onCaret`）、多文件 `diff.files`；`agentChat` 支持 `headerActions`/`headerMenu`/`messages`（含 `contexts`/`thinking`/`progress`/`tools`/`toolsOpen`/`toolsSummary`/`actions`）/welcome/followups/queue/rules/composer 与三个回调；`explorer` 支持 `toolbar`/`pathInput`/`filter`/`nodes`（`kind`/`depth`/`expanded`/`children`/`actions`）/三个回调；`terminal` 支持 `toolbar`/`pathInput`/`lines`/`output`/`command`。仍全部是业务数据/语义枚举/回调，不含外观键。
+- **contract-8 多余块防线（对齐原版 SCM，别再传这些）**：原版 SCM 主视图只有 提交框+提交键、更改/暂存的更改 两组、智能体审查区、图形 pane——头 `meta`/`select`、`branchBar`、`filter`、提交框附加按钮/输出块、分组与文件行统计、`最近提交/标记/分支/远程/stash` 组、图形第二行元信息/哈希胶囊/「自动」钮**都传不了**（类型已删，渲染层不认）；提交历史只走 `graph`，发布动作进提交框主按钮，标题行只留 `more` 菜单。
 - 双「更改」防线：`heading`/`headingCollapsed`/`onToggleHeading`/`headingActions`/`onHeadingAction` 已从官方面板删除——「更改」标题只由分组头渲染一处（对齐原版 SCM：提交框之后直接是更改分组），折叠/全部暂存等动作挂分组头 `actions`（图标 `plus`/`minus` 由壳提供）。
-- 样例接入：`trae-workflow` 的 Git 面板与编辑器已从自绘改为调用 `ctx.panels.sourceControl/editor`（包内对应 CSS 已删，DS 三层闸 PACKAGE=OK）；其余面板（explorer/terminal/chat 等）后续按同法迁移。
-- 1:1 原版 Trae CN IDE 口径：浅色档颜色/尺寸逐点量自实机（白底 / `#edeff2` 输入 / `#31353a` 深灰提交键 / `#0063d3` 蓝图形线与胶囊 / `#0cc973` 星标 / 圆标计数 / 键帽），全在壳 `workbench-tokens.css`（`--an-wb-*`，暗色档另有一份）与 `workbench-panels.css`；图标由壳内联 SVG 提供（`workbench-icons.ts`），包不再自带图标字体。
+- 样例接入：`trae-workflow` 的 Git 面板、编辑器、对话、资源管理器与终端已从自绘改为调用 `ctx.panels.*`（包内对应 CSS 已删，DS 三层闸 PACKAGE=OK）；任务/上下文/审查/引擎/TRAE 输入暂不纳入 contract-10，仍走现有包内路径，不冒充已迁移。
+- 1:1 原版 Trae CN IDE 口径：浅色档颜色/尺寸逐点量自实机（白底 / `#edeff2` 输入 / `#31353a` 深灰提交键 / `#0063d3` 蓝图形线与胶囊 / `#0cc973` 星标 / 圆标计数 / 键帽），全在壳 `workbench-tokens.css`（`--an-wb-*`，暗色档另有一份）与 `workbench-panels.css`；图标由壳的 codicon 字形表与字体提供（`workbench-icons.ts` / `workbench-panels.css` 的码点映射，取自原版 Trae CN），包不再自画图标或自带图标字体。
 - 参数只收业务数据、语义枚举、回调；**任何一层**（含视图页签/工具按钮/分组条目/文件标签/文档/空态动作）都不得传 `class` / `style` / 颜色 / 尺寸 / HTML 插槽——传了不生效（渲染器只读白名单字段），测试/闸用 `auditWorkbenchParams`（`workbench-panel-types.ts`）点名违规路径。状态统一 `loading / ready / empty / error`，未知值回落 `ready`；文件状态只认 `M/A/D/R/?/C/U`，其余不出徽标。键帽提示（`shortcut`）也由壳画成 `<kbd>`，包不写 HTML。
 - 颜色 / 字号 / 间距 / 圆角 / 明暗主题全部来自壳的 `--an-wb-*`（以及 `--an-*`）与壳自己的面板样式文件；包内仍不得自带 CSS / 私有变量 / 硬编码色值（DS-01/02/03 仍生效）。
 - 面板需要的官方表单控件由壳内部用同一份控件注册表渲染，包不用也不该自己画。
