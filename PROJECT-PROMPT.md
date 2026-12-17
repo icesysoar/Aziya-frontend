@@ -16,6 +16,8 @@
 
 **作者应用界面（09 票）5 步**：1 判据接闸 ✓ → 2 官方积木目录 ✓ → 3 运行时声明口+拦截 ✓ + 样板包 example-node 端到端 ✓（闸 RED→OK、真装载声明生效、删包即净）→ 4 自动化查询命令 ✓ → 5 UI 外观跟随主题（**当前前沿**，需装机版 CDP 隔离副本，不碰 8201）。用户已定（2026-12-17）：样板包=`example-node`；第一批启用全六类积木（list/details/table/log/form/chart），目录外类型仍走缺口。注意：`example-node` 被 .gitignore 忽略（本地工件，未进仓）。
 
+**第 5 步的两个规格缺口（2026-12-17 核实，硬接会造假，已报用户）**：① 菜单贡献条目只有 word/label/kind，没有"点了执行什么"——用户已定走 `ctx.invoke(word)`→包 server.mjs 的 invoke(route)；已建 `shell-contribution-invoke.ts`（word→pkg 查表 + restFetch 路由）但 UI 未接。② 壳运行模式是 `edit|use`（ui-store），贡献表模式是 `observe|edit|cook`（NODE_MODES），节点模式状态在 UI 里未实现——按模式显示/隐藏菜单这项暂无法真做，硬接只能全显示/全隐藏（违反 user story 9）。两缺口需用户定夺再接 UI。
+
 ## 三、硬纪律
 
 1. **一次一件，不夹带。** 开工先 `git status`；用户 WIP 不碰、不提交。改动只列本件文件。
