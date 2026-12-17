@@ -42,6 +42,7 @@ import DockNodePanel from './ui-DockNodePanel.vue'
 import DockNodeTab from './ui-dock-node-tab.ts'
 import AppStatusStrip from './ui-AppStatusStrip.vue'
 import type { StatusStripPlacement } from './shell-automation-contract.ts'
+import { isStripHeaderHidden, isStripHeaderVisible, stripHeaderPosition } from './core-status-strip-visibility.ts'
 import {
   readHydratedUserSetting, rememberHydratedUserSetting, pushUserSettingsKey,
 } from './core-user-settings.ts'
@@ -1502,6 +1503,8 @@ watch(editable, (ed) => {
   try { api.updateOptions({ disableDnd: !ed }) } catch (e) { logger.warn('AppDock', 'disableDnd 更新失败:', e) }
   // 占位生死跟编辑态走（见 ensureRails 的 showRails）：进编辑态补空栏落点，回使用态收掉
   if (dockReady.value) scheduleRailsCheck()
+  // 应用态 tab 条：编辑中恒显示，hidden 只在「使用中」生效（否则隐藏后右键不回来）→ 切态时按新档重放
+  if (dockReady.value) restoreStatusStrips()
 })
 watch(capsReady, (ok) => { if (ok) initStashIfNeeded() })
 
@@ -1846,23 +1849,27 @@ function resolveStripPanel(want: string): any | null {
   const fuzzy = api.panels.filter((p) => (p.title || '').includes(want))
   return fuzzy.length === 1 ? fuzzy[0] : null
 }
-function applyGroupHeaders(items: Array<{ panel: any; placement: StatusStripPlacement }>): void {
+function applyGroupHeaders(items: Array<{ panel: any; placement: StatusStripPlacement }>, editing = editable.value): void {
   const api = apiRef.value
   if (!api) return
   for (const { panel, placement } of items) {
+    const pos = stripHeaderPosition(placement)
+    if (!pos) continue
     const groupApi = (panel?.api as any)?.group?.api
-    if (groupApi && typeof groupApi.setHeaderPosition === 'function' && placement !== 'hidden') {
-      try { groupApi.setHeaderPosition(placement) } catch { /* 组已拆/关闭：交给 JSON 兜底 */ }
+    if (groupApi && typeof groupApi.setHeaderPosition === 'function') {
+      try { groupApi.setHeaderPosition(pos) } catch { /* 组已拆/关闭：交给 JSON 兜底 */ }
     }
   }
   const json = api.toJSON() as any
   for (const { panel, placement } of items) {
     const pid = String(panel.id)
+    const hide = isStripHeaderHidden(placement, editing)
     visitGroups(json, (g) => {
       if (!Array.isArray(g.views) || !g.views.includes(pid)) return
-      if (placement === 'hidden') g.hideHeader = true
+      if (hide) g.hideHeader = true
       else delete g.hideHeader
-      if (placement !== 'hidden') g.headerPosition = placement
+      const pos = stripHeaderPosition(placement)
+      if (pos) g.headerPosition = pos
     })
   }
   treeOp(() => api.fromJSON(json))
@@ -1895,6 +1902,7 @@ async function applyStatusStrip(input: { panel?: string; placement: StatusStripP
     for (const p of api.panels) if (!isRailId(p.id)) targets.push(p)
   }
   const results: Array<{ panel: string; placement: StatusStripPlacement; visible: boolean; rect: { x: number; y: number; w: number; h: number } | null }> = []
+  const editing = editable.value
   for (const p of targets) map[String(p.id)] = input.placement
   applyGroupHeaders(targets.map((panel) => ({ panel, placement: input.placement })))
   writeStripMap(map)
@@ -1903,11 +1911,13 @@ async function applyStatusStrip(input: { panel?: string; placement: StatusStripP
     const pid = String(p.id)
     // fromJSON 会换掉 panel 实例：按 id 重新取活对象量 rect
     const live: any = api.panels.find((x) => x.id === pid) || p
+    // 编辑中 hidden 不实际隐藏（只记档），回报真实可见性
+    const visible = isStripHeaderVisible(input.placement, editing)
     results.push({
       panel: live.title || pid,
       placement: input.placement,
-      visible: input.placement !== 'hidden',
-      rect: input.placement === 'hidden' ? null : stripRect(pid),
+      visible,
+      rect: visible ? stripRect(pid) : null,
     })
   }
   return results
@@ -2081,6 +2091,7 @@ async function appResizePanel(input: { panel: string; width?: number; height?: n
       :x="stripCtx.x"
       :y="stripCtx.y"
       :placement="stripCtx.placement"
+      :editing="editable"
       @select="onStripSelect"
       @close="closeStripCtx"
     />
