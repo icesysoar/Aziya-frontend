@@ -167,7 +167,7 @@ describe('workbench.sourceControl 渲染（原版 IDE 面板骨架）', () => {
       },
       groups: [{ id: 'changes', label: '更改', count: 3, expanded: true, items: [
         { id: 'img', path: 'evidence-app.png', name: 'evidence-app.png', status: 'D' },
-        { id: 'a', path: 'src/a.ts', name: 'src/a.ts', status: 'M', stat: '+8 -2' },
+        { id: 'a', path: 'src/a.ts', name: 'src/a.ts', status: 'M' },
         { id: 'b', path: 'src/new.ts', name: 'src/new.ts', status: 'A' },
       ] }],
       onSelectItem: (id) => calls.push(`item:${id}`),
@@ -181,7 +181,7 @@ describe('workbench.sourceControl 渲染（原版 IDE 面板骨架）', () => {
     expect((vnode.props as any)['data-panel']).toBe('workbench.sourceControl')
     expect(classOf(vnode)).toContain('an-wb-source')
     const text = allText(vnode)
-    for (const s of ['源代码管理', '更改', '提交', 'Ctrl+Enter', '3', 'evidence-app.png', 'src/a.ts', '+8 -2', 'src/new.ts', 'D', 'M', 'A']) expect(text).toContain(s)
+    for (const s of ['源代码管理', '更改', '提交', 'Ctrl+Enter', '3', 'evidence-app.png', 'src/a.ts', 'src/new.ts', 'D', 'M', 'A']) expect(text).toContain(s)
     expect(text).not.toContain('资源管理器')
     // 双「更改」防线：独立 heading 块已删，更改标题只出现在分组头
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-source__heading')).length).toBe(0)
@@ -216,7 +216,7 @@ describe('workbench.sourceControl 渲染（原版 IDE 面板骨架）', () => {
     const vnode = shellWorkbenchPanels.sourceControl({
       review: { label: '智能体审查', collapsed: true, onToggle: () => calls.push('review') },
       graph: {
-        title: '图形', autoLabel: '自动',
+        title: '图形',
         toolbar: [{ id: 'target', icon: 'target' }, { id: 'refresh', icon: 'refresh' }, { id: 'more', icon: 'ellipsis' }],
         onToolbarAction: (id) => calls.push(`tool:${id}`),
         entries: [
@@ -228,7 +228,7 @@ describe('workbench.sourceControl 渲染（原版 IDE 面板骨架）', () => {
       },
     }) as unknown as VNode
     const text = allText(vnode)
-    for (const s of ['智能体审查', '图形', '自动', '1:1 还原：编辑器 tab 高度 40px', 'main', '对话区对照页']) expect(text).toContain(s)
+    for (const s of ['智能体审查', '图形', '1:1 还原：编辑器 tab 高度 40px', 'main', '对话区对照页']) expect(text).toContain(s)
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-graphrow__dot') && classOf(v).includes('is-head')).length).toBe(1)
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-ref') && classOf(v).includes('is-branch')).length).toBe(1)
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-graphrow') && classOf(v).includes('is-active')).length).toBe(1)
@@ -377,9 +377,9 @@ describe('接线、图标与 1:1 样式边界', () => {
     expect(block('.an-wb-commit__box')).toMatch(/border-radius:\s*5px/)
     expect(block('.an-wb-btn')).toMatch(/height:\s*30px/)
     expect(block('.an-wb-count')).toMatch(/border-radius:\s*999px/)
-    expect(block('.an-wb-group__head')).toMatch(/height:\s*25px/)
-    expect(block('.an-wb-row')).toMatch(/height:\s*24px/)
-    expect(block('.an-wb-graphrow')).toMatch(/min-height:\s*23px/)
+    expect(block('.an-wb-group__head')).toMatch(/height:\s*22px/)
+    expect(block('.an-wb-row')).toMatch(/height:\s*22px/)
+    expect(block('.an-wb-graphrow')).toMatch(/min-height:\s*22px/)
     expect(block('.an-wb-empty__action')).toMatch(/min-width:\s*196px/)
     // 组合色不可被基础 button 规则盖掉（原版深灰按钮白字、绿色星标）
     expect(css).toMatch(/\.an-wb button, \.an-wb input \{ font: inherit; \}/)
@@ -425,17 +425,14 @@ describe('接线、图标与 1:1 样式边界', () => {
 })
 
 describe('扩展块：正式接入 trae-workflow 所需能力', () => {
-  it('sourceControl：下拉/筛选/树形行/行内动作/提交附加动作/智能体审查（分裂按钮+总结块）/图形元信息', () => {
+  it('sourceControl：树形行/行内动作/组头动作/审查分裂按钮+总结块/图形区头；原版没有的多余块一律不出现', () => {
     const calls: string[] = []
     const vnode = shellWorkbenchPanels.sourceControl({
-      title: '源代码管理', meta: 'main',
-      select: { value: 'workspace', options: [{ label: '只读', value: 'read' }, { label: '工作区', value: 'workspace' }], onChange: (v) => calls.push(`select:${v}`) },
-      commit: { value: 'msg', multiline: true, submitLabel: '提交已暂存（1）', submitHint: '', submitDisabled: false, onInput: (v) => calls.push(`in:${v}`), onSubmit: () => calls.push('submit'),
-        actions: [{ id: 'publish', icon: 'branch', label: '发布 Branch' }], onAction: (id) => calls.push(`commit-act:${id}`), output: 'done' },
-      branchBar: { project: 'Trae', text: 'main → origin/main', arrows: '↑1' },
-      filter: { placeholder: '筛选变更文件', onInput: (v) => calls.push(`filter:${v}`) },
+      title: '源代码管理',
+      toolbar: [{ id: 'publish', icon: 'branch', title: '发布 Branch' }], onToolbarAction: (id) => calls.push(`tool:${id}`),
+      commit: { value: 'msg', multiline: true, submitLabel: '提交已暂存（1）', submitHint: '', submitDisabled: false, onInput: (v) => calls.push(`in:${v}`), onSubmit: () => calls.push('submit') },
       notice: { kind: 'warning', text: '截断提示', details: '详情正文' },
-      groups: [{ id: 'worktree', label: '更改', count: 2, expanded: true, actions: [{ id: 'stage-all', icon: 'plus', title: '全部暂存' }], stat: '1 file changed',
+      groups: [{ id: 'worktree', label: '更改', count: 2, expanded: true, actions: [{ id: 'stage-all', icon: 'plus', title: '全部暂存' }],
         items: [
           { id: 'dir:g:W:src', path: 'src', name: 'src', kind: 'dir', depth: 0, expanded: true, count: 1 },
           { id: 'src/a.ts', path: 'src/a.ts', name: 'src/a.ts', status: 'M', depth: 1, actions: [{ id: 'stage', label: '+' }] },
@@ -448,25 +445,26 @@ describe('扩展块：正式接入 trae-workflow 所需能力', () => {
         prompt: { label: '总结并审查', onTrigger: () => calls.push('prompt'), onMenu: () => calls.push('prompt-menu') },
         description: '已把「总结并审查」请求填入聊天输入区',
         compare: { from: { label: 'main' }, to: { label: 'origin/main' } },
-        summary: { title: '改动总结', text: 'M × 1（暂存 0 · 未暂存 1）', files: [{ id: 'src/a.ts', label: 'src/a.ts' }], onFile: (id) => calls.push(`file:${id}`), stat: '1 file changed' },
+        summary: { text: 'M × 1（暂存 0 · 未暂存 1）', files: [{ id: 'src/a.ts', label: 'src/a.ts' }], onFile: (id) => calls.push(`file:${id}`) },
       },
-      graph: { title: '图形', autoLabel: '自动', autoActive: true, onAuto: () => calls.push('auto'), onSelectEntry: (id) => calls.push(`entry:${id}`), onToggle: () => calls.push('graph-toggle'), entries: [
-        { id: 'c1', subject: 's1', head: true, tone: 'primary', meta: 'me · now', refs: [{ id: 'main', label: 'main' }] },
-        { id: 'c2', subject: 's2', tone: 'success', meta: 'me · now' },
+      graph: { title: '图形', onSelectEntry: (id) => calls.push(`entry:${id}`), onToggle: () => calls.push('graph-toggle'), entries: [
+        { id: 'c1', subject: 's1', head: true, tone: 'primary', refs: [{ id: 'main', label: 'main' }] },
+        { id: 'c2', subject: 's2', tone: 'success' },
       ] },
     }) as unknown as VNode
     const text = allText(vnode)
-    for (const s of ['源代码管理', '提交已暂存（1）', '发布 Branch', 'done', 'Trae', 'main → origin/main', '↑1', '截断提示', '详情正文', '更改', 'src', 'src/a.ts', '智能体审查', '总结并审查', '已把「总结并审查」请求填入聊天输入区', '改动总结', 'M × 1（暂存 0 · 未暂存 1）', 'me · now', 's1', 's2']) expect(text).toContain(s)
-    expect((findAll(vnode, (v) => classOf(v).includes('an-wb-filter__input'))[0].props as any).placeholder).toBe('筛选变更文件')
+    for (const s of ['源代码管理', '提交已暂存（1）', '截断提示', '详情正文', '更改', 'src', 'src/a.ts', '智能体审查', '总结并审查', '已把「总结并审查」请求填入聊天输入区', 'M × 1（暂存 0 · 未暂存 1）', 'origin/main', 's1', 's2']) expect(text).toContain(s)
+    // 原版没有的结构一律不许渲染（下拉/筛选/分支条/提交附加动作与输出/行与组统计/图形元信息与自动钮/总结标题）
+    expect(text).not.toContain('筛选变更文件')
+    expect(findAll(vnode, (v) => v.type === 'select').length).toBe(0)
+    expect(findAll(vnode, (v) => (v.props as any)?.['data-commit-action']).length).toBe(0)
+    for (const dead of ['an-wb-branchbar', 'an-wb-filter__input', 'an-wb-commit__act', 'an-wb-commit__output', 'an-wb-row__stat', 'an-wb-group__stat', 'an-wb-graph__auto', 'an-wb-graphrow__meta', 'an-wb-graphrow__hash', 'an-wb-summary__head', 'an-wb-summary__stat', 'an-wb-section__hint', 'an-wb-mini'])
+      expect(findAll(vnode, (v) => classOf(v).split(/\s+/).includes(dead)).length, dead).toBe(0)
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-row__act')).length).toBe(1)
-    const sel = findAll(vnode, (v) => v.type === 'select')[0]
-    ;(sel.props as any).onChange({ target: { value: 'full' } })
     const ta = findAll(vnode, (v) => v.type === 'textarea')[0]
     ;(ta.props as any).onInput({ target: { value: 'next' } })
     ;(findAll(vnode, (v) => classOf(v).includes('an-wb-commit__btn'))[0].props as any).onClick()
-    ;(findAll(vnode, (v) => (v.props as any)?.['data-commit-action'] === 'publish')[0].props as any).onClick()
-    const filter = findAll(vnode, (v) => classOf(v).includes('an-wb-filter__input'))[0]
-    ;(filter.props as any).onInput({ target: { value: 'a' } })
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'publish')[0].props as any).onClick()
     ;(findAll(vnode, (v) => (v.props as any)?.['data-item'] === 'dir:g:W:src')[0].props as any).onClick()
     ;(findAll(vnode, (v) => (v.props as any)?.['data-group-action'] === 'stage-all')[0].props as any).onClick({ stopPropagation() {} })
     ;(findAll(vnode, (v) => (v.props as any)?.['data-item'] === 'src/a.ts')[0].props as any).onClick()
@@ -475,9 +473,8 @@ describe('扩展块：正式接入 trae-workflow 所需能力', () => {
     ;(findAll(vnode, (v) => (v.props as any)?.['data-prompt'] === 'menu')[0].props as any).onClick()
     ;(findAll(vnode, (v) => (v.props as any)?.['data-file'] === 'src/a.ts')[0].props as any).onClick()
     ;(findAll(vnode, (v) => (v.props as any)?.['data-entry'] === 'c1')[0].props as any).onClick()
-    ;(findAll(vnode, (v) => classOf(v).includes('an-wb-graph__auto'))[0].props as any).onClick()
     ;(findAll(vnode, (v) => (v.props as any)?.['data-graph'] === 'head' && v.type === 'button')[0].props as any).onClick()
-    expect(calls).toEqual(['select:full', 'in:next', 'submit', 'commit-act:publish', 'filter:a', 'toggle:dir:g:W:src', 'group-act:worktree:stage-all', 'item:src/a.ts', 'item-act:src/a.ts:stage', 'prompt', 'prompt-menu', 'file:src/a.ts', 'entry:c1', 'auto', 'graph-toggle'])
+    expect(calls).toEqual(['in:next', 'submit', 'tool:publish', 'toggle:dir:g:W:src', 'group-act:worktree:stage-all', 'item:src/a.ts', 'item-act:src/a.ts:stage', 'prompt', 'prompt-menu', 'file:src/a.ts', 'entry:c1', 'graph-toggle'])
   })
 
   it('sourceControl：图形区折叠后不渲染条目，区头仍可点开', () => {

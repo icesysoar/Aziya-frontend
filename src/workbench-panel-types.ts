@@ -51,29 +51,11 @@ export interface WorkbenchBranch {
   behind?: number
 }
 
-/** 面板头/条里的下拉选择（壳画控件，回调只回传字符串值） */
-export interface WorkbenchSelect {
-  value?: string
-  options: Array<{ label: string; value: string }>
-  title?: string
-  disabled?: boolean
-  onChange?: (value: string) => void
-}
-
 /** 轻量提示条：文本 + 可选展开详情（如截断提示、诊断信息） */
 export interface WorkbenchNotice {
   kind?: 'info' | 'warning' | 'error'
   text: string
   details?: string
-}
-
-/** 仓库/分支信息条（图标 + 名称 + 文本 + 箭头） */
-export interface SourceControlBranchBar {
-  icon?: string
-  project?: string
-  text?: string
-  arrows?: string
-  title?: string
 }
 
 export type SourceControlFileStatus = 'M' | 'A' | 'D' | 'R' | '?' | 'C' | 'U'
@@ -85,8 +67,6 @@ export interface SourceControlItem {
   name?: string
   status?: SourceControlFileStatus
   icon?: string
-  /** 行尾统计文本（如 "+8 -2"），纯文本，颜色由壳按 status 给 */
-  stat?: string
   active?: boolean
   /** 行类型：默认 file；dir=目录（可展开，用 expanded/count）；plain=纯文本行（无图标/无状态列） */
   kind?: 'file' | 'dir' | 'plain'
@@ -106,8 +86,6 @@ export interface SourceControlGroup {
   items: SourceControlItem[]
   /** 组头右侧动作（如「全部暂存」） */
   actions?: WorkbenchAction[]
-  /** 组尾等宽统计文本（如 `git diff --stat`） */
-  stat?: string
 }
 
 export interface SourceControlCommitBox {
@@ -134,11 +112,6 @@ export interface SourceControlCommitBox {
   multiline?: boolean
   /** 提交按钮禁用（与 disabled/busy 叠加） */
   submitDisabled?: boolean
-  /** 提交区附加动作按钮（如「发布 Branch」），壳画成整行按钮，回调回传 id */
-  actions?: WorkbenchAction[]
-  onAction?: (id: string) => void
-  /** 提交输出（命令输出文本，壳渲染成等宽结果块） */
-  output?: string
 }
 
 export interface SourceControlGraphRef {
@@ -159,10 +132,6 @@ export interface SourceControlGraphEntry {
   icon?: string
   /** 行尾分支/标记（蓝色胶囊，如 main） */
   refs?: SourceControlGraphRef[]
-  /** 第二行元信息（作者 · 时间） */
-  meta?: string
-  /** 无 ref 时显示的短哈希（壳画成弱化胶囊） */
-  hash?: string
   /** 节点语义色：primary 头节点 / success main / warning 其它 ref / muted 无 ref */
   tone?: 'primary' | 'success' | 'warning' | 'muted'
 }
@@ -172,12 +141,6 @@ export interface SourceControlGraph {
   /** 区头折叠态 / 折叠回调（原版视图区头可点） */
   collapsed?: boolean
   onToggle?: () => void
-  /** 工具栏里的下拉文案（原版「自动」） */
-  autoLabel?: string
-  /** 「自动」是否开启（壳加高亮态） */
-  autoActive?: boolean
-  /** 点「自动」切换 */
-  onAuto?: () => void
   toolbar?: WorkbenchAction[]
   onToolbarAction?: (id: string) => void
   entries?: SourceControlGraphEntry[]
@@ -189,8 +152,6 @@ export interface SourceControlReview {
   label?: string
   collapsed?: boolean
   onToggle?: () => void
-  /** 折叠态右侧摘要文案（可选） */
-  hint?: string
   /** 分支对比条（当前分支 → 对比分支，原版在区块顶部） */
   compare?: { from?: { label?: string; title?: string }; to?: { label?: string; title?: string } }
   /**
@@ -200,13 +161,11 @@ export interface SourceControlReview {
   prompt?: { label: string; title?: string; busy?: boolean; onTrigger?: () => void; onMenu?: () => void }
   /** 触发后的一行状态说明（如「请求已填入聊天输入区」） */
   description?: string
-  /** 改动总结块：总结文本 + 可点文件行 + 等宽统计（原版 summary 文件行样式） */
+  /** 改动总结块：总结文本 + 可点文件行（原版 summary 文件行样式） */
   summary?: {
-    title?: string
     text?: string
     files?: Array<{ id: string; label: string; title?: string }>
     onFile?: (id: string) => void
-    stat?: string
   }
 }
 
@@ -226,19 +185,11 @@ export interface WorkbenchPanelStateProps {
 export interface SourceControlParams extends WorkbenchPanelStateProps {
   /** 面板题头（默认「源代码管理」） */
   title?: string
-  /** 题头次级文本（如分支名） */
-  meta?: string
-  /** 题头下拉（如工具模式切换） */
-  select?: WorkbenchSelect
   views?: WorkbenchViewTab[]
   activeView?: string
   onSelectView?: (id: string) => void
   branch?: WorkbenchBranch
-  /** 仓库/分支信息行（可选，展示在提交区之后） */
-  branchBar?: SourceControlBranchBar
-  /** 筛选输入（如「筛选变更文件」） */
-  filter?: { value?: string; placeholder?: string; onInput?: (value: string) => void }
-  /** 题头工具条动作（... 更多等） */
+  /** 题头工具条动作（刷新 / 发布 / … 更多等） */
   toolbar?: WorkbenchAction[]
   onToolbarAction?: (id: string) => void
   commit?: SourceControlCommitBox
@@ -381,7 +332,7 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
   'workbench.sourceControl': {
     id: 'workbench.sourceControl',
     label: '工作台 · 源代码管理/资源管理器面板',
-    params: ['title', 'meta', 'select', 'views', 'activeView', 'onSelectView', 'branch', 'branchBar', 'filter', 'toolbar', 'onToolbarAction', 'commit', 'groups', 'onSelectItem', 'onToggleItem', 'onToggleGroup', 'onGroupAction', 'onItemAction', 'review', 'graph', 'state', 'error', 'loadingText', 'empty', 'notice'],
+    params: ['title', 'views', 'activeView', 'onSelectView', 'branch', 'toolbar', 'onToolbarAction', 'commit', 'groups', 'onSelectItem', 'onToggleItem', 'onToggleGroup', 'onGroupAction', 'onItemAction', 'review', 'graph', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'sourceControl',
   },
