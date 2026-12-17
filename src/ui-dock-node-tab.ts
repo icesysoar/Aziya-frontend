@@ -8,7 +8,7 @@
  * 装配：AppDockLayout 传 `:default-tab-component` —— dockview-vue 对没有显式 tabComponent 的
  * 面板回落到它，旧布局快照反序列化出来的那些页签一并覆盖。
  */
-import { computed, defineComponent, h, inject } from 'vue'
+import { computed, defineComponent, h, inject, type InjectionKey, type Ref } from 'vue'
 import { NODE_INDEX_KEY } from './node-index.ts'
 import { resolveNodeTitle, resolveNodeIcon, resolveNodeColor } from './node-content.ts'
 import { nodeChip } from './node-chip.ts'
@@ -16,15 +16,19 @@ import { IconClose } from './node-alpha-icons.ts'
 import { logger } from './core-logger.ts'
 type AnyNode = { id?: string; type?: string; data?: Record<string, any> } | null | undefined
 
+/** 应用态右键菜单的「显示文字」按面板生效：容器给表，页签只查自己那一项 */
+export const DOCK_STRIP_TEXT_KEY: InjectionKey<Ref<Record<string, boolean>>> = Symbol('aziya-dock-strip-text')
+
 export default defineComponent({
   name: 'DockNodeTab',
   // dockview-vue 页签组件的契约与面板组件同形：真实参数在 props.params.params
   props: { params: { type: Object, default: null } },
   setup(props) {
     const nodeIndex = inject(NODE_INDEX_KEY, null)
+    const stripText = inject(DOCK_STRIP_TEXT_KEY, null)
+    const nodeId = computed(() => String((((props.params as any)?.params || {}) as Record<string, unknown>).nodeId ?? ''))
     const node = computed<AnyNode>(() => {
-      const inner = ((props.params as any)?.params || {}) as Record<string, unknown>
-      const id = String(inner.nodeId ?? '')
+      const id = nodeId.value
       if (!id || !nodeIndex) return null
       return (nodeIndex.value.get(id) as AnyNode) || null
     })
@@ -37,7 +41,13 @@ export default defineComponent({
       const panelApi = (props.params as any)?.api
       // 稳定抓手：节点类型名把点换下划线（st.mainstation → dock-tab-st_mainstation），
       // 页面不必再靠「类名 + 文本」两条件去认一枚页签。
-      return h('div', { class: 'dock-node-tab', title, 'data-testid': `dock-tab-${type.replace(/\./g, '_')}` }, [
+      // 原版 Trae 面板标题只出现在面板头：这类页签常驻图标，不重复展开文字（应用态由 CSS 收起）
+      const cls = [
+        'dock-node-tab',
+        type.startsWith('trae.') ? 'dock-node-tab--no-title' : '',
+        stripText?.value?.[nodeId.value] === false ? 'dock-node-tab--text-off' : '',
+      ]
+      return h('div', { class: cls, title, 'data-testid': `dock-tab-${type.replace(/\./g, '_')}` }, [
         // 芯片 = 四处共用的那一枚（圆底 + 字形 + 运行进度环，见 node-chip.ts 头注）。
         // 底色给的是这一颗节点自己的类型色，几何/圆角/字色一律由那一族 CSS 给 ——
         // 页签这一侧只许补排布（app-dock-theme.css 里那一行 flex: 0 0 auto）。

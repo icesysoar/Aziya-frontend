@@ -22,3 +22,20 @@ export function stripHeaderPosition(placement: StatusStripPlacement): 'top' | 'b
 export function isStripHeaderVisible(placement: StatusStripPlacement, editing: boolean): boolean {
   return !isStripHeaderHidden(placement, editing)
 }
+
+/** 右键菜单动作：四个方向 + 隐藏开关 + 文字开关 */
+export type StripMenuAction = StatusStripPlacement | 'text'
+
+/**
+ * 隐藏是开关而不是单向阀：再点一次回到上次摆放位置，没记过就回顶部。
+ * 否则隐藏后「隐藏」项仍被勾选，再点只是重复写入同一个值，看起来永远关不掉。
+ */
+export function toggleStripPlacement(current: StatusStripPlacement, last?: StatusStripPlacement): StatusStripPlacement {
+  if (current !== 'hidden') return 'hidden'
+  return last && last !== 'hidden' ? last : 'top'
+}
+
+/** 文字默认显示：只有显式 false 才是用户主动关掉 */
+export function isStripTextVisible(textByPanel: Record<string, boolean>, panelId: string): boolean {
+  return textByPanel[panelId] !== false
+}
