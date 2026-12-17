@@ -16,7 +16,7 @@ function makePackage(id: string, extra: Record<string, string> = {}): string {
     types: ['x.demo'], workflows: ['workflows/demo.json'], permissions: [],
   }))
   writeFileSync(path.join(dir, 'index.mjs'), "export function register(ctx) { ctx.registerNode({ type: 'x.demo', widgets: {} }) }\n")
-  writeFileSync(path.join(dir, 'PACKAGE-CONTRACT.md'), '# package contract\n\n契约版本：contract-7\n')
+  writeFileSync(path.join(dir, 'PACKAGE-CONTRACT.md'), '# package contract\n\n契约版本：contract-8\n')
   writeFileSync(path.join(dir, 'workflows/demo.json'), JSON.stringify({ page: 'demo', nodes: [{ id: 'n1', type: 'x.demo' }], edges: [] }))
   for (const [rel, content] of Object.entries(extra)) {
     const file = path.join(dir, rel)
@@ -27,7 +27,7 @@ function makePackage(id: string, extra: Record<string, string> = {}): string {
   return dir
 }
 
-describe('BE-04 后端目录形状与命名统一（contract-7）', () => {
+describe('BE-04 后端目录形状与命名统一（contract-8）', () => {
   it('正例：无节点目录的包通过', () => {
     const result = checkPackageContract(makePackage('be4-ok'))
     expect(result.ok).toBe(true)
