@@ -1337,6 +1337,52 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     expect(css(), 'menuTitle 下边距 6-8px').toMatch(/\.an-wb__more-menu-title\s*\{[^}]*margin-bottom:\s*[678]px[^}]*\}/)
   })
 
+  it('D4b 底行箭头：autoApprove / agent 默认 chevronDown，包可覆盖', () => {
+    const vnode = shellWorkbenchPanels.agentChat({ composer: {
+      autoApprove: { label: '完全访问' },
+      agent: { label: '兴恒意' },
+      model: { label: 'Claude' },
+    } } as any) as unknown as VNode
+    for (const marker of ['data-composer-approve', 'data-composer-agent', 'data-composer-model']) {
+      const host = findAll(vnode, (v) => Object.prototype.hasOwnProperty.call(v.props || {}, marker))[0]
+      expect(host, marker).toBeTruthy()
+      expect(origKeys(host as VNode), `${marker} 末位 chevronDown`).toContain('chevronDown')
+    }
+    const overridden = shellWorkbenchPanels.agentChat({ composer: {
+      autoApprove: { label: 'A', iconAfter: 'chevronUp' },
+      agent: { label: 'B', iconAfter: 'chevronUp' },
+    } } as any) as unknown as VNode
+    for (const marker of ['data-composer-approve', 'data-composer-agent']) {
+      const host = findAll(overridden, (v) => Object.prototype.hasOwnProperty.call(v.props || {}, marker))[0]
+      expect(origKeys(host as VNode), `${marker} 包覆盖 chevronUp`).toContain('chevronUp')
+      expect(origKeys(host as VNode), `${marker} 不再默认 chevronDown`).not.toContain('chevronDown')
+    }
+  })
+
+  it('D4c 权限浮层标题行右侧「了解更多」：按钮 + 回调 + flex 样式', () => {
+    let clicked = 0
+    const vnode = shellWorkbenchPanels.agentChat({ composer: {
+      autoApprove: {
+        label: '完全访问', menuTitle: '如何批准 Agent 的操作？',
+        menuMoreLabel: '了解更多', onMenuMore: () => { clicked += 1 },
+        menu: [{ id: 'full', label: '完全访问' }],
+      },
+    } } as any) as unknown as VNode
+    const more = findAll(vnode, (v) => classOf(v).includes('an-wb__more-menu-more'))[0]
+    expect(more, '了解更多按钮').toBeTruthy()
+    expect(allText(more as VNode), '按钮文案来自包').toContain('了解更多')
+    ;((more as VNode).props as any).onClick()
+    expect(clicked, '点击回包 onMenuMore').toBe(1)
+    expect(css(), '标题行 flex').toMatch(/\.an-wb__more-menu-title\s*\{[^}]*display:\s*flex[^}]*\}/)
+    expect(css(), '了解更多小号').toMatch(/\.an-wb__more-menu-more\s*\{[^}]*font-size:\s*1[012]px[^}]*\}/)
+    expect(css(), '了解更多 hover accent').toMatch(/\.an-wb__more-menu-more:hover\s*\{[^}]*color:\s*var\(--an-wb-accent\)[^}]*\}/)
+  })
+
+  it('D4d 消息操作条：激活态 accent + footer gap 8px', () => {
+    expect(css(), 'is-active 用 accent').toMatch(/\.an-wb-msg__action\.is-active\s*\{[^}]*color:\s*var\(--an-wb-accent\)[^}]*\}/)
+    expect(css(), 'footer gap 8px').toMatch(/\.an-wb-msg__footer\s*\{[^}]*gap:\s*8px[^}]*\}/)
+  })
+
   it('D5 渲染器源码全量改走 anWbIcon：无 codicon(/wbIcon( 调用残留', () => {
     const ts = fs.readFileSync(path.join(process.cwd(), 'src/workbench-panels.ts'), 'utf8')
     expect(ts, '渲染层不得再调 codicon(').not.toMatch(/codicon\(/)

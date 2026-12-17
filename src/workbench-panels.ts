@@ -167,6 +167,8 @@ function composerMenuButton(opts: {
   iconAfter?: string
   title?: string
   menuTitle?: string
+  menuMoreLabel?: string
+  onMenuMore?: () => void
   active?: boolean
   marker: string
   menuMarker?: string
@@ -194,7 +196,14 @@ function composerMenuButton(opts: {
     h('summary', { class: 'an-wb__more-summary an-wb-chat__tool-summary', title, 'aria-label': title },
       [ico, label ? h('span', {}, label) : null, after]),
     h('div', { class: 'an-wb__more-menu', role: 'menu' }, [
-      str(opts.menuTitle) ? h('div', { class: 'an-wb__more-menu-title' }, str(opts.menuTitle)) : null,
+      (str(opts.menuTitle) || str(opts.menuMoreLabel))
+        ? h('div', { class: 'an-wb__more-menu-title' }, [
+            str(opts.menuTitle) ? h('span', { class: 'an-wb__more-menu-title-text' }, str(opts.menuTitle)) : null,
+            str(opts.menuMoreLabel)
+              ? h('button', { type: 'button', class: 'an-wb__more-menu-more', onClick: () => call(opts.onMenuMore) }, str(opts.menuMoreLabel))
+              : null,
+          ])
+        : null,
       ...items.map((item) => h('button', {
       type: 'button',
       class: ['an-wb__more-item', item.active && 'is-active', item.disabled && 'is-disabled'],
@@ -1158,7 +1167,9 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         composer.autoApprove
           ? composerMenuButton({
               marker: 'data-composer-approve', menuMarker: 'data-composer-menu-autoApprove',
-              icon: str(composer.autoApprove.icon) || 'shield', menuTitle: str(composer.autoApprove.menuTitle),
+              icon: str(composer.autoApprove.icon) || 'shield', iconAfter: str(composer.autoApprove.iconAfter) || 'chevronDown',
+              menuTitle: str(composer.autoApprove.menuTitle),
+              menuMoreLabel: str(composer.autoApprove.menuMoreLabel), onMenuMore: composer.autoApprove.onMenuMore,
               label: str(composer.autoApprove.label) || '自动审批',
               active: !!composer.autoApprove.active,
               items: composer.autoApprove.menu, onMenuSelect: composer.autoApprove.onMenuSelect,
@@ -1168,7 +1179,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         composer.agent
           ? composerMenuButton({
               marker: 'data-composer-agent', menuMarker: 'data-composer-menu-agent',
-              icon: 'robot', label: str(composer.agent.label),
+              icon: 'robot', iconAfter: str(composer.agent.iconAfter) || 'chevronDown', label: str(composer.agent.label),
               items: composer.agent.menu, onMenuSelect: composer.agent.onMenuSelect,
               onClick: () => composer.agent?.onSelect?.(),
             })

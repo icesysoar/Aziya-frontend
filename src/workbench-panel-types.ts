@@ -418,8 +418,8 @@ export interface AgentChatComposer {
   disabled?: boolean
   contexts?: ChatChip[]
   /** 权限触发按钮：icon 按当前档位传 approvalManual/approvalAuto/approvalFullAccess/settings（缺省 shield）；menuTitle 是下拉顶部标题行 */
-  autoApprove?: { label?: string; icon?: string; menuTitle?: string; active?: boolean; onToggle?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
-  agent?: { label: string; onSelect?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
+  autoApprove?: { label?: string; icon?: string; iconAfter?: string; menuTitle?: string; menuMoreLabel?: string; onMenuMore?: () => void; active?: boolean; onToggle?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
+  agent?: { label: string; iconAfter?: string; onSelect?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
   model?: { label: string; onSelect?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
   microphone?: { icon?: string; title?: string; onClick?: () => void }
   /** running=true 时 send 出 stop 方块；disabled 只受本对象 disabled 控制，不被 composer.disabled 屏蔽 */
