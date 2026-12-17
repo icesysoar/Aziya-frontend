@@ -12,7 +12,7 @@ import {
   normalizeWorkbenchState,
 } from './workbench-panel-types.ts'
 import { shellWorkbenchPanels } from './workbench-panels.ts'
-import { WORKBENCH_ICON_NAMES } from './workbench-icons.ts'
+import { WORKBENCH_ICON_NAMES, CODICON_GLYPHS } from './workbench-icons.ts'
 
 /* 官方工作台面板渲染函数的契约测试：原版 IDE 骨架 / 状态 / 回调 / 参数边界 / 1:1 细节 token。 */
 
@@ -394,6 +394,33 @@ describe('接线、图标与 1:1 样式边界', () => {
     const iconFile = read('src/workbench-icons.ts')
     expect(iconFile).toContain("h('svg'")
     expect(iconFile).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+  })
+
+  it('原版 codicon 字体图标：码点表覆盖标题栏五个真身，动作按钮出 codicon class 而非自画 SVG', () => {
+    // 原版 workbench.desktop.main.css 量得：git-branch \ec6f / target \ebf8 / diff-multiple \ec23 / refresh \eb37 / ellipsis \ea7c
+    for (const [name, point] of Object.entries({
+      branch: '\\ec6f', target: '\\ebf8', diff: '\\ec23', refresh: '\\eb37', ellipsis: '\\ea7c',
+      filter: '\\eaf1', cloud: '\\eac2', sync: '\\ea77', list: '\\eb84', tree: '\\eb86',
+    })) expect(CODICON_GLYPHS[name], `缺 codicon 码点：${name}`).toBe(point)
+    const vnode = shellWorkbenchPanels.sourceControl({
+      graph: {
+        title: '图形',
+        toolbar: [
+          { id: 'refs', icon: 'branch', label: '自动' },
+          { id: 'reveal', icon: 'target' },
+          { id: 'view', icon: 'diff' },
+          { id: 'refresh', icon: 'refresh' },
+        ],
+        entries: [{ id: 'c1', subject: 's1' }],
+      },
+    }) as unknown as VNode
+    const btn = findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'refs')[0]
+    const glyph = findAll(btn as VNode, (v) => classOf(v).includes('an-wb-codicon'))[0]
+    expect(glyph, '动作按钮必须用 codicon 字体字形').toBeTruthy()
+    expect(classOf(glyph)).toContain('codicon-git-branch')
+    expect(glyph.props?.['data-glyph']).toBe('\\ec6f')
+    // 同一按钮下不得再有手画 SVG图标
+    expect(findAll(btn as VNode, (v) => v.type === 'svg').length).toBe(0)
   })
 
   it('面板 CSS 只消费壳 token（--an-wb-*）：无颜色字面量、无私有变量定义、无 rgb/hsl 函数', () => {
