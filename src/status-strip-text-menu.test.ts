@@ -47,4 +47,17 @@ describe('应用态 tab 条：隐藏可再点回来、文字可开关、竖排�
     expect(layout).toMatch(/stripTextRef/)
     expect(layout).toContain('DOCK_STRIP_TEXT_KEY')
   })
+
+  it('文字开关按节点 id 送到页签（面板 id 是 panel:xxx，不能直接拿去查）', () => {
+    const layout = read('src/AppDockLayout.vue')
+    expect(layout).toMatch(/provide\(DOCK_STRIP_TEXT_KEY, stripTextForTabs\)/)
+    expect(layout).toMatch(/nodeIdOfPanel\(pid\)/)
+    expect(layout).toMatch(/stripTextForTabs/)
+  })
+
+  it('Trae 类面板的文字不再被旧规则整族砍掉，只有主动关文字才隐藏', () => {
+    const css = read('src/core-app-dock-theme.css')
+    expect(css).toMatch(/\.dock-node-tab--no-title\.dock-node-tab--text-off/)
+    expect(css).not.toMatch(/\.dv-tab:has\(\.dock-node-tab--no-title\) \.dock-node-tab__label \{ display: none; \}/)
+  })
 })
