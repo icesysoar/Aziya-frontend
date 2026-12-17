@@ -899,6 +899,13 @@ function actorOwnedWorkflows(agentId?: string): OwnedWorkflow[] {
 }
 
 /* ui-66 · 「替谁跑 = 用谁的模型」的唯一取数口；此前机器面（workflow_run / workflow_run_node）与子代理 job 只带 agentId，图里的 LLM 节点；于是退回 call-llm 的 'gpt-4o' 占位 → 后端 pickDefaultModel 把它换成本地首个健康模型：一次真实调用发生了，而没有任何一处说得出跑的是哪个模型。「让本地模型参与」这句话；因此既没法做也没法核对（§1.6：要判断问题得有凭据）；provider 取 llm-runtime 里那份既有反推（llmRt.modelToProvider）—— 不抄第二份正则；显式传给 resolveLlmEndpoint 与它自己那一路兜底判据完全等价（同一函数、同一顺序）；所以这一笔不改任何路由行为，只是把「谁在决定」摆到能被看见、能被覆盖的位置上 */
+/** 助手可读名（活动提示用）：优先档案里的 agent.name，其次顶层 name，最后如实退回 id */
+function agentDisplayNameOf(agentId?: string): string {
+  const id = String(agentId || '').trim()
+  if (!id) return ''
+  const cfg = (agentConfigs as Record<string, { name?: unknown; agent?: { name?: unknown } }> | undefined)?.[id]
+  return String(cfg?.agent?.name || cfg?.name || '').trim() || id
+}
 function llmIdentityOf(agentId?: string): { llmModel?: string; llmProvider?: string } {
   const id = String(agentId || '').trim()
   if (!id) return {}
@@ -920,7 +927,7 @@ registerWorkflowRunHost({
       if (!d.allow) throw new Error(`专责限制：${d.reason}`)
     }
     // actor 一并下传 —— 引擎 ctx.agentId 供经验库一族执行器按助手取数
-    return runWorkflow(page, opts, { ...actor, ...llmIdentityOf(actor?.agentId) })
+    return runWorkflow(page, opts, { ...actor, ...(actor?.agentId ? { agentName: agentDisplayNameOf(actor.agentId) } : {}), ...llmIdentityOf(actor?.agentId) })
   },
   runNode: (body, actor) => {
     const owned = actorOwnedWorkflows(actor?.agentId)
@@ -928,7 +935,7 @@ registerWorkflowRunHost({
       const d = decideWorkflowAccess(owned, { pagesForType: pagesUsingType(String(body?.type || '')) } as AccessRequest)
       if (!d.allow) throw new Error(`专责限制：${d.reason}`)
     }
-    return runNode(body, { ...actor, ...llmIdentityOf(actor?.agentId) })
+    return runNode(body, { ...actor, ...(actor?.agentId ? { agentName: agentDisplayNameOf(actor.agentId) } : {}), ...llmIdentityOf(actor?.agentId) })
   },
 })
 
