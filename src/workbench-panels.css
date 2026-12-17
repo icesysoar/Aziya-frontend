@@ -644,16 +644,26 @@
 
 /* ── contract-10：对话 / 资源管理器 / 终端（骨架与度量归壳） ───────────── */
 .an-wb-chat, .an-wb-explorer, .an-wb-terminal { height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--an-card); color: var(--an-wb-text); }
-/* 原版 agentChat 头部：logo 与标题左、七枚动作右，图标 16px / 间距 14px / hover 圆角浅灰底 */
+.an-wb-chat { position: relative; }
+/* 原版 agentChat 头部：logo 与标题左、七枚动作右，图标 16px / 间距 14px / hover 圆形浅底 */
 .an-wb-chat__head.an-wb__head { gap: 14px; }
 .an-wb-chat__head .an-wb-iconbtn { width: 16px; height: 16px; }
 .an-wb-chat__head .an-wb-iconbtn svg { width: 16px; height: 16px; }
-.an-wb-chat__head .an-wb-iconbtn:hover:not(:disabled) { border-radius: 4px; background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); }
+.an-wb-chat__head .an-wb-iconbtn:hover:not(:disabled) { border-radius: 50%; background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); }
+.an-wb-chat__head .an-wb__tools .an-wb-iconbtn[data-action="close"] { position: relative; margin-left: 6px; }
+.an-wb-chat__head .an-wb__tools .an-wb-iconbtn[data-action="close"]::before { content: ''; position: absolute; left: -4px; top: 1px; bottom: 1px; width: 1px; background: var(--an-wb-border); }
 .an-wb-chat__logo { flex: none; font: 600 12px/1 var(--font-family-body); letter-spacing: .06em; color: var(--an-wb-accent); }
 .an-wb-chat__title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .an-wb-chat__badge { padding: 1px 6px; border-radius: 999px; background: var(--an-wb-accent); color: var(--an-wb-accent-fg); font-size: 10px; }
 .an-wb-chat__scroll, .an-wb-explorer__body, .an-wb-terminal__output { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px 14px; }
-.an-wb-chat__scroll { padding: 16px 24px; }
+.an-wb-chat__scroll { padding: 16px 30px 16px 24px; }
+/* 右侧对话流时间轴：包传 timeline（>1 才渲染），点一下滚到对应消息 */
+.an-wb-chat__timeline { position: absolute; right: 8px; top: 48px; bottom: 150px; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 5px; overflow-y: auto; scrollbar-width: none; padding: 2px; }
+.an-wb-chat__timeline::-webkit-scrollbar { display: none; }
+.an-wb-chat__timeline-dot { flex: none; width: 4px; height: 12px; padding: 0; border: 0; border-radius: 2px; background: color-mix(in srgb, var(--an-wb-text) 26%, transparent); cursor: pointer; transition: background .12s, transform .12s; }
+.an-wb-chat__timeline-dot.is-user { background: var(--an-wb-accent); }
+.an-wb-chat__timeline-dot:hover { transform: scaleX(1.6); background: var(--an-wb-accent); }
+.an-wb-chat__timeline-dot.is-active { background: var(--an-wb-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--an-wb-accent) 24%, transparent); }
 .an-wb-chat__messages { max-width: 704px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
 .an-wb-msg { display: flex; flex-direction: column; gap: 6px; font: 13px/1.75 var(--font-family-body); }
 .an-wb-msg--user { align-self: flex-end; max-width: 85%; align-items: flex-end; }
@@ -667,6 +677,7 @@
 .an-wb-msg__typing { display: inline-flex; gap: 3px; align-self: flex-end; }
 .an-wb-msg__typing i { width: 3px; height: 3px; border-radius: 50%; background: var(--an-wb-accent); }
 .an-wb-msg__thinking, .an-wb-msg__progress, .an-wb-msg__error { border-left: 0; padding: 4px 8px; color: var(--an-wb-text-muted); font-size: 11px; }
+.an-wb-msg__error { color: var(--an-wb-danger); }
 .an-wb-msg__thinking button { border: 0; background: transparent; color: var(--an-wb-text-muted); font-size: 11px; cursor: pointer; }
 .an-wb-msg__thinking pre { margin: 4px 0 0; white-space: pre-wrap; font: 11px/1.5 var(--font-family-body); }
 .an-wb-msg__progress { display: inline-flex; align-items: center; gap: 6px; }
@@ -684,11 +695,11 @@
 .an-wb-tool__detail pre { margin: 0; padding: 6px 8px; border-radius: 4px; background: var(--an-wb-code-bg); font: 11px/1.5 var(--font-family-mono); overflow: auto; white-space: pre-wrap; }
 .an-wb-tool__error { color: var(--an-wb-danger); }
 .an-wb-msg__footer { display: flex; align-items: center; gap: 8px; color: var(--an-wb-text-muted); }
-.an-wb-msg__action { padding: 2px 4px; border-radius: 4px; }
-.an-wb-msg__action:hover { background: var(--an-hover); }
+.an-wb-msg__action { padding: 2px 4px; border-radius: 4px; color: var(--an-wb-text-muted); }
+.an-wb-msg__action:hover { background: var(--an-hover); color: var(--an-wb-text); }
 .an-wb-msg__action.is-active { color: var(--an-wb-accent); }
 .an-wb-msg .an-wb-md { max-width: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.75; }
-.an-wb-msg__action .an-wb-ico, .an-wb-msg__action .an-wb-codicon { width: 16px; height: 16px; }
+.an-wb-msg__action .an-wb-ico, .an-wb-msg__action .an-wb-codicon, .an-wb-msg__action .an-wb-orig-icon { width: 16px; height: 16px; }
 
 /* 原版文件更改卡片 */
 .an-wb-msg__changes { border: 1px solid var(--an-wb-border); border-radius: 8px; padding: 10px 14px; margin: 8px 0; background: var(--an-wb-surface, var(--an-card)); }
@@ -725,7 +736,7 @@
 .an-wb-chat__suggestion small { color: var(--an-wb-text-muted); font-size: 11px; }
 .an-wb-chat__followups { max-width: 704px; margin: 8px auto 0; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .an-wb-chat__followup { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 0; border-radius: 8px; background: var(--an-wb-surface-soft); color: var(--an-wb-text-muted); font: 12px/1.5 var(--font-family-body); cursor: pointer; }
-.an-wb-chat__followup::after { content: '→'; color: var(--an-wb-text-muted); }
+.an-wb-chat__followup .an-wb-orig-icon { width: 14px; height: 14px; }
 .an-wb-chat__followup:hover { background: var(--an-hover); color: var(--an-wb-text); }
 .an-wb-chat__queue { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 14px; border-top: 1px solid var(--an-wb-border); font-size: 11px; }
 .an-wb-chat__queue-confirm { margin-left: auto; border: 1px solid var(--an-wb-border); border-radius: 4px; background: var(--an-wb-surface-soft); color: var(--an-wb-text); cursor: pointer; }
@@ -735,6 +746,10 @@
 .an-wb-chat__enhance { position: absolute; top: 6px; right: 8px; display: inline-grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 4px; background: transparent; color: var(--an-wb-text-muted); cursor: pointer; }
 .an-wb-chat__enhance:hover { background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); color: var(--an-wb-text); }
 .an-wb-chat__input { display: block; width: 100%; min-height: 64px; padding: 8px; border: 0; outline: none; resize: vertical; background: transparent; color: var(--an-wb-text); font: 13px/1.6 var(--font-family-body); }
+/* 原版聚焦不出现蓝色焦点框：全局 ui-styles.css 的 textarea:focus-visible 被压掉 */
+.an-wb-chat__input:focus, .an-wb-chat__input:focus-visible { outline: none !important; box-shadow: none !important; border: 0 !important; }
+.an-wb-chat__composer:focus-within { outline: none !important; box-shadow: none !important; border: 0 !important; }
+.an-wb textarea:focus-visible { outline: none; }
 .an-wb-chat__tools { display: flex; align-items: center; gap: 4px; padding: 4px 6px; }
 .an-wb-chat__tool { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--an-wb-text-muted); font-size: 12px; cursor: pointer; }
 .an-wb-chat__tool.is-active { color: var(--an-wb-accent); }

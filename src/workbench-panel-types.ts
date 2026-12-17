@@ -433,6 +433,16 @@ export interface AgentChatComposer {
   menu?: ComposerMenuItem[]
   onMenuSelect?: (id: string) => void
 }
+/** 对话流时间轴点：id 对应消息的 data-message，点一下滚动定位 */
+export interface ChatTimelineItem {
+  id: string
+  index: number
+  role: 'user' | 'assistant'
+  label?: string
+  preview?: string
+  at?: string
+  time?: string
+}
 export interface AgentChatParams extends WorkbenchPanelStateProps {
   title?: string
   /** 无欢迎卡、无消息时的空态文案 */
@@ -446,6 +456,8 @@ export interface AgentChatParams extends WorkbenchPanelStateProps {
   messages?: ChatMessage[]
   welcome?: AgentChatWelcome
   followups?: ChatSuggestion[]
+  /** 右侧对话流时间轴（包传）：>1 条才显示，点一条跳到对应消息 */
+  timeline?: ChatTimelineItem[]
   /** 排队/全部确认提醒卡 */
   queue?: { label: string; detail?: string; onConfirm?: () => void }
   rules?: { label?: string; chips?: ChatChip[] }
@@ -557,7 +569,7 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
   'workbench.agentChat': {
     id: 'workbench.agentChat',
     label: '工作台 · TRAE 对话面板',
-    params: ['title', 'subtitle', 'badge', 'emptyText', 'headerActions', 'onHeaderAction', 'headerMenu', 'messages', 'welcome', 'followups', 'queue', 'rules', 'composer', 'onMessageAction', 'onToolToggle', 'onSuggestion', 'state', 'error', 'loadingText', 'empty', 'notice'],
+    params: ['title', 'subtitle', 'badge', 'emptyText', 'headerActions', 'onHeaderAction', 'headerMenu', 'messages', 'welcome', 'followups', 'timeline', 'queue', 'rules', 'reviewBar', 'composer', 'onMessageAction', 'onToolToggle', 'onSuggestion', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'agentChat',
   },
