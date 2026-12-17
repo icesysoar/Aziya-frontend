@@ -4,24 +4,23 @@
 >
 > 参照物：Houdini 21.0.440 的 `config/NodeShapes/rect.json`、`config/NodeShapeFlags/sop.json`、`config/NodeGraphCommon.inc`、`config/NodeGraphDark.inc`。
 >
-> 纪律：改值必须同时改 `src/node-plate-tokens.ts` 与 `src/alpha-node-layout-fix.css` 的同名 `--an-*` 变量；`node-plate-tokens.test.ts` 绿才算完。
+> 纪律：改值必须同时改 `src/node-plate-tokens.ts` 与 `src/node-alpha-node-layout-fix.css` 的同名 `--an-*` 变量；`node-plate-tokens.test.ts` 绿才算完（该文件确实存在，交叉断言 JS × CSS 默认档）。
 
 ---
 
 ## 1. 板（Plate）
 
-Houdini 的板高是板宽的 **0.3** 倍。Aziya 当前默认板是 **260×150**（高宽比 0.577），没有按 Houdini 的 0.3 对齐。`node-plate-tokens.ts` 的 `PLATE` 同时保留「目标值」与「当前值」，避免一次性把整张画布改形。
+Houdini 的板高是板宽的 **0.3** 倍。Aziya 的收起态瓦片**已按 0.3 对齐**：CSS `--an-tile-w:110px` / `--an-tile-h:33px`（110×33 = 0.300），圆角由 `node-tile.ts` 的 `tileRadiusPx(33)` 算出。`src/node-tile.test.ts` 对三者交叉断言，任一方漂移即红。
 
-| 字段 | Houdini 目标 | Aziya 当前 | 说明 |
-|---|---:|---:|---|
-| `aspectRatioTarget` | 0.300 | — | 板高 / 板宽 |
-| `aspectRatioCurrent` | — | 150/260 ≈ 0.577 | 现渲染实际值 |
-| `defaultW` | — | 260 | 无声明尺寸节点的宽度 |
-| `defaultH` | — | 150 | 无声明尺寸节点的高度 |
-| `cornerSpan` | 0.04 | 0.04 | 板角斜切占板高的比例 |
-| `cornerFactor` | 0.133 | 0.133 | 角半径 = 板高 × 0.133 |
-| `iconZone.wFrac` | 0.24 | 0.24 | 图标区占板宽比例 |
-| `iconZone.hFrac` | 0.80 | 0.80 | 图标区占板高比例 |
+`PLATE.defaultW/H = 260/150` **不是板尺寸**：它是无声明尺寸节点在 auto-layout / node-size 里的**布局兜底占位**，只进层间距计算。旧版把它标成 `aspectRatioCurrent = 150/260 ≈ 0.577`「现渲染实际值」是误标，已删除；改这两个数不会改变渲染板形，也不是高宽比来源。
+
+| 字段 | 值 | 说明 |
+|---|---:|---|
+| 板高 / 板宽（`--an-tile-h/w`） | 33/110 = 0.300 | Houdini rect.json 唯一「牌胖瘦」定义；`node-tile.test.ts` 锁 |
+| `cornerFactor` | 0.133 | 角半径 = 板高 × 0.133（`tileRadiusPx` 从轮廓现算） |
+| `iconZone.wFrac` | 0.24 | 图标区占板宽比例 |
+| `iconZone.hFrac` | 0.80 | 图标区占板高比例 |
+| `defaultW` / `defaultH`（布局兜底） | 260 / 150 | ⚠ 非板尺寸，仅占位估算，与 0.3 无关 |
 
 Houdini `rect.json` 的图标区原值：
 
@@ -146,7 +145,7 @@ Houdini 的形状是语义载体，不是装饰。Aziya 的 36 种形状数据�
 
 ## 7. 改值纪律
 
-1. **JS 与 CSS 同轮改**：`node-plate-tokens.ts` 与 `alpha-node-layout-fix.css` 的同名 `--an-*` 必须一起动。
-2. **测试锁住**：`node-plate-tokens.test.ts` 对 CSS 抽数与 JS 逐值交叉断言，缺一即红。
+1. **JS 与 CSS 同轮改**：`node-plate-tokens.ts` 与 `node-alpha-node-layout-fix.css` 的同名 `--an-*` 必须一起动。
+2. **测试锁**：见 `src/node-plate-tokens.test.ts`（代码即规则，本文件不复述断言内容）。
 3. **不硬编码**：组件/测试里不得再抄一份几何值；消费侧只从 `node-plate-tokens.ts` 或同值的 CSS 变量取。
 4. **Houdini 原文为准**：数值改动前回抄 Houdini 的 `NodeGraphCommon.inc` / `NodeShapes/*.json`，不凭截图估计。

@@ -126,4 +126,35 @@ describe('应用态 tab 条：隐藏可再点回来、文字可开关、竖排�
     expect(layout).toMatch(/function\s+groupPanelIdsOf|groupPanelsOf|panelsInGroup/)
     expect(layout).toMatch(/for \(const \w+ of groupPanelIdsOf\(pid\)\)/)
   })
+
+  // 回归：编辑态设「不隐藏」，进使用态却变隐藏 —— 摆放/隐藏原先按单面板存，
+  // 同组多枚各存各的值，restore 逐枚 apply 时最后一枚把整组盖回 hidden。
+  it('摆放/隐藏写整组每枚、读组内规范值、上次位置也取整组', async () => {
+    const m: any = await import('./core-status-strip-visibility.ts')
+    const map: Record<string, string> = {}
+    const last: Record<string, string> = {}
+    // 右键组内一枚设 left → 同组三枚都写 left；hidden 不覆盖上次位置
+    m.writeGroupPlacement(map, last, ['a', 'b', 'c'], 'left')
+    expect(map).toEqual({ a: 'left', b: 'left', c: 'left' })
+    expect(last).toEqual({ a: 'left', b: 'left', c: 'left' })
+    m.writeGroupPlacement(map, last, ['a', 'b', 'c'], 'hidden')
+    expect(map).toEqual({ a: 'hidden', b: 'hidden', c: 'hidden' })
+    expect(last).toEqual({ a: 'left', b: 'left', c: 'left' })
+    // 老存档同组不一致时取第一枚有值的；没设过返回 null
+    expect(m.groupPlacementOfMembers(['x', 'y'], { y: 'right' })).toBe('right')
+    expect(m.groupPlacementOfMembers(['x', 'y'], {})).toBe(null)
+    expect(m.groupLastOfMembers(['a', 'b'], last)).toBe('left')
+    // 取消隐藏回到整组上次位置，不是被右键那枚自己的
+    expect(m.toggleStripPlacement('hidden', m.groupLastOfMembers(['a', 'b'], last))).toBe('left')
+  })
+
+  it('恢复/写入按组去重：一组只 apply 一次，放置写进同组每枚', () => {
+    const layout = read('src/AppDockLayout.vue')
+    expect(layout).toMatch(/writeGroupPlacement\(map, stripLast, groupPanelIdsOf/)
+    expect(layout).toMatch(/groupPlacementOfMembers\(members, map\)/)
+    expect(layout).toMatch(/groupLastOfMembers\(groupPanelIdsOf\(pid\), stripLast\)/)
+    // restore 与 apply 两处都按组去重
+    const seen = layout.match(/const seenGroups = new Set<string>\(\)/g) || []
+    expect(seen.length).toBeGreaterThanOrEqual(2)
+  })
 })

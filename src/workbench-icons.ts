@@ -99,8 +99,10 @@ export const CODICON_GLYPHS: Readonly<Record<string, string>> = {
   diff: '\\ec23',         // diff-multiple
   refresh: '\\eb37',      // refresh
   ellipsis: '\\ea7c',     // ellipsis
+  chevronDown: '\\eab4',  // chevron-down（提交框内嵌下拉箭头）
   filter: '\\eaf1',       // filter
   cloud: '\\eac2',        // cloud-download
+  cloudUpload: '\\eac3',  // cloud-upload（原版「发布 Branch」主按钮）
   sync: '\\ea77',         // sync
   list: '\\eb84',         // list-flat
   tree: '\\eb86',         // list-tree
@@ -121,18 +123,23 @@ export const CODICON_GLYPHS: Readonly<Record<string, string>> = {
   file: '\\ea7b',         // file（原版 codicon，图形展开行文件类型字形）
   fileCode: '\\eae9',     // file-code
   fileText: '\\ec5e',     // file-text
+  // contract-10：资源管理器/终端工具条，逐字取自原版 codicon CSS
+  newFile: '\\ea7f', newFolder: '\\ea80', edit: '\\ea73', trash: '\\ea81',
+  collapseAll: '\\eac5', play: '\\eb2c', folder: '\\ea83',
 }
 
 const CODICON_CLASS: Readonly<Record<string, string>> = {
   branch: 'codicon-git-branch', target: 'codicon-target', diff: 'codicon-diff-multiple',
-  refresh: 'codicon-refresh', ellipsis: 'codicon-ellipsis', filter: 'codicon-filter',
-  cloud: 'codicon-cloud-download', sync: 'codicon-sync', list: 'codicon-list-flat',
+  refresh: 'codicon-refresh', ellipsis: 'codicon-ellipsis', chevronDown: 'codicon-chevron-down', filter: 'codicon-filter',
+  cloud: 'codicon-cloud-download', cloudUpload: 'codicon-cloud-upload', sync: 'codicon-sync', list: 'codicon-list-flat',
   tree: 'codicon-list-tree', repo: 'codicon-repo', check: 'codicon-check', plus: 'codicon-add',
   history: 'codicon-history', gear: 'codicon-gear', attach: 'codicon-attach',
   sparkle: 'codicon-sparkle', copy: 'codicon-copy', arrowUp: 'codicon-arrow-up',
   stop: 'codicon-stop', discard: 'codicon-discard', terminal: 'codicon-terminal',
   goToFile: 'codicon-go-to-file',
   file: 'codicon-file', fileCode: 'codicon-file-code', fileText: 'codicon-file-text',
+  newFile: 'codicon-new-file', newFolder: 'codicon-new-folder', edit: 'codicon-edit', trash: 'codicon-trash',
+  collapseAll: 'codicon-collapse-all', play: 'codicon-play', folder: 'codicon-folder',
 }
 
 /** 原版 codicon 字形 VNode：`<i class="codicon codicon-XXX">` + 码点，供动作按钮使用。 */

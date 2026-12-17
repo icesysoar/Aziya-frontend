@@ -18,6 +18,8 @@ import { enforceSideMinWidths, columnWidthsPx } from './ui-side-min-width.ts'
 import { leafIdsOf, findColumnLayer } from './core-fill-layout.ts'
 // 2026-11-29 用户裁定：默认摆放三栏均衡（纯函数，见 core-zone-balance.ts 头注）
 import { assignBalancedZones } from './core-zone-balance.ts'
+// 应用块查找：nodeId 可按 id / type / title 解析，收在暂存区的也能恢复（纯函数，见 app-block-resolve.ts）
+import { resolveAppBlockId } from './app-block-resolve.ts'
 import {
   canPersistDockLayout, dockZoneFromRects, prepareDockLayoutRestore, resolveDockViewport,
 } from './core-dock-layout-stability.ts'
@@ -44,6 +46,7 @@ import AppStatusStrip from './ui-AppStatusStrip.vue'
 import type { StatusStripPlacement } from './shell-automation-contract.ts'
 import {
   isStripHeaderHidden, isStripHeaderVisible, stripTextModeOf, stripHeaderPosition, toggleStripPlacement,
+  writeGroupPlacement, groupPlacementOfMembers, groupLastOfMembers,
   type StripMenuAction, type StripTextMode, type StripTextValue,
 } from './core-status-strip-visibility.ts'
 import {
@@ -1747,18 +1750,21 @@ function appMoveBlock(nodeId: string, zone: 'left' | 'right' | 'main' | 'bottom'
   const api = apiRef.value
   if (!api || !dockReady.value) throw new Error('应用工作区尚未就绪，稍后再试')
   const z: Zone = zone === 'main' ? 'center' : zone
-  const part = participants.value.find((p) => p.id === nodeId)
+  // 自动化可拿 type / title 引用应用块（实测 shell_app_block_move 传 trae.chat，真实 id 是 n_chat）；
+  // 解析不到才报错；解析出的真身若在暂存区，走与「拖出胶囊落栏」同一条路（意图 + unstash）
+  const hit = resolveAppBlockId(nodeId, allNodes.value, ui.stashedNodes)
+  if (!hit) throw new Error(`找不到应用块：${nodeId}`)
+  const realId = hit.id
+  const part = participants.value.find((p) => p.id === realId)
   if (!part) {
-    // 收在暂存区的块 = 未挂载面板：与「拖出胶囊落栏」同一条路（意图 + unstash）
-    if (!allNodes.value.some((p) => p.id === nodeId)) throw new Error(`找不到应用块：${nodeId}`)
-    pendingPlace.set(nodeId, z)
-    ui.unstashNode(nodeId)
+    pendingPlace.set(realId, z)
+    ui.unstashNode(realId)
     persistNow()
     return
   }
-  const existing = api.panels.find((p) => p.id === panelId(nodeId))
+  const existing = api.panels.find((p) => p.id === panelId(realId))
   if (existing) treeOp(() => api.removePanel(existing))
-  pendingPlace.set(nodeId, z)
+  pendingPlace.set(realId, z)
   mountParticipant(part)
   persistNow()
 }
@@ -1876,7 +1882,8 @@ function readStripMap(): StripMap {
   return readStripDoc().byPanel
 }
 function stripPlacementOf(panelId: string): StatusStripPlacement {
-  return readStripMap()[panelId] || 'top'
+  // 摆放是整组属性：读组内规范值，不按被右键那枚单独查 —— 老存档里同组各枚不一致时也能统一
+  return groupPlacementOfMembers(groupPanelIdsOf(panelId), readStripMap()) || 'top'
 }
 hydrateStripExtras()
 function restoreStatusStrips(): void {
@@ -1885,8 +1892,15 @@ function restoreStatusStrips(): void {
   hydrateStripExtras()
   const map = readStripMap()
   const items: Array<{ panel: any; placement: StatusStripPlacement }> = []
+  const seenGroups = new Set<string>()
   for (const p of api.panels) {
-    const v = map[String(p.id)]
+    const members = groupPanelIdsOf(String(p.id))
+    // 组头是整组共用的：一组只 apply 一次。逐枚 apply 会让最后一枚的旧值盖回 hideHeader，
+    // 用户刚设的「不隐藏」就是这样在使用态被翻回隐藏的。
+    const key = members.slice().sort().join('|')
+    if (seenGroups.has(key)) continue
+    seenGroups.add(key)
+    const v = groupPlacementOfMembers(members, map)
     if (v) items.push({ panel: p, placement: v })
   }
   if (items.length) applyGroupHeaders(items)
@@ -1954,12 +1968,18 @@ async function applyStatusStrip(input: { panel?: string; placement: StatusStripP
   const results: Array<{ panel: string; placement: StatusStripPlacement; visible: boolean; rect: { x: number; y: number; w: number; h: number } | null }> = []
   const editing = editable.value
   for (const p of targets) {
-    const pid = String(p.id)
-    // 隐藏不覆盖上次摆放位置：菜单里再点「取消隐藏」就是回到这一档
-    map[pid] = input.placement
-    if (input.placement !== 'hidden') stripLast[pid] = input.placement
+    // 整组统一写：右键其中一枚，同组每枚都记同一个摆放值（含 hidden），
+    // 否则同组别的枚留着旧值，切态恢复时会把整组盖回旧状态。
+    writeGroupPlacement(map, stripLast, groupPanelIdsOf(String(p.id)), input.placement)
   }
-  applyGroupHeaders(targets.map((panel) => ({ panel, placement: input.placement })))
+  const seenGroups = new Set<string>()
+  const groupItems = targets.filter((p) => {
+    const key = groupPanelIdsOf(String(p.id)).slice().sort().join('|')
+    if (seenGroups.has(key)) return false
+    seenGroups.add(key)
+    return true
+  })
+  applyGroupHeaders(groupItems.map((panel) => ({ panel, placement: input.placement })))
   writeStripDoc({ byPanel: map, lastByPanel: stripLast, textByPanel: stripTextRef.value })
   await nextTick()
   for (const p of targets) {
@@ -1998,7 +2018,7 @@ function onStripSelect(action: StripMenuAction): void {
     return
   }
   const next = action === 'hidden' && stripPlacementOf(pid) === 'hidden'
-    ? toggleStripPlacement('hidden', stripLast[pid])
+    ? toggleStripPlacement('hidden', groupLastOfMembers(groupPanelIdsOf(pid), stripLast))
     : action
   void applyStatusStrip({ panel: pid, placement: next })
 }

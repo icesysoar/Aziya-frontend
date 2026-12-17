@@ -24,6 +24,25 @@ import { isExternalPackagesMode, packagesRegistered } from './node-package-host.
 // 板块节点可选声明 executor (执行语义), 注册能力包时联动注册到执行引擎。
 import { setNodeExecutor } from './node-executors.ts';
 
+/**
+ * widget 声明词 → 端口类型（contract §13 词表）。
+ * 壳把能力包的 widget 首元抄进 input_port_types 时，原来只认 ComfyUI 的大写标量，
+ * `text`/`string` 这类合法 widget 词会原样落到端口表，被 K1 报
+ * 「输入端口 panel_title 类型非法: text」。这里只做映射，不放宽端口校验、不改包。
+ */
+const WIDGET_TYPE_TO_PORT: Readonly<Record<string, string>> = {
+  ...COMFY_SCALAR_TO_PORT,
+  string: 'STRING', text: 'STRING', auto: 'STRING',
+  multiline: 'STRING', area: 'STRING', code: 'STRING',
+  int: 'INT', integer: 'INT', float: 'NUMBER', number: 'NUMBER', slider: 'NUMBER',
+  combo: 'STRING', select: 'STRING',
+  bool: 'BOOLEAN', boolean: 'BOOLEAN', toggle: 'BOOLEAN',
+  color: 'STRING', file: 'STRING', 'model-select': 'STRING', search: 'STRING', 'vault-select': 'STRING',
+}
+function widgetTypeToPort(raw: string): string {
+  return WIDGET_TYPE_TO_PORT[raw] ?? WIDGET_TYPE_TO_PORT[raw.toLowerCase()] ?? raw
+}
+
 // ─── 对话聚合契约 (自包含化: 宿主不再按节点类型名分支) ─────────────────────
 /** 一条聊天气泡 (对话栏/聊天窗口的消息项) */
 export interface ChatBubble {
@@ -313,7 +332,7 @@ export function capabilityToNodeDef(type: string, cap: BoardCapability): Record<
     // 同一条尺子也要量标量档：`FLOAT` 是**控件档**（渲染器认它），端口域里没有这一格
     // （合法域 = node-def-schema.ts 的 EXTRA_VALID_PORTS，只有 NUMBER）。实测第二起：
     // `wq/data-source` 的 min_coverage ⇒ 整包 K1 不过 ⇒ 那颗节点整套从画布隐形（与 comfyui
-    inputPortTypes[name] = typeof w[0] === 'string' && w[0] ? (COMFY_SCALAR_TO_PORT[w[0]] ?? w[0]) : 'STRING';
+    inputPortTypes[name] = typeof w[0] === 'string' && w[0] ? widgetTypeToPort(w[0]) : 'STRING';
   }
 
   // ports.input → input.optional (纯端口, 不渲染控件, widget_type: none)

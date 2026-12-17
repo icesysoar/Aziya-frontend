@@ -16,6 +16,8 @@ import { EDGE } from './node-plate-tokens.ts';
 import { wireEdgeValues } from './core-wire-values.ts';
 import { useUiStore } from './ui-store.ts';
 import { resolveWireStyle, wireStyleVar } from './wire-style-table.ts';
+import { getNodeDef } from './node-registry.ts';
+import { wireNormalForHandle } from './node-wire-angle.ts';
 
 /** 端口朝向 → 单位法线向量 */
 function normalOf(position) {
@@ -217,7 +219,7 @@ function beltPath(p0, n0, p3, n1, r) {
  * 计算 Houdini 风格边的 path + 标签位置。
  * @returns {[string, number, number, number, number]} [path, labelX, labelY, offsetX, offsetY]
  */
-function getHoudiniPath({
+export function getHoudiniPath({
     sourceX, sourceY, targetX, targetY,
     sourcePosition = Position.Bottom,
     targetPosition = Position.Top,
@@ -231,13 +233,17 @@ function getHoudiniPath({
     stub = EDGE.STUB,
     cornerRadius = EDGE.R_BASE,   // 拐角圆弧半径 (px) —— Houdini `GraphWireRoundedCurveRadius=0.3` 单位;
                            // 逐像素圆弧拟合实测 20.5px (RMS 0.19px)。勿改小。
+    // 端口角度进连线（末梢通电）：边组件从两端形状锚点反查到的真实出线法线。
+    // 未提供（未登记节点 / 无锚点 / 解析失败）→ undefined → 走 normalOf(position) 四方向，零视觉变化。
+    sourceNormal = null as ({ x: number, y: number } | null),
+    targetNormal = null as ({ x: number, y: number } | null),
 } = {}) {
     const p0 = { x: sourceX, y: sourceY };
     const p3 = { x: targetX, y: targetY };
     if (dist(p0, p3) < 0.5) return [`M${f(p0.x)},${f(p0.y)}`, p0.x, p0.y, 0, 0];
 
-    const n0 = normalOf(sourcePosition);
-    const n1 = normalOf(targetPosition);
+    const n0 = sourceNormal || normalOf(sourcePosition);
+    const n1 = targetNormal || normalOf(targetPosition);
     // ui-57 十九次修正: 全面切到「皮带绕轮」模型 (见 beltPath 注释)。
     // 旧的 stub + 圆角折线 + isCollinear 直线短路**全部废弃** —— 四形态
     // (直线 / 90°弧 / 180°半圆掉头) 现由同一几何自动产生。
@@ -307,11 +313,21 @@ export const HoudiniEdge = {
         return () => {
             // （2026-11-22 用户裁定：一颗端口恒一颗点，多条线端点全部落在同一颗点上
             //   —— 线端槽位偏移随散点样式一起退役。线在空中由皮带几何自然扇开。）
+            // ── 端口角度进连线（末梢通电）──────────────────────────────────────
+            // 形状表给精确登记节点（wq/memory→cigar 等）的端口配了逐口不同的弧线出线角，
+            // 但此前只写进 handle 的 --an-port-angle CSS 变量、连线读不到，一律按上下左右
+            // 四方向出线。这里从两端 node.type/data + handleId 反查角度 → 真实出线法线；
+            // 未登记节点 / 无锚点 / 解析失败 → 回退 normalOf(position)，默认零视觉变化。
+            const srcDef = props.sourceNode ? getNodeDef(props.sourceNode.type || props.sourceNode.data?.type) : null;
+            const tgtDef = props.targetNode ? getNodeDef(props.targetNode.type || props.targetNode.data?.type) : null;
+            const sourceNormal = wireNormalForHandle(props.sourceNode, srcDef, props.sourceHandle, 'output', normalOf(props.sourcePosition));
+            const targetNormal = wireNormalForHandle(props.targetNode, tgtDef, props.targetHandle, 'input', normalOf(props.targetPosition));
             const [path, labelX, labelY] = getHoudiniPath({
                 sourceX: props.sourceX, sourceY: props.sourceY,
                 targetX: props.targetX, targetY: props.targetY,
                 sourcePosition: props.sourcePosition,
                 targetPosition: props.targetPosition,
+                sourceNormal, targetNormal,
                 cornerRadius: radiusFor(props.sourceNode, props.targetNode),
                 ...props.pathOptions,
             });
