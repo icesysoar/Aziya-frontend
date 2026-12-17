@@ -196,13 +196,16 @@
   padding: calc((var(--dock-tab-h) - var(--an-node-chip-size)) / 2);
   justify-content: center;
 }
+/* ⚠ dockview 8.3.1 的 .dv-tabs-container-vertical 自带 writing-mode:vertical-rl —— 它会把 flex 的轴转 90°：
+ * 这里写 column 实际变成横向、align-items 变成纵向居中，图标被推到文字右边、文字溢出栏外（用户截图反馈）。
+ * 因此竖排下保持 row（在 vertical-rl 里 row 就是纵向：图标在上、文字在下），不要再写 column。 */
 .app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dv-tab .dv-default-tab {
   height: auto;
   width: 100%;
-  flex-direction: column;
+  flex-direction: row;
 }
 .app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dock-node-tab {
-  flex-direction: column;
+  flex-direction: row;
   height: auto;
   align-items: center;
 }
@@ -214,8 +217,9 @@
   display: block;
   overflow: visible;
   opacity: 1;
-  margin-left: 0;
-  margin-top: var(--an-space-1, .25rem);
+  /* vertical-rl 下 margin-left 才是「往下」的间距；margin-top 会变成横向把文字推出栏外 */
+  margin-top: 0;
+  margin-left: var(--an-space-1, .25rem);
   writing-mode: vertical-rl;
   text-orientation: sideways;
 }

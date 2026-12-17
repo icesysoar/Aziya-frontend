@@ -99,4 +99,14 @@ describe('应用态 tab 条：隐藏可再点回来、文字可开关、竖排�
     expect(m![1]).toMatch(/overflow:\s*visible/)
     expect(m![1]).toMatch(/text-orientation:\s*sideways/)
   })
+
+  it('竖排不能用 flex-direction:column：dockview 容器自带 vertical-rl 会把轴转反，文字溢出栏外', () => {
+    const css = read('src/core-app-dock-theme.css')
+    // 竖排 dock-node-tab 规则块（取到下一个 } 为止）不得含 column；
+    // 应显式写 row，让 vertical-rl 容器下 row=纵向、图标在上文字在下
+    const m = css.match(/\.dv-tabs-and-actions-container\.dv-groupview-header-vertical \.dock-node-tab\s*\{([\s\S]*?)\}/)
+    expect(m, '竖排 dock-node-tab 规则块应存在').toBeTruthy()
+    expect(m![1]).not.toMatch(/flex-direction:\s*column/)
+    expect(m![1]).toMatch(/flex-direction:\s*row/)
+  })
 })
