@@ -90,4 +90,13 @@ describe('应用态 tab 条：隐藏可再点回来、文字可开关、竖排�
     expect(css).toMatch(/text-orientation:\s*sideways/)
     expect(css).toMatch(/\.dv-tab:not\(\.dv-active-tab\)[\s\S]{0,240}dock-node-tab--text-active-only/)
   })
+
+  it('竖排文字不能被横排折叠载体裁掉：竖排 label 必须是 display:block + overflow:visible', () => {
+    const css = read('src/core-app-dock-theme.css')
+    const m = css.match(/\.dv-tabs-and-actions-container\.dv-groupview-header-vertical \.dock-node-tab__label\s*\{([\s\S]*?)\}/)
+    expect(m, '竖排 label 规则块应存在').toBeTruthy()
+    expect(m![1]).toMatch(/display:\s*block/)
+    expect(m![1]).toMatch(/overflow:\s*visible/)
+    expect(m![1]).toMatch(/text-orientation:\s*sideways/)
+  })
 })

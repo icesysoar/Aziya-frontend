@@ -206,8 +206,13 @@
   height: auto;
   align-items: center;
 }
+/* 竖排 label 必须跳出横排那套 grid 折叠载体：
+ * 横排靠 grid-template-columns 0fr→1fr 展开文字，竖排 writing-mode 后这条轴变成纵向，
+ * 折叠载体高度塌陷 + overflow:hidden 会把侧躺的文字整行吃掉（只剩图标，用户截图反馈）。
+ * 竖排文字恒展开，改用 block 自撑高度，不再继承 overflow:hidden。 */
 .app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dock-node-tab__label {
-  grid-template-columns: 1fr;
+  display: block;
+  overflow: visible;
   opacity: 1;
   margin-left: 0;
   margin-top: var(--an-space-1, .25rem);
@@ -221,6 +226,12 @@
 .app-dock .dock-node-tab--text-off .dock-node-tab__label { display: none; }
 /* 原版行为重开：只有被点中的那枚显示文字，其余只留图标；激活态问 dockview 的 class */
 .app-dock .dv-tab:not(.dv-active-tab) .dock-node-tab--text-active-only .dock-node-tab__label { display: none; }
+/* 竖排 label 提权到 display:block 后，上面两条 3 级选择器压不住它；竖排再显式藏一次，
+   保证「隐藏文字 / 仅激活显示」在左、右侧同样生效。 */
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dock-node-tab--text-off .dock-node-tab__label,
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dv-tab:not(.dv-active-tab) .dock-node-tab--text-active-only .dock-node-tab__label {
+  display: none;
+}
 
 /* 自定义页签吃掉了 dockview DefaultTab 自带的关闭钮 —— 这里补回同一枚。
    类名沿用 .dv-default-tab-action（显形时机/悬停反馈由既有规则管），这里只补按钮基底。 */
