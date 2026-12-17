@@ -1060,6 +1060,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
   const welcome = p.welcome
   const composer = p.composer || {}
   const contexts = Array.isArray(composer.contexts) ? composer.contexts : []
+  const timeline = Array.isArray(p.timeline) ? p.timeline : []
   const send = composer.send || {}
   return h('div', { class: ['an-wb', 'an-wb-chat', `an-wb--${state}`], 'data-panel': 'workbench.agentChat' }, [
     h('header', { class: 'an-wb__head an-wb-chat__head' }, [
@@ -1093,9 +1094,35 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         ? h('div', { class: 'an-wb-chat__followups' }, (p.followups || []).map((s) => h('button', {
             type: 'button', class: 'an-wb-chat__followup', 'data-suggestion': s.id,
             onClick: () => call2(p.onSuggestion, s.id, s.title),
-          }, str(s.title))))
+          }, [str(s.title), anWbIcon('arrowRight')])))
         : null,
     ]),
+    timeline.length > 1
+      ? h('nav', { class: 'an-wb-chat__timeline', 'aria-label': '对话时间轴' }, timeline.map((item, i) => {
+          const idx = typeof item.index === 'number' ? item.index : i + 1
+          const head = [str(item.label), str(item.time)].filter(Boolean).join(' · ')
+          const preview = str(item.preview)
+          const title = `${idx}. ${head}${preview ? `\n${preview}` : ''}`
+          return h('button', {
+            type: 'button',
+            class: ['an-wb-chat__timeline-dot', item.role === 'user' ? 'is-user' : 'is-assistant'],
+            title,
+            'aria-label': title,
+            'data-timeline-id': str(item.id),
+            onClick: (ev?: Event) => {
+              const btn = (ev as Event | undefined)?.currentTarget as HTMLElement | null
+              const id = str(item.id)
+              const esc = typeof CSS !== 'undefined' && typeof CSS.escape === 'function' ? CSS.escape(id) : id.replace(/["\\]/g, '\\$&')
+              const root = btn?.closest?.('.an-wb-chat')
+              const msg = root?.querySelector?.(`[data-message="${esc}"]`)
+              msg?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+              const nav = btn?.closest?.('.an-wb-chat__timeline')
+              nav?.querySelectorAll?.('.an-wb-chat__timeline-dot').forEach((d) => d.classList.remove('is-active'))
+              btn?.classList?.add('is-active')
+            },
+          })
+        }))
+      : null,
     p.queue
       ? h('div', { class: 'an-wb-chat__queue' }, [
           h('strong', {}, str(p.queue.label)),

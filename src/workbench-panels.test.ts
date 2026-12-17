@@ -1202,7 +1202,7 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     const like = findAll(chat, (v) => (v.props as any)?.['data-action'] === 'like')[0]
     expect(like, '消息操作按钮').toBeTruthy()
     expect(classOf(like), 'like 按钮 active 态必须落到 class').toContain('is-active')
-    expect(origKeys(like as VNode), 'active 用原版 thumbsup SVG（filled 映射原版 thumbsup）').toContain('thumbsup')
+    expect(origKeys(like as VNode), 'active 用新版原版 thumbsupFilled 直接命中').toContain('thumbsupFilled')
   })
 
   it('C4 资源管理器 caret 展开/折叠用原版 chevron SVG，不回落手画/字体图标', () => {
@@ -1229,8 +1229,10 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
 describe('D 原版 Trae SOLO SVG 图标化', () => {
   const css = () => fs.readFileSync(path.join(process.cwd(), 'src/workbench-panels.css'), 'utf8').replace(/\s+/g, ' ')
 
-  it('D1 ORIG_ICON_SVG 68 键 + anWbIcon 命中/别名/回落/size/className', () => {
-    expect(Object.keys(ORIG_ICON_SVG).length, '原版图标库键数').toBe(68)
+  it('D1 ORIG_ICON_SVG 84 键 + anWbIcon 原版直出优先/别名/回落/size/className', () => {
+    expect(Object.keys(ORIG_ICON_SVG).length, '原版图标库键数').toBe(84)
+    for (const k of ['code', 'markdown', 'folderOpen', 'folder-open', 'openPreview', 'open-preview', 'link', 'forward', 'error', 'sync', 'arrowRight', 'arrowLeft', 'comment', 'download', 'thumbsupFilled', 'thumbsdownFilled'])
+      expect(Object.prototype.hasOwnProperty.call(ORIG_ICON_SVG, k), `新图标表缺键：${k}`).toBe(true)
     const v = anWbIcon('commentAdd') as VNode
     expect(classOf(v), '命中出 an-wb-orig-icon').toContain('an-wb-orig-icon')
     expect((v.props as any)['data-orig-icon']).toBe('commentAdd')
@@ -1244,12 +1246,15 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     expect(svg.children && 'innerHTML' in (svg as any)).toBeFalsy()
     expect(paths[0].props?.d, 'path d 取自原版 SVG').toBeTruthy()
     expect(ORIG_ICON_SVG.commentAdd).toContain(paths[0].props?.d as string)
-    // kebab→camel + 用户点名的别名
+    // kebab→camel + 原版直出优先（code/markdown 不再借 fileCode/fileText 手画兜底）
     for (const [input, key] of Object.entries({
       'chevron-down': 'chevronDown', 'thumbs-up': 'thumbsup', 'thumbs-down': 'thumbsdown',
       'file-code': 'fileCode', 'new-file': 'newFile', 'comment-add': 'commentAdd',
-      'file-media': 'fileMedia', 'cloud-upload': 'cloudUpload', code: 'fileCode',
-      markdown: 'fileText', 'settings-gear': 'gear',
+      'file-media': 'fileMedia', 'cloud-upload': 'cloudUpload', code: 'code',
+      markdown: 'markdown', 'settings-gear': 'gear', 'open-preview': 'open-preview',
+      'folder-open': 'folder-open', openPreview: 'openPreview', folderOpen: 'folderOpen',
+      link: 'link', forward: 'forward', error: 'error', comment: 'comment', sync: 'sync',
+      arrowRight: 'arrowRight', thumbsupFilled: 'thumbsupFilled', thumbsdownFilled: 'thumbsdownFilled',
     })) {
       expect((anWbIcon(input) as VNode).props?.['data-orig-icon'], `${input}→${key}`).toBe(key)
     }
@@ -1388,5 +1393,97 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     expect(ts, '渲染层不得再调 codicon(').not.toMatch(/codicon\(/)
     expect(ts, '渲染层不得再调 wbIcon(').not.toMatch(/wbIcon\(/)
     expect(ts, '渲染器使用 anWbIcon').toMatch(/anWbIcon\(/)
+  })
+
+  it('E1 时间轴：>1 条才渲染 nav、按角色着色、点击滚动并切 is-active', () => {
+    const timeline = [
+      { id: 'u1', index: 1, role: 'user', label: '用户', preview: '修一下 bug', time: '12:01' },
+      { id: 'a1', index: 2, role: 'assistant', label: '助手', preview: '已修复', time: '12:02' },
+    ]
+    const one = shellWorkbenchPanels.agentChat({ timeline: [timeline[0]], composer: {} } as any) as unknown as VNode
+    expect(findAll(one, (v) => classOf(v).includes('an-wb-chat__timeline')).length, '仅 1 条不显示').toBe(0)
+
+    const vnode = shellWorkbenchPanels.agentChat({
+      messages: [{ id: 'u1', role: 'user', content: '修一下 bug' }, { id: 'a1', role: 'assistant', content: '已修复' }],
+      timeline, composer: {},
+    } as any) as unknown as VNode
+    const nav = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__timeline'))[0]
+    expect(nav, '>1 显示时间轴').toBeTruthy()
+    expect(nav.props?.['aria-label']).toBe('对话时间轴')
+    const dots = findAll(nav as VNode, (v) => classOf(v).includes('an-wb-chat__timeline-dot'))
+    expect(dots.length).toBe(2)
+    expect(classOf(dots[0])).toContain('is-user')
+    expect(classOf(dots[1])).toContain('is-assistant')
+    expect(dots[0].props?.['data-timeline-id']).toBe('u1')
+    expect(dots[0].props?.title).toBe('1. 用户 · 12:01\n修一下 bug')
+
+    const scrolled: any[] = []
+    const added: string[] = []
+    const removed: string[] = []
+    const dotEl: any = {
+      classList: { add: (c: string) => added.push(c) },
+      closest: (sel: string) => sel === '.an-wb-chat'
+        ? { querySelector: (q: string) => ({ scrollIntoView: (o: any) => scrolled.push({ q, o }) }) }
+        : { querySelectorAll: () => [{ classList: { remove: (c: string) => removed.push(c) } }] },
+    }
+    ;(dots[1].props as any).onClick({ currentTarget: dotEl })
+    expect(added, '点击点切 is-active').toContain('is-active')
+    expect(removed, '其余点清 is-active').toContain('is-active')
+    expect(scrolled[0].q, '定位到对应消息').toBe('[data-message="a1"]')
+    expect(scrolled[0].o).toEqual({ behavior: 'smooth', block: 'start' })
+
+    expect(illegalWorkbenchParams('workbench.agentChat', { timeline, reviewBar: {}, composer: {} }), 'timeline/reviewBar 已入白名单').toEqual([])
+  })
+
+  it('E2 对话流 CSS：时间轴/去聚焦蓝框/操作条 muted/头部圆形 hover 与分隔线', () => {
+    const text = css()
+    expect(text).toMatch(/\.an-wb-chat\s*\{[^}]*position:\s*relative[^}]*\}/)
+    expect(text).toMatch(/\.an-wb-chat__scroll\s*\{[^}]*padding:\s*16px 30px 16px 24px/)
+    expect(text).toMatch(/\.an-wb-chat__timeline\s*\{[^}]*position:\s*absolute[^}]*right:\s*8px[^}]*top:\s*48px[^}]*bottom:\s*150px/)
+    expect(text).toMatch(/\.an-wb-chat__timeline-dot\s*\{[^}]*width:\s*4px[^}]*height:\s*12px/)
+    expect(text).toMatch(/\.an-wb-chat__timeline-dot\.is-user\s*\{[^}]*background:\s*var\(--an-wb-accent\)/)
+    expect(text).toMatch(/\.an-wb-chat__timeline-dot\.is-active\s*\{[^}]*background:\s*var\(--an-wb-accent\)[^}]*box-shadow:/)
+    expect(text).toMatch(/\.an-wb-chat__input:focus,\s*\.an-wb-chat__input:focus-visible\s*\{[^}]*outline:\s*none\s*!important/)
+    expect(text).toMatch(/\.an-wb-chat__composer:focus-within\s*\{[^}]*outline:\s*none\s*!important/)
+    expect(text).toMatch(/\.an-wb textarea:focus-visible\s*\{[^}]*outline:\s*none/)
+    expect(text).toMatch(/\.an-wb-msg__action\s*\{[^}]*color:\s*var\(--an-wb-text-muted\)/)
+    expect(text).toMatch(/\.an-wb-msg__action:hover\s*\{[^}]*color:\s*var\(--an-wb-text\)/)
+    expect(text).toMatch(/\.an-wb-msg__action\.is-active\s*\{[^}]*color:\s*var\(--an-wb-accent\)/)
+    expect(text).toMatch(/\.an-wb-chat__head \.an-wb-iconbtn:hover:not\(:disabled\)\s*\{[^}]*border-radius:\s*50%/)
+    expect(text).toMatch(/\.an-wb-chat__head \.an-wb__tools \.an-wb-iconbtn\[data-action="close"\]::before\s*\{[^}]*width:\s*1px/)
+  })
+
+  it('E3 followup 按钮内用原版 arrowRight SVG，CSS 不再用 ::after 字符箭头', () => {
+    const vnode = shellWorkbenchPanels.agentChat({ followups: [{ id: 'f1', title: '继续完成' }], composer: {} } as any) as unknown as VNode
+    const fu = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__followup'))[0]
+    expect(fu, 'followup 按钮').toBeTruthy()
+    expect(origKeys(fu as VNode), '箭头是原版 arrowRight').toContain('arrowRight')
+    expect(allText(fu as VNode)).toContain('继续完成')
+    expect(css(), '不再伪元素字符箭头').not.toMatch(/\.an-wb-chat__followup::after/)
+  })
+
+  it('E4 文件图标 code、markdown 走原版 SVG 而非手画 PATHS', () => {
+    const scm = shellWorkbenchPanels.sourceControl({
+      groups: [{ id: 'g1', title: 'changes', items: [
+        { id: 'a', path: 'src/app.ts', name: 'app.ts', status: 'M' },
+        { id: 'b', path: 'README.md', name: 'README.md', status: 'M' },
+      ] }],
+    } as any) as unknown as VNode
+    const keys = origKeys(scm)
+    expect(keys, 'code 原版直出').toContain('code')
+    expect(keys, 'markdown 原版直出').toContain('markdown')
+    expect(keys, '不再借 fileCode 手画兜底').not.toContain('fileCode')
+    expect(keys, '不再借 fileText 手画兜底').not.toContain('fileText')
+    expect(legacyIcons(scm).length, '不得回落手画 PATHS').toBe(0)
+    // 头部七枚全有原版 SVG 键且零手画残留
+    const acts = [
+      { id: 'commentAdd', icon: 'commentAdd' }, { id: 'history', icon: 'history' },
+      { id: 'commentDiscussion', icon: 'commentDiscussion' }, { id: 'search', icon: 'search' },
+      { id: 'desktopDownload', icon: 'desktopDownload' }, { id: 'share', icon: 'share' }, { id: 'close', icon: 'close' },
+    ]
+    const chat = shellWorkbenchPanels.agentChat({ headerActions: acts as any, composer: {} } as any) as unknown as VNode
+    const all = findAll(chat, (v) => (v.props as any)?.['data-action'] !== undefined)
+    for (const a of acts) expect(all.some((v) => origKeys(v as VNode).includes(a.icon)), `头部缺 ${a.icon}`).toBe(true)
+    expect(legacyIcons(chat).length, '头部零手画残留').toBe(0)
   })
 })
