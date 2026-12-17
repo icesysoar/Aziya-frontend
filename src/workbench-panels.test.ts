@@ -754,6 +754,71 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
     expect(calls).toEqual(['msg:u1:copy', 'confirm', 'suggest:f1', 'send'])
   })
 
+  it('composer ＋更多：onMore 按钮出现；menu 浮层项回传 id，无 menu 时不画浮层', () => {
+    const calls: string[] = []
+    const base = { value: '', send: {}, onMore: () => calls.push('more') }
+    const noMenu = shellWorkbenchPanels.agentChat({ composer: base } as any) as unknown as VNode
+    const plusBtn = findAll(noMenu, (v) => (v.props as any)?.['data-composer-more'] === '')[0]
+    expect(plusBtn, 'tools 行必须有 ＋更多 按钮').toBeTruthy()
+    ;(plusBtn.props as any).onClick()
+    expect(calls).toEqual(['more'])
+    expect(findAll(noMenu, (v) => (v.props as any)?.['data-composer-menu'] === '').length).toBe(0)
+
+    const withMenu = shellWorkbenchPanels.agentChat({ composer: {
+      ...base,
+      menu: [
+        { id: 'cmd', label: '命令', icon: 'terminal' },
+        { id: 'skill', label: '技能', icon: 'sparkle', active: true },
+      ],
+      onMenuSelect: (id: string) => calls.push(`menu:${id}`),
+    } } as any) as unknown as VNode
+    const pop = findAll(withMenu, (v) => (v.props as any)?.['data-composer-menu'] === '')[0]
+    expect(pop, '有 menu 时画浮层').toBeTruthy()
+    const cmd = findAll(withMenu, (v) => (v.props as any)?.['data-action'] === 'cmd')[0]
+    expect(cmd, '浮层菜单项用 data-action 可定位').toBeTruthy()
+    ;(cmd.props as any).onClick()
+    expect(calls).toEqual(['more', 'menu:cmd'])
+  })
+
+  it('approval / agent / model：有 menu 时点开浮层选档（非循环切换），无 menu 保留原回调', () => {
+    const calls: string[] = []
+    const vnode = shellWorkbenchPanels.agentChat({ composer: {
+      value: '',
+      autoApprove: { label: '自动审批', active: false, onToggle: () => calls.push('toggle'),
+        menu: [{ id: 'yolo', label: '全部允许' }, { id: 'safe', label: '安全模式', active: true }],
+        onMenuSelect: (id: string) => calls.push(`approve:${id}`) },
+      agent: { label: 'Coder', onSelect: () => calls.push('agent-select'),
+        menu: [{ id: 'coder', label: 'Coder' }, { id: 'reviewer', label: 'Reviewer' }],
+        onMenuSelect: (id: string) => calls.push(`agent:${id}`) },
+      model: { label: 'sonnet', onSelect: () => calls.push('model-select'),
+        menu: [{ id: 'sonnet', label: 'Sonnet' }, { id: 'opus', label: 'Opus' }],
+        onMenuSelect: (id: string) => calls.push(`model:${id}`) },
+      send: {},
+    } } as any) as unknown as VNode
+    for (const key of ['autoApprove', 'agent', 'model']) {
+      expect(findAll(vnode, (v) => (v.props as any)?.[`data-composer-menu-${key}`] === '').length,
+        `${key} 有 menu 时应画浮层`).toBe(1)
+    }
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'yolo')[0].props as any).onClick()
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'reviewer')[0].props as any).onClick()
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'opus')[0].props as any).onClick()
+    expect(calls).toEqual(['approve:yolo', 'agent:reviewer', 'model:opus'])
+
+    const plain = shellWorkbenchPanels.agentChat({ composer: {
+      value: '',
+      autoApprove: { label: '自动审批', onToggle: () => calls.push('toggle') },
+      agent: { label: 'Coder', onSelect: () => calls.push('agent-select') },
+      model: { label: 'sonnet', onSelect: () => calls.push('model-select') },
+      send: {},
+    } } as any) as unknown as VNode
+    for (const marker of ['data-composer-approve', 'data-composer-agent', 'data-composer-model']) {
+      const btn = findAll(plain, (v) => (v.props as any)?.[marker] === '')[0]
+      expect(btn, `${marker} 无 menu 时是普通按钮`).toBeTruthy()
+      ;(btn.props as any).onClick()
+    }
+    expect(calls.slice(-3)).toEqual(['toggle', 'agent-select', 'model-select'])
+  })
+
   it('explorer / terminal：树与命令行只收业务数据，回调带回真实路径与命令', () => {
     const calls: string[] = []
     const explorer = shellWorkbenchPanels.explorer({

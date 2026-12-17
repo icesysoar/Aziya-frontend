@@ -17,6 +17,7 @@ import {
   normalizeSourceStatus,
   normalizeWorkbenchState,
   type AgentChatParams,
+  type ComposerMenuItem,
   type ChatMessage,
   type ChatToolCall,
   type EditorDocument,
@@ -149,6 +150,60 @@ function headerTools(actions: WorkbenchAction[] | undefined, variant: 'icons' | 
     }, [
       codicon(a.icon) || wbIcon(a.icon || ''),
       h('span', {}, str(a.label) || str(a.title) || a.id),
+    ]))),
+  ])
+}
+
+/**
+ * composer 档位按钮：有 menu 走原生 details 浮层点选（onMenuSelect 回 id），无 menu 保留普通按钮回调。
+ * 样式与 headerTools 的『…』浮层同源，包只给 id / label / icon / active，不碰 DOM 与 CSS。
+ */
+function composerMenuButton(opts: {
+  items?: ComposerMenuItem[]
+  onMenuSelect?: (id: string) => void
+  onClick?: () => void
+  label?: string
+  icon?: string
+  title?: string
+  active?: boolean
+  marker: string
+  menuMarker?: string
+}): VNodeChild {
+  const label = str(opts.label)
+  const title = str(opts.title) || label || opts.marker
+  const ico = codicon(opts.icon || '') || wbIcon(opts.icon || '')
+  const items = Array.isArray(opts.items) ? opts.items : []
+  if (!items.length) {
+    return h('button', {
+      type: 'button',
+      class: ['an-wb-chat__tool', opts.active ? 'is-active' : ''],
+      title,
+      'aria-label': title,
+      [opts.marker]: '',
+      onClick: () => call(opts.onClick),
+    }, [ico, label ? h('span', {}, label) : null])
+  }
+  return h('details', {
+    class: ['an-wb__more', 'an-wb-chat__tool', 'an-wb-chat__tool--menu', opts.active ? 'is-active' : ''],
+    [opts.marker]: '',
+    [opts.menuMarker || '']: '',
+  }, [
+    h('summary', { class: 'an-wb__more-summary an-wb-chat__tool-summary', title, 'aria-label': title },
+      [ico, label ? h('span', {}, label) : null]),
+    h('div', { class: 'an-wb__more-menu', role: 'menu' }, items.map((item) => h('button', {
+      type: 'button',
+      class: ['an-wb__more-item', item.active && 'is-active', item.disabled && 'is-disabled'],
+      role: 'menuitem',
+      'data-action': item.id,
+      disabled: !!item.disabled,
+      onClick: (ev?: Event) => {
+        ;((ev as Event | undefined)?.currentTarget as HTMLElement | null)?.closest?.('details')?.removeAttribute('open')
+        call(opts.onMenuSelect, item.id)
+      },
+    }, [
+      codicon(item.icon) || wbIcon(item.icon || ''),
+      h('span', {}, str(item.label) || item.id),
+      item.active ? h('span', { class: 'an-wb__more-item-check' }, codicon('check') || wbIcon('check')) : null,
     ]))),
   ])
 }
@@ -995,18 +1050,44 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
       }),
       h('div', { class: 'an-wb-chat__tools' }, [
         composer.autoApprove
-          ? h('button', {
-              type: 'button', class: ['an-wb-chat__tool', composer.autoApprove.active ? 'is-active' : ''],
+          ? composerMenuButton({
+              marker: 'data-composer-approve', menuMarker: 'data-composer-menu-autoApprove',
+              icon: 'check', label: str(composer.autoApprove.label) || '自动审批',
+              active: !!composer.autoApprove.active,
+              items: composer.autoApprove.menu, onMenuSelect: composer.autoApprove.onMenuSelect,
               onClick: () => composer.autoApprove?.onToggle?.(),
-            }, [codicon('check') || wbIcon('check'), h('span', {}, str(composer.autoApprove.label) || '自动审批')])
+            })
           : null,
         composer.agent
-          ? h('button', { type: 'button', class: 'an-wb-chat__tool', onClick: () => composer.agent?.onSelect?.() }, [codicon('sparkle') || wbIcon('sparkle'), h('span', {}, str(composer.agent.label))])
+          ? composerMenuButton({
+              marker: 'data-composer-agent', menuMarker: 'data-composer-menu-agent',
+              icon: 'sparkle', label: str(composer.agent.label),
+              items: composer.agent.menu, onMenuSelect: composer.agent.onMenuSelect,
+              onClick: () => composer.agent?.onSelect?.(),
+            })
           : null,
         composer.model
-          ? h('button', { type: 'button', class: 'an-wb-chat__tool', onClick: () => composer.model?.onSelect?.() }, [h('span', {}, str(composer.model.label))])
+          ? composerMenuButton({
+              marker: 'data-composer-model', menuMarker: 'data-composer-menu-model',
+              label: str(composer.model.label),
+              items: composer.model.menu, onMenuSelect: composer.model.onMenuSelect,
+              onClick: () => composer.model?.onSelect?.(),
+            })
           : null,
         h('span', { class: 'an-wb__spacer' }),
+        // ＋更多：有 menu 走浮层选「命令 / 插件 / 技能 / 上下文」，只有 onMore 时是普通按钮
+        composer.menu?.length
+          ? composerMenuButton({
+              marker: 'data-composer-more', menuMarker: 'data-composer-menu',
+              icon: 'plus', title: '更多', active: false,
+              items: composer.menu, onMenuSelect: composer.onMenuSelect,
+            })
+          : (composer.onMore
+              ? h('button', {
+                  type: 'button', class: 'an-wb-iconbtn', title: '更多', 'aria-label': '更多',
+                  'data-composer-more': '', onClick: () => call(composer.onMore),
+                }, codicon('plus') || wbIcon('plus'))
+              : null),
         composer.onAttach
           ? h('button', { type: 'button', class: 'an-wb-iconbtn', title: '附加文件', 'aria-label': '附加文件', onClick: () => composer.onAttach?.() }, codicon('attach') || wbIcon('file'))
           : null,
