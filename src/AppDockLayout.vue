@@ -39,9 +39,13 @@ import { backendOfflineSentence } from './sys-backend-offline.ts'
 import { logNotice } from './core-execution-status.ts'
 import DockNodePanel from './ui-DockNodePanel.vue'
 // 全壳规范「图标常驻 + 未激活只剩图标」的第三处落点：应用态每块板块顶上那枚页签
-import DockNodeTab from './ui-dock-node-tab.ts'
+import DockNodeTab, { DOCK_STRIP_TEXT_KEY } from './ui-dock-node-tab.ts'
 import AppStatusStrip from './ui-AppStatusStrip.vue'
 import type { StatusStripPlacement } from './shell-automation-contract.ts'
+import {
+  isStripHeaderHidden, isStripHeaderVisible, stripTextModeOf, stripHeaderPosition, toggleStripPlacement,
+  type StripMenuAction, type StripTextMode, type StripTextValue,
+} from './core-status-strip-visibility.ts'
 import {
   readHydratedUserSetting, rememberHydratedUserSetting, pushUserSettingsKey,
 } from './core-user-settings.ts'
@@ -1502,6 +1506,8 @@ watch(editable, (ed) => {
   try { api.updateOptions({ disableDnd: !ed }) } catch (e) { logger.warn('AppDock', 'disableDnd 更新失败:', e) }
   // 占位生死跟编辑态走（见 ensureRails 的 showRails）：进编辑态补空栏落点，回使用态收掉
   if (dockReady.value) scheduleRailsCheck()
+  // 应用态 tab 条：编辑中恒显示，hidden 只在「使用中」生效（否则隐藏后右键不回来）→ 切态时按新档重放
+  if (dockReady.value) restoreStatusStrips()
 })
 watch(capsReady, (ok) => { if (ok) initStashIfNeeded() })
 
@@ -1801,35 +1807,82 @@ function appResetLayout() {
 }
 const STATUS_STRIP_KEY = 'openaziya.appStatusStrip'
 type StripMap = Record<string, StatusStripPlacement>
+type StripDoc = { byPanel: StripMap; lastByPanel: StripMap; textByPanel: Record<string, StripTextValue> }
 const stripCtx = ref({ visible: false, x: 0, y: 0, panelId: '', placement: 'top' as StatusStripPlacement })
+const stripTextRef = ref<Record<string, StripTextValue>>({})
+let stripLast: StripMap = {}
 let stripClose: (() => void) | null = null
+// 页签组件拿到的 nodeId 是裸 id，而设置表按面板 id（panel:xxx）存 —— 这里做一次翻译，
+// 否则「显示文字」的开关永远查不到那枚页签（截图里勾着却依旧没字就是这个断点）。
+const stripTextForTabs = computed<Record<string, StripTextValue>>(() => {
+  const out: Record<string, StripTextValue> = {}
+  for (const [pid, v] of Object.entries(stripTextRef.value)) {
+    const nid = nodeIdOfPanel(pid)
+    if (nid) out[nid] = v
+  }
+  return out
+})
+provide(DOCK_STRIP_TEXT_KEY, stripTextForTabs)
 
-function readStripMap(): StripMap {
+// 右键「显示文字 / 选激活的主体才显示」作用于整个堆叠组，不是被右键的那单枚：
+// 组里所有 panel 写同一份 mode，切到组内别的 tab 不必再设一遍。
+// 设置表的键仍是 panel id（panel:xxx），页签拿裸 nodeId 由 stripTextForTabs 翻译。
+function groupPanelIdsOf(pid: string): string[] {
+  const api = apiRef.value
+  if (!api) return [pid]
+  const panel: any = api.panels.find((p: any) => String(p.id) === pid)
+  const members: string[] = Array.isArray(panel?.group?.panels)
+    ? panel.group.panels.map((p: any) => String(p.id)).filter(Boolean)
+    : []
+  return members.length > 0 ? members : [pid]
+}
+
+function readStripDoc(): StripDoc {
   let raw = readHydratedUserSetting(STATUS_STRIP_KEY)
   if (!raw) { try { raw = localStorage.getItem(STATUS_STRIP_KEY) } catch { raw = null } }
-  if (!raw) return {}
+  const empty: StripDoc = { byPanel: {}, lastByPanel: {}, textByPanel: {} }
+  if (!raw) return empty
   try {
-    const doc = JSON.parse(raw) as { byPanel?: Record<string, unknown> }
-    const by = doc?.byPanel && typeof doc.byPanel === 'object' ? doc.byPanel : {}
-    const out: StripMap = {}
-    for (const [id, v] of Object.entries(by)) {
-      if (v === 'top' || v === 'bottom' || v === 'left' || v === 'right' || v === 'hidden') out[id] = v
+    const doc = JSON.parse(raw) as Partial<StripDoc>
+    const pick = (src: unknown): StripMap => {
+      const out: StripMap = {}
+      if (!src || typeof src !== 'object') return out
+      for (const [id, v] of Object.entries(src as Record<string, unknown>)) {
+        if (v === 'top' || v === 'bottom' || v === 'left' || v === 'right' || v === 'hidden') out[id] = v
+      }
+      return out
     }
-    return out
-  } catch { return {} }
+    const text: Record<string, StripTextValue> = {}
+    if (doc.textByPanel && typeof doc.textByPanel === 'object') {
+      for (const [id, v] of Object.entries(doc.textByPanel)) {
+        if (typeof v === 'boolean' || v === 'all' || v === 'active' || v === 'off') text[id] = v
+      }
+    }
+    return { byPanel: pick(doc.byPanel), lastByPanel: pick(doc.lastByPanel), textByPanel: text }
+  } catch { return empty }
 }
-function writeStripMap(map: StripMap): void {
-  const raw = JSON.stringify({ byPanel: map })
+function writeStripDoc(doc: StripDoc): void {
+  const raw = JSON.stringify(doc)
   rememberHydratedUserSetting(STATUS_STRIP_KEY, raw)
   try { localStorage.setItem(STATUS_STRIP_KEY, raw) } catch { /* 离线兜底：内存已记 */ }
   pushUserSettingsKey(STATUS_STRIP_KEY)
 }
+function hydrateStripExtras(): void {
+  const doc = readStripDoc()
+  stripLast = doc.lastByPanel
+  stripTextRef.value = doc.textByPanel
+}
+function readStripMap(): StripMap {
+  return readStripDoc().byPanel
+}
 function stripPlacementOf(panelId: string): StatusStripPlacement {
   return readStripMap()[panelId] || 'top'
 }
+hydrateStripExtras()
 function restoreStatusStrips(): void {
   const api = apiRef.value
   if (!api || !dockReady.value) return
+  hydrateStripExtras()
   const map = readStripMap()
   const items: Array<{ panel: any; placement: StatusStripPlacement }> = []
   for (const p of api.panels) {
@@ -1846,23 +1899,27 @@ function resolveStripPanel(want: string): any | null {
   const fuzzy = api.panels.filter((p) => (p.title || '').includes(want))
   return fuzzy.length === 1 ? fuzzy[0] : null
 }
-function applyGroupHeaders(items: Array<{ panel: any; placement: StatusStripPlacement }>): void {
+function applyGroupHeaders(items: Array<{ panel: any; placement: StatusStripPlacement }>, editing = editable.value): void {
   const api = apiRef.value
   if (!api) return
   for (const { panel, placement } of items) {
+    const pos = stripHeaderPosition(placement)
+    if (!pos) continue
     const groupApi = (panel?.api as any)?.group?.api
-    if (groupApi && typeof groupApi.setHeaderPosition === 'function' && placement !== 'hidden') {
-      try { groupApi.setHeaderPosition(placement) } catch { /* 组已拆/关闭：交给 JSON 兜底 */ }
+    if (groupApi && typeof groupApi.setHeaderPosition === 'function') {
+      try { groupApi.setHeaderPosition(pos) } catch { /* 组已拆/关闭：交给 JSON 兜底 */ }
     }
   }
   const json = api.toJSON() as any
   for (const { panel, placement } of items) {
     const pid = String(panel.id)
+    const hide = isStripHeaderHidden(placement, editing)
     visitGroups(json, (g) => {
       if (!Array.isArray(g.views) || !g.views.includes(pid)) return
-      if (placement === 'hidden') g.hideHeader = true
+      if (hide) g.hideHeader = true
       else delete g.hideHeader
-      if (placement !== 'hidden') g.headerPosition = placement
+      const pos = stripHeaderPosition(placement)
+      if (pos) g.headerPosition = pos
     })
   }
   treeOp(() => api.fromJSON(json))
@@ -1895,19 +1952,27 @@ async function applyStatusStrip(input: { panel?: string; placement: StatusStripP
     for (const p of api.panels) if (!isRailId(p.id)) targets.push(p)
   }
   const results: Array<{ panel: string; placement: StatusStripPlacement; visible: boolean; rect: { x: number; y: number; w: number; h: number } | null }> = []
-  for (const p of targets) map[String(p.id)] = input.placement
+  const editing = editable.value
+  for (const p of targets) {
+    const pid = String(p.id)
+    // 隐藏不覆盖上次摆放位置：菜单里再点「取消隐藏」就是回到这一档
+    map[pid] = input.placement
+    if (input.placement !== 'hidden') stripLast[pid] = input.placement
+  }
   applyGroupHeaders(targets.map((panel) => ({ panel, placement: input.placement })))
-  writeStripMap(map)
+  writeStripDoc({ byPanel: map, lastByPanel: stripLast, textByPanel: stripTextRef.value })
   await nextTick()
   for (const p of targets) {
     const pid = String(p.id)
     // fromJSON 会换掉 panel 实例：按 id 重新取活对象量 rect
     const live: any = api.panels.find((x) => x.id === pid) || p
+    // 编辑中 hidden 不实际隐藏（只记档），回报真实可见性
+    const visible = isStripHeaderVisible(input.placement, editing)
     results.push({
       panel: live.title || pid,
       placement: input.placement,
-      visible: input.placement !== 'hidden',
-      rect: input.placement === 'hidden' ? null : stripRect(pid),
+      visible,
+      rect: visible ? stripRect(pid) : null,
     })
   }
   return results
@@ -1916,10 +1981,26 @@ function closeStripCtx(): void {
   stripCtx.value.visible = false
   if (stripClose) { document.removeEventListener('click', stripClose); stripClose = null }
 }
-function onStripSelect(placement: StatusStripPlacement): void {
+function onStripSelect(action: StripMenuAction): void {
   const pid = stripCtx.value.panelId
   closeStripCtx()
-  void applyStatusStrip({ panel: pid, placement })
+  if (!pid) return
+  if (action === 'text' || action === 'text-active') {
+    const current = stripTextModeOf(stripTextRef.value[pid])
+    const next: StripTextMode = action === 'text'
+      ? (current === 'off' ? 'all' : 'off')
+      : (current === 'active' ? 'all' : 'active')
+    const patch = { ...stripTextRef.value }
+    // 整组统一：同组每枚都写同一 mode，切到组内别的面板不用再设一遍
+    for (const memberPid of groupPanelIdsOf(pid)) patch[memberPid] = next
+    stripTextRef.value = patch
+    writeStripDoc({ byPanel: readStripMap(), lastByPanel: stripLast, textByPanel: stripTextRef.value })
+    return
+  }
+  const next = action === 'hidden' && stripPlacementOf(pid) === 'hidden'
+    ? toggleStripPlacement('hidden', stripLast[pid])
+    : action
+  void applyStatusStrip({ panel: pid, placement: next })
 }
 function onDockContextMenu(e: MouseEvent): void {
   const t = e.target as HTMLElement | null
@@ -2081,6 +2162,8 @@ async function appResizePanel(input: { panel: string; width?: number; height?: n
       :x="stripCtx.x"
       :y="stripCtx.y"
       :placement="stripCtx.placement"
+      :editing="editable"
+      :text-mode="stripTextModeOf(stripTextRef[stripCtx.panelId])"
       @select="onStripSelect"
       @close="closeStripCtx"
     />
@@ -2171,13 +2254,6 @@ async function appResizePanel(input: { panel: string; width?: number; height?: n
 .app-dock:not(.app-dock--edit) :deep(.dv-default-tab-action) {
   display: none !important;
 }
-/* tab 条竖排（左/右）：只留图标，点击区≥28px */
-.app-dock :deep(.dv-groupview-header-left .dock-node-tab__label),
-.app-dock :deep(.dv-groupview-header-right .dock-node-tab__label) {
-  display: none !important;
-}
-.app-dock :deep(.dv-groupview-header-left .dv-tab),
-.app-dock :deep(.dv-groupview-header-right .dv-tab) {
-  min-height: 28px;
-}
+/* 竖排（左/右）的文字与圆片几何统一由 core-app-dock-theme.css 管：
+   这里曾有一条 display:none !important 把竖排文字整族砍掉，且比主题规则更硬，已撤除。 */
 </style>

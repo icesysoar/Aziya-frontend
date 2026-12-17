@@ -23,6 +23,7 @@ import WindowControls from './ui-WindowControls.vue'
 // 模块级单例轮询（3s），与 CanvasPanel/node-registry 共读同一份状态。
 import { useAssistantActivity } from '../node-packages/agent/core/composable-use-assistant-activity.ts'
 import type { AssistantActivityState } from '../node-packages/agent/core/composable-use-assistant-activity.ts'
+import { activityKindOf, activityOperatorName, activitySourceLabel, activityTargetLabel, activityTitle, summarizePageActivities } from './agent-activity-labels.ts'
 import { agentPageOps, agentLocalActivity } from '../node-packages/agent/core/agent-op-status.ts'
 // 顶栏实时日志胶囊：全壳唯一日志流（提示 / 报错 / 接管广播全在里面），
 // 这里只读最新一条，点击仍走 open-logs 进日志页 —— 不另造第二份通知表。
@@ -260,19 +261,38 @@ const assistantActivePages = computed(() => new Set(activitiesByPage.value.keys(
 function agentDotOf(type: string): { tone: number | null; title: string } | null {
   const p = agentPageOps.value.get(type) as { agentId?: string; op?: string; tone?: number } | undefined
   const acts = activitiesByPage.value.get(type) || []
-  const a = acts[acts.length - 1]
+  const summary = summarizePageActivities(acts)
   // 桥接动作的本地回声：执行窗先亮（page 为空时记到眼前这张图）
   const local = agentLocalActivity.value
   const viaLocal = !!local && (local.page ? local.page === type : type === props.activeWorkflow)
-  if (!p && !acts.length && !viaLocal) return null
-  const toneRaw = Number(p?.tone) || (a ? Number(a.tone) : NaN) || (viaLocal ? Number(local!.tone) : NaN)
-  const who = String(p?.agentId || (a ? (a.controllerName || a.actor) : '') || (viaLocal ? '接管者' : '') || '助手')
-  const tool = String(p?.op || (a ? (a.tool || '') : '') || (viaLocal ? local!.tool : '') || '')
+  if (!p && !summary && !viaLocal) return null
+  const toneRaw = Number(p?.tone) || (summary ? Number(summary.tone) : NaN) || (viaLocal ? Number(local!.tone) : NaN)
+  // 文案按来源分开（内部助手 / 外部 MCP 调用 / 接管操作中）；WS 帧与本地回声本属接管链路
+  let title = summary?.title || ''
+  if (!title && p) title = `接管操作中：${p.agentId || '接管者'}${p.op ? ` · ${p.op}` : ''}`
+  if (!title && viaLocal && local) title = `接管操作中：${local.actor || '接管者'}${local.tool ? ` · ${local.tool}` : ''}`
   return {
     tone: Number.isFinite(toneRaw) && toneRaw > 0 ? toneRaw : null,
-    title: `接管操作中：${who}${tool ? ` · ${tool}` : ''}`,
+    title: title || '接管操作中',
   }
 }
+
+/** 单节点调试（无工作流页上下文）在顶栏给一枚轻提示：如实显示来源、操作者与节点类型 */
+const singleNodeBadge = computed(() => {
+  const acts = assistantActivities.value.filter((a) => a.active && !a.page && activityKindOf(a) !== 'takeover')
+  if (!acts.length) return null
+  const a = acts[acts.length - 1]
+  const kind = activityKindOf(a)
+  const head = kind === 'agent'
+    ? `${activitySourceLabel(kind)} ${activityOperatorName(a)}`
+    : activitySourceLabel(kind)
+  const tone = Number(a.tone)
+  return {
+    tone: Number.isFinite(tone) && tone > 0 ? tone : null,
+    text: `${head} · ${activityTargetLabel(a)}`,
+    title: activityTitle(a),
+  }
+})
 
 /**
  * 页签的 tooltip。未保存的信号在图标上（变色 + 角点），那颗挂在文字尾巴的 `*` 已退役，
@@ -910,6 +930,17 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
 
     <!-- 右：页面注入的业务动作（运行全部等）+ 模式切换 + 右栏收起镜像 + 窗控 -->
     <div class="ws-topbar__right">
+      <!-- 单节点调试操作提示：仅调试运行期间出现，用既有主题 token，不另造色表 -->
+      <span
+        v-if="singleNodeBadge"
+        class="ws-activity-pill"
+        :data-tk-tone="singleNodeBadge.tone || undefined"
+        role="status"
+        :title="singleNodeBadge.title"
+      >
+        <span class="ws-activity-pill__dot" aria-hidden="true"></span>
+        <span class="ws-activity-pill__text">{{ singleNodeBadge.text }}</span>
+      </span>
       <!-- 业务动作槽（页面注入）：运行/停止等不属于外壳自身（ui-20 口径） -->
       <slot name="actions" />
       <div class="mode-toggle-group">
@@ -1464,6 +1495,34 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   align-items: center;
   gap: 6px;
   justify-self: end;
+}
+/* 单节点调试操作提示（Agent 操作位置提示）：中性底/边，有接管色档时才染 --tk-* */
+.ws-activity-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  max-width: 280px;
+  padding: 0 8px;
+  border: 1px solid var(--tk-fg, var(--an-border));
+  border-radius: 999px;
+  background: var(--tk-bg, var(--an-input));
+  color: var(--tk-fg, var(--an-foreground));
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ws-activity-pill__dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ws-activity-pill__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* ─── 节点/应用 分段（2026-11-02 用户定档）
    形态：**激活段才出文字**，未激活段只剩图标（与「有图标就添加图标，没有激活的只有图标显示」

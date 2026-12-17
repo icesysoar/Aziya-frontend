@@ -158,6 +158,15 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Trae 类面板原先整族藏文字（面板头已有标题）；2026-12-17 用户定调「显示文字」为开关：
+   勾选/缺省时文字照常显示，只有主动关掉（text-off）才退回纯图标，横竖都一样。 */
+.app-dock .dv-tab:has(.dock-node-tab--no-title.dock-node-tab--text-off) {
+  padding-left: 3px;
+  padding-right: 3px;
+}
+.app-dock .dv-tab:has(.dock-node-tab--no-title.dock-node-tab--text-off) .dock-node-tab__label { display: none; }
+.app-dock .dv-tab:has(.dock-node-tab--no-title) .dock-node-tab__close { display: none; }
+
 /* 激活页签 = 图标 + 文字（淡入等折叠走完，与顶栏同款延迟，防被还在插值的胶囊切断一截） */
 .app-dock .dv-tab.dv-active-tab .dock-node-tab__label {
   grid-template-columns: 1fr;
@@ -167,6 +176,75 @@
               opacity 0.12s ease 0.3s,
               margin-left 0.28s cubic-bezier(0.4, 0, 0.6, 1);
 }
+/* ─── 摆放方向：横排保留文字，竖排把横排整行转 90°（用户 2026-12-17 定调） ───
+ * 上/下：按开启的文字模式显示；左/右：vertical-rl + text-orientation:sideways，
+ * 即横排那行字整体顺时针转 90°，不是逐字竖排（逐字竖排中文会直立，读起来不是同一行）。
+ * text-off 全关；text-active-only 时非激活页签的文字由 dv-active-tab 判据收起。 */
+.app-dock .dv-tabs-and-actions-container:not(.dv-groupview-header-vertical) .dock-node-tab__label {
+  grid-template-columns: 1fr;
+  opacity: 1;
+  margin-left: var(--an-space-2, .5rem);
+}
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dv-tab,
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dv-tab.dv-active-tab,
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dv-tab:not(.dv-active-tab) {
+  /* 轨道宽 36 - 上下各 3 的 margin = 30，与 --dock-tab-h 同一枚数； padding 四边 4 让 22 的圆片同心居中 */
+  width: var(--dock-tab-h);
+  height: auto;
+  min-height: var(--dock-tab-h);
+  margin: 3px;
+  padding: calc((var(--dock-tab-h) - var(--an-node-chip-size)) / 2);
+  justify-content: center;
+}
+/* ⚠ dockview 8.3.1 的 .dv-tabs-container-vertical 自带 writing-mode:vertical-rl —— 它会把 flex 的轴转 90°：
+ * 这里写 column 实际变成横向、align-items 变成纵向居中，图标被推到文字右边、文字溢出栏外（用户截图反馈）。
+ * 因此竖排下保持 row（在 vertical-rl 里 row 就是纵向：图标在上、文字在下），不要再写 column。 */
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dv-tab .dv-default-tab {
+  height: auto;
+  width: 100%;
+  flex-direction: row;
+}
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dock-node-tab {
+  flex-direction: row;
+  height: auto;
+  align-items: center;
+}
+/* 竖排 label 必须跳出横排那套 grid 折叠载体：
+ * 横排靠 grid-template-columns 0fr→1fr 展开文字，竖排 writing-mode 后这条轴变成纵向，
+ * 折叠载体高度塌陷 + overflow:hidden 会把侧躺的文字整行吃掉（只剩图标，用户截图反馈）。
+ * 竖排文字恒展开，改用 block 自撑高度，不再继承 overflow:hidden。 */
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dock-node-tab__label {
+  display: block;
+  overflow: visible;
+  opacity: 1;
+  /* vertical-rl 下 margin-left 才是「往下」的间距；margin-top 会变成横向把文字推出栏外 */
+  margin-top: 0;
+  margin-left: var(--an-space-1, .25rem);
+  writing-mode: vertical-rl;
+  text-orientation: sideways;
+  /* 副文本框必须包住旋转后的文字：宽度随内容撑开（fit-content），
+     否则 label 卡在字段默认宽，侧躺文字（横排整行转 90°）会露出框外 */
+  width: fit-content;
+}
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dock-node-tab__text {
+  writing-mode: vertical-rl;
+  text-orientation: sideways;
+  /* 收掉横排的 ellipsis/裁切：竖排下它把侧躺文字截断成露出框外的一截；
+     保留 nowrap 确保整行转 90° 不折行 */
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+.app-dock .dock-node-tab--text-off .dock-node-tab__label { display: none; }
+/* 原版行为重开：只有被点中的那枚显示文字，其余只留图标；激活态问 dockview 的 class */
+.app-dock .dv-tab:not(.dv-active-tab) .dock-node-tab--text-active-only .dock-node-tab__label { display: none; }
+/* 竖排 label 提权到 display:block 后，上面两条 3 级选择器压不住它；竖排再显式藏一次，
+   保证「隐藏文字 / 仅激活显示」在左、右侧同样生效。 */
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dock-node-tab--text-off .dock-node-tab__label,
+.app-dock .dv-tabs-and-actions-container.dv-groupview-header-vertical .dv-tab:not(.dv-active-tab) .dock-node-tab--text-active-only .dock-node-tab__label {
+  display: none;
+}
+
 /* 自定义页签吃掉了 dockview DefaultTab 自带的关闭钮 —— 这里补回同一枚。
    类名沿用 .dv-default-tab-action（显形时机/悬停反馈由既有规则管），这里只补按钮基底。 */
 .dock-node-tab__close {

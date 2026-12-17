@@ -191,6 +191,8 @@ import { registerAppBridgeHost } from '../node-packages/agent/core/core-app-tool
 import { ShellAutomationBridge } from './shell-automation-bridge.ts'
 import { handleShellAutomationRoutes } from './shell-automation-http.ts'
 import { SHELL_AUTOMATION_VERSION } from './shell-automation-contract.ts'
+import { SHELL_AGENT_ACCESS_SETTING_KEY, isAgentEntryPath, isShellAgentAccessOn } from './shell-agent-access-shared.ts'
+import { loadUserSettings } from './core-settings-store.ts'
 import { SHELL_PACKAGE_CONTRACT_VERSION } from './shell-contract-version.ts'
 
 declare const __APP_VERSION__: string
@@ -899,6 +901,13 @@ function actorOwnedWorkflows(agentId?: string): OwnedWorkflow[] {
 }
 
 /* ui-66 · 「替谁跑 = 用谁的模型」的唯一取数口；此前机器面（workflow_run / workflow_run_node）与子代理 job 只带 agentId，图里的 LLM 节点；于是退回 call-llm 的 'gpt-4o' 占位 → 后端 pickDefaultModel 把它换成本地首个健康模型：一次真实调用发生了，而没有任何一处说得出跑的是哪个模型。「让本地模型参与」这句话；因此既没法做也没法核对（§1.6：要判断问题得有凭据）；provider 取 llm-runtime 里那份既有反推（llmRt.modelToProvider）—— 不抄第二份正则；显式传给 resolveLlmEndpoint 与它自己那一路兜底判据完全等价（同一函数、同一顺序）；所以这一笔不改任何路由行为，只是把「谁在决定」摆到能被看见、能被覆盖的位置上 */
+/** 助手可读名（活动提示用）：优先档案里的 agent.name，其次顶层 name，最后如实退回 id */
+function agentDisplayNameOf(agentId?: string): string {
+  const id = String(agentId || '').trim()
+  if (!id) return ''
+  const cfg = (agentConfigs as Record<string, { name?: unknown; agent?: { name?: unknown } }> | undefined)?.[id]
+  return String(cfg?.agent?.name || cfg?.name || '').trim() || id
+}
 function llmIdentityOf(agentId?: string): { llmModel?: string; llmProvider?: string } {
   const id = String(agentId || '').trim()
   if (!id) return {}
@@ -920,7 +929,7 @@ registerWorkflowRunHost({
       if (!d.allow) throw new Error(`专责限制：${d.reason}`)
     }
     // actor 一并下传 —— 引擎 ctx.agentId 供经验库一族执行器按助手取数
-    return runWorkflow(page, opts, { ...actor, ...llmIdentityOf(actor?.agentId) })
+    return runWorkflow(page, opts, { ...actor, ...(actor?.agentId ? { agentName: agentDisplayNameOf(actor.agentId) } : {}), ...llmIdentityOf(actor?.agentId) })
   },
   runNode: (body, actor) => {
     const owned = actorOwnedWorkflows(actor?.agentId)
@@ -928,7 +937,7 @@ registerWorkflowRunHost({
       const d = decideWorkflowAccess(owned, { pagesForType: pagesUsingType(String(body?.type || '')) } as AccessRequest)
       if (!d.allow) throw new Error(`专责限制：${d.reason}`)
     }
-    return runNode(body, { ...actor, ...llmIdentityOf(actor?.agentId) })
+    return runNode(body, { ...actor, ...(actor?.agentId ? { agentName: agentDisplayNameOf(actor.agentId) } : {}), ...llmIdentityOf(actor?.agentId) })
   },
 })
 
@@ -976,6 +985,14 @@ const scheduleTick = startScheduleTick({
 const BRIDGE_RESULT_POLL_MS = 400
 const BRIDGE_RESULT_TIMEOUT_MS = 20_000
 const shellAutomationBridge = new ShellAutomationBridge()
+/** 智能体入口总开关（user-settings 顶层键 shellAgentAccess）：每请求直读盘上文档，缺省开 */
+function shellAgentAccessOn(): boolean {
+  try {
+    return isShellAgentAccessOn(loadUserSettings(USER_SETTINGS_FILE)[SHELL_AGENT_ACCESS_SETTING_KEY])
+  } catch {
+    return true // 读不到文件/坏档 = 默认开
+  }
+}
 const submitAndWait = (action: string, args: Record<string, unknown>, by = '') => shellAutomationBridge.submitAndWait(action, args, by)
 registerAppBridgeHost({ submitAndWait })
 // 任务清单面（用户 2026-10-02：「Agent 和助手们也都有权限去修改任务」）：schema 与透传住在；runtime/executors/task-tools.ts，实现与落盘住这里 —— 与 workflow/page/store 三面同一形状；目的是不让 node:fs 顺着工具链被静态引进浏览器包（R8 / mock-boots-without-vue 那条闸在守）
@@ -2397,6 +2414,7 @@ function handle(method, path, q, json, res, req) {
       },
       automation: {
         version: SHELL_AUTOMATION_VERSION,
+        enabled: shellAgentAccessOn(),
         mcpUrl: `http://127.0.0.1:${PORT}/mcp`,
         toolsUrl: `http://127.0.0.1:${PORT}/api/automation/tools`,
         invokeUrl: `http://127.0.0.1:${PORT}/api/automation/invoke`,
@@ -2420,6 +2438,7 @@ function handle(method, path, q, json, res, req) {
       },
       automation: {
         version: SHELL_AUTOMATION_VERSION,
+        enabled: shellAgentAccessOn(),
         mcpUrl: `http://127.0.0.1:${PORT}/mcp`,
         toolsUrl: `http://127.0.0.1:${PORT}/api/automation/tools`,
         invokeUrl: `http://127.0.0.1:${PORT}/api/automation/invoke`,
@@ -2723,6 +2742,10 @@ function handle(method, path, q, json, res, req) {
   // ---- 外部 Hook：状态 / 执行（渲染层没有 spawn 权限，命令必须在后端跑）----
 
   // 完整手机端（继续聊天/工作台文件/扫码配对）未吸收，如实见 routes-mobile.ts 头注；数据管理（复刻 WorkBuddy）：只读报两个根的落盘位置, 归档仍走会话通道；统一壳自动化桥接与 MCP/HTTP 工具面
+  // 智能体入口总开关（默认开）：显式关闭后本机 MCP / HTTP 自动化与 app-bridge 直接 submit 一律拒绝
+  if (isAgentEntryPath(path) && !shellAgentAccessOn()) {
+    return send(res, 403, { ok: false, error: '智能体访问已关闭：在「设置 → 通用 → 智能体访问」里重新打开' })
+  }
   if (shellAutomationBridge.routes({ method, path, q, json, send: (code, body) => send(res, code, body) })) return
   if (handleShellAutomationRoutes({ method, path, json, send: (code, body) => send(res, code, body) }, (command, args, by) => shellAutomationBridge.submitAndWait(command, args, by))) return
 
@@ -2866,6 +2889,10 @@ function handle(method, path, q, json, res, req) {
   // ---- knowledge 知识库域 (拆至 mock/routes-knowledge.ts) ----；agentConfigs / channelTicker / takeovers 是 `source:'agents'` 那一档的行来源（Base 卡片当接管屏）：busy 徽标仍只认 ticker 那一个真相源，接管读数仍只从 viewTakeover 出（在 takeover-rows 那一处）
 
   // ---- novels 小说域 (拆至 mock/routes-novel.ts，一书一家落 data/novels/) ----
+
+  // ---- 机器调用面 /api/run/*（§2.7）：GET /api/run/capabilities 是首屏与画布的依赖预检读口。
+  // 曾只 import 不挂载 ⇒ 装机后端恒 404，顶栏常驻「预检失败」黄条；这里补上真实挂载。
+  if (handleRunRoutes({ method, path, q, res, send })) return
 
   // ---- verify + mcp (拆至 mock/routes-verify.ts / mock/routes-mcp.ts) ----
   if (handleVerifyRoutes({ method, path, q, res, send, json })) return

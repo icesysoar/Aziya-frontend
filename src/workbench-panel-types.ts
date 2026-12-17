@@ -36,6 +36,8 @@ export interface WorkbenchAction {
   label?: string
   icon?: string
   title?: string
+  /** 键帽提示（编辑器空态等，如 `Ctrl+U`），壳画成键帽，包不写 kbd HTML */
+  shortcut?: string
   primary?: boolean
   danger?: boolean
   disabled?: boolean
@@ -49,6 +51,13 @@ export interface WorkbenchBranch {
   behind?: number
 }
 
+/** 轻量提示条：文本 + 可选展开详情（如截断提示、诊断信息） */
+export interface WorkbenchNotice {
+  kind?: 'info' | 'warning' | 'error'
+  text: string
+  details?: string
+}
+
 export type SourceControlFileStatus = 'M' | 'A' | 'D' | 'R' | '?' | 'C' | 'U'
 
 export interface SourceControlItem {
@@ -58,9 +67,15 @@ export interface SourceControlItem {
   name?: string
   status?: SourceControlFileStatus
   icon?: string
-  /** 行尾统计文本（如 "+8 -2"），纯文本，颜色由壳按 status 给 */
-  stat?: string
   active?: boolean
+  /** 行类型：默认 file；dir=目录（可展开，用 expanded/count）；plain=纯文本行（无图标/无状态列） */
+  kind?: 'file' | 'dir' | 'plain'
+  /** 缩进层级（树形行） */
+  depth?: number
+  expanded?: boolean
+  count?: number
+  /** 行内动作按钮（+ 暂存 / − 取消暂存…），壳画成小按钮，点击回传 (itemId, actionId) */
+  actions?: WorkbenchAction[]
 }
 
 export interface SourceControlGroup {
@@ -69,17 +84,128 @@ export interface SourceControlGroup {
   count?: number
   expanded?: boolean
   items: SourceControlItem[]
+  /** 组头右侧动作（如「全部暂存」） */
+  actions?: WorkbenchAction[]
 }
 
 export interface SourceControlCommitBox {
   value?: string
+  /** 不传时壳按分支名拼「提交变更内容(Ctrl+Enter 在“main”提交)」 */
   placeholder?: string
   disabled?: boolean
   busy?: boolean
+  /** 提交按钮主文案（默认「提交」） */
+  submitLabel?: string
+  /** 提交按钮快捷键提示（默认「Ctrl+Enter」；空串 = 不显示） */
+  submitHint?: string
+  /** 输入框右侧绿色星标按钮（AI 生成提交信息）；不给回调则不显示 */
+  generateTitle?: string
+  onGenerate?: () => void
+  /** 右侧下拉/更多（提交选项）；不给回调则不显示对应段 */
+  moreTitle?: string
+  onMore?: () => void
   /** 输入变化回调（受控：包把值写回后重新调本渲染函数） */
   onInput?: (value: string) => void
   /** 回车/点提交按钮 */
   onSubmit?: () => void
+  /** 多行提交框（textarea；默认单行 input） */
+  multiline?: boolean
+  /** 提交按钮禁用（与 disabled/busy 叠加） */
+  submitDisabled?: boolean
+}
+
+export interface SourceControlGraphRef {
+  id: string
+  label: string
+  /** 语义种类：分支/HEAD/标签（壳决定配色，不收色值） */
+  kind?: 'branch' | 'head' | 'tag'
+}
+
+export interface SourceControlGraphFile {
+  id: string
+  path: string
+  name?: string
+  /** 原版 resourceLabel.setFile 的 description：文件所在目录 */
+  dir?: string
+  status?: SourceControlFileStatus
+  icon?: string
+}
+
+/** 原版 history-item-hover 的 markdown 卡片内容（作者/时间/正文/文件统计/引用/hash） */
+export interface SourceControlGraphHover {
+  author?: string
+  date?: string
+  subject?: string
+  body?: string[]
+  files?: string
+  refs?: string[]
+  hash?: string
+}
+
+export interface SourceControlGraphEntry {
+  id: string
+  subject: string
+  /** 当前选中/悬停行（原版浅灰底） */
+  active?: boolean
+  /** 点提交行展开改动文件（原版 history item tree） */
+  expanded?: boolean
+  /** 展开后的文件行 */
+  files?: SourceControlGraphFile[]
+  /** 悬停内容卡片；不给则由 onHoverEntry 回调由包侧装载 */
+  hover?: SourceControlGraphHover
+  /** 头节点：圆环大点 */
+  head?: boolean
+  /** 条目右侧小图标（如 file-check） */
+  icon?: string
+  /** 行尾分支/标记（蓝色胶囊，如 main） */
+  refs?: SourceControlGraphRef[]
+  /** 节点语义色：primary 头节点 / success main / warning 其它 ref / muted 无 ref */
+  tone?: 'primary' | 'success' | 'warning' | 'muted'
+}
+
+export interface SourceControlGraph {
+  title?: string
+  /** 区头折叠态 / 折叠回调（原版视图区头可点） */
+  collapsed?: boolean
+  onToggle?: () => void
+  toolbar?: WorkbenchAction[]
+  onToolbarAction?: (id: string) => void
+  entries?: SourceControlGraphEntry[]
+  onSelectEntry?: (id: string) => void
+  /** 点提交行触发展开/收起（原版树形 twistie）；不给时退化为 onSelectEntry */
+  onToggleEntry?: (id: string) => void
+  /** 鼠标经过提交行：包侧异步装载 hover 卡片所需内容 */
+  onHoverEntry?: (id: string) => void
+  /** 点展开后的改动文件行：打开该提交下该文件的 diff */
+  onSelectFile?: (entryId: string, fileId: string) => void
+}
+
+/** 顶层「更改」整段（提交框 + 分组）折叠；原版 SCM provider 行 */
+export interface SourceControlChangesSection {
+  collapsed?: boolean
+  onToggle?: () => void
+}
+
+export interface SourceControlReview {
+  /** 默认「智能体审查」 */
+  label?: string
+  collapsed?: boolean
+  onToggle?: () => void
+  /** 分支对比条（当前分支 → 对比分支，原版在区块顶部） */
+  compare?: { from?: { label?: string; title?: string }; to?: { label?: string; title?: string } }
+  /**
+   * 主触发按钮（原版「总结并审查」分裂按钮）：主段点击 onTrigger；
+   * ▾ 段点击 onMenu（包切换任务文案后重新渲染，如 总结并审查/审查/总结）。
+   */
+  prompt?: { label: string; title?: string; busy?: boolean; onTrigger?: () => void; onMenu?: () => void }
+  /** 触发后的一行状态说明（如「请求已填入聊天输入区」） */
+  description?: string
+  /** 改动总结块：总结文本 + 可点文件行（原版 summary 文件行样式） */
+  summary?: {
+    text?: string
+    files?: Array<{ id: string; label: string; title?: string }>
+    onFile?: (id: string) => void
+  }
 }
 
 /** 面板通用状态尾巴（四类面板共用） */
@@ -91,22 +217,34 @@ export interface WorkbenchPanelStateProps {
   loadingText?: string
   /** state='empty' 或没有内容可渲染时的空态（actions 仅在编辑器的空态入口使用） */
   empty?: { title?: string; hint?: string; icon?: string; actions?: WorkbenchAction[] }
+  /** 轻量提示条（不改变就绪态；如文件截断告警、仓库缺失诊断） */
+  notice?: WorkbenchNotice
 }
 
 export interface SourceControlParams extends WorkbenchPanelStateProps {
-  /** 面板题头（可省略，壳用当前 view label 兜底） */
+  /** 面板题头（默认「源代码管理」） */
   title?: string
   views?: WorkbenchViewTab[]
   activeView?: string
   onSelectView?: (id: string) => void
   branch?: WorkbenchBranch
-  /** 题头工具条动作（刷新/新建/更多…） */
+  /** 题头工具条动作（刷新 / 发布 / … 更多等） */
   toolbar?: WorkbenchAction[]
   onToolbarAction?: (id: string) => void
   commit?: SourceControlCommitBox
+  /** 顶层更改区（提交框 + 文件分组）的可折叠头 */
+  changes?: SourceControlChangesSection
   groups?: SourceControlGroup[]
   onSelectItem?: (id: string) => void
+  /** 点目录行（id 由包给出，通常为 `dir:<path>`） */
+  onToggleItem?: (id: string) => void
   onToggleGroup?: (id: string) => void
+  /** 分组头动作回调 */
+  onGroupAction?: (groupId: string, actionId: string) => void
+  /** 文件行动作回调（暂存/取消暂存…） */
+  onItemAction?: (itemId: string, actionId: string) => void
+  review?: SourceControlReview
+  graph?: SourceControlGraph
 }
 
 export type EditorTabKind = 'code' | 'markdown' | 'preview' | 'diff'
@@ -129,6 +267,13 @@ export interface EditorCodeDoc {
   lines: string[] | string
   startLine?: number
   readOnly?: boolean
+  /** 可编辑：壳渲染高亮层 + 透明 textarea 叠层，输入回调回传整段文本 */
+  editable?: boolean
+  /** 当前光标所在行（高亮行号） */
+  currentLine?: number
+  onInput?: (value: string) => void
+  /** 光标移动回调（壳自己从 textarea 算行/列并回传） */
+  onCaret?: (pos: { line: number; col: number }) => void
 }
 
 export interface EditorMarkdownDoc {
@@ -143,24 +288,44 @@ export interface EditorDiffLine {
   newNo?: number | string
 }
 
-export interface EditorDiffDoc {
-  kind: 'diff'
+export interface EditorDiffFile {
+  id?: string
   file?: string
   lines: EditorDiffLine[]
+}
+
+export interface EditorDiffDoc {
+  kind: 'diff'
+  /** 单文件时的文件路径 */
+  file?: string
+  /** 单文件行（与 files 二选一） */
+  lines?: EditorDiffLine[]
+  /** 多文件 diff（如「全部改动」） */
+  files?: EditorDiffFile[]
 }
 
 export type EditorDocument = EditorCodeDoc | EditorMarkdownDoc | EditorDiffDoc
 
 export interface EditorParams extends WorkbenchPanelStateProps {
   title?: string
+  /** 标题旁状态文本（如 未保存 / 已保存） */
+  meta?: string
   tabs?: EditorTab[]
   activeTab?: string
   onSelectTab?: (id: string) => void
   onCloseTab?: (id: string) => void
+  /** 面包屑（如 项目 / src / app.ts） */
+  crumbs?: string[]
+  /** 路径输入行（输入后回车/点按钮重新读取） */
+  pathInput?: { value?: string; placeholder?: string; disabled?: boolean; onInput?: (value: string) => void; onSubmit?: () => void }
   /** 右侧工具条（预览 / 只读 …） */
   toolbar?: WorkbenchAction[]
   onToolbarAction?: (id: string) => void
   document?: EditorDocument | null
+  /** 底部状态栏条目（如 行/列、编码、语言、分支） */
+  statusbar?: Array<{ id?: string; text: string; tone?: 'muted' | 'dirty' | 'warn' | 'accent' | 'end' }>
+  /** Ctrl/Cmd+S 保存快捷键回调（壳在面板根上监听并阻止默认行为） */
+  onSaveShortcut?: () => void
   /** 空态动作（如“与 AI 对话 / Editor 内 AI 编码”） */
   onEmptyAction?: (id: string) => void
 }
@@ -178,18 +343,44 @@ export interface WorkbenchPanelSpec {
 
 export const WORKBENCH_PANEL_STATES: readonly WorkbenchPanelState[] = ['loading', 'ready', 'empty', 'error']
 
+/**
+ * 不许出现在参数任何一层（顶层或嵌套）的外观/注入键。
+ * 面板骨架、颜色、尺寸、DOM 结构全部归壳：这些键传了也不生效，`auditWorkbenchParams` 会点名。
+ */
+export const WORKBENCH_FORBIDDEN_PARAM_KEYS: readonly string[] = [
+  'class', 'className', 'style', 'css', 'cssText', 'html', 'innerHTML', 'outerHTML',
+  'dangerouslySetInnerHTML', 'rawHtml', 'children', 'dom', 'vnode', 'template',
+  'color', 'background', 'backgroundColor', 'fontSize', 'fontFamily', 'padding', 'margin', 'border', 'radius', 'shadow',
+]
+
+/** 未知状态归一：只认四态，其余回落 ready（不把任意字符串拼进 class）。 */
+export function normalizeWorkbenchState(state: unknown): WorkbenchPanelState {
+  return typeof state === 'string' && (WORKBENCH_PANEL_STATES as readonly string[]).includes(state)
+    ? state as WorkbenchPanelState
+    : 'ready'
+}
+
+const SOURCE_STATUSES: readonly SourceControlFileStatus[] = ['M', 'A', 'D', 'R', '?', 'C', 'U']
+
+/** 文件状态归一：只认白名单，其余返回 null（不拼出未知 class / 徽标）。 */
+export function normalizeSourceStatus(status: unknown): SourceControlFileStatus | null {
+  return typeof status === 'string' && (SOURCE_STATUSES as readonly string[]).includes(status)
+    ? status as SourceControlFileStatus
+    : null
+}
+
 export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelSpec>> = {
   'workbench.sourceControl': {
     id: 'workbench.sourceControl',
     label: '工作台 · 源代码管理/资源管理器面板',
-    params: ['title', 'views', 'activeView', 'onSelectView', 'branch', 'toolbar', 'onToolbarAction', 'commit', 'groups', 'onSelectItem', 'onToggleGroup', 'state', 'error', 'loadingText', 'empty'],
+    params: ['title', 'views', 'activeView', 'onSelectView', 'branch', 'toolbar', 'onToolbarAction', 'commit', 'changes', 'groups', 'onSelectItem', 'onToggleItem', 'onToggleGroup', 'onGroupAction', 'onItemAction', 'review', 'graph', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'sourceControl',
   },
   'workbench.editor': {
     id: 'workbench.editor',
     label: '工作台 · 代码编辑器面板',
-    params: ['title', 'tabs', 'activeTab', 'onSelectTab', 'onCloseTab', 'toolbar', 'onToolbarAction', 'document', 'onEmptyAction', 'state', 'error', 'loadingText', 'empty'],
+    params: ['title', 'meta', 'tabs', 'activeTab', 'onSelectTab', 'onCloseTab', 'crumbs', 'pathInput', 'toolbar', 'onToolbarAction', 'document', 'statusbar', 'onSaveShortcut', 'onEmptyAction', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'editor',
   },
@@ -203,5 +394,47 @@ export function illegalWorkbenchParams(type: WorkbenchPanelId, params: unknown):
   const spec = WORKBENCH_PANELS[type]
   if (!spec || !params || typeof params !== 'object') return []
   const allowed = new Set(spec.params)
-  return Object.keys(params as Record<string, unknown>).filter((key) => !allowed.has(key))
+  const forbidden = new Set(WORKBENCH_FORBIDDEN_PARAM_KEYS)
+  return Object.keys(params as Record<string, unknown>).filter((key) => !allowed.has(key) || forbidden.has(key))
+}
+
+export interface WorkbenchParamIssue {
+  /** 出错位置（如 `groups[0].items[1].style`、`document.className`） */
+  path: string
+  key: string
+  reason: 'forbidden-visual' | 'unknown-param'
+}
+
+/**
+ * 全量体检（顶层 + 嵌套）：① 顶层只能出现目录登记的键；② 任意一层不得出现外观/注入键。
+ * 渲染函数本身从不展开未登记字段；本函数是显式点名器（测试/闸/文档同源），绝不抛。
+ */
+export function auditWorkbenchParams(type: WorkbenchPanelId, params: unknown): WorkbenchParamIssue[] {
+  const spec = WORKBENCH_PANELS[type]
+  if (!spec || !params || typeof params !== 'object' || Array.isArray(params)) return []
+  const allowed = new Set(spec.params)
+  const forbidden = new Set(WORKBENCH_FORBIDDEN_PARAM_KEYS)
+  const issues: WorkbenchParamIssue[] = []
+  const seen = new WeakSet<object>()
+
+  const walk = (value: unknown, path: string, top: boolean): void => {
+    if (!value || typeof value !== 'object') return
+    if (seen.has(value)) return
+    seen.add(value)
+    if (Array.isArray(value)) {
+      value.forEach((item, index) => walk(item, `${path}[${index}]`, false))
+      return
+    }
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      const at = path ? `${path}.${key}` : key
+      if (forbidden.has(key)) {
+        issues.push({ path: at, key, reason: 'forbidden-visual' })
+        continue // 整个子树都不认，不再往外观对象里继续点名
+      }
+      if (top && !allowed.has(key)) issues.push({ path: at, key, reason: 'unknown-param' })
+      if (typeof child !== 'function') walk(child, at, false)
+    }
+  }
+  walk(params, '', true)
+  return issues
 }

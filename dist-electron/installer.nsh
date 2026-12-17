@@ -8,6 +8,66 @@
 
 !define AZIYA_PKG_BAK "$LOCALAPPDATA\Aziya-node-packages"
 
+; ── 安装进度页左侧品牌栏（2026-12-17）─────────────────────────────────────
+; 目标：只换"正在安装"那一页的左侧视觉，顶部图标/标题/安装逻辑/卸载/更新全不动。
+; 载体不用 Electron（安装器弹出时 Electron 还没解包运行），用 NSIS 原生 Static 位图
+; + SetWindowPos 把 MUI 原有控件右移。位图源就是仓库 dist-electron/public/logo.svg，
+; 没有自绘插画。全部走像素坐标（不混 dialog units），任一环节取不到句柄就整段跳过，
+; 绝不让皮肤把安装卡住 —— 与上面三条边界同一纪律。
+;
+; 时序：这段挂在 customInstall 里跑。installSection.nsh 的顺序是先 !include installer.nsh、
+; 再 InitPluginsDir、复制文件、建快捷方式、最后才 !insertmacro customInstall —— 此时
+; 进度页已显示、inner dialog 与控件都已创建（实测 GetDlgItem 1016/1004/1006/1027 全命中）。
+;
+; 自愈：MUI 换版本导致控件号/层级变了 ⇒ FindWindow 或 GetDlgItem 失败 ⇒ 静默跳过，
+; 退回原版标准向导。NSIS 升级不会让安装失败，最坏只是皮肤失效。
+!macro aziyaBrandInstallPage
+  ; 只管带界面的安装，静默档(/S)没有向导，直接跳过
+  ${IfNot} ${Silent}
+    FindWindow $R1 "#32770" "" $HWNDPARENT
+    ${If} $R1 != 0
+      ; 先探进度条控件，确认取到的是 inner dialog 而不是外层向导
+      GetDlgItem $R2 $R1 1004
+      ${If} $R2 != 0
+        InitPluginsDir
+        SetOutPath "$PLUGINSDIR"
+        File "brand-installer.bmp"
+
+        ; SS_BITMAP(0xE) | WS_CHILD(0x40000000) | WS_VISIBLE(0x10000000)
+        System::Call 'user32::LoadImage(p 0, t "$PLUGINSDIR\brand-installer.bmp", i ${IMAGE_BITMAP}, i 0, i 0, i ${LR_LOADFROMFILE})p.r0'
+        ${If} $0 != 0
+          StrCpy $R3 $0
+          ; 动态量客户区高度：位图高 228，控件按实际高度拉伸，适配不同 MUI 版本
+          ; RECT 是 4×int，用 System::Alloc 拿一块内存，用完 System::Free
+          System::Alloc 16
+          Pop $R9
+          ${If} $R9 != 0
+            System::Call 'user32::GetClientRect(p $R1, p $R9)'
+            System::Call '*$R9(i.r6, i.r4, i, i)'
+            System::Free $R9
+          ${Else}
+            StrCpy $R4 228
+          ${EndIf}
+          System::Call 'user32::CreateWindowEx(i 0, t "STATIC", t "", i 0x5000000E, i 0, i 0, i 110, i $R4, p $R1, i 0, p 0, p 0)p.r0'
+          ${If} $0 != 0
+            System::Call 'user32::SendMessage(p $0, i ${STM_SETIMAGE}, i ${IMAGE_BITMAP}, p $R3)'
+          ${EndIf}
+
+          ; MUI 原控件右移 110px（原始坐标 + 110）
+          GetDlgItem $R2 $R1 1016
+          System::Call 'user32::SetWindowPos(p $R2, p 0, i 215, i 8, i 150, i 120, i 0x0004)'
+          GetDlgItem $R2 $R1 1004
+          System::Call 'user32::SetWindowPos(p $R2, p 0, i 215, i 135, i 150, i 12, i 0x0004)'
+          GetDlgItem $R2 $R1 1006
+          System::Call 'user32::SetWindowPos(p $R2, p 0, i 215, i 150, i 150, i 18, i 0x0004)'
+          GetDlgItem $R2 $R1 1027
+          System::Call 'user32::SetWindowPos(p $R2, p 0, i 112, i 42, i 90, i 23, i 0x0004)'
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 ; ── 首启体检（用户 2026-10-21 点头的 A 案）────────────────────────────────
 ; 本机实测（T-612 那轮四格矩阵）：exe 路径含非 ASCII × Chromium 沙盒开 ⇒ 主进程在跑进 JS **之前**
 ; 就秒退 0x80000003、一个字都不吐 ⇒ 应用自己出不了声，唯一能在崩之前动手的就是安装器这一格。
@@ -87,6 +147,9 @@
 ;            —— 名册（resources/system/node-packages）里有的 slug 一律吃新出厂件，
 ;            名册外的才认作用户自制搬回装机根；备份本体永远不删（保命网）。
 !macro customInstall
+
+  ; 安装页左侧品牌栏（失败即跳过，不影响安装本体）
+  !insertmacro aziyaBrandInstallPage
 
   ; 体检（放在包恢复之后：这一段坏不起，前面任何一步没成也不该被它挡住）
   !insertmacro aziyaProbe "" aziya_sc1
