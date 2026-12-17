@@ -256,6 +256,9 @@
 .an-wb-section__head:hover { background: var(--an-wb-hover); }
 .an-wb-section__label { font-size: 13px; font-weight: 600; }
 
+.an-wb-changes__head { flex: none; display: flex; align-items: center; gap: 4px; width: 100%; height: 22px; padding: 0 8px; border: 0; background: transparent; color: var(--an-wb-text); text-align: left; font: inherit; cursor: pointer; }
+.an-wb-changes__head:hover { background: var(--an-wb-hover); }
+.an-wb-changes__label { font-size: 13px; font-weight: 600; }
 .an-wb-graph { flex: none; display: flex; flex-direction: column; padding-top: 2px; }
 .an-wb-graph__bar { flex: none; display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px 0 4px; }
 .an-wb-graph__head { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 4px; color: var(--an-wb-text); }
@@ -298,6 +301,28 @@
 .an-wb-ref__ico svg { width: 11px; height: 11px; }
 .an-wb-graphrow__ico { display: inline-grid; place-items: center; color: var(--an-wb-text-subtle); }
 .an-wb-graphrow__ico svg { width: 13px; height: 13px; }
+.an-wb-graphrow__wrap { position: relative; flex: none; display: flex; flex-direction: column; }
+.an-wb-graphrow__caret { flex: none; width: 12px; height: 12px; display: inline-grid; place-items: center; color: var(--an-wb-text-muted); }
+.an-wb-graphrow__caret svg { width: 11px; height: 11px; }
+.an-wb-graphrow__files { display: flex; flex-direction: column; padding-left: 32px; }
+.an-wb-graphfile { flex: none; display: flex; align-items: center; gap: 5px; width: 100%; height: 22px; padding: 0 8px 0 0; border: 0; background: transparent; color: var(--an-wb-text); text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
+.an-wb-graphfile:hover { background: var(--an-wb-hover); }
+.an-wb-graphfile__icon { flex: none; width: 14px; height: 14px; display: inline-grid; place-items: center; color: var(--an-wb-icon-code); }
+.an-wb-graphfile__icon svg { width: 12px; height: 12px; }
+.an-wb-graphfile__path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-wb-graphfile__status { flex: none; width: 12px; text-align: right; font: 600 11px/1 var(--font-family-mono); color: var(--an-wb-text-muted); }
+.an-wb-graphfile__status.is-m { color: var(--an-wb-warning); }
+.an-wb-graphfile__status.is-a, .an-wb-graphfile__status.is-untracked { color: var(--an-wb-success); }
+.an-wb-graphfile__status.is-d, .an-wb-graphfile__status.is-u { color: var(--an-wb-danger); }
+.an-wb-graphrow__hover { position: absolute; z-index: 30; top: 100%; left: 8px; right: 8px; display: none; padding: 8px 10px; border: 1px solid var(--an-wb-border); border-radius: 6px; background: var(--an-wb-surface); box-shadow: 0 8px 24px color-mix(in srgb, var(--an-wb-text) 22%, transparent); font-size: 12px; line-height: 1.6; }
+.an-wb-graphrow__wrap:hover > .an-wb-graphrow__hover, .an-wb-graphrow__wrap:focus-within > .an-wb-graphrow__hover { display: block; }
+.an-wb-graphrow__hover-head { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.an-wb-graphrow__hover-date { font-weight: 400; color: var(--an-wb-text-muted); }
+.an-wb-graphrow__hover-subject { margin-top: 4px; font-weight: 600; }
+.an-wb-graphrow__hover-line { padding-left: 12px; }
+.an-wb-graphrow__hover-stat { margin-top: 4px; }
+.an-wb-graphrow__hover-tail { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.an-wb-graphrow__hover-hash { font: 11px/1 var(--font-family-mono); color: var(--an-wb-text-muted); }
 
 /* ── 代码编辑器（workbench.editor）────────────────────────────── */
 .an-wb-editor__head { height: 36px; padding: 0; border-bottom: 1px solid var(--an-wb-border); background: var(--an-wb-tabbar-bg); }
