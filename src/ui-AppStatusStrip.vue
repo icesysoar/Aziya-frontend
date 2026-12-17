@@ -9,6 +9,8 @@ const props = defineProps<{
   x: number
   y: number
   placement: StatusStripPlacement
+  /** 应用态「编辑中」：此时选隐藏只记档，实际隐藏只在「使用中」生效 */
+  editing?: boolean
 }>()
 const emit = defineEmits<{ (e: 'select', placement: StatusStripPlacement): void; (e: 'close'): void }>()
 
@@ -30,7 +32,8 @@ const style = computed(() => ({
 const menuVNodes = computed(() => renderMenuItems(
   ITEMS.map((it) => ({
     id: it.id,
-    label: it.label,
+    // 编辑中隐藏不立刻消失（方便再右键改回来），文案如实说明生效时机
+    label: it.id === 'hidden' && props.editing ? '隐藏（仅「使用中」生效）' : it.label,
     checked: it.id === props.placement,
     action: () => emit('select', it.id),
   })),

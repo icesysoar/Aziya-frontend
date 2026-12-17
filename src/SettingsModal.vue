@@ -85,6 +85,7 @@ const CATEGORIES = [
 import { pushUserSettingsKey, getUserSettingsTopKey, putUserSettingsTopKey, readHydratedUserSetting, rememberHydratedUserSetting } from './core-user-settings.ts';
 // 壳内 AI 浏览器那一格：键名与布尔口径都在 lib/shell-browser.ts 单点（主进程开机读同一个键）
 import { SHELL_BROWSER_SETTING_KEY, isShellBrowserOn } from './sys-shell-browser-shared.ts';
+import { SHELL_AGENT_ACCESS_SETTING_KEY, isShellAgentAccessOn, shellAgentAccessSettingValue } from './shell-agent-access-shared.ts';
 
 export function saveSettings(settings) {
     try {
@@ -557,7 +558,7 @@ export default defineComponent({
             shellBrowserOn.value = next;
             shellBrowserMsg.value = next ? '已打开 —— 重启应用壳后生效' : '已关闭 —— 重启应用壳后生效';
         }
-        watch(() => props.open, (v) => { if (v) void loadShellBrowser(); });
+        watch(() => props.open, (v) => { if (v) { void loadShellBrowser(); void loadAgentAccess(); } });
         function renderShellBrowserRow() {
             return h('div', { class: 'alpha-settings__row' }, [
                 h('div', { class: 'alpha-settings__row-info' }, [
@@ -578,6 +579,43 @@ export default defineComponent({
             ]);
         }
 
+        // 智能体访问总开关（2026-12-17）：壳内建本机 MCP / HTTP 自动化入口，缺省开（键缺省 = 开）
+        const agentAccessOn = ref(true);
+        const agentAccessKnown = ref(false);
+        const agentAccessMsg = ref('');
+        async function loadAgentAccess() {
+            const raw = await getUserSettingsTopKey(SHELL_AGENT_ACCESS_SETTING_KEY);
+            agentAccessOn.value = isShellAgentAccessOn(raw);
+            agentAccessKnown.value = true;
+        }
+        async function saveAgentAccess(next) {
+            agentAccessMsg.value = '';
+            const ok = await putUserSettingsTopKey(SHELL_AGENT_ACCESS_SETTING_KEY, shellAgentAccessSettingValue(next));
+            if (!ok) { agentAccessMsg.value = '没写进去：后端不可达，这一格还是上一次的值'; return; }
+            agentAccessOn.value = next;
+            agentAccessMsg.value = next ? '已开启（立即生效）' : '已关闭（本机 MCP / HTTP 入口立即停用）';
+        }
+        function renderAgentAccessRow() {
+            const cfg = buildConnectionConfig();
+            return h('div', { class: 'alpha-settings__row' }, [
+                h('div', { class: 'alpha-settings__row-info' }, [
+                    h('div', { class: 'alpha-settings__row-label' }, '智能体访问（本机 MCP / HTTP 入口）'),
+                    h('div', { class: 'alpha-settings__row-desc' },
+                        `默认开启，只监听本机 127.0.0.1：其他 Agent 可经 ${cfg.httpBase}/mcp（请求头 Authorization: Bearer ${cfg.token}）读取并操作当前节点壳；关闭后立即拒绝调用，重新打开也无需重启。`
+                        + (agentAccessKnown.value ? '' : '（正在读当前值…）')
+                        + (agentAccessMsg.value ? ' · ' + agentAccessMsg.value : '')),
+                ]),
+                h('label', { class: 'alpha-switch' }, [
+                    h('input', {
+                        type: 'checkbox',
+                        checked: agentAccessOn.value,
+                        onChange: (e) => { void saveAgentAccess((e.target as HTMLInputElement).checked) },
+                    }),
+                    h('span', { class: 'alpha-switch__slider' }),
+                ]),
+            ]);
+        }
+
         function renderGeneralPanel() {
             return h('div', { class: 'alpha-settings__panel' }, [
                 h('h3', { class: 'alpha-settings__panel-title' }, '通用'),
@@ -586,6 +624,7 @@ export default defineComponent({
                 renderToggle('显示画布网格', 'showGrid', '在画布背景显示对齐网格'),
                 renderToggle('节点对齐网格', 'snapToGrid', '拖拽节点时自动吸附到网格'),
                 renderShellBrowserRow(),
+                renderAgentAccessRow(),
                 renderSelect('界面语言', 'language', [
                     { value: 'zh', label: '中文' },
                     { value: 'en', label: 'English' },

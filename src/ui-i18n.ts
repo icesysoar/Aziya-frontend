@@ -16,16 +16,20 @@ const STORAGE_KEY = 'alpha_locale_v1'
 const SUPPORTED = ['zh-CN', 'en-US']
 const messages = { 'zh-CN': zhCN, 'en-US': enUS }
 
+/** 设置页存的是简写 zh/en，i18n 内部用 zh-CN/en-US；统一在此归一（认不出返回空） */
+function normalizeLocale(loc) {
+  const s = String(loc || '').trim().toLowerCase()
+  if (s === 'zh' || s === 'zh-cn' || s === 'zh_cn') return 'zh-CN'
+  if (s === 'en' || s === 'en-us' || s === 'en_us') return 'en-US'
+  return ''
+}
+
 function loadInitial() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY)
+    const saved = normalizeLocale(localStorage.getItem(STORAGE_KEY))
     if (saved && SUPPORTED.includes(saved)) return saved
   } catch (_) { /* SSR / 无 localStorage 降级 */ }
-  // 浏览器语言探测
-  if (typeof navigator !== 'undefined' && navigator.language) {
-    const lang = navigator.language
-    if (lang.toLowerCase().startsWith('en')) return 'en-US'
-  }
+  // 用户 2026-12-17 定调：壳默认中文（不再按浏览器语言自动切英文；要英文可在设置里手动切）
   return 'zh-CN'
 }
 
@@ -49,9 +53,10 @@ export function t(key, params?) {
 }
 
 export function setLocale(loc) {
-  if (SUPPORTED.includes(loc)) {
-    _locale.value = loc
-    try { localStorage.setItem(STORAGE_KEY, loc) } catch (_) { /* ignore */ }
+  const next = normalizeLocale(loc)
+  if (next && SUPPORTED.includes(next)) {
+    _locale.value = next
+    try { localStorage.setItem(STORAGE_KEY, next) } catch (_) { /* ignore */ }
     pushUserSettingsKey('alpha_locale_v1')
   }
 }
