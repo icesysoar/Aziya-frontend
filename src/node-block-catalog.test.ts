@@ -2,14 +2,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   BLOCK_KINDS, clearOfficialBlock, isOfficialBlock, listBlockDefs,
-  listOfficialBlocks, lookupBlockDef, registerOfficialBlock, validateBlockDeclaration,
+  listOfficialBlocks, lookupBlockDef, registerOfficialBlock, resetOfficialBlocks, validateBlockDeclaration,
 } from './node-block-catalog.ts'
 import { assessCapability } from './node-capability-requests.ts'
 
 const PROBE = 'table'
 
 afterEach(() => {
-  for (const kind of listOfficialBlocks()) clearOfficialBlock(kind)
+  resetOfficialBlocks()
 })
 
 describe('官方积木目录', () => {
@@ -41,26 +41,23 @@ describe('官方积木目录', () => {
 })
 
 describe('目录与能力缺口共读同一判据', () => {
-  it('目录默认不启用任何积木：声明 table 仍是缺口，写明具体类型名', () => {
-    expect(listOfficialBlocks()).toEqual([])
-    const a = assessCapability({ kind: 'block', key: PROBE })
+  it('第一批全六类已启用：声明任一标准积木即 available', () => {
+    expect([...listOfficialBlocks()].sort()).toEqual([...BLOCK_KINDS].sort())
+    for (const kind of BLOCK_KINDS) expect(assessCapability({ kind: 'block', key: kind }).available).toBe(true)
+  })
+
+  it('目录外的积木仍是缺口，写明具体类型名与申请入口', () => {
+    const a = assessCapability({ kind: 'block', key: 'my-table' })
     expect(a.available).toBe(false)
     expect(a.status).toBe('pending')
     expect(a.applyEntry).toBeTruthy()
   })
 
-  it('启用某类积木后，声明它即 available；其它类不受影响', () => {
-    registerOfficialBlock('table')
-    expect(isOfficialBlock('table')).toBe(true)
-    expect(assessCapability({ kind: 'block', key: 'table' }).available).toBe(true)
-    expect(assessCapability({ kind: 'block', key: 'chart' }).available).toBe(false)
-  })
-
-  it('注销后回到缺口，删包即净不残留', () => {
-    const off = registerOfficialBlock('table')
-    expect(assessCapability({ kind: 'block', key: PROBE }).available).toBe(true)
-    off()
+  it('从启用集移除某类 → 声明它变缺口；再登记回来恢复，删改不残留', () => {
+    clearOfficialBlock('table')
     expect(isOfficialBlock('table')).toBe(false)
     expect(assessCapability({ kind: 'block', key: PROBE }).available).toBe(false)
+    registerOfficialBlock('table')
+    expect(assessCapability({ kind: 'block', key: PROBE }).available).toBe(true)
   })
 })

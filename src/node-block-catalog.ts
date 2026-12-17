@@ -87,7 +87,9 @@ export function validateBlockDeclaration(input: unknown): string[] {
 }
 
 // 已启用集合：与 node-capability-requests 的 official 共读，启用后 assessCapability('block',key) 才 available。
-const enabled = new Set<BlockKind>()
+// 用户拍板（2026-12-17）：第一批启用全六类；目录外类型仍走缺口申请。
+const enabled = new Set<BlockKind>(BLOCK_KINDS)
+const DEFAULT_ENABLED: readonly BlockKind[] = [...enabled] // 初始快照：reset 恢复到这里，不硬编码，改初始化即改基线
 export function registerOfficialBlock(kind: BlockKind): () => void {
   if (!(BLOCK_KINDS as readonly string[]).includes(kind)) throw new Error(`未知积木 kind：${kind}`)
   enabled.add(kind)
@@ -101,4 +103,9 @@ export function listOfficialBlocks(): BlockKind[] {
 }
 export function clearOfficialBlock(kind: BlockKind): boolean {
   return enabled.delete(kind)
+}
+/** 恢复默认基线（全六类启用）：测试隔离/审核回滚用 */
+export function resetOfficialBlocks(): void {
+  enabled.clear()
+  for (const k of DEFAULT_ENABLED) enabled.add(k)
 }
