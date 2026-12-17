@@ -20,6 +20,8 @@ const PURE_ACTIONS = new Set<string>([
   'auto.regex_replace',
   'auto.base64_encode',
   'auto.base64_decode',
+  'auto.dedupe',
+  'auto.top_rows',
 ])
 
 const BY_ACTION = new Map<string, { outputs?: string[] }>(AUTOMATION_ACTIONS.map((a) => [a.action, a]))
@@ -53,6 +55,15 @@ function blankOutputs(action: string): Record<string, unknown> {
 
 function str(v: unknown, fallback = ''): string {
   return v === undefined || v === null ? fallback : String(v)
+}
+
+/** 行集合入参：上游连线可能是数组，面板默认是 JSON 字符串；两者都收 */
+function parseRows(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) return raw
+  const s = str(raw).trim()
+  if (!s) return []
+  const parsed = JSON.parse(s)
+  return Array.isArray(parsed) ? parsed : []
 }
 
 /** 点路径取值：pick='a.b' 顺链取；取不到由调用方报现有键 */
@@ -138,6 +149,47 @@ export function executeAutomationAction(action: string, params: Record<string, u
       }
       case 'auto.base64_decode': {
         out.RESULT = Buffer.from(str(params.text), 'base64').toString('utf8')
+        out.OK = 'ok'
+        return result(id, true, out)
+      }
+      case 'auto.dedupe': {
+        // 用户图真实参数：rows 是上游喂的行集合（面板 "[]"），keys='链接'。
+        // 多键 = 所有键值都相同才算重复；缺键或空值当场点名，不静默并成一条。
+        const rows = parseRows(params.rows)
+        const keys = str(params.keys).split(/[,，]/).map((k) => k.trim()).filter(Boolean)
+        const seen = new Set<string>()
+        const kept: unknown[] = []
+        let removed = 0
+        for (let i = 0; i < rows.length; i++) {
+          const row = rows[i]
+          if (!row || typeof row !== 'object' || Array.isArray(row)) {
+            return result(id, false, { ...out, OK: `error: 第 ${i + 1} 行不是对象，无法按键去重` })
+          }
+          const obj = row as Record<string, unknown>
+          const missing = keys.filter((k) => !(k in obj) || obj[k] === '' || obj[k] === null || obj[k] === undefined)
+          if (missing.length) {
+            return result(id, false, { ...out, OK: `error: 第 ${i + 1} 行缺键或键值为空：${missing.join(',')}` })
+          }
+          const sig = JSON.stringify(keys.map((k) => obj[k]))
+          if (seen.has(sig)) { removed++; continue }
+          seen.add(sig)
+          kept.push(row)
+        }
+        out.ROWS = kept
+        out.COUNT = kept.length
+        out.REMOVED = removed
+        out.OK = 'ok'
+        return result(id, true, out)
+      }
+      case 'auto.top_rows': {
+        // 按输入顺序截断，不按值过滤/排序。top_n=0 不截断；非法值回落 0。
+        const rows = parseRows(params.rows)
+        const n = Number.parseInt(str(params.top_n, '0'), 10)
+        const topN = Number.isFinite(n) && n > 0 ? n : 0
+        const selected = topN > 0 ? rows.slice(0, topN) : rows
+        out.ROWS = selected
+        out.TOTAL = rows.length
+        out.SELECTED = selected.length
         out.OK = 'ok'
         return result(id, true, out)
       }
