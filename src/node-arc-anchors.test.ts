@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { shapeForNodeType } from './node-shape-registry.ts'
-import { isExplicitShapeType, EXACT_SHAPE_BY_TYPE } from './node-shape-map.ts'
+import { isExplicitShapeType, isAnchorEnabledType, EXACT_SHAPE_BY_TYPE } from './node-shape-map.ts'
 import { anchorForPort, anchorHandleStyle, portAnchorsOf } from './node-port-anchors.ts'
 
 /*
@@ -80,8 +80,9 @@ describe('弧线出线：真实多口节点套弧线形状', () => {
     expect(EXACT_SHAPE_BY_TYPE['wq/memory']).toBe('cigar')
     expect(EXACT_SHAPE_BY_TYPE['wq/gate']).toBe('diamond')
     expect(EXACT_SHAPE_BY_TYPE['wq/scope']).toBe('diamond')
-    // node-registry 对精确登记节点自动启用锚点（isExplicitShapeType），这里锁住判据还在
+    // wq 三型在锚点白名单里（自动启用）；node-registry 判据改用白名单，形状扩面不外扩锚点
+    expect(isAnchorEnabledType('wq/memory')).toBe(true)
     const registry = readFileSync('src/node-registry.ts', 'utf8')
-    expect(registry).toMatch(/isExplicitShapeType\(nodeName\)/)
+    expect(registry).toMatch(/isAnchorEnabledType\(nodeName\)/)
   })
 })

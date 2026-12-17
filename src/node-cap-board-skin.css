@@ -464,7 +464,7 @@
    高度靠 padding 而不是固定 `--azb-ctl-h`。那种形状是正当的（面板里要的是"能按的东西"），
    缺的只是**它没进规范件**。这一档**逐字照抄现网值、一个数都不改**（= 换名不是改外观），
    且刻意自包含：不与 `.azb__btn` 叠用，免得基类那格固定高度把这块的 padding 撑法洗掉。 */
-.azb__btn--filled { flex-shrink: 0; padding: 4px 10px; border: 1px solid var(--an-border); border-radius: 6px; background: var(--an-input); color: var(--an-card-foreground); font: 12px var(--font-family-body); cursor: pointer; }
+.azb__btn--filled { flex-shrink: 0; padding: 4px 10px; border: 1px solid var(--an-border); border-radius: var(--an-btn-filled-radius); background: var(--an-input); color: var(--an-card-foreground); font: 12px var(--font-family-body); cursor: pointer; }
 .azb__btn--filled:hover:not(:disabled) { background: var(--an-primary); color: var(--primary-fg); }
 .azb__btn--filled.is-primary { background: var(--an-primary); color: var(--primary-fg); }
 .azb__btn--filled.is-danger { color: var(--error-text); }
@@ -490,7 +490,7 @@
   background: var(--an-hover);
 }
 .azb__btn--icon.is-on { color: var(--an-primary); }
-.azb__btn--icon--sq { width: 24px; height: 24px; padding: 0; border-radius: 5px; }
+.azb__btn--icon--sq { width: var(--an-btn-tile-size); height: var(--an-btn-tile-size); padding: 0; border-radius: var(--an-btn-tile-radius); }
 /* 赞/踩那两枚的悬停色（原先只在助手那一排的私有规则里说过，用户那一排的同一对按钮没有）*/
 .azb__btn--icon.is-up:hover { color: var(--an-success); }
 .azb__btn--icon.is-down:hover { color: var(--an-error); }

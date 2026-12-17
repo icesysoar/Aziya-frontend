@@ -115,10 +115,11 @@ import { useNodeResize } from './composable-use-node-resize.ts';
 import { resolveDeclaredSize } from './node-size.ts';
 // nodes-13 V1: 应用形态就地渲染复用使用态渲染器 (capability-renderers)；⚠️ 不能顶层静态 import —— capability-renderers.ts 内联 import 了 8 个 Board.vue；顶层静态依赖会让纯 Node(node:test)/vite 两条路径都拖入 .vue 解析 (Node 不认 .vue → ERR_UNKNOWN_FILE_EXTENSION)；因此改在渲染到 app 形态时异步 import() + ref 持有组件 (vite 能解析 .vue; node:test 顶层不触发动态加载)；自定义 widget 控件 (修复 combo 点击冲突 + slider 样式对齐设计稿)；超行数文件治理: 端口/图标/widget VNode 渲染助手拆至 node-widget-renderers.ts (单向依赖, 无环)
 import { createWidget, createHandle, createWidgetHandle } from './node-widget-renderers.ts';
-// 端口带角度锚点（Houdini NodeShapes inputs/outputs）：只在节点显式声明 data.portAnchors 时启用，
-// 形状取 data.shape 覆写或类型查表；未声明的节点完全走原 portLeft() 等距 → 零视觉变化。
+// 端口带角度锚点（Houdini NodeShapes inputs/outputs）：显式 data.portAnchors===true，或类型在
+// NODE_ANCHOR_TYPES 白名单（只 wq 做过弧线试跑的三型）时启用；形状取 data.shape 覆写或类型查表。
+// 其余即使精确登记了形状也走原 portLeft() 等距 → 形状扩面不改端口/连线视觉。
 import { shapeForNodeType } from './node-shape-registry.ts';
-import { isExplicitShapeType } from './node-shape-map.ts';
+import { isAnchorEnabledType } from './node-shape-map.ts';
 import { anchorForPort } from './node-port-anchors.ts';
 // 第③笔：节点详细说明的问号悬浮件。文案唯一取法住 node-help.ts（一片叶子，零 import）；瓦片上那枚「?」（与 +/∨ 两颗圆钮）已随 2026-10-30 用户红叉令整枚退役 —— 内容入口是**双击瓦片；（判据与去向记在 `nodes/node-tile-view.ts:107-109`）。连带两枚 import 一起摘掉：恒瓦片换代后这文件里既没有那颗问号的挂载点，也没有取说明函数的调用点（现读各只剩 import 行）；留着就是"声明还挂在已拆掉的那个宿主上"，下一个人会照注释以为画布标题栏还有一枚问号；详细说明这一件本身没退役：它仍由属性栏/配置表单那一头挂（`node-content.ts:374`）；取法仍是同一份 `node-help.ts:helpTextOf` —— 一头挂，就不会出现两边各写一份迟早漂开；nodes-52/nodes-53: UI 复合体 / PB1 / 自动化动作 / consumer 四套集中定义已全部迁至；nodes/<slug>/node.json (经 /object_info 装配) —— 顶层不再有任何 mergeXxxNodeDefs；N2.1: 节点能力包 (一次注册三处消费) — 画布渲染读 cap.canvas
 import { mergeNodeCapabilities, getNodeCapability, capabilityToNodeDef, layoutOf, listNodeCapabilities, syncBackendVisibility } from './node-capability.ts';
@@ -744,7 +745,7 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
   //   仅靠族前缀兜底的未规划节点 → anchor 恒 null → 走原 portLeft() 等距，零视觉变化。
   const _data = (props && props.data) || {};
   const _shapeName = shapeForNodeType(nodeName, _data.shape);
-  const _portAnchorsOn = _data.portAnchors === true || isExplicitShapeType(nodeName);
+  const _portAnchorsOn = _data.portAnchors === true || isAnchorEnabledType(nodeName);
   // 输入端口默认隐藏 (悬停/已连接才显示), 输出端口沿底部边缘；④ 一族一颗点（用户 2026-11-03 拍定，接口封顶 4）；★ 只改**位置**，一个把手都不删：vue-flow 按 handleBounds 里的 id 找边的端点；少一个把手 = 那条线的头扎回节点中心（port-types.ts:380 记过那一族，用户原话；「连线没有接到接口上」）。所以同族的真实把手全部留着、叠在同一格上；★ 分组只吃**真的会画出来的**那些口：inputShowsHandle 滤掉的配置项不占接口；把它们算进分组会让格位整体错位一格（少画一颗、每颗偏一点，比不并更难查）；Houdini 式组口折叠（2026-11-17）：节点定义带 group_ports 时，把共享组前缀的多个入口；折成一个组口代表（组名 + 组类型），顶边只占一格；展开/提交仍按组内逐口走；没有声明 group_ports 的节点完全不受影响（零风险）。设计：docs/design/group-port-folding-20261117.md
   const gpDecl = nodeDef && nodeDef.group_ports;
   // 修复（2026-11-17）：c568cff69 组口折叠改动引用了 shownIn，却把折叠前的那行声明一起删了 ——；整个应用态画布当场 ReferenceError（renderCompactBar 的 shownIn is not defined）；这行是折叠逻辑的输入本身（真的会画出来的那些口），不是遗留死码；按折叠前的原样补回

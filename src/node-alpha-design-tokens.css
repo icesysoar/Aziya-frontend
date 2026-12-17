@@ -14,6 +14,17 @@
      消费一律带本真值作 fallback, 对账由 R16 把关。 */
   --an-radius-sm: 4px;
   --an-radius-md: 8px;
+
+  /* ── 按钮几何 token（2026-12-17 收编散点；JS 真相源 = node-plate-tokens.ts BUTTON）──
+     面板按钮族此前在 azb / runbar / workbench / editor-shell 各写各的 px，
+     同一个壳里五套尺寸/圆角来源。这里逐档取现网真值等值搬运（零视觉变化），
+     各按钮规则只能用 var(--an-btn-*)，交叉断言见 node-button-tokens.test.ts。 */
+  --an-btn-icon-size: 22px;
+  --an-btn-icon-radius: 4px;
+  --an-btn-tile-size: 24px;
+  --an-btn-tile-radius: 5px;
+  --an-btn-filled-radius: 6px;
+  --an-btn-glyph-size: 12px;
   --an-radius-lg: 12px;
   --an-radius-xl: 14px;
   /* 胶囊圆角（2026-12-16 节点包外观归一补齐）：wq-blueprint 原包私有 --azb-pill-radius /
