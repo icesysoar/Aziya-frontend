@@ -7,6 +7,7 @@ import { validPorts } from './node-def-schema.ts'
 import { COMFY_PORT_FAMILIES } from './node-port-family-comfy.ts'
 import { uiTypeOf } from './ui-types.ts'
 import { catalogGlyph } from './node-icon-catalog.ts'
+import { checkDeclaredContributions, contributionErrors, type DeclaredContributions } from './sys-check-contributions.ts'
 
 /* `npm run check:package -- <包目录>` —— 交付前自检；静态项（R1/R2/R4/R5、目录形状、体积）全部交给 `shell-package-contract.ts`：那份实现同时是运行时闸，文档说的和装机器上跑的必然是同一套口径；这里只补**必须真跑一次模块**才判得出的项：求值期副作用、register 里声明了什么、；端口类型是否注册、defaults 键是否越界、执行器键是否越界 */
 
@@ -96,6 +97,11 @@ async function main(): Promise<number> {
   } else {
     const definitions: Array<{ type?: string; shape?: unknown; flags?: unknown; help?: unknown; inputs?: Record<string, { type?: string }>; outputs?: Record<string, { type?: string }>; widgets?: Record<string, unknown>; defaults?: Record<string, unknown>; execute?: unknown; subgraph?: Record<string, unknown> }> = []
     const tempWidgetWords = new Set<string>()
+    // 声明层（09 票）：包在 register 期声明菜单槽位贡献与所需能力；闸在 register 跑完后统一核对。
+    // 与运行时共读 checkDeclaredContributions 那一份判据 —— 闸里只收集、不注册（注册是运行时的事）。
+    const declaredSlots: unknown[] = []
+    const declaredCaps: unknown[] = []
+    const declared: DeclaredContributions = { slots: declaredSlots, capabilities: declaredCaps }
     const ctx = {
       h: () => null,
       defineComponent: (value: unknown) => value,
@@ -117,12 +123,17 @@ async function main(): Promise<number> {
         tempWidgetWords.add(w)
         return () => {}
       },
+      registerSlot: (input: unknown) => { declaredSlots.push(input); return () => {} },
+      declareCapability: (input: unknown) => { declaredCaps.push(input); return () => {} },
     }
     try {
       await (frontend!.register as (ctx: unknown) => void | Promise<void>)(ctx)
     } catch (error) {
       errors.push(`register(ctx) 执行失败：${error instanceof Error ? error.message : String(error)}`)
     }
+    // 声明层闸（09 票第 1 步）：与运行时共读同一判据。越界槽位/能力格式错判红，
+    // 官方未提供的能力（缺口）也判红并写明申请入口与状态 —— 缺能力不静默放过（09 票缺口反馈闭环）。
+    for (const msg of contributionErrors(checkDeclaredContributions(manifest.id, declared))) errors.push(msg)
     const legal = legalPortTypes()
     for (const def of definitions) {
       const label = String(def.type || '(未命名节点)')
