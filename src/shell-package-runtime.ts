@@ -67,6 +67,8 @@ export interface ShellPackageContext {
   shared: { get: (key: string) => unknown; set: (key: string, value: unknown) => void; on: (key: string, fn: (value: unknown, key: string) => void) => () => void }
   /* 系统目录选择（2026-12-06 壳补 #3）：取消返回 null（与 Electron 语义一致）；无桌面壳（纯浏览器）恒 null */
   pickDirectory: (opts?: { title?: string }) => Promise<string | null>
+  /* 系统文件选择（contract-11 新增）：一次返回全量路径数组；取消返回 null；无桌面壳（纯浏览器）恒 null；filters/multiple 原样透传给 preload */
+  pickFiles: (opts?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multiple?: boolean }) => Promise<string[] | null>
   /* 统一皮肤弹层（2026-12-06 壳补 #6）：confirm 回 boolean，prompt 回文字（取消 null）——替代 window.prompt/confirm */
   dialog: {
     confirm: (opts: { title: string; message?: string; confirmText?: string }) => Promise<boolean>
@@ -328,6 +330,15 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { pickDirectory?: (p?: { title?: string }) => Promise<string | null> } }).electron : undefined
       if (!electron?.pickDirectory) return null // 纯浏览器环境没有系统框：取消语义恒 null
       try { return (await electron.pickDirectory({ title: opts?.title })) ?? null } catch { return null }
+    },
+    async pickFiles(opts) {
+      // contract-11 新增：走独立的 dialog:pick-files 通道（不动单数 pickFile，.azpkg 导入仍在用）
+      const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { pickFiles?: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multiple?: boolean }) => Promise<string[] | null> } }).electron : undefined
+      if (!electron?.pickFiles) return null // 纯浏览器环境没有系统框：取消语义恒 null
+      try {
+        const picked = await electron.pickFiles({ title: opts?.title, filters: opts?.filters, multiple: opts?.multiple })
+        return Array.isArray(picked) && picked.length ? picked : null // 空数组等同取消，与 pickDirectory 同语义
+      } catch { return null }
     },
     dialog: {
       confirm(opts) { return askConfirm({ title: opts.title, body: opts.message || '', cta: opts.confirmText }) },
