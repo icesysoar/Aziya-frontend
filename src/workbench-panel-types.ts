@@ -121,11 +121,36 @@ export interface SourceControlGraphRef {
   kind?: 'branch' | 'head' | 'tag'
 }
 
+export interface SourceControlGraphFile {
+  id: string
+  path: string
+  name?: string
+  status?: SourceControlFileStatus
+  icon?: string
+}
+
+/** 原版 history-item-hover 的 markdown 卡片内容（作者/时间/正文/文件统计/引用/hash） */
+export interface SourceControlGraphHover {
+  author?: string
+  date?: string
+  subject?: string
+  body?: string[]
+  files?: string
+  refs?: string[]
+  hash?: string
+}
+
 export interface SourceControlGraphEntry {
   id: string
   subject: string
   /** 当前选中/悬停行（原版浅灰底） */
   active?: boolean
+  /** 点提交行展开改动文件（原版 history item tree） */
+  expanded?: boolean
+  /** 展开后的文件行 */
+  files?: SourceControlGraphFile[]
+  /** 悬停内容卡片；不给则由 onHoverEntry 回调由包侧装载 */
+  hover?: SourceControlGraphHover
   /** 头节点：圆环大点 */
   head?: boolean
   /** 条目右侧小图标（如 file-check） */
@@ -145,6 +170,18 @@ export interface SourceControlGraph {
   onToolbarAction?: (id: string) => void
   entries?: SourceControlGraphEntry[]
   onSelectEntry?: (id: string) => void
+  /** 点提交行触发展开/收起（原版树形 twistie）；不给时退化为 onSelectEntry */
+  onToggleEntry?: (id: string) => void
+  /** 鼠标经过提交行：包侧异步装载 hover 卡片所需内容 */
+  onHoverEntry?: (id: string) => void
+  /** 点展开后的改动文件行：打开该提交下该文件的 diff */
+  onSelectFile?: (entryId: string, fileId: string) => void
+}
+
+/** 顶层「更改」整段（提交框 + 分组）折叠；原版 SCM provider 行 */
+export interface SourceControlChangesSection {
+  collapsed?: boolean
+  onToggle?: () => void
 }
 
 export interface SourceControlReview {
@@ -193,6 +230,8 @@ export interface SourceControlParams extends WorkbenchPanelStateProps {
   toolbar?: WorkbenchAction[]
   onToolbarAction?: (id: string) => void
   commit?: SourceControlCommitBox
+  /** 顶层更改区（提交框 + 文件分组）的可折叠头 */
+  changes?: SourceControlChangesSection
   groups?: SourceControlGroup[]
   onSelectItem?: (id: string) => void
   /** 点目录行（id 由包给出，通常为 `dir:<path>`） */
@@ -332,7 +371,7 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
   'workbench.sourceControl': {
     id: 'workbench.sourceControl',
     label: '工作台 · 源代码管理/资源管理器面板',
-    params: ['title', 'views', 'activeView', 'onSelectView', 'branch', 'toolbar', 'onToolbarAction', 'commit', 'groups', 'onSelectItem', 'onToggleItem', 'onToggleGroup', 'onGroupAction', 'onItemAction', 'review', 'graph', 'state', 'error', 'loadingText', 'empty', 'notice'],
+    params: ['title', 'views', 'activeView', 'onSelectView', 'branch', 'toolbar', 'onToolbarAction', 'commit', 'changes', 'groups', 'onSelectItem', 'onToggleItem', 'onToggleGroup', 'onGroupAction', 'onItemAction', 'review', 'graph', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'sourceControl',
   },

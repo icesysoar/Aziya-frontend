@@ -87,7 +87,7 @@ function statusMeta(status: string): { cls: string; label: string } {
   return { cls: `is-${status.toLowerCase()}`, label: status }
 }
 
-function fileIconName(item: SourceControlItem): string {
+function fileIconName(item: { path?: string; name?: string; icon?: string }): string {
   if (item.icon) return item.icon
   const p = (str(item.path) || str(item.name)).toLowerCase()
   if (/\.(png|jpe?g|gif|webp|svg|bmp|ico|avif)$/.test(p)) return 'image'
@@ -274,16 +274,43 @@ function reviewSection(review: SourceControlReview | undefined): VNodeChild | nu
   ])
 }
 
+function graphHoverCard(entry: SourceControlGraphEntry): VNodeChild | null {
+  const hover = entry.hover
+  if (!hover) return null
+  const body = Array.isArray(hover.body) ? hover.body : []
+  const refs = Array.isArray(hover.refs) ? hover.refs : []
+  return h('div', { class: 'an-wb-graphrow__hover', 'data-graph-hover': entry.id }, [
+    h('div', { class: 'an-wb-graphrow__hover-head' }, [
+      h('span', {}, str(hover.author) || ''),
+      h('span', { class: 'an-wb-graphrow__hover-date' }, str(hover.date) || ''),
+    ]),
+    h('div', { class: 'an-wb-graphrow__hover-subject' }, str(hover.subject) || str(entry.subject)),
+    ...body.map((line) => h('div', { class: 'an-wb-graphrow__hover-line' }, str(line))),
+    str(hover.files) ? h('div', { class: 'an-wb-graphrow__hover-stat' }, str(hover.files)) : null,
+    refs.length || str(hover.hash)
+      ? h('div', { class: 'an-wb-graphrow__hover-tail' }, [
+          ...refs.map((ref) => h('span', { class: ['an-wb-ref', 'is-branch'] }, [wbIcon('target', 'an-wb-ref__ico'), h('span', {}, str(ref))])),
+          str(hover.hash) ? h('span', { class: 'an-wb-graphrow__hover-hash' }, str(hover.hash)) : null,
+        ])
+      : null,
+  ])
+}
+
 function graphRow(entry: SourceControlGraphEntry, graph: SourceControlGraph): VNodeChild {
   const refs = Array.isArray(entry.refs) ? entry.refs : []
+  const files = Array.isArray(entry.files) ? entry.files : []
+  const expanded = entry.expanded === true
   const tone = entry.tone || (entry.head ? 'primary' : 'muted')
-  return h('button', {
+  const row = h('button', {
     type: 'button',
     class: ['an-wb-graphrow', entry.active ? 'is-active' : '', entry.head ? 'is-head' : '', `is-tone-${tone}`],
     title: str(entry.subject),
     'data-entry': entry.id,
-    onClick: () => call(graph.onSelectEntry, entry.id),
+    'aria-expanded': graph.onToggleEntry && files.length ? (expanded ? 'true' : 'false') : undefined,
+    onMouseenter: () => call(graph.onHoverEntry, entry.id),
+    onClick: () => call(graph.onToggleEntry || graph.onSelectEntry, entry.id),
   }, [
+    files.length ? h('span', { class: 'an-wb-graphrow__caret', 'aria-hidden': 'true' }, wbIcon(expanded ? 'chevron-down' : 'chevron-right')) : null,
     h('span', { class: 'an-wb-graphrow__gutter', 'aria-hidden': 'true' }, [
       h('span', { class: 'an-wb-graphrow__line' }),
       h('span', { class: ['an-wb-graphrow__dot', entry.head ? 'is-head' : ''] }),
@@ -296,6 +323,28 @@ function graphRow(entry: SourceControlGraphEntry, graph: SourceControlGraph): VN
       }, [wbIcon('target', 'an-wb-ref__ico'), h('span', {}, str(ref.label) || ref.id)])),
       entry.icon ? h('span', { class: ['an-wb-graphrow__ico', `is-${entry.icon}`] }, wbIcon(entry.icon)) : null,
     ]),
+  ])
+  const fileRows = expanded && files.length
+    ? h('div', { class: 'an-wb-graphrow__files', role: 'list' }, files.map((f) => {
+        const status = statusMeta(str(f.status))
+        return h('button', {
+          type: 'button',
+          class: 'an-wb-graphfile',
+          'data-entry-file': f.id,
+          'data-entry': entry.id,
+          title: str(f.path) || f.id,
+          onClick: () => call(graph.onSelectFile, entry.id, f.id),
+        }, [
+          h('span', { class: ['an-wb-graphfile__icon', `is-${fileIconName({ path: f.path, icon: f.icon })}`] }, wbIcon(f.icon || fileIconName({ path: f.path }))),
+          h('span', { class: 'an-wb-graphfile__path' }, str(f.name) || str(f.path) || f.id),
+          str(f.status) ? h('span', { class: ['an-wb-graphfile__status', status.cls] }, status.label) : null,
+        ])
+      }))
+    : null
+  return h('div', { class: ['an-wb-graphrow__wrap', expanded ? 'is-expanded' : ''] }, [
+    row,
+    graphHoverCard(entry),
+    fileRows,
   ])
 }
 
@@ -416,16 +465,35 @@ function renderSourceControl(params: SourceControlParams): VNodeChild {
   if (stateNode) body = stateNode
   else {
     const parts: VNodeChild[] = []
-    // 原版骨架：提交框之后直接是「更改」分组头（组头即标题，不再画一层独立 heading，避免双「更改」）
-    const commitNode = commitBlock(p, state)
-    if (commitNode) parts.push(commitNode)
+    // 原版骨架：顶层「更改」区（提交框 + 文件分组）整段可折叠；无 changes 参数时保持旧骨架
+    const changes = p.changes
+    const changesCollapsed = changes?.collapsed === true
+    const changesHead = changes
+      ? h('button', {
+          type: 'button',
+          class: 'an-wb-changes__head',
+          'aria-expanded': changesCollapsed ? 'false' : 'true',
+          'data-changes': 'head',
+          onClick: () => call(changes.onToggle),
+        }, [
+          h('span', { class: 'an-wb-caret' }, wbIcon(changesCollapsed ? 'chevron-right' : 'chevron-down')),
+          h('span', { class: 'an-wb-changes__label' }, '更改'),
+        ])
+      : null
+    if (changesHead) parts.push(changesHead)
+    if (!changesCollapsed) {
+      const commitNode = commitBlock(p, state)
+      if (commitNode) parts.push(commitNode)
+    }
     const scrollParts: VNodeChild[] = []
-    if (groups.length) scrollParts.push(...groups.map((g) => sourceGroup(g, p)))
-    else {
-      scrollParts.push(h('div', { class: 'an-wb-state an-wb-state--empty' }, [
-        h('strong', { class: 'an-wb-state__title' }, str(p.empty?.title) || '没有更改'),
-        h('span', { class: 'an-wb-state__hint' }, str(p.empty?.hint) || '工作区是干净的'),
-      ]))
+    if (!changesCollapsed) {
+      if (groups.length) scrollParts.push(...groups.map((g) => sourceGroup(g, p)))
+      else {
+        scrollParts.push(h('div', { class: 'an-wb-state an-wb-state--empty' }, [
+          h('strong', { class: 'an-wb-state__title' }, str(p.empty?.title) || '没有更改'),
+          h('span', { class: 'an-wb-state__hint' }, str(p.empty?.hint) || '工作区是干净的'),
+        ]))
+      }
     }
     const reviewNode = reviewSection(p.review)
     if (reviewNode) scrollParts.push(reviewNode)

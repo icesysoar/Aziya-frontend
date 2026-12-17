@@ -52,6 +52,12 @@ const PATHS: Readonly<Record<string, VNodeChild[]>> = {
     h('path', { d: 'M4.4 11.6h7.2a2.6 2.6 0 0 0 .4-5.2 4.2 4.2 0 0 0-8-1.2 3.2 3.2 0 0 0 .4 6.4Z', fill: 'none' }),
     h('path', { d: 'M8 7.2v3.4M6.4 9.4 8 11l1.6-1.6', fill: 'none' }),
   ],
+  filter: [
+    h('path', { d: 'M2.6 3.4h10.8L9 7.6v4.2L7 13V7.6Z', fill: 'none' }),
+  ],
+  split: [
+    h('path', { d: 'M8 2v12M2.6 4.4h4.2v7.2H2.6ZM9.2 4.4h4.2v7.2H9.2Z', fill: 'none' }),
+  ],
   refresh: [
     h('path', { d: 'M12.6 8a4.6 4.6 0 1 1-1.4-3.3', fill: 'none' }),
     h('path', { d: 'M12.8 2.8v2.6h-2.6', fill: 'none' }),

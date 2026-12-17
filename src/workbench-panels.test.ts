@@ -238,6 +238,51 @@ describe('workbench.sourceControl 渲染（原版 IDE 面板骨架）', () => {
     expect(calls).toEqual(['review', 'entry:c2', 'tool:refresh'])
   })
 
+  it('顶层「更改」与「智能体审查」可整段折叠，图形条目可展开文件并显示 hover 内容', () => {
+    const calls: string[] = []
+    const vnode = shellWorkbenchPanels.sourceControl({
+      changes: { collapsed: false, onToggle: () => calls.push('changes') },
+      commit: { value: 'msg' },
+      groups: [{ id: 'worktree', label: '更改', count: 1, items: [{ id: 'src/a.ts', path: 'src/a.ts', status: 'M' }] }],
+      review: { label: '智能体审查', collapsed: false, onToggle: () => calls.push('review') },
+      graph: {
+        title: '图形',
+        toolbar: [
+          { id: 'refs', icon: 'branch', label: '自动' },
+          { id: 'reveal', icon: 'target' },
+          { id: 'filter', icon: 'filter' },
+          { id: 'view', icon: 'split' },
+          { id: 'sync', icon: 'cloud' },
+          { id: 'refresh', icon: 'refresh' },
+          { id: 'more', icon: 'ellipsis' },
+        ],
+        entries: [{
+          id: 'c1', subject: '提交主题', head: true, expanded: true,
+          hover: { author: 'Soara', date: '6 分钟前', subject: '提交主题', body: ['正文一行'], files: '已更改 3 个文件, 33 行插入(+), 125 行删除(-)', refs: ['main'], hash: 'ea35149' },
+          files: [{ id: 'src/a.ts', path: 'src/a.ts', name: 'src/a.ts', status: 'M', icon: 'code' }],
+        }],
+        onToggleEntry: (id) => calls.push(`toggle:${id}`),
+        onHoverEntry: (id) => calls.push(`hover:${id}`),
+        onSelectFile: (id, file) => calls.push(`file:${id}:${file}`),
+        onToolbarAction: (id) => calls.push(`tool:${id}`),
+      },
+    }) as unknown as VNode
+    const text = allText(vnode)
+    for (const s of ['src/a.ts', 'Soara', '6 分钟前', '正文一行', '已更改 3 个文件', 'ea35149', '自动']) expect(text).toContain(s)
+    expect(findAll(vnode, (v) => v.type === 'input' || v.type === 'textarea')[0].props?.value).toBe('msg')
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-changes__head')).length).toBe(1)
+    expect(findAll(vnode, (v) => classOf(v).split(/\s+/).includes('an-wb-graphrow__hover')).length).toBe(1)
+    expect(findAll(vnode, (v) => (v.props as any)?.['data-entry-file'] === 'src/a.ts').length).toBe(1)
+    const act = (pred: (v: VNode) => boolean) => (findAll(vnode, pred)[0].props as any)
+    act((v) => classOf(v).includes('an-wb-changes__head')).onClick()
+    act((v) => (v.props as any)?.['data-review'] === 'section').onClick()
+    act((v) => (v.props as any)?.['data-entry'] === 'c1').onClick()
+    act((v) => (v.props as any)?.['data-entry'] === 'c1').onMouseenter()
+    act((v) => (v.props as any)?.['data-entry-file'] === 'src/a.ts').onClick()
+    act((v) => (v.props as any)?.['data-action'] === 'refs').onClick()
+    expect(calls).toEqual(['changes', 'review', 'toggle:c1', 'hover:c1', 'file:c1:src/a.ts', 'tool:refs'])
+  })
+
   it('状态：loading / error / empty 三态出统一状态块，且不再渲染文件行', () => {
     const loading = allText(shellWorkbenchPanels.sourceControl({ state: 'loading', loadingText: '正在读更改…' }))
     expect(loading).toContain('正在读更改…')

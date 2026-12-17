@@ -16,7 +16,7 @@ function makePackage(id: string, extra: Record<string, string> = {}): string {
     types: ['x.demo'], workflows: ['workflows/demo.json'], permissions: [],
   }))
   writeFileSync(path.join(dir, 'index.mjs'), "export function register(ctx) { ctx.registerNode({ type: 'x.demo', widgets: {} }) }\n")
-  writeFileSync(path.join(dir, 'PACKAGE-CONTRACT.md'), '# package contract\n\n契约版本：contract-8\n')
+  writeFileSync(path.join(dir, 'PACKAGE-CONTRACT.md'), '# package contract\n\n契约版本：contract-9\n')
   writeFileSync(path.join(dir, 'workflows/demo.json'), JSON.stringify({ page: 'demo', nodes: [{ id: 'n1', type: 'x.demo' }], edges: [] }))
   for (const [rel, content] of Object.entries(extra)) {
     const file = path.join(dir, rel)
