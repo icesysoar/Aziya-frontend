@@ -125,6 +125,8 @@ export interface SourceControlGraphFile {
   id: string
   path: string
   name?: string
+  /** 原版 resourceLabel.setFile 的 description：文件所在目录 */
+  dir?: string
   status?: SourceControlFileStatus
   icon?: string
 }

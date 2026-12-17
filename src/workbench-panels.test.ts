@@ -438,6 +438,27 @@ describe('接线、图标与 1:1 样式边界', () => {
     }
   })
 
+  it('原版图形展开行：文件类型字形 + 文件名 + 目录描述 + 状态徽章 + 图形占位连线（非纯文字）', () => {
+    const vnode = shellWorkbenchPanels.sourceControl({
+      graph: {
+        title: '图形',
+        entries: [{
+          id: 'c1', subject: 's1', expanded: true,
+          files: [{ id: 'src/a.ts', path: 'src/a.ts', name: 'a.ts', status: 'M' }],
+        }],
+      },
+    }) as unknown as VNode
+    const file = findAll(vnode, (v) => (v.props as any)?.['data-entry-file'] === 'src/a.ts')[0]
+    expect(file, '必须渲染展开文件行').toBeTruthy()
+    // 目录描述：原版 resourceLabel.setFile 的 description = 目录
+    expect(allText(file as VNode), '文件行必须带目录描述 src').toContain('src')
+    // 文件类型用 codicon 字体字形，不得手画 SVG
+    expect(findAll(file as VNode, (v) => classOf(v).includes('an-wb-codicon')).length, '文件类型须用 codicon 字形').toBeGreaterThan(0)
+    expect(findAll(file as VNode, (v) => v.type === 'svg').length, '文件行不得手画 SVG').toBe(0)
+    // 图形占位连线（原版 graph-placeholder）
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-graphfile__placeholder')).length).toBeGreaterThan(0)
+  })
+
   it('面板 CSS 只消费壳 token（--an-wb-*）：无颜色字面量、无私有变量定义、无 rgb/hsl 函数', () => {
     const css = read('src/workbench-panels.css').replace(/\/\*[\s\S]*?\*\//g, '')
     expect(css).not.toMatch(/#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/)

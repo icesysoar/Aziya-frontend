@@ -71,6 +71,9 @@
 .an-wb-codicon[data-glyph='\\eae2']::before { content: '\eae2'; }
 .an-wb-codicon[data-glyph='\\ea85']::before { content: '\ea85'; }
 .an-wb-codicon[data-glyph='\\ea94']::before { content: '\ea94'; }
+.an-wb-codicon[data-glyph='\\ea7b']::before { content: '\ea7b'; }
+.an-wb-codicon[data-glyph='\\eae9']::before { content: '\eae9'; }
+.an-wb-codicon[data-glyph='\\ec5e']::before { content: '\ec5e'; }
 
 /* ── 通用头 / 图标按钮 ─────────────────────────────────────────── */
 .an-wb__head {
@@ -355,9 +358,13 @@
 .an-wb-graphrow__files { display: flex; flex-direction: column; padding-left: 32px; }
 .an-wb-graphfile { flex: none; display: flex; align-items: center; gap: 5px; width: 100%; height: 22px; padding: 0 8px 0 0; border: 0; background: transparent; color: var(--an-wb-text); text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
 .an-wb-graphfile:hover { background: var(--an-wb-hover); }
+/* 原版 graph-placeholder：展开行左侧图形连线占位，与提交节点对齐 */
+.an-wb-graphfile__placeholder { flex: none; width: 11px; height: 22px; border-left: 2px solid var(--an-wb-border); margin-left: 8px; }
+.an-wb-graphfile__label { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 5px; overflow: hidden; }
 .an-wb-graphfile__icon { flex: none; width: 14px; height: 14px; display: inline-grid; place-items: center; color: var(--an-wb-icon-code); }
-.an-wb-graphfile__icon svg { width: 12px; height: 12px; }
-.an-wb-graphfile__path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-wb-graphfile__glyph { font-size: 13px; }
+.an-wb-graphfile__name { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-wb-graphfile__dir { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--an-wb-text-subtle); }
 .an-wb-graphfile__status { flex: none; width: 12px; text-align: right; font: 600 11px/1 var(--font-family-mono); color: var(--an-wb-text-muted); }
 .an-wb-graphfile__status.is-m { color: var(--an-wb-warning); }
 .an-wb-graphfile__status.is-a, .an-wb-graphfile__status.is-untracked { color: var(--an-wb-success); }

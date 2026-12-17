@@ -328,16 +328,26 @@ function graphRow(entry: SourceControlGraphEntry, graph: SourceControlGraph): VN
   const fileRows = expanded && files.length
     ? h('div', { class: 'an-wb-graphrow__files', role: 'list' }, files.map((f) => {
         const status = statusMeta(str(f.status))
+        // 原版 resourceLabel.setFile：文件类型字形 + 文件名 + 目录描述（description）
+        const fullPath = str(f.path) || f.id
+        const name = str(f.name) || fullPath.split(/[\\/]/).pop() || fullPath
+        const dir = str(f.dir) || (fullPath.includes('/') || fullPath.includes('\\') ? fullPath.replace(/[\\/][^\\/]*$/, '') : '')
+        const kind = fileIconName({ path: fullPath, icon: f.icon })
+        const glyph = kind === 'code' ? 'fileCode' : kind === 'markdown' ? 'fileText' : 'file'
         return h('button', {
           type: 'button',
           class: 'an-wb-graphfile',
           'data-entry-file': f.id,
           'data-entry': entry.id,
-          title: str(f.path) || f.id,
+          title: fullPath,
           onClick: () => call(graph.onSelectFile, entry.id, f.id),
         }, [
-          h('span', { class: ['an-wb-graphfile__icon', `is-${fileIconName({ path: f.path, icon: f.icon })}`] }, wbIcon(f.icon || fileIconName({ path: f.path }))),
-          h('span', { class: 'an-wb-graphfile__path' }, str(f.name) || str(f.path) || f.id),
+          h('span', { class: 'an-wb-graphfile__placeholder', 'aria-hidden': 'true' }),
+          h('span', { class: 'an-wb-graphfile__label' }, [
+            h('span', { class: ['an-wb-graphfile__icon', `is-${kind}`] }, codicon(glyph, 'an-wb-graphfile__glyph') || wbIcon(kind)),
+            h('span', { class: 'an-wb-graphfile__name' }, name),
+            dir ? h('span', { class: 'an-wb-graphfile__dir' }, dir) : null,
+          ]),
           str(f.status) ? h('span', { class: ['an-wb-graphfile__status', status.cls] }, status.label) : null,
         ])
       }))

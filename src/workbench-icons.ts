@@ -118,6 +118,9 @@ export const CODICON_GLYPHS: Readonly<Record<string, string>> = {
   discard: '\\eae2',      // discard
   terminal: '\\ea85',     // terminal
   goToFile: '\\ea94',     // go-to-file
+  file: '\\ea7b',         // file（原版 codicon，图形展开行文件类型字形）
+  fileCode: '\\eae9',     // file-code
+  fileText: '\\ec5e',     // file-text
 }
 
 const CODICON_CLASS: Readonly<Record<string, string>> = {
@@ -129,6 +132,7 @@ const CODICON_CLASS: Readonly<Record<string, string>> = {
   sparkle: 'codicon-sparkle', copy: 'codicon-copy', arrowUp: 'codicon-arrow-up',
   stop: 'codicon-stop', discard: 'codicon-discard', terminal: 'codicon-terminal',
   goToFile: 'codicon-go-to-file',
+  file: 'codicon-file', fileCode: 'codicon-file-code', fileText: 'codicon-file-text',
 }
 
 /** 原版 codicon 字形 VNode：`<i class="codicon codicon-XXX">` + 码点，供动作按钮使用。 */
