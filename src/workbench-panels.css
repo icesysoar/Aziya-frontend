@@ -338,6 +338,8 @@
 /* 图形工具条浮层：原生 details 管开合，菜单只收语义动作，不新增私有 JS 状态 */
 .an-wb-graph__pop { position: relative; flex: none; }
 .an-wb-graph__pop > summary { list-style: none; display: inline-grid; place-items: center; color: var(--an-wb-text-muted); cursor: pointer; }
+/* 带文字的 labeled 图形按钮：覆盖 inline-grid 的竖排，图标与文字同行，避免被裁 */
+.an-wb-graph__pop > summary.an-wb-iconbtn--labeled { display: inline-flex; align-items: center; gap: 3px; }
 .an-wb-graph__pop > summary::-webkit-details-marker { display: none; }
 .an-wb-graph__pop > summary.is-active { color: var(--an-wb-accent); }
 .an-wb-graph__menu { position: absolute; z-index: 20; left: 0; right: auto; bottom: 24px; top: auto; min-width: 168px; padding: 4px; border: 1px solid var(--an-wb-border); border-radius: 6px; background: var(--an-wb-surface, var(--an-card)); box-shadow: var(--an-shadow-float, none); }
@@ -639,28 +641,39 @@
 
 /* ── contract-10：对话 / 资源管理器 / 终端（骨架与度量归壳） ───────────── */
 .an-wb-chat, .an-wb-explorer, .an-wb-terminal { height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--an-card); color: var(--an-wb-text); }
+/* 原版 agentChat 头部：logo 与标题左、七枚动作右，图标 16px / 间距 14px / hover 圆角浅灰底 */
+.an-wb-chat__head.an-wb__head { gap: 14px; }
+.an-wb-chat__head .an-wb-iconbtn { width: 16px; height: 16px; }
+.an-wb-chat__head .an-wb-iconbtn svg { width: 16px; height: 16px; }
+.an-wb-chat__head .an-wb-iconbtn:hover:not(:disabled) { border-radius: 4px; background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); }
 .an-wb-chat__logo { flex: none; font: 600 12px/1 var(--font-family-body); letter-spacing: .06em; color: var(--an-wb-accent); }
 .an-wb-chat__title { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .an-wb-chat__badge { padding: 1px 6px; border-radius: 999px; background: var(--an-wb-accent); color: var(--an-wb-accent-fg); font-size: 10px; }
 .an-wb-chat__scroll, .an-wb-explorer__body, .an-wb-terminal__output { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px 14px; }
+.an-wb-chat__scroll { padding: 16px 24px; }
 .an-wb-chat__messages { max-width: 704px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
-.an-wb-msg { display: flex; flex-direction: column; gap: 6px; font: 13px/1.6 var(--font-family-body); }
-.an-wb-msg--user { align-self: flex-end; max-width: 90%; align-items: flex-end; }
-.an-wb-msg--user .an-wb-msg__content { padding: 7px 11px; border-radius: 9px; background: var(--an-wb-surface-soft); overflow-wrap: anywhere; }
+.an-wb-msg { display: flex; flex-direction: column; gap: 6px; font: 13px/1.75 var(--font-family-body); }
+.an-wb-msg--user { align-self: flex-end; max-width: 85%; align-items: flex-end; }
+.an-wb-msg--user .an-wb-msg__content { padding: 8px 12px; border-radius: 10px; background: var(--an-wb-surface-soft); overflow-wrap: anywhere; }
+.an-wb-msg--user .an-wb-msg__footer { opacity: 0; transition: opacity .12s; }
+.an-wb-msg--user:hover .an-wb-msg__footer, .an-wb-msg--user:focus-within .an-wb-msg__footer { opacity: 1; }
 .an-wb-msg__contexts, .an-wb-chat__contexts, .an-wb-chat__rules { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .an-wb-chip { padding: 1px 6px; border: 1px solid var(--an-wb-border); border-radius: 999px; color: var(--an-wb-text-muted); font-size: 11px; }
-.an-wb-msg__agent { display: flex; align-items: center; gap: 7px; color: var(--an-wb-text); font-size: 12px; }
+.an-wb-msg__agent { display: none; }
 .an-wb-msg__model, .an-wb-msg__time { color: var(--an-wb-text-muted); font-size: 11px; }
-.an-wb-msg__typing { display: inline-flex; gap: 3px; }
+.an-wb-msg__typing { display: inline-flex; gap: 3px; align-self: flex-end; }
 .an-wb-msg__typing i { width: 3px; height: 3px; border-radius: 50%; background: var(--an-wb-accent); }
-.an-wb-msg__thinking, .an-wb-msg__progress, .an-wb-msg__error { border-left: 2px solid var(--an-wb-border); padding: 4px 8px; color: var(--an-wb-text-muted); font-size: 11px; }
+.an-wb-msg__thinking, .an-wb-msg__progress, .an-wb-msg__error { border-left: 0; padding: 4px 8px; color: var(--an-wb-text-muted); font-size: 11px; }
+.an-wb-msg__thinking button { border: 0; background: transparent; color: var(--an-wb-text-muted); font-size: 11px; cursor: pointer; }
+.an-wb-msg__thinking pre { margin: 4px 0 0; white-space: pre-wrap; font: 11px/1.5 var(--font-family-body); }
 .an-wb-msg__progress { display: inline-flex; align-items: center; gap: 6px; }
 .an-wb-msg__pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--an-wb-accent); }
-.an-wb-msg__tools { border: 1px solid var(--an-wb-border); border-radius: 6px; overflow: hidden; }
+.an-wb-msg__tools { border: 0; border-radius: 0; overflow: hidden; }
 .an-wb-msg__tools-head, .an-wb-tool__row, .an-wb-msg__action, .an-wb-tool__action { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; color: var(--an-wb-text); font: inherit; cursor: pointer; }
-.an-wb-msg__tools-head { width: 100%; padding: 6px 9px; font-size: 11px; color: var(--an-wb-text-muted); }
-.an-wb-tool { border-top: 1px solid var(--an-wb-border); }
-.an-wb-tool__row { width: 100%; padding: 5px 9px; text-align: left; }
+.an-wb-msg__tools-head { width: 100%; height: 28px; padding: 0 6px; font-size: 12px; color: var(--an-wb-text-muted); }
+.an-wb-msg__tools-head:hover, .an-wb-tool__row:hover { background: color-mix(in srgb, var(--an-wb-text) 6%, transparent); border-radius: 4px; }
+.an-wb-tool { border-top: 0; }
+.an-wb-tool__row { width: 100%; height: 28px; padding: 0 6px; text-align: left; font-size: 12px; }
 .an-wb-tool__summary { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--an-wb-text-muted); font-size: 11px; }
 .an-wb-tool__time, .an-wb-tool__chevron { color: var(--an-wb-text-muted); font-size: 11px; }
 .an-wb-tool__detail { padding: 6px 9px 9px; }
@@ -670,6 +683,35 @@
 .an-wb-msg__footer { display: flex; align-items: center; gap: 4px; color: var(--an-wb-text-muted); }
 .an-wb-msg__action { padding: 2px 4px; border-radius: 4px; }
 .an-wb-msg__action:hover { background: var(--an-hover); }
+.an-wb-msg .an-wb-md { max-width: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.75; }
+.an-wb-msg__action .an-wb-ico, .an-wb-msg__action .an-wb-codicon { width: 16px; height: 16px; }
+
+/* 原版文件更改卡片 */
+.an-wb-msg__changes { border: 1px solid var(--an-wb-border); border-radius: 8px; padding: 10px 14px; margin: 8px 0; background: var(--an-wb-surface, var(--an-card)); }
+.an-wb-msg__changes-head { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+.an-wb-msg__changes-head strong { font-weight: 600; color: var(--an-wb-text); }
+.an-wb-msg__changes-diff { color: var(--an-wb-text-muted); }
+.an-wb-msg__changes-add { color: var(--an-wb-success); font-size: 11px; }
+.an-wb-msg__changes-del { color: var(--an-wb-danger); font-size: 11px; }
+.an-wb-msg__changes-actions { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+.an-wb-msg__changes-btn { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 4px; background: transparent; color: var(--an-wb-text-muted); cursor: pointer; }
+.an-wb-msg__changes-btn:hover { background: var(--an-hover); color: var(--an-wb-text); }
+.an-wb-msg__changes-files { margin-top: 6px; border-top: 1px solid var(--an-wb-border); }
+.an-wb-msg__changes-file { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 2px; border: 0; background: transparent; color: var(--an-wb-text-muted); font: 12px/1.5 var(--font-family-body); text-align: left; cursor: pointer; }
+.an-wb-msg__changes-file:hover { color: var(--an-wb-text); background: var(--an-hover); }
+
+/* footer 元信息：小图标 + label + 竖线 + 圆环进度 + 百分比 */
+.an-wb-msg__meta { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--an-wb-text-muted); font-size: 11px; }
+.an-wb-msg__meta-sep { color: var(--an-wb-border); }
+.an-wb-msg__meta-ring { width: 12px; height: 12px; flex: none; color: var(--an-wb-accent); }
+
+/* 顶部审查栏 */
+.an-wb-chat__reviewbar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-top: 1px solid var(--an-wb-border); font-size: 12px; }
+.an-wb-chat__review-label { display: inline-flex; align-items: center; gap: 5px; }
+.an-wb-chat__review-label strong { font-weight: 600; }
+.an-wb-chat__review-discard { border: 0; background: transparent; color: var(--an-wb-text-muted); cursor: pointer; font-size: 12px; }
+.an-wb-chat__review-keep { padding: 3px 10px; border: 0; border-radius: 4px; background: var(--an-wb-text); color: var(--an-card); cursor: pointer; font-size: 12px; }
+.an-wb-chat__review-discard:disabled, .an-wb-chat__review-keep:disabled { opacity: .45; cursor: not-allowed; }
 .an-wb-chat__welcome { max-width: 704px; margin: 40px auto; text-align: center; }
 .an-wb-chat__eyebrow { display: inline-flex; align-items: center; gap: 5px; color: var(--an-wb-accent); font-size: 12px; }
 .an-wb-chat__welcome h1 { margin: 9px 0; font-size: 26px; font-weight: 600; }
@@ -677,25 +719,39 @@
 .an-wb-chat__suggestions { margin-top: 22px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .an-wb-chat__suggestion { display: flex; flex-direction: column; gap: 3px; padding: 9px 11px; border: 1px solid var(--an-wb-border); border-radius: 7px; background: var(--an-wb-surface-soft); color: var(--an-wb-text); text-align: left; cursor: pointer; }
 .an-wb-chat__suggestion small { color: var(--an-wb-text-muted); font-size: 11px; }
-.an-wb-chat__followups { max-width: 704px; margin: 8px auto 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.an-wb-chat__followup { border: 0; background: transparent; color: var(--an-wb-accent); font: 12px/1.5 var(--font-family-body); cursor: pointer; }
+.an-wb-chat__followups { max-width: 704px; margin: 8px auto 0; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.an-wb-chat__followup { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 0; border-radius: 8px; background: var(--an-wb-surface-soft); color: var(--an-wb-text-muted); font: 12px/1.5 var(--font-family-body); cursor: pointer; }
+.an-wb-chat__followup::after { content: '→'; color: var(--an-wb-text-muted); }
+.an-wb-chat__followup:hover { background: var(--an-hover); color: var(--an-wb-text); }
 .an-wb-chat__queue { flex: none; display: flex; align-items: center; gap: 8px; padding: 5px 14px; border-top: 1px solid var(--an-wb-border); font-size: 11px; }
 .an-wb-chat__queue-confirm { margin-left: auto; border: 1px solid var(--an-wb-border); border-radius: 4px; background: var(--an-wb-surface-soft); color: var(--an-wb-text); cursor: pointer; }
 .an-wb-chat__rules { flex: none; padding: 5px 14px; border-top: 1px solid var(--an-wb-border); color: var(--an-wb-text-muted); font-size: 11px; }
-.an-wb-chat__composer { flex: none; margin: 0 14px 12px; border: 1px solid var(--an-wb-border); border-radius: 8px; background: var(--an-wb-input-bg); }
+.an-wb-chat__composer { flex: none; position: relative; margin: 0 12px 10px; border: 0; border-radius: 12px; background: var(--an-wb-input-bg); padding: 4px 6px 6px; }
 .an-wb-chat__contexts { padding: 6px 8px 0; }
-.an-wb-chat__input { display: block; width: 100%; min-height: 54px; padding: 8px; border: 0; outline: none; resize: vertical; background: transparent; color: var(--an-wb-text); font: 12px/1.5 var(--font-family-body); }
+.an-wb-chat__enhance { position: absolute; top: 6px; right: 8px; display: inline-grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 4px; background: transparent; color: var(--an-wb-text-muted); cursor: pointer; }
+.an-wb-chat__enhance:hover { background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); color: var(--an-wb-text); }
+.an-wb-chat__input { display: block; width: 100%; min-height: 64px; padding: 8px; border: 0; outline: none; resize: vertical; background: transparent; color: var(--an-wb-text); font: 13px/1.6 var(--font-family-body); }
 .an-wb-chat__tools { display: flex; align-items: center; gap: 4px; padding: 4px 6px; }
-.an-wb-chat__tool { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--an-wb-text-muted); font-size: 11px; cursor: pointer; }
+.an-wb-chat__tool { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--an-wb-text-muted); font-size: 12px; cursor: pointer; }
 .an-wb-chat__tool.is-active { color: var(--an-wb-accent); }
 .an-wb-chat__tool--menu { padding: 0; }
-.an-wb-chat__tool-summary { gap: 4px; padding: 3px 6px; white-space: nowrap; }
+.an-wb-chat__tool-summary { gap: 4px; padding: 3px 6px; white-space: nowrap; font-size: 12px; }
+/* 档位按钮覆盖 .an-wb__more-summary 的 inline-grid + width:24px：图标与文字横排，自适应宽度，避免「自动/自定义规则/Agent」被裁 */
+.an-wb__more-summary.an-wb-chat__tool-summary { display: inline-flex; align-items: center; width: auto; height: 24px; gap: 4px; padding: 3px 6px; white-space: nowrap; }
 .an-wb-chat__tool-summary:hover { background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); border-radius: 4px; }
+/* ＋菜单浮层向上展开：不遮挡输入区，240px 宽，每项 12px、图标 16px、描述 11px 灰 */
+.an-wb-chat__tool--menu .an-wb__more-menu { bottom: calc(100% + 4px); top: auto; width: 240px; }
+.an-wb-chat__tool--menu .an-wb__more-item { font-size: 12px; }
+.an-wb-chat__tool--menu .an-wb__more-item .an-wb-ico, .an-wb-chat__tool--menu .an-wb__more-item .an-wb-codicon { width: 16px; height: 16px; }
+.an-wb-chat__tool--menu .an-wb__more-item-desc { font-size: 11px; color: var(--an-wb-text-muted); }
 .an-wb__more-item.is-active { color: var(--an-wb-accent); }
 .an-wb__more-item-check { margin-left: auto; display: inline-flex; }
 .an-wb__more-item.is-disabled { opacity: .45; cursor: not-allowed; }
-.an-wb-chat__send { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 5px; background: var(--an-wb-accent); color: var(--an-wb-accent-fg); cursor: pointer; }
-.an-wb-chat__send:disabled { opacity: .5; cursor: not-allowed; }
+.an-wb-chat__send { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: var(--an-wb-accent); color: var(--an-wb-accent-fg); cursor: pointer; }
+.an-wb-chat__send:not(.is-filled) { background: color-mix(in srgb, var(--an-wb-accent) 30%, transparent); }
+.an-wb-chat__send.is-stop { background: var(--an-wb-accent); }
+.an-wb-chat__send-stop { width: 10px; height: 10px; border-radius: 2px; background: var(--an-wb-accent-fg); }
+.an-wb-chat__send:disabled { cursor: not-allowed; opacity: .55; }
 .an-wb-explorer__filter { flex: none; padding: 6px 12px; }
 .an-wb-explorer__filter-input, .an-wb-terminal__input { width: 100%; height: 26px; padding: 0 8px; border: 1px solid var(--an-wb-border); border-radius: 5px; background: var(--an-wb-input-bg); color: var(--an-wb-text); font: 12px/1 var(--font-family-body); }
 .an-wb-tree__children { padding-left: 14px; }
@@ -717,3 +773,18 @@
 .an-wb-codicon[data-glyph='\\eac5']::before { content: '\eac5'; }
 .an-wb-codicon[data-glyph='\\eb2c']::before { content: '\eb2c'; }
 .an-wb-codicon[data-glyph='\\ea83']::before { content: '\ea83'; }
+/* ── 原版 agentChat 头部/composer/消息区字形 ── */
+.an-wb-codicon[data-glyph='\\ea6b']::before { content: '\ea6b'; }
+.an-wb-codicon[data-glyph='\\eac7']::before { content: '\eac7'; }
+.an-wb-codicon[data-glyph='\\ea6d']::before { content: '\ea6d'; }
+.an-wb-codicon[data-glyph='\\ea78']::before { content: '\ea78'; }
+.an-wb-codicon[data-glyph='\\ec25']::before { content: '\ec25'; }
+.an-wb-codicon[data-glyph='\\ea76']::before { content: '\ea76'; }
+.an-wb-codicon[data-glyph='\\eb53']::before { content: '\eb53'; }
+.an-wb-codicon[data-glyph='\\ec20']::before { content: '\ec20'; }
+.an-wb-codicon[data-glyph='\\ec12']::before { content: '\ec12'; }
+.an-wb-codicon[data-glyph='\\eb33']::before { content: '\eb33'; }
+.an-wb-codicon[data-glyph='\\eaea']::before { content: '\eaea'; }
+.an-wb-codicon[data-glyph='\\eb3b']::before { content: '\eb3b'; }
+.an-wb-codicon[data-glyph='\\eb6c']::before { content: '\eb6c'; }
+.an-wb-codicon[data-glyph='\\eb6b']::before { content: '\eb6b'; }

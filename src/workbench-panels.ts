@@ -164,6 +164,7 @@ function composerMenuButton(opts: {
   onClick?: () => void
   label?: string
   icon?: string
+  iconAfter?: string
   title?: string
   active?: boolean
   marker: string
@@ -172,6 +173,7 @@ function composerMenuButton(opts: {
   const label = str(opts.label)
   const title = str(opts.title) || label || opts.marker
   const ico = codicon(opts.icon || '') || wbIcon(opts.icon || '')
+  const after = opts.iconAfter ? (codicon(opts.iconAfter) || wbIcon(opts.iconAfter)) : null
   const items = Array.isArray(opts.items) ? opts.items : []
   if (!items.length) {
     return h('button', {
@@ -181,7 +183,7 @@ function composerMenuButton(opts: {
       'aria-label': title,
       [opts.marker]: '',
       onClick: () => call(opts.onClick),
-    }, [ico, label ? h('span', {}, label) : null])
+    }, [ico, label ? h('span', {}, label) : null, after])
   }
   return h('details', {
     class: ['an-wb__more', 'an-wb-chat__tool', 'an-wb-chat__tool--menu', opts.active ? 'is-active' : ''],
@@ -189,7 +191,7 @@ function composerMenuButton(opts: {
     [opts.menuMarker || '']: '',
   }, [
     h('summary', { class: 'an-wb__more-summary an-wb-chat__tool-summary', title, 'aria-label': title },
-      [ico, label ? h('span', {}, label) : null]),
+      [ico, label ? h('span', {}, label) : null, after]),
     h('div', { class: 'an-wb__more-menu', role: 'menu' }, items.map((item) => h('button', {
       type: 'button',
       class: ['an-wb__more-item', item.active && 'is-active', item.disabled && 'is-disabled'],
@@ -918,6 +920,44 @@ function call2(fn: unknown, ...args: unknown[]): void {
   call(fn, ...args)
 }
 
+/** 原版「N 个文件已更改」卡片：头/↗/文件行分别回传语义动作，壳不碰统计口径 */
+function changesCard(message: ChatMessage, p: AgentChatParams): VNodeChild {
+  const c = message.changes!
+  const files = Array.isArray(c.files) ? c.files : []
+  const head = h('div', {
+    class: 'an-wb-msg__changes-head',
+    onClick: () => call2(p.onMessageAction, message.id, 'toggle-changes'),
+  }, [
+    codicon('file') || wbIcon('file'),
+    h('strong', {}, `${c.count} 个文件已更改`),
+    h('span', { class: 'an-wb-msg__changes-diff' }, '⇅'),
+    typeof c.additions === 'number' ? h('span', { class: 'an-wb-msg__changes-add' }, `+${c.additions}`) : null,
+    typeof c.deletions === 'number' ? h('span', { class: 'an-wb-msg__changes-del' }, `-${c.deletions}`) : null,
+    h('span', { class: 'an-wb-msg__changes-actions' }, [
+      h('button', {
+        type: 'button', class: 'an-wb-msg__changes-btn', title: '复制', 'aria-label': '复制',
+        'data-change-action': 'copy-changes',
+        onClick: (ev?: Event) => { ev?.stopPropagation(); call2(p.onMessageAction, message.id, 'copy-changes') },
+      }, codicon('copy') || wbIcon('file')),
+      h('button', {
+        type: 'button', class: 'an-wb-msg__changes-btn', title: '打开更改', 'aria-label': '打开更改',
+        'data-change-action': 'open-changes',
+        onClick: (ev?: Event) => { ev?.stopPropagation(); call2(p.onMessageAction, message.id, 'open-changes') },
+      }, '↗'),
+    ]),
+  ])
+  return h('div', { class: 'an-wb-msg__changes' }, [
+    head,
+    c.expanded
+      ? h('div', { class: 'an-wb-msg__changes-files' }, files.map((f) => h('button', {
+          type: 'button', class: 'an-wb-msg__changes-file', 'data-change-path': str(f.path),
+          title: str(f.path),
+          onClick: () => call2(p.onMessageAction, message.id, `open-change:${str(f.path)}`),
+        }, [codicon('file') || wbIcon('file'), h('span', {}, str(f.path))])))
+      : null,
+  ])
+}
+
 function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
   const actions = (message.actions || []).map((a) => h('button', {
     type: 'button',
@@ -928,22 +968,39 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
     disabled: !!a.disabled,
     onClick: () => call2(p.onMessageAction, message.id, a.id),
   }, codicon(a.icon) || wbIcon(a.icon || '')))
+  const meta = message.meta
+    ? h('span', { class: 'an-wb-msg__meta' }, [
+        codicon('diff') || wbIcon('diff'),
+        message.meta.label ? h('span', { class: 'an-wb-msg__meta-label' }, str(message.meta.label)) : null,
+        h('span', { class: 'an-wb-msg__meta-sep' }, '|'),
+        typeof message.meta.percent === 'number'
+          ? h('svg', {
+              class: 'an-wb-msg__meta-ring', viewBox: '0 0 12 12', width: '12', height: '12', 'aria-hidden': 'true',
+            }, [
+              h('circle', { cx: '6', cy: '6', r: '4.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5', opacity: '.25' }),
+              h('circle', {
+                cx: '6', cy: '6', r: '4.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.5',
+                'stroke-linecap': 'round', transform: 'rotate(-90 6 6)',
+                'stroke-dasharray': `${(Math.max(0, Math.min(100, message.meta.percent)) / 100 * 28.27).toFixed(2)} 28.27`,
+              }),
+            ])
+          : h('span', { class: 'an-wb-msg__meta-ring' }),
+        typeof message.meta.percent === 'number' ? h('span', { class: 'an-wb-msg__meta-percent' }, `${message.meta.percent}%`) : null,
+      ])
+    : null
   if (message.role === 'user') {
     return h('article', { class: 'an-wb-msg an-wb-msg--user', 'data-message': message.id }, [
       (message.contexts || []).length
         ? h('div', { class: 'an-wb-msg__contexts' }, (message.contexts || []).map((c) => h('span', { class: 'an-wb-chip' }, `@ ${str(c.label)}`)))
         : null,
       h('div', { class: 'an-wb-msg__content' }, str(message.content)),
-      actions.length ? h('div', { class: 'an-wb-msg__footer' }, actions) : null,
+      actions.length || meta
+        ? h('div', { class: 'an-wb-msg__footer' }, [actions, meta])
+        : null,
     ])
   }
   const tools = Array.isArray(message.tools) ? message.tools : []
   return h('article', { class: 'an-wb-msg an-wb-msg--assistant', 'data-message': message.id }, [
-    h('div', { class: 'an-wb-msg__agent' }, [
-      h('strong', {}, 'TRAE'),
-      message.model ? h('span', { class: 'an-wb-msg__model' }, str(message.model)) : null,
-      message.status === 'running' ? h('span', { class: 'an-wb-msg__typing' }, [h('i'), h('i'), h('i')]) : null,
-    ]),
     message.thinking
       ? h('div', { class: 'an-wb-msg__thinking' }, [
           h('button', { type: 'button', onClick: () => call2(p.onMessageAction, message.id, message.thinkingOpen ? 'hide-thinking' : 'show-thinking') },
@@ -970,12 +1027,15 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
           ...(message.toolsOpen !== false ? tools.map((t) => toolCard(t, message.id, p)) : []),
         ])
       : null,
+    message.changes ? changesCard(message, p) : null,
     message.content && message.content.trim()
       ? h('div', { class: 'an-wb-md', innerHTML: renderMarkdownHtml(message.content) })
       : null,
     message.error ? h('div', { class: 'an-wb-msg__error' }, str(message.error)) : null,
-    actions.length || message.time
-      ? h('div', { class: 'an-wb-msg__footer' }, [actions, message.time ? h('span', { class: 'an-wb-msg__time' }, str(message.time)) : null])
+    // 原版：运行中没有 TRAE+模型头，末尾三点表示进行中
+    message.status === 'running' ? h('span', { class: 'an-wb-msg__typing' }, [h('i'), h('i'), h('i')]) : null,
+    actions.length || meta || message.time
+      ? h('div', { class: 'an-wb-msg__footer' }, [actions, meta, message.time ? h('span', { class: 'an-wb-msg__time' }, str(message.time)) : null])
       : null,
   ])
 }
@@ -991,7 +1051,8 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
   return h('div', { class: ['an-wb', 'an-wb-chat', `an-wb--${state}`], 'data-panel': 'workbench.agentChat' }, [
     h('header', { class: 'an-wb__head an-wb-chat__head' }, [
       h('strong', { class: 'an-wb-chat__logo' }, 'TRAE'),
-      h('span', { class: 'an-wb-chat__title', title: str(p.subtitle) || str(p.title) }, str(p.title) || '新任务'),
+      // 原版：标题为空时只留蓝色 logo，不回退「新任务」占位文案
+      str(p.title) ? h('span', { class: 'an-wb-chat__title', title: str(p.subtitle) || str(p.title) }, str(p.title)) : null,
       p.badge ? h('span', { class: 'an-wb-chat__badge' }, str(p.badge)) : null,
       h('span', { class: 'an-wb__spacer' }),
       headerTools(p.headerActions, 'icons', p.onHeaderAction),
@@ -1035,7 +1096,31 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
           (p.rules.chips || []).map((c) => h('span', { class: 'an-wb-chip', title: str(c.title) }, str(c.label))),
         ])
       : null,
+    p.reviewBar
+      ? h('div', { class: 'an-wb-chat__reviewbar' }, [
+          h('span', { class: 'an-wb-chat__review-label' }, [
+            h('strong', {}, str(p.reviewBar.label)),
+            h('span', { class: 'an-wb-msg__changes-diff' }, '⇅'),
+          ]),
+          h('span', { class: 'an-wb__spacer' }),
+          h('button', {
+            type: 'button', class: 'an-wb-chat__review-discard', disabled: !!p.reviewBar.busy,
+            onClick: () => call(p.reviewBar?.onDiscard),
+          }, str(p.reviewBar.discardLabel) || '全部撤销'),
+          h('button', {
+            type: 'button', class: 'an-wb-chat__review-keep', disabled: !!p.reviewBar.busy,
+            onClick: () => call(p.reviewBar?.onKeep),
+          }, str(p.reviewBar.keepLabel) || '全部保留'),
+        ])
+      : null,
     h('div', { class: 'an-wb-chat__composer' }, [
+      composer.enhance
+        ? h('button', {
+            type: 'button', class: 'an-wb-chat__enhance', title: str(composer.enhance.title) || '优化输入',
+            'aria-label': str(composer.enhance.title) || '优化输入', 'data-composer-enhance': '',
+            onClick: () => call(composer.enhance?.onClick),
+          }, codicon('sparkle') || wbIcon('sparkle'))
+        : null,
       contexts.length
         ? h('div', { class: 'an-wb-chat__contexts' }, contexts.map((c) => h('span', { class: 'an-wb-chip', 'data-context': c.id }, str(c.label))))
         : null,
@@ -1052,32 +1137,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         },
       }),
       h('div', { class: 'an-wb-chat__tools' }, [
-        composer.autoApprove
-          ? composerMenuButton({
-              marker: 'data-composer-approve', menuMarker: 'data-composer-menu-autoApprove',
-              icon: 'check', label: str(composer.autoApprove.label) || '自动审批',
-              active: !!composer.autoApprove.active,
-              items: composer.autoApprove.menu, onMenuSelect: composer.autoApprove.onMenuSelect,
-              onClick: () => composer.autoApprove?.onToggle?.(),
-            })
-          : null,
-        composer.agent
-          ? composerMenuButton({
-              marker: 'data-composer-agent', menuMarker: 'data-composer-menu-agent',
-              icon: 'sparkle', label: str(composer.agent.label),
-              items: composer.agent.menu, onMenuSelect: composer.agent.onMenuSelect,
-              onClick: () => composer.agent?.onSelect?.(),
-            })
-          : null,
-        composer.model
-          ? composerMenuButton({
-              marker: 'data-composer-model', menuMarker: 'data-composer-menu-model',
-              label: str(composer.model.label),
-              items: composer.model.menu, onMenuSelect: composer.model.onMenuSelect,
-              onClick: () => composer.model?.onSelect?.(),
-            })
-          : null,
-        h('span', { class: 'an-wb__spacer' }),
+        // 原版底行次序：＋最左 → 自动审批 → Agent → 弹性空隙 → 模型 → 麦克风 → 发送
         // ＋更多：有 menu 走浮层选「命令 / 插件 / 技能 / 上下文」，只有 onMore 时是普通按钮
         composer.menu?.length
           ? composerMenuButton({
@@ -1087,21 +1147,50 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
             })
           : (composer.onMore
               ? h('button', {
-                  type: 'button', class: 'an-wb-iconbtn', title: '更多', 'aria-label': '更多',
+                  type: 'button', class: 'an-wb-chat__tool', title: '更多', 'aria-label': '更多',
                   'data-composer-more': '', onClick: () => call(composer.onMore),
                 }, codicon('plus') || wbIcon('plus'))
               : null),
-        composer.onAttach
-          ? h('button', { type: 'button', class: 'an-wb-iconbtn', title: '附加文件', 'aria-label': '附加文件', onClick: () => composer.onAttach?.() }, codicon('attach') || wbIcon('file'))
+        composer.autoApprove
+          ? composerMenuButton({
+              marker: 'data-composer-approve', menuMarker: 'data-composer-menu-autoApprove',
+              icon: 'shield', label: str(composer.autoApprove.label) || '自动审批',
+              active: !!composer.autoApprove.active,
+              items: composer.autoApprove.menu, onMenuSelect: composer.autoApprove.onMenuSelect,
+              onClick: () => composer.autoApprove?.onToggle?.(),
+            })
           : null,
+        composer.agent
+          ? composerMenuButton({
+              marker: 'data-composer-agent', menuMarker: 'data-composer-menu-agent',
+              icon: 'robot', label: str(composer.agent.label),
+              items: composer.agent.menu, onMenuSelect: composer.agent.onMenuSelect,
+              onClick: () => composer.agent?.onSelect?.(),
+            })
+          : null,
+        h('span', { class: 'an-wb__spacer' }),
+        composer.model
+          ? composerMenuButton({
+              marker: 'data-composer-model', menuMarker: 'data-composer-menu-model',
+              iconAfter: 'chevronDown', label: str(composer.model.label),
+              items: composer.model.menu, onMenuSelect: composer.model.onMenuSelect,
+              onClick: () => composer.model?.onSelect?.(),
+            })
+          : null,
+        // 原版无独立回形针按钮：包已不再传 onAttach，兼容保留但不占据底行顺序
         composer.microphone
-          ? h('button', { type: 'button', class: 'an-wb-iconbtn', title: str(composer.microphone.title) || '语音输入', 'aria-label': '语音输入', onClick: () => call(composer.microphone?.onClick) }, codicon(composer.microphone.icon) || wbIcon('file'))
+          ? h('button', { type: 'button', class: 'an-wb-chat__tool', 'data-composer-mic': '', title: str(composer.microphone.title) || '语音输入', 'aria-label': '语音输入', onClick: () => call(composer.microphone?.onClick) }, codicon(composer.microphone.icon || 'mic') || wbIcon('file'))
           : null,
         h('button', {
-          type: 'button', class: 'an-wb-chat__send', disabled: !!send.disabled || !!composer.disabled,
-          title: str(send.label) || '发送', 'aria-label': str(send.label) || '发送',
+          type: 'button',
+          class: ['an-wb-chat__send', str(composer.value) ? 'is-filled' : '', send.running ? 'is-stop' : ''],
+          disabled: !!send.disabled,
+          title: send.running ? (str(send.label) || '停止') : (str(send.label) || '发送'),
+          'aria-label': send.running ? (str(send.label) || '停止') : (str(send.label) || '发送'),
           onClick: () => call(send.onSend),
-        }, codicon('arrowUp') || wbIcon('chevron-right')),
+        }, send.running
+          ? (codicon('stop') || h('span', { class: 'an-wb-chat__send-stop' }))
+          : (codicon('arrowUp') || wbIcon('chevron-right'))),
       ]),
     ]),
   ])

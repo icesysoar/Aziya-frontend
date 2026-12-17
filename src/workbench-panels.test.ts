@@ -878,3 +878,250 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
     }
   })
 })
+
+/* ── 原版 Trae CN agentChat 对齐（2026-12-17）────────────────────────────── */
+describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
+  const css = () => fs.readFileSync(path.join(process.cwd(), 'src/workbench-panels.css'), 'utf8').replace(/\s+/g, ' ')
+
+  it('A1 图形工具条 labeled summary 横向排列，不再竖排裁剪', () => {
+    expect(css()).toMatch(/\.an-wb-graph__pop\s*>\s*summary\.an-wb-iconbtn--labeled\s*\{[^}]*display:\s*inline-flex[^}]*\}/)
+    expect(css()).toMatch(/\.an-wb-graph__pop\s*>\s*summary\.an-wb-iconbtn--labeled\s*\{[^}]*align-items:\s*center[^}]*\}/)
+    expect(css()).toMatch(/\.an-wb-graph__pop\s*>\s*summary\.an-wb-iconbtn--labeled\s*\{[^}]*gap:\s*3px[^}]*\}/)
+  })
+
+  it('A2 composer 档位按钮覆盖 inline-grid+24px，横向自适应不被裁', () => {
+    const rule = css().match(/\.an-wb__more-summary\.an-wb-chat__tool-summary\s*\{[^}]*\}/)?.[0] || ''
+    expect(rule, '缺组合选择器规则').toBeTruthy()
+    expect(rule).toMatch(/display:\s*inline-flex/)
+    expect(rule).toMatch(/align-items:\s*center/)
+    expect(rule).toMatch(/width:\s*auto/)
+    expect(rule).toMatch(/height:\s*24px/)
+    expect(rule).toMatch(/gap:\s*4px/)
+    expect(rule).toMatch(/padding:\s*3px 6px/)
+    expect(rule).toMatch(/white-space:\s*nowrap/)
+  })
+
+  it('B1 十四个原版字形：码点表与 CSS data-glyph 一一对应', () => {
+    const glyphs: Record<string, string> = {
+      commentAdd: '\\ea6b', commentDiscussion: '\\eac7', search: '\\ea6d', desktopDownload: '\\ea78',
+      share: '\\ec25', close: '\\ea76', shield: '\\eb53', robot: '\\ec20', mic: '\\ec12', quote: '\\eb33',
+      fileMedia: '\\eaea', remove: '\\eb3b', thumbsup: '\\eb6c', thumbsdown: '\\eb6b',
+    }
+    const raw = css()
+    for (const [name, point] of Object.entries(glyphs)) {
+      expect(CODICON_GLYPHS[name], `缺码点：${name}`).toBe(point)
+      expect(raw.replace(/\s+/g, ' '), `CSS 缺字形规则：${name}`).toContain(
+        `[data-glyph='${point.replace('\\', '\\\\')}']::before { content: '${point}'; }`,
+      )
+    }
+  })
+
+  it('B2 头部：title 空不回退「新任务」，badge 仅显式传，默认无 headerMenu「…」', () => {
+    const vnode = shellWorkbenchPanels.agentChat({ composer: {} } as any) as unknown as VNode
+    expect(allText(vnode)).not.toContain('新任务')
+    expect(allText(vnode)).not.toContain('更多操作')
+    expect(findAll(vnode, (v) => (v.props as any)?.['data-header-more'] === '').length).toBe(0)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__badge')).length).toBe(0)
+    // 显式传入时显现
+    const full = shellWorkbenchPanels.agentChat({ title: '任务 A', badge: '运行中', composer: {} } as any) as unknown as VNode
+    expect(allText(full)).toContain('任务 A')
+    expect(allText(full)).toContain('运行中')
+  })
+
+  it('B2 头部：headerActions 七枚原版字形逐枚渲染并回传 id', () => {
+    const calls: string[] = []
+    const acts = [
+      { id: 'commentAdd', icon: 'commentAdd' }, { id: 'history', icon: 'history' },
+      { id: 'commentDiscussion', icon: 'commentDiscussion' }, { id: 'search', icon: 'search' },
+      { id: 'desktopDownload', icon: 'desktopDownload' }, { id: 'share', icon: 'share' }, { id: 'close', icon: 'close' },
+    ]
+    const vnode = shellWorkbenchPanels.agentChat({ headerActions: acts as any, onHeaderAction: (id: string) => calls.push(id), composer: {} } as any) as unknown as VNode
+    for (const a of acts) {
+      const btn = findAll(vnode, (v) => (v.props as any)?.['data-action'] === a.id)[0]
+      expect(btn, `缺头部动作：${a.id}`).toBeTruthy()
+      const glyph = findAll(btn as VNode, (v) => (v.props as any)?.['data-glyph'] === CODICON_GLYPHS[a.icon])[0]
+      expect(glyph, `${a.id} 未用原版字形 codicon`).toBeTruthy()
+      ;(btn.props as any).onClick()
+    }
+    expect(calls).toEqual(acts.map((a) => a.id))
+  })
+
+  it('B2 头部 CSS：16px 图标、gap 14px、hover 圆角浅灰底', () => {
+    const text = css()
+    const headRule = text.match(/\.an-wb-chat__head[^{]*\{[^}]*\}/g)?.join(' ') || ''
+    expect(headRule, '缺 chat 头部布局规则').toMatch(/gap:\s*14px/)
+    expect(text).toMatch(/\.an-wb-chat__head\s+\.an-wb-iconbtn[^{]*\{[^}]*width:\s*16px[^}]*\}/)
+    expect(text).toMatch(/\.an-wb-chat__head\s+\.an-wb-iconbtn:hover[^{]*\{[^}]*border-radius:[^}]*\}/)
+  })
+
+  it('B3 composer 底行顺序与图标：+ → approve(shield) → agent(robot) → spacer → model(chevronDown) → mic → send(arrowUp)', () => {
+    const vnode = shellWorkbenchPanels.agentChat({ composer: {
+      value: 'hi',
+      menu: [{ id: 'cmd', label: '命令' }],
+      autoApprove: { label: '自动', menu: [{ id: 'a', label: 'A' }] },
+      agent: { label: 'Agent', menu: [{ id: 'r', label: 'R' }] },
+      model: { label: 'sonnet', menu: [{ id: 's', label: 'S' }] },
+      microphone: { icon: 'mic' },
+      send: {},
+    } } as any) as unknown as VNode
+    const tools = findAll(vnode, (v) => classOf(v).split(/\s+/).includes('an-wb-chat__tools'))[0]
+    const kids = (tools.children as any[]).filter(Boolean)
+    const mark = (v: any): string => {
+      for (const k of ['data-composer-more', 'data-composer-approve', 'data-composer-agent', 'data-composer-model']) {
+        if (v.props?.[k] === '') return k
+      }
+      if (v.props?.['data-composer-mic'] === '') return 'mic'
+      if (classOf(v).includes('an-wb__spacer')) return 'spacer'
+      if (classOf(v).includes('an-wb-chat__send')) return 'send'
+      return ''
+    }
+    expect(kids.map(mark).filter(Boolean)).toEqual([
+      'data-composer-more', 'data-composer-approve', 'data-composer-agent', 'spacer', 'data-composer-model', 'mic', 'send',
+    ])
+    const glyphOf = (marker: string) => {
+      const host = findAll(vnode, (v) => (v.props as any)?.[marker] === '')[0]
+      return findAll(host as VNode, (v) => typeof (v.props as any)?.['data-glyph'] === 'string').map((v) => (v.props as any)['data-glyph'])
+    }
+    expect(glyphOf('data-composer-approve')).toContain(CODICON_GLYPHS.shield)
+    expect(glyphOf('data-composer-agent')).toContain(CODICON_GLYPHS.robot)
+    expect(glyphOf('data-composer-more')).toContain(CODICON_GLYPHS.plus)
+    expect(glyphOf('data-composer-model')).toContain(CODICON_GLYPHS.chevronDown)
+    expect(glyphOf('data-composer-model')).not.toContain(CODICON_GLYPHS.sparkle)
+    expect(glyphOf('data-composer-mic')).toContain(CODICON_GLYPHS.mic)
+  })
+
+  it('B3 send：disabled 只受 send.disabled，composer.disabled 不屏蔽；运行中出 stop 方块', () => {
+    const base = { value: 'x', disabled: true, menu: [{ id: 'c', label: '命令' }] }
+    const normal = shellWorkbenchPanels.agentChat({ composer: { ...base, send: { disabled: false } } } as any) as unknown as VNode
+    const send1 = findAll(normal, (v) => classOf(v).includes('an-wb-chat__send'))[0]
+    expect(send1.props?.disabled, 'composer.disabled 不应屏蔽 send').toBe(false)
+    expect(findAll(send1 as VNode, (v) => (v.props as any)?.['data-glyph'] === CODICON_GLYPHS.arrowUp).length).toBe(1)
+
+    const stopped = shellWorkbenchPanels.agentChat({ composer: { ...base, send: { running: true } } } as any) as unknown as VNode
+    const send2 = findAll(stopped, (v) => classOf(v).includes('an-wb-chat__send'))[0]
+    expect(findAll(send2 as VNode, (v) => (v.props as any)?.['data-glyph'] === CODICON_GLYPHS.stop).length).toBe(1)
+    expect(send2.props?.disabled).toBe(false)
+  })
+
+  it('B3 enhance 可选槽位：右上角 sparkle 按钮回传 onClick；不传则不渲染', () => {
+    const none = shellWorkbenchPanels.agentChat({ composer: {} } as any) as unknown as VNode
+    expect(findAll(none, (v) => (v.props as any)?.['data-composer-enhance'] === '').length).toBe(0)
+    let hit = false
+    const vnode = shellWorkbenchPanels.agentChat({ composer: { enhance: { title: '优化输入', onClick: () => { hit = true } } } } as any) as unknown as VNode
+    const btn = findAll(vnode, (v) => (v.props as any)?.['data-composer-enhance'] === '')[0]
+    expect(btn, '缺 enhance 按钮').toBeTruthy()
+    expect(findAll(btn as VNode, (v) => (v.props as any)?.['data-glyph'] === CODICON_GLYPHS.sparkle).length).toBe(1)
+    ;(btn.props as any).onClick()
+    expect(hit).toBe(true)
+  })
+
+  it('B3 composer CSS：浅灰 12px 大圆角、textarea64/13、send28/6、菜单向上240px', () => {
+    const text = css()
+    const composer = text.match(/\.an-wb-chat__composer\s*\{[^}]*\}/)?.[0] || ''
+    expect(composer).toMatch(/border-radius:\s*12px/)
+    expect(composer).toMatch(/margin:\s*0 12px 10px/)
+    expect(composer).toMatch(/padding:\s*4px 6px 6px/)
+    const input = text.match(/\.an-wb-chat__input\s*\{[^}]*\}/)?.[0] || ''
+    expect(input).toMatch(/min-height:\s*64px/)
+    expect(input).toMatch(/13px/)
+    const send = text.match(/\.an-wb-chat__send[^{]*\{[^}]*\}/)?.[0] || ''
+    expect(send).toMatch(/width:\s*28px/)
+    expect(send).toMatch(/height:\s*28px/)
+    expect(send).toMatch(/border-radius:\s*6px/)
+    expect(text).toMatch(/\.an-wb-chat__tool--menu\s+\.an-wb__more-menu\s*\{[^}]*bottom:\s*calc\(100%\s*\+\s*4px\)[^}]*top:\s*auto[^}]*\}/)
+    expect(text).toMatch(/\.an-wb-chat__tool--menu\s+\.an-wb__more-menu[^{]*\{[^}]*width:\s*240px/)
+  })
+
+  it('B4 assistant 头隐藏，运行中在消息末尾出三点；用户 actions 默认 hover 显示', () => {
+    const done = shellWorkbenchPanels.agentChat({ messages: [
+      { id: 'a1', role: 'assistant', model: 'sonnet', content: 'ok' },
+    ], composer: {} } as any) as unknown as VNode
+    expect(findAll(done, (v) => classOf(v).includes('an-wb-msg__agent')).length, '原版无 TRAE+模型头').toBe(0)
+    expect(allText(done)).not.toContain('sonnet')
+
+    const running = shellWorkbenchPanels.agentChat({ messages: [
+      { id: 'a2', role: 'assistant', status: 'running', content: 'thinking' },
+    ], composer: {} } as any) as unknown as VNode
+    expect(findAll(running, (v) => classOf(v).includes('an-wb-msg__typing')).length).toBe(1)
+
+    const user = shellWorkbenchPanels.agentChat({ messages: [
+      { id: 'u1', role: 'user', content: 'hi', actions: [{ id: 'copy', icon: 'copy' }] },
+    ], composer: {} } as any) as unknown as VNode
+    expect(findAll(user, (v) => classOf(v).includes('an-wb-msg__footer')).length).toBeGreaterThan(0)
+    expect(css()).toMatch(/\.an-wb-msg--user\s+\.an-wb-msg__footer\s*\{[^}]*opacity:\s*0[^}]*\}/)
+    expect(css()).toMatch(/\.an-wb-msg--user:hover\s+\.an-wb-msg__footer[^{]*\{[^}]*opacity:\s*1[^}]*\}/)
+  })
+
+  it('B4 changes 卡片：+N/-N、展开文件行、头/↗/文件路径三种回调', () => {
+    const calls: string[] = []
+    const vnode = shellWorkbenchPanels.agentChat({ messages: [
+      { id: 'm1', role: 'assistant', changes: {
+        count: 3, additions: 12, deletions: 4, expanded: true,
+        files: [{ id: 'f1', path: 'src/a.ts' }, { id: 'f2', path: 'src/b.ts' }],
+      } },
+    ], onMessageAction: (id: string, action: string) => calls.push(`${id}:${action}`), composer: {} } as any) as unknown as VNode
+    expect(allText(vnode)).toContain('3 个文件已更改')
+    expect(allText(vnode)).toContain('+12')
+    expect(allText(vnode)).toContain('-4')
+    const card = findAll(vnode, (v) => classOf(v).includes('an-wb-msg__changes'))[0]
+    expect(card).toBeTruthy()
+    const head = findAll(card as VNode, (v) => classOf(v).includes('an-wb-msg__changes-head'))[0]
+    ;(head.props as any).onClick()
+    const open = findAll(card as VNode, (v) => (v.props as any)?.['data-change-action'] === 'open-changes')[0]
+    expect(open).toBeTruthy(); (open.props as any).onClick()
+    const file = findAll(card as VNode, (v) => (v.props as any)?.['data-change-path'] === 'src/a.ts')[0]
+    expect(file).toBeTruthy(); (file.props as any).onClick()
+    expect(calls).toEqual(['m1:toggle-changes', 'm1:open-changes', 'm1:open-change:src/a.ts'])
+    expect(findAll(card as VNode, (v) => (v.props as any)?.['data-change-path']).length).toBe(2)
+    // 无 additions 时不显 +N
+    const noNum = shellWorkbenchPanels.agentChat({ messages: [
+      { id: 'm2', role: 'assistant', changes: { count: 1, files: [] } },
+    ], composer: {} } as any) as unknown as VNode
+    expect(allText(noNum)).not.toContain('+undefined')
+  })
+
+  it('B4 meta 圆环进度与 reviewBar 全部撤销/保留回调', () => {
+    const vnode = shellWorkbenchPanels.agentChat({
+      messages: [{ id: 'm1', role: 'assistant', content: 'x', meta: { label: '代码变更', percent: 66 } }],
+      reviewBar: { label: '2 个文件待审查', busy: false, onDiscard: () => {}, onKeep: () => {} },
+      composer: {},
+    } as any) as unknown as VNode
+    expect(allText(vnode)).toContain('代码变更')
+    expect(allText(vnode)).toContain('66%')
+    const ring = findAll(vnode, (v) => classOf(v).includes('an-wb-msg__meta-ring'))[0]
+    expect(ring, 'meta 圆环进度').toBeTruthy()
+    const arc = findAll(ring as VNode, (v) => typeof (v.props as any)?.['stroke-dasharray'] === 'string')[0]
+    expect(arc, '圆环按 percent 画出弧长').toBeTruthy()
+    expect((arc.props as any)['stroke-dasharray']).not.toBe('0.00 28.27')
+    const bar = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__reviewbar'))[0]
+    expect(bar).toBeTruthy()
+    expect(allText(bar as VNode)).toContain('2 个文件待审查')
+    expect(allText(bar as VNode)).toContain('全部撤销')
+    expect(allText(bar as VNode)).toContain('全部保留')
+  })
+
+  it('B4 reviewBar busy 禁用；工具汇总默认收起、thinking/progress 无左边框、followups 胶囊', () => {
+    const busy = shellWorkbenchPanels.agentChat({
+      reviewBar: { label: '3 个文件待审查', busy: true }, composer: {},
+    } as any) as unknown as VNode
+    const discards = findAll(busy, (v) => classOf(v).includes('an-wb-chat__review-discard'))
+    const keeps = findAll(busy, (v) => classOf(v).includes('an-wb-chat__review-keep'))
+    expect(discards[0].props?.disabled).toBe(true)
+    expect(keeps[0].props?.disabled).toBe(true)
+
+    const collapsed = shellWorkbenchPanels.agentChat({ messages: [
+      { id: 'm1', role: 'assistant', tools: [
+        { id: 't1', name: 'bash', status: 'success' }, { id: 't2', name: 'read', status: 'success' },
+      ], toolsOpen: false, thinking: 'hmm', progress: { label: '执行中' } },
+    ], composer: {} } as any) as unknown as VNode
+    expect(findAll(collapsed, (v) => (v.props as any)?.['data-tool'] === 't1').length, '工具汇总默认收起').toBe(0)
+    expect(findAll(collapsed, (v) => classOf(v).includes('an-wb-msg__thinking')).length).toBe(1)
+    expect(findAll(collapsed, (v) => classOf(v).includes('an-wb-msg__progress')).length).toBe(1)
+
+    const text = css()
+    expect(text).toMatch(/\.an-wb-msg__tools\s*\{[^}]*border:\s*0/)
+    expect(text).toMatch(/\.an-wb-msg__thinking[^{]*\{[^}]*border-left:\s*0/)
+    expect(text).toMatch(/\.an-wb-chat__followup\s*\{[^}]*border-radius:\s*8px[^}]*\}/)
+    expect(text).not.toMatch(/\.an-wb-chat__followup\s*\{[^}]*color:\s*var\(--an-wb-accent\)/)
+  })
+})

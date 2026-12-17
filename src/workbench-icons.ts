@@ -126,6 +126,10 @@ export const CODICON_GLYPHS: Readonly<Record<string, string>> = {
   // contract-10：资源管理器/终端工具条，逐字取自原版 codicon CSS
   newFile: '\\ea7f', newFolder: '\\ea80', edit: '\\ea73', trash: '\\ea81',
   collapseAll: '\\eac5', play: '\\eb2c', folder: '\\ea83',
+  // 原版 agentChat：头部七枚动作 + composer/消息区字形（码点实读 codicon.ttf cmap 全含）
+  commentAdd: '\\ea6b', commentDiscussion: '\\eac7', search: '\\ea6d', desktopDownload: '\\ea78',
+  share: '\\ec25', close: '\\ea76', shield: '\\eb53', robot: '\\ec20', mic: '\\ec12', quote: '\\eb33',
+  fileMedia: '\\eaea', remove: '\\eb3b', thumbsup: '\\eb6c', thumbsdown: '\\eb6b',
 }
 
 const CODICON_CLASS: Readonly<Record<string, string>> = {
@@ -140,6 +144,10 @@ const CODICON_CLASS: Readonly<Record<string, string>> = {
   file: 'codicon-file', fileCode: 'codicon-file-code', fileText: 'codicon-file-text',
   newFile: 'codicon-new-file', newFolder: 'codicon-new-folder', edit: 'codicon-edit', trash: 'codicon-trash',
   collapseAll: 'codicon-collapse-all', play: 'codicon-play', folder: 'codicon-folder',
+  commentAdd: 'codicon-comment-add', commentDiscussion: 'codicon-comment-discussion', search: 'codicon-search',
+  desktopDownload: 'codicon-desktop-download', share: 'codicon-share', close: 'codicon-close', shield: 'codicon-shield',
+  robot: 'codicon-robot', mic: 'codicon-mic', quote: 'codicon-quote', fileMedia: 'codicon-file-media',
+  remove: 'codicon-remove', thumbsup: 'codicon-thumbsup', thumbsdown: 'codicon-thumbsdown',
 }
 
 /** 原版 codicon 字形 VNode：`<i class="codicon codicon-XXX">` + 码点，供动作按钮使用。 */
