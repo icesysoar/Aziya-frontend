@@ -89,4 +89,43 @@ export function wbIcon(name: unknown, cls?: string): VNode {
   }, paths)
 }
 
+/**
+ * 原版 codicon 字形表：码点逐字抄自 Trae CN workbench.desktop.main.css（见 .scratch/verify-aziya/115000-codicon-font/ICON-EVIDENCE.md）。
+ * 只登记面板按钮真正用到的字形；包传语义名，壳出原版字体字形，不再自画近似 SVG。
+ */
+export const CODICON_GLYPHS: Readonly<Record<string, string>> = {
+  branch: '\\ec6f',       // git-branch
+  target: '\\ebf8',       // target
+  diff: '\\ec23',         // diff-multiple
+  refresh: '\\eb37',      // refresh
+  ellipsis: '\\ea7c',     // ellipsis
+  filter: '\\eaf1',       // filter
+  cloud: '\\eac2',        // cloud-download
+  sync: '\\ea77',         // sync
+  list: '\\eb84',         // list-flat
+  tree: '\\eb86',         // list-tree
+  repo: '\\ea62',         // repo
+  check: '\\ea6e',        // check
+  plus: '\\ea60',         // add
+}
+
+const CODICON_CLASS: Readonly<Record<string, string>> = {
+  branch: 'codicon-git-branch', target: 'codicon-target', diff: 'codicon-diff-multiple',
+  refresh: 'codicon-refresh', ellipsis: 'codicon-ellipsis', filter: 'codicon-filter',
+  cloud: 'codicon-cloud-download', sync: 'codicon-sync', list: 'codicon-list-flat',
+  tree: 'codicon-list-tree', repo: 'codicon-repo', check: 'codicon-check', plus: 'codicon-add',
+}
+
+/** 原版 codicon 字形 VNode：`<i class="codicon codicon-XXX">` + 码点，供动作按钮使用。 */
+export function codicon(name: unknown, cls?: string): VNode | null {
+  const key = typeof name === 'string' ? name : ''
+  const clsName = CODICON_CLASS[key]
+  if (!clsName) return null
+  return h('i', {
+    class: ['codicon', clsName, 'an-wb-codicon', cls || ''],
+    'data-glyph': CODICON_GLYPHS[key],
+    'aria-hidden': 'true',
+  })
+}
+
 export const WORKBENCH_ICON_NAMES = Object.keys(PATHS)

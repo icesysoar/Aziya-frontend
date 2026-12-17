@@ -11,7 +11,7 @@
  *     明暗/高对比自动跟随；原版 IDE 细节（深灰提交键、圆标、蓝图形线、键帽）在壳内一次对齐。
  */
 import { h, type VNodeChild } from 'vue'
-import { wbIcon } from './workbench-icons.ts'
+import { wbIcon, codicon } from './workbench-icons.ts'
 import { highlightCodeHtml, renderMarkdownHtml } from './workbench-code.ts'
 import {
   normalizeSourceStatus,
@@ -70,7 +70,8 @@ function actionButton(a: WorkbenchAction, onAction: (id: string) => void): VNode
   if (a.active) cls.push('is-active')
   const label = str(a.label)
   if (label) cls.push('an-wb-iconbtn--labeled')
-  const ico = wbIcon(a.icon || (label ? '' : 'ellipsis'))
+  // 原版按钮图标来自 codicon 字体；有原版字形就用它，没登记才回落壳内 SVG
+  const ico = codicon(a.icon) || wbIcon(a.icon || (label ? '' : 'ellipsis'))
   return h('button', {
     type: 'button',
     class: cls,

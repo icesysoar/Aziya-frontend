@@ -24,6 +24,44 @@
 .an-wb ::-webkit-scrollbar-track { background: transparent; }
 .an-wb-ico { display: block; flex: none; }
 
+/* ── 原版 codicon 字体：字形逐字抄自 Trae CN workbench.desktop.main.css ──
+ * 字体文件 codicon.ttf 从原版安装包提取，Vite 按 CSS 资源打包（dist/assets/ 相对路径，file:// 可用）。
+ * 只定义字形 content，颜色仍走 currentColor → --an-wb-* token，不改主题色。 */
+@font-face {
+  font-family: an-wb-codicon;
+  font-display: block;
+  src: url('./codicon.ttf') format('truetype');
+}
+.an-wb-codicon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  font-style: normal;
+  font-weight: normal;
+  line-height: 1;
+  text-transform: none;
+  -webkit-font-smoothing: antialiased;
+}
+.an-wb-codicon::before {
+  font: 16px/1 an-wb-codicon;
+  color: inherit;
+}
+.an-wb-codicon[data-glyph='\\ec6f']::before { content: '\ec6f'; }
+.an-wb-codicon[data-glyph='\\ebf8']::before { content: '\ebf8'; }
+.an-wb-codicon[data-glyph='\\ec23']::before { content: '\ec23'; }
+.an-wb-codicon[data-glyph='\\eb37']::before { content: '\eb37'; }
+.an-wb-codicon[data-glyph='\\ea7c']::before { content: '\ea7c'; }
+.an-wb-codicon[data-glyph='\\eaf1']::before { content: '\eaf1'; }
+.an-wb-codicon[data-glyph='\\eac2']::before { content: '\eac2'; }
+.an-wb-codicon[data-glyph='\\ea77']::before { content: '\ea77'; }
+.an-wb-codicon[data-glyph='\\eb84']::before { content: '\eb84'; }
+.an-wb-codicon[data-glyph='\\eb86']::before { content: '\eb86'; }
+.an-wb-codicon[data-glyph='\\ea62']::before { content: '\ea62'; }
+.an-wb-codicon[data-glyph='\\ea6e']::before { content: '\ea6e'; }
+.an-wb-codicon[data-glyph='\\ea60']::before { content: '\ea60'; }
+
 /* ── 通用头 / 图标按钮 ─────────────────────────────────────────── */
 .an-wb__head {
   flex: none;
