@@ -4,6 +4,10 @@ import { registerUsageRenderer } from './core-capability-renderers.ts'
 import type { ContainerSubgraph } from './node-subgraph-container.ts'
 // 临时控件（第三方版本）：官方控件目录不够用时，包自行登记临时样式，仅供暂时使用；攒够后官方审核升级进 UI_TYPES（机制与升级通道见 node-widget-temp.ts / 契约 §8.4）
 import { registerTempWidget, unregisterTempWidgetsByPkg } from './node-widget-temp.ts'
+// 作者底座：菜单槽位贡献 + 能力声明的运行时登记（第 3 步）。判据共读 sys-check-contributions（与契约闸同一份）。
+import { registerMenuContribution, unregisterMenuContributionsByPkg, type MenuContributionInput } from './node-mode-slots.ts'
+import { registerCapabilityRequests, unregisterCapabilitiesByPkg, type CapabilityRequest } from './node-capability-requests.ts'
+import { checkDeclaredContributions, contributionErrors, type DeclaredContributions } from './sys-check-contributions.ts'
 // 统一日志写入口：ctx.logCenter.append 落到 addExecutionLog（页面字段由执行状态层权威补戳）
 import { addExecutionLog } from './core-execution-status.ts'
 // 跨板总线（2026-12-06 壳补 #2）：替代各包自带的 window.__KB_SHARED__，按工作流页分桶、壳负责销毁
@@ -57,6 +61,9 @@ export interface ShellPackageContext {
   panels: ShellWorkbenchPanelsApi
   /* 临时控件登记（第三方版本，2026-11-29 用户令）：官方控件目录（11 型）不够用时；包自带控件临时注册 —— word 必须带本包前缀 `<manifest.id>.<名字>`（防撞名）；包卸载自动注销。widget 声明里 `type: '<word>'` 即用。仅供暂时使用：攒够后由壳方审核，值得的并入官方 UI_TYPES（下一版叠加）；组件契约：props 收 modelValue，emit update:modelValue（与官方控件同一条值链） */
   registerWidget: (word: string, component: Component, meta?: { title?: string }) => () => void
+  /* 作者底座声明口（09 票第 3 步）：包在固定的菜单槽位贡献条目、声明所需能力；装载期用契约闸同一份判据核对，越界/缺口整包拒绝；卸载随包注销。 */
+  registerSlot: (input: MenuContributionInput) => () => void
+  declareCapability: (req: CapabilityRequest) => () => void
   /* 统一日志写入口（2026-12-04 SHELL_FIX 建议三 3.2.3）：包经 register(ctx) 拿到的受控通道，摆脱对 window.electron 的直依赖；壳在工作流字段上做权威补戳 —— 条目没带 page 就按当前页注入 */
   logCenter: { append: (entry: { ts?: number | string; nodeId?: string | null; type?: string | null; level?: string; page?: string | null; message: string; count?: number }) => unknown }
   /* 板→本包 server.mjs 的进程内调用口（2026-12-06 壳补 #1，最重要）：server.mjs 导出 invoke(route, body, context)，壳经后端路由转交，不经 TCP；manifest 必须声明 server.mjs。取代七个 127.0.0.1:821x 环回监听 */
@@ -271,6 +278,9 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
 
   const localDisposers: Array<() => void> = []
   const localTypes = new Set<string>()
+  // 声明层：register 期只收集，register 跑完统一判（与契约闸共读同一份判据）；登记推迟到判过之后，坏包不污染全局表
+  const declaredSlots: MenuContributionInput[] = []
+  const declaredCaps: CapabilityRequest[] = []
   const context: ShellPackageContext = {
     h,
     defineComponent,
@@ -304,6 +314,14 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       const dispose = registerTempWidget(word, manifest!.id, component, meta)
       localDisposers.push(dispose)
       return dispose
+    },
+    registerSlot(input) {
+      declaredSlots.push(input)
+      return () => { const i = declaredSlots.indexOf(input); if (i >= 0) declaredSlots.splice(i, 1) }
+    },
+    declareCapability(req) {
+      declaredCaps.push(req)
+      return () => { const i = declaredCaps.indexOf(req); if (i >= 0) declaredCaps.splice(i, 1) }
     },
     logCenter: {
       append(entry) { return addExecutionLog(entry) },
@@ -363,6 +381,20 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
     await module.register!(context)
     if (!localTypes.size) throw new Error('register(ctx) 没有注册任何节点')
     for (const type of manifest!.types) if (!localTypes.has(type)) throw new Error(`manifest.types 声明了未注册节点：${type}`)
+
+    // 声明层判据（与契约闸共读）：格式越界或缺口 → 整包拒绝，走下方 catch 回滚节点/临时件
+    const decl: DeclaredContributions = { slots: declaredSlots, capabilities: declaredCaps }
+    const bad = contributionErrors(checkDeclaredContributions(slug, decl))
+    if (bad.length) throw new Error(`声明不合规：${bad.join('；')}`)
+
+    // 判过才登记到全局表；注销函数挂 localDisposers，删包即净
+    for (const input of declaredSlots) localDisposers.push(registerMenuContribution(slug, input))
+    localDisposers.push(() => unregisterMenuContributionsByPkg(slug))
+    if (declaredCaps.length) {
+      localDisposers.push(registerCapabilityRequests(slug, declaredCaps))
+      localDisposers.push(() => unregisterCapabilitiesByPkg(slug))
+    }
+
     disposers.set(slug, { cleanup: localDisposers, types: [...localTypes] })
     return localTypes.size
   } catch (error) {
