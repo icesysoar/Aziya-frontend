@@ -734,7 +734,7 @@ export function foldShownByGroupPorts(shownIn: any[], gpDecl: any): any[] {
   return folded.length ? folded : shownIn
 }
 
-function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor, allInputs, allOutputs, opts) {
+export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor, allInputs, allOutputs, opts) {
   // 同 renderAppFormShell —— shapeOf 缺席就退回改动前的圆点形状
   const { nodeRef = { value: null }, sizeStyle = { value: {} }, locked = false, onExpand = () => {}, displayTitle = nodeName, shapeOf = null, onFlagClick = null } = opts || {};
   // 端口锚点启用判据（一处配置 = 形状表精确登记一行）：
