@@ -1,0 +1,59 @@
+// node-ring-hover.ts — 节点环（扇形菜单）的悬停触发与持久环判据。
+// 口径逐条抄 Houdini 21.0.440 源码（不是估的）：
+//  · $HFS/houdini/python3.11libs/nodegraphdisplay.py:
+//      PendingDecorateAction(editor, 0.1, item) ⇒ 鼠标停在节点上 0.1s 后才 setDecoratedItem(item, True) 弹 node ring；
+//      set_now=True（Ctrl 按住 / network dot）才立刻显示；离开节点 setDecoratedItem(None) 立即撤。
+//  · $HFS/houdini/python3.11libs/nodegraph.py:364-387
+//      指针在 flyout 部件（theFlyoutParts）或 flyout 展开区（theFlyoutExpansions）上保持不关；
+//      :421-425  Ctrl 按住 ⇒ set_now=True（立即）；interactive = !Ctrl。
+//  · $HFS/houdini/help/network.zip → flags.txt:
+//      显示旗（display）开 ⇒ 板外一圈蓝环（GraphDisplayFlag #308DFF）；
+//      渲染旗（render）开 ⇒ 紫色圆盘（GraphRenderFlag #A779FF）；
+//      SOP 里点击显示旗默认把显示+渲染一起点亮（nodegraphflags.py handleFlagClick drmatch 分支）——
+//      本仓 display 位就是这颗「合并显示旗」，所以环/盘同亮，与用户实拍 Houdini 一致。
+// 持久环属于**旗标**，悬停环属于**指针**：二者互不依赖，也不依赖选中。
+
+export const NODE_RING_HOVER_DELAY_MS = 100;
+
+export interface RingHoverState {
+  hoverId: string | null;
+  open: boolean;
+}
+
+export type RingHoverInput =
+  | { kind: 'fan' }
+  | { kind: 'other' }
+  | { kind: 'node'; nodeId: string; ctrl?: boolean };
+
+export interface RingHoverPlan {
+  state: RingHoverState;
+  /** 'start' = 调用方起一个 NODE_RING_HOVER_DELAY_MS 计时器，到点且 hoverId 未变再弹环 */
+  timer: 'none' | 'start';
+}
+
+/** 指针输入的纯状态转移：同入参同出参，组件只负责挂/清计时器。 */
+export function planRingHover(cur: RingHoverState, input: RingHoverInput): RingHoverPlan {
+  if (input.kind === 'fan') {
+    // 在环/扇形上：保持原状（否则从节点移到扇形必经过空隙时会被关掉）
+    return { state: cur, timer: 'none' };
+  }
+  if (input.kind === 'other') {
+    if (cur.hoverId === null && !cur.open) return { state: cur, timer: 'none' };
+    return { state: { hoverId: null, open: false }, timer: 'none' };
+  }
+  if (cur.hoverId === input.nodeId) {
+    // 同一颗节点：不重置计时、不闪断
+    return { state: cur, timer: 'none' };
+  }
+  if (input.ctrl) {
+    // Ctrl 立即显示（set_now=true）
+    return { state: { hoverId: input.nodeId, open: true }, timer: 'none' };
+  }
+  return { state: { hoverId: input.nodeId, open: false }, timer: 'start' };
+}
+
+/** 持久环：显示旗开 → 蓝环（display ring）；渲染旗（本仓与 display 合并）→ 紫盘（render circle）。 */
+export function nodeHaloForNode(data: unknown): { ring: boolean; disc: boolean } {
+  const on = !!(data && (data as { display?: unknown }).display === true);
+  return { ring: on, disc: on };
+}
