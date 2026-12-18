@@ -51,6 +51,7 @@ import { flowGridStyle, minimapClickToFlow, screenToFlow } from './node-canvas-g
 // W7.3 (platform-02-7): 剪贴板序列化 + 快捷键表纯函数抽取；（剪贴板那两个纯函数只由 useDragAndKeys 调用 —— 这里不再引一遍，免得看着像第二份粘贴实现）
 import { matchShortcut } from './node-canvas-keymap.ts';
 import { rotateInputConnections } from './node-input-rotation.ts';
+import { syncWireDotStore } from './node-wire-dots.ts';
 import { portHandleId } from './node-port-types.ts';
 // W7.4 (platform-02-8): 节点拖拽状态机抽取
 import { startNodeDrag, readNodeDragPayload, allowNodeDrop } from './node-canvas-drag.ts';
@@ -646,10 +647,14 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                     id: e.id, source: e.source, target: e.target,
                     sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null,
                     animated: !!e.animated,
+                    // 线上的路由点住这里；不带上它，加了点一保存就回到直线。
+                    ...(e.data !== undefined ? { data: e.data } : {}),
                 })),
             };
         }
         const writeBackGraph = () => {
+            // 路由点的渲染镜像跟着边走：加载/撤销/切图/改点都从这里同步一次。
+            syncWireDotStore(edges.value as any[]);
             try {
                 window.__NODE_GRAPH = {
                     nodes: JSON.parse(JSON.stringify(nodes.value.map(n => ({
@@ -658,6 +663,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                     edges: JSON.parse(JSON.stringify(edges.value.map(e => ({
                         id: e.id, source: e.source, target: e.target,
                         sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null,
+                        ...(e.data !== undefined ? { data: e.data } : {}),
                     })))),
                 };
                 window.__NODE_GRAPH_AT = Date.now();
@@ -801,6 +807,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                     // 空壳裁定: 服务端无数据 (空档/不可达) = 空白画布, 不灌任何预置图；(原 nodes-26「打开即应用态」预置随预置蓝图一并退役)
                 }
 
+                // 首屏图里若已带路由点，先喂给渲染镜像（writeBackGraph 的 watch 可能还没跑）
+                syncWireDotStore(edges.value as any[]);
                 // 调试/测试 API + 临时测试钩子 —— 纯搬移至 canvas-debug-api.ts (onMounted 内注册一次)
                 registerCanvasDebugApi({
                     nodes, edges,
@@ -1005,6 +1013,11 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             document.addEventListener('keydown', onKeyDown, true);
             // 节点独立页外点关闭（capture mousedown，判据见 onPageOutsideDown）
             document.addEventListener('mousedown', onPageOutsideDown, true);
+            // Houdini 画过去手势（capture）：Y/J 的键抬起 + 鼠标轨迹；Alt+点线/点也走这一条。
+            document.addEventListener('keyup', onKeyUp, true);
+            document.addEventListener('mousedown', onWireGestureDown, true);
+            document.addEventListener('mousemove', onWireGestureMove, true);
+            document.addEventListener('mouseup', onWireGestureUp, true);
             // N7: 侧栏"工作流"子菜单通过 window CustomEvent 桥接调用工作流操作
             window.addEventListener('alpha-workflow-action', onWorkflowAction);
             // 恒瓦片（2026-10-30）：瓦片双击的独立页入口走全局事件桥（node-registry 渲染层；拿不到本组件 ref，与 node-content.ts 的 window 桥同一先例）；扇形 270° 走 props；回调 onOpenNodePage，两个入口同一落点 openNodePage
@@ -1022,6 +1035,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             registerShellCanvasAutomationHost(null);
             document.removeEventListener('keydown', onKeyDown, true);
             document.removeEventListener('mousedown', onPageOutsideDown, true);
+            document.removeEventListener('keyup', onKeyUp, true);
+            document.removeEventListener('mousedown', onWireGestureDown, true);
+            document.removeEventListener('mousemove', onWireGestureMove, true);
+            document.removeEventListener('mouseup', onWireGestureUp, true);
             window.removeEventListener('alpha-workflow-action', onWorkflowAction);
             window.removeEventListener('alpha-node-page-open', onNodePageOpenEvent);
             window.removeEventListener('alpha-node-flag-toggle', onNodeFlagToggleEvent);
@@ -1266,6 +1283,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onDrop,
             onDragOver,
             onKeyDown,
+            onKeyUp,
+            onWireGestureDown,
+            onWireGestureMove,
+            onWireGestureUp,
             copySelection,
             cutSelection,
             pasteClipboard,
@@ -1293,6 +1314,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onToggleFlipH,
             onToggleWireValues: () => ui.toggleWireValues(),
             onRotateInputConnections,
+            // Houdini 手势三件：连接闸定义在这一段之后，传函数壳避开 TDZ。
+            getNodeDef,
+            canConnect: (p: any) => alphaIsValidConnectionSilent(p),
+            onConnect,
             autoLayout,
             createGroupFromSelection,
             // 下钻里删掉一条接口线 = 撤销那一格的提升/落点（判据在 subgraph-interface）
