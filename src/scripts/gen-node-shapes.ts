@@ -8,7 +8,7 @@
  *
  * 本脚本做三件事：
  *   ① 读 Houdini `config/NodeShapes/*.json`（36 个）
- *   ② 按**逐点实测反解出的变换**归一到 0..1（y 翻成 0=顶）
+ *   ② 转 Houdini 原生 uniform 坐标（x 原样，y=0.3-y 翻成 0=顶）
  *   ③ 对**没有 edge 字段的 21 个形状**按旗标多边形的邻接关系推导切线
  *
  * 变换（实测反解，见 .tmp/solve-transform.ts 的最小二乘输出）：
@@ -124,35 +124,40 @@ interface GenShape {
 }
 
 /**
- * 归一：x 与 y **都**按该形状**旗标轮廓**的 bbox 归一，y 翻成 0=顶。
+ * 归一 = Houdini 原生 uniform 坐标系（2026-12-18 更正）。
  *
- * ⚠ 关键：bbox 取的是 **flags（旗标轮廓）的并集**，**不含 outline**。
- *   实测反解过程（见 .tmp/verify-transform4.ts）：用 outline+flags 的并集算 bbox
- *   只能命中 33/36；改用「只用 flags 的 bbox」才 36/36 逐点顺序完全一致。
- *   差的那 3 个（circle / shop / vop）恰好是 outline 明显溢出旗标范围的形状 ——
- *   说明当初生成时用的就是旗标自身的范围，outline 允许落在 0..1 之外。
+ * Houdini NodeShapes/*.json 的原始坐标就是统一坐标：x∈0..1 **相对板宽**、
+ * y∈0..0.3 **也相对板宽**（板高锁死为板宽的 0.3 倍）—— x 与 y 同一尺度，
+ * 原点在板底，y 向上。渲染时 viewBox 直接给 "0 0 1 0.3" 即得 3:1 真比例牌。
+ *
+ * ⚠ 旧实现按「每个形状自己的旗标 bbox」把 x、y **各自**归一到 0..1：
+ *   rect 的 y[0,0.3] 被拉成 [0,1]，配合 viewBox 0 0 1 1 + preserveAspectRatio:none
+ *   又压回 3:1 ⇒ 曲线变形；diamond/bone/circle 的 outline 溢出旗标 bbox，
+ *   各自归一后落到 [-0.166,1.165] 之类，超出 viewBox 被裁成锯齿缺角
+ *   （用户 2026-12-18 实拍「跟狗啃一样」的根因）。原生坐标不做这件事。
+ *
+ * 这里只做一件事：把 y 翻成「0=顶」（Houdini y=0 在板底，SVG y=0 在顶），x 原样。
+ * 溢出形状（circle/diamond/shop/vop）的 outline 允许落在 0..0.3 之外 ——
+ * 那是 Houdini 原文本来的形状，渲染层用 overflow:visible 画出，不裁。
  */
-function normalize(pts: Pt[], bb: ReturnType<typeof bboxOf>): Pt[] {
-  const dx = bb.maxx - bb.minx || 1
-  const dy = bb.maxy - bb.miny || 1
+const PLATE_H = 0.3
+function normalize(pts: Pt[], _bb?: ReturnType<typeof bboxOf>): Pt[] {
   return pts.map(([x, y]) => [
-    Number(((x - bb.minx) / dx).toFixed(6)),
-    Number((1 - (y - bb.miny) / dy).toFixed(6)),
+    Number(x.toFixed(6)),
+    Number((PLATE_H - y).toFixed(6)),
   ])
 }
 
 /**
- * 端口锚点归一：x/y 照常归一，**第三位（角度）原样带着**。
- * ⚠ 角度不是坐标，不参与归一 —— 早期版本把锚点当普通二维点处理，角度被丢掉了，
+ * 端口锚点：x 原样、y 翻成 0=顶，**第三位（角度）原样带着**。
+ * ⚠ 角度不是坐标，不参与变换 —— 早期版本把锚点当普通二维点处理，角度被丢掉了，
  *   生成表里的 inputs/outputs 少了第三位 ⇒ 生成的 TS 类型断言对不上
  *   （typecheck 报 66 处 TS2352）。
  */
-function normalizeAnchors(pts: Anchor[], bb: ReturnType<typeof bboxOf>): Anchor[] {
-  const dx = bb.maxx - bb.minx || 1
-  const dy = bb.maxy - bb.miny || 1
+function normalizeAnchors(pts: Anchor[], _bb?: ReturnType<typeof bboxOf>): Anchor[] {
   return pts.map(([x, y, angle]) => [
-    Number(((x - bb.minx) / dx).toFixed(6)),
-    Number((1 - (y - bb.miny) / dy).toFixed(6)),
+    Number(x.toFixed(6)),
+    Number((PLATE_H - y).toFixed(6)),
     angle,
   ])
 }
@@ -215,7 +220,8 @@ function serialize(shapes: GenShape[]): string {
 
   return `// node-shapes.generated.ts — 由 src/scripts/gen-node-shapes.ts 从 Houdini NodeShapes/*.json 生成。
 // 生成文件，勿手改；换 Houdini 版本重跑生成脚本即可刷新。
-// 坐标系：全部按各形状真边界归一到 0..1（y 已翻成 0=顶），viewBox 恒 "0 0 1 1"。
+// 坐标系：Houdini 原生 uniform —— x∈0..1 相对板宽、y∈0..0.3 同尺度（y 翻成 0=顶）。
+// 渲染 viewBox 恒 "0 0 1 0.3"；溢出形状 outline 可落在 0..0.3 之外，靠 overflow:visible 画出不裁。
 
 export type ShapePt = readonly [number, number]
 export interface NodeShapeDef {

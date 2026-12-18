@@ -410,11 +410,14 @@ const nodeShape = computed(() => {
   if (!n) return ''
   return shapeForNodeType(n.type, (n.data as any)?.shape)
 })
-// 每颗形状按钮的 SVG polygon points：直接取 Houdini 真 outline（归一 0..1），缩放进 24×24
+// 每颗形状按钮的 SVG polygon points：直接取 Houdini 真 outline（原生 uniform 坐标
+// x∈0..1 / y∈0..0.3 同尺度），按同一像素比例缩放进 24×24 并垂直居中（牌高 = 24×0.3=7.2）。
+// 旧版把 y 当 0..1 乘满 24 ⇒ 扁牌被拉成正方形，与画布实牌不符。
 const SHAPE_ICON_SIZE = 24
+const SHAPE_ICON_Y0 = (SHAPE_ICON_SIZE - 0.3 * SHAPE_ICON_SIZE) / 2
 const shapeIcons = NODE_SHAPE_NAMES.map((name) => {
   const pts = (NODE_SHAPES[name]?.outline || [])
-    .map(([x, y]) => `${(x * SHAPE_ICON_SIZE).toFixed(2)},${(y * SHAPE_ICON_SIZE).toFixed(2)}`)
+    .map(([x, y]) => `${(x * SHAPE_ICON_SIZE).toFixed(2)},${(SHAPE_ICON_Y0 + y * SHAPE_ICON_SIZE).toFixed(2)}`)
     .join(' ')
   return { name, points: pts }
 })

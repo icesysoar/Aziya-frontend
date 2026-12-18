@@ -97,8 +97,9 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   const bodyPts = plateGeo.name !== 'rect' ? polygonPoints(shapeOutline(plateGeo.name)) : '';
   const plate = h('svg', {
     class: 'alpha-node__plate',
-    viewBox: '0 0 1 1',
-    preserveAspectRatio: 'none',
+    // Houdini 原生 uniform 坐标：x∈0..1 相对板宽，y∈0..0.3 同尺度（0=顶）。
+    // 旧版 viewBox 0 0 1 1 + preserveAspectRatio:none 把 3:1 牌非等比压扁 → 曲线锯齿、尖角越界被裁。
+    viewBox: '0 0 1 0.3',
     'aria-hidden': 'true',
   }, [
     ...(plateGeo.name !== 'rect'
@@ -130,8 +131,8 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   // ── 旗标层：**独立一层**，压在忽略/静音那层灰罩之上 ──────────────────────；2026-11-29 实测：旗标和切板同住一个 SVG 时，`.alpha-node--bypassed::before` 那层灰罩；（z-index 1，挂在根元素上）会把「被忽略那颗的黄旗」一起蒙掉 —— 而 Houdini 里正相反：牌面退到背景里，黄旗是全牌最亮的东西（GraphBypassFlag 实色 + GraphBypassColorBlend 只混牌面）；瓦片自己 `overflow: visible` 且 tile 是 z-index:0 的层叠上下文 ⇒ 在 tile 里抬 z-index 无效；只能把旗标搬到根元素下的第二层（z-index 2）。几何两处同源（同一份 plateGeo），不会错位
   const flagLayer = h('svg', {
     class: 'alpha-node__plate-flags',
-    viewBox: '0 0 1 1',
-    preserveAspectRatio: 'none',
+    // 与切板层同一套原生坐标（x∈0..1、y∈0..0.3），否则旗标块与切板错位
+    viewBox: '0 0 1 0.3',
     'aria-hidden': 'true',
   }, plateGeo.polygons.map((poly, slot) => {
     // Houdini 式旗标槽点击：**四槽全可点**（0 bypass / 1 lock / 2 template / 3 display）；槽 3 = display（输出节点）——2026-11-29 起落成**可保存的 data.display**（同页只留一颗）；点完槽 3 常亮蓝色，用户要的是「按下去看得到结果」；先前那版落成 onRun，跑完什么都不留；用户读作「最右边那个按钮按不下去」；pointer-events 由 CSS 放行（.alpha-node__plate-flag--clickable），事件 stopPropagation；免得触发画布拖动/框选
