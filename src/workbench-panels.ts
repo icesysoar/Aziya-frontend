@@ -20,17 +20,21 @@ import {
   type ComposerMenuItem,
   type ChatMessage,
   type ChatToolCall,
+  type ContextParams,
   type EditorDocument,
   type EditorParams,
   type EditorTab,
+  type EngineParams,
   type ExplorerParams,
   type ExplorerTreeNode,
+  type ReviewParams,
   type SourceControlGraph,
   type SourceControlGraphEntry,
   type SourceControlGroup,
   type SourceControlItem,
   type SourceControlParams,
   type SourceControlReview,
+  type TaskListParams,
   type TerminalParams,
   type WorkbenchAction,
   type WorkbenchNotice,
@@ -1909,6 +1913,266 @@ function renderTerminal(params: TerminalParams): VNodeChild {
   ])
 }
 
+/* ── contract-12 收编面板：taskList / context / review / engine ──────────────
+ * 此前由 trae-workflow 包内 .trae-* 自绘；收编后只吃纯数据+回调，DOM/CSS/图标全归壳。
+ */
+function renderTaskList(params: TaskListParams): VNodeChild {
+  const p = params || ({} as TaskListParams)
+  const state = normalizeWorkbenchState(p.state)
+  const view = p.view === 'blueprint' ? 'blueprint' : 'tasks'
+  const projects = Array.isArray(p.projects) ? p.projects : []
+  const bp = p.blueprint
+  return h('div', { class: ['an-wb', 'an-wb-tasklist', `an-wb--${state}`], 'data-panel': 'workbench.taskList' }, [
+    h('header', { class: 'an-wb__head' }, [
+      h('button', { type: 'button', class: 'an-wb-tasklist__new', onClick: () => call(p.onNew) }, [
+        anWbIcon('commentAdd'), h('span', {}, str(p.newLabel) || '新建任务'),
+      ]),
+      h('div', { class: 'an-wb-tasklist__views' }, [
+        h('button', { type: 'button', class: ['an-wb-tab', view === 'tasks' ? 'is-active' : ''], onClick: () => call(p.onSelectView, 'tasks') }, '任务'),
+        h('button', { type: 'button', class: ['an-wb-tab', view === 'blueprint' ? 'is-active' : ''], onClick: () => call(p.onSelectView, 'blueprint') }, '蓝图'),
+      ]),
+    ]),
+    view === 'blueprint'
+      ? h('div', { class: 'an-wb-blueprint' }, [
+          h('section', { class: 'an-wb-blueprint__section' }, [
+            h('div', { class: 'an-wb-blueprint__head' }, [anWbIcon('file', 12), h('span', {}, '需求')]),
+            bp?.goal ? h('div', { class: 'an-wb-blueprint__goal' }, str(bp.goal)) : h('div', { class: 'an-wb-blueprint__empty' }, '当前任务还没有用户需求'),
+          ]),
+          h('section', { class: 'an-wb-blueprint__section' }, [
+            h('button', { type: 'button', class: 'an-wb-blueprint__head', onClick: () => call(bp?.onToggleCollapse) }, [
+              anWbIcon('list', 12), h('span', {}, '步骤'),
+              bp?.steps?.length ? h('span', { class: 'an-wb-blueprint__count' }, `${bp.steps.filter((s) => s.done).length}/${bp.steps.length}`) : null,
+              anWbIcon('chevronDown', 12, bp?.collapsed ? 'is-collapsed' : ''),
+            ]),
+            !bp?.collapsed && bp?.steps?.length
+              ? h('div', { class: 'an-wb-blueprint__steps' }, bp.steps.map((s) => h('div', { key: String(s.index), class: ['an-wb-blueprint__step', s.done ? 'is-done' : ''] }, [
+                  h('span', { class: 'an-wb-blueprint__index' }, s.done ? anWbIcon('check', 11) : String(s.index)),
+                  h('span', { class: 'an-wb-blueprint__step-text' }, str(s.content)),
+                  s.status ? h('span', { class: 'an-wb-blueprint__status' }, str(s.status)) : null,
+                ])))
+              : h('div', { class: 'an-wb-blueprint__empty' }, '暂无步骤记录'),
+          ]),
+          h('section', { class: 'an-wb-blueprint__section' }, [
+            h('div', { class: 'an-wb-blueprint__head' }, [anWbIcon('edit', 12), h('span', {}, '产出'), bp?.outputs?.length ? h('span', { class: 'an-wb-blueprint__count' }, `${bp.outputs.length} 个文件`) : null]),
+            bp?.outputs?.length
+              ? h('div', { class: 'an-wb-blueprint__outputs' }, bp.outputs.map((f) => h('button', { key: f.path, type: 'button', class: 'an-wb-blueprint__file', title: f.path, onClick: () => call(f.onOpen) }, [anWbIcon('file', 12), h('span', {}, str(f.label || f.path.split(/[\\/]/).pop() || f.path))])))
+              : h('div', { class: 'an-wb-blueprint__empty' }, '暂无写入或编辑产出'),
+          ]),
+          bp?.meta?.length ? h('div', { class: 'an-wb-blueprint__meta' }, bp.meta.map((m, i) => h('span', { key: i }, str(m)))) : null,
+        ])
+      : h('div', { class: 'an-wb-tasklist__body' }, [
+          h('div', { class: 'an-wb-tasklist__bar' }, [
+            h('span', {}, '项目'), h('span', { class: 'an-wb__spacer' }),
+            headerTools(p.toolbar, 'icons', p.onToolbarAction),
+          ]),
+          p.search ? h('div', { class: 'an-wb-tasklist__search' }, [
+            h('input', { type: 'search', class: 'an-wb-input', value: str(p.search.value), placeholder: str(p.search.placeholder) || '搜索任务', 'aria-label': '搜索任务', onInput: (ev: Event) => call(p.search?.onInput, (ev.target as HTMLInputElement | null)?.value ?? '') }),
+          ]) : null,
+          h('div', { class: 'an-wb-tasklist__groups' }, [
+            ...projects.map((g) => h('section', { key: g.key, class: 'an-wb-project' }, [
+              h('button', { type: 'button', class: 'an-wb-project__head', title: str(g.cwd || '') || '未设置工作目录', onClick: () => call(g.onToggle) }, [
+                anWbIcon('chevronDown', 12, g.collapsed ? 'is-collapsed' : ''), anWbIcon('folder', 14),
+                h('span', { class: 'an-wb-project__name' }, str(g.name || '未分组项目')),
+                h('span', { class: 'an-wb-project__count' }, String((g.sessions || []).length)),
+              ]),
+              !g.collapsed ? h('div', { class: 'an-wb-project__tasks' }, (g.sessions || []).map((s) => h('div', {
+                key: s.id, class: ['an-wb-task', s.active ? 'is-active' : ''], role: 'button', tabindex: 0,
+                onClick: () => call(s.onSelect), onKeydown: (ev: KeyboardEvent) => { if (ev.key === 'Enter') call(s.onSelect) },
+              }, [
+                h('span', { class: ['an-wb-task__marker', s.running ? 'is-running' : ''] }),
+                h('span', { class: 'an-wb-task__body' }, [
+                  h('span', { class: 'an-wb-task__title' }, str(s.title || '新任务')),
+                  s.active && s.preview ? h('span', { class: 'an-wb-task__preview' }, str(s.preview).slice(0, 48)) : null,
+                ]),
+                h('span', { class: 'an-wb-task__actions' }, [
+                  h('button', { type: 'button', class: 'an-wb-iconbtn', title: '重命名任务', 'aria-label': '重命名任务', onClick: (ev: Event) => { ev.stopPropagation(); call(s.onRename) } }, anWbIcon('edit', 12)),
+                  h('button', { type: 'button', class: 'an-wb-iconbtn is-danger', title: '删除任务', 'aria-label': '删除任务', onClick: (ev: Event) => { ev.stopPropagation(); call(s.onRemove) } }, anWbIcon('trash', 12)),
+                ]),
+              ]))) : null,
+            ])),
+            !projects.length ? h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.emptyText) || '没有匹配的任务') : null,
+          ]),
+        ]),
+    p.workspace
+      ? h('div', { class: 'an-wb-tasklist__footer' }, [
+          h('button', { type: 'button', class: 'an-wb-workspace-line', title: str(p.workspace.label || '') || '设置工作区', onClick: () => call(p.workspace?.onOpen) }, [
+            anWbIcon('folder', 13), h('span', {}, str(p.workspace.label || '选择项目工作区')),
+            h('button', { type: 'button', class: 'an-wb-iconbtn', title: '手动输入工作区路径', onClick: (ev: Event) => { ev.stopPropagation(); call(p.workspace?.onEdit) } }, anWbIcon('edit', 12)),
+          ]),
+          p.agent ? h('div', { class: 'an-wb-agent-user' }, [
+            h('span', { class: 'an-wb-agent-user__avatar' }, str(p.agent.name || '?').slice(0, 1).toUpperCase()),
+            h('span', { class: 'an-wb-agent-user__name' }, str(p.agent.name || '选择助手')),
+            h('span', { class: ['an-wb-status-dot', p.agent.running ? 'is-running' : ''] }),
+            h('span', { class: 'an-wb-agent-user__state' }, str(p.agent.state || (p.agent.running ? '执行中' : '就绪'))),
+          ]) : null,
+        ])
+      : null,
+    noticeBlock(p.notice),
+  ])
+}
+
+function renderContext(params: ContextParams): VNodeChild {
+  const p = params || ({} as ContextParams)
+  const state = normalizeWorkbenchState(p.state)
+  const files = Array.isArray(p.files) ? p.files : []
+  const tools = Array.isArray(p.tools) ? p.tools : []
+  return h('div', { class: ['an-wb', 'an-wb-context', `an-wb--${state}`], 'data-panel': 'workbench.context' }, [
+    h('header', { class: 'an-wb__head' }, [
+      h('strong', { class: 'an-wb__title' }, str(p.title) || '上下文'),
+      typeof p.count === 'number' ? h('span', { class: 'an-wb-count' }, String(p.count)) : null,
+      h('span', { class: 'an-wb__spacer' }),
+      typeof p.toolCount === 'number' ? h('span', { class: 'an-wb-context__meta' }, `${p.toolCount} 次工具`) : null,
+      p.clear ? h('button', { type: 'button', class: 'an-wb-iconbtn', title: '清空全部上下文', disabled: !!p.clear.disabled, onClick: () => call(p.clear?.onClick) }, anWbIcon('trash', 12)) : null,
+    ]),
+    p.add ? h('div', { class: 'an-wb-context__add' }, [
+      h('input', { type: 'text', class: 'an-wb-input', value: str(p.add.value), placeholder: str(p.add.placeholder) || '文件路径（@ 添加）', 'aria-label': '文件路径', onInput: (ev: Event) => call(p.add?.onInput, (ev.target as HTMLInputElement | null)?.value ?? ''), onKeydown: (ev: KeyboardEvent) => { if (ev.key === 'Enter') call(p.add?.onSubmit) } }),
+      h('button', { type: 'button', class: 'an-wb-iconbtn', title: '读取并附加文件', disabled: !!p.add.disabled, onClick: () => call(p.add?.onSubmit) }, anWbIcon('plus', 12)),
+    ]) : null,
+    p.error ? h('div', { class: 'an-wb-notice is-error', role: 'alert' }, str(p.error)) : null,
+    h('div', { class: 'an-wb-context__body' }, [
+      !files.length ? h('div', { class: 'an-wb-state an-wb-state--empty' }, [
+        h('strong', { class: 'an-wb-state__title' }, str(p.empty?.title) || '尚未附加文件'),
+        p.empty?.detail ? h('span', { class: 'an-wb-state__hint' }, str(p.empty.detail)) : null,
+      ]) : null,
+      ...files.map((f) => h('div', { key: f.id, class: 'an-wb-filecard' }, [
+        h('div', { class: 'an-wb-filecard__head' }, [
+          anWbIcon('file', 13), h('strong', { title: str(f.path || f.rel || '') }, str(f.rel || f.path || '')),
+          h('span', { class: 'an-wb__spacer' }),
+          h('button', { type: 'button', class: 'an-wb-iconbtn', title: '移除', 'aria-label': '移除', onClick: () => call(f.onRemove) }, anWbIcon('close', 11)),
+        ]),
+        f.path ? h('div', { class: 'an-wb-filecard__path', title: str(f.path) }, str(f.path)) : null,
+        f.meta ? h('div', { class: 'an-wb-filecard__meta' }, str(f.meta)) : null,
+      ])),
+      tools.length ? h('div', { class: 'an-wb-section-label' }, [
+        h('span', {}, '最近工具'),
+        typeof p.runningCount === 'number' && p.runningCount ? h('span', { class: 'an-wb-text-running' }, `${p.runningCount} 执行中`) : null,
+        typeof p.failedCount === 'number' && p.failedCount ? h('span', { class: 'an-wb-text-error' }, `${p.failedCount} 失败`) : null,
+      ]) : null,
+      ...tools.slice(-12).reverse().map((t, i) => h('div', { key: str(t.id || i), class: ['an-wb-activity', `is-${str(t.status || 'ready')}`] }, [
+        h('span', { class: 'an-wb-activity__dot' }), h('span', {}, str(t.name)), h('span', { class: 'an-wb-activity__summary' }, str(t.summary || '')),
+      ])),
+    ]),
+    noticeBlock(p.notice),
+  ])
+}
+
+function renderReview(params: ReviewParams): VNodeChild {
+  const p = params || ({} as ReviewParams)
+  const state = normalizeWorkbenchState(p.state)
+  const view = p.view === 'timeline' ? 'timeline' : 'changes'
+  const changes = Array.isArray(p.changes) ? p.changes : []
+  const failures = Array.isArray(p.failures) ? p.failures : []
+  const timeline = Array.isArray(p.timeline) ? p.timeline : []
+  return h('div', { class: ['an-wb', 'an-wb-review', `an-wb--${state}`], 'data-panel': 'workbench.review' }, [
+    h('header', { class: 'an-wb__head' }, [
+      h('strong', { class: 'an-wb__title' }, str(p.title) || '执行与改动'),
+      typeof p.count === 'number' ? h('span', { class: 'an-wb-count' }, String(p.count)) : null,
+      h('span', { class: 'an-wb__spacer' }),
+      h('div', { class: 'an-wb-review__tabs' }, [
+        h('button', { type: 'button', class: ['an-wb-tab', view === 'changes' ? 'is-active' : ''], onClick: () => call(p.onSelectView, 'changes') }, '改动'),
+        h('button', { type: 'button', class: ['an-wb-tab', view === 'timeline' ? 'is-active' : ''], onClick: () => call(p.onSelectView, 'timeline') }, '时间线'),
+      ]),
+    ]),
+    view === 'timeline'
+      ? h('div', { class: 'an-wb-timeline' }, [
+          h('div', { class: 'an-wb-timeline__controls' }, [
+            h('button', { type: 'button', class: 'an-wb-timeline__btn', disabled: (p.timelineIndex || 0) <= 0, onClick: () => call(p.onStep, -1) }, '上一步'),
+            h('button', { type: 'button', class: 'an-wb-timeline__btn is-primary', onClick: () => call(p.onTogglePlay) }, p.playing ? '暂停' : '回放'),
+            h('button', { type: 'button', class: 'an-wb-timeline__btn', disabled: (p.timelineIndex || 0) >= timeline.length - 1, onClick: () => call(p.onStep, 1) }, '下一步'),
+            h('span', { class: 'an-wb-timeline__pos' }, `${(p.timelineIndex || 0) + 1} / ${timeline.length}`),
+          ]),
+          ...timeline.map((t, i) => h('button', {
+            key: str(t.id), type: 'button',
+            class: ['an-wb-timeline__item', `is-${str(t.kind || 'event')}`, i === p.timelineIndex ? 'is-active' : '', i < (p.timelineIndex || 0) ? 'is-passed' : ''],
+            onClick: () => call(p.onSelectEvent, i),
+          }, [
+            h('span', { class: 'an-wb-timeline__dot' }), h('span', { class: 'an-wb-timeline__label' }, str(t.label)),
+            h('span', { class: 'an-wb-timeline__summary', title: str(t.detail || '') }, str(t.detail || '').slice(0, 64)),
+          ])),
+          !timeline.length ? h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.empty?.title) || '暂无执行时间线') : null,
+        ])
+      : h('div', { class: 'an-wb-review__body' }, [
+          p.turnChanges ? h('div', { class: 'an-wb-turnchanges' }, [
+            h('div', { class: 'an-wb-turnchanges__head' }, [
+              h('strong', {}, str(p.turnChanges.label || '本轮更改')),
+              h('span', { class: 'an-wb__spacer' }),
+              h('button', { type: 'button', class: 'an-wb-timeline__btn', onClick: () => call(p.turnChanges?.onViewAll) }, '查看全部更改'),
+              h('button', { type: 'button', class: 'an-wb-timeline__btn is-primary', disabled: !!p.turnChanges.busy, onClick: () => call(p.turnChanges?.onAccept) }, '全部接受'),
+              h('button', { type: 'button', class: 'an-wb-timeline__btn is-danger', disabled: !!p.turnChanges.busy, onClick: () => call(p.turnChanges?.onReject) }, '全部拒绝'),
+            ]),
+            ...(p.turnChanges.files || []).map((f) => h('button', { key: f.path, type: 'button', class: 'an-wb-turnchanges__file', title: f.path, onClick: () => call(f.onOpen) }, [h('span', { class: 'an-wb-turnchanges__dot' }), h('span', {}, f.path)])),
+          ]) : null,
+          p.note ? h('div', { class: 'an-wb-review__note' }, str(p.note)) : null,
+          !changes.length && !failures.length ? h('div', { class: 'an-wb-state an-wb-state--empty' }, [
+            h('strong', { class: 'an-wb-state__title' }, str(p.empty?.title) || '暂无写入或命令'),
+            p.empty?.detail ? h('span', { class: 'an-wb-state__hint' }, str(p.empty.detail)) : null,
+          ]) : null,
+          ...changes.map((c) => h('div', { key: c.id, class: ['an-wb-change', `is-${str(c.status || 'ready')}`] }, [
+            h('div', { class: 'an-wb-change__head' }, [
+              h('strong', {}, str(c.label)), h('span', { class: 'an-wb-change__status' }, str(c.status || '')),
+              h('span', { class: 'an-wb__spacer' }),
+              c.onToggleDiff ? h('button', { type: 'button', class: ['an-wb-iconbtn', c.diffOpen ? 'is-active' : ''], title: '查看 Git diff', onClick: () => call(c.onToggleDiff) }, anWbIcon('diff', 12)) : null,
+              c.onRestore ? h('button', { type: 'button', class: 'an-wb-iconbtn', title: '还原该文件未提交改动', onClick: () => call(c.onRestore) }, anWbIcon('discard', 12)) : null,
+            ]),
+            c.target ? h('div', { class: 'an-wb-change__target', title: str(c.target) }, str(c.target)) : null,
+            c.description ? h('div', { class: 'an-wb-change__desc' }, str(c.description)) : null,
+            c.error ? h('pre', { class: 'an-wb-change__error' }, str(c.error)) : null,
+            c.diffOpen && c.diff
+              ? h('div', { class: ['an-wb-diff', c.diff.loading ? 'is-loading' : '', c.diff.error ? 'is-error' : ''] }, c.diff.loading
+                  ? '正在读取 Git 差异…'
+                  : c.diff.error
+                    ? str(c.diff.error)
+                    : (c.diff.files || []).map((f) => h('div', { key: f.path, class: 'an-wb-diff__file' }, [
+                        h('div', { class: 'an-wb-diff__file-head' }, [
+                          h('span', { class: 'an-wb-diff__path', title: f.path }, str(f.path)),
+                          f.isNew ? h('span', { class: 'an-wb-diff__tag is-new' }, '新文件') : null,
+                          f.binary ? h('span', { class: 'an-wb-diff__tag' }, '二进制') : null,
+                          h('span', { class: 'an-wb-diff__num is-add' }, `+${f.additions || 0}`),
+                          h('span', { class: 'an-wb-diff__num is-del' }, `-${f.deletions || 0}`),
+                        ]),
+                        ...(f.hunks || []).map((hunk) => h('div', { class: 'an-wb-diff__body' }, [
+                          h('div', { class: 'an-wb-diff__hunk' }, str(hunk.header)),
+                          ...hunk.lines.map((line, k) => h('div', { key: k, class: ['an-wb-diff__line', `is-${str(line.type)}`] }, [
+                            h('span', { class: 'an-wb-diff__no' }, line.oldNo == null ? '' : String(line.oldNo)),
+                            h('span', { class: 'an-wb-diff__no' }, line.newNo == null ? '' : String(line.newNo)),
+                            h('span', { class: 'an-wb-diff__code' }, str(line.text || ' ')),
+                          ])),
+                        ])),
+                      ])))
+              : null,
+          ])),
+          ...failures.map((f) => h('div', { key: f.id, class: 'an-wb-change is-failed' }, [
+            h('div', { class: 'an-wb-change__head' }, [h('strong', {}, str(f.label)), h('span', {}, '失败')]),
+            h('pre', { class: 'an-wb-change__error' }, str(f.error || '未知错误')),
+          ])),
+        ]),
+    noticeBlock(p.notice),
+  ])
+}
+
+function renderEngine(params: EngineParams): VNodeChild {
+  const p = params || ({} as EngineParams)
+  const state = normalizeWorkbenchState(p.state)
+  const facts = Array.isArray(p.facts) ? p.facts : []
+  return h('div', { class: ['an-wb', 'an-wb-engine', `an-wb--${state}`], 'data-panel': 'workbench.engine' }, [
+    h('header', { class: 'an-wb-engine__hero' }, [
+      h('span', { class: ['an-wb-engine__pulse', p.running ? 'is-running' : ''] }),
+      h('div', { class: 'an-wb-engine__identity' }, [
+        h('strong', {}, str(p.identity?.label || (p.running ? 'Agent 正在执行' : 'Agent 引擎就绪'))),
+        p.identity?.sub ? h('span', { class: 'an-wb-engine__sub' }, str(p.identity.sub)) : null,
+      ]),
+      h('span', { class: 'an-wb__spacer' }),
+      p.onRefresh ? h('button', { type: 'button', class: 'an-wb-iconbtn', title: '刷新模型和助手', onClick: () => call(p.onRefresh) }, anWbIcon('refresh')) : null,
+    ]),
+    p.action ? h('div', { class: 'an-wb-engine__actions' }, [
+      h('button', { type: 'button', class: ['an-wb-engine__action', p.action.kind === 'stop' ? 'is-danger' : 'is-primary'], disabled: !!p.action.disabled, onClick: () => call(p.action?.onClick) }, str(p.action.label || (p.action.kind === 'stop' ? '停止本轮' : '运行草稿'))),
+    ]) : null,
+    facts.length ? h('dl', { class: 'an-wb-engine__facts' }, facts.map((f, i) => h('div', { key: i }, [h('dt', {}, str(f.label)), h('dd', {}, str(f.value))]))) : null,
+    p.note ? h('p', { class: 'an-wb-engine__note' }, str(p.note)) : null,
+    noticeBlock(p.notice),
+  ])
+}
+
 /** 给 `ctx.panels` 用的渲染函数（名字与 WORKBENCH_PANELS[].render 对齐） */
 export const shellWorkbenchPanels = {
   sourceControl: renderSourceControl,
@@ -1916,6 +2180,10 @@ export const shellWorkbenchPanels = {
   agentChat: renderAgentChat,
   explorer: renderExplorer,
   terminal: renderTerminal,
+  taskList: renderTaskList,
+  context: renderContext,
+  review: renderReview,
+  engine: renderEngine,
 } as const
 
 export type ShellWorkbenchPanelsApi = typeof shellWorkbenchPanels
