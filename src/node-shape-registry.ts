@@ -71,3 +71,25 @@ export function shapeOutline(name: unknown): ReadonlyArray<readonly [number, num
   const key = typeof name === 'string' && NODE_SHAPES[name] ? name : 'rect'
   return NODE_SHAPES[key].outline
 }
+
+/**
+ * 用户手动选形状（属性栏「设置」页形状面板，Houdini 图3）的写口：把 shape 覆写落到
+ * data.shape。与 onSetNodeColor 同口径——换数组引用触发 vue-flow 重渲染、不就地改
+ * 入参、不碰其它节点与原有字段；shape=null 清掉覆写回到类型默认形状。
+ * 非法形状名不写入（脏值不进节点，兜底交给 shapeForNodeType）。
+ */
+export function setNodeShapeData<T extends { id: string; data?: Record<string, unknown> }>(
+  nodes: readonly T[],
+  id: string,
+  shape: string | null,
+): T[] {
+  const valid = shape === null || (typeof shape === 'string' && !!NODE_SHAPES[shape])
+  if (!valid) return nodes as T[]
+  return nodes.map((n) => {
+    if (n.id !== id) return n
+    const data = { ...(n.data || {}) }
+    if (shape) data.shape = shape
+    else delete data.shape
+    return { ...n, data }
+  })
+}

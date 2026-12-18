@@ -34,6 +34,8 @@ import { helpTextOf } from './node-help.ts'
 import { parseMd, type MdBlock } from './ui-md-lite.ts'
 import { mdToVNodes } from './ui-md-blocks.ts'
 import { DEFAULT_COLORS } from './node-groups.ts'
+import { NODE_SHAPE_NAMES, NODE_SHAPES } from './node-shapes.generated.ts'
+import { shapeForNodeType } from './node-shape-registry.ts'
 import { subgraphEnterDetail } from './node-subgraph-container.ts'
 // 两枚复用件（与节点模式左栏、应用态板块同一副面板）：宽度框架 + 外壳
 import SidePanel from './ui-SidePanel.vue'
@@ -64,6 +66,8 @@ const emit = defineEmits<{
   (e: 'update-node-color', id: string, color: string): void
   // 与画布浮窗那颗「节点」排同一写口（useNodeOperations.onSetNodeBgColor），不新开写路径。
   (e: 'update-node-bg', id: string, color: string | null): void
+  // 手动选形状（Houdini 图3）：落 data.shape，与设色同一条写口；null = 清覆写回类型默认
+  (e: 'update-node-shape', id: string, shape: string | null): void
   (e: 'toggle-node-bypass', id: string, next: boolean): void
   (e: 'close'): void
 }>()
@@ -397,6 +401,28 @@ function pickBgColor(c: string): void {
 }
 function resetBgColor(): void {
   if (selectedSingleNode.value) emit('update-node-bg', selectedSingleNode.value.id, null)
+}
+
+// ─── 节点形状面板（Houdini 图3 常见做法：36 形状平铺成网格，点选落 data.shape） ───
+// 当前生效形状 = 手动覆写优先，没覆写就显示类型默认（与渲染层 shapeForNodeType 同一口径）
+const nodeShape = computed(() => {
+  const n = selectedSingleNode.value
+  if (!n) return ''
+  return shapeForNodeType(n.type, (n.data as any)?.shape)
+})
+// 每颗形状按钮的 SVG polygon points：直接取 Houdini 真 outline（归一 0..1），缩放进 24×24
+const SHAPE_ICON_SIZE = 24
+const shapeIcons = NODE_SHAPE_NAMES.map((name) => {
+  const pts = (NODE_SHAPES[name]?.outline || [])
+    .map(([x, y]) => `${(x * SHAPE_ICON_SIZE).toFixed(2)},${(y * SHAPE_ICON_SIZE).toFixed(2)}`)
+    .join(' ')
+  return { name, points: pts }
+})
+function pickShape(name: string): void {
+  if (selectedSingleNode.value) emit('update-node-shape', selectedSingleNode.value.id, name)
+}
+function resetShape(): void {
+  if (selectedSingleNode.value) emit('update-node-shape', selectedSingleNode.value.id, null)
 }
 
 // 能不能进 = subgraphEnterDetail 一处判（画布双击/右键与这颗按钮问的是同一件事）；detail 直接复用它 —— 不另拼一份（两处各拼迟早一份带 blueprintId 一份不带）
@@ -817,6 +843,34 @@ const MdText = defineComponent({
           </div>
         </div>
         <div class="rsp-setting-block">
+          <div class="rsp-setting-label">节点形状</div>
+          <!-- Houdini 图3 常见做法：形状平铺成网格，每颗按钮用 Houdini 真 outline 画图标；点选落 data.shape，↺ 清覆写回类型默认 -->
+          <div class="rsp-shapes">
+            <button
+              v-for="s in shapeIcons"
+              :key="s.name"
+              type="button"
+              class="rsp-shape"
+              :class="{ 'is-on': nodeShape === s.name }"
+              :title="s.name"
+              :aria-label="`节点形状 ${s.name}`"
+              @click="pickShape(s.name)"
+            >
+              <svg :viewBox="'0 0 ' + SHAPE_ICON_SIZE + ' ' + SHAPE_ICON_SIZE" aria-hidden="true">
+                <polygon :points="s.points" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="rsp-shape rsp-shape--reset"
+              title="恢复类型默认形状"
+              aria-label="恢复类型默认形状"
+              @click="resetShape"
+            >↺</button>
+          </div>
+          <div class="rsp-setting-hint">形状是节点的外观语义；↺ 回到这个类型默认的形状</div>
+        </div>
+        <div class="rsp-setting-block">
           <div class="rsp-setting-row">
             <label class="rsp-setting-label">忽略此节点</label>
             <ToggleControl
@@ -903,6 +957,20 @@ const MdText = defineComponent({
   display: flex; align-items: center; justify-content: center; font: var(--an-font-caption);
 }
 .rsp-swatch--reset:hover { color: var(--an-card-foreground, #f5f5f7); }
+/* 形状面板（Houdini 图3）：6 列网格，每格画 Houdini 真 outline；选中态与色板同一档 */
+.rsp-shapes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.rsp-shape {
+  width: 100%; height: 30px; padding: 3px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--an-border); border-radius: 6px;
+  background: transparent; color: var(--an-card-foreground, #f5f5f7);
+}
+.rsp-shape:hover { border-color: var(--an-primary, #2d9089); }
+.rsp-shape.is-on { outline: 2px solid var(--an-primary, #2d9089); outline-offset: 1px; }
+.rsp-shape svg { width: 100%; height: 100%; }
+.rsp-shape svg polygon { fill: currentColor; }
+.rsp-shape--reset { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); }
+.rsp-shape--reset:hover { color: var(--an-card-foreground, #f5f5f7); }
 /* 子图概览那颗「进入子图」（2026-10-29 用户裁定「补全右侧属性栏的信息」）：与画布上那颗蓝图色进入条同一语言（蓝图实色淡底），面板内独立一颗；2026-10-29 二次同改：换成三枚实色档，不再 color-mix 半透明 */
 .rsp-subgraph-enter {
   appearance: none; display: block; width: 100%;

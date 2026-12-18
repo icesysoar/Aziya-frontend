@@ -43,6 +43,7 @@ const emit = defineEmits<{
   // 那个函数落不进 emits，成了一个 fallthrough attr ⇒ 属性栏「节点整体颜色」那一格点了没反应
   // （发射面静态可查这条锁把它点数出来了：right-side-panel-adapter ②）。
   (e: 'update-node-bg', id: string, color: string | null): void
+  (e: 'update-node-shape', id: string, shape: string | null): void
   (e: 'toggle-node-bypass', id: string, next: boolean): void
   (e: 'close'): void
 }>()
@@ -57,6 +58,7 @@ const onUpdateWidget = (id: string, key: string, val: unknown) => emit('update-w
 const onUpdateNodeStyle = (id: string, style: Record<string, unknown>) => emit('update-node-style', id, style)
 const onUpdateNodeColor = (id: string, color: string) => emit('update-node-color', id, color)
 const onUpdateNodeBg = (id: string, color: string | null) => emit('update-node-bg', id, color)
+const onUpdateNodeShape = (id: string, shape: string | null) => emit('update-node-shape', id, shape)
 const onToggleNodeBypass = (id: string, next: boolean) => emit('toggle-node-bypass', id, next)
 const onClose = () => emit('close')
 </script>
@@ -75,6 +77,7 @@ const onClose = () => emit('close')
     @update-node-style="onUpdateNodeStyle"
     @update-node-color="onUpdateNodeColor"
     @update-node-bg="onUpdateNodeBg"
+    @update-node-shape="onUpdateNodeShape"
     @toggle-node-bypass="onToggleNodeBypass"
     @close="onClose"
   />
