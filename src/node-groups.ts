@@ -86,7 +86,7 @@ export const GROUP_COLORS = [
  * 节点配色 = Houdini 原版选色板 36 色（6 列 × 6 行，行优先；末行黑→白灰阶）。
  * 色值直接从 Houdini 21.0.440 节点颜色面板截图逐块采样（2026-12-18，
  * 证据 .scratch/verify-aziya/121429-houdini-color-palette/）；按 Houdini 的理念，
- * 这 42 色是节点可选的**标准色**，不再用旧的 ComfyUI 近似 12 色。
+ * 这 36 色是节点可选的**标准色**，不再用旧的 ComfyUI 近似 12 色。
  * 2026-12-18 替换：旧的 12 色（#9c9c9c…）做得不好、不合 Houdini 标准，整组弃用。
  * 消费方四处共读这一份：节点浮窗色板、全局拾色器、右键菜单子菜单、属性栏设置页。
  * 2026-10-16 从 node-editor/node-title-bar.ts 上移：属性栏设置页是第四个消费方，
