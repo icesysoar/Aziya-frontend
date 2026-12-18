@@ -25,7 +25,7 @@ describe('node-port-anchors — 形状表带角度锚点的消费层', () => {
     expect(a[0].angle).not.toBe(a[1].angle)
   })
 
-  it('anchorForPort：端口数 ≤ 锚点数时居中采样；超出回落 null（渲染侧走旧等距）', () => {
+  it('anchorForPort：端口数 ≤ 锚点数时居中采样（Houdini 对称口径）', () => {
     // tilted 11 锚点放 3 端口 → 居中取 anchor[4..6]，不是前 3 个（否则全挤左）
     const all = portAnchorsOf('tilted', 'input')
     const a0 = anchorForPort('tilted', 'input', 0, 3)
@@ -34,9 +34,46 @@ describe('node-port-anchors — 形状表带角度锚点的消费层', () => {
     expect(anchorForPort('tilted', 'input', 2, 3)!.x).toBeCloseTo(all[6].x, 6)
     // 居中对称：3 端口组的中心锚点 ≈ 全部锚点组的中心
     expect(anchorForPort('tilted', 'input', 1, 3)!.x).toBeCloseTo(all[5].x, 6)
-    // 端口数超过形状锚点数 → null
-    expect(anchorForPort('tilted', 'input', 11, 12)).toBeNull()
-    expect(anchorForPort('bone', 'input', 0, 9)).toBeNull() // bone 只有 8 锚点
+  })
+
+  it('anchorForPort v2：N > M 沿模板插值压缩在表跨内（2026-12-18 用户 1:1 拍板；Houdini 端口不溢出牌体）', () => {
+    // tilted 12 端口：首尾钉在锚点表跨度两端，中点对称，间距均匀 = span/(N-1)
+    const all = portAnchorsOf('tilted', 'input')
+    const x0 = all[0].x, x1 = all[all.length - 1].x
+    const a0 = anchorForPort('tilted', 'input', 0, 12)!
+    const a11 = anchorForPort('tilted', 'input', 11, 12)!
+    expect(a0.x).toBeCloseTo(x0, 6)
+    expect(a11.x).toBeCloseTo(x1, 6)
+    const step = (x1 - x0) / 11
+    // 模板原文本身有微小不均匀（0.8241/0.9051），故按文档化算法锁：index 空间分段线性插值
+    const t6 = 6 * (all.length - 1) / 11
+    const i0 = Math.floor(t6), frac = t6 - i0
+    expect(anchorForPort('tilted', 'input', 6, 12)!.x).toBeCloseTo(all[i0].x + (all[i0 + 1].x - all[i0].x) * frac, 9)
+    expect(anchorForPort('tilted', 'input', 6, 12)!.x).toBeCloseTo(x0 + 6 * step, 3) // 且落在表跨内的均匀压缩邻域
+    // 附着高度与角度取模板同高度（tilted 平顶：y/angle 恒定）
+    expect(a0.y).toBeCloseTo(all[0].y, 6)
+    expect(a0.angle).toBeCloseTo(90, 6)
+    // bone 9 端口（模板只有 8）：压缩在 bone 自己的窄跨 0.2037..0.7964 内
+    const b0 = anchorForPort('bone', 'input', 0, 9)!
+    const b8 = anchorForPort('bone', 'input', 8, 9)!
+    expect(b0.x).toBeCloseTo(0.2037, 6)
+    expect(b8.x).toBeCloseTo(0.7964, 6)
+    // circle 15 端口：沿弧线插值 —— 角度从首锚点单调滑到末锚点，y 跟弧走（不是平直线）
+    const c = portAnchorsOf('circle', 'input')
+    const c0 = anchorForPort('circle', 'input', 0, 15)!
+    const c14 = anchorForPort('circle', 'input', 14, 15)!
+    expect(c0.angle).toBeCloseTo(c[0].angle, 4)
+    expect(c14.angle).toBeCloseTo(c[c.length - 1].angle, 4)
+    expect(c0.angle).toBeGreaterThan(c14.angle) // 147° → 30° 单调
+    expect(c0.y).not.toBeCloseTo(c14.y, 3)      // 弧线两端高度不同
+  })
+
+  it('anchorForPort v2：无锚点表形状（shop/vop/cop）回退标准模板（Houdini 通用默认牌，11 锚点）', () => {
+    const std = portAnchorsOf('tilted', 'input')
+    const s0 = anchorForPort('shop', 'input', 0, 2)!
+    expect(s0.x).toBeCloseTo(std[4].x, 6) // 2 端口居中 = 标准模板第 4/5 锚点
+    const s11 = anchorForPort('vop', 'input', 0, 12)!
+    expect(s11.x).toBeCloseTo(std[0].x, 6) // 12 端口沿标准模板压缩
   })
 
   it('真实节点少输入不挤左边：2 端口居中落在牌中（x≈0.42/0.50 而非 0.115/0.19）', () => {
@@ -47,11 +84,11 @@ describe('node-port-anchors — 形状表带角度锚点的消费层', () => {
     expect(a0.x).toBeLessThan(a1.x)
   })
 
-  it('未知形状 / 无锚点形状（shop）→ 空表与 null，绝不抛', () => {
+  it('未知形状 → null；真无表的 shop 经 anchorForPort 回标准模板（portAnchorsOf 本身仍返回空表）', () => {
     expect(portAnchorsOf('__no_such_shape__', 'input')).toEqual([])
     expect(portAnchorCount('shop', 'output')).toBe(0)
-    expect(anchorForPort('shop', 'input', 0, 1)).toBeNull()
     expect(anchorForPort(null, 'input', 0, 1)).toBeNull()
+    expect(anchorForPort('__no_such_shape__', 'input', 0, 1)).toBeNull() // 未知形状名不回模板（防画布炸）
   })
 
   it('anchorHandleStyle：x → left、y → top（牌外坐标按牌高占比落位）、angle → CSS 变量', () => {
