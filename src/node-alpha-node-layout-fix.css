@@ -932,14 +932,8 @@
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
-/* 无显式 edge 的旗标（circle/null/shop/vop）：整条闭合描边补位切线 —— 与切线同一支笔，
-   fill 关掉只描边（2026-12-18 用户实拍「有些形状没有切割线」） */
-.node-editor-shell .alpha-node__plate-cut--closed {
-  fill: none;
-  stroke: var(--an-tile-cut, rgba(118, 118, 136, 0.55));
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-}
+/* （2026-12-18 闭合描边补位退役：分割线改按 Houdini 原版内边界规则
+   现算 —— node-plate-cuts.ts，circle 径向/多段边界由逐条 line 画出，不再需要整圈描边） */
 /* 端口锚点等比覆层：锚点是 uniform 牌坐标（x∈0..1、y∈0..0.3 同尺度），百分比基准必须是
    与牌 SVG 同比例的盒子 —— width:100% + aspect-ratio 1/0.3，垂直居中对齐牌的 meet 绘制盒。
    覆层本身不吃指针，把手自己放行（Houdini 原版端口悬在形状外，2026-12-18 全形状启用）。 */

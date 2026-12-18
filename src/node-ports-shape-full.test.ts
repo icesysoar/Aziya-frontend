@@ -28,30 +28,29 @@ function tile(data: Record<string, unknown>, nodeName = 'comfyui-nodes/load-imag
   }))
 }
 
-describe('① 无 edge 形状的切线 = 旗标区闭合描边', () => {
-  it('plateGeometry 逐旗给出对齐的 flagEdges（null 允许）', () => {
+describe('① 分割线 = Houdini 内边界规则现算（2026-12-18 退役 closed 补位与邻接启发式）', () => {
+  it('plateGeometry 出 cuts：circle/shop 的缺线形状也有分割线（≥8 段 / 3 条）', () => {
     const g = plateGeometry('circle')
     expect(g.polygons.length).toBe(4)
-    expect(g.flagEdges).toBeDefined()
-    expect(g.flagEdges.length).toBe(4)
-    expect(g.flagEdges.filter((e) => !e).length).toBe(2) // circle 原文只有 2 条显式 edge
-    const shop = plateGeometry('shop')
-    expect(shop.flagEdges.every((e) => !e)).toBe(true)   // shop 3 块全无显式 edge
+    expect(g.cuts.length).toBeGreaterThanOrEqual(8) // 径向边界折线
+    expect(plateGeometry('shop').cuts.length).toBe(3)
+    expect(plateGeometry('cigar').cuts.length).toBe(4)
   })
 
-  it('circle 牌面：无 edge 的旗标画闭合描边 polygon（切线补位）', () => {
+  it('circle 牌面：分割线逐条 <line>，不再有闭合描边补位', () => {
     const w = tile({ shape: 'circle' })
-    const closed = w.findAll('polygon.alpha-node__plate-cut--closed')
-    expect(closed.length).toBe(2)
+    const g = plateGeometry('circle')
+    expect(w.findAll('.alpha-node__plate .alpha-node__plate-cut').length).toBe(g.cuts.length)
+    expect(w.findAll('polygon.alpha-node__plate-cut--closed').length).toBe(0)
   })
 
-  it('rect（四条 edge 全显式）不产生闭合描边补位', () => {
-    expect(tile({}).findAll('polygon.alpha-node__plate-cut--closed').length).toBe(0)
+  it('rect（全显式 edge）切线照常', () => {
+    expect(plateGeometry('rect').cuts.length).toBe(4)
   })
 
-  it('CSS：闭合描边 fill:none，与切线同一支笔', () => {
+  it('CSS：闭合补位规则已删（死样式不进仓）', () => {
     const css = src('node-alpha-node-layout-fix.css')
-    expect(css).toMatch(/\.alpha-node__plate-cut--closed\s*\{[^}]*fill:\s*none/)
+    expect(css).not.toContain('plate-cut--closed')
   })
 })
 
