@@ -708,6 +708,10 @@
   --an-flag-softlock: #c4e361;         /* GraphSoftLockFlag —— sop.json 槽 1 的 secondaryflag K */
   --an-flag-template: #dd7dd7;
   --an-flag-display: #308dff;
+  /* 持久环（不是选中装饰）：NodeGraphDark.inc 原文 GraphDisplayFlag #308DFF（显示旗蓝环）
+     与 GraphRenderFlag #A779FF（渲染旗紫盘）；SOP 点显示旗默认两旗同开 ⇒ 环盘同亮 */
+  --an-halo-display: #308dff;
+  --an-halo-render: #a779ff;
   --an-plate-h: 26px;                 /* 蓝图容器收起条板高（另一族，见上） */
   /* 第二轮那套「胶囊壳」板宽/圆角令牌（--an-plate-min-w / max-w / radius）；随 2026-10-29 收起态改瓦片一并退役：现在只有 --an-tile-* 三个数在管收起尺寸；留着旧的等于同一件事两处说法 */
   /* 第二轮 + 2026-10-28 规范⑥：展开态圆角曾经从 26px 胶囊端头推导（plate-h/2 = 13px）；2026-10-29 收起态换成 Houdini 瓦片后这条推导的参照物没了（tile-h 是 33px，33/2 不是 13）；故按「展开态一个字不动」的口径把真值固定下来：仍是 13px，只是不再随板高漂 */
@@ -908,6 +912,12 @@
   fill: var(--node-bg, transparent);
   stroke: none;
 }
+/* 忽略罩（非 rect 真轮廓版）：与瓦片矩形 ::after 罩同一配比，只换了载体（真 outline polygon），
+   不再在斜切/菱形牌上叠方框（2026-12-18 用户实拍「忽略那个框还是长方形」） */
+.node-editor-shell .alpha-node__plate-bypass {
+  fill: color-mix(in srgb, var(--an-muted-foreground) 45%, transparent);
+  pointer-events: none;
+}
 /* 形状环：选中/旗标/运行态的颜色令牌（--an-node-flag-ring）改画在真轮廓上；透明值 = 不画 */
 .node-editor-shell .alpha-node__plate-ring {
   fill: none;
@@ -1040,6 +1050,11 @@
   border-radius: inherit;
   background: color-mix(in srgb, var(--an-muted-foreground) 45%, transparent);
   pointer-events: none;
+}
+/* 非 rect 形状：矩形 ::after 罩退役（否则斜切/菱形牌上仍蒙一个方框）；罩改由 plate 里的
+   .alpha-node__plate-bypass 真轮廓 polygon 承担。rect 保持上面的圆角罩零变化。 */
+.node-editor-shell .alpha-node--bypassed[data-shape]:not([data-shape="rect"]) .alpha-node__tile::after {
+  background: none;
 }
 /* ── 静音（Mute，`mode:4` → `data.muted`）：压暗与那层罩**复用上面 --bypassed 那三条**；这里只改两件小事，都不新增 color-mix（新增会把 bypass-display ① 那组它自己的验牙弄红 —— 见 ）：① 牌上的原因：忽略＝「接线跨过它」，静音＝「它连产物一起没了」，这两个读法不能共用一块牌；② 虚线：那条边是 给「被跨过」立的读法，静音不跨过任何线 ⇒ 收回到实线，免得屏上说假话；挂类那一侧（workflow-engine/node-registry.ts 三处）给静音同时挂上 --bypassed 与 --muted */
 
@@ -1493,13 +1508,16 @@
 }
 /* 中心两圈（v29.4 2026-10-30 用户令「两个圆不要有暗，最里面的不要透明」）：disc = 主色**实心**圆 —— 不再调透明（原 62% → 100%），暗晕（drop-shadow）整条删掉；ring = 主色淡环（45%），只描线无任何投影；装饰层整体不吃 flyout 的 80% 透明度（.sel-decor 单独拉回 1）——；否则实心盘还是被整层压灰，「不要透明」等于没说 */
 .node-editor-shell .sel-ring.sel-decor { opacity: 1; }
+/* 持久环（Houdini 显示/渲染旗环，不是选中装饰）：紫盘 = GraphRenderFlag #A779FF，
+   蓝环 = GraphDisplayFlag #308DFF；与悬停弹出的扇形菜单互不依赖，挂在有蓝色显示旗的节点上常显 */
 .node-editor-shell .sel-ring__disc {
-  fill: var(--an-primary);
+  fill: var(--an-halo-render);
+  fill-opacity: 0.82;
   pointer-events: none;
 }
 .node-editor-shell .sel-ring__ring {
   fill: none;
-  stroke: color-mix(in srgb, var(--an-primary) 45%, transparent);
+  stroke: var(--an-halo-display);
   /* stroke-width 不在这里写（2026-10-30）：环厚必须随画布 zoom 缩放（与节点 1:1）；CSS 写不出 zoom ⇒ 真相源 = NodeTitleBar 的 RING_WIDTH_PX × z，渲染时 inline 写入；（v23 口径「3.5 + 40、中心线半径 = 盘 + 半宽」不变，只是落点搬进 TS。） */
   pointer-events: none;
 }

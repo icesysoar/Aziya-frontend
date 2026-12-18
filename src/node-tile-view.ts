@@ -67,10 +67,12 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   const onToggle = typeof o.onToggle === 'function' ? o.onToggle : () => {};
   const onNameDblclick = typeof o.onNameDblclick === 'function' ? o.onNameDblclick : null;
   const onFlagClick = typeof o.onFlagClick === 'function' ? o.onFlagClick : null;
+  const bypassed = isNodeBypassed(props);
+  const muted = isNodeMuted(props);
   const flags = nodeFlagsFor({
     // ⚠ 2026-11-29 修：这里曾写成 `isNodeBypassed(props) || isNodeMuted(props)` —— 于是点槽 2；（template 粉块）翻 data.muted 之后，**槽 0 的黄旗一起亮**，屏上读起来就是「按了粉块却成了忽略」；Houdini 原文里 bypass(b) 与 template(t) 是两颗互不相干的旗（sop.json 槽 0 / 槽 2）；静音只是「不参与计算」，不把节点标成被忽略 —— 两个判据必须分开，各亮各的槽
-    bypassed: isNodeBypassed(props),
-    muted: isNodeMuted(props),
+    bypassed,
+    muted,
     locked: isNodeLocked(props.data),
     // Houdini 式冻结（2026-11-18）：结果已定在节点上 ⇒ 走**槽 1 的软锁第二旗；（sop.json `secondaryflag: K` / GraphSoftLockFlag），不再另挂右缘小块
     frozen: !!(props.data && (props.data as Record<string, unknown>).frozen),
@@ -108,6 +110,9 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
           h('polygon', { class: 'alpha-node__plate-body', points: bodyPts }),
           // 染色层（取代 ::before 的矩形铺色）：用户选的 --node-bg 按真轮廓铺
           h('polygon', { class: 'alpha-node__plate-tint', points: bodyPts }),
+          // 忽略罩跟真轮廓走（2026-12-18 用户实拍「忽略那个框还是长方形」）：非 rect 时
+          // 矩形 ::after 罩已退役（CSS），由这颗真 outline polygon 蒙灰；rect 仍走 CSS 圆角罩
+          ...(bypassed ? [h('polygon', { class: 'alpha-node__plate-bypass', points: bodyPts })] : []),
         ]
       : []),
     // 四条斜切分隔线（= rect.json 每块自带的 `edge`）：5 块 ⇒ 4 条线；少画中间那对就只剩 3 段，牌看起来不像 Houdini 的切板
