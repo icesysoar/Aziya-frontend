@@ -1218,6 +1218,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onDuplicateNodes,
             onSetNodeColor,
             onSetNodeBgColor,
+            onSetNodeShape,
             onToggleBypass,
             onToggleNodeFlag,
             onFreezeNode,
@@ -1996,6 +1997,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         onUpdateNodeColor: onSetNodeColor,
                         // 双层颜色菜单第二排（2026-10-29 用户裁定）：属性栏「节点整体颜色」；→ data.bgColor，与画布浮窗那颗「节点」排同一落点（onSetNodeBgColor）
                         onUpdateNodeBg: onSetNodeBgColor,
+                        // 属性栏形状面板（Houdini 图3）：→ data.shape，与浮窗设色同一条新引用写口（onSetNodeShape）
+                        onUpdateNodeShape: onSetNodeShape,
                         onToggleNodeBypass: onToggleBypass,
                         // 头部那颗 × 的落点：与左栏收起同一语义（顶栏开关之外的第二个出口）
                         onClose: () => { showRightPanel.value = false; },

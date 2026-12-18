@@ -10,6 +10,7 @@ import { uniqueNodeTitle } from './node-title.ts';
 import { claimNewNode, takenCanvasNames } from './node-graph-identity.ts';
 // 批量方向的那一份判据（浮窗菜单、右键菜单、组标题条那两颗钮也读这一份）
 import { batchNext } from './core-batch-state.ts';
+import { setNodeShapeData } from './node-shape-registry.ts';
 
 export function useNodeOperations({
     nodes,
@@ -146,6 +147,12 @@ export function useNodeOperations({
         logger.info('[CanvasPanel] 节点颜色设置:', nodeId, color);
     }
 
+    // 用户手动选节点形状（属性栏「设置」页形状面板，Houdini 图3）：落 data.shape，走与设色同一条新引用口径；null = 清掉覆写回到类型默认形状。数据落点抽在 node-shape-registry.setNodeShapeData（有单测），这里只负责取 nodes 引用
+    function onSetNodeShape(nodeId: string, shape: string | null) {
+        nodes.value = setNodeShapeData(nodes.value, nodeId, shape)
+        logger.info('[CanvasPanel] 节点形状设置:', nodeId, shape);
+    }
+
     // 与第一排（图标/端口点色）分开落：普通节点卡片与蓝图外壳各有一处 CSS 消费 --node-bg；null = 清掉，回到默认皮肤；同样必须新数组引用触发 vue-flow 重渲染（与上面同一口径）
     function onSetNodeBgColor(nodeId: string, color: string | null) {
         nodes.value = nodes.value.map((n: any) => {
@@ -227,6 +234,7 @@ export function useNodeOperations({
         onDuplicateNodes,
         onSetNodeColor,
         onSetNodeBgColor,
+        onSetNodeShape,
         onToggleBypass,
         onToggleNodeFlag,
         onFreezeNode,
