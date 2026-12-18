@@ -1402,6 +1402,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             setStatus,
             pushHistory,
             onSetNodeColor,
+            // 画布右键「形状」与属性栏形状面板共用一个写口（都落 data.shape，不各写一份）
+            onSetNodeShape,
             onResetNode,
             onDuplicateNodes,
             // 忽略/折叠走 useNodeOperations 那一个写口（产新数组引用 ⇒ 画布上那颗；「已忽略」的虚线与角标跟得上）；单独输出走与浮窗那颗 ▶ 同一个运行口

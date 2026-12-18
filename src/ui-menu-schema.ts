@@ -14,7 +14,7 @@
 // 校验规则（validateMenuItems）：label 必填；action 与 id 至少其一（顶栏 id→emit、
 // 节点内 action→闭包）；分隔线(null)透传；submenu 递归校验。
 
-export type MenuItem = null | {
+export type MenuEntry = {
   id?: string
   label: string
   icon?: string
@@ -29,6 +29,8 @@ export type MenuItem = null | {
   submenu?: MenuItem[]
   action?: () => void
 }
+/** 分隔线（null）与真实菜单项的联合；构建函数返回确定非 null 时用 MenuEntry。 */
+export type MenuItem = null | MenuEntry
 
 /**
  * 校验菜单项数组，返回错误列表（空数组 = 合法）。纯函数，供构建处自测/单测用。

@@ -3,6 +3,8 @@
 
 import { nextTick } from 'vue';
 import { DEFAULT_COLORS } from './node-groups.ts';
+// 画布右键「形状」子菜单：与属性栏共用形状清单/真 outline/写口，构建逻辑是纯函数（可单测）
+import { buildNodeShapeMenu } from './node-shape-menu.ts';
 import { promoteWidgetToInput, revokePromotedInput, isPromotedInput } from './node-promote.ts';
 import { createNodeInstance } from './node-registry.ts';
 // 节点命名：右键「重命名」点名哪一颗（一格消息，输入框住在右侧面板）+ 新建那一颗的重名让位
@@ -53,7 +55,7 @@ export function useContextMenu(deps) {
     setStatus, pushHistory,
     // 建框只有 ui.addGroup 那一个写口（它会过 normalizeWorkflowGroups）
     addGroup,
-    onSetNodeColor, onResetNode, onDuplicateNodes,
+    onSetNodeColor, onSetNodeShape, onResetNode, onDuplicateNodes,
     onConvertToSubgraph, onCreateInstanceContainer,
     // 蓝图引用的四个动作（解锁/写回定义/重载/解包）—— 判据与落点都在 useInstanceContainer
     onUpdateBlueprint, onReloadFromBlueprint, onUnbundle, onExplodeContainer, onToggleBlueprintLock,
@@ -91,7 +93,7 @@ export function useContextMenu(deps) {
 
         // 菜单越界翻转定位；估算菜单尺寸 (min-width 180, 单项高度 ~28px, 分隔线 9px)；若右溢出则左翻 (x - menuW), 若下溢出则上翻 (y - menuH)；clampMenuPosition 已抽至 ./menu-position.ts (import)
 
-        // 顺序: 删除 / 颜色▸ / 转子图 / Bypass / 克隆 / Reset（折叠/切换形态已随恒瓦片退役）；vue-flow nodeContextMenu 事件参数: { event, node }
+        // 顺序: 删除 / 颜色▸ / 形状▸ / 转子图 / Bypass / 克隆 / Reset（折叠/切换形态已随恒瓦片退役）；vue-flow nodeContextMenu 事件参数: { event, node }
         function onNodeContextMenu(params) {
             const e = params.event;
             const node = params.node;
@@ -108,7 +110,7 @@ export function useContextMenu(deps) {
             // 这两枚的方向都走 lib/batch-state.ts 那一个函数（整批都开着才关，混合一律开）；与节点上方浮窗菜单完全同一个判据 —— 旧的 `allBypass ? ... : ...` + 循环里逐颗取反；在混合选区下会做出「菜单写着 Bypass、实际有的被忽略有的被取消忽略」
             const nextBypass = batchNext(selectedNodes, 'bypass');
 
-            // 颜色子菜单 - 12 色板 + 清除颜色
+            // 颜色子菜单 - Houdini 36 色板（DEFAULT_COLORS 单一真相源）+ 清除颜色
             const colorSubmenu = [
                 ...DEFAULT_COLORS.map(c => ({
                     label: c,
@@ -132,6 +134,9 @@ export function useContextMenu(deps) {
                     disabled: !selectedNodes.some(n => n.data?.color),
                 },
             ];
+
+            // 形状子菜单 - 与属性栏同一份 36 形状 / Houdini 真 outline / data.shape 写口（图3）
+            const shapeMenuItem = buildNodeShapeMenu(selectedNodes, onSetNodeShape);
 
             // /V3: 参数提升子菜单 (仅单实例容器) —— 暴露内部 widget 为壳输入 / 取消暴露(断边+提示)
             const isSingleContainer = !multi && !!node && !!node.data?.subgraph;
@@ -291,6 +296,7 @@ export function useContextMenu(deps) {
                     label: '颜色',
                     submenu: colorSubmenu,
                 },
+                shapeMenuItem,
                 {
                   // 存成**共享蓝图定义**（Houdini 的 HDA 那一步）—— 收纳 + POST 定义 +；原位摆一颗引用；引用在文档里只带 blueprintId，内容住在定义那一份；所以别处也能摆、改定义会一起变。单选多选都成立（harvest 就是按选区收）
                   label: `存为蓝图（${multi ? '选中的 ' + selectedNodes.length + ' 颗' : '这颗'}）`,
