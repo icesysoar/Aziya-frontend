@@ -5,7 +5,7 @@ import { defineComponent, h, ref, computed, watch, onMounted, onBeforeUnmount, T
 // 组的色板与 GroupLayer / CanvasPanel / lib 共读同一份 —— 本文件再抄一组就会有两套档位；⚠ 这个 import 是测试跑出来的：本文件带 `@ts-nocheck`，「用了符号没 import」类型闸根本；看不见（的 jobMark、的 isApiKeyMask 同一族），运行到展开色板那一步才炸
 import { GROUP_COLORS, DEFAULT_COLORS } from './node-groups.ts';
 // 扇形菜单悬停触发 + 持久环判据（1:1 抄 Houdini nodegraphdisplay.py / nodegraph.py / flags.html）
-import { NODE_RING_HOVER_DELAY_MS, planRingHover, nodeHaloForNode } from './node-ring-hover.ts';
+import { NODE_RING_HOVER_DELAY_MS, planRingHover, nodeHaloForNode, ringAllowedAtZoom } from './node-ring-hover.ts';
 // 「这一型是产出端」的判据（terminalIdsOf）不住这一层了：收成 5 格扇形之后这一层没有 ▶；判据的两位消费者是节点右键「单独输出」与组标题条那颗运行钮（见下面 onResetNode 后那段）；进度读数：执行器经引擎的 ctx.reportProgress 写进 execution-status 的 nodeProgress
 import { nodeProgress } from './core-execution-status.ts';
 
@@ -15,6 +15,11 @@ export default defineComponent({
         nodes: { type: Array, default: () => [] },
         nodeDefs: { type: Object, default: () => ({}) },
         viewport: { type: Object, default: () => ({ x: 0, y: 0, zoom: 1 }) },
+        // Houdini Show Ring 档位：always / atOrBelow / never；atOrBelow 时 zoom <= ringShowBelow 才弹环。
+        // 缺省 always 保持现网行为（5 个交互缺口里 Show Ring 阈值这一条补上，默认档不变）。
+        // 设置面板的 renderSelect 会把 value String 化，故放宽为 Number|String，闸内 Number() 归一。
+        ringShow: { type: String, default: 'always' },
+        ringShowBelow: { type: [Number, String], default: 1 },
         /* v27.3 选中身份版本号（CanvasPanel 的 onSelectionChange 每次 bump）；为什么必须要有：`update:nodes` 事件在「纯选中切换」时并不发；nodes[].selected 的响应式通知在热切换（已选中 A → 点 B）上整条沉默 ——；没有它，menuBox 与扇形/装饰几何全部冻结在上一选区（2026-10-30 浏览器实测）；menuBox 顶部 void 读它注册依赖：选中一变 ⇒ 盒与几何整体重算 */
         selectionRev: { type: Number, default: 0 },
         /* 此刻被选中的**分组**（没有就是 null）；组是一种独立的选区，不是「组里那些节点的别名」—— 用户 2026-10-02 原话：「现在选中后变成了全选所有的节点，应该不是这样子的。你要学一下 ComfyUI」；所以这块菜单在组模式下只给组自己的三个动作，节点级批量项一概不出现 */
@@ -48,6 +53,13 @@ export default defineComponent({
         const hoverNodeId = ref<string | null>(null);
         const fanOpen = ref(false);
         let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+        // Show Ring 闸：viewport.zoom 与档位合成一个只读 gate，喂给 planRingHover 第三参。
+        // 档位值只在此归一（判据不留两份）；非法 zoom 回 1，与 viewport 缺省一致。
+        const ringGateRef = computed(() => {
+            const mode = props.ringShow === 'never' || props.ringShow === 'atOrBelow' ? props.ringShow : 'always';
+            const z = Number(props.viewport && (props.viewport as any).zoom);
+            return { mode, threshold: Number(props.ringShowBelow) || 1, zoom: Number.isFinite(z) && z > 0 ? z : 1 };
+        });
         const hoveredNode = computed(() => {
             const id = hoverNodeId.value;
             if (!id) return null;
@@ -63,6 +75,13 @@ export default defineComponent({
         });
         // 换选区就把色板收起来 —— 上一颗节点开着色板换到下一颗，色板会指向错的节点。
         watch(selectedIds, () => { showColorPicker.value = false; });
+        // zoom 变化要重新判闸：放大越过 Show Ring Below 时环必须当场收（不等下一次 mousemove）。
+        // 只在闸关闭时收；闸仍允许时什么都不做（否则正常缩放会把正开着的环误关）。
+        // 复用 onRingMove 的同一判据（判据不留两份）——传空 target 伪事件走 other/闸关闭分支。
+        watch(() => ringGateRef.value.zoom, () => {
+            const g = ringGateRef.value;
+            if (!ringAllowedAtZoom(g, g.zoom)) onRingMove({ target: null, ctrlKey: false } as unknown as MouseEvent);
+        });
         // 选区只会有一个主人：一旦有节点被选中，菜单就交回节点（CanvasPanel 那侧同时清掉；selectedGroupId，两处判据读的是同一份 nodes.selected）
         const groupMode = computed(() => !!props.group && selectedNodes.value.length === 0);
 
@@ -179,7 +198,13 @@ export default defineComponent({
         }
         function onRingMove(e: MouseEvent) {
             const cur = { hoverId: hoverNodeId.value, open: fanOpen.value };
-            const plan = planRingHover(cur, ringHoverInput(e));
+            const ringGate = ringGateRef.value;
+            const plan = planRingHover(cur, ringHoverInput(e), ringGate);
+            // zoom 越过阈值：计划要求收环时连计时器一起清，避免计时器到点又把环弹回来
+            if (!ringAllowedAtZoom(ringGate, ringGate.zoom) && hoverTimer) {
+                clearTimeout(hoverTimer);
+                hoverTimer = null;
+            }
             const next = plan.state;
             const changed = next !== cur;
             if (hoverTimer && (plan.timer === 'start' || changed)) {

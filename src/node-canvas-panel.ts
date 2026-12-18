@@ -1730,6 +1730,9 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             nodes: nodes.value,
                             nodeDefs: nodeDefs.value,
                             viewport: flowViewport.value,
+                            // Houdini Show Ring 档位 + 阈值（设置页 → 画布 → 浮窗；缺省 always 保持现网行为）
+                            ringShow: settings.value.ringShow || 'always',
+                            ringShowBelow: settings.value.ringShowBelow ?? 1,
                             // v27.3 选中身份版本号：读 .value 注册进本渲染的依赖 —— bump 即重渲染；浮窗的 menuBox 顶部也读它（选中一变 ⇒ 盒与几何整体重算）
                             selectionRev: selectionRev.value,
                             // 组也是一种选区：把「此刻被选中的那块框」交给同一个浮窗菜单；而不是让它去把框里的节点标成选中（用户 2026-10-02 的纠正）

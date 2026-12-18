@@ -15,6 +15,28 @@
 
 export const NODE_RING_HOVER_DELAY_MS = 100;
 
+// ── Show Ring 缩放阈值（官方 options.html，实访 2026-12-18）────────────────
+// 原文：Show Ring = Always / At or Below Zoom Level / Never；
+//       "Show Ring Below ... is the highest zoom level at which the ring will appear" ⇒ zoom <= 阈值才显示。
+// 本仓此前无 zoom 概念，planRingHover 只有两参 ⇒ 恒等于 Always。
+export type RingShowMode = 'always' | 'atOrBelow' | 'never';
+
+export interface RingZoomGate {
+  mode: RingShowMode;
+  /** Show Ring Below：环出现的最高 zoom（含等号） */
+  threshold: number;
+  /** 网络编辑器当前 zoom */
+  zoom: number;
+}
+
+/** 三档判定；zoom 非正/NaN 视为不允许（防脏值把环打开）。 */
+export function ringAllowedAtZoom(gate: Pick<RingZoomGate, 'mode' | 'threshold'>, zoom: number): boolean {
+  if (gate.mode === 'never') return false;
+  if (gate.mode === 'always') return true;
+  if (!(zoom > 0) || !Number.isFinite(gate.threshold)) return false;
+  return zoom <= gate.threshold;
+}
+
 export interface RingHoverState {
   hoverId: string | null;
   open: boolean;
@@ -31,8 +53,17 @@ export interface RingHoverPlan {
   timer: 'none' | 'start';
 }
 
-/** 指针输入的纯状态转移：同入参同出参，组件只负责挂/清计时器。 */
-export function planRingHover(cur: RingHoverState, input: RingHoverInput): RingHoverPlan {
+/**
+ * 指针输入的纯状态转移：同入参同出参，组件只负责挂/清计时器。
+ * @param gate 可选 Show Ring 缩放闸；缺省 = 旧行为（恒 Always），保证向后兼容。
+ */
+export function planRingHover(cur: RingHoverState, input: RingHoverInput, gate?: RingZoomGate): RingHoverPlan {
+  // 缩放闸优先于一切指针语义：栏位关闭/zoom 超阈值时不开环、不起计时，已开的要收。
+  // 官方 Never / At or Below Zoom Level 高于阈值的语义一致（档位优先于 Ctrl set_now）。
+  if (gate && !ringAllowedAtZoom(gate, gate.zoom)) {
+    if (cur.hoverId === null && !cur.open) return { state: cur, timer: 'none' };
+    return { state: { hoverId: null, open: false }, timer: 'none' };
+  }
   if (input.kind === 'fan') {
     // 在环/扇形上：保持原状（否则从节点移到扇形必经过空隙时会被关掉）
     return { state: cur, timer: 'none' };
