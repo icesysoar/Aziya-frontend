@@ -932,6 +932,28 @@
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
+/* 无显式 edge 的旗标（circle/null/shop/vop）：整条闭合描边补位切线 —— 与切线同一支笔，
+   fill 关掉只描边（2026-12-18 用户实拍「有些形状没有切割线」） */
+.node-editor-shell .alpha-node__plate-cut--closed {
+  fill: none;
+  stroke: var(--an-tile-cut, rgba(118, 118, 136, 0.55));
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+/* 端口锚点等比覆层：锚点是 uniform 牌坐标（x∈0..1、y∈0..0.3 同尺度），百分比基准必须是
+   与牌 SVG 同比例的盒子 —— width:100% + aspect-ratio 1/0.3，垂直居中对齐牌的 meet 绘制盒。
+   覆层本身不吃指针，把手自己放行（Houdini 原版端口悬在形状外，2026-12-18 全形状启用）。 */
+.node-editor-shell .alpha-node__port-anchors {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 100%;
+  aspect-ratio: 1 / 0.3;
+  pointer-events: none;
+  z-index: 3;
+}
+.node-editor-shell .alpha-node__port-anchors .vue-flow__handle { pointer-events: all; }
 /* 瓦片里的芯片：几何一律读上面 F10 那一条（以前这里另写 20px + 6px 方角；与应用态页签的 22px 圆成了两副长相 —— 用户 2026-11-02 点的正是这件事）；瓦片是 flex 行，芯片只要求"别被压扁" */
 .node-editor-shell .alpha-node__tile .an-chip {
   flex: 0 0 auto;
@@ -957,6 +979,16 @@
   color: var(--an-muted);
   /* 名称仍是板内唯一的可点文字（拖动/选中靠它，与旧紧凑条一致） */
   pointer-events: auto;
+}
+/* 改名双名（2026-12-18 用户口述原版样式）：原类型名灰显小字缀在新名后 —— 新名吃
+   .alpha-node__tile-name 的主色（强对比），原名走 muted 色轴，不硬编码 hex */
+.node-editor-shell .alpha-node__tile-name-orig {
+  margin-left: 5px;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  color: var(--an-muted-foreground);
+  opacity: 0.85;
 }
 /* ── 旗标环（Node ring，2026-11-29）──────────────────────────────────────；SideFX 文档原文（network/flags.html）：模板旗「a maroon ring appears around the node」、；显示旗「a blue ring appears around the node」—— **旗标开 = 整格填色 + 板外一圈同色环**；这是牌上「一眼看见哪颗在起作用」的第二读数，本仓此前只有整格填色、没有环；环走 `outline` 而不是 `box-shadow`：根元素上已有 selected / running / done / error / agent-op；五条 `box-shadow !important` 规则，再加一条会互相顶掉（同一属性只能活一条）；`outline` 是独立属性，谁也不抢谁；颜色恒等于该旗标自己的色（Houdini 的环与旗同色），令牌只在这一处声明；⚠ 显示旗的环**故意留白**：running 已有主色脉冲环（用户裁定的品牌色），再叠一圈蓝环；就是「一颗节点两颗环」，Houdini 自己也只有一颗 */
 .node-editor-shell .alpha-node {

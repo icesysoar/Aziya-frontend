@@ -10,11 +10,10 @@
  * 本测试锁两件事：
  *  ① angleToNormal：Houdini 角度（deg，数学坐标 0=右/90=上/270=下）→ 屏幕法线单位向量；
  *  ② wireAngleOf：给边的两端上下文（node.type/data + 端口方向 + 槽位），反查
- *     该形状该端口的角度；opt-in（精确登记/显式开启）才给角度，否则 null 回退四方向；
- *  ③ normalForWireEnd：有角度用角度、无角度回退四方向 —— 默认零视觉变化。
+ *     该形状该端口的角度；2026-12-18 全形状启用（opt-in 白名单退役），无形状/无锚点才 null；
+ *  ③ normalForWireEnd：有角度用角度、无角度回退四方向。
  *
- * 证伪：写错角度→法线换算（如把 90° 当成向下）或让 opt-in 对未登记节点也返回角度，
- * 都会红。改网线几何不得绕过这三个纯函数。
+ * 证伪：写错角度→法线换算（如把 90° 当成向下）都会红。改网线几何不得绕过这三个纯函数。
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -83,8 +82,8 @@ describe('wireAngleOf — edge 上下文反查端口角度（opt-in）', () => {
     expect(new Set(outs.map((a) => a.toFixed(1))).size).toBe(3)
   })
 
-  it('未登记节点（无精确形状、未显式开启）→ null（默认零视觉变化）', () => {
-    expect(wireAngleOf({ type: 'plain/unknown-node', data: {} }, 'input', 0, 3)).toBeNull()
+  it('未登记节点也按兜底形状回角度（2026-12-18 全形状启用：有形状有锚点即通电）', () => {
+    expect(wireAngleOf({ type: 'plain/unknown-node', data: {} }, 'input', 0, 3)).not.toBeNull()
   })
 
   it('data.shape 覆写形状也能反查（输入形状名优先）', () => {
@@ -100,9 +99,8 @@ describe('wireAngleOf — edge 上下文反查端口角度（opt-in）', () => {
     expect(wireAngleOf(mem, 'input', -1, 5)).toBeNull()  // 负 index
   })
 
-  it('非精确登记但未 portAnchors=true → 即便有形状也不启用', () => {
-    // 'plain/x' 前缀兜底到某形状，但没有显式登记/开启 → null
-    expect(wireAngleOf({ type: 'plain/x', data: { shape: 'cigar' } }, 'input', 0, 5)).toBeNull()
+  it('非精确登记但有 data.shape → 照样回角度（opt-in 闸已退役）', () => {
+    expect(wireAngleOf({ type: 'plain/x', data: { shape: 'cigar' } }, 'input', 0, 5)).not.toBeNull()
   })
 })
 
@@ -167,10 +165,13 @@ describe('wireNormalForHandle — 端到端：handle 字符串 → 法线（边�
     near(Math.hypot(n.x, n.y), 1, 1e-9)
   })
 
-  it('未登记节点 → 即便 def 有端口也回退四方向', () => {
+  it('未登记节点也按兜底形状通电（2026-12-18 全形状启用）：角度 90° ≈ 纯上法线', () => {
     const fb = { x: 0, y: -1 }
-    const plain: WireNodeRef = { type: 'plain/x', data: {} }
-    expect(wireNormalForHandle(plain, memDef, 'type:round_result:JSON', 'input', fb)).toBe(fb)
+    const n = wireNormalForHandle({ type: 'plain/x', data: {} }, memDef, 'type:round_result:JSON', 'input', fb)
+    expect(n).not.toBe(fb)
+    expect(n.y).toBeLessThan(0)
+    // 兜底形状该口角度 90° → 法线 ≈ (0,-1)，仅浮点误差
+    near(Math.abs(n.x), 0, 1e-9)
   })
 
   it('非 type: handle / def 无该端口 → 回退四方向', () => {

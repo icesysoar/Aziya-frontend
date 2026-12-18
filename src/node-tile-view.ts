@@ -115,11 +115,22 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
           ...(bypassed ? [h('polygon', { class: 'alpha-node__plate-bypass', points: bodyPts })] : []),
         ]
       : []),
-    // 四条斜切分隔线（= rect.json 每块自带的 `edge`）：5 块 ⇒ 4 条线；少画中间那对就只剩 3 段，牌看起来不像 Houdini 的切板
-    ...plateGeo.edges.map(([a, b], i) => h('line', {
-      class: 'alpha-node__plate-cut', 'data-cut': String(i),
-      x1: String(a[0]), y1: String(a[1]), x2: String(b[0]), y2: String(b[1]),
-    })),
+    // 切线（= 每块旗标自带的 `edge`）：5 块 ⇒ 4 条线；少画中间那对就只剩 3 段，牌看起来不像 Houdini 的切板。
+    // 无显式 edge 的旗标（circle/null/shop/vop，Houdini 原文就没写）：整条闭合描边补位 ——
+    // 旗标区整圈描边正是原版效果（官方 help 截图：circle 四象限放射线 + 内环可见）。2026-12-18 用户实拍「有些形状没有切割线」
+    ...plateGeo.polygons.map((poly, i) => {
+      const e = plateGeo.flagEdges[i]
+      if (e) {
+        return h('line', {
+          class: 'alpha-node__plate-cut', 'data-cut': String(i),
+          x1: String(e[0][0]), y1: String(e[0][1]), x2: String(e[1][0]), y2: String(e[1][1]),
+        })
+      }
+      return h('polygon', {
+        class: 'alpha-node__plate-cut alpha-node__plate-cut--closed', 'data-cut': String(i),
+        points: polygonPoints(poly),
+      })
+    }),
     // 轮廓描边：rect 不画（卡片自带圆角边框）；非 rect 画真轮廓边
     ...(plateGeo.name !== 'rect'
       ? [h('polygon', {
@@ -169,12 +180,16 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     plate,
     flagLayer,
     // 名字在**牌外**（Houdini 原样：牌里只有图标 + 五块切板，节点名画在牌右侧）；onNameDblclick 只由蓝图壳递（双击名字 = 改名）：必须 stopPropagation；否则冒泡到瓦片的 onToggle —— 改个名把人带进子图就是事故
+    // 名字在**牌外**（Houdini 原样：牌里只有图标 + 五块切板，节点名画在牌右侧）；onNameDblclick 只由蓝图壳递（双击名字 = 改名）：必须 stopPropagation；否则冒泡到瓦片的 onToggle —— 改个名把人带进子图就是事故。
+    // 改名双名（2026-12-18 用户口述原版样式）：新名强对比主行 + 原类型名灰显小字（主题轴 --an-muted-foreground，不硬编码 hex）
     h('span', {
       class: 'alpha-node__tile-name',
       onDblclick: onNameDblclick
         ? (e: MouseEvent) => { e.stopPropagation(); onNameDblclick(e); }
         : undefined,
-    }, displayTitle),
+    }, typeName
+      ? [displayTitle, h('span', { class: 'alpha-node__tile-name-orig' }, typeName)]
+      : displayTitle),
     // 运行时徽章：八态图标与文案都来自状态真源的映射表（票 03），本文件只画不判
     badge ? [h('span', {
       class: 'alpha-node__runtime-badge',
