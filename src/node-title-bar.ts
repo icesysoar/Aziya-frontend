@@ -202,13 +202,23 @@ export default defineComponent({
             fanOpen.value = false;
             showColorPicker.value = false;
         }
+        // 其他弹层一开，环就收（Houdini：同一时刻只有一个弹层，用户 2026-12-18 裁定）。
+        // 右键菜单 / 画布 / 节点的 contextmenu 都会冒泡到 document，挂这里最省事也最全。
+        function onOtherMenuOpened() {
+            if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+            hoverNodeId.value = null;
+            fanOpen.value = false;
+            showColorPicker.value = false;
+        }
         onMounted(() => {
             document.addEventListener('mousemove', onRingMove);
             document.addEventListener('mouseleave', onRingLeave);
+            document.addEventListener('contextmenu', onOtherMenuOpened);
         });
         onBeforeUnmount(() => {
             document.removeEventListener('mousemove', onRingMove);
             document.removeEventListener('mouseleave', onRingLeave);
+            document.removeEventListener('contextmenu', onOtherMenuOpened);
             if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
         });
 
@@ -300,24 +310,24 @@ export default defineComponent({
             return h('svg', p, paths);
         }
         // 旧「内置图标三条」随 v30 环收成四面旗退役：重置 / 颜色 / 展开页三格已并入右键菜单；留在这里就是没有生产者的皮肤（本项目 §0 硬规则：删动作要连图标一起删）
+        // 2026-12-18 图标字形抄 Houdini 官方 help 截图 node_ring.jpg（.scratch/houdini-help/ 四张放大裁片）：
+        // 忽略 = 下穿箭头（黄）、显示 = 眼睛（蓝）、锁定 = 挂锁（红）、模板 = T 恤（粉）
         const ICON_BYPASS = [
-            h('circle', { cx: '12', cy: '12', r: '9' }),
-            h('line', { x1: '5.8', y1: '5.8', x2: '18.2', y2: '18.2' }),
+            h('line', { x1: '6', y1: '4.5', x2: '18', y2: '4.5' }),
+            h('line', { x1: '12', y1: '4.5', x2: '12', y2: '18' }),
+            h('path', { d: 'M6.5 12.5 12 18.5 17.5 12.5' }),
         ];
-        // 槽 1 运行锁：挂锁。槽 2 静音（template）：叠层里空一格。槽 3 输出（display）：屏幕 + 播放头。
+        // 槽 1 运行锁：挂锁。槽 2 静音（template）：T 恤。槽 3 输出（display）：眼睛。
         const ICON_LOCK = [
             h('rect', { x: '4.5', y: '10.5', width: '15', height: '10', rx: '2' }),
             h('path', { d: 'M8 10.5V7.5a4 4 0 0 1 8 0v3' }),
         ];
         const ICON_TEMPLATE = [
-            h('rect', { x: '4', y: '4', width: '16', height: '16', rx: '3' }),
-            h('line', { x1: '4', y1: '10', x2: '20', y2: '10' }),
-            h('line', { x1: '4', y1: '15', x2: '20', y2: '15' }),
+            h('path', { d: 'M8.5 3.5 3.5 8l3 3 2-1.5V20.5h9V9.5l2 1.5 3-3-5-4.5c-1 1.4-2.3 2-4 2s-3-.6-4-2Z' }),
         ];
         const ICON_DISPLAY = [
-            h('rect', { x: '3.5', y: '5', width: '17', height: '12', rx: '2' }),
-            h('line', { x1: '9', y1: '21', x2: '15', y2: '21' }),
-            h('line', { x1: '12', y1: '17', x2: '12', y2: '21' }),
+            h('path', { d: 'M2 12c3-5.5 6.8-7.5 10-7.5S19 6.5 22 12c-3 5.5-6.8 7.5-10 7.5S5 17.5 2 12Z' }),
+            h('circle', { cx: '12', cy: '12', r: '3.5', fill: 'currentColor', stroke: 'none' }),
         ];
         // 第 5 格（v31 复位）：感叹号。Houdini 原版同位是**消息徽章**（GraphMessageBadgeDot；NodeGraphDark.inc:145 —— 节点带警告/错误时牌下挂「!」，点了看消息）；我们这边；消息/参数/状态的完整读数在**节点面板**里，所以这一格 = 打开这颗节点的面板
         const ICON_EXCLAIM = [
@@ -326,13 +336,17 @@ export default defineComponent({
             h('line', { x1: '12', y1: '16.2', x2: '12', y2: '16.4' }),
         ];
 
-        // ── 扇形槽位表（v31：四面旗 + 第 5 格感叹号）────────────────────────────；用户 2026-11-29 实拍口径（三条一起读才完整）：「圆盘上的 4 个按钮，其功能应该同样传递到里面的对应按钮上，这样就能看到使用后的结果」；「两边的功能按下去后的效果必须是一样的」；「你干嘛把我的扇形里面的第 5 个给删除了？……原版有一个感叹号，原版它也有；它的感叹号就是显示我们的面板」；⇒ 四面旗（`sop.json` 槽 0..3）与牌面四槽逐位同一组，点击只派发；`alpha-node-flag-toggle` 事件桥（与牌面共用 CanvasPanel 的唯一写口）；⇒ 第 5 格（270°，旧版「展开页」那格）= 感叹号 → 打开节点面板；（emit 'open-node-page'，与右键菜单 / 双击瓦片同一条 openNodePage 落点）；四旗角度取四个角，底部这格给感叹号 —— 即 v15 那版「45/135/225/270/315」栅格
+        // ── 扇形槽位表（2026-12-18 对齐 Houdini 原版角度，源 = 官方 help node_ring.jpg + flags.txt）──
+        // 原版：显示=右上 45°（蓝眼睛）/ 模板=右下 135°（粉 T 恤）/ 锁定=左下 225°（红挂锁）/
+        // 信息=左 270°（i）/ 忽略=左上 315°（黄箭头）。旧版整组左右镜像（bypass45/lock135/template225/
+        // display315）被实拍打回，本表已归位。⚠ 数组必须保持**顺时针**序：arcRanges 的邻距按数组
+        // 顺序取（i-1/i+1），乱序会把宽距块切错。
         const FLAG_ACTS: Array<{ key: string; flag?: string; deg: number; title: string; icon: unknown[] }> = [
-            { key: 'bypass', flag: 'bypass', deg: 45, title: '忽略节点 (Bypass)', icon: ICON_BYPASS },
-            { key: 'lock', flag: 'locked', deg: 135, title: '运行锁 (Lock)', icon: ICON_LOCK },
-            { key: 'template', flag: 'muted', deg: 225, title: '静音 (Template：在图上但不参与计算)', icon: ICON_TEMPLATE },
-            { key: 'display', flag: 'display', deg: 315, title: '输出节点 (Display：跑图停在这颗)', icon: ICON_DISPLAY },
+            { key: 'display', flag: 'display', deg: 45, title: '输出节点 (Display：跑图停在这颗)', icon: ICON_DISPLAY },
+            { key: 'template', flag: 'muted', deg: 135, title: '静音 (Template：在图上但不参与计算)', icon: ICON_TEMPLATE },
+            { key: 'lock', flag: 'locked', deg: 225, title: '运行锁 (Lock)', icon: ICON_LOCK },
             { key: 'page', deg: 270, title: '节点信息（打开这颗节点的面板）', icon: ICON_EXCLAIM },
+            { key: 'bypass', flag: 'bypass', deg: 315, title: '忽略节点 (Bypass)', icon: ICON_BYPASS },
         ];
         // 槽位物理占位 = 中心角 ±22.5°（`radialmenu.py`：8 等分 45°，槽 k 顺时针 = 360 − 45k）。
         const FAN_SLOT_HALF_DEG = 22.5;   // 360 / 8 / 2

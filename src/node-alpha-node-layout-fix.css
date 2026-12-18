@@ -1524,7 +1524,10 @@
 /* ── 材质 = NodeGraphDark.inc 原文（暗档），不是自己调的白盘 ─────────────────；GraphFlyoutBackgroundFlagOn/Off: BLACK + Blend 0.78 / 0.95  ⇒ 区域底是**近黑；GraphFlyoutEdgeFlagOff:          GREY(0.3)                 ⇒ 边线 #4d4d4d；GraphFlyoutRegionAlpha:          0.8                       ⇒ 整层 80%；⚠ 这几个值直接决定「看起来像不像 Houdini」：暗档浅色填充会变成几片白纸；v29.3（2026-10-30 用户令「白色调跟着白色调，黑色调跟着黑色调」）：暗档保持；NodeGraphDark 近黑薄片；亮档同构换白薄片 + 深图标 —— 亮调 id 清单以 theme.ts；dark:false 为真相源（与 alpha-design-tokens.css 同一份列举，勿只列一半） */
 .sel-menu-root {
   --an-flyout-bg: #000;
-  --an-flyout-blend: 0.78;      /* GraphFlyoutBackgroundBlendFlagOn */
+  /* 旗未开的扇区底（GraphFlyoutBackgroundBlendFlagOff 0.95 = 95% 黑）；
+     旗开的扇区不走这个 blend，见 .sel-ring__slot--on 的 22% 旗色混合（0.78 那条） */
+  --an-flyout-blend: 0.95;
+  --an-flyout-blend-on: 0.78;   /* GraphFlyoutBackgroundBlendFlagOn（旗色 22% 入黑底） */
   --an-flyout-edge: #4d4d4d;    /* GraphFlyoutEdgeFlagOff GREY(0.3) */
   --an-flyout-alpha: 0.8;       /* GraphFlyoutRegionAlpha */
   --an-flyout-icon: #cccccc;        /* NodeGraphDark: GraphNameText GREY(0.8) */
@@ -1595,11 +1598,13 @@
   stroke: var(--sel-flag-color);
 }
 .sel-ring__slot--on { color: var(--sel-flag-color); }
+/* 旗开扇区（GraphFlyoutBackgroundBlendFlagOn 0.78 ⇒ 底色 78% + 旗色 22%）：
+   2026-12-18 用户实拍「颜色透明度有问题」——旧版 72% 旗色实块比原版浓太多，改抄原版配比 */
 .sel-ring__slot--on .sel-ring__sector {
-  fill: color-mix(in srgb, var(--sel-flag-color) 72%, var(--an-flyout-bg));
+  fill: color-mix(in srgb, var(--sel-flag-color) 22%, var(--an-flyout-bg));
   stroke: var(--sel-flag-color);
 }
-.sel-ring__slot--on:hover .sel-ring__sector { fill: var(--sel-flag-color); }
+.sel-ring__slot--on:hover .sel-ring__sector { fill: color-mix(in srgb, var(--sel-flag-color) 45%, var(--an-flyout-bg)); }
 /* 拾色器：弹在环外。锚点由 NodeTitleBar 给 inline left/top + transform（按色槽
    在东半还是西半翻面），本体沿用 .sel-toolbar__color-picker 的格栅与令牌。 */
 .sel-ring__picker { position: absolute; z-index: 1; pointer-events: auto; }
