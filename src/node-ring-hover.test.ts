@@ -83,11 +83,12 @@ describe('持久环跟旗标走（不是跟选中走）', () => {
     expect(bar).toContain("addEventListener('mousemove'")
   })
 
-  it('环色取自 Houdini 原文令牌（蓝环 #308DFF / 紫盘 #A779FF），不再吃主色', () => {
+  it('环色走本仓原档（用户 2026-12-18 裁定「颜色按我们这边为准」），不吃 Houdini 原值', () => {
     const css = src('node-alpha-node-layout-fix.css')
-    expect(css).toContain('--an-halo-display: #308dff')
-    expect(css).toContain('--an-halo-render: #a779ff')
-    expect(css).toMatch(/\.sel-ring__disc\s*\{[^}]*--an-halo-render/)
-    expect(css).toMatch(/\.sel-ring__ring\s*\{[^}]*--an-halo-display/)
+    // 位置/触发抄 Houdini，颜色轴不走 Houdini：盘 = 主题主色，环 = 主色 45% 混透明
+    expect(css).toMatch(/\.sel-ring__disc\s*\{[^}]*--an-primary/)
+    expect(css).toMatch(/\.sel-ring__ring\s*\{[^}]*color-mix\([^)]*--an-primary/)
+    // Houdini 原值令牌不得回流（上一次误换色就是从这里进的）
+    expect(css).not.toContain('--an-halo-')
   })
 })
