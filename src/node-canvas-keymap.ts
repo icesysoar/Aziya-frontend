@@ -67,6 +67,10 @@ const KEYMAP: KeymapEntry[] = [
   // Shift+R：旋转输入连接（Houdini wire.html / nodegraphutils.rotateInputs）；shift 敏感由
   // matchShortcut 的 entry.shift 判定保证 —— 单键 r 不命中（表是快捷键唯一真相源）。
   { mod: 'single', key: 'r', shift: true, action: 'rotateInputConnections', pd: true },
+  // Houdini wire.html 的两种「画过去」手势：按住 Y 划线剪线、按住 J 划过节点顺次连线。
+  // 这里只登记按下；抬起与鼠标轨迹由组件层收（keydown 表仍是按键唯一真相源）。
+  { mod: 'single', key: 'y', action: 'armWireCut', pd: true },
+  { mod: 'single', key: 'j', action: 'armWireJoin', pd: true },
   { mod: 'single', key: 'h', action: 'toggleFlipH' },
   { mod: 'single', key: 'v', action: 'flipV' },
   // 连线值回显（Houdini wire value dot；对齐 Houdini 用快捷键切 wire value 显示）。opt-in，
@@ -159,6 +163,8 @@ const ACTION_DESC: Record<string, string> = {
   // 现在它落进本应用真有的那一态（忽略 = 不执行、接线跨过），名字与话一起跟上。
   toggleBypass: '忽略 / 取消忽略（不执行，接线跨过）',
   rotateInputConnections: '旋转输入连接（Shift+R，Houdini 式循环左移一格）',
+  armWireCut: '剪线（按住 Y 拖过连线，Houdini 式）',
+  armWireJoin: '顺次连线（按住 J 划过多个节点，Houdini 式）',
   toggleFlipH: '水平翻转',
   flipV: '垂直翻转',
   toggleWireValues: '显示 / 隐藏连线上的值（这一轮流过的数据）',
@@ -201,6 +207,7 @@ export const KEYMAP_GROUPS = [
 /** action → 分组 key */
 const ACTION_GROUP: Record<string, string> = {
   copy: 'edit', cut: 'edit', paste: 'edit', selectAll: 'edit', duplicate: 'edit', group: 'edit', undo: 'edit', redo: 'edit', deleteSelected: 'edit',
+  armWireCut: 'edit', armWireJoin: 'edit',
   save: 'save', exportApi: 'save', load: 'save', exportWorkflow: 'save',
   run: 'run', runToggle: 'run', queueActive: 'run', queueFailed: 'run', queueClose: 'run',
   zoomIn: 'canvas', zoomOut: 'canvas', zoomReset: 'canvas', zoomResetSingle: 'canvas',

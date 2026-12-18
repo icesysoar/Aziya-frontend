@@ -21,11 +21,42 @@ import { claimNewNode } from './node-graph-identity.ts';
 import { expandToBundle } from './node-port-bus-fold.ts';
 import { serializeClipboardNodes, buildPastedNode, anchorPastedPositions } from './node-canvas-serialize.ts';
 import { matchShortcut } from './node-canvas-keymap.ts';
+import { portHandleId } from './node-port-types.ts';
+import {
+    edgesCrossedByCut, orderNodesByDraw, planJoinConnections,
+    type NodeBox, type Point,
+} from './node-wire-gesture.ts';
+import { addWireDot, moveWireDot, toggleDotPin, syncWireDotStore } from './node-wire-dots.ts';
 import { startNodeDrag, readNodeDragPayload, allowNodeDrop, startBlueprintDrag, readBlueprintDragPayload } from './node-canvas-drag.ts';
 import { isInterfaceNodeId } from './node-subgraph-interface.ts';
 // 从库里**拖**一张蓝图到画布 = 摆一颗引用壳，与右键「添加到画布」同一个造壳口（blueprint-ref）。
 import { blueprintRefNode, findBlueprintDef } from './node-blueprint-ref.ts';
 import { loadBlueprintDefs } from './node-blueprint-manager.ts';
+
+/** 把 SVG path 按弧长等距采样成流坐标点 —— Y 剪线用真画出来的线判相交，不猜边的形状 */
+function sampleSvgPath(pathEl: SVGPathElement | null, count = 32): Point[] {
+    if (!pathEl || typeof pathEl.getTotalLength !== 'function') return [];
+    try {
+        const total = pathEl.getTotalLength();
+        if (!(total > 0)) return [];
+        const pts: Point[] = [];
+        for (let i = 0; i <= count; i++) {
+            const p = pathEl.getPointAtLength((total * i) / count);
+            pts.push({ x: p.x, y: p.y });
+        }
+        return pts;
+    } catch { return []; }
+}
+
+/** 点到折线最近的采样点（Alt+点线加点用，落在真的那根线上） */
+function nearestOnPath(pts: Point[], at: Point): Point | null {
+    let best: Point | null = null, bestD = Infinity;
+    for (const p of pts) {
+        const d = (p.x - at.x) ** 2 + (p.y - at.y) ** 2;
+        if (d < bestD) { bestD = d; best = p; }
+    }
+    return best;
+}
 
 export function useDragAndKeys(deps: any) {
     const {
@@ -35,6 +66,8 @@ export function useDragAndKeys(deps: any) {
         onExportWorkflow, onResetView, onClear,
         onToggleBypassViaKey, onToggleFlipH, autoLayout,
         onToggleWireValues, onRotateInputConnections,
+        // Houdini 手势三件：剪线/顺次连线要端口定义与同一个连接闸；加点只写边数据。
+        getNodeDef, canConnect, onConnect,
         createGroupFromSelection,
         onInterfaceDisconnect,
         flowViewport, flowInstance,
@@ -100,6 +133,154 @@ export function useDragAndKeys(deps: any) {
 
     function onDragOver(event: any) {
         allowNodeDrop(event);
+    }
+
+    // ── Houdini 手势：Y 剪线 / J 顺次连线 / Alt+点线加点 ────────────────
+    // 按下 Y/J 只「上膛」；真轨迹在鼠标按下→抬起之间收。抬起 Y/J 但鼠标还没松手，
+    // 这一次划线仍然做完（和人手的操作顺序一致）。
+    let cutArmed = false;
+    let joinArmed = false;
+    let gesture: {
+        mode: 'cut' | 'join' | 'dot';
+        pts: Point[];
+        ids?: string[];
+        index?: number;
+    } | null = null;
+
+    function isTextEntry(target: any) {
+        return !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
+            || target.tagName === 'SELECT' || target.isContentEditable);
+    }
+
+    function bundleIdsForEdge(id: string): string[] {
+        const seed = edges.value.filter((e: any) => String(e.id) === id);
+        if (!seed.length) return [id];
+        return expandToBundle(edges.value as any[], seed as any[]).map((e: any) => String(e.id));
+    }
+
+    function onKeyUp(event: any) {
+        const k = String(event?.key || '').toLowerCase();
+        if (k === 'y') cutArmed = false;
+        if (k === 'j') joinArmed = false;
+    }
+
+    function onWireGestureDown(event: any) {
+        if (event.button !== 0) return;
+        const el = event.target as Element | null;
+        if (isTextEntry(el)) return;
+
+        // Alt+点：点在线上是加路由点，点在已有点上是切固定/普通（官方 pin 语义）。
+        if (event.altKey) {
+            const dotEl = el?.closest?.('.aziya-wire-dot') as SVGElement | null;
+            if (dotEl) {
+                const edgeId = dotEl.getAttribute('data-edge-id') || '';
+                const idx = parseInt(dotEl.getAttribute('data-dot-index') || '0', 10);
+                edges.value = toggleDotPin(edges.value, bundleIdsForEdge(edgeId), idx);
+                syncWireDotStore(edges.value);
+                pushHistory();
+                setStatus('已切换这个点的固定状态', 'info');
+                event.preventDefault(); event.stopPropagation();
+                return;
+            }
+            const edgeEl = el?.closest?.('.vue-flow__edge') as SVGElement | null;
+            if (!edgeEl) return;
+            const edgeId = edgeEl.getAttribute('data-id') || '';
+            const pathEl = edgeEl.querySelector('.vue-flow__edge-path') as SVGPathElement | null;
+            const pts = sampleSvgPath(pathEl);
+            const nearest = pts.length ? nearestOnPath(pts, flowPointAt(event.clientX, event.clientY)) : null;
+            if (!edgeId || !nearest) return;
+            edges.value = addWireDot(edges.value, bundleIdsForEdge(edgeId), nearest);
+            syncWireDotStore(edges.value);
+            pushHistory();
+            setStatus('已在这根线上加一个路由点（拖它改走向，Alt+点它固定）', 'info');
+            event.preventDefault(); event.stopPropagation();
+            return;
+        }
+
+        // 没按 Alt 点在路由点上 = 拖着它改走向。
+        const dotEl = el?.closest?.('.aziya-wire-dot') as SVGElement | null;
+        if (dotEl && !cutArmed && !joinArmed) {
+            const edgeId = dotEl.getAttribute('data-edge-id') || '';
+            gesture = {
+                mode: 'dot', pts: [], ids: bundleIdsForEdge(edgeId),
+                index: parseInt(dotEl.getAttribute('data-dot-index') || '0', 10),
+            };
+            event.preventDefault(); event.stopPropagation();
+            return;
+        }
+
+        if (!cutArmed && !joinArmed) return;
+        gesture = { mode: cutArmed ? 'cut' : 'join', pts: [flowPointAt(event.clientX, event.clientY)] };
+        event.preventDefault(); event.stopPropagation();
+    }
+
+    function onWireGestureMove(event: any) {
+        if (!gesture) return;
+        const p = flowPointAt(event.clientX, event.clientY);
+        if (gesture.mode === 'dot') {
+            edges.value = moveWireDot(edges.value, gesture.ids || [], gesture.index ?? 0, p);
+            syncWireDotStore(edges.value);
+        } else {
+            gesture.pts.push(p);
+        }
+        event.preventDefault(); event.stopPropagation();
+    }
+
+    function onWireGestureUp(event: any) {
+        const g = gesture;
+        gesture = null;
+        if (!g) return;
+        if (g.mode === 'dot') {
+            syncWireDotStore(edges.value);
+            pushHistory();
+            setStatus('已移动路由点', 'info');
+            event.preventDefault(); event.stopPropagation();
+            return;
+        }
+        if (g.pts.length < 2) return;
+
+        if (g.mode === 'cut') {
+            const samples = new Map<string, Point[]>();
+            document.querySelectorAll('.vue-flow__edge[data-id]').forEach((node) => {
+                const id = node.getAttribute('data-id') || '';
+                const pathEl = node.querySelector('.vue-flow__edge-path') as SVGPathElement | null;
+                if (id) samples.set(id, sampleSvgPath(pathEl));
+            });
+            const crossed = edgesCrossedByCut(edges.value as any[], g.pts, (e) => samples.get(String(e.id)) || []);
+            if (!crossed.length) { setStatus('这一划没碰到连线', 'info'); return; }
+            const bundle = expandToBundle(
+                edges.value as any[],
+                edges.value.filter((e: any) => crossed.includes(String(e.id))) as any[],
+            ) as any[];
+            const ids = new Set(bundle.map((e) => String(e.id)));
+            edges.value = edges.value.filter((e: any) => !ids.has(String(e.id)));
+            syncWireDotStore(edges.value);
+            pushHistory();
+            setStatus('已剪断 ' + ids.size + ' 条连线', 'info');
+        } else {
+            const boxes: Record<string, NodeBox> = {};
+            document.querySelectorAll('.vue-flow__node[data-id]').forEach((node) => {
+                const id = node.getAttribute('data-id') || '';
+                const r = node.getBoundingClientRect();
+                if (!id || r.width < 1 || r.height < 1) return;
+                const a = flowPointAt(r.left, r.top);
+                const b = flowPointAt(r.right, r.bottom);
+                boxes[id] = { id, x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+            });
+            const order = orderNodesByDraw(nodes.value as any[], g.pts, boxes);
+            if (order.length < 2) { setStatus('这一划要经过至少两颗节点', 'info'); return; }
+            const planned = planJoinConnections(nodes.value as any[], edges.value as any[], order, {
+                getNodeDef,
+                handleOf: portHandleId,
+                canConnect: (p) => typeof canConnect === 'function' && !!canConnect(p),
+            });
+            if (!planned.length) { setStatus('这一划没有连出新线（端口不兼容或已经连过）', 'info'); return; }
+            for (const p of planned) onConnect(p);
+            syncWireDotStore(edges.value);
+            pushHistory();
+            setStatus('已顺次连上 ' + planned.length + ' 段', 'info');
+        }
+        event.preventDefault(); event.stopPropagation();
     }
 
     // 删除选中节点 + S1: 快捷键 Ctrl+C/V/A + E2: 全套快捷键
@@ -183,6 +364,9 @@ export function useDragAndKeys(deps: any) {
             case 'toggleWireValues': onToggleWireValues(); break;
             // Shift+R：Houdini 旋转输入连接（写口在 CanvasPanel，读 def.input_order 造 handle 表）
             case 'rotateInputConnections': if (typeof onRotateInputConnections === 'function') onRotateInputConnections(); break;
+            // Houdini 画过去手势：这里只上膛，松开鼠标那一划才真正执行。
+            case 'armWireCut': cutArmed = true; setStatus('按住 Y 拖过要剪断的连线', 'info'); break;
+            case 'armWireJoin': joinArmed = true; setStatus('按住 J 划过要顺次连接的节点', 'info'); break;
             case 'flipV': {
                 const selected = nodes.value.filter((n: any) => n.selected);
                 if (selected.length === 0) { setStatus('请先选中节点', 'error'); break; }
@@ -375,6 +559,10 @@ export function useDragAndKeys(deps: any) {
         onDrop,
         onDragOver,
         onKeyDown,
+        onKeyUp,
+        onWireGestureDown,
+        onWireGestureMove,
+        onWireGestureUp,
         copySelection,
         cutSelection,
         pasteClipboard,
