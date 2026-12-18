@@ -50,6 +50,8 @@ import ColorPickerModal, { pickColor } from './ui-ColorPickerModal.vue';
 import { flowGridStyle, minimapClickToFlow, screenToFlow } from './node-canvas-geometry.ts';
 // W7.3 (platform-02-7): 剪贴板序列化 + 快捷键表纯函数抽取；（剪贴板那两个纯函数只由 useDragAndKeys 调用 —— 这里不再引一遍，免得看着像第二份粘贴实现）
 import { matchShortcut } from './node-canvas-keymap.ts';
+import { rotateInputConnections } from './node-input-rotation.ts';
+import { portHandleId } from './node-port-types.ts';
 // W7.4 (platform-02-8): 节点拖拽状态机抽取
 import { startNodeDrag, readNodeDragPayload, allowNodeDrop } from './node-canvas-drag.ts';
 import { useUiStore } from './ui-store.ts';
@@ -1232,6 +1234,32 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // nodes-66 方案 B: guardedOnUpdateNodes 回写守护已退役 —— 应用态画布整体；v-show 隐藏且不再喂 override, `nodes:` prop 恒为编排真源, 回写即编排回写
 
+        // Shift+R 旋转输入连接（Houdini nodegraphutils.rotateInputs）：写口只此一处。
+        // 输入口有序表取 def.input_order（required+optional，跳过 _ 内部字段），与 createNodeComponent
+        // 的 allInputs / connect 的 targetHandles 同一套顺序 + portHandleId 构造器（判据不留两份）。
+        function onRotateInputConnections() {
+            const selected = nodes.value.filter((n: any) => n.selected);
+            if (selected.length === 0) { setStatus('请先选中节点再旋转输入连接', 'warn'); return; }
+            let changed = 0;
+            const next = edges.value.map((e: any) => ({ ...e }));
+            for (const node of selected) {
+                const def = getNodeDef(node.type);
+                if (!def) continue;
+                const types = def.input_port_types || {};
+                const order = def.input_order || { required: [], optional: [] };
+                const names = [...(order.required || Object.keys(def.input?.required || {})),
+                               ...(order.optional || Object.keys(def.input?.optional || {}))]
+                    .filter((name: string) => !name.startsWith('_'));
+                const handles = names.map((name: string) => portHandleId(name, types[name]));
+                const rotated = rotateInputConnections(node.id, next, handles);
+                if (rotated !== next) { changed++; next.splice(0, next.length, ...rotated); }
+            }
+            if (!changed) { setStatus('无可旋转的输入连接（需 ≥2 条入线）', 'info'); return; }
+            edges.value = next;
+            pushHistory();
+            setStatus('已旋转 ' + changed + ' 个节点的输入连接', 'info');
+        }
+
         // P4: 拖拽建节点 + 键盘快捷键 + 剪贴板/对齐分布 内聚抽取；⚠️ 锚点刻意放最后: onKeyDown 依赖 onDuplicateNodes/onSave/onRun/onClear 等由其它；composable 以 const 解构产出的符号, 必须等它们声明完才能传入 (否则 TDZ)；本组函数的引用点 (render props / onMounted 回调 / 菜单 action 箭头函数) 都是运行时才求值, 故安全
         const {
             onDragStart,
@@ -1264,6 +1292,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onToggleBypassViaKey,
             onToggleFlipH,
             onToggleWireValues: () => ui.toggleWireValues(),
+            onRotateInputConnections,
             autoLayout,
             createGroupFromSelection,
             // 下钻里删掉一条接口线 = 撤销那一格的提升/落点（判据在 subgraph-interface）
