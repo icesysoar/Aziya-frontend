@@ -12,17 +12,21 @@
 import type { MenuEntry, MenuItem } from './ui-menu-schema.ts'
 import { NODE_SHAPE_NAMES, NODE_SHAPES, shapeForNodeType } from './node-shape-registry.ts'
 
-// 菜单图标是 24×24 stroke 线性图标（renderMenuIcon），outline 留 2px padding 免得描边被裁
+// 菜单图标是 24×24 stroke 线性图标（renderMenuIcon），outline 留 2px padding 免得描边被裁。
+// 坐标是 Houdini 原生 uniform：x∈0..1 相对板宽、y∈0..0.3 同尺度（0=顶）。
+// 图标里牌宽 20px ⇒ 牌高 6px，垂直居中起点 (24-6)/2 = 9；x/y 同一像素尺度，不能把 y 当 0..1 拉满。
 const ICON_SIZE = 24
 const ICON_PAD = 2
 const ICON_SPAN = ICON_SIZE - ICON_PAD * 2
+const PLATE_H = 0.3
+const ICON_Y0 = (ICON_SIZE - PLATE_H * ICON_SPAN) / 2
 
 /** Houdini 真 outline → SVG path d（M…L…Z），与属性栏 polygon 同一份轮廓数据。 */
 export function shapeIconPathD(name: string): string {
   const outline = NODE_SHAPES[name]?.outline
   if (!outline || outline.length === 0) return ''
   const pts = outline.map(([x, y], i) =>
-    `${i === 0 ? 'M' : 'L'}${(ICON_PAD + x * ICON_SPAN).toFixed(2)} ${(ICON_PAD + y * ICON_SPAN).toFixed(2)}`,
+    `${i === 0 ? 'M' : 'L'}${(ICON_PAD + x * ICON_SPAN).toFixed(2)} ${(ICON_Y0 + y * ICON_SPAN).toFixed(2)}`,
   )
   return pts.join(' ') + ' Z'
 }

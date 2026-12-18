@@ -838,7 +838,9 @@
   height: 100%;
   z-index: 0;
   pointer-events: none;
-  overflow: hidden;
+  /* Houdini 原生形状里 diamond/bone/circle 等的 outline 本就小幅越过牌框（±0.06）。
+     旧版 overflow:hidden 把越界尖角裁平 ⇒ 用户实拍「锯齿缺角 / 跟狗啃一样」。改为画出不裁。 */
+  overflow: visible;
 }
 /* 旗标层：与切板**同几何、不同层**（几何同源于 node-tile-view 的 plateGeo，不会错位）；存在的唯一理由：让「亮着的旗」压过忽略/静音那层灰罩 —— Houdini 里被忽略那颗的牌面退到背景；黄旗是全牌最亮的读数据；同住一层会被罩子一起蒙掉（2026-11-29 实测）；z-index 2 落在瓦片自己的层叠上下文里（瓦片是 z-index:0），与灰罩 z-index 1 同域比较才有效 */
 .node-editor-shell .alpha-node__plate-flags {
@@ -848,7 +850,8 @@
   height: 100%;
   z-index: 2;
   pointer-events: none;
-  overflow: hidden;
+  /* 与切板层同口径：原生坐标下斜切形状的旗标块也会小幅越界，画出不裁 */
+  overflow: visible;
 }
 .node-editor-shell .alpha-node__plate-flag {
   fill: transparent;
