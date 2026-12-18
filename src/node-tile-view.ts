@@ -92,25 +92,40 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   const plateGeo = plateGeometry(shapeForNodeType(nodeName, (props.data as { shape?: unknown } | undefined)?.shape));
   const overflow = flagSlotOverflow(family, plateGeo.polygons.length);
   if (overflow.length) console.warn(`[节点旗标] ${overflow.join('；')}；请回抄对应 NodeShapeFlags 或扩瓦片几何。`);
+  // 非 rect 形状的真轮廓点：rect 走卡片自己的圆角（不重复画），其余形状用注册表那颗 Houdini outline 造**本体**
+  // （2026-12-18 用户实拍「选了形状外形还是方的」根因：此前只在 SVG 画 fill:none 描边，矩形底板没裁）
+  const bodyPts = plateGeo.name !== 'rect' ? polygonPoints(shapeOutline(plateGeo.name)) : '';
   const plate = h('svg', {
     class: 'alpha-node__plate',
     viewBox: '0 0 1 1',
     preserveAspectRatio: 'none',
     'aria-hidden': 'true',
   }, [
-    // 真轮廓：rect 走卡片自己的圆角（不重复描），非 rect 形状（data.shape='tilted' 等）在这里；画注册表里那颗真轮廓 —— 否则换了形状牌身仍是圆角矩形、旗标块飘在方框上对不上；描边用中性色（与斜切线同族），不填色（填色会盖住卡片染色层 --node-bg）
     ...(plateGeo.name !== 'rect'
-      ? [h('polygon', {
-          class: 'alpha-node__plate-outline',
-          'data-shape': plateGeo.name,
-          points: polygonPoints(shapeOutline(plateGeo.name)),
-        })]
+      ? [
+          // 底色本体（取代根节点 background）：形状由 Houdini 真 outline 画出
+          h('polygon', { class: 'alpha-node__plate-body', points: bodyPts }),
+          // 染色层（取代 ::before 的矩形铺色）：用户选的 --node-bg 按真轮廓铺
+          h('polygon', { class: 'alpha-node__plate-tint', points: bodyPts }),
+        ]
       : []),
     // 四条斜切分隔线（= rect.json 每块自带的 `edge`）：5 块 ⇒ 4 条线；少画中间那对就只剩 3 段，牌看起来不像 Houdini 的切板
     ...plateGeo.edges.map(([a, b], i) => h('line', {
       class: 'alpha-node__plate-cut', 'data-cut': String(i),
       x1: String(a[0]), y1: String(a[1]), x2: String(b[0]), y2: String(b[1]),
     })),
+    // 轮廓描边：rect 不画（卡片自带圆角边框）；非 rect 画真轮廓边
+    ...(plateGeo.name !== 'rect'
+      ? [h('polygon', {
+          class: 'alpha-node__plate-outline',
+          'data-shape': plateGeo.name,
+          points: bodyPts,
+        })]
+      : []),
+    // 形状环（选中/旗标环）：非 rect 时矩形 outline 已撤销，环改画在真轮廓上（颜色继承 --an-node-flag-ring）
+    ...(plateGeo.name !== 'rect'
+      ? [h('polygon', { class: 'alpha-node__plate-ring', points: bodyPts })]
+      : []),
   ]);
   // ── 旗标层：**独立一层**，压在忽略/静音那层灰罩之上 ──────────────────────；2026-11-29 实测：旗标和切板同住一个 SVG 时，`.alpha-node--bypassed::before` 那层灰罩；（z-index 1，挂在根元素上）会把「被忽略那颗的黄旗」一起蒙掉 —— 而 Houdini 里正相反：牌面退到背景里，黄旗是全牌最亮的东西（GraphBypassFlag 实色 + GraphBypassColorBlend 只混牌面）；瓦片自己 `overflow: visible` 且 tile 是 z-index:0 的层叠上下文 ⇒ 在 tile 里抬 z-index 无效；只能把旗标搬到根元素下的第二层（z-index 2）。几何两处同源（同一份 plateGeo），不会错位
   const flagLayer = h('svg', {

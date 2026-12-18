@@ -882,6 +882,40 @@
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
+
+/* ── 非 rect 形状：本体按 Houdini 真 outline 变形（2026-12-18 用户实拍「选了形状外形还是方的」）──
+   ★ 根因：此前只画 fill:none 描边，矩形底板（--compact 根 background/border/border-radius + 瓦片 ::before 染色 +
+   矩形 outline 环）原封不动 ⇒ 换形状只是矩形上多一条线。现在非 rect 时撤销这四层矩形，本体改由 plate SVG
+   里的三颗多边形承担：body（底色铺真轮廓）/ tint（--node-bg 染色铺真轮廓）/ ring（选中·旗标环）。
+   ★ 只作用 [data-shape]:not(rect)：rect 与展开态/其它形态零变化，守住「不选形状=默认外观不变」。 */
+.node-editor-shell .alpha-node--compact[data-shape]:not([data-shape="rect"]) {
+  background: none !important;
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+.node-editor-shell .alpha-node--compact[data-shape]:not([data-shape="rect"]) .alpha-node__tile::before { background: none; }
+/* 形状本体底色：从根节点搬来（--an-card + 顶部 sheen 由 body 单一层承担，避免与矩形底重叠） */
+.node-editor-shell .alpha-node__plate-body {
+  fill: var(--an-card, #18181a);
+  stroke: none;
+}
+/* 染色层：--node-bg 只在用户给过（[data-bg]）时按真轮廓铺；没给过 = 透明，露出素板 */
+.node-editor-shell .alpha-node__plate-tint {
+  fill: var(--node-bg, transparent);
+  stroke: none;
+}
+/* 形状环：选中/旗标/运行态的颜色令牌（--an-node-flag-ring）改画在真轮廓上；透明值 = 不画 */
+.node-editor-shell .alpha-node__plate-ring {
+  fill: none;
+  stroke: var(--an-node-flag-ring, transparent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+/* 矩形环退役：非 rect 时根节点的 outline 会让方角露馅；颜色令牌本身仍由 body 的 ring polygon 继承 */
+.node-editor-shell .alpha-node--compact[data-shape]:not([data-shape="rect"]) {
+  outline: none !important;
+}
 /* 斜切分隔线：非等比缩放下必须走 non-scaling-stroke，否则线宽跟着被拉扁。
    颜色取**中性灰**而不是 --an-tile-ink（那个是给深底用的白）：浅底节点上白色 22% 等于没画。 */
 .node-editor-shell .alpha-node__plate-cut {

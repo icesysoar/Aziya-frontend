@@ -781,6 +781,8 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
     // ②: 收起条也要跟着状态亮 —— 三形态（编排卡 / 应用大卡 / 收起条）同一判据。
     class: ['alpha-node', 'alpha-node--data', 'alpha-node--app-form', 'alpha-node--compact', { 'alpha-node--selected': !!props.selected, 'alpha-node--bypassed': isNodeBypassed(props), 'alpha-node--muted': isNodeMuted(props), 'alpha-node--frozen': !!(props.data && (props.data as Record<string, unknown>).frozen), 'alpha-node--running': nodeStatus.value.get(props.id) === 'running', 'alpha-node--done': nodeStatus.value.get(props.id) === 'done', 'alpha-node--error': nodeStatus.value.get(props.id) === 'error', 'alpha-node--agent-op': !!agentOpOf(props), 'alpha-node--assistant-operating': isNodeOperating(props.id) }],
     'data-tk-tone': agentOpOf(props)?.tone || undefined,
+    // 形状标记挂根节点：CSS 用 [data-shape] 撤掉矩形底板/圆角/矩形环，本体改由瓦片 SVG 的真 outline 画（用户 2026-12-18「外形还是方的」）
+    'data-shape': _shapeName,
     style: [{ '--node-color': nodeColor }, nodeBgStyle(props.data), sizeStyle.value],
     // ui-57: 不再给整个板体挂原生 title —— 与 CSS 的端口悬停提示 (::after data-label)；叠加会形成双层 tooltip。内容入口 = 双击瓦片开独立页（2026-10-30 恒瓦片裁定）
     'aria-label': nodeName + '（双击打开节点页）',
