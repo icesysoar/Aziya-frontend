@@ -34,4 +34,15 @@ describe('形状选择 UI 三层接线', () => {
     expect(s).toContain('function onSetNodeShape')
     expect(s).toContain('setNodeShapeData(nodes.value')
   })
+
+  it('画布右键菜单也挂同一份形状子菜单，且拿到同一个写口', () => {
+    const c = src('composable-use-context-menu.ts')
+    expect(c).toContain('buildNodeShapeMenu(selectedNodes, onSetNodeShape)')
+    expect(c).toContain('submenu: colorSubmenu')
+    expect(c).toContain('shapeMenuItem')
+    const p = src('node-canvas-panel.ts')
+    const at = p.indexOf('useContextMenu({')
+    expect(at).toBeGreaterThan(-1)
+    expect(p.slice(at, at + 1600)).toContain('onSetNodeShape') // deps 真传了，不是只在属性栏那条链上
+  })
 })
