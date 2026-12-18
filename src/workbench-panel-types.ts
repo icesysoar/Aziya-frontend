@@ -17,7 +17,7 @@
  *   · 明暗 / 高对比 / 色盲主题、密度、间距由壳的 `--an-*` token 与 workbench-panels.css 决定。
  */
 
-export type WorkbenchPanelId = 'workbench.sourceControl' | 'workbench.editor' | 'workbench.agentChat' | 'workbench.explorer' | 'workbench.terminal'
+export type WorkbenchPanelId = 'workbench.sourceControl' | 'workbench.editor' | 'workbench.agentChat' | 'workbench.explorer' | 'workbench.terminal' | 'workbench.taskList' | 'workbench.context' | 'workbench.review' | 'workbench.engine'
 
 export type WorkbenchPanelState = 'loading' | 'ready' | 'empty' | 'error'
 
@@ -553,6 +553,146 @@ export interface TerminalParams extends WorkbenchPanelStateProps {
   command?: { value?: string; placeholder?: string; disabled?: boolean; onInput?: (value: string) => void; onSubmit?: () => void; onKeydown?: (event: KeyboardEvent) => void }
 }
 
+/* ── contract-12 收编面板：taskList / context / review / engine ──────────────
+ * 这四型此前由 trae-workflow 包内自绘（命令式 Vue 组件）。收编后包只给纯数据+回调，
+ * DOM/骨架/CSS/图标全部归壳。禁止传外观键（WORKBENCH_FORBIDDEN_PARAM_KEYS 全量体检）。
+ */
+export interface TaskListSession {
+  id: string
+  title?: string
+  preview?: string
+  active?: boolean
+  running?: boolean
+  onSelect?: () => void
+  onRename?: () => void
+  onRemove?: () => void
+}
+export interface TaskListProject {
+  key: string
+  name?: string
+  cwd?: string
+  collapsed?: boolean
+  sessions?: TaskListSession[]
+  onToggle?: () => void
+}
+export interface TaskListBlueprint {
+  goal?: string
+  steps?: Array<{ index: number | string; content?: string; status?: string; done?: boolean }>
+  outputs?: Array<{ path: string; label?: string; onOpen?: () => void }>
+  tools?: Array<{ name: string; count: number }>
+  meta?: string[]
+  collapsed?: boolean
+  onToggleCollapse?: () => void
+}
+export interface TaskListParams extends WorkbenchPanelStateProps {
+  title?: string
+  view?: 'tasks' | 'blueprint'
+  onSelectView?: (view: 'tasks' | 'blueprint') => void
+  newLabel?: string
+  onNew?: () => void
+  search?: { value?: string; placeholder?: string; onInput?: (value: string) => void }
+  projects?: TaskListProject[]
+  blueprint?: TaskListBlueprint
+  toolbar?: WorkbenchAction[]
+  onToolbarAction?: (id: string) => void
+  workspace?: { label?: string; onOpen?: () => void; onEdit?: () => void }
+  agent?: { name?: string; running?: boolean; state?: string }
+  emptyText?: string
+}
+
+export interface ContextFile {
+  id: string
+  rel?: string
+  path?: string
+  meta?: string
+  onRemove?: () => void
+}
+export interface ContextTool {
+  id?: string
+  name?: string
+  summary?: string
+  status?: 'running' | 'failed' | 'success' | string
+}
+export interface ContextParams extends WorkbenchPanelStateProps {
+  title?: string
+  count?: number
+  toolCount?: number
+  add?: { value?: string; placeholder?: string; disabled?: boolean; onInput?: (value: string) => void; onSubmit?: () => void }
+  clear?: { disabled?: boolean; onClick?: () => void }
+  files?: ContextFile[]
+  tools?: ContextTool[]
+  runningCount?: number
+  failedCount?: number
+  error?: string
+  empty?: { title?: string; detail?: string }
+}
+
+export interface ReviewDiffFile {
+  path: string
+  isNew?: boolean
+  binary?: boolean
+  additions?: number
+  deletions?: number
+  hunks?: Array<{ header: string; lines: Array<{ type: string; oldNo?: number | null; newNo?: number | null; text?: string }> }>
+}
+export interface ReviewChange {
+  id: string
+  label?: string
+  status?: string
+  target?: string
+  description?: string
+  error?: string
+  diff?: { loading?: boolean; error?: string; files?: ReviewDiffFile[] }
+  diffOpen?: boolean
+  onToggleDiff?: () => void
+  onRestore?: () => void
+}
+export interface ReviewTurnChanges {
+  label?: string
+  files?: Array<{ path: string; onOpen?: () => void }>
+  onViewAll?: () => void
+  onAccept?: () => void
+  onReject?: () => void
+  busy?: boolean
+}
+export interface ReviewTimelineEvent {
+  id: string
+  kind?: string
+  label?: string
+  status?: string
+  detail?: string
+  error?: string
+  at?: number | string
+  duration?: number | null
+}
+export interface ReviewParams extends WorkbenchPanelStateProps {
+  title?: string
+  count?: number
+  view?: 'changes' | 'timeline'
+  onSelectView?: (view: 'changes' | 'timeline') => void
+  note?: string
+  turnChanges?: ReviewTurnChanges
+  changes?: ReviewChange[]
+  failures?: Array<{ id: string; label?: string; error?: string }>
+  timeline?: ReviewTimelineEvent[]
+  timelineIndex?: number
+  playing?: boolean
+  onStep?: (delta: number) => void
+  onTogglePlay?: () => void
+  onSelectEvent?: (index: number) => void
+  empty?: { title?: string; detail?: string }
+}
+
+export interface EngineParams extends WorkbenchPanelStateProps {
+  title?: string
+  running?: boolean
+  identity?: { label?: string; sub?: string }
+  onRefresh?: () => void
+  action?: { label?: string; kind?: 'run' | 'stop'; disabled?: boolean; onClick?: () => void }
+  facts?: Array<{ label?: string; value?: string }>
+  note?: string
+}
+
 /** 官方面板目录项：类型元数据（契约/测试/文档共用；渲染实现按 id 分派） */
 export interface WorkbenchPanelSpec {
   id: WorkbenchPanelId
@@ -561,7 +701,7 @@ export interface WorkbenchPanelSpec {
   params: readonly string[]
   states: readonly WorkbenchPanelState[]
   /** 对应渲染函数名（workbench-panels.ts 导出对象上的键） */
-  render: 'sourceControl' | 'editor' | 'agentChat' | 'explorer' | 'terminal'
+  render: 'sourceControl' | 'editor' | 'agentChat' | 'explorer' | 'terminal' | 'taskList' | 'context' | 'review' | 'engine'
 }
 
 export const WORKBENCH_PANEL_STATES: readonly WorkbenchPanelState[] = ['loading', 'ready', 'empty', 'error']
@@ -627,6 +767,34 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
     params: ['title', 'subtitle', 'toolbar', 'onToolbarAction', 'pathInput', 'lines', 'output', 'error', 'empty', 'command', 'state', 'loadingText', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'terminal',
+  },
+  'workbench.taskList': {
+    id: 'workbench.taskList',
+    label: '工作台 · 任务列表面板',
+    params: ['title', 'view', 'onSelectView', 'newLabel', 'onNew', 'search', 'projects', 'blueprint', 'toolbar', 'onToolbarAction', 'workspace', 'agent', 'emptyText', 'state', 'error', 'loadingText', 'notice'],
+    states: WORKBENCH_PANEL_STATES,
+    render: 'taskList',
+  },
+  'workbench.context': {
+    id: 'workbench.context',
+    label: '工作台 · 上下文面板',
+    params: ['title', 'count', 'toolCount', 'add', 'clear', 'files', 'tools', 'runningCount', 'failedCount', 'error', 'empty', 'state', 'loadingText', 'notice'],
+    states: WORKBENCH_PANEL_STATES,
+    render: 'context',
+  },
+  'workbench.review': {
+    id: 'workbench.review',
+    label: '工作台 · 执行与改动面板',
+    params: ['title', 'count', 'view', 'onSelectView', 'note', 'turnChanges', 'changes', 'failures', 'timeline', 'timelineIndex', 'playing', 'onStep', 'onTogglePlay', 'onSelectEvent', 'empty', 'state', 'error', 'loadingText', 'notice'],
+    states: WORKBENCH_PANEL_STATES,
+    render: 'review',
+  },
+  'workbench.engine': {
+    id: 'workbench.engine',
+    label: '工作台 · Agent 引擎面板',
+    params: ['title', 'running', 'identity', 'onRefresh', 'action', 'facts', 'note', 'state', 'error', 'loadingText', 'notice'],
+    states: WORKBENCH_PANEL_STATES,
+    render: 'engine',
   },
 }
 
