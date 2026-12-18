@@ -48,21 +48,47 @@ export function portAnchorCount(shape: unknown, dir: 'input' | 'output'): number
 }
 
 /**
- * 第 index 个端口（共 total 个）在形状里的锚点；null = 形状没有对应锚点，
- * 渲染层据此回退旧 portLeft() 等距逻辑。
+ * 第 index 个端口（共 total 个）在形状里的锚点；null = 端口序号非法。
  *
- * 居中采样：形状锚点数 M 通常多于节点真实端口数 N（如 tilted 11 锚点 / load-image 2 输入）。
- * 若直接取前 N 个，端口全挤在牌左侧；按 Houdini「端口组围绕牌中心对称」的口径，
- * 从 M 个锚点里居中取连续的 N 个（start = floor((M-N)/2)），少端口也能对称落在牌中。
- * 端口数超过锚点数（N>M）时多余端口回 null（渲染层回退旧等距），不硬造锚点。
+ * Houdini 端口规范（2026-12-18 用户 1:1 拍板，三条例定）：
+ *   ① N ≤ M：居中连续采样 —— 形状锚点数 M 通常多于端口数 N（tilted 11 / N=2），
+ *      从 M 里居中取连续 N 个（start = floor((M-N)/2)），端口组围绕牌中心对称。
+ *   ② N > M：沿模板**插值压缩** —— 端口 i 映射到模板参数 t = i·(M-1)/(N-1)，
+ *      对 [x, y, angle] 逐项线性插值。端口被压在锚点表自己的跨度里
+ *      （tilted 0.095..0.9051 / bone 窄跨 0.2037..0.7964），不溢出牌体；
+ *      circle 沿弧线压缩（y 与角度跟随弧走）。Houdini C++ 未公开超表规则，
+ *      「压缩在跨度内」是对实机行为的对齐（端口从不伸出牌体边缘），如实登记为假设。
+ *   ③ 形状无锚点表（cop/shop/vop 三形）：回退标准模板（tilted 的 11 锚点通用默认牌）。
+ *      Houdini 对无表形状仍要摆端口，用通用默认牌是唯一自洽口径（同上登记为假设）。
+ *   未知形状名（不在注册表）→ null（防画布炸，不回模板）。
  */
 export function anchorForPort(shape: unknown, dir: 'input' | 'output', index: number, total: number): PortAnchor | null {
   if (!Number.isFinite(index) || !Number.isFinite(total) || total <= 0) return null
-  const anchors = portAnchorsOf(shape, dir)
+  if (typeof shape !== 'string') return null
+  let anchors = portAnchorsOf(shape, dir)
+  if (!anchors.length) {
+    // 规则③：无表形状回退标准模板；完全未知的形状名（查不到 tilted 也算异常）→ null
+    if (!(NODE_SHAPES as Record<string, unknown>)[shape]) return null
+    anchors = portAnchorsOf('tilted', dir)
+  }
   if (!anchors.length || index < 0 || index >= total) return null
-  if (total > anchors.length) return null
-  const start = Math.floor((anchors.length - total) / 2)
-  return anchors[start + index] ?? null
+  const M = anchors.length
+  if (total <= M) {
+    const start = Math.floor((M - total) / 2)
+    return anchors[start + index] ?? null
+  }
+  // 规则②：沿模板插值压缩（index 空间分段线性，首尾钉在表跨两端）
+  const t = (index * (M - 1)) / (total - 1)
+  const i0 = Math.min(Math.floor(t), M - 2 >= 0 ? M - 2 : 0)
+  const frac = t - i0
+  const a = anchors[i0]
+  const b = anchors[Math.min(i0 + 1, M - 1)]
+  const lerp = (u: number, v: number) => u + (v - u) * frac
+  return {
+    x: lerp(a.x, b.x),
+    y: lerp(a.y, b.y),
+    angle: lerp(a.angle, b.angle),
+  }
 }
 
 /**

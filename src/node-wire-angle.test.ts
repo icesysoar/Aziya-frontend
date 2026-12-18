@@ -93,10 +93,12 @@ describe('wireAngleOf — edge 上下文反查端口角度（opt-in）', () => {
     expect(a).toBeCloseTo(94.2, 1)
   })
 
-  it('槽位越界 / 端口数超锚点数 → null（不硬造角度）', () => {
+  it('槽位越界 → null；端口数超锚点数 → 沿模板插值的角度（v2 压缩规则，不再 null）', () => {
     expect(wireAngleOf(mem, 'input', 6, 6)).toBeNull()   // index >= total
-    expect(wireAngleOf(mem, 'input', 0, 99)).toBeNull()  // total > 锚点数
     expect(wireAngleOf(mem, 'input', -1, 5)).toBeNull()  // 负 index
+    // tilted 平顶模板角度恒 90 ⇒ 99 端口压缩后仍是 90（v2：不再回 null 走四方向）
+    // （mem 是 cigar 弧形模板、角度逐点渐变，不能当恒角样本）
+    expect(wireAngleOf({ type: 'plain/x', data: { shape: 'tilted' } }, 'input', 0, 99)).toBeCloseTo(90, 6)
   })
 
   it('非精确登记但有 data.shape → 照样回角度（opt-in 闸已退役）', () => {
