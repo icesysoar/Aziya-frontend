@@ -1519,7 +1519,12 @@
 }
 /* 一个槽 = 一段扇形 + 一枚图标。图标是扇形的**兄弟**节点，故状态色挂在 <g> 上继承。
    图标色走 --an-flyout-icon 两档变量（v29.3：明暗各一档，不再硬编码灰白）。 */
-.sel-ring__slot { color: var(--an-flyout-icon); cursor: pointer; }
+.sel-ring__slot {
+  /* 组模式三格没有 data-key ⇒ 没有 --sel-flag-color；不兜底的话旗开混合
+     color-mix(... var(--sel-flag-color) ...) 落空变黑块（2026-12-18 组环同修） */
+  --sel-flag-color: var(--an-primary);
+  color: var(--an-flyout-icon); cursor: pointer;
+}
 .sel-ring__slot:hover { color: var(--an-flyout-icon-hover); }
 /* ── 材质 = NodeGraphDark.inc 原文（暗档），不是自己调的白盘 ─────────────────；GraphFlyoutBackgroundFlagOn/Off: BLACK + Blend 0.78 / 0.95  ⇒ 区域底是**近黑；GraphFlyoutEdgeFlagOff:          GREY(0.3)                 ⇒ 边线 #4d4d4d；GraphFlyoutRegionAlpha:          0.8                       ⇒ 整层 80%；⚠ 这几个值直接决定「看起来像不像 Houdini」：暗档浅色填充会变成几片白纸；v29.3（2026-10-30 用户令「白色调跟着白色调，黑色调跟着黑色调」）：暗档保持；NodeGraphDark 近黑薄片；亮档同构换白薄片 + 深图标 —— 亮调 id 清单以 theme.ts；dark:false 为真相源（与 alpha-design-tokens.css 同一份列举，勿只列一半） */
 .sel-menu-root {

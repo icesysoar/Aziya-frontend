@@ -58,6 +58,23 @@ describe('配色透明度 = NodeGraphDark.inc 原文参数', () => {
   })
 })
 
+describe('分组环同修（2026-12-18，Houdini 无分组环 ⇒ 按节点环同一套设计语言）', () => {
+  it('组三动作占同一角栅格：rename 45 / color 225 / ungroup 315（不再占 270 信息位）', () => {
+    const bar = src('node-title-bar.ts')
+    const block = bar.slice(bar.indexOf("key: 'rename'"), bar.indexOf('取消分组') + 120)
+    const degs = [...block.matchAll(/key: '(\w+)', deg: (\d+)/g)].map((m) => [m[1], Number(m[2])])
+    expect(degs).toEqual([
+      ['rename', 45],
+      ['color', 225],
+      ['ungroup', 315],
+    ])
+  })
+  it('组格没有 data-key ⇒ .sel-ring__slot 兜底 --sel-flag-color，旗开混合不变黑块', () => {
+    const css = src('node-alpha-node-layout-fix.css')
+    expect(css).toMatch(/\.sel-ring__slot\s*\{[^}]*--sel-flag-color: var\(--an-primary\)/)
+  })
+})
+
 describe('层级：其他弹层一开环就收（Houdini 单弹层）', () => {
   it('document 挂 contextmenu 监听，收环 + 清计时器 + 关色板', () => {
     const bar = src('node-title-bar.ts')

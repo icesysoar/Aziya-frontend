@@ -682,6 +682,10 @@ export default defineComponent({
                 if (!boxOffscreen()) {
                     // 组模式：只给组自己的三个动作（改名/颜色/拆框），节点级批量项一概不出现
                     const g = props.group as { id: string; name: string; color: string };
+                    // 组模式（2026-12-18）：Houdini 无分组环，按节点环同一套设计语言对齐 ——
+                    // 同一 45° 角栅格（45/135/225/315 + 270 信息位），三个动作占 45/225/315 三角：
+                    // 改名 45(右上)、颜色 225(左下，拾色器仍朝左弹)、拆框 315(左上，危险动作远离拾色器)。
+                    // 旧位 270(左) 会跟节点环的信息位打架，且三点不匀称。
                     const acts = [
                         { key: 'rename', deg: 45, title: `重命名分组「${g.name}」`, fn: () => emit('rename-group', g.id), icon: [
                             h('path', { d: 'M12 20h9' }),
@@ -691,7 +695,7 @@ export default defineComponent({
                             h('circle', { cx: '12', cy: '12', r: '10' }),
                             h('circle', { cx: '12', cy: '12', r: '4', fill: 'currentColor', stroke: 'none' }),
                         ] },
-                        { key: 'ungroup', deg: 270, title: `取消分组「${g.name}」（只拆框，框里的节点一个都不动）`, fn: () => emit('ungroup', g.id), danger: true, icon: [
+                        { key: 'ungroup', deg: 315, title: `取消分组「${g.name}」（只拆框，框里的节点一个都不动）`, fn: () => emit('ungroup', g.id), danger: true, icon: [
                             h('path', { d: 'M3 3h18v18H3z' }),
                             h('path', { d: 'M9 3v18' }),
                             h('path', { d: 'M3 15l18-6' }),
