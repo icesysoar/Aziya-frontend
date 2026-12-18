@@ -39,6 +39,8 @@ import NodeLibraryPanel from './ui-NodeLibraryPanel.vue';
 import { nodeRegistry } from './node-package-registry.ts';
 import { groupByPackage } from './node-canvas.ts';
 import { loadSettings, applySavedTheme } from './core-settings-core.ts';
+// 「改设置当场生效」：设置面板保存走 alpha-settings-saved 总线，画布订阅它重读 settings。
+import { subscribeSettingsSaved } from './core-settings-live.ts';
 import GroupLayer, { createGroup } from '../node-packages/bridge/core/bridge-group-layer.ts';
 // 套娃：父子这一维是几何现算的（判据住 lib/node-groups.ts 一份，画布不另算一遍）；这里只问两句要说给用户的话：新建这块框套进了谁、拆这块框时里面还剩几块子框
 import { groupParentId, childGroupCount, collapsedHiddenNodeIds } from './node-groups.ts';
@@ -319,6 +321,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // S5: 设置弹窗 (AA1.2 已单例化到 App.vue, 此处仅保留主题读取)
         const settings = ref(loadSettings());
+        // 「改设置当场生效」：订阅设置保存总线，收到就重读整份设置写回同一 ref
+        // （ref 更新 → 本渲染函数里所有 settings.value.* 当场重算；appCanvasLocked 等无关项不受影响）。
+        // setup 期就订阅（不等 onMounted），确保任何时序下保存事件都不漏；退订在 onBeforeUnmount。
+        let unsubscribeSettingsSaved: (() => void) | null = null;
 
         // A6/E4: 控制说明角标状态 (V/H/Q 切换)
         const showLinks = ref(true);       // V 连线显示
@@ -1008,6 +1014,9 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
 
 
+        // 设置保存 → 画布本地副本同步（当前会话立即生效，无需重开壳）
+        unsubscribeSettingsSaved = subscribeSettingsSaved(settings, () => loadSettings());
+
         onMounted(() => {
             // S1 修复: 使用 capture 阶段监听, 确保在 vue-flow 内部 keydown 处理之前拦截；vue-flow 会处理 Delete/Backspace 等键, capture 阶段让我们优先处理选中节点的删除/复制/粘贴
             document.addEventListener('keydown', onKeyDown, true);
@@ -1032,6 +1041,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             }));
         });
         onBeforeUnmount(() => {
+            if (unsubscribeSettingsSaved) { unsubscribeSettingsSaved(); unsubscribeSettingsSaved = null; }
             registerShellCanvasAutomationHost(null);
             document.removeEventListener('keydown', onKeyDown, true);
             document.removeEventListener('mousedown', onPageOutsideDown, true);

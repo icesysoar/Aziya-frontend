@@ -10,6 +10,8 @@
 // ⚠️ 带 .ts 扩展是硬要求：本模块经 i18n/compaction-gate 进入 Node 直跑单测图（type-stripping 无扩展名解析）
 import { restFetch } from '../node-packages/net/core/net-rest.ts'
 import { buildConnectionConfig } from './core-connection-config.ts'
+// 设置保存总线事件名单点（与 SettingsModal 派发、CanvasPanel 订阅共读一枚）
+import { SETTINGS_SAVED_EVENT } from './core-settings-live.ts'
 /** 同步白名单 = 原 localStorage 键（新增设置类键在此登记即得落盘，其余键一概不动） */
 export const USER_SYNC_KEYS = [
   'alpha_settings_v1',
@@ -93,7 +95,7 @@ export async function hydrateUserSettings(): Promise<HydrateResult> {
     // 水合覆写了 alpha_settings_v1 → 重放设置总线（同标签页 setItem 不触发 storage 事件，
     // group-chat-feature 等响应式消费方依赖该事件同步，对齐 SettingsModal.saveSettings 的派发）
     if ('alpha_settings_v1' in record && typeof window !== 'undefined') {
-      window.dispatchEvent(new Event('alpha-settings-saved'))
+      window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT))
     }
     return { applied, mode: 'server' }
   }
