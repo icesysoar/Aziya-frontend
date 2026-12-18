@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 // 外观各维度都是「查表层」——加一个节点只声明 type/IO，外观由壳按 type 查表派生。
 import { shapeForNodeType, plateGeometry } from './node-shape-registry.ts'
-import { shapeForType, isExplicitShapeType, isAnchorEnabledType } from './node-shape-map.ts'
+import { shapeForType, isExplicitShapeType } from './node-shape-map.ts'
 import { nodeTypeColorOf } from './node-type-color.ts'
 import { nodeColorOf } from './node-color-map.ts'
 import { flagFamilyOf } from './node-flag-family.ts'
@@ -63,13 +63,10 @@ describe('声明式外观：加一个节点只改一处配置，外观/状态/�
     expect(isExplicitShapeType(realType)).toBe(true)
     const shape = shapeForNodeType(realType)
     expect(shape).toBe('tabbed_left')
-    // 形状数据真带锚点（角度逐口配）—— 数据是齐的，但是否启用由白名单决定
+    // 形状数据真带锚点（角度逐口配）—— 2026-12-18 全形状启用：有形状有锚点即通电
     const anchors = portAnchorsOf(shape, 'input')
     expect(anchors.length).toBeGreaterThan(0)
     expect(anchors[0]).toHaveProperty('angle')
-    // 2026-12-17 拆判据：精确登记 ≠ 启锚点。普通型不自动启 → 形状扩面零视觉变化
-    expect(isAnchorEnabledType(realType)).toBe(false)
-    expect(isAnchorEnabledType('wq/memory')).toBe(true)
     // 未精确登记的合成节点仍不认
     expect(isExplicitShapeType('comfyui-nodes/unregistered-node')).toBe(false)
   })
@@ -79,6 +76,7 @@ describe('声明式外观：加一个节点只改一处配置，外观/状态/�
     // 渲染链消费查表函数，而不是内联一堆材质常量
     expect(registry).toMatch(/shapeForNodeType\(/)
     expect(registry).toMatch(/anchorForPort\(/)
-    expect(registry).toMatch(/isAnchorEnabledType\(nodeName\)/)
+    // 2026-12-18 全形状启用：白名单门退役
+    expect(registry).not.toMatch(/isAnchorEnabledType/)
   })
 })

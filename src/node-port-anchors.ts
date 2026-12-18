@@ -66,13 +66,17 @@ export function anchorForPort(shape: unknown, dir: 'input' | 'output', index: nu
 }
 
 /**
- * 锚点 → Handle 的 CSS 定位片：x → left 百分比，angle → --an-port-angle。
- * y 不写 top/left（牌外坐标不落到点位置）。调用方把它展开进 style，
- * 与既有 background/borderColor 等并存，互不覆盖。
+ * 锚点 → Handle 的 CSS 定位片：x → left 百分比、y → top 百分比、angle → --an-port-angle。
+ * y 不再只存档（2026-12-18 用户拍板「端口不随形状调整」）：牌外坐标按 uniform 比例
+ * （y/0.3 = 牌高占比）落到 top —— 端口悬在形状外，与 Houdini 原版一致
+ * （inputs y=-0.085 → 牌上方 28.3% 牌高处；outputs y=0.385 → 牌下方）。
+ * 调用方把它展开进 style，与既有 background/borderColor 等并存，互不覆盖。
  */
 export function anchorHandleStyle(anchor: PortAnchor): Record<string, string> {
+  const topPct = (anchor.y / 0.3) * 100
   return {
     left: `${anchor.x * 100}%`,
+    top: `${topPct.toFixed(3)}%`,
     '--an-port-angle': `${anchor.angle}deg`,
   }
 }

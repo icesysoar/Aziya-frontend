@@ -66,11 +66,12 @@ export function createHandle(type, name, portType, index, total, color, zone, sh
   const portColor = isThemeVar ? color : getPortColor(portType);
   // Z3.1: zone 决定 Handle 贴在节点的哪条边; 左右边时偏移轴从 left 改为 top
   const pos = zonePosition(type, zone);
-  // 端口锚点（opt-in）：形状表带角度锚点命中时，按锚点 x 定位、angle 写入 CSS 变量；
-  // anchor 缺席（绝大多数现状节点）→ 完全走原 portLeft() 等距，零视觉变化。
-  // y 是 Houdini 牌外坐标，不落到点位置；--an-port-angle 供连线方向将来消费。
-  const offsetStyle = anchor
-    ? anchorHandleStyle(anchor)
+  // 端口锚点：形状表带角度锚点命中时，按锚点 x/y（uniform 牌坐标，y=牌外）定位、angle 写入 CSS 变量。
+  // 锚点坐标系只服务上下边（inputs 在牌上/上外，outputs 在牌下）；左右边 zone 的把手
+  // 吃 left/top 双百分比会跟轴冲突 → 弃锚点回原 portLeft() 等距（2026-12-18 全形状启用）。
+  const anchorOnTB = anchor && pos !== Position.Left && pos !== Position.Right ? anchor : null;
+  const offsetStyle = anchorOnTB
+    ? anchorHandleStyle(anchorOnTB)
     : (pos === Position.Left || pos === Position.Right)
       ? { top: portLeft(index, total) }
       : { left: portLeft(index, total) };

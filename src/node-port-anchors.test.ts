@@ -54,28 +54,29 @@ describe('node-port-anchors — 形状表带角度锚点的消费层', () => {
     expect(anchorForPort(null, 'input', 0, 1)).toBeNull()
   })
 
-  it('anchorHandleStyle：x → 横向百分比定位，angle → CSS 变量（连线方向消费），y 不写进点位置', () => {
+  it('anchorHandleStyle：x → left、y → top（牌外坐标按牌高占比落位）、angle → CSS 变量', () => {
     const anchor: PortAnchor = { x: 0.24, y: -0.06, angle: 90 }
     const style = anchorHandleStyle(anchor)
     expect(style.left).toBe('24%')
     expect(style['--an-port-angle']).toBe('90deg')
-    // y 是 Houdini 牌外坐标，不落到 handle 的 top/left（避免点跑出板）
-    expect(style.top).toBeUndefined()
+    // 2026-12-18 全形状启用：y 真正落到 top（-0.06 / 0.3 = 牌高 20%，牌外上方）
+    expect(style.top).toBe('-20.000%')
   })
 
-  it('接线验收：createHandle 消费端口锚点（opt-in 第 9 参，默认不传零变化）', () => {
+  it('接线验收：createHandle 消费端口锚点（左右边 zone 弃锚点回等距）', () => {
     const src = readFileSync('src/node-widget-renderers.ts', 'utf8')
     expect(src).toMatch(/createHandle\([^)]*anchor/s)
-    expect(src).toContain('--an-port-angle')
     expect(src).toContain('anchorHandleStyle')
+    // 左右边守卫：锚点坐标系只服务上下边
+    expect(src).toMatch(/anchorOnTB/)
   })
 
-  it('生产接线：node-registry 真把形状锚点传给 createHandle（opt-in data.portAnchors）', () => {
+  it('生产接线：node-registry 真把形状锚点传给 createHandle（2026-12-18 全形状启用，白名单退役）', () => {
     const src = readFileSync('src/node-registry.ts', 'utf8')
     expect(src).toMatch(/import\s*\{[^}]*anchorForPort[^}]*\}\s*from\s*'\.\/node-port-anchors\.ts'/)
     const anchorPasses = src.match(/anchorForPort\(_shapeName,\s*'(input|output)'/g) || []
     expect(anchorPasses.length).toBeGreaterThanOrEqual(2)
-    // 启用判据：显式 portAnchors 或 锚点白名单类型（2026-12-17 拆判据：精确登记形状 ≠ 启锚点）
-    expect(src).toMatch(/_portAnchorsOn\s*=\s*_data\.portAnchors\s*===\s*true\s*\|\|\s*isAnchorEnabledType\(nodeName\)/)
+    // 全形状启用：不再有 _portAnchorsOn / isAnchorEnabledType 门
+    expect(src).not.toMatch(/_portAnchorsOn|isAnchorEnabledType/)
   })
 })

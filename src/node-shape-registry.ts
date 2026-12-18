@@ -29,6 +29,8 @@ export interface PlateGeometry {
   name: string
   polygons: ReadonlyArray<ReadonlyArray<readonly [number, number]>>
   edges: ReadonlyArray<readonly [readonly [number, number], readonly [number, number]]>
+  /** 与 polygons 逐位对齐的切线；null = 该旗标无显式切线（渲染层整条闭合描边补位） */
+  flagEdges: ReadonlyArray<readonly [readonly [number, number], readonly [number, number]] | null>
 }
 
 /**
@@ -63,6 +65,9 @@ export function plateGeometry(name: unknown): PlateGeometry {
     name: def.name,
     polygons: def.flags.map((f) => f.poly),
     edges: def.flags.map((f) => f.edge).filter((e): e is [readonly [number, number], readonly [number, number]] => !!e),
+    // 逐旗对齐的切线（null 允许）：无显式 edge 的旗标由渲染层整条闭合描边补位
+    // （Houdini 官方 help 截图：circle 四象限放射线可见 —— 旗标区整圈描边即原版效果，2026-12-18）
+    flagEdges: def.flags.map((f) => f.edge),
   }
 }
 
