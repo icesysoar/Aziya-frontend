@@ -71,17 +71,19 @@ describe('node-port-anchors — 形状表带角度锚点的消费层', () => {
   it('anchorForPort v2：无锚点表形状（shop/vop/cop）回退标准模板（Houdini 通用默认牌，11 锚点）', () => {
     const std = portAnchorsOf('tilted', 'input')
     const s0 = anchorForPort('shop', 'input', 0, 2)!
-    expect(s0.x).toBeCloseTo(std[4].x, 6) // 2 端口居中 = 标准模板第 4/5 锚点
+    // 2 端口居中：模板中点 0.5 两侧各半格 = std[4]/std[5] 的中点
+    expect(s0.x).toBeCloseTo((std[4].x + std[5].x) / 2, 6)
     const s11 = anchorForPort('vop', 'input', 0, 12)!
     expect(s11.x).toBeCloseTo(std[0].x, 6) // 12 端口沿标准模板压缩
   })
 
-  it('真实节点少输入不挤左边：2 端口居中落在牌中（x≈0.42/0.50 而非 0.115/0.19）', () => {
+  it('真实节点少输入不挤左边、也不偏左：2 端口对称落在牌中线两侧（x≈0.4595/0.5405）', () => {
     const a0 = anchorForPort('tilted', 'input', 0, 2)!
     const a1 = anchorForPort('tilted', 'input', 1, 2)!
     expect(a0.x).toBeGreaterThan(0.35)
     expect(a1.x).toBeLessThan(0.65)
     expect(a0.x).toBeLessThan(a1.x)
+    expect((a0.x + a1.x) / 2).toBeCloseTo(0.5, 6)
   })
 
   it('未知形状 → null；真无表的 shop 经 anchorForPort 回标准模板（portAnchorsOf 本身仍返回空表）', () => {

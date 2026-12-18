@@ -62,12 +62,12 @@ describe('angleToNormal — Houdini 端口角度 → 屏幕单位法线', () => 
 })
 
 describe('wireAngleOf — edge 上下文反查端口角度（opt-in）', () => {
-  // wq/memory → cigar（弧形）；2026-12-18 起弧形端口沿整条弧铺开，
-  // 5 口 index 0..4 = 102.6/99.69/96.91/94.2/91.53（旧居中采样是 94.2..83.56，已按用户实拍更新）
+  // wq/memory → cigar（弧形）；2026-12-19 统一口径：5 口居中占导轨 3..7 格，
+  // 角度 94.2/91.53/88.89/86.24/83.56（左右对称，中点 88.89；旧「铺满整弧」是 102.6..75.2）
   const mem: WireNodeRef = { type: 'wq/memory', data: {} }
 
-  it('精确登记节点 + 合法槽位 → 返回该形状锚点角度（index 0 = 102.6，弧左端）', () => {
-    expect(wireAngleOf(mem, 'input', 0, 5)).toBeCloseTo(102.6, 1)
+  it('精确登记节点 + 合法槽位 → 返回该形状锚点角度（index 0 = 94.2）', () => {
+    expect(wireAngleOf(mem, 'input', 0, 5)).toBeCloseTo(94.2, 1)
   })
 
   it('逐口角度不同（5 个输入口角度严格递减，弧线可辨）', () => {
@@ -91,7 +91,7 @@ describe('wireAngleOf — edge 上下文反查端口角度（opt-in）', () => {
     const forced: WireNodeRef = { type: 'plain/unknown-node', data: { shape: 'cigar', portAnchors: true } }
     const a = wireAngleOf(forced, 'input', 0, 5)
     expect(a).not.toBeNull()
-    expect(a).toBeCloseTo(102.6, 1) // 弧形铺开：首口落 cigar 左端 102.6
+    expect(a).toBeCloseTo(94.2, 1) // 居中占导轨 3..7 格：首口 94.2
   })
 
   it('槽位越界 → null；端口数超锚点数 → 沿模板插值的角度（v2 压缩规则，不再 null）', () => {

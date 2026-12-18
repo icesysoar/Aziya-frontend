@@ -35,29 +35,36 @@ describe('弧线出线：真实多口节点套弧线形状', () => {
     for (let i = 1; i < angles.length; i++) expect(angles[i]).toBeLessThan(angles[i - 1])
     expect(Math.abs(angles[0] - 90)).toBeGreaterThan(1)
     expect(Math.abs(angles[4] - 90)).toBeGreaterThan(1)
-    // 2026-12-18 弧形铺开口径：5 口沿整条 cigar 弧铺开（首口到 cigar 左端 0.1004），
-    // 不再取弧中间连续 5 个（旧断言 gap<0.12 锁的正是那套挤中间行为，已按用户实拍更新）
+    // 2026-12-19 统一口径：5 口沿 cigar 导轨以固定一格节距居中取 3..7 格（rail 中点两侧对称），
+    // 不再铺满整条弧（旧 12-18 口径首口 0.1004），也不再连续取格造成偶数口偏左
     const xs = anchors.map((a) => a!.x)
     const all = portAnchorsOf('cigar', 'input')
-    expect(xs[0]).toBeCloseTo(all[0].x, 6)
-    expect(xs[4]).toBeCloseTo(all[all.length - 1].x, 6)
+    expect(xs[0]).toBeCloseTo(all[3].x, 6)
+    expect(xs[4]).toBeCloseTo(all[7].x, 6)
+    // 左右对称：组中心贴导轨中点（导轨原文有 2e-4 级取整抖动，容差 0.002）
+    expect(Math.abs((xs[0] + xs[4]) / 2 - (all[0].x + all[all.length - 1].x) / 2)).toBeLessThan(0.002)
     const gap = xs[1] - xs[0]
-    expect(gap).toBeGreaterThan(0.12)
+    expect(gap).toBeGreaterThan(0.08)
+    expect(gap).toBeLessThan(0.085)
   })
 
-  it('wq/gate 1 入 3 出：出线角度逐口不同（-96.3 / -91.5 / -86.8）', () => {
+  it('wq/gate 1 入 3 出：出线角度逐口不同且左右对称（约 -93.9 / -89.2 / -84.4）', () => {
     const outs = [0, 1, 2].map((i) => anchorForPort('diamond', 'output', i, 3))
     for (const o of outs) expect(o).not.toBeNull()
     const angles = outs.map((o) => o!.angle)
     expect(new Set(angles.map((a) => a.toFixed(1))).size).toBe(3)
-    // 外-中-外对称：首尾离开 -90 各有 4 度以上，中间不偏
-    expect(angles[0]).toBeLessThan(-95)
-    expect(Math.abs(angles[1] + 90)).toBeLessThan(2)
-    expect(angles[2]).toBeGreaterThan(-88)
-    // 输入口也吃弧线（diamond 的 1 口取居中锚点 91.5°，不是硬写 90）
+    // 3 口居中占 3.5/4.5/5.5 格（diamond 导轨 M=10 中点 4.5）：左右关于导轨角度中点对称
+    expect(angles[0]).toBeCloseTo(-93.93, 1)
+    expect(angles[1]).toBeCloseTo(-89.17, 1)
+    expect(angles[2]).toBeCloseTo(-84.41, 1)
+    const outAll = portAnchorsOf('diamond', 'output')
+    const railAngleMid = (outAll[0].angle + outAll[outAll.length - 1].angle) / 2 // ≈ -89.2
+    expect(Math.abs((angles[0] + angles[2]) / 2 - railAngleMid)).toBeLessThan(0.2)
+    // 输入口也吃弧线：单口取导轨中点插值（89.17°，不是硬写 90，也不再偏到左侧整格 91.5°）
     const in0 = anchorForPort('diamond', 'input', 0, 1)
     expect(in0).not.toBeNull()
-    expect(Math.abs(in0!.angle - 90)).toBeGreaterThan(1)
+    expect(in0!.angle).toBeCloseTo(89.17, 1)
+    expect(in0!.angle).not.toBe(90)
   })
 
   it('wq/scope 的 4 个输入口角度跨度 ≥ 10°（弧线在画布上看得出来）', () => {
@@ -65,12 +72,13 @@ describe('弧线出线：真实多口节点套弧线形状', () => {
     for (const a of ins) expect(a).not.toBeNull()
     const angles = ins.map((a) => a!.angle)
     expect(Math.max(...angles) - Math.min(...angles)).toBeGreaterThanOrEqual(10)
-    // 2026-12-18 弧形铺开口径：4 口沿整条 diamond 弧铺开（首口到左端 0.105、末口到右端 0.8979），
-    // 不再居中挤在 0.3~0.7（旧断言锁的正是那套行为，已按用户实拍更新）
+    // 2026-12-19 统一口径：4 口居中占 diamond 导轨 3..6 格（左右对称，中点=导轨中点），
+    // 不再铺满整条弧（旧 12-18 口径首口 0.105）
     const xs = ins.map((a) => a!.x)
     const all = portAnchorsOf('diamond', 'input')
-    expect(xs[0]).toBeCloseTo(all[0].x, 6)
-    expect(xs[3]).toBeCloseTo(all[all.length - 1].x, 6)
+    expect(xs[0]).toBeCloseTo(all[3].x, 6)
+    expect(xs[3]).toBeCloseTo(all[6].x, 6)
+    expect(Math.abs((xs[0] + xs[3]) / 2 - (all[0].x + all[all.length - 1].x) / 2)).toBeLessThan(0.002)
   })
 
   it('锚点 → handle 样式：left 是百分比、角度进 --an-port-angle（不是硬写 90）', () => {

@@ -50,60 +50,58 @@ export function portAnchorCount(shape: unknown, dir: 'input' | 'output'): number
 /**
  * 第 index 个端口（共 total 个）在形状里的锚点；null = 端口序号非法。
  *
- * Houdini 端口规范（2026-12-18 修订，按形状分两路 + 三条例定）：
- *   判据 = 锚点表首尾角度跨度。直边形状（tilted/bone：angle 全 90）走①；
- *   弧形形状（circle/cigar/diamond：angle 沿弧单调变化）走②。
- *   ① **直边 + N≤M：居中连续采样**（保留用户 2026-11 实拍裁定「少输入不挤左边、
- *      2 端口落在牌中 x≈0.42/0.50 而非 0.115/0.19」）：从 M 里居中取连续 N 个
- *      （start = floor((M-N)/2)），端口组围绕牌中心对称。直边的可用区是一整条横线，
- *      居中即铺满这条线的中段，不会挤在一端。
- *   ② **弧形：沿弧插值铺开**（2026-12-18 用户实拍「圆形节点接口没随外观调整、
- *      挤在圆底、两条线同点发出」，红箭头指向弧两端）：端口 i 映射模板参数
- *      t = i·(M-1)/(N-1)，对 [x, y, angle] 逐项插值 —— N≤M 铺满整条弧（N=2 落
- *      弧两端、N=M 逐点对应、N=1 取中点），N>M 压缩在跨度内。锚点表定义的是整条
- *      可用弧，居中取连续几个会把弧上端口挤到中间一小段 —— 这正是圆底那两颗点。
- *      Houdini C++ 实际采样公式未公开，「弧形沿弧铺开 / 直边居中」为对齐实机外观的
- *      推断，如实登记为假设；视觉像不像由用户实机判定。
- *   ③ 形状无锚点表（cop/shop/vop 三形）：回退标准模板（tilted 的 11 锚点通用默认牌），
- *      标准模板是直边 → 走①居中。Houdini 对无表形状仍要摆端口，用通用默认牌是唯一
- *      自洽口径（同上登记为假设）。
- *   未知形状名（不在注册表）→ null（防画布炸，不回模板）。
+ * Houdini 端口规范（2026-12-19 修订，统一一条规则；撤回 12-18 的「直边居中连续取格 /
+ * 弧形铺满整条弧」两套推断 —— 那两套造成偶数口整组偏左、弧形两口被拉到弧两端）：
+ *   · Houdini NodeShapes/*.json 只给一条「满配锚点导轨」：x/y/angle 逐格列出（rect/tilted
+ *     11 格、bone 8 格、circle/diamond 10 格），等距排布（直边 pitch 0.081 牌宽）。
+ *     导轨首尾对称、中点 = 牌中线（tilted 首 0.095 尾 0.9051 → 中点 0.5）。
+ *   · JSON 没有写「端口数 N < 满配格数 M 时怎么取」。本实现取唯一的对称口径：
+ *     **沿导轨以固定节距（一格）居中取 N 个**，位置按浮点格号在相邻锚点间线性插值
+ *     （x、y、angle 一起插值）——
+ *       pos(i) = (M-1)/2 + (i - (N-1)/2)，i = 0..N-1（N ≤ M）；
+ *     N > M 时整组在导轨全跨内均匀压缩：pos(i) = i·(M-1)/(N-1)（首尾即导轨两端）。
+ *     直线校验：2 端口落 0.4595 / 0.5405（牌中心 0.5 两侧各半格），3 端口落 0.419/0.5/0.581，
+ *     N=M 逐格对应 —— 导轨本身就是 N=M 时的这组位置，故该式与导轨数据自洽。
+ *     弧形校验：circle 2 端口落 0.4578/0.5393（圆底弧中点两侧各一格），节距与满配一致；
+ *     不再把 2 口拉到 0.185/0.8088（旧「铺满整弧」口径，实测间距 165–215px）。
+ *     登记为推断（非 Houdini 公开公式），但无左右偏置、各形状同一节距口径。
+ *   · 形状无锚点表（cop/shop/vop）：回退标准模板（tilted 11 格导轨），同规则居中。
+ *   · 未知形状名（不在注册表）→ null（防画布炸，不回模板）。
  */
+function sampleRail(anchors: PortAnchor[], pos: number): PortAnchor {
+  const last = anchors.length - 1
+  const p = Math.min(Math.max(pos, 0), last)
+  const i0 = Math.min(Math.floor(p), Math.max(last - 1, 0))
+  const frac = p - i0
+  const a = anchors[i0]
+  if (frac <= 0 || i0 >= last) return a
+  const b = anchors[i0 + 1]
+  return {
+    x: a.x + (b.x - a.x) * frac,
+    y: a.y + (b.y - a.y) * frac,
+    angle: a.angle + (b.angle - a.angle) * frac,
+  }
+}
+
 export function anchorForPort(shape: unknown, dir: 'input' | 'output', index: number, total: number): PortAnchor | null {
   if (!Number.isFinite(index) || !Number.isFinite(total) || total <= 0) return null
   if (typeof shape !== 'string') return null
   let anchors = portAnchorsOf(shape, dir)
   if (!anchors.length) {
-    // 规则③：无表形状回退标准模板；完全未知的形状名（查不到 tilted 也算异常）→ null
+    // 无表形状回退标准模板；完全未知的形状名（查不到 tilted 也算异常）→ null
     if (!(NODE_SHAPES as Record<string, unknown>)[shape]) return null
     anchors = portAnchorsOf('tilted', dir)
   }
   if (!anchors.length || index < 0 || index >= total) return null
   const M = anchors.length
   if (M === 1) return anchors[0]
-  // 判弧：首尾角度跨度 > 1° 视为弧形形状。直边形状 angle 全相等（tilted/bone 全 90/270）。
-  const isArc = Math.abs(anchors[0].angle - anchors[M - 1].angle) > 1
-  if (!isArc && total <= M) {
-    // ① 直边 + 端口少 → 居中连续采样（历史裁定：不挤左边、不铺两端）
-    const start = Math.floor((M - total) / 2)
-    return anchors[start + index] ?? null
+  const center = (M - 1) / 2
+  if (total > M) {
+    // 超满配：整组在导轨全跨内等分压缩，首尾贴导轨两端
+    return sampleRail(anchors, (index * (M - 1)) / (total - 1))
   }
-  if (total === 1) {
-    // 单端口取中点（N=1 时 t 公式除零，显式取中）
-    return anchors[Math.floor((M - 1) / 2)]
-  }
-  // ② 弧形（任意 N）/ 直边 N>M：沿模板弧插值铺开或压缩，首尾钉在表跨两端
-  const t = (index * (M - 1)) / (total - 1)
-  const i0 = Math.min(Math.floor(t), M - 2)
-  const frac = t - i0
-  const a = anchors[i0]
-  const b = anchors[i0 + 1]
-  const lerp = (u: number, v: number) => u + (v - u) * frac
-  return {
-    x: lerp(a.x, b.x),
-    y: lerp(a.y, b.y),
-    angle: lerp(a.angle, b.angle),
-  }
+  // N ≤ M：固定节距（一格）居中，偶数口在牌两侧对称落半格，不再偏左
+  return sampleRail(anchors, center + (index - (total - 1) / 2))
 }
 
 /**
