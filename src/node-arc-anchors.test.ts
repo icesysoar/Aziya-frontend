@@ -35,35 +35,34 @@ describe('弧线出线：真实多口节点套弧线形状', () => {
     for (let i = 1; i < angles.length; i++) expect(angles[i]).toBeLessThan(angles[i - 1])
     expect(Math.abs(angles[0] - 90)).toBeGreaterThan(1)
     expect(Math.abs(angles[4] - 90)).toBeGreaterThan(1)
-    // 2026-12-19 统一口径：5 口沿 cigar 导轨以固定一格节距居中取 3..7 格（rail 中点两侧对称），
-    // 不再铺满整条弧（旧 12-18 口径首口 0.1004），也不再连续取格造成偶数口偏左
+    // 2026-12-19 实测定稿：N 段等分导轨、端口落段中点（Houdini isooffset 实拍 0.0px 误差）；
+    // 5 口 → t=1,3,5,7,9 正好逐格对应 a1/a3/a5/a7/a9：x 0.1788→0.8351，角度 99.7→78.1
     const xs = anchors.map((a) => a!.x)
     const all = portAnchorsOf('cigar', 'input')
-    expect(xs[0]).toBeCloseTo(all[3].x, 6)
-    expect(xs[4]).toBeCloseTo(all[7].x, 6)
-    // 左右对称：组中心贴导轨中点（导轨原文有 2e-4 级取整抖动，容差 0.002）
-    expect(Math.abs((xs[0] + xs[4]) / 2 - (all[0].x + all[all.length - 1].x) / 2)).toBeLessThan(0.002)
-    const gap = xs[1] - xs[0]
-    expect(gap).toBeGreaterThan(0.08)
-    expect(gap).toBeLessThan(0.085)
+    expect(xs[0]).toBeCloseTo(all[1].x, 6)
+    expect(xs[1]).toBeCloseTo(all[3].x, 6)
+    expect(xs[2]).toBeCloseTo(all[5].x, 6)
+    expect(xs[3]).toBeCloseTo(all[7].x, 6)
+    expect(xs[4]).toBeCloseTo(all[9].x, 6)
+    expect(angles[0] - angles[4]).toBeGreaterThan(20) // 跨度 21.6°
+    for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeGreaterThan(xs[i - 1])
   })
 
-  it('wq/gate 1 入 3 出：出线角度逐口不同且左右对称（约 -93.9 / -89.2 / -84.4）', () => {
+  it('wq/gate 1 入 3 出：3 个输出口等分 diamond 导轨落段中点（≈ -103.5 / -89.15 / -74.8）', () => {
     const outs = [0, 1, 2].map((i) => anchorForPort('diamond', 'output', i, 3))
     for (const o of outs) expect(o).not.toBeNull()
     const angles = outs.map((o) => o!.angle)
-    expect(new Set(angles.map((a) => a.toFixed(1))).size).toBe(3)
-    // 3 口居中占 3.5/4.5/5.5 格（diamond 导轨 M=10 中点 4.5）：左右关于导轨角度中点对称
-    expect(angles[0]).toBeCloseTo(-93.93, 1)
-    expect(angles[1]).toBeCloseTo(-89.17, 1)
-    expect(angles[2]).toBeCloseTo(-84.41, 1)
     const outAll = portAnchorsOf('diamond', 'output')
-    const railAngleMid = (outAll[0].angle + outAll[outAll.length - 1].angle) / 2 // ≈ -89.2
-    expect(Math.abs((angles[0] + angles[2]) / 2 - railAngleMid)).toBeLessThan(0.2)
-    // 输入口也吃弧线：单口取导轨中点插值（89.17°，不是硬写 90，也不再偏到左侧整格 91.5°）
+    // 3 口 → t=1.5 / 4.5 / 7.5：a1-a2 中点、a4-a5 中点、a7-a8 中点
+    expect(angles[0]).toBeCloseTo((outAll[1].angle + outAll[2].angle) / 2, 1) // -103.5
+    expect(angles[1]).toBeCloseTo((outAll[4].angle + outAll[5].angle) / 2, 1) // -89.15
+    expect(angles[2]).toBeCloseTo((outAll[7].angle + outAll[8].angle) / 2, 1) // -74.8
+    expect(Math.abs(angles[0] - angles[2])).toBeGreaterThan(25) // 跨度 28.7°
+    // 输入口也吃弧线：单口取导轨参数中点插值（a4/a5 中点 = 89.15°）
     const in0 = anchorForPort('diamond', 'input', 0, 1)
     expect(in0).not.toBeNull()
-    expect(in0!.angle).toBeCloseTo(89.17, 1)
+    const inAll = portAnchorsOf('diamond', 'input')
+    expect(in0!.angle).toBeCloseTo((inAll[4].angle + inAll[5].angle) / 2, 1) // 89.15
     expect(in0!.angle).not.toBe(90)
   })
 
@@ -72,13 +71,17 @@ describe('弧线出线：真实多口节点套弧线形状', () => {
     for (const a of ins) expect(a).not.toBeNull()
     const angles = ins.map((a) => a!.angle)
     expect(Math.max(...angles) - Math.min(...angles)).toBeGreaterThanOrEqual(10)
-    // 2026-12-19 统一口径：4 口居中占 diamond 导轨 3..6 格（左右对称，中点=导轨中点），
-    // 不再铺满整条弧（旧 12-18 口径首口 0.105）
+    // 2026-12-19 实测定稿：4 口等分导轨 → t=1.125/3.375/5.625/7.875，落相邻锚点间插值
     const xs = ins.map((a) => a!.x)
     const all = portAnchorsOf('diamond', 'input')
-    expect(xs[0]).toBeCloseTo(all[3].x, 6)
-    expect(xs[3]).toBeCloseTo(all[6].x, 6)
-    expect(Math.abs((xs[0] + xs[3]) / 2 - (all[0].x + all[all.length - 1].x) / 2)).toBeLessThan(0.002)
+    expect(xs[0]).toBeCloseTo(all[1].x + 0.125 * (all[2].x - all[1].x), 6)
+    expect(xs[1]).toBeCloseTo(all[3].x + 0.375 * (all[4].x - all[3].x), 6)
+    expect(xs[2]).toBeCloseTo(all[5].x + 0.625 * (all[6].x - all[5].x), 6)
+    expect(xs[3]).toBeCloseTo(all[7].x + 0.875 * (all[8].x - all[7].x), 6)
+    // 组中心 = 导轨中点；首尾不顶到导轨端点（半格内缩）
+    expect(Math.abs((xs[0] + xs[3]) / 2 - (all[0].x + all[9].x) / 2)).toBeLessThan(0.002)
+    expect(xs[0]).toBeGreaterThan(all[0].x)
+    expect(xs[3]).toBeLessThan(all[9].x)
   })
 
   it('锚点 → handle 样式：left 是百分比、角度进 --an-port-angle（不是硬写 90）', () => {

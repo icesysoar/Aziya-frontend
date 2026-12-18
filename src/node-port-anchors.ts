@@ -50,22 +50,18 @@ export function portAnchorCount(shape: unknown, dir: 'input' | 'output'): number
 /**
  * 第 index 个端口（共 total 个）在形状里的锚点；null = 端口序号非法。
  *
- * Houdini 端口规范（2026-12-19 修订，统一一条规则；撤回 12-18 的「直边居中连续取格 /
- * 弧形铺满整条弧」两套推断 —— 那两套造成偶数口整组偏左、弧形两口被拉到弧两端）：
- *   · Houdini NodeShapes/*.json 只给一条「满配锚点导轨」：x/y/angle 逐格列出（rect/tilted
- *     11 格、bone 8 格、circle/diamond 10 格），等距排布（直边 pitch 0.081 牌宽）。
- *     导轨首尾对称、中点 = 牌中线（tilted 首 0.095 尾 0.9051 → 中点 0.5）。
- *   · JSON 没有写「端口数 N < 满配格数 M 时怎么取」。本实现取唯一的对称口径：
- *     **沿导轨以固定节距（一格）居中取 N 个**，位置按浮点格号在相邻锚点间线性插值
- *     （x、y、angle 一起插值）——
- *       pos(i) = (M-1)/2 + (i - (N-1)/2)，i = 0..N-1（N ≤ M）；
- *     N > M 时整组在导轨全跨内均匀压缩：pos(i) = i·(M-1)/(N-1)（首尾即导轨两端）。
- *     直线校验：2 端口落 0.4595 / 0.5405（牌中心 0.5 两侧各半格），3 端口落 0.419/0.5/0.581，
- *     N=M 逐格对应 —— 导轨本身就是 N=M 时的这组位置，故该式与导轨数据自洽。
- *     弧形校验：circle 2 端口落 0.4578/0.5393（圆底弧中点两侧各一格），节距与满配一致；
- *     不再把 2 口拉到 0.185/0.8088（旧「铺满整弧」口径，实测间距 165–215px）。
- *     登记为推断（非 Houdini 公开公式），但无左右偏置、各形状同一节距口径。
- *   · 形状无锚点表（cop/shop/vop）：回退标准模板（tilted 11 格导轨），同规则居中。
+ * Houdini 端口分布规范（2026-12-19 实测定稿，统一一条公式，不再按形状分叉）：
+ *   · 满配导轨 = NodeShapes/*.json 的 inputs/outputs 锚点序列（M 格，x/y/angle 连续曲线）。
+ *   · N 个端口把整条导轨等分成 N 段、每段中点放一个口（半格内缩，两端各留半格）：
+ *       t(i) = (i + 0.5) / N × (M - 1)，i = 0..N-1；相邻锚点间对 x/y/angle 一起线性插值。
+ *     N=1 → 导轨中点 (M-1)/2；N=M → 每格外缩半格（首尾距导轨端半格）。
+ *   · 实测依据（真 Houdini 21.0.440 isooffset/circle 截图，用户 2026-12-19 提供）：
+ *     2 个输入口 + 1 个输出口三点与公式预测逐点 0.0px 误差（相似变换拟合 s=199.8px/单位，
+ *     圆心 (0.4951,0.1564)）；对照：旧「端点铺开 t=i(M-1)/(N-1)」三点误差 ±21px（圆点被甩到两侧
+ *     弧端，即用户上一轮报的「间距很大」）；旧「直边居中取格」两口只差一格（21px），
+ *     与 Houdini 圆形节点实拍不符（用户本轮报「还是有差别」）。故两路全部撤回，统一本公式；
+ *     直边/弧形同一分布，x/y/angle 取对应锚点曲线插值（直边 y/angle 恒定，结果仍是横排等距）。
+ *   · 形状无锚点表（cop/shop/vop）：回退标准模板（tilted 11 格导轨，同公式）。
  *   · 未知形状名（不在注册表）→ null（防画布炸，不回模板）。
  */
 function sampleRail(anchors: PortAnchor[], pos: number): PortAnchor {
@@ -95,13 +91,8 @@ export function anchorForPort(shape: unknown, dir: 'input' | 'output', index: nu
   if (!anchors.length || index < 0 || index >= total) return null
   const M = anchors.length
   if (M === 1) return anchors[0]
-  const center = (M - 1) / 2
-  if (total > M) {
-    // 超满配：整组在导轨全跨内等分压缩，首尾贴导轨两端
-    return sampleRail(anchors, (index * (M - 1)) / (total - 1))
-  }
-  // N ≤ M：固定节距（一格）居中，偶数口在牌两侧对称落半格，不再偏左
-  return sampleRail(anchors, center + (index - (total - 1) / 2))
+  // Houdini 实测定稿：N 段等分导轨，端口落每段中点（两端半格内缩）
+  return sampleRail(anchors, ((index + 0.5) / total) * (M - 1))
 }
 
 /**

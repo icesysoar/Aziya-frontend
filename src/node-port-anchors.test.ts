@@ -25,63 +25,56 @@ describe('node-port-anchors — 形状表带角度锚点的消费层', () => {
     expect(a[0].angle).not.toBe(a[1].angle)
   })
 
-  it('anchorForPort：端口数 ≤ 锚点数时居中采样（Houdini 对称口径）', () => {
-    // tilted 11 锚点放 3 端口 → 居中取 anchor[4..6]，不是前 3 个（否则全挤左）
+  it('anchorForPort：N 段等分导轨、端口落段中点（Houdini 实测定稿）', () => {
+    // tilted 11 锚点放 3 端口 → t=1.667/5/8.333 → 对称外展，不是前 3 个也不挤在中间一格
     const all = portAnchorsOf('tilted', 'input')
     const a0 = anchorForPort('tilted', 'input', 0, 3)
     expect(a0).not.toBeNull()
-    expect(a0!.x).toBeCloseTo(all[4].x, 6)
-    expect(anchorForPort('tilted', 'input', 2, 3)!.x).toBeCloseTo(all[6].x, 6)
-    // 居中对称：3 端口组的中心锚点 ≈ 全部锚点组的中心
+    expect(a0!.x).toBeCloseTo(0.23, 5)
+    expect(anchorForPort('tilted', 'input', 2, 3)!.x).toBeCloseTo(0.770033, 4)
+    // 中口 = 导轨中点 a5 = 0.5
     expect(anchorForPort('tilted', 'input', 1, 3)!.x).toBeCloseTo(all[5].x, 6)
   })
 
-  it('anchorForPort v2：N > M 沿模板插值压缩在表跨内（2026-12-18 用户 1:1 拍板；Houdini 端口不溢出牌体）', () => {
-    // tilted 12 端口：首尾钉在锚点表跨度两端，中点对称，间距均匀 = span/(N-1)
+  it('N > M 同样在导轨内等分（半格内缩，首尾不顶到导轨端点）', () => {
     const all = portAnchorsOf('tilted', 'input')
-    const x0 = all[0].x, x1 = all[all.length - 1].x
     const a0 = anchorForPort('tilted', 'input', 0, 12)!
     const a11 = anchorForPort('tilted', 'input', 11, 12)!
-    expect(a0.x).toBeCloseTo(x0, 6)
-    expect(a11.x).toBeCloseTo(x1, 6)
-    const step = (x1 - x0) / 11
-    // 模板原文本身有微小不均匀（0.8241/0.9051），故按文档化算法锁：index 空间分段线性插值
-    const t6 = 6 * (all.length - 1) / 11
-    const i0 = Math.floor(t6), frac = t6 - i0
-    expect(anchorForPort('tilted', 'input', 6, 12)!.x).toBeCloseTo(all[i0].x + (all[i0 + 1].x - all[i0].x) * frac, 9)
-    expect(anchorForPort('tilted', 'input', 6, 12)!.x).toBeCloseTo(x0 + 6 * step, 3) // 且落在表跨内的均匀压缩邻域
+    // t=0.4167 与 t=9.5833：内缩半格处，不是端点
+    expect(a0.x).toBeCloseTo(all[0].x + (5 / 12) * (all[1].x - all[0].x), 6)
+    expect(a11.x).toBeCloseTo(all[9].x + (7 / 12) * (all[10].x - all[9].x), 6)
     // 附着高度与角度取模板同高度（tilted 平顶：y/angle 恒定）
     expect(a0.y).toBeCloseTo(all[0].y, 6)
     expect(a0.angle).toBeCloseTo(90, 6)
-    // bone 9 端口（模板只有 8）：压缩在 bone 自己的窄跨 0.2037..0.7964 内
+    // bone 9 端口（模板 8）：内缩半格，位于 bone 自己的跨内
     const b0 = anchorForPort('bone', 'input', 0, 9)!
     const b8 = anchorForPort('bone', 'input', 8, 9)!
-    expect(b0.x).toBeCloseTo(0.2037, 6)
-    expect(b8.x).toBeCloseTo(0.7964, 6)
-    // circle 15 端口：沿弧线插值 —— 角度从首锚点单调滑到末锚点，y 跟弧走（不是平直线）
+    expect(b0.x).toBeGreaterThan(0.2037)
+    expect(b8.x).toBeLessThan(0.7964)
+    // circle 15 端口：沿弧线插值 —— 角度单调、y 跟弧走（不是平直线）
     const c = portAnchorsOf('circle', 'input')
     const c0 = anchorForPort('circle', 'input', 0, 15)!
     const c14 = anchorForPort('circle', 'input', 14, 15)!
-    expect(c0.angle).toBeCloseTo(c[0].angle, 4)
-    expect(c14.angle).toBeCloseTo(c[c.length - 1].angle, 4)
-    expect(c0.angle).toBeGreaterThan(c14.angle) // 147° → 30° 单调
+    expect(c0.angle).toBeLessThan(c[0].angle)
+    expect(c14.angle).toBeGreaterThan(c[c.length - 1].angle)
+    expect(c0.angle).toBeGreaterThan(c14.angle) // 单调递减（朝上→朝上偏右）
     expect(c0.y).not.toBeCloseTo(c14.y, 3)      // 弧线两端高度不同
   })
 
-  it('anchorForPort v2：无锚点表形状（shop/vop/cop）回退标准模板（Houdini 通用默认牌，11 锚点）', () => {
+  it('无锚点表形状（shop/vop/cop）回退标准模板（tilted 11 格导轨，同公式）', () => {
     const std = portAnchorsOf('tilted', 'input')
     const s0 = anchorForPort('shop', 'input', 0, 2)!
-    // 2 端口居中：模板中点 0.5 两侧各半格 = std[4]/std[5] 的中点
-    expect(s0.x).toBeCloseTo((std[4].x + std[5].x) / 2, 6)
+    // 2 端口 → t=2.5：std[2]→std[3] 中点
+    expect(s0.x).toBeCloseTo((std[2].x + std[3].x) / 2, 6)
     const s11 = anchorForPort('vop', 'input', 0, 12)!
-    expect(s11.x).toBeCloseTo(std[0].x, 6) // 12 端口沿标准模板压缩
+    expect(s11.x).toBeCloseTo(std[0].x + (5 / 12) * (std[1].x - std[0].x), 6) // 12 端口半格内缩
   })
 
-  it('真实节点少输入不挤左边、也不偏左：2 端口对称落在牌中线两侧（x≈0.4595/0.5405）', () => {
+  it('少输入对称外展：2 端口在导轨内等分（x≈0.2975/0.7025，组中心=0.5）', () => {
     const a0 = anchorForPort('tilted', 'input', 0, 2)!
     const a1 = anchorForPort('tilted', 'input', 1, 2)!
-    expect(a0.x).toBeGreaterThan(0.35)
-    expect(a1.x).toBeLessThan(0.65)
+    expect(a0.x).toBeCloseTo(0.2975, 4)
+    expect(a1.x).toBeCloseTo(0.7025, 4)
     expect(a0.x).toBeLessThan(a1.x)
     expect((a0.x + a1.x) / 2).toBeCloseTo(0.5, 6)
   })
