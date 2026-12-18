@@ -34,7 +34,7 @@ export function useDragAndKeys(deps: any) {
         onSave, onLoad, onExportApi, onRun, onCancelRun,
         onExportWorkflow, onResetView, onClear,
         onToggleBypassViaKey, onToggleFlipH, autoLayout,
-        onToggleWireValues,
+        onToggleWireValues, onRotateInputConnections,
         createGroupFromSelection,
         onInterfaceDisconnect,
         flowViewport, flowInstance,
@@ -181,6 +181,8 @@ export function useDragAndKeys(deps: any) {
             case 'toggleFlipH': onToggleFlipH(); break;
             // 连线值回显开关（Houdini wire value dot；opt-in）。写口唯一在 ui-store.toggleWireValues。
             case 'toggleWireValues': onToggleWireValues(); break;
+            // Shift+R：Houdini 旋转输入连接（写口在 CanvasPanel，读 def.input_order 造 handle 表）
+            case 'rotateInputConnections': if (typeof onRotateInputConnections === 'function') onRotateInputConnections(); break;
             case 'flipV': {
                 const selected = nodes.value.filter((n: any) => n.selected);
                 if (selected.length === 0) { setStatus('请先选中节点', 'error'); break; }
