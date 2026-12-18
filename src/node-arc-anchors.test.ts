@@ -35,10 +35,14 @@ describe('弧线出线：真实多口节点套弧线形状', () => {
     for (let i = 1; i < angles.length; i++) expect(angles[i]).toBeLessThan(angles[i - 1])
     expect(Math.abs(angles[0] - 90)).toBeGreaterThan(1)
     expect(Math.abs(angles[4] - 90)).toBeGreaterThan(1)
-    // 位置也真的不是等距 12% 那套
+    // 2026-12-18 弧形铺开口径：5 口沿整条 cigar 弧铺开（首口到 cigar 左端 0.1004），
+    // 不再取弧中间连续 5 个（旧断言 gap<0.12 锁的正是那套挤中间行为，已按用户实拍更新）
     const xs = anchors.map((a) => a!.x)
+    const all = portAnchorsOf('cigar', 'input')
+    expect(xs[0]).toBeCloseTo(all[0].x, 6)
+    expect(xs[4]).toBeCloseTo(all[all.length - 1].x, 6)
     const gap = xs[1] - xs[0]
-    expect(gap).toBeLessThan(0.12)
+    expect(gap).toBeGreaterThan(0.12)
   })
 
   it('wq/gate 1 入 3 出：出线角度逐口不同（-96.3 / -91.5 / -86.8）', () => {
@@ -61,10 +65,12 @@ describe('弧线出线：真实多口节点套弧线形状', () => {
     for (const a of ins) expect(a).not.toBeNull()
     const angles = ins.map((a) => a!.angle)
     expect(Math.max(...angles) - Math.min(...angles)).toBeGreaterThanOrEqual(10)
-    // 位置居中对称：4 口不贴左，两侧极限值差 < 0.3
+    // 2026-12-18 弧形铺开口径：4 口沿整条 diamond 弧铺开（首口到左端 0.105、末口到右端 0.8979），
+    // 不再居中挤在 0.3~0.7（旧断言锁的正是那套行为，已按用户实拍更新）
     const xs = ins.map((a) => a!.x)
-    expect(xs[0]).toBeGreaterThan(0.3)
-    expect(xs[3]).toBeLessThan(0.7)
+    const all = portAnchorsOf('diamond', 'input')
+    expect(xs[0]).toBeCloseTo(all[0].x, 6)
+    expect(xs[3]).toBeCloseTo(all[all.length - 1].x, 6)
   })
 
   it('锚点 → handle 样式：left 是百分比、角度进 --an-port-angle（不是硬写 90）', () => {

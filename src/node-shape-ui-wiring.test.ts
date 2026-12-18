@@ -35,6 +35,15 @@ describe('形状选择 UI 三层接线', () => {
     expect(s).toContain('setNodeShapeData(nodes.value')
   })
 
+  it('2026-12-18：改形状后 nextTick 重测 handle 坐标（线端点即时跟上，不用切页面回来）', () => {
+    const s = src('composable-use-node-operations.ts')
+    const at = s.indexOf('function onSetNodeShape')
+    expect(at).toBeGreaterThan(-1)
+    const body = s.slice(at, at + 700)
+    expect(body).toContain('nextTick')                 // DOM 更新后再重测
+    expect(body).toContain('updateNodeInternals')     // 让 vue-flow 重算 handleBounds
+  })
+
   it('画布右键菜单也挂同一份形状子菜单，且拿到同一个写口', () => {
     const c = src('composable-use-context-menu.ts')
     expect(c).toContain('buildNodeShapeMenu(selectedNodes, onSetNodeShape)')

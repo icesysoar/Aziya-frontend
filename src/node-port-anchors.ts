@@ -50,16 +50,23 @@ export function portAnchorCount(shape: unknown, dir: 'input' | 'output'): number
 /**
  * 第 index 个端口（共 total 个）在形状里的锚点；null = 端口序号非法。
  *
- * Houdini 端口规范（2026-12-18 用户 1:1 拍板，三条例定）：
- *   ① N ≤ M：居中连续采样 —— 形状锚点数 M 通常多于端口数 N（tilted 11 / N=2），
- *      从 M 里居中取连续 N 个（start = floor((M-N)/2)），端口组围绕牌中心对称。
- *   ② N > M：沿模板**插值压缩** —— 端口 i 映射到模板参数 t = i·(M-1)/(N-1)，
- *      对 [x, y, angle] 逐项线性插值。端口被压在锚点表自己的跨度里
- *      （tilted 0.095..0.9051 / bone 窄跨 0.2037..0.7964），不溢出牌体；
- *      circle 沿弧线压缩（y 与角度跟随弧走）。Houdini C++ 未公开超表规则，
- *      「压缩在跨度内」是对实机行为的对齐（端口从不伸出牌体边缘），如实登记为假设。
- *   ③ 形状无锚点表（cop/shop/vop 三形）：回退标准模板（tilted 的 11 锚点通用默认牌）。
- *      Houdini 对无表形状仍要摆端口，用通用默认牌是唯一自洽口径（同上登记为假设）。
+ * Houdini 端口规范（2026-12-18 修订，按形状分两路 + 三条例定）：
+ *   判据 = 锚点表首尾角度跨度。直边形状（tilted/bone：angle 全 90）走①；
+ *   弧形形状（circle/cigar/diamond：angle 沿弧单调变化）走②。
+ *   ① **直边 + N≤M：居中连续采样**（保留用户 2026-11 实拍裁定「少输入不挤左边、
+ *      2 端口落在牌中 x≈0.42/0.50 而非 0.115/0.19」）：从 M 里居中取连续 N 个
+ *      （start = floor((M-N)/2)），端口组围绕牌中心对称。直边的可用区是一整条横线，
+ *      居中即铺满这条线的中段，不会挤在一端。
+ *   ② **弧形：沿弧插值铺开**（2026-12-18 用户实拍「圆形节点接口没随外观调整、
+ *      挤在圆底、两条线同点发出」，红箭头指向弧两端）：端口 i 映射模板参数
+ *      t = i·(M-1)/(N-1)，对 [x, y, angle] 逐项插值 —— N≤M 铺满整条弧（N=2 落
+ *      弧两端、N=M 逐点对应、N=1 取中点），N>M 压缩在跨度内。锚点表定义的是整条
+ *      可用弧，居中取连续几个会把弧上端口挤到中间一小段 —— 这正是圆底那两颗点。
+ *      Houdini C++ 实际采样公式未公开，「弧形沿弧铺开 / 直边居中」为对齐实机外观的
+ *      推断，如实登记为假设；视觉像不像由用户实机判定。
+ *   ③ 形状无锚点表（cop/shop/vop 三形）：回退标准模板（tilted 的 11 锚点通用默认牌），
+ *      标准模板是直边 → 走①居中。Houdini 对无表形状仍要摆端口，用通用默认牌是唯一
+ *      自洽口径（同上登记为假设）。
  *   未知形状名（不在注册表）→ null（防画布炸，不回模板）。
  */
 export function anchorForPort(shape: unknown, dir: 'input' | 'output', index: number, total: number): PortAnchor | null {
@@ -73,16 +80,24 @@ export function anchorForPort(shape: unknown, dir: 'input' | 'output', index: nu
   }
   if (!anchors.length || index < 0 || index >= total) return null
   const M = anchors.length
-  if (total <= M) {
+  if (M === 1) return anchors[0]
+  // 判弧：首尾角度跨度 > 1° 视为弧形形状。直边形状 angle 全相等（tilted/bone 全 90/270）。
+  const isArc = Math.abs(anchors[0].angle - anchors[M - 1].angle) > 1
+  if (!isArc && total <= M) {
+    // ① 直边 + 端口少 → 居中连续采样（历史裁定：不挤左边、不铺两端）
     const start = Math.floor((M - total) / 2)
     return anchors[start + index] ?? null
   }
-  // 规则②：沿模板插值压缩（index 空间分段线性，首尾钉在表跨两端）
+  if (total === 1) {
+    // 单端口取中点（N=1 时 t 公式除零，显式取中）
+    return anchors[Math.floor((M - 1) / 2)]
+  }
+  // ② 弧形（任意 N）/ 直边 N>M：沿模板弧插值铺开或压缩，首尾钉在表跨两端
   const t = (index * (M - 1)) / (total - 1)
-  const i0 = Math.min(Math.floor(t), M - 2 >= 0 ? M - 2 : 0)
+  const i0 = Math.min(Math.floor(t), M - 2)
   const frac = t - i0
   const a = anchors[i0]
-  const b = anchors[Math.min(i0 + 1, M - 1)]
+  const b = anchors[i0 + 1]
   const lerp = (u: number, v: number) => u + (v - u) * frac
   return {
     x: lerp(a.x, b.x),
