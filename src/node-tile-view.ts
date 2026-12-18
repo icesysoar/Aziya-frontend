@@ -115,22 +115,14 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
           ...(bypassed ? [h('polygon', { class: 'alpha-node__plate-bypass', points: bodyPts })] : []),
         ]
       : []),
-    // 切线（= 每块旗标自带的 `edge`）：5 块 ⇒ 4 条线；少画中间那对就只剩 3 段，牌看起来不像 Houdini 的切板。
-    // 无显式 edge 的旗标（circle/null/shop/vop，Houdini 原文就没写）：整条闭合描边补位 ——
-    // 旗标区整圈描边正是原版效果（官方 help 截图：circle 四象限放射线 + 内环可见）。2026-12-18 用户实拍「有些形状没有切割线」
-    ...plateGeo.polygons.map((poly, i) => {
-      const e = plateGeo.flagEdges[i]
-      if (e) {
-        return h('line', {
-          class: 'alpha-node__plate-cut', 'data-cut': String(i),
-          x1: String(e[0][0]), y1: String(e[0][1]), x2: String(e[1][0]), y2: String(e[1][1]),
-        })
-      }
-      return h('polygon', {
-        class: 'alpha-node__plate-cut alpha-node__plate-cut--closed', 'data-cut': String(i),
-        points: polygonPoints(poly),
-      })
-    }),
+    // 分割线（Houdini 原版算法，2026-12-18 定案）：旗标多边形不落在外轮廓上的边界边，
+    // 由 plateGeometry.cuts 现算（端点去重）。circle 的径向边界是折线 → 多条小段连成；
+    // tilted 4 条 / shop 3 条 / null 4 条 —— 与官方截图逐形状吻合。
+    // 旧「无显式 edge 旗标整条闭合描边补位」随邻接启发式一并退役。
+    ...plateGeo.cuts.map(([a, b], i) => h('line', {
+      class: 'alpha-node__plate-cut', 'data-cut': String(i),
+      x1: String(a[0]), y1: String(a[1]), x2: String(b[0]), y2: String(b[1]),
+    })),
     // 轮廓描边：rect 不画（卡片自带圆角边框）；非 rect 画真轮廓边
     ...(plateGeo.name !== 'rect'
       ? [h('polygon', {
