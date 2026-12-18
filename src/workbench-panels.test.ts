@@ -71,8 +71,8 @@ function legacyIcons(vnode: unknown): VNode[] {
 }
 
 describe('工作台面板类型目录（壳官方唯一真相源）', () => {
-  it('登记 SCM / 编辑器 / 对话 / 资源管理器 / 终端五型，状态集合统一四态', () => {
-    expect(Object.keys(WORKBENCH_PANELS).sort()).toEqual(['workbench.agentChat', 'workbench.editor', 'workbench.explorer', 'workbench.sourceControl', 'workbench.terminal'])
+  it('登记 SCM / 编辑器 / 对话 / 资源管理器 / 终端五型 + contract-12 收编四型，状态集合统一四态', () => {
+    expect(Object.keys(WORKBENCH_PANELS).sort()).toEqual(['workbench.agentChat', 'workbench.context', 'workbench.editor', 'workbench.engine', 'workbench.explorer', 'workbench.review', 'workbench.sourceControl', 'workbench.taskList', 'workbench.terminal'])
     for (const spec of Object.values(WORKBENCH_PANELS)) {
       expect(spec.states).toEqual(WORKBENCH_PANEL_STATES)
       expect(spec.params.length).toBeGreaterThan(5)
