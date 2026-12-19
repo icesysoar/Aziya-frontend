@@ -1,10 +1,11 @@
 # Aziya Web Shell
 # ---------------------------------------------------------------------------
-# 纯静态渲染层：内容来自 Windows 安装包里 app.asar 的 dist/，没有后端、
+# 纯静态渲染层：内容来自前端构建产物 dist/，没有后端、
 # 没有 node-packages、没有 Electron 能力。
 #
 # 构建上下文由 CI 准备（docker/context）：
-#   dist/          从 app.asar 提取的前端产物
+#   dist/          前端产物（优先取 Release 资产 aziya-dist-*.tar.gz，
+#                  回退到 Windows 安装包 app.asar 提取）
 #   nginx.conf     站点配置
 #   web-config.js  运行时配置
 # 本地构建方式见 docker/README.md。

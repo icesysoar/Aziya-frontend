@@ -1,38 +1,45 @@
 # Aziya Web Shell（Docker 版）
 
-把 Windows 安装包里的渲染层原样搬进 nginx，得到一个纯静态的 Web 版 Aziya。
+把 Aziya 前端构建产物原样搬进 nginx，得到一个纯静态的 Web 版 Aziya。
 没有后端、没有 node-packages、没有 Electron 能力。
 
-## 和 Windows 版怎么保持同步
+## 发版模型：Docker 版独立维护
 
-镜像里的 `dist/` **不是**在 CI 里重新构建的，而是直接从对应版本的
-`Aziya-<version>-Windows-x64.exe` 里解出 `app.asar`、再取出 `dist/`。
+Docker 版**不跟随 Windows 打包链路**，有自己的发布通道：
 
 ```
-Release v0.1.14
-  └─ Aziya-0.1.14-Windows-x64.exe
-       └─ app.asar
-            └─ dist/  ──►  docker/context/dist/  ──►  镜像 /usr/share/nginx/html
+本地构建 dist/  ──►  aziya-dist-<version>.tar.gz
+                          │
+                          ▼
+              Release docker-v<version>（资产）
+                          │
+                          ▼
+        GitHub Actions: Publish Docker image
+                          │
+                          ▼
+        ghcr.io/icesysoar/aziya-frontend:<version>
+        （linux/amd64 + linux/arm64）
 ```
 
-所以：
+CI 取 `dist/` 的优先级：
 
-- Windows 版发什么版本，Docker 版就是什么版本，前端代码逐字节一致；
-- 不需要在 Docker 侧再跑一次 `npm run build`，也就不存在"两边构建产物对不上"；
-- 公开仓库的 `node-packages/` 只有骨架（5 个文件），本来也构建不出完整前端，
-  走安装包提取是唯一可靠路径。
+1. **Release 资产 `aziya-dist-<version>.tar.gz`**（推荐，Docker 专用）
+2. 回退：`Aziya-<version>-Windows-x64.exe` 里的 `app.asar → dist/`（兼容旧流程）
 
-## 发版流程
+公开仓库的 `node-packages/` 只有骨架，CI 里无法独立构建前端，
+所以 dist 由维护方在本地构建后作为 Release 资产上传。
 
-1. 改 `package.json` 版本号（`npm run version:bump -- --set=x.y.z`）；
-2. 推 tag：`git tag vx.y.z && git push origin vx.y.z`；
-3. `Release` workflow 在 Windows runner 上打包并创建 Release；
-4. Release 发布完成后，`Publish Docker image` 自动触发：
-   - 下载该版本的 exe
-   - 解出 `dist/`
-   - 构建 amd64 镜像并跑冒烟测试
-   - 通过后构建 `linux/amd64,linux/arm64` 双架构并推送
-   - 校验 manifest 里两个架构都在
+## 发版流程（一键）
+
+```bash
+export GITHUB_TOKEN=ghp_xxx        # 需要 repo + workflow 权限
+./docker/release-docker.sh 0.1.14
+```
+
+脚本会：构建 dist → 注入 web-config.js → 打包 → 创建/更新
+`docker-v<version>` Release → 上传资产。Release 发布后 Actions 自动构建镜像。
+
+手动补发：Actions 页面跑 `Publish Docker image`，填版本号即可。
 
 镜像 tag：
 
@@ -41,9 +48,6 @@ Release v0.1.14
 | `x.y.z` | 精确版本 |
 | `x.y.z-web` | 同上，保留历史命名习惯 |
 | `latest` | 最新正式版（预发布版本不会覆盖） |
-
-给历史版本补镜像：Actions 里手动跑 `Publish Docker image`，填版本号即可
-（前提是该版本的 Release 已存在）。
 
 ## 本地构建
 
