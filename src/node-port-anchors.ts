@@ -50,18 +50,24 @@ export function portAnchorCount(shape: unknown, dir: 'input' | 'output'): number
 /**
  * 第 index 个端口（共 total 个）在形状里的锚点；null = 端口序号非法。
  *
- * Houdini 端口分布规范（2026-12-19 实测定稿，统一一条公式，不再按形状分叉）：
- *   · 满配导轨 = NodeShapes/*.json 的 inputs/outputs 锚点序列（M 格，x/y/angle 连续曲线）。
- *   · N 个端口把整条导轨等分成 N 段、每段中点放一个口（半格内缩，两端各留半格）：
- *       t(i) = (i + 0.5) / N × (M - 1)，i = 0..N-1；相邻锚点间对 x/y/angle 一起线性插值。
- *     N=1 → 导轨中点 (M-1)/2；N=M → 每格外缩半格（首尾距导轨端半格）。
- *   · 实测依据（真 Houdini 21.0.440 isooffset/circle 截图，用户 2026-12-19 提供）：
- *     2 个输入口 + 1 个输出口三点与公式预测逐点 0.0px 误差（相似变换拟合 s=199.8px/单位，
- *     圆心 (0.4951,0.1564)）；对照：旧「端点铺开 t=i(M-1)/(N-1)」三点误差 ±21px（圆点被甩到两侧
- *     弧端，即用户上一轮报的「间距很大」）；旧「直边居中取格」两口只差一格（21px），
- *     与 Houdini 圆形节点实拍不符（用户本轮报「还是有差别」）。故两路全部撤回，统一本公式；
- *     直边/弧形同一分布，x/y/angle 取对应锚点曲线插值（直边 y/angle 恒定，结果仍是横排等距）。
- *   · 形状无锚点表（cop/shop/vop）：回退标准模板（tilted 11 格导轨，同公式）。
+ * Houdini 端口分布规范（2026-12-19 改版，用户拍板「原版写死锚点什么样我们就什么样」）：
+ *   · Houdini 的 NodeShapes/*.json 把每个形状的 inputs/outputs 锚点**逐个写死**
+ *     （rect 11 / squared 4 / bone 8 / circle 10 …），x/y/angle 连同法线角一起存。
+ *     锚点数量 = 该形状满配端口数；端口位置不是运行时公式算的。
+ *   · N ≤ M（正常情形）：从 M 个写死锚点里**等距取整数索引**，绝不插值：
+ *       j(i) = floor((i + 0.5) × M / N)，i = 0..N-1；端口直接返回 anchors[j]，
+ *       x/y/angle 全是 JSON 原值。
+ *     - N=M 恒等 j=i ⇒ 端口正好落在每一个原版锚点上（内在一致性铁证）；
+ *     - N=1 取中间格；N=2 取中心两侧对称格（circle → in[2]/in[7]，与 isooffset 实拍最优整数解一致）；
+ *     - 全程对称（首尾锚点关于导轨中点对称）、单调不减。
+ *   · N > M（端口多于锚点，原版不会发生，仅兜底）：沿锚点导轨线性插值压缩，
+ *     t(i) = (i + 0.5) / N × (M - 1)，避免端口跑出导轨、连线落点全挤在中心。
+ *   · 撤回的旧口径（均属拟合，非原版）：
+ *     - t=(i+0.5)/N×(M-1) 用于 N≤M：N=M 时首尾内缩半格（squared 首锚点差 0.1013 = 10% 板宽），
+ *       端口对不上写死锚点；所谓「0px 误差」是 4 自由度拟合 3 点的过拟合，不成立。
+ *     - 端点铺开 t=i(M-1)/(N-1)：间距过大（用户报「间距变得很大」）。
+ *     - 直边居中取相邻格：两口只差一格（用户报「偏左/有差别」）。
+ *   · 形状无锚点表（cop/shop/vop）：回退标准模板（tilted 锚点表，同规则）。
  *   · 未知形状名（不在注册表）→ null（防画布炸，不回模板）。
  */
 function sampleRail(anchors: PortAnchor[], pos: number): PortAnchor {
@@ -91,7 +97,12 @@ export function anchorForPort(shape: unknown, dir: 'input' | 'output', index: nu
   if (!anchors.length || index < 0 || index >= total) return null
   const M = anchors.length
   if (M === 1) return anchors[0]
-  // Houdini 实测定稿：N 段等分导轨，端口落每段中点（两端半格内缩）
+  if (total <= M) {
+    // N≤M：等距取整数锚点，端口落在 Houdini 写死的原版位置（x/y/angle 全是 JSON 原值）
+    const j = Math.min(Math.floor(((index + 0.5) * M) / total), M - 1)
+    return anchors[j]
+  }
+  // N>M：端口多于锚点（原版不会发生），沿导轨插值压缩兜底
   return sampleRail(anchors, ((index + 0.5) / total) * (M - 1))
 }
 

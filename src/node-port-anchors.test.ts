@@ -25,13 +25,13 @@ describe('node-port-anchors — 形状表带角度锚点的消费层', () => {
     expect(a[0].angle).not.toBe(a[1].angle)
   })
 
-  it('anchorForPort：N 段等分导轨、端口落段中点（Houdini 实测定稿）', () => {
-    // tilted 11 锚点放 3 端口 → t=1.667/5/8.333 → 对称外展，不是前 3 个也不挤在中间一格
+  it('anchorForPort：N≤M 等距取写死锚点（Houdini 原版锚点，不插值）', () => {
+    // tilted 11 锚点放 3 端口 → j=floor((i+0.5)*11/3)=1,5,9 → 直接取 a1/a5/a9 原版锚点
     const all = portAnchorsOf('tilted', 'input')
     const a0 = anchorForPort('tilted', 'input', 0, 3)
     expect(a0).not.toBeNull()
-    expect(a0!.x).toBeCloseTo(0.23, 5)
-    expect(anchorForPort('tilted', 'input', 2, 3)!.x).toBeCloseTo(0.770033, 4)
+    expect(a0!.x).toBeCloseTo(all[1].x, 6) // 0.176
+    expect(anchorForPort('tilted', 'input', 2, 3)!.x).toBeCloseTo(all[9].x, 6) // 0.8241
     // 中口 = 导轨中点 a5 = 0.5
     expect(anchorForPort('tilted', 'input', 1, 3)!.x).toBeCloseTo(all[5].x, 6)
   })
@@ -61,20 +61,21 @@ describe('node-port-anchors — 形状表带角度锚点的消费层', () => {
     expect(c0.y).not.toBeCloseTo(c14.y, 3)      // 弧线两端高度不同
   })
 
-  it('无锚点表形状（shop/vop/cop）回退标准模板（tilted 11 格导轨，同公式）', () => {
+  it('无锚点表形状（shop/vop/cop）回退标准模板（tilted 锚点表，同规则）', () => {
     const std = portAnchorsOf('tilted', 'input')
     const s0 = anchorForPort('shop', 'input', 0, 2)!
-    // 2 端口 → t=2.5：std[2]→std[3] 中点
-    expect(s0.x).toBeCloseTo((std[2].x + std[3].x) / 2, 6)
+    // 2 端口/M=11 → j=floor(0.5*11/2)=2 → std[2] 原版锚点
+    expect(s0.x).toBeCloseTo(std[2].x, 6)
     const s11 = anchorForPort('vop', 'input', 0, 12)!
-    expect(s11.x).toBeCloseTo(std[0].x + (5 / 12) * (std[1].x - std[0].x), 6) // 12 端口半格内缩
+    // N>M 兜底：t=(0.5/12)*10=0.4167 → 沿导轨插值
+    expect(s11.x).toBeCloseTo(std[0].x + (5 / 12) * (std[1].x - std[0].x), 6)
   })
 
-  it('少输入对称外展：2 端口在导轨内等分（x≈0.2975/0.7025，组中心=0.5）', () => {
+  it('少输入对称外展：2 端口落写死锚点 a2/a8（x=0.257/0.743，组中心=0.5）', () => {
     const a0 = anchorForPort('tilted', 'input', 0, 2)!
     const a1 = anchorForPort('tilted', 'input', 1, 2)!
-    expect(a0.x).toBeCloseTo(0.2975, 4)
-    expect(a1.x).toBeCloseTo(0.7025, 4)
+    expect(a0.x).toBeCloseTo(0.257, 4)
+    expect(a1.x).toBeCloseTo(0.743, 4)
     expect(a0.x).toBeLessThan(a1.x)
     expect((a0.x + a1.x) / 2).toBeCloseTo(0.5, 6)
   })

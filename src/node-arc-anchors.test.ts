@@ -35,8 +35,8 @@ describe('弧线出线：真实多口节点套弧线形状', () => {
     for (let i = 1; i < angles.length; i++) expect(angles[i]).toBeLessThan(angles[i - 1])
     expect(Math.abs(angles[0] - 90)).toBeGreaterThan(1)
     expect(Math.abs(angles[4] - 90)).toBeGreaterThan(1)
-    // 2026-12-19 实测定稿：N 段等分导轨、端口落段中点（Houdini isooffset 实拍 0.0px 误差）；
-    // 5 口 → t=1,3,5,7,9 正好逐格对应 a1/a3/a5/a7/a9：x 0.1788→0.8351，角度 99.7→78.1
+    // 2026-12-19 改版：原版写死锚点、等距取整 j=floor((i+0.5)·M/N)，不插值；
+    // 5 口/M=11 → j=1,3,5,7,9 正好逐格对应 a1/a3/a5/a7/a9：x 0.1788→0.8351，角度 99.69→78.08
     const xs = anchors.map((a) => a!.x)
     const all = portAnchorsOf('cigar', 'input')
     expect(xs[0]).toBeCloseTo(all[1].x, 6)
@@ -48,21 +48,21 @@ describe('弧线出线：真实多口节点套弧线形状', () => {
     for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeGreaterThan(xs[i - 1])
   })
 
-  it('wq/gate 1 入 3 出：3 个输出口等分 diamond 导轨落段中点（≈ -103.5 / -89.15 / -74.8）', () => {
+  it('wq/gate 1 入 3 出：3 个输出口落 diamond 写死锚点 a1/a5/a8（-105.93 / -86.79 / -72.42）', () => {
     const outs = [0, 1, 2].map((i) => anchorForPort('diamond', 'output', i, 3))
     for (const o of outs) expect(o).not.toBeNull()
     const angles = outs.map((o) => o!.angle)
     const outAll = portAnchorsOf('diamond', 'output')
-    // 3 口 → t=1.5 / 4.5 / 7.5：a1-a2 中点、a4-a5 中点、a7-a8 中点
-    expect(angles[0]).toBeCloseTo((outAll[1].angle + outAll[2].angle) / 2, 1) // -103.5
-    expect(angles[1]).toBeCloseTo((outAll[4].angle + outAll[5].angle) / 2, 1) // -89.15
-    expect(angles[2]).toBeCloseTo((outAll[7].angle + outAll[8].angle) / 2, 1) // -74.8
-    expect(Math.abs(angles[0] - angles[2])).toBeGreaterThan(25) // 跨度 28.7°
-    // 输入口也吃弧线：单口取导轨参数中点插值（a4/a5 中点 = 89.15°）
+    // 3 口/M=10 → j=1,5,8：等距取整，直接返回原版锚点（不是插值）
+    expect(angles[0]).toBeCloseTo(outAll[1].angle, 1) // -105.93
+    expect(angles[1]).toBeCloseTo(outAll[5].angle, 1) // -86.79
+    expect(angles[2]).toBeCloseTo(outAll[8].angle, 1) // -72.42
+    expect(Math.abs(angles[0] - angles[2])).toBeGreaterThan(25) // 跨度 33.5°
+    // 输入口也吃弧线：单口取中间锚点 a5（86.79°，原版写死，不插值）
     const in0 = anchorForPort('diamond', 'input', 0, 1)
     expect(in0).not.toBeNull()
     const inAll = portAnchorsOf('diamond', 'input')
-    expect(in0!.angle).toBeCloseTo((inAll[4].angle + inAll[5].angle) / 2, 1) // 89.15
+    expect(in0!.angle).toBeCloseTo(inAll[5].angle, 1) // 86.79
     expect(in0!.angle).not.toBe(90)
   })
 
@@ -71,14 +71,14 @@ describe('弧线出线：真实多口节点套弧线形状', () => {
     for (const a of ins) expect(a).not.toBeNull()
     const angles = ins.map((a) => a!.angle)
     expect(Math.max(...angles) - Math.min(...angles)).toBeGreaterThanOrEqual(10)
-    // 2026-12-19 实测定稿：4 口等分导轨 → t=1.125/3.375/5.625/7.875，落相邻锚点间插值
+    // 2026-12-19 改版：4 口/M=10 → j=1,3,6,8，直接落原版写死锚点（等距取整，不插值）
     const xs = ins.map((a) => a!.x)
     const all = portAnchorsOf('diamond', 'input')
-    expect(xs[0]).toBeCloseTo(all[1].x + 0.125 * (all[2].x - all[1].x), 6)
-    expect(xs[1]).toBeCloseTo(all[3].x + 0.375 * (all[4].x - all[3].x), 6)
-    expect(xs[2]).toBeCloseTo(all[5].x + 0.625 * (all[6].x - all[5].x), 6)
-    expect(xs[3]).toBeCloseTo(all[7].x + 0.875 * (all[8].x - all[7].x), 6)
-    // 组中心 = 导轨中点；首尾不顶到导轨端点（半格内缩）
+    expect(xs[0]).toBeCloseTo(all[1].x, 6)
+    expect(xs[1]).toBeCloseTo(all[3].x, 6)
+    expect(xs[2]).toBeCloseTo(all[6].x, 6)
+    expect(xs[3]).toBeCloseTo(all[8].x, 6)
+    // 组中心 ≈ 导轨中点；首尾不顶到导轨端点（写死锚点内缩）
     expect(Math.abs((xs[0] + xs[3]) / 2 - (all[0].x + all[9].x) / 2)).toBeLessThan(0.002)
     expect(xs[0]).toBeGreaterThan(all[0].x)
     expect(xs[3]).toBeLessThan(all[9].x)
