@@ -340,6 +340,10 @@ export function validateBoardCapability(cap: any): { valid: boolean; errors: str
         if (decl.accepts !== undefined && (!Array.isArray(decl.accepts) || decl.accepts.some((x: unknown) => typeof x !== 'string'))) {
           errors.push(`canvas.ports.${dir}.${p} accepts 须为 string[]`);
         }
+        // §11 P6：端口 required 只收布尔（true=必连 / false=可选）；写别的值无法判必连
+        if (dir === 'input' && decl.required !== undefined && typeof decl.required !== 'boolean') {
+          errors.push(`canvas.ports.input.${p} required 须为布尔 (true=必连 / false=可选)`);
+        }
       }
     }
   }

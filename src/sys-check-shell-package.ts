@@ -10,6 +10,7 @@ import { uiTypeOf } from './ui-types.ts'
 import { catalogGlyph } from './node-icon-catalog.ts'
 import { checkDeclaredContributions, contributionErrors, type DeclaredContributions } from './sys-check-contributions.ts'
 import { invokeExportErrors } from './shell-package-invoke-contract.ts'
+import { portRuleErrors } from './sys-check-port-rules.ts'
 
 /* `npm run check:package -- <包目录>` —— 交付前自检；静态项（R1/R2/R4/R5、目录形状、体积）全部交给 `shell-package-contract.ts`：那份实现同时是运行时闸，文档说的和装机器上跑的必然是同一套口径；这里只补**必须真跑一次模块**才判得出的项：求值期副作用、register 里声明了什么、；端口类型是否注册、defaults 键是否越界、执行器键是否越界 */
 
@@ -153,6 +154,9 @@ async function main(): Promise<number> {
     const legal = legalPortTypes()
     for (const def of definitions) {
       const label = String(def.type || '(未命名节点)')
+      // 契约 §11 端口规则闸（P4 控件不当端口 / P6 输入口必须显式声明 required 布尔）：判据实现在
+      // sys-check-port-rules.ts（单测直测同一份），检查器只调用不重写。
+      for (const msg of portRuleErrors(def)) errors.push(msg)
       // R8（contract-3）：外观归壳 —— 节点定义不得声明 shape / flags
       if (def.shape !== undefined || def.flags !== undefined) {
         errors.push(`外观字段禁止由节点声明（契约 R8）：${label} 声明了 shape/flags —— 形状与旗标由壳按类型派生，请删掉该字段`);
