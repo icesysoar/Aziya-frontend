@@ -1,22 +1,55 @@
 name: Publish Docker image
 
+# 为什么是 workflow_call + workflow_dispatch（2026-12-19 修）
+# ---------------------------------------------------------------------------
+# 原来触发条件是 on.push.tags: ['v*']，和 Release workflow 被同一个 tag 同时
+# 触发，两个 job 并行跑。Docker 侧执行 `gh release download` 时 Release 还没
+# 建好（Windows 打包还在跑），于是从 v0.1.4 起每一次都红在
+# "Download the published installer"，GHCR 上的镜像一直停在 0.1.1。
+#
+# 改成 on.release.published 也不行：Release 是用 GITHUB_TOKEN 建的，
+# GitHub 规定 GITHUB_TOKEN 产生的操作不会再触发新 workflow，事件会被吞掉。
+#
+# 所以改成 reusable workflow：由 release.yml 在 build job 成功后直接调用，
+# 顺序天然保证；同时保留 workflow_dispatch 作为给历史版本补镜像的手动入口。
+#
+# 镜像内容 = Windows 安装包里 app.asar 的 dist/，所以 Docker 版和 Windows 版
+# 天然同源同版本，不存在"两边各构建一次、产物对不上"的问题。
+
 on:
-  push:
-    tags:
-      - 'v*'
+  # 手动在网页上建 Release 时走这条（不是 GITHUB_TOKEN 建的，事件不会被吞）
+  release:
+    types: [published]
+  # CI 自己建 Release 时走这条（GITHUB_TOKEN 建 Release 不会触发 release 事件）
+  workflow_call:
+    inputs:
+      version:
+        description: '应用版本号（三段式，例如 0.1.14）'
+        required: true
+        type: string
+      update_latest:
+        description: '是否把 latest 指向这个版本'
+        required: false
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       version:
-        description: 'Image version tag (for example x.y.z-web)'
+        description: '要补发镜像的版本号（例如 0.1.12，对应已存在的 Release）'
         required: true
-        default: 'dev'
+        type: string
+      update_latest:
+        description: '是否把 latest 指向这个版本（补发历史版本时保持关闭）'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   packages: write
 
 concurrency:
-  group: docker-publish-${{ github.ref }}
+  group: docker-publish-${{ inputs.version || github.event.release.tag_name }}
   cancel-in-progress: false
 
 jobs:
@@ -26,84 +59,151 @@ jobs:
       DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
       DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      # ⚠ 版本号**不许写死**（2026-11-30 修）：原来这里写死旧版本 tag +
-      # `--pattern 'Aziya-<旧版本>-Windows-x64.exe'` ⇒ 推新 tag，产出的镜像里
-      # 装的仍是旧版本的壳（tag 与镜像内容各说各话，且没有任何一处会报错）。
-      # 现在改成从触发它的 tag 推导：ref_name 去掉 v 前缀、再去掉 -web 之类后缀
-      # ⇒ 应用版本。tag 是 `v1.2.3` 与 `v1.2.3-web` 都能推出同一个 1.2.3。
-      - name: Resolve version from tag
+      - name: Resolve version and image tags
         id: ver
+        env:
+          RAW_VERSION: ${{ inputs.version || github.event.release.tag_name }}
+          UPDATE_LATEST: ${{ github.event_name == 'release' && !github.event.release.prerelease || inputs.update_latest }}
         run: |
-          REF="${{ github.event.inputs.version || github.ref_name }}"
-          APP_VERSION="$(printf '%s' "$REF" | sed -e 's/^v//' -e 's/-.*$//')"
-          echo "app_version=$APP_VERSION" >> "$GITHUB_OUTPUT"
-          echo "image_tag=$(printf '%s' "$REF" | sed -e 's/^v//')" >> "$GITHUB_OUTPUT"
-          # 与仓内 package.json 对一下：tag 与源码版本必须一致，否则镜像装的是另一个版本
-          PKG_VERSION="$(node -p "require('./package.json').version")"
-          echo "pkg_version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
-          if [ "$APP_VERSION" != "$PKG_VERSION" ]; then
-            echo "::error::tag 推导出的应用版本 $APP_VERSION 与 package.json 的 $PKG_VERSION 不一致 —— 镜像会装错版本"
+          set -euo pipefail
+          APP_VERSION="$(printf '%s' "$RAW_VERSION" | sed -e 's/^v//' -e 's/-.*$//')"
+          if ! printf '%s' "$APP_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::版本号 '$RAW_VERSION' 不是三段式 semver"
             exit 1
           fi
-          echo "版本一致：$APP_VERSION"
 
-      - name: Download the published installer
+          OWNER_LOWER="$(printf '%s' "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          GHCR="ghcr.io/${OWNER_LOWER}/aziya-frontend"
+
+          TAGS="${GHCR}:${APP_VERSION}"
+          TAGS="${TAGS}"$'\n'"${GHCR}:${APP_VERSION}-web"
+          if [ "$UPDATE_LATEST" = "true" ]; then
+            TAGS="${TAGS}"$'\n'"${GHCR}:latest"
+          fi
+
+          if [ -n "${DOCKERHUB_USERNAME}" ] && [ -n "${DOCKERHUB_TOKEN}" ]; then
+            DH="$(printf '%s' "${DOCKERHUB_USERNAME}" | tr '[:upper:]' '[:lower:]')/aziya-frontend"
+            TAGS="${TAGS}"$'\n'"${DH}:${APP_VERSION}"
+            TAGS="${TAGS}"$'\n'"${DH}:${APP_VERSION}-web"
+            if [ "$UPDATE_LATEST" = "true" ]; then
+              TAGS="${TAGS}"$'\n'"${DH}:latest"
+            fi
+          fi
+
+          {
+            echo "app_version=${APP_VERSION}"
+            echo "tag=v${APP_VERSION}"
+            echo "ghcr_image=${GHCR}"
+            echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "tags<<__TAGS_EOF__"
+            printf '%s\n' "$TAGS"
+            echo "__TAGS_EOF__"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "版本：${APP_VERSION}（update_latest=${UPDATE_LATEST}）"
+          printf '%s\n' "$TAGS"
+
+      - name: Check out the released tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.ver.outputs.tag }}
+
+      - name: Verify tag matches package.json
+        env:
+          APP_VERSION: ${{ steps.ver.outputs.app_version }}
+        run: |
+          set -euo pipefail
+          PKG="$(node -p "require('./package.json').version")"
+          echo "tag: ${APP_VERSION} / package.json: ${PKG}"
+          if [ "$PKG" != "$APP_VERSION" ]; then
+            echo "::error::tag 与 package.json 版本不一致 —— 镜像会装错版本"
+            exit 1
+          fi
+
+      - name: Download the released installer
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_VERSION: ${{ steps.ver.outputs.app_version }}
         run: |
+          set -euo pipefail
           mkdir -p release
-          gh release download "v$APP_VERSION" \
+          gh release download "v${APP_VERSION}" \
             --repo "$GITHUB_REPOSITORY" \
-            --pattern "Aziya-$APP_VERSION-Windows-x64.exe" \
+            --pattern "Aziya-${APP_VERSION}-Windows-x64.exe" \
             --dir release
+          ls -lh release
 
       - name: Extract renderer assets from app.asar
         env:
           APP_VERSION: ${{ steps.ver.outputs.app_version }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y p7zip-full
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full
 
-          ASSET="release/Aziya-$APP_VERSION-Windows-x64.exe"
+          ASSET="release/Aziya-${APP_VERSION}-Windows-x64.exe"
           test -f "$ASSET"
 
+          rm -rf "$RUNNER_TEMP/nsis" "$RUNNER_TEMP/app" "$RUNNER_TEMP/asar"
           7z x "$ASSET" -o"$RUNNER_TEMP/nsis" -y >/dev/null
-          ASAR="$(find "$RUNNER_TEMP/nsis" -type f -name app.asar | head -n 1)"
+
+          ASAR="$(find "$RUNNER_TEMP/nsis" -type f -name app.asar | head -n 1 || true)"
           if [ -z "$ASAR" ]; then
-            BUNDLE="$(find "$RUNNER_TEMP/nsis" -type f -iname 'app-64.7z' | head -n 1)"
-            test -n "$BUNDLE"
-            7z x "$BUNDLE" -o"$RUNNER_TEMP/app" -y >/dev/null
-            ASAR="$(find "$RUNNER_TEMP/app" -type f -name app.asar | head -n 1)"
+            BUNDLE="$(find "$RUNNER_TEMP/nsis" -type f -iname 'app-64.7z' | head -n 1 || true)"
+            if [ -n "$BUNDLE" ]; then
+              7z x "$BUNDLE" -o"$RUNNER_TEMP/app" -y >/dev/null
+              ASAR="$(find "$RUNNER_TEMP/app" -type f -name app.asar | head -n 1 || true)"
+            fi
           fi
-          test -n "$ASAR"
+          if [ -z "$ASAR" ]; then
+            echo "::error::安装包里找不到 app.asar，无法提取前端资源"
+            find "$RUNNER_TEMP/nsis" -maxdepth 2 -type f | head -50
+            exit 1
+          fi
+          echo "app.asar: $ASAR"
 
           npx --yes @electron/asar extract "$ASAR" "$RUNNER_TEMP/asar"
           test -f "$RUNNER_TEMP/asar/dist/index.html"
 
-          mkdir -p docker/context/dist
-          cp -R "$RUNNER_TEMP/asar/dist/." docker/context/dist/
+          # 组装构建上下文：只放镜像真正需要的东西
+          rm -rf docker/context
+          mkdir -p docker/context
+          cp -R "$RUNNER_TEMP/asar/dist" docker/context/dist
           cp docker/Dockerfile docker/context/Dockerfile
           cp docker/nginx.conf docker/context/nginx.conf
           cp docker/web-config.js docker/context/web-config.js
+          cp docker/.dockerignore docker/context/.dockerignore
 
+          # 安装包里的 index.html 不一定引用 web-config.js，缺了就补上。
+          # 不补的话浏览器请求 /web-config.js 会被 nginx 兜底成 index.html，
+          # JS 解析失败，运行时配置整块丢失。
           node - <<'NODE'
           const fs = require('fs')
           const file = 'docker/context/dist/index.html'
           let html = fs.readFileSync(file, 'utf8')
-          if (!html.includes('web-config.js')) {
-            html = html.replace('<script type="module"', '<script src="./web-config.js"></script>\n    <script type="module"')
+          if (html.includes('web-config.js')) {
+            console.log('index.html 已包含 web-config.js 引用')
+          } else {
+            if (!html.includes('<script type="module"')) {
+              throw new Error('index.html 里找不到 <script type="module">，无法注入 web-config.js')
+            }
+            html = html.replace(
+              '<script type="module"',
+              '<script src="./web-config.js"></script>\n    <script type="module"'
+            )
             fs.writeFileSync(file, html)
+            console.log('已注入 web-config.js 引用')
           }
           NODE
+
+          du -sh docker/context/dist
+          ls -la docker/context
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -113,47 +213,70 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Log in to Docker Hub
-        if: ${{ env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != '' }}
-        env:
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
         uses: docker/login-action@v3
         with:
           username: ${{ env.DOCKERHUB_USERNAME }}
           password: ${{ env.DOCKERHUB_TOKEN }}
 
-      - name: Build and push image
+      # 先只构建当前架构并加载到本地，跑完冒烟测试再推多架构。
+      # 顺序反过来的话，坏镜像已经进 registry 了才发现问题。
+      - name: Build amd64 image for smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: docker/context
+          platforms: linux/amd64
+          load: true
+          tags: aziya-web:smoke
+          build-args: |
+            APP_VERSION=${{ steps.ver.outputs.app_version }}
+            VCS_REF=${{ github.sha }}
+            BUILD_DATE=${{ steps.ver.outputs.build_date }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test
+        run: bash docker/smoke-test.sh aziya-web:smoke
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: docker/context
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.ver.outputs.tags }}
+          build-args: |
+            APP_VERSION=${{ steps.ver.outputs.app_version }}
+            VCS_REF=${{ github.sha }}
+            BUILD_DATE=${{ steps.ver.outputs.build_date }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Verify multi-arch manifest
         env:
-          IMAGE_TAG: ${{ steps.ver.outputs.image_tag }}
-          OWNER: ${{ github.repository_owner }}
-          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          IMAGE: ${{ steps.ver.outputs.ghcr_image }}
+          APP_VERSION: ${{ steps.ver.outputs.app_version }}
         run: |
-          VERSION="$IMAGE_TAG"
-          OWNER_LOWER="$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')"
-          IMAGE="ghcr.io/${OWNER_LOWER}/aziya-frontend"
+          set -euo pipefail
+          OUT="$(docker buildx imagetools inspect "${IMAGE}:${APP_VERSION}")"
+          printf '%s\n' "$OUT"
+          for arch in linux/amd64 linux/arm64; do
+            if ! printf '%s' "$OUT" | grep -q "$arch"; then
+              echo "::error::manifest 里缺少 $arch"
+              exit 1
+            fi
+          done
+          echo "双架构 manifest 校验通过"
 
-          docker build \
-            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.version=$VERSION" \
-            --label "org.opencontainers.image.title=Aziya Web Shell" \
-            -t "$IMAGE:$VERSION" \
-            -t "$IMAGE:latest" \
-            docker/context
-
-          docker push "$IMAGE:$VERSION"
-          docker push "$IMAGE:latest"
-
-          echo "IMAGE=$IMAGE:$VERSION" >> "$GITHUB_ENV"
-
-          if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
-            DH_NAMESPACE="$(printf '%s' "$DOCKERHUB_USERNAME" | tr '[:upper:]' '[:lower:]')"
-            DH_IMAGE="${DH_NAMESPACE}/aziya-frontend"
-            docker tag "$IMAGE:$VERSION" "$DH_IMAGE:$VERSION"
-            docker tag "$IMAGE:$VERSION" "$DH_IMAGE:latest"
-            docker push "$DH_IMAGE:$VERSION"
-            docker push "$DH_IMAGE:latest"
-            echo "DOCKERHUB_IMAGE=$DH_IMAGE:$VERSION" >> "$GITHUB_ENV"
-          else
-            echo "Docker Hub secrets are not configured; skipping Docker Hub push."
-          fi
+      - name: Summary
+        env:
+          APP_VERSION: ${{ steps.ver.outputs.app_version }}
+          IMAGE: ${{ steps.ver.outputs.ghcr_image }}
+        run: |
+          {
+            echo "### Aziya Web Shell ${APP_VERSION}"
+            echo ""
+            echo "- 镜像：\`${IMAGE}:${APP_VERSION}\` / \`${IMAGE}:${APP_VERSION}-web\`"
+            echo "- 架构：linux/amd64, linux/arm64"
+            echo "- 来源：Release v${APP_VERSION} 的 Windows 安装包（app.asar → dist）"
+          } >> "$GITHUB_STEP_SUMMARY"
