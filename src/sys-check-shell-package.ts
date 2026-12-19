@@ -115,6 +115,16 @@ async function main(): Promise<number> {
       assetUrl: (relative: string) => relative,
       // 与运行时 PackageContext 对齐：register 期引用 ctx.panels 不应在本闸里炸/误报
       panels: { sourceControl: () => null, editor: () => null },
+      // contract-12 三开口桩：register 期包若取用 controls.menu/readFileText/dialog.promptMultiline 不应炸（本闸只查静态源码，不执行板行为）
+      controls: { menu: () => null, text: () => null, select: () => null, number: () => null, toggle: () => null, textarea: () => null, search: () => null, color: () => null },
+      readFileText: async () => null,
+      dialog: { confirm: async () => false, prompt: async () => null, promptMultiline: async () => null },
+      invoke: async () => null,
+      storage: { get: async () => null, set: async () => {} },
+      shared: { get: () => null, set: () => {}, on: () => () => {} },
+      pickDirectory: async () => null,
+      pickFiles: async () => null,
+      logCenter: { append: () => null },
       registerNode: (definition: unknown) => {
         if (definition && typeof definition === 'object') {
           definitions.push(definition as { type?: string; inputs?: Record<string, { type?: string }>; outputs?: Record<string, { type?: string }> })

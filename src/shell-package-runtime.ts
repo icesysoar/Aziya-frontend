@@ -14,7 +14,8 @@ import { addExecutionLog } from './core-execution-status.ts'
 // 跨板总线（2026-12-06 壳补 #2）：替代各包自带的 window.__KB_SHARED__，按工作流页分桶、壳负责销毁
 import { createPackageShared, setSharedPageKeyProvider } from './core-package-shared.ts'
 // 统一弹层（2026-12-06 壳补 #6）：复用壳已有的确认/输入弹窗，包不再各写一套或用 window.prompt
-import { askConfirm, askPrompt } from './core-app-confirm.ts'
+// contract-12 追加 askPromptMultiline：多行输入档，包不再 createElement('textarea') 手搓弹层
+import { askConfirm, askPrompt, askPromptMultiline } from './core-app-confirm.ts'
 // 带鉴权的后端 REST（2026-12-06 壳补 #1/#4：ctx.invoke / ctx.storage 的传输层）
 import { restFetch } from '../node-packages/net/core/net-rest.ts'
 import { buildConnectionConfig } from './core-connection-config.ts'
@@ -79,10 +80,14 @@ export interface ShellPackageContext {
   pickDirectory: (opts?: { title?: string }) => Promise<string | null>
   /* 系统文件选择：一次返回全量 [{path(绝对路径),name,size?}]；取消返回 null；无桌面壳（纯浏览器）恒 null；filters/multi 原样透传给 preload；每次调用经 logCenter 留审计 */
   pickFiles: (opts?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multi?: boolean }) => Promise<Array<{ path: string; name: string; size?: number }> | null>
-  /* 统一皮肤弹层（2026-12-06 壳补 #6）：confirm 回 boolean，prompt 回文字（取消 null）——替代 window.prompt/confirm */
+  /* contract-12 读本地文件文本：入参是 pickFiles 回的绝对路径；主进程绝对路径/普通文件/≤20MB 三道闸；失败或无桌面壳回 null —— 包不再 createElement('input')+file.text() */
+  readFileText: (abs: string) => Promise<string | null>
+  /* 统一皮肤弹层（2026-12-06 壳补 #6）：confirm 回 boolean，prompt 回文字（取消 null）——替代 window.prompt/confirm
+   * contract-12 追加 promptMultiline：多行输入（Ctrl/Cmd+Enter 提交，Esc 取消），给编辑目标等长文本用 */
   dialog: {
     confirm: (opts: { title: string; message?: string; confirmText?: string }) => Promise<boolean>
     prompt: (opts: { title: string; message?: string; placeholder?: string; default?: string }) => Promise<string | null>
+    promptMultiline: (opts: { title: string; message?: string; placeholder?: string; default?: string; rows?: number; confirmText?: string }) => Promise<string | null>
   }
 }
 
@@ -100,6 +105,21 @@ export interface ShellPackageControls {
   text(opts: { value?: unknown; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
   textarea(opts: { value?: unknown; rows?: number; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
   search(opts: { value?: unknown; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; onSearch?: () => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
+  /** contract-12 下拉浮层容器：包只给内容 vnode 与定位/关闭语义，容器 class（alpha-select-pop）/token 样式/点击外部与 Esc 关闭全归壳 —— 替代包内 class:'xxx-menu' 自造菜单 */
+  menu(opts: {
+    children: VNodeChild
+    open?: boolean
+    role?: string
+    ariaLabel?: string
+    class?: string
+    style?: string | Record<string, string>
+    onClose?: () => void
+    onKeydown?: (e: KeyboardEvent) => void
+    onMousedown?: (e: MouseEvent) => void
+    onClick?: (e: MouseEvent) => void
+    onContextmenu?: (e: MouseEvent) => void
+    title?: string
+  }): VNodeChild
 }
 
 /** 包监听用户键盘/焦点的受控开口（Ctrl+S 等用途）；Agent 自动化继续走 shell_ui_*，两不相干 */
@@ -125,6 +145,57 @@ function controlAttrs(o: { class?: string; style?: string; title?: string }): Re
   if (o.title) attrs.title = o.title
   return attrs
 }
+
+/**
+ * contract-12 下拉浮层容器（AnMenuPop）：菜单的"外壳"归壳 —— 固定的 alpha-select-pop 皮肤类、
+ * 点击外部 / Esc 自动关闭、role/aria 落根。包只经 ctx.contents.menu({children}) 传内容 vnode 与
+ * 定位 style，不再自己写 class:'xxx-menu'（CP-01 自造菜单的根源）。
+ * 不强制 Teleport：沿用 alpha-select-pop 既有挂法（包把 style 传 fixed/absolute 决定落点）。
+ */
+const AnMenuPop = defineComponent({
+  name: 'AnMenuPop',
+  props: ['menuClass', 'menuStyle', 'menuRole', 'menuAriaLabel', 'menuTitle', 'onClose', 'onMenuKeydown', 'onMenuMousedown', 'onMenuClick', 'onMenuContextmenu'],
+  setup(props: Record<string, unknown>, { slots }) {
+    let root: HTMLElement | null = null
+    const setRef = (el: unknown): void => { root = (el as HTMLElement) || null }
+    const onPointer = (e: PointerEvent): void => {
+      const close = props.onClose as (() => void) | undefined
+      if (!close || !root) return
+      if (!root.contains(e.target as Node)) close()
+    }
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return
+      const close = props.onClose as (() => void) | undefined
+      if (!close) return
+      e.preventDefault()
+      close()
+    }
+    VueRuntime.onMounted(() => {
+      // 延迟一帧注册：菜单是在打开按钮的 click 里挂载的，pointerdown 已在 document 捕获阶段走完；
+      // 立刻注册会把"点开那一下"误判成外部点击而秒关。nextTick 后注册避开这一帧。
+      VueRuntime.nextTick(() => {
+        document.addEventListener('pointerdown', onPointer, true)
+        document.addEventListener('keydown', onKey, true)
+      })
+    })
+    VueRuntime.onBeforeUnmount(() => {
+      document.removeEventListener('pointerdown', onPointer, true)
+      document.removeEventListener('keydown', onKey, true)
+    })
+    return () => h('div', {
+      ref: setRef,
+      class: ['alpha-select-pop', 'an-menu-pop', props.menuClass].filter(Boolean).join(' '),
+      style: props.menuStyle as string | Record<string, string> | undefined,
+      role: (props.menuRole as string) || 'menu',
+      'aria-label': props.menuAriaLabel as string | undefined,
+      title: props.menuTitle as string | undefined,
+      onKeydown: props.onMenuKeydown as ((e: KeyboardEvent) => void) | undefined,
+      onMousedown: props.onMenuMousedown as ((e: MouseEvent) => void) | undefined,
+      onClick: props.onMenuClick as ((e: MouseEvent) => void) | undefined,
+      onContextmenu: props.onMenuContextmenu as ((e: MouseEvent) => void) | undefined,
+    }, slots.default?.())
+  },
+})
 
 export const shellControls: ShellPackageControls = {
   select(opts) {
@@ -204,6 +275,22 @@ export const shellControls: ShellPackageControls = {
       onKeydown: (e: KeyboardEvent) => { opts.onKeydown?.(e); if (!e.defaultPrevented && e.key === 'Enter' && opts.onSearch) { e.preventDefault(); opts.onSearch() } },
       'onUpdate:modelValue': (v: string) => opts.onInput(v),
     }) as VNodeChild
+  },
+  menu(opts) {
+    // open=false 时不渲染容器（包可把显隐判断交给壳，少一层 this.open ? ... : null 的自造分支）
+    if (opts.open === false) return null as unknown as VNodeChild
+    return h(AnMenuPop, {
+      menuClass: opts.class,
+      menuStyle: opts.style,
+      menuRole: opts.role,
+      menuAriaLabel: opts.ariaLabel,
+      menuTitle: opts.title,
+      onClose: opts.onClose,
+      onMenuKeydown: opts.onKeydown,
+      onMenuMousedown: opts.onMousedown,
+      onMenuClick: opts.onClick,
+      onMenuContextmenu: opts.onContextmenu,
+    }, { default: () => opts.children }) as VNodeChild
   },
 }
 
@@ -375,9 +462,19 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
         return null
       }
     },
+    async readFileText(abs) {
+      // contract-12：走 preload 的 file:read-text（主进程绝对路径/普通文件/≤20MB 三道闸）；无桌面壳或失败一律 null，包侧安静降级
+      const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { readFileText?: (abs: string) => Promise<string | null> } }).electron : undefined
+      if (!electron?.readFileText) return null
+      try {
+        const text = await electron.readFileText(String(abs || ''))
+        return typeof text === 'string' ? text : null
+      } catch { return null }
+    },
     dialog: {
       confirm(opts) { return askConfirm({ title: opts.title, body: opts.message || '', cta: opts.confirmText }) },
       prompt(opts) { return askPrompt({ title: opts.title, body: opts.message || '', placeholder: opts.placeholder, defaultValue: opts.default }) },
+      promptMultiline(opts) { return askPromptMultiline({ title: opts.title, body: opts.message || '', placeholder: opts.placeholder, defaultValue: opts.default, rows: opts.rows, cta: opts.confirmText }) },
     },
   }
 

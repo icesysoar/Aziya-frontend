@@ -16,7 +16,7 @@ function cancel(): void {
   else settleConfirm(false)
 }
 function accept(): void {
-  if (confirmState.kind === 'prompt') settlePrompt(confirmState.value)
+  if (confirmState.kind === 'prompt' || confirmState.kind === 'prompt-multiline') settlePrompt(confirmState.value)
   else settleConfirm(true)
 }
 
@@ -36,7 +36,9 @@ function onKey(ev: KeyboardEvent): void {
 watch(confirmIsOpen, (open) => {
   if (!open) return
   void nextTick(() => {
-    const sel = confirmState.kind === 'prompt' ? '[data-testid="app-confirm-input"]' : '[data-testid="app-confirm-cta"]'
+    const sel = confirmState.kind === 'confirm' ? '[data-testid="app-confirm-cta"]'
+      : confirmState.kind === 'prompt' ? '[data-testid="app-confirm-input"]'
+      : '[data-testid="app-confirm-textarea"]'
     document.querySelector<HTMLElement>(sel)?.focus()
   })
 })
@@ -62,6 +64,16 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true) })
             data-testid="app-confirm-input"
             @keydown.enter.prevent="accept()"
           >
+          <textarea
+            v-if="confirmState.kind === 'prompt-multiline'"
+            v-model="confirmState.value"
+            class="an-modal-input an-modal-textarea"
+            :rows="confirmState.rows"
+            :placeholder="confirmState.placeholder"
+            data-testid="app-confirm-textarea"
+            @keydown.ctrl.enter.prevent="accept()"
+            @keydown.meta.enter.prevent="accept()"
+          ></textarea>
         </div>
         <div class="an-modal-button-container">
           <button class="an-modal-btn" type="button" data-testid="app-confirm-cancel" @click="cancel()">取消</button>
@@ -125,6 +137,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true) })
   text-align: start;
 }
 .an-modal-input:focus { outline: none; box-shadow: inset 0 0 0 1px var(--an-primary), 0 0 0 3px color-mix(in srgb, var(--an-primary) 28%, transparent); }
+.an-modal-textarea { resize: vertical; min-height: 120px; text-align: start; font: inherit; }
 .an-modal-button-container { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .an-modal-btn {
   box-sizing: border-box;

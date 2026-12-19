@@ -446,6 +446,12 @@
   --an-line-active: rgba(255, 255, 255, 0.35);   /* 连线激活态：亮档那份是黑 0.35，暗档翻成白 0.35（同一条锁扫出来的最后一支）*/
   --an-code-bg: #1a1a1c;
   --an-code-lines-bg: rgba(255, 255, 255, 0.03);
+  /* 代码高亮五色（2026-12-19 收归壳：Chat/KB 的 markdown 高亮配色原为包内私有变量 --md-hl-*，按 DS-03 收编成壳 token；暗档 = GitHub Dark 调色板） */
+  --an-code-hl-keyword: #ff7b72;
+  --an-code-hl-string: #a5d6ff;
+  --an-code-hl-title: #d2a8ff;
+  --an-code-hl-number: #79c0ff;
+  --an-code-hl-name: #7ee787;
   /* 阴影三支：各处兜底在 0.05 / 0.12 / 0.28 / 0.35 / 0.45 / 0.5 之间漂。暗档取"压得深"的那一档
      （黑阴影在黑底上 0.05 等于没有），代价是原本写 0.05/0.12 兜底的几处会稍微变实 —— 这是明说的变化。 */
   --an-shadow-card: 0 2px 8px rgba(0, 0, 0, 0.35);
@@ -543,6 +549,12 @@
   --an-code-bg: #f2f2f7;
   --an-code-lines-bg: #f2f2f7;
   --an-code-line-num: #8e8e93;
+  /* 代码高亮五色（亮档 = GitHub Light 调色板） */
+  --an-code-hl-keyword: #cf222e;
+  --an-code-hl-string: #0a3069;
+  --an-code-hl-title: #8250df;
+  --an-code-hl-number: #0550ae;
+  --an-code-hl-name: #116329;
   --an-shadow-card: 0 2px 8px rgba(0, 0, 0, 0.05);
   --an-shadow-node: 0 2px 8px rgba(0, 0, 0, 0.12);
   --an-shadow-node-hover: 0 4px 14px rgba(0, 0, 0, 0.15);
