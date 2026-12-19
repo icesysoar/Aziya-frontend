@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { shapeForNodeType } from './node-shape-registry.ts'
-import { isExplicitShapeType, isAnchorEnabledType, EXACT_SHAPE_BY_TYPE } from './node-shape-map.ts'
+import { isExplicitShapeType, EXACT_SHAPE_BY_TYPE } from './node-shape-map.ts'
 import { anchorForPort, anchorHandleStyle, portAnchorsOf } from './node-port-anchors.ts'
 
 /*
@@ -35,25 +35,35 @@ describe('弧线出线：真实多口节点套弧线形状', () => {
     for (let i = 1; i < angles.length; i++) expect(angles[i]).toBeLessThan(angles[i - 1])
     expect(Math.abs(angles[0] - 90)).toBeGreaterThan(1)
     expect(Math.abs(angles[4] - 90)).toBeGreaterThan(1)
-    // 位置也真的不是等距 12% 那套
+    // 2026-12-19 改版：原版写死锚点、等距取整 j=floor((i+0.5)·M/N)，不插值；
+    // 5 口/M=11 → j=1,3,5,7,9 正好逐格对应 a1/a3/a5/a7/a9：x 0.1788→0.8351，角度 99.69→78.08
     const xs = anchors.map((a) => a!.x)
-    const gap = xs[1] - xs[0]
-    expect(gap).toBeLessThan(0.12)
+    const all = portAnchorsOf('cigar', 'input')
+    expect(xs[0]).toBeCloseTo(all[1].x, 6)
+    expect(xs[1]).toBeCloseTo(all[3].x, 6)
+    expect(xs[2]).toBeCloseTo(all[5].x, 6)
+    expect(xs[3]).toBeCloseTo(all[7].x, 6)
+    expect(xs[4]).toBeCloseTo(all[9].x, 6)
+    expect(angles[0] - angles[4]).toBeGreaterThan(20) // 跨度 21.6°
+    for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeGreaterThan(xs[i - 1])
   })
 
-  it('wq/gate 1 入 3 出：出线角度逐口不同（-96.3 / -91.5 / -86.8）', () => {
+  it('wq/gate 1 入 3 出：3 个输出口落 diamond 写死锚点 a1/a5/a8（-105.93 / -86.79 / -72.42）', () => {
     const outs = [0, 1, 2].map((i) => anchorForPort('diamond', 'output', i, 3))
     for (const o of outs) expect(o).not.toBeNull()
     const angles = outs.map((o) => o!.angle)
-    expect(new Set(angles.map((a) => a.toFixed(1))).size).toBe(3)
-    // 外-中-外对称：首尾离开 -90 各有 4 度以上，中间不偏
-    expect(angles[0]).toBeLessThan(-95)
-    expect(Math.abs(angles[1] + 90)).toBeLessThan(2)
-    expect(angles[2]).toBeGreaterThan(-88)
-    // 输入口也吃弧线（diamond 的 1 口取居中锚点 91.5°，不是硬写 90）
+    const outAll = portAnchorsOf('diamond', 'output')
+    // 3 口/M=10 → j=1,5,8：等距取整，直接返回原版锚点（不是插值）
+    expect(angles[0]).toBeCloseTo(outAll[1].angle, 1) // -105.93
+    expect(angles[1]).toBeCloseTo(outAll[5].angle, 1) // -86.79
+    expect(angles[2]).toBeCloseTo(outAll[8].angle, 1) // -72.42
+    expect(Math.abs(angles[0] - angles[2])).toBeGreaterThan(25) // 跨度 33.5°
+    // 输入口也吃弧线：单口取中间锚点 a5（86.79°，原版写死，不插值）
     const in0 = anchorForPort('diamond', 'input', 0, 1)
     expect(in0).not.toBeNull()
-    expect(Math.abs(in0!.angle - 90)).toBeGreaterThan(1)
+    const inAll = portAnchorsOf('diamond', 'input')
+    expect(in0!.angle).toBeCloseTo(inAll[5].angle, 1) // 86.79
+    expect(in0!.angle).not.toBe(90)
   })
 
   it('wq/scope 的 4 个输入口角度跨度 ≥ 10°（弧线在画布上看得出来）', () => {
@@ -61,10 +71,17 @@ describe('弧线出线：真实多口节点套弧线形状', () => {
     for (const a of ins) expect(a).not.toBeNull()
     const angles = ins.map((a) => a!.angle)
     expect(Math.max(...angles) - Math.min(...angles)).toBeGreaterThanOrEqual(10)
-    // 位置居中对称：4 口不贴左，两侧极限值差 < 0.3
+    // 2026-12-19 改版：4 口/M=10 → j=1,3,6,8，直接落原版写死锚点（等距取整，不插值）
     const xs = ins.map((a) => a!.x)
-    expect(xs[0]).toBeGreaterThan(0.3)
-    expect(xs[3]).toBeLessThan(0.7)
+    const all = portAnchorsOf('diamond', 'input')
+    expect(xs[0]).toBeCloseTo(all[1].x, 6)
+    expect(xs[1]).toBeCloseTo(all[3].x, 6)
+    expect(xs[2]).toBeCloseTo(all[6].x, 6)
+    expect(xs[3]).toBeCloseTo(all[8].x, 6)
+    // 组中心 ≈ 导轨中点；首尾不顶到导轨端点（写死锚点内缩）
+    expect(Math.abs((xs[0] + xs[3]) / 2 - (all[0].x + all[9].x) / 2)).toBeLessThan(0.002)
+    expect(xs[0]).toBeGreaterThan(all[0].x)
+    expect(xs[3]).toBeLessThan(all[9].x)
   })
 
   it('锚点 → handle 样式：left 是百分比、角度进 --an-port-angle（不是硬写 90）', () => {
@@ -80,9 +97,9 @@ describe('弧线出线：真实多口节点套弧线形状', () => {
     expect(EXACT_SHAPE_BY_TYPE['wq/memory']).toBe('cigar')
     expect(EXACT_SHAPE_BY_TYPE['wq/gate']).toBe('diamond')
     expect(EXACT_SHAPE_BY_TYPE['wq/scope']).toBe('diamond')
-    // wq 三型在锚点白名单里（自动启用）；node-registry 判据改用白名单，形状扩面不外扩锚点
-    expect(isAnchorEnabledType('wq/memory')).toBe(true)
+    // 2026-12-18 全形状启用：白名单退役，注册层不再有 isAnchorEnabledType 门
     const registry = readFileSync('src/node-registry.ts', 'utf8')
-    expect(registry).toMatch(/isAnchorEnabledType\(nodeName\)/)
+    expect(registry).not.toMatch(/isAnchorEnabledType/)
+    expect(registry).toMatch(/anchorForPort\(_shapeName/)
   })
 })

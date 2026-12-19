@@ -64,6 +64,13 @@ const KEYMAP: KeymapEntry[] = [
   { mod: 'single', key: ' ', byCode: 'Space', action: 'runToggle', pd: true },
   { mod: 'single', key: 'f', action: 'fitViewSingle' },
   { mod: 'single', key: 'm', alt: ['q'], action: 'toggleBypass' },
+  // Shift+R：旋转输入连接（Houdini wire.html / nodegraphutils.rotateInputs）；shift 敏感由
+  // matchShortcut 的 entry.shift 判定保证 —— 单键 r 不命中（表是快捷键唯一真相源）。
+  { mod: 'single', key: 'r', shift: true, action: 'rotateInputConnections', pd: true },
+  // Houdini wire.html 的两种「画过去」手势：按住 Y 划线剪线、按住 J 划过节点顺次连线。
+  // 这里只登记按下；抬起与鼠标轨迹由组件层收（keydown 表仍是按键唯一真相源）。
+  { mod: 'single', key: 'y', action: 'armWireCut', pd: true },
+  { mod: 'single', key: 'j', action: 'armWireJoin', pd: true },
   { mod: 'single', key: 'h', action: 'toggleFlipH' },
   { mod: 'single', key: 'v', action: 'flipV' },
   // 连线值回显（Houdini wire value dot；对齐 Houdini 用快捷键切 wire value 显示）。opt-in，
@@ -114,7 +121,8 @@ export function matchShortcut({ key, code, ctrlKey, metaKey, shiftKey, inInput, 
   for (const entry of KEYMAP) {
     if (entry.mod === 'ctrl' && !ctrl) continue
     if (entry.mod === 'single' && ctrl) continue
-    if (entry.mod === 'ctrl' && entry.shift !== undefined && entry.shift !== shift) continue
+    // shift 敏感：Ctrl 组与单键组都守（单键 Shift+R 必须区别于单键 R；此前只守 Ctrl 组）
+    if (entry.shift !== undefined && entry.shift !== shift) continue
     const keys = [entry.key, ...(entry.alt || [])]
     if (!keys.includes(k)) continue
     if (entry.byCode && code !== entry.byCode) continue
@@ -154,6 +162,9 @@ const ACTION_DESC: Record<string, string> = {
   // 这一枚此前写着「静音 / 取消静音」而它写的 `data.muted` 全仓没人读 ⇒ 按下去什么都不会发生。
   // 现在它落进本应用真有的那一态（忽略 = 不执行、接线跨过），名字与话一起跟上。
   toggleBypass: '忽略 / 取消忽略（不执行，接线跨过）',
+  rotateInputConnections: '旋转输入连接（Shift+R，Houdini 式循环左移一格）',
+  armWireCut: '剪线（按住 Y 拖过连线，Houdini 式）',
+  armWireJoin: '顺次连线（按住 J 划过多个节点，Houdini 式）',
   toggleFlipH: '水平翻转',
   flipV: '垂直翻转',
   toggleWireValues: '显示 / 隐藏连线上的值（这一轮流过的数据）',
@@ -196,6 +207,7 @@ export const KEYMAP_GROUPS = [
 /** action → 分组 key */
 const ACTION_GROUP: Record<string, string> = {
   copy: 'edit', cut: 'edit', paste: 'edit', selectAll: 'edit', duplicate: 'edit', group: 'edit', undo: 'edit', redo: 'edit', deleteSelected: 'edit',
+  armWireCut: 'edit', armWireJoin: 'edit',
   save: 'save', exportApi: 'save', load: 'save', exportWorkflow: 'save',
   run: 'run', runToggle: 'run', queueActive: 'run', queueFailed: 'run', queueClose: 'run',
   zoomIn: 'canvas', zoomOut: 'canvas', zoomReset: 'canvas', zoomResetSingle: 'canvas',
@@ -218,7 +230,7 @@ export function keymapDisplay(): KeymapDisplayRow[] {
     seen.add(entry.action)
     const keys = [entry.key, ...(entry.alt || [])].map(fmtKey)
     const keyText = keys.join(' / ')
-    const mods = entry.mod === 'ctrl' ? ['Ctrl', ...(entry.shift === true ? ['Shift'] : [])] : []
+    const mods = [...(entry.mod === 'ctrl' ? ['Ctrl'] : []), ...(entry.shift === true ? ['Shift'] : [])]
     const action = entry.action
     rows.push({
       keys: mods.length ? [...mods, keyText].join('+') : keyText,

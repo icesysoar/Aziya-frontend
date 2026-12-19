@@ -1220,6 +1220,17 @@ ipcMain.handle('dialog:pick-files', async (_e, p?: { title?: string; filters?: A
   }))
 })
 
+// contract-12 读本地文件文本（节点包 ctx.readFileText 用）：入参来自 pickFiles 回的绝对路径。
+// 三道闸：绝对路径 + 普通文件 + ≤20MB（挡目录/设备/超大文件把渲染层拖死）；失败一律 null，包侧安静降级。
+ipcMain.handle('file:read-text', async (_e, abs: string) => {
+  if (typeof abs !== 'string' || !path.isAbsolute(abs)) return null
+  try {
+    const st = await stat(abs)
+    if (!st.isFile() || st.size > 20 * 1024 * 1024) return null
+    return await fs.promises.readFile(abs, 'utf8')
+  } catch { return null }
+})
+
 // 系统托盘：后台运行图标 + 菜单（显示 / 退出）
 function setupTray() {
   // 菜单每次按**当下**状态重画（桌面宠物开关会变）：托盘实例只建一次，菜单可重建。

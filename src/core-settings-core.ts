@@ -17,6 +17,10 @@ export const DEFAULT_SETTINGS = {
 
     showGrid: true,
     snapToGrid: true,
+    // Houdini Show Ring（官方 options.html）：环显隐三档 + At or Below 阈值。
+    // 缺省 always 保持现网行为；阈值 1 = 1:1 缩放，zoom<=1 才弹环。
+    ringShow: 'always',             // 'always' | 'atOrBelow' | 'never'
+    ringShowBelow: 1,
     theme: 'dark',                  // ui-75: 仅 'custom' 有语义 = 自定义色覆盖层开关; 基底皮肤真相源 = hana-theme
     language: 'zh',
     fontSizes: {},                // ui-75: 六档字号覆盖(每档一个数字); 空 = 全用 typography.css §2 默认值

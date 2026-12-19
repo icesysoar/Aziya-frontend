@@ -20,17 +20,21 @@ export type ConfirmSpec = {
   /** 输入档专用（2026-12-06 壳补 #6 给包开放）：占位提示与预填默认值 */
   placeholder?: string
   defaultValue?: string
+  /** 多行档专用：textarea 行数；不传默认 8 */
+  rows?: number
 }
 
 export type ConfirmState = {
   open: boolean
-  /** 'prompt' 那一档多画一行输入框，主按钮交回文字而不是真假（参照物 `inputPrompt`） */
-  kind: 'confirm' | 'prompt'
+  /** 'prompt' 多画一行输入框；'prompt-multiline' 多行输入（contract-12 给包编辑目标等长文本用）；主按钮交回文字而不是真假 */
+  kind: 'confirm' | 'prompt' | 'prompt-multiline'
   title: string; body: string; cta: string; destructive: boolean; value: string; placeholder: string
+  /** 多行档的行数（textarea rows），默认 8 */
+  rows: number
 }
 
 export const confirmState = reactive<ConfirmState>({
-  open: false, kind: 'confirm', title: '', body: '', cta: '确定', destructive: false, value: '', placeholder: '',
+  open: false, kind: 'confirm', title: '', body: '', cta: '确定', destructive: false, value: '', placeholder: '', rows: 8,
 })
 
 type Settler = (v: boolean | string | null) => void
@@ -42,20 +46,22 @@ export function confirmIsOpen(): boolean {
 }
 
 /** 摆一层。同一时刻只开一层：上一问没答完就按"取消"结掉，不留悬挂的 await。 */
-function show(spec: ConfirmSpec, kind: 'confirm' | 'prompt'): void {
+function show(spec: ConfirmSpec, kind: 'confirm' | 'prompt' | 'prompt-multiline'): void {
   if (resolveCurrent) {
     const prev = resolveCurrent
     resolveCurrent = null
-    prev(kind === 'prompt' ? null : false)
+    prev(kind === 'confirm' ? false : null)
   }
+  const textKind = kind !== 'confirm'
   confirmState.open = true
   confirmState.kind = kind
   confirmState.title = spec.title
   confirmState.body = spec.body
-  confirmState.cta = spec.cta || (kind === 'prompt' ? '好' : '确定')
+  confirmState.cta = spec.cta || (textKind ? '好' : '确定')
   confirmState.destructive = !!spec.destructive
-  confirmState.value = kind === 'prompt' ? String(spec.defaultValue ?? '') : ''
+  confirmState.value = textKind ? String(spec.defaultValue ?? '') : ''
   confirmState.placeholder = spec.placeholder || ''
+  confirmState.rows = spec.rows || 8
 }
 
 /**
@@ -71,6 +77,18 @@ export function askConfirm(spec: ConfirmSpec): Promise<boolean> {
 /** 问一句要填字的（参照物 `inputPrompt`）。回文字，或 `null` = 取消 / Esc / 点空白。 */
 export function askPrompt(spec: ConfirmSpec): Promise<string | null> {
   show(spec, 'prompt')
+  return new Promise<string | null>((resolve) => {
+    resolveCurrent = (v) => { close(); resolve(typeof v === 'string' ? v : null) }
+  })
+}
+
+/**
+ * contract-12 多行输入档（给包编辑目标等长文本用）：回文字，或 `null` = 取消 / Esc / 点空白。
+ * 与 askPrompt 同一套状态机与出口（settlePrompt），只是渲染 textarea 而不是单行 input ——
+ * 包不再 `createElement('textarea')` 手搓弹层（R13）。
+ */
+export function askPromptMultiline(spec: ConfirmSpec): Promise<string | null> {
+  show(spec, 'prompt-multiline')
   return new Promise<string | null>((resolve) => {
     resolveCurrent = (v) => { close(); resolve(typeof v === 'string' ? v : null) }
   })

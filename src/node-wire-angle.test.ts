@@ -10,11 +10,10 @@
  * 本测试锁两件事：
  *  ① angleToNormal：Houdini 角度（deg，数学坐标 0=右/90=上/270=下）→ 屏幕法线单位向量；
  *  ② wireAngleOf：给边的两端上下文（node.type/data + 端口方向 + 槽位），反查
- *     该形状该端口的角度；opt-in（精确登记/显式开启）才给角度，否则 null 回退四方向；
- *  ③ normalForWireEnd：有角度用角度、无角度回退四方向 —— 默认零视觉变化。
+ *     该形状该端口的角度；2026-12-18 全形状启用（opt-in 白名单退役），无形状/无锚点才 null；
+ *  ③ normalForWireEnd：有角度用角度、无角度回退四方向。
  *
- * 证伪：写错角度→法线换算（如把 90° 当成向下）或让 opt-in 对未登记节点也返回角度，
- * 都会红。改网线几何不得绕过这三个纯函数。
+ * 证伪：写错角度→法线换算（如把 90° 当成向下）都会红。改网线几何不得绕过这三个纯函数。
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -63,11 +62,12 @@ describe('angleToNormal — Houdini 端口角度 → 屏幕单位法线', () => 
 })
 
 describe('wireAngleOf — edge 上下文反查端口角度（opt-in）', () => {
-  // wq/memory → cigar；11 个 input 锚点居中采样 5 口 → index 0..4 = 94.2/91.53/88.89/86.24/83.56
+  // wq/memory → cigar（弧形）；2026-12-19 实测定稿：5 口等分 11 格导轨落段中点 t=1,3,5,7,9
+  // → 逐格 a1/a3/a5/a7/a9：角度 99.7/94.2/88.89/83.56/78.08（Houdini isooffset 实拍 0.0px 误差）
   const mem: WireNodeRef = { type: 'wq/memory', data: {} }
 
-  it('精确登记节点 + 合法槽位 → 返回该形状锚点角度（index 0 = 94.2）', () => {
-    expect(wireAngleOf(mem, 'input', 0, 5)).toBeCloseTo(94.2, 1)
+  it('精确登记节点 + 合法槽位 → 返回该形状锚点角度（index 0 = 99.7）', () => {
+    expect(wireAngleOf(mem, 'input', 0, 5)).toBeCloseTo(99.7, 1)
   })
 
   it('逐口角度不同（5 个输入口角度严格递减，弧线可辨）', () => {
@@ -83,26 +83,27 @@ describe('wireAngleOf — edge 上下文反查端口角度（opt-in）', () => {
     expect(new Set(outs.map((a) => a.toFixed(1))).size).toBe(3)
   })
 
-  it('未登记节点（无精确形状、未显式开启）→ null（默认零视觉变化）', () => {
-    expect(wireAngleOf({ type: 'plain/unknown-node', data: {} }, 'input', 0, 3)).toBeNull()
+  it('未登记节点也按兜底形状回角度（2026-12-18 全形状启用：有形状有锚点即通电）', () => {
+    expect(wireAngleOf({ type: 'plain/unknown-node', data: {} }, 'input', 0, 3)).not.toBeNull()
   })
 
   it('data.shape 覆写形状也能反查（输入形状名优先）', () => {
     const forced: WireNodeRef = { type: 'plain/unknown-node', data: { shape: 'cigar', portAnchors: true } }
     const a = wireAngleOf(forced, 'input', 0, 5)
     expect(a).not.toBeNull()
-    expect(a).toBeCloseTo(94.2, 1)
+    expect(a).toBeCloseTo(99.7, 1) // 5 口等分导轨：首口落 a1 = 99.7
   })
 
-  it('槽位越界 / 端口数超锚点数 → null（不硬造角度）', () => {
+  it('槽位越界 → null；端口数超锚点数 → 沿模板插值的角度（v2 压缩规则，不再 null）', () => {
     expect(wireAngleOf(mem, 'input', 6, 6)).toBeNull()   // index >= total
-    expect(wireAngleOf(mem, 'input', 0, 99)).toBeNull()  // total > 锚点数
     expect(wireAngleOf(mem, 'input', -1, 5)).toBeNull()  // 负 index
+    // tilted 平顶模板角度恒 90 ⇒ 99 端口压缩后仍是 90（v2：不再回 null 走四方向）
+    // （mem 是 cigar 弧形模板、角度逐点渐变，不能当恒角样本）
+    expect(wireAngleOf({ type: 'plain/x', data: { shape: 'tilted' } }, 'input', 0, 99)).toBeCloseTo(90, 6)
   })
 
-  it('非精确登记但未 portAnchors=true → 即便有形状也不启用', () => {
-    // 'plain/x' 前缀兜底到某形状，但没有显式登记/开启 → null
-    expect(wireAngleOf({ type: 'plain/x', data: { shape: 'cigar' } }, 'input', 0, 5)).toBeNull()
+  it('非精确登记但有 data.shape → 照样回角度（opt-in 闸已退役）', () => {
+    expect(wireAngleOf({ type: 'plain/x', data: { shape: 'cigar' } }, 'input', 0, 5)).not.toBeNull()
   })
 })
 
@@ -112,7 +113,7 @@ describe('normalForWireEnd — 边端法线统一出口（角度优先 / 四方�
     const angle = wireAngleOf({ type: 'wq/memory', data: {} }, 'input', 0, 5)!
     const withAngle = normalForWireEnd(angle, fallback)
     near(Math.hypot(withAngle.x, withAngle.y), 1, 1e-9)
-    // 94.2° 法线 x≈-0.073，与纯上 (0,-1) 不等 ⇒ 角度真的覆盖了四方向
+    // 99.7° 法线 x≈-0.168，与纯上 (0,-1) 不等 ⇒ 角度真的覆盖了四方向
     expect(Math.abs(withAngle.x - 0)).toBeGreaterThan(0.01)
 
     const noAngle = normalForWireEnd(null, fallback)
@@ -167,10 +168,13 @@ describe('wireNormalForHandle — 端到端：handle 字符串 → 法线（边�
     near(Math.hypot(n.x, n.y), 1, 1e-9)
   })
 
-  it('未登记节点 → 即便 def 有端口也回退四方向', () => {
+  it('未登记节点也按兜底形状通电（2026-12-18 全形状启用）：角度 90° ≈ 纯上法线', () => {
     const fb = { x: 0, y: -1 }
-    const plain: WireNodeRef = { type: 'plain/x', data: {} }
-    expect(wireNormalForHandle(plain, memDef, 'type:round_result:JSON', 'input', fb)).toBe(fb)
+    const n = wireNormalForHandle({ type: 'plain/x', data: {} }, memDef, 'type:round_result:JSON', 'input', fb)
+    expect(n).not.toBe(fb)
+    expect(n.y).toBeLessThan(0)
+    // 兜底形状该口角度 90° → 法线 ≈ (0,-1)，仅浮点误差
+    near(Math.abs(n.x), 0, 1e-9)
   })
 
   it('非 type: handle / def 无该端口 → 回退四方向', () => {

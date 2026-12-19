@@ -213,6 +213,42 @@ export const TYPE_ICON_GLYPHS = {
     h('path', { d: 'M3 5v14a2 2 0 0 0 2 2h16v-5' }),
     h('path', { d: 'M18 12a2 2 0 0 0 0 4h4v-4z' }),
   ],
+  // ── 常用节点图标扩充（2026-12-19）：WQ 节点 register.js 声明的 key，字形目录此前缺 ──
+  // 全部 currentColor / stroke 由 createTypeIcon 统一注入（颜色铁律：图标不自定义色，跟主题走）
+  // PYRAMID 金字塔 / 分层（wq/pyramid 声明 icon:'pyramid'）：三角 + 中线分层
+  pyramid: [
+    h('path', { d: 'M12 3 2 20h20L12 3z' }),
+    h('line', { x1: 7, y1: 12, x2: 17, y2: 12 }),
+    h('line', { x1: 4.5, y1: 16, x2: 19.5, y2: 16 }),
+  ],
+  // WRENCH 扳手 / 修复（wq/repair 声明 icon:'wrench'）：开口扳手
+  wrench: [
+    h('path', { d: 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-3 3-2.9-2.9 3-3z' }),
+  ],
+  // ── WQ register.js 实际声明、但目录此前缺失的 4 枚（2026-12-19）：此前画兜底 data ──
+  // LOCK 锁 / 加固（wq/harden 声明 icon:'lock'）
+  lock: [
+    h('rect', { x: 4, y: 10, width: 16, height: 11, rx: 2 }),
+    h('path', { d: 'M8 10V7a4 4 0 0 1 8 0v3' }),
+  ],
+  // SEARCH 搜索 / 范围（wq/scope 声明 icon:'search'）
+  search: [
+    h('circle', { cx: 11, cy: 11, r: 7 }),
+    h('line', { x1: 16.2, y1: 16.2, x2: 21, y2: 21 }),
+  ],
+  // VAULT 保险库 / 金库（wq/vault 声明 icon:'vault'）：圆门 + 辐条
+  vault: [
+    h('circle', { cx: 12, cy: 12, r: 9 }),
+    h('circle', { cx: 12, cy: 12, r: 3 }),
+    h('line', { x1: 12, y1: 3, x2: 12, y2: 9 }),
+    h('line', { x1: 12, y1: 15, x2: 12, y2: 21 }),
+    h('line', { x1: 3, y1: 12, x2: 9, y2: 12 }),
+    h('line', { x1: 15, y1: 12, x2: 21, y2: 12 }),
+  ],
+  // ZAP 闪电 / 快速启动（wq/launcher / wq/digging 声明 icon:'zap'）
+  zap: [
+    h('polygon', { points: '13 2 3 14 12 14 11 22 21 10 12 10 13 2' }),
+  ],
 };
 
 /* 节点名 → 类型图标 key 显式映射 (覆盖已知节点类型) */
@@ -230,6 +266,8 @@ export const NODE_TYPE_ICON_MAP = {
   '文本输入': 'text',
   '代码输入': 'code',
   // 2026-09-24 旧文档兼容退役: 参数/Python/数据源 + UI 复合体九件套的图标行随其执行器删去；(见 node-executors.ts 头注)。仍留在表里的是当前有定义通道的类型
+  // WQ 图标不走这里：各节点 register.js 已用 def.icon 声明（nodeIconKey 优先级 def.icon > 本表 > infer），
+  // 真正缺的是字形目录里没有 lock/search/vault/zap 四枚（已在 TYPE_ICON_GLYPHS 补齐），不是映射表。
 };
 
 /* 关键词启发式兜底 (未显式映射的新节点)；@param {string} name 节点类型名；@returns {string} TYPE_ICON_GLYPHS 的 key */

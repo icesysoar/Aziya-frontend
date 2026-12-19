@@ -39,6 +39,8 @@ import NodeLibraryPanel from './ui-NodeLibraryPanel.vue';
 import { nodeRegistry } from './node-package-registry.ts';
 import { groupByPackage } from './node-canvas.ts';
 import { loadSettings, applySavedTheme } from './core-settings-core.ts';
+// 「改设置当场生效」：设置面板保存走 alpha-settings-saved 总线，画布订阅它重读 settings。
+import { subscribeSettingsSaved } from './core-settings-live.ts';
 import GroupLayer, { createGroup } from '../node-packages/bridge/core/bridge-group-layer.ts';
 // 套娃：父子这一维是几何现算的（判据住 lib/node-groups.ts 一份，画布不另算一遍）；这里只问两句要说给用户的话：新建这块框套进了谁、拆这块框时里面还剩几块子框
 import { groupParentId, childGroupCount, collapsedHiddenNodeIds } from './node-groups.ts';
@@ -50,6 +52,9 @@ import ColorPickerModal, { pickColor } from './ui-ColorPickerModal.vue';
 import { flowGridStyle, minimapClickToFlow, screenToFlow } from './node-canvas-geometry.ts';
 // W7.3 (platform-02-7): 剪贴板序列化 + 快捷键表纯函数抽取；（剪贴板那两个纯函数只由 useDragAndKeys 调用 —— 这里不再引一遍，免得看着像第二份粘贴实现）
 import { matchShortcut } from './node-canvas-keymap.ts';
+import { rotateInputConnections } from './node-input-rotation.ts';
+import { syncWireDotStore } from './node-wire-dots.ts';
+import { portHandleId } from './node-port-types.ts';
 // W7.4 (platform-02-8): 节点拖拽状态机抽取
 import { startNodeDrag, readNodeDragPayload, allowNodeDrop } from './node-canvas-drag.ts';
 import { useUiStore } from './ui-store.ts';
@@ -316,6 +321,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // S5: 设置弹窗 (AA1.2 已单例化到 App.vue, 此处仅保留主题读取)
         const settings = ref(loadSettings());
+        // 「改设置当场生效」：订阅设置保存总线，收到就重读整份设置写回同一 ref
+        // （ref 更新 → 本渲染函数里所有 settings.value.* 当场重算；appCanvasLocked 等无关项不受影响）。
+        // setup 期就订阅（不等 onMounted），确保任何时序下保存事件都不漏；退订在 onBeforeUnmount。
+        let unsubscribeSettingsSaved: (() => void) | null = null;
 
         // A6/E4: 控制说明角标状态 (V/H/Q 切换)
         const showLinks = ref(true);       // V 连线显示
@@ -644,10 +653,14 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                     id: e.id, source: e.source, target: e.target,
                     sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null,
                     animated: !!e.animated,
+                    // 线上的路由点住这里；不带上它，加了点一保存就回到直线。
+                    ...(e.data !== undefined ? { data: e.data } : {}),
                 })),
             };
         }
         const writeBackGraph = () => {
+            // 路由点的渲染镜像跟着边走：加载/撤销/切图/改点都从这里同步一次。
+            syncWireDotStore(edges.value as any[]);
             try {
                 window.__NODE_GRAPH = {
                     nodes: JSON.parse(JSON.stringify(nodes.value.map(n => ({
@@ -656,6 +669,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                     edges: JSON.parse(JSON.stringify(edges.value.map(e => ({
                         id: e.id, source: e.source, target: e.target,
                         sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null,
+                        ...(e.data !== undefined ? { data: e.data } : {}),
                     })))),
                 };
                 window.__NODE_GRAPH_AT = Date.now();
@@ -799,6 +813,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                     // 空壳裁定: 服务端无数据 (空档/不可达) = 空白画布, 不灌任何预置图；(原 nodes-26「打开即应用态」预置随预置蓝图一并退役)
                 }
 
+                // 首屏图里若已带路由点，先喂给渲染镜像（writeBackGraph 的 watch 可能还没跑）
+                syncWireDotStore(edges.value as any[]);
                 // 调试/测试 API + 临时测试钩子 —— 纯搬移至 canvas-debug-api.ts (onMounted 内注册一次)
                 registerCanvasDebugApi({
                     nodes, edges,
@@ -998,11 +1014,19 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
 
 
+        // 设置保存 → 画布本地副本同步（当前会话立即生效，无需重开壳）
+        unsubscribeSettingsSaved = subscribeSettingsSaved(settings, () => loadSettings());
+
         onMounted(() => {
             // S1 修复: 使用 capture 阶段监听, 确保在 vue-flow 内部 keydown 处理之前拦截；vue-flow 会处理 Delete/Backspace 等键, capture 阶段让我们优先处理选中节点的删除/复制/粘贴
             document.addEventListener('keydown', onKeyDown, true);
             // 节点独立页外点关闭（capture mousedown，判据见 onPageOutsideDown）
             document.addEventListener('mousedown', onPageOutsideDown, true);
+            // Houdini 画过去手势（capture）：Y/J 的键抬起 + 鼠标轨迹；Alt+点线/点也走这一条。
+            document.addEventListener('keyup', onKeyUp, true);
+            document.addEventListener('mousedown', onWireGestureDown, true);
+            document.addEventListener('mousemove', onWireGestureMove, true);
+            document.addEventListener('mouseup', onWireGestureUp, true);
             // N7: 侧栏"工作流"子菜单通过 window CustomEvent 桥接调用工作流操作
             window.addEventListener('alpha-workflow-action', onWorkflowAction);
             // 恒瓦片（2026-10-30）：瓦片双击的独立页入口走全局事件桥（node-registry 渲染层；拿不到本组件 ref，与 node-content.ts 的 window 桥同一先例）；扇形 270° 走 props；回调 onOpenNodePage，两个入口同一落点 openNodePage
@@ -1017,9 +1041,14 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             }));
         });
         onBeforeUnmount(() => {
+            if (unsubscribeSettingsSaved) { unsubscribeSettingsSaved(); unsubscribeSettingsSaved = null; }
             registerShellCanvasAutomationHost(null);
             document.removeEventListener('keydown', onKeyDown, true);
             document.removeEventListener('mousedown', onPageOutsideDown, true);
+            document.removeEventListener('keyup', onKeyUp, true);
+            document.removeEventListener('mousedown', onWireGestureDown, true);
+            document.removeEventListener('mousemove', onWireGestureMove, true);
+            document.removeEventListener('mouseup', onWireGestureUp, true);
             window.removeEventListener('alpha-workflow-action', onWorkflowAction);
             window.removeEventListener('alpha-node-page-open', onNodePageOpenEvent);
             window.removeEventListener('alpha-node-flag-toggle', onNodeFlagToggleEvent);
@@ -1218,6 +1247,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onDuplicateNodes,
             onSetNodeColor,
             onSetNodeBgColor,
+            onSetNodeShape,
             onToggleBypass,
             onToggleNodeFlag,
             onFreezeNode,
@@ -1231,12 +1261,42 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // nodes-66 方案 B: guardedOnUpdateNodes 回写守护已退役 —— 应用态画布整体；v-show 隐藏且不再喂 override, `nodes:` prop 恒为编排真源, 回写即编排回写
 
+        // Shift+R 旋转输入连接（Houdini nodegraphutils.rotateInputs）：写口只此一处。
+        // 输入口有序表取 def.input_order（required+optional，跳过 _ 内部字段），与 createNodeComponent
+        // 的 allInputs / connect 的 targetHandles 同一套顺序 + portHandleId 构造器（判据不留两份）。
+        function onRotateInputConnections() {
+            const selected = nodes.value.filter((n: any) => n.selected);
+            if (selected.length === 0) { setStatus('请先选中节点再旋转输入连接', 'warn'); return; }
+            let changed = 0;
+            const next = edges.value.map((e: any) => ({ ...e }));
+            for (const node of selected) {
+                const def = getNodeDef(node.type);
+                if (!def) continue;
+                const types = def.input_port_types || {};
+                const order = def.input_order || { required: [], optional: [] };
+                const names = [...(order.required || Object.keys(def.input?.required || {})),
+                               ...(order.optional || Object.keys(def.input?.optional || {}))]
+                    .filter((name: string) => !name.startsWith('_'));
+                const handles = names.map((name: string) => portHandleId(name, types[name]));
+                const rotated = rotateInputConnections(node.id, next, handles);
+                if (rotated !== next) { changed++; next.splice(0, next.length, ...rotated); }
+            }
+            if (!changed) { setStatus('无可旋转的输入连接（需 ≥2 条入线）', 'info'); return; }
+            edges.value = next;
+            pushHistory();
+            setStatus('已旋转 ' + changed + ' 个节点的输入连接', 'info');
+        }
+
         // P4: 拖拽建节点 + 键盘快捷键 + 剪贴板/对齐分布 内聚抽取；⚠️ 锚点刻意放最后: onKeyDown 依赖 onDuplicateNodes/onSave/onRun/onClear 等由其它；composable 以 const 解构产出的符号, 必须等它们声明完才能传入 (否则 TDZ)；本组函数的引用点 (render props / onMounted 回调 / 菜单 action 箭头函数) 都是运行时才求值, 故安全
         const {
             onDragStart,
             onDrop,
             onDragOver,
             onKeyDown,
+            onKeyUp,
+            onWireGestureDown,
+            onWireGestureMove,
+            onWireGestureUp,
             copySelection,
             cutSelection,
             pasteClipboard,
@@ -1263,6 +1323,11 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onToggleBypassViaKey,
             onToggleFlipH,
             onToggleWireValues: () => ui.toggleWireValues(),
+            onRotateInputConnections,
+            // Houdini 手势三件：连接闸定义在这一段之后，传函数壳避开 TDZ。
+            getNodeDef,
+            canConnect: (p: any) => alphaIsValidConnectionSilent(p),
+            onConnect,
             autoLayout,
             createGroupFromSelection,
             // 下钻里删掉一条接口线 = 撤销那一格的提升/落点（判据在 subgraph-interface）
@@ -1401,6 +1466,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             setStatus,
             pushHistory,
             onSetNodeColor,
+            // 画布右键「形状」与属性栏形状面板共用一个写口（都落 data.shape，不各写一份）
+            onSetNodeShape,
             onResetNode,
             onDuplicateNodes,
             // 忽略/折叠走 useNodeOperations 那一个写口（产新数组引用 ⇒ 画布上那颗；「已忽略」的虚线与角标跟得上）；单独输出走与浮窗那颗 ▶ 同一个运行口
@@ -1727,6 +1794,9 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             nodes: nodes.value,
                             nodeDefs: nodeDefs.value,
                             viewport: flowViewport.value,
+                            // Houdini Show Ring 档位 + 阈值（设置页 → 画布 → 浮窗；缺省 always 保持现网行为）
+                            ringShow: settings.value.ringShow || 'always',
+                            ringShowBelow: settings.value.ringShowBelow ?? 1,
                             // v27.3 选中身份版本号：读 .value 注册进本渲染的依赖 —— bump 即重渲染；浮窗的 menuBox 顶部也读它（选中一变 ⇒ 盒与几何整体重算）
                             selectionRev: selectionRev.value,
                             // 组也是一种选区：把「此刻被选中的那块框」交给同一个浮窗菜单；而不是让它去把框里的节点标成选中（用户 2026-10-02 的纠正）
@@ -1996,6 +2066,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         onUpdateNodeColor: onSetNodeColor,
                         // 双层颜色菜单第二排（2026-10-29 用户裁定）：属性栏「节点整体颜色」；→ data.bgColor，与画布浮窗那颗「节点」排同一落点（onSetNodeBgColor）
                         onUpdateNodeBg: onSetNodeBgColor,
+                        // 属性栏形状面板（Houdini 图3）：→ data.shape，与浮窗设色同一条新引用写口（onSetNodeShape）
+                        onUpdateNodeShape: onSetNodeShape,
                         onToggleNodeBypass: onToggleBypass,
                         // 头部那颗 × 的落点：与左栏收起同一语义（顶栏开关之外的第二个出口）
                         onClose: () => { showRightPanel.value = false; },

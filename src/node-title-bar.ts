@@ -1,9 +1,11 @@
 // @ts-nocheck
         //；节点选中浮窗：单选与组共用同心圆 + 外圈按钮的扇形菜单；多选走右键菜单（不摆环）；现行几何：圆心 = 节点中心，盘/环垫在节点与端口之下；槽位 45/135/225/315 四个角；（12/3/6/9 点留空），组模式取 45/225/270。尺寸判据见 FLAG_ACTS 与 fanGeom；v30（2026-11-29）：环上**只留四面旗**（bypass / lock / template / display）；点击只派发与牌面槽位同一个 window 事件 ⇒ 与牌面共用 CanvasPanel 的唯一写口
 
-import { defineComponent, h, ref, computed, watch, Teleport } from 'vue';
+import { defineComponent, h, ref, computed, watch, onMounted, onBeforeUnmount, Teleport } from 'vue';
 // 组的色板与 GroupLayer / CanvasPanel / lib 共读同一份 —— 本文件再抄一组就会有两套档位；⚠ 这个 import 是测试跑出来的：本文件带 `@ts-nocheck`，「用了符号没 import」类型闸根本；看不见（的 jobMark、的 isApiKeyMask 同一族），运行到展开色板那一步才炸
 import { GROUP_COLORS, DEFAULT_COLORS } from './node-groups.ts';
+// 扇形菜单悬停触发 + 持久环判据（1:1 抄 Houdini nodegraphdisplay.py / nodegraph.py / flags.html）
+import { NODE_RING_HOVER_DELAY_MS, planRingHover, nodeHaloForNode, ringAllowedAtZoom } from './node-ring-hover.ts';
 // 「这一型是产出端」的判据（terminalIdsOf）不住这一层了：收成 5 格扇形之后这一层没有 ▶；判据的两位消费者是节点右键「单独输出」与组标题条那颗运行钮（见下面 onResetNode 后那段）；进度读数：执行器经引擎的 ctx.reportProgress 写进 execution-status 的 nodeProgress
 import { nodeProgress } from './core-execution-status.ts';
 
@@ -13,6 +15,11 @@ export default defineComponent({
         nodes: { type: Array, default: () => [] },
         nodeDefs: { type: Object, default: () => ({}) },
         viewport: { type: Object, default: () => ({ x: 0, y: 0, zoom: 1 }) },
+        // Houdini Show Ring 档位：always / atOrBelow / never；atOrBelow 时 zoom <= ringShowBelow 才弹环。
+        // 缺省 always 保持现网行为（5 个交互缺口里 Show Ring 阈值这一条补上，默认档不变）。
+        // 设置面板的 renderSelect 会把 value String 化，故放宽为 Number|String，闸内 Number() 归一。
+        ringShow: { type: String, default: 'always' },
+        ringShowBelow: { type: [Number, String], default: 1 },
         /* v27.3 选中身份版本号（CanvasPanel 的 onSelectionChange 每次 bump）；为什么必须要有：`update:nodes` 事件在「纯选中切换」时并不发；nodes[].selected 的响应式通知在热切换（已选中 A → 点 B）上整条沉默 ——；没有它，menuBox 与扇形/装饰几何全部冻结在上一选区（2026-10-30 浏览器实测）；menuBox 顶部 void 读它注册依赖：选中一变 ⇒ 盒与几何整体重算 */
         selectionRev: { type: Number, default: 0 },
         /* 此刻被选中的**分组**（没有就是 null）；组是一种独立的选区，不是「组里那些节点的别名」—— 用户 2026-10-02 原话：「现在选中后变成了全选所有的节点，应该不是这样子的。你要学一下 ComfyUI」；所以这块菜单在组模式下只给组自己的三个动作，节点级批量项一概不出现 */
@@ -40,8 +47,41 @@ export default defineComponent({
         // 批量动作的作用域：整个选区的 id（单选时就是那一颗，形状与多选同一条路）。
         const selectedIds = computed(() => selectedNodes.value.map(n => n.id));
         const showColorPicker = ref(false);
+        // ── 扇形菜单（Houdini node ring）交互状态 ─────────────────────────────
+        // 指针悬停节点 → 记 hoverId；100ms 后才把 fanOpen 置 true（Houdini PendingDecorateAction 0.1s）；
+        // Ctrl 立即显示；指针在环/扇形上保持；离开到背景关。与选中无关（选中不再负责弹菜单）。
+        const hoverNodeId = ref<string | null>(null);
+        const fanOpen = ref(false);
+        let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+        // Show Ring 闸：viewport.zoom 与档位合成一个只读 gate，喂给 planRingHover 第三参。
+        // 档位值只在此归一（判据不留两份）；非法 zoom 回 1，与 viewport 缺省一致。
+        const ringGateRef = computed(() => {
+            const mode = props.ringShow === 'never' || props.ringShow === 'atOrBelow' ? props.ringShow : 'always';
+            const z = Number(props.viewport && (props.viewport as any).zoom);
+            return { mode, threshold: Number(props.ringShowBelow) || 1, zoom: Number.isFinite(z) && z > 0 ? z : 1 };
+        });
+        const hoveredNode = computed(() => {
+            const id = hoverNodeId.value;
+            if (!id) return null;
+            return (props.nodes || []).find((n) => String(n?.id) === String(id)) || null;
+        });
+        // 持久环的主人：带蓝色显示旗的节点（Houdini 显示/渲染旗环常显，与悬停无关）
+        const flaggedNode = computed(() => {
+            for (const n of (props.nodes || [])) {
+                const halo = nodeHaloForNode(n && n.data);
+                if (halo.ring || halo.disc) return n;
+            }
+            return null;
+        });
         // 换选区就把色板收起来 —— 上一颗节点开着色板换到下一颗，色板会指向错的节点。
         watch(selectedIds, () => { showColorPicker.value = false; });
+        // zoom 变化要重新判闸：放大越过 Show Ring Below 时环必须当场收（不等下一次 mousemove）。
+        // 只在闸关闭时收；闸仍允许时什么都不做（否则正常缩放会把正开着的环误关）。
+        // 复用 onRingMove 的同一判据（判据不留两份）——传空 target 伪事件走 other/闸关闭分支。
+        watch(() => ringGateRef.value.zoom, () => {
+            const g = ringGateRef.value;
+            if (!ringAllowedAtZoom(g, g.zoom)) onRingMove({ target: null, ctrlKey: false } as unknown as MouseEvent);
+        });
         // 选区只会有一个主人：一旦有节点被选中，菜单就交回节点（CanvasPanel 那侧同时清掉；selectedGroupId，两处判据读的是同一份 nodes.selected）
         const groupMode = computed(() => !!props.group && selectedNodes.value.length === 0);
 
@@ -94,8 +134,10 @@ export default defineComponent({
             return node.dimensions?.height || node.data?.height || node.height || 80;
         }
 
+        // 扇形动作的作用者：悬停中的节点优先（Houdini node ring 跟着指针所指节点走），退回单选（组/遗留调用）
+        const ringTarget = computed(() => hoveredNode.value || selectedSingleNode.value);
         function onResetNode() {
-            if (selectedSingleNode.value) emit('reset-node', selectedSingleNode.value.id);
+            if (ringTarget.value) emit('reset-node', ringTarget.value.id);
         }
         // 多出来的都删掉」）以后，这一层再留一份 runTargets + onRunToNodes + 'run-to-nodes' 就是；一件没有生产者也没有消费者的皮肤（父侧监听同批删过）。判据本身还在两处真在跑：节点右键「单独输出」（useContextMenu）与组标题条那颗 ▶（GroupLayer 过 terminalIdsOf）
         /* 这颗钮自己的读数：整张图里**正在被上报进度**的那一颗；为什么不只看被选中的那几颗：复刻页一次 Queue Prompt 里，引擎只把「提交那一颗」（产出端）；标成 running，而 ComfyUI 那侧真的在算是链上的采样器 —— 进度帧里的 node 就是那颗的画布 id；（编译图的键 = 画布节点 id）。所以钮上得说得出「谁在算、算到第几步」；只报一个百分比会被读成「我按的这颗自己慢」；一个读数都没有 ⇒ null ⇒ 钮回到静止的三角：不摆 0%，也不摆一条永远转的假动画 */
@@ -120,17 +162,90 @@ export default defineComponent({
             return Math.max(0, Math.min(100, Math.round((p.value / p.max) * 100)));
         }
         function onSetColor(color) {
-            if (selectedSingleNode.value) emit('set-node-color', selectedSingleNode.value.id, color ?? null);
+            if (ringTarget.value) emit('set-node-color', ringTarget.value.id, color ?? null);
             showColorPicker.value = false;
         }
         // 第二排：节点整体色。null = 清掉自定义色，回到默认皮肤（画板上的「无色」格）。
         function onSetNodeBg(color) {
-            if (selectedSingleNode.value) emit('set-node-bg', selectedSingleNode.value.id, color ?? null);
+            if (ringTarget.value) emit('set-node-bg', ringTarget.value.id, color ?? null);
             showColorPicker.value = false;
         }
-        /** 当前单选节点的两路颜色读数（点亮「正在用的那格」用；没有单选就都不亮） */
-        const curIconColor = computed(() => (selectedSingleNode.value?.data?.color || null) as string | null);
-        const curBgColor = computed(() => (selectedSingleNode.value?.data?.bgColor || null) as string | null);
+        /** 当前环上节点的两路颜色读数（点亮「正在用的那格」用；没有目标就都不亮） */
+        const curIconColor = computed(() => (ringTarget.value?.data?.color || null) as string | null);
+        const curBgColor = computed(() => (ringTarget.value?.data?.bgColor || null) as string | null);
+
+        // ── Houdini node ring 悬停接线 ─────────────────────────────────────────
+        // 事件源：document mousemove（节点/扇形/背景）；判据全在纯函数 planRingHover 里。
+        // 环已打开时，指针从节点走到按钮带要穿过两者之间的空隙 —— 把「已悬停节点中心 → rOut」
+        // 的圆域也算作 fan（保持不关），否则 100ms 打开的环一移向按钮就关，点不到。
+        function ringHoverInput(e: MouseEvent): any {
+            const t = e.target as Element | null;
+            if (t && t.closest && t.closest('.sel-menu-root, .sel-decor-root')) return { kind: 'fan' };
+            const nodeEl = t && t.closest ? t.closest('.vue-flow__node') : null;
+            const id = nodeEl ? nodeEl.getAttribute('data-id') : null;
+            if (id) return { kind: 'node', nodeId: String(id), ctrl: !!e.ctrlKey };
+            if (fanOpen.value && hoveredNode.value) {
+                const pane = document.querySelector('.vue-flow__pane');
+                const b = boxForNode(hoveredNode.value);
+                const g = geomFromBox(b);
+                if (pane && pane.getBoundingClientRect && g) {
+                    const pr = pane.getBoundingClientRect();
+                    const x = e.clientX - pr.left, y = e.clientY - pr.top;
+                    if (Math.hypot(x - g.cx, y - g.cy) <= g.rOut + 6) return { kind: 'fan' };
+                }
+            }
+            return { kind: 'other' };
+        }
+        function onRingMove(e: MouseEvent) {
+            const cur = { hoverId: hoverNodeId.value, open: fanOpen.value };
+            const ringGate = ringGateRef.value;
+            const plan = planRingHover(cur, ringHoverInput(e), ringGate);
+            // zoom 越过阈值：计划要求收环时连计时器一起清，避免计时器到点又把环弹回来
+            if (!ringAllowedAtZoom(ringGate, ringGate.zoom) && hoverTimer) {
+                clearTimeout(hoverTimer);
+                hoverTimer = null;
+            }
+            const next = plan.state;
+            const changed = next !== cur;
+            if (hoverTimer && (plan.timer === 'start' || changed)) {
+                clearTimeout(hoverTimer);
+                hoverTimer = null;
+            }
+            hoverNodeId.value = next.hoverId;
+            fanOpen.value = next.open;
+            if (plan.timer === 'start') {
+                const wantId = next.hoverId;
+                hoverTimer = setTimeout(() => {
+                    hoverTimer = null;
+                    if (hoverNodeId.value === wantId) fanOpen.value = true;
+                }, NODE_RING_HOVER_DELAY_MS);
+            }
+        }
+        function onRingLeave() {
+            if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+            hoverNodeId.value = null;
+            fanOpen.value = false;
+            showColorPicker.value = false;
+        }
+        // 其他弹层一开，环就收（Houdini：同一时刻只有一个弹层，用户 2026-12-18 裁定）。
+        // 右键菜单 / 画布 / 节点的 contextmenu 都会冒泡到 document，挂这里最省事也最全。
+        function onOtherMenuOpened() {
+            if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+            hoverNodeId.value = null;
+            fanOpen.value = false;
+            showColorPicker.value = false;
+        }
+        onMounted(() => {
+            document.addEventListener('mousemove', onRingMove);
+            document.addEventListener('mouseleave', onRingLeave);
+            document.addEventListener('contextmenu', onOtherMenuOpened);
+        });
+        onBeforeUnmount(() => {
+            document.removeEventListener('mousemove', onRingMove);
+            document.removeEventListener('mouseleave', onRingLeave);
+            document.removeEventListener('contextmenu', onOtherMenuOpened);
+            if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+        });
 
         // 选区包围盒（屏幕坐标）：环的圆心与半径都从这里出。
         /* 浮层那一条的高度（横条时代的遗留量）；⚠ 2026-11-02 搬运单元 B 时，这一枚定义被我随冲突块一起丢了，但下面 `menuBox`；的两句 `... - MENU_H - 8` 还在用它 ⇒ 渲染函数直接 `MENU_H is not defined`；你屏上看到的正是那颗「主视图渲染出错」。定义补回、用法不动：环形菜单时代 `menuBox` 只剩**数据盒**这一职（组与 DOM 量不到时兜底）；它的 top 仍要给一条横条留位，所以这个数还是 42 */
@@ -200,14 +315,14 @@ export default defineComponent({
             // ⚠ 不许拿本菜单自己的根（.sel-menu-root）当边界：它是 inset:0 的覆盖层；量它等于「菜单用自己的盒判自己该不该隐藏」—— 量到 0×0（jsdom / 首帧未布局）
             return { left: 0, right: window.innerWidth, top: 0, bottom: window.innerHeight, mmLeft: 0, mmTop: 0 };
         }
-        /** 选区盒是否完全滚出画布可视区（留 48px 余量）—— 出界即隐的判据 */
-        function boxOffscreen() {
-            const b = menuBox.value;
+        /** 盒是否完全滚出画布可视区（留 48px 余量）—— 出界即隐的判据 */
+        function boxOffscreenOf(b: any) {
             if (!b) return true;
             const bd = canvasBounds();
             const M = 48;
             return b.maxX < bd.left - M || b.minX > bd.right + M || b.maxY < bd.top - M || b.minY > bd.bottom + M;
         }
+        function boxOffscreen() { return boxOffscreenOf(menuBox.value); }
 
         // 通用 SVG 图标工厂。给 x/y 就是**内嵌** svg（画在环形槽位里，由 x/y 摆位）；不给就是独立一份 —— 圆钮 / 工具条 / 环形槽位共读同一份 paths
         function icon(paths, size = 16, x = null, y = null) {
@@ -220,24 +335,24 @@ export default defineComponent({
             return h('svg', p, paths);
         }
         // 旧「内置图标三条」随 v30 环收成四面旗退役：重置 / 颜色 / 展开页三格已并入右键菜单；留在这里就是没有生产者的皮肤（本项目 §0 硬规则：删动作要连图标一起删）
+        // 2026-12-18 图标字形抄 Houdini 官方 help 截图 node_ring.jpg（.scratch/houdini-help/ 四张放大裁片）：
+        // 忽略 = 下穿箭头（黄）、显示 = 眼睛（蓝）、锁定 = 挂锁（红）、模板 = T 恤（粉）
         const ICON_BYPASS = [
-            h('circle', { cx: '12', cy: '12', r: '9' }),
-            h('line', { x1: '5.8', y1: '5.8', x2: '18.2', y2: '18.2' }),
+            h('line', { x1: '6', y1: '4.5', x2: '18', y2: '4.5' }),
+            h('line', { x1: '12', y1: '4.5', x2: '12', y2: '18' }),
+            h('path', { d: 'M6.5 12.5 12 18.5 17.5 12.5' }),
         ];
-        // 槽 1 运行锁：挂锁。槽 2 静音（template）：叠层里空一格。槽 3 输出（display）：屏幕 + 播放头。
+        // 槽 1 运行锁：挂锁。槽 2 静音（template）：T 恤。槽 3 输出（display）：眼睛。
         const ICON_LOCK = [
             h('rect', { x: '4.5', y: '10.5', width: '15', height: '10', rx: '2' }),
             h('path', { d: 'M8 10.5V7.5a4 4 0 0 1 8 0v3' }),
         ];
         const ICON_TEMPLATE = [
-            h('rect', { x: '4', y: '4', width: '16', height: '16', rx: '3' }),
-            h('line', { x1: '4', y1: '10', x2: '20', y2: '10' }),
-            h('line', { x1: '4', y1: '15', x2: '20', y2: '15' }),
+            h('path', { d: 'M8.5 3.5 3.5 8l3 3 2-1.5V20.5h9V9.5l2 1.5 3-3-5-4.5c-1 1.4-2.3 2-4 2s-3-.6-4-2Z' }),
         ];
         const ICON_DISPLAY = [
-            h('rect', { x: '3.5', y: '5', width: '17', height: '12', rx: '2' }),
-            h('line', { x1: '9', y1: '21', x2: '15', y2: '21' }),
-            h('line', { x1: '12', y1: '17', x2: '12', y2: '21' }),
+            h('path', { d: 'M2 12c3-5.5 6.8-7.5 10-7.5S19 6.5 22 12c-3 5.5-6.8 7.5-10 7.5S5 17.5 2 12Z' }),
+            h('circle', { cx: '12', cy: '12', r: '3.5', fill: 'currentColor', stroke: 'none' }),
         ];
         // 第 5 格（v31 复位）：感叹号。Houdini 原版同位是**消息徽章**（GraphMessageBadgeDot；NodeGraphDark.inc:145 —— 节点带警告/错误时牌下挂「!」，点了看消息）；我们这边；消息/参数/状态的完整读数在**节点面板**里，所以这一格 = 打开这颗节点的面板
         const ICON_EXCLAIM = [
@@ -246,13 +361,17 @@ export default defineComponent({
             h('line', { x1: '12', y1: '16.2', x2: '12', y2: '16.4' }),
         ];
 
-        // ── 扇形槽位表（v31：四面旗 + 第 5 格感叹号）────────────────────────────；用户 2026-11-29 实拍口径（三条一起读才完整）：「圆盘上的 4 个按钮，其功能应该同样传递到里面的对应按钮上，这样就能看到使用后的结果」；「两边的功能按下去后的效果必须是一样的」；「你干嘛把我的扇形里面的第 5 个给删除了？……原版有一个感叹号，原版它也有；它的感叹号就是显示我们的面板」；⇒ 四面旗（`sop.json` 槽 0..3）与牌面四槽逐位同一组，点击只派发；`alpha-node-flag-toggle` 事件桥（与牌面共用 CanvasPanel 的唯一写口）；⇒ 第 5 格（270°，旧版「展开页」那格）= 感叹号 → 打开节点面板；（emit 'open-node-page'，与右键菜单 / 双击瓦片同一条 openNodePage 落点）；四旗角度取四个角，底部这格给感叹号 —— 即 v15 那版「45/135/225/270/315」栅格
+        // ── 扇形槽位表（2026-12-18 对齐 Houdini 原版角度，源 = 官方 help node_ring.jpg + flags.txt）──
+        // 原版：显示=右上 45°（蓝眼睛）/ 模板=右下 135°（粉 T 恤）/ 锁定=左下 225°（红挂锁）/
+        // 信息=左 270°（i）/ 忽略=左上 315°（黄箭头）。旧版整组左右镜像（bypass45/lock135/template225/
+        // display315）被实拍打回，本表已归位。⚠ 数组必须保持**顺时针**序：arcRanges 的邻距按数组
+        // 顺序取（i-1/i+1），乱序会把宽距块切错。
         const FLAG_ACTS: Array<{ key: string; flag?: string; deg: number; title: string; icon: unknown[] }> = [
-            { key: 'bypass', flag: 'bypass', deg: 45, title: '忽略节点 (Bypass)', icon: ICON_BYPASS },
-            { key: 'lock', flag: 'locked', deg: 135, title: '运行锁 (Lock)', icon: ICON_LOCK },
-            { key: 'template', flag: 'muted', deg: 225, title: '静音 (Template：在图上但不参与计算)', icon: ICON_TEMPLATE },
-            { key: 'display', flag: 'display', deg: 315, title: '输出节点 (Display：跑图停在这颗)', icon: ICON_DISPLAY },
+            { key: 'display', flag: 'display', deg: 45, title: '输出节点 (Display：跑图停在这颗)', icon: ICON_DISPLAY },
+            { key: 'template', flag: 'muted', deg: 135, title: '静音 (Template：在图上但不参与计算)', icon: ICON_TEMPLATE },
+            { key: 'lock', flag: 'locked', deg: 225, title: '运行锁 (Lock)', icon: ICON_LOCK },
             { key: 'page', deg: 270, title: '节点信息（打开这颗节点的面板）', icon: ICON_EXCLAIM },
+            { key: 'bypass', flag: 'bypass', deg: 315, title: '忽略节点 (Bypass)', icon: ICON_BYPASS },
         ];
         // 槽位物理占位 = 中心角 ±22.5°（`radialmenu.py`：8 等分 45°，槽 k 顺时针 = 360 − 45k）。
         const FAN_SLOT_HALF_DEG = 22.5;   // 360 / 8 / 2
@@ -273,8 +392,7 @@ export default defineComponent({
 
         /** 槽位 → 动作。四面旗恒存在（单选才摆环）；点亮态读节点自己的数据位。
          *  第 5 格（page，无 flag）不翻旗 —— 只开面板。 */
-        function fanActions() {
-            const node = selectedSingleNode.value;
+        function fanActions(node: any) {
             const data = (node && node.data) || {};
             return FLAG_ACTS.map((a) => {
                 if (!a.flag) {
@@ -337,46 +455,66 @@ export default defineComponent({
         /** 角度 → 内容的**唯一真相源是上面的 `FLAG_ACTS`**（v30：45 bypass / 135 lock /
          *  225 template / 315 display，四面旗取四个角）。这里只剩几何，不再抄一份角度。 */
 
-        /* 选中盒（v27.1 改 **DOM 实测**）：`.vue-flow__node.selected` 的 rect 并集 −；pane 原点。数据侧的 dimensions 会与真身脱节（蓝图壳卡实测存 175 逻辑宽、；DOM 真身 319 —— 比例尺按错宽算，吊坠缩成一坨，2026-10-30 实测坐实）；DOM rect 永远是真身，拖拽/缩放逐帧跟着走。取不到 DOM（竞态）或组模式；（组不是 DOM 节点）退回 menuBox 数据盒 */
+        /* 盒测量（DOM 实测优先）：悬停环画在**被悬停的那颗节点**上（Houdini node ring 跟着鼠标所指节点走，
+           不是只看选中）；组模式仍量组框数据盒。DOM 取不到（竞态/未布局）退回该节点数据盒。 */
+        function findNodeEl(id: string | null | undefined): Element | null {
+            if (!id) return null;
+            const els = document.querySelectorAll('.vue-flow__node');
+            for (const el of els) {
+                if (el.getAttribute('data-id') === String(id)) return el;
+            }
+            return null;
+        }
+        function dataBoxForNode(n: any) {
+            if (!n) return null;
+            const vp = props.viewport || { x: 0, y: 0, zoom: 1 };
+            const zoom = vp.zoom || 1;
+            const x = n.position?.x || 0;
+            const y = n.position?.y || 0;
+            const w = getNodeWidth(n);
+            const h = getNodeHeight(n);
+            return {
+                minX: x * zoom + (vp.x || 0),
+                minY: y * zoom + (vp.y || 0),
+                maxX: (x + w) * zoom + (vp.x || 0),
+                maxY: (y + h) * zoom + (vp.y || 0),
+            };
+        }
+        function domBoxForNode(id: string | null | undefined) {
+            const pane = document.querySelector('.vue-flow__pane');
+            const el = findNodeEl(id);
+            if (!pane || !pane.getBoundingClientRect || !el || !el.getBoundingClientRect) return null;
+            const p = pane.getBoundingClientRect();
+            const r = el.getBoundingClientRect();
+            return { minX: r.left - p.left, minY: r.top - p.top, maxX: r.right - p.left, maxY: r.bottom - p.top };
+        }
+        function boxForNode(n: any) {
+            return domBoxForNode(n?.id) || dataBoxForNode(n);
+        }
         function domSelectBox() {
             if (groupMode.value) return menuBox.value;
-            const pane = document.querySelector('.vue-flow__pane');
-            const els = document.querySelectorAll('.vue-flow__node.selected');
-            if (!pane || !pane.getBoundingClientRect || els.length === 0) return menuBox.value;
-            const p = pane.getBoundingClientRect();
-            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-            for (const el of els) {
-                const r = el.getBoundingClientRect();
-                minX = Math.min(minX, r.left - p.left);
-                minY = Math.min(minY, r.top - p.top);
-                maxX = Math.max(maxX, r.right - p.left);
-                maxY = Math.max(maxY, r.bottom - p.top);
-            }
-            return { minX, minY, maxX, maxY };
+            const n = hoveredNode.value;
+            if (!n) return menuBox.value;
+            return boxForNode(n) || menuBox.value;
         }
 
         /* 环形几何 v28（同心圆 · 外圈按钮）：圆心 = **选区盒中心**（用户 2026-10-30；手绘定稿「节点需要位于中心」—— 粉盘与蓝环是以节点中心为圆心的同心圆；节点框与端口压在圆上面，层级由 v27.2 的垫底层保证）；半径 = 基准值 × s，s = 选区**宽度** / 217.5（见常量区终裁 v4）；选区宽已含 zoom ⇒ 滚轮缩放 1:1 跟节点缩；选区变宽（大卡/多选）装饰同步变大；扇形按钮带**整体在环外缘之外**：rIn = 环外缘 + BTN_GAP，rOut = rIn + 带厚；（带厚 = 原扇带 27，尺寸保持）—— 按钮不再叠在盘/环带里；⚠ **没有画布余量钳制**（v21 的「拖到边缘会缩小」用户口中就是「变形」；2026-10-30 明令不许）：撞到侧栏就让出界部分被 svg 裁掉，宁可裁不缩；盘/环尺寸只受下面的直径硬顶管（v27.2 用户令「直径不能超过节点的宽度」） */
-        function fanGeom() {
-            // ⚠ 先读一次数据盒（menuBox）：domSelectBox 走 DOM 不带响应式依赖；不读它的话渲染会丢掉「节点位置/视口变了 ⇒ 重渲染」的触发链；拖拽时装饰滞留在旧位置（数据盒是那条链的注册点）
-            const dataBox = menuBox.value;
-            // 选区盒走 **domSelectBox（DOM 真身）**；v19 教训保留：圆心绝不用「带溢出；标签的实量盒」—— node wrapper 的 border box 不含溢出子件，正好两全
-            const b = domSelectBox();
-            void dataBox;
+        function geomFromBox(b: any) {
             // 有限性闸：盒缺格 / 非有限数一律不画。NaN 一旦进几何，sectorPath 与嵌套 svg 的；width/height/x/y 会落成非法值 —— 浏览器把非法宽高当 auto，槽位图标铺满全幅
             if (!b || ![b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite)) return null;
-            // ① 比例尺 s：选区**宽度** ÷ 参考档 217.5。⚠ 只用宽、不取宽高取大 ——；装饰的大小由节点宽说了算（竖长节点按宽算，环 0.92×宽依旧恒小于节点宽）；下限 0.3：v26.3 实测 0.55 的下限会在低 zoom（76%）把环撑到节点的 1.32 倍；—— 「小于整个节点」破功；1:1 令优先，宁可低缩放下按钮小。上限 4 挡多选；大盒把装饰撑出屏
+            // ① 比例尺 s：节点**宽度** ÷ 参考档 217.5。下限 0.3；上限 4
             let s = Math.min(Math.max((b.maxX - b.minX) / REF_SELECT_W_PX, 0.3), 4);
-            // 环外缘直径 = 2 × (DISC_R + CL + RW) × s 恒 ≤ 0.98 × 选区宽；⚠ 分母必须是**环的真实外缘半径**（盘半径 + 让位 + 环厚），不是；FLYOUT_OUTER_PX(90) —— 那是扇带半径，比环外缘(99.5)小 9.5px；首版用错了；分母，20% 缩放下实测 ratioRing = 1.083（环比节点宽 8%）当场坐实；这条顶只咬「s 下限(0.3) 把 s 抬过宽度线」的情形 —— 低缩放小节点上；装饰绝不大于节点本身。按钮带在环外（更外圈），不受这条管（用户手绘：按钮本来就在节点框外的一圈）
+            // ② 环外缘直径 = 2 × (DISC_R + CL + RW) × s 恒 ≤ 0.98 × 节点宽
             s = Math.min(s, ((b.maxX - b.minX) * 0.98) / (2 * (DISC_R_PX + RING_CLEARANCE_PX + RING_WIDTH_PX)));
-            // 量得按钮带外缘直径 = 359 × s，s 上限 4 ⇒ 最大 1436px，比屏还高）；上面那条 ② 只管"环 ≤ 选区宽"，源码注释自己写着「按钮带在环外，不受这条管」；—— 那是照你手绘定的（按钮本来就在节点框外一圈），所以这一顶**不动那一条**；只补一条正交的：整把扇形（含按钮带）不许大过视口短边，否则它盖住的就是；画布本身，用户看不到自己在选什么
+            // 整把扇形（含按钮带）不许大过视口短边
             const VIEWPORT_FIT = 0.9;
             const bandDiaAt = (k: number) => 2 * ((DISC_R_PX + RING_CLEARANCE_PX + RING_WIDTH_PX + BTN_GAP_PX + FLYOUT_BAND_PX) * k);
             const fit = Math.min(window.innerWidth || 0, window.innerHeight || 0) * VIEWPORT_FIT;
             if (fit > 0) s = Math.min(s, fit / bandDiaAt(1));
-            // ③ 同心圆心 = 选区盒中心。
+            // ③ 同心圆心 = 盒中心。
             const cx = (b.minX + b.maxX) / 2;
             const cy = (b.minY + b.maxY) / 2;
-            // ④ 按钮带：环外缘半径 = 盘半径 + 让位 + 环厚（与 renderDecorRoot 的环画法；同源同果，两个表达式都从同一组常量推出，别抄数字）；按钮从它外面起
+            // ④ 按钮带：环外缘半径 = 盘半径 + 让位 + 环厚
             const ringOutR = (DISC_R_PX + RING_CLEARANCE_PX + RING_WIDTH_PX) * s;
             const rIn = ringOutR + BTN_GAP_PX * s;
             const rOut = rIn + FLYOUT_BAND_PX * s;
@@ -384,10 +522,16 @@ export default defineComponent({
             return {
                 cx, cy, rIn, rOut, band, s,
                 rMid: (rIn + rOut) / 2,
-                // GraphFlyoutFlagIconScale = 0.3 —— 相对**按钮带厚**。并排对比（e1812fd0）：上下限同样乘 s（15/26 是参考档基准）—— 与按钮带同比例缩
                 iconSize: Math.max(15 * s, Math.min(26 * s, band * 0.62)),
                 alpha: FLYOUT_REGION_ALPHA,
             };
+        }
+        function fanGeom() {
+            // ⚠ 先读一次数据盒（menuBox）：domSelectBox 走 DOM 不带响应式依赖；不读它的话渲染会丢掉「节点位置/视口变了 ⇒ 重渲染」的触发链；拖拽时装饰滞留在旧位置（数据盒是那条链的注册点）
+            const dataBox = menuBox.value;
+            const b = domSelectBox();
+            void dataBox;
+            return geomFromBox(b);
         }
 
         /** 极坐标 → 本地系：deg = 自正北起顺时针的角度 */
@@ -468,24 +612,33 @@ export default defineComponent({
             return document.querySelector('.vue-flow');
         }
 
-        /* 中心装饰（v24 独立层 → v27.2 搬家 → **v28 同心化**）：粉盘 + 蓝环照旧画在；自己的 SVG 里（样式类 `.sel-ring__disc/__ring` 不变，CSS 只认类名），宿主在；`.vue-flow` 内的 `.sel-decor-root`（z 2 垫底）。与扇形层仍完全解耦 —— 改盘/环；半径、色值不碰扇形按钮；两层共享的只有**几何数值**（各自调 fanGeom，纯函数；同参同果）；v28（用户手绘定稿）：圆心 = 选区中心（同心圆，不再是挂底吊坠）；盘/环半径；= 基准值 × s 保持不变；**不挖孔** —— 整层垫在节点下面，混合关系消失；隐藏条件与主层同款（没选中 / 盒滚出可视区 / 找不到画布 → 不渲染） */
-        function renderDecorRoot() {
-            if (!menuBox.value || boxOffscreen()) return null;
+        /* 持久环（Houdini 显示/渲染旗环，2026-12-18 1:1 对齐）：
+           - 以前这里画的是「选中装饰盘/环」并挂在 menuBox（选区）上；Houdini 源码/文档里
+             **环属于旗标、不属于选中**：显示旗开 → 蓝环（GraphDisplayFlag #308DFF），
+             渲染旗开 → 紫盘（GraphRenderFlag #A779FF）（network/flags.html；SOP 点显示旗两旗同开）。
+           - 所以宿主改挂在带 display 位的节点上、常显（与悬停/选中无关）；位置仍量该节点 DOM 盒。
+           - 扇形按钮（node ring）另由悬停 100ms 触发，见 setup 里的 hover 监听。 */
+        function renderHalo() {
+            const n = flaggedNode.value;
+            if (!n) return null;
+            const halo = nodeHaloForNode(n && n.data);
+            if (!halo.ring && !halo.disc) return null;
             const target = decorTarget();
             if (!target) return null;
-            const g = fanGeom();
+            const b = boxForNode(n);
+            if (boxOffscreenOf(b)) return null;
+            const g = geomFromBox(b);
             if (!g) return null;
             const rDisc = DISC_R_PX * g.s;
             const decor = [
-                h('path', { class: 'sel-ring__disc', d: discCirclePath(g.cx, g.cy, rDisc) }),
-                // 环宽**必须**写 inline 且乘 s（2026-10-30 实测修复）：CSS 里那条；stroke-width: 43.5px 是屏幕定值，半径乘了比例尺它没乘 ⇒ 缩小画布时环厚；不动、糊成一团实心蓝盘盖住扇块（用户实拍打回的那张图）。v23 的；「inline 压死 CSS」教训反着用：真相源只有 RING_WIDTH_PX 这一个常量；CSS 里那条定值已同批删除，不再有两份口径；⚠ 键名必须写 kebab 的 'stroke-width'：SVG 属性区分大小写，驼峰；strokeWidth 经 setAttribute 落成非法属性被无视 ⇒ 实测 computed 1px；（SVG 默认值），环细成一条线（2026-10-30 浏览器实测坐实）
-                h('circle', {
+                ...(halo.disc ? [h('path', { class: 'sel-ring__disc', d: discCirclePath(g.cx, g.cy, rDisc) })] : []),
+                // 环宽必须 inline 且乘 s（CSS 里写不出 zoom）；键名 kebab 'stroke-width'（SVG 属性区分大小写）
+                ...(halo.ring ? [h('circle', {
                     class: 'sel-ring__ring', cx: g.cx, cy: g.cy,
                     r: rDisc + (RING_WIDTH_PX / 2 + RING_CLEARANCE_PX) * g.s,
                     'stroke-width': RING_WIDTH_PX * g.s,
-                }),
+                })] : []),
             ];
-            // 整层 pointer-events:none（CSS .sel-decor-root）—— 圆不接任何事件；点击穿透到画布；主层那条 stopPropagation 在这里没有存在必要
             return h(Teleport, { to: target }, [
                 h('div', { class: 'sel-decor-root', 'aria-hidden': 'true' }, [
                     h('svg', { class: 'sel-ring sel-decor' }, decor),
@@ -545,51 +698,50 @@ export default defineComponent({
         }
 
         return () => {
-            if (!menuBox.value) return null;
-            if (boxOffscreen()) {
-                // 盒完全滚出画布可视区 ⇒ 菜单整体隐藏（组/单/多一视同仁，不钳边不「一直存在」）
-                return h('div', { class: 'sel-menu-root' });
-            }
-            // 装饰圆（v27.2）：Teleport 进 .vue-flow 垫底；隐藏条件在 renderDecorRoot；内自判（此刻 menuBox 非空且未出界 ⇒ 只剩 target 缺失一种落空可能）
-            const decorVnode = renderDecorRoot();
-            let kids;
-            if (groupMode.value) {
-                // 组模式：只给组自己的三个动作（改名/颜色/拆框），节点级批量项一概不出现；—— 那些的作用域是「选中的节点」，而此刻谁都没被选中，选中的是这块框（§1.6）
-                const g = props.group as { id: string; name: string; color: string };
-                // 组模式三动作同占 v28 钟表盘（12/3/6 点空）：rename 45(右上)；color 225(左下，拾色器朝左弹不变) / ungroup 270(正左)——循环序保持
-                const acts = [
-                    { key: 'rename', deg: 45, title: `重命名分组「${g.name}」`, fn: () => emit('rename-group', g.id), icon: [
-                        h('path', { d: 'M12 20h9' }),
-                        h('path', { d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z' }),
-                    ] },
-                    { key: 'color', deg: 225, title: `分组颜色: ${g.color}`, fn: () => { showColorPicker.value = !showColorPicker.value; }, icon: [
-                        h('circle', { cx: '12', cy: '12', r: '10' }),
-                        h('circle', { cx: '12', cy: '12', r: '4', fill: 'currentColor', stroke: 'none' }),
-                    ] },
-                    { key: 'ungroup', deg: 270, title: `取消分组「${g.name}」（只拆框，框里的节点一个都不动）`, fn: () => emit('ungroup', g.id), danger: true, icon: [
-                        h('path', { d: 'M3 3h18v18H3z' }),
-                        h('path', { d: 'M9 3v18' }),
-                        h('path', { d: 'M3 15l18-6' }),
-                    ] },
-                ];
-                kids = renderFan(acts, { colors: GROUP_COLORS, onPick: (c) => emit('recolor-group', g.id, c) });
-            } else if (selectedNodes.value.length !== 1) {
-                // 只有"正好选中一颗"才摆圆盘。两种落空各有各的理由：· 0 颗：本来就没有对象（原有行为，一字未动）；右键的那种菜单，不然会很奇怪」）：多选选区的宽盒会按比例尺 s 把整把扇；形一起撑大（:555 记过实拍——满屏一个巨幅图标），而这一档扇形本来只剩；「忽略」与「节点颜色」两格（其余三格标了 single，见 fanActions）；这两格右键菜单里都有（use-context-menu.ts 的 `忽略 (N)` 与 G2 颜色子菜单）；撤掉圆盘不撤掉任何动作
-                return null;
-            } else {
-                // 唯一形态（v13 左侧扇形）：收起瓦片 / 展开板共用同一路 renderer；块位与动作全在 `FLAG_ACTS` 一张表里，这里不再自己写角度；（多选不再进这一路 —— 见上面那条 `length !== 1`。）
-                const acts1 = fanActions();
-                // 第二排「节点」= data.bgColor；各带恢复默认格。
-                kids = renderFan(acts1, { rows: [
+            // 持久环（显示/渲染旗）与悬停、选中都无关：每帧照画
+            const haloVnode = renderHalo();
+            // 扇形（node ring）：悬停 100ms / Ctrl 立即触发，只作用于 hoveredNode；组模式保留选区驱动
+            const fanNode = fanOpen.value && hoveredNode.value ? hoveredNode.value : null;
+            let fanVnode = null;
+            if (groupMode.value && menuBox.value) {
+                if (!boxOffscreen()) {
+                    // 组模式：只给组自己的三个动作（改名/颜色/拆框），节点级批量项一概不出现
+                    const g = props.group as { id: string; name: string; color: string };
+                    // 组模式（2026-12-18）：Houdini 无分组环，按节点环同一套设计语言对齐 ——
+                    // 同一 45° 角栅格（45/135/225/315 + 270 信息位），三个动作占 45/225/315 三角：
+                    // 改名 45(右上)、颜色 225(左下，拾色器仍朝左弹)、拆框 315(左上，危险动作远离拾色器)。
+                    // 旧位 270(左) 会跟节点环的信息位打架，且三点不匀称。
+                    const acts = [
+                        { key: 'rename', deg: 45, title: `重命名分组「${g.name}」`, fn: () => emit('rename-group', g.id), icon: [
+                            h('path', { d: 'M12 20h9' }),
+                            h('path', { d: 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z' }),
+                        ] },
+                        { key: 'color', deg: 225, title: `分组颜色: ${g.color}`, fn: () => { showColorPicker.value = !showColorPicker.value; }, icon: [
+                            h('circle', { cx: '12', cy: '12', r: '10' }),
+                            h('circle', { cx: '12', cy: '12', r: '4', fill: 'currentColor', stroke: 'none' }),
+                        ] },
+                        { key: 'ungroup', deg: 315, title: `取消分组「${g.name}」（只拆框，框里的节点一个都不动）`, fn: () => emit('ungroup', g.id), danger: true, icon: [
+                            h('path', { d: 'M3 3h18v18H3z' }),
+                            h('path', { d: 'M9 3v18' }),
+                            h('path', { d: 'M3 15l18-6' }),
+                        ] },
+                    ];
+                    fanVnode = h('div', { class: 'sel-menu-root' },
+                        renderFan(acts, { colors: GROUP_COLORS, onPick: (c) => emit('recolor-group', g.id, c) }));
+                }
+            } else if (fanNode && !boxOffscreenOf(boxForNode(fanNode))) {
+                const acts1 = fanActions(fanNode);
+                fanVnode = h('div', { class: 'sel-menu-root' }, renderFan(acts1, { rows: [
                     { label: '图标', colors: DEFAULT_COLORS, onPick: (c) => onSetColor(c), active: (c) => curIconColor.value === c, clear: true },
                     { label: '节点', colors: DEFAULT_COLORS, onPick: (c) => onSetNodeBg(c), active: (c) => curBgColor.value === c, clear: true },
-                ] });
+                ] }));
             }
             // 落定校验：建立 renderTick 依赖 + 下一帧重算几何（见 scheduleSettleCheck 注）
             void renderTick.value;
-            scheduleSettleCheck();
-            // 根容器改 **数组**（v27.2）：[垫底装饰层（Teleport 进 .vue-flow，z 2）；交互主层（z 10001）]。同一次渲染、同款隐藏条件，只是住的层不一样 ——；盘/环永远垫在一切节点与端口下面，扇形块照旧在最上接点击
-            return [decorVnode, h('div', { class: 'sel-menu-root' }, kids)];
+            if (fanVnode) scheduleSettleCheck();
+            if (!haloVnode && !fanVnode) return null;
+            // 持久环 Teleport 进 .vue-flow 垫底层；扇形在交互主层（z 10001）
+            return [haloVnode, fanVnode];
         };
     },
 });

@@ -5,7 +5,12 @@
 > 现场只有两件事可做：① 把包做成本文件描述的形状；② 把它放进 `<安装目录>\node-packages\<id>\`。除此之外不需要改壳的任何东西。
 > 契约版本：`contract-11`（`specVersion` 仍为 `2`，本文件是 v2 之上追加的硬约束）
 >
+> **contract-11 修订（2026-12-19，§11 端口设计按 Houdini 实测统一）**：hython 跑 Houdini 21.0.440 全量 1663 个 SOP —— ≤4 输入口的占 97.4%，>4 的 43 个里 19 个是 9999 多接口（merge/switch）；398 个算子参数 >10 个（最多 90）。据此写死 **P4 控件不得当端口**（widget 只进 widgets；要驱动参数走 `widget:<名>` slot 连线）、**P5 同族多输入并成一个可多接口**（同口多源 → 引擎成数组）。复刻族同样适用，不再逐包开特例、不再改 8 口红线。§11 内为完整数据。
+> **contract-11 修订（2026-12-19，不升版本号）：新增 `ctx.Vue` 开口（Vue 运行时命名空间）**：壳在 `register(ctx)` 的 ctx 上暴露渲染层同一份 Vue 命名空间（`ctx.Vue`）；以 Vue 编译 SFC 的包（如 dsh-workflow）用它桥接壳同一份 vendor Vue（响应式/渲染器/currentInstance 互通），**代替自行打包 Vue**（仍禁止包内打包 Vue）。dsh-workflow 的 register 靠它才能跑通。
+>
 > **contract-11 修订（2026-12-18，不升版本号，避免存量包 R7 判红）官方面板从五型扩到九型，清除包内自绘债**：新增 `workbench.taskList` / `workbench.context` / `workbench.review` / `workbench.engine` 四型，与既有 `ctx.panels.sourceControl` / `ctx.panels.editor` / `ctx.panels.agentChat` / `ctx.panels.explorer` / `ctx.panels.terminal` 同为 `ctx.panels.*` 同名开口；把 trae-workflow 此前自绘的任务侧栏/上下文/执行与改动/引擎四块收编进壳（**外观全归壳**：DOM/CSS/图标/主题全归壳，包只传业务数据+回调）。同步要求：包不再自带图标字体（`codicon.ttf`）、不再内嵌图标表（`ORIG_ICON_SVG`/`CODICON_POINTS`）、不再用 `innerHTML` 拼 SVG、不再写面板自绘 CSS；§8.7 对这些的书面豁免至此收回。保留例外：contract-6 正规注册的临时 widget（如 `trae-workflow.inspect-row`）仍可自带最小样式，待壳收编该控件后清除。
+>
+> **contract-12 修订（2026-12-19，不升版本号，避免存量包 R7 判红）补三个壳开口、清包内自绘债**：新增 `ctx.controls.menu(...)` 下拉浮层容器（包只给内容与定位，容器皮肤/关闭/role 归壳，禁再自造 `class:'xxx-menu'`，CP-01）、`ctx.readFileText(path)` 读本地文件文本（配 `ctx.pickFiles`，主进程绝对路径/普通文件/≤20MB 三闸，禁 `createElement('input')`+`file.text()`）、`ctx.dialog.promptMultiline(...)` 多行输入弹框（Ctrl/Cmd+Enter 提交，禁 `createElement('textarea')` 手搓弹层）。三者都是纯加法接口，旧包不调用不受影响；R13 的执行口径不变（禁自绘裸控件），这三个口是"要走的正路"而非豁免。
 >
 > **从 contract-3 起，每个包必须自带本文件的一份副本**（见 R7）—— 包离开壳也能自解释，接手的人不必去猜规则在哪。
 > **contract-4 新增 R12**：数值步进器的参数名必须内嵌进胶囊（见 R12）。
@@ -66,7 +71,9 @@
 | 节点定义 | `ctx.registerNode(def)` | —— |
 | 临时参数控件 | `ctx.registerWidget(word, component, meta)` | —— |
 | 渲染原语 | `ctx.h` / `ctx.defineComponent` | —— |
+| Vue 运行时 | `ctx.Vue`（壳渲染层同一份 Vue 命名空间；以 Vue 编译 SFC 的包桥接用，仍禁包内打包 Vue）（2026-12-19 加） | —— |
 | 参数控件 | `ctx.controls.select/toggle/number/text/textarea/search({value, options?, min?, max?, step?, rows?, placeholder?, disabled, onChange/onInput, class?, style?, title?})`（2026-12-08 追加：壳官方控件的统一开口，本体与画布/属性栏同一注册表 —— 板内参数禁再自绘裸原生 `<select>`/`<input>`；2026-12-10 contract-5 追加 `toggle` 开口并升格为硬规则 R13：板内参数控件禁自绘、禁复刻壳类名、禁自造开关样式；`class/style/title` 经 attrs 落控件根） | —— |
+| 下拉浮层容器（contract-12 加） | `ctx.controls.menu({children, open?, role?, ariaLabel?, class?, style?, onClose?, onKeydown?, onMousedown?, onClick?, onContextmenu?, title?})`：包只给内容 vnode 与定位/关闭语义，容器皮肤类（`alpha-select-pop an-menu-pop`）、点击外部/Esc 关闭、role/aria 全归壳 —— 板内下拉/右键菜单禁再自造 `class:'xxx-menu'`（CP-01）；`open:false` 时不渲染。 | —— |
 | 日志 | `ctx.log.info/warn/error`（注册期）；统一日志写入口 `ctx.logCenter.append(entry)`（2026-12-04 追加：条目进全壳日志窗与文件，工作流字段由壳权威补戳，勿直摸 `window.electron`） | `context.log.*` |
 | 网络（需登记 `network.fetch`） | —— | `context.fetchJson(url)` |
 | 板→本包 server | `ctx.invoke(route, body)`（2026-12-06 追加：进程内转交 server.mjs 的 `invoke(route, body, context)`，不经 TCP，禁再自监听 127.0.0.1 端口） | —— |
@@ -74,7 +81,8 @@
 | 跨板总线 | `ctx.shared.get/set/on(key)`（2026-12-06 追加：按工作流页分作用域，换页即销毁；on 返回退订函数；禁 `window.__*__` 全局） | —— |
 | 系统目录选择 | `ctx.pickDirectory({title})`（2026-12-06 追加：取消返回 null；无桌面壳恒 null；禁 `window.electron`） | —— |
 | 文件选择 | `ctx.pickFiles({title?, filters?, multi?})` → `Array<{path,name,size?}> \| null`，一次返回全量文件清单（path 为绝对路径）；取消/无桌面壳恒 null；每次调用经 `ctx.logCenter` 留审计；禁 `window.electron`（filters 形如 `[{name, extensions:[]}]`，multi 决定能否多选） | —— |
-| 弹层 | `ctx.dialog.confirm/prompt({title, message, ...})`（2026-12-06 追加：壳统一皮肤；confirm 回 boolean、prompt 回文字/取消 null；禁 `window.prompt/confirm`） | —— |
+| 读文件文本（contract-12 加） | `ctx.readFileText(abs)` → `string \| null`：入参是 `ctx.pickFiles` 回的绝对路径，主进程做绝对路径/普通文件/≤20MB 三道闸；失败或无桌面壳回 null。包禁再 `document.createElement('input')`+`file.text()` 读本地文件（R13）。 | —— |
+| 弹层 | `ctx.dialog.confirm/prompt({title, message, ...})`（2026-12-06 追加：壳统一皮肤；confirm 回 boolean、prompt 回文字/取消 null；禁 `window.prompt/confirm`）；contract-12 追加 `ctx.dialog.promptMultiline({title, message?, placeholder?, default?, rows?, confirmText?})` → `string \| null`（多行输入，Ctrl/Cmd+Enter 提交、Esc 取消；包禁再 `createElement('textarea')` 手搓弹层，R13） | —— |
 | 用户设置只读 | —— | `context.settings.read(name)`（2026-12-06 追加：读 `<隐私根>/settings/<name>.json`，须登记 `settings.read`；禁 homedir() 拼路径） |
 
 - `context.store` 的物理落点是 `<隐私根>/package-data/<id>/`，**一个包一格，互不可见**
@@ -401,11 +409,16 @@ PACKAGE=OK id=my-node version=1.0.0 types=2 型 workflows=1 张
 能力包 `canvas.icon: '<key>'` 里**只能填目录里已有的 key**：
 
 ```text
-blueprint box calendar chart chat check code cpu data database edit filter gauge
-globe graph image imageSave layout list log param puzzle python refresh send
-sparkles swap table text user wallet warn
+blueprint box calendar chart chat check code cpu data database edit filter gauge globe graph
+image imageSave layout list lock log param puzzle python refresh search send sparkles swap table
+text user vault wallet warn wrench zap pyramid
 ```
 
+- **禁止包内二次降级**（2026-12-19）：包声明的语义 key 必须**原样**交给壳目录解析，
+  不得在包内维护「旧 key → 通用 key」的降级映射表（如 `lock→param` / `zap→python` /
+  `search→data`）。这类表会让大量节点长成同一个图标（用户读作「图标乱画」），
+  且违反「外观归壳」——**是壳目录该补齐字形，不是包该降级语义**。目录缺 key 就补壳目录，
+  别在包里凑。兜底统一由壳的 `catalogGlyph` 负责，包不自行决定。
 - **兜底统一**（2026-11-29 用户令「图标必须统一」）：key 认不出时，**所有屏面
   （瓦片/节点库/全部节点/页签/暂存区/页壳页眉）画同一枚兜底 `data` + 启动日志
   点名** —— 不再出现「库面一枚、画布另一枚/不画」的两副面孔。
@@ -710,17 +723,21 @@ ctx.registerNode({
 
 ---
 
-## 11. 端口设计原则（Houdini 口径）
+## 11. 端口设计原则（Houdini 口径 · 2026-12-19 按 hython 全量实测钉死）
 
-Houdini 的节点接口很少：普通节点的输入口通常是 0–3 个（`.hda` 里 `#pragma opmininputs` / `opmaxinputs` 实测值集中在 0–3），配置走参数（parameter），复杂流水线走 HDA/子图。节点作者不是“把能想的口都接到外面”，而是“把必要的口留出来，把配置收进参数，把复杂收进子图”。
+Houdini 的节点接口很少，参数很多——这不是「建议」，是它整套算子的实际形状。hython 对 Houdini 21.0.440 全部 **1663 个 SOP 算子**实测（`multi-input` 实测见 `.scratch/verify-aziya/144000-houdini-port-parm/`）：
+- **端口**：最大输入 1 个的 **778 个**、2 个的 415 个、3 个的 193 个、4 个的 99 个、0 个的 135 个 → **≤4 的占 97.4%**；超过 4 的只有 43 个（2.6%），其中 19 个是「一个口可接任意多条线」的 fan-in 口（`maxNumInputs=9999`：merge / switch / blend 等）。
+- **参数**：**398 个**算子参数超过 10 个，最多 **90 个**（feathernoise）。例：scatter 1 个输入口 + 22 个参数；subdivide 2 口 + 22 参数；attribwrangle 0–4 口 + 2 参数。
+
+**所以规矩只有一条**：**端口只承载数据流（少而固定）；一切可调项都是参数（widget），有多少放多少；一组同质数据只占一个可多接的参数口，绝不摊成一排端口。** 节点作者不是“把能想的口都接到外面”，而是“把必要的口留出来，把配置收进参数，把复杂收进子图”。
 
 ### 11.1 判断一张口该不该存在
 
 | 情况 | 应该是什么 | 不应该是什么 |
 |---|---|---|
-| 控制节点行为的开关/路径/选项/数值 | widget（参数） | 端口 |
+| 控制节点行为的开关/路径/选项/数值（含 ComfyUI 复刻里那堆 widget 输入） | **widget（参数）** | 端口 |
 | 真实数据流（上游结果 → 本节点 → 下游） | 端口 | widget |
-| 一组同质数据（比如 10 张图） | 同族端口 / 复合节点 / 端口组 | 10 个不同名字端口 |
+| 一组同质数据（比如 10 张图 / 8 个图片口） | **并成 1 个可多接的口**（多源进同一口，执行引擎 `collectInputs` 自动合成数组，等价 Houdini merge 的 9999 口）或复合节点 | 10 个不同名字端口 |
 | 一条流水线（A→B→C） | 复合节点（`subgraph`） | 一颗超级大节点带十几口 |
 
 ### 11.2 数量红线
@@ -730,10 +747,12 @@ Houdini 的节点接口很少：普通节点的输入口通常是 0–3 个（`.
 | P1 | 单节点 `inputs` + `outputs` 总数不得超过 8 | 超过 8 基本是“配置冒充端口”或“流水线冒充节点”；`check:package` 判红 |
 | P2 | 超过 4 个同族端口时，考虑复合节点或端口组 | 同族在画布上已经折叠成一格，但数据模型里十几口仍会拖慢连线与调试 |
 | P3 | 复合节点的接口只算 `subgraph.inputs` / `subgraph.outputs` | 内部节点各自的端口不向外暴露 |
+| P4 | **控件不得当端口**：widget 只进 `widgets`（参数），不许再把同名项塞进 `inputs` | 复刻族（ComfyUI 等）同样适用。要让「参数被上游驱动」走壳的 widget slot 连线（`widget:<名>`），不占端口 |
+| P5 | **同族多输入并成一个口**：多个同质输入（图片2…图片8）合成一个口，靠「同口多源 → 数组」收多条 | 不许保留 `图片2..图片8` 这类并排同族口 |
 
-`check:package` 对超过 P1 的节点**判红**（不装载）。如果你确实需要一个节点带很多口，先在节点上写注释说明为什么，并在交付说明里点名；必要时改壳的 8 口红线，而不是绕过检查。
+`check:package` 对超过 P1 的节点**判红**（不装载）。确实需要多口时，走 P4/P5 的统一做法（或复合节点），**不再逐包开特例、不再动壳的 8 口红线**——规矩一视同仁。
 
-**为什么**：Houdini 用 `opmininputs` / `opmaxinputs` 把接口数量控制在小范围内；我们这里用契约 + 自检把“做包的判断”前置到交付之前，避免节点上屏后才发现接口太多、连线混乱、参数和端口混在一起。
+**为什么**：Houdini 用 `opmininputs` / `opmaxinputs` 把接口数量控制在小范围内，把成百的可调项收进参数面板；我们照同一套底层逻辑，用契约 + 自检把“做包的判断”前置到交付之前，避免节点上屏后才发现接口太多、连线混乱、参数和端口混在一起。
 
 ---
 
@@ -824,9 +843,22 @@ widgets: {
     rows: 3,                 // multiline 用
     placeholder: '...',      // 占位
     label: '...',            // 显示标签（可选）
+    hint: '...',             // Houdini hint：参数提示（无 help 时落到悬浮说明）
+    disablewhen: [{ key: 'mode', equals: 'B' }], // Houdini disablewhen：条件禁用（仍显示）
+    bind: 'node.tx',         // Houdini bind/bindhandle：绑定目标，透传执行层
   }
 }
 ```
+
+**Houdini 参数元数据（三个原生词，与既有词并存）**：
+
+| Houdini 词 | 本仓行为 | 与既有词的关系 |
+|---|---|---|
+| `hint` | 悬浮提示文字 | 无 `help` 时落到 `help`；**`help` 优先，不覆盖** |
+| `disablewhen` | 条件禁用（`props.disabled=true`），参数**仍显示** | 与 `showWhen`（条件**隐藏**）语义不同：一个禁一个藏；与 wiredKeys 叠加，任一命中即禁用 |
+| `bind` | 绑定目标，落到行的 `bind` 字段透传执行层 | 不进控件 props（与 label/help/showWhen 同一纪律） |
+
+三者规则形状均为 `{key, equals}` 或数组（AND），等值用严格相等（`Object.is`，`'0'` 不命中 `0`），与 `showWhen` 同口径。
 
 ### 13.3 官方 widget 类型（**闭表**，壳提供，包只选用）
 

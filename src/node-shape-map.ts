@@ -90,7 +90,6 @@ export const EXACT_SHAPE_BY_TYPE: Readonly<Record<string, string>> = {
 
   // ── 覆盖面补全（2026-12-17）：LEGACY_TYPE_NAMES 迁移目标里真实存在、但原先只靠族前缀兜底的 18 型。
   //    形状语义照 Houdini（loader→tabbed_left / output→clipped_left / switch→diamond / 普通→tilted）。
-  //    ⚠ 这些只是「形状已规划」；**不**自动启用端口锚点（见 NODE_ANCHOR_TYPES），零视觉变化。
   'comfyui-nodes/basic-scheduler': SHAPE_TILTED,
   'comfyui-nodes/comfy-math-expression': SHAPE_TILTED,
   'comfyui-nodes/empty-latent-image': SHAPE_TILTED,
@@ -125,25 +124,6 @@ export const EXACT_SHAPE_BY_TYPE: Readonly<Record<string, string>> = {
 }
 
 /**
- * 自动启用形状锚点的**白名单**（端口按 Houdini 弧线锚点摆 + 连线吃角度）。
- *
- * 与 EXACT_SHAPE_BY_TYPE 刻意分离：形状表是「这颗节点长什么样」（覆盖面要全），
- * 锚点表是「端口要不要按形状重排 + 连线改角度」（视觉变化，只给真跑过的）。
- * 只有 wq 三型做过弧线试跑（node-arc-anchors.test.ts 逐口角度锁），其余精确登记节点
- * 仍走原等距端口 —— 扩面 30 型不改画布视觉。要新增进白名单必须先补逐口锚点验收。
- */
-export const NODE_ANCHOR_TYPES: ReadonlySet<string> = new Set([
-  'wq/memory',
-  'wq/gate',
-  'wq/scope',
-])
-
-/** 该类型是否自动启用形状锚点（改端口位置/连线角度）。data.portAnchors===true 是显式 opt-in，走另一路。 */
-export function isAnchorEnabledType(type: unknown): boolean {
-  return typeof type === 'string' && NODE_ANCHOR_TYPES.has(type)
-}
-
-/**
  * 族前缀 → 默认形状（`prefix/*` 通配那一层）。
  * 键是类型 id 的第一段（`comfyui-nodes/load-image` → `comfyui-nodes`）。
  */
@@ -168,7 +148,7 @@ export const FALLBACK_SHAPE = SHAPE_TILTED
  * @param type 节点类型 id（如 `comfyui-nodes/load-image`）
  * @returns 形状名
  */
-/** 该类型是否精确登记了形状；端口锚点另有白名单 NODE_ANCHOR_TYPES，形状扩面不自动改端口视觉。 */
+/** 该类型是否精确登记了形状（形状表覆盖面判据；端口锚点 2026-12-18 起全形状启用，无白名单）。 */
 export function isExplicitShapeType(type: unknown): boolean {
   return typeof type === 'string' && Object.prototype.hasOwnProperty.call(EXACT_SHAPE_BY_TYPE, type)
 }

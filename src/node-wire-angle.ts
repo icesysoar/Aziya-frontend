@@ -6,15 +6,14 @@
  * 接到连线的出线法线上：边组件（node-houdini-edge.ts）从两端 node 上下文反查
  * 角度，转成屏幕法线单位向量，喂给 beltPath —— 取代只用上下左右四方向的旧行为。
  *
- * opt-in 纪律（与端口锚点渲染一致）：
- *   · 精确登记节点（isExplicitShapeType）或 data.portAnchors===true 才启用；
- *   · 其余节点一律 null ⇒ 边组件回退 normalOf(position)，零视觉变化；
+ * 启用面（2026-12-18 用户拍板全形状启用，旧 opt-in 白名单退役）：
+ *   · 有形状（type 查表或 data.shape 覆写）且该槽位有锚点 → 回角度；
+ *   · 无形状/无锚点/端口数超锚点数 → null ⇒ 边组件回退 normalOf(position)，不硬造；
  *   · 形状名 data.shape 覆写优先，与渲染层 shapeForNodeType 同一口径。
  *
  * 纯函数、不碰 DOM、不依赖 vue-flow —— 便于单测锁住这条末梢。
  */
 import { shapeForNodeType } from './node-shape-registry.ts'
-import { isExplicitShapeType } from './node-shape-map.ts'
 import { anchorForPort } from './node-port-anchors.ts'
 
 export interface Vec2 { x: number, y: number }
@@ -43,11 +42,14 @@ export function angleToNormal(angle: number | null | undefined): Vec2 | null {
 
 /**
  * 从边一端的 node 上下文反查该端口的 Houdini 角度（deg）。
- * @param node   vue-flow node（读 type 与 data.shape / data.portAnchors）
+ * @param node   vue-flow node（读 type 与 data.shape）
  * @param dir    'input'（目标端/入口）| 'output'（源端/出口）
  * @param slot   端口在这一侧的槽位序号（0-based）
  * @param total  这一侧的端口总数
- * @returns 角度（deg）；未启用 opt-in / 槽位无锚点 / 端口数超锚点数 → null
+ * @returns 角度（deg）；无形状 / 槽位无锚点 / 端口数超锚点数 → null
+ *
+ * 2026-12-18 用户拍板全形状启用：旧 opt-in（精确登记/白名单/data.portAnchors）退役 ——
+ * 有形状有锚点即通电，弧线全图生效；无锚点形状/超锚点口仍 null 回退四方向，不硬造。
  */
 export function wireAngleOf(
   node: WireNodeRef | null | undefined,
@@ -55,12 +57,8 @@ export function wireAngleOf(
   slot: number,
   total: number,
 ): number | null {
-  const type = node?.type
   const data = (node?.data && typeof node.data === 'object' ? node.data : {}) as Record<string, unknown>
-  // opt-in：精确登记类型 或 显式 data.portAnchors=true（与 node-registry 同一判据）
-  const enabled = (typeof type === 'string' && isExplicitShapeType(type)) || data.portAnchors === true
-  if (!enabled) return null
-  const shape = shapeForNodeType(type, data.shape)
+  const shape = shapeForNodeType(node?.type, data.shape)
   const anchor = anchorForPort(shape, dir, slot, total)
   return anchor ? anchor.angle : null
 }

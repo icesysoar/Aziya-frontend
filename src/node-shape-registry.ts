@@ -14,21 +14,26 @@
  *   渲染层无需改动：node-tile-view.ts 一直调 plateGeometry()，
  *   换形状后它自动跟上（旗标 poly 与斜切线都从同一颗形状取，不会错位）。
  *
- * 切线数据的补齐：Houdini 只给 15/36 个形状写了 `edge` 字段（旗标之间的分隔线），
- *   其余 21 个留空 —— 那些形状接进渲染层会**少画分隔线**，牌面不像切板。
- *   生成脚本已按旗标多边形的邻接关系推导补齐（72 条，实测 72/72 落在真实旗标边界上）。
+ * 切线数据：Houdini 只给 15/36 个形状写了 `edge` 字段，其余 21 个留空 ——
+ *   原版**渲染时**按「旗标多边形不落在外轮廓上的边界边」现算（本机 Python 原型
+ *   在 15 个显式形状上 15/15 覆盖 ⇒ 内边界规则 = Houdini 原算法）。运行时按
+ *   node-plate-cuts.ts 同一规则推导，不再依赖生成器旧的邻接启发式
+ *   （它在弧形形状上选错边：cigar/burst/cloud 退化短线、null/shop/vop/circle 缺线 ——
+ *   2026-12-18 用户实拍「分割线很多都是缺的」的根因）。
  * ============================================================================
  */
 import { NODE_SHAPES, NODE_SHAPE_NAMES, type NodeShapeDef } from './node-shapes.generated.ts'
 import { shapeForType } from './node-shape-map.ts'
+import { interiorCuts } from './node-plate-cuts.ts'
 export { NODE_SHAPES, NODE_SHAPE_NAMES }
 export type { NodeShapeDef }
 
-/** 渲染层要的一格牌几何：四块旗标多边形 + 四条斜切分隔线（都是归一 0..1、y=0 在顶）。 */
+/** 渲染层要的一格牌几何：旗标多边形 + 内边界推导的分割线（归一 0..1、y=0 在顶）。 */
 export interface PlateGeometry {
   name: string
   polygons: ReadonlyArray<ReadonlyArray<readonly [number, number]>>
-  edges: ReadonlyArray<readonly [readonly [number, number], readonly [number, number]]>
+  /** 分割线（端点去重后的无序集合）：Houdini 原版 = 旗标不落在外轮廓上的边界边 */
+  cuts: ReadonlyArray<readonly [readonly [number, number], readonly [number, number]]>
 }
 
 /**
@@ -62,7 +67,8 @@ export function plateGeometry(name: unknown): PlateGeometry {
   return {
     name: def.name,
     polygons: def.flags.map((f) => f.poly),
-    edges: def.flags.map((f) => f.edge).filter((e): e is [readonly [number, number], readonly [number, number]] => !!e),
+    // 分割线按 Houdini 原版算法现算（见 node-plate-cuts.ts 头注）：不存数据、不靠启发式
+    cuts: interiorCuts(def.flags.map((f) => f.poly), def.outline),
   }
 }
 
@@ -70,4 +76,26 @@ export function plateGeometry(name: unknown): PlateGeometry {
 export function shapeOutline(name: unknown): ReadonlyArray<readonly [number, number]> {
   const key = typeof name === 'string' && NODE_SHAPES[name] ? name : 'rect'
   return NODE_SHAPES[key].outline
+}
+
+/**
+ * 用户手动选形状（属性栏「设置」页形状面板，Houdini 图3）的写口：把 shape 覆写落到
+ * data.shape。与 onSetNodeColor 同口径——换数组引用触发 vue-flow 重渲染、不就地改
+ * 入参、不碰其它节点与原有字段；shape=null 清掉覆写回到类型默认形状。
+ * 非法形状名不写入（脏值不进节点，兜底交给 shapeForNodeType）。
+ */
+export function setNodeShapeData<T extends { id: string; data?: Record<string, unknown> }>(
+  nodes: readonly T[],
+  id: string,
+  shape: string | null,
+): T[] {
+  const valid = shape === null || (typeof shape === 'string' && !!NODE_SHAPES[shape])
+  if (!valid) return nodes as T[]
+  return nodes.map((n) => {
+    if (n.id !== id) return n
+    const data = { ...(n.data || {}) }
+    if (shape) data.shape = shape
+    else delete data.shape
+    return { ...n, data }
+  })
 }

@@ -30,6 +30,8 @@ import { protocolOptionsFor, normalizeProtocol, isApiWhitelisted } from '../node
 import { useToastStore } from './ui-toast.ts';
 import { logger } from './core-logger.ts';
 import { buildConnectionConfig } from './core-connection-config.ts';
+// 设置保存总线事件名单点：派发侧与画布订阅侧共读同一枚常量（改设置当场生效）
+import { SETTINGS_SAVED_EVENT } from './core-settings-live.ts';
 // 主题单一真相源 = hana-theme (stores/theme.ts); 本文件只做迁移/覆盖层
 // 主题面板皮肤切换直接走 useThemeStore (setTheme = persist + DOM 回放)
 import { applyThemeToDom, resolveTheme, readStoredTheme, persistTheme, useThemeStore, refreshShellTheme, isDarkThemeId } from './ui-theme.ts';
@@ -93,7 +95,7 @@ export function saveSettings(settings) {
         rememberHydratedUserSetting(STORAGE_KEY, raw);
         localStorage.setItem(STORAGE_KEY, raw);
         // 设置总线广播 —— lib/group-chat-feature.ts 等响应式消费方同步（同标签页 storage 事件不触发，需手动派发）
-        if (typeof window !== 'undefined') window.dispatchEvent(new Event('alpha-settings-saved'));
+        if (typeof window !== 'undefined') window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));
         pushUserSettingsKey('alpha_settings_v1');
     } catch (e) { logger.warn('SettingsModal', '保存设置失败:', e); }
 }
@@ -623,6 +625,16 @@ export default defineComponent({
                 // 下线: 通知/紧凑模式/同步后端主题/连线曲线类型 (src 内零读取方)
                 renderToggle('显示画布网格', 'showGrid', '在画布背景显示对齐网格'),
                 renderToggle('节点对齐网格', 'snapToGrid', '拖拽节点时自动吸附到网格'),
+                renderSelect('节点环显示 (Show Ring)', 'ringShow', [
+                    { value: 'always', label: '总是显示' },
+                    { value: 'atOrBelow', label: '缩小时显示 (At or Below Zoom Level)' },
+                    { value: 'never', label: '不显示' },
+                ], 'Houdini：节点缩小时旗标难点，才在悬停时弹环'),
+                renderSelect('节点环显示阈值', 'ringShowBelow', [
+                    { value: 0.5, label: '50% 及以下' },
+                    { value: 0.75, label: '75% 及以下' },
+                    { value: 1, label: '100% 及以下' },
+                ], '仅「缩小时显示」档生效：环出现的最高缩放比例'),
                 renderShellBrowserRow(),
                 renderAgentAccessRow(),
                 renderSelect('界面语言', 'language', [

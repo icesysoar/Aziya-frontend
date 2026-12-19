@@ -106,6 +106,8 @@ contextBridge.exposeInMainWorld('electron', {
   pickFile: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }> }) => ipcRenderer.invoke('dialog:pick-file', p || {}),
   // 原生多文件选择（节点包 ctx.pickFiles 用）→ [{path,name,size?}] | null；multi 决定是否允许多选（包侧走 ctx，不直摸 window.electron）
   pickFiles: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multi?: boolean }) => ipcRenderer.invoke('dialog:pick-files', p || {}),
+  // 读本地文件文本（节点包 ctx.readFileText 用，contract-12）：入参是 pickFiles 回的绝对路径；主进程三道闸，失败回 null
+  readFileText: (abs: string) => ipcRenderer.invoke('file:read-text', abs),
   // 设置那一屏的独立窗口。开 = show（主进程已预热/没有则现装配），关 = hide 不销毁
   openSettingsWindow: () => ipcRenderer.invoke('settings:open-window'),
   closeSettingsWindow: () => ipcRenderer.invoke('settings:close-window'),

@@ -17,6 +17,7 @@ import { wireEdgeValues } from './core-wire-values.ts';
 import { useUiStore } from './ui-store.ts';
 import { resolveWireStyle, wireStyleVar } from './wire-style-table.ts';
 import { wireNormalForHandle } from './node-wire-angle.ts';
+import { dotsForEdge } from './node-wire-dots.ts';
 
 /** 端口朝向 → 单位法线向量 */
 function normalOf(position) {
@@ -236,6 +237,8 @@ export function getHoudiniPath({
     // 未提供（未登记节点 / 无锚点 / 解析失败）→ undefined → 走 normalOf(position) 四方向，零视觉变化。
     sourceNormal = null as ({ x: number, y: number } | null),
     targetNormal = null as ({ x: number, y: number } | null),
+    // Houdini 线上点（Alt+点线加的 dot）：空数组走原来的单段皮带几何，逐字不变。
+    dots = [] as { x: number; y: number }[],
 } = {}) {
     const p0 = { x: sourceX, y: sourceY };
     const p3 = { x: targetX, y: targetY };
@@ -246,7 +249,24 @@ export function getHoudiniPath({
     // ui-57 十九次修正: 全面切到「皮带绕轮」模型 (见 beltPath 注释)。
     // 旧的 stub + 圆角折线 + isCollinear 直线短路**全部废弃** —— 四形态
     // (直线 / 90°弧 / 180°半圆掉头) 现由同一几何自动产生。
-    const { d, mid } = beltPath(p0, n0, p3, n1, cornerRadius);
+    if (!dots.length) {
+        const { d, mid } = beltPath(p0, n0, p3, n1, cornerRadius);
+        return [d, mid.x, mid.y, Math.abs(mid.x - p0.x) * 0.5, Math.abs(mid.y - p0.y) * 0.5];
+    }
+    // 有点 = 把线拆成 p0→dot→…→p3 若干段；每段仍是同一套皮带几何。
+    // 中间点两侧的法线取「与上/下一段的行进方向一致」，所以直线穿过点时形状不变，
+    // 拐弯时才在点上自然接出两段圆弧。
+    const pts = [p0, ...dots.map((d) => ({ x: d.x, y: d.y })), p3];
+    let d = `M${f(p0.x)},${f(p0.y)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+        const segStart = i === 0 ? n0 : vnorm(vsub(pts[i], pts[i - 1]));
+        const segEnd = i === pts.length - 2
+            ? n1
+            : vmul(vnorm(vsub(pts[i + 2], pts[i + 1])), -1);
+        const piece = beltPath(pts[i], segStart, pts[i + 1], segEnd, cornerRadius).d;
+        d += piece.replace(/^M[^A-Za-z]*/, '');
+    }
+    const mid = pointAt(pts, 0.5);
     return [d, mid.x, mid.y, Math.abs(mid.x - p0.x) * 0.5, Math.abs(mid.y - p0.y) * 0.5];
 }
 
@@ -302,6 +322,9 @@ export const HoudiniEdge = {
         sourceHandle: { type: [String, Object], default: null },
         targetHandle: { type: [String, Object], default: null },
         pathOptions: { type: Object, default: () => ({}) },
+        // 线的路由点住 edge.data.dots（Alt+点线加的）；id 给真机手势用来认哪一根线。
+        id: { type: [String, Number], default: null },
+        data: { type: Object, default: null },
     },
     setup(props) {
         // EdgeWrapper 传进的 style/marker/interactionWidth 等非 props 项;显式展开进
@@ -321,12 +344,13 @@ export const HoudiniEdge = {
             const tgtDef = props.targetNode ? getNodeDef(props.targetNode.type || props.targetNode.data?.type) : null;
             const sourceNormal = wireNormalForHandle(props.sourceNode, srcDef, props.sourceHandle, 'output', normalOf(props.sourcePosition));
             const targetNormal = wireNormalForHandle(props.targetNode, tgtDef, props.targetHandle, 'input', normalOf(props.targetPosition));
+            const dots = dotsForEdge(props.id, props.data);
             const [path, labelX, labelY] = getHoudiniPath({
                 sourceX: props.sourceX, sourceY: props.sourceY,
                 targetX: props.targetX, targetY: props.targetY,
                 sourcePosition: props.sourcePosition,
                 targetPosition: props.targetPosition,
-                sourceNormal, targetNormal,
+                sourceNormal, targetNormal, dots,
                 cornerRadius: radiusFor(props.sourceNode, props.targetNode),
                 ...props.pathOptions,
             });
@@ -372,7 +396,7 @@ export const HoudiniEdge = {
             // 独立连线样式表（Houdini default.wirestyles 对齐）：边可用 data.wireStyle 声明样式名，
             // 查表拿 token/宽度/虚线；空表或没声明 => 全 null => 保留下面内建默认（零视觉变化）。
             // 颜色只走语义 token（wireStyleVar 拼 --an-），换主题自动跟随，不在渲染层写死。
-            const declaredStyle = (attrs as { data?: { wireStyle?: unknown } }).data?.wireStyle;
+            const declaredStyle = props.data?.wireStyle;
             // 未声明 wireStyle 的边走 `*` 默认档（Houdini default.wirestyles 的「空档」语义：
             // 档为空则查表全 null、回落内建默认；档有规则则整张画布统一生效）。
             // 不写 `?? '*'` 的话 undefined 会在 wireStyleFor 第 45 行直接 return null，
@@ -381,7 +405,7 @@ export const HoudiniEdge = {
             const strokeFromTable = ws.colorToken ? wireStyleVar(ws.colorToken) : null;
             const widthFromTable = ws.width;
             const dashFromTable = ws.dashArray;
-            return h(BaseEdge, {
+            return h('g', [h(BaseEdge, {
                 ...attrs,
                 path, labelX, labelY,
                 ...(wireLabel !== undefined ? {
@@ -413,7 +437,22 @@ export const HoudiniEdge = {
                         // 长线渐隐 × 选中淡化：两者相乘（都退后）
                         opacity: wireAlpha * ((props.sourceNode?.selected || props.targetNode?.selected) ? 0.4 : 1),
                     },
-            });
+            }), ...dots.map((dot, i) => h('circle', {
+                // Houdini 路由点：Alt+点线加、拖着走、Alt+点它切固定/普通。
+                // 用类名与 data 属性给真机手势认领；样式只走主题 token，不写死颜色。
+                class: 'aziya-wire-dot' + (dot.pinned ? ' is-pinned' : ''),
+                'data-edge-id': String(props.id ?? ''),
+                'data-dot-index': i,
+                cx: f(dot.x), cy: f(dot.y),
+                r: dot.pinned ? 4.6 : 3.6,
+                style: {
+                    fill: 'var(--an-wire)',
+                    stroke: 'var(--an-plate-bg, var(--an-bg))',
+                    strokeWidth: 1.6,
+                    cursor: 'pointer',
+                    pointerEvents: 'all',
+                },
+            }))]);
         };
     },
 };
