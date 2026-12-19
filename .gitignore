@@ -41,6 +41,14 @@ node-packages/*
 !node-packages/AGENTS.md
 !node-packages/aziya.package.schema.json
 !node-packages/_template/
+# 壳级执行器装配：2026-12-19 单独纳入版本管理（含两条必要依赖；其余 node-packages 仍忽略）
+!node-packages/executor-loader.ts
+!node-packages/executor-types.ts
+!node-packages/takeover/
+node-packages/takeover/*
+!node-packages/takeover/core/
+node-packages/takeover/core/*
+!node-packages/takeover/core/takeover-permissions.ts
 system-seed/
 
 # 凭据与数据库（即便出现在非 data/ 位置也不外泄）
