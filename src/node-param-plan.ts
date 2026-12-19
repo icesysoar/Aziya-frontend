@@ -16,6 +16,8 @@ export interface ParamRow {
   props: Record<string, unknown>
   visible: boolean
   required: boolean
+  /** Houdini `bind` / `bindhandle`：参数绑定目标，原样透传给执行层；不进控件 props */
+  bind?: string
 }
 
 export interface PlanOpts {
@@ -28,6 +30,15 @@ export interface PlanOpts {
 // 等值 + 多条件 AND；无规则恒显示。用 Object.is 而非 ==，'0' 不能命中 0
 export function isParamVisible(rule: ShowWhen | ShowWhen[] | undefined, values: Record<string, unknown>): boolean {
   if (!rule) return true
+  const rules = Array.isArray(rule) ? rule : [rule]
+  return rules.every((r) => !!r && typeof r.key === 'string' && Object.is(values?.[r.key], r.equals))
+}
+
+// Houdini `disablewhen`：条件禁用。规则形状与 showWhen 相同（{key,equals} 或数组，AND），
+// 命中即返回 true（禁用）。与 showWhen 的区别：disablewhen 禁用但参数仍显示，showWhen 隐藏。
+// 用 Object.is 严格相等，与 isParamVisible 同一口径（'0' 不命中 0）。
+export function isParamDisabled(rule: ShowWhen | ShowWhen[] | undefined, values: Record<string, unknown>): boolean {
+  if (!rule) return false
   const rules = Array.isArray(rule) ? rule : [rule]
   return rules.every((r) => !!r && typeof r.key === 'string' && Object.is(values?.[r.key], r.equals))
 }
@@ -54,15 +65,23 @@ export function planParamRows(def: any, values: Record<string, unknown> = {}, op
     if (widget == null) return
     const { head, meta } = partsOfWidget(widget)
     // wiredKeys 优先：给集合就只认集合，isDisabled 作为旧调用方兜底
-    const disabled = opts.wiredKeys ? opts.wiredKeys.includes(name) : !!opts.isDisabled?.(name)
-    // 剥掉本文件消费的三格，剩下的原样交给注册表
-    const { label: metaLabel, help: metaHelp, showWhen, ...cleanMeta } = meta
+    const wiredDisabled = opts.wiredKeys ? opts.wiredKeys.includes(name) : !!opts.isDisabled?.(name)
+    // Houdini 原生词与本仓既有词并存：hint→help（help 优先不覆盖）、disablewhen→禁用、bind→行字段。
+    // 本文件消费的格子全部剥掉，剩下的原样交给注册表，避免污染控件 props。
+    const { label: metaLabel, help: metaHelp, hint, showWhen, disablewhen, bind, ...cleanMeta } = meta
     const plan: WidgetControlPlan | null = planWidgetControl(head, cleanMeta)
     const label = typeof metaLabel === 'string' && metaLabel ? metaLabel : name
+    // help 优先；缺 help 时用 Houdini hint；再缺回落空串
+    const helpText = typeof metaHelp === 'string' && metaHelp
+      ? metaHelp
+      : (typeof hint === 'string' ? hint : '')
+    // disablewhen 命中即禁用；与 wiredKeys 叠加，任一命中都禁用
+    const disabledByRule = isParamDisabled(disablewhen as ShowWhen | ShowWhen[] | undefined, values || {})
+    const disabled = wiredDisabled || disabledByRule
     rows.push({
       key: name,
       label,
-      help: typeof metaHelp === 'string' ? metaHelp : '',
+      help: helpText,
       widget,
       controlKind: plan ? plan.type : null,
       tempComponent: plan?.component,
@@ -74,6 +93,7 @@ export function planParamRows(def: any, values: Record<string, unknown> = {}, op
       }) : {},
       visible: isParamVisible(showWhen as ShowWhen | ShowWhen[] | undefined, values || {}),
       required,
+      ...(typeof bind === 'string' && bind ? { bind } : {}),
     })
   }
   for (const name of (order.required || [])) push(name, def.input?.required?.[name], true)

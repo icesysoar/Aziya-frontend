@@ -401,11 +401,16 @@ PACKAGE=OK id=my-node version=1.0.0 types=2 型 workflows=1 张
 能力包 `canvas.icon: '<key>'` 里**只能填目录里已有的 key**：
 
 ```text
-blueprint box calendar chart chat check code cpu data database edit filter gauge
-globe graph image imageSave layout list log param puzzle python refresh send
-sparkles swap table text user wallet warn
+blueprint box calendar chart chat check code cpu data database edit filter gauge globe graph
+image imageSave layout list lock log param puzzle python refresh search send sparkles swap table
+text user vault wallet warn wrench zap pyramid
 ```
 
+- **禁止包内二次降级**（2026-12-19）：包声明的语义 key 必须**原样**交给壳目录解析，
+  不得在包内维护「旧 key → 通用 key」的降级映射表（如 `lock→param` / `zap→python` /
+  `search→data`）。这类表会让大量节点长成同一个图标（用户读作「图标乱画」），
+  且违反「外观归壳」——**是壳目录该补齐字形，不是包该降级语义**。目录缺 key 就补壳目录，
+  别在包里凑。兜底统一由壳的 `catalogGlyph` 负责，包不自行决定。
 - **兜底统一**（2026-11-29 用户令「图标必须统一」）：key 认不出时，**所有屏面
   （瓦片/节点库/全部节点/页签/暂存区/页壳页眉）画同一枚兜底 `data` + 启动日志
   点名** —— 不再出现「库面一枚、画布另一枚/不画」的两副面孔。
@@ -824,9 +829,22 @@ widgets: {
     rows: 3,                 // multiline 用
     placeholder: '...',      // 占位
     label: '...',            // 显示标签（可选）
+    hint: '...',             // Houdini hint：参数提示（无 help 时落到悬浮说明）
+    disablewhen: [{ key: 'mode', equals: 'B' }], // Houdini disablewhen：条件禁用（仍显示）
+    bind: 'node.tx',         // Houdini bind/bindhandle：绑定目标，透传执行层
   }
 }
 ```
+
+**Houdini 参数元数据（三个原生词，与既有词并存）**：
+
+| Houdini 词 | 本仓行为 | 与既有词的关系 |
+|---|---|---|
+| `hint` | 悬浮提示文字 | 无 `help` 时落到 `help`；**`help` 优先，不覆盖** |
+| `disablewhen` | 条件禁用（`props.disabled=true`），参数**仍显示** | 与 `showWhen`（条件**隐藏**）语义不同：一个禁一个藏；与 wiredKeys 叠加，任一命中即禁用 |
+| `bind` | 绑定目标，落到行的 `bind` 字段透传执行层 | 不进控件 props（与 label/help/showWhen 同一纪律） |
+
+三者规则形状均为 `{key, equals}` 或数组（AND），等值用严格相等（`Object.is`，`'0'` 不命中 `0`），与 `showWhen` 同口径。
 
 ### 13.3 官方 widget 类型（**闭表**，壳提供，包只选用）
 
