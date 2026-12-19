@@ -67,3 +67,6 @@ Thumbs.db
 # 本地会话状态工件
 .soara-rigor-state.md
 .soara-autocode-state.md
+
+# Docker 构建上下文（CI 临时生成，不入库）
+docker/context/
