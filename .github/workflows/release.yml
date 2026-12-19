@@ -124,19 +124,9 @@ jobs:
             out/latest.yml
           retention-days: 30
 
-  # Docker 镜像跟着 Release 一起发（2026-12-19 补）
+  # Docker 镜像已改为独立发版（2026-12-19 重构）
   # ---------------------------------------------------------------------------
-  # 为什么放在这里而不是让 docker-publish 自己监听 release 事件：
-  # Release 是用 GITHUB_TOKEN 建的，GitHub 规定 GITHUB_TOKEN 产生的操作
-  # 不会再触发新 workflow，on.release.published 会被静默吞掉。
-  # 放在同一个 workflow 里用 needs 串起来，顺序天然保证，也不依赖 PAT。
-  docker:
-    needs: [verify, build]
-    permissions:
-      contents: read
-      packages: write
-    uses: ./.github/workflows/docker-publish.yml
-    with:
-      version: ${{ needs.verify.outputs.version }}
-      update_latest: true
-    secrets: inherit
+  # Docker 版不再跟随 Windows Release 构建，改由 docker-publish.yml 独立触发：
+  #   - 发布 docker-v<version> Release 时自动构建
+  #   - 或在 Actions 页面手动 workflow_dispatch
+  # 这样 Windows 打包失败不会牵连 Docker 版，Docker 版也能单独补发。

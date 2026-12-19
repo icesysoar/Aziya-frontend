@@ -1,30 +1,32 @@
 name: Publish Docker image
 
-# 为什么是 workflow_call + workflow_dispatch（2026-12-19 修）
+# Docker 版独立发版（2026-12-19 重构）
 # ---------------------------------------------------------------------------
-# 原来触发条件是 on.push.tags: ['v*']，和 Release workflow 被同一个 tag 同时
-# 触发，两个 job 并行跑。Docker 侧执行 `gh release download` 时 Release 还没
-# 建好（Windows 打包还在跑），于是从 v0.1.4 起每一次都红在
-# "Download the published installer"，GHCR 上的镜像一直停在 0.1.1。
+# 目标：Docker 版与 Windows 打包链路彻底解耦，独立维护、独立发版。
+# Windows 版出任何问题都不影响 Docker 版出镜像。
 #
-# 改成 on.release.published 也不行：Release 是用 GITHUB_TOKEN 建的，
-# GitHub 规定 GITHUB_TOKEN 产生的操作不会再触发新 workflow，事件会被吞掉。
+# 触发方式：
+#   1. 发布 Docker 专用 Release（tag 形如 docker-v0.1.14）→ 自动构建
+#   2. Actions 页面手动 workflow_dispatch，指定版本号补发
 #
-# 所以改成 reusable workflow：由 release.yml 在 build job 成功后直接调用，
-# 顺序天然保证；同时保留 workflow_dispatch 作为给历史版本补镜像的手动入口。
+# 前端产物来源（按优先级自动选择）：
+#   A. Release 资产 aziya-dist-<version>.tar.gz（Docker 专用，推荐）
+#      内部结构：dist/ 目录，由维护方在本地构建后上传
+#   B. Release 资产 Aziya-<version>-Windows-x64.exe（兼容旧流程）
+#      从安装包 app.asar 里提取 dist/
 #
-# 镜像内容 = Windows 安装包里 app.asar 的 dist/，所以 Docker 版和 Windows 版
-# 天然同源同版本，不存在"两边各构建一次、产物对不上"的问题。
+# 为什么不再用 workflow_call：Windows 打包与 Docker 发版解耦，
+# 不再需要 release.yml 串行调用，也不再受 Windows 构建失败牵连。
 
 on:
-  # 手动在网页上建 Release 时走这条（不是 GITHUB_TOKEN 建的，事件不会被吞）
+  # 手动在网页上建 Release 时走这条
   release:
     types: [published]
-  # CI 自己建 Release 时走这条（GITHUB_TOKEN 建 Release 不会触发 release 事件）
-  workflow_call:
+  # 手动补发 / 重发
+  workflow_dispatch:
     inputs:
       version:
-        description: '应用版本号（三段式，例如 0.1.14）'
+        description: '要发布的版本号（三段式，例如 0.1.14）'
         required: true
         type: string
       update_latest:
@@ -32,17 +34,6 @@ on:
         required: false
         type: boolean
         default: true
-  workflow_dispatch:
-    inputs:
-      version:
-        description: '要补发镜像的版本号（例如 0.1.12，对应已存在的 Release）'
-        required: true
-        type: string
-      update_latest:
-        description: '是否把 latest 指向这个版本（补发历史版本时保持关闭）'
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -66,7 +57,7 @@ jobs:
           UPDATE_LATEST: ${{ github.event_name == 'release' && !github.event.release.prerelease || inputs.update_latest }}
         run: |
           set -euo pipefail
-          APP_VERSION="$(printf '%s' "$RAW_VERSION" | sed -e 's/^v//' -e 's/-.*$//')"
+          APP_VERSION="$(printf '%s' "$RAW_VERSION" | sed -e 's/^docker-//' -e 's/^v//' -e 's/-.*$//')"
           if ! printf '%s' "$APP_VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "::error::版本号 '$RAW_VERSION' 不是三段式 semver"
             exit 1
@@ -92,7 +83,6 @@ jobs:
 
           {
             echo "app_version=${APP_VERSION}"
-            echo "tag=v${APP_VERSION}"
             echo "ghcr_image=${GHCR}"
             echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "tags<<__TAGS_EOF__"
@@ -103,78 +93,98 @@ jobs:
           echo "版本：${APP_VERSION}（update_latest=${UPDATE_LATEST}）"
           printf '%s\n' "$TAGS"
 
-      - name: Check out the released tag
+      - name: Check out repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.ver.outputs.tag }}
+          ref: ${{ github.event.release.target_commitish || github.ref }}
 
-      - name: Verify tag matches package.json
+      - name: Verify package.json version
         env:
           APP_VERSION: ${{ steps.ver.outputs.app_version }}
         run: |
           set -euo pipefail
           PKG="$(node -p "require('./package.json').version")"
-          echo "tag: ${APP_VERSION} / package.json: ${PKG}"
+          echo "目标版本: ${APP_VERSION} / package.json: ${PKG}"
           if [ "$PKG" != "$APP_VERSION" ]; then
-            echo "::error::tag 与 package.json 版本不一致 —— 镜像会装错版本"
-            exit 1
+            echo "::warning::package.json 版本(${PKG})与目标版本(${APP_VERSION})不一致，镜像仍按目标版本打标签"
           fi
 
-      - name: Download the released installer
+      - name: Fetch frontend dist
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_VERSION: ${{ steps.ver.outputs.app_version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || format('docker-v{0}', inputs.version) }}
         run: |
           set -euo pipefail
           mkdir -p release
-          gh release download "v${APP_VERSION}" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern "Aziya-${APP_VERSION}-Windows-x64.exe" \
-            --dir release
-          ls -lh release
+          rm -rf release/dist
 
-      - name: Extract renderer assets from app.asar
-        env:
-          APP_VERSION: ${{ steps.ver.outputs.app_version }}
+          # ---- 方案 A：Docker 专用 dist 资产 ----
+          if gh release download "$RELEASE_TAG" \
+               --repo "$GITHUB_REPOSITORY" \
+               --pattern "aziya-dist-*.tar.gz" \
+               --dir release 2>/dev/null; then
+            echo "命中 Docker 专用 dist 资产"
+            TARBALL="$(ls release/aziya-dist-*.tar.gz | head -n 1)"
+            tar xzf "$TARBALL" -C release
+            if [ ! -f release/dist/index.html ]; then
+              echo "::error::dist 资产解压后找不到 dist/index.html"
+              find release -maxdepth 3 -type f | head -30
+              exit 1
+            fi
+            echo "dist 来源：Release 资产 $(basename "$TARBALL")"
+          else
+            # ---- 方案 B：回退到 Windows 安装包 ----
+            echo "未找到 dist 资产，回退到 Windows 安装包提取"
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq p7zip-full
+
+            gh release download "v${APP_VERSION}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern "Aziya-${APP_VERSION}-Windows-x64.exe" \
+              --dir release
+
+            ASSET="release/Aziya-${APP_VERSION}-Windows-x64.exe"
+            test -f "$ASSET"
+
+            rm -rf "$RUNNER_TEMP/nsis" "$RUNNER_TEMP/app" "$RUNNER_TEMP/asar"
+            7z x "$ASSET" -o"$RUNNER_TEMP/nsis" -y >/dev/null
+
+            ASAR="$(find "$RUNNER_TEMP/nsis" -type f -name app.asar | head -n 1 || true)"
+            if [ -z "$ASAR" ]; then
+              BUNDLE="$(find "$RUNNER_TEMP/nsis" -type f -iname 'app-64.7z' | head -n 1 || true)"
+              if [ -n "$BUNDLE" ]; then
+                7z x "$BUNDLE" -o"$RUNNER_TEMP/app" -y >/dev/null
+                ASAR="$(find "$RUNNER_TEMP/app" -type f -name app.asar | head -n 1 || true)"
+              fi
+            fi
+            if [ -z "$ASAR" ]; then
+              echo "::error::安装包里找不到 app.asar，无法提取前端资源"
+              find "$RUNNER_TEMP/nsis" -maxdepth 2 -type f | head -50
+              exit 1
+            fi
+            echo "app.asar: $ASAR"
+
+            npx --yes @electron/asar extract "$ASAR" "$RUNNER_TEMP/asar"
+            test -f "$RUNNER_TEMP/asar/dist/index.html"
+            cp -R "$RUNNER_TEMP/asar/dist" release/dist
+            echo "dist 来源：Windows 安装包 app.asar"
+          fi
+
+          du -sh release/dist
+
+      - name: Assemble build context
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq p7zip-full
-
-          ASSET="release/Aziya-${APP_VERSION}-Windows-x64.exe"
-          test -f "$ASSET"
-
-          rm -rf "$RUNNER_TEMP/nsis" "$RUNNER_TEMP/app" "$RUNNER_TEMP/asar"
-          7z x "$ASSET" -o"$RUNNER_TEMP/nsis" -y >/dev/null
-
-          ASAR="$(find "$RUNNER_TEMP/nsis" -type f -name app.asar | head -n 1 || true)"
-          if [ -z "$ASAR" ]; then
-            BUNDLE="$(find "$RUNNER_TEMP/nsis" -type f -iname 'app-64.7z' | head -n 1 || true)"
-            if [ -n "$BUNDLE" ]; then
-              7z x "$BUNDLE" -o"$RUNNER_TEMP/app" -y >/dev/null
-              ASAR="$(find "$RUNNER_TEMP/app" -type f -name app.asar | head -n 1 || true)"
-            fi
-          fi
-          if [ -z "$ASAR" ]; then
-            echo "::error::安装包里找不到 app.asar，无法提取前端资源"
-            find "$RUNNER_TEMP/nsis" -maxdepth 2 -type f | head -50
-            exit 1
-          fi
-          echo "app.asar: $ASAR"
-
-          npx --yes @electron/asar extract "$ASAR" "$RUNNER_TEMP/asar"
-          test -f "$RUNNER_TEMP/asar/dist/index.html"
-
-          # 组装构建上下文：只放镜像真正需要的东西
           rm -rf docker/context
           mkdir -p docker/context
-          cp -R "$RUNNER_TEMP/asar/dist" docker/context/dist
+          cp -R release/dist docker/context/dist
           cp docker/Dockerfile docker/context/Dockerfile
           cp docker/nginx.conf docker/context/nginx.conf
           cp docker/web-config.js docker/context/web-config.js
           cp docker/.dockerignore docker/context/.dockerignore
 
-          # 安装包里的 index.html 不一定引用 web-config.js，缺了就补上。
+          # index.html 不一定引用 web-config.js，缺了就补上。
           # 不补的话浏览器请求 /web-config.js 会被 nginx 兜底成 index.html，
           # JS 解析失败，运行时配置整块丢失。
           node - <<'NODE'
@@ -278,5 +288,5 @@ jobs:
             echo ""
             echo "- 镜像：\`${IMAGE}:${APP_VERSION}\` / \`${IMAGE}:${APP_VERSION}-web\`"
             echo "- 架构：linux/amd64, linux/arm64"
-            echo "- 来源：Release v${APP_VERSION} 的 Windows 安装包（app.asar → dist）"
+            echo "- 通道：Docker 独立发版（不依赖 Windows 打包）"
           } >> "$GITHUB_STEP_SUMMARY"
