@@ -5,6 +5,8 @@
 > 现场只有两件事可做：① 把包做成本文件描述的形状；② 把它放进 `<安装目录>\node-packages\<id>\`。除此之外不需要改壳的任何东西。
 > 契约版本：`contract-11`（`specVersion` 仍为 `2`，本文件是 v2 之上追加的硬约束）
 >
+> **contract-11 修订（2026-12-19，不升版本号）：新增 `ctx.Vue` 开口（Vue 运行时命名空间）**：壳在 `register(ctx)` 的 ctx 上暴露渲染层同一份 Vue 命名空间（`ctx.Vue`）；以 Vue 编译 SFC 的包（如 dsh-workflow）用它桥接壳同一份 vendor Vue（响应式/渲染器/currentInstance 互通），**代替自行打包 Vue**（仍禁止包内打包 Vue）。dsh-workflow 的 register 靠它才能跑通。
+>
 > **contract-11 修订（2026-12-18，不升版本号，避免存量包 R7 判红）官方面板从五型扩到九型，清除包内自绘债**：新增 `workbench.taskList` / `workbench.context` / `workbench.review` / `workbench.engine` 四型，与既有 `ctx.panels.sourceControl` / `ctx.panels.editor` / `ctx.panels.agentChat` / `ctx.panels.explorer` / `ctx.panels.terminal` 同为 `ctx.panels.*` 同名开口；把 trae-workflow 此前自绘的任务侧栏/上下文/执行与改动/引擎四块收编进壳（**外观全归壳**：DOM/CSS/图标/主题全归壳，包只传业务数据+回调）。同步要求：包不再自带图标字体（`codicon.ttf`）、不再内嵌图标表（`ORIG_ICON_SVG`/`CODICON_POINTS`）、不再用 `innerHTML` 拼 SVG、不再写面板自绘 CSS；§8.7 对这些的书面豁免至此收回。保留例外：contract-6 正规注册的临时 widget（如 `trae-workflow.inspect-row`）仍可自带最小样式，待壳收编该控件后清除。
 >
 > **从 contract-3 起，每个包必须自带本文件的一份副本**（见 R7）—— 包离开壳也能自解释，接手的人不必去猜规则在哪。
@@ -66,6 +68,7 @@
 | 节点定义 | `ctx.registerNode(def)` | —— |
 | 临时参数控件 | `ctx.registerWidget(word, component, meta)` | —— |
 | 渲染原语 | `ctx.h` / `ctx.defineComponent` | —— |
+| Vue 运行时 | `ctx.Vue`（壳渲染层同一份 Vue 命名空间；以 Vue 编译 SFC 的包桥接用，仍禁包内打包 Vue）（2026-12-19 加） | —— |
 | 参数控件 | `ctx.controls.select/toggle/number/text/textarea/search({value, options?, min?, max?, step?, rows?, placeholder?, disabled, onChange/onInput, class?, style?, title?})`（2026-12-08 追加：壳官方控件的统一开口，本体与画布/属性栏同一注册表 —— 板内参数禁再自绘裸原生 `<select>`/`<input>`；2026-12-10 contract-5 追加 `toggle` 开口并升格为硬规则 R13：板内参数控件禁自绘、禁复刻壳类名、禁自造开关样式；`class/style/title` 经 attrs 落控件根） | —— |
 | 日志 | `ctx.log.info/warn/error`（注册期）；统一日志写入口 `ctx.logCenter.append(entry)`（2026-12-04 追加：条目进全壳日志窗与文件，工作流字段由壳权威补戳，勿直摸 `window.electron`） | `context.log.*` |
 | 网络（需登记 `network.fetch`） | —— | `context.fetchJson(url)` |

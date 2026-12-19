@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import * as VueRuntime from 'vue'
 import type { ShellPackageManifest } from './shell-package-manifest.ts'
 import { checkPackageContract } from './shell-package-contract.ts'
 import { validPorts } from './node-def-schema.ts'
@@ -108,6 +109,7 @@ async function main(): Promise<number> {
     const ctx = {
       h: () => null,
       defineComponent: (value: unknown) => value,
+      Vue: VueRuntime,
       manifest,
       log: console,
       assetUrl: (relative: string) => relative,

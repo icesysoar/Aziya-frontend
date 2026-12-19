@@ -1,3 +1,4 @@
+import * as VueRuntime from 'vue'
 import { defineComponent, h, type Component, type VNodeChild } from 'vue'
 import { registerNodeCapability, type BoardCapability } from './node-capability.ts'
 import { registerUsageRenderer } from './core-capability-renderers.ts'
@@ -51,6 +52,8 @@ export interface ShellNodeDefinition {
 export interface ShellPackageContext {
   h: typeof h
   defineComponent: typeof defineComponent
+  /* Vue 运行时命名空间（contract-11 修订 2026-12-19）：供以 Vue 编译 SFC 的包桥接壳同一份 vendor Vue（响应式/渲染器互通），禁止包自行打包 Vue */
+  Vue: typeof VueRuntime
   manifest: ShellPackageManifest
   log: Pick<Console, 'info' | 'warn' | 'error'>
   assetUrl: (relativePath: string) => string
@@ -284,6 +287,7 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
   const context: ShellPackageContext = {
     h,
     defineComponent,
+    Vue: VueRuntime,
     manifest: manifest!,
     log: console,
     controls: shellControls,
