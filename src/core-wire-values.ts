@@ -88,3 +88,34 @@ export function formatWireValue(v: unknown, max = 24): string {
   }
   return String(v)
 }
+
+/**
+ * 目标节点各输入口当前拿到的值（与执行引擎 collectInputs 同一口径，不含 seeds/overrides）。
+ * 供 Board 面板只读输入口：同一目标口多源时合并为数组；`widget:` 连接不参与数据流；上游没产出值则不出现该键。
+ */
+export function wireInputValues(
+  nodeId: string,
+  edges: ReadonlyArray<WireEdge> | null | undefined,
+  getOutputs: (sourceNodeId: string) => Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  const inputs: Record<string, unknown> = {}
+  const sourceCount: Record<string, number> = {}
+  if (!Array.isArray(edges)) return inputs
+  for (const e of edges) {
+    if (!e || String(e.target ?? '') !== nodeId) continue
+    if (e.targetHandle && String(e.targetHandle).startsWith('widget:')) continue
+    const srcId = String(e.source ?? '')
+    const srcOut = getOutputs(srcId)
+    if (!srcOut || typeof srcOut !== 'object') continue
+    const srcPort = parsePortName(String(e.sourceHandle ?? ''))
+    if (!srcPort) continue
+    const dstPort = parsePortName(String(e.targetHandle ?? '')) || 'INPUT'
+    const value = (srcOut as Record<string, unknown>)[srcPort]
+    if (value === undefined) continue
+    sourceCount[dstPort] = (sourceCount[dstPort] || 0) + 1
+    if (sourceCount[dstPort] === 1) inputs[dstPort] = value
+    else if (sourceCount[dstPort] === 2) inputs[dstPort] = ([] as unknown[]).concat(inputs[dstPort], value)
+    else inputs[dstPort] = (inputs[dstPort] as unknown[]).concat(value)
+  }
+  return inputs
+}
