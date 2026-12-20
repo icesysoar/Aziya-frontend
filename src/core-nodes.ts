@@ -23,7 +23,7 @@ export const nodeDefs: Record<string, unknown> = {
     name: '合并',
     display_name: '合并 (Merge)',
     category: '通用',
-    description: '把多个输入合并成单一数据流。单输入原样透传；多输入按连接顺序拼成数组，对象输入取所有属性的并集并给缺失属性补 0（对齐 Houdini Sop/merge）。最多 9999 个输入；bypass 时只导出第一个输入。',
+    description: '把多个输入合并成单一几何流。几何输入按连接顺序做真几何合并（点/面拼接、面索引偏移、属性并集补 0，对齐 Houdini Sop/merge）；非几何输入沿用旧值合并路径。单输入原样透传，最多 9999 个输入；bypass 时只导出第一个输入。画布下方白框逐行列出输入及其顺序。',
     // 颜色不在此声明：Houdini 21.0.440 default.nodecolors 无 Sop/merge 条目，原版不染色。
     // 按颜色铁律交给壳的 resolveNodeColor：用户选色 > 类型色 > null（CSS 中性灰兜底）。
     input: {
@@ -41,6 +41,29 @@ export const nodeDefs: Record<string, unknown> = {
     port_cardinality: { IN: 'multiple' },
     max_inputs: MERGE_MAX_INPUTS,
     merge_semantics: 'houdini-sop-merge',
+    // 几何内核合并的属性层级（point/primitive/detail）。vertex 级按方案列范围外。
+    geometry_attributes: ['point', 'primitive', 'detail'],
+  },
+
+  /* 几何源 (Geometry Source)：无输入、输出几何，给合并节点喂数据（Houdini 几何源对应物） */
+  几何源: {
+    name: '几何源',
+    display_name: '几何源 (Geometry Source)',
+    category: '通用',
+    description: '按点坐标与面索引构造一份几何体，从 GEO 口输出，供合并节点消费。点/面属性由几何内核按 Houdini Sop/merge 规则处理。',
+    // 颜色不在此声明：按颜色铁律交给壳的 resolveNodeColor（类型色/中性灰兜底）。
+    input: {
+      required: {},
+      optional: {
+        points: ['STRING', { widget_type: 'string', default: '[[0,0,0],[1,0,0],[0,1,0]]' }],
+        faces: ['STRING', { widget_type: 'string', default: '[[0,1,2]]' }],
+      },
+    },
+    output: ['DATA'],
+    output_name: ['GEO'],
+    input_order: { required: [], optional: ['points', 'faces'] },
+    output_port_types: { GEO: 'DATA' },
+    zones: { GEO: 'bottom' },
   },
 
   /* 分裂 (Split)：一个输入拆成多个输出，合并的反操作 */
