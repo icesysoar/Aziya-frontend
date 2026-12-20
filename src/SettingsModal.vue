@@ -1217,7 +1217,7 @@ export default defineComponent({
                 { label: 'B站',   href: 'https://space.bilibili.com/4363558',                                            cls: 'alpha-settings__about-social-link--bilibili' },
                 { label: '小红书', href: 'https://www.xiaohongshu.com/user/profile/62f19d1c000000001b0004a2',        cls: 'alpha-settings__about-social-link--xhs' },
                 { label: '抖音',   href: 'https://v.douyin.com/6qdo-hMuc1Q/',                                          cls: 'alpha-settings__about-social-link--douyin' },
-                { label: 'GitHub', href: 'https://github.com/icesysoar/Alpha-Node',                                    cls: 'alpha-settings__about-social-link--github' },
+                { label: 'GitHub', href: 'https://github.com/icesysoar/Aziya-frontend',                              cls: 'alpha-settings__about-social-link--github' },
             ];
             // 关注作者链必须在系统默认浏览器打开 (用户 2026-10-16): Electron 壳内
             // <a target=_blank> 要么没反应要么在壳内开窗, 壳内打开的社媒链等于没人点。

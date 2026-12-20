@@ -38,4 +38,12 @@ describe('关于页渲染守卫：源码引用的标识符必须有定义', () =
     expect(source).not.toMatch(/const updaterStatus = ref\(/)
     expect(source).not.toMatch(/window\.electron\.updaterUpdate\(\)/)
   })
+
+  it('关于页「关注作者」的 GitHub 链接必须指向本仓库（不得残留旧项目 Alpha-Node）', () => {
+    // 用户 2026-12-20：关于页 GitHub 点过去是旧项目 Alpha-Node，不是本项目的仓库。
+    const m = source.match(/label:\s*'GitHub'[^\n]*href:\s*'([^']+)'/)
+    expect(m, '关于页缺少 GitHub 社交链接').not.toBeNull()
+    expect(m![1]).toBe('https://github.com/icesysoar/Aziya-frontend')
+    expect(source).not.toMatch(/github\.com\/icesysoar\/Alpha-Node/)
+  })
 })
