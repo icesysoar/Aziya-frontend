@@ -2,7 +2,7 @@
   "name": "aziya",
   "displayName": "Aziya Shell",
   "private": true,
-  "version": "0.1.17",
+  "version": "0.1.18",
   "type": "module",
   "engines": {
     "node": ">=22.18 <27"
@@ -27,7 +27,7 @@
     "dist:guard": "node src/sys-dist-guard.ts",
     "dist:dir": "node src/sys-dist-bump.ts && node src/sys-dist-guard.ts && node src/sys-dist-clean.ts --dir=.tmp/dist-stage && npm run dist:prep && electron-builder --config dist-electron/electron-builder.yml --dir -c.directories.output=.tmp/dist-stage && node src/sys-dist-assemble.ts && node src/core-apply-exe-identity.ts && node src/sys-dist-parity.ts && node src/sys-dist-guard.ts",
     "dist:win": "npm run dist:dir && electron-builder --config dist-electron/electron-builder.yml --win nsis --prepackaged out/win-unpacked --publish never && node src/sys-dist-guard.ts && node src/sys-version-parity.ts --strict",
-    "dist:linux": "node src/sys-dist-guard.ts && node src/sys-dist-clean.ts && npm run dist:prep && electron-builder --config dist-electron/electron-builder.yml --linux AppImage deb && node src/sys-dist-guard.ts",
+    "dist:linux": "node src/sys-dist-guard.ts && node src/sys-dist-clean.ts && npm run dist:prep && electron-builder --config dist-electron/electron-builder.yml --linux AppImage deb --publish never && node src/sys-dist-guard.ts",
     "dist:parity": "node src/sys-dist-parity.ts",
     "version:check": "node src/sys-version-parity.ts",
     "version:bump": "node src/sys-bump-version.ts",
