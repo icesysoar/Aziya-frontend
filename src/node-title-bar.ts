@@ -697,11 +697,20 @@ export default defineComponent({
                 ])));
         }
 
+        /** 合并节点：外圈由瓦片里的 .alpha-node__ring（merge-outer-ring 原版浮窗）负责；
+         *  这里不再叠一套旧扇形（否则选中+悬停时两圈扇区/图标叠在同一位置）。
+         *  判据取节点类型（vue-flow 根类名 vue-flow__node-合并 同源），不看皮肤/标题。 */
+        function isMergeRingNode(n: any): boolean {
+            if (!n) return false;
+            if (n.type === '合并') return true;
+            const d = n.data || {};
+            return d.nodeType === '合并' || d.type === '合并';
+        }
         return () => {
             // 持久环（显示/渲染旗）与悬停、选中都无关：每帧照画
             const haloVnode = renderHalo();
             // 扇形（node ring）：悬停 100ms / Ctrl 立即触发，只作用于 hoveredNode；组模式保留选区驱动
-            const fanNode = fanOpen.value && hoveredNode.value ? hoveredNode.value : null;
+            const fanNode = fanOpen.value && hoveredNode.value && !isMergeRingNode(hoveredNode.value) ? hoveredNode.value : null;
             let fanVnode = null;
             if (groupMode.value && menuBox.value) {
                 if (!boxOffscreen()) {

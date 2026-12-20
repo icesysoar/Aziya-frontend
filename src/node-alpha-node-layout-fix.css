@@ -708,6 +708,18 @@
   --an-flag-softlock: #c4e361;         /* GraphSoftLockFlag —— sop.json 槽 1 的 secondaryflag K */
   --an-flag-template: #dd7dd7;
   --an-flag-display: #308dff;
+  /* 合并节点外圈（Houdini 21 选中浮窗 GraphFlyout，2026-12-21）：盘/紫芯/灰帽灰点/信息底/灭态指示条/五枚图标色 —— 均按原版截图（Sop/merge 选中态，牌宽 171px）测量；灭态条 = NodeGraphDark.inc GraphFlyoutEdgeFlagOff GREY(0.3)=#4d4d4d，信息底 = GraphFlyoutInfo GREY(0.1)=#191919 */
+  --an-ring-disc: #3a4b64;
+  --an-ring-core: #584b6f;
+  --an-ring-cap: #b3b3b3;
+  --an-ring-info: #191919;
+  --an-ring-edge-off: #4d4d4d;
+  --an-ring-icon-bypass: #e7c339;
+  --an-ring-icon-display: #5a9ade;
+  --an-ring-icon-info: #e7e7e7;
+  --an-ring-icon-lock: #96becf;
+  --an-ring-icon-template: #bea5c7;
+  --an-ring-icon-template-spine: #dcc4e4;
   --an-plate-h: 26px;                 /* 蓝图容器收起条板高（另一族，见上） */
   /* 第二轮那套「胶囊壳」板宽/圆角令牌（--an-plate-min-w / max-w / radius）；随 2026-10-29 收起态改瓦片一并退役：现在只有 --an-tile-* 三个数在管收起尺寸；留着旧的等于同一件事两处说法 */
   /* 第二轮 + 2026-10-28 规范⑥：展开态圆角曾经从 26px 胶囊端头推导（plate-h/2 = 13px）；2026-10-29 收起态换成 Houdini 瓦片后这条推导的参照物没了（tile-h 是 33px，33/2 不是 13）；故按「展开态一个字不动」的口径把真值固定下来：仍是 13px，只是不再随板高漂 */
@@ -921,6 +933,48 @@
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
+/* ── 合并节点外圈（Houdini 21 选中浮窗 GraphFlyout）─────────────────────────
+   原版机制：选中节点才出现，绕牌一圈 —— 外径 0.9×牌宽、内径 0.63×牌宽（NodeGraphCommon.inc
+   GraphFlyoutOuterRadius / InnerRadiusScale）；四旗扇区在 45/135/225/315（槽 3/0/1/2）+ 信息在 180，
+   每枚 40°；旗灭底色 = 黑混旗色 5%（1−0.95）、旗亮 = 22%（1−0.78），外缘指示条灭 GREY(0.3)、亮旗色。
+   坐标单位 = 牌宽：viewBox -1..1，宽 200%（=2×瓦片宽 110px）居中，叠在切板之下（z-index -1）。 */
+.node-editor-shell .alpha-node__ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 200%;
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%);
+  z-index: -1;
+  overflow: visible;
+  pointer-events: none;
+}
+.node-editor-shell .alpha-node__ring-disc { fill: var(--an-ring-disc); }
+.node-editor-shell .alpha-node__ring-core { fill: var(--an-ring-core); }
+.node-editor-shell .alpha-node__ring-cap { fill: none; stroke: var(--an-ring-cap); stroke-linecap: round; }
+.node-editor-shell .alpha-node__ring-dot { fill: var(--an-ring-cap); }
+.node-editor-shell .alpha-node__ring-info .alpha-node__ring-fill { fill: var(--an-ring-info); }
+.node-editor-shell .alpha-node__ring-flag .alpha-node__ring-fill { fill: color-mix(in srgb, var(--ring-flag-color) 5%, #000); }
+.node-editor-shell .alpha-node__ring-flag[data-on] .alpha-node__ring-fill { fill: color-mix(in srgb, var(--ring-flag-color) 22%, #000); }
+.node-editor-shell .alpha-node__ring-strip { fill: var(--an-ring-edge-off); }
+.node-editor-shell .alpha-node__ring-flag[data-on] .alpha-node__ring-strip { fill: var(--ring-flag-color); }
+/* 可点扇区：只放行两片楔形本体（visiblePainted 命中区 = 绘制几何，见切板旗标那条注释） */
+.node-editor-shell .alpha-node__ring-flag--clickable { cursor: pointer; }
+.node-editor-shell .alpha-node__ring-flag--clickable .alpha-node__ring-fill,
+.node-editor-shell .alpha-node__ring-flag--clickable .alpha-node__ring-strip { pointer-events: visiblePainted; }
+.node-editor-shell .alpha-node__ring-flag--clickable:hover .alpha-node__ring-fill { fill: color-mix(in srgb, var(--ring-flag-color) 34%, #000); }
+.node-editor-shell .alpha-node__ring-icon { pointer-events: none; }
+.node-editor-shell .alpha-node__ring-stroke { fill: none; stroke-width: 0.034; stroke-linecap: round; stroke-linejoin: round; }
+.node-editor-shell .alpha-node__ring-stroke--thin { stroke-width: 0.018; }
+.node-editor-shell .alpha-node__ring-stroke--mid { stroke-width: 0.021; }
+.node-editor-shell .alpha-node__ring-stroke.alpha-node__ring-ink--bypass { stroke: var(--an-ring-icon-bypass); }
+.node-editor-shell .alpha-node__ring-stroke.alpha-node__ring-ink--display { stroke: var(--an-ring-icon-display); }
+.node-editor-shell .alpha-node__ring-stroke.alpha-node__ring-ink--lock { stroke: var(--an-ring-icon-lock); }
+.node-editor-shell .alpha-node__ring-solid { stroke: none; }
+.node-editor-shell .alpha-node__ring-solid.alpha-node__ring-ink--display { fill: var(--an-ring-icon-display); }
+.node-editor-shell .alpha-node__ring-solid.alpha-node__ring-ink--info { fill: var(--an-ring-icon-info); }
+.node-editor-shell .alpha-node__ring-solid.alpha-node__ring-ink--template { fill: var(--an-ring-icon-template); }
+.node-editor-shell .alpha-node__ring-solid.alpha-node__ring-ink--template-spine { fill: var(--an-ring-icon-template-spine); }
 /* 矩形环退役：非 rect 时根节点的 outline 会让方角露馅；颜色令牌本身仍由 body 的 ring polygon 继承 */
 .node-editor-shell .alpha-node--compact[data-shape]:not([data-shape="rect"]) {
   outline: none !important;

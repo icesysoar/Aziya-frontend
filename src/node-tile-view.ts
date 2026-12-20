@@ -13,6 +13,109 @@ import { nodeChip } from './node-chip.ts';
 import { nodeIconKey } from './node-icon-key.ts';
 // 票04：Houdini merge 节点下方 multi-input 白框的数据源（单口收多线，白框按入线顺序列出）
 import { mergeInputList, type MergeInputEntry } from './merge-input-list.ts';
+// 合并节点外圈（Houdini 21 选中浮窗 GraphFlyout）：几何全在 merge-outer-ring.ts，这里只拼 SVG
+import { RING_LAYERS, RING_SNOWFLAKE_PATH, ringCapPath, ringFlagColorVar, ringWedges } from './merge-outer-ring.ts';
+
+/** 外圈扇区里的图标（单位 = 牌宽，中心在原点、正立不旋转）；颜色/线宽在 CSS 里按令牌取 */
+function ringIcon(stateKey: string): VNode[] {
+  switch (stateKey) {
+    case 'bypass':
+      // 忽略：粗黄下箭头（原版截图为圆头粗箭头）
+      return [
+        h('path', { class: 'alpha-node__ring-stroke alpha-node__ring-stroke--mid alpha-node__ring-ink--bypass', d: 'M0,-0.05V0.022M-0.042,0L0,0.042L0.042,0' }),
+      ];
+    case 'display':
+      // 显示：蓝眼（杏仁外框 + 实心瞳）
+      return [
+        h('path', { class: 'alpha-node__ring-stroke alpha-node__ring-stroke--thin alpha-node__ring-ink--display', d: 'M-0.075,0Q0,-0.054 0.075,0Q0,0.054 -0.075,0Z' }),
+        h('circle', { class: 'alpha-node__ring-solid alpha-node__ring-ink--display', cx: '0', cy: '0', r: '0.03' }),
+      ];
+    case 'info':
+      // 信息：粗体衬线 i（圆点 + 旗形横 + 竖干 + 底座）
+      return [
+        h('circle', { class: 'alpha-node__ring-solid alpha-node__ring-ink--info', cx: '0', cy: '-0.05', r: '0.019' }),
+        h('path', { class: 'alpha-node__ring-solid alpha-node__ring-ink--info', d: 'M-0.028,-0.028L0.022,-0.028L0.022,-0.012L0.006,-0.012L0.006,0.05L0.042,0.05L0.042,0.066L-0.032,0.066L-0.032,0.05L-0.008,0.05L-0.008,-0.012L-0.028,-0.012Z' }),
+      ];
+    case 'lock':
+      // 锁：浅钢蓝雪花
+      return [
+        h('path', { class: 'alpha-node__ring-stroke alpha-node__ring-stroke--mid alpha-node__ring-ink--lock', d: RING_SNOWFLAKE_PATH }),
+      ];
+    case 'template':
+      // 模板：淡紫 T 恤（领口 + 袖 + 身 + 中缝梯纹）
+      return [
+        h('path', { class: 'alpha-node__ring-solid alpha-node__ring-ink--template', d: 'M-0.02,-0.086Q0,-0.07 0.02,-0.086L0.058,-0.079L0.073,-0.041L0.05,-0.028L0.042,-0.038L0.042,0.086L-0.042,0.086L-0.042,-0.038L-0.05,-0.028L-0.073,-0.041L-0.058,-0.079Z' }),
+        h('rect', { class: 'alpha-node__ring-solid alpha-node__ring-ink--template-spine', x: '-0.012', y: '-0.016', width: '0.024', height: '0.094', rx: '0.004' }),
+        ...[0, 1, 2, 3, 4, 5].map((i) => h('rect', {
+          class: 'alpha-node__ring-solid alpha-node__ring-ink--template',
+          x: '-0.012', y: String(Number((-0.004 + i * 0.014).toFixed(3))), width: '0.024', height: '0.006',
+        })),
+      ];
+    default:
+      return [];
+  }
+}
+
+/**
+ * 合并节点外圈（Houdini 21 选中浮窗 GraphFlyout）：圆盘 + 紫芯 + 灰帽 + 灰点 + 五枚 40° 扇区。
+ * 四旗扇区可点，走与切板同一套 onFlagClick(slot)；信息扇区只展示。几何全来自 merge-outer-ring.ts。
+ */
+function renderMergeOuterRing(
+  slotTokens: readonly (string | null)[],
+  onFlagClick: ((slot: number, e: MouseEvent) => void) | null,
+  family: string,
+): VNode {
+  const L = RING_LAYERS;
+  const wedges = ringWedges().map((w) => {
+    if (w.kind === 'info') {
+      return h('g', {
+        class: 'alpha-node__ring-wedge alpha-node__ring-info',
+        'data-role': 'info',
+        'data-angle': String(w.angleDeg),
+      }, [
+        h('path', { class: 'alpha-node__ring-fill', d: w.fill.path }),
+        h('g', { class: 'alpha-node__ring-icon alpha-node__ring-icon--info', transform: `translate(${w.cx} ${w.cy})` }, ringIcon('info')),
+        h('title', '信息（Houdini 浮窗信息区）'),
+      ]);
+    }
+    const slot = w.slot as number;
+    const clickable = typeof onFlagClick === 'function';
+    const token = slotTokens[slot] || null;
+    return h('g', {
+      class: 'alpha-node__ring-wedge alpha-node__ring-flag' + (clickable ? ' alpha-node__ring-flag--clickable' : ''),
+      'data-slot': String(slot),
+      'data-on': token || undefined,
+      'data-angle': String(w.angleDeg),
+      style: { '--ring-flag-color': ringFlagColorVar(w.stateKey as 'display' | 'bypass' | 'lock' | 'template', token) },
+      ...(clickable ? {
+        onMousedown: (e: MouseEvent) => e.stopPropagation(),
+        onClick: (e: MouseEvent) => { e.stopPropagation(); onFlagClick!(slot, e); },
+      } : {}),
+    }, [
+      h('path', { class: 'alpha-node__ring-fill', d: w.fill.path }),
+      h('path', { class: 'alpha-node__ring-strip', d: w.strip!.path }),
+      h('g', { class: `alpha-node__ring-icon alpha-node__ring-icon--${w.stateKey}`, transform: `translate(${w.cx} ${w.cy})` }, ringIcon(w.stateKey)),
+      h('title', slotTitle(slot, token, clickable, family)),
+    ]);
+  });
+  return h('svg', {
+    class: 'alpha-node__ring',
+    viewBox: '-1 -1 2 2',
+    'data-merge-ring': '1',
+    'aria-hidden': 'true',
+  }, [
+    h('circle', { class: 'alpha-node__ring-disc', cx: '0', cy: '0', r: String(L.discRadius) }),
+    h('circle', { class: 'alpha-node__ring-core', cx: '0', cy: '0', r: String(L.coreRadius) }),
+    h('path', {
+      class: 'alpha-node__ring-cap',
+      d: ringCapPath(),
+      'stroke-width': String(L.cap.strokeWidth),
+      'stroke-linecap': 'round',
+    }),
+    h('circle', { class: 'alpha-node__ring-dot', cx: String(L.dot.cx), cy: String(L.dot.cy), r: String(L.dot.r) }),
+    ...wedges,
+  ]);
+}
 
 /* 读节点运行锁（真源 node.data.locked，缺省 false）；原 node-registry 里的 isNodeLockedInline 搬到这里：两处消费（renderCompactBar / 本文件）；共读一份，不再各写一行。（node-form.ts 里没有同名的 —— 那句「与 node-form.isNodeLocked；等价」的旧注说的是已经不存在的函数，别再引用。） */
 export function isNodeLocked(nodeData: unknown): boolean {
@@ -194,6 +297,8 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     // 2026-10-30 用户令（红叉实拍）：瓦片上的 ? 与 +/∨ 两颗圆钮**删掉** —— 内容入口；为**双击瓦片**（stopPropagation 防止冒泡到画布双击缩放）。恒瓦片后双击 = 打开；独立页（onToggle 实参由 renderCompactBar 递 openNodePageFromTile）
     onDblclick: (e: MouseEvent) => { e.stopPropagation(); onToggle(e); },
   }, [
+    // 合并节点外圈（Houdini 21 选中浮窗 GraphFlyout）：只在选中时出现（原版机制），压在切板之下
+    ...(nodeName === '合并' && props && props.selected ? [renderMergeOuterRing(slotTokens, onFlagClick, family)] : []),
     plate,
     flagLayer,
     // 名字在**牌外**（Houdini 原样：牌里只有图标 + 五块切板，节点名画在牌右侧）；onNameDblclick 只由蓝图壳递（双击名字 = 改名）：必须 stopPropagation；否则冒泡到瓦片的 onToggle —— 改个名把人带进子图就是事故
