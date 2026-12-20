@@ -107,8 +107,15 @@ export function applyBypass(
     const hit = bypassed.find(id => working.some(e => e.source === id || e.target === id));
     if (!hit) break;
 
-    const ins = working.filter(e => e.target === hit && !isWidgetEdge(e));
+    let ins = working.filter(e => e.target === hit && !isWidgetEdge(e));
     const outs = working.filter(e => e.source === hit && !isWidgetEdge(e));
+    // Houdini Sop/merge: "Bypassing this node causes it to only export the first input."
+    // 合并节点被忽略时只短路第一条进线；其余节点仍按 ComfyUI 全进线短路，语义不变。
+    // 判据用节点 type（与 cook-acceptance 的 rnode 一致），拿不到就当非合并。
+    const hitNode = (nodes || []).find(n => n.id === hit);
+    const hitType = hitNode && (hitNode as { type?: unknown }).type;
+    const hitNodeType = hitNode && hitNode.data && (hitNode.data as Record<string, unknown>).nodeType;
+    if ((hitType === '合并' || hitNodeType === '合并') && ins.length > 1) ins = ins.slice(0, 1);
     // 所有碰着这一颗的边（含 widget slot 边）一律摘除：它不执行，挂在它身上的边就是悬垂边。
     const rest = working.filter(e => e.source !== hit && e.target !== hit);
 

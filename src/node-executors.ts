@@ -19,6 +19,7 @@ import { evalNumericExpr } from './core-expr-eval.ts';
 import { injectPromotedValuesIntoSubgraph } from './node-promote.ts';
 import { logger } from './core-logger.ts';
 import { fetchWithTimeout } from './core-engine-network.ts';
+import { MERGE_MAX_INPUTS } from './core-nodes.ts';
 
 /**
  * 运行时注入节点执行器（供插件 / 测试覆盖默认实现）。
@@ -210,19 +211,41 @@ export const NODE_EXECUTORS = {
     return { OUTPUT: val };
   },
   /**
-   * 合并 (Merge) — 多个同型输入合并为一个输出（Houdini Sop/merge 对应物）。
-   * IN 口多连接时 inputs.IN 是数组，单连接是单值：数组拼、对象合、字符串接、否则收进数组。
+   * 合并 (Merge) — 1:1 Houdini Sop/merge。
+   * 官方语义（sidefx.com/docs/houdini/nodes/sop/merge.html）：
+   *   H1 多个输入合并成单一流，输入顺序即流顺序；
+   *   H2 最多 9999 输入；
+   *   H3 所有输入的属性并集应用到每个输入，缺失值设 0；
+   *   H5 各部分靠顺序区分（本壳无 Group 节点，保序即等价）；
+   *   H6 单输入 = 无操作（原样透传）。
+   * 注：H4（bypass 只导第一个）属引擎接线层，见 node-bypass.ts 的 merge-bypass 分支。
    */
   合并: (inputs) => {
     const raw = inputs && inputs.IN;
     const values = Array.isArray(raw) ? raw : (raw === undefined || raw === null ? [] : [raw]);
     const vals = values.filter((v) => v !== undefined && v !== null);
     if (vals.length === 0) return { MERGED: undefined };
-    if (vals.length === 1) return { MERGED: vals[0] };
-    if (vals.every((v) => Array.isArray(v))) return { MERGED: vals.reduce((a, v) => a.concat(v), []) };
-    if (vals.every((v) => v && typeof v === 'object' && !Array.isArray(v))) return { MERGED: vals.reduce((a, v) => ({ ...a, ...v }), {}) };
-    if (vals.every((v) => typeof v === 'string')) return { MERGED: vals.join('') };
-    return { MERGED: vals };
+    if (vals.length === 1) return { MERGED: vals[0] }; // H6: no-op
+    if (vals.length > MERGE_MAX_INPUTS) {
+      throw new Error(`[合并] 输入数 ${vals.length} 超过 Houdini 上限 ${MERGE_MAX_INPUTS}`);
+    }
+    // H3: 全是对象 → 属性并集，每个对象补齐缺失属性为 0（Houdini MergeAttributes 行为）
+    if (vals.every((v) => v && typeof v === 'object' && !Array.isArray(v))) {
+      const keys = [];
+      for (const v of vals) for (const k of Object.keys(v)) if (!keys.includes(k)) keys.push(k);
+      return { MERGED: vals.map((v) => {
+        const o = {};
+        for (const k of keys) o[k] = Object.prototype.hasOwnProperty.call(v, k) ? v[k] : 0;
+        return o;
+      }) };
+    }
+    // H1/H5: 其余情况合成单一保序流；数组输入展开一层，标量/字符串作为元素保留。
+    const stream = [];
+    for (const v of vals) {
+      if (Array.isArray(v)) stream.push(...v);
+      else stream.push(v);
+    }
+    return { MERGED: stream };
   },
 
   /**

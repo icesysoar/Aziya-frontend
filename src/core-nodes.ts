@@ -11,13 +11,19 @@
  * 数据口用 ['TYPE', { widget_type: 'none' }]、参数用 ['TYPE', { widget_type: 'int', ... }]。
  */
 
+/**
+ * Houdini Sop/merge 的输入上限（官方文档：maximum of 9999 inputs）。
+ * 单一出处：节点定义声明与执行器闸口共读这一个常量，避免两处各写 9999 漂移。
+ */
+export const MERGE_MAX_INPUTS = 9999;
+
 export const nodeDefs: Record<string, unknown> = {
-  /* 合并 (Merge)：多个同型输入合并为一个输出 */
+  /* 合并 (Merge)：多个同型输入合并为一个输出（1:1 Houdini Sop/merge） */
   合并: {
     name: '合并',
     display_name: '合并 (Merge)',
     category: '通用',
-    description: '把同类型的多个输入合并成一个输出。多个节点接进 IN 口，值会合并（数组拼接 / 对象合并 / 字符串拼接）后从 MERGED 口输出。Houdini Sop/merge 对应物。',
+    description: '把多个输入合并成单一数据流。单输入原样透传；多输入按连接顺序拼成数组，对象输入取所有属性的并集并给缺失属性补 0（对齐 Houdini Sop/merge）。最多 9999 个输入；bypass 时只导出第一个输入。',
     color: '#4F8CFF',
     input: {
       required: {},
@@ -32,6 +38,8 @@ export const nodeDefs: Record<string, unknown> = {
     output_port_types: { MERGED: 'DATA' },
     zones: { IN: 'top', MERGED: 'bottom' },
     port_cardinality: { IN: 'multiple' },
+    max_inputs: MERGE_MAX_INPUTS,
+    merge_semantics: 'houdini-sop-merge',
   },
 
   /* 分裂 (Split)：一个输入拆成多个输出，合并的反操作 */
