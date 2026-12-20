@@ -13,6 +13,8 @@ import { nodeChip } from './node-chip.ts';
 import { nodeIconKey } from './node-icon-key.ts';
 // 票04：Houdini merge 节点下方 multi-input 白框的数据源（单口收多线，白框按入线顺序列出）
 import { mergeInputList, type MergeInputEntry } from './merge-input-list.ts';
+// 合并节点可见外观：刻线/接口角度都从同一份 Houdini NodeShapes 锚点派生（形状换版本，接口跟着走）
+import { portAnchorsOf } from './node-port-anchors.ts';
 
 /* 读节点运行锁（真源 node.data.locked，缺省 false）；原 node-registry 里的 isNodeLockedInline 搬到这里：两处消费（renderCompactBar / 本文件）；共读一份，不再各写一行。（node-form.ts 里没有同名的 —— 那句「与 node-form.isNodeLocked；等价」的旧注说的是已经不存在的函数，别再引用。） */
 export function isNodeLocked(nodeData: unknown): boolean {
@@ -84,6 +86,79 @@ export function renderMergeInputBox(entries: MergeInputEntry[] | undefined): VNo
   ])))
 }
 
+/**
+ * 合并节点 · Houdini 实拍可见外观（2026-12-20 用户截图）。
+ * 只画「脸」：圆形底盘 + 五枚扇区 + 中央 cigar 长条接口。
+ * 刻线 x 与接口角度都取 portAnchorsOf(shapeName)：形状换版本，接口跟着弯/直，
+ * 不在这里另写一套坐标。旗标槽 0..3 复用现有点击判据；第五枚是截图里的 info 扇区，不可点。
+ */
+const MERGE_WEDGE_GEOM = [
+  { slot: 0, points: '38,79 76,34 100,68 69,105', glyph: '↓', tx: 69, ty: 68 },
+  { slot: 1, points: '142,25 198,42 181,82 137,67', glyph: '◎', tx: 169, ty: 54 },
+  { slot: null, points: '16,100 44,88 56,132 24,139', glyph: 'i', tx: 35, ty: 114 },
+  { slot: 2, points: '40,158 76,184 54,213 20,184', glyph: '❄', tx: 48, ty: 185 },
+  { slot: 3, points: '145,194 183,166 210,198 177,222', glyph: '↑', tx: 178, ty: 194 },
+] as const;
+
+function renderMergeHoudiniBody(
+  shapeName: string,
+  slotTokens: readonly (string | null)[],
+  onFlagClick: ((slot: number, e: MouseEvent) => void) | null,
+  family: string,
+): VNode {
+  const outline = shapeOutline(shapeName);
+  const xOf = (x: number) => 22 + x * 196;
+  const yOf = (y: number) => 96 + y * 150;
+  const cigarPoints = outline.map(([x, y]) => `${xOf(x).toFixed(2)},${yOf(y).toFixed(2)}`).join(' ');
+  const ticks = portAnchorsOf(shapeName, 'input').map((anchor, i) => h('line', {
+    class: 'alpha-node__merge-strip-tick',
+    'data-anchor': String(i),
+    x1: String(xOf(anchor.x)), y1: '109',
+    x2: String(xOf(anchor.x)), y2: '143',
+  }));
+
+  return h('svg', {
+    class: 'alpha-node__houdini-merge',
+    'data-shape': shapeName,
+    viewBox: '0 0 240 240',
+    'aria-hidden': 'true',
+  }, [
+    h('circle', { class: 'alpha-node__merge-houdini-body', cx: '120', cy: '120', r: '104' }),
+    h('circle', { class: 'alpha-node__merge-houdini-ring', cx: '120', cy: '120', r: '104' }),
+    ...MERGE_WEDGE_GEOM.map((w) => {
+      const clickable = w.slot !== null && typeof onFlagClick === 'function';
+      const token = w.slot === null ? null : (slotTokens[w.slot] || null);
+      return h('g', {
+        class: 'alpha-node__merge-wedge' + (clickable ? ' alpha-node__merge-wedge--clickable' : ''),
+        'data-slot': w.slot === null ? 'info' : String(w.slot),
+        'data-on': token || undefined,
+        'data-glyph': w.glyph,
+        ...(clickable ? {
+          onMousedown: (e: MouseEvent) => e.stopPropagation(),
+          onClick: (e: MouseEvent) => { e.stopPropagation(); onFlagClick!(w.slot!, e); },
+        } : {}),
+      }, [
+        h('polygon', { points: w.points }),
+        h('title', slotTitle(w.slot ?? 0, token, clickable, family)),
+        h('text', {
+          x: String(w.tx), y: String(w.ty),
+          'text-anchor': 'middle', 'dominant-baseline': 'central',
+        }, w.glyph),
+      ]);
+    }),
+    h('polygon', { class: 'alpha-node__merge-cigar-shell', points: cigarPoints }),
+    h('path', {
+      class: 'alpha-node__merge-cigar-cap',
+      d: 'M 64 96 Q 64 92 70 92 L 148 92 Q 155 92 155 99 L 155 108 Q 155 115 148 115 L 70 115 Q 64 115 64 108 Z',
+    }),
+    ...ticks,
+    h('path', {
+      class: 'alpha-node__merge-cigar-tail',
+      d: 'M 202 103 L 215 107 Q 219 109 219 120 Q 219 131 215 133 L 202 137 Z',
+    }),
+  ]);
+}
+
 /* 收起态瓦片（Houdini 外观蓝图）。只画「脸」：切板 + 图标 + 右缘旗标；节点名在**牌外**右缘（Houdini 原样，用户 2026-10-30「文字和 houdini 一样在外面哦」）；端口由宿主渲染在节点根上（放进瓦片会改掉 handle 的包含块，百分比定位就换了基准） */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function renderNodeTile(nodeName: string, nodeDef: { display_name?: string; icon?: string } | null | undefined, props: any, opts: TileOpts = {}): VNode {
@@ -92,6 +167,7 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   const onToggle = typeof o.onToggle === 'function' ? o.onToggle : () => {};
   const onNameDblclick = typeof o.onNameDblclick === 'function' ? o.onNameDblclick : null;
   const onFlagClick = typeof o.onFlagClick === 'function' ? o.onFlagClick : null;
+  const isMerge = nodeName === '合并';
   const bypassed = isNodeBypassed(props);
   const muted = isNodeMuted(props);
   const flags = nodeFlagsFor({
@@ -189,13 +265,14 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   return h('div', {
     class: 'alpha-node__tile',
     'data-shape': plateGeo.name,
+    'data-merge-houdini': isMerge ? '1' : undefined,
     'data-runtime-danger': badge?.danger ? '1' : undefined,
     title: (typeName ? `${displayTitle} · ${typeName}` : displayTitle) + (errWhy ? ` · 出错：${errWhy}` : ''),
     // 2026-10-30 用户令（红叉实拍）：瓦片上的 ? 与 +/∨ 两颗圆钮**删掉** —— 内容入口；为**双击瓦片**（stopPropagation 防止冒泡到画布双击缩放）。恒瓦片后双击 = 打开；独立页（onToggle 实参由 renderCompactBar 递 openNodePageFromTile）
     onDblclick: (e: MouseEvent) => { e.stopPropagation(); onToggle(e); },
   }, [
-    plate,
-    flagLayer,
+    // 合并节点按用户实拍截图整颗重画；其余节点继续走原瓦片，零变化。
+    ...(isMerge ? [renderMergeHoudiniBody(plateGeo.name, slotTokens, onFlagClick, family)] : [plate, flagLayer]),
     // 名字在**牌外**（Houdini 原样：牌里只有图标 + 五块切板，节点名画在牌右侧）；onNameDblclick 只由蓝图壳递（双击名字 = 改名）：必须 stopPropagation；否则冒泡到瓦片的 onToggle —— 改个名把人带进子图就是事故
     // 名字在**牌外**（Houdini 原样：牌里只有图标 + 五块切板，节点名画在牌右侧）；onNameDblclick 只由蓝图壳递（双击名字 = 改名）：必须 stopPropagation；否则冒泡到瓦片的 onToggle —— 改个名把人带进子图就是事故。
     // 改名双名（2026-12-18 用户口述原版样式）：新名强对比主行 + 原类型名灰显小字（主题轴 --an-muted-foreground，不硬编码 hex）

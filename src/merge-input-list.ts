@@ -33,7 +33,11 @@ function sourceLabel(node: any, id: string): string {
 /** 是否 widget 边（与 node-bypass.ts 同口径：targetHandle 里带 widget: 或 type:名:类型）。 */
 function isWidgetEdge(e: any): boolean {
   const h = String(e && e.targetHandle ? e.targetHandle : '');
-  return h.startsWith('widget:') || (h.includes(':') && !h.startsWith('IN'));
+  if (h.startsWith('widget:')) return true;
+  // vue-flow 落库的手柄是 `type:IN:DATA`（portHandleId 的真格式）；旧测试里的裸 `IN` 也认。
+  if (h === 'IN' || h.startsWith('IN:')) return false;
+  if (h.startsWith('type:')) return h.split(':')[1] !== 'IN';
+  return h.includes(':');
 }
 
 /**

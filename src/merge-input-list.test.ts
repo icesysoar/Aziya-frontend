@@ -53,6 +53,15 @@ describe('票04 · merge 输入白框数据', () => {
     expect(entries.map((e) => e.label)).toEqual(['几何'])
   })
 
+  it('L7 真机 handle 格式 type:IN:DATA 也算几何输入（vue-flow 落库就是这串）', () => {
+    const entries = mergeInputList(
+      [edge('a', 'm', 'type:IN:DATA'), edge('w', 'm', 'widget:points'), edge('b', 'm', 'type:OTHER:DATA')],
+      [node('a', '几何 A'), node('w', '参数'), node('b', '几何 B')],
+      'm',
+    )
+    expect(entries.map((e) => e.label)).toEqual(['几何 A'])
+  })
+
   it('L6 上限 9999：超出不再增加行', () => {
     const edges = Array.from({ length: MERGE_MAX_INPUTS + 5 }, (_, i) => edge(`s${i}`, 'm'))
     const entries = mergeInputList(edges, [], 'm')

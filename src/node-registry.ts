@@ -810,6 +810,8 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
     'data-tk-tone': agentOpOf(props)?.tone || undefined,
     // 形状标记挂根节点：CSS 用 [data-shape] 撤掉矩形底板/圆角/矩形环，本体改由瓦片 SVG 的真 outline 画（用户 2026-12-18「外形还是方的」）
     'data-shape': _shapeName,
+    // 合并节点整颗按 Houdini 实拍外观放大；其余节点不吃这条选择器
+    'data-merge-houdini': nodeName === '合并' ? '1' : undefined,
     style: [{ '--node-color': nodeColor }, nodeBgStyle(props.data), sizeStyle.value],
     // ui-57: 不再给整个板体挂原生 title —— 与 CSS 的端口悬停提示 (::after data-label)；叠加会形成双层 tooltip。内容入口 = 双击瓦片开独立页（2026-10-30 恒瓦片裁定）
     'aria-label': nodeName + '（双击打开节点页）',
