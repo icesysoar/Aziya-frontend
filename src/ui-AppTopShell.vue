@@ -687,8 +687,12 @@ function toggleRight() { emit('toggle-right-panel') }
 const UPDATE_RING_R = 11
 const UPDATE_RING_C = 2 * Math.PI * UPDATE_RING_R
 const isUpdate = computed(() => props.updateState !== 'none')
+const updatePctRounded = computed(() => Math.round(Math.max(0, Math.min(100, Number(props.updateProgress) || 0))))
 const ringOffset = computed(() => {
-  const pct = Math.max(0, Math.min(100, Number(props.updateProgress) || 0))
+  // 下载刚开始/慢网时百分比可能还很小：至少露出一小段，再配合旋转动画，用户能立刻看到「圆环在转」；
+  // 转满（100）时整圈闭合 = 下载完成。
+  let pct = Math.max(0, Math.min(100, Number(props.updateProgress) || 0))
+  if (props.updateState === 'downloading' && pct < 6) pct = 6
   return UPDATE_RING_C * (1 - pct / 100)
 })
 function onBrandClick() {
@@ -719,7 +723,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
         class="ws-brand-toggle"
         :class="{ 'is-plain': !showPanels, 'is-update': isUpdate, 'is-downloading': updateState === 'downloading', 'is-ready': updateState === 'ready' }"
         type="button"
-        :title="isUpdate ? (updateState === 'ready' ? '升级包已下载完成，点此完成升级' : updateState === 'downloading' ? '正在下载升级包…' : '发现新版本，点此升级') : (showPanels ? (leftCollapsed ? '展开左侧栏' : '收起左侧栏') : title)"
+        :title="isUpdate ? (updateState === 'ready' ? '升级包已下载完成，点此完成升级' : updateState === 'downloading' ? `正在下载升级包… ${updatePctRounded}%` : '发现新版本，点此升级') : (showPanels ? (leftCollapsed ? '展开左侧栏' : '收起左侧栏') : title)"
         :aria-label="isUpdate ? '升级应用' : (showPanels ? (leftCollapsed ? '展开左侧栏' : '收起左侧栏') : title)"
         @click="onBrandClick"
       >
@@ -1131,13 +1135,25 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* 下载中整圈缓慢自转，给出「在动」的信号；转满后停住，等第二次确认 */
+/* 下载中：圆环自转（看得见在动）+ 箭头呼吸；转满（ready）停住整圈闭合，等第二次确认 */
+.ws-brand-toggle.is-downloading .ws-brand-toggle__update-ring {
+  animation: oa-upd-ring-spin 1.2s linear infinite;
+}
+@keyframes oa-upd-ring-spin {
+  from { transform: rotate(-90deg); }
+  to { transform: rotate(270deg); }
+}
 .ws-brand-toggle.is-downloading .ws-brand-toggle__update-arrow {
   animation: oa-up-arrow-pulse 1.4s ease-in-out infinite;
 }
 @keyframes oa-up-arrow-pulse {
   0%, 100% { opacity: 0.45; }
   50% { opacity: 1; }
+}
+/* 下载完成（ready）：圆环闭合停住，轻微高亮提示可以升级 */
+.ws-brand-toggle.is-ready .ws-brand-toggle__update-ring {
+  opacity: 1;
+  filter: drop-shadow(0 0 3px rgba(36, 156, 146, 0.55));
 }
 /* 升级态 hover 不再淡出成侧栏图标：整枚保持可见 */
 .ws-brand-toggle.is-update:hover .ws-brand-toggle__update,
