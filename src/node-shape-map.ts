@@ -53,6 +53,11 @@ export const SHAPE_POINTY = 'pointy'
  *   这里按**语义**重新分配：哪个节点该长什么样，看它是什么角色。
  */
 export const EXACT_SHAPE_BY_TYPE: Readonly<Record<string, string>> = {
+  // ── 壳内置核心节点：合并 → cigar ──
+  // 一手证据：Houdini 21.0.440 houdini/default.nodeshapes:54 = ["Sop/merge", "cigar"]
+  // （不是按语义猜的——本机原文件逐字命中；cigar 几何数据在 node-shapes.generated.ts 已是逐点 1:1）
+  '合并': SHAPE_CIGAR,
+
   // ── 数据源 / 装载类 → tabbed_left（Houdini: Sop/file、Sop/fbx）
   'comfyui-nodes/load-image': SHAPE_TABBED_LEFT,
   'comfyui-nodes/clip-loader': SHAPE_TABBED_LEFT,

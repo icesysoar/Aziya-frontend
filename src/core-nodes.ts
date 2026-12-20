@@ -24,7 +24,8 @@ export const nodeDefs: Record<string, unknown> = {
     display_name: '合并 (Merge)',
     category: '通用',
     description: '把多个输入合并成单一数据流。单输入原样透传；多输入按连接顺序拼成数组，对象输入取所有属性的并集并给缺失属性补 0（对齐 Houdini Sop/merge）。最多 9999 个输入；bypass 时只导出第一个输入。',
-    color: '#4F8CFF',
+    // 颜色不在此声明：Houdini 21.0.440 default.nodecolors 无 Sop/merge 条目，原版不染色。
+    // 按颜色铁律交给壳的 resolveNodeColor：用户选色 > 类型色 > null（CSS 中性灰兜底）。
     input: {
       required: {},
       optional: {
