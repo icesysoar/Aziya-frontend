@@ -115,6 +115,7 @@ import { listPlugins } from './core-plugin-sdk.ts';
 import BlueprintContainerNode from './node-blueprint-container-node.ts';
 // 共享瓦片（renderCompactBar 与蓝图壳同一颗瓦片）：isNodeLocked 也从那儿来（原 isNodeLockedInline）。
 import { renderNodeTile, isNodeLocked } from './node-tile-view.ts';
+import { mergeInputList } from './merge-input-list.ts';
 // 子图下钻视图里的「连入 / 连出」两块（派生件，不进文档）
 import SubgraphIONode from './node-subgraph-io-node.ts';
 import { useCanvasNavigationStore } from './node-canvas-navigation.ts';
@@ -627,12 +628,16 @@ function createNodeComponent(nodeDef) {
 
       // 使用 useVueFlow 获取 edges, 用于判断 widget handle 是否已连接；注意: useVueFlow 必须在 setup 顶层调用
       let getEdges = null;
+      // 票04：Houdini merge 白框要列输入源节点名 —— 与边表同源读 vue-flow 的 nodes（同一份响应式，不另存状态）
+      let getNodes = () => [];
       try {
         const flow = useVueFlow();
         getEdges = () => flow.edges.value;
+        getNodes = () => flow.nodes.value;
       } catch (e) {
         // 如果不在 VueFlow 上下文中, 跳过连接状态检测
         getEdges = () => [];
+        getNodes = () => [];
       }
       // 2026-09-13 (编辑态节点可交互): app 形态就地 Board 对齐应用态 → 发送钮运行中禁用
       const uiInst = useUiStore();
@@ -705,6 +710,8 @@ function createNodeComponent(nodeDef) {
           displayTitle: titleText,
           // 瓦片也是节点 —— 形状判据从同一个闭包递过去，不在那侧另数一遍 edges
           shapeOf: (name, dir, def) => shapeOf(props.id, name, dir, def),
+          // 票04：renderCompactBar 是模块级函数，拿不到 setup 闭包里的 getEdges/getNodes —— 必须以 opts 递进去
+          graphOf: () => ({ edges: getEdges(), nodes: getNodes() }),
         });
       };
     },
@@ -813,6 +820,10 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
       displayTitle,
       onToggle: onExpand,
       onFlagClick,
+      // 票04：只有「合并」节点画 Houdini 式 multi-input 白框；列表从同一份边表派生，行数随入线变化
+      ...(nodeName === '合并' && typeof opts.graphOf === 'function'
+        ? { mergeInputs: mergeInputList(opts.graphOf().edges, opts.graphOf().nodes, String(props.id)) }
+        : {}),
     }),
     ...(locked ? [] : outPorts),
     // 带锚点的把手住等比覆层（锚点 y 是牌外坐标，必须以牌比例盒为基准，见上注）
