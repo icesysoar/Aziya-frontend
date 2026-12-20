@@ -68,3 +68,28 @@ describe('进度监听可撤销', () => {
     expect(remove).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('升级圆环与进度文案一处定（顶栏环与设置页环共用）', () => {
+  it('下载中保底 6% 弧长；100% 整圈闭合；待升级不保底', async () => {
+    const { UPDATE_RING_C, updateRingOffset } = await import('./updater-view.ts')
+    expect(updateRingOffset(0, 'downloading')).toBeCloseTo(UPDATE_RING_C * 0.94, 6)
+    expect(updateRingOffset(0, 'available')).toBeCloseTo(UPDATE_RING_C, 6)
+    expect(updateRingOffset(50, 'downloading')).toBeCloseTo(UPDATE_RING_C * 0.5, 6)
+    expect(updateRingOffset(100, 'ready')).toBeCloseTo(0, 6)
+  })
+
+  it('进度文案带百分比与速度；无进度时给准备态', async () => {
+    const { downloadProgressText } = await import('./updater-view.ts')
+    expect(downloadProgressText(null)).toBe('准备下载升级包…')
+    expect(downloadProgressText({ percent: 42.4, mbps: 1.234 })).toBe('正在下载升级包 42% · 1.2 MB/s')
+    expect(downloadProgressText({ percent: 100, mbps: 0 })).toBe('正在下载升级包 100%')
+  })
+
+  it('自动检查发现新版的状态行与手动检查同一套措辞', async () => {
+    const { noticeStatusOf } = await import('./updater-view.ts')
+    expect(noticeStatusOf({ show: true, ahead: null, channel: 'installed', remoteVersion: '0.2.0', currentVersion: '0.1.1' }))
+      .toBe('发现新版本 v0.2.0（当前 v0.1.1），点「下载安装包」升级')
+    expect(noticeStatusOf({ show: true, ahead: 3, channel: 'source' })).toBe('主线领先 3 个提交')
+    expect(noticeStatusOf({ show: true, ahead: null, channel: 'source' })).toBe('主线有新的提交，点「更新到主线」升级')
+  })
+})

@@ -38,7 +38,9 @@ import { applyThemeToDom, resolveTheme, readStoredTheme, persistTheme, useThemeS
 // 快捷键唯一真相源 = canvas-keymap KEYMAP (面板只读派生, 下线双源假录制)
 import { keymapDisplay, KEYMAP_GROUPS } from './node-canvas-keymap.ts';
 // 关于页版本只认构建期注入的 __APP_VERSION__（vite 从根 package.json 读，与安装包同源）。
-import { checkStatusOf, updateStatusOf } from './updater-view.ts';
+import { UPDATE_RING_R, UPDATE_RING_C, updateRingOffset } from './updater-view.ts';
+// 升级流程唯一状态源：顶栏 logo 升级环与这页的软件更新行共用一份（检查/下载/进度/安装同步）
+import { updaterFlow, updaterCheckNow, updaterDownload, updaterRelaunch } from './updater-flow.ts';
 // 技术栈表格读根 package.json 的 dependencies/devDependencies（版本号仍走 __APP_VERSION__）。
 // 04e56c2 改版本单一真相源时误删本 import，renderAboutPanel 仍引用 appPackage → 关于页 ReferenceError 白屏；此处补回。
 import appPackage from '../package.json';
@@ -160,18 +162,6 @@ export default defineComponent({
         const ui = useUiStore();
         // 皮肤切换唯一真相源 (hana-theme via themeStore); 更新按钮状态本地化
         const themeStore = useThemeStore();
-        const updaterStatus = ref('');
-        // 关于页重构: 检查中态 (防连点) + 结果着色类型 (ok=主色 / error=红 / info=灰)
-        const updaterChecking = ref(false);
-        const updaterStatusKind = ref<'ok' | 'error' | 'info'>('info');
-        // 更新二态: available=检查发现主线领先 (露出「更新到主线」按钮),
-        // updating=更新执行中 (防连点)。原 updater:status 事件流随死桥一并删除。
-        const updaterAvailable = ref(false);
-        const updaterUpdating = ref(false);
-        // 部署形态：installed=安装包（显示版本号），source=源码（显示提交数）
-        const updaterChannel = ref<'installed' | 'source'>('source');
-        // 装机态安装包下载完成后露出「重启并安装」（源码态快进后由用户手动重启，不露此钮）
-        const updaterInstallReady = ref(false);
         const fontOpen = ref(false);      // 字号六档区折叠态 (概览一行 ⇄ 六个数字框)
         const customThemeName = ref('');  // 「保存为皮肤」的名字草稿
         const themeMsg = ref('');         // 导入/导出的结果（就地提示，不弹窗打断）
@@ -440,106 +430,79 @@ export default defineComponent({
 
         // 双轨：装机态走 electron-updater（GitHub Release），源码态走 git 主线快进。
         // 两条路在主进程 sys-updater.ts 按 app.isPackaged 分流，UI 只读结果对象。
-        function renderUpdaterRow() {
-            return h('div', { class: 'alpha-settings__about-group-row alpha-settings__about-group-row--update' }, [
-                h('div', { class: 'alpha-settings__about-update-info' }, [
-                    h('div', { class: 'alpha-settings__row-label' }, '软件更新'),
-                    h('div', { class: 'alpha-settings__row-desc' }, '当前版本 v' + __APP_VERSION__ + ' —— 安装包从 GitHub Release 检查新版本；源码运行与主线比对。更新后重启生效。'),
-                    updaterStatus.value
-                        ? h('span', {
-                              class: 'alpha-settings__about-update-status alpha-settings__about-update-status--' + updaterStatusKind.value,
-                          }, updaterStatus.value)
-                        : null,
-                ]),
-                h('div', { class: 'alpha-settings__about-update-actions' }, [
-                    h('button', {
-                        class: 'alpha-settings__btn',
-                        disabled: updaterChecking.value,
-                        onClick: doUpdaterCheck,
-                    }, updaterChecking.value ? '检查中…' : '检查更新'),
-                    updaterAvailable.value
-                        ? h('button', {
-                              class: 'alpha-settings__btn alpha-settings__btn--primary',
-                              disabled: updaterUpdating.value,
-                              onClick: doUpdaterUpdate,
-                          }, updaterUpdating.value ? '更新中…' : (updaterChannel.value === 'installed' ? '下载安装包' : '更新到主线'))
-                        : null,
-                    updaterInstallReady.value
-                        ? h('button', {
-                              class: 'alpha-settings__btn alpha-settings__btn--primary',
-                              onClick: doUpdaterRelaunch,
-                          }, '重启并安装')
-                        : null,
+        // 软件更新行（关于页）：与顶栏 logo 升级环共用 updater-flow 一份状态 —— 任一处点升级，
+        // 另一处同步显示箭头/圆环进度/完成态；这里再画一枚同款圆环 + 百分比，不另起一套状态机。
+        function renderUpdateRing(state, percent) {
+            const offset = updateRingOffset(percent, state === 'ready' ? 'ready' : 'downloading');
+            const pctRounded = Math.round(Math.max(0, Math.min(100, Number(percent) || 0)));
+            return h('span', {
+                class: 'alpha-settings__about-update-ring is-' + state,
+                role: 'progressbar',
+                'aria-valuemin': 0,
+                'aria-valuemax': 100,
+                'aria-valuenow': pctRounded,
+                'aria-label': state === 'ready' ? '升级包已下载完成' : '正在下载升级包 ' + pctRounded + '%',
+            }, [
+                h('svg', { viewBox: '0 0 28 28', 'aria-hidden': 'true' }, [
+                    h('circle', { class: 'alpha-settings__about-update-ring-track', cx: 14, cy: 14, r: UPDATE_RING_R }),
+                    h('circle', {
+                        class: 'alpha-settings__about-update-ring-arc', cx: 14, cy: 14, r: UPDATE_RING_R,
+                        'stroke-dasharray': UPDATE_RING_C, 'stroke-dashoffset': offset,
+                    }),
+                    h('path', { class: 'alpha-settings__about-update-ring-arrow', d: 'M14 18.5V9.5M14 9.5l-3.6 3.6M14 9.5l3.6 3.6' }),
                 ]),
             ]);
         }
 
-        // 检查更新 (只读): 装机态查 Release 版本, 源码态比主线提交数。
-        async function doUpdaterCheck() {
-            if (updaterChecking.value) return;
-            if (!(window.electron && window.electron.updaterCheck)) {
-                updaterAvailable.value = false;
-                updaterStatusKind.value = 'info';
-                updaterStatus.value = '当前环境不支持自动更新（需桌面端）';
-                return;
-            }
-            updaterChecking.value = true;
-            updaterStatus.value = '';
-            try {
-                const r = await window.electron.updaterCheck();
-                const v = checkStatusOf(r);
-                updaterAvailable.value = v.available;
-                updaterChannel.value = v.channel;
-                updaterStatusKind.value = v.kind;
-                updaterStatus.value = v.text;
-            } catch (e) {
-                updaterAvailable.value = false;
-                updaterStatusKind.value = 'error';
-                updaterStatus.value = '检查更新失败: ' + (e?.message || e);
-            } finally {
-                updaterChecking.value = false;
-            }
+        function renderUpdaterRow() {
+            const downloading = updaterFlow.busy;
+            const ready = updaterFlow.ready;
+            const installing = updaterFlow.installing;
+            const channel = updaterFlow.channel;
+            const pct = ready ? 100 : Math.max(0, Math.min(100, Number(updaterFlow.progress?.percent) || 0));
+            const statusText = updaterFlow.statusText;
+            const showProgress = downloading || ready;
+            return h('div', { class: 'alpha-settings__about-group-row alpha-settings__about-group-row--update' }, [
+                h('div', { class: 'alpha-settings__about-update-info' }, [
+                    h('div', { class: 'alpha-settings__row-label' }, '软件更新'),
+                    h('div', { class: 'alpha-settings__row-desc' }, '当前版本 v' + __APP_VERSION__ + ' —— 安装包从 GitHub Release 检查新版本；源码运行与主线比对。更新后重启生效。'),
+                    showProgress
+                        ? h('div', { class: 'alpha-settings__about-update-progress' + (ready ? ' is-ready' : '') }, [
+                            renderUpdateRing(ready ? 'ready' : 'downloading', pct),
+                            h('span', { class: 'alpha-settings__about-update-progress-text' },
+                                statusText || (ready ? '安装包已下载完成' : '正在下载升级包 ' + Math.round(pct) + '%')),
+                        ])
+                        : (statusText
+                            ? h('span', {
+                                class: 'alpha-settings__about-update-status alpha-settings__about-update-status--' + (updaterFlow.statusKind || 'info'),
+                            }, statusText)
+                            : null),
+                ]),
+                h('div', { class: 'alpha-settings__about-update-actions' }, [
+                    h('button', {
+                        class: 'alpha-settings__btn',
+                        disabled: updaterFlow.checking || downloading || installing,
+                        onClick: () => { void updaterCheckNow(); },
+                    }, updaterFlow.checking ? '检查中…' : '检查更新'),
+                    (updaterFlow.available && !ready)
+                        ? h('button', {
+                            class: 'alpha-settings__btn alpha-settings__btn--primary',
+                            disabled: downloading || installing,
+                            onClick: () => { void updaterDownload(); },
+                        }, downloading ? '下载中…' : (channel === 'installed' ? '下载安装包' : '更新到主线'))
+                        : null,
+                    ready
+                        ? h('button', {
+                            class: 'alpha-settings__btn alpha-settings__btn--primary',
+                            disabled: installing,
+                            onClick: () => { void updaterRelaunch(); },
+                        }, installing
+                            ? (channel === 'installed' ? '安装中…' : '重启中…')
+                            : (channel === 'installed' ? '重启并安装' : '重启应用'))
+                        : null,
+                ]),
+            ]);
         }
-
-        // 执行更新 (写操作): ff-only 快进。非 git / 工作区脏 / 离线都在主进程侧被拒,
-        // 这里只如实转呈 error —— 不假装成功 (用户口径: 别搞假按钮)。
-        async function doUpdaterUpdate() {
-            if (updaterUpdating.value) return;
-            if (!(window.electron && window.electron.updaterUpdate)) {
-                updaterStatusKind.value = 'info';
-                updaterStatus.value = '当前环境不支持自动更新（需桌面端）';
-                return;
-            }
-            updaterUpdating.value = true;
-            try {
-                const r = await window.electron.updaterUpdate();
-                const v = updateStatusOf(r);
-                updaterAvailable.value = v.available;
-                updaterInstallReady.value = v.installReady;
-                updaterStatusKind.value = v.kind;
-                updaterStatus.value = v.text;
-            } catch (e) {
-                updaterStatusKind.value = 'error';
-                updaterStatus.value = '更新失败: ' + (e?.message || e);
-            } finally {
-                updaterUpdating.value = false;
-            }
-        }
-
-        // 装机态：安装已下载的安装包并重启（主进程调用 electron-updater.quitAndInstall）
-        async function doUpdaterRelaunch() {
-            if (!(window.electron && window.electron.updaterRelaunch)) return;
-            updaterInstallReady.value = false;
-            updaterStatusKind.value = 'ok';
-            updaterStatus.value = '正在安装并重启…';
-            try {
-                await window.electron.updaterRelaunch();
-            } catch (e) {
-                updaterStatusKind.value = 'error';
-                updaterStatus.value = '安装失败: ' + (e?.message || e);
-            }
-        }
-
 
         // ─── 通用 (ui-75 精简: 主题/字体项移入「主题」分类; 零消费假控件下线) ───
         // 这一格**不住**在 settings 那团 localStorage 对象里：主进程读的是 user-settings 文档的

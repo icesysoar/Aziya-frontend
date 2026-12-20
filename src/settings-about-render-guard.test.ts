@@ -28,4 +28,14 @@ describe('关于页渲染守卫：源码引用的标识符必须有定义', () =
       expect(line).not.toContain('appPackage')
     }
   })
+
+  it('软件更新行与顶栏升级流程同源（共用 updater-flow，不在设置页另起一套状态）', () => {
+    // 两处界面各写一份升级状态机 → 设置页下载时顶栏不知道、顶栏下载时设置页看不到进度。
+    // 这条闸锁住：设置页必须从 updater-flow.ts 读共享状态，并渲染圆形进度环。
+    expect(source).toMatch(/from '\.\/updater-flow\.ts'/)
+    expect(source).toMatch(/updaterFlow\.busy/)
+    expect(source).toMatch(/alpha-settings__about-update-ring/)
+    expect(source).not.toMatch(/const updaterStatus = ref\(/)
+    expect(source).not.toMatch(/window\.electron\.updaterUpdate\(\)/)
+  })
 })

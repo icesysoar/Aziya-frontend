@@ -17,6 +17,7 @@
  */
 import { computed, ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { IconNodes, IconAppWindow, IconFile } from './node-alpha-icons.ts'
+import { UPDATE_RING_R, UPDATE_RING_C, updateRingOffset } from './updater-view.ts'
 // 那一扇独立窗的标题与 hash 同一个来源（主进程拼 URL、渲染层认 hash 都读它，不各写一遍）
 import { LOGS_TITLE } from './ui-logs-popout.ts'
 import WindowControls from './ui-WindowControls.vue'
@@ -684,17 +685,10 @@ function toggleRight() { emit('toggle-right-panel') }
 // ─── 升级态（WorkBuddy 式）─────────────────────────────────────────
 // logo 在升级态让位给向上箭头 + 外圈进度环：点一下走父组件的四步升级流程，
 // 不再收起侧栏。环用 stroke-dashoffset 走 0→满，转满一圈 = 下载完成。
-const UPDATE_RING_R = 11
-const UPDATE_RING_C = 2 * Math.PI * UPDATE_RING_R
+// 环几何/进度文案唯一出处 = updater-view.ts（设置-关于-软件更新里的环读同一份）。
 const isUpdate = computed(() => props.updateState !== 'none')
 const updatePctRounded = computed(() => Math.round(Math.max(0, Math.min(100, Number(props.updateProgress) || 0))))
-const ringOffset = computed(() => {
-  // 下载刚开始/慢网时百分比可能还很小：至少露出一小段，再配合旋转动画，用户能立刻看到「圆环在转」；
-  // 转满（100）时整圈闭合 = 下载完成。
-  let pct = Math.max(0, Math.min(100, Number(props.updateProgress) || 0))
-  if (props.updateState === 'downloading' && pct < 6) pct = 6
-  return UPDATE_RING_C * (1 - pct / 100)
-})
+const ringOffset = computed(() => updateRingOffset(props.updateProgress, props.updateState))
 function onBrandClick() {
   if (isUpdate.value) { emit('update-click'); return }
   if (props.showPanels) toggleLeft()
