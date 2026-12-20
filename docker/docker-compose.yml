@@ -1,0 +1,26 @@
+# Aziya Web Shell 运行示例
+#
+# 用法：
+#   docker compose -f docker/docker-compose.yml up -d
+#
+# 镜像内容来自对应版本的 Windows 安装包，纯静态，无后端。
+
+services:
+  aziya-web:
+    image: ghcr.io/icesysoar/aziya-frontend:latest
+    container_name: aziya-web
+    ports:
+      - "8081:80"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 3s
+      start_period: 5s
+      retries: 3

@@ -73,7 +73,7 @@ docker run --rm -p 8080:80 soarazero/aziya-frontend:0.1.0-web
 
 Open <http://localhost:8080>. The same image is mirrored at `ghcr.io/icesysoar/aziya-frontend:0.1.0-web`. Both registries use `<version>` and `latest` tags.
 
-This is a **browser preview of the shell UI**, not a containerized Electron desktop app. It deliberately excludes native window controls, tray integration, auto-update, filesystem access, the local backend, and node-package loading. Automation endpoints return JSON errors instead of falling back to HTML. Use the Windows installer when you need the full desktop shell.
+This is a **browser preview of the shell UI**, not a containerized Electron desktop app. It deliberately excludes native window controls, tray integration, auto-update, filesystem access, the local backend, and node-package loading. Automation endpoints return JSON errors instead of falling back to HTML. Use the Windows or Linux installer when you need the full desktop shell.
 
 The image is rebuilt by `.github/workflows/docker-publish.yml` on version tags and can also be dispatched manually.
 

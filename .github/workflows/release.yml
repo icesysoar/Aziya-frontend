@@ -123,3 +123,67 @@ jobs:
             out/Aziya-${{ needs.verify.outputs.version }}-Windows-x64.exe.blockmap
             out/latest.yml
           retention-days: 30
+
+  # Linux 版（2026-12-20 补）：与 Windows 同一 tag、同一版本号，产物 AppImage + deb。
+  # 放在 build 之后：softprops/action-gh-release 对同一 Release 追加资产，串行避免并发竞态。
+  build-linux:
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # AppImage 需要 FUSE；deb 打包需要 fakeroot/dpkg-deb（ubuntu-latest 已带 dpkg-deb，fakeroot 需显式装）
+      - name: Install Linux packaging deps
+        run: sudo apt-get update && sudo apt-get install -y fakeroot
+
+      - name: Build AppImage and deb
+        run: |
+          npm ci --no-audit --no-fund
+          npm run dist:linux
+
+      - name: Collect Linux assets
+        id: linux-assets
+        shell: bash
+        run: |
+          version='${{ needs.verify.outputs.version }}'
+          ls -la out/
+          # electron-builder 的 Linux arch 命名：AppImage=x86_64、deb=amd64（不是 x64）
+          for pat in "Aziya-${version}-Linux-*.AppImage" "Aziya-${version}-Linux-*.deb"; do
+            f=$(find out -maxdepth 1 -name "$pat" | head -1)
+            if [ -z "$f" ]; then
+              echo "::error::缺少 Linux 产物 $pat"
+              exit 1
+            fi
+          done
+
+      - name: Upload Linux assets to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', needs.verify.outputs.version) }}
+          name: ${{ needs.verify.outputs.version }}
+          draft: false
+          prerelease: false
+          # glob 直接交给 action，避开 AppImage=x86_64 / deb=amd64 的命名差异
+          files: |
+            out/Aziya-${{ needs.verify.outputs.version }}-Linux-*.AppImage
+            out/Aziya-${{ needs.verify.outputs.version }}-Linux-*.deb
+
+      - name: Upload Linux artifacts (for debugging)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aziya-${{ needs.verify.outputs.version }}-Linux-x64
+          path: |
+            out/Aziya-${{ needs.verify.outputs.version }}-Linux-*.AppImage
+            out/Aziya-${{ needs.verify.outputs.version }}-Linux-*.deb
+          retention-days: 30
+
+  # Docker 镜像已改为独立发版（2026-12-19 重构）
+  # ---------------------------------------------------------------------------
+  # Docker 版不再跟随 Windows Release 构建，改由 docker-publish.yml 独立触发：
+  #   - 发布 docker-v<version> Release 时自动构建
+  #   - 或在 Actions 页面手动 workflow_dispatch
+  # 这样 Windows 打包失败不会牵连 Docker 版，Docker 版也能单独补发。
