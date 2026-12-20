@@ -20,6 +20,33 @@ import { injectPromotedValuesIntoSubgraph } from './node-promote.ts';
 import { logger } from './core-logger.ts';
 import { fetchWithTimeout } from './core-engine-network.ts';
 import { MERGE_MAX_INPUTS } from './core-nodes.ts';
+import { isGeometry, mergeGeometries } from './geometry-kernel.ts';
+
+/**
+ * 旧值合并路径（兼容分支）：数组展开一层、对象取属性并集补 0、其余合成单一流。
+ * 从「合并」执行器抽出，几何输入不再走这里（由 geometry-kernel 处理）。
+ */
+function mergeLegacyValues(vals) {
+  if (vals.length === 0) return undefined;
+  if (vals.length === 1) return vals[0];
+  // H3: 全是对象 → 属性并集，每个对象补齐缺失属性为 0
+  if (vals.every((v) => v && typeof v === 'object' && !Array.isArray(v))) {
+    const keys = [];
+    for (const v of vals) for (const k of Object.keys(v)) if (!keys.includes(k)) keys.push(k);
+    return vals.map((v) => {
+      const o = {};
+      for (const k of keys) o[k] = Object.prototype.hasOwnProperty.call(v, k) ? v[k] : 0;
+      return o;
+    });
+  }
+  // H1/H5: 其余情况合成单一保序流
+  const stream = [];
+  for (const v of vals) {
+    if (Array.isArray(v)) stream.push(...v);
+    else stream.push(v);
+  }
+  return stream;
+}
 
 /**
  * 运行时注入节点执行器（供插件 / 测试覆盖默认实现）。
@@ -229,23 +256,31 @@ export const NODE_EXECUTORS = {
     if (vals.length > MERGE_MAX_INPUTS) {
       throw new Error(`[合并] 输入数 ${vals.length} 超过 Houdini 上限 ${MERGE_MAX_INPUTS}`);
     }
-    // H3: 全是对象 → 属性并集，每个对象补齐缺失属性为 0（Houdini MergeAttributes 行为）
-    if (vals.every((v) => v && typeof v === 'object' && !Array.isArray(v))) {
-      const keys = [];
-      for (const v of vals) for (const k of Object.keys(v)) if (!keys.includes(k)) keys.push(k);
-      return { MERGED: vals.map((v) => {
-        const o = {};
-        for (const k of keys) o[k] = Object.prototype.hasOwnProperty.call(v, k) ? v[k] : 0;
-        return o;
-      }) };
+
+    // 票03：几何输入走内核（真几何合并），旧 JS 值沿用兼容路径。
+    const geos = vals.filter(isGeometry);
+    if (geos.length === vals.length) {
+      return { MERGED: mergeGeometries(geos) };
     }
-    // H1/H5: 其余情况合成单一保序流；数组输入展开一层，标量/字符串作为元素保留。
-    const stream = [];
-    for (const v of vals) {
-      if (Array.isArray(v)) stream.push(...v);
-      else stream.push(v);
+    if (geos.length > 0) {
+      const geoMerged = mergeGeometries(geos);
+      const legacyMerged = mergeLegacyValues(vals.filter((v) => !isGeometry(v)));
+      // 单一流：每组只放一次，位置由各组首次出现的输入顺序决定（H1/H5 保序）。
+      const stream = [];
+      let geoPushed = false;
+      let legacyPushed = false;
+      for (const v of vals) {
+        if (isGeometry(v)) {
+          if (!geoPushed) { stream.push(geoMerged); geoPushed = true; }
+        } else if (!legacyPushed) {
+          if (Array.isArray(legacyMerged)) stream.push(...legacyMerged);
+          else stream.push(legacyMerged);
+          legacyPushed = true;
+        }
+      }
+      return { MERGED: stream };
     }
-    return { MERGED: stream };
+    return { MERGED: mergeLegacyValues(vals) };
   },
 
   /**
