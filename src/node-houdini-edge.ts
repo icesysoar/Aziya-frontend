@@ -9,7 +9,7 @@
 // ⚠ 勿回退（每一种都被实测否定过）：① 处处弯曲的贝塞尔 / 连续曲率；② 正交 Z 形 —— 出不来「直线可以是斜的」；③ 把半径改小（8px 视觉「拐得不够」）；④ 让 stub 长过圆角半径 —— 端口处重新长出笔直尾巴；⑤ 把「空间不足」写成贝塞尔退化。
 // 旧几何（stub 导引段 + 折线圆角 + 共线短路）已废弃：routePoints / roundPath / isCollinear / pointAt 在本文件无调用者，只作对照 —— 改形状请动 beltPath。
 import { h, useAttrs } from 'vue';
-import { BaseEdge, Position } from '@vue-flow/core';
+import { BaseEdge, Position, useVueFlow } from '@vue-flow/core';
 import { getNodeDef } from './node-registry.ts';
 import { isEdgeTypeMismatch } from './node-port-types.ts';
 import { EDGE } from './node-plate-tokens.ts';
@@ -18,6 +18,7 @@ import { useUiStore } from './ui-store.ts';
 import { resolveWireStyle, wireStyleVar } from './wire-style-table.ts';
 import { wireNormalForHandle } from './node-wire-angle.ts';
 import { dotsForEdge } from './node-wire-dots.ts';
+import { railTargetForEdge } from './node-multi-input-rail.ts';
 
 /** 端口朝向 → 单位法线向量 */
 function normalOf(position) {
@@ -321,6 +322,10 @@ export const HoudiniEdge = {
         // 边对象自身的字段 (判红要用; vue-flow 把整条 edge 的字段作为 props 注入边组件)
         sourceHandle: { type: [String, Object], default: null },
         targetHandle: { type: [String, Object], default: null },
+        // VueFlow EdgeWrapper 的真实注入名（见 @vue-flow/core EdgeWrapper render：传 sourceHandleId/targetHandleId，
+        // 不传 sourceHandle/targetHandle）。长条落位必须读这一对，否则运行时永远 null。
+        sourceHandleId: { type: [String, Object], default: null },
+        targetHandleId: { type: [String, Object], default: null },
         pathOptions: { type: Object, default: () => ({}) },
         // 线的路由点住 edge.data.dots（Alt+点线加的）；id 给真机手势用来认哪一根线。
         id: { type: [String, Number], default: null },
@@ -332,6 +337,9 @@ export const HoudiniEdge = {
         const attrs = useAttrs();
         // 连线值回显读 ui-store（本组件在画布组件树内，Pinia 活跃）。缺省关，不读不算。
         const uiStore = useUiStore();
+        // 票05：multi-input 长条的入线落位要读全图边表（连接顺序）。独立渲染（单测无 provider）时退回 null。
+        let flow = null;
+        try { flow = useVueFlow(); } catch (e) { flow = null; }
         return () => {
             // （2026-11-22 用户裁定：一颗端口恒一颗点，多条线端点全部落在同一颗点上
             //   —— 线端槽位偏移随散点样式一起退役。线在空中由皮带几何自然扇开。）
@@ -344,10 +352,25 @@ export const HoudiniEdge = {
             const tgtDef = props.targetNode ? getNodeDef(props.targetNode.type || props.targetNode.data?.type) : null;
             const sourceNormal = wireNormalForHandle(props.sourceNode, srcDef, props.sourceHandle, 'output', normalOf(props.sourcePosition));
             const targetNormal = wireNormalForHandle(props.targetNode, tgtDef, props.targetHandle, 'input', normalOf(props.targetPosition));
+            // 票05：目标是 multi-input 端口时，端点沿牌顶长条按连接顺序落位（中间那条是 handle 中心，其余左右分布）。
+            // VueFlow 运行时只给 targetHandleId（EdgeWrapper 传参），旧单测/独立渲染才走 targetHandle → 两者都认。
+            const railHandle = props.targetHandleId ?? props.targetHandle;
+            const railEnd = (props.targetNode && tgtDef)
+                ? railTargetForEdge({
+                    targetNode: props.targetNode,
+                    targetDef: tgtDef,
+                    targetHandle: railHandle,
+                    edgeId: props.id,
+                    edges: flow && flow.edges ? flow.edges.value : null,
+                    baseX: props.targetX,
+                    baseY: props.targetY,
+                })
+                : null;
+            const targetX = railEnd ? railEnd.x : props.targetX;
             const dots = dotsForEdge(props.id, props.data);
             const [path, labelX, labelY] = getHoudiniPath({
                 sourceX: props.sourceX, sourceY: props.sourceY,
-                targetX: props.targetX, targetY: props.targetY,
+                targetX, targetY: props.targetY,
                 sourcePosition: props.sourcePosition,
                 targetPosition: props.targetPosition,
                 sourceNormal, targetNormal, dots,
@@ -375,7 +398,7 @@ export const HoudiniEdge = {
             // GraphWireLongFadedAlpha 0.6 @ LongFadeLength 5.0英寸；LongerFadedAlpha 0.1 @ 10.0英寸。
             // 1英寸 ≈ 77.8px（同 EDGE.STUB 换算）⇒ 5.0英寸≈389px、10.0英寸≈778px。
             const PX_PER_INCH = 77.8;
-            const wireLen = Math.hypot(props.targetX - props.sourceX, props.targetY - props.sourceY);
+            const wireLen = Math.hypot(targetX - props.sourceX, props.targetY - props.sourceY);
             const longFade = 5.0 * PX_PER_INCH;
             const longerFade = 10.0 * PX_PER_INCH;
             let wireAlpha = 1;

@@ -116,6 +116,7 @@ import BlueprintContainerNode from './node-blueprint-container-node.ts';
 // 共享瓦片（renderCompactBar 与蓝图壳同一颗瓦片）：isNodeLocked 也从那儿来（原 isNodeLockedInline）。
 import { renderNodeTile, isNodeLocked } from './node-tile-view.ts';
 import { mergeInputList } from './merge-input-list.ts';
+import { multiInputRailHandleStyle } from './node-multi-input-rail.ts';
 // 子图下钻视图里的「连入 / 连出」两块（派生件，不进文档）
 import SubgraphIONode from './node-subgraph-io-node.ts';
 import { useCanvasNavigationStore } from './node-canvas-navigation.ts';
@@ -782,9 +783,15 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
     // 锚点只服务上下边（左右边 zone 的把手吃 top/left 双轴会跟锚点坐标系冲突），
     // 与 createHandle 内的 anchorOnTB 守卫同一判据，覆层分流以这里为准。
     const _anchor = (_zone === 'left' || _zone === 'right') ? null : anchorForPort(_shapeName, 'input', _idx, _total);
+    // 票05：multi-input 输入口（port_cardinality: multiple）不是一颗圆点，而是一颗横跨牌顶的长条；
+    // 拖线落点可在这条长条任意处，各入线端点由边组件按连接顺序分布（node-multi-input-rail.ts）。
+    const _railStyle = (_zone === 'left' || _zone === 'right')
+      ? null
+      : (getPortCardinality(nodeDef, inp.name) === 'multiple' ? multiInputRailHandleStyle(_shapeName) : null);
     return { anchored: !!_anchor, vn: createHandle('target', inp.name, t, _idx, _total, familyColor(p ? p.family : familyOf(t)), _zone,
       shapeOf && shapeOf(inp.name, 'target', nodeDef),
-      _anchor) };
+      _anchor,
+      _railStyle ? { className: 'alpha-node__handle--multi-rail', style: _railStyle } : undefined) };
   }).filter(Boolean);
   const outPortItems = (allOutputs || []).map((out: any, idx: number) => {
     const t = String(out.type || 'STRING');

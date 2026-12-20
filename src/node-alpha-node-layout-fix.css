@@ -2476,3 +2476,24 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* ── 票05 · Houdini multi-input「长条接口」──────────────────────────────────
+   原版机制（SideFX 论坛 topic/40854 + opwire）：merge 等多输入节点只一颗输入口，
+   不是一颗颗分开的点，而是横跨牌顶的一条长条；多条入线连在这条长条上，按连接顺序
+   从左到右落位。这里只负责长条本体的呈现与命中：
+     · 宽度/位置由形状输入锚点跨度派生（内联 --an-rail-width / left），形状换版本时自动变；
+     · 高度 7px、胶囊圆角，颜色仍走端口类型色（familyColor，内联 background）；
+     · 整条元素本身是 vue-flow__handle，拖线落在这条长条的任意位置都能命中（elementFromPoint）。
+   覆盖 .alpha-node__handle 的 7px 圆点尺寸与 .vue-flow__handle-top 的「整颗推出牌外」。 */
+.node-editor-shell .alpha-node__handle--multi-rail {
+  width: var(--an-rail-width, 81%) !important;
+  height: 7px !important;
+  min-width: 0 !important;
+  border-radius: 999px !important;
+  cursor: crosshair;
+}
+.node-editor-shell .alpha-node__handle--multi-rail.vue-flow__handle-top {
+  top: 0 !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%) !important;
+}

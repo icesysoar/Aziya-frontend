@@ -29,9 +29,9 @@ function mergeTile(): VNode {
   }, {
     displayTitle: 'merge1',
     mergeInputs: [
-      { order: 1, label: '几何源 A', sourceId: 'a' },
-      { order: 2, label: '几何源 B', sourceId: 'b' },
-      { order: 3, label: '几何源 C', sourceId: 'c' },
+      { order: 1, label: '几何源 A', sourceId: 'a', edgeId: 'e-a' },
+      { order: 2, label: '几何源 B', sourceId: 'b', edgeId: 'e-b' },
+      { order: 3, label: '几何源 C', sourceId: 'c', edgeId: 'e-c' },
     ],
   })
 }
