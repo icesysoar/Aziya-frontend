@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 > nul
-rem ASCII-only wrapper: main logic lives in release.cjs (Node handles UTF-8 safely; batch + Chinese = mojibake on GBK console)
+rem ASCII-only wrapper: main logic lives in scripts/release/release.mjs
 setlocal
 cd /d "%~dp0"
-node release.cjs %*
+node scripts\release\release.mjs %*
 endlocal

@@ -34,7 +34,13 @@
     "patch:install": "npm run build && node src/sys-patch-install.ts",
     "test": "node src/dev-vitest-run.ts",
     "test:watch": "vitest",
-    "coverage": "node src/dev-vitest-run.ts --coverage"
+    "coverage": "node src/dev-vitest-run.ts --coverage",
+    "release": "node scripts/release/release.mjs",
+    "release:windows": "node scripts/release/release.mjs --target=windows",
+    "release:linux": "node scripts/release/release.mjs --target=linux",
+    "release:docker": "node scripts/release/release.mjs --target=docker",
+    "release:check": "node src/sys-release-config-check.ts",
+    "release:meta": "node src/sys-release-update-meta.ts"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.1",

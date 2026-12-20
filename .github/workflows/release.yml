@@ -1,36 +1,49 @@
 name: Release
 
-# 为什么要有这个 workflow（2026-11-30 补）：此前发版**全靠人手动**跑
-#   npm run dist:win → 手动推 tag → 手动建 Release → 手动传 3 个资产
-# 每一步都靠人记着，漏一步就出「tag 推了但 Release 没建」「latest.yml 没传」
-# 「装到新版但 updater 指向旧版」这类事故 —— 这正是「安装包版本混乱」的源头。
-# 现在整条链在 CI 里跑完，且**版本号三处互校**（照 Houdini 的做法抄：
-# 目录名 / setup_bash / exe FileVersion 三处互证，见知识库 18 章）：
-#   ① tag 推导的版本  ② package.json 的 version  ③ 打出来的 exe 的 FileVersion
-# 三处必须一致，不一致直接判红 —— 不出「各说各话」的包。
+# 一次发版把 Windows + Linux + Docker 全出齐（2026-12-20 重构）：
+#   verify（版本/固定参数闸门） → prepare-release（先建好 Release，避免两个平台抢着建） →
+#   build-windows ∥ build-linux（各自验证自己的更新元数据再上传） →
+#   publish-docker（复用 docker-publish.yml 出多架构镜像）
+# 平台参数固定在 release.config.json，CI 的 node/runner/electron/electron-builder/nginx 必须与它一致
+# （verify 里跑 src/sys-release-config-check.ts，漂了直接红）。
+# 触发入口统一走发版脚本（scripts/release/release.mjs，或 release.cmd / release.sh / scripts/release/release-*.{cmd,sh}）：
+# 脚本负责 bump 版本 → 提交 → 推 master + tag → workflow_dispatch 本工作流（targets=all/windows/linux/docker）→ 等完成并核对资产。
+# 不再用 push tag 自动触发：否则脚本 dispatch 一次 + tag push 再触发一次 = 重复打包/并发打架。
 on:
-  push:
-    tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'   # 只认三段式 semver tag（v1.0.0）
   workflow_dispatch:
     inputs:
       version:
         description: 'Version to release (for example 1.0.0)'
         required: true
+      targets:
+        description: 'all = Windows + Linux + Docker；也可只补某个平台'
+        type: choice
+        default: all
+        options:
+          - all
+          - windows
+          - linux
+          - docker
 
 permissions:
-  contents: write   # 建 Release / 传资产要写权限
+  contents: write
+  packages: write
+
+# 固定参数真源在 release.config.json；这里必须与它一致（sys-release-config-check.ts 会校）。
+env:
+  NODE_VERSION: "22.24.0"
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.ref }}-${{ inputs.targets || 'all' }}
   cancel-in-progress: false
 
 jobs:
   verify:
-    # 第一关：tag 与 package.json 对不对得上。不对就别浪费十几分钟去构建。
-    runs-on: ubuntu-latest
+    # 第一关：tag 与 package.json 对不对得上 + 固定参数闸门。不对就别浪费十几分钟去构建。
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.check.outputs.version }}
+      targets: ${{ steps.check.outputs.targets }}
     steps:
       - uses: actions/checkout@v4
 
@@ -39,7 +52,14 @@ jobs:
         run: |
           REF="${{ github.event.inputs.version || github.ref_name }}"
           VERSION="$(printf '%s' "$REF" | sed -e 's/^v//')"
+          TARGETS="${{ github.event.inputs.targets || 'all' }}"
+          case "$TARGETS" in
+            all|windows|linux|docker) ;;
+            *) echo "::error::targets=$TARGETS 不支持"; exit 1 ;;
+          esac
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "targets=$TARGETS" >> "$GITHUB_OUTPUT"
+          echo "目标版本：$VERSION，目标：$TARGETS"
 
           PKG_VERSION="$(node -p "require('./package.json').version")"
           echo "tag 推导版本：$VERSION"
@@ -51,16 +71,42 @@ jobs:
           fi
           echo "版本一致 ✓"
 
-  build:
+      - name: Verify pinned release parameters
+        run: node src/sys-release-config-check.ts
+
+  prepare-release:
+    # 先确保 Release 存在：Windows/Linux 两个 job 并行上传资产时不会同时「创建 Release」撞 422。
     needs: verify
-    # 必须用 windows：NSIS 只能在 Windows 上打
-    runs-on: windows-latest
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure GitHub Release exists
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG 已存在，复用并刷新标题"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Aziya Shell v${VERSION}" >/dev/null || true
+          else
+            echo "创建 Release $TAG"
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Aziya Shell v${VERSION}" --generate-notes
+          fi
+
+  build-windows:
+    needs: [verify, prepare-release]
+    if: ${{ needs.verify.outputs.targets == 'all' || needs.verify.outputs.targets == 'windows' }}
+    # 必须用 windows：NSIS 只能在 Windows 上打（runner 固定 windows-2025，见 release.config.json）
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: ${{ env.NODE_VERSION }}
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -73,15 +119,15 @@ jobs:
 
       - name: Build installer
         env:
-          # electron-builder 自己要跑 electron-builder 的依赖树
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run dist:win
 
       - name: Version parity (strict)
         # 打包完再校一次：产物里的版本必须与 tag 一致。
-        # 这一关抓的是「构建过程里版本被某处改掉了」——
-        # 单看 tag 与 package.json 是看不出来的（它们本来就一致）。
         run: node src/sys-version-parity.ts --strict
+
+      - name: Verify Windows update metadata
+        run: node src/sys-release-update-meta.ts verify-win --version=${{ needs.verify.outputs.version }} --out=out
 
       - name: Collect release assets
         id: assets
@@ -96,12 +142,8 @@ jobs:
           $missing = @()
           foreach ($name in $expected) {
             $path = Join-Path 'out' $name
-            if (Test-Path $path) {
-              Write-Host "found: $name"
-            } else {
-              Write-Host "MISSING: $name"
-              $missing += $name
-            }
+            if (Test-Path $path) { Write-Host "found: $name" }
+            else { Write-Host "MISSING: $name"; $missing += $name }
           }
           if ($missing.Count -gt 0) {
             Write-Error "缺少发布资产：$($missing -join ', ')"
@@ -109,19 +151,16 @@ jobs:
           }
           "version=$version" >> $env:GITHUB_OUTPUT
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          # tag 用触发的那一个（workflow_dispatch 时用版本号补一个 tag）
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', needs.verify.outputs.version) }}
-          name: Aziya Shell v${{ needs.verify.outputs.version }}
-          draft: false
-          prerelease: false
-          generate_release_notes: true
-          files: |
-            out/Aziya-${{ needs.verify.outputs.version }}-Windows-x64.exe
-            out/Aziya-${{ needs.verify.outputs.version }}-Windows-x64.exe.blockmap
-            out/latest.yml
+      - name: Upload Windows assets to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          gh release upload "v${env:VERSION}" `
+            "out/Aziya-${env:VERSION}-Windows-x64.exe" `
+            "out/Aziya-${env:VERSION}-Windows-x64.exe.blockmap" `
+            "out/latest.yml" `
+            --repo "${{ github.repository }}" --clobber
 
       - name: Upload artifacts (for debugging)
         uses: actions/upload-artifact@v4
@@ -133,19 +172,19 @@ jobs:
             out/latest.yml
           retention-days: 30
 
-  # Linux 版（2026-12-20 补）：与 Windows 同一 tag、同一版本号，产物 AppImage + deb。
-  # 放在 build 之后：softprops/action-gh-release 对同一 Release 追加资产，串行避免并发竞态。
+  # Linux 版与 Windows 并行：同一 tag、同一版本号，产物 AppImage + deb + latest-linux.yml + Docker 用的 dist 包。
   build-linux:
-    needs: [verify, build]
-    runs-on: ubuntu-latest
+    needs: [verify, prepare-release]
+    if: ${{ needs.verify.outputs.targets == 'all' || needs.verify.outputs.targets == 'linux' || needs.verify.outputs.targets == 'docker' }}
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: ${{ env.NODE_VERSION }}
 
-      # AppImage 需要 FUSE；deb 打包需要 fakeroot/dpkg-deb（ubuntu-latest 已带 dpkg-deb，fakeroot 需显式装）
+      # AppImage 需要 FUSE；deb 打包需要 fakeroot/dpkg-deb（ubuntu-24.04 已带 dpkg-deb，fakeroot 需显式装）
       - name: Install Linux packaging deps
         run: sudo apt-get update && sudo apt-get install -y fakeroot
 
@@ -155,32 +194,51 @@ jobs:
           node node_modules/electron/install.js
           npm run dist:linux
 
+      - name: Merge and verify Linux update metadata
+        run: |
+          set -euo pipefail
+          V="${{ needs.verify.outputs.version }}"
+          node src/sys-release-update-meta.ts merge-linux --version="$V" --out=out
+          node src/sys-release-update-meta.ts verify-linux --version="$V" --out=out
+
+      - name: Package renderer dist for Docker
+        run: |
+          set -euo pipefail
+          V="${{ needs.verify.outputs.version }}"
+          tar czf "out/aziya-dist-${V}.tar.gz" -C . dist
+          tar tzf "out/aziya-dist-${V}.tar.gz" | grep -qx 'dist/index.html'
+
       - name: Collect Linux assets
         id: linux-assets
         shell: bash
         run: |
-          version='${{ needs.verify.outputs.version }}'
+          set -euo pipefail
+          V="${{ needs.verify.outputs.version }}"
           ls -la out/
-          # electron-builder 的 Linux arch 命名：AppImage=x86_64、deb=amd64（不是 x64）
-          for pat in "Aziya-${version}-Linux-*.AppImage" "Aziya-${version}-Linux-*.deb"; do
-            f=$(find out -maxdepth 1 -name "$pat" | head -1)
-            if [ -z "$f" ]; then
-              echo "::error::缺少 Linux 产物 $pat"
+          for f in \
+            "Aziya-${V}-Linux-x86_64.AppImage" \
+            "Aziya-${V}-Linux-amd64.deb" \
+            "latest-linux.yml" \
+            "aziya-dist-${V}.tar.gz"; do
+            if [ ! -f "out/$f" ]; then
+              echo "::error::缺少 Linux 产物 $f"
               exit 1
             fi
           done
 
       - name: Upload Linux assets to Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', needs.verify.outputs.version) }}
-          name: Aziya Shell v${{ needs.verify.outputs.version }}
-          draft: false
-          prerelease: false
-          # glob 直接交给 action，避开 AppImage=x86_64 / deb=amd64 的命名差异
-          files: |
-            out/Aziya-${{ needs.verify.outputs.version }}-Linux-*.AppImage
-            out/Aziya-${{ needs.verify.outputs.version }}-Linux-*.deb
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          V="$VERSION"
+          gh release upload "v${V}" \
+            "out/Aziya-${V}-Linux-x86_64.AppImage" \
+            "out/Aziya-${V}-Linux-amd64.deb" \
+            "out/latest-linux.yml" \
+            "out/aziya-dist-${V}.tar.gz" \
+            --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Upload Linux artifacts (for debugging)
         uses: actions/upload-artifact@v4
@@ -189,11 +247,21 @@ jobs:
           path: |
             out/Aziya-${{ needs.verify.outputs.version }}-Linux-*.AppImage
             out/Aziya-${{ needs.verify.outputs.version }}-Linux-*.deb
+            out/latest-linux.yml
+            out/aziya-dist-${{ needs.verify.outputs.version }}.tar.gz
           retention-days: 30
 
-  # Docker 镜像已改为独立发版（2026-12-19 重构）
-  # ---------------------------------------------------------------------------
-  # Docker 版不再跟随 Windows Release 构建，改由 docker-publish.yml 独立触发：
-  #   - 发布 docker-v<version> Release 时自动构建
-  #   - 或在 Actions 页面手动 workflow_dispatch
-  # 这样 Windows 打包失败不会牵连 Docker 版，Docker 版也能单独补发。
+  # Docker 多架构镜像：复用独立工作流 docker-publish.yml（也支持单独手动补发）。
+  # all：等 Windows/Linux 都成功才推镜像；docker：允许只补镜像（前置平台 job 被跳过不算失败）。
+  publish-docker:
+    needs: [verify, prepare-release, build-windows, build-linux]
+    if: ${{ always() && !failure() && !cancelled() && (needs.verify.outputs.targets == 'all' || needs.verify.outputs.targets == 'docker') }}
+    uses: ./.github/workflows/docker-publish.yml
+    with:
+      version: ${{ needs.verify.outputs.version }}
+      release_tag: v${{ needs.verify.outputs.version }}
+      update_latest: true
+    secrets: inherit
+    permissions:
+      contents: read
+      packages: write

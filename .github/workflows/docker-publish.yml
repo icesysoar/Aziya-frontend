@@ -6,22 +6,19 @@ name: Publish Docker image
 # Windows 版出任何问题都不影响 Docker 版出镜像。
 #
 # 触发方式：
-#   1. 发布 Docker 专用 Release（tag 形如 docker-v0.1.14）→ 自动构建
-#   2. Actions 页面手动 workflow_dispatch，指定版本号补发
+#   1. 随主发版工作流 release.yml（Windows+Linux 成功后）经 workflow_call 自动推镜像
+#   2. Actions 页面手动 workflow_dispatch，指定版本号单独补发
+#
+# 注意：不再监听 release: published —— 主发版流程会先建 Release 再上传资产，
+# 监听 release 会导致镜像在资产传完前抢跑（只能回退解 exe），且与 workflow_call 重复构建。
 #
 # 前端产物来源（按优先级自动选择）：
-#   A. Release 资产 aziya-dist-<version>.tar.gz（Docker 专用，推荐）
-#      内部结构：dist/ 目录，由维护方在本地构建后上传
-#   B. Release 资产 Aziya-<version>-Windows-x64.exe（兼容旧流程）
+#   A. Release 资产 aziya-dist-<version>.tar.gz（Linux job 顺手打的 dist 包，首选）
+#      内部结构：dist/ 目录
+#   B. Release 资产 Aziya-<version>-Windows-x64.exe（手动补发时的兼容回退）
 #      从安装包 app.asar 里提取 dist/
-#
-# 为什么不再用 workflow_call：Windows 打包与 Docker 发版解耦，
-# 不再需要 release.yml 串行调用，也不再受 Windows 构建失败牵连。
 
 on:
-  # 手动在网页上建 Release 时走这条
-  release:
-    types: [published]
   # 手动补发 / 重发
   workflow_dispatch:
     inputs:
@@ -29,6 +26,28 @@ on:
         description: '要发布的版本号（三段式，例如 0.1.14）'
         required: true
         type: string
+      release_tag:
+        description: '从哪个 Release tag 取前端产物（留空=docker-v<版本>）'
+        required: false
+        type: string
+        default: ''
+      update_latest:
+        description: '是否把 latest 指向这个版本'
+        required: false
+        type: boolean
+        default: true
+  # 随主发版工作流 release.yml 一起跑：Windows + Linux 都成功后自动推镜像
+  workflow_call:
+    inputs:
+      version:
+        description: '版本号（三段式）'
+        required: true
+        type: string
+      release_tag:
+        description: '上传了 aziya-dist-<版本>.tar.gz 的 Release tag'
+        required: false
+        type: string
+        default: ''
       update_latest:
         description: '是否把 latest 指向这个版本'
         required: false
@@ -40,7 +59,7 @@ permissions:
   packages: write
 
 concurrency:
-  group: docker-publish-${{ inputs.version || github.event.release.tag_name }}
+  group: docker-publish-${{ inputs.version }}
   cancel-in-progress: false
 
 jobs:
@@ -53,8 +72,9 @@ jobs:
       - name: Resolve version and image tags
         id: ver
         env:
-          RAW_VERSION: ${{ inputs.version || github.event.release.tag_name }}
-          UPDATE_LATEST: ${{ github.event_name == 'release' && !github.event.release.prerelease || inputs.update_latest }}
+          RAW_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ inputs.release_tag || format('docker-v{0}', inputs.version) }}
+          UPDATE_LATEST: ${{ inputs.update_latest }}
         run: |
           set -euo pipefail
           APP_VERSION="$(printf '%s' "$RAW_VERSION" | sed -e 's/^docker-//' -e 's/^v//' -e 's/-.*$//')"
@@ -83,6 +103,7 @@ jobs:
 
           {
             echo "app_version=${APP_VERSION}"
+            echo "release_tag=${RELEASE_TAG}"
             echo "ghcr_image=${GHCR}"
             echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "tags<<__TAGS_EOF__"
@@ -96,7 +117,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.release.target_commitish || github.ref }}
+          ref: ${{ inputs.release_tag || github.ref }}
 
       - name: Verify package.json version
         env:
@@ -113,7 +134,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APP_VERSION: ${{ steps.ver.outputs.app_version }}
-          RELEASE_TAG: ${{ github.event.release.tag_name || format('docker-v{0}', inputs.version) }}
+          RELEASE_TAG: ${{ steps.ver.outputs.release_tag }}
         run: |
           set -euo pipefail
           mkdir -p release
