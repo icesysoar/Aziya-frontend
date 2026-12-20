@@ -18,7 +18,7 @@ import { useUiStore } from './ui-store.ts';
 import { resolveWireStyle, wireStyleVar } from './wire-style-table.ts';
 import { wireNormalForHandle } from './node-wire-angle.ts';
 import { dotsForEdge } from './node-wire-dots.ts';
-import { railTargetForEdge } from './node-multi-input-rail.ts';
+import { railSlotNormal, railTargetForEdge } from './node-multi-input-rail.ts';
 
 /** 端口朝向 → 单位法线向量 */
 function normalOf(position) {
@@ -350,11 +350,13 @@ export const HoudiniEdge = {
             // 未登记节点 / 无锚点 / 解析失败 → 回退 normalOf(position)，默认零视觉变化。
             const srcDef = props.sourceNode ? getNodeDef(props.sourceNode.type || props.sourceNode.data?.type) : null;
             const tgtDef = props.targetNode ? getNodeDef(props.targetNode.type || props.targetNode.data?.type) : null;
-            const sourceNormal = wireNormalForHandle(props.sourceNode, srcDef, props.sourceHandle, 'output', normalOf(props.sourcePosition));
-            const targetNormal = wireNormalForHandle(props.targetNode, tgtDef, props.targetHandle, 'input', normalOf(props.targetPosition));
+            // VueFlow 运行时只给 handleId（EdgeWrapper 传 sourceHandleId/targetHandleId），
+            // 不给 sourceHandle/targetHandle；旧单测/独立渲染才走后者 → 两者都认（票06）。
+            const srcHandle = props.sourceHandleId ?? props.sourceHandle;
+            const tgtHandle = props.targetHandleId ?? props.targetHandle;
+            const sourceNormal = wireNormalForHandle(props.sourceNode, srcDef, srcHandle, 'output', normalOf(props.sourcePosition));
             // 票05：目标是 multi-input 端口时，端点沿牌顶长条按连接顺序落位（中间那条是 handle 中心，其余左右分布）。
-            // VueFlow 运行时只给 targetHandleId（EdgeWrapper 传参），旧单测/独立渲染才走 targetHandle → 两者都认。
-            const railHandle = props.targetHandleId ?? props.targetHandle;
+            const railHandle = tgtHandle;
             const railEnd = (props.targetNode && tgtDef)
                 ? railTargetForEdge({
                     targetNode: props.targetNode,
@@ -366,6 +368,10 @@ export const HoudiniEdge = {
                     baseY: props.targetY,
                 })
                 : null;
+            // 票06：入线按所在槽位的原版锚点法线进入长条（cigar 左 102.6° → 右 75.24°）；无槽位 → 单端口法线。
+            const railNormal = railEnd ? railSlotNormal(railEnd.shape, railEnd.index, railEnd.total) : null;
+            const targetNormal = railNormal
+                ?? wireNormalForHandle(props.targetNode, tgtDef, tgtHandle, 'input', normalOf(props.targetPosition));
             const targetX = railEnd ? railEnd.x : props.targetX;
             const targetY = railEnd ? railEnd.y : props.targetY;
             const dots = dotsForEdge(props.id, props.data);
@@ -391,7 +397,7 @@ export const HoudiniEdge = {
             const stroke = 'var(--an-wire)';
             // 类型不匹配 → 红虚线 (ui 四轮「连接错误应该报红色」)。原先只在 styledEdges 里
             // 上 style, 与颜色同一条被绕过的路 —— 搬到这里才真正生效。
-            const mismatch = isEdgeTypeMismatch(props.sourceHandle, props.targetHandle);
+            const mismatch = isEdgeTypeMismatch(srcHandle, tgtHandle);
             // BaseEdge 把 $attrs 并入 path 元素。⚠️ 实测是**整体替换** edge.style 而非逐键合并
             // (只传 stroke/color 时 strokeWidth 1.6 会掉回 vue-flow 默认 1px, 线明显变细)
             // —— 故线型必须在这里给全。
@@ -414,7 +420,7 @@ export const HoudiniEdge = {
             // 颜色无关：只标文字，不碰 stroke（连线单色青绿裁定）。labelShowBg 给个底衬保证可读。
             let wireLabel;
             if (uiStore.showWireValues && props.id != null) {
-                const wv = wireEdgeValues(uiStore.executionResults, [{ id: props.id, source: props.source, sourceHandle: props.sourceHandle }]);
+                const wv = wireEdgeValues(uiStore.executionResults, [{ id: props.id, source: props.source, sourceHandle: srcHandle }]);
                 wireLabel = wv.get(String(props.id))?.display || undefined;
             }
             // 独立连线样式表（Houdini default.wirestyles 对齐）：边可用 data.wireStyle 声明样式名，

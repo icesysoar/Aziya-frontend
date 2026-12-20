@@ -18,6 +18,7 @@ import { portAnchorsOf } from './node-port-anchors.ts'
 import { shapeForNodeType } from './node-shape-registry.ts'
 import { getPortCardinality, parsePortName } from './node-port-types.ts'
 import { inputEdgesForPort } from './merge-input-list.ts'
+import { angleToNormal } from './node-wire-angle.ts'
 
 export interface RailSpan {
   xMin: number
@@ -192,8 +193,40 @@ export function railYOffsetPx(shape: unknown, index: number, total: number, node
   return ((y == null ? c.yMin : y) - c.yMin) * w
 }
 
-/** 该输入端口是否声明为 multi-input（port_cardinality[name] === 'multiple'）。 */
-export function isMultiInputPort(def: unknown, handleId: unknown): boolean {
+/**
+ * 第 index 条入线落在长条槽位处、原版锚点法线的角度（deg）。
+ * 真源 = 形状表 inputs 锚点的 [x,y,angle]（cigar 102.6°→75.24°）：槽位比例 f 对应的 x 处
+ * 在相邻锚点间按 x 线性插值角度。无锚点 → null（调用方回退四方向）。
+ */
+export function railSlotAngle(shape: unknown, index: number, total: number): number | null {
+  const anchors = portAnchorsOf(shape, 'input')
+    .filter((a) => Number.isFinite(a.x) && Number.isFinite(a.y) && Number.isFinite(a.angle))
+    .sort((a, b) => a.x - b.x)
+  if (!anchors.length) return null
+  if (anchors.length === 1) return anchors[0].angle
+  const span = inputRailSpan(shape)
+  const x = span.xMin + (span.xMax - span.xMin) * railSlotFraction(index, total)
+  if (x <= anchors[0].x) return anchors[0].angle
+  const last = anchors[anchors.length - 1]
+  if (x >= last.x) return last.angle
+  for (let i = 0; i < anchors.length - 1; i++) {
+    const a = anchors[i]
+    const b = anchors[i + 1]
+    if (x <= b.x) {
+      const dx = b.x - a.x
+      const t = dx > 1e-12 ? (x - a.x) / dx : 0
+      return a.angle + (b.angle - a.angle) * t
+    }
+  }
+  return last.angle
+}
+
+/** 第 index 条入线在该槽位的屏幕外法线（单位向量）；无锚点角度 → null。 */
+export function railSlotNormal(shape: unknown, index: number, total: number): { x: number; y: number } | null {
+  return angleToNormal(railSlotAngle(shape, index, total))
+}
+
+/** 该输入端口是否声明为 multi-input（port_cardinality[name] === 'multiple'）。 */export function isMultiInputPort(def: unknown, handleId: unknown): boolean {
   const portName = parsePortName(String(handleId ?? ''))
   if (!portName) return false
   return getPortCardinality(def, portName) === 'multiple'
@@ -215,6 +248,8 @@ export interface RailTarget {
   y: number
   index: number
   total: number
+  /** 目标节点的形状名（法线按该形状锚点角度取） */
+  shape: string
 }
 
 /**
@@ -233,5 +268,5 @@ export function railTargetForEdge(p: RailTargetParams): RailTarget | null {
   const nodeWidth = Number.isFinite(rawW) && rawW > 0 ? rawW : 110
   const dx = railOffsetPx(shape, idx, list.length, nodeWidth)
   const dy = railYOffsetPx(shape, idx, list.length, nodeWidth)
-  return { x: p.baseX + dx, y: p.baseY + dy, index: idx, total: list.length }
+  return { x: p.baseX + dx, y: p.baseY + dy, index: idx, total: list.length, shape }
 }
