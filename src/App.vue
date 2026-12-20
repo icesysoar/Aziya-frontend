@@ -12,7 +12,8 @@
 import { computed, ref, watch, defineAsyncComponent, onMounted, onUnmounted, nextTick } from 'vue'
 let docChangedTimer: number | null = null
 import { IconClose } from './node-alpha-icons.ts'
-import { askConfirm } from './core-app-confirm.ts'
+// 升级流程（顶栏 logo 环 + 设置-关于-软件更新共用一份状态机）住在 updater-flow.ts
+import { UPD_AUTO_INTERVAL_MS, onUpdaterFocus, onUpdaterLogoClick, updaterLogoState, updaterPercent, updaterStartupCheck } from './updater-flow.ts'
 // 文件导入 ref
 const importFileRef = ref<HTMLInputElement | null>(null)
 import { useUiStore } from './ui-store.ts'
@@ -453,94 +454,8 @@ function onWindowFileDrop(e: DragEvent) {
   fileDropActive.value = false
   void importWorkflowFiles(pickWorkflowFiles(e.dataTransfer?.files))
 }
-// 一次开机只查一次；「暂不」之后本次不再 nag。量不到/离线/本地领先 ⇒ 主进程回 show:false，安静。
-type UpdBannerInfo = {
-  ahead: number | null
-  channel?: 'installed' | 'source'
-  remoteVersion?: string
-  currentVersion?: string
-}
-const updBanner = ref<UpdBannerInfo | null>(null)
-const updBusy = ref(false)
-const updReady = ref(false)          // 下载完成，等第二次确认再安装
-const updInstalling = ref(false)
-const updProgress = ref<{ percent: number; mbps: number } | null>(null)
-const updErr = ref('')
+// 开机自动查更新（晚 6 秒 + 每 30 分钟）与聚焦节流复查的定时器；查到的结果写进共享升级状态
 let updTimer: ReturnType<typeof setTimeout> | null = null
-
-// logo 按钮的升级态：有新版→箭头；下载中→外圈按百分比转；下载完→转满等确认。
-// 装好了或出了错就退回常态（错误走确认框告诉用户，不在 logo 上挂永久红点）。
-const updLogoState = computed<'none' | 'available' | 'downloading' | 'ready'>(() => {
-  if (updInstalling.value) return 'none'
-  if (updErr.value) return 'none'
-  if (updReady.value) return 'ready'
-  if (updBusy.value) return 'downloading'
-  if (updBanner.value) return 'available'
-  return 'none'
-})
-async function updStartupCheck() {
-  const w = window as unknown as { electron?: { updaterStartupNotice?: () => Promise<{ show: boolean } & UpdBannerInfo> } }
-  try {
-    const n = await w.electron?.updaterStartupNotice?.()
-    if (n?.show) updBanner.value = {
-      ahead: n.ahead ?? null,
-      channel: n.channel,
-      remoteVersion: n.remoteVersion,
-      currentVersion: n.currentVersion,
-    }
-  } catch { /* 没查到 ≠ 有更新：不出声，也不假装成功 */ }
-}
-
-// WorkBuddy 式四步（用户 2026-12-16）：
-// ① 有更新 → logo 变箭头（updLogoState）  ② 点箭头 → 问「是否升级」
-// ③ 确定 → 下载，外圈进度环转              ④ 下载完 → 问「是否安装」，确定则重启装好
-async function onUpdateClick() {
-  if (updBusy.value || updInstalling.value) return
-  if (updReady.value) {
-    const yes = await askConfirm({
-      title: '下载完成',
-      body: '升级包已下载完成。现在安装并重启应用？',
-      cta: '安装并重启',
-    })
-    if (!yes) return
-    const w = window as unknown as { electron?: { updaterRelaunch?: () => Promise<any> } }
-    if (!w.electron?.updaterRelaunch) return
-    updInstalling.value = true
-    try { await w.electron.updaterRelaunch() }
-    catch (e) { updInstalling.value = false; updErr.value = String((e as Error)?.message || e) }
-    return
-  }
-  const info = updBanner.value
-  if (!info) return
-  const ver = info.remoteVersion ? ` v${info.remoteVersion}` : ''
-  const yes = await askConfirm({
-    title: '发现新版本',
-    body: `发现新版本${ver}（当前${info.currentVersion ? ` v${info.currentVersion}` : '版本'}）。现在开始下载升级包？`,
-    cta: '开始升级',
-  })
-  if (!yes) return
-  await updDownload()
-}
-async function updDownload() {
-  const w = window as unknown as { electron?: { updaterUpdate?: () => Promise<any>; updaterOnProgress?: (cb: (p: { percent: number; mbps: number }) => void) => (() => void) | void } }
-  if (!w.electron?.updaterUpdate) return
-  updBusy.value = true
-  updProgress.value = null
-  updErr.value = ''
-  // 下载进度驱动 logo 外圈进度环（慢网络下也要看得到在动）
-  const stopProgress = w.electron.updaterOnProgress?.((p) => { updProgress.value = p })
-  try {
-    const r = await w.electron.updaterUpdate()
-    if (r?.ok && r?.updated) updReady.value = true
-    else updErr.value = String(r?.error || '下载未完成（本地与主线可能已分叉）')
-  } catch (e) {
-    updErr.value = String((e as Error)?.message || e)
-  } finally {
-    if (typeof stopProgress === 'function') stopProgress()
-    updBusy.value = false
-    updProgress.value = null
-  }
-}
 onMounted(() => {
   window.addEventListener('alpha-open-settings', onOpenSettingsEvent)
   window.addEventListener('alpha-node-event', onCanvasNodeEvent)
@@ -747,16 +662,18 @@ function runMainShellSideEffects(): void {
     toast.showToast('warning', '界面可能是旧版：构建产物落后于源码 —— 请运行 npm run build 后重启应用', 12000)
   }
   // 开机自动查更新：晚 6 秒后台查一次（不抢启动），判据在主进程 decideStartupNotice，有新版就把 logo 变成箭头；
-  // 之后每 6 小时再查一次 —— 长开壳的用户靠开机那一次追不上白天发的新版。
+  // 之后每 30 分钟再查一次 —— 长开壳的用户靠开机那一次追不上白天发的新版。
   // 升级提示不再有「暂不」横幅：箭头一直在，用户想升就点、不想点不影响使用。
-  updTimer = setTimeout(() => { void updStartupCheck() }, 6000)
-  updTimer = setInterval(() => { void updStartupCheck() }, 6 * 60 * 60 * 1000)
+  updTimer = setTimeout(() => { void updaterStartupCheck() }, 6000)
+  updTimer = setInterval(() => { void updaterStartupCheck() }, UPD_AUTO_INTERVAL_MS)
+  window.addEventListener('focus', onUpdaterFocus)
 }
 onMounted(() => {
   // 副窗只渲染自己 —— 主窗专属的那一整套（工作流图 / 三条定时器 / WebSocket / 运行时注入）不装。
   if (!lightBoot) runMainShellSideEffects()
 })
 onUnmounted(() => {
+  if (updTimer) { clearTimeout(updTimer); clearInterval(updTimer); updTimer = null }
   window.removeEventListener('alpha-settings-saved', onEnvRecheck)
   window.removeEventListener('focus', onEnvRecheck)
   // 宿主一并注销：页面没了，留着会让工具摸到一份死引用（§1.6 假成功）。
@@ -2336,9 +2253,9 @@ function cancelPageEdit() {
     <template v-else>
     <!-- ui-20: 统一顶栏外壳（对齐设计稿 workflow-mode-switch.html；业务动作已按用户口径暂隐） -->
     <AppTopShell
-      :update-state="updLogoState"
-      :update-progress="updProgress?.percent ?? 0"
-      @update-click="onUpdateClick"
+      :update-state="updaterLogoState"
+      :update-progress="updaterPercent"
+      @update-click="onUpdaterLogoClick"
       :title="topBarTitle"
       :file-name="wfFileName"
       :mode="shellMode"

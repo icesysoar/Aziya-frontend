@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "repo": "icesysoar/Aziya-frontend",
+  "releaseWorkflow": "release.yml",
+  "nodeVersion": "22.24.0",
+  "runners": {
+    "windows": "windows-2025",
+    "linux": "ubuntu-24.04"
+  },
+  "toolchain": {
+    "electron": "45.5.0",
+    "electronBuilder": "26.8.1"
+  },
+  "docker": {
+    "baseImage": "nginx:1.27-alpine",
+    "platforms": ["linux/amd64", "linux/arm64"]
+  },
+  "targets": {
+    "windows": {
+      "runner": "windows-2025",
+      "assets": [
+        "Aziya-${version}-Windows-x64.exe",
+        "Aziya-${version}-Windows-x64.exe.blockmap",
+        "latest.yml"
+      ]
+    },
+    "linux": {
+      "runner": "ubuntu-24.04",
+      "assets": [
+        "Aziya-${version}-Linux-x86_64.AppImage",
+        "Aziya-${version}-Linux-amd64.deb",
+        "latest-linux.yml"
+      ]
+    },
+    "docker": {
+      "fetchesAsset": "aziya-dist-${version}.tar.gz",
+      "images": [
+        "ghcr.io/icesysoar/aziya-frontend:${version}",
+        "ghcr.io/icesysoar/aziya-frontend:${version}-web",
+        "ghcr.io/icesysoar/aziya-frontend:latest"
+      ]
+    }
+  }
+}

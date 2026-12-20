@@ -1051,6 +1051,80 @@
   color: var(--text-muted);
 }
 
+/* 软件更新进度（2026-12-20）：与顶栏 logo 升级环同款（固定品牌青 #249c92，不走主题 token），
+   圆环按 download-progress 走弧长，下载中自转；下载完整圈闭合高亮。 */
+.alpha-settings__about-update-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  min-width: 0;
+}
+.alpha-settings__about-update-ring {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  color: #249c92;
+}
+.alpha-settings__about-update-ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.alpha-settings__about-update-ring-track {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  opacity: 0.18;
+}
+.alpha-settings__about-update-ring-arc {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 14px 14px;
+  transition: stroke-dashoffset 0.25s linear;
+}
+.alpha-settings__about-update-ring-arrow {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.alpha-settings__about-update-ring.is-downloading .alpha-settings__about-update-ring-arc {
+  animation: oa-settings-upd-ring-spin 1.2s linear infinite;
+}
+.alpha-settings__about-update-ring.is-downloading .alpha-settings__about-update-ring-arrow {
+  animation: oa-settings-upd-arrow-pulse 1.4s ease-in-out infinite;
+}
+@keyframes oa-settings-upd-ring-spin {
+  from { transform: rotate(-90deg); }
+  to { transform: rotate(270deg); }
+}
+@keyframes oa-settings-upd-arrow-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+.alpha-settings__about-update-ring.is-ready .alpha-settings__about-update-ring-arc {
+  opacity: 1;
+  filter: drop-shadow(0 0 3px rgba(36, 156, 146, 0.55));
+}
+.alpha-settings__about-update-progress-text {
+  font: var(--an-font-caption);
+  line-height: 1.4;
+  color: var(--an-card-foreground);
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
+.alpha-settings__about-update-progress.is-ready .alpha-settings__about-update-progress-text {
+  color: var(--an-primary, #2d9089);
+}
+
+
 /* 版权收底: 居中, 与卡片群拉开间距 */
 .alpha-settings__about-footer {
   margin-top: 26px;

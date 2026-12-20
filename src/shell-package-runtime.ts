@@ -10,7 +10,7 @@ import { registerMenuContribution, unregisterMenuContributionsByPkg, type MenuCo
 import { registerCapabilityRequests, unregisterCapabilitiesByPkg, type CapabilityRequest } from './node-capability-requests.ts'
 import { checkDeclaredContributions, contributionErrors, type DeclaredContributions } from './sys-check-contributions.ts'
 // 统一日志写入口：ctx.logCenter.append 落到 addExecutionLog（页面字段由执行状态层权威补戳）
-import { addExecutionLog } from './core-execution-status.ts'
+import { addExecutionLog, setNodeOutputs } from './core-execution-status.ts'
 // 跨板总线（2026-12-06 壳补 #2）：替代各包自带的 window.__KB_SHARED__，按工作流页分桶、壳负责销毁
 import { createPackageShared, setSharedPageKeyProvider } from './core-package-shared.ts'
 // 统一弹层（2026-12-06 壳补 #6）：复用壳已有的确认/输入弹窗，包不再各写一套或用 window.prompt
@@ -72,6 +72,8 @@ export interface ShellPackageContext {
   logCenter: { append: (entry: { ts?: number | string; nodeId?: string | null; type?: string | null; level?: string; page?: string | null; message: string; count?: number }) => unknown }
   /* 板→本包 server.mjs 的进程内调用口（2026-12-06 壳补 #1，最重要）：server.mjs 导出 invoke(route, body, context)，壳经后端路由转交，不经 TCP；manifest 必须声明 server.mjs。取代七个 127.0.0.1:821x 环回监听 */
   invoke: (route: string, body?: unknown) => Promise<unknown>
+  /* 能力包把节点当前出口值写进壳的出口表（与执行器 noteNodeOutcome 同一张表）：供连线输入口与下游 Board 只读消费 */
+  publishOutputs: (nodeId: string, outputs: Record<string, unknown> | null) => void
   /* 板级持久化（2026-12-06 壳补 #4）：物理落点 `<隐私根>/package-data/<id>/`（R4 删包即净），取代 localStorage */
   storage: { get: (key: string) => Promise<unknown>; set: (key: string, value: unknown) => Promise<void> }
   /* 跨板总线（2026-12-06 壳补 #2）：按工作流页分作用域，换页即销毁；on 返回退订函数 */
@@ -332,7 +334,7 @@ export function nodeCapability(definition: ShellNodeDefinition, manifest: ShellP
     capability.__shellBoard = defineComponent({
       name: `ShellPackageBoard-${manifest.id}-${definition.type}`,
       /* 2026-11-30 修：NodeContent 是 Board 的唯一挂载点，它传的是 `block`（buildNodeBlock 载荷：{ nodeId, blockType, nodeType, title, widgetValues }）；旧声明只收 value/node/outputs/widgetValues，未声明 block 会落进 attrs，包内 renderBoard 拿到的 props 里一个字段都没有 —— 表现为「所有面板恒定空/尚未运行」。此处按壳实际传参声明 block，并把 block.widgetValues 抬到顺位第一 */
-      props: ['block', 'value', 'node', 'outputs', 'widgetValues', 'isRunning', 'onNodeEvent', 'onStop'],
+      props: ['block', 'value', 'node', 'outputs', 'inputs', 'widgetValues', 'isRunning', 'onNodeEvent', 'onStop'],
       setup(props) {
         return () => {
           const p = props as unknown as Record<string, unknown>
@@ -416,6 +418,9 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
     },
     logCenter: {
       append(entry) { return addExecutionLog(entry) },
+    },
+    publishOutputs(nodeId, outputs) {
+      setNodeOutputs(String(nodeId || ''), outputs || null)
     },
     invoke(route, body) {
       // 板→本包 server.mjs：经后端路由进程内转交（POST /api/node-packages/<id>/invoke），不经 TCP（2026-12-06 壳补 #1）

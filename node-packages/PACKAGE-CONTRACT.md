@@ -12,6 +12,8 @@
 >
 > **contract-12 修订（2026-12-19，不升版本号，避免存量包 R7 判红）补三个壳开口、清包内自绘债**：新增 `ctx.controls.menu(...)` 下拉浮层容器（包只给内容与定位，容器皮肤/关闭/role 归壳，禁再自造 `class:'xxx-menu'`，CP-01）、`ctx.readFileText(path)` 读本地文件文本（配 `ctx.pickFiles`，主进程绝对路径/普通文件/≤20MB 三闸，禁 `createElement('input')`+`file.text()`）、`ctx.dialog.promptMultiline(...)` 多行输入弹框（Ctrl/Cmd+Enter 提交，禁 `createElement('textarea')` 手搓弹层）。三者都是纯加法接口，旧包不调用不受影响；R13 的执行口径不变（禁自绘裸控件），这三个口是"要走的正路"而非豁免。
 >
+> **§11 修订（2026-12-19，不升版本号）端口必连与连线规矩落闸**：新增 **P6 输入口必须显式声明 `required: true|false`**（Houdini `opmininputs` 口径）；**P4 同名控件+端口** 与 **P6 未声明 required** 由 `check:package` 判红（实现 `src/sys-check-port-rules.ts`，不再静默去重吞口）。`required: true` 的端口未接线 → 执行引擎按 `required-input-unwired` 拒绝执行 + 画布红点 + 载入体检播报（`checkRequiredInputs` / `requiredPortMissing` / `wireAudit` 同一套判据）。新增 **P7 连了必须被消费（无死线）**、**P8 类型与语义双约束** 为工作流图级审查项。
+>
 > **从 contract-3 起，每个包必须自带本文件的一份副本**（见 R7）—— 包离开壳也能自解释，接手的人不必去猜规则在哪。
 > **contract-4 新增 R12**：数值步进器的参数名必须内嵌进胶囊（见 R12）。
 > **contract-5 新增 R13**：板内参数控件（开关/文本/选择/数字）一律走 `ctx.controls.*` 工厂，禁自绘禁复刻（见 R13）；工厂同步新增 `toggle` 开口。
@@ -749,8 +751,13 @@ Houdini 的节点接口很少，参数很多——这不是「建议」，是它
 | P3 | 复合节点的接口只算 `subgraph.inputs` / `subgraph.outputs` | 内部节点各自的端口不向外暴露 |
 | P4 | **控件不得当端口**：widget 只进 `widgets`（参数），不许再把同名项塞进 `inputs` | 复刻族（ComfyUI 等）同样适用。要让「参数被上游驱动」走壳的 widget slot 连线（`widget:<名>`），不占端口 |
 | P5 | **同族多输入并成一个口**：多个同质输入（图片2…图片8）合成一个口，靠「同口多源 → 数组」收多条 | 不许保留 `图片2..图片8` 这类并排同族口 |
+| P6 | **每个输入口必须显式声明必连/可选**：`inputs.<口>` 写 `required: true`（必连）或 `required: false`（可选）；不写或非布尔 `check:package` 判红 | Houdini `opmininputs` 口径：`required: true` 未接线 → 执行引擎拒绝执行（`required-input-unwired`）+ 画布红点 + 载入体检播报；`widgets` 参数有默认值，不吃这套。`P6` 让每个口必须表态，杜绝"默认可选、摆上去就能跑" |
+| P7 | **连了就必须被消费（无死线）**：连到输入口的线，执行器必须真的读该口（`inputs.<口>`）；连了不读 = 死线，整改时删线或补读取 | 图级审查项（工作流连线核对）：打包产物的执行器变量会压缩，包检查器静态判不了，按工作流审计/整改清单逐线核对 |
+| P8 | **类型与语义双约束**：线两端类型须通过 `checkCompatible`（类型不匹配不得连）；端口名/标签须反映真实数据语义，不许把人格当会话、把文本当平台 ID 这类乱连 | 类型闸已由 `checkConnectionRules` 执行；语义为图级审查项，逐线核对改名/改接 |
 
-`check:package` 对超过 P1 的节点**判红**（不装载）。确实需要多口时，走 P4/P5 的统一做法（或复合节点），**不再逐包开特例、不再动壳的 8 口红线**——规矩一视同仁。
+`check:package` 对超过 P1、**P4 同名控件+端口**、**P6 未声明 `required`** 的节点**判红**（不装载；P4/P6 判据在 `src/sys-check-port-rules.ts`，单测直测同一份）。确实需要多口时，走 P4/P5 的统一做法（或复合节点），**不再逐包开特例、不再动壳的 8 口红线**——规矩一视同仁。
+
+**连线规矩落地位置**：P6 的必连在壳执行链三处同口径生效——`capabilityToNodeDef` 把 `required: true` 的端口落成 `meta.must_wire: true`；`checkRequiredInputs`（执行闸）、`requiredPortMissing`（画布红点）、`wireAudit`（载入体检）都由 `node-port-types.ts` 的同一份 `mustWireCandidates` 遍历 required + optional 里 `must_wire` 的口。P7/P8 是**工作流图层**的规矩（包自身看不出线怎么连），当前由连线审计/整改清单核对，不冒充 `check:package` 硬闸。
 
 **为什么**：Houdini 用 `opmininputs` / `opmaxinputs` 把接口数量控制在小范围内，把成百的可调项收进参数面板；我们照同一套底层逻辑，用契约 + 自检把“做包的判断”前置到交付之前，避免节点上屏后才发现接口太多、连线混乱、参数和端口混在一起。
 

@@ -17,6 +17,7 @@
  */
 import { computed, ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { IconNodes, IconAppWindow, IconFile } from './node-alpha-icons.ts'
+import { UPDATE_RING_R, UPDATE_RING_C, updateRingOffset } from './updater-view.ts'
 // 那一扇独立窗的标题与 hash 同一个来源（主进程拼 URL、渲染层认 hash 都读它，不各写一遍）
 import { LOGS_TITLE } from './ui-logs-popout.ts'
 import WindowControls from './ui-WindowControls.vue'
@@ -684,13 +685,10 @@ function toggleRight() { emit('toggle-right-panel') }
 // ─── 升级态（WorkBuddy 式）─────────────────────────────────────────
 // logo 在升级态让位给向上箭头 + 外圈进度环：点一下走父组件的四步升级流程，
 // 不再收起侧栏。环用 stroke-dashoffset 走 0→满，转满一圈 = 下载完成。
-const UPDATE_RING_R = 11
-const UPDATE_RING_C = 2 * Math.PI * UPDATE_RING_R
+// 环几何/进度文案唯一出处 = updater-view.ts（设置-关于-软件更新里的环读同一份）。
 const isUpdate = computed(() => props.updateState !== 'none')
-const ringOffset = computed(() => {
-  const pct = Math.max(0, Math.min(100, Number(props.updateProgress) || 0))
-  return UPDATE_RING_C * (1 - pct / 100)
-})
+const updatePctRounded = computed(() => Math.round(Math.max(0, Math.min(100, Number(props.updateProgress) || 0))))
+const ringOffset = computed(() => updateRingOffset(props.updateProgress, props.updateState))
 function onBrandClick() {
   if (isUpdate.value) { emit('update-click'); return }
   if (props.showPanels) toggleLeft()
@@ -719,7 +717,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
         class="ws-brand-toggle"
         :class="{ 'is-plain': !showPanels, 'is-update': isUpdate, 'is-downloading': updateState === 'downloading', 'is-ready': updateState === 'ready' }"
         type="button"
-        :title="isUpdate ? (updateState === 'ready' ? '升级包已下载完成，点此完成升级' : updateState === 'downloading' ? '正在下载升级包…' : '发现新版本，点此升级') : (showPanels ? (leftCollapsed ? '展开左侧栏' : '收起左侧栏') : title)"
+        :title="isUpdate ? (updateState === 'ready' ? '升级包已下载完成，点此完成升级' : updateState === 'downloading' ? `正在下载升级包… ${updatePctRounded}%` : '发现新版本，点此升级') : (showPanels ? (leftCollapsed ? '展开左侧栏' : '收起左侧栏') : title)"
         :aria-label="isUpdate ? '升级应用' : (showPanels ? (leftCollapsed ? '展开左侧栏' : '收起左侧栏') : title)"
         @click="onBrandClick"
       >
@@ -1131,13 +1129,25 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-/* 下载中整圈缓慢自转，给出「在动」的信号；转满后停住，等第二次确认 */
+/* 下载中：圆环自转（看得见在动）+ 箭头呼吸；转满（ready）停住整圈闭合，等第二次确认 */
+.ws-brand-toggle.is-downloading .ws-brand-toggle__update-ring {
+  animation: oa-upd-ring-spin 1.2s linear infinite;
+}
+@keyframes oa-upd-ring-spin {
+  from { transform: rotate(-90deg); }
+  to { transform: rotate(270deg); }
+}
 .ws-brand-toggle.is-downloading .ws-brand-toggle__update-arrow {
   animation: oa-up-arrow-pulse 1.4s ease-in-out infinite;
 }
 @keyframes oa-up-arrow-pulse {
   0%, 100% { opacity: 0.45; }
   50% { opacity: 1; }
+}
+/* 下载完成（ready）：圆环闭合停住，轻微高亮提示可以升级 */
+.ws-brand-toggle.is-ready .ws-brand-toggle__update-ring {
+  opacity: 1;
+  filter: drop-shadow(0 0 3px rgba(36, 156, 146, 0.55));
 }
 /* 升级态 hover 不再淡出成侧栏图标：整枚保持可见 */
 .ws-brand-toggle.is-update:hover .ws-brand-toggle__update,

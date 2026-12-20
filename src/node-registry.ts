@@ -63,6 +63,7 @@ import { resolveBoardRenderers, getBoardRendererFromCache } from './node-board-r
 export { resolveBoardRenderers, getBoardRendererFromCache };
 // 节点内容统一组件 (nodes-66 PM 十次迭代 Part 1): 与 node-capability / widgets 同为 .ts 模块；→ 不拖入 .vue (node:test 直跑安全); 依赖单向 (node-content 不 import 本文件)；本文件把"节点定义查询 + widget 渲染器"注入给它 (依赖倒置), 于是两态的内容与配置控件；逐控件同源, 且不产生 ESM 环；⚠ `nodeDataRevMap` 不在这里取：那一份的真家在 `node-data-rev.ts` 这片叶子（下面 142 行那条 import）；两边都写就把同一个绑定声明了两次 ⇒ **模块解析当场 SyntaxError**（实测：`Identifier 'nodeDataRevMap'；has already been declared`），而 node 是"加载即报错"—— mock 后端起不动 ⇒ 前端拿不到工作流名单；界面读起来就是"所有工作流都空白"。2026-10-06 那次整合把两条 import 都留下了，就是这么坏的；这条由锁 `mock-real-boot.test.ts` 钉着（真起一个后端 + 应答 /api/agents），别再靠肉眼扫
 import { setNodeContentHost, resolveNodeTitle, nodeDataRev } from './node-content.ts';
+import { wireInputValues } from './core-wire-values.ts';
 
 // 属性栏/参数区也要说得出「这格被外壳接管了」—— 接管判据只有一份（subgraph-interface；的 widgetTakeover，经 store 接上响应式），这里只是把它递给 node-content，不在那边重算一遍
 let takeoverDegraded = false;
@@ -80,6 +81,14 @@ setNodeContentHost({
   },
   // 蓝图壳判定递给 node-content（图标键只在 node-icon-key.ts 定义一处；画布瓦片靠宿主递 iconOverride、其余几处靠这一格 —— 两边必须指向同一枚立方体）
   isBlueprintType: (type) => isBlueprintUuid(String(type || '')),
+  // Board 只读输入口：边表是当前画布真相，上游值取最近一次出口值（含能力包实时发布的出口值）
+  inputsOf: (nodeId) => {
+    try {
+      return wireInputValues(String(nodeId || ''), useUiStore().edges || [], (sourceId) => outputsOf(sourceId));
+    } catch (e) {
+      return {};
+    }
+  },
   takeoverOf: (nodeId, name) => {
     try {
       return useCanvasNavigationStore().widgetTakeoverOf(nodeId, name);
@@ -94,7 +103,7 @@ setNodeContentHost({
   },
 });
 
-import { nodeStatus, nodeProgress, nodeErrorText } from './core-execution-status.ts';
+import { nodeStatus, nodeProgress, nodeErrorText, outputsOf } from './core-execution-status.ts';
 // 2026-10-05 助手远程操控：节点级「谁在操作」高亮（WS node_agent_op → agent-op-status.ts）
 import { agentOps } from '../node-packages/agent/core/agent-op-status.ts';
 // 2026-10-05 性能收口：卡片按节点读 data 修订号（写哪颗只有那颗重 diff，不再 O(N)）

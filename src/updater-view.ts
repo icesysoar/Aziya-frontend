@@ -81,6 +81,36 @@ export function bannerActionOf(n: BannerShape, busy: boolean, progress: { percen
   return progress ? `下载中 ${progress.percent}%（${progress.mbps}MB/s）` : '准备下载…'
 }
 
+// 进度环几何唯一出处：顶栏 logo 升级环与设置-关于-软件更新里的环共用这一份，
+// 两处不能各算一套（否则同一百分比画出来弧长不一样）。
+export const UPDATE_RING_R = 11
+export const UPDATE_RING_C = 2 * Math.PI * UPDATE_RING_R
+export type UpdateRingState = 'none' | 'available' | 'downloading' | 'ready'
+
+export function updateRingOffset(percent: number, state: UpdateRingState): number {
+  // 下载刚开始/慢网时百分比可能还很小：至少露出一小段，再配合旋转动画，用户能立刻看到「圆环在转」；
+  // 转满（100）时整圈闭合 = 下载完成。
+  let pct = Math.max(0, Math.min(100, Number(percent) || 0))
+  if (state === 'downloading' && pct < 6) pct = 6
+  return UPDATE_RING_C * (1 - pct / 100)
+}
+
+/** 下载中的进度文案（一处措辞，顶栏 tooltip 与设置页进度行共用）。 */
+export function downloadProgressText(progress: { percent: number; mbps: number } | null): string {
+  if (!progress) return '准备下载升级包…'
+  const pct = Math.round(Math.max(0, Math.min(100, Number(progress.percent) || 0)))
+  const speed = Number(progress.mbps) > 0 ? ` · ${Number(progress.mbps).toFixed(1)} MB/s` : ''
+  return `正在下载升级包 ${pct}%${speed}`
+}
+
+/** 开机自动检查发现新版本时的状态行文案（与手动检查同一套措辞）。 */
+export function noticeStatusOf(n: BannerShape): string {
+  if (n.channel === 'installed') {
+    return `发现新版本 v${n.remoteVersion || '?'}（当前 v${n.currentVersion || '?'}），点「下载安装包」升级`
+  }
+  return (n.ahead != null ? `主线领先 ${n.ahead} 个提交` : '主线有新的提交，点「更新到主线」升级')
+}
+
 // 进度订阅的可撤销 seam：注册返回把手，谁注册谁负责摘，避免横幅反复打开时监听越攒越多。
 export function createProgressSubscription(
   add: (event: string, cb: (...args: unknown[]) => void) => unknown,

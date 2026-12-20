@@ -752,6 +752,29 @@ function zonesDeclaresPort(def, portName: string): boolean {
   return !!z && Object.prototype.hasOwnProperty.call(z, portName);
 }
 
+/**
+ * 输入端口的必连候选清单（契约 §11 P6）：
+ *   · input.required 全部（含控件——是否真必连由 requiredPortMustWire 再判，控件默认吃默认值豁免）；
+ *   · input.optional 里显式 meta.must_wire === true 的数据口（能力包 canvas.ports.input.<口>.required:true
+ *     由 capabilityToNodeDef 落到这一格）。其余可选参数/端口不拦。
+ * 三处消费（checkRequiredInputs / requiredPortMissing / wireAudit）共用这一份遍历，避免口径分叉。
+ */
+function mustWireCandidates(def: any): Array<[string, unknown]> {
+  const out: Array<[string, unknown]> = [];
+  const req = def?.input?.required;
+  if (req && typeof req === 'object') {
+    for (const [name, w] of Object.entries(req)) out.push([name, w]);
+  }
+  const opt = def?.input?.optional;
+  if (opt && typeof opt === 'object') {
+    for (const [name, w] of Object.entries(opt)) {
+      const m = Array.isArray(w) ? w[1] : undefined;
+      if (m && typeof m === 'object' && (m as { must_wire?: unknown }).must_wire === true) out.push([name, w]);
+    }
+  }
+  return out;
+}
+
 /** 一格必填口是否强制连线（checkRequiredInputs / requiredPortMissing 共用的那段算术） */
 function requiredPortMustWire(def, portName: string, w: [unknown, unknown?]): boolean {
   const type = Array.isArray(w) ? w[0] : undefined;
@@ -776,9 +799,7 @@ function requiredPortMustWire(def, portName: string, w: [unknown, unknown?]): bo
  */
 export function checkRequiredInputs(def, inputs) {
   const missing = [];
-  const req = def?.input?.required;
-  if (!req || typeof req !== 'object') return missing;
-  for (const [name, w] of Object.entries(req)) {
+  for (const [name, w] of mustWireCandidates(def)) {
     if (String(name).startsWith('_')) continue;
     if (!Array.isArray(w)) continue;
     if (inputs?.[name] !== undefined && inputs?.[name] !== null) continue;
@@ -794,11 +815,12 @@ export function checkRequiredInputs(def, inputs) {
  */
 export function requiredPortMissing(def, portName: string, count: number): boolean {
   if (count > 0) return false;
-  const req = def?.input?.required;
-  if (!req || typeof req !== 'object') return false;
-  const w = req[portName];
-  if (!w || !Array.isArray(w)) return false;
-  return requiredPortMustWire(def, portName, w as [unknown, unknown?]);
+  for (const [name, w] of mustWireCandidates(def)) {
+    if (name !== portName) continue;
+    if (!Array.isArray(w)) return false;
+    return requiredPortMustWire(def, name, w as [unknown, unknown?]);
+  }
+  return false;
 }
 
 /**
@@ -818,9 +840,7 @@ export function wireAudit(nodes, edges, getNodeDef) {
     }
     for (const n of nodes as any[]) {
       const def = typeof getNodeDef === 'function' ? getNodeDef(n.type) : null;
-      const req = def?.input?.required;
-      if (!req || typeof req !== 'object') continue;
-      for (const name of Object.keys(req)) {
+      for (const [name] of mustWireCandidates(def)) {
         if (String(name).startsWith('_')) continue;
         const c = countBy.get(`${n.id}\u0000${name}`) || 0;
         if (requiredPortMissing(def, name, c)) issues.push({ nodeId: String(n.id), nodeType: String(n.type), port: name });

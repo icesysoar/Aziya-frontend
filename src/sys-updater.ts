@@ -24,6 +24,8 @@ type AutoUpdaterLike = {
   quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => void
   setFeedURL: (url: { provider: string; owner: string; repo: string }) => void
   autoInstallOnAppQuit: boolean
+  /** 必须关掉：electron-updater 默认 true，checkForUpdates() 会直接在后台开始下载且无进度——2026-12-20 实测就是这个让圆环永远停在 0%。 */
+  autoDownload: boolean
   // EventEmitter 基类自带：download-progress 进度事件挂这里（2026-12-14 升级横幅进度条用——慢网络下「处理中…」没有百分比，用户以为卡死，实测教训）
   on?: (event: string, cb: (p: unknown) => void) => void
   removeAllListeners?: (event?: string) => void
@@ -51,6 +53,9 @@ async function getAutoUpdater(): Promise<AutoUpdaterLike> {
   } catch { /* 只读目录写不了就跳过：patch:install 每次都会补种 */ }
   // 升级包落盘后不自动装（由用户点「更新并重启」显式触发 quitAndInstall）。
   updater.autoInstallOnAppQuit = false
+  // 关掉自动下载：否则启动检查/手动检查只要发现新版就会在后台直接开始下载，
+  // 用户点升级时下载早已在进行（进度监听挂晚了，收不到事件，圆环永远 0%）。下载只由 updater:update 显式触发。
+  updater.autoDownload = false
   _autoUpdater = updater
   return _autoUpdater
 }
@@ -267,9 +272,11 @@ async function applyInstalledUpdate(progressCb?: (p: UpdProgress) => void): Prom
         updater.on('download-progress', (raw: unknown) => {
           const p = raw as { percent?: number; bytesPerSecond?: number }
           try {
+            const rawPct = Number(p.percent)
+            const pct = Number.isFinite(rawPct) ? Math.max(0, Math.min(100, Math.round(rawPct * 10) / 10)) : 0
             progressCb({
-              percent: Math.max(0, Math.min(100, Math.round(p.percent || 0))),
-              mbps: Math.round((p.bytesPerSecond || 0) / 1048576 * 10) / 10,
+              percent: pct,
+              mbps: Math.round((Number(p.bytesPerSecond) || 0) / 1048576 * 100) / 100,
             })
           } catch { /* 回调异常不影响下载 */ }
         })
@@ -278,7 +285,17 @@ async function applyInstalledUpdate(progressCb?: (p: UpdProgress) => void): Prom
     // 2026-12-14 修「Please check update first」（实测：设置页独立点「下载安装包」不先点检查必炸）—— electron-updater 的 downloadUpdate 依赖最近一次 check 留下的 updateInfo，没有就拒绝；下载前先查一次（顺手把 remoteVersion 一起带回）
     const check = await withRetry('检查更新', () => updater.checkForUpdates())
     const remoteVersion = check?.updateInfo?.version
+    if (check && check.isUpdateAvailable === false) {
+      return {
+        ok: true, available: false, localCommits: null, remoteCommits: null, remoteSha: null,
+        updated: false, channel: 'installed', currentVersion,
+        ...(remoteVersion ? { remoteVersion } : {}),
+        error: '已经是最新版本，没有可下载的安装包',
+      }
+    }
     const files = await withRetry('下载安装包', () => updater.downloadUpdate(), 3, 6000)
+    // 兜底：安装包已在缓存里（downloadUpdate 秒回）或没收到进度事件时，也把圆环送到 100%。
+    try { progressCb?.({ percent: 100, mbps: 0 }) } catch { /* 进度回调失败不影响结果 */ }
     return {
       ok: true,
       available: false,

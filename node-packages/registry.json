@@ -1,0 +1,63 @@
+{
+  "contract": "11",
+  "generatedAt": "2026-12-19T08:37:10.374Z",
+  "root": "E:\\WorkBuddy\\Aziya_node\\Aziya_frontend\\node-packages",
+  "note": "壳生成，勿手改；登记写在各包 package.json（types/workflows/permissions/server）",
+  "packages": [
+    {
+      "id": "example-node",
+      "name": "示例节点包",
+      "version": "1.0.0",
+      "types": [
+        "example.hello"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/my-hello.json",
+          "page": "my-hello",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": true,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "wq-blueprint",
+      "name": "WQ 因子研究",
+      "version": "2.4.7",
+      "types": [
+        "wq/strategy",
+        "wq/vault",
+        "wq/pyramid",
+        "wq/data-source",
+        "wq/scope",
+        "wq/hypothesis",
+        "wq/launcher",
+        "wq/digging",
+        "wq/gate",
+        "wq/harden",
+        "wq/repair",
+        "wq/submit",
+        "wq/memory",
+        "wq/alphas-db"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/wq.json",
+          "page": "wq",
+          "nodes": 14,
+          "edges": 24
+        }
+      ],
+      "permissions": [
+        "network.fetch"
+      ],
+      "server": true,
+      "state": "active",
+      "blockedBy": []
+    }
+  ]
+}

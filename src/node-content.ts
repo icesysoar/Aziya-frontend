@@ -182,6 +182,8 @@ interface NodeContentHost {
   takeoverOf?: (nodeId: string, widgetName: string) => { portId: string; label: string; driven: boolean } | null
   /* 这一颗是不是蓝图壳（判据在 node-registry 那一侧，本文件只递读法）；图标解析要它：蓝图壳的字形键只在 node-icon-key.ts 定义一处；画布瓦片靠宿主递 iconOverride、其余几处靠这一格判定 —— 两边指向同一枚立方体 */
   isBlueprintType?: (type: string) => boolean
+  /** 节点各输入口当前值（由宿主按当前边表 + 上游输出推出，口径同执行引擎 collectInputs） */
+  inputsOf?: (nodeId: string) => Record<string, unknown>
 }
 const _host: NodeContentHost = {}
 
@@ -317,6 +319,14 @@ function renderConfigForm(node: NodeContentNode): VNode {
   ])
 }
 
+function inputsForNode(nodeId: string): Record<string, unknown> {
+  if (!nodeId) return {}
+  try {
+    if (_host.inputsOf) return _host.inputsOf(nodeId) || {}
+  } catch (e) { logger.warn('node-content', '读输入口值异常，退回空对象:', e) }
+  return {}
+}
+
 // ─── 统一内容组件 ──────────────────────────────────────────────────────────
 /* 节点内容组件 —— 节点态与应用态**共用同一个组件**；渲染规则只取决于节点自身（同一份数据 → 两态结果必然一致）:；有 usage.block → Board 组件（异步解板, 就绪前渲染占位）；无 usage.block → 配置表单（picture: 画布同款 widget） */
 export const NodeContent = defineComponent({
@@ -423,6 +433,7 @@ export const NodeContent = defineComponent({
               block: blockPayload.value,
               isRunning: props.isRunning,
               outputs: outputsOf(String(props.node?.id || '')),
+              inputs: inputsForNode(String(props.node?.id || '')),
               onNodeEvent,
               onStop: onBoardStop,
               // R13（contract-5）：板块内的参数控件统一走壳工厂 —— 给所有板块（含 v1）递 controls

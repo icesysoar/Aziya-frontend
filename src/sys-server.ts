@@ -33,6 +33,8 @@ import { listMediaWorkflows, runMediaWorkflow, type MediaRunDeps, type MediaPage
 // 路径闸（四级，2026-10-24 吸收）：fs 工具面的策略加载器在此注册 —— 读 settings/path-guard.json；（TTL 2s 缓存，低频小文档），未配置/读不到 = 返回 null = 工具面行为与今天逐字节一致
 import { setPathGuardLoader } from './core-fs-common.ts'
 import { settingsFile } from './core-runtime-data.ts'
+// DSH 默认模型单一真相源：读 harness 的 cordis.patch.yml（官方升级跟着变），前端 LLM 节点不再写死模型名
+import { readDshDefaultModel } from './core-dsh-default-model.ts'
 // 外部工具面 subagent 件（后端 job 化子代理，注册见 registerWorkflowRunHost 块后）
 import { registerSubagentJobHost, resolvePresetAgent } from '../node-packages/agent/core/agent-subagent-job-tool.ts'
 // 用户/助手定时提示（对 DSH schedule_*）CRUD 宿主注册；落点 schedules.json（runtime-data.ts）
@@ -1885,6 +1887,13 @@ const server = http.createServer((req, res) => {
     return
   }
   const q = url.searchParams
+
+  // GET /api/agent-default-model —— DSH(DeepSeek harness) 默认模型的唯一读取口。
+  // 真相源在 harness 的 cordis.patch.yml（agent-default-model 段），本仓不写死模型名；
+  // 官方升级改那行 -> 这里 TTL 到期后自动跟随。读不到返回 source='fallback' 如实标注。
+  if (req.method === 'GET' && path === '/api/agent-default-model') {
+    return send(res, 200, { ok: true, ...readDshDefaultModel() })
+  }
 
   // `POST /api/logs/ui` —— 界面日志落盘统一口（2026-12-04 补上缺失的路由：前端 addExecutionLog 的文件 sink 与预检 persistLog 一直在 POST，本仓后端此前没人接 ⇒ dev 态这一路整条是死的）；body { entries: [...] } 逐行 JSONL 追加 <私有根>/logs/ui-YYYY-MM-DD.log；每条自带 page（工作流）/type/nodeId，不带 ts 的以服务器时刻为准
   if (path === '/api/logs/ui' && req.method === 'POST') {

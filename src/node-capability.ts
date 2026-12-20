@@ -92,7 +92,7 @@ export interface BoardCapability {
     description?: string;
     widgets?: Record<string, unknown>;
     ports?: {
-      input?: Record<string, { type?: string; zone?: string }>;
+      input?: Record<string, { type?: string; zone?: string; required?: boolean }>;
       output?: Record<string, { type?: string; zone?: string }>;
       tools?: Record<string, { type?: string; zone?: string }>;
       config?: Record<string, { type?: string; zone?: string }>;
@@ -307,7 +307,10 @@ export function capabilityToNodeDef(type: string, cap: BoardCapability): Record<
   const canvas = (cap.canvas || {}) as Record<string, any>;
   const widgets: Record<string, any> = canvas.widgets || {};
   const ports: Record<string, any> = canvas.ports || {};
-  const inputs: Record<string, { type?: string; zone?: string }> = ports.input || {};
+  // §11 P6：端口可声明 required: true（必连，Houdini opmininputs）—— required 端口仍走 optional 管道
+  // （画布渲染/把手 id 不变），但 meta 带 must_wire: true，由 checkRequiredInputs / requiredPortMissing /
+  // wireAudit 共同消费（同一格，不另发明字段）。
+  const inputs: Record<string, { type?: string; zone?: string; required?: boolean }> = ports.input || {};
   const outputs: Record<string, { type?: string; zone?: string }> = ports.output || {};
   const defaults = (cap.data && cap.data.defaults) || {};
 
@@ -357,7 +360,9 @@ export function capabilityToNodeDef(type: string, cap: BoardCapability): Record<
     // 控件行照常长把手。早先两处各写一份 ⇒ 同一节点出现两个同名把手 (实测 LLM调用 两个
     // user_prompt、聊天输出 两个 text)，handleBounds 查找歧义化 ⇒ ui-57 那一族「线接在文字上」。
     if (required[name]) continue;
-    optional[name] = [portType, { default: '', widget_type: 'none' }];
+    const portMeta: Record<string, unknown> = { default: '', widget_type: 'none' };
+    if (p && p.required === true) portMeta.must_wire = true;
+    optional[name] = [portType, portMeta];
     inputOrder.optional.push(name);
   }
 

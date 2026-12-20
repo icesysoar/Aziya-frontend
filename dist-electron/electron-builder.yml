@@ -72,8 +72,8 @@ files:
 extraResources:
   # 装机包自带一份真 Node 运行时（T-562 方案 A）：备料 = `node src/scripts/stage-node-runtime.ts --write`，
   # 它把当前这台机器上跑构建的那颗 node 拷到 build/node/。刻意不用 Electron 自己当 Node（见 launcher-core 那段注释）。
-  - from: build/node/node.exe
-    to: node.exe
+  # 平台差异（node.exe / node）放到各平台段的 extraResources 里精确指定 —— electron-builder 会把
+  # 平台段的 extraResources 追加到这里，顶层放 glob 不展开（实测 file source doesn't exist）。
   - from: build/mock-server.js
     to: mock-server.js
   # 本地语音（SenseVoice/TTS）与内置大模型引擎：三枚工作进程与 mock-server.js 同根，
@@ -171,6 +171,10 @@ win:
   target:
     - nsis
   icon: src/app-icon.ico
+  # 随包带的真 Node（Windows 那颗）：launcher-core 找 resources/node.exe
+  extraResources:
+    - from: build/node/node.exe
+      to: node.exe
   # 不往 exe 里写图标/版本资源：那要解 winCodeSign.7z，而它含两个 darwin 的 .dylib 符号链接，
   # 非管理员机器建不了（实测报「客户端没有所需的特权」）。我们不签名，这一格写掉它就能出包。
   # ⚠ 但 electron-builder 把"写图标/版本资源"挂在**同一个开关**上 ⇒ 关掉它 = 装机 exe 一直是
@@ -224,6 +228,10 @@ linux:
   category: Utility
   maintainer: Aziya
   artifactName: '${productName}-${version}-Linux-${arch}.${ext}'
+  # 随包带的真 Node（Linux 那颗）：launcher-core 找 resources/node
+  extraResources:
+    - from: build/node/node
+      to: node
 
 # mac 那一档不在本机验收范围：dmg/签名/公证只能在 macOS 或 CI 上做（electron-builder 在本机会直接报「Build for macOS is supported only on macOS」），
 # 所以这里不留 mac 段，免得一跑 --win 也被它带成全目标。要出 macOS 包请在 CI 里补回这一段。

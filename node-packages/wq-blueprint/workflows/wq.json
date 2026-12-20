@@ -1,0 +1,769 @@
+{
+  "page": "wq",
+  "name": "WQ 因子研究（已封存 · 需 WQ BRAIN 账号，客户无法开通）",
+  "version": 83,
+  "appLayout": {
+    "grid": {
+      "root": {
+        "type": "branch",
+        "data": [
+          {
+            "type": "branch",
+            "data": [
+              {
+                "type": "leaf",
+                "data": {
+                  "views": [
+                    "panel:wq_data_source",
+                    "panel:wq_vault"
+                  ],
+                  "activeView": "panel:wq_data_source",
+                  "id": "2"
+                },
+                "size": 616
+              },
+              {
+                "type": "leaf",
+                "data": {
+                  "views": [
+                    "panel:wq_submit",
+                    "panel:wq_digging"
+                  ],
+                  "activeView": "panel:wq_submit",
+                  "id": "5"
+                },
+                "size": 416
+              }
+            ],
+            "size": 373
+          },
+          {
+            "type": "branch",
+            "data": [
+              {
+                "type": "leaf",
+                "data": {
+                  "views": [
+                    "panel:wq_pyramid",
+                    "panel:wq_harden",
+                    "panel:kb_source_wq",
+                    "panel:wq_scope"
+                  ],
+                  "activeView": "panel:wq_pyramid",
+                  "id": "3"
+                },
+                "size": 516
+              },
+              {
+                "type": "leaf",
+                "data": {
+                  "views": [
+                    "panel:wq_alphas_db",
+                    "panel:wq_repair",
+                    "panel:wq_memory"
+                  ],
+                  "activeView": "panel:wq_alphas_db",
+                  "id": "4"
+                },
+                "size": 516
+              }
+            ],
+            "size": 1196
+          },
+          {
+            "type": "branch",
+            "data": [
+              {
+                "type": "leaf",
+                "data": {
+                  "views": [
+                    "panel:wq_launcher",
+                    "panel:wq_hypothesis"
+                  ],
+                  "activeView": "panel:wq_launcher",
+                  "id": "1"
+                },
+                "size": 537
+              },
+              {
+                "type": "leaf",
+                "data": {
+                  "views": [
+                    "panel:wq_strategy",
+                    "panel:wq_gate"
+                  ],
+                  "activeView": "panel:wq_gate",
+                  "id": "6"
+                },
+                "size": 495
+              }
+            ],
+            "size": 351
+          }
+        ],
+        "size": 1032
+      },
+      "width": 1920,
+      "height": 1032,
+      "orientation": "HORIZONTAL"
+    },
+    "panels": {
+      "panel:wq_data_source": {
+        "id": "panel:wq_data_source",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_data_source"
+        },
+        "title": "WQ 数据源目录"
+      },
+      "panel:wq_vault": {
+        "id": "panel:wq_vault",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_vault"
+        },
+        "title": "WQ 库内优选"
+      },
+      "panel:wq_submit": {
+        "id": "panel:wq_submit",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_submit"
+        },
+        "title": "WQ 提交舱"
+      },
+      "panel:wq_digging": {
+        "id": "panel:wq_digging",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_digging"
+        },
+        "title": "WQ 挖掘引擎"
+      },
+      "panel:wq_pyramid": {
+        "id": "panel:wq_pyramid",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_pyramid"
+        },
+        "title": "WQ 点亮矩阵"
+      },
+      "panel:wq_harden": {
+        "id": "panel:wq_harden",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_harden"
+        },
+        "title": "WQ 稳健审计"
+      },
+      "panel:kb_source_wq": {
+        "id": "panel:kb_source_wq",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "kb_source_wq"
+        },
+        "title": "读取阿尔法数据库"
+      },
+      "panel:wq_scope": {
+        "id": "panel:wq_scope",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_scope"
+        },
+        "title": "WQ 范围探索"
+      },
+      "panel:wq_alphas_db": {
+        "id": "panel:wq_alphas_db",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_alphas_db"
+        },
+        "title": "Alpha 数据库"
+      },
+      "panel:wq_repair": {
+        "id": "panel:wq_repair",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_repair"
+        },
+        "title": "WQ 归因修复"
+      },
+      "panel:wq_memory": {
+        "id": "panel:wq_memory",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_memory"
+        },
+        "title": "WQ 记忆复盘"
+      },
+      "panel:wq_launcher": {
+        "id": "panel:wq_launcher",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_launcher"
+        },
+        "title": "WQ 表达式储存器"
+      },
+      "panel:wq_hypothesis": {
+        "id": "panel:wq_hypothesis",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_hypothesis"
+        },
+        "title": "WQ 假设生成"
+      },
+      "panel:wq_strategy": {
+        "id": "panel:wq_strategy",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_strategy"
+        },
+        "title": "WQ 开局指挥"
+      },
+      "panel:wq_gate": {
+        "id": "panel:wq_gate",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "wq_gate"
+        },
+        "title": "WQ 质量门"
+      }
+    },
+    "activeGroup": "3",
+    "__aziyaZones": {
+      "panel:wq_vault": "left",
+      "panel:wq_data_source": "left",
+      "panel:wq_scope": "center",
+      "panel:wq_hypothesis": "right",
+      "panel:wq_submit": "left",
+      "panel:wq_memory": "center",
+      "panel:kb_source_wq": "center",
+      "panel:wq_pyramid": "center",
+      "panel:wq_strategy": "right",
+      "panel:wq_launcher": "right",
+      "panel:wq_digging": "left",
+      "panel:wq_gate": "right",
+      "panel:wq_harden": "center",
+      "panel:wq_repair": "center",
+      "panel:wq_alphas_db": "center"
+    }
+  },
+  "layoutRev": null,
+  "stashed": [],
+  "uiState": {
+    "mode": "use",
+    "subState": null
+  },
+  "savedAt": "2026-11-02T01:39:10.401Z",
+  "groups": [],
+  "nodes": [
+    {
+      "id": "wq_vault",
+      "type": "wq/vault",
+      "position": {
+        "x": 6.00381977581192,
+        "y": 143.4624133419623
+      },
+      "data": {
+        "nodeType": "wq/vault",
+        "widgetValues": {
+          "pool_limit": 10
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 420,
+        "height": 380,
+        "sized": true
+      }
+    },
+    {
+      "id": "wq_pyramid",
+      "type": "wq/pyramid",
+      "position": {
+        "x": 229.99999900023346,
+        "y": 40
+      },
+      "data": {
+        "nodeType": "wq/pyramid",
+        "widgetValues": {
+          "per_cell_exprs": "5",
+          "cell_cap": 3
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 980,
+        "height": 500,
+        "sized": true
+      }
+    },
+    {
+      "id": "wq_data_source",
+      "type": "wq/data-source",
+      "position": {
+        "x": 419.9999980004669,
+        "y": 40
+      },
+      "data": {
+        "nodeType": "wq/data-source",
+        "widgetValues": {
+          "region": "EUR",
+          "delay": "1",
+          "universe": "TOP2500",
+          "min_coverage": 0,
+          "top_n": 12
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 400,
+        "height": 420,
+        "sized": true
+      }
+    },
+    {
+      "id": "wq_strategy",
+      "type": "wq/strategy",
+      "position": {
+        "x": 351.3312627467951,
+        "y": 180.1566844644898
+      },
+      "data": {
+        "nodeType": "wq/strategy",
+        "widgetValues": {
+          "target_submittable": 1,
+          "max_rounds": 10,
+          "streak_threshold": 3,
+          "family_cap": 15,
+          "region": "CHN",
+          "universe": "TOP2000U",
+          "dataset_id": "pv30"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 660,
+        "height": 360,
+        "sized": true
+      }
+    },
+    {
+      "id": "wq_scope",
+      "type": "wq/scope",
+      "position": {
+        "x": 36.87508806635721,
+        "y": 381.9763441178409
+      },
+      "data": {
+        "nodeType": "wq/scope",
+        "widgetValues": {
+          "path": "B",
+          "dataset_id": "euro_equity_imbalance",
+          "region": "EUR",
+          "universe": "TOP2500",
+          "shortlist_size": 40,
+          "instrument_type": "EQUITY",
+          "registry_min_sharpe": 1.2,
+          "delay": "1"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 420,
+        "height": 460,
+        "sized": true
+      }
+    },
+    {
+      "id": "wq_hypothesis",
+      "type": "wq/hypothesis",
+      "position": {
+        "x": 207.02604448410088,
+        "y": 567.2834649181095
+      },
+      "data": {
+        "nodeType": "wq/hypothesis",
+        "widgetValues": {
+          "hypothesis_count": 12,
+          "min_skeleton_families": 3,
+          "template": "rank(ts_delta({field}, {window}))",
+          "rewrite_limit": 2,
+          "channels": "auto",
+          "windows": "22,66,120",
+          "prior_art_self_load": "true"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 280,
+        "height": 520,
+        "sized": true
+      }
+    },
+    {
+      "id": "wq_launcher",
+      "type": "wq/launcher",
+      "position": {
+        "x": 544.4561736806714,
+        "y": 573.8244042219649
+      },
+      "data": {
+        "nodeType": "wq/launcher",
+        "widgetValues": {
+          "chunk_size": 10,
+          "drain": "false",
+          "max_wait_s": 20,
+          "strict_mode": "true",
+          "emit_at": 200,
+          "capacity": "0"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 280,
+        "height": 300,
+        "sized": true
+      }
+    },
+    {
+      "id": "wq_digging",
+      "type": "wq/digging",
+      "position": {
+        "x": 229.9999990002335,
+        "y": 957.9997263901662
+      },
+      "data": {
+        "nodeType": "wq/digging",
+        "widgetValues": {
+          "region": "EUR",
+          "universe": "TOP2500",
+          "delay": 1,
+          "decay": 5,
+          "neutralization": "SUBINDUSTRY",
+          "max_run": 10,
+          "sharpe_th": 1.25,
+          "fitness_th": 1,
+          "n_jobs": 1,
+          "batch_mode": "batch",
+          "preflight_fields": "true"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 540,
+        "height": 420,
+        "sized": true
+      }
+    },
+    {
+      "id": "wq_gate",
+      "type": "wq/gate",
+      "position": {
+        "x": 229.99998641642543,
+        "y": 1110.9995046152146
+      },
+      "data": {
+        "nodeType": "wq/gate",
+        "widgetValues": {
+          "sharpe_min": 1.58,
+          "fitness_min": 1,
+          "two_year_sharpe_min": 1.6,
+          "margin_min_bp": 10,
+          "self_corr_max": 0.4,
+          "prod_corr_max": 0.7,
+          "turnover_min": 0.01,
+          "turnover_max": 0.7,
+          "yearly_required": "true",
+          "tvr_warn_low": "0.09",
+          "tvr_warn_high": "0.15",
+          "margin_warn_pct": "10"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 440,
+        "height": 380,
+        "sized": true
+      }
+    },
+    {
+      "id": "wq_harden",
+      "type": "wq/harden",
+      "position": {
+        "x": 134.99999950011676,
+        "y": 1263.9996855221207
+      },
+      "data": {
+        "nodeType": "wq/harden",
+        "widgetValues": {
+          "stability_window": 12,
+          "stability_min": 0.7,
+          "sub_universe_list": "TOP100,TOP300"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 320,
+        "height": 340,
+        "sized": true
+      }
+    },
+    {
+      "id": "wq_submit",
+      "type": "wq/submit",
+      "position": {
+        "x": 135.00004983534896,
+        "y": 1416.9998664290265
+      },
+      "data": {
+        "nodeType": "wq/submit",
+        "widgetValues": {
+          "per_region_limit": 3,
+          "self_corr_max": 0.7,
+          "prod_corr_max": 0.7,
+          "pyramid_cell_cap": 3
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 500,
+        "height": 320,
+        "sized": true
+      }
+    },
+    {
+      "id": "wq_repair",
+      "type": "wq/repair",
+      "position": {
+        "x": 325.00004883558245,
+        "y": 1416.9998664290265
+      },
+      "data": {
+        "nodeType": "wq/repair",
+        "widgetValues": {
+          "repair_variant_count": 4,
+          "candidate_pool": 8,
+          "fusion_cross_corr_max": 0.5
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 500,
+        "height": 280,
+        "sized": true
+      }
+    },
+    {
+      "id": "wq_alphas_db",
+      "type": "wq/alphas-db",
+      "position": {
+        "x": 324.9999985003502,
+        "y": 1263.9996855221207
+      },
+      "data": {
+        "nodeType": "wq/alphas-db",
+        "widgetValues": {
+          "also_store_promising": "true"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 680,
+        "height": 440,
+        "sized": true
+      }
+    },
+    {
+      "id": "wq_memory",
+      "type": "wq/memory",
+      "position": {
+        "x": 229.9999990002335,
+        "y": 1570.0000473359323
+      },
+      "data": {
+        "nodeType": "wq/memory",
+        "widgetValues": {
+          "review_interval": 3,
+          "streak_review_threshold": 2
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "width": 480,
+        "height": 380,
+        "sized": true
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e2",
+      "source": "wq_pyramid",
+      "target": "wq_strategy",
+      "sourceHandle": "type:target_cells:JSON",
+      "targetHandle": "type:pyramid_cells:JSON"
+    },
+    {
+      "id": "e3",
+      "source": "wq_data_source",
+      "target": "wq_scope",
+      "sourceHandle": "type:datasets:JSON",
+      "targetHandle": "type:datasets:JSON"
+    },
+    {
+      "id": "e4",
+      "source": "wq_vault",
+      "target": "wq_strategy",
+      "sourceHandle": "type:hits:JSON",
+      "targetHandle": "type:vault_hits:JSON"
+    },
+    {
+      "id": "e5",
+      "source": "wq_vault",
+      "target": "wq_scope",
+      "sourceHandle": "type:hits:JSON",
+      "targetHandle": "type:seeds:JSON"
+    },
+    {
+      "id": "e6",
+      "source": "wq_strategy",
+      "target": "wq_scope",
+      "sourceHandle": "type:decision:JSON",
+      "targetHandle": "type:directives:JSON"
+    },
+    {
+      "id": "e7",
+      "source": "wq_scope",
+      "target": "wq_hypothesis",
+      "sourceHandle": "type:fields:JSON",
+      "targetHandle": "type:fields:JSON"
+    },
+    {
+      "id": "e10",
+      "source": "wq_launcher",
+      "target": "wq_digging",
+      "sourceHandle": "type:batch:JSON",
+      "targetHandle": "type:batch:JSON"
+    },
+    {
+      "id": "e11",
+      "source": "wq_digging",
+      "target": "wq_gate",
+      "sourceHandle": "type:result:JSON",
+      "targetHandle": "type:batch:JSON"
+    },
+    {
+      "id": "e12",
+      "source": "wq_gate",
+      "target": "wq_harden",
+      "sourceHandle": "type:submittable:JSON",
+      "targetHandle": "type:pending:JSON"
+    },
+    {
+      "id": "e13",
+      "source": "wq_gate",
+      "target": "wq_alphas_db",
+      "sourceHandle": "type:submittable:JSON",
+      "targetHandle": "type:submittable:JSON"
+    },
+    {
+      "id": "e14",
+      "source": "wq_gate",
+      "target": "wq_repair",
+      "sourceHandle": "type:promising:JSON",
+      "targetHandle": "type:promising:JSON"
+    },
+    {
+      "id": "e15",
+      "source": "wq_gate",
+      "target": "wq_alphas_db",
+      "sourceHandle": "type:promising:JSON",
+      "targetHandle": "type:promising:JSON"
+    },
+    {
+      "id": "e16",
+      "source": "wq_harden",
+      "target": "wq_submit",
+      "sourceHandle": "type:confirmed:JSON",
+      "targetHandle": "type:confirmed:JSON"
+    },
+    {
+      "id": "e17",
+      "source": "wq_harden",
+      "target": "wq_repair",
+      "sourceHandle": "type:downgrade:JSON",
+      "targetHandle": "type:promising:JSON"
+    },
+    {
+      "id": "e18",
+      "source": "wq_submit",
+      "target": "wq_memory",
+      "sourceHandle": "type:result:JSON",
+      "targetHandle": "type:round_result:JSON"
+    },
+    {
+      "id": "e19",
+      "source": "wq_gate",
+      "target": "wq_memory",
+      "sourceHandle": "type:reject:JSON",
+      "targetHandle": "type:reject_delta:JSON"
+    },
+    {
+      "id": "e20",
+      "source": "wq_scope",
+      "target": "wq_memory",
+      "sourceHandle": "type:exclude:JSON",
+      "targetHandle": "type:exclude_delta:JSON"
+    },
+    {
+      "id": "e21",
+      "source": "wq_strategy",
+      "target": "wq_memory",
+      "sourceHandle": "type:decision:JSON",
+      "targetHandle": "type:decision:JSON"
+    },
+    {
+      "id": "e22",
+      "source": "wq_digging",
+      "target": "wq_memory",
+      "sourceHandle": "type:result:JSON",
+      "targetHandle": "type:digging_batch:JSON"
+    },
+    {
+      "id": "e_verify_merged",
+      "source": "wq_hypothesis",
+      "target": "wq_launcher",
+      "sourceHandle": "type:exprs:JSON",
+      "targetHandle": "type:exprs:JSON"
+    },
+    {
+      "id": "e23",
+      "source": "wq_strategy",
+      "target": "wq_data_source",
+      "sourceHandle": "type:decision:JSON",
+      "targetHandle": "type:directives:JSON"
+    },
+    {
+      "id": "e24",
+      "source": "wq_pyramid",
+      "target": "wq_data_source",
+      "sourceHandle": "type:target_cells:JSON",
+      "targetHandle": "type:target_cells:JSON"
+    },
+    {
+      "id": "e25",
+      "source": "wq_strategy",
+      "target": "wq_digging",
+      "sourceHandle": "type:decision:JSON",
+      "targetHandle": "type:directives:JSON"
+    },
+    {
+      "id": "e26",
+      "source": "wq_pyramid",
+      "target": "wq_submit",
+      "sourceHandle": "type:blocked:JSON",
+      "targetHandle": "type:pyramid_cells:JSON"
+    }
+  ]
+}
