@@ -209,6 +209,15 @@ try {
     const filesBlock = [...text.matchAll(/^\s*-\s*url:\s*(\S+)\s*$/gm)].map((m) => m[1])
     if (!filesBlock.length) fail(`${name} 没有 files 条目`)
     for (const u of filesBlock) if (!assetMap.has(u)) fail(`${name} 引用了不存在的资产：${u}`)
+    // 远端资产大小必须与 latest*.yml 声明一致：上传截断/覆盖半成品在客户端就是 NSIS 完整性报错，
+    // 本地脚本先把这一步挡掉（用户 2026-12-20 实测下载到损坏包）。
+    for (const m of text.matchAll(/-\s*url:\s*(\S+)[\s\S]*?\n\s*size:\s*(\d+)/g)) {
+      const [, u, sizeStr] = m
+      const remote = assetMap.get(u)
+      if (remote && Number(sizeStr) !== Number(remote.size)) {
+        fail(`${name} 声明 ${u} 大小为 ${sizeStr}，但 Release 上实际是 ${remote.size}（上传不完整？）`)
+      }
+    }
     if (name === 'latest-linux.yml') {
       if (!filesBlock.some((u) => /\.AppImage$/.test(u))) fail('latest-linux.yml 缺少 AppImage 条目')
       if (!filesBlock.some((u) => /\.deb$/.test(u))) fail('latest-linux.yml 缺少 deb 条目')
