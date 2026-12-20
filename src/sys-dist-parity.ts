@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { REPO_ROOT } from './sys-version-source.ts'
 import { SHELL_AUTOMATION_VERSION } from './shell-automation-contract.ts'
 import { scanRendererSources, parityFreshnessOf } from './sys-dist-freshness.ts'
+import { bundledNodeName } from './core-node-runtime.ts'
 
 const ROOT = REPO_ROOT
 const argOf = (key: string, fallback: string): string => {
@@ -187,8 +188,8 @@ async function bootOnce(noSandbox: boolean, base: number): Promise<{ up: boolean
       }
     }
     // 2026-12-14 node.exe 改按需下载（不随包）—— 探针无网也要验后端：把 staging 备料（build/node/node.exe）补进镜像
-    const stagedNode = path.join(ROOT, 'build', 'node', process.platform === 'win32' ? 'node.exe' : 'node')
-    const mirrorNode = path.join(mirror, 'win-unpacked', 'resources', process.platform === 'win32' ? 'node.exe' : 'node')
+    const stagedNode = path.join(ROOT, 'build', 'node', bundledNodeName())
+    const mirrorNode = path.join(mirror, 'win-unpacked', 'resources', bundledNodeName())
     if (fs.existsSync(stagedNode) && !fs.existsSync(mirrorNode)) fs.copyFileSync(stagedNode, mirrorNode)
     exeToRun = path.join(mirror, 'win-unpacked', 'Aziya.exe')
   }

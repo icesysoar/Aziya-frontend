@@ -105,7 +105,7 @@ function staleInstallers(version: string): string[] {
     .readdirSync(OUT, { withFileTypes: true })
     .filter((e) => e.isFile())
     .map((e) => e.name)
-    .filter((n) => /^Aziya-.*-(Windows|Linux)-x64\.(exe(\.blockmap)?|AppImage|deb)$/i.test(n))
+    .filter((n) => /^Aziya-.*-(Windows|Linux)-(x64|x86_64|amd64)\.(exe(\.blockmap)?|AppImage|deb)$/i.test(n))
     .sort()
   if (!exes.length) return []
 

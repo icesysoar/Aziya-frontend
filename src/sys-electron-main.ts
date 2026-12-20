@@ -25,6 +25,9 @@ import {
   isServerAlive,
   PROJECT_ROOT,
 } from './sys-launcher-core.ts'
+import { bundledNodePath } from './core-node-runtime.ts'
+import { appIconPath } from './core-app-icon.ts'
+import { applyWindowIcon } from './sys-window-icon.ts'
 import { probeBackendHealth, backendIdentityVerdict } from './sys-backend-health-shared.ts'
 // P1-11 飞书桥（主进程持凭据/调官方 API；渲染层经 preload → ctx.integrations.lark）
 import { larkStatus, larkAuthorize, larkListDocs, larkListContacts, larkFetchDoc } from './sys-lark-bridge.ts'
@@ -203,7 +206,7 @@ function createWindow() {
     frame: false,
     backgroundColor: '#F2F2F7',
     title: 'Aziya',
-    icon: path.join(__dirname, 'app-icon.ico'),
+    icon: appIconPath(__dirname),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -215,6 +218,8 @@ function createWindow() {
       webviewTag: true,
     },
   })
+
+  applyWindowIcon(mainWindow, __dirname)
 
   // 最大化状态变化时广播给渲染层（WindowControls 同步图标）
   const broadcastMax = () => {
@@ -292,7 +297,7 @@ function ensureAuxWindow(tab: AuxTab): BrowserWindow {
     show: false,
     backgroundColor: '#F2F2F7',
     title: AUX_TITLES[tab],
-    icon: path.join(__dirname, 'app-icon.ico'),
+    icon: appIconPath(__dirname),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -303,6 +308,7 @@ function ensureAuxWindow(tab: AuxTab): BrowserWindow {
     },
   })
   const w = auxWindow
+  applyWindowIcon(w, __dirname)
   // 这颗窗**不挂应用菜单**：全局那份菜单平时看不见，有原生框就会挤成一条菜单栏。
   w.setMenu(null)
   w.once('ready-to-show', () => { auxReady = true })
@@ -496,16 +502,19 @@ async function handleBackendExit(proc: ChildProcess): Promise<void> {
 }
 
 /** 按退避表排队下次重拉；连续失败达封顶就停手并通知渲染层（持久横幅） */
-// ── node 运行时按需下载（2026-12-14 瘦身裁定：node.exe 不随包，装机/升级后首次启动检测补齐）──
+// ── node 运行时检查：Linux 包由 extraResources 自带 resources/node；Windows 缺 node.exe 时按需下载补齐 ──
 // 版本与 sys-stage-node-runtime 备料的那颗 node 对应（本机构建机 = v24.12.0）—— 升级构建机 node 时同步改这里
 const NODE_RUNTIME_VERSION = 'v24.12.0'
 const NODE_RUNTIME_MIN_BYTES = 50 * 1024 * 1024
 async function ensureNodeRuntime(): Promise<boolean> {
   if (!IS_PACKAGED) return true
   const resDir = (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath || ''
-  const nodeExe = path.join(resDir, 'node.exe')
-  if (fs.existsSync(nodeExe)) return true
-  if (process.platform !== 'win32') return false
+  const nodeBin = bundledNodePath(resDir)
+  if (fs.existsSync(nodeBin)) return true
+  if (process.platform !== 'win32') {
+    console.error(`[launcher] node 运行时缺失：${nodeBin}（当前平台 ${process.platform} 不自动下载，请检查安装包 resources 是否带 node）`)
+    return false
+  }
   const url = `https://nodejs.org/dist/${NODE_RUNTIME_VERSION}/win-x64/node.exe`
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
@@ -515,8 +524,8 @@ async function ensureNodeRuntime(): Promise<boolean> {
       const buf = Buffer.from(await res.arrayBuffer())
       if (buf.length < NODE_RUNTIME_MIN_BYTES) throw new Error(`文件过小（${Math.round(buf.length / 1048576)}MB）—— 下载不完整`)
       fs.mkdirSync(resDir, { recursive: true })
-      fs.writeFileSync(nodeExe, buf)
-      console.log(`[launcher] node 运行时就绪：${nodeExe}（${Math.round(buf.length / 1048576)}MB）`)
+      fs.writeFileSync(nodeBin, buf)
+      console.log(`[launcher] node 运行时就绪：${nodeBin}（${Math.round(buf.length / 1048576)}MB）`)
       return true
     } catch (e) {
       console.error(`[launcher] node 运行时下载失败：${e instanceof Error ? e.message : e}`)
@@ -1259,7 +1268,7 @@ ipcMain.handle('updater:relaunch', async () => {
 // Agent 自动化重启：装机档拉启动器（顶掉旧实例 + 等就绪）；源码档 relaunch 自身。
 ipcMain.handle('shell:restart', async () => {
   const launcher = path.join(path.dirname(process.execPath), 'node-packages', 'aziya-agent-launch.cmd')
-  if (IS_PACKAGED && fs.existsSync(launcher)) {
+  if (IS_PACKAGED && process.platform === 'win32' && fs.existsSync(launcher)) {
     // 握手修复：以启动器 status 读数替代固定等待，判据全在 shell-restart-handshake（避免 ready 短路不拉新实例）
     const launcherPs1 = path.join(path.dirname(process.execPath), 'node-packages', 'aziya-agent-launch.ps1')
     const probe = (): ReturnType<typeof parseLauncherStatus> => {
@@ -1437,9 +1446,15 @@ ipcMain.handle('file:read-data-url', async (_e, abs: string, opts?: { maxBytes?:
 function setupTray() {
   // 菜单每次按**当下**状态重画（桌面宠物开关会变）：托盘实例只建一次，菜单可重建。
   if (!tray) {
-    // 托盘图标：多尺寸 ico 优先（各 DPI 下都锐利），缺失时退回 32px png 兜底
-    let img = nativeImage.createFromPath(path.join(__dirname, 'app-icon.ico'))
-    if (img.isEmpty()) img = nativeImage.createFromPath(path.join(__dirname, '..', 'tray-icon.png'))
+    // 托盘图标：Windows 优先多尺寸 ico，其余平台优先 png；同一目录下互相兜底
+    const candidates = process.platform === 'win32'
+      ? ['app-icon.ico', 'tray-icon.png']
+      : ['tray-icon.png', 'app-icon.ico']
+    let img = nativeImage.createEmpty()
+    for (const name of candidates) {
+      img = nativeImage.createFromPath(path.join(__dirname, name))
+      if (!img.isEmpty()) break
+    }
     trayUsable = !img.isEmpty()
     if (!trayUsable) console.warn('[main] 托盘图标读不出来 ⇒ 这一档没有可用的托盘，窗口「关闭」改为真退出（不然进程收进看不见的地方）')
     if (img.isEmpty()) img = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgo=')

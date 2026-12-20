@@ -9,6 +9,7 @@ export interface CheckResultShape {
   remoteVersion?: string
   currentVersion?: string
   localAheadRelease?: boolean
+  manifestMissing?: boolean
   localAhead?: boolean
   localCommits?: number | null
   remoteCommits?: number | null
@@ -45,6 +46,7 @@ export function checkStatusOf(r: CheckResultShape): ViewStatus {
   const base = { available: !!r.available, channel, installReady: false }
   if (!r.ok) return { ...base, available: false, kind: 'error', text: '检查更新失败: ' + (r.error || '未知') }
   if (channel === 'installed') {
+    if (r.manifestMissing && r.remoteVersion) return { ...base, kind: 'info', text: `发现 GitHub Release v${r.remoteVersion}（当前 v${r.currentVersion || '?'}），但该 Release 缺少 Linux 更新清单（latest-linux.yml）或安装包，暂无法自动下载；请等待重新发布或手动下载安装包` }
     if (r.available) return { ...base, kind: 'ok', text: `发现新版本 v${r.remoteVersion || '?'}（当前 v${r.currentVersion || '?'}），点「下载安装包」升级` }
     if (r.localAheadRelease) return { ...base, kind: 'ok', text: `当前 v${r.currentVersion || '?'} 比 GitHub Release（v${r.remoteVersion || '?'}）还新 —— 发布流程尚未跟上，暂无可升级的安装包` }
     return { ...base, kind: 'ok', text: `已是最新版本（v${r.currentVersion || '?'}，与 GitHub Release v${r.remoteVersion || '?'} 一致）` }

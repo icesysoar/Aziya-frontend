@@ -57,6 +57,15 @@ for (const icon of ['app-icon.ico', 'tray-icon.png']) {
   const from = path.join(srcDir, icon)
   if (fs.existsSync(from)) fs.copyFileSync(from, path.join(outdir, icon))
 }
+const iconsSrc = path.join(srcDir, 'icons')
+const iconsDest = path.join(outdir, 'icons')
+if (fs.existsSync(iconsSrc)) {
+  fs.rmSync(iconsDest, { recursive: true, force: true })
+  fs.mkdirSync(iconsDest, { recursive: true })
+  for (const name of fs.readdirSync(iconsSrc).filter((f) => f.endsWith('.png'))) {
+    fs.copyFileSync(path.join(iconsSrc, name), path.join(iconsDest, name))
+  }
+}
 
 // 产物清单 + 装箱边界校验（缺失或裸取路径即 fail-fast，坏包不进门）
 for (const { out } of entries) {
@@ -71,4 +80,4 @@ for (const { out } of entries) {
     process.exit(1)
   }
 }
-console.log('[build-electron] 完成 (' + entries.length + ' 产物 + 2 图标 -> dist-electron/；装箱边界闸已过)')
+console.log('[build-electron] 完成 (' + entries.length + ' 产物 + 图标与 Linux 图标集 -> dist-electron/；装箱边界闸已过)')

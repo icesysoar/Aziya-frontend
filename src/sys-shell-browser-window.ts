@@ -25,6 +25,8 @@ import { devUrl } from './dev-url.ts'
 import { SHELL_BROWSER_HASH, SHELL_BROWSER_TITLE } from './sys-shell-browser-shared.ts'
 // 窗口尺寸层（多端适配批次 0）：期望尺寸 1280×860 + 最小尺寸 360×420，按屏幕 workArea 夹取
 import { planWindow } from './core-window-metrics.ts'
+import { appIconPath } from './core-app-icon.ts'
+import { applyWindowIcon } from './sys-window-icon.ts'
 let shellWindow: BrowserWindow | null = null
 /** 开这扇窗时带来的起始地址（渲染层挂载后来取一次；工作流会用节点上的 url 覆盖） */
 let pendingUrl = ''
@@ -116,7 +118,7 @@ export function ensureShellBrowserWindow(): BrowserWindow {
     show: false,
     backgroundColor: '#1F1F21',
     title: SHELL_BROWSER_TITLE,
-    icon: path.join(__dirname, 'app-icon.ico'),
+    icon: appIconPath(__dirname),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -129,6 +131,7 @@ export function ensureShellBrowserWindow(): BrowserWindow {
     },
   })
   const w = shellWindow
+  applyWindowIcon(w, __dirname)
   // 与设置窗同理：不挂应用菜单，否则那条菜单栏会挤在自绘带下面
   w.setMenu(null)
   // 用户口径「空闲就真关闭，不藏起来养着」：

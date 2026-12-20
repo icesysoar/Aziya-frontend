@@ -13,6 +13,7 @@ import os from 'os'
 import path from 'path'
 import backendConfig from './sys-backend-config.ts'
 import type { RealParsed } from './sys-backend-config.ts'
+import { bundledNodePath } from './core-node-runtime.ts'
 /** 从 startDir 向上找最近的含 package.json 的目录（兼容源码 src/electron/ 与产物 src/electron/out/ 两种布局） */
 function findProjectRoot(startDir: string): string {
   let dir = startDir
@@ -81,15 +82,16 @@ export function planBackendLaunch(p: {
   parentEnv?: NodeJS.ProcessEnv
   writableRoots?: { dataRoot: string; privateRoot: string }
   projectRoot?: string
+  platform?: NodeJS.Platform
 }): BackendLaunch {
   const env: NodeJS.ProcessEnv = { ...(p.parentEnv || {}) }
   delete env.ELECTRON_RUN_AS_NODE
   const bundle = p.resourcesPath ? `${p.resourcesPath}/mock-server.js` : ''
-  // 装机包自带一份真 Node（`resources/node.exe`，由 src/scripts/stage-node-runtime.ts 备料）。
+  // 装机包自带一份真 Node（`resources/node.exe` / `resources/node`，由 src/sys-stage-node-runtime.ts 备料）。
   // ⚠ 刻意**不**用 process.execPath + ELECTRON_RUN_AS_NODE：本文件 line 200 那条老规矩写着
   // 「绝不用 Electron 的 execPath 去跑 server」，而且装机实测就是死在它上面 ——
   // spawn 一个 GUI 壳当 Node，报 ENOENT 弹「A JavaScript error occurred in the main process」。
-  const bundledNode = p.resourcesPath ? `${p.resourcesPath}/${process.platform === 'win32' ? 'node.exe' : 'node'}` : ''
+  const bundledNode = p.resourcesPath ? bundledNodePath(p.resourcesPath, p.platform) : ''
   const useBundle = p.packaged && !!p.resourcesPath
   // 打包档的工作目录取 resources 那一层：它是盘上真实存在的目录，而 PROJECT_ROOT 是 app.asar 里的路径
   const cwd = useBundle ? String(p.resourcesPath) : p.projectRoot || PROJECT_ROOT

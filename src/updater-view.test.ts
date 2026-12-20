@@ -11,6 +11,13 @@ describe('升级文案一处定 · 检查更新', () => {
     expect(checkStatusOf(installed({ available: false })).text).toContain('已是最新版本')
   })
 
+  it('装机态 Release 缺 Linux 更新清单时提示手动下载，不显示红字报错', () => {
+    const r = checkStatusOf(installed({ available: false, manifestMissing: true, remoteVersion: '0.1.18', currentVersion: '0.1.14' }))
+    expect(r.kind).toBe('info')
+    expect(r.text).toContain('latest-linux.yml')
+    expect(r.available).toBe(false)
+  })
+
   it('源码态：领先提交数 / 有提交 / 本地领先 / 一致，四种说法不混', () => {
     const base = { ok: true, channel: 'source' as const, localCommits: 10, remoteCommits: 13 }
     expect(checkStatusOf({ ...base, available: true }).text).toContain('主线领先 3 个提交')

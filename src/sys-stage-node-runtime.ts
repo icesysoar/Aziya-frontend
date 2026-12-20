@@ -20,8 +20,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { REPO_ROOT } from './sys-version-source.ts'
+import { bundledNodeName } from './core-node-runtime.ts'
 const root = REPO_ROOT
-const exeName = process.platform === 'win32' ? 'node.exe' : 'node'
+const exeName = bundledNodeName()
 const SRC = process.execPath
 const OUT_DIR = path.join(root, 'build', 'node')
 const OUT = path.join(OUT_DIR, exeName)

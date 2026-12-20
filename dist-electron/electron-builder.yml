@@ -225,8 +225,15 @@ linux:
   target:
     - AppImage
     - deb
+  # 应用图标集（src/icons → 构建时拷到 dist-electron/icons）：缺少这一格 electron-builder 会退回默认 Electron 原子图标
+  icon: dist-electron/icons
   category: Utility
   maintainer: Aziya
+  executableName: aziya
+  # 桌面入口一致性：Electron 在 Linux 的 WM_CLASS 是 package.json 的 name（aziya），不是 productName（Aziya）
+  desktop:
+    entry:
+      StartupWMClass: aziya
   artifactName: '${productName}-${version}-Linux-${arch}.${ext}'
   # 随包带的真 Node（Linux 那颗）：launcher-core 找 resources/node
   extraResources:

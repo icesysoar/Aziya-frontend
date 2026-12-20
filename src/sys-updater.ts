@@ -84,6 +84,8 @@ export type UpdaterResult = {
   currentVersion?: string
   /** 2026-12-14 诚实口径：本地比 GitHub 最新 Release 还新（发布流程没跟上）—— 与 available=false 是两回事，界面不许只说「已是最新」。 */
   localAheadRelease?: boolean
+  /** 最新 Release 缺少 latest-linux.yml 或 Linux 安装包（历史发布漏传），无法交给 electron-updater 自动下载。 */
+  manifestMissing?: boolean
 }
 
 async function git(args: string[]): Promise<string> {
@@ -159,13 +161,15 @@ export async function checkForUpdates(): Promise<UpdaterResult> {
 
 // 2026-12-14 本机网络实测：到 github.com 主站（releases.atom / releases.latest）间歇性超时（ERR_CONNECTION_TIMED_OUT），一次失败不代表下次失败（错误里甚至带着上一次成功拿到的 feed）——
 // 检查/下载都加指数退避重试；download 的重试还有额外价值：electron-updater 带 blockmap 差分续传，网络抖动断开后重试只补剩余部分
-async function withRetry<T>(label: string, fn: () => Promise<T>, attempts = 3, baseDelayMs = 4000): Promise<T> {
+async function withRetry<T>(label: string, fn: () => Promise<T>, attempts = 3, baseDelayMs = 4000, shouldRetry?: (e: unknown) => boolean): Promise<T> {
   let lastError: unknown
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       return await fn()
     } catch (e) {
       lastError = e
+      // 确定性错误（如历史 Release 缺 latest-linux.yml 的 404）重试也不会变好，直接交给兜底
+      if (shouldRetry && !shouldRetry(e)) break
       if (attempt < attempts) {
         const delay = baseDelayMs * attempt
         console.warn(`[updater] ${label} 第 ${attempt} 次失败（${(e as Error).message || e}），${delay / 1000}s 后重试`)
@@ -176,12 +180,71 @@ async function withRetry<T>(label: string, fn: () => Promise<T>, attempts = 3, b
   throw lastError
 }
 
+/** 历史 Release 未上传 latest-linux.yml 时 electron-updater 会报 404；识别这类错误走 Releases API 兜底。 */
+function isMissingLinuxManifestError(e: unknown): boolean {
+  const err = e as { code?: string; message?: string }
+  return err?.code === 'ERR_UPDATER_CHANNEL_FILE_NOT_FOUND' || /latest-linux\.yml/i.test(String(err?.message || e || ''))
+}
+
+type GitHubLatestRelease = {
+  tag_name?: string
+  draft?: boolean
+  prerelease?: boolean
+  assets?: Array<{ name?: string }>
+}
+
+async function fetchLatestGitHubRelease(): Promise<GitHubLatestRelease> {
+  const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
+    headers: { 'User-Agent': 'OpenAziya-Updater', Accept: 'application/vnd.github+json' },
+    signal: AbortSignal.timeout(15_000),
+  })
+  if (!res.ok) throw new Error(`GitHub API HTTP ${res.status}`)
+  return await res.json() as GitHubLatestRelease
+}
+
+/** 最新 Release 缺 latest-linux.yml 时的版本检查兜底：只做诚实判版本，不假装可自动下载。 */
+async function checkInstalledUpdateViaReleaseApi(currentVersion: string): Promise<UpdaterResult> {
+  try {
+    const release = await withRetry('查询 GitHub Release', () => fetchLatestGitHubRelease())
+    const tag = String(release.tag_name || '').trim().replace(/^v/, '')
+    if (!tag) throw new Error('最新 Release 缺少 tag_name')
+    const names = Array.isArray(release.assets) ? release.assets.map((a) => String(a.name || '')) : []
+    const hasManifest = names.includes('latest-linux.yml')
+    const hasLinuxPackage = names.some((n) => /-Linux-.*\.(AppImage|deb)$/i.test(n))
+    const ahead = compareSemver(currentVersion, tag) > 0
+    const newer = compareSemver(tag, currentVersion) > 0
+    const incompleteLinuxRelease = newer && (!hasManifest || !hasLinuxPackage)
+    return {
+      ok: true,
+      available: newer && !incompleteLinuxRelease,
+      localCommits: null, remoteCommits: null, remoteSha: null,
+      channel: 'installed',
+      currentVersion,
+      remoteVersion: tag,
+      ...(ahead ? { localAheadRelease: true } : {}),
+      ...(incompleteLinuxRelease ? { manifestMissing: true } : {}),
+    }
+  } catch (e) {
+    return {
+      ok: false, available: false, localCommits: null, remoteCommits: null, remoteSha: null,
+      channel: 'installed', currentVersion, reason: 'offline',
+      error: '查询 GitHub Release 失败（离线或仓库未发布安装包）：' + ((e as Error).message || String(e)),
+    }
+  }
+}
+
 /** 装机态：electron-updater 查 GitHub Release 的 latest.yml。只读，不下载。 */
 async function checkInstalledUpdate(): Promise<UpdaterResult> {
   const currentVersion = app.getVersion()
   try {
     const updater = await getAutoUpdater()
-    const result = await withRetry('检查更新', () => updater.checkForUpdates())
+    const result = await withRetry(
+      '检查更新',
+      () => updater.checkForUpdates(),
+      3,
+      4000,
+      (e) => !(process.platform === 'linux' && isMissingLinuxManifestError(e)),
+    )
     const remoteVersion = result?.updateInfo?.version
     const ahead = remoteVersion ? compareSemver(currentVersion, remoteVersion) > 0 : false
     return {
@@ -196,6 +259,9 @@ async function checkInstalledUpdate(): Promise<UpdaterResult> {
       ...(ahead ? { localAheadRelease: true } : {}),
     }
   } catch (e) {
+    if (process.platform === 'linux' && isMissingLinuxManifestError(e)) {
+      return checkInstalledUpdateViaReleaseApi(currentVersion)
+    }
     return {
       ok: false, available: false, localCommits: null, remoteCommits: null, remoteSha: null,
       channel: 'installed', currentVersion, reason: 'offline',
