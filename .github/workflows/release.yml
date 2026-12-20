@@ -108,7 +108,7 @@ jobs:
         with:
           # tag 用触发的那一个（workflow_dispatch 时用版本号补一个 tag）
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', needs.verify.outputs.version) }}
-          name: ${{ needs.verify.outputs.version }}
+          name: Aziya Shell v${{ needs.verify.outputs.version }}
           draft: false
           prerelease: false
           generate_release_notes: true
@@ -167,7 +167,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', needs.verify.outputs.version) }}
-          name: ${{ needs.verify.outputs.version }}
+          name: Aziya Shell v${{ needs.verify.outputs.version }}
           draft: false
           prerelease: false
           # glob 直接交给 action，避开 AppImage=x86_64 / deb=amd64 的命名差异

@@ -1,0 +1,34 @@
+{
+  "specVersion": 2,
+  "id": "wq-blueprint",
+  "name": "WQ 因子研究",
+  "version": "2.4.7",
+  "description": "WQ 因子研究流水线节点族：开局指挥、库内优选、点亮矩阵、数据源、范围探索、假设生成、表达式储存器、挖掘、质量门、稳健审计、归因修复、提交舱、记忆复盘、Alpha 数据库，共 14 个节点，配套 1 张 wq 工作流。逻辑层与后端 1:1 对应原版 TypeScript 源码：前端 execute 走包自带 WQ sidecar（server.mjs 随壳在 127.0.0.1:8210 承接原版 /api/wq/* 面，直读 ~/.aziya/wq-brain 真数据），宿主依赖以包内适配层替身实现。",
+  "category": "WQ 因子研究",
+  "author": "soara",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "server": "server.mjs",
+  "types": [
+    "wq/strategy",
+    "wq/vault",
+    "wq/pyramid",
+    "wq/data-source",
+    "wq/scope",
+    "wq/hypothesis",
+    "wq/launcher",
+    "wq/digging",
+    "wq/gate",
+    "wq/harden",
+    "wq/repair",
+    "wq/submit",
+    "wq/memory",
+    "wq/alphas-db"
+  ],
+  "permissions": [
+    "network.fetch"
+  ],
+  "workflows": [
+    "workflows/wq.json"
+  ]
+}

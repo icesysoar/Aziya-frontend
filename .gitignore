@@ -32,23 +32,10 @@ __pycache__/
 dist-new/
 dist-pkg/
 
-# v1 业务节点包素材：仅供本地转换与排障，不随公开仓库发布。
-# 规范文件 README.md / PACKAGE-CONTRACT.md / aziya.package.schema.json 保留（安装包需要它们；
-# 契约是硬规则本体，漏了白名单 = clone 下来的人看不到规则，只能自己猜）。
-node-packages/*
-!node-packages/README.md
-!node-packages/PACKAGE-CONTRACT.md
-!node-packages/AGENTS.md
-!node-packages/aziya.package.schema.json
-!node-packages/_template/
-# 壳级执行器装配：2026-12-19 单独纳入版本管理（含两条必要依赖；其余 node-packages 仍忽略）
-!node-packages/executor-loader.ts
-!node-packages/executor-types.ts
-!node-packages/takeover/
-node-packages/takeover/*
-!node-packages/takeover/core/
-node-packages/takeover/core/*
-!node-packages/takeover/core/takeover-permissions.ts
+# 业务节点包源码（2026-12-20 纳入版本管理）：前端构建直接从 node-packages/** import，
+# CI 干净检出缺了它们会报 Could not resolve "../node-packages/tool/core/tool-search-skin.css"。
+# 仅本地端到端样包 example-node 留在本机不进仓（2026-12-18 用户裁定）。
+node-packages/example-node/
 system-seed/
 
 # 凭据与数据库（即便出现在非 data/ 位置也不外泄）

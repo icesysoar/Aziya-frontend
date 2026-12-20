@@ -1,0 +1,28 @@
+{
+  "name": "latency.probe",
+  "display_name": "时延探针",
+  "category": "验证",
+  "description": "对目标（HTTP/HTTPS，支持 host:port）发 N 次**真探针**，逐样本独立计时（DNS→握手→响应头，可选读全 body）：返回 p50/p95/p99、均值、最坏、失败率与逐样本明细，并可按 threshold_ms 给出 PASS/FAIL。实测不自评 —— 坏配置显式回落默认（samples 封顶 200、超时兜 60s），超时与连不上都算失败样本计入分布，全失败自动 FAIL 不假通过。",
+  "color": "#22c55e",
+  "danger": false,
+  "input": {
+    "required": {
+      "target": ["STRING", { "widget_type": "text", "default": "https://example.com/" }]
+    },
+    "optional": {
+      "config": ["JSON", { "widget_type": "textarea", "multiline": true, "default": \"{\\"samples\\":10,\\"timeout_ms\\":5000,\\"threshold_ms\\":null,\\"readBody\\":false}\\"" }]
+    }
+  },
+  "output": ["JSON", "Bool"],
+  "output_name": ["RESULT", "PASS"],
+  "input_order": { "required": ["target"], "optional": ["config"] },
+  "input_port_types": { "target": "STRING", "config": "JSON" },
+  "output_port_types": { "RESULT": "JSON", "PASS": "Bool" },
+  "zones": {
+    "target": "top",
+    "config": "top",
+    "RESULT": "bottom",
+    "PASS": "bottom"
+  },
+  "executor_scope": "frontend"
+}

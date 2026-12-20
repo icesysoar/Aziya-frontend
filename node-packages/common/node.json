@@ -1,0 +1,59 @@
+{
+  "name": "common/seed",
+  "display_name": "种子 (Seed)",
+  "category": "ComfyUI 官方节点",
+  "description": "## 用途\n随机种子件（ComfyUI 的 Seed (rgthree) 同款）：把这一轮实际用的种子交给下游的采样器 / 噪声口。\n所有工作流共用这一颗，不再各包各写一份。\n\n## 参数\n- `seed`：种子数值（0 ~ 2^50）。板块上的 🎲 立即换一个数。\n- `control`：队列执行后怎么办 —— 随机 / 递增 / 递减 / 固定。**没填这一格时按「随机」**（那是本契约声明的缺省档，板块上的下拉显示的就是它）。\n\n## 端口接线\n- `SEED`（出）：这一轮**实际算出**的种子。求值即登记，所以编译进图的、界面显示的、\n  「用上次种子」回填的是同一个数 —— 三处各算一次就会出三个数。\n\n## 提交时变成什么\n复刻页（1:1 对照）原样编译成 ComfyUI 的 `Seed (rgthree)`：只交 `seed` 一格，\n`control` 是我们前端的档位（对方后端没有这个输入），提交前剥掉。折叠版页面则由主节点把它折进自己的 prompt。",
+  "color": "#8E5BD9",
+  "input": {
+    "required": {},
+    "optional": {
+      "seed": [
+        "INT",
+        {
+          "widget_type": "int",
+          "default": 0,
+          "min": 0,
+          "max": 1125899906842624
+        }
+      ],
+      "control": [
+        [
+          "randomize",
+          "increment",
+          "decrement",
+          "fixed"
+        ],
+        {
+          "widget_type": "combo",
+          "default": "randomize"
+        }
+      ]
+    }
+  },
+  "output": [
+    "INT"
+  ],
+  "output_name": [
+    "SEED"
+  ],
+  "input_order": {
+    "required": [],
+    "optional": [
+      "seed",
+      "control"
+    ]
+  },
+  "input_port_types": {
+    "seed": "INT",
+    "control": "STRING"
+  },
+  "output_port_types": {
+    "SEED": "INT"
+  },
+  "zones": {
+    "seed": "top",
+    "control": "top",
+    "SEED": "bottom"
+  },
+  "permissions": []
+}

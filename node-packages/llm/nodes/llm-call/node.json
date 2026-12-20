@@ -1,0 +1,53 @@
+{
+  "name": "LLM调用",
+  "display_name": "LLM 调用",
+  "category": "AI",
+  "description": "## 用途\n把仓内 LLM 引擎包成一个可连线的节点：浏览器侧走后端 /api/agent/llm/stream（逐字上屏），Node 侧复用 createLlmRuntime 的 execLlm（不另起第二份运行时）。引擎实现体仍在 src/llm-*.ts，本包只做节点契约与两侧薄适配。\n\n## 参数\n- `user_prompt`：本轮用户消息；连了 `messages` 端口时以完整消息序列为准。\n- `system_prompt`：系统提示词，缺省为「你是一个有用的助手。」。\n- `model`：显式模型名。留空时由后端按角色表 / 全局缺省模型路由。\n- `role`：调用角色（chat / tool / macro / vision / intake），仅后端执行路径消费。\n- `temperature`：采样温度，默认 0.7。\n- `max_tokens`：单轮产出上限；0 表示不覆写 provider 的既有行为。\n- `messages`：OpenAI 风格完整消息数组（可选数据口，不渲染控件）。\n\n## 端口接线\n1. `RESPONSE`（出，STRING）：模型正文。\n2. `META`（出，JSON）：usage / tool_calls / 角色等附加信息。",
+  "color": "#8E5BD9",
+  "input": {
+    "required": {
+      "user_prompt": ["STRING", { "widget_type": "textarea", "default": "" }]
+    },
+    "optional": {
+      "system_prompt": ["STRING", { "widget_type": "textarea", "default": "你是一个有用的助手。" }],
+      "model": ["STRING", { "widget_type": "text", "default": "" }],
+      "role": [
+        ["", "chat", "tool", "macro", "vision", "intake"],
+        { "widget_type": "combo", "default": "chat" }
+      ],
+      "temperature": ["NUMBER", { "widget_type": "number", "default": 0.7, "min": 0, "max": 2, "step": 0.1 }],
+      "max_tokens": ["INT", { "widget_type": "int", "default": 0, "min": 0, "max": 8192 }],
+      "messages": ["JSON", { "widget_type": "none" }]
+    }
+  },
+  "output": ["STRING", "JSON"],
+  "output_name": ["RESPONSE", "META"],
+  "input_order": {
+    "required": ["user_prompt"],
+    "optional": ["system_prompt", "model", "role", "temperature", "max_tokens", "messages"]
+  },
+  "input_port_types": {
+    "user_prompt": "STRING",
+    "system_prompt": "STRING",
+    "model": "STRING",
+    "role": "STRING",
+    "temperature": "NUMBER",
+    "max_tokens": "INT",
+    "messages": "JSON"
+  },
+  "output_port_types": {
+    "RESPONSE": "STRING",
+    "META": "JSON"
+  },
+  "zones": {
+    "user_prompt": "top",
+    "system_prompt": "top",
+    "model": "top",
+    "role": "top",
+    "temperature": "top",
+    "max_tokens": "top",
+    "messages": "top",
+    "RESPONSE": "bottom",
+    "META": "bottom"
+  }
+}
