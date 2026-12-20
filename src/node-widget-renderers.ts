@@ -58,7 +58,7 @@ export function portLeft(index: number, total: number) {
 }
 
 /* 创建 vue-flow Handle 元素 (定位在节点上/下边缘)；@param {string} type 'target' (输入) | 'source' (输出)；@param {string} name 端口名；@param {string} portType 端口类型 (Expression/SimID/...)；@param {number} index 端口序号 (用于水平分布定位)；@param {number} total 同侧端口总数 (用于水平分布定位)；@param {Object} [shape] { allowsMultiple, count } —— 椭圆胶囊的判据输入（port-shape.ts）；省略 = 一律按圆渲染（旧调用点零行为变化）；但四条渲染路径都**不该**省略；漏一条就是那一处的接口永远不会变椭圆；（上一版这里还有一个 layout 参数给宽卡片开「整宽均分」档，2026-10-01 第二轮；按用户口径撤掉：间距只能是上限，铺满不是均分。)；@returns {Object} VNode */
-export function createHandle(type, name, portType, index, total, color, zone, shape, anchor?: PortAnchor | null, opts?: { className?: string; style?: Record<string, string> }) {
+export function createHandle(type, name, portType, index, total, color, zone, shape, anchor?: PortAnchor | null, opts?: { className?: string; style?: Record<string, string>; children?: any }) {
   // Handle id 格式: "type:端口名:端口类型" (唯一 ID, 供 isValidConnection 解析类型)；例: 输入 user_prompt → "type:user_prompt:STRING"; 输出 RESPONSE → "type:RESPONSE:STRING"；统一端口名约定后, 后端执行器 portOf() 取第二段=端口名, 种子边缘按此渲染
   const handleId = 'type:' + name + ':' + portType;
   // ui-10: 端口色默认走数据类型 token (var(--an-type-datatype-*)) 随主题换肤；仅当调用方传入的已是 CSS var 主题覆盖时放行, 后端/nodeDef 硬编码 hex 不回灌端口(否则短路 token 导致端口不随主题)
@@ -104,7 +104,7 @@ export function createHandle(type, name, portType, index, total, color, zone, sh
       ...offsetStyle,
       ...(opts && opts.style ? opts.style : {}),
     },
-  });
+  }, opts && opts.children ? opts.children : undefined);
 }
 
 /* 创建 widget input slot Handle（widget 与 slot 共存，对齐原版 ComfyUI）；原版行为（promotionUtils-Da2kvHUk.js L11896-11910）：默认隐藏；悬停对应 widget 显示；已连接永久显示并禁用控件（值来自外部）；拖线靠近显示；vue-flow 实现：Handle id = "widget:端口名"（主 input 是 "type:端口类型"）；CSS 默认 opacity=0、；.alpha-node__widget:hover 显示；已连接加 .connected 永久显示；@param name 端口名（与 widget name 一致） @param portType 端口类型；@param isConnected 是否已连接（控制永久显示+禁用 widget） @returns VNode */

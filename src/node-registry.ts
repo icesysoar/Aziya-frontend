@@ -116,7 +116,7 @@ import BlueprintContainerNode from './node-blueprint-container-node.ts';
 // 共享瓦片（renderCompactBar 与蓝图壳同一颗瓦片）：isNodeLocked 也从那儿来（原 isNodeLockedInline）。
 import { renderNodeTile, isNodeLocked } from './node-tile-view.ts';
 import { mergeInputList } from './merge-input-list.ts';
-import { multiInputRailHandleStyle } from './node-multi-input-rail.ts';
+import { multiInputRailHandleStyle, multiInputRailCurvePath } from './node-multi-input-rail.ts';
 // 子图下钻视图里的「连入 / 连出」两块（派生件，不进文档）
 import SubgraphIONode from './node-subgraph-io-node.ts';
 import { useCanvasNavigationStore } from './node-canvas-navigation.ts';
@@ -785,13 +785,23 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
     const _anchor = (_zone === 'left' || _zone === 'right') ? null : anchorForPort(_shapeName, 'input', _idx, _total);
     // 票05：multi-input 输入口（port_cardinality: multiple）不是一颗圆点，而是一颗横跨牌顶的长条；
     // 拖线落点可在这条长条任意处，各入线端点由边组件按连接顺序分布（node-multi-input-rail.ts）。
+    // 续票：长条随形状输入锚点弧弯曲/拉直——可见曲线画在 handle 内 svg（viewBox 0 0 100 100），
+    // handle 盒按弧包围带定位（CSS 变量 --an-rail-*）；命中仍是整条 handle 盒。
     const _railStyle = (_zone === 'left' || _zone === 'right')
       ? null
       : (getPortCardinality(nodeDef, inp.name) === 'multiple' ? multiInputRailHandleStyle(_shapeName) : null);
-    return { anchored: !!_anchor, vn: createHandle('target', inp.name, t, _idx, _total, familyColor(p ? p.family : familyOf(t)), _zone,
+    const _railPath = _railStyle ? multiInputRailCurvePath(_shapeName) : null;
+    const _famColor = familyColor(p ? p.family : familyOf(t));
+    return { anchored: !!_anchor, vn: createHandle('target', inp.name, t, _idx, _total, _famColor, _zone,
       shapeOf && shapeOf(inp.name, 'target', nodeDef),
       _anchor,
-      _railStyle ? { className: 'alpha-node__handle--multi-rail', style: _railStyle } : undefined) };
+      _railStyle ? {
+        className: 'alpha-node__handle--multi-rail',
+        style: { ..._railStyle, color: _famColor },
+        children: _railPath
+          ? [h('svg', { class: 'an-rail-curve', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [h('path', { d: _railPath })])]
+          : undefined,
+      } : undefined) };
   }).filter(Boolean);
   const outPortItems = (allOutputs || []).map((out: any, idx: number) => {
     const t = String(out.type || 'STRING');

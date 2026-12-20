@@ -367,10 +367,11 @@ export const HoudiniEdge = {
                 })
                 : null;
             const targetX = railEnd ? railEnd.x : props.targetX;
+            const targetY = railEnd ? railEnd.y : props.targetY;
             const dots = dotsForEdge(props.id, props.data);
             const [path, labelX, labelY] = getHoudiniPath({
                 sourceX: props.sourceX, sourceY: props.sourceY,
-                targetX, targetY: props.targetY,
+                targetX, targetY,
                 sourcePosition: props.sourcePosition,
                 targetPosition: props.targetPosition,
                 sourceNormal, targetNormal, dots,
@@ -398,7 +399,7 @@ export const HoudiniEdge = {
             // GraphWireLongFadedAlpha 0.6 @ LongFadeLength 5.0英寸；LongerFadedAlpha 0.1 @ 10.0英寸。
             // 1英寸 ≈ 77.8px（同 EDGE.STUB 换算）⇒ 5.0英寸≈389px、10.0英寸≈778px。
             const PX_PER_INCH = 77.8;
-            const wireLen = Math.hypot(targetX - props.sourceX, props.targetY - props.sourceY);
+            const wireLen = Math.hypot(targetX - props.sourceX, targetY - props.sourceY);
             const longFade = 5.0 * PX_PER_INCH;
             const longerFade = 10.0 * PX_PER_INCH;
             let wireAlpha = 1;

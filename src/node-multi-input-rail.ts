@@ -1,15 +1,18 @@
 /**
- * node-multi-input-rail.ts — Houdini multi-input「长条接口」纯逻辑层（票05）。
+ * node-multi-input-rail.ts — Houdini multi-input「长条接口」纯逻辑层（票05 + 弯曲对齐续票）。
  *
  * 原版机制（SideFX 论坛 topic/40854 + opwire 文档）：
  *   · 节点声明多输入（merge）时，输入口不是一颗颗分开的点，而是**一颗横跨牌顶的长条**；
  *   · 多条入线都连在这条长条上，按连接顺序在长条上从左到右落位（inputs filled consecutively）；
  *   · 下方白框逐行列出输入及顺序（数据源见 merge-input-list.ts，二者共用同一份边序）。
  *
- * 本模块只算几何与落位，不碰 DOM：
- *   · 长条跨度 = 当前形状 inputs 锚点的 x 最小/最大（cigar → 0.1004..0.9131），随形状版本自动变；
- *   · 第 i / N 条线槽位 = 跨度内 (i+1)/(N+1)（单线居中、3 线 1/4·1/2·3/4、左右对称）；
- *   · 边组件把槽位换成相对长条中心的 px 偏移，加到 VueFlow 给的 handle 中心 x 上。
+ * 续票（2026-12-21「继续对齐原版—接口」）：长条不是硬直横杆，而是**跟着形状的输入锚点弧走**
+ *   （用户早前口径：「接口会跟着节点的样式弯曲或者拉直」）——几何全部由形状表 inputs 锚点 (x,y) 派生：
+ *   · 跨度 = 锚点 x 范围（cigar → 0.1004..0.9131）；
+ *   · 弧线 = 锚点 (x,y) 折线，牌坐标 y∈0..0.3（cigar 中央 -0.12 最高、两端 -0.0568 低 → 上拱弧；
+ *     bone 等 y 全等 → 退化成水平直线，无特判）；
+ *   · 槽位第 i / N 条 = 跨度内 (i+1)/(N+1)，y 沿弧线插值；
+ *   · handle 盒 = 弧的包围带（CSS 变量 --an-rail-left/span/top/bottom），可见条由 handle 内 svg path 画。
  */
 import { portAnchorsOf } from './node-port-anchors.ts'
 import { shapeForNodeType } from './node-shape-registry.ts'
@@ -22,6 +25,12 @@ export interface RailSpan {
 }
 
 const DEFAULT_SPAN: RailSpan = { xMin: 0.1, xMax: 0.9 }
+/** 牌坐标高度单位（形状 viewBox 恒 "0 0 1 0.3"）；锚点 y 同此坐标系。 */
+const PLATE_H = 0.3
+/** 条厚 7px 的一半：直线锚点退化成水平条时上下各让出的 px。 */
+export const RAIL_HALF_PX = 3.5
+
+const r3 = (n: number) => String(Math.round(n * 1000) / 1000)
 
 /** 长条在牌内坐标（x∈0..1 相对牌宽）的跨度：由形状输入锚点的 x 范围派生。 */
 export function inputRailSpan(shape: unknown): RailSpan {
@@ -43,15 +52,111 @@ export function inputRailCenterX(shape: unknown): number {
   return (s.xMin + s.xMax) / 2
 }
 
-/** 长条 handle 的内联样式：left 对齐长条中心、top 牌顶、宽度走 --an-rail-width（CSS 消费）。 */
+export interface RailCurvePoint {
+  x: number
+  y: number
+}
+
+export interface InputRailCurve {
+  xMin: number
+  xMax: number
+  /** 锚点 y 极值（牌坐标，yMin 数值最小 = 画面上最高点） */
+  yMin: number
+  yMax: number
+  /** 锚点 y 全等 → 水平直线（bone / 直边形状）；否则随形状弯 */
+  straight: boolean
+  /** 跨度内锚点，按 x 升序 */
+  points: RailCurvePoint[]
+  /** svg path，viewBox 0 0 100 100（x=弧跨度%，y=包围带%），供 handle 内曲线画 */
+  d: string
+}
+
+/**
+ * 长条弧线：取形状 inputs 锚点（跨度内）按 x 升序的 (x,y) 折线。
+ * 锚点不足（无形状表/未知形状）→ null（调用方回退水平条，不抛）。
+ */
+export function inputRailCurve(shape: unknown): InputRailCurve | null {
+  const anchors = portAnchorsOf(shape, 'input')
+    .filter((a) => Number.isFinite(a.x) && Number.isFinite(a.y))
+    .sort((a, b) => a.x - b.x)
+  if (anchors.length < 2) return null
+  const span = inputRailSpan(shape)
+  let pts: RailCurvePoint[] = anchors
+    .filter((a) => a.x >= span.xMin - 1e-6 && a.x <= span.xMax + 1e-6)
+    .map((a) => ({ x: a.x, y: a.y }))
+  if (pts.length < 2) {
+    // 锚点没落在派生跨度内（跨度回退默认值）：取全锚点平均 y 拉一条直线，不硬造弧
+    const yAvg = anchors.reduce((s, a) => s + a.y, 0) / anchors.length
+    pts = [{ x: span.xMin, y: yAvg }, { x: span.xMax, y: yAvg }]
+  }
+  const yMin = Math.min(...pts.map((p) => p.y))
+  const yMax = Math.max(...pts.map((p) => p.y))
+  const straight = yMax - yMin < 1e-6
+  const w = span.xMax - span.xMin
+  const h = yMax - yMin
+  const d = pts.map((p, i) => {
+    const u = w > 1e-9 ? ((p.x - span.xMin) / w) * 100 : 0
+    const v = straight || h < 1e-9 ? 50 : ((p.y - yMin) / h) * 100
+    return `${i === 0 ? 'M' : 'L'}${r3(u)},${r3(v)}`
+  }).join(' ')
+  return { xMin: span.xMin, xMax: span.xMax, yMin, yMax, straight, points: pts, d }
+}
+
+/** 曲线 path（viewBox 0 0 100 100）；无锚点数据 → null。 */
+export function multiInputRailCurvePath(shape: unknown): string | null {
+  const c = inputRailCurve(shape)
+  return c ? c.d : null
+}
+
+/** 槽位比例 f（0..1 沿跨度）处的牌坐标 y（沿锚点折线线性插值）；无曲线 → null。 */
+export function railYAtFraction(shape: unknown, fraction: number): number | null {
+  const c = inputRailCurve(shape)
+  if (!c) return null
+  const pts = c.points
+  const f = Number.isFinite(fraction) ? Math.min(Math.max(fraction, 0), 1) : 0.5
+  const x = c.xMin + (c.xMax - c.xMin) * f
+  if (x <= pts[0].x) return pts[0].y
+  const last = pts[pts.length - 1]
+  if (x >= last.x) return last.y
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i]
+    const b = pts[i + 1]
+    if (x <= b.x) {
+      const dx = b.x - a.x
+      const t = dx > 1e-12 ? (x - a.x) / dx : 0
+      return a.y + (b.y - a.y) * t
+    }
+  }
+  return last.y
+}
+
+/**
+ * 长条 handle 的内联样式（CSS 变量，由 .alpha-node__handle--multi-rail 规则消费）：
+ *   · left/span = 锚点 x 跨度；top/bottom = 锚点弧 y 极值映射（牌坐标 y/0.3×100%，含 7px 条厚让位）；
+ *   · 直线锚点形状、或无曲线数据 → 上下沿各让 RAIL_HALF_PX，得到 7px 居中的水平条（旧行为等价）。
+ */
 export function multiInputRailHandleStyle(shape: unknown): Record<string, string> {
   const s = inputRailSpan(shape)
-  const center = (s.xMin + s.xMax) / 2
-  return {
-    left: `${(center * 100).toFixed(3)}%`,
-    top: '0%',
-    '--an-rail-width': `${((s.xMax - s.xMin) * 100).toFixed(3)}%`,
+  const span = ((s.xMax - s.xMin) * 100).toFixed(3)
+  const base: Record<string, string> = {
+    '--an-rail-left': `${(s.xMin * 100).toFixed(3)}%`,
+    '--an-rail-span': `${span}%`,
+    '--an-rail-width': `${span}%`,
   }
+  const c = inputRailCurve(shape)
+  if (!c) {
+    return { ...base, '--an-rail-top': `calc(0% - ${RAIL_HALF_PX}px)`, '--an-rail-bottom': `calc(100% - ${RAIL_HALF_PX}px)` }
+  }
+  const topPct = ((c.yMin / PLATE_H) * 100).toFixed(3)
+  const bottomPct = ((1 - c.yMax / PLATE_H) * 100).toFixed(3)
+  if (c.straight) {
+    return {
+      ...base,
+      '--an-rail-top': `calc(${topPct}% - ${RAIL_HALF_PX}px)`,
+      '--an-rail-bottom': `calc(${bottomPct}% - ${RAIL_HALF_PX}px)`,
+    }
+  }
+  return { ...base, '--an-rail-top': `${topPct}%`, '--an-rail-bottom': `${bottomPct}%` }
 }
 
 /** 第 index 条（共 total 条）在长条上的槽位比例（0..1，沿跨度）。无效入参回落 0.5。 */
@@ -74,6 +179,19 @@ export function railOffsetPx(shape: unknown, index: number, total: number, nodeW
   return (railSlotX(shape, index, total) - inputRailCenterX(shape)) * w
 }
 
+/**
+ * 槽位沿弧的纵向偏移：y 端点 = VueFlow 给的 baseY（实测 = 长条 handle 盒**上沿**）+ 本值。
+ * 盒上沿对应锚点弧最高点 yMin，曲线第 f 处相对上沿 = (yAt - yMin)；牌坐标与牌宽同尺度 → × 牌宽得 px
+ * （覆层高 = 0.3×牌宽，y/0.3×0.3W = y×W）→ 端点正好落在可见曲线上。
+ */
+export function railYOffsetPx(shape: unknown, index: number, total: number, nodeWidth: number): number {
+  const c = inputRailCurve(shape)
+  if (!c) return 0
+  const w = Number.isFinite(nodeWidth) && nodeWidth > 0 ? nodeWidth : 0
+  const y = railYAtFraction(shape, railSlotFraction(index, total))
+  return ((y == null ? c.yMin : y) - c.yMin) * w
+}
+
 /** 该输入端口是否声明为 multi-input（port_cardinality[name] === 'multiple'）。 */
 export function isMultiInputPort(def: unknown, handleId: unknown): boolean {
   const portName = parsePortName(String(handleId ?? ''))
@@ -87,7 +205,7 @@ export interface RailTargetParams {
   targetHandle: unknown
   edgeId: unknown
   edges: unknown
-  /** VueFlow 给的目标端点（长条 handle 中心，牌顶中央） */
+  /** VueFlow 给的目标端点（长条 handle 盒中心） */
   baseX: number
   baseY: number
 }
@@ -100,7 +218,7 @@ export interface RailTarget {
 }
 
 /**
- * 边组件用：这条边若接在 multi-input 长条上，返回沿长条分布后的端点；
+ * 边组件用：这条边若接在 multi-input 长条上，返回沿长条分布后的端点（x 按槽位、y 贴弧）；
  * 非 multi-input / 端口找不到 / 边不在边表里 → null（调用方按原坐标画，零变化）。
  */
 export function railTargetForEdge(p: RailTargetParams): RailTarget | null {
@@ -114,5 +232,6 @@ export function railTargetForEdge(p: RailTargetParams): RailTarget | null {
   const rawW = Number(p.targetNode.dimensions?.width ?? p.targetNode.width ?? 0)
   const nodeWidth = Number.isFinite(rawW) && rawW > 0 ? rawW : 110
   const dx = railOffsetPx(shape, idx, list.length, nodeWidth)
-  return { x: p.baseX + dx, y: p.baseY, index: idx, total: list.length }
+  const dy = railYOffsetPx(shape, idx, list.length, nodeWidth)
+  return { x: p.baseX + dx, y: p.baseY + dy, index: idx, total: list.length }
 }

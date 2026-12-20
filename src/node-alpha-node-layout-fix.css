@@ -2480,20 +2480,45 @@
 /* ── 票05 · Houdini multi-input「长条接口」──────────────────────────────────
    原版机制（SideFX 论坛 topic/40854 + opwire）：merge 等多输入节点只一颗输入口，
    不是一颗颗分开的点，而是横跨牌顶的一条长条；多条入线连在这条长条上，按连接顺序
-   从左到右落位。这里只负责长条本体的呈现与命中：
-     · 宽度/位置由形状输入锚点跨度派生（内联 --an-rail-width / left），形状换版本时自动变；
-     · 高度 7px、胶囊圆角，颜色仍走端口类型色（familyColor，内联 background）；
-     · 整条元素本身是 vue-flow__handle，拖线落在这条长条的任意位置都能命中（elementFromPoint）。
-   覆盖 .alpha-node__handle 的 7px 圆点尺寸与 .vue-flow__handle-top 的「整颗推出牌外」。 */
+   从左到右落位。续票（2026-12-21「继续对齐原版—接口」）：长条随形状输入锚点弧走
+   （弯曲/拉直由形状表锚点定，合并节点不写特判）：
+     · 位置/尺寸走内联 CSS 变量 --an-rail-left/span/top/bottom（弧包围带），形状换版本自动变；
+     · 可见曲线 = handle 内 svg.an-rail-curve > path（viewBox 0 0 100 100 拉伸填盒，
+       stroke 7px 用 non-scaling-stroke 保粗细、currentColor = 端口类型色）；
+     · 整条 handle 盒仍是 vue-flow__handle，拖线落在这条带内即可命中（elementFromPoint）。 */
 .node-editor-shell .alpha-node__handle--multi-rail {
-  width: var(--an-rail-width, 81%) !important;
-  height: 7px !important;
+  left: var(--an-rail-left, 10%) !important;
+  width: var(--an-rail-span, 80%) !important;
+  top: var(--an-rail-top, 0%) !important;
+  bottom: var(--an-rail-bottom, auto) !important;
+  height: auto !important;
   min-width: 0 !important;
-  border-radius: 999px !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  transform: none !important;
   cursor: crosshair;
+  overflow: visible !important;
 }
-.node-editor-shell .alpha-node__handle--multi-rail.vue-flow__handle-top {
-  top: 0 !important;
-  bottom: auto !important;
-  transform: translate(-50%, -50%) !important;
+.node-editor-shell .alpha-node__handle--multi-rail:hover {
+  box-shadow: none !important;
+}
+.node-editor-shell .alpha-node__handle--multi-rail .an-rail-curve {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+.node-editor-shell .alpha-node__handle--multi-rail .an-rail-curve path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 7px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }

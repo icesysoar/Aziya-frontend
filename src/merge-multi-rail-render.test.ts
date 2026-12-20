@@ -47,7 +47,7 @@ const edges3 = ['e-a', 'e-b', 'e-c'].map((id, i) => ({
   id, source: 's' + i, target: 'm', sourceHandle: 'type:GEO:DATA', targetHandle: 'type:IN:DATA',
 }))
 
-function renderEndX(edgeId: string, extra: Record<string, unknown> = {}): { endX: number; stop: () => void } {
+function renderEndX(edgeId: string, extra: Record<string, unknown> = {}): { endX: number; endY: number; stop: () => void } {
   const host = document.createElement('div')
   document.body.appendChild(host)
   let app: App | null = createApp({
@@ -68,7 +68,8 @@ function renderEndX(edgeId: string, extra: Record<string, unknown> = {}): { endX
   const d = host.querySelector('path')?.getAttribute('d') || ''
   const nums = (d.match(/-?[0-9]*\.?[0-9]+/g) || []).map(Number)
   const endX = nums[nums.length - 2]
-  return { endX, stop: () => { app?.unmount(); app = null; host.remove() } }
+  const endY = nums[nums.length - 1]
+  return { endX, endY, stop: () => { app?.unmount(); app = null; host.remove() } }
 }
 
 afterEach(() => { railEdges.value = [] })
@@ -97,5 +98,17 @@ describe('票05 · 边组件读真实 handle prop（targetHandleId）', () => {
     railEdges.value = edges3
     const r = renderEndX('e-b', { targetNode: { id: 'x', type: '几何源', data: {}, dimensions: { width: 110, height: 33 } }, targetHandleId: 'type:IN:DATA' })
     try { expect(r.endX).toBeCloseTo(500, 2) } finally { r.stop() }
+  })
+
+  it('R4 端点 y 贴长条弧：中央 e-b 比两侧 e-a/e-c 高（endY 更小），两侧等高', () => {
+    railEdges.value = edges3
+    const ys = edges3.map((e) => {
+      const r = renderEndX(e.id, { targetHandleId: e.targetHandle })
+      try { return r.endY } finally { r.stop() }
+    })
+    expect(ys[1]).toBeCloseTo(300, 1)
+    expect(ys[0]).toBeCloseTo(301.49, 1)
+    expect(ys[0]).toBeGreaterThan(ys[1])
+    expect(Math.abs(ys[0] - ys[2])).toBeLessThan(0.3)
   })
 })

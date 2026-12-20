@@ -13,10 +13,14 @@ import { mergeInputList } from './merge-input-list.ts'
 import {
   inputRailSpan,
   inputRailCenterX,
+  inputRailCurve,
   multiInputRailHandleStyle,
+  multiInputRailCurvePath,
   railSlotFraction,
   railSlotX,
   railOffsetPx,
+  railYAtFraction,
+  railYOffsetPx,
   railTargetForEdge,
   isMultiInputPort,
 } from './node-multi-input-rail.ts'
@@ -34,13 +38,15 @@ describe('票05 · 长条接口几何（由形状输入锚点跨度派生）', (
     expect(inputRailCenterX('cigar')).toBeCloseTo(0.50675, 4)
   })
 
-  it('G2 长条 handle 样式：横跨锚点跨度、居中在牌顶（top:0%）', () => {
-    const st = multiInputRailHandleStyle('cigar')
-    expect(st.left).toBe('50.675%')
-    expect(st.top).toBe('0%')
-    expect(st['--an-rail-width']).toBe('81.270%')
+  it('G2 长条 handle 盒：按输入锚点弧的包围带定位（左/宽横跨跨度，上下沿落在锚点 y 极值）', () => {
+    const st: Record<string, string> = multiInputRailHandleStyle('cigar')
+    expect(st['--an-rail-left']).toBe('10.040%')
+    expect(st['--an-rail-span']).toBe('81.270%')
+    // cigar 输入锚点 y ∈ [-0.12, -0.0568]（牌坐标 0..0.3）：顶沿 -40%、底沿 118.933%
+    expect(st['--an-rail-top']).toBe('-40.000%')
+    expect(st['--an-rail-bottom']).toBe('118.933%')
     // 条宽远大于旧圆点（7px），确实是「长条」
-    expect(parseFloat(st['--an-rail-width'])).toBeGreaterThan(70)
+    expect(parseFloat(st['--an-rail-span'])).toBeGreaterThan(70)
   })
 
   it('G3 槽位分布：单线居中；3 线 1/4、1/2、3/4 且左右对称、严格递增', () => {
@@ -65,6 +71,49 @@ describe('票05 · 长条接口几何（由形状输入锚点跨度派生）', (
     expect(wide[0]).toBeCloseTo(off[0] * 2, 3)
     expect(wide[2]).toBeCloseTo(off[2] * 2, 3)
   })
+
+  it('G5 长条曲线由形状输入锚点派生：cigar 呈上拱弧（中央最高、两端低），path 在 0..100 视框内闭合跨度', () => {
+    const c = inputRailCurve('cigar')!
+    expect(c).toBeTruthy()
+    expect(c.straight).toBe(false)
+    expect(c.yMin).toBeCloseTo(-0.12, 4)
+    expect(c.yMax).toBeCloseTo(-0.0568, 4)
+    expect(c.points.length).toBe(11)
+    const d = multiInputRailCurvePath('cigar')!
+    expect(d.startsWith('M0,100')).toBe(true)
+    // 首锚点在弧底（v=100），中央锚点圆顶（v=0）
+    expect(d).toContain(',0 ')
+    expect(railYAtFraction('cigar', 0.5)!).toBeCloseTo(-0.12, 4)
+    expect(railYAtFraction('cigar', 0)!).toBeCloseTo(-0.0568, 4)
+    expect(railYAtFraction('cigar', 1)!).toBeCloseTo(-0.0569, 4)
+  })
+
+  it('G6 直线锚点形状（bone y 全等）退化成水平直线：无弧度、上下沿各让 3.5px 条厚', () => {
+    const c = inputRailCurve('bone')!
+    expect(c.straight).toBe(true)
+    expect(c.yMin).toBeCloseTo(-0.085, 6)
+    expect(c.yMax).toBeCloseTo(-0.085, 6)
+    const d = multiInputRailCurvePath('bone')!
+    const vs = d.match(/,([0-9.]+)/g)!.map((s) => parseFloat(s.slice(1)))
+    expect(vs.every((v) => Math.abs(v - 50) < 1e-6)).toBe(true)
+    const st = multiInputRailHandleStyle('bone')
+    expect(st['--an-rail-top']).toBe('calc(-28.333% - 3.5px)')
+    expect(st['--an-rail-bottom']).toBe('calc(128.333% - 3.5px)')
+    expect(railYOffsetPx('bone', 0, 3, 110)).toBeCloseTo(0, 6)
+  })
+
+  it('G7 槽位 y 沿弧插值（相对盒上沿）：3 线时中央线在弧顶（偏移 0）、两侧下落到 1.49/1.33px；随牌宽等比', () => {
+    const dy = [0, 1, 2].map((i) => railYOffsetPx('cigar', i, 3, 110))
+    expect(dy[1]).toBeCloseTo(0, 1)
+    expect(dy[0]).toBeCloseTo(1.486, 2)
+    expect(dy[2]).toBeCloseTo(1.333, 2)
+    expect(dy[0]).toBeGreaterThan(dy[1])
+    // 原版锚点采样略不对称（0.1004/0.9131 与 y 小数位），两端槽位差 ≤0.2px
+    expect(Math.abs(dy[0] - dy[2])).toBeLessThan(0.3)
+    const wide = [0, 1, 2].map((i) => railYOffsetPx('cigar', i, 3, 220))
+    expect(wide[0]).toBeCloseTo(dy[0] * 2, 3)
+    expect(wide[1]).toBeCloseTo(0, 1)
+  })
 })
 
 describe('票05 · 白框顺序与连线落位同源', () => {
@@ -78,17 +127,22 @@ describe('票05 · 白框顺序与连线落位同源', () => {
     expect(entries.map((e) => e.label)).toEqual(['丙', '甲', '乙'])
   })
 
-  it('M2 同一批边：wire 端点沿长条按连接顺序从左到右分布', () => {
+  it('M2 同一批边：wire 端点沿长条按连接顺序从左到右分布，且 y 贴弧（中央高、两侧低）', () => {
     const edges = [edge('e-c', 'c'), edge('e-a', 'a'), edge('e-b', 'b')]
-    const x = edges.map((e) => railTargetForEdge({
+    const ends = edges.map((e) => railTargetForEdge({
       targetNode: targetNode(), targetDef: DEF, targetHandle: e.targetHandle,
       edgeId: e.id, edges, baseX: 550, baseY: 300,
-    })!.x)
+    })!)
+    const x = ends.map((r) => r.x)
     expect(x[0]).toBeCloseTo(550 - 22.34925, 3)
     expect(x[1]).toBeCloseTo(550, 3)
     expect(x[2]).toBeCloseTo(550 + 22.34925, 3)
     expect(x[0]).toBeLessThan(x[1])
     expect(x[1]).toBeLessThan(x[2])
+    expect(ends[1].y).toBeCloseTo(300, 1)
+    expect(ends[0].y).toBeCloseTo(301.49, 1)
+    expect(ends[0].y).toBeGreaterThan(ends[1].y)
+    expect(Math.abs(ends[0].y - ends[2].y)).toBeLessThan(0.3)
   })
 
   it('M3 断开重排：剩 2 条时重新占 1/3、2/3 槽位；单条居中', () => {
@@ -156,9 +210,14 @@ describe('票05 · 渲染层：合并节点只有一颗长条输入 handle', () 
     const cls = clsOf(inHandles[0])
     expect(cls).toContain('alpha-node__handle--multi-rail')
     const style = inHandles[0].props.style || {}
-    expect(style['--an-rail-width']).toBe('81.270%')
-    expect(style.left).toBe('50.675%')
-    expect(style.top).toBe('0%')
+    expect(style['--an-rail-left']).toBe('10.040%')
+    expect(style['--an-rail-span']).toBe('81.270%')
+    expect(style['--an-rail-top']).toBe('-40.000%')
+    expect(style['--an-rail-bottom']).toBe('118.933%')
+    // 可见长条：handle 里挂曲线 svg（随形状锚点弯曲）
+    expect(all.some((v) => v.props && v.props.class === 'an-rail-curve')).toBe(true)
+    const pathV = all.find((v) => v.props && typeof v.props.d === 'string' && v.props.d.startsWith('M0,'))
+    expect(pathV).toBeTruthy()
 
     const outHandles = all.filter((n) => n.props && n.props.id === 'type:MERGED:DATA')
     expect(outHandles).toHaveLength(1)
