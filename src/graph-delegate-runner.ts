@@ -11,6 +11,7 @@ import {
   encodeGraphDelegateResult,
   decodeGraphDelegateResult,
   evaluationStatusToGraphStatus,
+  finalizeGraphStatuses,
   type GraphDelegateRunResult,
   type GraphDelegateRunOptions,
   type GraphDelegateErrorEntry,
@@ -21,13 +22,36 @@ export interface ObservedRunOptions extends GraphDelegateRunOptions {
   signal?: AbortSignal
 }
 
+/**
+ * 把裸节点（A02 plain：widgetValues 在顶层）还原成引擎认识的画布节点形状
+ * （data.nodeType + data.widgetValues + 执行语义键），画布节点原样透传。
+ */
+export function toEngineNodes(nodes: readonly unknown[]): any[] {
+  return (nodes || []).map((raw) => {
+    const n = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>
+    const data = (n.data && typeof n.data === 'object' ? { ...n.data } : {}) as Record<string, any>
+    const nodeType = String(data.nodeType ?? n.nodeType ?? n.type ?? '')
+    data.nodeType = nodeType
+    if (n.widgetValues && typeof n.widgetValues === 'object') data.widgetValues = n.widgetValues
+    else if (!data.widgetValues || typeof data.widgetValues !== 'object') data.widgetValues = {}
+    return {
+      ...n,
+      id: String(n.id ?? ''),
+      type: String(n.type ?? nodeType),
+      position: n.position && typeof n.position === 'object' ? n.position : { x: 0, y: 0 },
+      data,
+    }
+  })
+}
+
 export async function runGraphObserved(
   nodes: readonly unknown[],
   edges: readonly unknown[],
   opts: ObservedRunOptions = {},
 ): Promise<GraphDelegateRunResult> {
+  const engineNodes = toEngineNodes(nodes)
   const liveStatuses: Record<string, GraphStatus> = {}
-  const raw = await executeGraph(nodes as any[], edges as any[], {
+  const raw = await executeGraph(engineNodes, edges as any[], {
     ...(opts.targetIds ? { targetIds: opts.targetIds } : {}),
     ...(opts.inputSeeds ? { inputSeeds: opts.inputSeeds } : {}),
     ...(opts.cacheNamespace ? { cacheNamespace: opts.cacheNamespace } : {}),
@@ -41,18 +65,8 @@ export async function runGraphObserved(
     },
   })
 
-  const statuses: Record<string, GraphStatus> = {}
   const allIds = (nodes as any[]).map((n) => String(n?.id ?? '')).filter(Boolean)
-  const bypassedSet = new Set((raw.bypassed || []).map((x: unknown) => String(x)))
-  const errorIds = new Set((raw.errors || []).map((e: any) => String(e?.nodeId ?? '')))
-  for (const id of allIds) {
-    if (bypassedSet.has(id)) statuses[id] = '绕过'
-    else if (errorIds.has(id)) statuses[id] = '错误'
-    else if (liveStatuses[id]) statuses[id] = liveStatuses[id]
-    else if (raw.results?.has?.(id)) statuses[id] = '完成'
-    else statuses[id] = '等待'
-  }
-  for (const id of bypassedSet) if (!(id in statuses)) statuses[id] = '绕过'
+  const statuses = finalizeGraphStatuses(allIds, raw as any, liveStatuses)
 
   const result: GraphDelegateRunResult = {
     results: [...raw.results.entries()].map(([id, out]) => [

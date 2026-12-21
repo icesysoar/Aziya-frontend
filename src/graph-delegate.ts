@@ -131,3 +131,31 @@ export function decodeGraphDelegateResult(json: string): GraphDelegateRunResult 
     statuses: revived.statuses && typeof revived.statuses === 'object' ? revived.statuses : {},
   }
 }
+
+/** 由执行结果 + 观察到的 runtime 状态收束每个节点的固定 8 状态 */
+export function finalizeGraphStatuses(
+  allNodeIds: readonly string[],
+  raw: {
+    results?: Map<string, unknown> | Array<[string, unknown]>
+    errors?: readonly { nodeId?: unknown }[]
+    bypassed?: readonly unknown[]
+  },
+  live: Record<string, GraphStatus> = {},
+): Record<string, GraphStatus> {
+  const statuses: Record<string, GraphStatus> = {}
+  const resultIds = raw.results instanceof Map
+    ? new Set([...raw.results.keys()].map(String))
+    : new Set((raw.results || []).map(([id]) => String(id)))
+  const bypassedSet = new Set((raw.bypassed || []).map((x) => String(x)))
+  const errorIds = new Set((raw.errors || []).map((e) => String(e?.nodeId ?? '')))
+  for (const nodeId of allNodeIds) {
+    const id = String(nodeId)
+    if (bypassedSet.has(id)) statuses[id] = '绕过'
+    else if (errorIds.has(id)) statuses[id] = '错误'
+    else if (live[id]) statuses[id] = live[id]
+    else if (resultIds.has(id)) statuses[id] = '完成'
+    else statuses[id] = '等待'
+  }
+  for (const id of bypassedSet) if (!(id in statuses)) statuses[id] = '绕过'
+  return statuses
+}

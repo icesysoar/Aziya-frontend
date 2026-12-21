@@ -155,7 +155,7 @@ describe('graph-delegate-host', () => {
 
   it('超时可中断：timeoutMs 到点发 cancel(reason=timeout)，返回超时错误', async () => {
     const fx = makeFixture()
-    const host = createGraphDelegateHost({ fork: fx.fork, timeoutMs: 60, cancelGraceMs: 60 })
+    const host = createGraphDelegateHost({ fork: fx.fork, timeoutMs: 500, cancelGraceMs: 150 })
     const res = await host.run(req('gd-h4', 'slow'))
     expect(res.ok).toBe(false)
     expect(res.error?.message).toContain('超时')
