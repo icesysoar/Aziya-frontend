@@ -200,6 +200,31 @@ function evalExpr(
   return value
 }
 
+/** C01：表达式参数禁访问的宿主标识符（window/document/process 一族；只查表，永远拿不到对象） */
+export const EXPRESSION_FORBIDDEN_IDENTIFIERS: ReadonlySet<string> = new Set([
+  'window', 'document', 'process', 'globalThis', 'global', 'self', 'top', 'parent', 'frames',
+  'require', 'module', 'exports', '__dirname', '__filename', 'eval', 'Function',
+  'constructor', 'prototype', '__proto__', 'this',
+])
+
+/**
+ * C01 表达式参数求值：沿用受限词法+递归下降（evalExpr，不 eval / 不 new Function）。
+ * 变量只从传入的 vars 表读；未声明名字按 0（与 executors 的数值运算旧口径一致），
+ * 但 window/document/process 等宿主标识符一律先拒绝 —— 表达式里永远拿不到宿主对象。
+ * `resolveChannel` 提供 `ch('节点/参数')` 通道引用（可省略，省略时 ch() 报不支持）。
+ */
+export function evalParamExpression(
+  expr: string,
+  vars: Record<string, unknown> = {},
+  resolveChannel?: (path: string) => number,
+): number {
+  return evalExpr(String(expr ?? ''), (name) => {
+    if (EXPRESSION_FORBIDDEN_IDENTIFIERS.has(name)) throw new Error(`表达式禁止访问「${name}」`)
+    const v = vars && Object.prototype.hasOwnProperty.call(vars, name) ? vars[name] : undefined
+    return Number(v ?? 0)
+  }, resolveChannel ?? null)
+}
+
 export interface NodeExpressionContext {
   nodeId: string
   node: unknown

@@ -1055,3 +1055,80 @@ select option {
 .an-struct-list__add {
   flex: 0 0 auto;
 }
+
+/* ═══════════════════════════════════════════════════════════════
+   C01 参数补齐五型皮肤（expression / color4 / button / separator / directory）
+   颜色/度量一律取壳令牌，不写死色值。
+   ═══════════════════════════════════════════════════════════════ */
+.alpha-widget--expression {
+  font-family: var(--font-family-mono);
+  font-size: var(--an-text-base);
+  color: var(--an-card-foreground);
+}
+.alpha-widget--color4 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  background: var(--an-input);
+  border: 1px solid var(--an-input-border);
+  border-radius: var(--an-radius-md);
+}
+.alpha-color4-rgb {
+  width: 24px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.alpha-color4-alpha {
+  width: 52px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--an-card-foreground);
+  font-size: var(--an-text-sm);
+}
+.alpha-widget--button {
+  white-space: nowrap;
+}
+.alpha-widget--separator {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin: 2px 0;
+  color: var(--an-muted-foreground);
+  font-size: var(--an-text-sm);
+}
+.alpha-widget--separator::before {
+  content: '';
+  flex: 1 1 auto;
+  height: 1px;
+  background: var(--an-input-border);
+}
+.alpha-widget--separator-text {
+  flex: 0 0 auto;
+}
+.alpha-widget--directory {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  font-size: var(--an-text-base);
+  color: var(--an-card-foreground);
+  background: var(--an-input);
+  border: 1px solid var(--an-input-border);
+  border-radius: var(--an-radius-md);
+}
+.alpha-directory-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--an-muted-foreground);
+  font-size: var(--an-text-sm);
+}
