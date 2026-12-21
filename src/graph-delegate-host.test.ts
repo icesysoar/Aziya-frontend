@@ -185,4 +185,32 @@ describe('graph-delegate-host', () => {
     expect(r3.ok).toBe(false)
     expect(fx.spawned.length).toBe(0)
   })
+
+  it('A05 keepAlive：正常结束的受控进程留在温池供下次 run 复用（跨 run 缓存前提）；取消仍回收，dispose 回收温池', async () => {
+    const fx = makeFixture()
+    const hostLogs: string[] = []
+    const host = createGraphDelegateHost({ fork: fx.fork, keepAlive: true, cancelGraceMs: 120, log: (m) => hostLogs.push(m) })
+    const r1 = await host.run(req('gd-w1'))
+    const r2 = await host.run(req('gd-w2'))
+    expect(r1.ok).toBe(true)
+    expect(r2.ok).toBe(true)
+    expect(fx.spawned.length).toBe(1) // 第二次复用同一受控进程，没有重新 fork
+    expect(fx.spawned[0].messages.filter((m) => m.type === 'result').length).toBe(2)
+    expect(hostLogs.some((l) => l.includes('reuse runId=gd-w2'))).toBe(true)
+
+    // 取消仍回收：温池进程接到 slow 任务，取消后被终止，下一次 run 重新 fork
+    const p = host.run(req('gd-w3', 'slow'))
+    await waitFor(() => fx.spawned[0].messages.some((m) => m.type === 'started'), 1500, 'slow started')
+    expect(fx.spawned.length).toBe(1)
+    expect(host.cancel('gd-w3')).toBe(true)
+    const r3 = await p
+    expect(r3.ok).toBe(false)
+    expect(r3.error?.name).toBe('AbortError')
+    await fx.spawned[0].exited
+    const r4 = await host.run(req('gd-w4'))
+    expect(r4.ok).toBe(true)
+    expect(fx.spawned.length).toBe(2)
+    host.dispose()
+    await fx.spawned[1].exited
+  })
 })

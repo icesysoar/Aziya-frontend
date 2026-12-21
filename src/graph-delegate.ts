@@ -56,6 +56,8 @@ export interface GraphDelegateRunOptions {
   targetIds?: string[]
   inputSeeds?: Record<string, Record<string, unknown>>
   cacheNamespace?: string
+  /** 调用方带 cookCache（浏览器路径共享缓存）时为 true：受控进程用自己进程内的持久缓存，跨 run 命中 */
+  cache?: boolean
 }
 
 export interface GraphDelegateGraph {

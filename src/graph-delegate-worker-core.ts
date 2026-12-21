@@ -16,6 +16,7 @@ import {
   type GraphDelegateRunResult,
 } from './graph-delegate.ts'
 import { runGraphObserved, type ObservedRunOptions } from './graph-delegate-runner.ts'
+import { NodeCookCache } from './node-cook-cache.ts'
 
 export interface GraphDelegateWorkerPort {
   onMessage(cb: (message: unknown) => void): void
@@ -51,6 +52,8 @@ export function createGraphDelegateWorker(options: CreateGraphDelegateWorkerOpti
   const runGraph = options.runGraph || runGraphObserved
   const maxNodes = Math.max(1, Number(options.maxGraphNodes) || 20000)
   const active = new Map<string, AbortController>()
+  // A05：受控进程内持久 cook 缓存（跨 run 保留）；仅当请求 opts.cache=true（调用方带 cookCache）时启用
+  const cookCache = new NodeCookCache()
 
   const post = (message: unknown) => {
     try { port.postMessage(message) } catch { /* 主进程已退出：丢弃 */ }
@@ -77,7 +80,11 @@ export function createGraphDelegateWorker(options: CreateGraphDelegateWorkerOpti
     active.set(runId, ac)
     const opts = (request.opts && typeof request.opts === 'object' ? request.opts : {}) as ObservedRunOptions
     try {
-      const result = await runGraph(graph.nodes, graph.edges, { ...opts, signal: ac.signal })
+      const result = await runGraph(graph.nodes, graph.edges, {
+        ...opts,
+        ...(opts.cache ? { cookCache } : {}),
+        signal: ac.signal,
+      })
       const resultJson = encodeGraphDelegateResult(result)
       if (ac.signal.aborted) {
         post({

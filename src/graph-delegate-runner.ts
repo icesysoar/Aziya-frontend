@@ -20,6 +20,8 @@ import {
 
 export interface ObservedRunOptions extends GraphDelegateRunOptions {
   signal?: AbortSignal
+  /** 受控进程内持久缓存（worker 核心在 request.opts.cache=true 时注入；浏览器路径直接传自己的 cookCache） */
+  cookCache?: import('./node-cook-cache.ts').NodeCookCache
 }
 
 /**
@@ -55,6 +57,7 @@ export async function runGraphObserved(
     ...(opts.targetIds ? { targetIds: opts.targetIds } : {}),
     ...(opts.inputSeeds ? { inputSeeds: opts.inputSeeds } : {}),
     ...(opts.cacheNamespace ? { cacheNamespace: opts.cacheNamespace } : {}),
+    ...(opts.cookCache ? { cookCache: opts.cookCache } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
     onNodeStart: (id: string) => {
       liveStatuses[id] = '运行'

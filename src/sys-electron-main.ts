@@ -1077,6 +1077,8 @@ function ensureGraphDelegateHost(): GraphDelegateHost {
     },
     timeoutMs: Number(process.env.AZIYA_GRAPH_DELEGATE_TIMEOUT_MS) || 120000,
     cancelGraceMs: Number(process.env.AZIYA_GRAPH_DELEGATE_CANCEL_GRACE_MS) || 300,
+    // A05：复用正常结束的受控进程，让进程内 cook 缓存跨 run 生效（取消/超时/崩溃仍回收）
+    keepAlive: true,
     log: (msg) => console.log(msg),
   })
   return graphDelegateHost

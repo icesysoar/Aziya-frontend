@@ -4,13 +4,13 @@
   "commit": "ac8fcaf",
   "source": "docs/aziya-baseline-manifest.json",
   "summary": {
-    "total": 44,
+    "total": 46,
     "byCategory": {
       "node": 26,
       "package": 7,
       "workflow": 4,
       "target": 3,
-      "semanticCase": 2,
+      "semanticCase": 4,
       "sample": 2
     },
     "usableNodes": 13,
@@ -369,6 +369,22 @@
       "gapReason": "预设工作流可用样本仅 example-node/my-hello 与 A00 基线图，远少于快捷入口 20 上限",
       "impact": "F01 快捷入口会不足 20，须如实写 gap",
       "suggestedTask": "F01 / H01"
+    },
+    {
+      "id": "gap-semantic-partial-target-merge-order",
+      "category": "semanticCase",
+      "target": "semanticCase:semantic-partial-target-merge",
+      "gapReason": "A01 expect.order 写 [src,merge]，但图为 src→split→merge 且 expect.results.merge 需要 split.OUT1=1；引擎部分执行按祖先闭包真跑 src→split→merge（order 应含 split）",
+      "impact": "该用例 expect.order 字段与引擎真实语义/同用例 results 期望矛盾；A05 按真实语义断言并保留此 gap，manifest 不改",
+      "suggestedTask": "A01/H01 复核 manifest 期望"
+    },
+    {
+      "id": "gap-semantic-cache-worker-defs",
+      "category": "semanticCase",
+      "target": "semanticCase:semantic-cache-array-merge|semantic-cache-array-split",
+      "gapReason": "core-nodes 未给 合并/分裂 声明 cacheable:true，且受控进程进程内未装载节点定义（getNodeDef 返回 null）；缓存语义对照需测试用 node-registry 桩补 cacheable；生产受控路径跨 run 缓存还依赖宿主复用受控进程 + 定义装载",
+      "impact": "真实受控进程路径当前无法命中定义级缓存；A05 在进程内 worker 桥 + 定义桩下验证两路径一致",
+      "suggestedTask": "C/D 定义装载 / B 后续"
     }
   ]
 }

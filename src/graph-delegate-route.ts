@@ -128,6 +128,8 @@ function wireOpts(opts: any): Record<string, unknown> | undefined {
   if (Array.isArray(opts?.targetIds) && opts.targetIds.length) out.targetIds = opts.targetIds
   if (opts?.inputSeeds && typeof opts.inputSeeds === 'object') out.inputSeeds = opts.inputSeeds
   if (typeof opts?.cacheNamespace === 'string' && opts.cacheNamespace) out.cacheNamespace = opts.cacheNamespace
+  // A05：浏览器路径共用 cookCache（实例不能过 IPC）；委托路径让受控进程用自己的持久缓存
+  if (opts?.cookCache && opts.cache !== false) out.cache = true
   return Object.keys(out).length ? out : undefined
 }
 

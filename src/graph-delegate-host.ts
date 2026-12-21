@@ -7,6 +7,10 @@
  * - 收 `{ type:'result', runId, ok, resultJson?, error? }` → 解码回传；随后回收受控进程；
  * - 收 `graph-delegate:cancel` → 发 `{ type:'cancel', runId }`，等 cancel-ack（或宽限期强制 kill）；
  * - 超时（reason:'timeout'）/崩溃只影响本次运行，不影响宿主后续运行。
+ *
+ * A05 keepAlive（默认关；主进程注入 true）：正常结束的受控进程留在温池里供下一次 run 复用，
+ * 以便进程内 cook 缓存（opts.cache）跨 run 生效；取消/超时/崩溃/退出/dispose 一律弃用并回收，
+ * 下一次 run 重新 fork。默认关时保持 A03 契约：一次 run 一个受控进程，结束即回收。
  */
 import {
   decodeGraphDelegateResult,
@@ -26,6 +30,8 @@ export interface GraphDelegateHostOptions {
   fork: () => GraphDelegateChild
   timeoutMs?: number
   cancelGraceMs?: number
+  /** A05：复用正常结束的受控进程（跨 run 保留进程内缓存）；默认 false = 每次 run 一个进程、结束即回收 */
+  keepAlive?: boolean
   log?: (message: string) => void
 }
 
@@ -43,11 +49,19 @@ interface Pending {
   runId: string
   request: GraphDelegateRequest
   child: GraphDelegateChild
+  binding: ChildBinding | null
   resolve: (res: GraphDelegateResponse) => void
   state: PendingState
   cancelReason: CancelReason | null
   timeoutTimer: ReturnType<typeof setTimeout> | null
   graceTimer: ReturnType<typeof setTimeout> | null
+}
+
+/** 一个受控进程只挂一次消息/退出监听；当前归属的运行态写在 entry 上 */
+interface ChildBinding {
+  child: GraphDelegateChild
+  entry: Pending | null
+  exited: boolean
 }
 
 function errorResponse(message: string, name = 'Error'): GraphDelegateResponse {
@@ -61,8 +75,12 @@ function asRecord(value: unknown): Record<string, unknown> {
 export function createGraphDelegateHost(options: GraphDelegateHostOptions): GraphDelegateHost {
   const timeoutMs = Math.max(1, Number(options.timeoutMs) || 30000)
   const cancelGraceMs = Math.max(0, Number(options.cancelGraceMs ?? 300))
+  const keepAlive = options.keepAlive === true
   const log = (message: string) => { try { options.log?.(message) } catch { /* 日志失败不影响协议 */ } }
   const pending = new Map<string, Pending>()
+  /** 温池：正常结束、进程仍存活且空闲的受控进程（仅 keepAlive） */
+  let warm: ChildBinding | null = null
+  let disposed = false
 
   const killChild = (entry: Pending) => {
     try { entry.child.kill() } catch { /* 已经退出 */ }
@@ -85,9 +103,18 @@ export function createGraphDelegateHost(options: GraphDelegateHostOptions): Grap
     entry.state = 'settled'
     clearTimers(entry)
     pending.delete(entry.runId)
+    const binding = entry.binding
+    if (binding) binding.entry = null
     if (reap) {
-      killChild(entry)
-      if (entry.cancelReason) log(`[graph-delegate] 终止受控进程 runId=${entry.runId} reason=${entry.cancelReason}`)
+      // 仅「正常结果且未取消/超时、进程仍存活、宿主未销毁、keepAlive 开」才留温池；其余回收
+      const canWarm = keepAlive && !disposed && !entry.cancelReason && !!binding && !binding.exited && warm === null
+      if (canWarm && binding) {
+        warm = binding
+        log(`[graph-delegate] 保留受控进程待复用 runId=${entry.runId}`)
+      } else {
+        killChild(entry)
+        if (entry.cancelReason) log(`[graph-delegate] 终止受控进程 runId=${entry.runId} reason=${entry.cancelReason}`)
+      }
     }
     entry.resolve(res)
   }
@@ -169,6 +196,32 @@ export function createGraphDelegateHost(options: GraphDelegateHostOptions): Grap
     settle(entry, errorResponse(`[graph-delegate] 受控进程异常退出（code=${code == null ? 'null' : code}，runId=${entry.runId}）`), false)
   }
 
+  const bindChild = (child: GraphDelegateChild): ChildBinding => {
+    const binding: ChildBinding = { child, entry: null, exited: false }
+    child.onMessage((message) => {
+      const entry = binding.entry
+      if (entry) onMessage(entry, message)
+    })
+    child.onExit((code) => {
+      binding.exited = true
+      if (warm === binding) warm = null
+      const entry = binding.entry
+      binding.entry = null
+      if (entry) onExit(entry, code)
+    })
+    return binding
+  }
+
+  const dispatch = (entry: Pending): void => {
+    try {
+      entry.child.postMessage({ type: 'run', runId: entry.runId, request: entry.request })
+      log(`[graph-delegate] run runId=${entry.runId} nodes=${entry.request.graph.nodes.length} edges=${entry.request.graph.edges.length}`)
+    } catch (err) {
+      if (entry.binding) entry.binding.exited = true
+      settle(entry, errorResponse(`[graph-delegate] 下发任务失败: ${err instanceof Error ? err.message : String(err)}`))
+    }
+  }
+
   const run = (rawReq: unknown): Promise<GraphDelegateResponse> => {
     const req = asRecord(rawReq)
     const runId = typeof req.runId === 'string' ? req.runId.trim() : ''
@@ -185,37 +238,50 @@ export function createGraphDelegateHost(options: GraphDelegateHostOptions): Grap
       ...(opts ? { opts } : {}),
     }
     return new Promise<GraphDelegateResponse>((resolve) => {
-      let child: GraphDelegateChild
-      try {
-        child = options.fork()
-      } catch (err) {
-        resolve(errorResponse(`[graph-delegate] 受控进程启动失败: ${err instanceof Error ? err.message : String(err)}`))
-        return
+      let binding: ChildBinding | null = null
+      let reused = false
+      if (keepAlive && warm && !warm.exited) {
+        binding = warm
+        warm = null
+        reused = true
+      }
+      if (!binding) {
+        let child: GraphDelegateChild
+        try {
+          child = options.fork()
+        } catch (err) {
+          resolve(errorResponse(`[graph-delegate] 受控进程启动失败: ${err instanceof Error ? err.message : String(err)}`))
+          return
+        }
+        try {
+          binding = bindChild(child)
+        } catch (err) {
+          resolve(errorResponse(`[graph-delegate] 受控进程挂接失败: ${err instanceof Error ? err.message : String(err)}`))
+          return
+        }
+        log(`[graph-delegate] fork runId=${runId}`)
+      } else {
+        log(`[graph-delegate] reuse runId=${runId}`)
       }
       const entry: Pending = {
         runId,
         request,
-        child,
+        child: binding.child,
+        binding,
         resolve,
-        state: 'starting',
+        state: reused ? 'running' : 'starting',
         cancelReason: null,
         timeoutTimer: null,
         graceTimer: null,
       }
+      binding.entry = entry
       pending.set(runId, entry)
-      log(`[graph-delegate] fork runId=${runId}`)
-      try {
-        child.onMessage((message) => onMessage(entry, message))
-        child.onExit((code) => onExit(entry, code))
-      } catch (err) {
-        settle(entry, errorResponse(`[graph-delegate] 受控进程挂接失败: ${err instanceof Error ? err.message : String(err)}`))
-        return
-      }
       entry.timeoutTimer = setTimeout(() => {
         if (entry.state === 'settled') return
         log(`[graph-delegate] timeout runId=${runId} after ${timeoutMs}ms`)
         requestCancel(entry, 'timeout')
       }, timeoutMs)
+      if (reused) dispatch(entry)
     })
   }
 
@@ -229,6 +295,12 @@ export function createGraphDelegateHost(options: GraphDelegateHostOptions): Grap
   }
 
   const dispose = () => {
+    disposed = true
+    if (warm) {
+      const b = warm
+      warm = null
+      try { b.child.kill() } catch { /* 已退出 */ }
+    }
     for (const entry of [...pending.values()]) {
       if (entry.state === 'settled') continue
       clearTimers(entry)
