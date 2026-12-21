@@ -439,8 +439,10 @@ export default defineComponent({
         const REF_SELECT_W_PX = 217.5;
         // 持久显示旗环（细蓝环 + 圆盘 + 紫芯）的档位：只在没有打开浮窗底座的节点上常显。
         // 蓝环改细（原 43.5 宽带在换成 GraphDisplayFlag 实色后会把圆盘整颗盖成蓝饼），
-        // 直径仍锚在盘外缘（DISC_R 54 × s = 0.497W 直径，与浮窗底座同一颗盘）。
-        const DISC_R_PX = 54;
+        // 半径锚在盘外缘：从 RING_FLYOUT.discRadius（0.497W）派生，与浮窗底座同一颗盘。
+        // ⚠ 2026-12-21 前此处硬编码 54（=0.2485W，误把原版 85px 当直径除 2），圆盘缩水一半；
+        //   用户当场发现。改为同源派生，禁止再写死像素数。
+        const DISC_R_PX = RING_FLYOUT.discRadius * REF_SELECT_W_PX;
         const RING_WIDTH_PX = 4;
         const RING_CLEARANCE_PX = 2;
         const FLYOUT_REGION_ALPHA = 0.8;           // GraphFlyoutRegionAlpha
@@ -500,8 +502,11 @@ export default defineComponent({
             if (!b || ![b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite)) return null;
             // ① 比例尺 s：节点**宽度** ÷ 参考档 217.5。下限 0.3；上限 4
             let s = Math.min(Math.max((b.maxX - b.minX) / REF_SELECT_W_PX, 0.3), 4);
-            // ② 持久蓝环（显示旗环）不许大过节点宽
-            s = Math.min(s, ((b.maxX - b.minX) * 0.98) / (2 * (DISC_R_PX + RING_CLEARANCE_PX + RING_WIDTH_PX)));
+            // ② 圆盘（浮窗底座 / 持久环共用）外缘不许大过节点宽。
+            // ⚠ 2026-12-21：旧式分母把 DISC_R_PX + RING_CLEARANCE_PX + RING_WIDTH_PX 一起算进去，
+            //   DISC_R_PX 改回 0.497W 后这条把 s 压到 1.181 → 盘半径 0.464W（原版 0.497W），
+            //   真机量出盘径 255px @ 牌宽 275px 又被用户看见缩水。盘外缘即止，环宽/间隙不再叠加。
+            s = Math.min(s, ((b.maxX - b.minX) * 0.98) / (2 * DISC_R_PX));
             // 整把扇形（含按钮带）不许大过视口短边：外缘直径 = 2 × outerRadius × 217.5 × s
             const VIEWPORT_FIT = 0.9;
             const fit = Math.min(window.innerWidth || 0, window.innerHeight || 0) * VIEWPORT_FIT;

@@ -7,11 +7,14 @@ import { describe, expect, it } from 'vitest'
 import { RING_FLYOUT } from './node-ring-geometry.ts'
 
 describe('节点环浮窗外圈比例（牌宽 = 1 单位）', () => {
-  it('内径 0.63 / 外径 0.9 / 盘半径 0.2485（直径 0.497）/ 紫芯半径 0.171（直径 0.342）', () => {
+  it('内径 0.63 / 外径 0.9 / 盘半径 0.497 / 紫芯半径 0.342（牌宽单位，原版截图像素实测）', () => {
     expect(RING_FLYOUT.innerRadius).toBeCloseTo(0.63, 4)
     expect(RING_FLYOUT.outerRadius).toBeCloseTo(0.9, 4)
-    expect(RING_FLYOUT.discRadius * 2).toBeCloseTo(0.497, 4)
-    expect(RING_FLYOUT.coreRadius * 2).toBeCloseTo(0.342, 4)
+    // 原版截图 clipboard-2026-12-20：牌宽 171px，蓝盘半径 85px、紫芯半径 58px。
+    // 这两个数是**半径**（截图中心列 y=165→334 蓝盘直径≈169px、y=191→307 紫芯≈116px），
+    // 2026-12-21 曾误当直径除以 2，导致圆盘缩水一半（用户当场发现）。
+    expect(RING_FLYOUT.discRadius).toBeCloseTo(0.497, 4)
+    expect(RING_FLYOUT.coreRadius).toBeCloseTo(0.342, 4)
   })
 
   it('指示条厚 0.032 / 图标中心半径 = 内外径中点 0.765 / 扇区 40°', () => {
