@@ -40,6 +40,9 @@ export interface GraphDelegateErrorEntry {
   reason?: string
   errorKind?: string
   errorCode?: string
+  /** E02：子图内部真正出错的节点（外层 nodeId 仍是容器）；两条执行路径同形回传 */
+  innerNodeId?: string
+  innerNodeType?: string
 }
 
 /** B02：逐条结构化节点日志（引擎 onNodeLog 的条目形状；日志面板按它逐行落盘） */

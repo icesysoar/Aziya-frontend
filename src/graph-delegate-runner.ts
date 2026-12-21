@@ -119,6 +119,8 @@ export async function runGraphObserved(
       if (e?.reason !== undefined) entry.reason = String(e.reason)
       if (e?.errorKind !== undefined) entry.errorKind = String(e.errorKind)
       if (e?.errorCode !== undefined) entry.errorCode = String(e.errorCode)
+      if (e?.innerNodeId !== undefined) entry.innerNodeId = String(e.innerNodeId)
+      if (e?.innerNodeType !== undefined) entry.innerNodeType = String(e.innerNodeType)
       return entry
     }),
     order: (raw.order || []).map((x: unknown) => String(x)),

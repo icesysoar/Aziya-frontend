@@ -6,7 +6,7 @@
  * 三条语义：① 外壳被外部连线的端口按 drivenInputIds 递进内部（数据口走 inputSeeds，参数提升走 widgetValues
  * 运行时覆盖）；② 里面的失败=容器失败，不吞不降级；③ 每个输出端口按它记的内部落点交回，没记的不猜最近。
  */
-import { parsePortName } from './node-port-types.ts'
+import { handlePortTypeOf, isEdgeTypeMismatch, parsePortName } from './node-port-types.ts'
 import { drivenInputIds, paramCellOf, portSourceOf, readMinInputs } from './node-subgraph-interface.ts'
 import { readWidgetSpec } from './node-widget-spec.ts'
 import { networkAcceptsNode, normalizeNetworkType, type NetworkKindDef } from './core-network-kind.ts'
@@ -16,7 +16,21 @@ export type RunGraphFn = (
   nodes: unknown[],
   edges: unknown[],
   extra?: Record<string, unknown>,
-) => Promise<{ results: Map<string, Record<string, unknown>>; logs: string[]; errors: Array<{ nodeId?: string; nodeType?: string; error?: string; reason?: string }> }>
+) => Promise<{
+  results: Map<string, Record<string, unknown>>
+  logs: string[]
+  errors: Array<{
+    nodeId?: string
+    nodeType?: string
+    error?: string
+    reason?: string
+    port?: string
+    innerNodeId?: string
+    innerNodeType?: string
+    errorKind?: string
+    errorCode?: number
+  }>
+}>
 
 interface ContainerCtx {
   __currentNode?: { id?: string; data?: Record<string, unknown> }
@@ -112,6 +126,29 @@ export async function runContainerSubgraph(
   const shellInputs: AnyShellPort[] = Array.isArray(sub.inputs) ? (sub.inputs as AnyShellPort[]) : []
   const shellOutputs: AnyShellPort[] = Array.isArray(sub.outputs) ? (sub.outputs as AnyShellPort[]) : []
 
+  // E02 子图排错①：开跑前先查内部连线类型不兼容。判据与画布红色虚线同一处（isEdgeTypeMismatch），
+  // 抛错落到「目标内部节点 id/类型、端口、源→目标类型」——不让不兼容的值悄悄流进执行器。
+  for (const e of edges) {
+    if (!isEdgeTypeMismatch(e.sourceHandle, e.targetHandle)) continue
+    const src = inner.find((n) => String(n?.id ?? '') === e.source)
+    const dst = inner.find((n) => String(n?.id ?? '') === e.target)
+    if (!src || !dst) continue
+    const srcNodeType = String((src as { type?: unknown }).type || (src.data as { nodeType?: unknown } | undefined)?.nodeType || '未命名节点')
+    const dstNodeType = String((dst as { type?: unknown }).type || (dst.data as { nodeType?: unknown } | undefined)?.nodeType || '未命名节点')
+    const srcPort = parsePortName(e.sourceHandle) || '?'
+    const dstPort = parsePortName(e.targetHandle) || '?'
+    const srcPortType = handlePortTypeOf(e.sourceHandle)
+    const dstPortType = handlePortTypeOf(e.targetHandle)
+    const err = new Error(
+      `子图「${label}」内节点 ${dstNodeType}（${e.target}）@${dstPort}：端口类型不匹配: ${srcPortType} → ${dstPortType}（来自 ${srcNodeType}（${e.source}）@${srcPort}）`,
+    ) as Error & Record<string, unknown>
+    err.reason = 'port-type-mismatch'
+    err.port = dstPort
+    err.innerNodeId = String(e.target)
+    err.innerNodeType = dstNodeType
+    throw err
+  }
+
   // 「外部在供值」这一判据不许在这里重算一遍：界面灰那格与执行喂那格必须是同一个答案。
   const driven = drivenInputIds(shellInputs, (ctx.edges || []) as EdgeLike[], String(node?.id ?? ''))
   // HDA minInputs 执行下限（对齐 Houdini 数字资产的最小输入数）：已接线的输入口少于它，
@@ -200,9 +237,23 @@ export async function runContainerSubgraph(
   // 里面的失败 = 容器的失败。交回半成品并让下游以为「这一颗成功了」，
   // 就是把子图当成一个把所有错误都收进静音盒的东西。
   if (res.errors.length) {
-    const first = res.errors[0]
-    const who = String(first?.nodeType || first?.nodeId || '内部节点')
-    throw new Error(`子图「${label}」内有 ${res.errors.length} 个节点失败，第一个是 ${who}：${String(first?.reason || first?.error || '未给出原因')}`)
+    const first = res.errors[0] as ((typeof res.errors)[number] & Record<string, unknown>) | undefined
+    // E02 子图排错②：内部失败定位到「节点（id+类型）@端口 + 原因」，字段带 innerNodeId/innerNodeType，
+    // 外层引擎原样透传到 errors[] —— 画布给容器标红，日志直接说清是里面哪一颗、哪个口。
+    const innerId = String(first?.innerNodeId || first?.nodeId || '')
+    const innerType = String(first?.innerNodeType || first?.nodeType || '内部节点')
+    const port = String(first?.port || 'unknown')
+    const reason = String(first?.reason || 'executor-error')
+    const detail = String(first?.error || first?.reason || '未给出原因')
+    const where = innerId ? `${innerType}（${innerId}）@${port}` : `${innerType}@${port}`
+    const err = new Error(`子图「${label}」内有 ${res.errors.length} 个节点失败，第一个是 ${where}：${detail}`) as Error & Record<string, unknown>
+    err.reason = reason
+    err.port = port
+    if (innerId) err.innerNodeId = innerId
+    err.innerNodeType = innerType
+    if (first?.errorKind !== undefined) err.errorKind = first.errorKind
+    if (first?.errorCode !== undefined) err.errorCode = first.errorCode
+    throw err
   }
   for (const l of res.logs || []) ctx.log?.(`  ${l}`)
 
