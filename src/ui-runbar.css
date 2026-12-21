@@ -155,3 +155,30 @@
   z-index: 20;
   background: transparent;
 }
+
+/* B01 固定 8 状态计数（等待/运行/完成/错误/停止/缓存/冻结/绕过）：运行条上八枚恒在 */
+.alpha-runbar__status-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+  border-left: 1px solid var(--an-border, var(--border));
+}
+.alpha-runbar__status-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+  font-size: 10.5px;
+  line-height: 1.2;
+  color: var(--an-muted-foreground);
+  white-space: nowrap;
+}
+.alpha-runbar__status-chip[data-status="运行"] { color: var(--an-accent); }
+.alpha-runbar__status-chip[data-status="完成"] { color: var(--an-success); }
+.alpha-runbar__status-chip[data-status="错误"] { color: var(--an-danger); }
+.alpha-runbar__status-chip[data-status="停止"] { color: var(--an-warning); }
+.alpha-runbar__status-chip[data-status="缓存"] { color: var(--an-callout-cyan); }
+.alpha-runbar__status-chip[data-status="冻结"] { color: var(--an-callout-purple); }
+.alpha-runbar__status-chip[data-status="绕过"] { color: var(--an-bypass-connector); }

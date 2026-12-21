@@ -14,6 +14,8 @@
 
 import { defineComponent, h, ref, computed, nextTick } from 'vue';
 import QueueDrawer from '../../../src/ui-QueueDrawer.vue';
+// B01：固定 8 状态的唯一枚举（与瓦片、自动化 inspect 同一份）
+import { NODE_GRAPH_STATUS } from '../../../src/node-graph-status.ts';
 
 // 队列任务项最小形状（alpha_data 为运行时后端注入，字段可选）
 interface QueueTaskItem {
@@ -32,6 +34,8 @@ export default defineComponent({
         queuePanelOpen: { type: Boolean, default: false },
         queueTasks: { type: Array, default: () => [] },
         queueStats: { type: Object, default: () => ({ running: 0, pending: 0, completed: 0 }) },
+        // B01：画布节点固定 8 状态计数（等待/运行/完成/错误/停止/缓存/冻结/绕过），八键缺省按 0 显示
+        statusCounts: { type: Object, default: () => ({}) },
         position: { type: Object, default: () => ({ x: 100, y: 100 }) },
         // 批次数徽章 (来自节点配置中的批次大小, 显示在运行按钮左侧)
         batchCount: { type: Number, default: 0 },
@@ -308,6 +312,24 @@ export default defineComponent({
             }, props.taskCount + ' 个活动任务');
         }
 
+        // B01：运行条上的固定 8 状态计数（八枚恒在，零也写出，不省略）
+        function renderStatusSummary() {
+            const counts = (props.statusCounts || {}) as Record<string, unknown>;
+            return h('div', {
+                class: 'alpha-runbar__status-summary',
+                'data-testid': 'runbar-status-summary',
+                title: '画布节点状态（等待/运行/完成/错误/停止/缓存/冻结/绕过）',
+            }, NODE_GRAPH_STATUS.map((status) => {
+                const n = Number(counts[status] || 0) || 0;
+                return h('span', {
+                    class: 'alpha-runbar__status-chip',
+                    'data-status': status,
+                    'data-count': String(n),
+                    title: `状态：${status} · ${n} 个节点`,
+                }, [`${status} ${n}`]);
+            }));
+        }
+
         return () => {
             // 吸附态(snapped) 作为顶部工作区右侧内联面板; 浮动态为 fixed 自由拖动
             const style = snapped.value ? {
@@ -333,6 +355,7 @@ export default defineComponent({
                 renderGrip(),
                 renderBatchBadge(),
                 renderRunGroup(),
+                renderStatusSummary(),
                 renderStepGroup(),
                 renderCancel(),
                 renderQueue(),

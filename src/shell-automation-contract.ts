@@ -330,7 +330,7 @@ export const SHELL_AUTOMATION_TOOLS = [
   },
   {
     name: 'shell_node_inspect',
-    description: 'Inspect one node for debugging: existence, widget values, run status, last error text, last outputs — the same error the property panel shows, readable by agents; args: nodeId (required).',
+    description: 'Inspect one node for debugging: existence, widget values, fixed 8-state run status (等待/运行/完成/错误/停止/缓存/冻结/绕过 in status; raw UI status in statusRaw, engine runtime status in runtimeStatus), last error text, last outputs — the same status the tile and run bar show, readable by agents; args: nodeId (required).',
     inputSchema: { type: 'object', properties: { nodeId: { type: 'string' } }, required: ['nodeId'], additionalProperties: false },
   },
   {

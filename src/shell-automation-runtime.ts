@@ -11,7 +11,9 @@ import { officialSlots, listMenuContributions } from './node-mode-slots.ts'
 import { allCapabilityGaps, listCapabilityReviews } from './node-capability-requests.ts'
 import { listBlockDefs, listOfficialBlocks } from './node-block-catalog.ts'
 import { nodePackagesMode } from './node-package-host.ts'
-import { executionLogs, nodeStatus, nodeErrorText, outputsOf } from './core-execution-status.ts'
+import { executionLogs, nodeStatus, nodeErrorText, nodeRuntime, outputsOf } from './core-execution-status.ts'
+// B01 固定 8 状态判据（与节点瓦片、运行条共用同一份）
+import { resolveNodeGraphStatus } from './node-graph-status.ts'
 
 declare const __APP_VERSION__: string
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
@@ -417,11 +419,20 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
     const canvas = needCanvas()
     const snap = toPlain(canvas.snapshot()) as { nodes?: Array<Record<string, unknown> & { id: string; type: string }> }
     const node = (snap.nodes || []).find((n) => n.id === id) || null
+    // B01：status 回传固定 8 状态（等待/运行/完成/错误/停止/缓存/冻结/绕过），原状态另存 statusRaw/runtimeStatus
+    const rawStatus = nodeStatus.value.get(id) || null
+    const runtimeInfo = nodeRuntime.value.get(id) || null
+    const nodeData = node ? ((node as { data?: Record<string, unknown> }).data || null) : null
+    const status = node
+      ? resolveNodeGraphStatus({ data: nodeData, runStatus: rawStatus, runtime: runtimeInfo, errorText: nodeErrorText.value.get(id) || null })
+      : null
     return {
       nodeId: id,
       exists: !!node,
       node: node ? { type: node.type, widgets: (node as { widgets?: unknown }).widgets ?? null, title: (node as { title?: unknown }).title ?? null } : null,
-      status: nodeStatus.value.get(id) || null,
+      status,
+      statusRaw: rawStatus,
+      runtimeStatus: runtimeInfo?.status || null,
       error: nodeErrorText.value.get(id) || null,
       outputs: outputsOf(id),
     }

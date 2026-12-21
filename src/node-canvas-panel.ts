@@ -105,8 +105,10 @@ import { registerShellCanvasAutomationHost } from './shell-automation-runtime.ts
 import {
   addExecutionLog,
   isPaused, continueRun, stepAllMode, stepOnce,
-  nodeStatus, nodeErrorText,
+  nodeStatus, nodeErrorText, nodeRuntime,
 } from './core-execution-status.ts';
+// B01 固定 8 状态：运行条那排计数与瓦片/inspect 共用同一份判据
+import { summarizeNodeGraphStatuses } from './node-graph-status.ts';
 // 小地图着色判据（ComfyUI minimapCanvasRenderer 同款优先级）与开关控件（注册表唯一出口）
 import { minimapNodePaint } from './composable-use-minimap.ts';
 import { controlOf } from './core-registry.ts';
@@ -292,6 +294,12 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             return '';
         });
         const runTaskCount = computed(() => queueStats.value.running + queueStats.value.pending);
+        // B01：画布节点按固定 8 状态计数（等待/运行/完成/错误/停止/缓存/冻结/绕过），传给运行条显示
+        const graphStatusCounts = computed(() => summarizeNodeGraphStatuses(nodes.value as unknown[], {
+            runStatusOf: (id) => nodeStatus.value?.get?.(id),
+            runtimeOf: (id) => nodeRuntime.value?.get?.(id),
+            errorTextOf: (id) => nodeErrorText.value?.get?.(id),
+        }));
         /** 点运行前先让全局预检条刷一次：缺口有变化（刚配好/刚删了图）时提示跟着更新，再交给原引擎 */
         function onRunFromBar() {
             try {
@@ -1636,6 +1644,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 queuePanelOpen: queuePanelOpen.value,
                                 queueTasks: queueTasks.value,
                                 queueStats: queueStats.value,
+                                statusCounts: graphStatusCounts.value,
                                 position: runbarPosition.value,
                                 batchCount: batchCount.value,
                                 queueInitialTab: queueDrawerTab.value,
