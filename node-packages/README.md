@@ -4,7 +4,7 @@
 >
 > 当前仓库里的旧 `node-packages/<slug>/` 是待转换素材，不是 v2 包；它们不会随安装包发布，也不会被新壳注册。
 
-> ⚠ **先读同目录的 `PACKAGE-CONTRACT.md`**。那是硬规则（R1–R13、§17 BE 系列，当前 contract-7），本文件只是字段说明。
+> ⚠ **先读同目录的 `PACKAGE-CONTRACT.md`**。那是硬规则（R1–R13、§17 BE 系列，当前 contract-11），本文件只是字段说明与声明查表。
 > 只想快速知道"外观哪些归壳、哪些归我"：直接看 `PACKAGE-CONTRACT.md` §12（外观全归壳，包只交内容；颜色只走壳 token）。
 > 不合规的包**不会被装载**：节点不出现在目录、预设工作流不出现在列表、后端执行器不注册 —— 不是警告后照跑。
 >
@@ -120,13 +120,24 @@ my-node/
 | `dependencies` | 可选；引用其他包节点时必须声明 `{"id","version"}`（版本精确匹配）；未声明引用判红 |
 | `exports` | 可选；收窄对外共享面（缺省全公开）；被依赖方未导出的节点被引用判红 |
 | `deprecated` | 可选；弃用标记，装载照常但面板/日志告警；卸载被依赖的包会被拦（`force` 可越过） |
+| `permissions` | 可选；小写点分权限名；用于公示与能力开放（`network.fetch` 必须登记才能联网） |
 
 内置布局（可选，锁定版）：`workflows/*.json` 文档加 `appLayout` 字段（先在壳里摆好应用态并保存，把文档里的 `appLayout` 值拷进来），并在 `appLayout` 顶层加 `"presetLocked": true` 和 `"__aziyaLayoutVersion": 6`——播种后该工作流带 `systemDefault` 旗标：加载即 1:1 还原布局、用户不可删；预设锁定，用户拖拽不写回文档，切走切回自动回预设；改坏经 `POST /api/workflows/reset-package`（body `{page}`）恢复到包内原版。
-| `permissions` | 可选；小写点分权限名；用于公示与能力开放（`network.fetch` 必须登记才能联网） |
 
 `package.json` 是唯一 manifest 来源。`index.mjs` 不需要也不应重复导出一份 manifest。
 
 机器校验：`aziya.package.schema.json`。
+
+### 3.1 六类声明总表（contract-11 已能全部表达，不升 contract-12）
+
+| 声明 | 写在哪 | 格式要点 | 判据 / 闸 |
+|---|---|---|---|
+| 类型 | `package.json` → `types` + `index.mjs` `registerNode({ type })` | 非空、不重复、全局唯一、≤200 字符；`register` 实际注册集合必须等于 `types` | R1 / R5，`check:package` 比对注册集合 |
+| 参数 | `registerNode({ widgets, defaults })` | `widgets.<名>.type` 取官方词表（§4.3 / 主契约 §13.3）或本包临时词 `<id>.<名>`；`defaults` 键必须在 `widgets` 内；元数据 `hint` / `group` / `disablewhen` / `expression` 只作行字段不进 `props` | R11 / A1 / A2，`check:package` 判红 |
+| 端口 | `registerNode({ inputs, outputs })` | 每个输入口显式写 `required: true` 或 `required: false`；每口有 `type`（已注册端口类型）；同族多输入并成一个口并声明 `max_inputs`（或 `port_cardinality`），控件不当端口 | P4 / P5 / P6 / P7 / P8，`check:package` 与引擎拒绝执行 |
+| 版本 | `package.json` → `version`（SemVer）；`PACKAGE-CONTRACT.md` 首屏契约版本 | `major.minor.patch`；节点类型/端口名/输出键一旦发布不得静默改，改名升主版本并提供迁移说明 | `checkShellPackageManifest` 与 R7 契约副本校验 |
+| 权限 | `package.json` → `permissions` | 小写点分名（如 `network.fetch`、`workspace.read`）；用到的能力必须登记，未登记不可联网/读设置 | 登记表汇总 + 装载前能力备齐 |
+| 依赖 | `package.json` → `dependencies` + `exports` | `[{ "id", "version" }]`，版本与被依赖包 `version` 精确匹配；跨包引用必须声明，未声明判红；`exports` 可收窄共享面 | R1（包 ∪ 已声明依赖）/ 类型撞名 / 循环依赖 / 依赖缺失均判红 |
 
 ## 4. 前端入口 `index.mjs`
 
@@ -137,7 +148,6 @@ export function register(ctx) {
     title: '我的节点',
     category: '通用',
     icon: 'text',
-    color: '#4F8CFF',
     description: '读取输入，输出处理后的文本。',
     widgets: {
       prefix: { type: 'text', default: '' }
@@ -197,16 +207,19 @@ export function register(ctx) {
 
 ### 4.3 控件类型
 
-推荐使用以下稳定类型：
+官方词表以 `PACKAGE-CONTRACT.md` §13.3 为主表，常用稳定类型：
 
-- `text`、`textarea`
+- `text`（别名 `string` / `auto`）、`textarea`（别名 `multiline` / `area` / `code`）
 - `number`（别名 `int`、`float`、`slider`）
-- `select`（别名 `combo`）
+- `select`（别名 `combo`）、`multi-select`（别名 `multiselect` / `tags`）
 - `toggle`（别名 `bool`、`boolean`）
-- `color`
-- `file`
+- `color`、`color4`（别名 `rgba`，值 `#RRGGBBAA`）、`file`、`directory`
+- `expression`（别名 `expr`，表达式串，求值走壳的受限求值器，禁访问 `window` / `document` / `process`）
+- `button`（纯动作参数，点击发事件不存值）、`separator`（分组分隔线，纯排版）
 
-`model-select`、`search`、`vault-select` 属于宿主专用控件，新包默认不要使用。
+> `expression` / `color4` / `button` / `separator` / `directory` 五种已登记在壳的官方控件表（`check:package` 直接通过），主契约 §13.3 表格尚未收录字样，以本表与《contract-11 参数补齐》为准。
+
+`model-select`、`struct-list`、`search`、`vault-select` 属于宿主专用控件，新包默认不要使用。
 
 #### 4.3.1 临时参数控件 `ctx.registerWidget`
 
@@ -243,8 +256,11 @@ const dispose = ctx.registerWidget('acme.select', ctx.defineComponent({
 - 输入端口统一顶部，输出端口统一底部。
 - 端口名建议使用大写蛇形：`INPUT`、`OUTPUT`、`OPTIONS`。
 - 常用稳定类型：`STRING`、`NUMBER`、`BOOLEAN`、`JSON`、`DATA`、`IMAGE`、`MASK`、`AUDIO`、`VIDEO`。
-- 其他端口类型必须先通过 `shell_node_catalog` 查询当前壳是否已注册；`check:package` 会按壳的 `validPorts()` + Comfy 运行期端口表校验，未注册类型即 RED。
-- `required: true` 的输入表示必须接线；参数控件可以通过默认值满足时不要设为必连。
+- 每个输入口必须显式写 `required: true` 或 `required: false`（契约 §11 **P6**，`check:package` 漏写判红）；`required: true` 未接线时引擎按 `required-input-unwired` 拒绝执行。
+- 参数控件不得当端口（契约 §11 **P4**）：可调项放 `widgets`，要由上游驱动参数走 `widget:<名>` slot 连线。
+- 同族多输入并成一个可多接的口（契约 §11 **P5**）：声明 `max_inputs`（如合并口 `max_inputs: 9999`）或 `port_cardinality: 'multiple'`；同口多源由引擎成数组，不再摊成一排端口。
+- 每口最小字段：`type`（必填，已注册端口类型）、`required`（输入口必填）、`max`（多接口上限）；输出口声明 `type`，输出键即数据出口名。端口字段只写这些与说明文案，不写坐标/角度/形状（R8，外观全归壳）。
+- `check:package` 会按壳的 `validPorts()` + Comfy 运行期端口表校验，未注册类型即 RED。
 - 节点类型名、端口名和输出键一旦发布，不要静默改名；改名必须升主版本并提供迁移说明。
 
 ### 4.5 浏览器执行上下文
