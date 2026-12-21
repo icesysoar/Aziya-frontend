@@ -1,0 +1,374 @@
+{
+  "schema": "aziya-baseline-gaps/v1",
+  "generatedAt": "2026-12-21T16:12:19.439Z",
+  "commit": "ac8fcaf",
+  "source": "docs/aziya-baseline-manifest.json",
+  "summary": {
+    "total": 44,
+    "byCategory": {
+      "node": 26,
+      "package": 7,
+      "workflow": 4,
+      "target": 3,
+      "semanticCase": 2,
+      "sample": 2
+    },
+    "usableNodes": 13,
+    "usablePackages": 2,
+    "usableWorkflows": 5
+  },
+  "gaps": [
+    {
+      "id": "gap-node-几何源",
+      "category": "node",
+      "target": "node:几何源",
+      "gapReason": "缺执行器：NODE_EXECUTORS 无「几何源」，引擎会落 _passthrough 假透传",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "C/D 相关任务"
+    },
+    {
+      "id": "gap-node-HTTP",
+      "category": "node",
+      "target": "node:HTTP",
+      "gapReason": "外部网络依赖（fetchWithTimeout 请求任意 URL），不可作离线确定性对照样本",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "C/D 相关任务"
+    },
+    {
+      "id": "gap-node-canvas-board",
+      "category": "node",
+      "target": "node:canvas-board",
+      "gapReason": "面板节点依赖 UI/知识库画布读写（kb-canvases），非离线纯数据执行器",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "C/D 相关任务"
+    },
+    {
+      "id": "gap-node-common/seed",
+      "category": "node",
+      "target": "node:common/seed",
+      "gapReason": "seed 节点依赖会话级 store 与随机档位，非离线确定性样本",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "C/D 相关任务"
+    },
+    {
+      "id": "gap-node-latency.probe",
+      "category": "node",
+      "target": "node:latency.probe",
+      "gapReason": "孤立 node.json 且 JSON 非法（无法解析），无包清单/执行器/工作流",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "C/D 相关任务"
+    },
+    {
+      "id": "gap-node-LLM调用",
+      "category": "node",
+      "target": "node:LLM调用",
+      "gapReason": "依赖 LLM provider 网络；包 llm 未登记于 node-packages/registry.json",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "C/D 相关任务"
+    },
+    {
+      "id": "gap-node-wb.conversation-list",
+      "category": "node",
+      "target": "node:wb.conversation-list",
+      "gapReason": "用户 WIP：node-packages/workbuddy-workflow/ 受保护，不取样",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "保持 WIP 不动"
+    },
+    {
+      "id": "gap-node-wb.input-box",
+      "category": "node",
+      "target": "node:wb.input-box",
+      "gapReason": "用户 WIP：node-packages/workbuddy-workflow/ 受保护，不取样",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "保持 WIP 不动"
+    },
+    {
+      "id": "gap-node-wb.conversation-content",
+      "category": "node",
+      "target": "node:wb.conversation-content",
+      "gapReason": "用户 WIP：node-packages/workbuddy-workflow/ 受保护，不取样",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "保持 WIP 不动"
+    },
+    {
+      "id": "gap-node-wb.side-panel",
+      "category": "node",
+      "target": "node:wb.side-panel",
+      "gapReason": "用户 WIP：node-packages/workbuddy-workflow/ 受保护，不取样",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "保持 WIP 不动"
+    },
+    {
+      "id": "gap-node-wq/strategy",
+      "category": "node",
+      "target": "node:wq/strategy",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-wq/vault",
+      "category": "node",
+      "target": "node:wq/vault",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-wq/pyramid",
+      "category": "node",
+      "target": "node:wq/pyramid",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-wq/data-source",
+      "category": "node",
+      "target": "node:wq/data-source",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-wq/scope",
+      "category": "node",
+      "target": "node:wq/scope",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-wq/hypothesis",
+      "category": "node",
+      "target": "node:wq/hypothesis",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-wq/launcher",
+      "category": "node",
+      "target": "node:wq/launcher",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-wq/digging",
+      "category": "node",
+      "target": "node:wq/digging",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-wq/gate",
+      "category": "node",
+      "target": "node:wq/gate",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-wq/harden",
+      "category": "node",
+      "target": "node:wq/harden",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-wq/repair",
+      "category": "node",
+      "target": "node:wq/repair",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-wq/submit",
+      "category": "node",
+      "target": "node:wq/submit",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-wq/memory",
+      "category": "node",
+      "target": "node:wq/memory",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-wq/alphas-db",
+      "category": "node",
+      "target": "node:wq/alphas-db",
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "D02/D03（需离线替身或明确排除）"
+    },
+    {
+      "id": "gap-node-my.hello",
+      "category": "node",
+      "target": "node:my.hello",
+      "gapReason": "模板包 _template/my-node 的示例节点，未注册未安装",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "C/D 相关任务"
+    },
+    {
+      "id": "gap-node-my.composite",
+      "category": "node",
+      "target": "node:my.composite",
+      "gapReason": "模板包 _template/my-node 的示例节点，未注册未安装",
+      "impact": "该节点不可作可用样本或无法在画布/执行链路中使用",
+      "suggestedTask": "C/D 相关任务"
+    },
+    {
+      "id": "gap-package-canvas-board",
+      "category": "package",
+      "target": "package:canvas-board",
+      "gapReason": "扁平能力包（index.ts）依赖 UI/知识库画布读写，非离线数据样本",
+      "impact": "该包不可作离线可用样本",
+      "suggestedTask": "D02/D03/D04"
+    },
+    {
+      "id": "gap-package-common",
+      "category": "package",
+      "target": "package:common",
+      "gapReason": "扁平能力包（seed）依赖会话 store 与随机档位，非离线确定样本",
+      "impact": "该包不可作离线可用样本",
+      "suggestedTask": "D02/D03/D04"
+    },
+    {
+      "id": "gap-package-latency-probe",
+      "category": "package",
+      "target": "package:latency-probe",
+      "gapReason": "孤立 node.json 且 JSON 非法，无 package.json/workflow.json/index/执行器",
+      "impact": "该包不可作离线可用样本",
+      "suggestedTask": "D02/D03/D04"
+    },
+    {
+      "id": "gap-package-llm",
+      "category": "package",
+      "target": "package:llm",
+      "gapReason": "未登记于 node-packages/registry.json；执行依赖 LLM provider 网络",
+      "impact": "该包不可作离线可用样本",
+      "suggestedTask": "D02/D03/D04"
+    },
+    {
+      "id": "gap-package-workbuddy-workflow",
+      "category": "package",
+      "target": "package:workbuddy-workflow",
+      "gapReason": "用户 WIP（受保护路径 node-packages/workbuddy-workflow/），不取样不改动",
+      "impact": "该包不可作离线可用样本",
+      "suggestedTask": "保持 WIP 不动"
+    },
+    {
+      "id": "gap-package-wq-blueprint",
+      "category": "package",
+      "target": "package:wq-blueprint",
+      "gapReason": "依赖包自带 sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "impact": "该包不可作离线可用样本",
+      "suggestedTask": "D02/D03/D04"
+    },
+    {
+      "id": "gap-package-my-node",
+      "category": "package",
+      "target": "package:my-node",
+      "gapReason": "模板包（node-packages/_template/my-node），仅作新建包模板，未注册未安装",
+      "impact": "该包不可作离线可用样本",
+      "suggestedTask": "D02/D03/D04"
+    },
+    {
+      "id": "gap-workflows-user-unusable",
+      "category": "workflow",
+      "target": "user-workflows",
+      "gapReason": "用户工作流顶层 40 个中 40 个不可用：引用仓内不存在的节点类型或外部服务（auto.*/comfy/krea2*/wq sidecar 等）",
+      "impact": "整图对照只能使用 A00 基线图 + example-node 样板流；不能假装用户大图可跑",
+      "suggestedTask": "A03 用 A00 基线图；D02/D03 补真实最小包后 H01 复核"
+    },
+    {
+      "id": "gap-workflow-package-workflow:node-packages/wq-blueprint/workflows/wq.json",
+      "category": "workflow",
+      "target": "package-workflow:node-packages/wq-blueprint/workflows/wq.json",
+      "gapReason": "含不可用样本节点 wq/vault, wq/pyramid, wq/data-source, wq/strategy, ...",
+      "impact": "该包工作流不可作可用样本",
+      "suggestedTask": "H01/D02"
+    },
+    {
+      "id": "gap-workflow-package-workflow:node-packages/_template/my-node/workflows/my-composite.json",
+      "category": "workflow",
+      "target": "package-workflow:node-packages/_template/my-node/workflows/my-composite.json",
+      "gapReason": "含不可用样本节点 my.composite",
+      "impact": "该包工作流不可作可用样本",
+      "suggestedTask": "H01/D02"
+    },
+    {
+      "id": "gap-workflow-package-workflow:node-packages/_template/my-node/workflows/my-hello.json",
+      "category": "workflow",
+      "target": "package-workflow:node-packages/_template/my-node/workflows/my-hello.json",
+      "gapReason": "含不可用样本节点 my.hello",
+      "impact": "该包工作流不可作可用样本",
+      "suggestedTask": "H01/D02"
+    },
+    {
+      "id": "gap-target-nodes",
+      "category": "target",
+      "target": "nodes",
+      "gapReason": "可用节点目标（D02/D03 补真实最小包后 H01 复核）：当前 13/20",
+      "impact": "最终目标计数未达，不得硬造空包/假工作流",
+      "suggestedTask": "D02/D03 → H01"
+    },
+    {
+      "id": "gap-target-workflows",
+      "category": "target",
+      "target": "workflows",
+      "gapReason": "可用工作流目标（D02/D03 后 H01 复核）：当前 5/10",
+      "impact": "最终目标计数未达，不得硬造空包/假工作流",
+      "suggestedTask": "D02/D03 → H01"
+    },
+    {
+      "id": "gap-target-packages",
+      "category": "target",
+      "target": "packages",
+      "gapReason": "真实可用包目标（D02/D03 后 H01 复核）：当前 2/30",
+      "impact": "最终目标计数未达，不得硬造空包/假工作流",
+      "suggestedTask": "D02/D03 → H01"
+    },
+    {
+      "id": "gap-semantic-cacheable-defs",
+      "category": "semanticCase",
+      "target": "cache",
+      "gapReason": "core-nodes.ts 当前未给 合并/分裂 等定义声明 cacheable:true；cache 语义样本需在测试中给真实定义补标记才能触发缓存分支",
+      "impact": "A05 缓存语义走测试桩补标记；生产定义是否该 opt-in 留给 A05/后续票决策",
+      "suggestedTask": "A05"
+    },
+    {
+      "id": "gap-semantic-required-defs",
+      "category": "semanticCase",
+      "target": "required",
+      "gapReason": "可用内置定义（合并/分裂/循环）均无 required 纯数据输入口；required 样本改用无 nodeDef 的 ArraySrc/JSON解析 实例级 input_order.required 分支",
+      "impact": "A05 必填语义验证的是引擎实例级分支；缺真实定义级 required 样本",
+      "suggestedTask": "A05（D02 补带 required 口的真实包后可替换）"
+    },
+    {
+      "id": "gap-default-cases-d05-e01-e03",
+      "category": "sample",
+      "target": "D05/E01/E03 默认样本",
+      "gapReason": "D05 3 个纯函数新需求、E01 3 个子图包、E03 3 条循环工作流当前仓内不存在（禁止造假样本）",
+      "impact": "相关任务需先按提示词默认值用真实节点/包实现后再验收",
+      "suggestedTask": "D05 / E01 / E03"
+    },
+    {
+      "id": "gap-f01-preset-workflows",
+      "category": "sample",
+      "target": "F01 preset workflows",
+      "gapReason": "预设工作流可用样本仅 example-node/my-hello 与 A00 基线图，远少于快捷入口 20 上限",
+      "impact": "F01 快捷入口会不足 20，须如实写 gap",
+      "suggestedTask": "F01 / H01"
+    }
+  ]
+}

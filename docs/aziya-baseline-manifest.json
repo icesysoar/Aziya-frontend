@@ -1,0 +1,3870 @@
+{
+  "schema": "aziya-baseline-manifest/v1",
+  "generatedAt": "2026-12-21T16:12:19.439Z",
+  "commit": "ac8fcaf",
+  "generator": "scripts/aziya-baseline-scan.mjs",
+  "scope": {
+    "executors": "src/node-executors.ts export const NODE_EXECUTORS（含内部 _passthrough）",
+    "coreDefs": "src/core-nodes.ts export const nodeDefs",
+    "packages": "node-packages/ 下含 package.json|workflow.json|index.mjs|index.ts|node.json 的目录 + 内置 core-nodes + _template/my-node",
+    "workflows": "包 workflows/*.json + ~/.aziya/workflows 顶层 *.json（排除 *.bak*）+ A00 基线图（4）",
+    "caseCatalogs": "按提示词固定枚举生成：7 语义×2、cancel 2、progress 2、error 3、layout 2",
+    "excluded": "*.bak* 备份、~/.aziya/workflows 子目录运行记录、node_modules/.scratch/.cursor"
+  },
+  "wip": [
+    {
+      "path": "node-packages/registry.json",
+      "kind": "user-wip",
+      "note": "壳生成文件，勿手改；A01 只读"
+    },
+    {
+      "path": "node-packages/workbuddy-workflow/",
+      "kind": "user-wip",
+      "note": "用户 WIP 包（含 wb.* 节点与 workbuddy 工作流），不取样不改动"
+    },
+    {
+      "path": "还原 Houdini 合并节点逻辑.miora",
+      "kind": "user-wip",
+      "note": "用户 WIP 图文件，不读不改不动"
+    },
+    {
+      "path": "src/node-chip-progress.test.ts",
+      "kind": "user-wip",
+      "note": "用户 WIP 测试文件，不改不提交"
+    },
+    {
+      "path": "src/node-alpha-node-layout-fix.css",
+      "kind": "user-wip",
+      "note": "用户 WIP 样式文件，不改不提交"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "node:合并",
+      "type": "合并",
+      "package": "core-nodes",
+      "source": "builtin-core-def",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "A00 回归基线节点（提交 0c12231），唯一已委托到受控进程验证的节点"
+    },
+    {
+      "id": "node:几何源",
+      "type": "几何源",
+      "package": "core-nodes",
+      "source": "builtin-core-def",
+      "hasDef": true,
+      "hasExecutor": false,
+      "wip": false,
+      "usable": false,
+      "gapReason": "缺执行器：NODE_EXECUTORS 无「几何源」，引擎会落 _passthrough 假透传",
+      "notes": ""
+    },
+    {
+      "id": "node:分裂",
+      "type": "分裂",
+      "package": "core-nodes",
+      "source": "builtin-core-def",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "node:循环",
+      "type": "循环",
+      "package": "core-nodes",
+      "source": "builtin-core-def",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "容器节点：引擎按 data.subgraph 递归执行，NODE_EXECUTORS 亦有 循环 执行器"
+    },
+    {
+      "id": "node:Switch",
+      "type": "Switch",
+      "package": "core-nodes",
+      "source": "builtin-executor",
+      "hasDef": false,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "仅内置执行器：缺 nodeDef（不在 core-nodes.nodeDefs / 包注册表），画布目录不可见，引擎可执行；A00 已实跑 ArraySrc"
+    },
+    {
+      "id": "node:ForEach",
+      "type": "ForEach",
+      "package": "core-nodes",
+      "source": "builtin-executor",
+      "hasDef": false,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "仅内置执行器：缺 nodeDef（不在 core-nodes.nodeDefs / 包注册表），画布目录不可见，引擎可执行；A00 已实跑 ArraySrc"
+    },
+    {
+      "id": "node:ArraySrc",
+      "type": "ArraySrc",
+      "package": "core-nodes",
+      "source": "builtin-executor",
+      "hasDef": false,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "仅内置执行器：缺 nodeDef（不在 core-nodes.nodeDefs / 包注册表），画布目录不可见，引擎可执行；A00 已实跑 ArraySrc"
+    },
+    {
+      "id": "node:HTTP",
+      "type": "HTTP",
+      "package": "core-nodes",
+      "source": "builtin-executor",
+      "hasDef": false,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "外部网络依赖（fetchWithTimeout 请求任意 URL），不可作离线确定性对照样本",
+      "notes": ""
+    },
+    {
+      "id": "node:JSON解析",
+      "type": "JSON解析",
+      "package": "core-nodes",
+      "source": "builtin-executor",
+      "hasDef": false,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "仅内置执行器：缺 nodeDef（不在 core-nodes.nodeDefs / 包注册表），画布目录不可见，引擎可执行；A00 已实跑 ArraySrc"
+    },
+    {
+      "id": "node:文本模板",
+      "type": "文本模板",
+      "package": "core-nodes",
+      "source": "builtin-executor",
+      "hasDef": false,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "仅内置执行器：缺 nodeDef（不在 core-nodes.nodeDefs / 包注册表），画布目录不可见，引擎可执行；A00 已实跑 ArraySrc"
+    },
+    {
+      "id": "node:数值运算",
+      "type": "数值运算",
+      "package": "core-nodes",
+      "source": "builtin-executor",
+      "hasDef": false,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "仅内置执行器：缺 nodeDef（不在 core-nodes.nodeDefs / 包注册表），画布目录不可见，引擎可执行；A00 已实跑 ArraySrc"
+    },
+    {
+      "id": "node:条件",
+      "type": "条件",
+      "package": "core-nodes",
+      "source": "builtin-executor",
+      "hasDef": false,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "仅内置执行器：缺 nodeDef（不在 core-nodes.nodeDefs / 包注册表），画布目录不可见，引擎可执行；A00 已实跑 ArraySrc"
+    },
+    {
+      "id": "node:Merge",
+      "type": "Merge",
+      "package": "core-nodes",
+      "source": "builtin-executor",
+      "hasDef": false,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "仅内置执行器：缺 nodeDef（不在 core-nodes.nodeDefs / 包注册表），画布目录不可见，引擎可执行；A00 已实跑 ArraySrc"
+    },
+    {
+      "id": "node:Display",
+      "type": "Display",
+      "package": "core-nodes",
+      "source": "builtin-executor",
+      "hasDef": false,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "仅内置执行器：缺 nodeDef（不在 core-nodes.nodeDefs / 包注册表），画布目录不可见，引擎可执行；A00 已实跑 ArraySrc"
+    },
+    {
+      "id": "node:canvas-board",
+      "type": "canvas-board",
+      "package": "canvas-board",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "面板节点依赖 UI/知识库画布读写（kb-canvases），非离线纯数据执行器",
+      "notes": ""
+    },
+    {
+      "id": "node:common/seed",
+      "type": "common/seed",
+      "package": "common",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "seed 节点依赖会话级 store 与随机档位，非离线确定性样本",
+      "notes": ""
+    },
+    {
+      "id": "node:example.hello",
+      "type": "example.hello",
+      "package": "example-node",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "本地样板包（node-packages/example-node，.gitignore 忽略）；execute 纯函数，mode=dated 拼接当日日期"
+    },
+    {
+      "id": "node:latency.probe",
+      "type": "latency.probe",
+      "package": "latency-probe",
+      "source": "package-type",
+      "hasDef": false,
+      "hasExecutor": false,
+      "wip": false,
+      "usable": false,
+      "gapReason": "孤立 node.json 且 JSON 非法（无法解析），无包清单/执行器/工作流",
+      "notes": ""
+    },
+    {
+      "id": "node:LLM调用",
+      "type": "LLM调用",
+      "package": "llm",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 LLM provider 网络；包 llm 未登记于 node-packages/registry.json",
+      "notes": ""
+    },
+    {
+      "id": "node:wb.conversation-list",
+      "type": "wb.conversation-list",
+      "package": "workbuddy-workflow",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": true,
+      "usable": false,
+      "gapReason": "用户 WIP：node-packages/workbuddy-workflow/ 受保护，不取样",
+      "notes": ""
+    },
+    {
+      "id": "node:wb.input-box",
+      "type": "wb.input-box",
+      "package": "workbuddy-workflow",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": true,
+      "usable": false,
+      "gapReason": "用户 WIP：node-packages/workbuddy-workflow/ 受保护，不取样",
+      "notes": ""
+    },
+    {
+      "id": "node:wb.conversation-content",
+      "type": "wb.conversation-content",
+      "package": "workbuddy-workflow",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": true,
+      "usable": false,
+      "gapReason": "用户 WIP：node-packages/workbuddy-workflow/ 受保护，不取样",
+      "notes": ""
+    },
+    {
+      "id": "node:wb.side-panel",
+      "type": "wb.side-panel",
+      "package": "workbuddy-workflow",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": true,
+      "usable": false,
+      "gapReason": "用户 WIP：node-packages/workbuddy-workflow/ 受保护，不取样",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/strategy",
+      "type": "wq/strategy",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/vault",
+      "type": "wq/vault",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/pyramid",
+      "type": "wq/pyramid",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/data-source",
+      "type": "wq/data-source",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/scope",
+      "type": "wq/scope",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/hypothesis",
+      "type": "wq/hypothesis",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/launcher",
+      "type": "wq/launcher",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/digging",
+      "type": "wq/digging",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/gate",
+      "type": "wq/gate",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/harden",
+      "type": "wq/harden",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/repair",
+      "type": "wq/repair",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/submit",
+      "type": "wq/submit",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/memory",
+      "type": "wq/memory",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:wq/alphas-db",
+      "type": "wq/alphas-db",
+      "package": "wq-blueprint",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖 wq-blueprint sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "node:my.hello",
+      "type": "my.hello",
+      "package": "my-node",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "模板包 _template/my-node 的示例节点，未注册未安装",
+      "notes": ""
+    },
+    {
+      "id": "node:my.composite",
+      "type": "my.composite",
+      "package": "my-node",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "模板包 _template/my-node 的示例节点，未注册未安装",
+      "notes": ""
+    }
+  ],
+  "builtinExecutors": [
+    {
+      "name": "Switch",
+      "definedIn": "src/node-executors.ts",
+      "kind": "legacy-node-executor",
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "name": "ForEach",
+      "definedIn": "src/node-executors.ts",
+      "kind": "legacy-node-executor",
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "name": "ArraySrc",
+      "definedIn": "src/node-executors.ts",
+      "kind": "legacy-node-executor",
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "name": "HTTP",
+      "definedIn": "src/node-executors.ts",
+      "kind": "legacy-node-executor",
+      "wip": false,
+      "usable": false,
+      "gapReason": "外部网络依赖，不作离线确定样本",
+      "notes": ""
+    },
+    {
+      "name": "JSON解析",
+      "definedIn": "src/node-executors.ts",
+      "kind": "legacy-node-executor",
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "name": "文本模板",
+      "definedIn": "src/node-executors.ts",
+      "kind": "legacy-node-executor",
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "name": "数值运算",
+      "definedIn": "src/node-executors.ts",
+      "kind": "legacy-node-executor",
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "name": "条件",
+      "definedIn": "src/node-executors.ts",
+      "kind": "legacy-node-executor",
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "name": "Merge",
+      "definedIn": "src/node-executors.ts",
+      "kind": "legacy-node-executor",
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "name": "Display",
+      "definedIn": "src/node-executors.ts",
+      "kind": "legacy-node-executor",
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "name": "合并",
+      "definedIn": "src/node-executors.ts",
+      "kind": "core-node-executor",
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "name": "分裂",
+      "definedIn": "src/node-executors.ts",
+      "kind": "core-node-executor",
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "name": "循环",
+      "definedIn": "src/node-executors.ts",
+      "kind": "core-node-executor",
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "name": "_passthrough",
+      "definedIn": "src/node-executors.ts",
+      "kind": "internal-passthrough",
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "内部透传助手，不是节点类型"
+    }
+  ],
+  "packages": [
+    {
+      "id": "core-nodes",
+      "name": "核心节点包",
+      "path": "src/core-nodes.ts",
+      "kind": "builtin",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "合并",
+        "几何源",
+        "分裂",
+        "循环"
+      ],
+      "workflows": [],
+      "permissions": [],
+      "server": false,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "壳内置包（installBuiltin），类型来自 core-nodes.nodeDefs，执行器走 NODE_EXECUTORS 回落；几何源缺执行器"
+    },
+    {
+      "id": "canvas-board",
+      "name": "canvas-board",
+      "path": "node-packages/canvas-board",
+      "kind": "flat-capability-package",
+      "registered": false,
+      "version": "unknown",
+      "types": [
+        "canvas-board"
+      ],
+      "workflows": [],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "index.ts"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "扁平能力包（index.ts）依赖 UI/知识库画布读写，非离线数据样本",
+      "notes": ""
+    },
+    {
+      "id": "common",
+      "name": "common",
+      "path": "node-packages/common",
+      "kind": "flat-capability-package",
+      "registered": false,
+      "version": "unknown",
+      "types": [
+        "common/seed"
+      ],
+      "workflows": [],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "index.ts",
+        "node.json"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "扁平能力包（seed）依赖会话 store 与随机档位，非离线确定样本",
+      "notes": ""
+    },
+    {
+      "id": "example-node",
+      "name": "示例节点包",
+      "path": "node-packages/example-node",
+      "kind": "node-package",
+      "registered": true,
+      "version": "1.0.0",
+      "types": [
+        "example.hello"
+      ],
+      "workflows": [
+        "node-packages/example-node/workflows/my-hello.json"
+      ],
+      "permissions": [],
+      "server": true,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "本地样板包（.gitignore 忽略）；纯函数 example.hello，可作最小可用样本"
+    },
+    {
+      "id": "latency-probe",
+      "name": "latency-probe",
+      "path": "node-packages/latency-probe",
+      "kind": "flat-capability-package",
+      "registered": false,
+      "version": "unknown",
+      "types": [
+        "latency.probe"
+      ],
+      "workflows": [],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "node.json"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "孤立 node.json 且 JSON 非法，无 package.json/workflow.json/index/执行器",
+      "notes": ""
+    },
+    {
+      "id": "llm",
+      "name": "@ninfer/llm",
+      "path": "node-packages/llm",
+      "kind": "workflow-package-unregistered",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "LLM调用"
+      ],
+      "workflows": [],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "workflow.json"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "未登记于 node-packages/registry.json；执行依赖 LLM provider 网络",
+      "notes": ""
+    },
+    {
+      "id": "workbuddy-workflow",
+      "name": "WorkBuddy 工作流",
+      "path": "node-packages/workbuddy-workflow",
+      "kind": "node-package",
+      "registered": true,
+      "version": "0.1.0",
+      "types": [
+        "wb.conversation-list",
+        "wb.input-box",
+        "wb.conversation-content",
+        "wb.side-panel"
+      ],
+      "workflows": [
+        "node-packages/workbuddy-workflow/workflows/workbuddy.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": true,
+      "usable": false,
+      "gapReason": "用户 WIP（受保护路径 node-packages/workbuddy-workflow/），不取样不改动",
+      "notes": ""
+    },
+    {
+      "id": "wq-blueprint",
+      "name": "WQ 因子研究",
+      "path": "node-packages/wq-blueprint",
+      "kind": "node-package",
+      "registered": true,
+      "version": "2.4.7",
+      "types": [
+        "wq/strategy",
+        "wq/vault",
+        "wq/pyramid",
+        "wq/data-source",
+        "wq/scope",
+        "wq/hypothesis",
+        "wq/launcher",
+        "wq/digging",
+        "wq/gate",
+        "wq/harden",
+        "wq/repair",
+        "wq/submit",
+        "wq/memory",
+        "wq/alphas-db"
+      ],
+      "workflows": [
+        "node-packages/wq-blueprint/workflows/wq.json"
+      ],
+      "permissions": [
+        "network.fetch"
+      ],
+      "server": true,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "依赖包自带 sidecar（127.0.0.1:8210）+ ~/.aziya/wq-brain 真数据 + network.fetch，离线不可复现",
+      "notes": ""
+    },
+    {
+      "id": "my-node",
+      "name": "我的节点包",
+      "path": "node-packages/_template/my-node",
+      "kind": "template",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "my.hello",
+        "my.composite"
+      ],
+      "workflows": [
+        "node-packages/_template/my-node/workflows/my-composite.json",
+        "node-packages/_template/my-node/workflows/my-hello.json"
+      ],
+      "permissions": [],
+      "server": true,
+      "wip": false,
+      "usable": false,
+      "gapReason": "模板包（node-packages/_template/my-node），仅作新建包模板，未注册未安装",
+      "notes": "A02/D02 可参考结构，不得当可用样本直接跑"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "package-workflow:node-packages/example-node/workflows/my-hello.json",
+      "name": "示例工作流（单节点）",
+      "source": "package-workflow",
+      "package": "example-node",
+      "path": "node-packages/example-node/workflows/my-hello.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "example.hello"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "本地样板包工作流（example.hello，mode=dated 依赖当日日期）；同刻对照可复现"
+    },
+    {
+      "id": "package-workflow:node-packages/workbuddy-workflow/workflows/workbuddy.json",
+      "name": "WorkBuddy 四板块",
+      "source": "package-workflow",
+      "package": "workbuddy-workflow",
+      "path": "node-packages/workbuddy-workflow/workflows/workbuddy.json",
+      "format": "workflow-json",
+      "nodeCount": 4,
+      "edgeCount": 4,
+      "typesUsed": [
+        "wb.conversation-list",
+        "wb.input-box",
+        "wb.conversation-content",
+        "wb.side-panel"
+      ],
+      "unknownTypes": [],
+      "wip": true,
+      "usable": false,
+      "gapReason": "用户 WIP（受保护路径），不取样",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/wq-blueprint/workflows/wq.json",
+      "name": "WQ 因子研究（已封存 · 需 WQ BRAIN 账号，客户无法开通）",
+      "source": "package-workflow",
+      "package": "wq-blueprint",
+      "path": "node-packages/wq-blueprint/workflows/wq.json",
+      "format": "workflow-json",
+      "nodeCount": 14,
+      "edgeCount": 24,
+      "typesUsed": [
+        "wq/vault",
+        "wq/pyramid",
+        "wq/data-source",
+        "wq/strategy",
+        "wq/scope",
+        "wq/hypothesis",
+        "wq/launcher",
+        "wq/digging",
+        "wq/gate",
+        "wq/harden",
+        "wq/submit",
+        "wq/repair",
+        "wq/alphas-db",
+        "wq/memory"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含不可用样本节点 wq/vault, wq/pyramid, wq/data-source, wq/strategy, ...",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/_template/my-node/workflows/my-composite.json",
+      "name": "示例工作流（复合节点）",
+      "source": "package-workflow",
+      "package": "my-node",
+      "path": "node-packages/_template/my-node/workflows/my-composite.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "my.composite"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含不可用样本节点 my.composite",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/_template/my-node/workflows/my-hello.json",
+      "name": "示例工作流（单节点）",
+      "source": "package-workflow",
+      "package": "my-node",
+      "path": "node-packages/_template/my-node/workflows/my-hello.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "my.hello"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含不可用样本节点 my.hello",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/automation.json",
+      "name": "自动化",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/automation.json",
+      "format": "workflow-json",
+      "nodeCount": 6,
+      "edgeCount": 5,
+      "typesUsed": [
+        "auto.get_date",
+        "auto.fs_read",
+        "auto.is_workday",
+        "auto.regex_match",
+        "auto.fs_write",
+        "auto.log_print"
+      ],
+      "unknownTypes": [
+        "auto.get_date",
+        "auto.fs_read",
+        "auto.is_workday",
+        "auto.regex_match",
+        "auto.fs_write",
+        "auto.log_print"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 6 个（auto.get_date, auto.fs_read, auto.is_workday, auto.regex_match, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/canvas-board.json",
+      "name": "白板（单节点预设）",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/canvas-board.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "canvas-board"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含不可用样本节点 canvas-board",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/chat.json",
+      "name": "千问2.1 扩展流",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/chat.json",
+      "format": "workflow-json",
+      "nodeCount": 8,
+      "edgeCount": 7,
+      "typesUsed": [
+        "comfyui-nodes/load-image",
+        "krea2r/TE_prompt_text",
+        "comfyui-nodes/te-text-display",
+        "krea2r/QwenTE_ModelLoader",
+        "krea2r/QwenTE_ImageInfer"
+      ],
+      "unknownTypes": [
+        "comfyui-nodes/load-image",
+        "krea2r/TE_prompt_text",
+        "comfyui-nodes/te-text-display",
+        "krea2r/QwenTE_ModelLoader",
+        "krea2r/QwenTE_ImageInfer"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 5 个（comfyui-nodes/load-image, krea2r/TE_prompt_text, comfyui-nodes/te-text-display, krea2r/QwenTE_ModelLoader, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/comp.json",
+      "name": "合成工作流",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/comp.json",
+      "format": "workflow-json",
+      "nodeCount": 13,
+      "edgeCount": 14,
+      "typesUsed": [
+        "comfyui-nodes/load-image",
+        "comp/color-grade",
+        "comp/blur",
+        "comp/keying",
+        "comp/transform-2d",
+        "comp/mix",
+        "comp/mask",
+        "comp/alpha-over",
+        "comp/output",
+        "color-hdr",
+        "color-warper",
+        "color-scope"
+      ],
+      "unknownTypes": [
+        "comfyui-nodes/load-image",
+        "comp/color-grade",
+        "comp/blur",
+        "comp/keying",
+        "comp/transform-2d",
+        "comp/mix",
+        "comp/mask",
+        "comp/alpha-over",
+        "comp/output",
+        "color-hdr",
+        "color-warper",
+        "color-scope"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 12 个（comfyui-nodes/load-image, comp/color-grade, comp/blur, comp/keying, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/dsh-workflow.json",
+      "name": "DSH 工作流",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/dsh-workflow.json",
+      "format": "workflow-json",
+      "nodeCount": 5,
+      "edgeCount": 2,
+      "typesUsed": [
+        "dsh.start",
+        "dsh.engine",
+        "dsh.chat",
+        "dsh.input",
+        "dsh.sessions"
+      ],
+      "unknownTypes": [
+        "dsh.start",
+        "dsh.engine",
+        "dsh.chat",
+        "dsh.input",
+        "dsh.sessions"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 5 个（dsh.start, dsh.engine, dsh.chat, dsh.input, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/geo3d-mvp.json",
+      "name": "3D 工作流 MVP",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/geo3d-mvp.json",
+      "format": "workflow-json",
+      "nodeCount": 7,
+      "edgeCount": 6,
+      "typesUsed": [
+        "geo/import-gltf",
+        "geo/transform",
+        "geo/modifier",
+        "geo/inspect",
+        "geo/scene",
+        "geo/viewport",
+        "geo/export-gltf"
+      ],
+      "unknownTypes": [
+        "geo/import-gltf",
+        "geo/transform",
+        "geo/modifier",
+        "geo/inspect",
+        "geo/scene",
+        "geo/viewport",
+        "geo/export-gltf"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 7 个（geo/import-gltf, geo/transform, geo/modifier, geo/inspect, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/kb-ingest.json",
+      "name": "知识库摄取链（源→抽取→编译→检索）",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/kb-ingest.json",
+      "format": "workflow-json",
+      "nodeCount": 4,
+      "edgeCount": 2,
+      "typesUsed": [
+        "kb.source",
+        "kb.extract",
+        "kb.compile",
+        "kb.search"
+      ],
+      "unknownTypes": [
+        "kb.source",
+        "kb.extract",
+        "kb.compile",
+        "kb.search"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 4 个（kb.source, kb.extract, kb.compile, kb.search），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/kb-workflow.json",
+      "name": "知识库",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/kb-workflow.json",
+      "format": "workflow-json",
+      "nodeCount": 11,
+      "edgeCount": 9,
+      "typesUsed": [
+        "kb.source",
+        "kb.extract",
+        "kb.compile",
+        "kb.search",
+        "kb-doc-list",
+        "kb-reader",
+        "kb.absorb",
+        "kb-side-panel",
+        "kb-graph",
+        "kb-base-view",
+        "canvas-board"
+      ],
+      "unknownTypes": [
+        "kb.source",
+        "kb.extract",
+        "kb.compile",
+        "kb.search",
+        "kb-doc-list",
+        "kb-reader",
+        "kb.absorb",
+        "kb-side-panel",
+        "kb-graph",
+        "kb-base-view"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 10 个（kb.source, kb.extract, kb.compile, kb.search, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/krea2-flow-hires.json",
+      "name": "Krea2 高清生图优化流",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/krea2-flow-hires.json",
+      "format": "workflow-json",
+      "nodeCount": 13,
+      "edgeCount": 16,
+      "typesUsed": [
+        "krea2/model-loader",
+        "krea2/text-encode",
+        "krea2/style-selector",
+        "krea2/cond-zero",
+        "krea2/prompt-enhance",
+        "krea2/latent-empty",
+        "krea2/control-apply",
+        "krea2/k-sampler",
+        "krea2/vae-decode",
+        "krea2/color-match",
+        "krea2/usd-upscale",
+        "krea2/asset-save",
+        "krea2/style-flow"
+      ],
+      "unknownTypes": [
+        "krea2/model-loader",
+        "krea2/text-encode",
+        "krea2/style-selector",
+        "krea2/cond-zero",
+        "krea2/prompt-enhance",
+        "krea2/latent-empty",
+        "krea2/control-apply",
+        "krea2/k-sampler",
+        "krea2/vae-decode",
+        "krea2/color-match",
+        "krea2/usd-upscale",
+        "krea2/asset-save",
+        "krea2/style-flow"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 13 个（krea2/model-loader, krea2/text-encode, krea2/style-selector, krea2/cond-zero, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/krea2-flow.json",
+      "name": "Krea2 风格扩展流",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/krea2-flow.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "krea2/style-flow"
+      ],
+      "unknownTypes": [
+        "krea2/style-flow"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 1 个（krea2/style-flow），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/krea2-replica.json",
+      "name": "Krea2 复刻预设",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/krea2-replica.json",
+      "format": "workflow-json",
+      "nodeCount": 14,
+      "edgeCount": 19,
+      "typesUsed": [
+        "comfyui-nodes/unet-loader",
+        "comfyui-nodes/lora-loader-model-only",
+        "comfyui-nodes/clip-loader",
+        "comfyui-nodes/vae-loader",
+        "krea2r/TextEncodeQwenImageEditPlus",
+        "krea2r/KSamplerAdvanced",
+        "krea2r/LatentUpscaleBy",
+        "comfyui-nodes/empty-latent-image",
+        "comfyui-nodes/resolution-selector",
+        "comfyui-nodes/vae-decode",
+        "krea2r/ColorMatchV2",
+        "krea2r/CleanGpuUsed",
+        "comfyui-nodes/save-image"
+      ],
+      "unknownTypes": [
+        "comfyui-nodes/unet-loader",
+        "comfyui-nodes/lora-loader-model-only",
+        "comfyui-nodes/clip-loader",
+        "comfyui-nodes/vae-loader",
+        "krea2r/TextEncodeQwenImageEditPlus",
+        "krea2r/KSamplerAdvanced",
+        "krea2r/LatentUpscaleBy",
+        "comfyui-nodes/empty-latent-image",
+        "comfyui-nodes/resolution-selector",
+        "comfyui-nodes/vae-decode",
+        "krea2r/ColorMatchV2",
+        "krea2r/CleanGpuUsed",
+        "comfyui-nodes/save-image"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 13 个（comfyui-nodes/unet-loader, comfyui-nodes/lora-loader-model-only, comfyui-nodes/clip-loader, comfyui-nodes/vae-loader, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/krea2.json",
+      "name": "Krea2",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/krea2.json",
+      "format": "workflow-json",
+      "nodeCount": 14,
+      "edgeCount": 19,
+      "typesUsed": [
+        "krea2/unet-loader",
+        "krea2/lora-loader-model-only",
+        "krea2/clip-loader",
+        "krea2/vae-loader",
+        "krea2r/TextEncodeQwenImageEditPlus",
+        "krea2r/KSamplerAdvanced",
+        "krea2r/LatentUpscaleBy",
+        "krea2/empty-latent-image",
+        "krea2/resolution-selector",
+        "krea2/vae-decode",
+        "krea2r/ColorMatchV2",
+        "krea2r/CleanGpuUsed",
+        "krea2/save-image"
+      ],
+      "unknownTypes": [
+        "krea2/unet-loader",
+        "krea2/lora-loader-model-only",
+        "krea2/clip-loader",
+        "krea2/vae-loader",
+        "krea2r/TextEncodeQwenImageEditPlus",
+        "krea2r/KSamplerAdvanced",
+        "krea2r/LatentUpscaleBy",
+        "krea2/empty-latent-image",
+        "krea2/resolution-selector",
+        "krea2/vae-decode",
+        "krea2r/ColorMatchV2",
+        "krea2r/CleanGpuUsed",
+        "krea2/save-image"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 13 个（krea2/unet-loader, krea2/lora-loader-model-only, krea2/clip-loader, krea2/vae-loader, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/llm-call.json",
+      "name": "LLM 单轮调用",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/llm-call.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "LLM调用"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含不可用样本节点 LLM调用",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/minimax-h3.json",
+      "name": "视频工作流",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/minimax-h3.json",
+      "format": "workflow-json",
+      "nodeCount": 47,
+      "edgeCount": 57,
+      "typesUsed": [
+        "comfyui-nodes/load-image",
+        "comfyui-nodes/vae-loader",
+        "comfyui-nodes/load-audio",
+        "comfyui-nodes/model-attention-backend",
+        "comfyui-nodes/model-preview-override",
+        "comfyui-nodes/lora-loader-model-only",
+        "comfyui-nodes/comfy-math-expression",
+        "comfyui-nodes/unet-loader",
+        "comfyui-nodes/clip-loader",
+        "comfyui-nodes/vae-decode",
+        "comfyui-nodes/vae-decode-audio",
+        "comfyui-nodes/model-sparse-attention",
+        "comfyui-nodes/minimax-h3-sigma-shift",
+        "comfyui-nodes/conditioning-zero-out",
+        "minimax-h3/ref2v",
+        "comfyui-nodes/selflift-h3-sampler",
+        "comfyui-nodes/ksampler-select",
+        "comfyui-nodes/basic-scheduler",
+        "comfyui-nodes/goohai-universal-slider",
+        "comfyui-nodes/resolution-selector",
+        "comfyui-nodes/primitive-float",
+        "comfyui-nodes/minimax-h3-chunk-feedforward",
+        "krea2r/QwenTE_ImageInfer",
+        "comfyui-nodes/te-text-display",
+        "krea2r/QwenTE_ModelLoader",
+        "krea2r/TE_prompt_text",
+        "krea2r/TE_H3_Prompt_Enhancer",
+        "comfyui-nodes/save-video",
+        "comfyui-nodes/create-video",
+        "comfyui-nodes/get-video-components",
+        "comfyui-nodes/load-video"
+      ],
+      "unknownTypes": [
+        "comfyui-nodes/load-image",
+        "comfyui-nodes/vae-loader",
+        "comfyui-nodes/load-audio",
+        "comfyui-nodes/model-attention-backend",
+        "comfyui-nodes/model-preview-override",
+        "comfyui-nodes/lora-loader-model-only",
+        "comfyui-nodes/comfy-math-expression",
+        "comfyui-nodes/unet-loader",
+        "comfyui-nodes/clip-loader",
+        "comfyui-nodes/vae-decode",
+        "comfyui-nodes/vae-decode-audio",
+        "comfyui-nodes/model-sparse-attention",
+        "comfyui-nodes/minimax-h3-sigma-shift",
+        "comfyui-nodes/conditioning-zero-out",
+        "minimax-h3/ref2v",
+        "comfyui-nodes/selflift-h3-sampler",
+        "comfyui-nodes/ksampler-select",
+        "comfyui-nodes/basic-scheduler",
+        "comfyui-nodes/goohai-universal-slider",
+        "comfyui-nodes/resolution-selector",
+        "comfyui-nodes/primitive-float",
+        "comfyui-nodes/minimax-h3-chunk-feedforward",
+        "krea2r/QwenTE_ImageInfer",
+        "comfyui-nodes/te-text-display",
+        "krea2r/QwenTE_ModelLoader",
+        "krea2r/TE_prompt_text",
+        "krea2r/TE_H3_Prompt_Enhancer",
+        "comfyui-nodes/save-video",
+        "comfyui-nodes/create-video",
+        "comfyui-nodes/get-video-components",
+        "comfyui-nodes/load-video"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 31 个（comfyui-nodes/load-image, comfyui-nodes/vae-loader, comfyui-nodes/load-audio, comfyui-nodes/model-attention-backend, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/morning-job.json",
+      "name": "每日晨报 · 登记那颗定时作业",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/morning-job.json",
+      "format": "workflow-json",
+      "nodeCount": 2,
+      "edgeCount": 1,
+      "typesUsed": [
+        "auto.schedule",
+        "auto.log_print"
+      ],
+      "unknownTypes": [
+        "auto.schedule",
+        "auto.log_print"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 2 个（auto.schedule, auto.log_print），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/my-composite.json",
+      "name": "示例工作流（复合节点）",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/my-composite.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "my.composite"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含不可用样本节点 my.composite",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/my-hello.json",
+      "name": "my-hello",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/my-hello.json",
+      "format": "workflow-json",
+      "nodeCount": 5,
+      "edgeCount": 1,
+      "typesUsed": [
+        "my.hello"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含不可用样本节点 my.hello",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/nv.json",
+      "name": "小说·全自动单卷",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/nv.json",
+      "format": "workflow-json",
+      "nodeCount": 10,
+      "edgeCount": 13,
+      "typesUsed": [
+        "nv.outline",
+        "nv.draft",
+        "nv.continuity",
+        "nv.revision",
+        "nv.memory",
+        "nv.char-card",
+        "nv.faction-card",
+        "nv.place-card",
+        "nv.item-card",
+        "nv.writer-book"
+      ],
+      "unknownTypes": [
+        "nv.outline",
+        "nv.draft",
+        "nv.continuity",
+        "nv.revision",
+        "nv.memory",
+        "nv.char-card",
+        "nv.faction-card",
+        "nv.place-card",
+        "nv.item-card",
+        "nv.writer-book"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 10 个（nv.outline, nv.draft, nv.continuity, nv.revision, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/qwen21-replica.json",
+      "name": "千问2.1 图像编辑",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/qwen21-replica.json",
+      "format": "workflow-json",
+      "nodeCount": 36,
+      "edgeCount": 43,
+      "typesUsed": [
+        "comfyui-nodes/resolution-selector",
+        "comfyui-nodes/load-image",
+        "comfyui-nodes/unet-loader",
+        "comfyui-nodes/clip-loader",
+        "comfyui-nodes/vae-loader",
+        "comfyui-nodes/empty-latent-image",
+        "comfyui-nodes/vae-decode",
+        "qwen21r/KSampler",
+        "qwen21r/ComfySwitchNode",
+        "qwen21r/QwenImage21Cache",
+        "comfyui-nodes/save-image",
+        "qwen21r/TextEncodeQwenImage21",
+        "common/seed",
+        "comfyui-nodes/image-scale-to-total-pixels",
+        "qwen21r/Note",
+        "qwen21r/TEQwenImage21PromptEnhancer",
+        "comfyui-nodes/te-text-display",
+        "qwen21r/PrimitiveStringMultiline",
+        "qwen21r/TESpeedQwenImage21",
+        "comfyui-nodes/lora-loader-model-only"
+      ],
+      "unknownTypes": [
+        "comfyui-nodes/resolution-selector",
+        "comfyui-nodes/load-image",
+        "comfyui-nodes/unet-loader",
+        "comfyui-nodes/clip-loader",
+        "comfyui-nodes/vae-loader",
+        "comfyui-nodes/empty-latent-image",
+        "comfyui-nodes/vae-decode",
+        "qwen21r/KSampler",
+        "qwen21r/ComfySwitchNode",
+        "qwen21r/QwenImage21Cache",
+        "comfyui-nodes/save-image",
+        "qwen21r/TextEncodeQwenImage21",
+        "comfyui-nodes/image-scale-to-total-pixels",
+        "qwen21r/Note",
+        "qwen21r/TEQwenImage21PromptEnhancer",
+        "comfyui-nodes/te-text-display",
+        "qwen21r/PrimitiveStringMultiline",
+        "qwen21r/TESpeedQwenImage21",
+        "comfyui-nodes/lora-loader-model-only"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 19 个（comfyui-nodes/resolution-selector, comfyui-nodes/load-image, comfyui-nodes/unet-loader, comfyui-nodes/clip-loader, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/social-answer.json",
+      "name": "社交应答 · 收-答-回",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/social-answer.json",
+      "format": "workflow-json",
+      "nodeCount": 3,
+      "edgeCount": 3,
+      "typesUsed": [
+        "bridge.receive",
+        "LLM调用",
+        "bridge.send"
+      ],
+      "unknownTypes": [
+        "bridge.receive",
+        "bridge.send"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 2 个（bridge.receive, bridge.send），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/stage1.json",
+      "name": "三阶段",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/stage1.json",
+      "format": "workflow-json",
+      "nodeCount": 10,
+      "edgeCount": 11,
+      "typesUsed": [
+        "stage1/scope",
+        "stage1/ops",
+        "stage1/thresholds",
+        "stage1/set1",
+        "stage1/dig",
+        "stage1/check"
+      ],
+      "unknownTypes": [
+        "stage1/scope",
+        "stage1/ops",
+        "stage1/thresholds",
+        "stage1/set1",
+        "stage1/dig",
+        "stage1/check"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 6 个（stage1/scope, stage1/ops, stage1/thresholds, stage1/set1, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/stock.json",
+      "name": "炒股",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/stock.json",
+      "format": "workflow-json",
+      "nodeCount": 8,
+      "edgeCount": 6,
+      "typesUsed": [
+        "st.prices",
+        "st.score",
+        "st.position",
+        "st.risk",
+        "auto.log_print",
+        "st.trade",
+        "st.orders",
+        "st.monitor"
+      ],
+      "unknownTypes": [
+        "st.prices",
+        "st.score",
+        "st.position",
+        "st.risk",
+        "auto.log_print",
+        "st.trade",
+        "st.orders",
+        "st.monitor"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 8 个（st.prices, st.score, st.position, st.risk, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/story-film.json",
+      "name": "剧本→分镜→图→视频（最后一单）",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/story-film.json",
+      "format": "workflow-json",
+      "nodeCount": 36,
+      "edgeCount": 48,
+      "typesUsed": [
+        "kb.storyboard",
+        "comfyui-nodes/checkpoint-loader",
+        "krea2r/CLIPTextEncode",
+        "comfyui-nodes/empty-latent-image",
+        "krea2r/KSamplerAdvanced",
+        "comfyui-nodes/vae-decode",
+        "comfyui-nodes/save-image",
+        "comfyui-nodes/repeat-image-batch",
+        "comfyui-nodes/image-batch",
+        "comfyui-nodes/create-video",
+        "comfyui-nodes/save-video",
+        "film/assemble"
+      ],
+      "unknownTypes": [
+        "kb.storyboard",
+        "comfyui-nodes/checkpoint-loader",
+        "krea2r/CLIPTextEncode",
+        "comfyui-nodes/empty-latent-image",
+        "krea2r/KSamplerAdvanced",
+        "comfyui-nodes/vae-decode",
+        "comfyui-nodes/save-image",
+        "comfyui-nodes/repeat-image-batch",
+        "comfyui-nodes/image-batch",
+        "comfyui-nodes/create-video",
+        "comfyui-nodes/save-video",
+        "film/assemble"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 12 个（kb.storyboard, comfyui-nodes/checkpoint-loader, krea2r/CLIPTextEncode, comfyui-nodes/empty-latent-image, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/szgoals.json",
+      "name": "SZ 计划（1 个计划库源 + 8 个视图节点）",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/szgoals.json",
+      "format": "workflow-json",
+      "nodeCount": 9,
+      "edgeCount": 8,
+      "typesUsed": [
+        "szgoals.store",
+        "szgoals.day",
+        "szgoals.week",
+        "szgoals.month",
+        "szgoals.annual",
+        "szgoals.metrics",
+        "szgoals.review",
+        "szgoals.courses",
+        "szgoals.practice"
+      ],
+      "unknownTypes": [
+        "szgoals.store",
+        "szgoals.day",
+        "szgoals.week",
+        "szgoals.month",
+        "szgoals.annual",
+        "szgoals.metrics",
+        "szgoals.review",
+        "szgoals.courses",
+        "szgoals.practice"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 9 个（szgoals.store, szgoals.day, szgoals.week, szgoals.month, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/szpai-goals.json",
+      "name": "实战派计划库 · SZ 面板工作流",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/szpai-goals.json",
+      "format": "workflow-json",
+      "nodeCount": 9,
+      "edgeCount": 8,
+      "typesUsed": [
+        "szgoals.store",
+        "szgoals.day",
+        "szgoals.week",
+        "szgoals.month",
+        "szgoals.annual",
+        "szgoals.metrics",
+        "szgoals.review",
+        "szgoals.courses",
+        "szgoals.practice"
+      ],
+      "unknownTypes": [
+        "szgoals.store",
+        "szgoals.day",
+        "szgoals.week",
+        "szgoals.month",
+        "szgoals.annual",
+        "szgoals.metrics",
+        "szgoals.review",
+        "szgoals.courses",
+        "szgoals.practice"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 9 个（szgoals.store, szgoals.day, szgoals.week, szgoals.month, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/trae-solo.json",
+      "name": "Trae 工作台",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/trae-solo.json",
+      "format": "workflow-json",
+      "nodeCount": 9,
+      "edgeCount": 9,
+      "typesUsed": [
+        "trae.tasks",
+        "trae.explorer",
+        "trae.git",
+        "trae.editor",
+        "trae.chat",
+        "trae.context",
+        "trae.review",
+        "trae.engine",
+        "trae.terminal"
+      ],
+      "unknownTypes": [
+        "trae.tasks",
+        "trae.explorer",
+        "trae.git",
+        "trae.editor",
+        "trae.chat",
+        "trae.context",
+        "trae.review",
+        "trae.engine",
+        "trae.terminal"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 9 个（trae.tasks, trae.explorer, trae.git, trae.editor, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/wf-1790172719591.json",
+      "name": "聊天",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/wf-1790172719591.json",
+      "format": "workflow-json",
+      "nodeCount": 13,
+      "edgeCount": 15,
+      "typesUsed": [
+        "chat-dialog",
+        "聊天输出",
+        "chat-input",
+        "sidebar-left",
+        "LLM调用",
+        "assistant",
+        "group-sidebar",
+        "group-settings",
+        "schedule-panel",
+        "platform-panel",
+        "assistant-info",
+        "技能面板",
+        "task-monitor"
+      ],
+      "unknownTypes": [
+        "chat-dialog",
+        "聊天输出",
+        "chat-input",
+        "sidebar-left",
+        "assistant",
+        "group-sidebar",
+        "group-settings",
+        "schedule-panel",
+        "platform-panel",
+        "assistant-info",
+        "技能面板",
+        "task-monitor"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 12 个（chat-dialog, 聊天输出, chat-input, sidebar-left, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/wf-1790331469070.json",
+      "name": "知识库",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/wf-1790331469070.json",
+      "format": "workflow-json",
+      "nodeCount": 11,
+      "edgeCount": 9,
+      "typesUsed": [
+        "kb.source",
+        "kb.extract",
+        "kb.compile",
+        "kb.search",
+        "kb-doc-list",
+        "kb-reader",
+        "kb.absorb",
+        "kb-side-panel",
+        "kb-graph",
+        "kb-base-view",
+        "canvas-board"
+      ],
+      "unknownTypes": [
+        "kb.source",
+        "kb.extract",
+        "kb.compile",
+        "kb.search",
+        "kb-doc-list",
+        "kb-reader",
+        "kb.absorb",
+        "kb-side-panel",
+        "kb-graph",
+        "kb-base-view"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 10 个（kb.source, kb.extract, kb.compile, kb.search, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/wf-1791612635362.json",
+      "name": "AI剧本",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/wf-1791612635362.json",
+      "format": "workflow-json",
+      "nodeCount": 4,
+      "edgeCount": 3,
+      "typesUsed": [
+        "kb-doc-list",
+        "kb-reader",
+        "kb-graph",
+        "kb-base-view"
+      ],
+      "unknownTypes": [
+        "kb-doc-list",
+        "kb-reader",
+        "kb-graph",
+        "kb-base-view"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 4 个（kb-doc-list, kb-reader, kb-graph, kb-base-view），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/wf-1792858651995.json",
+      "name": "Krea2",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/wf-1792858651995.json",
+      "format": "workflow-json",
+      "nodeCount": 15,
+      "edgeCount": 22,
+      "typesUsed": [
+        "comfyui-nodes/unet-loader",
+        "comfyui-nodes/lora-loader-model-only",
+        "comfyui-nodes/clip-loader",
+        "comfyui-nodes/vae-loader",
+        "krea2r/TextEncodeQwenImageEditPlus",
+        "krea2r/KSamplerAdvanced",
+        "krea2r/LatentUpscaleBy",
+        "comfyui-nodes/empty-latent-image",
+        "comfyui-nodes/resolution-selector",
+        "comfyui-nodes/vae-decode",
+        "krea2r/ColorMatchV2",
+        "krea2r/CleanGpuUsed",
+        "comfyui-nodes/save-image"
+      ],
+      "unknownTypes": [
+        "comfyui-nodes/unet-loader",
+        "comfyui-nodes/lora-loader-model-only",
+        "comfyui-nodes/clip-loader",
+        "comfyui-nodes/vae-loader",
+        "krea2r/TextEncodeQwenImageEditPlus",
+        "krea2r/KSamplerAdvanced",
+        "krea2r/LatentUpscaleBy",
+        "comfyui-nodes/empty-latent-image",
+        "comfyui-nodes/resolution-selector",
+        "comfyui-nodes/vae-decode",
+        "krea2r/ColorMatchV2",
+        "krea2r/CleanGpuUsed",
+        "comfyui-nodes/save-image"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 13 个（comfyui-nodes/unet-loader, comfyui-nodes/lora-loader-model-only, comfyui-nodes/clip-loader, comfyui-nodes/vae-loader, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/wf-1793959466105.json",
+      "name": "剧本→分镜→图→视频（最后一单）",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/wf-1793959466105.json",
+      "format": "workflow-json",
+      "nodeCount": 36,
+      "edgeCount": 48,
+      "typesUsed": [
+        "kb.storyboard",
+        "comfyui-nodes/checkpoint-loader",
+        "krea2r/CLIPTextEncode",
+        "comfyui-nodes/empty-latent-image",
+        "krea2r/KSamplerAdvanced",
+        "comfyui-nodes/vae-decode",
+        "comfyui-nodes/save-image",
+        "comfyui-nodes/repeat-image-batch",
+        "comfyui-nodes/image-batch",
+        "comfyui-nodes/create-video",
+        "comfyui-nodes/save-video",
+        "film/assemble"
+      ],
+      "unknownTypes": [
+        "kb.storyboard",
+        "comfyui-nodes/checkpoint-loader",
+        "krea2r/CLIPTextEncode",
+        "comfyui-nodes/empty-latent-image",
+        "krea2r/KSamplerAdvanced",
+        "comfyui-nodes/vae-decode",
+        "comfyui-nodes/save-image",
+        "comfyui-nodes/repeat-image-batch",
+        "comfyui-nodes/image-batch",
+        "comfyui-nodes/create-video",
+        "comfyui-nodes/save-video",
+        "film/assemble"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 12 个（kb.storyboard, comfyui-nodes/checkpoint-loader, krea2r/CLIPTextEncode, comfyui-nodes/empty-latent-image, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/wf-extract-good-product-links.json",
+      "name": "提取卖得好的商品链接（复刻影刀 5提取卖得好的数据链接）",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/wf-extract-good-product-links.json",
+      "format": "workflow-json",
+      "nodeCount": 35,
+      "edgeCount": 47,
+      "typesUsed": [
+        "用户输入",
+        "auto.json_parse",
+        "auto.fs_write",
+        "auto.set_var",
+        "auto.table_read",
+        "auto.top_rows",
+        "auto.dedupe",
+        "auto.table_clear",
+        "auto.browser_open",
+        "auto.foreach",
+        "sandbox.code",
+        "auto.table_append",
+        "auto.md_write",
+        "auto.if",
+        "auto.os_launch_app",
+        "auto.os_activate_window",
+        "auto.os_capture",
+        "auto.os_move_mouse",
+        "auto.os_click_element",
+        "auto.os_get_window_state",
+        "auto.fs_read",
+        "auto.os_press_key"
+      ],
+      "unknownTypes": [
+        "用户输入",
+        "auto.json_parse",
+        "auto.fs_write",
+        "auto.set_var",
+        "auto.table_read",
+        "auto.top_rows",
+        "auto.dedupe",
+        "auto.table_clear",
+        "auto.browser_open",
+        "auto.foreach",
+        "sandbox.code",
+        "auto.table_append",
+        "auto.md_write",
+        "auto.if",
+        "auto.os_launch_app",
+        "auto.os_activate_window",
+        "auto.os_capture",
+        "auto.os_move_mouse",
+        "auto.os_click_element",
+        "auto.os_get_window_state",
+        "auto.fs_read",
+        "auto.os_press_key"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 22 个（用户输入, auto.json_parse, auto.fs_write, auto.set_var, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/wf-krea2-fixed-1792954414054.json",
+      "name": "Krea2",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/wf-krea2-fixed-1792954414054.json",
+      "format": "workflow-json",
+      "nodeCount": 15,
+      "edgeCount": 22,
+      "typesUsed": [
+        "comfyui-nodes/unet-loader",
+        "comfyui-nodes/lora-loader-model-only",
+        "comfyui-nodes/clip-loader",
+        "comfyui-nodes/vae-loader",
+        "krea2r/TextEncodeQwenImageEditPlus",
+        "krea2r/KSamplerAdvanced",
+        "krea2r/LatentUpscaleBy",
+        "comfyui-nodes/empty-latent-image",
+        "comfyui-nodes/resolution-selector",
+        "comfyui-nodes/vae-decode",
+        "krea2r/ColorMatchV2",
+        "krea2r/CleanGpuUsed",
+        "comfyui-nodes/save-image"
+      ],
+      "unknownTypes": [
+        "comfyui-nodes/unet-loader",
+        "comfyui-nodes/lora-loader-model-only",
+        "comfyui-nodes/clip-loader",
+        "comfyui-nodes/vae-loader",
+        "krea2r/TextEncodeQwenImageEditPlus",
+        "krea2r/KSamplerAdvanced",
+        "krea2r/LatentUpscaleBy",
+        "comfyui-nodes/empty-latent-image",
+        "comfyui-nodes/resolution-selector",
+        "comfyui-nodes/vae-decode",
+        "krea2r/ColorMatchV2",
+        "krea2r/CleanGpuUsed",
+        "comfyui-nodes/save-image"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 13 个（comfyui-nodes/unet-loader, comfyui-nodes/lora-loader-model-only, comfyui-nodes/clip-loader, comfyui-nodes/vae-loader, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/wf-life-plan.json",
+      "name": "人生规划",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/wf-life-plan.json",
+      "format": "workflow-json",
+      "nodeCount": 11,
+      "edgeCount": 6,
+      "typesUsed": [
+        "kb-doc-list",
+        "kb-reader",
+        "kb-graph",
+        "kb-base-view"
+      ],
+      "unknownTypes": [
+        "kb-doc-list",
+        "kb-reader",
+        "kb-graph",
+        "kb-base-view"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 4 个（kb-doc-list, kb-reader, kb-graph, kb-base-view），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/wf-model-monitor.json",
+      "name": "模型监控",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/wf-model-monitor.json",
+      "format": "workflow-json",
+      "nodeCount": 4,
+      "edgeCount": 3,
+      "typesUsed": [
+        "model-monitor.source",
+        "model-monitor.engine",
+        "model-monitor.requests",
+        "model-monitor.window"
+      ],
+      "unknownTypes": [
+        "model-monitor.source",
+        "model-monitor.engine",
+        "model-monitor.requests",
+        "model-monitor.window"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 4 个（model-monitor.source, model-monitor.engine, model-monitor.requests, model-monitor.window），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/wf-tasks.json",
+      "name": "任务规划链",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/wf-tasks.json",
+      "format": "workflow-json",
+      "nodeCount": 7,
+      "edgeCount": 6,
+      "typesUsed": [
+        "kb-doc-list",
+        "kb-base-view",
+        "kb-reader"
+      ],
+      "unknownTypes": [
+        "kb-doc-list",
+        "kb-base-view",
+        "kb-reader"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 3 个（kb-doc-list, kb-base-view, kb-reader），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/wf-ui-verify.json",
+      "name": "前端功能验证链",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/wf-ui-verify.json",
+      "format": "workflow-json",
+      "nodeCount": 4,
+      "edgeCount": 5,
+      "typesUsed": [
+        "verify.browser",
+        "verify.gate",
+        "verify.trust",
+        "verify.report"
+      ],
+      "unknownTypes": [
+        "verify.browser",
+        "verify.gate",
+        "verify.trust",
+        "verify.report"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 4 个（verify.browser, verify.gate, verify.trust, verify.report），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/wf-verify-chain.json",
+      "name": "验证链",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/wf-verify-chain.json",
+      "format": "workflow-json",
+      "nodeCount": 9,
+      "edgeCount": 8,
+      "typesUsed": [
+        "auto.fs_read",
+        "verify.run",
+        "verify.assert",
+        "verify.gate",
+        "verify.trust",
+        "verify.report",
+        "verify.promise",
+        "verify.expert",
+        "verify-observe"
+      ],
+      "unknownTypes": [
+        "auto.fs_read",
+        "verify.run",
+        "verify.assert",
+        "verify.gate",
+        "verify.trust",
+        "verify.report",
+        "verify.promise",
+        "verify.expert",
+        "verify-observe"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 9 个（auto.fs_read, verify.run, verify.assert, verify.gate, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/workbuddy.json",
+      "name": "workbuddy",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/workbuddy.json",
+      "format": "workflow-json",
+      "nodeCount": 4,
+      "edgeCount": 4,
+      "typesUsed": [
+        "wb.conversation-list",
+        "wb.input-box",
+        "wb.conversation-content",
+        "wb.side-panel"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含不可用样本节点 wb.conversation-list, wb.input-box, wb.conversation-content, wb.side-panel",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/wq.json",
+      "name": "WQ 因子研究",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/wq.json",
+      "format": "workflow-json",
+      "nodeCount": 14,
+      "edgeCount": 23,
+      "typesUsed": [
+        "wq/vault",
+        "wq/pyramid",
+        "wq/data-source",
+        "wq/strategy",
+        "wq/scope",
+        "wq/hypothesis",
+        "wq/launcher",
+        "wq/digging",
+        "wq/gate",
+        "wq/harden",
+        "wq/submit",
+        "wq/repair",
+        "wq/alphas-db",
+        "wq/memory"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含不可用样本节点 wq/vault, wq/pyramid, wq/data-source, wq/strategy, ...",
+      "notes": ""
+    },
+    {
+      "id": "a00-arraySrc-merge",
+      "name": "A00 基线：ArraySrc(1,2,3) → 合并",
+      "source": "a00-baseline",
+      "path": ".scratch/verify-aziya/211557-single-node-delegate/after-baseline-graph.json",
+      "format": "engine-graph",
+      "nodeCount": 2,
+      "edgeCount": 1,
+      "typesUsed": [
+        "ArraySrc",
+        "合并"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "A00 arraySrc_merge 实跑：MERGED=[\"1\",\"2\",\"3\"]；ArraySrc 无 nodeDef（缺定义缺口已登记）",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {
+                "value": "1,2,3"
+              }
+            }
+          },
+          {
+            "id": "merge",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "src->merge",
+            "source": "src",
+            "target": "merge",
+            "sourceHandle": "OUTPUT",
+            "targetHandle": "IN"
+          }
+        ]
+      }
+    },
+    {
+      "id": "a00-split-merge",
+      "name": "A00 基线：分裂(注入源) → 合并",
+      "source": "a00-baseline",
+      "path": ".scratch/verify-aziya/211557-single-node-delegate/after-baseline-graph.json",
+      "format": "engine-graph",
+      "nodeCount": 2,
+      "edgeCount": 1,
+      "typesUsed": [
+        "分裂",
+        "合并"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "A00 split_merge 实跑：s 输出由注入执行器给出 OUT1=[1,2]；合并为真实执行器 → MERGED=[1,2]",
+      "graph": {
+        "nodes": [
+          {
+            "id": "s",
+            "type": "分裂",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "分裂",
+              "widgetValues": {}
+            }
+          },
+          {
+            "id": "m",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "s->m",
+            "source": "s",
+            "target": "m",
+            "sourceHandle": "OUT1",
+            "targetHandle": "IN"
+          }
+        ]
+      }
+    },
+    {
+      "id": "a00-merge-limit-error",
+      "name": "A00 基线：合并 10000 输入超上限报错",
+      "source": "a00-baseline",
+      "path": ".scratch/verify-aziya/211557-single-node-delegate/after-baseline-graph.json",
+      "format": "engine-graph",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "合并"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "A00 merge_limit_error 实跑（inputSeeds IN 10000 项）：合并抛 [合并] 输入数 ... 超过 Houdini 上限 9999",
+      "graph": {
+        "nodes": [
+          {
+            "id": "m",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": []
+      }
+    },
+    {
+      "id": "a00-merge-empty",
+      "name": "A00 基线：合并 空输入",
+      "source": "a00-baseline",
+      "path": ".scratch/verify-aziya/211557-single-node-delegate/after-baseline-graph.json",
+      "format": "engine-graph",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "合并"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "A00 merge_empty 实跑：MERGED=undefined",
+      "graph": {
+        "nodes": [
+          {
+            "id": "m",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": []
+      }
+    }
+  ],
+  "semanticCases": [
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-cache-array-merge",
+      "semantic": "cache",
+      "title": "缓存：ArraySrc→合并 同输入二次 cook 命中缓存",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {
+                "value": "1,2,3"
+              }
+            }
+          },
+          {
+            "id": "merge",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "src->merge",
+            "source": "src",
+            "target": "merge",
+            "sourceHandle": "OUTPUT",
+            "targetHandle": "IN"
+          }
+        ]
+      },
+      "setup": {
+        "defPatch": {
+          "合并": {
+            "cacheable": true
+          }
+        },
+        "cookCache": "new NodeCookCache() 两次 executeGraph 共用"
+      },
+      "opts": {
+        "cacheNamespace": "a01-cache-merge"
+      },
+      "expect": {
+        "secondRunOnNodeRuntimeStatus": "cached",
+        "outputsEqualFirstRun": true,
+        "executorCalls": 1
+      },
+      "references": [
+        "src/core-execution-engine.ts:546-570",
+        "src/node-cook-cache.ts:122"
+      ],
+      "notes": "内置 core-nodes.ts 当前未给 合并 声明 cacheable:true，用例需在测试里用 node-registry 桩给真实定义补 cacheable 标记（真实节点+真实执行器）"
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-cache-array-split",
+      "semantic": "cache",
+      "title": "缓存：ArraySrc→分裂 同输入二次 cook 命中缓存",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {
+                "value": "1,2,3"
+              }
+            }
+          },
+          {
+            "id": "split",
+            "type": "分裂",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "分裂",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "src->split",
+            "source": "src",
+            "target": "split",
+            "sourceHandle": "OUTPUT",
+            "targetHandle": "IN"
+          }
+        ]
+      },
+      "setup": {
+        "defPatch": {
+          "分裂": {
+            "cacheable": true
+          }
+        },
+        "cookCache": "new NodeCookCache() 两次 executeGraph 共用"
+      },
+      "opts": {
+        "cacheNamespace": "a01-cache-split"
+      },
+      "expect": {
+        "secondRunOnNodeRuntimeStatus": "cached",
+        "outputsEqualFirstRun": true,
+        "executorCalls": 1
+      },
+      "references": [
+        "src/core-execution-engine.ts:546-570"
+      ],
+      "notes": "同上：分裂 定义缺 cacheable 声明，测试桩补标记"
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-bypass-merge-mid",
+      "semantic": "bypass",
+      "title": "绕过：ArraySrc→合并(bypass)→分裂，接线跨过合并",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {
+                "value": "1,2,3"
+              }
+            }
+          },
+          {
+            "id": "split",
+            "type": "分裂",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "分裂",
+              "widgetValues": {}
+            }
+          },
+          {
+            "id": "merge",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "src->split",
+            "source": "src",
+            "target": "split",
+            "sourceHandle": "OUTPUT",
+            "targetHandle": "IN"
+          },
+          {
+            "id": "split->merge",
+            "source": "split",
+            "target": "merge",
+            "sourceHandle": "OUT1",
+            "targetHandle": "IN"
+          }
+        ]
+      },
+      "patchNodes": {
+        "merge": {
+          "dataPatch": {
+            "bypass": true
+          }
+        }
+      },
+      "expect": {
+        "bypassed": [
+          "merge"
+        ],
+        "results.split": {
+          "OUT1": "1",
+          "OUT2": "2",
+          "OUT3": "3"
+        },
+        "errors": []
+      },
+      "references": [
+        "src/core-execution-engine.ts:275-291",
+        "src/node-bypass.ts"
+      ],
+      "notes": "合并 data.bypass=true 被摘除，上游 OUTPUT 直连下游 IN"
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-bypass-split-mid",
+      "semantic": "bypass",
+      "title": "绕过：ArraySrc→分裂(bypass)→合并，合并直接吃上游数组",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {
+                "value": "1,2,3"
+              }
+            }
+          },
+          {
+            "id": "split",
+            "type": "分裂",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "分裂",
+              "widgetValues": {}
+            }
+          },
+          {
+            "id": "merge",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "src->split",
+            "source": "src",
+            "target": "split",
+            "sourceHandle": "OUTPUT",
+            "targetHandle": "IN"
+          },
+          {
+            "id": "split->merge",
+            "source": "split",
+            "target": "merge",
+            "sourceHandle": "OUT1",
+            "targetHandle": "IN"
+          }
+        ]
+      },
+      "patchNodes": {
+        "split": {
+          "dataPatch": {
+            "bypass": true
+          }
+        }
+      },
+      "expect": {
+        "bypassed": [
+          "split"
+        ],
+        "results.merge": {
+          "MERGED": [
+            "1",
+            "2",
+            "3"
+          ]
+        },
+        "errors": []
+      },
+      "references": [
+        "src/core-execution-engine.ts:275-291"
+      ]
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-mute-merge",
+      "semantic": "mute",
+      "title": "静音：ArraySrc→合并(muted)，产物不存在",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {
+                "value": "1,2,3"
+              }
+            }
+          },
+          {
+            "id": "merge",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "src->merge",
+            "source": "src",
+            "target": "merge",
+            "sourceHandle": "OUTPUT",
+            "targetHandle": "IN"
+          }
+        ]
+      },
+      "patchNodes": {
+        "merge": {
+          "dataPatch": {
+            "muted": true
+          }
+        }
+      },
+      "expect": {
+        "mutedLogContains": "静音",
+        "errors": []
+      },
+      "references": [
+        "src/core-execution-engine.ts:279-289",
+        "src/node-bypass.ts"
+      ]
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-mute-split",
+      "semantic": "mute",
+      "title": "静音：分裂(muted) 不产出，下游合并收到空输入",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {
+                "value": "1,2,3"
+              }
+            }
+          },
+          {
+            "id": "split",
+            "type": "分裂",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "分裂",
+              "widgetValues": {}
+            }
+          },
+          {
+            "id": "merge",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "src->split",
+            "source": "src",
+            "target": "split",
+            "sourceHandle": "OUTPUT",
+            "targetHandle": "IN"
+          },
+          {
+            "id": "split->merge",
+            "source": "split",
+            "target": "merge",
+            "sourceHandle": "OUT1",
+            "targetHandle": "IN"
+          }
+        ]
+      },
+      "patchNodes": {
+        "split": {
+          "dataPatch": {
+            "muted": true
+          }
+        }
+      },
+      "expect": {
+        "results.merge": {},
+        "mutedLogContains": "静音",
+        "errors": []
+      },
+      "references": [
+        "src/core-execution-engine.ts:279-289"
+      ]
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-freeze-merge",
+      "semantic": "freeze",
+      "title": "冻结：合并 data.frozen=true 直接返回冻结快照",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {
+                "value": "1,2,3"
+              }
+            }
+          },
+          {
+            "id": "merge",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "src->merge",
+            "source": "src",
+            "target": "merge",
+            "sourceHandle": "OUTPUT",
+            "targetHandle": "IN"
+          }
+        ]
+      },
+      "patchNodes": {
+        "merge": {
+          "dataPatch": {
+            "frozen": true,
+            "frozenResults": {
+              "MERGED": [
+                "frozen"
+              ]
+            }
+          }
+        }
+      },
+      "expect": {
+        "results.merge": {
+          "MERGED": [
+            "frozen"
+          ]
+        },
+        "frozenLogContains": "已冻结",
+        "evaluationStatus": "frozen"
+      },
+      "references": [
+        "src/core-execution-engine.ts:358-372"
+      ]
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-freeze-split",
+      "semantic": "freeze",
+      "title": "冻结：分裂 data.frozen=true 返回冻结快照",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {
+                "value": "1,2,3"
+              }
+            }
+          },
+          {
+            "id": "split",
+            "type": "分裂",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "分裂",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "src->split",
+            "source": "src",
+            "target": "split",
+            "sourceHandle": "OUTPUT",
+            "targetHandle": "IN"
+          }
+        ]
+      },
+      "patchNodes": {
+        "split": {
+          "dataPatch": {
+            "frozen": true,
+            "frozenResults": {
+              "OUT1": "F",
+              "OUT2": "F2",
+              "OUT3": "F3"
+            }
+          }
+        }
+      },
+      "expect": {
+        "results.split": {
+          "OUT1": "F",
+          "OUT2": "F2",
+          "OUT3": "F3"
+        },
+        "frozenLogContains": "已冻结"
+      },
+      "references": [
+        "src/core-execution-engine.ts:358-372"
+      ]
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-required-array-src",
+      "semantic": "required",
+      "title": "必填：ArraySrc 缺必填 IN（实例级 input_order.required）",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {},
+              "input_order": {
+                "required": [
+                  "IN"
+                ],
+                "optional": []
+              }
+            }
+          }
+        ],
+        "edges": []
+      },
+      "expect": {
+        "errors": [
+          {
+            "nodeId": "src",
+            "port": "IN",
+            "reason": "required-input-unwired"
+          }
+        ],
+        "stalledNames": [
+          "src"
+        ]
+      },
+      "references": [
+        "src/core-execution-engine.ts:515-538"
+      ],
+      "notes": "ArraySrc 无 nodeDef（走实例级 input_order.required 分支）；可用核心定义均无 required 数据口，该缺口已登记"
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-required-json-parse",
+      "semantic": "required",
+      "title": "必填：JSON解析 缺必填 data（实例级 input_order.required）",
+      "graph": {
+        "nodes": [
+          {
+            "id": "jp",
+            "type": "JSON解析",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "JSON解析",
+              "widgetValues": {},
+              "input_order": {
+                "required": [
+                  "data"
+                ],
+                "optional": []
+              }
+            }
+          }
+        ],
+        "edges": []
+      },
+      "expect": {
+        "errors": [
+          {
+            "nodeId": "jp",
+            "port": "data",
+            "reason": "required-input-unwired"
+          }
+        ]
+      },
+      "references": [
+        "src/core-execution-engine.ts:515-538"
+      ],
+      "notes": "同上：JSON解析 为仅执行器内置节点，无 nodeDef"
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-error-stop-executor-throw",
+      "semantic": "errorStop",
+      "title": "报错即停：合并超 9999 输入抛错，下游 Display 不执行",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {
+                "value": "1,2,3"
+              }
+            }
+          },
+          {
+            "id": "merge",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          },
+          {
+            "id": "disp",
+            "type": "Display",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "Display",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "src->merge",
+            "source": "src",
+            "target": "merge",
+            "sourceHandle": "OUTPUT",
+            "targetHandle": "IN"
+          },
+          {
+            "id": "merge->disp",
+            "source": "merge",
+            "target": "disp",
+            "sourceHandle": "MERGED",
+            "targetHandle": "VALUE"
+          }
+        ]
+      },
+      "opts": {
+        "inputSeeds": {
+          "merge": {
+            "IN": "Array.from({length:10000},(_,i)=>i)"
+          }
+        }
+      },
+      "expect": {
+        "errorsLength": 1,
+        "errorNode": "merge",
+        "logContains": "⛔"
+      },
+      "references": [
+        "src/core-execution-engine.ts:638-650",
+        "A00 merge_limit_error"
+      ]
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-error-stop-required",
+      "semantic": "errorStop",
+      "title": "报错即停：上游 ArraySrc 缺必填口，下游合并不执行",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {},
+              "input_order": {
+                "required": [
+                  "IN"
+                ],
+                "optional": []
+              }
+            }
+          },
+          {
+            "id": "merge",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "src->merge",
+            "source": "src",
+            "target": "merge",
+            "sourceHandle": "OUTPUT",
+            "targetHandle": "IN"
+          }
+        ]
+      },
+      "expect": {
+        "errorsLength": 1,
+        "errorNode": "src",
+        "logContains": "⛔"
+      },
+      "references": [
+        "src/core-execution-engine.ts:638-650"
+      ]
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-partial-target-merge",
+      "semantic": "partial",
+      "title": "部分执行：targetIds=[merge] 只跑 src+merge，不跑 split",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {
+                "value": "1,2,3"
+              }
+            }
+          },
+          {
+            "id": "split",
+            "type": "分裂",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "分裂",
+              "widgetValues": {}
+            }
+          },
+          {
+            "id": "merge",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "src->split",
+            "source": "src",
+            "target": "split",
+            "sourceHandle": "OUTPUT",
+            "targetHandle": "IN"
+          },
+          {
+            "id": "split->merge",
+            "source": "split",
+            "target": "merge",
+            "sourceHandle": "OUT1",
+            "targetHandle": "IN"
+          }
+        ]
+      },
+      "opts": {
+        "targetIds": [
+          "merge"
+        ]
+      },
+      "expect": {
+        "order": [
+          "src",
+          "merge"
+        ],
+        "results.merge": {
+          "MERGED": "1"
+        }
+      },
+      "references": [
+        "src/core-execution-engine.ts:300-314"
+      ]
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "semantic-partial-target-src",
+      "semantic": "partial",
+      "title": "部分执行：targetIds=[src] 只跑源节点",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {
+                "value": "1,2,3"
+              }
+            }
+          },
+          {
+            "id": "split",
+            "type": "分裂",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "分裂",
+              "widgetValues": {}
+            }
+          },
+          {
+            "id": "merge",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "src->split",
+            "source": "src",
+            "target": "split",
+            "sourceHandle": "OUTPUT",
+            "targetHandle": "IN"
+          },
+          {
+            "id": "split->merge",
+            "source": "split",
+            "target": "merge",
+            "sourceHandle": "OUT1",
+            "targetHandle": "IN"
+          }
+        ]
+      },
+      "opts": {
+        "targetIds": [
+          "src"
+        ]
+      },
+      "expect": {
+        "order": [
+          "src"
+        ]
+      },
+      "references": [
+        "src/core-execution-engine.ts:300-314"
+      ]
+    }
+  ],
+  "cancelCases": [
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "cancel-engine-abort-loop",
+      "title": "取消：循环(count=200) 引擎层 AbortController 中止，2 秒内收束且无错误",
+      "graph": {
+        "nodes": [
+          {
+            "id": "loop",
+            "type": "循环",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "循环",
+              "widgetValues": {
+                "count": 200
+              }
+            }
+          }
+        ],
+        "edges": []
+      },
+      "opts": {
+        "signal": "AbortController.signal（运行 50ms 后 abort）"
+      },
+      "expect": {
+        "abortedLogContains": "已被用户停止",
+        "errors": [],
+        "settleMsMax": 2000,
+        "residualRunId": null
+      },
+      "references": [
+        "src/core-execution-engine.ts:670-676",
+        "A00 ui-cancel 证据"
+      ],
+      "notes": "画布取消按钮同一条 onCancelRun → runAbortController.abort() 链路"
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "cancel-canvas-ui-button",
+      "title": "取消：画布真实取消按钮（循环 count=200），isRunning=false + 状态文案「已取消」+ 无残留 runId ≤2s",
+      "graph": {
+        "nodes": [
+          {
+            "id": "loop",
+            "type": "循环",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "循环",
+              "widgetValues": {
+                "count": 200
+              }
+            }
+          }
+        ],
+        "edges": []
+      },
+      "opts": {
+        "ui": "点击 [data-testid=\"runbar-cancel\"]，localStorage[\"aziya.graphDelegate.enabled\"]=1"
+      },
+      "expect": {
+        "isRunning": false,
+        "statusTexts": [
+          "已取消"
+        ],
+        "residualRunId": null,
+        "exitRunningMsMax": 2000
+      },
+      "references": [
+        "A00 .scratch/verify-aziya/211557-single-node-delegate/ui-cancel-result.json"
+      ],
+      "notes": "A00 真机隔离副本已跑通（6ms 退出运行态）；B03 整图化后需复跑"
+    }
+  ],
+  "progressCases": [
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "progress-loop-clock",
+      "title": "进度：循环(count=50) 运行中 nodeProgress 有 value/max=100/source/node 且按真实时长推进",
+      "graph": {
+        "nodes": [
+          {
+            "id": "loop",
+            "type": "循环",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "循环",
+              "widgetValues": {
+                "count": 50
+              }
+            }
+          }
+        ],
+        "edges": []
+      },
+      "expect": {
+        "fields": [
+          "value",
+          "max",
+          "source",
+          "node"
+        ],
+        "max": 100,
+        "monotonic": true,
+        "doneValue": 100
+      },
+      "references": [
+        "src/core-node-status.ts:53-137",
+        "src/node-time-progress.test.ts"
+      ]
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "progress-cancel-reset",
+      "title": "进度：停止后归零（value=0、max=0，无残留时钟）",
+      "graph": {
+        "nodes": [
+          {
+            "id": "loop",
+            "type": "循环",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "循环",
+              "widgetValues": {
+                "count": 200
+              }
+            }
+          }
+        ],
+        "edges": []
+      },
+      "opts": {
+        "cancelAfterMs": 50
+      },
+      "expect": {
+        "afterStopValue": 0,
+        "afterStopMax": 0,
+        "residualClocks": 0
+      },
+      "references": [
+        "src/core-node-status.ts:44-47",
+        "src/core-node-status.ts:135-138"
+      ],
+      "notes": "当前实现停止时直接 delete 条目；读数按归一化 value=0/max=0 断言"
+    }
+  ],
+  "errorCases": [
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "error-required-port",
+      "title": "错误：缺必填口可定位到 nodeId/port/reason",
+      "graph": {
+        "nodes": [
+          {
+            "id": "src",
+            "type": "ArraySrc",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "ArraySrc",
+              "widgetValues": {},
+              "input_order": {
+                "required": [
+                  "IN"
+                ],
+                "optional": []
+              }
+            }
+          }
+        ],
+        "edges": []
+      },
+      "expect": {
+        "nodeId": "src",
+        "port": "IN",
+        "reason": "required-input-unwired",
+        "messageContains": "缺少必填输入端口"
+      },
+      "references": [
+        "src/core-execution-engine.ts:515-538"
+      ]
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "error-type-incompatible",
+      "title": "错误：类型不兼容连线（合并 MERGED:DATA → 循环 count:INT）被连线上闸拒绝并给原因",
+      "graph": {
+        "nodes": [
+          {
+            "id": "merge",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          },
+          {
+            "id": "loop",
+            "type": "循环",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "循环",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": []
+      },
+      "opts": {
+        "check": "checkConnectionRules({source:\"merge\",target:\"loop\",sourceHandle:\"type:MERGED:DATA\",targetHandle:\"type:count:INT\"})"
+      },
+      "expect": {
+        "ok": false,
+        "reasonStartsWith": "端口类型不匹配"
+      },
+      "references": [
+        "src/node-port-types.ts:861-887",
+        "src/composable-use-connection-guard.ts:7"
+      ]
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "error-executor-throws",
+      "title": "错误：合并 10000 输入抛错，带 nodeId/port/errorKind 可定位",
+      "graph": {
+        "nodes": [
+          {
+            "id": "merge",
+            "type": "合并",
+            "position": {
+              "x": 0,
+              "y": 0
+            },
+            "data": {
+              "nodeType": "合并",
+              "widgetValues": {}
+            }
+          }
+        ],
+        "edges": []
+      },
+      "opts": {
+        "inputSeeds": {
+          "merge": {
+            "IN": "Array.from({length:10000},(_,i)=>i)"
+          }
+        }
+      },
+      "expect": {
+        "errorsLength": 1,
+        "nodeId": "merge",
+        "messageContains": "超过 Houdini 上限 9999",
+        "hasErrorKind": true
+      },
+      "references": [
+        "src/core-execution-engine.ts:611-626",
+        "A00 merge_limit_error"
+      ]
+    }
+  ],
+  "layoutCases": [
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "layout-reload-roundtrip",
+      "title": "布局保持：保存含位置/折叠/缩放/面板尺寸的图，CDP Page.reload 后逐字段一致",
+      "expect": {
+        "identicalFields": [
+          "nodes[].position",
+          "nodes[].data.collapsed",
+          "viewport.zoom",
+          "panelSizes"
+        ]
+      },
+      "references": [
+        "src/composable-use-workflow-persistence.ts",
+        "src/wf-workflow-io.ts:24-82",
+        "MEMORY 001913 Page.reload 代理验证"
+      ],
+      "notes": "用 CDP Page.reload 代理验证，不重启壳；布局字段以现有持久化快照为准"
+    },
+    {
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "id": "layout-export-roundtrip",
+      "title": "布局保持：exportWorkflow → importWorkflow 往返，nodes[].position/collapsed/layout 不丢",
+      "expect": {
+        "exportedKeys": [
+          "version",
+          "app",
+          "exportedAt",
+          "nodes",
+          "edges",
+          "layout"
+        ],
+        "roundtripEqual": true
+      },
+      "references": [
+        "src/wf-workflow-io.ts:24-82"
+      ]
+    }
+  ],
+  "summary": {
+    "nodes": 39,
+    "nodesUsable": 13,
+    "builtinExecutors": 14,
+    "packages": 9,
+    "packagesUsable": 2,
+    "packagesRegistered": 3,
+    "workflows": 49,
+    "workflowsUsable": 5,
+    "userWorkflows": 40,
+    "userWorkflowsUsable": 0,
+    "semanticCases": 14,
+    "cancelCases": 2,
+    "progressCases": 2,
+    "errorCases": 3,
+    "layoutCases": 2,
+    "wipPaths": 5
+  }
+}

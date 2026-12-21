@@ -1,0 +1,180 @@
+/**
+ * A01 baseline verifier (independent recount from sources).
+ * Usage: node scripts/aziya-baseline-verify.mjs
+ * Exit 0 = PASS, 1 = FAIL.
+ */
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const ROOT = path.resolve(__dirname, '..')
+const NP = path.join(ROOT, 'node-packages')
+const DOCS = path.join(ROOT, 'docs')
+const fails = []
+const ok = (cond, msg) => { if (!cond) fails.push(msg) }
+
+const manifestPath = path.join(DOCS, 'aziya-baseline-manifest.json')
+const gapsPath = path.join(DOCS, 'aziya-baseline-gaps.json')
+const tplPath = path.join(DOCS, 'aziya-evidence-template.md')
+for (const p of [manifestPath, gapsPath, tplPath]) ok(fs.existsSync(p), `missing file: ${path.relative(ROOT, p)}`)
+if (fails.length) { console.log('FAIL\n' + fails.join('\n')); process.exit(1) }
+
+const m = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+const g = JSON.parse(fs.readFileSync(gapsPath, 'utf8'))
+const tpl = fs.readFileSync(tplPath, 'utf8')
+
+// --- independent source recount ---
+const execSrc = fs.readFileSync(path.join(ROOT, 'src', 'node-executors.ts'), 'utf8')
+const execBlock = execSrc.slice(execSrc.indexOf('export const NODE_EXECUTORS'))
+const execNames = []
+{
+  let inBody = false
+  for (const line of execBlock.split(/\r?\n/)) {
+    if (!inBody) { if (line.includes('{')) inBody = true; continue }
+    if (line.startsWith('};')) break
+    if (/^\s*(\/\*|\*|\/\/)/.test(line)) continue
+    const mm = line.match(/^  (?:async\s+)?([^\s:(]+)\s*[:(]/)
+    if (mm) execNames.push(mm[1].replace(/['"]/g, ''))
+  }
+}
+const coreSrc = fs.readFileSync(path.join(ROOT, 'src', 'core-nodes.ts'), 'utf8')
+const coreBlock = coreSrc.slice(coreSrc.indexOf('export const nodeDefs'), coreSrc.indexOf('export default'))
+const coreDefs = [...coreBlock.matchAll(/^  ([^\s:'"{}]+):\s*\{/gm)].map((x) => x[1])
+const overlap = coreDefs.filter((t) => execNames.includes(t))
+
+// packages: dirs with markers + core-nodes + _template/* package dirs
+const pkgDirs = fs.readdirSync(NP, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
+  .filter((d) => !d.startsWith('_'))
+  .filter((d) => ['package.json', 'workflow.json', 'index.mjs', 'index.ts', 'node.json'].some((f) => fs.existsSync(path.join(NP, d, f))))
+const tplDirs = fs.existsSync(path.join(NP, '_template'))
+  ? fs.readdirSync(path.join(NP, '_template')).filter((d) => fs.existsSync(path.join(NP, '_template', d, 'package.json'))).map((d) => `_template/${d}`)
+  : []
+const expectedPkgPaths = new Set([...pkgDirs.map((d) => `node-packages/${d}`), 'src/core-nodes.ts', ...tplDirs.map((d) => `node-packages/${d}`)])
+
+// workflows
+const pkgWfFiles = []
+for (const d of pkgDirs) {
+  const wd = path.join(NP, d, 'workflows')
+  if (!fs.existsSync(wd)) continue
+  for (const f of fs.readdirSync(wd)) if (f.endsWith('.json')) pkgWfFiles.push(`node-packages/${d}/workflows/${f}`)
+}
+for (const td of tplDirs) {
+  const wd = path.join(NP, td, 'workflows')
+  if (!fs.existsSync(wd)) continue
+  for (const f of fs.readdirSync(wd)) if (f.endsWith('.json')) pkgWfFiles.push(`node-packages/${td}/workflows/${f}`)
+}
+const userWfDir = path.join(os.homedir(), '.aziya', 'workflows')
+const userWfFiles = fs.existsSync(userWfDir)
+  ? fs.readdirSync(userWfDir).filter((f) => f.endsWith('.json') && !f.includes('.bak') && fs.statSync(path.join(userWfDir, f)).isFile()).map((f) => `~/.aziya/workflows/${f}`)
+  : []
+const baselineWfCount = 4
+
+// --- assertions ---
+ok(m.schema === 'aziya-baseline-manifest/v1', 'manifest schema mismatch')
+ok(typeof m.generatedAt === 'string' && m.generatedAt.length > 10, 'manifest generatedAt missing')
+ok(Array.isArray(m.wip) && m.wip.length === 5, `wip list should be 5, got ${m.wip?.length}`)
+for (const p of ['node-packages/registry.json', 'node-packages/workbuddy-workflow/', '还原 Houdini 合并节点逻辑.miora', 'src/node-chip-progress.test.ts', 'src/node-alpha-node-layout-fix.css']) {
+  ok(m.wip.some((w) => w.path === p), `wip missing protected path: ${p}`)
+}
+
+ok(Array.isArray(m.builtinExecutors) && m.builtinExecutors.length === execNames.length, `executors count mismatch: manifest=${m.builtinExecutors?.length} source=${execNames.length}`)
+ok(m.builtinExecutors.every((e) => execNames.includes(e.name)), 'manifest executors contain name not in source')
+ok(execNames.includes('循环'), 'source recount must include async 循环')
+ok(execNames.includes('_passthrough'), 'source recount must include _passthrough')
+
+const nodeById = new Map()
+for (const n of m.nodes || []) {
+  ok(!nodeById.has(n.id), `duplicate node id ${n.id}`)
+  nodeById.set(n.id, n)
+}
+ok(m.nodes.length === coreDefs.length + (execNames.length - 1 - overlap.length) + (m.packages.flatMap((p) => p.types).filter((t, i, a) => a.indexOf(t) === i).length - coreDefs.length), `nodes count derivation mismatch: ${m.nodes.length}`)
+ok(m.nodes.filter((n) => n.source === 'builtin-core-def').length === coreDefs.length, `core def count mismatch: ${m.nodes.filter((n) => n.source === 'builtin-core-def').length} vs ${coreDefs.length}`)
+ok(new Set(m.nodes.map((n) => n.type)).size === m.nodes.length, 'duplicate node types in nodes[]')
+
+ok(m.packages.length === expectedPkgPaths.size, `packages count mismatch: manifest=${m.packages.length} source=${expectedPkgPaths.size}`)
+for (const p of m.packages) {
+  ok(expectedPkgPaths.has(p.path), `package path not in scanned set: ${p.path}`)
+  ok(expectedPkgPaths.size === new Set(m.packages.map((x) => x.path)).size, 'duplicate package path')
+}
+
+const expectedWfCount = pkgWfFiles.length + userWfFiles.length + baselineWfCount
+ok(m.workflows.length === expectedWfCount, `workflows count mismatch: manifest=${m.workflows.length} source=${expectedWfCount} (pkg=${pkgWfFiles.length} user=${userWfFiles.length} base=${baselineWfCount})`)
+const wfIds = new Set(m.workflows.map((w) => w.id))
+ok(wfIds.size === m.workflows.length, 'duplicate workflow ids')
+for (const p of pkgWfFiles) ok(m.workflows.some((w) => w.path === p), `missing package workflow: ${p}`)
+for (const p of userWfFiles) ok(m.workflows.some((w) => w.path === p), `missing user workflow: ${p}`)
+ok(m.workflows.filter((w) => w.source === 'user-workflow').length === userWfFiles.length, 'user workflow count mismatch')
+ok(m.workflows.filter((w) => w.source === 'a00-baseline').length === baselineWfCount, 'a00 baseline workflow count mismatch')
+
+const allItems = [...m.nodes, ...m.packages, ...m.workflows, ...m.semanticCases, ...m.cancelCases, ...m.progressCases, ...m.errorCases, ...m.layoutCases]
+for (const it of allItems) {
+  ok(typeof it.wip === 'boolean', `item missing wip boolean: ${it.id}`)
+  ok(typeof it.usable === 'boolean', `item missing usable boolean: ${it.id}`)
+  ok(typeof it.gapReason === 'string', `item missing gapReason string: ${it.id}`)
+  if (it.usable) ok(it.gapReason === '', `usable item has gapReason: ${it.id}: ${it.gapReason}`)
+  else ok(it.gapReason.length > 0, `unusable item missing gapReason: ${it.id}`)
+  ok(!(it.usable && it.wip), `wip item must not be usable: ${it.id}`)
+}
+
+// cases
+const bySem = {}
+for (const c of m.semanticCases) (bySem[c.semantic] ||= []).push(c)
+for (const s of ['cache', 'bypass', 'mute', 'freeze', 'required', 'errorStop', 'partial']) ok((bySem[s] || []).length >= 2, `semantic ${s} needs >=2 cases, got ${(bySem[s] || []).length}`)
+ok(m.semanticCases.length >= 14, `semanticCases >=14 expected, got ${m.semanticCases.length}`)
+ok(m.cancelCases.length >= 2, 'cancelCases >=2')
+ok(m.progressCases.length >= 2, 'progressCases >=2')
+ok(m.errorCases.length >= 3, 'errorCases >=3')
+ok(m.layoutCases.length >= 2, 'layoutCases >=2')
+for (const c of [...m.semanticCases, ...m.cancelCases, ...m.progressCases, ...m.errorCases, ...m.layoutCases]) {
+  ok(typeof c.id === 'string' && c.id.length > 0, 'case missing id')
+  ok(typeof c.title === 'string' && c.title.length > 0, `case missing title: ${c.id}`)
+  ok(c.expect && typeof c.expect === 'object', `case missing expect: ${c.id}`)
+}
+
+// gaps coverage
+ok(g.schema === 'aziya-baseline-gaps/v1', 'gaps schema mismatch')
+ok(Array.isArray(g.gaps) && g.gaps.length === g.summary.total, 'gaps summary.total mismatch')
+for (const n of m.nodes.filter((x) => !x.usable)) ok(g.gaps.some((x) => x.target === `node:${n.type}`), `gaps missing unusable node target: node:${n.type}`)
+for (const p of m.packages.filter((x) => !x.usable)) ok(g.gaps.some((x) => x.target === `package:${p.id}`), `gaps missing unusable package target: package:${p.id}`)
+for (const t of ['nodes', 'workflows', 'packages']) {
+  const cur = t === 'nodes' ? m.nodes.filter((n) => n.usable && !n.wip).length
+    : t === 'workflows' ? m.workflows.filter((w) => w.usable && !w.wip).length
+      : m.packages.filter((p) => p.usable && !p.wip && p.kind !== 'template').length
+  if (cur < 30 || (t !== 'packages' && cur < (t === 'nodes' ? 20 : 10))) {
+    ok(g.gaps.some((x) => x.id === `gap-target-${t}`), `missing target gap gap-target-${t} (current=${cur})`)
+  }
+}
+
+// summary consistency
+ok(m.summary.nodes === m.nodes.length, 'summary.nodes mismatch')
+ok(m.summary.nodesUsable === m.nodes.filter((n) => n.usable && !n.wip).length, 'summary.nodesUsable mismatch')
+ok(m.summary.packages === m.packages.length, 'summary.packages mismatch')
+ok(m.summary.workflows === m.workflows.length, 'summary.workflows mismatch')
+ok(m.summary.workflowsUsable === m.workflows.filter((w) => w.usable && !w.wip).length, 'summary.workflowsUsable mismatch')
+ok(m.summary.builtinExecutors === m.builtinExecutors.length, 'summary.builtinExecutors mismatch')
+ok(m.summary.semanticCases === m.semanticCases.length, 'summary.semanticCases mismatch')
+
+// evidence template sections
+for (const key of ['before 失败证据', 'after 通过证据', '8201 PID', '未验证项', '子任务返回 JSON']) ok(tpl.includes(key), `evidence template missing section: ${key}`)
+
+// WIP untouched (git working tree)
+try {
+  const out = execFileSync('git', ['status', '--porcelain', '--', 'node-packages/registry.json', 'node-packages/workbuddy-workflow', 'src/node-chip-progress.test.ts', 'src/node-alpha-node-layout-fix.css'], { cwd: ROOT, encoding: 'utf8' }).trim()
+  ok(out === '', `WIP path modified:\n${out}`)
+} catch (e) {
+  fails.push(`git status check failed: ${e.message}`)
+}
+
+if (fails.length) {
+  console.log('FAIL\n' + fails.join('\n'))
+  process.exit(1)
+}
+console.log('PASS')
+console.log(`nodes=${m.nodes.length} (usable=${m.summary.nodesUsable}) executors=${m.builtinExecutors.length} coreDefs=${coreDefs.length}`)
+console.log(`packages=${m.packages.length} (registered=${m.packages.filter((p) => p.registered).length}, usable=${m.summary.packagesUsable})`)
+console.log(`workflows=${m.workflows.length} (user=${userWfFiles.length}, userUsable=${m.summary.userWorkflowsUsable}, usable=${m.summary.workflowsUsable})`)
+console.log(`cases semantic=${m.semanticCases.length} cancel=${m.cancelCases.length} progress=${m.progressCases.length} error=${m.errorCases.length} layout=${m.layoutCases.length}`)
+console.log(`gaps=${g.gaps.length} wip=${m.wip.length}`)
