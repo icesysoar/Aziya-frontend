@@ -286,28 +286,22 @@
 @media (prefers-reduced-motion: reduce) {
   .node-editor-shell .an-chip.is-running .an-chip__ring-value { animation: none; }
 }
-/* 拿不出百分比的那一颗（在跑、没有分步读数、范围里也只有它自己）：环走 Windows 那一档；—— 一小段弧从一处慢慢长出来、扫过半圈再收回去，转着圈找位置；转的整枚 svg（轨道是整圆，转它看不出来），弧长与偏移走 value 那一圈；规则排在 breathe 之后，同一条元素上后写的赢，扫动时不再叠一层呼吸 */
-.node-editor-shell .an-chip--sweep .an-chip__ring {
-  animation: an-chip-ring-orbit 1.9s linear infinite;
-  transform-origin: 50% 50%;
-}
+/* 拿不出百分比的那一颗（在跑、没有分步读数）：环**确定性走满**，不再无限转（用户 2026-12-21 实拍「一直转看不到进度」）。
+   语义 = 这一步从 0 走到 100%，走满即这一颗算完、下一颗接上；与升级环同一套「百分比→弧长」读法。
+   真实读数优先：node-chip.ts 只在 indeterminate 时打这个 class，有 value/max 的走 stroke-dashoffset 那条，不动这里。
+   规则排在 breathe 之后，同一条元素上后写的赢，走满时不再叠一层呼吸。 */
 .node-editor-shell .an-chip--sweep .an-chip__ring-value {
-  animation: an-chip-ring-grow 1.55s ease-in-out infinite;
+  animation: an-chip-ring-fill 1.1s linear forwards;
   transition: none;
 }
-@keyframes an-chip-ring-orbit {
-  to { transform: rotate(360deg); }
-}
-/* 66 ≈ 这一圈的长度（r=10.5 的周长）—— 弧长 + 空白恒等于它，才不会露出第二段 */
-@keyframes an-chip-ring-grow {
-  0%   { stroke-dasharray: 4 62;  stroke-dashoffset: 0; }
-  50%  { stroke-dasharray: 34 32; stroke-dashoffset: -12; }
-  100% { stroke-dasharray: 4 62;  stroke-dashoffset: -64; }
+/* 65.97 ≈ r=10.5 的周长；从「留一点点扇形」起笔，到 dashoffset=0 整圈闭合（=100%）。 */
+@keyframes an-chip-ring-fill {
+  from { stroke-dasharray: 65.97; stroke-dashoffset: 62.01; }
+  to   { stroke-dasharray: 65.97; stroke-dashoffset: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  /* 不许动的时候退回"看得见的一点点扇形"——静止不等于没在跑，但也不能画成假百分比 */
-  .node-editor-shell .an-chip--sweep .an-chip__ring { animation: none; }
-  .node-editor-shell .an-chip--sweep .an-chip__ring-value { animation: none; }
+  /* 不许动的时候直接定格满环：用户要的是「看得到进度」，静态档也要能读出这一颗已跑满 */
+  .node-editor-shell .an-chip--sweep .an-chip__ring-value { animation: none; stroke-dashoffset: 0; }
 }
 
 .node-editor-shell .alpha-node__type-icon {
@@ -981,6 +975,17 @@
 /* 瓦片里的芯片：几何一律读上面 F10 那一条（以前这里另写 20px + 6px 方角；与应用态页签的 22px 圆成了两副长相 —— 用户 2026-11-02 点的正是这件事）；瓦片是 flex 行，芯片只要求"别被压扁" */
 .node-editor-shell .alpha-node__tile .an-chip {
   flex: 0 0 auto;
+}
+/* 运行时徽章脱离瓦片 flex 流（用户 2026-12-21 实拍「运行时图标向左偏移」）：
+   它是瓦片里除芯片外的第二个 flex 子项，一出现就占掉一段宽度，把居中的芯片挤向左。
+   改为 absolute 钉在牌内右下角 —— 图标回到正中心，状态仍可见，节点名在牌外不受影响。 */
+.node-editor-shell .alpha-node__runtime-badge {
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
+  z-index: 3;
+  margin-left: 0;
+  padding: 0 2px;
 }
 /* 节点名 = **牌右侧、垂直居中**（用户实机对照 Houdini，2026-10-30 截图 + 2026-11-21 二次确认）；⚠ 知识库 07 §5「名字牌外上方」是对 .inc 键名的误读，已按用户实机口径废弃（两次裁决都指向右侧）；本仓牌高 33 ⇒ 字号 13px（33 × 0.40 = 13.2）、与牌右缘间距 7px（110 × 6.7%） */
 .node-editor-shell .alpha-node__tile-name {
