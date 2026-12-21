@@ -613,6 +613,16 @@ export interface ContextTool {
   summary?: string
   status?: 'running' | 'failed' | 'success' | string
 }
+/** 快捷动作行（原版右侧栏「打开浏览器 / 查看文件夹 / 查看变更 / 打开终端 / 新建临时对话」）：壳画按钮，包只给数据+回调 */
+export interface ContextQuickAction {
+  id: string
+  label?: string
+  /** 图标名走壳图标词表（workbench-icons.ts），缺省 sparkle */
+  icon?: string
+  title?: string
+  disabled?: boolean
+  onClick?: () => void
+}
 export interface ContextParams extends WorkbenchPanelStateProps {
   title?: string
   count?: number
@@ -623,6 +633,8 @@ export interface ContextParams extends WorkbenchPanelStateProps {
   tools?: ContextTool[]
   runningCount?: number
   failedCount?: number
+  /** 快捷动作行：壳渲染（骨架/图标/禁用态归壳），点击走 onClick 回调给包 */
+  quickActions?: ContextQuickAction[]
   error?: string
   empty?: { title?: string; detail?: string }
 }
@@ -778,7 +790,7 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
   'workbench.context': {
     id: 'workbench.context',
     label: '工作台 · 上下文面板',
-    params: ['title', 'count', 'toolCount', 'add', 'clear', 'files', 'tools', 'runningCount', 'failedCount', 'error', 'empty', 'state', 'loadingText', 'notice'],
+    params: ['title', 'count', 'toolCount', 'add', 'clear', 'files', 'tools', 'runningCount', 'failedCount', 'quickActions', 'error', 'empty', 'state', 'loadingText', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'context',
   },

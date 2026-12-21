@@ -133,3 +133,27 @@ describe('contract-12 收编面板：仅 an-wb 类名、无注入', () => {
     expect(hit).toBe(1)
   })
 })
+
+describe('context 快捷动作槽位（1:1 补，2026-12-21 用户批准）', () => {
+  const actions = [
+    { id: 'new_chat', label: '新建临时对话', icon: 'commentAdd', onClick: () => { hit++ } },
+    { id: 'diff', label: '查看变更', icon: 'diff', disabled: true },
+  ]
+  let hit = 0
+  it('quickActions 进参数白名单（合法数据键）', () => {
+    expect(illegalWorkbenchParams('workbench.context', { quickActions: actions })).toEqual([])
+    expect(auditWorkbenchParams('workbench.context', { quickActions: [{ id: 'x', label: 'l', style: 'color:red' }] })).toContainEqual(expect.objectContaining({ reason: 'forbidden-visual' }))
+  })
+  it('槽位渲染按钮行，label 与回调真实落 DOM', () => {
+    const vnode = render('workbench.context', { quickActions: actions })
+    const nodes = flatten(vnode)
+    expect(nodes.some((n) => String(n.props?.class).includes('an-wb-context__actions'))).toBe(true)
+    const btn = nodes.find((n) => n.type === 'button' && textOf(n).includes('新建临时对话'))
+    expect(btn).toBeTruthy()
+    btn.props.onClick()
+    expect(hit).toBe(1)
+    const off = nodes.find((n) => n.type === 'button' && textOf(n).includes('查看变更'))
+    expect(off).toBeTruthy()
+    expect(off.props.disabled).toBe(true)
+  })
+})
