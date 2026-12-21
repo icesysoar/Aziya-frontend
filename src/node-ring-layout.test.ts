@@ -147,3 +147,13 @@ describe('层级：其他弹层一开环就收（Houdini 单弹层）', () => {
     expect(bar).toContain('function onOtherMenuOpened')
   })
 })
+
+describe('旧环遗留死代码已清（v30 收成 5 格扇形后无消费者）', () => {
+  it('node-title-bar 不再留 getNodeColor/getNodeName/onResetNode/runProgress/pctOf 与未用的 geometry.alpha', () => {
+    const bar = src('node-title-bar.ts')
+    expect(bar).not.toMatch(/function getNodeColor|function getNodeName|function onResetNode|const runProgress|function pctOf/)
+    expect(bar).not.toContain("emit('reset-node'")
+    expect(bar).not.toContain('FLYOUT_REGION_ALPHA')
+    expect(bar).not.toMatch(/alpha:[ \t]*[A-Z_]+/)
+  })
+})
