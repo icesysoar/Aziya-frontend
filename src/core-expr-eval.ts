@@ -213,16 +213,26 @@ export const EXPRESSION_FORBIDDEN_IDENTIFIERS: ReadonlySet<string> = new Set([
  * 但 window/document/process 等宿主标识符一律先拒绝 —— 表达式里永远拿不到宿主对象。
  * `resolveChannel` 提供 `ch('节点/参数')` 通道引用（可省略，省略时 ch() 报不支持）。
  */
+export function evalParamExpressionWith(
+  expr: string,
+  readVar: (name: string) => number,
+  resolveChannel?: (path: string) => number,
+): number {
+  return evalExpr(String(expr ?? ''), (name) => {
+    if (EXPRESSION_FORBIDDEN_IDENTIFIERS.has(name)) throw new Error(`表达式禁止访问「${name}」`)
+    return Number(readVar(name))
+  }, resolveChannel ?? null)
+}
+
 export function evalParamExpression(
   expr: string,
   vars: Record<string, unknown> = {},
   resolveChannel?: (path: string) => number,
 ): number {
-  return evalExpr(String(expr ?? ''), (name) => {
-    if (EXPRESSION_FORBIDDEN_IDENTIFIERS.has(name)) throw new Error(`表达式禁止访问「${name}」`)
+  return evalParamExpressionWith(expr, (name) => {
     const v = vars && Object.prototype.hasOwnProperty.call(vars, name) ? vars[name] : undefined
     return Number(v ?? 0)
-  }, resolveChannel ?? null)
+  }, resolveChannel)
 }
 
 export interface NodeExpressionContext {

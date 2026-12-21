@@ -268,7 +268,7 @@ watch(renameTick, async () => {
 
 // ─── 节点 object_info 参数 (节点模式, 非能力包节点回落) ─────────────────
 // 行顺序 / 控件 / label / help / 条件隐藏都由 node-param-plan 一处规划（票 05）
-type ParamEntry = { name: string; widget: any; required: boolean; label: string; help: string; visible: boolean; controlKind: string | null; tempComponent?: unknown; props: Record<string, unknown> }
+type ParamEntry = { name: string; widget: any; required: boolean; label: string; help: string; visible: boolean; controlKind: string | null; tempComponent?: unknown; props: Record<string, unknown>; group?: string }
 const nodeInputs = computed<ParamEntry[]>(() => {
   const node = selectedSingleNode.value
   if (!node || activeCapPanel.value || props.panelMode !== 'node') return []
@@ -277,7 +277,7 @@ const nodeInputs = computed<ParamEntry[]>(() => {
   if (!def) return []
   const values = owned ? blueprintParamValuesOf(node) : (node.data?.widgetValues || {})
   return planParamRows(def, values, { wiredKeys: [...wired.value] })
-    .map((r) => ({ name: r.key, widget: r.widget, required: r.required, label: r.label, help: r.help, visible: r.visible, controlKind: r.controlKind, tempComponent: r.tempComponent, props: r.props }))
+    .map((r) => ({ name: r.key, widget: r.widget, required: r.required, label: r.label, help: r.help, visible: r.visible, controlKind: r.controlKind, tempComponent: r.tempComponent, props: r.props, ...(r.group ? { group: r.group } : {}) }))
 })
 
 /* ⑤ 二级扇形：把这一颗节点的口**按族分组**，一族一颗点，点开选具体口；类型一律取 nodeDef 上已经派生好的那两格（`input_port_types` / `output_port_types`；唯一算处在 node-capability.ts:279 起）；面板这里只读，不再算第二遍 —— 端口类型；算两遍是本仓「同一接口能连无数条线」那一族的根因形状 */
@@ -310,6 +310,13 @@ function setWidgetVal(name: string, v: unknown) {
 function controlOfRow(inp: ParamEntry) {
   if (!inp.controlKind) return null
   return (inp.tempComponent as any) || controlOf(inp.controlKind as any)
+}
+/** C02 group：只在分组变化处渲染分组标题（同组连续行共用一枚标题） */
+function groupChanged(inp: ParamEntry): boolean {
+  const list = inputRowsMatched.value
+  const idx = list.indexOf(inp)
+  if (idx <= 0) return true
+  return String(list[idx - 1]?.group || '') !== String(inp.group || '')
 }
 /** 设置页那枚「忽略此节点」也吃注册表里同一枚开关（原来手写的那颗滑块在本组件里没有样式） */
 const ToggleControl = controlOf('toggle')
@@ -685,6 +692,7 @@ const MdText = defineComponent({
           class="rsp-params"
         >
           <template v-for="inp in inputRowsMatched" :key="inp.name">
+            <div v-if="inp.group && groupChanged(inp)" class="rsp-param-group">{{ inp.group }}</div>
             <!-- data-port：这一行的名字要能被"已接入项"那一栏认成目标（⑤ 的文字→文字落点）；回落行在这里盖章，能力包字段那批行在 CapabilityPanel 里盖同一枚；（`f.key` 就是端口名，两边同一条换算：口名 → 真把手只住 `targetHandleOf` 那一处）。 -->
             <div class="rsp-param-row" :data-port="inp.name" :data-link-target="linkKey(selectedSingleNode?.id, targetHandleOf[inp.name] || '')">
               <div class="rsp-param-head" :title="inp.help || (isNumberRow(inp) ? `${inp.name}${inp.required ? '（必填）' : ''}` : undefined)">
