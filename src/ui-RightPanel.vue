@@ -30,6 +30,9 @@ import { nodeDataRev } from './node-data-rev.ts'
 // 界面类板块节点的「节点内容」预览: 与画布节点同一个 NodeContent (依赖方向单向, 无环 ——；node-content 只 import node-capability / board-renderers / widgets, 不认识本面板)
 import { NodeContent, nodeHasBoard, isParamBoardNode, resolveNodeTitle, resolveNodeIcon } from './node-content.ts'
 import { NodeChip } from './node-chip.ts'
+// 合并节点的入线清单住在参数面板（用户 2026-12-21：牌下不该画接口列表）
+import { mergeInputList } from './merge-input-list.ts'
+import { renderMergeInputPanel } from './merge-input-panel.ts'
 import { helpTextOf } from './node-help.ts'
 import { parseMd, type MdBlock } from './ui-md-lite.ts'
 import { mdToVNodes } from './ui-md-blocks.ts'
@@ -89,6 +92,20 @@ const headerIconKey = computed(() => (headerType.value
   : null))
 // 统一接管：属性栏这颗选中节点的已连线输入口（与画布/应用态同一条判据）
 const { wired, isWired } = useWiredInputs(() => String(selectedSingleNode.value?.id ?? ''))
+
+// 合并节点入线清单：数据仍从同一份边表派生，展示位置移到「输入」分组（不再画在牌下）
+const mergeInputs = computed(() => {
+  const n = selectedSingleNode.value
+  if (props.panelMode !== 'node' || !n || String(n.type || '') !== '合并') return []
+  return mergeInputList(ui.edges, props.nodes, String(n.id))
+})
+const MergeInputPanel = defineComponent({
+  name: 'MergeInputPanel',
+  props: { entries: { type: Array, default: () => [] } },
+  setup(p: { entries: unknown[] }) {
+    return () => renderMergeInputPanel(p.entries as any)
+  },
+})
 
 // 界面类板块节点 → 「参数」页顶部的节点内容（与画布同一个 NodeContent）；判据全部转发 node-content 的既有口径，本面板不自造第二套:；· nodeHasBoard      —— 有能力包 usage.block（界面类）才谈得上"节点内容"；· isParamBoardNode  —— 参数板族排除（它们的节点自己渲染参数+结果板，再嵌=双表单）；· form:'compose'    —— 编排形态在画布渲染图元，不是界面
 const previewNode = computed<RightNode | null>(() => {
@@ -310,6 +327,7 @@ const showParamSearch = computed(() =>
 /** 「输入」分组有没有东西可显示（搜索后可能归零 → 走空态） */
 const hasParamSection = computed(() => {
   if (props.panelMode !== 'node' || !selectedSingleNode.value || previewNode.value) return false
+  if (mergeInputs.value.length > 0) return true
   if (activeCapPanel.value) return capFieldsShownCount.value > 0
   return inputRowsMatched.value.length > 0
 })
@@ -694,6 +712,12 @@ const MdText = defineComponent({
             </div>
           </template>
         </div>
+        <!-- 合并节点入线清单（用户 2026-12-21：原版不在牌下画白框，清单住参数面板） -->
+        <MergeInputPanel
+          v-if="panelMode === 'node' && mergeInputs.length"
+          v-show="!collapsed.params"
+          :entries="mergeInputs"
+        />
         <!-- 总线那几颗圆点在**标题栏**那一处（见 rsp-header），这里不再挂第二份：
              用户 2026-11-03 实拍「扇形菜单会遮挡住，导致看不清」⇒ 从栏底搬到顶部。 -->
         <!-- 空态两句话（ComfyUI 的 inputsNone / noneSearchDesc 同款措辞）:；搜过没命中 与 这一颗真没有输入，下一步动作相反，不许混成一句；⚠ 这一支**独立成 v-if**，不进上面那条 v-else 链: CapabilityPanel 内部按；searchQuery 把字段全过滤掉时它的 v-if 仍为真（预览互斥判据管不到搜索）；挂在链上就永远走不到这句「没有符合搜索条件的参数」；⚠ 有「节点内容」预览时**绝不出现** —— 预览就在它上面显示着；那时候说「无可配置参数」是界面说反话（2026-10-16 用户实拍点名的那句）。 -->

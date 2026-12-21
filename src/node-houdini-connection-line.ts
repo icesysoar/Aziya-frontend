@@ -11,7 +11,8 @@ import { getHoudiniPath, handleCenter, normalOf } from './node-houdini-edge.ts';
 import { EDGE, PORT } from './node-plate-tokens.ts';
 import { getNodeDef } from './node-registry.ts';
 import { wireNormalForHandle } from './node-wire-angle.ts';
-import { railPreviewTarget, railSlotNormal } from './node-multi-input-rail.ts';
+import { shapeForNodeType } from './node-shape-registry.ts';
+import { isMultiInputPort, railCenterAnchor, railPreviewTarget, railSlotNormal } from './node-multi-input-rail.ts';
 
 export const HoudiniConnectionLine = {
     name: 'HoudiniConnectionLine',
@@ -43,11 +44,26 @@ export const HoudiniConnectionLine = {
                 ? props.sourceHandle.type
                 : null;
             const dir = handleType === 'target' ? 'input' : 'output';
-            const sourceNormal = wireNormalForHandle(
+            let sourceNormal = wireNormalForHandle(
                 props.sourceNode, srcDef, handleId, dir, normalOf(props.sourcePosition),
             );
-            // 起点：Vue Flow 注入的是 handle 盒边点 → 修正到圆心。
-            const srcPoint = handleCenter(props.sourceX, props.sourceY, props.sourcePosition);
+            // 起点：Vue Flow 注入的是 handle 盒边点 → 普通单点口修正到圆心。
+            let srcPoint = handleCenter(props.sourceX, props.sourceY, props.sourcePosition);
+            // 长条口例外：handle 盒只是弧的包围带，盒中心比可见长条低半个接口直径。
+            // 从长条拖出时起点必须贴可见弧中心（与入线落点同一条几何），法线也取槽位锚点角。
+            if (isMultiInputPort(srcDef, handleId)) {
+                const shape = shapeForNodeType(
+                    props.sourceNode.type || props.sourceNode.data?.type,
+                    props.sourceNode.data?.shape,
+                );
+                const rawW = Number(props.sourceNode.dimensions?.width ?? props.sourceNode.width ?? 0);
+                const nodeWidth = Number.isFinite(rawW) && rawW > 0 ? rawW : 110;
+                const baseY = props.sourcePosition === Position.Bottom
+                    ? props.sourceY - PORT.size
+                    : props.sourceY;
+                srcPoint = railCenterAnchor({ baseX: props.sourceX, baseY, shape, nodeWidth });
+                sourceNormal = railSlotNormal(shape, 0, 1) ?? sourceNormal;
+            }
 
             // 终点：拖到接口上（targetHandle 为 handleBounds 条目）→ 吸附到该接口圆心 + 该端口法线；
             // 否则终点 = 光标、无方向约束（free end）。

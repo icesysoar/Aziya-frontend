@@ -157,6 +157,36 @@
   letter-spacing: 0.5px;
 }
 
+/* 合并节点的入线清单：从牌下白框迁到参数面板（2026-12-21 用户裁定）。
+   数据/顺序与长条槽位同源 merge-input-list.ts；这里只画面板行，不写死颜色。 */
+.rsp-merge-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 12px;
+}
+.rsp-merge-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: var(--an-font-caption);
+  color: var(--an-foreground, var(--text-primary));
+  padding: 3px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.rsp-merge-input-order {
+  flex: none;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.rsp-merge-input-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ─── 参数表单 ─────────────────────────────────── */
 .rsp-params {
   display: flex;

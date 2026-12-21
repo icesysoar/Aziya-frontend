@@ -115,7 +115,6 @@ import { listPlugins } from './core-plugin-sdk.ts';
 import BlueprintContainerNode from './node-blueprint-container-node.ts';
 // 共享瓦片（renderCompactBar 与蓝图壳同一颗瓦片）：isNodeLocked 也从那儿来（原 isNodeLockedInline）。
 import { renderNodeTile, isNodeLocked } from './node-tile-view.ts';
-import { mergeInputList } from './merge-input-list.ts';
 import { multiInputRailHandleStyle, multiInputRailCurvePath } from './node-multi-input-rail.ts';
 // 子图下钻视图里的「连入 / 连出」两块（派生件，不进文档）
 import SubgraphIONode from './node-subgraph-io-node.ts';
@@ -838,10 +837,6 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
       displayTitle,
       onToggle: onExpand,
       onFlagClick,
-      // 票04：只有「合并」节点画 Houdini 式 multi-input 白框；列表从同一份边表派生，行数随入线变化
-      ...(nodeName === '合并' && typeof opts.graphOf === 'function'
-        ? { mergeInputs: mergeInputList(opts.graphOf().edges, opts.graphOf().nodes, String(props.id)) }
-        : {}),
     }),
     ...(locked ? [] : outPorts),
     // 带锚点的把手住等比覆层（锚点 y 是牌外坐标，必须以牌比例盒为基准，见上注）

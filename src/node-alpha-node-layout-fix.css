@@ -2504,46 +2504,8 @@
   }
 }
 
-/* ── 票04 · Houdini Sop/merge「multi input 白框」────────────────────────────
-   一手：SideFX 论坛 topic/40854 —— "the white box at the bottom listing all
-   your inputs and their order"。形状/颜色/旗标/端口锚点全部来自本机 Houdini
-   21.0.440 一手配置；白框的边框/底色/行高没有一手截图（hbatch 起不来、图标矢量
-   不在安装盘），按文字描述做语义等价：牌下方、浅底深字、逐行编号，行数=入线数。
-   色走主题 token，不写死 hex（颜色铁律）。只给合并节点（data-shape 不参与判据）。 */
-.node-editor-shell .alpha-node__merge-inputs {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 3;
-  min-width: 96px;
-  max-width: 180px;
-  padding: 3px 6px;
-  border: 1px solid var(--an-plate-border, rgba(0, 0, 0, 0.22));
-  border-radius: 3px;
-  background: var(--an-card, #18181a);
-  color: var(--an-foreground, #e5e5e5);
-  font-size: 10px;
-  line-height: 1.5;
-  pointer-events: none;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
-}
-.node-editor-shell .alpha-node__merge-input-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.node-editor-shell .alpha-node__merge-input-order {
-  flex: none;
-  opacity: 0.65;
-  font-variant-numeric: tabular-nums;
-}
-.node-editor-shell .alpha-node__merge-input-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+/* 合并节点入线白框已迁到右侧参数面板（2026-12-21 用户裁定）：
+   牌身只留形状 + 长条接口，清单见 ui-right-side-panel.css 的 .rsp-merge-inputs。 */
 
 /* ── 票05 · Houdini multi-input「长条接口」──────────────────────────────────
    原版机制（SideFX 论坛 topic/40854 + opwire）：merge 等多输入节点只一颗输入口，

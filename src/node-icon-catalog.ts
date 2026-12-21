@@ -249,15 +249,9 @@ export const TYPE_ICON_GLYPHS = {
   zap: [
     h('polygon', { points: '13 2 3 14 12 14 11 22 21 10 12 10 13 2' }),
   ],
-  // MERGE 汇流 / 合并（核心「合并」节点，对齐 Houdini Sop/merge）。
-  // ⚠ 诚实边界：Houdini 21.0.440 的 SOP_merge 图标实体 SVG 不在安装盘（SVGIcons.index 有名字、
-  //    但全树 find 零命中、SVGIcons.cache 无栅格）——无法逐笔 1:1 抄矢量。此枚按壳既有 Lucide
-  //    线性风格画「两路汇一路」的语义等价形，颜色随 currentColor 主题走，不自定义色。
-  merge: [
-    h('path', { d: 'M3 6h6a4 4 0 0 1 4 4v4a4 4 0 0 0 4 4h4' }),
-    h('path', { d: 'M3 18h6a4 4 0 0 0 4-4v-4a4 4 0 0 1 4-4h4' }),
-    h('polyline', { points: '17 8 21 12 17 16' }),
-  ],
+  // 合并节点不再自画图标（2026-12-21 用户裁定「用我们节点已有的图标」）：
+  // 旧的自画 merge 弧线已删除；核心「合并」改走目录里已有的 graph 字形（多节点汇流语义），
+  // 老包若仍声明 icon:'merge'，由 node-icon-alias.ts 归一到 graph，不再造第二枚字形。
 };
 
 /* 节点名 → 类型图标 key 显式映射 (覆盖已知节点类型) */
@@ -274,7 +268,7 @@ export const NODE_TYPE_ICON_MAP = {
   '图形节点': 'chart',
   '文本输入': 'text',
   '代码输入': 'code',
-  '合并': 'merge', // 壳内置核心节点；对齐 Houdini Sop/merge
+  '合并': 'graph', // 壳内置核心节点；复用目录已有的多节点汇流字形（不自画 merge）
   // 2026-09-24 旧文档兼容退役: 参数/Python/数据源 + UI 复合体九件套的图标行随其执行器删去；(见 node-executors.ts 头注)。仍留在表里的是当前有定义通道的类型
   // WQ 图标不走这里：各节点 register.js 已用 def.icon 声明（nodeIconKey 优先级 def.icon > 本表 > infer），
   // 真正缺的是字形目录里没有 lock/search/vault/zap 四枚（已在 TYPE_ICON_GLYPHS 补齐），不是映射表。

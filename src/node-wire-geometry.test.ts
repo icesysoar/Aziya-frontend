@@ -22,7 +22,7 @@ import { createApp, h } from 'vue'
 import { Position } from '@vue-flow/core'
 import { EDGE, PORT } from './node-plate-tokens.ts'
 import { nodeDefs } from './core-nodes.ts'
-import { railPreviewTarget, railTargetForEdge } from './node-multi-input-rail.ts'
+import { railCenterAnchor, railPreviewTarget, railTargetForEdge } from './node-multi-input-rail.ts'
 import { freeEndPath, getHoudiniPath, handleCenter, wireRadius } from './node-houdini-edge.ts'
 import { HoudiniConnectionLine } from './node-houdini-connection-line.ts'
 
@@ -206,6 +206,16 @@ describe('拖拽预览：终点自由 = 单弧 + 直线（原版锥形/J 形）�
       expect(prev!.x, shape).toBeCloseTo(edge!.x, 6)
       expect(prev!.y, shape).toBeCloseTo(edge!.y, 6)
     }
+  })
+
+  it('从长条拖出：起点落在可见弧中心（不是 handle 盒中心 + 半个接口直径）', () => {
+    // 真机 before（1435-three-fixes/REPRO.log）：盒上沿 flow y=167.88、盒中心 172.83；
+    // 从长条拉出的预览起点是 172.83（box center），比可见弧低 4.95px。
+    const shape = 'cigar'
+    const anchor = railCenterAnchor({ baseX: 355.64, baseY: 167.88, shape, nodeWidth: 110 })
+    expect(anchor.x).toBeCloseTo(355.64, 3)
+    expect(anchor.y).toBeCloseTo(167.88, 3) // 弧中点 yMin → 偏移 0，不是 +4.95
+    expect(CL_SRC).toContain('railCenterAnchor(')
   })
 
   it('预览组件消费同一套几何与法线反查（防另写一条曲线）', () => {

@@ -11,8 +11,6 @@ import { shapeForNodeType, plateGeometry, shapeOutline } from './node-shape-regi
 import { nodeStatus, nodeErrorText, nodeRuntime, badgeForRuntime } from './core-execution-status.ts';
 import { nodeChip } from './node-chip.ts';
 import { nodeIconKey } from './node-icon-key.ts';
-// 票04：Houdini merge 节点下方 multi-input 白框的数据源（单口收多线，白框按入线顺序列出）
-import { mergeInputList, type MergeInputEntry } from './merge-input-list.ts';
 
 /* 读节点运行锁（真源 node.data.locked，缺省 false）；原 node-registry 里的 isNodeLockedInline 搬到这里：两处消费（renderCompactBar / 本文件）；共读一份，不再各写一行。（node-form.ts 里没有同名的 —— 那句「与 node-form.isNodeLocked；等价」的旧注说的是已经不存在的函数，别再引用。） */
 export function isNodeLocked(nodeData: unknown): boolean {
@@ -59,29 +57,6 @@ export interface TileOpts {
   /** 旗标槽点击（Houdini 式：点牌上斜切块）。slot 0..3 = bypass/lock/template/display；
    *   四槽全可点，且都落到**可保存的数据位**上（bypass/locked/muted/display）。 */
   onFlagClick?: ((slot: number, e: MouseEvent) => void) | null;
-  /** 票04：合并节点下方 multi-input 白框的行数据（Houdini Sop/merge 原样）；非合并节点不传。 */
-  mergeInputs?: MergeInputEntry[];
-}
-
-/**
- * 票04：Houdini Sop/merge 底部 multi-input 白框的 VNode（单口收多线、按入线顺序列出）。
- * 抽成纯函数是为了渲染级可测：不必挂 VueFlow provider（端口 Handle 需要 node.dimensions），
- * 直接验 vnode 的 data-merge-inputs 与每行顺序即可。
- */
-export function renderMergeInputBox(entries: MergeInputEntry[] | undefined): VNode | null {
-  if (!Array.isArray(entries) || !entries.length) return null
-  return h('div', {
-    class: 'alpha-node__merge-inputs',
-    'data-merge-inputs': String(entries.length),
-    'aria-label': '合并节点输入列表',
-  }, entries.map((entry) => h('div', {
-    class: 'alpha-node__merge-input-row',
-    'data-order': String(entry.order),
-    title: `${entry.order}. ${entry.label}`,
-  }, [
-    h('span', { class: 'alpha-node__merge-input-order' }, `${entry.order}.`),
-    h('span', { class: 'alpha-node__merge-input-label' }, entry.label),
-  ])))
 }
 
 /* 收起态瓦片（Houdini 外观蓝图）。只画「脸」：切板 + 图标 + 右缘旗标；节点名在**牌外**右缘（Houdini 原样，用户 2026-10-30「文字和 houdini 一样在外面哦」）；端口由宿主渲染在节点根上（放进瓦片会改掉 handle 的包含块，百分比定位就换了基准） */
@@ -230,8 +205,5 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
         surface: 'tile',
       }),
     ]),
-    // 票04：Houdini Sop/merge「multi input 白框」—— 单口收多线，框按入线顺序列出输入。
-    // 只画在牌体下方（不进 tile-face / 不进 handle 包含块），行数随入线变化；颜色走主题 token。
-    ...([renderMergeInputBox(o.mergeInputs)].filter(Boolean) as VNode[]),
   ]);
 }

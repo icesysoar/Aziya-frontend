@@ -22,17 +22,12 @@ function mount(vnode: VNode): { host: HTMLElement; stop: () => void } {
 }
 
 function mergeTile(): VNode {
-  return renderNodeTile('合并', { display_name: '合并 (Merge)', icon: 'merge' }, {
+  return renderNodeTile('合并', { display_name: '合并 (Merge)', icon: 'graph' }, {
     id: 'm1',
     data: {},
     selected: false,
   }, {
     displayTitle: 'merge1',
-    mergeInputs: [
-      { order: 1, label: '几何源 A', sourceId: 'a', edgeId: 'e-a' },
-      { order: 2, label: '几何源 B', sourceId: 'b', edgeId: 'e-b' },
-      { order: 3, label: '几何源 C', sourceId: 'c', edgeId: 'e-c' },
-    ],
   })
 }
 
@@ -57,26 +52,25 @@ describe('合并节点 · 通用外形回归（撤销特判）', () => {
     } finally { r.stop() }
   })
 
-  it('D2 合并专属的长条接口白框仍在，3 条入线顺序不变', () => {
+  it('D2 牌身不再画输入列表：入线清单归右侧参数面板（用户 2026-12-21）', () => {
     const r = mount(mergeTile())
     try {
-      const box = r.host.querySelector('.alpha-node__merge-inputs')
-      expect(box).not.toBeNull()
-      expect(box!.getAttribute('data-merge-inputs')).toBe('3')
-      expect([...box!.querySelectorAll('.alpha-node__merge-input-label')].map((n) => n.textContent))
-        .toEqual(['几何源 A', '几何源 B', '几何源 C'])
+      expect(r.host.querySelector('.alpha-node__merge-inputs')).toBeNull()
+      expect(r.host.querySelector('[data-merge-inputs]')).toBeNull()
     } finally { r.stop() }
   })
 
-  it('D3 CSS 不再保留合并专用重画样式，白框样式保留', () => {
+  it('D3 CSS 不再保留合并专用重画样式，牌下白框样式已迁走', () => {
     const css = readFileSync(resolve(process.cwd(), 'src/node-alpha-node-layout-fix.css'), 'utf8')
     expect(css).not.toContain('data-merge-houdini')
     expect(css).not.toContain('.alpha-node__houdini-merge')
     expect(css).not.toContain('.alpha-node__merge-wedge')
     expect(css).not.toContain('.alpha-node__merge-cigar-shell')
     expect(css).not.toContain('.alpha-node__merge-strip-tick')
-    expect(css).toContain('.alpha-node__merge-inputs')
-    expect(css).toContain('.alpha-node__merge-input-row')
+    expect(css).not.toContain('.alpha-node__merge-inputs')
+    const panelCss = readFileSync(resolve(process.cwd(), 'src/ui-right-side-panel.css'), 'utf8')
+    expect(panelCss).toContain('.rsp-merge-inputs')
+    expect(panelCss).toContain('.rsp-merge-input-row')
   })
 
   it('D4 接口角度仍随形状版本变化：cigar 弯、rect 直、slash 斜', () => {

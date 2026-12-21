@@ -254,6 +254,24 @@ export interface RailTarget {
 }
 
 /**
+ * 从长条口**拖出**时预览的起点：长条 handle 盒很小（弧的包围带），盒中心比可见弧低
+ * 半个接口直径（真机量到 4.95px：盒上沿 flow y=167.88、盒中心 172.83）。
+ * 起点必须与可见长条中心同点，否则线从条下方冒出来。baseX/baseY = VueFlow 给的盒上沿点。
+ * 非弯曲形状（bone 直条）时 railYOffsetPx=0，起点仍在盒上沿 = 可见直条中心。
+ */
+export function railCenterAnchor(p: {
+  baseX: number
+  baseY: number
+  shape: unknown
+  nodeWidth: number
+}): { x: number; y: number } {
+  return {
+    x: p.baseX + railOffsetPx(p.shape, 0, 1, p.nodeWidth),
+    y: p.baseY + railYOffsetPx(p.shape, 0, 1, p.nodeWidth),
+  }
+}
+
+/**
  * 拖拽预览用：正在拖的这条边还没进边表，按「已有入边数」推出它会占的槽位（index = 现有条数，
  * total = 现有条数 + 1），落点与松手后 railTargetForEdge 算出的**同一颗槽位**一致。
  * 这样预览终点贴弧、与连好后的边不跳（真机 before：预览盒中心 y=111.38、连好 y=107.88，跳 3.5px）。

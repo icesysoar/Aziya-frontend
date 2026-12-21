@@ -65,6 +65,8 @@ export const ICON_ALIAS_MAP: Readonly<Record<string, string>> = {
   'graph': 'graph',
   'network-graph': 'graph',
   'relations': 'graph',
+  // 旧「合并」自画字形已退役（2026-12-21）：老包/旧映射里还写 merge 的，归一到已有 graph。
+  'merge': 'graph',
 
   // 布局 / 白板
   'canvas': 'layout',
