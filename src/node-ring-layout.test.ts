@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /**
- * node-ring-layout.test.ts — 扇形菜单对齐 Houdini 原版的布局/配色/层级锁（2026-12-18）。
+ * node-ring-layout.test.ts — 节点环（旧环）对齐 Houdini 原版的布局/图标/底座/配色锁（2026-12-21）。
  * 真源（不是猜的）：
- *  - 官方 help 截图 node_ring.jpg（.scratch/houdini-help/，含四张放大裁片）：
- *    显示=右上45°（蓝眼睛）/ 模板=右下135°（粉T恤）/ 锁定=左下225°（红挂锁）/
- *    信息=左270°（i）/ 忽略=左上315°（黄箭头）。旧版整组左右镜像，用户实拍打回。
+ *  - 原版截图 clipboard-2026-12-20T15-06-43-251Z-d105df3f.png（Sop/merge 选中态，牌宽 171px）：
+ *    显示=右上45°（蓝眼）/ 忽略=左上135°（黄箭头）/ 信息=左180°（白 i）/
+ *    锁定=左下225°（浅蓝雪花）/ 模板=右下315°（淡紫 T 恤）；圆盘/紫芯/灰帽/灰点底座。
  *  - NodeGraphDark.inc/NodeGraphCommon.inc：GraphFlyoutBackgroundBlendFlagOff 0.95 /
  *    FlagOn 0.78（=底色78%+旗色22%）/ GraphFlyoutRegionAlpha 0.8 / EdgeFlagOff GREY(0.3)。
  *  - 层级：Houdini 同一时刻只有一个弹层——其他菜单（contextmenu）一开，环收起（用户裁定）。
@@ -15,8 +15,8 @@ import { resolve } from 'node:path'
 
 const src = (f: string) => readFileSync(resolve(__dirname, f), 'utf8')
 
-describe('扇形角度 = Houdini 原版位置', () => {
-  it('FLAG_ACTS：display 45 / template 135 / lock 225 / page 270 / bypass 315，数组保持顺时针序', () => {
+describe('扇形角度 = Houdini 原版位置（指南针角：正北起顺时针）', () => {
+  it('FLAG_ACTS：display 45 / template 135 / lock 225 / info 270 / bypass 315，数组保持顺时针序', () => {
     const bar = src('node-title-bar.ts')
     const block = bar.slice(bar.indexOf('const FLAG_ACTS'), bar.indexOf('FAN_SLOT_HALF_DEG'))
     const degs = [...block.matchAll(/key: '(\w+)'[^}]*deg: (\d+)/g)].map((m) => [m[1], Number(m[2])])
@@ -24,24 +24,75 @@ describe('扇形角度 = Houdini 原版位置', () => {
       ['display', 45],
       ['template', 135],
       ['lock', 225],
-      ['page', 270],
+      ['info', 270],
       ['bypass', 315],
     ])
   })
 })
 
-describe('图标字形抄 Houdini（node_ring.jpg 裁片）', () => {
-  it('忽略=下穿箭头 / 显示=眼睛 / 模板=T恤 / 锁定=挂锁', () => {
+describe('图标字形抄原版截图', () => {
+  it('忽略=黄粗下箭头 / 显示=蓝眼 / 信息=白粗 i / 锁定=浅蓝雪花 / 模板=淡紫 T 恤', () => {
     const bar = src('node-title-bar.ts')
-    // T 恤（template）
-    expect(bar).toContain('M8.5 3.5 3.5 8l3 3')
+    // 下穿箭头（bypass）：顶横杠 + 竖杆 + 下箭头，粗线
+    expect(bar).toContain('M6 13.5 12 19.5 18 13.5')
     // 眼睛（display）：轮廓 + 实心瞳孔
     expect(bar).toContain('M2 12c3-5.5 6.8-7.5 10-7.5')
     expect(bar).toMatch(/ICON_DISPLAY = \[[\s\S]*circle[\s\S]*fill: 'currentColor'[\s\S]*\]/)
-    // 下穿箭头（bypass）：顶横杠 + 竖杆 + 下箭头
-    expect(bar).toMatch(/ICON_BYPASS = \[[\s\S]*line[\s\S]*line[\s\S]*path[\s\S]*\]/)
-    // 挂锁（lock）：rect 锁体 + 弓形锁梁
-    expect(bar).toMatch(/ICON_LOCK = \[[\s\S]*rect[\s\S]*path[\s\S]*\]/)
+    // 信息（info）：圆点 + 粗体 i 路径
+    expect(bar).toMatch(/ICON_INFO = \[[\s\S]*circle[\s\S]*M10 10h4\.2v8h2\.6v2\.4[\s\S]*\]/)
+    // 雪花（lock）：六向辐条
+    expect(bar).toMatch(/ICON_LOCK = \[[\s\S]*M12 12L21\.00 12\.00[\s\S]*\]/)
+    // T 恤（template）：实心衣身 + 中缝
+    expect(bar).toContain('M8.5 3.5 3.5 8l3 3 2-1.5V20.5h9V9.5l2 1.5 3-3-5-4.5')
+    expect(bar).toContain('sel-ring__icon-spine')
+  })
+})
+
+describe('浮窗底座：圆盘 / 紫芯 / 灰帽 / 灰点画在旧环的垫底层', () => {
+  it('flyoutBase 用 node-ring-geometry 的比例与灰帽路径', () => {
+    const bar = src('node-title-bar.ts')
+    expect(bar).toContain("from './node-ring-geometry.ts'")
+    expect(bar).toContain('RING_FLYOUT.discRadius')
+    expect(bar).toContain('RING_FLYOUT.coreRadius')
+    expect(bar).toContain('ringCapPath(g.cx, g.cy, u)')
+    expect(bar).toContain('RING_DOT.r')
+    expect(bar).toContain('function flyoutBase')
+  })
+  it('CSS 有四个底座类与令牌，且不再有另画的 .alpha-node__ring 那套', () => {
+    const css = src('node-alpha-node-layout-fix.css')
+    for (const cls of ['sel-ring__base-disc', 'sel-ring__base-core', 'sel-ring__base-cap', 'sel-ring__base-dot']) {
+      expect(css).toContain('.' + cls)
+    }
+    expect(css).toContain('--an-ring-disc: #3a4b64')
+    expect(css).toContain('--an-ring-core: #584b6f')
+    expect(css).toContain('--an-ring-cap: #b3b3b3')
+    expect(css).not.toContain('alpha-node__ring')
+    expect(src('node-title-bar.ts')).not.toContain('isMergeRingNode')
+  })
+})
+
+describe('外缘指示条 / 信息格 / 图标色 = 原版', () => {
+  it('扇区外缘条厚由几何给（strip），灭态 --an-flyout-edge、亮态 --sel-flag-color', () => {
+    const bar = src('node-title-bar.ts')
+    expect(bar).toContain("class: 'sel-ring__strip'")
+    expect(bar).toContain('g.rOut - g.strip')
+    const css = src('node-alpha-node-layout-fix.css')
+    expect(css).toMatch(/\.sel-ring__strip\s*\{[^}]*fill: var\(--an-flyout-edge\)/)
+    expect(css).toMatch(/\.sel-ring__slot--on \.sel-ring__strip\s*\{[^}]*fill: var\(--sel-flag-color\)/)
+  })
+  it('信息格没有指示条，整块 GREY(0.1) 底', () => {
+    const bar = src('node-title-bar.ts')
+    expect(bar).toContain("const isInfo = act.key === 'info'")
+    expect(bar).toContain('const stripD = isInfo ? null')
+    const css = src('node-alpha-node-layout-fix.css')
+    expect(css).toMatch(/\.sel-ring__slot--info\[data-key="info"\] \.sel-ring__sector\s*\{[^}]*fill: var\(--an-ring-info\)/)
+  })
+  it('图标色按旗走原版令牌（--an-ring-icon-*）', () => {
+    const css = src('node-alpha-node-layout-fix.css')
+    for (const k of ['bypass', 'display', 'info', 'lock', 'template']) {
+      expect(css).toContain(`--an-ring-icon-${k}:`)
+    }
+    expect(css).toMatch(/\.sel-ring__slot\[data-key="display"\]\s*\{[^}]*--sel-icon-color: var\(--an-ring-icon-display\)/)
   })
 })
 
@@ -59,7 +110,7 @@ describe('配色透明度 = NodeGraphDark.inc 原文参数', () => {
 })
 
 describe('分组环同修（2026-12-18，Houdini 无分组环 ⇒ 按节点环同一套设计语言）', () => {
-  it('组三动作占同一角栅格：rename 45 / color 225 / ungroup 315（不再占 270 信息位）', () => {
+  it('组三动作占同一角栅格：rename 45 / color 225 / ungroup 315（不再占 180 信息位）', () => {
     const bar = src('node-title-bar.ts')
     const block = bar.slice(bar.indexOf("key: 'rename'"), bar.indexOf('取消分组') + 120)
     const degs = [...block.matchAll(/key: '(\w+)', deg: (\d+)/g)].map((m) => [m[1], Number(m[2])])

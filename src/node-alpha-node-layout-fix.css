@@ -708,12 +708,11 @@
   --an-flag-softlock: #c4e361;         /* GraphSoftLockFlag —— sop.json 槽 1 的 secondaryflag K */
   --an-flag-template: #dd7dd7;
   --an-flag-display: #308dff;
-  /* 合并节点外圈（Houdini 21 选中浮窗 GraphFlyout，2026-12-21）：盘/紫芯/灰帽灰点/信息底/灭态指示条/五枚图标色 —— 均按原版截图（Sop/merge 选中态，牌宽 171px）测量；灭态条 = NodeGraphDark.inc GraphFlyoutEdgeFlagOff GREY(0.3)=#4d4d4d，信息底 = GraphFlyoutInfo GREY(0.1)=#191919 */
+  /* 节点环浮窗（Houdini 21 GraphFlyout，2026-12-21）：盘/紫芯/灰帽灰点/信息底/五枚图标色 —— 均按原版截图（Sop/merge 选中态，牌宽 171px）测量；灭态条 = NodeGraphDark.inc GraphFlyoutEdgeFlagOff GREY(0.3)=#4d4d4d，信息底 = GraphFlyoutInfo GREY(0.1)=#191919 */
   --an-ring-disc: #3a4b64;
   --an-ring-core: #584b6f;
   --an-ring-cap: #b3b3b3;
   --an-ring-info: #191919;
-  --an-ring-edge-off: #4d4d4d;
   --an-ring-icon-bypass: #e7c339;
   --an-ring-icon-display: #5a9ade;
   --an-ring-icon-info: #e7e7e7;
@@ -933,48 +932,6 @@
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
 }
-/* ── 合并节点外圈（Houdini 21 选中浮窗 GraphFlyout）─────────────────────────
-   原版机制：选中节点才出现，绕牌一圈 —— 外径 0.9×牌宽、内径 0.63×牌宽（NodeGraphCommon.inc
-   GraphFlyoutOuterRadius / InnerRadiusScale）；四旗扇区在 45/135/225/315（槽 3/0/1/2）+ 信息在 180，
-   每枚 40°；旗灭底色 = 黑混旗色 5%（1−0.95）、旗亮 = 22%（1−0.78），外缘指示条灭 GREY(0.3)、亮旗色。
-   坐标单位 = 牌宽：viewBox -1..1，宽 200%（=2×瓦片宽 110px）居中，叠在切板之下（z-index -1）。 */
-.node-editor-shell .alpha-node__ring {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 200%;
-  aspect-ratio: 1 / 1;
-  transform: translate(-50%, -50%);
-  z-index: -1;
-  overflow: visible;
-  pointer-events: none;
-}
-.node-editor-shell .alpha-node__ring-disc { fill: var(--an-ring-disc); }
-.node-editor-shell .alpha-node__ring-core { fill: var(--an-ring-core); }
-.node-editor-shell .alpha-node__ring-cap { fill: none; stroke: var(--an-ring-cap); stroke-linecap: round; }
-.node-editor-shell .alpha-node__ring-dot { fill: var(--an-ring-cap); }
-.node-editor-shell .alpha-node__ring-info .alpha-node__ring-fill { fill: var(--an-ring-info); }
-.node-editor-shell .alpha-node__ring-flag .alpha-node__ring-fill { fill: color-mix(in srgb, var(--ring-flag-color) 5%, #000); }
-.node-editor-shell .alpha-node__ring-flag[data-on] .alpha-node__ring-fill { fill: color-mix(in srgb, var(--ring-flag-color) 22%, #000); }
-.node-editor-shell .alpha-node__ring-strip { fill: var(--an-ring-edge-off); }
-.node-editor-shell .alpha-node__ring-flag[data-on] .alpha-node__ring-strip { fill: var(--ring-flag-color); }
-/* 可点扇区：只放行两片楔形本体（visiblePainted 命中区 = 绘制几何，见切板旗标那条注释） */
-.node-editor-shell .alpha-node__ring-flag--clickable { cursor: pointer; }
-.node-editor-shell .alpha-node__ring-flag--clickable .alpha-node__ring-fill,
-.node-editor-shell .alpha-node__ring-flag--clickable .alpha-node__ring-strip { pointer-events: visiblePainted; }
-.node-editor-shell .alpha-node__ring-flag--clickable:hover .alpha-node__ring-fill { fill: color-mix(in srgb, var(--ring-flag-color) 34%, #000); }
-.node-editor-shell .alpha-node__ring-icon { pointer-events: none; }
-.node-editor-shell .alpha-node__ring-stroke { fill: none; stroke-width: 0.034; stroke-linecap: round; stroke-linejoin: round; }
-.node-editor-shell .alpha-node__ring-stroke--thin { stroke-width: 0.018; }
-.node-editor-shell .alpha-node__ring-stroke--mid { stroke-width: 0.021; }
-.node-editor-shell .alpha-node__ring-stroke.alpha-node__ring-ink--bypass { stroke: var(--an-ring-icon-bypass); }
-.node-editor-shell .alpha-node__ring-stroke.alpha-node__ring-ink--display { stroke: var(--an-ring-icon-display); }
-.node-editor-shell .alpha-node__ring-stroke.alpha-node__ring-ink--lock { stroke: var(--an-ring-icon-lock); }
-.node-editor-shell .alpha-node__ring-solid { stroke: none; }
-.node-editor-shell .alpha-node__ring-solid.alpha-node__ring-ink--display { fill: var(--an-ring-icon-display); }
-.node-editor-shell .alpha-node__ring-solid.alpha-node__ring-ink--info { fill: var(--an-ring-icon-info); }
-.node-editor-shell .alpha-node__ring-solid.alpha-node__ring-ink--template { fill: var(--an-ring-icon-template); }
-.node-editor-shell .alpha-node__ring-solid.alpha-node__ring-ink--template-spine { fill: var(--an-ring-icon-template-spine); }
 /* 矩形环退役：非 rect 时根节点的 outline 会让方角露馅；颜色令牌本身仍由 body 的 ring polygon 继承 */
 .node-editor-shell .alpha-node--compact[data-shape]:not([data-shape="rect"]) {
   outline: none !important;
@@ -1575,6 +1532,7 @@
 /* ⚠ 这里**不许**把 pointer-events 还给 .sel-ring 本体：它是铺满全幅的 SVG，
    一还就等于整块画布都点不动了。只有扇形本体与色板是可点区。 */
 .sel-menu-root .sel-ring__sector,
+.sel-menu-root .sel-ring__strip,
 .sel-menu-root .sel-ring__picker,
 .sel-menu-root .sel-toolbar__color-picker { pointer-events: auto; }
 /* 环形本体：铺满全幅、不设 viewBox ⇒ SVG 用户单位 = CSS px = pane 本地坐标，1:1；overflow hidden 是有意的：环被钳在画布可视区内，节点大到环装不下时宁可裁掉一角；也不许它爬到右侧属性面板上（侧翼竖条时代靠 clamp 守的那条线，这里靠裁剪守） */
@@ -1597,6 +1555,12 @@
   /* stroke-width 不在这里写（2026-10-30）：环厚必须随画布 zoom 缩放（与节点 1:1）；CSS 写不出 zoom ⇒ 真相源 = NodeTitleBar 的 RING_WIDTH_PX × z，渲染时 inline 写入；（v23 口径「3.5 + 40、中心线半径 = 盘 + 半宽」不变，只是落点搬进 TS。） */
   pointer-events: none;
 }
+/* 节点环浮窗底座（2026-12-21 原版）：圆盘 + 紫芯 + 灰帽 + 灰点，画在垫底层（.sel-decor-root），
+   节点牌压在底座上面；颜色按原版截图测量值（--an-ring-* 令牌）。 */
+.node-editor-shell .sel-ring__base-disc { fill: var(--an-ring-disc); pointer-events: none; }
+.node-editor-shell .sel-ring__base-core { fill: var(--an-ring-core); pointer-events: none; }
+.node-editor-shell .sel-ring__base-cap { fill: none; stroke: var(--an-ring-cap); pointer-events: none; }
+.node-editor-shell .sel-ring__base-dot { fill: var(--an-ring-cap); pointer-events: none; }
 /* 一个槽 = 一段扇形 + 一枚图标。图标是扇形的**兄弟**节点，故状态色挂在 <g> 上继承。
    图标色走 --an-flyout-icon 两档变量（v29.3：明暗各一档，不再硬编码灰白）。 */
 .sel-ring__slot {
@@ -1642,8 +1606,13 @@
   pointer-events: auto;   /* 只让扇形本体吃事件：环内空白与环外都不挡画布 */
   transition: fill-opacity .12s ease, stroke .12s ease;
 }
-/* 外缘弧线（v28.3）：静态那一半住这里 —— 不填面、端点收圆；颜色与线宽**留在 inline**（`node-title-bar.ts:642-662`）：那两维按选区比例尺 s 逐帧缩；写在这里就成了第二个真相（细的那版实测被 CSS 定值压死过：环厚不跟 s ⇒ 缩小画布糊成一团） */
-.sel-ring__track { fill: none; stroke-linecap: round; }
+/* 外缘指示条（2026-12-21 原版）：只贴每块自己的外缘一圈（厚 0.032W，由几何算出 path），
+   灭态 = GraphFlyoutEdgeFlagOff（--an-flyout-edge），旗开 = 该旗实色（--sel-flag-color）。 */
+.sel-ring__strip {
+  fill: var(--an-flyout-edge);
+  transition: fill .12s ease;
+}
+.sel-ring__slot--on .sel-ring__strip { fill: var(--sel-flag-color); }
 /* hover（并排图 e1812fd0 左：原版 hover 块 = 深蓝底 + 亮蓝描边（眼睛块那段亮蓝弧）；不是灰描边 —— v29.3 起描边与块面的蓝都从 --an-primary 调出（跟主色调走）；底色与扇形材质同源（--an-flyout-bg），明暗两档自动成立 */
 .sel-ring__slot:hover .sel-ring__sector {
   fill-opacity: 0.95;
@@ -1674,10 +1643,17 @@
 /* 色板开着时那一格亮边（它自己的色板就在环外，得看得出是谁开着） */
 .sel-ring__slot--on .sel-ring__sector { stroke: var(--an-primary); }
 /* ── 环上的四面旗（v30，2026-11-29）──────────────────────────────────────；环从「忽略/子图/展开页/重置/颜色」五格收成 Houdini 牌面那**四面旗**之后；颜色必须与牌面同源：一套 --an-flag-* 令牌，两个入口；用户原话「两边的功能按下去后的效果必须是一样的」—— 效果一样，颜色也一样；否则人会以为按的是两颗不同的按钮（正是上一轮「按粉块成了忽略」的同款误解）；hover 也照牌面的口径：**整块上色**（不是描边），只是环上叠一点底色免得盖住图标 */
-.sel-ring__slot[data-key="bypass"] { --sel-flag-color: var(--an-flag-bypass); }
-.sel-ring__slot[data-key="lock"] { --sel-flag-color: var(--an-flag-lock); }
-.sel-ring__slot[data-key="template"] { --sel-flag-color: var(--an-flag-template); }
-.sel-ring__slot[data-key="display"] { --sel-flag-color: var(--an-flag-display); }
+.sel-ring__slot[data-key="bypass"] { --sel-flag-color: var(--an-flag-bypass); --sel-icon-color: var(--an-ring-icon-bypass); }
+.sel-ring__slot[data-key="lock"] { --sel-flag-color: var(--an-flag-lock); --sel-icon-color: var(--an-ring-icon-lock); }
+.sel-ring__slot[data-key="template"] { --sel-flag-color: var(--an-flag-template); --sel-icon-color: var(--an-ring-icon-template); }
+.sel-ring__slot[data-key="display"] { --sel-flag-color: var(--an-flag-display); --sel-icon-color: var(--an-ring-icon-display); }
+.sel-ring__slot[data-key="info"] { --sel-icon-color: var(--an-ring-icon-info); }
+/* 图标颜色走 --sel-icon-color（原版各旗图标色），组模式没有该令牌时退回槽位 currentColor */
+.sel-ring__icon { color: var(--sel-icon-color, currentColor); pointer-events: none; }
+.sel-ring__icon-spine { fill: var(--an-ring-icon-template-spine); }
+/* 信息格（原版左 180°）：没有指示条，整块 GREY(0.1) 底；加 .sel-menu-root 前缀压过后面的通用 hover 规则 */
+.sel-menu-root .sel-ring__slot--info[data-key="info"] .sel-ring__sector { fill: var(--an-ring-info); fill-opacity: 1; stroke: none; }
+.sel-menu-root .sel-ring__slot--info[data-key="info"]:hover .sel-ring__sector { fill: var(--an-ring-info); fill-opacity: 1; stroke: none; }
 .sel-ring__slot[data-key]:hover .sel-ring__sector {
   fill: color-mix(in srgb, var(--sel-flag-color) 55%, var(--an-flyout-bg));
   stroke: var(--sel-flag-color);
