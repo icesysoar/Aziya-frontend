@@ -98,11 +98,24 @@ export const HoudiniConnectionLine = {
                             normalOf(th.position || props.targetPosition),
                         );
                 } else {
-                    targetX = cp.x + th.x + w / 2;
-                    targetY = cp.y + th.y + ht / 2;
+                    // 普通单点口：与边组件同一算式 —— 先取盒上与 handle.position 对应的边点
+                    // （Vue Flow getHandlePosition(center=false) 口径），再 handleCenter 回退 PORT.size/2。
+                    // 旧实现直接取盒中心（th.height/2）：盒高 10px 与接口直径 9.9px 差 0.05px，真机预览终点比连好的边偏 0.05。
+                    const pos = th.position || props.targetPosition;
+                    const boxLeft = cp.x + th.x;
+                    const boxTop = cp.y + th.y;
+                    const boxX = pos === Position.Left ? boxLeft
+                        : pos === Position.Right ? boxLeft + w
+                            : boxLeft + w / 2;
+                    const boxY = pos === Position.Top ? boxTop
+                        : pos === Position.Bottom ? boxTop + ht
+                            : boxTop + ht / 2;
+                    const tc = handleCenter(boxX, boxY, pos);
+                    targetX = tc.x;
+                    targetY = tc.y;
                     targetNormal = wireNormalForHandle(
                         props.targetNode, tgtDef, th.id, 'input',
-                        normalOf(th.position || props.targetPosition),
+                        normalOf(pos),
                     );
                 }
                 targetFree = false;
