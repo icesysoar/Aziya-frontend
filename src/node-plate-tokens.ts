@@ -15,8 +15,14 @@
  *   旧处：houdini-edge.ts 局部常量
  *
  * 值来源（Houdini 权威，逐像素对参考图与 NodeGraphCommon.inc 核定）：
- * - PORT.size 7 / gap 13.5 / offset 5.4 / dim 0.62 / stretch-w 5 / slot-w 88
- *   （ui-57 三次修正对 Houdini 参考图实测，行注释见 alpha-node-layout-fix.css）
+ * - PORT.size 9.9 = 2 × GraphConnectorRadius 0.045 × 牌宽 110（1 牌宽 = 1 Houdini 单位；
+ *   原 7px 是 67px 参考图上的实测值，没随 110px 牌宽换算，导致所有节点接口偏小；
+ *   2026-12-21 用户令：单点与 multi-input 长条统一按源码口径）
+ * - PORT.pickSize 33 = 2 × GraphConnectorPickRadius 0.15 × 110
+ * - gap 13.5（非锚点回退用）/ offset 5.4 / dim 0.62 / stretch-w 5 / slot-w 88
+ *   （行注释见 alpha-node-layout-fix.css）
+ * - 接口色：GraphConnector（NodeGraphDark.inc 0.7 0.7 0.7 = #b3b3b3；
+ *   NodeGraphLight.inc GREY(0.80) = #cccccc），全部节点统一，不按数据类型着色。
  * - EDGE.R_BASE 20.5 = GraphWireRoundedCurveRadius 0.3（逐像素圆弧拟合 RMS 0.19px）；
  *   EDGE.STUB 16 = GraphWireStubLength 0.20（×77.8≈15.6px）；R_SIZE_RATIO 0.3 /
  *   R_MAX 64 为节点展开联动（ui-57 十九次修正补充）；STRAIGHT_COS = cos60°
@@ -45,12 +51,12 @@ export const PLATE = {
 } as const
 
 export const PORT = {
-  /** 端口圆点**视觉**直径 (px)。--an-node-port-size（Houdini 实测 7px；首版 9px 偏大） */
-  size: 7,
-  /** 端口**命中**直径 (px)。Houdini GraphConnectorRadius 0.045 vs PickRadius 0.15 ≈ 3.33×；
-   *  本仓取 15px（视觉 7 + 每边外扩 4），与 alpha-node-layout-fix.css 既有 ::before inset:-4px 逐字一致。
+  /** 接口**视觉**直径 (px)。--an-node-port-size = 2 × GraphConnectorRadius(0.045) × 牌宽 110 = 9.9px。
+   *  单点接口与 multi-input 长条共用这一枚（长条就是沿锚点弧排开的一串同径接口）。 */
+  size: 9.9,
+  /** 接口**命中**直径 (px)。--an-port-hit-size = 2 × GraphConnectorPickRadius(0.15) × 牌宽 110 = 33px。
    *  ★ 与 size 分离：换主题/改视觉点不动命中，改命中不动视觉（Houdini 两度量各自独立）。 */
-  pickSize: 15,
+  pickSize: 33,
   /** 同侧端口间距上限 (px)。--an-port-gap（Houdini 实测） */
   gap: 13.5,
   /** 端口推出板体间隙 (px)：端口圆点完全在板外。--an-port-offset */

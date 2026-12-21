@@ -4,7 +4,7 @@
 
 import { defineComponent, h, ref, reactive, markRaw, computed } from 'vue';
 import { useVueFlow } from '@vue-flow/core';
-import { ZONES, defShowsInputHandle, familyColor, familyOf, getPortCardinality, portHandleId, requiredPortMissing } from './node-port-types.ts';
+import { ZONES, defShowsInputHandle, familyOf, getPortCardinality, portHandleId, requiredPortMissing } from './node-port-types.ts';
 // ④ 一族一颗点的位置尺（纯函数，只依赖 port-types）：把手全留、同族叠在同一格
 import { portSlotPositions } from './node-port-family-slots.ts';
 import { portAllowsMultiple } from './node-port-shape.ts';
@@ -791,24 +791,17 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
       ? null
       : (getPortCardinality(nodeDef, inp.name) === 'multiple' ? multiInputRailHandleStyle(_shapeName) : null);
     const _railPath = _railStyle ? multiInputRailCurvePath(_shapeName) : null;
-    const _famColor = familyColor(p ? p.family : familyOf(t));
-    return { anchored: !!_anchor, vn: createHandle('target', inp.name, t, _idx, _total, _famColor, _zone,
+    return { anchored: !!_anchor, vn: createHandle('target', inp.name, t, _idx, _total, '', _zone,
       shapeOf && shapeOf(inp.name, 'target', nodeDef),
       _anchor,
       _railStyle ? {
         className: 'alpha-node__handle--multi-rail',
-        // 原版接口灰 GraphConnector（--an-connector），不再随端口类型着色
-        style: { ..._railStyle, color: 'var(--an-connector, #b3b3b3)' },
+        style: { ..._railStyle },
         children: _railPath
           ? [h('svg', { class: 'an-rail-curve', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [h('path', { d: _railPath })])]
           : undefined,
       } : undefined) };
   }).filter(Boolean);
-  // 多输入（合并类）节点的输出口与原版一致：GraphConnector 灰点（与输入长条同一套接口外观）
-  const _hasMultiInput = foldedShown.some((inp: any) => getPortCardinality(nodeDef, inp.name) === 'multiple');
-  const _connectorOut = _hasMultiInput
-    ? { className: 'alpha-node__handle--connector', style: { background: 'var(--an-connector, #b3b3b3)', borderColor: 'var(--an-connector, #b3b3b3)' } }
-    : undefined;
   const outPortItems = (allOutputs || []).map((out: any, idx: number) => {
     const t = String(out.type || 'STRING');
     const p = outPos.get(portHandleId(String(out.name), t));
@@ -816,9 +809,11 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
     const _total = p ? p.slots : (allOutputs || []).length;
     const _zone = portZoneOf(nodeDef, out.name, 'source');
     const _anchor = (_zone === 'left' || _zone === 'right') ? null : anchorForPort(_shapeName, 'output', _idx, _total);
-    return { anchored: !!_anchor, vn: createHandle('source', out.name, t, _idx, _total, familyColor(p ? p.family : familyOf(t)), _zone,
+    // 2026-12-21 统一接口标准：输出点与输入点同一套 .alpha-node__handle 外观（GraphConnector 灰 + 接口直径令牌），
+    // 不再按「是否多输入节点」分支、也不按端口类型着色（颜色/尺寸/位置全由令牌与形状锚点决定）。
+    return { anchored: !!_anchor, vn: createHandle('source', out.name, t, _idx, _total, '', _zone,
       shapeOf && shapeOf(out.name, 'source', nodeDef),
-      _anchor, _connectorOut) };
+      _anchor) };
   });
   // 带锚点的把手搬进等比覆层：锚点是 uniform 牌坐标（x∈0..1、y∈0..0.3），百分比基准必须
   // 是「与牌 SVG 同比例的盒子」而不是节点根（节点根高随内容变，y 百分比会漂）。

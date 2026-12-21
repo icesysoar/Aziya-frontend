@@ -90,7 +90,7 @@ describe('票05 · 长条接口几何（由形状输入锚点跨度派生）', (
     expect(railYAtFraction('cigar', 1)!).toBeCloseTo(-0.0569, 4)
   })
 
-  it('G6 直线锚点形状（bone y 全等）退化成水平直线：无弧度、上下沿各让 5.3px 条厚（原版 10.6px 灰帽）', () => {
+  it('G6 直线锚点形状（bone y 全等）退化成水平直线：无弧度、上下沿各让 4.95px 条厚（接口直径 9.9px 的一半）', () => {
     const c = inputRailCurve('bone')!
     expect(c.straight).toBe(true)
     expect(c.yMin).toBeCloseTo(-0.085, 6)
@@ -99,8 +99,8 @@ describe('票05 · 长条接口几何（由形状输入锚点跨度派生）', (
     const vs = d.match(/,([0-9.]+)/g)!.map((s) => parseFloat(s.slice(1)))
     expect(vs.every((v) => Math.abs(v - 50) < 1e-6)).toBe(true)
     const st = multiInputRailHandleStyle('bone')
-    expect(st['--an-rail-top']).toBe('calc(-28.333% - 5.3px)')
-    expect(st['--an-rail-bottom']).toBe('calc(128.333% - 5.3px)')
+    expect(st['--an-rail-top']).toBe('calc(-28.333% - 4.95px)')
+    expect(st['--an-rail-bottom']).toBe('calc(128.333% - 4.95px)')
     expect(railYOffsetPx('bone', 0, 3, 110)).toBeCloseTo(0, 6)
   })
 
@@ -216,8 +216,8 @@ describe('票05 · 渲染层：合并节点只有一颗长条输入 handle', () 
     expect(style['--an-rail-span']).toBe('81.270%')
     expect(style['--an-rail-top']).toBe('-40.000%')
     expect(style['--an-rail-bottom']).toBe('118.933%')
-    // 原版接口灰（GraphConnector），不随端口类型着色
-    expect(String(style.color)).toContain('--an-connector')
+    // 2026-12-21 接口统一：长条与单点接口同色（GraphConnector --an-connector），不随端口类型着色
+    expect(String(style.background)).toContain('--an-connector')
     // 可见长条：handle 里挂曲线 svg（随形状锚点弯曲）
     expect(all.some((v) => v.props && v.props.class === 'an-rail-curve')).toBe(true)
     const pathV = all.find((v) => v.props && typeof v.props.d === 'string' && v.props.d.startsWith('M0,'))
@@ -227,12 +227,12 @@ describe('票05 · 渲染层：合并节点只有一颗长条输入 handle', () 
     expect(outHandles).toHaveLength(1)
     const outCls = clsOf(outHandles[0])
     expect(outCls).not.toContain('alpha-node__handle--multi-rail')
-    // 合并类输出口 = 原版灰点（GraphConnector 灰），与输入长条同一套接口外观
-    expect(outCls).toContain('alpha-node__handle--connector')
+    // 输出点 = 与所有节点同一枚 .alpha-node__handle（GraphConnector 灰），不再有合并专用类
+    expect(outCls).not.toContain('alpha-node__handle--connector')
     expect(String((outHandles[0].props.style || {}).background)).toContain('--an-connector')
-    // CSS 锁：长条 stroke = --an-connector 灰、10.6px 粗；输出点 10.3px
+    // CSS 锁：长条 stroke = --an-connector 灰、粗细走接口直径令牌（与单点同值）；无合并专用尺寸类
     const css = readFileSync(resolve(__dirname, 'node-alpha-node-layout-fix.css'), 'utf8')
-    expect(css).toMatch(/\.an-rail-curve path\s*\{[^}]*stroke: var\(--an-connector[^}]*stroke-width: 10\.6px/)
-    expect(css).toMatch(/\.alpha-node__handle--connector\s*\{[^}]*width: 10\.3px/)
+    expect(css).toMatch(/\.an-rail-curve path\s*\{[^}]*stroke: var\(--an-connector[^}]*stroke-width: var\(--an-node-port-size/)
+    expect(css).not.toContain('.alpha-node__handle--connector')
   })
 })

@@ -114,10 +114,12 @@ export function anchorForPort(shape: unknown, dir: 'input' | 'output', index: nu
  * 调用方把它展开进 style，与既有 background/borderColor 等并存，互不覆盖。
  */
 export function anchorHandleStyle(anchor: PortAnchor): Record<string, string> {
-  const topPct = (anchor.y / 0.3) * 100
+  const topPct = `${((anchor.y / 0.3) * 100).toFixed(3)}%`
   return {
     left: `${anchor.x * 100}%`,
-    top: `${topPct.toFixed(3)}%`,
+    top: topPct,
+    // CSS 定位实际读 --an-anchor-top（覆层内圆心落位，见 alpha-node-layout-fix.css 锚点规则）；top 保留同值存档
+    '--an-anchor-top': topPct,
     '--an-port-angle': `${anchor.angle}deg`,
   }
 }

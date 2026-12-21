@@ -722,6 +722,8 @@
   --an-ring-icon-lock: #96becf;
   --an-ring-icon-template: #bea5c7;
   --an-ring-icon-template-spine: #dcc4e4;
+  /* 接口色 = GraphConnector（NodeGraphDark.inc 0.7 0.7 0.7 = #b3b3b3；浅色主题取 NodeGraphLight.inc
+     GREY(0.80) = #cccccc）。全部节点（单点接口 / multi-input 长条 / 输出点）共用这一枚，不按端口类型着色。 */
   --an-connector: #b3b3b3;
   --an-plate-h: 26px;                 /* 蓝图容器收起条板高（另一族，见上） */
   /* 第二轮那套「胶囊壳」板宽/圆角令牌（--an-plate-min-w / max-w / radius）；随 2026-10-29 收起态改瓦片一并退役：现在只有 --an-tile-* 三个数在管收起尺寸；留着旧的等于同一件事两处说法 */
@@ -739,20 +741,18 @@
   --an-plate-border-w: 2px;           /* 板描边宽度 (Houdini GraphBorderWidth 2；高DPI 3 见文件末 media query)。与色分离，宽度归 Houdini */
   --an-plate-border: rgba(255, 255, 255, 0.18);
   --an-plate-sheen: rgba(255, 255, 255, 0.10);   /* 板顶微光 (扁平但有体积) */
-  --an-node-port-size: 7px;           /* 端口**视觉**直径 (Houdini 实测 7px; 首版 9px 偏大) */
-  --an-port-hit-size: 15px;           /* 端口**命中**直径 (Houdini PickRadius 0.15 vs Radius 0.045；与视觉直径分离, 换主题互不影响)。真相源 node-plate-tokens.ts PORT.pickSize, 改动须同轮对齐 */
-  --an-port-gap: 13.5px;              /* 同侧端口固定间距**上限** (Houdini 实测 13.5px/4口,
-                                         27px/2口 → 2 口节点走 CSS 覆盖见下方)。
+  /* 接口视觉直径 = 2 × GraphConnectorRadius(0.045) × 牌宽 110 = 9.9px（NodeGraphCommon.inc；1 牌宽 = 1 Houdini 单位）。
+     2026-12-21 统一：单点接口与 multi-input 长条同用这一枚；原 7px 是 67px 参考图实测值，未随 110px 牌宽换算。 */
+  --an-node-port-size: 9.9px;
+  /* 命中直径 = 2 × GraphConnectorPickRadius(0.15) × 110 = 33px（NodeGraphCommon.inc）。
+     真相源 node-plate-tokens.ts PORT.pickSize, 改动须同轮对齐 */
+  --an-port-hit-size: 33px;
+  --an-port-gap: 13.5px;              /* 非锚点回退（左右 zone / widget 槽 / 容器）的同侧间距上限；
+                                         主节点接口位置一律取形状表锚点（node-port-anchors.ts）。
                                          空间不足时由 portLeft() 的 min() 等比压缩 */
-  --an-port-offset: 5.4px;            /* 端口圆点**完全在板外**, 距板边缘的间隙。
-                                         目标值来自 rect.json，不是看截图估的：输入端口 y=0.385、
-                                         输出 y=−0.085，牌体占 0..0.3 ⇒ 两侧各离牌边 0.085，
-                                         即 0.085/0.3 × 牌高 31.6 = **8.95px**（圆心到牌边）。
-                                         8.95 = 5.4(间隙) + 3.55(圆点半径)。
-                                         注意: 5.4 = 4.4(视觉间隙) + 1(节点 border 宽)，
-                                         因为 `top:100%` 的基准是 **padding box 底**，
-                                         节点有 1px border 时视觉底边还要再往外 1px。
-                                         若日后改了节点的 border 宽，这个值要同步 +/-。 */
+  --an-port-offset: 5.4px;            /* 非锚点回退的推出间隙（圆点完全在板外）。
+                                         = 4.4(视觉间隙 = (0.085 − 0.045) × 110) + 1(节点 border 宽)；
+                                         锚点接口的圆心直接落在锚点坐标上（0.085 × 110 = 9.35px 离牌边），同口径。 */
   --an-port-rim: rgba(255, 255, 255, 0.30);      /* 端口外圈高光 */
   /* （用户：「接口连上后名字按对应的属性名显示」+「就是一个大型括号的图标」）：子图那两条边界块的「一格占多宽」与「左右留多少」。边界块上的点下面压着属性名；所以它把自己的间距上限（--an-port-gap）覆盖成 slot 宽 —— 算式仍是 portLeft 那唯一一份；换的只是它读的那个值（同 --an-board-min-w 那条「一处令牌 + 板块覆盖取值」的做法）；两个都必须在这里有定义处：消费点不写兜底（R16 零新增） */
   --an-sgio-slot-w: 88px;
@@ -787,6 +787,8 @@
   --an-label-shadow: rgba(255, 255, 255, 0.85);
   /* 亮色主题端口提示: 白底深字, 否则深字配黑底看不清 (ui-60 修复) */
   --an-tooltip-bg: rgba(255, 255, 255, 0.98);
+  /* 接口色：NodeGraphLight.inc GraphConnector GREY(0.80) = #cccccc */
+  --an-connector: #cccccc;
   /* 显示旗高亮圆：NodeGraphLight.inc GraphDisplayHighlight #37547D（暗档 #44679A） */
   --an-ring-disc: #37547d;
 }
@@ -1137,7 +1139,13 @@
   border-radius: var(--an-node-radius) !important;
 }
 
-/* ── ② 端口：Houdini 小圆点（**完全在板外**，常显 / 悬停高亮）─────────────；⚠️ ui-57 三次修正（2026-09-16 用户「接口与节点外观有遮挡，挡住文字」）：之前的实现是错的**。首/二版让端口「骑压在节点边缘」（vue-flow 的；`translate(-50%,∓50%)` 天然半进半出），但 Houdini 的端口**根本不在板上**；对参考图逐像素连通域量化（`.trash/measure-ports4.mjs`，9 个节点样本）得到铁证：端口直径 = **7px**（全部样本一致）；端口到板边缘的间隙 = **2.5px**（全部样本一致）→ 端口 100% 落在板外；端口横向间距 = 4 口 **13.5px** / 2 口 **27px**（与板宽无关）；板 = 67×21px（半宽 33.5）；「骑压边缘」为什么必然遮挡文字：端口圆心在板边缘上 → 圆点一半探入板内；7px（含光晕更多），而板高仅 26px、文字就在其中 → 密集端口的圆点直接压在；板内文字上（用户截图的「简介 / LLM调用 / sidebar-right」即此）；修正 = 端口整体退出板体，用 `--an-port-offset` 把它推到板外间隙处：上边缘端口 → bottom: 100% + 间隙   （板外、上方）；下边缘端口 → top:    100% + 间隙   （板外、下方）；配合 `--an-port-gap`（间距）与 `--an-node-port-size`（直径）三变量齐调 */
+/* ── ② 接口：Houdini 接口点（**完全在板外**，常显 / 悬停高亮）─────────────；2026-12-21 统一标准（用户：「所有节点的接口都按最新 Houdini 样式，不要只给 M 节点特判」）：
+   · 颜色 = GraphConnector（暗 #b3b3b3 / 浅 #cccccc），所有节点统一，不按数据类型/节点类型着色；
+   · 直径 = 2 × GraphConnectorRadius(0.045) × 牌宽 110 = 9.9px（--an-node-port-size），
+     单点接口、输出点、multi-input 长条同用这一枚；
+   · 位置 = 形状表锚点（.alpha-node__port-anchors 覆层内按锚点 (x,y) 圆心落位，见下方锚点规则）；
+     无锚点回退（左右 zone / widget / 容器）才走 portLeft + --an-port-offset 推出板外。
+   历史注（ui-57）：参考图 67px 宽板上实测 7px / 间隙 2.5px 是 67px 比例下的值，未随 110px 牌宽换算，已按源码口径统一。 */
 .node-editor-shell .alpha-node__handle {
   display: block !important;            /* 收起态/app 形态的端口一律渲染 */
   width: var(--an-node-port-size) !important;
@@ -1146,6 +1154,7 @@
   min-height: 0 !important;
   border: none !important;              /* Houdini 端口是**实心**圆点, 无描边 (首版加了外圈高光) */
   border-radius: 50% !important;
+  background: var(--an-connector, #b3b3b3) !important; /* GraphConnector 灰：覆盖各渲染点传入的类型色/节点色 */
   box-shadow: none !important;          /* 同上: 去投影, 纯扁平实心 ← 参考图无任何外发光 */
   opacity: var(--an-port-dim);
   overflow: visible !important;         /* 提示框不被裁剪 */
@@ -1195,6 +1204,16 @@
   right: auto !important;
   transform: translate(var(--an-port-offset), -50%) !important;
 }
+/* 锚点接口（Houdini NodeShapes inputs/outputs）：圆心直接落在锚点坐标 (x, y) 上 ——
+   .alpha-node__port-anchors 是与牌同比例的覆层（110×33），inline 写 --an-anchor-top（y/0.3）；
+   这里用更高权重 + !important 把上面「推出板体」那条盖掉，但不覆盖 multi-rail（长条走 --an-rail-*）。
+   弯曲形状（cigar/circle/diamond…）的接口因此随锚点弧上下起伏，与 Houdini 一致。 */
+.node-editor-shell .alpha-node__port-anchors .alpha-node__handle.vue-flow__handle-top:not(.alpha-node__handle--multi-rail),
+.node-editor-shell .alpha-node__port-anchors .alpha-node__handle.vue-flow__handle-bottom:not(.alpha-node__handle--multi-rail) {
+  top: var(--an-anchor-top, 0%) !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%) !important;
+}
 /* 命中区外扩 = (命中直径 − 视觉直径)/2 (不改视觉): 圆点更好指、更好点。
    两直径各自成令牌 (--an-port-hit-size / --an-node-port-size)，与 node-plate-tokens.ts PORT.pickSize/size 同值 ——
    Houdini GraphConnectorRadius vs PickRadius 分离：改视觉不动命中、换主题互不影响。
@@ -1202,7 +1221,7 @@
 .node-editor-shell .alpha-node__handle::before {
   content: '';
   position: absolute;
-  inset: calc((var(--an-node-port-size, 7px) - var(--an-port-hit-size, 15px)) / 2);
+  inset: calc((var(--an-node-port-size, 9.9px) - var(--an-port-hit-size, 33px)) / 2);
   border-radius: 50%;
   pointer-events: none;
 }
@@ -2531,7 +2550,8 @@
    （弯曲/拉直由形状表锚点定，合并节点不写特判）：
      · 位置/尺寸走内联 CSS 变量 --an-rail-left/span/top/bottom（弧包围带），形状换版本自动变；
      · 可见曲线 = handle 内 svg.an-rail-curve > path（viewBox 0 0 100 100 拉伸填盒，
-       stroke 7px 用 non-scaling-stroke 保粗细、currentColor = 端口类型色）；
+       stroke = 接口直径令牌 --an-node-port-size（9.9px）、色 = --an-connector（GraphConnector 灰），
+       用 non-scaling-stroke 保粗细；与单点接口同一套标准，不是合并节点专属外观）；
      · 整条 handle 盒仍是 vue-flow__handle，拖线落在这条带内即可命中（elementFromPoint）。 */
 .node-editor-shell .alpha-node__handle--multi-rail {
   left: var(--an-rail-left, 10%) !important;
@@ -2564,16 +2584,11 @@
 .node-editor-shell .alpha-node__handle--multi-rail .an-rail-curve path {
   fill: none;
   /* 原版接口色 = GraphConnector（NodeGraphDark.inc 0.7 0.7 0.7 = #b3b3b3），不是端口类型色；
-     粗细 = 原版灰帽 0.0965×牌宽（110px → 10.6px），圆头。 */
+     粗细 = 接口直径令牌（2 × GraphConnectorRadius 0.045 × 牌宽 110 = 9.9px），与单点接口同一枚，圆头。 */
   stroke: var(--an-connector, #b3b3b3);
-  stroke-width: 10.6px;
+  stroke-width: var(--an-node-port-size, 9.9px);
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
-/* 合并类（多输入）节点的输出口：原版灰点 = GraphConnector 灰、直径 0.0936×牌宽（110px → 10.3px），
-   与输入长条同一套接口外观（不再用端口类型色/7px 小点）。 */
-.node-editor-shell .alpha-node__handle--connector {
-  width: 10.3px !important;
-  height: 10.3px !important;
-}
+/* 输出点与单输入节点同一枚 .alpha-node__handle 规则（灰 + 9.9px），不再有合并节点专用类。 */

@@ -3,7 +3,7 @@
 
 import { h } from 'vue';
 import { Handle, Position } from '@vue-flow/core';
-import { getPortColor , getPortShape } from './node-port-types.ts';
+import { getPortShape } from './node-port-types.ts';
 import { portShapeAttrs } from './node-port-shape.ts';
 import { applySyntaxScheme } from './syntax-color-schemes.ts';
 import { anchorHandleStyle, type PortAnchor } from './node-port-anchors.ts';
@@ -51,19 +51,19 @@ export function portLeft(index: number, total: number) {
   const factor = index - (total - 1) / 2;
   if (factor === 0) return '50%';
   // 约束跨度 C：端口外半径与边缘留距取大者的 2 倍（CSS 侧变量, 带 px 兜底）；兜底值必须与令牌真值逐字相同（真值 = alpha-node-layout-fix.css 的 --an-node-port-size: 7px）；这里原本写 9px，是一个「兜底与真值不等」的 R16 漂移：令牌没解析到的场合（页面模式等壳外；渲染）会按 9px 算跨度，而端口实际画 7px —— 间距与视觉差 2px，且没有任何一处会说出来
-  const C = '2 * max(var(--an-node-port-size, 7px), var(--an-port-margin, 6px))';
+  const C = '2 * max(var(--an-node-port-size, 9.9px), var(--an-port-margin, 6px))';
   const span = `(100% - ${C}) / ${total - 1}`;
   // 唯一口径（用户 2026-10-01 第二轮口径，覆盖上一版的「宽卡片整宽均分」）：「从中间开始平均往外扩散；间距以 Houdini 那个宽度为**上限**，再宽也不放大；只有放不下才按比例压缩。」⇒ min(上限, 可用跨度) 就是这句话的直译；上一版给应用形态宽卡片另开过一档 'spread'（丢掉 min() 直接铺满整宽），实测那正是；「宽度不是这样的」的成因：铺满之后接口与接口之间空得没有边界，反而读不出「一组」
   return `calc(50% + ${factor} * min(var(--an-port-gap, 13.5px), ${span}))`;
 }
 
 /* 创建 vue-flow Handle 元素 (定位在节点上/下边缘)；@param {string} type 'target' (输入) | 'source' (输出)；@param {string} name 端口名；@param {string} portType 端口类型 (Expression/SimID/...)；@param {number} index 端口序号 (用于水平分布定位)；@param {number} total 同侧端口总数 (用于水平分布定位)；@param {Object} [shape] { allowsMultiple, count } —— 椭圆胶囊的判据输入（port-shape.ts）；省略 = 一律按圆渲染（旧调用点零行为变化）；但四条渲染路径都**不该**省略；漏一条就是那一处的接口永远不会变椭圆；（上一版这里还有一个 layout 参数给宽卡片开「整宽均分」档，2026-10-01 第二轮；按用户口径撤掉：间距只能是上限，铺满不是均分。)；@returns {Object} VNode */
-export function createHandle(type, name, portType, index, total, color, zone, shape, anchor?: PortAnchor | null, opts?: { className?: string; style?: Record<string, string>; children?: any }) {
+export function createHandle(type, name, portType, index, total, _color, zone, shape, anchor?: PortAnchor | null, opts?: { className?: string; style?: Record<string, string>; children?: any }) {
   // Handle id 格式: "type:端口名:端口类型" (唯一 ID, 供 isValidConnection 解析类型)；例: 输入 user_prompt → "type:user_prompt:STRING"; 输出 RESPONSE → "type:RESPONSE:STRING"；统一端口名约定后, 后端执行器 portOf() 取第二段=端口名, 种子边缘按此渲染
   const handleId = 'type:' + name + ':' + portType;
-  // ui-10: 端口色默认走数据类型 token (var(--an-type-datatype-*)) 随主题换肤；仅当调用方传入的已是 CSS var 主题覆盖时放行, 后端/nodeDef 硬编码 hex 不回灌端口(否则短路 token 导致端口不随主题)
-  const isThemeVar = typeof color === 'string' && color.indexOf('var(') === 0;
-  const portColor = isThemeVar ? color : getPortColor(portType);
+  // 2026-12-21 接口统一标准（用户令）：接口色 = Houdini GraphConnector（--an-connector：暗 #b3b3b3 / 浅 #cccccc），
+  // 所有节点（单输入 / 多输入 / 输出）同一套外观，不再按数据类型或节点类型着色；形参 _color 仅为兼容调用点保留、不消费。
+  const portColor = 'var(--an-connector, #b3b3b3)';
   // Z3.1: zone 决定 Handle 贴在节点的哪条边; 左右边时偏移轴从 left 改为 top
   const pos = zonePosition(type, zone);
   // 端口锚点：形状表带角度锚点命中时，按锚点 x/y（uniform 牌坐标，y=牌外）定位、angle 写入 CSS 变量。
@@ -108,12 +108,11 @@ export function createHandle(type, name, portType, index, total, color, zone, sh
 }
 
 /* 创建 widget input slot Handle（widget 与 slot 共存，对齐原版 ComfyUI）；原版行为（promotionUtils-Da2kvHUk.js L11896-11910）：默认隐藏；悬停对应 widget 显示；已连接永久显示并禁用控件（值来自外部）；拖线靠近显示；vue-flow 实现：Handle id = "widget:端口名"（主 input 是 "type:端口类型"）；CSS 默认 opacity=0、；.alpha-node__widget:hover 显示；已连接加 .connected 永久显示；@param name 端口名（与 widget name 一致） @param portType 端口类型；@param isConnected 是否已连接（控制永久显示+禁用 widget） @returns VNode */
-export function createWidgetHandle(name, portType, isConnected, index, total, color, shape) {
+export function createWidgetHandle(name, portType, isConnected, index, total, _color, shape) {
   // 2026-09-27 把手 id 统一：widget 行与纯端口行、与「应用形态壳」(renderAppFormShell 的；createHandle) 一律 'type:名:类型'。原为 'widget:' + name —— 同一端口在编排形态(widget:)；与应用形态(type:)下 id 不同源，而一条边只能存一种形态 ⇒ 混合形态画布上必有一态接不上；（用户「连线没有接到接口上」的一种成因）。'widget:' 前缀保留给历史文档兼容：execution-engine 的输入收集跳过、converter 的旧文档转换、normalizeEdgesForNodes 的归一；都仍认它，历史边会在渲染前被修成 type: 形态
   const handleId = 'type:' + name + ':' + portType;
-  // ui-10: 端口色默认走数据类型 token (var(--an-type-datatype-*)) 随主题换肤；仅放行已是 CSS var 的主题覆盖, 硬编码 hex 不回灌端口(否则短路 token)
-  const isThemeVar = typeof color === 'string' && color.indexOf('var(') === 0;
-  const portColor = isThemeVar ? color : getPortColor(portType);
+  // 2026-12-21 统一接口色：与 createHandle 同一条 GraphConnector 令牌（--an-connector），不再按类型着色；_color 仅兼容保留
+  const portColor = 'var(--an-connector, #b3b3b3)';
   // 连接数优先取调用方给的（它已经把 edges 扫过一遍了），没给才退回布尔 ——；布尔换算成 1 条，于是「已连接」永远只能画一个圆的：widget 口要变胶囊；必须拿到真实条数，而不是在渲染层用 true/false 猜一个
   const given = Number(shape && shape.count)
   const count = Number.isFinite(given) ? given : (isConnected ? 1 : 0)
