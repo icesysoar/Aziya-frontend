@@ -14,9 +14,23 @@ export function register(ctx) {
     title: '示例节点',
     category: '模板',
     icon: 'sparkles',
-    color: '#4F8CFF',
     description: '把上游文本按模式输出；无上游时用默认问候语',
-    help: '读取上游 SRC 文本；没有上游时使用 greeting 默认值。mode=dated 时拼接当日日期。',
+    help: [
+      '## 用途',
+      '示例节点（模板骨架）：把上游 SRC 文本原样输出；没有上游时使用 greeting 默认值；mode=dated 时追加运行当日日期。纯函数，不联网、不写盘。',
+      '',
+      '## 参数',
+      '- `greeting`（text，默认 `你好`）：无上游文本时使用的默认问候语。',
+      '- `mode`（select，默认 `plain`）：`plain` 原样输出；`dated` 追加运行当日日期（运行时计算，不写死日期）。',
+      '',
+      '## 输入输出',
+      '- 输入 `SRC`（STRING，`required: false`，最多 1 条）：上游文本，可不接。',
+      '- 输出 `OUT`（STRING）：按模式输出结果。',
+      '',
+      '## 例子',
+      '- 不接上游、`greeting="你好"`、`mode=plain` → `OUT="你好"`。',
+      '- `SRC="Aziya"`、`mode=dated` → `OUT="Aziya @ 当天日期"`。',
+    ].join('\n'),
     widgets: {
       greeting: { type: 'text', default: '你好' },
       mode: {
@@ -29,7 +43,7 @@ export function register(ctx) {
       },
     },
     defaults: { mode: 'plain' },
-    inputs: { SRC: { type: 'STRING', label: '上游文本' } },
+    inputs: { SRC: { type: 'STRING', label: '上游文本', required: false } },
     outputs: { OUT: { type: 'STRING', label: '结果' } },
     async execute(inputs, widgets) {
       const base = String(inputs?.SRC ?? widgets?.greeting ?? '你好')
@@ -52,9 +66,21 @@ export function register(ctx) {
     title: '复合节点（示例）',
     category: '模板',
     icon: 'blueprint',
-    color: '#4F8CFF',
     description: '由 my.hello 组成的大节点：输入文本、输出结果',
-    help: '复合节点（Houdini HDA 对应物）：把 my.hello 收进一颗大节点。接口即 subgraph.inputs/outputs，执行时递归跑内部节点。',
+    help: [
+      '## 用途',
+      '复合节点（Houdini HDA 对应物）：把 my.hello 收进一颗大节点，对外只露 subgraph.inputs / subgraph.outputs；执行时壳递归跑内部节点。',
+      '',
+      '## 参数',
+      '- 无普通参数（复合节点不能同时声明 widgets / inputs / outputs / execute）；内部节点的参数写在 subgraph.nodes[].data.widgetValues。',
+      '',
+      '## 输入输出',
+      '- 输入 `文本`（STRING）：接到内部节点 n1 的 SRC。',
+      '- 输出 `结果`（STRING）：取内部节点 n1 的 OUT。',
+      '',
+      '## 例子',
+      '- 输入 `"Aziya"` → 内部 n1（greeting=你好，mode=dated）→ 输出 `"Aziya @ 当天日期"`。',
+    ].join('\n'),
     subgraph: {
       name: '复合节点',
       inputs: [
