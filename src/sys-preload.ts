@@ -10,6 +10,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { createProgressSubscription } from './updater-view.ts'
 import { NODE_DELEGATE_IPC, type NodeDelegateRequest, type NodeDelegateResult } from './node-delegate.ts'
+import { GRAPH_DELEGATE_IPC, type GraphDelegateRequest, type GraphDelegateResponse } from './graph-delegate.ts'
 
 // 2026-12-14 开发者工具面（用户拍板全开）：包作者/Agent 调试节点的截屏通道 —— 窄面只读（无参数、只拍主窗，主进程 capturePage）；装机态渲染层拍不了自己的合成帧，必须走主进程
 contextBridge.exposeInMainWorld('__aziyaShellCapture', {
@@ -60,6 +61,11 @@ contextBridge.exposeInMainWorld('electron', {
   nodeDelegate: {
     run: (req: NodeDelegateRequest) => ipcRenderer.invoke(NODE_DELEGATE_IPC.run, req) as Promise<NodeDelegateResult>,
     cancel: (runId: string) => ipcRenderer.send(NODE_DELEGATE_IPC.cancel, { runId }),
+  },
+  // 整图执行委托（A03）：整图裸数据经主进程受控进程执行，取消按 runId
+  graphDelegate: {
+    run: (req: GraphDelegateRequest) => ipcRenderer.invoke(GRAPH_DELEGATE_IPC.run, req) as Promise<GraphDelegateResponse>,
+    cancel: (runId: string) => ipcRenderer.send(GRAPH_DELEGATE_IPC.cancel, { runId }),
   },
   toggleMax: () => ipcRenderer.invoke('win:toggle-max'),
   close: () => ipcRenderer.invoke('win:close'),

@@ -27,6 +27,8 @@ const entries = ([
   ['sys-launch.ts', 'launch.cjs'],
   // 单节点执行委托的受控进程入口：主进程 utilityProcess.fork(path.join(__dirname, 'delegate-worker.cjs'))
   ['sys-delegate-worker.ts', 'delegate-worker.cjs'],
+  // 整图执行委托的受控进程入口（A03）：主进程 utilityProcess.fork(graph-delegate-worker.cjs)
+  ['sys-graph-delegate-worker.ts', 'graph-delegate-worker.cjs'],
 ] as const).map(([src, out]) => ({
   in: path.join(srcDir, src),
   out: path.join(outdir, out),

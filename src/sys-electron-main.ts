@@ -36,6 +36,9 @@ import { USER_DATA_OVERRIDE_ENV, resolveUserDataDir } from './core-userdata-isol
 // 单节点执行委托宿主（画布 → 主进程 → utilityProcess 受控进程 → 结果回传）
 import { createNodeDelegateHost, type NodeDelegateHost } from './node-delegate-host.ts'
 import { NODE_DELEGATE_IPC, NODE_DELEGATE_TARGET_TYPE } from './node-delegate.ts'
+// 整图执行委托宿主（A03：整图 → 主进程 → utilityProcess 受控进程跑 executeGraph → 结果回传）
+import { createGraphDelegateHost, type GraphDelegateHost } from './graph-delegate-host.ts'
+import { GRAPH_DELEGATE_IPC } from './graph-delegate.ts'
 import { resolvePackagesMode } from './sys-packages-mode.ts'
 import { packageContentType, resolvePackageRequest } from './sys-package-protocol.ts'
 import { selfCheckOutPath } from './core-self-check.ts'
@@ -844,6 +847,9 @@ function cleanup() {
   // 单节点执行委托：退出时回收仍在跑的受控进程
   try { nodeDelegateHost?.dispose() } catch { /* ignore */ }
   nodeDelegateHost = null
+  // 整图执行委托：退出时回收仍在跑的受控进程
+  try { graphDelegateHost?.dispose() } catch { /* ignore */ }
+  graphDelegateHost = null
 }
 
 // 窗口控制（自定义标题栏的 min/max/close 按钮）；若仍写死 mainWindow，点设置窗的关闭会把主窗关掉）。取不到 sender 才退回主窗
@@ -1052,6 +1058,39 @@ ipcMain.handle(NODE_DELEGATE_IPC.run, async (_e, req: unknown) => {
 ipcMain.on(NODE_DELEGATE_IPC.cancel, (_e, payload: unknown) => {
   const runId = payload && typeof payload === 'object' ? (payload as { runId?: unknown }).runId : undefined
   try { ensureNodeDelegateHost().cancel(runId) } catch { /* app 退出途中忽略 */ }
+})
+
+// ── 整图执行委托（A03）：画布整图 → IPC graph-delegate:run → 主进程 → utilityProcess 受控进程跑 executeGraph → 结果回传 ──
+let graphDelegateHost: GraphDelegateHost | null = null
+function ensureGraphDelegateHost(): GraphDelegateHost {
+  if (graphDelegateHost) return graphDelegateHost
+  const workerPath = path.join(__dirname, 'graph-delegate-worker.cjs')
+  graphDelegateHost = createGraphDelegateHost({
+    fork: () => {
+      const child = utilityProcess.fork(workerPath, [], { serviceName: 'aziya-graph-delegate' })
+      return {
+        postMessage: (message: unknown) => { child.postMessage(message) },
+        kill: () => { try { child.kill() } catch { /* 已经退出 */ } },
+        onMessage: (cb) => { child.on('message', (message: unknown) => cb(message)) },
+        onExit: (cb) => { child.on('exit', (code: number) => cb(code)) },
+      }
+    },
+    timeoutMs: Number(process.env.AZIYA_GRAPH_DELEGATE_TIMEOUT_MS) || 120000,
+    cancelGraceMs: Number(process.env.AZIYA_GRAPH_DELEGATE_CANCEL_GRACE_MS) || 300,
+    log: (msg) => console.log(msg),
+  })
+  return graphDelegateHost
+}
+ipcMain.handle(GRAPH_DELEGATE_IPC.run, async (_e, req: unknown) => {
+  try {
+    return await ensureGraphDelegateHost().run(req)
+  } catch (err) {
+    return { ok: false, error: { name: 'Error', message: `[graph-delegate] 主进程处理失败: ${err instanceof Error ? err.message : String(err)}` } }
+  }
+})
+ipcMain.on(GRAPH_DELEGATE_IPC.cancel, (_e, payload: unknown) => {
+  const runId = payload && typeof payload === 'object' ? (payload as { runId?: unknown }).runId : undefined
+  try { ensureGraphDelegateHost().cancel(runId) } catch { /* app 退出途中忽略 */ }
 })
 
 // 下载：真实浏览器点「下载」不该静默消失。Electron 缺省落到系统下载目录；这里只把进度与结局转给那扇窗（界面上给一条读数），不替用户改路径；⚠ 必须等 app ready 才能拿 session（2026-10-25 实测：提前拿会抛 "Session can only be received when app is ready"）
