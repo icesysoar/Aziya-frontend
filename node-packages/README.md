@@ -120,7 +120,7 @@ my-node/
 | `dependencies` | 可选；引用其他包节点时必须声明 `{"id","version"}`（版本精确匹配）；未声明引用判红 |
 | `exports` | 可选；收窄对外共享面（缺省全公开）；被依赖方未导出的节点被引用判红 |
 | `deprecated` | 可选；弃用标记，装载照常但面板/日志告警；卸载被依赖的包会被拦（`force` 可越过） |
-| `permissions` | 可选；小写点分权限名；用于公示与能力开放（`network.fetch` 必须登记才能联网） |
+| `permissions` | 可选；小写点分权限名；用于公示与能力开放（当前开口：`network.fetch` 联网、`files.read` 读用户文件、`settings.read` 读用户设置；未登记调用即抛错） |
 
 内置布局（可选，锁定版）：`workflows/*.json` 文档加 `appLayout` 字段（先在壳里摆好应用态并保存，把文档里的 `appLayout` 值拷进来），并在 `appLayout` 顶层加 `"presetLocked": true` 和 `"__aziyaLayoutVersion": 6`——播种后该工作流带 `systemDefault` 旗标：加载即 1:1 还原布局、用户不可删；预设锁定，用户拖拽不写回文档，切走切回自动回预设；改坏经 `POST /api/workflows/reset-package`（body `{page}`）恢复到包内原版。
 
@@ -136,7 +136,7 @@ my-node/
 | 参数 | `registerNode({ widgets, defaults })` | `widgets.<名>.type` 取官方词表（§4.3 / 主契约 §13.3）或本包临时词 `<id>.<名>`；`defaults` 键必须在 `widgets` 内；元数据 `hint` / `group` / `disablewhen` / `expression` 只作行字段不进 `props` | R11 / A1 / A2，`check:package` 判红 |
 | 端口 | `registerNode({ inputs, outputs })` | 每个输入口显式写 `required: true` 或 `required: false`；每口有 `type`（已注册端口类型）；同族多输入并成一个口并声明 `max_inputs`（或 `port_cardinality`），控件不当端口 | P4 / P5 / P6 / P7 / P8，`check:package` 与引擎拒绝执行 |
 | 版本 | `package.json` → `version`（SemVer）；`PACKAGE-CONTRACT.md` 首屏契约版本 | `major.minor.patch`；节点类型/端口名/输出键一旦发布不得静默改，改名升主版本并提供迁移说明 | `checkShellPackageManifest` 与 R7 契约副本校验 |
-| 权限 | `package.json` → `permissions` | 小写点分名（如 `network.fetch`、`workspace.read`）；用到的能力必须登记，未登记不可联网/读设置 | 登记表汇总 + 装载前能力备齐 |
+| 权限 | `package.json` → `permissions` | 小写点分名（`network.fetch` / `files.read` / `settings.read` / `workspace.read`）；用到的能力必须登记，未登记 100% 被拦（后端 `fetchJson` / 前端 `ctx.readFileText` / `context.settings.read` 抛错，静态闸 CN-01/CN-02 判红） | 登记表汇总 + 装载前能力备齐 |
 | 依赖 | `package.json` → `dependencies` + `exports` | `[{ "id", "version" }]`，版本与被依赖包 `version` 精确匹配；跨包引用必须声明，未声明判红；`exports` 可收窄共享面 | R1（包 ∪ 已声明依赖）/ 类型撞名 / 循环依赖 / 依赖缺失均判红 |
 
 ## 4. 前端入口 `index.mjs`

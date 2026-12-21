@@ -402,17 +402,22 @@ function checkSelfMadeMenu(dir: string, files: string[]): string[] {
   return errors
 }
 
-/** CN-01：外部网络 API 必须在 permissions 登记（缺能力不拦载 = 运行时静默失败） */
+/** CN-01/CN-02：网络与文件读取能力必须在 permissions 登记（缺能力不拦载 = 运行时静默失败） */
 function checkCapabilityDeclarations(dir: string, manifest: ShellPackageManifest, files: string[]): string[] {
   const errors: string[] = []
   const permissions = new Set((Array.isArray(manifest.permissions) ? manifest.permissions : []).map(String))
-  if (permissions.has('network.fetch')) return errors
   const targets = files.filter((rel) => /\.(mjs|js)$/.test(rel) && !rel.startsWith('node_modules/'))
   const fetchCall = /(?<![\w$.])fetch\s*\(/
+  const readTextCall = /(?:ctx|context|\bthis)\s*\.\s*readFileText\s*\(|(?<![\w$.])readFileText\s*\(/
   for (const rel of targets) {
     let source = ''
     try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
-    if (fetchCall.test(source)) errors.push(`CN-01 ${rel} 使用了 fetch 但 manifest.permissions 未登记 network.fetch —— 缺能力不拦载，运行时静默失败`)
+    if (!permissions.has('network.fetch') && fetchCall.test(source)) {
+      errors.push(`CN-01 ${rel} 使用了 fetch 但 manifest.permissions 未登记 network.fetch —— 缺能力不拦载，运行时静默失败`)
+    }
+    if (!permissions.has('files.read') && readTextCall.test(source)) {
+      errors.push(`CN-02 ${rel} 使用了 readFileText 但 manifest.permissions 未登记 files.read —— 读用户文件须登记权限`)
+    }
   }
   return errors
 }
@@ -562,11 +567,15 @@ export function checkCrossPackage(checks: PackageContractCheck[]): void {
       if (target.deprecated) check.warnings.push(`依赖的包 ${dep.id} 已弃用：请尽快迁移`)
     }
     const exported = check.exports.length ? new Set(check.exports) : null
-    if (exported) for (const type of check.types) {
-      if (!exported.has(type)) {
+    if (exported) {
+      for (const type of check.types) {
+        if (exported.has(type)) continue
         for (const other of checks) {
           if (other.id === check.id) continue
-          if (other.dependencies.some((dep) => dep.id === check.id)) other.errors.push(`引用了 ${check.id} 未导出的节点 ${type} —— 该包用 exports 收窄了共享面（可引：${check.exports.join('、') || '（空）'}）`)
+          if (!other.dependencies.some((dep) => dep.id === check.id)) continue
+          // 只拦真正引用了这个未导出节点的依赖方（其它包只用导出面时不误伤）
+          const references = other.workflows.some((wf) => wf.types.includes(type))
+          if (references) other.errors.push(`引用了 ${check.id} 未导出的节点 ${type} —— 该包用 exports 收窄了共享面（可引：${check.exports.join('、') || '（空）'}）`)
         }
       }
     }
@@ -582,6 +591,8 @@ export function checkCrossPackage(checks: PackageContractCheck[]): void {
       }
     }
   }
+  // 跨包错误同样要落成 ok=false：调用方（bootstrap/扫描）只看 ok 决定 active/blocked
+  for (const check of checks) check.ok = check.errors.length === 0
 }
 
 /** 装载排序（T3）：依赖在前被依赖方在后（拓扑序）；有环或依赖缺失的包原地返回（调用方已判红 blocked，不参与装载） */

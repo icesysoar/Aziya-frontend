@@ -23,6 +23,7 @@ import { buildConnectionConfig } from './core-connection-config.ts'
 import { controlOf } from './core-registry.ts'
 import { shellWorkbenchPanels, type ShellWorkbenchPanelsApi } from './workbench-panels.ts'
 import { checkShellPackageManifest, type ShellPackageManifest } from './shell-package-manifest.ts'
+import { requireShellPermission } from './node-permission-contract.ts'
 import { panelFieldsOfWidgets } from './ui-panel-field.ts'
 export type { ShellPackageManifest } from './shell-package-manifest.ts'
 
@@ -469,6 +470,8 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
     },
     async readFileText(abs) {
       // contract-12：走 preload 的 file:read-text（主进程绝对路径/普通文件/≤20MB 三道闸）；无桌面壳或失败一律 null，包侧安静降级
+      // D04：读用户文件须在 manifest.permissions 登记 files.read —— 未登记直接抛错（越权不静默降级）
+      requireShellPermission(manifest, 'files.read', '读用户文件')
       const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { readFileText?: (abs: string) => Promise<string | null> } }).electron : undefined
       if (!electron?.readFileText) return null
       try {
