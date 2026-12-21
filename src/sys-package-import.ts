@@ -9,6 +9,7 @@ import { prunePackageData } from './sys-shell-package-server.ts'
 import { bootstrapNodePackages } from './sys-node-package-bootstrap.ts'
 import { writeJsonAtomic } from './core-atomic-write.ts'
 import { semverCompare } from './sys-version-source.ts'
+import { tarBinary } from './core-tar.ts'
 
 export interface ImportResult { ok: boolean; id?: string; version?: string; files?: number; workflows?: number; needsForce?: boolean; oldVersion?: string; newVersion?: string; downgrade?: boolean; error?: string }
 
@@ -52,7 +53,7 @@ export function importAzpkg(opts: ImportOpts): ImportResult {
   try {
     fs.mkdirSync(tmpDir, { recursive: true })
     try {
-      execFileSync('tar', ['-xf', file, '-C', tmpDir], { stdio: 'pipe', shell: false })
+      execFileSync(tarBinary(), ['-xf', file, '-C', tmpDir], { stdio: 'pipe', shell: false })
     } catch (error) {
       const missing = (error as NodeJS.ErrnoException).code === 'ENOENT'
       return { ok: false, error: missing ? '系统缺少 tar.exe（Windows 10+ 自带），无法解压导入' : `tar 解压失败：${(error as Error).message}` }
