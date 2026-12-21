@@ -24,6 +24,8 @@ import { setNodeParamDirtySink } from './node-param.ts';
 import { loadBlueprintDefs } from './node-blueprint-manager.ts';
 // promote/revoke/isPromoted 已随右键菜单迁至 use-context-menu.ts；模板读写 (builtin/custom/instantiateAny) 已随 K5 迁至 use-templates.ts；ui-57 四次修正: Houdini 式曲率自定义边类型 (端口法线约束的三次贝塞尔 + 折线细分)
 import { HoudiniEdge } from './node-houdini-edge.ts';
+import { HoudiniConnectionLine } from './node-houdini-connection-line.ts';
+import { EDGE } from './node-plate-tokens.ts';
 import { setColorBlindShapes } from './node-widget-renderers.ts';
 import RightSidePanel from './ui-RightSidePanel.vue';
 // 节点「独立页」（用户 2026-10-29）：内容不再跟节点一起原地展开/收起，改成单独一页；2026-11-29 用户令「一个东西不许做三遍」+「代码文件也统一」：内容(NodeContent)与页壳；(NodePagePanel)同住 node-content.ts 一个文件 —— 浮窗与 DockNodePanel(应用面板)；引用同一件，页眉口径、总线判据、正文渲染都只有这一份，改一处三处一起变
@@ -1684,12 +1686,13 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 type: 'houdini',
                                 style: {
                                     stroke: 'var(--an-text-faint)',
-                                    strokeWidth: 1.6,
+                                    strokeWidth: EDGE.WIDTH,
                                     strokeLinecap: 'round',
                                     strokeLinejoin: 'round',
                                 },
                             },
-                            connectionLineType: 'houdini',      // 拖拽连线预览同风格
+                            // 拖拽连线预览走 connection-line 插槽（HoudiniConnectionLine），与边同一套 getHoudiniPath 几何；
+                            // Vue Flow 不认 'houdini' 线型名，传 connectionLineType 会落到 else 分支画直线。
                             // E3 → : 框选改到**左键直接拖**（用户报「框选多个节点的功能也缺少」），分工取 ComfyUI 原样：左键拖空白 = 框选，中/右键拖空白 = 平移，滚轮 = 缩放；⚠ 这两个参数是一对，**panOnDrag 里绝不能再留 0** —— vue-flow 的 d3Zoom.filter 有一条「让位给选框」的判据：shouldSelectOnDrag && panOnDrag.includes(0) && eventButton === 0 → return false；而 **WheelEvent 继承 MouseEvent，它的 button 就是 0** ⇒ 上一版 [0,1,2] + selectionKeyCode:true 的实测后果是**滚轮缩放整条；被这条挡死**（用户 2026-10-02 报的那条「滚轮缩放全部失效」就是这个因，不是超时/设置）。取 [1,2] 之后这条判据不再命中，滚轮走；d3 的 zoom 分支；左键平移则确实没有了 —— 那是 vue-flow 的硬约束（同一个键不能既是平移又是选框），平移改由中/右键承担，右键点击；不拖动仍然弹空白菜单（isRightClickPan 认 [1,2] 含 2）。左键拖**节点**仍然是移动节点：那条走节点自己的指针处理，不经过这个 filter；空格+左键平移在这版本里也不成立（同一条 !includes(eventButton) && mousedown 挡掉）—— 上一版注释里那句是我说错的，就地订正而不是留着骗下一个人；应用形态（使用中 / 编辑·应用）panOnDrag=false 且 elementsSelectable=false ⇒ 既不平移也不框选，视口整体锁定的既有口径一字未动；(nodes-66 复验 P1-2/P1-4 + PM 四次驳回: 使用中锁定画布 —— 禁平移/禁滚轮缩放/禁双击缩放; 布局调整只经分割条/tab 拖拽 AppLayoutChrome)
                             panOnDrag: appCanvasLocked.value ? false : [1, 2],
                             zoomOnScroll: !appCanvasLocked.value,
@@ -1760,6 +1763,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                     onToggleGroupCollapse: (gid, next) => ui.updateGroup(gid, { collapsed: next }),
                                 }),
                             ],
+                            'connection-line': (p) => h(HoudiniConnectionLine, p),
                         }),
                         // aziya 空壳裁定: 画布空态引导卡片 ("画布空白"/打开节点库/套用模板按钮) 整体移除；空白工作流 = 纯空白画布, 不显示任何引导内容
                         nodes.value.length === 0 ? null : null,

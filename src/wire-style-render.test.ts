@@ -3,7 +3,7 @@
  *
  * 此前的 wire-style-table.test.ts 只有源码字符串断言（edge 源码含 resolveWireStyle 等），
  * 那是"接线存在"的证据，不是"规则能改渲染"的证据。这里直接渲染边组件：
- *   默认空表 → stroke-width 1.6 / var(--an-wire)
+ *   默认空表 → stroke-width 1.33（EDGE.WIDTH）/ var(--an-wire)
  *   往表注入一行 → stroke / width / dash 真的跟着变
  * 证伪：把 setup 里的查表结果从 style 里删掉 → "规则生效"那条必须红。
  */
@@ -48,10 +48,10 @@ afterEach(() => {
 })
 
 describe('连线样式表 — 渲染级通电', () => {
-  it('默认空表：描边 width 1.6、色 var(--an-wire)，零视觉变化', () => {
+  it('默认空表：描边 width 1.33（Houdini 比例线宽）、色 var(--an-wire)', () => {
     const r = renderEdge()
     try {
-      expect(r.style).toContain('stroke-width: 1.6')
+      expect(r.style).toContain('stroke-width: 1.33')
       expect(r.style).toContain('var(--an-wire)')
     } finally { r.stop() }
   })
@@ -74,7 +74,7 @@ describe('连线样式表 — 渲染级通电', () => {
     WIRE_STYLE_TABLE['render/probe'] = { width: 9, colorToken: 'error' }
     const r = renderEdge()
     try {
-      expect(r.style).toContain('stroke-width: 1.6')
+      expect(r.style).toContain('stroke-width: 1.33')
       expect(r.style).not.toContain('var(--an-error)')
     } finally { r.stop() }
   })

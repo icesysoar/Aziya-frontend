@@ -105,14 +105,16 @@ export const LAYOUT = {
 } as const
 
 export const EDGE = {
-  /** 常规（未展开）节点圆弧半径 (px)。Houdini GraphWireRoundedCurveRadius=0.3，逐像素圆弧拟合。 */
-  R_BASE: 20.5,
-  /** 节点展开联动：半径 = 节点高 × 该比例（取两端较高者为特征尺寸） */
-  R_SIZE_RATIO: 0.3,
-  /** 半径上限 (px)，防超大展开节点弧过度夸张 */
-  R_MAX: 64,
-  /** 端口沿法线直导引段 (px)。Houdini GraphWireStubLength=0.20（ui-57 九次修正取 16） */
-  STUB: 16,
+  /** 圆弧半径上限 (px) = GraphWireMaxCurveRadius 0.3 × 牌宽 110。
+   *  源码公式（libOPUI.dll OPUI_GraphLooks::paintWire 默认线型）：r 先取 min(R_MAX, 距离×0.5)，
+   *  再被两端法线投影 |dot(delta,n)|×0.5 收紧，下限 R_MIN，最后不超过 距离×0.25。 */
+  R_MAX: 33,
+  /** 圆弧半径下限 (px) = GraphWireMinCurveRadius 0.15 × 110。 */
+  R_MIN: 16.5,
+  /** 连线线宽 (px)：原版截图实测 2px @ 牌宽 166px → 2 × 110/166 ≈ 1.33px（原 1.6 偏粗）。 */
+  WIDTH: 1.33,
+  /** 端口沿法线直导引段 (px) = GraphWireStubLength 0.20 × 110（默认线型无 stub，留作 rounded 档参考）。 */
+  STUB: 22,
   /** 共线判定 cos60° 阈值；同向夹角 ≤ 60° 视为近直 → 退化斜直线 */
   STRAIGHT_COS: Math.cos(Math.PI / 3),
 } as const
