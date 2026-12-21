@@ -16,6 +16,9 @@ import { pushUiStateKey } from './ui-state.ts'
 import { catalogGlyph } from './node-icon-catalog.ts'
 import { nodeIconKey } from './node-icon-key.ts'
 import { toLibraryItems } from './wf-workflow-library-items.ts'
+// F01：节点搜索与工具架快捷入口（唯一数据源 = H01 复核后的基线清单）
+import baselineManifest from '../docs/aziya-baseline-manifest.json'
+import { buildShelfNodeIndex, searchShelfNodes, buildQuickShelf } from './node-shelf-f01.ts'
 // 两枚复用件：宽度框架 + 与应用态板块同一枚外壳
 import SidePanel from './ui-SidePanel.vue'
 import BoardShell from '../node-packages/common/BoardShell.vue'
@@ -314,6 +317,23 @@ function setTab(tab) {
 }
 function setSort(mode) { sortMode.value = mode }
 
+// ─── F01 节点搜索索引与工具架快捷入口（清单驱动）────────────
+const shelfIndex = buildShelfNodeIndex(baselineManifest)
+const quickShelf = buildQuickShelf(baselineManifest)
+const quickShelfItems = quickShelf.items
+// 只有运行库已装载（nodeDefs 有定义）的节点才可拖进画布；清单里未装载的只作可搜/可见
+const canDragNode = (name) => !!(props.nodeDefs && props.nodeDefs[name])
+const quickShelfLabel = (it) => it.kind === 'node'
+  ? (it.section === 'builtin' ? '内置' : it.package)
+  : (it.presetSource === 'loop-default' ? '预设工作流 · 默认循环' : '预设工作流')
+const quickShelfDrag = (e, it) => {
+  if (it.kind !== 'node' || !canDragNode(it.type)) return
+  onNodeDragStart(e, it.type)
+}
+const quickShelfClick = (it) => {
+  if (it.kind === 'workflow') openWorkflowFromLibrary({ id: it.id, name: it.name })
+}
+
 // ─── 节点过滤与排序 ─────────────────────────────────────────
 const filteredCategories = computed(() => {
   const query = filteredQuery.value.trim().toLowerCase()
@@ -338,6 +358,20 @@ const filteredCategories = computed(() => {
       filtered = [...filtered].sort((a, b) => a.localeCompare(b, 'zh-CN'))
     }
     if (filtered.length > 0) cats[cat] = filtered
+  }
+  // F01：搜索时把清单可用包里尚未进运行库的节点也纳入结果，保证 manifest 全部可用包可搜
+  if (query) {
+    const existing = new Set()
+    for (const names of Object.values(cats)) for (const n of names) existing.add(n)
+    const manifestHits = searchShelfNodes(shelfIndex, query).filter((e) => {
+      if (existing.has(e.type)) return false
+      existing.add(e.type)
+      return true
+    })
+    if (manifestHits.length > 0) {
+      const bucket = cats['可用节点包'] || (cats['可用节点包'] = [])
+      for (const e of manifestHits) bucket.push(e.type)
+    }
   }
   if (sortMode.value === 'category') {
     const sorted = {}
@@ -587,6 +621,7 @@ const boardFooter = computed(() => {
 
 // ─── 交互 ───────────────────────────────────────────────────
 function onNodeDragStart(e, name) {
+  if (!canDragNode(name)) { hidePreview(); return }
   recordNodeUsage(name)
   setDragPreview(e, name)
   props.onDragStart(e, name)
@@ -720,6 +755,30 @@ const ctxMenuStyle = computed(() => ({
         <template v-if="activeTab === 'nodes'">
           <div v-if="!hasCategories" class="alpha-lib__empty">{{ nodeEmptyText }}</div>
           <div v-else class="alpha-lib__list">
+            <div v-if="quickShelfItems.length" class="alpha-lib__category">
+              <div class="alpha-lib__category-header alpha-lib__category-header--static"
+                :title="quickShelf.total > quickShelfItems.length ? '候选 ' + quickShelf.total + ' 条，此处最多显示 ' + quickShelf.limit + ' 条' : ''">
+                <span class="alpha-lib__category-name">快捷入口</span>
+                <span class="alpha-lib__category-count">{{ quickShelfItems.length }}</span>
+              </div>
+              <div class="alpha-lib__category-items">
+                <div v-for="it in quickShelfItems" :key="it.kind + ':' + (it.kind === 'node' ? it.type : it.id)"
+                  class="alpha-lib__item"
+                  :class="{ 'alpha-lib__item--workflow': it.kind === 'workflow' }"
+                  :draggable="it.kind === 'node' && canDragNode(it.type)"
+                  :title="it.kind === 'node' ? it.type + ' · ' + quickShelfLabel(it) : it.name + ' · ' + quickShelfLabel(it)"
+                  @dragstart="quickShelfDrag($event, it)" @click="quickShelfClick(it)">
+                  <span class="alpha-lib__item-icon">
+                    <NodeIcon v-if="it.kind === 'node'" :name="it.type" />
+                    <IconWorkflow v-else />
+                  </span>
+                  <div class="alpha-lib__item-info">
+                    <span class="alpha-lib__item-label">{{ it.kind === 'node' ? it.type : it.name }}</span>
+                    <span class="alpha-lib__item-meta">{{ quickShelfLabel(it) }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
             <div v-for="block in listBlocks" :key="block.cat" class="alpha-lib__category">
               <div class="alpha-lib__category-header" :class="{ 'alpha-lib__category-header--static': block.static }" @click="block.static ? undefined : toggleCategory(block.cat)">
                 <span v-if="!block.static" class="alpha-lib__category-chevron">
@@ -734,7 +793,7 @@ const ctxMenuStyle = computed(() => ({
                   :key="name"
                   class="alpha-lib__item"
                   :class="{ 'alpha-lib__item--favorite': favSet.has(name), 'alpha-lib__item--hot': usageOf(name) > 0, 'alpha-lib__item--unavail': isUnavailable(name) }"
-                  draggable="true"
+                  :draggable="canDragNode(name)"
                   :title="itemTitle(name)"
                   @dragstart="onNodeDragStart($event, name)"
                   @mouseenter="showPreview(name, $event)"
