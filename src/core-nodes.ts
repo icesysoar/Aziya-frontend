@@ -10,6 +10,7 @@
  * 定义用 /object_info 的 legacy 形状（与 node-packages 下的 node.json 同源），
  * 数据口用 ['TYPE', { widget_type: 'none' }]、参数用 ['TYPE', { widget_type: 'int', ... }]。
  */
+import { NODE_HELP_CATALOG } from './node-help.ts'
 
 /**
  * Houdini Sop/merge 的输入上限（官方文档：maximum of 9999 inputs）。
@@ -24,6 +25,7 @@ export const nodeDefs: Record<string, unknown> = {
     display_name: '合并 (Merge)',
     category: '通用',
     description: '把多个输入合并成单一几何流。几何输入按连接顺序做真几何合并（点/面拼接、面索引偏移、属性并集补 0，对齐 Houdini Sop/merge）；非几何输入沿用旧值合并路径。单输入原样透传，最多 9999 个输入；bypass 时只导出第一个输入。画布下方白框逐行列出输入及其顺序。',
+    help: NODE_HELP_CATALOG['合并'],
     // 颜色不在此声明：Houdini 21.0.440 default.nodecolors 无 Sop/merge 条目，原版不染色。
     // 按颜色铁律交给壳的 resolveNodeColor：用户选色 > 类型色 > null（CSS 中性灰兜底）。
     input: {
@@ -51,6 +53,7 @@ export const nodeDefs: Record<string, unknown> = {
     display_name: '几何源 (Geometry Source)',
     category: '通用',
     description: '按点坐标与面索引构造一份几何体，从 GEO 口输出，供合并节点消费。点/面属性由几何内核按 Houdini Sop/merge 规则处理。',
+    help: NODE_HELP_CATALOG['几何源'],
     // 颜色不在此声明：按颜色铁律交给壳的 resolveNodeColor（类型色/中性灰兜底）。
     input: {
       required: {},
@@ -72,6 +75,7 @@ export const nodeDefs: Record<string, unknown> = {
     display_name: '分裂 (Split)',
     category: '通用',
     description: '把一个输入拆分成多个输出。IN 口接一个数组，OUT1/OUT2/OUT3 分别拿到第 1/2/3 个元素；非数组时三个口都拿到原值。合并节点的反操作。',
+    help: NODE_HELP_CATALOG['分裂'],
     color: '#4F8CFF',
     input: {
       required: {},
@@ -93,6 +97,7 @@ export const nodeDefs: Record<string, unknown> = {
     display_name: '循环 (Loop)',
     category: '通用',
     description: '把子图里的循环体重复执行 count 次，每轮从出口拿到的值收集成数组从 OUT 口输出。Houdini Sop/loop 对应物，带特殊框。循环体内部可接 IN 口与一个 i 口（迭代下标）。',
+    help: NODE_HELP_CATALOG['循环'],
     color: '#8E5BD9',
     input: {
       required: {},

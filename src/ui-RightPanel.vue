@@ -33,7 +33,7 @@ import { NodeChip } from './node-chip.ts'
 // 合并节点的入线清单住在参数面板（用户 2026-12-21：牌下不该画接口列表）
 import { mergeInputList } from './merge-input-list.ts'
 import { renderMergeInputPanel } from './merge-input-panel.ts'
-import { helpTextOf } from './node-help.ts'
+import { nodeHelpOf } from './node-help.ts'
 import { parseMd, type MdBlock } from './ui-md-lite.ts'
 import { mdToVNodes } from './ui-md-blocks.ts'
 import { DEFAULT_COLORS } from './node-groups.ts'
@@ -489,8 +489,8 @@ const infoHelpText = computed(() => {
   const def = props.nodeDefs?.[n.type as string]
   let cap: any = null
   try { cap = getNodeCapability(n.type) } catch { cap = null }
-  // 两处都问: 能力包推导出来的 def 不带 description（capabilityToNodeDef 不抄那一格）；只问 def 会拿到空串还以为「这颗没说明」
-  return helpTextOf(def) || helpTextOf(cap)
+  // 三处同源（C04）：节点所在类型 + def → 完整帮助（用途/参数/输入输出/例子）；def 无四段结构时由目录兜底
+  return nodeHelpOf(String(n.type || ''), def) || nodeHelpOf(String(n.type || ''), cap)
 })
 const infoIo = computed(() => {
   const n = selectedSingleNode.value

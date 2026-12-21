@@ -9,6 +9,9 @@ import { restFetch } from '../node-packages/net/core/net-rest.ts'
 import { renderMenuItems } from './ui-menu-render.ts'
 import { confirmDialog } from './ui-ConfirmDialog.vue'
 import { getAvailability, getAvailabilityResult, availabilityEpoch } from './node-registry.ts'
+// C04：节点库预览显示完整节点帮助（用途/参数/输入输出/例子），取法与节点内容/属性栏同源
+import { nodeHelpOf } from './node-help.ts'
+import { parseMd } from './ui-md-lite.ts'
 import { pushUiStateKey } from './ui-state.ts'
 import { catalogGlyph } from './node-icon-catalog.ts'
 import { nodeIconKey } from './node-icon-key.ts'
@@ -493,6 +496,8 @@ const previewData = computed(() => previewModel(previewDef.value))
 const previewColor = computed(() => previewDef.value.color || '#8e8e93')
 const previewTitle = computed(() => previewDef.value.display_name && previewDef.value.display_name !== previewName.value ? String(previewDef.value.display_name) : previewName.value)
 const previewDesc = computed(() => String(previewDef.value.description || '').split('\n')[0].trim())
+const previewHelp = computed(() => nodeHelpOf(String(previewName.value || ''), previewDef.value))
+const previewHelpBlocks = computed(() => parseMd(previewHelp.value))
 const previewStyle = computed(() => ({
   position: 'fixed',
   top: previewPos.value.top + 'px',
@@ -842,6 +847,13 @@ const ctxMenuStyle = computed(() => ({
             <span class="alpha-lib-preview__pip is-out"></span>
           </div>
           <div v-if="previewDesc" class="alpha-lib-preview__desc">{{ previewDesc }}</div>
+          <div v-if="previewHelpBlocks.length" class="alpha-lib-preview__help">
+            <template v-for="(b, bi) in previewHelpBlocks" :key="'help:' + bi">
+              <div v-if="b.type === 'h'" class="alpha-lib-preview__help-h">{{ b.inline.map((s) => s.text).join('') }}</div>
+              <div v-else-if="b.type === 'p'" class="alpha-lib-preview__help-p">{{ b.inline.map((s) => s.text).join('') }}</div>
+              <div v-else class="alpha-lib-preview__help-li">{{ b.items.map((it) => it.map((s) => s.text).join('')).join('；') }}</div>
+            </template>
+          </div>
         </div>
       </div>
     </Teleport>
