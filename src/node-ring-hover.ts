@@ -83,8 +83,11 @@ export function planRingHover(cur: RingHoverState, input: RingHoverInput, gate?:
   return { state: { hoverId: input.nodeId, open: false }, timer: 'start' };
 }
 
-/** 持久环：显示旗开 → 蓝环（display ring）；渲染旗（本仓与 display 合并）→ 紫盘（render circle）。 */
-export function nodeHaloForNode(data: unknown): { ring: boolean; disc: boolean } {
-  const on = !!(data && (data as { display?: unknown }).display === true);
-  return { ring: on, disc: on };
+/**
+ * 持久显示盘：显示旗开 → 圆盘（+ 紫芯，同一颗渲染旗盘；本仓 display 与 render 合并）。
+ * ⚠ 2026-12-21 修正：原版没有套在盘外的亮蓝描边环；#308DFF 是旗标色（节点右侧小旗），
+ * 不是盘边框。持久态 = 与 hover 底座同一颗 disc+core（GraphDisplayHighlight / RenderHighlight）。
+ */
+export function nodeHaloForNode(data: unknown): { disc: boolean } {
+  return { disc: !!(data && (data as { display?: unknown }).display === true) };
 }

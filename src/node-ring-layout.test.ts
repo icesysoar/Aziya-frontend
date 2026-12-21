@@ -59,7 +59,7 @@ describe('浮窗底座：只有圆盘 / 紫芯，画在旧环的垫底层（灰�
     expect(bar).not.toMatch(/const DISC_R_PX = 54\b/)
     // 盘外缘钳制只算 DISC_R_PX，不再叠加环宽/间隙（叠加会把 0.497W 压到 0.464W）
     expect(bar).toMatch(/\/ \(2 \* DISC_R_PX\)\)/)
-    expect(bar).not.toMatch(/2 \* \(DISC_R_PX \+ RING_CLEARANCE_PX \+ RING_WIDTH_PX\)/)
+    expect(bar).not.toMatch(/RING_CLEARANCE_PX|RING_WIDTH_PX/)
     expect(bar).not.toContain('ringCapPath')
     expect(bar).not.toContain('sel-ring__base-cap')
     expect(bar).not.toContain('sel-ring__base-dot')

@@ -71,7 +71,7 @@ export default defineComponent({
         const flaggedNode = computed(() => {
             for (const n of (props.nodes || [])) {
                 const halo = nodeHaloForNode(n && n.data);
-                if (halo.ring || halo.disc) return n;
+                if (halo.disc) return n;
             }
             return null;
         });
@@ -437,14 +437,9 @@ export default defineComponent({
            - 底座（圆盘/紫芯/灰帽/灰点）也读同一份比例，画在垫底层。
            比例尺 s = 选区宽 / 217.5：任何节点、任何 zoom 都是同一套比例（1:1 跟节点缩放）。 */
         const REF_SELECT_W_PX = 217.5;
-        // 持久显示旗环（细蓝环 + 圆盘 + 紫芯）的档位：只在没有打开浮窗底座的节点上常显。
-        // 蓝环改细（原 43.5 宽带在换成 GraphDisplayFlag 实色后会把圆盘整颗盖成蓝饼），
-        // 半径锚在盘外缘：从 RING_FLYOUT.discRadius（0.497W）派生，与浮窗底座同一颗盘。
-        // ⚠ 2026-12-21 前此处硬编码 54（=0.2485W，误把原版 85px 当直径除 2），圆盘缩水一半；
-        //   用户当场发现。改为同源派生，禁止再写死像素数。
+        // 持久显示盘（原版：显示旗开的节点常显圆盘 + 紫芯；与浮窗底座同一颗盘）。
+        // 半径锚在盘外缘：从 RING_FLYOUT.discRadius（0.497W）派生，禁止写死像素数。
         const DISC_R_PX = RING_FLYOUT.discRadius * REF_SELECT_W_PX;
-        const RING_WIDTH_PX = 4;
-        const RING_CLEARANCE_PX = 2;
         const FLYOUT_REGION_ALPHA = 0.8;           // GraphFlyoutRegionAlpha
 
         /** 角度 → 内容的**唯一真相源是上面的 `FLAG_ACTS`**（2026-12-21 原版指南针角：45 display /
@@ -503,9 +498,7 @@ export default defineComponent({
             // ① 比例尺 s：节点**宽度** ÷ 参考档 217.5。下限 0.3；上限 4
             let s = Math.min(Math.max((b.maxX - b.minX) / REF_SELECT_W_PX, 0.3), 4);
             // ② 圆盘（浮窗底座 / 持久环共用）外缘不许大过节点宽。
-            // ⚠ 2026-12-21：旧式分母把 DISC_R_PX + RING_CLEARANCE_PX + RING_WIDTH_PX 一起算进去，
-            //   DISC_R_PX 改回 0.497W 后这条把 s 压到 1.181 → 盘半径 0.464W（原版 0.497W），
-            //   真机量出盘径 255px @ 牌宽 275px 又被用户看见缩水。盘外缘即止，环宽/间隙不再叠加。
+            // ⚠ 2026-12-21：盘外缘即止（只按 DISC_R_PX 钳制），不再把旧描边环宽/间隙算进分母。
             s = Math.min(s, ((b.maxX - b.minX) * 0.98) / (2 * DISC_R_PX));
             // 整把扇形（含按钮带）不许大过视口短边：外缘直径 = 2 × outerRadius × 217.5 × s
             const VIEWPORT_FIT = 0.9;
@@ -625,11 +618,11 @@ export default defineComponent({
             ];
         }
 
-        /* 持久环（Houdini 显示/渲染旗环，2026-12-18 1:1 对齐）：
-           - 环属于旗标、不属于选中：显示旗开 → 蓝环（GraphDisplayFlag #308DFF），
-             渲染旗开 → 紫盘（GraphRenderFlag #A779FF）；宿主挂在带 display 位的节点上常显。
+        /* 持久显示盘（原版显示旗开：节点周围常显圆盘 + 紫芯，2026-12-21 去掉多余的亮蓝描边环）：
+           - 与 hover 浮窗底座同一颗盘（GraphDisplayHighlight 0.5 + GraphRenderHighlight 0.4），
+             不再另套一圈 #308DFF 描边（那是旗标小旗的颜色，不是盘边框）。
            - 节点环浮窗（悬停/选中时那圈底 + 扇区）由同一垫底层画底座；两者同一个节点时
-             底座接替持久环（原版浮窗打开时不再另叠一圈蓝环）。
+             底座接替持久盘（不重复画）。
            - 扇形按钮由悬停 100ms 触发，见 setup 里的 hover 监听。 */
         function renderHalo() {
             const target = decorTarget();
@@ -640,22 +633,14 @@ export default defineComponent({
             const decor = [];
             if (haloNode && !sameNode(haloNode, flyNode)) {
                 const halo = nodeHaloForNode(haloNode && haloNode.data);
-                if (halo.ring || halo.disc) {
+                if (halo.disc) {
                     const b = boxForNode(haloNode);
                     const g = b && !boxOffscreenOf(b) ? geomFromBox(b) : null;
                     if (g) {
                         const rDisc = DISC_R_PX * g.s;
-                        if (halo.disc) {
-                            decor.push(h('path', { class: 'sel-ring__disc', d: discCirclePath(g.cx, g.cy, rDisc) }));
-                            // 渲染旗紫芯（GraphRenderHighlight）：与浮窗底座同一颗圆，同色同透明
-                            decor.push(h('circle', { class: 'sel-ring__base-core', cx: g.cx, cy: g.cy, r: RING_FLYOUT.coreRadius * g.unit }));
-                        }
-                        // 环宽必须 inline 且乘 s（CSS 里写不出 zoom）；键名 kebab 'stroke-width'（SVG 属性区分大小写）
-                        if (halo.ring) decor.push(h('circle', {
-                            class: 'sel-ring__ring', cx: g.cx, cy: g.cy,
-                            r: rDisc + (RING_WIDTH_PX / 2 + RING_CLEARANCE_PX) * g.s,
-                            'stroke-width': RING_WIDTH_PX * g.s,
-                        }));
+                        decor.push(h('path', { class: 'sel-ring__disc', d: discCirclePath(g.cx, g.cy, rDisc) }));
+                        // 渲染旗紫芯（GraphRenderHighlight）：与浮窗底座同一颗圆，同色同透明
+                        decor.push(h('circle', { class: 'sel-ring__base-core', cx: g.cx, cy: g.cy, r: RING_FLYOUT.coreRadius * g.unit }));
                     }
                 }
             }

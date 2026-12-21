@@ -1578,19 +1578,14 @@
 }
 /* 中心两圈（v29.4 2026-10-30 用户令「两个圆不要有暗，最里面的不要透明」）：disc = 主色**实心**圆 —— 不再调透明（原 62% → 100%），暗晕（drop-shadow）整条删掉；ring = 主色淡环（45%），只描线无任何投影；装饰层整体不吃 flyout 的 80% 透明度（.sel-decor 单独拉回 1）——；否则实心盘还是被整层压灰，「不要透明」等于没说 */
 .node-editor-shell .sel-ring.sel-decor { opacity: 1; }
-/* 持久环（显示旗驱动、常显，2026-12-18；2026-12-21 统一为 Houdini 源码高亮色）：
-   显示旗开 = 板外一圈蓝环（GraphDisplayFlag #308DFF）+ 圆盘（GraphDisplayHighlight，与浮窗底座
-   同一颗：--an-ring-disc 半透明）+ 紫芯（GraphRenderHighlight，--an-ring-core 半透明）。
-   与悬停浮窗底座同色同尺寸，不再另用 --an-primary 青绿。 */
+/* 持久显示盘（显示旗驱动、常显，2026-12-18；2026-12-21 对齐原版）：
+   显示旗开 = 圆盘（GraphDisplayHighlight，与浮窗底座同一颗 --an-ring-disc 半透明）
+   + 紫芯（GraphRenderHighlight，--an-ring-core 半透明）。
+   ⚠ 2026-12-21 用户截图纠偏：删掉套在盘外的亮蓝描边环（原 sel-ring 描边环 #308DFF）——
+   原版没有这一圈，#308DFF 只是旗标小旗色。 */
 .node-editor-shell .sel-ring__disc {
   fill: var(--an-ring-disc);
   fill-opacity: 0.5;
-  pointer-events: none;
-}
-.node-editor-shell .sel-ring__ring {
-  fill: none;
-  stroke: var(--an-flag-display);
-  /* stroke-width 不在这里写（2026-10-30）：环厚必须随画布 zoom 缩放（与节点 1:1）；CSS 写不出 zoom ⇒ 真相源 = NodeTitleBar 的 RING_WIDTH_PX × z，渲染时 inline 写入；（v23 口径「3.5 + 40、中心线半径 = 盘 + 半宽」不变，只是落点搬进 TS。） */
   pointer-events: none;
 }
 /* 节点环浮窗底座（2026-12-21 原版）：圆盘 + 紫芯，画在垫底层（.sel-decor-root），
