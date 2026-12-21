@@ -2024,6 +2024,17 @@ function renderContext(params: ContextParams): VNodeChild {
       typeof p.toolCount === 'number' ? h('span', { class: 'an-wb-context__meta' }, `${p.toolCount} 次工具`) : null,
       p.clear ? h('button', { type: 'button', class: 'an-wb-iconbtn', title: '清空全部上下文', disabled: !!p.clear.disabled, onClick: () => call(p.clear?.onClick) }, anWbIcon('trash', 12)) : null,
     ]),
+    Array.isArray(p.quickActions) && p.quickActions.length
+      ? h('div', { class: 'an-wb-context__actions', 'data-quick-actions': '' }, p.quickActions.map((a) => h('button', {
+          type: 'button',
+          class: 'an-wb-context__action',
+          title: str(a.title) || str(a.label) || str(a.id),
+          'aria-label': str(a.title) || str(a.label) || str(a.id),
+          'data-action': str(a.id),
+          disabled: !!a.disabled,
+          onClick: () => call(a.onClick),
+        }, [anWbIcon(a.icon || 'sparkle', 13), h('span', { class: 'an-wb-context__action-label' }, str(a.label) || str(a.id))])))
+      : null,
     p.add ? h('div', { class: 'an-wb-context__add' }, [
       h('input', { type: 'text', class: 'an-wb-input', value: str(p.add.value), placeholder: str(p.add.placeholder) || '文件路径（@ 添加）', 'aria-label': '文件路径', onInput: (ev: Event) => call(p.add?.onInput, (ev.target as HTMLInputElement | null)?.value ?? ''), onKeydown: (ev: KeyboardEvent) => { if (ev.key === 'Enter') call(p.add?.onSubmit) } }),
       h('button', { type: 'button', class: 'an-wb-iconbtn', title: '读取并附加文件', disabled: !!p.add.disabled, onClick: () => call(p.add?.onSubmit) }, anWbIcon('plus', 12)),

@@ -162,8 +162,9 @@ describe('拖拽预览：终点自由 = 单弧 + 直线（原版锥形/J 形）�
     app.mount(host)
     try {
       const d = host.querySelector('path')!.getAttribute('d')!
-      // 目标圆心 = (300+90+5, 200-10+5) = (395, 195)；两段弧（源弧 + 目标弧）→ 与连好后的边同形
-      expect(d.endsWith(',195')).toBe(true)
+      // 目标圆心 = 盒上沿点 (395,190) 经 handleCenter 回退 PORT.size/2（与边组件同一算式）→ (395,194.95)。
+      // 旧实现直接取盒中心 (395,195)：盒高（DOM 10px）与接口直径 PORT.size(9.9) 差 0.05px，真机预览终点比边偏 0.05。
+      expect(d.endsWith(',194.95')).toBe(true)
       expect((d.match(/A/g) || []).length).toBe(2)
     } finally {
       app.unmount()

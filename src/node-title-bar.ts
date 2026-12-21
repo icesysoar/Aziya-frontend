@@ -8,8 +8,7 @@ import { GROUP_COLORS, DEFAULT_COLORS } from './node-groups.ts';
 import { NODE_RING_HOVER_DELAY_MS, planRingHover, nodeHaloForNode, ringAllowedAtZoom } from './node-ring-hover.ts';
 // 浮窗外圈几何（圆盘/紫芯/扇区带比例）唯一真源，数值来自 Houdini 21 原文与截图测量
 import { RING_FLYOUT } from './node-ring-geometry.ts';
-// 「这一型是产出端」的判据（terminalIdsOf）不住这一层了：收成 5 格扇形之后这一层没有 ▶；判据的两位消费者是节点右键「单独输出」与组标题条那颗运行钮（见下面 onResetNode 后那段）；进度读数：执行器经引擎的 ctx.reportProgress 写进 execution-status 的 nodeProgress
-import { nodeProgress } from './core-execution-status.ts';
+// 「这一型是产出端」的判据（terminalIdsOf）不住这一层了：收成 5 格扇形之后这一层没有 ▶；判据的两位消费者是节点右键「单独输出」与组标题条那颗运行钮。
 
 export default defineComponent({
     name: 'NodeFloatingMenu',
@@ -32,7 +31,6 @@ export default defineComponent({
         'set-node-color',
         // 与第一排（图标/端口色 data.color）分开落，普通节点与蓝图外壳各自消费。
         'set-node-bg',
-        'reset-node',
         'open-node-page',
         // 与右键菜单同一条路（useInstanceContainer.onCreateInstanceContainer）。
         'convert-instance',
@@ -113,18 +111,6 @@ export default defineComponent({
             return props.nodeDefs[node.type] || null;
         }
 
-        function getNodeColor(node) {
-            if (!node) return '#5A5A5A';
-            if (node.data?.color) return node.data.color;
-            const def = getNodeDef(node);
-            return def?.color || '#5A5A5A';
-        }
-
-        function getNodeName(node) {
-            if (!node) return '';
-            return node.data?.title || node.data?.nodeType || node.type || '节点';
-        }
-
         function getNodeWidth(node) {
             if (!node) return 180;
             return node.dimensions?.width || node.data?.width || node.data?.initialWidth || 180;
@@ -138,31 +124,6 @@ export default defineComponent({
 
         // 扇形动作的作用者：悬停中的节点优先（Houdini node ring 跟着指针所指节点走），退回单选（组/遗留调用）
         const ringTarget = computed(() => hoveredNode.value || selectedSingleNode.value);
-        function onResetNode() {
-            if (ringTarget.value) emit('reset-node', ringTarget.value.id);
-        }
-        // 多出来的都删掉」）以后，这一层再留一份 runTargets + onRunToNodes + 'run-to-nodes' 就是；一件没有生产者也没有消费者的皮肤（父侧监听同批删过）。判据本身还在两处真在跑：节点右键「单独输出」（useContextMenu）与组标题条那颗 ▶（GroupLayer 过 terminalIdsOf）
-        /* 这颗钮自己的读数：整张图里**正在被上报进度**的那一颗；为什么不只看被选中的那几颗：复刻页一次 Queue Prompt 里，引擎只把「提交那一颗」（产出端）；标成 running，而 ComfyUI 那侧真的在算是链上的采样器 —— 进度帧里的 node 就是那颗的画布 id；（编译图的键 = 画布节点 id）。所以钮上得说得出「谁在算、算到第几步」；只报一个百分比会被读成「我按的这颗自己慢」；一个读数都没有 ⇒ null ⇒ 钮回到静止的三角：不摆 0%，也不摆一条永远转的假动画 */
-        const runProgress = computed(() => {
-            for (const n of (props.nodes || [])) {
-                const id = String(n?.id ?? '');
-                if (!id) continue;
-                const p = nodeProgress.value.get(id);
-                const max = Number(p && p.max) || 0;
-                if (max <= 0) continue;
-                const d = (n?.data || {}) as { title?: string; label?: string; nodeType?: string };
-                return {
-                    value: Math.max(0, Number(p.value) || 0),
-                    max,
-                    name: String(d.title || d.label || n?.type || d.nodeType || id),
-                };
-            }
-            return null;
-        });
-        function pctOf(p: { value: number; max: number }): number {
-            if (!p || !(p.max > 0)) return 0;
-            return Math.max(0, Math.min(100, Math.round((p.value / p.max) * 100)));
-        }
         function onSetColor(color) {
             if (ringTarget.value) emit('set-node-color', ringTarget.value.id, color ?? null);
             showColorPicker.value = false;
@@ -440,7 +401,6 @@ export default defineComponent({
         // 持久显示盘（原版：显示旗开的节点常显圆盘 + 紫芯；与浮窗底座同一颗盘）。
         // 半径锚在盘外缘：从 RING_FLYOUT.discRadius（0.497W）派生，禁止写死像素数。
         const DISC_R_PX = RING_FLYOUT.discRadius * REF_SELECT_W_PX;
-        const FLYOUT_REGION_ALPHA = 0.8;           // GraphFlyoutRegionAlpha
 
         /** 角度 → 内容的**唯一真相源是上面的 `FLAG_ACTS`**（2026-12-21 原版指南针角：45 display /
          *  135 template / 225 lock / 270 info / 315 bypass）。这里只剩几何，不再抄一份角度。 */
@@ -518,7 +478,6 @@ export default defineComponent({
                 strip: RING_FLYOUT.stripWidth * unit,
                 rMid: (rIn + rOut) / 2,
                 iconSize: RING_FLYOUT.iconSize * unit,
-                alpha: FLYOUT_REGION_ALPHA,
             };
         }
         function fanGeom() {

@@ -25,6 +25,8 @@ const entries = ([
   ['sys-electron-main.ts', 'main.cjs'],
   ['sys-preload.ts', 'preload.cjs'],
   ['sys-launch.ts', 'launch.cjs'],
+  // 单节点执行委托的受控进程入口：主进程 utilityProcess.fork(path.join(__dirname, 'delegate-worker.cjs'))
+  ['sys-delegate-worker.ts', 'delegate-worker.cjs'],
 ] as const).map(([src, out]) => ({
   in: path.join(srcDir, src),
   out: path.join(outdir, out),
@@ -67,4 +69,4 @@ for (const { out } of entries) {
     process.exit(1)
   }
 }
-console.log('[build-electron] 完成 (3 产物 + 2 图标 -> dist-electron/；装箱边界闸已过)')
+console.log('[build-electron] 完成 (' + entries.length + ' 产物 + 2 图标 -> dist-electron/；装箱边界闸已过)')

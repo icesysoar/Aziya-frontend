@@ -9,6 +9,7 @@
  */
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { createProgressSubscription } from './updater-view.ts'
+import { NODE_DELEGATE_IPC, type NodeDelegateRequest, type NodeDelegateResult } from './node-delegate.ts'
 
 // 2026-12-14 开发者工具面（用户拍板全开）：包作者/Agent 调试节点的截屏通道 —— 窄面只读（无参数、只拍主窗，主进程 capturePage）；装机态渲染层拍不了自己的合成帧，必须走主进程
 contextBridge.exposeInMainWorld('__aziyaShellCapture', {
@@ -54,6 +55,12 @@ contextBridge.exposeInMainWorld('electron', {
     try { return webUtils.getPathForFile(file) } catch { return '' }
   },
   minimize: () => ipcRenderer.invoke('win:minimize'),
+  // 单节点执行委托（第一条窄路径）：点名节点（合并）经主进程 fork 的受控进程执行
+  // 渲染层只递单节点输入、收结果信封；取消按 runId 发一条独立消息
+  nodeDelegate: {
+    run: (req: NodeDelegateRequest) => ipcRenderer.invoke(NODE_DELEGATE_IPC.run, req) as Promise<NodeDelegateResult>,
+    cancel: (runId: string) => ipcRenderer.send(NODE_DELEGATE_IPC.cancel, { runId }),
+  },
   toggleMax: () => ipcRenderer.invoke('win:toggle-max'),
   close: () => ipcRenderer.invoke('win:close'),
   // WindowControls.vue 调用此统一入口；映射到上面的具体方法

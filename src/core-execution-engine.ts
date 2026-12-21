@@ -47,6 +47,8 @@ import { adaptLegacyExecutor, createEvaluationResult, createNodeRuntimeSnapshot 
 import { cacheKeyFor, cloneOutputs } from './node-cook-cache.ts';
 import { resolveNodeWidgetValues } from './core-expr-eval.ts';
 import { projectNodeInputs } from './node-port-attributes.ts';
+// 单节点执行委托（第一条窄路径）：只在解析处做包装式注入，未命中/关闭时原样返回原解析结果
+import { wrapExecutorWithDelegate } from './node-delegate.ts';
 
 // ─── 前端直连 Ollama 已下线（platform-08-3，用户拍板「只用设置→模型服务里配置的调用方式」）───
 // 历史包袱已删除：directOllamaChat / directOllamaStream / ollamaChatEndpoint / ollamaModelName
@@ -257,9 +259,13 @@ export async function executeGraph(nodes, edges, opts = {}) {
   const cacheNamespace = String(opts.cacheNamespace || '');
   // QG2: 执行期动态解析 executor —— 每次节点执行都现取（非闭包缓存），热更后新逻辑即时生效。
   //   注入式(opts.executors)测试恒定用注入 map；生产优先节点包注册表，回落内置 NODE_EXECUTORS。
+  //   单节点执行委托：解析结果再过 wrapExecutorWithDelegate —— 只在开关开且命中点名节点（合并）时走 IPC，
+  //   未命中节点原样返回上面的解析结果（引用相等）；对照开关 opts.nodeDelegate.enabled 就在这里生效。
   const resolveExecutor = (nodeType) => {
-    if (opts.executors) return opts.executors[nodeType] || null;
-    return nodeRegistry.getNodeExecutor(nodeType) || NODE_EXECUTORS[nodeType] || null;
+    const base = opts.executors
+      ? (opts.executors[nodeType] || null)
+      : (nodeRegistry.getNodeExecutor(nodeType) || NODE_EXECUTORS[nodeType] || null);
+    return wrapExecutorWithDelegate(nodeType, base, opts.nodeDelegate);
   };
   const _log = (msg) => {
     logs.push(msg);

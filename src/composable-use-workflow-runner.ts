@@ -6,6 +6,8 @@ import { getNodeCapability } from './node-capability.ts';
 // 运行目标的唯一判据（显式选中/工具目标优先，否则认图上出口，都没有跑全图）
 import { resolveRunTarget } from './node-display-flag.ts';
 import { currentPageKey } from './wf-workflow-storage.ts';
+// 单节点执行委托（第一条窄路径）：Electron 桥存在才启用；localStorage 开关可对照关闭。每次运行现读
+import { resolveCanvasNodeDelegate } from './node-delegate.ts';
 import { addExecutionLog, applyNodeRuntime, setNodeStatus, resetNodeStatuses, clearTransientStatuses, clearRunFinishStatuses, clearNodeProgress, setNodeProgress, noteNodeOutcome, nodeErrorText, setRunScope } from './core-execution-status.ts';
 import { announceFragments, nodeOutcomeStatus } from './core-replica-fragment.ts';
 import { logger } from './core-logger.ts';
@@ -81,9 +83,12 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
         try {
             // 画布运行使用浏览器内 executeGraph（与使用态交互同一执行引擎）；后端旧执行路径已下线（/api/prompt 410），两套引擎行为分叉已消除
             const userMessage = userMessageForRun(nodes.value);
+            // 委托开关在解析处生效：同一张图、同一进程里可切换委托/不委托（浏览器无 Electron 桥时为 undefined，原路径不变）
+            const nodeDelegate = resolveCanvasNodeDelegate();
             const { results, logs, errors, order, duration, bypassed, fragments } = await executeGraph(nodes.value, edges.value, {
                 cookCache,
                 targetIds,
+                ...(nodeDelegate ? { nodeDelegate } : {}),
                 // `用户输入`（影刀复刻四条流程首节点，on_waiting=stop）的提交值从这条口进引擎。
                 userMessage,
                 // 端口契约（42cf2fe8）：节点只读入端口 INPUT，宿主把同一份值投成；「等价一条上游边」；没提交 ⇒ 不投，节点自己按 on_waiting 显式报等表单

@@ -945,6 +945,12 @@
 .an-wb-count{padding:1px 6px;background:var(--an-wb-badge-bg);border-radius:10px;color:var(--an-wb-badge-fg);font-size:11px}
 .an-wb-context__meta,.an-wb-context__add .an-wb-input{font-size:12px}
 .an-wb-context__add{display:flex;gap:4px;padding:6px 10px}
+.an-wb-context__actions{display:flex;flex-wrap:wrap;gap:4px;padding:6px 10px;border-bottom:1px solid var(--an-wb-border)}
+.an-wb-context__action{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;background:transparent;border:0;border-radius:5px;color:var(--an-wb-text);cursor:pointer;font-size:12px;text-align:left}
+.an-wb-context__action:hover{background:var(--an-wb-hover)}
+.an-wb-context__action:disabled{opacity:.45;cursor:default}
+.an-wb-context__action:disabled:hover{background:transparent}
+.an-wb-context__action-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .an-wb-context__body{flex:1;overflow-y:auto;padding:6px 10px}
 .an-wb-filecard{padding:8px;margin-bottom:6px;background:var(--an-wb-surface-soft);border:1px solid var(--an-wb-border);border-radius:8px}
 .an-wb-filecard__head{display:flex;align-items:center;gap:6px}

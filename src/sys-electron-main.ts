@@ -1,6 +1,6 @@
 'use strict'
 /* electron-main.ts — Electron 主进程（启动器）。原 src/electron/main/main.ts；流程（复刻原 IcesyAgent 桌面端）：1. 解析后端配置（mock / real）；2. spawn() 启动后端（server）—— 并剥离 ELECTRON_RUN_AS_NODE 修复旧坑；3. 等待后端就绪（健康检查）；4. 创建主窗口，加载 Vue 渲染层（dev → Vite；打包 → dist/index.html）；产物布局（esbuild bundle → src/electron/out/main.cjs，package.json main 指向）：__dirname = <root>/src/electron/out；- preload.cjs       同目录产物；- app-icon.ico      <root>/src/（窗口/任务栏/托盘多尺寸图标：16-48 BMP + 256 PNG；扁平化后与 main.cjs 同级）；- tray-icon.png     <root>/src/electron/（托盘兜底 png，相对 out/ 上跳一级, 与项目根层级无关）；- dist/index.html   <root>/dist/（Vite 构建产物；经 launcher-core 的 PROJECT_ROOT 定位；不再按 __dirname 上跳固定级数，搬家/打包皆免疫） */
-import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, nativeTheme, shell, protocol, session } from 'electron'
+import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, nativeTheme, shell, protocol, session, utilityProcess } from 'electron'
 import { stat } from 'node:fs/promises'
 import { extname, isAbsolute, normalize } from 'node:path'
 // shell 浏览器宿主（合并修复 2026-10-09：-X theirs 覆盖 import 块而调用点幸存，此处补回）
@@ -33,6 +33,9 @@ import { defaultWritableRoots } from './core-workspace-roots.ts'
 import { settingsFile, homeWorkspace } from './core-user-layout.ts'
 // userData 隔离判据（唯一出处）：显式绝对路径才允许隔离，其余一律回退默认，绝不共用用户实例 profile 顶掉 8201
 import { USER_DATA_OVERRIDE_ENV, resolveUserDataDir } from './core-userdata-isolation.ts'
+// 单节点执行委托宿主（画布 → 主进程 → utilityProcess 受控进程 → 结果回传）
+import { createNodeDelegateHost, type NodeDelegateHost } from './node-delegate-host.ts'
+import { NODE_DELEGATE_IPC, NODE_DELEGATE_TARGET_TYPE } from './node-delegate.ts'
 import { resolvePackagesMode } from './sys-packages-mode.ts'
 import { packageContentType, resolvePackageRequest } from './sys-package-protocol.ts'
 import { selfCheckOutPath } from './core-self-check.ts'
@@ -838,6 +841,9 @@ function cleanup() {
     }
   }
   cleanupComfy()
+  // 单节点执行委托：退出时回收仍在跑的受控进程
+  try { nodeDelegateHost?.dispose() } catch { /* ignore */ }
+  nodeDelegateHost = null
 }
 
 // 窗口控制（自定义标题栏的 min/max/close 按钮）；若仍写死 mainWindow，点设置窗的关闭会把主窗关掉）。取不到 sender 才退回主窗
@@ -1011,6 +1017,41 @@ ipcMain.handle('shell-browser:clear-login', async () => {
   } catch (e) {
     return { ok: false, error: String((e as Error)?.message || e) }
   }
+})
+
+// ── 单节点执行委托（第一条窄路径）：画布点名节点（合并）→ IPC node-delegate:run → 主进程 → utilityProcess 受控进程 → 结果回传 ──
+// fork 只在收到渲染层第一次请求时发生（此时 app 必然已 ready；模块顶层直接 fork 会静默失败）；受控进程脚本同目录 delegate-worker.cjs
+let nodeDelegateHost: NodeDelegateHost | null = null
+function ensureNodeDelegateHost(): NodeDelegateHost {
+  if (nodeDelegateHost) return nodeDelegateHost
+  const workerPath = path.join(__dirname, 'delegate-worker.cjs')
+  nodeDelegateHost = createNodeDelegateHost({
+    fork: () => {
+      const child = utilityProcess.fork(workerPath, [], { serviceName: 'aziya-node-delegate' })
+      return {
+        postMessage: (message: unknown) => { child.postMessage(message) },
+        kill: () => { try { child.kill() } catch { /* 已经退出 */ } },
+        onMessage: (cb) => { child.on('message', (message: unknown) => cb(message)) },
+        onExit: (cb) => { child.on('exit', (code: number) => cb(code)) },
+      }
+    },
+    allowedNodeType: NODE_DELEGATE_TARGET_TYPE,
+    timeoutMs: Number(process.env.AZIYA_NODE_DELEGATE_TIMEOUT_MS) || 30000,
+    cancelGraceMs: Number(process.env.AZIYA_NODE_DELEGATE_CANCEL_GRACE_MS) || 300,
+    log: (msg) => console.log(msg),
+  })
+  return nodeDelegateHost
+}
+ipcMain.handle(NODE_DELEGATE_IPC.run, async (_e, req: unknown) => {
+  try {
+    return await ensureNodeDelegateHost().run(req)
+  } catch (err) {
+    return { ok: false, logs: [], error: { name: 'Error', message: `[node-delegate] 主进程处理失败: ${err instanceof Error ? err.message : String(err)}` } }
+  }
+})
+ipcMain.on(NODE_DELEGATE_IPC.cancel, (_e, payload: unknown) => {
+  const runId = payload && typeof payload === 'object' ? (payload as { runId?: unknown }).runId : undefined
+  try { ensureNodeDelegateHost().cancel(runId) } catch { /* app 退出途中忽略 */ }
 })
 
 // 下载：真实浏览器点「下载」不该静默消失。Electron 缺省落到系统下载目录；这里只把进度与结局转给那扇窗（界面上给一条读数），不替用户改路径；⚠ 必须等 app ready 才能拿 session（2026-10-25 实测：提前拿会抛 "Session can only be received when app is ready"）
