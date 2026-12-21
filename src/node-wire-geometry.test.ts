@@ -21,6 +21,8 @@ import path from 'node:path'
 import { createApp, h } from 'vue'
 import { Position } from '@vue-flow/core'
 import { EDGE, PORT } from './node-plate-tokens.ts'
+import { nodeDefs } from './core-nodes.ts'
+import { railPreviewTarget, railTargetForEdge } from './node-multi-input-rail.ts'
 import { freeEndPath, getHoudiniPath, handleCenter, wireRadius } from './node-houdini-edge.ts'
 import { HoudiniConnectionLine } from './node-houdini-connection-line.ts'
 
@@ -169,14 +171,56 @@ describe('拖拽预览：终点自由 = 单弧 + 直线（原版锥形/J 形）�
     }
   })
 
+  it('吸附到 multi-rail 长条时：预览终点落在弧上（与连好后的边同落点），不是 handle 盒中心', () => {
+    // 真机 before 证据：预览终点 y=111.38（盒中心），松手后边终点 y=107.88（弧顶）——跳 3.5px。
+    // 根因：连接线预览用 th.y + ht/2，边用 railTargetForEdge 贴弧。二者必须共用同一落点。
+    const DEF = (nodeDefs as any)['合并']
+    const tn = { id: 'm', type: '合并', data: {}, dimensions: { width: 110, height: 33 } }
+    // 预览（还没有边）→ 槽位 0/1 = 弧顶中心，落点 baseY+0；边（该边已入表）→ 同一槽位。
+    const prev = railPreviewTarget({ targetNode: tn, targetDef: DEF, targetHandle: 'type:IN:DATA', edges: [], baseX: 400, baseY: 190 })
+    const edge = railTargetForEdge({ targetNode: tn, targetDef: DEF, targetHandle: 'type:IN:DATA', edgeId: 'e1', edges: [{ id: 'e1', source: 's', target: 'm', targetHandle: 'type:IN:DATA' }], baseX: 400, baseY: 190 })
+    expect(prev).toBeTruthy()
+    expect(edge).toBeTruthy()
+    expect(prev!.x).toBeCloseTo(edge!.x, 6)
+    expect(prev!.y).toBeCloseTo(edge!.y, 6)
+    // 弧顶落点 = baseY（盒上沿），不是盒中心 190+3.5
+    expect(prev!.y).toBeCloseTo(190, 3)
+    // 连接线预览必须消费这个 helper（否则真机仍跳）
+    expect(CL_SRC).toContain('railPreviewTarget(')
+    expect(CL_SRC).toContain('railSlotNormal(')
+  })
+
   it('canvas 注册 connection-line 插槽，不再传 Vue Flow 不认识的 connectionLineType: houdini', () => {
     expect(PANEL_SRC).toContain("'connection-line': (p) => h(HoudiniConnectionLine, p)")
     expect(PANEL_SRC).not.toMatch(/connectionLineType:\s*'houdini'/)
   })
 
+  it('换样式后预览与边仍同落点（shape 覆写：bone 与 cigar 弧不同，逐样对齐）', () => {
+    const DEF = (nodeDefs as any)['合并']
+    for (const shape of ['cigar', 'bone']) {
+      const tn = { id: 'm', type: '合并', data: { shape }, dimensions: { width: 110, height: 33 } }
+      const prev = railPreviewTarget({ targetNode: tn, targetDef: DEF, targetHandle: 'type:IN:DATA', edges: [], baseX: 400, baseY: 190 })
+      const edge = railTargetForEdge({ targetNode: tn, targetDef: DEF, targetHandle: 'type:IN:DATA', edgeId: 'e1', edges: [{ id: 'e1', source: 's', target: 'm', targetHandle: 'type:IN:DATA' }], baseX: 400, baseY: 190 })
+      expect(prev, shape).toBeTruthy()
+      expect(edge, shape).toBeTruthy()
+      expect(prev!.x, shape).toBeCloseTo(edge!.x, 6)
+      expect(prev!.y, shape).toBeCloseTo(edge!.y, 6)
+    }
+  })
+
   it('预览组件消费同一套几何与法线反查（防另写一条曲线）', () => {
     expect(CL_SRC).toContain('getHoudiniPath(')
     expect(CL_SRC).toContain('wireNormalForHandle(')
+  })
+})
+
+describe('连线颜色：先按 Houdini 原版 GraphWire（用户 2026-12-21 定调，logo 配色留到整体做完后）', () => {
+  const SHELL_CSS = readFileSync(path.resolve(process.cwd(), 'src/node-alpha-editor-shell.css'), 'utf8')
+  it('暗档 #5f91cc / 亮档 #00428f，取自本机 NodeGraphDark.inc:87 / NodeGraphLight.inc:87', () => {
+    const dark = SHELL_CSS.match(/--an-wire:\s*(#[0-9a-fA-F]{6})\s*;/g) || []
+    expect(dark.length).toBeGreaterThanOrEqual(2)
+    expect(dark[0]?.toLowerCase()).toContain('#5f91cc')
+    expect(dark[1]?.toLowerCase()).toContain('#00428f')
   })
 })
 

@@ -83,11 +83,11 @@
     --an-type-log: #a8845c;
     --an-type-chart: #5ac8fa;
 
-    /* 连线色 = 本应用主色青绿（--an-primary #2d9089 = logo 色）。
-       用户 2026-11-18 裁定：「所有连接线统一成我们的主色（logo 的青色），不要用蓝色」——
-       Houdini 的 GraphWire（暗 #5F91CC / 亮 #00428F）是蓝，我们跟品牌不跟它。
+    /* 连线色 = Houdini 原版 GraphWire：暗档 #5F91CC（NodeGraphDark.inc:87）。
+       用户 2026-12-21 定调：「颜色先按 Houdini 原版，等整体做出来后再改为 logo 主题配色」——
+       故暂从 Houdini 蓝，不再用 logo 青绿（--an-primary #2d9089）；后续换主题只改这两处令牌。
        线**统一色不分数据类型**（一眼看出拓扑，颜色不吵）。houdini-edge.ts 消费。 */
-    --an-wire: #2d9089;
+    --an-wire: #5f91cc;
     /* 端口类型色 (ui-10: port-types.js PORT_TYPES 消费, 随主题换肤) */
     --an-type-datatype-expression: #5AC8FA;
     --an-type-datatype-settings: #5AC8FA;
@@ -238,8 +238,8 @@
     --an-type-datatype-data: #4CAF50;
     --an-type-datatype-string: #4CAF50;
     --an-type-datatype-unknown: #6e6e6e;
-    /* 连线色 = 主色青绿（与暗档同色，= logo 色），统一色不分类型。 */
-    --an-wire: #2d9089;
+    /* 连线色 = Houdini 原版 GraphWire 亮档 #00428F（NodeGraphLight.inc:87）；暗档见上 #5f91cc。 */
+    --an-wire: #00428f;
     /* MS-12 小说域端口色（浅档；nv.* 节点族消费, 与各节点主色同族） */
     --an-type-datatype-novelplan: #0D47A1;
     --an-type-datatype-noveldraft: #0D47A1;

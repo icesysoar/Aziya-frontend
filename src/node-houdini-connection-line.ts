@@ -6,11 +6,12 @@
 //   · 拖到目标接口上时吸附：终点改用目标接口圆心 + 目标端口法线，与连好后的边同形。
 // 半径/线宽与边组件同源：wireRadius / EDGE.WIDTH（0.6px）。
 import { h } from 'vue';
-import { Position } from '@vue-flow/core';
+import { Position, useVueFlow } from '@vue-flow/core';
 import { getHoudiniPath, handleCenter, normalOf } from './node-houdini-edge.ts';
 import { EDGE, PORT } from './node-plate-tokens.ts';
 import { getNodeDef } from './node-registry.ts';
 import { wireNormalForHandle } from './node-wire-angle.ts';
+import { railPreviewTarget, railSlotNormal } from './node-multi-input-rail.ts';
 
 export const HoudiniConnectionLine = {
     name: 'HoudiniConnectionLine',
@@ -27,6 +28,10 @@ export const HoudiniConnectionLine = {
         targetHandle: { type: [Object, String], default: null },
     },
     setup(props) {
+        // 与边组件同源：多输入长条的预览落点要按已有入边数算槽位，才能和松手后的边同一颗点。
+        // 单测独立渲染无 provider → 退回 null（预览走普通圆心，零变化）。
+        let flow: any = null;
+        try { flow = useVueFlow(); } catch (e) { flow = null; }
         return () => {
             const srcDef = props.sourceNode
                 ? getNodeDef(props.sourceNode.type || props.sourceNode.data?.type)
@@ -56,13 +61,34 @@ export const HoudiniConnectionLine = {
                 const cp = props.targetNode.computedPosition || { x: 0, y: 0 };
                 const w = Number.isFinite(th.width) && th.width > 0 ? th.width : PORT.size;
                 const ht = Number.isFinite(th.height) && th.height > 0 ? th.height : PORT.size;
-                targetX = cp.x + th.x + w / 2;
-                targetY = cp.y + th.y + ht / 2;
                 const tgtDef = getNodeDef(props.targetNode.type || props.targetNode.data?.type);
-                targetNormal = wireNormalForHandle(
-                    props.targetNode, tgtDef, th.id, 'input',
-                    normalOf(th.position || props.targetPosition),
-                );
+                // 长条：预览落点 = 该条边松手后会占的槽位（贴弧），不是 handle 盒中心。
+                const rail = railPreviewTarget({
+                    targetNode: props.targetNode,
+                    targetDef: tgtDef,
+                    targetHandle: th.id,
+                    edges: flow && flow.edges ? flow.edges.value : null,
+                    // 边组件 baseX/baseY = VueFlow getHandlePosition(Top)：x = 盒中心、y = 盒**上沿**。
+                    // 预览必须同口径；若 y 用盒中心 (+ht/2) 就与连好的边差半个盒高（真机 3.5px）。
+                    baseX: cp.x + th.x + w / 2,
+                    baseY: th.position === Position.Bottom ? cp.y + th.y + ht : cp.y + th.y,
+                });
+                if (rail) {
+                    targetX = rail.x;
+                    targetY = rail.y;
+                    targetNormal = railSlotNormal(rail.shape, rail.index, rail.total)
+                        ?? wireNormalForHandle(
+                            props.targetNode, tgtDef, th.id, 'input',
+                            normalOf(th.position || props.targetPosition),
+                        );
+                } else {
+                    targetX = cp.x + th.x + w / 2;
+                    targetY = cp.y + th.y + ht / 2;
+                    targetNormal = wireNormalForHandle(
+                        props.targetNode, tgtDef, th.id, 'input',
+                        normalOf(th.position || props.targetPosition),
+                    );
+                }
                 targetFree = false;
             }
 

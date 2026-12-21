@@ -254,6 +254,32 @@ export interface RailTarget {
 }
 
 /**
+ * 拖拽预览用：正在拖的这条边还没进边表，按「已有入边数」推出它会占的槽位（index = 现有条数，
+ * total = 现有条数 + 1），落点与松手后 railTargetForEdge 算出的**同一颗槽位**一致。
+ * 这样预览终点贴弧、与连好后的边不跳（真机 before：预览盒中心 y=111.38、连好 y=107.88，跳 3.5px）。
+ * 非 multi-input / 端口找不到 → null（调用方按普通圆心处理，零变化）。
+ */
+export function railPreviewTarget(p: {
+  targetNode: any
+  targetDef: unknown
+  targetHandle: unknown
+  edges: unknown
+  baseX: number
+  baseY: number
+}): RailTarget | null {
+  if (!p || !p.targetNode || !isMultiInputPort(p.targetDef, p.targetHandle)) return null
+  const portName = parsePortName(String(p.targetHandle ?? ''))
+  if (!portName) return null
+  const count = inputEdgesForPort(p.edges, String(p.targetNode.id ?? ''), portName).length
+  const shape = shapeForNodeType(p.targetNode.type || p.targetNode.data?.type, p.targetNode.data?.shape)
+  const rawW = Number(p.targetNode.dimensions?.width ?? p.targetNode.width ?? 0)
+  const nodeWidth = Number.isFinite(rawW) && rawW > 0 ? rawW : 110
+  const dx = railOffsetPx(shape, count, count + 1, nodeWidth)
+  const dy = railYOffsetPx(shape, count, count + 1, nodeWidth)
+  return { x: p.baseX + dx, y: p.baseY + dy, index: count, total: count + 1, shape }
+}
+
+/**
  * 边组件用：这条边若接在 multi-input 长条上，返回沿长条分布后的端点（x 按槽位、y 贴弧）；
  * 非 multi-input / 端口找不到 / 边不在边表里 → null（调用方按原坐标画，零变化）。
  */
