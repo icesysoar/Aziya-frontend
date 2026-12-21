@@ -20,6 +20,12 @@ import type { NodeFlagId } from './node-tile.ts'
 
 /** 本仓类型 → Houdini 族（精确命中优先）。当前节点全是 SOP 系流程，故表项都落 sop。 */
 export const EXACT_FAMILY_BY_TYPE: Readonly<Record<string, string>> = {
+  // C05a：manifest 可用包节点（核心节点 + 样例包）显式落 SOP 流程族
+  '合并': 'sop',
+  '几何源': 'sop',
+  '分裂': 'sop',
+  '循环': 'sop',
+  'example.hello': 'sop',
   'comfyui-nodes/load-image': 'sop',
   'comfyui-nodes/save-image': 'sop',
   'minimax-h3/ksampler-select': 'sop',

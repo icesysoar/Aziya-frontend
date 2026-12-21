@@ -57,6 +57,11 @@ export const EXACT_SHAPE_BY_TYPE: Readonly<Record<string, string>> = {
   // 一手证据：Houdini 21.0.440 houdini/default.nodeshapes:54 = ["Sop/merge", "cigar"]
   // （不是按语义猜的——本机原文件逐字命中；cigar 几何数据在 node-shapes.generated.ts 已是逐点 1:1）
   '合并': SHAPE_CIGAR,
+  // ── C05a：manifest 可用包节点（核心节点 + 样例包）逐型显式登记，不靠族兜底 ──
+  '几何源': SHAPE_TABBED_LEFT,   // 数据源/装载语义（同 Houdini Sop/file）
+  '分裂': SHAPE_TILTED,          // 普通计算（一进多出，形状按普通节点）
+  '循环': SHAPE_TILTED,          // 子图容器（普通节点默认形状）
+  'example.hello': SHAPE_TILTED, // 样板包节点（v2 点号类型前缀，显式登记）
 
   // ── 数据源 / 装载类 → tabbed_left（Houdini: Sop/file、Sop/fbx）
   'comfyui-nodes/load-image': SHAPE_TABBED_LEFT,

@@ -311,16 +311,52 @@ function checkBoardHardcodedBackground(dir: string, files: string[]): string[] {
 }
 
 /** DS-01：颜色归壳设计系统，包不得自带硬编码色值（主题只换值不换名，包只声明语义） */
+const CSS_NAMED_COLORS = new Set([
+  'black', 'silver', 'gray', 'grey', 'white', 'maroon', 'red', 'purple', 'fuchsia', 'magenta',
+  'green', 'lime', 'olive', 'yellow', 'navy', 'blue', 'teal', 'aqua', 'cyan', 'orange',
+  'aliceblue', 'antiquewhite', 'aquamarine', 'azure', 'beige', 'bisque', 'blanchedalmond',
+  'blueviolet', 'brown', 'burlywood', 'cadetblue', 'chartreuse', 'chocolate', 'coral',
+  'cornflowerblue', 'cornsilk', 'crimson', 'darkblue', 'darkcyan', 'darkgoldenrod', 'darkgray',
+  'darkgreen', 'darkkhaki', 'darkmagenta', 'darkolivegreen', 'darkorange', 'darkorchid',
+  'darkred', 'darksalmon', 'darkseagreen', 'darkslateblue', 'darkslategray', 'darkturquoise',
+  'darkviolet', 'deeppink', 'deepskyblue', 'dimgray', 'dodgerblue', 'firebrick', 'floralwhite',
+  'forestgreen', 'gainsboro', 'ghostwhite', 'gold', 'goldenrod', 'greenyellow', 'honeydew',
+  'hotpink', 'indianred', 'indigo', 'ivory', 'khaki', 'lavender', 'lavenderblush', 'lawngreen',
+  'lemonchiffon', 'lightblue', 'lightcoral', 'lightcyan', 'lightgoldenrodyellow', 'lightgray',
+  'lightgreen', 'lightpink', 'lightsalmon', 'lightseagreen', 'lightskyblue', 'lightslategray',
+  'lightsteelblue', 'lightyellow', 'limegreen', 'linen', 'mediumaquamarine', 'mediumblue',
+  'mediumorchid', 'mediumpurple', 'mediumseagreen', 'mediumslateblue', 'mediumspringgreen',
+  'mediumturquoise', 'mediumvioletred', 'midnightblue', 'mintcream', 'mistyrose', 'moccasin',
+  'navajowhite', 'oldlace', 'olivedrab', 'orangered', 'orchid', 'palegoldenrod', 'palegreen',
+  'paleturquoise', 'palevioletred', 'papayawhip', 'peachpuff', 'peru', 'pink', 'plum',
+  'powderblue', 'rebeccapurple', 'rosybrown', 'royalblue', 'saddlebrown', 'salmon', 'sandybrown',
+  'seagreen', 'seashell', 'sienna', 'skyblue', 'slateblue', 'slategray', 'snow', 'springgreen',
+  'steelblue', 'tan', 'thistle', 'tomato', 'turquoise', 'violet', 'wheat', 'whitesmoke', 'yellowgreen',
+])
+
 function checkPackageColors(dir: string, files: string[]): string[] {
   const errors: string[] = []
-  const targets = files.filter((rel) => /\.(mjs|js|css|vue)$/.test(rel) && !rel.startsWith('node_modules/'))
+  const targets = files.filter((rel) => /\.(mjs|js|css|vue|ts)$/.test(rel) && !rel.startsWith('node_modules/'))
   const hex = /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/
-  const fn = /\b(?:rgb|rgba|hsl|hsla)\s*\(/i
+  const fn = /\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(/i
+  const namedRe = /\b(?:color|background|background-color|border-color|outline-color|fill|stroke)\s*[:=]\s*['"`]?([a-zA-Z]+)['"`]?/gi
   for (const rel of targets) {
     let source = ''
     try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
-    const hit = source.match(hex) || source.match(fn)
-    if (hit) errors.push(`DS-01 ${rel} 出现硬编码颜色 ${hit[0]} —— 外观归壳设计系统，包只准用 var(--token) 或省略让壳按类型派生`)
+    let hit: string | null = null
+    const hexHit = source.match(hex)
+    if (hexHit) hit = hexHit[0]
+    if (!hit) {
+      const fnHit = source.match(fn)
+      if (fnHit) hit = fnHit[0]
+    }
+    if (!hit) {
+      for (const m of source.matchAll(namedRe)) {
+        const word = String(m[1] || '').toLowerCase()
+        if (CSS_NAMED_COLORS.has(word)) { hit = m[0].trim(); break }
+      }
+    }
+    if (hit) errors.push(`DS-01 ${rel} 出现硬编码颜色 ${hit}（裸色值）—— 外观归壳设计系统，包只准用 var(--an-*) 或省略让壳按类型派生`)
   }
   return errors
 }

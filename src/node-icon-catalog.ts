@@ -269,6 +269,11 @@ export const NODE_TYPE_ICON_MAP = {
   '文本输入': 'text',
   '代码输入': 'code',
   '合并': 'graph', // 壳内置核心节点；复用目录已有的多节点汇流字形（不自画 merge）
+  // C05a：manifest 可用包节点（核心节点 + 样例包）显式登记到壳图标目录已有 key
+  '几何源': 'box',
+  '分裂': 'layout',
+  '循环': 'refresh',
+  'example.hello': 'sparkles',
   // 2026-09-24 旧文档兼容退役: 参数/Python/数据源 + UI 复合体九件套的图标行随其执行器删去；(见 node-executors.ts 头注)。仍留在表里的是当前有定义通道的类型
   // WQ 图标不走这里：各节点 register.js 已用 def.icon 声明（nodeIconKey 优先级 def.icon > 本表 > infer），
   // 真正缺的是字形目录里没有 lock/search/vault/zap 四枚（已在 TYPE_ICON_GLYPHS 补齐），不是映射表。
