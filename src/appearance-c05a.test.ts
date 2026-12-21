@@ -35,6 +35,8 @@ const SRC_ROOT = path.join(__dirname, '..')
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(SRC_ROOT, 'docs', 'aziya-baseline-manifest.json'), 'utf8'))
 const usablePackages = ((MANIFEST.packages || []) as any[]).filter((p) => p && p.usable === true && p.wip === false)
 const usableTypes: string[] = Array.from(new Set(usablePackages.flatMap((p) => (p.types || []).map(String))))
+// 合并语义（Houdini default.nodecolors 原表无 merge 条目）保持中性灰 null，不硬造色
+const MERGE_SEMANTIC_TYPES = new Set(['合并', 'subtext.merge', 'subarray.merge'])
 
 const tempDirs: string[] = []
 afterEach(() => {
@@ -52,10 +54,10 @@ describe('C05a 壳消费四张外观映射：manifest 可用包全覆盖', () =>
       expect(shapeForType(type)).not.toBe('rect')
       expect(shapeForNodeType(type)).toBe(shapeForType(type))
 
-      // 颜色：壳类型色表派生为可消费 rgb()；合并按 Houdini 原表无条目 → null（中性灰，不硬造色）
+      // 颜色：壳类型色表派生为可消费 rgb()；合并语义按 Houdini 原表无条目 → null（中性灰，不硬造色）
       const color = nodeTypeColorOf(type)
-      if (type === '合并') {
-        expect(color, '合并 Houdini 原表无色，应回落 null').toBeNull()
+      if (MERGE_SEMANTIC_TYPES.has(type)) {
+        expect(color, `${type} 合并语义 Houdini 原表无色，应回落 null`).toBeNull()
       } else {
         expect(color, `${type} 未从壳颜色表派生`).toMatch(/^rgb\(\d+, \d+, \d+\)$/)
       }

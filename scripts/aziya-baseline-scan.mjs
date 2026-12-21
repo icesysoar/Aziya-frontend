@@ -76,6 +76,8 @@ const WIP = [
   { path: 'src/node-chip-progress.test.ts', kind: 'user-wip', note: '用户 WIP 测试文件，不改不提交' },
   { path: 'src/node-alpha-node-layout-fix.css', kind: 'user-wip', note: '用户 WIP 样式文件，不改不提交' },
 ]
+/** H01 复核（D02/D03 后）：真实最小可用包 id（D05 纯函数包 + E01 子图包）；不造假样本、不扩用途 */
+const DEFAULT_REAL_PACKAGE_IDS = new Set(['pure-fn', 'sub-text-clean', 'sub-json-map', 'sub-array-filter'])
 
 function scanPackages() {
   const registry = readJson(path.join(NP, 'registry.json'))
@@ -185,6 +187,11 @@ function scanPackages() {
       p.usable = true
       p.gapReason = ''
       p.notes = '本地样板包（.gitignore 忽略）；纯函数 example.hello，可作最小可用样本'
+    } else if (DEFAULT_REAL_PACKAGE_IDS.has(p.id)) {
+      // H01 复核（D02/D03 后）：D05/E01 落地的真实最小可用包，离线确定性、契约与运行闸 PACKAGE=OK
+      p.usable = true
+      p.gapReason = ''
+      p.notes = 'D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记'
     } else if (p.id === 'workbuddy-workflow') {
       p.usable = false
       p.gapReason = '用户 WIP（受保护路径 node-packages/workbuddy-workflow/），不取样不改动'
@@ -260,6 +267,8 @@ function buildNodes(execNames, coreDefs, packages) {
       }
       if (p.id === 'example-node') {
         notes = '本地样板包（node-packages/example-node，.gitignore 忽略）；execute 纯函数，mode=dated 拼接当日日期'
+      } else if (DEFAULT_REAL_PACKAGE_IDS.has(p.id)) {
+        notes = 'D02/D03 真实最小可用包节点（D05/E01 落地）'
       } else if (p.id === 'workbuddy-workflow') {
         usable = false
         gapReason = '用户 WIP：node-packages/workbuddy-workflow/ 受保护，不取样'
@@ -879,20 +888,20 @@ function main() {
       suggestedTask: 'A05（D02 补带 required 口的真实包后可替换）',
     },
     {
-      id: 'gap-default-cases-d05-e01-e03',
+      id: 'gap-default-loop-workflow-runtime-seed',
       category: 'sample',
-      target: 'D05/E01/E03 默认样本',
-      gapReason: 'D05 3 个纯函数新需求、E01 3 个子图包、E03 3 条循环工作流当前仓内不存在（禁止造假样本）',
-      impact: '相关任务需先按提示词默认值用真实节点/包实现后再验收',
-      suggestedTask: 'D05 / E01 / E03',
+      target: 'E03 默认循环工作流',
+      gapReason: 'E03 3 条默认循环工作流（源→循环→合并）由运行时播种 src/sys-seed-default-loop-workflows.ts 物化到私有根，不在包 workflows/ 或用户工作流目录，未计入本清单可用工作流计数（E03 已实测内部路径连续 10 次一致）',
+      impact: 'G01/G03 取 3 条默认循环工作流需经临时私有根播种后读取，不当作包/用户工作流样本',
+      suggestedTask: 'H01 / G01 / G03',
     },
     {
       id: 'gap-f01-preset-workflows',
       category: 'sample',
       target: 'F01 preset workflows',
-      gapReason: '预设工作流可用样本仅 example-node/my-hello 与 A00 基线图，远少于快捷入口 20 上限',
-      impact: 'F01 快捷入口会不足 20，须如实写 gap',
-      suggestedTask: 'F01 / H01',
+      gapReason: `预设工作流可用样本当前 ${usableWorkflows.length} 条（包工作流 + A00 基线图），另有 3 条 E03 默认循环工作流运行时播种；仍不足快捷入口 20 上限，如实写 gap`,
+      impact: 'F01 快捷入口按实有数量返回，不足 20 不硬造',
+      suggestedTask: 'F01',
     },
   )
 

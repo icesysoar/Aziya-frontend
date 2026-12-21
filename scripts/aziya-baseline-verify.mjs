@@ -139,11 +139,12 @@ ok(g.schema === 'aziya-baseline-gaps/v1', 'gaps schema mismatch')
 ok(Array.isArray(g.gaps) && g.gaps.length === g.summary.total, 'gaps summary.total mismatch')
 for (const n of m.nodes.filter((x) => !x.usable)) ok(g.gaps.some((x) => x.target === `node:${n.type}`), `gaps missing unusable node target: node:${n.type}`)
 for (const p of m.packages.filter((x) => !x.usable)) ok(g.gaps.some((x) => x.target === `package:${p.id}`), `gaps missing unusable package target: package:${p.id}`)
+const TARGET_COUNT = { nodes: 20, workflows: 10, packages: 30 }
 for (const t of ['nodes', 'workflows', 'packages']) {
   const cur = t === 'nodes' ? m.nodes.filter((n) => n.usable && !n.wip).length
     : t === 'workflows' ? m.workflows.filter((w) => w.usable && !w.wip).length
       : m.packages.filter((p) => p.usable && !p.wip && p.kind !== 'template').length
-  if (cur < 30 || (t !== 'packages' && cur < (t === 'nodes' ? 20 : 10))) {
+  if (cur < TARGET_COUNT[t]) {
     ok(g.gaps.some((x) => x.id === `gap-target-${t}`), `missing target gap gap-target-${t} (current=${cur})`)
   }
 }
