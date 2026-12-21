@@ -23,6 +23,8 @@ import { backendOfflineHeadline, backendOfflineTail, describeBackendError } from
 import { builtinTemplates, instantiateTemplate } from './core-builtin-templates.ts'
 import { useUiStore } from './ui-store.ts'
 import CanvasPanel from './node-canvas-panel.ts'
+// F03: 载图回放时还原画布视口（缩放/平移）
+import { sanitizeCanvasViewport } from './layout-keep-f03.ts'
 // 放弃 VueFlow override 路线（内部 store 残留瓦片坐标, 八次裁决封死）。
 // 画布 v-show 隐藏**不卸载**: VueFlow 内部 store 全程只见编排几何, 切回零残留。
 import AppDockLayout from './AppDockLayout.vue'
@@ -99,10 +101,11 @@ onMounted(async () => {
 
 /** 多工作流: 整体替换画布图 (对齐 applyTemplate 的 flow.setNodes/setEdges 机制) */
 function onLoadGraph(e: Event) {
-  const g = (e as CustomEvent).detail as { nodes?: unknown[]; edges?: unknown[] } | undefined
+  const g = (e as CustomEvent).detail as { nodes?: unknown[]; edges?: unknown[]; ui?: { viewport?: unknown } } | undefined
   if (!g) return
   const nodes = (g.nodes || []) as never[]
   const edges = (g.edges || []) as never[]
+  const vp = sanitizeCanvasViewport(g.ui?.viewport)
   try {
     if (typeof (flow as any).setNodes === 'function') (flow as any).setNodes(nodes)
     if (typeof (flow as any).setEdges === 'function') (flow as any).setEdges(edges)
@@ -111,7 +114,13 @@ function onLoadGraph(e: Event) {
   // stream-01 P2: 换图即换 nodeId 域 —— 执行结果/节点状态/日志全按 nodeId 键，不清会让
   // 上一张图的结果被新图同 id 节点读到（「数据串了」）。
   ui.clearRunState()
-  nextTick(() => { try { (flow as any).fitView?.({ padding: 60 }) } catch { /* ignore */ } })
+  nextTick(() => {
+    try {
+      // F03: 盘上存过视口就还原它（缩放/平移一致）；没有才 fitView 兜底
+      if (vp) (flow as any).setViewport?.(vp)
+      else (flow as any).fitView?.({ padding: 60 })
+    } catch { /* ignore */ }
+  })
 }
 
 // 退改: 移除模板市场事件桥监听 (与 onMounted 添加成对)

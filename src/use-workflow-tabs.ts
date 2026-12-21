@@ -38,6 +38,8 @@ import type { Mode, EditSubState } from './ui-store.ts'
 import { onPageHideFlush } from './core-user-settings.ts'
 import { flushRegisteredDockLayout } from './core-dock-layout-stability.ts'
 import { isPresetLocked } from './core-zone-record.ts'
+// F03: 载图回放时还原画布视口（缩放/平移）
+import { sanitizeCanvasViewport } from './layout-keep-f03.ts'
 export function useWorkflowTabs(deps: { ui: any; toast: any }) {
   const { ui, toast } = deps
 
@@ -48,7 +50,7 @@ interface WfGraph {
   layout?: unknown
   blocks?: unknown[]
   /** 界面状态快照: 每个工作流记住自己的 编辑/应用/使用 态 (editMode 是派生值不入快照) */
-  ui?: { mode: string; subState: string | null }
+  ui?: { mode: string; subState: string | null; viewport?: { x: number; y: number; zoom: number } | null }
   /** 应用形态瓦片布局快照 (split 树 JSON) 随工作流往返切页 */
   appLayout?: unknown
   /** 编辑态暂存区 (存放但不显示) 的节点 id 集合 */
@@ -271,7 +273,7 @@ function liveFields() {
     stashed: Array.isArray(ui.stashedNodes) ? ui.stashedNodes : undefined,
     // ③: 分组的真相源在 ui-store（画布与 tab 快照共读同一份，不再各存一份 ref）
     groups: (Array.isArray(ui.groups) ? ui.groups : []) as any[],
-    ui: { mode: ui.mode, subState: ui.subState ?? null },
+    ui: { mode: ui.mode, subState: ui.subState ?? null, viewport: ui.canvasViewport ?? null },
   }
 }
 function liveGraph(): WfGraph {
@@ -433,8 +435,8 @@ function remoteToGraph(remote: any): WfGraph {
     // ③: 分组随盘上文档往返；旧文档没这个键 = 这张图从来没存过组（空表是事实，不是丢数据）
     groups: Array.isArray(remote.groups) ? clone(remote.groups) : [],
     ui: remote.uiState && remote.uiState.mode
-      ? { mode: remote.uiState.mode, subState: remote.uiState.subState ?? null }
-      : { mode: 'use', subState: null },
+      ? { mode: remote.uiState.mode, subState: remote.uiState.subState ?? null, viewport: sanitizeCanvasViewport(remote.uiState.viewport) }
+      : { mode: 'use', subState: null, viewport: null },
   }
 }
 
@@ -506,6 +508,8 @@ async function applyGraphSideEffects(type: string, g: WfGraph) {
     ui.mode = g.ui.mode as Mode
     ui.subState = g.ui.subState as EditSubState | null
   }
+  // F03: 画布视口随图回来（盘上 uiState.viewport），切图/重载后缩放一致
+  ui.setCanvasViewport((g.ui as { viewport?: unknown } | undefined)?.viewport ?? null)
 }
 
 function onWfSwitchFail(what: string, type: string, e: unknown) {

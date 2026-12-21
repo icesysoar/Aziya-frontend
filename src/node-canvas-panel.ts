@@ -46,6 +46,8 @@ import { subscribeSettingsSaved } from './core-settings-live.ts';
 import GroupLayer, { createGroup } from '../node-packages/bridge/core/bridge-group-layer.ts';
 // 套娃：父子这一维是几何现算的（判据住 lib/node-groups.ts 一份，画布不另算一遍）；这里只问两句要说给用户的话：新建这块框套进了谁、拆这块框时里面还剩几块子框
 import { groupParentId, childGroupCount, collapsedHiddenNodeIds } from './node-groups.ts';
+// F03: 画布视口（缩放/平移）还原与回写
+import { sanitizeCanvasViewport } from './layout-keep-f03.ts';
 import TopMenuFull from './ui-TopMenuFull.vue';
 // J1+J3: 确认对话框 + 拾色器弹窗 (命令式调用组件)
 import ConfirmDialog from './ui-ConfirmDialog.vue';
@@ -809,6 +811,12 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             if (Array.isArray(serverData.stashed)) ui.setStashedNodes(serverData.stashed);
                             // ③: 分组随图一并回来（盘上无此字段 = 这张图确实没分过组）
                             if (Array.isArray(serverData.groups)) ui.setGroups(serverData.groups);
+                            // F03: 重载后缩放还原 —— 盘上 uiState.viewport 是上次保存时的视口
+                            const savedVp = sanitizeCanvasViewport((serverData.uiState as { viewport?: unknown } | null)?.viewport);
+                            if (savedVp) {
+                                ui.setCanvasViewport(savedVp);
+                                nextTick(() => { try { (flowInstance as any)?.setViewport?.(savedVp); } catch (e) { logger.warn('画布', '恢复视口失败', e); } });
+                            }
                             const defaultWs = workspaces.value.find(w => w.id === 'ws_default');
                             if (defaultWs) {
                                 defaultWs.nodes = serverData.nodes;
@@ -1684,7 +1692,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             nodeTypes: nodeTypes.value,
                             edgeTypes: houdiniEdgeTypes,
                             // nodes-66 PM 七次驳回: 应用态禁 fitViewOnInit —— 重载恢复应用态时；fitView 等节点载入后才跑, 时序竞态会覆盖 Chrome 的 1200ms 归位；(真机实测 zoom 0.39/2.17 缩略图, 瓦片 screenX 换算全失真)；应用态视口恒 {0,0,1} (Chrome normalizeAppViewport 负责)
-                            fitViewOnInit: !appCanvasActive.value,
+                            // F03: 盘上存过视口（ui.canvasViewport）时不让 fitViewOnInit 抢回全览，否则缩放重载后必被覆盖
+                            fitViewOnInit: !appCanvasActive.value && !ui.canvasViewport,
                             minZoom: 0.2,          // C3: 对齐原版缩放范围
                             maxZoom: 2.5,
                             snapToGrid: settings.value.snapToGrid !== false,
@@ -1743,7 +1752,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             onPaneClick: onPaneClick,           // C4: 双击画布空白放大 1.5×
                             'onUpdate:nodes': onUpdateNodes,
                             'onUpdate:edges': onUpdateEdges,
-                            onViewportChange: (vp) => { flowViewport.value = { x: vp.x, y: vp.y, zoom: vp.zoom }; },
+                            onViewportChange: (vp) => { flowViewport.value = { x: vp.x, y: vp.y, zoom: vp.zoom }; ui.setCanvasViewport(flowViewport.value); },
                             style: 'width:100%;height:100%',
                         }, {
                             default: () => [
