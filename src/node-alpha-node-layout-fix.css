@@ -708,6 +708,25 @@
   --an-flag-softlock: #c4e361;         /* GraphSoftLockFlag —— sop.json 槽 1 的 secondaryflag K */
   --an-flag-template: #dd7dd7;
   --an-flag-display: #308dff;
+  /* 节点环浮窗（Houdini 21 GraphFlyout，2026-12-21）：圆盘/紫芯 = 显示旗/渲染旗高亮圆，
+     色值抄源码 NodeGraphDark.inc GraphDisplayHighlight #44679A / GraphRenderHighlight #9273CB
+     （浅色主题在下方 [data-theme] 块覆盖成 NodeGraphLight.inc #37547D）；半透明叠画布背景
+     （原版截图反推：圆盘 0.5、紫芯 0.4，浅色主题下才不发黑）。灰帽/灰点是节点接口，不在这里。
+     信息底 = GraphFlyoutInfo GREY(0.1)=#191919；接口灰 = GraphConnector Dark 0.7 0.7 0.7=#b3b3b3 */
+  --an-ring-disc: #44679a;
+  --an-ring-core: #9273cb;
+  --an-ring-info: #191919;
+  --an-ring-icon-bypass: #e7c339;
+  --an-ring-icon-display: #5a9ade;
+  --an-ring-icon-info: #e7e7e7;
+  --an-ring-icon-lock: #96becf;
+  --an-ring-icon-template: #bea5c7;
+  --an-ring-icon-template-spine: #dcc4e4;
+  /* 接口色 = GraphConnector（NodeGraphDark.inc 0.7 0.7 0.7 = #b3b3b3；浅色主题取 NodeGraphLight.inc
+     GREY(0.80) = #cccccc）。全部节点（单点接口 / multi-input 长条 / 输出点）共用这一枚，不按端口类型着色。 */
+  --an-connector: #b3b3b3;
+  /* 连线线宽 = 原版细线覆盖率实测 1.1px @ 牌宽 192px × 110/192 ≈ 0.6px（真相源 node-plate-tokens.ts EDGE.WIDTH，同轮对齐） */
+  --an-wire-width: 0.6px;
   --an-plate-h: 26px;                 /* 蓝图容器收起条板高（另一族，见上） */
   /* 第二轮那套「胶囊壳」板宽/圆角令牌（--an-plate-min-w / max-w / radius）；随 2026-10-29 收起态改瓦片一并退役：现在只有 --an-tile-* 三个数在管收起尺寸；留着旧的等于同一件事两处说法 */
   /* 第二轮 + 2026-10-28 规范⑥：展开态圆角曾经从 26px 胶囊端头推导（plate-h/2 = 13px）；2026-10-29 收起态换成 Houdini 瓦片后这条推导的参照物没了（tile-h 是 33px，33/2 不是 13）；故按「展开态一个字不动」的口径把真值固定下来：仍是 13px，只是不再随板高漂 */
@@ -724,20 +743,18 @@
   --an-plate-border-w: 2px;           /* 板描边宽度 (Houdini GraphBorderWidth 2；高DPI 3 见文件末 media query)。与色分离，宽度归 Houdini */
   --an-plate-border: rgba(255, 255, 255, 0.18);
   --an-plate-sheen: rgba(255, 255, 255, 0.10);   /* 板顶微光 (扁平但有体积) */
-  --an-node-port-size: 7px;           /* 端口**视觉**直径 (Houdini 实测 7px; 首版 9px 偏大) */
-  --an-port-hit-size: 15px;           /* 端口**命中**直径 (Houdini PickRadius 0.15 vs Radius 0.045；与视觉直径分离, 换主题互不影响)。真相源 node-plate-tokens.ts PORT.pickSize, 改动须同轮对齐 */
-  --an-port-gap: 13.5px;              /* 同侧端口固定间距**上限** (Houdini 实测 13.5px/4口,
-                                         27px/2口 → 2 口节点走 CSS 覆盖见下方)。
+  /* 接口视觉直径 = 2 × GraphConnectorRadius(0.045) × 牌宽 110 = 9.9px（NodeGraphCommon.inc；1 牌宽 = 1 Houdini 单位）。
+     2026-12-21 统一：单点接口与 multi-input 长条同用这一枚；原 7px 是 67px 参考图实测值，未随 110px 牌宽换算。 */
+  --an-node-port-size: 9.9px;
+  /* 命中直径 = 2 × GraphConnectorPickRadius(0.15) × 110 = 33px（NodeGraphCommon.inc）。
+     真相源 node-plate-tokens.ts PORT.pickSize, 改动须同轮对齐 */
+  --an-port-hit-size: 33px;
+  --an-port-gap: 13.5px;              /* 非锚点回退（左右 zone / widget 槽 / 容器）的同侧间距上限；
+                                         主节点接口位置一律取形状表锚点（node-port-anchors.ts）。
                                          空间不足时由 portLeft() 的 min() 等比压缩 */
-  --an-port-offset: 5.4px;            /* 端口圆点**完全在板外**, 距板边缘的间隙。
-                                         目标值来自 rect.json，不是看截图估的：输入端口 y=0.385、
-                                         输出 y=−0.085，牌体占 0..0.3 ⇒ 两侧各离牌边 0.085，
-                                         即 0.085/0.3 × 牌高 31.6 = **8.95px**（圆心到牌边）。
-                                         8.95 = 5.4(间隙) + 3.55(圆点半径)。
-                                         注意: 5.4 = 4.4(视觉间隙) + 1(节点 border 宽)，
-                                         因为 `top:100%` 的基准是 **padding box 底**，
-                                         节点有 1px border 时视觉底边还要再往外 1px。
-                                         若日后改了节点的 border 宽，这个值要同步 +/-。 */
+  --an-port-offset: 5.4px;            /* 非锚点回退的推出间隙（圆点完全在板外）。
+                                         = 4.4(视觉间隙 = (0.085 − 0.045) × 110) + 1(节点 border 宽)；
+                                         锚点接口的圆心直接落在锚点坐标上（0.085 × 110 = 9.35px 离牌边），同口径。 */
   --an-port-rim: rgba(255, 255, 255, 0.30);      /* 端口外圈高光 */
   /* （用户：「接口连上后名字按对应的属性名显示」+「就是一个大型括号的图标」）：子图那两条边界块的「一格占多宽」与「左右留多少」。边界块上的点下面压着属性名；所以它把自己的间距上限（--an-port-gap）覆盖成 slot 宽 —— 算式仍是 portLeft 那唯一一份；换的只是它读的那个值（同 --an-board-min-w 那条「一处令牌 + 板块覆盖取值」的做法）；两个都必须在这里有定义处：消费点不写兜底（R16 零新增） */
   --an-sgio-slot-w: 88px;
@@ -745,24 +762,37 @@
   /* （2026-11-22 用户裁定：一颗端口恒一颗点，多线汇同一颗点 —— 散点锚槽间距
      --an-port-pitch 与装饰点规则随散点样式退役，Houdini 原版没有那个样式。） */
   --an-port-dim: 0.62;                /* 未连线端口透明度 */
-  --an-port-halo: rgba(45, 144, 137, 0.55);      /* 悬停光晕 */
+  /* 悬停光晕 = Houdini GraphPreSelection 0.75 0.86 1.0（#bfdbff）；不再用青绿（2026-12-21 统一） */
+  --an-port-halo: rgba(191, 219, 255, 0.8);
   --an-label-shadow: rgba(0, 0, 0, 0.9);         /* 板外名称描边阴影 */
   --an-tooltip-bg: rgba(14, 14, 16, 0.94);
 }
 .light-theme .node-editor-shell,
-:root[data-theme='light'] .node-editor-shell,
 .paper-theme .node-editor-shell,
-:root[data-theme='paper'] .node-editor-shell {
+:root[data-theme='light'] .node-editor-shell,
+:root[data-theme='paper'] .node-editor-shell,
+:root[data-theme='warm-paper'] .node-editor-shell,
+:root[data-theme='new-warm-paper'] .node-editor-shell,
+:root[data-theme='high-contrast'] .node-editor-shell,
+:root[data-theme='grass-aroma'] .node-editor-shell,
+:root[data-theme='contemplation'] .node-editor-shell,
+:root[data-theme='absolutely'] .node-editor-shell,
+:root[data-theme='delve'] .node-editor-shell,
+:root[data-theme='deep-think'] .node-editor-shell,
+:root[data-theme='coral'] .node-editor-shell {
   --an-plate-border: rgba(0, 0, 0, 0.22);
   --an-plate-sheen: rgba(255, 255, 255, 0.7);
   --an-port-rim: rgba(0, 0, 0, 0.28);
-  /* ui-57-2: 补齐亮色对偶 —— 此前暗块有 --an-port-halo 而亮块缺失（键集不完备），
-     亮主题下只能回落暗色值。此处取与暗块同值 = 零视觉变更，仅使键集完备。 */
-  --an-port-halo: rgba(45, 144, 137, 0.55);
+  /* ui-57-2: 补齐亮色对偶（键集完备）—— 亮色同样用 GraphPreSelection #bfdbff（与暗档同值） */
+  --an-port-halo: rgba(191, 219, 255, 0.8);
   --an-port-dim: 0.72;
   --an-label-shadow: rgba(255, 255, 255, 0.85);
   /* 亮色主题端口提示: 白底深字, 否则深字配黑底看不清 (ui-60 修复) */
   --an-tooltip-bg: rgba(255, 255, 255, 0.98);
+  /* 接口色：NodeGraphLight.inc GraphConnector GREY(0.80) = #cccccc */
+  --an-connector: #cccccc;
+  /* 显示旗高亮圆：NodeGraphLight.inc GraphDisplayHighlight #37547D（暗档 #44679A） */
+  --an-ring-disc: #37547d;
 }
 
 /* ── ① 板体：紧凑条 (app 形态收起) 与折叠态编排卡统一同一形制 ────────；宽度口径 = 弹性区间 [--an-plate-min-w, --an-plate-max-w]，由板内内容；(图标 + 名称 + 按钮) 撑开后被 clamp。**不设固定 width**：固定宽会让名称省略号截断，max-content 又会让名称脱离文档流时塌陷；(ui-57 首版回归根因，见卡「回归修复」节) */
@@ -1111,7 +1141,13 @@
   border-radius: var(--an-node-radius) !important;
 }
 
-/* ── ② 端口：Houdini 小圆点（**完全在板外**，常显 / 悬停高亮）─────────────；⚠️ ui-57 三次修正（2026-09-16 用户「接口与节点外观有遮挡，挡住文字」）：之前的实现是错的**。首/二版让端口「骑压在节点边缘」（vue-flow 的；`translate(-50%,∓50%)` 天然半进半出），但 Houdini 的端口**根本不在板上**；对参考图逐像素连通域量化（`.trash/measure-ports4.mjs`，9 个节点样本）得到铁证：端口直径 = **7px**（全部样本一致）；端口到板边缘的间隙 = **2.5px**（全部样本一致）→ 端口 100% 落在板外；端口横向间距 = 4 口 **13.5px** / 2 口 **27px**（与板宽无关）；板 = 67×21px（半宽 33.5）；「骑压边缘」为什么必然遮挡文字：端口圆心在板边缘上 → 圆点一半探入板内；7px（含光晕更多），而板高仅 26px、文字就在其中 → 密集端口的圆点直接压在；板内文字上（用户截图的「简介 / LLM调用 / sidebar-right」即此）；修正 = 端口整体退出板体，用 `--an-port-offset` 把它推到板外间隙处：上边缘端口 → bottom: 100% + 间隙   （板外、上方）；下边缘端口 → top:    100% + 间隙   （板外、下方）；配合 `--an-port-gap`（间距）与 `--an-node-port-size`（直径）三变量齐调 */
+/* ── ② 接口：Houdini 接口点（**完全在板外**，常显 / 悬停高亮）─────────────；2026-12-21 统一标准（用户：「所有节点的接口都按最新 Houdini 样式，不要只给 M 节点特判」）：
+   · 颜色 = GraphConnector（暗 #b3b3b3 / 浅 #cccccc），所有节点统一，不按数据类型/节点类型着色；
+   · 直径 = 2 × GraphConnectorRadius(0.045) × 牌宽 110 = 9.9px（--an-node-port-size），
+     单点接口、输出点、multi-input 长条同用这一枚；
+   · 位置 = 形状表锚点（.alpha-node__port-anchors 覆层内按锚点 (x,y) 圆心落位，见下方锚点规则）；
+     无锚点回退（左右 zone / widget / 容器）才走 portLeft + --an-port-offset 推出板外。
+   历史注（ui-57）：参考图 67px 宽板上实测 7px / 间隙 2.5px 是 67px 比例下的值，未随 110px 牌宽换算，已按源码口径统一。 */
 .node-editor-shell .alpha-node__handle {
   display: block !important;            /* 收起态/app 形态的端口一律渲染 */
   width: var(--an-node-port-size) !important;
@@ -1120,6 +1156,7 @@
   min-height: 0 !important;
   border: none !important;              /* Houdini 端口是**实心**圆点, 无描边 (首版加了外圈高光) */
   border-radius: 50% !important;
+  background: var(--an-connector, #b3b3b3) !important; /* GraphConnector 灰：覆盖各渲染点传入的类型色/节点色 */
   box-shadow: none !important;          /* 同上: 去投影, 纯扁平实心 ← 参考图无任何外发光 */
   opacity: var(--an-port-dim);
   overflow: visible !important;         /* 提示框不被裁剪 */
@@ -1169,6 +1206,16 @@
   right: auto !important;
   transform: translate(var(--an-port-offset), -50%) !important;
 }
+/* 锚点接口（Houdini NodeShapes inputs/outputs）：圆心直接落在锚点坐标 (x, y) 上 ——
+   .alpha-node__port-anchors 是与牌同比例的覆层（110×33），inline 写 --an-anchor-top（y/0.3）；
+   这里用更高权重 + !important 把上面「推出板体」那条盖掉，但不覆盖 multi-rail（长条走 --an-rail-*）。
+   弯曲形状（cigar/circle/diamond…）的接口因此随锚点弧上下起伏，与 Houdini 一致。 */
+.node-editor-shell .alpha-node__port-anchors .alpha-node__handle.vue-flow__handle-top:not(.alpha-node__handle--multi-rail),
+.node-editor-shell .alpha-node__port-anchors .alpha-node__handle.vue-flow__handle-bottom:not(.alpha-node__handle--multi-rail) {
+  top: var(--an-anchor-top, 0%) !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%) !important;
+}
 /* 命中区外扩 = (命中直径 − 视觉直径)/2 (不改视觉): 圆点更好指、更好点。
    两直径各自成令牌 (--an-port-hit-size / --an-node-port-size)，与 node-plate-tokens.ts PORT.pickSize/size 同值 ——
    Houdini GraphConnectorRadius vs PickRadius 分离：改视觉不动命中、换主题互不影响。
@@ -1176,7 +1223,7 @@
 .node-editor-shell .alpha-node__handle::before {
   content: '';
   position: absolute;
-  inset: calc((var(--an-node-port-size, 7px) - var(--an-port-hit-size, 15px)) / 2);
+  inset: calc((var(--an-node-port-size, 9.9px) - var(--an-port-hit-size, 33px)) / 2);
   border-radius: 50%;
   pointer-events: none;
 }
@@ -1265,13 +1312,17 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.node-editor-shell .vue-flow__edge:hover .vue-flow__edge-path,
+/* 连线交互色（2026-12-21 按 Houdini 源码）：hover = GraphPreSelection 预选高亮，选中 = GraphWireSelection 黄。
+   !important 必须：边组件 inline style 写了 stroke: var(--an-wire)，普通规则赢不了 inline。选中规则在 hover 后写（同权重后者胜）。 */
+.node-editor-shell .vue-flow__edge:hover .vue-flow__edge-path {
+  stroke: var(--an-wire-hover, #bfdbff) !important;
+}
 .node-editor-shell .vue-flow__edge.selected .vue-flow__edge-path {
-  stroke: var(--an-primary, #2d9089);
+  stroke: var(--an-wire-selected, #ffff00) !important;
 }
 .node-editor-shell .vue-flow__connection-path {
-  stroke: var(--an-primary, #2d9089);
-  stroke-width: 1.6;
+  stroke: var(--an-wire, #5f91cc);
+  stroke-width: var(--an-wire-width, 0.6px);
 }
 
 
@@ -1521,6 +1572,7 @@
 /* ⚠ 这里**不许**把 pointer-events 还给 .sel-ring 本体：它是铺满全幅的 SVG，
    一还就等于整块画布都点不动了。只有扇形本体与色板是可点区。 */
 .sel-menu-root .sel-ring__sector,
+.sel-menu-root .sel-ring__strip,
 .sel-menu-root .sel-ring__picker,
 .sel-menu-root .sel-toolbar__color-picker { pointer-events: auto; }
 /* 环形本体：铺满全幅、不设 viewBox ⇒ SVG 用户单位 = CSS px = pane 本地坐标，1:1；overflow hidden 是有意的：环被钳在画布可视区内，节点大到环装不下时宁可裁掉一角；也不许它爬到右侧属性面板上（侧翼竖条时代靠 clamp 守的那条线，这里靠裁剪守） */
@@ -1530,19 +1582,22 @@
 }
 /* 中心两圈（v29.4 2026-10-30 用户令「两个圆不要有暗，最里面的不要透明」）：disc = 主色**实心**圆 —— 不再调透明（原 62% → 100%），暗晕（drop-shadow）整条删掉；ring = 主色淡环（45%），只描线无任何投影；装饰层整体不吃 flyout 的 80% 透明度（.sel-decor 单独拉回 1）——；否则实心盘还是被整层压灰，「不要透明」等于没说 */
 .node-editor-shell .sel-ring.sel-decor { opacity: 1; }
-/* 持久环（显示旗驱动、常显，2026-12-18）：**位置/触发抄 Houdini**（显示旗开 = 板外一圈环），
-   但**配色回本仓原档**（用户 2026-12-18 实拍裁定「颜色按我们这边为准」，不走 GraphRender/DisplayFlag 原值）：
-   紫盘 = var(--an-primary)，蓝环 = 主色 45% 混透明（与选中装饰同一套主题色） */
+/* 持久显示盘（显示旗驱动、常显，2026-12-18；2026-12-21 对齐原版）：
+   显示旗开 = 圆盘（GraphDisplayHighlight，与浮窗底座同一颗 --an-ring-disc 半透明）
+   + 紫芯（GraphRenderHighlight，--an-ring-core 半透明）。
+   ⚠ 2026-12-21 用户截图纠偏：删掉套在盘外的亮蓝描边环（原 sel-ring 描边环 #308DFF）——
+   原版没有这一圈，#308DFF 只是旗标小旗色。 */
 .node-editor-shell .sel-ring__disc {
-  fill: var(--an-primary);
+  fill: var(--an-ring-disc);
+  fill-opacity: 0.5;
   pointer-events: none;
 }
-.node-editor-shell .sel-ring__ring {
-  fill: none;
-  stroke: color-mix(in srgb, var(--an-primary) 45%, transparent);
-  /* stroke-width 不在这里写（2026-10-30）：环厚必须随画布 zoom 缩放（与节点 1:1）；CSS 写不出 zoom ⇒ 真相源 = NodeTitleBar 的 RING_WIDTH_PX × z，渲染时 inline 写入；（v23 口径「3.5 + 40、中心线半径 = 盘 + 半宽」不变，只是落点搬进 TS。） */
-  pointer-events: none;
-}
+/* 节点环浮窗底座（2026-12-21 原版）：圆盘 + 紫芯，画在垫底层（.sel-decor-root），
+   节点牌压在底座上面。色值 = NodeGraphDark.inc GraphDisplayHighlight / GraphRenderHighlight，
+   半透明（0.5 / 0.4）叠画布背景 —— 浅色主题下是柔和蓝灰/淡紫，不再发黑。
+   灰帽/灰点是节点接口，不在这里画（见 node-ring-geometry.ts 头注）。 */
+.node-editor-shell .sel-ring__base-disc { fill: var(--an-ring-disc); fill-opacity: 0.5; pointer-events: none; }
+.node-editor-shell .sel-ring__base-core { fill: var(--an-ring-core); fill-opacity: 0.4; pointer-events: none; }
 /* 一个槽 = 一段扇形 + 一枚图标。图标是扇形的**兄弟**节点，故状态色挂在 <g> 上继承。
    图标色走 --an-flyout-icon 两档变量（v29.3：明暗各一档，不再硬编码灰白）。 */
 .sel-ring__slot {
@@ -1588,8 +1643,13 @@
   pointer-events: auto;   /* 只让扇形本体吃事件：环内空白与环外都不挡画布 */
   transition: fill-opacity .12s ease, stroke .12s ease;
 }
-/* 外缘弧线（v28.3）：静态那一半住这里 —— 不填面、端点收圆；颜色与线宽**留在 inline**（`node-title-bar.ts:642-662`）：那两维按选区比例尺 s 逐帧缩；写在这里就成了第二个真相（细的那版实测被 CSS 定值压死过：环厚不跟 s ⇒ 缩小画布糊成一团） */
-.sel-ring__track { fill: none; stroke-linecap: round; }
+/* 外缘指示条（2026-12-21 原版）：只贴每块自己的外缘一圈（厚 0.032W，由几何算出 path），
+   灭态 = GraphFlyoutEdgeFlagOff（--an-flyout-edge），旗开 = 该旗实色（--sel-flag-color）。 */
+.sel-ring__strip {
+  fill: var(--an-flyout-edge);
+  transition: fill .12s ease;
+}
+.sel-ring__slot--on .sel-ring__strip { fill: var(--sel-flag-color); }
 /* hover（并排图 e1812fd0 左：原版 hover 块 = 深蓝底 + 亮蓝描边（眼睛块那段亮蓝弧）；不是灰描边 —— v29.3 起描边与块面的蓝都从 --an-primary 调出（跟主色调走）；底色与扇形材质同源（--an-flyout-bg），明暗两档自动成立 */
 .sel-ring__slot:hover .sel-ring__sector {
   fill-opacity: 0.95;
@@ -1620,10 +1680,17 @@
 /* 色板开着时那一格亮边（它自己的色板就在环外，得看得出是谁开着） */
 .sel-ring__slot--on .sel-ring__sector { stroke: var(--an-primary); }
 /* ── 环上的四面旗（v30，2026-11-29）──────────────────────────────────────；环从「忽略/子图/展开页/重置/颜色」五格收成 Houdini 牌面那**四面旗**之后；颜色必须与牌面同源：一套 --an-flag-* 令牌，两个入口；用户原话「两边的功能按下去后的效果必须是一样的」—— 效果一样，颜色也一样；否则人会以为按的是两颗不同的按钮（正是上一轮「按粉块成了忽略」的同款误解）；hover 也照牌面的口径：**整块上色**（不是描边），只是环上叠一点底色免得盖住图标 */
-.sel-ring__slot[data-key="bypass"] { --sel-flag-color: var(--an-flag-bypass); }
-.sel-ring__slot[data-key="lock"] { --sel-flag-color: var(--an-flag-lock); }
-.sel-ring__slot[data-key="template"] { --sel-flag-color: var(--an-flag-template); }
-.sel-ring__slot[data-key="display"] { --sel-flag-color: var(--an-flag-display); }
+.sel-ring__slot[data-key="bypass"] { --sel-flag-color: var(--an-flag-bypass); --sel-icon-color: var(--an-ring-icon-bypass); }
+.sel-ring__slot[data-key="lock"] { --sel-flag-color: var(--an-flag-lock); --sel-icon-color: var(--an-ring-icon-lock); }
+.sel-ring__slot[data-key="template"] { --sel-flag-color: var(--an-flag-template); --sel-icon-color: var(--an-ring-icon-template); }
+.sel-ring__slot[data-key="display"] { --sel-flag-color: var(--an-flag-display); --sel-icon-color: var(--an-ring-icon-display); }
+.sel-ring__slot[data-key="info"] { --sel-icon-color: var(--an-ring-icon-info); }
+/* 图标颜色走 --sel-icon-color（原版各旗图标色），组模式没有该令牌时退回槽位 currentColor */
+.sel-ring__icon { color: var(--sel-icon-color, currentColor); pointer-events: none; }
+.sel-ring__icon-spine { fill: var(--an-ring-icon-template-spine); }
+/* 信息格（原版左 180°）：没有指示条，整块 GREY(0.1) 底；加 .sel-menu-root 前缀压过后面的通用 hover 规则 */
+.sel-menu-root .sel-ring__slot--info[data-key="info"] .sel-ring__sector { fill: var(--an-ring-info); fill-opacity: 1; stroke: none; }
+.sel-menu-root .sel-ring__slot--info[data-key="info"]:hover .sel-ring__sector { fill: var(--an-ring-info); fill-opacity: 1; stroke: none; }
 .sel-ring__slot[data-key]:hover .sel-ring__sector {
   fill: color-mix(in srgb, var(--sel-flag-color) 55%, var(--an-flyout-bg));
   stroke: var(--sel-flag-color);
@@ -2436,43 +2503,55 @@
   }
 }
 
-/* ── 票04 · Houdini Sop/merge「multi input 白框」────────────────────────────
-   一手：SideFX 论坛 topic/40854 —— "the white box at the bottom listing all
-   your inputs and their order"。形状/颜色/旗标/端口锚点全部来自本机 Houdini
-   21.0.440 一手配置；白框的边框/底色/行高没有一手截图（hbatch 起不来、图标矢量
-   不在安装盘），按文字描述做语义等价：牌下方、浅底深字、逐行编号，行数=入线数。
-   色走主题 token，不写死 hex（颜色铁律）。只给合并节点（data-shape 不参与判据）。 */
-.node-editor-shell .alpha-node__merge-inputs {
+/* 合并节点入线白框已迁到右侧参数面板（2026-12-21 用户裁定）：
+   牌身只留形状 + 长条接口，清单见 ui-right-side-panel.css 的 .rsp-merge-inputs。 */
+
+/* ── 票05 · Houdini multi-input「长条接口」──────────────────────────────────
+   原版机制（SideFX 论坛 topic/40854 + opwire）：merge 等多输入节点只一颗输入口，
+   不是一颗颗分开的点，而是横跨牌顶的一条长条；多条入线连在这条长条上，按连接顺序
+   从左到右落位。续票（2026-12-21「继续对齐原版—接口」）：长条随形状输入锚点弧走
+   （弯曲/拉直由形状表锚点定，合并节点不写特判）：
+     · 位置/尺寸走内联 CSS 变量 --an-rail-left/span/top/bottom（弧包围带），形状换版本自动变；
+     · 可见曲线 = handle 内 svg.an-rail-curve > path（viewBox 0 0 100 100 拉伸填盒，
+       stroke = 接口直径令牌 --an-node-port-size（9.9px）、色 = --an-connector（GraphConnector 灰），
+       用 non-scaling-stroke 保粗细；与单点接口同一套标准，不是合并节点专属外观）；
+     · 整条 handle 盒仍是 vue-flow__handle，拖线落在这条带内即可命中（elementFromPoint）。 */
+.node-editor-shell .alpha-node__handle--multi-rail {
+  left: var(--an-rail-left, 10%) !important;
+  width: var(--an-rail-span, 80%) !important;
+  top: var(--an-rail-top, 0%) !important;
+  bottom: var(--an-rail-bottom, auto) !important;
+  height: auto !important;
+  min-width: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  transform: none !important;
+  cursor: crosshair;
+  overflow: visible !important;
+}
+.node-editor-shell .alpha-node__handle--multi-rail:hover {
+  box-shadow: none !important;
+}
+.node-editor-shell .alpha-node__handle--multi-rail .an-rail-curve {
   position: absolute;
-  top: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 3;
-  min-width: 96px;
-  max-width: 180px;
-  padding: 3px 6px;
-  border: 1px solid var(--an-plate-border, rgba(0, 0, 0, 0.22));
-  border-radius: 3px;
-  background: var(--an-card, #18181a);
-  color: var(--an-foreground, #e5e5e5);
-  font-size: 10px;
-  line-height: 1.5;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
   pointer-events: none;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
 }
-.node-editor-shell .alpha-node__merge-input-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-  overflow: hidden;
+.node-editor-shell .alpha-node__handle--multi-rail .an-rail-curve path {
+  fill: none;
+  /* 原版接口色 = GraphConnector（NodeGraphDark.inc 0.7 0.7 0.7 = #b3b3b3），不是端口类型色；
+     粗细 = 接口直径令牌（2 × GraphConnectorRadius 0.045 × 牌宽 110 = 9.9px），与单点接口同一枚，圆头。 */
+  stroke: var(--an-connector, #b3b3b3);
+  stroke-width: var(--an-node-port-size, 9.9px);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
-.node-editor-shell .alpha-node__merge-input-order {
-  flex: none;
-  opacity: 0.65;
-  font-variant-numeric: tabular-nums;
-}
-.node-editor-shell .alpha-node__merge-input-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+/* 输出点与单输入节点同一枚 .alpha-node__handle 规则（灰 + 9.9px），不再有合并节点专用类。 */

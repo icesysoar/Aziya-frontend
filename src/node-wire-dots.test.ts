@@ -47,9 +47,9 @@ describe('连线路径穿过点', () => {
         sourcePosition: Position.Bottom, targetPosition: Position.Top,
     }
 
-    it('没点时与改动前的皮带路径逐字一致', () => {
-        // 基线取自改本文件前同一组入参的实际输出（改动只增加 dots 分支，未动 beltPath）。
-        const before = 'M100,100A20.5,20.5 0 0 0 110.1,117.67L389.9,282.33A20.5,20.5 0 0 1 400,300'
+    it('没点时走单段皮带几何（基线锁新半径 33：Houdini 公式 wireRadius，2026-12-21）', () => {
+        // 基线：同一组入参、半径按 Houdini paintWire 公式 r=33（MaxCurveRadius 0.3×110）。
+        const before = 'M100,100A33,33 0 0 0 117.44,129.1L382.56,270.9A33,33 0 0 1 400,300'
         expect(getHoudiniPath(base)[0]).toBe(before)
         expect(getHoudiniPath({ ...base, dots: [] })[0]).toBe(before)
     })

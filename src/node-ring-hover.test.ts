@@ -63,14 +63,14 @@ describe('扇形菜单悬停交互（抄 Houdini 源码）', () => {
   })
 })
 
-describe('持久环跟旗标走（不是跟选中走）', () => {
-  it('显示旗开 → 蓝环 + 紫盘同亮（Houdini SOP 显示/渲染默认合并）', () => {
-    expect(nodeHaloForNode({ display: true })).toEqual({ ring: true, disc: true })
+describe('持久显示盘（不是额外的描边环）', () => {
+  it('显示旗开 → 圆盘 + 紫芯（与原版 hover 底座同一颗，无外圈描边环）', () => {
+    expect(nodeHaloForNode({ display: true })).toEqual({ disc: true })
   })
 
-  it('未开显示旗 → 不画环', () => {
-    expect(nodeHaloForNode({})).toEqual({ ring: false, disc: false })
-    expect(nodeHaloForNode(null)).toEqual({ ring: false, disc: false })
+  it('未开显示旗 → 不画盘', () => {
+    expect(nodeHaloForNode({})).toEqual({ disc: false })
+    expect(nodeHaloForNode(null)).toEqual({ disc: false })
   })
 
   it('接线：NodeTitleBar 用该纯函数与 100ms 延迟，且不再有选中驱动装饰的旧函数', () => {
@@ -83,12 +83,17 @@ describe('持久环跟旗标走（不是跟选中走）', () => {
     expect(bar).toContain("addEventListener('mousemove'")
   })
 
-  it('环色走本仓原档（用户 2026-12-18 裁定「颜色按我们这边为准」），不吃 Houdini 原值', () => {
+  it('环色统一为 Houdini 源码高亮色（2026-12-21 用户令：看源码、别偏黑、要整体）：盘 = GraphDisplayHighlight 半透明，紫芯 = GraphRenderHighlight 半透明', () => {
     const css = src('node-alpha-node-layout-fix.css')
-    // 位置/触发抄 Houdini，颜色轴不走 Houdini：盘 = 主题主色，环 = 主色 45% 混透明
-    expect(css).toMatch(/\.sel-ring__disc\s*\{[^}]*--an-primary/)
-    expect(css).toMatch(/\.sel-ring__ring\s*\{[^}]*color-mix\([^)]*--an-primary/)
-    // Houdini 原值令牌不得回流（上一次误换色就是从这里进的）
+    // 持久显示盘与浮窗底座同色：盘读 --an-ring-disc（GraphDisplayHighlight）0.5
+    expect(css).toMatch(/\.sel-ring__disc\s*\{[^}]*fill: var\(--an-ring-disc\)/)
+    expect(css).toMatch(/\.sel-ring__disc\s*\{[^}]*fill-opacity: 0\.5/)
+    // ⚠ 2026-12-21 用户截图纠偏：原版没有套在盘外的亮蓝描边环（#308DFF 是旗标色，不是盘边框）。
+    // 持久环描边（.sel-ring__ring）与 RING_WIDTH/CLEARANCE 已删，禁止回流。
+    expect(css).not.toContain('sel-ring__ring')
+    expect(src('node-title-bar.ts')).not.toContain('sel-ring__ring')
+    expect(src('node-title-bar.ts')).not.toContain('RING_WIDTH_PX')
+    // 旧自造令牌不得回流
     expect(css).not.toContain('--an-halo-')
   })
 })

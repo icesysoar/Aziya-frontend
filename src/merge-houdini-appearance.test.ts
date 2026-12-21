@@ -52,8 +52,9 @@ describe('合并节点 = Houdini Sop/merge 外观 1:1', () => {
     expect(resolveNodeColor({ defColor: def().color, type: T })).toBeNull()
   })
 
-  it('A4 图标：显式 merge key（壳目录里有字形），不回落 data 数据库图标', () => {
-    expect(NODE_TYPE_ICON_MAP[T]).toBe('merge')
-    expect(TYPE_ICON_GLYPHS).toHaveProperty('merge')
+  it('A4 图标：用壳目录已有的 graph 字形，不再自画 merge 弧线（用户 2026-12-21）', () => {
+    expect(NODE_TYPE_ICON_MAP[T]).toBe('graph')
+    expect(TYPE_ICON_GLYPHS).toHaveProperty('graph')
+    expect(TYPE_ICON_GLYPHS).not.toHaveProperty('merge')
   })
 })

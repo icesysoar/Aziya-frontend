@@ -63,10 +63,14 @@ describe('getHoudiniPath — 端口角度覆盖四方向（通电端到端）', 
 })
 
 describe('接线断言 — setup 真的把反查法线喂给几何（防假绿）', () => {
-  it('setup 调 getNodeDef + wireNormalForHandle 反查两端法线', () => {
+  it('setup 调 getNodeDef + wireNormalForHandle 反查两端法线（票06 读真实 handleId，兼容旧 handle prop）', () => {
     expect(EDGE_SRC).toMatch(/getNodeDef\(props\.sourceNode/)
-    expect(EDGE_SRC).toMatch(/wireNormalForHandle\(props\.sourceNode, srcDef, props\.sourceHandle, 'output'/)
-    expect(EDGE_SRC).toMatch(/wireNormalForHandle\(props\.targetNode, tgtDef, props\.targetHandle, 'input'/)
+    expect(EDGE_SRC).toMatch(/const srcHandle = props\.sourceHandleId \?\? props\.sourceHandle/)
+    expect(EDGE_SRC).toMatch(/const tgtHandle = props\.targetHandleId \?\? props\.targetHandle/)
+    expect(EDGE_SRC).toMatch(/wireNormalForHandle\(props\.sourceNode, srcDef, srcHandle, 'output'/)
+    expect(EDGE_SRC).toMatch(/wireNormalForHandle\(props\.targetNode, tgtDef, tgtHandle, 'input'/)
+    expect(EDGE_SRC).toMatch(/railSlotNormal\(railEnd\.shape, railEnd\.index, railEnd\.total\)/)
+    expect(EDGE_SRC).toMatch(/isEdgeTypeMismatch\(srcHandle, tgtHandle\)/)
   })
 
   it('getHoudiniPath 收到 sourceNormal/targetNormal 且能覆盖 normalOf', () => {

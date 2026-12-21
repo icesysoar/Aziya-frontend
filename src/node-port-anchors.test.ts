@@ -94,6 +94,8 @@ describe('node-port-anchors — 形状表带角度锚点的消费层', () => {
     expect(style['--an-port-angle']).toBe('90deg')
     // 2026-12-18 全形状启用：y 真正落到 top（-0.06 / 0.3 = 牌高 20%，牌外上方）
     expect(style.top).toBe('-20.000%')
+    // 2026-12-21 锚点圆心落位：CSS 读 --an-anchor-top（与 top 同值）
+    expect(style['--an-anchor-top']).toBe('-20.000%')
   })
 
   it('接线验收：createHandle 消费端口锚点（左右边 zone 弃锚点回等距）', () => {

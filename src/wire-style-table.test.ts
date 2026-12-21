@@ -111,7 +111,7 @@ describe('wire-style-table（独立连线样式表，对齐 Houdini default.wire
     expect(edgeSrc).toContain('strokeFromTable ||')
     // 空表时内建默认仍在（零视觉变化）
     expect(edgeSrc).toContain("'var(--an-error, #ff453a)'")
-    expect(edgeSrc).toContain('strokeWidth: widthFromTable ?? 1.6')
+    expect(edgeSrc).toContain('strokeWidth: widthFromTable ?? EDGE.WIDTH')
   })
 
   it('合并命中规则：mismatch 分支优先覆盖，且颜色仍是 token 名', () => {

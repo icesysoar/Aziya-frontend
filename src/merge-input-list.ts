@@ -21,6 +21,8 @@ export interface MergeInputEntry {
   order: number;
   label: string;
   sourceId: string;
+  /** 该输入对应的边 id（与边组件按同一顺序匹配，用于把线端点排到长条槽位） */
+  edgeId: string;
 }
 
 /** 从源节点取显示名：与画布节点名同一口径（data.label → display_name → type → id）。 */
@@ -30,14 +32,28 @@ function sourceLabel(node: any, id: string): string {
   return String(label || id);
 }
 
-/** 是否 widget 边（与 node-bypass.ts 同口径：targetHandle 里带 widget: 或 type:名:类型）。 */
-function isWidgetEdge(e: any): boolean {
+/** 边是否落在某输入端口的 handle 上（与 node-bypass.ts 同口径：targetHandle 带 widget: 或 type:名:类型）。 */
+export function inputEdgeMatchesPort(e: any, portName: string = 'IN'): boolean {
   const h = String(e && e.targetHandle ? e.targetHandle : '');
-  if (h.startsWith('widget:')) return true;
-  // vue-flow 落库的手柄是 `type:IN:DATA`（portHandleId 的真格式）；旧测试里的裸 `IN` 也认。
-  if (h === 'IN' || h.startsWith('IN:')) return false;
-  if (h.startsWith('type:')) return h.split(':')[1] !== 'IN';
-  return h.includes(':');
+  if (h.startsWith('widget:')) return false;
+  // 旧边可能没写 targetHandle：只有默认 IN 口认，其它端口不猜
+  if (!h) return portName === 'IN';
+  // vue-flow 落库的手柄是 `type:IN:DATA`（portHandleId 的真格式）；旧测试里的裸 `IN` / `IN:...` 也认。
+  if (h === portName || h.startsWith(portName + ':')) return true;
+  if (h.startsWith('type:')) return h.split(':')[1] === portName;
+  return false;
+}
+
+/** 某节点某输入端口上的全部边，顺序 = 边表连接顺序（multi-input 白框与长条落位共用这一份）。 */
+export function inputEdgesForPort(edges: unknown, targetId: string, portName: string = 'IN'): any[] {
+  if (!Array.isArray(edges) || !targetId) return [];
+  const out: any[] = [];
+  for (const e of edges as any[]) {
+    if (!e || String(e.target) !== String(targetId)) continue;
+    if (!inputEdgeMatchesPort(e, portName)) continue;
+    out.push(e);
+  }
+  return out;
 }
 
 /**
@@ -54,11 +70,14 @@ export function mergeInputList(edges: unknown, nodes: unknown, mergeId: string):
     for (const n of nodes) if (n && n.id != null) nodeMap.set(String(n.id), n);
   }
   const out: MergeInputEntry[] = [];
-  for (const e of edges as any[]) {
-    if (!e || String(e.target) !== String(mergeId)) continue;
-    if (isWidgetEdge(e)) continue;
+  for (const e of inputEdgesForPort(edges, mergeId, 'IN')) {
     const sourceId = String(e.source ?? '');
-    out.push({ order: out.length + 1, label: sourceLabel(nodeMap.get(sourceId), sourceId), sourceId });
+    out.push({
+      order: out.length + 1,
+      label: sourceLabel(nodeMap.get(sourceId), sourceId),
+      sourceId,
+      edgeId: String(e.id ?? ''),
+    });
     if (out.length >= MERGE_MAX_INPUTS) break;
   }
   return out;

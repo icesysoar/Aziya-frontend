@@ -4,7 +4,7 @@
 
 import { defineComponent, h, ref, reactive, markRaw, computed } from 'vue';
 import { useVueFlow } from '@vue-flow/core';
-import { ZONES, defShowsInputHandle, familyColor, familyOf, getPortCardinality, portHandleId, requiredPortMissing } from './node-port-types.ts';
+import { ZONES, defShowsInputHandle, familyOf, getPortCardinality, portHandleId, requiredPortMissing } from './node-port-types.ts';
 // ④ 一族一颗点的位置尺（纯函数，只依赖 port-types）：把手全留、同族叠在同一格
 import { portSlotPositions } from './node-port-family-slots.ts';
 import { portAllowsMultiple } from './node-port-shape.ts';
@@ -115,7 +115,7 @@ import { listPlugins } from './core-plugin-sdk.ts';
 import BlueprintContainerNode from './node-blueprint-container-node.ts';
 // 共享瓦片（renderCompactBar 与蓝图壳同一颗瓦片）：isNodeLocked 也从那儿来（原 isNodeLockedInline）。
 import { renderNodeTile, isNodeLocked } from './node-tile-view.ts';
-import { mergeInputList } from './merge-input-list.ts';
+import { multiInputRailHandleStyle, multiInputRailCurvePath } from './node-multi-input-rail.ts';
 // 子图下钻视图里的「连入 / 连出」两块（派生件，不进文档）
 import SubgraphIONode from './node-subgraph-io-node.ts';
 import { useCanvasNavigationStore } from './node-canvas-navigation.ts';
@@ -782,9 +782,24 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
     // 锚点只服务上下边（左右边 zone 的把手吃 top/left 双轴会跟锚点坐标系冲突），
     // 与 createHandle 内的 anchorOnTB 守卫同一判据，覆层分流以这里为准。
     const _anchor = (_zone === 'left' || _zone === 'right') ? null : anchorForPort(_shapeName, 'input', _idx, _total);
-    return { anchored: !!_anchor, vn: createHandle('target', inp.name, t, _idx, _total, familyColor(p ? p.family : familyOf(t)), _zone,
+    // 票05：multi-input 输入口（port_cardinality: multiple）不是一颗圆点，而是一颗横跨牌顶的长条；
+    // 拖线落点可在这条长条任意处，各入线端点由边组件按连接顺序分布（node-multi-input-rail.ts）。
+    // 续票：长条随形状输入锚点弧弯曲/拉直——可见曲线画在 handle 内 svg（viewBox 0 0 100 100），
+    // handle 盒按弧包围带定位（CSS 变量 --an-rail-*）；命中仍是整条 handle 盒。
+    const _railStyle = (_zone === 'left' || _zone === 'right')
+      ? null
+      : (getPortCardinality(nodeDef, inp.name) === 'multiple' ? multiInputRailHandleStyle(_shapeName) : null);
+    const _railPath = _railStyle ? multiInputRailCurvePath(_shapeName) : null;
+    return { anchored: !!_anchor, vn: createHandle('target', inp.name, t, _idx, _total, '', _zone,
       shapeOf && shapeOf(inp.name, 'target', nodeDef),
-      _anchor) };
+      _anchor,
+      _railStyle ? {
+        className: 'alpha-node__handle--multi-rail',
+        style: { ..._railStyle },
+        children: _railPath
+          ? [h('svg', { class: 'an-rail-curve', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [h('path', { d: _railPath })])]
+          : undefined,
+      } : undefined) };
   }).filter(Boolean);
   const outPortItems = (allOutputs || []).map((out: any, idx: number) => {
     const t = String(out.type || 'STRING');
@@ -793,7 +808,9 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
     const _total = p ? p.slots : (allOutputs || []).length;
     const _zone = portZoneOf(nodeDef, out.name, 'source');
     const _anchor = (_zone === 'left' || _zone === 'right') ? null : anchorForPort(_shapeName, 'output', _idx, _total);
-    return { anchored: !!_anchor, vn: createHandle('source', out.name, t, _idx, _total, familyColor(p ? p.family : familyOf(t)), _zone,
+    // 2026-12-21 统一接口标准：输出点与输入点同一套 .alpha-node__handle 外观（GraphConnector 灰 + 接口直径令牌），
+    // 不再按「是否多输入节点」分支、也不按端口类型着色（颜色/尺寸/位置全由令牌与形状锚点决定）。
+    return { anchored: !!_anchor, vn: createHandle('source', out.name, t, _idx, _total, '', _zone,
       shapeOf && shapeOf(out.name, 'source', nodeDef),
       _anchor) };
   });
@@ -820,10 +837,6 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
       displayTitle,
       onToggle: onExpand,
       onFlagClick,
-      // 票04：只有「合并」节点画 Houdini 式 multi-input 白框；列表从同一份边表派生，行数随入线变化
-      ...(nodeName === '合并' && typeof opts.graphOf === 'function'
-        ? { mergeInputs: mergeInputList(opts.graphOf().edges, opts.graphOf().nodes, String(props.id)) }
-        : {}),
     }),
     ...(locked ? [] : outPorts),
     // 带锚点的把手住等比覆层（锚点 y 是牌外坐标，必须以牌比例盒为基准，见上注）
