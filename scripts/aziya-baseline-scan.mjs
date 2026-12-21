@@ -903,6 +903,14 @@ function main() {
       impact: 'F01 快捷入口按实有数量返回，不足 20 不硬造',
       suggestedTask: 'F01',
     },
+    {
+      id: 'gap-f02-comment-node',
+      category: 'sample',
+      target: 'F02 编辑动作·注释',
+      gapReason: '节点图画布当前没有注释对象（无数据字段、无渲染消费者）；F02 自动化复现 19/20 动作，注释不造假动作',
+      impact: 'F02 注释动作未自动复现；补注释功能时需同时落数据与画布渲染',
+      suggestedTask: 'F02 后续',
+    },
   )
 
   const gaps = {
