@@ -102,3 +102,13 @@ describe('接口统一标准 · 所有节点同一套外观（无 M 节点特判
     expect(CSS).toMatch(/\.alpha-node__port-anchors \.alpha-node__handle\.vue-flow__handle-top:not\(\.alpha-node__handle--multi-rail\)[\s\S]{0,260}translate\(-50%,\s*-50%\)/)
   })
 })
+
+describe('接口 hover 光晕 = Houdini 预选高亮色（不再用青绿 --an-primary 系）', () => {
+  it('--an-port-halo 暗浅两档同值 rgba(191, 219, 255, 0.8)（GraphPreSelection 0.75 0.86 1.0）', () => {
+    const defs = CSS.match(/--an-port-halo:\s*[^;]+;/g) || []
+    expect(defs.length).toBeGreaterThanOrEqual(2)
+    for (const d of defs) expect(d).toContain('rgba(191, 219, 255, 0.8)')
+    expect(CSS).not.toContain('rgba(45, 144, 137')
+    expect(CSS).toMatch(/\.alpha-node__handle:hover\s*\{[^}]*box-shadow:[^}]*var\(--an-port-halo\)/)
+  })
+})

@@ -234,6 +234,33 @@ describe('连线颜色：先按 Houdini 原版 GraphWire（用户 2026-12-21 定
   })
 })
 
+describe('连线交互色：hover = GraphPreSelection，选中 = GraphWireSelection（不再用青绿 --an-primary）', () => {
+  const SHELL_CSS = readFileSync(path.resolve(process.cwd(), 'src/node-alpha-editor-shell.css'), 'utf8')
+  it('暗浅两档都定义 --an-wire-hover（0.75 0.86 1.0 → #bfdbff）与 --an-wire-selected（YELLOW → #ffff00）', () => {
+    const hover = SHELL_CSS.match(/--an-wire-hover:\s*(#[0-9a-fA-F]{6})\s*;/g) || []
+    const sel = SHELL_CSS.match(/--an-wire-selected:\s*(#[0-9a-fA-F]{6})\s*;/g) || []
+    expect(hover.length).toBe(2)
+    expect(hover.every((x) => x.toLowerCase().includes('#bfdbff'))).toBe(true)
+    expect(sel.length).toBe(2)
+    expect(sel.every((x) => x.toLowerCase().includes('#ffff00'))).toBe(true)
+  })
+  it('hover/选中规则用交互令牌 + !important（压过边组件 inline stroke: var(--an-wire)）；选中优先于 hover', () => {
+    const hoverRule = CSS.match(/\.vue-flow__edge:hover \.vue-flow__edge-path\s*\{[^}]*\}/)?.[0] || ''
+    const selRule = CSS.match(/\.vue-flow__edge\.selected \.vue-flow__edge-path\s*\{[^}]*\}/)?.[0] || ''
+    expect(hoverRule).toMatch(/var\(--an-wire-hover\b/)
+    expect(hoverRule).toContain('!important')
+    expect(selRule).toMatch(/var\(--an-wire-selected\b/)
+    expect(selRule).toContain('!important')
+    expect(hoverRule + selRule).not.toContain('--an-primary')
+    // 选中规则写在 hover 之后（同权重后者胜）
+    expect(CSS.indexOf('.vue-flow__edge:hover .vue-flow__edge-path')).toBeLessThan(CSS.indexOf('.vue-flow__edge.selected .vue-flow__edge-path'))
+    // 拖拽预览线同连线色（Houdini GraphWire），不再青绿
+    const conRules = (CSS.match(/\.vue-flow__connection-path\s*\{[^}]*\}/g) || []).join('\n')
+    expect(conRules).toMatch(/stroke:\s*var\(--an-wire\b/)
+    expect(conRules).not.toContain('--an-primary')
+  })
+})
+
 describe('线宽：Houdini 细线比例 0.6px（1.1px @ 192px 牌宽 → 110px 牌宽）', () => {
   it('EDGE.WIDTH = 0.6，CSS --an-wire-width 同值', () => {
     expect(EDGE.WIDTH).toBe(0.6)

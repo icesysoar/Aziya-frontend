@@ -762,7 +762,8 @@
   /* （2026-11-22 用户裁定：一颗端口恒一颗点，多线汇同一颗点 —— 散点锚槽间距
      --an-port-pitch 与装饰点规则随散点样式退役，Houdini 原版没有那个样式。） */
   --an-port-dim: 0.62;                /* 未连线端口透明度 */
-  --an-port-halo: rgba(45, 144, 137, 0.55);      /* 悬停光晕 */
+  /* 悬停光晕 = Houdini GraphPreSelection 0.75 0.86 1.0（#bfdbff）；不再用青绿（2026-12-21 统一） */
+  --an-port-halo: rgba(191, 219, 255, 0.8);
   --an-label-shadow: rgba(0, 0, 0, 0.9);         /* 板外名称描边阴影 */
   --an-tooltip-bg: rgba(14, 14, 16, 0.94);
 }
@@ -782,9 +783,8 @@
   --an-plate-border: rgba(0, 0, 0, 0.22);
   --an-plate-sheen: rgba(255, 255, 255, 0.7);
   --an-port-rim: rgba(0, 0, 0, 0.28);
-  /* ui-57-2: 补齐亮色对偶 —— 此前暗块有 --an-port-halo 而亮块缺失（键集不完备），
-     亮主题下只能回落暗色值。此处取与暗块同值 = 零视觉变更，仅使键集完备。 */
-  --an-port-halo: rgba(45, 144, 137, 0.55);
+  /* ui-57-2: 补齐亮色对偶（键集完备）—— 亮色同样用 GraphPreSelection #bfdbff（与暗档同值） */
+  --an-port-halo: rgba(191, 219, 255, 0.8);
   --an-port-dim: 0.72;
   --an-label-shadow: rgba(255, 255, 255, 0.85);
   /* 亮色主题端口提示: 白底深字, 否则深字配黑底看不清 (ui-60 修复) */
@@ -1312,12 +1312,16 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.node-editor-shell .vue-flow__edge:hover .vue-flow__edge-path,
+/* 连线交互色（2026-12-21 按 Houdini 源码）：hover = GraphPreSelection 预选高亮，选中 = GraphWireSelection 黄。
+   !important 必须：边组件 inline style 写了 stroke: var(--an-wire)，普通规则赢不了 inline。选中规则在 hover 后写（同权重后者胜）。 */
+.node-editor-shell .vue-flow__edge:hover .vue-flow__edge-path {
+  stroke: var(--an-wire-hover, #bfdbff) !important;
+}
 .node-editor-shell .vue-flow__edge.selected .vue-flow__edge-path {
-  stroke: var(--an-primary, #2d9089);
+  stroke: var(--an-wire-selected, #ffff00) !important;
 }
 .node-editor-shell .vue-flow__connection-path {
-  stroke: var(--an-primary, #2d9089);
+  stroke: var(--an-wire, #5f91cc);
   stroke-width: var(--an-wire-width, 0.6px);
 }
 

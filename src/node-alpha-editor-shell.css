@@ -88,6 +88,11 @@
        故暂从 Houdini 蓝，不再用 logo 青绿（--an-primary #2d9089）；后续换主题只改这两处令牌。
        线**统一色不分数据类型**（一眼看出拓扑，颜色不吵）。houdini-edge.ts 消费。 */
     --an-wire: #5f91cc;
+    /* 连线交互色（2026-12-21 清单①，按 Houdini 源码统一）：
+       hover 预选 = GraphPreSelection 0.75 0.86 1.0 → #bfdbff（GraphPreSelectionAlpha 0.8）；
+       选中线 = GraphWireSelection YELLOW → #ffff00（暗浅同为 YELLOW）。 */
+    --an-wire-hover: #bfdbff;
+    --an-wire-selected: #ffff00;
     /* 端口类型色 (ui-10: port-types.js PORT_TYPES 消费, 随主题换肤) */
     --an-type-datatype-expression: #5AC8FA;
     --an-type-datatype-settings: #5AC8FA;
@@ -240,6 +245,8 @@
     --an-type-datatype-unknown: #6e6e6e;
     /* 连线色 = Houdini 原版 GraphWire 亮档 #00428F（NodeGraphLight.inc:87）；暗档见上 #5f91cc。 */
     --an-wire: #00428f;
+    --an-wire-hover: #bfdbff;
+    --an-wire-selected: #ffff00;
     /* MS-12 小说域端口色（浅档；nv.* 节点族消费, 与各节点主色同族） */
     --an-type-datatype-novelplan: #0D47A1;
     --an-type-datatype-noveldraft: #0D47A1;
