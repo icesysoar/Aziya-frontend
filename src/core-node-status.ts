@@ -34,12 +34,15 @@ export function clearRunFinishStatuses() {
   for (const [id, s] of statusInner) {
     if (s === 'running') stopProgressClock(id)
   }
-  for (const id of progressClocks.keys()) stopProgressClock(id)
-  progressInner.clear()
+  for (const id of [...progressClocks.keys()]) stopProgressClock(id)
+  // 满环保持的那几条不在这里清：让它按 300ms 定时器自然撤，整轮结束也能看清最后一颗跑满
+  for (const [id, rec] of progressInner) {
+    if (!rec.hold) progressInner.delete(id)
+  }
   clearRunScope()
 }
 export function resetNodeStatuses() {
-  for (const id of progressClocks.keys()) stopProgressClock(id)
+  for (const id of [...progressClocks.keys()]) stopProgressClock(id)
   statusInner.clear()
   progressInner.clear()
   errorInner.clear()
@@ -47,7 +50,7 @@ export function resetNodeStatuses() {
   clearRunScope()
 }
 
-const progressInner: Map<string, { value: number; max: number; node?: string; source?: 'clock' | 'explicit' }> = reactive(new Map())
+const progressInner: Map<string, { value: number; max: number; node?: string; source?: 'clock' | 'explicit'; hold?: boolean }> = reactive(new Map())
 const progressView = { get: (k: string) => progressInner.get(k), has: (k: string) => progressInner.has(k) }
 export const nodeProgress = ref(progressView)
 
@@ -62,6 +65,19 @@ const progressClocks = new Map<string, ProgressClock>()
 const CLOCK_TICK_MS = 80
 const CLOCK_CAP = 95
 
+/* 满环保持（2026-12-21 用户「满环要停一下再跳，加到 100% 才接下一颗」）：
+   这一颗 done 之后满环读数留在 nodeProgress 里 300ms 再撤，屏上先看清「这一颗跑满了」，
+   再接下一颗。定时器到点删记录（Vue reactive Map 删除会触发重渲染，环随之消失）；
+   新一轮开跑/显式上报/重置都提前撤保持，不留上一轮的满环压在新进度上。 */
+const RING_HOLD_MS = 300
+const progressHolds = new Map<string, ReturnType<typeof setTimeout>>()
+function clearProgressHold(id: string) {
+  const timer = progressHolds.get(id)
+  if (!timer) return
+  clearTimeout(timer)
+  progressHolds.delete(id)
+}
+
 function writeClockProgress(id: string, value: number) {
   const cur = progressInner.get(id)
   if (cur && cur.source === 'clock' && cur.value === value && cur.max === 100) return
@@ -74,8 +90,16 @@ function stopProgressClock(id: string, complete = false) {
     clearInterval(clock.timer)
     progressClocks.delete(id)
   }
+  clearProgressHold(id)
   // 完成补满不分来源：执行器显式上报停在 90% 就结束，也要收口成满环（用户「跑满跳下一颗」）
-  if (complete && progressInner.has(id)) writeClockProgress(id, 100)
+  if (!complete || !progressInner.has(id)) return
+  const cur = progressInner.get(id)
+  progressInner.set(id, { value: 100, max: 100, source: cur?.source || 'clock', node: cur?.node, hold: true })
+  progressHolds.set(id, setTimeout(() => {
+    progressHolds.delete(id)
+    const now = progressInner.get(id)
+    if (now?.hold) progressInner.delete(id)
+  }, RING_HOLD_MS))
 }
 
 function tickProgressClock(id: string) {
@@ -238,7 +262,13 @@ export interface RunProgress { value: number; total: number; done: number; activ
 export function runProgressOf(node): RunProgress | null {
   if (!node || node.id == null) return null
   const self = String(node.id)
-  if (statusInner.get(self) !== 'running') return null
+  const st = statusInner.get(self)
+  if (st !== 'running') {
+    // 刚跑完的 300ms 保持期：环停在满环，让「这一颗跑满了」看得见，再接下一颗
+    const held = st === 'done' ? progressInner.get(self) : null
+    if (held?.hold) return { value: 1, total: 1, done: 1, active: false, failed: false, indeterminate: false }
+    return null
+  }
   const explicit = progressInner.get(self)
   if (explicit && Number(explicit.max) > 0) {
     const v = Math.max(0, Math.min(1, Number(explicit.value) / Number(explicit.max)))

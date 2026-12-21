@@ -8,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { nodeChip } from './node-chip.ts'
 import {
   applyNodeRuntime, nodeProgress, resetNodeStatuses,
   runProgressOf, setNodeProgress, setNodeStatus,
@@ -86,5 +87,50 @@ describe('运行环：按真实执行时长上报进度', () => {
 
   it('CSS 不再用固定 1.1 秒走满动画冒充真实进度', () => {
     expect(css()).not.toMatch(/an-chip-ring-fill\s+1\.1s/)
+  })
+})
+
+describe('满环保持：到 100% 停一下再跳下一颗', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    resetNodeStatuses()
+  })
+  afterEach(() => {
+    resetNodeStatuses()
+    vi.useRealTimers()
+  })
+
+  it('跑完这一颗，环仍是满环读数（不再立刻消失）', () => {
+    setNodeStatus('a', 'running')
+    vi.advanceTimersByTime(300)
+    setNodeStatus('a', 'done')
+    const p = runProgressOf({ id: 'a' })
+    expect(p).not.toBeNull()
+    expect(p!.value).toBe(1)
+    expect(p!.active).toBe(false)
+  })
+
+  it('保持 300ms 后环才撤', () => {
+    setNodeStatus('a', 'running')
+    setNodeStatus('a', 'done')
+    expect(runProgressOf({ id: 'a' })).not.toBeNull()
+    vi.advanceTimersByTime(300)
+    expect(runProgressOf({ id: 'a' })).toBeNull()
+  })
+
+  it('保持期内芯片带 is-complete，画满环', () => {
+    setNodeStatus('a', 'running')
+    setNodeStatus('a', 'done')
+    const span = nodeChip({ type: 'x', node: { id: 'a' } })
+    expect(String(span.props?.class)).toContain('is-complete')
+  })
+
+  it('下一颗开跑立刻撤掉上一颗的满环', () => {
+    setNodeStatus('a', 'running')
+    setNodeStatus('a', 'done')
+    setNodeStatus('a', 'running')
+    const p = runProgressOf({ id: 'a' })
+    expect(p!.active).toBe(true)
+    expect(p!.value).toBe(0)
   })
 })
