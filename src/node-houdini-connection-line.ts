@@ -1,13 +1,14 @@
 // @ts-nocheck
 // node-houdini-connection-line.ts — 拖拽连线预览（Vue Flow `connection-line` 插槽）。
-// 原版拖出时就不是直线：预览与连好后的线走**同一套** getHoudiniPath 几何（圆弧 + 内公切线 + 圆弧，
-// 半径按源码公式 wireRadius 从当前起终点/法线算）。之前 `connectionLineType: 'houdini'` 不是
-// Vue Flow 认识的类型 → 落到 `else` 分支画直线，所以拖出是直线。
-// 样式与边组件一致：--an-wire 色 + EDGE.WIDTH（1.33px）+ 圆头。
+// 原版（Houdini 21 实测截图）拖出形态：
+//   · 起点 = 源接口**圆心**（不是 handle 盒边缘），出线方向 = 源端口锚点法线；
+//   · 终点 = 光标，**无方向约束** → 单段圆弧转向后一条直线指向光标（"锥形/J 形"，不是两端约束的 S 形）；
+//   · 拖到目标接口上时吸附：终点改用目标接口圆心 + 目标端口法线，与连好后的边同形。
+// 半径/线宽与边组件同源：wireRadius / EDGE.WIDTH（0.6px）。
 import { h } from 'vue';
 import { Position } from '@vue-flow/core';
-import { getHoudiniPath, normalOf } from './node-houdini-edge.ts';
-import { EDGE } from './node-plate-tokens.ts';
+import { getHoudiniPath, handleCenter, normalOf } from './node-houdini-edge.ts';
+import { EDGE, PORT } from './node-plate-tokens.ts';
 import { getNodeDef } from './node-registry.ts';
 import { wireNormalForHandle } from './node-wire-angle.ts';
 
@@ -40,15 +41,37 @@ export const HoudiniConnectionLine = {
             const sourceNormal = wireNormalForHandle(
                 props.sourceNode, srcDef, handleId, dir, normalOf(props.sourcePosition),
             );
-            // 预览端（光标处）按目标侧的相反法线进入 —— 与连好后的输入口同向；拖到节点上时 Vue Flow 给的
-            // targetPosition 已是该 handle 的方向，未落点时是 source 的对向。
-            const targetNormal = normalOf(props.targetPosition || Position.Top);
+            // 起点：Vue Flow 注入的是 handle 盒边点 → 修正到圆心。
+            const srcPoint = handleCenter(props.sourceX, props.sourceY, props.sourcePosition);
+
+            // 终点：拖到接口上（targetHandle 为 handleBounds 条目）→ 吸附到该接口圆心 + 该端口法线；
+            // 否则终点 = 光标、无方向约束（free end）。
+            const th = props.targetHandle;
+            const snapped = !!props.targetNode && !!th && typeof th === 'object' && Number.isFinite(th.x);
+            let targetX = props.targetX;
+            let targetY = props.targetY;
+            let targetNormal = null;
+            let targetFree = true;
+            if (snapped) {
+                const cp = props.targetNode.computedPosition || { x: 0, y: 0 };
+                const w = Number.isFinite(th.width) && th.width > 0 ? th.width : PORT.size;
+                const ht = Number.isFinite(th.height) && th.height > 0 ? th.height : PORT.size;
+                targetX = cp.x + th.x + w / 2;
+                targetY = cp.y + th.y + ht / 2;
+                const tgtDef = getNodeDef(props.targetNode.type || props.targetNode.data?.type);
+                targetNormal = wireNormalForHandle(
+                    props.targetNode, tgtDef, th.id, 'input',
+                    normalOf(th.position || props.targetPosition),
+                );
+                targetFree = false;
+            }
+
             const [d] = getHoudiniPath({
-                sourceX: props.sourceX, sourceY: props.sourceY,
-                targetX: props.targetX, targetY: props.targetY,
+                sourceX: srcPoint.x, sourceY: srcPoint.y,
+                targetX, targetY,
                 sourcePosition: props.sourcePosition,
                 targetPosition: props.targetPosition,
-                sourceNormal, targetNormal,
+                sourceNormal, targetNormal, targetFree,
             });
             return h('path', {
                 class: 'vue-flow__connection-path alpha-connection-preview',

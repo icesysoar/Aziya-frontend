@@ -53,7 +53,7 @@ vi.mock('./node-registry.ts', async (orig) => {
   }
 })
 
-import { HoudiniEdge, getHoudiniPath } from './node-houdini-edge.ts'
+import { HoudiniEdge, getHoudiniPath, handleCenter } from './node-houdini-edge.ts'
 import { railSlotNormal, railTargetForEdge } from './node-multi-input-rail.ts'
 import { angleToNormal, wireNormalForHandle } from './node-wire-angle.ts'
 
@@ -114,8 +114,11 @@ describe('W1/W2 长条槽位法线来自 cigar 原版锚点角度', () => {
         edgeId: e.id, edges: railEdges.value, baseX: 500, baseY: 300,
       })!
       const tn = railSlotNormal(rail.shape, rail.index, rail.total)!
+      // 2026-12-21 接口圆心修正：Vue Flow 边点 (200,100) 是 handle 盒底边 → 圆心 (200,95.05)；
+      // 长条目标坐标由 railTargetForEdge 从盒上沿算槽位，不再二次修正。
+      const sp = handleCenter(200, 100, Position.Bottom)
       const opts = {
-        sourceX: 200, sourceY: 100, targetX: rail.x, targetY: rail.y,
+        sourceX: sp.x, sourceY: sp.y, targetX: rail.x, targetY: rail.y,
         sourcePosition: Position.Bottom, targetPosition: Position.Top,
         sourceNormal: angleToNormal(270)!, targetNormal: tn,
       }
@@ -129,8 +132,10 @@ describe('W1/W2 长条槽位法线来自 cigar 原版锚点角度', () => {
 
   it('W4 源端也读 sourceHandleId：cigar 输出中锚角度 -88.89°（非正下）', () => {
     const srcNormal = wireNormalForHandle(mergeNode, MERGE_DEF, 'type:MERGED:DATA', 'output', angleToNormal(270)!)
+    const sp = handleCenter(200, 100, Position.Bottom)
+    const tp = handleCenter(500, 300, Position.Top)
     const opts = {
-      sourceX: 200, sourceY: 100, targetX: 500, targetY: 300,
+      sourceX: sp.x, sourceY: sp.y, targetX: tp.x, targetY: tp.y,
       sourcePosition: Position.Bottom, targetPosition: Position.Top,
       sourceNormal: srcNormal, targetNormal: null,
     }

@@ -7,9 +7,12 @@
  *   · libOPUI.dll OPUI_GraphLooks::paintWire 默认档半径公式（0x14606e 段）：
  *     r = min(Max, 距离×0.5) → min(r, |dot(delta,n0)|×0.5, |dot(delta,n1)|×0.5)
  *       → max(r, Min) → min(r, 距离×0.25)。
- *   · 原版截图（.scratch/houdini-help/node_ring.jpg）线宽 2px @ 牌宽 166px → 110px 牌宽 1.33px。
- * 拖拽预览：之前 connectionLineType:'houdini' 不是 Vue Flow 认识的类型 → 画直线；
- * 现走 connection-line 插槽 HoudiniConnectionLine，与连好后的边同一套 getHoudiniPath。
+ *   · 原版截图覆盖率实测（2026-12-21 用户两张原版截图）：牌宽 192px 时线宽 ≈1.1px（paintWire 传 0 = Qt
+ *     cosmetic 1px 细线）→ 等比换算 110px 牌宽 = 0.6px（旧 1.33px 约粗 2.2 倍）。
+ *   · 接口圆心：Vue Flow getHandlePosition(center=false) 给的是 handle 盒边点，Houdini 线从接口圆点中心
+ *     出发/进入 → handleCenter() 按端口法线回退半个接口直径（PORT.size 9.9px）。
+ *   · 拖拽预览：终点为光标、无方向约束 → freeEndPath（单弧 + 直线，原版"锥形/J 形"）；吸附到目标接口时
+ *     用目标圆心 + 目标法线，与连好后的边同形。
  */
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
@@ -17,8 +20,8 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createApp, h } from 'vue'
 import { Position } from '@vue-flow/core'
-import { EDGE } from './node-plate-tokens.ts'
-import { getHoudiniPath, wireRadius } from './node-houdini-edge.ts'
+import { EDGE, PORT } from './node-plate-tokens.ts'
+import { freeEndPath, getHoudiniPath, handleCenter, wireRadius } from './node-houdini-edge.ts'
 import { HoudiniConnectionLine } from './node-houdini-connection-line.ts'
 
 const CSS = readFileSync(path.resolve(process.cwd(), 'src/node-alpha-node-layout-fix.css'), 'utf8')
@@ -75,13 +78,46 @@ describe('getHoudiniPath — 圆弧半径走公式，不再写死 20.5 / 不随�
   })
 })
 
-describe('拖拽预览 = 连好后的几何（同一套 getHoudiniPath）', () => {
+describe('接口圆心：连线从接口圆点中心出发/进入（Houdini 原版实测）', () => {
+  it('Bottom/Top/Left/Right 边点 → 圆心：按法线回退半个接口直径（PORT.size 9.9 → 4.95）', () => {
+    const h = PORT.size / 2
+    expect(handleCenter(100, 100 + h, Position.Bottom)).toEqual({ x: 100, y: 100 })
+    expect(handleCenter(100, 100 - h, Position.Top)).toEqual({ x: 100, y: 100 })
+    expect(handleCenter(100 - h, 100, Position.Left)).toEqual({ x: 100, y: 100 })
+    expect(handleCenter(100 + h, 100, Position.Right)).toEqual({ x: 100, y: 100 })
+  })
+
+  it('边组件与拖拽预览都调用 handleCenter 修正端点，不再直接用 Vue Flow 边点', () => {
+    expect(EDGE_SRC).toContain('handleCenter(props.sourceX, props.sourceY, props.sourcePosition)')
+    expect(EDGE_SRC).toContain('handleCenter(props.targetX, props.targetY, props.targetPosition)')
+    expect(CL_SRC).toContain('handleCenter(props.sourceX, props.sourceY, props.sourcePosition)')
+  })
+})
+
+describe('拖拽预览：终点自由 = 单弧 + 直线（原版锥形/J 形），不是 S 形', () => {
   const base = {
     sourceX: 100, sourceY: 100, targetX: 400, targetY: 300,
     sourcePosition: Position.Bottom, targetPosition: Position.Top,
   }
 
-  it('HoudiniConnectionLine 渲染的 d 与 getHoudiniPath 逐字一致', () => {
+  it('freeEndPath：只有一段弧 + 一条直线，终点落在光标，起点沿法线出发', () => {
+    const { d } = freeEndPath({ x: 0, y: 0 }, DOWN, { x: 138, y: -116 }, 33)
+    expect((d.match(/A/g) || []).length).toBe(1)
+    expect((d.match(/L/g) || []).length).toBe(1)
+    expect(d.startsWith('M0,0A33,33')).toBe(true)
+    expect(d.endsWith('L138,-116')).toBe(true)
+  })
+
+  it('原版截图形态复现：向下出线、光标在右上方 → 弧底在起点右下、直线斜向右上', () => {
+    // 取自原版拖拽截图：牌宽 192px 下 p0→p3 ≈ (251,-211)，r≈56px → 本仓 110px 牌宽：p3=(138,-116)、r=33
+    const { d } = freeEndPath({ x: 0, y: 0 }, DOWN, { x: 138, y: -116 }, 33)
+    const m = d.match(/A33,33 0 0 (\d) ([0-9.-]+),([0-9.-]+)L/)
+    expect(m).toBeTruthy()
+    expect(Number(m![2])).toBeGreaterThan(50)
+    expect(Number(m![3])).toBeGreaterThan(10)
+  })
+
+  it('HoudiniConnectionLine（未吸附目标）走 freeEndPath：单弧、终点=光标、线宽 0.6', () => {
     const host = document.createElement('div')
     document.body.appendChild(host)
     const app = createApp({
@@ -93,8 +129,40 @@ describe('拖拽预览 = 连好后的几何（同一套 getHoudiniPath）', () =
     try {
       const p = host.querySelector('path')
       expect(p).toBeTruthy()
-      expect(p!.getAttribute('d')).toBe(getHoudiniPath(base)[0])
-      expect(p!.getAttribute('style') || '').toContain('stroke-width: 1.33')
+      // 起点经 handleCenter：Bottom 边点 (100,100) → 圆心 (100, 95.05)
+      const d = p!.getAttribute('d')!
+      expect(d.startsWith('M100,95.05')).toBe(true)
+      expect(d).toBe(getHoudiniPath({
+        sourceX: 100, sourceY: 100 - PORT.size / 2, targetX: 400, targetY: 300,
+        sourcePosition: Position.Bottom, targetPosition: Position.Top, targetFree: true,
+      })[0])
+      expect((d.match(/A/g) || []).length).toBe(1)
+      expect(d.endsWith('L400,300')).toBe(true)
+      expect(p!.getAttribute('style') || '').toContain('stroke-width: 0.6')
+    } finally {
+      app.unmount()
+      host.remove()
+    }
+  })
+
+  it('吸附到目标接口时：终点 = 目标接口圆心（handleBounds + 节点位置），非光标', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const app = createApp({
+      render: () => h(HoudiniConnectionLine as any, {
+        sourceX: 100, sourceY: 100, sourcePosition: Position.Bottom,
+        targetX: 400, targetY: 300, targetPosition: Position.Top,
+        sourceNode: null, sourceHandle: null,
+        targetNode: { id: 'n2', type: 'unknown', computedPosition: { x: 300, y: 200 } },
+        targetHandle: { id: 'type:in:STRING', type: 'target', position: Position.Top, x: 90, y: -10, width: 10, height: 10 },
+      }),
+    })
+    app.mount(host)
+    try {
+      const d = host.querySelector('path')!.getAttribute('d')!
+      // 目标圆心 = (300+90+5, 200-10+5) = (395, 195)；两段弧（源弧 + 目标弧）→ 与连好后的边同形
+      expect(d.endsWith(',195')).toBe(true)
+      expect((d.match(/A/g) || []).length).toBe(2)
     } finally {
       app.unmount()
       host.remove()
@@ -112,18 +180,19 @@ describe('拖拽预览 = 连好后的几何（同一套 getHoudiniPath）', () =
   })
 })
 
-describe('线宽：Houdini 比例 1.33px（2px @ 166px 牌宽）', () => {
-  it('EDGE.WIDTH = 1.33，CSS --an-wire-width 同值', () => {
-    expect(EDGE.WIDTH).toBe(1.33)
+describe('线宽：Houdini 细线比例 0.6px（1.1px @ 192px 牌宽 → 110px 牌宽）', () => {
+  it('EDGE.WIDTH = 0.6，CSS --an-wire-width 同值', () => {
+    expect(EDGE.WIDTH).toBe(0.6)
     const m = CSS.match(/--an-wire-width:\s*([0-9.]+)px\s*;/)
     expect(m).toBeTruthy()
     expect(Number(m![1])).toBe(EDGE.WIDTH)
   })
 
-  it('边组件 / 默认边选项 / 预览都用 EDGE.WIDTH，不再写死 1.6', () => {
+  it('边组件 / 默认边选项 / 预览都用 EDGE.WIDTH，不再写死 1.6 或 1.33', () => {
     expect(EDGE_SRC).toContain('strokeWidth: widthFromTable ?? EDGE.WIDTH')
     expect(EDGE_SRC).not.toContain('strokeWidth: widthFromTable ?? 1.6')
     expect(PANEL_SRC).toContain('strokeWidth: EDGE.WIDTH')
-    expect(CSS).toContain('stroke-width: var(--an-wire-width, 1.33px)')
+    expect(CSS).toContain('stroke-width: var(--an-wire-width, 0.6px)')
+    expect(CSS).not.toContain('1.33px')
   })
 })

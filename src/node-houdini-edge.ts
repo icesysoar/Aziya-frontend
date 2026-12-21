@@ -13,7 +13,7 @@ import { h, useAttrs } from 'vue';
 import { BaseEdge, Position, useVueFlow } from '@vue-flow/core';
 import { getNodeDef } from './node-registry.ts';
 import { isEdgeTypeMismatch } from './node-port-types.ts';
-import { EDGE } from './node-plate-tokens.ts';
+import { EDGE, PORT } from './node-plate-tokens.ts';
 import { wireEdgeValues } from './core-wire-values.ts';
 import { useUiStore } from './ui-store.ts';
 import { resolveWireStyle, wireStyleVar } from './wire-style-table.ts';
@@ -30,6 +30,19 @@ export function normalOf(position) {
         case Position.Right: return { x: 1, y: 0 };
         default: return { x: 0, y: 1 };
     }
+}
+
+/**
+ * 端口**圆心**修正（Houdini：连线从接口圆点中心出发/进入，原版截图实测线从圆点中心穿过）。
+ * Vue Flow 的 getHandlePosition(center=false) 按 handle.position 取的是 handle 盒的**边**：
+ *   Bottom → (cx, top+height)；Top → (cx, top)；Left → (left, cy)；Right → (left+width, cy)。
+ * 接口圆点直径 = PORT.size（--an-node-port-size 9.9px，所有节点统一），圆心 = 边点 − 法线 × 半径。
+ * 调用方拿到的 x/y 是 Vue Flow 注入的边点，传进来即得圆心；无 handle 信息的测试入参原样返回圆心语义不变。
+ */
+export function handleCenter(x: number, y: number, position, size = PORT.size) {
+    const n = normalOf(position);
+    const half = size / 2;
+    return { x: x - n.x * half, y: y - n.y * half };
 }
 
 const f = (n) => (Math.round(n * 100) / 100);
@@ -226,15 +239,65 @@ function beltPath(p0, n0, p3, n1, r) {
  * 常量换算：1 牌宽 = 1 Houdini 单位 = 110px（GraphConnectorRadius 0.045 → 直径 9.9px 同口径）。
  * 两端共用同一半径（皮带模型内公切线成立条件）；不再随节点高度变化（源码无此联动）。
  */
-export function wireRadius(p0, p3, n0, n1) {
+export function wireRadius(p0, p3, n0, n1: { x: number; y: number } | null = null) {
     const off = vsub(p3, p0);
     const L = Math.hypot(off.x, off.y);
     if (L < 1e-6) return EDGE.R_MIN;
     let r = Math.min(EDGE.R_MAX, L * 0.5);
-    r = Math.min(r, Math.abs(dotp(off, n0)) * 0.5, Math.abs(dotp(off, n1)) * 0.5);
+    r = Math.min(r, Math.abs(dotp(off, n0)) * 0.5);
+    // 拖拽预览（终点是光标、无目标法线）：只受起点法线约束；连好后两端法线都参与（paintWire 原文）。
+    if (n1) r = Math.min(r, Math.abs(dotp(off, n1)) * 0.5);
     r = Math.max(r, EDGE.R_MIN);
     r = Math.min(r, L * 0.25);
     return r;
+}
+
+/**
+ * 拖拽预览（终点自由、光标处无方向约束）的曲线：Houdini 原版截图（box1 拖出）实测形态 =
+ * 从端口圆心沿出线法线出发 → 单段圆弧转向 → 一条直线直接指向光标（不是两端约束的 S 形）。
+ * 圆仍过端口点且在该点与法线相切；直线 = 从光标向圆引的切线；弧长/转向由切线点自动决定。
+ * 光标在圆内 → 半径收敛到圆心距的一半（与 beltPath 同一套「空间不足缩半径」处理）。
+ * @returns { d, mid }
+ */
+export function freeEndPath(p0, n0, p3, r) {
+    const off = vsub(p3, p0);
+    const L = Math.hypot(off.x, off.y);
+    const straight = `M${f(p0.x)},${f(p0.y)}L${f(p3.x)},${f(p3.y)}`;
+    const mid0 = { x: (p0.x + p3.x) / 2, y: (p0.y + p3.y) / 2 };
+    if (L < 1e-6) return { d: straight, mid: mid0 };
+    const sigma = cross(n0, off) >= 0 ? 1 : -1;
+    let rr = r;
+    let c = vadd(p0, vmul(rot90(n0), sigma * rr));
+    let Lc = dist(c, p3);
+    for (let i = 0; i < 6 && Lc <= rr + 1e-6; i++) {
+        rr = Lc / 2;
+        c = vadd(p0, vmul(rot90(n0), sigma * rr));
+        Lc = dist(c, p3);
+    }
+    if (Lc < 1e-6) return { d: straight, mid: mid0 };
+    const v = vmul(vsub(p3, c), 1 / Lc);
+    const cosA = rr / Lc;
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    const rv = rot90(v);
+    let T = null;
+    for (const cand of [
+        vadd(c, vmul(vadd(vmul(v, cosA), vmul(rv, sinA)), rr)),
+        vadd(c, vmul(vsub(vmul(v, cosA), vmul(rv, sinA)), rr)),
+    ]) {
+        const vel = vmul(rot90(vsub(cand, c)), sigma);
+        if (dotp(vel, vsub(p3, cand)) > 0) { T = cand; break; }
+    }
+    if (!T) return { d: straight, mid: mid0 };
+    const arcTo = (center, from, to, sg) => {
+        const rs = vnorm(vsub(from, center));
+        const re = vnorm(vsub(to, center));
+        const delta = sg > 0 ? norm2pi(vang(re) - vang(rs)) : norm2pi(vang(rs) - vang(re));
+        return `A${f(rr)},${f(rr)} 0 ${delta > Math.PI ? 1 : 0} ${sg > 0 ? 1 : 0} ${f(to.x)},${f(to.y)}`;
+    };
+    let d = `M${f(p0.x)},${f(p0.y)}`;
+    if (dist(p0, T) > 0.01) d += arcTo(c, p0, T, sigma);
+    if (dist(T, p3) > 0.01) d += `L${f(p3.x)},${f(p3.y)}`;
+    return { d, mid: { x: (T.x + p3.x) / 2, y: (T.y + p3.y) / 2 } };
 }
 
 /**
@@ -242,7 +305,7 @@ export function wireRadius(p0, p3, n0, n1) {
  * @returns {[string, number, number, number, number]} [path, labelX, labelY, offsetX, offsetY]
  */
 export function getHoudiniPath({
-    sourceX, sourceY, targetX, targetY,
+    sourceX = 0, sourceY = 0, targetX = 0, targetY = 0,
     sourcePosition = Position.Bottom,
     targetPosition = Position.Top,
     stub = EDGE.STUB,
@@ -251,6 +314,8 @@ export function getHoudiniPath({
     // 未提供（未登记节点 / 无锚点 / 解析失败）→ undefined → 走 normalOf(position) 四方向，零视觉变化。
     sourceNormal = null as ({ x: number, y: number } | null),
     targetNormal = null as ({ x: number, y: number } | null),
+    // 拖拽预览（终点 = 光标、没有目标端口法线）：单端约束「圆弧 + 直线」（Houdini 原版拖出形态）。
+    targetFree = false,
     // Houdini 线上点（Alt+点线加的 dot）：空数组走原来的单段皮带几何，逐字不变。
     dots = [] as { x: number; y: number }[],
 } = {}) {
@@ -259,6 +324,11 @@ export function getHoudiniPath({
     if (dist(p0, p3) < 0.5) return [`M${f(p0.x)},${f(p0.y)}`, p0.x, p0.y, 0, 0];
 
     const n0 = sourceNormal || normalOf(sourcePosition);
+    if (targetFree && !dots.length) {
+        const r = cornerRadius != null ? cornerRadius : wireRadius(p0, p3, n0, null);
+        const { d, mid } = freeEndPath(p0, n0, p3, r);
+        return [d, mid.x, mid.y, Math.abs(mid.x - p0.x) * 0.5, Math.abs(mid.y - p0.y) * 0.5];
+    }
     const n1 = targetNormal || normalOf(targetPosition);
     // ui-57 十九次修正: 全面切到「皮带绕轮」模型 (见 beltPath 注释)。
     // 旧的 stub + 圆角折线 + isCollinear 直线短路**全部废弃** —— 四形态
@@ -364,11 +434,19 @@ export const HoudiniEdge = {
             const railNormal = railEnd ? railSlotNormal(railEnd.shape, railEnd.index, railEnd.total) : null;
             const targetNormal = railNormal
                 ?? wireNormalForHandle(props.targetNode, tgtDef, tgtHandle, 'input', normalOf(props.targetPosition));
-            const targetX = railEnd ? railEnd.x : props.targetX;
-            const targetY = railEnd ? railEnd.y : props.targetY;
+            // 端点修正到接口圆点**中心**（Houdini 线从圆点中心出发/进入）：
+            //   · 源口：Vue Flow 给的是 handle 盒底/顶边 → 减去法线半径；
+            //   · 目标口：multi-rail 长条已由 railTargetForEdge 从盒上沿算出槽位（不再二次修正）；
+            //     普通单点口同样减半径（原版截图实测线穿过灰点中心，不在边缘）。
+            const srcPoint = handleCenter(props.sourceX, props.sourceY, props.sourcePosition);
+            const tgtPoint = railEnd
+                ? { x: railEnd.x, y: railEnd.y }
+                : handleCenter(props.targetX, props.targetY, props.targetPosition);
+            const targetX = tgtPoint.x;
+            const targetY = tgtPoint.y;
             const dots = dotsForEdge(props.id, props.data);
             const [path, labelX, labelY] = getHoudiniPath({
-                sourceX: props.sourceX, sourceY: props.sourceY,
+                sourceX: srcPoint.x, sourceY: srcPoint.y,
                 targetX, targetY,
                 sourcePosition: props.sourcePosition,
                 targetPosition: props.targetPosition,
@@ -396,7 +474,7 @@ export const HoudiniEdge = {
             // GraphWireLongFadedAlpha 0.6 @ LongFadeLength 5.0英寸；LongerFadedAlpha 0.1 @ 10.0英寸。
             // 1 Houdini 单位 = 1 牌宽 = 110px（同 PORT/EDGE 换算）⇒ 5.0 单位≈550px、10.0 单位≈1100px。
             const PX_PER_INCH = 110;
-            const wireLen = Math.hypot(targetX - props.sourceX, targetY - props.sourceY);
+            const wireLen = Math.hypot(targetX - srcPoint.x, targetY - srcPoint.y);
             const longFade = 5.0 * PX_PER_INCH;
             const longerFade = 10.0 * PX_PER_INCH;
             let wireAlpha = 1;

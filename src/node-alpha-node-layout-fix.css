@@ -725,8 +725,8 @@
   /* 接口色 = GraphConnector（NodeGraphDark.inc 0.7 0.7 0.7 = #b3b3b3；浅色主题取 NodeGraphLight.inc
      GREY(0.80) = #cccccc）。全部节点（单点接口 / multi-input 长条 / 输出点）共用这一枚，不按端口类型着色。 */
   --an-connector: #b3b3b3;
-  /* 连线线宽 = 原版截图实测 2px @ 牌宽 166px × 110/166 ≈ 1.33px（真相源 node-plate-tokens.ts EDGE.WIDTH，同轮对齐） */
-  --an-wire-width: 1.33px;
+  /* 连线线宽 = 原版细线覆盖率实测 1.1px @ 牌宽 192px × 110/192 ≈ 0.6px（真相源 node-plate-tokens.ts EDGE.WIDTH，同轮对齐） */
+  --an-wire-width: 0.6px;
   --an-plate-h: 26px;                 /* 蓝图容器收起条板高（另一族，见上） */
   /* 第二轮那套「胶囊壳」板宽/圆角令牌（--an-plate-min-w / max-w / radius）；随 2026-10-29 收起态改瓦片一并退役：现在只有 --an-tile-* 三个数在管收起尺寸；留着旧的等于同一件事两处说法 */
   /* 第二轮 + 2026-10-28 规范⑥：展开态圆角曾经从 26px 胶囊端头推导（plate-h/2 = 13px）；2026-10-29 收起态换成 Houdini 瓦片后这条推导的参照物没了（tile-h 是 33px，33/2 不是 13）；故按「展开态一个字不动」的口径把真值固定下来：仍是 13px，只是不再随板高漂 */
@@ -1318,7 +1318,7 @@
 }
 .node-editor-shell .vue-flow__connection-path {
   stroke: var(--an-primary, #2d9089);
-  stroke-width: var(--an-wire-width, 1.33px);
+  stroke-width: var(--an-wire-width, 0.6px);
 }
 
 

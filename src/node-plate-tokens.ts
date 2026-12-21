@@ -111,8 +111,9 @@ export const EDGE = {
   R_MAX: 33,
   /** 圆弧半径下限 (px) = GraphWireMinCurveRadius 0.15 × 110。 */
   R_MIN: 16.5,
-  /** 连线线宽 (px)：原版截图实测 2px @ 牌宽 166px → 2 × 110/166 ≈ 1.33px（原 1.6 偏粗）。 */
-  WIDTH: 1.33,
+  /** 连线线宽 (px)：按原版截图覆盖率实测（牌宽 192px 时线宽 ≈1.1px；paintWire 传 0 = Qt cosmetic 1px 细线）
+   *  等比换算到本仓 110px 牌宽：1.1 × 110 / 192 ≈ 0.6px（原 1.33px 在 110px 牌宽下约粗 2.2 倍）。 */
+  WIDTH: 0.6,
   /** 端口沿法线直导引段 (px) = GraphWireStubLength 0.20 × 110（默认线型无 stub，留作 rounded 档参考）。 */
   STUB: 22,
   /** 共线判定 cos60° 阈值；同向夹角 ≤ 60° 视为近直 → 退化斜直线 */
