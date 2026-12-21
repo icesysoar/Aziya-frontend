@@ -222,19 +222,22 @@ export async function executeGraphAuto(
   if (!canDelegateGraphToWorker(nodes).ok) return fallback()
 
   const bridge = route.bridge
+  const signal: AbortSignal | undefined = opts?.signal
+  // B03：已预先停止的请求不进受控进程（不产生 runId、不发 cancel、不执行任何节点），直接 AbortError
+  if (signal?.aborted) {
+    const ae = new Error('已取消')
+    ae.name = 'AbortError'
+    throw ae
+  }
   const runId = createGraphRunId()
   const plain = toPlainGraph(nodes, edges)
-  const signal: AbortSignal | undefined = opts?.signal
   const t0 = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()
   let aborted = false
   const onAbort = () => {
     aborted = true
     try { bridge.cancel?.(runId) } catch { /* 桥断开时忽略 */ }
   }
-  if (signal) {
-    if (signal.aborted) onAbort()
-    else signal.addEventListener?.('abort', onAbort, { once: true })
-  }
+  if (signal) signal.addEventListener?.('abort', onAbort, { once: true })
   try {
     const request = {
       runId,
