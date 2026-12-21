@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /**
- * node-chip-progress.test.ts — 运行环按 A 方案（单节点这一步 0→100%）显示，
- * 且运行时徽章不把图标挤离瓦片中心。
+ * node-chip-progress.test.ts — 运行环读数驱动、图标不左偏。
  * 2026-12-21 用户实拍：运行时图标左偏；环一直转看不到进度。
+ * 2026-12-21 追加：环改为按真实执行时长走（见 node-time-progress.test.ts），
+ * 固定时长动画退役，本文件断言随之换成新契约 —— 不是弱化，是换判据。
  */
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { nodeChip } from './node-chip.ts'
@@ -16,23 +17,25 @@ const ringValueOf = (span: any) => {
   return svg.children.find((c: any) => c?.props?.class === 'an-chip__ring-value')
 }
 
-describe('运行环：无真实读数时确定性走满，不再无限旋转', () => {
+describe('运行环：不再用固定时长动画冒充真实进度', () => {
+  beforeEach(() => resetNodeStatuses())
+  afterEach(() => resetNodeStatuses())
   it('不再用无限旋转动画 an-chip-ring-orbit', () => {
     expect(css()).not.toMatch(/an-chip-ring-orbit/)
   })
-  it('改成从 0 走满、fill-mode forwards 停在满环', () => {
-    expect(css()).toMatch(/@keyframes an-chip-ring-fill/)
-    expect(css()).toMatch(/\.an-chip--sweep[\s\S]{0,320}an-chip-ring-fill[^;]*forwards/)
+  it('固定 1.1 秒走满动画已退役', () => {
+    expect(css()).not.toMatch(/an-chip-ring-fill/)
   })
-  it('无真实读数时仍带 sweep 标记（走 fill 动画那一路）', () => {
+  it('开跑即有读数，不再带 sweep 兜底标记', () => {
     setNodeStatus('a', 'running')
     const span = nodeChip({ type: 'x', node: { id: 'a' } })
-    expect(String(span.props?.class)).toContain('an-chip--sweep')
+    expect(String(span.props?.class)).not.toContain('an-chip--sweep')
   })
 })
 
 describe('运行环：有真实读数时按真值画，不走动画', () => {
   beforeEach(() => resetNodeStatuses())
+  afterEach(() => resetNodeStatuses())
   it('节点上报 40% → dashoffset 按 0.4 算', () => {
     setNodeStatus('a', 'running')
     setNodeProgress('a', { value: 40, max: 100 })

@@ -9,28 +9,37 @@ export const nodeStatus = ref(statusView as StatusMap)
 
 export function setNodeStatus(id: string, status: string) {
   if (!id) return
+  const key = String(id)
+  const prev = statusInner.get(key)
   // 空串 = 「这一档不画」：直接摘掉那一格，而不是留一条 '' 在表里
   if (!status) {
-    if (statusInner.has(String(id))) statusInner.delete(String(id))
+    if (prev === 'running') stopProgressClock(key)
+    if (statusInner.has(key)) statusInner.delete(key)
     return
   }
   // 同值守卫：重复喂同一状态（进度帧外的重入）不触发任何追踪者
-  if (statusInner.get(String(id)) === status) return
-  statusInner.set(String(id), status)
+  if (prev === status) return
+  if (prev === 'running' && status !== 'running') stopProgressClock(key, status === 'done')
+  statusInner.set(key, status)
+  // 开跑即挂真实时间进度：环按这一颗实际跑了多久增长，不再靠固定动画冒充
+  if (status === 'running') startProgressClock(key)
 }
 export function clearTransientStatuses() {
   for (const [id, s] of statusInner) {
+    if (s === 'running') stopProgressClock(id)
     if (s === 'running' || s === 'done') statusInner.delete(id)
   }
 }
 export function clearRunFinishStatuses() {
   for (const [id, s] of statusInner) {
-    if (s === 'running') statusInner.delete(id)
+    if (s === 'running') stopProgressClock(id)
   }
+  for (const id of progressClocks.keys()) stopProgressClock(id)
   progressInner.clear()
   clearRunScope()
 }
 export function resetNodeStatuses() {
+  for (const id of progressClocks.keys()) stopProgressClock(id)
   statusInner.clear()
   progressInner.clear()
   errorInner.clear()
@@ -38,17 +47,69 @@ export function resetNodeStatuses() {
   clearRunScope()
 }
 
-const progressInner: Map<string, { value: number; max: number; node?: string }> = reactive(new Map())
+const progressInner: Map<string, { value: number; max: number; node?: string; source?: 'clock' | 'explicit' }> = reactive(new Map())
 const progressView = { get: (k: string) => progressInner.get(k), has: (k: string) => progressInner.has(k) }
 export const nodeProgress = ref(progressView)
 
+/* 真实时间进度（2026-12-21 用户「环要按真实执行时长走」）：
+   开跑 (status→running) 起按真实经过时间喂 nodeProgress，界面那一圈弧长就有真读数，
+   不再靠 CSS 固定 1.1 秒动画冒充进度。两档预测：
+   ① 这颗上次跑过（runtime.duration 有真值）⇒ 按上次耗时估算这次走到哪，到 95% 封顶等它真完成；
+   ② 第一次跑没有历史 ⇒ 渐近曲线逼近 95%，不假装知道总时长。
+   完成 (status→done) 补满 100%；执行器显式上报/setNodeProgress 一到 ⇒ 撤掉计时，显式值优先。 */
+interface ProgressClock { startedAt: number; timer: ReturnType<typeof setInterval>; last: number; hintMs: number }
+const progressClocks = new Map<string, ProgressClock>()
+const CLOCK_TICK_MS = 80
+const CLOCK_CAP = 95
+
+function writeClockProgress(id: string, value: number) {
+  const cur = progressInner.get(id)
+  if (cur && cur.source === 'clock' && cur.value === value && cur.max === 100) return
+  progressInner.set(id, { value, max: 100, source: 'clock' })
+}
+
+function stopProgressClock(id: string, complete = false) {
+  const clock = progressClocks.get(id)
+  if (clock) {
+    clearInterval(clock.timer)
+    progressClocks.delete(id)
+  }
+  // 完成补满不分来源：执行器显式上报停在 90% 就结束，也要收口成满环（用户「跑满跳下一颗」）
+  if (complete && progressInner.has(id)) writeClockProgress(id, 100)
+}
+
+function tickProgressClock(id: string) {
+  const clock = progressClocks.get(id)
+  if (!clock) return
+  const elapsed = Date.now() - clock.startedAt
+  const raw = clock.hintMs > 0
+    ? (elapsed / clock.hintMs) * 100
+    : 100 * (1 - Math.exp(-elapsed / 900))
+  const v = Math.max(0, Math.min(CLOCK_CAP, Math.round(raw)))
+  if (v === clock.last) return
+  clock.last = v
+  writeClockProgress(id, v)
+}
+
+function startProgressClock(id: string) {
+  stopProgressClock(id)
+  const hintMs = Number(runtimeInner.get(id)?.duration) || 0
+  const clock: ProgressClock = { startedAt: Date.now(), timer: null as any, last: -1, hintMs }
+  progressClocks.set(id, clock)
+  writeClockProgress(id, 0)
+  clock.timer = setInterval(() => tickProgressClock(id), CLOCK_TICK_MS)
+}
+
 export function setNodeProgress(id: string, p: { value: number; max: number; node?: string }) {
   if (!id) return
+  // 执行器自己逐帧上报（ComfyUI 采样等）：真值比时间估算更准，撤掉时钟不再覆盖
+  stopProgressClock(String(id))
   const cur = progressInner.get(String(id))
   if (cur && cur.value === p?.value && cur.max === p?.max && cur.node === p?.node) return
-  progressInner.set(String(id), { value: p?.value ?? 0, max: p?.max ?? 0, ...(p?.node !== undefined ? { node: p.node } : {}) })
+  progressInner.set(String(id), { value: p?.value ?? 0, max: p?.max ?? 0, source: 'explicit', ...(p?.node !== undefined ? { node: p.node } : {}) })
 }
 export function clearNodeProgress(id: string) {
+  stopProgressClock(String(id))
   if (!progressInner.has(String(id))) return;
   progressInner.delete(String(id))
 }
