@@ -797,12 +797,18 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
       _anchor,
       _railStyle ? {
         className: 'alpha-node__handle--multi-rail',
-        style: { ..._railStyle, color: _famColor },
+        // 原版接口灰 GraphConnector（--an-connector），不再随端口类型着色
+        style: { ..._railStyle, color: 'var(--an-connector, #b3b3b3)' },
         children: _railPath
           ? [h('svg', { class: 'an-rail-curve', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, [h('path', { d: _railPath })])]
           : undefined,
       } : undefined) };
   }).filter(Boolean);
+  // 多输入（合并类）节点的输出口与原版一致：GraphConnector 灰点（与输入长条同一套接口外观）
+  const _hasMultiInput = foldedShown.some((inp: any) => getPortCardinality(nodeDef, inp.name) === 'multiple');
+  const _connectorOut = _hasMultiInput
+    ? { className: 'alpha-node__handle--connector', style: { background: 'var(--an-connector, #b3b3b3)', borderColor: 'var(--an-connector, #b3b3b3)' } }
+    : undefined;
   const outPortItems = (allOutputs || []).map((out: any, idx: number) => {
     const t = String(out.type || 'STRING');
     const p = outPos.get(portHandleId(String(out.name), t));
@@ -812,7 +818,7 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
     const _anchor = (_zone === 'left' || _zone === 'right') ? null : anchorForPort(_shapeName, 'output', _idx, _total);
     return { anchored: !!_anchor, vn: createHandle('source', out.name, t, _idx, _total, familyColor(p ? p.family : familyOf(t)), _zone,
       shapeOf && shapeOf(out.name, 'source', nodeDef),
-      _anchor) };
+      _anchor, _connectorOut) };
   });
   // 带锚点的把手搬进等比覆层：锚点是 uniform 牌坐标（x∈0..1、y∈0..0.3），百分比基准必须
   // 是「与牌 SVG 同比例的盒子」而不是节点根（节点根高随内容变，y 百分比会漂）。

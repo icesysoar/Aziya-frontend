@@ -28,8 +28,8 @@ export interface RailSpan {
 const DEFAULT_SPAN: RailSpan = { xMin: 0.1, xMax: 0.9 }
 /** 牌坐标高度单位（形状 viewBox 恒 "0 0 1 0.3"）；锚点 y 同此坐标系。 */
 const PLATE_H = 0.3
-/** 条厚 7px 的一半：直线锚点退化成水平条时上下各让出的 px。 */
-export const RAIL_HALF_PX = 3.5
+/** 条厚 10.6px（原版灰帽 0.0965×牌宽）的一半：直线锚点退化成水平条时上下各让出的 px。 */
+export const RAIL_HALF_PX = 5.3
 
 const r3 = (n: number) => String(Math.round(n * 1000) / 1000)
 
@@ -133,8 +133,8 @@ export function railYAtFraction(shape: unknown, fraction: number): number | null
 
 /**
  * 长条 handle 的内联样式（CSS 变量，由 .alpha-node__handle--multi-rail 规则消费）：
- *   · left/span = 锚点 x 跨度；top/bottom = 锚点弧 y 极值映射（牌坐标 y/0.3×100%，含 7px 条厚让位）；
- *   · 直线锚点形状、或无曲线数据 → 上下沿各让 RAIL_HALF_PX，得到 7px 居中的水平条（旧行为等价）。
+ *   · left/span = 锚点 x 跨度；top/bottom = 锚点弧 y 极值映射（牌坐标 y/0.3×100%，含 10.6px 条厚让位）；
+ *   · 直线锚点形状、或无曲线数据 → 上下沿各让 RAIL_HALF_PX，得到 10.6px 居中的水平条（旧行为等价）。
  */
 export function multiInputRailHandleStyle(shape: unknown): Record<string, string> {
   const s = inputRailSpan(shape)

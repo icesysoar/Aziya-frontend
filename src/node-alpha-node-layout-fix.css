@@ -708,10 +708,13 @@
   --an-flag-softlock: #c4e361;         /* GraphSoftLockFlag —— sop.json 槽 1 的 secondaryflag K */
   --an-flag-template: #dd7dd7;
   --an-flag-display: #308dff;
-  /* 节点环浮窗（Houdini 21 GraphFlyout，2026-12-21）：盘/紫芯/灰帽灰点/信息底/五枚图标色 —— 均按原版截图（Sop/merge 选中态，牌宽 171px）测量；灭态条 = NodeGraphDark.inc GraphFlyoutEdgeFlagOff GREY(0.3)=#4d4d4d，信息底 = GraphFlyoutInfo GREY(0.1)=#191919 */
-  --an-ring-disc: #3a4b64;
-  --an-ring-core: #584b6f;
-  --an-ring-cap: #b3b3b3;
+  /* 节点环浮窗（Houdini 21 GraphFlyout，2026-12-21）：圆盘/紫芯 = 显示旗/渲染旗高亮圆，
+     色值抄源码 NodeGraphDark.inc GraphDisplayHighlight #44679A / GraphRenderHighlight #9273CB
+     （浅色主题在下方 [data-theme] 块覆盖成 NodeGraphLight.inc #37547D）；半透明叠画布背景
+     （原版截图反推：圆盘 0.5、紫芯 0.4，浅色主题下才不发黑）。灰帽/灰点是节点接口，不在这里。
+     信息底 = GraphFlyoutInfo GREY(0.1)=#191919；接口灰 = GraphConnector Dark 0.7 0.7 0.7=#b3b3b3 */
+  --an-ring-disc: #44679a;
+  --an-ring-core: #9273cb;
   --an-ring-info: #191919;
   --an-ring-icon-bypass: #e7c339;
   --an-ring-icon-display: #5a9ade;
@@ -719,6 +722,7 @@
   --an-ring-icon-lock: #96becf;
   --an-ring-icon-template: #bea5c7;
   --an-ring-icon-template-spine: #dcc4e4;
+  --an-connector: #b3b3b3;
   --an-plate-h: 26px;                 /* 蓝图容器收起条板高（另一族，见上） */
   /* 第二轮那套「胶囊壳」板宽/圆角令牌（--an-plate-min-w / max-w / radius）；随 2026-10-29 收起态改瓦片一并退役：现在只有 --an-tile-* 三个数在管收起尺寸；留着旧的等于同一件事两处说法 */
   /* 第二轮 + 2026-10-28 规范⑥：展开态圆角曾经从 26px 胶囊端头推导（plate-h/2 = 13px）；2026-10-29 收起态换成 Houdini 瓦片后这条推导的参照物没了（tile-h 是 33px，33/2 不是 13）；故按「展开态一个字不动」的口径把真值固定下来：仍是 13px，只是不再随板高漂 */
@@ -761,9 +765,18 @@
   --an-tooltip-bg: rgba(14, 14, 16, 0.94);
 }
 .light-theme .node-editor-shell,
-:root[data-theme='light'] .node-editor-shell,
 .paper-theme .node-editor-shell,
-:root[data-theme='paper'] .node-editor-shell {
+:root[data-theme='light'] .node-editor-shell,
+:root[data-theme='paper'] .node-editor-shell,
+:root[data-theme='warm-paper'] .node-editor-shell,
+:root[data-theme='new-warm-paper'] .node-editor-shell,
+:root[data-theme='high-contrast'] .node-editor-shell,
+:root[data-theme='grass-aroma'] .node-editor-shell,
+:root[data-theme='contemplation'] .node-editor-shell,
+:root[data-theme='absolutely'] .node-editor-shell,
+:root[data-theme='delve'] .node-editor-shell,
+:root[data-theme='deep-think'] .node-editor-shell,
+:root[data-theme='coral'] .node-editor-shell {
   --an-plate-border: rgba(0, 0, 0, 0.22);
   --an-plate-sheen: rgba(255, 255, 255, 0.7);
   --an-port-rim: rgba(0, 0, 0, 0.28);
@@ -774,6 +787,8 @@
   --an-label-shadow: rgba(255, 255, 255, 0.85);
   /* 亮色主题端口提示: 白底深字, 否则深字配黑底看不清 (ui-60 修复) */
   --an-tooltip-bg: rgba(255, 255, 255, 0.98);
+  /* 显示旗高亮圆：NodeGraphLight.inc GraphDisplayHighlight #37547D（暗档 #44679A） */
+  --an-ring-disc: #37547d;
 }
 
 /* ── ① 板体：紧凑条 (app 形态收起) 与折叠态编排卡统一同一形制 ────────；宽度口径 = 弹性区间 [--an-plate-min-w, --an-plate-max-w]，由板内内容；(图标 + 名称 + 按钮) 撑开后被 clamp。**不设固定 width**：固定宽会让名称省略号截断，max-content 又会让名称脱离文档流时塌陷；(ui-57 首版回归根因，见卡「回归修复」节) */
@@ -1542,25 +1557,27 @@
 }
 /* 中心两圈（v29.4 2026-10-30 用户令「两个圆不要有暗，最里面的不要透明」）：disc = 主色**实心**圆 —— 不再调透明（原 62% → 100%），暗晕（drop-shadow）整条删掉；ring = 主色淡环（45%），只描线无任何投影；装饰层整体不吃 flyout 的 80% 透明度（.sel-decor 单独拉回 1）——；否则实心盘还是被整层压灰，「不要透明」等于没说 */
 .node-editor-shell .sel-ring.sel-decor { opacity: 1; }
-/* 持久环（显示旗驱动、常显，2026-12-18）：**位置/触发抄 Houdini**（显示旗开 = 板外一圈环），
-   但**配色回本仓原档**（用户 2026-12-18 实拍裁定「颜色按我们这边为准」，不走 GraphRender/DisplayFlag 原值）：
-   紫盘 = var(--an-primary)，蓝环 = 主色 45% 混透明（与选中装饰同一套主题色） */
+/* 持久环（显示旗驱动、常显，2026-12-18；2026-12-21 统一为 Houdini 源码高亮色）：
+   显示旗开 = 板外一圈蓝环（GraphDisplayFlag #308DFF）+ 圆盘（GraphDisplayHighlight，与浮窗底座
+   同一颗：--an-ring-disc 半透明）+ 紫芯（GraphRenderHighlight，--an-ring-core 半透明）。
+   与悬停浮窗底座同色同尺寸，不再另用 --an-primary 青绿。 */
 .node-editor-shell .sel-ring__disc {
-  fill: var(--an-primary);
+  fill: var(--an-ring-disc);
+  fill-opacity: 0.5;
   pointer-events: none;
 }
 .node-editor-shell .sel-ring__ring {
   fill: none;
-  stroke: color-mix(in srgb, var(--an-primary) 45%, transparent);
+  stroke: var(--an-flag-display);
   /* stroke-width 不在这里写（2026-10-30）：环厚必须随画布 zoom 缩放（与节点 1:1）；CSS 写不出 zoom ⇒ 真相源 = NodeTitleBar 的 RING_WIDTH_PX × z，渲染时 inline 写入；（v23 口径「3.5 + 40、中心线半径 = 盘 + 半宽」不变，只是落点搬进 TS。） */
   pointer-events: none;
 }
-/* 节点环浮窗底座（2026-12-21 原版）：圆盘 + 紫芯 + 灰帽 + 灰点，画在垫底层（.sel-decor-root），
-   节点牌压在底座上面；颜色按原版截图测量值（--an-ring-* 令牌）。 */
-.node-editor-shell .sel-ring__base-disc { fill: var(--an-ring-disc); pointer-events: none; }
-.node-editor-shell .sel-ring__base-core { fill: var(--an-ring-core); pointer-events: none; }
-.node-editor-shell .sel-ring__base-cap { fill: none; stroke: var(--an-ring-cap); pointer-events: none; }
-.node-editor-shell .sel-ring__base-dot { fill: var(--an-ring-cap); pointer-events: none; }
+/* 节点环浮窗底座（2026-12-21 原版）：圆盘 + 紫芯，画在垫底层（.sel-decor-root），
+   节点牌压在底座上面。色值 = NodeGraphDark.inc GraphDisplayHighlight / GraphRenderHighlight，
+   半透明（0.5 / 0.4）叠画布背景 —— 浅色主题下是柔和蓝灰/淡紫，不再发黑。
+   灰帽/灰点是节点接口，不在这里画（见 node-ring-geometry.ts 头注）。 */
+.node-editor-shell .sel-ring__base-disc { fill: var(--an-ring-disc); fill-opacity: 0.5; pointer-events: none; }
+.node-editor-shell .sel-ring__base-core { fill: var(--an-ring-core); fill-opacity: 0.4; pointer-events: none; }
 /* 一个槽 = 一段扇形 + 一枚图标。图标是扇形的**兄弟**节点，故状态色挂在 <g> 上继承。
    图标色走 --an-flyout-icon 两档变量（v29.3：明暗各一档，不再硬编码灰白）。 */
 .sel-ring__slot {
@@ -2546,9 +2563,17 @@
 }
 .node-editor-shell .alpha-node__handle--multi-rail .an-rail-curve path {
   fill: none;
-  stroke: currentColor;
-  stroke-width: 7px;
+  /* 原版接口色 = GraphConnector（NodeGraphDark.inc 0.7 0.7 0.7 = #b3b3b3），不是端口类型色；
+     粗细 = 原版灰帽 0.0965×牌宽（110px → 10.6px），圆头。 */
+  stroke: var(--an-connector, #b3b3b3);
+  stroke-width: 10.6px;
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
+}
+/* 合并类（多输入）节点的输出口：原版灰点 = GraphConnector 灰、直径 0.0936×牌宽（110px → 10.3px），
+   与输入长条同一套接口外观（不再用端口类型色/7px 小点）。 */
+.node-editor-shell .alpha-node__handle--connector {
+  width: 10.3px !important;
+  height: 10.3px !important;
 }

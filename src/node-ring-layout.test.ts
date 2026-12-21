@@ -48,24 +48,31 @@ describe('图标字形抄原版截图', () => {
   })
 })
 
-describe('浮窗底座：圆盘 / 紫芯 / 灰帽 / 灰点画在旧环的垫底层', () => {
-  it('flyoutBase 用 node-ring-geometry 的比例与灰帽路径', () => {
+describe('浮窗底座：只有圆盘 / 紫芯，画在旧环的垫底层（灰帽/灰点是节点接口，不重复画）', () => {
+  it('flyoutBase 用 node-ring-geometry 的圆盘/紫芯比例，不再画 cap/dot', () => {
     const bar = src('node-title-bar.ts')
     expect(bar).toContain("from './node-ring-geometry.ts'")
     expect(bar).toContain('RING_FLYOUT.discRadius')
     expect(bar).toContain('RING_FLYOUT.coreRadius')
-    expect(bar).toContain('ringCapPath(g.cx, g.cy, u)')
-    expect(bar).toContain('RING_DOT.r')
+    expect(bar).not.toContain('ringCapPath')
+    expect(bar).not.toContain('sel-ring__base-cap')
+    expect(bar).not.toContain('sel-ring__base-dot')
     expect(bar).toContain('function flyoutBase')
   })
-  it('CSS 有四个底座类与令牌，且不再有另画的 .alpha-node__ring 那套', () => {
+  it('CSS 只有两个底座类；圆盘/紫芯用 Houdini 源码高亮色 + 半透明；不再有另画的 .alpha-node__ring 那套', () => {
     const css = src('node-alpha-node-layout-fix.css')
-    for (const cls of ['sel-ring__base-disc', 'sel-ring__base-core', 'sel-ring__base-cap', 'sel-ring__base-dot']) {
+    for (const cls of ['sel-ring__base-disc', 'sel-ring__base-core']) {
       expect(css).toContain('.' + cls)
     }
-    expect(css).toContain('--an-ring-disc: #3a4b64')
-    expect(css).toContain('--an-ring-core: #584b6f')
-    expect(css).toContain('--an-ring-cap: #b3b3b3')
+    expect(css).not.toContain('sel-ring__base-cap')
+    expect(css).not.toContain('sel-ring__base-dot')
+    // 暗档 = NodeGraphDark.inc GraphDisplayHighlight #44679A / GraphRenderHighlight #9273CB
+    expect(css).toContain('--an-ring-disc: #44679a')
+    expect(css).toContain('--an-ring-core: #9273cb')
+    // 浅档 = NodeGraphLight.inc GraphDisplayHighlight #37547D
+    expect(css).toMatch(/\[data-theme='light'\] \.node-editor-shell[\s\S]*?--an-ring-disc: #37547d/)
+    expect(css).toMatch(/\.sel-ring__base-disc\s*\{[^}]*fill-opacity: 0\.5/)
+    expect(css).toMatch(/\.sel-ring__base-core\s*\{[^}]*fill-opacity: 0\.4/)
     expect(css).not.toContain('alpha-node__ring')
     expect(src('node-title-bar.ts')).not.toContain('isMergeRingNode')
   })

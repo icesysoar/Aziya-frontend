@@ -6,8 +6,8 @@ import { defineComponent, h, ref, computed, watch, onMounted, onBeforeUnmount, T
 import { GROUP_COLORS, DEFAULT_COLORS } from './node-groups.ts';
 // 扇形菜单悬停触发 + 持久环判据（1:1 抄 Houdini nodegraphdisplay.py / nodegraph.py / flags.html）
 import { NODE_RING_HOVER_DELAY_MS, planRingHover, nodeHaloForNode, ringAllowedAtZoom } from './node-ring-hover.ts';
-// 浮窗外圈几何（盘/紫芯/灰帽/灰点/扇区带比例）唯一真源，数值来自 Houdini 21 原文与截图测量
-import { RING_FLYOUT, RING_CAP, RING_DOT, ringCapPath } from './node-ring-geometry.ts';
+// 浮窗外圈几何（圆盘/紫芯/扇区带比例）唯一真源，数值来自 Houdini 21 原文与截图测量
+import { RING_FLYOUT } from './node-ring-geometry.ts';
 // 「这一型是产出端」的判据（terminalIdsOf）不住这一层了：收成 5 格扇形之后这一层没有 ▶；判据的两位消费者是节点右键「单独输出」与组标题条那颗运行钮（见下面 onResetNode 后那段）；进度读数：执行器经引擎的 ctx.reportProgress 写进 execution-status 的 nodeProgress
 import { nodeProgress } from './core-execution-status.ts';
 
@@ -437,9 +437,11 @@ export default defineComponent({
            - 底座（圆盘/紫芯/灰帽/灰点）也读同一份比例，画在垫底层。
            比例尺 s = 选区宽 / 217.5：任何节点、任何 zoom 都是同一套比例（1:1 跟节点缩放）。 */
         const REF_SELECT_W_PX = 217.5;
-        // 持久显示旗环（蓝环 + 紫盘）的旧档位：只在没有打开浮窗底座的节点上常显
+        // 持久显示旗环（细蓝环 + 圆盘 + 紫芯）的档位：只在没有打开浮窗底座的节点上常显。
+        // 蓝环改细（原 43.5 宽带在换成 GraphDisplayFlag 实色后会把圆盘整颗盖成蓝饼），
+        // 直径仍锚在盘外缘（DISC_R 54 × s = 0.497W 直径，与浮窗底座同一颗盘）。
         const DISC_R_PX = 54;
-        const RING_WIDTH_PX = 43.5;
+        const RING_WIDTH_PX = 4;
         const RING_CLEARANCE_PX = 2;
         const FLYOUT_REGION_ALPHA = 0.8;           // GraphFlyoutRegionAlpha
 
@@ -606,25 +608,15 @@ export default defineComponent({
             return document.querySelector('.vue-flow');
         }
 
-        /* 浮窗底座（原版选中/悬停时绕牌的那一圈底：圆盘 + 紫芯 + 灰帽 + 灰点）。
-           画在垫底层（.sel-decor-root，z 2），节点牌压在底座上面；扇区仍在交互主层。 */
+        /* 浮窗底座（原版选中/悬停时绕牌的那一圈底：圆盘 + 紫芯）。
+           画在垫底层（.sel-decor-root，z 2），节点牌压在底座上面；扇区仍在交互主层。
+           注意：灰帽/灰点是节点自身的输入长条与输出点（接口），不在这里画，否则会和
+           长条接口/输出端口叠成两个。 */
         function flyoutBase(g) {
             const u = g.unit;
             return [
                 h('circle', { class: 'sel-ring__base-disc', cx: g.cx, cy: g.cy, r: RING_FLYOUT.discRadius * u }),
                 h('circle', { class: 'sel-ring__base-core', cx: g.cx, cy: g.cy, r: RING_FLYOUT.coreRadius * u }),
-                h('path', {
-                    class: 'sel-ring__base-cap',
-                    d: ringCapPath(g.cx, g.cy, u),
-                    'stroke-width': RING_CAP.strokeWidth * u,
-                    'stroke-linecap': 'round',
-                }),
-                h('circle', {
-                    class: 'sel-ring__base-dot',
-                    cx: g.cx + RING_DOT.cx * u,
-                    cy: g.cy + RING_DOT.cy * u,
-                    r: RING_DOT.r * u,
-                }),
             ];
         }
 
@@ -648,7 +640,11 @@ export default defineComponent({
                     const g = b && !boxOffscreenOf(b) ? geomFromBox(b) : null;
                     if (g) {
                         const rDisc = DISC_R_PX * g.s;
-                        if (halo.disc) decor.push(h('path', { class: 'sel-ring__disc', d: discCirclePath(g.cx, g.cy, rDisc) }));
+                        if (halo.disc) {
+                            decor.push(h('path', { class: 'sel-ring__disc', d: discCirclePath(g.cx, g.cy, rDisc) }));
+                            // 渲染旗紫芯（GraphRenderHighlight）：与浮窗底座同一颗圆，同色同透明
+                            decor.push(h('circle', { class: 'sel-ring__base-core', cx: g.cx, cy: g.cy, r: RING_FLYOUT.coreRadius * g.unit }));
+                        }
                         // 环宽必须 inline 且乘 s（CSS 里写不出 zoom）；键名 kebab 'stroke-width'（SVG 属性区分大小写）
                         if (halo.ring) decor.push(h('circle', {
                             class: 'sel-ring__ring', cx: g.cx, cy: g.cy,
