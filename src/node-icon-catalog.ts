@@ -274,6 +274,20 @@ export const NODE_TYPE_ICON_MAP = {
   '分裂': 'layout',
   '循环': 'refresh',
   'example.hello': 'sparkles',
+  // C05b：D02/D03 真实新包（13 型）显式登记，key 与包声明 def.icon 同一枚（都在本目录已登记）
+  'pure.date-format': 'calendar',
+  'pure.text-template': 'text',
+  'pure.json-pick': 'code',
+  'subtext.clean': 'text',
+  'subtext.merge': 'graph',
+  'subtext.flow': 'text',
+  'subjson.pick': 'code',
+  'subjson.map': 'table',
+  'subjson.flow': 'blueprint',
+  'subarray.source': 'list',
+  'subarray.filter': 'filter',
+  'subarray.merge': 'graph',
+  'subarray.flow': 'blueprint',
   // 2026-09-24 旧文档兼容退役: 参数/Python/数据源 + UI 复合体九件套的图标行随其执行器删去；(见 node-executors.ts 头注)。仍留在表里的是当前有定义通道的类型
   // WQ 图标不走这里：各节点 register.js 已用 def.icon 声明（nodeIconKey 优先级 def.icon > 本表 > infer），
   // 真正缺的是字形目录里没有 lock/search/vault/zap 四枚（已在 TYPE_ICON_GLYPHS 补齐），不是映射表。

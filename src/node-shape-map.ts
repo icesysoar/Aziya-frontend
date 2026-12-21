@@ -63,6 +63,22 @@ export const EXACT_SHAPE_BY_TYPE: Readonly<Record<string, string>> = {
   '循环': SHAPE_TILTED,          // 子图容器（普通节点默认形状）
   'example.hello': SHAPE_TILTED, // 样板包节点（v2 点号类型前缀，显式登记）
 
+  // ── C05b：D02/D03 真实新包（点号类型无斜杠，前缀兜底不命中，逐型显式登记）──
+  // 语义照 Houdini：数据源→tabbed_left、合并→cigar、取值/过滤→diamond、其余计算/子图容器→tilted
+  'pure.date-format': SHAPE_TILTED,
+  'pure.text-template': SHAPE_TILTED,
+  'pure.json-pick': SHAPE_DIAMOND,
+  'subtext.clean': SHAPE_TILTED,
+  'subtext.merge': SHAPE_CIGAR,
+  'subtext.flow': SHAPE_TILTED,
+  'subjson.pick': SHAPE_DIAMOND,
+  'subjson.map': SHAPE_TILTED,
+  'subjson.flow': SHAPE_TILTED,
+  'subarray.source': SHAPE_TABBED_LEFT,
+  'subarray.filter': SHAPE_DIAMOND,
+  'subarray.merge': SHAPE_CIGAR,
+  'subarray.flow': SHAPE_TILTED,
+
   // ── 数据源 / 装载类 → tabbed_left（Houdini: Sop/file、Sop/fbx）
   'comfyui-nodes/load-image': SHAPE_TABBED_LEFT,
   'comfyui-nodes/clip-loader': SHAPE_TABBED_LEFT,
