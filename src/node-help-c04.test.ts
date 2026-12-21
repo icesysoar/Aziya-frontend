@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 /**
- * C04 节点帮助：只处理 manifest 全部可用包（当前 core-nodes 4 节点 + example-node 1 节点）。
+ * C04 节点帮助：只处理 manifest 全部可用包（H01 复核后 18 型：core 4 + example 1 + D05/E01 新包 13）。
  * 每个节点 help 含四段：用途 / 参数 / 输入输出 / 例子；三处可见（节点内容 HelpTip、属性栏信息页、节点库预览）。
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { nodeDefs as coreNodeDefs } from './core-nodes.ts'
 import { NODE_HELP_SECTION_KEYS, missingHelpSections, nodeHelpOf } from './node-help.ts'
 import { parseMd } from './ui-md-lite.ts'
@@ -18,7 +19,21 @@ const usablePackages = ((MANIFEST.packages || []) as any[]).filter((p) => p && p
 const usableTypes: string[] = Array.from(new Set(usablePackages.flatMap((p) => (p.types || []).map(String))))
 
 function defOf(type: string): any {
-  return (coreNodeDefs as any)[type] || null
+  return (coreNodeDefs as any)[type] || pkgDefs.get(type) || null
+}
+// H01 复核后可用包扩到真实新包：按包目录加载真实 def（含 def.help），与运行时 nodeDefs 同源，不在测试里硬造文案
+const pkgDefs = new Map<string, any>()
+for (const p of usablePackages) {
+  if (p.id === 'core-nodes') continue
+  const entry = path.join(SRC, '..', 'node-packages', p.id, 'index.mjs')
+  if (!fs.existsSync(entry)) continue
+  const mod = await import(`${pathToFileURL(entry).href}?t=${Date.now()}-${p.id}`)
+  mod.register({
+    h: () => null,
+    defineComponent: (c: any) => c,
+    log: { info: () => {}, warn: () => {}, error: () => {} },
+    registerNode: (def: any) => { if (def && def.type) pkgDefs.set(String(def.type), def) },
+  })
 }
 function helpFor(type: string): string {
   return nodeHelpOf(type, defOf(type))
@@ -34,10 +49,10 @@ afterEach(() => {
 })
 
 describe('C04 帮助覆盖：manifest 全部可用包', () => {
-  it('可用包节点全部有完整四段帮助（当前 5 个：合并/几何源/分裂/循环/example.hello）', () => {
+  it('可用包节点全部有完整四段帮助（当前 18 个：核心 4 + 样例 1 + 新包 13）', () => {
     expect(usablePackages.length).toBeGreaterThanOrEqual(2)
-    expect(usableTypes.length).toBeGreaterThanOrEqual(5)
-    expect(usableTypes).toEqual(expect.arrayContaining(['合并', '几何源', '分裂', '循环', 'example.hello']))
+    expect(usableTypes.length).toBeGreaterThanOrEqual(18)
+    expect(usableTypes).toEqual(expect.arrayContaining(['合并', '几何源', '分裂', '循环', 'example.hello', 'pure.date-format', 'subtext.clean', 'subjson.map', 'subarray.filter']))
     for (const type of usableTypes) {
       const help = helpFor(type)
       expect(help, `${type} 缺帮助`).toBeTruthy()
