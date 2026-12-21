@@ -1,0 +1,14 @@
+{
+  "specVersion": 2,
+  "id": "sub-array-filter",
+  "name": "数组源过滤子图包",
+  "version": "1.0.0",
+  "description": "数组源 → 过滤 → 合并 → 输出：包内数组源产出数组，过滤叶子筛出通过项，合并口收流后输出。",
+  "category": "子图",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": ["subarray.source", "subarray.filter", "subarray.merge", "subarray.flow"],
+  "workflows": ["workflows/array-filter.json"],
+  "permissions": []
+}

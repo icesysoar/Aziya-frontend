@@ -1,0 +1,22 @@
+{
+  "name": "JSON 取值映射（子图）",
+  "page": "sub-json-map",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "subjson_flow_1",
+      "type": "subjson.flow",
+      "position": { "x": 120, "y": 120 },
+      "data": {
+        "nodeType": "subjson.flow",
+        "title": "JSON 取值映射（子图）",
+        "widgetValues": {},
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "form": "app"
+      }
+    }
+  ],
+  "edges": []
+}

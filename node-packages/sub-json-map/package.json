@@ -1,0 +1,14 @@
+{
+  "specVersion": 2,
+  "id": "sub-json-map",
+  "name": "JSON 取值映射子图包",
+  "version": "1.0.0",
+  "description": "JSON 取值 → 字段映射 → 输出：按路径取值再按映射表重命名字段，含取值/映射两个叶子节点与一个复合节点。",
+  "category": "子图",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": ["subjson.pick", "subjson.map", "subjson.flow"],
+  "workflows": ["workflows/json-map.json"],
+  "permissions": []
+}
