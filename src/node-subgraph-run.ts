@@ -185,7 +185,10 @@ export async function runContainerSubgraph(
     const id = String((p as { id?: unknown } | null | undefined)?.id ?? '')
     if (!id) continue
     const src = portSourceOf(p)
-    if (!driven.has(id)) {
+    // 本轮随 inputs 递进来的壳端口值（如循环每轮的当前项 / 下标 i）：即使外面没有线指到这颗容器，
+    // 也算「这一轮有值」，同样按 from 落点注入内部节点（循环批处理靠这一条把 i 喂进循环体）。
+    const supplied = !!inputs && Object.prototype.hasOwnProperty.call(inputs, portKeyOf(p))
+    if (!driven.has(id) && !supplied) {
       // 没被外部供值的参数格：壳上那一格填了什么，就得真的进内部那一格。
       // 不填就什么都不做 —— 内部那一格自己的默认值说了算，绝不往袋里塞 undefined 冒充"用户填了"。
       const cell = paramCellOfPort(p)
@@ -203,6 +206,7 @@ export async function runContainerSubgraph(
     }
     const value = (inputs || {})[portKeyOf(p)]
     if (value === undefined) {
+      if (supplied && !driven.has(id)) continue
       ctx.warn?.(`壳端口「${String((p as { label?: unknown } | null | undefined)?.label || id)}」说外部在供值，可这一轮没拿到东西 —— 上游那颗没产出`)
       continue
     }
