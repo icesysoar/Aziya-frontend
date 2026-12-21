@@ -911,6 +911,14 @@ function main() {
       impact: 'F02 注释动作未自动复现；补注释功能时需同时落数据与画布渲染',
       suggestedTask: 'F02 后续',
     },
+    {
+      id: 'gap-g01-target-workflows',
+      category: 'sample',
+      target: 'G01 场景保存恢复',
+      gapReason: `场景保存恢复目标 30 条工作流，当前可用样本 ${usableWorkflows.length} 条（7 包工作流 + 4 A00 基线图）另有 3 条 E03 默认循环工作流运行时播种；仍不足 30，如实留 gap 不硬造工作流`,
+      impact: 'G01 往返只覆盖真实可用样本；30 条目标由 H01 复核',
+      suggestedTask: 'G01 / H01',
+    },
   )
 
   const gaps = {

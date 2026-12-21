@@ -1,17 +1,17 @@
 {
   "schema": "aziya-baseline-gaps/v1",
-  "generatedAt": "2026-12-21T18:33:32.766Z",
-  "commit": "dd9ef2f",
+  "generatedAt": "2026-12-21T18:58:22.180Z",
+  "commit": "c5beb58",
   "source": "docs/aziya-baseline-manifest.json",
   "summary": {
-    "total": 43,
+    "total": 44,
     "byCategory": {
       "node": 26,
       "package": 7,
       "workflow": 4,
       "target": 1,
       "semanticCase": 2,
-      "sample": 3
+      "sample": 4
     },
     "usableNodes": 26,
     "usablePackages": 6,
@@ -361,6 +361,14 @@
       "gapReason": "节点图画布当前没有注释对象（无数据字段、无渲染消费者）；F02 自动化复现 19/20 动作，注释不造假动作",
       "impact": "F02 注释动作未自动复现；补注释功能时需同时落数据与画布渲染",
       "suggestedTask": "F02 后续"
+    },
+    {
+      "id": "gap-g01-target-workflows",
+      "category": "sample",
+      "target": "G01 场景保存恢复",
+      "gapReason": "场景保存恢复目标 30 条工作流，当前可用样本 11 条（7 包工作流 + 4 A00 基线图）另有 3 条 E03 默认循环工作流运行时播种；仍不足 30，如实留 gap 不硬造工作流",
+      "impact": "G01 往返只覆盖真实可用样本；30 条目标由 H01 复核",
+      "suggestedTask": "G01 / H01"
     }
   ]
 }

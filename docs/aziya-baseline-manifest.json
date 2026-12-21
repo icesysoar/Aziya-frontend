@@ -1,7 +1,7 @@
 {
   "schema": "aziya-baseline-manifest/v1",
-  "generatedAt": "2026-12-21T18:33:32.766Z",
-  "commit": "dd9ef2f",
+  "generatedAt": "2026-12-21T18:58:22.180Z",
+  "commit": "c5beb58",
   "generator": "scripts/aziya-baseline-scan.mjs",
   "scope": {
     "executors": "src/node-executors.ts export const NODE_EXECUTORS（含内部 _passthrough）",
