@@ -16,6 +16,7 @@ import {
   type GraphDelegateRunOptions,
   type GraphDelegateErrorEntry,
   type GraphDelegateNodeLogEntry,
+  type GraphDelegateProgressFrame,
   type GraphStatus,
 } from './graph-delegate.ts'
 
@@ -23,6 +24,8 @@ export interface ObservedRunOptions extends GraphDelegateRunOptions {
   signal?: AbortSignal
   /** 受控进程内持久缓存（worker 核心在 request.opts.cache=true 时注入；浏览器路径直接传自己的 cookCache） */
   cookCache?: import('./node-cook-cache.ts').NodeCookCache
+  /** B05：运行中活体进度帧出口（受控进程核心接到 worker → 宿主 → 画布；缺省不上报） */
+  onProgressFrame?: (frame: GraphDelegateProgressFrame) => void
 }
 
 /**
@@ -62,8 +65,23 @@ export async function runGraphObserved(
     ...(opts.cookCache ? { cookCache: opts.cookCache } : {}),
     ...(opts.page ? { page: opts.page } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
-    onNodeStart: (id: string) => {
+    onNodeStart: (id: string, type?: string) => {
       liveStatuses[id] = '运行'
+      // B05：节点开跑即时回流（画布把 this node 标 running 并起真实时间进度时钟）
+      opts.onProgressFrame?.({ type: 'node-start', nodeId: id, ...(type ? { nodeType: String(type) } : {}) })
+    },
+    // B05：执行器 reportProgress(nodeId, p) 的显式进度（真值），null = 清掉该节点进度
+    onNodeProgress: (id: string, p: { value?: number; max?: number; node?: string } | null) => {
+      if (!p) {
+        opts.onProgressFrame?.({ type: 'node-progress', nodeId: id, progress: null })
+        return
+      }
+      const progress: { value: number; max: number; node?: string } = {
+        value: Number(p.value) || 0,
+        max: Number(p.max) || 0,
+      }
+      if (p.node !== undefined) progress.node = String(p.node)
+      opts.onProgressFrame?.({ type: 'node-progress', nodeId: id, progress })
     },
     onNodeRuntime: (id: string, runtime: any) => {
       const mapped = evaluationStatusToGraphStatus(runtime?.evaluation?.status)

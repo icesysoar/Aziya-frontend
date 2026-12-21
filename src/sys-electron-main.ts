@@ -1079,6 +1079,11 @@ function ensureGraphDelegateHost(): GraphDelegateHost {
     cancelGraceMs: Number(process.env.AZIYA_GRAPH_DELEGATE_CANCEL_GRACE_MS) || 300,
     // A05：复用正常结束的受控进程，让进程内 cook 缓存跨 run 生效（取消/超时/崩溃仍回收）
     keepAlive: true,
+    // B05：受控进程运行中的进度帧（节点开跑 / 显式进度）实时推给渲染层
+    onProgress: (runId, frame) => {
+      if (!mainWindow || mainWindow.isDestroyed()) return
+      try { mainWindow.webContents.send(GRAPH_DELEGATE_IPC.progress, { runId, frame }) } catch { /* 窗已在关闭流程 */ }
+    },
     log: (msg) => console.log(msg),
   })
   return graphDelegateHost

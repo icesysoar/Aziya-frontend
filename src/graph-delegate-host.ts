@@ -14,6 +14,7 @@
  */
 import {
   decodeGraphDelegateResult,
+  type GraphDelegateProgressFrame,
   type GraphDelegateRequest,
   type GraphDelegateResponse,
 } from './graph-delegate.ts'
@@ -32,6 +33,8 @@ export interface GraphDelegateHostOptions {
   cancelGraceMs?: number
   /** A05：复用正常结束的受控进程（跨 run 保留进程内缓存）；默认 false = 每次 run 一个进程、结束即回收 */
   keepAlive?: boolean
+  /** B05：受控进程运行中回传的进度帧（节点开跑 / 显式进度）；主进程经 IPC 推给渲染层 */
+  onProgress?: (runId: string, frame: GraphDelegateProgressFrame) => void
   log?: (message: string) => void
 }
 
@@ -149,6 +152,16 @@ export function createGraphDelegateHost(options: GraphDelegateHostOptions): Grap
       } catch (err) {
         settle(entry, errorResponse(`[graph-delegate] 下发任务失败: ${err instanceof Error ? err.message : String(err)}`))
       }
+      return
+    }
+    if (type === 'progress') {
+      // B05：活体进度帧只在本轮仍在跑时前推（取消中/已收束一律丢弃）
+      if (entry.state !== 'running') return
+      const frame = msg.frame
+      if (!frame || typeof frame !== 'object') return
+      const f = frame as GraphDelegateProgressFrame
+      if (f.type !== 'node-start' && f.type !== 'node-progress' && f.type !== 'reset') return
+      try { options.onProgress?.(entry.runId, f) } catch { /* 推送失败不影响执行 */ }
       return
     }
     if (type === 'cancel-ack') {

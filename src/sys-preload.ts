@@ -10,7 +10,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { createProgressSubscription } from './updater-view.ts'
 import { NODE_DELEGATE_IPC, type NodeDelegateRequest, type NodeDelegateResult } from './node-delegate.ts'
-import { GRAPH_DELEGATE_IPC, type GraphDelegateRequest, type GraphDelegateResponse } from './graph-delegate.ts'
+import { GRAPH_DELEGATE_IPC, type GraphDelegateProgressMessage, type GraphDelegateRequest, type GraphDelegateResponse } from './graph-delegate.ts'
 
 // 2026-12-14 开发者工具面（用户拍板全开）：包作者/Agent 调试节点的截屏通道 —— 窄面只读（无参数、只拍主窗，主进程 capturePage）；装机态渲染层拍不了自己的合成帧，必须走主进程
 contextBridge.exposeInMainWorld('__aziyaShellCapture', {
@@ -66,6 +66,12 @@ contextBridge.exposeInMainWorld('electron', {
   graphDelegate: {
     run: (req: GraphDelegateRequest) => ipcRenderer.invoke(GRAPH_DELEGATE_IPC.run, req) as Promise<GraphDelegateResponse>,
     cancel: (runId: string) => ipcRenderer.send(GRAPH_DELEGATE_IPC.cancel, { runId }),
+    // B05：订阅整图运行中的进度帧（节点开跑 / 显式进度），返回取消订阅
+    onProgress: (cb: (message: GraphDelegateProgressMessage) => void) => {
+      const handler = (_e: unknown, payload: unknown) => cb && cb(payload as GraphDelegateProgressMessage)
+      ipcRenderer.on(GRAPH_DELEGATE_IPC.progress, handler as never)
+      return () => { ipcRenderer.removeListener(GRAPH_DELEGATE_IPC.progress, handler as never) }
+    },
   },
   toggleMax: () => ipcRenderer.invoke('win:toggle-max'),
   close: () => ipcRenderer.invoke('win:close'),

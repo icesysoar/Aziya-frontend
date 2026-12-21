@@ -238,6 +238,37 @@ export async function executeGraphAuto(
     try { bridge.cancel?.(runId) } catch { /* 桥断开时忽略 */ }
   }
   if (signal) signal.addEventListener?.('abort', onAbort, { once: true })
+  // B05：运行中活体进度帧（节点开跑 / 显式进度）→ 画布回调；失败/取消收尾时清掉在跑进度
+  const liveStarted = new Set<string>()
+  const clearLiveProgress = () => {
+    for (const id of [...liveStarted]) {
+      try { opts?.onNodeProgress?.(id, null) } catch { /* 回调失败不影响收束 */ }
+    }
+    liveStarted.clear()
+  }
+  const progressSub = typeof bridge.onProgress === 'function' ? (() => {
+    try {
+      return bridge.onProgress((msg) => {
+        if (!msg || msg.runId !== runId) return
+        if (aborted || signal?.aborted) return
+        const frame = msg.frame
+        if (!frame || typeof frame !== 'object') return
+        if (frame.type === 'node-start' && frame.nodeId) {
+          const id = String(frame.nodeId)
+          liveStarted.add(id)
+          try { opts?.onNodeStart?.(id, String(frame.nodeType || '')) } catch { /* 忽略回调异常 */ }
+          return
+        }
+        if (frame.type === 'node-progress' && frame.nodeId) {
+          try { opts?.onNodeProgress?.(String(frame.nodeId), frame.progress ?? null) } catch { /* 忽略回调异常 */ }
+          return
+        }
+        if (frame.type === 'reset') clearLiveProgress()
+      })
+    } catch {
+      return undefined
+    }
+  })() : undefined
   try {
     const request = {
       runId,
@@ -248,6 +279,7 @@ export async function executeGraphAuto(
     try {
       resp = await bridge.run(request)
     } catch (err) {
+      clearLiveProgress()
       if (aborted || signal?.aborted) {
         const ae = new Error('已取消')
         ae.name = 'AbortError'
@@ -256,6 +288,7 @@ export async function executeGraphAuto(
       throw err
     }
     if (aborted || signal?.aborted) {
+      clearLiveProgress()
       if (resp.ok) {
         const ae = new Error('已取消')
         ae.name = 'AbortError'
@@ -263,7 +296,10 @@ export async function executeGraphAuto(
       }
       throw errorFromResponse(resp)
     }
-    if (!resp.ok) throw errorFromResponse(resp)
+    if (!resp.ok) {
+      clearLiveProgress()
+      throw errorFromResponse(resp)
+    }
     const r = resp.result
     if (!r) throw new Error('[graph-delegate] 委托响应缺少 result')
     const now = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now()
@@ -283,5 +319,6 @@ export async function executeGraphAuto(
     }
   } finally {
     if (signal) signal.removeEventListener?.('abort', onAbort)
+    try { if (typeof progressSub === 'function') progressSub() } catch { /* 忽略退订异常 */ }
   }
 }

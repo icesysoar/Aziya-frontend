@@ -10,6 +10,8 @@
 export const GRAPH_DELEGATE_IPC = {
   run: 'graph-delegate:run',
   cancel: 'graph-delegate:cancel',
+  /** B05：主进程 → 渲染层进度帧推送频道（worker → 宿主 → webContents.send） */
+  progress: 'graph-delegate:progress',
 } as const
 
 /** 固定 8 状态（顺序即枚举） */
@@ -63,6 +65,20 @@ export interface GraphDelegateRunResult {
   nodeLogs?: GraphDelegateNodeLogEntry[]
 }
 
+/** B05 进度帧（受控进程 → 宿主 → 渲染层）：运行中把节点开跑与执行器显式进度活体送回画布 */
+export interface GraphDelegateProgressFrame {
+  /** node-start：节点开跑（画布据此起真实时间进度）；node-progress：显式进度（null=清掉该节点）；reset：清空本轮在跑进度 */
+  type: 'node-start' | 'node-progress' | 'reset'
+  nodeId?: string
+  nodeType?: string
+  progress?: { value: number; max: number; node?: string } | null
+}
+
+export interface GraphDelegateProgressMessage {
+  runId: string
+  frame: GraphDelegateProgressFrame
+}
+
 export interface GraphDelegateRunOptions {
   targetIds?: string[]
   inputSeeds?: Record<string, Record<string, unknown>>
@@ -94,6 +110,8 @@ export interface GraphDelegateResponse {
 export interface GraphDelegateBridge {
   run: (request: GraphDelegateRequest) => Promise<GraphDelegateResponse>
   cancel?: (runId: string) => void
+  /** B05：订阅主进程推送的进度帧（preload 桥在真实壳里实现；缺省 = 无活体进度） */
+  onProgress?: (cb: (message: GraphDelegateProgressMessage) => void) => (() => void) | void
 }
 
 const TAG_UNDEF = '__aziyaUndefined__'

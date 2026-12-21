@@ -84,6 +84,11 @@ export function createGraphDelegateWorker(options: CreateGraphDelegateWorkerOpti
         ...opts,
         ...(opts.cache ? { cookCache } : {}),
         signal: ac.signal,
+        // B05：运行中把进度帧活体发回主进程（节点开跑 / 显式进度；已取消后不再发）
+        onProgressFrame: (frame) => {
+          if (ac.signal.aborted) return
+          post({ type: 'progress', runId, frame })
+        },
       })
       const resultJson = encodeGraphDelegateResult(result)
       if (ac.signal.aborted) {

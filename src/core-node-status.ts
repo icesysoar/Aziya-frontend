@@ -81,7 +81,8 @@ function clearProgressHold(id: string) {
 function writeClockProgress(id: string, value: number) {
   const cur = progressInner.get(id)
   if (cur && cur.source === 'clock' && cur.value === value && cur.max === 100) return
-  progressInner.set(id, { value, max: 100, source: 'clock' })
+  // 进度契约（B05 固定枚举）：每条记录都有 value/max/source/node 四字段；时钟读数 node = 所属节点 id
+  progressInner.set(id, { value, max: 100, source: 'clock', node: id })
 }
 
 function stopProgressClock(id: string, complete = false) {
@@ -94,7 +95,7 @@ function stopProgressClock(id: string, complete = false) {
   // 完成补满不分来源：执行器显式上报停在 90% 就结束，也要收口成满环（用户「跑满跳下一颗」）
   if (!complete || !progressInner.has(id)) return
   const cur = progressInner.get(id)
-  progressInner.set(id, { value: 100, max: 100, source: cur?.source || 'clock', node: cur?.node, hold: true })
+  progressInner.set(id, { value: 100, max: 100, source: cur?.source || 'clock', node: cur?.node ?? id, hold: true })
   progressHolds.set(id, setTimeout(() => {
     progressHolds.delete(id)
     const now = progressInner.get(id)
@@ -126,12 +127,32 @@ function startProgressClock(id: string) {
 
 export function setNodeProgress(id: string, p: { value: number; max: number; node?: string }) {
   if (!id) return
+  const key = String(id)
   // 执行器自己逐帧上报（ComfyUI 采样等）：真值比时间估算更准，撤掉时钟不再覆盖
-  stopProgressClock(String(id))
-  const cur = progressInner.get(String(id))
-  if (cur && cur.value === p?.value && cur.max === p?.max && cur.node === p?.node) return
-  progressInner.set(String(id), { value: p?.value ?? 0, max: p?.max ?? 0, source: 'explicit', ...(p?.node !== undefined ? { node: p.node } : {}) })
+  stopProgressClock(key)
+  const node = p?.node !== undefined ? p.node : key
+  const cur = progressInner.get(key)
+  if (cur && cur.value === (p?.value ?? 0) && cur.max === (p?.max ?? 0) && cur.node === node && cur.source === 'explicit') return
+  progressInner.set(key, { value: p?.value ?? 0, max: p?.max ?? 0, source: 'explicit', node })
 }
+/** B05 进度读数（唯一契约形状）：value/max/source/node；无记录 = 归零（value=0、max=0） */
+export function progressReading(id: string): { value: number; max: number; source: string; node: string } {
+  const key = String(id ?? '')
+  const rec = progressInner.get(key)
+  if (!rec) return { value: 0, max: 0, source: '', node: key }
+  return {
+    value: Number(rec.value) || 0,
+    max: Number(rec.max) || 0,
+    source: String(rec.source || ''),
+    node: String(rec.node ?? key),
+  }
+}
+
+/** B05：当前仍在跑的真实时间进度时钟数（停止/重置后必须为 0，不留残留时钟） */
+export function activeProgressClockCount(): number {
+  return progressClocks.size
+}
+
 export function clearNodeProgress(id: string) {
   stopProgressClock(String(id))
   if (!progressInner.has(String(id))) return;
