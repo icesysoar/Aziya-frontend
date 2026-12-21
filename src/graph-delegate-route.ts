@@ -130,6 +130,7 @@ function wireOpts(opts: any): Record<string, unknown> | undefined {
   if (typeof opts?.cacheNamespace === 'string' && opts.cacheNamespace) out.cacheNamespace = opts.cacheNamespace
   // A05：浏览器路径共用 cookCache（实例不能过 IPC）；委托路径让受控进程用自己的持久缓存
   if (opts?.cookCache && opts.cache !== false) out.cache = true
+  if (typeof opts?.page === 'string' && opts.page) out.page = opts.page
   return Object.keys(out).length ? out : undefined
 }
 
@@ -150,21 +151,38 @@ function replayCallbacks(nodes: any[], opts: any, r: GraphDelegateRunResult, res
     return String(n?.data?.nodeType || n?.type || '')
   }
   const errorByNode = new Map(r.errors.map((e) => [e.nodeId, e]))
+  // B02：先按引擎发出顺序回放结构化节点日志（含「执行失败: …」错误行），与浏览器路径同序
+  if (Array.isArray(r.nodeLogs)) {
+    for (const entry of r.nodeLogs) opts?.onNodeLog?.({ ...entry })
+  } else {
+    // 旧结果缺 nodeLogs：退回按 errors 合成错误行，至少不丢错因
+    for (const e of r.errors) {
+      opts?.onNodeLog?.({
+        nodeId: e.nodeId,
+        type: e.nodeType || typeOf(e.nodeId),
+        level: 'error',
+        page: opts?.page,
+        message: `执行失败: ${e.error}`,
+      })
+    }
+  }
   for (const id of r.order) {
     const type = typeOf(id)
     opts?.onNodeStart?.(id, type)
     const err = errorByNode.get(id)
-    if (err) opts?.onNodeDone?.(id, type, {}, err)
-    else opts?.onNodeDone?.(id, type, results.get(id) || {})
-  }
-  for (const e of r.errors) {
-    opts?.onNodeLog?.({
-      nodeId: e.nodeId,
-      type: e.nodeType || typeOf(e.nodeId),
-      level: 'error',
-      page: opts?.page,
-      message: `执行失败: ${e.error}`,
-    })
+    if (err) {
+      // B02：错误回传保持 Error 形态（message=真错因，附 errorKind/errorCode/reason/port），不让下游收到裸对象打出 [object Object]
+      const e = new Error(String(err.error || '执行失败'))
+      if (err.errorKind !== undefined) (e as any).errorKind = err.errorKind
+      if (err.errorCode !== undefined) (e as any).errorCode = err.errorCode
+      if (err.reason !== undefined) (e as any).reason = err.reason
+      if (err.port !== undefined) (e as any).port = err.port
+      ;(e as any).nodeId = id
+      ;(e as any).nodeType = err.nodeType || type
+      opts?.onNodeDone?.(id, type, {}, e)
+    } else {
+      opts?.onNodeDone?.(id, type, results.get(id) || {})
+    }
   }
   for (const line of r.logs) {
     if (typeof opts?.log === 'function') opts.log(line)

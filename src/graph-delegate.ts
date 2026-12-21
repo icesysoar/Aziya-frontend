@@ -40,6 +40,15 @@ export interface GraphDelegateErrorEntry {
   errorCode?: string
 }
 
+/** B02：逐条结构化节点日志（引擎 onNodeLog 的条目形状；日志面板按它逐行落盘） */
+export interface GraphDelegateNodeLogEntry {
+  nodeId: string
+  type?: string
+  level?: string
+  page?: string
+  message: string
+}
+
 export interface GraphDelegateRunResult {
   /** [nodeId, outputs]；保持执行结果表顺序 */
   results: Array<[string, Record<string, unknown>]>
@@ -50,6 +59,8 @@ export interface GraphDelegateRunResult {
   fragments: string[]
   /** nodeId → 固定 8 状态 */
   statuses: Record<string, GraphStatus>
+  /** B02：结构化节点日志（可选：旧结果无此字段时按缺省处理） */
+  nodeLogs?: GraphDelegateNodeLogEntry[]
 }
 
 export interface GraphDelegateRunOptions {
@@ -58,6 +69,8 @@ export interface GraphDelegateRunOptions {
   cacheNamespace?: string
   /** 调用方带 cookCache（浏览器路径共享缓存）时为 true：受控进程用自己进程内的持久缓存，跨 run 命中 */
   cache?: boolean
+  /** 画布页键（日志条目 page 字段与缓存 scope 用；B02 日志回传一致必须带上） */
+  page?: string
 }
 
 export interface GraphDelegateGraph {
@@ -131,6 +144,7 @@ export function decodeGraphDelegateResult(json: string): GraphDelegateRunResult 
     bypassed: Array.isArray(revived.bypassed) ? revived.bypassed.map((x) => String(x)) : [],
     fragments: Array.isArray(revived.fragments) ? revived.fragments.map((x) => String(x)) : [],
     statuses: revived.statuses && typeof revived.statuses === 'object' ? revived.statuses : {},
+    ...(Array.isArray(revived.nodeLogs) ? { nodeLogs: revived.nodeLogs } : {}),
   }
 }
 

@@ -15,6 +15,7 @@ import {
   type GraphDelegateRunResult,
   type GraphDelegateRunOptions,
   type GraphDelegateErrorEntry,
+  type GraphDelegateNodeLogEntry,
   type GraphStatus,
 } from './graph-delegate.ts'
 
@@ -53,11 +54,13 @@ export async function runGraphObserved(
 ): Promise<GraphDelegateRunResult> {
   const engineNodes = toEngineNodes(nodes)
   const liveStatuses: Record<string, GraphStatus> = {}
+  const nodeLogs: GraphDelegateNodeLogEntry[] = []
   const raw = await executeGraph(engineNodes, edges as any[], {
     ...(opts.targetIds ? { targetIds: opts.targetIds } : {}),
     ...(opts.inputSeeds ? { inputSeeds: opts.inputSeeds } : {}),
     ...(opts.cacheNamespace ? { cacheNamespace: opts.cacheNamespace } : {}),
     ...(opts.cookCache ? { cookCache: opts.cookCache } : {}),
+    ...(opts.page ? { page: opts.page } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
     onNodeStart: (id: string) => {
       liveStatuses[id] = '运行'
@@ -65,6 +68,17 @@ export async function runGraphObserved(
     onNodeRuntime: (id: string, runtime: any) => {
       const mapped = evaluationStatusToGraphStatus(runtime?.evaluation?.status)
       if (mapped) liveStatuses[id] = mapped
+    },
+    // B02：结构化节点日志逐条收下（顺序即引擎发出顺序），随结果回传画布日志面板
+    onNodeLog: (entry: any) => {
+      const item: GraphDelegateNodeLogEntry = {
+        nodeId: String(entry?.nodeId ?? ''),
+        message: String(entry?.message ?? ''),
+      }
+      if (entry?.type !== undefined) item.type = String(entry.type)
+      if (entry?.level !== undefined) item.level = String(entry.level)
+      if (entry?.page !== undefined) item.page = String(entry.page)
+      nodeLogs.push(item)
     },
   })
 
@@ -93,6 +107,7 @@ export async function runGraphObserved(
     bypassed: (raw.bypassed || []).map((x: unknown) => String(x)),
     fragments: (raw.fragments || []).map((x: unknown) => String(x)),
     statuses,
+    nodeLogs,
   }
   // 归一化：确保 undefined 键保留、结果可 JSON 文本传输且严格相等
   return decodeGraphDelegateResult(encodeGraphDelegateResult(result))
