@@ -339,6 +339,17 @@ export function useContextMenu(deps) {
                                 setStatus(r.note, r.ok ? 'success' : 'warn');
                             },
                         }] : []),
+                        ...(Array.isArray(node?.data?.bpHistory) ? (node.data.bpHistory as Array<Record<string, unknown>>)
+                            .filter((h) => String(h?.assetVersion || '')
+                                && Number(h?.version) !== Number(node?.data?.bpVersion)
+                                && Number(h?.version) !== Number(node?.data?.bpUpgrade?.from))
+                            .map((h) => ({
+                                label: `回退到 ${h.assetVersion}（历史版本 v${h.version}，只读）`,
+                                action: () => {
+                                    const r = applyBlueprintVersionChoiceToNode(node, 'rollback', null, String(h.assetVersion));
+                                    setStatus(r.note, r.ok ? 'success' : 'warn');
+                                },
+                            })) : []),
                     ] : []),
                     ...(node?.data?.bpRolledBack && node?.data?.bpLatest ? [{
                         label: `回到最新版 v${node.data.bpLatest.version || '?'}`,
