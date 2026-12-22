@@ -40,7 +40,8 @@
     "release:linux": "node scripts/release/release.mjs --target=linux",
     "release:docker": "node scripts/release/release.mjs --target=docker",
     "release:check": "node src/sys-release-config-check.ts",
-    "release:meta": "node src/sys-release-update-meta.ts"
+    "release:meta": "node src/sys-release-update-meta.ts",
+    "gate:aziya": "node scripts/aziya-gates.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.1",
