@@ -1026,7 +1026,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         // 自动布局 —— 纯搬移至 use-auto-layout.ts (fitView 同上口径: 延迟求值保持搬移前语义)
         const { autoLayout } = useAutoLayout({
             nodes, edges, flowViewport, setStatus,
-            fitView: (opts) => flow.fitView(opts),
+            fitView: (opts) => flowFitView?.(opts),
         });
 
 
