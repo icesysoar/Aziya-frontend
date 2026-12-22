@@ -458,7 +458,7 @@ src/updater-view.ts
 ## 未验证项与 blockers
 
 1. **注释节点**：F02 20 动作中「注释」无数据模型与渲染消费者，`gap-f02-comment-node` 仍在；G01 往返不伪造注释。
-2. **另一台电脑真机升级验证**：T3（v0.1.22）与 T14（v0.1.23 / v0.1.24）的「另一台电脑真机升级」在本环境不可执行，**未验证**，需用户侧另一台机器执行（建议从旧版升级到最新 v0.1.24，包含 T6 修复 38de667）。
+2. **另一台电脑真机升级验证**：T3（v0.1.22）与 T14（v0.1.23 / v0.1.24）的「另一台电脑真机升级」在本环境不可执行，**未验证**，需用户侧另一台机器执行（建议从旧版升级到最新 v0.1.24，包含 T6 修复 38de667）。补充：本机隔离副本已对**真实线上 GitHub Release feed** 实测检查更新 → 发现 v0.1.24 → 真实点击「开始升级」发起全量下载（0%→12%，缓存实落 `temp-Aziya-0.1.24-Windows-x64.exe` 15.6MB；因下载慢未等到完成即按 PID 停副本清理，未跑安装器；见 `200011-T14/EVIDENCE.md` §6）；该补充不替代另一台机器的安装重启实测。
 3. **发版与推送**：发版为对外动作，按任务书 §5.2 **每次单独授权**；本轮先后获授权并完成 T3 v0.1.22、T14 v0.1.23 与 v0.1.24。本地新增提交已用 GitHub Data API 重放方式推送到 origin/master（GitHub API 会把提交时区规范为 +0000，本地已重建等价对象对齐，`allMatch: true`）；`git push origin v0.1.23`/`v0.1.24` 标签直接成功。v0.1.23 发布：run 51057900403 全部 job success；v0.1.24 发布：run 51065037042 全部 job success（均 verify/prepare-release/build-linux/build-windows/publish-docker success，无失败重跑）。v0.1.23 标签（e46aea8）不含 T6 修复 38de667，v0.1.24（44c6849）已包含。
 4. **历史 30 包缺口闭环**：`gap-target-packages` 在 H01 时登记（6/30），T12 扩量到 30 后 `baseline-gaps.json` 不再产生该条；`gap-g01-target-workflows`（11/30）与 `gap-f01-preset-workflows`（11/20）同样因可用工作流达 35 条而移除；`gap-default-loop-workflow-runtime-seed` 如实保留（E03 三条由运行时播种）。
 5. **真机范围**：T13（取消/超时/崩溃/E03 utilityProcess/1000 节点 DOM 帧率）、T6（决策循环判停/中断/超预算三路径）与 T8（四基线逐例迁移运行 `shell.agent`）均在**本机隔离副本**实测（`195207-T13` / `203813-T6` / `203813-T8`）；未做 A–E 全量两条路径真机逐例对照与四基线原界面逐像素对拍。超时读数使用 `AZIYA_GRAPH_DELEGATE_TIMEOUT_MS=8000`（同代码路径，生产默认 120000ms 未等 2 分钟实测）；崩溃为按精确 PID 杀掉委托受控进程模拟，非自然段错误/OOM。
