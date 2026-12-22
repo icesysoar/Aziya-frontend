@@ -9,6 +9,7 @@ import { semverCompare as compareSemver } from './sys-version-source.ts'
 import {
   type UpdateSource, defaultUpdateSources, assetUrl, pickFastestSource, byteProgress, formatSourceProbeLog,
 } from './update-source-i02.ts'
+import { installLaunchArgs } from './updater-install-phase.ts'
 const execFileP = promisify(execFile)
 
 const GITHUB_REPO = 'icesysoar/Aziya-frontend'
@@ -418,7 +419,11 @@ export async function quitAndInstall(): Promise<boolean> {
   if (!isInstalled()) return false
   try {
     const updater = await getAutoUpdater()
-    updater.quitAndInstall(true, true)
+    // 2026-12-22 另一台电脑真机实测报障：点确定、下载完，应用直接退出，全程没有任何安装画面；根因是这里原来传的 isSilent=true —— electron-updater 会给 NSIS 拼上 `/S`（静默开关），静默档不弹窗口、不出进度条，连 installer.nsh 的品牌安装页宏都明确跳过（「只管带界面的安装」）；改成带界面安装后，NSIS 在 `--updated` 模式下跳过许可页与目录页，只留安装进度页与完成页，用户看到的是一个进度条 —— 这就是「正常安装包」的形状（判据见 updater-install-phase.ts）。
+    const args = installLaunchArgs('installed')
+    if (!args) return false
+    console.log(`[updater] 启动安装程序：isSilent=${args.isSilent}（false=带界面安装，NSIS 会弹安装进度页）`)
+    updater.quitAndInstall(args.isSilent, args.isForceRunAfter)
     return true
   } catch {
     return false
