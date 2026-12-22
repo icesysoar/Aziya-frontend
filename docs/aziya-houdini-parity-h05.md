@@ -5,12 +5,12 @@
 
 ## 总状态
 
-- 已完成：A00、A01、A02、A04、F03、H02 配置互校（✅已完成）；交接轮 T1、T2、T4、T5、T6、T7、T8、T9、T10、T11、T12、T13 全部落盘并验证；T3 已发布 v0.1.22（线上 6 产物已核对，另一台机器升级验证未验证）；T14 完成本地刷新并已发布 v0.1.23（用户在 20:08 授权；线上 7 产物与 latest*.yml 已核对；另一台机器升级验证未验证）。
+- 已完成：A00、A01、A02、A04、F03、H02 配置互校（✅已完成）；交接轮 T1、T2、T4、T5、T6、T7、T8、T9、T10、T11、T12、T13 全部落盘并验证；T6/T8 已补隔离副本真机验证（T6 三路径 done/interrupt/budget + T8 四基线逐例迁移运行 `shell.agent`，并修真机发现的 `loopProtocol` 存取/裸数据丢失缺陷 `38de667`）；T3 已发布 v0.1.22（线上 6 产物已核对，另一台机器升级验证未验证）；T14 完成本地刷新并已发布 v0.1.23（用户在 20:08 授权；线上 7 产物与 latest*.yml 已核对；另一台机器升级验证未验证）。
 - ✅with_gaps：A03、A05、B01–B05、C01–C05b、D01–D05、E01–E03、F01、F02、G01–G04、H01、H02 产物互校、H03、H04（历史票据登记缺口保持原样）；交接轮新增能力逐项见下方刷新后的「Houdini 对标矩阵」。
 - 缺口已登记：`docs/aziya-baseline-gaps.json` 42 条（由 H01 时 44 条变化：`gap-target-packages`、`gap-g01-target-workflows`、`gap-f01-preset-workflows` 因 T12 扩量达标不再产生；按 H01 复核补记 `gap-default-loop-workflow-runtime-seed` 一条；`gap-f02-comment-node` 仍在；其中 5 条标注用户 WIP）。
-- 未完成/阻塞：注释节点数据模型（`gap-f02-comment-node`）；另一台电脑真机升级验证（T3/T14，本环境不可执行）；3 个 jsdom 连线渲染测试在 Node 26 默认环境因全局 `localStorage` 不可用而红（加 `--localstorage-file` 或 Node 22 即绿，属环境性，与本轮改动无关）。本地提交已推送 origin/master（T6 `ea44757`、T7 `5bdf7c8`、T8 `60f8011`、T11 `9aec583`、T12 `669d381`、T12 fix `cf3136e`、T14 `7dbd000`、release `e46aea8`），本地与远端一致。
+- 未完成/阻塞：注释节点数据模型（`gap-f02-comment-node`）；另一台电脑真机升级验证（T3/T14，本环境不可执行）；3 个 jsdom 连线渲染测试在 Node 26 默认环境因全局 `localStorage` 不可用而红（加 `--localstorage-file` 或 Node 22 即绿，属环境性，与本轮改动无关）。本地提交已推送 origin/master（T6 `ea44757`、T7 `5bdf7c8`、T8 `60f8011`、T11 `9aec583`、T12 `669d381`、T12 fix `cf3136e`、T14 `7dbd000`、release `e46aea8`、T14 补记 `79878fe`、T6 真机修复 `38de667`），本地与远端一致。
 
-## 证据目录（H05 时 38 个 + 交接轮新增 14 个 = 52 个，均含 EVIDENCE.md；.scratch 不入库）
+## 证据目录（H05 时 38 个 + 交接轮新增 16 个 = 54 个，均含 EVIDENCE.md；.scratch 不入库）
 
 | evidenceDir | 关键结果 |
 |---|---|
@@ -66,8 +66,10 @@
 | `194851-T12` | 资产扩量：24 个 util-* 真实纯函数工具包；契约 24/24 OK、冒烟执行 24/24；baseline-verify PASS（可用包 30、可用工作流 35） |
 | `195207-T13` | 真机补账（隔离副本 CDP）：取消/超时/崩溃手势、1000 节点 DOM 帧率、E03 真实 utilityProcess |
 | `200011-T14` | H05 刷新 + T12 回归修复 + v0.1.23 发布：全量单测/typecheck/gate:aziya 复核、外观四表/四段帮助补登、扩量后计数断言；release workflow run 51057900403 全部 job success，7 产物与 latest*.yml 大小一致 |
+| `203813-T6` | T6 真机闭环：隔离副本判停 done 1 轮 / 中断口 interrupt 0 轮 / 超预算 budget 2 轮；真机发现并修 `loopProtocol` 在 wf-workflow-storage 存取与 graph-plain 裸数据白名单丢失（提交 `38de667`，新增 `decision-loop-persist-t6` 4 测） |
+| `203813-T8` | T8 真机四基线：WorkBuddy(4)/TRAE(10)/DSH(5)/EvoX(5) 逐例迁移为 `shell.agent` 板块，画布载入字段一致并经真实点击跑 2 轮 budget（执行完成 4/4） |
 
-## 提交清单（39 条任务提交 + H05 之后新增 18 条）
+## 提交清单（39 条任务提交 + H05 之后新增 19 条）
 
 | task-id | commit | 主题 |
 |---|---|---|
@@ -111,7 +113,7 @@
 | C03 | `cc2a147` | 支持contract-11字典式端口def，13个新包类型端口规则全过 |
 | G04 | `b8c7a1b` | 证据审计随任务增长动态计数并修正豁免判定 |
 
-### H05 之后新增提交（至 2026-12-22 交接轮，17 条）
+### H05 之后新增提交（至 2026-12-22 交接轮，19 条）
 
 | task-id | commit | 主题 |
 |---|---|---|
@@ -133,6 +135,8 @@
 | T12 | `669d381` | T12: 资产扩量——24 个真实纯函数工具包（可用包 30、可用工作流 35、baseline-verify PASS） |
 | T12 | `cf3136e` | T12 fix: 补登 24 个 util-* 与决策循环的壳外观四表/四段帮助，更新扩量后计数断言（回归清零） |
 | — | `e46aea8` | release: v0.1.23（含 T14 文档刷新 `7dbd000`；标签 `v0.1.23`；release workflow run 51057900403 成功） |
+| — | `79878fe` | T14: H05 文档补记 v0.1.23 发布核对与推送后提交哈希 |
+| T6 | `38de667` | T6 fix: 决策循环 loopProtocol 声明随文档存取与整图委托裸数据保真（真机闭环修复；`decision-loop-persist-t6` 4 测，全量 195 文件 1448 用例绿） |
 
 ## 精确改动文件清单（H05 时 136 个 + 交接轮至 T12 的 `git diff --name-only b8c7a1b..669d381` 144 个 + T12 回归修复 cf3136e 36 个 + 本刷新文档）
 
@@ -434,9 +438,9 @@ src/updater-view.ts
 | 取消 / 超时 / 崩溃隔离 | runId + 2 秒内 AbortError + 死循环可杀；T13 隔离副本真机手势：取消 198ms 收敛「已取消」、8s 超时显示 `执行超时（8000ms）`、按精确 PID 杀委托受控进程后报异常退出且下一次运行恢复 | ✅with_gaps | B03/B04、T13（真机；测试 fixture 非生产包） |
 | 活体进度 | value/max/source/node，停止归零 | ✅with_gaps | B05 |
 | 参数控件与元数据 | expression/color4/button/separator/directory；hint/group/disablewhen/expression | ✅with_gaps | C01/C02（T4 已把 expression 参数求值接生产执行路径） |
-| 循环协议（决策循环） | 回合/判停/中断/预算协议入图引擎 + 新「决策循环」节点（与 E03 数据批处理「循环」区分） | ✅ | T6（判停/中断/预算/超时 7 测过；性能实测见 T6 证据） |
+| 循环协议（决策循环） | 回合/判停/中断/预算协议入图引擎 + 新「决策循环」节点（与 E03 数据批处理「循环」区分） | ✅ | T6（判停/中断/预算/超时 7 测过；性能实测见 T6 证据；隔离副本真机三路径：done 1 轮 / interrupt 0 轮 / budget 2 轮，见 `203813-T6`；T6 fix `38de667` 保证 `loopProtocol` 存取/裸数据保真） |
 | 壳内置 def 接缝 | 通用 Agent 资产归壳内置 def；包只能声明式引用（R14 禁声明/覆盖壳内置类型与 `shell.` 保留命名空间） | ✅ | T7（契约正反样本 5 测过、8 份契约副本同字节、纳入 gate:aziya） |
-| 通用 Agent 资产 | `shell.agent` 复合节点 + 参数接口 + 18 类板块选配 + 壳令牌消费 + 四基线迁移 + 第 5 图跑通 | ✅with_gaps | T8（25 测过；四基线迁移为数据层对照，未逐例真机 UI 对拍） |
+| 通用 Agent 资产 | `shell.agent` 复合节点 + 参数接口 + 18 类板块选配 + 壳令牌消费 + 四基线迁移 + 第 5 图跑通 | ✅with_gaps | T8（25 测过；四基线 WorkBuddy/TRAE/DSH/EvoX 逐例迁移为 `shell.agent` 并在隔离副本真机载入/运行 2 轮 budget，见 `203813-T8`；未逐例 UI 像素对拍） |
 | 作者底座（槽位/积木/能力申请） | 槽位表 + 积木目录 + 能力申请接缝（09 票收口） | ✅with_gaps | T9（既有 6 文件 38 测过） |
 | 黄金路径 | 全新 Agent 需求只用「实例化资产 + 选板块 + 连线」完成并跑通 | ✅ | T10（golden-record.json） |
 | 常驻闸 | 契约/外观/端口/槽位积木判据进本地一键 `gate:aziya`；违规判红、修复判绿 | ✅ | T11（10 文件 60 测过；R14 正反样本） |
@@ -455,8 +459,8 @@ src/updater-view.ts
 2. **另一台电脑真机升级验证**：T3（v0.1.22）与 T14（v0.1.23）的「另一台电脑真机升级」在本环境不可执行，**未验证**，需用户侧另一台机器执行。
 3. **v0.1.23 发版与推送**：发版为对外动作，按任务书 §5.2 **每次单独授权**；本轮先后获授权并完成 T3 v0.1.22 与 T14 v0.1.23。本地新增提交已用 GitHub Data API 重放方式推送到 origin/master（GitHub API 会把提交时区规范为 +0000，本地已重建等价对象对齐，`allMatch: true`）；`git push origin v0.1.23` 标签直接成功。v0.1.23 发布：run 51057900403 全部 job success（verify/prepare-release/build-linux/build-windows/publish-docker 均 success，无失败重跑）。
 4. **历史 30 包缺口闭环**：`gap-target-packages` 在 H01 时登记（6/30），T12 扩量到 30 后 `baseline-gaps.json` 不再产生该条；`gap-g01-target-workflows`（11/30）与 `gap-f01-preset-workflows`（11/20）同样因可用工作流达 35 条而移除；`gap-default-loop-workflow-runtime-seed` 如实保留（E03 三条由运行时播种）。
-5. **T13 真机范围**：取消/超时/崩溃/E03 utilityProcess/1000 节点 DOM 帧率只在**本机隔离副本**实测；未做 A–E 全量两条路径真机对照与四条基线逐例 UI 对拍。超时读数使用 `AZIYA_GRAPH_DELEGATE_TIMEOUT_MS=8000`（同代码路径，生产默认 120000ms 未等 2 分钟实测）；崩溃为按精确 PID 杀掉委托受控进程模拟，非自然段错误/OOM。
-6. **四条基线**：EvoX 原件在用户目录只读（`~/.aziya/workflows/evox.json`），仅记录 sha256 未入仓；DSH 无已装包（仅用户工作流 JSON）；T8 四基线迁移为节点类型→板块映射与生成工作流比对，未逐例真机运行对照。
+5. **真机范围**：T13（取消/超时/崩溃/E03 utilityProcess/1000 节点 DOM 帧率）、T6（决策循环判停/中断/超预算三路径）与 T8（四基线逐例迁移运行 `shell.agent`）均在**本机隔离副本**实测（`195207-T13` / `203813-T6` / `203813-T8`）；未做 A–E 全量两条路径真机逐例对照与四基线原界面逐像素对拍。超时读数使用 `AZIYA_GRAPH_DELEGATE_TIMEOUT_MS=8000`（同代码路径，生产默认 120000ms 未等 2 分钟实测）；崩溃为按精确 PID 杀掉委托受控进程模拟，非自然段错误/OOM。
+6. **四条基线**：EvoX 原件在用户目录只读（`~/.aziya/workflows/evox.json`），仅记录 sha256 未入仓；DSH 无已装包（仅用户工作流 JSON）；T8 四基线逐例真机验证为「类型→板块映射 + 生成 `shell.agent` 工作流载入字段一致 + 真实点击在受控进程跑 2 轮 budget」，未做原基线界面逐像素对照（原四条基线本无图环/不可运行）。
 7. **用户 WIP**：`node-packages/registry.json`（用户 WIP）未写入 24 个 util-* 新包；未在用户 UI 真机装载新包；evox.json 未改。
 8. **环境性红**：3 个 jsdom 连线渲染测试（`wire-style-render` / `merge-multi-rail-render` / `wire-normal-runtime-props`）在 Node v26 默认环境因全局 `localStorage` 不可用（`--localstorage-file` 未给）报 `Cannot read properties of undefined (reading 'getItem')`；加 `NODE_OPTIONS=--localstorage-file=…` 后全绿，与本轮改动无关（T5 全量时既有）。
 9. **只读/映射盘边界**：E03 隔离副本旧包 `resources/mock-server.js` 需手工用 `build/mock-server.js` 覆盖（`sys-patch-install.ts --with-electron` 只换 asar 内 dist/dist-electron），本票只记录未改补丁脚本。
@@ -465,9 +469,9 @@ src/updater-view.ts
 
 ## 验收命令
 
-- `npm run typecheck` → RC=0（本次刷新 `200011-T14/typecheck.log`：`exit=0`）
-- `node src/dev-vitest-run.ts`（`ESBUILD_BINARY_PATH=$TEMP/esbuild-0.21.5.exe`）→ 历史 H05：186 文件 / 1409 用例全绿 RC=0（H05 前一轮 185 文件 / 1405 用例亦全绿）；交接轮：T12 扩量后首次全量 194 文件 24 败（7 文件为 T12 回归）→ 修复后：默认 Node v26 下 `194 文件 / 3 败 12 红`（仅 3 个 jsdom 连线渲染测试环境性 `localStorage` 不可用，`200011-T14/full-tests-2.log`），加 `NODE_OPTIONS=--localstorage-file=…` 后 **194 文件 / 1444 用例全绿 exit=0**（`200011-T14/full-tests-3-lsflag.log`）
-- `npm run gate:aziya` → 10 文件 60 用例 PASS（`200011-T14/gate-after-fix.log`）
+- `npm run typecheck` → RC=0（`200011-T14/typecheck.log` 与 T6 修复后 `203813-T6/typecheck.log` 均 `exit=0`）
+- `node src/dev-vitest-run.ts`（`ESBUILD_BINARY_PATH=$TEMP/esbuild-0.21.5.exe`）→ 历史 H05：186 文件 / 1409 用例全绿 RC=0（H05 前一轮 185 文件 / 1405 用例亦全绿）；交接轮：T12 扩量后首次全量 194 文件 24 败（7 文件为 T12 回归）→ 修复后：默认 Node v26 下 `194 文件 / 3 败 12 红`（仅 3 个 jsdom 连线渲染测试环境性 `localStorage` 不可用，`200011-T14/full-tests-2.log`），加 `NODE_OPTIONS=--localstorage-file=…` 后 194 文件 / 1444 用例全绿；T6 真机修复后复跑 **195 文件 / 1448 用例全绿 exit=0**（`203813-T6/full-tests.log`）
+- `npm run gate:aziya` → 10 文件 60 用例 PASS（`200011-T14/gate-after-fix.log`；T6 修复后 `203813-T6/gate.log` 复跑 PASS）
 - `node scripts/aziya-baseline-verify.mjs` → PASS `nodes=77 (usable=50) executors=14 coreDefs=5 / packages=37 (registered=3, usable=30) / workflows=80 (user=41, userUsable=0, usable=35) / cases semantic=14 cancel=2 progress=2 error=3 layout=2 / gaps=42 wip=5`（`200011-T14/baseline-verify.txt`）
 - `node src/sys-release-config-check.ts` → RC=0；`node src/sys-version-parity.ts` → RC=0（3 一致 / 3 跳过；bump 后 0.1.23 基准一致 2 处、跳过 4 处待重打）
 - v0.1.23 发布核对（`200011-T14/v0123-assets-check.txt`）：Release `Aziya Shell v0.1.23`（tag v0.1.23，非 draft/prerelease）7 资产齐全：`Aziya-0.1.23-Windows-x64.exe` 133,138,318B、`.exe.blockmap` 141,789B、`Aziya-0.1.23-Linux-x86_64.AppImage` 172,917,648B、`Aziya-0.1.23-Linux-amd64.deb` 135,595,456B、`aziya-dist-0.1.23.tar.gz` 1,357,203B、`latest.yml`、`latest-linux.yml`；两份 latest 的 version=0.1.23 且声明大小与资产一致（`sizecheck OK`）
