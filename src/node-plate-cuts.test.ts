@@ -122,7 +122,7 @@ describe('实拍对照锁（旧启发式的退化/缺线形状）', () => {
   })
 })
 
-describe('接线：plateGeometry 出 cuts，瓦片逐条画线（closed 补位退役）', () => {
+describe('接线：plateGeometry 出 cuts，瓦片合成单条 path（closed 补位退役）', () => {
   it('plateGeometry(name).cuts 来自内边界推导，且与 shape 名对齐', () => {
     const g = plateGeometry('cigar')
     expect(g.cuts.length).toBe(4)
@@ -130,12 +130,14 @@ describe('接线：plateGeometry 出 cuts，瓦片逐条画线（closed 补位�
     expect(plateGeometry('不存在/回 rect').name).toBe('rect')
   })
 
-  it('瓦片渲染：切线逐条 <line>，数量 = cuts；不再有 plate-cut--closed 闭合补位', () => {
+  it('瓦片渲染：切线合并为一条 <path>，子路径段数 = cuts；不再有 plate-cut--closed 闭合补位', () => {
     for (const shape of ['tilted', 'cigar', 'circle', 'shop']) {
       const w = tile(shape)
       const g = plateGeometry(shape)
-      const lines = w.findAll('.alpha-node__plate .alpha-node__plate-cut')
-      expect(lines.length, `${shape} line 数`).toBe(g.cuts.length)
+      const paths = w.findAll('.alpha-node__plate .alpha-node__plate-cut')
+      expect(paths.length, `${shape} path 数`).toBe(1)
+      const segs = String(paths[0].attributes('d') || '').match(/M[\d.eE+-]+ [\d.eE+-]+L[\d.eE+-]+ [\d.eE+-]+/g) || []
+      expect(segs.length, `${shape} 切线段数`).toBe(g.cuts.length)
       expect(w.findAll('.alpha-node__plate-cut--closed').length, `${shape} 不应再有闭合补位`).toBe(0)
     }
   })

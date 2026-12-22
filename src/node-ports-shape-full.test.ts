@@ -37,10 +37,13 @@ describe('① 分割线 = Houdini 内边界规则现算（2026-12-18 退役 clos
     expect(plateGeometry('cigar').cuts.length).toBe(4)
   })
 
-  it('circle 牌面：分割线逐条 <line>，不再有闭合描边补位', () => {
+  it('circle 牌面：分割线合并为一条 <path>（段数 = cuts），不再有闭合描边补位', () => {
     const w = tile({ shape: 'circle' })
     const g = plateGeometry('circle')
-    expect(w.findAll('.alpha-node__plate .alpha-node__plate-cut').length).toBe(g.cuts.length)
+    const paths = w.findAll('.alpha-node__plate .alpha-node__plate-cut')
+    expect(paths.length).toBe(1)
+    const segs = String(paths[0].attributes('d') || '').match(/M[\d.eE+-]+ [\d.eE+-]+L[\d.eE+-]+ [\d.eE+-]+/g) || []
+    expect(segs.length).toBe(g.cuts.length)
     expect(w.findAll('polygon.alpha-node__plate-cut--closed').length).toBe(0)
   })
 
