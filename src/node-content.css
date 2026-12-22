@@ -153,6 +153,14 @@
   min-width: 0;
   min-height: var(--an-widget-h, 28px);
 }
+/* M2-c：Houdini group 参数分组头（只借既有 token，不自造色值/私有变量） */
+.node-content__group {
+  font: var(--an-font-caption);
+  color: var(--an-muted-foreground, #8e8e93);
+  padding: 2px 0 1px;
+  border-bottom: 1px solid var(--an-border);
+  opacity: 0.85;
+}
 .node-content__label {
   flex: 0 0 78px;
   max-width: 78px;

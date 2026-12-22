@@ -27,6 +27,7 @@ import { logger } from './core-logger.ts';
 import { bumpNodeDataRev, nodeDataRev } from './node-data-rev.ts';
 // 控件只从注册表取（分派 + 传参两张表都在 registry.ts 一处）
 import { controlOf, planWidgetControl, controlProps } from './core-registry.ts';
+import { isParamDisabled } from './node-param-plan.ts';
 
 // 由 zone + 端口方向决定 Handle 在节点的哪条边
 export function zonePosition(type, zone) {
@@ -159,6 +160,12 @@ export function createWidget(inp, widgetValues, nodeId, isWidgetConnected, nodeC
   const connected = locked || takenOver || (nodeId && isWidgetConnected
     ? isWidgetConnected(nodeId, name)
     : false);
+  // M2-c（契约 §13.2）：hint 落悬浮提示（help 优先不覆盖）；disablewhen 与连线/锁态叠加任一命中即禁用（同节点 widget 严格相等、多条件 AND）；group/bind 不进控件 props
+  const hintText = typeof meta.help === 'string' && meta.help
+    ? meta.help
+    : (typeof meta.hint === 'string' ? meta.hint : '');
+  const disabled = connected || isParamDisabled(meta.disablewhen, widgetValues);
+  const group = typeof meta.group === 'string' && meta.group ? meta.group : '';
 
   // COMFY_AUTOGROW_V3 多输入: 不渲染 widget, 只显示端口
   if (widgetType === 'COMFY_AUTOGROW_V3') {
@@ -179,7 +186,7 @@ export function createWidget(inp, widgetValues, nodeId, isWidgetConnected, nodeC
       : val);
   const props = controlProps(plan, {
     value,
-    disabled: connected,
+    disabled,
     // 包侧 widget meta 的 label 常是 LiteGraph 惯例默认值 'value'，不是给人看的参数名；
     // 标题内嵌档（2026-12-09）里它会被画进胶囊，顶掉真名 —— 默认值时回退参数名
     label: meta.label && String(meta.label).toLowerCase() !== 'value' ? meta.label : name,
@@ -190,6 +197,8 @@ export function createWidget(inp, widgetValues, nodeId, isWidgetConnected, nodeC
   });
   return h(plan.component || controlOf(plan.type), {
     ...props,
+    ...(hintText && plan.type !== 'directory' && plan.type !== 'separator' ? { title: hintText } : {}),
+    ...(group ? { 'data-group': group } : {}),
     // C01 button：纯动作参数不写值 —— 点击广播 aziya:node-widget-button（带 nodeId/key/action）并 bump 刷新号
     ...(plan.type === 'button' ? {
       onClick: (payload?: { action?: string }) => {

@@ -16,21 +16,20 @@
 
 ## 0. 一句话结论
 
-**机制层与 Houdini 已同构，数据层已镜像，剩下的是一处「数据 → 消费」断链 + 一处运行时接线 + 一层本质差距。**
+**机制层与 Houdini 已同构，数据层已镜像，消费链已接完；剩下的是运行时版本别名接线 + 一层本质差距。**
 
 | 层次 | Houdini | Aziya 现状 | 同构度 |
 |---|---|---|---|
 | 执行机制（cook 模型） | 拓扑/缓存/bypass/冻结/必填口/报错即停 | 全部已对齐（`src/core-execution-engine.ts`） | **~95%** |
 | 外观数据 | 36 形状 / 20 族旗标 / 211 类型色 | 已逐点镜像三张表 | **90%** |
-| 外观消费 | 形状/旗标/颜色三链都通到瓦片 | 形状通、旗标通、颜色通（`node-flag-family-wiring.ts` / `node-type-color.ts`）；**版本后缀按干名回落** | **~85%** |
+| 外观消费 | 形状/旗标/颜色三链都通到瓦片；参数 hint/group/disablewhen 接上控件 | 形状通、旗标通、颜色通（`node-flag-family-wiring.ts` / `node-type-color.ts`）；**版本后缀按干名回落**；**M2-c 接通** | **~95%** |
 | 规范（契约） | DialogScript + Help + 命名版本 | contract-11；外观/参数/help 已成文；**每类型版本规则已写进 R15**（装载期别名表未接线） | ~75% |
 | 节点语义深度 | 200+ 真实算子、20 年沉淀 | 30 个可用包（24 个 util 纯函数） | **20%（本质差距）** |
 
 **结论**：架构层面已可与 Houdini 同构，且差距的性质变了 —— 剩下的**不是"画得像不像"，是"消费链有没有接完"和"节点本身够不够真"**。
 后者只能靠一个个做节点补，前者靠下面 M2/M3 两个里程碑补完。
 
-> **本轮（2026-12-22）推进**：M4-a 资产版本化完成（版本核心 + R15 闸 + `shell.agent` 版本 + 落盘往返 + 外观按干名回落），
-> M3-b 契约版本号有了裁决（不升号，守仓内惯例）。**唯一还卡着的消费断链是 M2-c**（参数元数据 hint/group/disablewhen 渲染层不消费）。
+> **本轮（2026-12-22/23）推进**：M4-a 资产版本化完成（版本核心 + R15 闸 + `shell.agent` 版本 + 落盘往返 + 外观按干名回落）；M3-b 契约版本号有了裁决（不升号，守仓内惯例）；**M2-c 消费断链接通**（hint/disablewhen/group 落到生产渲染器）。下一棒是 M3-a 装载期别名表接线 + 旧版资产提示。
 
 ---
 
@@ -39,10 +38,10 @@
 ```
 M1 机制对齐      ✅ 已完成（A00–A05 / B01–B05 / C01–C05b）
       ↓
-M2 消费链接通    🟡 进行中 ← 缺口在这三处
+M2 消费链接通    ✅ 三项全通（本轮接通 M2-c）
    ├─ M2-a 颜色表接瓦片      ✅ 已通
    ├─ M2-b 族旗标接瓦片      ✅ 已通
-   └─ M2-c 参数元数据接渲染层  ❌ 未做 ← 唯一断链
+   └─ M2-c 参数元数据接渲染层  ✅ 本轮接通
       ↓
 M3 规范补齐      🟡 部分完成
    ├─ M3-a 每类型版本（G7）   🟡 规则与闸已落（M4-a 顺带做掉一半），装载期别名表未接线
@@ -107,22 +106,20 @@ M5 节点语义深度  🔒 长期（不可靠对齐补，只能靠做节点）
 - **纪律**：族里出现本仓没实现的旗（debug/material/render）时返回 `null` 并**点名理由**，不静默回落。
 - **验收**：同上。
 
-### M2-c 参数元数据接渲染层（❌ **未做 —— 唯一断链**）
+### M2-c 参数元数据接渲染层（✅ 本轮接通）
 
 - **差距来源**：G10 + `docs/houdini-param-types-gap.md` §4。
-- **现状（实测）**：`hint` / `group` / `disablewhen` 三个元数据在**契约 §13 已成文**、
-  单测 `src/param-meta-c02.test.ts` 已覆盖，但**渲染层没有消费** ——
-  `src/core-registry.ts` 的 `planWidgetControl` 只读 `min/max/step/rows/placeholder/action/text/fallback`，
-  **不读 `meta.hint` / `meta.group` / `meta.disablewhen`**（实测 `false`）。
-  ⇒ 现在包作者写了 `hint`/`group`/`disablewhen`，**画布上看不到任何区别**。
-- **为什么它是 M2 的收官项**：Houdini 的 `hint`（9426+ 次）与 `disablewhen` 是「参数可懂性」的地基；
-  契约写了却不消费 = 契约说了假话，比不写更糟（作者会以为生效了）。
-- **要做的事**：
-  1. `planWidgetControl` 读 `meta.hint` → 行级 help（与正式 help 并存，help 优先）；
-  2. `meta.group` → 参数分组（长表单可读性）；
-  3. `meta.disablewhen` → 条件禁用（同节点 widget 判断）。
-- **验收**：`src/param-meta-c02.test.ts` 扩到**渲染层断言**（不只是解析层）；
-  `npm run gate:aziya` 加入该文件的渲染层用例。
+- **现状（实测校正）**：解析层 `src/node-param-plan.ts`（`planParamRows`）早就消费了
+  `hint`/`group`/`disablewhen`/`bind`/`expression`，但**只有单测在调，零生产消费者**；
+  真正给画布与属性栏渲染控件的 `src/node-widget-renderers.ts` `createWidget` 只读
+  `disabled = connected`，契约 §13.2 写的 `hint`/`disablewhen`/`bind` 全部被忽略。
+  ⇒ 包作者写了这些字段，**画布和属性栏上看不到任何区别**。
+- **本轮接通（2026-12-23）**：
+  1. `createWidget` 消费 `hint`（无 `help` 时落 `title` 悬浮提示，**`help` 优先不覆盖**；`directory`/`separator` 不劫持 `title`）；
+  2. `createWidget` 消费 `disablewhen`（`isParamDisabled` 同源判据：同节点 widget 严格相等、多条件 AND、与连线/锁态叠加任一命中即禁用，**仍显示不隐藏**）；
+  3. `group` → `data-group` 落控件根，属性栏 `node-content.ts` 每个新分组插一条分组头（`.node-content__group`，只借既有 token）；
+  4. `bind` 不进控件 props（契约口径，仍随 def 透传执行层）；`hint`/`disablewhen`/`group`/`bind` 均不污染控件 props。
+- **验收**：新增 `src/m2c-widget-meta-render.test.ts`（11 个渲染层用例），`src/param-meta-c02.test.ts`（10 个解析层用例）全绿；`npm run gate:aziya` 纳入该文件。
 
 ---
 

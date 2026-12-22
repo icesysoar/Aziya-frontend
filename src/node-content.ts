@@ -248,12 +248,19 @@ function renderWidgetFields(node: NodeContentNode): VNode[] {
     }
   }
   const rows: VNode[] = []
+  const seenGroups = new Set<string>()
   for (const inp of inputs) {
     const w = inp.widget
     if (!Array.isArray(w) || w.length < 1) continue
     const meta = w[1] || {}
     if (meta.widget_type === 'none') continue // 纯端口, 不渲染控件
     if (w[0] === 'COMFY_AUTOGROW_V3') continue
+    // M2-c：Houdini group 参数分组 —— 每个分组名第一次出现时插一条分组头（不重复、不改既有行结构）
+    const group = typeof meta.group === 'string' && meta.group ? meta.group : ''
+    if (group && !seenGroups.has(group)) {
+      seenGroups.add(group)
+      rows.push(h('div', { class: 'node-content__group', key: `${group}__group` }, group))
+    }
     const takeover = _host.takeoverOf ? _host.takeoverOf(nodeId, inp.name) : null
     const connected = connOf(inp.name)
     const ctrl = _host.createWidget

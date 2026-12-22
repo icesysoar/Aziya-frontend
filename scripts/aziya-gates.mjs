@@ -18,6 +18,7 @@ const filters = [
   'design-token-contract',
   'shell-asset-version',
   'contract-r15-asset-version',
+  'm2c-widget-meta-render',
 ]
 let failed = false
 console.log(`[gate:aziya] 判据套件：${filters.length} 组（含正反样本）`)
