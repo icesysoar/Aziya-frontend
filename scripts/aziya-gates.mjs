@@ -22,6 +22,7 @@ const filters = [
   'm3a-asset-version-audit',
   'm4b-asset-variants',
   'm4c-svg-dom-slim',
+  'm4d-blueprint-hda',
 ]
 let failed = false
 console.log(`[gate:aziya] 判据套件：${filters.length} 组（含正反样本）`)

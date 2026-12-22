@@ -12,6 +12,7 @@ import { claimNewNode, takenCanvasNames } from './node-graph-identity.ts';
 import { batchNext } from './core-batch-state.ts';
 import { setNodeShapeData } from './node-shape-registry.ts';
 import { applyAssetVariant, defaultAssetVariantRegistry } from './shell-asset-variants.ts';
+import { findBlueprintVariantOfNode, applyBlueprintVariantToNode } from './node-blueprint-ref.ts';
 
 export function useNodeOperations({
     nodes,
@@ -86,9 +87,10 @@ export function useNodeOperations({
         const vf = getVF();
         const node = (vf ? vf.findNode(nodeId) : null) || nodes.value.find((n: any) => n.id === nodeId);
         if (!node) return false;
-        const variant = defaultAssetVariantRegistry().get(String(node.type || node.data?.nodeType || ''), variantId, node.data?.assetVersion);
+        const bpVariant = node.data?.blueprintId ? findBlueprintVariantOfNode(node, variantId) : null;
+        const variant = bpVariant || defaultAssetVariantRegistry().get(String(node.type || node.data?.nodeType || ''), variantId, node.data?.assetVersion);
         if (!variant) return false;
-        const next = applyAssetVariant(node, variant);
+        const next = bpVariant ? applyBlueprintVariantToNode(node, bpVariant) : applyAssetVariant(node, variant as import('./shell-asset-variants.ts').AssetVariant);
         patchNodeData(nodeId, (d) => { Object.assign(d, next.data); });
         markStaleFrom(nodeId, Array.isArray(edges) ? edges : (edges?.value || []));
         return true;

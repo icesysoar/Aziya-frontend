@@ -9,7 +9,8 @@ import type { Ref } from 'vue';
 import { groupMemberIds, groupFrameIds } from './node-groups.ts';
 import { saveSubgraph, syncBlueprint, loadBlueprintDefs } from './node-blueprint-manager.ts';
 // 票 07：存成蓝图那一刻就把参数面板规格与版本封进定义，换机器只剩一份数据可搬。
-import { sealBlueprintDef, writeBackBlueprintVersion } from './node-blueprint-versioning.ts';
+import { sealBlueprintDef, writeBackBlueprintVersion, blueprintVersionDiff } from './node-blueprint-versioning.ts';
+import { initialBlueprintHdaMeta, sealBlueprintHdaDef, readBlueprintHdaMeta, withBlueprintHdaMeta } from './blueprint-hda.ts';
 // 「解散这个蓝图/子图」：摊平那一步的判据是纯函数（外面那些边怎么改写、哪些线无处可落），
 // 放在这里就变成"读了源码说接了参数" —— 它要能被真数据喂进来证伪。
 import { explodeContainer } from './node-subgraph-explode.ts';
@@ -214,7 +215,7 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
     async function onConvertToSubgraph(nodeId?: string) {
         const h = harvest(nodeId);
         if (!h) return;
-        const sealed = sealBlueprintDef({ ...h.subgraph, name: h.baseName, version: 1 });
+        const sealed = sealBlueprintDef(withBlueprintHdaMeta({ ...h.subgraph, name: h.baseName, version: 1 }, initialBlueprintHdaMeta('user', '1.0.0')));
         let saved: any = null;
         try {
             saved = await saveSubgraph(sealed, { name: h.baseName, display_name: h.baseName, category: '用户' });
@@ -272,8 +273,9 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
             return false;
         }
         const sealed = sealBlueprintDef(def);
-        const oldVersion = Number(sealed.version) || 1;
-        const written = { ...sealed, version: oldVersion + 1 };
+        const diff = blueprintVersionDiff(def, sealed);
+        const breaking = diff.changes.some((c) => c.startsWith('移除参数：') || c.startsWith('移除输入口：') || c.startsWith('移除输出口：'));
+        const written = sealBlueprintHdaDef(def, sealed, { breaking });
         try {
             const r = await syncBlueprint(id || name, name, written);
             const wb = writeBackBlueprintVersion(data, written);
@@ -315,6 +317,9 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
                 bpVersion: def.version,
                 bpParams: def.params ? JSON.parse(JSON.stringify(def.params)) : undefined,
                 bpDefaults: def.defaults ? JSON.parse(JSON.stringify(def.defaults)) : undefined,
+                bpAssetVersion: readBlueprintHdaMeta(def).assetVersion,
+                bpNamespace: readBlueprintHdaMeta(def).namespace,
+                bpHistory: readBlueprintHdaMeta(def).history,
                 bpUpgrade: null,
             };
         });

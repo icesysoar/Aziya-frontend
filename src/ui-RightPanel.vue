@@ -10,7 +10,7 @@ import { controlOf } from './core-registry.ts'
 // 参数行规划（顺序 / label / help / 条件隐藏）唯一出处，票 05
 import { planParamRows } from './node-param-plan.ts'
 // 票 07：蓝图引用自带面板定义与值，换机器不再依赖原图里那颗节点的类型定义。
-import { blueprintParamDefOf, blueprintParamValuesOf, blueprintParamPortIdOf } from './node-blueprint-ref.ts'
+import { blueprintParamDefOf, blueprintParamValuesOf, blueprintParamPortIdOf, blueprintVariantsOfNode } from './node-blueprint-ref.ts'
 // 统一接管：属性栏里已连线的输入口也照画布口径禁用（同一份判据 useWiredInputs）
 import { useWiredInputs } from '../node-packages/ui-composables/core/composable-use-wired-inputs.ts'
 // ⑤ 二级扇形（用户 2026-11-03 拍定的形状）。三件都取现成的唯一判据，面板一律不自己算：分组 = port-family-slots / handleId 拼法 = portHandleId / 每口几条线 = countPortEdges
@@ -269,9 +269,11 @@ watch(renameTick, async () => {
 })
 
 // M4-b：当前节点所属资产的变体下拉项（复用注册表控件皮肤，不自造样式）
-const assetVariants = computed(() => {
+const assetVariants = computed<Array<{ id: string; name: string }>>(() => {
   const n = selectedSingleNode.value
   if (!n || props.panelMode !== 'node') return []
+  const bpVariants = blueprintVariantsOfNode(n)
+  if (bpVariants.length) return bpVariants.map((v) => ({ id: v.id, name: v.name }))
   return defaultAssetVariantRegistry().list(String(n.type || n.data?.nodeType || ''), n.data?.assetVersion)
 })
 const variantOptions = computed(() => [

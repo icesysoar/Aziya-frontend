@@ -445,6 +445,8 @@ export function serializeNodes(nodes) {
     if (typeof d.loopProtocol === 'string' && d.loopProtocol) out.data.loopProtocol = d.loopProtocol;
     // M4-a：资产版本（`assetVersion`）记的是「这张图当年用的是哪一版资产」；与 loopProtocol 同理是身份信息：漏掉它，资产升版后旧图就再也认不出自己原本的版本。
     if (typeof d.assetVersion === 'string' && d.assetVersion) out.data.assetVersion = d.assetVersion;
+    // M4-b/M4-d：变体来源随图走，刷新后属性栏仍显示当前预设。
+    if (typeof d.variantId === 'string' && d.variantId) out.data.variantId = d.variantId;
     // 「忽略」必须落盘：白名单没这一项时，用户在画布上忽略掉的那颗一刷新就回来了，
     // 而引擎读的是同一份 data.bypass ⇒ 不落盘 = 这个开关只管当前这一次运行。
     // 只在真被忽略时写这个键（没忽略不写 false），存量文档形状不变。
@@ -473,6 +475,10 @@ export function serializeNodes(nodes) {
       if (d.bpPinned && typeof d.bpPinned === 'object') out.data.bpPinned = JSON.parse(JSON.stringify(d.bpPinned));
       if (d.bpUpgrade && typeof d.bpUpgrade === 'object') out.data.bpUpgrade = JSON.parse(JSON.stringify(d.bpUpgrade));
       if (d.bpRolledBack === true) out.data.bpRolledBack = true;
+      if (typeof d.bpAssetVersion === 'string' && d.bpAssetVersion) out.data.bpAssetVersion = d.bpAssetVersion;
+      if (typeof d.bpNamespace === 'string' && d.bpNamespace) out.data.bpNamespace = d.bpNamespace;
+      if (typeof d.bpVariantAssetVersion === 'string' && d.bpVariantAssetVersion) out.data.bpVariantAssetVersion = d.bpVariantAssetVersion;
+      if (Array.isArray(d.bpHistory)) out.data.bpHistory = JSON.parse(JSON.stringify(d.bpHistory));
     }
     // 实例子图（容器节点的全部内容段 + 接口段）必须落盘。
     // 时把 `data.subgraph` 整袋丢掉：画布上那颗壳还在、里面那些节点刷新后没了。
@@ -533,7 +539,7 @@ export function migrateLegacyPanelNode(type, nodeType) {
  * 修复: 恢复 width/height/color, 让 reload 后保持用户调整的状态
  * N7.1: 加载时对旧版面板节点类型做一次性迁移归一 (node.type + node.data.nodeType)
  */
-function deserializeNodes(nodes) {
+export function deserializeNodes(nodes) {
   return nodes.map(n => {
     const d = n.data || {};
     const { type, nodeType } = migrateLegacyPanelNode(n.type, d.nodeType || n.type);
@@ -573,6 +579,7 @@ function deserializeNodes(nodes) {
     if (typeof d.loopProtocol === 'string' && d.loopProtocol) out.data.loopProtocol = d.loopProtocol;
     // M4-a：资产版本随文档读回（见写侧同名字段注释）—— 丢了它，资产升版后旧图认不出原版本。
     if (typeof d.assetVersion === 'string' && d.assetVersion) out.data.assetVersion = d.assetVersion;
+    if (typeof d.variantId === 'string' && d.variantId) out.data.variantId = d.variantId;
     // 恢复「忽略」—— 判据与存盘那一侧同一个函数，两边形状不一致就是「存得下、读不回」。
     if (isNodeBypassed({ data: d })) out.data.bypass = true;
     // 与上面存盘那一侧同一个判据（`isNodeMuted` 只有一处定义）：判据不同形就是「存得下、读不回」
@@ -596,6 +603,10 @@ function deserializeNodes(nodes) {
       if (d.bpDefaults && typeof d.bpDefaults === 'object') out.data.bpDefaults = JSON.parse(JSON.stringify(d.bpDefaults));
       if (d.bpPinned && typeof d.bpPinned === 'object') out.data.bpPinned = JSON.parse(JSON.stringify(d.bpPinned));
       if (d.bpRolledBack === true) out.data.bpRolledBack = true;
+      if (typeof d.bpAssetVersion === 'string' && d.bpAssetVersion) out.data.bpAssetVersion = d.bpAssetVersion;
+      if (typeof d.bpNamespace === 'string' && d.bpNamespace) out.data.bpNamespace = d.bpNamespace;
+      if (typeof d.bpVariantAssetVersion === 'string' && d.bpVariantAssetVersion) out.data.bpVariantAssetVersion = d.bpVariantAssetVersion;
+      if (Array.isArray(d.bpHistory)) out.data.bpHistory = JSON.parse(JSON.stringify(d.bpHistory));
     }
     // 实例子图读回 —— 判据与写侧同一个函数（两侧各写一遍形状，早晚一边存得下、
     // 一边读不回，那就是「保存成功而刷新变空」那一族）。

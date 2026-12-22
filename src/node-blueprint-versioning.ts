@@ -77,7 +77,9 @@ export function sealBlueprintDef(raw: unknown, opts: { specOf?: (type: unknown, 
   const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw as Record<string, unknown> : {}
   const body = (src.subgraph && typeof src.subgraph === 'object') ? src.subgraph as Record<string, unknown> : src
   const collected = collectBlueprintParams(body, opts)
-  const params = hasOrder(src.params) ? clone(src.params) as BlueprintParamDef : collected.def
+  const srcParams = (src.params && typeof src.params === 'object' ? src.params : {}) as Record<string, unknown>
+  const hdaSlot = srcParams.__hda ? { __hda: clone(srcParams.__hda) } : {}
+  const params = hasOrder(src.params) ? clone(src.params) as BlueprintParamDef : { ...collected.def, ...hdaSlot }
   const defaults = { ...collected.defaults, ...((src.defaults && typeof src.defaults === 'object') ? src.defaults as Record<string, unknown> : {}) }
   return { ...clone(src), params, defaults, version: positiveVersion(src.version), schema: 1 }
 }
@@ -203,6 +205,12 @@ export function writeBackBlueprintVersion(
   data.bpVersion = version
   if (data.subgraph && typeof data.subgraph === 'object') (data.subgraph as Record<string, unknown>).version = version
   if (next.params) data.bpParams = clone(next.params)
+  const hda = (next.params as Record<string, unknown> | undefined)?.__hda as Record<string, unknown> | undefined
+  if (hda && typeof hda === 'object') {
+    data.bpAssetVersion = hda.assetVersion
+    data.bpNamespace = hda.namespace
+    data.bpHistory = clone(hda.history)
+  }
   data.bpUpgrade = null
   data.bpRolledBack = false
   return { ok: true, note: `已写回 v${version}（旧版 v${oldVersion} 留了只读快照，可回退）` }
@@ -213,9 +221,13 @@ export function applyBlueprintVersionChoice(
   data: Record<string, unknown>,
   choice: 'upgrade' | 'rollback',
   latest: unknown = null,
+  assetVersion = '',
 ): { ok: boolean; note: string } {
   if (choice === 'rollback') {
-    const pinned = data.bpPinned
+    const fromHistory = assetVersion && Array.isArray(data.bpHistory)
+      ? (data.bpHistory as Array<Record<string, unknown>>).find((h) => String(h?.assetVersion) === assetVersion)?.content
+      : null
+    const pinned = fromHistory || data.bpPinned
     if (!pinned || typeof pinned !== 'object') return { ok: false, note: '这份蓝图没有旧版快照，回退不了' }
     const old = pinned as Record<string, unknown>
     data.subgraph = clone({ ...old, version: positiveVersion(old.version) })

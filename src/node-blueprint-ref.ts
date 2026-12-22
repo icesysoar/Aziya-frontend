@@ -10,6 +10,7 @@ import type { ShellPort } from './node-subgraph-container.ts'
 // 形状指纹要读端口名，自己再拼一份 split(':') 就是第二真相源 —— 端口名可以带冒号时两边会分叉。
 import { parsePortName } from './node-port-types.ts'
 import { blueprintUpgradeNotice, applyBlueprintVersionChoice } from './node-blueprint-versioning.ts'
+import { readBlueprintHdaMeta, normalizeBlueprintNamespace, findBlueprintVariant, type BlueprintHdaVariant } from './blueprint-hda.ts'
 /** 一份蓝图定义 —— 与实例子图同形，额外带归属（name/category）与版本 */
 export interface BlueprintDef {
   id: string
@@ -86,18 +87,32 @@ export function canonicalBlueprintDef(raw: unknown, idHint = ''): BlueprintDef |
   }
 }
 
-/** 这份 defs 表里按 id 或名字找定义（名字索引是后端的 name_index，两处读者共读这一份判据） */
-export function findBlueprintDef(defs: Record<string, unknown> | null | undefined, idOrName: unknown): BlueprintDef | null {
+/** 这份 defs 表里按 id、归属/名字找定义；无归属时只认唯一名字匹配，歧义宁可报找不到也不替用户猜 */
+export function findBlueprintDef(defs: Record<string, unknown> | null | undefined, idOrName: unknown, opts: { namespace?: string } = {}): BlueprintDef | null {
   if (!defs || typeof defs !== 'object') return null
-  const key = String(idOrName ?? '')
+  const key = String(idOrName ?? '').trim()
   if (!key) return null
+  const slash = key.indexOf('/')
+  const qualNs = slash > 0 ? normalizeBlueprintNamespace(key.slice(0, slash)) : ''
+  const bare = slash > 0 ? key.slice(slash + 1) : key
+  const wantedNs = opts.namespace ? normalizeBlueprintNamespace(opts.namespace) : ''
   const direct = canonicalBlueprintDef((defs as Record<string, unknown>)[key], key)
-  if (direct) return direct
+  if (direct) {
+    const ns = readBlueprintHdaMeta(direct).namespace
+    if ((!qualNs || ns === qualNs) && (!wantedNs || ns === wantedNs)) return direct
+  }
+  const matches: BlueprintDef[] = []
   for (const [k, raw] of Object.entries(defs)) {
     const c = canonicalBlueprintDef(raw, k)
-    if (c && (c.name === key || c.display_name === key)) return c
+    if (!c) continue
+    const ns = readBlueprintHdaMeta(c).namespace
+    if (qualNs && ns !== qualNs) continue
+    if (wantedNs && ns !== wantedNs) continue
+    if (qualNs || wantedNs) {
+      if (c.id === bare || c.name === bare || c.display_name === bare) matches.push(c)
+    } else if (c.name === key || c.display_name === key) matches.push(c)
   }
-  return null
+  return matches.length === 1 ? matches[0] : null
 }
 
 /**
@@ -254,6 +269,9 @@ function hydrateLevel(
           bpPinned: pinned || undefined,
           bpParams: content.params || node.data?.bpParams,
           bpDefaults: content.defaults || node.data?.bpDefaults,
+          bpAssetVersion: readBlueprintHdaMeta(def).assetVersion,
+          bpNamespace: readBlueprintHdaMeta(def).namespace,
+          bpHistory: readBlueprintHdaMeta(def).history,
           blueprintName: node.data?.blueprintName || def.display_name || def.name,
           inputs: contentInputs,
           outputs: contentOutputs,
@@ -361,10 +379,10 @@ export function blueprintParamPortIdOf(node: unknown, key: string): string {
 }
 
 /** 票 07：右键升级/回退共用的写口，提示文案也只在这里拼。 */
-export function applyBlueprintVersionChoiceToNode(node: unknown, choice: 'upgrade' | 'rollback', latest: unknown = null): { ok: boolean; note: string } {
+export function applyBlueprintVersionChoiceToNode(node: unknown, choice: 'upgrade' | 'rollback', latest: unknown = null, assetVersion = ''): { ok: boolean; note: string } {
   const data = (node as { data?: Record<string, unknown> } | null | undefined)?.data
   if (!data) return { ok: false, note: '这颗节点没有数据可改' }
-  const r = applyBlueprintVersionChoice(data, choice, latest)
+  const r = applyBlueprintVersionChoice(data, choice, latest, assetVersion)
   if (r.ok) data.bpUpgrade = null
   return r
 }
@@ -507,4 +525,46 @@ export function unbundledContainerData(data: Record<string, unknown>): Record<st
   }
   if (moved) rest.widgetValues = host
   return { ...rest, label: name, locked: false }
+}
+
+/** 引用节点身上可用的蓝图变体：优先水合后的定义，回落 bpParams 里的保留格。 */
+export function blueprintVariantsOfNode(node: unknown): BlueprintHdaVariant[] {
+  const data = (node as { data?: Record<string, unknown> } | null | undefined)?.data
+  if (!data) return []
+  const latest = data.bpLatest as Record<string, unknown> | undefined
+  const sub = data.subgraph as Record<string, unknown> | undefined
+  const source = latest && Object.keys(latest).length
+    ? latest
+    : (sub && Array.isArray(sub.nodes) ? sub : { params: data.bpParams })
+  return readBlueprintHdaMeta(source).variants
+}
+
+/** 按 id 取引用节点所属蓝图的变体（来源判据与列表同一处）。 */
+export function findBlueprintVariantOfNode(node: unknown, variantId: string): BlueprintHdaVariant | null {
+  const data = (node as { data?: Record<string, unknown> } | null | undefined)?.data
+  if (!data) return null
+  const latest = data.bpLatest as Record<string, unknown> | undefined
+  const sub = data.subgraph as Record<string, unknown> | undefined
+  const source = latest && Object.keys(latest).length
+    ? latest
+    : (sub && Array.isArray(sub.nodes) ? sub : { params: data.bpParams })
+  return findBlueprintVariant(source, variantId)
+}
+
+/** 把蓝图变体落到引用节点（参数键换算成壳端口 id）；只动参数值袋与变体来源，不动身份与定义。 */
+export function applyBlueprintVariantToNode<T extends { id?: string; type?: string; data?: Record<string, any> }>(
+  node: T,
+  variant: BlueprintHdaVariant,
+): T {
+  if (!variant?.id || !variant.widgetValues) throw new Error('蓝图变体缺少 id 或 widgetValues')
+  const data = { ...(node.data || {}) }
+  const host = { ...(data.widgetValues && typeof data.widgetValues === 'object' ? data.widgetValues : {}) }
+  for (const [key, value] of Object.entries(variant.widgetValues)) {
+    const pid = blueprintParamPortIdOf(node, key) || key
+    host[pid] = JSON.parse(JSON.stringify(value ?? null))
+  }
+  data.widgetValues = host
+  data.variantId = variant.id
+  data.bpVariantAssetVersion = variant.assetVersion || null
+  return { ...node, data }
 }
