@@ -1,0 +1,22 @@
+{
+  "name": "文本清洗合并（子图）",
+  "page": "sub-text-clean",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "subtext_flow_1",
+      "type": "subtext.flow",
+      "position": { "x": 120, "y": 120 },
+      "data": {
+        "nodeType": "subtext.flow",
+        "title": "文本清洗合并（子图）",
+        "widgetValues": {},
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "form": "app"
+      }
+    }
+  ],
+  "edges": []
+}

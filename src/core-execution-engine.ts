@@ -621,7 +621,17 @@ export async function executeGraph(nodes, edges, opts = {}) {
       _log(`[Engine] ❌ ${nodeType} (${nodeId}) 执行失败 @${port}: ${msg}`);
       opts.onNodeLog?.({ nodeId, type: nodeType, level: 'error', page: opts.page, message: `执行失败: ${msg}` });
       // nodes-10 V5: 不可用拦截的错误携带 reason (结构化 { error, reason, nodeId })
-      errors.push({ nodeId, nodeType, error: msg, port, reason: err && err.reason ? err.reason : undefined, errorKind: emeta.errorKind, ...(emeta.errorCode ? { errorCode: emeta.errorCode } : {}) });
+      // E02：子图失败时把内部定位字段（innerNodeId/innerNodeType）原样带出，不折成一句字符串。
+      const innerNodeId = err && typeof err.innerNodeId === 'string' ? err.innerNodeId : undefined;
+      const innerNodeType = err && typeof err.innerNodeType === 'string' ? err.innerNodeType : undefined;
+      errors.push({
+        nodeId, nodeType, error: msg, port,
+        reason: err && err.reason ? err.reason : undefined,
+        errorKind: emeta.errorKind,
+        ...(emeta.errorCode ? { errorCode: emeta.errorCode } : {}),
+        ...(innerNodeId ? { innerNodeId } : {}),
+        ...(innerNodeType ? { innerNodeType } : {}),
+      });
       results.set(nodeId, {});
       opts.onNodeDone?.(nodeId, nodeType, {}, err);
       haltedOn = nodeId;

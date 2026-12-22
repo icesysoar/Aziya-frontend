@@ -1,0 +1,22 @@
+{
+  "name": "JSON 取值",
+  "page": "pure-fn-json-pick",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "pure_pick_1",
+      "type": "pure.json-pick",
+      "position": { "x": 120, "y": 120 },
+      "data": {
+        "nodeType": "pure.json-pick",
+        "title": "JSON 取值",
+        "widgetValues": { "path": "", "fallback": "" },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "form": "app"
+      }
+    }
+  ],
+  "edges": []
+}

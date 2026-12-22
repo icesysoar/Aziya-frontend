@@ -190,6 +190,19 @@ export function createWidget(inp, widgetValues, nodeId, isWidgetConnected, nodeC
   });
   return h(plan.component || controlOf(plan.type), {
     ...props,
+    // C01 button：纯动作参数不写值 —— 点击广播 aziya:node-widget-button（带 nodeId/key/action）并 bump 刷新号
+    ...(plan.type === 'button' ? {
+      onClick: (payload?: { action?: string }) => {
+        bumpNodeDataRev(nodeId);
+        nodeDataRev.value++;
+        try {
+          const g = globalThis as any;
+          if (typeof g?.dispatchEvent === 'function' && typeof g?.CustomEvent === 'function') {
+            g.dispatchEvent(new g.CustomEvent('aziya:node-widget-button', { detail: { nodeId, key: name, action: String(payload?.action ?? meta.action ?? '') } }));
+          }
+        } catch { /* 非 DOM 环境忽略 */ }
+      },
+    } : {}),
     // 三面板同一份数据、同一个渲染器 ⇒ 写入方广播刷新信号，读方（画布卡 / NodeContent；RightPanel）订阅同一对 rev —— 一处改，另两处同帧跟上（2026-11-29 实时同步令）
     'onUpdate:modelValue': (v) => {
       widgetValues[name] = v;

@@ -1,0 +1,22 @@
+{
+  "name": "日期格式化",
+  "page": "pure-fn-date-format",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "pure_date_1",
+      "type": "pure.date-format",
+      "position": { "x": 120, "y": 120 },
+      "data": {
+        "nodeType": "pure.date-format",
+        "title": "日期格式化",
+        "widgetValues": { "pattern": "YYYY-MM-DD HH:mm:ss", "timezone": "UTC" },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "form": "app"
+      }
+    }
+  ],
+  "edges": []
+}

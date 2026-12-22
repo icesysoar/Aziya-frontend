@@ -3,6 +3,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { DATA_ROOT, PRIVATE_ROOT, PROJECT_ROOT, SETTINGS_ROOT, resolveUnder, envOf } from './core-runtime-data.ts'
 import { checkShellPackageManifest } from './shell-package-manifest.ts'
+import { requireShellPermission } from './node-permission-contract.ts'
 import { checkPackageContract } from './shell-package-contract.ts'
 
 export interface ShellServerPackageReport {
@@ -136,8 +137,7 @@ export function createShellServerContext(packageRoot: string): ShellServerContex
     paths: { dataRoot: DATA_ROOT, privateRoot: privateDir, packageRoot, appRoot: APP_ROOT },
     fetchJson: async (url, options) => {
       // 权限登记了才开放：manifest.permissions 里有 network.fetch 才能发请求
-      const declared = readManifestPermissions(packageRoot)
-      if (!declared.includes('network.fetch')) throw new Error('未在 manifest.permissions 登记 network.fetch，禁止联网')
+      requireShellPermission(readManifestPermissions(packageRoot), 'network.fetch', '联网')
       const response = await fetch(url, options)
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       return response.json()
@@ -159,8 +159,7 @@ export function createShellServerContext(packageRoot: string): ShellServerContex
     },
     settings: {
       read: (name) => {
-        const declared = readManifestPermissions(packageRoot)
-        if (!declared.includes('settings.read')) throw new Error('未在 manifest.permissions 登记 settings.read，禁止读用户设置')
+        requireShellPermission(readManifestPermissions(packageRoot), 'settings.read', '读用户设置')
         const clean = String(name || '').replace(/\.json$/, '')
         if (!/^[A-Za-z0-9._-]{1,64}$/.test(clean)) throw new Error('settings 名只允许字母数字点下划线连字符，≤64')
         const file = path.join(SETTINGS_ROOT, `${clean}.json`)

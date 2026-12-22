@@ -1,0 +1,255 @@
+{
+  "page": "dsh-workflow",
+  "name": "DSH 工作流",
+  "version": 5,
+  "appLayout": {
+    "grid": {
+      "root": {
+        "type": "branch",
+        "data": [
+          {
+            "type": "leaf",
+            "data": {
+              "views": [
+                "panel:n_sidebar",
+                "panel:n_engine"
+              ],
+              "activeView": "panel:n_sidebar",
+              "id": "900108",
+              "headerPosition": "left"
+            },
+            "size": 384
+          },
+          {
+            "type": "branch",
+            "data": [
+              {
+                "type": "leaf",
+                "data": {
+                  "views": [
+                    "panel:n_dialog"
+                  ],
+                  "activeView": "panel:n_dialog",
+                  "id": "3",
+                  "hideHeader": true
+                },
+                "size": 674
+              },
+              {
+                "type": "leaf",
+                "data": {
+                  "views": [
+                    "panel:n_input"
+                  ],
+                  "activeView": "panel:n_input",
+                  "id": "2",
+                  "hideHeader": true
+                },
+                "size": 310
+              }
+            ],
+            "size": 1058
+          },
+          {
+            "type": "leaf",
+            "data": {
+              "views": [
+                "panel:n_start"
+              ],
+              "activeView": "panel:n_start",
+              "id": "1",
+              "hideHeader": true
+            },
+            "size": 478
+          }
+        ],
+        "size": 984
+      },
+      "width": 1920,
+      "height": 984,
+      "orientation": "HORIZONTAL"
+    },
+    "panels": {
+      "panel:n_sidebar": {
+        "id": "panel:n_sidebar",
+        "contentComponent": "node-panel",
+        "tabComponent": "props.defaultTabComponent",
+        "params": {
+          "nodeId": "n_sidebar"
+        },
+        "title": "DSH 会话导航"
+      },
+      "panel:n_engine": {
+        "id": "panel:n_engine",
+        "contentComponent": "node-panel",
+        "params": {
+          "nodeId": "n_engine"
+        },
+        "title": "DSH 引擎"
+      },
+      "panel:n_dialog": {
+        "id": "panel:n_dialog",
+        "contentComponent": "node-panel",
+        "tabComponent": "props.defaultTabComponent",
+        "params": {
+          "nodeId": "n_dialog"
+        },
+        "title": "DSH 对话面板"
+      },
+      "panel:n_input": {
+        "id": "panel:n_input",
+        "contentComponent": "node-panel",
+        "tabComponent": "props.defaultTabComponent",
+        "params": {
+          "nodeId": "n_input"
+        },
+        "title": "DSH 输入区"
+      },
+      "panel:n_start": {
+        "id": "panel:n_start",
+        "contentComponent": "node-panel",
+        "tabComponent": "props.defaultTabComponent",
+        "params": {
+          "nodeId": "n_start"
+        },
+        "title": "DSH 开始页"
+      }
+    },
+    "activeGroup": "900108",
+    "__aziyaZones": {
+      "panel:n_sidebar": "left",
+      "panel:n_engine": "left",
+      "panel:n_dialog": "center",
+      "panel:n_start": "right",
+      "panel:n_input": "center"
+    },
+    "__aziyaLayoutVersion": 6
+  },
+  "layoutRev": null,
+  "stashed": [],
+  "uiState": {
+    "mode": "edit",
+    "subState": "node"
+  },
+  "savedAt": "2026-12-17T17:35:39.122Z",
+  "groups": [],
+  "nodes": [
+    {
+      "id": "n_start",
+      "type": "dsh.start",
+      "position": {
+        "x": 840,
+        "y": 60
+      },
+      "data": {
+        "nodeType": "dsh.start",
+        "title": "DSH 开始页",
+        "widgetValues": {
+          "tab": "sessions",
+          "base": "http://127.0.0.1:8096",
+          "signing_secret": "***REDACTED***"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    },
+    {
+      "id": "n_engine",
+      "type": "dsh.engine",
+      "position": {
+        "x": 1180,
+        "y": 60
+      },
+      "data": {
+        "nodeType": "dsh.engine",
+        "title": "DSH 引擎",
+        "widgetValues": {
+          "base": "http://127.0.0.1:8095",
+          "signing_secret": "***REDACTED***"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    },
+    {
+      "id": "n_dialog",
+      "type": "dsh.chat",
+      "position": {
+        "x": 60,
+        "y": 420
+      },
+      "data": {
+        "nodeType": "dsh.chat",
+        "title": "DSH 对话面板",
+        "widgetValues": {
+          "start_view": "chat",
+          "max_messages": 200,
+          "base": "http://127.0.0.1:8096",
+          "signing_secret": "***REDACTED***"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    },
+    {
+      "id": "n_input",
+      "type": "dsh.input",
+      "position": {
+        "x": 420,
+        "y": 420
+      },
+      "data": {
+        "nodeType": "dsh.input",
+        "title": "DSH 输入区",
+        "widgetValues": {
+          "placeholder": "给 DSH 发消息…",
+          "base": "http://127.0.0.1:8096",
+          "signing_secret": "***REDACTED***"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    },
+    {
+      "id": "n_sidebar",
+      "type": "dsh.sessions",
+      "position": {
+        "x": 840,
+        "y": 420
+      },
+      "data": {
+        "nodeType": "dsh.sessions",
+        "title": "DSH 会话导航",
+        "widgetValues": {
+          "group_by": "workspace",
+          "sort_by": "recent",
+          "base": "http://127.0.0.1:8096",
+          "signing_secret": "***REDACTED***"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_sess_dialog",
+      "source": "n_sidebar",
+      "target": "n_dialog",
+      "sourceHandle": "type:SESSIONS:JSON",
+      "targetHandle": "type:SESSION:STRING"
+    },
+    {
+      "id": "e_sess_input",
+      "source": "n_sidebar",
+      "target": "n_input",
+      "sourceHandle": "type:SESSIONS:JSON",
+      "targetHandle": "type:SESSION:STRING"
+    }
+  ]
+}

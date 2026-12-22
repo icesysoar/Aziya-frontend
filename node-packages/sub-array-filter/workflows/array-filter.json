@@ -1,0 +1,22 @@
+{
+  "name": "数组源过滤合并（子图）",
+  "page": "sub-array-filter",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "subarray_flow_1",
+      "type": "subarray.flow",
+      "position": { "x": 120, "y": 120 },
+      "data": {
+        "nodeType": "subarray.flow",
+        "title": "数组源过滤合并（子图）",
+        "widgetValues": {},
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "form": "app"
+      }
+    }
+  ],
+  "edges": []
+}

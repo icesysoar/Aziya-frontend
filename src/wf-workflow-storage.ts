@@ -16,6 +16,8 @@ import { loadNodeDefs, isBlueprintUuid } from './node-registry.ts';
 import { embedLayout, extractLayout } from './core-serializer.ts';
 // ③: 分组形状归一与后端读回共用同一份判据（lib/node-groups.ts 是唯一实现）
 import { normalizeWorkflowGroups } from './node-groups.ts';
+// F03: 画布视口（缩放/平移）随 uiState 落盘
+import { sanitizeCanvasViewport } from './layout-keep-f03.ts';
 // ③: 旧中文类型 id → 现英文 id 的唯一映射（前后端与门禁共读 lib/node-type-names.ts）
 import { migrateNodeType, migrateGraphEdges } from './node-type-names.ts';
 // 「忽略」判据只有一处（引擎那边读的是同一个函数）—— 存盘读写各自再判一次真值形状，
@@ -115,7 +117,7 @@ async function doSaveToServer(nodes, edges, name, layout, appLayout, groups) {
     try {
       const ui = useUiStore();
       workflow.stashed = Array.isArray(ui.stashedNodes) ? [...ui.stashedNodes] : null;
-      workflow.uiState = { mode: ui.mode, subState: ui.subState ?? null };
+      workflow.uiState = { mode: ui.mode, subState: ui.subState ?? null, viewport: sanitizeCanvasViewport(ui.canvasViewport) };
     } catch (e) { logger.warn('WorkflowStorage', 'ui-store 快照取用失败 (不阻塞保存):', e); }
     const withLayout = embedLayout(workflow, layout);
     // 收集蓝图容器节点引用 (保留 definitions.subgraphs 供蓝图展开)

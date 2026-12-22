@@ -311,16 +311,52 @@ function checkBoardHardcodedBackground(dir: string, files: string[]): string[] {
 }
 
 /** DS-01：颜色归壳设计系统，包不得自带硬编码色值（主题只换值不换名，包只声明语义） */
+const CSS_NAMED_COLORS = new Set([
+  'black', 'silver', 'gray', 'grey', 'white', 'maroon', 'red', 'purple', 'fuchsia', 'magenta',
+  'green', 'lime', 'olive', 'yellow', 'navy', 'blue', 'teal', 'aqua', 'cyan', 'orange',
+  'aliceblue', 'antiquewhite', 'aquamarine', 'azure', 'beige', 'bisque', 'blanchedalmond',
+  'blueviolet', 'brown', 'burlywood', 'cadetblue', 'chartreuse', 'chocolate', 'coral',
+  'cornflowerblue', 'cornsilk', 'crimson', 'darkblue', 'darkcyan', 'darkgoldenrod', 'darkgray',
+  'darkgreen', 'darkkhaki', 'darkmagenta', 'darkolivegreen', 'darkorange', 'darkorchid',
+  'darkred', 'darksalmon', 'darkseagreen', 'darkslateblue', 'darkslategray', 'darkturquoise',
+  'darkviolet', 'deeppink', 'deepskyblue', 'dimgray', 'dodgerblue', 'firebrick', 'floralwhite',
+  'forestgreen', 'gainsboro', 'ghostwhite', 'gold', 'goldenrod', 'greenyellow', 'honeydew',
+  'hotpink', 'indianred', 'indigo', 'ivory', 'khaki', 'lavender', 'lavenderblush', 'lawngreen',
+  'lemonchiffon', 'lightblue', 'lightcoral', 'lightcyan', 'lightgoldenrodyellow', 'lightgray',
+  'lightgreen', 'lightpink', 'lightsalmon', 'lightseagreen', 'lightskyblue', 'lightslategray',
+  'lightsteelblue', 'lightyellow', 'limegreen', 'linen', 'mediumaquamarine', 'mediumblue',
+  'mediumorchid', 'mediumpurple', 'mediumseagreen', 'mediumslateblue', 'mediumspringgreen',
+  'mediumturquoise', 'mediumvioletred', 'midnightblue', 'mintcream', 'mistyrose', 'moccasin',
+  'navajowhite', 'oldlace', 'olivedrab', 'orangered', 'orchid', 'palegoldenrod', 'palegreen',
+  'paleturquoise', 'palevioletred', 'papayawhip', 'peachpuff', 'peru', 'pink', 'plum',
+  'powderblue', 'rebeccapurple', 'rosybrown', 'royalblue', 'saddlebrown', 'salmon', 'sandybrown',
+  'seagreen', 'seashell', 'sienna', 'skyblue', 'slateblue', 'slategray', 'snow', 'springgreen',
+  'steelblue', 'tan', 'thistle', 'tomato', 'turquoise', 'violet', 'wheat', 'whitesmoke', 'yellowgreen',
+])
+
 function checkPackageColors(dir: string, files: string[]): string[] {
   const errors: string[] = []
-  const targets = files.filter((rel) => /\.(mjs|js|css|vue)$/.test(rel) && !rel.startsWith('node_modules/'))
+  const targets = files.filter((rel) => /\.(mjs|js|css|vue|ts)$/.test(rel) && !rel.startsWith('node_modules/'))
   const hex = /#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b/
-  const fn = /\b(?:rgb|rgba|hsl|hsla)\s*\(/i
+  const fn = /\b(?:rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix)\s*\(/i
+  const namedRe = /\b(?:color|background|background-color|border-color|outline-color|fill|stroke)\s*[:=]\s*['"`]?([a-zA-Z]+)['"`]?/gi
   for (const rel of targets) {
     let source = ''
     try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
-    const hit = source.match(hex) || source.match(fn)
-    if (hit) errors.push(`DS-01 ${rel} 出现硬编码颜色 ${hit[0]} —— 外观归壳设计系统，包只准用 var(--token) 或省略让壳按类型派生`)
+    let hit: string | null = null
+    const hexHit = source.match(hex)
+    if (hexHit) hit = hexHit[0]
+    if (!hit) {
+      const fnHit = source.match(fn)
+      if (fnHit) hit = fnHit[0]
+    }
+    if (!hit) {
+      for (const m of source.matchAll(namedRe)) {
+        const word = String(m[1] || '').toLowerCase()
+        if (CSS_NAMED_COLORS.has(word)) { hit = m[0].trim(); break }
+      }
+    }
+    if (hit) errors.push(`DS-01 ${rel} 出现硬编码颜色 ${hit}（裸色值）—— 外观归壳设计系统，包只准用 var(--an-*) 或省略让壳按类型派生`)
   }
   return errors
 }
@@ -366,17 +402,22 @@ function checkSelfMadeMenu(dir: string, files: string[]): string[] {
   return errors
 }
 
-/** CN-01：外部网络 API 必须在 permissions 登记（缺能力不拦载 = 运行时静默失败） */
+/** CN-01/CN-02：网络与文件读取能力必须在 permissions 登记（缺能力不拦载 = 运行时静默失败） */
 function checkCapabilityDeclarations(dir: string, manifest: ShellPackageManifest, files: string[]): string[] {
   const errors: string[] = []
   const permissions = new Set((Array.isArray(manifest.permissions) ? manifest.permissions : []).map(String))
-  if (permissions.has('network.fetch')) return errors
   const targets = files.filter((rel) => /\.(mjs|js)$/.test(rel) && !rel.startsWith('node_modules/'))
   const fetchCall = /(?<![\w$.])fetch\s*\(/
+  const readTextCall = /(?:ctx|context|\bthis)\s*\.\s*readFileText\s*\(|(?<![\w$.])readFileText\s*\(/
   for (const rel of targets) {
     let source = ''
     try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
-    if (fetchCall.test(source)) errors.push(`CN-01 ${rel} 使用了 fetch 但 manifest.permissions 未登记 network.fetch —— 缺能力不拦载，运行时静默失败`)
+    if (!permissions.has('network.fetch') && fetchCall.test(source)) {
+      errors.push(`CN-01 ${rel} 使用了 fetch 但 manifest.permissions 未登记 network.fetch —— 缺能力不拦载，运行时静默失败`)
+    }
+    if (!permissions.has('files.read') && readTextCall.test(source)) {
+      errors.push(`CN-02 ${rel} 使用了 readFileText 但 manifest.permissions 未登记 files.read —— 读用户文件须登记权限`)
+    }
   }
   return errors
 }
@@ -526,11 +567,15 @@ export function checkCrossPackage(checks: PackageContractCheck[]): void {
       if (target.deprecated) check.warnings.push(`依赖的包 ${dep.id} 已弃用：请尽快迁移`)
     }
     const exported = check.exports.length ? new Set(check.exports) : null
-    if (exported) for (const type of check.types) {
-      if (!exported.has(type)) {
+    if (exported) {
+      for (const type of check.types) {
+        if (exported.has(type)) continue
         for (const other of checks) {
           if (other.id === check.id) continue
-          if (other.dependencies.some((dep) => dep.id === check.id)) other.errors.push(`引用了 ${check.id} 未导出的节点 ${type} —— 该包用 exports 收窄了共享面（可引：${check.exports.join('、') || '（空）'}）`)
+          if (!other.dependencies.some((dep) => dep.id === check.id)) continue
+          // 只拦真正引用了这个未导出节点的依赖方（其它包只用导出面时不误伤）
+          const references = other.workflows.some((wf) => wf.types.includes(type))
+          if (references) other.errors.push(`引用了 ${check.id} 未导出的节点 ${type} —— 该包用 exports 收窄了共享面（可引：${check.exports.join('、') || '（空）'}）`)
         }
       }
     }
@@ -546,6 +591,8 @@ export function checkCrossPackage(checks: PackageContractCheck[]): void {
       }
     }
   }
+  // 跨包错误同样要落成 ok=false：调用方（bootstrap/扫描）只看 ok 决定 active/blocked
+  for (const check of checks) check.ok = check.errors.length === 0
 }
 
 /** 装载排序（T3）：依赖在前被依赖方在后（拓扑序）；有环或依赖缺失的包原地返回（调用方已判红 blocked，不参与装载） */

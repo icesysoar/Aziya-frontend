@@ -8,7 +8,7 @@ import { registerShellPackage, shellControls, unregisterShellPackage } from './s
 import { confirmState, settlePrompt } from './core-app-confirm.ts'
 import type { ShellNodeDefinition, ShellPackageManifest, ShellPackageContext } from './shell-package-runtime.ts'
 
-const manifest = { specVersion: 2, id: 'demo', name: 'demo', version: '1.0.0', entry: 'index.mjs', types: ['demo/t'], workflows: ['workflows/w.json'] } as unknown as ShellPackageManifest
+const manifest = { specVersion: 2, id: 'demo', name: 'demo', version: '1.0.0', entry: 'index.mjs', types: ['demo/t'], workflows: ['workflows/w.json'], permissions: ['files.read'] } as unknown as ShellPackageManifest
 
 async function withCtx<T>(electron: unknown, fn: (ctx: ShellPackageContext) => Promise<T>): Promise<T> {
   const g = globalThis as unknown as { window?: { electron?: unknown } }

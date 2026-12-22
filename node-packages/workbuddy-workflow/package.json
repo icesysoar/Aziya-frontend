@@ -1,0 +1,21 @@
+{
+  "specVersion": 2,
+  "id": "workbuddy-workflow",
+  "name": "WorkBuddy 工作流",
+  "version": "0.1.0",
+  "description": "WorkBuddy 四板块 1:1 还原：对话列表、输入框、对话内容、右侧栏，共 4 个节点。",
+  "category": "工作流",
+  "author": "soara",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "wb.conversation-list",
+    "wb.input-box",
+    "wb.conversation-content",
+    "wb.side-panel"
+  ],
+  "permissions": [],
+  "workflows": [
+    "workflows/workbuddy.json"
+  ]
+}

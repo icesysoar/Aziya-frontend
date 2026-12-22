@@ -4,6 +4,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { checkPackageContract } from './shell-package-contract.ts'
 import { semverCompare } from './sys-version-source.ts'
+import { tarBinary } from './core-tar.ts'
 
 const EXCLUDES = ['.git', '.tmp', '.DS_Store', 'Thumbs.db']
 // bsdtar 的 --exclude 支持 glob；*.log 单列（.git/.tmp 整目录）
@@ -54,7 +55,7 @@ function main(): void {
   for (const g of EXCLUDE_GLOBS) argvTar.push(`--exclude=${g}`)
   argvTar.push('.')
   try {
-    execFileSync('tar', argvTar, { cwd: args.pkg, stdio: 'pipe', shell: false })
+    execFileSync(tarBinary(), argvTar, { cwd: args.pkg, stdio: 'pipe', shell: false })
   } catch (error) {
     try { if (fs.existsSync(tmpZip)) fs.unlinkSync(tmpZip) } catch { /* 清理失败不掩盖原错误 */ }
     throw new Error(`tar.exe 打包失败（Windows 10+ 自带；报错：${(error as Error).message}）`)

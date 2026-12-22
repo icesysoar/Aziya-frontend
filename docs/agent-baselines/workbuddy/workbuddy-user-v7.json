@@ -1,0 +1,234 @@
+{
+  "page": "workbuddy",
+  "name": "workbuddy",
+  "version": 7,
+  "appLayout": {
+    "grid": {
+      "root": {
+        "type": "branch",
+        "data": [
+          {
+            "type": "leaf",
+            "data": {
+              "views": [
+                "panel:wb_list_1"
+              ],
+              "activeView": "panel:wb_list_1",
+              "id": "2"
+            },
+            "size": 240
+          },
+          {
+            "type": "branch",
+            "data": [
+              {
+                "type": "leaf",
+                "data": {
+                  "views": [
+                    "panel:wb_content_1"
+                  ],
+                  "activeView": "panel:wb_content_1",
+                  "id": "1"
+                },
+                "size": 512
+              },
+              {
+                "type": "leaf",
+                "data": {
+                  "views": [
+                    "panel:wb_input_1"
+                  ],
+                  "activeView": "panel:wb_input_1",
+                  "id": "3"
+                },
+                "size": 240
+              }
+            ],
+            "size": 700
+          },
+          {
+            "type": "leaf",
+            "data": {
+              "views": [
+                "panel:wb_side_1"
+              ],
+              "activeView": "panel:wb_side_1",
+              "id": "4"
+            },
+            "size": 240
+          }
+        ],
+        "size": 752
+      },
+      "width": 1180,
+      "height": 752,
+      "orientation": "HORIZONTAL"
+    },
+    "panels": {
+      "panel:wb_list_1": {
+        "id": "panel:wb_list_1",
+        "contentComponent": "node-panel",
+        "tabComponent": "props.defaultTabComponent",
+        "params": {
+          "nodeId": "wb_list_1"
+        },
+        "title": "对话列表"
+      },
+      "panel:wb_content_1": {
+        "id": "panel:wb_content_1",
+        "contentComponent": "node-panel",
+        "tabComponent": "props.defaultTabComponent",
+        "params": {
+          "nodeId": "wb_content_1"
+        },
+        "title": "对话内容"
+      },
+      "panel:wb_input_1": {
+        "id": "panel:wb_input_1",
+        "contentComponent": "node-panel",
+        "tabComponent": "props.defaultTabComponent",
+        "params": {
+          "nodeId": "wb_input_1"
+        },
+        "title": "输入框"
+      },
+      "panel:wb_side_1": {
+        "id": "panel:wb_side_1",
+        "contentComponent": "node-panel",
+        "tabComponent": "props.defaultTabComponent",
+        "params": {
+          "nodeId": "wb_side_1"
+        },
+        "title": "右侧栏"
+      }
+    },
+    "activeGroup": "4",
+    "__aziyaZones": {
+      "panel:wb_list_1": "left",
+      "panel:wb_input_1": "center",
+      "panel:wb_content_1": "center",
+      "panel:wb_side_1": "right"
+    },
+    "__aziyaLayoutVersion": 6
+  },
+  "layoutRev": 1,
+  "stashed": [],
+  "uiState": {
+    "mode": "edit",
+    "subState": "node"
+  },
+  "savedAt": "2026-12-20T19:46:18.090Z",
+  "groups": [],
+  "nodes": [
+    {
+      "id": "wb_list_1",
+      "type": "wb.conversation-list",
+      "position": {
+        "x": 60,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "wb.conversation-list",
+        "title": "对话列表",
+        "widgetValues": {
+          "title": "对话列表",
+          "search": ""
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    },
+    {
+      "id": "wb_input_1",
+      "type": "wb.input-box",
+      "position": {
+        "x": 60,
+        "y": 420
+      },
+      "data": {
+        "nodeType": "wb.input-box",
+        "title": "输入框",
+        "widgetValues": {
+          "placeholder": "发消息或创建任务，/ 调用指令，@ 文件或对话",
+          "send_label": "发送"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    },
+    {
+      "id": "wb_content_1",
+      "type": "wb.conversation-content",
+      "position": {
+        "x": 360,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "wb.conversation-content",
+        "title": "对话内容",
+        "widgetValues": {
+          "empty_text": "开始与 Agent 对话",
+          "SESSION": "",
+          "MESSAGE": "",
+          "placeholder": "添加上下文，/ 使用命令和技能",
+          "send_label": "发送"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    },
+    {
+      "id": "wb_side_1",
+      "type": "wb.side-panel",
+      "position": {
+        "x": 660,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "wb.side-panel",
+        "title": "右侧栏",
+        "widgetValues": {
+          "title": "右侧栏",
+          "SESSION": "",
+          "STREAM": ""
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1_list_to_content",
+      "source": "wb_list_1",
+      "target": "wb_content_1",
+      "sourceHandle": "type:activeSession:JSON",
+      "targetHandle": "type:SESSION:JSON"
+    },
+    {
+      "id": "e2_input_to_content",
+      "source": "wb_input_1",
+      "target": "wb_content_1",
+      "sourceHandle": "type:MESSAGE:STRING",
+      "targetHandle": "type:MESSAGE:STRING"
+    },
+    {
+      "id": "e3_content_to_side_session",
+      "source": "wb_content_1",
+      "target": "wb_side_1",
+      "sourceHandle": "type:SESSION:JSON",
+      "targetHandle": "type:SESSION:JSON"
+    },
+    {
+      "id": "e4_content_to_side_stream",
+      "source": "wb_content_1",
+      "target": "wb_side_1",
+      "sourceHandle": "type:STREAM:DATA",
+      "targetHandle": "type:STREAM:DATA"
+    }
+  ]
+}

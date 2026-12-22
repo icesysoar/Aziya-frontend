@@ -3,6 +3,7 @@
 // 控件分派与传参复用 core-registry 的 planWidgetControl/controlProps，不在本文件另算一遍
 import { planWidgetControl, controlProps } from './core-registry.ts'
 import type { WidgetControlPlan } from './core-registry.ts'
+import { evalParamExpressionWith } from './core-expr-eval.ts'
 
 export interface ShowWhen { key: string; equals: unknown }
 
@@ -18,6 +19,10 @@ export interface ParamRow {
   required: boolean
   /** Houdini `bind` / `bindhandle`：参数绑定目标，原样透传给执行层；不进控件 props */
   bind?: string
+  /** C02 参数元数据 `group`：参数分组名（空/缺省 = 无分组）；不进控件 props */
+  group?: string
+  /** C02 参数元数据 `expression`：参数级表达式源串（求值走 core-expr-eval；不进控件 props） */
+  expression?: string
 }
 
 export interface PlanOpts {
@@ -68,7 +73,7 @@ export function planParamRows(def: any, values: Record<string, unknown> = {}, op
     const wiredDisabled = opts.wiredKeys ? opts.wiredKeys.includes(name) : !!opts.isDisabled?.(name)
     // Houdini 原生词与本仓既有词并存：hint→help（help 优先不覆盖）、disablewhen→禁用、bind→行字段。
     // 本文件消费的格子全部剥掉，剩下的原样交给注册表，避免污染控件 props。
-    const { label: metaLabel, help: metaHelp, hint, showWhen, disablewhen, bind, ...cleanMeta } = meta
+    const { label: metaLabel, help: metaHelp, hint, showWhen, disablewhen, bind, group: metaGroup, expression: metaExpression, ...cleanMeta } = meta
     const plan: WidgetControlPlan | null = planWidgetControl(head, cleanMeta)
     const label = typeof metaLabel === 'string' && metaLabel ? metaLabel : name
     // help 优先；缺 help 时用 Houdini hint；再缺回落空串
@@ -94,9 +99,61 @@ export function planParamRows(def: any, values: Record<string, unknown> = {}, op
       visible: isParamVisible(showWhen as ShowWhen | ShowWhen[] | undefined, values || {}),
       required,
       ...(typeof bind === 'string' && bind ? { bind } : {}),
+      ...(typeof metaGroup === 'string' && metaGroup ? { group: metaGroup } : {}),
+      ...(typeof metaExpression === 'string' && metaExpression ? { expression: metaExpression } : {}),
     })
   }
   for (const name of (order.required || [])) push(name, def.input?.required?.[name], true)
   for (const name of (order.optional || [])) push(name, def.input?.optional?.[name], false)
   return rows
+}
+
+/** 把来源未知的表达式异常统一成可读消息（含参数名，便于定位；不吞错） */
+function expressionError(key: string, err: unknown): Error {
+  const msg = err instanceof Error ? err.message : String(err)
+  return new Error(`参数 ${key} 表达式失败: ${msg}`)
+}
+
+/**
+ * C02 参数级表达式求值：按规划行里的 `expression` 元数据，用 core-expr-eval（受限词法+递归下降，
+ * 禁 window/document/process）算出有效参数值；变量只取**同节点**参数（含其它表达式参数的结果），
+ * 自引用/循环引用抛错不死循环；`resolveChannel` 提供 `ch('节点/参数')` 跨节点通道。
+ * 无表达式参数保持原值不动。
+ */
+export function applyParamExpressions(
+  rows: ParamRow[],
+  values: Record<string, unknown>,
+  resolveChannel?: (path: string) => number,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = { ...(values || {}) }
+  const exprRows = new Map<string, ParamRow>()
+  for (const r of rows || []) {
+    if (r && typeof r.key === 'string' && typeof r.expression === 'string' && r.expression) exprRows.set(r.key, r)
+  }
+  if (!exprRows.size) return out
+  const visiting = new Set<string>()
+  const done = new Map<string, number>()
+  const evalKey = (key: string): number => {
+    if (done.has(key)) return done.get(key) as number
+    const row = exprRows.get(key)
+    if (!row) return Number(out[key] ?? 0)
+    if (visiting.has(key)) throw expressionError(key, new Error(`表达式循环引用: ${key}`))
+    visiting.add(key)
+    try {
+      const num = evalParamExpressionWith(row.expression as string, (name) => {
+        if (exprRows.has(name)) return evalKey(name)
+        return Number(out[name] ?? 0)
+      }, resolveChannel)
+      done.set(key, num)
+      out[key] = num
+      return num
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('参数 ') && err.message.includes('表达式')) throw err
+      throw expressionError(key, err)
+    } finally {
+      visiting.delete(key)
+    }
+  }
+  for (const key of exprRows.keys()) evalKey(key)
+  return out
 }

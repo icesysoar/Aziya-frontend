@@ -19,6 +19,11 @@ import { AnFile } from './core-file-picker.ts'
 import { AnSearch } from '../node-packages/tool/core/tool-searchbar.ts'
 import { VaultSelect } from '../node-packages/kb/core/kb-vault-select.ts'
 import { AnStructList } from './node-struct-list.ts'
+import { AnExpression } from './node-expression.ts'
+import { AnColor4 } from './node-color4-picker.ts'
+import { AnButton } from './node-button.ts'
+import { AnSeparator } from './node-separator.ts'
+import { AnDirectory } from './core-directory-picker.ts'
 export interface UiTypeSpec {
   id: UiType
   /** 给人读的型名（报错与文档用，不参与匹配） */
@@ -160,6 +165,56 @@ export const UI_TYPES: Record<UiType, UiTypeSpec> = {
     note: '值是**路径串**（多仓换行分隔）。候选来自 GET /api/knowledge/vaults；末项「浏览文件夹」走系统框，'
       + '选完自动登记进同一份 kb-vaults.json —— 知识库那边同时多一条，不是两个通道各记一份。',
   },
+  expression: {
+    id: 'expression',
+    label: '表达式',
+    component: AnExpression,
+    props: ['modelValue', 'disabled', 'placeholder', 'label'],
+    skin: ['.alpha-widget--expression'],
+    canvasWidget: ['expression', 'expr'],
+    lock: 'param-types-c01',
+    note: '值 = 表达式源串；求值走 core-expr-eval（受限词法+递归下降），禁访问 window/document/process。',
+  },
+  color4: {
+    id: 'color4',
+    label: '取色块（RGBA）',
+    component: AnColor4,
+    props: ['modelValue', 'disabled', 'fallback', 'label'],
+    skin: ['.alpha-widget--color4', '.alpha-color4-rgb', '.alpha-color4-alpha'],
+    canvasWidget: ['color4', 'rgba'],
+    lock: 'param-types-c01',
+    note: '值 = #RRGGBBAA 8 位十六进制；RGB 取色器 + 透明度 0..1 两件，空值显示 fallback。',
+  },
+  button: {
+    id: 'button',
+    label: '按钮动作',
+    component: AnButton,
+    props: ['label', 'disabled', 'action', 'modelValue'],
+    skin: ['.alpha-widget--button'],
+    canvasWidget: ['button'],
+    lock: 'param-types-c01',
+    note: '纯动作参数，不存值；点击发 click({action})，画布侧广播 aziya:node-widget-button。',
+  },
+  separator: {
+    id: 'separator',
+    label: '参数分组分隔线',
+    component: AnSeparator,
+    props: ['label', 'modelValue', 'disabled'],
+    skin: ['.alpha-widget--separator'],
+    canvasWidget: ['separator'],
+    lock: 'param-types-c01',
+    note: '纯排版，无值；meta.text 作分组名。',
+  },
+  directory: {
+    id: 'directory',
+    label: '目录选择',
+    component: AnDirectory,
+    props: ['modelValue', 'disabled', 'title'],
+    skin: ['.alpha-widget--directory', '.alpha-directory-name'],
+    canvasWidget: ['directory'],
+    lock: 'param-types-c01',
+    note: '值 = 目录绝对路径；系统框走 window.electron.pickDirectory，无桌面壳点了不写值。',
+  },
   search: {
     id: 'search',
     label: '搜索栏',
@@ -214,6 +269,12 @@ export interface WidgetControlPlan {
   max?: number
   step?: number
   rows?: number
+  /** C01：控件自身携带的静态契约（来自 meta，不是 meta 本体） */
+  placeholder?: string
+  title?: string
+  action?: string
+  text?: string
+  fallback?: string
 }
 
 export const TEMP_WIDGET_PROP_KEYS = [
@@ -293,6 +354,12 @@ export function planForKind(kind: string, meta: Record<string, any> = {}): Widge
     plan.step = meta.step !== undefined ? Number(meta.step) : (k === 'int' || k === 'slider' ? 1 : 0.01)
   }
   if (type === 'textarea' && meta.rows !== undefined) plan.rows = Number(meta.rows) || 3
+  // C01 五型：只把契约内字段收进 plan（meta 本体不进城）
+  if (plan.type === 'expression' && typeof meta.placeholder === 'string') plan.placeholder = meta.placeholder
+  if (plan.type === 'directory' && typeof meta.title === 'string') plan.title = meta.title
+  if (plan.type === 'button' && typeof meta.action === 'string') plan.action = meta.action
+  if (plan.type === 'separator' && typeof meta.text === 'string') plan.text = meta.text
+  if (plan.type === 'color4' && typeof meta.fallback === 'string') plan.fallback = meta.fallback
   if (type === 'select' && Array.isArray(meta.options)) plan.options = [...meta.options]
   // 多选集合：候选必须给（不给就退化成空名单的勾选框，等于没配）；multiple 恒真由本型自身决定，不看包侧
   if (type === 'multi-select' && Array.isArray(meta.options)) plan.options = [...meta.options]
@@ -378,6 +445,28 @@ export function controlProps(plan: WidgetControlPlan, ctx: ControlContext): Reco
   if (plan.type === 'textarea') base.rows = ctx.rows == null ? (plan.rows == null ? 3 : plan.rows) : ctx.rows
   if (plan.type === 'text') base.datalist = plan.datalist || []
   if (plan.type === 'text' && ctx.placeholder) base.placeholder = ctx.placeholder
+  // C01 五型传参
+  if (plan.type === 'expression') {
+    base.placeholder = ctx.placeholder || plan.placeholder || '= 表达式'
+    if (ctx.label) base.label = ctx.label
+  }
+  if (plan.type === 'color4') {
+    base.fallback = ctx.fallback || plan.fallback || '#000000ff'
+    if (ctx.label) base.label = ctx.label
+  }
+  if (plan.type === 'button') {
+    delete base.modelValue
+    base.label = ctx.label || '按钮'
+    if (plan.action) base.action = plan.action
+  }
+  if (plan.type === 'separator') {
+    delete base.modelValue
+    delete base.disabled
+    base.label = plan.text || ctx.label || ''
+  }
+  if (plan.type === 'directory') {
+    base.title = plan.title || ctx.placeholder || ''
+  }
   if (plan.type === 'color' && ctx.fallback) base.fallback = ctx.fallback
   return base
 }

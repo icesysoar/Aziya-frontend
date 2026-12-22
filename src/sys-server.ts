@@ -54,6 +54,7 @@ import { createShellServerContext, loadShellPackageServers } from './sys-shell-p
 import { importAzpkg, uninstallPackage } from './sys-package-import.ts'
 import { bootstrapNodePackages } from './sys-node-package-bootstrap.ts'
 import { ensurePackageDocs, describePackageDocs } from './sys-package-docs.ts'
+import { seedDefaultLoopWorkflows } from './sys-seed-default-loop-workflows.ts'
 // 规则本体先落地：装机器上 node-packages\ 里必须有 PACKAGE-CONTRACT.md，写包的人/Agent 才读得到规则；这一步幂等（内容一致不写盘），升级被 RMDir /r 清掉、用户手删，下次启动都补回来
 const packageDocs = ensurePackageDocs()
 if (packageDocs.created.length || packageDocs.updated.length || packageDocs.missing.length || packageDocs.error) {
@@ -68,6 +69,12 @@ if (packageBootstrap.active.length || packageBootstrap.blocked.length) {
     console.warn(`[shell-packages] 阻断 ${blocked.id}：${blocked.errors.slice(0, 3).join('；')}${blocked.errors.length > 3 ? ` 等 ${blocked.errors.length} 项` : ''}`)
   }
   if (packageBootstrap.error) console.warn(`[shell-packages] ${packageBootstrap.error}`)
+}
+// E03 三条默认循环工作流（内置节点：源 → 循环子图 → 合并）：只补缺的，用户删过不复活
+const loopSeed = seedDefaultLoopWorkflows()
+if (loopSeed.seeded.length || loopSeed.error) {
+  console.log(`[shell-packages] 默认循环工作流 +${loopSeed.seeded.length} 新种（${loopSeed.seeded.join(', ') || '无'}）`)
+  if (loopSeed.error) console.warn(`[shell-packages] 默认循环工作流播种失败：${loopSeed.error}`)
 }
 const shellServerPackages = await loadShellPackageServers()
 for (const [type, executor] of Object.entries(shellServerPackages.executors)) {

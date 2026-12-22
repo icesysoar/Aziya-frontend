@@ -58,6 +58,8 @@ import { ref, shallowRef, watch, computed, type Ref } from 'vue'
 import { pushUserSettingsKey } from './core-user-settings.ts'
 // ③: 画布分组的形状归一判据（与 mock 后端、GroupLayer 共读同一份）
 import { normalizeWorkflowGroups, type NodeGroup } from './node-groups.ts'
+// F03: 画布视口（缩放/平移）清洗判据（随 uiState 落盘，重载后缩放一致）
+import { sanitizeCanvasViewport } from './layout-keep-f03.ts'
 import * as statusModule from './core-execution-status.ts'
 // G3: 插件启停联动节点库注册/注销
 import { registerPluginNodes, unregisterPluginNodes } from './node-registry.ts'
@@ -500,6 +502,17 @@ export const useUiStore = defineStore('ui', () => {
     groups.value = groups.value.filter((g) => g.id !== key)
   }
 
+  // ── F03: 画布视口（缩放/平移）随 uiState 落盘，重载后缩放一致 ──────────
+  // 只影响呈现：不进 tab 脏标记签名（拖视口不亮星），但显式保存时随文档带上。
+  const canvasViewport = ref<{ x: number; y: number; zoom: number } | null>(null)
+  function setCanvasViewport(raw: unknown) {
+    const next = sanitizeCanvasViewport(raw)
+    const cur = canvasViewport.value
+    if (!next && !cur) return
+    if (next && cur && cur.x === next.x && cur.y === next.y && cur.zoom === next.zoom) return
+    canvasViewport.value = next
+  }
+
   // ── 顶栏「收起/展开左/右栏」在**应用态**的落点: dockview 左/右栏位整列显隐 ──────
   // 会话级状态（不持久化; 与 dockview 布局快照正交——快照只存已挂载面板）。
   // 消费点 = AppDockLayout（对账时过滤 + 回灌 pendingPlace 方向）; 图标状态 = AppTopShell。
@@ -658,6 +671,9 @@ export const useUiStore = defineStore('ui', () => {
     addGroup,
     updateGroup,
     removeGroup,
+    // F03: 画布视口（随 uiState 落盘，重载/切图还原缩放）
+    canvasViewport,
+    setCanvasViewport,
     appZonesCollapsed,
     toggleAppZoneCollapsed,
     setPageResults,

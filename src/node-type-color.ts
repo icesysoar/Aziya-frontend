@@ -24,6 +24,24 @@ import { NODE_COLOR_MAP, nodeColorOf } from './node-color-map.ts'
 
 /** 本仓类型 id → Houdini 类型全名（精确命中优先）。键与 node-shape-map.ts 的 EXACT_SHAPE_BY_TYPE 同语义。 */
 export const EXACT_HOUDINI_KEY_BY_TYPE: Readonly<Record<string, string>> = {
+  // C05a：manifest 可用包节点由壳颜色表派生（合并按 Houdini default.nodecolors 无条目，保持中性灰）
+  '几何源': 'Sop/file',
+  '分裂': 'Sop/null',
+  '循环': 'Sop/null',
+  'example.hello': 'Sop/null',
+  // C05b：D02/D03 真实新包显式登记（与形状表同语义）；subtext.merge / subarray.merge 不登记
+  //（Houdini default.nodecolors 原表无 merge 条目 → 与核心「合并」一致保持中性灰，不硬造色）
+  'pure.date-format': 'Sop/null',
+  'pure.text-template': 'Sop/null',
+  'pure.json-pick': 'Sop/switch',
+  'subtext.clean': 'Sop/null',
+  'subtext.flow': 'Sop/null',
+  'subjson.pick': 'Sop/switch',
+  'subjson.map': 'Sop/null',
+  'subjson.flow': 'Sop/null',
+  'subarray.source': 'Sop/file',
+  'subarray.filter': 'Sop/switch',
+  'subarray.flow': 'Sop/null',
   // 装载/数据源 → file（与形状 tabbed_left 同一批节点）
   'comfyui-nodes/load-image': 'Sop/file',
   'comfyui-nodes/clip-loader': 'Sop/file',

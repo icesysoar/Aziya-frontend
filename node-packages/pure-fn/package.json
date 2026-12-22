@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "pure-fn",
+  "name": "纯函数工具箱",
+  "version": "1.0.0",
+  "description": "三个只用参数与上游数据算结果的纯函数节点：日期格式化、字符串模板、JSON 取值。",
+  "category": "纯函数",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": ["pure.date-format", "pure.text-template", "pure.json-pick"],
+  "workflows": [
+    "workflows/date-format.json",
+    "workflows/text-template.json",
+    "workflows/json-pick.json"
+  ],
+  "permissions": []
+}

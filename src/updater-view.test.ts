@@ -83,6 +83,8 @@ describe('升级圆环与进度文案一处定（顶栏环与设置页环共用�
     expect(downloadProgressText(null)).toBe('准备下载升级包…')
     expect(downloadProgressText({ percent: 42.4, mbps: 1.234 })).toBe('正在下载升级包 42% · 1.2 MB/s')
     expect(downloadProgressText({ percent: 100, mbps: 0 })).toBe('正在下载升级包 100%')
+    // I02：慢网小数进度不抹成 0（0.05% 是真实进度，显示 0% 会让用户以为卡死）
+    expect(downloadProgressText({ percent: 0.05, mbps: 0.08 })).toBe('正在下载升级包 0.05% · 0.1 MB/s')
   })
 
   it('自动检查发现新版的状态行与手动检查同一套措辞', async () => {

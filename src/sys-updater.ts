@@ -6,6 +6,9 @@ import path from 'node:path'
 import { app } from 'electron'
 import { PROJECT_ROOT } from './sys-launcher-core.ts'
 import { semverCompare as compareSemver } from './sys-version-source.ts'
+import {
+  type UpdateSource, defaultUpdateSources, assetUrl, pickFastestSource, byteProgress,
+} from './update-source-i02.ts'
 const execFileP = promisify(execFile)
 
 const GITHUB_REPO = 'icesysoar/Aziya-frontend'
@@ -22,7 +25,7 @@ type AutoUpdaterLike = {
   checkForUpdates: () => Promise<{ isUpdateAvailable: boolean; updateInfo?: { version?: string } } | null>
   downloadUpdate: () => Promise<string[]>
   quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => void
-  setFeedURL: (url: { provider: string; owner: string; repo: string }) => void
+  setFeedURL: (url: { provider: string; owner?: string; repo?: string; url?: string }) => void
   autoInstallOnAppQuit: boolean
   /** 必须关掉：electron-updater 默认 true，checkForUpdates() 会直接在后台开始下载且无进度——2026-12-20 实测就是这个让圆环永远停在 0%。 */
   autoDownload: boolean
@@ -258,7 +261,14 @@ export async function applyUpdate(progressCb?: (p: UpdProgress) => void): Promis
 }
 
 /** 升级进度（渲染层横幅显示用） */
-export type UpdProgress = { percent: number; mbps: number }
+export type UpdProgress = {
+  percent: number
+  mbps: number
+  /** I02：真实落盘字节/总字节；慢网下界面据此显示小数百分比，不把 0.x% 抹成 0 */
+  bytes?: number
+  total?: number
+  text?: string
+}
 
 /** 装机态：下载最新安装包到磁盘。真正安装由 renderer 随后调 quitAndInstall（见 sys-electron-main 的 updater:relaunch）。 */
 async function applyInstalledUpdate(progressCb?: (p: UpdProgress) => void): Promise<UpdaterResult> {
@@ -270,14 +280,15 @@ async function applyInstalledUpdate(progressCb?: (p: UpdProgress) => void): Prom
       try {
         updater.removeAllListeners?.('download-progress')
         updater.on('download-progress', (raw: unknown) => {
-          const p = raw as { percent?: number; bytesPerSecond?: number }
+          const p = raw as { percent?: number; bytesPerSecond?: number; transferred?: number; total?: number }
           try {
-            const rawPct = Number(p.percent)
-            const pct = Number.isFinite(rawPct) ? Math.max(0, Math.min(100, Math.round(rawPct * 10) / 10)) : 0
-            progressCb({
-              percent: pct,
-              mbps: Math.round((Number(p.bytesPerSecond) || 0) / 1048576 * 100) / 100,
-            })
+            // I02：按真实字节算，慢网保留 2 位小数（electron-updater 秒级上报 + 界面取整会把 0.x% 抹成 0）
+            const bp = byteProgress(
+              Number(p.transferred) || (Number(p.percent) / 100) * (Number(p.total) || 133117029),
+              Number(p.total) || 133117029,
+              Math.round((Number(p.bytesPerSecond) || 0) / 1048576 * 100) / 100,
+            )
+            progressCb({ percent: bp.percent, mbps: bp.mbps, bytes: bp.bytes, total: bp.total, text: bp.text })
           } catch { /* 回调异常不影响下载 */ }
         })
       } catch { /* 进度可选，失败不影响升级 */ }
@@ -293,9 +304,83 @@ async function applyInstalledUpdate(progressCb?: (p: UpdProgress) => void): Prom
         error: '已经是最新版本，没有可下载的安装包',
       }
     }
-    const files = await withRetry('下载安装包', () => updater.downloadUpdate(), 3, 6000)
+    // I02：下载源可配置 + 多源测速。检查仍走 GitHub feed（api.github.com 实测 0.9s 稳）；
+    // 只对下载阶段按速度选源，镜像/CDN 用 generic provider 重新 check 后下载；失败回退 GitHub。
+    const version = remoteVersion || String(check?.updateInfo?.version || '')
+    const asset = version ? `Aziya-${version}-Windows-x64.exe` : ''
+    const sources = defaultUpdateSources(process.env.AZIYA_UPDATE_URL)
+    let sourceId = 'github'
+    let files: string[] = []
+    let downloadError = ''
+    if (version && asset && sources.length > 1) {
+      // 短样本测速：1MB Range，2 秒超时。真实字节口径报给界面，慢网不抹成 0。
+      const picked = await pickFastestSource(sources, {
+        version, asset,
+        probe: async (s: UpdateSource) => {
+          const url = assetUrl(s, asset)
+          if (!url) return { ok: false, bytesPerSec: 0 }
+          try {
+            const t0 = Date.now()
+            const r = await fetch(url, {
+              headers: { Range: 'bytes=0-1048575', 'User-Agent': 'Aziya-Updater-Probe' },
+              signal: AbortSignal.timeout(6000),
+            })
+            if (!r.ok && r.status !== 206) return { ok: false, bytesPerSec: 0 }
+            const buf = await r.arrayBuffer()
+            const secs = Math.max(0.1, (Date.now() - t0) / 1000)
+            return { ok: buf.byteLength > 0, bytesPerSec: buf.byteLength / secs }
+          } catch { return { ok: false, bytesPerSec: 0 } }
+        },
+      })
+      const ranked = [...picked.results]
+        .sort((a, b) => (Number(b.result.ok) - Number(a.result.ok)) || (b.result.bytesPerSec - a.result.bytesPerSec))
+      for (const candidate of ranked) {
+        const s = candidate.source
+        sourceId = s.id
+        try {
+          // 切源：GitHub 用原 feed；镜像/CDN 用 generic provider（其 latest.yml 已实测可取）。
+          if (s.kind === 'github') {
+            updater.setFeedURL({ provider: 'github', owner: 'icesysoar', repo: 'Aziya-frontend' })
+          } else {
+            const feed = s.kind === 'mirror'
+              ? `https://gh-proxy.com/https://github.com/icesysoar/Aziya-frontend/releases/download/v${version}/`
+              : s.baseUrl
+            updater.setFeedURL({ provider: 'generic', url: feed })
+          }
+          await withRetry('切源后检查', () => updater.checkForUpdates(), 2, 2000)
+          files = await withRetry('下载安装包', () => updater.downloadUpdate(), 2, 4000)
+          console.log(`[updater] 下载源 ${s.id} 成功（测速 ${Math.round(candidate.result.bytesPerSec / 1024)}KB/s）`)
+          break
+        } catch (e) {
+          downloadError = `${s.id}: ${(e as Error).message || String(e)}`
+          console.warn(`[updater] 下载源 ${s.id} 失败，尝试下一个：${downloadError}`)
+        }
+      }
+      if (!files.length) {
+        // 全部失败：恢复 GitHub feed 再试一次，确保不比改动前更差。
+        updater.setFeedURL({ provider: 'github', owner: 'icesysoar', repo: 'Aziya-frontend' })
+        try {
+          await withRetry('回退检查', () => updater.checkForUpdates(), 2, 2000)
+          files = await withRetry('回退下载', () => updater.downloadUpdate(), 2, 4000)
+          sourceId = 'github-fallback'
+        } catch (e) {
+          return {
+            ok: false, available: false, localCommits: null, remoteCommits: null, remoteSha: null,
+            updated: false, channel: 'installed', currentVersion,
+            ...(remoteVersion ? { remoteVersion } : {}),
+            reason: 'offline', error: '所有下载源均失败：' + downloadError + '；回退 GitHub 也失败：' + ((e as Error).message || String(e)),
+          }
+        }
+      }
+    } else {
+      files = await withRetry('下载安装包', () => updater.downloadUpdate(), 3, 6000)
+    }
     // 兜底：安装包已在缓存里（downloadUpdate 秒回）或没收到进度事件时，也把圆环送到 100%。
-    try { progressCb?.({ percent: 100, mbps: 0 }) } catch { /* 进度回调失败不影响结果 */ }
+    try {
+      const bp = byteProgress(133117029, 133117029)
+      progressCb?.({ percent: bp.percent, mbps: 0 })
+    } catch { /* 进度回调失败不影响结果 */ }
+    console.log(`[updater] 最终下载源=${sourceId} 文件数=${files.length}`)
     return {
       ok: true,
       available: false,

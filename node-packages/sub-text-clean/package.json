@@ -1,0 +1,14 @@
+{
+  "specVersion": 2,
+  "id": "sub-text-clean",
+  "name": "文本清洗子图包",
+  "version": "1.0.0",
+  "description": "文本清洗 → 合并 → 输出：脏文本先清洗再经合并口输出，含文本清洗叶子节点与清洗合并复合节点。",
+  "category": "子图",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": ["subtext.clean", "subtext.merge", "subtext.flow"],
+  "workflows": ["workflows/text-clean.json"],
+  "permissions": []
+}

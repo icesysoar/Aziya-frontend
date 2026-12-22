@@ -1,0 +1,43 @@
+{
+  "name": "WorkBuddy 四板块",
+  "page": "workbuddy",
+  "version": 1,
+  "appLayout": "app",
+  "layoutRev": 1,
+  "stashed": false,
+  "uiState": {},
+  "notes": "数据流：对话列表定当前会话 → 输入框产生消息 → 对话内容渲染流 → 右侧栏汇总。",
+  "groups": [],
+  "nodes": [
+    {
+      "id": "wb_list_1",
+      "type": "wb.conversation-list",
+      "position": { "x": 60, "y": 120 },
+      "data": { "nodeType": "wb.conversation-list", "title": "对话列表", "widgetValues": { "title": "对话列表", "search": "" }, "status": "idle", "progress": null, "collapsed": false, "form": "app" }
+    },
+    {
+      "id": "wb_input_1",
+      "type": "wb.input-box",
+      "position": { "x": 60, "y": 420 },
+      "data": { "nodeType": "wb.input-box", "title": "输入框", "widgetValues": {}, "status": "idle", "progress": null, "collapsed": false, "form": "app" }
+    },
+    {
+      "id": "wb_content_1",
+      "type": "wb.conversation-content",
+      "position": { "x": 360, "y": 120 },
+      "data": { "nodeType": "wb.conversation-content", "title": "对话内容", "widgetValues": { "empty_text": "开始与 Agent 对话", "placeholder": "发消息或创建任务，/ 调用指令，@ 文件或对话", "send_label": "发送" }, "status": "idle", "progress": null, "collapsed": false, "form": "app" }
+    },
+    {
+      "id": "wb_side_1",
+      "type": "wb.side-panel",
+      "position": { "x": 660, "y": 120 },
+      "data": { "nodeType": "wb.side-panel", "title": "右侧栏", "widgetValues": { "title": "右侧栏" }, "status": "idle", "progress": null, "collapsed": false, "form": "app" }
+    }
+  ],
+  "edges": [
+    { "id": "e1_list_to_content", "source": "wb_list_1", "target": "wb_content_1", "sourceHandle": "type:activeSession:JSON", "targetHandle": "type:SESSION:JSON" },
+    { "id": "e2_input_to_content", "source": "wb_input_1", "target": "wb_content_1", "sourceHandle": "type:MESSAGE:STRING", "targetHandle": "type:MESSAGE:STRING" },
+    { "id": "e3_content_to_side_session", "source": "wb_content_1", "target": "wb_side_1", "sourceHandle": "type:SESSION:JSON", "targetHandle": "type:SESSION:JSON" },
+    { "id": "e4_content_to_side_stream", "source": "wb_content_1", "target": "wb_side_1", "sourceHandle": "type:STREAM:DATA", "targetHandle": "type:STREAM:DATA" }
+  ]
+}

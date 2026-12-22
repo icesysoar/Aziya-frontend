@@ -38,6 +38,10 @@ const WIDGET_TYPE_TO_PORT: Readonly<Record<string, string>> = {
   combo: 'STRING', select: 'STRING',
   bool: 'BOOLEAN', boolean: 'BOOLEAN', toggle: 'BOOLEAN',
   color: 'STRING', file: 'STRING', 'model-select': 'STRING', search: 'STRING', 'vault-select': 'STRING',
+  // C01 参数补齐五型：expression/color4/directory 值都是字符串；separator 纯排版（按 STRING 兜底）；
+  // button 是触发动作（端口域合法类型 EVENT）
+  expression: 'STRING', expr: 'STRING', color4: 'STRING', rgba: 'STRING', directory: 'STRING', dir: 'STRING',
+  separator: 'STRING', button: 'EVENT',
 }
 function widgetTypeToPort(raw: string): string {
   return WIDGET_TYPE_TO_PORT[raw] ?? WIDGET_TYPE_TO_PORT[raw.toLowerCase()] ?? raw

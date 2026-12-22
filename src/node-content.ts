@@ -18,7 +18,7 @@ let PortBusPanel: any = null
 export function setPortBusPanelComponent(comp: any): void { PortBusPanel = comp }
 // 页眉图标：与画布瓦片/节点库/暂存区同一枚（node-icon-catalog 目录 + 同一条解析链）
 import { createTypeIcon } from './node-icon-catalog.ts'
-import { helpTextOf } from './node-help.ts'
+import { nodeHelpOf } from './node-help.ts'
 import { linkKey } from './node-port-slots.ts'
 // 「名字住在参数里」那一半的值判据与离线脚本共用一处（同一条链不许两侧各写一份）
 import { nameFromParamValue } from './node-identity.ts'
@@ -312,8 +312,8 @@ function renderConfigForm(node: NodeContentNode): VNode {
   return h('div', { class: 'node-content node-content--config' }, [
     h('div', { class: 'node-content__config-head' }, [
       resolveNodeTitle(node),
-      // 详细说明取契约字段（node.json description），与画布标题栏同一份文案、同一个件
-      h(HelpTip, { text: helpTextOf(getNodeDef(String(node?.type || ''))) }),
+      // 详细说明取契约字段（node.json help / 目录兜底），与画布标题栏同一份文案、同一个件
+      h(HelpTip, { text: nodeHelpOf(String(node?.type || ''), getNodeDef(String(node?.type || ''))) }),
     ]),
     h('div', { class: 'node-content__config-body' }, rows),
   ])

@@ -166,7 +166,10 @@ export const NODE_EXECUTORS = {
   文本模板: (inputs, wv, ctx) => {
     const template = (wv && wv.template) || ''
     ctx?.log?.(`[文本模板] 渲染模板 (${template.length} 字符)`)
-    const text = template.replace(/\{\{(\w+)\}\}/g, (_, k) => (inputs && (inputs[k] ?? '')) || '')
+    const text = template.replace(/\{\{(\w+)\}\}/g, (_, k) => {
+      const v = inputs && inputs[k]
+      return v === undefined || v === null ? '' : String(v)
+    })
     return { TEXT: text }
   },
 
@@ -296,18 +299,28 @@ export const NODE_EXECUTORS = {
   },
 
   /**
-   * 循环 (Loop) — 子图容器 + count，把循环体跑 count 次并聚合输出（Houdini Sop/loop 对应物）。
-   * 复用 runContainerSubgraph 跑每一轮（动态 import 避循环依赖），OUT = 每轮 body 出口的数组。
+   * 循环 (Loop) — 子图容器 + count，把循环体重复执行并聚合输出（Houdini Sop/loop 对应物）。
+   * 两种模式：
+   *   - 批处理（IN 是数组）：逐项跑循环体，每轮 IN = 当前项、i/INDEX = 迭代下标（0 起）；
+   *   - 计数（IN 非数组/缺席）：按 count 跑固定轮数，每轮同样带 i/INDEX。
+   * 复用 runContainerSubgraph 跑每一轮；OUT = 每轮子图出口 OUT 值收成的数组（子图未声明 OUT 时收整份结果）。
    */
   async 循环(inputs, wv, ctx) {
-    const count = Math.max(1, Math.floor(Number(wv && wv.count) || 3));
     const { runContainerSubgraph } = await import('./node-subgraph-run.ts');
-    const rounds = [];
+    const rawIn = inputs ? (inputs as Record<string, unknown>).IN : undefined;
+    const batch = Array.isArray(rawIn);
+    const items = batch ? (rawIn as unknown[]) : null;
+    const count = batch ? items!.length : Math.max(1, Math.floor(Number(wv && wv.count) || 3));
+    const rounds: unknown[] = [];
     for (let i = 0; i < count; i++) {
-      const res = await runContainerSubgraph(inputs, wv, ctx);
-      rounds.push(res);
+      const roundInputs: Record<string, unknown> = batch
+        ? { ...(inputs as Record<string, unknown>), IN: items![i], i, INDEX: i }
+        : { ...((inputs || {}) as Record<string, unknown>), i, INDEX: i };
+      const res = await runContainerSubgraph(roundInputs, wv, ctx);
+      const hasOut = !!res && typeof res === 'object' && Object.prototype.hasOwnProperty.call(res, 'OUT');
+      rounds.push(hasOut ? (res as Record<string, unknown>).OUT : res);
     }
-    ctx.log?.(`[循环] 跑完 ${count} 轮`);
+    ctx?.log?.(batch ? `[循环] 批处理 ${count} 项` : `[循环] 跑完 ${count} 轮`);
     return { OUT: rounds };
   },
   _passthrough: (inputs) => {

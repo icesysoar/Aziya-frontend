@@ -747,6 +747,21 @@
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
     overflow: hidden;
 }
+/* C04 节点帮助预览（用途/参数/输入输出/例子）：与 .alpha-lib-preview__desc 同一内衬，限高防悬停卡撑出屏 */
+.alpha-lib-preview__help {
+    margin-top: 6px; padding-top: 6px;
+    border-top: 1px solid var(--an-border);
+    max-height: 190px; overflow: hidden;
+    display: flex; flex-direction: column; gap: 2px;
+    font-size: 10.5px; line-height: 1.5;
+    color: var(--an-muted-foreground);
+}
+.alpha-lib-preview__help-h {
+    margin-top: 2px; font-weight: 600;
+    color: var(--an-card-foreground, #f5f5f7);
+}
+.alpha-lib-preview__help-p,
+.alpha-lib-preview__help-li { word-break: break-word; }
 
 /* 空态 */
 .node-editor-shell .alpha-lib__empty {

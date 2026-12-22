@@ -9,6 +9,7 @@ import { isNodeBypassed, isNodeMuted } from './node-bypass.ts';
 // 形状注册表（Houdini NodeShapes/*.json 生成的 36 形状 + type->shape 查表）；本笔先接 rect（与 lib/node-tile.ts 旧常量逐位一致，零视觉变化）；其余形状逐颗接 + 截图验收
 import { shapeForNodeType, plateGeometry, shapeOutline } from './node-shape-registry.ts';
 import { nodeStatus, nodeErrorText, nodeRuntime, badgeForRuntime } from './core-execution-status.ts';
+import { resolveNodeGraphStatus } from './node-graph-status.ts';
 import { nodeChip } from './node-chip.ts';
 import { nodeIconKey } from './node-icon-key.ts';
 
@@ -161,11 +162,19 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   }));
   // 徽章与描边同源：一处推导，节点只显示一种状态（票 03）
   const badge = badgeForRuntime(nodeRuntime.value.get(String(props.id)))
+  // B01 固定 8 状态（等待/运行/完成/错误/停止/缓存/冻结/绕过）：与运行条、自动化 inspect 共用一份判据
+  const graphStatus = resolveNodeGraphStatus({
+    data: props.data,
+    runStatus: nodeStatus.value.get(String(props.id)),
+    runtime: nodeRuntime.value.get(String(props.id)),
+    errorText: nodeErrorText.value.get(String(props.id)),
+  })
   return h('div', {
     class: 'alpha-node__tile',
     'data-shape': plateGeo.name,
     'data-runtime-danger': badge?.danger ? '1' : undefined,
-    title: (typeName ? `${displayTitle} · ${typeName}` : displayTitle) + (errWhy ? ` · 出错：${errWhy}` : ''),
+    'data-graph-status': graphStatus,
+    title: (typeName ? `${displayTitle} · ${typeName}` : displayTitle) + ` · 状态：${graphStatus}` + (errWhy ? ` · 出错：${errWhy}` : ''),
     // 2026-10-30 用户令（红叉实拍）：瓦片上的 ? 与 +/∨ 两颗圆钮**删掉** —— 内容入口；为**双击瓦片**（stopPropagation 防止冒泡到画布双击缩放）。恒瓦片后双击 = 打开；独立页（onToggle 实参由 renderCompactBar 递 openNodePageFromTile）
     onDblclick: (e: MouseEvent) => { e.stopPropagation(); onToggle(e); },
   }, [

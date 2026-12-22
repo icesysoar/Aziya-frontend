@@ -1,4 +1,4 @@
-export const SHELL_AUTOMATION_VERSION = 6
+export const SHELL_AUTOMATION_VERSION = 7
 
 export const SHELL_AUTOMATION_TOOLS = [
   {
@@ -132,6 +132,15 @@ export const SHELL_AUTOMATION_TOOLS = [
     name: 'shell_verify',
     description: 'Validate node ids, edge endpoints, port handles, duplicate edges and graph cycles without executing the graph.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'shell_graph_export',
+    description: 'Export the current canvas as a plain JSON graph document (nodes, positions, widget values and edges) for scenario export checks.',
+    inputSchema: {
+      type: 'object',
+      properties: { pretty: { type: 'boolean' } },
+      additionalProperties: false,
+    },
   },
   {
     name: 'shell_batch',
@@ -330,7 +339,7 @@ export const SHELL_AUTOMATION_TOOLS = [
   },
   {
     name: 'shell_node_inspect',
-    description: 'Inspect one node for debugging: existence, widget values, run status, last error text, last outputs — the same error the property panel shows, readable by agents; args: nodeId (required).',
+    description: 'Inspect one node for debugging: existence, widget values, fixed 8-state run status (等待/运行/完成/错误/停止/缓存/冻结/绕过 in status; raw UI status in statusRaw, engine runtime status in runtimeStatus), last error text, last outputs — the same status the tile and run bar show, readable by agents; args: nodeId (required).',
     inputSchema: { type: 'object', properties: { nodeId: { type: 'string' } }, required: ['nodeId'], additionalProperties: false },
   },
   {
@@ -376,6 +385,9 @@ export function checkShellAutomationArgs(command: ShellAutomationCommand, args: 
   if (command === 'shell_node_update') {
     needString('nodeId')
     if (!value.widgets && !value.position) errors.push('widgets 与 position 至少给一个')
+  }
+  if (command === 'shell_graph_export') {
+    if (value.pretty !== undefined && typeof value.pretty !== 'boolean') errors.push('pretty 必须是布尔值')
   }
   if (command === 'shell_node_remove') needString('nodeId')
   if (command === 'shell_edge_connect') { needString('source'); needString('target') }

@@ -1,6 +1,6 @@
 // runAbortController 是本组私有可变状态 (外部零引用) → 收进本闭包, 不再留在 CanvasPanel；其余状态 (isRunning/runMode/showRunModeMenu/queuePanelOpen/queueDrawerTab) 外部仍在用 → 显式注入；RUN_MODES 常量表以 dep 注入 (不复制, 避免双份真相源)
 import type { Ref } from 'vue';
-import { executeGraph } from './core-execution-engine.ts';
+import { executeGraphAuto } from './graph-delegate-route.ts';
 import { NodeCookCache } from './node-cook-cache.ts';
 import { getNodeCapability } from './node-capability.ts';
 // 运行目标的唯一判据（显式选中/工具目标优先，否则认图上出口，都没有跑全图）
@@ -85,7 +85,8 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
             const userMessage = userMessageForRun(nodes.value);
             // 委托开关在解析处生效：同一张图、同一进程里可切换委托/不委托（浏览器无 Electron 桥时为 undefined，原路径不变）
             const nodeDelegate = resolveCanvasNodeDelegate();
-            const { results, logs, errors, order, duration, bypassed, fragments } = await executeGraph(nodes.value, edges.value, {
+            // A04 整图开关：localStorage['aziya.graphDelegate.enabled'] 开且有 Electron 桥且节点类型受控进程可执行 → 应用内部整图执行；否则浏览器路径（同一进程内可切换）
+            const { results, logs, errors, order, duration, bypassed, fragments } = await executeGraphAuto(nodes.value, edges.value, {
                 cookCache,
                 targetIds,
                 ...(nodeDelegate ? { nodeDelegate } : {}),
