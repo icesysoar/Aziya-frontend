@@ -8,6 +8,7 @@ import { PACKAGE_FILE_EXTS } from './sys-package-protocol.ts'
 /** 契约版本：唯一落点在 shell-contract-version.ts（渲染层 capabilities 也要读它，这里不能带 node 内置） */
 export { SHELL_PACKAGE_CONTRACT_VERSION } from './shell-contract-version.ts'
 import { SHELL_PACKAGE_CONTRACT_VERSION } from './shell-contract-version.ts'
+import { isShellBuiltinType, isShellReservedNamespace } from './shell-builtin-defs.ts'
 /** R7：包内必须自带规则副本，文件名固定 */
 export const PACKAGE_CONTRACT_FILE = 'PACKAGE-CONTRACT.md'
 const MAX_PACKAGE_BYTES = 50 * 1024 * 1024
@@ -195,6 +196,11 @@ function checkWorkflows(dir: string, manifest: ShellPackageManifest, seenPages?:
       if (!type) { errors.push(`R1 ${rel} 有节点缺 type：${String(node?.id || '?')}`); continue }
       types.add(type)
       if (local.has(type)) continue
+      if (isShellBuiltinType(type)) continue
+      if (isShellReservedNamespace(type)) {
+        errors.push(`R14 ${rel} 引用了壳保留命名空间节点 ${type}（未登记为壳内置资产；包只能声明式引用已登记的壳内置 def）`)
+        continue
+      }
       const external = /^[A-Za-z0-9][A-Za-z0-9_-]*([./])[A-Za-z0-9]/.test(type)
       if (external && declaredDeps.size) {
         // 带命名空间的跨包引用：是否真属于某个已声明依赖包，由 checkPackageRoot 全名比对复核；单包校验（check:package）只查声明形式
@@ -474,6 +480,10 @@ export function checkPackageContract(dir: string, opts: ContractOptions = {}): P
   }
   out.errors.push(...checkShellPackageManifest(manifest).map((error) => `manifest：${error}`))
   out.types = Array.isArray(manifest.types) ? manifest.types.map(String) : []
+  for (const type of out.types) {
+    if (isShellBuiltinType(type)) out.errors.push(`R14 包不得声明/覆盖壳内置类型 ${type}（内置节点与通用 Agent 资产由壳持有，包只能在工作流里声明式引用）`)
+    else if (isShellReservedNamespace(type)) out.errors.push(`R14 包不得占用壳保留命名空间类型 ${type}（shell.* 归壳）`)
+  }
   out.version = typeof manifest.version === 'string' ? manifest.version : ''
   out.permissions = Array.isArray(manifest.permissions) ? manifest.permissions.map(String) : []
   out.dependencies = Array.isArray(manifest.dependencies) ? manifest.dependencies.map((dep) => ({ id: String(dep.id), version: String(dep.version) })) : []

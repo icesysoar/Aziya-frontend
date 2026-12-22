@@ -12,6 +12,8 @@
 >
 > **contract-12 修订（2026-12-19，不升版本号，避免存量包 R7 判红）补三个壳开口、清包内自绘债**：新增 `ctx.controls.menu(...)` 下拉浮层容器（包只给内容与定位，容器皮肤/关闭/role 归壳，禁再自造 `class:'xxx-menu'`，CP-01）、`ctx.readFileText(path)` 读本地文件文本（配 `ctx.pickFiles`，主进程绝对路径/普通文件/≤20MB 三闸，禁 `createElement('input')`+`file.text()`）、`ctx.dialog.promptMultiline(...)` 多行输入弹框（Ctrl/Cmd+Enter 提交，禁 `createElement('textarea')` 手搓弹层）。三者都是纯加法接口，旧包不调用不受影响；R13 的执行口径不变（禁自绘裸控件），这三个口是"要走的正路"而非豁免。
 >
+> **contract-11 修订（2026-12-22，不升版本号）R14 壳内置 def 接缝（通用 Agent 资产归壳）**：内置节点与通用 Agent 资产以**壳内置 def** 存在，登记在 `src/shell-builtin-defs.ts`（当前内置类型：`合并`/`几何源`/`分裂`/`循环`/`决策循环`；壳保留命名空间 `shell.*` 供通用 Agent 资产使用）。包**只能在工作流里声明式引用**已登记的壳内置类型；不得在 `manifest.types` 里声明/覆盖内置类型、不得占用 `shell.*` 命名空间、不得引用未登记的 `shell.*` 类型 —— 越权由 `checkPackageContract` 判红（`R14`）。
+>
 > **§11 修订（2026-12-19，不升版本号）端口必连与连线规矩落闸**：新增 **P6 输入口必须显式声明 `required: true|false`**（Houdini `opmininputs` 口径）；**P4 同名控件+端口** 与 **P6 未声明 required** 由 `check:package` 判红（实现 `src/sys-check-port-rules.ts`，不再静默去重吞口）。`required: true` 的端口未接线 → 执行引擎按 `required-input-unwired` 拒绝执行 + 画布红点 + 载入体检播报（`checkRequiredInputs` / `requiredPortMissing` / `wireAudit` 同一套判据）。新增 **P7 连了必须被消费（无死线）**、**P8 类型与语义双约束** 为工作流图级审查项。
 >
 > **从 contract-3 起，每个包必须自带本文件的一份副本**（见 R7）—— 包离开壳也能自解释，接手的人不必去猜规则在哪。
