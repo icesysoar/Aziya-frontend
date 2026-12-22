@@ -1,4 +1,4 @@
-export const SHELL_AUTOMATION_VERSION = 6
+export const SHELL_AUTOMATION_VERSION = 7
 
 export const SHELL_AUTOMATION_TOOLS = [
   {
@@ -132,6 +132,15 @@ export const SHELL_AUTOMATION_TOOLS = [
     name: 'shell_verify',
     description: 'Validate node ids, edge endpoints, port handles, duplicate edges and graph cycles without executing the graph.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'shell_graph_export',
+    description: 'Export the current canvas as a plain JSON graph document (nodes, positions, widget values and edges) for scenario export checks.',
+    inputSchema: {
+      type: 'object',
+      properties: { pretty: { type: 'boolean' } },
+      additionalProperties: false,
+    },
   },
   {
     name: 'shell_batch',
@@ -376,6 +385,9 @@ export function checkShellAutomationArgs(command: ShellAutomationCommand, args: 
   if (command === 'shell_node_update') {
     needString('nodeId')
     if (!value.widgets && !value.position) errors.push('widgets 与 position 至少给一个')
+  }
+  if (command === 'shell_graph_export') {
+    if (value.pretty !== undefined && typeof value.pretty !== 'boolean') errors.push('pretty 必须是布尔值')
   }
   if (command === 'shell_node_remove') needString('nodeId')
   if (command === 'shell_edge_connect') { needString('source'); needString('target') }

@@ -507,6 +507,19 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
     const snapshot = canvas.snapshot()
     return verifyGraph(snapshot, canvas.catalog())
   }
+  if (command === 'shell_graph_export') {
+    const snapshot = toPlain(canvas.snapshot()) as ShellGraphSnapshot
+    const graph = { nodes: snapshot.nodes || [], edges: snapshot.edges || [] }
+    const pretty = args.pretty === true
+    return {
+      schema: 'aziya-shell-graph-export/v1',
+      version: SHELL_AUTOMATION_VERSION,
+      workflow: snapshot.workflow ?? null,
+      graph,
+      json: JSON.stringify(graph, null, pretty ? 2 : 0),
+      ...changed(),
+    }
+  }
   throw new Error(`未实现命令：${command}`)
 }
 
