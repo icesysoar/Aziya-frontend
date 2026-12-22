@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-array-group",
+  "name": "数组分组",
+  "version": "1.0.0",
+  "description": "按对象字段把数组分组为映射",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.array-group"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

@@ -1,0 +1,28 @@
+{
+  "name": "文本替换",
+  "page": "util-text-replace-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "text_replace_1",
+      "type": "util.text-replace",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.text-replace",
+        "title": "文本替换",
+        "widgetValues": {
+          "find": "",
+          "replace": "",
+          "regex": "no"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

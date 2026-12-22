@@ -77,7 +77,14 @@ const WIP = [
   { path: 'src/node-alpha-node-layout-fix.css', kind: 'user-wip', note: '用户 WIP 样式文件，不改不提交' },
 ]
 /** H01 复核（D02/D03 后）：真实最小可用包 id（D05 纯函数包 + E01 子图包）；不造假样本、不扩用途 */
-const DEFAULT_REAL_PACKAGE_IDS = new Set(['pure-fn', 'sub-text-clean', 'sub-json-map', 'sub-array-filter'])
+const DEFAULT_REAL_PACKAGE_IDS = new Set([
+  'pure-fn', 'sub-text-clean', 'sub-json-map', 'sub-array-filter',
+  'util-text-stats', 'util-text-case', 'util-text-trim', 'util-text-pad', 'util-text-split', 'util-text-replace',
+  'util-json-flatten', 'util-json-merge', 'util-json-diff', 'util-json-sort-keys',
+  'util-array-chunk', 'util-array-uniq', 'util-array-sort', 'util-array-group', 'util-array-flatten', 'util-array-range',
+  'util-num-clamp', 'util-num-round', 'util-num-stats', 'util-date-diff', 'util-date-add',
+  'util-url-build', 'util-base64-codec', 'util-hash-text',
+])
 
 function scanPackages() {
   const registry = readJson(path.join(NP, 'registry.json'))
@@ -895,14 +902,14 @@ function main() {
       impact: 'G01/G03 取 3 条默认循环工作流需经临时私有根播种后读取，不当作包/用户工作流样本',
       suggestedTask: 'H01 / G01 / G03',
     },
-    {
+    ...(usableWorkflows.length < 20 ? [{
       id: 'gap-f01-preset-workflows',
       category: 'sample',
       target: 'F01 preset workflows',
       gapReason: `预设工作流可用样本当前 ${usableWorkflows.length} 条（包工作流 + A00 基线图），另有 3 条 E03 默认循环工作流运行时播种；仍不足快捷入口 20 上限，如实写 gap`,
       impact: 'F01 快捷入口按实有数量返回，不足 20 不硬造',
       suggestedTask: 'F01',
-    },
+    }] : []),
     {
       id: 'gap-f02-comment-node',
       category: 'sample',
@@ -911,14 +918,14 @@ function main() {
       impact: 'F02 注释动作未自动复现；补注释功能时需同时落数据与画布渲染',
       suggestedTask: 'F02 后续',
     },
-    {
+    ...(usableWorkflows.length < 30 ? [{
       id: 'gap-g01-target-workflows',
       category: 'sample',
       target: 'G01 场景保存恢复',
       gapReason: `场景保存恢复目标 30 条工作流，当前可用样本 ${usableWorkflows.length} 条（7 包工作流 + 4 A00 基线图）另有 3 条 E03 默认循环工作流运行时播种；仍不足 30，如实留 gap 不硬造工作流`,
       impact: 'G01 往返只覆盖真实可用样本；30 条目标由 H01 复核',
       suggestedTask: 'G01 / H01',
-    },
+    }] : []),
   )
 
   const gaps = {

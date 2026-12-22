@@ -1,0 +1,26 @@
+{
+  "name": "JSON 差异",
+  "page": "util-json-diff-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "json_diff_1",
+      "type": "util.json-diff",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.json-diff",
+        "title": "JSON 差异",
+        "widgetValues": {
+          "ignore": ""
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

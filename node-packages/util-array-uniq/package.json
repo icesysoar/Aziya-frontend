@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-array-uniq",
+  "name": "数组去重",
+  "version": "1.0.0",
+  "description": "按 JSON 值去重并可选按指定字段去重",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.array-uniq"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

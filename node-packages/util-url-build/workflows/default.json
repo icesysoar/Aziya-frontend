@@ -1,0 +1,26 @@
+{
+  "name": "URL 查询串",
+  "page": "util-url-build-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "url_build_1",
+      "type": "util.url-build",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.url-build",
+        "title": "URL 查询串",
+        "widgetValues": {
+          "mode": "build"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

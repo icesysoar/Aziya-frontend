@@ -1,0 +1,26 @@
+{
+  "name": "JSON 键排序",
+  "page": "util-json-sort-keys-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "json_sort_keys_1",
+      "type": "util.json-sort-keys",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.json-sort-keys",
+        "title": "JSON 键排序",
+        "widgetValues": {
+          "indent": "2"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

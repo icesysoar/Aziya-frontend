@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-num-clamp",
+  "name": "数值钳制",
+  "version": "1.0.0",
+  "description": "把数值限制在最小值与最大值之间并可选取整",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.num-clamp"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-array-range",
+  "name": "数字区间",
+  "version": "1.0.0",
+  "description": "生成从 start 到 end 的整数数组（可指定步长）",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.array-range"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

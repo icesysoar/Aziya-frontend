@@ -1,0 +1,26 @@
+{
+  "name": "数组分块",
+  "page": "util-array-chunk-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "array_chunk_1",
+      "type": "util.array-chunk",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.array-chunk",
+        "title": "数组分块",
+        "widgetValues": {
+          "size": "2"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

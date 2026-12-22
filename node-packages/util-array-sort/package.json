@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-array-sort",
+  "name": "数组排序",
+  "version": "1.0.0",
+  "description": "按数值/文本或对象字段排序数组",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.array-sort"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

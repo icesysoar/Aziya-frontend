@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-base64-codec",
+  "name": "Base64 编解码",
+  "version": "1.0.0",
+  "description": "UTF-8 文本与 Base64 互转（不依赖 Node Buffer）",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.base64-codec"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

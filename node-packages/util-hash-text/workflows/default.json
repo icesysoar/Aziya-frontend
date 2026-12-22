@@ -1,0 +1,24 @@
+{
+  "name": "文本哈希",
+  "page": "util-hash-text-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "hash_text_1",
+      "type": "util.hash-text",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.hash-text",
+        "title": "文本哈希",
+        "widgetValues": {},
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-json-sort-keys",
+  "name": "JSON 键排序",
+  "version": "1.0.0",
+  "description": "递归按键名排序并序列化为稳定文本",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.json-sort-keys"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

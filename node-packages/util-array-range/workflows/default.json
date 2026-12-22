@@ -1,0 +1,28 @@
+{
+  "name": "数字区间",
+  "page": "util-array-range-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "array_range_1",
+      "type": "util.array-range",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.array-range",
+        "title": "数字区间",
+        "widgetValues": {
+          "start": "1",
+          "end": "5",
+          "step": "1"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

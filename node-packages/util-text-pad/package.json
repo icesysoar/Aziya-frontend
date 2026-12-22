@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-text-pad",
+  "name": "文本补齐截断",
+  "version": "1.0.0",
+  "description": "按宽度左/右补齐或在指定长度截断",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.text-pad"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

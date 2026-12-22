@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-text-trim",
+  "name": "文本清理",
+  "version": "1.0.0",
+  "description": "去首尾空白并可选移除前缀与后缀",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.text-trim"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

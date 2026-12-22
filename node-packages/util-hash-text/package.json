@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-hash-text",
+  "name": "文本哈希",
+  "version": "1.0.0",
+  "description": "计算文本的 FNV-1a 32 位哈希（十进制与十六进制）",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.hash-text"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-date-diff",
+  "name": "日期差值",
+  "version": "1.0.0",
+  "description": "计算两个日期之间的天数差（按 UTC 日）",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.date-diff"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

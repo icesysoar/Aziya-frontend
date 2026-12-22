@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-date-add",
+  "name": "日期加减",
+  "version": "1.0.0",
+  "description": "给日期加减天数/小时数并输出 ISO 文本",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.date-add"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

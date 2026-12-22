@@ -1,0 +1,26 @@
+{
+  "name": "Base64 编解码",
+  "page": "util-base64-codec-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "base64_codec_1",
+      "type": "util.base64-codec",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.base64-codec",
+        "title": "Base64 编解码",
+        "widgetValues": {
+          "mode": "encode"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

@@ -1,0 +1,26 @@
+{
+  "name": "数组扁平化",
+  "page": "util-array-flatten-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "array_flatten_1",
+      "type": "util.array-flatten",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.array-flatten",
+        "title": "数组扁平化",
+        "widgetValues": {
+          "depth": "1"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

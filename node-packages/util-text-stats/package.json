@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-text-stats",
+  "name": "文本统计",
+  "version": "1.0.0",
+  "description": "统计文本字符数、去空白字符数、行数与词数",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.text-stats"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

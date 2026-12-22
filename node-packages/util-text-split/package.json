@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-text-split",
+  "name": "文本拆分",
+  "version": "1.0.0",
+  "description": "按分隔符拆分文本并可选取第 N 段",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.text-split"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}
