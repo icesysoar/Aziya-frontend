@@ -98,9 +98,12 @@ export function updateRingOffset(percent: number, state: UpdateRingState): numbe
 /** 下载中的进度文案（一处措辞，顶栏 tooltip 与设置页进度行共用）。 */
 export function downloadProgressText(progress: { percent: number; mbps: number } | null): string {
   if (!progress) return '准备下载升级包…'
-  const pct = Math.round(Math.max(0, Math.min(100, Number(progress.percent) || 0)))
+  const raw = Math.max(0, Math.min(100, Number(progress.percent) || 0))
+  // I02：慢网下 electron-updater 秒级上报 0.05% 会被 Math.round 抹成 0%，用户以为卡死。
+  // 小于 1% 保留两位小数，1% 以上仍取整（大数字没必要带小数）。
+  const shown = raw > 0 && raw < 1 ? raw.toFixed(2) : String(Math.round(raw))
   const speed = Number(progress.mbps) > 0 ? ` · ${Number(progress.mbps).toFixed(1)} MB/s` : ''
-  return `正在下载升级包 ${pct}%${speed}`
+  return `正在下载升级包 ${shown}%${speed}`
 }
 
 /** 开机自动检查发现新版本时的状态行文案（与手动检查同一套措辞）。 */
