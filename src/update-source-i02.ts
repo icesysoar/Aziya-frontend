@@ -104,7 +104,7 @@ export function byteProgress(bytes: number, total?: number, mbps?: number): Byte
 
 // T5：测速结果与选中下载源合成一行日志（主进程 console 落盘供排障）
 export function formatSourceProbeLog(
-  results: Array<{ source: UpdateSource; result: ProbeResult }>,
+  results: PickResult['results'],
   chosen: UpdateSource | null,
 ): string {
   const parts = (results || []).map((r) => {
