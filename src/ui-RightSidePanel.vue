@@ -38,6 +38,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   (e: 'update-node-title', id: string, title: string): void
   (e: 'update-widget', id: string, key: string, val: unknown): void
+  (e: 'apply-variant', id: string, variantId: string): void
   (e: 'update-node-style', id: string, style: Record<string, unknown>): void
   (e: 'update-node-color', id: string, color: string): void
   // 那个函数落不进 emits，成了一个 fallthrough attr ⇒ 属性栏「节点整体颜色」那一格点了没反应
@@ -55,6 +56,7 @@ const emit = defineEmits<{
  */
 const onUpdateNodeTitle = (id: string, title: string) => emit('update-node-title', id, title)
 const onUpdateWidget = (id: string, key: string, val: unknown) => emit('update-widget', id, key, val)
+const onApplyVariant = (id: string, variantId: string) => emit('apply-variant', id, variantId)
 const onUpdateNodeStyle = (id: string, style: Record<string, unknown>) => emit('update-node-style', id, style)
 const onUpdateNodeColor = (id: string, color: string) => emit('update-node-color', id, color)
 const onUpdateNodeBg = (id: string, color: string | null) => emit('update-node-bg', id, color)
@@ -74,6 +76,7 @@ const onClose = () => emit('close')
     panel-mode="node"
     @update-node-title="onUpdateNodeTitle"
     @update-widget="onUpdateWidget"
+    @apply-variant="onApplyVariant"
     @update-node-style="onUpdateNodeStyle"
     @update-node-color="onUpdateNodeColor"
     @update-node-bg="onUpdateNodeBg"

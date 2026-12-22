@@ -23,6 +23,7 @@ import { linkKey } from './node-port-slots.ts'
 // 「名字住在参数里」那一半的值判据与离线脚本共用一处（同一条链不许两侧各写一份）
 import { nameFromParamValue } from './node-identity.ts'
 import { portHandleId } from './node-port-types.ts'
+import { variantOfNode, type AssetVariant } from './shell-asset-variants.ts'
 // 按键粒度的修订号与它同批导出：node-registry.ts 从本模块 import 两者；（只导出 nodeDataRev 会让 node-registry 加载即 SyntaxError，整条执行链起不来）
 export { nodeDataRev, nodeDataRevMap }
 
@@ -184,6 +185,10 @@ interface NodeContentHost {
   isBlueprintType?: (type: string) => boolean
   /** 节点各输入口当前值（由宿主按当前边表 + 上游输出推出，口径同执行引擎 collectInputs） */
   inputsOf?: (nodeId: string) => Record<string, unknown>
+  /** M4-b：该资产可用的变体列表（按资产类型查默认变体表，无变体返回空数组） */
+  variantsOf?: (node: NodeContentNode) => AssetVariant[]
+  /** M4-b：套用某个变体到节点（一次写入 widgetValues/variantId/assetVersion 并广播 rev） */
+  applyVariant?: (node: NodeContentNode, variantId: string) => void
 }
 const _host: NodeContentHost = {}
 
@@ -249,6 +254,27 @@ function renderWidgetFields(node: NodeContentNode): VNode[] {
   }
   const rows: VNode[] = []
   const seenGroups = new Set<string>()
+  const variants = _host.variantsOf ? _host.variantsOf(node) : []
+  if (variants.length) {
+    const current = variantOfNode(node)
+    rows.push(h('div', { class: 'node-content__field', key: '__asset_variant' }, [
+      h('label', { class: 'node-content__label', title: '资产变体（Houdini 式参数预设）' }, '变体模板'),
+      h('div', { class: 'node-content__control' }, [
+        h('select', {
+          class: 'node-content__variant',
+          value: current,
+          'data-variant': current,
+          onChange: (e: Event) => {
+            const id = String((e.target as HTMLSelectElement)?.value || '')
+            if (id && id !== current) _host.applyVariant?.(node, id)
+          },
+        }, [
+          h('option', { value: '' }, '自定义'),
+          ...variants.map((v) => h('option', { value: v.id, key: v.id }, v.name)),
+        ]),
+      ]),
+    ]))
+  }
   for (const inp of inputs) {
     const w = inp.widget
     if (!Array.isArray(w) || w.length < 1) continue

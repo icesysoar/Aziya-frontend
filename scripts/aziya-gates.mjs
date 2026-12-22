@@ -20,6 +20,7 @@ const filters = [
   'contract-r15-asset-version',
   'm2c-widget-meta-render',
   'm3a-asset-version-audit',
+  'm4b-asset-variants',
 ]
 let failed = false
 console.log(`[gate:aziya] 判据套件：${filters.length} 组（含正反样本）`)

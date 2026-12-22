@@ -67,6 +67,7 @@ import { wireInputValues } from './core-wire-values.ts';
 
 // 属性栏/参数区也要说得出「这格被外壳接管了」—— 接管判据只有一份（subgraph-interface；的 widgetTakeover，经 store 接上响应式），这里只是把它递给 node-content，不在那边重算一遍
 let takeoverDegraded = false;
+const assetVariantRegistry = defaultAssetVariantRegistry();
 setNodeContentHost({
   getNodeDef,
   createWidget,
@@ -101,13 +102,37 @@ setNodeContentHost({
       return null;
     }
   },
+  // M4-b：属性栏按资产类型列变体；套用时原地写回真相源并 bump，画布/面板同帧跟上
+  variantsOf: (node) => {
+    const type = String(node?.type || (node?.data as any)?.nodeType || '')
+    if (!type) return []
+    return assetVariantRegistry.list(type, (node?.data as any)?.assetVersion)
+  },
+  applyVariant: (node, variantId) => {
+    const id = String(node?.id || '')
+    const type = String(node?.type || (node?.data as any)?.nodeType || '')
+    if (!id || !type) return
+    const variant = assetVariantRegistry.get(type, variantId, (node?.data as any)?.assetVersion)
+    if (!variant) return
+    try {
+      const target = (useUiStore().nodes || []).find((n: any) => String(n.id) === id) as any
+      if (!target) return
+      const next = applyAssetVariant(target, variant)
+      if (!target.data) target.data = {}
+      Object.assign(target.data, next.data)
+      bumpNodeDataRev(id)
+    } catch (e) {
+      logger.warn('node-registry', '套用资产变体失败:', id, variantId, e)
+    }
+  },
 });
 
 import { nodeStatus, nodeProgress, nodeErrorText, outputsOf } from './core-execution-status.ts';
 // 2026-10-05 助手远程操控：节点级「谁在操作」高亮（WS node_agent_op → agent-op-status.ts）
 import { agentOps } from '../node-packages/agent/core/agent-op-status.ts';
 // 2026-10-05 性能收口：卡片按节点读 data 修订号（写哪颗只有那颗重 diff，不再 O(N)）
-import { nodeDataRevMap } from './node-data-rev.ts';
+import { nodeDataRevMap, bumpNodeDataRev } from './node-data-rev.ts';
+import { applyAssetVariant, defaultAssetVariantRegistry } from './shell-asset-variants.ts';
 // G2: 运行时注入插件节点的执行器 (D2 提供 setNodeExecutor)
 import { setNodeExecutor, NODE_EXECUTORS } from './node-executors.ts';
 // G2: 从已 definePlugin 的插件注册表中读取节点定义并合并到节点库

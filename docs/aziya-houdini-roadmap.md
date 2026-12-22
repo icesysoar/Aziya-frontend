@@ -49,8 +49,8 @@ M3 规范补齐      🟡 部分完成
       ↓
 M4 资产层深化    🔄 进行中
    ├─ M4-a 资产版本化与命名空间  ✅ 已完成（本轮）
-   ├─ M4-b 变体模板库            ❌
-   └─ M4-c 性能与交互打磨        ❌
+   ├─ M4-b 变体模板库            ✅ 本轮完成（shell.agent 三变体 + 属性栏选择器）
+   └─ M4-c 性能与交互打磨        ⛔ 已取证：常见两招均判负，待结构性改造
       ↓
 M5 节点语义深度  🔒 长期（不可靠对齐补，只能靠做节点）
 ```
@@ -171,15 +171,28 @@ M5 节点语义深度  🔒 长期（不可靠对齐补，只能靠做节点）
 - **未落地（属 M3-a）**：装载期别名表接线、旧版资产提示、壳内置类型的版本别名引用（现按设计判红）。
 - **证据**：`.scratch/verify-aziya/225800-M4a/EVIDENCE.md`。
 
-### M4-b 变体模板库（❌）
+### M4-b 变体模板库（✅ 本轮完成）
 
 - 同一资产的不同配置预设（如"研究型 Agent"/"写作型 Agent"/"代码型 Agent"）作为**模板**沉淀，
   选板块 + 配参数一键切换，而不是每次手搭。
+- **本轮交付（2026-12-23，`.scratch/verify-aziya/004500-M4b/EVIDENCE.md`）**：
+  ① `src/shell-asset-variants.ts`：通用 `AssetVariant` / `validateAssetVariant` / `AssetVariantRegistry`（按干名索引、版本过滤、重复 id 判红）与纯函数 `applyAssetVariant`（只改 `widgetValues`/`variantId`/`assetVersion`，不碰身份）；
+  ② `shell.agent@1.0.0` 三种内置变体（`agent.research` / `agent.writing` / `agent.coding`），板块全取自 `AGENT_BOARD_CATALOG`、参数全取自 `shellAgentDef`；
+  ③ 节点模式右栏（`ui-RightPanel.vue`）与应用态配置表单（`node-content.ts`）均接出变体下拉，走 `onApplyAssetVariant` → `patchNodeData` 唯一写通道，一次原子落盘并标脏；
+  ④ 新增 `src/m4b-asset-variants.test.ts`（14 例）纳入 `scripts/aziya-gates.mjs`；隔离 Electron 副本真机点击「代码型 Agent」后经 `shell_snapshot` 核实 `variantId`/`assetVersion`/参数全部落到图数据。
+- **未扩契约**：外置 v2 包声明自定义变体需另起一票（契约 + schema + 32 份副本），本票不越界。
 
-### M4-c 性能与交互打磨（❌）
+### M4-c 性能与交互打磨（⛔ 取证完成：无安全速赢，待结构性改造）
 
 - T13 真机读数：1000 节点 静止 60fps / 交互 43.83fps 均值（P95 50.1ms，最大 133.4ms）。
   交互态未达 60fps，帧时间 P95 50ms 偏高 —— 这是可量化的打磨目标。
+- **2026-12-23 A/B 实测（`.scratch/verify-aziya/002100-M4c/EVIDENCE.md`）**：
+  - VueFlow `onlyRenderVisibleElements: true` 把 DOM 从 41602 压到 3478，但静止 60→44.52fps、交互 P95 66.6→99.8ms、zoom=0.2 静止 53.06→23.36fps；
+    根因是 `getNodes` computed 每帧 O(N) 重算 + 挂载/测量抖动。**已 revert，不留代码改动**。
+  - CSS `contain: layout style paint` / `content-visibility: auto` 能把交互推到 ~53fps，但**裁掉端口轨与节点标题**（视觉不可交付）；
+    `will-change: transform` 与 `contain: layout style` 三轮 paired A/B 增益落在噪声内。
+  - CPU Profile：54.3% 原生布局/绘制、约 15% Vue 响应式；单节点约 38 个 SVG/DOM 元素，1000 节点 ≈ 3.86 万元素。
+  - **后续要达 60fps 只能做结构改造**：精简单节点 SVG 元素数 / 自研保留尺寸缓存的视口裁剪 / 隔离 `flowViewport` 的父级重渲染域。
 
 ---
 

@@ -39,6 +39,7 @@ import { mdToVNodes } from './ui-md-blocks.ts'
 import { DEFAULT_COLORS } from './node-groups.ts'
 import { NODE_SHAPE_NAMES, NODE_SHAPES } from './node-shapes.generated.ts'
 import { shapeForNodeType } from './node-shape-registry.ts'
+import { defaultAssetVariantRegistry, variantOfNode } from './shell-asset-variants.ts'
 import { subgraphEnterDetail } from './node-subgraph-container.ts'
 // 两枚复用件（与节点模式左栏、应用态板块同一副面板）：宽度框架 + 外壳
 import SidePanel from './ui-SidePanel.vue'
@@ -64,6 +65,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   (e: 'update-node-title', id: string, title: string): void
   (e: 'update-widget', id: string, key: string, val: unknown): void
+  (e: 'apply-variant', id: string, variantId: string): void
   (e: 'update-node-style', id: string, style: Record<string, unknown>): void
   // 设置页两枚真写口: 颜色落 data.color（画布那颗读的就是它，node-registry:849）；忽略落 data.bypass（引擎 applyBypass 读的那一格）—— 都走宿主既有实现，不新开写路径
   (e: 'update-node-color', id: string, color: string): void
@@ -265,6 +267,22 @@ watch(renameTick, async () => {
   el?.focus()
   el?.select()
 })
+
+// M4-b：当前节点所属资产的变体下拉项（复用注册表控件皮肤，不自造样式）
+const assetVariants = computed(() => {
+  const n = selectedSingleNode.value
+  if (!n || props.panelMode !== 'node') return []
+  return defaultAssetVariantRegistry().list(String(n.type || n.data?.nodeType || ''), n.data?.assetVersion)
+})
+const variantOptions = computed(() => [
+  { label: '自定义', value: '' },
+  ...assetVariants.value.map((v) => ({ label: v.name, value: v.id })),
+])
+const variantCurrent = computed(() => variantOfNode(selectedSingleNode.value))
+function onVariantPick(variantId: string) {
+  const n = selectedSingleNode.value
+  if (n && variantId && variantId !== variantCurrent.value) emit('apply-variant', String(n.id), variantId)
+}
 
 // ─── 节点 object_info 参数 (节点模式, 非能力包节点回落) ─────────────────
 // 行顺序 / 控件 / label / help / 条件隐藏都由 node-param-plan 一处规划（票 05）
@@ -691,6 +709,16 @@ const MdText = defineComponent({
           v-show="!collapsed.params"
           class="rsp-params"
         >
+          <div v-if="assetVariants.length" class="rsp-param-row" data-variant-row="1">
+            <div class="rsp-param-head"><label class="rsp-param-label">变体模板</label></div>
+            <component
+              :is="controlOf('select')"
+              :model-value="variantCurrent"
+              :options="variantOptions"
+              label="变体模板"
+              @update:model-value="(v: unknown) => onVariantPick(String(v || ''))"
+            />
+          </div>
           <template v-for="inp in inputRowsMatched" :key="inp.name">
             <div v-if="inp.group && groupChanged(inp)" class="rsp-param-group">{{ inp.group }}</div>
             <!-- data-port：这一行的名字要能被"已接入项"那一栏认成目标（⑤ 的文字→文字落点）；回落行在这里盖章，能力包字段那批行在 CapabilityPanel 里盖同一枚；（`f.key` 就是端口名，两边同一条换算：口名 → 真把手只住 `targetHandleOf` 那一处）。 -->

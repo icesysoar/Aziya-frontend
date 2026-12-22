@@ -1262,6 +1262,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onUpdateEdges,
             onUpdateNodeTitle,
             onUpdateWidget,
+            onApplyAssetVariant,
             onUpdateNodeStyle,
             onClosePanel,
             onDuplicateNodes,
@@ -2085,6 +2086,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             return done;
                         },
                         onUpdateWidget: onUpdateWidget,
+                        // M4-b：资产变体套用走同一条 patchNodeData 写通道
+                        onApplyVariant: onApplyAssetVariant,
                         onUpdateNodeStyle: onUpdateNodeStyle,
                         // 2026-10-16 属性栏 ComfyUI 化: 设置页两枚真写口 —— 颜色/忽略都走；useNodeOperations 既有实现（与节点浮窗同一落点，不新开写路径）
                         onUpdateNodeColor: onSetNodeColor,
