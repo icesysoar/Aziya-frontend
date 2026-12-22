@@ -223,7 +223,32 @@ function deriveRuleFromDef(type: string, def: Record<string, unknown>): NodePort
   }
   const outputs = outNames.map((name, i) => outputRuleOfDef(def, name, i))
 
-  return { nodeType: type, inputs, outputs }
+  // contract-11 包 def 用字典式 inputs/outputs（{ SRC: { type:'STRING', required:false } }），
+  // 核心 def 用 input.required / output_name；两边都从同一份真实 def 推导，不另造端口表。
+  let finalInputs = inputs
+  let finalOutputs = outputs
+  if (def.inputs && typeof def.inputs === 'object' && !Array.isArray(def.inputs)) {
+    const dictInputs: PortRule[] = []
+    for (const [name, spec] of Object.entries(def.inputs as Record<string, unknown>)) {
+      if (!name || name.startsWith('_')) continue
+      const s = spec && typeof spec === 'object' ? (spec as Record<string, unknown>) : {}
+      const maxRaw = Number(s.maxConnections ?? s.max ?? 1)
+      const max = Number.isInteger(maxRaw) && maxRaw >= 1 ? maxRaw : 1
+      dictInputs.push(port(name, typeof s.type === 'string' && s.type ? s.type : 'STRING', s.required === true, max))
+    }
+    if (dictInputs.length) finalInputs = dictInputs
+  }
+  if (def.outputs && typeof def.outputs === 'object' && !Array.isArray(def.outputs)) {
+    const dictOutputs: PortRule[] = []
+    for (const [name, spec] of Object.entries(def.outputs as Record<string, unknown>)) {
+      if (!name || name.startsWith('_')) continue
+      const s = spec && typeof spec === 'object' ? (spec as Record<string, unknown>) : {}
+      dictOutputs.push(out(name, typeof s.type === 'string' && s.type ? s.type : 'DATA'))
+    }
+    if (dictOutputs.length) finalOutputs = dictOutputs
+  }
+
+  return { nodeType: type, inputs: finalInputs, outputs: finalOutputs }
 }
 
 /**

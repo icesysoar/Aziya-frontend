@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { checkCompatible } from './node-port-types.ts'
 import { nodeDefs as coreNodeDefs } from './core-nodes.ts'
 import {
@@ -22,9 +23,24 @@ const MANIFEST = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', '
 const usableNodes = ((MANIFEST.nodes || []) as any[]).filter((n) => n && n.usable === true && n.wip === false)
 const usableTypes: string[] = usableNodes.map((n) => String(n.type))
 
+// H01 后可用包扩到 13 个真实类型：按包目录加载真实 def，与运行时 nodeDefs 同源（同 C04 修复口径）
+const pkgDefs = new Map<string, any>()
+for (const p of ((MANIFEST.packages || []) as any[])) {
+  if (!p || p.usable !== true || p.wip === true || p.id === 'core-nodes') continue
+  const entry = path.join(__dirname, '..', 'node-packages', String(p.id), 'index.mjs')
+  if (!fs.existsSync(entry)) continue
+  const mod = await import(`${pathToFileURL(entry).href}?t=${Date.now()}-${p.id}`)
+  mod.register({
+    h: () => null,
+    defineComponent: (c: any) => c,
+    log: { info: () => {}, warn: () => {}, error: () => {} },
+    registerNode: (def: any) => { if (def && def.type) pkgDefs.set(String(def.type), def) },
+  })
+}
+
 function defOf(type: string): any {
   if ((coreNodeDefs as any)[type]) return (coreNodeDefs as any)[type]
-  return null
+  return pkgDefs.get(type) || null
 }
 
 function rulesFor(type: string): any {
