@@ -1214,6 +1214,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             closeContextMenu: (...a) => closeContextMenu(...a),
             // 装载体检（wireAudit）按节点定义判必连口 —— 定义读取口只有 registry 一处
             getNodeDef,
+            // M3-a 资产版本别名表同步源（画布已持有的 nodeDefs ref）
+            assetDefs: () => nodeDefs.value || {},
             loadLiteGraphWorkflow,
         });
 
