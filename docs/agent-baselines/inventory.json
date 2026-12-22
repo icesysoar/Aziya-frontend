@@ -1,0 +1,1953 @@
+{
+  "schema": "aziya-agent-baseline-inventory/v1",
+  "generatedAt": "2026-12-22T11:03:32.155Z",
+  "commit": "53ba1a5",
+  "scope": "DSH / TRAE / WorkBuddy / EvoX 四条 Agent 型工作流基线（原件只读；清单每条可指回文件）",
+  "sources": {
+    "repoNodePackages": "node-packages/",
+    "repoRegistry": "node-packages/registry.json",
+    "userWorkflows": "~/.aziya/workflows/*.json",
+    "installedNodePackages": "C:/Users/Soara/AppData/Local/Programs/Aziya/node-packages"
+  },
+  "baselines": {
+    "workbuddy": {
+      "files": [
+        {
+          "role": "package-preset",
+          "sourcePath": "E:/WorkBuddy/Aziya_node/Aziya_frontend/node-packages/workbuddy-workflow/workflows/workbuddy.json",
+          "storedPath": "docs/agent-baselines/workbuddy/workbuddy.json",
+          "bytes": 2317,
+          "sha256": "50351e9eadced9822589ec0c91d7faeb91032f35d00863fdccf7104da1a2684a"
+        },
+        {
+          "role": "user-saved",
+          "sourcePath": "C:/Users/Soara/.aziya/workflows/workbuddy.json",
+          "storedPath": "docs/agent-baselines/workbuddy/workbuddy-user-v7.json",
+          "bytes": 5674,
+          "sha256": "3c19394e69a0e0c0201e5ffd65b56401348092320714d86a9f97837975db2b60"
+        }
+      ],
+      "package": {
+        "repoPresent": true,
+        "installedPresent": true,
+        "repoManifest": {
+          "specVersion": 2,
+          "id": "workbuddy-workflow",
+          "name": "WorkBuddy 工作流",
+          "version": "0.1.0",
+          "description": "WorkBuddy 四板块 1:1 还原：对话列表、输入框、对话内容、右侧栏，共 4 个节点。",
+          "category": "工作流",
+          "author": "soara",
+          "license": "MIT",
+          "entry": "index.mjs",
+          "types": [
+            "wb.conversation-list",
+            "wb.input-box",
+            "wb.conversation-content",
+            "wb.side-panel"
+          ],
+          "permissions": [],
+          "workflows": [
+            "workflows/workbuddy.json"
+          ]
+        },
+        "installedManifest": {
+          "specVersion": 2,
+          "id": "workbuddy-workflow",
+          "name": "WorkBuddy 工作流",
+          "version": "0.1.0",
+          "description": "WorkBuddy 四板块 1:1 还原：对话列表、输入框、对话内容、右侧栏，共 4 个节点。",
+          "category": "工作流",
+          "author": "soara",
+          "license": "MIT",
+          "entry": "index.mjs",
+          "types": [
+            "wb.conversation-list",
+            "wb.input-box",
+            "wb.conversation-content",
+            "wb.side-panel"
+          ],
+          "permissions": [],
+          "workflows": [
+            "workflows/workbuddy.json"
+          ]
+        },
+        "repoRegistryState": "active",
+        "installedRegistryState": "active",
+        "defs": {
+          "wb.conversation-list": {
+            "inputs": {
+              "keys": [],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "activeSession",
+                "STREAM"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "left"
+            }
+          },
+          "wb.input-box": {
+            "inputs": {
+              "keys": [],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "MESSAGE"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "bottom"
+            }
+          },
+          "wb.conversation-content": {
+            "inputs": {
+              "keys": [
+                "SESSION",
+                "MESSAGE"
+              ],
+              "required": [
+                "SESSION",
+                "MESSAGE"
+              ]
+            },
+            "outputs": {
+              "keys": [
+                "SESSION",
+                "STREAM"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "center"
+            }
+          },
+          "wb.side-panel": {
+            "inputs": {
+              "keys": [
+                "SESSION",
+                "STREAM"
+              ],
+              "required": [
+                "SESSION",
+                "STREAM"
+              ]
+            },
+            "outputs": {
+              "keys": [
+                "SUMMARY"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "right"
+            }
+          }
+        },
+        "definedIn": "C:/Users/Soara/AppData/Local/Programs/Aziya/node-packages/workbuddy-workflow/index.mjs"
+      },
+      "primary": {
+        "name": "WorkBuddy 四板块",
+        "page": "workbuddy",
+        "version": 1,
+        "nodeCount": 4,
+        "edgeCount": 4,
+        "nodeTypes": [
+          "wb.conversation-list",
+          "wb.input-box",
+          "wb.conversation-content",
+          "wb.side-panel"
+        ],
+        "appLayout": {
+          "shape": "scalar",
+          "value": "app"
+        },
+        "layoutRev": 1,
+        "stashed": false,
+        "uiState": {},
+        "boards": {
+          "panels": null,
+          "nodeFormFlags": [
+            "app"
+          ]
+        },
+        "nodes": [
+          {
+            "id": "wb_list_1",
+            "type": "wb.conversation-list",
+            "title": "对话列表",
+            "form": "app",
+            "widgetKeys": [
+              "title",
+              "search"
+            ],
+            "layoutZone": "left",
+            "declaredInputs": {
+              "keys": [],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "activeSession",
+                "STREAM"
+              ],
+              "required": []
+            },
+            "wiredOut": [
+              {
+                "edge": "e1_list_to_content",
+                "handle": "type:activeSession:JSON",
+                "to": "wb_content_1",
+                "toHandle": "type:SESSION:JSON"
+              }
+            ],
+            "wiredIn": []
+          },
+          {
+            "id": "wb_input_1",
+            "type": "wb.input-box",
+            "title": "输入框",
+            "form": "app",
+            "widgetKeys": [],
+            "layoutZone": "bottom",
+            "declaredInputs": {
+              "keys": [],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "MESSAGE"
+              ],
+              "required": []
+            },
+            "wiredOut": [
+              {
+                "edge": "e2_input_to_content",
+                "handle": "type:MESSAGE:STRING",
+                "to": "wb_content_1",
+                "toHandle": "type:MESSAGE:STRING"
+              }
+            ],
+            "wiredIn": []
+          },
+          {
+            "id": "wb_content_1",
+            "type": "wb.conversation-content",
+            "title": "对话内容",
+            "form": "app",
+            "widgetKeys": [
+              "empty_text",
+              "placeholder",
+              "send_label"
+            ],
+            "layoutZone": "center",
+            "declaredInputs": {
+              "keys": [
+                "SESSION",
+                "MESSAGE"
+              ],
+              "required": [
+                "SESSION",
+                "MESSAGE"
+              ]
+            },
+            "declaredOutputs": {
+              "keys": [
+                "SESSION",
+                "STREAM"
+              ],
+              "required": []
+            },
+            "wiredOut": [
+              {
+                "edge": "e3_content_to_side_session",
+                "handle": "type:SESSION:JSON",
+                "to": "wb_side_1",
+                "toHandle": "type:SESSION:JSON"
+              },
+              {
+                "edge": "e4_content_to_side_stream",
+                "handle": "type:STREAM:DATA",
+                "to": "wb_side_1",
+                "toHandle": "type:STREAM:DATA"
+              }
+            ],
+            "wiredIn": [
+              {
+                "edge": "e1_list_to_content",
+                "handle": "type:SESSION:JSON",
+                "from": "wb_list_1",
+                "fromHandle": "type:activeSession:JSON"
+              },
+              {
+                "edge": "e2_input_to_content",
+                "handle": "type:MESSAGE:STRING",
+                "from": "wb_input_1",
+                "fromHandle": "type:MESSAGE:STRING"
+              }
+            ]
+          },
+          {
+            "id": "wb_side_1",
+            "type": "wb.side-panel",
+            "title": "右侧栏",
+            "form": "app",
+            "widgetKeys": [
+              "title"
+            ],
+            "layoutZone": "right",
+            "declaredInputs": {
+              "keys": [
+                "SESSION",
+                "STREAM"
+              ],
+              "required": [
+                "SESSION",
+                "STREAM"
+              ]
+            },
+            "declaredOutputs": {
+              "keys": [
+                "SUMMARY"
+              ],
+              "required": []
+            },
+            "wiredOut": [],
+            "wiredIn": [
+              {
+                "edge": "e3_content_to_side_session",
+                "handle": "type:SESSION:JSON",
+                "from": "wb_content_1",
+                "fromHandle": "type:SESSION:JSON"
+              },
+              {
+                "edge": "e4_content_to_side_stream",
+                "handle": "type:STREAM:DATA",
+                "from": "wb_content_1",
+                "fromHandle": "type:STREAM:DATA"
+              }
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1_list_to_content",
+            "source": "wb_list_1",
+            "target": "wb_content_1",
+            "sourceHandle": "type:activeSession:JSON",
+            "targetHandle": "type:SESSION:JSON"
+          },
+          {
+            "id": "e2_input_to_content",
+            "source": "wb_input_1",
+            "target": "wb_content_1",
+            "sourceHandle": "type:MESSAGE:STRING",
+            "targetHandle": "type:MESSAGE:STRING"
+          },
+          {
+            "id": "e3_content_to_side_session",
+            "source": "wb_content_1",
+            "target": "wb_side_1",
+            "sourceHandle": "type:SESSION:JSON",
+            "targetHandle": "type:SESSION:JSON"
+          },
+          {
+            "id": "e4_content_to_side_stream",
+            "source": "wb_content_1",
+            "target": "wb_side_1",
+            "sourceHandle": "type:STREAM:DATA",
+            "targetHandle": "type:STREAM:DATA"
+          }
+        ]
+      },
+      "permissions": [],
+      "runnable": {
+        "value": "partial",
+        "reason": "装机器 registry state=active、4 类型均有定义与 execute（wb.* 读壳 store 数据）；但无决策循环/未接图执行 Agent 循环，属界面复刻。仓内 registry 亦 active（被 docs/aziya-baseline-manifest.json 标为用户 WIP 不取样）。"
+      }
+    },
+    "dsh": {
+      "files": [
+        {
+          "role": "user-saved-redacted",
+          "sourcePath": "C:/Users/Soara/.aziya/workflows/dsh-workflow.json",
+          "storedPath": "docs/agent-baselines/dsh/dsh-workflow.json",
+          "bytes": 6258,
+          "sha256": "ff0e257fb1e72eb0430ecb1558ee084ebb0454d1036e45fdd57677cfbed34d64",
+          "storedSha256": "14c6cb5b039d115f2b132b528516f33d7581af14829c266ee540a9e1c285bfaf",
+          "storedBytes": 6114,
+          "redactedFields": [
+            "nodes[0].data.widgetValues.signing_secret",
+            "nodes[1].data.widgetValues.signing_secret",
+            "nodes[2].data.widgetValues.signing_secret",
+            "nodes[3].data.widgetValues.signing_secret",
+            "nodes[4].data.widgetValues.signing_secret"
+          ]
+        }
+      ],
+      "package": {
+        "repoPresent": false,
+        "installedPresent": false,
+        "repoManifest": null,
+        "installedManifest": null,
+        "repoRegistryState": null,
+        "installedRegistryState": null,
+        "defs": null,
+        "definedIn": "C:/Users/Soara/AppData/Local/Programs/Aziya/node-packages/dsh-workflow/index.mjs"
+      },
+      "primary": {
+        "name": "DSH 工作流",
+        "page": "dsh-workflow",
+        "version": 5,
+        "nodeCount": 5,
+        "edgeCount": 2,
+        "nodeTypes": [
+          "dsh.start",
+          "dsh.engine",
+          "dsh.chat",
+          "dsh.input",
+          "dsh.sessions"
+        ],
+        "appLayout": {
+          "shape": "object",
+          "gridRootType": "branch",
+          "panelCount": 5,
+          "zones": {
+            "panel:n_sidebar": "left",
+            "panel:n_engine": "left",
+            "panel:n_dialog": "center",
+            "panel:n_start": "right",
+            "panel:n_input": "center"
+          },
+          "layoutVersion": 6,
+          "headerPosition": [
+            "left"
+          ]
+        },
+        "layoutRev": null,
+        "stashed": [],
+        "uiState": {
+          "mode": "edit",
+          "subState": "node"
+        },
+        "boards": {
+          "panels": [
+            {
+              "id": "panel:n_sidebar",
+              "title": "DSH 会话导航",
+              "nodeId": "n_sidebar",
+              "hasTab": true,
+              "hideHeader": null
+            },
+            {
+              "id": "panel:n_engine",
+              "title": "DSH 引擎",
+              "nodeId": "n_engine",
+              "hasTab": false,
+              "hideHeader": null
+            },
+            {
+              "id": "panel:n_dialog",
+              "title": "DSH 对话面板",
+              "nodeId": "n_dialog",
+              "hasTab": true,
+              "hideHeader": null
+            },
+            {
+              "id": "panel:n_input",
+              "title": "DSH 输入区",
+              "nodeId": "n_input",
+              "hasTab": true,
+              "hideHeader": null
+            },
+            {
+              "id": "panel:n_start",
+              "title": "DSH 开始页",
+              "nodeId": "n_start",
+              "hasTab": true,
+              "hideHeader": null
+            }
+          ],
+          "nodeFormFlags": [
+            null
+          ]
+        },
+        "nodes": [
+          {
+            "id": "n_start",
+            "type": "dsh.start",
+            "title": "DSH 开始页",
+            "form": null,
+            "widgetKeys": [
+              "tab",
+              "base",
+              "signing_secret"
+            ],
+            "layoutZone": null,
+            "declaredInputs": null,
+            "declaredOutputs": null,
+            "wiredOut": [],
+            "wiredIn": []
+          },
+          {
+            "id": "n_engine",
+            "type": "dsh.engine",
+            "title": "DSH 引擎",
+            "form": null,
+            "widgetKeys": [
+              "base",
+              "signing_secret"
+            ],
+            "layoutZone": null,
+            "declaredInputs": null,
+            "declaredOutputs": null,
+            "wiredOut": [],
+            "wiredIn": []
+          },
+          {
+            "id": "n_dialog",
+            "type": "dsh.chat",
+            "title": "DSH 对话面板",
+            "form": null,
+            "widgetKeys": [
+              "start_view",
+              "max_messages",
+              "base",
+              "signing_secret"
+            ],
+            "layoutZone": null,
+            "declaredInputs": null,
+            "declaredOutputs": null,
+            "wiredOut": [],
+            "wiredIn": [
+              {
+                "edge": "e_sess_dialog",
+                "handle": "type:SESSION:STRING",
+                "from": "n_sidebar",
+                "fromHandle": "type:SESSIONS:JSON"
+              }
+            ]
+          },
+          {
+            "id": "n_input",
+            "type": "dsh.input",
+            "title": "DSH 输入区",
+            "form": null,
+            "widgetKeys": [
+              "placeholder",
+              "base",
+              "signing_secret"
+            ],
+            "layoutZone": null,
+            "declaredInputs": null,
+            "declaredOutputs": null,
+            "wiredOut": [],
+            "wiredIn": [
+              {
+                "edge": "e_sess_input",
+                "handle": "type:SESSION:STRING",
+                "from": "n_sidebar",
+                "fromHandle": "type:SESSIONS:JSON"
+              }
+            ]
+          },
+          {
+            "id": "n_sidebar",
+            "type": "dsh.sessions",
+            "title": "DSH 会话导航",
+            "form": null,
+            "widgetKeys": [
+              "group_by",
+              "sort_by",
+              "base",
+              "signing_secret"
+            ],
+            "layoutZone": null,
+            "declaredInputs": null,
+            "declaredOutputs": null,
+            "wiredOut": [
+              {
+                "edge": "e_sess_dialog",
+                "handle": "type:SESSIONS:JSON",
+                "to": "n_dialog",
+                "toHandle": "type:SESSION:STRING"
+              },
+              {
+                "edge": "e_sess_input",
+                "handle": "type:SESSIONS:JSON",
+                "to": "n_input",
+                "toHandle": "type:SESSION:STRING"
+              }
+            ],
+            "wiredIn": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_sess_dialog",
+            "source": "n_sidebar",
+            "target": "n_dialog",
+            "sourceHandle": "type:SESSIONS:JSON",
+            "targetHandle": "type:SESSION:STRING"
+          },
+          {
+            "id": "e_sess_input",
+            "source": "n_sidebar",
+            "target": "n_input",
+            "sourceHandle": "type:SESSIONS:JSON",
+            "targetHandle": "type:SESSION:STRING"
+          }
+        ]
+      },
+      "permissions": null,
+      "runnable": {
+        "value": false,
+        "reason": "仓内与安装目录均无 dsh-workflow 包（5 个 dsh.* 类型无定义/执行器），节点被隐形表滤掉，整图不可装载运行。"
+      }
+    },
+    "trae": {
+      "files": [
+        {
+          "role": "user-saved",
+          "sourcePath": "C:/Users/Soara/.aziya/workflows/trae-solo.json",
+          "storedPath": "docs/agent-baselines/trae/trae-solo.json",
+          "bytes": 9257,
+          "sha256": "c55b514ba917035973496de8181b19c2931493e9846ecaa58c72a533bf8be637"
+        }
+      ],
+      "package": {
+        "repoPresent": false,
+        "installedPresent": true,
+        "repoManifest": null,
+        "installedManifest": {
+          "specVersion": 2,
+          "id": "trae-workflow",
+          "name": "Trae 工作台",
+          "version": "0.2.0",
+          "description": "参考 Trae / SOLO 的编程 Agent 工作台与 IDE：任务、流式对话（内置输入区）、上下文、执行记录、资源管理器、Git 状态、文件编辑器、终端和文档面板。共 10 个节点和 1 张预设工作流（通过各栏 tab 手动切换）；模型、助手、工具与权限复用 Aziya 壳，不包含 Trae 私有云账号或 ai_agent.dll。",
+          "category": "Trae",
+          "author": "soara",
+          "license": "MIT",
+          "entry": "index.mjs",
+          "server": "server.mjs",
+          "types": [
+            "trae.tasks",
+            "trae.chat",
+            "trae.context",
+            "trae.review",
+            "trae.engine",
+            "trae.explorer",
+            "trae.git",
+            "trae.editor",
+            "trae.terminal",
+            "trae.docs"
+          ],
+          "workflows": [
+            "workflows/trae-solo.json"
+          ],
+          "permissions": [
+            "network.fetch",
+            "workspace.read"
+          ]
+        },
+        "repoRegistryState": null,
+        "installedRegistryState": "active",
+        "defs": {
+          "trae.tasks": {
+            "inputs": {
+              "keys": [],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "SESSION",
+                "CWD"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "left"
+            }
+          },
+          "trae.chat": {
+            "inputs": {
+              "keys": [
+                "SESSION"
+              ],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "MESSAGES"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "center"
+            }
+          },
+          "trae.context": {
+            "inputs": {
+              "keys": [],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "CONTEXTS"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "right"
+            }
+          },
+          "trae.review": {
+            "inputs": {
+              "keys": [
+                "SESSION"
+              ],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "CHANGES"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "right"
+            }
+          },
+          "trae.engine": {
+            "inputs": {
+              "keys": [
+                "MESSAGE",
+                "SESSION",
+                "CONTEXTS"
+              ],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "RESPONSE",
+                "MESSAGES"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "right"
+            }
+          },
+          "trae.explorer": {
+            "inputs": {
+              "keys": [
+                "CWD"
+              ],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "FILES",
+                "SELECTED",
+                "CWD"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "left"
+            }
+          },
+          "trae.git": {
+            "inputs": {
+              "keys": [
+                "CWD"
+              ],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "STATUS",
+                "BRANCH",
+                "LOG",
+                "CWD"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "left"
+            }
+          },
+          "trae.editor": {
+            "inputs": {
+              "keys": [
+                "PATH",
+                "CONTENT",
+                "CWD"
+              ],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "FILE",
+                "CONTENT"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "center"
+            }
+          },
+          "trae.terminal": {
+            "inputs": {
+              "keys": [
+                "COMMAND",
+                "CWD"
+              ],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "OUTPUT",
+                "CWD"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "bottom"
+            }
+          },
+          "trae.docs": {
+            "inputs": {
+              "keys": [
+                "DOC"
+              ],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "DOC",
+                "PATH"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "right"
+            }
+          }
+        },
+        "definedIn": "C:/Users/Soara/AppData/Local/Programs/Aziya/node-packages/trae-workflow/index.mjs"
+      },
+      "installedPreset": {
+        "sourcePath": "C:/Users/Soara/AppData/Local/Programs/Aziya/node-packages/trae-workflow/workflows/trae-solo.json",
+        "bytes": 10091,
+        "sha256": "0e885c78a3c2180f2889ceb0b318ad4d61f81c1fcade34bba8c3aac5c43e53f8",
+        "identicalToUserSaved": false
+      },
+      "presetDiff": {
+        "userVersion": 13,
+        "installedVersion": 1,
+        "sameNodeIds": true,
+        "widgetDiffs": [
+          {
+            "nodeId": "n_explorer",
+            "onlyUser": [
+              "cwd",
+              "CWD"
+            ],
+            "onlyInst": [
+              "fallbackCwd"
+            ],
+            "changed": []
+          },
+          {
+            "nodeId": "n_git",
+            "onlyUser": [
+              "cwd",
+              "mode",
+              "CWD"
+            ],
+            "onlyInst": [
+              "fallbackCwd"
+            ],
+            "changed": []
+          },
+          {
+            "nodeId": "n_editor",
+            "onlyUser": [
+              "cwd",
+              "path",
+              "PATH",
+              "CONTENT",
+              "CWD"
+            ],
+            "onlyInst": [
+              "fallbackCwd",
+              "fallbackPath"
+            ],
+            "changed": []
+          },
+          {
+            "nodeId": "n_chat",
+            "onlyUser": [
+              "SESSION"
+            ],
+            "onlyInst": [],
+            "changed": []
+          },
+          {
+            "nodeId": "n_review",
+            "onlyUser": [
+              "SESSION"
+            ],
+            "onlyInst": [],
+            "changed": []
+          },
+          {
+            "nodeId": "n_engine",
+            "onlyUser": [
+              "MESSAGE",
+              "SESSION",
+              "CONTEXTS",
+              "approvalRules"
+            ],
+            "onlyInst": [],
+            "changed": []
+          },
+          {
+            "nodeId": "n_terminal",
+            "onlyUser": [
+              "cwd",
+              "COMMAND",
+              "CWD"
+            ],
+            "onlyInst": [
+              "fallbackCwd"
+            ],
+            "changed": []
+          }
+        ],
+        "sameEdges": true,
+        "sameZones": true,
+        "userUiState": {
+          "mode": "use",
+          "subState": null
+        },
+        "installedUiState": null
+      },
+      "primary": {
+        "name": "Trae 工作台",
+        "page": "trae-solo",
+        "version": 13,
+        "nodeCount": 10,
+        "edgeCount": 10,
+        "nodeTypes": [
+          "trae.tasks",
+          "trae.explorer",
+          "trae.git",
+          "trae.editor",
+          "trae.chat",
+          "trae.context",
+          "trae.review",
+          "trae.engine",
+          "trae.terminal",
+          "trae.docs"
+        ],
+        "appLayout": {
+          "shape": "object",
+          "gridRootType": "branch",
+          "panelCount": 10,
+          "zones": {
+            "panel:n_engine": "right",
+            "panel:n_context": "right",
+            "panel:n_chat": "right",
+            "panel:n_git": "left",
+            "panel:n_editor": "center",
+            "panel:n_explorer": "left",
+            "panel:n_tasks": "left",
+            "panel:n_review": "right",
+            "panel:n_terminal": "right",
+            "panel:n_docs": "right"
+          },
+          "layoutVersion": 6,
+          "headerPosition": [
+            "left",
+            "right"
+          ]
+        },
+        "layoutRev": null,
+        "stashed": [],
+        "uiState": {
+          "mode": "use",
+          "subState": null
+        },
+        "boards": {
+          "panels": [
+            {
+              "id": "panel:n_explorer",
+              "title": "资源管理器",
+              "nodeId": "n_explorer",
+              "hasTab": true,
+              "hideHeader": null
+            },
+            {
+              "id": "panel:n_git",
+              "title": "源代码管理",
+              "nodeId": "n_git",
+              "hasTab": true,
+              "hideHeader": null
+            },
+            {
+              "id": "panel:n_tasks",
+              "title": "Trae 任务",
+              "nodeId": "n_tasks",
+              "hasTab": true,
+              "hideHeader": null
+            },
+            {
+              "id": "panel:n_editor",
+              "title": "代码编辑器",
+              "nodeId": "n_editor",
+              "hasTab": true,
+              "hideHeader": null
+            },
+            {
+              "id": "panel:n_chat",
+              "title": "TRAE 对话",
+              "nodeId": "n_chat",
+              "hasTab": true,
+              "hideHeader": null
+            },
+            {
+              "id": "panel:n_review",
+              "title": "执行与改动",
+              "nodeId": "n_review",
+              "hasTab": true,
+              "hideHeader": null
+            },
+            {
+              "id": "panel:n_engine",
+              "title": "Trae Agent 引擎",
+              "nodeId": "n_engine",
+              "hasTab": true,
+              "hideHeader": null
+            },
+            {
+              "id": "panel:n_terminal",
+              "title": "终端",
+              "nodeId": "n_terminal",
+              "hasTab": true,
+              "hideHeader": null
+            },
+            {
+              "id": "panel:n_context",
+              "title": "Trae 上下文",
+              "nodeId": "n_context",
+              "hasTab": true,
+              "hideHeader": null
+            },
+            {
+              "id": "panel:n_docs",
+              "title": "文档",
+              "nodeId": "n_docs",
+              "hasTab": false,
+              "hideHeader": null
+            }
+          ],
+          "nodeFormFlags": [
+            null,
+            "app"
+          ]
+        },
+        "nodes": [
+          {
+            "id": "n_tasks",
+            "type": "trae.tasks",
+            "title": "Trae 任务",
+            "form": null,
+            "widgetKeys": [
+              "panel_title"
+            ],
+            "layoutZone": "left",
+            "declaredInputs": {
+              "keys": [],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "SESSION",
+                "CWD"
+              ],
+              "required": []
+            },
+            "wiredOut": [
+              {
+                "edge": "e_tasks_chat",
+                "handle": "type:SESSION:JSON",
+                "to": "n_chat",
+                "toHandle": "type:SESSION:JSON"
+              },
+              {
+                "edge": "e_tasks_engine",
+                "handle": "type:SESSION:JSON",
+                "to": "n_engine",
+                "toHandle": "type:SESSION:JSON"
+              },
+              {
+                "edge": "e_tasks_review",
+                "handle": "type:SESSION:JSON",
+                "to": "n_review",
+                "toHandle": "type:SESSION:JSON"
+              },
+              {
+                "edge": "e_tasks_explorer",
+                "handle": "type:CWD:STRING",
+                "to": "n_explorer",
+                "toHandle": "type:CWD:STRING"
+              }
+            ],
+            "wiredIn": []
+          },
+          {
+            "id": "n_explorer",
+            "type": "trae.explorer",
+            "title": "资源管理器",
+            "form": null,
+            "widgetKeys": [
+              "panel_title",
+              "cwd",
+              "filter",
+              "CWD"
+            ],
+            "layoutZone": "left",
+            "declaredInputs": {
+              "keys": [
+                "CWD"
+              ],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "FILES",
+                "SELECTED",
+                "CWD"
+              ],
+              "required": []
+            },
+            "wiredOut": [
+              {
+                "edge": "e_explorer_editor",
+                "handle": "type:SELECTED:STRING",
+                "to": "n_editor",
+                "toHandle": "type:PATH:STRING"
+              },
+              {
+                "edge": "e_explorer_git",
+                "handle": "type:CWD:STRING",
+                "to": "n_git",
+                "toHandle": "type:CWD:STRING"
+              },
+              {
+                "edge": "e_explorer_editor_cwd",
+                "handle": "type:CWD:STRING",
+                "to": "n_editor",
+                "toHandle": "type:CWD:STRING"
+              },
+              {
+                "edge": "e_explorer_terminal",
+                "handle": "type:CWD:STRING",
+                "to": "n_terminal",
+                "toHandle": "type:CWD:STRING"
+              }
+            ],
+            "wiredIn": [
+              {
+                "edge": "e_tasks_explorer",
+                "handle": "type:CWD:STRING",
+                "from": "n_tasks",
+                "fromHandle": "type:CWD:STRING"
+              }
+            ]
+          },
+          {
+            "id": "n_git",
+            "type": "trae.git",
+            "title": "源代码管理",
+            "form": null,
+            "widgetKeys": [
+              "panel_title",
+              "cwd",
+              "mode",
+              "CWD"
+            ],
+            "layoutZone": "left",
+            "declaredInputs": {
+              "keys": [
+                "CWD"
+              ],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "STATUS",
+                "BRANCH",
+                "LOG",
+                "CWD"
+              ],
+              "required": []
+            },
+            "wiredOut": [],
+            "wiredIn": [
+              {
+                "edge": "e_explorer_git",
+                "handle": "type:CWD:STRING",
+                "from": "n_explorer",
+                "fromHandle": "type:CWD:STRING"
+              }
+            ]
+          },
+          {
+            "id": "n_editor",
+            "type": "trae.editor",
+            "title": "代码编辑器",
+            "form": null,
+            "widgetKeys": [
+              "panel_title",
+              "cwd",
+              "path",
+              "readOnly",
+              "PATH",
+              "CONTENT",
+              "CWD"
+            ],
+            "layoutZone": "center",
+            "declaredInputs": {
+              "keys": [
+                "PATH",
+                "CONTENT",
+                "CWD"
+              ],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "FILE",
+                "CONTENT"
+              ],
+              "required": []
+            },
+            "wiredOut": [],
+            "wiredIn": [
+              {
+                "edge": "e_explorer_editor",
+                "handle": "type:PATH:STRING",
+                "from": "n_explorer",
+                "fromHandle": "type:SELECTED:STRING"
+              },
+              {
+                "edge": "e_explorer_editor_cwd",
+                "handle": "type:CWD:STRING",
+                "from": "n_explorer",
+                "fromHandle": "type:CWD:STRING"
+              }
+            ]
+          },
+          {
+            "id": "n_chat",
+            "type": "trae.chat",
+            "title": "TRAE 对话",
+            "form": null,
+            "widgetKeys": [
+              "panel_title",
+              "SESSION"
+            ],
+            "layoutZone": "center",
+            "declaredInputs": {
+              "keys": [
+                "SESSION"
+              ],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "MESSAGES"
+              ],
+              "required": []
+            },
+            "wiredOut": [],
+            "wiredIn": [
+              {
+                "edge": "e_tasks_chat",
+                "handle": "type:SESSION:JSON",
+                "from": "n_tasks",
+                "fromHandle": "type:SESSION:JSON"
+              }
+            ]
+          },
+          {
+            "id": "n_context",
+            "type": "trae.context",
+            "title": "Trae 上下文",
+            "form": null,
+            "widgetKeys": [
+              "panel_title"
+            ],
+            "layoutZone": "right",
+            "declaredInputs": {
+              "keys": [],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "CONTEXTS"
+              ],
+              "required": []
+            },
+            "wiredOut": [
+              {
+                "edge": "e_context_engine",
+                "handle": "type:CONTEXTS:JSON",
+                "to": "n_engine",
+                "toHandle": "type:CONTEXTS:JSON"
+              }
+            ],
+            "wiredIn": []
+          },
+          {
+            "id": "n_review",
+            "type": "trae.review",
+            "title": "执行与改动",
+            "form": null,
+            "widgetKeys": [
+              "panel_title",
+              "SESSION"
+            ],
+            "layoutZone": "right",
+            "declaredInputs": {
+              "keys": [
+                "SESSION"
+              ],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "CHANGES"
+              ],
+              "required": []
+            },
+            "wiredOut": [],
+            "wiredIn": [
+              {
+                "edge": "e_tasks_review",
+                "handle": "type:SESSION:JSON",
+                "from": "n_tasks",
+                "fromHandle": "type:SESSION:JSON"
+              }
+            ]
+          },
+          {
+            "id": "n_engine",
+            "type": "trae.engine",
+            "title": "Trae Agent 引擎",
+            "form": null,
+            "widgetKeys": [
+              "panel_title",
+              "mode",
+              "approval",
+              "maxTurns",
+              "MESSAGE",
+              "SESSION",
+              "CONTEXTS",
+              "approvalRules"
+            ],
+            "layoutZone": "right",
+            "declaredInputs": {
+              "keys": [
+                "MESSAGE",
+                "SESSION",
+                "CONTEXTS"
+              ],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "RESPONSE",
+                "MESSAGES"
+              ],
+              "required": []
+            },
+            "wiredOut": [
+              {
+                "edge": "e_engine_docs",
+                "handle": "type:RESPONSE:STRING",
+                "to": "n_docs",
+                "toHandle": "type:DOC:STRING"
+              }
+            ],
+            "wiredIn": [
+              {
+                "edge": "e_tasks_engine",
+                "handle": "type:SESSION:JSON",
+                "from": "n_tasks",
+                "fromHandle": "type:SESSION:JSON"
+              },
+              {
+                "edge": "e_context_engine",
+                "handle": "type:CONTEXTS:JSON",
+                "from": "n_context",
+                "fromHandle": "type:CONTEXTS:JSON"
+              }
+            ]
+          },
+          {
+            "id": "n_terminal",
+            "type": "trae.terminal",
+            "title": "终端",
+            "form": null,
+            "widgetKeys": [
+              "panel_title",
+              "cwd",
+              "mode",
+              "COMMAND",
+              "CWD"
+            ],
+            "layoutZone": "bottom",
+            "declaredInputs": {
+              "keys": [
+                "COMMAND",
+                "CWD"
+              ],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "OUTPUT",
+                "CWD"
+              ],
+              "required": []
+            },
+            "wiredOut": [],
+            "wiredIn": [
+              {
+                "edge": "e_explorer_terminal",
+                "handle": "type:CWD:STRING",
+                "from": "n_explorer",
+                "fromHandle": "type:CWD:STRING"
+              }
+            ]
+          },
+          {
+            "id": "n_docs",
+            "type": "trae.docs",
+            "title": "Trae 文档",
+            "form": "app",
+            "widgetKeys": [
+              "panel_title",
+              "docsDir"
+            ],
+            "layoutZone": "right",
+            "declaredInputs": {
+              "keys": [
+                "DOC"
+              ],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "DOC",
+                "PATH"
+              ],
+              "required": []
+            },
+            "wiredOut": [],
+            "wiredIn": [
+              {
+                "edge": "e_engine_docs",
+                "handle": "type:DOC:STRING",
+                "from": "n_engine",
+                "fromHandle": "type:RESPONSE:STRING"
+              }
+            ]
+          }
+        ],
+        "edges": [
+          {
+            "id": "e_tasks_chat",
+            "source": "n_tasks",
+            "target": "n_chat",
+            "sourceHandle": "type:SESSION:JSON",
+            "targetHandle": "type:SESSION:JSON"
+          },
+          {
+            "id": "e_tasks_engine",
+            "source": "n_tasks",
+            "target": "n_engine",
+            "sourceHandle": "type:SESSION:JSON",
+            "targetHandle": "type:SESSION:JSON"
+          },
+          {
+            "id": "e_tasks_review",
+            "source": "n_tasks",
+            "target": "n_review",
+            "sourceHandle": "type:SESSION:JSON",
+            "targetHandle": "type:SESSION:JSON"
+          },
+          {
+            "id": "e_context_engine",
+            "source": "n_context",
+            "target": "n_engine",
+            "sourceHandle": "type:CONTEXTS:JSON",
+            "targetHandle": "type:CONTEXTS:JSON"
+          },
+          {
+            "id": "e_tasks_explorer",
+            "source": "n_tasks",
+            "target": "n_explorer",
+            "sourceHandle": "type:CWD:STRING",
+            "targetHandle": "type:CWD:STRING"
+          },
+          {
+            "id": "e_explorer_editor",
+            "source": "n_explorer",
+            "target": "n_editor",
+            "sourceHandle": "type:SELECTED:STRING",
+            "targetHandle": "type:PATH:STRING"
+          },
+          {
+            "id": "e_explorer_git",
+            "source": "n_explorer",
+            "target": "n_git",
+            "sourceHandle": "type:CWD:STRING",
+            "targetHandle": "type:CWD:STRING"
+          },
+          {
+            "id": "e_explorer_editor_cwd",
+            "source": "n_explorer",
+            "target": "n_editor",
+            "sourceHandle": "type:CWD:STRING",
+            "targetHandle": "type:CWD:STRING"
+          },
+          {
+            "id": "e_explorer_terminal",
+            "source": "n_explorer",
+            "target": "n_terminal",
+            "sourceHandle": "type:CWD:STRING",
+            "targetHandle": "type:CWD:STRING"
+          },
+          {
+            "id": "e_engine_docs",
+            "source": "n_engine",
+            "target": "n_docs",
+            "sourceHandle": "type:RESPONSE:STRING",
+            "targetHandle": "type:DOC:STRING"
+          }
+        ]
+      },
+      "permissions": [
+        "network.fetch",
+        "workspace.read"
+      ],
+      "runnable": {
+        "value": "installed-only",
+        "reason": "装机器 registry state=active、10 类型有定义（index.mjs/server.mjs 含 server 执行）；但仓内无 trae-workflow 目录（仅安装态存在），源码未入仓，且非接入图执行引擎的决策循环。"
+      }
+    },
+    "evox": {
+      "files": [
+        {
+          "role": "user-wip-reference-only",
+          "sourcePath": "C:/Users/Soara/.aziya/workflows/evox.json",
+          "storedPath": null,
+          "bytes": 2517,
+          "sha256": "ec5f7daf41c4439d0796001f30dfcbf055f38084be78fd138b9fa087deb9997d",
+          "note": "用户 WIP，只读不进仓（§5.3）；仅登记路径与 sha256，本仓无副本。"
+        }
+      ],
+      "package": {
+        "repoPresent": false,
+        "installedPresent": true,
+        "repoManifest": null,
+        "installedManifest": {
+          "specVersion": 2,
+          "id": "evox-workflow",
+          "name": "EvoX 工作流",
+          "version": "0.2.0",
+          "description": "EvoX（Go/Wails 桌面 AI 工作台）1:1 节点还原，按原版真实结构：3 个应用板块（chat/code/cowork，源码 surfaceId 模块证实）+ 模态功能面（蜂群/记忆/进化/议会/名册）。5 节点：板块壳（导航切换）、会话（消息区）、工作区（板块任务+模态面聚合）、输入区、引擎读数。取数直读 EvoX 本地数据（~/.evox/agent），不依赖 EvoX 进程在线。",
+          "category": "EvoX",
+          "author": "soara",
+          "license": "MIT",
+          "entry": "index.mjs",
+          "server": "server.mjs",
+          "types": [
+            "evox.shell",
+            "evox.chat",
+            "evox.work",
+            "evox.composer",
+            "evox.engine"
+          ],
+          "permissions": [],
+          "workflows": [
+            "workflows/evox.json"
+          ]
+        },
+        "repoRegistryState": null,
+        "installedRegistryState": "active",
+        "defs": {
+          "evox.shell": {
+            "inputs": {
+              "keys": [],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "ACTIVE",
+                "MODAL"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "left"
+            }
+          },
+          "evox.chat": {
+            "inputs": {
+              "keys": [],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "SESSION",
+                "MESSAGES",
+                "SESSIONS"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "center"
+            }
+          },
+          "evox.work": {
+            "inputs": {
+              "keys": [
+                "MODAL",
+                "ACTIVE"
+              ],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "ROWS",
+                "MODE"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "center"
+            }
+          },
+          "evox.composer": {
+            "inputs": {
+              "keys": [
+                "activeSession"
+              ],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "MESSAGE"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "bottom"
+            }
+          },
+          "evox.engine": {
+            "inputs": {
+              "keys": [],
+              "required": []
+            },
+            "outputs": {
+              "keys": [
+                "FACTS"
+              ],
+              "required": []
+            },
+            "layout": {
+              "zone": "right"
+            }
+          }
+        },
+        "definedIn": "C:/Users/Soara/AppData/Local/Programs/Aziya/node-packages/evox-workflow/index.mjs"
+      },
+      "installedPreset": {
+        "sourcePath": "C:/Users/Soara/AppData/Local/Programs/Aziya/node-packages/evox-workflow/workflows/evox.json",
+        "bytes": 2517,
+        "sha256": "ec5f7daf41c4439d0796001f30dfcbf055f38084be78fd138b9fa087deb9997d",
+        "identicalToUserWip": true
+      },
+      "primary": {
+        "name": "EvoX 应用壳",
+        "page": "evox",
+        "version": 2,
+        "nodeCount": 5,
+        "edgeCount": 4,
+        "nodeTypes": [
+          "evox.shell",
+          "evox.chat",
+          "evox.work",
+          "evox.composer",
+          "evox.engine"
+        ],
+        "appLayout": {
+          "shape": "scalar",
+          "value": "app"
+        },
+        "layoutRev": 1,
+        "stashed": false,
+        "uiState": {},
+        "boards": {
+          "panels": null,
+          "nodeFormFlags": [
+            "app"
+          ]
+        },
+        "nodes": [
+          {
+            "id": "ev_shell_1",
+            "type": "evox.shell",
+            "title": "板块壳",
+            "form": "app",
+            "widgetKeys": [
+              "title"
+            ],
+            "layoutZone": "left",
+            "declaredInputs": {
+              "keys": [],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "ACTIVE",
+                "MODAL"
+              ],
+              "required": []
+            },
+            "wiredOut": [
+              {
+                "edge": "e1_shell_to_chat",
+                "handle": "type:ACTIVE:STRING",
+                "to": "ev_chat_1",
+                "toHandle": "type:ACTIVE:STRING"
+              },
+              {
+                "edge": "e2_shell_to_work",
+                "handle": "type:MODAL:STRING",
+                "to": "ev_work_1",
+                "toHandle": "type:MODAL:STRING"
+              },
+              {
+                "edge": "e3_shell_to_work_active",
+                "handle": "type:ACTIVE:STRING",
+                "to": "ev_work_1",
+                "toHandle": "type:ACTIVE:STRING"
+              }
+            ],
+            "wiredIn": []
+          },
+          {
+            "id": "ev_chat_1",
+            "type": "evox.chat",
+            "title": "会话",
+            "form": "app",
+            "widgetKeys": [
+              "title",
+              "session"
+            ],
+            "layoutZone": "center",
+            "declaredInputs": {
+              "keys": [],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "SESSION",
+                "MESSAGES",
+                "SESSIONS"
+              ],
+              "required": []
+            },
+            "wiredOut": [],
+            "wiredIn": [
+              {
+                "edge": "e1_shell_to_chat",
+                "handle": "type:ACTIVE:STRING",
+                "from": "ev_shell_1",
+                "fromHandle": "type:ACTIVE:STRING"
+              },
+              {
+                "edge": "e4_composer_to_chat",
+                "handle": "type:MESSAGE:STRING",
+                "from": "ev_composer_1",
+                "fromHandle": "type:MESSAGE:STRING"
+              }
+            ]
+          },
+          {
+            "id": "ev_work_1",
+            "type": "evox.work",
+            "title": "工作区",
+            "form": "app",
+            "widgetKeys": [
+              "title",
+              "mode"
+            ],
+            "layoutZone": "center",
+            "declaredInputs": {
+              "keys": [
+                "MODAL",
+                "ACTIVE"
+              ],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "ROWS",
+                "MODE"
+              ],
+              "required": []
+            },
+            "wiredOut": [],
+            "wiredIn": [
+              {
+                "edge": "e2_shell_to_work",
+                "handle": "type:MODAL:STRING",
+                "from": "ev_shell_1",
+                "fromHandle": "type:MODAL:STRING"
+              },
+              {
+                "edge": "e3_shell_to_work_active",
+                "handle": "type:ACTIVE:STRING",
+                "from": "ev_shell_1",
+                "fromHandle": "type:ACTIVE:STRING"
+              }
+            ]
+          },
+          {
+            "id": "ev_composer_1",
+            "type": "evox.composer",
+            "title": "输入区",
+            "form": "app",
+            "widgetKeys": [
+              "placeholder"
+            ],
+            "layoutZone": "bottom",
+            "declaredInputs": {
+              "keys": [
+                "activeSession"
+              ],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "MESSAGE"
+              ],
+              "required": []
+            },
+            "wiredOut": [
+              {
+                "edge": "e4_composer_to_chat",
+                "handle": "type:MESSAGE:STRING",
+                "to": "ev_chat_1",
+                "toHandle": "type:MESSAGE:STRING"
+              }
+            ],
+            "wiredIn": []
+          },
+          {
+            "id": "ev_engine_1",
+            "type": "evox.engine",
+            "title": "引擎",
+            "form": "app",
+            "widgetKeys": [],
+            "layoutZone": "right",
+            "declaredInputs": {
+              "keys": [],
+              "required": []
+            },
+            "declaredOutputs": {
+              "keys": [
+                "FACTS"
+              ],
+              "required": []
+            },
+            "wiredOut": [],
+            "wiredIn": []
+          }
+        ],
+        "edges": [
+          {
+            "id": "e1_shell_to_chat",
+            "source": "ev_shell_1",
+            "target": "ev_chat_1",
+            "sourceHandle": "type:ACTIVE:STRING",
+            "targetHandle": "type:ACTIVE:STRING"
+          },
+          {
+            "id": "e2_shell_to_work",
+            "source": "ev_shell_1",
+            "target": "ev_work_1",
+            "sourceHandle": "type:MODAL:STRING",
+            "targetHandle": "type:MODAL:STRING"
+          },
+          {
+            "id": "e3_shell_to_work_active",
+            "source": "ev_shell_1",
+            "target": "ev_work_1",
+            "sourceHandle": "type:ACTIVE:STRING",
+            "targetHandle": "type:ACTIVE:STRING"
+          },
+          {
+            "id": "e4_composer_to_chat",
+            "source": "ev_composer_1",
+            "target": "ev_chat_1",
+            "sourceHandle": "type:MESSAGE:STRING",
+            "targetHandle": "type:MESSAGE:STRING"
+          }
+        ]
+      },
+      "permissions": [],
+      "runnable": {
+        "value": "installed-only",
+        "reason": "装机器 registry state=active、5 类型有定义且带 server.mjs；仓内无 evox-workflow 目录，用户 WIP 原件不进仓，非决策循环。"
+      }
+    }
+  },
+  "missing": [
+    {
+      "baseline": "dsh",
+      "item": "package dsh-workflow（5 个 dsh.* 节点定义/执行器/权限清单）",
+      "check": "node-packages/ 与安装目录 node-packages/ 均不存在"
+    },
+    {
+      "baseline": "trae",
+      "item": "package trae-workflow 源码入仓（仓内缺，仅安装目录存在）",
+      "check": "node-packages/trae-workflow 不存在"
+    },
+    {
+      "baseline": "evox",
+      "item": "package evox-workflow 源码入仓（仓内缺，仅安装目录存在；用户 WIP 原件只读不进仓）",
+      "check": "node-packages/evox-workflow 不存在"
+    }
+  ],
+  "notes": [
+    "evox.json 按任务书 §5.3 只读不进仓，仅记录路径与 sha256；dsh 原件中的 signing_secret 已脱敏（redactedFields 明列字段路径）。",
+    "四条基线均无接入图执行引擎的 Agent 决策循环（LoopProxyAction/agent-loop 只服务聊天壳），因此都不属于「可运行 Agent」。",
+    "TRAE 用户保存版与安装包预设存在版本差（见 inventory.trae.presetDiff）：用户版新版 widgetValues 含端口同名键、fallbackCwd/fallbackPath 改名 cwd/path；节点/边/板块一致。"
+  ]
+}

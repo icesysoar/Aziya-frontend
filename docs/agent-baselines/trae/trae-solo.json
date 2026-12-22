@@ -1,0 +1,455 @@
+{
+ "page": "trae-solo",
+ "name": "Trae 工作台",
+ "version": 13,
+ "appLayout": {
+  "grid": {
+   "root": {
+    "type": "branch",
+    "data": [
+     {
+      "type": "leaf",
+      "data": {
+       "views": [
+        "panel:n_explorer",
+        "panel:n_git",
+        "panel:n_tasks"
+       ],
+       "activeView": "panel:n_git",
+       "id": "900108",
+       "headerPosition": "left"
+      },
+      "size": 548
+     },
+     {
+      "type": "leaf",
+      "data": {
+       "views": [
+        "panel:n_editor"
+       ],
+       "activeView": "panel:n_editor",
+       "id": "900100"
+      },
+      "size": 788
+     },
+     {
+      "type": "leaf",
+      "data": {
+       "views": [
+        "panel:n_chat",
+        "panel:n_review",
+        "panel:n_engine",
+        "panel:n_terminal",
+        "panel:n_context",
+        "panel:n_docs"
+       ],
+       "activeView": "panel:n_chat",
+       "id": "900099",
+       "headerPosition": "right"
+      },
+      "size": 584
+     }
+    ],
+    "size": 1032
+   },
+   "width": 1920,
+   "height": 1032,
+   "orientation": "HORIZONTAL"
+  },
+  "panels": {
+   "panel:n_explorer": {
+    "id": "panel:n_explorer",
+    "contentComponent": "node-panel",
+    "tabComponent": "props.defaultTabComponent",
+    "params": {
+     "nodeId": "n_explorer"
+    },
+    "title": "资源管理器"
+   },
+   "panel:n_git": {
+    "id": "panel:n_git",
+    "contentComponent": "node-panel",
+    "tabComponent": "props.defaultTabComponent",
+    "params": {
+     "nodeId": "n_git"
+    },
+    "title": "源代码管理"
+   },
+   "panel:n_tasks": {
+    "id": "panel:n_tasks",
+    "contentComponent": "node-panel",
+    "tabComponent": "props.defaultTabComponent",
+    "params": {
+     "nodeId": "n_tasks"
+    },
+    "title": "Trae 任务"
+   },
+   "panel:n_editor": {
+    "id": "panel:n_editor",
+    "contentComponent": "node-panel",
+    "tabComponent": "props.defaultTabComponent",
+    "params": {
+     "nodeId": "n_editor"
+    },
+    "title": "代码编辑器"
+   },
+   "panel:n_chat": {
+    "id": "panel:n_chat",
+    "contentComponent": "node-panel",
+    "tabComponent": "props.defaultTabComponent",
+    "params": {
+     "nodeId": "n_chat"
+    },
+    "title": "TRAE 对话"
+   },
+   "panel:n_review": {
+    "id": "panel:n_review",
+    "contentComponent": "node-panel",
+    "tabComponent": "props.defaultTabComponent",
+    "params": {
+     "nodeId": "n_review"
+    },
+    "title": "执行与改动"
+   },
+   "panel:n_engine": {
+    "id": "panel:n_engine",
+    "contentComponent": "node-panel",
+    "tabComponent": "props.defaultTabComponent",
+    "params": {
+     "nodeId": "n_engine"
+    },
+    "title": "Trae Agent 引擎"
+   },
+   "panel:n_terminal": {
+    "id": "panel:n_terminal",
+    "contentComponent": "node-panel",
+    "tabComponent": "props.defaultTabComponent",
+    "params": {
+     "nodeId": "n_terminal"
+    },
+    "title": "终端"
+   },
+   "panel:n_context": {
+    "id": "panel:n_context",
+    "contentComponent": "node-panel",
+    "tabComponent": "props.defaultTabComponent",
+    "params": {
+     "nodeId": "n_context"
+    },
+    "title": "Trae 上下文"
+   },
+   "panel:n_docs": {
+    "id": "panel:n_docs",
+    "contentComponent": "node-panel",
+    "params": {
+     "nodeId": "n_docs"
+    },
+    "title": "文档"
+   }
+  },
+  "activeGroup": "900099",
+  "__aziyaZones": {
+   "panel:n_engine": "right",
+   "panel:n_context": "right",
+   "panel:n_chat": "right",
+   "panel:n_git": "left",
+   "panel:n_editor": "center",
+   "panel:n_explorer": "left",
+   "panel:n_tasks": "left",
+   "panel:n_review": "right",
+   "panel:n_terminal": "right",
+   "panel:n_docs": "right"
+  },
+  "__aziyaLayoutVersion": 6
+ },
+ "layoutRev": null,
+ "stashed": [],
+ "uiState": {
+  "mode": "use",
+  "subState": null
+ },
+ "savedAt": "2026-12-19T09:41:10.536Z",
+ "groups": [],
+ "nodes": [
+  {
+   "id": "n_tasks",
+   "type": "trae.tasks",
+   "position": {
+    "x": 40,
+    "y": 40
+   },
+   "data": {
+    "nodeType": "trae.tasks",
+    "title": "Trae 任务",
+    "widgetValues": {
+     "panel_title": "任务"
+    },
+    "status": "idle",
+    "progress": null,
+    "collapsed": false
+   }
+  },
+  {
+   "id": "n_explorer",
+   "type": "trae.explorer",
+   "position": {
+    "x": 40,
+    "y": 193.00018310546875
+   },
+   "data": {
+    "nodeType": "trae.explorer",
+    "title": "资源管理器",
+    "widgetValues": {
+     "panel_title": "资源管理器",
+     "cwd": "",
+     "filter": "**/*",
+     "CWD": ""
+    },
+    "status": "idle",
+    "progress": null,
+    "collapsed": false
+   }
+  },
+  {
+   "id": "n_git",
+   "type": "trae.git",
+   "position": {
+    "x": 135,
+    "y": 346.0003662109375
+   },
+   "data": {
+    "nodeType": "trae.git",
+    "title": "源代码管理",
+    "widgetValues": {
+     "panel_title": "源代码管理",
+     "cwd": "",
+     "mode": "workspace",
+     "CWD": ""
+    },
+    "status": "idle",
+    "progress": null,
+    "collapsed": false,
+    "display": true
+   }
+  },
+  {
+   "id": "n_editor",
+   "type": "trae.editor",
+   "position": {
+    "x": 325,
+    "y": 346.0003662109375
+   },
+   "data": {
+    "nodeType": "trae.editor",
+    "title": "代码编辑器",
+    "widgetValues": {
+     "panel_title": "代码编辑器",
+     "cwd": "",
+     "path": "",
+     "readOnly": false,
+     "PATH": "",
+     "CONTENT": "",
+     "CWD": ""
+    },
+    "status": "idle",
+    "progress": null,
+    "collapsed": false
+   }
+  },
+  {
+   "id": "n_chat",
+   "type": "trae.chat",
+   "position": {
+    "x": 230,
+    "y": 193.00018310546875
+   },
+   "data": {
+    "nodeType": "trae.chat",
+    "title": "TRAE 对话",
+    "widgetValues": {
+     "panel_title": "TRAE 对话",
+     "SESSION": ""
+    },
+    "status": "idle",
+    "progress": null,
+    "collapsed": false
+   }
+  },
+  {
+   "id": "n_context",
+   "type": "trae.context",
+   "position": {
+    "x": 230,
+    "y": 40
+   },
+   "data": {
+    "nodeType": "trae.context",
+    "title": "Trae 上下文",
+    "widgetValues": {
+     "panel_title": "上下文"
+    },
+    "status": "idle",
+    "progress": null,
+    "collapsed": false
+   }
+  },
+  {
+   "id": "n_review",
+   "type": "trae.review",
+   "position": {
+    "x": 420,
+    "y": 193.00018310546875
+   },
+   "data": {
+    "nodeType": "trae.review",
+    "title": "执行与改动",
+    "widgetValues": {
+     "panel_title": "执行与改动",
+     "SESSION": ""
+    },
+    "status": "idle",
+    "progress": null,
+    "collapsed": false
+   }
+  },
+  {
+   "id": "n_engine",
+   "type": "trae.engine",
+   "position": {
+    "x": 610,
+    "y": 193.00018310546875
+   },
+   "data": {
+    "nodeType": "trae.engine",
+    "title": "Trae Agent 引擎",
+    "widgetValues": {
+     "panel_title": "Agent 引擎",
+     "mode": "workspace",
+     "approval": "auto",
+     "maxTurns": 20,
+     "MESSAGE": "",
+     "SESSION": "",
+     "CONTEXTS": "",
+     "approvalRules": ""
+    },
+    "status": "idle",
+    "progress": null,
+    "collapsed": false
+   }
+  },
+  {
+   "id": "n_terminal",
+   "type": "trae.terminal",
+   "position": {
+    "x": 515,
+    "y": 346.0003662109375
+   },
+   "data": {
+    "nodeType": "trae.terminal",
+    "title": "终端",
+    "widgetValues": {
+     "panel_title": "终端",
+     "cwd": "",
+     "mode": "workspace",
+     "COMMAND": "",
+     "CWD": ""
+    },
+    "status": "idle",
+    "progress": null,
+    "collapsed": false
+   }
+  },
+  {
+   "id": "n_docs",
+   "type": "trae.docs",
+   "position": {
+    "x": 1320,
+    "y": 80
+   },
+   "data": {
+    "nodeType": "trae.docs",
+    "title": "Trae 文档",
+    "widgetValues": {
+     "panel_title": "文档",
+     "docsDir": "docs"
+    },
+    "status": "idle",
+    "progress": null,
+    "collapsed": false,
+    "form": "app"
+   }
+  }
+ ],
+ "edges": [
+  {
+   "id": "e_tasks_chat",
+   "source": "n_tasks",
+   "target": "n_chat",
+   "sourceHandle": "type:SESSION:JSON",
+   "targetHandle": "type:SESSION:JSON"
+  },
+  {
+   "id": "e_tasks_engine",
+   "source": "n_tasks",
+   "target": "n_engine",
+   "sourceHandle": "type:SESSION:JSON",
+   "targetHandle": "type:SESSION:JSON"
+  },
+  {
+   "id": "e_tasks_review",
+   "source": "n_tasks",
+   "target": "n_review",
+   "sourceHandle": "type:SESSION:JSON",
+   "targetHandle": "type:SESSION:JSON"
+  },
+  {
+   "id": "e_context_engine",
+   "source": "n_context",
+   "target": "n_engine",
+   "sourceHandle": "type:CONTEXTS:JSON",
+   "targetHandle": "type:CONTEXTS:JSON"
+  },
+  {
+   "id": "e_tasks_explorer",
+   "source": "n_tasks",
+   "target": "n_explorer",
+   "sourceHandle": "type:CWD:STRING",
+   "targetHandle": "type:CWD:STRING"
+  },
+  {
+   "id": "e_explorer_editor",
+   "source": "n_explorer",
+   "target": "n_editor",
+   "sourceHandle": "type:SELECTED:STRING",
+   "targetHandle": "type:PATH:STRING"
+  },
+  {
+   "id": "e_explorer_git",
+   "source": "n_explorer",
+   "target": "n_git",
+   "sourceHandle": "type:CWD:STRING",
+   "targetHandle": "type:CWD:STRING"
+  },
+  {
+   "id": "e_explorer_editor_cwd",
+   "source": "n_explorer",
+   "target": "n_editor",
+   "sourceHandle": "type:CWD:STRING",
+   "targetHandle": "type:CWD:STRING"
+  },
+  {
+   "id": "e_explorer_terminal",
+   "source": "n_explorer",
+   "target": "n_terminal",
+   "sourceHandle": "type:CWD:STRING",
+   "targetHandle": "type:CWD:STRING"
+  },
+  {
+   "id": "e_engine_docs",
+   "source": "n_engine",
+   "target": "n_docs",
+   "sourceHandle": "type:RESPONSE:STRING",
+   "targetHandle": "type:DOC:STRING"
+  }
+ ]
+}
