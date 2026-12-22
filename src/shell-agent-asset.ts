@@ -2,6 +2,9 @@
 import { NODE_HELP_CATALOG } from './node-help.ts'
 export const SHELL_AGENT_TYPE = 'shell.agent'
 
+/** 通用 Agent 资产的当前版本（M4-a 资产版本化）：Houdini 式 —— 版本是资产身份的一部分（`shell.agent::1.0.0`）；旧版本不删，登记为别名指向新版本，已存盘的工作流仍能解析；资产语义发生不兼容改动时 +1，并在这里登记别名。 */
+export const SHELL_AGENT_VERSION = '1.0.0'
+
 export type AgentBoardZone = 'left' | 'center' | 'right' | 'bottom'
 
 export type AgentBoardKind =
@@ -119,6 +122,8 @@ export function shellAgentDef(): Record<string, unknown> {
     loopProtocol: 'decision',
     builtinAsset: true,
     assetKind: 'agent',
+    // M4-a：资产版本是资产身份的一部分（Houdini 式 `type::version`）；旧版本保留为别名。
+    assetVersion: SHELL_AGENT_VERSION,
     boards: Object.keys(AGENT_BOARD_CATALOG),
     appearance: agentAssetAppearance(),
     input: {
@@ -170,6 +175,8 @@ export function createShellAgentWorkflow(opts: ShellAgentWorkflowOpts): Record<s
           nodeType: SHELL_AGENT_TYPE,
           title: opts.title || '通用 Agent',
           loopProtocol: 'decision',
+          // M4-a：实例记下资产版本 —— 资产升版后能知道这张图当年用的是哪一版。
+          assetVersion: SHELL_AGENT_VERSION,
           widgetValues: {
             goal: opts.goal || '',
             boards,

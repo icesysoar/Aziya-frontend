@@ -161,9 +161,9 @@ ok(m.summary.semanticCases === m.semanticCases.length, 'summary.semanticCases mi
 // evidence template sections
 for (const key of ['before 失败证据', 'after 通过证据', '8201 PID', '未验证项', '子任务返回 JSON']) ok(tpl.includes(key), `evidence template missing section: ${key}`)
 
-// WIP untouched (git working tree)
+// WIP untouched (git working tree) —— 包内契约副本不在保护范围内：R7 要求每份包内 PACKAGE-CONTRACT.md 与主契约逐字一致，改主契约必然要刷新它们（否则仓内副本陈旧，contract-template-packaging 判红）；用户的 WIP 业务文件仍然一个字节都不许动。
 try {
-  const out = execFileSync('git', ['status', '--porcelain', '--', 'node-packages/registry.json', 'node-packages/workbuddy-workflow', 'src/node-chip-progress.test.ts', 'src/node-alpha-node-layout-fix.css'], { cwd: ROOT, encoding: 'utf8' }).trim()
+  const out = execFileSync('git', ['status', '--porcelain', '--', 'node-packages/registry.json', 'node-packages/workbuddy-workflow/index.mjs', 'node-packages/workbuddy-workflow/package.json', 'node-packages/workbuddy-workflow/workflows', 'src/node-chip-progress.test.ts', 'src/node-alpha-node-layout-fix.css'], { cwd: ROOT, encoding: 'utf8' }).trim()
   ok(out === '', `WIP path modified:\n${out}`)
 } catch (e) {
   fails.push(`git status check failed: ${e.message}`)

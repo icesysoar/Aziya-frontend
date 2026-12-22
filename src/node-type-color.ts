@@ -21,6 +21,7 @@
  * ============================================================================
  */
 import { NODE_COLOR_MAP, nodeColorOf } from './node-color-map.ts'
+import { assetTypeStem } from './shell-asset-version.ts'
 
 /** 本仓类型 id → Houdini 类型全名（精确命中优先）。键与 node-shape-map.ts 的 EXACT_SHAPE_BY_TYPE 同语义。 */
 export const EXACT_HOUDINI_KEY_BY_TYPE: Readonly<Record<string, string>> = {
@@ -112,6 +113,12 @@ export function nodeTypeColorOf(type: unknown): string | null {
   if (typeof type !== 'string' || !type) return null
   const exact = EXACT_HOUDINI_KEY_BY_TYPE[type]
   if (exact && NODE_COLOR_MAP[exact]) return nodeColorOf(exact)
+  // 版本后缀不参与配色判定（Houdini：同一算子的不同版本同色）→ 回落干名再查一次
+  const stem = assetTypeStem(type)
+  if (stem !== type) {
+    const byBase = EXACT_HOUDINI_KEY_BY_TYPE[stem]
+    if (byBase && NODE_COLOR_MAP[byBase]) return nodeColorOf(byBase)
+  }
   const slash = type.indexOf('/')
   if (slash > 0) {
     const byPrefix = HOUDINI_KEY_BY_PREFIX[type.slice(0, slash)]

@@ -35,6 +35,8 @@
  * ============================================================================
  */
 
+import { assetTypeStem } from './shell-asset-version.ts'
+
 /** 本仓已接入的形状名（必须都在 node-shapes.generated.ts 的 NODE_SHAPES 里，否则运行时回落 rect） */
 export const SHAPE_TILTED = 'tilted'
 export const SHAPE_TABBED_LEFT = 'tabbed_left'
@@ -211,6 +213,12 @@ export function shapeForType(type: unknown): string {
   if (typeof type !== 'string' || !type) return FALLBACK_SHAPE
   const exact = EXACT_SHAPE_BY_TYPE[type]
   if (exact) return exact
+  // 版本后缀不参与外观判定（Houdini：同一算子的不同版本外观一致）→ 回落干名再查一次
+  const stem = assetTypeStem(type)
+  if (stem !== type) {
+    const byBase = EXACT_SHAPE_BY_TYPE[stem]
+    if (byBase) return byBase
+  }
   const slash = type.indexOf('/')
   if (slash > 0) {
     const prefix = type.slice(0, slash)

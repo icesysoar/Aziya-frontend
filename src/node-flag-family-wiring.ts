@@ -16,6 +16,7 @@
  * ============================================================================
  */
 import { flagFamilyOf } from './node-flag-family.ts'
+import { assetTypeStem } from './shell-asset-version.ts'
 import type { NodeFlagId } from './node-tile.ts'
 
 /** 本仓类型 → Houdini 族（精确命中优先）。当前节点全是 SOP 系流程，故表项都落 sop。 */
@@ -97,11 +98,19 @@ export function resolveFamilyForType(type: unknown): FamilyResolution {
   let family = FALLBACK_FAMILY
   if (typeof type === 'string' && type) {
     const exact = EXACT_FAMILY_BY_TYPE[type]
-    if (exact) family = exact
-    else {
-      const slash = type.indexOf('/')
-      const prefix = slash > 0 ? type.slice(0, slash) : ''
-      family = FAMILY_BY_PREFIX[prefix] || FALLBACK_FAMILY
+    if (exact) {
+      family = exact
+    } else {
+      // 版本后缀不参与族判定（Houdini：同一算子的不同版本同族）→ 回落干名再查一次
+      const stem = assetTypeStem(type)
+      const byBase = stem !== type ? EXACT_FAMILY_BY_TYPE[stem] : undefined
+      if (byBase) {
+        family = byBase
+      } else {
+        const slash = type.indexOf('/')
+        const prefix = slash > 0 ? type.slice(0, slash) : ''
+        family = FAMILY_BY_PREFIX[prefix] || FALLBACK_FAMILY
+      }
     }
   }
   if (!flagFamilyOf(family)) {
