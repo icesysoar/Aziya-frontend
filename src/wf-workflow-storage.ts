@@ -439,6 +439,10 @@ export function serializeNodes(nodes) {
     if (d.preMaxRect) out.data.preMaxRect = d.preMaxRect;
     // 保存用户自定义颜色 (NodeTitleBar 颜色标记, type-encoding 类型色覆盖)
     if (d.color) out.data.color = d.color;
+    // T6/T8：循环协议声明（`loopProtocol: 'decision'`）是节点「我是环的一部分」的结构判据，也是
+    // 受控执行进程识别决策循环节点的唯一依据（worker 不载节点定义表）。读写两侧白名单漏掉它 ⇒
+    // 存盘/载回后决策循环退化成普通容器子图（只跑 1 轮、不走判停/中断/预算协议）。
+    if (typeof d.loopProtocol === 'string' && d.loopProtocol) out.data.loopProtocol = d.loopProtocol;
     // 「忽略」必须落盘：白名单没这一项时，用户在画布上忽略掉的那颗一刷新就回来了，
     // 而引擎读的是同一份 data.bypass ⇒ 不落盘 = 这个开关只管当前这一次运行。
     // 只在真被忽略时写这个键（没忽略不写 false），存量文档形状不变。
@@ -562,6 +566,9 @@ function deserializeNodes(nodes) {
     if (d.sized === true) out.data.sized = true;
     // 恢复用户自定义颜色
     if (d.color) out.data.color = d.color;
+    // T6/T8：循环协议声明随文档读回（见写侧同名字段注释）—— 丢了它，受控进程里的决策循环
+    // 就按普通容器子图只跑一轮，判停/中断/预算全部失效。
+    if (typeof d.loopProtocol === 'string' && d.loopProtocol) out.data.loopProtocol = d.loopProtocol;
     // 恢复「忽略」—— 判据与存盘那一侧同一个函数，两边形状不一致就是「存得下、读不回」。
     if (isNodeBypassed({ data: d })) out.data.bypass = true;
     // 与上面存盘那一侧同一个判据（`isNodeMuted` 只有一处定义）：判据不同形就是「存得下、读不回」

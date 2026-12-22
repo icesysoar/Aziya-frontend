@@ -22,6 +22,9 @@ export const PLAIN_NODE_DATA_KEYS = [
   'display',
   'standalone',
   'mode',
+  // T6/T8：循环协议声明（'decision'）—— 受控执行进程识别决策循环/shell.agent 的结构判据，
+  // 漏掉它则整图委托路径把它当普通容器子图（只跑 1 轮，判停/中断/预算全失效）。
+  'loopProtocol',
 ] as const
 
 export interface PlainGraphNode {
