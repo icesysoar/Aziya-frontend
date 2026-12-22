@@ -56,4 +56,22 @@ describe('I02 下载源可配置 + 多源测速', () => {
     expect(p1.text).toMatch(/MB/)
     expect(m.byteProgress(200_000_000, 133_000_000).percent).toBe(100)
   })
+
+  it('T5 选中下载源落日志：测速结果与选中源写进同一行', async () => {
+    const m = await load()
+    const sources = m.defaultUpdateSources()
+    const picked = await m.pickFastestSource(sources, {
+      version: '0.1.21',
+      asset: 'Aziya-0.1.21-Windows-x64.exe',
+      probe: (s) => s.id === 'mirror' ? { ok: true, bytesPerSec: 512_000 } : { ok: true, bytesPerSec: 81_920 },
+    })
+    const line = m.formatSourceProbeLog(picked.results, picked.chosen)
+    expect(line).toContain('[updater]')
+    expect(line).toContain('mirror=500KB/s')
+    expect(line).toContain('github=80KB/s')
+    expect(line).toContain('选中下载源=mirror')
+    const none = m.formatSourceProbeLog([{ source: sources[0], url: '', result: { ok: false, bytesPerSec: 0 } }], null)
+    expect(none).toContain('github=失败')
+    expect(none).toContain('选中下载源=无')
+  })
 })

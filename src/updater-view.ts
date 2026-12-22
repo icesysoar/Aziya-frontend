@@ -76,9 +76,25 @@ export function bannerTextOf(n: BannerShape): string {
   return (n.ahead != null ? `主线已领先 ${n.ahead} 个提交` : '主线有新版本') + ' —— 更新 = 快进到主线最新，重启后生效'
 }
 
+// 网速文案唯一口径：<1MB/s 用 KB/s（避免慢网显示 0.0 MB/s），0 不显示
+export function formatUpdateSpeed(mbps: number): string {
+  const n = Number(mbps) || 0
+  if (n <= 0) return ''
+  if (n >= 1) return `${n >= 100 ? Math.round(n) : n.toFixed(1)} MB/s`
+  return `${Math.max(1, Math.round(n * 1024))} KB/s`
+}
+
+// 百分比文案唯一口径：<1% 保留两位小数，慢网不抹成 0
+export function formatUpdatePercent(percent: number): string {
+  const raw = Math.max(0, Math.min(100, Number(percent) || 0))
+  return raw > 0 && raw < 1 ? raw.toFixed(2) : String(Math.round(raw))
+}
+
 export function bannerActionOf(n: BannerShape, busy: boolean, progress: { percent: number; mbps: number } | null): string {
   if (!busy) return n.channel === 'installed' ? '下载并安装' : '更新并重启'
-  return progress ? `下载中 ${progress.percent}%（${progress.mbps}MB/s）` : '准备下载…'
+  if (!progress) return '准备下载…'
+  const speed = formatUpdateSpeed(progress.mbps)
+  return `下载中 ${formatUpdatePercent(progress.percent)}%${speed ? ` · ${speed}` : ''}`
 }
 
 // 进度环几何唯一出处：顶栏 logo 升级环与设置-关于-软件更新里的环共用这一份，
@@ -98,12 +114,9 @@ export function updateRingOffset(percent: number, state: UpdateRingState): numbe
 /** 下载中的进度文案（一处措辞，顶栏 tooltip 与设置页进度行共用）。 */
 export function downloadProgressText(progress: { percent: number; mbps: number } | null): string {
   if (!progress) return '准备下载升级包…'
-  const raw = Math.max(0, Math.min(100, Number(progress.percent) || 0))
-  // I02：慢网下 electron-updater 秒级上报 0.05% 会被 Math.round 抹成 0%，用户以为卡死。
-  // 小于 1% 保留两位小数，1% 以上仍取整（大数字没必要带小数）。
-  const shown = raw > 0 && raw < 1 ? raw.toFixed(2) : String(Math.round(raw))
-  const speed = Number(progress.mbps) > 0 ? ` · ${Number(progress.mbps).toFixed(1)} MB/s` : ''
-  return `正在下载升级包 ${shown}%${speed}`
+  const shown = formatUpdatePercent(progress.percent)
+  const speed = formatUpdateSpeed(progress.mbps)
+  return `正在下载升级包 ${shown}%${speed ? ` · ${speed}` : ''}`
 }
 
 /** 开机自动检查发现新版本时的状态行文案（与手动检查同一套措辞）。 */

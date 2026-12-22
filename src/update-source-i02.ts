@@ -1,6 +1,7 @@
 // I02 下载源可配置 + 多源测速（纯数据/注入式，无网络副作用）。
 // 唯一真相源：默认源清单 + URL 拼接 + 测速排序 + 进度口径。主进程 sys-updater 消费本模块，界面只读结果。
 // 诚实边界：测速只是短样本探测，不承诺下载全程速度；全失败时回退首源并标记 fallback，不假装成功。
+import { formatUpdateSpeed } from './updater-view.ts'
 
 export type UpdateSource =
   | { id: string; kind: 'github'; owner: string; repo: string }
@@ -94,8 +95,21 @@ export function byteProgress(bytes: number, total?: number, mbps?: number): Byte
   const pct = t ? Math.min(100, Math.round((b / t) * 10000) / 100) : 0
   const speed = Math.max(0, Number(mbps) || 0)
   const mb = (n: number) => (n / 1048576).toFixed(1)
+  const speedText = formatUpdateSpeed(speed)
   const text = t
-    ? `正在下载升级包 ${pct.toFixed(pct < 1 ? 2 : 0)}% · ${mb(b)}/${mb(t)} MB${speed > 0 ? ` · ${speed.toFixed(1)} MB/s` : ''}`
-    : `正在下载升级包 ${mb(b)} MB${speed > 0 ? ` · ${speed.toFixed(1)} MB/s` : ''}`
+    ? `正在下载升级包 ${pct.toFixed(pct < 1 ? 2 : 0)}% · ${mb(b)}/${mb(t)} MB${speedText ? ` · ${speedText}` : ''}`
+    : `正在下载升级包 ${mb(b)} MB${speedText ? ` · ${speedText}` : ''}`
   return { percent: pct, bytes: b, total: t, mbps: speed, text }
+}
+
+// T5：测速结果与选中下载源合成一行日志（主进程 console 落盘供排障）
+export function formatSourceProbeLog(
+  results: Array<{ source: UpdateSource; result: ProbeResult }>,
+  chosen: UpdateSource | null,
+): string {
+  const parts = (results || []).map((r) => {
+    if (!r?.result?.ok) return `${r?.source?.id || '?'}=失败`
+    return `${r.source.id}=${Math.max(0, Math.round((Number(r.result.bytesPerSec) || 0) / 1024))}KB/s`
+  })
+  return `[updater] 下载源测速: ${parts.join(', ') || '(无)'}；选中下载源=${chosen?.id || '无'}`
 }

@@ -3,11 +3,11 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import fs from 'node:fs'
 import path from 'node:path'
-import { app } from 'electron'
+import { app, net } from 'electron'
 import { PROJECT_ROOT } from './sys-launcher-core.ts'
 import { semverCompare as compareSemver } from './sys-version-source.ts'
 import {
-  type UpdateSource, defaultUpdateSources, assetUrl, pickFastestSource, byteProgress,
+  type UpdateSource, defaultUpdateSources, assetUrl, pickFastestSource, byteProgress, formatSourceProbeLog,
 } from './update-source-i02.ts'
 const execFileP = promisify(execFile)
 
@@ -270,6 +270,14 @@ export type UpdProgress = {
   text?: string
 }
 
+// T5：测速探针优先走 Electron net.fetch（与 electron-updater 同一网络栈与代理开关），不可用时退回 Node fetch
+function updaterProbeFetch(url: string, init: RequestInit): Promise<Response> {
+  try {
+    if (net && typeof net.fetch === 'function') return net.fetch(url, init) as unknown as Promise<Response>
+  } catch { /* 退回 Node fetch */ }
+  return fetch(url, init)
+}
+
 /** 装机态：下载最新安装包到磁盘。真正安装由 renderer 随后调 quitAndInstall（见 sys-electron-main 的 updater:relaunch）。 */
 async function applyInstalledUpdate(progressCb?: (p: UpdProgress) => void): Promise<UpdaterResult> {
   const currentVersion = app.getVersion()
@@ -321,7 +329,7 @@ async function applyInstalledUpdate(progressCb?: (p: UpdProgress) => void): Prom
           if (!url) return { ok: false, bytesPerSec: 0 }
           try {
             const t0 = Date.now()
-            const r = await fetch(url, {
+            const r = await updaterProbeFetch(url, {
               headers: { Range: 'bytes=0-1048575', 'User-Agent': 'Aziya-Updater-Probe' },
               signal: AbortSignal.timeout(6000),
             })
@@ -334,6 +342,9 @@ async function applyInstalledUpdate(progressCb?: (p: UpdProgress) => void): Prom
       })
       const ranked = [...picked.results]
         .sort((a, b) => (Number(b.result.ok) - Number(a.result.ok)) || (b.result.bytesPerSec - a.result.bytesPerSec))
+      // T5：选中下载源与全部测速读数落日志（真机排障第一行）
+      console.log(formatSourceProbeLog(picked.results, ranked[0]?.source ?? null))
+      console.log(`[updater] 下载源尝试顺序: ${ranked.map((r) => r.source.id).join(' → ') || '(无)'}`)
       for (const candidate of ranked) {
         const s = candidate.source
         sourceId = s.id
@@ -347,6 +358,7 @@ async function applyInstalledUpdate(progressCb?: (p: UpdProgress) => void): Prom
               : s.baseUrl
             updater.setFeedURL({ provider: 'generic', url: feed })
           }
+          console.log(`[updater] 选中下载源=${s.id}（${s.kind}${candidate.result.ok ? `，测速 ${Math.round(candidate.result.bytesPerSec / 1024)}KB/s` : '，测速失败'}）开始下载`)
           await withRetry('切源后检查', () => updater.checkForUpdates(), 2, 2000)
           files = await withRetry('下载安装包', () => updater.downloadUpdate(), 2, 4000)
           console.log(`[updater] 下载源 ${s.id} 成功（测速 ${Math.round(candidate.result.bytesPerSec / 1024)}KB/s）`)
@@ -358,6 +370,7 @@ async function applyInstalledUpdate(progressCb?: (p: UpdProgress) => void): Prom
       }
       if (!files.length) {
         // 全部失败：恢复 GitHub feed 再试一次，确保不比改动前更差。
+        console.warn('[updater] 所有多源试完仍失败，回退 GitHub 默认源')
         updater.setFeedURL({ provider: 'github', owner: 'icesysoar', repo: 'Aziya-frontend' })
         try {
           await withRetry('回退检查', () => updater.checkForUpdates(), 2, 2000)
@@ -373,6 +386,7 @@ async function applyInstalledUpdate(progressCb?: (p: UpdProgress) => void): Prom
         }
       }
     } else {
+      console.log('[updater] 选中下载源=github（未启用多源测速，使用默认 feed）')
       files = await withRetry('下载安装包', () => updater.downloadUpdate(), 3, 6000)
     }
     // 兜底：安装包已在缓存里（downloadUpdate 秒回）或没收到进度事件时，也把圆环送到 100%。

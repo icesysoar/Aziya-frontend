@@ -47,6 +47,8 @@ import { createBackendWatcher } from './sys-backend-dev-watch.ts'
 import type { BackendWatcher } from './sys-backend-dev-watch.ts'
 // 软件更新（双轨：装机态 electron-updater / 源码态 git 快进）
 import { checkForUpdates, applyUpdate, decideStartupNotice, quitAndInstall } from './sys-updater.ts'
+// T5：环境变量代理透传到 Chromium（electron-updater 不读 HTTPS_PROXY）
+import { applyUpdaterProxySwitches } from './update-proxy.ts'
 import { killProcessTree } from './core-kill-tree.ts'
 import { parseLauncherStatus, decideRestartAction } from './shell-restart-handshake.ts'
 // 装机器用的自检（判据在 shared/self-check.ts）：安装器带 `--self-check` 起一次；能跑到这一行就证明主进程进了 JS —— 崩在它之前的那些形状（本机实测：exe 路径含非 ASCII ×；Chromium 沙盒开 ⇒ 秒退 0x80000003、一个字不吐）就正好量得出来；位置要紧：必须在这一堆开机动作之前 —— 不开窗、不起后端、不播种、不写用户那一份数据
@@ -81,6 +83,10 @@ if (AZIYA_CDP_PORT > 0 && AZIYA_CDP_PORT <= 65535) {
 } else if (process.env.AZIYA_CDP_PORT) {
   console.warn(`[shell] AZIYA_CDP_PORT="${process.env.AZIYA_CDP_PORT}" 不合法（需要 1–65535 的数字），CDP 保持关闭`)
 }
+
+// T5：代理开关必须在 app ready 前 appendSwitch，否则 Chromium 网络栈不认
+const updaterProxySwitch = applyUpdaterProxySwitches(app.commandLine, process.env as Record<string, string | undefined>, process.argv)
+if (updaterProxySwitch.log) console.log(updaterProxySwitch.log)
 
 let mainWindow: BrowserWindow | null = null
 let backendProc: ReturnType<typeof startBackend> | null = null
