@@ -11,6 +11,7 @@
  * 数据口用 ['TYPE', { widget_type: 'none' }]、参数用 ['TYPE', { widget_type: 'int', ... }]。
  */
 import { NODE_HELP_CATALOG } from './node-help.ts'
+import { shellAgentDefs } from './shell-agent-asset.ts'
 
 /**
  * Houdini Sop/merge 的输入上限（官方文档：maximum of 9999 inputs）。
@@ -163,6 +164,7 @@ export const nodeDefs: Record<string, unknown> = {
       links: [],
     },
   },
+  ...shellAgentDefs,
 };
 
 export default { nodeDefs }
