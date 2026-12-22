@@ -133,7 +133,7 @@ export function auditEvidence(root: string): EvidenceAuditReport {
       const text = fs.readFileSync(path.join(abs, 'EVIDENCE.md'), 'utf8')
       const statusMatch = /✅(with_gaps)?已完成|✅已完成|✅with_gaps|🟡部分完成|⬜未开始|❌失败/.exec(text)
       rec.status = statusMatch ? statusMatch[0] : ''
-      rec.beforeRedExempt = /无产品侧 before-red|无产品侧失败证据|无 before-red/.test(text)
+      rec.beforeRedExempt = /^\s*[-*]?\s*(?:无产品侧 before-red|无产品侧失败证据|无 before-red)/m.test(text)
       rec.templateFieldsPresent = [
         'task-id', 'before', 'after', '8201', '未验证', 'gaps',
       ].filter((k) => text.toLowerCase().includes(k.toLowerCase())).length
