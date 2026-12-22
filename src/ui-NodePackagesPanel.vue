@@ -489,7 +489,7 @@ async function toggleInstalled(m: GroupRow) {
 
 /** 导入 .azpkg（2026-12-07 分发标准）：pickFile → POST /api/node-packages/import → 契约闸/落盘/物化全在后端；
  *  同 id 已存在 → needsForce 弹确认（写明升级/降级）→ 带 force 重发；桌面壳没有 pickFile 时如实说明 */
-async function importAzpkgFlow(force = false, pickedPath?: string) {
+async function importAzpkgFlow(force = false, pickedPath?: string, forceBlueprints = false) {
   const electron = (window as unknown as { electron?: { pickFile?: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }> }) => Promise<string | null> } }).electron
   let file = pickedPath || ''
   if (!file) {
@@ -505,16 +505,23 @@ async function importAzpkgFlow(force = false, pickedPath?: string) {
   importing.value = true
   notice.value = { kind: 'info', text: '正在校验导入…' }
   try {
-    const r = await (restFetch(cfg, '/api/node-packages/import', { method: 'POST', timeout: 60000, body: { file, force } }) as Promise<{ ok?: boolean; needsForce?: boolean; id?: string; version?: string; oldVersion?: string; newVersion?: string; downgrade?: boolean; workflows?: number; error?: string }>)
+    const r = await (restFetch(cfg, '/api/node-packages/import', { method: 'POST', timeout: 60000, body: { file, force, forceBlueprints, allowBlueprintDowngrade: forceBlueprints } }) as Promise<{ ok?: boolean; needsForce?: boolean; id?: string; version?: string; oldVersion?: string; newVersion?: string; downgrade?: boolean; workflows?: number; blueprintErrors?: string[]; blueprintReport?: Array<{ note?: string }>; error?: string }>)
+    if (r.needsForce && r.blueprintErrors?.length) {
+      const go = await askConfirm({ title: '蓝图撞版本', body: r.blueprintErrors.join('\n') + '\n\n确定覆盖本机蓝图（旧版会保留进历史表）？', cta: '覆盖蓝图', destructive: true })
+      if (go) await importAzpkgFlow(force, file, true)
+      else notice.value = { kind: 'info', text: '已取消蓝图覆盖' }
+      return
+    }
     if (r.needsForce) {
       const dir = r.downgrade ? '降级' : '升级'
       const go = await askConfirm({ title: `覆盖安装 ${r.id}`, body: `已装 v${r.oldVersion || '—'}，导入的是 v${r.newVersion || '—'}（${dir}）。将覆盖包目录；预设工作流与用户改过的图保留。确定覆盖？`, cta: '覆盖安装', destructive: true })
-      if (go) await importAzpkgFlow(true, file)
+      if (go) await importAzpkgFlow(true, file, forceBlueprints)
       else notice.value = { kind: 'info', text: '已取消覆盖' }
       return
     }
     if (r.ok) {
-      notice.value = { kind: 'ok', text: `已导入 ${r.id} v${r.version}（预设工作流 ${r.workflows || 0} 张）—— 点 ⟳ 或重启后装载` }
+      const bpNotes = (r.blueprintReport || []).map((x) => x.note).filter(Boolean)
+      notice.value = { kind: 'ok', text: `已导入 ${r.id} v${r.version}（预设工作流 ${r.workflows || 0} 张${bpNotes.length ? '；蓝图：' + bpNotes.join('；') : ''}）—— 点 ⟳ 或重启后装载` }
       await refresh()
     } else {
       notice.value = { kind: 'err', text: `导入失败：${r.error || '未知错误'}` }

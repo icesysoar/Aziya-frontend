@@ -10,6 +10,7 @@ export { SHELL_PACKAGE_CONTRACT_VERSION } from './shell-contract-version.ts'
 import { SHELL_PACKAGE_CONTRACT_VERSION } from './shell-contract-version.ts'
 import { isShellBuiltinType, isShellReservedNamespace } from './shell-builtin-defs.ts'
 import { ASSET_VERSION_SEPARATOR, assetTypeStem, parseAssetRef } from './shell-asset-version.ts'
+import { DISTRIBUTED_BLUEPRINT_DIR, validateDistributedBlueprint } from './blueprint-azpkg.ts'
 /** R7：包内必须自带规则副本，文件名固定 */
 export const PACKAGE_CONTRACT_FILE = 'PACKAGE-CONTRACT.md'
 const MAX_PACKAGE_BYTES = 50 * 1024 * 1024
@@ -46,6 +47,8 @@ export interface PackageContractCheck {
   exports: string[]
   /** 弃用标记 */
   deprecated: boolean
+  /** R16：随包分发的蓝图定义清单 */
+  blueprints: string[]
 }
 
 const BUILTIN = new Set<string>([...builtinModules, ...builtinModules.map((name) => 'node:' + name)])
@@ -494,10 +497,38 @@ export interface ContractOptions {
   expectRuleCopyAuto?: boolean
 }
 
+/** R16：校验随包分发的蓝图定义（保留归属、资产版本、依赖声明与包级依赖一致）。 */
+function checkBlueprintFiles(dir: string, manifest: ShellPackageManifest, types: string[]): { errors: string[]; warnings: string[]; files: string[] } {
+  const errors: string[] = []
+  const warnings: string[] = []
+  const files: string[] = []
+  if (!Array.isArray(manifest.blueprints) || !manifest.blueprints.length) return { errors, warnings, files }
+  const localTypes = new Set(types.map((t) => assetTypeStem(t)))
+  const depIds = new Set((manifest.dependencies || []).map((d) => String(d.id)))
+  for (const rel of manifest.blueprints) {
+    const full = path.join(dir, ...rel.split('/'))
+    if (!fs.existsSync(full)) { errors.push('R16 声明的蓝图文件不存在：' + rel); continue }
+    let raw: unknown
+    try { raw = readJson(full) } catch (error) { errors.push('R16 蓝图 JSON 解析失败 ' + rel + '：' + String(error)); continue }
+    const check = validateDistributedBlueprint(raw, { idHint: path.basename(rel, '.json') })
+    for (const e of check.errors) errors.push(e + '（' + rel + '）')
+    for (const w of check.warnings) warnings.push(w + '（' + rel + '）')
+    for (const dep of check.dependencies) {
+      const prefix = dep.split('.')[0]
+      if (!localTypes.has(dep) && !depIds.has(prefix)) {
+        errors.push('R16 蓝图 ' + rel + ' 依赖的节点类型 ' + dep + ' 既不在本包 types，也未在 manifest.dependencies 声明')
+      }
+    }
+    files.push(rel)
+  }
+  return { errors, warnings, files }
+}
+
+
 /* 判定一只包。`dir` 必须是包目录本身（目录名已等于 manifest.id 才叫合规包）；这里的失败一律是**阻断**：调用方不许"记一条警告然后照跑" */
 export function checkPackageContract(dir: string, opts: ContractOptions = {}): PackageContractCheck {
   const id = path.basename(dir)
-  const out: PackageContractCheck = { id, ok: false, errors: [], warnings: [], types: [], version: '', workflows: [], permissions: [], hasServer: false, bytes: 0, dependencies: [], exports: [], deprecated: false }
+  const out: PackageContractCheck = { id, ok: false, errors: [], warnings: [], types: [], version: '', workflows: [], permissions: [], hasServer: false, bytes: 0, dependencies: [], exports: [], deprecated: false, blueprints: [] }
   const manifestFile = path.join(dir, 'package.json')
   if (!fs.existsSync(manifestFile)) { out.errors.push('缺 package.json'); return out }
   let manifest: ShellPackageManifest
@@ -523,6 +554,10 @@ export function checkPackageContract(dir: string, opts: ContractOptions = {}): P
   out.dependencies = Array.isArray(manifest.dependencies) ? manifest.dependencies.map((dep) => ({ id: String(dep.id), version: String(dep.version) })) : []
   out.exports = Array.isArray(manifest.exports) ? manifest.exports.map(String) : []
   out.deprecated = manifest.deprecated === true
+  const bpFiles = checkBlueprintFiles(dir, manifest, out.types)
+  out.blueprints = bpFiles.files
+  out.errors.push(...bpFiles.errors)
+  out.warnings.push(...bpFiles.warnings)
   if (manifest.id !== id) out.errors.push(`R5 目录名 ${id} 与 manifest.id ${String(manifest.id)} 不一致（目录名是唯一身份）`)
 
   const entry = path.join(dir, 'index.mjs')

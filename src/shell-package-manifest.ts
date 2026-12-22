@@ -21,11 +21,13 @@ export interface ShellPackageManifest {
   exports?: string[]
   /** 弃用标记：装载照常但面板与日志告警，提示迁移 */
   deprecated?: boolean
+  /** R16：随包分发的蓝图定义文件（相对包根 `blueprints/*.json`） */
+  blueprints?: string[]
 }
 
 const KEYS = new Set([
   'specVersion', 'id', 'name', 'version', 'description', 'category', 'author', 'license',
-  'entry', 'server', 'types', 'workflows', 'permissions', 'dependencies', 'exports', 'deprecated',
+  'entry', 'server', 'types', 'workflows', 'permissions', 'dependencies',   'exports', 'deprecated', 'blueprints',
 ])
 
 export function checkShellPackageManifest(value: unknown): string[] {
@@ -88,5 +90,10 @@ export function checkShellPackageManifest(value: unknown): string[] {
     }
   }
   if (manifest.deprecated !== undefined && typeof manifest.deprecated !== 'boolean') errors.push('deprecated 必须是布尔')
+  if (manifest.blueprints !== undefined) {
+    if (!Array.isArray(manifest.blueprints) || manifest.blueprints.some((f) => typeof f !== 'string' || !/^blueprints\/[^\\/]+\.json$/.test(f) || f.length > 200)) {
+      errors.push('blueprints 必须是 blueprints/<文件名>.json 路径数组')
+    } else if (new Set(manifest.blueprints).size !== manifest.blueprints.length) errors.push('blueprints 不允许重复')
+  }
   return errors
 }

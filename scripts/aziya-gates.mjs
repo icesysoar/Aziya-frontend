@@ -25,6 +25,7 @@ const filters = [
   'm4d-blueprint-hda',
   'm4d2-unified-asset-def',
   'm4d-history-menu',
+  'm4d3-blueprint-azpkg',
 ]
 let failed = false
 console.log(`[gate:aziya] 判据套件：${filters.length} 组（含正反样本）`)

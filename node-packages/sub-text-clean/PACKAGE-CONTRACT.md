@@ -16,6 +16,8 @@
 >
 > **contract-11 修订（2026-12-22，不升版本号）R15 类型版本后缀与资产版本（Houdini 式）**：类型名可带 `::版本` 后缀（如 `my.hello::1.2.0`）—— 版本是**类型身份的一部分**（与 Houdini `Sop/switch::2.0` 同构，不是包清单里的一个字段）。**版本段形态非法判红**（`R15`）；**版本不改变归属**（`shell.agent::1.0.0`、`合并::2.0` 仍归壳，R14 按干名判）；**版本不参与外观判定**（形状/旗标族/配色按干名回落，同族同版本外观一致）；**带版本的类型名在 `manifest.types` 与工作流里必须逐字一致**；**壳内置资产的版本记在节点 `data.assetVersion`**（通用 Agent 资产 `shell.agent` = 1.0.0），类型名不带版本后缀。详见 §14.4 与 §1 的 R15。
 >
+> **contract-11 修订（2026-12-23，不升版本号）R16 蓝图随 .azpkg 分发**：`package.json` 可加纯加法字段 `blueprints`（`blueprints/*.json`），把用户蓝图按 HDA 资产随包导出/导入。蓝图归属命名空间保留 `shell.`（壳）与 `user.`（本机用户），分包只能用自己的命名空间；蓝图内部用到的非壳内置包类型必须在 `params.__hda.dependencies` 声明且由本包 `types` 或 `manifest.dependencies` 覆盖，缺依赖当场判红不静默悬空；导入撞版本按语义版本给出新增/相同跳过/升级入史/降级或同版冲突须显式 force 的明确处理。详见 §2.1 与 §1 的 R16。
+>
 > **§11 修订（2026-12-19，不升版本号）端口必连与连线规矩落闸**：新增 **P6 输入口必须显式声明 `required: true|false`**（Houdini `opmininputs` 口径）；**P4 同名控件+端口** 与 **P6 未声明 required** 由 `check:package` 判红（实现 `src/sys-check-port-rules.ts`，不再静默去重吞口）。`required: true` 的端口未接线 → 执行引擎按 `required-input-unwired` 拒绝执行 + 画布红点 + 载入体检播报（`checkRequiredInputs` / `requiredPortMissing` / `wireAudit` 同一套判据）。新增 **P7 连了必须被消费（无死线）**、**P8 类型与语义双约束** 为工作流图级审查项。
 >
 > **从 contract-3 起，每个包必须自带本文件的一份副本**（见 R7）—— 包离开壳也能自解释，接手的人不必去猜规则在哪。
@@ -36,7 +38,7 @@
 
 ---
 
-## 1. 硬规则（核心 R1–R7；contract-3 新增 R8、R10、R11；contract-4 新增 R12；contract-5 新增 R13；contract-11 新增 R14、R15；外观细则见 §12，参数与命名准则见 §13/§14）
+## 1. 硬规则（核心 R1–R7；contract-3 新增 R8、R10、R11；contract-4 新增 R12；contract-5 新增 R13；contract-11 新增 R14、R15、R16；外观细则见 §12，参数与命名准则见 §13/§14）
 
 ### R1 必带预设工作流，且工作流里的节点全部来自本包
 
@@ -203,6 +205,15 @@ Houdini 把版本写进**类型身份**：`Sop/switch::2.0` —— 版本不是�
 
 **为什么**：改资产语义时无法表达"这是新版"、也无法让旧引用继续解析，是 Houdini 化里最缺的一环。
 
+### R16 蓝图随 .azpkg 分发（contract-11 新增，2026-12-23）
+
+用户蓝图按 HDA 资产身份随 `.azpkg` 导出/导入，声明放在 `package.json` 的可选字段 `blueprints`（`blueprints/*.json`）；缺省即无分发蓝图，存量包不受影响。
+
+- **归属保留前缀**：蓝图元数据封在 `params.__hda`（后端 `/api/subgraph/*` 白名单保留 `params` 整袋）。`namespace` 不得用 `shell.`（壳保留，R14）或 `user.`（本机用户蓝图保留）；分包只能用自己包的命名空间。违反判红（`R16`）。
+- **资产版本**：沿用 R15 的 `主.次.修` 形态与 `src/shell-asset-version.ts` 比较；历史版本表 `history` 与变体 `variants` 随定义一起走，旧版本不可改。
+- **依赖声明**：蓝图内部引用的非壳内置包类型必须写进 `params.__hda.dependencies`，且该类型必须由本包 `manifest.types` 声明、或其前缀包已在 `manifest.dependencies` 声明。缺声明或导入时缺依赖节点类型均判红（`R16`），明确点名缺哪个类型，不许静默悬空。
+- **导入撞版本**：按 `归属/名字` 匹配已有蓝图，再按资产版本判定 —— 新身份新增；同版本同内容跳过；更高版本更新并把旧版内容追加进 `history`；更低版本或同版不同内容必须显式 `force` 才覆盖，否则报明确撞版本错误，绝不静默改写本机蓝图。
+- **写盘唯一通道**：导入落点仍是 `/api/subgraph/*` 使用的 `settings/subgraphs.json`，不另起第二套蓝图文件。
 ---
 
 ## 2. 目录形状
@@ -247,6 +258,7 @@ Houdini 把版本写进**类型身份**：`Sop/switch::2.0` —— 版本不是�
 - **兜底**：把 .azpkg 当 zip 解压出的根层文件放进 `node-packages/<id>/`，重启或点 ⟳（与手动放置同一套闸）
 - **卸载**：面板包详情里的「删除」= 物理删除目录 + 私有数据（R4）；「禁用/卸载」= 只隐形不删数据
 - 打包排除：`.git/`、`.tmp/`、`*.log`、`.DS_Store`、`Thumbs.db`
+- **蓝图随包（R16）**：`package.json` 可声明 `blueprints`（`blueprints/*.json`）；导入时先过 R16 归属/依赖/撞版本判据，通过后才落盘，并把蓝图按 `/api/subgraph/*` 同一写通道合并进 `settings/subgraphs.json`；导出可用 `npm run pack:package -- <包目录>`，也可 `npm run pack:blueprint -- <定义文件> --namespace=<包命名空间>` 把单份用户蓝图包成合规 `.azpkg` 分发
 
 ---
 
@@ -266,7 +278,8 @@ Houdini 把版本写进**类型身份**：`Sop/switch::2.0` —— 版本不是�
   "server": "server.mjs",
   "types": ["acme.plan", "acme.report"],
   "workflows": ["workflows/my-page.json"],
-  "permissions": ["workspace.read", "network.fetch"]
+  "permissions": ["workspace.read", "network.fetch"],
+  "blueprints": ["blueprints/my-flow.json"]
 }
 ```
 
