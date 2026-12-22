@@ -124,6 +124,45 @@ export const nodeDefs: Record<string, unknown> = {
       links: [],
     },
   },
+
+  /* 决策循环 (Decision Loop)：T6 决策循环节点，与数据批处理「循环」(E03) 区分 */
+  决策循环: {
+    name: '决策循环',
+    display_name: '决策循环 (Decision Loop)',
+    category: '通用',
+    description: '决策循环：子图作为回合体重复执行（目标→执行→判停→续跑）；回合体输出 DONE/STOP 真值即判停，maxIterations 限迭代预算，INTERRUPT 口或执行中止信号即中断；与数据批处理「循环」区分。',
+    color: '#8E5BD9',
+    loopProtocol: 'decision',
+    input: {
+      required: {},
+      optional: {
+        IN: ['DATA', { widget_type: 'none' }],
+        INTERRUPT: ['BOOLEAN', { widget_type: 'none' }],
+        goal: ['STRING', { widget_type: 'text', default: '' }],
+        maxIterations: ['INT', { widget_type: 'int', default: 3, min: 1, max: 100 }],
+        budgetMs: ['INT', { widget_type: 'int', default: 0, min: 0, max: 3600000 }],
+      },
+    },
+    output: ['DATA', 'INT', 'STRING'],
+    output_name: ['OUT', 'iterations', 'stopReason'],
+    input_order: { required: [], optional: ['IN', 'INTERRUPT', 'goal', 'maxIterations', 'budgetMs'] },
+    input_port_types: { IN: 'DATA', INTERRUPT: 'BOOLEAN', goal: 'STRING', maxIterations: 'INT', budgetMs: 'INT' },
+    output_port_types: { OUT: 'DATA', iterations: 'INT', stopReason: 'STRING' },
+    zones: { IN: 'top', INTERRUPT: 'top', OUT: 'bottom', iterations: 'bottom', stopReason: 'bottom' },
+    subgraph: {
+      name: '决策循环体',
+      inputs: [
+        { id: 'IN', name: 'IN', type: 'DATA', from: { nodeId: 'loop_exec', handle: 'type:IN:DATA' } },
+      ],
+      outputs: [
+        { id: 'OUT', name: 'OUT', type: 'DATA', from: { nodeId: 'loop_exec', handle: 'type:MERGED:DATA' } },
+      ],
+      nodes: [
+        { id: 'loop_exec', type: '合并', position: { x: 0, y: 0 }, data: { label: '循环体 · 执行', nodeType: '合并', widgetValues: {} } },
+      ],
+      links: [],
+    },
+  },
 };
 
 export default { nodeDefs }

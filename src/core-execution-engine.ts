@@ -43,6 +43,8 @@ import { NODE_EXECUTORS } from './node-executors.ts';
 // 容器（子图）节点的递归执行。判据是「这颗节点带不带 data.subgraph」而不是类型名
 //   （见 subgraph-run 头注那条 P3 口径），所以引擎只在这里问一句结构，不认识任何型号。
 import { isContainerNode, runContainerSubgraph } from './node-subgraph-run.ts';
+// T6：决策循环节点（loopProtocol=decision）走通用循环协议执行器
+import { isDecisionLoopNode, runDecisionLoopNode } from './node-decision-loop.ts';
 import { adaptLegacyExecutor, createEvaluationResult, createNodeRuntimeSnapshot } from './node-runtime-contract.ts';
 import { cacheKeyFor, cloneOutputs } from './node-cook-cache.ts';
 import { resolveNodeWidgetValues } from './core-expr-eval.ts';
@@ -432,7 +434,8 @@ export async function executeGraph(nodes, edges, opts = {}) {
       //   那份实现比通用递归多一件事），通用递归只做「没人为这一型写过执行器」时的兜底。
       //   顺序反了就是把别人的功能判成不存在；不反则两条路都还堵着透传那条假成功。
       const registered = resolveExecutor(nodeType)
-      const executor = registered || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough);
+      const decisionLoop = isDecisionLoopNode(node, legacyDef)
+      const executor = decisionLoop ? runDecisionLoopNode : (registered || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough));
       const ctx = {
         nodes, edges, getNodeDef,
         runtime,
