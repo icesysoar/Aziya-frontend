@@ -205,7 +205,7 @@ M5 节点语义深度  🔒 长期（不可靠对齐补，只能靠做节点）
   ② 蓝图变体：属性栏「变体模板」复用 AnSelect，切换走 patchNodeData 唯一写通道并标脏，参数键换算成壳端口 id，不动身份与共享定义。
   ③ 参数元信息：测试锁定 collectBlueprintParams 完整继承 hint / disablewhen / group 且 planParamRows 生效。
   ④ 后端边界实测：/api/subgraph/save|sync 白名单会剥掉未知顶层字段，元数据封在 params.__hda 保留格随唯一写通道走；待后端源码纳入本仓后可提升为一等字段。
-  ⑤ 右键菜单已从 bpHistory 生成任意历史语义版本的只读回退项（去重掉与旧版快照重叠的那一项），老蓝图仍走原单份 bpPinned 回退；`src/m4d-history-menu.test.ts` 锁定菜单行为（尚未做隔离真机点击）。
+  ⑤ 右键菜单已从 bpHistory 生成任意历史语义版本的只读回退项（去重掉与旧版快照/当前版本重叠的项，升级提示清掉后依然可用），老蓝图仍走原单份 bpPinned 回退；回退/升级同步 bpAssetVersion；`src/m4d-history-menu.test.ts` 锁定菜单行为，隔离真机点击已验证 v4→1.1.0 回退（见第二片证据 §4）。
 - **第二片（已落地，`.scratch/verify-aziya/021811-M4d2/EVIDENCE.md`）**：`src/blueprint-asset-unify.ts` 把用户蓝图与包内复合节点 subgraph 归一成同一资产定义形状，共用版本别名表与变体注册表；属性栏同一「变体模板」行服务两种来源，真机验证通过；§9 C1–C5 与 subgraph-run 执行语义不变。
 - **边界**：两处存量存储格式未改，后端白名单仍剥未知顶层字段；待后端源码纳入本仓后可把 `params.__hda` 提升为一等字段。
 - **第三片（需用户授权）**：蓝图随 .azpkg 打包分发 + 保留前缀 + 依赖声明 + 导入撞版本处理（要改契约与 32 份副本）。

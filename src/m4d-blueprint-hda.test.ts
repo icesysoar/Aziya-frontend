@@ -57,6 +57,7 @@ describe('M4-d 第一片 · 蓝图资产身份与历史版本', () => {
     const r = applyBlueprintVersionChoice(data, 'rollback', null, '1.0.0')
     expect(r.ok).toBe(true)
     expect(data.bpVersion).toBe(1)
+    expect(data.bpAssetVersion).toBe('1.0.0')
     expect((data.subgraph as any).nodes[0].data.widgetValues.city).toBe('北京')
     expect(data.bpRolledBack).toBe(true)
   })

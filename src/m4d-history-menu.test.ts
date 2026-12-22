@@ -63,9 +63,27 @@ describe('M4-d 历史版本右键回退', () => {
     expect(item).toBeTruthy()
     item.action()
     expect(node.data.bpVersion).toBe(2)
+    expect(node.data.bpAssetVersion).toBe('1.1.0')
     expect(node.data.subgraph.nodes[0].id).toBe('mid2')
     expect(node.data.bpRolledBack).toBe(true)
     expect(status.at(-1)?.kind).toBe('success')
+  })
+
+  it('升级完成后升级提示清掉，历史版本回退项依然可用', () => {
+    const { node, items } = makeMenu()
+    const up = items.find((it) => String(it.label || '').startsWith('升级到 v3'))
+    expect(up).toBeTruthy()
+    up.action()
+    expect(node.data.bpUpgrade).toBe(null)
+    const ctx: { value: { items: any[] } | null } = { value: null }
+    const m = useContextMenu({
+      nodes: { value: [node] }, edges: { value: [] }, groups: { value: [] }, byCategory: { value: {} },
+      contextMenu: ctx, setStatus: () => {}, pushHistory: () => {},
+      onSetNodeColor: () => {}, onSetNodeShape: () => {}, onConvertToSubgraph: () => {},
+    })
+    m.onNodeContextMenu({ event: { preventDefault() {}, stopPropagation() {}, clientX: 10, clientY: 10 }, node })
+    const labels = flatLabels((ctx.value?.items || []).filter(Boolean))
+    expect(labels.some((l) => String(l).includes('1.1.0（历史版本 v2，只读）'))).toBe(true)
   })
 
   it('老蓝图无 bpHistory 时仍保留原单份快照回退，不报错', () => {

@@ -224,14 +224,15 @@ export function applyBlueprintVersionChoice(
   assetVersion = '',
 ): { ok: boolean; note: string } {
   if (choice === 'rollback') {
-    const fromHistory = assetVersion && Array.isArray(data.bpHistory)
-      ? (data.bpHistory as Array<Record<string, unknown>>).find((h) => String(h?.assetVersion) === assetVersion)?.content
+    const hit = assetVersion && Array.isArray(data.bpHistory)
+      ? (data.bpHistory as Array<Record<string, unknown>>).find((h) => String(h?.assetVersion) === assetVersion)
       : null
-    const pinned = fromHistory || data.bpPinned
+    const pinned = hit?.content || data.bpPinned
     if (!pinned || typeof pinned !== 'object') return { ok: false, note: '这份蓝图没有旧版快照，回退不了' }
     const old = pinned as Record<string, unknown>
     data.subgraph = clone({ ...old, version: positiveVersion(old.version) })
     data.bpVersion = positiveVersion(old.version)
+    if (typeof hit?.assetVersion === 'string') data.bpAssetVersion = hit.assetVersion
     if (old.params) data.bpParams = clone(old.params)
     data.bpUpgrade = null
     data.bpRolledBack = true
@@ -245,6 +246,8 @@ export function applyBlueprintVersionChoice(
   if (!data.bpPinned) data.bpPinned = readonlySnapshot({ ...current, version: positiveVersion(data.bpVersion || (current as Record<string, unknown>).version) })
   data.subgraph = clone({ ...next, version: positiveVersion(next.version) })
   data.bpVersion = positiveVersion(next.version)
+  const hda = (next.params as Record<string, unknown> | undefined)?.__hda as Record<string, unknown> | undefined
+  if (hda && typeof hda.assetVersion === 'string') data.bpAssetVersion = hda.assetVersion
   if (next.params) data.bpParams = clone(next.params)
   data.bpUpgrade = null
   data.bpRolledBack = false
