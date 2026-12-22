@@ -6,7 +6,7 @@ export function register(ctx) {
     category: '工具',
     icon: "text",
     description: "转换文本为全大写/全小写/标题式/蛇形/短横线/驼峰",
-    help: "## 用途\n转换文本为全大写/全小写/标题式/蛇形/短横线/驼峰。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `style`\n\n## 输入输出\n- 输入：TEXT；输出：TEXT",
+    help: "## 用途\n转换文本为全大写/全小写/标题式/蛇形/短横线/驼峰。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `style`\n\n## 输入输出\n- 输入：TEXT；输出：TEXT\n\n## 例子\n- 接上游数据到 TEXT（或保持默认），按默认参数运行，从 TEXT 取「文本大小写」结果；离线确定性，重复运行结果一致。",
     widgets: {"style":{"type":"select","default":"upper","options":[{"label":"大写","value":"upper"},{"label":"小写","value":"lower"},{"label":"标题式","value":"title"},{"label":"蛇形","value":"snake"},{"label":"短横线","value":"kebab"},{"label":"驼峰","value":"camel"}]}},
     defaults: {"style":"upper"},
     inputs: {"TEXT":{"type":"STRING","label":"文本","required":false}},

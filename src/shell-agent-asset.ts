@@ -1,4 +1,5 @@
 // shell-agent-asset.ts — 壳原生「通用 Agent 数字资产」：复合节点 + 参数接口 + 板块选配 + 令牌消费
+import { NODE_HELP_CATALOG } from './node-help.ts'
 export const SHELL_AGENT_TYPE = 'shell.agent'
 
 export type AgentBoardZone = 'left' | 'center' | 'right' | 'bottom'
@@ -114,6 +115,7 @@ export function shellAgentDef(): Record<string, unknown> {
     display_name: '通用 Agent 资产 (Shell Agent)',
     category: '通用',
     description: '壳原生通用 Agent 数字资产：实例化 + 选板块（boards 逗号列表）+ 配参数（goal/maxIterations/budgetMs）+ 连线；决策循环内建，板块外观只消费壳令牌。',
+    help: NODE_HELP_CATALOG[SHELL_AGENT_TYPE],
     loopProtocol: 'decision',
     builtinAsset: true,
     assetKind: 'agent',

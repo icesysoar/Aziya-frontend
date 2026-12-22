@@ -6,7 +6,7 @@ export function register(ctx) {
     category: '工具',
     icon: "calendar",
     description: "给日期加减天数/小时数并输出 ISO 文本",
-    help: "## 用途\n给日期加减天数/小时数并输出 ISO 文本。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `days` / `hours`\n\n## 输入输出\n- 输入：DATE；输出：ISO, EPOCH_MS",
+    help: "## 用途\n给日期加减天数/小时数并输出 ISO 文本。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `days` / `hours`\n\n## 输入输出\n- 输入：DATE；输出：ISO, EPOCH_MS\n\n## 例子\n- 接上游数据到 DATE（或保持默认），按默认参数运行，从 ISO、EPOCH_MS 取「日期加减」结果；离线确定性，重复运行结果一致。",
     widgets: {"days":{"type":"text","default":"1"},"hours":{"type":"text","default":"0"}},
     defaults: {"days":"1","hours":"0"},
     inputs: {"DATE":{"type":"STRING","label":"日期","required":false}},

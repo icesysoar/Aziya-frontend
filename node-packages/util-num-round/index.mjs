@@ -6,7 +6,7 @@ export function register(ctx) {
     category: '工具',
     icon: "code",
     description: "按指定小数位四舍五入并可选输出百分比文本",
-    help: "## 用途\n按指定小数位四舍五入并可选输出百分比文本。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `digits` / `percent`\n\n## 输入输出\n- 输入：VALUE；输出：VALUE, TEXT",
+    help: "## 用途\n按指定小数位四舍五入并可选输出百分比文本。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `digits` / `percent`\n\n## 输入输出\n- 输入：VALUE；输出：VALUE, TEXT\n\n## 例子\n- 接上游数据到 VALUE（或保持默认），按默认参数运行，从 VALUE、TEXT 取「数值舍入」结果；离线确定性，重复运行结果一致。",
     widgets: {"digits":{"type":"text","default":"2"},"percent":{"type":"select","default":"no","options":[{"label":"否","value":"no"},{"label":"是","value":"yes"}]}},
     defaults: {"digits":"2","percent":"no"},
     inputs: {"VALUE":{"type":"NUMBER","label":"数值","required":false}},

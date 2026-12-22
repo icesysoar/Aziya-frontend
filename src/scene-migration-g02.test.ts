@@ -28,7 +28,7 @@ describe('G02 旧场景迁移：3 个真实旧版本复制自可用工作流，�
   it('固定三档旧版本 0.4/1/1.5，目标版本 2；样本来自 manifest usable&&!wip', () => {
     expect([...LEGACY_VERSIONS]).toEqual([0.4, 1, 1.5])
     expect(CURRENT_WORKFLOW_VERSION).toBe(2)
-    expect(scenes.length).toBe(11)
+    expect(scenes.length).toBe(35)
     expect(enriched.every((s: any) => s.wip === false)).toBe(true)
   })
 
@@ -66,7 +66,7 @@ describe('G02 旧场景迁移：3 个真实旧版本复制自可用工作流，�
     expect(v15.migrated.changes.join('|')).toContain('uiState.zoom/pan → uiState.viewport')
   })
 
-  it('全部 11 条可用工作流 × 3 档旧版本 = 33 组迁移逐字段一致', () => {
+  it('全部 35 条可用工作流 × 3 档旧版本 = 105 组迁移逐字段一致', () => {
     let count = 0
     for (const s of enriched) {
       for (const v of LEGACY_VERSIONS) {
@@ -75,7 +75,7 @@ describe('G02 旧场景迁移：3 个真实旧版本复制自可用工作流，�
         count++
       }
     }
-    expect(count).toBe(33)
+    expect(count).toBe(105)
   })
 
   it('迁移不改外观与连线：节点类型/位置/折叠/尺寸/旗标/参数、边端点/handle 全量不变', () => {

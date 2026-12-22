@@ -6,7 +6,7 @@ export function register(ctx) {
     category: '工具',
     icon: "code",
     description: "UTF-8 文本与 Base64 互转（不依赖 Node Buffer）",
-    help: "## 用途\nUTF-8 文本与 Base64 互转（不依赖 Node Buffer）。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `mode`\n\n## 输入输出\n- 输入：TEXT；输出：TEXT",
+    help: "## 用途\nUTF-8 文本与 Base64 互转（不依赖 Node Buffer）。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `mode`\n\n## 输入输出\n- 输入：TEXT；输出：TEXT\n\n## 例子\n- 接上游数据到 TEXT（或保持默认），按默认参数运行，从 TEXT 取「Base64 编解码」结果；离线确定性，重复运行结果一致。",
     widgets: {"mode":{"type":"select","default":"encode","options":[{"label":"编码","value":"encode"},{"label":"解码","value":"decode"}]}},
     defaults: {"mode":"encode"},
     inputs: {"TEXT":{"type":"STRING","label":"文本","required":false}},

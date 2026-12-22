@@ -6,7 +6,7 @@ export function register(ctx) {
     category: '工具',
     icon: "code",
     description: "递归按键名排序并序列化为稳定文本",
-    help: "## 用途\n递归按键名排序并序列化为稳定文本。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `indent`\n\n## 输入输出\n- 输入：DATA；输出：TEXT, KEYS",
+    help: "## 用途\n递归按键名排序并序列化为稳定文本。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `indent`\n\n## 输入输出\n- 输入：DATA；输出：TEXT, KEYS\n\n## 例子\n- 接上游数据到 DATA（或保持默认），按默认参数运行，从 TEXT、KEYS 取「JSON 键排序」结果；离线确定性，重复运行结果一致。",
     widgets: {"indent":{"type":"text","default":"2"}},
     defaults: {"indent":"2"},
     inputs: {"DATA":{"type":"JSON","label":"对象","required":false}},

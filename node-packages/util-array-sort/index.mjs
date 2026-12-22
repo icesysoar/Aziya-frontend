@@ -6,7 +6,7 @@ export function register(ctx) {
     category: '工具',
     icon: "list",
     description: "按数值/文本或对象字段排序数组",
-    help: "## 用途\n按数值/文本或对象字段排序数组。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `key` / `order` / `numeric`\n\n## 输入输出\n- 输入：ITEMS；输出：ITEMS",
+    help: "## 用途\n按数值/文本或对象字段排序数组。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `key` / `order` / `numeric`\n\n## 输入输出\n- 输入：ITEMS；输出：ITEMS\n\n## 例子\n- 接上游数据到 ITEMS（或保持默认），按默认参数运行，从 ITEMS 取「数组排序」结果；离线确定性，重复运行结果一致。",
     widgets: {"key":{"type":"text","default":""},"order":{"type":"select","default":"asc","options":[{"label":"升序","value":"asc"},{"label":"降序","value":"desc"}]},"numeric":{"type":"select","default":"auto","options":[{"label":"自动","value":"auto"},{"label":"数值","value":"yes"},{"label":"文本","value":"no"}]}},
     defaults: {"key":"","order":"asc","numeric":"auto"},
     inputs: {"ITEMS":{"type":"JSON","label":"数组","required":false}},

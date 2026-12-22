@@ -6,7 +6,7 @@ export function register(ctx) {
     category: '工具',
     icon: "table",
     description: "计算数值数组的数量、总和、均值、最值",
-    help: "## 用途\n计算数值数组的数量、总和、均值、最值。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `precision`\n\n## 输入输出\n- 输入：ITEMS；输出：COUNT, SUM, AVG, MIN, MAX",
+    help: "## 用途\n计算数值数组的数量、总和、均值、最值。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `precision`\n\n## 输入输出\n- 输入：ITEMS；输出：COUNT, SUM, AVG, MIN, MAX\n\n## 例子\n- 接上游数据到 ITEMS（或保持默认），按默认参数运行，从 COUNT、SUM、AVG、MIN、MAX 取「数值统计」结果；离线确定性，重复运行结果一致。",
     widgets: {"precision":{"type":"text","default":"2"}},
     defaults: {"precision":"2"},
     inputs: {"ITEMS":{"type":"JSON","label":"数值数组","required":false}},

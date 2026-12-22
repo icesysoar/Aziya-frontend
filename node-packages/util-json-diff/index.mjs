@@ -6,7 +6,7 @@ export function register(ctx) {
     category: '工具',
     icon: "code",
     description: "比较两份 JSON 对象的键差异（新增/删除/变更）",
-    help: "## 用途\n比较两份 JSON 对象的键差异（新增/删除/变更）。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `ignore`\n\n## 输入输出\n- 输入：A, B；输出：ADDED, REMOVED, CHANGED",
+    help: "## 用途\n比较两份 JSON 对象的键差异（新增/删除/变更）。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `ignore`\n\n## 输入输出\n- 输入：A, B；输出：ADDED, REMOVED, CHANGED\n\n## 例子\n- 接上游数据到 A / B（或保持默认），按默认参数运行，从 ADDED、REMOVED、CHANGED 取「JSON 差异」结果；离线确定性，重复运行结果一致。",
     widgets: {"ignore":{"type":"text","default":""}},
     defaults: {"ignore":""},
     inputs: {"A":{"type":"JSON","label":"旧对象","required":false},"B":{"type":"JSON","label":"新对象","required":false}},

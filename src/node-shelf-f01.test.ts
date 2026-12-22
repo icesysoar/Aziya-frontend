@@ -38,7 +38,7 @@ describe('F01 节点搜索: manifest 全部可用包可搜', () => {
         expect(index.some((e) => e.type === type), `不可用包 ${pkg.id} 的 ${type} 不应入索引`).toBe(false)
       }
     }
-    // 18 型 = 内置 4 + 样例 1 + D05/E01 新包 13
+    // T12 扩量后 43 型 = 内置 5 + 样例 1 + D05/E01 新包 13 + util.* 24
     expect(index.length).toBeGreaterThanOrEqual(18)
     expect(new Set(index.map((e) => e.type)).size).toBe(index.length)
   })
@@ -99,15 +99,17 @@ describe('F01 工具架快捷入口: 内置 → 非 WIP 包 → 预设工作流�
       expect(pkg && pkg.usable === true && pkg.wip === false, `${it.type} 来自不可用包 ${it.package}`).toBe(true)
     }
 
-    // 20 条截断后仍应全在内置/包节点段（节点 18 条在前，工作流填入最后 2 条）
+    // T12 扩量后可用节点 43 型（> 20 硬顶）：20 条截断全由内置/包节点组成，工作流段占位按候选数动态推算
+    const nodeCandidateCount = usablePackages.reduce((n: number, p: any) => n + (p.types || []).length, 0)
+    const expectedWfSlots = Math.max(0, Math.min(F01_QUICK_LIMIT, shelf.total) - nodeCandidateCount)
     const wfItems = shelf.items.filter((it) => it.section === 'workflow')
-    expect(wfItems.length).toBe(2)
+    expect(wfItems.length).toBe(expectedWfSlots)
     for (const it of wfItems) {
       if (it.kind !== 'workflow') throw new Error('workflow 段应为工作流')
       expect(it.section).toBe('workflow')
     }
-    // 总候选 = 内置 4 + 非内置可用包节点（13 新包 + example 1）+ 包工作流 7 + 循环默认 3 = 28
-    expect(shelf.total).toBe(usablePackages.reduce((n: number, p: any) => n + (p.types || []).length, 0) + usablePkgWorkflows.length + DEFAULT_LOOP_PRESET_WORKFLOWS.length)
+    // 总候选 = 可用包节点（含 core-nodes 5 型 + util.* 24 型）+ 包工作流 31 + 循环默认 3
+    expect(shelf.total).toBe(nodeCandidateCount + usablePkgWorkflows.length + DEFAULT_LOOP_PRESET_WORKFLOWS.length)
     expect(shelf.total).toBeGreaterThan(20)
     expect(shelf.counts.builtin + shelf.counts.package + shelf.counts.workflow).toBe(shelf.total)
   })

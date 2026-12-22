@@ -132,6 +132,7 @@ export const nodeDefs: Record<string, unknown> = {
     display_name: '决策循环 (Decision Loop)',
     category: '通用',
     description: '决策循环：子图作为回合体重复执行（目标→执行→判停→续跑）；回合体输出 DONE/STOP 真值即判停，maxIterations 限迭代预算，INTERRUPT 口或执行中止信号即中断；与数据批处理「循环」区分。',
+    help: NODE_HELP_CATALOG['决策循环'],
     color: '#8E5BD9',
     loopProtocol: 'decision',
     input: {

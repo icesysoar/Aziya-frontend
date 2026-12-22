@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * G01 场景保存恢复：manifest 全部可用工作流 + A00 证据图，保存→读回后
- * 节点/连线/参数/折叠/缩放/分组逐字段一致；注释缺口与 30 目标缺口如实登记。
+ * 节点/连线/参数/折叠/缩放/分组逐字段一致；注释缺口如实登记（T12 后可用工作流 35 条达标）。
  * 走真实 serializeNodes → JSON → deserializeVueFlowWorkflow 链路，不另造序列化。
  */
 import { describe, expect, it } from 'vitest'
@@ -26,10 +26,10 @@ const readRel = (p: string) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 const scenes = loadUsableWorkflowScenes(MANIFEST, readRel)
 
 describe('G01 场景保存恢复：可用工作流 + A00 证据图 往返一致', () => {
-  it('样本：manifest 11 条可用工作流全部载入（7 包工作流 + 4 A00 基线图），含 A00 证据图 ArraySrc→合并', () => {
+  it('样本：manifest 35 条可用工作流全部载入（31 包工作流 + 4 A00 基线图），含 A00 证据图 ArraySrc→合并', () => {
     expect(scenes.length).toBe(MANIFEST.workflows.filter((w: any) => w.usable && !w.wip).length)
-    expect(scenes.length).toBe(11)
-    expect(scenes.filter((s: any) => s.source === 'package-workflow').length).toBe(7)
+    expect(scenes.length).toBe(35)
+    expect(scenes.filter((s: any) => s.source === 'package-workflow').length).toBe(31)
     expect(scenes.filter((s: any) => s.source === 'a00-baseline').length).toBe(4)
     for (const s of scenes) {
       expect(s.wip, `${s.id} 不应是 WIP`).toBe(false)
@@ -137,13 +137,10 @@ describe('G01 场景保存恢复：可用工作流 + A00 证据图 往返一致'
     expect(g, 'gaps 缺 gap-f02-comment-node').toBeTruthy()
   })
 
-  it('目标 30 条：当前可用 11 条如实留 gap-g01-target-workflows（11/30），不硬造工作流', () => {
+  it('目标 30 条：可用工作流已达 35 条（≥30），gap-g01-target-workflows 已闭环移除', () => {
     expect(G01_TARGET_WORKFLOWS).toBe(30)
-    expect(scenes.length).toBeLessThan(G01_TARGET_WORKFLOWS)
+    expect(scenes.length).toBeGreaterThanOrEqual(G01_TARGET_WORKFLOWS)
     const g = GAPS.gaps.find((x: any) => x.id === 'gap-g01-target-workflows')
-    expect(g, 'gaps 缺 gap-g01-target-workflows').toBeTruthy()
-    expect(g.gapReason).toContain('11')
-    expect(g.gapReason).toContain('30')
-    expect(g.target).toContain('G01')
+    expect(g, 'T12 扩量后可用工作流 35 条，不应再留 gap-g01-target-workflows').toBeUndefined()
   })
 })

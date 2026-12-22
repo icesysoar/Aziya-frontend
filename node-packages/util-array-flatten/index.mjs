@@ -6,7 +6,7 @@ export function register(ctx) {
     category: '工具',
     icon: "list",
     description: "按指定深度扁平化嵌套数组",
-    help: "## 用途\n按指定深度扁平化嵌套数组。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `depth`\n\n## 输入输出\n- 输入：ITEMS；输出：ITEMS, COUNT",
+    help: "## 用途\n按指定深度扁平化嵌套数组。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `depth`\n\n## 输入输出\n- 输入：ITEMS；输出：ITEMS, COUNT\n\n## 例子\n- 接上游数据到 ITEMS（或保持默认），按默认参数运行，从 ITEMS、COUNT 取「数组扁平化」结果；离线确定性，重复运行结果一致。",
     widgets: {"depth":{"type":"text","default":"1"}},
     defaults: {"depth":"1"},
     inputs: {"ITEMS":{"type":"JSON","label":"数组","required":false}},

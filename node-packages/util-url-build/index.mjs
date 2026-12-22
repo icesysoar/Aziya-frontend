@@ -6,7 +6,7 @@ export function register(ctx) {
     category: '工具',
     icon: "code",
     description: "构造带查询参数的 URL 或解析查询串为对象",
-    help: "## 用途\n构造带查询参数的 URL 或解析查询串为对象。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `mode`\n\n## 输入输出\n- 输入：BASE, PARAMS；输出：URL, PARAMS",
+    help: "## 用途\n构造带查询参数的 URL 或解析查询串为对象。纯函数、离线确定性、无副作用、不联网不写盘。\n\n## 参数\n- `mode`\n\n## 输入输出\n- 输入：BASE, PARAMS；输出：URL, PARAMS\n\n## 例子\n- 接上游数据到 BASE / PARAMS（或保持默认），按默认参数运行，从 URL、PARAMS 取「URL 查询串」结果；离线确定性，重复运行结果一致。",
     widgets: {"mode":{"type":"select","default":"build","options":[{"label":"构造","value":"build"},{"label":"解析","value":"parse"}]}},
     defaults: {"mode":"build"},
     inputs: {"BASE":{"type":"STRING","label":"基址或查询串","required":false},"PARAMS":{"type":"JSON","label":"参数对象","required":false}},
