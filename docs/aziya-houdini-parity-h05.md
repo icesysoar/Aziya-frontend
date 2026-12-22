@@ -1,6 +1,6 @@
 # Aziya × Houdini 对标与总验收（H05）
 
-> 由主控生成；只读汇总 A01 底账、各任务证据与本地提交，不新建证据模板。全量单测 185 文件 / 1405 用例 RC=0；typecheck RC=0。
+> 由主控生成；只读汇总 A01 底账、各任务证据与本地提交，不新建证据模板。终轮全量单测 186 文件 / 1409 用例 RC=0；typecheck RC=0。
 
 ## 总状态
 
@@ -268,6 +268,6 @@
 ## 验收命令
 
 - `npm run typecheck` → RC=0
-- `node src/dev-vitest-run.ts`（`ESBUILD_BINARY_PATH=$TEMP/esbuild-0.21.5.exe`）→ 185 文件 / 1405 用例全绿 RC=0
+- `node src/dev-vitest-run.ts`（`ESBUILD_BINARY_PATH=$TEMP/esbuild-0.21.5.exe`）→ 186 文件 / 1409 用例全绿 RC=0（H05 前一轮 185 文件 / 1405 用例亦全绿）
 - `node src/sys-release-config-check.ts` → RC=0；`node src/sys-version-parity.ts` → RC=0（3 一致 / 3 跳过）
 - `node scripts/aziya-baseline-verify.mjs` → PASS
