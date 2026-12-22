@@ -46,6 +46,8 @@ import { isContainerNode, runContainerSubgraph } from './node-subgraph-run.ts';
 import { adaptLegacyExecutor, createEvaluationResult, createNodeRuntimeSnapshot } from './node-runtime-contract.ts';
 import { cacheKeyFor, cloneOutputs } from './node-cook-cache.ts';
 import { resolveNodeWidgetValues } from './core-expr-eval.ts';
+// T4：参数级表达式（def meta.expression）在执行前求值，结果进执行器参数
+import { applyParamExpressions, paramExpressionRows } from './node-param-expression.ts';
 import { projectNodeInputs } from './node-port-attributes.ts';
 // 单节点执行委托（第一条窄路径）：只在解析处做包装式注入，未命中/关闭时原样返回原解析结果
 import { wrapExecutorWithDelegate } from './node-delegate.ts';
@@ -322,6 +324,37 @@ export async function executeGraph(nodes, edges, opts = {}) {
   // 表达式解析的同一轮结果表：A 的表达式引用 B，B 的表达式引用 A 会在这一步报循环；
   // 同一轮里重复解析同一个节点不会二次递归
   const resolvedWidgetValues = new Map<string, Record<string, unknown>>();
+  // T4：参数级表达式求值（同节点变量 + ch('节点/参数') 跨节点引用，跨节点环报错不死循环）
+  const paramExprVisiting = new Set<string>();
+  const resolveNodeParams = (id: string, targetNode: any, def: any, base: Record<string, unknown>): Record<string, unknown> => {
+    const rows = paramExpressionRows(def);
+    if (!rows.length) return base;
+    if (paramExprVisiting.has(id)) throw new Error(`表达式循环引用: ${id}`);
+    paramExprVisiting.add(id);
+    try {
+      return applyParamExpressions(rows, base, (channelPath) => {
+        const slash = String(channelPath).indexOf('/');
+        if (slash <= 0) throw new Error(`非法通道路径「${channelPath}」`);
+        const targetId = String(channelPath).slice(0, slash);
+        const paramName = String(channelPath).slice(slash + 1);
+        const refNode = targetId === id ? targetNode : nodeMap.get(targetId);
+        if (!refNode) throw new Error(`通道引用找不到节点「${targetId}」`);
+        let refValues: Record<string, unknown>;
+        if (targetId === id) {
+          refValues = base;
+        } else {
+          const refType = refNode.data?.nodeType || refNode.type;
+          const refBase = resolveNodeWidgetValues(targetId, refNode, nodeMap, resolvedWidgetValues);
+          const refDef = typeof getNodeDef === 'function' ? getNodeDef(refType) : null;
+          refValues = resolveNodeParams(targetId, refNode, refDef, refBase);
+        }
+        if (refValues[paramName] === undefined || refValues[paramName] === null) throw new Error(`通道引用找不到参数「${channelPath}」`);
+        return Number(refValues[paramName]);
+      });
+    } finally {
+      paramExprVisiting.delete(id);
+    }
+  };
 
   // 环上的节点根本没执行，此前只写日志不进 errors ⇒ 调用方 (routes-wq-run / MCP 工具)
   // 拿到 errors.length===0 就报 ok:true，一整轮空跑被当成成功。
@@ -388,7 +421,9 @@ export async function executeGraph(nodes, edges, opts = {}) {
       inputs = attr.inputs;
       for (const w of (attr as { warnings?: string[] }).warnings || []) opts.onNodeLog?.({ nodeId, type: nodeType, level: 'warn', page: opts.page, message: w });
       if (attr.errors.length) { const e = new Error(attr.errors.join('; ')); e.port = attr.errors[0].includes('端口 IN') ? 'IN' : undefined; throw e; }
-      const wv = resolveNodeWidgetValues(nodeId, node, nodeMap, resolvedWidgetValues);
+      const wvBase = resolveNodeWidgetValues(nodeId, node, nodeMap, resolvedWidgetValues);
+      const wv = resolveNodeParams(nodeId, node, legacyDef, wvBase);
+      if (runtime && wv !== wvBase) runtime.parameters = { ...runtime.parameters, ...wv };
       // 带 `data.subgraph` 的节点由引擎递归执行（结构性，不是按型号特例 —— 见 subgraph-run 头注）。
       //   刻意排在「找不到执行器就透传」那条兜底**之前**，因为兜底会把容器当普通节点交回
       //   `{OUTPUT: 第一条输入}` ⇒ 里面的节点一次都不跑，而界面上这颗容器显示「跑完了」：
