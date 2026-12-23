@@ -95,6 +95,82 @@ export const BUTTON = {
   glyphSize: 12,
 } as const
 
+/** 四类壳控件（dropdown 下拉 / output 输出窗口 / button 按钮 / popover 悬浮弹窗）的
+ *  统一几何令牌（T1 对账补齐，2026-12-24）。字段与 CSS `--an-control-<kebab>` 一一对应，
+ *  值全部可追溯到本仓已锁定 token 或既有现网真值（零臆造像素档；出处逐条见
+ *  .scratch/verify-aziya/021855/06-t1-token-reconcile.md）。
+ *  ⚠ 只新增本表，不改 BUTTON / PORT 等已锁数值；现网冲突项（.azb__menu 10px 圆角、
+ *  .azb__menu-item 6px 圆角）以本仓锁定半径档为真值，消费侧 T2/T3 按本表收口。 */
+export const CONTROL = {
+  // ── 圆角（= 已锁 --an-radius-sm / -md / -pill / --an-btn-filled-radius）──
+  /** 控件小件圆角 (px)：下拉条目 / 图标钮。= --an-radius-sm(4px)；现网 .alpha-select-pop__item 4px、.azb__btn--icon 4px */
+  radiusSm: 4,
+  /** 控件表面圆角 (px)：下拉触发框 / 浮层容器 / 输出窗口。= --an-radius-md(8px)；现网 .an-select / .alpha-select-pop / .log-block-node 均 8px */
+  radiusMd: 8,
+  /** 胶囊按钮圆角 (px)：= --an-radius-pill(999px) = BUTTON.radius；现网 .azb__btn 走 --azb-btn-radius 999px */
+  radiusPill: 999,
+  /** 实底文字钮圆角 (px)：= --an-btn-filled-radius(6px) = BUTTON.filledRadius */
+  radiusFilled: 6,
+
+  // ── 间距 / gap / padding（= 已锁 --an-space-* 档 + 现网真值）──
+  /** 浮层列表行间 / 容器内衬基准 gap (px)：= --an-space-1(4px)；现网 .alpha-select-pop gap 4px / padding 4px */
+  gap: 4,
+  /** 下拉触发器文字与箭头间隙 (px)：= --an-space-15(.375rem=6px)；现网 .an-select__trigger gap 6px */
+  gapSm: 6,
+  /** 图标菜单行图标与文字间隙 (px)：= --an-space-2(8px)；现网 .azb__menu-item--icon gap 8px */
+  gapMd: 8,
+  /** 按钮图标与文字间隙 (px)：现网 .azb__btn gap 3px（不在空间阶梯上，收编为现网真值） */
+  btnGap: 3,
+  /** 控件横向内衬 (px)：= --an-space-2(8px)；现网 .azb__btn / .an-select__trigger / .alpha-select-pop__item 横衬 8px */
+  padX: 8,
+  /** 控件纵向内衬 (px)：= --an-space-1(4px)；现网 .alpha-select-pop__item / .azb__btn--filled 纵衬 4px */
+  padY: 4,
+  /** 浮层容器内衬 (px)：= --an-space-1(4px)；现网 .alpha-select-pop / .azb__menu padding 4px */
+  padMenu: 4,
+  /** 动作菜单行纵向内衬 (px)：= --an-space-15(.375rem=6px)；现网 .azb__menu-item 6px 10px */
+  menuItemPadY: 6,
+  /** 动作菜单行横向内衬 (px)：= --an-space-25(.625rem=10px)；现网 .azb__menu-item / .azb__btn--filled 横衬 10px */
+  menuItemPadX: 10,
+
+  // ── 字体 / 字号（= typography.css 已锁 --an-text-* 阶梯）──
+  /** 微字 / 密排按钮字号 (px)：= --an-text-xs(11px)（--an-font-micro 档；现网 .azb__btn font: --an-font-micro） */
+  fontSizeMicro: 11,
+  /** 控件基准字号 (px)：= --an-text-base(12px)；现网 .an-select / .alpha-select-pop__item / .log-panel 12px */
+  fontSizeBase: 12,
+  /** 动作菜单行字号 (px)：= --an-text-lg(14px)；现网 .azb__menu-item（2026-11-02 用户实测定档 14px） */
+  fontSizeMenu: 14,
+
+  // ── 按钮高度与图标尺寸（= 已锁 --an-widget-h-* / --an-btn-* / BUTTON / 现网）──
+  /** 头部小按钮高 (px)：= --azb-ctl-h(22px) = --an-widget-h-sm(22px) = BUTTON.iconSize；现网 .azb__btn height 22px */
+  btnHeight: 22,
+  /** 下拉默认高度 (px)：= --an-widget-h(28px)；现网 .an-select height var(--an-widget-h) */
+  selectHeight: 28,
+  /** 下拉紧凑档高度 (px)：= --an-widget-h-md(26px)；现网 .azb__select.an-select / .log-panel__filter 26px */
+  selectHeightMd: 26,
+  /** 面板图标钮边长 (px)：= --an-btn-icon-size(22px) = BUTTON.iconSize */
+  iconSize: 22,
+  /** 实底图标钮边长 (px)：= --an-btn-tile-size(24px) = BUTTON.tileSize */
+  tileSize: 24,
+  /** 图标字形边长 (px)：= --an-btn-glyph-size(12px) = BUTTON.glyphSize */
+  glyphSize: 12,
+  /** 下拉箭头尺寸 (px)：现网 .an-select__chevron width/height 13px */
+  selectChevron: 13,
+  /** 下拉选中勾尺寸 (px)：现网 .alpha-select-pop__check width/height 14px */
+  selectCheck: 14,
+
+  // ── 边框 / 输出窗口几何（现网真值，零视觉变化）──
+  /** 控件描边宽度 (px)：现网四类控件统一 1px（.an-select / .alpha-select-pop / .azb__menu / .azb__btn / .log-block-node） */
+  borderWidth: 1,
+  /** 输出窗口宽 (px)：现网 .log-block-node width 340px */
+  outputWidth: 340,
+  /** 输出窗口高 (px)：现网 .log-block-node height 280px */
+  outputHeight: 280,
+  /** 输出窗口最小宽 (px)：现网 .log-block-node min-width 240px */
+  outputMinWidth: 240,
+  /** 输出窗口最小高 (px)：现网 .log-block-node min-height 180px */
+  outputMinHeight: 180,
+} as const
+
 export const LAYOUT = {
   dir: 'TB',
   gapX: 80,
