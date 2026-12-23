@@ -53,8 +53,8 @@ import { applyParamExpressions, paramExpressionRows } from './node-param-express
 import { projectNodeInputs } from './node-port-attributes.ts';
 // 单节点执行委托（第一条窄路径）：只在解析处做包装式注入，未命中/关闭时原样返回原解析结果
 import { wrapExecutorWithDelegate } from './node-delegate.ts';
-// 数据载体判别（P1）：只在 collectInputs 侧识别，无 __carrier__ 的老输出走原路
-import { isDataCarrier } from './core-data-carrier.ts';
+// 数据载体判别（P1/P2）：输入侧识别 + 结果侧回写，无 __carrier__ 的老输出走原路
+import { ATTRIBUTE_LEVELS, isDataCarrier, writeAttribute, type AttributeLevel, type DataCarrier } from './core-data-carrier.ts';
 
 // ─── 前端直连 Ollama 已下线（platform-08-3，用户拍板「只用设置→模型服务里配置的调用方式」）───
 // 历史包袱已删除：directOllamaChat / directOllamaStream / ollamaChatEndpoint / ollamaModelName
@@ -201,6 +201,39 @@ export function carrierOfInputs(inputs): CarrierInputView | null {
     }
   }
   return carriers.length ? { byPort, carriers } : null;
+}
+
+/** 写指令挂载键：执行器返回端口表里的内部指令，normalized 不保留 */
+export const CARRIER_WRITES_KEY = '__carrierWrites__';
+
+/** 载体写指令（level ∈ ATTRIBUTE_LEVELS），只经 writeAttribute 落盘 */
+export interface CarrierWrite {
+  level: AttributeLevel;
+  element: number;
+  name: string;
+  value: unknown;
+}
+
+/** 深拷贝纯数据载体，禁止原地改上游 results 里的载体 */
+function cloneCarrier<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(cloneCarrier) as unknown as T;
+  if (v && typeof v === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(v)) out[k] = cloneCarrier(val);
+    return out as T;
+  }
+  return v;
+}
+
+/** 统一载体回写：唯一经 writeAttribute 的写入口，细盖粗覆盖链只在 readAttribute 解析 */
+export function applyCarrierWrites(carrier: DataCarrier, writes: unknown): void {
+  if (!Array.isArray(writes)) return;
+  for (const w of writes) {
+    if (!w || typeof w !== 'object') continue;
+    const { level, element, name, value } = w as Partial<CarrierWrite>;
+    if (typeof level !== 'string' || !(ATTRIBUTE_LEVELS as readonly string[]).includes(level)) continue;
+    writeAttribute(carrier, level as AttributeLevel, Number(element), String(name), value);
+  }
 }
 
 /**
@@ -652,8 +685,23 @@ export async function executeGraph(nodes, edges, opts = {}) {
       const invoke = adaptLegacyExecutor(executor);
       const out = await awaitWithAbort(invoke(inputs, wv, { ...ctx, nodeId }), execSignal, `${nodeType} (${nodeId})`);
       const normalized = {};
+      let carrierWrites: unknown = null;
+      let outCarrier: DataCarrier | null = null;
       if (out && typeof out === 'object') {
-        for (const [k, v] of Object.entries(out)) normalized[k] = v;
+        for (const [k, v] of Object.entries(out)) {
+          if (k === CARRIER_WRITES_KEY) { carrierWrites = v; continue; }
+          if (k === CARRIER_INPUT_KEY && isDataCarrier(v)) { outCarrier = v; continue; }
+          normalized[k] = v;
+        }
+      }
+      // 载体回写（P2）：新产出载体优先，否则以输入载体深拷贝为基准，写指令只经 writeAttribute
+      const inCarrier = carrierOfInputs(inputs)?.carriers[0] ?? null;
+      const carrier = outCarrier ?? (inCarrier ? cloneCarrier(inCarrier) : null);
+      if (carrier) {
+        if (carrierWrites) applyCarrierWrites(carrier, carrierWrites);
+        Object.defineProperty(normalized, CARRIER_INPUT_KEY, {
+          value: carrier, enumerable: false, configurable: true, writable: true,
+        });
       }
       const sf = takeSoftFail(normalized, nodeId, nodeType);
       if (sf) softFailures.push(sf);
