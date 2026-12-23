@@ -45,6 +45,8 @@ import { subgraphEnterDetail } from './node-subgraph-container.ts'
 // 两枚复用件（与节点模式左栏、应用态板块同一副面板）：宽度框架 + 外壳
 import SidePanel from './ui-SidePanel.vue'
 import BoardShell from '../node-packages/common/BoardShell.vue'
+// C4：面板壳共享件（标题 / 动作钮 / 搜索行 / 空态 / 行 / 间距 / 圆角）
+import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameRow, PanelFrameSearchRow, PanelFrameTitle, panelFrameStyle } from './ui-panel-frame.ts'
 interface RightNode { id: string; type?: string; selected?: boolean; data?: any; position?: any; [k: string]: any }
 interface RightBlock { id: string; blockType?: string; capability?: any; widgetValues?: Record<string, unknown>; nodeType?: string; [k: string]: any }
 
@@ -586,6 +588,7 @@ const MdText = defineComponent({
         <input
           v-if="editingTitle && selectedSingleNode"
           class="rsp-title-input"
+          :style="panelFrameStyle('radius')"
           :value="titleDraft"
           @keyup.enter="commitTitle"
           @keyup.esc="cancelTitle"
@@ -594,12 +597,12 @@ const MdText = defineComponent({
         />
         <!-- ✏ 铅笔与 × 关闭 2026-11-03 用户点名撤掉：改名已经能双击，那颗笔是重复入口；
              面板的关闭不在这里做。 -->
-        <span
+        <PanelFrameTitle
           v-else
           class="rsp-title"
           :title="panelMode === 'node' && selectedSingleNode ? '双击编辑标题' : ''"
           @dblclick="startEditTitle"
-        >{{ panelTitle }}</span>
+        >{{ panelTitle }}</PanelFrameTitle>
       </template>
       <!-- ③ 接口圆点在标题栏：用户原话「扇形菜单会遮挡住，导致看不清……从上面拖动不会遮挡」；顶部最多四颗（四大类），哪一类有输入进来就显示哪一颗，不写「输入」二字；组件本体仍在 PortBusPanel —— 浮窗那一屏挂的是同一份，不写第二套。 -->
       <template #actions>
@@ -631,21 +634,21 @@ const MdText = defineComponent({
           >{{ tab.label }}</button>
         </div>
         <!-- 搜索行与左栏同一枚共享行（.azb__searchrow）：内衬/间距只此一处；搜索件本体仍是注册表 AnSearch —— 旧版把私有盒子套在它的根上（盒套盒）；与左栏长两种样子。住在 strip 里不跟正文滚。 -->
-        <div v-if="showParamSearch" class="azb__searchrow rsp-search-row">
+        <PanelFrameSearchRow v-if="showParamSearch" class="azb__searchrow rsp-search-row">
           <AnSearch
             v-model="searchQuery"
             class="azb__search rsp-search"
             placeholder="搜索参数…"
             aria-label="搜索参数"
           />
-          <button
+          <PanelFrameActionButton
             v-if="sectionCount > 1"
             type="button"
             class="rsp-header-action"
             :title="allCollapsed ? '全部展开' : '全部折叠'"
             @click="toggleAllSections"
-          >{{ allCollapsed ? '全部展开' : '全部折叠' }}</button>
-        </div>
+          >{{ allCollapsed ? '全部展开' : '全部折叠' }}</PanelFrameActionButton>
+        </PanelFrameSearchRow>
       </template>
 
       <!-- 内容区 -->
@@ -656,16 +659,16 @@ const MdText = defineComponent({
       <!-- ✅ 统一能力包字段渲染 (节点能力包 / 编辑态板块共用 CapabilityPanel; 应用态为只读卡片) -->
       <template v-if="(activeTab === 'parameters' || activeTab === 'board') && panelMode !== 'app'">
         <!-- 多选（node 模式）: ComfyUI 此场景按节点分节编辑，我们先诚实列出 + 说清单节点编辑未做 -->
-        <div v-if="panelMode === 'node' && selectedNodes.length > 1" class="rsp-multisel">
+        <div v-if="panelMode === 'node' && selectedNodes.length > 1" class="rsp-multisel" :style="panelFrameStyle('gap')">
           <div class="rsp-section-title">选中 {{ selectedNodes.length }} 个节点</div>
-          <div
+          <PanelFrameRow
             v-for="n in selectedNodes"
             :key="n.id"
             class="rsp-node-item"
           >
             <span class="rsp-node-type">{{ resolveNodeTitle(n) }}</span>
             <span class="rsp-node-id">{{ n.type }}</span>
-          </div>
+          </PanelFrameRow>
           <div class="rsp-hint">属性栏暂支持单节点编辑 —— 点选其中一颗改它的参数</div>
         </div>
 
@@ -711,9 +714,10 @@ const MdText = defineComponent({
           v-else-if="panelMode === 'node' && selectedSingleNode && inputRowsMatched.length && !activeCapPanel"
           v-show="!collapsed.params"
           class="rsp-params"
+          :style="panelFrameStyle('gap')"
         >
-          <div v-if="assetVariants.length" class="rsp-param-row" data-variant-row="1">
-            <div class="rsp-param-head"><label class="rsp-param-label">变体模板</label></div>
+          <div v-if="assetVariants.length" class="rsp-param-row" data-variant-row="1" :style="panelFrameStyle('gap')">
+            <div class="rsp-param-head" :style="panelFrameStyle('gap')"><label class="rsp-param-label">变体模板</label></div>
             <component
               :is="controlOf('select')"
               :model-value="variantCurrent"
@@ -725,8 +729,8 @@ const MdText = defineComponent({
           <template v-for="inp in inputRowsMatched" :key="inp.name">
             <div v-if="inp.group && groupChanged(inp)" class="rsp-param-group">{{ inp.group }}</div>
             <!-- data-port：这一行的名字要能被"已接入项"那一栏认成目标（⑤ 的文字→文字落点）；回落行在这里盖章，能力包字段那批行在 CapabilityPanel 里盖同一枚；（`f.key` 就是端口名，两边同一条换算：口名 → 真把手只住 `targetHandleOf` 那一处）。 -->
-            <div class="rsp-param-row" :data-port="inp.name" :data-link-target="linkKey(selectedSingleNode?.id, targetHandleOf[inp.name] || '')">
-              <div class="rsp-param-head" :title="inp.help || (isNumberRow(inp) ? `${inp.name}${inp.required ? '（必填）' : ''}` : undefined)">
+            <div class="rsp-param-row" :data-port="inp.name" :data-link-target="linkKey(selectedSingleNode?.id, targetHandleOf[inp.name] || '')" :style="panelFrameStyle('gap')">
+              <div class="rsp-param-head" :style="panelFrameStyle('gap')" :title="inp.help || (isNumberRow(inp) ? `${inp.name}${inp.required ? '（必填）' : ''}` : undefined)">
                 <label v-if="!isNumberRow(inp)" class="rsp-param-label">{{ inp.label }}{{ inp.required ? ' *' : '' }}</label>
                 <!-- 连上了就在名字后面说一声「已接线」：这一枚字与配置表单、三个复刻/媒体板；同一份皮肤（.node-content__wired 定义在 alpha-node-layout-fix.css 一处）；不在这里另画一枚 —— 同一件事长出两种徽标，用户就说不清哪一种是真的。 -->
                 <span v-if="isWired(inp.name)" class="node-content__wired">已接线</span>
@@ -760,10 +764,8 @@ const MdText = defineComponent({
         <!-- 总线那几颗圆点在**标题栏**那一处（见 rsp-header），这里不再挂第二份：
              用户 2026-11-03 实拍「扇形菜单会遮挡住，导致看不清」⇒ 从栏底搬到顶部。 -->
         <!-- 空态两句话（ComfyUI 的 inputsNone / noneSearchDesc 同款措辞）:；搜过没命中 与 这一颗真没有输入，下一步动作相反，不许混成一句；⚠ 这一支**独立成 v-if**，不进上面那条 v-else 链: CapabilityPanel 内部按；searchQuery 把字段全过滤掉时它的 v-if 仍为真（预览互斥判据管不到搜索）；挂在链上就永远走不到这句「没有符合搜索条件的参数」；⚠ 有「节点内容」预览时**绝不出现** —— 预览就在它上面显示着；那时候说「无可配置参数」是界面说反话（2026-10-16 用户实拍点名的那句）。 -->
-        <div v-if="panelMode === 'node' && selectedSingleNode && !previewNode && !hasParamSection" class="rsp-empty">
-          {{ searchQuery ? '没有符合搜索条件的参数' : '无输入' }}
-        </div>
-        <div v-else-if="panelMode !== 'node' && !selectedBlock" class="rsp-empty">未选中任何板块</div>
+        <PanelFrameEmpty v-if="panelMode === 'node' && selectedSingleNode && !previewNode && !hasParamSection" class="rsp-empty" :text="searchQuery ? '没有符合搜索条件的参数' : '无输入'" />
+        <PanelFrameEmpty v-else-if="panelMode !== 'node' && !selectedBlock" class="rsp-empty" text="未选中任何板块" />
         </template>
       </template>
 
@@ -792,13 +794,13 @@ const MdText = defineComponent({
               </tbody>
             </table>
             <template v-if="subgraphOverview.inNames.length">
-              <div class="rsp-io-row" v-for="(nm, i) in subgraphOverview.inNames" :key="'sgi-' + i">
+              <div class="rsp-io-row" v-for="(nm, i) in subgraphOverview.inNames" :key="'sgi-' + i" :style="panelFrameStyle('gap')">
                 <span class="rsp-io-name">{{ nm }}</span>
                 <span class="rsp-io-type">连入</span>
               </div>
             </template>
             <template v-if="subgraphOverview.outNames.length">
-              <div class="rsp-io-row" v-for="(nm, i) in subgraphOverview.outNames" :key="'sgo-' + i">
+              <div class="rsp-io-row" v-for="(nm, i) in subgraphOverview.outNames" :key="'sgo-' + i" :style="panelFrameStyle('gap')">
                 <span class="rsp-io-name">{{ nm }}</span>
                 <span class="rsp-io-type">连出</span>
               </div>
@@ -817,14 +819,14 @@ const MdText = defineComponent({
           <!-- 输入/输出简表（能力包 canvas.ports/widgets 与 object_info 两处形状都认） -->
           <template v-if="infoIo.inputs.length">
             <div class="rsp-section-title rsp-section-title--sub">输入</div>
-            <div v-for="io in infoIo.inputs" :key="'i-' + io.name" class="rsp-io-row">
+            <div v-for="io in infoIo.inputs" :key="'i-' + io.name" class="rsp-io-row" :style="panelFrameStyle('gap')">
               <span class="rsp-io-name">{{ io.name }}</span>
               <span class="rsp-io-type">{{ io.type }}</span>
             </div>
           </template>
           <template v-if="infoIo.outputs.length">
             <div class="rsp-section-title rsp-section-title--sub">输出</div>
-            <div v-for="io in infoIo.outputs" :key="'o-' + io.name" class="rsp-io-row">
+            <div v-for="io in infoIo.outputs" :key="'o-' + io.name" class="rsp-io-row" :style="panelFrameStyle('gap')">
               <span class="rsp-io-name">{{ io.name }}</span>
               <span class="rsp-io-type">{{ io.type }}</span>
             </div>
@@ -844,8 +846,8 @@ const MdText = defineComponent({
       <!-- 节点列表 -->
       <div v-if="activeTab === 'nodes'" class="rsp-nodes">
         <div class="rsp-section-title">画布节点 ({{ nodes.length }})</div>
-        <div v-if="nodes.length === 0" class="rsp-empty">画布为空</div>
-        <div
+        <PanelFrameEmpty v-if="nodes.length === 0" class="rsp-empty" text="画布为空" />
+        <PanelFrameRow
           v-for="n in nodes"
           :key="n.id"
           class="rsp-node-item"
@@ -853,12 +855,12 @@ const MdText = defineComponent({
         >
           <span class="rsp-node-type">{{ n.type }}</span>
           <span class="rsp-node-id">#{{ String(n.id).slice(-6) }}</span>
-        </div>
+        </PanelFrameRow>
       </div>
 
       <!-- 设置（2026-10-16: 从抬头动作位升级为真 tab; 旧的「画布设置」假控件整块退役——
            真设置在 SettingsModal，这里只放**这一颗节点**的真设置: 颜色 + 忽略） -->
-      <div v-if="activeTab === 'settings' && panelMode === 'node' && selectedSingleNode" class="rsp-settings">
+      <div v-if="activeTab === 'settings' && panelMode === 'node' && selectedSingleNode" class="rsp-settings" :style="panelFrameStyle('gap')">
         <div class="rsp-section-title">节点设置</div>
         <div class="rsp-setting-block">
           <div class="rsp-setting-label">节点颜色</div>
@@ -956,8 +958,8 @@ const MdText = defineComponent({
 <style scoped>
 /* 外壳（表面 / 头 / 页签 / 正文滚动）归 BoardShell，宽度与把手归 SidePanel ——
    这一栏不再自画容器与拖拽条。留在这里的只有本栏独有的那几格。 */
-.rsp-title-input { width: 100%; min-width: 140px; font: var(--an-font-input); padding: 2px 6px; border: 1px solid var(--an-border); border-radius: 6px; background: var(--an-input); color: var(--an-card-foreground); }
-.rsp-header-action { font: var(--an-font-caption); min-height: var(--azb-ctl-h); padding: 2px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--an-muted-foreground); cursor: pointer; }
+.rsp-title-input { width: 100%; min-width: 140px; font: var(--an-font-input); padding: 2px 6px; border: 1px solid var(--an-border); background: var(--an-input); color: var(--an-card-foreground); }
+.rsp-header-action { font: var(--an-font-caption); border: 1px solid transparent; background: transparent; color: var(--an-muted-foreground); cursor: pointer; }
 .rsp-tab { display: inline-flex; align-items: center; height: var(--azb-tab-h); padding: 0 10px; }
 .rsp-header-action--active { border-color: var(--an-border); color: var(--an-card-foreground); }
 /* 2026-10-21 用户裁定（「右侧菜单栏也一样是满的；满了还超出才显示滑条」）：这一栏改成纵向 flex —— 下面「节点内容」才能吃掉剩余高度，而不是被一个固定上限截断；内衬与滚动归壳的正文（.azb__body），这里不再写第二份，否则是双倍缩进 + 两根滚动条 */
@@ -965,7 +967,7 @@ const MdText = defineComponent({
 .rsp-section-title { font: var(--an-font-caption); font-weight: 600; color: var(--an-muted-foreground, #8e8e93); margin-bottom: 8px; }
 .rsp-section-title--sub { margin-top: 12px; }
 .rsp-empty { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); padding: 12px 0; text-align: center; }
-.rsp-params { display: flex; flex-direction: column; gap: 8px; }
+.rsp-params { display: flex; flex-direction: column; }
 /* 节点内容预览 (2026-10-01): 盒子只负责定高 + 描边, 内部布局/滚动全归 NodeContent 自己；（与 DockNodePanel 同一分工）。定高而非 flex:1 —— 面板还要往下排可编辑字段；预览跟着面板高度长会把字段挤出视口 */
 .rsp-nodeview { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin-bottom: 12px; }
 .rsp-nodeview__box {
@@ -979,9 +981,9 @@ const MdText = defineComponent({
   overflow-x: hidden;
 }
 /* 参数行 = ComfyUI 那一档形状（用户 2026-10-07：「我们右侧属性栏对齐 comfyUI」；并订正范围是**整条栏**不是单个框）。原来这里是「标签在左、控件 140px 挤在右」；于是长参数名被省略号吃掉、下拉与文本框只有 140px 宽 —— 图1 里那个 text 框又窄又矮就是它；ComfyUI 的是**标签独占一行、控件满宽在标签下方**：现在同一形状 */
-.rsp-param-row { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.rsp-param-row { display: flex; flex-direction: column; align-items: stretch; }
 /* 标签行: 名字 + ↺ 重置钮左右分任（2026-10-16 ComfyUI WidgetActions 的 resetToDefault） */
-.rsp-param-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.rsp-param-head { display: flex; align-items: center; justify-content: space-between; }
 .rsp-param-label { font: var(--an-font-caption); color: var(--an-card-foreground, #f5f5f7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ：`.rsp-control*` 那套盒子整块退役 —— 参数行改吃注册表控件（`.alpha-widget*` / `.an-*`
    皮肤一处画盒子），这栏只保留行版面。留着旧规则就是第二份可漂移的长相。 */
@@ -999,15 +1001,15 @@ const MdText = defineComponent({
   flex: 0 0 auto; width: 22px; height: 22px; padding: 0;
   display: flex; align-items: center; justify-content: center;
   font: var(--an-font-caption); line-height: 1; color: var(--an-muted-foreground, #8e8e93);
-  background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer;
+  background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer;
 }
 .rsp-iconbtn:hover { color: var(--an-card-foreground, #f5f5f7); border-color: var(--an-border); }
 .rsp-iconbtn--sm { width: 20px; height: 20px; }
 /* 多选列表 + 一句实话 */
-.rsp-multisel { display: flex; flex-direction: column; gap: 4px; }
+.rsp-multisel { display: flex; flex-direction: column; }
 .rsp-hint { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); padding: 8px 0; }
 /* 设置页: 色板 6×2 网格（ComfyUI SetNodeColor 同款预设思路，色板共读 lib/node-groups） */
-.rsp-settings { display: flex; flex-direction: column; gap: 8px; }
+.rsp-settings { display: flex; flex-direction: column; }
 .rsp-setting-block { margin-bottom: 12px; }
 .rsp-setting-label { font: var(--an-font-caption); color: var(--an-card-foreground, #f5f5f7); margin-bottom: 6px; }
 .rsp-setting-row { display: flex; align-items: center; justify-content: space-between; }
@@ -1015,7 +1017,7 @@ const MdText = defineComponent({
 .rsp-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .rsp-swatch {
   width: 100%; height: 22px; padding: 0; cursor: pointer;
-  border: 1px solid var(--an-border); border-radius: 6px;
+  border: 1px solid var(--an-border); border-radius: 4px;
 }
 .rsp-swatch.is-on { outline: 2px solid var(--an-primary, #2d9089); outline-offset: 1px; }
 .rsp-swatch--reset {
@@ -1028,7 +1030,7 @@ const MdText = defineComponent({
 .rsp-shape {
   width: 100%; height: 30px; padding: 3px; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
-  border: 1px solid var(--an-border); border-radius: 6px;
+  border: 1px solid var(--an-border); border-radius: 4px;
   background: transparent; color: var(--an-card-foreground, #f5f5f7);
 }
 .rsp-shape:hover { border-color: var(--an-primary, #2d9089); }
@@ -1054,7 +1056,8 @@ const MdText = defineComponent({
   color: var(--an-primary-foreground);
 }
 /* 信息页: 输入/输出简表 */
-.rsp-io-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font: var(--an-font-caption); padding: 2px 0; }
+.rsp-io-row { display: flex; align-items: center; justify-content: space-between; font: var(--an-font-caption); padding: 2px 0; }
+
 .rsp-io-name { color: var(--an-card-foreground, #f5f5f7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rsp-io-type { color: var(--an-muted-foreground, #8e8e93); flex: 0 0 auto; }
 /* 信息页说明: md-lite 共享映射的 rsp-help 皮肤（与 alpha-help 浮层同结构不同前缀） */
@@ -1062,19 +1065,15 @@ const MdText = defineComponent({
 .rsp-help__h { font-weight: 600; }
 .rsp-help__h--2 { margin-top: 2px; }
 .rsp-help__p { margin: 0; }
-.rsp-help__list { display: flex; flex-direction: column; gap: 2px; }
+.rsp-help__list { display: flex; flex-direction: column; gap: 6px; }
 .rsp-help__li { display: flex; gap: 6px; }
 .rsp-help__bullet { color: var(--an-muted-foreground, #8e8e93); flex: 0 0 auto; }
 .rsp-help code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--an-input, #232325); border-radius: 4px; padding: 0 4px; }
 .rsp-info-table { width: 100%; border-collapse: collapse; font: var(--an-font-caption); }
 .rsp-info-key { color: var(--an-muted-foreground, #8e8e93); padding: 4px 8px 4px 0; }
 .rsp-info-val { color: var(--an-card-foreground, #f5f5f7); }
-.rsp-node-item { display: flex; gap: 8px; font: var(--an-font-caption); padding: 4px 8px; border-radius: 6px; }
+.rsp-node-item { font: var(--an-font-caption); padding: 4px 8px; }
 .rsp-node-item--selected { background: var(--content-hover-bg, rgba(255, 255, 255, 0.08)); }
 .rsp-node-type { color: var(--an-card-foreground, #f5f5f7); }
 .rsp-node-id { color: var(--an-muted-foreground, #8e8e93); }
-.rsp-panels { display: flex; flex-direction: column; gap: 8px; }
-.rsp-panel-card { border: 1px solid var(--an-border); border-radius: 8px; padding: 8px; }
-.rsp-panel-card--active { border-color: var(--an-border); }
-.rsp-panel-card__empty { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); }
 </style>

@@ -26,6 +26,8 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+// C4：面板壳共享件（标题 / 动作钮 / 空态 / 间距 / 圆角）
+import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameTitle, panelFrameStyle } from './ui-panel-frame.ts'
 import type { Gene, GeneSourceState } from '../node-packages/experience/core/experience-genes.ts'
 import { verifyGeneViaChain, recordGeneHit } from '../node-packages/experience/core/experience-genes.ts'
 import type { GeneCandidate, GeneStat, Capsule, EvolutionEvent, EvolutionStateWithHygiene } from '../node-packages/experience/core/experience.ts'
@@ -300,6 +302,12 @@ const expanded = ref<Record<string, boolean>>({})
 function toggle(id: string) {
   expanded.value = { ...expanded.value, [id]: !expanded.value[id] }
 }
+
+/* C4：面板壳共享度量 —— 折叠分区卡（间距+圆角）/ 列表与 meta 间距 / 条目圆角 / 状态卡 */
+const gapStyle = panelFrameStyle('gap')
+const radiusStyle = panelFrameStyle('radius')
+const cardStyle = { ...gapStyle, ...radiusStyle }
+const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign: 'left' }) }
 </script>
 
 <template>
@@ -307,35 +315,35 @@ function toggle(id: string) {
     <div v-if="hint" class="gp__hint">{{ hint }}</div>
 
     <!-- ：候选基因（自进化环产出）—— 默认折叠；采纳 = 候选项写进该助手私有基因库 -->
-    <div v-if="candidates.length || candidatesLoading" class="gp__cand" data-gp-cand="1">
+    <div v-if="candidates.length || candidatesLoading" class="gp__cand" data-gp-cand="1" :style="cardStyle">
       <div class="gp__cand-head" @click="candOpen = !candOpen">
-        <span class="gp__cand-title">候选基因（待验证）{{ candidates.length }}</span>
+        <PanelFrameTitle class="gp__cand-title">候选基因（待验证）{{ candidates.length }}</PanelFrameTitle>
         <span class="gp__cand-note">教训同类 {{ MIN_EVIDENCE_LESSON }} 次 / 示范 {{ MIN_EVIDENCE_RECIPE }} 次即提炼 · 采纳才进检索池</span>
-        <button
+        <PanelFrameActionButton
           class="gp__cand-btn"
           type="button"
           :disabled="consolidating || candidatesLoading"
           :title="`立即提炼一次：把经验库归组成候选基因 —— 教训要同类满 ${MIN_EVIDENCE_LESSON} 次（一次踩坑多半是偶发），示范满 ${MIN_EVIDENCE_RECIPE} 次即可（有人刻意教了一遍就是教材）（与后端周期提炼同一实现）`"
           @click.stop="emit('consolidate')"
-        >{{ consolidating ? '提炼中…' : '提炼' }}</button>
+        >{{ consolidating ? '提炼中…' : '提炼' }}</PanelFrameActionButton>
         <span class="gp__cand-caret">{{ candOpen ? '收起' : '展开' }}</span>
       </div>
-      <div v-if="candOpen" class="gp__cand-list">
-        <div v-for="c in candidates" :key="c.id" class="gp__cand-item">
+      <div v-if="candOpen" class="gp__cand-list" :style="gapStyle">
+        <div v-for="c in candidates" :key="c.id" class="gp__cand-item" :style="radiusStyle">
           <div class="gp__cand-row">
             <span class="gp__cat" :class="'gp__cat--' + (CAT_LABEL[c.category] ? c.category : 'other')">{{ catLabel({ category: c.category } as Gene) }}</span>
             <span class="gp__summary" :title="c.strategy">{{ c.summary }}</span>
             <span class="gp__conf">{{ (c.confidence ?? 0).toFixed(2) }}</span>
             <span v-if="isAdopted(c)" class="gp__adopted" :title="`已写进${adoptTargetLabel(c)}（与候选同 id）`">已采纳</span>
-            <button
+            <PanelFrameActionButton
               v-else
               class="gp__apply"
               type="button"
               :title="`采纳：写入${adoptTargetLabel(c)}（此后进检索池，可再点验证实证抬升置信度）`"
               @click.stop="emit('adopt', c)"
-            >采纳</button>
+            >采纳</PanelFrameActionButton>
           </div>
-          <div class="gp__meta">
+          <div class="gp__meta" :style="gapStyle">
             <span class="gp__id">{{ c.id }}</span>
             <span class="gp__sig">{{ kindLabel(c.failureKind) }}</span>
             <span class="gp__sig">{{ originLabel(c.origin) }}{{ c.agentId ? ' · ' + c.agentId : '' }}</span>
@@ -348,28 +356,28 @@ function toggle(id: string) {
     </div>
 
     <!-- ：进化胶囊（采纳凭证包）—— 默认折叠；效果读数 = 服务端 join 的现时计量 -->
-    <div v-if="capsules.length || capsulesLoading" class="gp__cand" data-gp-caps="1">
+    <div v-if="capsules.length || capsulesLoading" class="gp__cand" data-gp-caps="1" :style="cardStyle">
       <div class="gp__cand-head" @click="capsOpen = !capsOpen">
-        <span class="gp__cand-title">进化胶囊（采纳凭证）{{ capsules.length }}</span>
+        <PanelFrameTitle class="gp__cand-title">进化胶囊（采纳凭证）{{ capsules.length }}</PanelFrameTitle>
         <span class="gp__cand-note">每次采纳一枚：触发 → 基因 → 策略原文 + sha256 指纹</span>
         <span class="gp__cand-caret">{{ capsOpen ? '收起' : '展开' }}</span>
       </div>
-      <div v-if="capsOpen" class="gp__cand-list">
-        <div v-for="c in capsules" :key="c.id" class="gp__cand-item">
+      <div v-if="capsOpen" class="gp__cand-list" :style="gapStyle">
+        <div v-for="c in capsules" :key="c.id" class="gp__cand-item" :style="radiusStyle">
           <div class="gp__cand-row">
             <span class="gp__cat gp__cat--optimize">已采纳</span>
             <span class="gp__summary" :title="`${c.content || ''}\n${c.asset_id || ''}`">{{ c.summary }}</span>
             <span v-if="c.effectiveness" class="gp__ema" :title="`胶囊效果：基因 ${c.gene} 的现时计量（tokens_ema ${Math.round(c.effectiveness.tokens_ema)}）`">{{ fmtEmaPair(c.effectiveness.goal_ema, c.effectiveness.run_count) }}</span>
             <span v-else class="gp__id" title="该基因还没有计量样本（没被任务注入过）">未计量</span>
             <!-- ：routing 复用的手动入口（自动注入之外给一条看得见的路） -->
-            <button
+            <PanelFrameActionButton
               class="gp__apply"
               type="button"
               title="复用：把这枚胶囊的做法引用到输入栏（随下一条消息生效；自动复用按触发信号在装配时进行）"
               @click.stop="emit('applyCapsule', c)"
-            >复用</button>
+            >复用</PanelFrameActionButton>
           </div>
-          <div class="gp__meta">
+          <div class="gp__meta" :style="gapStyle">
             <span class="gp__id">{{ capsuleTail(c.id) }}</span>
             <span class="gp__sig" :title="c.gene">{{ c.gene }}</span>
             <span class="gp__sig">落点 {{ c.target === 'global' ? '全局库' : c.target }}</span>
@@ -383,51 +391,51 @@ function toggle(id: string) {
     </div>
 
     <!-- ：进化事件流（consolidate/adopt/routed 三类）—— 默认折叠；宿主不喂则整块不渲染 -->
-    <div v-if="evolutionEvents.length || evolutionEventsLoading" class="gp__cand" data-gp-ev="1">
+    <div v-if="evolutionEvents.length || evolutionEventsLoading" class="gp__cand" data-gp-ev="1" :style="cardStyle">
       <div class="gp__cand-head" @click="evOpen = !evOpen">
-        <span class="gp__cand-title">进化事件 {{ evolutionEvents.length }}</span>
+        <PanelFrameTitle class="gp__cand-title">进化事件 {{ evolutionEvents.length }}</PanelFrameTitle>
         <span class="gp__cand-note">提炼 / 采纳 / 复用的服务端账本（append-only，失败也入账）</span>
         <span class="gp__cand-caret">{{ evOpen ? '收起' : '展开' }}</span>
       </div>
-      <div v-if="evOpen" class="gp__cand-list">
-        <div v-for="(e, ei) in evolutionEvents" :key="ei" class="gp__cand-item">
+      <div v-if="evOpen" class="gp__cand-list" :style="gapStyle">
+        <div v-for="(e, ei) in evolutionEvents" :key="ei" class="gp__cand-item" :style="radiusStyle">
           <div class="gp__cand-row">
             <span class="gp__ev-type" :class="e.outcome === 'failure' ? 'gp__ev-type--fail' : ''" :title="`类型 ${evTypeLabel(String(e.type))} · 裁决 ${e.outcome}${e.error ? ' · ' + e.error : ''}`">{{ evTypeLabel(String(e.type)) }}</span>
             <span class="gp__summary" :title="e.error ? `${e.intent} —— ${e.error}` : e.intent">{{ e.intent }}</span>
             <span class="gp__id">{{ fmtCapsuleAt(e.at) }}</span>
           </div>
-          <div v-if="evGenes(e)" class="gp__meta">
+          <div v-if="evGenes(e)" class="gp__meta" :style="gapStyle">
             <span class="gp__sig" :title="(e.genes_used || []).join(' / ')">{{ evGenes(e) }}</span>
           </div>
         </div>
       </div>
     </div>
 
-    <div v-if="loading" class="gp__state" role="status">
+    <PanelFrameEmpty v-if="loading" class="gp__notice" role="status" :style="noticeStyle">
       <span class="gp__spinner" aria-hidden="true" />基因库读取中…
-    </div>
+    </PanelFrameEmpty>
 
-    <div v-else-if="source === 'missing'" class="gp__state gp__state--missing" data-gp-state="missing">
+    <PanelFrameEmpty v-else-if="source === 'missing'" class="gp__notice gp__notice--missing" data-gp-state="missing" :style="noticeStyle">
       <b>基因库数据源不可用</b>
       <span>打包环境未携带 <code>.aziya/agents/me/experience/genes.jsonl</code>，本地开发（<code>npm run mock</code>）下可查看。</span>
-    </div>
+    </PanelFrameEmpty>
 
-    <div v-else-if="source === 'unreadable'" class="gp__state gp__state--missing" data-gp-state="unreadable">
+    <PanelFrameEmpty v-else-if="source === 'unreadable'" class="gp__notice gp__notice--missing" data-gp-state="unreadable" :style="noticeStyle">
       <b>这份基因库读不出来（不是「没有基因」）</b>
       <span>{{ sourceError || '后端没有给出原因' }} —— 文件在盘上但读失败（权限 / 被占用 / 是目录）。先修可读性，别在这里重写内容，那才是唯一一次真覆盖的机会。</span>
-    </div>
+    </PanelFrameEmpty>
 
-    <div v-else-if="!genes.length" class="gp__state" data-gp-state="empty">
+    <PanelFrameEmpty v-else-if="!genes.length" class="gp__notice" data-gp-state="empty" :style="noticeStyle">
       <b>基因库还是空的</b>
       <span>经验由 <code>taskctl --learn</code> 沉淀（append-only），沉淀后这里自动可见。</span>
-    </div>
+    </PanelFrameEmpty>
 
     <template v-else>
-      <div class="gp__stats gp__stats--evo">
+      <div class="gp__stats gp__stats--evo" :style="gapStyle">
         共 {{ genes.length }} 条 · 本助手 {{ ownCount }} · 全局 {{ globalCount }} · 命中合计 {{ hitsTotal }} · 已实证 {{ evidenceCount }}<template v-if="candidates.length"> · 候选 {{ candidates.length }}</template><template v-if="stats.length"> · 计量 {{ stats.length }}<template v-if="baselineCount">（基线 {{ baselineCount }}）</template></template><template v-if="capsules.length"> · 胶囊 {{ capsules.length }}</template>
       </div>
       <!-- ：循环状态机读数行（只读）+ 唯一写动作 = 启用开关（emit 给宿主调 config 接口） -->
-      <div v-if="evolution" class="gp__evo" data-gp-evo="1">
+      <div v-if="evolution" class="gp__evo" data-gp-evo="1" :style="cardStyle">
         <div class="gp__evo-row">
           <span class="gp__evo-line">{{ evoLine }}</span>
           <!-- D6=A：连续空转达阈值 → 该行常态红点（只 UI 面，日志/server 端同一信号已记） -->
@@ -458,14 +466,14 @@ function toggle(id: string) {
 
       <!-- D3=A：滞老扫描（待复核）分区 —— 只读；host snapshot 回带 lastHygiene 才渲染，
            零滞老项整块不渲染（不出现假空态），与候选/胶囊分区同一皮肤 -->
-      <div v-if="staleCount" class="gp__cand" data-gp-hyg="1">
+      <div v-if="staleCount" class="gp__cand" data-gp-hyg="1" :style="cardStyle">
         <div class="gp__cand-head" @click="hygOpen = !hygOpen">
-          <span class="gp__cand-title">待复核 {{ staleCount }}</span>
+          <PanelFrameTitle class="gp__cand-title">待复核 {{ staleCount }}</PanelFrameTitle>
           <span class="gp__cand-note">{{ hygieneSummary }}</span>
           <span class="gp__cand-caret">{{ hygOpen ? '收起' : '展开' }}</span>
         </div>
-        <div v-if="hygOpen" class="gp__cand-list">
-          <div v-for="(it, ii) in hygieneStaleItems" :key="ii" class="gp__cand-item">
+        <div v-if="hygOpen" class="gp__cand-list" :style="gapStyle">
+          <div v-for="(it, ii) in hygieneStaleItems" :key="ii" class="gp__cand-item" :style="radiusStyle">
             <div class="gp__cand-row">
               <span class="gp__ev-type" :title="it.reason">{{ staleKindLabel(it.kind) }}</span>
               <span class="gp__summary" :title="it.reason">{{ it.summary }}</span>
@@ -474,13 +482,13 @@ function toggle(id: string) {
           </div>
         </div>
       </div>
-      <div class="gp__stats">
-        <span v-for="(n, cat) in catCounts" :key="cat" class="gp__stat">
+      <div class="gp__stats" :style="gapStyle">
+        <span v-for="(n, cat) in catCounts" :key="cat" class="gp__stat" :style="gapStyle">
           <i class="gp__dot" :class="'gp__dot--' + (CAT_LABEL[cat] ? cat : 'other')" />{{ catLabel({ category: cat } as Gene) }} {{ n }}
         </span>
       </div>
-      <div class="gp__list">
-        <div v-for="g in sorted" :key="g.id" class="gp__item">
+      <div class="gp__list" :style="gapStyle">
+        <div v-for="g in sorted" :key="g.id" class="gp__item" :style="radiusStyle">
           <div class="gp__row" @click="toggle(g.id)">
             <span v-if="g.origin === 'agent'" class="gp__origin" title="住在这个助手的私有经验库（.aziya/agents/&lt;id&gt;/experience/genes.jsonl）">本助手</span>
             <span class="gp__cat" :class="'gp__cat--' + catClass(g)">{{ catLabel(g) }}</span>
@@ -488,21 +496,21 @@ function toggle(id: string) {
             <span class="gp__conf">{{ (g.confidence ?? 0).toFixed(2) }}</span>
             <!-- ：该基因的 EMA 计量（命中过它的回合按成本/成败折叠；无样本不渲染） -->
             <span v-if="emaOf(g.id)" class="gp__ema" :title="emaTitle(emaOf(g.id))">{{ fmtEma(emaOf(g.id)) }}</span>
-            <button
+            <PanelFrameActionButton
               class="gp__verify"
               type="button"
               :disabled="verifying[g.id]"
               title="用验证链工作流（wf-verify-chain）实测这条基因：读库→断言→门禁，通过后自动回写命中数与实证"
               @click.stop="runVerify(g)"
-            >{{ verifying[g.id] ? '验证中…' : '验证' }}</button>
-            <button
+            >{{ verifying[g.id] ? '验证中…' : '验证' }}</PanelFrameActionButton>
+            <PanelFrameActionButton
               class="gp__apply"
               type="button"
               title="注入到当前输入（宿主决定落地方式）"
               @click.stop="emit('apply', g)"
-            >注入</button>
+            >注入</PanelFrameActionButton>
           </div>
-          <div class="gp__meta">
+          <div class="gp__meta" :style="gapStyle">
             <span class="gp__id">{{ g.id }}</span>
             <span v-if="g.hits" class="gp__hits">命中 {{ g.hits }} 次</span>
             <span v-if="fmtVerified(g)" class="gp__verified">最近实证 {{ fmtVerified(g) }}</span>
@@ -541,28 +549,27 @@ function toggle(id: string) {
   font-size: var(--font-xxs-12);
   color: var(--an-muted-foreground, #8e8e93);
 }
-.gp__state {
+/* 状态 / 降级通知卡：间距与圆角走面板壳共享度量（:style=noticeStyle），这里只排版面 */
+.gp__notice {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
   padding: 14px 10px;
   border: 1px dashed var(--an-border);
-  border-radius: 8px;
   font-size: var(--font-xxs-12);
   color: var(--an-muted-foreground, #8e8e93);
   line-height: 1.6;
 }
-.gp__state b { color: var(--an-card-foreground, #f5f5f7); font-weight: 600; }
-.gp__state code {
+.gp__notice b { color: var(--an-card-foreground, #f5f5f7); font-weight: 600; }
+.gp__notice code {
   padding: 0 4px;
   border-radius: 4px;
   background: var(--an-input, rgba(83, 125, 150, 0.12));
   font-family: var(--font-family-mono, monospace);
   font-size: 11px;
 }
-.gp__state--missing { border-color: rgba(224, 164, 88, 0.55); }
-.gp__state--missing b { color: #e0a458; }
+.gp__notice--missing { border-color: rgba(224, 164, 88, 0.55); }
+.gp__notice--missing b { color: #e0a458; }
 .gp__spinner {
   width: 10px; height: 10px;
   margin-right: 6px;
@@ -577,20 +584,18 @@ function toggle(id: string) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
   font-size: var(--font-xxs-12);
   color: var(--an-muted-foreground, #8e8e93);
 }
-.gp__stat { display: inline-flex; align-items: center; gap: 3px; }
+.gp__stat { display: inline-flex; align-items: center; }
 .gp__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--an-muted-foreground, #8e8e93); }
 .gp__dot--repair { background: var(--an-error, #d9534f); }
 .gp__dot--optimize { background: var(--an-success, #4caf82); }
 .gp__dot--explore { background: var(--an-type-chart, #5ac8fa); }
-.gp__list { display: flex; flex-direction: column; gap: 4px; }
+.gp__list { display: flex; flex-direction: column; }
 .gp__item {
   padding: 6px 8px;
   border: 1px solid var(--an-border);
-  border-radius: 8px;
   background: var(--an-surface-2, var(--paper-raised, rgba(83, 125, 150, 0.05)));
 }
 .gp__row {
@@ -627,11 +632,10 @@ function toggle(id: string) {
   font-variant-numeric: tabular-nums;
   color: var(--an-primary, #2d9089);
 }
+/* 动作钮（gp__apply / gp__verify / gp__cand-btn）的 22 高 / 999 圆角 / 0 8 内衬由 PanelFrameActionButton 提供 */
 .gp__apply {
   flex-shrink: 0;
-  padding: 1px 8px;
   border: 1px solid var(--an-primary, #2d9089);
-  border-radius: 999px;
   background: transparent;
   color: var(--an-primary, #2d9089);
   font-size: 10px;
@@ -641,9 +645,7 @@ function toggle(id: string) {
 .gp__apply:hover { background: var(--an-primary-tint); }
 .gp__verify {
   flex-shrink: 0;
-  padding: 1px 8px;
   border: 1px solid var(--an-border);
-  border-radius: 999px;
   background: transparent;
   color: var(--an-foreground, #f5f5f7);
   font-size: 10px;
@@ -666,7 +668,6 @@ function toggle(id: string) {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
   margin-top: 4px;
 }
 .gp__id, .gp__hits {
@@ -712,15 +713,12 @@ function toggle(id: string) {
 .gp__evidence-line { color: var(--an-muted-foreground); padding-left: 8px; }
 /* compact：群聊右栏窄容器 —— 收紧行距与信号 chip 上限（脚本侧已限 2 个） */
 .gp--compact .gp__item { padding: 5px 6px; }
-.gp--compact .gp__meta { gap: 3px; }
 /* ─── ：候选基因分区（同 口径：只用既有令牌、不写 fallback —— R16 不许涨） ─── */
 .gp__cand {
   display: flex;
   flex-direction: column;
-  gap: 4px;
   padding: 6px 8px;
   border: 1px dashed var(--an-border);
-  border-radius: 8px;
 }
 .gp__cand-head {
   display: flex;
@@ -731,8 +729,6 @@ function toggle(id: string) {
 }
 .gp__cand-title {
   flex-shrink: 0;
-  font-size: var(--font-xxs-12);
-  font-weight: 600;
   color: var(--an-card-foreground);
 }
 .gp__cand-note {
@@ -747,9 +743,7 @@ function toggle(id: string) {
 .gp__cand-caret { flex-shrink: 0; font-size: 10px; color: var(--an-muted-foreground); }
 .gp__cand-btn {
   flex-shrink: 0;
-  padding: 1px 8px;
   border: 1px solid var(--an-primary);
-  border-radius: 999px;
   background: transparent;
   color: var(--an-primary);
   font-size: 10px;
@@ -758,10 +752,9 @@ function toggle(id: string) {
 }
 .gp__cand-btn:hover:not(:disabled) { background: var(--an-primary-tint); }
 .gp__cand-btn:disabled { opacity: 0.55; cursor: wait; }
-.gp__cand-list { display: flex; flex-direction: column; gap: 4px; }
+.gp__cand-list { display: flex; flex-direction: column; }
 .gp__cand-item {
   padding: 5px 6px;
-  border-radius: 6px;
   background: var(--an-input);
 }
 .gp__cand-row {
@@ -790,10 +783,8 @@ function toggle(id: string) {
 .gp__evo {
   display: flex;
   flex-direction: column;
-  gap: 3px;
   padding: 5px 8px;
   border: 1px dashed var(--an-border);
-  border-radius: 8px;
 }
 .gp__evo-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .gp__evo-line {

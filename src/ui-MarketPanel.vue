@@ -11,6 +11,8 @@
 // R11 预算账上零增减。
 
 import { ref, computed } from 'vue';
+// 面板壳共用件：空态 / 动作钮走共享结构（C4）
+import { PanelFrameActionButton, PanelFrameEmpty } from './ui-panel-frame.ts';
 import { nodeRegistry } from './node-package-registry.ts';
 import { marketItemsFromRegistry } from '../node-packages/stock/core/stock-market.ts';
 // 安装/卸载编排（内置包安装免 node:fs）
@@ -129,14 +131,14 @@ async function onFetchRemote() {
         :value="remoteUrl"
         @input="onRemoteInput"
       />
-      <button class="azb__btn azb__btn--primary" type="button" :disabled="remoteLoading" @click="onFetchRemote">
+      <PanelFrameActionButton class="azb__btn azb__btn--primary" type="button" :disabled="remoteLoading" @click="onFetchRemote">
         {{ remoteLoading ? '拉取中…' : '拉取' }}
-      </button>
+      </PanelFrameActionButton>
     </div>
 
     <div v-if="notice" class="alpha-mkt__notice">{{ notice }}</div>
 
-    <div v-if="!items.length" class="alpha-lib__empty">暂无节点包。请安装或注册一个节点包。</div>
+    <PanelFrameEmpty v-if="!items.length" class="alpha-lib__empty" text="暂无节点包。请安装或注册一个节点包。" />
 
     <div v-for="p in items" :key="p.id" class="alpha-lib__item alpha-mkt__item">
       <div class="alpha-mkt__head">
@@ -144,17 +146,17 @@ async function onFetchRemote() {
         <span class="alpha-mkt__ver">v{{ p.version }}</span>
         <span class="alpha-mkt__acts">
           <!-- QD3: 已安装包的启用/禁用开关 -->
-          <button
+          <PanelFrameActionButton
             v-if="p.installed"
             class="azb__btn"
             :class="{ 'is-on': p.enabled }"
             type="button"
             :aria-pressed="p.enabled ? 'true' : 'false'"
             @click="onToggleEnabled(p)"
-          >{{ p.enabled ? '启用中' : '已禁用' }}</button>
-          <button class="azb__btn" :class="{ 'azb__btn--primary': !p.installed }" type="button" @click="p.installed ? onUninstall(p) : onInstall(p)">
+          >{{ p.enabled ? '启用中' : '已禁用' }}</PanelFrameActionButton>
+          <PanelFrameActionButton class="azb__btn" :class="{ 'azb__btn--primary': !p.installed }" type="button" @click="p.installed ? onUninstall(p) : onInstall(p)">
             {{ p.installed ? '卸载' : '安装' }}
-          </button>
+          </PanelFrameActionButton>
         </span>
       </div>
       <span class="alpha-lib__item-meta">{{ metaText(p) }}</span>
