@@ -21,7 +21,7 @@ import { logger } from './core-logger.ts';
 import { fetchWithTimeout } from './core-engine-network.ts';
 import { MERGE_MAX_INPUTS } from './core-nodes.ts';
 import { isGeometry, mergeGeometries } from './geometry-kernel.ts';
-import { ATTRIBUTE_LEVELS, isDataCarrier, readAttribute } from './core-data-carrier.ts';
+import { ATTRIBUTE_LEVELS, ATTRIBUTE_TYPES, isDataCarrier, readAttribute } from './core-data-carrier.ts';
 
 /** 解析载体节点参数：对象直取，字符串走 JSON，失败回落默认 */
 function parseCarrierParam(raw, fallback) {
@@ -422,3 +422,86 @@ const attributeReadExecutor = (inputs, wv, ctx) => {
 
 setNodeExecutor('几何源', geometrySourceExecutor);
 setNodeExecutor('属性读', attributeReadExecutor);
+
+// ─── 单节点多原语链 · 纯数据规格（契约 §16.1；不改端口拓扑，供 C2 链执行器对接）────
+export const PRIMITIVE_CHAIN_SPEC_VERSION = 1;
+export const PIPELINE_MAX_STEPS = 64;
+export const PIPELINE_PRIMITIVES = Object.freeze(['create', 'set', 'rename', 'delete', 'cast']);
+export const PIPELINE_EXECUTION_SEMANTICS = Object.freeze({
+  signature: '(carrier, params) → carrier',
+  handoff: '上一条返回的 carrier 即下一条入参',
+  onFailure: '任一条失败即停，并报出失败原语序号（从 1 起）',
+  portTopology: 'unchanged',
+});
+const PIPELINE_LEVEL_KEYS = ['level', 'writeLevel', 'targetLevel', 'sourceLevel'];
+const PIPELINE_TYPE_KEYS = ['type', 'valueType', 'castType', 'targetType'];
+const isPlainSpecObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** 把 widgets.pipeline（字符串/数组）或有序参数列表归一化为 { op, params }[] */
+export function parsePipelineSpec(raw) {
+  let src = raw;
+  if (typeof src === 'string') {
+    const t = src.trim();
+    if (!t) return [];
+    if (t.startsWith('[') || t.startsWith('{')) {
+      try { src = JSON.parse(t); } catch (_) { return []; }
+    } else {
+      return t.split(/[,\n]/).map((s) => s.trim()).filter(Boolean).map((op) => ({ op, params: {} }));
+    }
+  }
+  if (isPlainSpecObject(src) && Object.prototype.hasOwnProperty.call(src, 'pipeline')) src = src.pipeline;
+  if (src === undefined || src === null || src === '') return [];
+  if (typeof src === 'string') return parsePipelineSpec(src);
+  if (!Array.isArray(src)) return [];
+  return src.map((item) => {
+    if (typeof item === 'string') return { op: item.trim(), params: {} };
+    if (!isPlainSpecObject(item)) return { op: '', params: {} };
+    const op = typeof item.op === 'string' ? item.op.trim()
+      : typeof item.primitive === 'string' ? item.primitive.trim() : '';
+    return { op, params: item.params === undefined ? {} : item.params };
+  });
+}
+
+/** 校验原语链；错误信息含 1 起原语序号，不触碰端口拓扑 */
+export function validatePipelineSpec(spec) {
+  const errors = [];
+  if (!Array.isArray(spec)) return { ok: false, errors: ['pipeline 必须是原语步骤数组'] };
+  if (spec.length > PIPELINE_MAX_STEPS) {
+    errors.push(`#${PIPELINE_MAX_STEPS + 1} 原语序号超出链长上限 ${PIPELINE_MAX_STEPS}`);
+  }
+  for (let i = 0; i < spec.length; i++) {
+    const n = i + 1;
+    const step = spec[i];
+    if (!isPlainSpecObject(step)) { errors.push(`#${n} 原语步骤必须是对象`); continue; }
+    const op = typeof step.op === 'string' ? step.op.trim() : '';
+    if (!op) errors.push(`#${n} 原语名为空`);
+    else if (!(PIPELINE_PRIMITIVES as readonly string[]).includes(op)) errors.push(`#${n} 未知原语名 "${op}"`);
+    if (!isPlainSpecObject(step.params)) { errors.push(`#${n} params 必须是对象`); continue; }
+    for (const k of PIPELINE_LEVEL_KEYS) {
+      const v = step.params[k];
+      if (v !== undefined && v !== null && v !== '' && !(ATTRIBUTE_LEVELS as readonly string[]).includes(String(v))) {
+        errors.push(`#${n} 非法 level 字段 ${k}="${v}"，允许 ${ATTRIBUTE_LEVELS.join('/')}`);
+      }
+    }
+    for (const k of PIPELINE_TYPE_KEYS) {
+      const v = step.params[k];
+      if (v !== undefined && v !== null && v !== '' && !(ATTRIBUTE_TYPES as readonly string[]).includes(String(v))) {
+        errors.push(`#${n} 非法 type 字段 ${k}="${v}"，允许 ${ATTRIBUTE_TYPES.join('/')}`);
+      }
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+/** 按数组顺序返回归一化步骤（拷贝，不改输入）；上一条返回的 carrier 即下一条入参 */
+export function pipelineSteps(raw) {
+  return parsePipelineSpec(raw).map((s) => ({
+    op: s.op,
+    params: isPlainSpecObject(s.params) ? { ...s.params } : s.params,
+  }));
+}
+
+/** 按数组顺序返回原语名列表；与 pipelineSteps 下标一一对应 */
+export function pipelineOrder(raw) {
+  return pipelineSteps(raw).map((s) => s.op);
+}
