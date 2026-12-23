@@ -33,6 +33,18 @@ import { isInterfaceNodeId } from './node-subgraph-interface.ts';
 import { blueprintRefNode, findBlueprintDef } from './node-blueprint-ref.ts';
 import { loadBlueprintDefs } from './node-blueprint-manager.ts';
 
+/** 本文件已实现处理器的命令 id（编译期约束 commandHandlers 全覆盖，测试逐项核对总表） */
+export const COMMAND_HANDLER_IDS = [
+    'copy', 'cut', 'paste', 'selectAll', 'duplicate', 'group', 'undo', 'redo',
+    'save', 'exportApi', 'load', 'run', 'zoomIn', 'zoomOut', 'zoomReset',
+    'exportWorkflow', 'fitView', 'clearCanvas', 'autoLayout', 'deleteSelected',
+    'escape', 'openTabMenu', 'runToggle', 'fitViewSingle', 'toggleBypass',
+    'rotateInputConnections', 'armWireCut', 'armWireJoin', 'toggleFlipH', 'flipV',
+    'toggleWireValues', 'zoomResetSingle', 'queueActive', 'queueFailed', 'queueClose',
+] as const;
+
+export type CommandHandlerId = (typeof COMMAND_HANDLER_IDS)[number];
+
 /** 把 SVG path 按弧长等距采样成流坐标点 —— Y 剪线用真画出来的线判相交，不猜边的形状 */
 function sampleSvgPath(pathEl: SVGPathElement | null, count = 32): Point[] {
     if (!pathEl || typeof pathEl.getTotalLength !== 'function') return [];
@@ -307,95 +319,8 @@ export function useDragAndKeys(deps: any) {
         if (hit.preventDefault) event.preventDefault();
         if (hit.stopPropagation) event.stopPropagation();
 
-        switch (hit.action) {
-            // ── Ctrl/Cmd 组合 ─────────────────────────────────────
-            case 'copy': copySelection(); break;
-            case 'cut': cutSelection(); break;
-            case 'paste': pasteAtPointer(); pushHistory(); break;
-            case 'selectAll':
-                nodes.value = nodes.value.map((n: any) => ({ ...n, selected: true }));
-                break;
-            case 'duplicate': {
-                const selected = nodes.value.filter((n: any) => n.selected);
-                if (selected.length > 0) { onDuplicateNodes(selected.map((n: any) => n.id)); pushHistory(); }
-                break;
-            }
-            case 'undo': onUndo(); break;
-            case 'redo': onRedo(); break;
-            case 'save': onSave(); break;
-            case 'exportApi': onExportApi(); break;
-            case 'load': onLoad(); break;
-            // 第三半：Ctrl+G 打组 —— 与右键菜单同一个写口，不另写一份成组实现
-            case 'group': createGroupFromSelection(); break;
-            case 'run': onRun(); break;
-            case 'zoomIn': case 'zoomOut': {
-                const vp = flowViewport.value || { x: 0, y: 0, zoom: 1 };
-                const delta = hit.action === 'zoomIn' ? 0.1 : -0.1;
-                const newZoom = Math.min(Math.max((vp.zoom || 1) + delta, 0.1), 2.0);
-                try { flowInstance.setViewport({ x: vp.x, y: vp.y, zoom: newZoom }); } catch (e) { logger.warn('CanvasPanel', 'setViewport failed', e) }
-                setStatus('缩放: ' + Math.round(newZoom * 100) + '%', 'info');
-                break;
-            }
-            case 'zoomReset':
-                try { flowInstance.setViewport({ x: 0, y: 0, zoom: 1 }); } catch (e) {}
-                setStatus('缩放: 100%', 'info');
-                break;
-            case 'exportWorkflow': onExportWorkflow(); break;
-            case 'fitView': onResetView(); break;
-            case 'clearCanvas': onClear(); break;
-            case 'autoLayout': autoLayout(); pushHistory(); break;
-            // ── 单键 ─────────────────────────────────────────────
-            case 'deleteSelected': deleteSelection(); break;
-            case 'openTabMenu': if (typeof openTabMenu === 'function') openTabMenu(); break;
-            case 'escape':
-                if (contextMenu.value) { contextMenu.value = null; break; }
-                if (showFullMenu.value) { showFullMenu.value = false; break; }
-                if (queuePanelOpen.value) { queuePanelOpen.value = false; break; }
-                // K3-C04: 取消所有选中
-                nodes.value = nodes.value.map((n: any) => ({ ...n, selected: false }));
-                break;
-            case 'runToggle':
-                if (isRunning.value) onCancelRun(); else onRun();
-                break;
-            case 'fitViewSingle': onResetView(); break;
-            case 'toggleBypass': onToggleBypassViaKey(); break;
-            case 'toggleFlipH': onToggleFlipH(); break;
-            // 连线值回显开关（Houdini wire value dot；opt-in）。写口唯一在 ui-store.toggleWireValues。
-            case 'toggleWireValues': onToggleWireValues(); break;
-            // Shift+R：Houdini 旋转输入连接（写口在 CanvasPanel，读 def.input_order 造 handle 表）
-            case 'rotateInputConnections': if (typeof onRotateInputConnections === 'function') onRotateInputConnections(); break;
-            // Houdini 画过去手势：这里只上膛，松开鼠标那一划才真正执行。
-            case 'armWireCut': cutArmed = true; setStatus('按住 Y 拖过要剪断的连线', 'info'); break;
-            case 'armWireJoin': joinArmed = true; setStatus('按住 J 划过要顺次连接的节点', 'info'); break;
-            case 'flipV': {
-                const selected = nodes.value.filter((n: any) => n.selected);
-                if (selected.length === 0) { setStatus('请先选中节点', 'error'); break; }
-                nodes.value = nodes.value.map((n: any) => n.selected
-                    ? { ...n, data: { ...n.data, flippedV: !n.data?.flippedV } }
-                    : n);
-                setStatus('已垂直翻转 ' + selected.length + ' 节点', 'info');
-                break;
-            }
-            case 'zoomResetSingle':
-                try { flowInstance.setViewport({ x: 0, y: 0, zoom: 1 }); } catch (e) {}
-                setStatus('缩放: 100%', 'info');
-                break;
-            case 'queueActive':
-                queueDrawerTab.value = 'active';
-                queuePanelOpen.value = true;
-                setStatus('已打开任务队列 (活动)', 'info');
-                break;
-            case 'queueFailed':
-                queueDrawerTab.value = 'failed';
-                queuePanelOpen.value = true;
-                setStatus('已打开任务队列 (失败)', 'info');
-                break;
-            case 'queueClose':
-                queuePanelOpen.value = false;
-                setStatus('已关闭任务队列抽屉', 'info');
-                break;
-            default: break;
-        }
+        const handler = commandHandlers[hit.action];
+        if (handler) handler();
     }
 
     // 删除选中：Delete 键那一条路，以及 的剪切共用这一份。
@@ -554,6 +479,86 @@ export function useDragAndKeys(deps: any) {
         setStatus('已水平等距分布', 'success');
     }
 
+    function stepZoom(delta: number) {
+        const vp = flowViewport.value || { x: 0, y: 0, zoom: 1 };
+        const newZoom = Math.min(Math.max((vp.zoom || 1) + delta, 0.1), 2.0);
+        try { flowInstance.setViewport({ x: vp.x, y: vp.y, zoom: newZoom }); } catch (e) { logger.warn('CanvasPanel', 'setViewport failed', e) }
+        setStatus('缩放: ' + Math.round(newZoom * 100) + '%', 'info');
+    }
+
+    function resetZoomView() {
+        try { flowInstance.setViewport({ x: 0, y: 0, zoom: 1 }); } catch (e) {}
+        setStatus('缩放: 100%', 'info');
+    }
+
+    // 命令 id → 处理器：每条总表命令一个执行函数（类型约束全覆盖）
+    const commandHandlers: Record<string, () => void> = {
+        copy: () => { copySelection(); },
+        cut: () => { cutSelection(); },
+        paste: () => { pasteAtPointer(); pushHistory(); },
+        selectAll: () => {
+            nodes.value = nodes.value.map((n: any) => ({ ...n, selected: true }));
+        },
+        duplicate: () => {
+            const selected = nodes.value.filter((n: any) => n.selected);
+            if (selected.length > 0) { onDuplicateNodes(selected.map((n: any) => n.id)); pushHistory(); }
+        },
+        group: () => { createGroupFromSelection(); },
+        undo: () => { onUndo(); },
+        redo: () => { onRedo(); },
+        save: () => { onSave(); },
+        exportApi: () => { onExportApi(); },
+        load: () => { onLoad(); },
+        run: () => { onRun(); },
+        zoomIn: () => { stepZoom(0.1); },
+        zoomOut: () => { stepZoom(-0.1); },
+        zoomReset: () => { resetZoomView(); },
+        exportWorkflow: () => { onExportWorkflow(); },
+        fitView: () => { onResetView(); },
+        clearCanvas: () => { onClear(); },
+        autoLayout: () => { autoLayout(); pushHistory(); },
+        deleteSelected: () => { deleteSelection(); },
+        escape: () => {
+            if (contextMenu.value) { contextMenu.value = null; return; }
+            if (showFullMenu.value) { showFullMenu.value = false; return; }
+            if (queuePanelOpen.value) { queuePanelOpen.value = false; return; }
+            nodes.value = nodes.value.map((n: any) => ({ ...n, selected: false }));
+        },
+        openTabMenu: () => { if (typeof openTabMenu === 'function') openTabMenu(); },
+        runToggle: () => { if (isRunning.value) onCancelRun(); else onRun(); },
+        fitViewSingle: () => { onResetView(); },
+        toggleBypass: () => { onToggleBypassViaKey(); },
+        // 与旧 switch 同名（case 'rotateInputConnections'）：Shift+R 旋转输入连接
+        rotateInputConnections: () => { if (typeof onRotateInputConnections === 'function') onRotateInputConnections(); },
+        armWireCut: () => { cutArmed = true; setStatus('按住 Y 拖过要剪断的连线', 'info'); },
+        armWireJoin: () => { joinArmed = true; setStatus('按住 J 划过要顺次连接的节点', 'info'); },
+        toggleFlipH: () => { onToggleFlipH(); },
+        flipV: () => {
+            const selected = nodes.value.filter((n: any) => n.selected);
+            if (selected.length === 0) { setStatus('请先选中节点', 'error'); return; }
+            nodes.value = nodes.value.map((n: any) => n.selected
+                ? { ...n, data: { ...n.data, flippedV: !n.data?.flippedV } }
+                : n);
+            setStatus('已垂直翻转 ' + selected.length + ' 节点', 'info');
+        },
+        toggleWireValues: () => { onToggleWireValues(); },
+        zoomResetSingle: () => { resetZoomView(); },
+        queueActive: () => {
+            queueDrawerTab.value = 'active';
+            queuePanelOpen.value = true;
+            setStatus('已打开任务队列 (活动)', 'info');
+        },
+        queueFailed: () => {
+            queueDrawerTab.value = 'failed';
+            queuePanelOpen.value = true;
+            setStatus('已打开任务队列 (失败)', 'info');
+        },
+        queueClose: () => {
+            queuePanelOpen.value = false;
+            setStatus('已关闭任务队列抽屉', 'info');
+        },
+    } satisfies Record<CommandHandlerId, () => void>;
+
     return {
         onDragStart,
         onDrop,
@@ -571,5 +576,6 @@ export function useDragAndKeys(deps: any) {
         getSelectedNodes,
         alignSelection,
         distributeHorizontally,
+        commandHandlers,
     };
 }
