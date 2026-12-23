@@ -92,19 +92,19 @@ function onUp(e: PointerEvent): void {
   display: flex;
   flex-direction: column;
   width: 200px;
-  border: 1px solid var(--an-border);
-  border-radius: var(--an-radius-sm);
+  border: var(--an-control-border-width) solid var(--an-border);
+  border-radius: var(--an-control-radius-md);
   background: var(--an-background);
   box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
   overflow: hidden;
   user-select: none;
 }
 .canvas-minimap__title {
-  font-size: 11px;
+  font-size: var(--an-control-font-size-micro);
   line-height: 18px;
-  padding: 2px 8px;
+  padding: 2px var(--an-control-pad-x);
   color: var(--an-muted-foreground);
-  border-bottom: 1px solid var(--an-border);
+  border-bottom: var(--an-control-border-width) solid var(--an-border);
   background: var(--an-background);
 }
 .canvas-minimap__svg {

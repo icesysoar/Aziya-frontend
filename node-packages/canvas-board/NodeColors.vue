@@ -32,15 +32,16 @@ function swatchStyle(c: string): Record<string, string> {
 </script>
 
 <template>
-  <div class="canvas-submenu" :class="{ 'is-inline': inline }" data-testid="canvas-node-colors">
+  <div class="canvas-submenu an-menu-pop" :class="{ 'is-inline': inline }" data-testid="canvas-node-colors" data-shell-control="popover">
     <button
     data-skin-allow="这块面板就是色板圆点那一族（与白板卡片菜单里的同一形，参照物 .canvas-color-picker-item）"
       v-for="c in ['1', '2', '3', '4', '5', '6']"
       :key="c"
-      class="canvas-color-picker-item"
+      class="canvas-color-picker-item azb__btn an-control-btn"
       :class="{ 'is-active': current === c }"
       :style="swatchStyle(c)"
       :data-testid="`${testidPrefix}-${c}`"
+      data-shell-control="button"
       type="button"
       :title="`上色：第 ${c} 档`"
       @click="emit('pick', c)"
@@ -49,7 +50,8 @@ function swatchStyle(c: string): Record<string, string> {
     </button>
     <label
     data-skin-allow="这块面板就是色板圆点那一族（与白板卡片菜单里的同一形，参照物 .canvas-color-picker-item）"
-      class="canvas-color-picker-item canvas-color-picker-custom"
+      class="canvas-color-picker-item canvas-color-picker-custom azb__btn an-control-btn"
+      data-shell-control="button"
       :class="{ 'is-active': current !== '' }"
       :style="current ? { background: current, '--sw': current } : undefined"
       :data-testid="`${testidPrefix}-custom`"
@@ -66,7 +68,8 @@ function swatchStyle(c: string): Record<string, string> {
     </label>
     <button
     data-skin-allow="这块面板就是色板圆点那一族（与白板卡片菜单里的同一形，参照物 .canvas-color-picker-item）"
-      class="canvas-color-picker-item is-none"
+      class="canvas-color-picker-item is-none azb__btn an-control-btn"
+      data-shell-control="button"
       type="button"
       :data-testid="`${testidPrefix}-none`"
       title="取消上色"
@@ -78,44 +81,50 @@ function swatchStyle(c: string): Record<string, string> {
 </template>
 
 <style scoped>
-/* 几何照参照物那条 `.canvas-submenu`（现读 app.css:17157-17172：`display:flex` +
-   `top: calc(100% + 5px)` + `left:50%` + `translateX(-50%)` + `padding: var(--size-4-2)`(=8px) +
-   `gap: 1px` + `overflow: hidden`），颜色一律吃我们自己的 token，亮/暗两档都跟主题走。 */
+/* 浮层本体挂壳类 `.an-menu-pop` + `data-shell-control="popover"`；`.canvas-submenu` 只留这套
+   色板在卡片头顶的绝对摆位（top/left/transform）与菜单里嵌行的 `.is-inline` 布局。
+   皮肤几何一律吃四类控件 token（T1）：圆角 --an-control-radius-md、内衬 --an-control-pad-menu、
+   gap --an-control-gap、描边 --an-control-border-width，表面/阴影也走既有的 popover / shadow-card，
+   不再在旧私有类里留第二套自绘浮层数值。 */
 .canvas-submenu {
   position: absolute;
   top: calc(100% + 5px);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  gap: 1px;
+  gap: var(--an-control-gap);
   align-items: center;
-  padding: 8px;
+  padding: var(--an-control-pad-menu);
   overflow: hidden;
-  border: 1px solid var(--an-border);
-  border-radius: var(--an-radius-sm);
-  background: var(--an-background);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 7%);
+  border: var(--an-control-border-width) solid var(--an-border);
+  border-radius: var(--an-control-radius-md);
+  background: var(--an-popover);
+  box-shadow: var(--an-shadow-card);
 }
 /* ★ 逐数照参照物 .canvas-color-picker-item（app.css:17174-17199）：
-   24×24、margin 2px、radius 12px、border 2px 吃**面板底色**（--background-primary，不是描边色），
+   24×24（--an-control-tile-size）、margin 2px（gap 半档）、圆形（--an-control-radius-pill）、
+   边框 2px（两倍描边 token）吃**面板底色**（--an-background，不是描边色）当色环隔圈，
    hover 与 is-active 各一圈 2px 的**自身色**环（--sw 由上面那个函数递进来）。
-   从前这里是 18×18 + 1px 中性边框、且悬停与选中都没有任何环 ⇒ 色板看着像一排死色点，
-   也读不出"当前这一篇上的是哪一档"。 */
+   按钮皮肤骨架已挂壳基类 `.azb__btn` + `.an-control-btn`：字体/底色/光标/悬停底色由壳给，
+   这里只留色点尺寸、色环隔圈与自身色环 —— 不再复写字体、私有圆角数值或悬停填充。 */
 .canvas-color-picker-item {
   flex: none;
-  width: 24px;
-  height: 24px;
-  margin: 2px;
+  width: var(--an-control-tile-size);
+  height: var(--an-control-tile-size);
+  margin: calc(var(--an-control-gap) / 2);
   padding: 0;
-  border: 2px solid var(--an-background);
-  border-radius: 12px;
-  cursor: pointer;
+  border: calc(var(--an-control-border-width) * 2) solid var(--an-background);
+  border-radius: var(--an-control-radius-pill);
 }
-.canvas-color-picker-item:hover,
+/* `:not(:disabled)` 让色环规则压过壳 `.azb__btn:hover:not(:disabled)` 的主色描边/悬停底色，
+   色点上仍是原来那一圈自身色环 + 面板底色隔圈（inline background 优先于壳悬停底色）。 */
+.canvas-color-picker-item:hover:not(:disabled),
 .canvas-color-picker-item.is-active {
-  box-shadow: 0 0 0 2px var(--sw, var(--an-border));
+  border-color: var(--an-background);
+  box-shadow: 0 0 0 calc(var(--an-control-border-width) * 2) var(--sw, var(--an-border));
 }
 .canvas-color-picker-item.is-none { background: transparent; }
+.canvas-color-picker-item.is-none:hover { background: transparent; }
 /* 参照物那一枚没选颜色时摆的是**色轮**（app.css:17193-17196：conic-gradient 走 --color-red/yellow/green/blue/purple
    五档；我们规范件里没有这五支裸色名，所以照原样写颜色关键字），选中后底色换成取到的那颗色
    （上面 is-active 时由内联 style 递进来）；取色器本体在参照物是 opacity:0 的（app.css:17187-17191），
@@ -128,8 +137,9 @@ function swatchStyle(c: string): Record<string, string> {
 }
 /* 色轮那一枚没有"自身色"可取，所以它 hover 那一圈用中性悬停描边（app.css:17197-17200），
    不吃上面那条 --sw 兜底 —— 色角色在这一档就是要和别枚不同。 */
-.canvas-color-picker-item.canvas-color-picker-custom:not(.is-active):hover {
-  box-shadow: 0 0 0 2px var(--an-border-hover);
+.canvas-color-picker-item.canvas-color-picker-custom:not(.is-active):hover:not(:disabled) {
+  border-color: var(--an-background);
+  box-shadow: 0 0 0 calc(var(--an-control-border-width) * 2) var(--an-border-hover);
 }
 .canvas-color-picker-item.canvas-color-picker-custom input {
   opacity: 0;
@@ -145,7 +155,7 @@ function swatchStyle(c: string): Record<string, string> {
 .canvas-submenu.is-inline {
   position: static;
   transform: none;
-  padding: 4px 6px;
+  padding: var(--an-control-pad-menu) var(--an-control-gap-sm);
   border: 0;
   background: transparent;
   box-shadow: none;

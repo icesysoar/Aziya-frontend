@@ -207,7 +207,7 @@ const sizeText = computed(() => (natural.value ? `${natural.value.w}×${natural.
       <span v-else-if="!loaded && !failed" class="k2-img__loading">加载中…</span>
       <div v-if="failed" class="k2-img__error">
         <span>{{ failed }}</span>
-        <button type="button" @click.stop="retry">重试</button>
+        <button class="azb__btn an-control-btn" data-shell-control="button" type="button" @click.stop="retry">重试</button>
       </div>
       <span v-if="caption && !failed" class="k2-img__caption">{{ caption }}</span>
     </div>
@@ -218,13 +218,13 @@ const sizeText = computed(() => (natural.value ? `${natural.value.w}×${natural.
 
     <!-- 放大层（ComfyUI 图片弹窗同款） -->
     <teleport to="body">
-      <div v-if="zoomed" class="k2-zoom" @click.self="closeZoom">
+      <div v-if="zoomed" class="k2-zoom an-menu-pop" data-shell-control="popover" @click.self="closeZoom">
         <div class="k2-zoom__bar">
           <span class="k2-zoom__title">{{ alt || '预览图' }}</span>
           <span v-if="sizeText" class="k2-zoom__meta">{{ sizeText }}</span>
-          <button type="button" @click="copySrc">复制地址</button>
+          <button class="azb__btn an-control-btn" data-shell-control="button" type="button" @click="copySrc">复制地址</button>
           <a :href="bigSrc" target="_blank" rel="noopener">新窗口打开</a>
-          <button type="button" @click="closeZoom">关闭 (Esc)</button>
+          <button class="azb__btn an-control-btn" data-shell-control="button" type="button" @click="closeZoom">关闭 (Esc)</button>
         </div>
         <img class="k2-zoom__img" :src="bigSrc" :alt="alt || '预览图'" @click.stop />
       </div>
@@ -292,9 +292,9 @@ const sizeText = computed(() => (natural.value ? `${natural.value.w}×${natural.
   font-size: 11px; color: var(--an-destructive, #ff453a);
 }
 .k2-img__error button {
-  border: 1px solid var(--an-border); border-radius: 6px;
-  background: transparent; color: var(--an-card-foreground, #f5f5f7);
-  font-size: 11px; padding: 2px 10px; cursor: pointer;
+  /* 重试钮本体挂壳基类 `.azb__btn` + `.an-control-btn`（描边/圆角/底色/字号/内衬由 `--an-control-*`
+     token 与壳皮肤给）；这里只留失败遮罩上读得清的前景色，不复写第二套按钮皮肤。 */
+  color: var(--an-card-foreground);
 }
 </style>
 
@@ -305,15 +305,30 @@ const sizeText = computed(() => (natural.value ? `${natural.value.w}×${natural.
   background: rgba(0, 0, 0, 0.88);
 }
 .k2-zoom__bar {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  padding: 8px 14px; color: #f5f5f7; font-size: 12px;
+  display: flex; align-items: center; gap: var(--an-control-gap-md); flex-wrap: wrap;
+  padding: var(--an-control-gap-md) calc(var(--an-control-pad-x) + var(--an-control-gap-sm));
+  color: #f5f5f7; font-size: var(--an-control-font-size-base);
   background: var(--an-hover, rgba(255, 255, 255, 0.06)); border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 .k2-zoom__title { font-weight: 600; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k2-zoom__meta { color: #b8b8bd; }
-.k2-zoom__bar button, .k2-zoom__bar a {
-  border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 6px; padding: 3px 10px;
-  background: transparent; color: #f5f5f7; font-size: 12px; cursor: pointer; text-decoration: none;
+/* 放大层永远压在 88% 黑底上（不随明暗主题翻面）：条上的钮只留浅色可读性覆盖与控件几何 token，
+   按钮其余皮肤（字族/底色/悬停/光标）归壳 `.azb__btn` + `.an-control-btn`，不在放大层里再抄一套。 */
+.k2-zoom__bar button,
+.k2-zoom__bar a {
+  border: var(--an-control-border-width) solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--an-control-radius-filled);
+  color: #f5f5f7;
+  font-size: var(--an-control-font-size-base);
+  text-decoration: none;
+}
+/* 壳 `.azb__btn:hover:not(:disabled)` 会把字色换成卡面前景（亮档深字压黑底读不清）⇒ 深底上压回浅色 */
+.k2-zoom__bar button:hover:not(:disabled) { color: #f5f5f7; }
+/* 链接没有壳按钮基类：按壳文字钮同一档几何（高/内衬/圆角/描边）补齐，仍保持新窗口打开语义 */
+.k2-zoom__bar a {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: var(--an-control-btn-height); padding: 0 var(--an-control-pad-x);
+  background: transparent; cursor: pointer;
 }
 .k2-zoom__img { flex: 1; min-height: 0; width: 100%; object-fit: contain; padding: 10px; box-sizing: border-box; }
 </style>
