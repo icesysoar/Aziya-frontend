@@ -16,6 +16,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { AnSearch } from './node-widgets.ts'
+import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameHeader, PanelFrameRow, PanelFrameSearchRow, PanelFrameTitle } from './ui-panel-frame.ts'
 import { fiberStateName, type FiberState } from './node-fiber.ts'
 import { putPackagesState, fetchWorkflowUsage, isExternalPackagesMode } from './node-package-host.ts'
 import { groupOfPackage, groupStateOf } from './node-package-group.ts'
@@ -704,15 +705,15 @@ onMounted(refresh)
     :style="embedded ? undefined : { width: panelWidth + 'px' }"
   >
     <div :class="embedded ? 'alpha-pkgs__inner' : 'alpha-lib__inner'">
-      <div v-if="!embedded" class="alpha-lib__header">
-        <span class="alpha-lib__title">节点包</span>
+      <PanelFrameHeader v-if="!embedded" class="alpha-lib__header">
+        <PanelFrameTitle class="alpha-lib__title">节点包</PanelFrameTitle>
         <div class="alpha-lib__header-actions">
           <span class="alpha-lib__count">{{ visibleGroups.length }} 组 · {{ tallyPackages }} 枚 · {{ tallyNodes }} 颗</span>
-          <button class="alpha-lib__header-btn" title="导入 .azpkg 节点包" aria-label="导入 .azpkg 节点包" @click="importAzpkgFlow()">{{ importing ? '…' : '⤓' }}</button>
-          <button class="alpha-lib__header-btn" title="重新扫描" aria-label="重新扫描" @click="refresh">⟳</button>
-          <button v-if="onBack" class="alpha-lib__header-btn" title="返回节点库" aria-label="返回节点库" @click="onBack()">←</button>
+          <PanelFrameActionButton class="alpha-lib__header-btn" title="导入 .azpkg 节点包" aria-label="导入 .azpkg 节点包" @click="importAzpkgFlow()">{{ importing ? '…' : '⤓' }}</PanelFrameActionButton>
+          <PanelFrameActionButton class="alpha-lib__header-btn" title="重新扫描" aria-label="重新扫描" @click="refresh">⟳</PanelFrameActionButton>
+          <PanelFrameActionButton v-if="onBack" class="alpha-lib__header-btn" title="返回节点库" aria-label="返回节点库" @click="onBack()">←</PanelFrameActionButton>
         </div>
-      </div>
+      </PanelFrameHeader>
 
       <div v-if="embedded" class="alpha-pkgs__tools">
         <span class="alpha-pkgs__tally">{{ visibleGroups.length }} 组 · {{ tallyPackages }} 枚 · {{ tallyNodes }} 颗</span>
@@ -721,10 +722,10 @@ onMounted(refresh)
         <button class="alpha-pkgs__link alpha-pkgs__rescan" title="重新扫描" @click="refresh">⟳</button>
       </div>
 
-      <div v-if="!embedded" class="alpha-pkgs__search-row">
+      <PanelFrameSearchRow v-if="!embedded" class="alpha-pkgs__search-row">
         <AnSearch v-model="localQuery" class="alpha-lib__search" placeholder="搜组名 / 包名 / 节点名…" />
         <button class="alpha-pkgs__chip" :class="{ 'is-on': onlyClosed }" :aria-pressed="onlyClosed" title="只看没装载的" @click="onlyClosed = !onlyClosed">未装载</button>
-      </div>
+      </PanelFrameSearchRow>
 
       <div class="alpha-pkgs__remote">
         <input
@@ -751,9 +752,7 @@ onMounted(refresh)
       </div>
 
       <div class="alpha-lib__content">
-        <div v-if="!visibleGroups.length && !apiMissing" class="alpha-lib__empty">
-          {{ groups.length ? '没有符合条件的包（清空搜索或取消「未装载」）' : '暂无节点包' }}
-        </div>
+        <PanelFrameEmpty v-if="!visibleGroups.length && !apiMissing" class="alpha-lib__empty" :text="groups.length ? '没有符合条件的包（清空搜索或取消「未装载」）' : '暂无节点包'" />
 
         <div v-for="g in visibleGroups" :key="g.id" class="alpha-lib__category">
           <div class="alpha-lib__category-header" :title="g.title" @click="toggleGroup(g.id)">
@@ -771,7 +770,7 @@ onMounted(refresh)
           </div>
           <div v-if="expanded.has(g.id)" class="alpha-lib__category-items">
             <template v-for="m in g.members" :key="m.slug">
-            <div class="alpha-lib__item alpha-pkgs__row" :title="tipOf(m, g)">
+            <PanelFrameRow class="alpha-lib__item alpha-pkgs__row" :title="tipOf(m, g)">
               <button class="alpha-pkgs__fold" type="button" :aria-expanded="expandedPackages.has(m.slug)" @click.stop="togglePackageExpanded(m.slug)">
                 {{ expandedPackages.has(m.slug) ? '▾' : '▸' }}
               </button>
@@ -791,7 +790,7 @@ onMounted(refresh)
                 :title="m.installed ? (m.opened ? '禁用' : '启用') : '安装'"
                 @click.stop="toggleInstalled(m)"
               ></button>
-            </div>
+            </PanelFrameRow>
             <div v-if="expandedPackages.has(m.slug)" class="alpha-pkgs__detail">
               <div class="alpha-pkgs__detail-desc">{{ m.market?.description || descOf(m) }}</div>
               <div class="alpha-pkgs__detail-meta">
@@ -877,6 +876,7 @@ onMounted(refresh)
   background: transparent;
 }
 .alpha-pkgs__inner { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.alpha-pkgs .alpha-lib__header { flex-shrink: 0; padding: 0 8px; border-bottom: 1px solid var(--an-border); }
 .alpha-pkgs .alpha-lib__content { flex: 1; min-height: 0; overflow-y: auto; display: block; padding: 2px 8px 12px; }
 .alpha-pkgs__tally { flex: 1 1 auto; color: var(--an-muted-foreground); font: var(--an-font-micro); letter-spacing: 0.02em; }
 .alpha-pkgs__rescan { font-size: 13px; }
@@ -900,7 +900,7 @@ onMounted(refresh)
   text-overflow: ellipsis;
 }
 .alpha-pkgs__sub { flex: 1 1 auto; min-width: 0; }
-.alpha-pkgs .alpha-lib__item { min-height: 34px; padding: 6px 8px; border-radius: 6px; }
+.alpha-pkgs .alpha-lib__item { min-height: 22px; padding: 0 8px; border-radius: 4px; }
 .alpha-pkgs .alpha-lib__item-info { min-width: 0; }
 .alpha-pkgs .alpha-lib__item-label { min-width: 0; font-size: var(--azb-item-title-size); font-weight: 600; line-height: 1.35; }
 .alpha-pkgs .alpha-lib__item-name {
@@ -943,7 +943,6 @@ onMounted(refresh)
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.alpha-pkgs__search-row { display: flex; align-items: center; gap: 6px; margin: 8px 10px; }
 .alpha-pkgs__search-row .alpha-lib__search { flex: 1; min-width: 0; margin: 0; }
 .alpha-pkgs__sub + .alpha-pkgs__sw { margin-left: 8px; }
 
@@ -953,7 +952,7 @@ onMounted(refresh)
   min-width: 0;
   height: 26px;
   padding: 0 8px;
-  border-radius: 5px;
+  border-radius: 4px;
   border: 1px solid var(--an-input-border);
   background: var(--an-input);
   color: var(--an-card-foreground);
@@ -984,12 +983,12 @@ onMounted(refresh)
   margin: 2px 8px 8px 30px;
   padding: 8px 9px;
   border: 1px solid var(--an-border);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--an-hover);
 }
 .alpha-pkgs__detail-desc { color: var(--an-muted-foreground); font: var(--an-font-caption); line-height: 1.5; }
-.alpha-pkgs__detail-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; color: var(--an-muted-foreground); font: var(--an-font-micro); }
-.alpha-pkgs__detail-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.alpha-pkgs__detail-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; color: var(--an-muted-foreground); font: var(--an-font-micro); }
+.alpha-pkgs__detail-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .alpha-pkgs__btn--primary { color: var(--an-primary); border-color: var(--an-primary); }
 .alpha-pkgs__btn:disabled { opacity: 0.55; cursor: default; }
 
@@ -998,7 +997,7 @@ onMounted(refresh)
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   padding: 2px 8px 6px 28px;
 }
 .alpha-pkgs__usedlabel { color: var(--an-muted-foreground); font: var(--an-font-micro); }
@@ -1088,7 +1087,7 @@ onMounted(refresh)
 .alpha-pkgs__foot {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 8px 10px 14px;
 }
 .alpha-pkgs__link {
@@ -1110,9 +1109,9 @@ onMounted(refresh)
 }
 .alpha-pkgs__advname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .alpha-pkgs__advmeta { flex: none; color: var(--an-muted-foreground); font: var(--an-font-micro); }
-.alpha-pkgs__advacts { flex: none; display: flex; gap: 4px; }
+.alpha-pkgs__advacts { flex: none; display: flex; gap: 6px; }
 .alpha-pkgs__btn {
-  padding: 1px 7px;
+  padding: 0 8px;
   border-radius: 4px;
   border: 1px solid var(--an-input-border);
   background: transparent;

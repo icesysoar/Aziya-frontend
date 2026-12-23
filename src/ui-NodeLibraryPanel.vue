@@ -22,6 +22,7 @@ import { buildShelfNodeIndex, searchShelfNodes, buildQuickShelf } from './node-s
 // 两枚复用件：宽度框架 + 与应用态板块同一枚外壳
 import SidePanel from './ui-SidePanel.vue'
 import BoardShell from '../node-packages/common/BoardShell.vue'
+import { PanelFrameEmpty, PanelFrameHeader, PanelFrameSearchRow } from './ui-panel-frame.ts'
 // 节点包页嵌在库里（不再各开一栏）：安装、拉取、开关、卸载都在同一页
 import NodePackagesPanel from './ui-NodePackagesPanel.vue'
 const WIDTH_STORAGE_KEY = 'alpha_node_library_width'
@@ -706,7 +707,7 @@ const ctxMenuStyle = computed(() => ({
   >
     <BoardShell :footer="boardFooter" :footer-title="boardFooter">
       <template #lead>
-        <div class="alpha-lib__header">
+        <PanelFrameHeader class="alpha-lib__header">
           <div class="alpha-lib__tabs">
             <button class="alpha-lib__tab" :class="{ 'alpha-lib__tab--active': activeTab === 'nodes' }" title="全部节点" aria-label="全部节点" @click="setTab('nodes')">
               <IconNode />
@@ -727,14 +728,14 @@ const ctxMenuStyle = computed(() => ({
           <div class="alpha-lib__header-actions">
             <button v-if="activeTab === 'workflows'" class="azb__btn azb__btn--ico" type="button" title="刷新工作流清单" aria-label="刷新工作流清单" @click="loadWorkflows">⟳</button>
           </div>
-        </div>
+        </PanelFrameHeader>
       </template>
 
       <template #strip>
         <div class="alpha-lib__filters">
-          <div class="azb__searchrow">
+          <PanelFrameSearchRow class="azb__searchrow">
             <AnSearch class="azb__search alpha-lib__search" :model-value="searchQuery" :placeholder="searchPlaceholder" @update:model-value="onSearchInput" />
-          </div>
+          </PanelFrameSearchRow>
 
           <div v-if="activeTab === 'nodes'" class="alpha-lib__toolbar">
             <span class="alpha-lib__toolbar-label"><IconSort />排序</span>
@@ -753,7 +754,7 @@ const ctxMenuStyle = computed(() => ({
       />
       <div v-else class="alpha-lib__content" @scroll.capture="hidePreview">
         <template v-if="activeTab === 'nodes'">
-          <div v-if="!hasCategories" class="alpha-lib__empty">{{ nodeEmptyText }}</div>
+          <PanelFrameEmpty v-if="!hasCategories" class="alpha-lib__empty" :text="nodeEmptyText" />
           <div v-else class="alpha-lib__list">
             <div v-if="quickShelfItems.length" class="alpha-lib__category">
               <div class="alpha-lib__category-header alpha-lib__category-header--static"
@@ -826,8 +827,8 @@ const ctxMenuStyle = computed(() => ({
         </template>
 
         <template v-else-if="activeTab === 'workflows'">
-          <div v-if="workflowLoading" class="alpha-lib__empty">加载中...</div>
-          <div v-else-if="workflowListView.length === 0" class="alpha-lib__empty">{{ filteredQuery.trim() ? '未找到匹配项' : '暂无工作流 — 点击顶部 + 新建' }}</div>
+          <PanelFrameEmpty v-if="workflowLoading" class="alpha-lib__empty" text="加载中..." />
+          <PanelFrameEmpty v-else-if="workflowListView.length === 0" class="alpha-lib__empty" :text="filteredQuery.trim() ? '未找到匹配项' : '暂无工作流 — 点击顶部 + 新建'" />
           <div v-else class="alpha-lib__list">
             <div class="alpha-lib__category">
               <div class="alpha-lib__category-header alpha-lib__category-header--static">
@@ -848,7 +849,7 @@ const ctxMenuStyle = computed(() => ({
         </template>
 
         <template v-else>
-          <div v-if="blueprintList.length === 0 && !props.templates.length" class="alpha-lib__empty">{{ searchQuery ? '未找到匹配项' : '暂无蓝图/模板' }}</div>
+          <PanelFrameEmpty v-if="blueprintList.length === 0 && !props.templates.length" class="alpha-lib__empty" :text="searchQuery ? '未找到匹配项' : '暂无蓝图/模板'" />
           <div v-else class="alpha-lib__list">
             <div v-if="props.templates.length" class="alpha-lib__category">
               <div class="alpha-lib__category-header alpha-lib__category-header--static">
@@ -960,7 +961,7 @@ const ctxMenuStyle = computed(() => ({
 }
 .alpha-lib .alpha-lib__tabs {
   padding: 0;
-  gap: 2px;
+  gap: 6px;
 }
 .alpha-lib .alpha-lib__tabs .alpha-lib__tab {
   width: var(--azb-tab-h);

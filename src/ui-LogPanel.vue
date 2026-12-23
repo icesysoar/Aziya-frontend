@@ -3,7 +3,7 @@
     <!-- 2026-11-08 用户口径：壳里这扇独立窗就是「日志」的唯一住处，节点内部不再另造一份。
          「运行端口」页签读的是 run-records 的落盘 outputs（数据采集仍在运行记录层），
          不是第二套日志 —— 事件流与端口原文分两页，互不混成一片。 -->
-    <div class="log-panel__tabs">
+    <PanelFrameHeader class="log-panel__tabs">
       <button
         type="button"
         class="log-panel__tab"
@@ -17,7 +17,7 @@
         @click="openPorts"
       >运行端口</button>
       <span v-if="tab === 'ports'" class="log-panel__tabs-hint">读自运行记录（run-records 落盘），不是第二份日志</span>
-    </div>
+    </PanelFrameHeader>
 
     <template v-if="tab === 'events'">
     <!-- 2026-11-02 重设计：本件现在是顶部那扇独立「日志」窗的页面本体。
@@ -25,7 +25,9 @@
          常驻面板一起退役 —— 新形态 = 一台标准的日志查看器：一条工具条（搜索 · 类型 · 级别 ·
          统计 · 清空）+ 全高列表。 -->
     <div class="log-panel__toolbar">
-      <SearchBox v-model="filterQuery" class="log-panel__search" placeholder="搜索消息 / 工作流 / 类型 / 节点 ID" />
+      <PanelFrameSearchRow flush class="log-panel__searchrow">
+        <SearchBox v-model="filterQuery" class="log-panel__search" placeholder="搜索消息 / 工作流 / 类型 / 节点 ID" />
+      </PanelFrameSearchRow>
       <FilterSelect
         v-model="filterPage"
         class="log-panel__filter log-panel__filter--page"
@@ -46,18 +48,18 @@
         <span v-if="counts.error" class="log-panel__pill log-panel__pill--error">错误 {{ counts.error }}</span>
         <span v-if="counts.warn" class="log-panel__pill log-panel__pill--warn">警告 {{ counts.warn }}</span>
       </div>
-      <button class="log-panel__clear" type="button" title="清空全部日志" @click="$emit('clear')">
+      <PanelFrameActionButton class="log-panel__clear" title="清空全部日志" @click="$emit('clear')">
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6" />
         </svg>
         <span>清空</span>
-      </button>
+      </PanelFrameActionButton>
     </div>
 
     <!-- 按时间正序（2026-11-15 用户裁定：最新一条在最下面，与顶栏胶囊同一口径）。
          2026-11-07 那次的「点开只看到最旧一条」由贴底解决（见 stickToBottom），不是靠倒序。 -->
     <div ref="listRef" class="log-panel__list" title="按时间正序：最新一条在最下面（滚轮上滑看更早）" @scroll.passive="updatePin">
-      <div
+      <PanelFrameRow
         v-for="log in filteredLogs"
         :key="log.id"
         class="log-panel__row"
@@ -74,10 +76,8 @@
         <!-- 同文案 3 秒内合并（用户 2026-11-15）：一行说清「同一件事发生了 N 次」 -->
         <span v-if="(log.count || 1) > 1" class="log-panel__count" :title="`同一条消息在 3 秒内出现了 ${log.count} 次（合并显示）`">×{{ log.count }}</span>
         <span class="log-panel__dur" v-if="log.nodeId && timingOf(log.nodeId) != null">{{ timingOf(log.nodeId) }}ms</span>
-      </div>
-      <div v-if="filteredLogs.length === 0" class="log-panel__empty">
-        {{ logs.length === 0 ? '暂无日志' : '无匹配结果' }}
-      </div>
+      </PanelFrameRow>
+      <PanelFrameEmpty v-if="filteredLogs.length === 0" class="log-panel__empty" :text="logs.length === 0 ? '暂无日志' : '无匹配结果'" />
     </div>
     </template>
 
@@ -86,12 +86,10 @@
     <template v-else>
       <div class="log-panel__toolbar">
         <span class="log-panel__total">{{ runs.length }} 轮 · 单节点 4000 / 单端口 2000 字符上限</span>
-        <button class="log-panel__reload" type="button" @click="reloadRuns">重新载入</button>
+        <PanelFrameActionButton class="log-panel__reload" @click="reloadRuns">重新载入</PanelFrameActionButton>
       </div>
       <div class="log-panel__runs">
-        <div v-if="!runs.length" class="log-panel__empty">
-          运行记录里还没有任何一轮：回主窗点「运行」后，这里会出现。
-        </div>
+        <PanelFrameEmpty v-if="!runs.length" class="log-panel__empty" text="运行记录里还没有任何一轮：回主窗点「运行」后，这里会出现。" />
         <section v-for="r in runs" :key="r.id" class="run">
           <button class="run__head" type="button" @click="toggleRun(r.id)">
             <span class="run__time">{{ formatRunTime(r.startedAt) }}</span>
@@ -143,6 +141,7 @@ import { ingestExternalLogs } from './core-execution-status.ts'
 // 文件历史走统一 REST 口（带 token）；buildConnectionConfig 真身在 core-connection-config
 import { restFetch } from '../node-packages/net/core/net-rest.ts'
 import { buildConnectionConfig } from './core-connection-config.ts'
+import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameHeader, PanelFrameRow, PanelFrameSearchRow } from './ui-panel-frame.ts'
 const FilterSelect = controlOf('select')
 const SearchBox = controlOf('search')
 
@@ -411,14 +410,17 @@ onUnmounted(() => {
   background: var(--an-input, #232325);
   flex-shrink: 0;
 }
-.log-panel__search {
+.log-panel__searchrow {
   flex: 1 1 180px;
   min-width: 140px;
-  --an-widget-h: 28px;
+}
+.log-panel__search {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .log-panel__filter {
   /* 形状全由注册表那一件的皮肤给，这里只留版面（宿主只许定宽，不许再压高度/描边） */
-  --an-widget-h: 28px;
+  --an-widget-h: 26px;
   flex: 0 1 128px;
   min-width: 96px;
 }
@@ -461,8 +463,6 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: var(--an-space-1, .25rem);
-  height: 28px;
-  padding: 0 var(--an-space-3, .75rem);
   flex: 0 0 auto;
   border: 1px solid var(--an-border);
   border-radius: 999px;
@@ -490,11 +490,7 @@ onUnmounted(() => {
   min-height: 0;
 }
 .log-panel__row {
-  display: flex;
-  align-items: center;
-  gap: var(--an-space-2, .5rem);
   padding: 0 14px;
-  height: 26px;
   box-sizing: border-box;
 }
 .log-panel__row:hover { background: var(--an-hover, rgba(255, 255, 255, 0.06)); }
@@ -595,18 +591,18 @@ onUnmounted(() => {
 .log-panel__tabs {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 6px 12px 0;
+  gap: 6px;
+  padding: 0 12px;
   border-bottom: 1px solid var(--an-border);
   background: var(--bg-color, #111113);
   flex-shrink: 0;
 }
 .log-panel__tab {
-  height: 26px;
+  height: 28px;
   padding: 0 12px;
   border: 1px solid transparent;
   border-bottom: 0;
-  border-radius: 6px 6px 0 0;
+  border-radius: 4px 4px 0 0;
   background: transparent;
   color: var(--an-muted-foreground, #8e8e93);
   font: var(--an-font-caption);
@@ -629,8 +625,6 @@ onUnmounted(() => {
 .log-panel__reload {
   display: inline-flex;
   align-items: center;
-  height: 28px;
-  padding: 0 var(--an-space-3, .75rem);
   margin-left: auto;
   border: 1px solid var(--an-border);
   border-radius: 999px;
@@ -651,13 +645,13 @@ onUnmounted(() => {
   min-height: 0;
   padding: 6px 12px 12px;
 }
-.run { border: 1px solid var(--an-border); border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+.run { border: 1px solid var(--an-border); border-radius: 4px; margin-bottom: 8px; overflow: hidden; }
 .run__head {
   width: 100%;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 6px;
   padding: 6px 10px;
   border: 0;
   background: transparent;
@@ -725,7 +719,7 @@ onUnmounted(() => {
   height: 22px;
   padding: 0 8px;
   border: 1px solid var(--an-border);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--an-input, #232325);
   color: var(--an-card-foreground, #f5f5f7);
   font: var(--an-font-micro);

@@ -140,7 +140,7 @@ describe('C2 守卫扫描器 scanPanelContract', () => {
     expect(result.hits.every((h) => typeof h.line === 'number' && h.line >= 1)).toBe(true)
   })
 
-  it('真实旧面板存在命中，且 8 项度量全部被真实面板触发', () => {
+  it('真实面板：C3 迁移的三个面板命中归零，未迁移面板仍有命中', () => {
     const sources = readPanelSources()
     const result = scanPanelContract(sources)
     const summary: Record<string, number> = {}
@@ -150,17 +150,16 @@ describe('C2 守卫扫描器 scanPanelContract', () => {
     expect(result.files.length).toBeGreaterThanOrEqual(6)
     expect(result.total).toBeGreaterThanOrEqual(1)
     for (const rel of PANEL_FILES) expect(result.byFile[rel]).toBeDefined()
-    expect(result.byFile['src/ui-NodeLibraryPanel.vue'].length).toBeGreaterThan(0)
-    expect(result.byFile['src/ui-NodePackagesPanel.vue'].length).toBeGreaterThan(0)
-    expect(result.byFile['src/ui-LogPanel.vue'].length).toBeGreaterThan(0)
+    // C3 已迁移：三个面板共用 ui-panel-frame 壳，旧私有结构归零
+    expect(result.byFile['src/ui-NodeLibraryPanel.vue']).toEqual([])
+    expect(result.byFile['src/ui-NodePackagesPanel.vue']).toEqual([])
+    expect(result.byFile['src/ui-LogPanel.vue']).toEqual([])
+    // 尚未迁移（C4）的真实面板仍会被扫出命中（8 项度量齐备由上方夹具用例保证）
     expect(result.byFile['src/ui-GenesPanel.vue'].length).toBeGreaterThan(0)
     expect(result.byFile['src/ui-MarketPanel.vue'].length).toBeGreaterThan(0)
 
-    const metrics = new Set(result.hits.map((h) => h.metric))
-    for (const key of CONTRACT_KEYS) expect(metrics.has(key)).toBe(true)
-
     const hitFiles = Object.keys(result.byFile).filter((f) => result.byFile[f].length > 0)
-    expect(hitFiles.length).toBeGreaterThanOrEqual(5)
+    expect(hitFiles.length).toBeGreaterThanOrEqual(2)
     for (const hit of result.hits) {
       expect(hit.file).toBeTruthy()
       expect(hit.actual).toBeTruthy()
