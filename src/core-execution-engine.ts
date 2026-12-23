@@ -53,6 +53,8 @@ import { applyParamExpressions, paramExpressionRows } from './node-param-express
 import { projectNodeInputs } from './node-port-attributes.ts';
 // 单节点执行委托（第一条窄路径）：只在解析处做包装式注入，未命中/关闭时原样返回原解析结果
 import { wrapExecutorWithDelegate } from './node-delegate.ts';
+// 数据载体判别（P1）：只在 collectInputs 侧识别，无 __carrier__ 的老输出走原路
+import { isDataCarrier } from './core-data-carrier.ts';
 
 // ─── 前端直连 Ollama 已下线（platform-08-3，用户拍板「只用设置→模型服务里配置的调用方式」）───
 // 历史包袱已删除：directOllamaChat / directOllamaStream / ollamaChatEndpoint / ollamaModelName
@@ -172,14 +174,44 @@ function awaitWithAbort(promise, signal, label) {
 
 // ─── 收集节点输入 ────────────────────────────────────────────────────────
 
+/** 载体视图挂载键：非枚举挂载，不进老输入键集合/Object.keys/JSON */
+export const CARRIER_INPUT_KEY = '__carrier__';
+
+/** 载体输入视图：端口 → 该端口上的载体数组，以及全部载体（按收集顺序） */
+export interface CarrierInputView {
+  byPort: Record<string, unknown[]>;
+  carriers: unknown[];
+}
+
+/** 纯函数：从输入端口值识别载体（含多源展平后数组里的载体），无载体返回 null */
+export function carrierOfInputs(inputs): CarrierInputView | null {
+  if (!inputs || typeof inputs !== 'object') return null;
+  const byPort: Record<string, unknown[]> = {};
+  const carriers: unknown[] = [];
+  for (const [port, v] of Object.entries(inputs)) {
+    if (port === CARRIER_INPUT_KEY) continue;
+    const found: unknown[] = [];
+    if (isDataCarrier(v)) found.push(v);
+    else if (Array.isArray(v)) {
+      for (const item of v) if (isDataCarrier(item)) found.push(item);
+    }
+    if (found.length) {
+      byPort[port] = found;
+      carriers.push(...found);
+    }
+  }
+  return carriers.length ? { byPort, carriers } : null;
+}
+
 /**
  * 从已执行的节点输出中收集某节点的所有输入
  * @param {Object} node 目标节点
  * @param {Array} edges 全部边
  * @param {Map} outputs 已执行的节点输出 { nodeId → { portName: value } }
- * @returns {Object} { portName: value }
+ * @param {Object} seeds 「无边但有值」注入位
+ * @returns {Object} { portName: value }；有载体时额外挂非枚举 __carrier__ 视图
  */
-function collectInputs(node, edges, outputs, seeds) {
+export function collectInputs(node, edges, outputs, seeds) {
   const inputs = {};
   const portSourceCount = {};  // dstPort → 已收集的源数量 (用于判断是否多源)
   for (const e of edges) {
@@ -217,6 +249,13 @@ function collectInputs(node, edges, outputs, seeds) {
       if (v === undefined) continue;
       inputs[port] = v;
     }
+  }
+  // 载体侧带：非枚举 __carrier__ 视图，老输入键与无载体路径均零改动
+  const carrierView = carrierOfInputs(inputs);
+  if (carrierView) {
+    Object.defineProperty(inputs, CARRIER_INPUT_KEY, {
+      value: carrierView, enumerable: false, configurable: true, writable: true,
+    });
   }
   return inputs;
 }
