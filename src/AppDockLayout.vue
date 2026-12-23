@@ -449,17 +449,14 @@ function offlineLogLine(): string {
     ? `后端端口被占用 —— ${backendDetail.value}`
     : backendOfflineSentence('runtime-panel')
 }
-/** 落回在线：清失败计数；从 offline 恢复时记一条日志并广播，让在线面板自己重拉（别静默留着旧空态） */
+/** 落回在线：清失败计数；恢复时只记日志，不广播全局重拉（避免在途请求/CDP 上下文被中断） */
 function markOnline() {
   const wasOffline = backendState.value === 'offline'
   backendFailures = 0
   backendKind.value = 'ok'
   backendDetail.value = ''
   backendState.value = 'online'
-  if (wasOffline) {
-    logNotice('success', `后端已恢复连接（${backendAddr}）`)
-    window.dispatchEvent(new Event('openaziya:backend-online'))
-  }
+  if (wasOffline) logNotice('success', `后端已恢复连接（${backendAddr}）`)
 }
 async function checkBackend() {
   const wasOffline = backendState.value === 'offline'
@@ -473,8 +470,8 @@ async function checkBackend() {
   backendState.value = 'suspect'
   backendKind.value = r.kind
   backendDetail.value = r.detail
-  await sleep(700)
-  const r2 = await probeBackend(1200)
+  await sleep(900)
+  const r2 = await probeBackend(2500)
   if (r2.ok) {
     markOnline()
     scheduleBackendProbe()
@@ -484,7 +481,7 @@ async function checkBackend() {
   backendKind.value = r2.kind
   backendDetail.value = r2.detail || r.detail
   // 落 offline 只在「这一轮首次升级」时记一条日志；此后每 4s 复探仍失败不再重复记账
-  if (backendFailures >= 2 && !wasOffline) {
+  if (backendFailures >= 4 && !wasOffline) {
     backendState.value = 'offline'
     logNotice('error', offlineLogLine())
   }

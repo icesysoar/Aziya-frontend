@@ -30,6 +30,16 @@ export interface WorkbenchViewTab {
   active?: boolean
 }
 
+/** 下拉浮层里的单个选项（SCM 切换分支等）：壳画列表/高亮，选中回传 id */
+export interface WorkbenchMenuItem {
+  id: string
+  label: string
+  title?: string
+  icon?: string
+  active?: boolean
+  disabled?: boolean
+}
+
 /** 通用动作：壳负责按钮外观（primary/danger/disabled/active），包只收回调 id */
 export interface WorkbenchAction {
   id: string
@@ -44,6 +54,9 @@ export interface WorkbenchAction {
   active?: boolean
   /** 原生 details 菜单项：壳画浮层，包只给语义动作；图形工具条的「筛选 / 更多」用 */
   menu?: WorkbenchAction[]
+  /** 下拉浮层直选项（SCM 工具栏 switch-branch 等）：提供后点击动作展开菜单；选中回传 item id */
+  items?: WorkbenchMenuItem[]
+  onSelectItem?: (id: string) => void
 }
 
 export interface WorkbenchBranch {
@@ -203,7 +216,16 @@ export interface SourceControlReview {
    * 主触发按钮（原版「总结并审查」分裂按钮）：主段点击 onTrigger；
    * ▾ 段点击 onMenu（包切换任务文案后重新渲染，如 总结并审查/审查/总结）。
    */
-  prompt?: { label: string; title?: string; busy?: boolean; onTrigger?: () => void; onMenu?: () => void }
+  prompt?: {
+    label: string
+    title?: string
+    busy?: boolean
+    onTrigger?: () => void
+    onMenu?: () => void
+    /** 审查任务菜单项（总结并审查/审查/总结等）：提供后 ▾ 展开菜单直选，旧 onMenu 仅作兼容回落 */
+    items?: Array<{ id: string; label: string; title?: string; active?: boolean; disabled?: boolean }>
+    onSelect?: (id: string) => void
+  }
   /** 触发后的一行状态说明（如「请求已填入聊天输入区」） */
   description?: string
   /** 改动总结块：总结文本 + 可点文件行（原版 summary 文件行样式） */
@@ -291,6 +313,8 @@ export interface EditorCodeDoc {
   onInput?: (value: string) => void
   /** 光标移动回调（壳自己从 textarea 算行/列并回传） */
   onCaret?: (pos: { line: number; col: number }) => void
+  /** 选区回调（textarea select/mouseup/keyup）：起止行/列 + 选中原文；起=止表示折叠选区 */
+  onSelection?: (sel: { startLine: number; startCol: number; endLine: number; endCol: number; text: string }) => void
 }
 
 export interface EditorMarkdownDoc {
@@ -445,6 +469,14 @@ export interface ComposerMenuItem {
   /** 二级面板数据（kind='submenu' 或带此字段即视为父项） */
   submenu?: ComposerSubmenu
 }
+/** composer 输入建议项（输入 / 或 /skill 时由壳渲染候选列表，纯业务数据） */
+export interface ComposerSuggestion {
+  id: string
+  label: string
+  description?: string
+  kind?: 'command' | 'skill'
+  active?: boolean
+}
 export interface AgentChatComposer {
   value?: string
   placeholder?: string
@@ -465,6 +497,9 @@ export interface AgentChatComposer {
   /** ＋更多 浮层：给菜单项时点开选择（onMenuSelect 回 id）；只给 onMore 则是普通按钮 */
   menu?: ComposerMenuItem[]
   onMenuSelect?: (id: string) => void
+  /** 输入建议候选（斜杠命令/技能）：包按当前输入计算后传入，壳内联展示并回 onSuggestionSelect(id) */
+  suggestions?: ComposerSuggestion[]
+  onSuggestionSelect?: (id: string) => void
 }
 /** 对话轮次导航数据（DSH TurnNavigator 口径）：一条 = 一轮，点刻度跳到该轮 startId 消息 */
 export interface ChatTimelineItem {
@@ -527,6 +562,14 @@ export interface ExplorerTreeNode {
   status?: string
   children?: ExplorerTreeNode[]
   actions?: WorkbenchAction[]
+  /** 受控行内重命名：editing=true 时壳画输入框（Enter 提交 / Esc 取消），非法名用 editError 行内提示 */
+  editing?: boolean
+  editValue?: string
+  editError?: string
+  onEditStart?: () => void
+  onEditInput?: (value: string) => void
+  onEditCommit?: (value: string) => void
+  onEditCancel?: () => void
 }
 export interface ExplorerParams extends WorkbenchPanelStateProps {
   title?: string
@@ -551,6 +594,8 @@ export interface TerminalParams extends WorkbenchPanelStateProps {
   output?: string
   error?: string
   command?: { value?: string; placeholder?: string; disabled?: boolean; onInput?: (value: string) => void; onSubmit?: () => void; onKeydown?: (event: KeyboardEvent) => void }
+  /** 输出区选区回调：壳监听 selectionchange/mouseup，命中输出区回传所选纯文本，清空回传 '' */
+  onSelection?: (text: string) => void
 }
 
 /* ── contract-12 收编面板：taskList / context / review / engine ──────────────
@@ -566,6 +611,14 @@ export interface TaskListSession {
   onSelect?: () => void
   onRename?: () => void
   onRemove?: () => void
+  /** 受控行内重命名（同 explorer）：editing=true 壳画输入框，Enter 提交 / Esc 取消，editError 行内提示 */
+  editing?: boolean
+  editValue?: string
+  editError?: string
+  onEditStart?: () => void
+  onEditInput?: (value: string) => void
+  onEditCommit?: (value: string) => void
+  onEditCancel?: () => void
 }
 export interface TaskListProject {
   key: string
