@@ -18,22 +18,26 @@
  * ============================================================================
  */
 
+import { ATTRIBUTE_LEVELS, type AttributeLevel } from './core-data-carrier.ts'
+
 type Tok =
   | { kind: 'num'; value: number; at: number }
   | { kind: 'id'; name: string; at: number }
   | { kind: 'str'; value: string; at: number }
   | { kind: 'op'; op: string; at: number }
+  | { kind: 'attr'; name: string; level: AttributeLevel; element: number; component: string | null; raw: string; at: number }
 
 const isDigit = (c: string) => c >= '0' && c <= '9'
 const isIdentStart = (c: string) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c === '_'
 const isIdentPart = (c: string) => isIdentStart(c) || isDigit(c)
 const isSpace = (c: string) => c === ' ' || c === '\t' || c === '\n' || c === '\r'
+const ATTR_COMPONENTS: Readonly<Record<string, number>> = { r: 0, x: 0, g: 1, y: 1, b: 2, z: 2, a: 3, w: 3 }
 
 /** 报错回显用的 token 原文（不回显求值结果，只回显源码片段） */
 const describeTok = (t: Tok): string =>
-  t.kind === 'id' ? t.name : t.kind === 'num' ? String(t.value) : t.kind === 'str' ? JSON.stringify(t.value) : t.op
+  t.kind === 'attr' ? t.raw : t.kind === 'id' ? t.name : t.kind === 'num' ? String(t.value) : t.kind === 'str' ? JSON.stringify(t.value) : t.op
 
-function tokenize(src: string): Tok[] {
+function tokenize(src: string, allowAttr = false): Tok[] {
   const out: Tok[] = []
   let i = 0
   while (i < src.length) {
@@ -87,18 +91,89 @@ function tokenize(src: string): Tok[] {
       i++
       continue
     }
+    if (c === '@' && allowAttr) {
+      let j = i + 1
+      if (j >= src.length || !isIdentStart(src[j])) throw new Error(`非法属性引用（第 ${i + 1} 个字符）`)
+      while (j < src.length && isIdentPart(src[j])) j++
+      const name = src.slice(i + 1, j)
+      let component: string | null = null
+      let level: AttributeLevel = 'point'
+      let element = 0
+      const readComp = (from: number): number => {
+        if (src[from] !== '.') return from
+        if (component !== null) throw new Error(`重复属性分量（第 ${from + 1} 个字符）`)
+        let k = from + 1
+        while (k < src.length && isIdentPart(src[k])) k++
+        const comp = src.slice(from + 1, k)
+        if (!Object.prototype.hasOwnProperty.call(ATTR_COMPONENTS, comp)) {
+          throw new Error(`非法属性分量「${comp}」（第 ${from + 2} 个字符）`)
+        }
+        component = comp
+        return k
+      }
+      j = readComp(j)
+      if (src[j] === '[') {
+        let k = j + 1
+        while (k < src.length && src[k] !== ']' && src[k] !== '[') k++
+        if (src[k] !== ']') throw new Error(`属性引用缺少右方括号「]」（第 ${j + 1} 个字符）`)
+        const spec = src.slice(j + 1, k)
+        if (!spec) throw new Error(`空属性引用（第 ${j + 1} 个字符）`)
+        const parts = spec.split(':')
+        if (parts.length > 2) throw new Error(`非法属性引用「@${name}[${spec}]」（第 ${j + 1} 个字符）`)
+        const levelPart = parts[0] ?? ''
+        const elemPart = parts.length === 2 ? (parts[1] ?? '') : ''
+        if (levelPart) {
+          if ((ATTRIBUTE_LEVELS as readonly string[]).includes(levelPart)) level = levelPart as AttributeLevel
+          else if (parts.length === 1 && /^\d+$/.test(levelPart)) element = Number(levelPart)
+          else throw new Error(`非法属性层级「${levelPart}」（第 ${j + 2} 个字符）`)
+        }
+        if (parts.length === 2) {
+          if (!/^\d+$/.test(elemPart)) throw new Error(`非法属性元素「${elemPart}」（第 ${j + 2} 个字符）`)
+          element = Number(elemPart)
+        }
+        j = readComp(k + 1)
+        if (src[j] === '[') throw new Error(`重复属性引用（第 ${j + 1} 个字符）`)
+      }
+      if (!Number.isSafeInteger(element) || element < 0) throw new Error(`属性元素越界「${element}」`)
+      if (level === 'detail' && element !== 0) throw new Error('detail 层元素只能是 0')
+      out.push({ kind: 'attr', name, level, element, component, raw: src.slice(i, j), at: i })
+      i = j
+      continue
+    }
     throw new Error(`非法字符「${c}」（第 ${i + 1} 个字符）`)
   }
   return out
 }
 
+/** 属性查表回调：消费方传 readAttribute 的包装；缺失返回 undefined/null 由求值器判错 */
+export type AttributeLookup = (name: string, level: AttributeLevel, element: number) => unknown
+/** 属性表达式求值状态：跨重入调用共享 visiting 以检出循环引用 */
+export interface AttributeEvalState { visiting: Set<string> }
+
 /**
  * 求值 `expr`；变量取值由 `readVar` 提供（调用方负责 Number 化）。
  * 语法错误 / 多余内容 / 结果非有限数值 → 抛 Error，消息带定位，由执行器转成
  * `[数值运算失败] …`（与旧实现的失败口径一致）。
+ * 可选 `attrLookup` 启用 `@属性名[level:element]` 语法；省略时语法逐条不变。
  */
-export function evalNumericExpr(expr: string, readVar: (name: string) => number): number {
-  return evalExpr(expr, readVar, null)
+export function evalNumericExpr(
+  expr: string,
+  readVar: (name: string) => number,
+  attrLookup?: AttributeLookup,
+): number {
+  return evalExpr(expr, readVar, null, attrLookup ? { lookup: attrLookup, state: { visiting: new Set<string>() } } : undefined)
+}
+
+/** 属性表达式独立入口：@属性名 / @属性名[level:element] / @属性名.分量，缺失与非数值一律报错 */
+export function evalAttributeExpr(
+  expr: string,
+  lookup: AttributeLookup,
+  state?: AttributeEvalState,
+): number {
+  return evalExpr(expr, (name) => { throw new Error(`未知变量「${name}」`) }, null, {
+    lookup,
+    state: state ?? { visiting: new Set<string>() },
+  })
 }
 
 /**
@@ -117,10 +192,38 @@ function evalExpr(
   expr: string,
   readVar: (name: string) => number,
   resolveChannel: ((path: string) => number) | null,
+  attr?: { lookup: AttributeLookup; state: AttributeEvalState },
 ): number {
-  const t = tokenize(String(expr ?? ''))
+  const t = tokenize(String(expr ?? ''), Boolean(attr))
   let p = 0
   const peek = (): Tok | undefined => t[p]
+  const resolveAttr = (x: Extract<Tok, { kind: 'attr' }>): number => {
+    if (!attr) throw new Error(`不支持属性引用（第 ${x.at + 1} 个字符）`)
+    if (EXPRESSION_FORBIDDEN_IDENTIFIERS.has(x.name)) throw new Error(`属性名禁止「${x.name}」`)
+    const key = `${x.name}|${x.level}|${x.element}|${x.component ?? ''}`
+    if (attr.state.visiting.has(key)) {
+      const err = new Error(`属性表达式循环引用: ${key}`)
+      ;(err as { reason?: string }).reason = 'expression-cycle'
+      throw err
+    }
+    attr.state.visiting.add(key)
+    let raw: unknown
+    try {
+      raw = attr.lookup(x.name, x.level, x.element)
+    } finally {
+      attr.state.visiting.delete(key)
+    }
+    if (raw === undefined || raw === null) throw new Error(`找不到属性「${x.name}」`)
+    if (x.component !== null) {
+      const idx = ATTR_COMPONENTS[x.component]
+      if (!Array.isArray(raw) || idx >= raw.length) throw new Error(`属性「${x.name}」分量「${x.component}」越界或不可用`)
+      const v = raw[idx]
+      if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`属性「${x.name}」分量「${x.component}」非数值`)
+      return v
+    }
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) throw new Error(`属性「${x.name}」非数值`)
+    return raw
+  }
 
   const parseExpr = (): number => {
     let v = parseTerm()
@@ -163,6 +266,7 @@ function evalExpr(
     const x = peek()
     if (!x) throw new Error('表达式意外结束')
     if (x.kind === 'num') { p++; return x.value }
+    if (x.kind === 'attr') { p++; return resolveAttr(x) }
     if (x.kind === 'str') throw new Error(`不允许独立字符串（第 ${x.at + 1} 个字符）`)
     // 标识符**只查表**：拿不到任何对象、任何函数 —— 这是整件事的意义所在
     if (x.kind === 'id') {
