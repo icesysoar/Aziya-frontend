@@ -32,6 +32,103 @@ import { comfyViewUrl, type ComfyImageRef } from '../node-packages/comfy/core/co
 import { makeGroup, groupParentId } from './node-groups.ts';
 import { getHttpBase } from './core-connection-config.ts';
 import { isDisplayFlag } from './node-display-flag.ts';
+import { getCommand } from './shell-command-registry.ts';
+import type { MenuEntry } from './ui-menu-schema.ts';
+
+/** 命令派生菜单项：带 commandId 便于验收命令来源 */
+export type CommandMenuItem = MenuEntry & { commandId?: string };
+
+/** 旧菜单措辞保留：仅 duplicate 的菜单短名与总表 label 不同 */
+const MENU_COMMAND_NAME_ALIAS: Record<string, string> = { duplicate: '克隆' };
+
+/** 从 SHELL_COMMANDS.label 派生菜单短名（去括注与「选中节点/节点」尾缀） */
+export function commandMenuName(commandId: string): string {
+  const cmd = getCommand(commandId);
+  if (!cmd) return commandId;
+  if (MENU_COMMAND_NAME_ALIAS[commandId]) return MENU_COMMAND_NAME_ALIAS[commandId];
+  const base = cmd.label.replace(/（[^）]*）/g, '').replace(/\([^)]*\)/g, '').trim();
+  return base.replace(/选中节点$/, '').replace(/节点$/, '') || cmd.id;
+}
+
+function formatKeyName(key: string): string {
+  if (key === ' ') return 'Space';
+  if (key === 'delete') return 'Delete';
+  if (key.length === 1) return key.toUpperCase();
+  return key.charAt(0).toUpperCase() + key.slice(1);
+}
+
+/** 从命令主键位派生菜单快捷键提示（与现有菜单同格式：Ctrl+C / Delete / Ctrl+Shift+L） */
+export function commandShortcutHint(commandId: string): string {
+  const cmd = getCommand(commandId);
+  if (!cmd) return '';
+  const parts: string[] = [];
+  if (cmd.key.mod === 'ctrl') parts.push('Ctrl');
+  if (cmd.key.shift === true) parts.push('Shift');
+  parts.push(formatKeyName(cmd.key.key));
+  return parts.join('+');
+}
+
+function commandLabel(commandId: string, opts: { count?: number; multi?: boolean; hint?: boolean } = {}): string {
+  const name = commandMenuName(commandId);
+  const countPart = opts.multi && opts.count ? ` (${opts.count})` : '';
+  const hint = opts.hint === false ? '' : commandShortcutHint(commandId);
+  return name + countPart + (hint ? ` (${hint})` : '');
+}
+
+export type CommandMenuScene =
+  | 'node-clipboard'
+  | 'node-duplicate'
+  | 'node-group'
+  | 'pane-group'
+  | 'pane-paste'
+  | 'pane-auto-layout';
+
+export interface CommandMenuBuildContext {
+  selectedCount?: number;
+  multi?: boolean;
+  nodeCount?: number;
+  clipboard?: unknown;
+  onCopy?: () => void;
+  onCut?: () => void;
+  onDelete?: () => void;
+  onDuplicate?: () => void;
+  onCreateGroupFromSelection?: () => void;
+  onCreateInstanceContainer?: () => void;
+  onPasteAtPointer?: () => void;
+  onAutoLayout?: () => void;
+}
+
+/** 纯函数：按场景从 SHELL_COMMANDS 生成右键菜单命令条目（顺序/分组/disabled 与改前一致） */
+export function buildCommandMenuItems(scene: CommandMenuScene, ctx: CommandMenuBuildContext = {}): CommandMenuItem[] {
+  const count = ctx.selectedCount || 0;
+  const multi = !!ctx.multi || count > 1;
+  const call = (fn?: () => void) => fn || (() => {});
+  switch (scene) {
+    case 'node-clipboard':
+      return [
+        { commandId: 'copy', label: commandLabel('copy', { count, multi }), action: call(ctx.onCopy), disabled: count === 0 },
+        { commandId: 'cut', label: commandLabel('cut', { count, multi }), action: call(ctx.onCut), disabled: count === 0 },
+        { commandId: 'deleteSelected', label: commandLabel('deleteSelected', { count, multi }), action: call(ctx.onDelete), disabled: count === 0 },
+      ];
+    case 'node-duplicate':
+      return [
+        { commandId: 'duplicate', label: commandLabel('duplicate', { count, multi }), action: call(ctx.onDuplicate), disabled: count === 0 },
+      ];
+    case 'node-group':
+      return multi
+        ? [{ commandId: 'group', label: `${commandMenuName('group')}（把选中的 ${count} 颗圈起来）`, action: call(ctx.onCreateGroupFromSelection) }]
+        : [{ label: '转换为实例子图（只收进本页）', action: call(ctx.onCreateInstanceContainer) }];
+    case 'pane-group':
+      if (count < 2) return [];
+      return [{ commandId: 'group', label: `${commandMenuName('group')}（把选中的 ${count} 颗圈起来）`, action: call(ctx.onCreateGroupFromSelection) }];
+    case 'pane-paste':
+      return [{ commandId: 'paste', label: commandLabel('paste'), action: call(ctx.onPasteAtPointer), disabled: !ctx.clipboard }];
+    case 'pane-auto-layout':
+      return [{ commandId: 'autoLayout', label: commandLabel('autoLayout'), action: call(ctx.onAutoLayout), disabled: (ctx.nodeCount || 0) === 0 }];
+    default:
+      return [];
+  }
+}
 
 /* ④：从节点 widgetValues.last_video 归一出产物引用（Board.vue / StepBoard.vue 同款三态：裸文件名字符串 / {filename,subfolder,type} 对象）。没有产物 → null（菜单就不挂产物项；不摆一个点开没反应的假项） */
 function nodeProductRef(node) {
@@ -272,26 +369,18 @@ export function useContextMenu(deps) {
                 }] : []),
                 ...productItems,
                 // 只能背快捷键。两条都走 useDragAndKeys 那两个函数（与 Ctrl+C / Ctrl+X 同一个写口）——；剪切里面那条「接口派生件删不掉、该拆的是那根线」的判据只有一份，不在这里重拼
-                {
-                    label: '复制' + (multi ? ' (' + selectedNodes.length + ')' : '') + ' (Ctrl+C)',
-                    action: () => copySelection(),
-                    disabled: selectedNodes.length === 0,
-                },
-                {
-                    label: '剪切' + (multi ? ' (' + selectedNodes.length + ')' : '') + ' (Ctrl+X)',
-                    action: () => cutSelection(),
-                    disabled: selectedNodes.length === 0,
-                },
-                {
-                    label: '删除' + (multi ? ' (' + selectedNodes.length + ')' : '') + ' (Delete)',
-                    action: () => {
+                ...buildCommandMenuItems('node-clipboard', {
+                    selectedCount: selectedNodes.length,
+                    multi,
+                    onCopy: () => copySelection(),
+                    onCut: () => cutSelection(),
+                    onDelete: () => {
                         const ids = new Set(selectedNodes.map(n => n.id));
                         nodes.value = nodes.value.filter(n => !ids.has(n.id));
                         edges.value = edges.value.filter(ed => !ids.has(ed.source) && !ids.has(ed.target));
                         setStatus('已删除 ' + selectedNodes.length + ' 个节点', 'success');
                     },
-                    disabled: selectedNodes.length === 0,
-                },
+                }),
                 {
                     label: '颜色',
                     submenu: colorSubmenu,
@@ -302,17 +391,13 @@ export function useContextMenu(deps) {
                   label: `存为蓝图（${multi ? '选中的 ' + selectedNodes.length + ' 颗' : '这颗'}）`,
                   action: () => { onConvertToSubgraph(multi ? undefined : node.id); },
                 },
-                {
-                    // 打组 = 画一个圈住这几颗的矩形（成员按几何现算，不产生新节点）；与「存为蓝图」是两件不同的事，措辞各说各的（§1.6）；单选那一支原来写着「转换为子图」而它做的是"把内容收进本页这颗节点"；现在库里那条真叫存为蓝图，所以这一支把落点写在名字里（两条不再共用一个名头）
-                    label: multi ? `打组（把选中的 ${selectedNodes.length} 颗圈起来）` : '转换为实例子图（只收进本页）',
-                    action: () => {
-                        if (multi) {
-                            createGroupFromSelection();
-                        } else {
-                            onCreateInstanceContainer(node.id);
-                        }
-                    },
-                },
+                // 打组 = 画一个圈住这几颗的矩形（成员按几何现算，不产生新节点）；与「存为蓝图」是两件不同的事，措辞各说各的（§1.6）；单选那一支原来写着「转换为子图」而它做的是"把内容收进本页这颗节点"；现在库里那条真叫存为蓝图，所以这一支把落点写在名字里（两条不再共用一个名头）
+                ...buildCommandMenuItems('node-group', {
+                    selectedCount: selectedNodes.length,
+                    multi,
+                    onCreateGroupFromSelection: () => createGroupFromSelection(),
+                    onCreateInstanceContainer: () => onCreateInstanceContainer(node.id),
+                }),
                 // 一排「点了没反应」的灰项 —— 直接**不出现**（条件 spread），菜单只剩；当下真可用的动作，不再用 disabled 假控件占行
                 ...(isSingleContainer ? [{
                     label: '暴露内部参数',
@@ -422,11 +507,11 @@ export function useContextMenu(deps) {
                     action: () => { if (selectedNodes.length === 1) requestNodeRename(selectedNodes[0].id); },
                     disabled: selectedNodes.length !== 1,
                 },
-                {
-                    label: '克隆' + (multi ? ' (' + selectedNodes.length + ')' : '') + ' (Ctrl+D)',
-                    action: () => onDuplicateNodes(selectedNodes.map(n => n.id)),
-                    disabled: selectedNodes.length === 0,
-                },
+                ...buildCommandMenuItems('node-duplicate', {
+                    selectedCount: selectedNodes.length,
+                    multi,
+                    onDuplicate: () => onDuplicateNodes(selectedNodes.map(n => n.id)),
+                }),
                 {
                     // 三件事 —— 颜色、忽略态、参数全回默认，菜单文字就该这么说。
                     label: '重置（颜色/忽略/参数回默认）',
@@ -474,7 +559,7 @@ export function useContextMenu(deps) {
                 x: pos.x, y: pos.y,
                 items: [
                     {
-                        label: '断开连线 (Delete)',
+                        label: '断开连线 (' + commandShortcutHint('deleteSelected') + ')',
                         action: () => {
                             // ②: 下钻视图里这条线是**接口段的派生形状**（连入/连出 ↔ 内部那一格）；裸 filter 只把它从屏上摘掉，接口段里的落点还在 ⇒ 下一次派生它又长回来；用户读到的就是「断掉之后接口不会减少回去」（他这句点名的那一条）；走与 Delete 键同一个撤销口：两头都没线的那一格会被真的撤掉
                             const touchesInterface = isInterfaceNodeId(edge.source) || isInterfaceNodeId(edge.target);
@@ -554,7 +639,7 @@ export function useContextMenu(deps) {
                 { label: '底对齐', action: () => { alignSelection('bottom'); pushHistory(); } },
                 null,
                 { label: '水平等距分布', action: () => { distributeHorizontally(); pushHistory(); } },
-                { label: '自动布局 (拓扑分层)', action: () => { autoLayout(); pushHistory(); } },
+                { label: commandMenuName('autoLayout') + ' (拓扑分层)', action: () => { autoLayout(); pushHistory(); } },
             ];
             const items = [
                 // 框选之后最常见的右键落点其实在这片**空白**上（框里框外都有节点时，指针；右键菜单没有补全」。选中的节点存在时把选区级动作挂在最前面，与节点右键、浮窗；菜单同一个写口同一个判据，不再另算一遍
@@ -568,19 +653,26 @@ export function useContextMenu(deps) {
                         action: () => onToggleBypass(paneSelected.map(n => n.id), batchNext(paneSelected, 'bypass')),
                     },
                     // 空框，nodeIds 为空），把选中节点圈成组的那条只藏在节点右键里那个「转换为子图」的；误名下 ⇒ 用户「多选后的右键菜单没有…被区分了」。这里按选区真数补一条显式入口；与节点菜单、createGroupFromSelection 同一个写口（≥2 才成立，不足由它如实拒）
-                    ...(paneSelected.length >= 2 ? [{
-                        label: `打组（把选中的 ${paneSelected.length} 颗圈起来）`,
-                        action: () => createGroupFromSelection(),
-                    }] : []),
+                    ...buildCommandMenuItems('pane-group', {
+                        selectedCount: paneSelected.length,
+                        multi: true,
+                        onCreateGroupFromSelection: () => createGroupFromSelection(),
+                    }),
                     null,
                 ] : []),
                 // （空白右键的「打组」第二份已删 —— 选中 ≥2 颗时上面那个选区块里已经
                 { label: '添加节点', submenu: addItems, disabled: addItems.length === 0 },
                 { label: '添加图', action: onAddGroup },
                 // 贴在离手很远的地方。现在落在鼠标那一处（与 Ctrl+V 同一个函数、同一个判据）。
-                { label: '粘贴 (Ctrl+V)', action: () => pasteAtPointer(), disabled: !getClipboard() },
+                ...buildCommandMenuItems('pane-paste', {
+                    clipboard: getClipboard(),
+                    onPasteAtPointer: () => pasteAtPointer(),
+                }),
                 // 自动布局提为一级入口 (原藏在「对齐与布局」二级子菜单, 用户感知不到功能存在；同一实现 autoLayout(), 快捷键 Ctrl+Shift+L, 算法 = auto-layout.ts 拓扑分层+交叉最小化)；ui 三轮: 原并列的「整理布局节点」项已合并进本项 (两入口同一算法)
-                { label: '自动布局 (Ctrl+Shift+L)', action: () => { autoLayout(); pushHistory(); }, disabled: nodes.value.length === 0 },
+                ...buildCommandMenuItems('pane-auto-layout', {
+                    nodeCount: nodes.value.length,
+                    onAutoLayout: () => { autoLayout(); pushHistory(); },
+                }),
                 { label: '对齐与布局 ▸', submenu: layoutSubmenu, disabled: false },
                 // （节点没有展开态了，这两个动作没有可作用的对象）。
                 null,
