@@ -1,6 +1,7 @@
 // blueprint-hda.ts — 用户蓝图的 HDA 资产身份、历史版本与变体（M4-d 第一片）
 // 后端 /api/subgraph/* 只白名单保存 params 整袋，故资产元数据封在 params.__hda 这一个保留格里随唯一写通道走。
 import { compareAssetVersions, isValidAssetVersion } from './shell-asset-version.ts'
+import { hdaDocRef, hdaTypeIdOf, type HdaDocRef } from './hda-type-registry.ts'
 
 export const BLUEPRINT_HDA_PARAM_KEY = '__hda'
 export const DEFAULT_BLUEPRINT_NAMESPACE = 'user'
@@ -38,6 +39,8 @@ export interface BlueprintAssetIdentity {
   version: number
   assetId: string
   qualifiedName: string
+  typeId: string
+  typeRef: HdaDocRef | null
 }
 
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
@@ -169,12 +172,30 @@ export function blueprintAssetIdentityOf(def: unknown): BlueprintAssetIdentity {
     version: intVersion(src.version),
     assetId: meta.namespace + ':' + id,
     qualifiedName: meta.namespace + '/' + name,
+    typeId: hdaTypeIdOfDef(src),
+    typeRef: hdaTypeRefOf(src),
   }
 }
 
 /** 归属名：全局唯一身份的显示形态。 */
 export function blueprintQualifiedName(namespace: unknown, name: unknown): string {
   return normalizeBlueprintNamespace(namespace) + '/' + String(name ?? '')
+}
+
+/** 蓝图定义对应的 HDA 类型 id（归属::名字；取定义名，display_name 改了也不动身份）。 */
+export function hdaTypeIdOfDef(def: unknown): string {
+  const src = obj(def)
+  const name = String(src.name || src.display_name || src.id || '').trim()
+  if (!name) return ''
+  return hdaTypeIdOf(readBlueprintHdaMeta(src).namespace, name)
+}
+
+/** 文档里只存这一格引用（不内联定义）：{ $hdaRef: 归属::名字, version }。 */
+export function hdaTypeRefOf(def: unknown, version?: unknown): HdaDocRef | null {
+  const src = obj(def)
+  const id = hdaTypeIdOfDef(src)
+  if (!id) return null
+  return hdaDocRef(id, intVersion(version === undefined ? src.version : version))
 }
 
 /** 只取随版本封存的内容段；剥掉 __hda 自身避免快照套快照。 */

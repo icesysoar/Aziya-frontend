@@ -12,6 +12,8 @@ import { logger } from './core-logger.ts';
 
 // S 批：REST 一律绝对地址（避免依赖 dev proxy，脱离 dev 时相对地址打 :5173 达 8787 后端失败）
 import { getHttpBase } from './core-connection-config.ts';
+import { hdaTypeRefOf, normalizeBlueprintNamespace } from './blueprint-hda.ts';
+import { deleteHdaType, listHdaTypes, resolveHdaRef, upsertHdaType } from './hda-type-registry.ts';
 const REST_BASE = (typeof process !== 'undefined' && process.env && process.env.ALPHA_REST_BASE) || getHttpBase();
 
 let _blueprintDefs = null;      // { uuid: sg_def }
@@ -24,6 +26,28 @@ let _lastLoadError = '';
 /** 最近一次清单读取的失败原因；空串 = 这次读成功了（或还没读过）。 */
 export function blueprintDefsError(): string {
   return _lastLoadError;
+}
+
+// ─── HDA 类型注册表桥接：蓝图定义即资产类型，文档侧只留引用 ────────────
+/** 把一份蓝图定义登记/同步进 HDA 注册表（无 __hda 的旧定义按 user 归属回落）。 */
+function syncHdaTypeFromDef(def) {
+  const ref = hdaTypeRefOf(def || {});
+  if (!ref) return null;
+  return upsertHdaType({ id: ref.$hdaRef, version: ref.version, definition: def });
+}
+
+/** 从注册表找蓝图定义：认 id / 归属::名字 / 归属/名字 / 唯一名字，歧义不猜。 */
+function registryBlueprintDef(idOrName) {
+  const key = String(idOrName ?? '').trim();
+  if (!key) return null;
+  const types = listHdaTypes();
+  const byId = types.filter((t) => t.id === key || (t.definition && t.definition.id === key));
+  if (byId.length) return byId.length === 1 ? JSON.parse(JSON.stringify(byId[0].definition || {})) : null;
+  const slash = key.indexOf('/');
+  const wanted = slash > 0 ? normalizeBlueprintNamespace(key.slice(0, slash)) : '';
+  const bare = slash > 0 ? key.slice(slash + 1) : key;
+  const matches = types.filter((t) => (!wanted || t.namespace === wanted) && t.name === bare);
+  return matches.length === 1 ? JSON.parse(JSON.stringify(matches[0].definition || {})) : null;
 }
 
 /**
@@ -46,6 +70,7 @@ export async function loadBlueprintDefs(forceRefresh = false) {
       if (!data.success) throw new Error(data.error || '加载蓝图失败');
       _blueprintDefs = data.defs || {};
       _blueprintNameIndex = data.name_index || {};
+      for (const def of Object.values(_blueprintDefs)) syncHdaTypeFromDef(def);
       _lastLoadError = '';
       logger.info('[BlueprintManager] 加载蓝图定义:', Object.keys(_blueprintDefs).length, '个');
       return { defs: _blueprintDefs, nameIndex: _blueprintNameIndex };
@@ -71,13 +96,15 @@ export async function loadBlueprintDefs(forceRefresh = false) {
  * @returns {Object|null} 蓝图定义
  */
 export function getBlueprintDef(idOrName) {
-  if (!_blueprintDefs) return null;
-  // 优先 UUID 精确匹配
-  if (_blueprintDefs[idOrName]) return _blueprintDefs[idOrName];
-  // 名称兜底匹配
-  const uuid = _blueprintNameIndex[idOrName];
-  if (uuid && _blueprintDefs[uuid]) return _blueprintDefs[uuid];
-  return null;
+  if (_blueprintDefs) {
+    // 优先 UUID 精确匹配
+    if (_blueprintDefs[idOrName]) return _blueprintDefs[idOrName];
+    // 名称兜底匹配
+    const uuid = _blueprintNameIndex?.[idOrName];
+    if (uuid && _blueprintDefs[uuid]) return _blueprintDefs[uuid];
+  }
+  // 缓存里没有就问 HDA 注册表：已登记的定义仍可解析（老缓存行为不变，仅多一条回落）
+  return registryBlueprintDef(idOrName);
 }
 
 /**
@@ -125,19 +152,26 @@ export async function expandWorkflow(workflow, useServerExpand = false) {
 
   for (let i = 0; i < subgraphs.length; i++) {
     const sg = subgraphs[i];
-    // 检测是否是压缩引用 (只有 id/name/version)
+    const refEntry = !!(sg && typeof sg === 'object' && typeof sg.$hdaRef === 'string');
+    // 检测是否是压缩引用 (只有 id/name/version) 或 HDA 文档引用 ($hdaRef)
     const isCompact = !sg.nodes && !sg.state;
-    if (!isCompact) continue;
+    if (!isCompact && !refEntry) continue;
 
-    // 查找蓝图定义
-    const def = getBlueprintDef(sg.id) || getBlueprintDef(sg.name);
+    // 查找蓝图定义：HDA 引用先查注册表；旧紧凑引用沿用 id/名字查（缓存缺时同样回落注册表）
+    let def = null;
+    if (refEntry) {
+      const hit = resolveHdaRef(sg);
+      def = hit.ok ? hit.definition : null;
+    }
+    if (!def) def = getBlueprintDef(sg.id) || getBlueprintDef(sg.name);
     if (!def) {
-      logger.warn('[BlueprintManager] 未找到蓝图定义:', sg.id, sg.name);
+      logger.warn('[BlueprintManager] 未找到蓝图定义:', sg.id || sg.$hdaRef, sg.name);
       continue;
     }
 
     // 深拷贝蓝图定义
     const fullDef = JSON.parse(JSON.stringify(def));
+    if (!fullDef.id) fullDef.id = sg.id || fullDef.name || sg.$hdaRef;
     // 重映射 ID 避免冲突
     remapSubgraphIds(fullDef, nextId);
     nextId += (fullDef.state?.lastNodeId || 100) + 50;
@@ -146,9 +180,10 @@ export async function expandWorkflow(workflow, useServerExpand = false) {
     subgraphs[i] = fullDef;
 
     // 同步更新主图中容器节点的 type (若蓝图 ID 变了)
-    if (workflow.nodes) {
+    const refId = sg.id || (refEntry ? (def.id || fullDef.id) : '');
+    if (refId && workflow.nodes) {
       for (const node of workflow.nodes) {
-        if (node.type === sg.id) {
+        if (node.type === refId) {
           node.type = fullDef.id;
         }
       }
@@ -167,7 +202,7 @@ export async function expandWorkflow(workflow, useServerExpand = false) {
  * @param {boolean} useServerCompact 是否用后端 /api/workflow/compact
  * @returns {Promise<Object>} 压缩后的工作流
  */
-async function compactWorkflow(workflow, useServerCompact = false) {
+export async function compactWorkflow(workflow, useServerCompact = false) {
   if (!workflow || !workflow.definitions || !workflow.definitions.subgraphs) {
     return workflow;
   }
@@ -200,8 +235,9 @@ async function compactWorkflow(workflow, useServerCompact = false) {
     // 查找蓝图定义
     const def = getBlueprintDef(sg.id) || getBlueprintDef(sg.name);
     if (!def) continue;
+    syncHdaTypeFromDef(def);
 
-    // 压缩: 只保留 id/name/version
+    // 压缩: 只保留 id/name/version（文档里只留引用，不带定义正文）
     subgraphs[i] = {
       id: def.id,
       name: def.name,
@@ -251,6 +287,7 @@ export async function syncToBlueprints(workflow, lockStates = {}) {
       if (resp.ok) {
         const data = await resp.json();
         if (data.success) {
+          syncHdaTypeFromDef(sg);
           syncCount++;
           logger.info('[BlueprintManager] 同步蓝图成功:', sg.name);
         }
@@ -407,6 +444,14 @@ export async function saveSubgraph(sgDef, meta) {
   const data = await resp.json();
   if (!data.success) throw new Error(data.error || '保存子图失败');
 
+  // 新蓝图登记进 HDA 注册表（返回 id/名字优先，缺了用提交的定义回落）
+  syncHdaTypeFromDef({
+    ...(sgDef && typeof sgDef === 'object' ? sgDef : {}),
+    id: data.id || data.uuid || (sgDef && sgDef.id) || meta?.name,
+    name: data.name || (sgDef && sgDef.name) || meta?.name,
+    display_name: data.display_name || meta?.display_name || meta?.name || (sgDef && sgDef.name),
+  });
+
   // 刷新蓝图缓存
   await loadBlueprintDefs(true);
   return data;
@@ -429,6 +474,12 @@ export async function syncBlueprint(idOrName, name, def) {
   if (!resp.ok) throw new Error('HTTP ' + resp.status);
   const data = await resp.json();
   if (!data.success) throw new Error(data.error || '写回蓝图失败');
+  // 写回后的定义同步进 HDA 注册表：引用方解析立刻拿新内容（版本只增不退）
+  const writtenDef = { ...(def && typeof def === 'object' ? def : {}) };
+  if (!writtenDef.id) writtenDef.id = data.id || data.uuid || idOrName;
+  if (!writtenDef.name) writtenDef.name = name || idOrName;
+  if (!writtenDef.display_name) writtenDef.display_name = name || writtenDef.name;
+  syncHdaTypeFromDef(writtenDef);
   // 定义换过内容就必须让清单重取一次，否则这一页之外的那些页面下次载入仍用水合到的旧版
   await loadBlueprintDefs(true);
   return data;
@@ -451,6 +502,12 @@ export async function deleteSubgraph(name) {
 
   // 刷新蓝图缓存
   await loadBlueprintDefs(true);
+  // 注册表同步移除；仍被文档/实例引用则按删除保护保留并告警
+  for (const t of listHdaTypes()) {
+    if (t.name !== name && String((t.definition && t.definition.id) || '') !== name) continue;
+    const r = deleteHdaType(t.id);
+    if (!r.ok && r.reason === 'in-use') logger.warn('[BlueprintManager] 蓝图仍被引用，注册表保留:', t.id, r.owners);
+  }
   return data;
 }
 
