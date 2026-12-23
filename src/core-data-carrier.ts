@@ -56,7 +56,9 @@ export function isDataCarrier(v: unknown): v is DataCarrier {
   const o = v as Record<string, unknown>
   if (o.__carrier__ !== 'aziya.geo.v1') return false
   const levels = o.levels
-  return !!levels && typeof levels === 'object' && !Array.isArray(levels)
+  if (!levels || typeof levels !== 'object' || Array.isArray(levels)) return false
+  const proto = Object.getPrototypeOf(levels)
+  return proto === Object.prototype || proto === null
 }
 
 /**
@@ -80,6 +82,7 @@ export function readAttribute(
   name: string,
 ): { value: unknown; foundAt: AttributeLevel | null } {
   const start = ATTRIBUTE_LEVELS.indexOf(level)
+  if (start < 0) return { value: undefined, foundAt: null }
   for (let i = start; i < ATTRIBUTE_LEVELS.length; i++) {
     const lv = ATTRIBUTE_LEVELS[i]
     const table: AttributeTable | undefined = carrier.levels?.[lv]
@@ -100,6 +103,8 @@ export function writeAttribute(
   name: string,
   value: unknown,
 ): void {
+  if (!isDataCarrier(carrier) || !(ATTRIBUTE_LEVELS as readonly string[]).includes(level)) return
+  if (level !== 'detail' && (!Number.isInteger(element) || element < 0)) return
   const idx = level === 'detail' ? 0 : element
   const levels = carrier.levels
   const table: AttributeTable = levels[level] ?? (levels[level] = {} as AttributeTable)

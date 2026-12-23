@@ -103,4 +103,19 @@ describe('兼容锁：老工作流逐例不变', () => {
       expect(isDataCarrier(out)).toBe(false)
     }
   })
+
+  it('写属性拒绝非载体与非法粒度，不污染老输出', () => {
+    const legacy = { OUT: 1 }
+    writeAttribute(legacy as unknown as DataCarrier, 'detail', 0, 'x', 1)
+    expect(legacy).toEqual({ OUT: 1 })
+    const c = carrier()
+    writeAttribute(c, 'bogus' as never, 0, 'x', 1)
+    expect(Object.keys(c.levels)).toEqual([])
+  })
+
+  it('伪 levels 与未知 level 读取不进入覆盖链', () => {
+    expect(isDataCarrier({ __carrier__: 'aziya.geo.v1', levels: new Date() })).toBe(false)
+    const c = carrier({ levels: { point: { 0: { P: [1, 2, 3] } } } })
+    expect(readAttribute(c, 'bogus' as never, 0, 'P')).toEqual({ value: undefined, foundAt: null })
+  })
 })
