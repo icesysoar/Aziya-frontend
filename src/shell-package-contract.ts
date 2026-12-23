@@ -448,7 +448,7 @@ function checkCapabilityDeclarations(dir: string, manifest: ShellPackageManifest
   const permissions = new Set((Array.isArray(manifest.permissions) ? manifest.permissions : []).map(String))
   const targets = files.filter((rel) => /\.(mjs|js)$/.test(rel) && !rel.startsWith('node_modules/'))
   const fetchCall = /(?<![\w$.])fetch\s*\(/
-  const readTextCall = /(?:ctx|context|\bthis)\s*\.\s*readFileText\s*\(|(?<![\w$.])readFileText\s*\(/
+  const readTextCall = /(?:ctx|context|\bthis)\s*\.\s*(?:readFileText|readFileDataUrl)\s*\(|(?<![\w$.])(?:readFileText|readFileDataUrl)\s*\(/
   for (const rel of targets) {
     let source = ''
     try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
@@ -456,7 +456,7 @@ function checkCapabilityDeclarations(dir: string, manifest: ShellPackageManifest
       errors.push(`CN-01 ${rel} 使用了 fetch 但 manifest.permissions 未登记 network.fetch —— 缺能力不拦载，运行时静默失败`)
     }
     if (!permissions.has('files.read') && readTextCall.test(source)) {
-      errors.push(`CN-02 ${rel} 使用了 readFileText 但 manifest.permissions 未登记 files.read —— 读用户文件须登记权限`)
+      errors.push(`CN-02 ${rel} 使用了 readFileText/readFileDataUrl 但 manifest.permissions 未登记 files.read —— 读用户文件须登记权限`)
     }
   }
   return errors

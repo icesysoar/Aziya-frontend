@@ -35,6 +35,11 @@ import { setPathGuardLoader } from './core-fs-common.ts'
 import { settingsFile } from './core-runtime-data.ts'
 // DSH 默认模型单一真相源：读 harness 的 cordis.patch.yml（官方升级跟着变），前端 LLM 节点不再写死模型名
 import { readDshDefaultModel } from './core-dsh-default-model.ts'
+// C1 Auto 选模档：model=Auto 时按可用性路由到一颗可运行模型（判据住 lib/llm-auto-model.ts）
+import { pickAutoModel } from '../node-packages/llm/core/llm-auto-model.ts'
+// P1-10 插件工具声明（已安装启用插件 → /api/agent/tools /api/agent/tool）
+import { pluginToolDecls } from './core-plugin-tools.ts'
+import { createMcpManager } from './core-mcp-manager.ts'
 // 外部工具面 subagent 件（后端 job 化子代理，注册见 registerWorkflowRunHost 块后）
 import { registerSubagentJobHost, resolvePresetAgent } from '../node-packages/agent/core/agent-subagent-job-tool.ts'
 // 用户/助手定时提示（对 DSH schedule_*）CRUD 宿主注册；落点 schedules.json（runtime-data.ts）
@@ -77,10 +82,15 @@ if (loopSeed.seeded.length || loopSeed.error) {
   console.log(`[shell-packages] 默认循环工作流 +${loopSeed.seeded.length} 新种（${loopSeed.seeded.join(', ') || '无'}）`)
   if (loopSeed.error) console.warn(`[shell-packages] 默认循环工作流播种失败：${loopSeed.error}`)
 }
+const shellServerHost = {
+  capabilities,
+  getRunState,
+  runWorkflow: (page: string, opts?: Record<string, unknown>) => runWorkflow(page, opts || {}, {}),
+}
 const shellServerPackages = await loadShellPackageServers()
 for (const [type, executor] of Object.entries(shellServerPackages.executors)) {
   EXECUTOR_MAP[type] = (_node: unknown, inputs: Record<string, unknown>, engineContext: { signal?: AbortSignal } = {}) => {
-    const context = createShellServerContext(shellServerPackages.executorRoots[type] || shellServerPackages.report.root)
+    const context = createShellServerContext(shellServerPackages.executorRoots[type] || shellServerPackages.report.root, shellServerHost)
     if (engineContext.signal) context.signal = engineContext.signal
     return executor(inputs, context)
   }
@@ -785,6 +795,53 @@ function buildProviderSummary(p) {
     scope: providerScopeOf(p),
   }
 }
+
+/**
+ * C1 Auto 选模档路由解析：把当前 providers 摘要快照 + 角色 chat + DSH 默认模型交给纯判据，
+ * 返回实际路由目标（model/provider/via）。无可用模型返回 null（调用方如实报错，不兜假默认）。
+ */
+function resolveAutoModelForRequest() {
+  const providers = Object.fromEntries(
+    Object.entries(providersStore).map(([id, p]) => {
+      const summary = buildProviderSummary(p)
+      // Auto 选模用「设置页/模型下拉同一份实时发现结果」（discoveredCache），
+      // 避免盘上旧 models 列表首项已下线/无绑定导致 Auto 固定撞 400。
+      const cached = discoveredCache.get(id) as { models?: Array<{ id?: string; name?: string }>; error?: string | null } | undefined
+      const ourLlama = String(p.base_url || '').includes('/api/llama/p/')
+      if (cached && !cached.error && Array.isArray(cached.models) && cached.models.length && !ourLlama) {
+        const have = new Set(cached.models.map((m) => String(m?.id || '')))
+        const extra = (p.custom_models || [])
+          .map((m) => (typeof m === 'string' ? { id: m, name: m } : m))
+          .filter((m) => m && m.id && !have.has(String(m.id)))
+        summary.models = [...cached.models, ...extra] as never
+      }
+      return [id, summary]
+    }),
+  )
+  return pickAutoModel(providers as never, {
+    roleModel: roleModelOf('chat'),
+    dshDefault: readDshDefaultModel(),
+  })
+}
+
+/** P1-10：.aziya/memory-state/mcp.json 只读读侧（mcp 面板/工具发现用；不启动连接器、不伪装已握手） */
+function readMcpStateForRoutes(): { enabled: boolean; servers: Array<Record<string, unknown>> } {
+  try {
+    const file = pathMod.join(MEMORY_STATE_ROOT, 'mcp.json')
+    if (!fs.existsSync(file)) return { enabled: true, servers: [] }
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>
+    const servers = Array.isArray(raw.servers) ? raw.servers as Array<Record<string, unknown>> : []
+    return { enabled: raw.enabled !== false, servers }
+  } catch {
+    return { enabled: true, servers: [] }
+  }
+}
+// P1-10 MCP 连接池：懒握手 + tools/list / tools/call（配置读 memory-state/mcp.json）
+const mcpManager = createMcpManager({ readConfig: () => readMcpStateForRoutes() })
+// 启动后后台预热一次（失败只落状态，不影响启动；禁用/无配置为空操作）
+setTimeout(() => { void mcpManager.ensureConnected().catch(() => null) }, 2500)
+process.once('exit', () => { try { mcpManager.closeAll() } catch (_) { /* ignore */ } })
+
 // 全局模型偏好（utility / vision 等）；曾是纯内存态, PUT 后重启即丢（连 search.api_key 都不上盘）——；现接 data/memory-state/global-models.json（盘上=真相源, 空/坏才用种子播种）
 {
   // 同上一条的失败形状：这一段也只是打扫，扫不动不许带走启动。
@@ -2741,7 +2798,7 @@ function handle(method, path, q, json, res, req) {
       // handle() 不是 async：invoke 可能要等外部资源，异步段用 IIFE 包住，异常结构化 500 不炸进程
       void (async () => {
         try {
-          const context = createShellServerContext(entry.root)
+          const context = createShellServerContext(entry.root, shellServerHost)
           const out = await entry.invoke(String(body.route ?? ''), body.body ?? null, context)
           send(res, 200, { ok: true, value: out === undefined ? null : out })
         } catch (error) {
@@ -2807,7 +2864,7 @@ function handle(method, path, q, json, res, req) {
   // ---- 开发环境域（设置·开发环境「运行时扫描」；只读探测，不写任何账）----
 
   // ---- 工具执行 / LLM 调用 / Python / SSE 流式 / 助理级知识库兜底 (拆至 mock/routes-llm.ts) ----；接管 auto-mirror（P0）：工具通道要感知接管，才能把控制者的每次调用自动铺进对话框
-  if (handleLlmRoutes({ method, path, q, res, send, json, kbDocs, providersStore, providerPresets, execLlm: llmRt.execLlm, pickDefaultModel: llmRt.pickDefaultModel, resolveLlmEndpoint: llmRt.resolveLlmEndpoint, streamLlmWithTools: llmRt.streamLlmWithTools, streamLlm: llmRt.streamLlm, agentConfigs, GLOBAL_SKILL_ROOT, takeovers, broadcastTakeover, broadcastNodeAgentOp })) return
+  if (handleLlmRoutes({ method, path, q, res, send, json, kbDocs, providersStore, providerPresets, execLlm: llmRt.execLlm, pickDefaultModel: llmRt.pickDefaultModel, resolveLlmEndpoint: llmRt.resolveLlmEndpoint, streamLlmWithTools: llmRt.streamLlmWithTools, streamLlm: llmRt.streamLlm, resolveAutoModel: resolveAutoModelForRequest, pluginTools: () => pluginToolDecls(installedPlugins), mcpTools: () => mcpManager.getToolDecls(), mcpExecute: (name, args, o) => mcpManager.executeTool(name, args, o), agentConfigs, GLOBAL_SKILL_ROOT, takeovers, broadcastTakeover, broadcastNodeAgentOp })) return
 
   // ---- desk files + fs read (拆至 mock/routes-desk.ts) ----
 
@@ -2972,7 +3029,7 @@ function handle(method, path, q, json, res, req) {
   if (handleProvidersWiringRoutes({ method, path, res, send, json, providersStore, providersRevision, discoverProviderModels, buildProviderSummary, providerTemplates, defaultModel, persistDefaultModel })) return
 
   // ---------- OAuth 模拟 + 插件 (拆至 mock/routes-settings.ts) ----------
-  if (handleOauthPluginRoutes({ method, path, res, send, json, installedPlugins, marketplacePlugins, persistPlugins })) return
+  if (handleOauthPluginRoutes({ method, path, res, send, json, installedPlugins, marketplacePlugins, persistPlugins, mcpState: readMcpStateForRoutes, mcpManager })) return
 
   return send(res, 404, { error: 'not found', path })
 }
@@ -3361,6 +3418,9 @@ const llmRt = createLlmRuntime({
   // 五角色分工查表（2026-10-24）：闭包读活值（设置改了立刻生效），空缺角色回落全局缺省
   roleModelOf,
 })
+
+// C1 Auto：开机后台预热模型发现缓存（与设置页 summary 同一份 discoveredCache；失败自愈不影响启动）
+void Promise.all(Object.values(providersStore).map((p) => discoverProviderModels(p).catch(() => null)))
 
 // 深度记忆蒸馏执行体接线（2026-10-24）：memory-file-store 不反手 import llm-runtime（会成环）；照 path-guard loader 的注入手法——这里把同一份 execLlm（§1.6 执行语义只此一份）交给蒸馏步；role:'tool' = 蒸馏这类结构化小活走「小工具」角色模型（没配该角色时回落全局缺省，行为零变）
 setDeepDistillExecutor(async (inputs) => llmRt.execLlm({ ...inputs, role: 'tool' }))

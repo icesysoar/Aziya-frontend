@@ -26,6 +26,8 @@ import {
   PROJECT_ROOT,
 } from './sys-launcher-core.ts'
 import { probeBackendHealth, backendIdentityVerdict } from './sys-backend-health-shared.ts'
+// P1-11 飞书桥（主进程持凭据/调官方 API；渲染层经 preload → ctx.integrations.lark）
+import { larkStatus, larkAuthorize, larkListDocs, larkListContacts, larkFetchDoc } from './sys-lark-bridge.ts'
 // 开发态渲染层基址的唯一一份（主窗 / 设置窗 / 仓库窗 / 宠物窗 / 壳内浏览器窗共读）
 import { DEV_WEB_ORIGIN, devUrl } from './dev-url.ts'
 import type { BackendConfig } from './sys-launcher-core.ts'
@@ -956,6 +958,17 @@ ipcMain.handle('shell-browser:close-window', () => {
   hideShellBrowserWindow()
   return { ok: true }
 })
+// P1-11 飞书桥：主进程持有凭据/调官方 API；包只经 ctx.integrations.lark 拿业务数据
+ipcMain.handle('shell-lark:status', () => larkStatus())
+ipcMain.handle('shell-lark:authorize', (_e, p?: { scope?: string }) => larkAuthorize(p?.scope === 'contacts' ? 'contacts' : 'docs'))
+ipcMain.handle('shell-lark:list-docs', (_e, p?: { query?: string; limit?: number }) => larkListDocs(p))
+ipcMain.handle('shell-lark:list-contacts', (_e, p?: { query?: string; limit?: number }) => larkListContacts(p))
+ipcMain.handle('shell-lark:fetch-doc', (_e, p?: { id?: string }) => larkFetchDoc(String(p?.id || '')))
+// B3 预览送对话：AI 浏览器窗里「发送到对话」的元素拾取结果 → 主窗（包经 ctx.preview.onElementPick 订阅）
+ipcMain.on('shell-browser:report-pick', (_e, p?: Record<string, unknown>) => {
+  if (!p || typeof p !== 'object' || p.cancelled === true || !p.selector) return
+  try { mainWindow?.webContents?.send('shell-browser:element-pick', p) } catch { /* 主窗关闭中 */ }
+})
 ipcMain.handle('shell-extensions:list', () => listShellBrowserExtensions())
 ipcMain.handle('shell-extensions:enable', (_e, dir: string) => enableShellBrowserExtension(String(dir || '')))
 ipcMain.handle('shell-extensions:disable', (_e, p?: { dir?: string; removeDir?: boolean }) =>
@@ -976,6 +989,29 @@ app.on('web-contents-created', (_e, wc) => {
       }
       return { action: 'deny' }
     })
+    // B3 预览 console 送对话：AI 浏览器页面 console → 主窗（包经 ctx.preview.onConsole 订阅）
+    try {
+      const sendConsole = (raw: { level?: unknown; message?: unknown; text?: unknown; line?: unknown; sourceId?: unknown; url?: unknown }) => {
+        if (!mainWindow || mainWindow.isDestroyed?.()) return
+        mainWindow.webContents.send('shell-browser:console', {
+          level: raw.level, message: String(raw.message ?? raw.text ?? '').slice(0, 4000),
+          line: Number(raw.line) || 0, sourceId: String(raw.sourceId || ''), url: String(raw.url || ''),
+        })
+      }
+      wc.on('console-message', (...args: unknown[]) => {
+        const ev = args[1] as { level?: unknown; message?: unknown; lineNumber?: unknown; sourceId?: unknown } | undefined
+        // Electron 新版回调是 (event, details)；旧版是 (event, level, message, line, sourceId)
+        if (ev && typeof ev === 'object' && !Array.isArray(ev)) {
+          const levelNum = Number(ev.level)
+          const level = String(ev.level ?? '') || (Number.isFinite(levelNum) ? ['verbose', 'info', 'warning', 'error'][Math.max(0, Math.min(3, levelNum))] : 'info')
+          sendConsole({ level, message: ev.message, line: ev.lineNumber, sourceId: ev.sourceId })
+        } else {
+          const levelNum = Number(args[1])
+          const level = ['verbose', 'info', 'warning', 'error'][Math.max(0, Math.min(3, Number.isFinite(levelNum) ? levelNum : 1))] || 'info'
+          sendConsole({ level, message: args[2], line: args[3], sourceId: args[4] })
+        }
+      })
+    } catch { /* 老 Electron 无 console-message 事件时保持可用（仅无 console 送对话） */ }
   } catch (e) {
     console.warn(`[launcher] 新窗口拦截没挂上（这一颗将按 Electron 缺省行为开窗）：${String((e as Error)?.message || e)}`)
   }
@@ -1322,6 +1358,24 @@ ipcMain.handle('file:read-text', async (_e, abs: string) => {
     if (!st.isFile() || st.size > 20 * 1024 * 1024) return null
     return await fs.promises.readFile(abs, 'utf8')
   } catch { return null }
+})
+
+// 图片附件读取（节点包 ctx.readFileDataUrl 用）：绝对路径 + 图片白名单 + 默认 5MB 上限，失败抛明确错误供包侧提示。
+const IMAGE_MIME_BY_EXT: Record<string, string> = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp',
+}
+ipcMain.handle('file:read-data-url', async (_e, abs: string, opts?: { maxBytes?: number }) => {
+  if (typeof abs !== 'string' || !path.isAbsolute(abs)) throw new Error('需要绝对路径')
+  const mime = IMAGE_MIME_BY_EXT[path.extname(abs).toLowerCase()]
+  if (!mime) throw new Error('仅支持 png/jpg/jpeg/gif/webp/bmp 图片')
+  const cap = Math.min(Math.max(1024, Number(opts?.maxBytes) || 5 * 1024 * 1024), 20 * 1024 * 1024)
+  let st: Awaited<ReturnType<typeof stat>>
+  try { st = await stat(abs) } catch { throw new Error('图片文件不存在或无法读取') }
+  if (!st.isFile()) throw new Error('目标不是普通文件')
+  if (st.size > cap) throw new Error(`图片超过 ${Math.round(cap / 1024 / 1024)}MB 上限，请压缩后重试`)
+  const bytes = await fs.promises.readFile(abs)
+  return { path: abs, name: path.basename(abs), mime, dataUrl: `data:${mime};base64,${bytes.toString('base64')}`, bytes: bytes.length }
 })
 
 // 系统托盘：后台运行图标 + 菜单（显示 / 退出）

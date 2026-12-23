@@ -61,6 +61,7 @@ interface ElectronBridge {
   onShellBrowserDownload?: (cb: (p: { state?: string; filename?: string; received?: number; total?: number; path?: string }) => void) => (() => void) | void
   openShellBrowser?: (u?: string) => Promise<unknown>
   closeShellBrowser?: () => void
+  shellBrowserReportPick?: (p: Record<string, unknown>) => void
 }
 const bridge = (): ElectronBridge => ((window as any).electron || {}) as ElectronBridge
 
@@ -725,6 +726,18 @@ async function savePick(): Promise<void> {
     pickMsg.value = `没存成：${String((e as Error)?.message || e)}`
   } finally {
     pickBusy.value = false
+  }
+}
+
+/** B3：把当前拾取到的元素发回主窗（包经 ctx.preview.onElementPick 订阅 → 送对话引用） */
+function sendPickToChat(): void {
+  const r = pickResult.value
+  if (!r?.selector) return
+  try {
+    bridge().shellBrowserReportPick?.(r as unknown as Record<string, unknown>)
+    pickMsg.value = '已发送到主窗对话（元素定位符）'
+  } catch (e) {
+    pickMsg.value = `发送失败：${String((e as Error)?.message || e)}`
   }
 }
 
@@ -3061,6 +3074,7 @@ function closeWin(): void {
         <label class="azb-pick__field azb-pick__field--criteria">criteria<input v-model="pickCriteria" data-testid="browser-pick-criteria" spellcheck="false" autocomplete="off" placeholder="URL 前缀，可空 = 不限"></label>
         <button class="azb-pick__primary" type="button" data-testid="browser-pick-save" :disabled="pickBusy" @click="savePick">{{ pickBusy ? '保存中…' : (pickSaved ? '再次保存' : '存进元素库') }}</button>
         <button class="azb-pick__link" type="button" data-testid="browser-pick-test" @click="testPick">试跑高亮</button>
+        <button class="azb-pick__link" type="button" data-testid="browser-pick-send-chat" @click="sendPickToChat">发送到对话</button>
       </div>
       <p class="azb-find__count azb-pick__msg" data-testid="browser-pick-msg">{{ pickMsg }}</p>
     </div>

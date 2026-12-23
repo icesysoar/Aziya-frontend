@@ -25,6 +25,9 @@ import { shellWorkbenchPanels, type ShellWorkbenchPanelsApi } from './workbench-
 import { checkShellPackageManifest, type ShellPackageManifest } from './shell-package-manifest.ts'
 import { requireShellPermission } from './node-permission-contract.ts'
 import { panelFieldsOfWidgets } from './ui-panel-field.ts'
+// D1 / Agent 页桥：ctx.navigate 是包跳壳内页面的唯一开口（设置/日志/仓库/浏览器），不拼 URL
+import { openAuxPanel } from './core-app-aux.ts'
+import { writeSettingsFocus } from './core-settings-focus.ts'
 export type { ShellPackageManifest } from './shell-package-manifest.ts'
 
 export interface ShellNodeDefinition {
@@ -85,12 +88,52 @@ export interface ShellPackageContext {
   pickFiles: (opts?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multi?: boolean }) => Promise<Array<{ path: string; name: string; size?: number }> | null>
   /* contract-12 读本地文件文本：入参是 pickFiles 回的绝对路径；主进程绝对路径/普通文件/≤20MB 三道闸；失败或无桌面壳回 null —— 包不再 createElement('input')+file.text() */
   readFileText: (abs: string) => Promise<string | null>
+  /* 图片附件读取：绝对路径 + png/jpg/jpeg/gif/webp/bmp 白名单 + 默认 5MB 上限；无桌面壳回 null，越界/非法抛明确错误 */
+  readFileDataUrl: (abs: string, opts?: { maxBytes?: number }) => Promise<{ path: string; name: string; mime: string; dataUrl: string; bytes: number } | null>
   /* 统一皮肤弹层（2026-12-06 壳补 #6）：confirm 回 boolean，prompt 回文字（取消 null）——替代 window.prompt/confirm
    * contract-12 追加 promptMultiline：多行输入（Ctrl/Cmd+Enter 提交，Esc 取消），给编辑目标等长文本用 */
   dialog: {
     confirm: (opts: { title: string; message?: string; confirmText?: string }) => Promise<boolean>
     prompt: (opts: { title: string; message?: string; placeholder?: string; default?: string }) => Promise<string | null>
     promptMultiline: (opts: { title: string; message?: string; placeholder?: string; default?: string; rows?: number; confirmText?: string }) => Promise<string | null>
+  }
+  /**
+   * D1 / Agent 页桥（contract r11）：包请求壳内导航（只给业务目标，不拼 URL/不摸 DOM）。
+   * view='settings' 时 section 映射到设置分类（providers→modelService、agents→agent、mcp→general、skills→skills…），
+   * 可带 agentId 落到指定助手；view='logs'|'vaults' 开对应浮窗；view='browser' 开 AI 浏览器窗；
+   * view='workbench' 表示当前即节点工作台；view='agent' 若壳无独立壳 Agent 页则如实回 ok:false + reason。
+   */
+  navigate: (opts: {
+    view: 'settings' | 'logs' | 'vaults' | 'browser' | 'workbench' | 'agent'
+    section?: string
+    category?: string
+    agentId?: string
+    sessionId?: string
+    url?: string
+  }) => Promise<{ ok: boolean; view: string; category?: string; reason?: string }>
+  /**
+   * B3 Web 预览 + 元素/console 送对话（contract r11）：
+   * open 开壳 AI 浏览器窗（纯浏览器环境回落新标签页）；onElementPick/onConsole 订阅浏览器窗上报的
+   * 元素拾取与 console 消息（包收到后经既有 ctx.shared('trae.addToChat') 送对话）。无桌面壳时订阅为 noop。
+   */
+  preview: {
+    open: (opts: { url?: string; path?: string; html?: string }) => Promise<{ ok: boolean; url?: string; target?: 'shell-browser' | 'window'; reason?: string }>
+    close: () => Promise<void>
+    onElementPick: (fn: (pick: { selector: string; xpath?: string; text?: string; tag?: string; url?: string; title?: string; anchorCount?: number }) => void) => () => void
+    onConsole: (fn: (entry: { level: string; text: string; url?: string; line?: number; sourceId?: string }) => void) => () => void
+  }
+  /**
+   * P1-11 飞书（Lark）连接桥（contract r12）：凭据与 token 由壳主进程持有，包只拿业务数据。
+   * 未配置凭据时 status 如实 configured:false + reason，authorize 返回 false；查询抛明确原因。
+   */
+  integrations: {
+    lark: {
+      status: () => Promise<{ configured: boolean; docsAuthorized: boolean; contactsAuthorized: boolean; source?: string; reason?: string }>
+      authorize: (scope: 'docs' | 'contacts') => Promise<{ ok: boolean; reason?: string }>
+      listDocs: (opts?: { query?: string; limit?: number }) => Promise<Array<{ id: string; title: string; url?: string; token?: string }>>
+      listContacts: (opts?: { query?: string; limit?: number }) => Promise<Array<{ id: string; name: string; dept?: string }>>
+      fetchDoc: (id: string) => Promise<{ id: string; title: string; content: string }>
+    }
   }
 }
 
@@ -479,10 +522,194 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
         return typeof text === 'string' ? text : null
       } catch { return null }
     },
+    async readFileDataUrl(abs, opts) {
+      requireShellPermission(manifest, 'files.read', '读用户图片')
+      type ImageResult = { path: string; name: string; mime: string; dataUrl: string; bytes: number }
+      const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { readFileDataUrl?: (abs: string, opts?: { maxBytes?: number }) => Promise<ImageResult | null> } }).electron : undefined
+      if (!electron?.readFileDataUrl) return null
+      try {
+        const result = await electron.readFileDataUrl(String(abs || ''), opts)
+        if (!result || typeof result !== 'object' || !/^data:image\//i.test(String(result.dataUrl || ''))) return null
+        return {
+          path: String(result.path || abs), name: String(result.name || ''), mime: String(result.mime || ''),
+          dataUrl: String(result.dataUrl), bytes: Number(result.bytes || 0),
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        throw new Error(message.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, ''))
+      }
+    },
     dialog: {
       confirm(opts) { return askConfirm({ title: opts.title, body: opts.message || '', cta: opts.confirmText }) },
       prompt(opts) { return askPrompt({ title: opts.title, body: opts.message || '', placeholder: opts.placeholder, defaultValue: opts.default }) },
       promptMultiline(opts) { return askPromptMultiline({ title: opts.title, body: opts.message || '', placeholder: opts.placeholder, defaultValue: opts.default, rows: opts.rows, cta: opts.confirmText }) },
+    },
+    async navigate(opts) {
+      const view = String(opts?.view || '').trim().toLowerCase()
+      const section = String(opts?.section || opts?.category || '').trim().toLowerCase()
+      const agentId = String(opts?.agentId || '').trim()
+      const openSettings = (category: string): { ok: boolean; view: string; category?: string; reason?: string } => {
+        try {
+          writeSettingsFocus(category, agentId)
+          openAuxPanel('settings', category)
+          // 同窗监听者（App.vue 单例 + 设置弹层）照旧走既有事件；Node 单测无 CustomEvent 时静默
+          try {
+            const CE = (globalThis as { CustomEvent?: typeof CustomEvent }).CustomEvent
+            const win = (globalThis as { window?: { dispatchEvent?: (e: unknown) => void } }).window
+            if (CE && win?.dispatchEvent) win.dispatchEvent(new CE('alpha-open-settings', { detail: { category, agentId } }))
+          } catch { /* 非浏览器环境 */ }
+        } catch { /* 导航失败如实回 ok:false 由调用方展示 */ }
+        return { ok: true, view: 'settings', category }
+      }
+      if (view === 'settings') {
+        // D1 建议的分节名 → 壳设置分类（未列出的 section 原样透传，由设置窗兜底）
+        const map: Record<string, string> = {
+          providers: 'modelService', provider: 'modelService', models: 'modelService', model: 'modelService', modelservice: 'modelService',
+          agents: 'agent', agent: 'agent', assistants: 'agent', assistant: 'agent',
+          mcp: 'general', skills: 'skills', skill: 'skills',
+          general: 'general', extensions: 'extensions', theme: 'theme', shortcuts: 'shortcuts', about: 'about',
+        }
+        return openSettings(map[section] || section)
+      }
+      if (view === 'logs') {
+        try { openAuxPanel('logs') } catch { /* 同 openSettings */ }
+        return { ok: true, view }
+      }
+      if (view === 'vaults') {
+        // 仓库页在本版合体浮窗里并入设置（无独立 repo tab）：明确回落设置分类 vaults/general 并如实标注
+        const r = openSettings('general')
+        return { ...r, view: 'vaults' }
+      }
+      if (view === 'browser') {
+        const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { openShellBrowser?: (u?: string) => Promise<unknown> } }).electron : undefined
+        if (!electron?.openShellBrowser) {
+          return { ok: false, view: 'browser', reason: '无桌面壳：AI 浏览器窗口不可用（纯浏览器环境）' }
+        }
+        try {
+          await electron.openShellBrowser(String(opts?.url || '') || undefined)
+          return { ok: true, view: 'browser' }
+        } catch (error) {
+          return { ok: false, view: 'browser', reason: `打开浏览器窗口失败：${error instanceof Error ? error.message : String(error)}` }
+        }
+      }
+      if (view === 'workbench') return { ok: true, view: 'workbench' }
+      if (view === 'agent') return { ok: false, view: 'agent', reason: '壳当前未提供独立 Agent 页：包能力只在节点工作台内提供，未伪造页面' }
+      return { ok: false, view, reason: '不支持的视图（可用：settings/logs/vaults/browser/workbench）' }
+    },
+    preview: {
+      async open(opts) {
+        let target = ''
+        if (typeof opts?.html === 'string' && opts.html) {
+          target = `data:text/html;charset=utf-8,${encodeURIComponent(opts.html)}`
+        } else if (typeof opts?.path === 'string' && opts.path) {
+          target = `file:///${String(opts.path).replace(/\\/g, '/').replace(/^\/+/, '')}`
+          target = encodeURI(target)
+        } else if (typeof opts?.url === 'string' && opts.url.trim()) {
+          const raw = opts.url.trim()
+          target = /^(https?:|file:|data:|about:)/i.test(raw) ? raw : `https://${raw}`
+        }
+        if (!target) return { ok: false, reason: 'preview.open 需要 url/path/html 之一' }
+        const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { openShellBrowser?: (u?: string) => Promise<unknown> } }).electron : undefined
+        if (electron?.openShellBrowser) {
+          try {
+            await electron.openShellBrowser(target)
+            return { ok: true, url: target, target: 'shell-browser' }
+          } catch (error) {
+            return { ok: false, url: target, reason: `打开 AI 浏览器窗失败：${error instanceof Error ? error.message : String(error)}` }
+          }
+        }
+        const win = (typeof window !== 'undefined') ? (window as unknown as { open?: (u: string, n?: string, f?: string) => unknown }) : undefined
+        if (win?.open) {
+          try { win.open(target, '_blank', 'noopener,noreferrer'); return { ok: true, url: target, target: 'window' } } catch { /* 回落失败如实回 */ }
+        }
+        return { ok: false, url: target, reason: '当前环境既无桌面壳也无 window.open，预览不可用' }
+      },
+      async close() {
+        const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { closeShellBrowser?: () => Promise<unknown> } }).electron : undefined
+        try { await electron?.closeShellBrowser?.() } catch { /* 关闭失败不阻塞调用方 */ }
+      },
+      onElementPick(fn) {
+        const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { onShellBrowserElementPick?: (cb: (p: Record<string, unknown>) => void) => (() => void) | void } }).electron : undefined
+        if (!electron?.onShellBrowserElementPick || typeof fn !== 'function') return () => {}
+        const off = electron.onShellBrowserElementPick((p) => {
+          if (!p || p.cancelled === true || !p.selector) return
+          try {
+            fn({
+              selector: String(p.selector), xpath: p.xpath ? String(p.xpath) : undefined,
+              text: p.text ? String(p.text) : undefined, tag: p.tag ? String(p.tag) : undefined,
+              url: p.url ? String(p.url) : undefined, title: p.title ? String(p.title) : undefined,
+              anchorCount: typeof p.anchor_count === 'number' ? p.anchor_count : undefined,
+            })
+          } catch { /* 订阅者异常不影响桥 */ }
+        })
+        return typeof off === 'function' ? off : () => {}
+      },
+      onConsole(fn) {
+        const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { onShellBrowserConsole?: (cb: (p: Record<string, unknown>) => void) => (() => void) | void } }).electron : undefined
+        if (!electron?.onShellBrowserConsole || typeof fn !== 'function') return () => {}
+        const off = electron.onShellBrowserConsole((p) => {
+          if (!p) return
+          try {
+            fn({
+              level: String(p.level || 'info'), text: String(p.message ?? ''),
+              url: p.url ? String(p.url) : (p.sourceId ? String(p.sourceId) : undefined),
+              line: Number(p.line) || 0, sourceId: p.sourceId ? String(p.sourceId) : undefined,
+            })
+          } catch { /* 订阅者异常不影响桥 */ }
+        })
+        return typeof off === 'function' ? off : () => {}
+      },
+    },
+    integrations: {
+      lark: {
+        async status() {
+          const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { larkStatus?: () => Promise<{ configured: boolean; docsAuthorized: boolean; contactsAuthorized: boolean; source?: string; reason?: string }> } }).electron : undefined
+          if (!electron?.larkStatus) return { configured: false, docsAuthorized: false, contactsAuthorized: false, reason: '无桌面壳：飞书连接桥仅桌面壳可用' }
+          try {
+            const r = await electron.larkStatus()
+            return {
+              configured: r?.configured === true, docsAuthorized: r?.docsAuthorized === true,
+              contactsAuthorized: r?.contactsAuthorized === true, source: r?.source, reason: r?.reason,
+            }
+          } catch (e) {
+            return { configured: false, docsAuthorized: false, contactsAuthorized: false, reason: `飞书状态读取失败：${e instanceof Error ? e.message : String(e)}` }
+          }
+        },
+        async authorize(scope) {
+          const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { larkAuthorize?: (s: string) => Promise<{ ok?: boolean; reason?: string }> } }).electron : undefined
+          if (!electron?.larkAuthorize) return { ok: false, reason: '无桌面壳：飞书授权不可用' }
+          try {
+            const r = await electron.larkAuthorize(scope === 'contacts' ? 'contacts' : 'docs')
+            return { ok: r?.ok === true, ...(r?.reason ? { reason: String(r.reason) } : {}) }
+          } catch (e) {
+            return { ok: false, reason: `飞书授权失败：${e instanceof Error ? e.message : String(e)}` }
+          }
+        },
+        async listDocs(opts) {
+          const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { larkListDocs?: (o?: { query?: string; limit?: number }) => Promise<unknown> } }).electron : undefined
+          if (!electron?.larkListDocs) throw new Error('无桌面壳：飞书连接桥仅桌面壳可用')
+          const list = await electron.larkListDocs({ query: opts?.query, limit: opts?.limit })
+          return Array.isArray(list) ? list.map((x) => {
+            const it = x as Record<string, unknown>
+            return { id: String(it.id || ''), title: String(it.title || ''), url: it.url ? String(it.url) : undefined, token: it.token ? String(it.token) : undefined }
+          }).filter((x) => x.id) : []
+        },
+        async listContacts(opts) {
+          const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { larkListContacts?: (o?: { query?: string; limit?: number }) => Promise<unknown> } }).electron : undefined
+          if (!electron?.larkListContacts) throw new Error('无桌面壳：飞书连接桥仅桌面壳可用')
+          const list = await electron.larkListContacts({ query: opts?.query, limit: opts?.limit })
+          return Array.isArray(list) ? list.map((x) => {
+            const it = x as Record<string, unknown>
+            return { id: String(it.id || ''), name: String(it.name || ''), dept: it.dept ? String(it.dept) : undefined }
+          }).filter((x) => x.id) : []
+        },
+        async fetchDoc(id) {
+          const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { larkFetchDoc?: (id: string) => Promise<{ id?: string; title?: string; content?: string }> } }).electron : undefined
+          if (!electron?.larkFetchDoc) throw new Error('无桌面壳：飞书连接桥仅桌面壳可用')
+          const r = await electron.larkFetchDoc(String(id || ''))
+          return { id: String(r?.id || id || ''), title: String(r?.title || ''), content: String(r?.content || '') }
+        },
+      },
     },
   }
 

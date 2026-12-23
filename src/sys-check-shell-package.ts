@@ -120,6 +120,7 @@ async function main(): Promise<number> {
       // contract-12 三开口桩：register 期包若取用 controls.menu/readFileText/dialog.promptMultiline 不应炸（本闸只查静态源码，不执行板行为）
       controls: { menu: () => null, text: () => null, select: () => null, number: () => null, toggle: () => null, textarea: () => null, search: () => null, color: () => null },
       readFileText: async () => null,
+      readFileDataUrl: async () => null,
       dialog: { confirm: async () => false, prompt: async () => null, promptMultiline: async () => null },
       invoke: async () => null,
       storage: { get: async () => null, set: async () => {} },
