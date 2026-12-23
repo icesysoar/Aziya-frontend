@@ -177,7 +177,11 @@ const evoLine = computed(() => {
     e.dynamicInterval && e.consecutiveEmptyCycles > 0 ? `（空转 ${e.consecutiveEmptyCycles} ⇒ 现 ${fmtInterval(e.effectiveIntervalMs)}）` : ''
   const last = e.lastRunAt ? `上轮 ${fmtClock(e.lastRunAt)} 产出 ${e.lastResult ? e.lastResult.produced : 0}` : '尚未运行'
   const c = e.counters
-  return `循环 ${e.enabled ? '已启用' : '已停用'} · 每 ${fmtInterval(e.intervalMs)}${backoff} · ${last} · 累计 发现 ${c.discovered} / 追认 ${c.revised} / 采纳 ${c.adopted} / 复用 ${c.routed}`
+  return [
+    `循环 ${e.enabled ? '已启用' : '已停用'} · 每 ${fmtInterval(e.intervalMs)}${backoff}`,
+    ` · ${last} · 累计 发现 ${c.discovered} / 追认 ${c.revised}`,
+    ` / 采纳 ${c.adopted} / 复用 ${c.routed}`,
+  ].join('')
 })
 
 /* ─── ：进化事件分区（折叠读数；数据由宿主喂入，本组件零 IO） ─── */
@@ -204,7 +208,11 @@ const hygieneStaleItems = computed<StalenessEntry[]>(() => hygiene.value?.staleI
 const hygieneSummary = computed(() => {
   const h = hygiene.value
   if (!h) return ''
-  return `扫 ${h.scanned.total} · 滞老 ${h.stale.total} · 无数据 ${h.noTimestamp} · 失败 ${h.failed} · 归档 0（只标记，不代判删除）`
+  return [
+    `扫 ${h.scanned.total} · 滞老 ${h.stale.total}`,
+    ` · 无数据 ${h.noTimestamp} · 失败 ${h.failed}`,
+    ' · 归档 0 · 只标记不代判删除',
+  ].join('')
 })
 /** 滞老项的类别中文（kind → 中文） */
 function staleKindLabel(kind: string): string {
@@ -323,7 +331,7 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
           class="gp__cand-btn"
           type="button"
           :disabled="consolidating || candidatesLoading"
-          :title="`立即提炼一次：把经验库归组成候选基因 —— 教训要同类满 ${MIN_EVIDENCE_LESSON} 次（一次踩坑多半是偶发），示范满 ${MIN_EVIDENCE_RECIPE} 次即可（有人刻意教了一遍就是教材）（与后端周期提炼同一实现）`"
+          :title="`立即提炼·教训满 ${MIN_EVIDENCE_LESSON}·示范满 ${MIN_EVIDENCE_RECIPE}`"
           @click.stop="emit('consolidate')"
         >{{ consolidating ? '提炼中…' : '提炼' }}</PanelFrameActionButton>
         <span class="gp__cand-caret">{{ candOpen ? '收起' : '展开' }}</span>
@@ -339,7 +347,7 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
               v-else
               class="gp__apply"
               type="button"
-              :title="`采纳：写入${adoptTargetLabel(c)}（此后进检索池，可再点验证实证抬升置信度）`"
+              :title="`采纳·写入${adoptTargetLabel(c)}` + ' · 进检索池后可再验证抬升置信度'"
               @click.stop="emit('adopt', c)"
             >采纳</PanelFrameActionButton>
           </div>
@@ -349,7 +357,7 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
             <span class="gp__sig">{{ originLabel(c.origin) }}{{ c.agentId ? ' · ' + c.agentId : '' }}</span>
             <span class="gp__id">证据 {{ (c.evidence || []).length }} 条</span>
             <!-- 追认：同类记录增长时追加更新版（同 id 取末条），这里把追认次数与时刻说出来 -->
-            <span v-if="(c.revision || 1) > 1" class="gp__id" title="候选追认：同类经验又发生了（教训=又犯了，示范=又成了），证据集已刷新">追认 {{ (c.revision || 1) - 1 }} 次{{ c.lastEvidenceAt ? ` · ${fmtCapsuleAt(c.lastEvidenceAt)}` : '' }}</span>
+            <span v-if="(c.revision || 1) > 1" class="gp__id" title="候选追认 · 同类经验又发生 · 教训=又犯 示范=又成 · 证据集已刷新">追认 {{ (c.revision || 1) - 1 }} 次{{ c.lastEvidenceAt ? ` · ${fmtCapsuleAt(c.lastEvidenceAt)}` : '' }}</span>
           </div>
         </div>
       </div>
@@ -359,7 +367,7 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
     <div v-if="capsules.length || capsulesLoading" class="gp__cand" data-gp-caps="1" :style="cardStyle">
       <div class="gp__cand-head" @click="capsOpen = !capsOpen">
         <PanelFrameTitle class="gp__cand-title">进化胶囊（采纳凭证）{{ capsules.length }}</PanelFrameTitle>
-        <span class="gp__cand-note">每次采纳一枚：触发 → 基因 → 策略原文 + sha256 指纹</span>
+        <span class="gp__cand-note">每次采纳一枚 · 触发 → 基因 → 策略原文 + sha256 指纹</span>
         <span class="gp__cand-caret">{{ capsOpen ? '收起' : '展开' }}</span>
       </div>
       <div v-if="capsOpen" class="gp__cand-list" :style="gapStyle">
@@ -367,13 +375,13 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
           <div class="gp__cand-row">
             <span class="gp__cat gp__cat--optimize">已采纳</span>
             <span class="gp__summary" :title="`${c.content || ''}\n${c.asset_id || ''}`">{{ c.summary }}</span>
-            <span v-if="c.effectiveness" class="gp__ema" :title="`胶囊效果：基因 ${c.gene} 的现时计量（tokens_ema ${Math.round(c.effectiveness.tokens_ema)}）`">{{ fmtEmaPair(c.effectiveness.goal_ema, c.effectiveness.run_count) }}</span>
+            <span v-if="c.effectiveness" class="gp__ema" :title="`胶囊效果 · 基因 ${c.gene} 的现时计量` + ` · tokens_ema ${Math.round(c.effectiveness.tokens_ema)}`">{{ fmtEmaPair(c.effectiveness.goal_ema, c.effectiveness.run_count) }}</span>
             <span v-else class="gp__id" title="该基因还没有计量样本（没被任务注入过）">未计量</span>
             <!-- ：routing 复用的手动入口（自动注入之外给一条看得见的路） -->
             <PanelFrameActionButton
               class="gp__apply"
               type="button"
-              title="复用：把这枚胶囊的做法引用到输入栏（随下一条消息生效；自动复用按触发信号在装配时进行）"
+              title="复用 · 把这枚胶囊的做法引用到输入栏 · 随下一条消息生效 · 自动复用按触发信号在装配时进行"
               @click.stop="emit('applyCapsule', c)"
             >复用</PanelFrameActionButton>
           </div>
@@ -383,8 +391,8 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
             <span class="gp__sig">落点 {{ c.target === 'global' ? '全局库' : c.target }}</span>
             <span class="gp__id">{{ fmtCapsuleAt(c.created_at) }}</span>
             <!-- ：routing 复用计数（读口 join 自 capsule-routing 事件流；0 = 未复用） -->
-            <span v-if="c.routed" class="gp__hits" :title="`routing 复用：这枚胶囊的做法被复用了 ${c.routed} 次（自动装配命中 + 手动复用）`">被复用 {{ c.routed }} 次</span>
-            <span v-else class="gp__id" title="还没被任何一轮命中过（复用只记真实发生的，装配零命中不计）">未复用</span>
+            <span v-if="c.routed" class="gp__hits" :title="`routing 复用 · 被复用 ${c.routed} 次` + ' · 自动装配命中 + 手动复用'">被复用 {{ c.routed }} 次</span>
+            <span v-else class="gp__id" title="还没被任何一轮命中过 · 复用只记真实发生的 · 装配零命中不计">未复用</span>
           </div>
         </div>
       </div>
@@ -394,7 +402,7 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
     <div v-if="evolutionEvents.length || evolutionEventsLoading" class="gp__cand" data-gp-ev="1" :style="cardStyle">
       <div class="gp__cand-head" @click="evOpen = !evOpen">
         <PanelFrameTitle class="gp__cand-title">进化事件 {{ evolutionEvents.length }}</PanelFrameTitle>
-        <span class="gp__cand-note">提炼 / 采纳 / 复用的服务端账本（append-only，失败也入账）</span>
+        <span class="gp__cand-note">提炼 / 采纳 / 复用的服务端账本 · append-only · 失败也入账</span>
         <span class="gp__cand-caret">{{ evOpen ? '收起' : '展开' }}</span>
       </div>
       <div v-if="evOpen" class="gp__cand-list" :style="gapStyle">
@@ -422,12 +430,12 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
 
     <PanelFrameEmpty v-else-if="source === 'unreadable'" class="gp__notice gp__notice--missing" data-gp-state="unreadable" :style="noticeStyle">
       <b>这份基因库读不出来（不是「没有基因」）</b>
-      <span>{{ sourceError || '后端没有给出原因' }} —— 文件在盘上但读失败（权限 / 被占用 / 是目录）。先修可读性，别在这里重写内容，那才是唯一一次真覆盖的机会。</span>
+      <span>{{ sourceError || '后端没有给出原因' }} · 文件在盘上但读失败 权限 / 被占用 / 是目录 · 先修可读性 别在这里重写内容 那是唯一一次真覆盖机会</span>
     </PanelFrameEmpty>
 
     <PanelFrameEmpty v-else-if="!genes.length" class="gp__notice" data-gp-state="empty" :style="noticeStyle">
       <b>基因库还是空的</b>
-      <span>经验由 <code>taskctl --learn</code> 沉淀（append-only），沉淀后这里自动可见。</span>
+      <span>经验由 <code>taskctl --learn</code> 沉淀 append-only · 沉淀后这里自动可见</span>
     </PanelFrameEmpty>
 
     <template v-else>
@@ -443,11 +451,11 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
             v-if="noopAlert"
             class="gp__evo-noop"
             aria-hidden="true"
-            :title="`连续 ${evolution.consecutiveEmptyCycles} 轮无产出（已达 ${NOOP_ALERT_CYCLES} 轮阈值）—— 请人工复核基因/胶囊库`"
+            :title="`连续 ${evolution.consecutiveEmptyCycles} 轮无产出` + ` · 已达 ${NOOP_ALERT_CYCLES} 轮阈值` + ' · 请人工复核基因/胶囊库'"
           />
           <label
             class="gp__switch"
-            :title="evolution.enabled ? '停用自进化循环的周期提炼（面板「提炼」手动入口不受影响）' : '启用自进化循环（空转自动退避，封顶 1 小时）'"
+            :title="evolution.enabled ? '停用自进化循环周期提炼 · 手动提炼入口不受影响' : '启用自进化循环（空转自动退避，封顶 1 小时）'"
           >
             <input
               type="checkbox"
@@ -459,7 +467,7 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
         </div>
         <!-- D6=A：空转告警文案行（log 同信号；只标记待人复核，不代判删除/归档） -->
         <div v-if="noopAlert" class="gp__evo-err gp__evo-err--noop">
-          连续 {{ evolution.consecutiveEmptyCycles }} 轮无产出（已达 {{ NOOP_ALERT_CYCLES }} 轮阈值），请人工复核基因/胶囊库是否该更新或退役
+          连续 {{ evolution.consecutiveEmptyCycles }} 轮无产出 · 已达 {{ NOOP_ALERT_CYCLES }} 轮阈值 · 请人工复核基因/胶囊库是否该更新或退役
         </div>
         <div v-if="evolution.lastError" class="gp__evo-err" :title="evolution.lastError">上轮错误：{{ evolution.lastError }}</div>
       </div>
@@ -490,7 +498,7 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
       <div class="gp__list" :style="gapStyle">
         <div v-for="g in sorted" :key="g.id" class="gp__item" :style="radiusStyle">
           <div class="gp__row" @click="toggle(g.id)">
-            <span v-if="g.origin === 'agent'" class="gp__origin" title="住在这个助手的私有经验库（.aziya/agents/&lt;id&gt;/experience/genes.jsonl）">本助手</span>
+            <span v-if="g.origin === 'agent'" class="gp__origin" title="本助手私有经验库 · .aziya/agents/&lt;id&gt;/experience/genes.jsonl">本助手</span>
             <span class="gp__cat" :class="'gp__cat--' + catClass(g)">{{ catLabel(g) }}</span>
             <span class="gp__summary">{{ g.summary || g.id }}</span>
             <span class="gp__conf">{{ (g.confidence ?? 0).toFixed(2) }}</span>
@@ -500,7 +508,7 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
               class="gp__verify"
               type="button"
               :disabled="verifying[g.id]"
-              title="用验证链工作流（wf-verify-chain）实测这条基因：读库→断言→门禁，通过后自动回写命中数与实证"
+              title="验证链实测 · wf-verify-chain · 读库→断言→门禁 · 通过后自动回写命中数与实证"
               @click.stop="runVerify(g)"
             >{{ verifying[g.id] ? '验证中…' : '验证' }}</PanelFrameActionButton>
             <PanelFrameActionButton

@@ -67,18 +67,23 @@ describe('ui-copy-guard：界面说明长句守卫（只许减不许增）', () 
     const scannedFiles = new Set(entries.map((e) => e.file))
     const baselineFiles = new Set(UI_COPY_BASELINE.map((e) => e.file))
     expect(UI_FILES.length).toBeGreaterThanOrEqual(8)
-    // B2 清零的 4 个文件必须零命中；命中来源 + 已清零文件合计覆盖仍 ≥ 8
+    // B2/B3 清零的文件必须零命中；命中来源 + 已清零文件合计覆盖仍 ≥ 8
     const cleaned = [
       'src/AppDockLayout.vue',
       'src/ui-AppTopShell.vue',
       'src/ui-NodeLibraryPanel.vue',
+      'src/ui-NodePackagesPanel.vue',
+      'src/ui-GenesPanel.vue',
+      'src/ui-LogPanel.vue',
       'src/ui-MarketPanel.vue',
+      'src/ui-PortBusPanel.vue',
     ]
     for (const f of cleaned) expect(scannedFiles.has(f)).toBe(false)
     expect(new Set([...scannedFiles, ...cleaned]).size).toBeGreaterThanOrEqual(8)
-    expect(baselineFiles.size).toBeGreaterThanOrEqual(4)
-    expect(entries.length).toBeGreaterThan(0)
-    expect(UI_COPY_BASELINE.length).toBeGreaterThanOrEqual(entries.length)
+    expect([...baselineFiles]).toEqual(['src/SettingsModal.vue'])
+    expect(UI_COPY_BASELINE).toHaveLength(48)
+    expect(entries.length).toBe(48)
+    expect(UI_COPY_BASELINE.length).toBe(entries.length)
     for (const e of entries) {
       expect(typeof e.file).toBe('string')
       expect(Number.isInteger(e.line) && e.line >= 1).toBe(true)

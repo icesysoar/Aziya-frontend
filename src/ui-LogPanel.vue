@@ -16,7 +16,7 @@
         :class="{ 'log-panel__tab--active': tab === 'ports' }"
         @click="openPorts"
       >运行端口</button>
-      <span v-if="tab === 'ports'" class="log-panel__tabs-hint">读自运行记录（run-records 落盘），不是第二份日志</span>
+      <span v-if="tab === 'ports'" class="log-panel__tabs-hint">读自运行记录 run-records 落盘 · 不是第二份日志</span>
     </PanelFrameHeader>
 
     <template v-if="tab === 'events'">
@@ -74,7 +74,7 @@
         <!-- 空内容兜底：来源没带 message（各包字段名不齐的历史数据）也要说得出口，不留一条看不见字的空行 -->
         <span class="log-panel__msg">{{ log.message || '（这条日志没有内容：来源没带消息字段）' }}</span>
         <!-- 同文案 3 秒内合并（用户 2026-11-15）：一行说清「同一件事发生了 N 次」 -->
-        <span v-if="(log.count || 1) > 1" class="log-panel__count" :title="`同一条消息在 3 秒内出现了 ${log.count} 次（合并显示）`">×{{ log.count }}</span>
+        <span v-if="(log.count || 1) > 1" class="log-panel__count" :title="`同一条消息 3 秒内出现 ${log.count} 次` + ' · 合并显示'">×{{ log.count }}</span>
         <span class="log-panel__dur" v-if="log.nodeId && timingOf(log.nodeId) != null">{{ timingOf(log.nodeId) }}ms</span>
       </PanelFrameRow>
       <PanelFrameEmpty v-if="filteredLogs.length === 0" class="log-panel__empty" :text="logs.length === 0 ? '暂无日志' : '无匹配结果'" />
@@ -89,7 +89,7 @@
         <PanelFrameActionButton class="log-panel__reload" @click="reloadRuns">重新载入</PanelFrameActionButton>
       </div>
       <div class="log-panel__runs">
-        <PanelFrameEmpty v-if="!runs.length" class="log-panel__empty" text="运行记录里还没有任何一轮：回主窗点「运行」后，这里会出现。" />
+        <PanelFrameEmpty v-if="!runs.length" class="log-panel__empty" text="运行记录里还没有任何一轮 · 回主窗点运行后这里会出现" />
         <section v-for="r in runs" :key="r.id" class="run">
           <button class="run__head" type="button" @click="toggleRun(r.id)">
             <span class="run__time">{{ formatRunTime(r.startedAt) }}</span>

@@ -403,7 +403,7 @@ async function applyOpened(slugs: string[], want: boolean, okText: string) {
     text:
       okText +
       (loadedBack ? `（当场装回 ${loadedBack} 枚）` : '') +
-      (cascaded ? ` · 连带级联卸下 ${cascaded} 枚依赖方，它们的节点一并隐形` : ''),
+      (cascaded ? ` · 连带级联卸下 ${cascaded} 枚依赖方` + ' · 它们的节点一并隐形' : ''),
   }
 }
 
@@ -450,7 +450,7 @@ async function uninstallItem(m: GroupRow) {
     if (m.entry) {
       try { installer.uninstall(m.entry.id) } catch (e) {
         if ((e as { code?: string }).code !== 'package-in-use') throw e
-        notice.value = { kind: 'err', text: `卸载失败：${m.market?.name || m.slug} 正在使用（画布实例或运行中）` }
+        notice.value = { kind: 'err', text: `卸载失败：${m.market?.name || m.slug} 正在使用` }
         return
       }
     }
@@ -495,7 +495,7 @@ async function importAzpkgFlow(force = false, pickedPath?: string, forceBlueprin
   let file = pickedPath || ''
   if (!file) {
     if (!electron?.pickFile) {
-      notice.value = { kind: 'info', text: '导入 .azpkg 需要在桌面应用里进行（网页态请把包解压进节点包目录后点 ⟳）' }
+      notice.value = { kind: 'info', text: '导入 .azpkg 需在桌面应用进行 · 网页态请把包解压进节点包目录后点 ⟳' }
       return
     }
     file = (await electron.pickFile({ title: '选择节点包（.azpkg）', filters: [{ name: 'Aziya 节点包', extensions: ['azpkg'] }] })) || ''
@@ -515,14 +515,20 @@ async function importAzpkgFlow(force = false, pickedPath?: string, forceBlueprin
     }
     if (r.needsForce) {
       const dir = r.downgrade ? '降级' : '升级'
-      const go = await askConfirm({ title: `覆盖安装 ${r.id}`, body: `已装 v${r.oldVersion || '—'}，导入的是 v${r.newVersion || '—'}（${dir}）。将覆盖包目录；预设工作流与用户改过的图保留。确定覆盖？`, cta: '覆盖安装', destructive: true })
+      const go = await askConfirm({ title: `覆盖安装 ${r.id}`, body: `已装 v${r.oldVersion || '—'} · 导入 v${r.newVersion || '—'}` + ` (${dir}) · 将覆盖包目录` + ' · 预设工作流与用户改过的图保留 · 确定覆盖?', cta: '覆盖安装', destructive: true })
       if (go) await importAzpkgFlow(true, file, forceBlueprints)
       else notice.value = { kind: 'info', text: '已取消覆盖' }
       return
     }
     if (r.ok) {
       const bpNotes = (r.blueprintReport || []).map((x) => x.note).filter(Boolean)
-      notice.value = { kind: 'ok', text: `已导入 ${r.id} v${r.version}（预设工作流 ${r.workflows || 0} 张${bpNotes.length ? '；蓝图：' + bpNotes.join('；') : ''}）—— 点 ⟳ 或重启后装载` }
+      notice.value = {
+        kind: 'ok',
+        text: `已导入 ${r.id} v${r.version}` +
+          ` · 预设工作流 ${r.workflows || 0} 张` +
+          (bpNotes.length ? ' · 蓝图 ' + bpNotes.join(' / ') : '') +
+          ' · 点 ⟳ 或重启后装载',
+      }
       await refresh()
     } else {
       notice.value = { kind: 'err', text: `导入失败：${r.error || '未知错误'}` }
@@ -536,7 +542,7 @@ async function importAzpkgFlow(force = false, pickedPath?: string, forceBlueprin
 
 /** 盘上物理删除（区别于「禁用/池内卸载」）：删 node-packages/<id> 目录 + package-data + 开启状态，后端一并重建登记表 */
 async function removeOnDisk(slug: string) {
-  const go = await askConfirm({ title: `删除 ${slug}`, body: `将从节点包目录删除 ${slug}（含其节点、预设工作流与私有数据 package-data/${slug}），不可恢复。确定删除？`, cta: '删除', destructive: true })
+  const go = await askConfirm({ title: `删除 ${slug}`, body: `将从节点包目录删除 ${slug}` + ' · 含其节点 预设工作流与私有数据' + ` package-data/${slug}` + ' · 不可恢复 · 确定删除?', cta: '删除', destructive: true })
   if (!go) return
   const cfg = buildConnectionConfig()
   if (!cfg.httpBase) { notice.value = { kind: 'err', text: '还没连上后端 ⇒ 删不了' }; return }
@@ -744,7 +750,7 @@ onMounted(refresh)
       <div v-if="usageError" class="alpha-pkgs__notice alpha-pkgs__notice--err">关联工作流没读到（{{ usageError }}）</div>
 
       <div v-if="blockedPkgs.length" class="alpha-pkgs__blocked">
-        <div class="alpha-pkgs__notice alpha-pkgs__notice--err">未通过检查 {{ blockedPkgs.length }} 只 —— 修完点 ⟳ 重新扫描（规则见 node-packages/PACKAGE-CONTRACT.md）</div>
+        <div class="alpha-pkgs__notice alpha-pkgs__notice--err">未通过检查 {{ blockedPkgs.length }} 只 · 修完点 ⟳ 重新扫描 · 规则见 node-packages/PACKAGE-CONTRACT.md</div>
         <div v-for="b in blockedPkgs" :key="b.slug" class="alpha-pkgs__blocked-item">
           <span class="alpha-pkgs__blocked-slug">▸ {{ b.slug }}</span>
           <ul class="alpha-pkgs__blocked-errors"><li v-for="(e, i) in b.errors" :key="i">{{ e }}</li></ul>

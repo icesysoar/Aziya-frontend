@@ -39,15 +39,17 @@ describe('B2：四个界面文件的长说明句清零且基线只减不增', ()
     }
   })
 
-  it('新扫描无基线违规，基线总数 76，SettingsModal 48 条原样保留', () => {
+  it('新扫描无基线违规，基线总数 48（仅 SettingsModal），SettingsModal 48 条原样保留', () => {
     const entries = scanUiCopy(readFiles(UI_FILES))
     expect(diffUiCopyBaseline(entries)).toEqual([])
-    expect(UI_COPY_BASELINE).toHaveLength(76)
+    expect(UI_COPY_BASELINE).toHaveLength(48)
+    expect(new Set(UI_COPY_BASELINE.map((e) => e.file))).toEqual(new Set(['src/SettingsModal.vue']))
     const settingsBase = UI_COPY_BASELINE.filter((e) => e.file === 'src/SettingsModal.vue')
     expect(settingsBase).toHaveLength(48)
     const digest = createHash('sha256').update(JSON.stringify(settingsBase.map((e) => e.text))).digest('hex')
     expect(digest).toBe(SETTINGS_BASELINE_SHA256)
     expect(entries.filter((e) => e.file === 'src/SettingsModal.vue')).toHaveLength(48)
+    expect(entries).toHaveLength(48)
   })
 
   it('必要提示信息未丢失：恢复连接、未保存改动、滚轮翻看、展开剩余、卸载失败原因', () => {
