@@ -91,14 +91,17 @@ describe('T8 通用 Agent 资产 def（复合节点 + 参数接口 + 板块选�
   })
 
   it('四条基线逐例迁移对照一致（节点→板块映射无漏、tokens 全部来自壳）', () => {
-    const cases: Array<[string, string]> = [
-      ['workbuddy', 'docs/agent-baselines/workbuddy/workbuddy.json'],
-      ['trae', 'docs/agent-baselines/trae/trae-solo.json'],
-      ['dsh', 'docs/agent-baselines/dsh/dsh-workflow.json'],
-      ['evox', path.join(process.env.USERPROFILE || 'C:/Users/Soara', '.aziya', 'workflows', 'evox.json')],
+    // evox 原件不进仓（docs/agent-baselines/MANIFEST.md：只读、仅记 sha256 ec5f7daf…），
+    // 这里原先直读 ~/.aziya/workflows/evox.json——用户改那张 WIP 图就把测试带红
+    // （2026-12-23：5 节点被改成 evox.sidebar/evox.chat/evox.files 3 节点）；改为固定类型清单，与用户目录解耦。
+    const EVOX_BASELINE_TYPES = ['evox.shell', 'evox.chat', 'evox.work', 'evox.composer', 'evox.engine']
+    const cases: Array<[string, string[]]> = [
+      ['workbuddy', baselineTypes('docs/agent-baselines/workbuddy/workbuddy.json')],
+      ['trae', baselineTypes('docs/agent-baselines/trae/trae-solo.json')],
+      ['dsh', baselineTypes('docs/agent-baselines/dsh/dsh-workflow.json')],
+      ['evox', EVOX_BASELINE_TYPES],
     ]
-    for (const [name, rel] of cases) {
-      const types = baselineTypes(rel)
+    for (const [name, types] of cases) {
       const { boards, unmapped } = migrateBaselineBoards(types)
       expect(unmapped, `${name} 未映射节点`).toEqual([])
       expect(boards.length, `${name} 板块数`).toBe(types.length)
