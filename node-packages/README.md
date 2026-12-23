@@ -370,6 +370,12 @@ export const executors = {
 
 新 v2 包第一次被发现时默认启用。刷新节点包面板或重启 Aziya 后生效。
 
+### 登记表 `registry.json` 的口径
+
+- `registry.json` 在**每次后端启动 / 节点包面板 ⟳ 重扫**时由 `src/sys-node-package-bootstrap.ts` 重建，列出扫到的全部规范包（`state: active | blocked`，`blockedBy` 写判红理由）；文件头 `generatedAt` 是上次重扫时间。
+- 只有 `package.json` 里 `specVersion: 2` 的目录才进登记。`node-packages/llm` 是内部库（`@ninfer/llm`，无 `specVersion`，不是节点包）；`.` / `_` 开头的目录（如 `_template`）不扫描。
+- 2026-12-23 实测口径：仓内有 31 个规范包（24 个 util-* + pure-fn + 3 个 sub-* + example-node + workbuddy-workflow + wq-blueprint；仓内跟踪 30，本地样包 `example-node` 不进仓），而 `node-packages/registry.json` 仍是 2026-12-21 的 3 包快照（example-node / workbuddy-workflow / wq-blueprint）——差的是 12-22 扩量后还没重启重扫；重启壳或点 ⟳ 后应重建为当前全量。
+
 ### 启用 / 禁用
 
 - 状态保存在用户工作区的 `settings/node-packages.json`。
