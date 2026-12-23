@@ -14,6 +14,7 @@
 > r6 · 2026-12-22 · R14 壳内置 def 接缝（通用 Agent 资产归壳）
 > r7 · 2026-12-22 · R15 类型版本后缀与资产版本（Houdini 式）
 > r8 · 2026-12-23 · R16 蓝图随 .azpkg 分发
+> r9 · 2026-12-23 · §16 属性数据流上的通用原语（统一 (carrier, params) → carrier；写入只走 writeAttribute；参数不改端口拓扑；串联失败即停并报原语序号）
 >
 > **contract-11 修订（2026-12-19，§11 端口设计按 Houdini 实测统一）**：hython 跑 Houdini 21.0.440 全量 1663 个 SOP —— ≤4 输入口的占 97.4%，>4 的 43 个里 19 个是 9999 多接口（merge/switch）；398 个算子参数 >10 个（最多 90）。据此写死 **P4 控件不得当端口**（widget 只进 widgets；要驱动参数走 `widget:<名>` slot 连线）、**P5 同族多输入并成一个可多接口**（同口多源 → 引擎成数组）。复刻族同样适用，不再逐包开特例、不再改 8 口红线。§11 内为完整数据。
 > **contract-11 修订（2026-12-19，不升版本号）：新增 `ctx.Vue` 开口（Vue 运行时命名空间）**：壳在 `register(ctx)` 的 ctx 上暴露渲染层同一份 Vue 命名空间（`ctx.Vue`）；以 Vue 编译 SFC 的包（如 dsh-workflow）用它桥接壳同一份 vendor Vue（响应式/渲染器/currentInstance 互通），**代替自行打包 Vue**（仍禁止包内打包 Vue）。dsh-workflow 的 register 靠它才能跑通。
@@ -1011,6 +1012,15 @@ Houdini 把版本写进类型身份：`Sop/switch::2.0`。Aziya 从本节起支�
 - 样式 / 行为差异 → 声明成 widget（`ctx.controls.select/toggle/number/...`，见 R13 与 §13），工作流里同一 type 的每颗节点填自己的值 —— 机制已存在，无需新开口。
 - 节点 `defaults` 给合理默认；widget 命名见 §13；参数不得隐式改端口拓扑（端口变化 = 新节点）。
 - 自查句：**"这个差异，用户能不能在该节点属性栏里改出来？"** 能 → 加 widget；不能 → 走 §15.3 三路径。
+
+### 16.1 属性数据流上的通用原语（contract-11 r9）
+
+**通用原语 = 属性数据流上的原子操作**，统一签名 `(carrier, params) → carrier`；`carrier` 为 `aziya.geo.v1`（四层属性载体：vertex / point / primitive / detail）。
+
+- **写入单点**：原语对属性的写入只走壳的 `writeAttribute`，「细盖粗」覆盖链（vertex > point > primitive > detail）由载体单点负责，原语不得各自重写覆盖链或直写 `levels`。
+- **端口拓扑不变**：参数不得隐式改端口拓扑（沿用本节既有条款：端口变化 = 新节点）；参数只表达原语配置与属性值。
+- **串联执行**：单节点可串多条原语，逐条传递 carrier（上一条返回的 carrier 即下一条入参）；任一条失败即停，并报出失败原语的原语序号（在序列中的位置，从 1 起）。
+- **形态声明**：原语链以有序参数列表表达（每项 = 原语名 + 该原语 params），具体业务节点类型由包自行声明，壳不内置具体业务原语类型。
 
 ---
 
