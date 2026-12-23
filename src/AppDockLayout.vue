@@ -58,6 +58,11 @@ import RailPanel from './ui-RailPanel.vue'
 import StashDock from './ui-StashDock.vue'
 import { useToastStore } from './ui-toast.ts'
 import { pushUiStateKey } from './ui-state.ts'
+// 应用板块登记表：位置文案 / 栏位顺序 / 最小尺寸 / 面板组件名统一从登记表派生
+import {
+  APP_ZONE_LABELS, APP_RAIL_ZONES, APP_PANEL_MIN_WIDTH_DEFAULT, APP_PANEL_MIN_HEIGHT_DEFAULT,
+  APP_PANEL_COMPONENTS, getAppPanel, type AppPanelZone,
+} from './app-panel-registry.ts'
 const props = withDefaults(defineProps<{ flowId?: string }>(), { flowId: 'alpha-main-flow' })
 const flow = useVueFlow(props.flowId)
 // 节点索引建一次给所有面板读：各面板自己 `nodes.find()` 是 O(N²)，见 node-index.ts
@@ -120,7 +125,7 @@ let themeAttrObs: MutationObserver | null = null
 const dockTheme = computed(() => (LIGHT_THEME_IDS.has(themeId.value) ? themeLight : themeDark))
 
 // ── 应用板块参与者（口径: 未隐藏节点; 有 usage.block = 有界面内容） ────────────
-type Zone = 'left' | 'right' | 'bottom' | 'center'
+type Zone = AppPanelZone
 interface Participant {
   id: string
   type: string
@@ -176,7 +181,7 @@ const allNodes = computed<Participant[]>(() => {
       type,
       blockType,
       rect,
-      title: resolveNodeTitle({ id, type, data: d }),
+      title: resolveNodeTitle({ id, type, data: d }) || getAppPanel(blockType)?.title || '',
       hasBoard: !!blockType,
       h: rect.h || Number(layoutOf(type).height) || 160,
     })
@@ -377,7 +382,7 @@ function applyCollapse(collapsed: { left: boolean; right: boolean }): void {
 /** 收集子树内全部**面板 id** —— 实现已提升至 fill-layout.ts（与 zone-record 共用一份） */
 
 // ── dockview 装配 ────────────────────────────────────────────────────────────
-const components: Record<string, any> = { 'node-panel': DockNodePanel, 'rail-panel': RailPanel }
+const components: Record<string, any> = { [APP_PANEL_COMPONENTS.board]: DockNodePanel, [APP_PANEL_COMPONENTS.rail]: RailPanel }
 /** dockview-vue 的回落到它：没有显式 tabComponent 的面板（含旧布局快照反序列化出来的）一律走这一枚 */
 const dockDefaultTab: any = DockNodeTab
 const apiRef = ref<DockApiLike | null>(null)
@@ -581,7 +586,7 @@ const panelId = (nodeId: string) => `panel:${nodeId}`
 const nodeIdOfPanel = (pid: string) => (pid.startsWith('panel:') ? pid.slice(6) : '')
 const basePanel = (p: Participant) => ({
   id: panelId(p.id),
-  component: 'node-panel',
+  component: APP_PANEL_COMPONENTS.board,
   title: p.title,
   params: { nodeId: p.id },
   // 钉底栏（输入栏）向 dockview 立一条「不许拖到内容自然高以下」的下限；病因是实测量出来的：面板能被拖/被反序列化成 62px，而输入栏内容需要 ~136px；`.dock-node-panel{overflow:hidden}` 于是把整条工具行（＋ / 权限 / 模型 / 上下文 / **发送**）；裁到不可点 —— 用户看到的就是「输入栏里的功能被遮挡没法使用」；取能力包 usage.layout.height 的**声明值**（chat-input=150，其 index.ts 注释写明它是；「内容自然最小高下限」），而不是 p.h —— p.h 是画布几何高，用户缩小过画布节点时它比声明还小；拿它当下限等于用病灶当尺子
@@ -602,7 +607,7 @@ function onDockActivateRequest(e: Event) {
 
 // 「整页纯白 + 拖入全变中栏」的根治: 空栏用**真实 dockview 面板**（RailPanel）占住；左/中/右列位 —— 拖入某栏的板块替换该栏占位（列宽即栏范围）, 空栏保持虚线提示可见；边界口径: 占位**不进持久化**（schedulePersist 先 stripRailsFromJson, appLayout 永不含占位）；展开被 dockview 归一化 + ensureRails 注入两轮重排 ⇒ 收起再展开列宽跳变）—— 两口径不同, 别混；参与栏归属投票**（railZoneByPanel 把占位 id 记为对应 zone；顶栏钮对占位栏整列摘挂与真板块同机件）; 误关自愈（onDidRemovePanel 见占位被关 → ensureRails）
 type RailZone = 'left' | 'center' | 'right'
-const RAIL_ZONES: RailZone[] = ['left', 'center', 'right']
+const RAIL_ZONES: RailZone[] = [...APP_RAIL_ZONES]
 const railPanelId = (z: RailZone) => panelId(`__rail_${z}`)
 const railZoneOfPanelId = (id: string): RailZone | null => {
   for (const z of RAIL_ZONES) if (id === railPanelId(z)) return z
@@ -744,8 +749,8 @@ function injectRailsIntoJson(json: any, missing: RailZone[]): boolean {
       // ⚠️ 序列化契约（dockview 8 DefaultDockviewDeserialzier.fromJSON 实测）: 组件名读；`view.content.id` 或 legacy `contentComponent`——写 `component`/`rendererName`；会被忽略成 'unknown' → "Failed to find Vue Component 'unknown'" 整树回滚
       json.panels[rid] = {
         id: rid, content: {}, title: '', params: { zone: z },
-        contentComponent: 'rail-panel',
-        minimumWidth: 80, maximumWidth: 10000000, minimumHeight: 80, maximumHeight: 10000000, priorityKind: null,
+        contentComponent: APP_PANEL_COMPONENTS.rail,
+        minimumWidth: APP_PANEL_MIN_WIDTH_DEFAULT, maximumWidth: 10000000, minimumHeight: APP_PANEL_MIN_HEIGHT_DEFAULT, maximumHeight: 10000000, priorityKind: null,
       }
     }
     const ids = collectGroupIds(root)
@@ -1570,7 +1575,7 @@ const chipDragActive = ref(false)
 /** 拖出胶囊时只点亮「会接住它的那一栏」，并写明板块名 + 栏名。
  *  旧版是 inset:0 的一整片遮罩 ⇒ 用户读作「在拖全部」，也看不出会落到哪栏（两报同因）。 */
 const dropBand = ref<{ zone: Zone; title: string; left: number; width: number } | null>(null)
-const ZONE_LABEL: Record<Zone, string> = { left: '左侧栏', center: '中栏', right: '右侧栏', bottom: '中栏底部' }
+const ZONE_LABEL: Record<Zone, string> = APP_ZONE_LABELS
 function onChipDrag(p: { id: string; title: string; x: number; y: number } | null) {
   chipDragActive.value = !!p
   if (!p) { dropBand.value = null; return }

@@ -29,6 +29,8 @@ import { agentPageOps, agentLocalActivity } from '../node-packages/agent/core/ag
 // 顶栏实时日志胶囊：全壳唯一日志流（提示 / 报错 / 接管广播全在里面），
 // 这里只读最新一条，点击仍走 open-logs 进日志页 —— 不另造第二份通知表。
 import { executionLogs } from './core-execution-status.ts'
+// 应用板块登记表：顶栏入口与左右栏标题统一从登记表派生
+import { getAppPanel, APP_PLACEMENT_LABELS } from './app-panel-registry.ts'
 export type WorkspaceMode = 'node' | 'app'
 export type WorkspaceTab = { type: string; label: string; /** ui-40: 画布种类 (chat/group/kb/verify/blank) */ kind?: string; /** 读盘唯一真相源: 该工作流有未保存改动 → 页签图标变琥珀 + 图标角上一点（宽度恒定，见 .wf-tab__dirty-dot） */ dirty?: boolean }
 
@@ -108,6 +110,12 @@ const emit = defineEmits<{
 }>()
 
 const isApp = computed(() => props.mode === 'app')
+const logsPanelTitle = getAppPanel('logs')?.title || LOGS_TITLE
+const settingsPanelTitle = getAppPanel('settings')?.title || '设置'
+const browserPanel = getAppPanel('browser')
+const browserTitle = `${browserPanel?.title || '浏览器'}（${browserPanel?.description || '人与 Agent 共用，已装 Browser extension 插件'}）`
+const leftPanelLabel = APP_PLACEMENT_LABELS.left
+const rightPanelLabel = APP_PLACEMENT_LABELS.right
 
 // 「不点击时实时展示最新的那一条，点击后进日志」：就是日志流最新的一条，不做 debug 过滤。
 // 二次反馈：①「老是显示在最顶部」—— 跨窗回放的存量可能在本窗新日志之后才灌进来，
@@ -148,9 +156,9 @@ const liveLogTone = computed(() => {
 })
 const liveLogTitle = computed(() => {
   const one = liveLog.value
-  if (!one) return `${LOGS_TITLE}（暂无记录，点击查看）`
+  if (!one) return `${logsPanelTitle}（暂无记录，点击查看）`
   const back = logCursor.value > 0 ? `（回看往前第 ${logCursor.value} 条）` : ''
-  return `${LOGS_TITLE} · ${one.type || '记录'} · ${one.message || ''}${back}（滚轮翻看，点击查看全部）`
+  return `${logsPanelTitle} · ${one.type || '记录'} · ${one.message || ''}${back}（滚轮翻看，点击查看全部）`
 })
 
 // 没有新消息时只留一枚图标（就是胶囊前方的第四颗圆钮）；新日志一到就拉长显示内容；
@@ -717,8 +725,8 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
         class="ws-brand-toggle"
         :class="{ 'is-plain': !showPanels, 'is-update': isUpdate, 'is-downloading': updateState === 'downloading', 'is-ready': updateState === 'ready' }"
         type="button"
-        :title="isUpdate ? (updateState === 'ready' ? '升级包已下载完成，点此完成升级' : updateState === 'downloading' ? `正在下载升级包… ${updatePctRounded}%` : '发现新版本，点此升级') : (showPanels ? (leftCollapsed ? '展开左侧栏' : '收起左侧栏') : title)"
-        :aria-label="isUpdate ? '升级应用' : (showPanels ? (leftCollapsed ? '展开左侧栏' : '收起左侧栏') : title)"
+        :title="isUpdate ? (updateState === 'ready' ? '升级包已下载完成，点此完成升级' : updateState === 'downloading' ? `正在下载升级包… ${updatePctRounded}%` : '发现新版本，点此升级') : (showPanels ? ((leftCollapsed ? '展开' : '收起') + leftPanelLabel) : title)"
+        :aria-label="isUpdate ? '升级应用' : (showPanels ? ((leftCollapsed ? '展开' : '收起') + leftPanelLabel) : title)"
         @click="onBrandClick"
       >
         <!-- 升级态：向上箭头 + 外圈进度环（下载中按百分比转，下载完转满） -->
@@ -761,7 +769,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
         :style="logCapExpanded ? { marginRight: `${28 - logCapWidth}px` } : undefined"
       >
         <div class="ws-topbar__acts">
-          <button class="ws-topbar__round" type="button" title="浏览器（人与 Agent 共用，已装 Browser extension 插件）" @click="emit('open-browser')">
+          <button class="ws-topbar__round" type="button" :title="browserTitle" @click="emit('open-browser')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="10" />
               <line x1="2" y1="12" x2="22" y2="12" />
@@ -779,7 +787,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
             </svg>
           </button>
 
-          <button class="ws-topbar__round" type="button" title="设置" @click="emit('open-settings')">
+          <button class="ws-topbar__round" type="button" :title="settingsPanelTitle" @click="emit('open-settings')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3" />
               <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
@@ -797,7 +805,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
           :style="logCapExpanded ? { width: `${logCapWidth}px` } : undefined"
           type="button"
           :title="liveLogTitle"
-          aria-label="打开日志"
+          :aria-label="'打开' + logsPanelTitle"
           @mouseenter="onLogCapEnter"
           @wheel.prevent.stop="onLogWheel"
           @mouseleave="logHovered = false; logCursor = 0"
@@ -810,7 +818,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
               <path d="M9 8h6M9 12h6M9 16h4" />
             </svg>
           </span>
-          <span class="ws-topbar__logcap-text">{{ liveLog?.message || '日志' }}</span>
+          <span class="ws-topbar__logcap-text">{{ liveLog?.message || logsPanelTitle }}</span>
           <!-- 同文案 3 秒内合并（2026-11-15）：胶囊上也要看得出「这条其实发生了 N 次」 -->
           <span v-if="(liveLog?.count || 1) > 1" class="ws-topbar__logcap-count" aria-hidden="true">×{{ liveLog?.count }}</span>
           <span v-if="logCursor > 0" class="ws-topbar__logcap-back" aria-hidden="true">↑{{ logCursor }}</span>
@@ -984,7 +992,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
         </div>
       </div>
 
-      <button v-if="showPanels" class="ws-topbar__panel-mirror" :class="{ 'is-collapsed': rightCollapsed }" type="button" :title="rightCollapsed ? '展开右侧栏' : '收起右侧栏'" @click="toggleRight">
+      <button v-if="showPanels" class="ws-topbar__panel-mirror" :class="{ 'is-collapsed': rightCollapsed }" type="button" :title="(rightCollapsed ? '展开' : '收起') + rightPanelLabel" @click="toggleRight">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
           <rect x="3" y="3" width="18" height="18" />
           <line x1="15" y1="3" x2="15" y2="21" />
