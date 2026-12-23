@@ -21,6 +21,31 @@ import { logger } from './core-logger.ts';
 import { fetchWithTimeout } from './core-engine-network.ts';
 import { MERGE_MAX_INPUTS } from './core-nodes.ts';
 import { isGeometry, mergeGeometries } from './geometry-kernel.ts';
+import { ATTRIBUTE_LEVELS, isDataCarrier, readAttribute } from './core-data-carrier.ts';
+
+/** 解析载体节点参数：对象直取，字符串走 JSON，失败回落默认 */
+function parseCarrierParam(raw, fallback) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  if (typeof raw === 'object') return raw;
+  try { return JSON.parse(String(raw)); } catch (_) { return fallback; }
+}
+
+/** 从输入端口值（含非枚举载体视图与数组展平）找第一个 aziya.geo.v1 载体 */
+function carrierFromInputs(inputs) {
+  const view = inputs && inputs.__carrier__;
+  if (view && Array.isArray(view.carriers)) {
+    const hit = view.carriers.find(isDataCarrier);
+    if (hit) return hit;
+  }
+  for (const v of Object.values(inputs || {})) {
+    if (isDataCarrier(v)) return v;
+    if (Array.isArray(v)) {
+      const hit = v.find(isDataCarrier);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
 
 /**
  * 旧值合并路径（兼容分支）：数组展开一层、对象取属性并集补 0、其余合成单一流。
@@ -328,3 +353,72 @@ export const NODE_EXECUTORS = {
     return { OUTPUT: vals[0], ALL: vals };
   },
 };
+
+/** 几何源 — 按 points/faces 参数产出四层齐备的 aziya.geo.v1 载体，回 __carrier__ 由 P2 提升 */
+const geometrySourceExecutor = (inputs, wv, ctx) => {
+  const p = wv || {};
+  const parsedPoints = parseCarrierParam(p.points, [[0, 0, 0], [1, 0, 0], [0, 1, 0]]);
+  const parsedFaces = parseCarrierParam(p.faces, [[0, 1, 2]]);
+  const detailExtra = parseCarrierParam(p.detail, {});
+  const primExtra = parseCarrierParam(p.primitive, {});
+  const pointExtra = parseCarrierParam(p.point, {});
+  const vertexExtra = parseCarrierParam(p.vertex, {});
+  const asObj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const pts = (Array.isArray(parsedPoints) ? parsedPoints : [])
+    .filter((q) => Array.isArray(q) && q.length >= 3 && q.slice(0, 3).every((n) => typeof n === 'number'))
+    .map((q) => [Number(q[0]), Number(q[1]), Number(q[2])]);
+  const points = pts.length ? pts : [[0, 0, 0], [1, 0, 0], [0, 1, 0]];
+  const faces = (Array.isArray(parsedFaces) ? parsedFaces : [])
+    .filter((f) => Array.isArray(f) && f.length > 0 && f.every((i) => Number.isInteger(i) && i >= 0 && i < points.length))
+    .map((f) => f.slice());
+  const prims = faces.length ? faces : [[0, 1, 2].filter((i) => i < points.length)];
+  const levels = { detail: {}, primitive: {}, point: {}, vertex: {} };
+  const topology = { vertexPoint: {}, vertexPrim: {} };
+  levels.detail[0] = { instance: 'aziya-geo-v1', ...asObj(detailExtra) };
+  for (let i = 0; i < points.length; i++) {
+    const t = points.length > 1 ? i / (points.length - 1) : 0;
+    levels.point[i] = {
+      P: points[i], N: [0, 0, 1], v: [0, 0, 0], id: i, Cd: [t, 0.2, 0.8],
+      ...asObj(pointExtra),
+    };
+  }
+  const corners = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  let vIdx = 0;
+  for (let f = 0; f < prims.length; f++) {
+    levels.primitive[f] = { name: `prim_${f}`, ...asObj(primExtra) };
+    for (let k = 0; k < prims[f].length; k++) {
+      topology.vertexPoint[vIdx] = prims[f][k];
+      topology.vertexPrim[vIdx] = f;
+      levels.vertex[vIdx] = { uv: corners[k % corners.length], ...asObj(vertexExtra) };
+      vIdx++;
+    }
+  }
+  const carrier = { __carrier__: 'aziya.geo.v1', levels, topology };
+  ctx?.log?.(`[几何源] 生成四层载体 ${points.length} 点 / ${prims.length} 面 / ${vIdx} 顶点`);
+  return { GEO: carrier, MERGED: carrier, OUT: carrier, __carrier__: carrier };
+};
+
+/** 属性读 — 从输入载体按名称/粒度/元素号读值，可按参数经 P2 单点写回 */
+const attributeReadExecutor = (inputs, wv, ctx) => {
+  const p = wv || {};
+  const carrier = carrierFromInputs(inputs);
+  const level = ATTRIBUTE_LEVELS.includes(p.level) ? p.level : 'point';
+  const element = Number.isFinite(Number(p.element)) ? Math.max(0, Math.floor(Number(p.element))) : 0;
+  const name = String(p.name ?? 'P');
+  if (!carrier) {
+    ctx?.log?.('[属性读] 输入无 aziya.geo.v1 载体，返回未找到');
+    return { VALUE: undefined, FOUND: null };
+  }
+  const { value, foundAt } = readAttribute(carrier, level, element, name);
+  const out = { VALUE: value, FOUND: foundAt };
+  if (p.writeName !== undefined && p.writeName !== null && p.writeName !== '') {
+    const wLevel = ATTRIBUTE_LEVELS.includes(p.writeLevel) ? p.writeLevel : level;
+    const wElement = Number.isFinite(Number(p.writeElement)) ? Math.max(0, Math.floor(Number(p.writeElement))) : element;
+    out.__carrierWrites__ = [{ level: wLevel, element: wElement, name: String(p.writeName), value: p.writeValue }];
+  }
+  ctx?.log?.(`[属性读] ${name}@${level}[${element}] → ${foundAt ?? '未找到'}`);
+  return out;
+};
+
+setNodeExecutor('几何源', geometrySourceExecutor);
+setNodeExecutor('属性读', attributeReadExecutor);
