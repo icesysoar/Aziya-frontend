@@ -4,7 +4,7 @@
 // 形状在 ui/skin.css 的 3b) 那一段，markup 在这里 —— 两层都只有一份；
 // 宿主再各写一份就是 那一轮在治的病（实测同一件事曾有四种长相）。
 // 参照物出处逐条写在各条判据旁边，别只写"按 ComfyUI"。
-import { h } from 'vue'
+import { defineComponent, h, nextTick, onBeforeUnmount, onMounted, type VNodeChild } from 'vue'
 export const MENU_FILTER_MIN = 5;
 /** 搜索行占的高度（行本身 26 + 与列表之间那段 gap 4）—— 估高要用，改 CSS 要同步改这里 */
 export const MENU_SEARCH_H = 30;
@@ -161,4 +161,145 @@ export function selectMenuChildren(o: {
   out.push(h('div', { class: cls('list') }, rows));
   return out;
 }
+
+// ─── createMenuShell / AnMenuPop：下拉与浮层（菜单/弹窗）的容器壳 ─────────────
+/**
+ * 容器壳唯一的消费口径（T1 已加入 node-alpha-design-tokens.css 的 --an-control-* 族）：
+ * 圆角 / 内衬 / gap / 字体全部引用 token，不写死像素、不写死颜色。
+ * 字体若壳没定义 --font-family-body 则继承（`var(..., inherit)`），不另立新栈。
+ */
+const SHELL_GEOMETRY: Record<string, string> = {
+  borderRadius: 'var(--an-control-radius-md)',
+  padding: 'var(--an-control-pad-menu)',
+  gap: 'var(--an-control-gap)',
+  fontFamily: 'var(--font-family-body, inherit)',
+};
+
+const SHELL_GEOMETRY_CSS =
+  'border-radius:var(--an-control-radius-md);' +
+  'padding:var(--an-control-pad-menu);' +
+  'gap:var(--an-control-gap);' +
+  'font-family:var(--font-family-body, inherit)';
+
+export type MenuShellKind = 'select' | 'menu' | 'popover';
+
+export interface MenuShellOptions {
+  children: VNodeChild;
+  /** false ⇒ 不渲染（返回 null）；true/省略 ⇒ 渲染容器 */
+  open?: boolean;
+  /** 默认 'menu' */
+  role?: string;
+  ariaLabel?: string;
+  /** 追加到根上的用户类名（壳类 alpha-select-pop an-menu-pop 始终在前） */
+  class?: string;
+  /** 用户定位/尺寸样式：对象展开覆盖壳几何，字符串原样接在壳几何之后（后者优先） */
+  style?: string | Record<string, string>;
+  onClose?: () => void;
+  onKeydown?: (e: KeyboardEvent) => void;
+  onMousedown?: (e: MouseEvent) => void;
+  onClick?: (e: MouseEvent) => void;
+  onContextmenu?: (e: MouseEvent) => void;
+  title?: string;
+  /** 壳类选择：menu 追加 azb__menu；select/popover 只挂基类，不自造族 class */
+  kind?: MenuShellKind;
+}
+
+/** 用户 style 与壳几何合并：对象让用户键覆盖；字符串按「壳几何;用户原样」顺序拼（后者优先） */
+function mergeShellStyle(user?: string | Record<string, string>): string | Record<string, string> {
+  if (typeof user === 'string') {
+    const s = user.trim();
+    return s ? `${SHELL_GEOMETRY_CSS};${s}` : { ...SHELL_GEOMETRY };
+  }
+  if (user && typeof user === 'object') return { ...SHELL_GEOMETRY, ...user };
+  return { ...SHELL_GEOMETRY };
+}
+
+/**
+ * 浮层容器壳（组件名保持 AnMenuPop，供 shell-package-openings 的 vnode.type.name 断言兼容）。
+ * 归壳的三件事：① 皮肤类 alpha-select-pop an-menu-pop + data-shell-control="popover" + token 几何；
+ * ② 文档捕获阶段监听：pointerdown 落在 root 外部 → onClose，Esc → preventDefault 后 onClose；
+ * ③ 监听注册延到 nextTick（菜单是在打开按钮的 click 里挂载的，立刻注册会把“点开那一下”误判成外部点击）。
+ * 不强制 Teleport：定位由调用方经 style 传入（沿用 alpha-select-pop 既有挂法）。
+ */
+const AnMenuPop = defineComponent({
+  name: 'AnMenuPop',
+  props: ['menuClass', 'menuStyle', 'menuRole', 'menuAriaLabel', 'menuTitle', 'menuKind', 'onClose', 'onMenuKeydown', 'onMenuMousedown', 'onMenuClick', 'onMenuContextmenu'],
+  setup(props: Record<string, unknown>, { slots }) {
+    let root: HTMLElement | null = null;
+    let alive = true;
+    const setRef = (el: unknown): void => { root = (el as HTMLElement) || null; };
+    const onPointer = (e: Event): void => {
+      const close = props.onClose as (() => void) | undefined;
+      if (!close || !root) return;
+      const t = e.target as Node | null;
+      if (t && root.contains(t)) return;
+      close();
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape') return;
+      const close = props.onClose as (() => void) | undefined;
+      if (!close) return;
+      // 不 stopPropagation：根内自己的 onKeydown 透传仍要看得见这次按键（与旧 AnMenuPop 同语义）
+      e.preventDefault();
+      close();
+    };
+    onMounted(() => {
+      nextTick(() => {
+        if (!alive) return;
+        document.addEventListener('pointerdown', onPointer, true);
+        document.addEventListener('keydown', onKey, true);
+      });
+    });
+    onBeforeUnmount(() => {
+      alive = false;
+      document.removeEventListener('pointerdown', onPointer, true);
+      document.removeEventListener('keydown', onKey, true);
+    });
+    return () => {
+      const kind = (props.menuKind as string) || 'popover';
+      const classes = ['alpha-select-pop', 'an-menu-pop'];
+      if (kind === 'menu') classes.push('azb__menu');
+      if (props.menuClass) classes.push(String(props.menuClass));
+      return h('div', {
+        ref: setRef,
+        class: classes.join(' '),
+        'data-shell-control': 'popover',
+        style: props.menuStyle as string | Record<string, string> | undefined,
+        role: (props.menuRole as string) || 'menu',
+        'aria-label': props.menuAriaLabel as string | undefined,
+        title: props.menuTitle as string | undefined,
+        onKeydown: props.onMenuKeydown as ((e: KeyboardEvent) => void) | undefined,
+        onMousedown: props.onMenuMousedown as ((e: MouseEvent) => void) | undefined,
+        onClick: props.onMenuClick as ((e: MouseEvent) => void) | undefined,
+        onContextmenu: props.onMenuContextmenu as ((e: MouseEvent) => void) | undefined,
+      }, slots.default?.());
+    };
+  },
+});
+
+/** 别名导出：壳侧按 MenuShell 名字引用同一定义（组件名仍是 AnMenuPop） */
+export const MenuShell = AnMenuPop;
+export type MenuShellComponent = typeof AnMenuPop;
+
+/**
+ * 渲染一只归壳的菜单/浮层容器（下拉、动作菜单、弹窗浮层共用）。
+ * 返回的 vnode.type.name === 'AnMenuPop'，open === false 返回 null。
+ */
+export function createMenuShell(opts: MenuShellOptions): VNodeChild {
+  if (opts.open === false) return null;
+  return h(AnMenuPop, {
+    menuClass: opts.class,
+    menuStyle: mergeShellStyle(opts.style),
+    menuRole: opts.role,
+    menuAriaLabel: opts.ariaLabel,
+    menuTitle: opts.title,
+    menuKind: opts.kind || 'popover',
+    onClose: opts.onClose,
+    onMenuKeydown: opts.onKeydown,
+    onMenuMousedown: opts.onMousedown,
+    onMenuClick: opts.onClick,
+    onMenuContextmenu: opts.onContextmenu,
+  }, { default: () => opts.children }) as VNodeChild;
+}
+
 
