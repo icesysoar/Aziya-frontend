@@ -165,6 +165,8 @@ import { useToastStore } from './ui-toast.ts';
 import { useUiStore } from './ui-store.ts';
 // K1: 节点定义 schema 校验
 import { validateNodeDefs } from './node-def-schema.ts';
+// D4: 节点场合分层（geo 对象容器 / SOP 子网算子 / 其它场合）
+import { NODE_CONTEXTS, contextOfNodeType, isNodeContext, registerNodeContext } from './node-context.ts';
 // 壳内置通用节点 (合并/循环/分裂): 定义住 core-nodes.ts, 每次加载合并进 _nodesDef (执行器已在 NODE_EXECUTORS)
 import { nodeDefs as coreNodeDefs } from './core-nodes.ts';
 // D3: geo 容器执行器注册（定义随 core-nodes 合并进 _nodesDef，执行器随模块加载进 NODE_EXECUTORS）
@@ -228,6 +230,7 @@ export function registerPluginNodes(plugin) {
   for (const n of plugin.nodes) {
     if (!n || !n.type) continue;
     _nodesDef[n.type] = n.def;
+    syncNodeContext(n.type, n.def);
     if (typeof n.executor === 'function') {
       setNodeExecutor(n.type, n.executor);
     }
@@ -383,6 +386,7 @@ async function loadNodeDefsNow(forceRefresh = false) {
       applyUiBlocks(); // T6.1: 合并任意 UI 区块=节点
       mergeNodeCapabilities(_nodesDef); // N2.1: 合并能力包节点 (4 板块) 的 canvas 定义
       mergeCoreNodes(_nodesDef); // 壳内置通用节点 (合并/循环/分裂)
+      syncNodeContexts(_nodesDef); // D4: 同步节点定义自带 context 到场合表
       applyNodeAvailability(_nodesDef); // nodes-10: 登记可用性声明 (nodeDef.availability / 内置映射)
       normalizeNodeCategories(_nodesDef); // nodes-34: 统一分类词表归一 (数据源级)
       // 先按「哪颗节点有包可归」重算兜底包与隐形表，再剪 —— 顺序反了剪的就是上一轮的账
@@ -411,6 +415,7 @@ async function loadNodeDefsNow(forceRefresh = false) {
           applyUiBlocks(); // T6.1: 兜底场景也合并任意 UI 区块=节点
           mergeNodeCapabilities(_nodesDef); // N2.1: 兜底场景也合并能力包节点
           mergeCoreNodes(_nodesDef); // 兜底场景同口径合并壳内置通用节点
+          syncNodeContexts(_nodesDef); // D4: 兜底场景同口径同步场合表
           applyNodeAvailability(_nodesDef); // nodes-10: 兜底场景也登记可用性声明 (对齐主路径)
           normalizeNodeCategories(_nodesDef); // nodes-34: 兜底场景同样归一分类
           pruneHiddenNodePackages(_nodesDef); // 兜底场景同口径剪枝
@@ -453,6 +458,68 @@ function normalizeNodeCategories(nodesDef) {
       def.category = normalizeCategory(def.category);
     }
   }
+}
+
+/** D4: 登记节点定义自带的 context 字段（与内置归属冲突时告警不阻断） */
+function syncNodeContext(type, def) {
+  if (!def || typeof def !== 'object' || !isNodeContext(def.context)) return;
+  try {
+    registerNodeContext(type, def.context);
+  } catch (e) {
+    logger.warn('NodeRegistry', '节点场合归属冲突:', e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** D4: 合并完成后同步整表 context 字段 */
+function syncNodeContexts(nodesDef) {
+  if (!nodesDef || typeof nodesDef !== 'object') return;
+  for (const [type, def] of Object.entries(nodesDef)) syncNodeContext(type, def);
+}
+
+/** D4: 取节点场合（def.context 声明优先，未标注按 node-context 默认归类派生） */
+export function getNodeContext(type) {
+  const t = String(type ?? '').trim();
+  const def = _nodesDef && _nodesDef[t];
+  if (def && typeof def === 'object' && isNodeContext(def.context)) return def.context;
+  return contextOfNodeType(t);
+}
+
+/** D4: 按场合过滤节点库（跳过 deprecated，形状同 getNodesByCategory 单组 { names, defs }） */
+export function getNodesByContext(ctx) {
+  const result: { names: string[]; defs: Record<string, any> } = { names: [], defs: {} };
+  if (!isNodeContext(ctx) || !_nodesDef) return result;
+  for (const [name, def] of Object.entries(_nodesDef)) {
+    if (def?.deprecated) continue;
+    if (getNodeContext(name) !== ctx) continue;
+    result.names.push(name);
+    result.defs[name] = def;
+  }
+  return result;
+}
+
+/** D4: 按场合校验节点放置（不合法时 error 含类型、期望场合、实际场合） */
+export function validateNodeInContext(type, ctx) {
+  const t = String(type ?? '').trim();
+  const actual = getNodeContext(t);
+  if (!isNodeContext(ctx)) {
+    return {
+      ok: false,
+      error: `节点类型 ${t || '(空)'} 的期望场合非法：${String(ctx ?? '')}（实际场合：${actual}，允许 ${NODE_CONTEXTS.join('/')}）`,
+      type: t,
+      expectedContext: null,
+      actualContext: actual,
+    };
+  }
+  if (actual !== ctx) {
+    return {
+      ok: false,
+      error: `节点类型 ${t || '(空)'} 不属于场合 ${ctx}（期望场合：${ctx}，实际场合：${actual}）`,
+      type: t,
+      expectedContext: ctx,
+      actualContext: actual,
+    };
+  }
+  return { ok: true, type: t, expectedContext: ctx, actualContext: actual };
 }
 
 /* 获取所有节点类型名 (按 category 分组)；nodes-02-5: 过滤已弃用 UI 节点 (NavItem 等收编进板块, 从节点库隐藏)；nodes-12: 返回 { category: { names: string[], defs: Record<string, object> } }；— names 保持原 string[] 语义（NodeLibraryPanel 等既有消费方零改动）；— defs 附带节点定义对象（nodes-10 可用性门展示"不可用原因"的数据源）；nodes-34: 弃用判定改走 def.deprecated 标记；分类经 CATEGORY_ALIAS 归一收敛；@returns {Object} { "通用": { names: ["参数", "Python"], defs: { "参数": {...} } }, ... } */
