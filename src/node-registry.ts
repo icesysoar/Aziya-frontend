@@ -167,6 +167,8 @@ import { useUiStore } from './ui-store.ts';
 import { validateNodeDefs } from './node-def-schema.ts';
 // 壳内置通用节点 (合并/循环/分裂): 定义住 core-nodes.ts, 每次加载合并进 _nodesDef (执行器已在 NODE_EXECUTORS)
 import { nodeDefs as coreNodeDefs } from './core-nodes.ts';
+// D3: geo 容器执行器注册（定义随 core-nodes 合并进 _nodesDef，执行器随模块加载进 NODE_EXECUTORS）
+import { registerGeoContainerExecutor } from './geo-container-node.ts';
 // S 批：REST 一律绝对地址（避免依赖 dev proxy，脱离 dev 时相对地址打 :5173 达 8787 后端失败）
 import { getHttpBase } from './core-connection-config.ts';
 // 图像产物条（nodeOutputRefs/renderNodeOutputStrip）已随 2026-10-30「恒瓦片」裁定退役；（Board/独立页自己的产物区还活着）—— 识别口径仍归 lib/comfy-output-refs.ts，消费方在那里
@@ -174,6 +176,7 @@ const REST_BASE = (typeof process !== 'undefined' && process.env && process.env.
 
 // 登记对账探针 (决议 #3): 每个包 apply 前后取能力表键集合差 = 它实际贡献的**节点类型名**；与 manifest.types 不平即拒绝装载。只取能力表、不取使用态渲染器表 —— 渲染器键 (usage.block)；是板块内部标识，节点库隐形只认类型名，把渲染器键也要求进清单属于凭空加契约；挂在 node-registry 而非 node-package —— 后者 import 注册表会接上 node-capability →；node-packages/index → node-graph → node-package 的回边
 setRegistrationProbe(() => listNodeCapabilities());
+registerGeoContainerExecutor(); // D3: geo 容器执行器注册（idempotent；与 core-nodes 的 def 合并配对）
 
 // ─── 自定义组件映射 (优先级高于默认组件工厂) ──────────────────────────；2026-09-24 旧文档兼容退役: 参数(ParameterNode) / Python(PythonNode) 两个特例组件随其执行器删去；使用 markRaw 包装避免 Vue 对组件做无用的响应式代理 (vue-flow 要求)
 const _customComponents = {

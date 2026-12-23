@@ -12,6 +12,8 @@
  */
 import { NODE_HELP_CATALOG } from './node-help.ts'
 import { shellAgentDefs } from './shell-agent-asset.ts'
+import { SHELL_BUILTIN_TYPE_IDS } from './shell-builtin-defs.ts'
+import { GEO_CONTAINER_DEF, GEO_CONTAINER_TYPE } from './geo-container-node.ts'
 
 /**
  * Houdini Sop/merge 的输入上限（官方文档：maximum of 9999 inputs）。
@@ -165,7 +167,13 @@ export const nodeDefs: Record<string, unknown> = {
       links: [],
     },
   },
+  /* geo 容器 (Geo Container)：带变换 / 显示开关 / 内部子网的 aziya.geo.v1 载体容器（D3） */
+  [GEO_CONTAINER_TYPE]: GEO_CONTAINER_DEF,
   ...shellAgentDefs,
 };
+
+// geo 容器属壳内建节点：并入壳内建登记表，使 R14 包契约与内置 seam 锁同认它
+const shellBuiltinIds = SHELL_BUILTIN_TYPE_IDS as string[];
+if (!shellBuiltinIds.includes(GEO_CONTAINER_TYPE)) shellBuiltinIds.push(GEO_CONTAINER_TYPE);
 
 export default { nodeDefs }
