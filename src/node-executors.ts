@@ -21,6 +21,31 @@ import { logger } from './core-logger.ts';
 import { fetchWithTimeout } from './core-engine-network.ts';
 import { MERGE_MAX_INPUTS } from './core-nodes.ts';
 import { isGeometry, mergeGeometries } from './geometry-kernel.ts';
+import { ATTRIBUTE_LEVELS, ATTRIBUTE_TYPES, applyPrimitive, isDataCarrier, readAttribute } from './core-data-carrier.ts';
+
+/** 解析载体节点参数：对象直取，字符串走 JSON，失败回落默认 */
+function parseCarrierParam(raw, fallback) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  if (typeof raw === 'object') return raw;
+  try { return JSON.parse(String(raw)); } catch (_) { return fallback; }
+}
+
+/** 从输入端口值（含非枚举载体视图与数组展平）找第一个 aziya.geo.v1 载体 */
+function carrierFromInputs(inputs) {
+  const view = inputs && inputs.__carrier__;
+  if (view && Array.isArray(view.carriers)) {
+    const hit = view.carriers.find(isDataCarrier);
+    if (hit) return hit;
+  }
+  for (const v of Object.values(inputs || {})) {
+    if (isDataCarrier(v)) return v;
+    if (Array.isArray(v)) {
+      const hit = v.find(isDataCarrier);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
 
 /**
  * 旧值合并路径（兼容分支）：数组展开一层、对象取属性并集补 0、其余合成单一流。
@@ -328,3 +353,194 @@ export const NODE_EXECUTORS = {
     return { OUTPUT: vals[0], ALL: vals };
   },
 };
+
+/** 几何源 — 按 points/faces 参数产出四层齐备的 aziya.geo.v1 载体，回 __carrier__ 由 P2 提升 */
+const geometrySourceExecutor = (inputs, wv, ctx) => {
+  const p = wv || {};
+  const parsedPoints = parseCarrierParam(p.points, [[0, 0, 0], [1, 0, 0], [0, 1, 0]]);
+  const parsedFaces = parseCarrierParam(p.faces, [[0, 1, 2]]);
+  const detailExtra = parseCarrierParam(p.detail, {});
+  const primExtra = parseCarrierParam(p.primitive, {});
+  const pointExtra = parseCarrierParam(p.point, {});
+  const vertexExtra = parseCarrierParam(p.vertex, {});
+  const asObj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+  const pts = (Array.isArray(parsedPoints) ? parsedPoints : [])
+    .filter((q) => Array.isArray(q) && q.length >= 3 && q.slice(0, 3).every((n) => typeof n === 'number'))
+    .map((q) => [Number(q[0]), Number(q[1]), Number(q[2])]);
+  const points = pts.length ? pts : [[0, 0, 0], [1, 0, 0], [0, 1, 0]];
+  const faces = (Array.isArray(parsedFaces) ? parsedFaces : [])
+    .filter((f) => Array.isArray(f) && f.length > 0 && f.every((i) => Number.isInteger(i) && i >= 0 && i < points.length))
+    .map((f) => f.slice());
+  const prims = faces.length ? faces : [[0, 1, 2].filter((i) => i < points.length)];
+  const levels = { detail: {}, primitive: {}, point: {}, vertex: {} };
+  const topology = { vertexPoint: {}, vertexPrim: {} };
+  levels.detail[0] = { instance: 'aziya-geo-v1', ...asObj(detailExtra) };
+  for (let i = 0; i < points.length; i++) {
+    const t = points.length > 1 ? i / (points.length - 1) : 0;
+    levels.point[i] = {
+      P: points[i], N: [0, 0, 1], v: [0, 0, 0], id: i, Cd: [t, 0.2, 0.8],
+      ...asObj(pointExtra),
+    };
+  }
+  const corners = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  let vIdx = 0;
+  for (let f = 0; f < prims.length; f++) {
+    levels.primitive[f] = { name: `prim_${f}`, ...asObj(primExtra) };
+    for (let k = 0; k < prims[f].length; k++) {
+      topology.vertexPoint[vIdx] = prims[f][k];
+      topology.vertexPrim[vIdx] = f;
+      levels.vertex[vIdx] = { uv: corners[k % corners.length], ...asObj(vertexExtra) };
+      vIdx++;
+    }
+  }
+  const carrier = { __carrier__: 'aziya.geo.v1', levels, topology };
+  ctx?.log?.(`[几何源] 生成四层载体 ${points.length} 点 / ${prims.length} 面 / ${vIdx} 顶点`);
+  return { GEO: carrier, MERGED: carrier, OUT: carrier, __carrier__: carrier };
+};
+
+/** 属性读 — 从输入载体按名称/粒度/元素号读值，可按参数经 P2 单点写回 */
+const attributeReadExecutor = (inputs, wv, ctx) => {
+  const p = wv || {};
+  const carrier = carrierFromInputs(inputs);
+  const level = ATTRIBUTE_LEVELS.includes(p.level) ? p.level : 'point';
+  const element = Number.isFinite(Number(p.element)) ? Math.max(0, Math.floor(Number(p.element))) : 0;
+  const name = String(p.name ?? 'P');
+  if (!carrier) {
+    ctx?.log?.('[属性读] 输入无 aziya.geo.v1 载体，返回未找到');
+    return { VALUE: undefined, FOUND: null };
+  }
+  const { value, foundAt } = readAttribute(carrier, level, element, name);
+  const out = { VALUE: value, FOUND: foundAt };
+  if (p.writeName !== undefined && p.writeName !== null && p.writeName !== '') {
+    const wLevel = ATTRIBUTE_LEVELS.includes(p.writeLevel) ? p.writeLevel : level;
+    const wElement = Number.isFinite(Number(p.writeElement)) ? Math.max(0, Math.floor(Number(p.writeElement))) : element;
+    out.__carrierWrites__ = [{ level: wLevel, element: wElement, name: String(p.writeName), value: p.writeValue }];
+  }
+  ctx?.log?.(`[属性读] ${name}@${level}[${element}] → ${foundAt ?? '未找到'}`);
+  return out;
+};
+
+setNodeExecutor('几何源', geometrySourceExecutor);
+setNodeExecutor('属性读', attributeReadExecutor);
+
+// ─── 单节点多原语链 · 纯数据规格（契约 §16.1；不改端口拓扑，供 C2 链执行器对接）────
+export const PRIMITIVE_CHAIN_SPEC_VERSION = 1;
+export const PIPELINE_MAX_STEPS = 64;
+export const PIPELINE_PRIMITIVES = Object.freeze(['create', 'set', 'rename', 'delete', 'cast']);
+export const PIPELINE_EXECUTION_SEMANTICS = Object.freeze({
+  signature: '(carrier, params) → carrier',
+  handoff: '上一条返回的 carrier 即下一条入参',
+  onFailure: '任一条失败即停，并报出失败原语序号（从 1 起）',
+  portTopology: 'unchanged',
+});
+const PIPELINE_LEVEL_KEYS = ['level', 'writeLevel', 'targetLevel', 'sourceLevel'];
+const PIPELINE_TYPE_KEYS = ['type', 'valueType', 'castType', 'targetType'];
+const isPlainSpecObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** 把 widgets.pipeline（字符串/数组）或有序参数列表归一化为 { op, params }[] */
+export function parsePipelineSpec(raw) {
+  let src = raw;
+  if (typeof src === 'string') {
+    const t = src.trim();
+    if (!t) return [];
+    if (t.startsWith('[') || t.startsWith('{')) {
+      try { src = JSON.parse(t); } catch (_) { return []; }
+    } else {
+      return t.split(/[,\n]/).map((s) => s.trim()).filter(Boolean).map((op) => ({ op, params: {} }));
+    }
+  }
+  if (isPlainSpecObject(src) && Object.prototype.hasOwnProperty.call(src, 'pipeline')) src = src.pipeline;
+  if (src === undefined || src === null || src === '') return [];
+  if (typeof src === 'string') return parsePipelineSpec(src);
+  if (!Array.isArray(src)) return [];
+  return src.map((item) => {
+    if (typeof item === 'string') return { op: item.trim(), params: {} };
+    if (!isPlainSpecObject(item)) return { op: '', params: {} };
+    const op = typeof item.op === 'string' ? item.op.trim()
+      : typeof item.primitive === 'string' ? item.primitive.trim() : '';
+    return { op, params: item.params === undefined ? {} : item.params };
+  });
+}
+
+/** 校验原语链；错误信息含 1 起原语序号，不触碰端口拓扑 */
+export function validatePipelineSpec(spec) {
+  const errors = [];
+  if (!Array.isArray(spec)) return { ok: false, errors: ['pipeline 必须是原语步骤数组'] };
+  if (spec.length > PIPELINE_MAX_STEPS) {
+    errors.push(`#${PIPELINE_MAX_STEPS + 1} 原语序号超出链长上限 ${PIPELINE_MAX_STEPS}`);
+  }
+  for (let i = 0; i < spec.length; i++) {
+    const n = i + 1;
+    const step = spec[i];
+    if (!isPlainSpecObject(step)) { errors.push(`#${n} 原语步骤必须是对象`); continue; }
+    const op = typeof step.op === 'string' ? step.op.trim() : '';
+    if (!op) errors.push(`#${n} 原语名为空`);
+    else if (!(PIPELINE_PRIMITIVES as readonly string[]).includes(op)) errors.push(`#${n} 未知原语名 "${op}"`);
+    if (!isPlainSpecObject(step.params)) { errors.push(`#${n} params 必须是对象`); continue; }
+    for (const k of PIPELINE_LEVEL_KEYS) {
+      const v = step.params[k];
+      if (v !== undefined && v !== null && v !== '' && !(ATTRIBUTE_LEVELS as readonly string[]).includes(String(v))) {
+        errors.push(`#${n} 非法 level 字段 ${k}="${v}"，允许 ${ATTRIBUTE_LEVELS.join('/')}`);
+      }
+    }
+    for (const k of PIPELINE_TYPE_KEYS) {
+      const v = step.params[k];
+      if (v !== undefined && v !== null && v !== '' && !(ATTRIBUTE_TYPES as readonly string[]).includes(String(v))) {
+        errors.push(`#${n} 非法 type 字段 ${k}="${v}"，允许 ${ATTRIBUTE_TYPES.join('/')}`);
+      }
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
+
+/** 按数组顺序返回归一化步骤（拷贝，不改输入）；上一条返回的 carrier 即下一条入参 */
+export function pipelineSteps(raw) {
+  return parsePipelineSpec(raw).map((s) => ({
+    op: s.op,
+    params: isPlainSpecObject(s.params) ? { ...s.params } : s.params,
+  }));
+}
+
+/** 按数组顺序返回原语名列表；与 pipelineSteps 下标一一对应 */
+export function pipelineOrder(raw) {
+  return pipelineSteps(raw).map((s) => s.op);
+}
+
+/** 单节点多原语链执行：逐条 applyPrimitive 传递 carrier，失败即停并报 1 起原语序号与原语名 */
+export function runPrimitiveChain(carrier, rawSpec) {
+  const steps = pipelineSteps(rawSpec);
+  const check = validatePipelineSpec(steps);
+  if (!check.ok) {
+    const detail = check.errors.map((msg) => {
+      const m = /^#(\d+)\b/.exec(msg);
+      if (!m) return msg;
+      const n = Number(m[1]);
+      const name = steps[n - 1]?.op || '未知';
+      return `第 ${n} 条原语（${name}）失败: ${msg}`;
+    });
+    throw new Error(`原语链规格校验失败: ${detail.join('; ')}`);
+  }
+  let cur = carrier;
+  for (let i = 0; i < steps.length; i++) {
+    const { op, params } = steps[i];
+    try {
+      cur = applyPrimitive(cur, op, params);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      throw new Error(`第 ${i + 1} 条原语（${op}）失败: ${msg}`, { cause: e });
+    }
+  }
+  return cur;
+}
+
+/** 属性原语链 — 取输入载体与 wv.pipeline，调链执行器并把结果经 __carrier__ 交回 P2 */
+const primitiveChainExecutor = (inputs, wv, ctx) => {
+  const steps = pipelineSteps(wv && wv.pipeline);
+  const cur = runPrimitiveChain(carrierFromInputs(inputs), steps);
+  ctx?.log?.(`[属性原语链] 顺序执行 ${steps.length} 条原语 (${pipelineOrder(steps).join('→') || '空链'})`);
+  const out = { COUNT: steps.length, OUT: isDataCarrier(cur) ? cur : undefined };
+  if (isDataCarrier(cur)) out.__carrier__ = cur;
+  return out;
+};
+
+setNodeExecutor('属性原语链', primitiveChainExecutor);

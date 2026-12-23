@@ -11,6 +11,9 @@
  * 数据口用 ['TYPE', { widget_type: 'none' }]、参数用 ['TYPE', { widget_type: 'int', ... }]。
  */
 import { NODE_HELP_CATALOG } from './node-help.ts'
+import { shellAgentDefs } from './shell-agent-asset.ts'
+import { SHELL_BUILTIN_TYPE_IDS } from './shell-builtin-defs.ts'
+import { GEO_CONTAINER_DEF, GEO_CONTAINER_TYPE } from './geo-container-node.ts'
 
 /**
  * Houdini Sop/merge 的输入上限（官方文档：maximum of 9999 inputs）。
@@ -124,6 +127,53 @@ export const nodeDefs: Record<string, unknown> = {
       links: [],
     },
   },
+
+  /* 决策循环 (Decision Loop)：T6 决策循环节点，与数据批处理「循环」(E03) 区分 */
+  决策循环: {
+    name: '决策循环',
+    display_name: '决策循环 (Decision Loop)',
+    category: '通用',
+    description: '决策循环：子图作为回合体重复执行（目标→执行→判停→续跑）；回合体输出 DONE/STOP 真值即判停，maxIterations 限迭代预算，INTERRUPT 口或执行中止信号即中断；与数据批处理「循环」区分。',
+    help: NODE_HELP_CATALOG['决策循环'],
+    color: '#8E5BD9',
+    loopProtocol: 'decision',
+    input: {
+      required: {},
+      optional: {
+        IN: ['DATA', { widget_type: 'none' }],
+        INTERRUPT: ['BOOLEAN', { widget_type: 'none' }],
+        goal: ['STRING', { widget_type: 'text', default: '' }],
+        maxIterations: ['INT', { widget_type: 'int', default: 3, min: 1, max: 100 }],
+        budgetMs: ['INT', { widget_type: 'int', default: 0, min: 0, max: 3600000 }],
+      },
+    },
+    output: ['DATA', 'INT', 'STRING'],
+    output_name: ['OUT', 'iterations', 'stopReason'],
+    input_order: { required: [], optional: ['IN', 'INTERRUPT', 'goal', 'maxIterations', 'budgetMs'] },
+    input_port_types: { IN: 'DATA', INTERRUPT: 'BOOLEAN', goal: 'STRING', maxIterations: 'INT', budgetMs: 'INT' },
+    output_port_types: { OUT: 'DATA', iterations: 'INT', stopReason: 'STRING' },
+    zones: { IN: 'top', INTERRUPT: 'top', OUT: 'bottom', iterations: 'bottom', stopReason: 'bottom' },
+    subgraph: {
+      name: '决策循环体',
+      inputs: [
+        { id: 'IN', name: 'IN', type: 'DATA', from: { nodeId: 'loop_exec', handle: 'type:IN:DATA' } },
+      ],
+      outputs: [
+        { id: 'OUT', name: 'OUT', type: 'DATA', from: { nodeId: 'loop_exec', handle: 'type:MERGED:DATA' } },
+      ],
+      nodes: [
+        { id: 'loop_exec', type: '合并', position: { x: 0, y: 0 }, data: { label: '循环体 · 执行', nodeType: '合并', widgetValues: {} } },
+      ],
+      links: [],
+    },
+  },
+  /* geo 容器 (Geo Container)：带变换 / 显示开关 / 内部子网的 aziya.geo.v1 载体容器（D3） */
+  [GEO_CONTAINER_TYPE]: GEO_CONTAINER_DEF,
+  ...shellAgentDefs,
 };
+
+// geo 容器属壳内建节点：并入壳内建登记表，使 R14 包契约与内置 seam 锁同认它
+const shellBuiltinIds = SHELL_BUILTIN_TYPE_IDS as string[];
+if (!shellBuiltinIds.includes(GEO_CONTAINER_TYPE)) shellBuiltinIds.push(GEO_CONTAINER_TYPE);
 
 export default { nodeDefs }

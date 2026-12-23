@@ -1,0 +1,26 @@
+{
+  "name": "数值统计",
+  "page": "util-num-stats-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "num_stats_1",
+      "type": "util.num-stats",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.num-stats",
+        "title": "数值统计",
+        "widgetValues": {
+          "precision": "2"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

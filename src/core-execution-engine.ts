@@ -43,12 +43,18 @@ import { NODE_EXECUTORS } from './node-executors.ts';
 // 容器（子图）节点的递归执行。判据是「这颗节点带不带 data.subgraph」而不是类型名
 //   （见 subgraph-run 头注那条 P3 口径），所以引擎只在这里问一句结构，不认识任何型号。
 import { isContainerNode, runContainerSubgraph } from './node-subgraph-run.ts';
+// T6：决策循环节点（loopProtocol=decision）走通用循环协议执行器
+import { isDecisionLoopNode, runDecisionLoopNode } from './node-decision-loop.ts';
 import { adaptLegacyExecutor, createEvaluationResult, createNodeRuntimeSnapshot } from './node-runtime-contract.ts';
 import { cacheKeyFor, cloneOutputs } from './node-cook-cache.ts';
 import { resolveNodeWidgetValues } from './core-expr-eval.ts';
+// T4：参数级表达式（def meta.expression）在执行前求值，结果进执行器参数
+import { applyParamExpressions, paramExpressionRows } from './node-param-expression.ts';
 import { projectNodeInputs } from './node-port-attributes.ts';
 // 单节点执行委托（第一条窄路径）：只在解析处做包装式注入，未命中/关闭时原样返回原解析结果
 import { wrapExecutorWithDelegate } from './node-delegate.ts';
+// 数据载体判别（P1/P2）：输入侧识别 + 结果侧回写，无 __carrier__ 的老输出走原路
+import { ATTRIBUTE_LEVELS, isDataCarrier, writeAttribute, type AttributeLevel, type DataCarrier } from './core-data-carrier.ts';
 
 // ─── 前端直连 Ollama 已下线（platform-08-3，用户拍板「只用设置→模型服务里配置的调用方式」）───
 // 历史包袱已删除：directOllamaChat / directOllamaStream / ollamaChatEndpoint / ollamaModelName
@@ -168,14 +174,77 @@ function awaitWithAbort(promise, signal, label) {
 
 // ─── 收集节点输入 ────────────────────────────────────────────────────────
 
+/** 载体视图挂载键：非枚举挂载，不进老输入键集合/Object.keys/JSON */
+export const CARRIER_INPUT_KEY = '__carrier__';
+
+/** 载体输入视图：端口 → 该端口上的载体数组，以及全部载体（按收集顺序） */
+export interface CarrierInputView {
+  byPort: Record<string, unknown[]>;
+  carriers: unknown[];
+}
+
+/** 纯函数：从输入端口值识别载体（含多源展平后数组里的载体），无载体返回 null */
+export function carrierOfInputs(inputs): CarrierInputView | null {
+  if (!inputs || typeof inputs !== 'object') return null;
+  const byPort: Record<string, unknown[]> = {};
+  const carriers: unknown[] = [];
+  for (const [port, v] of Object.entries(inputs)) {
+    if (port === CARRIER_INPUT_KEY) continue;
+    const found: unknown[] = [];
+    if (isDataCarrier(v)) found.push(v);
+    else if (Array.isArray(v)) {
+      for (const item of v) if (isDataCarrier(item)) found.push(item);
+    }
+    if (found.length) {
+      byPort[port] = found;
+      carriers.push(...found);
+    }
+  }
+  return carriers.length ? { byPort, carriers } : null;
+}
+
+/** 写指令挂载键：执行器返回端口表里的内部指令，normalized 不保留 */
+export const CARRIER_WRITES_KEY = '__carrierWrites__';
+
+/** 载体写指令（level ∈ ATTRIBUTE_LEVELS），只经 writeAttribute 落盘 */
+export interface CarrierWrite {
+  level: AttributeLevel;
+  element: number;
+  name: string;
+  value: unknown;
+}
+
+/** 深拷贝纯数据载体，禁止原地改上游 results 里的载体 */
+function cloneCarrier<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(cloneCarrier) as unknown as T;
+  if (v && typeof v === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(v)) out[k] = cloneCarrier(val);
+    return out as T;
+  }
+  return v;
+}
+
+/** 统一载体回写：唯一经 writeAttribute 的写入口，细盖粗覆盖链只在 readAttribute 解析 */
+export function applyCarrierWrites(carrier: DataCarrier, writes: unknown): void {
+  if (!Array.isArray(writes)) return;
+  for (const w of writes) {
+    if (!w || typeof w !== 'object') continue;
+    const { level, element, name, value } = w as Partial<CarrierWrite>;
+    if (typeof level !== 'string' || !(ATTRIBUTE_LEVELS as readonly string[]).includes(level)) continue;
+    writeAttribute(carrier, level as AttributeLevel, Number(element), String(name), value);
+  }
+}
+
 /**
  * 从已执行的节点输出中收集某节点的所有输入
  * @param {Object} node 目标节点
  * @param {Array} edges 全部边
  * @param {Map} outputs 已执行的节点输出 { nodeId → { portName: value } }
- * @returns {Object} { portName: value }
+ * @param {Object} seeds 「无边但有值」注入位
+ * @returns {Object} { portName: value }；有载体时额外挂非枚举 __carrier__ 视图
  */
-function collectInputs(node, edges, outputs, seeds) {
+export function collectInputs(node, edges, outputs, seeds) {
   const inputs = {};
   const portSourceCount = {};  // dstPort → 已收集的源数量 (用于判断是否多源)
   for (const e of edges) {
@@ -213,6 +282,13 @@ function collectInputs(node, edges, outputs, seeds) {
       if (v === undefined) continue;
       inputs[port] = v;
     }
+  }
+  // 载体侧带：非枚举 __carrier__ 视图，老输入键与无载体路径均零改动
+  const carrierView = carrierOfInputs(inputs);
+  if (carrierView) {
+    Object.defineProperty(inputs, CARRIER_INPUT_KEY, {
+      value: carrierView, enumerable: false, configurable: true, writable: true,
+    });
   }
   return inputs;
 }
@@ -322,6 +398,37 @@ export async function executeGraph(nodes, edges, opts = {}) {
   // 表达式解析的同一轮结果表：A 的表达式引用 B，B 的表达式引用 A 会在这一步报循环；
   // 同一轮里重复解析同一个节点不会二次递归
   const resolvedWidgetValues = new Map<string, Record<string, unknown>>();
+  // T4：参数级表达式求值（同节点变量 + ch('节点/参数') 跨节点引用，跨节点环报错不死循环）
+  const paramExprVisiting = new Set<string>();
+  const resolveNodeParams = (id: string, targetNode: any, def: any, base: Record<string, unknown>): Record<string, unknown> => {
+    const rows = paramExpressionRows(def);
+    if (!rows.length) return base;
+    if (paramExprVisiting.has(id)) throw new Error(`表达式循环引用: ${id}`);
+    paramExprVisiting.add(id);
+    try {
+      return applyParamExpressions(rows, base, (channelPath) => {
+        const slash = String(channelPath).indexOf('/');
+        if (slash <= 0) throw new Error(`非法通道路径「${channelPath}」`);
+        const targetId = String(channelPath).slice(0, slash);
+        const paramName = String(channelPath).slice(slash + 1);
+        const refNode = targetId === id ? targetNode : nodeMap.get(targetId);
+        if (!refNode) throw new Error(`通道引用找不到节点「${targetId}」`);
+        let refValues: Record<string, unknown>;
+        if (targetId === id) {
+          refValues = base;
+        } else {
+          const refType = refNode.data?.nodeType || refNode.type;
+          const refBase = resolveNodeWidgetValues(targetId, refNode, nodeMap, resolvedWidgetValues);
+          const refDef = typeof getNodeDef === 'function' ? getNodeDef(refType) : null;
+          refValues = resolveNodeParams(targetId, refNode, refDef, refBase);
+        }
+        if (refValues[paramName] === undefined || refValues[paramName] === null) throw new Error(`通道引用找不到参数「${channelPath}」`);
+        return Number(refValues[paramName]);
+      });
+    } finally {
+      paramExprVisiting.delete(id);
+    }
+  };
 
   // 环上的节点根本没执行，此前只写日志不进 errors ⇒ 调用方 (routes-wq-run / MCP 工具)
   // 拿到 errors.length===0 就报 ok:true，一整轮空跑被当成成功。
@@ -388,7 +495,9 @@ export async function executeGraph(nodes, edges, opts = {}) {
       inputs = attr.inputs;
       for (const w of (attr as { warnings?: string[] }).warnings || []) opts.onNodeLog?.({ nodeId, type: nodeType, level: 'warn', page: opts.page, message: w });
       if (attr.errors.length) { const e = new Error(attr.errors.join('; ')); e.port = attr.errors[0].includes('端口 IN') ? 'IN' : undefined; throw e; }
-      const wv = resolveNodeWidgetValues(nodeId, node, nodeMap, resolvedWidgetValues);
+      const wvBase = resolveNodeWidgetValues(nodeId, node, nodeMap, resolvedWidgetValues);
+      const wv = resolveNodeParams(nodeId, node, legacyDef, wvBase);
+      if (runtime && wv !== wvBase) runtime.parameters = { ...runtime.parameters, ...wv };
       // 带 `data.subgraph` 的节点由引擎递归执行（结构性，不是按型号特例 —— 见 subgraph-run 头注）。
       //   刻意排在「找不到执行器就透传」那条兜底**之前**，因为兜底会把容器当普通节点交回
       //   `{OUTPUT: 第一条输入}` ⇒ 里面的节点一次都不跑，而界面上这颗容器显示「跑完了」：
@@ -397,7 +506,8 @@ export async function executeGraph(nodes, edges, opts = {}) {
       //   那份实现比通用递归多一件事），通用递归只做「没人为这一型写过执行器」时的兜底。
       //   顺序反了就是把别人的功能判成不存在；不反则两条路都还堵着透传那条假成功。
       const registered = resolveExecutor(nodeType)
-      const executor = registered || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough);
+      const decisionLoop = isDecisionLoopNode(node, legacyDef)
+      const executor = decisionLoop ? runDecisionLoopNode : (registered || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough));
       const ctx = {
         nodes, edges, getNodeDef,
         runtime,
@@ -575,8 +685,23 @@ export async function executeGraph(nodes, edges, opts = {}) {
       const invoke = adaptLegacyExecutor(executor);
       const out = await awaitWithAbort(invoke(inputs, wv, { ...ctx, nodeId }), execSignal, `${nodeType} (${nodeId})`);
       const normalized = {};
+      let carrierWrites: unknown = null;
+      let outCarrier: DataCarrier | null = null;
       if (out && typeof out === 'object') {
-        for (const [k, v] of Object.entries(out)) normalized[k] = v;
+        for (const [k, v] of Object.entries(out)) {
+          if (k === CARRIER_WRITES_KEY) { carrierWrites = v; continue; }
+          if (k === CARRIER_INPUT_KEY && isDataCarrier(v)) { outCarrier = v; continue; }
+          normalized[k] = v;
+        }
+      }
+      // 载体回写（P2）：新产出载体优先，否则以输入载体深拷贝为基准，写指令只经 writeAttribute
+      const inCarrier = carrierOfInputs(inputs)?.carriers[0] ?? null;
+      const carrier = outCarrier ?? (inCarrier ? cloneCarrier(inCarrier) : null);
+      if (carrier) {
+        if (carrierWrites) applyCarrierWrites(carrier, carrierWrites);
+        Object.defineProperty(normalized, CARRIER_INPUT_KEY, {
+          value: carrier, enumerable: false, configurable: true, writable: true,
+        });
       }
       const sf = takeSoftFail(normalized, nodeId, nodeType);
       if (sf) softFailures.push(sf);

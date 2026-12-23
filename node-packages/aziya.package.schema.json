@@ -60,6 +60,11 @@
       "uniqueItems": true,
       "items": { "type": "string", "minLength": 1, "maxLength": 200 }
     },
-    "deprecated": { "type": "boolean" }
+    "deprecated": { "type": "boolean" },
+    "blueprints": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^blueprints/[^\\\\/]+\\.json$", "maxLength": 200 }
+    }
   }
 }

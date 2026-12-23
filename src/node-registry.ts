@@ -67,6 +67,7 @@ import { wireInputValues } from './core-wire-values.ts';
 
 // 属性栏/参数区也要说得出「这格被外壳接管了」—— 接管判据只有一份（subgraph-interface；的 widgetTakeover，经 store 接上响应式），这里只是把它递给 node-content，不在那边重算一遍
 let takeoverDegraded = false;
+const assetVariantRegistry = defaultAssetVariantRegistry();
 setNodeContentHost({
   getNodeDef,
   createWidget,
@@ -101,13 +102,37 @@ setNodeContentHost({
       return null;
     }
   },
+  // M4-b：属性栏按资产类型列变体；套用时原地写回真相源并 bump，画布/面板同帧跟上
+  variantsOf: (node) => {
+    const type = String(node?.type || (node?.data as any)?.nodeType || '')
+    if (!type) return []
+    return assetVariantRegistry.list(type, (node?.data as any)?.assetVersion)
+  },
+  applyVariant: (node, variantId) => {
+    const id = String(node?.id || '')
+    const type = String(node?.type || (node?.data as any)?.nodeType || '')
+    if (!id || !type) return
+    const variant = assetVariantRegistry.get(type, variantId, (node?.data as any)?.assetVersion)
+    if (!variant) return
+    try {
+      const target = (useUiStore().nodes || []).find((n: any) => String(n.id) === id) as any
+      if (!target) return
+      const next = applyAssetVariant(target, variant)
+      if (!target.data) target.data = {}
+      Object.assign(target.data, next.data)
+      bumpNodeDataRev(id)
+    } catch (e) {
+      logger.warn('node-registry', '套用资产变体失败:', id, variantId, e)
+    }
+  },
 });
 
 import { nodeStatus, nodeProgress, nodeErrorText, outputsOf } from './core-execution-status.ts';
 // 2026-10-05 助手远程操控：节点级「谁在操作」高亮（WS node_agent_op → agent-op-status.ts）
 import { agentOps } from '../node-packages/agent/core/agent-op-status.ts';
 // 2026-10-05 性能收口：卡片按节点读 data 修订号（写哪颗只有那颗重 diff，不再 O(N)）
-import { nodeDataRevMap } from './node-data-rev.ts';
+import { nodeDataRevMap, bumpNodeDataRev } from './node-data-rev.ts';
+import { applyAssetVariant, defaultAssetVariantRegistry } from './shell-asset-variants.ts';
 // G2: 运行时注入插件节点的执行器 (D2 提供 setNodeExecutor)
 import { setNodeExecutor, NODE_EXECUTORS } from './node-executors.ts';
 // G2: 从已 definePlugin 的插件注册表中读取节点定义并合并到节点库
@@ -140,8 +165,12 @@ import { useToastStore } from './ui-toast.ts';
 import { useUiStore } from './ui-store.ts';
 // K1: 节点定义 schema 校验
 import { validateNodeDefs } from './node-def-schema.ts';
+// D4: 节点场合分层（geo 对象容器 / SOP 子网算子 / 其它场合）
+import { NODE_CONTEXTS, contextOfNodeType, isNodeContext, registerNodeContext } from './node-context.ts';
 // 壳内置通用节点 (合并/循环/分裂): 定义住 core-nodes.ts, 每次加载合并进 _nodesDef (执行器已在 NODE_EXECUTORS)
 import { nodeDefs as coreNodeDefs } from './core-nodes.ts';
+// D3: geo 容器执行器注册（定义随 core-nodes 合并进 _nodesDef，执行器随模块加载进 NODE_EXECUTORS）
+import { registerGeoContainerExecutor } from './geo-container-node.ts';
 // S 批：REST 一律绝对地址（避免依赖 dev proxy，脱离 dev 时相对地址打 :5173 达 8787 后端失败）
 import { getHttpBase } from './core-connection-config.ts';
 // 图像产物条（nodeOutputRefs/renderNodeOutputStrip）已随 2026-10-30「恒瓦片」裁定退役；（Board/独立页自己的产物区还活着）—— 识别口径仍归 lib/comfy-output-refs.ts，消费方在那里
@@ -149,6 +178,7 @@ const REST_BASE = (typeof process !== 'undefined' && process.env && process.env.
 
 // 登记对账探针 (决议 #3): 每个包 apply 前后取能力表键集合差 = 它实际贡献的**节点类型名**；与 manifest.types 不平即拒绝装载。只取能力表、不取使用态渲染器表 —— 渲染器键 (usage.block)；是板块内部标识，节点库隐形只认类型名，把渲染器键也要求进清单属于凭空加契约；挂在 node-registry 而非 node-package —— 后者 import 注册表会接上 node-capability →；node-packages/index → node-graph → node-package 的回边
 setRegistrationProbe(() => listNodeCapabilities());
+registerGeoContainerExecutor(); // D3: geo 容器执行器注册（idempotent；与 core-nodes 的 def 合并配对）
 
 // ─── 自定义组件映射 (优先级高于默认组件工厂) ──────────────────────────；2026-09-24 旧文档兼容退役: 参数(ParameterNode) / Python(PythonNode) 两个特例组件随其执行器删去；使用 markRaw 包装避免 Vue 对组件做无用的响应式代理 (vue-flow 要求)
 const _customComponents = {
@@ -200,6 +230,7 @@ export function registerPluginNodes(plugin) {
   for (const n of plugin.nodes) {
     if (!n || !n.type) continue;
     _nodesDef[n.type] = n.def;
+    syncNodeContext(n.type, n.def);
     if (typeof n.executor === 'function') {
       setNodeExecutor(n.type, n.executor);
     }
@@ -355,6 +386,7 @@ async function loadNodeDefsNow(forceRefresh = false) {
       applyUiBlocks(); // T6.1: 合并任意 UI 区块=节点
       mergeNodeCapabilities(_nodesDef); // N2.1: 合并能力包节点 (4 板块) 的 canvas 定义
       mergeCoreNodes(_nodesDef); // 壳内置通用节点 (合并/循环/分裂)
+      syncNodeContexts(_nodesDef); // D4: 同步节点定义自带 context 到场合表
       applyNodeAvailability(_nodesDef); // nodes-10: 登记可用性声明 (nodeDef.availability / 内置映射)
       normalizeNodeCategories(_nodesDef); // nodes-34: 统一分类词表归一 (数据源级)
       // 先按「哪颗节点有包可归」重算兜底包与隐形表，再剪 —— 顺序反了剪的就是上一轮的账
@@ -383,6 +415,7 @@ async function loadNodeDefsNow(forceRefresh = false) {
           applyUiBlocks(); // T6.1: 兜底场景也合并任意 UI 区块=节点
           mergeNodeCapabilities(_nodesDef); // N2.1: 兜底场景也合并能力包节点
           mergeCoreNodes(_nodesDef); // 兜底场景同口径合并壳内置通用节点
+          syncNodeContexts(_nodesDef); // D4: 兜底场景同口径同步场合表
           applyNodeAvailability(_nodesDef); // nodes-10: 兜底场景也登记可用性声明 (对齐主路径)
           normalizeNodeCategories(_nodesDef); // nodes-34: 兜底场景同样归一分类
           pruneHiddenNodePackages(_nodesDef); // 兜底场景同口径剪枝
@@ -425,6 +458,68 @@ function normalizeNodeCategories(nodesDef) {
       def.category = normalizeCategory(def.category);
     }
   }
+}
+
+/** D4: 登记节点定义自带的 context 字段（与内置归属冲突时告警不阻断） */
+function syncNodeContext(type, def) {
+  if (!def || typeof def !== 'object' || !isNodeContext(def.context)) return;
+  try {
+    registerNodeContext(type, def.context);
+  } catch (e) {
+    logger.warn('NodeRegistry', '节点场合归属冲突:', e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** D4: 合并完成后同步整表 context 字段 */
+function syncNodeContexts(nodesDef) {
+  if (!nodesDef || typeof nodesDef !== 'object') return;
+  for (const [type, def] of Object.entries(nodesDef)) syncNodeContext(type, def);
+}
+
+/** D4: 取节点场合（def.context 声明优先，未标注按 node-context 默认归类派生） */
+export function getNodeContext(type) {
+  const t = String(type ?? '').trim();
+  const def = _nodesDef && _nodesDef[t];
+  if (def && typeof def === 'object' && isNodeContext(def.context)) return def.context;
+  return contextOfNodeType(t);
+}
+
+/** D4: 按场合过滤节点库（跳过 deprecated，形状同 getNodesByCategory 单组 { names, defs }） */
+export function getNodesByContext(ctx) {
+  const result: { names: string[]; defs: Record<string, any> } = { names: [], defs: {} };
+  if (!isNodeContext(ctx) || !_nodesDef) return result;
+  for (const [name, def] of Object.entries(_nodesDef)) {
+    if (def?.deprecated) continue;
+    if (getNodeContext(name) !== ctx) continue;
+    result.names.push(name);
+    result.defs[name] = def;
+  }
+  return result;
+}
+
+/** D4: 按场合校验节点放置（不合法时 error 含类型、期望场合、实际场合） */
+export function validateNodeInContext(type, ctx) {
+  const t = String(type ?? '').trim();
+  const actual = getNodeContext(t);
+  if (!isNodeContext(ctx)) {
+    return {
+      ok: false,
+      error: `节点类型 ${t || '(空)'} 的期望场合非法：${String(ctx ?? '')}（实际场合：${actual}，允许 ${NODE_CONTEXTS.join('/')}）`,
+      type: t,
+      expectedContext: null,
+      actualContext: actual,
+    };
+  }
+  if (actual !== ctx) {
+    return {
+      ok: false,
+      error: `节点类型 ${t || '(空)'} 不属于场合 ${ctx}（期望场合：${ctx}，实际场合：${actual}）`,
+      type: t,
+      expectedContext: ctx,
+      actualContext: actual,
+    };
+  }
+  return { ok: true, type: t, expectedContext: ctx, actualContext: actual };
 }
 
 /* 获取所有节点类型名 (按 category 分组)；nodes-02-5: 过滤已弃用 UI 节点 (NavItem 等收编进板块, 从节点库隐藏)；nodes-12: 返回 { category: { names: string[], defs: Record<string, object> } }；— names 保持原 string[] 语义（NodeLibraryPanel 等既有消费方零改动）；— defs 附带节点定义对象（nodes-10 可用性门展示"不可用原因"的数据源）；nodes-34: 弃用判定改走 def.deprecated 标记；分类经 CATEGORY_ALIAS 归一收敛；@returns {Object} { "通用": { names: ["参数", "Python"], defs: { "参数": {...} } }, ... } */

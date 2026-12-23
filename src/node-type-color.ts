@@ -21,6 +21,7 @@
  * ============================================================================
  */
 import { NODE_COLOR_MAP, nodeColorOf } from './node-color-map.ts'
+import { assetTypeStem } from './shell-asset-version.ts'
 
 /** 本仓类型 id → Houdini 类型全名（精确命中优先）。键与 node-shape-map.ts 的 EXACT_SHAPE_BY_TYPE 同语义。 */
 export const EXACT_HOUDINI_KEY_BY_TYPE: Readonly<Record<string, string>> = {
@@ -42,6 +43,33 @@ export const EXACT_HOUDINI_KEY_BY_TYPE: Readonly<Record<string, string>> = {
   'subarray.source': 'Sop/file',
   'subarray.filter': 'Sop/switch',
   'subarray.flow': 'Sop/null',
+  // T6/T8/T12：决策循环 + 通用 Agent 资产 + 24 个 util.* 纯函数工具包显式登记（普通计算 → Sop/null）
+  '决策循环': 'Sop/null',
+  'shell.agent': 'Sop/null',
+  'util.array-chunk': 'Sop/null',
+  'util.array-flatten': 'Sop/null',
+  'util.array-group': 'Sop/null',
+  'util.array-range': 'Sop/null',
+  'util.array-sort': 'Sop/null',
+  'util.array-uniq': 'Sop/null',
+  'util.base64-codec': 'Sop/null',
+  'util.date-add': 'Sop/null',
+  'util.date-diff': 'Sop/null',
+  'util.hash-text': 'Sop/null',
+  'util.json-diff': 'Sop/null',
+  'util.json-flatten': 'Sop/null',
+  'util.json-merge': 'Sop/null',
+  'util.json-sort-keys': 'Sop/null',
+  'util.num-clamp': 'Sop/null',
+  'util.num-round': 'Sop/null',
+  'util.num-stats': 'Sop/null',
+  'util.text-case': 'Sop/null',
+  'util.text-pad': 'Sop/null',
+  'util.text-replace': 'Sop/null',
+  'util.text-split': 'Sop/null',
+  'util.text-stats': 'Sop/null',
+  'util.text-trim': 'Sop/null',
+  'util.url-build': 'Sop/null',
   // 装载/数据源 → file（与形状 tabbed_left 同一批节点）
   'comfyui-nodes/load-image': 'Sop/file',
   'comfyui-nodes/clip-loader': 'Sop/file',
@@ -85,6 +113,12 @@ export function nodeTypeColorOf(type: unknown): string | null {
   if (typeof type !== 'string' || !type) return null
   const exact = EXACT_HOUDINI_KEY_BY_TYPE[type]
   if (exact && NODE_COLOR_MAP[exact]) return nodeColorOf(exact)
+  // 版本后缀不参与配色判定（Houdini：同一算子的不同版本同色）→ 回落干名再查一次
+  const stem = assetTypeStem(type)
+  if (stem !== type) {
+    const byBase = EXACT_HOUDINI_KEY_BY_TYPE[stem]
+    if (byBase && NODE_COLOR_MAP[byBase]) return nodeColorOf(byBase)
+  }
   const slash = type.indexOf('/')
   if (slash > 0) {
     const byPrefix = HOUDINI_KEY_BY_PREFIX[type.slice(0, slash)]

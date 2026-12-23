@@ -16,6 +16,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { AnSearch } from './node-widgets.ts'
+import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameHeader, PanelFrameRow, PanelFrameSearchRow, PanelFrameTitle } from './ui-panel-frame.ts'
 import { fiberStateName, type FiberState } from './node-fiber.ts'
 import { putPackagesState, fetchWorkflowUsage, isExternalPackagesMode } from './node-package-host.ts'
 import { groupOfPackage, groupStateOf } from './node-package-group.ts'
@@ -402,7 +403,7 @@ async function applyOpened(slugs: string[], want: boolean, okText: string) {
     text:
       okText +
       (loadedBack ? `（当场装回 ${loadedBack} 枚）` : '') +
-      (cascaded ? ` · 连带级联卸下 ${cascaded} 枚依赖方，它们的节点一并隐形` : ''),
+      (cascaded ? ` · 连带级联卸下 ${cascaded} 枚依赖方` + ' · 它们的节点一并隐形' : ''),
   }
 }
 
@@ -449,7 +450,7 @@ async function uninstallItem(m: GroupRow) {
     if (m.entry) {
       try { installer.uninstall(m.entry.id) } catch (e) {
         if ((e as { code?: string }).code !== 'package-in-use') throw e
-        notice.value = { kind: 'err', text: `卸载失败：${m.market?.name || m.slug} 正在使用（画布实例或运行中）` }
+        notice.value = { kind: 'err', text: `卸载失败：${m.market?.name || m.slug} 正在使用` }
         return
       }
     }
@@ -489,12 +490,12 @@ async function toggleInstalled(m: GroupRow) {
 
 /** 导入 .azpkg（2026-12-07 分发标准）：pickFile → POST /api/node-packages/import → 契约闸/落盘/物化全在后端；
  *  同 id 已存在 → needsForce 弹确认（写明升级/降级）→ 带 force 重发；桌面壳没有 pickFile 时如实说明 */
-async function importAzpkgFlow(force = false, pickedPath?: string) {
+async function importAzpkgFlow(force = false, pickedPath?: string, forceBlueprints = false) {
   const electron = (window as unknown as { electron?: { pickFile?: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }> }) => Promise<string | null> } }).electron
   let file = pickedPath || ''
   if (!file) {
     if (!electron?.pickFile) {
-      notice.value = { kind: 'info', text: '导入 .azpkg 需要在桌面应用里进行（网页态请把包解压进节点包目录后点 ⟳）' }
+      notice.value = { kind: 'info', text: '导入 .azpkg 需在桌面应用进行 · 网页态请把包解压进节点包目录后点 ⟳' }
       return
     }
     file = (await electron.pickFile({ title: '选择节点包（.azpkg）', filters: [{ name: 'Aziya 节点包', extensions: ['azpkg'] }] })) || ''
@@ -505,16 +506,29 @@ async function importAzpkgFlow(force = false, pickedPath?: string) {
   importing.value = true
   notice.value = { kind: 'info', text: '正在校验导入…' }
   try {
-    const r = await (restFetch(cfg, '/api/node-packages/import', { method: 'POST', timeout: 60000, body: { file, force } }) as Promise<{ ok?: boolean; needsForce?: boolean; id?: string; version?: string; oldVersion?: string; newVersion?: string; downgrade?: boolean; workflows?: number; error?: string }>)
+    const r = await (restFetch(cfg, '/api/node-packages/import', { method: 'POST', timeout: 60000, body: { file, force, forceBlueprints, allowBlueprintDowngrade: forceBlueprints } }) as Promise<{ ok?: boolean; needsForce?: boolean; id?: string; version?: string; oldVersion?: string; newVersion?: string; downgrade?: boolean; workflows?: number; blueprintErrors?: string[]; blueprintReport?: Array<{ note?: string }>; error?: string }>)
+    if (r.needsForce && r.blueprintErrors?.length) {
+      const go = await askConfirm({ title: '蓝图撞版本', body: r.blueprintErrors.join('\n') + '\n\n确定覆盖本机蓝图（旧版会保留进历史表）？', cta: '覆盖蓝图', destructive: true })
+      if (go) await importAzpkgFlow(force, file, true)
+      else notice.value = { kind: 'info', text: '已取消蓝图覆盖' }
+      return
+    }
     if (r.needsForce) {
       const dir = r.downgrade ? '降级' : '升级'
-      const go = await askConfirm({ title: `覆盖安装 ${r.id}`, body: `已装 v${r.oldVersion || '—'}，导入的是 v${r.newVersion || '—'}（${dir}）。将覆盖包目录；预设工作流与用户改过的图保留。确定覆盖？`, cta: '覆盖安装', destructive: true })
-      if (go) await importAzpkgFlow(true, file)
+      const go = await askConfirm({ title: `覆盖安装 ${r.id}`, body: `已装 v${r.oldVersion || '—'} · 导入 v${r.newVersion || '—'}` + ` (${dir}) · 将覆盖包目录` + ' · 预设工作流与用户改过的图保留 · 确定覆盖?', cta: '覆盖安装', destructive: true })
+      if (go) await importAzpkgFlow(true, file, forceBlueprints)
       else notice.value = { kind: 'info', text: '已取消覆盖' }
       return
     }
     if (r.ok) {
-      notice.value = { kind: 'ok', text: `已导入 ${r.id} v${r.version}（预设工作流 ${r.workflows || 0} 张）—— 点 ⟳ 或重启后装载` }
+      const bpNotes = (r.blueprintReport || []).map((x) => x.note).filter(Boolean)
+      notice.value = {
+        kind: 'ok',
+        text: `已导入 ${r.id} v${r.version}` +
+          ` · 预设工作流 ${r.workflows || 0} 张` +
+          (bpNotes.length ? ' · 蓝图 ' + bpNotes.join(' / ') : '') +
+          ' · 点 ⟳ 或重启后装载',
+      }
       await refresh()
     } else {
       notice.value = { kind: 'err', text: `导入失败：${r.error || '未知错误'}` }
@@ -528,7 +542,7 @@ async function importAzpkgFlow(force = false, pickedPath?: string) {
 
 /** 盘上物理删除（区别于「禁用/池内卸载」）：删 node-packages/<id> 目录 + package-data + 开启状态，后端一并重建登记表 */
 async function removeOnDisk(slug: string) {
-  const go = await askConfirm({ title: `删除 ${slug}`, body: `将从节点包目录删除 ${slug}（含其节点、预设工作流与私有数据 package-data/${slug}），不可恢复。确定删除？`, cta: '删除', destructive: true })
+  const go = await askConfirm({ title: `删除 ${slug}`, body: `将从节点包目录删除 ${slug}` + ' · 含其节点 预设工作流与私有数据' + ` package-data/${slug}` + ' · 不可恢复 · 确定删除?', cta: '删除', destructive: true })
   if (!go) return
   const cfg = buildConnectionConfig()
   if (!cfg.httpBase) { notice.value = { kind: 'err', text: '还没连上后端 ⇒ 删不了' }; return }
@@ -697,15 +711,15 @@ onMounted(refresh)
     :style="embedded ? undefined : { width: panelWidth + 'px' }"
   >
     <div :class="embedded ? 'alpha-pkgs__inner' : 'alpha-lib__inner'">
-      <div v-if="!embedded" class="alpha-lib__header">
-        <span class="alpha-lib__title">节点包</span>
+      <PanelFrameHeader v-if="!embedded" class="alpha-lib__header">
+        <PanelFrameTitle class="alpha-lib__title">节点包</PanelFrameTitle>
         <div class="alpha-lib__header-actions">
           <span class="alpha-lib__count">{{ visibleGroups.length }} 组 · {{ tallyPackages }} 枚 · {{ tallyNodes }} 颗</span>
-          <button class="alpha-lib__header-btn" title="导入 .azpkg 节点包" aria-label="导入 .azpkg 节点包" @click="importAzpkgFlow()">{{ importing ? '…' : '⤓' }}</button>
-          <button class="alpha-lib__header-btn" title="重新扫描" aria-label="重新扫描" @click="refresh">⟳</button>
-          <button v-if="onBack" class="alpha-lib__header-btn" title="返回节点库" aria-label="返回节点库" @click="onBack()">←</button>
+          <PanelFrameActionButton class="alpha-lib__header-btn" title="导入 .azpkg 节点包" aria-label="导入 .azpkg 节点包" @click="importAzpkgFlow()">{{ importing ? '…' : '⤓' }}</PanelFrameActionButton>
+          <PanelFrameActionButton class="alpha-lib__header-btn" title="重新扫描" aria-label="重新扫描" @click="refresh">⟳</PanelFrameActionButton>
+          <PanelFrameActionButton v-if="onBack" class="alpha-lib__header-btn" title="返回节点库" aria-label="返回节点库" @click="onBack()">←</PanelFrameActionButton>
         </div>
-      </div>
+      </PanelFrameHeader>
 
       <div v-if="embedded" class="alpha-pkgs__tools">
         <span class="alpha-pkgs__tally">{{ visibleGroups.length }} 组 · {{ tallyPackages }} 枚 · {{ tallyNodes }} 颗</span>
@@ -714,10 +728,10 @@ onMounted(refresh)
         <button class="alpha-pkgs__link alpha-pkgs__rescan" title="重新扫描" @click="refresh">⟳</button>
       </div>
 
-      <div v-if="!embedded" class="alpha-pkgs__search-row">
+      <PanelFrameSearchRow v-if="!embedded" class="alpha-pkgs__search-row">
         <AnSearch v-model="localQuery" class="alpha-lib__search" placeholder="搜组名 / 包名 / 节点名…" />
         <button class="alpha-pkgs__chip" :class="{ 'is-on': onlyClosed }" :aria-pressed="onlyClosed" title="只看没装载的" @click="onlyClosed = !onlyClosed">未装载</button>
-      </div>
+      </PanelFrameSearchRow>
 
       <div class="alpha-pkgs__remote">
         <input
@@ -736,7 +750,7 @@ onMounted(refresh)
       <div v-if="usageError" class="alpha-pkgs__notice alpha-pkgs__notice--err">关联工作流没读到（{{ usageError }}）</div>
 
       <div v-if="blockedPkgs.length" class="alpha-pkgs__blocked">
-        <div class="alpha-pkgs__notice alpha-pkgs__notice--err">未通过检查 {{ blockedPkgs.length }} 只 —— 修完点 ⟳ 重新扫描（规则见 node-packages/PACKAGE-CONTRACT.md）</div>
+        <div class="alpha-pkgs__notice alpha-pkgs__notice--err">未通过检查 {{ blockedPkgs.length }} 只 · 修完点 ⟳ 重新扫描 · 规则见 node-packages/PACKAGE-CONTRACT.md</div>
         <div v-for="b in blockedPkgs" :key="b.slug" class="alpha-pkgs__blocked-item">
           <span class="alpha-pkgs__blocked-slug">▸ {{ b.slug }}</span>
           <ul class="alpha-pkgs__blocked-errors"><li v-for="(e, i) in b.errors" :key="i">{{ e }}</li></ul>
@@ -744,9 +758,7 @@ onMounted(refresh)
       </div>
 
       <div class="alpha-lib__content">
-        <div v-if="!visibleGroups.length && !apiMissing" class="alpha-lib__empty">
-          {{ groups.length ? '没有符合条件的包（清空搜索或取消「未装载」）' : '暂无节点包' }}
-        </div>
+        <PanelFrameEmpty v-if="!visibleGroups.length && !apiMissing" class="alpha-lib__empty" :text="groups.length ? '没有符合条件的包（清空搜索或取消「未装载」）' : '暂无节点包'" />
 
         <div v-for="g in visibleGroups" :key="g.id" class="alpha-lib__category">
           <div class="alpha-lib__category-header" :title="g.title" @click="toggleGroup(g.id)">
@@ -764,7 +776,7 @@ onMounted(refresh)
           </div>
           <div v-if="expanded.has(g.id)" class="alpha-lib__category-items">
             <template v-for="m in g.members" :key="m.slug">
-            <div class="alpha-lib__item alpha-pkgs__row" :title="tipOf(m, g)">
+            <PanelFrameRow class="alpha-lib__item alpha-pkgs__row" :title="tipOf(m, g)">
               <button class="alpha-pkgs__fold" type="button" :aria-expanded="expandedPackages.has(m.slug)" @click.stop="togglePackageExpanded(m.slug)">
                 {{ expandedPackages.has(m.slug) ? '▾' : '▸' }}
               </button>
@@ -784,7 +796,7 @@ onMounted(refresh)
                 :title="m.installed ? (m.opened ? '禁用' : '启用') : '安装'"
                 @click.stop="toggleInstalled(m)"
               ></button>
-            </div>
+            </PanelFrameRow>
             <div v-if="expandedPackages.has(m.slug)" class="alpha-pkgs__detail">
               <div class="alpha-pkgs__detail-desc">{{ m.market?.description || descOf(m) }}</div>
               <div class="alpha-pkgs__detail-meta">
@@ -870,6 +882,7 @@ onMounted(refresh)
   background: transparent;
 }
 .alpha-pkgs__inner { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.alpha-pkgs .alpha-lib__header { flex-shrink: 0; padding: 0 8px; border-bottom: 1px solid var(--an-border); }
 .alpha-pkgs .alpha-lib__content { flex: 1; min-height: 0; overflow-y: auto; display: block; padding: 2px 8px 12px; }
 .alpha-pkgs__tally { flex: 1 1 auto; color: var(--an-muted-foreground); font: var(--an-font-micro); letter-spacing: 0.02em; }
 .alpha-pkgs__rescan { font-size: 13px; }
@@ -893,7 +906,7 @@ onMounted(refresh)
   text-overflow: ellipsis;
 }
 .alpha-pkgs__sub { flex: 1 1 auto; min-width: 0; }
-.alpha-pkgs .alpha-lib__item { min-height: 34px; padding: 6px 8px; border-radius: 6px; }
+.alpha-pkgs .alpha-lib__item { min-height: 22px; padding: 0 8px; border-radius: 4px; }
 .alpha-pkgs .alpha-lib__item-info { min-width: 0; }
 .alpha-pkgs .alpha-lib__item-label { min-width: 0; font-size: var(--azb-item-title-size); font-weight: 600; line-height: 1.35; }
 .alpha-pkgs .alpha-lib__item-name {
@@ -936,7 +949,6 @@ onMounted(refresh)
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.alpha-pkgs__search-row { display: flex; align-items: center; gap: 6px; margin: 8px 10px; }
 .alpha-pkgs__search-row .alpha-lib__search { flex: 1; min-width: 0; margin: 0; }
 .alpha-pkgs__sub + .alpha-pkgs__sw { margin-left: 8px; }
 
@@ -946,7 +958,7 @@ onMounted(refresh)
   min-width: 0;
   height: 26px;
   padding: 0 8px;
-  border-radius: 5px;
+  border-radius: 4px;
   border: 1px solid var(--an-input-border);
   background: var(--an-input);
   color: var(--an-card-foreground);
@@ -977,12 +989,12 @@ onMounted(refresh)
   margin: 2px 8px 8px 30px;
   padding: 8px 9px;
   border: 1px solid var(--an-border);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--an-hover);
 }
 .alpha-pkgs__detail-desc { color: var(--an-muted-foreground); font: var(--an-font-caption); line-height: 1.5; }
-.alpha-pkgs__detail-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; color: var(--an-muted-foreground); font: var(--an-font-micro); }
-.alpha-pkgs__detail-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.alpha-pkgs__detail-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; color: var(--an-muted-foreground); font: var(--an-font-micro); }
+.alpha-pkgs__detail-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .alpha-pkgs__btn--primary { color: var(--an-primary); border-color: var(--an-primary); }
 .alpha-pkgs__btn:disabled { opacity: 0.55; cursor: default; }
 
@@ -991,7 +1003,7 @@ onMounted(refresh)
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   padding: 2px 8px 6px 28px;
 }
 .alpha-pkgs__usedlabel { color: var(--an-muted-foreground); font: var(--an-font-micro); }
@@ -1081,7 +1093,7 @@ onMounted(refresh)
 .alpha-pkgs__foot {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 8px 10px 14px;
 }
 .alpha-pkgs__link {
@@ -1103,9 +1115,9 @@ onMounted(refresh)
 }
 .alpha-pkgs__advname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .alpha-pkgs__advmeta { flex: none; color: var(--an-muted-foreground); font: var(--an-font-micro); }
-.alpha-pkgs__advacts { flex: none; display: flex; gap: 4px; }
+.alpha-pkgs__advacts { flex: none; display: flex; gap: 6px; }
 .alpha-pkgs__btn {
-  padding: 1px 7px;
+  padding: 0 8px;
   border-radius: 4px;
   border: 1px solid var(--an-input-border);
   background: transparent;

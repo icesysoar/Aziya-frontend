@@ -7,6 +7,7 @@ import { getPortShape } from './node-port-types.ts';
 import { useUiStore } from './ui-store.ts';
 import { portLeft } from './node-widget-renderers.ts';
 import { drivenInputIds, drivenOutputIds, buildShellRows, portFaceType, portSourceOf, portDisplayName } from './node-subgraph-interface.ts';
+import { readPromotedParams } from './node-promote.ts';
 import type { EdgeLike } from './node-subgraph-interface.ts';
 import { subgraphEnterDetail } from './node-subgraph-container.ts';
 // 忽略态的判据共用引擎那一份（node-registry 三形态挂的就是这两个函数）；于是真实形状是「按下去它真的不跑了，而屏上一点变化没有」⇒ 用户读成「蓝图忽略不了」
@@ -150,12 +151,20 @@ export default defineComponent({
       const name = props.data.blueprintName || '子图蓝图';
       const inputs = props.data.inputs || [];
       const outputs = props.data.outputs || [];
+      // 定义里的提升参数接口（名字/类型/默认值/顺序）驱动实例端口与可写格子渲染。
+      const subForRows = (props.data as { subgraph?: { nodes?: Array<Record<string, any>> } } | undefined)?.subgraph;
+      const promotedParams = readPromotedParams(subForRows || props.data);
+      const promotedOfPort = (port: any) => {
+        const pf = port?.promotedFrom;
+        if (!pf) return undefined;
+        return promotedParams.find((x) => x.promotedFrom.nodeId === String(pf.nodeId) && x.promotedFrom.widgetKey === String(pf.widgetKey));
+      };
       // 设计稿: 端口色=节点类型色 (蓝图色, 支持用户自定义颜色覆盖)
       const nodeColor = props.data?.color || BLUEPRINT_COLOR;
 
       // （用户：「接口连上的那个地方，它会变成对应的属性…」）：壳上这几颗点的**颜色**跟着；这根线另一头那个端口走（`portFaceType` 与边界块共读同一份）。只改颜色与悬浮说明里的；类型字样，不改把手 id —— id 是边数据里的身份，拿现读类型去拼 id 就是「端点穿节点中心」；那一族（/都记过）
       const faceOf = (port: any) => {
-        const face = portFaceType(portSourceOf(port), port)
+        const face = promotedOfPort(port)?.type || portFaceType(portSourceOf(port), port)
         return { type: face, color: getPortColor(face) }
       }
       /* 顶边那一排 = **接口段的每一格都给一颗把手**（，无条件）；（用户第二次实拍驳回「点骑在自己那一行」）：**接口那排点全部留在整个节点的；顶边 / 底边，连没连上都不动位置。** 行只负责名字、来源与那一格的值 */
@@ -164,7 +173,11 @@ export default defineComponent({
       /** 把手 id 的取法只这一处（两种容器两套 id 方案的事实在这里汇合） */
       const handleIdOf = (p: any) => (hasContent ? (p.id || p.name) : portHandleId(p.name || p.id, p.type || 'STRING'));
       /** 点要说的那个名字 = 行上显示的那个名字，**同一份判据**（`portDisplayName` 一处） */
-      const nameOfPort = (p: any) => portDisplayName(p, portSourceOf(p)) || String(p?.name || p?.id || '');
+      const nameOfPort = (p: any) => {
+        const alias = typeof p?.alias === 'string' ? p.alias.trim() : '';
+        if (alias) return alias;
+        return promotedOfPort(p)?.name || portDisplayName(p, portSourceOf(p)) || String(p?.name || p?.id || '');
+      };
       const inputHandles = (inputs || []).map((inp: any, idx: number) =>
         createHandle('target',
           handleIdOf(inp),
@@ -190,12 +203,12 @@ export default defineComponent({
         portLabel(nameOfPort(out), faceOf(out).type, 'out', idx, (outputs || []).length));
 
       /* 下巴里该出现哪几行（①② + /的参数格例外）；判据不在本文件里：`buildShellRows` 那一处收「外部真在这格上供值」的数据端口，加上；「没接线但真读得出控件规格」的参数提升格。行与点的关系：把手每格都给、全在边那一列；行只管名字与值 */
-      const subForRows = (props.data as { subgraph?: { nodes?: Array<Record<string, any>> } } | undefined)?.subgraph;
       const shellRows = buildShellRows(
         {
           inputs: inputs as ShellPort[],
           outputs: outputs as ShellPort[],
           nodes: Array.isArray(subForRows?.nodes) ? subForRows!.nodes! : [],
+          promotedParams,
         },
         {
           drivenIn,

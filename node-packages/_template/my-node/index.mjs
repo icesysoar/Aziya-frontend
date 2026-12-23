@@ -22,6 +22,7 @@ export function register(ctx) {
       '## 参数',
       '- `greeting`（text，默认 `你好`）：无上游文本时使用的默认问候语。',
       '- `mode`（select，默认 `plain`）：`plain` 原样输出；`dated` 追加运行当日日期（运行时计算，不写死日期）。',
+      '- 原语链参数形态（契约 §16，模板仅示范形态，不新增具体业务原语类型）：`carrier` 固定 `aziya.geo.v1`；单条原语统一签名 `(carrier, params) → carrier`；有序原语列表每项 = 原语名 + params；写入只走壳的 `writeAttribute`，细盖粗覆盖链（vertex > point > primitive > detail）由载体单点负责；参数不得隐式改端口拓扑；串多条原语时逐条传递 carrier，失败即停并报原语序号（从 1 起）。',
       '',
       '## 输入输出',
       '- 输入 `SRC`（STRING，`required: false`，最多 1 条）：上游文本，可不接。',
@@ -30,6 +31,7 @@ export function register(ctx) {
       '## 例子',
       '- 不接上游、`greeting="你好"`、`mode=plain` → `OUT="你好"`。',
       '- `SRC="Aziya"`、`mode=dated` → `OUT="Aziya @ 当天日期"`。',
+      '- 原语包照此按参数列表串行多条原语：上一条返回的 carrier 即下一条入参；第 2 条失败即停并报「原语序号 2」。',
     ].join('\n'),
     widgets: {
       greeting: { type: 'text', default: '你好' },
@@ -73,6 +75,7 @@ export function register(ctx) {
       '',
       '## 参数',
       '- 无普通参数（复合节点不能同时声明 widgets / inputs / outputs / execute）；内部节点的参数写在 subgraph.nodes[].data.widgetValues。',
+      '- 原语链参数形态见 §16 与 my.help：单节点可串多条 `(carrier, params) → carrier` 原语，写入只走 `writeAttribute`，失败即停并报原语序号；复合节点用 subgraph 串接，不向壳源码新增具体业务节点类型。',
       '',
       '## 输入输出',
       '- 输入 `文本`（STRING）：接到内部节点 n1 的 SRC。',

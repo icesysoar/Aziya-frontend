@@ -17,6 +17,8 @@ import { portsOfNode, linkKey } from './node-port-slots.ts'
 import { handlePortNameOf, handlePortTypeOf } from './node-port-types.ts'
 // 群组那一族的判定与名单只在 port-bus-scope.ts 一处；板块身份只在 node-capability 一处
 import { getNodeCapability } from './node-capability.ts'
+// 面板壳共享间距（C4）：本件无头部/搜索/空态/列表行，只复用面板级间距样式
+import { panelFrameClass, panelFrameStyle } from './ui-panel-frame.ts'
 import { isGroupBoard } from '../node-packages/bridge/core/bridge-board-scope.ts'
 import { usePortLink, type PortConnection } from './composable-use-port-link.ts'
 interface LooseNode { id?: string; type?: string; data?: any; [k: string]: any }
@@ -211,7 +213,7 @@ watch(homeId, () => disarm())
 </script>
 
 <template>
-  <div v-if="usable && inScope && inputFamilies.length" class="rsp-ports">
+  <div v-if="usable && inScope && inputFamilies.length" class="rsp-ports" :class="panelFrameClass('gap')" :style="panelFrameStyle('gap')">
     <!-- 只剩这一排圆点：**不写「输入」二字**，也不带别的字。
          位置在标题栏（宿主把它挂在那一处）—— 栏底那一版会被浮层盖住看不清，
          2026-11-03 用户实拍点名。顶部最多四颗，一类一颗，哪一类有输入进来才画哪一颗。

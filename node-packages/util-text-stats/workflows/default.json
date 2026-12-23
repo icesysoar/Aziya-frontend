@@ -1,0 +1,26 @@
+{
+  "name": "文本统计",
+  "page": "util-text-stats-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "text_stats_1",
+      "type": "util.text-stats",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.text-stats",
+        "title": "文本统计",
+        "widgetValues": {
+          "mode": "all"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

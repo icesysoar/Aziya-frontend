@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-url-build",
+  "name": "URL 查询串",
+  "version": "1.0.0",
+  "description": "构造带查询参数的 URL 或解析查询串为对象",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.url-build"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

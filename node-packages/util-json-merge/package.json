@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-json-merge",
+  "name": "JSON 合并",
+  "version": "1.0.0",
+  "description": "把两份 JSON 对象合并（后者覆盖前者）",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.json-merge"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

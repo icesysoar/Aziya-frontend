@@ -1,0 +1,26 @@
+{
+  "name": "数组分组",
+  "page": "util-array-group-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "array_group_1",
+      "type": "util.array-group",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.array-group",
+        "title": "数组分组",
+        "widgetValues": {
+          "key": "type"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

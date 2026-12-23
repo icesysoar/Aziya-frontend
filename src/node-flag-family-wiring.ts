@@ -16,6 +16,7 @@
  * ============================================================================
  */
 import { flagFamilyOf } from './node-flag-family.ts'
+import { assetTypeStem } from './shell-asset-version.ts'
 import type { NodeFlagId } from './node-tile.ts'
 
 /** 本仓类型 → Houdini 族（精确命中优先）。当前节点全是 SOP 系流程，故表项都落 sop。 */
@@ -40,6 +41,33 @@ export const EXACT_FAMILY_BY_TYPE: Readonly<Record<string, string>> = {
   'subarray.filter': 'sop',
   'subarray.merge': 'sop',
   'subarray.flow': 'sop',
+  // T6/T8/T12：决策循环 + 通用 Agent 资产 + 24 个 util.* 纯函数工具包显式落 SOP 流程族
+  '决策循环': 'sop',
+  'shell.agent': 'sop',
+  'util.array-chunk': 'sop',
+  'util.array-flatten': 'sop',
+  'util.array-group': 'sop',
+  'util.array-range': 'sop',
+  'util.array-sort': 'sop',
+  'util.array-uniq': 'sop',
+  'util.base64-codec': 'sop',
+  'util.date-add': 'sop',
+  'util.date-diff': 'sop',
+  'util.hash-text': 'sop',
+  'util.json-diff': 'sop',
+  'util.json-flatten': 'sop',
+  'util.json-merge': 'sop',
+  'util.json-sort-keys': 'sop',
+  'util.num-clamp': 'sop',
+  'util.num-round': 'sop',
+  'util.num-stats': 'sop',
+  'util.text-case': 'sop',
+  'util.text-pad': 'sop',
+  'util.text-replace': 'sop',
+  'util.text-split': 'sop',
+  'util.text-stats': 'sop',
+  'util.text-trim': 'sop',
+  'util.url-build': 'sop',
   'comfyui-nodes/load-image': 'sop',
   'comfyui-nodes/save-image': 'sop',
   'minimax-h3/ksampler-select': 'sop',
@@ -70,11 +98,19 @@ export function resolveFamilyForType(type: unknown): FamilyResolution {
   let family = FALLBACK_FAMILY
   if (typeof type === 'string' && type) {
     const exact = EXACT_FAMILY_BY_TYPE[type]
-    if (exact) family = exact
-    else {
-      const slash = type.indexOf('/')
-      const prefix = slash > 0 ? type.slice(0, slash) : ''
-      family = FAMILY_BY_PREFIX[prefix] || FALLBACK_FAMILY
+    if (exact) {
+      family = exact
+    } else {
+      // 版本后缀不参与族判定（Houdini：同一算子的不同版本同族）→ 回落干名再查一次
+      const stem = assetTypeStem(type)
+      const byBase = stem !== type ? EXACT_FAMILY_BY_TYPE[stem] : undefined
+      if (byBase) {
+        family = byBase
+      } else {
+        const slash = type.indexOf('/')
+        const prefix = slash > 0 ? type.slice(0, slash) : ''
+        family = FAMILY_BY_PREFIX[prefix] || FALLBACK_FAMILY
+      }
     }
   }
   if (!flagFamilyOf(family)) {

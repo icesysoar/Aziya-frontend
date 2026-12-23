@@ -52,6 +52,7 @@ import { decideWorkflowAccess, parseOwnedWorkflows, type AccessRequest, type Own
 import { EXECUTOR_MAP, ALPHA_NODES } from '../node-packages/executor-loader.ts'
 import { createShellServerContext, loadShellPackageServers } from './sys-shell-package-server.ts'
 import { importAzpkg, uninstallPackage } from './sys-package-import.ts'
+import { mergeDistributedBlueprints } from './blueprint-azpkg.ts'
 import { bootstrapNodePackages } from './sys-node-package-bootstrap.ts'
 import { ensurePackageDocs, describePackageDocs } from './sys-package-docs.ts'
 import { seedDefaultLoopWorkflows } from './sys-seed-default-loop-workflows.ts'
@@ -2700,8 +2701,24 @@ function handle(method, path, q, json, res, req) {
   if (handleNodePackageRoutes({ method, path, q, res, send, json })) return
   // ---- .azpkg 导入（2026-12-07 分发标准）：渲染层 pickFile 拿到绝对路径 POST 过来；后端解压→契约闸→落盘→物化；needsForce = 同 id 已存在，前端二次确认后带 force 重发 ----
   if (path === '/api/node-packages/import' && method === 'POST') {
-    const body = (json as { file?: unknown; force?: unknown }) || {}
-    try { send(res, 200, importAzpkg({ file: String(body.file ?? ''), force: body.force === true })) }
+    const body = (json as { file?: unknown; force?: unknown; forceBlueprints?: unknown; allowBlueprintDowngrade?: unknown }) || {}
+    try {
+      const imp = importAzpkg({
+        file: String(body.file ?? ''), force: body.force === true,
+        existingBlueprints: subgraphsStore,
+        forceBlueprints: body.forceBlueprints === true,
+        allowBlueprintDowngrade: body.allowBlueprintDowngrade === true,
+        availableTypes: [...Object.keys(ALPHA_NODES), ...Object.keys(shellServerPackages.executors)],
+      })
+      if (imp.ok && imp.blueprints?.length) {
+        const merged = mergeDistributedBlueprints(subgraphsStore, imp.blueprints, { force: body.forceBlueprints === true, allowDowngrade: body.allowBlueprintDowngrade === true })
+        for (const key of Object.keys(subgraphsStore)) if (!(key in merged.defs)) delete subgraphsStore[key]
+        Object.assign(subgraphsStore, merged.defs)
+        persistSubgraphs()
+        imp.blueprintReport = merged.report
+      }
+      send(res, 200, imp)
+    }
     catch (error) { send(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) }) }
     return
   }

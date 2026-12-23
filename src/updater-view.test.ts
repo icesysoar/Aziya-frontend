@@ -83,8 +83,20 @@ describe('升级圆环与进度文案一处定（顶栏环与设置页环共用�
     expect(downloadProgressText(null)).toBe('准备下载升级包…')
     expect(downloadProgressText({ percent: 42.4, mbps: 1.234 })).toBe('正在下载升级包 42% · 1.2 MB/s')
     expect(downloadProgressText({ percent: 100, mbps: 0 })).toBe('正在下载升级包 100%')
-    // I02：慢网小数进度不抹成 0（0.05% 是真实进度，显示 0% 会让用户以为卡死）
-    expect(downloadProgressText({ percent: 0.05, mbps: 0.08 })).toBe('正在下载升级包 0.05% · 0.1 MB/s')
+    // I02：慢网小数进度不抹成 0（0.05% 是真实进度，显示 0% 会让用户以为卡死）；T5：<1MB/s 网速改 KB/s
+    expect(downloadProgressText({ percent: 0.05, mbps: 0.08 })).toBe('正在下载升级包 0.05% · 82 KB/s')
+  })
+
+  it('T5 网速文案统一：<1MB/s 用 KB/s、无速度不拼 0MB/s、横幅与设置页同一套写法', async () => {
+    const { formatUpdateSpeed, bannerActionOf } = await import('./updater-view.ts')
+    expect(formatUpdateSpeed(0)).toBe('')
+    expect(formatUpdateSpeed(0.08)).toBe('82 KB/s')
+    expect(formatUpdateSpeed(0.002)).toBe('2 KB/s')
+    expect(formatUpdateSpeed(1.234)).toBe('1.2 MB/s')
+    expect(formatUpdateSpeed(123.4)).toBe('123 MB/s')
+    expect(bannerActionOf({ show: true, channel: 'installed' }, true, { percent: 45, mbps: 2.1 })).toBe('下载中 45% · 2.1 MB/s')
+    expect(bannerActionOf({ show: true, channel: 'installed' }, true, { percent: 0.05, mbps: 0.08 })).toBe('下载中 0.05% · 82 KB/s')
+    expect(bannerActionOf({ show: true, channel: 'installed' }, true, { percent: 3, mbps: 0 })).toBe('下载中 3%')
   })
 
   it('自动检查发现新版的状态行与手动检查同一套措辞', async () => {

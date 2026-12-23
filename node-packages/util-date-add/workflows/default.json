@@ -1,0 +1,27 @@
+{
+  "name": "日期加减",
+  "page": "util-date-add-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "date_add_1",
+      "type": "util.date-add",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.date-add",
+        "title": "日期加减",
+        "widgetValues": {
+          "days": "1",
+          "hours": "0"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

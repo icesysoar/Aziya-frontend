@@ -3,7 +3,8 @@
 // 控件分派与传参复用 core-registry 的 planWidgetControl/controlProps，不在本文件另算一遍
 import { planWidgetControl, controlProps } from './core-registry.ts'
 import type { WidgetControlPlan } from './core-registry.ts'
-import { evalParamExpressionWith } from './core-expr-eval.ts'
+export { applyParamExpressions } from './node-param-expression.ts'
+export type { ParamExpressionRow } from './node-param-expression.ts'
 
 export interface ShowWhen { key: string; equals: unknown }
 
@@ -108,52 +109,3 @@ export function planParamRows(def: any, values: Record<string, unknown> = {}, op
   return rows
 }
 
-/** 把来源未知的表达式异常统一成可读消息（含参数名，便于定位；不吞错） */
-function expressionError(key: string, err: unknown): Error {
-  const msg = err instanceof Error ? err.message : String(err)
-  return new Error(`参数 ${key} 表达式失败: ${msg}`)
-}
-
-/**
- * C02 参数级表达式求值：按规划行里的 `expression` 元数据，用 core-expr-eval（受限词法+递归下降，
- * 禁 window/document/process）算出有效参数值；变量只取**同节点**参数（含其它表达式参数的结果），
- * 自引用/循环引用抛错不死循环；`resolveChannel` 提供 `ch('节点/参数')` 跨节点通道。
- * 无表达式参数保持原值不动。
- */
-export function applyParamExpressions(
-  rows: ParamRow[],
-  values: Record<string, unknown>,
-  resolveChannel?: (path: string) => number,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...(values || {}) }
-  const exprRows = new Map<string, ParamRow>()
-  for (const r of rows || []) {
-    if (r && typeof r.key === 'string' && typeof r.expression === 'string' && r.expression) exprRows.set(r.key, r)
-  }
-  if (!exprRows.size) return out
-  const visiting = new Set<string>()
-  const done = new Map<string, number>()
-  const evalKey = (key: string): number => {
-    if (done.has(key)) return done.get(key) as number
-    const row = exprRows.get(key)
-    if (!row) return Number(out[key] ?? 0)
-    if (visiting.has(key)) throw expressionError(key, new Error(`表达式循环引用: ${key}`))
-    visiting.add(key)
-    try {
-      const num = evalParamExpressionWith(row.expression as string, (name) => {
-        if (exprRows.has(name)) return evalKey(name)
-        return Number(out[name] ?? 0)
-      }, resolveChannel)
-      done.set(key, num)
-      out[key] = num
-      return num
-    } catch (err) {
-      if (err instanceof Error && err.message.startsWith('参数 ') && err.message.includes('表达式')) throw err
-      throw expressionError(key, err)
-    } finally {
-      visiting.delete(key)
-    }
-  }
-  for (const key of exprRows.keys()) evalKey(key)
-  return out
-}

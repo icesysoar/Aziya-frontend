@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-num-round",
+  "name": "数值舍入",
+  "version": "1.0.0",
+  "description": "按指定小数位四舍五入并可选输出百分比文本",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.num-round"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

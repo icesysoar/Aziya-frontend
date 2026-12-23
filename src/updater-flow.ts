@@ -13,6 +13,7 @@ import {
   type ViewChannel,
   type ViewKind,
 } from './updater-view.ts'
+import { installPhaseText } from './updater-install-phase.ts'
 import { useToastStore } from './ui-toast.ts'
 
 export type UpdBannerInfo = {
@@ -149,9 +150,11 @@ export async function updaterRelaunch(): Promise<void> {
   if (!el.updaterRelaunch) return
   updaterFlow.installing = true
   updaterFlow.statusKind = 'ok'
-  updaterFlow.statusText = updaterFlow.channel === 'installed' ? '正在安装并重启…' : '正在重启应用…'
+  // 两段可见：先「准备」（本进程要退出了，界面还在），再由安装器窗口接管进度；文案来自 updater-install-phase.ts（与主进程实际传的 isSilent 判据同源）—— 2026-12-22 另一台电脑实测：原来只有一句「正在安装并重启…」然后直接退出，用户全程看不见过程。
+  updaterFlow.statusText = installPhaseText('prepare', updaterFlow.channel)
   try {
     await el.updaterRelaunch()
+    updaterFlow.statusText = installPhaseText('installing', updaterFlow.channel)
   } catch (e) {
     updaterFlow.installing = false
     const msg = String((e as Error)?.message || e)
@@ -168,7 +171,7 @@ export async function updaterPromptInstall(): Promise<void> {
   try {
     const installed = updaterFlow.channel === 'installed'
     const yes = await askConfirm(installed
-      ? { title: '下载完成', body: '升级包已下载完成。现在安装并重启应用？', cta: '安装并重启' }
+      ? { title: '下载完成', body: '升级包已下载完成。点「安装并重启」后将弹出安装窗口，按提示完成安装即可。', cta: '安装并重启' }
       : { title: '更新完成', body: '已更新到主线最新。现在重启应用使其生效？', cta: '重启应用' })
     if (yes) await updaterRelaunch()
   } finally {
@@ -236,7 +239,7 @@ export async function updaterDownload(): Promise<boolean> {
       updaterFlow.channel = installed ? 'installed' : 'source'
       updaterFlow.statusKind = 'ok'
       if (installed) {
-        updaterFlow.statusText = '安装包已下载完成，点「重启并安装」完成升级'
+        updaterFlow.statusText = '安装包已下载完成，点「重启并安装」完成升级（会弹出安装窗口）'
       } else {
         const commits = r.localCommits != null ? `（${r.localCommits} 个提交）` : ''
         updaterFlow.statusText = `已快进到主线最新${commits} —— 重启应用后生效`

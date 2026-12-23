@@ -10,8 +10,9 @@ import { bootstrapNodePackages } from './sys-node-package-bootstrap.ts'
 import { writeJsonAtomic } from './core-atomic-write.ts'
 import { semverCompare } from './sys-version-source.ts'
 import { tarBinary } from './core-tar.ts'
+import { validateDistributedBlueprint, mergeDistributedBlueprints, type BlueprintMergeReport } from './blueprint-azpkg.ts'
 
-export interface ImportResult { ok: boolean; id?: string; version?: string; files?: number; workflows?: number; needsForce?: boolean; oldVersion?: string; newVersion?: string; downgrade?: boolean; error?: string }
+export interface ImportResult { ok: boolean; id?: string; version?: string; files?: number; workflows?: number; needsForce?: boolean; oldVersion?: string; newVersion?: string; downgrade?: boolean; blueprints?: Record<string, unknown>[]; blueprintReport?: BlueprintMergeReport[]; blueprintErrors?: string[]; error?: string }
 
 const SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
@@ -37,7 +38,7 @@ function locatePackageRoot(extractDir: string): string | null {
   return hits.length === 1 ? hits[0] : null
 }
 
-export interface ImportOpts { file: string; force?: boolean; root?: string; privateRoot?: string; workflowsRoot?: string }
+export interface ImportOpts { file: string; force?: boolean; root?: string; privateRoot?: string; workflowsRoot?: string; existingBlueprints?: Record<string, unknown>; forceBlueprints?: boolean; allowBlueprintDowngrade?: boolean; availableTypes?: readonly string[] }
 
 export function importAzpkg(opts: ImportOpts): ImportResult {
   const file = String(opts.file || '')
@@ -83,6 +84,21 @@ export function importAzpkg(opts: ImportOpts): ImportResult {
     const check = checkPackageContract(staged)
     if (!check.ok) return { ok: false, error: `契约未通过（R1–R7），未落盘：\n  ${check.errors.join('\n  ')}` }
 
+    const blueprintFiles = Array.isArray(manifest.blueprints) ? manifest.blueprints : []
+    const incomingBlueprints: Record<string, unknown>[] = []
+    const blueprintValidationErrors: string[] = []
+    for (const rel of blueprintFiles) {
+      const full = path.join(staged, ...String(rel).split('/'))
+      let raw: unknown
+      try { raw = JSON.parse(fs.readFileSync(full, 'utf8')) }
+      catch (error) { blueprintValidationErrors.push('R16 蓝图 JSON 解析失败 ' + rel + '：' + (error instanceof Error ? error.message : String(error))); continue }
+      const v = validateDistributedBlueprint(raw, { availableTypes: opts.availableTypes, idHint: path.basename(String(rel), '.json') })
+      blueprintValidationErrors.push(...v.errors)
+      if (v.def) incomingBlueprints.push(v.def)
+    }
+    if (blueprintValidationErrors.length) return { ok: false, blueprintErrors: blueprintValidationErrors, error: blueprintValidationErrors.join('\n') }
+    const bpMerge = mergeDistributedBlueprints(opts.existingBlueprints || {}, incomingBlueprints, { force: opts.forceBlueprints === true, allowDowngrade: opts.allowBlueprintDowngrade === true })
+    if (bpMerge.errors.length) return { ok: false, needsForce: bpMerge.needsForce, blueprintErrors: bpMerge.errors, blueprintReport: bpMerge.report, error: bpMerge.errors.join('\n') }
     const dest = resolveUnder(root, id)
     if (!dest) return { ok: false, error: `目标路径越出包根：${id}` }
     let copied = 0
@@ -103,7 +119,7 @@ export function importAzpkg(opts: ImportOpts): ImportResult {
     }
     // 登记表 + 预设工作流物化（与启动播种同一份实现；只补不覆盖，用户改过的图不动）
     const boot = bootstrapNodePackages({ root, workflowsRoot, privateRoot })
-    return { ok: true, id, version, files: copied, workflows: check.workflows.length, error: boot.error || undefined }
+    return { ok: true, id, version, files: copied, workflows: check.workflows.length, blueprints: incomingBlueprints.length ? incomingBlueprints : undefined, blueprintReport: bpMerge.report.length ? bpMerge.report : undefined, error: boot.error || undefined }
   } finally {
     try { fs.rmSync(tmpDir, { recursive: true, force: true }) } catch { /* 临时目录清不掉系统会收 */ }
   }

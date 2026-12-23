@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-json-flatten",
+  "name": "JSON 扁平化",
+  "version": "1.0.0",
+  "description": "把嵌套 JSON 对象按点路径展开为一层",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.json-flatten"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

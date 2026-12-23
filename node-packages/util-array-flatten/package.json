@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-array-flatten",
+  "name": "数组扁平化",
+  "version": "1.0.0",
+  "description": "按指定深度扁平化嵌套数组",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.array-flatten"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

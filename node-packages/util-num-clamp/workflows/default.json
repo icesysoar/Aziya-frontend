@@ -1,0 +1,28 @@
+{
+  "name": "数值钳制",
+  "page": "util-num-clamp-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "num_clamp_1",
+      "type": "util.num-clamp",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.num-clamp",
+        "title": "数值钳制",
+        "widgetValues": {
+          "min": "0",
+          "max": "100",
+          "round": "no"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

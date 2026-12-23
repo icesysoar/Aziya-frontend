@@ -120,10 +120,11 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     // 由 plateGeometry.cuts 现算（端点去重）。circle 的径向边界是折线 → 多条小段连成；
     // tilted 4 条 / shop 3 条 / null 4 条 —— 与官方截图逐形状吻合。
     // 旧「无显式 edge 旗标整条闭合描边补位」随邻接启发式一并退役。
-    ...plateGeo.cuts.map(([a, b], i) => h('line', {
-      class: 'alpha-node__plate-cut', 'data-cut': String(i),
-      x1: String(a[0]), y1: String(a[1]), x2: String(b[0]), y2: String(b[1]),
-    })),
+    // M4-c：多段切线合成一条 <path>（逐段 M/L 子路径，描边与 vector-effect 不变），1000 节点省 3000 个 DOM 元素
+    ...(plateGeo.cuts.length ? [h('path', {
+      class: 'alpha-node__plate-cut', fill: 'none',
+      d: plateGeo.cuts.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join(''),
+    })] : []),
     // 轮廓描边：rect 不画（卡片自带圆角边框）；非 rect 画真轮廓边
     ...(plateGeo.name !== 'rect'
       ? [h('polygon', {
@@ -138,28 +139,46 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
       : []),
   ]);
   // ── 旗标层：**独立一层**，压在忽略/静音那层灰罩之上 ──────────────────────；2026-11-29 实测：旗标和切板同住一个 SVG 时，`.alpha-node--bypassed::before` 那层灰罩；（z-index 1，挂在根元素上）会把「被忽略那颗的黄旗」一起蒙掉 —— 而 Houdini 里正相反：牌面退到背景里，黄旗是全牌最亮的东西（GraphBypassFlag 实色 + GraphBypassColorBlend 只混牌面）；瓦片自己 `overflow: visible` 且 tile 是 z-index:0 的层叠上下文 ⇒ 在 tile 里抬 z-index 无效；只能把旗标搬到根元素下的第二层（z-index 2）。几何两处同源（同一份 plateGeo），不会错位
+  // M4-c：四槽 click/mousedown 与悬停 title 全部事件委托到旗标 SVG，只留一枚 <title> 按鼠标所在槽实时换文案 —— 四槽提示与点击语义逐字不变，1000 节点省 3000 个元素 + 6000 个闭包
+  const flagSlotOf = (e: Event): number => {
+    const poly = (e.target as Element | null)?.closest?.('polygon[data-slot]');
+    const slot = Number(poly?.getAttribute('data-slot'));
+    return poly && Number.isInteger(slot) && slot >= 0 && slot < plateGeo.polygons.length ? slot : -1;
+  };
   const flagLayer = h('svg', {
     class: 'alpha-node__plate-flags',
     // 与切板层同一套原生坐标（x∈0..1、y∈0..0.3），否则旗标块与切板错位
     viewBox: '0 0 1 0.3',
     'aria-hidden': 'true',
-  }, plateGeo.polygons.map((poly, slot) => {
-    // Houdini 式旗标槽点击：**四槽全可点**（0 bypass / 1 lock / 2 template / 3 display）；槽 3 = display（输出节点）——2026-11-29 起落成**可保存的 data.display**（同页只留一颗）；点完槽 3 常亮蓝色，用户要的是「按下去看得到结果」；先前那版落成 onRun，跑完什么都不留；用户读作「最右边那个按钮按不下去」；pointer-events 由 CSS 放行（.alpha-node__plate-flag--clickable），事件 stopPropagation；免得触发画布拖动/框选
-    const clickable = slot <= 3 && typeof onFlagClick === 'function';
-    const token = slotTokens[slot];
-    return h('polygon', {
-      class: 'alpha-node__plate-flag' + (clickable ? ' alpha-node__plate-flag--clickable' : ''),
-      'data-slot': String(slot),
-      'data-on': token || undefined,
-      points: polygonPoints(poly),
-      ...(clickable ? {
-        onMousedown: (e: MouseEvent) => e.stopPropagation(),
-        onClick: (e: MouseEvent) => { e.stopPropagation(); onFlagClick!(slot, e); },
-      } : {}),
+    onMouseover: (e: MouseEvent) => {
+      const slot = flagSlotOf(e);
+      if (slot < 0) return;
+      const clickable = slot <= 3 && typeof onFlagClick === 'function';
+      const text = slotTitle(slot, slotTokens[slot], clickable, family);
+      const title = (e.currentTarget as SVGSVGElement | null)?.querySelector('title');
+      if (title && title.textContent !== text) title.textContent = text;
     },
-    // 悬停说明住在 SVG 里（原先挂在那枚已退役的右缘小方块上）：牌上没有文字层，而；「这块是哪个旗、现在开没开」得说得出话。**四槽一律给**（2026-11-29 用户实拍反馈；「按了粉块成了忽略」—— 素板块没有任何提示时，人只能靠颜色猜，猜错就以为按钮错乱）；文案顺序与 sop.json 槽位一致；slot 1 亮了软锁时改说「冻结」
-    [h('title', slotTitle(slot, token, clickable, family))]);
-  }));
+    onMousedown: (e: MouseEvent) => { if (flagSlotOf(e) >= 0) e.stopPropagation(); },
+    onClick: (e: MouseEvent) => {
+      const slot = flagSlotOf(e);
+      if (slot < 0 || slot > 3 || typeof onFlagClick !== 'function') return;
+      e.stopPropagation();
+      onFlagClick(slot, e);
+    },
+  }, [
+    // 悬停说明住在 SVG 里（原先挂在那枚已退役的右缘小方块上）：牌上没有文字层，而「这块是哪个旗、现在开没开」得说得出话
+    h('title', slotTitle(0, slotTokens[0], typeof onFlagClick === 'function', family)),
+    ...plateGeo.polygons.map((poly, slot) => {
+      const clickable = slot <= 3 && typeof onFlagClick === 'function';
+      const token = slotTokens[slot];
+      return h('polygon', {
+        class: 'alpha-node__plate-flag' + (clickable ? ' alpha-node__plate-flag--clickable' : ''),
+        'data-slot': String(slot),
+        'data-on': token || undefined,
+        points: polygonPoints(poly),
+      });
+    }),
+  ]);
   // 徽章与描边同源：一处推导，节点只显示一种状态（票 03）
   const badge = badgeForRuntime(nodeRuntime.value.get(String(props.id)))
   // B01 固定 8 状态（等待/运行/完成/错误/停止/缓存/冻结/绕过）：与运行条、自动化 inspect 共用一份判据

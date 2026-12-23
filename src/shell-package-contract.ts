@@ -8,6 +8,9 @@ import { PACKAGE_FILE_EXTS } from './sys-package-protocol.ts'
 /** 契约版本：唯一落点在 shell-contract-version.ts（渲染层 capabilities 也要读它，这里不能带 node 内置） */
 export { SHELL_PACKAGE_CONTRACT_VERSION } from './shell-contract-version.ts'
 import { SHELL_PACKAGE_CONTRACT_VERSION } from './shell-contract-version.ts'
+import { isShellBuiltinType, isShellReservedNamespace } from './shell-builtin-defs.ts'
+import { ASSET_VERSION_SEPARATOR, assetTypeStem, parseAssetRef } from './shell-asset-version.ts'
+import { DISTRIBUTED_BLUEPRINT_DIR, validateDistributedBlueprint } from './blueprint-azpkg.ts'
 /** R7：包内必须自带规则副本，文件名固定 */
 export const PACKAGE_CONTRACT_FILE = 'PACKAGE-CONTRACT.md'
 const MAX_PACKAGE_BYTES = 50 * 1024 * 1024
@@ -44,6 +47,8 @@ export interface PackageContractCheck {
   exports: string[]
   /** 弃用标记 */
   deprecated: boolean
+  /** R16：随包分发的蓝图定义清单 */
+  blueprints: string[]
 }
 
 const BUILTIN = new Set<string>([...builtinModules, ...builtinModules.map((name) => 'node:' + name)])
@@ -167,12 +172,30 @@ function checkBackendShape(dir: string, files: string[]): string[] {
   return errors
 }
 
+/** R15：类型名可带 `::版本` 后缀（Houdini 式，版本是类型身份的一部分）—— 本闸只判两件事：**形态**（版本段写得像不像版本号）与**归属**（基础类型是不是壳内置/保留命名空间）；「这个版本存不存在、能不能解析到」由装载期别名表负责（M3-a），本闸不猜。 */
+function checkAssetVersionSuffix(type: string, where: string): string[] {
+  const raw = String(type || '')
+  if (!raw.includes(ASSET_VERSION_SEPARATOR)) return []
+  if (!parseAssetRef(raw)) {
+    return [`R15 ${where} 类型 ${raw} 的版本后缀非法（形态：主.次.修，最多三段数字，可带 -预发布 后缀，如 my.hello::1.2.0）`]
+  }
+  return []
+}
+
 /** R1：至少一张预设工作流，且图里每个节点都是本包声明过的类型，或已声明依赖包的节点（T2 放宽：数据层跨包引用合法，代码隔离照旧） */
 function checkWorkflows(dir: string, manifest: ShellPackageManifest, seenPages?: Map<string, string>): { errors: string[]; workflows: ContractWorkflowRef[] } {
   const errors: string[] = []
   const workflows: ContractWorkflowRef[] = []
   const declared = Array.isArray(manifest.workflows) ? manifest.workflows : []
   const local = new Set(manifest.types)
+  // 干名 → 本包声明过的完整类型名（带版本与不带版本互为同族，名字要逐字一致才有意义）
+  const localByStem = new Map<string, string[]>()
+  for (const t of local) {
+    const stem = assetTypeStem(t)
+    const list = localByStem.get(stem) || []
+    list.push(t)
+    localByStem.set(stem, list)
+  }
   const declaredDeps = new Set((Array.isArray(manifest.dependencies) ? manifest.dependencies : []).map((dep) => String(dep.id)))
   for (const rel of declared) {
     const file = path.resolve(dir, rel)
@@ -194,7 +217,24 @@ function checkWorkflows(dir: string, manifest: ShellPackageManifest, seenPages?:
       const type = String(node?.type || '')
       if (!type) { errors.push(`R1 ${rel} 有节点缺 type：${String(node?.id || '?')}`); continue }
       types.add(type)
+      errors.push(...checkAssetVersionSuffix(type, rel))
+      const stem = assetTypeStem(type)
+      const hasVersion = type.includes(ASSET_VERSION_SEPARATOR)
       if (local.has(type)) continue
+      if (hasVersion && isShellBuiltinType(stem)) {
+        errors.push(`R15 ${rel} 引用壳内置类型 ${stem} 时类型名不要带版本后缀（${type}）—— 壳内置 def 与资产的版本由壳持有，资产的版本记在节点的 data.assetVersion 里（见 §14.4）`)
+        continue
+      }
+      if (isShellBuiltinType(stem)) continue
+      if (isShellReservedNamespace(stem)) {
+        errors.push(`R14 ${rel} 引用了壳保留命名空间节点 ${type}（未登记为壳内置资产；包只能声明式引用已登记的壳内置 def）`)
+        continue
+      }
+      const sameStem = localByStem.get(stem)
+      if (sameStem && sameStem.length) {
+        errors.push(`R1 ${rel} 引用了 ${type}，本包 manifest.types 声明的是 ${sameStem.join('、')} —— 带版本后缀的类型名要逐字一致`)
+        continue
+      }
       const external = /^[A-Za-z0-9][A-Za-z0-9_-]*([./])[A-Za-z0-9]/.test(type)
       if (external && declaredDeps.size) {
         // 带命名空间的跨包引用：是否真属于某个已声明依赖包，由 checkPackageRoot 全名比对复核；单包校验（check:package）只查声明形式
@@ -457,10 +497,38 @@ export interface ContractOptions {
   expectRuleCopyAuto?: boolean
 }
 
+/** R16：校验随包分发的蓝图定义（保留归属、资产版本、依赖声明与包级依赖一致）。 */
+function checkBlueprintFiles(dir: string, manifest: ShellPackageManifest, types: string[]): { errors: string[]; warnings: string[]; files: string[] } {
+  const errors: string[] = []
+  const warnings: string[] = []
+  const files: string[] = []
+  if (!Array.isArray(manifest.blueprints) || !manifest.blueprints.length) return { errors, warnings, files }
+  const localTypes = new Set(types.map((t) => assetTypeStem(t)))
+  const depIds = new Set((manifest.dependencies || []).map((d) => String(d.id)))
+  for (const rel of manifest.blueprints) {
+    const full = path.join(dir, ...rel.split('/'))
+    if (!fs.existsSync(full)) { errors.push('R16 声明的蓝图文件不存在：' + rel); continue }
+    let raw: unknown
+    try { raw = readJson(full) } catch (error) { errors.push('R16 蓝图 JSON 解析失败 ' + rel + '：' + String(error)); continue }
+    const check = validateDistributedBlueprint(raw, { idHint: path.basename(rel, '.json') })
+    for (const e of check.errors) errors.push(e + '（' + rel + '）')
+    for (const w of check.warnings) warnings.push(w + '（' + rel + '）')
+    for (const dep of check.dependencies) {
+      const prefix = dep.split('.')[0]
+      if (!localTypes.has(dep) && !depIds.has(prefix)) {
+        errors.push('R16 蓝图 ' + rel + ' 依赖的节点类型 ' + dep + ' 既不在本包 types，也未在 manifest.dependencies 声明')
+      }
+    }
+    files.push(rel)
+  }
+  return { errors, warnings, files }
+}
+
+
 /* 判定一只包。`dir` 必须是包目录本身（目录名已等于 manifest.id 才叫合规包）；这里的失败一律是**阻断**：调用方不许"记一条警告然后照跑" */
 export function checkPackageContract(dir: string, opts: ContractOptions = {}): PackageContractCheck {
   const id = path.basename(dir)
-  const out: PackageContractCheck = { id, ok: false, errors: [], warnings: [], types: [], version: '', workflows: [], permissions: [], hasServer: false, bytes: 0, dependencies: [], exports: [], deprecated: false }
+  const out: PackageContractCheck = { id, ok: false, errors: [], warnings: [], types: [], version: '', workflows: [], permissions: [], hasServer: false, bytes: 0, dependencies: [], exports: [], deprecated: false, blueprints: [] }
   const manifestFile = path.join(dir, 'package.json')
   if (!fs.existsSync(manifestFile)) { out.errors.push('缺 package.json'); return out }
   let manifest: ShellPackageManifest
@@ -474,11 +542,22 @@ export function checkPackageContract(dir: string, opts: ContractOptions = {}): P
   }
   out.errors.push(...checkShellPackageManifest(manifest).map((error) => `manifest：${error}`))
   out.types = Array.isArray(manifest.types) ? manifest.types.map(String) : []
+  for (const type of out.types) {
+    out.errors.push(...checkAssetVersionSuffix(type, 'manifest.types'))
+    // 归属按**干名**判：版本后缀不改变归属（shell.agent::1.0.0 与 合并::2.0 仍然归壳）
+    const stem = assetTypeStem(type)
+    if (isShellBuiltinType(stem)) out.errors.push(`R14 包不得声明/覆盖壳内置类型 ${type}（内置节点与通用 Agent 资产由壳持有，包只能在工作流里声明式引用）`)
+    else if (isShellReservedNamespace(stem)) out.errors.push(`R14 包不得占用壳保留命名空间类型 ${type}（shell.* 归壳；带版本后缀也不改变归属）`)
+  }
   out.version = typeof manifest.version === 'string' ? manifest.version : ''
   out.permissions = Array.isArray(manifest.permissions) ? manifest.permissions.map(String) : []
   out.dependencies = Array.isArray(manifest.dependencies) ? manifest.dependencies.map((dep) => ({ id: String(dep.id), version: String(dep.version) })) : []
   out.exports = Array.isArray(manifest.exports) ? manifest.exports.map(String) : []
   out.deprecated = manifest.deprecated === true
+  const bpFiles = checkBlueprintFiles(dir, manifest, out.types)
+  out.blueprints = bpFiles.files
+  out.errors.push(...bpFiles.errors)
+  out.warnings.push(...bpFiles.warnings)
   if (manifest.id !== id) out.errors.push(`R5 目录名 ${id} 与 manifest.id ${String(manifest.id)} 不一致（目录名是唯一身份）`)
 
   const entry = path.join(dir, 'index.mjs')

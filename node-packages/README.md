@@ -120,6 +120,7 @@ my-node/
 | `dependencies` | 可选；引用其他包节点时必须声明 `{"id","version"}`（版本精确匹配）；未声明引用判红 |
 | `exports` | 可选；收窄对外共享面（缺省全公开）；被依赖方未导出的节点被引用判红 |
 | `deprecated` | 可选；弃用标记，装载照常但面板/日志告警；卸载被依赖的包会被拦（`force` 可越过） |
+| `blueprints` | 可选；随包分发的蓝图定义路径（`blueprints/*.json`，R16）；归属不得占 `shell.` / `user.`，内部依赖须声明，导入按语义版本处理撞版本 |
 | `permissions` | 可选；小写点分权限名；用于公示与能力开放（当前开口：`network.fetch` 联网、`files.read` 读用户文件、`settings.read` 读用户设置；未登记调用即抛错） |
 
 内置布局（可选，锁定版）：`workflows/*.json` 文档加 `appLayout` 字段（先在壳里摆好应用态并保存，把文档里的 `appLayout` 值拷进来），并在 `appLayout` 顶层加 `"presetLocked": true` 和 `"__aziyaLayoutVersion": 6`——播种后该工作流带 `systemDefault` 旗标：加载即 1:1 还原布局、用户不可删；预设锁定，用户拖拽不写回文档，切走切回自动回预设；改坏经 `POST /api/workflows/reset-package`（body `{page}`）恢复到包内原版。
@@ -368,6 +369,12 @@ export const executors = {
 ```
 
 新 v2 包第一次被发现时默认启用。刷新节点包面板或重启 Aziya 后生效。
+
+### 登记表 `registry.json` 的口径
+
+- `registry.json` 在**每次后端启动 / 节点包面板 ⟳ 重扫**时由 `src/sys-node-package-bootstrap.ts` 重建，列出扫到的全部规范包（`state: active | blocked`，`blockedBy` 写判红理由）；文件头 `generatedAt` 是上次重扫时间。
+- 只有 `package.json` 里 `specVersion: 2` 的目录才进登记。`node-packages/llm` 是内部库（`@ninfer/llm`，无 `specVersion`，不是节点包）；`.` / `_` 开头的目录（如 `_template`）不扫描。
+- 2026-12-23 实测口径：仓内有 31 个规范包（24 个 util-* + pure-fn + 3 个 sub-* + example-node + workbuddy-workflow + wq-blueprint；仓内跟踪 30，本地样包 `example-node` 不进仓），而 `node-packages/registry.json` 仍是 2026-12-21 的 3 包快照（example-node / workbuddy-workflow / wq-blueprint）——差的是 12-22 扩量后还没重启重扫；重启壳或点 ⟳ 后应重建为当前全量。
 
 ### 启用 / 禁用
 

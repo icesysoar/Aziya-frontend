@@ -1,0 +1,27 @@
+{
+  "name": "文本清理",
+  "page": "util-text-trim-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "text_trim_1",
+      "type": "util.text-trim",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.text-trim",
+        "title": "文本清理",
+        "widgetValues": {
+          "prefix": "",
+          "suffix": ""
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

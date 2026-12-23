@@ -1,0 +1,26 @@
+{
+  "name": "JSON 扁平化",
+  "page": "util-json-flatten-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "json_flatten_1",
+      "type": "util.json-flatten",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.json-flatten",
+        "title": "JSON 扁平化",
+        "widgetValues": {
+          "prefix": ""
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

@@ -11,6 +11,8 @@ import { claimNewNode, takenCanvasNames } from './node-graph-identity.ts';
 // 批量方向的那一份判据（浮窗菜单、右键菜单、组标题条那两颗钮也读这一份）
 import { batchNext } from './core-batch-state.ts';
 import { setNodeShapeData } from './node-shape-registry.ts';
+import { applyAssetVariant, defaultAssetVariantRegistry } from './shell-asset-variants.ts';
+import { findBlueprintVariantOfNode, applyBlueprintVariantToNode, blueprintVariantsOfNode } from './node-blueprint-ref.ts';
 
 export function useNodeOperations({
     nodes,
@@ -78,6 +80,20 @@ export function useNodeOperations({
         if (JSON.stringify(prev) === JSON.stringify(value)) return;
         // 写通道同一条：参数变 ⇒ 这颗和下游变「待重算」（判据在 core-execution-status.markStaleFrom 一处）
         markStaleFrom(nodeId, Array.isArray(edges) ? edges : (edges?.value || []));
+    }
+
+    // M4-b：资产变体整组套用（与 onUpdateWidget 同一条 patchNodeData 写通道，一次写齐参数与变体来源）
+    function onApplyAssetVariant(nodeId: string, variantId: string) {
+        const vf = getVF();
+        const node = (vf ? vf.findNode(nodeId) : null) || nodes.value.find((n: any) => n.id === nodeId);
+        if (!node) return false;
+        const bpVariant = blueprintVariantsOfNode(node).length ? findBlueprintVariantOfNode(node, variantId) : null;
+        const variant = bpVariant || defaultAssetVariantRegistry().get(String(node.type || node.data?.nodeType || ''), variantId, node.data?.assetVersion);
+        if (!variant) return false;
+        const next = bpVariant ? applyBlueprintVariantToNode(node, bpVariant) : applyAssetVariant(node, variant as import('./shell-asset-variants.ts').AssetVariant);
+        patchNodeData(nodeId, (d) => { Object.assign(d, next.data); });
+        markStaleFrom(nodeId, Array.isArray(edges) ? edges : (edges?.value || []));
+        return true;
     }
 
     // 1/Z6.2: 更新节点外观 (node.data.style)
@@ -239,6 +255,7 @@ export function useNodeOperations({
         onUpdateEdges,
         onUpdateNodeTitle,
         onUpdateWidget,
+        onApplyAssetVariant,
         onUpdateNodeStyle,
         onClosePanel,
         onDeleteNodes,

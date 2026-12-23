@@ -2,10 +2,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useUiStore } from './ui-store.ts'
+import { PanelFrameEmpty, PanelFrameTitle, panelFrameStyle } from './ui-panel-frame.ts'
 // dockview-vue 挂载契约: 自定义参数在 props.params.params（与 DockNodePanel 同口径, 勿改）
 const props = defineProps<{
   params?: { params?: Record<string, unknown> }
 }>()
+
+// 占位框的间距/圆角走面板壳共享度量（C4）
+const boxStyle = { ...panelFrameStyle('gap'), ...panelFrameStyle('radius') }
 
 const ui = useUiStore()
 const editable = computed(() => ui.mode === 'edit' && ui.subState === 'app')
@@ -16,9 +20,9 @@ const title = computed(() => (zone.value === 'left' ? '左侧栏' : zone.value =
 <template>
   <!--；使用态（非编辑）：**透明占位** —— 不画虚线、不写字；这一格不能删：它是列骨架/替位锚点（删了会让首建布局错序，见 AppDockLayout ensureRails 注）；但成品界面里露一个「左侧栏 · 空 · 从暂存区拖入板块」的虚线框就是 Bug（用户 2026-11-29 报）；-->
   <div class="rail-panel" :class="{ 'rail-panel--idle': !editable }" :data-rail="zone">
-    <div v-if="editable" class="rail-panel__box">
-      <span class="rail-panel__title">{{ title }}</span>
-      <span class="rail-panel__hint">空 · 从暂存区拖入板块</span>
+    <div v-if="editable" class="rail-panel__box" :style="boxStyle">
+      <PanelFrameTitle class="rail-panel__title">{{ title }}</PanelFrameTitle>
+      <PanelFrameEmpty class="rail-panel__hint" text="空 · 从暂存区拖入板块" />
     </div>
   </div>
 </template>
@@ -42,9 +46,7 @@ const title = computed(() => (zone.value === 'left' ? '左侧栏' : zone.value =
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   border: 1px dashed color-mix(in srgb, var(--an-muted-foreground, #8e8e93) 45%, transparent);
-  border-radius: 8px;
   color: var(--an-muted-foreground, #8e8e93);
 }
 .rail-panel__title {

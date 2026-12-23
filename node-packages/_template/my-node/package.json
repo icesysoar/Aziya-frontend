@@ -3,7 +3,7 @@
   "id": "my-node",
   "name": "我的节点包",
   "version": "1.0.0",
-  "description": "把包名、节点类型与工作流换成你自己的；这份骨架本身可装载、可运行。",
+  "description":"把包名、节点类型与工作流换成你自己的；这份骨架本身可装载、可运行。原语包清单照此写：types/workflows 逐字一致；参数形态见 §16——carrier 为 aziya.geo.v1，单条原语统一签名 (carrier, params) → carrier；写入只走壳的 writeAttribute，细盖粗覆盖链（vertex > point > primitive > detail）由载体单点负责；参数不得隐式改端口拓扑；单节点可串多条原语逐条传递 carrier，失败即停并报原语序号（从 1 起）；壳不内置具体业务原语类型。",
   "category": "模板",
   "author": "你的名字",
   "license": "MIT",

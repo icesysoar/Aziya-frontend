@@ -1,0 +1,26 @@
+{
+  "name": "数组去重",
+  "page": "util-array-uniq-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "array_uniq_1",
+      "type": "util.array-uniq",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.array-uniq",
+        "title": "数组去重",
+        "widgetValues": {
+          "key": ""
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

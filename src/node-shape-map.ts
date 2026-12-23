@@ -35,6 +35,8 @@
  * ============================================================================
  */
 
+import { assetTypeStem } from './shell-asset-version.ts'
+
 /** 本仓已接入的形状名（必须都在 node-shapes.generated.ts 的 NODE_SHAPES 里，否则运行时回落 rect） */
 export const SHAPE_TILTED = 'tilted'
 export const SHAPE_TABBED_LEFT = 'tabbed_left'
@@ -78,6 +80,34 @@ export const EXACT_SHAPE_BY_TYPE: Readonly<Record<string, string>> = {
   'subarray.filter': SHAPE_DIAMOND,
   'subarray.merge': SHAPE_CIGAR,
   'subarray.flow': SHAPE_TILTED,
+
+  // ── T6/T8/T12：决策循环 + 通用 Agent 资产 + 24 个 util.* 纯函数工具包逐型显式登记 ──
+  '决策循环': SHAPE_TILTED,
+  'shell.agent': SHAPE_TILTED,
+  'util.array-chunk': SHAPE_TILTED,
+  'util.array-flatten': SHAPE_TILTED,
+  'util.array-group': SHAPE_TILTED,
+  'util.array-range': SHAPE_TILTED,
+  'util.array-sort': SHAPE_TILTED,
+  'util.array-uniq': SHAPE_TILTED,
+  'util.base64-codec': SHAPE_TILTED,
+  'util.date-add': SHAPE_TILTED,
+  'util.date-diff': SHAPE_TILTED,
+  'util.hash-text': SHAPE_TILTED,
+  'util.json-diff': SHAPE_TILTED,
+  'util.json-flatten': SHAPE_TILTED,
+  'util.json-merge': SHAPE_TILTED,
+  'util.json-sort-keys': SHAPE_TILTED,
+  'util.num-clamp': SHAPE_TILTED,
+  'util.num-round': SHAPE_TILTED,
+  'util.num-stats': SHAPE_TILTED,
+  'util.text-case': SHAPE_TILTED,
+  'util.text-pad': SHAPE_TILTED,
+  'util.text-replace': SHAPE_TILTED,
+  'util.text-split': SHAPE_TILTED,
+  'util.text-stats': SHAPE_TILTED,
+  'util.text-trim': SHAPE_TILTED,
+  'util.url-build': SHAPE_TILTED,
 
   // ── 数据源 / 装载类 → tabbed_left（Houdini: Sop/file、Sop/fbx）
   'comfyui-nodes/load-image': SHAPE_TABBED_LEFT,
@@ -183,6 +213,12 @@ export function shapeForType(type: unknown): string {
   if (typeof type !== 'string' || !type) return FALLBACK_SHAPE
   const exact = EXACT_SHAPE_BY_TYPE[type]
   if (exact) return exact
+  // 版本后缀不参与外观判定（Houdini：同一算子的不同版本外观一致）→ 回落干名再查一次
+  const stem = assetTypeStem(type)
+  if (stem !== type) {
+    const byBase = EXACT_SHAPE_BY_TYPE[stem]
+    if (byBase) return byBase
+  }
   const slash = type.indexOf('/')
   if (slash > 0) {
     const prefix = type.slice(0, slash)

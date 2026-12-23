@@ -6,7 +6,7 @@
   "layoutRev": 1,
   "stashed": false,
   "uiState": {},
-  "notes": "",
+  "notes":"模板默认工作流：page 全局唯一、nodes[].type 与本包 manifest.types 逐字一致。原语包默认工作流把有序原语列表写进 widgetValues（每项 = 原语名 + params），carrier 为 aziya.geo.v1，逐条按 (carrier, params) → carrier 传递，写入只走 writeAttribute，覆盖链由载体单点负责；参数不改端口拓扑；失败即停并报原语序号（从 1 起）。",
   "groups": [],
   "nodes": [
     {

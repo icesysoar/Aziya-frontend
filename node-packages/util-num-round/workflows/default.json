@@ -1,0 +1,27 @@
+{
+  "name": "数值舍入",
+  "page": "util-num-round-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "num_round_1",
+      "type": "util.num-round",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.num-round",
+        "title": "数值舍入",
+        "widgetValues": {
+          "digits": "2",
+          "percent": "no"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

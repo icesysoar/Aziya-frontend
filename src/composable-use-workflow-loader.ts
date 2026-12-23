@@ -18,6 +18,8 @@ import { logger } from './core-logger.ts';
 import { useUiStore } from './ui-store.ts';
 // 装载体检（接线标准读时半环）：载入后播报「必连口没接线」
 import { wireAudit } from './node-port-types.ts';
+// M3-a 运行时：载图后播报「文档用的是旧版资产/旧版类型」，不静默改写文档
+import { auditAssetVersions } from './shell-asset-version-runtime.ts';
 
 export interface WorkflowLoaderDeps {
     /** 画布节点 —— 加载后整体替换 */
@@ -38,6 +40,8 @@ export interface WorkflowLoaderDeps {
     closeContextMenu: () => void;
     /** 节点定义读取口（wireAudit 体检判必连口用，只此 registry 一份） */
     getNodeDef: (type: string) => any;
+    /** 已登记节点定义表（M3-a 资产版本别名表同步用；缺省则只认壳内置资产版本） */
+    assetDefs?: () => Readonly<Record<string, any>>;
     /** LiteGraph 工作流 → vue-flow 载入 (含蓝图展开) */
     loadLiteGraphWorkflow: (workflowJson: any) => Promise<boolean> | boolean;
 }
@@ -45,7 +49,7 @@ export interface WorkflowLoaderDeps {
 export function useWorkflowLoader(deps: WorkflowLoaderDeps) {
     const {
         nodes, edges, workflowName, batchUpdate, setStatus, clearDirty,
-        contextMenu, closeContextMenu, getNodeDef, loadLiteGraphWorkflow,
+        contextMenu, closeContextMenu, getNodeDef, assetDefs, loadLiteGraphWorkflow,
     } = deps;
 
     // 实现要点: 工作流列表在 onMounted 中预加载到 workflowList ref,
@@ -104,6 +108,9 @@ export function useWorkflowLoader(deps: WorkflowLoaderDeps) {
                 // 时播报出来 —— 判据与执行闸同一套（checkRequiredInputs），这里只说不拦。
                 const audit = wireAudit(data.nodes, data.edges || [], getNodeDef);
                 if (audit.text) setStatus(audit.text, 'warn');
+                // M3-a 资产版本体检：旧版资产/旧版类型引用如实播报，不静默改写文档
+                const versionAudit = auditAssetVersions(data.nodes, getNodeDef, assetDefs?.() || {});
+                if (versionAudit.text) setStatus(versionAudit.text, 'warn');
                 clearDirty();  // 双保险: 清除未保存星号
                 return;
             }

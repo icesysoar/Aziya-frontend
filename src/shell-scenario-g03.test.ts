@@ -141,11 +141,12 @@ describe('G03 自动化脚本：shell_* 命令 + 可用工作流全量复现', (
     expect(after.result.edges.length).toBe(0)
   })
 
-  it('manifest 全部 11 条可用工作流逐条通过，达 10 条目标', async () => {
+  it('manifest 全部 35 条可用工作流逐条通过，达 10 条目标', async () => {
     registerShellCanvasAutomationHost(makeHost())
     const report = await runUsableWorkflowScenarios(enriched, invoke)
-    expect(report.total).toBe(11)
-    expect(report.passed).toBe(11)
+    expect(report.total).toBe(enriched.length)
+    expect(report.total).toBe(35)
+    expect(report.passed).toBe(report.total)
     expect(report.failed).toBe(0)
     expect(report.target).toBe(G03_TARGET_WORKFLOWS)
     expect(report.targetMet).toBe(true)

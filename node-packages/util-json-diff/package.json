@@ -1,0 +1,18 @@
+{
+  "specVersion": 2,
+  "id": "util-json-diff",
+  "name": "JSON 差异",
+  "version": "1.0.0",
+  "description": "比较两份 JSON 对象的键差异（新增/删除/变更）",
+  "category": "工具",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": [
+    "util.json-diff"
+  ],
+  "workflows": [
+    "workflows/default.json"
+  ],
+  "permissions": []
+}

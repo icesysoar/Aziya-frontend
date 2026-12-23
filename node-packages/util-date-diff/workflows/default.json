@@ -1,0 +1,26 @@
+{
+  "name": "日期差值",
+  "page": "util-date-diff-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "date_diff_1",
+      "type": "util.date-diff",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.date-diff",
+        "title": "日期差值",
+        "widgetValues": {
+          "absolute": "no"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

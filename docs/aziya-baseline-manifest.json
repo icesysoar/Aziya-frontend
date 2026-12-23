@@ -1,7 +1,7 @@
 {
   "schema": "aziya-baseline-manifest/v1",
-  "generatedAt": "2026-12-21T18:58:22.180Z",
-  "commit": "c5beb58",
+  "generatedAt": "2026-12-22T11:49:19.605Z",
+  "commit": "15927aa",
   "generator": "scripts/aziya-baseline-scan.mjs",
   "scope": {
     "executors": "src/node-executors.ts export const NODE_EXECUTORS（含内部 _passthrough）",
@@ -86,6 +86,18 @@
       "usable": true,
       "gapReason": "",
       "notes": "容器节点：引擎按 data.subgraph 递归执行，NODE_EXECUTORS 亦有 循环 执行器"
+    },
+    {
+      "id": "node:决策循环",
+      "type": "决策循环",
+      "package": "core-nodes",
+      "source": "builtin-core-def",
+      "hasDef": true,
+      "hasExecutor": false,
+      "wip": false,
+      "usable": false,
+      "gapReason": "缺执行器：NODE_EXECUTORS 无「几何源」，引擎会落 _passthrough 假透传",
+      "notes": ""
     },
     {
       "id": "node:Switch",
@@ -415,6 +427,294 @@
       "id": "node:subtext.flow",
       "type": "subtext.flow",
       "package": "sub-text-clean",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.array-chunk",
+      "type": "util.array-chunk",
+      "package": "util-array-chunk",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.array-flatten",
+      "type": "util.array-flatten",
+      "package": "util-array-flatten",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.array-group",
+      "type": "util.array-group",
+      "package": "util-array-group",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.array-range",
+      "type": "util.array-range",
+      "package": "util-array-range",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.array-sort",
+      "type": "util.array-sort",
+      "package": "util-array-sort",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.array-uniq",
+      "type": "util.array-uniq",
+      "package": "util-array-uniq",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.base64-codec",
+      "type": "util.base64-codec",
+      "package": "util-base64-codec",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.date-add",
+      "type": "util.date-add",
+      "package": "util-date-add",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.date-diff",
+      "type": "util.date-diff",
+      "package": "util-date-diff",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.hash-text",
+      "type": "util.hash-text",
+      "package": "util-hash-text",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.json-diff",
+      "type": "util.json-diff",
+      "package": "util-json-diff",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.json-flatten",
+      "type": "util.json-flatten",
+      "package": "util-json-flatten",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.json-merge",
+      "type": "util.json-merge",
+      "package": "util-json-merge",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.json-sort-keys",
+      "type": "util.json-sort-keys",
+      "package": "util-json-sort-keys",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.num-clamp",
+      "type": "util.num-clamp",
+      "package": "util-num-clamp",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.num-round",
+      "type": "util.num-round",
+      "package": "util-num-round",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.num-stats",
+      "type": "util.num-stats",
+      "package": "util-num-stats",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.text-case",
+      "type": "util.text-case",
+      "package": "util-text-case",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.text-pad",
+      "type": "util.text-pad",
+      "package": "util-text-pad",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.text-replace",
+      "type": "util.text-replace",
+      "package": "util-text-replace",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.text-split",
+      "type": "util.text-split",
+      "package": "util-text-split",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.text-stats",
+      "type": "util.text-stats",
+      "package": "util-text-stats",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.text-trim",
+      "type": "util.text-trim",
+      "package": "util-text-trim",
+      "source": "package-type",
+      "hasDef": true,
+      "hasExecutor": true,
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包节点（D05/E01 落地）"
+    },
+    {
+      "id": "node:util.url-build",
+      "type": "util.url-build",
+      "package": "util-url-build",
       "source": "package-type",
       "hasDef": true,
       "hasExecutor": true,
@@ -804,7 +1104,8 @@
         "合并",
         "几何源",
         "分裂",
-        "循环"
+        "循环",
+        "决策循环"
       ],
       "workflows": [],
       "permissions": [],
@@ -1032,6 +1333,582 @@
       "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
     },
     {
+      "id": "util-array-chunk",
+      "name": "数组分块",
+      "path": "node-packages/util-array-chunk",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.array-chunk"
+      ],
+      "workflows": [
+        "node-packages/util-array-chunk/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-array-flatten",
+      "name": "数组扁平化",
+      "path": "node-packages/util-array-flatten",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.array-flatten"
+      ],
+      "workflows": [
+        "node-packages/util-array-flatten/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-array-group",
+      "name": "数组分组",
+      "path": "node-packages/util-array-group",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.array-group"
+      ],
+      "workflows": [
+        "node-packages/util-array-group/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-array-range",
+      "name": "数字区间",
+      "path": "node-packages/util-array-range",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.array-range"
+      ],
+      "workflows": [
+        "node-packages/util-array-range/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-array-sort",
+      "name": "数组排序",
+      "path": "node-packages/util-array-sort",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.array-sort"
+      ],
+      "workflows": [
+        "node-packages/util-array-sort/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-array-uniq",
+      "name": "数组去重",
+      "path": "node-packages/util-array-uniq",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.array-uniq"
+      ],
+      "workflows": [
+        "node-packages/util-array-uniq/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-base64-codec",
+      "name": "Base64 编解码",
+      "path": "node-packages/util-base64-codec",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.base64-codec"
+      ],
+      "workflows": [
+        "node-packages/util-base64-codec/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-date-add",
+      "name": "日期加减",
+      "path": "node-packages/util-date-add",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.date-add"
+      ],
+      "workflows": [
+        "node-packages/util-date-add/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-date-diff",
+      "name": "日期差值",
+      "path": "node-packages/util-date-diff",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.date-diff"
+      ],
+      "workflows": [
+        "node-packages/util-date-diff/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-hash-text",
+      "name": "文本哈希",
+      "path": "node-packages/util-hash-text",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.hash-text"
+      ],
+      "workflows": [
+        "node-packages/util-hash-text/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-json-diff",
+      "name": "JSON 差异",
+      "path": "node-packages/util-json-diff",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.json-diff"
+      ],
+      "workflows": [
+        "node-packages/util-json-diff/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-json-flatten",
+      "name": "JSON 扁平化",
+      "path": "node-packages/util-json-flatten",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.json-flatten"
+      ],
+      "workflows": [
+        "node-packages/util-json-flatten/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-json-merge",
+      "name": "JSON 合并",
+      "path": "node-packages/util-json-merge",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.json-merge"
+      ],
+      "workflows": [
+        "node-packages/util-json-merge/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-json-sort-keys",
+      "name": "JSON 键排序",
+      "path": "node-packages/util-json-sort-keys",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.json-sort-keys"
+      ],
+      "workflows": [
+        "node-packages/util-json-sort-keys/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-num-clamp",
+      "name": "数值钳制",
+      "path": "node-packages/util-num-clamp",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.num-clamp"
+      ],
+      "workflows": [
+        "node-packages/util-num-clamp/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-num-round",
+      "name": "数值舍入",
+      "path": "node-packages/util-num-round",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.num-round"
+      ],
+      "workflows": [
+        "node-packages/util-num-round/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-num-stats",
+      "name": "数值统计",
+      "path": "node-packages/util-num-stats",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.num-stats"
+      ],
+      "workflows": [
+        "node-packages/util-num-stats/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-text-case",
+      "name": "文本大小写",
+      "path": "node-packages/util-text-case",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.text-case"
+      ],
+      "workflows": [
+        "node-packages/util-text-case/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-text-pad",
+      "name": "文本补齐截断",
+      "path": "node-packages/util-text-pad",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.text-pad"
+      ],
+      "workflows": [
+        "node-packages/util-text-pad/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-text-replace",
+      "name": "文本替换",
+      "path": "node-packages/util-text-replace",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.text-replace"
+      ],
+      "workflows": [
+        "node-packages/util-text-replace/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-text-split",
+      "name": "文本拆分",
+      "path": "node-packages/util-text-split",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.text-split"
+      ],
+      "workflows": [
+        "node-packages/util-text-split/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-text-stats",
+      "name": "文本统计",
+      "path": "node-packages/util-text-stats",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.text-stats"
+      ],
+      "workflows": [
+        "node-packages/util-text-stats/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-text-trim",
+      "name": "文本清理",
+      "path": "node-packages/util-text-trim",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.text-trim"
+      ],
+      "workflows": [
+        "node-packages/util-text-trim/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
+      "id": "util-url-build",
+      "name": "URL 查询串",
+      "path": "node-packages/util-url-build",
+      "kind": "node-package",
+      "registered": false,
+      "version": "1.0.0",
+      "types": [
+        "util.url-build"
+      ],
+      "workflows": [
+        "node-packages/util-url-build/workflows/default.json"
+      ],
+      "permissions": [],
+      "server": false,
+      "markers": [
+        "package.json",
+        "index.mjs"
+      ],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": "D02/D03 真实最小可用包（D05/E01 落地）：离线确定性样本；C05b 已完成外观四表显式登记"
+    },
+    {
       "id": "workbuddy-workflow",
       "name": "WorkBuddy 工作流",
       "path": "node-packages/workbuddy-workflow",
@@ -1240,6 +2117,438 @@
       "edgeCount": 0,
       "typesUsed": [
         "subtext.flow"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-array-chunk/workflows/default.json",
+      "name": "数组分块",
+      "source": "package-workflow",
+      "package": "util-array-chunk",
+      "path": "node-packages/util-array-chunk/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.array-chunk"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-array-flatten/workflows/default.json",
+      "name": "数组扁平化",
+      "source": "package-workflow",
+      "package": "util-array-flatten",
+      "path": "node-packages/util-array-flatten/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.array-flatten"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-array-group/workflows/default.json",
+      "name": "数组分组",
+      "source": "package-workflow",
+      "package": "util-array-group",
+      "path": "node-packages/util-array-group/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.array-group"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-array-range/workflows/default.json",
+      "name": "数字区间",
+      "source": "package-workflow",
+      "package": "util-array-range",
+      "path": "node-packages/util-array-range/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.array-range"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-array-sort/workflows/default.json",
+      "name": "数组排序",
+      "source": "package-workflow",
+      "package": "util-array-sort",
+      "path": "node-packages/util-array-sort/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.array-sort"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-array-uniq/workflows/default.json",
+      "name": "数组去重",
+      "source": "package-workflow",
+      "package": "util-array-uniq",
+      "path": "node-packages/util-array-uniq/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.array-uniq"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-base64-codec/workflows/default.json",
+      "name": "Base64 编解码",
+      "source": "package-workflow",
+      "package": "util-base64-codec",
+      "path": "node-packages/util-base64-codec/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.base64-codec"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-date-add/workflows/default.json",
+      "name": "日期加减",
+      "source": "package-workflow",
+      "package": "util-date-add",
+      "path": "node-packages/util-date-add/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.date-add"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-date-diff/workflows/default.json",
+      "name": "日期差值",
+      "source": "package-workflow",
+      "package": "util-date-diff",
+      "path": "node-packages/util-date-diff/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.date-diff"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-hash-text/workflows/default.json",
+      "name": "文本哈希",
+      "source": "package-workflow",
+      "package": "util-hash-text",
+      "path": "node-packages/util-hash-text/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.hash-text"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-json-diff/workflows/default.json",
+      "name": "JSON 差异",
+      "source": "package-workflow",
+      "package": "util-json-diff",
+      "path": "node-packages/util-json-diff/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.json-diff"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-json-flatten/workflows/default.json",
+      "name": "JSON 扁平化",
+      "source": "package-workflow",
+      "package": "util-json-flatten",
+      "path": "node-packages/util-json-flatten/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.json-flatten"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-json-merge/workflows/default.json",
+      "name": "JSON 合并",
+      "source": "package-workflow",
+      "package": "util-json-merge",
+      "path": "node-packages/util-json-merge/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.json-merge"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-json-sort-keys/workflows/default.json",
+      "name": "JSON 键排序",
+      "source": "package-workflow",
+      "package": "util-json-sort-keys",
+      "path": "node-packages/util-json-sort-keys/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.json-sort-keys"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-num-clamp/workflows/default.json",
+      "name": "数值钳制",
+      "source": "package-workflow",
+      "package": "util-num-clamp",
+      "path": "node-packages/util-num-clamp/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.num-clamp"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-num-round/workflows/default.json",
+      "name": "数值舍入",
+      "source": "package-workflow",
+      "package": "util-num-round",
+      "path": "node-packages/util-num-round/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.num-round"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-num-stats/workflows/default.json",
+      "name": "数值统计",
+      "source": "package-workflow",
+      "package": "util-num-stats",
+      "path": "node-packages/util-num-stats/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.num-stats"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-text-case/workflows/default.json",
+      "name": "文本大小写",
+      "source": "package-workflow",
+      "package": "util-text-case",
+      "path": "node-packages/util-text-case/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.text-case"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-text-pad/workflows/default.json",
+      "name": "文本补齐截断",
+      "source": "package-workflow",
+      "package": "util-text-pad",
+      "path": "node-packages/util-text-pad/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.text-pad"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-text-replace/workflows/default.json",
+      "name": "文本替换",
+      "source": "package-workflow",
+      "package": "util-text-replace",
+      "path": "node-packages/util-text-replace/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.text-replace"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-text-split/workflows/default.json",
+      "name": "文本拆分",
+      "source": "package-workflow",
+      "package": "util-text-split",
+      "path": "node-packages/util-text-split/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.text-split"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-text-stats/workflows/default.json",
+      "name": "文本统计",
+      "source": "package-workflow",
+      "package": "util-text-stats",
+      "path": "node-packages/util-text-stats/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.text-stats"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-text-trim/workflows/default.json",
+      "name": "文本清理",
+      "source": "package-workflow",
+      "package": "util-text-trim",
+      "path": "node-packages/util-text-trim/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.text-trim"
+      ],
+      "unknownTypes": [],
+      "wip": false,
+      "usable": true,
+      "gapReason": "",
+      "notes": ""
+    },
+    {
+      "id": "package-workflow:node-packages/util-url-build/workflows/default.json",
+      "name": "URL 查询串",
+      "source": "package-workflow",
+      "package": "util-url-build",
+      "path": "node-packages/util-url-build/workflows/default.json",
+      "format": "workflow-json",
+      "nodeCount": 1,
+      "edgeCount": 0,
+      "typesUsed": [
+        "util.url-build"
       ],
       "unknownTypes": [],
       "wip": false,
@@ -1479,6 +2788,34 @@
       "wip": false,
       "usable": false,
       "gapReason": "含仓内未知节点类型 5 个（dsh.start, dsh.engine, dsh.chat, dsh.input, ...），无法解析定义/执行器",
+      "notes": ""
+    },
+    {
+      "id": "user-workflow:~/.aziya/workflows/evox.json",
+      "name": "EvoX 应用壳",
+      "source": "user-workflow",
+      "package": "user-store",
+      "path": "~/.aziya/workflows/evox.json",
+      "format": "workflow-json",
+      "nodeCount": 5,
+      "edgeCount": 4,
+      "typesUsed": [
+        "evox.shell",
+        "evox.chat",
+        "evox.work",
+        "evox.composer",
+        "evox.engine"
+      ],
+      "unknownTypes": [
+        "evox.shell",
+        "evox.chat",
+        "evox.work",
+        "evox.composer",
+        "evox.engine"
+      ],
+      "wip": false,
+      "usable": false,
+      "gapReason": "含仓内未知节点类型 5 个（evox.shell, evox.chat, evox.work, evox.composer, ...），无法解析定义/执行器",
       "notes": ""
     },
     {
@@ -2189,8 +3526,8 @@
       "package": "user-store",
       "path": "~/.aziya/workflows/trae-solo.json",
       "format": "workflow-json",
-      "nodeCount": 9,
-      "edgeCount": 9,
+      "nodeCount": 10,
+      "edgeCount": 10,
       "typesUsed": [
         "trae.tasks",
         "trae.explorer",
@@ -2200,7 +3537,8 @@
         "trae.context",
         "trae.review",
         "trae.engine",
-        "trae.terminal"
+        "trae.terminal",
+        "trae.docs"
       ],
       "unknownTypes": [
         "trae.tasks",
@@ -2211,11 +3549,12 @@
         "trae.context",
         "trae.review",
         "trae.engine",
-        "trae.terminal"
+        "trae.terminal",
+        "trae.docs"
       ],
       "wip": false,
       "usable": false,
-      "gapReason": "含仓内未知节点类型 9 个（trae.tasks, trae.explorer, trae.git, trae.editor, ...），无法解析定义/执行器",
+      "gapReason": "含仓内未知节点类型 10 个（trae.tasks, trae.explorer, trae.git, trae.editor, ...），无法解析定义/执行器",
       "notes": ""
     },
     {
@@ -4221,15 +5560,15 @@
     }
   ],
   "summary": {
-    "nodes": 52,
-    "nodesUsable": 26,
+    "nodes": 77,
+    "nodesUsable": 50,
     "builtinExecutors": 14,
-    "packages": 13,
-    "packagesUsable": 6,
+    "packages": 37,
+    "packagesUsable": 30,
     "packagesRegistered": 3,
-    "workflows": 55,
-    "workflowsUsable": 11,
-    "userWorkflows": 40,
+    "workflows": 80,
+    "workflowsUsable": 35,
+    "userWorkflows": 41,
     "userWorkflowsUsable": 0,
     "semanticCases": 14,
     "cancelCases": 2,

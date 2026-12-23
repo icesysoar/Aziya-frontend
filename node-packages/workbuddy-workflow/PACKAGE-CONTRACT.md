@@ -5,12 +5,29 @@
 > 现场只有两件事可做：① 把包做成本文件描述的形状；② 把它放进 `<安装目录>\node-packages\<id>\`。除此之外不需要改壳的任何东西。
 > 契约版本：`contract-11`（`specVersion` 仍为 `2`，本文件是 v2 之上追加的硬约束）
 >
+> **contract-11 修订台账（2026-12-23 立，依据 2026-12-22 不升号裁决 M3-b：纯加法修订不升版本号；逐次修订按时间编号，本清单是唯一台账，此后每次修订追加一行、不重排不删除）**：
+> r1 · 2026-12-18 · 官方面板从五型扩到九型，收回包内自绘债（§8.7）——见下「官方面板…」条
+> r2 · 2026-12-19 · §11 端口设计按 hython 实测钉死：P4 控件不得当端口 / P5 同族多输入并成一个
+> r3 · 2026-12-19 · 新增 `ctx.Vue` 开口（Vue 运行时命名空间）
+> r4 · 2026-12-19 · 补三个壳开口（`ctx.controls.menu` / `ctx.readFileText` / `ctx.dialog.promptMultiline`）——原题头误写「contract-12 修订」，按不升号裁决归回本台账
+> r5 · 2026-12-19 · §11 端口必连与连线规矩落闸（P6 / P7 / P8）
+> r6 · 2026-12-22 · R14 壳内置 def 接缝（通用 Agent 资产归壳）
+> r7 · 2026-12-22 · R15 类型版本后缀与资产版本（Houdini 式）
+> r8 · 2026-12-23 · R16 蓝图随 .azpkg 分发
+> r9 · 2026-12-23 · §16 属性数据流上的通用原语（统一 (carrier, params) → carrier；写入只走 writeAttribute；参数不改端口拓扑；串联失败即停并报原语序号）
+>
 > **contract-11 修订（2026-12-19，§11 端口设计按 Houdini 实测统一）**：hython 跑 Houdini 21.0.440 全量 1663 个 SOP —— ≤4 输入口的占 97.4%，>4 的 43 个里 19 个是 9999 多接口（merge/switch）；398 个算子参数 >10 个（最多 90）。据此写死 **P4 控件不得当端口**（widget 只进 widgets；要驱动参数走 `widget:<名>` slot 连线）、**P5 同族多输入并成一个可多接口**（同口多源 → 引擎成数组）。复刻族同样适用，不再逐包开特例、不再改 8 口红线。§11 内为完整数据。
 > **contract-11 修订（2026-12-19，不升版本号）：新增 `ctx.Vue` 开口（Vue 运行时命名空间）**：壳在 `register(ctx)` 的 ctx 上暴露渲染层同一份 Vue 命名空间（`ctx.Vue`）；以 Vue 编译 SFC 的包（如 dsh-workflow）用它桥接壳同一份 vendor Vue（响应式/渲染器/currentInstance 互通），**代替自行打包 Vue**（仍禁止包内打包 Vue）。dsh-workflow 的 register 靠它才能跑通。
 >
 > **contract-11 修订（2026-12-18，不升版本号，避免存量包 R7 判红）官方面板从五型扩到九型，清除包内自绘债**：新增 `workbench.taskList` / `workbench.context` / `workbench.review` / `workbench.engine` 四型，与既有 `ctx.panels.sourceControl` / `ctx.panels.editor` / `ctx.panels.agentChat` / `ctx.panels.explorer` / `ctx.panels.terminal` 同为 `ctx.panels.*` 同名开口；把 trae-workflow 此前自绘的任务侧栏/上下文/执行与改动/引擎四块收编进壳（**外观全归壳**：DOM/CSS/图标/主题全归壳，包只传业务数据+回调）。同步要求：包不再自带图标字体（`codicon.ttf`）、不再内嵌图标表（`ORIG_ICON_SVG`/`CODICON_POINTS`）、不再用 `innerHTML` 拼 SVG、不再写面板自绘 CSS；§8.7 对这些的书面豁免至此收回。保留例外：contract-6 正规注册的临时 widget（如 `trae-workflow.inspect-row`）仍可自带最小样式，待壳收编该控件后清除。
 >
-> **contract-12 修订（2026-12-19，不升版本号，避免存量包 R7 判红）补三个壳开口、清包内自绘债**：新增 `ctx.controls.menu(...)` 下拉浮层容器（包只给内容与定位，容器皮肤/关闭/role 归壳，禁再自造 `class:'xxx-menu'`，CP-01）、`ctx.readFileText(path)` 读本地文件文本（配 `ctx.pickFiles`，主进程绝对路径/普通文件/≤20MB 三闸，禁 `createElement('input')`+`file.text()`）、`ctx.dialog.promptMultiline(...)` 多行输入弹框（Ctrl/Cmd+Enter 提交，禁 `createElement('textarea')` 手搓弹层）。三者都是纯加法接口，旧包不调用不受影响；R13 的执行口径不变（禁自绘裸控件），这三个口是"要走的正路"而非豁免。
+> **contract-11 修订（2026-12-19，不升版本号，避免存量包 R7 判红）补三个壳开口、清包内自绘债**：新增 `ctx.controls.menu(...)` 下拉浮层容器（包只给内容与定位，容器皮肤/关闭/role 归壳，禁再自造 `class:'xxx-menu'`，CP-01）、`ctx.readFileText(path)` 读本地文件文本（配 `ctx.pickFiles`，主进程绝对路径/普通文件/≤20MB 三闸，禁 `createElement('input')`+`file.text()`）、`ctx.dialog.promptMultiline(...)` 多行输入弹框（Ctrl/Cmd+Enter 提交，禁 `createElement('textarea')` 手搓弹层）。三者都是纯加法接口，旧包不调用不受影响；R13 的执行口径不变（禁自绘裸控件），这三个口是"要走的正路"而非豁免。
+>
+> **contract-11 修订（2026-12-22，不升版本号）R14 壳内置 def 接缝（通用 Agent 资产归壳）**：内置节点与通用 Agent 资产以**壳内置 def** 存在，登记在 `src/shell-builtin-defs.ts`（当前内置类型：`合并`/`几何源`/`分裂`/`循环`/`决策循环`；壳保留命名空间 `shell.*` 供通用 Agent 资产使用）。包**只能在工作流里声明式引用**已登记的壳内置类型；不得在 `manifest.types` 里声明/覆盖内置类型、不得占用 `shell.*` 命名空间、不得引用未登记的 `shell.*` 类型 —— 越权由 `checkPackageContract` 判红（`R14`）。
+>
+> **contract-11 修订（2026-12-22，不升版本号）R15 类型版本后缀与资产版本（Houdini 式）**：类型名可带 `::版本` 后缀（如 `my.hello::1.2.0`）—— 版本是**类型身份的一部分**（与 Houdini `Sop/switch::2.0` 同构，不是包清单里的一个字段）。**版本段形态非法判红**（`R15`）；**版本不改变归属**（`shell.agent::1.0.0`、`合并::2.0` 仍归壳，R14 按干名判）；**版本不参与外观判定**（形状/旗标族/配色按干名回落，同族同版本外观一致）；**带版本的类型名在 `manifest.types` 与工作流里必须逐字一致**；**壳内置资产的版本记在节点 `data.assetVersion`**（通用 Agent 资产 `shell.agent` = 1.0.0），类型名不带版本后缀。详见 §14.4 与 §1 的 R15。
+>
+> **contract-11 修订（2026-12-23，不升版本号）R16 蓝图随 .azpkg 分发**：`package.json` 可加纯加法字段 `blueprints`（`blueprints/*.json`），把用户蓝图按 HDA 资产随包导出/导入。蓝图归属命名空间保留 `shell.`（壳）与 `user.`（本机用户），分包只能用自己的命名空间；蓝图内部用到的非壳内置包类型必须在 `params.__hda.dependencies` 声明且由本包 `types` 或 `manifest.dependencies` 覆盖，缺依赖当场判红不静默悬空；导入撞版本按语义版本给出新增/相同跳过/升级入史/降级或同版冲突须显式 force 的明确处理。详见 §2.1 与 §1 的 R16。
 >
 > **§11 修订（2026-12-19，不升版本号）端口必连与连线规矩落闸**：新增 **P6 输入口必须显式声明 `required: true|false`**（Houdini `opmininputs` 口径）；**P4 同名控件+端口** 与 **P6 未声明 required** 由 `check:package` 判红（实现 `src/sys-check-port-rules.ts`，不再静默去重吞口）。`required: true` 的端口未接线 → 执行引擎按 `required-input-unwired` 拒绝执行 + 画布红点 + 载入体检播报（`checkRequiredInputs` / `requiredPortMissing` / `wireAudit` 同一套判据）。新增 **P7 连了必须被消费（无死线）**、**P8 类型与语义双约束** 为工作流图级审查项。
 >
@@ -32,7 +49,7 @@
 
 ---
 
-## 1. 硬规则（核心 R1–R7；contract-3 新增 R8、R10、R11；contract-4 新增 R12；外观细则见 §12，参数与命名准则见 §13/§14）
+## 1. 硬规则（核心 R1–R7；contract-3 新增 R8、R10、R11；contract-4 新增 R12；contract-5 新增 R13；contract-11 新增 R14、R15、R16；外观细则见 §12，参数与命名准则见 §13/§14）
 
 ### R1 必带预设工作流，且工作流里的节点全部来自本包
 
@@ -184,6 +201,30 @@ Board / 自绘面板里的**参数控件**（开关、文本框、下拉、数�
 
 **为什么**：2026-12-10 用户令。审计发现开关被重复造了 5 套（壳 AnToggle + wq-stage1 复刻 + kb-workflow 复刻 ×2 + chat-workflow 自造 ×3），文本框有裸 `input` 直造。控件观感与行为的一致性是壳的底线：工厂产的控件跟着壳升级（皮肤、交互、可访问性一起变），自绘的永远不会。
 
+### R15 类型版本后缀与资产版本（contract-11 新增，2026-12-22）
+
+Houdini 把版本写进**类型身份**：`Sop/switch::2.0` —— 版本不是包清单里的一个字段，而是类型名的一部分。Aziya 从本节起支持同一形态。
+
+- **类型名可带版本后缀**：`命名空间.节点名::版本`，如 `my.hello::1.2.0`。不写后缀 = 该类型的当前版本。
+- **版本段形态**：`主.次.修`（最多三段数字），可带预发布后缀（`1.0.0-beta.1`）。**形态非法判红**（`R15`）。
+- **命名空间仍取第一段**（`.` 前）：`my.hello::1.0.0` 的命名空间是 `my` —— 版本**不参与**命名空间判定。
+- **版本不改变归属**：R14 的归属判定按**干名**（`::` 之前那段）做 —— `shell.agent::1.0.0`、`合并::2.0` 仍归壳，包不得声明。
+- **版本不参与外观判定**：形状 / 旗标族 / 类型色按干名回落 —— 同一算子的不同版本外观一致（Houdini 同构）。
+- **逐字一致**：带版本的类型名在 `manifest.types` 与工作流节点 `type` 里必须**逐字相同**（`my.hello::1.2.0` ≠ `my.hello`）。写错判红，并点名本包声明的是什么。
+- **旧版本不删**：类型升版后旧版本号保留为**别名**指向当前版本，已存盘的工作流照常打开（装载期别名表，M3-a 落地）。
+- **壳内置资产的版本记在 `data.assetVersion`**：通用 Agent 资产 `shell.agent` 当前版本 `1.0.0`；类型名**不带**版本后缀（壳内置类型与壳资产的版本由壳持有）。
+
+**为什么**：改资产语义时无法表达"这是新版"、也无法让旧引用继续解析，是 Houdini 化里最缺的一环。
+
+### R16 蓝图随 .azpkg 分发（contract-11 新增，2026-12-23）
+
+用户蓝图按 HDA 资产身份随 `.azpkg` 导出/导入，声明放在 `package.json` 的可选字段 `blueprints`（`blueprints/*.json`）；缺省即无分发蓝图，存量包不受影响。
+
+- **归属保留前缀**：蓝图元数据封在 `params.__hda`（后端 `/api/subgraph/*` 白名单保留 `params` 整袋）。`namespace` 不得用 `shell.`（壳保留，R14）或 `user.`（本机用户蓝图保留）；分包只能用自己包的命名空间。违反判红（`R16`）。
+- **资产版本**：沿用 R15 的 `主.次.修` 形态与 `src/shell-asset-version.ts` 比较；历史版本表 `history` 与变体 `variants` 随定义一起走，旧版本不可改。
+- **依赖声明**：蓝图内部引用的非壳内置包类型必须写进 `params.__hda.dependencies`，且该类型必须由本包 `manifest.types` 声明、或其前缀包已在 `manifest.dependencies` 声明。缺声明或导入时缺依赖节点类型均判红（`R16`），明确点名缺哪个类型，不许静默悬空。
+- **导入撞版本**：按 `归属/名字` 匹配已有蓝图，再按资产版本判定 —— 新身份新增；同版本同内容跳过；更高版本更新并把旧版内容追加进 `history`；更低版本或同版不同内容必须显式 `force` 才覆盖，否则报明确撞版本错误，绝不静默改写本机蓝图。
+- **写盘唯一通道**：导入落点仍是 `/api/subgraph/*` 使用的 `settings/subgraphs.json`，不另起第二套蓝图文件。
 ---
 
 ## 2. 目录形状
@@ -228,6 +269,7 @@ Board / 自绘面板里的**参数控件**（开关、文本框、下拉、数�
 - **兜底**：把 .azpkg 当 zip 解压出的根层文件放进 `node-packages/<id>/`，重启或点 ⟳（与手动放置同一套闸）
 - **卸载**：面板包详情里的「删除」= 物理删除目录 + 私有数据（R4）；「禁用/卸载」= 只隐形不删数据
 - 打包排除：`.git/`、`.tmp/`、`*.log`、`.DS_Store`、`Thumbs.db`
+- **蓝图随包（R16）**：`package.json` 可声明 `blueprints`（`blueprints/*.json`）；导入时先过 R16 归属/依赖/撞版本判据，通过后才落盘，并把蓝图按 `/api/subgraph/*` 同一写通道合并进 `settings/subgraphs.json`；导出可用 `npm run pack:package -- <包目录>`，也可 `npm run pack:blueprint -- <定义文件> --namespace=<包命名空间>` 把单份用户蓝图包成合规 `.azpkg` 分发
 
 ---
 
@@ -247,7 +289,8 @@ Board / 自绘面板里的**参数控件**（开关、文本框、下拉、数�
   "server": "server.mjs",
   "types": ["acme.plan", "acme.report"],
   "workflows": ["workflows/my-page.json"],
-  "permissions": ["workspace.read", "network.fetch"]
+  "permissions": ["workspace.read", "network.fetch"],
+  "blueprints": ["blueprints/my-flow.json"]
 }
 ```
 
@@ -906,7 +949,7 @@ widgets: {
 ### 14.2 版本
 
 - 包的 `version` 遵循 SemVer（补丁 / 次版 / 主版）。
-- Houdini 用 `Sop/switch::2.0` 给节点类型加版本。Aziya v2 暂无 per-type 版本字段，约定如下：
+- Houdini 用 `Sop/switch::2.0` 给节点类型加版本。Aziya 支持同一形态（见 §14.4 与 R15）：
   - 改了节点的输入 / 输出端口或执行语义 → **主版本** + 迁移说明；
   - 新增可选 widget 或新增输出 → **次版本**；
   - 修 bug → **补丁版**；
@@ -914,7 +957,20 @@ widgets: {
 
 ### 14.3 为什么
 
-Houdini 的 `::2.0` 让同一节点可以有多个版本并存。我们尚未实现 per-type 版本，但**把命名与版本规则立成标准**，节点作者才知道什么时候该升版本、怎么通知下游。
+Houdini 的 `::2.0` 让同一节点可以有多个版本并存。**把命名与版本规则立成标准**，节点作者才知道什么时候该升版本、怎么通知下游。
+
+### 14.4 类型版本后缀与资产版本（contract-11 修订，2026-12-22）
+
+Houdini 把版本写进类型身份：`Sop/switch::2.0`。Aziya 从本节起支持同一形态（规则本体在 §1 的 R15）。
+
+- **类型名可带版本后缀**：`命名空间.节点名::版本`，如 `my.hello::1.2.0`。不写后缀 = 该类型的当前版本。
+- **版本号形态**：`主.次.修`（最多三段数字），可带预发布后缀（`1.0.0-beta.1`）。非法形态判红（R15）。
+- **命名空间仍取第一段**（`.` 前）：`my.hello::1.0.0` 的命名空间是 `my` —— 版本**不参与**命名空间判定。
+- **版本不改变归属**：R14 按干名判 —— `shell.agent::1.0.0` 仍归壳，包不得声明。
+- **版本不参与外观判定**：形状 / 旗标族 / 类型色按干名回落 —— 同族同版本外观一致。
+- **旧版本不删，保留为别名**：类型升版后，旧版本号仍能解析到当前版本，已存盘的工作流照常打开；壳在装载时登记「类型 → 当前版本 + 旧版本别名」（别名表落地见 M3-a，本节只立规则）。
+- **资产版本同理**：壳内置通用 Agent 资产（`shell.agent`）的版本记在节点的 `data.assetVersion` 里 —— 资产语义不兼容改动时 +1；当前 `1.0.0`。壳内置类型名**不带**版本后缀（版本由壳持有）。
+- **包不得占用壳资产命名空间**：R14 已禁止包声明 `shell.*`；版本后缀不改变这一点（`shell.agent::1.0.0` 同样归壳）。
 
 ---
 
@@ -956,6 +1012,15 @@ Houdini 的 `::2.0` 让同一节点可以有多个版本并存。我们尚未实
 - 样式 / 行为差异 → 声明成 widget（`ctx.controls.select/toggle/number/...`，见 R13 与 §13），工作流里同一 type 的每颗节点填自己的值 —— 机制已存在，无需新开口。
 - 节点 `defaults` 给合理默认；widget 命名见 §13；参数不得隐式改端口拓扑（端口变化 = 新节点）。
 - 自查句：**"这个差异，用户能不能在该节点属性栏里改出来？"** 能 → 加 widget；不能 → 走 §15.3 三路径。
+
+### 16.1 属性数据流上的通用原语（contract-11 r9）
+
+**通用原语 = 属性数据流上的原子操作**，统一签名 `(carrier, params) → carrier`；`carrier` 为 `aziya.geo.v1`（四层属性载体：vertex / point / primitive / detail）。
+
+- **写入单点**：原语对属性的写入只走壳的 `writeAttribute`，「细盖粗」覆盖链（vertex > point > primitive > detail）由载体单点负责，原语不得各自重写覆盖链或直写 `levels`。
+- **端口拓扑不变**：参数不得隐式改端口拓扑（沿用本节既有条款：端口变化 = 新节点）；参数只表达原语配置与属性值。
+- **串联执行**：单节点可串多条原语，逐条传递 carrier（上一条返回的 carrier 即下一条入参）；任一条失败即停，并报出失败原语的原语序号（在序列中的位置，从 1 起）。
+- **形态声明**：原语链以有序参数列表表达（每项 = 原语名 + 该原语 params），具体业务节点类型由包自行声明，壳不内置具体业务原语类型。
 
 ---
 

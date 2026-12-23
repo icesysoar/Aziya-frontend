@@ -24,7 +24,190 @@ export interface PromotedInput {
   label: string
   type?: string
   promotedFrom: { nodeId: string; widgetKey: string }
+  name?: string
+  defaultValue?: unknown
+  order?: number
   [k: string]: unknown
+}
+
+/** 提升参数的持久化条目：对外名/类型/默认值/顺序 + 稳定内部节点引用。 */
+export interface PromotedParamDef {
+  id: string
+  name: string
+  type: string
+  defaultValue: unknown
+  order: number
+  promotedFrom: { nodeId: string; widgetKey: string }
+}
+
+/** 定义里存提升参数接口的键（旧定义没有这一格 ⇒ 按空数组读）。 */
+export const PROMOTED_PARAMS_KEY = 'promotedParams'
+
+const isPlainObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const paramSrcKey = (nodeId: unknown, widgetKey: unknown): string => `${String(nodeId ?? '')}\u0000${String(widgetKey ?? '')}`
+
+function normalizePromotedParam(raw: unknown, index: number): PromotedParamDef | null {
+  if (!isPlainObj(raw)) return null
+  const pf = isPlainObj(raw.promotedFrom) ? raw.promotedFrom : null
+  const nodeId = String(pf?.nodeId ?? raw.sourceNodeId ?? '').trim()
+  const widgetKey = String(pf?.widgetKey ?? raw.widgetKey ?? raw.sourceKey ?? '').trim()
+  if (!nodeId || !widgetKey) return null
+  const name = String(raw.name ?? raw.label ?? widgetKey).trim() || widgetKey
+  const type = String(raw.type ?? 'STRING').trim() || 'STRING'
+  const orderNum = Number(raw.order)
+  const order = Number.isFinite(orderNum) ? orderNum : index
+  const id = String(raw.id ?? raw.portId ?? '').trim() || name
+  return { id, name, type, defaultValue: raw.defaultValue, order, promotedFrom: { nodeId, widgetKey } }
+}
+
+/** 按 order 升序排提升参数（同序保持数组原序，稳定）。 */
+export function sortPromotedParams(params: PromotedParamDef[] | null | undefined): PromotedParamDef[] {
+  const list = Array.isArray(params) ? params : []
+  return list.map((p, i) => ({ p, i })).sort((a, b) => (a.p.order - b.p.order) || (a.i - b.i)).map((x) => x.p)
+}
+
+/** 读定义里的提升参数接口；旧定义无此字段按空数组兼容。 */
+export function readPromotedParams(def: unknown): PromotedParamDef[] {
+  const src = isPlainObj(def) ? def : {}
+  const raw = Array.isArray(src[PROMOTED_PARAMS_KEY]) ? (src[PROMOTED_PARAMS_KEY] as unknown[]) : []
+  const list: PromotedParamDef[] = []
+  raw.forEach((r, i) => {
+    const p = normalizePromotedParam(r, i)
+    if (p) list.push(p)
+  })
+  return sortPromotedParams(list)
+}
+
+/** 写提升参数接口进定义（唯一持久化写口）：同步 promotedParams[] 与壳 inputs[]。 */
+export function writePromotedParams(
+  def: Record<string, unknown> | null | undefined,
+  params: PromotedParamDef[] | null | undefined,
+): Record<string, unknown> {
+  const base: Record<string, unknown> = isPlainObj(def) ? { ...def } : {}
+  const normalized: PromotedParamDef[] = []
+  ;(Array.isArray(params) ? params : []).forEach((p, i) => {
+    const n = normalizePromotedParam(p, i)
+    if (n) normalized.push(n)
+  })
+  const list = sortPromotedParams(normalized)
+  base[PROMOTED_PARAMS_KEY] = list.map((p) => ({
+    id: p.id,
+    name: p.name,
+    type: p.type,
+    defaultValue: p.defaultValue,
+    order: p.order,
+    promotedFrom: { nodeId: p.promotedFrom.nodeId, widgetKey: p.promotedFrom.widgetKey },
+  }))
+  const prevInputs = Array.isArray(base.inputs) ? (base.inputs as ShellInput[]) : []
+  const nextInputs: ShellInput[] = prevInputs.map((i) => (isPlainObj(i) ? { ...i } : i))
+  for (const p of list) {
+    const hit = nextInputs.findIndex((i) => {
+      if (!isPlainObj(i)) return false
+      const pf = isPlainObj(i.promotedFrom) ? i.promotedFrom : null
+      if (pf && String(pf.nodeId ?? '') === p.promotedFrom.nodeId && String(pf.widgetKey ?? '') === p.promotedFrom.widgetKey) return true
+      return String(i.id ?? '') === p.id
+    })
+    if (hit < 0) {
+      nextInputs.push({
+        id: p.id, name: p.name, label: p.name, type: p.type, defaultValue: p.defaultValue, order: p.order,
+        promotedFrom: { nodeId: p.promotedFrom.nodeId, widgetKey: p.promotedFrom.widgetKey },
+      })
+      continue
+    }
+    const cur = nextInputs[hit]
+    nextInputs[hit] = {
+      ...cur,
+      id: String(cur?.id ?? p.id),
+      name: p.name,
+      label: p.name,
+      type: p.type,
+      defaultValue: p.defaultValue,
+      order: p.order,
+      promotedFrom: { nodeId: p.promotedFrom.nodeId, widgetKey: p.promotedFrom.widgetKey },
+    }
+  }
+  base.inputs = nextInputs
+  return base
+}
+
+/** 提升并写进定义（promotedParams + 壳 inputs 同一次落盘，不能只留在内存）。 */
+export function promoteWidgetToDefinition(
+  def: Record<string, unknown> | null | undefined,
+  target: PromoteTarget,
+): { def: Record<string, unknown>; added: boolean; param: PromotedParamDef | null; inputs: ShellInput[] } {
+  const base: Record<string, unknown> = isPlainObj(def) ? { ...def } : {}
+  const inputs0 = Array.isArray(base.inputs) ? (base.inputs as ShellInput[]) : []
+  const r = promoteWidgetToInput(inputs0, target)
+  const existing = readPromotedParams(base)
+  const found = existing.find((p) => p.promotedFrom.nodeId === String(target.nodeId) && p.promotedFrom.widgetKey === String(target.widgetKey))
+  let param: PromotedParamDef | null = found || null
+  if (!param) {
+    const port = r.inputs.find((i) => {
+      const pf = isPlainObj(i?.promotedFrom) ? i.promotedFrom : null
+      return !!pf && String(pf.nodeId ?? '') === String(target.nodeId) && String(pf.widgetKey ?? '') === String(target.widgetKey)
+    })
+    const name = String(target.name ?? target.label ?? port?.label ?? target.widgetKey ?? '')
+    const orderNum = Number(target.order)
+    param = {
+      id: String(port?.id ?? target.widgetKey ?? ''),
+      name: name || String(target.widgetKey ?? ''),
+      type: String(target.type ?? port?.type ?? 'STRING'),
+      defaultValue: target.defaultValue,
+      order: Number.isFinite(orderNum) ? orderNum : existing.length,
+      promotedFrom: { nodeId: String(target.nodeId), widgetKey: String(target.widgetKey) },
+    }
+  }
+  const merged = found ? existing : [...existing, param]
+  const nextDef = writePromotedParams({ ...base, inputs: r.inputs }, merged)
+  return { def: nextDef, added: r.added, param, inputs: r.inputs }
+}
+
+/** 按持久化顺序排壳 inputs[]（只动已提升那几格的位置，普通端口原位不动）。 */
+export function orderPortsByPromotedParams<T extends ShellInput>(inputs: T[], params: PromotedParamDef[] | null | undefined): T[] {
+  if (!Array.isArray(inputs) || inputs.length < 2 || !Array.isArray(params) || !params.length) return inputs
+  const orderOf = new Map<string, number>()
+  for (const p of params) {
+    orderOf.set(p.id, p.order)
+    orderOf.set(paramSrcKey(p.promotedFrom.nodeId, p.promotedFrom.widgetKey), p.order)
+  }
+  const rankOf = (port: T): number | undefined => {
+    const pf = isPlainObj(port) && isPlainObj(port.promotedFrom) ? port.promotedFrom : null
+    if (pf) {
+      const bySrc = orderOf.get(paramSrcKey(pf.nodeId, pf.widgetKey))
+      if (bySrc !== undefined) return bySrc
+    }
+    return orderOf.get(String((isPlainObj(port) ? port.id : '') ?? ''))
+  }
+  const slots: number[] = []
+  const items: Array<{ p: T; r: number; i: number }> = []
+  inputs.forEach((p, i) => {
+    const r = rankOf(p)
+    if (r === undefined) return
+    slots.push(i)
+    items.push({ p, r, i })
+  })
+  if (items.length < 2) return inputs
+  items.sort((a, b) => (a.r - b.r) || (a.i - b.i))
+  const out = inputs.slice()
+  slots.forEach((slot, k) => { out[slot] = items[k].p })
+  return out
+}
+
+/** 撤销提升参数：壳 inputs[] 与定义 promotedParams 一起移除。 */
+export function revokePromotedParam(
+  def: Record<string, unknown> | null | undefined,
+  portId: string,
+): { def: Record<string, unknown>; revoked: ShellInput | undefined } {
+  const base: Record<string, unknown> = isPlainObj(def) ? { ...def } : {}
+  const inputs = Array.isArray(base.inputs) ? (base.inputs as ShellInput[]) : []
+  const r = revokePromotedInput(inputs, portId)
+  const pf = isPlainObj(r.revoked?.promotedFrom) ? r.revoked!.promotedFrom : null
+  const key = pf ? paramSrcKey(pf.nodeId, pf.widgetKey) : ''
+  const left = readPromotedParams(base).filter((p) => {
+    if (p.id === String(portId)) return false
+    return !key || paramSrcKey(p.promotedFrom.nodeId, p.promotedFrom.widgetKey) !== key
+  })
+  return { def: writePromotedParams({ ...base, inputs: r.inputs }, left), revoked: r.revoked }
 }
 
 /** 壳 inputs[] 的宽松元素 (普通接口端口可能只有 id/label/type, 无 promotedFrom) */
@@ -35,7 +218,10 @@ export interface PromoteTarget {
   nodeId: string
   widgetKey: string
   label?: string
+  name?: string
   type?: string
+  defaultValue?: unknown
+  order?: number
 }
 
 // ─── 提升 ────────────────────────────────────────────────────────────────
@@ -79,12 +265,16 @@ export function promoteWidgetToInput(
   if (dup >= 0) return { inputs: src, added: false }
 
   const id = uniquePortId(src, target.widgetKey || `in-${target.nodeId}-${src.length}`)
+  const orderNum = Number(target.order)
   const entry: PromotedInput = {
     id,
-    label: target.label ?? target.widgetKey,
+    label: target.label ?? target.name ?? target.widgetKey,
+    name: target.name ?? target.label ?? target.widgetKey,
     type: target.type ?? 'STRING',
+    order: Number.isFinite(orderNum) ? orderNum : src.length,
     promotedFrom: { nodeId: target.nodeId, widgetKey: target.widgetKey },
   }
+  if (target.defaultValue !== undefined) entry.defaultValue = target.defaultValue
   return { inputs: [...src, entry], added: true }
 }
 

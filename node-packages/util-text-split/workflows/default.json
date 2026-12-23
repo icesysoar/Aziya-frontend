@@ -1,0 +1,27 @@
+{
+  "name": "文本拆分",
+  "page": "util-text-split-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "text_split_1",
+      "type": "util.text-split",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.text-split",
+        "title": "文本拆分",
+        "widgetValues": {
+          "separator": ",",
+          "index": ""
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}

@@ -1,0 +1,26 @@
+{
+  "name": "文本大小写",
+  "page": "util-text-case-default",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "text_case_1",
+      "type": "util.text-case",
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "util.text-case",
+        "title": "文本大小写",
+        "widgetValues": {
+          "style": "upper"
+        },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false
+      }
+    }
+  ],
+  "edges": []
+}
