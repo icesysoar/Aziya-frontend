@@ -10,6 +10,10 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import pathMod from 'node:path'
 import { providerModelsOf, normalizeProviderBaseUrl, carryAdvancedFields } from '../../llm/core/llm-provider-models.ts'
+// P1-10 插件工具清单/安装声明（单一判据住 src/core-plugin-tools.ts）
+import { normalizePluginTool, pluginToolDecls, pluginToolPublicList } from '../../../src/core-plugin-tools.ts'
+// C1 Auto 选模档：summary 清单首位合成条目（形状见 llm-auto-model.ts 单一判据）
+import { AUTO_PROVIDER_ID, autoModelProviderSummary } from '../../llm/core/llm-auto-model.ts'
 // 五角色分工（2026-10-24）：归一只认五角色键，判据只住 lib/model-roles.ts
 import { normalizeRoleMapping } from '../../llm/core/llm-model-roles.ts'
 // 占位串的判据与生成同源（一处定义在 mock/api-credentials.ts）
@@ -274,7 +278,8 @@ export function handleProvidersWiringRoutes(ctx) {
     Promise.all(Object.keys(providersStore).map((id) => discoverProviderModels(providersStore[id]).then((d) => [id, d]).catch(() => [id, null])))
       .then((results) => {
         const dmap = Object.fromEntries(results)
-        const out = {}
+        // C1：Auto 合成条目置顶（不是真实提供方，不出现在设置编辑列表；模型下拉照常消费）
+        const out = { [AUTO_PROVIDER_ID]: autoModelProviderSummary() }
         for (const [id, p] of Object.entries(providersStore)) {
           const summary = buildProviderSummary(p)
           const d = dmap[id]
@@ -313,7 +318,7 @@ export function handleProvidersWiringRoutes(ctx) {
         }
         return rsend(res, 200, { providers: out, templates: providerTemplates(), revision: providersRevision })
       })
-      .catch(() => send(res, 200, { providers: Object.fromEntries(Object.entries(providersStore).map(([id, p]) => [id, buildProviderSummary(p)])), templates: providerTemplates(), revision: providersRevision }))
+      .catch(() => send(res, 200, { providers: { [AUTO_PROVIDER_ID]: autoModelProviderSummary(), ...Object.fromEntries(Object.entries(providersStore).map(([id, p]) => [id, buildProviderSummary(p)])) }, templates: providerTemplates(), revision: providersRevision }))
     return true // 已异步自发响应 (原裸 return 终止 handle)
   }
   // 原来这里是 GET/PUT `/api/default-model` 两个口 + 前端那一行「默认模型」。撤的依据不是"用不上"，
@@ -380,7 +385,7 @@ export function handleProvidersWiringRoutes(ctx) {
 
 /** OAuth 模拟 + 已安装/市场插件; 命中返回 true */
 export function handleOauthPluginRoutes(ctx) {
-  const { method, path, res, send, json, installedPlugins, marketplacePlugins, persistPlugins } = ctx
+  const { method, path, res, send, json, installedPlugins, marketplacePlugins, persistPlugins, mcpState, mcpManager } = ctx
   const rsend = (res, code, obj, raw) => { send(res, code, obj, raw); return true }
   let ms
 
@@ -402,6 +407,57 @@ export function handleOauthPluginRoutes(ctx) {
   if (method === 'GET' && path === '/api/plugins') {
     return rsend(res, 200, installedPlugins)
   }
+  // P1-10：插件工具发现（只列已启用已加载且声明了有效 HTTP 传输的工具）
+  if (method === 'GET' && path === '/api/plugins/tools') {
+    return rsend(res, 200, pluginToolPublicList(installedPlugins))
+  }
+  // P1-10 MCP 刷新：主动重连配置里变更/新增的 stdio 服务器并返回最新状态
+  if (method === 'POST' && path === '/api/mcp/refresh' && mcpManager && typeof mcpManager.refresh === 'function') {
+    mcpManager.refresh().then(({ enabled, servers }) => rsend(res, 200, { enabled, servers, tools: mcpManager.getPublicTools() }))
+      .catch((e: unknown) => rsend(res, 200, { enabled: true, servers: [], error: e instanceof Error ? e.message : String(e) }))
+    return true
+  }
+  // P1-10 MCP：有连接池时按 mcp.json 懒握手（initialize → tools/list），返回真实 connected/error/disabled 状态
+  if (mcpManager && typeof mcpManager.ensureConnected === 'function' && method === 'GET'
+    && (path === '/api/mcp/servers' || path === '/api/mcp' || path === '/api/mcp/tools')) {
+    mcpManager.ensureConnected().then(({ enabled, servers }) => {
+      if (path === '/api/mcp') return rsend(res, 200, { enabled, servers })
+      if (path === '/api/mcp/servers') return rsend(res, 200, servers)
+      return rsend(res, 200, mcpManager.getPublicTools())
+    }).catch((e: unknown) => {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (path === '/api/mcp/tools') return rsend(res, 200, [])
+      if (path === '/api/mcp/servers') return rsend(res, 200, [])
+      return rsend(res, 200, { enabled: true, servers: [], error: msg })
+    })
+    return true
+  }
+  // 降级读侧（无连接池的测试/裁剪环境）：读 memory-state/mcp.json 清单，未接线状态如实标 not-wired / available:false
+  if (method === 'GET' && (path === '/api/mcp/servers' || path === '/api/mcp' || path === '/api/mcp/tools')) {
+    const rawState = typeof mcpState === 'function' ? mcpState() : { enabled: true, servers: [] }
+    const enabledGlobal = rawState?.enabled !== false
+    const servers = (Array.isArray(rawState?.servers) ? rawState.servers : []).map((s) => {
+      const sv = s && typeof s === 'object' ? s as Record<string, unknown> : {}
+      return {
+        id: String(sv.id || sv.name || ''),
+        name: String(sv.name || sv.id || ''),
+        enabled: enabledGlobal && sv.enabled !== false,
+        // 真实 MCP 客户端未接线：status 恒为 not-wired（文件里的 running 仅供旧面板展示，不据此宣称可调用）
+        status: 'not-wired',
+        transport: sv.transport ? String(sv.transport) : (sv.command ? 'stdio' : ''),
+        tools: Array.isArray(sv.tools)
+          ? (sv.tools as unknown[]).map((t) => typeof t === 'string' ? t : String((t as Record<string, unknown>)?.name || '')).filter(Boolean)
+          : [],
+      }
+    })
+    if (path === '/api/mcp') return rsend(res, 200, { enabled: enabledGlobal, servers })
+    if (path === '/api/mcp/servers') return rsend(res, 200, servers)
+    const tools: Array<{ name: string; server: string; available: boolean }> = []
+    for (const s of servers) {
+      for (const name of s.tools) tools.push({ name, server: s.name, available: false })
+    }
+    return rsend(res, 200, tools)
+  }
   {
     const m = path.match(/^\/api\/plugins\/([^/]+)\/enabled$/)
     if (m && method === 'PUT') {
@@ -419,13 +475,46 @@ export function handleOauthPluginRoutes(ctx) {
     }
   }
   if (method === 'POST' && path === '/api/plugins/install') {
-    const name = (json.path || 'local-plugin').split(/[\\/]/).pop().replace(/\.skill$/, '')
-    installedPlugins.push({ id: name, name, version: '0.1.0', description: '本地安装的插件', status: 'loaded', source: 'community', trust: 'full-access', contributions: [], enabled: true })
+    const body = json && typeof json === 'object' ? json as Record<string, unknown> : {}
+    const pathText = String(body.path || body.file || 'local-plugin')
+    const fallbackName = pathText.split(/[\\/]/).pop()!.replace(/\.(skill|json)$/i, '') || 'local-plugin'
+    const name = String(body.name || fallbackName).trim() || fallbackName
+    // 工具声明来源：body.tools 优先；其次 path 指向的 JSON 清单文件（仅 .json，上限 1MB）
+    let rawTools: unknown[] = Array.isArray(body.tools) ? body.tools : []
+    if (!rawTools.length && /\.json$/i.test(pathText)) {
+      try {
+        const stat = fs.statSync(pathText)
+        if (stat.isFile() && stat.size <= 1024 * 1024) {
+          const manifest = JSON.parse(fs.readFileSync(pathText, 'utf8')) as Record<string, unknown>
+          if (Array.isArray(manifest.tools)) rawTools = manifest.tools
+        }
+      } catch { /* 非 JSON/不可读按无工具处理 */ }
+    }
+    const normalized = rawTools.map((t) => normalizePluginTool(t, { id: name, name })).filter(Boolean)
+    const plugin: Record<string, unknown> = {
+      id: name, name, version: String(body.version || '0.1.0'), description: String(body.description || '本地安装的插件'),
+      status: 'loaded', source: 'community', trust: 'full-access', contributions: [], enabled: true,
+      tools: normalized.map((d) => ({
+        name: d!.name, description: d!.description, parameters: d!.parameters,
+        dangerous: d!.dangerous, readOnly: d!.readOnly, timeoutMs: d!.timeoutMs, transport: d!.transport,
+      })),
+    }
+    const existing = installedPlugins.findIndex((x) => x.id === name)
+    if (existing >= 0) installedPlugins[existing] = plugin
+    else installedPlugins.push(plugin)
     persistPlugins()
-    return rsend(res, 200, { ok: true, id: name })
+    return rsend(res, 200, { ok: true, id: name, tools: normalized.map((d) => d!.name) })
   }
   if (method === 'GET' && path === '/api/plugins/diagnostics') {
-    return rsend(res, 200, installedPlugins.map((p) => ({ id: p.id, name: p.name, status: p.status, routes: p.status === 'loaded' ? 2 : 0, tools: p.status === 'loaded' ? 3 : 0, commands: 0 })))
+    return rsend(res, 200, installedPlugins.map((p) => {
+      const contribs = Array.isArray(p.contributions) ? p.contributions as Array<Record<string, unknown>> : []
+      return {
+        id: p.id, name: p.name, status: p.status,
+        routes: p.status === 'loaded' ? contribs.filter((c) => c && c.type === 'route').length : 0,
+        tools: p.status === 'loaded' ? pluginToolDecls([p]).length : 0,
+        commands: p.status === 'loaded' ? contribs.filter((c) => c && c.type === 'command').length : 0,
+      }
+    }))
   }
   if (method === 'PUT' && path === '/api/plugins/settings') {
     return rsend(res, 200, { ok: true })
