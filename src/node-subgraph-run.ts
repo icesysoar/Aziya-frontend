@@ -10,7 +10,47 @@ import { handlePortTypeOf, isEdgeTypeMismatch, parsePortName } from './node-port
 import { drivenInputIds, paramCellOf, portSourceOf, readMinInputs } from './node-subgraph-interface.ts'
 import { readWidgetSpec } from './node-widget-spec.ts'
 import { networkAcceptsNode, normalizeNetworkType, type NetworkKindDef } from './core-network-kind.ts'
+import { isDataCarrier, type DataCarrier } from './core-data-carrier.ts'
 import type { AnyShellPort, EdgeLike } from './node-subgraph-interface.ts'
+
+const CARRIER_INPUT_KEY = '__carrier__'
+interface CarrierView { byPort?: Record<string, unknown[]>; carriers?: unknown[] }
+
+function hasCarrier(v: unknown): boolean {
+  return isDataCarrier(v) || (Array.isArray(v) && v.some(isDataCarrier))
+}
+
+function carrierViewOf(inputs: Record<string, unknown> | null | undefined): CarrierView | null {
+  if (!inputs || typeof inputs !== 'object') return null
+  const attached = inputs[CARRIER_INPUT_KEY] as CarrierView | undefined
+  if (attached && attached.byPort && typeof attached.byPort === 'object' && Array.isArray(attached.carriers)) return attached
+  const byPort: Record<string, unknown[]> = {}
+  const carriers: unknown[] = []
+  for (const [port, v] of Object.entries(inputs)) {
+    if (port === CARRIER_INPUT_KEY) continue
+    const found: unknown[] = []
+    if (isDataCarrier(v)) found.push(v)
+    else if (Array.isArray(v)) {
+      for (const item of v) if (isDataCarrier(item)) found.push(item)
+    }
+    if (found.length) { byPort[port] = found; carriers.push(...found) }
+  }
+  return carriers.length ? { byPort, carriers } : null
+}
+
+function carrierOfResult(got: Record<string, unknown>, portName: string): DataCarrier | null {
+  const attached = got[CARRIER_INPUT_KEY]
+  if (isDataCarrier(attached)) return attached
+  const atPort = got[portName]
+  if (isDataCarrier(atPort)) return atPort
+  if (Array.isArray(atPort)) {
+    const hit = atPort.find(isDataCarrier)
+    if (isDataCarrier(hit)) return hit
+  }
+  const view = carrierViewOf(got)
+  const hit = view?.carriers?.find(isDataCarrier)
+  return isDataCarrier(hit) ? hit : null
+}
 /** 递归执行口：由引擎注入（见 execution-engine 的 ctx.runGraph），本文件不 import 引擎 ⇒ 没有循环依赖 */
 export type RunGraphFn = (
   nodes: unknown[],
@@ -181,14 +221,17 @@ export async function runContainerSubgraph(
     const cell = node ? paramCellOf(src, node, readWidgetSpec) : null
     return cell ? { nodeId: cell.nodeId, widgetKey: cell.widgetKey } : null
   }
+  const inCarrierView = carrierViewOf(inputs)
   for (const p of shellInputs) {
     const id = String((p as { id?: unknown } | null | undefined)?.id ?? '')
     if (!id) continue
     const src = portSourceOf(p)
+    const portKey = portKeyOf(p)
+    const viewCarriers = inCarrierView?.byPort?.[portKey]
     // 本轮随 inputs 递进来的壳端口值（如循环每轮的当前项 / 下标 i）：即使外面没有线指到这颗容器，
     // 也算「这一轮有值」，同样按 from 落点注入内部节点（循环批处理靠这一条把 i 喂进循环体）。
-    const supplied = !!inputs && Object.prototype.hasOwnProperty.call(inputs, portKeyOf(p))
-    if (!driven.has(id) && !supplied) {
+    const supplied = !!inputs && Object.prototype.hasOwnProperty.call(inputs, portKey)
+    if (!driven.has(id) && !supplied && !viewCarriers?.length) {
       // 没被外部供值的参数格：壳上那一格填了什么，就得真的进内部那一格。
       // 不填就什么都不做 —— 内部那一格自己的默认值说了算，绝不往袋里塞 undefined 冒充"用户填了"。
       const cell = paramCellOfPort(p)
@@ -204,7 +247,10 @@ export async function runContainerSubgraph(
       }
       continue
     }
-    const value = (inputs || {})[portKeyOf(p)]
+    let value = (inputs || {})[portKey]
+    if (viewCarriers?.length && !hasCarrier(value)) {
+      value = viewCarriers.length === 1 ? viewCarriers[0] : viewCarriers
+    }
     if (value === undefined) {
       if (supplied && !driven.has(id)) continue
       ctx.warn?.(`壳端口「${String((p as { label?: unknown } | null | undefined)?.label || id)}」说外部在供值，可这一轮没拿到东西 —— 上游那颗没产出`)
@@ -262,6 +308,7 @@ export async function runContainerSubgraph(
   for (const l of res.logs || []) ctx.log?.(`  ${l}`)
 
   const out: Record<string, unknown> = {}
+  let liftedCarrier: DataCarrier | null = null
   for (const p of shellOutputs) {
     const id = String((p as { id?: unknown } | null | undefined)?.id ?? '')
     if (!id) continue
@@ -282,7 +329,15 @@ export async function runContainerSubgraph(
       ctx.warn?.(`连出「${id}」的内部来源「${src.nodeId}」这一轮没有产出（没跑、被忽略、或失败了）`)
       continue
     }
-    out[key] = got[parsePortName(src.handle)]
+    const portName = parsePortName(src.handle)
+    out[key] = got[portName]
+    const c = carrierOfResult(got, portName)
+    if (c && !liftedCarrier) liftedCarrier = c
+  }
+  if (liftedCarrier) {
+    Object.defineProperty(out, CARRIER_INPUT_KEY, {
+      value: liftedCarrier, enumerable: true, configurable: true, writable: true,
+    })
   }
   return out
 }

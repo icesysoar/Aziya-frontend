@@ -2,6 +2,10 @@
 // 壳只给通用规则：spec 放 def.port_attributes，消费放 def.input_attributes，不认任何具体业务节点
 // 旧节点两个字段都不带 ⇒ 全 null ⇒ projectAttributes 整包原样返回，行为逐字节不变
 
+import { isDataCarrier } from './core-data-carrier.ts'
+
+const CARRIER_INPUT_KEY = '__carrier__'
+
 export type AttributeSpec = Record<string, string>
 
 export interface ProjectionCtx {
@@ -87,6 +91,25 @@ export function projectAttributes(value: unknown, spec: AttributeSpec | null, co
   return { value: out }
 }
 
+function hasCarrier(v: unknown): boolean {
+  return isDataCarrier(v) || (Array.isArray(v) && v.some(isDataCarrier))
+}
+
+function carrierViewOf(inputs: Record<string, unknown>): { byPort: Record<string, unknown[]>; carriers: unknown[] } | null {
+  const byPort: Record<string, unknown[]> = {}
+  const carriers: unknown[] = []
+  for (const [port, v] of Object.entries(inputs)) {
+    if (port === CARRIER_INPUT_KEY) continue
+    const found: unknown[] = []
+    if (isDataCarrier(v)) found.push(v)
+    else if (Array.isArray(v)) {
+      for (const item of v) if (isDataCarrier(item)) found.push(item)
+    }
+    if (found.length) { byPort[port] = found; carriers.push(...found) }
+  }
+  return carriers.length ? { byPort, carriers } : null
+}
+
 // 对一颗节点的所有输入投影：读本节点 input_attributes + 各入边源节点的 port_attributes
 // 返回错误数组（不 throw，交给引擎按它的错误口径记）；无声明的节点零改动、零开销
 export function projectNodeInputs(
@@ -115,10 +138,17 @@ export function projectNodeInputs(
     if (!consumed) continue
     const srcNode = ctx.nodeMap.get(String(e.source))
     const srcType = String(srcNode?.data?.nodeType || srcNode?.type || '')
+    if (hasCarrier(out[dstPort])) continue // 载体走自身 levels，不做字段过滤
     const spec = specOf(ctx.getDef(srcType), String(e.sourceHandle || 'OUT'))
     const r = projectAttributes(out[dstPort], spec, consumed, { port: dstPort, upstreamPort: String(e.sourceHandle || 'OUT') })
     if (r.error) errors.push(r.error)
     else out[dstPort] = r.value
+  }
+  const view = carrierViewOf(out)
+  if (view) {
+    Object.defineProperty(out, CARRIER_INPUT_KEY, {
+      value: view, enumerable: false, configurable: true, writable: true,
+    })
   }
   return { inputs: out, errors, warnings }
 }
