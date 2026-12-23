@@ -13,7 +13,7 @@
  * 通用名 P/N/v/id/uv/Cd 由注册表约束默认类型与默认粒度。
  */
 
-import { evalParamExpression } from './core-expr-eval.ts'
+import { evalAttributeExpr, evalParamExpression, type AttributeLookup } from './core-expr-eval.ts'
 
 /** 四层粒度，顺序即覆盖优先级（细 → 粗），下标越小越先被查 */
 export const ATTRIBUTE_LEVELS = ['vertex', 'point', 'primitive', 'detail'] as const
@@ -154,6 +154,33 @@ function setTypeMeta(carrier: DataCarrier, key: string, type: AttributeType | nu
   Object.defineProperty(carrier, TYPE_META_KEY, { value: meta, enumerable: false, configurable: true, writable: true })
 }
 
+/** 组表键：非枚举挂在载体根，不污染属性键与 readAttribute */
+export const GROUP_TABLE_KEY = '__groups__'
+export type GroupTable = Partial<Record<AttributeLevel, Record<string, number[]>>>
+
+function getGroupTable(carrier: DataCarrier): GroupTable | null {
+  const t = (carrier as Record<string, unknown>)[GROUP_TABLE_KEY]
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return null
+  return t as GroupTable
+}
+
+function setGroupTable(carrier: DataCarrier, table: GroupTable): void {
+  Object.defineProperty(carrier, GROUP_TABLE_KEY, { value: table, enumerable: false, configurable: true, writable: true })
+}
+
+/** 读某层指定组的成员下标（升序拷贝） */
+export function readGroup(carrier: DataCarrier, level: AttributeLevel, groupName: string): number[] {
+  return [...(getGroupTable(carrier)?.[level]?.[groupName] ?? [])]
+}
+
+/** 读已定义的组名（可限定层） */
+export function readGroupNames(carrier: DataCarrier, level?: AttributeLevel): string[] {
+  const t = getGroupTable(carrier)
+  if (!t) return []
+  if (level) return Object.keys(t[level] ?? {})
+  return [...new Set(ATTRIBUTE_LEVELS.flatMap((lv) => Object.keys(t[lv] ?? {})))]
+}
+
 function cloneCarrier<T>(v: T): T {
   if (Array.isArray(v)) return v.map(cloneCarrier) as unknown as T
   if (v && typeof v === 'object') {
@@ -162,6 +189,15 @@ function cloneCarrier<T>(v: T): T {
     const meta = (v as Record<string, unknown>)[TYPE_META_KEY]
     if (meta && typeof meta === 'object' && !Array.isArray(meta)) {
       Object.defineProperty(out, TYPE_META_KEY, { value: cloneCarrier(meta), enumerable: false, configurable: true, writable: true })
+    }
+    const groups = getGroupTable(v as unknown as DataCarrier)
+    if (groups) {
+      const copy: GroupTable = {}
+      for (const [lv, names] of Object.entries(groups)) {
+        copy[lv as AttributeLevel] = {}
+        for (const [n, list] of Object.entries(names ?? {})) copy[lv as AttributeLevel]![n] = [...list]
+      }
+      setGroupTable(out as DataCarrier, copy)
     }
     return out as T
   }
@@ -179,9 +215,21 @@ export interface PrimitiveParams {
   value?: unknown
   expression?: string
   vars?: Record<string, unknown>
+  groupName?: string
+  group?: string
+  groupNames?: string[]
+  match?: string
+  matchAttribute?: string
+  range?: [number, number]
+  elements?: number[]
+  condition?: string
+  scale?: number | number[]
+  offset?: number | number[]
+  invert?: boolean
+  deleteGroup?: boolean
 }
 
-export type PrimitiveName = 'create' | 'delete' | 'rename' | 'cast' | 'set'
+export type PrimitiveName = 'create' | 'delete' | 'rename' | 'cast' | 'set' | 'group' | 'blast' | 'transform'
 export type PrimitiveFn = (carrier: DataCarrier, params: PrimitiveParams) => DataCarrier
 
 function requireLevel(params: PrimitiveParams): AttributeLevel {
@@ -377,14 +425,368 @@ export function setPrimitive(carrier: DataCarrier, params: PrimitiveParams): Dat
   return out
 }
 
-/** 原语只读表：name → fn，供序列执行复用 */
-export const PRIMITIVES: Readonly<Record<PrimitiveName, PrimitiveFn>> = Object.freeze({
+// ─── U3：group / blast / transform 三原语 ────────────────────────────────────
+
+type ExtendedTopology = NonNullable<DataCarrier['topology']> & { primitiveVertices?: number[][] }
+
+function tableCount(table?: AttributeTable): number {
+  if (!table) return 0
+  const ks = Object.keys(table).map(Number).filter(Number.isFinite)
+  return ks.length ? Math.max(...ks) + 1 : 0
+}
+
+function maxKeyPlusOne(map?: Record<number, number>): number {
+  if (!map) return 0
+  const ks = Object.keys(map).map(Number).filter(Number.isFinite)
+  return ks.length ? Math.max(...ks) + 1 : 0
+}
+
+function maxValuePlusOne(map?: Record<number, number>): number {
+  if (!map) return 0
+  const vs = Object.values(map).map(Number).filter(Number.isFinite)
+  return vs.length ? Math.max(...vs) + 1 : 0
+}
+
+function sortedKeys(map?: Record<number, number>): number[] {
+  if (!map) return []
+  return Object.keys(map).map(Number).filter(Number.isFinite).sort((a, b) => a - b)
+}
+
+function topologyView(carrier: DataCarrier) {
+  const t = carrier.topology as ExtendedTopology | undefined
+  const vp: Record<number, number> = { ...(t?.vertexPoint ?? {}) }
+  const vt: Record<number, number> = { ...(t?.vertexPrim ?? {}) }
+  let pvs: number[][] | null = Array.isArray(t?.primitiveVertices) ? t!.primitiveVertices!.map((vs) => [...vs]) : null
+  if (!pvs && (Object.keys(vp).length || Object.keys(vt).length)) {
+    pvs = Array.from({ length: maxValuePlusOne(vt) }, () => [] as number[])
+    for (const vk of sortedKeys(vt)) pvs[vt[vk]]?.push(vp[vk] ?? vk)
+  }
+  return { vertexPoint: vp, vertexPrim: vt, primitiveVertices: pvs ?? [], hasPrimitiveVertices: pvs !== null, hasTopology: !!t }
+}
+
+function elementIndicesOf(carrier: DataCarrier, level: AttributeLevel): number[] {
+  if (level === 'detail') return carrier.levels.detail?.[0] ? [0] : []
+  const t = topologyView(carrier)
+  let count = tableCount(carrier.levels[level])
+  if (level === 'point') count = Math.max(count, maxValuePlusOne(t.vertexPoint))
+  if (level === 'primitive') count = Math.max(count, maxValuePlusOne(t.vertexPrim), t.primitiveVertices.length)
+  if (level === 'vertex') count = Math.max(count, maxKeyPlusOne(t.vertexPoint), maxKeyPlusOne(t.vertexPrim))
+  return Array.from({ length: count }, (_, i) => i)
+}
+
+function attrLookupAt(carrier: DataCarrier, level: AttributeLevel, element: number): AttributeLookup {
+  return (name, lv, el) => {
+    const bare = lv === 'point' && el === 0
+    return readAttribute(carrier, bare ? level : lv, bare ? element : el, name).value
+  }
+}
+
+const CONDITION_OPS = ['>=', '<=', '==', '!=', '>', '<']
+
+function splitComparison(expr: string): { lhs: string; op: string; rhs: string } | null {
+  let depth = 0
+  for (let i = 0; i < expr.length; i++) {
+    const c = expr[i]
+    if (c === '(') depth++
+    else if (c === ')') depth--
+    else if (depth === 0 && (c === '>' || c === '<' || c === '=' || c === '!')) {
+      const two = expr.slice(i, i + 2)
+      const op = CONDITION_OPS.includes(two) ? two : c
+      if (!CONDITION_OPS.includes(op)) throw new Error(`条件表达式比较符非法: ${expr}`)
+      return { lhs: expr.slice(0, i), op, rhs: expr.slice(i + op.length) }
+    }
+  }
+  return null
+}
+
+function evalCondition(expr: string, lookup: AttributeLookup): boolean {
+  const cmp = splitComparison(expr)
+  if (!cmp) return evalAttributeExpr(expr, lookup) !== 0
+  const a = evalAttributeExpr(cmp.lhs, lookup)
+  const b = evalAttributeExpr(cmp.rhs, lookup)
+  switch (cmp.op) {
+    case '>': return a > b
+    case '<': return a < b
+    case '>=': return a >= b
+    case '<=': return a <= b
+    case '==': return a === b
+    default: return a !== b
+  }
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function selectElements(carrier: DataCarrier, params: PrimitiveParams, level: AttributeLevel, defaultAll: boolean): number[] {
+  const universe = elementIndicesOf(carrier, level)
+  const cond = params.condition ?? (defaultAll ? undefined : params.expression)
+  const hasCriteria = Boolean(
+    params.elements?.length || params.range || params.match !== undefined ||
+    params.groupName || params.group || params.groupNames?.length || cond,
+  )
+  if (!hasCriteria) return defaultAll ? universe : []
+  const selected = new Set<number>()
+  if (params.elements) for (const e of params.elements) if (universe.includes(e)) selected.add(e)
+  if (params.range) {
+    const [lo, hi] = params.range
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) throw new Error(`原语参数 range 非法: ${String(params.range)}`)
+    for (const i of universe) if (i >= lo && i <= hi) selected.add(i)
+  }
+  if (params.match !== undefined) {
+    const re = new RegExp('^' + String(params.match).split('*').map(escapeRegExp).join('.*') + '$')
+    const attr = params.matchAttribute ?? 'name'
+    for (const i of universe) {
+      const val = readAttribute(carrier, level, i, attr).value
+      if (typeof val === 'string' && re.test(val)) selected.add(i)
+    }
+  }
+  const names = [...(params.groupNames ?? []), ...(params.groupName ? [params.groupName] : []), ...(params.group ? [params.group] : [])]
+  for (const n of names) for (const i of readGroup(carrier, level, n)) if (universe.includes(i)) selected.add(i)
+  if (cond) {
+    for (const i of universe) {
+      if (evalCondition(cond, attrLookupAt(carrier, level, i))) selected.add(i)
+    }
+  }
+  return [...selected].sort((a, b) => a - b)
+}
+
+function remapOf(universe: number[], removed: Set<number>): Record<number, number> {
+  const map: Record<number, number> = {}
+  let next = 0
+  for (const i of universe) if (!removed.has(i)) map[i] = next++
+  return map
+}
+
+function copyExtraFields(from: DataCarrier, to: DataCarrier): void {
+  for (const [k, v] of Object.entries(from)) {
+    if (k !== '__carrier__' && k !== 'levels' && k !== 'topology') (to as Record<string, unknown>)[k] = cloneCarrier(v)
+  }
+}
+
+function remapTopology(t: ReturnType<typeof topologyView>, pointMap: Record<number, number>, primMap: Record<number, number>, vertMap: Record<number, number>): ExtendedTopology {
+  const vp: Record<number, number> = {}
+  const vt: Record<number, number> = {}
+  for (const v of sortedKeys(t.vertexPoint)) {
+    const nv = vertMap[v]
+    const np = pointMap[t.vertexPoint[v]]
+    if (nv !== undefined && np !== undefined) vp[nv] = np
+  }
+  for (const v of sortedKeys(t.vertexPrim)) {
+    const nv = vertMap[v]
+    const np = primMap[t.vertexPrim[v]]
+    if (nv !== undefined && np !== undefined) vt[nv] = np
+  }
+  const out: ExtendedTopology = {}
+  if (Object.keys(vp).length) out.vertexPoint = vp
+  if (Object.keys(vt).length) out.vertexPrim = vt
+  if (t.hasPrimitiveVertices) {
+    out.primitiveVertices = []
+    for (const [rawPi, nv] of Object.entries(primMap)) {
+      out.primitiveVertices[nv] = (t.primitiveVertices[Number(rawPi)] ?? [])
+        .map((p) => pointMap[p])
+        .filter((p): p is number => p !== undefined)
+    }
+  }
+  return out
+}
+
+function remapTypeMeta(from: DataCarrier, to: DataCarrier, maps: Partial<Record<AttributeLevel, Record<number, number> | null>>): void {
+  const prev = getTypeMeta(from)
+  if (!prev) return
+  for (const [key, type] of Object.entries(prev)) {
+    const parts = key.split(':')
+    if (parts.length < 3) continue
+    const lv = parts[0] as AttributeLevel
+    if (!(ATTRIBUTE_LEVELS as readonly string[]).includes(lv)) continue
+    const map = maps[lv]
+    if (lv === 'detail') setTypeMeta(to, key, type)
+    else if (map && map[Number(parts[1])] !== undefined) {
+      setTypeMeta(to, typeKey(lv, map[Number(parts[1])], parts.slice(2).join(':')), type)
+    }
+  }
+}
+
+function blastCarrier(carrier: DataCarrier, level: AttributeLevel, selected: number[]): DataCarrier {
+  const out = cloneCarrier(carrier)
+  const removed = new Set(selected)
+  const pointIds = elementIndicesOf(out, 'point')
+  const primIds = elementIndicesOf(out, 'primitive')
+  const vertIds = elementIndicesOf(out, 'vertex')
+  const t = topologyView(out)
+  const removedPoints = level === 'point' ? removed : new Set<number>()
+  const removedPrims = level === 'primitive' ? removed : new Set<number>()
+  const removedVerts = level === 'vertex' ? removed : new Set<number>()
+  if (level === 'point') {
+    for (const v of vertIds) if (removedPoints.has(t.vertexPoint[v])) removedVerts.add(v)
+    for (const pi of primIds) {
+      const vs = t.primitiveVertices[pi] ?? []
+      if (!vs.length || vs.some((p) => removedPoints.has(p))) removedPrims.add(pi)
+    }
+    for (const v of vertIds) if (removedPrims.has(t.vertexPrim[v])) removedVerts.add(v)
+  }
+  if (level === 'primitive') for (const v of vertIds) if (removedPrims.has(t.vertexPrim[v])) removedVerts.add(v)
+  if (level === 'vertex') for (const pi of primIds) if (!(t.primitiveVertices[pi] ?? []).length) removedPrims.add(pi)
+  const pointMap = remapOf(pointIds, removedPoints)
+  const primMap = remapOf(primIds, removedPrims)
+  const vertMap = remapOf(vertIds, removedVerts)
+  for (const lv of ATTRIBUTE_LEVELS) {
+    const ids = lv === 'detail' ? [0] : lv === 'point' ? pointIds : lv === 'primitive' ? primIds : vertIds
+    const drop = lv === 'detail' ? (level === 'detail' ? removed : new Set<number>())
+      : lv === 'point' ? removedPoints : lv === 'primitive' ? removedPrims : removedVerts
+    for (const i of ids) if (drop.has(i)) {
+      for (const key of Object.keys(out.levels[lv]?.[i] ?? {})) deleteAttribute(out, lv, i, key)
+    }
+  }
+  const fresh = { __carrier__: 'aziya.geo.v1', levels: {} } as DataCarrier
+  copyExtraFields(out, fresh)
+  for (const lv of ATTRIBUTE_LEVELS) {
+    const map = lv === 'detail' ? null : lv === 'point' ? pointMap : lv === 'primitive' ? primMap : vertMap
+    for (const [rawIdx, rec] of Object.entries(out.levels[lv] ?? {})) {
+      const newIdx = lv === 'detail' ? 0 : map?.[Number(rawIdx)]
+      if (newIdx === undefined) continue
+      for (const [k, v] of Object.entries(rec ?? {})) writeAttribute(fresh, lv, newIdx, k, cloneCarrier(v))
+    }
+  }
+  if (t.hasTopology) {
+    Object.defineProperty(fresh, 'topology', {
+      value: remapTopology(t, pointMap, primMap, vertMap), enumerable: true, configurable: true, writable: true,
+    })
+  }
+  const groups = getGroupTable(out)
+  if (groups) {
+    const next: GroupTable = {}
+    for (const lv of ATTRIBUTE_LEVELS) {
+      const map = lv === 'detail' ? null : lv === 'point' ? pointMap : lv === 'primitive' ? primMap : vertMap
+      for (const [n, list] of Object.entries(groups[lv] ?? {})) {
+        next[lv] = next[lv] ?? {}
+        next[lv]![n] = lv === 'detail' ? [] : list.map((i) => map?.[i]).filter((x): x is number => x !== undefined)
+      }
+    }
+    setGroupTable(fresh, next)
+  }
+  remapTypeMeta(out, fresh, { detail: null, point: pointMap, primitive: primMap, vertex: vertMap })
+  return fresh
+}
+
+/** group：按表达式 / 名称 / 范围选出元素写入非枚举组表，不污染属性键 */
+export function groupPrimitive(carrier: DataCarrier, params: PrimitiveParams): DataCarrier {
+  if (!isDataCarrier(carrier)) throw new Error('group: 输入不是 aziya.geo.v1 载体')
+  const level = params.level === undefined ? 'point' : requireLevel(params)
+  const groupName = requireName(params.groupName ?? params.group ?? params.name, 'groupName')
+  const out = cloneCarrier(carrier)
+  const members = selectElements(out, params, level, false)
+  const table = getGroupTable(out) ?? {}
+  setGroupTable(out, { ...table, [level]: { ...(table[level] ?? {}), [groupName]: members } })
+  return out
+}
+
+/** blast：按组/条件删除元素及属性并同步拓扑，或仅删组定义 */
+export function blastPrimitive(carrier: DataCarrier, params: PrimitiveParams): DataCarrier {
+  if (!isDataCarrier(carrier)) throw new Error('blast: 输入不是 aziya.geo.v1 载体')
+  const level = params.level === undefined ? 'point' : requireLevel(params)
+  const out = cloneCarrier(carrier)
+  if (params.deleteGroup === true) {
+    const single = params.groupName ?? params.group ?? params.name
+    const names = params.groupNames ?? (single ? [single] : readGroupNames(out, level))
+    const table = getGroupTable(out) ?? {}
+    const byLevel: Record<string, number[]> = {}
+    for (const [n, list] of Object.entries(table[level] ?? {})) if (!names.includes(n)) byLevel[n] = [...list]
+    setGroupTable(out, { ...table, [level]: byLevel })
+    return out
+  }
+  const selected = selectElements(out, params, level, false)
+  const final = params.invert ? elementIndicesOf(out, level).filter((i) => !selected.includes(i)) : selected
+  return blastCarrier(out, level, final)
+}
+
+function declaredTypeOf(out: DataCarrier, params: PrimitiveParams, level: AttributeLevel, element: number, name: string, value: unknown): AttributeType {
+  if (params.type !== undefined) return requireType(params.type)
+  const meta = getTypeMeta(out)
+  const key = typeKey(level, element, name)
+  if (meta?.[key]) return requireType(meta[key])
+  const common = (COMMON_ATTRIBUTES as Record<string, { type: AttributeType } | undefined>)[name]
+  if (common) return common.type
+  if (typeof value === 'number') return 'float'
+  if (Array.isArray(value)) {
+    const len = value.length
+    if (len === 2) return 'vector2'
+    if (len === 3) return 'vector'
+    if (len === 4) return 'vector4'
+    return 'array'
+  }
+  if (typeof value === 'string') return 'string'
+  throw new Error(`transform: 属性「${name}」类型无法判定`)
+}
+
+function numericOperand(v: unknown, label: string): number {
+  if (typeof v !== 'number' || !Number.isFinite(v)) throw new Error(`transform: ${label} 必须是有限数值`)
+  return v
+}
+
+function vectorOperands(v: unknown, len: number, label: string): number[] {
+  if (typeof v === 'number') {
+    const n = numericOperand(v, label)
+    return Array.from({ length: len }, () => n)
+  }
+  if (Array.isArray(v) && v.length === len && v.every((x) => typeof x === 'number' && Number.isFinite(x))) {
+    return v as number[]
+  }
+  throw new Error(`transform: ${label} 维度与 ${len} 分量向量不匹配`)
+}
+
+function applyNumericTransform(value: unknown, type: AttributeType, name: string, scale: unknown, offset: unknown, delta: number): unknown {
+  if (type === 'string' || type === 'array') {
+    throw new Error(`transform: 属性「${name}」类型 ${type} 不支持数值变换`)
+  }
+  const len = type === 'vector' ? 3 : type === 'vector2' ? 2 : type === 'vector4' ? 4 : 0
+  if (len === 0) {
+    const v = numericOperand(value, `属性「${name}」`)
+    const s = numericOperand(scale, 'scale')
+    const o = numericOperand(offset, 'offset')
+    return convertValue(v * s + o + delta, type, name)
+  }
+  if (!Array.isArray(value) || value.length !== len || !value.every((x) => typeof x === 'number')) {
+    throw new Error(`transform: 属性「${name}」与 ${type} 类型不匹配`)
+  }
+  const s = vectorOperands(scale, len, 'scale')
+  const o = vectorOperands(offset, len, 'offset')
+  return convertValue(value.map((v, i) => (v as number) * s[i] + o[i] + delta), type, name)
+}
+
+/** transform：对选中元素的数值属性按 7 类型闭表做 scale / offset / 表达式变换 */
+export function transformPrimitive(carrier: DataCarrier, params: PrimitiveParams): DataCarrier {
+  if (!isDataCarrier(carrier)) throw new Error('transform: 输入不是 aziya.geo.v1 载体')
+  const level = params.level === undefined ? 'point' : requireLevel(params)
+  const name = params.name ?? 'P'
+  const out = cloneCarrier(carrier)
+  const selected = selectElements(out, params, level, true)
+  const scale = params.scale ?? 1
+  const offset = params.offset ?? 0
+  for (const element of selected) {
+    const found = readAttribute(out, level, element, name)
+    if (found.foundAt === null) continue
+    const type = declaredTypeOf(out, params, level, element, name, found.value)
+    const delta = params.expression ? evalAttributeExpr(params.expression, attrLookupAt(out, level, element)) : 0
+    const value = applyNumericTransform(found.value, type, name, scale, offset, delta)
+    writeAttribute(out, level, element, name, value)
+    setTypeMeta(out, typeKey(level, element, name), type)
+  }
+  return out
+}
+
+/** 原语只读表：name → fn，供序列执行复用（U3 三原语非枚举注册，保持 U2 键集不变） */
+const primitiveTable = {
   create: createPrimitive,
   delete: deletePrimitive,
   rename: renamePrimitive,
   cast: castPrimitive,
   set: setPrimitive,
-})
+} as Record<PrimitiveName, PrimitiveFn>
+for (const [n, fn] of Object.entries({ group: groupPrimitive, blast: blastPrimitive, transform: transformPrimitive })) {
+  Object.defineProperty(primitiveTable, n, { value: fn, enumerable: false, writable: false, configurable: false })
+}
+export const PRIMITIVES: Readonly<Record<PrimitiveName, PrimitiveFn>> = Object.freeze(primitiveTable)
 
 export const PRIMITIVE_NAMES: readonly PrimitiveName[] = Object.freeze(Object.keys(PRIMITIVES) as PrimitiveName[])
 

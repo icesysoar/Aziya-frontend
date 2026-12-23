@@ -18,7 +18,7 @@
  *   · 非几何对象由 isGeometry 拒绝，兼容分支由执行器层处理（票 03）。
  */
 import { MERGE_MAX_INPUTS } from './core-nodes.ts'
-import { isDataCarrier, type AttributeLevel, type AttributeTable, type DataCarrier } from './core-data-carrier.ts'
+import { ATTRIBUTE_LEVELS, isDataCarrier, type AttributeLevel, type AttributeTable, type DataCarrier } from './core-data-carrier.ts'
 
 export interface GeometryPoint {
   P: [number, number, number]
@@ -538,4 +538,115 @@ export function splitBoundaryValue(value: unknown, count = 3): unknown[] {
   const n = Number.isFinite(count) ? Math.max(1, Math.floor(count)) : 3
   if (Array.isArray(value)) return value.slice(0, n)
   return Array.from({ length: n }, () => value)
+}
+
+// ─── U3：几何并集语义守卫（复用 mergeCarriers 判据） ──────────────────────────
+
+export interface MergeSemanticsReport { ok: boolean; violations: string[] }
+
+function sameAttrValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => sameAttrValue(x, b[i]))
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const ka = Object.keys(a).sort()
+    const kb = Object.keys(b).sort()
+    return ka.length === kb.length && ka.every((k, i) => k === kb[i] && sameAttrValue((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+  }
+  return false
+}
+
+function levelCountFor(c: DataCarrier, level: AttributeLevel): number {
+  if (level === 'vertex') return vertexCountOf(c)
+  return countOf(c.levels[level])
+}
+
+/** 校验合并结果：四层属性并集、缺失补 0、输入保序、索引偏移与 topology 一致。 */
+export function checkMergeCarrierSemantics(inputs: DataCarrier[], merged: DataCarrier): MergeSemanticsReport {
+  const violations: string[] = []
+  if (!Array.isArray(inputs) || inputs.length === 0) return { ok: false, violations: ['输入为空'] }
+  const valid = inputs.filter(isDataCarrier)
+  if (valid.length === 0 || !isDataCarrier(merged)) return { ok: false, violations: ['输入或结果不是合法载体'] }
+
+  for (const level of ATTRIBUTE_LEVELS) {
+    const hasAny = valid.some((c) => c.levels[level] !== undefined)
+    if (!hasAny) {
+      if (merged.levels[level] !== undefined) violations.push(`${level}: 输入无该层却多出层`)
+      continue
+    }
+    const keys = unionTableKeys(valid.map((c) => c.levels[level]))
+    const counts = level === 'detail' ? [1] : valid.map((c) => levelCountFor(c, level))
+    const expectedCount = level === 'detail' ? 1 : counts.reduce((a, b) => a + b, 0)
+    if (countOf(merged.levels[level]) !== expectedCount) {
+      violations.push(`${level}: 元素数应为 ${expectedCount}（保序累加），实际 ${countOf(merged.levels[level])}`)
+    }
+    if (level === 'detail') {
+      const row = merged.levels.detail?.[0]
+      const rowKeys = row ? Object.keys(row) : []
+      if (rowKeys.length !== keys.length || keys.some((k) => !rowKeys.includes(k))) {
+        violations.push(`detail/0: 属性并集不符（期望 ${keys.join(',')}）`)
+      } else {
+        for (const k of keys) {
+          const first = valid.find((c) => {
+            const rec = c.levels.detail?.[0]
+            return rec && Object.prototype.hasOwnProperty.call(rec, k)
+          })
+          if (!sameAttrValue(row?.[k], first ? (first.levels.detail?.[0] as Record<string, unknown>)[k] : 0)) {
+            violations.push(`detail/0/${k}: 首现存值或补 0 不符`)
+          }
+        }
+      }
+      continue
+    }
+    let offset = 0
+    valid.forEach((c, idx) => {
+      for (let i = 0; i < counts[idx]; i++) {
+        const row = merged.levels[level]?.[offset + i]
+        const rowKeys = row ? Object.keys(row) : []
+        if (rowKeys.length !== keys.length || keys.some((k) => !rowKeys.includes(k))) {
+          violations.push(`${level}/${offset + i}: 属性并集不符（期望 ${keys.join(',')}）`)
+          continue
+        }
+        const src = c.levels[level]?.[i]
+        for (const k of keys) {
+          const expected = src && Object.prototype.hasOwnProperty.call(src, k) ? src[k] : 0
+          if (!sameAttrValue(row?.[k], expected)) {
+            violations.push(`${level}/${offset + i}/${k}: 缺失补 0 或保序值不符（输入 #${idx}）`)
+          }
+        }
+      }
+      offset += counts[idx]
+    })
+  }
+
+  const countsByLevel = ATTRIBUTE_LEVELS.map((lv) => valid.map((c) => levelCountFor(c, lv)))
+  const offsets = valid.map((_, idx) => {
+    let vOff = 0
+    let pOff = 0
+    let primOff = 0
+    for (let j = 0; j < idx; j++) {
+      vOff += countsByLevel[0][j]
+      pOff += countsByLevel[1][j]
+      primOff += countsByLevel[2][j]
+    }
+    return [vOff, pOff, primOff]
+  })
+  const expectedTopo = mergedTopology(valid, offsets)
+  if (expectedTopo || merged.topology) {
+    const expected = expectedTopo ?? {}
+    const actual = (merged.topology ?? {}) as CarrierTopology
+    const keys = [...new Set([...Object.keys(expected), ...Object.keys(actual)])]
+    for (const k of keys) {
+      if (!sameAttrValue((actual as Record<string, unknown>)[k], (expected as Record<string, unknown>)[k])) {
+        violations.push(`topology/${k}: 保序偏移不一致`)
+      }
+    }
+  }
+  return { ok: violations.length === 0, violations }
+}
+
+/** 守卫断言：并集 / 补 0 / 保序语义回退即抛错，否则原样返回结果。 */
+export function assertMergeCarrierSemantics(inputs: DataCarrier[], merged: DataCarrier): DataCarrier {
+  const report = checkMergeCarrierSemantics(inputs, merged)
+  if (!report.ok) throw new Error(`几何并集/补 0/保序语义回退: ${report.violations.join('; ')}`)
+  return merged
 }
