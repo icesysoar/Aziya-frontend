@@ -1,10 +1,20 @@
-// az iya-gates.mjs — 本地一键常驻闸：契约 / 外观 / 端口 / 槽位积木判据（正反样本单测）+ 指定包契约扫描
-// 用法：node scripts/aziya-gates.mjs [--pkg=<包目录>]（无 --pkg 只跑判据套件）
+// aziya-gates.mjs — 本地一键常驻闸：契约 / 外观 / 端口 / 槽位积木判据（正反样本单测）+ 指定包契约扫描 + 通用性判红
+// 用法：node scripts/aziya-gates.mjs [--pkg=<包目录>] [--genericity[=fork|alias]]
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const FIXTURE_URL = new URL('../src/package-genericity-cook-fixture.ts', import.meta.url).href
+const ALLOWED_ALIAS_DIFF = new Set(['type', 'title', 'description', 'help'])
+
+export const GENERICITY_GATE_FILTERS = [
+  'package-genericity-scan',
+  'package-genericity-cook',
+  'package-genericity-gate',
+]
+
 const filters = [
   'contract-template-packaging',
   'shell-builtin-seam-t7',
@@ -27,23 +37,136 @@ const filters = [
   'm4d-history-menu',
   'm4d3-blueprint-azpkg',
   'doc-contract-version-consistency',
+  ...GENERICITY_GATE_FILTERS,
 ]
-let failed = false
-console.log(`[gate:aziya] 判据套件：${filters.length} 组（含正反样本）`)
-const run = spawnSync(process.execPath, [path.join(ROOT, 'src', 'dev-vitest-run.ts'), ...filters, '--cache=false'], { cwd: ROOT, stdio: 'inherit' })
-if (run.status !== 0) { failed = true; console.log('[gate:aziya] 判据套件 FAIL') } else console.log('[gate:aziya] 判据套件 PASS')
 
-const pkgArg = process.argv.find((a) => a.startsWith('--pkg='))
-if (pkgArg) {
-  const pkgDir = path.resolve(ROOT, pkgArg.slice('--pkg='.length))
-  const mod = await import(new URL('../src/shell-package-contract.ts', import.meta.url).href)
-  const res = mod.checkPackageContract(pkgDir)
-  if (!res.ok) {
-    failed = true
-    console.log(`[gate:aziya] 包契约 FAIL ${pkgDir}`)
-    for (const e of res.errors) console.log(`  - ${e}`)
-  } else {
-    console.log(`[gate:aziya] 包契约 PASS ${pkgDir}（types=${res.types.length} workflows=${res.workflows.length}）`)
+export function aliasMetadataDiff(candidate, oldDef) {
+  const keys = new Set([...Object.keys(candidate), ...Object.keys(oldDef)])
+  return [...keys].filter((k) => !isDeepStrictEqual(candidate[k], oldDef[k]))
+}
+
+export function makeAliasTextCandidate(oldDef) {
+  return {
+    ...oldDef,
+    type: 'alias.text-pad-v1',
+    title: '别名·文本补位（仅文案）',
+    description: '与 util.text-pad 端口与执行语义完全一致的合法别名',
+    help: `${oldDef.help || ''}\n\n[别名] 仅展示文案不同，真 cook 输出一致。`,
   }
 }
-process.exit(failed ? 1 : 0)
+
+export async function judgeGenericityCandidate(candidate, oldDef, cases, options = {}) {
+  const fixture = await import(FIXTURE_URL)
+  const comparison = await fixture.cookCompare(candidate, oldDef, cases, {
+    family: options.family || 'text',
+    executors: options.executors || {},
+  })
+  const metaDiff = aliasMetadataDiff(candidate, oldDef)
+  const base = { ...comparison, comparison, metaDiff }
+  if (!comparison.signatureEqual) {
+    return { ...base, ok: false, kind: 'signature-mismatch', reason: '端口签名不同，不构成别名或分叉候选' }
+  }
+  if (!comparison.equivalent) {
+    return { ...base, ok: false, kind: 'fork', reason: `合并等价性判红（不等价）: ${comparison.nodeA} vs ${comparison.nodeB} 真 cook 输出不等` }
+  }
+  const illegal = metaDiff.filter((k) => !ALLOWED_ALIAS_DIFF.has(k))
+  if (illegal.length > 0) {
+    return { ...base, ok: false, kind: 'semantic-drift', reason: `别名包存在非文案字段差异: ${illegal.join(',')}` }
+  }
+  return { ...base, ok: true, kind: 'alias', reason: '同签名且真 cook 输出一致，仅文案不同，放行' }
+}
+
+function sampleInputs(def) {
+  const inputs = {}
+  for (const [name, spec] of Object.entries(def.inputs || {})) {
+    const type = typeof spec === 'string' ? spec : (spec?.type || 'ANY')
+    if (type === 'NUMBER') inputs[name] = 12.345
+    else if (type === 'JSON') inputs[name] = /ITEMS/.test(name) ? [3, 1, 3, 2] : { b: 1, a: { c: 2 } }
+    else if (/DATE|^FROM$|^TO$/.test(name)) inputs[name] = '2026-01-02'
+    else inputs[name] = 'Ada'
+  }
+  return inputs
+}
+
+export async function checkLegacyPackagesNotFlagged(catalog, options = {}) {
+  const executors = options.executors || catalog.executors
+  const results = []
+  for (const def of Object.values(catalog.defs)) {
+    const cases = [{ name: '老包自身真 cook', inputs: sampleInputs(def) }]
+    const verdict = await judgeGenericityCandidate(def, def, cases, { family: 'legacy', executors })
+    const errors = [...verdict.comparison.errorsA, ...verdict.comparison.errorsB]
+    results.push({ type: def.type, ok: verdict.ok, errors })
+  }
+  return { ok: results.every((r) => r.ok && r.errors.length === 0), checked: results.length, results }
+}
+
+async function loadGenericityScenario() {
+  const fixture = await import(FIXTURE_URL)
+  const catalog = await fixture.loadUtilCookCatalog(path.join(ROOT, 'node-packages'))
+  const oldDef = catalog.defs['util.text-pad']
+  const spec = fixture.COUNTEREXAMPLE_SPECS.find((s) => s.name === 'text-case-vs-pad')
+  if (!oldDef || !spec) throw new Error('通用性判红场景夹具缺失')
+  return {
+    catalog,
+    oldDef,
+    spec,
+    cases: spec.cases,
+    fork: fixture.makeForkTextCandidate(),
+    alias: makeAliasTextCandidate(oldDef),
+  }
+}
+
+export async function checkGenericitySelfCheck() {
+  const { catalog, oldDef, fork, alias, cases } = await loadGenericityScenario()
+  const options = { family: 'text', executors: catalog.executors }
+  const forkVerdict = await judgeGenericityCandidate(fork, oldDef, cases, options)
+  const aliasVerdict = await judgeGenericityCandidate(alias, oldDef, cases, options)
+  const legacy = await checkLegacyPackagesNotFlagged(catalog)
+  const ok = !forkVerdict.ok && forkVerdict.kind === 'fork'
+    && aliasVerdict.ok && aliasVerdict.kind === 'alias'
+    && legacy.ok && legacy.checked === 24
+  return { ok, fork: forkVerdict, alias: aliasVerdict, legacy }
+}
+
+async function runGenericityMode(mode) {
+  const { catalog, oldDef, fork, alias, cases } = await loadGenericityScenario()
+  const options = { family: 'text', executors: catalog.executors }
+  if (mode === 'fork' || mode === 'alias') {
+    const candidate = mode === 'fork' ? fork : alias
+    const verdict = await judgeGenericityCandidate(candidate, oldDef, cases, options)
+    console.log(`[gate:genericity] ${verdict.ok ? '放行' : '判红'} ${verdict.kind} ${candidate.type} vs ${oldDef.type}（${verdict.reason}）`)
+    return verdict.ok ? 0 : 1
+  }
+  const summary = await checkGenericitySelfCheck()
+  console.log(`[gate:genericity] 通用性判红自检 ${summary.ok ? 'PASS' : 'FAIL'}（分叉=${summary.fork.ok ? '放行' : '判红'} 别名=${summary.alias.ok ? '放行' : '判红'} 老包=${summary.legacy.checked}/24 ${summary.legacy.ok ? '不误伤' : '误伤'}）`)
+  return summary.ok ? 0 : 1
+}
+
+const isMain = process.argv[1]
+  && path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()
+if (isMain) {
+  const genericityArg = process.argv.find((a) => a === '--genericity' || a.startsWith('--genericity='))
+  if (genericityArg) {
+    const mode = genericityArg.includes('=') ? genericityArg.slice('--genericity='.length) : 'selfcheck'
+    process.exit(await runGenericityMode(mode))
+  }
+  let failed = false
+  console.log(`[gate:aziya] 判据套件：${filters.length} 组（含正反样本）`)
+  const run = spawnSync(process.execPath, [path.join(ROOT, 'src', 'dev-vitest-run.ts'), ...filters, '--cache=false'], { cwd: ROOT, stdio: 'inherit' })
+  if (run.status !== 0) { failed = true; console.log('[gate:aziya] 判据套件 FAIL') } else console.log('[gate:aziya] 判据套件 PASS')
+
+  const pkgArg = process.argv.find((a) => a.startsWith('--pkg='))
+  if (pkgArg) {
+    const pkgDir = path.resolve(ROOT, pkgArg.slice('--pkg='.length))
+    const mod = await import(new URL('../src/shell-package-contract.ts', import.meta.url).href)
+    const res = mod.checkPackageContract(pkgDir)
+    if (!res.ok) {
+      failed = true
+      console.log(`[gate:aziya] 包契约 FAIL ${pkgDir}`)
+      for (const e of res.errors) console.log(`  - ${e}`)
+    } else {
+      console.log(`[gate:aziya] 包契约 PASS ${pkgDir}（types=${res.types.length} workflows=${res.workflows.length}）`)
+    }
+  }
+  process.exit(failed ? 1 : 0)
+}
