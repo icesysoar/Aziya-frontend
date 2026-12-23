@@ -113,7 +113,7 @@ const isApp = computed(() => props.mode === 'app')
 const logsPanelTitle = getAppPanel('logs')?.title || LOGS_TITLE
 const settingsPanelTitle = getAppPanel('settings')?.title || '设置'
 const browserPanel = getAppPanel('browser')
-const browserTitle = `${browserPanel?.title || '浏览器'}（${browserPanel?.description || '人与 Agent 共用，已装 Browser extension 插件'}）`
+const browserTitle = `${browserPanel?.title || '浏览器'}（${browserPanel?.description || '已装 Browser 插件'}）`
 const leftPanelLabel = APP_PLACEMENT_LABELS.left
 const rightPanelLabel = APP_PLACEMENT_LABELS.right
 
@@ -158,7 +158,7 @@ const liveLogTitle = computed(() => {
   const one = liveLog.value
   if (!one) return `${logsPanelTitle}（暂无记录，点击查看）`
   const back = logCursor.value > 0 ? `（回看往前第 ${logCursor.value} 条）` : ''
-  return `${logsPanelTitle} · ${one.type || '记录'} · ${one.message || ''}${back}（滚轮翻看，点击查看全部）`
+  return `${logsPanelTitle} · ${one.type || '记录'} · ${one.message || ''}${back}（滚轮翻看）`
 })
 
 // 没有新消息时只留一枚图标（就是胶囊前方的第四颗圆钮）；新日志一到就拉长显示内容；
@@ -313,7 +313,7 @@ const singleNodeBadge = computed(() => {
 function tabTitle(tab: TabItem): string | undefined {
   const label = tab.type === activeType.value ? '' : tab.label
   if (!tab.dirty) return label || undefined
-  return `${label ? `${label} · ` : ''}有未保存改动（Ctrl+S 保存，或右键标签保存）`
+  return `${label ? `${label} · ` : ''}有未保存改动（Ctrl+S 保存）`
 }
 
 // 原来那枚平移滑块按 offsetLeft/offsetWidth 算，而现在文字只在激活段展开

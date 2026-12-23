@@ -81,7 +81,7 @@ function onUninstall(p) {
     notice.value = `已卸载 ${p.name}`;
   } catch (e) {
     notice.value = (e && e.code === 'package-in-use')
-      ? `卸载失败：${p.name} 正在使用（画布实例/运行中）`
+      ? `卸载失败：${p.name} 正在使用`
       : `卸载失败：${e && e.message || e}`;
   }
 }

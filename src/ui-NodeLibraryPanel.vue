@@ -589,7 +589,7 @@ const listBlocks = computed(() => {
 const isExpanded = (block) => block.static || expandedCategories.value.has(block.cat)
 const takeOf = (block) => block.static ? block.names.length : (isExpanded(block) ? Math.min(capOf(block.cat), block.names.length) : 0)
 const restOf = (block) => block.static ? 0 : block.names.length - takeOf(block)
-const moreTitle = (block) => `一次全画就是几百张富卡片、几千个 DOM 节点，界面会跟着发黏；这一节还有 ${restOf(block)} 条`
+const moreTitle = (block) => `展开本节剩余 ${restOf(block)} 条`
 const nodeEmptyText = computed(() => showFavOnly.value ? '暂无收藏的节点' : searchQuery.value ? '未找到匹配的节点' : '暂无节点')
 
 // ─── 工作流列表 ─────────────────────────────────────────────

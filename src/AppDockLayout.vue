@@ -457,7 +457,7 @@ function markOnline() {
   backendDetail.value = ''
   backendState.value = 'online'
   if (wasOffline) {
-    logNotice('success', `后端已恢复连接（${backendAddr}）—— 已广播各面板重新拉取启动数据`)
+    logNotice('success', `后端已恢复连接（${backendAddr}）`)
     window.dispatchEvent(new Event('openaziya:backend-online'))
   }
 }

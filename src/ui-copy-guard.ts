@@ -225,7 +225,6 @@ export function scanUiCopy(fileContents: Record<string, string>): UiCopyEntry[] 
 }
 
 export const UI_COPY_BASELINE: readonly UiCopyEntry[] = [
-  {"file":"src/AppDockLayout.vue","line":460,"text":"后端已恢复连接（${…}）—— 已广播各面板重新拉取启动数据"},
   {"file":"src/SettingsModal.vue","line":368,"text":"清空六个覆盖值，回落到 typography.css 默认阶梯"},
   {"file":"src/SettingsModal.vue","line":468,"text":"—— 安装包从 GitHub Release 检查新版本；源码运行与主线比对。更新后重启生效。"},
   {"file":"src/SettingsModal.vue","line":532,"text":"闲鱼采集这类流程里那颗「打开网页」把落点选成「应用壳内」时，页会开在我们自己那扇独立窗里（独立资料夹：登录态单独保存、Agent 与你共用）。改这一格要重启应用壳才生效。"},
@@ -274,9 +273,6 @@ export const UI_COPY_BASELINE: readonly UiCopyEntry[] = [
   {"file":"src/SettingsModal.vue","line":2055,"text":"建一位本地服务（llama.cpp / vLLM / LM Studio…）：默认不需要密钥，且带「手动添加的模型」入口"},
   {"file":"src/SettingsModal.vue","line":2055,"text":"自建一家在线提供方（模板列表里没有的）。本机自己跑的引擎也算这一档：Ollama / vLLM / LM Studio / LocalEngine 都是填端点走协议的，只有应用自带的那台 llama.cpp 归「本地模型」"},
   {"file":"src/SettingsModal.vue","line":2064,"text":"每一行是一类活用它自己的模型；留空就跟会话当前选的那颗。"},
-  {"file":"src/ui-AppTopShell.vue","line":116,"text":"人与 Agent 共用，已装 Browser extension 插件"},
-  {"file":"src/ui-AppTopShell.vue","line":161,"text":"${…} · ${…} · ${…}${…}（滚轮翻看，点击查看全部）"},
-  {"file":"src/ui-AppTopShell.vue","line":316,"text":"${…}有未保存改动（Ctrl+S 保存，或右键标签保存）"},
   {"file":"src/ui-GenesPanel.vue","line":178,"text":"循环 ${…} · 每 ${…}${…} · ${…} · 累计 发现 ${…} / 追认 ${…} / 采纳 ${…} / 复用 ${…}"},
   {"file":"src/ui-GenesPanel.vue","line":205,"text":"扫 ${…} · 滞老 ${…} · 无数据 ${…} · 失败 ${…} · 归档 0（只标记，不代判删除）"},
   {"file":"src/ui-GenesPanel.vue","line":318,"text":"立即提炼一次：把经验库归组成候选基因 —— 教训要同类满 ${…} 次（一次踩坑多半是偶发），示范满 ${…} 次即可（有人刻意教了一遍就是教材）（与后端周期提炼同一实现）"},
@@ -298,8 +294,6 @@ export const UI_COPY_BASELINE: readonly UiCopyEntry[] = [
   {"file":"src/ui-LogPanel.vue","line":19,"text":"读自运行记录（run-records 落盘），不是第二份日志"},
   {"file":"src/ui-LogPanel.vue","line":75,"text":"同一条消息在 3 秒内出现了 ${…} 次（合并显示）"},
   {"file":"src/ui-LogPanel.vue","line":92,"text":"运行记录里还没有任何一轮：回主窗点「运行」后，这里会出现。"},
-  {"file":"src/ui-MarketPanel.vue","line":84,"text":"卸载失败：${…} 正在使用（画布实例/运行中）"},
-  {"file":"src/ui-NodeLibraryPanel.vue","line":592,"text":"一次全画就是几百张富卡片、几千个 DOM 节点，界面会跟着发黏；这一节还有 ${…} 条"},
   {"file":"src/ui-NodePackagesPanel.vue","line":405,"text":"· 连带级联卸下 ${…} 枚依赖方，它们的节点一并隐形"},
   {"file":"src/ui-NodePackagesPanel.vue","line":452,"text":"卸载失败：${…} 正在使用（画布实例或运行中）"},
   {"file":"src/ui-NodePackagesPanel.vue","line":497,"text":"导入 .azpkg 需要在桌面应用里进行（网页态请把包解压进节点包目录后点 ⟳）"},
