@@ -34,8 +34,9 @@ defineEmits<{ (e: 'run'): void }>()
     <p v-if="hint" class="azb__guide-hint">{{ hint }}</p>
     <button
       v-if="showRun"
-      class="azb__btn azb__btn--primary"
+      class="azb__btn an-control-btn azb__btn--primary"
       type="button"
+      data-shell-control="button"
       :disabled="busy || disabled"
       @click="$emit('run')"
     >{{ busy ? '运行中…' : '▶ 立即运行' }}</button>
