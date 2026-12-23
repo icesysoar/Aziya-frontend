@@ -28,6 +28,8 @@ import { panelFieldsOfWidgets } from './ui-panel-field.ts'
 // D1 / Agent 页桥：ctx.navigate 是包跳壳内页面的唯一开口（设置/日志/仓库/浏览器），不拼 URL
 import { openAuxPanel } from './core-app-aux.ts'
 import { writeSettingsFocus } from './core-settings-focus.ts'
+// 浮层容器壳（T2 归壳，2026-12-24 T3 接入）：菜单/下拉/弹窗共用同一份 AnMenuPop + Esc/外部点击关闭
+import { createMenuShell } from './node-select-menu.ts'
 export type { ShellPackageManifest } from './shell-package-manifest.ts'
 
 export interface ShellNodeDefinition {
@@ -142,6 +144,57 @@ export interface ShellPackageModule {
   register?: (context: ShellPackageContext) => void | Promise<void>
 }
 
+/** 壳按钮变体（T3）：映射到 node-cap-board-skin.css 既有 .azb__btn 族，不另立 CSS 族/皮肤文件 */
+export type ShellButtonVariant = 'default' | 'primary' | 'ghost' | 'icon' | 'danger'
+export type ShellButtonSize = 'sm' | 'md'
+
+/** ctx.controls.button 入参：label/children 二选一或并用（插槽/图标+文字）；其余 attrs 原样落到原生 <button>（含 onClick） */
+export interface ShellButtonOptions {
+  label?: string
+  children?: VNodeChild
+  variant?: ShellButtonVariant
+  size?: ShellButtonSize
+  disabled?: boolean
+  title?: string
+  class?: string
+  style?: string | Record<string, string>
+  onClick?: (e: MouseEvent) => void
+  /** 模板 wrapper 透传的任意 attrs（aria-label / data-* / 原生事件监听等） */
+  [key: string]: unknown
+}
+
+/** 壳输出窗口入参（T3）：沿用 log-block-node 积木（ui-LogBlockNode.vue 那一套） */
+export interface ShellOutputOptions {
+  /** 输出行：字符串按换行拆行；空数组/空串走 placeholder 空态 */
+  lines?: string | string[]
+  /** 可选头部内容（vnode）；title 为其纯文本简写 */
+  header?: VNodeChild
+  title?: string
+  /** 空态占位文案 */
+  placeholder?: string
+  class?: string
+  style?: string | Record<string, string>
+  [key: string]: unknown
+}
+
+export type ShellMenuKind = 'select' | 'menu' | 'popover'
+export interface ShellMenuOptions {
+  children: VNodeChild
+  open?: boolean
+  role?: string
+  ariaLabel?: string
+  class?: string
+  style?: string | Record<string, string>
+  onClose?: () => void
+  onKeydown?: (e: KeyboardEvent) => void
+  onMousedown?: (e: MouseEvent) => void
+  onClick?: (e: MouseEvent) => void
+  onContextmenu?: (e: MouseEvent) => void
+  title?: string
+  /** 壳类选择：menu 追加 azb__menu；select/popover 只挂基类（缺省 popover，与 T2 createMenuShell 一致） */
+  kind?: ShellMenuKind
+}
+
 /** ctx.controls 的形状：包只给值与回调，控件本体/样式归壳注册表（禁包自绘裸原生控件） */
 export interface ShellPackageControls {
   select(opts: { value?: unknown; options: Array<string | { value: unknown; label?: string; hint?: string }>; disabled?: boolean; placeholder?: string; onChange: (v: unknown) => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
@@ -151,21 +204,14 @@ export interface ShellPackageControls {
   text(opts: { value?: unknown; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
   textarea(opts: { value?: unknown; rows?: number; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
   search(opts: { value?: unknown; placeholder?: string; disabled?: boolean; onInput: (v: string) => void; onSearch?: () => void; class?: string; style?: string; title?: string } & ShellControlEvents): VNodeChild
+  /** T3 壳按钮：原生 <button type="button" class="azb__btn an-control-btn …" data-shell-control="button">，几何消费 --an-control-* token */
+  button(opts?: ShellButtonOptions): VNodeChild
+  /** T3 壳输出窗口：log-block-node an-control-output + data-shell-control="output"，尺寸/圆角/描边 inline 消费 --an-control-output-* / --an-border / --an-card */
+  output(opts?: ShellOutputOptions): VNodeChild
   /** contract-12 下拉浮层容器：包只给内容 vnode 与定位/关闭语义，容器 class（alpha-select-pop）/token 样式/点击外部与 Esc 关闭全归壳 —— 替代包内 class:'xxx-menu' 自造菜单 */
-  menu(opts: {
-    children: VNodeChild
-    open?: boolean
-    role?: string
-    ariaLabel?: string
-    class?: string
-    style?: string | Record<string, string>
-    onClose?: () => void
-    onKeydown?: (e: KeyboardEvent) => void
-    onMousedown?: (e: MouseEvent) => void
-    onClick?: (e: MouseEvent) => void
-    onContextmenu?: (e: MouseEvent) => void
-    title?: string
-  }): VNodeChild
+  menu(opts: ShellMenuOptions): VNodeChild
+  /** T3 浮层便捷入口：与 menu 同一容器壳（createMenuShell），kind 缺省 'popover' */
+  popover(opts: ShellMenuOptions): VNodeChild
 }
 
 /** 包监听用户键盘/焦点的受控开口（Ctrl+S 等用途）；Agent 自动化继续走 shell_ui_*，两不相干 */
@@ -192,56 +238,112 @@ function controlAttrs(o: { class?: string; style?: string; title?: string }): Re
   return attrs
 }
 
-/**
- * contract-12 下拉浮层容器（AnMenuPop）：菜单的"外壳"归壳 —— 固定的 alpha-select-pop 皮肤类、
- * 点击外部 / Esc 自动关闭、role/aria 落根。包只经 ctx.contents.menu({children}) 传内容 vnode 与
- * 定位 style，不再自己写 class:'xxx-menu'（CP-01 自造菜单的根源）。
- * 不强制 Teleport：沿用 alpha-select-pop 既有挂法（包把 style 传 fixed/absolute 决定落点）。
- */
-const AnMenuPop = defineComponent({
-  name: 'AnMenuPop',
-  props: ['menuClass', 'menuStyle', 'menuRole', 'menuAriaLabel', 'menuTitle', 'onClose', 'onMenuKeydown', 'onMenuMousedown', 'onMenuClick', 'onMenuContextmenu'],
-  setup(props: Record<string, unknown>, { slots }) {
-    let root: HTMLElement | null = null
-    const setRef = (el: unknown): void => { root = (el as HTMLElement) || null }
-    const onPointer = (e: PointerEvent): void => {
-      const close = props.onClose as (() => void) | undefined
-      if (!close || !root) return
-      if (!root.contains(e.target as Node)) close()
-    }
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
-      const close = props.onClose as (() => void) | undefined
-      if (!close) return
-      e.preventDefault()
-      close()
-    }
-    VueRuntime.onMounted(() => {
-      // 延迟一帧注册：菜单是在打开按钮的 click 里挂载的，pointerdown 已在 document 捕获阶段走完；
-      // 立刻注册会把"点开那一下"误判成外部点击而秒关。nextTick 后注册避开这一帧。
-      VueRuntime.nextTick(() => {
-        document.addEventListener('pointerdown', onPointer, true)
-        document.addEventListener('keydown', onKey, true)
-      })
-    })
-    VueRuntime.onBeforeUnmount(() => {
-      document.removeEventListener('pointerdown', onPointer, true)
-      document.removeEventListener('keydown', onKey, true)
-    })
-    return () => h('div', {
-      ref: setRef,
-      class: ['alpha-select-pop', 'an-menu-pop', props.menuClass].filter(Boolean).join(' '),
-      style: props.menuStyle as string | Record<string, string> | undefined,
-      role: (props.menuRole as string) || 'menu',
-      'aria-label': props.menuAriaLabel as string | undefined,
-      title: props.menuTitle as string | undefined,
-      onKeydown: props.onMenuKeydown as ((e: KeyboardEvent) => void) | undefined,
-      onMousedown: props.onMenuMousedown as ((e: MouseEvent) => void) | undefined,
-      onClick: props.onMenuClick as ((e: MouseEvent) => void) | undefined,
-      onContextmenu: props.onMenuContextmenu as ((e: MouseEvent) => void) | undefined,
-    }, slots.default?.())
-  },
-})
+/** 把 style 对象序列化成 CSS 文本（仅用于用户传字符串 style 时与壳几何拼接：壳几何在前，用户在后优先） */
+function styleObjectToCss(style: Record<string, string>): string {
+  return Object.entries(style)
+    .map(([key, value]) => `${key.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase())}:${value}`)
+    .join(';')
+}
+
+/** 壳几何（base）与用户 style 合并：对象让用户键覆盖；字符串按「壳几何;用户原样」拼接（后者优先） */
+function mergeControlStyle(base: Record<string, string>, user?: string | Record<string, string>): string | Record<string, string> {
+  if (typeof user === 'string') {
+    const raw = user.trim()
+    return raw ? `${styleObjectToCss(base)};${raw}` : { ...base }
+  }
+  if (user && typeof user === 'object') return { ...base, ...user }
+  return { ...base }
+}
+
+const BUTTON_VARIANT_CLASS: Record<ShellButtonVariant, string[]> = {
+  default: [],
+  primary: ['azb__btn--primary'],
+  ghost: ['azb__btn--quiet'],
+  icon: ['azb__btn--ico'],
+  danger: ['is-danger'],
+}
+
+/** 按钮几何：只引用 --an-control-* token，不写死 px / 颜色；视觉规则仍由既有 .azb__btn 族提供 */
+function buttonGeometry(variant: ShellButtonVariant, size: ShellButtonSize): Record<string, string> {
+  const icon = variant === 'icon'
+  const style: Record<string, string> = {
+    gap: 'var(--an-control-btn-gap)',
+    height: 'var(--an-control-btn-height)',
+    borderRadius: icon ? 'var(--an-control-radius-sm)' : 'var(--an-control-radius-pill)',
+    paddingInline: icon ? '0' : 'var(--an-control-pad-x)',
+    fontFamily: 'var(--font-family-body, inherit)',
+    fontSize: size === 'sm' ? 'var(--an-control-font-size-micro)' : 'var(--an-control-font-size-base)',
+  }
+  if (icon) {
+    style.width = 'var(--an-control-icon-size)'
+    style.padding = '0'
+    style.justifyContent = 'center'
+  }
+  return style
+}
+
+const OUTPUT_ROOT_STYLE: Record<string, string> = {
+  display: 'flex',
+  flexDirection: 'column',
+  width: 'var(--an-control-output-width)',
+  height: 'var(--an-control-output-height)',
+  minWidth: 'var(--an-control-output-min-width)',
+  minHeight: 'var(--an-control-output-min-height)',
+  background: 'var(--an-card)',
+  border: 'var(--an-control-border-width) solid var(--an-border)',
+  borderRadius: 'var(--an-control-radius-md)',
+  overflow: 'hidden',
+  boxSizing: 'border-box',
+}
+
+const OUTPUT_HEADER_STYLE: Record<string, string> = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 'var(--an-control-gap)',
+  padding: 'var(--an-control-pad-y) var(--an-control-pad-x)',
+  borderBottom: 'var(--an-control-border-width) solid var(--an-border)',
+  color: 'var(--an-card-foreground)',
+  fontFamily: 'var(--font-family-body, inherit)',
+  fontSize: 'var(--an-control-font-size-base)',
+  flexShrink: '0',
+}
+
+const OUTPUT_BODY_STYLE: Record<string, string> = {
+  flex: '1 1 auto',
+  minHeight: '0',
+  margin: '0',
+  overflow: 'auto',
+  padding: 'var(--an-control-pad-x)',
+  background: 'transparent',
+  color: 'var(--an-card-foreground)',
+  fontFamily: 'var(--font-family-mono, monospace)',
+  fontSize: 'var(--an-control-font-size-base)',
+  whiteSpace: 'pre-wrap',
+  wordBreak: 'break-word',
+  boxSizing: 'border-box',
+}
+
+/** 输出窗口空态占位文案（包未给 placeholder 时的壳缺省） */
+const OUTPUT_EMPTY_PLACEHOLDER = '暂无输出'
+
+function renderMenuShell(opts: ShellMenuOptions, defaultKind: ShellMenuKind): VNodeChild {
+  const o = opts || ({} as ShellMenuOptions)
+  return createMenuShell({
+    children: o.children,
+    open: o.open,
+    role: o.role,
+    ariaLabel: o.ariaLabel,
+    class: o.class,
+    style: o.style,
+    onClose: o.onClose,
+    onKeydown: o.onKeydown,
+    onMousedown: o.onMousedown,
+    onClick: o.onClick,
+    onContextmenu: o.onContextmenu,
+    title: o.title,
+    kind: o.kind || defaultKind,
+  })
+}
 
 export const shellControls: ShellPackageControls = {
   select(opts) {
@@ -322,21 +424,62 @@ export const shellControls: ShellPackageControls = {
       'onUpdate:modelValue': (v: string) => opts.onInput(v),
     }) as VNodeChild
   },
+  button(opts) {
+    const o = opts || {}
+    const variant: ShellButtonVariant = (o.variant && Object.prototype.hasOwnProperty.call(BUTTON_VARIANT_CLASS, o.variant)) ? o.variant : 'default'
+    const size: ShellButtonSize = o.size === 'sm' ? 'sm' : 'md'
+    const { label, children, variant: _variant, size: _size, disabled, title, class: extraClass, style: userStyle, onClick, ...attrs } = o
+    const classes = ['azb__btn', 'an-control-btn', ...BUTTON_VARIANT_CLASS[variant]]
+    if (size === 'sm') classes.push('azb__btn--mini')
+    if (extraClass) classes.push(String(extraClass))
+    const content = (children !== undefined && children !== null) ? children : (label ?? '')
+    const props: Record<string, unknown> = {
+      ...attrs,
+      type: 'button',
+      class: classes.join(' '),
+      style: mergeControlStyle(buttonGeometry(variant, size), userStyle),
+      disabled: !!disabled,
+      'data-shell-control': 'button',
+      'data-variant': variant,
+    }
+    if (title !== undefined) props.title = title
+    if (typeof onClick === 'function') props.onClick = onClick
+    return h('button', props, content) as VNodeChild
+  },
+  output(opts) {
+    const o = opts || {}
+    const { lines, header, title, placeholder, class: extraClass, style: userStyle, ...attrs } = o
+    const rawLines = Array.isArray(lines)
+      ? lines.map((line) => String(line ?? ''))
+      : (typeof lines === 'string' && lines.length > 0 ? lines.split(/\r?\n/) : [])
+    const hasContent = rawLines.length > 0
+    const bodyText = hasContent ? rawLines.join('\n') : String(placeholder ?? OUTPUT_EMPTY_PLACEHOLDER)
+    const classes = ['log-block-node', 'an-control-output']
+    if (extraClass) classes.push(String(extraClass))
+    const head = (header !== undefined && header !== null) ? header : title
+    const children: unknown[] = []
+    if (head !== undefined && head !== null && head !== '') {
+      children.push(h('div', { class: 'an-control-output__header', style: { ...OUTPUT_HEADER_STYLE } }, head))
+    }
+    children.push(h('pre', {
+      class: hasContent ? 'an-control-output__body' : 'an-control-output__body is-empty an-control-output__placeholder',
+      style: hasContent ? { ...OUTPUT_BODY_STYLE } : { ...OUTPUT_BODY_STYLE, color: 'var(--an-muted-foreground)' },
+      'data-empty': hasContent ? 'false' : 'true',
+    }, bodyText))
+    return h('div', {
+      ...attrs,
+      class: classes.join(' '),
+      style: mergeControlStyle(OUTPUT_ROOT_STYLE, userStyle),
+      'data-shell-control': 'output',
+    }, children as VNodeChild[]) as VNodeChild
+  },
   menu(opts) {
     // open=false 时不渲染容器（包可把显隐判断交给壳，少一层 this.open ? ... : null 的自造分支）
-    if (opts.open === false) return null as unknown as VNodeChild
-    return h(AnMenuPop, {
-      menuClass: opts.class,
-      menuStyle: opts.style,
-      menuRole: opts.role,
-      menuAriaLabel: opts.ariaLabel,
-      menuTitle: opts.title,
-      onClose: opts.onClose,
-      onMenuKeydown: opts.onKeydown,
-      onMenuMousedown: opts.onMousedown,
-      onMenuClick: opts.onClick,
-      onMenuContextmenu: opts.onContextmenu,
-    }, { default: () => opts.children }) as VNodeChild
+    // T3：容器定义/关闭语义统一归 T2 createMenuShell，runtime 不再保留重复 AnMenuPop
+    return renderMenuShell(opts, 'popover')
+  },
+  popover(opts) {
+    return renderMenuShell(opts, 'popover')
   },
 }
 
