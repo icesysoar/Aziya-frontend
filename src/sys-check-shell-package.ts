@@ -3,7 +3,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as VueRuntime from 'vue'
 import type { ShellPackageManifest } from './shell-package-manifest.ts'
-import { checkPackageContract } from './shell-package-contract.ts'
+import { checkPackageContract, controlSkinErrors } from './shell-package-contract.ts'
 import { validPorts } from './node-def-schema.ts'
 import { COMFY_PORT_FAMILIES } from './node-port-family-comfy.ts'
 import { uiTypeOf } from './ui-types.ts'
@@ -18,6 +18,59 @@ import { appearanceDeclarationErrors } from './node-appearance-contract.ts'
 function argDir(): string {
   const flag = process.argv.find((arg) => arg.startsWith('--dir='))
   return path.resolve(flag ? flag.slice(6) : process.argv[2] || '')
+}
+
+/* 递归收集 .vue 源码（跳过 node_modules 与隐藏目录）；用于内建 UI 源码目录的控件皮肤检查 */
+function collectVueSources(dir: string, base = dir): string[] {
+  const out: string[] = []
+  const walk = (current: string): void => {
+    let entries: fs.Dirent[]
+    try { entries = fs.readdirSync(current, { withFileTypes: true }) } catch { return }
+    for (const entry of entries) {
+      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
+      const abs = path.join(current, entry.name)
+      if (entry.isDirectory()) walk(abs)
+      else if (entry.isFile() && entry.name.toLowerCase().endsWith('.vue')) {
+        out.push(path.relative(base, abs).split(path.sep).join('/'))
+      }
+    }
+  }
+  walk(dir)
+  return out.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+}
+
+/* 可安装包 manifest：根有 package.json 且带 specVersion；无 specVersion（如内建 llm 的私有 package.json）不算 */
+function hasInstallableManifest(dir: string): boolean {
+  const manifestFile = path.join(dir, 'package.json')
+  if (!fs.existsSync(manifestFile)) return false
+  try {
+    const parsed = JSON.parse(fs.readFileSync(manifestFile, 'utf8')) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false
+    const spec = (parsed as Record<string, unknown>).specVersion
+    return spec !== undefined && spec !== null && String(spec).trim() !== ''
+  } catch {
+    return false
+  }
+}
+
+/* 内建 UI 源码目录模式（T4）：递归含 .vue 且不是可安装包（无 package.json 或 package.json 无 specVersion）
+ * → 不走 manifest/register 检查，逐个 .vue 跑 controlSkinErrors；有错逐条 PACKAGE=RED CTRL-... 并退出 1 */
+function checkUiSourceDir(dir: string, vueFiles: string[]): number {
+  const errors: string[] = []
+  for (const rel of vueFiles) {
+    let source = ''
+    try { source = fs.readFileSync(path.join(dir, ...rel.split('/')), 'utf8') } catch (error) {
+      errors.push(`CTRL-00 ${rel} 读取失败：${error instanceof Error ? error.message : String(error)}`)
+      continue
+    }
+    errors.push(...controlSkinErrors(source, rel))
+  }
+  if (errors.length) {
+    for (const error of errors) console.error(`PACKAGE=RED ${error}`)
+    return 1
+  }
+  console.log(`PACKAGE=OK (ui-source controls: ${vueFiles.length} files)`)
+  return 0
 }
 
 /* 去掉行注释与块注释，避免把“context.fetchJson(url)”这种注释里的示例当成真实调用。只用于静态判定，不改变源码。 */
@@ -79,6 +132,9 @@ async function main(): Promise<number> {
     console.error('PACKAGE=RED 请传入节点包目录：npm run check:package -- <path>')
     return 1
   }
+  // 内建 UI 源码目录（canvas-board/common/comfy/llm 等）：没有可安装包 manifest，但有 .vue 应用源码
+  const vueFiles = collectVueSources(dir)
+  if (vueFiles.length > 0 && !hasInstallableManifest(dir)) return checkUiSourceDir(dir, vueFiles)
   const contract = checkPackageContract(dir)
   for (const warning of contract.warnings) console.warn(`PACKAGE=WARN ${warning}`)
   if (!contract.ok) {

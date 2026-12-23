@@ -462,6 +462,319 @@ function checkCapabilityDeclarations(dir: string, manifest: ShellPackageManifest
   return errors
 }
 
+/* ══════════════════════════════════════════════════════════════════════════
+ * CTRL-01..04：板内四类应用控件禁自绘（.vue 模板面；判据口径与 scripts/audit-app-controls.ts 的 T0 清点一致）
+ *   CTRL-01 dropdown  裸 <select> / 未挂壳下拉类的自造下拉容器（provider-model-select__menu、an-select__menu）
+ *   CTRL-02 output    自绘 <pre>（class 含 output/log/result 词段）或任意元素带 llm-board__output
+ *   CTRL-03 button    未挂壳基类的 <button>，或任意元素带自绘按钮族（canvas-card-menu-button 等）
+ *   CTRL-04 popover   自绘浮层/菜单容器族（canvas-popover/cap-canvas__menu/canvas-menu/k2-zoom 等）
+ * 壳控件豁免：data-shell-control="<类别>"、壳基类（an-select/alpha-select-pop/azb__select、log-block-node/
+ *   an-control-output、azb__btn/an-control-btn/azb__menu-item、an-menu-pop/azb__menu）、壳组件 <AnSelect>，
+ *   以及脚本里的 ctx.controls.select/button/output/menu/popover(...) / shellControls.* 调用（逻辑由壳渲染，不在模板重复报）。
+ * 注释不参与命中：模板 HTML 注释、脚本单行/块注释、样式注释；行号按元素起始标签行；同一行同类只报一次。
+ * ══════════════════════════════════════════════════════════════════════════ */
+export type ControlSkinCategory = 'dropdown' | 'output' | 'button' | 'popover'
+const CONTROL_SKIN_CATEGORIES: readonly ControlSkinCategory[] = ['dropdown', 'output', 'button', 'popover']
+
+const CONTROL_SKIN_SHELL_CLASSES: Record<ControlSkinCategory, string[]> = {
+  dropdown: ['an-select', 'alpha-select-pop', 'azb__select'],
+  output: ['log-block-node', 'an-control-output'],
+  button: ['azb__btn', 'an-control-btn', 'azb__menu-item'],
+  popover: ['an-menu-pop', 'azb__menu'],
+}
+/** 壳组件标签（下拉）：<AnSelect> 对应壳 .an-select 控件，不能误报为自绘 */
+const CONTROL_SKIN_SHELL_COMPONENTS: Record<ControlSkinCategory, string[]> = {
+  dropdown: ['AnSelect', 'an-select'],
+  output: [],
+  button: [],
+  popover: [],
+}
+const CONTROL_SKIN_DROPDOWN_BYPASS_TOKENS = ['provider-model-select__menu', 'an-select__menu']
+const CONTROL_SKIN_BUTTON_BYPASS_FAMILIES = [
+  'canvas-card-menu-button',
+  'canvas-color-picker-item',
+  'canvas-prompt__item',
+  'cap-canvas__swatch',
+  'seed-board__btn',
+]
+const CONTROL_SKIN_POPOVER_FAMILY_MAP: Record<string, string> = {
+  'canvas-popover': 'canvas-popover',
+  'cap-canvas__menu': 'cap-canvas__menu',
+  'canvas-card-menu': 'canvas-card-menu',
+  'canvas-menu': 'canvas-menu',
+  'canvas-menu-container': 'canvas-menu',
+  'canvas-prompt': 'canvas-prompt',
+  'canvas-submenu': 'canvas-submenu',
+  'k2-zoom': 'k2-zoom',
+}
+
+interface ControlSkinTag {
+  name: string
+  line: number
+  attrs: Record<string, string>
+}
+
+interface ControlSkinHit {
+  category: ControlSkinCategory
+  variant: string
+  bypass: boolean
+  evidence: string
+}
+
+/** 遮蔽一行里的 HTML 注释（保持行宽与后续字符位置；跨行状态保存在 state.inComment） */
+function maskControlSkinHtmlComments(line: string, state: { inComment: boolean }): string {
+  let res = ''
+  let i = 0
+  while (i < line.length) {
+    if (state.inComment) {
+      const end = line.indexOf('-->', i)
+      if (end === -1) {
+        res += ' '.repeat(line.length - i)
+        i = line.length
+      } else {
+        res += ' '.repeat(end + 3 - i)
+        i = end + 3
+        state.inComment = false
+      }
+    } else {
+      const start = line.indexOf('<!--', i)
+      if (start === -1) {
+        res += line.slice(i)
+        i = line.length
+      } else {
+        res += line.slice(i, start) + '    '
+        i = start + 4
+        state.inComment = true
+      }
+    }
+  }
+  return res
+}
+
+/** 只取顶层 <template> 区（与 lines 等长，行号不变）；脚本/样式区与注释字样不参与控件命中 */
+function controlSkinTemplateText(lines: string[]): string {
+  const out: string[] = new Array(lines.length).fill('')
+  let open = -1
+  for (let i = 0; i < lines.length; i++) {
+    if (/^<template(\s[^>]*)?>\s*$/.test(lines[i])) { open = i; break }
+  }
+  if (open === -1) return ''
+  let close = -1
+  for (let i = open + 1; i < lines.length; i++) {
+    if (/^<\/template>\s*$/.test(lines[i])) { close = i; break }
+  }
+  if (close === -1) return ''
+  const state = { inComment: false }
+  for (let i = open + 1; i < close; i++) out[i] = maskControlSkinHtmlComments(lines[i], state)
+  return out.join('\n')
+}
+
+function parseControlSkinAttrs(raw: string): Record<string, string> {
+  const attrs: Record<string, string> = {}
+  const re = /([^\s"'=<>`/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(raw)) !== null) {
+    const name = m[1]
+    const value = m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4] !== undefined ? m[4] : ''
+    if (name) attrs[name] = value
+  }
+  return attrs
+}
+
+function scanControlSkinTags(text: string): ControlSkinTag[] {
+  const tags: ControlSkinTag[] = []
+  const n = text.length
+  const newlines: number[] = []
+  for (let k = 0; k < n; k++) if (text[k] === '\n') newlines.push(k)
+  const lineOf = (idx: number): number => {
+    let lo = 0
+    let hi = newlines.length
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      if (newlines[mid] < idx) lo = mid + 1
+      else hi = mid
+    }
+    return lo + 1
+  }
+  let i = 0
+  while (i < n) {
+    const lt = text.indexOf('<', i)
+    if (lt === -1) break
+    const next = text[lt + 1] || ''
+    if (next === '!' || next === '?') {
+      const gt = text.indexOf('>', lt)
+      i = gt === -1 ? n : gt + 1
+      continue
+    }
+    if (next === '/') {
+      const gt = text.indexOf('>', lt)
+      i = gt === -1 ? n : gt + 1
+      continue
+    }
+    if (!/[A-Za-z]/.test(next)) {
+      i = lt + 1
+      continue
+    }
+    let j = lt + 1
+    while (j < n && /[A-Za-z0-9_.:-]/.test(text[j])) j++
+    const name = text.slice(lt + 1, j)
+    let quote = ''
+    let k = j
+    while (k < n) {
+      const ch = text[k]
+      if (quote) {
+        if (ch === quote) quote = ''
+      } else if (ch === '"' || ch === "'") {
+        quote = ch
+      } else if (ch === '>') {
+        break
+      }
+      k++
+    }
+    if (k >= n) break
+    const rawAttrs = text.slice(j, k)
+    const selfClosing = /\/\s*$/.test(rawAttrs)
+    tags.push({ name, line: lineOf(lt), attrs: parseControlSkinAttrs(selfClosing ? rawAttrs.replace(/\/\s*$/, '') : rawAttrs) })
+    i = k + 1
+  }
+  return tags
+}
+
+function controlSkinTokens(attrs: Record<string, string>): string[] {
+  return (attrs['class'] || '').split(/\s+/).filter(Boolean)
+}
+
+function controlSkinShellAttrCategory(attrs: Record<string, string>): ControlSkinCategory | null {
+  const raw = attrs['data-shell-control'] ?? attrs[':data-shell-control'] ?? attrs['v-bind:data-shell-control']
+  if (!raw) return null
+  const trimmed = raw.trim()
+  const value = (trimmed.startsWith("'") && trimmed.endsWith("'")) || (trimmed.startsWith('"') && trimmed.endsWith('"'))
+    ? trimmed.slice(1, -1)
+    : trimmed
+  return (CONTROL_SKIN_CATEGORIES as readonly string[]).includes(value) ? value as ControlSkinCategory : null
+}
+
+function controlSkinTokenMatchesFamily(tokens: string[], family: string): boolean {
+  return tokens.some((t) => t === family || t.startsWith(family + '--'))
+}
+
+function controlSkinShellClass(tokens: string[], category: ControlSkinCategory): string | null {
+  for (const cls of CONTROL_SKIN_SHELL_CLASSES[category]) {
+    if (controlSkinTokenMatchesFamily(tokens, cls)) return cls
+  }
+  return null
+}
+
+function controlSkinFindFamily(tokens: string[], families: string[]): string | null {
+  for (const fam of families) {
+    if (controlSkinTokenMatchesFamily(tokens, fam)) return fam
+  }
+  return null
+}
+
+/** 单个模板标签归类：壳控件返回 bypass=false（豁免），自绘绕过返回 bypass=true（判红） */
+function classifyControlSkinTag(tag: ControlSkinTag): ControlSkinHit | null {
+  const name = tag.name
+  const lower = name.toLowerCase()
+  const tokens = controlSkinTokens(tag.attrs)
+
+  // 0) 显式壳标记：data-shell-control="<category>"
+  const attrCat = controlSkinShellAttrCategory(tag.attrs)
+  if (attrCat) return { category: attrCat, variant: 'shell', bypass: false, evidence: `data-shell-control="${attrCat}"` }
+
+  // 1) dropdown（最高优先）：壳组件 <AnSelect> / 壳基类先豁免
+  if (CONTROL_SKIN_SHELL_COMPONENTS.dropdown.includes(name) || CONTROL_SKIN_SHELL_COMPONENTS.dropdown.includes(lower)) {
+    return { category: 'dropdown', variant: 'shell', bypass: false, evidence: `component:<${name}>` }
+  }
+  const ddShell = controlSkinShellClass(tokens, 'dropdown')
+  if (ddShell) return { category: 'dropdown', variant: 'shell', bypass: false, evidence: `shell-class:${ddShell}` }
+  const ddTok = tokens.find((t) => CONTROL_SKIN_DROPDOWN_BYPASS_TOKENS.includes(t))
+  if (ddTok) return { category: 'dropdown', variant: ddTok, bypass: true, evidence: `class:${ddTok}` }
+  if (lower === 'select') return { category: 'dropdown', variant: 'native:select', bypass: true, evidence: '<select>' }
+
+  // 2) output：壳输出类先豁免；<pre> 带 output/log/result 词段或任意元素带 llm-board__output 判红
+  const outShell = controlSkinShellClass(tokens, 'output')
+  if (outShell) return { category: 'output', variant: 'shell', bypass: false, evidence: `shell-class:${outShell}` }
+  if (lower === 'pre') {
+    const tok = tokens.find((t) => /(?:^|[-_])(?:output|logs?|result)(?:$|[-_])/i.test(t))
+    if (tok) return { category: 'output', variant: tok, bypass: true, evidence: `<pre class="${tok}">` }
+  }
+  const outTok = tokens.find((t) => t === 'llm-board__output' || t.startsWith('llm-board__output--'))
+  if (outTok) return { category: 'output', variant: outTok, bypass: true, evidence: `class:${outTok}` }
+
+  // 3) button：壳基类先豁免；<button> 无壳基类、任意元素带自绘按钮族判红
+  const btnShell = controlSkinShellClass(tokens, 'button')
+  if (btnShell) return { category: 'button', variant: 'shell', bypass: false, evidence: `shell-class:${btnShell}` }
+  if (lower === 'button') {
+    const fam = controlSkinFindFamily(tokens, CONTROL_SKIN_BUTTON_BYPASS_FAMILIES)
+    if (fam) return { category: 'button', variant: fam, bypass: true, evidence: `class:${fam}` }
+    const first = tokens.find((t) => !/^(is-|mod-)/.test(t)) ?? tokens[0]
+    const variant = first ? first.split('--')[0] : 'native:button'
+    return { category: 'button', variant, bypass: true, evidence: first ? `class:${first}` : 'native:<button>' }
+  }
+  const btnFam = controlSkinFindFamily(tokens, CONTROL_SKIN_BUTTON_BYPASS_FAMILIES)
+  if (btnFam) return { category: 'button', variant: btnFam, bypass: true, evidence: `class:${btnFam}` }
+
+  // 4) popover（最低优先）：壳浮层类先豁免；浮层族 token（精确或 族--modifier）判红
+  const popShell = controlSkinShellClass(tokens, 'popover')
+  if (popShell) return { category: 'popover', variant: 'shell', bypass: false, evidence: `shell-class:${popShell}` }
+  for (const tok of tokens) {
+    if (CONTROL_SKIN_POPOVER_FAMILY_MAP[tok]) {
+      return { category: 'popover', variant: CONTROL_SKIN_POPOVER_FAMILY_MAP[tok], bypass: true, evidence: `class:${tok}` }
+    }
+    if (tok.includes('--')) {
+      const base = tok.split('--')[0]
+      if (CONTROL_SKIN_POPOVER_FAMILY_MAP[base]) {
+        return { category: 'popover', variant: CONTROL_SKIN_POPOVER_FAMILY_MAP[base], bypass: true, evidence: `class:${tok}` }
+      }
+    }
+  }
+
+  return null
+}
+
+const CONTROL_SKIN_META: Record<ControlSkinCategory, { code: string; reason: string; fix: string }> = {
+  dropdown: {
+    code: 'CTRL-01',
+    reason: '自绘下拉控件',
+    fix: '下拉必须走 ctx.controls.select(...)（或壳组件 <AnSelect>、壳基类 an-select / alpha-select-pop / azb__select），不得裸 <select> 或自造下拉容器',
+  },
+  output: {
+    code: 'CTRL-02',
+    reason: '自绘输出窗口',
+    fix: '输出窗口必须走 ctx.controls.output(...) 或挂壳基类 log-block-node / an-control-output，不得自绘 <pre> 或 output 容器',
+  },
+  button: {
+    code: 'CTRL-03',
+    reason: '自绘按钮',
+    fix: '按钮必须走 ctx.controls.button(...) 或挂壳基类 azb__btn / an-control-btn / azb__menu-item，不得裸 <button> 或自绘按钮族',
+  },
+  popover: {
+    code: 'CTRL-04',
+    reason: '自绘浮层/菜单容器',
+    fix: '浮层/菜单必须走 ctx.controls.menu(...) / ctx.controls.popover(...) 或挂壳基类 an-menu-pop / azb__menu 或 data-shell-control="popover"，不得自造浮层容器',
+  },
+}
+
+/** 静态判定一份 .vue 源码里绕过壳控件的自绘控件：逐行报 CTRL-01..04（含 rel:line 与原因）；同一行同类只报一次 */
+export function controlSkinErrors(source: string, rel: string): string[] {
+  const lines = String(source || '').split(/\r?\n/)
+  const template = controlSkinTemplateText(lines)
+  if (!template) return []
+  const errors: string[] = []
+  const seen = new Set<string>()
+  for (const tag of scanControlSkinTags(template)) {
+    const hit = classifyControlSkinTag(tag)
+    if (!hit || !hit.bypass) continue
+    const key = `${tag.line}:${hit.category}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    const meta = CONTROL_SKIN_META[hit.category]
+    errors.push(`${meta.code} ${rel}:${tag.line} <${tag.name}> ${meta.reason}（${hit.evidence}，variant=${hit.variant}）—— ${meta.fix}`)
+  }
+  return errors
+}
+
 /** 目录形状：残留文件、死资源、支持的资产类型、体积 */
 function checkShape(dir: string): { errors: string[]; warnings: string[]; bytes: number; files: string[] } {
   const errors: string[] = []
@@ -589,6 +902,13 @@ export function checkPackageContract(dir: string, opts: ContractOptions = {}): P
   out.errors.push(...checkCapabilityDeclarations(dir, manifest, shape.files))
   out.errors.push(...checkBackendShape(dir, shape.files))
   out.warnings.push(...checkBoardHardcodedBackground(dir, shape.files))
+  // CTRL-01..04：只扫 .vue（31 个无 .vue 的可安装包基线不受影响）；自绘控件逐行判红
+  for (const rel of shape.files) {
+    if (!/\.vue$/i.test(rel)) continue
+    let vueSource = ''
+    try { vueSource = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
+    out.errors.push(...controlSkinErrors(vueSource, rel))
+  }
 
   out.ok = out.errors.length === 0
   return out
