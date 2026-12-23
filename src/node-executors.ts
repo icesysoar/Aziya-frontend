@@ -21,7 +21,7 @@ import { logger } from './core-logger.ts';
 import { fetchWithTimeout } from './core-engine-network.ts';
 import { MERGE_MAX_INPUTS } from './core-nodes.ts';
 import { isGeometry, mergeGeometries } from './geometry-kernel.ts';
-import { ATTRIBUTE_LEVELS, ATTRIBUTE_TYPES, isDataCarrier, readAttribute } from './core-data-carrier.ts';
+import { ATTRIBUTE_LEVELS, ATTRIBUTE_TYPES, applyPrimitive, isDataCarrier, readAttribute } from './core-data-carrier.ts';
 
 /** 解析载体节点参数：对象直取，字符串走 JSON，失败回落默认 */
 function parseCarrierParam(raw, fallback) {
@@ -505,3 +505,42 @@ export function pipelineSteps(raw) {
 export function pipelineOrder(raw) {
   return pipelineSteps(raw).map((s) => s.op);
 }
+
+/** 单节点多原语链执行：逐条 applyPrimitive 传递 carrier，失败即停并报 1 起原语序号与原语名 */
+export function runPrimitiveChain(carrier, rawSpec) {
+  const steps = pipelineSteps(rawSpec);
+  const check = validatePipelineSpec(steps);
+  if (!check.ok) {
+    const detail = check.errors.map((msg) => {
+      const m = /^#(\d+)\b/.exec(msg);
+      if (!m) return msg;
+      const n = Number(m[1]);
+      const name = steps[n - 1]?.op || '未知';
+      return `第 ${n} 条原语（${name}）失败: ${msg}`;
+    });
+    throw new Error(`原语链规格校验失败: ${detail.join('; ')}`);
+  }
+  let cur = carrier;
+  for (let i = 0; i < steps.length; i++) {
+    const { op, params } = steps[i];
+    try {
+      cur = applyPrimitive(cur, op, params);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      throw new Error(`第 ${i + 1} 条原语（${op}）失败: ${msg}`, { cause: e });
+    }
+  }
+  return cur;
+}
+
+/** 属性原语链 — 取输入载体与 wv.pipeline，调链执行器并把结果经 __carrier__ 交回 P2 */
+const primitiveChainExecutor = (inputs, wv, ctx) => {
+  const steps = pipelineSteps(wv && wv.pipeline);
+  const cur = runPrimitiveChain(carrierFromInputs(inputs), steps);
+  ctx?.log?.(`[属性原语链] 顺序执行 ${steps.length} 条原语 (${pipelineOrder(steps).join('→') || '空链'})`);
+  const out = { COUNT: steps.length, OUT: isDataCarrier(cur) ? cur : undefined };
+  if (isDataCarrier(cur)) out.__carrier__ = cur;
+  return out;
+};
+
+setNodeExecutor('属性原语链', primitiveChainExecutor);
