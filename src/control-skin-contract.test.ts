@@ -70,7 +70,18 @@ describe('CTRL-01 下拉：裸 <select> 与自造下拉容器判红，壳下拉�
     }
   })
 
-  it('正例：壳组件 <AnSelect>、壳下拉类与显式壳标记零错误', () => {
+  it('反例：裸 <select> 即使贴了 data-shell-control="dropdown" 仍报 CTRL-01', () => {
+    const bare = controlSkinErrors(sfc('  <select data-shell-control="dropdown"></select>'), 'Board.vue')
+    expect(bare).toHaveLength(1)
+    expect(bare[0]).toMatch(/^CTRL-01 /)
+    expect(bare[0]).toContain('Board.vue:2')
+
+    const dynamic = controlSkinErrors(sfc('  <select :data-shell-control="\'dropdown\'"></select>'), 'Board.vue')
+    expect(dynamic).toHaveLength(1)
+    expect(dynamic[0]).toMatch(/^CTRL-01 /)
+  })
+
+  it('正例：壳组件 <AnSelect> 与壳下拉类零错误（data-shell-control 不再单独豁免）', () => {
     const errors = controlSkinErrors(sfc([
       '  <AnSelect class="seed-board__input" />',
       '  <an-select></an-select>',
@@ -79,7 +90,7 @@ describe('CTRL-01 下拉：裸 <select> 与自造下拉容器判红，壳下拉�
       '  <div class="azb__select azb__select--open"></div>',
       '  <div class="an-select an-select__menu"></div>',
       '  <div class="alpha-select-pop provider-model-select__menu"></div>',
-      '  <div data-shell-control="dropdown"></div>',
+      '  <select class="an-select" data-shell-control="dropdown"></select>',
     ].join('\n')), 'Board.vue')
     expect(errors).toEqual([])
   })
@@ -146,11 +157,12 @@ describe('CTRL-03 按钮：裸 <button> 与自绘按钮族判红，壳基类豁�
     }
   })
 
-  it('正例：挂壳基类 azb__btn / an-control-btn / azb__menu-item 的按钮零错误', () => {
+  it('正例：挂壳基类 azb__btn / an-control-btn / azb__menu-item 的按钮零错误（含带 data-shell-control 标记）', () => {
     const errors = controlSkinErrors(sfc([
       '  <button class="azb__btn azb__btn--ico" type="button">删</button>',
       '  <button class="an-control-btn" type="button">跑</button>',
       '  <button class="azb__menu-item azb__menu-item--icon" type="button">新建</button>',
+      '  <button class="azb__btn azb__btn--ico" type="button" data-shell-control="button">带标记的壳按钮</button>',
     ].join('\n')), 'Board.vue')
     expect(errors).toEqual([])
   })
@@ -170,13 +182,54 @@ describe('CTRL-04 浮层/菜单容器：自绘浮层族判红，壳浮层类与�
     expect(modifier[0]).toMatch(/^CTRL-04 /)
   })
 
-  it('正例：an-menu-pop / azb__menu 壳浮层类、data-shell-control 标记与子元素零错误', () => {
+  it('正例：an-menu-pop / azb__menu 壳浮层类与子元素零错误（data-shell-control 不再单独豁免）', () => {
     const errors = controlSkinErrors(sfc([
       '  <div class="an-menu-pop"></div>',
       '  <div class="azb__menu azb__menu--open"></div>',
-      '  <div class="canvas-card-menu" data-shell-control="popover"></div>',
-      "  <div class=\"canvas-menu\" :data-shell-control=\"'popover'\"></div>",
+      '  <div class="an-menu-pop canvas-card-menu" data-shell-control="popover"></div>',
+      '  <div class="canvas-menu an-menu-pop" :data-shell-control="\'popover\'"></div>',
       '  <span class="canvas-menu__item">子元素不是容器</span>',
+    ].join('\n')), 'Board.vue')
+    expect(errors).toEqual([])
+  })
+})
+
+describe('T9 收紧：data-shell-control 仅作元数据，marker-only 四类均判红', () => {
+  it('反例：marker-only 四类标签无壳基类分别报 CTRL-01..04', () => {
+    const cases: Array<{ template: string; code: string; label: string }> = [
+      { template: '  <select data-shell-control="dropdown"></select>', code: 'CTRL-01', label: 'dropdown' },
+      { template: '  <pre class="llm-board__output" data-shell-control="output">x</pre>', code: 'CTRL-02', label: 'output' },
+      { template: '  <button data-shell-control="button">确定</button>', code: 'CTRL-03', label: 'button' },
+      { template: '  <div class="canvas-popover" data-shell-control="popover"></div>', code: 'CTRL-04', label: 'popover' },
+    ]
+    for (const c of cases) {
+      const errors = controlSkinErrors(sfc(c.template), 'Board.vue')
+      expect(errors, c.label).toHaveLength(1)
+      expect(errors[0]).toMatch(new RegExp(`^${c.code} `))
+      expect(errors[0], c.label).toContain('Board.vue:2')
+    }
+  })
+
+  it('反例：动态 :data-shell-control / v-bind:data-shell-control 同样不豁免', () => {
+    const cases: Array<{ template: string; code: string; label: string }> = [
+      { template: '  <select :data-shell-control="\'dropdown\'"></select>', code: 'CTRL-01', label: 'dropdown' },
+      { template: '  <pre class="my-output" :data-shell-control="\'output\'">x</pre>', code: 'CTRL-02', label: 'output' },
+      { template: '  <button v-bind:data-shell-control="\'button\'">确定</button>', code: 'CTRL-03', label: 'button' },
+      { template: '  <div class="canvas-popover--pen" :data-shell-control="\'popover\'"></div>', code: 'CTRL-04', label: 'popover' },
+    ]
+    for (const c of cases) {
+      const errors = controlSkinErrors(sfc(c.template), 'Board.vue')
+      expect(errors, c.label).toHaveLength(1)
+      expect(errors[0]).toMatch(new RegExp(`^${c.code} `))
+    }
+  })
+
+  it('正例：标记只作元数据，同时命中真实壳组件/壳基类时仍零错误', () => {
+    const errors = controlSkinErrors(sfc([
+      '  <AnSelect data-shell-control="dropdown" />',
+      '  <pre class="log-block-node" data-shell-control="output">日志</pre>',
+      '  <button class="azb__btn" type="button" data-shell-control="button">好</button>',
+      '  <div class="an-menu-pop canvas-popover" data-shell-control="popover"></div>',
     ].join('\n')), 'Board.vue')
     expect(errors).toEqual([])
   })

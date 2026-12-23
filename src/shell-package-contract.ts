@@ -468,13 +468,13 @@ function checkCapabilityDeclarations(dir: string, manifest: ShellPackageManifest
  *   CTRL-02 output    自绘 <pre>（class 含 output/log/result 词段）或任意元素带 llm-board__output
  *   CTRL-03 button    未挂壳基类的 <button>，或任意元素带自绘按钮族（canvas-card-menu-button 等）
  *   CTRL-04 popover   自绘浮层/菜单容器族（canvas-popover/cap-canvas__menu/canvas-menu/k2-zoom 等）
- * 壳控件豁免：data-shell-control="<类别>"、壳基类（an-select/alpha-select-pop/azb__select、log-block-node/
- *   an-control-output、azb__btn/an-control-btn/azb__menu-item、an-menu-pop/azb__menu）、壳组件 <AnSelect>，
+ * 壳控件豁免只认真实壳控件本身：壳组件 <AnSelect>、壳基类（an-select/alpha-select-pop/azb__select、
+ *   log-block-node/an-control-output、azb__btn/an-control-btn/azb__menu-item、an-menu-pop/azb__menu），
  *   以及脚本里的 ctx.controls.select/button/output/menu/popover(...) / shellControls.* 调用（逻辑由壳渲染，不在模板重复报）。
+ * 注意：data-shell-control="<类别>" 只是元数据标记，不单独构成合规；裸标签/自绘类只贴标记仍按所属类别判红。
  * 注释不参与命中：模板 HTML 注释、脚本单行/块注释、样式注释；行号按元素起始标签行；同一行同类只报一次。
  * ══════════════════════════════════════════════════════════════════════════ */
 export type ControlSkinCategory = 'dropdown' | 'output' | 'button' | 'popover'
-const CONTROL_SKIN_CATEGORIES: readonly ControlSkinCategory[] = ['dropdown', 'output', 'button', 'popover']
 
 const CONTROL_SKIN_SHELL_CLASSES: Record<ControlSkinCategory, string[]> = {
   dropdown: ['an-select', 'alpha-select-pop', 'azb__select'],
@@ -644,16 +644,6 @@ function controlSkinTokens(attrs: Record<string, string>): string[] {
   return (attrs['class'] || '').split(/\s+/).filter(Boolean)
 }
 
-function controlSkinShellAttrCategory(attrs: Record<string, string>): ControlSkinCategory | null {
-  const raw = attrs['data-shell-control'] ?? attrs[':data-shell-control'] ?? attrs['v-bind:data-shell-control']
-  if (!raw) return null
-  const trimmed = raw.trim()
-  const value = (trimmed.startsWith("'") && trimmed.endsWith("'")) || (trimmed.startsWith('"') && trimmed.endsWith('"'))
-    ? trimmed.slice(1, -1)
-    : trimmed
-  return (CONTROL_SKIN_CATEGORIES as readonly string[]).includes(value) ? value as ControlSkinCategory : null
-}
-
 function controlSkinTokenMatchesFamily(tokens: string[], family: string): boolean {
   return tokens.some((t) => t === family || t.startsWith(family + '--'))
 }
@@ -678,10 +668,7 @@ function classifyControlSkinTag(tag: ControlSkinTag): ControlSkinHit | null {
   const lower = name.toLowerCase()
   const tokens = controlSkinTokens(tag.attrs)
 
-  // 0) 显式壳标记：data-shell-control="<category>"
-  const attrCat = controlSkinShellAttrCategory(tag.attrs)
-  if (attrCat) return { category: attrCat, variant: 'shell', bypass: false, evidence: `data-shell-control="${attrCat}"` }
-
+  // 注意：data-shell-control 仅作元数据，不在此处提前豁免；必须命中下方真实壳组件/壳基类才合规。
   // 1) dropdown（最高优先）：壳组件 <AnSelect> / 壳基类先豁免
   if (CONTROL_SKIN_SHELL_COMPONENTS.dropdown.includes(name) || CONTROL_SKIN_SHELL_COMPONENTS.dropdown.includes(lower)) {
     return { category: 'dropdown', variant: 'shell', bypass: false, evidence: `component:<${name}>` }
@@ -752,7 +739,7 @@ const CONTROL_SKIN_META: Record<ControlSkinCategory, { code: string; reason: str
   popover: {
     code: 'CTRL-04',
     reason: '自绘浮层/菜单容器',
-    fix: '浮层/菜单必须走 ctx.controls.menu(...) / ctx.controls.popover(...) 或挂壳基类 an-menu-pop / azb__menu 或 data-shell-control="popover"，不得自造浮层容器',
+    fix: '浮层/菜单必须走 ctx.controls.menu(...) / ctx.controls.popover(...) 或挂壳基类 an-menu-pop / azb__menu，不得自造浮层容器（data-shell-control 只是元数据，不单独豁免）',
   },
 }
 
