@@ -5,12 +5,22 @@
 > 现场只有两件事可做：① 把包做成本文件描述的形状；② 把它放进 `<安装目录>\node-packages\<id>\`。除此之外不需要改壳的任何东西。
 > 契约版本：`contract-11`（`specVersion` 仍为 `2`，本文件是 v2 之上追加的硬约束）
 >
+> **contract-11 修订台账（2026-12-23 立，依据 2026-12-22 不升号裁决 M3-b：纯加法修订不升版本号；逐次修订按时间编号，本清单是唯一台账，此后每次修订追加一行、不重排不删除）**：
+> r1 · 2026-12-18 · 官方面板从五型扩到九型，收回包内自绘债（§8.7）——见下「官方面板…」条
+> r2 · 2026-12-19 · §11 端口设计按 hython 实测钉死：P4 控件不得当端口 / P5 同族多输入并成一个
+> r3 · 2026-12-19 · 新增 `ctx.Vue` 开口（Vue 运行时命名空间）
+> r4 · 2026-12-19 · 补三个壳开口（`ctx.controls.menu` / `ctx.readFileText` / `ctx.dialog.promptMultiline`）——原题头误写「contract-12 修订」，按不升号裁决归回本台账
+> r5 · 2026-12-19 · §11 端口必连与连线规矩落闸（P6 / P7 / P8）
+> r6 · 2026-12-22 · R14 壳内置 def 接缝（通用 Agent 资产归壳）
+> r7 · 2026-12-22 · R15 类型版本后缀与资产版本（Houdini 式）
+> r8 · 2026-12-23 · R16 蓝图随 .azpkg 分发
+>
 > **contract-11 修订（2026-12-19，§11 端口设计按 Houdini 实测统一）**：hython 跑 Houdini 21.0.440 全量 1663 个 SOP —— ≤4 输入口的占 97.4%，>4 的 43 个里 19 个是 9999 多接口（merge/switch）；398 个算子参数 >10 个（最多 90）。据此写死 **P4 控件不得当端口**（widget 只进 widgets；要驱动参数走 `widget:<名>` slot 连线）、**P5 同族多输入并成一个可多接口**（同口多源 → 引擎成数组）。复刻族同样适用，不再逐包开特例、不再改 8 口红线。§11 内为完整数据。
 > **contract-11 修订（2026-12-19，不升版本号）：新增 `ctx.Vue` 开口（Vue 运行时命名空间）**：壳在 `register(ctx)` 的 ctx 上暴露渲染层同一份 Vue 命名空间（`ctx.Vue`）；以 Vue 编译 SFC 的包（如 dsh-workflow）用它桥接壳同一份 vendor Vue（响应式/渲染器/currentInstance 互通），**代替自行打包 Vue**（仍禁止包内打包 Vue）。dsh-workflow 的 register 靠它才能跑通。
 >
 > **contract-11 修订（2026-12-18，不升版本号，避免存量包 R7 判红）官方面板从五型扩到九型，清除包内自绘债**：新增 `workbench.taskList` / `workbench.context` / `workbench.review` / `workbench.engine` 四型，与既有 `ctx.panels.sourceControl` / `ctx.panels.editor` / `ctx.panels.agentChat` / `ctx.panels.explorer` / `ctx.panels.terminal` 同为 `ctx.panels.*` 同名开口；把 trae-workflow 此前自绘的任务侧栏/上下文/执行与改动/引擎四块收编进壳（**外观全归壳**：DOM/CSS/图标/主题全归壳，包只传业务数据+回调）。同步要求：包不再自带图标字体（`codicon.ttf`）、不再内嵌图标表（`ORIG_ICON_SVG`/`CODICON_POINTS`）、不再用 `innerHTML` 拼 SVG、不再写面板自绘 CSS；§8.7 对这些的书面豁免至此收回。保留例外：contract-6 正规注册的临时 widget（如 `trae-workflow.inspect-row`）仍可自带最小样式，待壳收编该控件后清除。
 >
-> **contract-12 修订（2026-12-19，不升版本号，避免存量包 R7 判红）补三个壳开口、清包内自绘债**：新增 `ctx.controls.menu(...)` 下拉浮层容器（包只给内容与定位，容器皮肤/关闭/role 归壳，禁再自造 `class:'xxx-menu'`，CP-01）、`ctx.readFileText(path)` 读本地文件文本（配 `ctx.pickFiles`，主进程绝对路径/普通文件/≤20MB 三闸，禁 `createElement('input')`+`file.text()`）、`ctx.dialog.promptMultiline(...)` 多行输入弹框（Ctrl/Cmd+Enter 提交，禁 `createElement('textarea')` 手搓弹层）。三者都是纯加法接口，旧包不调用不受影响；R13 的执行口径不变（禁自绘裸控件），这三个口是"要走的正路"而非豁免。
+> **contract-11 修订（2026-12-19，不升版本号，避免存量包 R7 判红）补三个壳开口、清包内自绘债**：新增 `ctx.controls.menu(...)` 下拉浮层容器（包只给内容与定位，容器皮肤/关闭/role 归壳，禁再自造 `class:'xxx-menu'`，CP-01）、`ctx.readFileText(path)` 读本地文件文本（配 `ctx.pickFiles`，主进程绝对路径/普通文件/≤20MB 三闸，禁 `createElement('input')`+`file.text()`）、`ctx.dialog.promptMultiline(...)` 多行输入弹框（Ctrl/Cmd+Enter 提交，禁 `createElement('textarea')` 手搓弹层）。三者都是纯加法接口，旧包不调用不受影响；R13 的执行口径不变（禁自绘裸控件），这三个口是"要走的正路"而非豁免。
 >
 > **contract-11 修订（2026-12-22，不升版本号）R14 壳内置 def 接缝（通用 Agent 资产归壳）**：内置节点与通用 Agent 资产以**壳内置 def** 存在，登记在 `src/shell-builtin-defs.ts`（当前内置类型：`合并`/`几何源`/`分裂`/`循环`/`决策循环`；壳保留命名空间 `shell.*` 供通用 Agent 资产使用）。包**只能在工作流里声明式引用**已登记的壳内置类型；不得在 `manifest.types` 里声明/覆盖内置类型、不得占用 `shell.*` 命名空间、不得引用未登记的 `shell.*` 类型 —— 越权由 `checkPackageContract` 判红（`R14`）。
 >
