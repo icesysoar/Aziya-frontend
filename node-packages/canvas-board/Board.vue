@@ -3085,7 +3085,7 @@ const selectionBox = computed(() => {
       <div class="cap-canvas__readout" data-testid="canvas-readout">{{ Math.round(view.zoom * 100) }}% · {{ doc.nodes.length }} 张卡 · {{ doc.edges.length }} 根线</div>
     </div>
 
-    <div v-if="penMode && penPickerOpen" class="canvas-popover canvas-popover--pen" data-testid="canvas-pen-menu" @pointerdown.stop>
+    <div v-if="penMode && penPickerOpen" class="an-menu-pop canvas-popover canvas-popover--pen" data-shell-control="popover" data-testid="canvas-pen-menu" @pointerdown.stop>
       <button
         v-for="o in PEN_WIDTHS"
         :key="o.id"
@@ -3101,7 +3101,8 @@ const selectionBox = computed(() => {
       <div class="canvas-pen-colors">
         <button
         data-skin-allow="「不涂色」那一枚也是色板圆点那一族（空圈 = 无色的色块），不是命令钮"
-          class="cap-canvas__swatch is-none"
+          class="azb__btn an-control-btn cap-canvas__swatch is-none"
+          data-shell-control="button"
           :class="{ 'is-active': !penColor }"
           type="button"
           data-testid="canvas-pen-color-none"
@@ -3112,7 +3113,8 @@ const selectionBox = computed(() => {
         data-skin-allow="画笔颜色那一排色板圆点（同一族，参照物 .canvas-color-palette .swatch）"
           v-for="c in ['1','2','3','4','5','6']"
           :key="c"
-          class="cap-canvas__swatch"
+          class="azb__btn an-control-btn cap-canvas__swatch"
+          data-shell-control="button"
           :class="{ 'is-active': penColor === c }"
           :style="{ background: `var(--canvas-color-${c})` }"
           type="button"
@@ -3123,7 +3125,7 @@ const selectionBox = computed(() => {
       </div>
     </div>
 
-    <div v-if="settingsOpen" class="canvas-popover" data-testid="canvas-settings-menu" @pointerdown.stop>
+    <div v-if="settingsOpen" class="an-menu-pop canvas-popover" data-shell-control="popover" data-testid="canvas-settings-menu" @pointerdown.stop>
       <button class="azb__menu-item azb__menu-item--icon" type="button" data-testid="canvas-save" @click="commit(); settingsOpen = false"><IconFile :size="14" />保存到文件 (Ctrl+S)</button>
       <button class="azb__menu-item azb__menu-item--icon" type="button" data-testid="canvas-reload" @click="pull(); settingsOpen = false"><IconRefresh :size="14" />从盘上重新读取</button>
       <!-- 他那颗齿轮菜单里的三档勾选：`Snap to grid` / `Snap to objects` / `Read only`（现读 `showQuickSettingsMenu`）。
@@ -3150,7 +3152,7 @@ const selectionBox = computed(() => {
       </label>
       <button class="azb__menu-item azb__menu-item--icon" type="button" data-testid="canvas-toggle-readonly" @click="toggleReadonly"><IconCanvasLock :size="14" />{{ localReadonly ? '解除只读' : '设为只读' }}</button>
     </div>
-    <div v-if="helpOpen" class="canvas-popover canvas-popover--help" data-testid="canvas-help-menu" @pointerdown.stop>
+    <div v-if="helpOpen" class="an-menu-pop canvas-popover canvas-popover--help" data-shell-control="popover" data-testid="canvas-help-menu" @pointerdown.stop>
       <!-- 每行只有「一个词 + 几枚热键」，中间不留句子（判据与名单住在上面那个 `HELP_ROWS`）。 -->
       <div v-for="r in HELP_ROWS" :key="r.label" class="canvas-instruction" data-testid="canvas-help-row">
         <div class="canvas-instruction-label">{{ r.label }}</div>
@@ -3169,20 +3171,20 @@ const selectionBox = computed(() => {
          `canvas-card-menu-count` 那把锁钉（注释里的数字必须等于块内真数出来的 `<button>` 数）。
          `@pointerdown.stop` 是必需的：前三颗各自起一个「拖出临时卡」手势，而它的按下原本还会
          冒到最外层那条 `@pointerdown="onBackgroundDown"` 上，同一次按下于是**又起一个框选**。 -->
-    <div v-if="!isReadonly" class="canvas-card-menu" data-testid="canvas-card-menu" @pointerdown.stop>
-      <button class="canvas-card-menu-button mod-draggable" type="button" data-testid="canvas-palette-card" title="新建卡片" @pointerdown="onPaletteDown($event, 'text')" data-skin-allow="卡片面板那五枚是**拖拽源**（参照物 .canvas-card-menu-button.mod-draggable：按住拖出一张卡、悬停整枚上浮），不是按下即动的命令钮">
+    <div v-if="!isReadonly" class="an-menu-pop canvas-card-menu" data-shell-control="popover" data-testid="canvas-card-menu" @pointerdown.stop>
+      <button class="azb__btn azb__btn--ico an-control-btn canvas-card-menu-button mod-draggable" type="button" data-shell-control="button" data-testid="canvas-palette-card" title="新建卡片" @pointerdown="onPaletteDown($event, 'text')" data-skin-allow="卡片面板那五枚是**拖拽源**（参照物 .canvas-card-menu-button.mod-draggable：按住拖出一张卡、悬停整枚上浮），不是按下即动的命令钮">
         <IconCanvasCard :size="32" />
       </button>
-      <button class="canvas-card-menu-button mod-draggable" type="button" data-testid="canvas-palette-note" title="新建笔记" @pointerdown="onPaletteDown($event, 'file', 'note')" data-skin-allow="卡片面板那五枚是**拖拽源**（参照物 .canvas-card-menu-button.mod-draggable：按住拖出一张卡、悬停整枚上浮），不是按下即动的命令钮">
+      <button class="azb__btn azb__btn--ico an-control-btn canvas-card-menu-button mod-draggable" type="button" data-shell-control="button" data-testid="canvas-palette-note" title="新建笔记" @pointerdown="onPaletteDown($event, 'file', 'note')" data-skin-allow="卡片面板那五枚是**拖拽源**（参照物 .canvas-card-menu-button.mod-draggable：按住拖出一张卡、悬停整枚上浮），不是按下即动的命令钮">
         <IconCanvasNote :size="32" />
       </button>
-      <button class="canvas-card-menu-button mod-draggable" type="button" data-testid="canvas-palette-media" title="新建媒体" @pointerdown="onPaletteDown($event, 'file', 'media')" data-skin-allow="卡片面板那五枚是**拖拽源**（参照物 .canvas-card-menu-button.mod-draggable：按住拖出一张卡、悬停整枚上浮），不是按下即动的命令钮">
+      <button class="azb__btn azb__btn--ico an-control-btn canvas-card-menu-button mod-draggable" type="button" data-shell-control="button" data-testid="canvas-palette-media" title="新建媒体" @pointerdown="onPaletteDown($event, 'file', 'media')" data-skin-allow="卡片面板那五枚是**拖拽源**（参照物 .canvas-card-menu-button.mod-draggable：按住拖出一张卡、悬停整枚上浮），不是按下即动的命令钮">
         <IconCanvasMedia :size="32" />
       </button>
-      <button class="canvas-card-menu-button" type="button" data-testid="canvas-palette-image" title="插入图片" @click="pickLocalMedia('image')" data-skin-allow="与上面三枚同一形（取本地媒体的图标格，参照物 .canvas-card-menu-button）">
+      <button class="azb__btn azb__btn--ico an-control-btn canvas-card-menu-button" type="button" data-shell-control="button" data-testid="canvas-palette-image" title="插入图片" @click="pickLocalMedia('image')" data-skin-allow="与上面三枚同一形（取本地媒体的图标格，参照物 .canvas-card-menu-button）">
         <IconGalleryVertical :size="32" />
       </button>
-      <button class="canvas-card-menu-button" type="button" data-testid="canvas-palette-video" title="插入视频" @click="pickLocalMedia('video')" data-skin-allow="与上面四枚同一形（取本地媒体的图标格，参照物 .canvas-card-menu-button）">
+      <button class="azb__btn azb__btn--ico an-control-btn canvas-card-menu-button" type="button" data-shell-control="button" data-testid="canvas-palette-video" title="插入视频" @click="pickLocalMedia('video')" data-skin-allow="与上面四枚同一形（取本地媒体的图标格，参照物 .canvas-card-menu-button）">
         <IconPlay :size="32" />
       </button>
     </div>
@@ -3200,7 +3202,7 @@ const selectionBox = computed(() => {
     <!-- 选件那一格（他 `N8` / `B8` 打开的就是这一档：`.prompt` 挂在最上面、一枚搜索、一份名单、
          底部那行图例）。摆位是**这块板之内**（`.cap-canvas` 自己是包含块），不 Teleport 到 body ——
          那条老坑：搬出去之后坐标与"这块板被收起"两件事都会错。 -->
-    <div v-if="filePicker" class="canvas-prompt" data-testid="canvas-file-prompt" @pointerdown.stop>
+    <div v-if="filePicker" class="an-menu-pop canvas-prompt" data-shell-control="popover" data-testid="canvas-file-prompt" @pointerdown.stop>
       <!-- 他那一样是「整行输入 + 行尾一枚 ✕」（现读截图与 `.prompt-input` 那一族）：
            ✕ 是真动作（与 esc 同一条 `close`），不是画出来好看的装饰。 -->
       <div class="canvas-prompt__row">
@@ -3224,7 +3226,8 @@ const selectionBox = computed(() => {
           v-for="(r, i) in filePickerRows"
           :key="r"
           type="button"
-          class="canvas-prompt__item"
+          class="azb__menu-item canvas-prompt__item"
+          data-shell-control="button"
           :class="{ 'is-selected': i === filePicker.i }"
           :data-testid="`canvas-file-prompt-row-${i}`"
           @click="filePickerPick(r)"
@@ -3238,7 +3241,8 @@ const selectionBox = computed(() => {
       data-skin-allow="同一张路径浮层里「就建这一篇」那一行：仍是**一行**（行尾那句才是动作本体），不是命令钮"
         v-if="filePicker.which === 'note'"
         type="button"
-        class="canvas-prompt__item canvas-prompt__create"
+        class="azb__menu-item canvas-prompt__item canvas-prompt__create"
+        data-shell-control="button"
         data-testid="canvas-file-prompt-create"
         :disabled="!filePicker.q.trim()"
         @click="filePickerCreate()"
@@ -3261,12 +3265,13 @@ const selectionBox = computed(() => {
          水平居中于外框、贴在顶边之上）。几何逐条照 app.css 偏移 532036 那一段。 -->
     <div
       v-if="toolbarVisible && toolbarBox"
-      class="canvas-menu-container"
+      class="an-menu-pop canvas-menu-container"
+      data-shell-control="popover"
       :style="{ left: `${toolbarBox.left}px`, top: `${toolbarBox.top}px` }"
       data-testid="canvas-card-tools"
       @pointerdown.stop
     >
-      <div class="canvas-menu">
+      <div class="an-menu-pop canvas-menu" data-shell-control="popover">
         <button v-if="!isReadonly" class="azb__btn azb__btn--ico" type="button" data-testid="canvas-toolbar-delete" title="删除" @click="removeSelection">
           <IconTrash :size="16" />
         </button>
@@ -3298,7 +3303,7 @@ const selectionBox = computed(() => {
       </div>
     </div>
 
-    <div v-if="menu" class="cap-canvas__menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" data-testid="canvas-menu" @pointerdown.stop>
+    <div v-if="menu" class="an-menu-pop cap-canvas__menu" data-shell-control="popover" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" data-testid="canvas-menu" @pointerdown.stop>
       <button class="azb__menu-item azb__menu-item--icon" type="button" data-testid="canvas-add-text" @click="addNode('text', { x: menu.gx, y: menu.gy }, menu.w && menu.h ? { width: menu.w, height: menu.h } : undefined)"><IconText :size="14" />新建卡片（文本）</button>
       <button class="azb__menu-item azb__menu-item--icon" type="button" data-testid="canvas-add-file" @click="addNode('file', { x: menu.gx, y: menu.gy }, menu.w && menu.h ? { width: menu.w, height: menu.h } : undefined)"><IconFilePlus :size="14" />添加文件</button>
       <button class="azb__menu-item azb__menu-item--icon" type="button" data-testid="canvas-add-link" @click="addNode('link', { x: menu.gx, y: menu.gy })"><IconLink :size="14" />添加网址</button>
@@ -3361,7 +3366,8 @@ const selectionBox = computed(() => {
          我们不在弹层里做原地编辑，先把"能改、能清、不静默写盘"这三件做对）。 -->
     <div
       v-if="edgeMenu"
-      class="cap-canvas__menu"
+      class="an-menu-pop cap-canvas__menu"
+      data-shell-control="popover"
       :style="{ left: edgeMenu.x + 'px', top: edgeMenu.y + 'px' }"
       data-testid="canvas-edge-menu"
       @pointerdown.stop
@@ -3373,17 +3379,18 @@ const selectionBox = computed(() => {
       <div class="cap-canvas__menu-sep" />
       <div class="cap-canvas__menu-colors">
         <button
-        data-skin-allow="色板圆点那一族（一枚色块 = 一个值），.azb__btn 的边框与字号拍上来会把圆点变成方块"
+        data-skin-allow="色板圆点那一族（一枚色块 = 一个值）：底/描边/指针吃壳 .azb__btn，本板 scoped 把尺寸与圆角钉成色点（--an-control-tile-size / --an-control-radius-pill）"
           v-for="c in ['1','2','3','4','5','6']"
           :key="c"
-          class="cap-canvas__swatch"
+          class="azb__btn an-control-btn cap-canvas__swatch"
+          data-shell-control="button"
           :style="{ background: `var(--canvas-color-${c})` }"
           :data-testid="`canvas-edge-color-${c}`"
           type="button"
           :title="`给这根线上色：第 ${c} 档`"
           @click="applyEdgeColor(c)"
         />
-        <button class="cap-canvas__swatch is-none" type="button" data-testid="canvas-edge-color-none" title="取消上色" @click="applyEdgeColor(null)" data-skin-allow="色板圆点那一族的「取消上色」（空圈 = 无色的那一块，参照物 .canvas-color-palette .swatch），不是命令钮" />
+        <button class="azb__btn an-control-btn cap-canvas__swatch is-none" type="button" data-shell-control="button" data-testid="canvas-edge-color-none" title="取消上色" @click="applyEdgeColor(null)" data-skin-allow="色板圆点那一族的「取消上色」（空圈 = 无色的那一块，参照物 .canvas-color-palette .swatch），不是命令钮" />
       </div>
       <div class="cap-canvas__menu-sep" />
       <!-- 他这张菜单里**没有输入框**：标签是就地改的（线中点那一枚本身，见 `onEdgeLabelClick`）。
@@ -3401,7 +3408,8 @@ const selectionBox = computed(() => {
          我们这一格就地收名字 ⇒ **只走"起新名"那一路**，没名字时那条是 disabled —— 不给一枚点了没动静的按钮（§1.6）。 -->
     <div
       v-if="edgeDrop"
-      class="cap-canvas__menu"
+      class="an-menu-pop cap-canvas__menu"
+      data-shell-control="popover"
       :style="{ left: `${edgeDrop.x}px`, top: `${edgeDrop.y}px` }"
       data-testid="canvas-edge-drop-menu"
       @pointerdown.stop
@@ -3981,13 +3989,15 @@ const selectionBox = computed(() => {
    悬停灰底 + 选中灰底 = 界面说不出"现在选的是哪一根"。 */
 .canvas-pen-row__label { color: var(--an-muted-foreground); }
 .canvas-pen-row__sample { display: block; width: 48px; border-radius: 2px; background: currentColor; }
-.canvas-pen-colors { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; }
+.canvas-pen-colors { display: flex; flex-wrap: wrap; gap: var(--an-control-gap); padding: 6px 8px; }
 .cap-canvas__swatch.is-active { outline: 2px solid var(--an-foreground); outline-offset: 1px; }
 .canvas-stroke-path.is-draft { fill: none; stroke: var(--an-foreground); stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .canvas-stroke.is-selected .canvas-stroke-path { filter: drop-shadow(0 0 3px var(--canvas-color, var(--an-foreground))); }
 .cap-canvas.is-pen { cursor: crosshair; }
 .cap-canvas.is-erase { cursor: cell; }
 
+/* 底部正中拖卡面板：归壳浮层容器（.an-menu-pop + data-shell-control="popover"）。
+   横向五格 + 绝对摆位/居中属版面（保留）；圆角 / 内衬 / gap / 描边宽 / 字体字号吃壳 --an-control-* token。 */
 .canvas-card-menu {
   position: absolute;
   z-index: 5;
@@ -3996,23 +4006,26 @@ const selectionBox = computed(() => {
   transform: translateX(-50%);
   display: flex;
   align-items: stretch;
-  border-radius: var(--an-radius-sm);
+  gap: var(--an-control-gap);
+  padding: var(--an-control-pad-menu);
+  border: var(--an-control-border-width) solid var(--an-border);
+  border-radius: var(--an-control-radius-md);
   background: var(--an-card);
   box-shadow: var(--an-shadow-float);
+  font-family: var(--font-family-body, inherit);
+  font-size: var(--an-control-font-size-base);
 }
+/* 拖卡面板那五枚吃壳按钮 .azb__btn + --ico（描边透明、悬停中性底、禁用态全归件）；
+   本板 scoped 只留版面/手势差异：32 字形 + 8 内衬的方钮（高度随内容）、无描边、抓取手势、
+   悬停整枚上浮；悬停字色的语义经壳旋钮 --azb-btn-hover-fg 递成主色（板内不另写 hover 皮肤）。 */
 .canvas-card-menu-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  --azb-btn-hover-fg: var(--an-primary);
   height: auto;
-  padding: 8px;
-  border: none;
-  background: transparent;
-  color: var(--an-muted-foreground);
-  cursor: grab;
+  padding: var(--an-control-pad-x);
+  border: 0;
   line-height: 1;
+  cursor: grab;
 }
-.canvas-card-menu-button:hover { color: var(--an-primary); }
 .canvas-card-menu-button:active { cursor: grabbing; }
 .canvas-card-menu-button svg { transition: 90ms transform ease-out; }
 .canvas-card-menu-button:hover svg { transform: translateY(-6px); filter: drop-shadow(0 6px 2px rgba(0, 0, 0, .1)); }
@@ -4023,6 +4036,8 @@ const selectionBox = computed(() => {
    而 `input.prompt-input` 是"通宽 + 透明底 + 只留一条下边框"）。
    宽度与最大高用的是我们自己的档（他那两格走 `--prompt-width` / `--prompt-max-height`，
    值在主题变量里，不在这一条规则里 ⇒ 不抄一个猜的数）。 */
+/* 选件浮层：归壳容器（.an-menu-pop + data-shell-control="popover"）。
+   定位 / 宽 / 最大高 / 裁切属版面（保留）；圆角 / 内衬 / gap / 描边宽 / 菜单字体字号吃壳 --an-control-* token。 */
 .canvas-prompt {
   position: absolute;
   z-index: 20;
@@ -4031,19 +4046,23 @@ const selectionBox = computed(() => {
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
+  gap: var(--an-control-gap);
   width: min(600px, calc(100% - 32px));
   max-height: calc(100% - 96px);
   overflow: hidden;
+  padding: var(--an-control-pad-menu);
   background-color: var(--an-card);
-  border: 1px solid var(--an-border);
-  border-radius: var(--an-radius-lg);
+  border: var(--an-control-border-width) solid var(--an-border);
+  border-radius: var(--an-control-radius-md);
   box-shadow: var(--an-shadow-float);
+  font-family: var(--font-family-body, inherit);
+  font-size: var(--an-control-font-size-menu);
 }
 .canvas-prompt__row {
   flex: none;
   display: flex;
   align-items: center;
-  border-bottom: 1px solid var(--an-border);
+  border-bottom: var(--an-control-border-width) solid var(--an-border);
 }
 .canvas-prompt__input {
   width: 100%;
@@ -4055,25 +4074,17 @@ const selectionBox = computed(() => {
   font: var(--an-font-input);
   outline: none;
 }
-.canvas-prompt__list { flex: 1 1 auto; overflow-y: auto; padding: 4px 0; }
+.canvas-prompt__list { flex: 1 1 auto; overflow-y: auto; padding: var(--an-control-pad-y) 0; }
+/* 候选行 / 「以这个标题新建」两枚 = 壳菜单行 .azb__menu-item（整宽、左对齐、悬停底、禁用态、字体字号全归件），
+   本板 scoped 只留与选件列表对齐的横向内衬（10 + 6 = 16）与单行省略、选中底色、新建那行的分隔线/主色。 */
 .canvas-prompt__item {
-  display: block;
-  width: 100%;
-  padding: 6px 16px;
-  border: none;
-  background: transparent;
-  color: var(--an-foreground);
-  font: var(--an-font-input);
-  text-align: left;
-  cursor: pointer;
+  padding: var(--an-control-menu-item-pad-y) calc(var(--an-control-menu-item-pad-x) + var(--an-control-gap-sm));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.canvas-prompt__item:hover,
 .canvas-prompt__item.is-selected { background: var(--an-hover); }
-.canvas-prompt__item:disabled { color: var(--an-muted-foreground); cursor: default; }
-.canvas-prompt__create { border-top: 1px solid var(--an-border); color: var(--an-primary); }
+.canvas-prompt__create { border-top: var(--an-control-border-width) solid var(--an-border); color: var(--an-primary); }
 .canvas-prompt__empty { padding: 10px 16px; color: var(--an-muted-foreground); font: var(--an-font-micro); }
 
 /* 从底部面板拖出来的那张临时卡 = 他 `dragTempNode` 里那颗 `is-dummy`（现读两条：
@@ -4092,17 +4103,24 @@ const selectionBox = computed(() => {
   pointer-events: none;
 }
 
+/* 浮层容器归壳（模板挂 .an-menu-pop + data-shell-control="popover"）：定位/最小宽/换行与摆位属版面；
+   圆角 / 内衬 / gap / 描边宽 / 字体字号一律消费壳 --an-control-* token，本板不再写第二套皮肤。 */
 .canvas-popover {
   position: absolute;
   z-index: 6;
   top: 8px;
   right: 48px;
   min-width: 12em;
-  padding: 4px;
-  border: 1px solid var(--an-border);
-  border-radius: var(--an-radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-control-gap);
+  padding: var(--an-control-pad-menu);
+  border: var(--an-control-border-width) solid var(--an-border);
+  border-radius: var(--an-control-radius-md);
   background: var(--an-card);
   box-shadow: var(--an-shadow-float);
+  font-family: var(--font-family-body, inherit);
+  font-size: var(--an-control-font-size-base);
 }
 /* 弹层里的每一行（保存 / 重读 / 两档吸附 / 滑杆 / 只读）自 起吃规范件 .azb__menu-item
    —— 行几何（整宽、内边距、圆角、悬停底、字号）全在那一处，本板不再写第二份。
@@ -4147,15 +4165,22 @@ const selectionBox = computed(() => {
   font: var(--an-font-micro);
   color: var(--an-warning);
 }
+/* 右键/落点菜单容器：归壳浮层（模板挂 .an-menu-pop + data-shell-control="popover"）。
+   绝对摆位（内联 left/top）、最小宽属版面（保留）；圆角 / 内衬 / gap / 描边宽 / 菜单字体字号吃壳 token。 */
 .cap-canvas__menu {
   position: absolute;
   z-index: 5;
   min-width: 12em;
-  padding: 4px;
-  border: 1px solid var(--an-border);
-  border-radius: var(--an-radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-control-gap);
+  padding: var(--an-control-pad-menu);
+  border: var(--an-control-border-width) solid var(--an-border);
+  border-radius: var(--an-control-radius-md);
   background: var(--an-card);
   box-shadow: var(--an-shadow-float);
+  font-family: var(--font-family-body, inherit);
+  font-size: var(--an-control-font-size-menu);
 }
 
 
@@ -4181,7 +4206,7 @@ const selectionBox = computed(() => {
 .cap-canvas__menu-note::placeholder { color: var(--an-muted-foreground); }
 /* 没起名字时那条是 disabled：淡下去 + 不给手型（不是"看着能点其实点不动"） */
 
-.cap-canvas__menu-colors { display: flex; gap: 4px; padding: 4px 6px; }
+.cap-canvas__menu-colors { display: flex; gap: var(--an-control-gap); padding: 4px 6px; }
 .cap-canvas__file-board { display: flex; flex: none; flex-direction: column; gap: 6px; padding: 12px; overflow: hidden; }
 .cap-canvas__file-board-n { flex: none; font-size: 12px; color: var(--an-muted); }
 .cap-canvas__file-board-empty { flex: none; font-size: 12px; color: var(--an-muted); }
@@ -4197,8 +4222,14 @@ const selectionBox = computed(() => {
    `currentColor` 是那些没认出色的一枚的兜底，所以这里必须给前景色。 */
 .cap-canvas__file-ink { flex: 1 1 auto; min-height: 0; min-width: 0; width: 100%; height: 100%; color: var(--an-foreground); }
 .cap-canvas__file-draw-skip { font-size: 11px; line-height: 1.3; color: var(--an-muted-foreground); flex: none; word-break: break-word; }
-.cap-canvas__swatch { width: 18px; height: 18px; padding: 0; border: 1px solid var(--an-border); border-radius: 50%; cursor: pointer; }
-.cap-canvas__swatch.is-none { background: transparent; }
+/* 色板圆点：模板挂壳按钮 .azb__btn + an-control-btn + data-shell-control="button"，
+   底/描边/指针/圆角/禁用态归壳；本板 scoped 只把圆形与尺寸钉成色点（走 --an-control-* token）。 */
+.cap-canvas__swatch {
+  width: var(--an-control-tile-size);
+  height: var(--an-control-tile-size);
+  padding: 0;
+  border-radius: var(--an-control-radius-pill);
+}
 
 /* ── 选中卡片头顶那一排（他的 `.canvas-menu`）──
    几何逐条现读 app.css 偏移 532036：`.canvas-menu` 是 `display:flex` + `gap:1px` +
@@ -4215,19 +4246,23 @@ const selectionBox = computed(() => {
   top: 0;
   left: 0;
 }
-/* 菜单自己往左上偏（transform 在下面那一条末尾）：参照物把这段算式写在 app.js 里，我们写在 CSS 里。 */
+/* 菜单自己往左上偏（transform 在下面那一条末尾）：参照物把这段算式写在 app.js 里，我们写在 CSS 里。
+   容器归壳（.an-menu-pop + data-shell-control="popover"）：横向 + 居中摆位属版面，
+   圆角 / 内衬 / gap / 描边宽 / 字体字号 / 投影吃壳 --an-control-* 与既有 token。 */
 .canvas-menu {
   position: relative;
   width: fit-content;
   height: fit-content;
   display: flex;
-  gap: 1px;
-  padding: 2px;
+  gap: var(--an-control-gap);
+  padding: var(--an-control-pad-menu);
   line-height: 1;
-  border: 1px solid var(--an-border);
-  border-radius: var(--an-radius-sm);
+  border: var(--an-control-border-width) solid var(--an-border);
+  border-radius: var(--an-control-radius-md);
   background: var(--an-background);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 7%);
+  box-shadow: var(--an-shadow-float);
+  font-family: var(--font-family-body, inherit);
+  font-size: var(--an-control-font-size-base);
   transform: translate(-50%, calc(-100% - 8px));
 }
 /* 卡片头顶那排浮动按键吃规范件 .azb__btn + .azb__btn--ico（几何全在那一处）。本板只做两件事：
