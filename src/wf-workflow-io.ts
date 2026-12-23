@@ -10,8 +10,9 @@
 
 import { validateNodeDefs, normalizeNodeDef } from './node-def-schema.ts';
 import { getNodeDef } from './node-registry.ts';
+import { DOC_FORMAT_VERSION as WORKFLOW_VERSION, checkDocFormatVersion, stampDocFormat } from './doc-io-standard.ts';
 
-const WORKFLOW_VERSION = 1;
+export { WORKFLOW_VERSION };
 const WORKFLOW_MIME = 'application/json';
 
 /**
@@ -22,14 +23,13 @@ const WORKFLOW_MIME = 'application/json';
  * @returns {string} JSON 字符串
  */
 export function exportWorkflow(nodes, edges, layout: unknown[] | null = null) {
-  const payload = {
+  const payload = stampDocFormat({
     version: WORKFLOW_VERSION,
-    app: 'openaziya',
     exportedAt: new Date().toISOString(),
     nodes: JSON.parse(JSON.stringify(nodes || [])),
     edges: JSON.parse(JSON.stringify(edges || [])),
     layout: layout ? JSON.parse(JSON.stringify(layout)) : null,
-  };
+  });
   return JSON.stringify(payload, null, 2);
 }
 
@@ -63,6 +63,8 @@ export function importWorkflow(jsonOrObj) {
     try { obj = JSON.parse(jsonOrObj); }
     catch (e) { return { ok: false, error: `JSON 解析失败: ${e.message}` }; }
   }
+  const fmt = checkDocFormatVersion(obj);
+  if (!fmt.ok) return { ok: false, error: fmt.error };
   const v = validateWorkflow(obj);
   if (!v.valid) return { ok: false, error: v.errors.join('; ') };
 

@@ -102,6 +102,8 @@ import { useLiteGraphLoader } from './composable-use-litegraph-loader.ts';
 import { useAutoLayout } from './composable-use-auto-layout.ts';
 // window 调试/测试 API 集中注册 (超行数文件治理, 纯搬移)
 import { registerCanvasDebugApi } from './node-canvas-debug-api.ts';
+import { docSave, docSaveAs, docOpen, docExport } from './doc-io-standard.ts';
+import { downloadJson } from './wf-workflow-io.ts';
 import { registerCanvasShell } from './node-canvas-shell.ts';
 import { registerShellCanvasAutomationHost } from './shell-automation-runtime.ts';
 import {
@@ -1002,11 +1004,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // ─── ui 六轮: 文件级保存/导出/导入 (用户标准: 保存 = 用户手动, 像其他文件一样) ───；实现见 use-workflow-persistence.ts (P4 拆分)
         const {
-            // 文件级；注: onExportWorkflow**不在**此解构 —— CanvasPanel 内另有 N7 版同名函数 (见下)；解构出来会与它重复声明。ui 六轮版已改名 onExportWorkflowFile 留在 composable 内
-            onSaveAsFile,
-            onImportWorkflow,
-            // 保存级
-            onSave,
+            // 保存级（服务端落盘）；文件级另存/打开/导出由下方统一走 doc-io-standard
+            onSave: onSavePersistence,
             onSaveAs,
             onRenameWorkflow,
         } = useWorkflowPersistence({
@@ -1022,6 +1021,49 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             // 「这张图现在该怎么存」的唯一判据在导航那一处 —— 保存 / 另存 / 导出三条路；共用它，不在每个保存口各问一遍「现在是不是在子图里」（那会长出第二份判断；早晚一边记得一边忘）
             storable: storableGraph,
         });
+
+        // A4: 文档 IO 统一标准入口（保存前预序列化；服务端落盘仍由 persistence 执行）
+        const currentDocView = () => storableGraph?.() || { nodes: nodes.value, edges: edges.value, name: workflowName.value };
+        async function onSave() {
+            const view = currentDocView();
+            if (view.nodes.length > 0) docSave(view.nodes, view.edges, null);
+            return onSavePersistence();
+        }
+        // A4: 另存为文件走 docSaveAs（文件名/内容与旧实现等价，内容带格式版本）
+        function onSaveAsFile() {
+            const view = currentDocView();
+            const base = (view.name || workflowName.value || '工作流').replace(/[\\/:*?"<>|]/g, '_');
+            const out = docSaveAs(view.nodes, view.edges, null, base + '.json');
+            downloadJson(out.filename, out.content);
+            setStatus('已导出工作流文件: ' + out.filename, 'success');
+        }
+        // A4: 打开文档先经 docOpen 校验格式版本，合法文件仍交原导入桥落成新文档
+        function onImportWorkflow() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.json,application/json';
+            input.multiple = true;
+            input.onchange = async () => {
+                const files = Array.from(input.files || []);
+                if (!files.length) return;
+                const accepted: File[] = [];
+                for (const f of files) {
+                    let text = '';
+                    try { text = await f.text(); } catch (e) { setStatus('读取文件失败: ' + f.name, 'error'); continue; }
+                    const r = docOpen(text);
+                    if (r.ok) { accepted.push(f); continue; }
+                    // 旧嵌套信封 { workflow: {...} } 兼容交回原导入桥
+                    let nested = false;
+                    try { const o = JSON.parse(text); nested = !!(o && o.workflow && Array.isArray(o.workflow.nodes)); } catch { /* 非法 JSON 由 docOpen 报错 */ }
+                    if (nested) { accepted.push(f); continue; }
+                    setStatus('导入失败 (' + f.name + '): ' + (r.error || '未知错误'), 'error');
+                }
+                if (!accepted.length) return;
+                // 与「拖文件进画布」同一条桥：App.vue 落新文档 + 自动开 tab + toast（同名让位）
+                window.dispatchEvent(new CustomEvent('openaziya:import-workflow-files', { detail: { files: accepted } }));
+            };
+            input.click();
+        }
 
         // 自动布局 —— 纯搬移至 use-auto-layout.ts (fitView 同上口径: 延迟求值保持搬移前语义)
         const { autoLayout } = useAutoLayout({
@@ -1227,9 +1269,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onClear,
             onLoadDefault,
             onResetView,
-            onExportWorkflow,
             onDuplicateWorkflow,
-                        onWorkflowAction,
+            onWorkflowAction: onCanvasWorkflowAction,
             onZoomIn,
             onZoomOut,
             onViewQueue,
@@ -1254,6 +1295,22 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             // 与保存/导出共读导航那一处的「这张图现在该怎么存」（不在这里重判一遍）
             storable: storableGraph,
         });
+
+        // A4: 导出走 docExport（输出带 formatVersion/app），侧栏事件同走此口
+        function onExportWorkflow() {
+            const view = currentDocView();
+            if (view.nodes.length === 0) {
+                setStatus('画布为空, 无可导出', 'error');
+                return;
+            }
+            const filename = (view.name || 'workflow') + '.json';
+            downloadJson(filename, docExport(view.nodes, view.edges, null, { name: view.name }));
+            setStatus('已导出工作流: ' + filename, 'success');
+        }
+        function onWorkflowAction(e) {
+            if (e?.detail === 'export') { onExportWorkflow(); return; }
+            return onCanvasWorkflowAction(e);
+        }
 
 
         // P4: 节点操作组 (VueFlow 双向绑定回写 + RightSidePanel/NodeTitleBar 回调) 内聚抽取
