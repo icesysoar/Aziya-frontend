@@ -1,7 +1,7 @@
 # CLAUDE.md — Aziya Shell 项目宪法
 
 > 本文件是项目级最高约束。与全局规则冲突时以本文件为准。
-> 最后更新：2026-11-29。事实来源：根目录 `package.json`、`node-packages/PACKAGE-CONTRACT.md`（contract-2，硬规则）、`node-packages/README.md`（v2 字段说明）、`node-packages/AGENTS.md`（给 Agent 的行动指令）。
+> 最后更新：2026-12-23。事实来源：根目录 `package.json`、`node-packages/PACKAGE-CONTRACT.md`（contract-11，硬规则）、`node-packages/README.md`（v2 字段说明）、`node-packages/AGENTS.md`（给 Agent 的行动指令）。
 
 ## 0. 项目定位
 
@@ -39,10 +39,10 @@
 | 位置 | `<安装目录>/node-packages/<id>/` | 仓内 `node-packages/<slug>/`、`system-seed/node-packages/` |
 | 清单 | `package.json`，`specVersion: 2` | `node.json` + `executor.ts` + `index.ts` + `Board.vue` |
 | 入口 | `index.mjs` 导出 `register(ctx)`，可选 `server.mjs` | `apply(scope)`，编译期 glob 装载 |
-| 状态 | 当前实装 **0 个** | 404 + 401 个文件已移出公开仓库（备份 `F:/临时/Aziya_v1_assets_backup_20261128`），本地保留仅供转换，禁止新增 |
+| 状态 | 当前实装 **31 个**（规范包 `specVersion: 2`；仓内跟踪 30 + 本地样包 `example-node` 不进仓） | 404 + 401 个文件已移出公开仓库（备份 `F:/临时/Aziya_v1_assets_backup_20261128`），本地保留仅供转换，禁止新增 |
 
 - 新节点一律 v2。v1 素材只减不增；迁移顺序：最小 v2 包 → 装载/注册/执行/卸载验收 → 逐块搬业务 → 删旧 `apply`/`executor.ts`/`host-map`。
-- **v2 包必须满足 `node-packages/PACKAGE-CONTRACT.md` 的七条硬规则（contract-2）**，缺一条就不装载：
+- **v2 包必须满足 `node-packages/PACKAGE-CONTRACT.md` 的七条硬规则（contract-11）**，缺一条就不装载：
   ① 必带预设工作流（`workflows/*.json`，图里节点全部来自本包 types）；
   ② 依赖/引擎/代码全在包目录内（禁裸包名、绝对路径、远程导入）；
   ③ 绑定设置走壳开放接口（`ctx.*` / `context.store`），落点 `<隐私根>/package-data/<id>/`；
@@ -71,7 +71,7 @@
 - 顺序铁律：先包装载成功 → `shell_node_catalog` 能查到 type → 再导入引用该 type 的工作流，否则节点被隐形表滤掉。
 - 投放工具：`node src/sys-deploy-payload.ts --exe-dir=<安装目录> --pkg=<v2包目录> [--workflow=<json>] [--data-root=<dir>] [--apply] [--force]`。默认 dry-run、同名不覆盖；`--force` 才覆盖。
 - **前端热替换（免重装）**：`npm run patch:install [-- --dir=<安装目录>] [--keep=3]` = `npm run build` + 解开 `<安装目录>/resources/app.asar` → 换其 `dist/` → 重打覆盖（原件备份成 `app.asar.bak-<时间戳>`，只留最近 N 份）。只动渲染层，不碰 `dist-electron/`、`package.json`、`node-packages/`；改了主进程（`sys-electron-main.ts` 等）加 `-- --with-electron` 连 `dist-electron/` 一起换（需先 `npm run build:electron`，`sys-patch-install.ts` 支持）。Electron 对 asar 按需读，**替换后必须完全退出（含托盘）再开**；应用更新/重装会覆盖掉这份热补丁。
-- **CDP 调试口（开发者模式，2026-12-14 起本机常开）**：设环境变量 `AZIYA_CDP_PORT=<1-65535>` 再启动壳即开启 `http://127.0.0.1:<端口>`（开发者调试节点包/截屏用，`sys-electron-main.ts` 在 app ready 前 appendSwitch）。**开着时任何本机进程都能经 CDP 控制壳、读会话数据**。本机已 `setx AZIYA_CDP_PORT 9333`（用户级常开，实测生效）；启动器 `-DebugPort=<n>` 参数会写同一个用户级变量（命令行 `--remote-debugging-port` 被 Electron fuse 焊死，只能走环境变量）；要关闭就移除该变量并重启壳。
+- **CDP 调试口（默认关闭，2026-12-11 用户拍板方案 A）**：设环境变量 `AZIYA_CDP_PORT=<1-65535>` 再启动壳即开启 `http://127.0.0.1:<端口>`（`sys-electron-main.ts` 在 app ready 前 appendSwitch）。**开着时任何本机进程都能经 CDP 控制壳、读会话数据** —— 只允许调试会话临时设置、用完即关（不留常开）；启动器 `-DebugPort=<n>` 参数会写同一个用户级变量（命令行 `--remote-debugging-port` 被 Electron fuse 焊死，只能走环境变量）；要关闭就移除该变量并重启壳。
 
 ## 4. 开发规则（AI 必读）
 
@@ -146,7 +146,7 @@
 | 2 迁移 | 叶子→枢纽逐包迁 | `grep -rl '"specVersion": 2' node-packages --include=package.json \| wc -l` |
 | 3 切耦合 | 清 src 静态引用、副本、死依赖 | `grep -rl 'node-packages/' src --include='*.ts' --include='*.vue' \| wc -l` |
 
-当前基线：v2 包 **0**；src 引用业务路径 **85 个文件**（本地开发仍依赖仓外素材，装机 external 态不依赖）；死依赖 `@codemirror/*`(6)、`echarts`（src 零 import）；业务 SDK `@larksuiteoapi/node-sdk`、`qrcode` 只服务 bridge 包。业务素材从 git 移除但物理保留：`node-packages/*`（除 README + schema）、`system-seed/` 已加入 `.gitignore`。
+当前基线（2026-12-23）：v2 规范包 **31 个**（`specVersion: 2`：24 个 util + pure-fn + 3 个 sub-* + example-node + workbuddy-workflow + wq-blueprint；仓内跟踪 30，本地样包 example-node 不进仓）；src 引用 `node-packages/` 的文件 **144 个**（其中 39 个是测试）；死依赖 `@codemirror/*`(6)、`echarts`（src 零 import）已移除；业务 SDK `@larksuiteoapi/node-sdk`、`qrcode` 只服务 bridge 包。业务素材自 2026-12-20 重新纳入版本管理（前端构建直接从 `node-packages/**` import，CI 干净检出不能缺）；`system-seed/`、`node-packages/example-node/` 仍忽略。
 
 ## 7. 已知陷阱
 
