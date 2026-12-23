@@ -33,6 +33,12 @@
  *
  * 用法：
  *   node scripts/audit-app-controls.ts --root node-packages [--json]
+ *   node scripts/audit-app-controls.ts --root node-packages --before-json <before.json> [--json]
+ *
+ * T10 收敛验收：
+ *   verifyConvergence(before, after) 校验两次扫描覆盖同一组 .vue 文件，且 after 的四类
+ *   控件均收敛为「变体数 === 1、绕过自绘变体数 === 0」，同时 after.bypasses 为空。
+ *   不改变 auditControls 的判定口径；before 各类真实值原样记录，不要求 before 变体数 > 1。
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -703,6 +709,200 @@ export function auditControls(root: string): AuditResult {
 }
 
 // ---------------------------------------------------------------------------
+// T10：before/after 收敛校验
+// ---------------------------------------------------------------------------
+
+export interface ConvergenceCategory {
+  beforeVariants: number
+  afterVariants: number
+  beforeBypassVariants: number
+  afterBypassVariants: number
+  beforeVariantIds: string[]
+  afterVariantIds: string[]
+  beforeBypassVariantIds: string[]
+  afterBypassVariantIds: string[]
+  /** 该类是否收敛：after.variants === 1 && after.bypassVariants === 0 */
+  converged: boolean
+}
+
+export interface ConvergenceTotals {
+  totalVariants: number
+  totalBypassVariants: number
+  totalHits: number
+  totalShellHits: number
+  totalBypassHits: number
+}
+
+export interface ConvergenceResult {
+  ok: boolean
+  issues: string[]
+  scannedBefore: string[]
+  scannedAfter: string[]
+  sameScannedFiles: boolean
+  categories: Record<ControlCategory, ConvergenceCategory>
+  totals: { before: ConvergenceTotals; after: ConvergenceTotals }
+  bypassesBefore: number
+  bypassesAfter: number
+}
+
+function scannedSet(result: AuditResult): string[] {
+  if (!result || !Array.isArray(result.scanned)) return []
+  return uniqueSorted(result.scanned)
+}
+
+function stringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((v): v is string => typeof v === 'string')
+}
+
+function finiteNumberOr(value: unknown, fallback: () => number | null): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  const derived = fallback()
+  return derived === null ? null : derived
+}
+
+function totalsOf(result: AuditResult | null): ConvergenceTotals {
+  const s = result && result.summary
+  const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+  const cats = result && result.categories
+  const sumVar = (key: 'variants' | 'bypassVariants'): number =>
+    CATEGORIES.reduce((acc, c) => {
+      const v = cats ? (cats as Partial<Record<ControlCategory, { variants?: number; bypassVariants?: number }>>)[c]?.[key] : undefined
+      return acc + n(v)
+    }, 0)
+  return {
+    totalVariants: typeof s?.totalVariants === 'number' ? s.totalVariants : sumVar('variants'),
+    totalBypassVariants: typeof s?.totalBypassVariants === 'number' ? s.totalBypassVariants : sumVar('bypassVariants'),
+    totalHits: n(s?.totalHits),
+    totalShellHits: n(s?.totalShellHits),
+    totalBypassHits: n(s?.totalBypassHits),
+  }
+}
+
+/**
+ * 校验 before → after 四类控件收敛。
+ * 收敛条件（全部满足才 ok=true）：
+ *   1) before/after 扫描的 .vue 文件集合一致（不要求顺序一致）；
+ *   2) before/after 均含 dropdown/output/button/popover 四类数据；
+ *   3) 对四类均满足 after.variants === 1 && after.bypassVariants === 0；
+ *   4) after.bypasses 总数为 0。
+ * before 的各类变体数按真实值记录，不要求 before 各类都 > 1（如 dropdown 迁移前已是 shell=1）。
+ */
+export function verifyConvergence(before: AuditResult, after: AuditResult): ConvergenceResult {
+  const issues: string[] = []
+
+  const validBefore = !!before && typeof before === 'object' && !!before.categories && typeof before.categories === 'object'
+  const validAfter = !!after && typeof after === 'object' && !!after.categories && typeof after.categories === 'object'
+  if (!validBefore) issues.push('before 缺少 categories，无法校验')
+  if (!validAfter) issues.push('after 缺少 categories，无法校验')
+  if (!before || !Array.isArray(before.scanned)) issues.push('before 缺少 scanned 文件列表')
+  if (!after || !Array.isArray(after.scanned)) issues.push('after 缺少 scanned 文件列表')
+
+  const scannedBefore = scannedSet(before)
+  const scannedAfter = scannedSet(after)
+  const onlyBefore = scannedBefore.filter((f) => !scannedAfter.includes(f))
+  const onlyAfter = scannedAfter.filter((f) => !scannedBefore.includes(f))
+  const sameScannedFiles = onlyBefore.length === 0 && onlyAfter.length === 0
+  if (!sameScannedFiles) {
+    issues.push(
+      `before/after 扫描的 .vue 文件集合不一致: before=${scannedBefore.length} 个, after=${scannedAfter.length} 个` +
+        (onlyBefore.length ? `; 仅 before 有: ${onlyBefore.join(', ')}` : '') +
+        (onlyAfter.length ? `; 仅 after 有: ${onlyAfter.join(', ')}` : ''),
+    )
+  }
+
+  const categories = {} as Record<ControlCategory, ConvergenceCategory>
+  for (const cat of CATEGORIES) {
+    const b = validBefore ? (before.categories as Partial<Record<ControlCategory, CategoryAudit>>)[cat] : undefined
+    const a = validAfter ? (after.categories as Partial<Record<ControlCategory, CategoryAudit>>)[cat] : undefined
+
+    if (!b || typeof b !== 'object') issues.push(`before 缺少类别 ${cat} 的审计数据`)
+    if (!a || typeof a !== 'object') issues.push(`after 缺少类别 ${cat} 的审计数据`)
+
+    const bVariants = b ? finiteNumberOr(b.variants, () => (Array.isArray(b.variantIds) ? b.variantIds.length : null)) : null
+    const aVariants = a ? finiteNumberOr(a.variants, () => (Array.isArray(a.variantIds) ? a.variantIds.length : null)) : null
+    const bBypassVariants = b
+      ? finiteNumberOr(b.bypassVariants, () => (Array.isArray(b.bypassVariantIds) ? b.bypassVariantIds.length : null))
+      : null
+    const aBypassVariants = a
+      ? finiteNumberOr(a.bypassVariants, () => (Array.isArray(a.bypassVariantIds) ? a.bypassVariantIds.length : null))
+      : null
+
+    if (b && bVariants === null) issues.push(`before 类别 ${cat} 缺少有效的 variants 数值`)
+    if (a && aVariants === null) issues.push(`after 类别 ${cat} 缺少有效的 variants 数值`)
+    if (b && bBypassVariants === null) issues.push(`before 类别 ${cat} 缺少有效的 bypassVariants 数值`)
+    if (a && aBypassVariants === null) issues.push(`after 类别 ${cat} 缺少有效的 bypassVariants 数值`)
+
+    const categoryConverged = aVariants === 1 && aBypassVariants === 0
+    if (a && aVariants !== null && aBypassVariants !== null && !categoryConverged) {
+      issues.push(`类别 ${cat} 未收敛: after.variants=${aVariants}（要求 1），after.bypassVariants=${aBypassVariants}（要求 0）`)
+    }
+
+    const beforeVariantIds = b ? stringList(b.variantIds) : []
+    const afterVariantIds = a ? stringList(a.variantIds) : []
+    const beforeBypassVariantIds = b ? stringList(b.bypassVariantIds) : []
+    const afterBypassVariantIds = a ? stringList(a.bypassVariantIds) : []
+
+    categories[cat] = {
+      beforeVariants: bVariants ?? beforeVariantIds.length,
+      afterVariants: aVariants ?? afterVariantIds.length,
+      beforeBypassVariants: bBypassVariants ?? beforeBypassVariantIds.length,
+      afterBypassVariants: aBypassVariants ?? afterBypassVariantIds.length,
+      beforeVariantIds,
+      afterVariantIds,
+      beforeBypassVariantIds,
+      afterBypassVariantIds,
+      converged: categoryConverged,
+    }
+  }
+
+  const bypassesBefore = before && Array.isArray(before.bypasses) ? before.bypasses.length : 0
+  const bypassesAfter = after && Array.isArray(after.bypasses) ? after.bypasses.length : 0
+  if (!after || !Array.isArray(after.bypasses)) {
+    issues.push('after 缺少 bypasses 数组')
+  } else if (bypassesAfter > 0) {
+    issues.push(`after.bypasses 仍有 ${bypassesAfter} 条自绘绕过命中（要求 0）`)
+  }
+
+  return {
+    ok: issues.length === 0,
+    issues,
+    scannedBefore,
+    scannedAfter,
+    sameScannedFiles,
+    categories,
+    totals: { before: totalsOf(validBefore ? before : null), after: totalsOf(validAfter ? after : null) },
+    bypassesBefore,
+    bypassesAfter,
+  }
+}
+
+export function formatConvergence(result: ConvergenceResult): string {
+  const out: string[] = []
+  out.push('应用控件四类收敛验收（T10 before → after）')
+  out.push(`结论: ${result.ok ? 'PASS（四类均收敛）' : 'FAIL（未收敛）'}`)
+  out.push(`扫描文件: before ${result.scannedBefore.length} 个 / after ${result.scannedAfter.length} 个，集合一致=${result.sameScannedFiles ? '是' : '否'}`)
+  out.push('')
+  out.push('类别            | before变体 | after变体 | before绕过 | after绕过 | 收敛')
+  for (const cat of CATEGORIES) {
+    const c = result.categories[cat]
+    out.push(
+      `${cat.padEnd(15)} | ${String(c.beforeVariants).padStart(10)} | ${String(c.afterVariants).padStart(9)} | ${String(c.beforeBypassVariants).padStart(10)} | ${String(c.afterBypassVariants).padStart(9)} | ${c.converged ? '是' : '否'}`,
+    )
+  }
+  out.push('')
+  out.push(`合计变体: before ${result.totals.before.totalVariants} → after ${result.totals.after.totalVariants}`)
+  out.push(`合计绕过变体: before ${result.totals.before.totalBypassVariants} → after ${result.totals.after.totalBypassVariants}`)
+  out.push(`bypasses 命中: before ${result.bypassesBefore} → after ${result.bypassesAfter}`)
+  if (result.issues.length) {
+    out.push('')
+    out.push('问题:')
+    for (const issue of result.issues) out.push(`  - ${issue}`)
+  }
+  return out.join('\n')
+}
+
+// ---------------------------------------------------------------------------
 // CLI
 // ---------------------------------------------------------------------------
 
@@ -748,12 +948,17 @@ interface CliArgs {
   root: string
   json: boolean
   help: boolean
+  beforeJson: string | null
 }
+
+const USAGE =
+  '用法: node scripts/audit-app-controls.ts --root <dir> [--json] [--before-json <before.json>]（--before-json 亦可用 --verify-before）'
 
 function parseArgs(argv: string[]): CliArgs {
   let root = 'node-packages'
   let json = false
   let help = false
+  let beforeJson: string | null = null
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--json') {
@@ -769,11 +974,20 @@ function parseArgs(argv: string[]): CliArgs {
       const v = a.slice('--root='.length)
       if (!v) throw new Error('--root 缺少目录参数')
       root = v
+    } else if (a === '--before-json' || a === '--verify-before') {
+      const v = argv[i + 1]
+      if (!v || v.startsWith('--')) throw new Error(`${a} 缺少 before JSON 文件路径参数`)
+      beforeJson = v
+      i++
+    } else if (a.startsWith('--before-json=') || a.startsWith('--verify-before=')) {
+      const v = a.slice(a.indexOf('=') + 1)
+      if (!v) throw new Error(`${a.split('=')[0]} 缺少 before JSON 文件路径参数`)
+      beforeJson = v
     } else {
-      throw new Error(`未知参数: ${a}（用法: node scripts/audit-app-controls.ts --root <dir> [--json]）`)
+      throw new Error(`未知参数: ${a}（${USAGE}）`)
     }
   }
-  return { root, json, help }
+  return { root, json, help, beforeJson }
 }
 
 function main(): void {
@@ -786,7 +1000,7 @@ function main(): void {
     return
   }
   if (args.help) {
-    console.log('用法: node scripts/audit-app-controls.ts --root <dir> [--json]')
+    console.log(USAGE)
     return
   }
   let result: AuditResult
@@ -797,6 +1011,24 @@ function main(): void {
     process.exitCode = 2
     return
   }
+
+  if (args.beforeJson) {
+    let before: AuditResult
+    try {
+      const raw = fs.readFileSync(path.resolve(args.beforeJson), 'utf8')
+      before = JSON.parse(raw) as AuditResult
+    } catch (err) {
+      console.error(`错误: 读取 before JSON 失败: ${args.beforeJson} (${(err as Error).message})`)
+      process.exitCode = 2
+      return
+    }
+    const convergence = verifyConvergence(before, result)
+    if (args.json) console.log(JSON.stringify(convergence, null, 2))
+    else console.log(formatConvergence(convergence))
+    process.exitCode = convergence.ok ? 0 : 1
+    return
+  }
+
   if (args.json) console.log(JSON.stringify(result, null, 2))
   else console.log(formatReport(result))
 }
