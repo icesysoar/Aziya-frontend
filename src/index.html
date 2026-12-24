@@ -21,7 +21,7 @@
             放行的只有环回主机:端口, 不是任意 http(s); iframe 的 URL 由我们自己的 reader 生成
             (DOMPurify 默认剥正文里的 iframe, 那条更宽的放行没有开)。 -->
     <meta http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline' aziya-package:; style-src 'self' 'unsafe-inline' aziya-package:; img-src 'self' data: blob: aziya-package: http://127.0.0.1:* http://localhost:* https: http:; media-src 'self' data: blob: aziya-package: http://127.0.0.1:* http://localhost:*; connect-src 'self' http://127.0.0.1:* https://127.0.0.1:* ws://127.0.0.1:* wss://127.0.0.1:* http://localhost:* https://localhost:* ws://localhost:* wss://localhost:*; font-src 'self' data: aziya-package:; worker-src 'self' blob: aziya-package:; frame-src 'self' http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'" />
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' aziya-package:; style-src 'self' 'unsafe-inline' aziya-package:; img-src 'self' data: blob: aziya-package: aziya-splash: http://127.0.0.1:* http://localhost:* https: http:; media-src 'self' data: blob: aziya-package: aziya-splash: http://127.0.0.1:* http://localhost:*; connect-src 'self' http://127.0.0.1:* https://127.0.0.1:* ws://127.0.0.1:* wss://127.0.0.1:* http://localhost:* https://localhost:* ws://localhost:* wss://localhost:*; font-src 'self' data: aziya-package:; worker-src 'self' blob: aziya-package:; frame-src 'self' http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- 暖启动键（2026-10-30，开发态整页 reload 时不重播品牌开场）。
          ⚠ 这一格是**键名的唯一真相源**：下面那段头内联脚本（首帧前）与
@@ -101,57 +101,127 @@
          ⚠ 只在开发态生效（判据 = preload 递过来的 __ICESY_CONFIG__.dev）：生产档每次启动都要播品牌开场，
          而 sessionStorage 在 Electron 里跨启动存活 ⇒ 不加这一挡，第二次开应用就没开场了。 */
       html[data-oa-boot-warm="1"] #app-loading { display: none; }
-      /* Houdini 式小启动窗（2026-12-24 用户选 A）：主进程以 460×260 小窗居中起，
-         品牌在上、具体加载内容压在底部；主链跑完发 boot:finish 扩回 1180×800 正常窗。
+      /* C4D 式小启动窗（2026-12-24 用户拍板 A）：主进程以 720×420 小窗居中起，
+         上方是可替换壁纸/媒体区（默认 logo + 渐变底），下方是信息栏（品牌 + 具体加载项 + 真实进度）；
+         主链跑完发 boot:finish 扩回 1180×800 正常窗。
          尺寸与 src/sys-electron-main.ts 的 SPLASH_WIN 是同一对，改这里要同步改那边。 */
       #app-loading .oa-splash {
-        width: 460px;
+        width: 720px;
         max-width: 100vw;
-        height: 260px;
+        height: 420px;
         max-height: 100vh;
         display: flex;
         flex-direction: column;
-        align-items: center;
         box-sizing: border-box;
-        padding: 22px 28px 16px;
+        overflow: hidden;
+        border-radius: 10px;
+        border: 1px solid var(--oa-boot-border, rgba(0, 0, 0, 0.10));
+        background: var(--oa-boot-card);
         transform: none;
       }
-      #app-loading .oa-splash-top {
+      /* 上半幅壁纸/媒体区：默认 logo + 品牌渐变底；有 <userData>/splash/splash.* 时铺满替换 */
+      #app-loading .oa-splash-stage {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background: linear-gradient(135deg, #145e59 0%, #249c92 52%, #63c9be 100%);
+      }
+      #app-loading .oa-splash-stage::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(ellipse at 72% 24%, rgba(255, 255, 255, 0.28), transparent 58%);
+        pointer-events: none;
+      }
+      html[data-oa-boot="dark"] #app-loading .oa-splash-stage {
+        background: linear-gradient(135deg, #0d2928 0%, #175450 55%, #249c92 100%);
+      }
+      html[data-oa-boot="dark"] #app-loading .oa-splash-stage::before {
+        background: radial-gradient(ellipse at 72% 24%, rgba(99, 201, 190, 0.18), transparent 58%);
+      }
+      #app-loading .oa-splash-default {
+        position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;
+        transition: opacity 0.25s ease;
+      }
+      #app-loading .oa-splash-stage.has-media .oa-splash-default { opacity: 0; }
+      #app-loading .oa-splash-media {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
       }
       /* 品牌标 = 与任务栏/窗口图标同一枚（src/public/logo.svg 的形状原样内联，不走网络请求：
          启动期一次图片请求失败就只剩一个破图框，是「不专业」里最显眼的一种） */
       #app-loading .oa-splash-logo {
         display: block;
-        width: 52px;
-        height: 52px;
-        filter: drop-shadow(0 8px 20px rgba(36, 156, 146, 0.24));
+        width: 88px;
+        height: 88px;
+        filter: drop-shadow(0 14px 32px rgba(10, 46, 43, 0.28));
         animation: oa-boot-mark 0.62s cubic-bezier(0.2, 0.7, 0.2, 1) both;
       }
+      #app-loading .oa-splash-brand .oa-splash-logo {
+        width: 42px;
+        height: 42px;
+        filter: drop-shadow(0 4px 12px rgba(36, 156, 146, 0.24));
+      }
       html[data-oa-boot="dark"] #app-loading .oa-splash-logo {
-        filter: drop-shadow(0 10px 26px rgba(36, 156, 146, 0.30));
+        filter: drop-shadow(0 16px 36px rgba(0, 0, 0, 0.38));
+      }
+      /* 下半幅信息栏：左品牌 + 中加载详情 + 右壳字标，与 C4D 启动屏同一节奏 */
+      #app-loading .oa-splash-info {
+        flex: 0 0 120px;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 26px;
+        box-sizing: border-box;
+        padding: 0 28px;
+        border-top: 1px solid var(--oa-boot-border, rgba(0, 0, 0, 0.08));
+        background: var(--oa-boot-card);
+        color: var(--oa-boot-fg);
+      }
+      #app-loading .oa-splash-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
       }
       #app-loading .oa-splash-word {
-        margin-top: 12px;
-        font-size: 18px;
+        font-size: 21px;
         font-weight: 600;
         letter-spacing: 0.01em;
+        line-height: 1.15;
         animation: oa-boot-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) 0.06s both;
       }
       /* 一行品类标签：不是口号，是把「这是个什么软件」在 0.5 秒内交代清楚 */
       #app-loading .oa-splash-tag {
-        margin-top: 5px;
-        font-size: 10px;
-        letter-spacing: 0.18em;
+        margin-top: 4px;
+        font-size: 9.5px;
+        letter-spacing: 0.14em;
         color: var(--oa-boot-faint);
+        white-space: nowrap;
         animation: oa-boot-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) 0.12s both;
       }
-      /* 底部加载区：具体在加载什么 + 真实步数读数，贴小窗底边 */
+      #app-loading .oa-splash-edition {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.16em;
+        color: var(--oa-boot-faint);
+        white-space: nowrap;
+      }
+      /* 中部加载区：具体在加载什么 + 真实步数与读数 */
       #app-loading .oa-splash-progress {
-        margin-top: auto;
         width: 100%;
+        min-width: 0;
         display: flex;
         flex-direction: column;
         align-items: stretch;
@@ -175,15 +245,27 @@
         box-shadow: 0 0 10px rgba(45, 144, 137, 0.45);
         transition: width 0.42s cubic-bezier(0.25, 0.1, 0.25, 1);
       }
-      #app-loading .oa-splash-sub {
+      #app-loading .oa-splash-loading-row {
         margin-top: 10px;
-        min-height: 16px;
-        font-size: 11.5px;
-        letter-spacing: 0.02em;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      #app-loading .oa-splash-sub {
+        min-width: 0;
+        font-size: 12px;
+        letter-spacing: 0.01em;
         color: var(--oa-boot-sub);
         text-align: left;
         overflow: hidden;
         text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #app-loading .oa-splash-pct {
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        color: var(--oa-boot-sub);
         white-space: nowrap;
       }
       /* 真实读数（2026-10-21 用户：「上面显示的加载数据都是假的」）：第几步 / 已用几秒 /
@@ -191,10 +273,10 @@
          tabular-nums：秒数每 200ms 刷一次，等宽数字才不会左右抖。 */
       #app-loading .oa-splash-meta {
         margin-top: 3px;
-        min-height: 15px;
+        min-height: 14px;
         font-size: 10px;
         line-height: 1.4;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.03em;
         color: var(--oa-boot-faint);
         font-variant-numeric: tabular-nums;
         text-align: left;
@@ -205,17 +287,21 @@
       /* 开发者提示默认收起：正常启动时它一个字都不该出现（专业软件不会在开场就教用户开控制台）。
          只有看门狗判定「确实慢」时才挂 is-slow 放它出来。 */
       #app-loading .oa-splash-hint {
-        width: 100%;
+        position: absolute;
+        left: 50%;
+        bottom: 8px;
+        transform: translateX(-50%);
+        max-width: 90%;
         height: 0;
         overflow: hidden;
         opacity: 0;
         font-size: 10px;
         line-height: 1.5;
         color: var(--oa-boot-faint);
-        text-align: left;
+        text-align: center;
         transition: opacity 0.3s ease;
       }
-      #app-loading.is-slow .oa-splash-hint { height: auto; margin-top: 6px; opacity: 1; }
+      #app-loading.is-slow .oa-splash-hint { height: auto; opacity: 1; }
       @keyframes oa-boot-mark {
         from { opacity: 0; transform: scale(0.94); }
         to { opacity: 1; transform: none; }
@@ -400,31 +486,70 @@
          看门狗按 id 移除本块，id 不可改；.oa-splash-sub / .oa-splash-fill 是契约类名，见 head 注释 ③。 -->
     <div id="app-loading" role="status" aria-live="polite" aria-busy="true" aria-label="正在启动 Aziya">
       <div class="oa-splash">
-        <div class="oa-splash-top">
-        <svg class="oa-splash-logo" width="52" height="52" viewBox="0 0 520 520" aria-hidden="true">
-          <defs>
-            <clipPath id="oa-boot-logo-clip">
-              <path d="M0,184.3C0,119.8,0,87.6,12.6,62.9c11-21.7,28.7-39.3,50.3-50.3C87.6,0,119.8,0,184.3,0h151.3C400.2,0,432.5,0,457.1,12.6c21.7,11,39.3,28.7,50.3,50.3,12.6,24.6,12.6,56.9,12.6,121.4v151.3c0,64.5,0,96.8-12.6,121.4-11,21.7-28.7,39.3-50.3,50.3-24.6,12.6-56.9,12.6-121.4,12.6h-151.3c-64.5,0-96.8,0-121.4-12.6-21.7-11-39.3-28.7-50.3-50.3C0,432.5,0,400.2,0,335.7v-151.3Z"/>
-            </clipPath>
-          </defs>
-          <g clip-path="url(#oa-boot-logo-clip)">
-            <rect y=".8" width="520" height="520" fill="#249c92"/>
-            <path fill="#fff" d="M411,438.9c-17.9,0-35.7,0-53.6,0-10.5,0-18.6-4.6-24.4-13.3-3.5-5.2-7-10.4-10.5-15.7-3.2-4.6-7.8-5.5-12.3-2.1-10.4,7.9-21.6,14.6-33.5,20-18.4,8.3-37.7,13.1-57.9,14.3-29.3,1.8-57.2-3.9-83.7-16.6-18.3-8.8-34.7-20.5-49-34.9-28.2-28.4-45.8-62.4-52.1-101.8-7.3-45.9,2.2-88.4,28.1-127.1,18.6-27.8,43-49,73.6-62.7,26.8-12.1,55-16.2,84.2-13.9,29.9,2.3,57.2,12,82.1,28.8,11.6,7.8,22.1,17,31.7,27.2,4,4.2,9.1,4.2,13.2,0,15.5-16.1,30.9-32.1,46.4-48.1,2.9-3,6.5-4.7,10.7-4.7,21.1,0,42.2,0,63.3,0,8.7,0,13.6,9.6,8.8,17-11.3,17.5-22.7,34.9-34,52.4-15.2,23.5-30.3,47-45.4,70.6-2.5,3.8-3.6,8-3.6,12.6,0,41.6,0,83.2,0,124.8,0,7.6,5,12.5,12.7,12.5,20,0,40,0,60,0,7.5,0,12.2,4.5,12.2,12,0,12.3,0,24.7,0,37,0,7-4.9,11.9-11.9,11.9-18.4,0-36.8,0-55.1,0h0ZM294.8,261.7c-.4-23.7-7.3-43.6-22.1-60.8-26-30.2-71.1-38.9-105.9-19.7-28.1,15.4-42.8,40-45.4,71.5-2.2,25.6,5.3,48.5,21.6,68.5,29.7,36.4,82.6,41.9,118.7,11.7,22.5-18.8,32.5-43.6,33.1-71.3Z"/>
-          </g>
-        </svg>
-        <div class="oa-splash-word">Aziya</div>
-        <div class="oa-splash-tag">工作流 · 智能体 · 知识库</div>
+        <div class="oa-splash-stage" id="oa-splash-stage">
+          <div class="oa-splash-default">
+            <svg class="oa-splash-logo" width="88" height="88" viewBox="0 0 520 520" aria-hidden="true">
+              <defs>
+                <clipPath id="oa-boot-logo-clip">
+                  <path d="M0,184.3C0,119.8,0,87.6,12.6,62.9c11-21.7,28.7-39.3,50.3-50.3C87.6,0,119.8,0,184.3,0h151.3C400.2,0,432.5,0,457.1,12.6c21.7,11,39.3,28.7,50.3,50.3,12.6,24.6,12.6,56.9,12.6,121.4v151.3c0,64.5,0,96.8-12.6,121.4-11,21.7-28.7,39.3-50.3,50.3-24.6,12.6-56.9,12.6-121.4,12.6h-151.3c-64.5,0-96.8,0-121.4-12.6-21.7-11-39.3-28.7-50.3-50.3C0,432.5,0,400.2,0,335.7v-151.3Z"/>
+                </clipPath>
+              </defs>
+              <g clip-path="url(#oa-boot-logo-clip)">
+                <rect y=".8" width="520" height="520" fill="#249c92"/>
+                <path fill="#fff" d="M411,438.9c-17.9,0-35.7,0-53.6,0-10.5,0-18.6-4.6-24.4-13.3-3.5-5.2-7-10.4-10.5-15.7-3.2-4.6-7.8-5.5-12.3-2.1-10.4,7.9-21.6,14.6-33.5,20-18.4,8.3-37.7,13.1-57.9,14.3-29.3,1.8-57.2-3.9-83.7-16.6-18.3-8.8-34.7-20.5-49-34.9-28.2-28.4-45.8-62.4-52.1-101.8-7.3-45.9,2.2-88.4,28.1-127.1,18.6-27.8,43-49,73.6-62.7,26.8-12.1,55-16.2,84.2-13.9,29.9,2.3,57.2,12,82.1,28.8,11.6,7.8,22.1,17,31.7,27.2,4,4.2,9.1,4.2,13.2,0,15.5-16.1,30.9-32.1,46.4-48.1,2.9-3,6.5-4.7,10.7-4.7,21.1,0,42.2,0,63.3,0,8.7,0,13.6,9.6,8.8,17-11.3,17.5-22.7,34.9-34,52.4-15.2,23.5-30.3,47-45.4,70.6-2.5,3.8-3.6,8-3.6,12.6,0,41.6,0,83.2,0,124.8,0,7.6,5,12.5,12.7,12.5,20,0,40,0,60,0,7.5,0,12.2,4.5,12.2,12,0,12.3,0,24.7,0,37,0,7-4.9,11.9-11.9,11.9-18.4,0-36.8,0-55.1,0h0ZM294.8,261.7c-.4-23.7-7.3-43.6-22.1-60.8-26-30.2-71.1-38.9-105.9-19.7-28.1,15.4-42.8,40-45.4,71.5-2.2,25.6,5.3,48.5,21.6,68.5,29.7,36.4,82.6,41.9,118.7,11.7,22.5-18.8,32.5-43.6,33.1-71.3Z"/>
+              </g>
+            </svg>
+          </div>
         </div>
-        <div class="oa-splash-progress">
-          <div class="oa-splash-bar"><span class="oa-splash-fill"></span></div>
-          <div class="oa-splash-sub">正在启动…</div>
-          <!-- 真实读数（第几步 / 已用几秒 / 已读到多少）由 boot-screen.ts 写；aria-hidden：
-               它每 200ms 跳一次，放进 aria-live 会把读屏器刷爆。 -->
-          <div class="oa-splash-meta" aria-hidden="true"></div>
+        <div class="oa-splash-info">
+          <div class="oa-splash-brand">
+            <svg class="oa-splash-logo" width="42" height="42" viewBox="0 0 520 520" aria-hidden="true">
+              <defs>
+                <clipPath id="oa-boot-logo-clip-brand">
+                  <path d="M0,184.3C0,119.8,0,87.6,12.6,62.9c11-21.7,28.7-39.3,50.3-50.3C87.6,0,119.8,0,184.3,0h151.3C400.2,0,432.5,0,457.1,12.6c21.7,11,39.3,28.7,50.3,50.3,12.6,24.6,12.6,56.9,12.6,121.4v151.3c0,64.5,0,96.8-12.6,121.4-11,21.7-28.7,39.3-50.3,50.3-24.6,12.6-56.9,12.6-121.4,12.6h-151.3c-64.5,0-96.8,0-121.4-12.6-21.7-11-39.3-28.7-50.3-50.3C0,432.5,0,400.2,0,335.7v-151.3Z"/>
+                </clipPath>
+              </defs>
+              <g clip-path="url(#oa-boot-logo-clip-brand)">
+                <rect y=".8" width="520" height="520" fill="#249c92"/>
+                <path fill="#fff" d="M411,438.9c-17.9,0-35.7,0-53.6,0-10.5,0-18.6-4.6-24.4-13.3-3.5-5.2-7-10.4-10.5-15.7-3.2-4.6-7.8-5.5-12.3-2.1-10.4,7.9-21.6,14.6-33.5,20-18.4,8.3-37.7,13.1-57.9,14.3-29.3,1.8-57.2-3.9-83.7-16.6-18.3-8.8-34.7-20.5-49-34.9-28.2-28.4-45.8-62.4-52.1-101.8-7.3-45.9,2.2-88.4,28.1-127.1,18.6-27.8,43-49,73.6-62.7,26.8-12.1,55-16.2,84.2-13.9,29.9,2.3,57.2,12,82.1,28.8,11.6,7.8,22.1,17,31.7,27.2,4,4.2,9.1,4.2,13.2,0,15.5-16.1,30.9-32.1,46.4-48.1,2.9-3,6.5-4.7,10.7-4.7,21.1,0,42.2,0,63.3,0,8.7,0,13.6,9.6,8.8,17-11.3,17.5-22.7,34.9-34,52.4-15.2,23.5-30.3,47-45.4,70.6-2.5,3.8-3.6,8-3.6,12.6,0,41.6,0,83.2,0,124.8,0,7.6,5,12.5,12.7,12.5,20,0,40,0,60,0,7.5,0,12.2,4.5,12.2,12,0,12.3,0,24.7,0,37,0,7-4.9,11.9-11.9,11.9-18.4,0-36.8,0-55.1,0h0ZM294.8,261.7c-.4-23.7-7.3-43.6-22.1-60.8-26-30.2-71.1-38.9-105.9-19.7-28.1,15.4-42.8,40-45.4,71.5-2.2,25.6,5.3,48.5,21.6,68.5,29.7,36.4,82.6,41.9,118.7,11.7,22.5-18.8,32.5-43.6,33.1-71.3Z"/>
+              </g>
+            </svg>
+            <div>
+              <div class="oa-splash-word">Aziya</div>
+              <div class="oa-splash-tag">工作流 · 智能体 · 知识库</div>
+            </div>
+          </div>
+          <div class="oa-splash-progress">
+            <div class="oa-splash-bar"><span class="oa-splash-fill"></span></div>
+            <div class="oa-splash-loading-row">
+              <div class="oa-splash-sub">正在启动…</div>
+              <div class="oa-splash-pct" aria-hidden="true">0%</div>
+            </div>
+            <!-- 真实读数（第几步 / 已用几秒 / 已读到多少）由 boot-screen.ts 写；aria-hidden：
+                 它每 200ms 跳一次，放进 aria-live 会把读屏器刷爆。 -->
+            <div class="oa-splash-meta" aria-hidden="true"></div>
+          </div>
+          <div class="oa-splash-edition">AZIYA SHELL</div>
         </div>
-        <div class="oa-splash-hint">若长时间停留在此，请按 Ctrl+Shift+I 打开开发者工具查看控制台报错</div>
       </div>
+      <div class="oa-splash-hint">若长时间停留在此，请按 Ctrl+Shift+I 打开开发者工具查看控制台报错</div>
     </div>
+    <script>
+      /* 可替换启动壁纸/媒体：主进程扫 <userData>/splash/splash.* 后经 aziya-splash: 只读协议递进来。
+         加载失败自动移除元素，回退到默认 logo + 渐变底；首帧前同步执行，不闪空白。 */
+      (function () {
+        var m = (window.__ICESY_CONFIG__ || {}).splashMedia
+        var stage = document.getElementById('oa-splash-stage')
+        if (!m || !stage || !/^aziya-splash:\/[a-z0-9._-]+$/i.test(m.url)) return
+        var el = document.createElement(m.kind === 'video' ? 'video' : 'img')
+        el.className = 'oa-splash-media'
+        if (m.kind === 'video') { el.autoplay = true; el.muted = true; el.loop = true; el.playsInline = true }
+        el.setAttribute('src', m.url)
+        el.addEventListener('error', function () { el.remove(); stage.classList.remove('has-media') })
+        stage.appendChild(el)
+        stage.classList.add('has-media')
+      })()
+    </script>
 
     <!-- 看门狗 + 恢复面板：模块脚本在 Electron file:// / 陈旧 dev 预构建 等环境可能静默
          加载失败或半初始化（历史多次造成整页白屏，如 `reading 'ce'`），一片白无从排查。

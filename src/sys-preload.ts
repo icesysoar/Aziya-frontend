@@ -40,6 +40,12 @@ contextBridge.exposeInMainWorld('__ICESY_CONFIG__', {
   // 开发档标记（2026-10-30）：主进程把 IS_DEV 归一成这一枚 env 递进来（判据只在主进程一处）。
   // 渲染层要它不是为了显示角标，是为了**开发态才恢复未保存的改动**（生产档维持现状：丢）。
   dev: process.env.AZIYA_DEV === '1',
+  // C4D 式启动屏的可替换媒体：主进程扫 <userData>/splash/splash.* 后经只读协议 aziya-splash: 递进来
+  splashMedia: (() => {
+    const url = process.env.AZIYA_SPLASH_MEDIA || ''
+    if (!/^aziya-splash:\/[a-z0-9._-]+$/i.test(url)) return null
+    return { url, kind: /\.(mp4|webm)$/i.test(url) ? 'video' as const : 'image' as const }
+  })(),
 })
 
 contextBridge.exposeInMainWorld('electron', {

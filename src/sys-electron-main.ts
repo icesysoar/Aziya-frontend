@@ -43,6 +43,7 @@ import { createGraphDelegateHost, type GraphDelegateHost } from './graph-delegat
 import { GRAPH_DELEGATE_IPC } from './graph-delegate.ts'
 import { resolvePackagesMode } from './sys-packages-mode.ts'
 import { packageContentType, resolvePackageRequest } from './sys-package-protocol.ts'
+import { resolveSplashMedia, resolveSplashRequest, SPLASH_MEDIA_DIRNAME } from './core-splash-media.ts'
 import { selfCheckOutPath } from './core-self-check.ts'
 import { checkDistFreshness } from './sys-dist-freshness.ts'
 import { createBackendWatcher } from './sys-backend-dev-watch.ts'
@@ -90,8 +91,8 @@ if (AZIYA_CDP_PORT > 0 && AZIYA_CDP_PORT <= 65535) {
 const updaterProxySwitch = applyUpdaterProxySwitches(app.commandLine, process.env as Record<string, string | undefined>, process.argv)
 if (updaterProxySwitch.log) console.log(updaterProxySwitch.log)
 
-/** Houdini 式小启动窗 → 正常主窗（与 src/index.html 的 .oa-splash 460×260 同一对尺寸） */
-const SPLASH_WIN = { width: 460, height: 260 }
+/** C4D 式小启动窗（上壁纸/媒体区 + 下信息栏）→ 正常主窗（与 src/index.html 的 .oa-splash 720×420 同一对尺寸） */
+const SPLASH_WIN = { width: 720, height: 420 }
 const NORMAL_WIN = { width: 1180, height: 800 }
 const NORMAL_MIN = { width: 900, height: 600 }
 
@@ -353,6 +354,32 @@ function registerPackageProtocol(): void {
     }
   })
   console.log(`[launcher] 外置包协议 aziya-package:// → ${root}`)
+}
+
+/* C4D 式启动屏的可替换媒体（图片 / GIF / 视频）：只映射 <userData>/splash 白名单文件名，
+   渲染层 CSP 放行 aziya-splash:；用户把 splash.png / .gif / .mp4 放进去，下次启动即换掉默认 logo+渐变底。 */
+function registerSplashProtocol(): void {
+  const root = path.join(app.getPath('userData'), SPLASH_MEDIA_DIRNAME)
+  protocol.handle('aziya-splash', async (req) => {
+    const r = resolveSplashRequest(root, req.url, req.method)
+    if (!r.ok) {
+      console.warn(`[splash] 拒绝 ${req.method} ${req.url} → ${r.status} ${r.reason}`)
+      return new Response(r.reason, { status: r.status })
+    }
+    try {
+      const buf = await fs.promises.readFile(r.abs)
+      console.log(`[splash] 发送 ${req.url} (${buf.length}B ${r.mime})`)
+      return new Response(buf, {
+        headers: { 'content-type': r.mime, 'cache-control': 'no-store' },
+      })
+    } catch (e) {
+      console.warn(`[splash] 读取失败 ${r.abs}: ${String(e)}`)
+      return new Response('not found', { status: 404 })
+    }
+  })
+  const found = resolveSplashMedia(app.getPath('userData'))
+  process.env.AZIYA_SPLASH_MEDIA = found ? found.url : ''
+  if (found) console.log(`[launcher] 启动屏媒体 ${found.url} → ${root}`)
 }
 
 /* ── 开发态：后端源码看守 → 换后端进程（2026-10-30）────────────────────────；用户诉求：「优化下修改代码会自动刷新相当是重启一样的」。拆开看有两半：① 前端改动 → vite 自己那套（.vue 走 HMR，.ts 走 full reload）；② **后端**改动原本**没有任何**热重启机制 —— 只能停掉应用重开，那观感就是重启；这一段补的就是 ②：源码变了 ⇒ 旧后端进程换新，**渲染层不重启**（界面不闪、；未保存的改动不丢），后端自己回到最新代码；⚠ 换法为什么不用 `node --watch`：它是 supervisor→child 两层，`/api/health` 报的是；child 的 pid ⇒ main.ts 那条身份核对（backendIdentityVerdict 比对 spawn 的 pid）；必然对不上；且孤儿进程收不干净。所以自己来：杀 → 等端口真让出来 → 重新 spawn；⚠ 只在**开发态**开：生产档的后端是打包产物，改不动源码，这一格没有意义；real 模式的后端是外部服务，也不归我们换 */
@@ -649,6 +676,7 @@ async function boot() {
   // 外置包装载协议：放在包根 env 定下来之后 —— 装机档那一格是 `<安装目录>\node-packages`；开发档是仓库同名那一格，两档同一支判据（与 runtime-data 的 NODE_PACKAGES_ROOT 同口径）
   registerPackageProtocol()
   process.env.AZIYA_PACKAGES_URL_BASE = 'aziya-package:/'
+  registerSplashProtocol()
 
   // 真实模式：若没有现成 server，等 stdout 解析端口/令牌，最后 15s 兜底继续。
   if (cfg.mode === 'real' && !existingServer) {
@@ -1486,6 +1514,7 @@ if (process.platform === 'win32') app.setAppUserModelId('com.aziya.app')
 // 特权协议必须在 app ready **之前**声明（Electron 的硬性顺序，晚了 registerHandle 会报；「The protocol scheme has already been registered after ready」）。standard:true 才有正常的；URL 解析（import() 要拿到绝对 URL），corsEnabled 让渲染层（file:// 或 http://localhost）能读它
 protocol.registerSchemesAsPrivileged([
   { scheme: 'aziya-package', privileges: { standard: true, supportFetchAPI: true, corsEnabled: true } },
+  { scheme: 'aziya-splash', privileges: { standard: true, supportFetchAPI: true, corsEnabled: true } },
 ])
 
 // 双开裁定（2026-12-09 用户令）：**新实例顶掉旧实例**，绝不允许并存 —— 并存时第二个后端抢不到 8201，窗口白屏；旧实例收到 second-instance 即整退（与托盘「退出」同一套清理），新实例等锁到手再 boot，等不到（20s）就放弃本次启动

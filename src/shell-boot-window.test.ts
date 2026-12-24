@@ -19,7 +19,7 @@ describe('Houdini 小窗启动 / 报错居中并保留顶栏', () => {
 
   it('主进程以 Houdini 小窗启动，启动完成后扩回正常尺寸', () => {
     const main = read('src/sys-electron-main.ts')
-    expect(main).toMatch(/SPLASH_WIN\s*=\s*\{\s*width:\s*460,\s*height:\s*260\s*\}/)
+    expect(main).toMatch(/SPLASH_WIN\s*=\s*\{\s*width:\s*720,\s*height:\s*420\s*\}/)
     expect(main).toContain("ipcMain.handle('boot:finish'")
     expect(main).toContain('setMinimumSize')
     expect(main).toContain('setSize')
@@ -37,11 +37,11 @@ describe('Houdini 小窗启动 / 报错居中并保留顶栏', () => {
     expect(preload).toContain("'boot:finish'")
   })
 
-  it('启动屏为小窗形态：品牌在上、具体加载内容在底部', () => {
+  it('启动屏为 C4D 式小窗：上壁纸/媒体区 + 下信息栏', () => {
     const html = read('src/index.html')
-    expect(html).toMatch(/#app-loading\s*\.oa-splash\s*\{[^}]*width:\s*460px/)
-    expect(html).toMatch(/#app-loading\s*\.oa-splash\s*\{[^}]*height:\s*260px/)
-    expect(html).toMatch(/#app-loading\s*\.oa-splash-progress\s*\{[^}]*margin-top:\s*auto/)
-    expect(html).toContain('oa-splash-top')
+    expect(html).toMatch(/#app-loading\s*\.oa-splash\s*\{[^}]*width:\s*720px/)
+    expect(html).toMatch(/#app-loading\s*\.oa-splash\s*\{[^}]*height:\s*420px/)
+    expect(html).toContain('oa-splash-stage')
+    expect(html).toContain('oa-splash-info')
   })
 })

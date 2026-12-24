@@ -105,6 +105,8 @@ export function bootStage(label: string, done: number, total: number, facts = ''
   if (facts) stepFacts = facts
   const pct = stepTotal ? Math.round((stepDone / stepTotal) * 100) : 0
   el.style.setProperty('--oa-boot-progress', `${pct}%`)
+  const pctEl = el.querySelector('.oa-splash-pct')
+  if (pctEl) pctEl.textContent = `${pct}%`
   if (label) {
     const sub = el.querySelector(SUB_SELECTOR)
     // 看门狗重试时那格写的是故障实话，不许被阶段文案盖掉；慢启动只加提示行，具体阶段文案照常更新
