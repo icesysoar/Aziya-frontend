@@ -12,6 +12,7 @@ import { nodeStatus, nodeErrorText, nodeRuntime, badgeForRuntime } from './core-
 import { resolveNodeGraphStatus } from './node-graph-status.ts';
 import { nodeChip } from './node-chip.ts';
 import { nodeIconKey } from './node-icon-key.ts';
+import { renderNodeTileBadges, type HoudiniBadge } from './node-houdini-badges.ts';
 
 /* 读节点运行锁（真源 node.data.locked，缺省 false）；原 node-registry 里的 isNodeLockedInline 搬到这里：两处消费（renderCompactBar / 本文件）；共读一份，不再各写一行。（node-form.ts 里没有同名的 —— 那句「与 node-form.isNodeLocked；等价」的旧注说的是已经不存在的函数，别再引用。） */
 export function isNodeLocked(nodeData: unknown): boolean {
@@ -58,6 +59,8 @@ export interface TileOpts {
   /** 旗标槽点击（Houdini 式：点牌上斜切块）。slot 0..3 = bypass/lock/template/display；
    *   四槽全可点，且都落到**可保存的数据位**上（bypass/locked/muted/display）。 */
   onFlagClick?: ((slot: number, e: MouseEvent) => void) | null;
+  /** Houdini 徽标层：名字下方一行 badges（错误/警告/消息…）。缺省 undefined = 不画。 */
+  badges?: HoudiniBadge[] | null;
 }
 
 /* 收起态瓦片（Houdini 外观蓝图）。只画「脸」：切板 + 图标 + 右缘旗标；节点名在**牌外**右缘（Houdini 原样，用户 2026-10-30「文字和 houdini 一样在外面哦」）；端口由宿主渲染在节点根上（放进瓦片会改掉 handle 的包含块，百分比定位就换了基准） */
@@ -210,6 +213,8 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     }, typeName
       ? [displayTitle, h('span', { class: 'alpha-node__tile-name-orig' }, typeName)]
       : displayTitle),
+    // Houdini 徽标层：名字下方一行 badges（错误 = 红点等）；位置/度量由 CSS 按 NodeGraph*.inc 管
+    renderNodeTileBadges(o.badges) || [],
     // 运行时徽章：八态图标与文案都来自状态真源的映射表（票 03），本文件只画不判
     badge ? [h('span', {
       class: 'alpha-node__runtime-badge',

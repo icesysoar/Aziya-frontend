@@ -65,29 +65,31 @@
   border-color: var(--an-port-rim) !important;
 }
 
-/* ── ⑦ 加载失败节点：Houdini 原版错误徽标（badge dot）──────────────────
+/* ── ⑦ Houdini 徽标层（badges）—— 节点名下方一行小徽标 ──────────────────────
    依据本机 Houdini 21.0.440：
-   · help/network.zip!badges.txt —— Badges 是节点状态，错误只表现为
-     「节点名下方一行徽标里的一颗 Error badge」，详情在 info 窗口里读；
-     节点本体保持原样（不改轮廓、不加环、不写说明文字）。
-   · NodeGraphDark.inc:142 / NodeGraphLight.inc:142 GraphErrorBadgeDot = 1 0 0
-   · NodeGraphCommon.inc:152-156 GraphBadgeSize .16 / GraphBadgeDotRadius .06 /
-     GraphBadgeHIndent .03 / GraphBadgeHSpacing .22
+   · help/network.zip!badges.txt —— Badges 默认就在节点名下方一行；Error = 节点出错
+     无法 cook，详情看 Node Info；Large 档只把同一徽标放大到节点后方。
+   · NodeGraphDark/Light/Pro.inc:142 —— GraphErrorBadgeDot = 1 0 0（红点）
+   · NodeGraphCommon.inc:152-156 —— GraphBadgeSize .16 / GraphBadgeDotRadius .06 /
+     GraphBadgeHIndent .03 / GraphBadgeHSpacing .22（本仓名字字 13px ↔ .225 换算：
+     dot 7px、左缩进 2px、中心距 13px）
    · libOPUI.dll 字符串 badgeerror / NETVIEW_error_badge / GraphErrorBadgeDot
-   板体/标题/端口全部复用正常节点（① 的 .alpha-node--data + createHandle），
-   本段只画名字下方那颗红点；错误原因进日志与红点 title，不进节点画面。
-   旧行为是 vue-flow 的 .vue-flow__node-default（theme-default.css 的 --vf-node-bg:#fff）。 */
-.node-editor-shell .an-missing-node__badges {
+   位置：名字住在牌右侧（.alpha-node__tile-name: left calc(100% + 7px)），
+   徽标行贴名字下方同名左缘（+2px 缩进）。节点本体保持 Houdini 瓦片牌形制，
+   不加红环、不写说明文字；原因走 badge title + 日志。 */
+.node-editor-shell .alpha-node__tile-badges {
+  position: absolute;
+  left: calc(100% + 9px);
+  top: calc(50% + 9px);
+  z-index: 2;
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 10px;
-  padding-left: 2px;
+  gap: 6px;
 }
-.node-editor-shell .an-missing-node__badge {
+.node-editor-shell .alpha-node__tile-badge {
+  display: block;
   width: 7px;
   height: 7px;
-  flex: 0 0 7px;
   border-radius: 50%;
   background: var(--an-error);
 }

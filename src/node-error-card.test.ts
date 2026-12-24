@@ -65,30 +65,36 @@ describe('未注册节点的 Houdini 错误徽标（替代 Vue Flow 默认白卡
     })
   })
 
-  it('按 Houdini 原版：只有原板 + 原名 + 名字下方一颗红点，不显示成段文字或红环', () => {
+  it('按 Houdini 原版：渲染成瓦片牌（图标 + 牌 + 名字在右），错误只是名字下方一颗红点徽标', () => {
     const comp = getMissingNodeComponent('demo.missing/node', {
       inputs: [{ name: 'prompt', portType: 'STRING' }],
       outputs: [{ name: 'result', portType: 'STRING' }],
     })
-    const render = comp.setup({ data: { nodeType: 'demo.missing/node' } } as any)
+    const render = comp.setup({ id: 'n1', data: { nodeType: 'demo.missing/node' } } as any)
     const root = (render as any)()
     const nodes = walk(root)
     const rootCls = classOf(root)
     expect(rootCls).toContain(MISSING_NODE_ERROR_CLASS)
-    expect(rootCls).toContain('alpha-node--data')
+    expect(rootCls).toContain('alpha-node--compact')
     expect(rootCls).not.toContain('alpha-node--error')
     expect(rootCls).not.toContain('alpha-node--fallback')
+    expect(root.props?.['data-shape']).toBe('rect')
     const byClass = (cls: string) => nodes.find((n) => classOf(n).split(/\s+/).includes(cls))
-    expect(textOf(byClass('alpha-node__title-text'))).toBe('demo.missing/node')
-    // 节点画面只有类型名；原因/提示不进画面，只挂在红点 title 与日志里
+    // 节点是 Houdini 瓦片：牌 + 芯片 + 牌外右侧名字，不再是卡片（无 __title/__body 产品文案）
+    expect(byClass('alpha-node__tile')).toBeTruthy()
+    expect(byClass('alpha-node__tile-face')).toBeTruthy()
+    expect(textOf(byClass('alpha-node__tile-name'))).toBe('demo.missing/node')
     const visibleText = nodes.map((n) => textOf(n)).join(' ')
     expect(visibleText).toContain('demo.missing/node')
     expect(visibleText).not.toContain('加载失败')
     expect(visibleText).not.toContain('找不到这个节点的定义')
     expect(byClass('an-missing-node__reason')).toBeUndefined()
     expect(byClass('an-missing-node__hint')).toBeUndefined()
-    const dot = byClass('an-missing-node__badge')
+    // Houdini badges 行：名字下方一颗 Error badge 红点；原因只进 title
+    expect(byClass('alpha-node__tile-badges')).toBeTruthy()
+    const dot = byClass('alpha-node__tile-badge')
     expect(dot).toBeTruthy()
+    expect(dot?.props?.['data-badge']).toBe('error')
     expect(textOf(dot)).toBe('')
     expect(String(dot?.props?.title)).toContain('找不到这个节点的定义')
     const handles = nodes.filter((n) => n.props?.id && String(n.props.id).startsWith('type:'))
@@ -110,11 +116,19 @@ describe('未注册节点的 Houdini 错误徽标（替代 Vue Flow 默认白卡
     expect(skin).toContain('.vue-flow__node-default')
     expect(skin).toMatch(/\.vue-flow__node-default\s*\{[^}]*--vf-node-bg:\s*var\(--an-card/)
     expect(skin).not.toContain('--vf-node-bg: #fff')
-    // 错误节点不自带背景/边框/阴影/红环，板体全交给 .alpha-node--data
+    // 错误节点不自带整卡皮肤/背景/边框/阴影，牌形制全交给 Houdini 瓦片
     expect(skin).not.toMatch(/\.an-missing-node\s*\{[^}]*(background|border|box-shadow)/)
-    // 红点按 Houdini GraphErrorBadgeDot：小圆点 + 错误色
-    expect(skin).toMatch(/\.an-missing-node__badge\s*\{[^}]*border-radius:\s*50%[^}]*background:\s*var\(--an-error\)/)
+    // 徽标按 Houdini GraphErrorBadgeDot：名字下方一行，红点 7px、错误色
+    expect(skin).toMatch(/\.alpha-node__tile-badges\s*\{[^}]*position:\s*absolute/)
+    expect(skin).toMatch(/\.alpha-node__tile-badge\s*\{[^}]*width:\s*7px[^}]*border-radius:\s*50%[^}]*background:\s*var\(--an-error\)/)
     expect(skin).toContain('GraphErrorBadgeDot')
+    expect(skin).toContain('badges.txt')
+  })
+
+  it('徽标层是底层共享件：未传 badges 的普通节点不出现徽标行', () => {
+    const tileSrc = fs.readFileSync(path.join(REPO, 'src', 'node-tile-view.ts'), 'utf8')
+    expect(tileSrc).toContain('renderNodeTileBadges')
+    expect(tileSrc).toContain('badges?: HoudiniBadge[]')
   })
 
   it('未注册类型写进 Agent 可读的事件日志，同一原因只报一次', () => {

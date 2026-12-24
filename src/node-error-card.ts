@@ -1,6 +1,7 @@
 import { defineComponent, h } from 'vue';
 import { createHandle } from './node-widget-renderers.ts';
 import { addExecutionLog } from './core-execution-log.ts';
+import { renderNodeTile } from './node-tile-view.ts';
 
 /**
  * 节点类型未注册 / 节点包加载失败时的 Houdini 错误节点。
@@ -14,10 +15,11 @@ import { addExecutionLog } from './core-execution-log.ts';
  *   `GraphBadgeHIndent 0.03`、`GraphBadgeHSpacing 0.22`、`GraphBadgeVSpacingBelow -0.04`。
  * - `houdini/bin/libOPUI.dll`：`badgeerror` / `NETVIEW_error_badge` / `NETVIEW_error_badge_large`。
  *
- * 因此这里只保留正常 Houdini 板（`.alpha-node--data`）、原名、上下标准端口，
- * 名字下方放一颗小红点；不挂红环（Houdini 的环只属 flag，error 不是 flag），
- * 不写原因/提示文案。原因仍写入 Agent 可读日志（reportMissingNodeType），
- * 并挂在红点的 title 上（相当于原版 info 窗口的入口）。
+ * 因此这里渲染的是 Houdini 瓦片牌（`renderNodeTile`：切板 + 图标芯片 + 名字在牌右侧），
+ * 报错只在名字下方徽标行（`node-houdini-badges.ts`）多一颗 Error badge 红点；
+ * 不挂红环（Houdini 的环只属 flag，error 不是 flag），不写原因/提示文案。
+ * 原因仍写入 Agent 可读日志（reportMissingNodeType），并挂在红点 title 上
+ * （相当于原版 Node Info 的入口）。
  */
 export const MISSING_NODE_ERROR_CLASS = 'an-missing-node';
 export const MISSING_NODE_SENTINEL = '__unknown__';
@@ -122,25 +124,18 @@ export function getMissingNodeComponent(nodeType: string, ports?: MissingNodePor
         const info = missingNodeErrorInfo(nodeType, props.data as Record<string, unknown> | null);
         const { inputs, outputs } = normalized;
         const errorTip = `${info.title}：${info.reason} ${info.hint}`;
+        // Houdini 原版：节点就是那张瓦片牌（图标芯片 + 牌切板 + 名字在牌右侧），
+        // 报错只在名字下方徽标行多一颗 Error badge 红点（GraphErrorBadgeDot）；不加红环、不写文案。
         return h('div', {
-          class: [MISSING_NODE_ERROR_CLASS, 'alpha-node', 'alpha-node--data'],
+          class: [MISSING_NODE_ERROR_CLASS, 'alpha-node', 'alpha-node--data', 'alpha-node--app-form', 'alpha-node--compact'],
+          'data-shape': 'rect',
           'data-missing-node': info.type,
         }, [
           ...inputs.map((p, i) => createHandle('target', p.name, p.portType, i, inputs.length, '', 'main', null)),
-          h('div', { class: 'alpha-node__title' }, [
-            h('span', { class: 'alpha-node__title-text' }, info.type),
-          ]),
-          h('div', { class: 'alpha-node__body' }, [
-            // Houdini 原版：节点名下方一行 badge，错误就是其中一颗红点（GraphErrorBadgeDot）
-            h('div', { class: 'an-missing-node__badges' }, [
-              h('span', {
-                class: 'an-missing-node__badge',
-                title: errorTip,
-                'aria-label': errorTip,
-                role: 'status',
-              }),
-            ]),
-          ]),
+          renderNodeTile(info.type, null, props, {
+            displayTitle: info.type,
+            badges: [{ kind: 'error', title: errorTip }],
+          }),
           ...outputs.map((p, i) => createHandle('source', p.name, p.portType, i, outputs.length, '', 'main', null)),
         ]);
       };
