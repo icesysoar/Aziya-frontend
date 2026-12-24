@@ -414,6 +414,15 @@ select option {
 .alpha-search__clear:hover { color: var(--an-card-foreground); background: var(--an-hover); }
 .alpha-search__clear svg { width: 10px; height: 10px; }
 .alpha-search:has(.alpha-search__clear) .alpha-select-pop__search-input { padding-right: 22px; }
+/* 独立宿主形态（脱离弹层当搜索栏）：高度档与禁用态由原 tool 包补丁并回此处（T06 收编），
+   形态仍唯一出自 3b 共用段；height 用壳控件高度令牌，不另立新值 */
+.alpha-search {
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--an-widget-h);
+}
+.alpha-search.is-disabled { opacity: 0.5; }
+.alpha-search.is-disabled .alpha-select-pop__search-input { cursor: not-allowed; }
 /* 真正滚的那一层 */
 .alpha-select-pop__list,
 .an-select__list,

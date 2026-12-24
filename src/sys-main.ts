@@ -69,8 +69,6 @@ import './node-alpha-styles.css'
 import './node-alpha-node-layout-fix.css'
 // 展开态节点 Houdini「板」形制：素板底色 / 单一表面 / 内距收紧 / 选中描边 / 悬停提缘；仅作用 .alpha-node--data:not(.compact):not(.collapsed)，与 layout-fix 管理的收起瓦片；选择器互不重叠（R12 结构锁不动），token 已计入 R13/R16 扫描，装载不改变读数
 import './node-houdini-node-skin.css'
-// 注册表里 search 型的本体形状（配套 `src/ui/controls/searchbar.ts`；单开一份的理由写在那文件头注）
-import '../node-packages/tool/core/tool-search-skin.css'
 // PM 十次迭代 Part 1: 统一节点内容组件（NodeContent）外观 —— 节点态画布节点与；应用态 dockview 面板渲染同一个组件，样式必须同源（函数式组件无 SFC scoped，故为全局类）
 import './node-content.css'
 // 节点控件皮肤唯一真相源（文本/数值/多行/颜色/文件/下拉/开关/滑块）；必须排在 layout-fix 与 node-content 之后 —— 那两份里的控件皮肤段本轮整块退役；万一将来有人再往里抄一份，装载顺序保证这一份是最终赢家
