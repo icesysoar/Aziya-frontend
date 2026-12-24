@@ -205,13 +205,19 @@ jobs:
         run: |
           set -euo pipefail
           V="${{ needs.verify.outputs.version }}"
-          df -h .
-          # 2026-12-24：tar 写 out/ 到一半报 "tar: stdout: write error"（gzip 实际是 ENOSPC）。
-          # 先把打包阶段已用完的缓存与中间解包目录腾出来，再压 Docker 渲染层包。
-          rm -rf out/linux-unpacked "$HOME/.npm" "$HOME/.cache/electron" "$HOME/.cache/electron-builder"
-          df -h .
-          tar czf "out/aziya-dist-${V}.tar.gz" -C . dist
-          tar tzf "out/aziya-dist-${V}.tar.gz" | grep -qx 'dist/index.html'
+          # 2026-12-24：tar czf out/... 报 "tar: stdout: write error"（df 显示 82G 可用，不是 ENOSPC）。
+          # 先打诊断、改在 RUNNER_TEMP 里成包再拷进 out/，把 gzip/out 两个变量拆开定位。
+          rm -rf out/linux-unpacked
+          echo "--- diag ---"
+          which tar gzip || true
+          tar --version | head -1 || true
+          gzip --version | head -1 || true
+          ulimit -f || true
+          df -h . "$RUNNER_TEMP" || true
+          ls -la out/ || true
+          tar czf "${RUNNER_TEMP}/aziya-dist-${V}.tar.gz" -C . dist
+          tar tzf "${RUNNER_TEMP}/aziya-dist-${V}.tar.gz" | grep -qx 'dist/index.html'
+          cp "${RUNNER_TEMP}/aziya-dist-${V}.tar.gz" "out/aziya-dist-${V}.tar.gz"
 
       - name: Collect Linux assets
         id: linux-assets
