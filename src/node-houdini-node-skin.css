@@ -65,53 +65,31 @@
   border-color: var(--an-port-rim) !important;
 }
 
-/* ── ⑦ 加载失败节点：复用 Houdini 板形制 + 错误环 ────────────────────
-   Houdini 报错时节点留在原位、保持原本的板形制与端口，只加错误旗标/环。
-   所以这里**不写** background / border / border-radius / box-shadow / handle 尺寸 ——
-   板体由上面 ① 的 .alpha-node--data 管、错误环由 .alpha-node--error 的
-   --an-node-flag-ring 管、端口由 createHandle + alpha-node-layout-fix.css 的
-   R12 端口数学管；本段只给错误标记与说明文字的排布。
-   旧行为是 vue-flow 的 .vue-flow__node-default（theme-default.css 的 --vf-node-bg:#fff），
-   暗色画布上就是一片白框，既不说明原因也不保留节点身份。 */
-/* 板宽收成 Houdini 那种紧凑板：正常节点是 width:max-content（由内部 Board 撑开），
-   错误板若跟着 max-content 走，两行说明会把板拉到 400px+，不像一张 Houdini 板。 */
-.node-editor-shell .alpha-node.an-missing-node {
-  width: 300px;
-  min-width: 200px;
-  max-width: 300px;
-  color: inherit;
-}
-.node-editor-shell .an-missing-node__flag {
-  order: 1;
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
+/* ── ⑦ 加载失败节点：Houdini 原版错误徽标（badge dot）──────────────────
+   依据本机 Houdini 21.0.440：
+   · help/network.zip!badges.txt —— Badges 是节点状态，错误只表现为
+     「节点名下方一行徽标里的一颗 Error badge」，详情在 info 窗口里读；
+     节点本体保持原样（不改轮廓、不加环、不写说明文字）。
+   · NodeGraphDark.inc:142 / NodeGraphLight.inc:142 GraphErrorBadgeDot = 1 0 0
+   · NodeGraphCommon.inc:152-156 GraphBadgeSize .16 / GraphBadgeDotRadius .06 /
+     GraphBadgeHIndent .03 / GraphBadgeHSpacing .22
+   · libOPUI.dll 字符串 badgeerror / NETVIEW_error_badge / GraphErrorBadgeDot
+   板体/标题/端口全部复用正常节点（① 的 .alpha-node--data + createHandle），
+   本段只画名字下方那颗红点；错误原因进日志与红点 title，不进节点画面。
+   旧行为是 vue-flow 的 .vue-flow__node-default（theme-default.css 的 --vf-node-bg:#fff）。 */
+.node-editor-shell .an-missing-node__badges {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  background: var(--an-error);
-  color: var(--an-card);
-  font-size: var(--an-text-sm, 12px);
-  font-weight: 700;
+  gap: 10px;
+  min-height: 10px;
+  padding-left: 2px;
 }
 .node-editor-shell .an-missing-node__badge {
-  order: 3;
-  flex: 0 0 auto;
-  font-size: var(--an-text-xs, 11px);
-  font-weight: 600;
-  color: var(--an-error);
-}
-.node-editor-shell .an-missing-node__reason {
-  font-size: var(--an-text-xs, 11px);
-  line-height: 1.45;
-  color: var(--an-text-soft);
-}
-.node-editor-shell .an-missing-node__hint {
-  font-size: var(--an-text-xs, 11px);
-  line-height: 1.45;
-  color: var(--an-text-soft);
-  opacity: 0.8;
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--an-error);
 }
 
 /* 第二道闸：任何绕过 nodeTypes 注册的漏网节点也不许退回第三方白底 */

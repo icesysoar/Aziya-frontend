@@ -31,7 +31,7 @@ function classOf(vnode: any): string {
   return Array.isArray(c) ? c.join(' ') : String(c || '')
 }
 
-describe('未注册节点错误卡（替代 Vue Flow 默认白卡）', () => {
+describe('未注册节点的 Houdini 错误徽标（替代 Vue Flow 默认白卡）', () => {
   it('说明真实类型与失败原因，不暴露内部哨兵类型', () => {
     const info = missingNodeErrorInfo(MISSING_NODE_SENTINEL, {
       nodeType: 'wq.blueprint/dig',
@@ -39,7 +39,7 @@ describe('未注册节点错误卡（替代 Vue Flow 默认白卡）', () => {
     })
     expect(info.type).toBe('wq.blueprint/dig')
     expect(info.reason).toBe('包加载失败：入口文件缺失')
-    expect(info.title).toContain('加载失败')
+    expect(info.title).toBe('Error Badge')
     expect(info.hint).toContain('节点包')
   })
 
@@ -65,7 +65,7 @@ describe('未注册节点错误卡（替代 Vue Flow 默认白卡）', () => {
     })
   })
 
-  it('复用 Houdini 板形制与标准端口，不另造独立错误卡', () => {
+  it('按 Houdini 原版：只有原板 + 原名 + 名字下方一颗红点，不显示成段文字或红环', () => {
     const comp = getMissingNodeComponent('demo.missing/node', {
       inputs: [{ name: 'prompt', portType: 'STRING' }],
       outputs: [{ name: 'result', portType: 'STRING' }],
@@ -76,12 +76,21 @@ describe('未注册节点错误卡（替代 Vue Flow 默认白卡）', () => {
     const rootCls = classOf(root)
     expect(rootCls).toContain(MISSING_NODE_ERROR_CLASS)
     expect(rootCls).toContain('alpha-node--data')
-    expect(rootCls).toContain('alpha-node--error')
+    expect(rootCls).not.toContain('alpha-node--error')
     expect(rootCls).not.toContain('alpha-node--fallback')
     const byClass = (cls: string) => nodes.find((n) => classOf(n).split(/\s+/).includes(cls))
     expect(textOf(byClass('alpha-node__title-text'))).toBe('demo.missing/node')
-    expect(textOf(byClass('an-missing-node__badge'))).toContain('加载失败')
-    expect(textOf(byClass('an-missing-node__reason'))).toContain('找不到这个节点的定义')
+    // 节点画面只有类型名；原因/提示不进画面，只挂在红点 title 与日志里
+    const visibleText = nodes.map((n) => textOf(n)).join(' ')
+    expect(visibleText).toContain('demo.missing/node')
+    expect(visibleText).not.toContain('加载失败')
+    expect(visibleText).not.toContain('找不到这个节点的定义')
+    expect(byClass('an-missing-node__reason')).toBeUndefined()
+    expect(byClass('an-missing-node__hint')).toBeUndefined()
+    const dot = byClass('an-missing-node__badge')
+    expect(dot).toBeTruthy()
+    expect(textOf(dot)).toBe('')
+    expect(String(dot?.props?.title)).toContain('找不到这个节点的定义')
     const handles = nodes.filter((n) => n.props?.id && String(n.props.id).startsWith('type:'))
     expect(handles.map((h) => h.props?.id).sort()).toEqual(['type:prompt:STRING', 'type:result:STRING'])
     expect(handles.every((h) => classOf(h).includes('alpha-node__handle'))).toBe(true)
@@ -101,9 +110,11 @@ describe('未注册节点错误卡（替代 Vue Flow 默认白卡）', () => {
     expect(skin).toContain('.vue-flow__node-default')
     expect(skin).toMatch(/\.vue-flow__node-default\s*\{[^}]*--vf-node-bg:\s*var\(--an-card/)
     expect(skin).not.toContain('--vf-node-bg: #fff')
-    const missingRule = skin.match(/\.node-editor-shell \.alpha-node\.an-missing-node\s*\{([^}]*)\}/)?.[1] || ''
-    expect(missingRule).not.toMatch(/background|border|box-shadow/)
-    expect(missingRule).toContain('width: 300px')
+    // 错误节点不自带背景/边框/阴影/红环，板体全交给 .alpha-node--data
+    expect(skin).not.toMatch(/\.an-missing-node\s*\{[^}]*(background|border|box-shadow)/)
+    // 红点按 Houdini GraphErrorBadgeDot：小圆点 + 错误色
+    expect(skin).toMatch(/\.an-missing-node__badge\s*\{[^}]*border-radius:\s*50%[^}]*background:\s*var\(--an-error\)/)
+    expect(skin).toContain('GraphErrorBadgeDot')
   })
 
   it('未注册类型写进 Agent 可读的事件日志，同一原因只报一次', () => {
