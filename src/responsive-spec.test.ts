@@ -196,3 +196,100 @@ describe('页面级 @media 宽度断点约束', () => {
     expect(files.length).toBeGreaterThan(20)
   })
 })
+
+describe('批次 1 · 壳骨架窄屏分支（纯函数）', () => {
+  it('停靠侧栏宽度夹取：桌面原样、平板 ≤220、手机单栏优先', async () => {
+    const mod: any = await import('./core-responsive.ts')
+    expect(typeof mod.clampDockSideWidth).toBe('function')
+    const { clampDockSideWidth } = mod as { clampDockSideWidth: (base: number, w: number) => number }
+    expect(clampDockSideWidth(380, 1280)).toBe(380)
+    expect(clampDockSideWidth(380, 1024)).toBe(380)
+    expect(clampDockSideWidth(380, 768)).toBe(220)
+    expect(clampDockSideWidth(180, 768)).toBe(180)
+    expect(clampDockSideWidth(200, 390)).toBeLessThanOrEqual(176)
+    expect(clampDockSideWidth(200, 360)).toBeLessThanOrEqual(162)
+    expect(clampDockSideWidth(100, 390)).toBe(100)
+  })
+
+  it('Compact 停靠列宽分配：单侧 ≤72% 且中列保底 120，两侧平分，宽屏不干预', async () => {
+    const mod: any = await import('./core-responsive.ts')
+    expect(typeof mod.compactDockColumnWidths).toBe('function')
+    const { compactDockColumnWidths } = mod as {
+      compactDockColumnWidths: (sides: Array<'left' | 'right' | 'mid'>, w: number) => number[] | null
+    }
+    expect(compactDockColumnWidths(['mid'], 390)).toBeNull()
+    expect(compactDockColumnWidths(['left', 'mid'], 768)).toBeNull()
+    const one = compactDockColumnWidths(['left', 'mid'], 390)
+    expect(one).toEqual([270, 120])
+    expect(one![0] + one![1]).toBeLessThanOrEqual(390)
+    const floor = compactDockColumnWidths(['left', 'mid'], 360)
+    expect(floor).toEqual([240, 120])
+    const both = compactDockColumnWidths(['left', 'mid', 'right'], 390)
+    expect(both![1]).toBeGreaterThanOrEqual(120)
+    expect(both!.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(390)
+  })
+})
+
+describe('批次 1 · 壳骨架窄屏分支（接线守卫）', () => {
+  it('顶栏 AppTopShell：<1024 双行栅格、<640 收起次要控件', () => {
+    const top = read('src/ui-AppTopShell.vue')
+    const style = top.slice(top.indexOf('<style'))
+    // <1024：两行（left/right 一行 + center 独占一行）
+    expect(style).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.ws-topbar\s*\{[\s\S]*?grid-template-areas:\s*["']left right["']\s*["']center center["']/)
+    expect(style).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.ws-topbar\s*\{[\s\S]*?height:\s*auto/)
+    expect(style).toMatch(/\.ws-topbar__left\s*\{\s*grid-area:\s*left/)
+    expect(style).toMatch(/\.ws-topbar__center\s*\{[^}]*grid-area:\s*center/)
+    // <640：日志胶囊限宽、活动提示让位
+    expect(style).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.ws-topbar__logcap[^{]*\{[^}]*max-width:/)
+  })
+
+  it('全局报错页 index.html：<1024 收内边距、<640 顶栏隐藏非必要钮与文字', () => {
+    const html = read('src/index.html')
+    expect(html).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.oa-fatal-main\s*\{[^}]*padding:/)
+    expect(html).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.oa-fatal-topbar__acts\s*\{[^}]*display:\s*none/)
+    expect(html).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.oa-fatal-topbar__mirror\s*\{[^}]*display:\s*none/)
+    expect(html).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.an-node-error__actions\s*\{[^}]*flex-wrap:\s*wrap/)
+  })
+
+  it('辅助窗与浮层 App.vue：<1024 侧栏收窄、<640 侧栏改顶部横排、拖放卡内边距自适应', () => {
+    const app = read('src/App.vue')
+    expect(app).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.azb-aux__rail\s*\{[^}]*flex:\s*0 0 (112|120|96)px/)
+    expect(app).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.azb-aux\s*\{[^}]*flex-direction:\s*column/)
+    expect(app).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.azb-aux__rail\s*\{[^}]*flex-direction:\s*row/)
+    expect(app).toContain('clamp(20px, 6vw, 40px) clamp(20px, 8vw, 56px)')
+  })
+
+  it('编排画布：<1024 默认收起左右栏、面板浮层覆盖、遮罩点击收起', () => {
+    const canvas = read('src/node-canvas-panel.ts')
+    expect(canvas).toContain("from './core-responsive.ts'")
+    expect(canvas).toContain('layoutTierOf')
+    expect(canvas).toContain('const narrowViewport = ref(')
+    expect(canvas).toMatch(/showLeftPanel = ref\(!narrowViewport\.value\)/)
+    expect(canvas).toMatch(/showRightPanel = ref\(!narrowViewport\.value\)/)
+    expect(canvas).toContain('alpha-canvas-panel-root')
+    expect(canvas).toContain('canvas-narrow-scrim')
+    expect(canvas).toContain('position:relative')
+    const skin = read('src/node-cap-board-skin.css')
+    expect(skin).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.alpha-canvas-panel-root \.az-side\s*\{[^}]*position:\s*absolute/)
+    expect(skin).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.canvas-narrow-scrim\s*\{[^}]*display:\s*block/)
+  })
+
+  it('应用态停靠：侧栏宽度走夹取、<640 自动收起两侧并在展开时按单栏分配、store 支持显式设置', () => {
+    const dock = read('src/AppDockLayout.vue')
+    expect(dock).toContain('clampDockSideWidth')
+    expect(dock).toContain('compactDockColumnWidths')
+    expect(dock).toContain('setAppZoneCollapsed')
+    expect(dock).toContain('ensureCompactCollapse')
+    const store = read('src/ui-store.ts')
+    expect(store).toContain('function setAppZoneCollapsed')
+    const css = read('src/core-app-dock-theme.css')
+    expect(css).toMatch(/@media \(max-width: 1023px\), \(pointer: coarse\)\s*\{[\s\S]*?\.dv-sash::before\s*\{[\s\S]*?left:\s*-6px/)
+  })
+
+  it('docs/responsive-spec.md 记录批次 1 落地', () => {
+    const doc = read('docs/responsive-spec.md')
+    expect(doc).toContain('## 5. 批次 1 落地记录')
+    expect(doc).toContain('clampDockSideWidth')
+    expect(doc).toContain('alpha-canvas-panel-root')
+  })
+})

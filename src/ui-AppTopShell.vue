@@ -1859,4 +1859,53 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   -webkit-app-region: no-drag;
 }
 /* 三颗钮的皮肤搬进 components/WindowControls.vue（三扇窗共用一份） */
+
+/* ── 多端适配（批次 1，docs/responsive-spec.md）：≥1024 桌面零改动，以下只写 <1024 分支 ── */
+/* Medium + Compact（<1024）：顶栏改两行 —— 第一行左侧（品牌/日志胶囊）与右侧（模式切换/窗控），
+   第二行工作流页签独占整行横向滚动；顶栏高度从固定 48px 放开为自适应（.app-root 是 flex column，主区自动吃剩余高度）。 */
+@media (max-width: 1023px) {
+  .ws-topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "left right"
+      "center center";
+    height: auto;
+    min-height: var(--topbar-h, 48px);
+    gap: 4px 8px;
+    padding: 4px 10px 6px;
+  }
+  .ws-topbar__left { grid-area: left; min-width: 0; }
+  .ws-topbar__right { grid-area: right; min-width: 0; }
+  .ws-topbar__center {
+    grid-area: center;
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .ws-topbar__center > .wf-tabs { max-width: 100%; }
+  .ws-activity-pill { max-width: 160px; }
+}
+
+/* Compact（≤639）：日志胶囊只留圆钮、模式切换只留图标，第一行总宽压进 360 */
+@media (max-width: 639px) {
+  .ws-topbar { padding: 4px 8px 6px; }
+  .ws-topbar__left { gap: 6px; padding-left: 0; }
+  .ws-topbar__right { gap: 4px; }
+  .ws-topbar__logcap {
+    width: 28px !important;
+    max-width: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+  .ws-topbar__logcap-text,
+  .ws-topbar__logcap-count,
+  .ws-topbar__logcap-back { display: none; }
+  .mode-toggle__label { display: none; }
+  .mode-toggle__btn.active {
+    padding-left: calc((var(--mode-btn-h) - 14px - 2px) / 2);
+    padding-right: calc((var(--mode-btn-h) - 14px - 2px) / 2);
+    justify-content: center;
+  }
+  .ws-activity-pill { display: none; }
+  .wf-tabs__track { min-width: 0; }
+}
 </style>

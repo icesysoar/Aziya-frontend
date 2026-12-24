@@ -1124,3 +1124,29 @@
   position: absolute;
   top: calc(100% + 4px);
 }
+
+/* ── 多端适配（批次 1，docs/responsive-spec.md）：≥1024 桌面零改动，以下只写 <1024 分支 ──
+   编排画布 <1024 档：左右侧栏由 node-canvas-panel.ts 默认收起；用户点顶栏钮展开时
+   以浮层抽屉覆盖画布（不再挤压画布宽度），点遮罩或抽屉内关闭钮收起。 */
+.canvas-narrow-scrim { display: none; }
+@media (max-width: 1023px) {
+  .alpha-canvas-panel-root .az-side {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 6;
+    width: min(360px, calc(100vw - 40px)) !important;
+    max-width: calc(100vw - 40px);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.32);
+  }
+  .alpha-canvas-panel-root .az-side--left { left: 0; }
+  .alpha-canvas-panel-root .az-side--right { right: 0; }
+  .alpha-canvas-panel-root .az-side > .az-side__grip { display: none; }
+  .canvas-narrow-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    background: rgba(0, 0, 0, 0.32);
+  }
+}

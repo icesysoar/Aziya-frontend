@@ -520,6 +520,11 @@ export const useUiStore = defineStore('ui', () => {
   function toggleAppZoneCollapsed(z: 'left' | 'right') {
     appZonesCollapsed.value = { ...appZonesCollapsed.value, [z]: !appZonesCollapsed.value[z] }
   }
+  /** 显式置位（批次 1 窄屏默认单栏用；幂等，不重复触发 watcher） */
+  function setAppZoneCollapsed(z: 'left' | 'right', collapsed: boolean) {
+    if (appZonesCollapsed.value[z] === collapsed) return
+    appZonesCollapsed.value = { ...appZonesCollapsed.value, [z]: collapsed }
+  }
 
   function setPageResults(
     results: Map<string, Record<string, unknown>>,
@@ -676,6 +681,7 @@ export const useUiStore = defineStore('ui', () => {
     setCanvasViewport,
     appZonesCollapsed,
     toggleAppZoneCollapsed,
+    setAppZoneCollapsed,
     setPageResults,
     setRunning,
     // 会话级运行态：一条在跑，别的会话照样发得出去（见 setSessionRunning 上那段理由）

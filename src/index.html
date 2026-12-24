@@ -516,6 +516,29 @@
       .an-node-error__actions { display: flex; align-items: center; gap: 10px; }
       .an-node-error__copy { padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 12px; border: 1px solid var(--an-border, rgba(0, 0, 0, 0.10)); background: var(--an-card, #ffffff); color: var(--an-card-foreground, #1d1d1f); }
       .an-node-error__copy:hover { background: var(--an-hover, rgba(0, 0, 0, 0.05)); }
+
+      /* ── 多端适配（批次 1，docs/responsive-spec.md）：≥1024 桌面零改动，以下只写 <1024 分支 ── */
+      @media (max-width: 1023px) {
+        .oa-fatal-main { padding: 20px 24px; }
+        #app-loading .oa-splash-info { padding: 0 18px; gap: 14px; }
+      }
+      @media (max-width: 639px) {
+        .oa-fatal-topbar { padding: 0 8px; gap: 6px; }
+        .oa-fatal-topbar__acts { display: none; }
+        .oa-fatal-topbar__mirror { display: none; }
+        .oa-fatal-topbar__mode-label { display: none; }
+        .oa-fatal-main { padding: 14px 12px; }
+        .an-node-error__meta-row { grid-template-columns: 56px minmax(0, 1fr); }
+        .an-node-error__actions { flex-wrap: wrap; }
+        #app-loading .oa-splash-info {
+          grid-template-columns: auto minmax(0, 1fr);
+          flex-basis: 104px;
+          gap: 10px;
+          padding: 0 14px;
+        }
+        #app-loading .oa-splash-edition { display: none; }
+        #app-loading .oa-splash-tag { display: none; }
+      }
     </style>
 
     <!-- 启动皮肤对齐（首帧前执行，必须内联且必须早于 <body> 渲染）：

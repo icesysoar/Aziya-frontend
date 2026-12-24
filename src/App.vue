@@ -2414,7 +2414,7 @@ function cancelPageEdit() {
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: 40px 56px;
+  padding: clamp(20px, 6vw, 40px) clamp(20px, 8vw, 56px);
   border-radius: 18px;
   border: 2px dashed var(--an-accent);
   background: var(--an-card, #18181a);
@@ -2794,4 +2794,27 @@ function cancelPageEdit() {
   transition: opacity 0.15s ease;
 }
 .app-empty-wf__btn:hover { opacity: 0.9; }
+
+/* ── 多端适配（批次 1，docs/responsive-spec.md）：≥1024 桌面零改动，以下只写 <1024 分支 ── */
+@media (max-width: 1023px) {
+  .azb-aux__rail { flex: 0 0 112px; padding: 8px 6px; }
+  .azb-aux-overlay__top { padding: 0 8px 0 12px; }
+}
+@media (max-width: 639px) {
+  .azb-aux { flex-direction: column; }
+  .azb-aux__rail {
+    flex: 0 0 auto;
+    flex-direction: row;
+    gap: 4px;
+    padding: 4px 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: none;
+    border-bottom: 1px solid var(--an-border);
+  }
+  .azb-aux__tab { padding: 8px 12px; white-space: nowrap; }
+  .azb-aux-overlay__top { height: 48px; padding: 0 6px 0 10px; gap: 4px; }
+  .azb-aux-overlay__tab { padding: 8px 10px; }
+  .azb-aux-overlay__close { width: 40px; height: 40px; }
+}
 </style>

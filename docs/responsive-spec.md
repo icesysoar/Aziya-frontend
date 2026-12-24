@@ -67,3 +67,17 @@
 - 批次 3 面板与弹层：节点库、节点包、市场、属性面板、队列抽屉、对话框组、Stash；面板级统一用 `@container`。
 - 批次 4 触控与回归：44px 命中、长按替代右键、hover-only 降级、safe-area / `dvh`，按本文件第 2 节四个视口截图回归。
 - 验收口径：三基准视口（+ 底线）下逐页走主路径，无横向溢出、无按钮/文字裁切、核心操作可点，桌面 ≥1024 与改造前截图一致。
+
+## 5. 批次 1 落地记录（2026-12-25）
+
+范围：壳骨架（顶栏 / 编排画布三栏 / 应用态停靠 / 启动屏 / 报错页 / 辅助窗）。全部新增样式只落在 `@media (max-width: 1023px)` 与 `@media (max-width: 639px)` 分支内，≥1024 桌面外观零改动。
+
+| 区域 | 文件 | 落地内容 |
+| --- | --- | --- |
+| 主壳顶栏 | `src/ui-AppTopShell.vue` | `<1024` 改两行栅格（第一行左/右簇、第二行页签独占整行），高度自适应；`≤639` 日志胶囊收成 28px 圆钮、模式切换只留图标、隐藏活动提示 |
+| 编排画布 | `src/node-canvas-panel.ts`、`src/node-cap-board-skin.css` | `<1024` 默认收起左右栏（`showLeftPanel/showRightPanel = ref(!narrowViewport)`）；展开时 `.alpha-canvas-panel-root .az-side` 改绝对定位浮层（宽 `min(360px, calc(100vw - 40px))`），`.canvas-narrow-scrim` 点空白收起；跨档用 `matchMedia('(max-width: 1023px)')` 切换 |
+| 应用态停靠 | `src/AppDockLayout.vue`、`src/ui-store.ts`、`src/core-app-dock-theme.css`、`src/core-responsive.ts` | 侧栏初始/占位宽度走 `clampDockSideWidth`（中等档 ≤220、紧凑档 ≤45% 宿主宽）；`<640` 由 `ensureCompactCollapse` 自动收起两侧为单栏，用户展开侧栏时 `compactDockColumnWidths` 按「侧栏≈72%、中栏保底 120」分配列宽；分割条可抓热区在 `<1024` 或粗指针放大到 20px（`-6px` 外扩） |
+| 全局报错页 + 启动屏 | `src/index.html` | `<1024` 收主区/启动信息栏内边距；`≤639` 报错顶栏隐藏圆形动作钮/镜像钮/模式文字、元信息标签列 72→56、操作钮可换行；启动信息栏改两列并隐藏小标签 |
+| 辅助窗 / 全屏浮层 | `src/App.vue` | `<1024` `.azb-aux__rail` 收窄至 112px、浮层顶栏内边距收紧；`≤639` 辅助窗切纵向、侧栏改顶部横向滚动页签、关闭钮 40px；拖放卡内边距改 `clamp()` |
+
+守卫：`src/responsive-spec.test.ts` 的「批次 1」两组用例（纯函数：`clampDockSideWidth` / `compactDockColumnWidths`；接线：上述各文件必须存在对应分支与符号）。

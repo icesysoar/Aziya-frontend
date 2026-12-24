@@ -20,6 +20,8 @@ import { enforceSideMinWidths, columnWidthsPx } from './ui-side-min-width.ts'
 import { leafIdsOf, findColumnLayer } from './core-fill-layout.ts'
 // 2026-11-29 用户裁定：默认摆放三栏均衡（纯函数，见 core-zone-balance.ts 头注）
 import { assignBalancedZones } from './core-zone-balance.ts'
+// 多端适配（批次 1）：侧栏宽度夹取 + <640 单栏列宽分配（纯函数，见 core-responsive.ts）
+import { BREAKPOINTS, clampDockSideWidth, compactDockColumnWidths } from './core-responsive.ts'
 // 应用块查找：nodeId 可按 id / type / title 解析，收在暂存区的也能恢复（纯函数，见 app-block-resolve.ts）
 import { resolveAppBlockId } from './app-block-resolve.ts'
 import {
@@ -263,6 +265,7 @@ function scheduleRailsCheck(): void {
   if (railsCheckTimer != null) window.clearTimeout(railsCheckTimer)
   railsCheckTimer = window.setTimeout(() => {
     railsCheckTimer = null
+    applyCompactColumns()
     ensureRails()
   }, 400)
 }
@@ -371,6 +374,8 @@ function applyCollapse(collapsed: { left: boolean; right: boolean }): void {
     if (!anyHidden) {
       restSnap = null
       schedulePersist()
+      // 窄屏展开侧栏：按单栏比例立即分配列宽（不等 400ms 复核）
+      applyCompactColumns()
     }
     scheduleRailsCheck()
   } catch (e) {
@@ -672,7 +677,7 @@ function orderedPanelIds(api: DockApiLike): string[] {
 
 function sideWidthPx(): number {
   const W = hostViewport().width
-  return Math.max(140, Math.min(380, Math.round(W * 0.2)))
+  return clampDockSideWidth(Math.max(140, Math.min(380, Math.round(W * 0.2))), W)
 }
 
 /* 列层宽度角色分配（原地改 json）: 含占位叶的侧栏列定 sideW, **含真实板块的侧栏列保；原宽**, 中（含中占位）分剩余。与摘挂同口径（columnSide 投票; 占位按其本栏 zone；计票）。⚠️ 真侧栏列不得刷成 sideW（E1 混排现场: 中栏被掏空补占位时, 右栏 454 被；压成 151 = 左钮越权改右栏宽, 违反「右钮只管右栏」不变量）。刚替位真板块的列；自然继承占位原 sideW 宽（替位=同列换叶）, 无需强制 */
@@ -926,7 +931,7 @@ function buildInitial() {
   if (!api) return
   const W = hostViewport().width
   const H = hostViewport().height
-  const sideW = Math.max(200, Math.min(380, Math.round(W * 0.24)))
+  const sideW = clampDockSideWidth(Math.max(200, Math.min(380, Math.round(W * 0.24))), W)
   const bottomH = Math.max(150, Math.min(320, Math.round(H * 0.32)))
 
   const byZone = { left: [] as Participant[], right: [] as Participant[], bottom: [] as Participant[], center: [] as Participant[] }
@@ -1305,6 +1310,47 @@ function refitSidesToViewport(): void {
     }
   } catch (e) { logger.warn('AppDock', 'resize 复核失败（保留增量结果）:', e) }
 }
+/** Compact（<640）：默认单栏 —— 两侧整栏收起（复用既有收起机制），用户仍可用顶栏钮逐侧展开；展开后列宽由 applyCompactColumns 分配 */
+function ensureCompactCollapse(): void {
+  if (typeof window === 'undefined' || window.innerWidth > BREAKPOINTS.compactMax) return
+  if (!ui.appZonesCollapsed.left) ui.setAppZoneCollapsed('left', true)
+  if (!ui.appZonesCollapsed.right) ui.setAppZoneCollapsed('right', true)
+}
+
+/** Compact 且至少展开一侧时，把列宽按「侧栏≈72%、中栏保底 120」重分（只改当前派生视图，不覆盖 canonical 布局） */
+function applyCompactColumns(): void {
+  const api = apiRef.value
+  if (!api || !dockReady.value) return
+  if (window.innerWidth > BREAKPOINTS.compactMax) return
+  const W = hostViewport().width
+  if (!(W > 0)) return
+  let snap: any
+  try { snap = api.toJSON() } catch { return }
+  const root = unwrapToColumns(snap?.grid?.root)
+  if (!root || root.type !== 'branch' || !Array.isArray(root.data) || root.data.length < 2) return
+  const zoneByPanel = new Map<string, Zone>()
+  for (const p of participants.value) zoneByPanel.set(panelId(p.id), p.zone)
+  for (const z of RAIL_ZONES) zoneByPanel.set(railPanelId(z), z === 'center' ? 'center' : z)
+  const cols = root.data as any[]
+  const sides = cols.map((c) => {
+    const side = columnSide(c, zoneByPanel)
+    return side === 'left' || side === 'right' ? side : 'mid'
+  })
+  const targets = compactDockColumnWidths(sides, W)
+  if (!targets) return
+  viewportReflow = true
+  try { api.layout?.(W, hostViewport().height, true) } catch { /* ignore */ }
+  for (let i = 0; i < cols.length; i++) {
+    const col = cols[i]
+    if (col.type !== 'leaf' || typeof col.data?.id !== 'string') continue
+    const group = (api as any).getGroup?.(col.data.id)
+    if (!group?.api?.setSize) continue
+    try { group.api.setSize({ width: targets[i] }) } catch (e) { logger.warn('AppDock', '窄屏列宽设置失败:', col.data.id, e) }
+  }
+  refreshViewportReflowSignature()
+  scheduleSashLabels()
+}
+
 function onViewportResize(): void {
   const w = hostViewport().width
   // 只对宽度变化重排（高度不影响列宽）；8px 内的抖动不重排，免得每帧重建布局
@@ -1313,6 +1359,11 @@ function onViewportResize(): void {
   viewportResizeTimer = window.setTimeout(() => {
     viewportResizeTimer = null
     lastRefitW = hostViewport().width
+    if (window.innerWidth <= BREAKPOINTS.compactMax) {
+      ensureCompactCollapse()
+      applyCompactColumns()
+      return
+    }
     refitSidesToViewport()
   }, 160)
 }
@@ -1452,6 +1503,7 @@ function onReady(event: DockviewReadyEvent) {
     try { event.api.updateOptions({ disableDnd: !editable.value }) } catch (e) { /* 旧版无此选项 */ }
     initStashIfNeeded()
     syncLayout()
+    ensureCompactCollapse()
     restoreStatusStrips()
     scheduleSashLabels()
     layoutDispos = event.api.onDidLayoutChange(() => { schedulePersist(); scheduleSashLabels() })

@@ -63,6 +63,7 @@ import { portHandleId } from './node-port-types.ts';
 // W7.4 (platform-02-8): 节点拖拽状态机抽取
 import { startNodeDrag, readNodeDragPayload, allowNodeDrop } from './node-canvas-drag.ts';
 import { useUiStore } from './ui-store.ts';
+import { layoutTierOf } from './core-responsive.ts';
 import { storeToRefs } from 'pinia';
 // 连线被拒 toast 反馈已随 K4 迁至 use-connection-guard.ts
 import { resolveConfig } from './core-connection-config.ts';
@@ -123,6 +124,11 @@ export default defineComponent({
     name: 'CanvasPanel',
     setup() {
         const ui = useUiStore();
+        // 多端适配（批次 1）：<1024 档左右栏默认收起、展开时浮层覆盖画布（见 node-cap-board-skin.css）
+        const narrowMq = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+            ? window.matchMedia('(max-width: 1023px)')
+            : null;
+        const narrowViewport = ref(narrowMq ? narrowMq.matches : (typeof window !== 'undefined' && layoutTierOf(window.innerWidth) !== 'wide'));
 // 无障碍：端口按数据类型形状区分（色盲友好）。widget-renderers 是纯叶子模块（不碰 store）；故由这里（持 store）把开关置给它；开关变了同步，createHandle/createWidgetHandle 读模块态
 setColorBlindShapes(ui.colorBlindShapes);
 watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
@@ -292,7 +298,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         // ui-57 四次修正: Houdini 曲率自定义边类型注册表；用 markRaw + module 级常量, 保证引用稳定 (vue-flow 对 edgeTypes 做 watch, 变引用会触发递归)
         const houdiniEdgeTypes = markRaw({ houdini: markRaw(HoudiniEdge) });
         // ui-57 六次修正: nodeDefs 已提前到 styledEdges 之前声明 (缓存 key 需要它)。
-        const showRightPanel = ref(true);   // A1: 默认展开右侧属性面板 (ui-20: 去顶栏后左右栏例常驻)
+        const showRightPanel = ref(!narrowViewport.value);   // A1: 默认展开右侧属性面板 (ui-20: 去顶栏后左右栏例常驻; <1024 默认收起)
         // 工作流名 + 状态显示 (Q1/Q2 接入)
         const workflowName = ref('默认工作流'); // 占位串与保存路径共用同一份口径，见 useWorkflowPersistence 的 UNTITLED_WORKFLOW_NAME
         const statusMsg = ref('');           // 操作结果文字 (保存/加载/运行)
@@ -358,7 +364,15 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // S5: 左侧面板切换 (节点库 / 工作流文件)
         const leftPanelMode = ref('nodes'); // 左栏当前页: 'nodes' | 'blueprints' | 'workflows' | 'packages'
-        const showLeftPanel = ref(true);   // A2: 默认展开左侧节点库 (ui-20: 去顶栏后左右栏例常驻)
+        const showLeftPanel = ref(!narrowViewport.value);   // A2: 默认展开左侧节点库 (ui-20: 去顶栏后左右栏例常驻; <1024 默认收起)
+        // 跨档切换：进窄屏收起左右栏，回桌面档恢复默认展开（用户可随时用顶栏钮再切换）
+        function applyNarrowViewport() {
+            const narrow = !!(narrowMq && narrowMq.matches);
+            if (narrow === narrowViewport.value) return;
+            narrowViewport.value = narrow;
+            showLeftPanel.value = !narrow;
+            showRightPanel.value = !narrow;
+        }
         // nodes-66 复验 (P1-1/P1-4/P2-3): 应用形态画布语义 ——；appCanvasActive = 使用中 / 编辑·应用 (画布承载真实 UI)
         const appCanvasActive = computed(() => ui.mode === 'use' || (ui.mode === 'edit' && ui.subState === 'app'));
         // nodes-66 PM 四次驳回 (2026-09-19): 应用形态（含编辑·应用）**整体锁定视口与节点几何** ——；视口禁滚轮缩放/平移，节点禁拖拽（布局调整一律走 AppLayoutChrome 的分割条/tab 拖拽；只写 store.appLayout，绝不写回节点几何）。仅编排态保留 vue-flow 原生编辑
@@ -827,6 +841,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         onMounted(async () => {
             try {
+                narrowMq?.addEventListener?.('change', applyNarrowViewport);
                 // S5 / E5：应用用户主题设置；★ 2026-10-07 修「画布不跟随主题」（用户实拍：切深色后画布底色仍是浅白）：`applyCustomTheme` 把 `--bg-color` 等写进 **`:root` 内联 style；（SettingsModal.vue:181 起），内联样式优先级**高于一切样式表** ⇒；一旦用过 custom 主题，切回 dark/warm-paper 时 `var(--bg-color)` 仍拿到；custom 的 `#ffffff`，画布就是一片浅色，跟不上主题；这里原来**只写不清**（两个 if 都是 `theme === 'custom'`，没有 else）⇒；清除那一步只在设置面板自己那条路上跑（SettingsModal.vue:277-278）；从设置页直接切皮肤、或重启后直接深色，都绕过了它；2026-10-07 那次的修法是「if/else 成对」；2026-10-20 又量到它的下一半：画布自己判 settings.theme 永远认不出「用户存下来的皮肤」（它的 id 不在 theme 那一格里）；于是刷新时走 else 把已存皮肤的颜色清掉。改成只调统一入口 applySavedTheme()
                 applySavedTheme();
                 // nodes-06-1: 启动时注入 ComfyUI 七类媒体端口类型（注册后 getPortColor/getPortShape/连线校验即时生效）
@@ -1145,6 +1160,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             }));
         });
         onBeforeUnmount(() => {
+            narrowMq?.removeEventListener?.('change', applyNarrowViewport);
             if (unsubscribeSettingsSaved) { unsubscribeSettingsSaved(); unsubscribeSettingsSaved = null; }
             registerShellCanvasAutomationHost(null);
             document.removeEventListener('keydown', onKeyDown, true);
@@ -1679,8 +1695,16 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             // render 内禁止副作用调用: 原此处 logger.info(...) 每次渲染都执行；会经 Logger sinks 产生响应式通知 → 触发回写 → render 再重入 → 无限循环；(Maximum recursive updates, __r 从 render 里暴涨到 700+ 而数据层计数全低)
             try {
             return h('div', {
-                style: 'display:flex;width:100%;height:100%;overflow:hidden',
+                class: 'alpha-canvas-panel-root',
+                style: 'position:relative;display:flex;width:100%;height:100%;overflow:hidden',
             }, [
+                // 窄屏抽屉遮罩（批次 1）：左右栏浮层打开时点空白处收起两栏；桌面档不渲染
+                (narrowViewport.value && (showLeftPanel.value || showRightPanel.value))
+                    ? h('div', {
+                        class: 'canvas-narrow-scrim',
+                        onClick: () => { showLeftPanel.value = false; showRightPanel.value = false; },
+                    })
+                    : null,
                 // 左侧: 节点模式**唯一**的那一栏 (A2: 默认隐藏, 由左栏图标切换)；nodes-66 复验 (P2-3): 应用形态收起编排 chrome —— 左栏不渲染；四页（节点 / 蓝图 / 工作流 / 节点包）都在这一件里换，不再整件换掉
                 (showLeftPanel.value && !appCanvasActive.value)
                     ? h(NodeLibraryPanel, {

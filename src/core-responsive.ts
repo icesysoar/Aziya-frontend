@@ -51,3 +51,40 @@ export function layoutTierOf(width: number): LayoutTier {
   if (width < BREAKPOINTS.wideMin) return 'medium'
   return 'wide'
 }
+
+/**
+ * 应用态停靠侧栏宽度夹取（批次 1）：输入按桌面公式算出的基数 + 宿主容器宽，返回实际可用宽。
+ * - Wide（≥1024）：原样返回（桌面外观 0 改动）
+ * - Medium（640–1023）：上限 220（与既有侧栏最小宽 220 对齐，不再把中栏挤成 368 以下）
+ * - Compact（≤639）：上限 min(220, 宿主宽×45%)，且不低于 120（单栏优先，侧栏只是临时抽屉宽度）
+ */
+export function clampDockSideWidth(base: number, hostWidth: number): number {
+  if (hostWidth >= BREAKPOINTS.wideMin) return base
+  if (hostWidth >= BREAKPOINTS.mediumMin) return Math.min(base, 220)
+  const cap = Math.max(120, Math.min(220, Math.round(hostWidth * 0.45)))
+  return Math.min(base, cap)
+}
+
+/**
+ * Compact 停靠列宽分配（批次 1）：仅用于 <640 且至少展开了一侧侧栏时。
+ * 返回与 `sides` 等长的目标像素宽数组；宽屏（≥640）或没有侧栏 → null（调用方不干预）。
+ * 规则：单侧展开时侧栏 ≈72% 宿主宽（160–宿主宽-120），中列至少保 120；两侧都展开时中列保 120、两栏平分其余。
+ */
+export function compactDockColumnWidths(
+  sides: ReadonlyArray<'left' | 'right' | 'mid'>,
+  hostWidth: number,
+): number[] | null {
+  if (!(hostWidth > 0) || hostWidth > BREAKPOINTS.compactMax) return null
+  const sideCount = sides.filter((s) => s !== 'mid').length
+  const midCount = sides.filter((s) => s === 'mid').length
+  if (!sideCount) return null
+  if (sideCount === 1) {
+    const cap = Math.max(160, hostWidth - 120)
+    const sideW = Math.min(cap, Math.max(160, Math.round(hostWidth * 0.72)))
+    const remain = Math.max(120, hostWidth - sideW)
+    return sides.map((s) => (s === 'mid' ? (midCount ? Math.floor(remain / midCount) : 0) : sideW))
+  }
+  const sideW = Math.max(120, Math.round((hostWidth - 120) / 2))
+  const midW = Math.max(120, hostWidth - sideW * 2)
+  return sides.map((s) => (s === 'mid' ? (midCount ? Math.floor(midW / midCount) : 0) : sideW))
+}
