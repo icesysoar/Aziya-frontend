@@ -262,7 +262,7 @@ const CSS = `
 .wq-board__cards{display:flex;flex-wrap:wrap;gap:8px;flex-shrink:0}
 .wq-board__card{border:1px solid var(--an-border);border-radius:var(--an-radius-sm);padding:6px 8px;background:var(--an-surface);display:flex;flex-direction:column;gap:2px}
 .wq-board__card strong{font-size:var(--an-text-xs);color:var(--an-muted-foreground);font-weight:500}
-.wq-board__num{display:inline-block;min-width:16px;padding:0 4px;border-radius:999px;background:color-mix(in srgb,var(--an-primary) 16%,transparent);color:var(--an-primary);font-family:var(--font-family-mono,monospace);font-size:var(--an-text-xs);font-weight:600;text-align:center;line-height:16px;font-variant-numeric:tabular-nums}
+.wq-board__num{display:inline-block;min-width:16px;padding:0 4px;border-radius:999px;background:var(--an-primary-tint);color:var(--an-primary);font-family:var(--font-family-mono,monospace);font-size:var(--an-text-xs);font-weight:600;text-align:center;line-height:16px;font-variant-numeric:tabular-nums}
 .wq-board__num.is-raw{background:var(--an-bg-soft);color:var(--an-muted-foreground)}
 .wq-board__paths{display:flex;gap:6px;flex-wrap:wrap}
 .wq-board__path{padding:2px 8px;border-radius:var(--an-radius-sm);border:1px solid var(--an-border);color:var(--an-muted-foreground);font-size:var(--an-text-xs)}
@@ -295,7 +295,7 @@ const CSS = `
 .wq-board__chips{display:flex;flex-wrap:wrap;gap:6px;max-height:150px;overflow:auto}
 .wq-board__chip{border:1px solid var(--an-border);border-radius:var(--an-radius-sm);background:var(--an-surface);color:var(--an-foreground);font-size:var(--an-text-xs);padding:2px 8px;cursor:pointer;white-space:nowrap}
 .wq-board__chip:hover{border-color:var(--an-primary)}
-.wq-board__chip.is-on{border-color:var(--an-primary);color:var(--an-primary);background:color-mix(in srgb,var(--an-primary) 12%,transparent)}
+.wq-board__chip.is-on{border-color:var(--an-primary);color:var(--an-primary);background:var(--an-primary-tint)}
 .wq-board__mwrap{overflow-x:auto;flex-shrink:0}
 .wq-board__matrix th{text-align:center;font-size:var(--an-text-xs);padding:2px 4px}
 .wq-board__mcat{text-align:left;white-space:nowrap;font-size:var(--an-text-xs);color:var(--an-muted-foreground);min-width:76px}

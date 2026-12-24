@@ -100,6 +100,10 @@ function convertWidget(name, w, defaults) {
 /** 原版端口是 {type, zone}，v2 只要 type —— zone 由壳固定（输入顶 / 输出底）。 */
 function convertPorts(ports) {
   const out = {}
-  for (const [name, p] of Object.entries(ports || {})) out[name] = (p && typeof p === 'object') ? { type: p.type } : { type: p }
+  for (const [name, p] of Object.entries(ports || {})) {
+    if (p && typeof p === 'object') {
+      out[name] = { type: p.type, ...(typeof p.required === 'boolean' ? { required: p.required } : {}) }
+    } else out[name] = { type: p }
+  }
   return out
 }

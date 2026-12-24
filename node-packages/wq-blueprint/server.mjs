@@ -72,6 +72,7 @@ const CORS_HEADERS = {
 
 /** 请求统计（诊断轮询风暴；每 15s 汇总一行） */
 const REQ_STATS = new Map()
+/* check:package-ok:unref-timer */
 setInterval(() => {
   if (!REQ_STATS.size) return
   const parts = [...REQ_STATS].map(([p, c]) => `${p}×${c}`)
