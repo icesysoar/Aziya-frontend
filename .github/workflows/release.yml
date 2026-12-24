@@ -205,19 +205,28 @@ jobs:
         run: |
           set -euo pipefail
           V="${{ needs.verify.outputs.version }}"
-          # 2026-12-24：tar czf out/... 报 "tar: stdout: write error"（df 显示 82G 可用，不是 ENOSPC）。
-          # 先打诊断、改在 RUNNER_TEMP 里成包再拷进 out/，把 gzip/out 两个变量拆开定位。
+          # 2026-12-24：GNU tar 调外部 gzip 子进程在 ubuntu-24.04 运行器上直接 EPIPE
+          # （tar 报 "tar: stdout: write error"；df 82G 可用、ulimit 无限、换 RUNNER_TEMP 仍失败）。
+          # 改为：tar 只打裸包（不碰外部 gzip）→ Node 内置 zlib 压缩并回读校验，绕开外部 gzip。
           rm -rf out/linux-unpacked
-          echo "--- diag ---"
-          which tar gzip || true
-          tar --version | head -1 || true
-          gzip --version | head -1 || true
-          ulimit -f || true
-          df -h . "$RUNNER_TEMP" || true
-          ls -la out/ || true
-          tar czf "${RUNNER_TEMP}/aziya-dist-${V}.tar.gz" -C . dist
-          tar tzf "${RUNNER_TEMP}/aziya-dist-${V}.tar.gz" | grep -qx 'dist/index.html'
-          cp "${RUNNER_TEMP}/aziya-dist-${V}.tar.gz" "out/aziya-dist-${V}.tar.gz"
+          if ! printf 'probe' | gzip > "${RUNNER_TEMP}/gzip-probe.gz" 2>"${RUNNER_TEMP}/gzip-probe.err"; then
+            echo "WARN: 外部 gzip 不可用 rc=$? err=$(cat "${RUNNER_TEMP}/gzip-probe.err" 2>/dev/null || true)"
+          fi
+          tar cf "${RUNNER_TEMP}/aziya-dist-${V}.tar" -C . dist
+          tar tf "${RUNNER_TEMP}/aziya-dist-${V}.tar" | grep -qx 'dist/index.html'
+          node -e "
+            const zlib = require('zlib'), fs = require('fs')
+            const [src, dst] = process.argv.slice(1)
+            const raw = fs.readFileSync(src)
+            const gz = zlib.gzipSync(raw, { level: 9 })
+            fs.writeFileSync(dst + '.tmp', gz)
+            const back = zlib.gunzipSync(fs.readFileSync(dst + '.tmp'))
+            if (back.length !== raw.length || !back.includes(Buffer.from('dist/index.html'))) {
+              console.error('gz verify failed'); process.exit(1)
+            }
+            fs.renameSync(dst + '.tmp', dst)
+            console.log('aziya-dist ok ' + raw.length + ' -> ' + gz.length + ' bytes')
+          " "${RUNNER_TEMP}/aziya-dist-${V}.tar" "out/aziya-dist-${V}.tar.gz"
 
       - name: Collect Linux assets
         id: linux-assets
