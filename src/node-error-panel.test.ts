@@ -27,16 +27,18 @@ describe('报错进应用面板（撤浮窗）+ 牌面浅线/三角层级修正'
     expect(Number(z![1])).toBeLessThan(0);
   });
 
-  it('牌上不多画斜切分隔线，只留原版竖条纹', () => {
+  it('牌切分线由旗标按钮内边界现算（plateGeo.cuts），不画手写竖条纹', () => {
     const layout = read('node-alpha-node-layout-fix.css');
     const cut = layout.match(/\.alpha-node__plate-cut\s*\{([^}]*)\}/);
     expect(cut).toBeTruthy();
-    expect(cut![1]).toMatch(/stroke:\s*none/);
+    expect(cut![1]).toMatch(/stroke:\s*var\(--an-tile-cut/);
+    expect(layout).not.toContain('alpha-node__plate-stripes');
     const tile = read('node-tile-view.ts');
-    expect(tile).not.toContain("class: 'alpha-node__plate-cut'");
+    expect(tile).toContain("class: 'alpha-node__plate-cut'");
+    expect(tile).not.toContain("class: 'alpha-node__plate-stripes'");
   });
 
-  it('出错节点的应用面板渲染 Node Info 内容而不是空白卡，页眉不用扇形 i 图标', () => {
+  it('出错节点的应用面板渲染壳统一错误视图而不是空白卡/Houdini Node Info', () => {
     setNodeStatus('err-panel', 'error');
     setNodeErrorText('err-panel', 'Unable to open file "E:/weixin/1.fbx"');
     setNodeRuntime('err-panel', { status: 'error', cookCount: 2, revision: 1, cached: false, duration: 0.03 });
@@ -47,10 +49,13 @@ describe('报错进应用面板（撤浮窗）+ 牌面浅线/三角层级修正'
       },
     });
     const html = w.html();
-    expect(html).toContain('an-node-info');
-    expect(html).toContain('1 Error');
+    expect(html).toContain('an-node-error');
+    expect(html).toContain('节点执行失败');
     expect(html).toContain('Unable to open file');
-    expect(html).toContain('Last Cook Time');
+    expect(w.findAll('.an-error-tri').length).toBe(1);
+    expect(html).not.toContain('an-node-info');
+    expect(html).not.toContain('Last Cook Time');
+    expect(w.findAll('button').length).toBe(0);
     expect(html).not.toContain('alpha-node-page__icon-svg');
     expect(w.find('.alpha-node-page__head').exists()).toBe(false);
   });
@@ -65,12 +70,13 @@ describe('报错进应用面板（撤浮窗）+ 牌面浅线/三角层级修正'
     expect(w.find('.alpha-node__tile-summary--type')?.text()).toContain('1.fbx');
   });
 
-  it('牌 SVG 实渲染：0 条斜切分隔线、5 条竖条纹', () => {
+  it('牌 SVG 实渲染：切分线条数 = 旗标按钮几何 cuts，无竖条纹', () => {
     const w = mount(defineComponent({
       render: () => renderNodeTile('cut1', null, { id: 'cut1', data: {}, selected: false }),
     }));
-    expect(w.findAll('.alpha-node__plate-cut').length).toBe(0);
-    const d = w.find('.alpha-node__plate-stripes').attributes('d') || '';
-    expect(d.match(/M/g)?.length).toBe(5);
+    const cuts = w.findAll('.alpha-node__plate-cut');
+    expect(cuts.length).toBe(1);
+    expect((cuts[0].attributes('d') || '').match(/M/g)?.length).toBe(4);
+    expect(w.find('.alpha-node__plate-stripes').exists()).toBe(false);
   });
 });

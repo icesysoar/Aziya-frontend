@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent } from 'vue'
 import { mount } from '@vue/test-utils'
 import { openNodeInfo, closeNodeInfo, isNodeInfoOpen, buildNodeInfoElement, nodeInfoElement } from './node-info.ts'
+import { buildNodeErrorElement } from './node-error-view.ts'
 import { renderNodeTile } from './node-tile-view.ts'
 import { clearNodeRuntime, setNodeRuntime, clearNodeErrorText, setNodeErrorText } from './core-execution-status.ts'
 import { getMissingNodeComponent } from './node-error-card.ts'
@@ -93,7 +94,7 @@ describe('Node Info（Houdini 实拍结构：标题 + 折叠错误区 + 三角�
     expect(isNodeInfoOpen()).toBe(false)
   })
 
-  it('运行时 error：点红三角 / MMB 都把 Node Info 送到应用面板，不再弹浮窗', async () => {
+  it('运行时 error：点红三角 / MMB 都把统一错误视图数据送到应用面板，不再弹浮窗', async () => {
     setNodeRuntime('n1', { status: 'error', cookCount: 2, revision: 1, cached: false, duration: 12.5 })
     setNodeErrorText('n1', '执行器报错：输入字段 selectedDoc 缺失')
     const wrapper = mountTile('n1')
@@ -109,10 +110,10 @@ describe('Node Info（Houdini 实拍结构：标题 + 折叠错误区 + 三角�
     expect(isNodeInfoOpen()).toBe(false)
     expect(events.length).toBe(1)
     expect(events[0].nodeId).toBe('n1')
-    const pane = buildNodeInfoElement(events[0].info)
-    expect(pane.querySelector('.an-node-info__msg')?.textContent).toContain('执行器报错')
-    expect([...(pane.querySelectorAll('.an-node-info__stat-label') || [])].map((e) => e.textContent))
-      .toEqual(['Last Cook Time', 'Total Cooks'])
+    const pane = buildNodeErrorElement(events[0].info)
+    expect(pane.querySelector('.an-node-error__kind')?.textContent).toBe('节点执行失败')
+    expect(pane.querySelector('.an-node-error__message')?.textContent).toContain('执行器报错')
+    expect(pane.querySelectorAll('.an-error-tri').length).toBe(1)
 
     await wrapper.find('.alpha-node__tile').trigger('mousedown', { button: 1 })
     expect(events.length).toBe(2)
@@ -122,17 +123,20 @@ describe('Node Info（Houdini 实拍结构：标题 + 折叠错误区 + 三角�
   })
 
   it('缺节点：错误原因经同一事件桥交给应用面板（节点画面仍只有名字）', async () => {
-    // 缺节点组件把原因/恢复提示经 renderNodeTile 的 info.errors 传给应用面板
+    // 缺节点组件把标准错误视图数据经 renderNodeTile 的 error 传给应用面板
     //（Handle 需要 vue-flow 注入，裸 jsdom 挂不了整颗组件；节点画面只有名字由 node-error-card.test 钉住）
     const comp = getMissingNodeComponent('demo.missing/node')
     expect(comp).toBeTruthy()
     const fs = await import('node:fs')
     const src = fs.readFileSync('src/node-error-card.ts', 'utf8')
-    expect(src).toContain('info: { errors: [`${info.reason} ${info.hint}`] }')
+    expect(src).toContain("kind: 'missing'")
 
     const wrapper = mountTile('m1', 'demo.missing/node', {
       badges: [{ kind: 'error', title: 'Error Badge' }],
-      info: { errors: ['包加载失败：入口文件缺失 装好对应节点包，或在「节点包」里确认已启用；修好后重载工作流即可恢复。'] },
+      error: {
+        kind: 'missing', kindLabel: '节点加载失败', nodeTitle: 'demo.missing/node',
+        message: '包加载失败：入口文件缺失', hint: '装好对应节点包，或在「节点包」里确认已启用；修好后重载工作流即可恢复。',
+      },
     })
     expect(wrapper.find('.alpha-node__tile-name').text()).toBe('demo.missing/node')
     expect(wrapper.find('.an-chip').exists()).toBe(true)
@@ -142,9 +146,9 @@ describe('Node Info（Houdini 实拍结构：标题 + 折叠错误区 + 三角�
     await wrapper.find('.alpha-node__tile-error').trigger('click')
     expect(isNodeInfoOpen()).toBe(false)
     expect(events.length).toBe(1)
-    const text = buildNodeInfoElement(events[0].info).querySelector('.an-node-info__msg')?.textContent || ''
-    expect(text).toContain('包加载失败：入口文件缺失')
-    expect(text).toContain('节点包')
+    const pane = buildNodeErrorElement(events[0].info)
+    expect(pane.textContent).toContain('包加载失败：入口文件缺失')
+    expect(pane.textContent).toContain('节点包')
     window.removeEventListener('alpha-node-page-open', onOpen)
     wrapper.unmount()
   })

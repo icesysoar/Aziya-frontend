@@ -1,6 +1,10 @@
 import { defineComponent, h } from 'vue';
 import { createHandle } from './node-widget-renderers.ts';
 import { addExecutionLog } from './core-execution-log.ts';
+import { nodeStatus } from './core-node-status.ts';
+import { isNodeBypassed, isNodeMuted } from './node-bypass.ts';
+import { dispatchNodeFlagToggle } from './node-flag-family-wiring.ts';
+import { shapeForNodeType } from './node-shape-registry.ts';
 import { renderNodeTile } from './node-tile-view.ts';
 import { missingNodeErrorInfo } from './node-info.ts';
 export { missingNodeErrorInfo } from './node-info.ts';
@@ -99,22 +103,50 @@ export function getMissingNodeComponent(nodeType: string, ports?: MissingNodePor
     props: ['id', 'data', 'selected'],
     setup(props) {
       return () => {
-        const info = missingNodeErrorInfo(nodeType, props.data as Record<string, unknown> | null);
+        const data = (props.data || {}) as Record<string, unknown>;
+        const info = missingNodeErrorInfo(nodeType, data);
         const { inputs, outputs } = normalized;
         const errorTip = `${info.title}：${info.reason} ${info.hint}`;
-        // Houdini 原版：节点就是那张瓦片牌（中间原图标芯片 + 牌切板 + 名字在牌右侧），
-        // 报错是牌左缘单独一枚红色三角感叹号；不加红环、不写文案、不顶掉中间图标。
+        const status = nodeStatus.value.get(String(props.id));
+        // 报错节点仍保持普通瓦片的完整造型与交互：同样的根类/形状、图标芯片、旗标按钮都可点、
+        // 双击进节点页；报错只多一枚位于牌后左侧的红三角徽标，不改牌面和按钮。
         return h('div', {
-          class: [MISSING_NODE_ERROR_CLASS, 'alpha-node', 'alpha-node--data', 'alpha-node--compact'],
-          'data-shape': 'rect',
+          class: [
+            MISSING_NODE_ERROR_CLASS,
+            'alpha-node',
+            'alpha-node--data',
+            'alpha-node--app-form',
+            'alpha-node--compact',
+            {
+              'alpha-node--selected': !!props.selected,
+              'alpha-node--bypassed': isNodeBypassed(props),
+              'alpha-node--muted': isNodeMuted(props),
+              'alpha-node--frozen': !!data.frozen,
+              'alpha-node--running': status === 'running',
+              'alpha-node--done': status === 'done',
+              'alpha-node--error': status === 'error',
+            },
+          ],
+          'data-shape': shapeForNodeType(info.type, data.shape),
           'data-missing-node': info.type,
         }, [
           ...inputs.map((p, i) => createHandle('target', p.name, p.portType, i, inputs.length, '', 'main', null)),
           renderNodeTile(info.type, null, props, {
             displayTitle: info.type,
             badges: [{ kind: 'error', title: errorTip }],
-            // Houdini：错误消息在 Node Info 里读（badges.txt / error.mako），节点上只留红点
-            info: { errors: [`${info.reason} ${info.hint}`] },
+            error: {
+              kind: 'missing',
+              kindLabel: '节点加载失败',
+              nodeTitle: info.type,
+              message: info.reason,
+              hint: info.hint,
+            },
+            onToggle: () => {
+              window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(props.id) } }));
+            },
+            onFlagClick: (slot, e) => {
+              dispatchNodeFlagToggle(props.id, info.type, slot, !!(e && e.shiftKey));
+            },
           }),
           ...outputs.map((p, i) => createHandle('source', p.name, p.portType, i, outputs.length, '', 'main', null)),
         ]);

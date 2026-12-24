@@ -161,6 +161,28 @@ export function flagKeyAtSlot(family: string, slot: number, shift = false): stri
   return STATE_BY_HOUDINI_FLAG[letter] || null
 }
 
+/** 瓦片旗标槽点击的唯一派发口：普通节点与缺节点错误板共用这一份，保证两边按钮行为一致。 */
+export function dispatchNodeFlagToggle(
+  nodeId: unknown,
+  nodeType: unknown,
+  slot: number,
+  shift = false,
+): boolean {
+  const id = String(nodeId || '')
+  if (!id) return false
+  const family = flagFamilyForType(nodeType)
+  const flag = flagKeyAtSlot(family, slot, shift)
+  if (!flag) {
+    const why = flagMissingReason(family, slot)
+    if (why) console.warn(`[节点旗标] ${why}；点击已忽略，未改动任何状态。`)
+    return false
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('alpha-node-flag-toggle', { detail: { nodeId: id, flag } }))
+  }
+  return true
+}
+
 /** 没接的旗点名报出：族/槽/字母/色名全带上，避免「点了没反应却不知道为什么」。 */
 export function flagMissingReason(family: string, slot: number): string | null {
   const def = flagFamilyOf(family)

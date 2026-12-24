@@ -987,9 +987,11 @@
 /* 斜切分隔线：非等比缩放下必须走 non-scaling-stroke，否则线宽跟着被拉扁。
    颜色取**中性灰**而不是 --an-tile-ink（那个是给深底用的白）：浅底节点上白色 22% 等于没画。 */
 .node-editor-shell .alpha-node__plate-cut {
-  /* 2026-12-24 用户纠偏「节点上面多出了很多条很浅的分隔线」：斜切分隔线全部不画，牌面只留竖条纹 */
-  stroke: none;
-  display: none;
+  /* 旗标按钮切分线（由 plateGeo.cuts 现算，非手画装饰线）；颜色走壳令牌 */
+  stroke: var(--an-tile-cut, rgba(118, 118, 136, 0.55));
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
 }
 /* （2026-12-18 闭合描边补位退役：分割线改按 Houdini 原版内边界规则
    现算 —— node-plate-cuts.ts，circle 径向/多段边界由逐条 line 画出，不再需要整圈描边） */
@@ -1063,16 +1065,87 @@
 /* 被调用数据按类型分色：数值/几何/组沿蓝，字符串/文件路径走黄 */
 .node-editor-shell .alpha-node__tile-summary--value { color: var(--an-node-summary); }
 .node-editor-shell .alpha-node__tile-summary--type { color: var(--an-node-summary-type); }
-/* 报错内容住进应用面板（撤掉浮窗）：取消浮窗的定位/圆角/阴影/定宽，铺满宿主 */
-.node-editor-shell .alpha-node-page__info { flex: 1 1 auto; overflow: auto; min-height: 0; }
-.node-editor-shell .alpha-node-page__info > .an-node-info {
-  position: static;
+/* 报错视图宿主：铺满节点页/应用面板正文，内容滚动 */
+.node-editor-shell .alpha-node-page__error { flex: 1 1 auto; overflow: auto; min-height: 0; }
+/* ── 节点报错统一视图（壳标准；任何节点共用同一份，规格见 docs/node-error-display.md） ── */
+.node-editor-shell .an-node-error {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   width: 100%;
-  min-width: 0;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
+  max-width: 680px;
+  padding: 8px 10px 4px;
+  box-sizing: border-box;
+  color: var(--an-card-foreground);
 }
+.node-editor-shell .an-node-error__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.node-editor-shell .an-node-error__icon {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--an-error-badge);
+}
+.node-editor-shell .an-node-error__icon .an-error-tri { width: 28px; height: 28px; display: block; }
+.node-editor-shell .an-node-error__titles { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.node-editor-shell .an-node-error__kind {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--an-danger-fg, var(--an-error-badge));
+}
+.node-editor-shell .an-node-error__node {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--an-muted-foreground);
+  overflow-wrap: anywhere;
+}
+.node-editor-shell .an-node-error__node strong { font-weight: 600; color: var(--an-card-foreground); }
+.node-editor-shell .an-node-error__node-type { margin-left: 6px; }
+.node-editor-shell .an-node-error__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  box-sizing: border-box;
+  background: var(--an-danger-bg);
+  border: 1px solid var(--an-border);
+  border-left: 3px solid var(--an-error-badge);
+  border-radius: var(--an-radius-md, 8px);
+}
+.node-editor-shell .an-node-error__label {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--an-muted-foreground);
+}
+.node-editor-shell .an-node-error__message {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--an-card-foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.node-editor-shell .an-node-error__hint {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--an-border);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--an-muted-foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.node-editor-shell .an-node-error__hint-label { font-size: 11px; font-weight: 600; }
 .node-editor-shell .alpha-node-page__icon--error {
   width: 44px;
   height: 44px;
@@ -1082,14 +1155,6 @@
   color: var(--an-error-badge);
 }
 .node-editor-shell .alpha-node-page__icon--error .an-error-tri { width: 40px; height: 40px; }
-/* 牌竖条纹（实拍周期 ≈ 牌宽/7，细暗线；只画形制，不改用户选色） */
-.node-editor-shell .alpha-node__plate-stripes {
-  fill: none;
-  stroke: var(--an-tile-stripe);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
-  pointer-events: none;
-}
 /* 改名双名（2026-12-18 用户口述原版样式）：原类型名灰显小字缀在新名后 —— 新名吃
    .alpha-node__tile-name 的主色（强对比），原名走 muted 色轴，不硬编码 hex */
 .node-editor-shell .alpha-node__tile-name-orig {

@@ -12,6 +12,7 @@ import {
   MISSING_NODE_SENTINEL,
 } from './node-error-card.ts'
 import { clearExecutionLogs, executionLogs } from './core-execution-log.ts'
+import { shapeForNodeType } from './node-shape-registry.ts'
 
 const REPO = process.cwd()
 
@@ -78,7 +79,7 @@ describe('未注册节点的 Houdini 错误徽标（替代 Vue Flow 默认白卡
     expect(rootCls).toContain('alpha-node--compact')
     expect(rootCls).not.toContain('alpha-node--error')
     expect(rootCls).not.toContain('alpha-node--fallback')
-    expect(root.props?.['data-shape']).toBe('rect')
+    expect(root.props?.['data-shape']).toBe(shapeForNodeType('demo.missing/node'))
     const byClass = (cls: string) => nodes.find((n) => classOf(n).split(/\s+/).includes(cls))
     // 节点是 Houdini 瓦片：牌 + 牌外右侧名字，不再是卡片（无 __title/__body 产品文案）
     expect(byClass('alpha-node__tile')).toBeTruthy()

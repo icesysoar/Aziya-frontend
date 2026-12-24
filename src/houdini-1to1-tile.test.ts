@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { renderErrorTriangleSvg, ERROR_TRIANGLE_PATH } from './node-error-mark.ts';
-import { buildNodeInfoElement } from './node-info.ts';
+import { buildNodeErrorElement } from './node-error-view.ts';
 
 const REPO = path.resolve(__dirname, '..');
 const read = (f: string) => fs.readFileSync(path.join(REPO, 'src', f), 'utf8');
@@ -37,37 +37,34 @@ describe('Houdini 21 节点牌 1:1 还原（2026-12-24 实拍 + 原版源码）'
     expect(layout).toContain('--an-node-summary: #76a8e1');
   });
 
-  it('牌按 Houdini 竖条纹形制绘制，名字右侧大字 + 下方蓝色参数摘要', () => {
+  it('牌切分线按旗标按钮多边形内边界绘制，名字右侧大字 + 下方参数摘要', () => {
     const tile = read('node-tile-view.ts');
-    expect(tile).toContain('alpha-node__plate-stripes');
+    expect(tile).toContain('alpha-node__plate-cut');
+    expect(tile).not.toContain('alpha-node__plate-stripes');
     expect(tile).toContain('alpha-node__tile-summary');
     const layout = read('node-alpha-node-layout-fix.css');
-    expect(layout).toMatch(/\.alpha-node__plate-stripes\s*\{[^}]*stroke:\s*var\(--an-tile-stripe\)/);
+    expect(layout).toMatch(/\.alpha-node__plate-cut\s*\{[^}]*stroke:\s*var\(--an-tile-cut/);
     expect(layout).toMatch(/\.alpha-node__tile-summary\s*\{[^}]*color:\s*var\(--an-node-summary\)/);
   });
 
-  it('Node Info 按原版排版：路径、44px 大图标、灰底折叠条、两列统计；无摆设按钮', () => {
-    const el = buildNodeInfoElement({
-      title: 'subdivide1',
-      type: 'Subdivide (subdivide1)',
-      path: '/obj/geo1/',
-      rows: [{ severity: 'error', message: 'Invalid source /obj/geo1/file1' }],
-      stats: [
-        { label: 'Last Cook Time', value: '0.03ms' },
-        { label: 'Total Cooks', value: '2' },
-      ],
+  it('报错视图按壳标准：一枚 28px 三角 + 类别标题 + 节点身份 + 报错信息，无按钮/统计/Houdini 双三角', () => {
+    const el = buildNodeErrorElement({
+      kind: 'runtime',
+      kindLabel: '节点执行失败',
+      nodeTitle: 'subdivide1',
+      nodeType: 'Subdivide',
+      message: 'Invalid source /obj/geo1/file1',
     });
-    expect(el.querySelector('.an-node-info__path')?.textContent).toBe('/obj/geo1/');
-    expect(el.querySelector('.an-node-info__icon')).toBeTruthy();
-    expect(el.querySelector('.an-node-info__toolbar')).toBeNull();
-    expect(el.querySelector('.an-node-info__close')).toBeNull();
-    expect(el.querySelector('.an-node-info__bar-top')).toBeNull();
-    expect(el.querySelector('.an-node-info__section-head')?.classList.contains('an-node-info__bar')).toBe(true);
-    expect(el.querySelector('.an-node-info__userdata')).toBeNull();
-    expect(el.querySelector('.an-node-info__comment')).toBeNull();
-    expect(el.querySelectorAll('.an-node-info__stat').length).toBe(2);
-    const skin = read('node-houdini-node-skin.css');
-    expect(skin).toMatch(/\.an-node-info__icon\s*\{[^}]*width:\s*44px/);
-    expect(skin).toMatch(/\.an-node-info__section-head\.an-node-info__bar\s*\{[^}]*background:\s*var\(--an-nodeinfo-bar\)/);
+    expect(el.classList.contains('an-node-error')).toBe(true);
+    expect(el.querySelectorAll('.an-error-tri').length).toBe(1);
+    expect(el.querySelector('.an-node-error__kind')?.textContent).toBe('节点执行失败');
+    expect(el.querySelector('.an-node-error__node')?.textContent).toContain('subdivide1');
+    expect(el.querySelector('.an-node-error__message')?.textContent).toContain('Invalid source');
+    expect(el.querySelectorAll('button').length).toBe(0);
+    expect(el.querySelector('.an-node-info')).toBeNull();
+    expect(el.textContent).not.toContain('Last Cook Time');
+    const layout = read('node-alpha-node-layout-fix.css');
+    expect(layout).toMatch(/\.an-node-error__icon\s*\{[^}]*width:\s*28px/);
+    expect(layout).toMatch(/\.an-node-error__body\s*\{[^}]*border-left:\s*3px solid var\(--an-error-badge\)/);
   });
 });

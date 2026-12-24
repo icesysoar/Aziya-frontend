@@ -14,7 +14,7 @@ import { isNodeBypassed } from './node-bypass.ts';
 import { isNodeMuted } from './node-bypass.ts';
 // 节点图标色单一口径：用户选色 > 包声明色 > Houdini default.nodecolors 类型色 > CSS 中性灰；只写 --node-color，不碰板体 --node-bg（v25 素板裁定）
 import { resolveNodeColor } from './node-type-color.ts';
-import { flagFamilyForType, flagKeyAtSlot, flagMissingReason } from './node-flag-family-wiring.ts';
+import { dispatchNodeFlagToggle } from './node-flag-family-wiring.ts';
 // 收起态瓦片：形状与旗标语义来自 Houdini 的外观蓝图（lib/node-tile.ts 只给判据，颜色在 CSS）；—— 瓦片拼装（renderNodeTile）已搬进 nodes/node-tile-view.ts 共享件，本文件只取件；助手活动可视链路（用户 2026-10-05）：机器面/接管助手正在操作本节点 → 标题高亮；状态源 = 后端 /api/run/activity 的前端单例轮询（composable 模块级单例，与 AppTopShell 同一份）；⚠️ 这里只接 `isNodeOperating(id)`（**按键粒度**），刻意不接那份整页状态 ref：卡片渲染函数读一个 ref 就等于给全部 N 张卡注册依赖，而那条轮询每 3 秒回一次 ——；换一次引用就是一次全画布重渲染（用户 2026-10-05 报「切工作流卡、顶部滑块卡、整体很卡」；的主因之一）。按键索引只有真变（换节点/收工）才惊动涉及的那一两张卡；顶栏那种**面板级**消费方（就一处 tab 列表）读整份 ref 才是正确用法，两者刻意分开
 import { isNodeOperating } from '../node-packages/agent/core/composable-use-assistant-activity.ts';
 // nodes-10: 可用性门求值核心 (TTL 缓存 + 抖动容错)
@@ -709,15 +709,8 @@ function createNodeComponent(nodeDef) {
 
       // Houdini 式旗标槽点击（2026-11-18 用户「四个边的按钮都能按功能去点击」）：与 openNodePageFromTile 同一先例 —— 节点渲染层拿不到 CanvasPanel 的 ref，走 window 事件桥；slot → 旗标映射照 Houdini NodeShapeFlags/sop.json：0 bypass / 1 lock(+secondary K 软锁)；2 template(mute) / 3 display。**四槽全部可点**，且四槽都翻可保存的数据位；（bypass / locked / muted / display，2026-11-29：display 从「跑一下」改成输出节点标记）；槽 1 的第二旗（软锁 K）落在这里：Shift+点击槽 1 = 冻结/解冻（`softlock` 交给；CanvasPanel 走 onFreezeNode 那一对写口，它会顺带把快照定进 data.frozenResults）
       function toggleFlagFromTile(slot: number, e?: MouseEvent) {
-        // 显示层（node-tile-view）与此派发同读一张族表：族把旗字母放哪个槽，点击就翻回哪个状态位
-        const family = flagFamilyForType(nodeName);
-        const flag = flagKeyAtSlot(family, slot, !!(e && e.shiftKey));
-        if (!flag) {
-          const why = flagMissingReason(family, slot);
-          if (why) console.warn(`[节点旗标] ${why}；点击已忽略，未改动任何状态。`);
-          return;
-        }
-        window.dispatchEvent(new CustomEvent('alpha-node-flag-toggle', { detail: { nodeId: props.id, flag } }));
+        // 显示层（node-tile-view）与此派发同读一张族表：普通节点与缺节点错误板共用同一派发口
+        dispatchNodeFlagToggle(props.id, nodeName, slot, !!(e && e.shiftKey));
       }
 
       // nodes-13 V4: 运行锁派生 (锁时隐藏端口/几何把手 + widget 只读)；拖动/resize 禁用归 CanvasPanel 层节点属性 (见画布 node:interaction), 此处只管节点内 UI 反馈

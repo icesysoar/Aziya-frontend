@@ -13,7 +13,7 @@ import { resolveNodeGraphStatus } from './node-graph-status.ts';
 import { nodeChip } from './node-chip.ts';
 import { nodeIconKey } from './node-icon-key.ts';
 import { renderNodeTileBadges, type HoudiniBadge } from './node-houdini-badges.ts';
-import { type NodeInfoData, type NodeInfoRow, type NodeInfoStat } from './node-info.ts';
+import { nodeErrorDataOfNode, type NodeErrorData } from './node-error-view.ts';
 import { renderErrorTriangleSvg } from './node-error-mark.ts';
 
 /* 读节点运行锁（真源 node.data.locked，缺省 false）；原 node-registry 里的 isNodeLockedInline 搬到这里：两处消费（renderCompactBar / 本文件）；共读一份，不再各写一行。（node-form.ts 里没有同名的 —— 那句「与 node-form.isNodeLocked；等价」的旧注说的是已经不存在的函数，别再引用。） */
@@ -79,8 +79,8 @@ export interface TileOpts {
   onFlagClick?: ((slot: number, e: MouseEvent) => void) | null;
   /** Houdini 徽标层：名字下方一行 badges（错误/警告/消息…）。缺省 undefined = 不画。 */
   badges?: HoudiniBadge[] | null;
-  /** Node Info 内容（缺节点等非 runtime 错误的来源；runtime error 自动进 errors 行）。 */
-  info?: { errors?: string[]; warnings?: string[]; messages?: string[] } | null;
+  /** 报错视图数据（缺节点等由调用方给定；不给时从共享运行态推导）。 */
+  error?: NodeErrorData | null;
   /** 名字下方蓝色参数摘要（Houdini GraphDescriptiveNameText，如 `Depth: 1`） */
   summary?: string;
 }
@@ -134,14 +134,12 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     h('polygon', { class: 'alpha-node__plate-body', points: bodyPts }),
     // 染色层：用户选的 --node-bg 按真轮廓铺
     h('polygon', { class: 'alpha-node__plate-tint', points: bodyPts }),
-    // Houdini 牌竖条纹（实拍约牌宽/6 一条细暗线；2026-12-24 用户纠偏「多出很多条很浅的分隔线」后收敛为 5 条）
-    h('path', {
-      class: 'alpha-node__plate-stripes',
-      d: [0.2, 0.35, 0.5, 0.65, 0.8]
-        .map((x) => `M${x} 0L${x} 0.3`)
-        .join(''),
-      fill: 'none',
-    }),
+    // 旗标按钮切分线：由每个旗标按钮多边形的内边界现算（plateGeo.cuts，见 node-plate-cuts.ts），
+    // 不是手画装饰线；线落点正好是按钮与中央身份区/相邻按钮的分界。
+    ...(plateGeo.cuts.length ? [h('path', {
+      class: 'alpha-node__plate-cut', fill: 'none',
+      d: plateGeo.cuts.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join(''),
+    })] : []),
     // 忽略罩跟真轮廓走（2026-12-18 用户实拍「忽略那个框还是长方形」）
     ...(bypassed && plateGeo.name !== 'rect'
       ? [h('polygon', { class: 'alpha-node__plate-bypass', points: bodyPts })]
@@ -223,34 +221,9 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     runtime: nodeRuntime.value.get(String(props.id)),
     errorText: nodeErrorText.value.get(String(props.id)),
   })
-  // Node Info 内容（Houdini info.txt：错误文本在 Node Info 里读）：调用方给的（缺失节点等）
-  // + 运行时 error 消息；一条都没有则不提供 Node Info。
-  const infoRows: NodeInfoRow[] = []
-  for (const m of o.info?.errors || []) if (m) infoRows.push({ severity: 'error', message: String(m) })
-  for (const m of o.info?.warnings || []) if (m) infoRows.push({ severity: 'warning', message: String(m) })
-  for (const m of o.info?.messages || []) if (m) infoRows.push({ severity: 'message', message: String(m) })
-  if (isRtError) {
-    // Node Info 用完整错误文本（errWhy 为瓦片 title 截到 160 字，不用于 Node Info）
-    const fullErr = String(nodeErrorText.value.get(String(props.id)) || '')
-    const msg = fullErr || badge?.title || '执行失败（没有更详细的原因）'
-    if (!infoRows.some((r) => r.severity === 'error' && r.message === msg)) infoRows.unshift({ severity: 'error', message: msg })
-  }
-  // 统计两列（用户实拍 Houdini Node Info：Last Cook Time / Total Cooks）；有运行读数才给
-  const infoStats: NodeInfoStat[] = []
-  if (rt) {
-    if (typeof rt.duration === 'number' && Number.isFinite(rt.duration)) {
-      infoStats.push({ label: 'Last Cook Time', value: `${Math.round(rt.duration * 100) / 100}ms` })
-    }
-    if (typeof rt.cookCount === 'number') infoStats.push({ label: 'Total Cooks', value: String(rt.cookCount) })
-  }
-  const infoData: NodeInfoData | null = infoRows.length
-    ? {
-        title: displayTitle,
-        type: nodeName,
-        path: String((props.data as { path?: unknown } | undefined)?.path || '/'),
-        rows: infoRows,
-        stats: infoStats.length ? infoStats : undefined,
-      }
+  // 报错视图数据：走壳标准错误模型（缺节点/执行失败/无详情），节点页与应用面板共用同一份。
+  const errorData = hasError
+    ? (o.error || nodeErrorDataOfNode({ id: props.id, type: nodeName, data: props.data }, displayTitle, false))
     : null
   const summary = String(o.summary || (props.data as { summary?: unknown } | undefined)?.summary || '')
   return h('div', {
@@ -261,30 +234,28 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     title: (typeName ? `${displayTitle} · ${typeName}` : displayTitle) + ` · 状态：${graphStatus}` + (errWhy ? ` · 出错：${errWhy}` : ''),
     // 2026-12-24 用户裁定：报错详情不弹浮窗，统一进节点应用面板（NodePagePanel / DockNodePanel 同源）
     onMousedown: (e: MouseEvent) => {
-      if (!infoData || e.button !== 1) return
+      if (!hasError || e.button !== 1) return
       e.preventDefault()
       e.stopPropagation()
-      window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(props.id), info: infoData } }))
+      window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(props.id), info: errorData } }))
     },
-    onAuxclick: (e: MouseEvent) => { if (e.button === 1 && infoData) e.preventDefault() },
+    onAuxclick: (e: MouseEvent) => { if (e.button === 1 && hasError) e.preventDefault() },
     // 2026-10-30 用户令（红叉实拍）：瓦片上的 ? 与 +/∨ 两颗圆钮**删掉** —— 内容入口；为**双击瓦片**（stopPropagation 防止冒泡到画布双击缩放）。恒瓦片后双击 = 打开；独立页（onToggle 实参由 renderCompactBar 递 openNodePageFromTile）
     onDblclick: (e: MouseEvent) => { e.stopPropagation(); onToggle(e); },
   }, [
     plate,
     flagLayer,
-    // Houdini 错误大徽标：独立一层压在牌前，与原图标 chip 无关；点它打开节点应用面板看报错。
+    // 错误大徽标：节点最底层左侧独立三角（不挡中间图标），点它打开节点应用面板看报错。
     hasError ? h('span', {
       class: 'alpha-node__tile-error',
-      role: infoData ? 'button' : 'status',
+      role: 'button',
       'aria-label': errorBadge?.title || 'Error Badge',
       title: errorBadge?.title || 'Error Badge',
-      onClick: infoData
-        ? (e: MouseEvent) => {
-            e.stopPropagation()
-            e.preventDefault()
-            window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(props.id), info: infoData } }))
-          }
-        : undefined,
+      onClick: (e: MouseEvent) => {
+        e.stopPropagation()
+        e.preventDefault()
+        window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(props.id), info: errorData } }))
+      },
     }, [renderErrorTriangleSvg()]) : [],
     // 名字在**牌外**（Houdini 原样：牌里只有图标 + 五块切板，节点名画在牌右侧）；onNameDblclick 只由蓝图壳递（双击名字 = 改名）：必须 stopPropagation；否则冒泡到瓦片的 onToggle —— 改个名把人带进子图就是事故
     // 名字在**牌外**（Houdini 原样：牌里只有图标 + 五块切板，节点名画在牌右侧）；onNameDblclick 只由蓝图壳递（双击名字 = 改名）：必须 stopPropagation；否则冒泡到瓦片的 onToggle —— 改个名把人带进子图就是事故。

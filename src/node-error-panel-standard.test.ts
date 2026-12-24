@@ -3,18 +3,23 @@ import { afterEach, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { mount } from '@vue/test-utils';
-import { buildNodeInfoElement, nodeHasErrorState } from './node-info.ts';
+import { defineComponent } from 'vue';
+import { buildNodeErrorElement, nodeErrorDataOfNode } from './node-error-view.ts';
+import { renderNodeTile } from './node-tile-view.ts';
 import { NodePagePanel, setNodeContentHost } from './node-content.ts';
+import { getMissingNodeComponent } from './node-error-card.ts';
+import { plateGeometry } from './node-shape-registry.ts';
 import { clearNodeErrorText, clearNodeRuntime, setNodeErrorText, setNodeRuntime, setNodeStatus } from './core-execution-status.ts';
 
 const REPO = path.resolve(__dirname, '..');
 const read = (f: string) => fs.readFileSync(path.join(REPO, 'src', f), 'utf8');
 
 const SAMPLE = {
-  title: 'subdivide1',
-  type: 'Subdivide',
-  rows: [{ severity: 'error' as const, message: 'Invalid source /obj/geo1/file1' }],
-  stats: [{ label: 'Last Cook Time', value: '0.03ms' }],
+  kind: 'runtime' as const,
+  kindLabel: '节点执行失败',
+  nodeTitle: 'file1',
+  nodeType: 'common/seed',
+  message: 'Unable to open file "E:/weixin/1.fbx"',
 };
 
 afterEach(() => {
@@ -24,57 +29,122 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-describe('三轮修正：三角最底层 / 扇形错误图标 / 应用面板标准内容与两态同步', () => {
-  it('红三角在节点最下层（z-index 低于牌面 0），不再压住节点牌', () => {
+function walk(node: any, out: any[] = []): any[] {
+  if (!node || typeof node !== 'object') return out;
+  if (Array.isArray(node)) { node.forEach((n) => walk(n, out)); return out; }
+  if (node.props || node.type) out.push(node);
+  if (node.children) walk(node.children, out);
+  return out;
+}
+const classOf = (n: any) => String(n?.props?.class || '');
+
+describe('报错显示标准：底层三角 / 按钮切分线 / 统一错误视图 / 两模式同步', () => {
+  it('红三角在节点最底层（z-index < 0），不压牌面但露在外侧仍可点', () => {
     const skin = read('node-houdini-node-skin.css');
     const m = skin.match(/\.alpha-node__tile-error\s*\{([^}]*)\}/);
-    expect(m).toBeTruthy();
     const z = m![1].match(/z-index:\s*(-?\d+)/);
     expect(z).toBeTruthy();
     expect(Number(z![1])).toBeLessThan(0);
+    expect(skin).toContain('cursor: pointer');
   });
 
-  it('扇形菜单信息格在节点报错时显示红色三角图标（Houdini 原版），正常节点仍是 i', () => {
+  it('扇形菜单报错节点信息格显示红底三角；正常节点仍为 i', () => {
     const bar = read('node-title-bar.ts');
     expect(bar).toContain('ICON_ERROR_TRI');
     expect(bar).toContain('nodeHasErrorState');
     expect(bar).toMatch(/danger:\s*infoErr/);
     const css = read('node-alpha-node-layout-fix.css');
-    expect(css).toMatch(/\.sel-ring__slot--danger[^{]*\{[^}]*--sel-icon-color:\s*var\(--an-error-badge-fg\)/);
-    expect(css).toMatch(/\.sel-ring__slot--danger[^{]*\.sel-ring__sector\s*\{[^}]*fill:\s*var\(--an-error-badge\)/);
-    setNodeRuntime('p-err', { status: 'error', cookCount: 1, revision: 1, cached: false });
-    expect(nodeHasErrorState({ id: 'p-err', type: 'common/seed', data: {} })).toBe(true);
-    expect(nodeHasErrorState({ id: 'p-ok', type: 'common/seed', data: {} })).toBe(false);
+    expect(css).toMatch(/\.sel-ring__slot--danger\[data-key="info"\][^{]*\{[^}]*--sel-icon-color:\s*var\(--an-error-badge-fg\)/);
+    expect(css).toMatch(/\.sel-ring__slot--danger\[data-key="info"\]\s*\.sel-ring__sector\s*\{[^}]*fill:\s*var\(--an-error-badge\)/);
   });
 
-  it('Node Info 标准内容不出现关不掉的摆设按钮（关闭×、三圆钮、假 User Data、假注释）', () => {
-    const el = buildNodeInfoElement(SAMPLE);
-    expect(el.querySelector('.an-node-info__bar-top')).toBeNull();
-    expect(el.querySelector('.an-node-info__close')).toBeNull();
-    expect(el.querySelector('.an-node-info__toolbar')).toBeNull();
-    expect(el.querySelector('.an-node-info__toolbtn')).toBeNull();
-    expect(el.querySelector('.an-node-info__userdata')).toBeNull();
-    expect(el.querySelector('.an-node-info__comment')).toBeNull();
+  it('牌切分线来自旗标按钮多边形内边界（plateGeo.cuts），没有手画竖条纹', () => {
+    const layout = read('node-alpha-node-layout-fix.css');
+    expect(layout).toMatch(/\.alpha-node__plate-cut\s*\{[^}]*stroke:\s*var\(--an-tile-cut/);
+    expect(layout).not.toContain('alpha-node__plate-stripes');
+    const tile = read('node-tile-view.ts');
+    expect(tile).toContain("class: 'alpha-node__plate-cut'");
+    expect(tile).not.toContain("class: 'alpha-node__plate-stripes'");
+    const w = mount(defineComponent({
+      render: () => renderNodeTile('cut1', null, { id: 'cut1', data: {}, selected: false }),
+    }));
+    const cuts = w.findAll('.alpha-node__plate .alpha-node__plate-cut');
+    expect(cuts.length).toBe(1);
+    const d = cuts[0].attributes('d') || '';
+    expect(d.match(/M/g)?.length).toBe(plateGeometry('rect').cuts.length);
+    expect(w.find('.alpha-node__plate-stripes').exists()).toBe(false);
+  });
+
+  it('统一错误视图：整张只有一枚三角、无 Houdini Node Info 双三角/折叠/假按钮', () => {
+    const el = buildNodeErrorElement(SAMPLE);
+    expect(el.classList.contains('an-node-error')).toBe(true);
+    expect(el.getAttribute('data-kind')).toBe('runtime');
+    expect(el.querySelectorAll('.an-error-tri').length).toBe(1);
+    expect(el.querySelector('.an-node-info')).toBeNull();
+    expect(el.querySelectorAll('button').length).toBe(0);
+    expect(el.querySelector('.an-node-error__kind')?.textContent).toBe('节点执行失败');
+    expect(el.querySelector('.an-node-error__node strong')?.textContent).toBe('file1');
+    expect(el.querySelector('.an-node-error__node-type')?.textContent).toBe('common/seed');
+    expect(el.querySelector('.an-node-error__message')?.textContent).toBe(SAMPLE.message);
+    expect(el.querySelector('.an-node-error__hint')).toBeNull();
+    expect(el.textContent).not.toContain('Last Cook Time');
     expect(el.textContent).not.toContain('Click to edit');
     expect(el.textContent).not.toContain('Aziya');
-    // 剩下的唯一按钮是能真正折叠/展开错误分组的标题条
-    const buttons = [...el.querySelectorAll('button')];
-    expect(buttons.length).toBe(1);
-    expect(buttons[0].classList.contains('an-node-info__section-head')).toBe(true);
   });
 
-  it('应用模式（嵌入式 NodePagePanel）对未注册节点同样显示报错，而不是白板', () => {
-    setNodeContentHost({ getNodeDef: () => null });
-    const w = mount(NodePagePanel, {
-      props: {
-        node: { id: 'ghost-1', type: 'demo.missing/node', data: { label: 'ghost-1' } },
-        embedded: true,
-      },
+  it('三类报错文案各不相同：missing 带身份与处理建议，runtime 带原文，failed 给无详情兜底', () => {
+    const missing = buildNodeErrorElement({
+      kind: 'missing', kindLabel: '节点加载失败', nodeTitle: 'demo.missing/node',
+      message: '找不到这个节点的定义：对应的节点包可能没安装、没启用，或加载失败。',
+      hint: '装好对应节点包，或在「节点包」里确认已启用；修好后重载工作流即可恢复。',
     });
-    const html = w.html();
-    expect(html).toContain('an-node-info');
-    expect(html).toContain('找不到这个节点的定义');
-    expect(html).not.toContain('node-content__placeholder');
+    expect(missing.getAttribute('data-kind')).toBe('missing');
+    expect(missing.querySelectorAll('.an-error-tri').length).toBe(1);
+    expect(missing.querySelector('.an-node-error__hint-text')?.textContent).toContain('节点包');
+
+    setNodeRuntime('p-err', { status: 'error', cookCount: 1, revision: 1, cached: false });
+    const failedData = nodeErrorDataOfNode({ id: 'p-err', type: 'common/seed', data: { title: '种子' } });
+    expect(failedData?.kind).toBe('failed');
+    expect(failedData?.kindLabel).toBe('节点运行失败');
+    expect(failedData?.message).toContain('没有记录到更详细的错误原因');
+
+    setNodeErrorText('p-err', 'boom');
+    const runtimeData = nodeErrorDataOfNode({ id: 'p-err', type: 'common/seed', data: { title: '种子' } });
+    expect(runtimeData?.kind).toBe('runtime');
+    expect(runtimeData?.kindLabel).toBe('节点执行失败');
+    expect(runtimeData?.message).toBe('boom');
+  });
+
+  it('缺节点瓦片保持普通瓦片造型与按钮：旗标四槽可点、双击开节点页、形状/状态类同普通节点', () => {
+    const comp = getMissingNodeComponent('demo.missing/node');
+    const render = comp.setup({ id: 'm-flag', data: { nodeType: 'demo.missing/node' }, selected: false }, {} as any);
+    const nodes = walk((render as any)());
+    const root = nodes.find((n) => classOf(n).split(/\s+/).includes('an-missing-node'));
+    expect(root).toBeTruthy();
+    expect(classOf(root)).toContain('alpha-node--app-form');
+    expect(classOf(root)).toContain('alpha-node--compact');
+    const flags = nodes.find((n) => classOf(n).split(/\s+/).includes('alpha-node__plate-flags'));
+    expect(flags).toBeTruthy();
+    const polys = (flags.children as any[]).filter((c) => classOf(c).includes('alpha-node__plate-flag'));
+    expect(polys.length).toBe(4);
+    expect(polys.every((p) => classOf(p).includes('alpha-node__plate-flag--clickable'))).toBe(true);
+    // 点击旗标槽 0 -> 走统一事件桥（bypass）
+    const toggled: any[] = [];
+    const onToggle = (e: Event) => toggled.push((e as CustomEvent).detail);
+    window.addEventListener('alpha-node-flag-toggle', onToggle);
+    const target = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+    target.setAttribute('data-slot', '0');
+    flags.props.onClick({ target, stopPropagation() {} });
+    window.removeEventListener('alpha-node-flag-toggle', onToggle);
+    expect(toggled).toEqual([{ nodeId: 'm-flag', flag: 'bypass' }]);
+    // 双击瓦片开节点页
+    const opened: any[] = [];
+    const onOpen = (e: Event) => opened.push((e as CustomEvent).detail);
+    window.addEventListener('alpha-node-page-open', onOpen);
+    const tileNode = nodes.find((n) => classOf(n).split(/\s+/).includes('alpha-node__tile'));
+    tileNode.props.onDblclick({ stopPropagation() {} });
+    window.removeEventListener('alpha-node-page-open', onOpen);
+    expect(opened[0]?.nodeId).toBe('m-flag');
   });
 
   it('正常节点（带 data.nodeType 身份字段）不被误判成缺节点报错', () => {
@@ -86,25 +156,35 @@ describe('三轮修正：三角最底层 / 扇形错误图标 / 应用面板标�
       },
     });
     const html = w.html();
-    expect(html).not.toContain('an-node-info');
+    expect(html).not.toContain('an-node-error');
     expect(html).not.toContain('找不到这个节点的定义');
   });
 
-  it('应用面板里错误分组折叠真正生效（内容区与箭头同步），不靠 innerHTML 丢监听', async () => {
+  it('应用模式（嵌入式）对未注册节点显示统一错误视图，不是白板', () => {
+    setNodeContentHost({ getNodeDef: () => null });
+    const w = mount(NodePagePanel, {
+      props: { node: { id: 'ghost-1', type: 'demo.missing/node', data: { label: 'ghost-1' } }, embedded: true },
+    });
+    const html = w.html();
+    expect(html).toContain('an-node-error');
+    expect(html).toContain('data-kind="missing"');
+    expect(html).toContain('找不到这个节点的定义');
+    expect(w.findAll('.an-error-tri').length).toBe(1);
+    expect(html).not.toContain('node-content__placeholder');
+    expect(html).not.toContain('an-node-info');
+  });
+
+  it('运行时错误在节点页/应用面板显示完整原文且只有一枚三角', () => {
+    setNodeContentHost({ getNodeDef: (t: string) => (t === 'demo.missing/probe' ? { name: 'Probe' } : null) });
     setNodeRuntime('p-err', { status: 'error', cookCount: 2, revision: 1, cached: false, duration: 0.03 });
-    setNodeErrorText('p-err', 'Unable to open file "E:/weixin/1.fbx"');
+    setNodeErrorText('p-err', 'Unable to open file "E:/weixin/1.fbx"\nline2');
     const w = mount(NodePagePanel, {
       props: { node: { id: 'p-err', type: 'demo.missing/probe', data: { label: 'file1' } }, embedded: true },
     });
-    const head = w.find('.an-node-info__section-head');
-    expect(head.exists()).toBe(true);
-    const body = w.find('.an-node-info__section-body');
-    expect((body.element as HTMLElement).hidden).toBe(false);
-    await head.trigger('click');
-    expect((w.find('.an-node-info__section-body').element as HTMLElement).hidden).toBe(true);
-    expect(w.find('.an-node-info__caret').text()).toBe('▸');
-    await head.trigger('click');
-    expect((w.find('.an-node-info__section-body').element as HTMLElement).hidden).toBe(false);
-    expect(w.find('.an-node-info__caret').text()).toBe('▾');
+    expect(w.findAll('.an-node-error').length).toBe(1);
+    expect(w.findAll('.an-error-tri').length).toBe(1);
+    expect(w.find('.an-node-error__message').text()).toContain('Unable to open file');
+    expect(w.find('.an-node-error__message').text()).toContain('line2');
+    expect(w.findAll('button').length).toBe(0);
   });
 });

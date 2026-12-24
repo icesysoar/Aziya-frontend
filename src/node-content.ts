@@ -18,7 +18,7 @@ let PortBusPanel: any = null
 export function setPortBusPanelComponent(comp: any): void { PortBusPanel = comp }
 // 页眉图标：与画布瓦片/节点库/暂存区同一枚（node-icon-catalog 目录 + 同一条解析链）
 import { createTypeIcon } from './node-icon-catalog.ts'
-import { buildNodeInfoElement, nodeInfoDataOfNode, type NodeInfoData } from './node-info.ts'
+import { buildNodeErrorElement, nodeErrorDataOfNode, type NodeErrorData } from './node-error-view.ts'
 import { nodeHelpOf } from './node-help.ts'
 import { linkKey } from './node-port-slots.ts'
 // 「名字住在参数里」那一半的值判据与离线脚本共用一处（同一条链不许两侧各写一份）
@@ -509,22 +509,22 @@ export interface NodePageNode extends NodeContentNode {
   [k: string]: any
 }
 
-/** Node Info 正文（应用面板与节点页共用）：真正挂载 DOM，折叠等交互监听不丢。 */
-const NodeInfoView = defineComponent({
-  name: 'NodeInfoView',
+/** 节点报错统一视图（应用面板与节点页共用）：真正挂载 DOM，响应式刷新。 */
+const NodeErrorView = defineComponent({
+  name: 'NodeErrorView',
   props: {
-    data: { type: Object as PropType<NodeInfoData>, required: true },
+    data: { type: Object as PropType<NodeErrorData>, required: true },
   },
   setup(props) {
     const host = ref<HTMLElement | null>(null)
     const paint = () => {
       const el = host.value
       if (!el) return
-      el.replaceChildren(buildNodeInfoElement(props.data))
+      el.replaceChildren(buildNodeErrorElement(props.data))
     }
     onMounted(paint)
     watch(() => props.data, paint, { flush: 'post' })
-    return () => h('div', { class: 'alpha-node-page__info', ref: host })
+    return () => h('div', { class: 'alpha-node-page__error', ref: host })
   },
 })
 
@@ -545,8 +545,8 @@ export const NodePagePanel = defineComponent({
     disconnectPort: { type: Function as PropType<(nodeId: string, handleId: string, opts?: { bundle?: boolean }) => void>, default: undefined },
     /** 嵌入档（DockNodePanel 应用面板）：去掉浮窗专用定位/阴影/边框，铺满宿主容器 */
     embedded: { type: Boolean, default: false },
-    /** 点红三角时从事件桥带过来的完整 Node Info；没有则按共享运行态现算 */
-    errorInfo: { type: Object as PropType<NodeInfoData | null>, default: null },
+    /** 点红三角时从事件桥带过来的报错视图数据；没有则按共享运行态现算 */
+    errorInfo: { type: Object as PropType<NodeErrorData | null>, default: null },
   },
   setup(props) {
     /** 页眉显示名：与画布瓦片同一条 resolveNodeTitle 口径，不另立第二份取名链 */
@@ -560,8 +560,8 @@ export const NodePagePanel = defineComponent({
       try { return !getNodeDef(type) } catch { return false }
     })
     /** 报错详情进应用面板（2026-12-24 用户裁定：撤掉浮窗，不再出现白板） */
-    const errorInfo = computed<NodeInfoData | null>(() =>
-      props.errorInfo || nodeInfoDataOfNode(props.node as any, title.value, missingType.value))
+    const errorInfo = computed<NodeErrorData | null>(() =>
+      props.errorInfo || nodeErrorDataOfNode(props.node as any, title.value, missingType.value))
 
     return () => {
       const node = props.node
@@ -574,7 +574,7 @@ export const NodePagePanel = defineComponent({
         // 右键断开不在这里做：那一手收在 PortBusPanel 的一只共用监听里；（凡是盖了落点章的行都归它，板块自己画的那些行也一起管到）；这里只挡浏览器自己的菜单，免得在页里点右键跳出系统菜单
         onContextmenu: (e: MouseEvent) => e.preventDefault(),
       }, [
-        // 报错态整页直接是 Houdini Node Info，不再叠一层页眉（避免「节点加载失败」+ Node Info 双标题）
+        // 报错态整页直接是壳标准错误视图，不再叠一层页眉
         (props.embedded || info) ? null : h('div', { class: 'alpha-node-page__head' }, [
           h('span', { class: 'alpha-node-page__icon' }, [
             createTypeIcon(String(node.type || ''), resolveNodeIcon(String(node.type || ''), title.value) || null, 'alpha-node-page__icon-svg'),
@@ -594,7 +594,7 @@ export const NodePagePanel = defineComponent({
           }) : null,
         ]),
         h('div', { class: 'alpha-node-page__body' }, [
-          info ? h(NodeInfoView, { data: info }) : h(NodeContent, { node, isRunning: false }),
+          info ? h(NodeErrorView, { data: info }) : h(NodeContent, { node, isRunning: false }),
         ]),
       ])
     }
