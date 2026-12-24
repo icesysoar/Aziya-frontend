@@ -19,11 +19,11 @@ const CSS = `
 .kbb{display:flex;flex-direction:column;height:100%;min-height:0;
   background:var(--an-card);color:var(--an-card-foreground);font:var(--an-font-body)}
 .kbb__body{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column}
-.kbb__err{padding:4px 8px;color:var(--an-error);border-bottom:1px solid var(--an-border);font:var(--an-font-caption)}
-.kbb__cell-in{width:100%;box-sizing:border-box;padding:0 2px;border:0;border-bottom:1px solid var(--an-primary);
+.kbb__err{padding:var(--an-space-1) var(--an-space-2);color:var(--an-error);border-bottom:0.0625rem solid var(--an-border);font:var(--an-font-caption)}
+.kbb__cell-in{width:100%;box-sizing:border-box;padding:0 var(--an-space-0);border:0;border-bottom:0.0625rem solid var(--an-primary);
   background:transparent;color:var(--an-foreground);font:inherit;outline:none}
 .kbb__td.is-editable{cursor:text}
-.kbb__op{display:flex;align-items:center;gap:6px;padding:2px 8px;font:var(--an-font-caption);
+.kbb__op{display:flex;align-items:center;gap:var(--an-space-15);padding:var(--an-space-0) var(--an-space-2);font:var(--an-font-caption);
   color:var(--an-muted-foreground)}
 .kbb__op--err{color:var(--an-danger)}
 /* 拖宽实时生效：fixed 布局严格按 th 的 width 分配；td 截断防内容撑破 */
@@ -33,7 +33,7 @@ const CSS = `
 .kbb__td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kbb__th{position:relative;cursor:grab}
 .kbb__th.is-dragging{opacity:.45}
-.kbb__th-res{position:absolute;top:0;right:0;width:7px;height:100%;cursor:col-resize;user-select:none}
+.kbb__th-res{position:absolute;top:0;right:0;width:0.4375rem;height:100%;cursor:col-resize;user-select:none}
 .kbb__th-res:hover{background:var(--an-primary);opacity:.5}
 .kbb__table{table-layout:fixed;width:100%}
 .kbb__table.is-resizing{cursor:col-resize;user-select:none}
@@ -439,7 +439,7 @@ export function createKbBaseBoard(ctx, apiHelpers) {
       renderCards() {
         const extra = this.shownCols.filter((c) => c.key !== this.titleKey)
         return h('div', { class: 'kbb__cards' }, [
-          h('div', { class: 'kbb__card-grid', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))' } },
+          h('div', { class: 'kbb__card-grid', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(12.5rem, 1fr))' } },
             this.rows.map((row) => {
               const aid = String(row.alpha_id || '')
               return h('div', {
@@ -520,10 +520,10 @@ export function createKbBaseBoard(ctx, apiHelpers) {
     },
     render() {
       if (this.err) {
-        return h('div', { style: { padding: '12px', fontSize: '12px', lineHeight: '1.7' } }, [
-          h('div', { style: { fontWeight: '600', marginBottom: '4px' } }, '板块渲染失败'),
+        return h('div', { style: { padding: 'var(--an-space-3)', fontSize: 'var(--an-space-3)', lineHeight: '1.7' } }, [
+          h('div', { style: { fontWeight: '600', marginBottom: 'var(--an-space-1)' } }, '板块渲染失败'),
           h('div', {}, this.err),
-          h('div', { style: { opacity: '0.7', marginTop: '6px' } }, '这一块已降级，其它板块不受影响。'),
+          h('div', { style: { opacity: '0.7', marginTop: 'var(--an-space-15)' } }, '这一块已降级，其它板块不受影响。'),
         ])
       }
       return h(Board, {
