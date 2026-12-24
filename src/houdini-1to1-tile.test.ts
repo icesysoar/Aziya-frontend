@@ -29,7 +29,7 @@ describe('Houdini 21 节点牌 1:1 还原（2026-12-24 实拍 + 原版源码）'
 
   it('大三角是独立层、按牌 110×33 等比换算 99×87 并压在牌左前，与原图标不重叠', () => {
     const skin = read('node-houdini-node-skin.css');
-    expect(skin).toMatch(/\.alpha-node__tile-error\s*\{[^}]*left:\s*-72px[^}]*top:\s*-34\.5px[^}]*width:\s*99px[^}]*height:\s*87px[^}]*z-index:\s*10/);
+    expect(skin).toMatch(/\.alpha-node__tile-error\s*\{[^}]*left:\s*-72px[^}]*top:\s*-34\.5px[^}]*width:\s*99px[^}]*height:\s*87px[^}]*z-index:\s*-1/);
     expect(skin).toMatch(/\.an-error-tri__bg\s*\{[^}]*fill:\s*var\(--an-error-badge\)/);
     expect(skin).toMatch(/\.an-error-tri__fg\s*\{[^}]*fill:\s*var\(--an-error-badge-fg\)/);
     const layout = read('node-alpha-node-layout-fix.css');
@@ -46,7 +46,7 @@ describe('Houdini 21 节点牌 1:1 还原（2026-12-24 实拍 + 原版源码）'
     expect(layout).toMatch(/\.alpha-node__tile-summary\s*\{[^}]*color:\s*var\(--an-node-summary\)/);
   });
 
-  it('Node Info 按原版 QML/实拍：路径、44px 大图标、三圆钮、灰底折叠条、User Data、两列统计', () => {
+  it('Node Info 按原版排版：路径、44px 大图标、灰底折叠条、两列统计；无摆设按钮', () => {
     const el = buildNodeInfoElement({
       title: 'subdivide1',
       type: 'Subdivide (subdivide1)',
@@ -59,10 +59,12 @@ describe('Houdini 21 节点牌 1:1 还原（2026-12-24 实拍 + 原版源码）'
     });
     expect(el.querySelector('.an-node-info__path')?.textContent).toBe('/obj/geo1/');
     expect(el.querySelector('.an-node-info__icon')).toBeTruthy();
-    expect(el.querySelector('.an-node-info__toolbar')?.children.length).toBe(3);
+    expect(el.querySelector('.an-node-info__toolbar')).toBeNull();
+    expect(el.querySelector('.an-node-info__close')).toBeNull();
+    expect(el.querySelector('.an-node-info__bar-top')).toBeNull();
     expect(el.querySelector('.an-node-info__section-head')?.classList.contains('an-node-info__bar')).toBe(true);
-    expect(el.querySelector('.an-node-info__userdata')?.textContent).toContain('User Data');
-    expect(el.querySelector('.an-node-info__comment')?.textContent).toContain('Node Comment');
+    expect(el.querySelector('.an-node-info__userdata')).toBeNull();
+    expect(el.querySelector('.an-node-info__comment')).toBeNull();
     expect(el.querySelectorAll('.an-node-info__stat').length).toBe(2);
     const skin = read('node-houdini-node-skin.css');
     expect(skin).toMatch(/\.an-node-info__icon\s*\{[^}]*width:\s*44px/);

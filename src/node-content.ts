@@ -1,5 +1,5 @@
 /* node-content.ts — 节点内容统一组件（PM 十次迭代 Part 1）：节点态与应用态渲染同一个 NodeContent，不再是「各渲染各的」；内容形态由节点自身决定：有 usage.block → 该板块的 Board；无 → 配置表单（画布同款 widget 渲染器，配置不丢失）；依赖单向无环（环内 TDZ 在本项目两次白屏）：node-registry / app-dock → node-content → node-capability / board-renderers / widgets；反向需要的节点定义查询与 widget 渲染器经 setNodeContentHost 注入（依赖倒置，不 import node-registry） */
-import { computed, defineComponent, h, ref, watch, type PropType, type VNode } from 'vue'
+import { computed, defineComponent, h, onMounted, ref, watch, type PropType, type VNode } from 'vue'
 import { shellControls } from './shell-package-runtime.ts'
 import { getNodeCapability, capabilityToNodeDef } from './node-capability.ts'
 import { getBoardRendererFromCache, resolveBoardRenderers } from './node-board-renderers.ts'
@@ -19,7 +19,6 @@ export function setPortBusPanelComponent(comp: any): void { PortBusPanel = comp 
 // 页眉图标：与画布瓦片/节点库/暂存区同一枚（node-icon-catalog 目录 + 同一条解析链）
 import { createTypeIcon } from './node-icon-catalog.ts'
 import { buildNodeInfoElement, nodeInfoDataOfNode, type NodeInfoData } from './node-info.ts'
-import { renderErrorTriangleSvg } from './node-error-mark.ts'
 import { nodeHelpOf } from './node-help.ts'
 import { linkKey } from './node-port-slots.ts'
 // 「名字住在参数里」那一半的值判据与离线脚本共用一处（同一条链不许两侧各写一份）
@@ -510,6 +509,25 @@ export interface NodePageNode extends NodeContentNode {
   [k: string]: any
 }
 
+/** Node Info 正文（应用面板与节点页共用）：真正挂载 DOM，折叠等交互监听不丢。 */
+const NodeInfoView = defineComponent({
+  name: 'NodeInfoView',
+  props: {
+    data: { type: Object as PropType<NodeInfoData>, required: true },
+  },
+  setup(props) {
+    const host = ref<HTMLElement | null>(null)
+    const paint = () => {
+      const el = host.value
+      if (!el) return
+      el.replaceChildren(buildNodeInfoElement(props.data))
+    }
+    onMounted(paint)
+    watch(() => props.data, paint, { flush: 'post' })
+    return () => h('div', { class: 'alpha-node-page__info', ref: host })
+  },
+})
+
 export const NodePagePanel = defineComponent({
   name: 'NodePagePanel',
   props: {
@@ -533,9 +551,17 @@ export const NodePagePanel = defineComponent({
   setup(props) {
     /** 页眉显示名：与画布瓦片同一条 resolveNodeTitle 口径，不另立第二份取名链 */
     const title = computed(() => resolveNodeTitle(props.node as any) || '节点')
+    /** 未注册/未加载的节点类型（与画布 nodeTypes 缺组件同一判据：定义表查不到）=> 应用模式也必须有报错 */
+    const missingType = computed(() => {
+      const type = String(props.node?.type || '')
+      if (!type || type === '__unknown__') return false
+      if (_host.isBlueprintType?.(type)) return false
+      if (!_host.getNodeDef) return false // 无宿主（单测/离屏）无从判定，不误伤
+      try { return !getNodeDef(type) } catch { return false }
+    })
     /** 报错详情进应用面板（2026-12-24 用户裁定：撤掉浮窗，不再出现白板） */
     const errorInfo = computed<NodeInfoData | null>(() =>
-      props.errorInfo || nodeInfoDataOfNode(props.node as any, title.value))
+      props.errorInfo || nodeInfoDataOfNode(props.node as any, title.value, missingType.value))
 
     return () => {
       const node = props.node
@@ -550,12 +576,9 @@ export const NodePagePanel = defineComponent({
       }, [
         // 报错态整页直接是 Houdini Node Info，不再叠一层页眉（避免「节点加载失败」+ Node Info 双标题）
         (props.embedded || info) ? null : h('div', { class: 'alpha-node-page__head' }, [
-          // 出错时页眉换 Houdini 红三角错误徽标，不再显示原先扇形图标里的感叹号
-          info
-            ? h('span', { class: 'alpha-node-page__icon alpha-node-page__icon--error' }, [renderErrorTriangleSvg()])
-            : h('span', { class: 'alpha-node-page__icon' }, [
-                createTypeIcon(String(node.type || ''), resolveNodeIcon(String(node.type || ''), title.value) || null, 'alpha-node-page__icon-svg'),
-              ]),
+          h('span', { class: 'alpha-node-page__icon' }, [
+            createTypeIcon(String(node.type || ''), resolveNodeIcon(String(node.type || ''), title.value) || null, 'alpha-node-page__icon-svg'),
+          ]),
           h('span', { class: 'alpha-node-page__title' }, title.value),
           hasBus && PortBusPanel ? h(PortBusPanel, {
             class: 'alpha-node-page__bus',
@@ -571,18 +594,7 @@ export const NodePagePanel = defineComponent({
           }) : null,
         ]),
         h('div', { class: 'alpha-node-page__body' }, [
-          info
-            ? h('div', {
-                class: 'alpha-node-page__info',
-                innerHTML: buildNodeInfoElement(info).outerHTML,
-                onClick: (e: MouseEvent) => {
-                  const head = (e.target as Element | null)?.closest?.('.an-node-info__section-head');
-                  if (!head) return;
-                  const body = head.parentElement?.querySelector('.an-node-info__section-body');
-                  if (body instanceof HTMLElement) body.hidden = !body.hidden;
-                },
-              })
-            : h(NodeContent, { node, isRunning: false }),
+          info ? h(NodeInfoView, { data: info }) : h(NodeContent, { node, isRunning: false }),
         ]),
       ])
     }

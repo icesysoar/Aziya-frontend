@@ -1779,6 +1779,10 @@
 /* 信息格（原版左 180°）：没有指示条，整块 GREY(0.1) 底；加 .sel-menu-root 前缀压过后面的通用 hover 规则 */
 .sel-menu-root .sel-ring__slot--info[data-key="info"] .sel-ring__sector { fill: var(--an-ring-info); fill-opacity: 1; stroke: none; }
 .sel-menu-root .sel-ring__slot--info[data-key="info"]:hover .sel-ring__sector { fill: var(--an-ring-info); fill-opacity: 1; stroke: none; }
+/* 节点报错时信息格 = Houdini 原版红三角（用户实拍左槽）：整块珊瑚红底 + 深色三角感叹号图标 */
+.sel-ring__slot--danger[data-key="info"] { --sel-icon-color: var(--an-error-badge-fg); }
+.sel-menu-root .sel-ring__slot--danger[data-key="info"] .sel-ring__sector { fill: var(--an-error-badge); fill-opacity: 1; stroke: none; }
+.sel-menu-root .sel-ring__slot--danger[data-key="info"]:hover .sel-ring__sector { fill: var(--an-error-badge); fill-opacity: 1; stroke: var(--an-error-badge-fg); }
 .sel-ring__slot[data-key]:hover .sel-ring__sector {
   fill: color-mix(in srgb, var(--sel-flag-color) 55%, var(--an-flyout-bg));
   stroke: var(--sel-flag-color);

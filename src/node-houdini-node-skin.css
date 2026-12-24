@@ -111,7 +111,7 @@
   top: -34.5px;
   width: 99px;
   height: 87px;
-  z-index: 10;
+  z-index: -1; /* 节点最底层：牌面(0)与图标(1)压在三角之上，左半探出牌外（Houdini 原版层位） */
   display: flex;
   align-items: center;
   justify-content: center;

@@ -36,14 +36,58 @@ export interface NodeInfoData {
   rows: NodeInfoRow[];
   /** 两列统计（Last Cook Time / Total Cooks 等；有读数才给） */
   stats?: NodeInfoStat[];
+  /** 真实节点注释（没有就不画注释区，不放「Click to edit...」这类摆设） */
+  comment?: string;
 }
 
-/** 从共享运行态 + 节点自身数据推导 Node Info 内容；应用面板（NodePagePanel）用它渲染报错，不再另写一套判据。 */
+export interface MissingNodeErrorInfo {
+  /** 错误徽标语义（Houdini: Error Badge；不进节点画面） */
+  title: string;
+  /** 真实节点类型名（节点上只显示它） */
+  type: string;
+  reason: string;
+  hint: string;
+}
+
+/** 缺节点原因/恢复提示的唯一文案出处（节点瓦片三角 title、日志、应用面板 Node Info 共用）。 */
+export function missingNodeErrorInfo(
+  nodeType: string,
+  data?: Record<string, unknown> | null,
+): MissingNodeErrorInfo {
+  const raw = data?.nodeType;
+  const type = String(raw && raw !== '__unknown__' ? raw : (nodeType || raw || '未知类型'));
+  const dataReason = typeof data?.errorReason === 'string' ? data.errorReason.trim() : '';
+  return {
+    title: 'Error Badge',
+    type,
+    reason: dataReason || '找不到这个节点的定义：对应的节点包可能没安装、没启用，或加载失败。',
+    hint: '装好对应节点包，或在「节点包」里确认已启用；修好后重载工作流即可恢复。',
+  };
+}
+
+/** 节点此刻是否处于错误态（共享运行态 + 缺失/错误数据）；节点模式与应用模式共用这一份判据。 */
+export function nodeHasErrorState(node: {
+  id?: string;
+  type?: string;
+  data?: Record<string, any> | null;
+} | null | undefined, missingType = false): boolean {
+  if (!node) return false;
+  const id = node.id != null ? String(node.id) : '';
+  const rt = id ? nodeRuntime.value.get(id) : undefined;
+  const errText = id ? nodeErrorText.value.get(id) : '';
+  const status = id ? nodeStatus.value.get(id) : undefined;
+  const data = node.data || {};
+  const dataReason = typeof data.errorReason === 'string' ? data.errorReason.trim() : '';
+  return missingType || status === 'error' || rt?.status === 'error' || !!errText
+    || !!dataReason || node.type === '__unknown__' || !!data.unknown;
+}
+
+/** 从共享运行态 + 节点自身数据推导 Node Info 内容；节点模式与应用模式共用这一份判据。 */
 export function nodeInfoDataOfNode(node: {
   id?: string;
   type?: string;
   data?: Record<string, any> | null;
-} | null | undefined, fallbackTitle?: string): NodeInfoData | null {
+} | null | undefined, fallbackTitle?: string, missingType = false): NodeInfoData | null {
   if (!node) return null;
   const id = node.id != null ? String(node.id) : '';
   const rt = id ? nodeRuntime.value.get(id) : undefined;
@@ -52,25 +96,28 @@ export function nodeInfoDataOfNode(node: {
   const data = node.data || {};
   const dataReason = typeof data.errorReason === 'string' ? data.errorReason.trim() : '';
   const dataNodeType = typeof data.nodeType === 'string' ? data.nodeType.trim() : '';
-  const isMissing = node.type === '__unknown__' || !!dataNodeType || !!dataReason;
+  // ⚠ data.nodeType 是正常节点也有的身份字段（createNodeInstance/serializeNodes 都会写），不能当缺失判据
+  const isMissing = missingType || node.type === '__unknown__' || !!dataReason || !!data.unknown;
   const isErr = status === 'error' || rt?.status === 'error' || !!errText || !!dataReason || isMissing;
   if (!isErr) return null;
-  const message = String(errText || dataReason || badgeFallback(status, rt?.status))
+  const miss = isMissing ? missingNodeErrorInfo(String(node.type || dataNodeType || ''), data) : null;
+  const message = miss
+    ? `${miss.reason} ${miss.hint}`
+    : String(errText || dataReason || badgeFallback(status, rt?.status));
   const rows: NodeInfoRow[] = [{ severity: 'error', message }];
-  const hint = isMissing ? '装好对应节点包，或在「节点包」里确认已启用；修好后重载工作流即可恢复。' : '';
-  if (hint) rows[0].message = `${message} ${hint}`;
   const stats: NodeInfoStat[] = [];
   if (rt && typeof rt.duration === 'number' && Number.isFinite(rt.duration)) {
     stats.push({ label: 'Last Cook Time', value: `${Math.round(rt.duration * 100) / 100}ms` });
   }
   if (rt && typeof rt.cookCount === 'number') stats.push({ label: 'Total Cooks', value: String(rt.cookCount) });
-  const title = String(data.label || fallbackTitle || dataNodeType || node.type || '节点');
+  const title = miss ? miss.type : String(data.label || fallbackTitle || dataNodeType || node.type || '节点');
   return {
     title,
     type: dataNodeType || (node.type && node.type !== '__unknown__' ? node.type : undefined),
     path: typeof data.path === 'string' ? data.path : '/',
     rows,
     stats: stats.length ? stats : undefined,
+    comment: typeof data.comment === 'string' && data.comment.trim() ? String(data.comment) : undefined,
   };
 }
 
@@ -94,21 +141,8 @@ export function buildNodeInfoElement(data: NodeInfoData): HTMLElement {
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', `${data.title} Node Info`);
 
-  // 窗口顶栏（原版 Node Info 是独立窗口；标题 + 关闭钮）
-  const barTop = document.createElement('div');
-  barTop.className = 'an-node-info__bar-top';
-  const appName = document.createElement('span');
-  appName.textContent = 'Aziya';
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'an-node-info__close';
-  close.setAttribute('aria-label', '关闭 Node Info');
-  close.textContent = '×';
-  close.addEventListener('click', () => closeNodeInfo());
-  barTop.append(appName, close);
-  root.appendChild(barTop);
-
-  // 头部（NodeHeader.qml 1:1）：44px 大图标 + 路径/节点名/类型 + 右上 NodeToolbar 三圆钮
+  // 头部（NodeHeader.qml）：44px 大图标 + 路径/节点名/类型。
+  // 不放关不掉的关闭×、不装没有动作的三圆钮 / User Data / 假注释输入框 —— 应用面板里只留真正能用的内容。
   const head = document.createElement('div');
   head.className = 'an-node-info__head';
   const icon = document.createElement('div');
@@ -132,18 +166,7 @@ export function buildNodeInfoElement(data: NodeInfoData): HTMLElement {
     type.textContent = data.type;
     titles.appendChild(type);
   }
-  const toolbar = document.createElement('div');
-  toolbar.className = 'an-node-info__toolbar';
-  for (const [glyph, tip] of [['⏸', '暂停'], ['▷', '跳过'], ['⚙', '设置']]) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'an-node-info__toolbtn';
-    b.title = tip;
-    b.setAttribute('aria-label', tip);
-    b.textContent = glyph;
-    toolbar.appendChild(b);
-  }
-  head.append(icon, titles, toolbar);
+  head.append(icon, titles);
   root.appendChild(head);
 
   // 分组（顺序固定 Error → Warning → Message）；每组可折叠，默认展开
@@ -201,19 +224,6 @@ export function buildNodeInfoElement(data: NodeInfoData): HTMLElement {
     root.appendChild(section);
   }
 
-  // User Data 折叠条（Node Info 实拍：▸ User Data (1)）
-  const userData = document.createElement('button');
-  userData.type = 'button';
-  userData.className = 'an-node-info__userdata';
-  userData.setAttribute('aria-expanded', 'false');
-  userData.textContent = '▸ User Data (1)';
-  userData.addEventListener('click', () => {
-    const open = userData.getAttribute('aria-expanded') === 'true';
-    userData.setAttribute('aria-expanded', String(!open));
-    userData.textContent = `${open ? '▸' : '▾'} User Data (1)`;
-  });
-  root.appendChild(userData);
-
   // 统计两列（用户实拍：Last Cook Time / Total Cooks）
   if (data.stats && data.stats.length) {
     const stats = document.createElement('div');
@@ -233,22 +243,22 @@ export function buildNodeInfoElement(data: NodeInfoData): HTMLElement {
     root.appendChild(stats);
   }
 
-  // Node Comment 区（实拍底部：青点标题 + Click to edit... + Show comment in Network）
-  const comment = document.createElement('div');
-  comment.className = 'an-node-info__comment';
-  const commentTitle = document.createElement('div');
-  commentTitle.className = 'an-node-info__comment-title';
-  const dot = document.createElement('span');
-  dot.className = 'an-node-info__comment-dot';
-  commentTitle.append(dot, document.createTextNode('Node Comment'));
-  const hint = document.createElement('div');
-  hint.style.marginTop = '6px';
-  hint.textContent = 'Click to edit...';
-  const showRow = document.createElement('div');
-  showRow.style.marginTop = '8px';
-  showRow.textContent = '☐  Show comment in Network';
-  comment.append(commentTitle, hint, showRow);
-  root.appendChild(comment);
+  // Node Comment 区：只有真有注释才显示（只读真实内容，不放假的编辑入口）
+  if (data.comment) {
+    const comment = document.createElement('div');
+    comment.className = 'an-node-info__comment';
+    const commentTitle = document.createElement('div');
+    commentTitle.className = 'an-node-info__comment-title';
+    const dot = document.createElement('span');
+    dot.className = 'an-node-info__comment-dot';
+    commentTitle.append(dot, document.createTextNode('Node Comment'));
+    const body = document.createElement('div');
+    body.className = 'an-node-info__comment-body';
+    body.style.marginTop = '6px';
+    body.textContent = data.comment;
+    comment.append(commentTitle, body);
+    root.appendChild(comment);
+  }
 
   return root;
 }

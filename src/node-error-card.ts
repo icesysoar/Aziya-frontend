@@ -2,6 +2,9 @@ import { defineComponent, h } from 'vue';
 import { createHandle } from './node-widget-renderers.ts';
 import { addExecutionLog } from './core-execution-log.ts';
 import { renderNodeTile } from './node-tile-view.ts';
+import { missingNodeErrorInfo } from './node-info.ts';
+export { missingNodeErrorInfo } from './node-info.ts';
+export type { MissingNodeErrorInfo } from './node-info.ts';
 
 /**
  * 节点类型未注册 / 节点包加载失败时的 Houdini 错误节点。
@@ -30,30 +33,6 @@ export interface MissingNodePort {
 export interface MissingNodePorts {
   inputs: MissingNodePort[];
   outputs: MissingNodePort[];
-}
-
-export interface MissingNodeErrorInfo {
-  /** 错误徽标语义（Houdini: Error Badge；不进节点画面） */
-  title: string;
-  /** 真实节点类型名（节点上只显示它） */
-  type: string;
-  reason: string;
-  hint: string;
-}
-
-export function missingNodeErrorInfo(
-  nodeType: string,
-  data?: Record<string, unknown> | null,
-): MissingNodeErrorInfo {
-  const raw = data?.nodeType;
-  const type = String(raw && raw !== MISSING_NODE_SENTINEL ? raw : (nodeType || raw || '未知类型'));
-  const dataReason = typeof data?.errorReason === 'string' ? data.errorReason.trim() : '';
-  return {
-    title: 'Error Badge',
-    type,
-    reason: dataReason || '找不到这个节点的定义：对应的节点包可能没安装、没启用，或加载失败。',
-    hint: '装好对应节点包，或在「节点包」里确认已启用；修好后重载工作流即可恢复。',
-  };
 }
 
 /** 把未注册类型写进统一事件日志：日志窗与 Agent 的 shell_logs_recent(level=error) 同源，且同一原因只报一次。 */

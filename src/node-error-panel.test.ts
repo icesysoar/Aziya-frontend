@@ -18,13 +18,13 @@ describe('报错进应用面板（撤浮窗）+ 牌面浅线/三角层级修正'
     expect(tile).toContain("alpha-node-page-open");
   });
 
-  it('红三角层级高于牌面(0)、旗标层(2)与图标层(1)', () => {
+  it('红三角层级在节点最底层（低于牌面 0），牌与图标压在它上面', () => {
     const skin = read('node-houdini-node-skin.css');
     const m = skin.match(/\.alpha-node__tile-error\s*\{([^}]*)\}/);
     expect(m).toBeTruthy();
-    const z = m![1].match(/z-index:\s*(\d+)/);
+    const z = m![1].match(/z-index:\s*(-?\d+)/);
     expect(z).toBeTruthy();
-    expect(Number(z![1])).toBeGreaterThan(2);
+    expect(Number(z![1])).toBeLessThan(0);
   });
 
   it('牌上不多画斜切分隔线，只留原版竖条纹', () => {
