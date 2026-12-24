@@ -52,6 +52,7 @@
          ④ 位移/动效一律走 transform + opacity（合成层），不动 layout —— 启动期主线程正忙。 */
       html {
         --oa-boot-bg: #f2f2f7;
+        --oa-boot-card: #ffffff;
         --oa-boot-fg: #1d1d1f;
         --oa-boot-sub: #6e6e73;
         --oa-boot-faint: #8e8e93;
@@ -64,10 +65,12 @@
         --oa-boot-progress: 0%;
       }
       html[data-oa-boot="dark"] {
-        --oa-boot-bg: #0a0a0b;
+        /* 暗档取节点壳 --bg(#111113) / --card(#18181a)，不用纯黑 */
+        --oa-boot-bg: #111113;
+        --oa-boot-card: #18181a;
         --oa-boot-fg: #f5f5f7;
-        --oa-boot-sub: #98989d;
-        --oa-boot-faint: #7a7a80;
+        --oa-boot-sub: #8e8e93;
+        --oa-boot-faint: #8e8e93;
         --oa-boot-track: rgba(255, 255, 255, 0.12);
         --oa-boot-glow: rgba(45, 144, 137, 0.10);
       }
@@ -208,47 +211,68 @@
       /* 统一报错视图基础样式（与 src/node-alpha-node-layout-fix.css 的 .an-node-error* 同构）。
          内联于 head：模块脚本/打包 CSS 加载失败时，黑屏红字恢复面板仍保持与节点报错同一套造型、
          同一枚 28px 三角、同一套定位字段与「复制给 Agent」按钮。 */
-      /* 全局致命面板在 .node-editor-shell 之外：补齐壳标准错误色令牌，避免三角/标题落回浏览器默认黑 */
+      /* 全局致命面板在 .node-editor-shell 之外：按当前已保存主题补齐壳标准色令牌
+         （明档 #f2f2f7 底/#ffffff 卡，暗档 #111113 底/#18181a 卡；均取自 node-alpha-design-tokens.css），
+         不再写死黑底红字；自定义皮肤由上面那段脚本写入的 --oa-boot-* 同步过来。 */
       [data-oa-fatal] {
+        --an-background: var(--oa-boot-bg, #f2f2f7);
+        --an-card: var(--oa-boot-card, #ffffff);
+        --an-card-foreground: var(--oa-boot-fg, #1d1d1f);
+        --an-muted-foreground: var(--oa-boot-sub, #8e8e93);
+        --an-border: rgba(0, 0, 0, 0.10);
+        --an-hover: rgba(0, 0, 0, 0.05);
+        --an-danger-bg: rgba(255, 69, 58, 0.08);
+        --an-danger-fg: #b3261e;
         --an-error-badge: #e75d63;
-        --an-error-badge-fg: #000000;
-        --an-danger-fg: #f38ba8;
-        --an-card-foreground: #e8e8ea;
-        --an-muted-foreground: #9aa0a6;
-        --an-border: rgba(255, 69, 58, 0.28);
-        --an-danger-bg: rgba(255, 69, 58, 0.07);
+        --an-error-badge-fg: #1d1d1f;
+        position: fixed; inset: 0; overflow: auto;
+        background: var(--an-background, var(--oa-boot-bg));
+        color: var(--an-card-foreground);
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        line-height: 1.7; z-index: 2147483647;
+        display: flex; justify-content: center;
+      }
+      html[data-oa-boot="dark"] [data-oa-fatal] {
+        --an-card: var(--oa-boot-card, #18181a);
+        --an-card-foreground: var(--oa-boot-fg, #f5f5f7);
+        --an-muted-foreground: var(--oa-boot-sub, #8e8e93);
+        --an-border: rgba(255, 255, 255, 0.10);
+        --an-hover: rgba(255, 255, 255, 0.08);
+        --an-danger-bg: rgba(157, 54, 54, 0.18);
+        --an-danger-fg: #ff9a9a;
+        --an-error-badge-fg: #111113;
       }
       .an-node-error {
         display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 680px;
-        padding: 8px 10px 4px; box-sizing: border-box; color: var(--an-card-foreground, #e8e8ea);
+        padding: 8px 10px 4px; box-sizing: border-box; color: var(--an-card-foreground, #1d1d1f);
       }
       .an-node-error__head { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
       .an-node-error__icon { flex: 0 0 28px; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; color: var(--an-error-badge, #e75d63); }
       .an-node-error__icon .an-error-tri { width: 28px; height: 28px; display: block; }
       .an-error-tri__bg { fill: var(--an-error-badge, #e75d63); }
-      .an-error-tri__fg { fill: var(--an-error-badge-fg, #161618); }
+      .an-error-tri__fg { fill: var(--an-error-badge-fg, #1d1d1f); }
       .an-node-error__titles { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-      .an-node-error__kind { font-size: 14px; font-weight: 700; line-height: 1.35; color: var(--an-danger-fg, var(--an-error-badge, #f38ba8)); }
-      .an-node-error__node { font-size: 12px; line-height: 1.4; color: var(--an-muted-foreground, #9aa0a6); overflow-wrap: anywhere; }
-      .an-node-error__node strong { font-weight: 600; color: var(--an-card-foreground, #e8e8ea); }
+      .an-node-error__kind { font-size: 14px; font-weight: 700; line-height: 1.35; color: var(--an-danger-fg, var(--an-error-badge, #b3261e)); }
+      .an-node-error__node { font-size: 12px; line-height: 1.4; color: var(--an-muted-foreground, #8e8e93); overflow-wrap: anywhere; }
+      .an-node-error__node strong { font-weight: 600; color: var(--an-card-foreground, #1d1d1f); }
       .an-node-error__body {
         display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; box-sizing: border-box;
-        background: var(--an-danger-bg, rgba(255, 69, 58, 0.07));
-        border: 1px solid var(--an-border, rgba(255, 69, 58, 0.28));
+        background: var(--an-danger-bg, rgba(255, 69, 58, 0.08));
+        border: 1px solid var(--an-border, rgba(0, 0, 0, 0.10));
         border-left: 3px solid var(--an-error-badge, #e75d63);
         border-radius: var(--an-radius-md, 8px);
       }
-      .an-node-error__meta { display: flex; flex-direction: column; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--an-border, rgba(255, 255, 255, 0.08)); }
+      .an-node-error__meta { display: flex; flex-direction: column; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--an-border, rgba(0, 0, 0, 0.10)); }
       .an-node-error__meta-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; font-size: 12px; line-height: 1.5; }
-      .an-node-error__meta-key { color: var(--an-muted-foreground, #9aa0a6); }
-      .an-node-error__meta-val { color: var(--an-card-foreground, #e8e8ea); overflow-wrap: anywhere; }
-      .an-node-error__label { font-size: 11px; font-weight: 600; line-height: 1.3; color: var(--an-muted-foreground, #9aa0a6); }
-      .an-node-error__message { font-size: 13px; line-height: 1.6; color: var(--an-card-foreground, #e8e8ea); white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; }
-      .an-node-error__hint { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--an-border, rgba(255, 255, 255, 0.08)); font-size: 12px; line-height: 1.55; color: var(--an-muted-foreground, #9aa0a6); white-space: pre-wrap; overflow-wrap: anywhere; }
+      .an-node-error__meta-key { color: var(--an-muted-foreground, #8e8e93); }
+      .an-node-error__meta-val { color: var(--an-card-foreground, #1d1d1f); overflow-wrap: anywhere; }
+      .an-node-error__label { font-size: 11px; font-weight: 600; line-height: 1.3; color: var(--an-muted-foreground, #8e8e93); }
+      .an-node-error__message { font-size: 13px; line-height: 1.6; color: var(--an-card-foreground, #1d1d1f); white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; }
+      .an-node-error__hint { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--an-border, rgba(0, 0, 0, 0.10)); font-size: 12px; line-height: 1.55; color: var(--an-muted-foreground, #8e8e93); white-space: pre-wrap; overflow-wrap: anywhere; }
       .an-node-error__hint-label { font-size: 11px; font-weight: 600; }
       .an-node-error__actions { display: flex; align-items: center; gap: 10px; }
-      .an-node-error__copy { padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.06); color: #e8e8ea; }
-      .an-node-error__copy:hover { background: rgba(255, 255, 255, 0.12); }
+      .an-node-error__copy { padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 12px; border: 1px solid var(--an-border, rgba(0, 0, 0, 0.10)); background: var(--an-card, #ffffff); color: var(--an-card-foreground, #1d1d1f); }
+      .an-node-error__copy:hover { background: var(--an-hover, rgba(0, 0, 0, 0.05)); }
     </style>
 
     <!-- 启动皮肤对齐（首帧前执行，必须内联且必须早于 <body> 渲染）：
@@ -294,6 +318,7 @@
             const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
             root.setProperty('--oa-boot-track', lum < 0.5 ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.09)')
           }
+          if (hex.test(c['--an-card'] || '')) root.setProperty('--oa-boot-card', c['--an-card'])
           if (hex.test(c['--an-card-foreground'] || '')) root.setProperty('--oa-boot-fg', c['--an-card-foreground'])
           if (hex.test(c['--an-muted-foreground'] || '')) root.setProperty('--oa-boot-sub', c['--an-muted-foreground'])
         } catch (e2) { /* 自定义色读不到 ⇒ 用默认档，不阻断启动 */ }
@@ -513,10 +538,11 @@
             b.onmouseenter = function () { b.style.background = 'rgba(45,144,137,1)' }
             b.onmouseleave = function () { b.style.background = 'rgba(45,144,137,0.85)' }
           } else {
+            // 次操作钮跟当前主题走，亮档不再留深色面板时代的白字透明底
             b.style.cssText = base +
-              ';border:1px solid rgba(255,255,255,0.16);background:rgba(255,255,255,0.06);color:#c8ccd2'
-            b.onmouseenter = function () { b.style.background = 'rgba(255,255,255,0.12)'; b.style.borderColor = 'rgba(255,255,255,0.3)' }
-            b.onmouseleave = function () { b.style.background = 'rgba(255,255,255,0.06)'; b.style.borderColor = 'rgba(255,255,255,0.16)' }
+              ';border:1px solid var(--an-border, rgba(0,0,0,0.10));background:var(--an-card, #ffffff);color:var(--an-card-foreground, #1d1d1f)'
+            b.onmouseenter = function () { b.style.background = 'var(--an-hover, rgba(0,0,0,0.05))' }
+            b.onmouseleave = function () { b.style.background = 'var(--an-card, #ffffff)' }
           }
           b.onclick = handler
           return b
@@ -597,11 +623,7 @@
 
           var wrap = document.createElement('div')
           wrap.setAttribute('data-oa-fatal', '1')
-          wrap.style.cssText =
-            'position:fixed;inset:0;overflow:auto;background:#161618;color:#e8e8ea;' +
-            'font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.7;z-index:2147483647;' +
-            'display:flex;justify-content:center;'
-
+          // 配色全在 head 的 [data-oa-fatal] 里按当前主题给，这里只保留结构样式 —— 不再写死黑底红字
           var card = document.createElement('div')
           card.style.cssText = 'max-width:860px;width:100%;padding:32px 40px;'
 
@@ -770,16 +792,21 @@
             bootStepSeen = step
             progressExtends++
             mountChecks = 0
-            var psub = document.querySelector('#app-loading .oa-splash-sub')
-            if (psub) psub.textContent = '启动中…第 ' + step + ' 步（高载或冷编译时会久一点，没卡住就不重试）'
+            // 保留主链报上来的具体阶段文案（「正在读取工作流目录（版本历史、自定义模板）…」），
+            // 不再用笼统的「启动中…第 N 步」盖掉它；慢启动只把提醒放进提示行
+            var slow = document.getElementById('app-loading')
+            if (slow) {
+              slow.classList.add('is-slow')
+              var psub = slow.querySelector('.oa-splash-sub')
+              var phint = slow.querySelector('.oa-splash-hint')
+              if (phint) phint.textContent = '当前正在：' + (psub ? psub.textContent : '加载中') + '（高载或冷编译时会久一点，没卡住就不重试）'
+            }
             setTimeout(checkMounted, 5000)
             return
           }
           if (document.readyState !== 'complete' && mountChecks < 6) {
             mountChecks++
-            var sub = document.querySelector('#app-loading .oa-splash-sub')
-            if (sub) sub.textContent = '启动较慢，仍在加载模块…（' + mountChecks + '/6）'
-            // 确实是慢（不是挂）：这时才把「怎么自查」那条提示放出来
+            // 确实是慢（不是挂）：这时才把「怎么自查」那条提示放出来，同样不覆盖具体阶段文案
             var slow = document.getElementById('app-loading')
             // classList.add 而非 className +=：checkMounted 最多循环 6 次，字符串拼接会叠出
             // " is-slow is-slow…"（功能暂无害 —— boot-screen.ts 用 classList.contains 消费、

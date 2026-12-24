@@ -11,8 +11,9 @@
  *     来回扫的假光条 —— 假进度在「其实卡住了」的时候最伤信任（宪法 §1.6 同口径）。
  *     2026-10-21 起那行小字的秒数与条数也全是主链现报的实测值（用户：「加载数据都是假的」）。
  *  ② **交接是淡出，不是硬切**。骨架已移出 `#app`（见 index.html body 注释），Vue 挂载不会
- *     顺手把它擦掉，所以由 finishBoot() 在首帧之后淡出再摘除；同时设最短可见时长，
- *     避免「闪一下就没」—— 那一下比多等 0.3 秒更像卡顿。
+ *     顺手把它擦掉，所以由 finishBoot() 在真实启动完成后淡出再摘除；不设固定最短可见时长
+ *     （2026-12-24 用户裁定「加载不能是等时间到了才过，要等真正跑完之后结束」）——
+ *     跑完即交棒，唯一等待是 0.34s 淡出过渡本身。
  *  ③ **不依赖 Vue / Pinia**。本模块在 createApp 之前就要能用（那时什么 store 都还没建）。
  *     元素不在（jsdom、单测、故障面板已接管）就整体 no-op，绝不抛错 —— 启动链上的任何
  *     一个抛错都会被 index.html 的看门狗记成一次启动失败。
@@ -29,20 +30,13 @@ const META_SELECTOR = '.oa-splash-meta'
  * 键名真值源是 index.html 的 `<meta name="oa-boot-warm-key">`，启动画面与那边头内联脚本同读它。
  */
 
-/**
- * 最短可见时长。低于这个数就淡出，用户看到的是「闪了一下」——
- * 那比多停留 0.3 秒更像出了问题。锚点取 navigation start（timeOrigin），
- * 所以只有「本来就很快」的启动会被补到 520ms，慢启动一秒都不加。
- */
-const MIN_VISIBLE_MS = 520
-
 /** 淡出过渡时长，与 index.html 里 #app-loading 的 transition 同值（那边改这里要跟着改） */
 const FADE_MS = 340
 
 /** 读数行刷新间隔：秒数要动，但不能每帧都写 DOM（启动期主线程正忙） */
 const META_TICK_MS = 200
 
-/** navigation start（毫秒）。取不到就退回模块求值时刻，行为退化成「至少显示 520ms」 */
+/** navigation start（毫秒）。只用于显示「已用 Xs」真实读数，不参与交接时机 */
 const startedAt: number =
   typeof performance !== 'undefined' && performance.timeOrigin ? performance.timeOrigin : Date.now()
 
@@ -113,8 +107,8 @@ export function bootStage(label: string, done: number, total: number, facts = ''
   el.style.setProperty('--oa-boot-progress', `${pct}%`)
   if (label) {
     const sub = el.querySelector(SUB_SELECTOR)
-    // 看门狗可能已经在这格里写了重试/慢启动的实话 —— 那种时候不许被阶段文案盖掉
-    if (sub && !el.classList.contains('is-slow') && !el.classList.contains('is-retrying')) sub.textContent = label
+    // 看门狗重试时那格写的是故障实话，不许被阶段文案盖掉；慢启动只加提示行，具体阶段文案照常更新
+    if (sub && !el.classList.contains('is-retrying')) sub.textContent = label
   }
   paintMeta()
   ensureTicker()
@@ -128,7 +122,8 @@ export function bootStage(label: string, done: number, total: number, facts = ''
 }
 
 /**
- * 启动完成：推到 100%，等最短可见时长到点后淡出并摘除。
+ * 启动完成：真实启动链跑完（Vue 已挂载）即推到 100% 并立刻淡出摘除，
+ * 不再等固定最短可见时长（2026-12-24 用户裁定「等真正跑完之后结束，自然跳到项目里」）。
  * 幂等 —— 重复调用只生效一次（热更新、重复挂载都不会让画面闪两下）。
  * @param facts 收尾时补上的最后一段真实读数（例如能力包只数）
  */
@@ -143,22 +138,19 @@ export function finishBoot(facts = ''): void {
   stopTicker()
   el.setAttribute('aria-busy', 'false')
 
-  const wait = Math.max(0, MIN_VISIBLE_MS - (Date.now() - startedAt))
   // 记住「这一窗启动过了」⇒ 下一次整页 reload 不重播品牌开场。
   // ⚠ 只在开发态写：生产档每次启动都要播开场，而 sessionStorage 跨启动存活。
   markWarmStarted()
-  window.setTimeout(() => {
-    // 故障面板/看门狗可能已经把它摘了（它们先到就先赢，这里不抢）
-    if (!el.isConnected) return
-    el.classList.add('is-done')
-    let removed = false
-    const drop = (): void => {
-      if (removed) return
-      removed = true
-      el.remove()
-    }
-    el.addEventListener('transitionend', drop, { once: true })
-    // 兜底：过渡被禁用（prefers-reduced-motion）、窗口在后台被节流、或 transitionend 没来
-    window.setTimeout(drop, FADE_MS + 260)
-  }, wait)
+  // 故障面板/看门狗可能已经把它摘了（它们先到就先赢，这里不抢）
+  if (!el.isConnected) return
+  el.classList.add('is-done')
+  let removed = false
+  const drop = (): void => {
+    if (removed) return
+    removed = true
+    el.remove()
+  }
+  el.addEventListener('transitionend', drop, { once: true })
+  // 兜底：过渡被禁用（prefers-reduced-motion）、窗口在后台被节流、或 transitionend 没来
+  window.setTimeout(drop, FADE_MS + 260)
 }

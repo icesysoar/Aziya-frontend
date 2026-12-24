@@ -149,18 +149,18 @@ void (async () => {
   // 启动屏：每报一次 = 上一步真的做完了；`facts` 里只放**已经量到**的真实条数
   const bootTotal = lightBoot ? LIGHT_BOOT_STEPS : BOOT_STEPS
   const facts: string[] = []
-  bootStage('读取本地设置…', 0, bootTotal)
+  bootStage('读取本地设置（主题、语言、窗口偏好）…', 0, bootTotal)
   const r = await hydrateUserSettings()
   if (r.applied > 0) reloadLocale() // i18n 初值在模块求值期已取，水合覆写本地后需重放
   facts.push(`设置 ${r.applied} 项`)
   if (lightBoot) {
     applySavedTheme()
-    bootStage('准备界面…', 1, bootTotal, facts.join(' · '))
+    bootStage('准备副窗界面（挂载窗口）…', 1, bootTotal, facts.join(' · '))
     launch(facts, bootTotal)
     return
   }
   // 版本历史 + 自定义模板水合同闸门（须在 mount 前，store setup 直读镜像后的 LS/内存）
-  bootStage('装载工作流目录…', 1, bootTotal, facts.join(' · '))
+  bootStage('读取工作流目录（版本历史、自定义模板）…', 1, bootTotal, facts.join(' · '))
   const wf = await hydrateWfCatalog()
   if (wf.templates) setCustomTemplates(wf.templates)
   facts.push(
@@ -168,14 +168,14 @@ void (async () => {
       ? `目录 ${wf.versions?.length ?? 0} 版 / ${wf.templates?.length ?? 0} 模板`
       : '目录 离线',
   )
-  bootStage('恢复标签页…', 2, bootTotal, facts.join(' · '))
+  bootStage('恢复工作流标签页（上次打开的页面）…', 2, bootTotal, facts.join(' · '))
   const tabs = await hydrateWfTabs() // : tab 清单+激活页（盘上权威→内存, setup 经 getHydratedTabs 直取, 须先于 mount）
   facts.push(tabs.mode === 'offline' ? '标签页 离线' : `标签页 ${tabs.doc?.tabs?.length ?? 0} 个`)
-  bootStage('恢复界面状态…', 3, bootTotal, facts.join(' · '))
+  bootStage('恢复界面状态（收藏、侧栏、草稿）…', 3, bootTotal, facts.join(' · '))
   const ui = await hydrateUiState() // : 界面杂项镜像（ws清单/收藏/频次/草稿/侧栏视图，setup 直读 LS，须先于 mount）
   facts.push(ui.mode === 'offline' ? '界面状态 离线' : `界面状态 ${ui.applied} 项`)
   // 禁用集自愈（宪法 §1.4「删掉它 = 它的一切随之消失」）：包不在了，它的 id 不许继续；躺在持久态里（实测 data/ui-state.json 存着 5 个 primitives:* 死 id）；⚠️ 必须在水合之后、且 define 已发生：更早剪会被水合回来的旧盘值覆盖（实测翻车过一次）；太晚剪则 resolvePackageId 还认不出任何包 ⇒ 先把装载器拉起来（幂等）
-  bootStage('装载能力包…', 4, bootTotal, facts.join(' · '))
+  bootStage('装载节点包（扫描外置包、注册节点定义）…', 4, bootTotal, facts.join(' · '))
   // 节点包两条来源，二选一（第三步）：默认 bundled = 今天的老路径（编译期包表）；external = 预览/装机包，去外置目录扫（空目录 ⇒ 一个都不装，屏上 0/0）；应用壳（2026-11-27）：七类媒体端口类型（IMAGE/MASK/AUDIO/VIDEO…）由 registerComfyPortTypes()；运行期注入共享 PORT_TYPES —— 原壳里这一步寄居在 dsh-workflow/model-monitor 两个工作流包内；壳移除工作流后无人注册 ⇒ 首个引用 media 端口的基础设施包（canvas-board）校验失败并级联卸载；端口契约属于壳的「节点外观」基础设施，装载任何能力包之前必须先就位（幂等，重复调用无副作用）
   registerComfyPortTypes()
   const pkgCfg = (window as unknown as { __ICESY_CONFIG__?: { nodePackagesMode?: string; httpBase?: string; token?: string } }).__ICESY_CONFIG__ || {}
@@ -250,7 +250,7 @@ void (async () => {
   facts.push(`能力包 ${isExternalPackagesMode() ? externalLoaded : registered} 只`)
   pruneDisabled((id) => !!resolvePackageId(id))
   applySavedTheme()
-  bootStage('准备画布…', 5, bootTotal, facts.join(' · '))
+  bootStage('准备画布（能力集、端口类型、禁用集）…', 5, bootTotal, facts.join(' · '))
   launch(facts, bootTotal)
 })()
 
@@ -288,7 +288,7 @@ function launch(bootFacts: string[] = [], bootTotal: number = BOOT_STEPS): void 
   }
   // 轻量 i18n 全局挂载 (不引 vue-i18n 外部包, 自实现 t() + setLocale)
   installI18n(app)
-  bootStage('启动界面…', bootTotal - 1, bootTotal, bootFacts.join(' · '))
+  bootStage('启动主界面（挂载应用窗口）…', bootTotal - 1, bootTotal, bootFacts.join(' · '))
   app.mount('#app')
   if (!lightBoot) startShellAutomationRendererBridge()
   // 挂载完成标志 —— index.html 看门狗据此区分"启动失败"与"已启动但主视图渲染为空"；恢复面板的挂载后空白巡检必须以它为闸门，故在此显式置位
