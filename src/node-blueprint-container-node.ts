@@ -326,7 +326,7 @@ export default defineComponent({
           displayTitle: name,
           onToggle: onDoubleClick,
           onNameDblclick: startTitleEdit,
-          iconOverride: 'blueprint',
+          iconOverride: (props.data && props.data.bpIcon) ? String(props.data.bpIcon) : 'blueprint',
         }),
 
         // ─── 改名输入框：盖在牌外名字那个位置（CSS 绝对定位，见 __bp-title-input 规则）───

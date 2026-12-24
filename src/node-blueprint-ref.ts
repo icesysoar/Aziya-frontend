@@ -33,6 +33,9 @@ export interface BlueprintDef {
   paramInterface?: unknown[]
   /** 旧形态参数提升列表（只读兼容；写回时迁到 paramInterface） */
   promotedParams?: unknown[]
+  /** HDA min/max 输入口（HDA 1:1 Basic 页可编辑；缺省 = 不设限） */
+  minInputs?: number
+  maxInputs?: number
 }
 
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
@@ -92,6 +95,8 @@ export function canonicalBlueprintDef(raw: unknown, idHint = ''): BlueprintDef |
       : Array.isArray(src.paramInterface) ? { paramInterface: arr(src.paramInterface) } : {}),
     ...(Array.isArray(inner.promotedParams) ? { promotedParams: arr(inner.promotedParams) }
       : Array.isArray(src.promotedParams) ? { promotedParams: arr(src.promotedParams) } : {}),
+    ...(Number.isInteger(inner.minInputs) && Number(inner.minInputs) >= 1 ? { minInputs: Number(inner.minInputs) } : {}),
+    ...(Number.isInteger(inner.maxInputs) && Number(inner.maxInputs) >= 1 ? { maxInputs: Number(inner.maxInputs) } : {}),
   }
 }
 
@@ -302,6 +307,7 @@ function hydrateLevel(
           bpAssetVersion: readBlueprintHdaMeta(def).assetVersion,
           bpNamespace: readBlueprintHdaMeta(def).namespace,
           bpHistory: readBlueprintHdaMeta(def).history,
+          bpIcon: readBlueprintHdaMeta(def).icon || '',
           blueprintName: node.data?.blueprintName || def.display_name || def.name,
           inputs: contentInputs,
           outputs: contentOutputs,
@@ -316,6 +322,11 @@ function hydrateLevel(
             nodes: deeper.nodes,
             links: JSON.parse(JSON.stringify(content.links || [])),
             groups: JSON.parse(JSON.stringify(content.groups || [])),
+            // HDA 1:1：参数接口与 min/max 输入口随定义水合（旧版/丢字段就是「类型属性里改了不生效」）
+            ...(Array.isArray(content.paramInterface) ? { paramInterface: JSON.parse(JSON.stringify(content.paramInterface)) } : {}),
+            ...(Array.isArray(content.promotedParams) ? { promotedParams: JSON.parse(JSON.stringify(content.promotedParams)) } : {}),
+            ...(Number.isInteger(content.minInputs) && Number(content.minInputs) >= 1 ? { minInputs: Number(content.minInputs) } : {}),
+            ...(Number.isInteger(content.maxInputs) && Number(content.maxInputs) >= 1 ? { maxInputs: Number(content.maxInputs) } : {}),
           },
         },
       }
@@ -360,7 +371,7 @@ export function stripBlueprintHydration(nodes: unknown[]): unknown[] {
     if (!data.bpHydrated && nextSub === sub) return n
     changed = true
     if (data.bpHydrated) {
-      const { bpHydrated: _h, bpLatest: _l, subgraph: _s, ...rest } = data
+      const { bpHydrated: _h, bpLatest: _l, subgraph: _s, bpDirty: _d, bpIcon: _i, ...rest } = data
       // inputs/outputs 也来自定义 ⇒ 一并剥（引用自己的接口没有独立意义：它**就是**定义的接口）
       delete rest.inputs
       delete rest.outputs
@@ -484,7 +495,7 @@ export function definitionFromContainer(node: unknown, id = ''): BlueprintDef | 
     id: String(data?.blueprintId || id || sub.id || name),
     name,
     display_name: name,
-    category: String(data?.blueprintCategory || '用户'),
+    category: String(data?.blueprintCategory || sub.category || '用户'),
     version: Number(sub.version || 1) || 1,
     inputs: arr(sub.inputs) as ShellPort[],
     outputs: arr(sub.outputs) as ShellPort[],
@@ -495,6 +506,8 @@ export function definitionFromContainer(node: unknown, id = ''): BlueprintDef | 
     defaults: (sub.defaults && typeof sub.defaults === 'object') ? sub.defaults as Record<string, unknown> : undefined,
     ...(Array.isArray(sub.paramInterface) ? { paramInterface: arr(sub.paramInterface) } : {}),
     ...(Array.isArray(sub.promotedParams) ? { promotedParams: arr(sub.promotedParams) } : {}),
+    ...(Number.isInteger(sub.minInputs) && Number(sub.minInputs) >= 1 ? { minInputs: Number(sub.minInputs) } : {}),
+    ...(Number.isInteger(sub.maxInputs) && Number(sub.maxInputs) >= 1 ? { maxInputs: Number(sub.maxInputs) } : {}),
   }
 }
 

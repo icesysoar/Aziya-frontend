@@ -56,6 +56,10 @@ import TopMenuFull from './ui-TopMenuFull.vue';
 // J1+J3: 确认对话框 + 拾色器弹窗 (命令式调用组件)
 import ConfirmDialog from './ui-ConfirmDialog.vue';
 import ColorPickerModal, { pickColor } from './ui-ColorPickerModal.vue';
+// HDA 1:1：Type Properties 窗口（Basic + Parameters；Apply/Accept = Save Node Type 并保持解锁）
+import BlueprintTypeProperties from './ui-BlueprintTypeProperties.ts';
+import { definitionFromContainer } from './node-blueprint-ref.ts';
+import { applyTypePropertiesToNodeData } from './blueprint-type-properties.ts';
 // W7.2 (platform-02-6): 坐标几何纯函数抽取
 import { flowGridStyle, minimapClickToFlow, screenToFlow } from './node-canvas-geometry.ts';
 // W7.3 (platform-02-7): 剪贴板序列化 + 快捷键表纯函数抽取；（剪贴板那两个纯函数只由 useDragAndKeys 调用 —— 这里不再引一遍，免得看着像第二份粘贴实现）
@@ -1519,6 +1523,33 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             dropGroups: (ids) => { for (const id of ids) ui.removeGroup(id); },
         });
 
+        // HDA 1:1 · Type Properties 窗口状态：由右键 Type Properties… 派发事件打开
+        const typePropsTarget = ref<{ nodeId: string; blueprintId: string } | null>(null);
+        const typePropsDef = computed<any>(() => {
+            const t = typePropsTarget.value;
+            if (!t) return null;
+            const node: any = nodes.value.find((n: any) => String(n?.id) === String(t.nodeId));
+            if (!node?.data) return null;
+            return definitionFromContainer(node, t.blueprintId)
+                || (node.data.bpLatest && typeof node.data.bpLatest === 'object' ? node.data.bpLatest : null);
+        });
+        async function applyTypePropertiesDef(newDef: any) {
+            const t = typePropsTarget.value;
+            if (!t) return false;
+            const node: any = nodes.value.find((n: any) => String(n?.id) === String(t.nodeId));
+            if (!node?.data) { setStatus('Type Properties 的目标节点已经不在了', 'warn'); return false; }
+            if (!newDef || typeof newDef !== 'object') return false;
+            batchUpdate(() => { applyTypePropertiesToNodeData(node.data, newDef); });
+            return await onSaveNodeType(node);
+        }
+        const _onOpenTypePropsEvent = (e: any) => {
+            const d = (e && e.detail) || {};
+            if (!d.nodeId) return;
+            typePropsTarget.value = { nodeId: String(d.nodeId), blueprintId: String(d.blueprintId || '') };
+        };
+        onMounted(() => { window.addEventListener('aziya-open-type-properties', _onOpenTypePropsEvent); });
+        onBeforeUnmount(() => { window.removeEventListener('aziya-open-type-properties', _onOpenTypePropsEvent); });
+
         // B5: 重置节点 (清除 color/bypass/collapsed/muted/flippedH 等覆盖状态, widgetValues 回默认)
         function onResetNode(nodeId) {
             const node = nodes.value.find(n => n.id === nodeId);
@@ -2270,6 +2301,15 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         canConnectPort: alphaIsValidConnection,
                         canConnectPortSilent: alphaIsValidConnectionSilent,
                         disconnectPort: disconnectPortAt,
+                    })
+                    : null,
+                // HDA 1:1 · Type Properties 窗口（右键实例打开；Apply/Accept 落库）
+                (typePropsTarget.value && typePropsDef.value)
+                    ? h(BlueprintTypeProperties, {
+                        open: true,
+                        definition: typePropsDef.value,
+                        onApply: (d: any) => { void applyTypePropertiesDef(d); },
+                        onClose: () => { typePropsTarget.value = null; },
                     })
                     : null,
                 // S5: 设置弹窗（AA1.2 已单例化到 App.vue, 此处不再渲染本地实例）；J1: 确认对话框 (命令式, 全局单例)

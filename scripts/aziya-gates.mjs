@@ -40,6 +40,7 @@ const filters = [
   'hda-1to1-core',
   'hda-1to1-lock',
   'hda-1to1-params',
+  'hda-1to1-typeprops',
   'doc-contract-version-consistency',
   ...GENERICITY_GATE_FILTERS,
 ]

@@ -425,12 +425,15 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
         data.inputs = JSON.parse(JSON.stringify(Array.isArray(def.inputs) ? def.inputs : []));
         data.outputs = JSON.parse(JSON.stringify(Array.isArray(def.outputs) ? def.outputs : []));
         data.bpVersion = Number(def.version) || 1;
+        if (def.category) data.blueprintCategory = String(def.category);
+        if (def.display_name) data.blueprintName = String(def.display_name);
         if (def.params) data.bpParams = JSON.parse(JSON.stringify(def.params));
         if (def.defaults) data.bpDefaults = JSON.parse(JSON.stringify(def.defaults));
         const meta = readBlueprintHdaMeta(def);
         data.bpAssetVersion = meta.assetVersion;
         data.bpNamespace = meta.namespace;
         data.bpHistory = JSON.parse(JSON.stringify(meta.history));
+        data.bpIcon = meta.icon || '';
         data.bpUpgrade = null;
     }
 
