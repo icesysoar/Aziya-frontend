@@ -648,11 +648,15 @@ function controlSkinTokenMatchesFamily(tokens: string[], family: string): boolea
   return tokens.some((t) => t === family || t.startsWith(family + '--'))
 }
 
-function controlSkinShellClass(tokens: string[], category: ControlSkinCategory): string | null {
-  for (const cls of CONTROL_SKIN_SHELL_CLASSES[category]) {
+function controlSkinShellClassFrom(tokens: string[], classes: string[]): string | null {
+  for (const cls of classes) {
     if (controlSkinTokenMatchesFamily(tokens, cls)) return cls
   }
   return null
+}
+
+function controlSkinShellClass(tokens: string[], category: ControlSkinCategory): string | null {
+  return controlSkinShellClassFrom(tokens, CONTROL_SKIN_SHELL_CLASSES[category])
 }
 
 function controlSkinFindFamily(tokens: string[], families: string[]): string | null {
@@ -662,8 +666,9 @@ function controlSkinFindFamily(tokens: string[], families: string[]): string | n
   return null
 }
 
-/** 单个模板标签归类：壳控件返回 bypass=false（豁免），自绘绕过返回 bypass=true（判红） */
-function classifyControlSkinTag(tag: ControlSkinTag): ControlSkinHit | null {
+/** 单个模板标签归类：壳控件返回 bypass=false（豁免），自绘绕过返回 bypass=true（判红）
+ *  buttonShellClasses 默认即 node 包口径；壳自身界面（shellUiControlErrors）传入含 azb__tab 的按钮白名单 */
+function classifyControlSkinTag(tag: ControlSkinTag, buttonShellClasses: string[] = CONTROL_SKIN_SHELL_CLASSES.button): ControlSkinHit | null {
   const name = tag.name
   const lower = name.toLowerCase()
   const tokens = controlSkinTokens(tag.attrs)
@@ -689,8 +694,8 @@ function classifyControlSkinTag(tag: ControlSkinTag): ControlSkinHit | null {
   const outTok = tokens.find((t) => t === 'llm-board__output' || t.startsWith('llm-board__output--'))
   if (outTok) return { category: 'output', variant: outTok, bypass: true, evidence: `class:${outTok}` }
 
-  // 3) button：壳基类先豁免；<button> 无壳基类、任意元素带自绘按钮族判红
-  const btnShell = controlSkinShellClass(tokens, 'button')
+  // 3) button：壳基类先豁免（壳界面白名单多一枚 azb__tab）；<button> 无壳基类、任意元素带自绘按钮族判红
+  const btnShell = controlSkinShellClassFrom(tokens, buttonShellClasses)
   if (btnShell) return { category: 'button', variant: 'shell', bypass: false, evidence: `shell-class:${btnShell}` }
   if (lower === 'button') {
     const fam = controlSkinFindFamily(tokens, CONTROL_SKIN_BUTTON_BYPASS_FAMILIES)
@@ -758,6 +763,77 @@ export function controlSkinErrors(source: string, rel: string): string[] {
     seen.add(key)
     const meta = CONTROL_SKIN_META[hit.category]
     errors.push(`${meta.code} ${rel}:${tag.line} <${tag.name}> ${meta.reason}（${hit.evidence}，variant=${hit.variant}）—— ${meta.fix}`)
+  }
+  return errors
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+ * 壳自身界面（src/ui-*.vue）控件守卫 —— shellUiControlErrors
+ *   与 controlSkinErrors 同口径：注释遮蔽、rel:line、同一行同类只报一次、data-shell-control 不单独豁免；
+ *   四类 CTRL-01..04 不变，仅按壳界面放宽壳按钮白名单：
+ *     · <button> 挂 azb__btn / an-control-btn / azb__menu-item 或壳页签类 azb__tab（src/node-cap-board-skin.css）即豁免；
+ *     · 未挂壳按钮基类的 <button>（含 rsp-iconbtn / rsp-swatch / rsp-shape / rsp-subgraph-enter / rsp-header-action
+ *       这类布局类）仍判 CTRL-03；一旦挂上壳按钮基类，这些布局类不再判红（迁移后的合法形态）。
+ *   新增 CTRL-05（壳 UI 资产守卫）：模板里的搜索 <input type="text|search">（class 含 search 或 placeholder 含
+ *     「搜索/搜」）必须使用壳搜索控件/资产（class 含 alpha-select-pop__search 或 alpha-search，
+ *     或 data-control-asset="search"），否则判红。
+ *   不改动 controlSkinErrors 对 node-packages 的任何既有判定（31 包与 4 个内建 UI 目录结果不变）。
+ * ══════════════════════════════════════════════════════════════════════ */
+const SHELL_UI_BUTTON_SHELL_CLASSES = [...CONTROL_SKIN_SHELL_CLASSES.button, 'azb__tab']
+const SHELL_UI_SEARCH_META = {
+  code: 'CTRL-05',
+  reason: '自绘搜索框',
+  fix: '搜索栏必须走壳搜索资产/控件（class 含 alpha-select-pop__search 或 alpha-search，或 data-control-asset="search"，如注册表 AnSearch），不得用裸 <input> 自绘搜索框',
+}
+
+function shellUiSearchHit(tag: ControlSkinTag): { variant: string; evidence: string } | null {
+  if (tag.name.toLowerCase() !== 'input') return null
+  const type = String(tag.attrs['type'] || '').trim().toLowerCase()
+  if (type !== 'text' && type !== 'search') return null
+  const classAttr = String(tag.attrs['class'] || '')
+  const tokens = controlSkinTokens(tag.attrs)
+  const searchTok = tokens.find((t) => /search/i.test(t)) || null
+  const classHasSearch = !!searchTok || /search/i.test(classAttr)
+  let placeholder = ''
+  if (!classHasSearch) {
+    for (const key of ['placeholder', ':placeholder', 'v-bind:placeholder']) {
+      const value = tag.attrs[key]
+      if (value && /搜/.test(value)) { placeholder = value; break }
+    }
+    if (!placeholder) return null
+  }
+  // 壳搜索控件/资产豁免：alpha-select-pop__search / alpha-search / data-control-asset="search"
+  if (/alpha-select-pop__search/.test(classAttr) || /alpha-search/.test(classAttr)) return null
+  if (String(tag.attrs['data-control-asset'] || '') === 'search') return null
+  return {
+    variant: searchTok || 'search-input',
+    evidence: searchTok ? `class:${searchTok}` : `placeholder:${placeholder}`,
+  }
+}
+
+/** 静态判定壳自身界面（src/ui-*.vue）里的自绘控件与搜索资产：CTRL-01..05（含 rel:line）；返回空数组 = 合规 */
+export function shellUiControlErrors(source: string, rel: string): string[] {
+  const lines = String(source || '').split(/\r?\n/)
+  const template = controlSkinTemplateText(lines)
+  if (!template) return []
+  const errors: string[] = []
+  const seen = new Set<string>()
+  const push = (line: number, category: string, tagName: string, code: string, reason: string, fix: string, evidence: string, variant: string): void => {
+    const key = `${line}:${category}`
+    if (seen.has(key)) return
+    seen.add(key)
+    errors.push(`${code} ${rel}:${line} <${tagName}> ${reason}（${evidence}，variant=${variant}）—— ${fix}`)
+  }
+  for (const tag of scanControlSkinTags(template)) {
+    const hit = classifyControlSkinTag(tag, SHELL_UI_BUTTON_SHELL_CLASSES)
+    if (hit && hit.bypass) {
+      const meta = CONTROL_SKIN_META[hit.category]
+      push(tag.line, hit.category, tag.name, meta.code, meta.reason, meta.fix, hit.evidence, hit.variant)
+    }
+    const search = shellUiSearchHit(tag)
+    if (search) {
+      push(tag.line, 'search', tag.name, SHELL_UI_SEARCH_META.code, SHELL_UI_SEARCH_META.reason, SHELL_UI_SEARCH_META.fix, search.evidence, search.variant)
+    }
   }
   return errors
 }
