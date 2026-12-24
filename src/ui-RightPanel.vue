@@ -628,7 +628,8 @@ const MdText = defineComponent({
             v-for="tab in tabs"
             :key="tab.value"
             type="button"
-            class="azb__tab rsp-tab"
+            class="azb__tab an-control-btn rsp-tab"
+            data-shell-control="button"
             :class="{ 'is-on': activeTab === tab.value }"
             @click="activeTab = tab.value"
           >{{ tab.label }}</button>
@@ -644,7 +645,8 @@ const MdText = defineComponent({
           <PanelFrameActionButton
             v-if="sectionCount > 1"
             type="button"
-            class="rsp-header-action"
+            class="azb__btn an-control-btn rsp-header-action"
+            data-shell-control="button"
             :title="allCollapsed ? '全部展开' : '全部折叠'"
             @click="toggleAllSections"
           >{{ allCollapsed ? '全部展开' : '全部折叠' }}</PanelFrameActionButton>
@@ -693,7 +695,8 @@ const MdText = defineComponent({
           <button
             v-if="resettableCount > 0"
             type="button"
-            class="rsp-iconbtn"
+            class="azb__btn azb__btn--icon an-control-btn rsp-iconbtn"
+            data-shell-control="button"
             title="重置全部参数"
             aria-label="重置全部参数"
             @click.stop="resetAllParams"
@@ -738,7 +741,8 @@ const MdText = defineComponent({
                 <button
                   v-if="rowCanReset(inp)"
                   type="button"
-                  class="rsp-iconbtn rsp-iconbtn--sm"
+                  class="azb__btn azb__btn--icon an-control-btn rsp-iconbtn rsp-iconbtn--sm"
+                  data-shell-control="button"
                   :title="`将 ${inp.name} 重置为默认值`"
                   :aria-label="`将 ${inp.name} 重置为默认值`"
                   @click="rowReset(inp)"
@@ -807,7 +811,8 @@ const MdText = defineComponent({
             </template>
             <button
               type="button"
-              class="rsp-subgraph-enter"
+              class="azb__btn an-control-btn rsp-subgraph-enter"
+              data-shell-control="button"
               @click="enterSubgraphFromPanel"
             >进入子图 ↘</button>
           </template>
@@ -869,7 +874,8 @@ const MdText = defineComponent({
               v-for="c in DEFAULT_COLORS"
               :key="c"
               type="button"
-              class="rsp-swatch"
+              class="azb__btn an-control-btn rsp-swatch"
+              data-shell-control="button"
               :class="{ 'is-on': nodeColor.toLowerCase() === c }"
               :style="{ background: c }"
               :title="c"
@@ -878,7 +884,8 @@ const MdText = defineComponent({
             ></button>
             <button
               type="button"
-              class="rsp-swatch rsp-swatch--reset"
+              class="azb__btn an-control-btn rsp-swatch rsp-swatch--reset"
+              data-shell-control="button"
               title="恢复类型默认色"
               aria-label="恢复类型默认色"
               @click="resetColor"
@@ -894,7 +901,8 @@ const MdText = defineComponent({
               v-for="c in DEFAULT_COLORS"
               :key="'bg-' + c"
               type="button"
-              class="rsp-swatch"
+              class="azb__btn an-control-btn rsp-swatch"
+              data-shell-control="button"
               :class="{ 'is-on': nodeBgColor.toLowerCase() === c }"
               :style="{ background: c }"
               :title="c"
@@ -903,7 +911,8 @@ const MdText = defineComponent({
             ></button>
             <button
               type="button"
-              class="rsp-swatch rsp-swatch--reset"
+              class="azb__btn an-control-btn rsp-swatch rsp-swatch--reset"
+              data-shell-control="button"
               title="恢复默认底色"
               aria-label="恢复默认底色"
               @click="resetBgColor"
@@ -918,7 +927,8 @@ const MdText = defineComponent({
               v-for="s in shapeIcons"
               :key="s.name"
               type="button"
-              class="rsp-shape"
+              class="azb__btn an-control-btn rsp-shape"
+              data-shell-control="button"
               :class="{ 'is-on': nodeShape === s.name }"
               :title="s.name"
               :aria-label="`节点形状 ${s.name}`"
@@ -930,7 +940,8 @@ const MdText = defineComponent({
             </button>
             <button
               type="button"
-              class="rsp-shape rsp-shape--reset"
+              class="azb__btn an-control-btn rsp-shape rsp-shape--reset"
+              data-shell-control="button"
               title="恢复类型默认形状"
               aria-label="恢复类型默认形状"
               @click="resetShape"
@@ -959,9 +970,12 @@ const MdText = defineComponent({
 /* 外壳（表面 / 头 / 页签 / 正文滚动）归 BoardShell，宽度与把手归 SidePanel ——
    这一栏不再自画容器与拖拽条。留在这里的只有本栏独有的那几格。 */
 .rsp-title-input { width: 100%; min-width: 140px; font: var(--an-font-input); padding: 2px 6px; border: 1px solid var(--an-border); background: var(--an-input); color: var(--an-card-foreground); }
-.rsp-header-action { font: var(--an-font-caption); border: 1px solid transparent; background: transparent; color: var(--an-muted-foreground); cursor: pointer; }
-.rsp-tab { display: inline-flex; align-items: center; height: var(--azb-tab-h); padding: 0 10px; }
-.rsp-header-action--active { border-color: var(--an-border); color: var(--an-card-foreground); }
+/* 按钮皮肤一律归壳：模板里的按钮都已挂壳按钮基类 azb__btn + an-control-btn（页签挂
+   azb__tab + an-control-btn）并带 data-shell-control="button"；下面 rsp-* 只作布局 / 选中态 /
+   特殊尺寸钩子，不再复写字体·颜色·背景·边框·圆角·内衬·悬停那一整套皮肤（第二套皮肤迟早漂移）。
+   · .rsp-header-action：描边/底色/字色/悬停由壳按钮基类（及全局共享规则）承担，scoped 不再重写；
+   · .rsp-tab：只定页签行高与居中，内衬/字号/选中态归 .azb__tab。 */
+.rsp-tab { display: inline-flex; align-items: center; height: var(--azb-tab-h); }
 /* 2026-10-21 用户裁定（「右侧菜单栏也一样是满的；满了还超出才显示滑条」）：这一栏改成纵向 flex —— 下面「节点内容」才能吃掉剩余高度，而不是被一个固定上限截断；内衬与滚动归壳的正文（.azb__body），这里不再写第二份，否则是双倍缩进 + 两根滚动条 */
 .rsp-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .rsp-section-title { font: var(--an-font-caption); font-weight: 600; color: var(--an-muted-foreground, #8e8e93); margin-bottom: 8px; }
@@ -996,15 +1010,16 @@ const MdText = defineComponent({
 .rsp-section-label { font: var(--an-font-caption); font-weight: 600; color: var(--an-muted-foreground, #8e8e93); flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rsp-section-chevron { color: var(--an-muted-foreground, #8e8e93); transition: transform 0.15s ease; flex: 0 0 auto; }
 .rsp-section-chevron.is-collapsed { transform: rotate(-90deg); }
-/* 小图标钮（↻ 组级重置 / ↺ 行级重置）—— 与 cap-panel__reset 同一档尺寸语气 */
+/* 小图标钮（↻ 组级重置 / ↺ 行级重置）：皮肤骨架挂壳 azb__btn azb__btn--icon an-control-btn
+   （字形居中 / 悬停 / 圆角 4px / 字形档归壳），这里只留「不参与收缩 + 方钮边长」两格版面，
+   边长消费 --an-btn-icon-size（22px）。
+   ⚠ 行级那颗仍挂 rsp-iconbtn--sm 作语义钩子，但不再写私有 20px 档（无对应控件 token）：
+     两枚图标钮统一回 --an-btn-icon-size 一档。 */
 .rsp-iconbtn {
-  flex: 0 0 auto; width: 22px; height: 22px; padding: 0;
-  display: flex; align-items: center; justify-content: center;
-  font: var(--an-font-caption); line-height: 1; color: var(--an-muted-foreground, #8e8e93);
-  background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer;
+  flex: 0 0 auto;
+  width: var(--an-btn-icon-size);
+  height: var(--an-btn-icon-size);
 }
-.rsp-iconbtn:hover { color: var(--an-card-foreground, #f5f5f7); border-color: var(--an-border); }
-.rsp-iconbtn--sm { width: 20px; height: 20px; }
 /* 多选列表 + 一句实话 */
 .rsp-multisel { display: flex; flex-direction: column; }
 .rsp-hint { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); padding: 8px 0; }
@@ -1014,46 +1029,36 @@ const MdText = defineComponent({
 .rsp-setting-label { font: var(--an-font-caption); color: var(--an-card-foreground, #f5f5f7); margin-bottom: 6px; }
 .rsp-setting-row { display: flex; align-items: center; justify-content: space-between; }
 .rsp-setting-hint { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); margin-top: 6px; }
-.rsp-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.rsp-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--an-control-gap-sm); }
+/* 色板格：壳按钮基类给透明底 / 描边 / 光标 / 悬停；这里只留「满格宽、方钮无内衬、4px 圆角档」
+   与选中外环 —— 每枚的底色仍是模板 :style="{ background: c }" 绑定的节点颜色（业务必需）。
+   恢复默认那颗（rsp-swatch--reset）的透明底 / 居中 / 悬停字色同样归壳，不再单写。 */
 .rsp-swatch {
-  width: 100%; height: 22px; padding: 0; cursor: pointer;
-  border: 1px solid var(--an-border); border-radius: 4px;
+  width: 100%;
+  padding: 0;
+  border-radius: var(--an-control-radius-sm);
 }
-.rsp-swatch.is-on { outline: 2px solid var(--an-primary, #2d9089); outline-offset: 1px; }
-.rsp-swatch--reset {
-  background: transparent; color: var(--an-muted-foreground, #8e8e93);
-  display: flex; align-items: center; justify-content: center; font: var(--an-font-caption);
-}
-.rsp-swatch--reset:hover { color: var(--an-card-foreground, #f5f5f7); }
+.rsp-swatch.is-on { outline: calc(var(--an-control-border-width) * 2) solid var(--an-primary, #2d9089); outline-offset: var(--an-control-border-width); }
 /* 形状面板（Houdini 图3）：6 列网格，每格画 Houdini 真 outline；选中态与色板同一档 */
-.rsp-shapes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.rsp-shapes { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--an-control-gap-sm); }
+/* 形状格：壳按钮基类给描边 / 底色 / 悬停 / 居中；这里只留格高（瓦片 24 + 间距 6 = 30px）、
+   内衬收 3px、4px 圆角与选中外环；SVG 轮廓与 currentColor 填充是业务必需样式。
+   恢复默认那颗（rsp-shape--reset）的字号 / 字色 / 悬停归壳，不再单写。 */
 .rsp-shape {
-  width: 100%; height: 30px; padding: 3px; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  border: 1px solid var(--an-border); border-radius: 4px;
-  background: transparent; color: var(--an-card-foreground, #f5f5f7);
+  width: 100%;
+  height: calc(var(--an-control-tile-size) + var(--an-control-gap-sm));
+  padding: var(--an-control-btn-gap);
+  border-radius: var(--an-control-radius-sm);
 }
-.rsp-shape:hover { border-color: var(--an-primary, #2d9089); }
-.rsp-shape.is-on { outline: 2px solid var(--an-primary, #2d9089); outline-offset: 1px; }
+.rsp-shape.is-on { outline: calc(var(--an-control-border-width) * 2) solid var(--an-primary, #2d9089); outline-offset: var(--an-control-border-width); }
 .rsp-shape svg { width: 100%; height: 100%; }
 .rsp-shape svg polygon { fill: currentColor; }
-.rsp-shape--reset { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); }
-.rsp-shape--reset:hover { color: var(--an-card-foreground, #f5f5f7); }
-/* 子图概览那颗「进入子图」（2026-10-29 用户裁定「补全右侧属性栏的信息」）：与画布上那颗蓝图色进入条同一语言（蓝图实色淡底），面板内独立一颗；2026-10-29 二次同改：换成三枚实色档，不再 color-mix 半透明 */
+/* 子图概览那颗「进入子图」：壳按钮基类（azb__btn an-control-btn）给描边 / 圆角 / 底色 / 字色 / 悬停；
+   这里只留「占满一行 + 上间距」（间距走 --an-control-gap-md）。 */
 .rsp-subgraph-enter {
-  appearance: none; display: block; width: 100%;
-  margin-top: var(--an-space-2, .5rem);
-  padding: 6px var(--an-space-2, .5rem);
-  border: 1px solid var(--an-type-blueprint-line);
-  border-radius: var(--an-radius-md);
-  background: var(--an-type-blueprint-soft);
-  color: var(--an-type-blueprint-ink);
-  font: var(--an-font-caption); font-weight: 600;
-  cursor: pointer;
-}
-.rsp-subgraph-enter:hover {
-  background: var(--an-type-blueprint-line);
-  color: var(--an-primary-foreground);
+  display: flex;
+  width: 100%;
+  margin-top: var(--an-control-gap-md);
 }
 /* 信息页: 输入/输出简表 */
 .rsp-io-row { display: flex; align-items: center; justify-content: space-between; font: var(--an-font-caption); padding: 2px 0; }

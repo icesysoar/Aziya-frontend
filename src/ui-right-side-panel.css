@@ -106,27 +106,11 @@
    收起出口现在是壳头部的 .azb__btn--ico（与左栏同一档），形状不在这里第二处声明。 */
 
 /* ─── 标题栏动作位 (M2: 外观/设置 移出内容 Tab, 与标题同排) ─── */
+/* 按钮皮肤归壳（.azb__btn / an-control-btn）：这里只留「不收缩 + 不折行」两格布局；
+   rsp-header-action--active 已零消费者（页签选中态用 azb__tab.is-on），随私有皮肤一并删。 */
 .rsp-header-action {
-  min-height: var(--azb-ctl-h);
-  background: transparent;
-  border: 1px solid transparent;
-  color: var(--an-muted-foreground);
-  font: 500 var(--an-text-sm, 12px)/1.4 var(--font-family-body);
-  cursor: pointer;
-  padding: 3px 8px;
-  border-radius: var(--radius-input);
   flex-shrink: 0;
   white-space: nowrap;
-  font-family: inherit;
-}
-.rsp-header-action:hover {
-  color: var(--an-card-foreground);
-  background: var(--interface-panel-hover-surface);
-}
-.rsp-header-action--active {
-  color: var(--an-primary);
-  border-color: var(--an-primary);
-  background: var(--an-primary-bg);
 }
 
 /* ─── Tab 栏 ─────────────────────────────────────
