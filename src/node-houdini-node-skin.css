@@ -65,63 +65,53 @@
   border-color: var(--an-port-rim) !important;
 }
 
-/* ── ⑦ 错误卡：节点定义缺失 / 节点包加载失败 ────────────────────────
-   Houdini 报错时节点留在原位、保持板的形制并带红色错误标，不退化成白卡。
+/* ── ⑦ 加载失败节点：复用 Houdini 板形制 + 错误环 ────────────────────
+   Houdini 报错时节点留在原位、保持原本的板形制与端口，只加错误旗标/环。
+   所以这里**不写** background / border / border-radius / box-shadow / handle 尺寸 ——
+   板体由上面 ① 的 .alpha-node--data 管、错误环由 .alpha-node--error 的
+   --an-node-flag-ring 管、端口由 createHandle + alpha-node-layout-fix.css 的
+   R12 端口数学管；本段只给错误标记与说明文字的排布。
    旧行为是 vue-flow 的 .vue-flow__node-default（theme-default.css 的 --vf-node-bg:#fff），
    暗色画布上就是一片白框，既不说明原因也不保留节点身份。 */
-.node-editor-shell .an-missing-node {
-  background: var(--an-card);
-  border: 1px solid var(--an-error);
-  border-radius: var(--an-node-radius, 13px);
-  box-shadow: var(--an-node-shadow);
-  min-width: 220px;
+/* 板宽收成 Houdini 那种紧凑板：正常节点是 width:max-content（由内部 Board 撑开），
+   错误板若跟着 max-content 走，两行说明会把板拉到 400px+，不像一张 Houdini 板。 */
+.node-editor-shell .alpha-node.an-missing-node {
+  width: 300px;
+  min-width: 200px;
   max-width: 300px;
   color: inherit;
 }
-.node-editor-shell .an-missing-node__bar {
+.node-editor-shell .an-missing-node__flag {
+  order: 1;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  background: var(--an-error-tint);
-  border-radius: calc(var(--an-node-radius, 13px) - 1px) calc(var(--an-node-radius, 13px) - 1px) 0 0;
-  color: var(--an-error);
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--an-error);
+  color: var(--an-card);
+  font-size: var(--an-text-sm, 12px);
+  font-weight: 700;
+}
+.node-editor-shell .an-missing-node__badge {
+  order: 3;
+  flex: 0 0 auto;
   font-size: var(--an-text-xs, 11px);
   font-weight: 600;
-}
-.node-editor-shell .an-missing-node__dot {
-  width: 6px;
-  height: 6px;
-  flex: 0 0 6px;
-  border-radius: 50%;
-  background: var(--an-error);
-}
-.node-editor-shell .an-missing-node__body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px 10px;
-}
-.node-editor-shell .an-missing-node__type {
-  font-family: var(--an-font-mono, ui-monospace, monospace);
-  font-size: var(--an-text-sm, 12px);
-  font-weight: 600;
-  word-break: break-all;
+  color: var(--an-error);
 }
 .node-editor-shell .an-missing-node__reason {
   font-size: var(--an-text-xs, 11px);
   line-height: 1.45;
+  color: var(--an-text-soft);
 }
 .node-editor-shell .an-missing-node__hint {
   font-size: var(--an-text-xs, 11px);
   line-height: 1.45;
   color: var(--an-text-soft);
-}
-.node-editor-shell .an-missing-node .vue-flow__handle {
-  width: var(--an-node-port-size, 9.9px);
-  height: var(--an-node-port-size, 9.9px);
-  background: var(--an-connector, #b3b3b3);
-  border: 1px solid var(--an-plate-border, transparent);
+  opacity: 0.8;
 }
 
 /* 第二道闸：任何绕过 nodeTypes 注册的漏网节点也不许退回第三方白底 */

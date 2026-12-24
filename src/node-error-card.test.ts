@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest'
 import {
   getMissingNodeComponent,
   missingNodeErrorInfo,
+  normalizeMissingPorts,
+  parseMissingHandleId,
   reportMissingNodeType,
   resetMissingNodeTypeReports,
   MISSING_NODE_ERROR_CLASS,
@@ -47,36 +49,61 @@ describe('未注册节点错误卡（替代 Vue Flow 默认白卡）', () => {
     expect(info.reason).toContain('找不到这个节点的定义')
   })
 
-  it('同类型复用同一组件引用，避免画布反复重挂载', () => {
+  it('同类型同端口复用同一组件引用，避免画布反复重挂载', () => {
     expect(getMissingNodeComponent('demo.missing/node')).toBe(getMissingNodeComponent('demo.missing/node'))
+    expect(getMissingNodeComponent('demo.missing/node', { inputs: [{ name: 'a', portType: 'STRING' }], outputs: [] }))
+      .not.toBe(getMissingNodeComponent('demo.missing/node'))
   })
 
-  it('渲染出错误卡、类型名、原因与上下两只把手', () => {
-    const comp = getMissingNodeComponent('demo.missing/node')
+  it('从旧边还原真实端口 id', () => {
+    expect(parseMissingHandleId('type:prompt:STRING')).toEqual({ name: 'prompt', portType: 'STRING' })
+    expect(parseMissingHandleId('type:docs:DOCS:KbDoc')).toEqual({ name: 'docs:DOCS', portType: 'KbDoc' })
+    expect(parseMissingHandleId('widget:foo')).toBeNull()
+    expect(normalizeMissingPorts(null)).toEqual({
+      inputs: [{ name: 'IN', portType: 'STRING' }],
+      outputs: [{ name: 'OUT', portType: 'STRING' }],
+    })
+  })
+
+  it('复用 Houdini 板形制与标准端口，不另造独立错误卡', () => {
+    const comp = getMissingNodeComponent('demo.missing/node', {
+      inputs: [{ name: 'prompt', portType: 'STRING' }],
+      outputs: [{ name: 'result', portType: 'STRING' }],
+    })
     const render = comp.setup({ data: { nodeType: 'demo.missing/node' } } as any)
     const root = (render as any)()
     const nodes = walk(root)
-    expect(classOf(root)).toContain(MISSING_NODE_ERROR_CLASS)
-    expect(classOf(root)).toContain('alpha-node--fallback')
+    const rootCls = classOf(root)
+    expect(rootCls).toContain(MISSING_NODE_ERROR_CLASS)
+    expect(rootCls).toContain('alpha-node--data')
+    expect(rootCls).toContain('alpha-node--error')
+    expect(rootCls).not.toContain('alpha-node--fallback')
     const byClass = (cls: string) => nodes.find((n) => classOf(n).split(/\s+/).includes(cls))
-    expect(textOf(byClass('an-missing-node__type'))).toBe('demo.missing/node')
+    expect(textOf(byClass('alpha-node__title-text'))).toBe('demo.missing/node')
+    expect(textOf(byClass('an-missing-node__badge'))).toContain('加载失败')
     expect(textOf(byClass('an-missing-node__reason'))).toContain('找不到这个节点的定义')
-    expect(textOf(byClass('an-missing-node__title'))).toContain('加载失败')
-    const handles = nodes.filter((n) => n.props?.id === 'IN' || n.props?.id === 'OUT')
-    expect(handles.map((h) => h.props?.id).sort()).toEqual(['IN', 'OUT'])
+    const handles = nodes.filter((n) => n.props?.id && String(n.props.id).startsWith('type:'))
+    expect(handles.map((h) => h.props?.id).sort()).toEqual(['type:prompt:STRING', 'type:result:STRING'])
+    expect(handles.every((h) => classOf(h).includes('alpha-node__handle'))).toBe(true)
+    expect(handles.find((h) => h.props?.id === 'type:prompt:STRING')?.props?.position).toBe('top')
+    expect(handles.find((h) => h.props?.id === 'type:result:STRING')?.props?.position).toBe('bottom')
   })
 
-  it('画布与节点注册表都接到错误卡，并压住第三方默认白底', () => {
+  it('画布与节点注册表都接到错误板、按旧边还原端口，并压住第三方默认白底', () => {
     const canvas = fs.readFileSync(path.join(REPO, 'src', 'node-canvas-panel.ts'), 'utf8')
     const registry = fs.readFileSync(path.join(REPO, 'src', 'node-registry.ts'), 'utf8')
     const skin = fs.readFileSync(path.join(REPO, 'src', 'node-houdini-node-skin.css'), 'utf8')
 
     expect(canvas).toContain('getMissingNodeComponent')
+    expect(canvas).toContain('parseMissingHandleId')
     expect(canvas).toContain('MISSING_NODE_SENTINEL')
     expect(registry).toContain('getMissingNodeComponent')
     expect(skin).toContain('.vue-flow__node-default')
     expect(skin).toMatch(/\.vue-flow__node-default\s*\{[^}]*--vf-node-bg:\s*var\(--an-card/)
     expect(skin).not.toContain('--vf-node-bg: #fff')
+    const missingRule = skin.match(/\.node-editor-shell \.alpha-node\.an-missing-node\s*\{([^}]*)\}/)?.[1] || ''
+    expect(missingRule).not.toMatch(/background|border|box-shadow/)
+    expect(missingRule).toContain('width: 300px')
   })
 
   it('未注册类型写进 Agent 可读的事件日志，同一原因只报一次', () => {
