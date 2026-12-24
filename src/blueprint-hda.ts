@@ -24,9 +24,18 @@ export interface BlueprintHdaVariant {
   widgetValues: Record<string, unknown>
 }
 
+export type BlueprintHdaSource = 'user' | 'workflow'
+
 export interface BlueprintHdaMeta {
   namespace: string
+  /** 类型名版本段（破坏性改版 +1，进内部名 `归属::名字::N`；1 时省略不写） */
+  typeVersion: number
+  /** 兼容升级版本（= 定义顶层 version 的镜像；驱动载图升级提示/回退） */
+  upgradeVersion: number
   assetVersion: string
+  /** 图标名（空串 = 用默认蓝图图标） */
+  icon: string
+  source: BlueprintHdaSource
   history: BlueprintHdaHistoryEntry[]
   variants: BlueprintHdaVariant[]
 }
@@ -35,6 +44,8 @@ export interface BlueprintAssetIdentity {
   id: string
   name: string
   namespace: string
+  typeVersion: number
+  internalName: string
   assetVersion: string
   version: number
   assetId: string
@@ -49,6 +60,36 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v ?? null)) as T
 const intVersion = (v: unknown): number => {
   const n = Number(v)
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 1
+}
+const positiveIntOrNull = (v: unknown): number | null => {
+  const n = Number(v)
+  return Number.isFinite(n) && n >= 1 && Math.floor(n) === n ? n : null
+}
+
+/** 内部名：`归属::名字`，typeVersion > 1 时追加 `::N`（Houdini 破坏性改版的类型名版本段）。 */
+export function blueprintInternalNameOf(meta: { namespace?: unknown; typeVersion?: unknown } | null | undefined, name: unknown): string {
+  const n = String(name ?? '').trim()
+  if (!n) return ''
+  const ns = normalizeBlueprintNamespace(meta?.namespace)
+  const tv = positiveIntOrNull(meta?.typeVersion) ?? 1
+  return `${ns}::${n}` + (tv > 1 ? `::${tv}` : '')
+}
+
+/** 内部名薄解析（不走 R15 包类型的单段语法）：`归属::名字` 或 `归属::名字::N`，非法返回 null。 */
+export function parseBlueprintInternalName(raw: unknown): { namespace: string; name: string; typeVersion: number } | null {
+  const s = String(raw ?? '').trim()
+  const parts = s.split('::')
+  if (parts.length < 2 || parts.length > 3) return null
+  const nsRaw = parts[0].trim()
+  const name = parts[1].trim()
+  if (!nsRaw || !name || !NAMESPACE_RE.test(nsRaw)) return null
+  let typeVersion = 1
+  if (parts.length === 3) {
+    const t = parts[2].trim()
+    if (!/^[1-9]\d*$/.test(t)) return null
+    typeVersion = Number(t)
+  }
+  return { namespace: nsRaw.toLowerCase(), name, typeVersion }
 }
 
 /** 旧蓝图整数版本到语义版本的确定性映射（v1 → 1.0.0）。 */
@@ -123,12 +164,19 @@ export function readBlueprintHdaMeta(def: unknown): BlueprintHdaMeta {
       widgetValues: clone(wv),
     })
   }
-  return { namespace: ns, assetVersion, history, variants }
+  const typeVersion = positiveIntOrNull(slot.typeVersion) ?? 1
+  const upgradeVersion = src.version != null ? intVersion(src.version) : (positiveIntOrNull(slot.upgradeVersion) ?? 1)
+  const icon = typeof slot.icon === 'string' ? slot.icon : ''
+  const source: BlueprintHdaSource = slot.source === 'workflow' ? 'workflow' : 'user'
+  return { namespace: ns, typeVersion, upgradeVersion, assetVersion, icon, source, history, variants }
 }
 
 /** 生成一份新蓝图的初始 HDA 元数据。 */
 export function initialBlueprintHdaMeta(namespace = DEFAULT_BLUEPRINT_NAMESPACE, assetVersion = '1.0.0'): BlueprintHdaMeta {
-  return { namespace: normalizeBlueprintNamespace(namespace), assetVersion, history: [], variants: [] }
+  return {
+    namespace: normalizeBlueprintNamespace(namespace), typeVersion: 1, upgradeVersion: 1,
+    assetVersion, icon: '', source: 'user', history: [], variants: [],
+  }
 }
 
 /** 写入资产元数据（不可变）；整数版本↔语义版本必须一一对应，重复 id/版本一律判红。 */
@@ -136,6 +184,10 @@ export function withBlueprintHdaMeta<T extends Record<string, unknown>>(def: T, 
   const nsErr = validateBlueprintNamespace(meta.namespace)
   if (nsErr) throw new Error(nsErr)
   if (!isValidAssetVersion(meta.assetVersion)) throw new Error('蓝图资产版本非法：' + String(meta.assetVersion))
+  const typeVersion = meta.typeVersion === undefined ? 1 : positiveIntOrNull(meta.typeVersion)
+  if (typeVersion === null) throw new Error('蓝图类型版本必须是正整数：' + String(meta.typeVersion))
+  const upgradeIn = meta.upgradeVersion === undefined ? undefined : positiveIntOrNull(meta.upgradeVersion)
+  if (meta.upgradeVersion !== undefined && upgradeIn === null) throw new Error('蓝图升级版本必须是正整数：' + String(meta.upgradeVersion))
   if (meta.history.some((e) => e.assetVersion === meta.assetVersion) && !meta.history.some((e) => e.version === intVersion(def.version) && e.assetVersion === meta.assetVersion)) {
     throw new Error('蓝图当前资产版本与历史版本撞号：' + meta.assetVersion)
   }
@@ -154,7 +206,27 @@ export function withBlueprintHdaMeta<T extends Record<string, unknown>>(def: T, 
     if (v.assetVersion && !isValidAssetVersion(v.assetVersion)) throw new Error('蓝图变体版本非法：' + v.assetVersion)
     seenId.add(v.id)
   }
-  const params = { ...obj(def.params), [BLUEPRINT_HDA_PARAM_KEY]: clone(meta) }
+  const upgradeVersion = def.version != null ? intVersion(def.version) : (upgradeIn ?? 1)
+  // 透传槽内附加字段（如分发声明 dependencies）：known 字段归一，其余原样保留，别把包元数据写丢。
+  const KNOWN_META_KEYS = new Set(['namespace', 'typeVersion', 'upgradeVersion', 'assetVersion', 'icon', 'source', 'history', 'variants'])
+  const extra: Record<string, unknown> = {}
+  for (const k of Object.keys(meta)) {
+    if (!KNOWN_META_KEYS.has(k) && (meta as unknown as Record<string, unknown>)[k] !== undefined) {
+      extra[k] = clone((meta as unknown as Record<string, unknown>)[k])
+    }
+  }
+  const stored = {
+    ...extra,
+    namespace: normalizeBlueprintNamespace(meta.namespace),
+    typeVersion: typeVersion as number,
+    upgradeVersion,
+    assetVersion: meta.assetVersion,
+    icon: typeof meta.icon === 'string' ? meta.icon : '',
+    source: meta.source === 'workflow' ? 'workflow' : 'user',
+    history: meta.history,
+    variants: meta.variants,
+  }
+  const params = { ...obj(def.params), [BLUEPRINT_HDA_PARAM_KEY]: clone(stored) }
   return { ...def, params }
 }
 
@@ -164,10 +236,13 @@ export function blueprintAssetIdentityOf(def: unknown): BlueprintAssetIdentity {
   const meta = readBlueprintHdaMeta(src)
   const id = String(src.id || '')
   const name = String(src.display_name || src.name || id)
+  const stem = String(src.name || src.display_name || src.id || '').trim()
   return {
     id,
     name,
     namespace: meta.namespace,
+    typeVersion: meta.typeVersion,
+    internalName: blueprintInternalNameOf(meta, stem),
     assetVersion: meta.assetVersion,
     version: intVersion(src.version),
     assetId: meta.namespace + ':' + id,
@@ -187,7 +262,8 @@ export function hdaTypeIdOfDef(def: unknown): string {
   const src = obj(def)
   const name = String(src.name || src.display_name || src.id || '').trim()
   if (!name) return ''
-  return hdaTypeIdOf(readBlueprintHdaMeta(src).namespace, name)
+  const meta = readBlueprintHdaMeta(src)
+  return hdaTypeIdOf(meta.namespace, name) + (meta.typeVersion > 1 ? '::' + meta.typeVersion : '')
 }
 
 /** 文档里只存这一格引用（不内联定义）：{ $hdaRef: 归属::名字, version }。 */
@@ -274,4 +350,51 @@ export function findBlueprintVariant(def: unknown, variantId: unknown): Blueprin
 /** 整体替换蓝图变体目录（供测试与后续 UI 编辑口使用）。 */
 export function withBlueprintVariants<T extends Record<string, unknown>>(def: T, variants: BlueprintHdaVariant[]): T {
   return withBlueprintHdaMeta(def, { ...readBlueprintHdaMeta(def), variants })
+}
+
+
+/** 兼容升级（Increase Minor）：同 id / 同类型名，只推进 upgradeVersion 与资产版本，旧版封历史。 */
+export function increaseMinorVersion(def: unknown): { ok: boolean; def: Record<string, unknown> | null; note: string } {
+  const src = obj(def)
+  if (!arr(src.nodes).length && !arr(src.inputs).length && !arr(src.outputs).length) {
+    return { ok: false, def: null, note: '这份蓝图没有内容，升不了版本' }
+  }
+  const next = sealBlueprintHdaDef(src, { ...clone(src), version: intVersion(src.version) + 1 }, {})
+  return { ok: true, def: next, note: `已升次版本 v${intVersion((next as Record<string, unknown>).version)}（兼容升级，旧版已封进历史）` }
+}
+
+/**
+ * 破坏性改版（Increase Major）：内部名 typeVersion 段 +1，生成同归属同名的**新类型**（新定义 id），
+ * 旧定义原样留在库里，旧图里的引用继续解析旧版（SPEC 用户故事 17）。
+ */
+export function increaseMajorTypeVersion(def: unknown): {
+  ok: boolean
+  def: Record<string, unknown> | null
+  previousId: string
+  id: string
+  previousTypeId: string
+  typeId: string
+  note: string
+} {
+  const src = obj(def)
+  const previousId = String(src.id || '')
+  const previousTypeId = hdaTypeIdOfDef(src)
+  if (!arr(src.nodes).length && !arr(src.inputs).length && !arr(src.outputs).length) {
+    return { ok: false, def: null, previousId, id: previousId, previousTypeId, typeId: previousTypeId, note: '这份蓝图没有内容，升不了版本' }
+  }
+  const meta = readBlueprintHdaMeta(src)
+  const nextTypeVersion = meta.typeVersion + 1
+  const seed = previousId || String(src.name || 'bp')
+  let id = `${seed}__v${nextTypeVersion}`
+  let n = 1
+  while (id === previousId) id = `${seed}__v${nextTypeVersion}_${n++}`
+  const nextMeta: BlueprintHdaMeta = {
+    ...meta, typeVersion: nextTypeVersion, upgradeVersion: 1, assetVersion: '1.0.0', history: [],
+  }
+  const next = withBlueprintHdaMeta({ ...clone(src), id, version: 1 }, nextMeta)
+  const typeId = hdaTypeIdOfDef(next)
+  return {
+    ok: true, def: next, previousId, id, previousTypeId, typeId,
+    note: `已升主版本：新类型 ${typeId}（旧类型 ${previousTypeId} 原样保留，旧图不受影响）`,
+  }
 }

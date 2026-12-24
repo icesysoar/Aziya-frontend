@@ -37,6 +37,7 @@ const filters = [
   'm4d2-unified-asset-def',
   'm4d-history-menu',
   'm4d3-blueprint-azpkg',
+  'hda-1to1-core',
   'doc-contract-version-consistency',
   ...GENERICITY_GATE_FILTERS,
 ]

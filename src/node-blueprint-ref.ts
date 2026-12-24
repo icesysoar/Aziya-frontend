@@ -10,7 +10,7 @@ import type { ShellPort } from './node-subgraph-container.ts'
 // 形状指纹要读端口名，自己再拼一份 split(':') 就是第二真相源 —— 端口名可以带冒号时两边会分叉。
 import { parsePortName } from './node-port-types.ts'
 import { blueprintUpgradeNotice, applyBlueprintVersionChoice } from './node-blueprint-versioning.ts'
-import { readBlueprintHdaMeta, normalizeBlueprintNamespace, findBlueprintVariant, type BlueprintHdaVariant } from './blueprint-hda.ts'
+import { readBlueprintHdaMeta, normalizeBlueprintNamespace, findBlueprintVariant, parseBlueprintInternalName, type BlueprintHdaVariant } from './blueprint-hda.ts'
 /** 一份蓝图定义 —— 与实例子图同形，额外带归属（name/category）与版本 */
 export interface BlueprintDef {
   id: string
@@ -92,6 +92,28 @@ export function findBlueprintDef(defs: Record<string, unknown> | null | undefine
   if (!defs || typeof defs !== 'object') return null
   const key = String(idOrName ?? '').trim()
   if (!key) return null
+  // 内部名（Houdini 类型身份）：`归属::名字` 默认取最高 typeVersion；`归属::名字::N` 精确取该版
+  const internal = key.includes('::') ? parseBlueprintInternalName(key) : null
+  if (internal) {
+    const explicit = /::[1-9]\d*$/.test(key)
+    const wanted = opts.namespace ? normalizeBlueprintNamespace(opts.namespace) : ''
+    if (wanted && internal.namespace !== wanted) return null
+    const hits: Array<{ def: BlueprintDef; typeVersion: number }> = []
+    for (const [k, raw] of Object.entries(defs)) {
+      const c = canonicalBlueprintDef(raw, k)
+      if (!c) continue
+      const meta = readBlueprintHdaMeta(c)
+      if (meta.namespace !== internal.namespace) continue
+      if (c.name !== internal.name && c.display_name !== internal.name) continue
+      if (explicit && meta.typeVersion !== internal.typeVersion) continue
+      hits.push({ def: c, typeVersion: meta.typeVersion })
+    }
+    if (!hits.length) return null
+    if (explicit) return hits.length === 1 ? hits[0].def : null
+    const maxV = Math.max(...hits.map((h) => h.typeVersion))
+    const top = hits.filter((h) => h.typeVersion === maxV)
+    return top.length === 1 ? top[0].def : null
+  }
   const slash = key.indexOf('/')
   const qualNs = slash > 0 ? normalizeBlueprintNamespace(key.slice(0, slash)) : ''
   const bare = slash > 0 ? key.slice(slash + 1) : key

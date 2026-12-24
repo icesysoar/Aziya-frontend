@@ -3,9 +3,14 @@
 import { normalizeBlueprintNamespace } from './blueprint-hda.ts'
 
 export interface HdaType {
+  /** 完整类型 id：`归属::名字`（typeVersion=1）或 `归属::名字::N`（破坏性改版后的新类型） */
   id: string
   namespace: string
+  /** 基础名字（不含 `::N` 版本段） */
   name: string
+  /** 类型名版本段（Houdini `Sop/switch::2.0` 式的类型身份版本） */
+  typeVersion: number
+  /** 兼容升级版本（定义内容改版计数；旧引用按此判 outdated） */
   version: number
   definition: Record<string, unknown>
 }
@@ -14,6 +19,7 @@ export interface HdaTypeInput {
   id?: string
   namespace?: string
   name?: string
+  typeVersion?: number
   version?: number
   definition?: Record<string, unknown>
 }
@@ -56,16 +62,29 @@ interface ParsedTypeId {
   id: string
   namespace: string
   name: string
+  typeVersion: number
 }
 
+/** 类型 id 语法：`归属::名字` 或 `归属::名字::N`（N 为正整数类型名版本段，1 归一成省略写法）。 */
 function parseTypeId(raw: unknown): ParsedTypeId | null {
   const s = String(raw ?? '').trim()
   const sep = s.indexOf('::')
   if (sep <= 0) return null
-  const name = s.slice(sep + 2).trim()
+  const rest = s.slice(sep + 2).trim()
+  if (!rest) return null
+  const parts = rest.split('::').map((x) => x.trim())
+  if (parts.length > 2) return null
+  let name = parts[0]
+  let typeVersion = 1
+  if (parts.length === 2) {
+    if (!/^[1-9]\d*$/.test(parts[1])) return null
+    typeVersion = Number(parts[1])
+    if (typeVersion === 1) typeVersion = 1
+  }
   if (!name) return null
   const namespace = normalizeBlueprintNamespace(s.slice(0, sep))
-  return { id: namespace + '::' + name, namespace, name }
+  const id = namespace + '::' + name + (typeVersion > 1 ? '::' + typeVersion : '')
+  return { id, namespace, name, typeVersion }
 }
 
 /** 查询/删除口：带 :: 的按 id 解析；裸名按默认归属 user 归一，不猜别的归属。 */
@@ -75,7 +94,7 @@ function lookupTypeId(raw: unknown): ParsedTypeId | null {
   const name = normName(raw)
   if (!name) return null
   const namespace = normalizeBlueprintNamespace('')
-  return { id: namespace + '::' + name, namespace, name }
+  return { id: namespace + '::' + name, namespace, name, typeVersion: 1 }
 }
 
 function inputIdentity(input: HdaTypeInput): ParsedTypeId {
@@ -84,12 +103,25 @@ function inputIdentity(input: HdaTypeInput): ParsedTypeId {
   if (rawId) {
     const parsed = parseTypeId(rawId)
     if (!parsed) throw new Error('HDA 类型 id 必须形如 归属::名字：' + rawId)
+    if (input.typeVersion !== undefined) {
+      const tv = positiveVersion(input.typeVersion)
+      if (tv === null) throw new Error('HDA 类型版本号必须是正整数：' + String(input.typeVersion))
+      if (tv !== parsed.typeVersion) {
+        const id = parsed.namespace + '::' + parsed.name + (tv > 1 ? '::' + tv : '')
+        return { ...parsed, id, typeVersion: tv }
+      }
+    }
     return parsed
   }
   const name = normName(input.name)
   if (!name) throw new Error('HDA 类型名不能为空')
   const namespace = normalizeBlueprintNamespace(input.namespace)
-  return { id: namespace + '::' + name, namespace, name }
+  const typeVersion = input.typeVersion === undefined ? 1 : positiveVersion(input.typeVersion)
+  if (typeVersion === null) throw new Error('HDA 类型版本号必须是正整数：' + String(input.typeVersion))
+  return {
+    id: namespace + '::' + name + (typeVersion > 1 ? '::' + typeVersion : ''),
+    namespace, name, typeVersion,
+  }
 }
 
 function snapshot(t: HdaType): HdaType {
@@ -112,33 +144,35 @@ function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 /** 类型 id = 归属::名字（归属沿用 normalizeBlueprintNamespace：非法/空回落 user）。 */
-export function hdaTypeIdOf(namespace: unknown, name: unknown): string {
+export function hdaTypeIdOf(namespace: unknown, name: unknown, typeVersion: unknown = 1): string {
   const n = normName(name)
   if (!n) throw new Error('HDA 类型名不能为空')
-  return normalizeBlueprintNamespace(namespace) + '::' + n
+  const tv = positiveVersion(typeVersion === undefined || typeVersion === null ? 1 : typeVersion)
+  if (tv === null) throw new Error('HDA 类型版本号必须是正整数：' + String(typeVersion))
+  return normalizeBlueprintNamespace(namespace) + '::' + n + (tv > 1 ? '::' + tv : '')
 }
 
 /** 注册新类型；同 id 重复注册判红（改定义走 updateHdaType / upsertHdaType）。 */
 export function registerHdaType(input: HdaTypeInput): HdaType {
-  const { id, namespace, name } = inputIdentity(input)
+  const { id, namespace, name, typeVersion } = inputIdentity(input)
   if (types.has(id)) throw new Error('HDA 类型重复注册：' + id)
   const version = input.version === undefined ? 1 : positiveVersion(input.version)
   if (version === null) throw new Error('HDA 类型版本号必须是正整数：' + String(input.version))
   const definition = isPlainObj(input.definition) ? clone(input.definition) : {}
-  const record: HdaType = { id, namespace, name, version, definition }
+  const record: HdaType = { id, namespace, name, typeVersion, version, definition }
   types.set(id, record)
   return snapshot(record)
 }
 
 /** 同步口：无则注册；同内容幂等；同版本改内容自动升版；低版本不覆盖高版本。 */
 export function upsertHdaType(input: HdaTypeInput): HdaType {
-  const { id, namespace, name } = inputIdentity(input)
+  const { id, namespace, name, typeVersion } = inputIdentity(input)
   const incoming = input.version === undefined ? 1 : positiveVersion(input.version)
   if (incoming === null) throw new Error('HDA 类型版本号必须是正整数：' + String(input.version))
   const definition = isPlainObj(input.definition) ? clone(input.definition) : {}
   const current = types.get(id)
   if (!current) {
-    const record: HdaType = { id, namespace, name, version: incoming, definition }
+    const record: HdaType = { id, namespace, name, typeVersion, version: incoming, definition }
     types.set(id, record)
     return snapshot(record)
   }
@@ -153,7 +187,7 @@ export function upsertHdaType(input: HdaTypeInput): HdaType {
   // 低版本旧数据不改写已更新的定义
   if (incoming < current.version) return snapshot(current)
   const nextVersion = incoming > current.version ? incoming : current.version + 1
-  const record: HdaType = { ...current, namespace, name, version: nextVersion, definition }
+  const record: HdaType = { ...current, namespace, name, typeVersion, version: nextVersion, definition }
   types.set(id, record)
   return snapshot(record)
 }
@@ -198,6 +232,22 @@ export function getHdaType(idOrNamespace: unknown, name?: unknown): HdaType | nu
 
 export function listHdaTypes(): HdaType[] {
   return [...types.values()].map(snapshot)
+}
+
+/**
+ * 每个「归属+基础名字」只取最高 typeVersion 的那一份（默认展示/放置的版本）。
+ * `allVersions: true` 时返回全部版本（蓝图库「显示全部版本」用）。
+ */
+export function latestHdaTypes(opts: { allVersions?: boolean } = {}): HdaType[] {
+  const all = listHdaTypes().sort((a, b) => a.id.localeCompare(b.id))
+  if (opts.allVersions) return all
+  const best = new Map<string, HdaType>()
+  for (const t of all) {
+    const key = t.namespace + '::' + t.name
+    const cur = best.get(key)
+    if (!cur || t.typeVersion > cur.typeVersion) best.set(key, t)
+  }
+  return [...best.values()].sort((a, b) => a.id.localeCompare(b.id))
 }
 
 /** 造一份文档引用：{ $hdaRef: '归属::名字', version }。 */

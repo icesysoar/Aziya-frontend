@@ -20,6 +20,8 @@ import { normalizeWorkflowComments } from '../../../src/node-comments.ts'
 import { migrateGraphNodes, migrateGraphEdges } from '../../../src/node-type-names.ts'
 // 蓝图定义的形状判据住在引擎侧那一份（写侧四个口与前端读侧共读，不许后端另存一份形状）
 import { canonicalBlueprintDef, sanitizeBlueprintId } from '../../../src/node-blueprint-ref.ts'
+// HDA 1:1: 类型版本段（typeVersion）参与 name_index 选高版（同名类型新旧并存时指向最新定义）
+import { readBlueprintHdaMeta } from '../../../src/blueprint-hda.ts'
 import { getWsNotifier } from '../../net/core/net-ws-server.ts'
 /** 节点编辑器元路由: object_info / 蓝图 / 子图 / 工作流文档 / 队列·历史 / prompt 下线 */
 export function handleWorkflowMetaRoutes(ctx) {
@@ -52,10 +54,22 @@ export function handleWorkflowMetaRoutes(ctx) {
   // 另一个真 bug 顺手一起收：save 不回 id，而创建口（`onConvertToSubgraph`）拿不到 uuid
   // 就抛「后端未返回子图 uuid」—— 这条链自 platform-09 起重一次败一次，所以那份档一直是 {}。
   if (method === 'GET' && path === '/api/subgraph/defs') {
+    // 同一名字可能并存多个类型版本（Increase Major 产生新类型）：name_index 只指向 typeVersion 最高的那份，
+    // 版本高的不容被低版本（或遍历顺序）盖掉。
     const nameIndex = {}
+    const picked = {}
     for (const [k, raw] of Object.entries(subgraphsStore)) {
       const c = canonicalBlueprintDef(raw, k)
-      if (c) nameIndex[c.name] = c.id
+      if (!c) continue
+      const tv = Number(readBlueprintHdaMeta(c).typeVersion) || 1
+      const prev = picked[c.name]
+      const better = !prev
+        || tv > prev.tv
+        || (tv === prev.tv && (Number(c.version) || 0) > (Number(prev.def.version) || 0))
+      if (better) {
+        picked[c.name] = { tv, def: c }
+        nameIndex[c.name] = c.id
+      }
     }
     return rsend(res, 200, { success: true, defs: subgraphsStore, name_index: nameIndex })
   }
@@ -79,7 +93,9 @@ export function handleWorkflowMetaRoutes(ctx) {
       display_name: String(displayName || stored.display_name || name || id),
       category: String(category || stored.category || '用户'),
       // 同名不同 id 的定义不算更新，算新建一份：悄悄覆盖别人正在用的蓝图就是把人解雇
-      version: created ? Number(stored.version || 1) || 1 : Math.max(Number(stored.version || 1) || 1, (Number(existing.version) || 1) + 1),
+      // HDA 1:1: 保存/同步不再自动 version+1 —— 版本只在显式升版（升次版/升主版）时前进；
+      // 调用方传进来的 version 是权威值，没传就沿用库内已存的版本。
+      version: Number(stored.version || 0) || Number(existing && existing.version || 0) || 1,
     }
     persistSubgraphs()
     return { ok: true, id, name: subgraphsStore[id].display_name, created }
