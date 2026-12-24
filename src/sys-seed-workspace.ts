@@ -112,6 +112,8 @@ export interface UpgradeBackupMerge {
   restoredCustom: string[]
   /** 看过但没动的（根里已有 / 名册内的旧出厂包） */
   skipped: string[]
+  /** 找回时出错的包：逐枚记录，不中断其余包（备份本体仍在，下一轮可重试） */
+  failed: Array<{ slug: string; error: string }>
 }
 
 /**
@@ -134,7 +136,7 @@ function looksLikeFactoryBundle(dir: string): boolean {
 }
 
 export function mergeUpgradeBackup(backupRoot: string, factoryPkgsRoot: string, pkgsRoot: string): UpgradeBackupMerge {
-  const out: UpgradeBackupMerge = { restoredCustom: [], skipped: [], skippedRetired: [] }
+  const out: UpgradeBackupMerge = { restoredCustom: [], skipped: [], skippedRetired: [], failed: [] }
   if (!backupRoot || !pkgsRoot || !fs.existsSync(backupRoot)) return out
   fs.mkdirSync(pkgsRoot, { recursive: true })
   for (const e of fs.readdirSync(backupRoot, { withFileTypes: true })) {
@@ -157,8 +159,9 @@ export function mergeUpgradeBackup(backupRoot: string, factoryPkgsRoot: string, 
     try {
       fs.cpSync(path.join(backupRoot, e.name), path.join(pkgsRoot, e.name), { recursive: true })
       out.restoredCustom.push(e.name)
-    } catch {
-      /* 找不回就算了：备份本体还在，下一轮再试 */
+    } catch (error) {
+      // 单枚失败不拦其余包；记下原因，不再静默（备份本体不删，下一轮启动可重试）
+      out.failed.push({ slug: e.name, error: error instanceof Error ? error.message : String(error) })
     }
   }
   return out

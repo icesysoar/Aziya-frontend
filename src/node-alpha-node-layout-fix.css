@@ -710,6 +710,26 @@
   /* 接口色 = GraphConnector（NodeGraphDark.inc 0.7 0.7 0.7 = #b3b3b3；浅色主题取 NodeGraphLight.inc
      GREY(0.80) = #cccccc）。全部节点（单点接口 / multi-input 长条 / 输出点）共用这一枚，不按端口类型着色。 */
   --an-connector: #b3b3b3;
+  /* Node Info 表格（Houdini config/NodeInfoTemplates/base.css 原文）：.key #989EBF / .value #FFFFFF /
+     .error.key #d04548 / .error.value #d0aab5 / .warning.key #B8B834 / .warning.value #fff7b5 / td #ccc。
+     唯一消费处 = node-info.ts 弹窗；亮档对偶见下方 [data-theme] 块。 */
+  --an-nodeinfo-text: #cccccc;
+  --an-nodeinfo-key: #989ebf;
+  --an-nodeinfo-value: #ffffff;
+  --an-nodeinfo-error-key: #d04548;
+  --an-nodeinfo-error-value: #d0aab5;
+  --an-nodeinfo-warning-key: #b8b834;
+  --an-nodeinfo-warning-value: #fff7b5;
+  /* 2026-12-24 Houdini 21 节点牌 1:1 还原（实拍 + NodeGraphDark.inc）：
+     大错误徽标实心珊瑚红 #e75d63 + 黑粗感叹号；竖条纹周期 ≈ 牌宽/7；
+     参数摘要蓝 = GraphDescriptiveNameText #76A8E1；折叠条底 = 原版 Node Messages 灰底。 */
+  --an-error-badge: #e75d63;
+  --an-error-badge-fg: #000000;
+  --an-tile-stripe: rgba(0, 0, 0, 0.22);
+  --an-tile-cut-soft: rgba(118, 118, 136, 0.20);
+  --an-node-summary: #76a8e1;
+  --an-node-summary-type: #e5cc8c;
+  --an-nodeinfo-bar: #3a3a3c;
   /* 连线线宽 = 原版细线覆盖率实测 1.1px @ 牌宽 192px × 110/192 ≈ 0.6px（真相源 node-plate-tokens.ts EDGE.WIDTH，同轮对齐） */
   --an-wire-width: 0.6px;
   --an-plate-h: 26px;                 /* 蓝图容器收起条板高（另一族，见上） */
@@ -776,6 +796,19 @@
   --an-tooltip-bg: rgba(255, 255, 255, 0.98);
   /* 接口色：NodeGraphLight.inc GraphConnector GREY(0.80) = #cccccc */
   --an-connector: #cccccc;
+  /* Node Info 亮档对偶（base.css 原文只有暗底一套；浅底按同语义压暗保证可读） */
+  --an-nodeinfo-text: #3a3a3c;
+  --an-nodeinfo-key: #4a5170;
+  --an-nodeinfo-value: #111113;
+  --an-nodeinfo-error-key: #b3261e;
+  --an-nodeinfo-error-value: #7a2e34;
+  --an-nodeinfo-warning-key: #7a6a00;
+  --an-nodeinfo-warning-value: #5c4a00;
+  --an-tile-stripe: rgba(0, 0, 0, 0.20);
+  --an-tile-cut-soft: rgba(118, 118, 136, 0.18);
+  --an-node-summary: #1a6bb8;
+  --an-node-summary-type: #a06c00;
+  --an-nodeinfo-bar: #d8d8dc;
   /* 显示旗高亮圆：NodeGraphLight.inc GraphDisplayHighlight #37547D（暗档 #44679A） */
   --an-ring-disc: #37547d;
 }
@@ -791,13 +824,14 @@
   min-height: var(--an-tile-h) !important;
   max-height: var(--an-tile-h) !important;
   padding: 0 !important;
-  /* 描边 2px = Houdini GraphBorderWidth 2（高DPI 3）—— 宽度归 Houdini；色归我们（--an-plate-border 主题分档，2026-11-21 用户裁定「颜色按我们这边为准」；GraphItemBorder: BLACK 实机被否） */
-  border: var(--an-plate-border-w) solid var(--an-plate-border) !important;
+  /* 2026-12-24 用户实拍纠偏「后面还加着一个框、东西错位」：根与瓦片曾各铺一层牌
+     （根有 border/background/box-shadow，里面 .alpha-node__tile::before 又铺一层），
+     根多出的 2px 边框把瓦片内容区压小一圈、阴影又露出第二道框。
+     根只管尺寸与圆角，唯一牌面（底色 + 描边 + 阴影）统一由 .alpha-node__tile::before 承担。 */
+  border: 0 !important;
   border-radius: var(--an-tile-radius) !important;
-  background:
-    linear-gradient(180deg, var(--an-plate-sheen), rgba(255, 255, 255, 0) 58%),
-    var(--an-card, #18181a) !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45) !important;
+  background: transparent !important;
+  box-shadow: none !important;
   overflow: visible !important;   /* 端口骑压边缘 + 牌外的节点名都要能画出去 */
   flex-direction: column;
   align-items: stretch;
@@ -824,14 +858,18 @@
 }
 /* 运行时异常描边（票 03）：出错/被中止的瓦片在缩到最小时靠这圈红环认出，不依赖要看清徽章文字 */
 .node-editor-shell .alpha-node__tile[data-runtime-danger='1'] { outline: 2px solid var(--an-danger-fg); outline-offset: 1px; }
-/* 染色层：唯一指挥 = --node-bg（双层菜单第二排 / data.bgColor）；v25.1 用户裁定「不应该没选颜色就有颜色」：旧版吃 --node-color（类型色）× 0.16 薄染；—— 没选色的瓦片自带类型色、动第一排图标色瓦片跟着变，两个症状同源；没给过 bgColor = transparent 露出素板；给了 = 实色铺满（不用半透明，红线） */
+/* 2026-12-24 用户实拍纠偏「后面还加着一个框、东西错位」：矩形 ::before 与 Houdini 切角轮廓
+   对不齐，四角会露出第二层框。牌面底色/描边/投影统一由 plate SVG 的真 outline 承担
+   （.alpha-node__plate-body / __plate-border），这层不再画任何矩形牌面。 */
 .node-editor-shell .alpha-node__tile::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--node-bg) /* 定义见本文件 .node-editor-shell 那组瓦片令牌 */;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
   pointer-events: none;
 }
 .node-editor-shell .alpha-node__tile-face {
@@ -896,8 +934,8 @@
 /* 真轮廓（非 rect 形状）：data.shape='tilted' 等在 plate 里画注册表那颗真轮廓；rect 不出这层（走卡片自己的圆角，见 .alpha-node__plate 注释）。只描边不填色 ——；填色会盖住卡片染色层 --node-bg；描边取与斜切线同族的中性灰，non-scaling-stroke 防拉扁 */
 .node-editor-shell .alpha-node__plate-outline {
   fill: none;
-  stroke: var(--an-tile-cut, rgba(118, 118, 136, 0.55));
-  stroke-width: 1;
+  stroke: var(--an-plate-border);
+  stroke-width: var(--an-plate-border-w);
   vector-effect: non-scaling-stroke;
 }
 
@@ -912,11 +950,17 @@
   border-radius: 0 !important;
   box-shadow: none !important;
 }
-.node-editor-shell .alpha-node--compact[data-shape]:not([data-shape="rect"]) .alpha-node__tile::before { background: none; }
+.node-editor-shell .alpha-node--compact[data-shape]:not([data-shape="rect"]) .alpha-node__tile::before {
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
 /* 形状本体底色：从根节点搬来（--an-card + 顶部 sheen 由 body 单一层承担，避免与矩形底重叠） */
 .node-editor-shell .alpha-node__plate-body {
-  fill: var(--an-card, #18181a);
+  fill: var(--node-bg, var(--an-card));
   stroke: none;
+  /* 投影跟真轮廓走，不画矩形 box-shadow（否则角上又露出一道框） */
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
 }
 /* 染色层：--node-bg 只在用户给过（[data-bg]）时按真轮廓铺；没给过 = 透明，露出素板 */
 .node-editor-shell .alpha-node__plate-tint {
@@ -943,9 +987,11 @@
 /* 斜切分隔线：非等比缩放下必须走 non-scaling-stroke，否则线宽跟着被拉扁。
    颜色取**中性灰**而不是 --an-tile-ink（那个是给深底用的白）：浅底节点上白色 22% 等于没画。 */
 .node-editor-shell .alpha-node__plate-cut {
+  /* 旗标按钮切分线（由 plateGeo.cuts 现算，非手画装饰线）；颜色走壳令牌 */
   stroke: var(--an-tile-cut, rgba(118, 118, 136, 0.55));
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
+  pointer-events: none;
 }
 /* （2026-12-18 闭合描边补位退役：分割线改按 Houdini 原版内边界规则
    现算 —— node-plate-cuts.ts，circle 径向/多段边界由逐条 line 画出，不再需要整圈描边） */
@@ -982,7 +1028,8 @@
 .node-editor-shell .alpha-node__tile-name {
   position: absolute;
   left: calc(100% + 7px);
-  top: 50%;
+  /* 2026-12-24 原版 1:1：名字与下方蓝色参数摘要同属牌右侧两行，整体上移 8px 使两行居中 */
+  top: calc(50% - 8px);
   bottom: auto;
   transform: translateY(-50%);
   z-index: 2;
@@ -990,16 +1037,143 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.2px;
   line-height: 1.2;
-  /* 名字色 2026-11-21 用户裁定「颜色按我们这边为准」：回退 var(--an-muted) 原值。
-     （GraphNameText GREY0.8 实机被否——颜色轴整体不走 Houdini，只走结构/度量/形制。） */
-  color: var(--an-muted);
+  /* Houdini GraphNameText GREY(0.8)，实拍白字；2026-12-24 用户要求节点牌 1:1 按原版还原 */
+  color: var(--an-nodeinfo-value);
   /* 名称仍是板内唯一的可点文字（拖动/选中靠它，与旧紧凑条一致） */
   pointer-events: auto;
 }
+/* 参数摘要 = Houdini 名字下方蓝色一行（GraphDescriptiveNameText #76A8E1，如 `Depth: 1` / `Arms, Body`） */
+.node-editor-shell .alpha-node__tile-summary {
+  position: absolute;
+  left: calc(100% + 7px);
+  top: calc(50% + 9px);
+  z-index: 2;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--an-node-summary);
+  pointer-events: none;
+}
+/* 被调用数据按类型分色：数值/几何/组沿蓝，字符串/文件路径走黄 */
+.node-editor-shell .alpha-node__tile-summary--value { color: var(--an-node-summary); }
+.node-editor-shell .alpha-node__tile-summary--type { color: var(--an-node-summary-type); }
+/* 报错视图宿主：铺满节点页/应用面板正文，内容滚动 */
+.node-editor-shell .alpha-node-page__error { flex: 1 1 auto; overflow: auto; min-height: 0; }
+/* ── 节点报错统一视图（壳标准；任何节点共用同一份，规格见 docs/node-error-display.md） ── */
+.node-editor-shell .an-node-error {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 680px;
+  padding: 8px 10px 4px;
+  box-sizing: border-box;
+  color: var(--an-card-foreground);
+}
+.node-editor-shell .an-node-error__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.node-editor-shell .an-node-error__icon {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--an-error-badge);
+}
+.node-editor-shell .an-node-error__icon .an-error-tri { width: 28px; height: 28px; display: block; }
+.node-editor-shell .an-node-error__titles { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.node-editor-shell .an-node-error__kind {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--an-danger-fg, var(--an-error-badge));
+}
+.node-editor-shell .an-node-error__node {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--an-muted-foreground);
+  overflow-wrap: anywhere;
+}
+.node-editor-shell .an-node-error__node strong { font-weight: 600; color: var(--an-card-foreground); }
+.node-editor-shell .an-node-error__node-type { margin-left: 6px; }
+.node-editor-shell .an-node-error__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  box-sizing: border-box;
+  background: var(--an-danger-bg);
+  border: 1px solid var(--an-border);
+  border-left: 3px solid var(--an-error-badge);
+  border-radius: var(--an-radius-md, 8px);
+}
+.node-editor-shell .an-node-error__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--an-border);
+}
+.node-editor-shell .an-node-error__meta-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.node-editor-shell .an-node-error__meta-key { color: var(--an-muted-foreground); }
+.node-editor-shell .an-node-error__meta-val {
+  color: var(--an-card-foreground);
+  overflow-wrap: anywhere;
+}
+.node-editor-shell .an-node-error__label {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--an-muted-foreground);
+}
+.node-editor-shell .an-node-error__message {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--an-card-foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.node-editor-shell .an-node-error__hint {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--an-border);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--an-muted-foreground);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.node-editor-shell .an-node-error__hint-label { font-size: 11px; font-weight: 600; }
+.node-editor-shell .alpha-node-page__icon--error {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--an-error-badge);
+}
+.node-editor-shell .alpha-node-page__icon--error .an-error-tri { width: 40px; height: 40px; }
 /* 改名双名（2026-12-18 用户口述原版样式）：原类型名灰显小字缀在新名后 —— 新名吃
    .alpha-node__tile-name 的主色（强对比），原名走 muted 色轴，不硬编码 hex */
 .node-editor-shell .alpha-node__tile-name-orig {
@@ -1027,7 +1201,9 @@
 .node-editor-shell .alpha-node--running { --an-node-flag-ring: var(--an-flag-display); }
 /* 运行结果态（done / error）也走这颗环 —— 它们是 2026-11-29 从右缘小方块上摘下来的那两只读数；⚠ 必须走 `outline` 而不是 `border-color/box-shadow`：瓦片那条；`.alpha-node.alpha-node--compact { border: … !important; box-shadow: … !important }` 有三档类；权重压过 `.alpha-node--done/--error` 那两档 —— 实测折叠态的红/绿描边**从来没画出来过；（此前靠右缘小方块顶班，方块一摘就什么都不剩）。outline 是别的属性，不参与那场权重战 */
 .node-editor-shell .alpha-node--done { --an-node-flag-ring: var(--an-success); }
-.node-editor-shell .alpha-node--error { --an-node-flag-ring: var(--an-danger-fg); }
+/* 2026-12-24 用户令「报错行为要符合 Houdini 标准」：error 不再占旗标环（Houdini 的环只属
+   bypass/lock/template/display 四槽），改由节点名下方徽标行的一颗 Error badge 红点表达
+   （node-houdini-badges.ts · GraphErrorBadgeDot）；这里只保留 class 语义，不赋环色。 */
 /* 牌子上原来的两个操作件（? 说明 / +展开）已随 2026-10-30 用户令整块删除 ——；展开入口改为**双击瓦片**（renderNodeTile 根上的 onDblclick），对应；.alpha-node__tile-actions / __tile-btn 两条死规则一并退役；说明正文仍在展开态标题栏与表单头两颗 ? 上 */
 /* 端口腔：收起态是方头小块（Houdini 的接口是形状边缘上的小方块，不是圆点） */
 .node-editor-shell .alpha-node--compact .alpha-node__handle,
@@ -1687,6 +1863,19 @@
 /* 信息格（原版左 180°）：没有指示条，整块 GREY(0.1) 底；加 .sel-menu-root 前缀压过后面的通用 hover 规则 */
 .sel-menu-root .sel-ring__slot--info[data-key="info"] .sel-ring__sector { fill: var(--an-ring-info); fill-opacity: 1; stroke: none; }
 .sel-menu-root .sel-ring__slot--info[data-key="info"]:hover .sel-ring__sector { fill: var(--an-ring-info); fill-opacity: 1; stroke: none; }
+/* 节点报错时信息格：深色信息格底 + 珊瑚红描边 + 浅色三角图标 —— 不能和牌后的珊瑚红大三角同色相叠（会看不清按钮） */
+.sel-ring__slot--danger[data-key="info"] { --sel-icon-color: var(--an-ring-icon-info); }
+.sel-menu-root .sel-ring__slot--danger[data-key="info"] .sel-ring__sector {
+  fill: var(--an-ring-info);
+  fill-opacity: 1;
+  stroke: var(--an-error-badge);
+  stroke-width: 1.5;
+}
+.sel-menu-root .sel-ring__slot--danger[data-key="info"]:hover .sel-ring__sector {
+  fill: var(--an-ring-info);
+  fill-opacity: 1;
+  stroke: var(--an-error-badge);
+}
 .sel-ring__slot[data-key]:hover .sel-ring__sector {
   fill: color-mix(in srgb, var(--sel-flag-color) 55%, var(--an-flyout-bg));
   stroke: var(--sel-flag-color);
@@ -2551,3 +2740,12 @@
   vector-effect: non-scaling-stroke;
 }
 /* 输出点与单输入节点同一枚 .alpha-node__handle 规则（灰 + 9.9px），不再有合并节点专用类。 */
+
+/* 右侧属性栏：报错节点的统一错误视图（与节点页/应用面板同一份） */
+.right-side-panel .rsp-nodeerror {
+  padding: 6px 10px 10px;
+  min-width: 0;
+}
+.right-side-panel .rsp-nodeerror .an-node-error__meta-row {
+  grid-template-columns: 64px minmax(0, 1fr);
+}

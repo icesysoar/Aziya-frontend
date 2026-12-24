@@ -1,5 +1,5 @@
 /* node-content.ts — 节点内容统一组件（PM 十次迭代 Part 1）：节点态与应用态渲染同一个 NodeContent，不再是「各渲染各的」；内容形态由节点自身决定：有 usage.block → 该板块的 Board；无 → 配置表单（画布同款 widget 渲染器，配置不丢失）；依赖单向无环（环内 TDZ 在本项目两次白屏）：node-registry / app-dock → node-content → node-capability / board-renderers / widgets；反向需要的节点定义查询与 widget 渲染器经 setNodeContentHost 注入（依赖倒置，不 import node-registry） */
-import { computed, defineComponent, h, ref, watch, type PropType, type VNode } from 'vue'
+import { computed, defineComponent, h, onMounted, ref, watch, type PropType, type VNode } from 'vue'
 import { shellControls } from './shell-package-runtime.ts'
 import { getNodeCapability, capabilityToNodeDef } from './node-capability.ts'
 import { getBoardRendererFromCache, resolveBoardRenderers } from './node-board-renderers.ts'
@@ -18,6 +18,7 @@ let PortBusPanel: any = null
 export function setPortBusPanelComponent(comp: any): void { PortBusPanel = comp }
 // 页眉图标：与画布瓦片/节点库/暂存区同一枚（node-icon-catalog 目录 + 同一条解析链）
 import { createTypeIcon } from './node-icon-catalog.ts'
+import { buildNodeErrorElement, nodeErrorDataOfNode, type NodeErrorData } from './node-error-view.ts'
 import { nodeHelpOf } from './node-help.ts'
 import { linkKey } from './node-port-slots.ts'
 // 「名字住在参数里」那一半的值判据与离线脚本共用一处（同一条链不许两侧各写一份）
@@ -508,6 +509,25 @@ export interface NodePageNode extends NodeContentNode {
   [k: string]: any
 }
 
+/** 节点报错统一视图（应用面板与节点页共用）：真正挂载 DOM，响应式刷新。 */
+export const NodeErrorView = defineComponent({
+  name: 'NodeErrorView',
+  props: {
+    data: { type: Object as PropType<NodeErrorData>, required: true },
+  },
+  setup(props) {
+    const host = ref<HTMLElement | null>(null)
+    const paint = () => {
+      const el = host.value
+      if (!el) return
+      el.replaceChildren(buildNodeErrorElement(props.data))
+    }
+    onMounted(paint)
+    watch(() => props.data, paint, { flush: 'post' })
+    return () => h('div', { class: 'alpha-node-page__error', ref: host })
+  },
+})
+
 export const NodePagePanel = defineComponent({
   name: 'NodePagePanel',
   props: {
@@ -525,23 +545,37 @@ export const NodePagePanel = defineComponent({
     disconnectPort: { type: Function as PropType<(nodeId: string, handleId: string, opts?: { bundle?: boolean }) => void>, default: undefined },
     /** 嵌入档（DockNodePanel 应用面板）：去掉浮窗专用定位/阴影/边框，铺满宿主容器 */
     embedded: { type: Boolean, default: false },
+    /** 点红三角时从事件桥带过来的报错视图数据；没有则按共享运行态现算 */
+    errorInfo: { type: Object as PropType<NodeErrorData | null>, default: null },
   },
   setup(props) {
     /** 页眉显示名：与画布瓦片同一条 resolveNodeTitle 口径，不另立第二份取名链 */
     const title = computed(() => resolveNodeTitle(props.node as any) || '节点')
+    /** 未注册/未加载的节点类型（与画布 nodeTypes 缺组件同一判据：定义表查不到）=> 应用模式也必须有报错 */
+    const missingType = computed(() => {
+      const type = String(props.node?.type || '')
+      if (!type || type === '__unknown__') return false
+      if (_host.isBlueprintType?.(type)) return false
+      if (!_host.getNodeDef) return false // 无宿主（单测/离屏）无从判定，不误伤
+      try { return !getNodeDef(type) } catch { return false }
+    })
+    /** 报错详情进应用面板（2026-12-24 用户裁定：撤掉浮窗，不再出现白板） */
+    const errorInfo = computed<NodeErrorData | null>(() =>
+      props.errorInfo || nodeErrorDataOfNode(props.node as any, title.value, missingType.value))
 
     return () => {
       const node = props.node
       if (!node) return h('div', { class: 'node-content__placeholder' }, '节点不存在')
       const hasBus = !!(props.connectPort && props.canConnectPort)
+      const info = errorInfo.value
       return h('div', {
         class: ['alpha-node-page', { 'alpha-node-page--embedded': props.embedded }],
         onClick: (e: MouseEvent) => e.stopPropagation(),
         // 右键断开不在这里做：那一手收在 PortBusPanel 的一只共用监听里；（凡是盖了落点章的行都归它，板块自己画的那些行也一起管到）；这里只挡浏览器自己的菜单，免得在页里点右键跳出系统菜单
         onContextmenu: (e: MouseEvent) => e.preventDefault(),
       }, [
-        props.embedded ? null : h('div', { class: 'alpha-node-page__head' }, [
-          // 2026-11-29 用户令「应用板块、节点、全部节点三处图标必须统一」：页眉挂同一枚字形（键走 resolveNodeIcon 同一条解析链 + catalogGlyph 同一兜底）
+        // 报错态整页直接是壳标准错误视图，不再叠一层页眉
+        (props.embedded || info) ? null : h('div', { class: 'alpha-node-page__head' }, [
           h('span', { class: 'alpha-node-page__icon' }, [
             createTypeIcon(String(node.type || ''), resolveNodeIcon(String(node.type || ''), title.value) || null, 'alpha-node-page__icon-svg'),
           ]),
@@ -560,7 +594,7 @@ export const NodePagePanel = defineComponent({
           }) : null,
         ]),
         h('div', { class: 'alpha-node-page__body' }, [
-          h(NodeContent, { node, isRunning: false }),
+          info ? h(NodeErrorView, { data: info }) : h(NodeContent, { node, isRunning: false }),
         ]),
       ])
     }

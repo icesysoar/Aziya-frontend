@@ -64,3 +64,308 @@
   .alpha-node--data:not(.alpha-node--compact):not(.alpha-node--collapsed):not(.alpha-node--subgraph-io):hover {
   border-color: var(--an-port-rim) !important;
 }
+
+/* ── ⑦ Houdini 徽标层（badges）—— 节点名下方一行小徽标 ──────────────────────
+   依据本机 Houdini 21.0.440：
+   · help/network.zip!badges.txt —— Badges 默认就在节点名下方一行；Error = 节点出错
+     无法 cook，详情看 Node Info；Large 档只把同一徽标放大到节点后方。
+   · NodeGraphDark/Light/Pro.inc:142 —— GraphErrorBadgeDot = 1 0 0（红点）
+   · NodeGraphCommon.inc:152-156 —— GraphBadgeSize .16 / GraphBadgeDotRadius .06 /
+     GraphBadgeHIndent .03 / GraphBadgeHSpacing .22（本仓名字字 13px ↔ .225 换算：
+     dot 7px、左缩进 2px、中心距 13px）
+   · libOPUI.dll 字符串 badgeerror / NETVIEW_error_badge / GraphErrorBadgeDot
+   位置：名字住在牌右侧（.alpha-node__tile-name: left calc(100% + 7px)），
+   徽标行贴名字下方同名左缘（+2px 缩进）。节点本体保持 Houdini 瓦片牌形制，
+   不加红环、不写说明文字；原因走 badge title + 日志。 */
+/* 非错误徽标行（warning/message 等后续沿用；error 已改用牌左缘红色三角大徽标） */
+.node-editor-shell .alpha-node__tile-badges {
+  position: absolute;
+  left: calc(100% + 9px);
+  top: calc(50% + 9px);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.node-editor-shell .alpha-node__tile-badge {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--an-error);
+}
+.node-editor-shell .alpha-node__tile-badge--clickable {
+  cursor: pointer;
+}
+
+/* ── ⑦ 错误大徽标：Houdini 21 原版独立大三角（牌左前方，不替换中间原图标）──────
+   依据本机 Houdini 21.0.440 + 用户实拍 2026-12-24（详见 .scratch/verify-aziya/170300-frame-align/SOURCE-MAP.md）：
+   · SVGIcons.index!NETVIEW_error_badge_large.svg：圆角三角外轮廓原版 path
+   · NodeGraphCommon.inc:168-170 GraphLargeBadgeSize 1.0 / GraphLargeBadgeLeftShift -0.2 / GraphLargeBadgeTopShift 0.0
+   · NodeGraphDark.inc GraphErrorBadgeDot 1.00 0.00 0.00；实拍实心珊瑚红 #e75d63 + 黑粗感叹号
+   · 实拍量取：三角 122×113 对牌 136×43；等比换算到本仓牌 110×33 ⇒ 99×87，
+     left -72px / top -34.5px（三角右缘 27px = 牌内左 24.5%，不挡中央图标 x 42..68）。 */
+.node-editor-shell .alpha-node__tile-error {
+  position: absolute;
+  left: -72px;
+  top: -34.5px;
+  width: 99px;
+  height: 87px;
+  z-index: -1; /* 节点最底层：牌面(0)与图标(1)压在三角之上，左半探出牌外（Houdini 原版层位） */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--an-error-badge);
+  cursor: pointer;
+}
+.node-editor-shell .alpha-node__tile-error .an-error-tri {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.node-editor-shell .an-error-tri__bg {
+  fill: var(--an-error-badge);
+  stroke: none;
+}
+.node-editor-shell .an-error-tri__fg {
+  fill: var(--an-error-badge-fg);
+}
+
+/* ── ⑧ Node Info 浮窗：按 Houdini 21 原版 QML 与用户实拍 1:1 ────────────
+   源码：qt/qml/houdini/info/NodeHeader.qml（44px 大图标 / 8px 间距 / xlarge Black 标题 /
+   右上 NodeToolbar 三圆钮 / Theme.surfaceLowest 头底）、NodeMessages.qml（ExpandingTile 灰底条
+   + `N Error` Tag + PhosphorGlyphs.warning）、MessageText.qml（18px 符号 + 4px 间距 +
+   Typography.large 可复制富文本）。色值走 --an-nodeinfo-*（layout-fix）。
+   打开方式（help/network.zip!info.txt）：按住 MMB 临时显示；Ctrl+MMB / 点错误三角固定，
+   点外面或 Esc 关闭。 */
+.node-editor-shell .an-node-info {
+  position: fixed;
+  z-index: var(--an-z-tooltip, 4000);
+  width: min(460px, 82vw);
+  min-width: 300px;
+  background: var(--an-card);
+  border: 1px solid var(--an-plate-border);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  color: var(--an-nodeinfo-text);
+  font-size: var(--an-text-sm, 12px);
+  line-height: 1.45;
+  text-align: left;
+  pointer-events: auto;
+  overflow: hidden;
+}
+.node-editor-shell .an-node-info__bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  background: var(--an-nodeinfo-bar);
+  color: var(--an-nodeinfo-text);
+  font-size: 11px;
+}
+.node-editor-shell .an-node-info__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  background: var(--an-nodeinfo-bar);
+}
+.node-editor-shell .an-node-info__icon {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--an-error-badge);
+}
+.node-editor-shell .an-node-info__icon .an-error-tri {
+  width: 40px;
+  height: 40px;
+  display: block;
+}
+.node-editor-shell .an-node-info__titles {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.node-editor-shell .an-node-info__path {
+  font-size: 11px;
+  color: var(--an-nodeinfo-key);
+}
+.node-editor-shell .an-node-info__title {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--an-nodeinfo-value);
+  word-break: break-word;
+}
+.node-editor-shell .an-node-info__type {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--an-nodeinfo-key);
+}
+.node-editor-shell .an-node-info__toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 4px;
+}
+.node-editor-shell .an-node-info__toolbtn {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(128, 128, 128, 0.35);
+  color: var(--an-nodeinfo-value);
+  font-size: 10px;
+  line-height: 1;
+  cursor: default;
+}
+.node-editor-shell .an-node-info__close {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--an-nodeinfo-text);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.75;
+}
+.node-editor-shell .an-node-info__close:hover {
+  opacity: 1;
+}
+.node-editor-shell .an-node-info__section {
+  padding: 0 8px;
+}
+.node-editor-shell .an-node-info__section-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--an-nodeinfo-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* Houdini NodeMessages.qml：折叠条自身是一条浅灰底栏 */
+.node-editor-shell .an-node-info__section-head.an-node-info__bar {
+  background: var(--an-nodeinfo-bar);
+}
+.node-editor-shell .an-node-info__caret {
+  width: 10px;
+  flex: 0 0 10px;
+  opacity: 0.8;
+  font-size: 10px;
+}
+.node-editor-shell .an-node-info__tri,
+.node-editor-shell .an-node-info__row-icon {
+  width: 18px;
+  height: 20px;
+  flex: 0 0 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--an-error-badge);
+}
+.node-editor-shell .an-node-info__tri .an-error-tri,
+.node-editor-shell .an-node-info__row-icon .an-error-tri {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+.node-editor-shell .an-node-info__section[data-severity='warning'] .an-node-info__tri,
+.node-editor-shell .an-node-info__row[data-severity='warning'] .an-node-info__row-icon {
+  color: var(--an-nodeinfo-warning-key);
+}
+.node-editor-shell .an-node-info__section-label {
+  font-size: 12px;
+}
+.node-editor-shell .an-node-info__section-body {
+  padding: 4px 0 6px 4px;
+}
+.node-editor-shell .an-node-info__section-body[hidden] {
+  display: none;
+}
+.node-editor-shell .an-node-info__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 2px 0 6px;
+}
+.node-editor-shell .an-node-info__msg {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--an-nodeinfo-error-value);
+}
+.node-editor-shell .an-node-info__msg:first-line {
+  color: var(--an-nodeinfo-error-key);
+}
+.node-editor-shell .an-node-info__row[data-severity='warning'] .an-node-info__msg {
+  color: var(--an-nodeinfo-warning-value);
+}
+.node-editor-shell .an-node-info__row[data-severity='message'] .an-node-info__msg {
+  color: var(--an-nodeinfo-text);
+}
+.node-editor-shell .an-node-info__userdata {
+  margin-top: 2px;
+  padding: 4px 8px;
+  background: var(--an-nodeinfo-bar);
+  border: 0;
+  width: 100%;
+  color: var(--an-nodeinfo-text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.node-editor-shell .an-node-info__stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 24px;
+  margin-top: 6px;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--an-divider, rgba(255, 255, 255, 0.08));
+}
+.node-editor-shell .an-node-info__stat-label {
+  font-size: 11px;
+  color: var(--an-nodeinfo-key);
+}
+.node-editor-shell .an-node-info__stat-value {
+  margin-top: 1px;
+  font-size: 12px;
+  color: var(--an-nodeinfo-value);
+}
+.node-editor-shell .an-node-info__comment {
+  margin: 0 8px 8px;
+  padding: 8px 10px;
+  background: var(--an-nodeinfo-bar);
+  border-radius: 4px;
+  font-size: 11px;
+  color: var(--an-nodeinfo-key);
+}
+.node-editor-shell .an-node-info__comment-title {
+  color: var(--an-nodeinfo-value);
+}
+.node-editor-shell .an-node-info__comment-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #249c92;
+}
+
+/* 第二道闸：任何绕过 nodeTypes 注册的漏网节点也不许退回第三方白底 */
+.vue-flow__node-default {
+  --vf-node-bg: var(--an-card, #18181a);
+  --vf-node-text: var(--an-text-soft, #e6e6e6);
+  --vf-node-color: var(--an-error, #ff453a);
+}

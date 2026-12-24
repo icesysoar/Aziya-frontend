@@ -12,10 +12,29 @@ import { nodeStatus, nodeErrorText, nodeRuntime, badgeForRuntime } from './core-
 import { resolveNodeGraphStatus } from './node-graph-status.ts';
 import { nodeChip } from './node-chip.ts';
 import { nodeIconKey } from './node-icon-key.ts';
+import { renderNodeTileBadges, type HoudiniBadge } from './node-houdini-badges.ts';
+import { nodeErrorDataOfNode, type NodeErrorData } from './node-error-view.ts';
+import { renderErrorTriangleSvg } from './node-error-mark.ts';
 
 /* 读节点运行锁（真源 node.data.locked，缺省 false）；原 node-registry 里的 isNodeLockedInline 搬到这里：两处消费（renderCompactBar / 本文件）；共读一份，不再各写一行。（node-form.ts 里没有同名的 —— 那句「与 node-form.isNodeLocked；等价」的旧注说的是已经不存在的函数，别再引用。） */
 export function isNodeLocked(nodeData: unknown): boolean {
   return !!(nodeData && (nodeData as { locked?: unknown }).locked);
+}
+
+/** 名字下方的被调用数据摘要按 Houdini 类型分色：数值/几何/组 → 蓝，字符串/文件路径 → 黄 */
+function summaryValueSpans(summary: string): VNode[] {
+  const NUMERIC = /^-?\d+(\.\d+)?$|^(true|false|null|none)$|^\d+(\.\d+)?\s*([a-z%]+)?$|^\d+(\.\d+)?\s*[-xX×]\s*\d+/i;
+  const FILE_EXT = /\.(fbx|obj|glb|gltf|png|jpe?g|webp|svg|json|ya?ml|txt|csv|mp4|wav|geo|hip|usd[a]?|abc|exr|hdr|mp3)$/i;
+  return summary.split(/,\s*/).map((raw) => {
+    const part = raw.trim();
+    if (!part) return null;
+    const m = part.match(/^([^:=]+)[:=]\s*(.+)$/);
+    const val = (m ? m[2] : part).trim();
+    const isText = FILE_EXT.test(val) || /^["'].*["']$/.test(val) || (!!m && !NUMERIC.test(val));
+    return h('span', {
+      class: isText ? 'alpha-node__tile-summary--type' : 'alpha-node__tile-summary--value',
+    }, part);
+  }).filter(Boolean) as VNode[];
 }
 
 /** 旗标提示文案（语义同 Houdini 的 bypass / lock / template / display 四槽 + 槽 1 的软锁第二旗） */
@@ -58,6 +77,12 @@ export interface TileOpts {
   /** 旗标槽点击（Houdini 式：点牌上斜切块）。slot 0..3 = bypass/lock/template/display；
    *   四槽全可点，且都落到**可保存的数据位**上（bypass/locked/muted/display）。 */
   onFlagClick?: ((slot: number, e: MouseEvent) => void) | null;
+  /** Houdini 徽标层：名字下方一行 badges（错误/警告/消息…）。缺省 undefined = 不画。 */
+  badges?: HoudiniBadge[] | null;
+  /** 报错视图数据（缺节点等由调用方给定；不给时从共享运行态推导）。 */
+  error?: NodeErrorData | null;
+  /** 名字下方蓝色参数摘要（Houdini GraphDescriptiveNameText，如 `Depth: 1`） */
+  summary?: string;
 }
 
 /* 收起态瓦片（Houdini 外观蓝图）。只画「脸」：切板 + 图标 + 右缘旗标；节点名在**牌外**右缘（Houdini 原样，用户 2026-10-30「文字和 houdini 一样在外面哦」）；端口由宿主渲染在节点根上（放进瓦片会改掉 handle 的包含块，百分比定位就换了基准） */
@@ -95,9 +120,9 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   const plateGeo = plateGeometry(shapeForNodeType(nodeName, (props.data as { shape?: unknown } | undefined)?.shape));
   const overflow = flagSlotOverflow(family, plateGeo.polygons.length);
   if (overflow.length) console.warn(`[节点旗标] ${overflow.join('；')}；请回抄对应 NodeShapeFlags 或扩瓦片几何。`);
-  // 非 rect 形状的真轮廓点：rect 走卡片自己的圆角（不重复画），其余形状用注册表那颗 Houdini outline 造**本体**
-  // （2026-12-18 用户实拍「选了形状外形还是方的」根因：此前只在 SVG 画 fill:none 描边，矩形底板没裁）
-  const bodyPts = plateGeo.name !== 'rect' ? polygonPoints(shapeOutline(plateGeo.name)) : '';
+  // 所有形状（含 rect）都用注册表真 outline 画牌面本体与投影（2026-12-24 用户实拍纠偏）：
+  // rect.json 的 outline 是切角多边形，CSS 圆角矩形与它对不齐，四角会露出「后面还加着一个框」。
+  const bodyPts = polygonPoints(shapeOutline(plateGeo.name));
   const plate = h('svg', {
     class: 'alpha-node__plate',
     // Houdini 原生 uniform 坐标：x∈0..1 相对板宽，y∈0..0.3 同尺度（0=顶）。
@@ -105,34 +130,27 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     viewBox: '0 0 1 0.3',
     'aria-hidden': 'true',
   }, [
-    ...(plateGeo.name !== 'rect'
-      ? [
-          // 底色本体（取代根节点 background）：形状由 Houdini 真 outline 画出
-          h('polygon', { class: 'alpha-node__plate-body', points: bodyPts }),
-          // 染色层（取代 ::before 的矩形铺色）：用户选的 --node-bg 按真轮廓铺
-          h('polygon', { class: 'alpha-node__plate-tint', points: bodyPts }),
-          // 忽略罩跟真轮廓走（2026-12-18 用户实拍「忽略那个框还是长方形」）：非 rect 时
-          // 矩形 ::after 罩已退役（CSS），由这颗真 outline polygon 蒙灰；rect 仍走 CSS 圆角罩
-          ...(bypassed ? [h('polygon', { class: 'alpha-node__plate-bypass', points: bodyPts })] : []),
-        ]
-      : []),
-    // 分割线（Houdini 原版算法，2026-12-18 定案）：旗标多边形不落在外轮廓上的边界边，
-    // 由 plateGeometry.cuts 现算（端点去重）。circle 的径向边界是折线 → 多条小段连成；
-    // tilted 4 条 / shop 3 条 / null 4 条 —— 与官方截图逐形状吻合。
-    // 旧「无显式 edge 旗标整条闭合描边补位」随邻接启发式一并退役。
-    // M4-c：多段切线合成一条 <path>（逐段 M/L 子路径，描边与 vector-effect 不变），1000 节点省 3000 个 DOM 元素
+    // 底色本体（取代根节点 background）：形状由 Houdini 真 outline 画出，投影也按真轮廓
+    h('polygon', { class: 'alpha-node__plate-body', points: bodyPts }),
+    // 染色层：用户选的 --node-bg 按真轮廓铺
+    h('polygon', { class: 'alpha-node__plate-tint', points: bodyPts }),
+    // 旗标按钮切分线：由每个旗标按钮多边形的内边界现算（plateGeo.cuts，见 node-plate-cuts.ts），
+    // 不是手画装饰线；线落点正好是按钮与中央身份区/相邻按钮的分界。
     ...(plateGeo.cuts.length ? [h('path', {
       class: 'alpha-node__plate-cut', fill: 'none',
       d: plateGeo.cuts.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join(''),
     })] : []),
-    // 轮廓描边：rect 不画（卡片自带圆角边框）；非 rect 画真轮廓边
-    ...(plateGeo.name !== 'rect'
-      ? [h('polygon', {
-          class: 'alpha-node__plate-outline',
-          'data-shape': plateGeo.name,
-          points: bodyPts,
-        })]
+    // 忽略罩跟真轮廓走（2026-12-18 用户实拍「忽略那个框还是长方形」）
+    ...(bypassed && plateGeo.name !== 'rect'
+      ? [h('polygon', { class: 'alpha-node__plate-bypass', points: bodyPts })]
       : []),
+    // 轮廓描边：所有形状（含 rect 与 tabbed_left 的顶部凸耳）统一按真 outline 画，
+    // 颜色/宽度走 Houdini GraphBorderWidth；不再由 CSS 圆角矩形代画（会露出对不齐的第二道框）
+    h('polygon', {
+      class: 'alpha-node__plate-outline',
+      'data-shape': plateGeo.name,
+      points: bodyPts,
+    }),
     // 形状环（选中/旗标环）：非 rect 时矩形 outline 已撤销，环改画在真轮廓上（颜色继承 --an-node-flag-ring）
     ...(plateGeo.name !== 'rect'
       ? [h('polygon', { class: 'alpha-node__plate-ring', points: bodyPts })]
@@ -180,7 +198,22 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     }),
   ]);
   // 徽章与描边同源：一处推导，节点只显示一种状态（票 03）
-  const badge = badgeForRuntime(nodeRuntime.value.get(String(props.id)))
+  const rt = nodeRuntime.value.get(String(props.id))
+  const badge = badgeForRuntime(rt)
+  // Houdini 报错读法（badges.txt Large 档「behind the node」+ GraphLargeBadge*）：
+  // 错误大徽标是节点后方独立的一颗红色三角感叹号，从牌左缘探出；与中间原有图标无关，
+  // 图标 chip 恒渲染不动。点三角开 Node Info；不再用红描边、文字牌（err）或名字下红点。
+  const isRtError = rt?.status === 'error' || nodeStatus.value.get(String(props.id)) === 'error'
+  const tileBadges: HoudiniBadge[] = [...(o.badges || [])]
+  if (isRtError && !tileBadges.some((b) => b.kind === 'error')) {
+    tileBadges.push({
+      kind: 'error',
+      title: errWhy ? `节点执行出错：${errWhy}` : (badge?.title || '出错了：执行失败，展开看日志里的原因'),
+    })
+  }
+  const errorBadge = tileBadges.find((b) => b.kind === 'error')
+  const hasError = !!errorBadge
+  const visibleBadges = tileBadges.filter((b) => b.kind !== 'error')
   // B01 固定 8 状态（等待/运行/完成/错误/停止/缓存/冻结/绕过）：与运行条、自动化 inspect 共用一份判据
   const graphStatus = resolveNodeGraphStatus({
     data: props.data,
@@ -188,17 +221,42 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     runtime: nodeRuntime.value.get(String(props.id)),
     errorText: nodeErrorText.value.get(String(props.id)),
   })
+  // 报错视图数据：走壳标准错误模型（缺节点/执行失败/无详情），节点页与应用面板共用同一份。
+  const errorData = hasError
+    ? (o.error || nodeErrorDataOfNode({ id: props.id, type: nodeName, data: props.data }, displayTitle, false))
+    : null
+  const summary = String(o.summary || (props.data as { summary?: unknown } | undefined)?.summary || '')
   return h('div', {
     class: 'alpha-node__tile',
     'data-shape': plateGeo.name,
-    'data-runtime-danger': badge?.danger ? '1' : undefined,
+    'data-runtime-danger': badge?.danger && !isRtError ? '1' : undefined,
     'data-graph-status': graphStatus,
     title: (typeName ? `${displayTitle} · ${typeName}` : displayTitle) + ` · 状态：${graphStatus}` + (errWhy ? ` · 出错：${errWhy}` : ''),
+    // 2026-12-24 用户裁定：报错详情不弹浮窗，统一进节点应用面板（NodePagePanel / DockNodePanel 同源）
+    onMousedown: (e: MouseEvent) => {
+      if (!hasError || e.button !== 1) return
+      e.preventDefault()
+      e.stopPropagation()
+      window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(props.id), info: errorData } }))
+    },
+    onAuxclick: (e: MouseEvent) => { if (e.button === 1 && hasError) e.preventDefault() },
     // 2026-10-30 用户令（红叉实拍）：瓦片上的 ? 与 +/∨ 两颗圆钮**删掉** —— 内容入口；为**双击瓦片**（stopPropagation 防止冒泡到画布双击缩放）。恒瓦片后双击 = 打开；独立页（onToggle 实参由 renderCompactBar 递 openNodePageFromTile）
     onDblclick: (e: MouseEvent) => { e.stopPropagation(); onToggle(e); },
   }, [
     plate,
     flagLayer,
+    // 错误大徽标：节点最底层左侧独立三角（不挡中间图标），点它打开节点应用面板看报错。
+    hasError ? h('span', {
+      class: 'alpha-node__tile-error',
+      role: 'button',
+      'aria-label': errorBadge?.title || 'Error Badge',
+      title: errorBadge?.title || 'Error Badge',
+      onClick: (e: MouseEvent) => {
+        e.stopPropagation()
+        e.preventDefault()
+        window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(props.id), info: errorData } }))
+      },
+    }, [renderErrorTriangleSvg()]) : [],
     // 名字在**牌外**（Houdini 原样：牌里只有图标 + 五块切板，节点名画在牌右侧）；onNameDblclick 只由蓝图壳递（双击名字 = 改名）：必须 stopPropagation；否则冒泡到瓦片的 onToggle —— 改个名把人带进子图就是事故
     // 名字在**牌外**（Houdini 原样：牌里只有图标 + 五块切板，节点名画在牌右侧）；onNameDblclick 只由蓝图壳递（双击名字 = 改名）：必须 stopPropagation；否则冒泡到瓦片的 onToggle —— 改个名把人带进子图就是事故。
     // 改名双名（2026-12-18 用户口述原版样式）：新名强对比主行 + 原类型名灰显小字（主题轴 --an-muted-foreground，不硬编码 hex）
@@ -210,8 +268,12 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     }, typeName
       ? [displayTitle, h('span', { class: 'alpha-node__tile-name-orig' }, typeName)]
       : displayTitle),
-    // 运行时徽章：八态图标与文案都来自状态真源的映射表（票 03），本文件只画不判
-    badge ? [h('span', {
+    // Houdini 名字下方参数摘要：被调用数据按数据类型分色 —— 数值/几何/组走蓝，字符串/文件路径走黄
+    ...(summary ? [h('span', { class: 'alpha-node__tile-summary' }, summaryValueSpans(summary))] : []),
+    // 非错误徽标层（warning/message 等后续沿用）；error 已由独立大徽标表达
+    renderNodeTileBadges(visibleBadges) || [],
+    // 其余非错误的运行态读数仍走原 runtime-badge（票 03）；error 已统一进独立大徽标
+    badge && !isRtError ? [h('span', {
       class: 'alpha-node__runtime-badge',
       title: badge.title,
       style: {
@@ -225,6 +287,7 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
       },
     }, badge.icon)] : [],
     h('div', { class: 'alpha-node__tile-face' }, [
+      // 中间原图标恒渲染，错误大徽标不替换也不占用这一格（2026-12-24 用户纠偏）
       // 芯片（圆底 + 字形 + 运行进度环）只有一枚组件，几处消费点共用 —— 见 node-chip.ts 头注；键由 nodeIconKey 一处解析：绕过它自己递 null 给工厂，就会「画布念一枚、页签念另一枚」
       nodeChip({
         type: nodeName,

@@ -29,7 +29,8 @@ import { panelFieldHit, type PanelField } from './ui-panel-field.ts'
 // vue-flow 对 node.data 无深响应: 面板写回 widgetValues 后自身也要重算显示值；故订阅外部写入信号 (必须直取这个叶子模块, 经 node-content 会拼出 ESM 环)
 import { nodeDataRev } from './node-data-rev.ts'
 // 界面类板块节点的「节点内容」预览: 与画布节点同一个 NodeContent (依赖方向单向, 无环 ——；node-content 只 import node-capability / board-renderers / widgets, 不认识本面板)
-import { NodeContent, nodeHasBoard, isParamBoardNode, resolveNodeTitle, resolveNodeIcon } from './node-content.ts'
+import { NodeContent, NodeErrorView, nodeHasBoard, isParamBoardNode, resolveNodeTitle, resolveNodeIcon } from './node-content.ts'
+import { nodeErrorDataOfNode, type NodeErrorData } from './node-error-view.ts'
 import { NodeChip } from './node-chip.ts'
 // 合并节点的入线清单住在参数面板（用户 2026-12-21：牌下不该画接口列表）
 import { mergeInputList } from './merge-input-list.ts'
@@ -121,6 +122,25 @@ const previewNode = computed<RightNode | null>(() => {
   if (isParamBoardNode(n as any)) return null
   if ((n.data as any)?.form === 'compose') return null
   return n
+})
+
+/** 选中节点报错时的统一错误视图数据（缺节点 / 执行失败），与节点页、应用面板同一模型 */
+const rightNodeError = computed<NodeErrorData | null>(() => {
+  if (props.panelMode !== 'node') return null
+  const n = selectedSingleNode.value
+  if (!n) return null
+  const type = String(n.type || '')
+  const data = (n.data || {}) as Record<string, any>
+  const special = !!(data.blueprintId || data.blueprintName || data.subgraph)
+  let missingType = false
+  if (type && type !== '__unknown__' && !special) {
+    if (data.unknown || data.errorReason) missingType = true
+    else if (!getNodeCapability(type)) {
+      const defs = props.nodeDefs || {}
+      if (Object.keys(defs).length > 0) missingType = !defs[type]
+    }
+  }
+  return nodeErrorDataOfNode(n as any, resolveNodeTitle(n as any), missingType)
 })
 
 // 板块/面板节点: 外部选中 id 优先, 兜底取首块
@@ -674,6 +694,13 @@ const MdText = defineComponent({
           <div class="rsp-hint">属性栏暂支持单节点编辑 —— 点选其中一颗改它的参数</div>
         </div>
 
+        <template v-else-if="panelMode === 'node' && rightNodeError">
+          <!-- 报错节点：右侧属性栏同样显示统一错误视图（不再说“无输入”） -->
+          <div class="rsp-nodeerror">
+            <NodeErrorView :data="rightNodeError" />
+          </div>
+        </template>
+
         <template v-else>
         <!-- 界面类板块节点: 先给「节点内容」——就是画布上那个节点渲染的同一个 NodeContent，
              节点长什么样，这里就长什么样；其下才是可编辑字段（标题那类），编辑入口不丢 -->
@@ -768,7 +795,7 @@ const MdText = defineComponent({
         <!-- 总线那几颗圆点在**标题栏**那一处（见 rsp-header），这里不再挂第二份：
              用户 2026-11-03 实拍「扇形菜单会遮挡住，导致看不清」⇒ 从栏底搬到顶部。 -->
         <!-- 空态两句话（ComfyUI 的 inputsNone / noneSearchDesc 同款措辞）:；搜过没命中 与 这一颗真没有输入，下一步动作相反，不许混成一句；⚠ 这一支**独立成 v-if**，不进上面那条 v-else 链: CapabilityPanel 内部按；searchQuery 把字段全过滤掉时它的 v-if 仍为真（预览互斥判据管不到搜索）；挂在链上就永远走不到这句「没有符合搜索条件的参数」；⚠ 有「节点内容」预览时**绝不出现** —— 预览就在它上面显示着；那时候说「无可配置参数」是界面说反话（2026-10-16 用户实拍点名的那句）。 -->
-        <PanelFrameEmpty v-if="panelMode === 'node' && selectedSingleNode && !previewNode && !hasParamSection" class="rsp-empty" :text="searchQuery ? '没有符合搜索条件的参数' : '无输入'" />
+        <PanelFrameEmpty v-if="panelMode === 'node' && selectedSingleNode && !previewNode && !hasParamSection && !rightNodeError" class="rsp-empty" :text="searchQuery ? '没有符合搜索条件的参数' : '无输入'" />
         <PanelFrameEmpty v-else-if="panelMode !== 'node' && !selectedBlock" class="rsp-empty" text="未选中任何板块" />
         </template>
       </template>

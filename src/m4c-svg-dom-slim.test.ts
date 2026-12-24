@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import { renderNodeTile } from './node-tile-view.ts'
+import { plateGeometry } from './node-shape-registry.ts'
 
 function tile(opts: { shape?: string; onFlagClick?: (slot: number, e: MouseEvent) => void } = {}) {
   return mount(defineComponent({
@@ -15,11 +16,13 @@ function tile(opts: { shape?: string; onFlagClick?: (slot: number, e: MouseEvent
 }
 
 describe('M4-c 瓦片 SVG 减量', () => {
-  it('切线合并为一条 <path>，旗标层只保留一枚 <title>', () => {
+  it('牌面切线合并为一条由按钮多边形生成的 <path>，无手写竖条纹，旗标层只保留一枚 <title>', () => {
     const w = tile({ shape: 'cigar', onFlagClick: () => {} })
-    expect(w.findAll('.alpha-node__plate path.alpha-node__plate-cut').length).toBe(1)
+    const cuts = w.findAll('.alpha-node__plate path.alpha-node__plate-cut')
+    expect(cuts.length).toBe(1)
+    expect((cuts[0].attributes('d') || '').match(/M/g)?.length).toBe(plateGeometry('cigar').cuts.length)
     expect(w.findAll('.alpha-node__plate line.alpha-node__plate-cut').length).toBe(0)
-    expect(w.find('.alpha-node__plate-cut').attributes('fill')).toBe('none')
+    expect(w.findAll('.alpha-node__plate-stripes').length).toBe(0)
     expect(w.findAll('.alpha-node__plate-flags title').length).toBe(1)
     expect(w.findAll('.alpha-node__plate-flags polygon.alpha-node__plate-flag').length).toBe(4)
     for (const slot of [0, 1, 2, 3]) {

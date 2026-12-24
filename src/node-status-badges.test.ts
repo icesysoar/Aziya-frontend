@@ -73,10 +73,15 @@ describe('八种状态逐一渲染', () => {
     expect(b.attributes('title')).toContain('算好了')
   })
 
-  it('error 出错', () => {
-    const b = badgeOf('error')
-    expect(b.text()).toBe('err')
-    expect(b.attributes('title')).toContain('出错了')
+  it('error 出错（Houdini 牌左缘红色三角感叹号，不再用文字牌/红点）', () => {
+    setNodeRuntime('a', { status: 'error', cookCount: 1, revision: 1, cached: false })
+    const w = mountTile()
+    expect(w.find('.alpha-node__runtime-badge').exists()).toBe(false)
+    const mark = w.find('.alpha-node__tile-error')
+    expect(mark.exists()).toBe(true)
+    expect(mark.find('.an-error-tri').exists()).toBe(true)
+    expect(mark.attributes('title')).toContain('出错')
+    expect(w.find('.alpha-node__tile-badge').exists()).toBe(false)
   })
 
   it('aborted 被用户停', () => {
@@ -103,13 +108,19 @@ describe('八种状态逐一渲染', () => {
     expect(b.attributes('title')).toContain('待重算')
   })
 
-  it('一颗节点同一时刻只画一枚徽章，不叠加', () => {
+  it('一颗节点同一时刻只画一枚错误标记，不叠加（error 只留左侧三角那一枚）', () => {
     setNodeRuntime('a', { status: 'error', cookCount: 3, revision: 1, cached: true })
-    expect(mountTile().findAll('.alpha-node__runtime-badge').length).toBe(1)
+    const w = mountTile()
+    expect(w.findAll('.alpha-node__runtime-badge').length).toBe(0)
+    expect(w.findAll('.alpha-node__tile-badge').length).toBe(0)
+    expect(w.findAll('.alpha-node__tile-error').length).toBe(1)
   })
 
-  it('出错节点根节点带危险标记，缩到最小靠描边也能认出', () => {
+  it('出错节点靠 Houdini 红色三角表达，不再加旧红描边，原图标芯片保持不动', () => {
     setNodeRuntime('a', { status: 'error', cookCount: 1, revision: 1, cached: false })
-    expect(mountTile().find('.alpha-node__tile').attributes('data-runtime-danger')).toBe('1')
+    const w = mountTile()
+    expect(w.find('.alpha-node__tile').attributes('data-runtime-danger')).toBeUndefined()
+    expect(w.find('.alpha-node__tile-error').exists()).toBe(true)
+    expect(w.find('.an-chip').exists()).toBe(true)
   })
 })

@@ -30,12 +30,19 @@ describe('node tile runtime badge', () => {
     expect(badge.text()).toBe('cached')
   })
 
-  it('renders err for an error runtime state', () => {
+  it('error runtime 走 Houdini 牌左缘红色三角感叹号，不再画 err 文字牌/红描边', () => {
     setNodeRuntime('a', { status: 'error', cookCount: 1, revision: 1, cached: false })
     const wrapper = mountTile('a', {})
-    const badge = wrapper.find('.alpha-node__runtime-badge')
-    expect(badge.exists()).toBe(true)
-    expect(badge.text()).toBe('err')
+    expect(wrapper.find('.alpha-node__runtime-badge').exists()).toBe(false)
+    expect(wrapper.find('.alpha-node__tile').attributes('data-runtime-danger')).toBeUndefined()
+    const mark = wrapper.find('.alpha-node__tile-error')
+    expect(mark.exists()).toBe(true)
+    expect(mark.find('.an-error-tri').exists()).toBe(true)
+    expect(mark.attributes('title')).toContain('出错')
+    // 原中间图标不动；红三角是独立的一枚大徽标，不替换也不占用图标位
+    expect(wrapper.find('.an-chip').exists()).toBe(true)
+    expect(wrapper.find('.alpha-node__tile-face .an-chip').exists()).toBe(true)
+    expect(wrapper.find('.alpha-node__tile-face .alpha-node__tile-error').exists()).toBe(false)
   })
 
   it('renders run for a cooking runtime state', () => {

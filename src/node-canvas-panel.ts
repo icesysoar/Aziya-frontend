@@ -24,6 +24,7 @@ import { setNodeParamDirtySink } from './node-param.ts';
 import { loadBlueprintDefs } from './node-blueprint-manager.ts';
 // promote/revoke/isPromoted 已随右键菜单迁至 use-context-menu.ts；模板读写 (builtin/custom/instantiateAny) 已随 K5 迁至 use-templates.ts；ui-57 四次修正: Houdini 式曲率自定义边类型 (端口法线约束的三次贝塞尔 + 折线细分)
 import { HoudiniEdge } from './node-houdini-edge.ts';
+import { getMissingNodeComponent, MISSING_NODE_SENTINEL, parseMissingHandleId, reportMissingNodeType, type MissingNodePorts } from './node-error-card.ts';
 import { HoudiniConnectionLine } from './node-houdini-connection-line.ts';
 import { EDGE } from './node-plate-tokens.ts';
 import { setColorBlindShapes } from './node-widget-renderers.ts';
@@ -238,7 +239,50 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             for (const key of containerTypeKeysFrom(nodes.value)) {
                 t[key] = getContainerComponent();
             }
-            const key = Object.keys(t).sort().join('|') + '::' + nodes.value.length;
+            // 未注册 / 包加载失败的类型一律挂 Houdini 错误板（复用正常板形制 + 标准端口），
+            // 绝不让 vue-flow 退回默认白卡（--vf-node-bg:#fff）。
+            t[MISSING_NODE_SENTINEL] ||= getMissingNodeComponent(MISSING_NODE_SENTINEL);
+            const missingTypes = new Set();
+            for (const n of nodes.value) {
+                const nt = String(n.type || '');
+                const isSentinel = nt === MISSING_NODE_SENTINEL;
+                const realType = String(n.data?.nodeType || nt);
+                if (!nt) continue;
+                if (isSentinel || !t[nt]) {
+                    missingTypes.add(nt);
+                    reportMissingNodeType(realType, n.data);
+                }
+            }
+            // 从已有连线还原缺失节点的真实端口（"type:名:类型"）：这样旧边不会脱靶，
+            // 端口的画法与位置仍由 createHandle + R12 端口数学统一给出，不另造一套把手。
+            const missingPorts = new Map<string, MissingNodePorts>();
+            if (missingTypes.size) {
+                const nodeTypeById = new Map(nodes.value.map((n) => [String(n.id), String(n.type || '')]));
+                const addPort = (nodeId: unknown, handleId: unknown, dir: 'inputs' | 'outputs') => {
+                    const nt = nodeTypeById.get(String(nodeId));
+                    if (!nt || !missingTypes.has(nt)) return;
+                    const p = parseMissingHandleId(handleId);
+                    if (!p) return;
+                    const bucket = missingPorts.get(nt) || { inputs: [], outputs: [] };
+                    if (!bucket[dir].some((x) => x.name === p.name && x.portType === p.portType)) bucket[dir].push(p);
+                    missingPorts.set(nt, bucket);
+                };
+                for (const e of edges.value) {
+                    addPort(e.target, e.targetHandle, 'inputs');
+                    addPort(e.source, e.sourceHandle, 'outputs');
+                }
+            }
+            const missingKey = [...missingTypes].sort().map((nt) => {
+                const p = missingPorts.get(nt);
+                const sig = (list: { name: string; portType: string }[]) => list.map((x) => `${x.name}:${x.portType}`).join(',');
+                return nt + ':' + (p ? sig(p.inputs) + '>' + sig(p.outputs) : '');
+            }).join('|');
+            for (const nt of missingTypes) {
+                const n = nodes.value.find((x) => String(x.type || '') === nt);
+                const realType = String(n?.data?.nodeType || nt);
+                t[nt] = getMissingNodeComponent(realType, missingPorts.get(nt));
+            }
+            const key = Object.keys(t).sort().join('|') + '::' + nodes.value.length + '::' + missingKey;
             if (_nodeTypesSnapshot && _nodeTypesSnapshot.key === key) {
                 return _nodeTypesSnapshot.value; // 内容未变 → 返回稳定引用, 避免 vue-flow watch 递归
             }
@@ -1472,21 +1516,24 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // ── 节点独立页（用户 2026-10-29 第 4 条）──────────────────────────────；「展开后内容独立成页…不再和原来的内容一起展开或收起」⇒ 内容不挂在节点上；而是由这里承载一整页。页里是**同一个** NodeContent（与使用态的 DockNodePanel；同源），节点被删/被改时它跟着变，因为它读的是同一份 nodes
         const nodePageId = ref<string | null>(null);
+        const nodePageErrorInfo = ref<any>(null);
         const nodePageNode = computed(() => {
             const id = nodePageId.value;
             if (!id) return null;
             return (nodes.value || []).find((n) => String(n.id) === id) || null;
         });
         /** 「W 那格已有内容就忽略、克隆一份新的」——页也一样：已开着就重开这一页（id 不变、内容取最新） */
-        function onOpenNodePage(id) {
+        function onOpenNodePage(id, info?: any) {
             if (!id) return;
+            nodePageErrorInfo.value = info || null;
             nodePageId.value = null;
             nextTick(() => { nodePageId.value = String(id); });
         }
-        // 恒瓦片（2026-10-30）：瓦片双击的独立页入口（node-registry 经 window 事件桥上来）；与扇形 270° 的 props 回调同一落点 onOpenNodePage，两条路不各写一份开关逻辑
+        // 恒瓦片（2026-10-30）：瓦片双击/红三角的独立页入口（node-registry / node-tile-view 经 window 事件桥上来）；
+        // 点红三角时 detail.info 带完整 Node Info，应用面板据此渲染报错内容而非空白卡
         function onNodePageOpenEvent(e) {
             const id = e && e.detail && e.detail.nodeId;
-            if (id) onOpenNodePage(id);
+            if (id) onOpenNodePage(id, e.detail.info);
         }
         // Houdini 式旗标槽点击（2026-11-18）：瓦片斜切块上来翻 bypass/locked/muted；走 onToggleNodeFlag 唯一写口（新数组引用 ⇒ vue-flow 重渲染，与右键菜单同一口径）；`softlock`（2026-11-29）= sop.json 槽 1 的第二旗（secondaryflag K）：同一格上「锁定」之外；还挂着「软锁」，本仓语义 = data.frozen（结果定在节点上、不再跟上游）。它不能走；onToggleNodeFlag —— 冻结要有快照（data.frozenResults），否则引擎那条判据不成立、；环却亮着，屏上等于撒谎。所以这里转去与右键菜单同一对 onFreezeNode/onUnfreezeNode
         function onNodeFlagToggleEvent(e) {
@@ -1901,6 +1948,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         // 节点独立页：内容单独成页，不跟节点一起原地展开/收起；2026-11-29 用户令「一个东西不许做三遍」：壳收进 node-page-panel.ts；（标题头 + 总线排 + NodeContent 正文），浮窗/应用面板(DockNodePanel)；引用同一件 —— 页眉文案、总线判据、正文渲染都只有这一份；总线排的门不变：应用/使用中不给三条写口（2026-11-03 用户令）；PortBusPanel 自己「没写口就整块不摆」
                         nodePageNode.value ? h(NodePagePanel, {
                             node: nodePageNode.value,
+                            errorInfo: nodePageErrorInfo.value,
                             nodeDefs: nodeDefs.value,
                             nodes: nodes.value,
                             edges: edges.value,

@@ -8,6 +8,8 @@ import { GROUP_COLORS, DEFAULT_COLORS } from './node-groups.ts';
 import { NODE_RING_HOVER_DELAY_MS, planRingHover, nodeHaloForNode, ringAllowedAtZoom } from './node-ring-hover.ts';
 // 浮窗外圈几何（圆盘/紫芯/扇区带比例）唯一真源，数值来自 Houdini 21 原文与截图测量
 import { RING_FLYOUT } from './node-ring-geometry.ts';
+// 节点报错判据与信息格错误三角共用同一份（节点模式/应用模式/扇形菜单同源）
+import { nodeHasErrorState } from './node-info.ts';
 // 「这一型是产出端」的判据（terminalIdsOf）不住这一层了：收成 5 格扇形之后这一层没有 ▶；判据的两位消费者是节点右键「单独输出」与组标题条那颗运行钮。
 
 export default defineComponent({
@@ -314,6 +316,12 @@ export default defineComponent({
             h('circle', { cx: '12', cy: '5.8', r: '2', fill: 'currentColor', stroke: 'none' }),
             h('path', { d: 'M10 10h4.2v8h2.6v2.4H7.2V18h2.8v-5.6H8V10z', fill: 'currentColor', stroke: 'none' }),
         ];
+        // 节点报错时信息格换成 Houdini 原版三角感叹号（实拍：左槽红底 + 三角）
+        const ICON_ERROR_TRI = [
+            h('path', { d: 'M12 3 22.5 20.5H1.5L12 3Z', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.2', 'stroke-linejoin': 'round' }),
+            h('rect', { x: '11', y: '9', width: '2', height: '5.8', rx: '0.6', fill: 'currentColor', stroke: 'none' }),
+            h('rect', { x: '11', y: '16.4', width: '2', height: '2', rx: '0.5', fill: 'currentColor', stroke: 'none' }),
+        ];
         // 锁：雪花（六向辐条 + 每向 ±50° 短叉）
         const ICON_LOCK = [
             h('path', { d: 'M12 12L21.00 12.00M17.20 12.00L19.26 14.45M17.20 12.00L19.26 9.55M12 12L16.50 19.79M14.60 16.50L13.51 19.51M14.60 16.50L17.75 17.06M12 12L7.50 19.79M9.40 16.50L6.25 17.06M9.40 16.50L10.49 19.51M12 12L3.00 12.00M6.80 12.00L4.74 9.55M6.80 12.00L4.74 14.45M12 12L7.50 4.21M9.40 7.50L10.49 4.49M9.40 7.50L6.25 6.94M12 12L16.50 4.21M14.60 7.50L17.75 6.94M14.60 7.50L13.51 4.49', 'stroke-width': '1.8' }),
@@ -362,14 +370,21 @@ export default defineComponent({
          *  信息格（info，无 flag）不翻旗 —— 只开面板。 */
         function fanActions(node: any) {
             const data = (node && node.data) || {};
+            const type = String(node?.type || '');
+            const defs = (props.nodeDefs || {}) as Record<string, unknown>;
+            const hasDefs = Object.keys(defs).length > 0;
+            const missingType = hasDefs && !!type && type !== '__unknown__'
+                && !data.blueprintId && !data.blueprintName && !data.subgraph && !defs[type];
+            const infoErr = nodeHasErrorState(node, missingType);
             return FLAG_ACTS.map((a) => {
                 if (!a.flag) {
                     return {
                         key: a.key,
                         deg: a.deg,
-                        icon: a.icon,
+                        icon: infoErr ? ICON_ERROR_TRI : a.icon,
+                        danger: infoErr,
                         on: false,
-                        title: a.title,
+                        title: infoErr ? '节点有错误（打开这颗节点的面板查看）' : a.title,
                         // 与右键菜单 / 双击瓦片同一个落点：CanvasPanel 的 onOpenNodePage；（组件 emits 里 'open-node-page' 一直挂着，父组件也一直在传）
                         fn: () => { if (node) emit('open-node-page', node.id); },
                     };
