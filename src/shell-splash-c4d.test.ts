@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { WINDOW_METRICS } from './core-window-metrics.ts'
 
 const root = path.resolve(__dirname, '..')
 const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8')
@@ -14,7 +15,9 @@ describe('C4D 式启动屏契约', () => {
   it('主进程小窗 720×420，与 index.html 的 .oa-splash 同尺寸', () => {
     const main = read('src/sys-electron-main.ts')
     const html = read('src/index.html')
-    expect(main).toMatch(/const SPLASH_WIN = \{ width: 720, height: 420 \}/)
+    // 期望尺寸在 core-window-metrics（批次 0 收归）；桌面档仍 720×420，与样式同尺寸
+    expect(WINDOW_METRICS.splash.prefer).toEqual({ width: 720, height: 420 })
+    expect(main).toContain("planWindow('splash'")
     expect(html).toMatch(/#app-loading \.oa-splash \{\s*width: 720px;[\s\S]*?height: 420px;/)
   })
 

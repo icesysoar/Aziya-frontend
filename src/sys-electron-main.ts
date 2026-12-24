@@ -1,6 +1,6 @@
 'use strict'
 /* electron-main.ts — Electron 主进程（启动器）。原 src/electron/main/main.ts；流程（复刻原 IcesyAgent 桌面端）：1. 解析后端配置（mock / real）；2. spawn() 启动后端（server）—— 并剥离 ELECTRON_RUN_AS_NODE 修复旧坑；3. 等待后端就绪（健康检查）；4. 创建主窗口，加载 Vue 渲染层（dev → Vite；打包 → dist/index.html）；产物布局（esbuild bundle → src/electron/out/main.cjs，package.json main 指向）：__dirname = <root>/src/electron/out；- preload.cjs       同目录产物；- app-icon.ico      <root>/src/（窗口/任务栏/托盘多尺寸图标：16-48 BMP + 256 PNG；扁平化后与 main.cjs 同级）；- tray-icon.png     <root>/src/electron/（托盘兜底 png，相对 out/ 上跳一级, 与项目根层级无关）；- dist/index.html   <root>/dist/（Vite 构建产物；经 launcher-core 的 PROJECT_ROOT 定位；不再按 __dirname 上跳固定级数，搬家/打包皆免疫） */
-import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, nativeTheme, shell, protocol, session, utilityProcess } from 'electron'
+import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, nativeTheme, screen, shell, protocol, session, utilityProcess } from 'electron'
 import { stat } from 'node:fs/promises'
 import { extname, isAbsolute, normalize } from 'node:path'
 // shell 浏览器宿主（合并修复 2026-10-09：-X theirs 覆盖 import 块而调用点幸存，此处补回）
@@ -44,6 +44,8 @@ import { GRAPH_DELEGATE_IPC } from './graph-delegate.ts'
 import { resolvePackagesMode } from './sys-packages-mode.ts'
 import { packageContentType, resolvePackageRequest } from './sys-package-protocol.ts'
 import { resolveSplashMedia, resolveSplashRequest, SPLASH_MEDIA_DIRNAME } from './core-splash-media.ts'
+// 窗口尺寸层（多端适配批次 0）：启动屏/主窗/辅助窗的期望尺寸+最小尺寸唯一出处，按屏幕 workArea 夹取
+import { planWindow } from './core-window-metrics.ts'
 import { selfCheckOutPath } from './core-self-check.ts'
 import { checkDistFreshness } from './sys-dist-freshness.ts'
 import { createBackendWatcher } from './sys-backend-dev-watch.ts'
@@ -91,10 +93,11 @@ if (AZIYA_CDP_PORT > 0 && AZIYA_CDP_PORT <= 65535) {
 const updaterProxySwitch = applyUpdaterProxySwitches(app.commandLine, process.env as Record<string, string | undefined>, process.argv)
 if (updaterProxySwitch.log) console.log(updaterProxySwitch.log)
 
-/** C4D 式小启动窗（上壁纸/媒体区 + 下信息栏）→ 正常主窗（与 src/index.html 的 .oa-splash 720×420 同一对尺寸） */
-const SPLASH_WIN = { width: 720, height: 420 }
-const NORMAL_WIN = { width: 1180, height: 800 }
-const NORMAL_MIN = { width: 900, height: 600 }
+/**
+ * 窗口尺寸已收归 `src/core-window-metrics.ts`（唯一真相源，按屏幕 workArea 夹取）：
+ * 启动屏桌面仍 720×420、主窗仍 1180×800、辅助窗仍 1040×760；小屏不再被窗口自身尺寸顶出屏幕。
+ * 这里不留第二份常量。
+ */
 
 let mainWindow: BrowserWindow | null = null
 let backendProc: ReturnType<typeof startBackend> | null = null
@@ -189,11 +192,13 @@ function attachMockLogSink(proc: ReturnType<typeof startBackend>, dataRoot?: str
 }
 
 function createWindow() {
+  // 启动屏按主屏可用工作区夹取：桌面足够大时仍是 720×420；窄屏按屏宽收窄（两侧留 16px），不再被窗口尺寸顶出屏幕
+  const splashPlan = planWindow('splash', screen.getPrimaryDisplay().workArea)
   mainWindow = new BrowserWindow({
-    width: SPLASH_WIN.width,
-    height: SPLASH_WIN.height,
-    minWidth: SPLASH_WIN.width,
-    minHeight: SPLASH_WIN.height,
+    width: splashPlan.width,
+    height: splashPlan.height,
+    minWidth: splashPlan.minWidth,
+    minHeight: splashPlan.minHeight,
     center: true,
     frame: false,
     backgroundColor: '#F2F2F7',
@@ -274,11 +279,13 @@ function ensureAuxWindow(tab: AuxTab): BrowserWindow {
   if (auxWindow && !auxWindow.isDestroyed()) return auxWindow
   auxTab = tab
   auxReady = false
+  // 辅助窗尺寸按主屏可用工作区夹取：桌面仍是 1040×760；最小尺寸下沉到 360×480，平板/手机宽能缩进去
+  const auxPlan = planWindow('aux', screen.getPrimaryDisplay().workArea)
   auxWindow = new BrowserWindow({
-    width: 1040,
-    height: 760,
-    minWidth: 720,
-    minHeight: 480,
+    width: auxPlan.width,
+    height: auxPlan.height,
+    minWidth: auxPlan.minWidth,
+    minHeight: auxPlan.minHeight,
     // 条带我们自己画（三颗钮同主窗那套 WindowControls）；色一概不写死 ——；渲染层经 win:set-theme 把 CSS 变量真值报过来，主进程写死一份就是第二张色表
     frame: false,
     titleBarStyle: 'hidden',
@@ -914,10 +921,12 @@ ipcMain.handle('boot:finish', (e) => {
   const w = senderWindow(e)
   if (!w || w.isDestroyed() || w.isMaximized()) return { ok: true, expanded: false }
   const [cw, ch] = w.getSize()
-  if (cw >= NORMAL_WIN.width && ch >= NORMAL_WIN.height) return { ok: true, expanded: false }
-  w.setMinimumSize(NORMAL_MIN.width, NORMAL_MIN.height)
+  // 主窗尺寸按窗口所在屏的可用工作区夹取：桌面足够大时仍是 1180×800；平板/手机屏不再被 900×600 或 1180×800 顶出屏幕
+  const plan = planWindow('normal', screen.getDisplayMatching(w.getBounds()).workArea)
+  w.setMinimumSize(plan.minWidth, plan.minHeight)
+  if (cw >= plan.width && ch >= plan.height) return { ok: true, expanded: false }
   // 立即切回正常尺寸：不带 animate（用户 2026-12-24：过渡很奇怪，直接变成正常页面）
-  w.setSize(NORMAL_WIN.width, NORMAL_WIN.height)
+  w.setSize(plan.width, plan.height)
   w.center()
   return { ok: true, expanded: true }
 })

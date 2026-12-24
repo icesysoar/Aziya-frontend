@@ -19,12 +19,16 @@ describe('Houdini 小窗启动 / 报错居中并保留顶栏', () => {
 
   it('主进程以 Houdini 小窗启动，启动完成后扩回正常尺寸', () => {
     const main = read('src/sys-electron-main.ts')
-    expect(main).toMatch(/SPLASH_WIN\s*=\s*\{\s*width:\s*720,\s*height:\s*420\s*\}/)
+    const metrics = read('src/core-window-metrics.ts')
+    // 尺寸期望值收归 core-window-metrics（多端适配批次 0）：启动屏 720×420 不变，主窗 1180×800 不变
+    expect(metrics).toMatch(/splash:\s*\{\s*prefer:\s*\{\s*width:\s*720,\s*height:\s*420\s*\}/)
+    expect(metrics).toMatch(/normal:\s*\{\s*prefer:\s*\{\s*width:\s*1180,\s*height:\s*800\s*\}/)
+    expect(main).toContain("planWindow('splash'")
     expect(main).toContain("ipcMain.handle('boot:finish'")
+    expect(main).toContain("planWindow('normal'")
     expect(main).toContain('setMinimumSize')
     expect(main).toContain('setSize')
-    expect(main).not.toContain('setSize(NORMAL_WIN.width, NORMAL_WIN.height, true)')
-    expect(main).toContain('NORMAL_WIN')
+    expect(main).not.toMatch(/setSize\([^)]*,\s*true\)/)
   })
 
   it('报错页顶栏与正常节点壳顶栏同款：品牌钮 + 胶囊圆钮 + 节点/应用分段 + 右栏镜像 + 窗控', () => {
