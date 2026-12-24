@@ -1,6 +1,6 @@
 {
   "contract": "11",
-  "generatedAt": "2026-12-21T09:41:54.437Z",
+  "generatedAt": "2026-12-24T08:48:28.335Z",
   "root": "E:\\WorkBuddy\\Aziya_node\\Aziya_frontend\\node-packages",
   "note": "壳生成，勿手改；登记写在各包 package.json（types/workflows/permissions/server）",
   "packages": [
@@ -21,6 +21,587 @@
       ],
       "permissions": [],
       "server": true,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "pure-fn",
+      "name": "纯函数工具箱",
+      "version": "1.0.0",
+      "types": [
+        "pure.date-format",
+        "pure.text-template",
+        "pure.json-pick"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/date-format.json",
+          "page": "pure-fn-date-format",
+          "nodes": 1,
+          "edges": 0
+        },
+        {
+          "file": "workflows/text-template.json",
+          "page": "pure-fn-text-template",
+          "nodes": 1,
+          "edges": 0
+        },
+        {
+          "file": "workflows/json-pick.json",
+          "page": "pure-fn-json-pick",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "sub-array-filter",
+      "name": "数组源过滤子图包",
+      "version": "1.0.0",
+      "types": [
+        "subarray.source",
+        "subarray.filter",
+        "subarray.merge",
+        "subarray.flow"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/array-filter.json",
+          "page": "sub-array-filter",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "sub-json-map",
+      "name": "JSON 取值映射子图包",
+      "version": "1.0.0",
+      "types": [
+        "subjson.pick",
+        "subjson.map",
+        "subjson.flow"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/json-map.json",
+          "page": "sub-json-map",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "sub-text-clean",
+      "name": "文本清洗子图包",
+      "version": "1.0.0",
+      "types": [
+        "subtext.clean",
+        "subtext.merge",
+        "subtext.flow"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/text-clean.json",
+          "page": "sub-text-clean",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-array-chunk",
+      "name": "数组分块",
+      "version": "1.0.0",
+      "types": [
+        "util.array-chunk"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-array-chunk-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-array-flatten",
+      "name": "数组扁平化",
+      "version": "1.0.0",
+      "types": [
+        "util.array-flatten"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-array-flatten-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-array-group",
+      "name": "数组分组",
+      "version": "1.0.0",
+      "types": [
+        "util.array-group"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-array-group-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-array-range",
+      "name": "数字区间",
+      "version": "1.0.0",
+      "types": [
+        "util.array-range"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-array-range-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-array-sort",
+      "name": "数组排序",
+      "version": "1.0.0",
+      "types": [
+        "util.array-sort"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-array-sort-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-array-uniq",
+      "name": "数组去重",
+      "version": "1.0.0",
+      "types": [
+        "util.array-uniq"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-array-uniq-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-base64-codec",
+      "name": "Base64 编解码",
+      "version": "1.0.0",
+      "types": [
+        "util.base64-codec"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-base64-codec-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-date-add",
+      "name": "日期加减",
+      "version": "1.0.0",
+      "types": [
+        "util.date-add"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-date-add-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-date-diff",
+      "name": "日期差值",
+      "version": "1.0.0",
+      "types": [
+        "util.date-diff"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-date-diff-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-hash-text",
+      "name": "文本哈希",
+      "version": "1.0.0",
+      "types": [
+        "util.hash-text"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-hash-text-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-json-diff",
+      "name": "JSON 差异",
+      "version": "1.0.0",
+      "types": [
+        "util.json-diff"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-json-diff-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-json-flatten",
+      "name": "JSON 扁平化",
+      "version": "1.0.0",
+      "types": [
+        "util.json-flatten"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-json-flatten-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-json-merge",
+      "name": "JSON 合并",
+      "version": "1.0.0",
+      "types": [
+        "util.json-merge"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-json-merge-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-json-sort-keys",
+      "name": "JSON 键排序",
+      "version": "1.0.0",
+      "types": [
+        "util.json-sort-keys"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-json-sort-keys-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-num-clamp",
+      "name": "数值钳制",
+      "version": "1.0.0",
+      "types": [
+        "util.num-clamp"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-num-clamp-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-num-round",
+      "name": "数值舍入",
+      "version": "1.0.0",
+      "types": [
+        "util.num-round"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-num-round-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-num-stats",
+      "name": "数值统计",
+      "version": "1.0.0",
+      "types": [
+        "util.num-stats"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-num-stats-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-text-case",
+      "name": "文本大小写",
+      "version": "1.0.0",
+      "types": [
+        "util.text-case"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-text-case-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-text-pad",
+      "name": "文本补齐截断",
+      "version": "1.0.0",
+      "types": [
+        "util.text-pad"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-text-pad-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-text-replace",
+      "name": "文本替换",
+      "version": "1.0.0",
+      "types": [
+        "util.text-replace"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-text-replace-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-text-split",
+      "name": "文本拆分",
+      "version": "1.0.0",
+      "types": [
+        "util.text-split"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-text-split-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-text-stats",
+      "name": "文本统计",
+      "version": "1.0.0",
+      "types": [
+        "util.text-stats"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-text-stats-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-text-trim",
+      "name": "文本清理",
+      "version": "1.0.0",
+      "types": [
+        "util.text-trim"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-text-trim-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "util-url-build",
+      "name": "URL 查询串",
+      "version": "1.0.0",
+      "types": [
+        "util.url-build"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/default.json",
+          "page": "util-url-build-default",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
       "state": "active",
       "blockedBy": []
     },
