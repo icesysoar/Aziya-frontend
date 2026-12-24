@@ -204,6 +204,51 @@
         #app-loading, #app-loading * { animation: none !important; transition: none !important; }
         #app-loading .oa-splash-fill { transition: none !important; }
       }
+
+      /* 统一报错视图基础样式（与 src/node-alpha-node-layout-fix.css 的 .an-node-error* 同构）。
+         内联于 head：模块脚本/打包 CSS 加载失败时，黑屏红字恢复面板仍保持与节点报错同一套造型、
+         同一枚 28px 三角、同一套定位字段与「复制给 Agent」按钮。 */
+      /* 全局致命面板在 .node-editor-shell 之外：补齐壳标准错误色令牌，避免三角/标题落回浏览器默认黑 */
+      [data-oa-fatal] {
+        --an-error-badge: #e75d63;
+        --an-error-badge-fg: #000000;
+        --an-danger-fg: #f38ba8;
+        --an-card-foreground: #e8e8ea;
+        --an-muted-foreground: #9aa0a6;
+        --an-border: rgba(255, 69, 58, 0.28);
+        --an-danger-bg: rgba(255, 69, 58, 0.07);
+      }
+      .an-node-error {
+        display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 680px;
+        padding: 8px 10px 4px; box-sizing: border-box; color: var(--an-card-foreground, #e8e8ea);
+      }
+      .an-node-error__head { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+      .an-node-error__icon { flex: 0 0 28px; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; color: var(--an-error-badge, #e75d63); }
+      .an-node-error__icon .an-error-tri { width: 28px; height: 28px; display: block; }
+      .an-error-tri__bg { fill: var(--an-error-badge, #e75d63); }
+      .an-error-tri__fg { fill: var(--an-error-badge-fg, #161618); }
+      .an-node-error__titles { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+      .an-node-error__kind { font-size: 14px; font-weight: 700; line-height: 1.35; color: var(--an-danger-fg, var(--an-error-badge, #f38ba8)); }
+      .an-node-error__node { font-size: 12px; line-height: 1.4; color: var(--an-muted-foreground, #9aa0a6); overflow-wrap: anywhere; }
+      .an-node-error__node strong { font-weight: 600; color: var(--an-card-foreground, #e8e8ea); }
+      .an-node-error__body {
+        display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; box-sizing: border-box;
+        background: var(--an-danger-bg, rgba(255, 69, 58, 0.07));
+        border: 1px solid var(--an-border, rgba(255, 69, 58, 0.28));
+        border-left: 3px solid var(--an-error-badge, #e75d63);
+        border-radius: var(--an-radius-md, 8px);
+      }
+      .an-node-error__meta { display: flex; flex-direction: column; gap: 4px; padding-bottom: 10px; border-bottom: 1px solid var(--an-border, rgba(255, 255, 255, 0.08)); }
+      .an-node-error__meta-row { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; font-size: 12px; line-height: 1.5; }
+      .an-node-error__meta-key { color: var(--an-muted-foreground, #9aa0a6); }
+      .an-node-error__meta-val { color: var(--an-card-foreground, #e8e8ea); overflow-wrap: anywhere; }
+      .an-node-error__label { font-size: 11px; font-weight: 600; line-height: 1.3; color: var(--an-muted-foreground, #9aa0a6); }
+      .an-node-error__message { font-size: 13px; line-height: 1.6; color: var(--an-card-foreground, #e8e8ea); white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; }
+      .an-node-error__hint { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--an-border, rgba(255, 255, 255, 0.08)); font-size: 12px; line-height: 1.55; color: var(--an-muted-foreground, #9aa0a6); white-space: pre-wrap; overflow-wrap: anywhere; }
+      .an-node-error__hint-label { font-size: 11px; font-weight: 600; }
+      .an-node-error__actions { display: flex; align-items: center; gap: 10px; }
+      .an-node-error__copy { padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 12px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.06); color: #e8e8ea; }
+      .an-node-error__copy:hover { background: rgba(255, 255, 255, 0.12); }
     </style>
 
     <!-- 启动皮肤对齐（首帧前执行，必须内联且必须早于 <body> 渲染）：
@@ -407,7 +452,7 @@
         }
 
         /** 未挂载/空白类失败的唯一入口：还有额度就自动重载，没了才显示面板 */
-        function softRetry(reason) {
+        function softRetry(reason, opts) {
           // fetch 型失败（后端没就绪）不烧 reload 预算：窗口可以先于后端出现在屏上（agent 经启动器
           // 拉起时尤其如此），渲染层首探打空是时序问题不是故障 —— 持续等后端 binds 完再重载一次。
           // 2026-12-08 实测：reload 只隔 300ms，2 次预算在 1s 内烧光，停进故障面板，正是 agent 端「白屏」。
@@ -427,7 +472,8 @@
           }
           showFatal(String(reason || '未知错误')
             + '\n\n（已自动重试 ' + s.n + ' 次仍失败。若此刻有 agent/编辑器正在改源码，多半是文件写了一半 ——'
-            + ' 改完后点「重新加载」，或点「再试一次」重置重试额度。）')
+            + ' 改完后点「重新加载」，或点「再试一次」重置重试额度。）',
+            Object.assign({ meta: [['已自动重试', s.n + '/' + RETRY_MAX]] }, opts || {}))
         }
 
         /** 等后端 binds 完（≤40s，2s 一探）再重载；探的是配置里的绝对地址，file:// 下相对路径永远打不中 */
@@ -442,7 +488,7 @@
           var tick = function () {
             var done = function (ok) {
               if (ok) { reload(); return }
-              if (tries >= 20) { BACKEND_WAITING = false; showFatal(String(reason || '') + '\n\n（等待后端就绪超时。若刚杀过进程，稍等片刻点「重新加载」。）'); return }
+              if (tries >= 20) { BACKEND_WAITING = false; showFatal(String(reason || '') + '\n\n（等待后端就绪超时。若刚杀过进程，稍等片刻点「重新加载」。）', { origin: '后端就绪等待（/api/health）', target: url }); return }
               var sub = document.querySelector('#app-loading .oa-splash-sub')
               if (sub) sub.textContent = '后端尚未就绪，持续等待（' + (tries * 2) + 's）…'
               setTimeout(tick, 2000)
@@ -476,10 +522,53 @@
           return b
         }
 
+        /** 与 src/shell-error-report.ts 同格式的诊断文本（经典脚本无法 import TS，一处格式两处同步） */
+        function fatalReportText(detail) {
+          var lines = ['【Aziya 报错诊断】', '报错类别：' + (detail.category || '界面启动失败')]
+          var rows = [['报错位置', detail.origin], ['报错对象', detail.target]].concat(detail.meta || [])
+          for (var i = 0; i < rows.length; i++) {
+            if (rows[i][0] && rows[i][1] != null && String(rows[i][1]).trim()) lines.push(rows[i][0] + '：' + rows[i][1])
+          }
+          lines.push('具体信息：', detail.message)
+          if (detail.hint) lines.push('处理建议：', detail.hint)
+          return lines.join('\n')
+        }
+
+        /** 与 src/node-error-mark.ts 同一几何的 28px 三角图标 */
+        var TRI_PATH =
+          'm 8.875,1.5234375 6,11.0000005 c 0.182293,0.328126 0.177084,0.656248 -0.01563,0.984375 ' +
+          '-0.08854,0.151042 -0.209635,0.270832 -0.363281,0.359375 C 14.342447,13.95573 14.177084,14 14,14 ' +
+          'L 2,14 C 1.8229158,14 1.6575528,13.95573 1.5039062,13.867188 1.3502596,13.778645 ' +
+          '1.2291671,13.658855 1.140625,13.507813 0.9479157,13.179686 0.94270742,12.851564 1.125,12.523438 ' +
+          'l 6,-11.0000005 C 7.2135421,1.3619784 7.3359367,1.2343755 7.4921875,1.140625 ' +
+          '7.6484383,1.0468745 7.8177074,1 8,1 8.1822926,1 8.3515617,1.0468745 8.5078125,1.140625 ' +
+          '8.6640633,1.2343755 8.7864579,1.3619784 8.875,1.5234375 l 0,0 z'
+        function fatalTriangleSvg() {
+          var ns = 'http://www.w3.org/2000/svg'
+          var svg = document.createElementNS(ns, 'svg')
+          svg.setAttribute('class', 'an-error-tri')
+          svg.setAttribute('viewBox', '0 0 122 113')
+          svg.setAttribute('aria-hidden', 'true')
+          var bg = document.createElementNS(ns, 'path')
+          bg.setAttribute('class', 'an-error-tri__bg')
+          bg.setAttribute('d', TRI_PATH)
+          bg.setAttribute('transform', 'translate(-8.6 -8.75) scale(8.7)')
+          svg.appendChild(bg)
+          var marks = [{ x: 52, y: 26, width: 18, height: 35, rx: 1.5 }, { x: 53, y: 79, width: 16, height: 17, rx: 1 }]
+          for (var i = 0; i < marks.length; i++) {
+            var r = document.createElementNS(ns, 'rect')
+            r.setAttribute('class', 'an-error-tri__fg')
+            for (var k in marks[i]) r.setAttribute(k, String(marks[i][k]))
+            svg.appendChild(r)
+          }
+          return svg
+        }
+
         /**
-         * 显示恢复面板。
-         * @param {string} msg 错误详情
-         * @param {{force?: boolean}} opts force=主视图代码主动上报（不检查是否空白）
+         * 显示恢复面板（黑屏红字），与节点报错共用同一份 .an-node-error 结构：
+         * 一枚 28px 三角 + 报错类别 + 定位行（至少含报错位置与具体信息）+「复制给 Agent」。
+         * @param {string} msg 具体错误原文
+         * @param {{force?: boolean, category?: string, origin?: string, target?: string, hint?: string, meta?: Array}} opts
          */
         function showFatal(msg, opts) {
           opts = opts || {}
@@ -493,11 +582,19 @@
           var loading = document.getElementById('app-loading')
           if (loading && loading.isConnected) loading.remove()
 
-          // 2026-10-21 用户裁定「排版改正式一点、没用的按钮去掉」：
-          // · 容器居中 max-width，间距节奏化（标题竖条 → 错误块 → 自查 → 按钮）
-          // · 按钮 5→2：只留「重新加载」（主）与「复制错误详情」（次）——
-          //   「重置重试额度/重置布局/清空本地数据」三枚是开发者诊断动作且误点代价高（清数据），
-          //   从一级面板撤掉；需要时开发者走 Console（window.__openaziyaFatal__ 与 clearKeys 都在）。
+          var origin = opts.origin || '启动看门狗（模块脚本 / 渲染入口）'
+          var target = opts.target || '应用主界面'
+          var detail = {
+            category: opts.category || '界面启动失败',
+            origin: origin,
+            target: target,
+            message: String(msg || '').trim() || ('未记录到更详细的错误原文；失败发生在「' + origin + '」。'),
+            hint: opts.hint || '按顺序自查：① Ctrl+Shift+I 打开开发者工具，看 Console 首个红色报错；' +
+              '② 桌面壳读构建产物，先 npm run build 再重启；③ dev server 新增依赖或改过 vite.config 后必须重启。',
+            meta: opts.meta || []
+          }
+          var report = fatalReportText(detail)
+
           var wrap = document.createElement('div')
           wrap.setAttribute('data-oa-fatal', '1')
           wrap.style.cssText =
@@ -506,60 +603,101 @@
             'display:flex;justify-content:center;'
 
           var card = document.createElement('div')
-          card.style.cssText =
-            'max-width:860px;width:100%;padding:48px 56px;'
+          card.style.cssText = 'max-width:860px;width:100%;padding:32px 40px;'
 
-          var h = document.createElement('div')
-          h.style.cssText = 'display:flex;align-items:center;gap:10px;margin-bottom:18px'
-          var hBar = document.createElement('div')
-          hBar.style.cssText = 'width:4px;height:22px;border-radius:2px;background:#ef5350;flex:none'
-          var hText = document.createElement('div')
-          hText.textContent = 'Aziya 界面未能正常渲染'
-          hText.style.cssText = 'font-size:18px;font-weight:600;color:#e8e8ea;letter-spacing:0.2px'
-          h.appendChild(hBar); h.appendChild(hText)
+          var view = document.createElement('div')
+          view.className = 'an-node-error'
+          view.setAttribute('data-node-error', '')
+          view.setAttribute('data-kind', 'boot')
+          view.setAttribute('role', 'alert')
 
-          var pre = document.createElement('pre')
-          pre.textContent = String(msg || '未知错误')
-          pre.style.cssText =
-            'white-space:pre-wrap;word-break:break-word;max-width:100%;margin:0 0 22px;padding:14px 16px;' +
-            'background:rgba(255,69,58,0.07);border:1px solid rgba(255,69,58,0.28);border-radius:10px;' +
-            'color:#f38ba8;font-size:12.5px;line-height:1.65;font-family:ui-monospace,Consolas,monospace'
+          var head = document.createElement('div')
+          head.className = 'an-node-error__head'
+          var icon = document.createElement('span')
+          icon.className = 'an-node-error__icon'
+          icon.appendChild(fatalTriangleSvg())
+          var titles = document.createElement('div')
+          titles.className = 'an-node-error__titles'
+          var kind = document.createElement('div')
+          kind.className = 'an-node-error__kind'
+          kind.textContent = detail.category
+          var node = document.createElement('div')
+          node.className = 'an-node-error__node'
+          var strong = document.createElement('strong')
+          strong.textContent = target
+          node.appendChild(strong)
+          titles.appendChild(kind); titles.appendChild(node)
+          head.appendChild(icon); head.appendChild(titles)
 
-          var tip = document.createElement('div')
-          tip.style.cssText = 'font-size:13px;color:#9aa0a6;margin-bottom:26px;padding:14px 16px;' +
-            'background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px'
-          tip.innerHTML =
-            '<b style="color:#c8ccd2">开发/调试环境请先按顺序自查</b>' +
-            '<ol style="margin:8px 0 0;padding-left:20px">' +
-            '<li>用 <b style="color:#c8ccd2">Ctrl+Shift+I</b> 打开开发者工具，在 Console 看首个红色报错。</li>' +
-            '<li>桌面壳（Electron）读的是构建产物：先执行 <b style="color:#c8ccd2">npm run build</b> 再重启，否则会加载到过期 dist。</li>' +
-            '<li>用 dev server 时——<b style="color:#c8ccd2">新增依赖或改过 vite.config 后必须重启 dev server</b>' +
-            '（Vite 依赖预构建不会热更新，半初始化会报 <code>reading \'ce\'</code> / <code>element is not mounted</code> 这类错）。</li>' +
-            '</ol>'
+          var body = document.createElement('div')
+          body.className = 'an-node-error__body'
+          var meta = document.createElement('div')
+          meta.className = 'an-node-error__meta'
+          var rows = [['报错位置', detail.origin], ['报错对象', detail.target]].concat(detail.meta || [])
+          for (var i = 0; i < rows.length; i++) {
+            if (!rows[i][0] || rows[i][1] == null || !String(rows[i][1]).trim()) continue
+            var row = document.createElement('div')
+            row.className = 'an-node-error__meta-row'
+            var key = document.createElement('span')
+            key.className = 'an-node-error__meta-key'
+            key.textContent = rows[i][0]
+            var val = document.createElement('span')
+            val.className = 'an-node-error__meta-val'
+            val.textContent = String(rows[i][1])
+            row.appendChild(key); row.appendChild(val)
+            meta.appendChild(row)
+          }
+          body.appendChild(meta)
+          var label = document.createElement('div')
+          label.className = 'an-node-error__label'
+          label.textContent = '具体信息'
+          var pre = document.createElement('div')
+          pre.className = 'an-node-error__message'
+          pre.textContent = detail.message
+          body.appendChild(label); body.appendChild(pre)
+          if (detail.hint) {
+            var hint = document.createElement('div')
+            hint.className = 'an-node-error__hint'
+            var hintLabel = document.createElement('span')
+            hintLabel.className = 'an-node-error__hint-label'
+            hintLabel.textContent = '处理建议'
+            var hintText = document.createElement('span')
+            hintText.textContent = detail.hint
+            hint.appendChild(hintLabel); hint.appendChild(hintText)
+            body.appendChild(hint)
+          }
 
-          var bar = document.createElement('div')
-          bar.style.cssText = 'display:flex;align-items:center;gap:12px;padding-top:20px;' +
-            'border-top:1px solid rgba(255,255,255,0.08)'
-          bar.appendChild(btn('重新加载', '保留本地数据直接重载', reload, true))
-          bar.appendChild(btn('复制错误详情', '复制到剪贴板，便于反馈', function () {
-            var text = String(msg || '')
+          var actions = document.createElement('div')
+          actions.className = 'an-node-error__actions'
+          actions.appendChild(btn('重新加载', '保留本地数据直接重载', reload, true))
+          var copy = document.createElement('button')
+          copy.type = 'button'
+          copy.className = 'an-node-error__copy'
+          copy.setAttribute('data-copy-error', '')
+          copy.textContent = '复制给 Agent'
+          copy.title = '复制完整报错诊断（含报错位置与具体信息）给 Agent'
+          copy.onclick = function () {
+            var ok = false
             try {
-              if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text); return }
+              if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(report); ok = true }
             } catch (e) { /* 回退到选择 */ }
-            try {
-              var ta = document.createElement('textarea')
-              ta.value = text
-              wrap.appendChild(ta)
-              ta.select()
-              document.execCommand('copy')
-              ta.remove()
-            } catch (e) { /* ignore */ }
-          }))
+            if (!ok) {
+              try {
+                var ta = document.createElement('textarea')
+                ta.value = report
+                wrap.appendChild(ta)
+                ta.select()
+                ok = document.execCommand('copy')
+                ta.remove()
+              } catch (e) { /* ignore */ }
+            }
+            copy.textContent = ok ? '已复制' : '复制失败，请手动选中具体信息'
+            setTimeout(function () { copy.textContent = '复制给 Agent' }, 1800)
+          }
+          actions.appendChild(copy)
 
-          card.appendChild(h)
-          card.appendChild(pre)
-          card.appendChild(tip)
-          card.appendChild(bar)
+          view.appendChild(head); view.appendChild(body); view.appendChild(actions)
+          card.appendChild(view)
           wrap.appendChild(card)
           app.innerHTML = ''
           app.appendChild(wrap)
@@ -577,12 +715,17 @@
           // 模块脚本加载/解析失败常经此抛出；挂载后仅当主视图确实空白才升级为故障面板
           if (!e || !e.message) return
           if (window.__APP_MOUNTED__ && !isBlank()) return
-          softRetry(e.message + (e.filename ? '\n@ ' + e.filename : ''))
+          var where = [e.filename, e.lineno ? '行 ' + e.lineno : ''].filter(Boolean).join(' · ')
+          softRetry(e.message + (where ? '\n@ ' + where : ''), {
+            origin: where ? '模块脚本加载（' + where + '）' : '模块脚本加载（全局 error）',
+          })
         })
         window.addEventListener('unhandledrejection', function (e) {
           if (window.__APP_MOUNTED__ && !isBlank()) return
           var r = e && e.reason
-          softRetry('未处理的 Promise 拒绝：' + (r && r.stack ? r.stack : r))
+          softRetry('未处理的 Promise 拒绝：' + (r && r.stack ? r.stack : r), {
+            origin: '未处理的 Promise 拒绝（全局 unhandledrejection）',
+          })
         })
 
         // 10s 内若仍未挂载（#app-loading 仍在 / 一片空白）→ 先自动重试，额度用尽才判失败。
@@ -645,7 +788,10 @@
             setTimeout(checkMounted, 5000)
             return
           }
-          softRetry('界面在 10 秒内未完成渲染（模块脚本可能未执行，或主视图渲染为空）。')
+          softRetry('界面在 10 秒内未完成渲染（模块脚本可能未执行，或主视图渲染为空）。', {
+            origin: '启动看门狗（10 秒内未完成渲染）',
+            meta: [['启动阶段', bootStepNow() ? '第 ' + bootStepNow() + ' 步' : '未进入主链']],
+          })
         }
         setTimeout(checkMounted, 10000)
         // 挂载后的空白巡检：应用已启动但主视图始终为空（渲染期崩溃且无人兜底）
@@ -654,7 +800,9 @@
           if (window.__OA_FATAL_SHOWN__ || ++blankTicks > 24) { clearInterval(blankTimer); return }
           if (window.__APP_MOUNTED__ && isBlank()) {
             clearInterval(blankTimer)
-            softRetry('应用已挂载，但主视图没有任何可见内容（渲染期异常且未被错误边界兜住）。')
+            softRetry('应用已挂载，但主视图没有任何可见内容（渲染期异常且未被错误边界兜住）。', {
+              origin: '主视图空白巡检（挂载后无可见内容）',
+            })
           }
         }, 500)
       })()

@@ -75,13 +75,14 @@ describe('报错显示标准：底层三角 / 按钮切分线 / 统一错误视�
     expect(w.find('.alpha-node__plate-stripes').exists()).toBe(false);
   });
 
-  it('统一错误视图：整张只有一枚三角、无 Houdini Node Info 双三角/折叠/假按钮', () => {
+  it('统一错误视图：整张只有一枚三角、仅一枚复制给 Agent 按钮、无 Houdini Node Info 双三角/折叠/假按钮', () => {
     const el = buildNodeErrorElement(SAMPLE);
     expect(el.classList.contains('an-node-error')).toBe(true);
     expect(el.getAttribute('data-kind')).toBe('runtime');
     expect(el.querySelectorAll('.an-error-tri').length).toBe(1);
     expect(el.querySelector('.an-node-info')).toBeNull();
-    expect(el.querySelectorAll('button').length).toBe(0);
+    expect(el.querySelectorAll('button').length).toBe(1);
+    expect(el.querySelector('.an-node-error__copy')?.textContent).toBe('复制给 Agent');
     expect(el.querySelector('.an-node-error__kind')?.textContent).toBe('节点执行失败');
     expect(el.querySelector('.an-node-error__node strong')?.textContent).toBe('file1');
     expect(el.querySelector('.an-node-error__node-type')?.textContent).toBe('common/seed');
@@ -215,6 +216,7 @@ describe('报错显示标准：底层三角 / 按钮切分线 / 统一错误视�
     expect(w.findAll('.an-error-tri').length).toBe(1);
     expect(w.find('.an-node-error__message').text()).toContain('Unable to open file');
     expect(w.find('.an-node-error__message').text()).toContain('line2');
-    expect(w.findAll('button').length).toBe(0);
+    expect(w.findAll('button').length).toBe(1);
+    expect(w.find('.an-node-error__copy').text()).toBe('复制给 Agent');
   });
 });

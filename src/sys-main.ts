@@ -278,8 +278,10 @@ function launch(bootFacts: string[] = [], bootTotal: number = BOOT_STEPS): void 
     const msg = `[vue] ${fmtErr(err)}\n(${info})`
     console.error('[global] vue errorHandler:', msg, err)
     try {
-      const show = (window as unknown as { __openaziyaFatal__?: (m: string) => void }).__openaziyaFatal__
-      if (typeof show === 'function') show(msg)
+      const show = (window as unknown as {
+        __openaziyaFatal__?: (m: string, opts?: { force?: boolean; origin?: string; target?: string; category?: string }) => void
+      }).__openaziyaFatal__
+      if (typeof show === 'function') show(msg, { origin: `Vue 渲染/生命周期（${info}）`, target: '应用主界面' })
     } catch {
       /* 兜底自身不得再抛 */
     }

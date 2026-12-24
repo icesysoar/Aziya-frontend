@@ -47,7 +47,7 @@ describe('Houdini 21 节点牌 1:1 还原（2026-12-24 实拍 + 原版源码）'
     expect(layout).toMatch(/\.alpha-node__tile-summary\s*\{[^}]*color:\s*var\(--an-node-summary\)/);
   });
 
-  it('报错视图按壳标准：一枚 28px 三角 + 类别标题 + 节点身份 + 报错信息，无按钮/统计/Houdini 双三角', () => {
+  it('报错视图按壳标准：一枚 28px 三角 + 类别标题 + 节点身份 + 报错信息，仅一枚复制给 Agent 按钮、无统计/双三角', () => {
     const el = buildNodeErrorElement({
       kind: 'runtime',
       kindLabel: '节点执行失败',
@@ -60,7 +60,8 @@ describe('Houdini 21 节点牌 1:1 还原（2026-12-24 实拍 + 原版源码）'
     expect(el.querySelector('.an-node-error__kind')?.textContent).toBe('节点执行失败');
     expect(el.querySelector('.an-node-error__node')?.textContent).toContain('subdivide1');
     expect(el.querySelector('.an-node-error__message')?.textContent).toContain('Invalid source');
-    expect(el.querySelectorAll('button').length).toBe(0);
+    expect(el.querySelectorAll('button').length).toBe(1);
+    expect(el.querySelector('.an-node-error__copy')?.textContent).toBe('复制给 Agent');
     expect(el.querySelector('.an-node-info')).toBeNull();
     expect(el.textContent).not.toContain('Last Cook Time');
     const layout = read('node-alpha-node-layout-fix.css');
