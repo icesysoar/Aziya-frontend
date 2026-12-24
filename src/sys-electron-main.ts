@@ -916,7 +916,8 @@ ipcMain.handle('boot:finish', (e) => {
   const [cw, ch] = w.getSize()
   if (cw >= NORMAL_WIN.width && ch >= NORMAL_WIN.height) return { ok: true, expanded: false }
   w.setMinimumSize(NORMAL_MIN.width, NORMAL_MIN.height)
-  w.setSize(NORMAL_WIN.width, NORMAL_WIN.height, true)
+  // 立即切回正常尺寸：不带 animate（用户 2026-12-24：过渡很奇怪，直接变成正常页面）
+  w.setSize(NORMAL_WIN.width, NORMAL_WIN.height)
   w.center()
   return { ok: true, expanded: true }
 })

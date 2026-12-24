@@ -10,10 +10,10 @@
  *     当下正在做的那一步。没步数可报时宁可停在原地（`--oa-boot-progress` 不动），也不做
  *     来回扫的假光条 —— 假进度在「其实卡住了」的时候最伤信任（宪法 §1.6 同口径）。
  *     2026-10-21 起那行小字的秒数与条数也全是主链现报的实测值（用户：「加载数据都是假的」）。
- *  ② **交接是淡出，不是硬切**。骨架已移出 `#app`（见 index.html body 注释），Vue 挂载不会
- *     顺手把它擦掉，所以由 finishBoot() 在真实启动完成后淡出再摘除；不设固定最短可见时长
- *     （2026-12-24 用户裁定「加载不能是等时间到了才过，要等真正跑完之后结束」）——
- *     跑完即交棒，唯一等待是 0.34s 淡出过渡本身。
+ *  ② **交接是直接切换，不淡出**。骨架已移出 `#app`（见 index.html body 注释），Vue 挂载不会
+ *     顺手把它擦掉，所以由 finishBoot() 在真实启动完成后**同步移除**（2026-12-24 用户裁定
+ *     「不用过渡，直接变成正常的页面」）；不设固定最短可见时长、不走 opacity 过渡，避免
+ *     小窗扩回正常窗与半透明叠层同时发生。
  *  ③ **不依赖 Vue / Pinia**。本模块在 createApp 之前就要能用（那时什么 store 都还没建）。
  *     元素不在（jsdom、单测、故障面板已接管）就整体 no-op，绝不抛错 —— 启动链上的任何
  *     一个抛错都会被 index.html 的看门狗记成一次启动失败。
@@ -29,9 +29,6 @@ const META_SELECTOR = '.oa-splash-meta'
  * 暖启动（开发态整页 reload 时**不重播**品牌开场）—— 判据在 src/lib/dev-mode.ts：
  * 键名真值源是 index.html 的 `<meta name="oa-boot-warm-key">`，启动画面与那边头内联脚本同读它。
  */
-
-/** 淡出过渡时长，与 index.html 里 #app-loading 的 transition 同值（那边改这里要跟着改） */
-const FADE_MS = 340
 
 /** 读数行刷新间隔：秒数要动，但不能每帧都写 DOM（启动期主线程正忙） */
 const META_TICK_MS = 200
@@ -150,16 +147,7 @@ export function finishBoot(facts = ''): void {
   // 记住「这一窗启动过了」⇒ 下一次整页 reload 不重播品牌开场。
   // ⚠ 只在开发态写：生产档每次启动都要播开场，而 sessionStorage 跨启动存活。
   markWarmStarted()
-  // 故障面板/看门狗可能已经把它摘了（它们先到就先赢，这里不抢）
-  if (!el.isConnected) return
-  el.classList.add('is-done')
-  let removed = false
-  const drop = (): void => {
-    if (removed) return
-    removed = true
-    el.remove()
-  }
-  el.addEventListener('transitionend', drop, { once: true })
-  // 兜底：过渡被禁用（prefers-reduced-motion）、窗口在后台被节流、或 transitionend 没来
-  window.setTimeout(drop, FADE_MS + 260)
+  // 故障面板/看门狗可能已经把它摘了（它们先到就先赢，这里不抢）；否则立即同步移除，
+  // 不做淡出过渡（用户 2026-12-24：直接变成正常页面）
+  if (el.isConnected) el.remove()
 }
