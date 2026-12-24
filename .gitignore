@@ -65,3 +65,6 @@ Thumbs.db
 
 # Docker 构建上下文（CI 临时生成，不入库）
 docker/context/
+
+# 验证证据归档（本地留存复验用，394MB，不入库）
+.scratch-archive/
