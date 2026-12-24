@@ -1081,7 +1081,7 @@ export default defineComponent({
         }
         function renderExtensionsPanel() {
             if (!extFetched && !extRows.value.length && !extErr.value) { extFetched = true; void refreshExtensions(); }
-            const rowView = (r: any) => h('div', { class: 'alpha-settings__provider', style: 'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border-default,#3a3a3a);border-radius:8px' }, [
+            const rowView = (r: any) => h('div', { class: 'alpha-settings__provider', style: 'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border-default,#3a3a3a);border-radius:var(--an-radius-md)' }, [
                 h('div', { style: 'flex:1;min-width:0' }, [
                     h('div', { style: 'font-size:var(--an-text-base2);font-weight:600' }, `${r.name}  v${r.version}`),
                     h('div', { class: 'alpha-settings__panel-desc', style: 'font-size:var(--an-text-xs);word-break:break-all' }, r.dir),

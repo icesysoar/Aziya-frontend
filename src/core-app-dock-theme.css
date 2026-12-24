@@ -43,8 +43,8 @@
 
   /* ── 尺寸/字体 ── */
   --dv-tabs-and-actions-container-height: 36px;
-  --dv-tabs-and-actions-container-font-size: 12px;
-  --dv-tab-font-size: 12px;
+  --dv-tabs-and-actions-container-font-size: var(--an-text-sm);
+  --dv-tab-font-size: var(--an-text-sm);
 
   /* ── 交互反馈 ── */
   --dv-icon-hover-background-color: var(--an-hover, rgba(255, 255, 255, 0.06));
