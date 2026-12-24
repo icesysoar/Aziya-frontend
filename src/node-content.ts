@@ -18,6 +18,8 @@ let PortBusPanel: any = null
 export function setPortBusPanelComponent(comp: any): void { PortBusPanel = comp }
 // 页眉图标：与画布瓦片/节点库/暂存区同一枚（node-icon-catalog 目录 + 同一条解析链）
 import { createTypeIcon } from './node-icon-catalog.ts'
+import { buildNodeInfoElement, nodeInfoDataOfNode, type NodeInfoData } from './node-info.ts'
+import { renderErrorTriangleSvg } from './node-error-mark.ts'
 import { nodeHelpOf } from './node-help.ts'
 import { linkKey } from './node-port-slots.ts'
 // 「名字住在参数里」那一半的值判据与离线脚本共用一处（同一条链不许两侧各写一份）
@@ -525,26 +527,35 @@ export const NodePagePanel = defineComponent({
     disconnectPort: { type: Function as PropType<(nodeId: string, handleId: string, opts?: { bundle?: boolean }) => void>, default: undefined },
     /** 嵌入档（DockNodePanel 应用面板）：去掉浮窗专用定位/阴影/边框，铺满宿主容器 */
     embedded: { type: Boolean, default: false },
+    /** 点红三角时从事件桥带过来的完整 Node Info；没有则按共享运行态现算 */
+    errorInfo: { type: Object as PropType<NodeInfoData | null>, default: null },
   },
   setup(props) {
     /** 页眉显示名：与画布瓦片同一条 resolveNodeTitle 口径，不另立第二份取名链 */
     const title = computed(() => resolveNodeTitle(props.node as any) || '节点')
+    /** 报错详情进应用面板（2026-12-24 用户裁定：撤掉浮窗，不再出现白板） */
+    const errorInfo = computed<NodeInfoData | null>(() =>
+      props.errorInfo || nodeInfoDataOfNode(props.node as any, title.value))
 
     return () => {
       const node = props.node
       if (!node) return h('div', { class: 'node-content__placeholder' }, '节点不存在')
       const hasBus = !!(props.connectPort && props.canConnectPort)
+      const info = errorInfo.value
       return h('div', {
         class: ['alpha-node-page', { 'alpha-node-page--embedded': props.embedded }],
         onClick: (e: MouseEvent) => e.stopPropagation(),
         // 右键断开不在这里做：那一手收在 PortBusPanel 的一只共用监听里；（凡是盖了落点章的行都归它，板块自己画的那些行也一起管到）；这里只挡浏览器自己的菜单，免得在页里点右键跳出系统菜单
         onContextmenu: (e: MouseEvent) => e.preventDefault(),
       }, [
-        props.embedded ? null : h('div', { class: 'alpha-node-page__head' }, [
-          // 2026-11-29 用户令「应用板块、节点、全部节点三处图标必须统一」：页眉挂同一枚字形（键走 resolveNodeIcon 同一条解析链 + catalogGlyph 同一兜底）
-          h('span', { class: 'alpha-node-page__icon' }, [
-            createTypeIcon(String(node.type || ''), resolveNodeIcon(String(node.type || ''), title.value) || null, 'alpha-node-page__icon-svg'),
-          ]),
+        // 报错态整页直接是 Houdini Node Info，不再叠一层页眉（避免「节点加载失败」+ Node Info 双标题）
+        (props.embedded || info) ? null : h('div', { class: 'alpha-node-page__head' }, [
+          // 出错时页眉换 Houdini 红三角错误徽标，不再显示原先扇形图标里的感叹号
+          info
+            ? h('span', { class: 'alpha-node-page__icon alpha-node-page__icon--error' }, [renderErrorTriangleSvg()])
+            : h('span', { class: 'alpha-node-page__icon' }, [
+                createTypeIcon(String(node.type || ''), resolveNodeIcon(String(node.type || ''), title.value) || null, 'alpha-node-page__icon-svg'),
+              ]),
           h('span', { class: 'alpha-node-page__title' }, title.value),
           hasBus && PortBusPanel ? h(PortBusPanel, {
             class: 'alpha-node-page__bus',
@@ -560,7 +571,18 @@ export const NodePagePanel = defineComponent({
           }) : null,
         ]),
         h('div', { class: 'alpha-node-page__body' }, [
-          h(NodeContent, { node, isRunning: false }),
+          info
+            ? h('div', {
+                class: 'alpha-node-page__info',
+                innerHTML: buildNodeInfoElement(info).outerHTML,
+                onClick: (e: MouseEvent) => {
+                  const head = (e.target as Element | null)?.closest?.('.an-node-info__section-head');
+                  if (!head) return;
+                  const body = head.parentElement?.querySelector('.an-node-info__section-body');
+                  if (body instanceof HTMLElement) body.hidden = !body.hidden;
+                },
+              })
+            : h(NodeContent, { node, isRunning: false }),
         ]),
       ])
     }

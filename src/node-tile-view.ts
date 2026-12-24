@@ -13,12 +13,28 @@ import { resolveNodeGraphStatus } from './node-graph-status.ts';
 import { nodeChip } from './node-chip.ts';
 import { nodeIconKey } from './node-icon-key.ts';
 import { renderNodeTileBadges, type HoudiniBadge } from './node-houdini-badges.ts';
-import { openNodeInfo, type NodeInfoData, type NodeInfoRow, type NodeInfoStat } from './node-info.ts';
+import { type NodeInfoData, type NodeInfoRow, type NodeInfoStat } from './node-info.ts';
 import { renderErrorTriangleSvg } from './node-error-mark.ts';
 
 /* 读节点运行锁（真源 node.data.locked，缺省 false）；原 node-registry 里的 isNodeLockedInline 搬到这里：两处消费（renderCompactBar / 本文件）；共读一份，不再各写一行。（node-form.ts 里没有同名的 —— 那句「与 node-form.isNodeLocked；等价」的旧注说的是已经不存在的函数，别再引用。） */
 export function isNodeLocked(nodeData: unknown): boolean {
   return !!(nodeData && (nodeData as { locked?: unknown }).locked);
+}
+
+/** 名字下方的被调用数据摘要按 Houdini 类型分色：数值/几何/组 → 蓝，字符串/文件路径 → 黄 */
+function summaryValueSpans(summary: string): VNode[] {
+  const NUMERIC = /^-?\d+(\.\d+)?$|^(true|false|null|none)$|^\d+(\.\d+)?\s*([a-z%]+)?$|^\d+(\.\d+)?\s*[-xX×]\s*\d+/i;
+  const FILE_EXT = /\.(fbx|obj|glb|gltf|png|jpe?g|webp|svg|json|ya?ml|txt|csv|mp4|wav|geo|hip|usd[a]?|abc|exr|hdr|mp3)$/i;
+  return summary.split(/,\s*/).map((raw) => {
+    const part = raw.trim();
+    if (!part) return null;
+    const m = part.match(/^([^:=]+)[:=]\s*(.+)$/);
+    const val = (m ? m[2] : part).trim();
+    const isText = FILE_EXT.test(val) || /^["'].*["']$/.test(val) || (!!m && !NUMERIC.test(val));
+    return h('span', {
+      class: isText ? 'alpha-node__tile-summary--type' : 'alpha-node__tile-summary--value',
+    }, part);
+  }).filter(Boolean) as VNode[];
 }
 
 /** 旗标提示文案（语义同 Houdini 的 bypass / lock / template / display 四槽 + 槽 1 的软锁第二旗） */
@@ -118,10 +134,10 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     h('polygon', { class: 'alpha-node__plate-body', points: bodyPts }),
     // 染色层：用户选的 --node-bg 按真轮廓铺
     h('polygon', { class: 'alpha-node__plate-tint', points: bodyPts }),
-    // Houdini 牌竖条纹（实拍约牌宽/7 一条细暗线；只画形制，不改用户选色）
+    // Houdini 牌竖条纹（实拍约牌宽/6 一条细暗线；2026-12-24 用户纠偏「多出很多条很浅的分隔线」后收敛为 5 条）
     h('path', {
       class: 'alpha-node__plate-stripes',
-      d: [0.14, 0.26, 0.38, 0.5, 0.62, 0.74, 0.86]
+      d: [0.2, 0.35, 0.5, 0.65, 0.8]
         .map((x) => `M${x} 0L${x} 0.3`)
         .join(''),
       fill: 'none',
@@ -130,15 +146,6 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     ...(bypassed && plateGeo.name !== 'rect'
       ? [h('polygon', { class: 'alpha-node__plate-bypass', points: bodyPts })]
       : []),
-    // 分割线（Houdini 原版算法，2026-12-18 定案）：旗标多边形不落在外轮廓上的边界边，
-    // 由 plateGeometry.cuts 现算（端点去重）。circle 的径向边界是折线 → 多条小段连成；
-    // tilted 4 条 / shop 3 条 / null 4 条 —— 与官方截图逐形状吻合。
-    // 旧「无显式 edge 旗标整条闭合描边补位」随邻接启发式一并退役。
-    // M4-c：多段切线合成一条 <path>（逐段 M/L 子路径，描边与 vector-effect 不变），1000 节点省 3000 个 DOM 元素
-    ...(plateGeo.cuts.length ? [h('path', {
-      class: 'alpha-node__plate-cut', fill: 'none',
-      d: plateGeo.cuts.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join(''),
-    })] : []),
     // 轮廓描边：所有形状（含 rect 与 tabbed_left 的顶部凸耳）统一按真 outline 画，
     // 颜色/宽度走 Houdini GraphBorderWidth；不再由 CSS 圆角矩形代画（会露出对不齐的第二道框）
     h('polygon', {
@@ -252,12 +259,12 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     'data-runtime-danger': badge?.danger && !isRtError ? '1' : undefined,
     'data-graph-status': graphStatus,
     title: (typeName ? `${displayTitle} · ${typeName}` : displayTitle) + ` · 状态：${graphStatus}` + (errWhy ? ` · 出错：${errWhy}` : ''),
-    // Houdini info.txt：按住 MMB 临时看 Node Info（松手关）；Ctrl+MMB 固定打开
+    // 2026-12-24 用户裁定：报错详情不弹浮窗，统一进节点应用面板（NodePagePanel / DockNodePanel 同源）
     onMousedown: (e: MouseEvent) => {
       if (!infoData || e.button !== 1) return
       e.preventDefault()
       e.stopPropagation()
-      openNodeInfo(e.currentTarget as Element, infoData, { pinned: e.ctrlKey || e.metaKey })
+      window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(props.id), info: infoData } }))
     },
     onAuxclick: (e: MouseEvent) => { if (e.button === 1 && infoData) e.preventDefault() },
     // 2026-10-30 用户令（红叉实拍）：瓦片上的 ? 与 +/∨ 两颗圆钮**删掉** —— 内容入口；为**双击瓦片**（stopPropagation 防止冒泡到画布双击缩放）。恒瓦片后双击 = 打开；独立页（onToggle 实参由 renderCompactBar 递 openNodePageFromTile）
@@ -265,7 +272,7 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   }, [
     plate,
     flagLayer,
-    // Houdini 错误大徽标（Large badge behind the node）：独立一层，与原图标 chip 无关；点它开 Node Info。
+    // Houdini 错误大徽标：独立一层压在牌前，与原图标 chip 无关；点它打开节点应用面板看报错。
     hasError ? h('span', {
       class: 'alpha-node__tile-error',
       role: infoData ? 'button' : 'status',
@@ -275,9 +282,7 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
         ? (e: MouseEvent) => {
             e.stopPropagation()
             e.preventDefault()
-            const tileEl = (e.currentTarget as Element | null)?.closest('.alpha-node__tile')
-              || (e.currentTarget as Element | null)
-            if (tileEl) openNodeInfo(tileEl, infoData, { pinned: true })
+            window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(props.id), info: infoData } }))
           }
         : undefined,
     }, [renderErrorTriangleSvg()]) : [],
@@ -292,8 +297,8 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     }, typeName
       ? [displayTitle, h('span', { class: 'alpha-node__tile-name-orig' }, typeName)]
       : displayTitle),
-    // Houdini 名字下方蓝色参数摘要（GraphDescriptiveNameText #76A8E1）
-    ...(summary ? [h('span', { class: 'alpha-node__tile-summary' }, summary)] : []),
+    // Houdini 名字下方参数摘要：被调用数据按数据类型分色 —— 数值/几何/组走蓝，字符串/文件路径走黄
+    ...(summary ? [h('span', { class: 'alpha-node__tile-summary' }, summaryValueSpans(summary))] : []),
     // 非错误徽标层（warning/message 等后续沿用）；error 已由独立大徽标表达
     renderNodeTileBadges(visibleBadges) || [],
     // 其余非错误的运行态读数仍走原 runtime-badge（票 03）；error 已统一进独立大徽标

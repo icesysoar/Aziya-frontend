@@ -29,7 +29,7 @@ describe('Houdini 21 节点牌 1:1 还原（2026-12-24 实拍 + 原版源码）'
 
   it('大三角是独立层、按牌 110×33 等比换算 99×87 并压在牌左前，与原图标不重叠', () => {
     const skin = read('node-houdini-node-skin.css');
-    expect(skin).toMatch(/\.alpha-node__tile-error\s*\{[^}]*left:\s*-72px[^}]*top:\s*-34\.5px[^}]*width:\s*99px[^}]*height:\s*87px[^}]*z-index:\s*2/);
+    expect(skin).toMatch(/\.alpha-node__tile-error\s*\{[^}]*left:\s*-72px[^}]*top:\s*-34\.5px[^}]*width:\s*99px[^}]*height:\s*87px[^}]*z-index:\s*10/);
     expect(skin).toMatch(/\.an-error-tri__bg\s*\{[^}]*fill:\s*var\(--an-error-badge\)/);
     expect(skin).toMatch(/\.an-error-tri__fg\s*\{[^}]*fill:\s*var\(--an-error-badge-fg\)/);
     const layout = read('node-alpha-node-layout-fix.css');

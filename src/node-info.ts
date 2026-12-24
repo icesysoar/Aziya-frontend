@@ -12,6 +12,7 @@
  * 颜色/字号走 `node-alpha-node-layout-fix.css` 的 `--an-nodeinfo-*` 令牌。
  */
 import { createErrorTriangleSvg } from './node-error-mark.ts';
+import { nodeErrorText, nodeRuntime, nodeStatus } from './core-execution-status.ts';
 
 export type NodeInfoSeverity = 'error' | 'warning' | 'message';
 
@@ -35,6 +36,46 @@ export interface NodeInfoData {
   rows: NodeInfoRow[];
   /** 两列统计（Last Cook Time / Total Cooks 等；有读数才给） */
   stats?: NodeInfoStat[];
+}
+
+/** 从共享运行态 + 节点自身数据推导 Node Info 内容；应用面板（NodePagePanel）用它渲染报错，不再另写一套判据。 */
+export function nodeInfoDataOfNode(node: {
+  id?: string;
+  type?: string;
+  data?: Record<string, any> | null;
+} | null | undefined, fallbackTitle?: string): NodeInfoData | null {
+  if (!node) return null;
+  const id = node.id != null ? String(node.id) : '';
+  const rt = id ? nodeRuntime.value.get(id) : undefined;
+  const errText = id ? nodeErrorText.value.get(id) : '';
+  const status = id ? nodeStatus.value.get(id) : undefined;
+  const data = node.data || {};
+  const dataReason = typeof data.errorReason === 'string' ? data.errorReason.trim() : '';
+  const dataNodeType = typeof data.nodeType === 'string' ? data.nodeType.trim() : '';
+  const isMissing = node.type === '__unknown__' || !!dataNodeType || !!dataReason;
+  const isErr = status === 'error' || rt?.status === 'error' || !!errText || !!dataReason || isMissing;
+  if (!isErr) return null;
+  const message = String(errText || dataReason || badgeFallback(status, rt?.status))
+  const rows: NodeInfoRow[] = [{ severity: 'error', message }];
+  const hint = isMissing ? '装好对应节点包，或在「节点包」里确认已启用；修好后重载工作流即可恢复。' : '';
+  if (hint) rows[0].message = `${message} ${hint}`;
+  const stats: NodeInfoStat[] = [];
+  if (rt && typeof rt.duration === 'number' && Number.isFinite(rt.duration)) {
+    stats.push({ label: 'Last Cook Time', value: `${Math.round(rt.duration * 100) / 100}ms` });
+  }
+  if (rt && typeof rt.cookCount === 'number') stats.push({ label: 'Total Cooks', value: String(rt.cookCount) });
+  const title = String(data.label || fallbackTitle || dataNodeType || node.type || '节点');
+  return {
+    title,
+    type: dataNodeType || (node.type && node.type !== '__unknown__' ? node.type : undefined),
+    path: typeof data.path === 'string' ? data.path : '/',
+    rows,
+    stats: stats.length ? stats : undefined,
+  };
+}
+
+function badgeFallback(...statuses: Array<string | undefined>): string {
+  return statuses.includes('error') ? '执行失败（没有更详细的原因）' : '节点报错';
 }
 
 const SEVERITY_LABEL: Record<NodeInfoSeverity, string> = { error: 'Error', warning: 'Warning', message: 'Message' };

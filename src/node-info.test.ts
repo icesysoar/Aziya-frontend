@@ -93,7 +93,7 @@ describe('Node Info（Houdini 实拍结构：标题 + 折叠错误区 + 三角�
     expect(isNodeInfoOpen()).toBe(false)
   })
 
-  it('运行时 error：点左侧红三角打开 Node Info 读到错误文本与统计；按住 MMB 临时看、松手关', async () => {
+  it('运行时 error：点红三角 / MMB 都把 Node Info 送到应用面板，不再弹浮窗', async () => {
     setNodeRuntime('n1', { status: 'error', cookCount: 2, revision: 1, cached: false, duration: 12.5 })
     setNodeErrorText('n1', '执行器报错：输入字段 selectedDoc 缺失')
     const wrapper = mountTile('n1')
@@ -101,25 +101,28 @@ describe('Node Info（Houdini 实拍结构：标题 + 折叠错误区 + 三角�
     expect(mark.exists()).toBe(true)
     expect(mark.attributes('role')).toBe('button')
     expect(wrapper.find('.an-chip').exists()).toBe(true)
+    const events: any[] = []
+    const onOpen = (e: Event) => events.push((e as CustomEvent).detail)
+    window.addEventListener('alpha-node-page-open', onOpen)
+
     await mark.trigger('click')
-    expect(isNodeInfoOpen()).toBe(true)
-    expect(nodeInfoElement()?.querySelector('.an-node-info__msg')?.textContent).toContain('执行器报错')
-    const labels = [...(nodeInfoElement()?.querySelectorAll('.an-node-info__stat-label') || [])].map((e) => e.textContent)
-    expect(labels).toEqual(['Last Cook Time', 'Total Cooks'])
-    closeNodeInfo()
+    expect(isNodeInfoOpen()).toBe(false)
+    expect(events.length).toBe(1)
+    expect(events[0].nodeId).toBe('n1')
+    const pane = buildNodeInfoElement(events[0].info)
+    expect(pane.querySelector('.an-node-info__msg')?.textContent).toContain('执行器报错')
+    expect([...(pane.querySelectorAll('.an-node-info__stat-label') || [])].map((e) => e.textContent))
+      .toEqual(['Last Cook Time', 'Total Cooks'])
 
     await wrapper.find('.alpha-node__tile').trigger('mousedown', { button: 1 })
-    expect(isNodeInfoOpen()).toBe(true)
-    window.dispatchEvent(new MouseEvent('mouseup'))
+    expect(events.length).toBe(2)
     expect(isNodeInfoOpen()).toBe(false)
-
-    await wrapper.find('.alpha-node__tile').trigger('mousedown', { button: 1, ctrlKey: true })
-    expect(isNodeInfoOpen()).toBe(true)
+    window.removeEventListener('alpha-node-page-open', onOpen)
     wrapper.unmount()
   })
 
-  it('缺节点：错误原因交给 Node Info，点红三角能读到（节点画面仍只有名字）', async () => {
-    // 缺节点组件把原因/恢复提示经 renderNodeTile 的 info.errors 传给 Node Info
+  it('缺节点：错误原因经同一事件桥交给应用面板（节点画面仍只有名字）', async () => {
+    // 缺节点组件把原因/恢复提示经 renderNodeTile 的 info.errors 传给应用面板
     //（Handle 需要 vue-flow 注入，裸 jsdom 挂不了整颗组件；节点画面只有名字由 node-error-card.test 钉住）
     const comp = getMissingNodeComponent('demo.missing/node')
     expect(comp).toBeTruthy()
@@ -133,11 +136,16 @@ describe('Node Info（Houdini 实拍结构：标题 + 折叠错误区 + 三角�
     })
     expect(wrapper.find('.alpha-node__tile-name').text()).toBe('demo.missing/node')
     expect(wrapper.find('.an-chip').exists()).toBe(true)
+    const events: any[] = []
+    const onOpen = (e: Event) => events.push((e as CustomEvent).detail)
+    window.addEventListener('alpha-node-page-open', onOpen)
     await wrapper.find('.alpha-node__tile-error').trigger('click')
-    expect(isNodeInfoOpen()).toBe(true)
-    const text = nodeInfoElement()?.querySelector('.an-node-info__msg')?.textContent || ''
+    expect(isNodeInfoOpen()).toBe(false)
+    expect(events.length).toBe(1)
+    const text = buildNodeInfoElement(events[0].info).querySelector('.an-node-info__msg')?.textContent || ''
     expect(text).toContain('包加载失败：入口文件缺失')
     expect(text).toContain('节点包')
+    window.removeEventListener('alpha-node-page-open', onOpen)
     wrapper.unmount()
   })
 })

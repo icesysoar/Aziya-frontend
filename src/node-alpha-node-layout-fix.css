@@ -728,6 +728,7 @@
   --an-tile-stripe: rgba(0, 0, 0, 0.22);
   --an-tile-cut-soft: rgba(118, 118, 136, 0.20);
   --an-node-summary: #76a8e1;
+  --an-node-summary-type: #e5cc8c;
   --an-nodeinfo-bar: #3a3a3c;
   /* 连线线宽 = 原版细线覆盖率实测 1.1px @ 牌宽 192px × 110/192 ≈ 0.6px（真相源 node-plate-tokens.ts EDGE.WIDTH，同轮对齐） */
   --an-wire-width: 0.6px;
@@ -806,6 +807,7 @@
   --an-tile-stripe: rgba(0, 0, 0, 0.20);
   --an-tile-cut-soft: rgba(118, 118, 136, 0.18);
   --an-node-summary: #1a6bb8;
+  --an-node-summary-type: #a06c00;
   --an-nodeinfo-bar: #d8d8dc;
   /* 显示旗高亮圆：NodeGraphLight.inc GraphDisplayHighlight #37547D（暗档 #44679A） */
   --an-ring-disc: #37547d;
@@ -985,10 +987,9 @@
 /* 斜切分隔线：非等比缩放下必须走 non-scaling-stroke，否则线宽跟着被拉扁。
    颜色取**中性灰**而不是 --an-tile-ink（那个是给深底用的白）：浅底节点上白色 22% 等于没画。 */
 .node-editor-shell .alpha-node__plate-cut {
-  /* 2026-12-24 原版 1:1：牌主纹理是竖条纹，斜切分隔线淡到只作为旗标块边界，不再像「斜条纹牌」 */
-  stroke: var(--an-tile-cut-soft, var(--an-tile-cut, rgba(118, 118, 136, 0.55)));
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
+  /* 2026-12-24 用户纠偏「节点上面多出了很多条很浅的分隔线」：斜切分隔线全部不画，牌面只留竖条纹 */
+  stroke: none;
+  display: none;
 }
 /* （2026-12-18 闭合描边补位退役：分割线改按 Houdini 原版内边界规则
    现算 —— node-plate-cuts.ts，circle 径向/多段边界由逐条 line 画出，不再需要整圈描边） */
@@ -1059,6 +1060,28 @@
   color: var(--an-node-summary);
   pointer-events: none;
 }
+/* 被调用数据按类型分色：数值/几何/组沿蓝，字符串/文件路径走黄 */
+.node-editor-shell .alpha-node__tile-summary--value { color: var(--an-node-summary); }
+.node-editor-shell .alpha-node__tile-summary--type { color: var(--an-node-summary-type); }
+/* 报错内容住进应用面板（撤掉浮窗）：取消浮窗的定位/圆角/阴影/定宽，铺满宿主 */
+.node-editor-shell .alpha-node-page__info { flex: 1 1 auto; overflow: auto; min-height: 0; }
+.node-editor-shell .alpha-node-page__info > .an-node-info {
+  position: static;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.node-editor-shell .alpha-node-page__icon--error {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--an-error-badge);
+}
+.node-editor-shell .alpha-node-page__icon--error .an-error-tri { width: 40px; height: 40px; }
 /* 牌竖条纹（实拍周期 ≈ 牌宽/7，细暗线；只画形制，不改用户选色） */
 .node-editor-shell .alpha-node__plate-stripes {
   fill: none;
