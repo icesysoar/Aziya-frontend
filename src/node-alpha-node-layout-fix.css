@@ -710,6 +710,16 @@
   /* 接口色 = GraphConnector（NodeGraphDark.inc 0.7 0.7 0.7 = #b3b3b3；浅色主题取 NodeGraphLight.inc
      GREY(0.80) = #cccccc）。全部节点（单点接口 / multi-input 长条 / 输出点）共用这一枚，不按端口类型着色。 */
   --an-connector: #b3b3b3;
+  /* Node Info 表格（Houdini config/NodeInfoTemplates/base.css 原文）：.key #989EBF / .value #FFFFFF /
+     .error.key #d04548 / .error.value #d0aab5 / .warning.key #B8B834 / .warning.value #fff7b5 / td #ccc。
+     唯一消费处 = node-info.ts 弹窗；亮档对偶见下方 [data-theme] 块。 */
+  --an-nodeinfo-text: #cccccc;
+  --an-nodeinfo-key: #989ebf;
+  --an-nodeinfo-value: #ffffff;
+  --an-nodeinfo-error-key: #d04548;
+  --an-nodeinfo-error-value: #d0aab5;
+  --an-nodeinfo-warning-key: #b8b834;
+  --an-nodeinfo-warning-value: #fff7b5;
   /* 连线线宽 = 原版细线覆盖率实测 1.1px @ 牌宽 192px × 110/192 ≈ 0.6px（真相源 node-plate-tokens.ts EDGE.WIDTH，同轮对齐） */
   --an-wire-width: 0.6px;
   --an-plate-h: 26px;                 /* 蓝图容器收起条板高（另一族，见上） */
@@ -776,6 +786,14 @@
   --an-tooltip-bg: rgba(255, 255, 255, 0.98);
   /* 接口色：NodeGraphLight.inc GraphConnector GREY(0.80) = #cccccc */
   --an-connector: #cccccc;
+  /* Node Info 亮档对偶（base.css 原文只有暗底一套；浅底按同语义压暗保证可读） */
+  --an-nodeinfo-text: #3a3a3c;
+  --an-nodeinfo-key: #4a5170;
+  --an-nodeinfo-value: #111113;
+  --an-nodeinfo-error-key: #b3261e;
+  --an-nodeinfo-error-value: #7a2e34;
+  --an-nodeinfo-warning-key: #7a6a00;
+  --an-nodeinfo-warning-value: #5c4a00;
   /* 显示旗高亮圆：NodeGraphLight.inc GraphDisplayHighlight #37547D（暗档 #44679A） */
   --an-ring-disc: #37547d;
 }
@@ -1027,7 +1045,9 @@
 .node-editor-shell .alpha-node--running { --an-node-flag-ring: var(--an-flag-display); }
 /* 运行结果态（done / error）也走这颗环 —— 它们是 2026-11-29 从右缘小方块上摘下来的那两只读数；⚠ 必须走 `outline` 而不是 `border-color/box-shadow`：瓦片那条；`.alpha-node.alpha-node--compact { border: … !important; box-shadow: … !important }` 有三档类；权重压过 `.alpha-node--done/--error` 那两档 —— 实测折叠态的红/绿描边**从来没画出来过；（此前靠右缘小方块顶班，方块一摘就什么都不剩）。outline 是别的属性，不参与那场权重战 */
 .node-editor-shell .alpha-node--done { --an-node-flag-ring: var(--an-success); }
-.node-editor-shell .alpha-node--error { --an-node-flag-ring: var(--an-danger-fg); }
+/* 2026-12-24 用户令「报错行为要符合 Houdini 标准」：error 不再占旗标环（Houdini 的环只属
+   bypass/lock/template/display 四槽），改由节点名下方徽标行的一颗 Error badge 红点表达
+   （node-houdini-badges.ts · GraphErrorBadgeDot）；这里只保留 class 语义，不赋环色。 */
 /* 牌子上原来的两个操作件（? 说明 / +展开）已随 2026-10-30 用户令整块删除 ——；展开入口改为**双击瓦片**（renderNodeTile 根上的 onDblclick），对应；.alpha-node__tile-actions / __tile-btn 两条死规则一并退役；说明正文仍在展开态标题栏与表单头两颗 ? 上 */
 /* 端口腔：收起态是方头小块（Houdini 的接口是形状边缘上的小方块，不是圆点） */
 .node-editor-shell .alpha-node--compact .alpha-node__handle,

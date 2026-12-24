@@ -26,13 +26,23 @@ export interface HoudiniBadge {
 export const HOUDINI_BADGE = { dotPx: 7, indentPx: 2, gapPx: 6 } as const;
 
 /** 渲染瓦片名字下方的一行徽标（空数组 = 什么都不画，正常节点零变化）。 */
-export function renderNodeTileBadges(badges: HoudiniBadge[] | undefined | null): VNode | null {
+export function renderNodeTileBadges(
+  badges: HoudiniBadge[] | undefined | null,
+  onBadgeClick?: ((badge: HoudiniBadge, e: MouseEvent) => void) | null,
+): VNode | null {
   if (!badges || !badges.length) return null;
   return h('div', { class: 'alpha-node__tile-badges' }, badges.map((b) => h('span', {
-    class: 'alpha-node__tile-badge',
+    class: onBadgeClick ? 'alpha-node__tile-badge alpha-node__tile-badge--clickable' : 'alpha-node__tile-badge',
     'data-badge': b.kind,
     title: b.title,
     'aria-label': b.title,
-    role: 'status',
+    role: onBadgeClick ? 'button' : 'status',
+    onClick: onBadgeClick
+      ? (e: MouseEvent) => {
+          e.stopPropagation();
+          e.preventDefault();
+          onBadgeClick(b, e);
+        }
+      : undefined,
   })));
 }

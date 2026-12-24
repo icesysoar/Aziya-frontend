@@ -13,6 +13,7 @@ import { resolveNodeGraphStatus } from './node-graph-status.ts';
 import { nodeChip } from './node-chip.ts';
 import { nodeIconKey } from './node-icon-key.ts';
 import { renderNodeTileBadges, type HoudiniBadge } from './node-houdini-badges.ts';
+import { openNodeInfo, type NodeInfoData, type NodeInfoRow } from './node-info.ts';
 
 /* 读节点运行锁（真源 node.data.locked，缺省 false）；原 node-registry 里的 isNodeLockedInline 搬到这里：两处消费（renderCompactBar / 本文件）；共读一份，不再各写一行。（node-form.ts 里没有同名的 —— 那句「与 node-form.isNodeLocked；等价」的旧注说的是已经不存在的函数，别再引用。） */
 export function isNodeLocked(nodeData: unknown): boolean {
@@ -61,6 +62,8 @@ export interface TileOpts {
   onFlagClick?: ((slot: number, e: MouseEvent) => void) | null;
   /** Houdini 徽标层：名字下方一行 badges（错误/警告/消息…）。缺省 undefined = 不画。 */
   badges?: HoudiniBadge[] | null;
+  /** Node Info 内容（缺节点等非 runtime 错误的来源；runtime error 自动进 errors 行）。 */
+  info?: { errors?: string[]; warnings?: string[]; messages?: string[] } | null;
 }
 
 /* 收起态瓦片（Houdini 外观蓝图）。只画「脸」：切板 + 图标 + 右缘旗标；节点名在**牌外**右缘（Houdini 原样，用户 2026-10-30「文字和 houdini 一样在外面哦」）；端口由宿主渲染在节点根上（放进瓦片会改掉 handle 的包含块，百分比定位就换了基准） */
@@ -183,7 +186,19 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     }),
   ]);
   // 徽章与描边同源：一处推导，节点只显示一种状态（票 03）
-  const badge = badgeForRuntime(nodeRuntime.value.get(String(props.id)))
+  const rt = nodeRuntime.value.get(String(props.id))
+  const badge = badgeForRuntime(rt)
+  // Houdini 报错读法（badges.txt：Error = 节点错误无法 cook，详情看 Node Info）：
+  // 运行时 error 统一成名字下方徽标行里的一颗 Error badge 红点（GraphErrorBadgeDot），
+  // 不再用旧的红描边（data-runtime-danger）或文字牌（runtime-badge 'err'）。
+  const isRtError = rt?.status === 'error' || nodeStatus.value.get(String(props.id)) === 'error'
+  const tileBadges: HoudiniBadge[] = [...(o.badges || [])]
+  if (isRtError && !tileBadges.some((b) => b.kind === 'error')) {
+    tileBadges.push({
+      kind: 'error',
+      title: errWhy ? `节点执行出错：${errWhy}` : (badge?.title || '出错了：执行失败，展开看日志里的原因'),
+    })
+  }
   // B01 固定 8 状态（等待/运行/完成/错误/停止/缓存/冻结/绕过）：与运行条、自动化 inspect 共用一份判据
   const graphStatus = resolveNodeGraphStatus({
     data: props.data,
@@ -191,12 +206,33 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     runtime: nodeRuntime.value.get(String(props.id)),
     errorText: nodeErrorText.value.get(String(props.id)),
   })
+  // Node Info 内容（Houdini info.txt：错误文本在 Node Info 里读）：调用方给的（缺失节点等）
+  // + 运行时 error 消息；一条都没有则不提供 Node Info。
+  const infoRows: NodeInfoRow[] = []
+  for (const m of o.info?.errors || []) if (m) infoRows.push({ severity: 'error', message: String(m) })
+  for (const m of o.info?.warnings || []) if (m) infoRows.push({ severity: 'warning', message: String(m) })
+  for (const m of o.info?.messages || []) if (m) infoRows.push({ severity: 'message', message: String(m) })
+  if (isRtError) {
+    const msg = errWhy || badge?.title || '执行失败（没有更详细的原因）'
+    if (!infoRows.some((r) => r.severity === 'error' && r.message === msg)) infoRows.unshift({ severity: 'error', message: msg })
+  }
+  const infoData: NodeInfoData | null = infoRows.length
+    ? { title: displayTitle, type: nodeName, rows: infoRows }
+    : null
   return h('div', {
     class: 'alpha-node__tile',
     'data-shape': plateGeo.name,
-    'data-runtime-danger': badge?.danger ? '1' : undefined,
+    'data-runtime-danger': badge?.danger && !isRtError ? '1' : undefined,
     'data-graph-status': graphStatus,
     title: (typeName ? `${displayTitle} · ${typeName}` : displayTitle) + ` · 状态：${graphStatus}` + (errWhy ? ` · 出错：${errWhy}` : ''),
+    // Houdini info.txt：按住 MMB 临时看 Node Info（松手关）；Ctrl+MMB 固定打开
+    onMousedown: (e: MouseEvent) => {
+      if (!infoData || e.button !== 1) return
+      e.preventDefault()
+      e.stopPropagation()
+      openNodeInfo(e.currentTarget as Element, infoData, { pinned: e.ctrlKey || e.metaKey })
+    },
+    onAuxclick: (e: MouseEvent) => { if (e.button === 1 && infoData) e.preventDefault() },
     // 2026-10-30 用户令（红叉实拍）：瓦片上的 ? 与 +/∨ 两颗圆钮**删掉** —— 内容入口；为**双击瓦片**（stopPropagation 防止冒泡到画布双击缩放）。恒瓦片后双击 = 打开；独立页（onToggle 实参由 renderCompactBar 递 openNodePageFromTile）
     onDblclick: (e: MouseEvent) => { e.stopPropagation(); onToggle(e); },
   }, [
@@ -213,10 +249,17 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     }, typeName
       ? [displayTitle, h('span', { class: 'alpha-node__tile-name-orig' }, typeName)]
       : displayTitle),
-    // Houdini 徽标层：名字下方一行 badges（错误 = 红点等）；位置/度量由 CSS 按 NodeGraph*.inc 管
-    renderNodeTileBadges(o.badges) || [],
-    // 运行时徽章：八态图标与文案都来自状态真源的映射表（票 03），本文件只画不判
-    badge ? [h('span', {
+    // Houdini 徽标层：名字下方一行 badges（错误 = 红点等）；位置/度量由 CSS 按 NodeGraph*.inc 管。
+    // 点 Error badge = 打开 Node Info（Houdini：Show the info window to read the error message）。
+    renderNodeTileBadges(tileBadges, infoData
+      ? (_b, e) => {
+          const el = e.currentTarget as Element | null
+          const anchor = el?.closest('.alpha-node__tile') || el
+          if (anchor) openNodeInfo(anchor, infoData, { pinned: true })
+        }
+      : null) || [],
+    // 其余非错误的运行态读数仍走原 runtime-badge（票 03）；error 已统一进上面徽标行
+    badge && !isRtError ? [h('span', {
       class: 'alpha-node__runtime-badge',
       title: badge.title,
       style: {

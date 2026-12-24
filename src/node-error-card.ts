@@ -135,6 +135,8 @@ export function getMissingNodeComponent(nodeType: string, ports?: MissingNodePor
           renderNodeTile(info.type, null, props, {
             displayTitle: info.type,
             badges: [{ kind: 'error', title: errorTip }],
+            // Houdini：错误消息在 Node Info 里读（badges.txt / error.mako），节点上只留红点
+            info: { errors: [`${info.reason} ${info.hint}`] },
           }),
           ...outputs.map((p, i) => createHandle('source', p.name, p.portType, i, outputs.length, '', 'main', null)),
         ]);

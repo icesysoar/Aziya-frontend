@@ -24,6 +24,7 @@ export const SHORTCUT_WHITELIST: readonly ShortcutWhitelistEntry[] = [
   { file: 'src/node-number.ts', reason: '方向键/翻页键调节数字输入控件的控件监听' },
   { file: 'src/node-select.ts', reason: '下拉选择控件的方向键/Enter/Esc 导航监听' },
   { file: 'src/node-select-menu.ts', reason: '浮层容器壳 AnMenuPop/createMenuShell 的 Esc 关闭监听（浮层归壳）' },
+  { file: 'src/node-info.ts', reason: 'Node Info 浮窗 Esc 关闭监听（Houdini info window 失焦/关闭）' },
   { file: 'src/node-slider.ts', reason: '滑块控件的方向键/Home/End 调节监听' },
   { file: 'src/node-subgraph-io-node.ts', reason: 'Enter/Esc 结束内联编辑的控件监听' },
   { file: 'src/node-toggle.ts', reason: 'Space/Enter 激活开关控件的可访问性监听' },

@@ -93,6 +93,84 @@
   border-radius: 50%;
   background: var(--an-error);
 }
+.node-editor-shell .alpha-node__tile-badge--clickable {
+  cursor: pointer;
+}
+
+/* ── ⑧ Node Info 浮窗（Houdini NodeInfoTemplates/error.mako + base.css 1:1）──
+   依据：error.mako 表格三行 Error/Warning/Message，单元格 cls = severity.lower() + key/value；
+   base.css：.error,.warning{font-size:large}、.error.key #d04548、.error.value #d0aab5、
+   .warning.key #B8B834、.warning.value #fff7b5、td.key 右对齐 + width 80 + padding 0 4px 2px 0。
+   颜色走 --an-nodeinfo-*（node-alpha-node-layout-fix.css）；节点上只留红点，文本只在这里读。
+   打开方式（help/network.zip!info.txt）：按住 MMB 临时显示（松手关）；Ctrl+MMB / 点徽标固定打开，
+   点到外面或 Esc 关闭。 */
+.node-editor-shell .an-node-info {
+  position: fixed;
+  z-index: var(--an-z-tooltip, 4000);
+  min-width: 220px;
+  max-width: min(520px, 72vw);
+  padding: 10px 12px 12px;
+  background: var(--an-card);
+  border: 1px solid var(--an-plate-border);
+  border-radius: var(--an-node-radius, 13px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  color: var(--an-nodeinfo-text);
+  font-size: var(--an-text-sm, 12px);
+  line-height: 1.45;
+  text-align: left;
+  pointer-events: auto;
+}
+.node-editor-shell .an-node-info__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--an-nodeinfo-text);
+}
+.node-editor-shell .an-node-info__title {
+  font-weight: 600;
+  color: var(--an-nodeinfo-value);
+}
+.node-editor-shell .an-node-info__type {
+  font-size: var(--an-text-xs, 11px);
+  opacity: 0.75;
+}
+.node-editor-shell .an-node-info__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.node-editor-shell .an-node-info__table td {
+  padding: 0 4px 2px 0;
+  color: var(--an-nodeinfo-text);
+  vertical-align: top;
+}
+.node-editor-shell .an-node-info__table td.key {
+  width: 80px;
+  text-align: right;
+  padding-right: 8px;
+  color: var(--an-nodeinfo-key);
+  white-space: nowrap;
+}
+.node-editor-shell .an-node-info__table td.value {
+  color: var(--an-nodeinfo-value);
+}
+.node-editor-shell .an-node-info__table .error,
+.node-editor-shell .an-node-info__table .warning {
+  font-size: larger;
+}
+.node-editor-shell .an-node-info__table .error.key {
+  color: var(--an-nodeinfo-error-key);
+}
+.node-editor-shell .an-node-info__table .error.value {
+  color: var(--an-nodeinfo-error-value);
+}
+.node-editor-shell .an-node-info__table .warning.key {
+  color: var(--an-nodeinfo-warning-key);
+}
+.node-editor-shell .an-node-info__table .warning.value {
+  color: var(--an-nodeinfo-warning-value);
+}
 
 /* 第二道闸：任何绕过 nodeTypes 注册的漏网节点也不许退回第三方白底 */
 .vue-flow__node-default {
