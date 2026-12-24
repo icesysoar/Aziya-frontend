@@ -76,3 +76,6 @@ sop/
 .mcp.json
 .vscode/
 PROJECT-PROMPT.md
+2026-12-2*/
+.trae/
+scripts/gh-login.cmd
