@@ -64,3 +64,69 @@
   .alpha-node--data:not(.alpha-node--compact):not(.alpha-node--collapsed):not(.alpha-node--subgraph-io):hover {
   border-color: var(--an-port-rim) !important;
 }
+
+/* ── ⑦ 错误卡：节点定义缺失 / 节点包加载失败 ────────────────────────
+   Houdini 报错时节点留在原位、保持板的形制并带红色错误标，不退化成白卡。
+   旧行为是 vue-flow 的 .vue-flow__node-default（theme-default.css 的 --vf-node-bg:#fff），
+   暗色画布上就是一片白框，既不说明原因也不保留节点身份。 */
+.node-editor-shell .an-missing-node {
+  background: var(--an-card);
+  border: 1px solid var(--an-error);
+  border-radius: var(--an-node-radius, 13px);
+  box-shadow: var(--an-node-shadow);
+  min-width: 220px;
+  max-width: 300px;
+  color: inherit;
+}
+.node-editor-shell .an-missing-node__bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--an-error-tint);
+  border-radius: calc(var(--an-node-radius, 13px) - 1px) calc(var(--an-node-radius, 13px) - 1px) 0 0;
+  color: var(--an-error);
+  font-size: var(--an-text-xs, 11px);
+  font-weight: 600;
+}
+.node-editor-shell .an-missing-node__dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: var(--an-error);
+}
+.node-editor-shell .an-missing-node__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px 10px;
+}
+.node-editor-shell .an-missing-node__type {
+  font-family: var(--an-font-mono, ui-monospace, monospace);
+  font-size: var(--an-text-sm, 12px);
+  font-weight: 600;
+  word-break: break-all;
+}
+.node-editor-shell .an-missing-node__reason {
+  font-size: var(--an-text-xs, 11px);
+  line-height: 1.45;
+}
+.node-editor-shell .an-missing-node__hint {
+  font-size: var(--an-text-xs, 11px);
+  line-height: 1.45;
+  color: var(--an-text-soft);
+}
+.node-editor-shell .an-missing-node .vue-flow__handle {
+  width: var(--an-node-port-size, 9.9px);
+  height: var(--an-node-port-size, 9.9px);
+  background: var(--an-connector, #b3b3b3);
+  border: 1px solid var(--an-plate-border, transparent);
+}
+
+/* 第二道闸：任何绕过 nodeTypes 注册的漏网节点也不许退回第三方白底 */
+.vue-flow__node-default {
+  --vf-node-bg: var(--an-card, #18181a);
+  --vf-node-text: var(--an-text-soft, #e6e6e6);
+  --vf-node-color: var(--an-error, #ff453a);
+}

@@ -180,6 +180,8 @@ void (async () => {
   registerComfyPortTypes()
   const pkgCfg = (window as unknown as { __ICESY_CONFIG__?: { nodePackagesMode?: string; httpBase?: string; token?: string } }).__ICESY_CONFIG__ || {}
   let externalLoaded = 0
+  // 界面日志落盘提前到包扫盘之前：启动期被拦/被忽略的包原因也要落 <私有根>/logs/ui-YYYY-MM-DD.log，Agent 才能事后读到（原先开在扫盘之后，早期失败只在内存）
+  enableLogFileSink()
   if (isExternalPackagesMode()) {
     const pkgOpts = { apiBase: pkgCfg.httpBase || '', token: pkgCfg.token || 'mock' }
     // import 回来的命名空间必须**交进包池**才算装上（交表 → 装配），两步一起走：只 import 不交表时日志写着「装了 6 只」而池子一枚没有，屏上那 138 全是编译期那张表贡献的
@@ -201,6 +203,17 @@ void (async () => {
       // 2026-12-14 统一事件日志：包作者要知道自己错在哪 —— 阻断/失败逐包进事件日志（顶栏胶囊+日志窗立即可见），不再只留在 devtools 的 console；落盘由 enableLogFileSink 之后的批量队列负责，启动早期这几条只在内存（事件窗仍看得到）；同拍 console.error 一份 —— 作者开 DevTools 时 Console 默认就能看到（用户 2026-12-14 截图诉求），量低频不刷屏
       for (const f of rep.failed) { console.error(`[main] 外置包装载失败 ${f.slug}: ${f.error}`); addExecutionLog({ type: '包', level: 'error', message: `外置包装载失败 ${f.slug}: ${f.error}` }) }
       for (const b of rep.blocked) { console.error(`[main] 契约阻断 ${b.slug}：${b.errors.slice(0, 3).join('；')}${b.errors.length > 3 ? ` 等 ${b.errors.length} 项` : ''}（规则见 node-packages/PACKAGE-CONTRACT.md）`); addExecutionLog({ type: '包', level: 'error', message: `契约阻断 ${b.slug}：${b.errors.slice(0, 3).join('；')}${b.errors.length > 3 ? ` 等 ${b.errors.length} 项` : ''}（规则见 node-packages/PACKAGE-CONTRACT.md）` }) }
+      // 旧格式包 / 无入口包此前只在 console.log 里报个数，作者与 Agent 都查不到自己哪个包被跳过、为什么跳过
+      for (const slug of rep.legacyIgnored || []) {
+        const msg = `旧格式节点包已跳过 ${slug}：specVersion 不是 2，请按 node-packages/PACKAGE-CONTRACT.md 迁移后重装（旧包目录未被删除，可直接对照改）`
+        console.warn(`[main] ${msg}`)
+        addExecutionLog({ type: '包', level: 'error', message: msg })
+      }
+      for (const slug of rep.skippedNoEntry || []) {
+        const msg = `节点包缺少入口已跳过 ${slug}：package.json 未声明可加载的 entry`
+        console.warn(`[main] ${msg}`)
+        addExecutionLog({ type: '包', level: 'error', message: msg })
+      }
       try {
         await (window as unknown as { __canvasReloadNodeDefs?: () => Promise<void> }).__canvasReloadNodeDefs?.()
       } catch (e) {
@@ -218,8 +231,7 @@ void (async () => {
   }
   // registerAllPackages 的返回值 = 真的注册上的包数（启动屏那一格读它，不另数一遍）
   const registered = loadBoardCapabilities()
-  // 一行、字段名固定，全部是**这一进程此刻真的装出来的运行期值**：packagesMode = bundled/external（读 node-package-host 的生效档）；packaged     = 壳登记的真装机态（主进程写进 AZIYA_PACKAGED 的那一枚）；caps         = 本渲染进程已注册的能力包（含节点包）总数；uin          = 「用户输入」执行器是否装载（引擎同一解析口径：registry || 内置表）；executors    = 关键执行器逐个点名（用户输入 / auto.md_write）；缺陷单可直接搜 `[启动自检]` 或 `packagesMode=`，不要再搜 caps=283 这种一次性的诊断串；界面日志的文件那一路在这里打开：此后每条都批量落 <私有根>/logs/ui-YYYY-MM-DD.log（外部可 tail）
-  enableLogFileSink()
+  // 一行、字段名固定，全部是**这一进程此刻真的装出来的运行期值**：packagesMode = bundled/external（读 node-package-host 的生效档）；packaged     = 壳登记的真装机态（主进程写进 AZIYA_PACKAGED 的那一枚）；caps         = 本渲染进程已注册的能力包（含节点包）总数；uin          = 「用户输入」执行器是否装载（引擎同一解析口径：registry || 内置表）；executors    = 关键执行器逐个点名（用户输入 / auto.md_write）；缺陷单可直接搜 `[启动自检]` 或 `packagesMode=`，不要再搜 caps=283 这种一次性的诊断串
   // 工作流字段补页口：没带 page 的日志（logger sink / 提示 / 片段公告）按当前页补戳（2026-12-04 统一标准）；同一份页键喂给包共享总线的作用域（2026-12-06 壳补 #2）
   void import('./wf-workflow-storage.ts').then((m) => {
     setCurrentPageKeyProvider(() => m.currentPageKey())

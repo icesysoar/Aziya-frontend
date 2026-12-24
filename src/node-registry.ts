@@ -19,6 +19,8 @@ import { flagFamilyForType, flagKeyAtSlot, flagMissingReason } from './node-flag
 import { isNodeOperating } from '../node-packages/agent/core/composable-use-assistant-activity.ts';
 // nodes-10: 可用性门求值核心 (TTL 缓存 + 抖动容错)
 import { evaluateAvailability } from './core-availability.ts';
+// 未注册类型统一走 Houdini 板形制的错误卡，不再落到 Vue Flow 默认白卡
+import { getMissingNodeComponent } from './node-error-card.ts';
 // 环境快照版本号: 消费方 (节点库角标) 靠它即时重探, 定义见 availability.ts
 export { availabilityEpoch } from './core-availability.ts';
 
@@ -942,17 +944,9 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
 
 
 
-/* 兜底组件 (节点定义缺失时) */
+/* 兜底组件 (节点定义缺失时)：与画布 nodeTypes 共用同一份 Houdini 错误卡 */
 function createFallbackComponent(nodeType) {
-  return defineComponent({
-    name: 'Node_Fallback_' + nodeType,
-    props: ['id', 'data', 'selected'],
-    setup(props) {
-      return () => h('div', { class: 'alpha-node alpha-node--fallback' }, [
-        h('div', { class: 'alpha-node__title', style: { background: 'var(--an-type-fallback)' } }, '未知节点: ' + nodeType),
-      ]);
-    },
-  });
+  return getMissingNodeComponent(nodeType);
 }
 
 // ─── 批量注册 ───────────────────────────────────────────────────────────
@@ -983,14 +977,15 @@ export async function loadAndRegisterAll(forceRefresh = false) {
 export function createNodeInstance(nodeType, position) {
   const def = getNodeDef(nodeType);
   if (!def) {
-    // PB4: 优雅降级 — 未知类型不再静默丢弃, 返回灰色"未知节点"占位实例 (画布始终可见, 不白屏)
-    logger.warn('NodeRegistry', '未知节点类型, 创建占位实例:', nodeType);
+    // 未知类型不静默丢弃：保留节点实例，渲染为写明原因的 Houdini 错误卡（不落默认白卡）
+    logger.warn('NodeRegistry', '未知节点类型, 创建错误卡实例:', nodeType);
     const id = nodeType + '_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
     return {
       id,
-      type: '__unknown__',
+      // 保留真实类型名：概览/属性栏/日志都认得出是哪颗节点；画布 nodeTypes 会为它挂错误卡
+      type: String(nodeType),
       position: position || { x: 0, y: 0 },
-      data: { nodeType, unknown: true, label: '未知: ' + nodeType },
+      data: { nodeType, unknown: true, label: '节点加载失败: ' + nodeType },
     };
   }
   const id = nodeType + '_' + Date.now() + '_' + Math.floor(Math.random() * 1000);

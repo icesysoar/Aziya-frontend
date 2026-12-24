@@ -24,6 +24,7 @@ import { setNodeParamDirtySink } from './node-param.ts';
 import { loadBlueprintDefs } from './node-blueprint-manager.ts';
 // promote/revoke/isPromoted 已随右键菜单迁至 use-context-menu.ts；模板读写 (builtin/custom/instantiateAny) 已随 K5 迁至 use-templates.ts；ui-57 四次修正: Houdini 式曲率自定义边类型 (端口法线约束的三次贝塞尔 + 折线细分)
 import { HoudiniEdge } from './node-houdini-edge.ts';
+import { getMissingNodeComponent, MISSING_NODE_SENTINEL, reportMissingNodeType } from './node-error-card.ts';
 import { HoudiniConnectionLine } from './node-houdini-connection-line.ts';
 import { EDGE } from './node-plate-tokens.ts';
 import { setColorBlindShapes } from './node-widget-renderers.ts';
@@ -238,7 +239,21 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             for (const key of containerTypeKeysFrom(nodes.value)) {
                 t[key] = getContainerComponent();
             }
-            const key = Object.keys(t).sort().join('|') + '::' + nodes.value.length;
+            // 未注册 / 包加载失败的类型一律挂 Houdini 错误卡，绝不让 vue-flow 退回默认白卡（--vf-node-bg:#fff）
+            t[MISSING_NODE_SENTINEL] ||= getMissingNodeComponent(MISSING_NODE_SENTINEL);
+            const missingTypes = new Set();
+            for (const n of nodes.value) {
+                const nt = String(n.type || '');
+                const isSentinel = nt === MISSING_NODE_SENTINEL;
+                const realType = String(n.data?.nodeType || nt);
+                if (!nt) continue;
+                if (isSentinel || !t[nt]) {
+                    t[nt] = getMissingNodeComponent(realType);
+                    missingTypes.add(nt);
+                    reportMissingNodeType(realType, n.data);
+                }
+            }
+            const key = Object.keys(t).sort().join('|') + '::' + nodes.value.length + '::' + [...missingTypes].sort().join('|');
             if (_nodeTypesSnapshot && _nodeTypesSnapshot.key === key) {
                 return _nodeTypesSnapshot.value; // 内容未变 → 返回稳定引用, 避免 vue-flow watch 递归
             }
