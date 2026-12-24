@@ -68,3 +68,11 @@ docker/context/
 
 # 验证证据归档（本地留存复验用，394MB，不入库）
 .scratch-archive/
+
+# 内部工作区（2026-12-24 用户裁定：任务单/个人 SOP/Agent 与编辑器本地配置不进公开仓库）
+tasks/
+sop/
+.claude/
+.mcp.json
+.vscode/
+PROJECT-PROMPT.md
