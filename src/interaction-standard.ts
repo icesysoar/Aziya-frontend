@@ -21,6 +21,7 @@ export const SHORTCUT_WHITELIST: readonly ShortcutWhitelistEntry[] = [
   { file: 'src/core-element-picker.ts', reason: 'Esc/27 退出元素拾取器的 UI 监听' },
   { file: 'src/core-help-tip.ts', reason: 'Esc/Enter 关闭帮助提示浮层的 UI 监听' },
   { file: 'src/node-blueprint-container-node.ts', reason: 'Enter/Esc 结束内联标题编辑的控件监听' },
+  { file: 'src/node-comment-layer.ts', reason: '注释卡片内联文本编辑的控件监听（Esc 取消 / Ctrl+Enter 提交），不是全局快捷键' },
   { file: 'src/node-number.ts', reason: '方向键/翻页键调节数字输入控件的控件监听' },
   { file: 'src/node-select.ts', reason: '下拉选择控件的方向键/Enter/Esc 导航监听' },
   { file: 'src/node-select-menu.ts', reason: '浮层容器壳 AnMenuPop/createMenuShell 的 Esc 关闭监听（浮层归壳）' },

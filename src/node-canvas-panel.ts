@@ -45,6 +45,9 @@ import { loadSettings, applySavedTheme } from './core-settings-core.ts';
 // 「改设置当场生效」：设置面板保存走 alpha-settings-saved 总线，画布订阅它重读 settings。
 import { subscribeSettingsSaved } from './core-settings-live.ts';
 import GroupLayer, { createGroup } from '../node-packages/bridge/core/bridge-group-layer.ts';
+// C3 注释对象：数据判据在 node-comments.ts 一份，渲染层由 CommentLayer 消费
+import CommentLayer from './node-comment-layer.ts';
+import { makeComment } from './node-comments.ts';
 // 套娃：父子这一维是几何现算的（判据住 lib/node-groups.ts 一份，画布不另算一遍）；这里只问两句要说给用户的话：新建这块框套进了谁、拆这块框时里面还剩几块子框
 import { groupParentId, childGroupCount, collapsedHiddenNodeIds } from './node-groups.ts';
 // F03: 画布视口（缩放/平移）还原与回写
@@ -472,6 +475,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // S5 → ③: 节点分组的真相源搬到 ui-store（与 nodes/edges/appLayout 同一域）；搬的理由不是洁癖：分组建在画布本地 ref 里 ⇒ tab 的 liveGraph()/载图快照看不见它；「建了组、点了保存、重开没有」就是这么发生的，而且连未保存的星都不亮；画布仍只读这一个 computed；写经 addGroup/updateGroup/removeGroup（形状在那一侧归一）
         const groups = computed(() => ui.groups);
+        // C3: 注释对象的真相源同样在 ui-store（与 groups 并列），画布只读这一份
+        const comments = computed(() => ui.comments || []);
 
         function createGroupFromSelection() {
             const picked = nodes.value.filter(n => n.selected);
@@ -872,6 +877,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             if (Array.isArray(serverData.stashed)) ui.setStashedNodes(serverData.stashed);
                             // ③: 分组随图一并回来（盘上无此字段 = 这张图确实没分过组）
                             if (Array.isArray(serverData.groups)) ui.setGroups(serverData.groups);
+                            // C3: 注释随图一并回来（盘上无此字段 = 这张图确实没有注释）
+                            if (Array.isArray(serverData.comments)) ui.setComments(serverData.comments);
                             // F03: 重载后缩放还原 —— 盘上 uiState.viewport 是上次保存时的视口
                             const savedVp = sanitizeCanvasViewport((serverData.uiState as { viewport?: unknown } | null)?.viewport);
                             if (savedVp) {
@@ -1603,6 +1610,15 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             workflowList,
             // 「添加图」那块空框也走 store 那一个会归一的写口（旧写法自己拼形状、；还自带一份色板 —— 塞进 computed 背后那个数组看着成了，其实绕开了 normalize）
             addGroup: (g) => ui.addGroup(g),
+            // C3: 右键「添加注释」走 store 写口（形状在 node-comments.ts 一处）
+            addComment: (pos) => {
+                const taken = new Set((ui.comments || []).map((c) => c.id));
+                let id = 'comment_' + Date.now();
+                let n = 2;
+                while (taken.has(id)) id = 'comment_' + Date.now() + '_' + (n++);
+                ui.addComment(makeComment(id, '', { x: pos.x, y: pos.y }));
+                setStatus('已添加注释（双击编辑文字）', 'info');
+            },
             contextMenu,
             setStatus,
             pushHistory,
@@ -1910,6 +1926,16 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                     onRunGroup: (_gid, ids) => onRun({ targetIds: ids }),
                                     // 折叠：写口照旧只有 ui.updateGroup 那一个（矩形与成员一个字都不动）；可见性由上面那条 watch 现推 —— 组自己开第二条写路就是第二种结果
                                     onToggleGroupCollapse: (gid, next) => ui.updateGroup(gid, { collapsed: next }),
+                                }),
+                                // C3 注释层：世界坐标便签卡片（与 GroupLayer 同一套 viewport 变换）
+                                h(CommentLayer, {
+                                    comments: comments.value,
+                                    viewport: flowViewport.value,
+                                    interactive: !appCanvasActive.value,
+                                    onMoveComment: (id: string, x: number, y: number) => ui.updateComment(id, { x, y }),
+                                    onResizeComment: (id: string, width: number, height: number) => ui.updateComment(id, { width, height }),
+                                    onEditComment: (id: string, text: string) => ui.updateComment(id, { text }),
+                                    onRemoveComment: (id: string) => ui.removeComment(id),
                                 }),
                             ],
                             'connection-line': (p) => h(HoudiniConnectionLine, p),

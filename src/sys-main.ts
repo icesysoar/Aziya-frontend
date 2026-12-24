@@ -67,6 +67,8 @@ import './node-alpha-editor-shell.css'
 import './node-alpha-theme.css'
 import './node-alpha-styles.css'
 import './node-alpha-node-layout-fix.css'
+// C3 画布注释层（便签卡片）独立样式：不并进受基线保护的 layout-fix 文件
+import './node-alpha-comment-layer.css'
 // 展开态节点 Houdini「板」形制：素板底色 / 单一表面 / 内距收紧 / 选中描边 / 悬停提缘；仅作用 .alpha-node--data:not(.compact):not(.collapsed)，与 layout-fix 管理的收起瓦片；选择器互不重叠（R12 结构锁不动），token 已计入 R13/R16 扫描，装载不改变读数
 import './node-houdini-node-skin.css'
 // PM 十次迭代 Part 1: 统一节点内容组件（NodeContent）外观 —— 节点态画布节点与；应用态 dockview 面板渲染同一个组件，样式必须同源（函数式组件无 SFC scoped，故为全局类）

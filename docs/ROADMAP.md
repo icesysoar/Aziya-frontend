@@ -46,6 +46,7 @@
 | 死依赖清理（原任务 1.3） | 移除 @codemirror/* ×6 与 echarts（src 零 import） | commit `1ba860e` |
 | registry 口径成文（原任务 1.4） | registry.json 由 bootstrap 在启动/⟳ 重扫时重建；3 包文件是 12-21 旧快照，非缺陷 | node-packages/README.md「登记表 registry.json 的口径」节、commit `bafd01c` |
 | 契约修订台账 | r1–r8 逐次修订追加一行、不重排不删除；32 份包内副本逐字同步 | node-packages/PACKAGE-CONTRACT.md 首屏台账、commit `a129166` |
+| C3 注释对象 | 画布注释 = 与分组并列的自由文本卡片：数据模型 + 渲染消费者（CommentLayer）+ 保存/读回全链 + 右键「添加注释」入口；F02 20/20、G01/G02 往返不伪造；`gap-f02-comment-node` 收口（gaps 42→41） | `src/node-comments.ts`、`src/node-comment-layer.ts`、`src/node-alpha-comment-layer.css`、`src/canvas-edit-actions-f02.ts` |
 
 ---
 
@@ -61,15 +62,14 @@
 - B3【P1】边界渗漏无棘轮：src→node-packages 引用 144 处（CLAUDE.md 已校准口径），未逐项分类（合法契约测试 vs 真渗漏）→ 对应任务 2.2。
 - B4【P1】巨型文件：`src/ui-ShellBrowserView.vue` 5522 行、`src/sys-server.ts` 3524 行、`src/App.vue` 2797 行；713 文件平铺靠文件名前缀分层。随功能顺带拆，不 big-bang → 对应任务 4.3。
 - 待核验：`node-llama-cpp` / `sherpa-onnx-node` 是否懒加载（读 `src/sys-stage-llm-runtime.ts`）。
-- B7【P2】基线台账漂移（2026-12-23 整合期间新发现）：`docs/aziya-baseline-manifest.json` 快照（80 条工作流）落后于实况（83 条）——`~/.aziya/workflows` 新增 3 个 `loop-default-*.json`（快照生成于 12-22），`src/baseline-h01.test.ts` 因此红。修法：重跑 `node scripts/aziya-baseline-scan.mjs` 重建台账与 gaps（重建后 §2 C5 的「42 条」计数与本行同步更新）。属用户本地数据漂移，非代码缺陷。
+- B7【P2】基线台账漂移（2026-12-23 整合期间新发现）：`docs/aziya-baseline-manifest.json` 快照（80 条工作流）落后于实况（83 条）——`~/.aziya/workflows` 新增 3 个 `loop-default-*.json`（快照生成于 12-22），`src/baseline-h01.test.ts` 因此红。修法：重跑 `node scripts/aziya-baseline-scan.mjs` 重建台账与 gaps（重建后 §2 C5 的「41 条」计数与本行同步更新）。属用户本地数据漂移，非代码缺陷。
 - ✅ 已收口：B1 CLAUDE.md 校准（`91e9dc5` + 漂移门禁 `04ec219`）· B5 死依赖移除（`1ba860e`；SettingsModal 的 echarts 标签串是纯文本，不受影响）· B6 registry 口径成文（`bafd01c`）。
 
 ### C · Houdini 对齐尾巴
 - C1 M3-a 实景：仓内 0 个包用 `::` 版本后缀，「旧引用→别名解析→auditAssetVersions 播报」端到端未在真包上跑过。
 - C2 M4-c 60fps：1000 节点交互 ~40fps（基线 40.97），需自研保留尺寸缓存的视口裁剪，或隔离 flowViewport 父级重渲染域。
-- C3 注释节点（`gap-f02-comment-node`）：数据模型 + 渲染消费者 + 往返不伪造。
 - C4 M5 节点语义深度（长期）：30 个可用包里 24 个是 util 纯函数，缺领域算子——只能一个个做，无法靠机制补齐。
-- C5 缺口登记表：`docs/aziya-baseline-gaps.json` 42 条（其中 5 条用户 WIP，Agent 不动）。
+- C5 缺口登记表：`docs/aziya-baseline-gaps.json` 41 条（其中 5 条用户 WIP，Agent 不动）。
 - C6 作者应用界面 09 票第 5 步收尾（积木按目录落栏 + 外观跟随主题 + 装机版 CDP 隔离副本实测）：原 PROJECT-PROMPT 标为「当前前沿」，后续路线图未再提及，**状态待核**。
 
 ---
@@ -103,7 +103,7 @@
 
 | # | 任务 | 验收 | 入口 / 禁区 | 盒 |
 |---|---|---|---|---|
-| 4.1 | 注释节点（C3）：数据模型 + 渲染消费者 + 往返不伪造；gaps.json 移除 gap-f02 条目 | f02 测试绿 | 入口：src/canvas-edit-actions-f02.ts | 1 周 |
+| 4.1 ✅ | 注释节点（C3）：数据模型 + 渲染消费者 + 往返不伪造；gaps.json 移除 gap-f02 条目（已完成，见 §1「C3 注释对象」） | f02 测试绿 | 入口：src/canvas-edit-actions-f02.ts | 1 周 |
 | 4.2 | 领域算子 ×3（C4 启动）：3 个真实业务算子（非 util），各带真实用例 + 反例合并判定 | `npm run check:package -- <pkg>` 绿 + 八步 Agent 验收 | 入口：node-packages/_template；禁区：先造反例再合并 | 2 周 |
 | 4.3 | 巨型文件第一刀（B4）：`src/sys-server.ts` 按路由域切出第一片（随功能顺带，不 big-bang） | typecheck+test 绿；该文件行数下降；新代码不进巨型文件 | 入口：src/sys-server.ts | 1 周 |
 
@@ -111,7 +111,7 @@
 
 | # | 任务 | 验收 | 盒 |
 |---|---|---|---|
-| 5.1 | 缺口登记表收口（C5）：42 → ≤10（5 条用户 WIP 单列不计） | `node scripts/aziya-baseline-verify.mjs` 读数下降 | 持续 |
+| 5.1 | 缺口登记表收口（C5）：41 → ≤10（5 条用户 WIP 单列不计） | `node scripts/aziya-baseline-verify.mjs` 读数下降 | 持续 |
 | 5.2 | 表达式深度评估（A2，**暂缓/可选**）：仅当真实需求出现才立项；决策写回本文件 §2 A2 | 决策记录落本文件 | 按需 |
 | 5.3 | 全面复审：重跑 §0 现状表逐行对照；更新本文件；教训补 §4 | 第三方复核通过 | 1 周 |
 | 长期 | M5 语义深度：每两周 1–2 个领域算子，直到 util 包占比 <50% | gate + 八步 Agent 验收 | 长期滚动 |

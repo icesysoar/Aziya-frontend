@@ -152,6 +152,8 @@ export function useContextMenu(deps) {
     setStatus, pushHistory,
     // 建框只有 ui.addGroup 那一个写口（它会过 normalizeWorkflowGroups）
     addGroup,
+    // C3: 添加注释（写口 = ui.addComment，形状在 src/node-comments.ts 一份）
+    addComment,
     onSetNodeColor, onSetNodeShape, onResetNode, onDuplicateNodes,
     onConvertToSubgraph, onCreateInstanceContainer,
     // 蓝图引用的四个动作（解锁/写回定义/重载/解包）—— 判据与落点都在 useInstanceContainer
@@ -663,6 +665,8 @@ export function useContextMenu(deps) {
                 // （空白右键的「打组」第二份已删 —— 选中 ≥2 颗时上面那个选区块里已经
                 { label: '添加节点', submenu: addItems, disabled: addItems.length === 0 },
                 { label: '添加图', action: onAddGroup },
+                // C3: 注释入口与「添加图」并列，落点就是右键那一点（画布世界坐标）
+                ...(typeof addComment === 'function' ? [{ label: '添加注释', action: () => addComment(position) }] : []),
                 // 贴在离手很远的地方。现在落在鼠标那一处（与 Ctrl+V 同一个函数、同一个判据）。
                 ...buildCommandMenuItems('pane-paste', {
                     clipboard: getClipboard(),

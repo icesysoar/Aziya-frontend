@@ -4,13 +4,13 @@
   "commit": "15927aa",
   "source": "docs/aziya-baseline-manifest.json",
   "summary": {
-    "total": 42,
+    "total": 41,
     "byCategory": {
       "node": 27,
       "package": 7,
       "workflow": 4,
       "semanticCase": 2,
-      "sample": 2
+      "sample": 1
     },
     "usableNodes": 50,
     "usablePackages": 30,
@@ -344,14 +344,6 @@
       "gapReason": "E03 3 条默认循环工作流（源→循环→合并）由运行时播种 src/sys-seed-default-loop-workflows.ts 物化到私有根，不在包 workflows/ 或用户工作流目录，未计入本清单可用工作流计数（E03 已实测内部路径连续 10 次一致）",
       "impact": "G01/G03 取 3 条默认循环工作流需经临时私有根播种后读取，不当作包/用户工作流样本",
       "suggestedTask": "H01 / G01 / G03"
-    },
-    {
-      "id": "gap-f02-comment-node",
-      "category": "sample",
-      "target": "F02 编辑动作·注释",
-      "gapReason": "节点图画布当前没有注释对象（无数据字段、无渲染消费者）；F02 自动化复现 19/20 动作，注释不造假动作",
-      "impact": "F02 注释动作未自动复现；补注释功能时需同时落数据与画布渲染",
-      "suggestedTask": "F02 后续"
     }
   ]
 }

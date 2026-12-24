@@ -14,6 +14,8 @@ import { bootstrapNodePackages } from '../../../src/sys-node-package-bootstrap.t
 import { importWorkflowDoc } from '../../../src/wf-workflow-import.ts'
 // ③: 分组归一判据共读 lib/node-groups.ts（前端保存侧与后端接收侧必须是同一份）
 import { normalizeWorkflowGroups } from '../../../src/node-groups.ts'
+// C3: 注释对象与分组共用「前端归一 + 后端同判据归一」的往返口径
+import { normalizeWorkflowComments } from '../../../src/node-comments.ts'
 // 旧类型名的迁移在读侧与**写侧**共读同一份判据（lib/node-type-names.ts），理由见下面那条注释
 import { migrateGraphNodes, migrateGraphEdges } from '../../../src/node-type-names.ts'
 // 蓝图定义的形状判据住在引擎侧那一份（写侧四个口与前端读侧共读，不许后端另存一份形状）
@@ -316,6 +318,8 @@ export function handleNodeCrudRoutes(ctx) {
         uiState: wf.uiState ?? null,
         // ③: 分组随文档往返（没存过 = 空表，不是 null —— 客户端据此如实清画布）
         groups: Array.isArray(wf.groups) ? wf.groups : [],
+        // C3: 注释对象随文档往返（同口径：没存过 = 空表）
+        comments: Array.isArray(wf.comments) ? wf.comments : [],
         savedAt: wf.savedAt ?? null,
         // 空图裁决标记: true = 盘上确有本文档 (空 = 用户定稿/历史残留), false = 懒建空桶 (从未落盘)
         hasDoc: !!wf.hasDoc,
@@ -375,6 +379,9 @@ export function handleNodeCrudRoutes(ctx) {
     // ③: 分组走「缺字段不覆盖」同一条口径（不掌握分组的路径不许把它刷成空），
     // 带上来就过一份归一判据 —— 形状由 lib/node-groups.ts 单点定义，不在这里再写一份。
     if ('groups' in w) wf.groups = normalizeWorkflowGroups(w.groups)
+    // C3: 注释走「缺字段不覆盖」同一条口径（不掌握注释的保存路径不许把它刷成空），
+    // 带上来就过一份归一判据 —— 形状由 src/node-comments.ts 单点定义，这里不另写一份。
+    if ('comments' in w) wf.comments = normalizeWorkflowComments(w.comments)
     wf.stashed = w.stashed ?? null
     wf.uiState = w.uiState ?? null
     wf.savedAt = w.savedAt || null

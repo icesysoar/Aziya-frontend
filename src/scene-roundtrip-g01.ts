@@ -3,16 +3,16 @@
 // 分组归一同用 normalizeWorkflowGroups，视口清洗同用 sanitizeCanvasViewport；本模块不另造序列化。
 import { serializeNodes, deserializeVueFlowWorkflow } from './wf-workflow-storage.ts'
 import { normalizeWorkflowGroups, groupHull, makeGroup } from './node-groups.ts'
+import { normalizeWorkflowComments, makeComment } from './node-comments.ts'
 import { sanitizeCanvasViewport } from './layout-keep-f03.ts'
 
 export const SCENE_ROUNDTRIP_SCHEMA = 'aziya-scene-roundtrip/v1'
 export const G01_TARGET_WORKFLOWS = 30
 
-/** 注释节点数据模型当前不存在（F02 已登记 gap-f02-comment-node）；G01 不伪造注释对象。 */
+/** C3 注释对象随场景往返（gap-f02-comment-node 已收口）。 */
 export const G01_COMMENT_ROUNDTRIP = {
-  supported: false,
-  gapId: 'gap-f02-comment-node',
-  reason: '节点图画布无注释对象（无数据字段、无渲染消费者），场景往返不伪造注释',
+  supported: true,
+  field: 'comments',
 } as const
 
 export interface RawScene {
@@ -20,6 +20,8 @@ export interface RawScene {
   nodes: any[]
   edges: any[]
   groups?: unknown
+  /** C3 注释对象：与 groups 并列，随文档往返 */
+  comments?: unknown
   viewport?: unknown
 }
 
@@ -36,6 +38,8 @@ export interface RestoredScene {
   nodes: any[]
   edges: any[]
   groups: any[]
+  /** C3 注释对象（读回侧过 normalizeWorkflowComments） */
+  comments: any[]
   viewport: { x: number; y: number; zoom: number } | null
 }
 
@@ -74,6 +78,7 @@ export function loadUsableWorkflowScenes(
         nodes: Array.isArray(doc.nodes) ? doc.nodes : [],
         edges: Array.isArray(doc.edges) ? doc.edges : [],
         groups: doc.groups,
+        comments: doc.comments,
         viewport: doc.viewport ?? doc.uiState?.viewport,
       },
     })
@@ -91,11 +96,16 @@ export function buildEnrichedScene(raw: RawScene): RawScene {
   })
   const hull = groupHull(nodes)
   const groups = hull ? [{ ...makeGroup('g01_scene', 'G01 场景分组', hull, 0), collapsed: true }] : []
+  const comments = [
+    ...normalizeWorkflowComments(raw.comments),
+    makeComment('g01_scene_note', 'G01 场景注释', { x: 0, y: 0, width: 260, height: 120 }),
+  ]
   return {
     name: raw.name,
     nodes,
     edges: raw.edges || [],
     groups,
+    comments,
     viewport: { x: -120, y: 45, zoom: 1.6 },
   }
 }
@@ -122,11 +132,12 @@ export function serializeSceneDoc(raw: RawScene): any {
     nodes: serializeNodes(Array.isArray(raw?.nodes) ? raw.nodes : []),
     edges: serializeSceneEdges(raw?.edges || []),
     groups: normalizeWorkflowGroups(raw?.groups),
+    comments: normalizeWorkflowComments(raw?.comments),
     viewport: sanitizeCanvasViewport(raw?.viewport),
   }
 }
 
-/** 读回侧：真实 deserializeVueFlowWorkflow + 分组归一 + 视口清洗。 */
+/** 读回侧：真实 deserializeVueFlowWorkflow + 分组/注释归一 + 视口清洗。 */
 export function restoreSceneDoc(doc: any): RestoredScene {
   const restored = deserializeVueFlowWorkflow({ name: doc?.name || '场景', nodes: doc?.nodes || [], edges: doc?.edges || [] })
   return {
@@ -134,6 +145,7 @@ export function restoreSceneDoc(doc: any): RestoredScene {
     nodes: restored.nodes,
     edges: restored.edges,
     groups: normalizeWorkflowGroups(doc?.groups),
+    comments: normalizeWorkflowComments(doc?.comments),
     viewport: sanitizeCanvasViewport(doc?.viewport),
   }
 }
@@ -199,6 +211,17 @@ function projectGroup(g: any) {
   }
 }
 
+function projectComment(c: any) {
+  return {
+    id: String(c?.id ?? ''),
+    text: String(c?.text ?? ''),
+    x: Number(c?.x ?? 0),
+    y: Number(c?.y ?? 0),
+    width: Number(c?.width ?? 0),
+    height: Number(c?.height ?? 0),
+  }
+}
+
 /**
  * 比较「改前场景 / 读回场景」：节点（id/类型/位置/折叠/尺寸/参数/绕过/静音/出口/状态/颜色）、
  * 连线、分组、视口缩放平移。空数组 = 逐字段一致；否则逐条指名差在哪。
@@ -260,6 +283,17 @@ export function sceneFieldDiffs(before: any, after: any): string[] {
     if (stable(b) !== stable(a)) diffs.push(`分组 ${id} 变了: ${stable(b)} → ${stable(a)}`)
   }
   for (const [id] of aGById) if (!bGById.has(id)) diffs.push(`分组 ${id} 多出来了`)
+
+  const bComments = normalizeWorkflowComments(before?.comments).map(projectComment)
+  const aComments = normalizeWorkflowComments(after?.comments).map(projectComment)
+  const bCById = new Map(bComments.map((c) => [c.id, c]))
+  const aCById = new Map(aComments.map((c) => [c.id, c]))
+  for (const [id, b] of bCById) {
+    const a = aCById.get(id)
+    if (!a) { diffs.push(`注释 ${id} 丢失`); continue }
+    if (stable(b) !== stable(a)) diffs.push(`注释 ${id} 变了: ${stable(b)} → ${stable(a)}`)
+  }
+  for (const [id] of aCById) if (!bCById.has(id)) diffs.push(`注释 ${id} 多出来了`)
 
   const bv = sanitizeCanvasViewport(before?.viewport)
   const av = sanitizeCanvasViewport(after?.viewport)

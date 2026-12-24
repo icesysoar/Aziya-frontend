@@ -75,6 +75,8 @@ describe('G01 场景保存恢复：可用工作流 + A00 证据图 往返一致'
       expect(r.restored.groups.length, `${s.id} 分组`).toBe(1)
       expect(r.restored.groups[0].id).toBe('g01_scene')
       expect(r.restored.groups[0].collapsed, `${s.id} 分组折叠`).toBe(true)
+      expect(r.restored.comments.length, `${s.id} 注释`).toBe(1)
+      expect(r.restored.comments[0].text).toBe('G01 场景注释')
     }
   })
 
@@ -125,16 +127,25 @@ describe('G01 场景保存恢复：可用工作流 + A00 证据图 往返一致'
     if (edgeTampered.edges.length) edgeTampered.edges[0].targetHandle = 'TAMPERED'
     else edgeTampered.edges.push({ id: 'x', source: 'a', target: 'b', sourceHandle: null, targetHandle: null, animated: false })
     expect(sceneFieldDiffs(sc, edgeTampered).join('|')).toContain('连线')
+    const commentTampered = JSON.parse(JSON.stringify(r.restored))
+    commentTampered.comments[0].text = '被改过的注释'
+    expect(sceneFieldDiffs(sc, commentTampered).join('|')).toContain('注释')
+    const commentMoved = JSON.parse(JSON.stringify(r.restored))
+    commentMoved.comments[0].x += 12
+    expect(sceneFieldDiffs(sc, commentMoved).join('|')).toContain('注释')
     const nodeGone = JSON.parse(JSON.stringify(r.restored))
     nodeGone.nodes.pop()
     expect(sceneFieldDiffs(sc, nodeGone).join('|')).toContain('丢失')
   })
 
-  it('注释：F02 注释节点数据模型缺失，如实登记缺口不伪造往返', () => {
-    expect(G01_COMMENT_ROUNDTRIP.supported).toBe(false)
-    expect(G01_COMMENT_ROUNDTRIP.gapId).toBe('gap-f02-comment-node')
+  it('注释：对象随场景往返一致，缺口 gap-f02-comment-node 已收口移除', () => {
+    expect(G01_COMMENT_ROUNDTRIP.supported).toBe(true)
     const g = GAPS.gaps.find((x: any) => x.id === 'gap-f02-comment-node')
-    expect(g, 'gaps 缺 gap-f02-comment-node').toBeTruthy()
+    expect(g, 'C3 落地后不应再留 gap-f02-comment-node').toBeUndefined()
+    const sc = buildEnrichedScene(scenes[0].raw)
+    expect(Array.isArray(sc.comments) ? sc.comments.length : 0).toBe(1)
+    const r = roundTripScene(sc)
+    expect(r.restored.comments).toEqual(sc.comments)
   })
 
   it('目标 30 条：可用工作流已达 35 条（≥30），gap-g01-target-workflows 已闭环移除', () => {

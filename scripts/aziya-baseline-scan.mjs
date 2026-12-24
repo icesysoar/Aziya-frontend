@@ -910,14 +910,8 @@ function main() {
       impact: 'F01 快捷入口按实有数量返回，不足 20 不硬造',
       suggestedTask: 'F01',
     }] : []),
-    {
-      id: 'gap-f02-comment-node',
-      category: 'sample',
-      target: 'F02 编辑动作·注释',
-      gapReason: '节点图画布当前没有注释对象（无数据字段、无渲染消费者）；F02 自动化复现 19/20 动作，注释不造假动作',
-      impact: 'F02 注释动作未自动复现；补注释功能时需同时落数据与画布渲染',
-      suggestedTask: 'F02 后续',
-    },
+    // gap-f02-comment-node 已在 C3 注释对象落地后收口移除：注释数据模型（src/node-comments.ts）+
+    // 画布渲染消费者 + 场景往返（G01/G02）均已实现，不再登记缺口。
     ...(usableWorkflows.length < 30 ? [{
       id: 'gap-g01-target-workflows',
       category: 'sample',

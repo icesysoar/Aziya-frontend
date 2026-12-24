@@ -9,8 +9,7 @@
  *   · 重名让位             → node-title.ts（uniqueNodeTitle）
  *   · 缩放范围             → 与 node-canvas-panel.ts VueFlow minZoom=0.2 / maxZoom=2.5 同值
  *
- * 缺口（如实登记，不造假动作）：「注释」在节点图画布当前既无数据字段也无渲染消费者
- * → F02_GAPS 一条，并由 docs/aziya-baseline-gaps.json 同步记录 gap-f02-comment-node。
+ * 缺口：无（「注释」由 C3 注释对象 src/node-comments.ts 补上，数据与画布渲染均已落地）。
  */
 import {
   type NodeGroup,
@@ -18,6 +17,7 @@ import {
   makeGroup,
   collapsedHiddenNodeIds,
 } from './node-groups.ts'
+import { type NodeComment, makeComment, normalizeWorkflowComments } from './node-comments.ts'
 import { uniqueNodeTitle, nodeTitleOf } from './node-title.ts'
 
 export interface EditNode {
@@ -52,6 +52,8 @@ export interface EditState {
   nodes: EditNode[]
   edges: EditEdge[]
   groups: NodeGroup[]
+  /** C3 注释对象：与 nodes/edges/groups 并列，不是节点（不进 cook、不可连线） */
+  comments: NodeComment[]
   viewport: EditViewport
   clipboard: EditNode[]
 }
@@ -66,22 +68,16 @@ export const F02_ACTION_NAMES = [
 ] as const
 export type F02ActionName = typeof F02_ACTION_NAMES[number]
 
-/** 已实现并可自动复现的 19 个动作（顺序同固定枚举，去掉「注释」） */
-export const F02_IMPLEMENTED_ACTIONS: string[] = F02_ACTION_NAMES.filter((n) => n !== '注释')
+/** 已实现并可自动复现的 20 个动作（顺序同固定枚举） */
+export const F02_IMPLEMENTED_ACTIONS: string[] = [...F02_ACTION_NAMES]
 
-/** 未实现缺口：注释（数据模型与画布渲染均无，不造假动作） */
-export const F02_GAPS: Array<{ action: string; gapId: string; reason: string }> = [
-  {
-    action: '注释',
-    gapId: 'gap-f02-comment-node',
-    reason: '节点图画布当前没有注释对象（无数据字段、无渲染消费者），F02 不造假动作；补注释时需同时落数据与画布渲染',
-  },
-]
+/** 未实现缺口：C3 注释对象落地后清零（保留导出形状，供缺口头清点消费方） */
+export const F02_GAPS: Array<{ action: string; gapId: string; reason: string }> = []
 
 export const DEFAULT_VIEWPORT_SIZE = { width: 1200, height: 800 }
 
 export function emptyEditState(): EditState {
-  return { nodes: [], edges: [], groups: [], viewport: { x: 0, y: 0, zoom: 1 }, clipboard: [] }
+  return { nodes: [], edges: [], groups: [], comments: [], viewport: { x: 0, y: 0, zoom: 1 }, clipboard: [] }
 }
 
 function clone<T>(v: T): T {
@@ -211,6 +207,20 @@ export function connect(
 export function disconnect(state: EditState, edgeId: string): EditState {
   if (!state.edges.some((e) => e.id === edgeId)) return state
   return { ...state, edges: state.edges.filter((e) => e.id !== edgeId) }
+}
+
+/**
+ * 添加注释：落进 comments（形状与判据在 node-comments.ts，不在本文件再写一份）。
+ * id 在注释集合内唯一（缺省 'comment'，撞了自动尾号）；不改 nodes/edges。
+ */
+export function addComment(
+  state: EditState,
+  input: { id?: string; text?: string; x: number; y: number; width?: number; height?: number },
+): EditState {
+  const taken = new Set((state.comments || []).map((c) => c.id))
+  const id = uniqueId(input.id || 'comment', taken)
+  const c = makeComment(id, input.text ?? '', input)
+  return { ...state, comments: [...normalizeWorkflowComments(state.comments), c] }
 }
 
 /** 复制：选中节点深拷贝进剪贴板（零共享对象） */
@@ -357,6 +367,7 @@ export function exportGraph(state: EditState): string {
       ...(e.targetHandle ? { targetHandle: e.targetHandle } : {}),
     })),
     groups: state.groups.map((g) => ({ ...g })),
+    comments: (state.comments || []).map((c) => ({ ...c })),
     viewport: { x: state.viewport.x, y: state.viewport.y, zoom: state.viewport.zoom },
   }
   return JSON.stringify(doc)
@@ -387,7 +398,7 @@ export interface ScenarioStep {
   detail: string
 }
 
-/** 跑一遍 19 个已实现动作的自动化场景，逐步给 ok/detail；返回最终状态与步骤表 */
+/** 跑一遍 20 个已实现动作的自动化场景，逐步给 ok/detail；返回最终状态与步骤表 */
 export function runEditActionsScenario(
   seed: EditState,
   size: { width: number; height: number } = DEFAULT_VIEWPORT_SIZE,
@@ -465,6 +476,10 @@ export function runEditActionsScenario(
   // 14 展开
   s = expandGroup(s, gid)
   rec('展开', !s.groups.find((g) => g.id === gid)?.collapsed && collapsedHiddenNodeIds(s.groups, s.nodes).size === 0, `hidden=0`)
+
+  // 14 注释（C3 注释对象：与节点/边/分组并列的独立数据）
+  s = addComment(s, { id: 'f02_note', text: 'F02 场景注释', x: 30, y: 50 })
+  rec('注释', s.comments.length === 1 && s.comments[0].text === 'F02 场景注释' && s.comments[0].x === 30, `comments=${s.comments.length}`)
 
   // 15 解组
   s = ungroup(s, gid)
