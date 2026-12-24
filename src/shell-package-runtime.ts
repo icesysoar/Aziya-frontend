@@ -736,7 +736,11 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
         }
       }
       if (view === 'workbench') return { ok: true, view: 'workbench' }
-      if (view === 'agent') return { ok: false, view: 'agent', reason: '壳当前未提供独立 Agent 页：包能力只在节点工作台内提供，未伪造页面' }
+      if (view === 'agent') {
+        // 壳内 Agent 入口 = 设置 →「助手」管理页（名册 + 档案卡）；不再返回死路
+        const r = openSettings('agent')
+        return { ...r, view: 'agent', target: 'settings.agent' }
+      }
       return { ok: false, view, reason: '不支持的视图（可用：settings/logs/vaults/browser/workbench）' }
     },
     preview: {

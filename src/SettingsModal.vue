@@ -72,6 +72,12 @@ import {
   transcriptView, setTranscriptView, presentation,
 } from '../node-packages/chat/core/chat-transcript-view.ts';
 import { listSettingsBlocks, getSettingsBlock, registerSettingsBlock } from './core-settings-blocks.ts';
+import SettingsAgentsPanel from './ui-SettingsAgentsPanel.vue';
+import SettingsSkillsPanel from './ui-SettingsSkillsPanel.vue';
+// 设置 →「助手」：把助手名册与档案卡接回设置窗（ctx.navigate settings.agents / 助手摘要「设置」的落点）
+registerSettingsBlock('agent', { label: '助手', icon: 'agent', component: SettingsAgentsPanel, order: 20 });
+// 设置 →「技能」：启停/删除/添加自定义技能（与聊天 `/` 建议、助手技能勾选共用 skill-skills 注册表）
+registerSettingsBlock('skills', { label: '技能', icon: 'skills', component: SettingsSkillsPanel, order: 35 });
 
 // 分类树 (ui-75 重组: 主题拆独立板块; 标记/节点库随零消费假控件下线)
 // order = 侧边栏全局序列（与注册区块共用一张表，见上方 skills 的 order:35）。
@@ -2161,6 +2167,17 @@ function iconGeneral() {
 
 // 收尾: 设置区块图标渲染 (语义 key → SVG; 其余原样返回)
 function settingsBlockIcon(name) {
+    if (name === 'agent') {
+        return h('svg', { width: '16', height: '16', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, [
+            h('circle', { cx: '12', cy: '8', r: '3.5' }),
+            h('path', { d: 'M4.5 20a7.5 7.5 0 0 1 15 0' }),
+        ]);
+    }
+    if (name === 'skills') {
+        return h('svg', { width: '16', height: '16', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, [
+            h('path', { d: 'M12 3l2.2 5.6L20 11l-5.8 2.4L12 19l-2.2-5.6L4 11l5.8-2.4z' }),
+        ]);
+    }
     if (name === 'dsh') {
         return h('svg', { width: '16', height: '16', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, [
             h('path', { d: 'M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l1.8-3.2A8.5 8.5 0 1 1 21 11.5Z' }),
