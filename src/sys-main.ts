@@ -82,8 +82,8 @@ import './ui-right-side-panel.css'
 import './node-alpha-settings.css'
 // 3) J1: 原型暗色设计 token (唯一真相源, 全局 :root 级) —— 放在最后, 成为 :root 最终赢家；覆盖 Hana 浅色 token 与 ComfyUI 默认值, 统一全站暗色基线 (修复"有的黑有的白")
 import './node-alpha-design-tokens.css'
-// 聊天消息 Markdown 排版唯一真相源（单聊/群聊共用 .cap-chat-dialog__md 契约类）
-import '../node-packages/chat/core/chat-markdown.css'
+// 聊天消息 Markdown 排版唯一真相源（壳级；T07 自 chat 包收编归壳，共用 .cap-chat-dialog__md 契约类）
+import './ui-chat-markdown.css'
 // vue-flow 样式
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'

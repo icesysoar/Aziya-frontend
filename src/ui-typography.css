@@ -7,7 +7,7 @@
    §1 字体族栈      —— 字体文件本身的 @font-face 在 styles/orig/fonts.css，本层只引用
    §2 主字号阶梯    —— --an-text-* 尺寸档 + --an-font-* 打包档，全站界面文本唯一口径
    §3 阅读排版      —— markdown **文档面**正文/标题阶（.cap-md-doc 一处消费）；
-                       聊天气泡不在这阶上，它走 chat-markdown.css 的紧凑绝对 px
+                       聊天气泡不在这阶上，它走 ui-chat-markdown.css 的紧凑字号令牌档
    §4 历史残留      —— 零消费或个位数消费的旧阶梯，迁移完即可删
 
    运行时覆盖：SettingsModal.applyFontSettings 只往 :root 写属性 ——
@@ -86,7 +86,7 @@
      也就是说这是一份**没人读的「唯一真相源」**：知识库阅读器的正文/标题/行长当时在
      kb-reader/Board.vue 里自己写了 16px、1.5、700px 与一串 1.618em/1.462em，
      而这里声明的 28/21/18/16/15/14 一次都没生效过（「标了不生效」换到字体这一格）。
-     现在由 styles/chat-markdown.css 的 `.cap-md-doc` **一处**消费；聊天气泡不吃这一阶
+     现在由 ui-chat-markdown.css 的 `.cap-md-doc` **一处**消费；聊天气泡不吃这一阶
      （气泡是紧凑面，标题走绝对 px —— 两份阶各有用途是真的，同一屏上两套阶互相覆盖是假的）。
 
      标题阶写成 em 比值而不是绝对 px：px 把阶钉死在某个基准上，基准一改就倒挂 ——

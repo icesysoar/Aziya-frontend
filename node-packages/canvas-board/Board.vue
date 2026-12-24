@@ -46,7 +46,7 @@ import MiniMap from './MiniMap.vue'
 // 文本卡里写的是 markdown，所以渲染与点击跳转都吃**那一份**（阅读器/文件列表同一实现）：
 // 自己搓一套"卡片里的 markdown"就是给同一个语法两种结果（§0 硬规则 2）。
 // 排版类名**两枚一起挂**，与阅读器那两个渲染容器逐字同形（`cap-kbreader__doc cap-chat-dialog__md cap-md-doc`）：
-// `.cap-chat-dialog__md` 是 chat-markdown.css 里那 125 条**结构**规则（段落间距、列表缩进、blockquote 的竖条、
+// `.cap-chat-dialog__md` 是 ui-chat-markdown.css 里那 125 条**结构**规则（段落间距、列表缩进、blockquote 的竖条、
 // 行内 code 的底片、表格横滚、链接与嵌入链）唯一的挂载点，`.cap-md-doc` 只有字号阶那一档（9 条）。
 // 只挂后面那枚的后果是"正文进来了但没有版式"—— 而 jsdom 不加载那份全局 CSS，测不出这一维（锁只能钉接缝，
 // 观感那一半要真浏览器读数；本仓那条口径：机器面绿 ≠ 界面能用）。
@@ -3707,7 +3707,7 @@ const selectionBox = computed(() => {
    这里只管**几何**：吃满卡片剩下的空间、超出裁掉。他的 file node 里那枚 preview 就是 fill + 不滚动，
    卡的尺寸是数据（`width/height`），不许被内容顶大 —— 顶大一次，另一台机器上同一张图就长得不一样了。
    排版与结构（段落间距 / 列表缩进 / blockquote 那根竖条 / 行内 code 的底片 / 表格横滚 / 链接）**一条都不在这**，
-   它们是全局 chat-markdown.css 里 `.cap-chat-dialog__md` 那 125 条 —— 模板上两枚类名一起挂，与阅读器逐字同形。
+   它们是全局 ui-chat-markdown.css 里 `.cap-chat-dialog__md` 那 125 条 —— 模板上两枚类名一起挂，与阅读器逐字同形。
    右下角那枚拖拽缩放角标不在这里处理：本段的 style 是 `scoped`，`v-html` 出来的元素没有 scope 属性，
    写在这里**永远打不中**（实测读过 `display:block`）。它是在渲染那一档就关掉的，见 `cardMdEnv()`。 */
 .cap-canvas__file-md { flex: 1 1 auto; min-height: 0; overflow: hidden; overflow-wrap: anywhere; padding: 0 16px; }

@@ -580,7 +580,7 @@
   --an-success: #34c759;
   /* 标注块（callout）那一族 7 支的**亮档**对偶，逐字取自安装包 app.css 的 `.theme-light` 调色板
      （蓝 #086ddd / 青 #00bfbc / 绿 #08b94e / 橙 #ec7500 / 红 #e93147 / 紫 #7852ee / 灰同暗档）。
-     两档都要有：只写一档就是「切到另一档主题，标注块整片没颜色」（消费处见 chat-markdown.css 那一族规则）。 */
+     两档都要有：只写一档就是「切到另一档主题，标注块整片没颜色」（消费处见 ui-chat-markdown.css 那一族规则）。 */
   --an-callout-blue: #086ddd;
   --an-callout-cyan: #00bfbc;
   --an-callout-green: #08b94e;
