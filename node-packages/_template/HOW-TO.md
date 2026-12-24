@@ -31,10 +31,25 @@
 | 自定义 `--xxx` CSS 变量 | DS-03 判红（只准消费壳的 `var(--an-*)`） |
 | 在 `registerNode` 里写 shape / flags / 端口坐标角度 | R8 判红（外观全归壳） |
 
+## 外观红线自检清单（发包前逐条过）
+
+| 红线 | 禁止 | 正确做法 |
+|---|---|---|
+| DS-01 | 裸色值（`#RRGGBB` / `rgb()` / 命名色） | 只消费 `var(--an-*)`；颜色跟主题由壳决定，省略让壳按类型派生 |
+| DS-02 | 自带 `.css` / `<style>` 内嵌样式 | 外观归壳皮肤；包只声明业务积木，不注入样式 |
+| DS-03 | 自定义 CSS 变量（含 `--an-*` 壳前缀定义） | 只准消费 `var(--an-*)`，定义权唯一归壳 |
+| R13 | 板内自绘参数控件 / 复刻壳控件类名 | 走 `ctx.controls.*` 工厂；新型用 `ctx.registerWidget('<包>.<名>')` |
+
+```bash
+npm run check:appearance -- --pkg=node-packages/你的包名   # 单包红线 + 六类欠债棘轮，0 违例才绿
+npm run gate:aziya -- --pkg=node-packages/你的包名          # 全量判据 + 包契约 + 外观防再生
+```
+
 ## 想看自己错在哪
 
 - 装机态：`<安装目录>\node-packages\registry.json` → 找到你的包 → `state` 与 `blockedBy`
 - 源码仓库：`npm run check:package -- <包目录>` → 逐条列红
+- 外观红线：`npm run check:appearance -- --pkg=<包目录>` → 逐条列红线与欠债（T04 棘轮 + T05 DS-03 + T12 防再生）
 - 启动日志：`[shell-packages] 阻断 <id>：R? ...`
 
 ## 包里该有什么

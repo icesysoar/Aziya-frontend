@@ -156,7 +156,13 @@ if (isMain) {
   const run = spawnSync(process.execPath, [path.join(ROOT, 'src', 'dev-vitest-run.ts'), ...filters, '--cache=false'], { cwd: ROOT, stdio: 'inherit' })
   if (run.status !== 0) { failed = true; console.log('[gate:aziya] 判据套件 FAIL') } else console.log('[gate:aziya] 判据套件 PASS')
 
+  // T12 防再生：单包外观红线 + 六类欠债棘轮（全仓 / 指定包），对新增违例永久判红
   const pkgArg = process.argv.find((a) => a.startsWith('--pkg='))
+  const appearanceArgs = [path.join(ROOT, 'scripts', 'check-appearance.mjs')]
+  if (pkgArg) appearanceArgs.push(pkgArg)
+  const appearance = spawnSync(process.execPath, appearanceArgs, { cwd: ROOT, stdio: 'inherit' })
+  if (appearance.status !== 0) { failed = true; console.log('[gate:aziya] appearance 防再生 FAIL') } else console.log('[gate:aziya] appearance 防再生 PASS')
+
   if (pkgArg) {
     const pkgDir = path.resolve(ROOT, pkgArg.slice('--pkg='.length))
     const mod = await import(new URL('../src/shell-package-contract.ts', import.meta.url).href)

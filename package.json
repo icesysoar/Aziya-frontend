@@ -19,6 +19,7 @@
     "typecheck": "node --max-old-space-size=4096 node_modules/vue-tsc/bin/vue-tsc.js --noEmit",
     "typecheck:mock": "node --max-old-space-size=4096 node_modules/vue-tsc/bin/vue-tsc.js -p tsconfig.mock.json --noEmit",
     "check:package": "node src/sys-check-shell-package.ts",
+    "check:appearance": "node scripts/check-appearance.mjs",
     "deploy": "node src/sys-deploy-payload.ts",
     "pack:package": "node src/sys-pack-package.ts",
     "pack:blueprint": "node src/sys-pack-package.ts --blueprint",

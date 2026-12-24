@@ -234,7 +234,7 @@ export const ProviderModelSelect = defineComponent({
             onFocus: () => { if (!props.disabled && !open.value) showMenu(); },
             onInput,
           }),
-          // 箭头换成与 AnSelect 同一枚 13px SVG（原来那枚是 9px 的文字 `▾`，
+          // 箭头换成与 AnSelect 同一枚图标尺寸 SVG（原来那枚是文字 `▾`，
           h('svg', {
             class: 'provider-model-select__chevron',
             viewBox: '0 0 24 24',
