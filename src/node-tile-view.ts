@@ -189,8 +189,9 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   // 徽章与描边同源：一处推导，节点只显示一种状态（票 03）
   const rt = nodeRuntime.value.get(String(props.id))
   const badge = badgeForRuntime(rt)
-  // Houdini 报错读法（badges.txt + GraphLargeBadge*）：错误 = 节点左侧红色三角感叹号（大型错误徽标）
-  // 替代原图标，点它开 Node Info；不再用红描边（data-runtime-danger）、文字牌（err）或名字下红点。
+  // Houdini 报错读法（badges.txt Large 档「behind the node」+ GraphLargeBadge*）：
+  // 错误大徽标是节点后方独立的一颗红色三角感叹号，从牌左缘探出；与中间原有图标无关，
+  // 图标 chip 恒渲染不动。点三角开 Node Info；不再用红描边、文字牌（err）或名字下红点。
   const isRtError = rt?.status === 'error' || nodeStatus.value.get(String(props.id)) === 'error'
   const tileBadges: HoudiniBadge[] = [...(o.badges || [])]
   if (isRtError && !tileBadges.some((b) => b.kind === 'error')) {
@@ -251,7 +252,7 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   }, [
     plate,
     flagLayer,
-    // Houdini 错误外观（实拍）：红色三角感叹号贴在牌左缘，替代原图标；点它开 Node Info。
+    // Houdini 错误大徽标（Large badge behind the node）：独立一层，与原图标 chip 无关；点它开 Node Info。
     hasError ? h('span', {
       class: 'alpha-node__tile-error',
       role: infoData ? 'button' : 'status',
@@ -278,9 +279,9 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     }, typeName
       ? [displayTitle, h('span', { class: 'alpha-node__tile-name-orig' }, typeName)]
       : displayTitle),
-    // 非错误徽标层（warning/message 等后续沿用）；error 已由左侧三角表达
+    // 非错误徽标层（warning/message 等后续沿用）；error 已由独立大徽标表达
     renderNodeTileBadges(visibleBadges) || [],
-    // 其余非错误的运行态读数仍走原 runtime-badge（票 03）；error 已统一进左侧三角
+    // 其余非错误的运行态读数仍走原 runtime-badge（票 03）；error 已统一进独立大徽标
     badge && !isRtError ? [h('span', {
       class: 'alpha-node__runtime-badge',
       title: badge.title,
@@ -294,7 +295,8 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
         pointerEvents: 'none',
       },
     }, badge.icon)] : [],
-    h('div', { class: 'alpha-node__tile-face' }, hasError ? [] : [
+    h('div', { class: 'alpha-node__tile-face' }, [
+      // 中间原图标恒渲染，错误大徽标不替换也不占用这一格（2026-12-24 用户纠偏）
       // 芯片（圆底 + 字形 + 运行进度环）只有一枚组件，几处消费点共用 —— 见 node-chip.ts 头注；键由 nodeIconKey 一处解析：绕过它自己递 null 给工厂，就会「画布念一枚、页签念另一枚」
       nodeChip({
         type: nodeName,

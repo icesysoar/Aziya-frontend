@@ -39,8 +39,10 @@ describe('node tile runtime badge', () => {
     expect(mark.exists()).toBe(true)
     expect(mark.find('.an-error-tri').exists()).toBe(true)
     expect(mark.attributes('title')).toContain('出错')
-    // 原图标芯片被三角替代
-    expect(wrapper.find('.an-chip').exists()).toBe(false)
+    // 原中间图标不动；红三角是独立的一枚大徽标，不替换也不占用图标位
+    expect(wrapper.find('.an-chip').exists()).toBe(true)
+    expect(wrapper.find('.alpha-node__tile-face .an-chip').exists()).toBe(true)
+    expect(wrapper.find('.alpha-node__tile-face .alpha-node__tile-error').exists()).toBe(false)
   })
 
   it('renders run for a cooking runtime state', () => {

@@ -100,7 +100,7 @@ describe('Node Info（Houdini 实拍结构：标题 + 折叠错误区 + 三角�
     const mark = wrapper.find('.alpha-node__tile-error')
     expect(mark.exists()).toBe(true)
     expect(mark.attributes('role')).toBe('button')
-    expect(wrapper.find('.an-chip').exists()).toBe(false)
+    expect(wrapper.find('.an-chip').exists()).toBe(true)
     await mark.trigger('click')
     expect(isNodeInfoOpen()).toBe(true)
     expect(nodeInfoElement()?.querySelector('.an-node-info__msg')?.textContent).toContain('执行器报错')
@@ -132,7 +132,7 @@ describe('Node Info（Houdini 实拍结构：标题 + 折叠错误区 + 三角�
       info: { errors: ['包加载失败：入口文件缺失 装好对应节点包，或在「节点包」里确认已启用；修好后重载工作流即可恢复。'] },
     })
     expect(wrapper.find('.alpha-node__tile-name').text()).toBe('demo.missing/node')
-    expect(wrapper.find('.an-chip').exists()).toBe(false)
+    expect(wrapper.find('.an-chip').exists()).toBe(true)
     await wrapper.find('.alpha-node__tile-error').trigger('click')
     expect(isNodeInfoOpen()).toBe(true)
     const text = nodeInfoElement()?.querySelector('.an-node-info__msg')?.textContent || ''

@@ -116,11 +116,11 @@ describe('八种状态逐一渲染', () => {
     expect(w.findAll('.alpha-node__tile-error').length).toBe(1)
   })
 
-  it('出错节点靠 Houdini 红色三角表达，不再加旧红描边，原图标芯片被替换', () => {
+  it('出错节点靠 Houdini 红色三角表达，不再加旧红描边，原图标芯片保持不动', () => {
     setNodeRuntime('a', { status: 'error', cookCount: 1, revision: 1, cached: false })
     const w = mountTile()
     expect(w.find('.alpha-node__tile').attributes('data-runtime-danger')).toBeUndefined()
     expect(w.find('.alpha-node__tile-error').exists()).toBe(true)
-    expect(w.find('.an-chip').exists()).toBe(false)
+    expect(w.find('.an-chip').exists()).toBe(true)
   })
 })

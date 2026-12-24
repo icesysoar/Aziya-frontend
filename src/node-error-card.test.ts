@@ -90,13 +90,14 @@ describe('未注册节点的 Houdini 错误徽标（替代 Vue Flow 默认白卡
     expect(visibleText).not.toContain('找不到这个节点的定义')
     expect(byClass('an-missing-node__reason')).toBeUndefined()
     expect(byClass('an-missing-node__hint')).toBeUndefined()
-    // 错误表现：红色三角感叹号（替掉原图标 chip）；不再是名字下方红点
+    // 错误表现：中间原图标 chip 不动；红色三角感叹号是独立大徽标（Houdini Large badge behind the node）
     const mark = byClass('alpha-node__tile-error')
     expect(mark).toBeTruthy()
     expect(mark?.props?.role).toBe('button')
     expect(String(mark?.props?.title)).toContain('找不到这个节点的定义')
     expect(byClass('an-error-tri')).toBeTruthy()
-    expect(byClass('an-chip')).toBeUndefined()
+    expect(byClass('an-chip')).toBeTruthy()
+    expect(String(byClass('alpha-node__tile-face')?.children?.find((c: any) => classOf(c).includes('an-chip'))?.props?.class)).toContain('an-chip')
     expect(byClass('alpha-node__tile-badge')).toBeUndefined()
     const handles = nodes.filter((n) => n.props?.id && String(n.props.id).startsWith('type:'))
     expect(handles.map((h) => h.props?.id).sort()).toEqual(['type:prompt:STRING', 'type:result:STRING'])
@@ -119,10 +120,12 @@ describe('未注册节点的 Houdini 错误徽标（替代 Vue Flow 默认白卡
     expect(skin).not.toContain('--vf-node-bg: #fff')
     // 错误节点不自带整卡皮肤/背景/边框/阴影，牌形制全交给 Houdini 瓦片
     expect(skin).not.toMatch(/\.an-missing-node\s*\{[^}]*(background|border|box-shadow)/)
-    // 错误大徽标：牌左缘红色三角感叹号（Houdini Large badge）
-    expect(skin).toMatch(/\.alpha-node__tile-error\s*\{[^}]*position:\s*absolute[^}]*left:\s*-12px[^}]*cursor:\s*pointer/)
+    // 错误大徽标：节点后方独立一层（Houdini Large badge = behind the node），与原图标无关
+    expect(skin).toMatch(/\.alpha-node__tile-error\s*\{[^}]*position:\s*absolute[^}]*left:\s*-12px[^}]*z-index:\s*-1[^}]*cursor:\s*pointer/)
     expect(skin).toMatch(/\.an-error-tri__bg\s*\{[^}]*fill:\s*currentColor/)
     expect(skin).toContain('GraphLargeBadgeSize')
+    expect(skin).toContain('GraphLargeBadgeLeftShift')
+    expect(skin).toContain('behind the node')
     expect(skin).toContain('NETVIEW_error_badge_large')
     expect(skin).toContain('badges.txt')
   })
