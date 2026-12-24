@@ -89,7 +89,7 @@ function actUseLast(): void {
         :step="1"
         @update:model-value="write({ seed: Math.trunc(Number($event)) })"
       />
-      <button class="seed-board__btn seed-board__btn--icon" type="button" title="立即换一个随机数（不改档位）" @click="rollSeed">🎲</button>
+      <button class="azb__btn an-control-btn seed-board__btn seed-board__btn--icon" type="button" data-shell-control="button" title="立即换一个随机数（不改档位）" @click="rollSeed">🎲</button>
     </label>
     <label class="seed-board__field">
       <span class="seed-board__label">队列执行后</span>
@@ -108,9 +108,9 @@ function actUseLast(): void {
       />
     </label>
     <div class="seed-board__btnrow">
-      <button class="seed-board__btn" type="button" @click="actRandomize">每次随机</button>
-      <button class="seed-board__btn" type="button" @click="actNewFixed">新固定随机</button>
-      <button class="seed-board__btn" type="button" @click="actUseLast">用上次种子</button>
+      <button class="azb__btn an-control-btn seed-board__btn" type="button" data-shell-control="button" @click="actRandomize">每次随机</button>
+      <button class="azb__btn an-control-btn seed-board__btn" type="button" data-shell-control="button" @click="actNewFixed">新固定随机</button>
+      <button class="azb__btn an-control-btn seed-board__btn" type="button" data-shell-control="button" @click="actUseLast">用上次种子</button>
     </div>
     <!-- 本轮实际进图的那个种子：这是「界面显示的 / 编译进图的 / 回填的」三处同一个数的唯一可见凭据 -->
     <p v-if="resolved !== null" class="seed-board__readout">本轮种子 {{ resolved }}</p>
@@ -122,13 +122,13 @@ function actUseLast(): void {
 .seed-board {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px;
+  gap: var(--an-control-gap-sm);
+  padding: var(--an-control-pad-x);
 }
 .seed-board__field {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--an-control-gap-sm);
 }
 .seed-board__label {
   flex: 0 0 auto;
@@ -145,17 +145,9 @@ function actUseLast(): void {
   min-width: 0;
 }
 .seed-board__stepper { flex: 1 1 auto; min-width: 0; }
-.seed-board__btnrow { display: flex; gap: 6px; flex-wrap: wrap; }
-.seed-board__btn {
-  font: var(--an-font-caption);
-  color: var(--an-card-foreground);
-  background: var(--an-input);
-  border: 1px solid var(--an-input-border);
-  border-radius: var(--an-radius-md);
-  padding: 3px 8px;
-  cursor: pointer;
-}
-.seed-board__btn:hover { background: var(--an-hover); }
+.seed-board__btnrow { display: flex; gap: var(--an-control-gap-sm); flex-wrap: wrap; }
+/* 按钮皮肤由壳基类 .azb__btn 决定（四枚钮都挂 azb__btn an-control-btn 与 data-shell-control="button"），
+   本文件只留版面钩子，不再自写字体/颜色/底色/边框/圆角/内距/悬停/禁用。 */
 .seed-board__btn--icon { flex: 0 0 auto; }
 .seed-board__readout {
   margin: 0;

@@ -53,8 +53,9 @@ defineEmits<{ (e: 'run'): void }>()
         <slot name="actions" />
         <button
           v-if="run"
-          class="azb__btn azb__btn--primary azb__btn--run"
+          class="azb__btn an-control-btn azb__btn--primary azb__btn--run"
           type="button"
+          data-shell-control="button"
           :disabled="runBusy || runDisabled"
           :title="runHint || '就地运行本节点：自动先补跑它的全部上游，再刷新本板'"
           @click="$emit('run')"

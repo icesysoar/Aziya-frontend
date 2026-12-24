@@ -36,7 +36,9 @@ export function wqCapability(spec) {
             description: spec.description,
             widgets,
             ports: {
-                input: Object.fromEntries(Object.entries(inputs).map(([p, t]) => [p, { type: t, zone: 'top' }])),
+                // §11 P6：输入口显式表态 required；本包旧声明未标 required（运行时等价默认按可选），
+                // 执行器均由 panel/state 兜底，故显式声明 false，不改既有工作流的连接语义。
+                input: Object.fromEntries(Object.entries(inputs).map(([p, t]) => [p, { type: t, zone: 'top', required: false }])),
                 output: Object.fromEntries(Object.entries(outputs).map(([p, t]) => [p, { type: t, zone: 'bottom' }])),
             },
         },

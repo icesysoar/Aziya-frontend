@@ -61,7 +61,8 @@ export const bashTool: AgentTool = {
     'Run a shell command in the session working directory and return its stdout/stderr with a trailing status marker ' +
     '([exit code: N] / [timed out after Nms]). A non-zero exit code is normal output, not a failure — read the message ' +
     'and decide the next step. On Windows this executes through PowerShell; elsewhere through bash -lc. ' +
-    'Each call runs in a fresh shell (no state carried over). Use it for builds, tests, git and other CLI work; ' +
+    'By default each call runs in a fresh shell; pass persistent:true to reuse a per-session shell so cwd/exported env ' +
+    'carry over (pass reset:true to reset it first). Use it for builds, tests, git and other CLI work; ' +
     'use read/glob/grep instead of cat/find/grep for file inspection.',
   parameters: {
     type: 'object',
@@ -70,6 +71,8 @@ export const bashTool: AgentTool = {
       description: { type: 'string', description: '5-10 词的命令用途说明（给人看）' },
       timeoutMs: { type: 'number', description: `超时毫秒（默认 ${DEFAULT_TIMEOUT_MS}，上限 ${MAX_TIMEOUT_MS}）` },
       run_in_background: { type: 'boolean', description: 'true = 转入后台立即返回 job_id（长命令不占轮次），随后用 job_output 轮询输出' },
+      persistent: { type: 'boolean', description: 'true = 复用按会话隔离的常驻 shell（保持 cwd/env），适合 cd/激活环境后的连续命令' },
+      reset: { type: 'boolean', description: 'true = 先重置该会话的常驻 shell（清空 cwd/env），再执行本条命令' },
     },
     required: ['command', 'description'],
   },
@@ -90,6 +93,28 @@ export const bashTool: AgentTool = {
         okDir = false
       }
       if (!okDir) throw new Error(`工作目录不存在或不是目录：${workdir}（请检查会话工作目录设置）`)
+    }
+    const persistent = args.persistent === true || args.persistent === 'true'
+    const wantReset = args.reset === true || args.reset === 'true'
+    if (persistent && !(args.run_in_background === true || args.run_in_background === 'true')) {
+      const ownerKey = `bash:${ctx?.sessionId || ctx?.agentId || 'default'}:${workdir}`
+      const { killPersistentShell, runPersistentCommand } = await import('./core-persistent-shell.ts')
+      if (wantReset) killPersistentShell(ownerKey)
+      const r = await runPersistentCommand(command, { ownerKey, cwd: workdir, timeoutMs, signal: ctx?.signal })
+      const parts: string[] = []
+      if (wantReset) parts.push('常驻 bash 已重置：从当前工作目录与干净环境开始。')
+      if (r.truncated) parts.push('（输出头部被终端缓冲上限截掉，下面是保留的后半段）')
+      if (r.text) parts.push(r.text)
+      if (r.timedOut) parts.push(`[timed out after ${timeoutMs}ms]`)
+      if (typeof r.exitCode === 'number') parts.push(`[exit code: ${r.exitCode}]`)
+      if (r.shellExited) {
+        parts.push(r.shellExited.signal
+          ? `[shell killed by signal: ${r.shellExited.signal}]`
+          : `[shell exited: code ${r.shellExited.code ?? 'null'}]`)
+      }
+      if (r.reset) parts.push('常驻 shell 已重置：下一次调用从工作区与干净环境开始。')
+      const text = parts.join('\n')
+      return r.timedOut ? { __text: text, __ok: false } : { __text: text }
     }
     const cp = await import('node:child_process')
     const { bin, args: shellArgs } = shellSpec(command)

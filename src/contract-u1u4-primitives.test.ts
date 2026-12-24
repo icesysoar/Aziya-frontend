@@ -44,11 +44,12 @@ describe('U1 §16 属性数据流上的通用原语与 r9 台账', () => {
     expect(master).toMatch(/^> 契约版本：`contract-11`/m)
     const lines = master.split(/\r?\n/)
     const ledger = lines.filter((line) => /^> r\d+ · \d{4}-\d{2}-\d{2} · /.test(line))
-    expect(ledger.length).toBe(9)
+    expect(ledger.length).toBeGreaterThanOrEqual(9)
     expect(ledger.slice(0, 8).map((line) => line.split(' · ')[0])).toEqual([
       '> r1', '> r2', '> r3', '> r4', '> r5', '> r6', '> r7', '> r8',
     ])
     expect(ledger[8]).toMatch(/^> r9 · 2026-12-23 · .+/)
+    for (let i = 9; i < ledger.length; i += 1) expect(ledger[i]).toMatch(/^> r(?:1\d|\d+) · \d{4}-\d{2}-\d{2} · .+/)
   })
 
   it('§16 写明通用原语签名、writeAttribute 单点、拓扑不变与失败即停报序号', () => {

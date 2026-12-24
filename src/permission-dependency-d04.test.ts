@@ -129,7 +129,9 @@ describe('D04 权限目录与越权拦截', () => {
     const hadWindow = 'window' in g
     const prevWindow = g.window
     const spy = vi.fn(async () => 'file-text')
-    g.window = { electron: { readFileText: spy } }
+    const img = { path: 'C:\\docs\\a.png', name: 'a.png', mime: 'image/png', dataUrl: 'data:image/png;base64,AA==', bytes: 1 }
+    const imgSpy = vi.fn(async () => img)
+    g.window = { electron: { readFileText: spy, readFileDataUrl: imgSpy } }
     const ids: string[] = []
     const withCtx = async (permissions: string[], fn: (ctx: ShellPackageContext) => Promise<void>): Promise<void> => {
       const id = `demo-${ids.length}-${Date.now()}`
@@ -148,12 +150,16 @@ describe('D04 权限目录与越权拦截', () => {
     try {
       await withCtx([], async (ctx) => {
         await expect(ctx.readFileText('C:\\docs\\a.json')).rejects.toThrow('files.read')
+        await expect(ctx.readFileDataUrl('C:\\docs\\a.png')).rejects.toThrow('files.read')
       })
       expect(spy).not.toHaveBeenCalled()
+      expect(imgSpy).not.toHaveBeenCalled()
       await withCtx(['files.read'], async (ctx) => {
         await expect(ctx.readFileText('C:\\docs\\a.json')).resolves.toBe('file-text')
+        await expect(ctx.readFileDataUrl('C:\\docs\\a.png')).resolves.toEqual(img)
       })
       expect(spy).toHaveBeenCalledWith('C:\\docs\\a.json')
+      expect(imgSpy).toHaveBeenCalledWith('C:\\docs\\a.png', undefined)
     } finally {
       for (const id of ids) unregisterShellPackage(id)
       if (hadWindow) g.window = prevWindow; else delete g.window
@@ -182,6 +188,17 @@ describe('D04 权限目录与越权拦截', () => {
     const { root: root4 } = makeRoot()
     const fileGood = makePkg(root4, 'file-good', { permissions: ['files.read'], source: "export function register(ctx) { ctx.readFileText('C:\\\\a.txt') }\n" })
     expect(checkPackageContract(fileGood).errors).toEqual([])
+
+    const { root: root5 } = makeRoot()
+    const imgBad = makePkg(root5, 'img-bad', { permissions: [], source: "export function register(ctx) { ctx.readFileDataUrl('C:\\\\a.png') }\n" })
+    const imgCheck = checkPackageContract(imgBad)
+    expect(imgCheck.ok).toBe(false)
+    expect(imgCheck.errors.join('\n')).toContain('CN-02')
+    expect(imgCheck.errors.join('\n')).toContain('files.read')
+
+    const { root: root6 } = makeRoot()
+    const imgGood = makePkg(root6, 'img-good', { permissions: ['files.read'], source: "export function register(ctx) { ctx.readFileDataUrl('C:\\\\a.png') }\n" })
+    expect(checkPackageContract(imgGood).errors).toEqual([])
   })
 })
 

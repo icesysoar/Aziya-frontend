@@ -92,19 +92,19 @@ function onUp(e: PointerEvent): void {
   display: flex;
   flex-direction: column;
   width: 200px;
-  border: 1px solid var(--an-border);
-  border-radius: var(--an-radius-sm);
+  border: var(--an-control-border-width) solid var(--an-border);
+  border-radius: var(--an-control-radius-md);
   background: var(--an-background);
   box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
   overflow: hidden;
   user-select: none;
 }
 .canvas-minimap__title {
-  font-size: 11px;
+  font-size: var(--an-control-font-size-micro);
   line-height: 18px;
-  padding: 2px 8px;
+  padding: 2px var(--an-control-pad-x);
   color: var(--an-muted-foreground);
-  border-bottom: 1px solid var(--an-border);
+  border-bottom: var(--an-control-border-width) solid var(--an-border);
   background: var(--an-background);
 }
 .canvas-minimap__svg {
@@ -125,7 +125,7 @@ function onUp(e: PointerEvent): void {
 .canvas-minimap__node.is-group { fill: var(--an-primary); opacity: 0.18; }
 .canvas-minimap__node.is-draw { display: none; }
 .canvas-minimap__view {
-  fill: color-mix(in srgb, var(--an-primary) 16%, transparent);
+  fill: var(--an-primary-soft);
   stroke: var(--an-primary);
   stroke-width: 1.5;
 }

@@ -127,6 +127,8 @@ contextBridge.exposeInMainWorld('electron', {
   pickFiles: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multi?: boolean }) => ipcRenderer.invoke('dialog:pick-files', p || {}),
   // 读本地文件文本（节点包 ctx.readFileText 用，contract-12）：入参是 pickFiles 回的绝对路径；主进程三道闸，失败回 null
   readFileText: (abs: string) => ipcRenderer.invoke('file:read-text', abs),
+  // 读本地图片为 data URL（节点包 ctx.readFileDataUrl 用）：主进程校验绝对路径/普通文件/图片白名单/大小上限
+  readFileDataUrl: (abs: string, opts?: { maxBytes?: number }) => ipcRenderer.invoke('file:read-data-url', abs, opts || {}),
   // 设置那一屏的独立窗口。开 = show（主进程已预热/没有则现装配），关 = hide 不销毁
   openSettingsWindow: () => ipcRenderer.invoke('settings:open-window'),
   closeSettingsWindow: () => ipcRenderer.invoke('settings:close-window'),
@@ -166,6 +168,24 @@ contextBridge.exposeInMainWorld('electron', {
   // 壳内那扇「AI 浏览器」独立窗（的落点窗）。开 = 装配+上屏+顺手起领帧宿主，关 = hide 不销毁
   openShellBrowser: (url?: string) => ipcRenderer.invoke('shell-browser:open-window', url ? { url } : {}),
   closeShellBrowser: () => ipcRenderer.invoke('shell-browser:close-window'),
+  // B3 预览送对话：浏览器窗把「拾取到的元素」上报主进程 → 主窗包订阅；页面 console 同理
+  shellBrowserReportPick: (p: Record<string, unknown>) => ipcRenderer.send('shell-browser:report-pick', p),
+  onShellBrowserElementPick: (cb: (p: Record<string, unknown>) => void) => {
+    const handler = (_e: unknown, p: Record<string, unknown>) => cb(p || {})
+    ipcRenderer.on('shell-browser:element-pick', handler as never)
+    return () => { ipcRenderer.removeListener('shell-browser:element-pick', handler as never) }
+  },
+  onShellBrowserConsole: (cb: (p: Record<string, unknown>) => void) => {
+    const handler = (_e: unknown, p: Record<string, unknown>) => cb(p || {})
+    ipcRenderer.on('shell-browser:console', handler as never)
+    return () => { ipcRenderer.removeListener('shell-browser:console', handler as never) }
+  },
+  // P1-11 飞书桥（主进程持凭据/调 API）：包经 ctx.integrations.lark 使用
+  larkStatus: () => ipcRenderer.invoke('shell-lark:status'),
+  larkAuthorize: (scope: string) => ipcRenderer.invoke('shell-lark:authorize', { scope }),
+  larkListDocs: (opts?: { query?: string; limit?: number }) => ipcRenderer.invoke('shell-lark:list-docs', opts || {}),
+  larkListContacts: (opts?: { query?: string; limit?: number }) => ipcRenderer.invoke('shell-lark:list-contacts', opts || {}),
+  larkFetchDoc: (id: string) => ipcRenderer.invoke('shell-lark:fetch-doc', { id: String(id || '') }),
   // 扩展管理（设置窗「扩展」页）：列已装 / 开（装载）/ 关（停用或移除）
   shellExtensionsList: () => ipcRenderer.invoke('shell-extensions:list'),
   shellExtensionsEnable: (dir: string) => ipcRenderer.invoke('shell-extensions:enable', dir),

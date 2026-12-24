@@ -25,6 +25,44 @@
   --an-btn-tile-radius: 5px;
   --an-btn-filled-radius: 6px;
   --an-btn-glyph-size: 12px;
+
+  /* ── 四类壳控件统一 token（T1 对账补齐 2026-12-24；JS 真相源 = node-plate-tokens.ts CONTROL）──
+     dropdown 下拉 / output 输出窗口 / button 按钮 / popover 悬浮弹窗 的统一几何档。
+     逐值取本仓已锁定 token 或既有现网真值（零视觉变化、零臆造像素档）：
+     · 圆角走已锁 --an-radius-sm/md/pill 与 --an-btn-filled-radius；
+     · 间距走已锁 --an-space-1/2/15/25 与现网 .azb__btn gap 3px；
+     · 字号走 typography.css 已锁 --an-text-xs/base/lg；
+     · 高度/图标走 --an-widget-h/-sm/-md、--an-btn-icon/tile/glyph 与现网真值。
+     消费侧一律 var(--an-control-*)，逐值交叉断言见后续控件 token 锁。 */
+  --an-control-radius-sm: 4px;
+  --an-control-radius-md: 8px;
+  --an-control-radius-pill: 999px;
+  --an-control-radius-filled: 6px;
+  --an-control-gap: 4px;
+  --an-control-gap-sm: 6px;
+  --an-control-gap-md: 8px;
+  --an-control-btn-gap: 3px;
+  --an-control-pad-x: 8px;
+  --an-control-pad-y: 4px;
+  --an-control-pad-menu: 4px;
+  --an-control-menu-item-pad-y: 6px;
+  --an-control-menu-item-pad-x: 10px;
+  --an-control-font-size-micro: 11px;
+  --an-control-font-size-base: 12px;
+  --an-control-font-size-menu: 14px;
+  --an-control-btn-height: 22px;
+  --an-control-select-height: 28px;
+  --an-control-select-height-md: 26px;
+  --an-control-icon-size: 22px;
+  --an-control-tile-size: 24px;
+  --an-control-glyph-size: 12px;
+  --an-control-select-chevron: 13px;
+  --an-control-select-check: 14px;
+  --an-control-border-width: 1px;
+  --an-control-output-width: 340px;
+  --an-control-output-height: 280px;
+  --an-control-output-min-width: 240px;
+  --an-control-output-min-height: 180px;
   --an-radius-lg: 12px;
   --an-radius-xl: 14px;
   /* 胶囊圆角（2026-12-16 节点包外观归一补齐）：wq-blueprint 原包私有 --azb-pill-radius /

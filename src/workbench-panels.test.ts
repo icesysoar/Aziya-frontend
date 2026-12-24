@@ -683,6 +683,36 @@ describe('扩展块：正式接入 trae-workflow 所需能力', () => {
     expect(calls).toEqual(['in:next', 'submit', 'tool:publish', 'toggle:dir:g:W:src', 'group-act:worktree:stage-all', 'item:src/a.ts', 'item-act:src/a.ts:stage', 'prompt', 'prompt-menu', 'file:src/a.ts', 'entry:c1', 'graph-toggle'])
   })
 
+  it('sourceControl：审查 prompt 提供 items 时下拉菜单直选任务并回 onSelect', () => {
+    const calls: string[] = []
+    const vnode = shellWorkbenchPanels.sourceControl({
+      review: {
+        label: '智能体审查', collapsed: false,
+        prompt: {
+          label: '审查',
+          items: [
+            { id: 'summary-review', label: '总结并审查' },
+            { id: 'review', label: '审查', active: true },
+            { id: 'summary', label: '总结' },
+          ],
+          onSelect: (id) => calls.push(`select:${id}`),
+        },
+      },
+    }) as unknown as VNode
+    const text = allText(vnode)
+    expect(text).toContain('总结并审查')
+    expect(text).toContain('审查')
+    expect(text).toContain('总结')
+    expect((vnode as any).props?.['data-prompt']).toBeUndefined()
+    const menu = findAll(vnode, (v) => (v.props as any)?.['data-prompt'] === 'menu')[0]
+    expect(menu?.type).toBe('summary')
+    const opt = findAll(vnode, (v) => (v.props as any)?.['data-prompt-item'] === 'review')[0]
+    expect(opt).toBeTruthy()
+    ;(opt!.props as any).onClick()
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-prompt-item'] === 'summary')[0].props as any).onClick()
+    expect(calls).toEqual(['select:review', 'select:summary'])
+  })
+
   it('sourceControl：图形区折叠后不渲染条目，区头仍可点开', () => {
     const vnode = shellWorkbenchPanels.sourceControl({
       graph: { title: '图形', collapsed: true, onToggle: () => {}, entries: [{ id: 'c1', subject: 's1' }] },
@@ -729,6 +759,20 @@ describe('扩展块：正式接入 trae-workflow 所需能力', () => {
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-statusbar__item') && classOf(v).includes('is-end')).length).toBe(1)
   })
 
+  it('editor 选区：onSelection 回传起止行列与所选原文（可跨行）', () => {
+    const sels: Array<{ startLine: number; startCol: number; endLine: number; endCol: number; text: string }> = []
+    const vnode = shellWorkbenchPanels.editor({
+      document: { kind: 'code', lines: ['a', 'b', 'c'], editable: true, onSelection: (sel) => sels.push(sel) },
+    }) as unknown as VNode
+    const code = findAll(vnode, (v) => classOf(v).includes('an-wb-code__area'))[0] as any
+    ;(code.props as any).onSelect({ target: { value: 'a\nb\nc', selectionStart: 2, selectionEnd: 7 } })
+    ;(code.props as any).onClick({ target: { value: 'a\nb\nc', selectionStart: 4, selectionEnd: 4 } })
+    expect(sels).toEqual([
+      { startLine: 2, startCol: 1, endLine: 3, endCol: 2, text: 'b\nc' },
+      { startLine: 3, startCol: 1, endLine: 3, endCol: 1, text: '' },
+    ])
+  })
+
   it('editor diff：多文件差异按 section 渲染，meta/add/del 行有状态类', () => {
     const vnode = shellWorkbenchPanels.editor({ document: { kind: 'diff', files: [
       { id: 'a', file: 'src/a.ts', lines: [{ kind: 'meta', text: '+1 -0' }, { kind: 'hunk', text: '@@ -1 +1 @@' }, { kind: 'add', text: 'x', oldNo: '', newNo: 1 }] },
@@ -750,7 +794,7 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
       headerMenu: [{ id: 'export', icon: 'ellipsis', label: '导出会话' }],
       onHeaderAction: (id: string) => calls.push(`head:${id}`),
       messages: [
-        { id: 'u1', role: 'user', content: '修一下 bug', contexts: [{ id: 'c1', label: 'CLAUDE.md' }], actions: [{ id: 'copy', icon: 'copy', title: '复制' }] },
+        { id: 'u1', role: 'user', content: '修一下 bug', contexts: [{ id: 'c1', label: 'CLAUDE.md', title: '第 3-5 行摘录' }], actions: [{ id: 'copy', icon: 'copy', title: '复制' }] },
         { id: 'a1', role: 'assistant', model: 'sonnet', content: '已修复', tools: [{ id: 't1', name: 'bash', status: 'success', title: '运行测试', summary: 'npm test' }], actions: [{ id: 'delete', icon: 'discard', title: '删除' }] },
       ],
       queue: { label: '2/3 个任务已完成', onConfirm: () => calls.push('confirm') },
@@ -758,7 +802,7 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
       followups: [{ id: 'f1', title: '继续完成上面的任务' }],
       onMessageAction: (id: string, action: string) => calls.push(`msg:${id}:${action}`),
       onSuggestion: (id: string) => calls.push(`suggest:${id}`),
-      composer: { value: '', autoApprove: { label: '自动审批', active: true }, agent: { label: 'Agent' }, model: { label: 'sonnet' }, microphone: { icon: 'attach', title: '语音' }, send: { onSend: () => calls.push('send') }, onInput: (v: string) => calls.push(`input:${v}`) },
+      composer: { value: '', contexts: [{ id: 'c2', label: 'app.ts', title: '第 3-5 行摘录' }], autoApprove: { label: '自动审批', active: true }, agent: { label: 'Agent' }, model: { label: 'sonnet' }, microphone: { icon: 'attach', title: '语音' }, send: { onSend: () => calls.push('send') }, onInput: (v: string) => calls.push(`input:${v}`) },
     } as any) as unknown as VNode
     expect((vnode.props as any)['data-panel']).toBe('workbench.agentChat')
     expect(allText(vnode)).toContain('TRAE 对话')
@@ -767,6 +811,8 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
     expect(String((md.props as any).innerHTML)).toContain('已修复')
     expect(allText(vnode)).toContain('参考内容')
     expect(allText(vnode)).toContain('自动审批')
+    const ctxChip = findAll(vnode, (v) => (v.props as any)?.['data-context'] === 'c2')[0]
+    expect((ctxChip.props as any).title).toBe('第 3-5 行摘录')
     expect(findAll(vnode, (v) => (v.props as any)?.['data-message'] === 'u1').length).toBe(1)
     expect(findAll(vnode, (v) => (v.props as any)?.['data-tool'] === 't1').length).toBe(1)
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__input')).length).toBe(1)
@@ -775,6 +821,32 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
     ;(findAll(vnode, (v) => (v.props as any)?.['data-suggestion'] === 'f1')[0].props as any).onClick()
     ;(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__send'))[0].props as any).onClick()
     expect(calls).toEqual(['msg:u1:copy', 'confirm', 'suggest:f1', 'send'])
+  })
+
+  it('composer suggestions：输入建议内联展示候选并回 onSuggestionSelect', () => {
+    const calls: string[] = []
+    const vnode = shellWorkbenchPanels.agentChat({ composer: {
+      value: '/sk',
+      suggestions: [
+        { id: '/skill review', label: '/skill review', description: '代码审查', kind: 'skill', active: true },
+        { id: '/compact', label: '/compact', kind: 'command' },
+      ],
+      onSuggestionSelect: (id: string) => calls.push(`pick:${id}`),
+      send: {},
+    } } as any) as unknown as VNode
+    const box = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__suggestions'))[0]
+    expect(box, '有 suggestions 时渲染建议列表').toBeTruthy()
+    expect(allText(box)).toContain('/skill review')
+    expect(allText(box)).toContain('代码审查')
+    expect(allText(box)).toContain('技能')
+    expect(allText(box)).toContain('命令')
+    const first = findAll(vnode, (v) => (v.props as any)?.['data-composer-suggestion'] === '/skill review')[0]
+    expect(first).toBeTruthy()
+    ;(first.props as any).onClick()
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-composer-suggestion'] === '/compact')[0].props as any).onClick()
+    expect(calls).toEqual(['pick:/skill review', 'pick:/compact'])
+    const plain = shellWorkbenchPanels.agentChat({ composer: { value: '/', send: {} } } as any) as unknown as VNode
+    expect(findAll(plain, (v) => classOf(v).includes('an-wb-chat__suggestions')).length).toBe(0)
   })
 
   it('composer ＋更多：onMore 按钮出现；menu 浮层项回传 id，无 menu 时不画浮层', () => {
@@ -862,6 +934,28 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
       ;(btn.props as any).onClick()
     }
     expect(calls.slice(-3)).toEqual(['toggle', 'agent-select', 'model-select'])
+  })
+
+  it('terminal 选区：输出区 mouseup 回传所选纯文本（含清空为 空串）', () => {
+    const sels: string[] = []
+    const vnode = shellWorkbenchPanels.terminal({
+      lines: [{ id: 'l1', text: 'dir output' }, { id: 'l2', text: 'second line' }],
+      command: { value: '', onInput: () => {}, onSubmit: () => {} },
+      onSelection: (text: string) => sels.push(text),
+    }) as unknown as VNode
+    const out = findAll(vnode, (v) => classOf(v).includes('an-wb-terminal__output'))[0] as any
+    const el = { contains: () => true } as unknown as HTMLElement
+    const prev = (globalThis as any).window
+    ;(globalThis as any).window = { getSelection: () => ({ rangeCount: 1, getRangeAt: () => ({ commonAncestorContainer: el }), toString: () => 'second line' }) }
+    try {
+      out.props.onMouseUp({ currentTarget: el })
+      ;(globalThis as any).window.getSelection = () => ({ rangeCount: 0, getRangeAt: () => ({ commonAncestorContainer: el }), toString: () => '' })
+      out.props.onKeyUp({ currentTarget: el })
+    } finally {
+      if (prev === undefined) delete (globalThis as any).window
+      else (globalThis as any).window = prev
+    }
+    expect(sels).toEqual(['second line', ''])
   })
 
   it('explorer / terminal：树与命令行只收业务数据，回调带回真实路径与命令', () => {
@@ -1472,6 +1566,103 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     expect(origKeys(fu as VNode), '箭头是原版 arrowRight').toContain('arrowRight')
     expect(allText(fu as VNode)).toContain('继续完成')
     expect(css(), '不再伪元素字符箭头').not.toMatch(/\.an-wb-chat__followup::after/)
+  })
+
+  it('P1-14 行内重命名：explorer 编辑态输入/Enter 提交/Esc 取消/行内错误，未编辑保留重命名入口', () => {
+    const calls: string[] = []
+    const editing = shellWorkbenchPanels.explorer({
+      nodes: [{
+        id: 'n1', path: 'src/a.ts', name: 'a.ts', kind: 'file',
+        editing: true, editValue: 'bad/name', editError: '路径非法',
+        onEditInput: (v) => calls.push(`input:${v}`),
+        onEditCommit: (v) => calls.push(`commit:${v}`),
+        onEditCancel: () => calls.push('cancel'),
+      }],
+    }) as unknown as VNode
+    expect(allText(editing)).toContain('路径非法')
+    const input = findAll(editing, (v) => (v.props as any)?.class === 'an-wb-tree__edit')[0]
+    expect(input).toBeTruthy()
+    expect((input.props as any).value).toBe('bad/name')
+    ;(input.props as any).onInput({ target: { value: 'b.ts' } })
+    ;(input.props as any).onKeydown({ key: 'Enter', preventDefault() {}, target: { value: 'b.ts' } })
+    ;(input.props as any).onKeydown({ key: 'Escape', preventDefault() {}, target: { value: 'b.ts' } })
+    expect(calls).toEqual(['input:b.ts', 'commit:b.ts', 'cancel'])
+
+    const idleCalls: string[] = []
+    const idle = shellWorkbenchPanels.explorer({
+      nodes: [{ id: 'n2', path: 'src/b.ts', name: 'b.ts', kind: 'file', onEditStart: () => idleCalls.push('start') }],
+    }) as unknown as VNode
+    const renameBtn = findAll(idle, (v) => (v.props as any)?.['data-action'] === 'rename')[0]
+    expect(renameBtn, '未编辑态保留重命名入口').toBeTruthy()
+    ;(renameBtn.props as any).onClick({ stopPropagation() {} })
+    expect(idleCalls).toEqual(['start'])
+  })
+
+  it('P1-14 行内重命名：taskList 编辑态输入/Enter 提交/Esc 取消/行内错误；旧 onRename 兼容', () => {
+    const calls: string[] = []
+    const editing = shellWorkbenchPanels.taskList({
+      projects: [{
+        key: 'p1',
+        sessions: [{
+          id: 's1', title: '旧标题', editing: true, editValue: '新标题', editError: '名称重复',
+          onEditInput: (v) => calls.push(`input:${v}`),
+          onEditCommit: (v) => calls.push(`commit:${v}`),
+          onEditCancel: () => calls.push('cancel'),
+        }],
+      }],
+    }) as unknown as VNode
+    expect(allText(editing)).toContain('名称重复')
+    const input = findAll(editing, (v) => (v.props as any)?.class === 'an-wb-task__edit')[0]
+    expect(input).toBeTruthy()
+    ;(input.props as any).onInput({ target: { value: '改名' } })
+    ;(input.props as any).onKeydown({ key: 'Enter', preventDefault() {}, stopPropagation() {}, target: { value: '改名' } })
+    ;(input.props as any).onKeydown({ key: 'Escape', preventDefault() {}, stopPropagation() {}, target: { value: '改名' } })
+    expect(calls).toEqual(['input:改名', 'commit:改名', 'cancel'])
+
+    const legacyCalls: string[] = []
+    const idle = shellWorkbenchPanels.taskList({
+      projects: [{ key: 'p2', sessions: [{ id: 's2', title: 'x', onRename: () => legacyCalls.push('rename') }] }],
+    }) as unknown as VNode
+    const btn = findAll(idle, (v) => (v.props as any)?.title === '重命名任务')[0]
+    expect(btn).toBeTruthy()
+    ;(btn.props as any).onClick({ stopPropagation() {} })
+    expect(legacyCalls).toEqual(['rename'])
+  })
+
+  it('P1-14 SCM 工具栏分支菜单：items 渲染下拉直选（高亮当前、回调 onSelectItem，旧 onToolbarAction 兼容）', () => {
+    const picked: string[] = []
+    const tools: string[] = []
+    const vnode = shellWorkbenchPanels.sourceControl({
+      title: '源代码管理',
+      toolbar: [{
+        id: 'switch-branch', icon: 'branch', title: '切换分支',
+        items: [
+          { id: 'main', label: 'main', active: true },
+          { id: 'dev', label: 'dev' },
+          { id: 'locked', label: 'locked', disabled: true },
+        ],
+        onSelectItem: (id: string) => picked.push(id),
+      }],
+      onToolbarAction: (id: string) => tools.push(id),
+    } as any) as unknown as VNode
+    const pop = findAll(vnode, (v) => (v.props as any)?.['data-tool-menu'] === 'switch-branch')[0]
+    expect(pop, '工具栏动作渲染 details 浮层').toBeTruthy()
+    const buttons = findAll(pop, (v) => (v.props as any)?.['data-action'] !== undefined)
+    expect(buttons.map((b) => (b.props as any)['data-action'])).toEqual(['main', 'dev', 'locked'])
+    expect(classOf(buttons[0])).toContain('is-active')
+    ;(buttons[1].props as any).onClick({ currentTarget: null })
+    expect(picked).toEqual(['dev'])
+    expect(tools, '菜单直选不再回落 onToolbarAction').toEqual([])
+
+    const more = shellWorkbenchPanels.sourceControl({
+      title: '源代码管理', toolbarStyle: 'more',
+      toolbar: [{ id: 'switch-branch', icon: 'branch', label: '切换分支', items: [{ id: 'main', label: 'main', active: true }] }],
+      onToolbarAction: (id: string) => tools.push(id),
+    } as any) as unknown as VNode
+    const item = findAll(more, (v) => (v.props as any)?.['data-action'] === 'main')[0]
+    expect(item, '更多菜单里也列出分支').toBeTruthy()
+    ;(item.props as any).onClick({ currentTarget: null })
+    expect(tools).toEqual(['main'])
   })
 
   it('E4 文件图标 code、markdown 走原版 SVG 而非手画 PATHS', () => {

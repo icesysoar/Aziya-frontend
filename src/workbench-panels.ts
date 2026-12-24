@@ -133,28 +133,74 @@ function graphToolbar(actions: WorkbenchAction[] | undefined, onAction: ((id: st
   }))
 }
 
-/** 题头动作：原版 SCM 只露一枚「…」，真动作收进菜单；其余面板仍逐枚图标。 */
+/** 题头动作：原版 SCM 只露一枚「…」，真动作收进菜单；其余面板仍逐枚图标。
+ *  动作带 `items`（如 SCM 切换分支）时渲染下拉列表，选中回调 onSelectItem（缺省回落 onAction）。 */
 function headerTools(actions: WorkbenchAction[] | undefined, variant: 'icons' | 'more' | undefined, onAction: ((id: string) => void) | undefined): VNodeChild {
   if (!Array.isArray(actions) || !actions.length) return null
+  const menuItemButton = (a: WorkbenchAction, it: NonNullable<WorkbenchAction['items']>[number]) => h('button', {
+    type: 'button',
+    class: ['an-wb__more-item', it.active ? 'is-active' : ''],
+    role: 'menuitemradio',
+    'aria-checked': it.active ? 'true' : 'false',
+    'data-action': it.id,
+    title: str(it.title) || str(it.label) || it.id,
+    disabled: !!it.disabled,
+    onClick: (ev: Event) => {
+      ;(ev.currentTarget as HTMLElement | null)?.closest?.('details')?.removeAttribute('open')
+      const fn = typeof a.onSelectItem === 'function' ? a.onSelectItem : onAction
+      call(fn, it.id)
+    },
+  }, [
+    it.icon ? anWbIcon(it.icon) : (it.active ? anWbIcon('check', 12) : null),
+    h('span', { class: 'an-wb__more-item-text' }, [
+      h('span', { class: 'an-wb__more-item-label' }, str(it.label) || it.id),
+    ]),
+  ])
   if (variant !== 'more') {
-    return h('div', { class: 'an-wb__tools' }, actions.map((a) => actionButton(a, (id) => call(onAction, id))))
+    return h('div', { class: 'an-wb__tools' }, actions.map((a) => {
+      const items = Array.isArray(a.items) ? a.items : []
+      if (!items.length) return actionButton(a, (id) => call(onAction, id))
+      const label = str(a.label)
+      const title = str(a.title) || label || a.id
+      const ico = a.icon ? anWbIcon(a.icon) : (label ? null : anWbIcon('ellipsis'))
+      return h('details', { class: ['an-wb__more', 'an-wb__tool-pop', a.active ? 'is-active' : ''], 'data-tool-menu': a.id }, [
+        h('summary', {
+          class: ['an-wb-iconbtn', label ? 'an-wb-iconbtn--labeled' : '', a.active ? 'is-active' : ''],
+          title,
+          'aria-label': title,
+          'aria-disabled': a.disabled ? 'true' : 'false',
+        }, [ico, label ? h('span', { class: 'an-wb-iconbtn__label' }, label) : null]),
+        h('div', { class: 'an-wb__more-menu', role: 'menu' }, items.map((it) => menuItemButton(a, it))),
+      ])
+    }))
   }
   return h('details', { class: 'an-wb__more', 'data-header-more': '' }, [
     h('summary', { class: 'an-wb__more-summary', title: '更多操作', 'aria-label': '更多操作' }, anWbIcon('ellipsis')),
-    h('div', { class: 'an-wb__more-menu', role: 'menu' }, actions.map((a) => h('button', {
-      type: 'button',
-      class: 'an-wb__more-item',
-      role: 'menuitem',
-      'data-action': a.id,
-      disabled: !!a.disabled,
-      onClick: (ev: Event) => {
-        ;(ev.currentTarget as HTMLElement | null)?.closest?.('details')?.removeAttribute('open')
-        call(onAction, a.id)
-      },
-    }, [
-      a.icon ? anWbIcon(a.icon) : null,
-      h('span', {}, str(a.label) || str(a.title) || a.id),
-    ]))),
+    h('div', { class: 'an-wb__more-menu', role: 'menu' }, actions.flatMap((a) => {
+      const items = Array.isArray(a.items) ? a.items : []
+      if (!items.length) {
+        return [h('button', {
+          type: 'button',
+          class: 'an-wb__more-item',
+          role: 'menuitem',
+          'data-action': a.id,
+          disabled: !!a.disabled,
+          onClick: (ev: Event) => {
+            ;(ev.currentTarget as HTMLElement | null)?.closest?.('details')?.removeAttribute('open')
+            call(onAction, a.id)
+          },
+        }, [
+          a.icon ? anWbIcon(a.icon) : null,
+          h('span', {}, str(a.label) || str(a.title) || a.id),
+        ])]
+      }
+      return [
+        h('div', { class: 'an-wb__more-menu-title', 'data-tool-menu-title': a.id }, [
+          h('span', {}, str(a.title) || str(a.label) || a.id),
+        ]),
+        ...items.map((it) => menuItemButton(a, it)),
+      ]
+    })),
   ])
 }
 
@@ -756,16 +802,44 @@ function reviewSection(review: SourceControlReview | undefined): VNodeChild | nu
         disabled: !!review.prompt.busy,
         onClick: () => call(review.prompt?.onTrigger),
       }, [h('span', { class: 'an-wb-review__prompt-label' }, str(review.prompt.label))]),
-      review.prompt.onMenu
-        ? h('button', {
-            type: 'button',
-            class: 'an-wb-review__prompt-menu',
-            title: '切换审查任务',
-            'aria-label': '切换审查任务',
-            'data-prompt': 'menu',
-            onClick: () => call(review.prompt?.onMenu),
-          }, anWbIcon('chevron-down'))
-        : null,
+      Array.isArray(review.prompt.items) && review.prompt.items.length && review.prompt.onSelect
+        ? h('details', { class: 'an-wb-review__prompt-details' }, [
+            h('summary', {
+              class: 'an-wb-review__prompt-menu',
+              title: '选择审查任务',
+              'aria-label': '选择审查任务',
+              'data-prompt': 'menu',
+            }, anWbIcon('chevron-down')),
+            h('div', { class: 'an-wb-review__prompt-list', role: 'menu' }, review.prompt.items.map((item) =>
+              h('button', {
+                type: 'button',
+                role: 'menuitemradio',
+                'aria-checked': item.active ? 'true' : 'false',
+                class: ['an-wb-review__prompt-option', item.active ? 'is-active' : ''],
+                title: str(item.title) || str(item.label),
+                disabled: !!item.disabled,
+                'data-prompt-item': item.id,
+                onClick: (ev?: Event) => {
+                  const details = (ev?.currentTarget as HTMLElement | null)?.closest?.('details')
+                  if (details) details.removeAttribute('open')
+                  call(review.prompt?.onSelect, item.id)
+                },
+              }, [
+                h('span', { class: 'an-wb-review__prompt-option-label' }, str(item.label)),
+                item.active ? h('span', { class: 'an-wb-review__prompt-option-check' }, anWbIcon('check')) : null,
+              ])
+            )),
+          ])
+        : review.prompt.onMenu
+          ? h('button', {
+              type: 'button',
+              class: 'an-wb-review__prompt-menu',
+              title: '切换审查任务',
+              'aria-label': '切换审查任务',
+              'data-prompt': 'menu',
+              onClick: () => call(review.prompt?.onMenu),
+            }, anWbIcon('chevron-down'))
+          : null,
     ]))
   }
   if (str(review.description)) {
@@ -1092,6 +1166,54 @@ function caretOf(el: HTMLTextAreaElement): { line: number; col: number } {
   return { line: lines.length, col: (lines[lines.length - 1]?.length || 0) + 1 }
 }
 
+function selectionOf(el: HTMLTextAreaElement): { startLine: number; startCol: number; endLine: number; endCol: number; text: string } {
+  const value = String(el.value ?? '')
+  const a = Math.max(0, Math.min(value.length, Number(el.selectionStart ?? 0)))
+  const b = Math.max(a, Math.min(value.length, Number(el.selectionEnd ?? a)))
+  const posOf = (idx: number) => {
+    const lines = value.slice(0, idx).split('\n')
+    return { line: lines.length, col: (lines[lines.length - 1]?.length || 0) + 1 }
+  }
+  const s = posOf(a)
+  const e = posOf(b)
+  return { startLine: s.line, startCol: s.col, endLine: e.line, endCol: e.col, text: value.slice(a, b) }
+}
+
+const terminalSelectionHandlers = new WeakMap<Element, (text: string) => void>()
+const terminalLastSelection = new WeakMap<Element, string>()
+let terminalSelectionBound = false
+
+function selectedTextIn(el: HTMLElement): string {
+  if (typeof window === 'undefined' || typeof window.getSelection !== 'function') return ''
+  const sel = window.getSelection()
+  if (!sel || !sel.rangeCount) return ''
+  const range = sel.getRangeAt(0)
+  const node = range.commonAncestorContainer
+  if (node !== el && !(node && el.contains(node as Node))) return ''
+  return sel.toString()
+}
+
+function ensureTerminalSelectionBinding(): void {
+  if (terminalSelectionBound || typeof document === 'undefined') return
+  terminalSelectionBound = true
+  document.addEventListener('selectionchange', () => {
+    document.querySelectorAll('.an-wb-terminal__output').forEach((el) => {
+      const cb = terminalSelectionHandlers.get(el)
+      if (!cb) return
+      const text = selectedTextIn(el as HTMLElement)
+      if (text === (terminalLastSelection.get(el) || '')) return
+      terminalLastSelection.set(el, text)
+      cb(text)
+    })
+  })
+}
+
+function bindTerminalSelection(el: HTMLElement | null, onSelection: ((text: string) => void) | undefined): void {
+  if (!el) return
+  ensureTerminalSelectionBinding()
+  terminalSelectionHandlers.set(el, (text: string) => call(onSelection, text))
+}
+
 function renderCodeDoc(doc: Extract<EditorDocument, { kind: 'code' }>): VNodeChild {
   const lines = docLines(doc)
   const start = Number.isFinite(Number(doc.startLine)) ? Math.max(1, Math.floor(Number(doc.startLine))) : 1
@@ -1120,8 +1242,26 @@ function renderCodeDoc(doc: Extract<EditorDocument, { kind: 'code' }>): VNodeChi
         'aria-label': '代码内容',
         disabled: !!doc.readOnly,
         onInput: (ev: Event) => call(doc.onInput, (ev.target as HTMLTextAreaElement | null)?.value ?? ''),
-        onKeyUp: (ev: Event) => { const el = ev.target as HTMLTextAreaElement | null; if (el) call(doc.onCaret, caretOf(el)) },
-        onClick: (ev: Event) => { const el = ev.target as HTMLTextAreaElement | null; if (el) call(doc.onCaret, caretOf(el)) },
+        onKeyUp: (ev: Event) => {
+          const el = ev.target as HTMLTextAreaElement | null
+          if (!el) return
+          call(doc.onCaret, caretOf(el))
+          call(doc.onSelection, selectionOf(el))
+        },
+        onClick: (ev: Event) => {
+          const el = ev.target as HTMLTextAreaElement | null
+          if (!el) return
+          call(doc.onCaret, caretOf(el))
+          call(doc.onSelection, selectionOf(el))
+        },
+        onSelect: (ev: Event) => {
+          const el = ev.target as HTMLTextAreaElement | null
+          if (el) call(doc.onSelection, selectionOf(el))
+        },
+        onMouseUp: (ev: Event) => {
+          const el = ev.target as HTMLTextAreaElement | null
+          if (el) call(doc.onSelection, selectionOf(el))
+        },
       }),
     ]),
   ])
@@ -1738,7 +1878,23 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
           }, anWbIcon('sparkle'))
         : null,
       contexts.length
-        ? h('div', { class: 'an-wb-chat__contexts' }, contexts.map((c) => h('span', { class: 'an-wb-chip', 'data-context': c.id }, str(c.label))))
+        ? h('div', { class: 'an-wb-chat__contexts' }, contexts.map((c) => h('span', { class: 'an-wb-chip', 'data-context': c.id, title: str(c.title) || undefined }, str(c.label))))
+        : null,
+      Array.isArray(composer.suggestions) && composer.suggestions.length && composer.onSuggestionSelect
+        ? h('div', { class: 'an-wb-chat__suggestions', role: 'listbox', 'aria-label': '输入建议' }, composer.suggestions.map((s) => h('button', {
+            type: 'button',
+            role: 'option',
+            class: ['an-wb-chat__suggestion', s.active ? 'is-active' : ''],
+            'aria-selected': s.active ? 'true' : 'false',
+            'data-composer-suggestion': s.id,
+            title: str(s.description) || str(s.label),
+            onMousedown: (ev?: Event) => ev?.preventDefault?.(),
+            onClick: () => call(composer.onSuggestionSelect, s.id),
+          }, [
+            h('span', { class: 'an-wb-chat__suggestion-label' }, str(s.label)),
+            str(s.description) ? h('span', { class: 'an-wb-chat__suggestion-desc' }, str(s.description)) : null,
+            s.kind ? h('span', { class: 'an-wb-chat__suggestion-kind' }, s.kind === 'skill' ? '技能' : '命令') : null,
+          ])))
         : null,
       h('textarea', {
         class: 'an-wb-chat__input',
@@ -1807,22 +1963,65 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
 function explorerNode(node: ExplorerTreeNode, p: ExplorerParams): VNodeChild {
   const folder = node.kind === 'folder'
   const open = !!node.expanded
-  return h('div', { class: ['an-wb-tree__node', folder ? 'is-folder' : 'is-file'], 'data-path': node.path }, [
-    h('button', {
-      type: 'button', class: 'an-wb-tree__row',
-      onClick: () => folder ? call(p.onToggle, node.path) : call(p.onSelect, node.path),
-    }, [
-      folder
-        ? h('span', { class: 'an-wb-tree__caret' }, [anWbIcon(open ? 'chevronDown' : 'chevronRight')])
-        : h('span', { class: 'an-wb-tree__caret an-wb-tree__caret--leaf' }),
-      anWbIcon(folder ? 'folder' : node.status ? 'fileCode' : 'file'),
-      h('span', { class: 'an-wb-tree__name' }, str(node.name) || str(node.path)),
-      node.status ? h('span', { class: 'an-wb-tree__status' }, str(node.status)) : null,
-      (node.actions || []).map((a) => h('button', {
-        type: 'button', class: 'an-wb-iconbtn', title: str(a.title) || a.id, 'data-action': a.id,
-        onClick: (ev: Event) => { ev.stopPropagation(); call(p.onNodeAction, node.path, a.id) },
-      }, [a.icon ? anWbIcon(a.icon) : null])),
-    ]),
+  const editing = node.editing === true
+  const editValue = str(node.editValue ?? node.name ?? node.path)
+  const row = editing
+    ? h('div', { class: 'an-wb-tree__row an-wb-tree__row--editing', 'data-editing': node.path }, [
+        folder
+          ? h('span', { class: 'an-wb-tree__caret' }, [anWbIcon(open ? 'chevronDown' : 'chevronRight')])
+          : h('span', { class: 'an-wb-tree__caret an-wb-tree__caret--leaf' }),
+        anWbIcon(folder ? 'folder' : node.status ? 'fileCode' : 'file'),
+        h('input', {
+          class: 'an-wb-tree__edit',
+          type: 'text',
+          value: editValue,
+          'aria-label': `重命名 ${node.path}`,
+          'data-edit-input': node.path,
+          onVnodeMounted: (vn: { el?: unknown }) => {
+            const el = vn?.el as HTMLInputElement | null
+            if (!el) return
+            try { el.focus(); el.select() } catch { /* 非浏览器环境 */ }
+          },
+          onInput: (ev: Event) => call(node.onEditInput, (ev.target as HTMLInputElement | null)?.value ?? ''),
+          onKeydown: (ev: KeyboardEvent) => {
+            const value = (ev.target as HTMLInputElement | null)?.value ?? editValue
+            if (ev.key === 'Enter') { ev.preventDefault(); call(node.onEditCommit, value) }
+            else if (ev.key === 'Escape') { ev.preventDefault(); call(node.onEditCancel) }
+          },
+        }),
+        h('button', {
+          type: 'button', class: 'an-wb-iconbtn', title: '确认重命名', 'aria-label': '确认重命名',
+          'data-edit-action': 'commit',
+          onClick: () => call(node.onEditCommit, editValue),
+        }, anWbIcon('check', 12)),
+        h('button', {
+          type: 'button', class: 'an-wb-iconbtn', title: '取消重命名', 'aria-label': '取消重命名',
+          'data-edit-action': 'cancel',
+          onClick: () => call(node.onEditCancel),
+        }, h('span', { class: 'an-wb-tree__cancel' }, '×')),
+      ])
+    : h('button', {
+        type: 'button', class: 'an-wb-tree__row',
+        onClick: () => folder ? call(p.onToggle, node.path) : call(p.onSelect, node.path),
+      }, [
+        folder
+          ? h('span', { class: 'an-wb-tree__caret' }, [anWbIcon(open ? 'chevronDown' : 'chevronRight')])
+          : h('span', { class: 'an-wb-tree__caret an-wb-tree__caret--leaf' }),
+        anWbIcon(folder ? 'folder' : node.status ? 'fileCode' : 'file'),
+        h('span', { class: 'an-wb-tree__name' }, str(node.name) || str(node.path)),
+        node.status ? h('span', { class: 'an-wb-tree__status' }, str(node.status)) : null,
+        node.onEditStart ? h('button', {
+          type: 'button', class: 'an-wb-iconbtn', title: '重命名', 'aria-label': '重命名', 'data-action': 'rename',
+          onClick: (ev: Event) => { ev.stopPropagation(); call(node.onEditStart) },
+        }, anWbIcon('edit', 12)) : null,
+        (node.actions || []).map((a) => h('button', {
+          type: 'button', class: 'an-wb-iconbtn', title: str(a.title) || a.id, 'data-action': a.id,
+          onClick: (ev: Event) => { ev.stopPropagation(); call(p.onNodeAction, node.path, a.id) },
+        }, [a.icon ? anWbIcon(a.icon) : null])),
+      ])
+  return h('div', { class: ['an-wb-tree__node', folder ? 'is-folder' : 'is-file', editing ? 'is-editing' : ''], 'data-path': node.path }, [
+    row,
+    editing && str(node.editError) ? h('div', { class: 'an-wb-tree__error', role: 'alert' }, str(node.editError)) : null,
     folder && open && node.children?.length
       ? h('div', { class: 'an-wb-tree__children' }, node.children.map((c) => explorerNode(c, p)))
       : null,
@@ -1888,7 +2087,19 @@ function renderTerminal(params: TerminalParams): VNodeChild {
           }),
         ])
       : null,
-    h('div', { class: 'an-wb-terminal__output' }, [
+    h('div', {
+      class: 'an-wb-terminal__output',
+      onVnodeMounted: (vn: { el?: unknown }) => bindTerminalSelection((vn?.el as HTMLElement | null) || null, p.onSelection),
+      onVnodeUpdated: (vn: { el?: unknown }) => bindTerminalSelection((vn?.el as HTMLElement | null) || null, p.onSelection),
+      onMouseUp: (ev: Event) => {
+        const el = ev.currentTarget as HTMLElement | null
+        if (el) call(p.onSelection, selectedTextIn(el))
+      },
+      onKeyUp: (ev: Event) => {
+        const el = ev.currentTarget as HTMLElement | null
+        if (el) call(p.onSelection, selectedTextIn(el))
+      },
+    }, [
       ...lines.map((l) => h('div', { class: ['an-wb-terminal__line', `is-${l.kind || 'output'}`], 'data-line': l.id }, str(l.text))),
       p.output ? h('pre', { class: 'an-wb-terminal__text' }, str(p.output)) : null,
       !lines.length && !p.output ? h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.empty?.text) || '输入命令并执行') : null,
@@ -1975,20 +2186,53 @@ function renderTaskList(params: TaskListParams): VNodeChild {
                 h('span', { class: 'an-wb-project__name' }, str(g.name || '未分组项目')),
                 h('span', { class: 'an-wb-project__count' }, String((g.sessions || []).length)),
               ]),
-              !g.collapsed ? h('div', { class: 'an-wb-project__tasks' }, (g.sessions || []).map((s) => h('div', {
-                key: s.id, class: ['an-wb-task', s.active ? 'is-active' : ''], role: 'button', tabindex: 0,
-                onClick: () => call(s.onSelect), onKeydown: (ev: KeyboardEvent) => { if (ev.key === 'Enter') call(s.onSelect) },
-              }, [
-                h('span', { class: ['an-wb-task__marker', s.running ? 'is-running' : ''] }),
-                h('span', { class: 'an-wb-task__body' }, [
-                  h('span', { class: 'an-wb-task__title' }, str(s.title || '新任务')),
-                  s.active && s.preview ? h('span', { class: 'an-wb-task__preview' }, str(s.preview).slice(0, 48)) : null,
-                ]),
-                h('span', { class: 'an-wb-task__actions' }, [
-                  h('button', { type: 'button', class: 'an-wb-iconbtn', title: '重命名任务', 'aria-label': '重命名任务', onClick: (ev: Event) => { ev.stopPropagation(); call(s.onRename) } }, anWbIcon('edit', 12)),
-                  h('button', { type: 'button', class: 'an-wb-iconbtn is-danger', title: '删除任务', 'aria-label': '删除任务', onClick: (ev: Event) => { ev.stopPropagation(); call(s.onRemove) } }, anWbIcon('trash', 12)),
-                ]),
-              ]))) : null,
+              !g.collapsed ? h('div', { class: 'an-wb-project__tasks' }, (g.sessions || []).map((s) => {
+                const editing = s.editing === true
+                const editValue = str(s.editValue ?? s.title ?? '')
+                return h('div', {
+                  key: s.id, class: ['an-wb-task', s.active ? 'is-active' : '', editing ? 'is-editing' : ''],
+                  role: editing ? undefined : 'button', tabindex: editing ? undefined : 0,
+                  onClick: editing ? undefined : () => call(s.onSelect),
+                  onKeydown: editing ? undefined : (ev: KeyboardEvent) => { if (ev.key === 'Enter') call(s.onSelect) },
+                }, [
+                  h('span', { class: ['an-wb-task__marker', s.running ? 'is-running' : ''] }),
+                  h('span', { class: 'an-wb-task__body' }, editing
+                    ? [
+                        h('input', {
+                          class: 'an-wb-task__edit',
+                          type: 'text',
+                          value: editValue,
+                          'aria-label': '重命名任务',
+                          'data-edit-input': s.id,
+                          onVnodeMounted: (vn: { el?: unknown }) => {
+                            const el = vn?.el as HTMLInputElement | null
+                            if (!el) return
+                            try { el.focus(); el.select() } catch { /* 非浏览器环境 */ }
+                          },
+                          onInput: (ev: Event) => call(s.onEditInput, (ev.target as HTMLInputElement | null)?.value ?? ''),
+                          onKeydown: (ev: KeyboardEvent) => {
+                            const value = (ev.target as HTMLInputElement | null)?.value ?? editValue
+                            if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); call(s.onEditCommit, value) }
+                            else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); call(s.onEditCancel) }
+                          },
+                        }),
+                        str(s.editError) ? h('span', { class: 'an-wb-task__error', role: 'alert' }, str(s.editError)) : null,
+                      ]
+                    : [
+                        h('span', { class: 'an-wb-task__title' }, str(s.title || '新任务')),
+                        s.active && s.preview ? h('span', { class: 'an-wb-task__preview' }, str(s.preview).slice(0, 48)) : null,
+                      ]),
+                  h('span', { class: 'an-wb-task__actions' }, editing
+                    ? [
+                        h('button', { type: 'button', class: 'an-wb-iconbtn', title: '确认重命名', 'aria-label': '确认重命名', 'data-edit-action': 'commit', onClick: (ev: Event) => { ev.stopPropagation(); call(s.onEditCommit, editValue) } }, anWbIcon('check', 12)),
+                        h('button', { type: 'button', class: 'an-wb-iconbtn', title: '取消重命名', 'aria-label': '取消重命名', 'data-edit-action': 'cancel', onClick: (ev: Event) => { ev.stopPropagation(); call(s.onEditCancel) } }, h('span', { class: 'an-wb-tree__cancel' }, '×')),
+                      ]
+                    : [
+                        h('button', { type: 'button', class: 'an-wb-iconbtn', title: '重命名任务', 'aria-label': '重命名任务', onClick: (ev: Event) => { ev.stopPropagation(); call(s.onEditStart || s.onRename) } }, anWbIcon('edit', 12)),
+                        h('button', { type: 'button', class: 'an-wb-iconbtn is-danger', title: '删除任务', 'aria-label': '删除任务', onClick: (ev: Event) => { ev.stopPropagation(); call(s.onRemove) } }, anWbIcon('trash', 12)),
+                      ]),
+                ])
+              })) : null,
             ])),
             !projects.length ? h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.emptyText) || '没有匹配的任务') : null,
           ]),

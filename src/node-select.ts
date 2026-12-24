@@ -1,11 +1,12 @@
 // @ts-nocheck
 // ui/controls/select.ts — 只读选择型下拉 AnSelect（从 widgets.ts 搬来，一字未改）
 // 全仓"选一个值"只有这一型 + model-select 那一型；原生 <select> 已由 ui-registry 那道闸拦下。
-import { defineComponent, h, ref, computed, onBeforeUnmount, onMounted, nextTick, Teleport } from 'vue'
+import { defineComponent, h, ref, computed, nextTick, Teleport } from 'vue'
 import { scopeTabsOf } from '../node-packages/llm/core/llm-provider-models.ts'
 import type { PropType } from 'vue'
 import { menuAnchorStyle } from './ui-menu-anchor.ts'
 import { selectMenuChildren, MENU_FILTER_MIN, MENU_SEARCH_H, MENU_GROUP_H } from './node-select-menu.ts'
+import { dropdownPanelAsset } from './control-assets.ts'
 // ─── AnSelect: 自定义下拉框 ──────────────────────────────────────────────
 /**
  * 选项两种写法都收，且**只在这一处**换算：
@@ -56,7 +57,6 @@ export const AnSelect = defineComponent({
     // （用户实拍那颗「模型系列」被壳的下边缘切掉一截）：候选层挂 body + fixed，
     // 与 ProviderModelSelect 同一处置、同一份算式。节点自己是 overflow:hidden（内容不许撑破节点），
     // absolute 子层在里面**一定**被裁 —— 这不是调 z-index 能救的（那条结论）。
-    const menuRef = ref(null);
     const menuStyle = ref({});
 
     const all = computed(() => anSelectOptions(props.options));
@@ -163,27 +163,8 @@ export const AnSelect = defineComponent({
       }
     }
 
-    // 文档级 click (capture 阶段) 关闭菜单:
-    function onDocClick(e) {
-      if (!open.value) return;
-      const t = e.target;
-      // 菜单已 Teleport 出 rootRef 子树 —— 不一起放行就是「点选项先被关掉、什么也没选上」
-      if (rootRef.value && rootRef.value.contains(t)) return;
-      if (menuRef.value && menuRef.value.contains(t)) return;
-      open.value = false;
-    }
-    document.addEventListener('click', onDocClick, true);
-    onBeforeUnmount(() => document.removeEventListener('click', onDocClick, true));
-
-    // Esc 关闭
-    function onKey(e) {
-      if (e.key === 'Escape' && open.value) {
-        open.value = false;
-        e.stopPropagation();
-      }
-    }
-    document.addEventListener('keydown', onKey, true);
-    onBeforeUnmount(() => document.removeEventListener('keydown', onKey, true));
+    // 文档级关闭（外点 pointerdown / Esc）已归壳控件资产 dropdownPanelAsset → createMenuShell(AnMenuPop)，
+    // 这里不再自挂 document click/keydown 监听；只保留自身键盘光标/选中逻辑（onSearchKeydown）。
 
     return () => {
       const cur = props.modelValue;
@@ -229,14 +210,17 @@ export const AnSelect = defineComponent({
         ]),
         open.value && !props.disabled
           ? h(Teleport, { to: 'body' }, [
-              h('div', {
-                class: 'an-select__menu alpha-select-pop',
-                ref: menuRef,
-                // 定位与宽度由 menuAnchorStyle 交回（fixed + 视口坐标）；形状仍吃皮肤里 3b) 那一段
+              // 容器、搜索栏与关闭语义都从壳控件资产装配：dropdownPanelAsset（createMenuShell + 顶部 searchBarAsset）；
+              // 旧类名 an-select__menu / alpha-select-pop / an-menu-pop 仍保留在根上（定位与皮肤判据不吃变）。
+              dropdownPanelAsset({
+                open: true,
+                class: 'an-select__menu',
+                // 定位与宽度由 menuAnchorStyle 交回（fixed + 视口坐标）；形状仍吃皮肤 3b) 与壳 token
                 style: menuStyle.value,
                 onMousedown: (e) => e.stopPropagation(),
-              }, selectMenuChildren({
-                host: 'an-select',
+                // 点 trigger 不算「点外部」：由 trigger 自己的 toggle 关，避免 pointerdown 先关、click 又开
+                ignore: () => rootRef.value,
+                onClose: () => { open.value = false; },
                 tabs: hasScopeTabs.value
                   ? {
                       items: scopeTabsOf(all.value),
@@ -244,26 +228,36 @@ export const AnSelect = defineComponent({
                       onTab: (k) => { activeTab.value = k; cursor.value = 0; nextTick(placeMenu); },
                     }
                   : undefined,
-                filterable: filterable.value,
-                query: query.value,
-                onQuery,
-                onKeydown: onSearchKeydown,
-                placeholder: props.searchPlaceholder,
-                // 值不是给人读的那一串时，屏上要读得出档位名（也是测试与键盘用户读的那一格）
-                items: items.map((o) => ({
-                  key: String(o.value),
-                  label: o.label,
-                  hint: o.hint,
-                  group: o.group,
-                  active: isSelected(o.value),
-                  cursor: items.indexOf(o) === cursor.value,
-                })),
-                onPick: (key, e) => {
-                  const hit = items.find((o) => String(o.value) === key);
-                  if (hit) pickValue(hit.value, e);
-                },
-                emptyText: '(无匹配项)',
-              })),
+                // 搜索行 = 搜索栏资产落面板顶部插槽（searchBarAsset → AnSearch），不再自绘 input
+                search: filterable.value
+                  ? {
+                      value: query.value,
+                      placeholder: props.searchPlaceholder,
+                      onInput: onQuery,
+                      onKeydown: onSearchKeydown,
+                      class: 'an-select__search',
+                    }
+                  : undefined,
+                // 列表行仍由 selectMenuChildren 出；搜索已由面板顶部插槽渲染，故 filterable:false 不重复
+                children: selectMenuChildren({
+                  host: 'an-select',
+                  filterable: false,
+                  // 值不是给人读的那一串时，屏上要读得出档位名（也是测试与键盘用户读的那一格）
+                  items: items.map((o) => ({
+                    key: String(o.value),
+                    label: o.label,
+                    hint: o.hint,
+                    group: o.group,
+                    active: isSelected(o.value),
+                    cursor: items.indexOf(o) === cursor.value,
+                  })),
+                  onPick: (key, e) => {
+                    const hit = items.find((o) => String(o.value) === key);
+                    if (hit) pickValue(hit.value, e);
+                  },
+                  emptyText: '(无匹配项)',
+                }),
+              }),
             ])
           : null,
       ]);

@@ -1771,8 +1771,14 @@ async function streamLlm(inputs, sseWrite, opts = {}) {
   const user = inputs.user_prompt || ''
   const temperature = inputs.temperature != null ? inputs.temperature : '0.7'
 
-  // 先发一个 start 事件
-  sseWrite({ ok: true, event: 'start', model })
+  // 先发一个 start 事件（Auto 档回报实际模型与请求别名）
+  sseWrite({
+    ok: true,
+    event: 'start',
+    model,
+    ...(inputs.requested_model ? { requested_model: inputs.requested_model } : {}),
+    ...(inputs.auto_model ? { auto: true } : {}),
+  })
 
   // 尝试真实流式 (AB.1.1: 按 provider.api 协议分发)
   const { baseUrl, provider } = resolveLlmEndpoint(model, inputs.provider)

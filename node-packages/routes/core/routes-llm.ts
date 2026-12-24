@@ -42,6 +42,10 @@ import {
 import { deriveChatActionStage } from '../../chat/core/chat-governance-policy.ts'
 // M2 压缩摘要走 M3 的 mid 档（吸收 EvoX summaryModel.router_tier）
 import { isPlaceholderModelName } from '../../llm/core/llm-model-roles.ts'
+// C1 Auto 选模档：model=Auto 时由壳路由到当前可用模型，并在响应头/SSE 首帧回报实际模型
+import { isAutoModelName } from '../../llm/core/llm-auto-model.ts'
+// P1-10 插件工具：已启用插件的 HTTP 工具声明 → /api/agent/tools 发现 + /api/agent/tool 执行
+import { makePluginAgentTool } from '../../../src/core-plugin-tools.ts'
 import { loadRouterConfig } from './routes-router-config.ts'
 import { modelForTier } from './routes-router-tier.ts'
 // 待授权超时下界复用 approval.ts 那一处判据（全仓不各写一份「30 分钟」）。
@@ -131,14 +135,74 @@ function logSkillInjection(body) {
   if (evidence) console.log(`[skill-inject] ${evidence}`)
 }
 
+/**
+ * P0-1 工具调用幂等重放缓存（仅当调用方显式带 `idempotencyKey` 时启用）：
+ * 重连/超时后同一 key + 同工具同参数的重试直接回放上次终态结果，不重复执行命令副作用。
+ * 5 分钟 TTL、上限 200 条；不同工具/参数共用 key 视为冲突不合用（各自执行）。
+ */
+const toolIdemCache = new Map<string, { at: number; sig: string; result: Record<string, unknown> }>()
+const TOOL_IDEM_TTL_MS = 5 * 60 * 1000
+const TOOL_IDEM_MAX = 200
+function toolIdemGet(key: string, sig: string): Record<string, unknown> | null {
+  if (!key) return null
+  const hit = toolIdemCache.get(key)
+  if (!hit) return null
+  if (Date.now() - hit.at > TOOL_IDEM_TTL_MS) { toolIdemCache.delete(key); return null }
+  if (hit.sig !== sig) return null
+  return hit.result
+}
+function toolIdemPut(key: string, sig: string, result: Record<string, unknown>): void {
+  if (!key) return
+  toolIdemCache.set(key, { at: Date.now(), sig, result })
+  if (toolIdemCache.size <= TOOL_IDEM_MAX) return
+  for (const [k, v] of toolIdemCache) if (Date.now() - v.at > TOOL_IDEM_TTL_MS) toolIdemCache.delete(k)
+  while (toolIdemCache.size > TOOL_IDEM_MAX) {
+    const first = toolIdemCache.keys().next().value
+    if (first === undefined) break
+    toolIdemCache.delete(first)
+  }
+}
+
 export function handleLlmRoutes(ctx) {
-  const { method, path, q, res, send, json, providersStore, providerPresets, execLlm, pickDefaultModel, resolveLlmEndpoint, streamLlmWithTools, streamLlm, agentConfigs, GLOBAL_SKILL_ROOT, takeovers, broadcastTakeover, broadcastNodeAgentOp } = ctx
+  const { method, path, q, res, send, json, providersStore, providerPresets, execLlm, pickDefaultModel, resolveLlmEndpoint, streamLlmWithTools, streamLlm, agentConfigs, GLOBAL_SKILL_ROOT, takeovers, broadcastTakeover, broadcastNodeAgentOp, resolveAutoModel, pluginTools, mcpTools, mcpExecute } = ctx
   const rsend = (res, code, obj, raw) => { send(res, code, obj, raw); return true }
 
   // ---- ：治理账读数（TaskMonitor「待人工」节的 HTTP 生产者；task-monitor-sections
   // 的架构是「没有 HTTP 生产者的节不许存在」⇒ 账在隐私根，端点回概览与最近行）----
   if (method === 'GET' && path === '/api/agent/governance') {
     return rsend(res, 200, governanceSummary())
+  }
+
+  // ---- P1-10 工具发现：内置工具 + 已启用插件声明的 HTTP 工具（禁用/卸载即时消失）----
+  if (method === 'GET' && path === '/api/agent/tools') {
+    const builtin = createAgentTools()
+    const builtinNames = new Set(builtin.map((t: { name?: string }) => String(t.name || '')))
+    const decls = typeof pluginTools === 'function' ? pluginTools() : []
+    const pluginList = decls
+      .filter((d: { name?: string }) => !builtinNames.has(String(d.name || '')))
+      .map((d: Record<string, unknown>) => ({
+        name: String(d.name || ''), description: String(d.description || ''),
+        parameters: d.parameters || { type: 'object', properties: {} },
+        source: { type: 'plugin', id: String(d.pluginId || 'plugin'), ...(d.pluginName ? { pluginName: String(d.pluginName) } : {}) },
+      }))
+    const mcpDecls = typeof mcpTools === 'function' ? mcpTools() : []
+    const takenNames = new Set([...builtinNames, ...pluginList.map((p) => p.name)])
+    const mcpList = mcpDecls
+      .filter((d: { name?: string }) => !takenNames.has(String(d.name || '')))
+      .map((d: Record<string, unknown>) => ({
+        name: String(d.name || ''), description: String(d.description || ''),
+        parameters: d.parameters || { type: 'object', properties: {} },
+        source: { type: 'mcp', id: String(d.serverId || 'mcp'), server: String(d.serverName || d.serverId || 'mcp'), tool: String(d.rawName || '') },
+      }))
+    return rsend(res, 200, [
+      ...builtin.map((t: Record<string, unknown>) => ({
+        name: String(t.name || ''), description: String(t.description || ''),
+        parameters: t.parameters || t.inputSchema || { type: 'object', properties: {} },
+        source: { type: 'builtin' },
+      })),
+      ...pluginList,
+      ...mcpList,
+    ])
   }
 
   // ---- 工具执行（：LLM 工具循环的**唯一执行点**，Node 侧真实执行）----
@@ -149,6 +213,12 @@ export function handleLlmRoutes(ctx) {
     const name = String((json && json.name) || '')
     const args = (json && json.args) || {}
     const perms = (json && json.perms) || undefined
+    // P0-1：重连/超时重试幂等（显式 idempotencyKey）——命中直接回放终态，不重复执行
+    const idemKey = typeof (json && (json.idempotencyKey ?? json.request_id)) === 'string'
+      ? String(json.idempotencyKey ?? json.request_id).trim().slice(0, 160) : ''
+    const idemSig = `${name}|${(() => { try { return JSON.stringify(args ?? null).slice(0, 4000) } catch { return '[unserializable]' } })()}`
+    const idemHit = toolIdemGet(idemKey, idemSig)
+    if (idemHit) return rsend(res, 200, { ...idemHit, idempotent_replay: true })
     // 「完全权限」档（perms.fullAccess）→ 不下发 cwd，工具不再受工作目录限制
     // （对齐 dsh danger-full-access；其余档位以用户工作区 ~/.aziya 为默认沙箱根）
     // ⚠ 解除沙箱必须是**显式**的：旧写法在「既没传 cwd 又没传 fullAccess」时也回 undefined，
@@ -222,7 +292,25 @@ export function handleLlmRoutes(ctx) {
         console.warn(`[mock] 接管 mirror 异常（不影响工具执行）: ${e instanceof Error ? e.message : String(e)}`)
       }
     }
-    const tools = createAgentTools()
+    const mcpAgentTools = (typeof mcpTools === 'function' ? mcpTools() : []).map((d: Record<string, unknown>) => ({
+      name: String(d.name || ''),
+      description: String(d.description || ''),
+      parameters: d.parameters || { type: 'object', properties: {} },
+      dangerous: d.dangerous !== false,
+      requiresNetwork: true,
+      deadlineMs: Number(d.timeoutMs) > 0 ? Number(d.timeoutMs) : undefined,
+      mcpSource: { type: 'mcp' as const, id: String(d.serverId || 'mcp'), server: String(d.serverName || d.serverId || 'mcp'), tool: String(d.rawName || '') },
+      async execute(args: Record<string, unknown>, callCtx?: { signal?: AbortSignal; callDeadlineAt?: number }): Promise<string> {
+        if (typeof mcpExecute !== 'function') throw new Error(`MCP 执行器未接入（工具 ${String(d.name || '')}）`)
+        const remain = callCtx?.callDeadlineAt ? Math.max(500, callCtx.callDeadlineAt - Date.now()) : undefined
+        return mcpExecute(String(d.name || ''), args, { signal: callCtx?.signal, timeoutMs: remain })
+      },
+    }))
+    const tools = [
+      ...createAgentTools(),
+      ...(typeof pluginTools === 'function' ? pluginTools().map(makePluginAgentTool) : []),
+      ...mcpAgentTools,
+    ]
     // 会话侧前台注入件（runner 是拿父会话模型通道的闭包，HTTP 面起不来）。外部控制者要的
     // 后台委派已改名 `subagent_job`。照旧名打过来必须如实说"这里没有这件、那件叫什么"，
     // 而不是含糊的「未知工具」—— 手册抄旧名时，一句指路能省掉一整轮排查。
@@ -380,11 +468,19 @@ export function handleLlmRoutes(ctx) {
     const execCtx: Record<string, unknown> = { cwd, perms, sessionId, agentId, agentToolsAllow: allowOf(), permittedSkillNames: permittedSkillsOf(), skillRoots: (typeof GLOBAL_SKILL_ROOT === 'string' && GLOBAL_SKILL_ROOT) ? [GLOBAL_SKILL_ROOT] : undefined,
       // 历史检索两件的靶根：会话原文住隐私根那一格，运行侧不许自己拼路径（同一族口径）
       sessionsRoot: SESSIONS_ROOT }
-    const deadline = deadlineOf(tool as { deadlineMs?: unknown })
-    if (deadline) {
-      execCtx.callDeadlineAt = t0 + deadline
-      execCtx.signal = deadlineSignal(execCtx.signal as AbortSignal | undefined, deadline)
+    // P0-1：显式 timeoutMs 可与工具声明时限叠加（取更小上限）；cancelOnDisconnect 时断连即中止
+    const declaredDeadline = deadlineOf(tool as { deadlineMs?: unknown })
+    const reqTimeout = Number(json && json.timeoutMs)
+    const deadline = (Number.isFinite(reqTimeout) && reqTimeout > 0)
+      ? Math.min(declaredDeadline ?? reqTimeout, reqTimeout)
+      : declaredDeadline
+    const abortCtl = new AbortController()
+    if (json && json.cancelOnDisconnect === true) {
+      try { res.on('close', () => { if (!res.writableEnded) abortCtl.abort() }) } catch { /* 无 close 事件的环境 */ }
     }
+    if (deadline) execCtx.callDeadlineAt = t0 + deadline
+    const mergedSignal = deadline ? deadlineSignal(abortCtl.signal, deadline) : abortCtl.signal
+    if (mergedSignal) execCtx.signal = mergedSignal
     // PreToolUse 只对**已过硬闸**的调用发问：钩子不是拿来试一条本来就不许跑的命令的。
     const preHookTask = hookPointOn('PreToolUse')
       ? runHookPoint('PreToolUse', {
@@ -493,7 +589,9 @@ export function handleLlmRoutes(ctx) {
           ? { ...mirrorInput, error: brief(packed.text, 1200) || '工具自报失败' }
           : { ...mirrorInput, output: brief(packed.text, 1200) })
         govFinish(packed.ok !== false, packed.ok === false ? brief(packed.text, 300) : undefined, raced.timedOut === true)
-        send(res, 200, { ok: true, ...packed, ms })
+        const okPayload = { ok: true, ...packed, ms }
+        toolIdemPut(idemKey, idemSig, okPayload)
+        send(res, 200, okPayload)
       })
       .catch((e: unknown) => {
         const msg = e instanceof Error ? e.message : String(e)
@@ -501,7 +599,12 @@ export function handleLlmRoutes(ctx) {
         console.warn(`[mock] 工具 ${name} ❌ (${ms}ms): ${msg}`)
         mirrorCall('failed', ms, { ...mirrorInput, error: brief(msg, 1200) })
         govFinish(false, msg)
-        send(res, 200, { ok: false, error: msg, ms })
+        // 工具自身失败也缓存（同 key 重试不该把同一个失败命令再跑一遍）；外部取消/断连不缓存
+        if (!abortCtl.signal.aborted || json.cancelOnDisconnect !== true) {
+          const failPayload = { ok: false, error: msg, ms }
+          toolIdemPut(idemKey, idemSig, failPayload)
+          send(res, 200, failPayload)
+        }
       })
     return true // 已异步自发响应 (原裸 return 终止 handle)
   }
@@ -515,9 +618,24 @@ export function handleLlmRoutes(ctx) {
   // messages = OpenAI 风格完整序列，含 assistant.tool_calls 与 role:'tool' 回灌轮
   // 返回 { ok, response, tool_calls?, usage } —— tool_calls 仅在模型真的要求调工具时携带
   if (method === 'POST' && path === '/api/agent/llm') {
-    const payload = {
-      model: (json && json.model) || 'gpt-4o',
-      provider: (json && json.provider) || undefined,
+    const rawRequestedModel = String((json && json.model) || 'gpt-4o')
+    const autoRequested = isAutoModelName(rawRequestedModel)
+    let autoPick = null
+    if (autoRequested) {
+      try { autoPick = typeof resolveAutoModel === 'function' ? resolveAutoModel() : null } catch { autoPick = null }
+      if (!autoPick) {
+        return rsend(res, 200, {
+          ok: false, response: '',
+          error: 'Auto 模式没有可用模型：请先在设置→模型配置至少一个可用提供方与模型。',
+          outcome: 'failed', requested_model: rawRequestedModel, auto: true,
+        })
+      }
+    }
+    const payload: any = {
+      model: autoPick ? autoPick.model : rawRequestedModel,
+      provider: autoPick ? autoPick.provider : ((json && json.provider) || undefined),
+      requested_model: autoRequested ? rawRequestedModel : undefined,
+      auto_model: autoRequested,
       system_prompt: (json && json.system_prompt) || '你是一个有用的助手。',
       user_prompt: (json && json.user_prompt) || '',
       temperature: (json && json.temperature != null) ? json.temperature : '0.7',
@@ -567,7 +685,10 @@ export function handleLlmRoutes(ctx) {
         const failMsg = result && !Array.isArray(result) ? (result as { error?: string }).error : undefined
         if (failMsg) {
           // 非流式那条也给同样的两个键（流式的在 sseWrite 出口统一装饰，这里没有那个出口）
-          send(res, 200, { ok: false, response: '', error: failMsg, error_kind: llmErrorKind(failMsg), error_code: statusInText(failMsg), outcome: 'failed' })
+          send(res, 200, {
+            ok: false, response: '', error: failMsg, error_kind: llmErrorKind(failMsg), error_code: statusInText(failMsg), outcome: 'failed',
+            ...(autoRequested && autoPick ? { model: autoPick.model, provider: autoPick.provider, requested_model: rawRequestedModel, auto: true, auto_via: autoPick.via } : {}),
+          })
           return
         }
         const response = typeof result === 'string' ? result : String((result && (result.content ?? result.text)) || '')
@@ -577,6 +698,8 @@ export function handleLlmRoutes(ctx) {
         send(res, 200, {
           ok: true,
           response,
+          // Auto 档回报实际路由到的模型（C1）
+          ...(autoRequested && autoPick ? { model: autoPick.model, provider: autoPick.provider, requested_model: rawRequestedModel, auto: true, auto_via: autoPick.via } : {}),
           // 真实模型要求调工具时**原样透传**（不回退、不吞）→
           ...(toolCalls.length ? { tool_calls: toolCalls } : {}),
           // 思维链透传（前端在 tool-call 轮原样回传，thinking 模型才不丢推理）
@@ -651,9 +774,35 @@ import sys; exec(sys.stdin.read())"`, {
   // 1. 真实 LLM 流式 — 配置 API key/optional 时向上游 OpenAI 兼容端点请求 stream:true 转发
   // 2. 未配置 → 显式错误 (quality-03 去假, 不再离线切片模拟)
   if (method === 'POST' && path === '/api/agent/llm/stream') {
-    const payload = {
-      model: (json && json.model) || 'gpt-4o',
-      provider: (json && json.provider) || undefined,
+    const rawRequestedModel = String((json && json.model) || 'gpt-4o')
+    const autoRequested = isAutoModelName(rawRequestedModel)
+    let autoPick = null
+    if (autoRequested) {
+      try { autoPick = typeof resolveAutoModel === 'function' ? resolveAutoModel() : null } catch { autoPick = null }
+      if (!autoPick) {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+          'X-Aziya-Model-Requested': encodeURIComponent(rawRequestedModel),
+        })
+        try {
+          res.write(`data: ${JSON.stringify({
+            ok: false,
+            error: 'Auto 模式没有可用模型：请先在设置→模型配置至少一个可用提供方与模型。',
+            done: true, requested_model: rawRequestedModel, auto: true,
+          })}\n\n`)
+        } catch (_) { /* socket closed */ }
+        try { res.end() } catch (_) {}
+        return true
+      }
+    }
+    const payload: any = {
+      model: autoPick ? autoPick.model : rawRequestedModel,
+      provider: autoPick ? autoPick.provider : ((json && json.provider) || undefined),
+      requested_model: autoRequested ? rawRequestedModel : undefined,
+      auto_model: autoRequested,
       system_prompt: (json && json.system_prompt) || '你是一个有用的助手。',
       user_prompt: (json && json.user_prompt) || '',
       temperature: (json && json.temperature != null) ? json.temperature : '0.7',
@@ -669,12 +818,17 @@ import sys; exec(sys.stdin.read())"`, {
     // 记忆装配（A+B 记忆治理，B3+）：服务端从请求体 agentId 装配注入。
     payload.agentId = (json && json.agentId) ? String(json.agentId) : undefined
     injectMemorySection(payload, { query: String((json && json.memoryQuery) || payload.user_prompt || ''), agentConfigs })
-    // SSE headers
+    // SSE headers（Auto 档在响应头回报实际模型；值做 URI 编码保证 ASCII 安全）
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
+      ...(autoRequested && autoPick ? {
+        'X-Aziya-Model': encodeURIComponent(autoPick.model),
+        'X-Aziya-Model-Requested': encodeURIComponent(rawRequestedModel),
+        'X-Aziya-Model-Via': autoPick.via,
+      } : {}),
     })
     const sseWrite = (obj) => {
       /**
@@ -751,7 +905,13 @@ import sys; exec(sys.stdin.read())"`, {
         const stored = providersStore[provider]
         const apiKey = (stored && stored.api_key) || process.env.LLM_API_KEY
         const optional = (stored || providerPresets[provider])?.auth_type === 'optional'
-        sseWrite({ ok: true, event: 'start', model })
+        sseWrite({
+          ok: true,
+          event: 'start',
+          model,
+          provider,
+          ...(autoRequested ? { requested_model: rawRequestedModel, auto: true, auto_via: autoPick?.via } : {}),
+        })
         if (!(apiKey || optional)) {
           // P0-3（2026-11-08）：错误帧必须带 done:true —— 缺它时前端收不到「流已结束」，
           // 这一轮会被当成正常收尾（事故里 401/缺 key 静默空转的一半原因）。

@@ -16,6 +16,7 @@ import path from 'node:path'
 const ROOT = path.resolve(process.cwd())
 const DOCS = [
   'docs/node-style-blueprint.md',
+  'docs/ROADMAP.md',
   'CLAUDE.md',
   'node-packages/AGENTS.md',
 ]

@@ -24,6 +24,7 @@ import { MODEL_ROLES, MODEL_ROLE_LABEL, MODEL_ROLE_HINT } from '../node-packages
 // 模型清单的判据单点（输入栏 pill、助手档案卡、画布 LLM 节点、本文件的「默认模型」行共读这一处）。
 // 地址归一不在这里做（判据一处 = 后端保存那一道，响应 warnings 会点名，保存后 load() 再读回来的就是基址）。
 import { modelGroupsFromSummary, providerScopeOf, providerNeedsApiKey, splitModelSources } from '../node-packages/llm/core/llm-provider-models.ts';
+import { AUTO_PROVIDER_ID } from '../node-packages/llm/core/llm-auto-model.ts';
 // AB.1.2: 模型协议下拉 (枚举/配置表/归一化/白名单)
 import { protocolOptionsFor, normalizeProtocol, isApiWhitelisted } from '../node-packages/llm/core/llm-provider-apis.ts';
 // AB.1.2: toast 提示 (协议不在白名单)
@@ -1366,6 +1367,35 @@ export default defineComponent({
                 ])
             }
 
+            // 档位判据单点 providerScopeOf；草稿优先按其已填 base_url 现算，否则新加的那位会被页签过滤器当场藏掉
+            function scopeOf(id: string): 'online' | 'local' {
+                const d = (edits.value as Record<string, { base_url?: string } | undefined>)[id]
+                if (d && d.base_url) return providerScopeOf(d)
+                return providerScopeOf(providers.value[id])
+            }
+
+            // 「模型用途」页：选中内置 llama.cpp 的模型后就地改它的上下文窗口（留空 = 默认 256K）
+            function renderRoleContextEditor(modelId: string) {
+                if (!modelId) return null
+                const hit = Object.entries(edits.value).find(([pid, e]) => scopeOf(pid) === 'local'
+                    && Array.isArray(e.models) && e.models.some((m) => m && m.id === modelId))
+                if (!hit) return null
+                const [pid, e] = hit
+                const idx = (e.models || []).findIndex((m) => m && m.id === modelId)
+                if (idx < 0) return null
+                const row = e.models[idx]
+                return h('div', { style: 'display:flex;gap:6px;align-items:center;margin-top:2px' }, [
+                    h('span', { class: 'alpha-settings__models-hint', style: 'flex:0 0 auto' }, '上下文窗口'),
+                    h('input', {
+                        class: 'alpha-settings__input', style: 'flex:1;min-width:0',
+                        value: String(row.context ?? ''),
+                        placeholder: '留空 = 默认 256K；装不下会自动降到能跑的上限',
+                        onInput: (ev) => patchModelRow(pid, idx, { context: (ev.target as HTMLInputElement).value }),
+                    }),
+                    h('button', { class: 'alpha-settings__btn', style: 'cursor:pointer;flex-shrink:0', onClick: () => void saveOne(pid) }, ['保存']),
+                ])
+            }
+
             function renderModelServicePanel() {
             const cfg = modelSvcCfg;
 
@@ -1382,6 +1412,8 @@ export default defineComponent({
                         templates.value = Array.isArray(r.templates) ? r.templates : []
                         const e = {}
                         for (const [id, p] of Object.entries(ps)) {
+                            // C1：Auto 是壳合成的选模档，不是可编辑提供方 —— 不进设置编辑列表（模型下拉由 groups 照常消费）
+                            if (id === AUTO_PROVIDER_ID) continue
                             // 目录与手加两份来源分开水合（判据在 lib/provider-models 的
                             // splitModelSources 单点 —— 摘要在发现成功时会把 custom_models 并进 models 回给
                             // 下拉，编辑态照单全收就等于把手加的几条搬到「下一次发现会被整块替换」的位置，
