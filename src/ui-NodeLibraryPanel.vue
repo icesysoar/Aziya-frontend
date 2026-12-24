@@ -1010,4 +1010,13 @@ const ctxMenuStyle = computed(() => ({
   height: var(--an-lib-icon);
 }
 .alpha-lib .alpha-lib__item-icon svg { width: 20px; height: 20px; }
+/* 批次 3 · 面板容器窄屏夹取：仅 <1024 生效，桌面档外观零改动 */
+@media (max-width: 1023px) {
+  .alpha-lib { max-width: min(420px, calc(100vw - 24px)); }
+  .alpha-lib .alpha-lib__header-actions { flex-wrap: wrap; }
+}
+@media (max-width: 639px) {
+  .alpha-lib { max-width: 100vw; }
+  .alpha-lib .alpha-lib__tabs { overflow-x: auto; }
+}
 </style>

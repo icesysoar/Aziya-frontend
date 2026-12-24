@@ -97,3 +97,22 @@
 守卫：`src/responsive-spec.test.ts` 的「批次 2 · 整页窄屏分支（接线守卫）」6 条用例；`LEGACY_MEDIA_WIDTHS` 清空（遗留断点清零）。
 
 未验证 / 留到后续：与批次 0/1 相同，三基准视口真机截图回归统一排在批次 4；面板与弹层（节点库/节点包/市场/属性面板/队列抽屉/对话框组/Stash）排批次 3，触控 44px / 长按 / hover 降级排批次 4。
+
+## 7. 批次 3 落地记录（2026-12-25）
+
+范围：面板与弹层（B1/B2/B3/B6/B8 确认框/B10/A13/A14），新增宽度断点只用 639 / 1023，≥1024 桌面外观零改动。
+
+| 面板 / 弹层 | 文件 | 落地内容 |
+| --- | --- | --- |
+| 节点库侧栏 | `src/ui-NodeLibraryPanel.vue` | `<1024` `.alpha-lib` 宽上限 `min(420px, 100vw - 24px)`、头部动作可换行；`≤639` 上限 `100vw`、页签行可横滑 |
+| 节点包面板 | `src/ui-NodePackagesPanel.vue` | `<1024` 工具条与远程输入行换行、计数独占一行、组读数不强制单行；`≤639` 远程输入框独占整行 |
+| 市场页 | `src/node-alpha-editor-shell.css` | `<1024` 远程行与条目头换行、版本号与动作不再右侧死顶；`≤639` 远程输入框独占整行 |
+| 右侧属性面板 | `src/ui-right-side-panel.css` | `<1024` 宽 `clamp(240px, 30vw, 320px)` + 上限 `min(320px, 100vw - 24px)`；`≤639` 全宽 `100vw` 抽屉 |
+| 右侧导航抽屉 | `src/ui-AppRightDrawer.vue` | 基础规则补 `max-width: calc(100vw - 32px)`；`≤639` 宽 `calc(100vw - 24px)` |
+| 确认弹窗 | `src/ui-AppConfirmModal.vue` | 按钮行 `flex-wrap`、弹窗 `max-height: calc(100dvh - 32px)` 可内滚；`≤639` 宽 `calc(100vw - 24px)` |
+| 工作流开始列表 | `src/ui-WorkflowStartList.vue` | 头行与动作行 `flex-wrap` |
+| 能力面板 | `src/ui-CapabilityPanel.vue` | `<1024` 行可换行，140px 固定控件改 `flex: 1 1 120px; max-width: 100%` |
+
+守卫：`src/responsive-panels-guard.test.ts`（3 条：八文件接线锚点、断点白名单、桌面宽度基准零改动）。独立于 `responsive-spec.test.ts`，避免并行批次撞文件。
+
+未做（留批次 4 或后续）：`ui-QueueDrawer.vue` / `ui-ColorPickerModal.vue` 全仓无 CSS 定义，属历史 WQ 遗留（队列抽屉仅调试 API 暴露）；补外观基线会改动桌面档，故不在本批静默改；触控 44px / 长按替代右键 / hover 降级 / safe-area / 四视口真机截图回归排批次 4。

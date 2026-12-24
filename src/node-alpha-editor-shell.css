@@ -913,3 +913,15 @@
     font-size: var(--an-text-sm);
     color: var(--an-muted, #8e8e93);
 }
+
+/* 批次 3 · 市场页窄屏（仅 <1024 生效，桌面档零改动）：远程行与条目头允许换行 */
+@media (max-width: 1023px) {
+    .node-editor-shell .alpha-mkt__remote { flex-wrap: wrap; }
+    .node-editor-shell .alpha-mkt__remote .azb__input { flex: 1 1 140px; min-width: 0; }
+    .node-editor-shell .alpha-mkt__head { flex-wrap: wrap; }
+    .node-editor-shell .alpha-mkt__item-label { flex: 1 1 100px; min-width: 0; }
+    .node-editor-shell .alpha-mkt__acts { margin-left: 0; }
+}
+@media (max-width: 639px) {
+    .node-editor-shell .alpha-mkt__remote .azb__input { flex: 1 1 100%; }
+}

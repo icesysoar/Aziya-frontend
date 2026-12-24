@@ -99,6 +99,7 @@ function close() {
   right: 0;
   bottom: 0;
   width: 280px;
+  max-width: calc(100vw - 32px);
   background: var(--bg, var(--bg-color, #111113));
   border-left: 1px solid var(--border-subtle);
   z-index: 110;
@@ -202,5 +203,9 @@ function close() {
 .drawer-slide-right-enter-from,
 .drawer-slide-right-leave-to {
   transform: translateX(100%);
+}
+/* 批次 3 · 窄屏抽屉不顶满：仅 <=639 生效 */
+@media (max-width: 639px) {
+  .app-right-drawer { width: calc(100vw - 24px); max-width: calc(100vw - 24px); }
 }
 </style>

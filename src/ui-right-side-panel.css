@@ -272,3 +272,17 @@
   color: var(--an-muted-foreground);
   font-family: var(--font-family-mono, monospace);
 }
+
+/* 批次 3 · 右侧属性面板窄屏夹取（仅 <1024；桌面 320px 零改动） */
+@media (max-width: 1023px) {
+  .right-side-panel {
+    width: clamp(240px, 30vw, 320px);
+    max-width: min(320px, calc(100vw - 24px));
+  }
+}
+@media (max-width: 639px) {
+  .right-side-panel {
+    width: 100vw;
+    max-width: 100vw;
+  }
+}

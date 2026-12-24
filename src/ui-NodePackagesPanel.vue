@@ -966,6 +966,17 @@ onMounted(refresh)
   outline: none;
 }
 .alpha-pkgs__remote-input:focus { border-color: var(--an-primary); }
+/* 批次 3 · 窄屏下计数/工具/远程输入行不再互挤，仅 <1024 生效 */
+@media (max-width: 1023px) {
+  .alpha-pkgs__tools { flex-wrap: wrap; }
+  .alpha-pkgs__tally { flex: 1 1 100%; }
+  .alpha-pkgs__remote { flex-wrap: wrap; }
+  .alpha-pkgs__remote-input { flex: 1 1 140px; }
+  .alpha-pkgs__sub { white-space: normal; }
+}
+@media (max-width: 639px) {
+  .alpha-pkgs__remote-input { flex: 1 1 100%; }
+}
 .alpha-pkgs__fold {
   flex: none;
   width: 14px;
