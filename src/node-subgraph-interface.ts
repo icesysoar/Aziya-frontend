@@ -13,7 +13,7 @@ import { portHandleId, handlePortNameOf, handlePortTypeOf } from './node-port-ty
 import { resolveNodeSize } from './node-size.ts'
 import { readWidgetSpec } from './node-widget-spec.ts'
 import type { WidgetSpec } from './node-widget-spec.ts'
-import { findPromotionForWidget, promoteWidgetToInput, promoteWidgetToDefinition, revokePromotedInput, uniquePortId, readPromotedParams, orderPortsByPromotedParams } from './node-promote.ts'
+import { findPromotionForWidget, promoteWidgetToInput, promoteWidgetToDefinition, revokePromotedInput, uniquePortId, readPromotedParams, writePromotedParams, orderPortsByPromotedParams, PARAM_INTERFACE_KEY } from './node-promote.ts'
 import type { PromotedParamDef } from './node-promote.ts'
 /** 壳端口的宽松形状（本文件只读它认识的几个键，不要求调用方交出完整 ShellPort） */
 export type AnyShellPort = Record<string, unknown>
@@ -455,6 +455,29 @@ export interface InterfaceView {
  *        vue-flow 找不到 handleBounds 的那一族「端点穿节点中心」）
  * @param opts.driven 由 drivenInputIds 算出的「外部在供值」的端口集合
  */
+/** 端口表里这是不是旧形态的参数格（挂着 promotedFrom 或与参数接口同 key）：拆轴后边界块只画连线口。 */
+function isParamPort(p: unknown, params: PromotedParamDef[]): boolean {
+  if (!p || typeof p !== 'object') return false
+  const o = p as Record<string, unknown>
+  if (o.promotedFrom) return true
+  const id = String(o.id ?? '')
+  return !!id && params.some((pr) => pr.id === id)
+}
+
+/** 把参数接口的元数据并进控件规格的 meta（既有渲染器消费 hint/group/disablewhen/label）。 */
+function withParamMeta(spec: WidgetSpec, param: PromotedParamDef): WidgetSpec {
+  const arr = Array.isArray(spec) ? (JSON.parse(JSON.stringify(spec)) as unknown[]) : null
+  if (!arr) return spec
+  const meta = (arr[1] && typeof arr[1] === 'object' && !Array.isArray(arr[1])) ? { ...(arr[1] as Record<string, unknown>) } : {}
+  meta.label = param.name
+  if (param.group) meta.group = param.group
+  if (param.help) meta.hint = param.help
+  if (param.disabledWhen) meta.disablewhen = param.disabledWhen
+  if (param.hiddenWhen) meta.hiddenwhen = param.hiddenWhen
+  arr[1] = meta
+  return arr as unknown as WidgetSpec
+}
+
 export function buildInterfaceView(
   sub: ContainerSubgraph | null | undefined,
   opts: {
@@ -476,9 +499,12 @@ export function buildInterfaceView(
   const promotedBySrc = new Map<string, PromotedParamDef>()
   for (const p of promotedParams) {
     promotedById.set(p.id, p)
-    promotedBySrc.set(p.promotedFrom.nodeId + '\u0000' + p.promotedFrom.widgetKey, p)
+    if (p.promotedFrom.nodeId && p.promotedFrom.widgetKey) {
+      promotedBySrc.set(p.promotedFrom.nodeId + '\u0000' + p.promotedFrom.widgetKey, p)
+    }
   }
-  const inputs = orderPortsByPromotedParams(Array.isArray(sub?.inputs) ? sub!.inputs! : [], promotedParams)
+  // 拆轴：提升参数不进边界块端口表（端口只描述连线口）
+  const inputs = (Array.isArray(sub?.inputs) ? sub!.inputs! : []).filter((p) => !isParamPort(p, promotedParams))
   const outputs = Array.isArray(sub?.outputs) ? sub!.outputs! : []
   const inner = Array.isArray(sub?.nodes) ? (sub!.nodes as Array<Record<string, unknown>>) : []
   const driven = opts.driven || new Set<string>()
@@ -737,10 +763,12 @@ export function applyInterfaceConnect(
           { nodeId, widgetKey, label: name, name, type: faceType || undefined, defaultValue: innerWv },
         )
         if (!promoted.added) return { changed: false, reason: `「${name}」已经暴露过了 —— 要改它接的是谁，把线拖到那一格上（不新增）` }
+        // 参数接口拆轴：写 paramInterface，不进 inputs 端口表
         if (sub && typeof sub === 'object' && Object.isExtensible(sub)) {
-          ;(sub as Record<string, unknown>).promotedParams = (promoted.def as Record<string, unknown>).promotedParams
+          ;(sub as Record<string, unknown>)[PARAM_INTERFACE_KEY] = (promoted.def as Record<string, unknown>)[PARAM_INTERFACE_KEY]
+          delete (sub as Record<string, unknown>).promotedParams
         }
-        return { inputs: promoted.inputs, outputs, changed: true, note: `多出一格「${name}」：这一格的值现在由外壳给` }
+        return { inputs, outputs, changed: true, note: `参数接口多出「${name}」：这一格的值由外壳参数给（不占连线端口）` }
       }
       const id = uniquePortId(inputs, widgetKey || `in-${nodeId}-${inputs.length}`)
       inputs = [...inputs, { id, name: widgetKey, label: name, type: handlePortTypeOf(targetHandle), from: { nodeId, handle: targetHandle } }]
@@ -750,13 +778,20 @@ export function applyInterfaceConnect(
     if (idx < 0) return { changed: false, reason: `连入块上没有「${params.sourceHandle}」这一格（它可能刚被删掉）` }
     const port = inputs[idx]
     if (isWidget) {
-      inputs[idx] = {
-        ...port,
-        promotedFrom: { nodeId, widgetKey },
-        from: undefined,
-        type: faceType || String(port.type || 'STRING'),
+      // 重绑到可填控件 = 把它变成参数接口条目并移出端口表（拆轴：参数不占端口）
+      const baseDef = sub && typeof sub === 'object' ? (sub as Record<string, unknown>) : {}
+      const name = String((port as { label?: unknown }).label ?? (port as { name?: unknown }).name ?? widgetKey)
+      const promoted = promoteWidgetToDefinition(
+        { ...baseDef, inputs },
+        { nodeId, widgetKey, label: name, name, type: faceType || String(port.type || 'STRING') },
+      )
+      const nextInputs = inputs.filter((p) => String((p as { id?: unknown })?.id ?? '') !== portId)
+      if (sub && typeof sub === 'object' && Object.isExtensible(sub)) {
+        ;(sub as Record<string, unknown>)[PARAM_INTERFACE_KEY] = (promoted.def as Record<string, unknown>)[PARAM_INTERFACE_KEY]
+        delete (sub as Record<string, unknown>).promotedParams
+        ;(sub as Record<string, unknown>).inputs = nextInputs
       }
-      return { inputs, outputs, changed: true, note: `已把这一格接到内部「${widgetKey}」` }
+      return { inputs: nextInputs, outputs, changed: true, note: `已把「${name}」提升为参数接口（不再占连线端口）` }
     }
     inputs[idx] = { ...port, from: { nodeId, handle: targetHandle }, promotedFrom: undefined }
     return { inputs, outputs, changed: true, note: `已把「${targetHandle}」记为这一格的内部落点` }
@@ -816,12 +851,20 @@ export function applyInterfaceDisconnect(
   if (edge.source === SG_INPUT_NODE_ID) {
     const portId = String(edge.sourceHandle || '').replace(SG_OUT_HANDLE, '')
     const port = inputs.find((p) => String(p?.id ?? '') === portId)
-    if (port && (port as { promotedFrom?: unknown }).promotedFrom) {
-      const r = revokePromotedInput(inputs, portId)
+    const allParams = readPromotedParams(sub)
+    const promotedHit = allParams.find((p) => p.id === portId)
+      || (port && (port as { promotedFrom?: unknown }).promotedFrom ? allParams.find((p) => p.id === portId) : undefined)
+    if (promotedHit) {
+      // 参数接口拆轴：撤销从 paramInterface 移除（并把旧形态挂在 inputs 上的 promotedFrom 迁出）
+      const left = allParams.filter((p) => p.id !== portId)
+      const nextDef = writePromotedParams({ ...(sub as Record<string, unknown> || {}), inputs }, left)
       if (sub && typeof sub === 'object' && Object.isExtensible(sub)) {
-        ;(sub as Record<string, unknown>).promotedParams = readPromotedParams(sub).filter((p) => p.id !== portId)
+        ;(sub as Record<string, unknown>)[PARAM_INTERFACE_KEY] = nextDef[PARAM_INTERFACE_KEY]
+        delete (sub as Record<string, unknown>).promotedParams
+        ;(sub as Record<string, unknown>).inputs = nextDef.inputs
       }
-      return { inputs: r.inputs, outputs, revoked: r.revoked, note: `已取消「${portId}」的参数提升` }
+      const revokedPort = port || ({ id: portId, label: promotedHit.name, type: promotedHit.type, promotedFrom: { ...promotedHit.promotedFrom } } as AnyShellPort)
+      return { inputs: (Array.isArray(nextDef.inputs) ? nextDef.inputs : []) as AnyShellPort[], outputs, revoked: revokedPort, note: `已取消「${portId}」的参数提升` }
     }
     const cleared = inputs.map((p) => (String(p?.id ?? '') === portId ? { ...(p as Record<string, unknown>), from: undefined } : p))
     const dropped = dropIfDead(cleared, portId, opts.drivenIn)
@@ -1078,11 +1121,18 @@ export interface ShellRow {
   state: PortState
   /** 提升出来的参数格：有它才渲染控件（数据端口没有控件，硬画就是「标了不生效」） */
   widget: { nodeId: string; key: string; spec: WidgetSpec | null } | null
-  /** 提升参数持久化元信息（定义 promotedParams 里的对外名/类型/默认值/顺序，控件按它渲染） */
+  /** 参数接口元信息（定义 paramInterface 里的对外名/类型/默认值/顺序，控件按它渲染） */
   name?: string
   type?: string
   defaultValue?: unknown
   order?: number
+  /** 参数接口条目 key（拆轴后与连线端口 id 不共享一套语义） */
+  paramKey?: string
+  group?: string
+  hiddenWhen?: string
+  disabledWhen?: string
+  help?: string
+  importedFrom?: { nodeId: string; widgetKey: string }
 }
 
 /**
@@ -1097,7 +1147,7 @@ export interface ShellRow {
  * 出现」在测试里永远只能靠读源码文本断言 —— 而**文本在场不等于行为还在**；抽出来之后两个方向、四种端口形状都是可直接喂进去证伪的行为例。
  */
 export function buildShellRows(
-  sub: { inputs?: AnyShellPort[] | null; outputs?: AnyShellPort[] | null; nodes?: unknown[] | null; promotedParams?: unknown } | null | undefined,
+  sub: { inputs?: AnyShellPort[] | null; outputs?: AnyShellPort[] | null; nodes?: unknown[] | null; promotedParams?: unknown; paramInterface?: unknown } | null | undefined,
   opts: {
     drivenIn?: Set<string> | null
     drivenOut?: Set<string> | null
@@ -1105,98 +1155,110 @@ export function buildShellRows(
   } = {},
 ): ShellRow[] {
   const promotedParams = readPromotedParams(sub)
-  const promotedById = new Map<string, PromotedParamDef>()
-  const promotedBySrc = new Map<string, PromotedParamDef>()
-  for (const p of promotedParams) {
-    promotedById.set(p.id, p)
-    promotedBySrc.set(p.promotedFrom.nodeId + '\u0000' + p.promotedFrom.widgetKey, p)
-  }
   const rawInputs = Array.isArray(sub?.inputs) ? sub!.inputs! : []
-  const inputs = orderPortsByPromotedParams(rawInputs, promotedParams)
+  // 拆轴：端口表只放连线口；参数接口另起一轴（下面单独长行）
+  const inputs = rawInputs.filter((p) => !isParamPort(p, promotedParams))
   const outputs = Array.isArray(sub?.outputs) ? sub!.outputs! : []
   const inner = Array.isArray(sub?.nodes) ? (sub!.nodes as Array<Record<string, unknown>>) : []
   const drivenIn = opts.drivenIn || new Set<string>()
   const drivenOut = opts.drivenOut || new Set<string>()
+  const specOf = opts.specOf || readWidgetSpec
   const rows: ShellRow[] = []
 
+  // 1) 参数接口（paramInterface）：不占端口、不进连线，独立渲染成控件行；元数据并进控件规格
+  for (const param of promotedParams) {
+    const hasSrc = !!(param.promotedFrom.nodeId && param.promotedFrom.widgetKey)
+    if (hasSrc) {
+      const node = inner.find((n) => String(n?.id ?? '') === param.promotedFrom.nodeId)
+      if (!node) continue
+      const src: PortSource = { kind: 'widget', nodeId: param.promotedFrom.nodeId, widgetKey: param.promotedFrom.widgetKey }
+      const cell = paramCellOf(src, node, specOf)
+      const baseSpec = cell?.spec || (Array.isArray(param.widget) ? (param.widget as unknown as WidgetSpec) : null)
+      if (!baseSpec) continue
+      rows.push({
+        dir: 'in',
+        portId: param.id,
+        label: param.name,
+        custom: false,
+        src: sourcePathText(src, inner),
+        // 参数不再靠接线供值：只有显式 host 驱动才算 driven（拆轴后常态是 idle）
+        state: drivenIn.has(param.id) ? 'driven' : 'idle',
+        widget: {
+          nodeId: cell?.nodeId ?? param.promotedFrom.nodeId,
+          key: cell?.widgetKey ?? param.promotedFrom.widgetKey,
+          spec: withParamMeta(baseSpec, param),
+        },
+        name: param.name,
+        type: param.type,
+        defaultValue: param.defaultValue,
+        order: param.order,
+        paramKey: param.id,
+        ...(param.group ? { group: param.group } : {}),
+        ...(param.hiddenWhen ? { hiddenWhen: param.hiddenWhen } : {}),
+        ...(param.disabledWhen ? { disabledWhen: param.disabledWhen } : {}),
+        ...(param.help ? { help: param.help } : {}),
+        importedFrom: { ...param.promotedFrom },
+      })
+    } else {
+      // 新建参数（不绑定内部节点）：控件规格取显式 widget 或按 type 合成
+      const baseSpec = Array.isArray(param.widget)
+        ? (param.widget as unknown as WidgetSpec)
+        : ([param.defaultValue ?? '', { widget_type: param.type || 'text', label: param.name }] as unknown as WidgetSpec)
+      rows.push({
+        dir: 'in',
+        portId: param.id,
+        label: param.name,
+        custom: false,
+        src: '',
+        state: drivenIn.has(param.id) ? 'driven' : 'idle',
+        widget: { nodeId: '', key: param.id, spec: withParamMeta(baseSpec, param) },
+        name: param.name,
+        type: param.type,
+        defaultValue: param.defaultValue,
+        order: param.order,
+        paramKey: param.id,
+        ...(param.group ? { group: param.group } : {}),
+        ...(param.hiddenWhen ? { hiddenWhen: param.hiddenWhen } : {}),
+        ...(param.disabledWhen ? { disabledWhen: param.disabledWhen } : {}),
+        ...(param.help ? { help: param.help } : {}),
+      })
+    }
+  }
+
+  // 2) 连线输入端口（普通数据口 + 契约里可填但记成 from 的旧格）
   for (const p of inputs) {
     const id = String((p as { id?: unknown } | null | undefined)?.id ?? '')
     if (!id) continue
     const src = portSourceOf(p)
     const node = src ? inner.find((n) => String(n?.id ?? '') === src.nodeId) : undefined
-    const param = promotedById.get(id)
-      || (src?.kind === 'widget' ? promotedBySrc.get(src.nodeId + '\u0000' + src.widgetKey) : undefined)
-    const specOf = opts.specOf || readWidgetSpec
     const driven = drivenIn.has(id)
-    // 「这一格到底是不是可填参数」不在这里判第二遍（判据 `paramCellOf` 一处，执行侧共读）：
-    // 新数据记 promotedFrom，用户盘上 之前拖出来的那些记 from —— 两种都要在这一屏摆出**同一个控件**。
     const cell = paramCellOf(src, node, specOf)
-    // 没被供值的那一格必须**读得出控件规格**才摆行：少了这一半就回到 那一屏 ——
-    // 一排没人接的端口，或一条"看着能填、其实填不动"的假控件。
     if (!driven && !cell?.spec) continue
     rows.push({
       dir: 'in',
       portId: id,
-      // 名字跟着所连那一格（与块上同一份读法）：外壳那一屏与边界那一屏说同一个词
-      label: portNameIsCustom(p) ? (portDisplayName(p, src) || id) : (param?.name || portDisplayName(p, src) || id),
+      label: portNameIsCustom(p) ? (portDisplayName(p, src) || id) : (portDisplayName(p, src) || id),
       custom: portNameIsCustom(p),
       src: sourcePathText(src, inner),
-      // 参数格没接线也是实话的一种（idle = 已暴露、跑的时候用内部的值），不是「坏了」
       state: !src ? 'unknown' : !node ? 'missing' : driven ? 'driven' : 'idle',
       widget: cell ? { nodeId: cell.nodeId, key: cell.widgetKey, spec: cell.spec } : null,
-      ...(param ? { name: param.name, type: param.type, defaultValue: param.defaultValue, order: param.order } : {}),
     })
   }
-  // 定义里有、壳 inputs[] 里还没落格的提升参数：照样按持久化列表长出实例控件（顺序/默认值/类型取定义）。
-  const coveredIds = new Set<string>()
-  const coveredSrc = new Set<string>()
-  for (const p of rawInputs) {
-    const id = String((p as { id?: unknown } | null | undefined)?.id ?? '')
-    if (id) coveredIds.add(id)
-    const src = portSourceOf(p)
-    if (src?.kind === 'widget') coveredSrc.add(src.nodeId + '\u0000' + src.widgetKey)
-  }
-  for (const param of promotedParams) {
-    const key = param.promotedFrom.nodeId + '\u0000' + param.promotedFrom.widgetKey
-    if (coveredIds.has(param.id) || coveredSrc.has(key)) continue
-    const node = inner.find((n) => String(n?.id ?? '') === param.promotedFrom.nodeId)
-    if (!node) continue
-    const specOf = opts.specOf || readWidgetSpec
-    const src: PortSource = { kind: 'widget', nodeId: param.promotedFrom.nodeId, widgetKey: param.promotedFrom.widgetKey }
-    const cell = paramCellOf(src, node, specOf)
-    if (!cell?.spec) continue
-    rows.push({
-      dir: 'in',
-      portId: param.id,
-      label: param.name,
-      custom: false,
-      src: sourcePathText(src, inner),
-      state: 'idle',
-      widget: { nodeId: cell.nodeId, key: cell.widgetKey, spec: cell.spec },
-      name: param.name,
-      type: param.type,
-      defaultValue: param.defaultValue,
-      order: param.order,
-    })
-  }
+
+  // 3) 输出端口
   for (const p of outputs) {
     const id = String((p as { id?: unknown } | null | undefined)?.id ?? '')
     if (!id) continue
     const src = portSourceOf(p)
-    // 落点那颗节点还在不在，两侧都要问（输入侧上面已经问）：不问的话，内部出口被删掉之后
-    // 壳上这一行还写着「已接到 …」，而它接的东西早就不存在了 —— 那是替界面说一件没发生的事。
     const node = src ? inner.find((n) => String(n?.id ?? '') === src.nodeId) : undefined
-    // 外面还没人取走（没 drivenOut）但内部真有落点 ⇒ 摆一行说「已接内部出口」，不再等外面接线才出现。
     if (!src && !drivenOut.has(id)) continue
     rows.push({
       dir: 'out',
       portId: id,
-      // 名字跟着所连那一格（与块上同一份读法）：外壳那一屏与边界那一屏说同一个词
       label: portDisplayName(p, src) || id,
       custom: portNameIsCustom(p),
       src: sourcePathText(src, inner),
       state: !src ? 'unknown' : !node ? 'missing' : drivenOut.has(id) ? 'driven' : 'unwired',
-      // 出口格没有"可填的控件"这一说：它交回的是内部那颗的出口值，控件画上去就是假控件
       widget: null,
     })
   }

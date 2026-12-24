@@ -18,7 +18,7 @@
  * ============================================================================
  */
 
-/** 提升端口条目 (壳 inputs[] 中带 promotedFrom 标记者) */
+/** 提升端口条目 (旧形态：壳 inputs[] 中带 promotedFrom 标记者；拆轴后不再新写，只读兼容) */
 export interface PromotedInput {
   id: string
   label: string
@@ -30,34 +30,72 @@ export interface PromotedInput {
   [k: string]: unknown
 }
 
-/** 提升参数的持久化条目：对外名/类型/默认值/顺序 + 稳定内部节点引用。 */
+/** 参数接口条目（定义 paramInterface 的运行时形状）：对外名/类型/默认值/顺序 + 元数据 + 来源。 */
 export interface PromotedParamDef {
   id: string
   name: string
   type: string
   defaultValue: unknown
   order: number
+  /** 提升来源 {内部节点, 控件键}；新建参数（无来源）为 {nodeId:'', widgetKey:''} */
   promotedFrom: { nodeId: string; widgetKey: string }
+  /** internal = 从内部节点提升；new = 在参数界面新建（不绑定内部节点） */
+  source?: 'internal' | 'new'
+  /** 所属文件夹/分组 */
+  group?: string
+  /** 隐藏条件（满足时隐藏） */
+  hiddenWhen?: string
+  /** 禁用条件（满足时禁用） */
+  disabledWhen?: string
+  /** 参数帮助 */
+  help?: string
+  /** 控件规格覆盖（新增参数或显式指定时用；缺省按内部节点 widget 规格） */
+  widget?: unknown
 }
 
-/** 定义里存提升参数接口的键（旧定义没有这一格 ⇒ 按空数组读）。 */
+/** 新形态持久化键：参数接口（与连线端口彻底拆轴，不占 inputs/outputs） */
+export const PARAM_INTERFACE_KEY = 'paramInterface'
+/** 旧形态持久化键（只读兼容；写回时迁到 paramInterface） */
 export const PROMOTED_PARAMS_KEY = 'promotedParams'
 
 const isPlainObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v ?? null)) as T
 const paramSrcKey = (nodeId: unknown, widgetKey: unknown): string => `${String(nodeId ?? '')}\u0000${String(widgetKey ?? '')}`
+const hasSourceOf = (p: { nodeId?: unknown; widgetKey?: unknown } | null | undefined): boolean =>
+  !!(p && String(p.nodeId ?? '').trim() && String(p.widgetKey ?? '').trim())
 
+/** 归一一条参数接口条目（新形态 key/importedFrom 与旧形态 id/promotedFrom 都吃）。 */
 function normalizePromotedParam(raw: unknown, index: number): PromotedParamDef | null {
   if (!isPlainObj(raw)) return null
-  const pf = isPlainObj(raw.promotedFrom) ? raw.promotedFrom : null
-  const nodeId = String(pf?.nodeId ?? raw.sourceNodeId ?? '').trim()
-  const widgetKey = String(pf?.widgetKey ?? raw.widgetKey ?? raw.sourceKey ?? '').trim()
-  if (!nodeId || !widgetKey) return null
-  const name = String(raw.name ?? raw.label ?? widgetKey).trim() || widgetKey
+  const imp = isPlainObj(raw.importedFrom) ? raw.importedFrom : (isPlainObj(raw.promotedFrom) ? raw.promotedFrom : null)
+  const nodeId = String(imp?.nodeId ?? raw.sourceNodeId ?? '').trim()
+  const widgetKey = String(imp?.widgetKey ?? raw.widgetKey ?? raw.sourceKey ?? '').trim()
+  // 来源要么完整（内部节点+控件键），要么完全没有（新建参数）；残缺来源判非法
+  if ((nodeId || widgetKey) && !(nodeId && widgetKey)) return null
+  const hasSrc = !!(nodeId && widgetKey)
+  const nameRaw = raw.label ?? raw.name ?? (hasSrc ? widgetKey : '') ?? raw.key ?? raw.id
+  const name = String(nameRaw ?? '').trim()
+  if (!name && !hasSrc) return null
+  const keyRaw = String(raw.key ?? raw.id ?? raw.portId ?? '').trim()
+  const id = keyRaw || name || widgetKey
   const type = String(raw.type ?? 'STRING').trim() || 'STRING'
   const orderNum = Number(raw.order)
   const order = Number.isFinite(orderNum) ? orderNum : index
-  const id = String(raw.id ?? raw.portId ?? '').trim() || name
-  return { id, name, type, defaultValue: raw.defaultValue, order, promotedFrom: { nodeId, widgetKey } }
+  const out: PromotedParamDef = {
+    id,
+    name: name || widgetKey,
+    type,
+    defaultValue: raw.defaultValue,
+    order,
+    promotedFrom: hasSrc ? { nodeId, widgetKey } : { nodeId: '', widgetKey: '' },
+    source: hasSrc ? 'internal' : 'new',
+  }
+  if (isPlainObj(raw.widget)) out.widget = clone(raw.widget)
+  if (typeof raw.group === 'string' && raw.group.trim()) out.group = raw.group.trim()
+  if (typeof raw.hiddenWhen === 'string' && raw.hiddenWhen.trim()) out.hiddenWhen = raw.hiddenWhen.trim()
+  if (typeof raw.disabledWhen === 'string' && raw.disabledWhen.trim()) out.disabledWhen = raw.disabledWhen.trim()
+  if (typeof raw.help === 'string' && raw.help.trim()) out.help = raw.help.trim()
+  return out
 }
 
 /** 按 order 升序排提升参数（同序保持数组原序，稳定）。 */
@@ -66,19 +104,73 @@ export function sortPromotedParams(params: PromotedParamDef[] | null | undefined
   return list.map((p, i) => ({ p, i })).sort((a, b) => (a.p.order - b.p.order) || (a.i - b.i)).map((x) => x.p)
 }
 
-/** 读定义里的提升参数接口；旧定义无此字段按空数组兼容。 */
-export function readPromotedParams(def: unknown): PromotedParamDef[] {
-  const src = isPlainObj(def) ? def : {}
-  const raw = Array.isArray(src[PROMOTED_PARAMS_KEY]) ? (src[PROMOTED_PARAMS_KEY] as unknown[]) : []
-  const list: PromotedParamDef[] = []
-  raw.forEach((r, i) => {
-    const p = normalizePromotedParam(r, i)
-    if (p) list.push(p)
+/** 把旧形态（挂在 inputs[].promotedFrom 上、或 legacy promotedParams[]）迁成参数接口条目（只读兼容）。 */
+function legacyParamsFromInputs(def: Record<string, unknown>): PromotedParamDef[] {
+  const out: PromotedParamDef[] = []
+  const inputs = Array.isArray(def.inputs) ? def.inputs : []
+  inputs.forEach((raw, i) => {
+    if (!isPlainObj(raw)) return
+    const pf = isPlainObj(raw.promotedFrom) ? raw.promotedFrom : null
+    if (!hasSourceOf(pf)) return
+    out.push({
+      id: String(raw.id ?? pf!.widgetKey ?? '').trim() || String(pf!.widgetKey),
+      name: String(raw.label ?? raw.name ?? pf!.widgetKey ?? '').trim() || String(pf!.widgetKey),
+      type: String(raw.type ?? 'STRING').trim() || 'STRING',
+      defaultValue: raw.defaultValue,
+      order: Number.isFinite(Number(raw.order)) ? Number(raw.order) : i,
+      promotedFrom: { nodeId: String(pf!.nodeId), widgetKey: String(pf!.widgetKey) },
+      source: 'internal',
+    })
   })
-  return sortPromotedParams(list)
+  return sortPromotedParams(out)
 }
 
-/** 写提升参数接口进定义（唯一持久化写口）：同步 promotedParams[] 与壳 inputs[]。 */
+/** 读定义的参数接口：新形态 paramInterface → 旧 promotedParams → 旧 inputs[].promotedFrom 迁移；缺省空数组。 */
+export function readPromotedParams(def: unknown): PromotedParamDef[] {
+  const src = isPlainObj(def) ? def : {}
+  let raw: unknown[] | null = null
+  if (Array.isArray(src[PARAM_INTERFACE_KEY])) raw = src[PARAM_INTERFACE_KEY] as unknown[]
+  else if (Array.isArray(src[PROMOTED_PARAMS_KEY])) raw = src[PROMOTED_PARAMS_KEY] as unknown[]
+  if (raw) {
+    const list: PromotedParamDef[] = []
+    raw.forEach((r, i) => {
+      const p = normalizePromotedParam(r, i)
+      if (p) list.push(p)
+    })
+    return sortPromotedParams(list)
+  }
+  return legacyParamsFromInputs(src)
+}
+
+/** 一串参数里有来源的那部分（用于索引内部节点来源；新建参数不参与来源索引，避免空键互相覆盖）。 */
+export function paramSourceKeyOf(p: PromotedParamDef | null | undefined): string {
+  if (!p || !hasSourceOf(p.promotedFrom)) return ''
+  return paramSrcKey(p.promotedFrom.nodeId, p.promotedFrom.widgetKey)
+}
+
+/** 序列化成新形态 paramInterface 条目（唯一持久化形状）。 */
+function serializeParam(p: PromotedParamDef): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    key: p.id,
+    label: p.name,
+    type: p.type,
+    defaultValue: p.defaultValue,
+    order: p.order,
+  }
+  if (hasSourceOf(p.promotedFrom)) out.importedFrom = { nodeId: p.promotedFrom.nodeId, widgetKey: p.promotedFrom.widgetKey }
+  if (p.widget !== undefined) out.widget = clone(p.widget)
+  if (p.group) out.group = p.group
+  if (p.hiddenWhen) out.hiddenWhen = p.hiddenWhen
+  if (p.disabledWhen) out.disabledWhen = p.disabledWhen
+  if (p.help) out.help = p.help
+  return out
+}
+
+/**
+ * 写参数接口（唯一持久化写口）：
+ *  - 新形态写 paramInterface[]，并清掉旧 promotedParams；
+ *  - **拆轴**：提升参数不占端口 —— 不再往 inputs[] 增条，反把旧形态挂在 inputs[].promotedFrom 上的端口迁出移除。
+ */
 export function writePromotedParams(
   def: Record<string, unknown> | null | undefined,
   params: PromotedParamDef[] | null | undefined,
@@ -90,85 +182,83 @@ export function writePromotedParams(
     if (n) normalized.push(n)
   })
   const list = sortPromotedParams(normalized)
-  base[PROMOTED_PARAMS_KEY] = list.map((p) => ({
-    id: p.id,
-    name: p.name,
-    type: p.type,
-    defaultValue: p.defaultValue,
-    order: p.order,
-    promotedFrom: { nodeId: p.promotedFrom.nodeId, widgetKey: p.promotedFrom.widgetKey },
-  }))
+  base[PARAM_INTERFACE_KEY] = list.map(serializeParam)
+  delete base[PROMOTED_PARAMS_KEY]
   const prevInputs = Array.isArray(base.inputs) ? (base.inputs as ShellInput[]) : []
-  const nextInputs: ShellInput[] = prevInputs.map((i) => (isPlainObj(i) ? { ...i } : i))
-  for (const p of list) {
-    const hit = nextInputs.findIndex((i) => {
-      if (!isPlainObj(i)) return false
-      const pf = isPlainObj(i.promotedFrom) ? i.promotedFrom : null
-      if (pf && String(pf.nodeId ?? '') === p.promotedFrom.nodeId && String(pf.widgetKey ?? '') === p.promotedFrom.widgetKey) return true
-      return String(i.id ?? '') === p.id
-    })
-    if (hit < 0) {
-      nextInputs.push({
-        id: p.id, name: p.name, label: p.name, type: p.type, defaultValue: p.defaultValue, order: p.order,
-        promotedFrom: { nodeId: p.promotedFrom.nodeId, widgetKey: p.promotedFrom.widgetKey },
-      })
-      continue
-    }
-    const cur = nextInputs[hit]
-    nextInputs[hit] = {
-      ...cur,
-      id: String(cur?.id ?? p.id),
-      name: p.name,
-      label: p.name,
-      type: p.type,
-      defaultValue: p.defaultValue,
-      order: p.order,
-      promotedFrom: { nodeId: p.promotedFrom.nodeId, widgetKey: p.promotedFrom.widgetKey },
-    }
-  }
+  // 旧形态端口（挂了 promotedFrom）只读兼容、写回时迁出：端口列表只描述连线口
+  const nextInputs = prevInputs.filter((i) => !(isPlainObj(i) && isPlainObj(i.promotedFrom)))
   base.inputs = nextInputs
   return base
 }
 
-/** 提升并写进定义（promotedParams + 壳 inputs 同一次落盘，不能只留在内存）。 */
+/** 提升并写进定义（paramInterface 一次落盘，不占端口）。 */
 export function promoteWidgetToDefinition(
   def: Record<string, unknown> | null | undefined,
   target: PromoteTarget,
 ): { def: Record<string, unknown>; added: boolean; param: PromotedParamDef | null; inputs: ShellInput[] } {
   const base: Record<string, unknown> = isPlainObj(def) ? { ...def } : {}
   const inputs0 = Array.isArray(base.inputs) ? (base.inputs as ShellInput[]) : []
-  const r = promoteWidgetToInput(inputs0, target)
   const existing = readPromotedParams(base)
-  const found = existing.find((p) => p.promotedFrom.nodeId === String(target.nodeId) && p.promotedFrom.widgetKey === String(target.widgetKey))
+  const targetKey = paramSrcKey(target.nodeId, target.widgetKey)
+  const found = existing.find((p) => hasSourceOf(p.promotedFrom) && paramSrcKey(p.promotedFrom.nodeId, p.promotedFrom.widgetKey) === targetKey)
   let param: PromotedParamDef | null = found || null
   if (!param) {
-    const port = r.inputs.find((i) => {
-      const pf = isPlainObj(i?.promotedFrom) ? i.promotedFrom : null
-      return !!pf && String(pf.nodeId ?? '') === String(target.nodeId) && String(pf.widgetKey ?? '') === String(target.widgetKey)
-    })
-    const name = String(target.name ?? target.label ?? port?.label ?? target.widgetKey ?? '')
+    const taken = [...inputs0, ...existing.map((p) => ({ id: p.id }))]
+    const id = uniquePortId(taken, target.widgetKey || `param-${target.nodeId}-${existing.length}`)
+    const name = String(target.name ?? target.label ?? target.widgetKey ?? '')
     const orderNum = Number(target.order)
     param = {
-      id: String(port?.id ?? target.widgetKey ?? ''),
+      id,
       name: name || String(target.widgetKey ?? ''),
-      type: String(target.type ?? port?.type ?? 'STRING'),
+      type: String(target.type ?? 'STRING'),
       defaultValue: target.defaultValue,
       order: Number.isFinite(orderNum) ? orderNum : existing.length,
       promotedFrom: { nodeId: String(target.nodeId), widgetKey: String(target.widgetKey) },
+      source: 'internal',
     }
   }
   const merged = found ? existing : [...existing, param]
-  const nextDef = writePromotedParams({ ...base, inputs: r.inputs }, merged)
-  return { def: nextDef, added: r.added, param, inputs: r.inputs }
+  const nextDef = writePromotedParams(base, merged)
+  return { def: nextDef, added: !found, param, inputs: Array.isArray(nextDef.inputs) ? (nextDef.inputs as ShellInput[]) : [] }
 }
 
-/** 按持久化顺序排壳 inputs[]（只动已提升那几格的位置，普通端口原位不动）。 */
+/** 新建一个不绑定内部节点的参数（参数界面「新建参数」入口）。 */
+export function createStandaloneParam(
+  def: Record<string, unknown> | null | undefined,
+  input: { key?: string; label?: string; type?: string; defaultValue?: unknown; order?: number; widget?: unknown; group?: string; help?: string; disabledWhen?: string; hiddenWhen?: string },
+): { def: Record<string, unknown>; param: PromotedParamDef | null; added: boolean } {
+  const base: Record<string, unknown> = isPlainObj(def) ? { ...def } : {}
+  const existing = readPromotedParams(base)
+  const label = String(input.label ?? input.key ?? '').trim()
+  if (!label) return { def: base, param: null, added: false }
+  const key = String(input.key ?? label).trim() || label
+  if (existing.some((p) => p.id === key)) return { def: base, param: null, added: false }
+  const orderNum = Number(input.order)
+  const param: PromotedParamDef = {
+    id: key,
+    name: label,
+    type: String(input.type ?? 'STRING'),
+    defaultValue: input.defaultValue,
+    order: Number.isFinite(orderNum) ? orderNum : existing.length,
+    promotedFrom: { nodeId: '', widgetKey: '' },
+    source: 'new',
+    ...(isPlainObj(input.widget) ? { widget: clone(input.widget) } : {}),
+    ...(input.group ? { group: String(input.group) } : {}),
+    ...(input.help ? { help: String(input.help) } : {}),
+    ...(input.disabledWhen ? { disabledWhen: String(input.disabledWhen) } : {}),
+    ...(input.hiddenWhen ? { hiddenWhen: String(input.hiddenWhen) } : {}),
+  }
+  const nextDef = writePromotedParams(base, [...existing, param])
+  return { def: nextDef, param, added: true }
+}
+
+/** 按持久化顺序排端口（拆轴后端口只放连线口，此函数保留兼容，不再把参数格混进端口）。 */
 export function orderPortsByPromotedParams<T extends ShellInput>(inputs: T[], params: PromotedParamDef[] | null | undefined): T[] {
   if (!Array.isArray(inputs) || inputs.length < 2 || !Array.isArray(params) || !params.length) return inputs
   const orderOf = new Map<string, number>()
   for (const p of params) {
     orderOf.set(p.id, p.order)
-    orderOf.set(paramSrcKey(p.promotedFrom.nodeId, p.promotedFrom.widgetKey), p.order)
+    if (hasSourceOf(p.promotedFrom)) orderOf.set(paramSrcKey(p.promotedFrom.nodeId, p.promotedFrom.widgetKey), p.order)
   }
   const rankOf = (port: T): number | undefined => {
     const pf = isPlainObj(port) && isPlainObj(port.promotedFrom) ? port.promotedFrom : null
@@ -193,7 +283,7 @@ export function orderPortsByPromotedParams<T extends ShellInput>(inputs: T[], pa
   return out
 }
 
-/** 撤销提升参数：壳 inputs[] 与定义 promotedParams 一起移除。 */
+/** 撤销提升参数：从 paramInterface 移除（同时清掉旧形态端口）。 */
 export function revokePromotedParam(
   def: Record<string, unknown> | null | undefined,
   portId: string,
@@ -201,13 +291,19 @@ export function revokePromotedParam(
   const base: Record<string, unknown> = isPlainObj(def) ? { ...def } : {}
   const inputs = Array.isArray(base.inputs) ? (base.inputs as ShellInput[]) : []
   const r = revokePromotedInput(inputs, portId)
+  const all = readPromotedParams(base)
+  const target = all.find((p) => p.id === String(portId))
   const pf = isPlainObj(r.revoked?.promotedFrom) ? r.revoked!.promotedFrom : null
   const key = pf ? paramSrcKey(pf.nodeId, pf.widgetKey) : ''
-  const left = readPromotedParams(base).filter((p) => {
+  const left = all.filter((p) => {
     if (p.id === String(portId)) return false
-    return !key || paramSrcKey(p.promotedFrom.nodeId, p.promotedFrom.widgetKey) !== key
+    if (target && hasSourceOf(target.promotedFrom)) {
+      return paramSrcKey(p.promotedFrom.nodeId, p.promotedFrom.widgetKey) !== paramSrcKey(target.promotedFrom.nodeId, target.promotedFrom.widgetKey)
+    }
+    return !key || !hasSourceOf(p.promotedFrom) || paramSrcKey(p.promotedFrom.nodeId, p.promotedFrom.widgetKey) !== key
   })
-  return { def: writePromotedParams({ ...base, inputs: r.inputs }, left), revoked: r.revoked }
+  const nextBase = { ...base, inputs: r.inputs }
+  return { def: writePromotedParams(nextBase, left), revoked: r.revoked }
 }
 
 /** 壳 inputs[] 的宽松元素 (普通接口端口可能只有 id/label/type, 无 promotedFrom) */

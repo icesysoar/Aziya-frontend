@@ -54,10 +54,11 @@ describe('D2 · 提升参数写进定义并驱动实例渲染', () => {
       name: '模式', type: 'text', defaultValue: 'auto', order: 0,
       promotedFrom: { nodeId: 'n_city', widgetKey: 'mode' },
     })
-    // 同一份持久化结构：定义上有 promotedParams，壳 inputs[] 同步带 promotedFrom
-    expect(Array.isArray(def.promotedParams)).toBe(true)
-    expect((def.promotedParams as unknown[]).length).toBe(2)
-    expect((def.inputs as any[]).map((p) => p.promotedFrom.widgetKey).sort()).toEqual(['city', 'mode'])
+    // HDA 1:1 拆轴：新形态写 paramInterface，提升参数不占 inputs 端口
+    expect(Array.isArray(def.paramInterface)).toBe(true)
+    expect((def.paramInterface as unknown[]).length).toBe(2)
+    expect((def.inputs as any[]).length).toBe(0)
+    expect(def.promotedParams).toBeUndefined()
     // 幂等：重复提升不重复写入
     const again = promoteWidgetToDefinition(def, {
       nodeId: 'n_city', widgetKey: 'city', name: '城市', type: 'select', defaultValue: '北京', order: 1,
@@ -92,9 +93,12 @@ describe('D2 · 提升参数写进定义并驱动实例渲染', () => {
     expect(rows2.map((r) => r.label)).toEqual(['模式', '城市'])
     expect(rows2.map((r) => r.defaultValue)).toEqual(['手动', '上海'])
     expect(rows2.map((r) => r.type)).toEqual(['text', 'select'])
+    // 拆轴：参数接口不出现在边界块/端口表（端口只描述连线口）
     const view = buildInterfaceView(loaded, { getHandleIds: () => new Set() })
     const inPorts = view.ports.filter((p) => p.dir === 'in')
-    expect(inPorts.map((p) => p.label)).toEqual(['模式', '城市'])
+    expect(inPorts.map((p) => p.label)).toEqual([])
+    // 但参数接口仍驱动实例控件行
+    expect(rows2.map((r) => r.paramKey)).toEqual(['mode', 'city'])
   })
 
   it('③ 内部节点改名后仍按稳定 id 定位源参数', () => {
@@ -124,7 +128,7 @@ describe('D2 · 提升参数写进定义并驱动实例渲染', () => {
     expect(row2?.src).toContain('又改了个名')
   })
 
-  it('④ 旧定义（无提升参数字段）读写兼容不变', () => {
+  it('④ 旧定义（输入口挂 promotedFrom）只读迁移：读得出参数并照常渲染，写回迁到 paramInterface', () => {
     const oldDef = {
       id: 'bp_legacy', name: '老流程', display_name: '老流程', category: '用户', version: 2,
       inputs: [{ id: 'in_1', label: '城市', promotedFrom: { nodeId: 'n1', widgetKey: 'city' } }],
@@ -132,24 +136,28 @@ describe('D2 · 提升参数写进定义并驱动实例渲染', () => {
       nodes: [{ id: 'n1', type: 'demo.city', data: { widgetValues: { city: '北京' } } }],
       links: [],
     }
-    expect(readPromotedParams(oldDef)).toEqual([])
+    // 旧形态只读兼容：读出参数接口条目
+    const migrated = readPromotedParams(oldDef)
+    expect(migrated).toHaveLength(1)
+    expect(migrated[0]).toMatchObject({ id: 'in_1', name: '城市', source: 'internal', promotedFrom: { nodeId: 'n1', widgetKey: 'city' } })
     const loaded = JSON.parse(JSON.stringify(oldDef))
-    expect(readPromotedParams(loaded)).toEqual([])
+    expect(readPromotedParams(loaded)[0]).toMatchObject({ id: 'in_1', promotedFrom: { nodeId: 'n1', widgetKey: 'city' } })
     const rows = buildShellRows(loaded, { specOf })
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ dir: 'in', portId: 'in_1', label: 'city', state: 'idle' })
+    expect(rows[0]).toMatchObject({ dir: 'in', portId: 'in_1', label: '城市', state: 'idle' })
     expect(rows[0].widget).toMatchObject({ nodeId: 'n1', key: 'city' })
-    expect(rows[0].type).toBeUndefined()
-    expect(rows[0].defaultValue).toBeUndefined()
-    // 写入口面对旧定义：不破坏 inputs / nodes / links 等既有字段
-    const written = writePromotedParams(oldDef, [])
-    expect(written.promotedParams).toEqual([])
-    expect(written.inputs).toEqual(oldDef.inputs)
+    // 写回时产出新形态：paramInterface 有、旧 inputs.promotedFrom 迁出，其余字段不破坏
+    const written = writePromotedParams(oldDef, migrated)
+    expect(Array.isArray(written.paramInterface)).toBe(true)
+    expect((written.paramInterface as unknown[]).length).toBe(1)
+    expect(written.promotedParams).toBeUndefined()
+    expect(written.inputs).toEqual([])
     expect(written.nodes).toEqual(oldDef.nodes)
     expect(written.links).toEqual(oldDef.links)
-    expect(readPromotedParams(written)).toEqual([])
+    expect(readPromotedParams(written)[0]).toMatchObject({ id: 'in_1', name: '城市' })
+    // 拆轴后旧参数不再是连线端口（不出现在边界块端口表）
     const view = buildInterfaceView(loaded, { getHandleIds: () => new Set() })
-    expect(view.ports.filter((p) => p.dir === 'in').map((p) => p.id)).toEqual(['in_1'])
+    expect(view.ports.filter((p) => p.dir === 'in').map((p) => p.id)).toEqual([])
   })
 
   it('⑤ 边界块提升走同一份定义持久化结构（promotedParams 随 inputs 一起写）', () => {
@@ -161,7 +169,10 @@ describe('D2 · 提升参数写进定义并驱动实例渲染', () => {
       socketOf: () => false,
     })
     expect(r.changed).toBe(true)
-    expect(Array.isArray(def.promotedParams)).toBe(true)
+    // 拆轴：边界块提升走同一份参数接口（paramInterface），不再往 inputs 塞端口
+    expect(Array.isArray(def.paramInterface)).toBe(true)
+    expect(def.promotedParams).toBeUndefined()
+    expect(def.inputs).toEqual([])
     const params = readPromotedParams(def)
     expect(params).toHaveLength(1)
     expect(params[0]).toMatchObject({

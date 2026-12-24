@@ -39,6 +39,7 @@ const filters = [
   'm4d3-blueprint-azpkg',
   'hda-1to1-core',
   'hda-1to1-lock',
+  'hda-1to1-params',
   'doc-contract-version-consistency',
   ...GENERICITY_GATE_FILTERS,
 ]

@@ -287,6 +287,8 @@ export function contentSnapshotOfDef(def: unknown): Record<string, unknown> {
     groups: arr(src.groups),
     ...(Object.keys(cleanParams).length ? { params: cleanParams } : {}),
     ...(src.defaults && typeof src.defaults === 'object' ? { defaults: src.defaults } : {}),
+    ...(Array.isArray(src.paramInterface) ? { paramInterface: clone(src.paramInterface) } : {}),
+    ...(Array.isArray(src.promotedParams) ? { promotedParams: clone(src.promotedParams) } : {}),
   })
 }
 

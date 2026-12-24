@@ -29,6 +29,10 @@ export interface BlueprintDef {
   groups?: unknown[]
   params?: Record<string, unknown>
   defaults?: Record<string, unknown>
+  /** 参数接口（HDA 1:1 拆轴后的新形态；旧定义可能只有 promotedParams 或 inputs[].promotedFrom） */
+  paramInterface?: unknown[]
+  /** 旧形态参数提升列表（只读兼容；写回时迁到 paramInterface） */
+  promotedParams?: unknown[]
 }
 
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
@@ -84,6 +88,10 @@ export function canonicalBlueprintDef(raw: unknown, idHint = ''): BlueprintDef |
     groups: arr(inner.groups),
     params: (inner.params && typeof inner.params === 'object') ? inner.params as Record<string, unknown> : undefined,
     defaults: (inner.defaults && typeof inner.defaults === 'object') ? inner.defaults as Record<string, unknown> : undefined,
+    ...(Array.isArray(inner.paramInterface) ? { paramInterface: arr(inner.paramInterface) }
+      : Array.isArray(src.paramInterface) ? { paramInterface: arr(src.paramInterface) } : {}),
+    ...(Array.isArray(inner.promotedParams) ? { promotedParams: arr(inner.promotedParams) }
+      : Array.isArray(src.promotedParams) ? { promotedParams: arr(src.promotedParams) } : {}),
   }
 }
 
@@ -485,6 +493,8 @@ export function definitionFromContainer(node: unknown, id = ''): BlueprintDef | 
     groups: arr(sub.groups),
     params: (sub.params && typeof sub.params === 'object') ? sub.params as Record<string, unknown> : undefined,
     defaults: (sub.defaults && typeof sub.defaults === 'object') ? sub.defaults as Record<string, unknown> : undefined,
+    ...(Array.isArray(sub.paramInterface) ? { paramInterface: arr(sub.paramInterface) } : {}),
+    ...(Array.isArray(sub.promotedParams) ? { promotedParams: arr(sub.promotedParams) } : {}),
   }
 }
 
