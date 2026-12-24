@@ -73,13 +73,15 @@ describe('八种状态逐一渲染', () => {
     expect(b.attributes('title')).toContain('算好了')
   })
 
-  it('error 出错（Houdini 徽标行红点，不再用文字牌）', () => {
+  it('error 出错（Houdini 牌左缘红色三角感叹号，不再用文字牌/红点）', () => {
     setNodeRuntime('a', { status: 'error', cookCount: 1, revision: 1, cached: false })
     const w = mountTile()
     expect(w.find('.alpha-node__runtime-badge').exists()).toBe(false)
-    const dot = w.find('.alpha-node__tile-badge[data-badge="error"]')
-    expect(dot.exists()).toBe(true)
-    expect(dot.attributes('title')).toContain('出错了')
+    const mark = w.find('.alpha-node__tile-error')
+    expect(mark.exists()).toBe(true)
+    expect(mark.find('.an-error-tri').exists()).toBe(true)
+    expect(mark.attributes('title')).toContain('出错')
+    expect(w.find('.alpha-node__tile-badge').exists()).toBe(false)
   })
 
   it('aborted 被用户停', () => {
@@ -106,18 +108,19 @@ describe('八种状态逐一渲染', () => {
     expect(b.attributes('title')).toContain('待重算')
   })
 
-  it('一颗节点同一时刻只画一枚徽章，不叠加（error 也只留徽标行红点这一枚）', () => {
+  it('一颗节点同一时刻只画一枚错误标记，不叠加（error 只留左侧三角那一枚）', () => {
     setNodeRuntime('a', { status: 'error', cookCount: 3, revision: 1, cached: true })
     const w = mountTile()
     expect(w.findAll('.alpha-node__runtime-badge').length).toBe(0)
-    expect(w.findAll('.alpha-node__tile-badge').length).toBe(1)
-    expect(w.find('.alpha-node__tile-badge').attributes('data-badge')).toBe('error')
+    expect(w.findAll('.alpha-node__tile-badge').length).toBe(0)
+    expect(w.findAll('.alpha-node__tile-error').length).toBe(1)
   })
 
-  it('出错节点靠 Houdini 名字下方红点表达，不再加旧红描边', () => {
+  it('出错节点靠 Houdini 红色三角表达，不再加旧红描边，原图标芯片被替换', () => {
     setNodeRuntime('a', { status: 'error', cookCount: 1, revision: 1, cached: false })
     const w = mountTile()
     expect(w.find('.alpha-node__tile').attributes('data-runtime-danger')).toBeUndefined()
-    expect(w.find('.alpha-node__tile-badge[data-badge="error"]').exists()).toBe(true)
+    expect(w.find('.alpha-node__tile-error').exists()).toBe(true)
+    expect(w.find('.an-chip').exists()).toBe(false)
   })
 })

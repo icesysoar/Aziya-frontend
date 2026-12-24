@@ -30,14 +30,17 @@ describe('node tile runtime badge', () => {
     expect(badge.text()).toBe('cached')
   })
 
-  it('error runtime 走 Houdini 徽标行红点，不再画 err 文字牌', () => {
+  it('error runtime 走 Houdini 牌左缘红色三角感叹号，不再画 err 文字牌/红描边', () => {
     setNodeRuntime('a', { status: 'error', cookCount: 1, revision: 1, cached: false })
     const wrapper = mountTile('a', {})
     expect(wrapper.find('.alpha-node__runtime-badge').exists()).toBe(false)
-    const dot = wrapper.find('.alpha-node__tile-badge[data-badge="error"]')
-    expect(dot.exists()).toBe(true)
-    expect(dot.text()).toBe('')
-    expect(dot.attributes('title')).toContain('出错了')
+    expect(wrapper.find('.alpha-node__tile').attributes('data-runtime-danger')).toBeUndefined()
+    const mark = wrapper.find('.alpha-node__tile-error')
+    expect(mark.exists()).toBe(true)
+    expect(mark.find('.an-error-tri').exists()).toBe(true)
+    expect(mark.attributes('title')).toContain('出错')
+    // 原图标芯片被三角替代
+    expect(wrapper.find('.an-chip').exists()).toBe(false)
   })
 
   it('renders run for a cooking runtime state', () => {

@@ -13,7 +13,8 @@ import { resolveNodeGraphStatus } from './node-graph-status.ts';
 import { nodeChip } from './node-chip.ts';
 import { nodeIconKey } from './node-icon-key.ts';
 import { renderNodeTileBadges, type HoudiniBadge } from './node-houdini-badges.ts';
-import { openNodeInfo, type NodeInfoData, type NodeInfoRow } from './node-info.ts';
+import { openNodeInfo, type NodeInfoData, type NodeInfoRow, type NodeInfoStat } from './node-info.ts';
+import { renderErrorTriangleSvg } from './node-error-mark.ts';
 
 /* 读节点运行锁（真源 node.data.locked，缺省 false）；原 node-registry 里的 isNodeLockedInline 搬到这里：两处消费（renderCompactBar / 本文件）；共读一份，不再各写一行。（node-form.ts 里没有同名的 —— 那句「与 node-form.isNodeLocked；等价」的旧注说的是已经不存在的函数，别再引用。） */
 export function isNodeLocked(nodeData: unknown): boolean {
@@ -188,9 +189,8 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   // 徽章与描边同源：一处推导，节点只显示一种状态（票 03）
   const rt = nodeRuntime.value.get(String(props.id))
   const badge = badgeForRuntime(rt)
-  // Houdini 报错读法（badges.txt：Error = 节点错误无法 cook，详情看 Node Info）：
-  // 运行时 error 统一成名字下方徽标行里的一颗 Error badge 红点（GraphErrorBadgeDot），
-  // 不再用旧的红描边（data-runtime-danger）或文字牌（runtime-badge 'err'）。
+  // Houdini 报错读法（badges.txt + GraphLargeBadge*）：错误 = 节点左侧红色三角感叹号（大型错误徽标）
+  // 替代原图标，点它开 Node Info；不再用红描边（data-runtime-danger）、文字牌（err）或名字下红点。
   const isRtError = rt?.status === 'error' || nodeStatus.value.get(String(props.id)) === 'error'
   const tileBadges: HoudiniBadge[] = [...(o.badges || [])]
   if (isRtError && !tileBadges.some((b) => b.kind === 'error')) {
@@ -199,6 +199,9 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
       title: errWhy ? `节点执行出错：${errWhy}` : (badge?.title || '出错了：执行失败，展开看日志里的原因'),
     })
   }
+  const errorBadge = tileBadges.find((b) => b.kind === 'error')
+  const hasError = !!errorBadge
+  const visibleBadges = tileBadges.filter((b) => b.kind !== 'error')
   // B01 固定 8 状态（等待/运行/完成/错误/停止/缓存/冻结/绕过）：与运行条、自动化 inspect 共用一份判据
   const graphStatus = resolveNodeGraphStatus({
     data: props.data,
@@ -213,11 +216,21 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   for (const m of o.info?.warnings || []) if (m) infoRows.push({ severity: 'warning', message: String(m) })
   for (const m of o.info?.messages || []) if (m) infoRows.push({ severity: 'message', message: String(m) })
   if (isRtError) {
-    const msg = errWhy || badge?.title || '执行失败（没有更详细的原因）'
+    // Node Info 用完整错误文本（errWhy 为瓦片 title 截到 160 字，不用于 Node Info）
+    const fullErr = String(nodeErrorText.value.get(String(props.id)) || '')
+    const msg = fullErr || badge?.title || '执行失败（没有更详细的原因）'
     if (!infoRows.some((r) => r.severity === 'error' && r.message === msg)) infoRows.unshift({ severity: 'error', message: msg })
   }
+  // 统计两列（用户实拍 Houdini Node Info：Last Cook Time / Total Cooks）；有运行读数才给
+  const infoStats: NodeInfoStat[] = []
+  if (rt) {
+    if (typeof rt.duration === 'number' && Number.isFinite(rt.duration)) {
+      infoStats.push({ label: 'Last Cook Time', value: `${Math.round(rt.duration * 100) / 100}ms` })
+    }
+    if (typeof rt.cookCount === 'number') infoStats.push({ label: 'Total Cooks', value: String(rt.cookCount) })
+  }
   const infoData: NodeInfoData | null = infoRows.length
-    ? { title: displayTitle, type: nodeName, rows: infoRows }
+    ? { title: displayTitle, type: nodeName, rows: infoRows, stats: infoStats.length ? infoStats : undefined }
     : null
   return h('div', {
     class: 'alpha-node__tile',
@@ -238,6 +251,22 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   }, [
     plate,
     flagLayer,
+    // Houdini 错误外观（实拍）：红色三角感叹号贴在牌左缘，替代原图标；点它开 Node Info。
+    hasError ? h('span', {
+      class: 'alpha-node__tile-error',
+      role: infoData ? 'button' : 'status',
+      'aria-label': errorBadge?.title || 'Error Badge',
+      title: errorBadge?.title || 'Error Badge',
+      onClick: infoData
+        ? (e: MouseEvent) => {
+            e.stopPropagation()
+            e.preventDefault()
+            const tileEl = (e.currentTarget as Element | null)?.closest('.alpha-node__tile')
+              || (e.currentTarget as Element | null)
+            if (tileEl) openNodeInfo(tileEl, infoData, { pinned: true })
+          }
+        : undefined,
+    }, [renderErrorTriangleSvg()]) : [],
     // 名字在**牌外**（Houdini 原样：牌里只有图标 + 五块切板，节点名画在牌右侧）；onNameDblclick 只由蓝图壳递（双击名字 = 改名）：必须 stopPropagation；否则冒泡到瓦片的 onToggle —— 改个名把人带进子图就是事故
     // 名字在**牌外**（Houdini 原样：牌里只有图标 + 五块切板，节点名画在牌右侧）；onNameDblclick 只由蓝图壳递（双击名字 = 改名）：必须 stopPropagation；否则冒泡到瓦片的 onToggle —— 改个名把人带进子图就是事故。
     // 改名双名（2026-12-18 用户口述原版样式）：新名强对比主行 + 原类型名灰显小字（主题轴 --an-muted-foreground，不硬编码 hex）
@@ -249,16 +278,9 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     }, typeName
       ? [displayTitle, h('span', { class: 'alpha-node__tile-name-orig' }, typeName)]
       : displayTitle),
-    // Houdini 徽标层：名字下方一行 badges（错误 = 红点等）；位置/度量由 CSS 按 NodeGraph*.inc 管。
-    // 点 Error badge = 打开 Node Info（Houdini：Show the info window to read the error message）。
-    renderNodeTileBadges(tileBadges, infoData
-      ? (_b, e) => {
-          const el = e.currentTarget as Element | null
-          const anchor = el?.closest('.alpha-node__tile') || el
-          if (anchor) openNodeInfo(anchor, infoData, { pinned: true })
-        }
-      : null) || [],
-    // 其余非错误的运行态读数仍走原 runtime-badge（票 03）；error 已统一进上面徽标行
+    // 非错误徽标层（warning/message 等后续沿用）；error 已由左侧三角表达
+    renderNodeTileBadges(visibleBadges) || [],
+    // 其余非错误的运行态读数仍走原 runtime-badge（票 03）；error 已统一进左侧三角
     badge && !isRtError ? [h('span', {
       class: 'alpha-node__runtime-badge',
       title: badge.title,
@@ -272,7 +294,7 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
         pointerEvents: 'none',
       },
     }, badge.icon)] : [],
-    h('div', { class: 'alpha-node__tile-face' }, [
+    h('div', { class: 'alpha-node__tile-face' }, hasError ? [] : [
       // 芯片（圆底 + 字形 + 运行进度环）只有一枚组件，几处消费点共用 —— 见 node-chip.ts 头注；键由 nodeIconKey 一处解析：绕过它自己递 null 给工厂，就会「画布念一枚、页签念另一枚」
       nodeChip({
         type: nodeName,

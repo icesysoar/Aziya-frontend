@@ -31,19 +31,45 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('Node Info（Houdini error.mako 表格）', () => {
-  it('Error/Warning/Message 三行：key 右列、value 原文，class 与 error.mako 一致', () => {
+describe('Node Info（Houdini 实拍结构：标题 + 折叠错误区 + 三角行）', () => {
+  it('头部节点名/类型；Error/Warning/Message 分组与可折叠行', () => {
     const el = buildNodeInfoElement(SAMPLE)
     expect(el.classList.contains('an-node-info')).toBe(true)
-    expect(el.querySelector('.an-node-info__table')).toBeTruthy()
-    expect(el.querySelector('td.error.key')?.textContent).toBe('Error')
-    expect(el.querySelector('td.error.value')?.textContent).toBe('执行器报错：输入字段 selectedDoc 缺失')
-    expect(el.querySelector('td.warning.key')?.textContent).toBe('Warning')
-    expect(el.querySelector('td.warning.value')?.textContent).toBe('参数被忽略')
-    expect(el.querySelector('td.message.key')?.textContent).toBe('Message')
-    expect(el.querySelector('td.message.value')?.textContent).toBe('普通消息')
-    // tr 不带 severity class（error.mako 的 class 只在 td 上，避免 font-size:large 叠乘）
-    expect(el.querySelector('tr[class]')).toBeNull()
+    expect(el.querySelector('.an-node-info__title')?.textContent).toBe('种子 (Seed)')
+    expect(el.querySelector('.an-node-info__type')?.textContent).toBe('common/seed')
+
+    const err = el.querySelector('.an-node-info__section[data-severity="error"]') as HTMLElement
+    expect(err).toBeTruthy()
+    expect(err.querySelector('.an-node-info__section-label')?.textContent).toBe('1 Error')
+    expect(err.querySelector('.an-node-info__section-head .an-error-tri')).toBeTruthy()
+    const rows = err.querySelectorAll('.an-node-info__row')
+    expect(rows.length).toBe(1)
+    expect(rows[0].querySelector('.an-node-info__row-icon .an-error-tri')).toBeTruthy()
+    expect(rows[0].querySelector('.an-node-info__msg')?.textContent).toBe('执行器报错：输入字段 selectedDoc 缺失')
+
+    expect(el.querySelector('.an-node-info__section[data-severity="warning"] .an-node-info__section-label')?.textContent).toBe('1 Warning')
+    expect(el.querySelector('.an-node-info__section[data-severity="message"] .an-node-info__section-label')?.textContent).toBe('1 Message')
+
+    // 点折叠行收起/展开（默认展开）
+    const head = err.querySelector('.an-node-info__section-head') as HTMLButtonElement
+    const body = err.querySelector('.an-node-info__section-body') as HTMLElement
+    expect(body.hidden).toBe(false)
+    head.click()
+    expect(head.getAttribute('aria-expanded')).toBe('false')
+    expect(body.hidden).toBe(true)
+    head.click()
+    expect(body.hidden).toBe(false)
+  })
+
+  it('统计两列：Last Cook Time / Total Cooks', () => {
+    const el = buildNodeInfoElement({
+      ...SAMPLE,
+      stats: [{ label: 'Last Cook Time', value: '3ms' }, { label: 'Total Cooks', value: '2' }],
+    })
+    const labels = [...el.querySelectorAll('.an-node-info__stat-label')].map((e) => e.textContent)
+    const values = [...el.querySelectorAll('.an-node-info__stat-value')].map((e) => e.textContent)
+    expect(labels).toEqual(['Last Cook Time', 'Total Cooks'])
+    expect(values).toEqual(['3ms', '2'])
   })
 
   it('临时打开（按住 MMB）：松手关闭；固定打开：点外面或 Esc 关闭', () => {
@@ -67,16 +93,19 @@ describe('Node Info（Houdini error.mako 表格）', () => {
     expect(isNodeInfoOpen()).toBe(false)
   })
 
-  it('运行时 error：点徽标打开 Node Info 读到错误文本；按住 MMB 临时看、松手关', async () => {
-    setNodeRuntime('n1', { status: 'error', cookCount: 1, revision: 1, cached: false })
+  it('运行时 error：点左侧红三角打开 Node Info 读到错误文本与统计；按住 MMB 临时看、松手关', async () => {
+    setNodeRuntime('n1', { status: 'error', cookCount: 2, revision: 1, cached: false, duration: 12.5 })
     setNodeErrorText('n1', '执行器报错：输入字段 selectedDoc 缺失')
     const wrapper = mountTile('n1')
-    const dot = wrapper.find('.alpha-node__tile-badge[data-badge="error"]')
-    expect(dot.exists()).toBe(true)
-    expect(dot.classes()).toContain('alpha-node__tile-badge--clickable')
-    await dot.trigger('click')
+    const mark = wrapper.find('.alpha-node__tile-error')
+    expect(mark.exists()).toBe(true)
+    expect(mark.attributes('role')).toBe('button')
+    expect(wrapper.find('.an-chip').exists()).toBe(false)
+    await mark.trigger('click')
     expect(isNodeInfoOpen()).toBe(true)
-    expect(nodeInfoElement()?.querySelector('td.error.value')?.textContent).toContain('执行器报错')
+    expect(nodeInfoElement()?.querySelector('.an-node-info__msg')?.textContent).toContain('执行器报错')
+    const labels = [...(nodeInfoElement()?.querySelectorAll('.an-node-info__stat-label') || [])].map((e) => e.textContent)
+    expect(labels).toEqual(['Last Cook Time', 'Total Cooks'])
     closeNodeInfo()
 
     await wrapper.find('.alpha-node__tile').trigger('mousedown', { button: 1 })
@@ -89,7 +118,7 @@ describe('Node Info（Houdini error.mako 表格）', () => {
     wrapper.unmount()
   })
 
-  it('缺节点：错误原因交给 Node Info，点红点徽标能读到（节点画面仍只有名字）', async () => {
+  it('缺节点：错误原因交给 Node Info，点红三角能读到（节点画面仍只有名字）', async () => {
     // 缺节点组件把原因/恢复提示经 renderNodeTile 的 info.errors 传给 Node Info
     //（Handle 需要 vue-flow 注入，裸 jsdom 挂不了整颗组件；节点画面只有名字由 node-error-card.test 钉住）
     const comp = getMissingNodeComponent('demo.missing/node')
@@ -103,9 +132,10 @@ describe('Node Info（Houdini error.mako 表格）', () => {
       info: { errors: ['包加载失败：入口文件缺失 装好对应节点包，或在「节点包」里确认已启用；修好后重载工作流即可恢复。'] },
     })
     expect(wrapper.find('.alpha-node__tile-name').text()).toBe('demo.missing/node')
-    await wrapper.find('.alpha-node__tile-badge[data-badge="error"]').trigger('click')
+    expect(wrapper.find('.an-chip').exists()).toBe(false)
+    await wrapper.find('.alpha-node__tile-error').trigger('click')
     expect(isNodeInfoOpen()).toBe(true)
-    const text = nodeInfoElement()?.querySelector('td.error.value')?.textContent || ''
+    const text = nodeInfoElement()?.querySelector('.an-node-info__msg')?.textContent || ''
     expect(text).toContain('包加载失败：入口文件缺失')
     expect(text).toContain('节点包')
     wrapper.unmount()

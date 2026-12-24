@@ -1,20 +1,18 @@
 /**
  * Node Info — Houdini 原版「节点信息窗」的单例浮窗，是错误/警告/消息文本的唯一阅读口。
  *
- * 依据（本机 Houdini 21.0.440 安装）：
- * - `houdini/help/network.zip!info.txt`：Node Info 是读错误消息的地方；
- *   按住 MMB 在节点上 = 临时显示（松手自动关）；Ctrl+MMB = 固定打开，点到外面失焦即关。
- * - `houdini/config/NodeInfoTemplates/error.mako`：表格依次 Error / Warning / Message 三行，
- *   `kv_row(severity, message, cls=severity.lower())` → 单元格 class `error key` / `error value`。
- * - `houdini/config/NodeInfoTemplates/base.css`：
- *   `td.key{text-align:right}`、`td[padding 0 4px 2px 0]`、`.error,.warning{font-size:large}`、
- *   `.error.key{color:#d04548}`、`.error.value{color:#d0aab5}`、
- *   `.warning.key{color:#B8B834}`、`.warning.value{color:#fff7b5}`、`.key{color:#989EBF}`、`.value{color:#FFFFFF}`。
- * - `NodeInfoTemplates/base.mako` 的 `kv_row` key 列宽 80。
+ * 依据（本机 Houdini 21.0.440 + 用户 2026-12-24 实拍）：
+ * - `houdini/help/network.zip!info.txt`：按住 MMB 在节点上临时显示（松手关）；Ctrl+MMB 固定，失焦关闭。
+ * - `config/NodeInfoTemplates/error.mako`：Error / Warning / Message 三组；`NodeInfoTemplates/base.css` 定文字色。
+ * - 用户实拍 Houdini 21 节点信息窗：深色面板；头部节点名 + 副题；折叠区
+ *   `▾ ⚠ 1 Error`，展开后每行「红色三角感叹号 + 多行错误文本」；下方两列统计
+ *   Last Cook Time / Total Cooks；面板靠节点右侧弹出、不盖住节点名。
  *
  * 本仓用原生 DOM 做单例弹层（挂 body、带 `.node-editor-shell` 包裹层吃主题 token）；
- * 颜色/字号走 `node-alpha-node-layout-fix.css` 的 `--an-nodeinfo-*` 令牌（来源即上述 base.css）。
+ * 颜色/字号走 `node-alpha-node-layout-fix.css` 的 `--an-nodeinfo-*` 令牌。
  */
+import { createErrorTriangleSvg } from './node-error-mark.ts';
+
 export type NodeInfoSeverity = 'error' | 'warning' | 'message';
 
 export interface NodeInfoRow {
@@ -22,17 +20,30 @@ export interface NodeInfoRow {
   message: string;
 }
 
+export interface NodeInfoStat {
+  label: string;
+  value: string;
+}
+
 export interface NodeInfoData {
   /** 节点显示名（Houdini Node Info 标题行） */
   title: string;
-  /** 节点类型 id */
+  /** 节点类型 id（副标题） */
   type?: string;
   rows: NodeInfoRow[];
+  /** 两列统计（Last Cook Time / Total Cooks 等；有读数才给） */
+  stats?: NodeInfoStat[];
 }
 
 const SEVERITY_LABEL: Record<NodeInfoSeverity, string> = { error: 'Error', warning: 'Warning', message: 'Message' };
+const SEVERITY_ORDER: NodeInfoSeverity[] = ['error', 'warning', 'message'];
 
-/** 构建 Node Info 内容（Houdini error.mako 的表格行）；纯 DOM，文本走 textContent 不拼 HTML。 */
+function sectionLabel(severity: NodeInfoSeverity, count: number): string {
+  const base = SEVERITY_LABEL[severity];
+  return `${count} ${count === 1 ? base : `${base}s`}`;
+}
+
+/** 构建 Node Info 内容（Houdini 实拍结构）；纯 DOM，文本走 textContent 不拼 HTML。 */
 export function buildNodeInfoElement(data: NodeInfoData): HTMLElement {
   const root = document.createElement('div');
   root.className = 'an-node-info';
@@ -40,36 +51,105 @@ export function buildNodeInfoElement(data: NodeInfoData): HTMLElement {
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', `${data.title} Node Info`);
 
+  // 头部：节点名 + 类型副题 + 关闭钮（对应原版窗口标题与右上控制）
   const head = document.createElement('div');
   head.className = 'an-node-info__head';
-  const title = document.createElement('span');
+  const titles = document.createElement('div');
+  titles.className = 'an-node-info__titles';
+  const title = document.createElement('div');
   title.className = 'an-node-info__title';
   title.textContent = data.title;
-  head.appendChild(title);
+  titles.appendChild(title);
   if (data.type) {
-    const type = document.createElement('span');
+    const type = document.createElement('div');
     type.className = 'an-node-info__type';
     type.textContent = data.type;
-    head.appendChild(type);
+    titles.appendChild(type);
   }
+  head.appendChild(titles);
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'an-node-info__close';
+  close.setAttribute('aria-label', '关闭 Node Info');
+  close.textContent = '×';
+  close.addEventListener('click', () => closeNodeInfo());
+  head.appendChild(close);
   root.appendChild(head);
 
-  const table = document.createElement('table');
-  table.className = 'an-node-info__table';
-  for (const row of data.rows) {
-    const tr = document.createElement('tr');
-    // error.mako: kv_row(severity, message, cls=severity.lower()) —— class 只落在两个 td 上（tr 无 class），
-    // 否则 `.error{font-size:large}` 会在 tr/td 上叠乘两次
-    const key = document.createElement('td');
-    key.className = `${row.severity} key`;
-    key.textContent = SEVERITY_LABEL[row.severity];
-    const value = document.createElement('td');
-    value.className = `${row.severity} value`;
-    value.textContent = row.message;
-    tr.append(key, value);
-    table.appendChild(tr);
+  // 分组（顺序固定 Error → Warning → Message）；每组可折叠，默认展开
+  for (const severity of SEVERITY_ORDER) {
+    const rows = data.rows.filter((r) => r.severity === severity);
+    if (!rows.length) continue;
+    const section = document.createElement('div');
+    section.className = 'an-node-info__section';
+    section.setAttribute('data-severity', severity);
+
+    const headBtn = document.createElement('button');
+    headBtn.type = 'button';
+    headBtn.className = 'an-node-info__section-head';
+    headBtn.setAttribute('aria-expanded', 'true');
+    const caret = document.createElement('span');
+    caret.className = 'an-node-info__caret';
+    caret.textContent = '▾';
+    headBtn.appendChild(caret);
+    if (severity !== 'message') {
+      const tri = document.createElement('span');
+      tri.className = 'an-node-info__tri';
+      tri.appendChild(createErrorTriangleSvg(14));
+      headBtn.appendChild(tri);
+    }
+    const label = document.createElement('span');
+    label.className = 'an-node-info__section-label';
+    label.textContent = sectionLabel(severity, rows.length);
+    headBtn.appendChild(label);
+
+    const body = document.createElement('div');
+    body.className = 'an-node-info__section-body';
+    for (const row of rows) {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'an-node-info__row';
+      rowEl.setAttribute('data-severity', severity);
+      if (severity !== 'message') {
+        const icon = document.createElement('span');
+        icon.className = 'an-node-info__row-icon';
+        icon.appendChild(createErrorTriangleSvg(14));
+        rowEl.appendChild(icon);
+      }
+      const msg = document.createElement('span');
+      msg.className = 'an-node-info__msg';
+      msg.textContent = row.message;
+      rowEl.appendChild(msg);
+      body.appendChild(rowEl);
+    }
+    headBtn.addEventListener('click', () => {
+      const expanded = headBtn.getAttribute('aria-expanded') !== 'false';
+      headBtn.setAttribute('aria-expanded', String(!expanded));
+      caret.textContent = expanded ? '▸' : '▾';
+      body.hidden = expanded;
+    });
+    section.append(headBtn, body);
+    root.appendChild(section);
   }
-  root.appendChild(table);
+
+  // 统计两列（用户实拍：Last Cook Time / Total Cooks）
+  if (data.stats && data.stats.length) {
+    const stats = document.createElement('div');
+    stats.className = 'an-node-info__stats';
+    for (const st of data.stats) {
+      const item = document.createElement('div');
+      item.className = 'an-node-info__stat';
+      const label = document.createElement('div');
+      label.className = 'an-node-info__stat-label';
+      label.textContent = st.label;
+      const value = document.createElement('div');
+      value.className = 'an-node-info__stat-value';
+      value.textContent = st.value;
+      item.append(label, value);
+      stats.appendChild(item);
+    }
+    root.appendChild(stats);
+  }
+
   return root;
 }
 
@@ -131,7 +211,7 @@ export function closeNodeInfo(): void {
 /**
  * 打开 Node Info。
  * @param anchor 节点瓦片元素（浮窗贴它右侧，出界翻转）
- * @param opts.pinned true = Ctrl+MMB / 点徽标：点外面或 Esc 关闭；false = 按住 MMB：松手关闭
+ * @param opts.pinned true = Ctrl+MMB / 点错误三角：点外面或 Esc 关闭；false = 按住 MMB：松手关闭
  */
 export function openNodeInfo(anchor: Element, data: NodeInfoData, opts: { pinned?: boolean } = {}): void {
   closeNodeInfo();
