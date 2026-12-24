@@ -211,7 +211,7 @@ export interface ShelfNode<T extends ShelfRowLike = ShelfRowLike> {
   /** 折叠态的键：目录 = 从根到这一层的完整路径；文件 = 行名 */
   key: string
   label: string
-  /** 0 = 顶层。渲染按它给缩进（一层 12px，与 Obsidian 的 indent 同量级） */
+  /** 0 = 顶层。渲染按它给缩进（一层 var(--an-space-3)，与 Obsidian 的 indent 同量级） */
   depth: number
   /** 目录行：这一棵子树里有几篇（含子目录里的）—— 只数直接子级会让人以为父目录是空的 */
   count?: number

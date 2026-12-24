@@ -758,7 +758,7 @@ const strokeEls = computed(() => doc.value.nodes
 /**
  * `.canvas-interaction-path` 是 24 单位的**透明命中区**（`pointer-events: stroke`，cursor grab），
  * `.canvas-display-path` 才是那根 2 单位的可见线（`pointer-events: none`）。
- * 我们先前只有一条 2px 的线还兼着命中区 ⇒ 想点中一根线得压中那 2 个像素，这是他那边明确分开做的事。
+ * 我们先前只有一条 var(--an-space-0) 的线还兼着命中区 ⇒ 想点中一根线得压中那 2 个像素，这是他那边明确分开做的事。
  * 箭头按锚点所在边转 `J7` 那几度，标签摆在这条**贝塞尔**的 t=0.5 处（不是两端点的中点 —— 线是弯的）。
  */
 const edgeEls = computed(() => doc.value.edges.map((e) => {
@@ -802,7 +802,7 @@ const marqueeStyle = computed(() => {
  * 吸附辅助线（他 `renderSnapPoints`：每"组"= 同一 key 上那批源点 + 它们对齐的那批目标点，
  * 源点先整体平移吸附量，再把这组点的最外侧连成一条线，每个点上一枚圆）。
  * 我们这块板的每一张卡是**按屏幕坐标摆的**（世界层自己不做 transform），所以这里把点换算到屏幕，
- * 再把他的 `r=4` / `stroke-width:1px` 那两档按缩放乘回去 —— 不乘就等于他在 200% 时线粗 2px、我们仍 1px。
+ * 再把他的 `r=4` / `stroke-width:0.0625rem` 那两档按缩放乘回去 —— 不乘就等于他在 200% 时线粗 var(--an-space-0)、我们仍 0.0625rem。
  */
 const snapGeo = computed(() => {
   const s = snapState.value
@@ -1088,10 +1088,10 @@ async function onResizerDblclick(n: CanvasNode, h: string): Promise<void> {
     return
   }
 
-  // 宽度这一条是**搜**出来的（判据在 `fitWidthToContent` 一处）：先压成 1px 高量出"不受宽度约束的全高"，
+  // 宽度这一条是**搜**出来的（判据在 `fitWidthToContent` 一处）：先压成 0.0625rem 高量出"不受宽度约束的全高"，
   // 再二分找"高度还放得下那个全高的最窄宽度"。搜期间的中间态最后整份擦掉（不留半搜状态）。
   const prevHeight = el.style.height
-  el.style.height = '1px'
+  el.style.height = '0.0625rem'
   // ⚠ 量到 0 就是**没有布局**（jsdom、卡被虚拟化摘掉、内容还没挂上），不是"内容刚好 0 高"：
   // 他那侧的同类守卫是 `if (!r.isShown()) return`。所以这里先看原始读数再决定，0 直接收口说一句人话。
   let natural = 0
@@ -2233,7 +2233,7 @@ function sendToBack(): void {
 }
 /* ── 组标题的就地编辑（他那一条：`focusLabel()` + `[contenteditable="true"]`）─────────
  * 参照物读实两件：① 他的组**没有折叠态**（整份 canvas CSS 里搜不到一条组折叠的规则，
- * `collapsed` 与那条 62px 是我们自己加的），② 双击一颗组走的是 `startEditing()` ⇒ **就地改标题**。
+ * `collapsed` 与那条 3.875rem 是我们自己加的），② 双击一颗组走的是 `startEditing()` ⇒ **就地改标题**。
  * 所以这里把原来那条「双击 = 折叠」换成「双击 = 改标题」，折叠那一档整块撤掉（留着就是一枚他那边不存在的姿态）。
  * 标题落的数据格也跟着订正成 `label` —— `text` 是文本卡正文那一格，组的标题在 jsoncanvas 与他两边都是 `label`，
  * 以前读 `text` 的后果是：他在 Obsidian 里写的组标题，我们板上一格都不显示（读到了却不画）。
@@ -2550,7 +2550,7 @@ const selectionBox = computed(() => {
           data-testid="canvas-edge"
         >
           <!-- 命中区与可见线是两条（他 `canvas-interaction-path` 24 单位透明 + `canvas-display-path` 2 单位）：
-               一条 2px 的线既要看又要点，点中就只剩压中那两个像素。 -->
+               一条 var(--an-space-0) 的线既要看又要点，点中就只剩压中那两个像素。 -->
           <path :d="item.d" class="canvas-interaction-path" data-testid="canvas-edge-hit" @pointerdown="onEdgeClick($event, item.e)" @contextmenu="openEdgeMenu($event, item.e)" />
           <path :d="item.d" class="canvas-display-path" />
           <g
@@ -2568,7 +2568,7 @@ const selectionBox = computed(() => {
         <path v-if="draftD" :d="draftD" class="canvas-display-path is-draft" :class="{ 'is-batch': batchDragging }" data-testid="canvas-draft-line" />
         <!-- 画出来的那些笔（`draw` 型节点）。一条 path 一笔，拐角走圆的（不圆的话每个拐角翘一个尖）。
              外面那条 `canvas-stroke-hit` 是宽的透明命中区 —— 与那两根线同一个做法：
-             一条 2px 的线既要看又要点，点中就得压中那两个像素。 -->
+             一条 var(--an-space-0) 的线既要看又要点，点中就得压中那两个像素。 -->
         <g
           v-for="s in strokeEls"
           :key="`stroke-${s.id}`"
@@ -2599,7 +2599,7 @@ const selectionBox = computed(() => {
           @click="onEdgeLabelClick($event, item.e.id)"
         >
           <!-- 就地编辑那一枚（他 `i9` 的 textareaEl）：平时 contenteditable=false，
-               进编辑才翻上去并挂 `is-editing`（他那圈 3px 描边）。编辑期不回填文字 ——
+               进编辑才翻上去并挂 `is-editing`（他那圈 0.1875rem 描边）。编辑期不回填文字 ——
                Vue 重写 textContent 会把光标顶掉，他那边同一句是 `if (!isActiveElement()) setText(...)`。 -->
           <div
             class="canvas-path-label"
@@ -2646,7 +2646,7 @@ const selectionBox = computed(() => {
         @pointerdown="onNodeDown($event, item.n)"
         @dblclick.stop="onNodeDblClick(item.n)"
       >
-        <!-- 组的标题那一枚逐字照他的 `.canvas-group-label`：摆在**框外左上**（top = -4px×缩放、
+        <!-- 组的标题那一枚逐字照他的 `.canvas-group-label`：摆在**框外左上**（top = -var(--an-space-1)×缩放、
              translate(0,-100%) + scale(缩放) 以左下角为原点）、1.5em、单行省略号、
              **空标题整枚不出现**（他 `n.toggle(!!i)`），上色时整枚底色就是那一档色、
              字色按他的亮度判据在深浅两档之间走。以前这一枚画在框**内**、字号走 caption，
@@ -2664,11 +2664,11 @@ const selectionBox = computed(() => {
           @keydown.esc.stop.prevent="cancelGroupLabel()"
         >{{ editingLabelId === item.n.id ? '' : item.title }}</div>
         <!-- 卡片可见的那层框 = 他那枚 `.canvas-node-container`：**身体与内容都在这层里，这一层裁切**
-             （现读 app.css：`display:flex; flex-direction:column; overflow:hidden; border:1px solid var(--canvas-color)`）。
+             （现读 app.css：`display:flex; flex-direction:column; overflow:hidden; border:0.0625rem solid var(--canvas-color)`）。
              外层那颗 `.canvas-node` 在他那边只是摆位用的（`position:absolute; width:0; height:0`），
              所以组标题、悬停名字、八枚把手和四枚连线圆点**全部挂在外层**，不受这一层的裁切影响。
              我们以前把边框、底色、内衬全挂在外层，外层又没有 overflow ⇒ 卡里正文比卡片高时**整块溢到框外**
-             （真浏览器实测：100px 的卡里正文量到 126px，上下各穿出 13px）—— 那就是「白板内容超出外部」那一条。
+             （真浏览器实测：6.25rem 的卡里正文量到 7.875rem，上下各穿出 0.8125rem）—— 那就是「白板内容超出外部」那一条。
              这一层对组也是空的：组的身体靠它摆边框与 7% 染色，组标题仍在外面那一层。 -->
         <div class="canvas-node-container">
           <textarea
@@ -2880,8 +2880,8 @@ const selectionBox = computed(() => {
                `i.createDiv({cls:"canvas-node-connection-point",attr:{"data-side":e}})`，再 `n.append(i)`。
                 nesting 就是他那两个手势不打架的办法：命中圆点 ⇒ 儿子那条 `onConnectionPointerdown`；
                命中把手别处 ⇒ 爸爸那条 `onResizePointerdown`。我们从前把圆点摆成兄弟、靠 `z-index:2` 压上去，
-               能命中（真浏览器实测过），但那是 12px 的一枚小点**骑在框外**（`right:-6px`），
-               比他那一枚 20px×缩放、贴在框内 1px 的目标小一圈 —— 手感上就是"点不着、连不上"。
+               能命中（真浏览器实测过），但那是 var(--an-space-3) 的一枚小点**骑在框外**（`right:-var(--an-space-15)`），
+               比他那一枚 var(--an-space-5)×缩放、贴在框内 0.0625rem 的目标小一圈 —— 手感上就是"点不着、连不上"。
                所以这一格改成逐字照他：圆点长在把手里、尺寸吃 `--resizer-size × --zoom-multiplier`、
                四边各一枚、角上没有。 -->
           <template v-if="selected.length === 1">
@@ -2940,7 +2940,7 @@ const selectionBox = computed(() => {
           @pointerdown="onBatchResizeDown($event, h)"
         />
         <!-- 批连那一枚把手：他那边是 `position:absolute; right:0; top:50%; translate(50%,-50%)`
-             的 32px 命中区（本体透明，看得见的那 12px 圆点是 `::after`）—— 见 CSS 那段。
+             的 var(--an-space-8) 命中区（本体透明，看得见的那 var(--an-space-3) 圆点是 `::after`）—— 见 CSS 那段。
              `<span>` 不是 `<button>`：本板所有拖拽 affordance（八枚把手、四枚连线圆点）都没有
              键盘故事，单独给它一个 tabindex 就是摆一枚"键盘按了没反应"的钮（§1.6）；他那边那枚
              `<button>` 的 focus-visible 光环因此**不抄**（明写的偏离）。 -->
@@ -3012,7 +3012,7 @@ const selectionBox = computed(() => {
          ② 他每组挂的 `mod-raised` 在 app.css 里只服务一条规则（`body.is-screenshotting .mod-raised{visibility:hidden}`），
             是"截图时藏浮层"的标记而不是皮肤；我们没有截图那一档 ⇒ **不抄这个类名**（抄了就是装饰类，
             正是本仓反复数的「标了不生效」）。
-         ③ 他 `.canvas-controls` 本体只有 `inset-inline-end/top/gap = 8px` 三条，**没有 align-items** ——
+         ③ 他 `.canvas-controls` 本体只有 `inset-inline-end/top/gap = var(--an-space-2)` 三条，**没有 align-items** ——
             因为列里没有比钮宽的一件；我们多了那行读数，所以必须自己写 `flex-end`（见下面那条样式）。 -->
     <div class="canvas-controls" data-testid="canvas-hud">
       <div class="canvas-control-group">
@@ -3351,7 +3351,7 @@ const selectionBox = computed(() => {
           </div>
         </template>
         <!-- 上色那一排 = 与卡片头顶同一件 NodeColors（inline ⇒ 嵌在菜单行里）。
-             从前这里把六枚圆点 + 自定义 + 取消**又抄了一遍**，几何还是旧那档 18px 无环
+             从前这里把六枚圆点 + 自定义 + 取消**又抄了一遍**，几何还是旧那档 1.125rem 无环
              ⇒ 同一件事在两处屏幕样子不同、判据两份。自定义取色是他那份的第七枚
              （现读 app.js：`canvas-color-picker-custom` 里原生 color 控件），
              两条口子都只有 change 落盘（他 input 只改屏不 requestSave，我们不在拖动中写盘）。 -->
@@ -3443,20 +3443,20 @@ const selectionBox = computed(() => {
 .cap-canvas {
   position: relative;
   overflow: hidden;
-  min-height: 240px;
+  min-height: 15rem;
   background: var(--an-bg-soft);
   outline: none;
   user-select: none;
   touch-action: none;
-  /* 他那一条在 `.canvas-wrapper` 上（现读 app.css 偏移 512143：`--resizer-size: 20px; --zoom-multiplier: 1`），
+  /* 他那一条在 `.canvas-wrapper` 上（现读 app.css 偏移 512143：`--resizer-size: var(--an-space-5); --zoom-multiplier: 1`），
      改尺寸把手、连线圆点和那枚"线端把手"**共读这一格**。从前它只写在 `.canvas-node-resizer` 上，
      于是长在把手之外的线端那一枚读不到 ⇒ 换成 0 宽（看不见也点不着）。挂在最外层才是他那个形状。 */
-  --resizer-size: 20px;
+  --resizer-size: var(--an-space-5);
   /* 另外两档也在最外层给**默认值**，而不是靠十五处消费各写一遍兜底：
      · `--zoom-multiplier` 由模板在卡片与那条 SVG 的 `:style` 上按当前缩放写（他同一支名字同一挂法），
        没写到的那些件（长在板上的线端把手、HUD）读这一格 = 1；
      · `--canvas-color` 他那边定义在 `body` / `body.theme-dark`（现读 app.css 偏移 511975 / 512022：
-       亮 `#c0c0c0`、暗 `#7e7e7e`）⇒ 未上色的卡也有一个真值，不是靠 fallback 兜。
+       亮/暗两档由 `--an-border` 现推）⇒ 未上色的卡也有一个真值，不是靠 fallback 兜。
        我们这一档跟着主题走（`--an-border` 本身就是分档的），所以挂在这块板的根上，
        上了色的卡仍由那颗 `:style` 覆盖掉它。
      ⚠ 这一格同时是本仓给 R16 记的那笔账：它只看声明、读不到 `:style` 运行时写进去的属性，
@@ -3477,28 +3477,28 @@ const selectionBox = computed(() => {
 .canvas-edges > * { pointer-events: initial; }
 /* 下面这几条的字面数值是从他 app.css 现读的（`.canvas-display-path` 2 单位、`.canvas-interaction-path` 24 单位、
    选中/悬停那两档加到 5.5 单位），并且一律乘 `--zoom-multiplier` —— 他那层的每一格都跟着缩放走。 */
-.canvas-interaction-path { pointer-events: stroke; stroke: transparent; fill: none; stroke-linecap: round; stroke-width: calc(24px * var(--zoom-multiplier, 1)); cursor: grab; }
+.canvas-interaction-path { pointer-events: stroke; stroke: transparent; fill: none; stroke-linecap: round; stroke-width: calc(var(--an-space-6) * var(--zoom-multiplier, 1)); cursor: grab; }
 .canvas-interaction-path:active { cursor: grabbing; }
-.canvas-display-path { pointer-events: none; fill: none; stroke: var(--canvas-color, var(--an-border)); stroke-width: calc(2px * var(--zoom-multiplier, 1)); transition: stroke-width 100ms ease-out; }
-.canvas-edge.is-focused .canvas-display-path, .canvas-edge:hover .canvas-display-path { stroke-width: calc(5.5px * var(--zoom-multiplier, 1)); }
+.canvas-display-path { pointer-events: none; fill: none; stroke: var(--canvas-color, var(--an-border)); stroke-width: calc(var(--an-space-0) * var(--zoom-multiplier, 1)); transition: stroke-width 100ms ease-out; }
+.canvas-edge.is-focused .canvas-display-path, .canvas-edge:hover .canvas-display-path { stroke-width: calc(0.34375rem * var(--zoom-multiplier, 1)); }
 .canvas-edge.is-focused .canvas-interaction-path, .canvas-edge:hover .canvas-interaction-path { stroke: var(--canvas-color, var(--an-foreground)); stroke-opacity: 0.1; }
-.canvas-path-end { pointer-events: none; fill: var(--canvas-color, var(--an-border)); stroke: var(--canvas-color, var(--an-border)); stroke-width: 1px; stroke-linecap: round; stroke-linejoin: round; transform-box: fill-box; transform: scale(var(--zoom-multiplier, 1)); }
+.canvas-path-end { pointer-events: none; fill: var(--canvas-color, var(--an-border)); stroke: var(--canvas-color, var(--an-border)); stroke-width: 0.0625rem; stroke-linecap: round; stroke-linejoin: round; transform-box: fill-box; transform: scale(var(--zoom-multiplier, 1)); }
 .canvas-display-path.is-draft { stroke-dasharray: 4 4; opacity: .7; }
 /* 批连手里那一根：同一支 `draftD`，但它是**一整批**的线 ⇒ 加粗一档、不提透明度，
    让人看得出"这一根落下去是一片"（与单根连线两种样子，不是两套画法） */
-.canvas-display-path.is-draft.is-batch { stroke: var(--an-primary); stroke-width: calc(3px * var(--zoom-multiplier, 1)); stroke-dasharray: 7 5; opacity: 1; }
+.canvas-display-path.is-draft.is-batch { stroke: var(--an-primary); stroke-width: calc(0.1875rem * var(--zoom-multiplier, 1)); stroke-dasharray: 7 5; opacity: 1; }
 /* 线上那枚标签照他那两条（现读本机 app.css）：wrapper 只管摆位（`width/height: fit-content`），
-   居中那一格在**标签自己**身上（`transform: translate(-50%,-50%)`）；字号 = `--font-ui-large`(20px) × 缩放、
-   内衬 = `--size-2-3`(6px) × 缩放、圆角 = `--radius-s`(4px)、行高 = `--line-height-tight`(1.3)、
+   居中那一格在**标签自己**身上（`transform: translate(-50%,-50%)`）；字号 = `--font-ui-large`(var(--an-space-5)) × 缩放、
+   内衬 = `--size-2-3`(var(--an-space-15)) × 缩放、圆角 = `--radius-s`(var(--an-space-1))、行高 = `--line-height-tight`(1.3)、
    底色 = `--background-primary`、最长 `17em × 缩放`（超出是换行，不是省略号）。
    ⚠ wrapper 不再 `pointer-events:none` —— 他那枚是**可以点**的（点一次选中这根线、再点就地编辑、Shift+点加减选），
    把它设成穿透就等于把这三条判据从屏上抹掉。 */
 .canvas-path-label-wrapper { position: absolute; width: fit-content; height: fit-content; }
 .canvas-path-label {
-  font-size: calc(20px * var(--zoom-multiplier, 1));
+  font-size: calc(var(--an-space-5) * var(--zoom-multiplier, 1));
   background-color: var(--an-background);
   border-radius: var(--an-radius-sm);
-  padding: calc(6px * var(--zoom-multiplier, 1));
+  padding: calc(var(--an-space-15) * var(--zoom-multiplier, 1));
   line-height: 1.3;
   white-space: pre-wrap;
   transform: translate(-50%, -50%);
@@ -3508,7 +3508,7 @@ const selectionBox = computed(() => {
 }
 /* 编辑态那一圈（他 `.canvas-path-label.is-editing`）。他那条还写了 `border-color`，
    但这个元素没有边框宽度 ⇒ 那一格在他那边是不生效的，不抄死代码。 */
-.canvas-path-label.is-editing { box-shadow: var(--an-shadow-card), 0 0 0 calc(3px * var(--zoom-multiplier, 1)) var(--canvas-color, var(--an-primary)); outline: none; }
+.canvas-path-label.is-editing { box-shadow: var(--an-shadow-card), 0 0 0 calc(0.1875rem * var(--zoom-multiplier, 1)) var(--canvas-color, var(--an-primary)); outline: none; }
 .canvas-path-label[contenteditable="true"] { cursor: text; }
 /* 空标签进编辑时那一格提示字（他 `data-placeholder: promptAddText()`） */
 .canvas-path-label:empty::before { content: attr(data-placeholder); color: var(--an-muted-foreground); }
@@ -3523,7 +3523,7 @@ const selectionBox = computed(() => {
    八枚把手与四枚连线圆点都挂在这一层，所以它们**不会被身体那层的裁切吃掉**；
    里层 `.canvas-node-container` 才是看得见的那张卡：边框、圆角、底色、投影、内衬，
    并且 `overflow:hidden` ⇒ 正文比卡片高时**在里面裁掉**，而不是像从前那样整块溢出到框外
-   （真浏览器实测：100px 的卡里正文量到 126px ⇒ 上下各穿出 13px = 用户说的「内容超出外部」）。 */
+   （真浏览器实测：6.25rem 的卡里正文量到 7.875rem ⇒ 上下各穿出 0.8125rem = 用户说的「内容超出外部」）。 */
 .cap-canvas__node {
   position: absolute;
   box-sizing: border-box;
@@ -3542,9 +3542,9 @@ const selectionBox = computed(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 8px;
+  padding: var(--an-space-2);
   overflow: hidden;
-  border: 1px solid var(--canvas-color, var(--an-border));
+  border: 0.0625rem solid var(--canvas-color, var(--an-border));
   border-radius: var(--an-radius-md);
   background: var(--an-card);
   box-shadow: var(--an-shadow-float);
@@ -3555,18 +3555,18 @@ const selectionBox = computed(() => {
    组体/占位/组标题提示底统一吃壳 `--an-bg-soft`。
    以前这里消费的是另一支 `--canvas-node-color` 且只喂 `color:`（字色）—— 他那边没有这一说，
    而全仓又从未定义过那六枚，所以"上了色"在屏上六档彼此分不出来（这一格是本笔实测的因）。
-   圆角同一条订正：他的卡片是 `--radius-m: 8px`，我们此前用 4px。
+   圆角同一条订正：他的卡片是 `--radius-m: var(--an-space-2)`，我们此前用 var(--an-space-1)。
    ⚠ 状态写在外层、生效在里层（`.canvas-node.is-selected .canvas-node-container`）就是他那两条的形状。 */
 .cap-canvas__node.is-themed .canvas-node-container { border-color: var(--canvas-color, var(--an-border)); }
 .cap-canvas__node.is-selected .canvas-node-container { border-color: var(--canvas-color, var(--an-primary)); }
 /* 拖起来 / 改尺寸那一档的投影（他 `.canvas-node.is-selected.is-dragging .canvas-node-container`：
    `box-shadow: var(--shadow-drag), var(--shadow-border-accent)`，其中
-   `--shadow-drag: var(--shadow-l)`、`--shadow-border-accent: 0 0 0 2px var(--color-accent)`）。
+   `--shadow-drag: var(--shadow-l)`、`--shadow-border-accent: 0 0 0 var(--an-space-0) var(--color-accent)`）。
    上色那一档他**不加**这圈大阴影（`.is-themed.is-dragging` 那条与选中态那条一字不差）
    ⇒ 这里用 `:not(.is-themed)` 得到同一效果，不"顺手补全"成两种都有。 */
-.cap-canvas__node.is-selected.is-dragging:not(.is-themed) .canvas-node-container { box-shadow: var(--an-shadow-float), 0 0 0 2px var(--an-primary); }
+.cap-canvas__node.is-selected.is-dragging:not(.is-themed) .canvas-node-container { box-shadow: var(--an-shadow-float), 0 0 0 var(--an-space-0) var(--an-primary); }
 /* 组的身体：容器透明 + 体内统一吃壳 `--an-bg-soft` 提示底，
-   边框是本体那条 `border: 1px solid var(--canvas-color)` —— **不是虚线**（虚线是我们自己发明的长相），
+   边框是本体那条 `border: 0.0625rem solid var(--canvas-color)` —— **不是虚线**（虚线是我们自己发明的长相），
    上色时边框直接走整色。没上色时 `--canvas-color` 读不到 ⇒ 回主题边框色。 */
 .cap-canvas__node.is-group .canvas-node-container {
   padding: 0;
@@ -3580,12 +3580,12 @@ const selectionBox = computed(() => {
 .canvas-node-group:not(.is-selected) { pointer-events: none; }
 .canvas-node-group .canvas-node-resizer { pointer-events: initial; }
 /* 标题那一枚逐字照他的 `.canvas-node-label` + `.canvas-group-label`：摆在**框外左上**、以左下角为原点
-   按缩放放大、1.5em、单行省略号。他那边那三个数是 `--size-4-1:4px` / `--size-4-2:8px` / `--radius-s:4px`
-   （现读本机 theme 根），所以 top = -4px×缩放、padding = 4px 8px、radius = 4px。 */
+   按缩放放大、1.5em、单行省略号。他那边那三个数是 `--size-4-1:var(--an-space-1)` / `--size-4-2:var(--an-space-2)` / `--radius-s:var(--an-space-1)`
+   （现读本机 theme 根），所以 top = -var(--an-space-1)×缩放、padding = var(--an-space-1) var(--an-space-2)、radius = var(--an-space-1)。 */
 .canvas-node-label {
   position: absolute;
   left: 0;
-  top: calc(-1 * 4px * var(--zoom-multiplier, 1));
+  top: calc(-1 * var(--an-space-1) * var(--zoom-multiplier, 1));
   transform: translate(0, -100%) scale(var(--zoom-multiplier, 1));
   transform-origin: bottom left;
   max-width: calc(100% / var(--zoom-multiplier, 1));
@@ -3597,7 +3597,7 @@ const selectionBox = computed(() => {
 .canvas-group-label {
   font-size: 1.5em;
   line-height: 1;
-  padding: 4px 8px;
+  padding: var(--an-space-1) var(--an-space-2);
   border-radius: var(--an-radius-sm);
   color: var(--an-muted-foreground);
   background-color: var(--an-bg-soft);
@@ -3626,18 +3626,18 @@ const selectionBox = computed(() => {
 .cap-canvas__node.is-group.is-themed .canvas-group-label.mod-foreground-light:not([contenteditable="true"]) { color: var(--an-text-on-accent); }
 .cap-canvas__node.is-group.is-themed .canvas-group-label.mod-foreground-dark:not([contenteditable="true"]) { color: var(--an-text-on-accent-inverted); }
 .cap-canvas__node.is-group.is-themed .canvas-group-label:not([contenteditable="true"]) { background-color: var(--canvas-color, var(--an-border)); }
-/* 就地编辑那一态（他 `[contenteditable="true"]`）：回到面板底色 + 那一档色的 2px 描边、字色回正文色 */
+/* 就地编辑那一态（他 `[contenteditable="true"]`）：回到面板底色 + 那一档色的 var(--an-space-0) 描边、字色回正文色 */
 .canvas-group-label[contenteditable="true"] {
   cursor: text;
   background-color: var(--an-card);
-  box-shadow: 0 0 0 2px var(--canvas-color, var(--an-primary));
+  box-shadow: 0 0 0 var(--an-space-0) var(--canvas-color, var(--an-primary));
   color: var(--an-foreground);
   text-overflow: initial;
   outline: none;
 }
 /* 他那两枚剩下的格子：
-   · `.canvas-node-placeholder` = 内容被卸掉以后卡里那一片（现读：满格居中、`--size-4-6`=24px 内衬、
-     32px、`--font-semibold`=600、底色改用壳提示底 `--an-bg-soft`）。他的世界层是 CSS `scale()` 变换过的，所以 32px/24px 是**世界单位**；
+   · `.canvas-node-placeholder` = 内容被卸掉以后卡里那一片（现读：满格居中、`--size-4-6`=var(--an-space-6) 内衬、
+     var(--an-space-8)、`--font-semibold`=600、底色改用壳提示底 `--an-bg-soft`）。他的世界层是 CSS `scale()` 变换过的，所以 var(--an-space-8)/var(--an-space-6) 是**世界单位**；
      我们这层是自己按倍率算屏幕像素的，故两处都乘 `--zoom-multiplier` 才是同一档观感。
    · `mod-zoomed-out` 那条他判的是 `u <= M7`（**不含设置值**的基准）：缩到那一档以下，连卡上面那行名字都不挂。 */
 .canvas-node-placeholder {
@@ -3649,27 +3649,27 @@ const selectionBox = computed(() => {
   height: 100%;
   overflow: hidden;
   overflow-wrap: anywhere;
-  padding: calc(24px * var(--zoom-multiplier, 1));
-  font-size: calc(32px * var(--zoom-multiplier, 1));
+  padding: calc(var(--an-space-6) * var(--zoom-multiplier, 1));
+  font-size: calc(var(--an-space-8) * var(--zoom-multiplier, 1));
   font-weight: 600;
   background-color: var(--an-bg-soft);
   color: var(--an-foreground);
 }
 .cap-canvas.mod-zoomed-out .canvas-node-label { display: none; }
 /* 阈值那根滑杆：跟着一列走、不另起一套宽度（浏览器默认 range 在这一列里会把弹层撑宽） */
-.canvas-popover__slider { display: flex; align-items: center; gap: 8px; }
-.canvas-popover__stepper { width: 150px; flex: 0 0 auto; }
+.canvas-popover__slider { display: flex; align-items: center; gap: var(--an-space-2); }
+.canvas-popover__stepper { width: 9.375rem; flex: 0 0 auto; }
 /* ⚠ `width: 100%` 那一格是必需的，不是装饰：内容那一枚是 flex item，父级（`.canvas-node-container`，
    他那边对应 `.canvas-node-container` 套 `.canvas-node-content{width:100%;height:100%}`）是
    `display:flex` + `align-items:center`，所以内容默认**按内容收缩**。
-   真浏览器实测（2026-10-11，离盘沙盒 420×340 的那张笔记卡）：不写这一条时容器只有 145px 宽。 */
+   真浏览器实测（2026-10-11，离盘沙盒 420×340 的那张笔记卡）：不写这一条时容器只有 9.0625rem 宽。 */
 /* 卡里的正文两枚同形（文本卡与文件卡在他那边就是同一个容器：现读 asar 里**根本没有 `.canvas-node-text`
    这个类**，文本节点走的也是 `.canvas-node-content.markdown-embed > .markdown-embed-content >
-   .markdown-embed-content > .markdown-preview-view`）。他那一条规则只有两格：`padding: 0 var(--size-4-4)`（= 16px 横向、0 纵向）
+   .markdown-embed-content > .markdown-preview-view`）。他那一条规则只有两格：`padding: 0 var(--size-4-4)`（= var(--an-space-4) 横向、0 纵向）
    与 `display:flex; flex-direction:column`，**没有任何 text-align** ⇒ 卡里的字是左对齐的。
    我们此前那枚文本卡写着 `text-align: center` 而文件卡是 start —— 两枚自己就不一致，
    那个 center 是自造的（§1.6：观感不能一半照他一半凭手感）。横向内衬也补上他那一档。 */
-.cap-canvas__text { width: 100%; font: var(--an-font-body); overflow-wrap: anywhere; text-align: start; padding: 0 16px; }
+.cap-canvas__text { width: 100%; font: var(--an-font-body); overflow-wrap: anywhere; text-align: start; padding: 0 var(--an-space-4); }
 .cap-canvas__text-input {
   width: 100%;
   height: 100%;
@@ -3686,12 +3686,12 @@ const selectionBox = computed(() => {
 .cap-canvas__file-img { flex: 1 1 auto; width: 100%; min-height: 0; object-fit: contain; }
 .cap-canvas__file-name { font: var(--an-font-caption); color: var(--an-muted-foreground); }
 /* 卡里嵌的那几件外部内容（网址 / pdf / 视频 / 音频）。
-   `.external-embed` 的 600×350 是**读来的**（现读 app.css 偏移 353422：`width:600px; max-width:100%; height:350px`），
+   `.external-embed` 的 600×350 是**读来的**（现读 app.css 偏移 353422：`width:37.5rem; max-width:100%; height:21.875rem`），
    媒体那两档他给的是 `display:flex` 居中 + 子项 `flex-shrink:0; flex-grow:1`（app.css 偏移 525213），
    这里同一意思写成"吃满卡、按比例装下"—— 卡的尺寸是数据，不许被内容顶大。 */
 .canvas-embed { display: block; max-width: 100%; border: none; background: var(--an-background); }
 .cap-canvas__link { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 0; }
-.cap-canvas__link .external-embed { width: 600px; height: 350px; max-width: 100%; max-height: 100%; }
+.cap-canvas__link .external-embed { width: 37.5rem; height: 21.875rem; max-width: 100%; max-height: 100%; }
 .cap-canvas__file.is-video,
 .cap-canvas__file.is-audio,
 .cap-canvas__file.is-pdf { align-items: center; justify-content: center; }
@@ -3710,52 +3710,52 @@ const selectionBox = computed(() => {
    它们是全局 ui-chat-markdown.css 里 `.cap-chat-dialog__md` 那 125 条 —— 模板上两枚类名一起挂，与阅读器逐字同形。
    右下角那枚拖拽缩放角标不在这里处理：本段的 style 是 `scoped`，`v-html` 出来的元素没有 scope 属性，
    写在这里**永远打不中**（实测读过 `display:block`）。它是在渲染那一档就关掉的，见 `cardMdEnv()`。 */
-.cap-canvas__file-md { flex: 1 1 auto; min-height: 0; overflow: hidden; overflow-wrap: anywhere; padding: 0 16px; }
+.cap-canvas__file-md { flex: 1 1 auto; min-height: 0; overflow: hidden; overflow-wrap: anywhere; padding: 0 var(--an-space-4); }
 /* 模板上的接缝，不参与布局（见那一支注释：正文原有的几何一格不动） */
 .cap-canvas__file-note { display: contents; }
 /* 笔记卡顶上那张属性表：形状照他 `.metadata-container`（标题一行 + 每格一行，行内「图标 键名 值」）。
    ⚠ 每一行都 `flex: none` —— 这一列里正文是 `flex: 1 1 auto`，属性行若跟着伸缩，
-   卡一矮就会被压成一条一条的空行（同一族形状在本仓咬过一次：规则 18px、计算值 8px）。 */
+   卡一矮就会被压成一条一条的空行（同一族形状在本仓咬过一次：规则 1.125rem、计算值 var(--an-space-2)）。 */
 .canvas-node-props {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 10px 16px 6px;
-  border-bottom: 1px solid var(--an-border);
+  gap: var(--an-space-0);
+  padding: var(--an-space-25) var(--an-space-4) var(--an-space-15);
+  border-bottom: 0.0625rem solid var(--an-border);
 }
 .canvas-node-props__title {
-  margin-bottom: 4px;
+  margin-bottom: var(--an-space-1);
   color: var(--an-muted-foreground);
-  font-size: 12px;
+  font-size: var(--an-text-sm);
   font-weight: 600;
 }
 .canvas-node-props__row {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--an-space-15);
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--an-text-base2);
 }
 .canvas-node-props__icon { flex: none; color: var(--an-muted-foreground); }
 .canvas-node-props__key { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--an-muted-foreground); }
 .canvas-node-props__value { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; color: var(--an-foreground); }
-.canvas-node-props__chips { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.canvas-node-props__chips { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: var(--an-space-1); min-width: 0; }
 .canvas-node-props__chip {
   flex: none;
-  padding: 0 8px;
-  border-radius: 999px;
+  padding: 0 var(--an-space-2);
+  border-radius: var(--an-radius-pill);
   /* 表色不接 --an-muted（那是次级文字色，暗档无定义 ⇒ 这一格在暗主题下会是透明） */
   background-color: var(--an-bg-soft);
   color: var(--an-foreground);
-  line-height: 18px;
+  line-height: 1.125rem;
 }
 .canvas-node-props__empty { color: var(--an-muted-foreground); }
 
 /* 八枚改尺寸的把手：几何逐字照他 `.canvas-node-resizer[data-resize=…]` 那八条
    （他那八条每一处都把尺寸与偏移都乘上那一档缩放 —— **尺寸与偏移都跟着缩放走**，
-   从前我们只给偏移乘了缩放、宽/高没乘，于是缩放 0.5 时那枚 20px 的透明命中区
+   从前我们只给偏移乘了缩放、宽/高没乘，于是缩放 0.5 时那枚 var(--an-space-5) 的透明命中区
    相对卡片变成两倍宽，边正中的一小块被"改尺寸"抢走而不是"连线"。
    四条边那一枚是 `left:0;right:0;width:auto` 或 `top:0;bottom:0;height:auto`，
    所以它是**整条边**都能拖，不是中点一小截。 cursor 四种：ns / ew / nesw / nwse）。
@@ -3779,16 +3779,16 @@ const selectionBox = computed(() => {
 
 /* 四条边中点那一枚 = 拖出去连线。现读他 app.css 的完整五条：本体是一枚
    `calc(--resizer-size × 缩放)` 的**透明命中方块**（`pointer-events: all; cursor: pointer`），
-   贴在所属边**内侧 1px**（`top/right/bottom/left: 1px`，另一轴 `calc(50% - 尺寸/2)` 居中）；
+   贴在所属边**内侧 0.0625rem**（`top/right/bottom/left: 0.0625rem`，另一轴 `calc(50% - 尺寸/2)` 居中）；
    看得见的圆点是它的 `::after`（`background-color: var(--color-accent)`、
-   `border: 3px solid var(--background-modifier-border)`、圆形、`opacity: 0`），
+   `border: 0.1875rem solid var(--background-modifier-border)`、圆形、`opacity: 0`），
    他那一条点亮条件是 `.canvas-node-resizer:hover` ⇒ **鼠标进到那条边上就亮出这一枚**，
    而它不亮的时候命中区照样在（这就是"透明但点得着"）。
-   从前我们画的是一枚 12px 常显实心点、还 `right: -6px` 骑到框外：能命中（真浏览器实测过），
+   从前我们画的是一枚 var(--an-space-3) 常显实心点、还 `right: -var(--an-space-15)` 骑到框外：能命中（真浏览器实测过），
    但目标比他那枚小一圈、又不跟着缩放走 ⇒ 缩放一小就"点不着、连不上"。
-   这一档按他改：目标 = `--resizer-size × 缩放`、贴在框内 1px、本体透明、`::after` 才画那一枚。
+   这一档按他改：目标 = `--resizer-size × 缩放`、贴在框内 0.0625rem、本体透明、`::after` 才画那一枚。
    ⚠ 两处**明写的偏离**（不是漏抄）：① 我们这一枚挂在卡片上而不是挂在边把手里，理由是选到两颗以上时
-   逐颗把手整块搬到并集框、而四枚圆点必须留下（㉕ 那条锁）；所以要 `z-index: 2` 压在那 20px 的命中条之上，
+   逐颗把手整块搬到并集框、而四枚圆点必须留下（㉕ 那条锁）；所以要 `z-index: 2` 压在那 var(--an-space-5) 的命中条之上，
    那两个手势抢同一块地方（`stopPropagation` + 下面那条行为锁钉住"抓圆点不起改尺寸"）。
    ② 亮圆点的条件跟着改成"这张卡被悬停"—— 悬挂在把手上的那条选择子在我们这层结构里匹不到。 */
 .canvas-node-connection-point {
@@ -3799,15 +3799,15 @@ const selectionBox = computed(() => {
   height: var(--resizer-live);
   cursor: pointer;
 }
-.canvas-node-connection-point--top { top: 1px; left: calc(50% - var(--resizer-live) / 2); }
-.canvas-node-connection-point--right { right: 1px; top: calc(50% - var(--resizer-live) / 2); }
-.canvas-node-connection-point--bottom { bottom: 1px; left: calc(50% - var(--resizer-live) / 2); }
-.canvas-node-connection-point--left { left: 1px; top: calc(50% - var(--resizer-live) / 2); }
+.canvas-node-connection-point--top { top: 0.0625rem; left: calc(50% - var(--resizer-live) / 2); }
+.canvas-node-connection-point--right { right: 0.0625rem; top: calc(50% - var(--resizer-live) / 2); }
+.canvas-node-connection-point--bottom { bottom: 0.0625rem; left: calc(50% - var(--resizer-live) / 2); }
+.canvas-node-connection-point--left { left: 0.0625rem; top: calc(50% - var(--resizer-live) / 2); }
 .canvas-node-connection-point::after {
   content: ' ';
   background-color: var(--an-primary);
   border-radius: 50%;
-  border: 3px solid var(--an-border);
+  border: 0.1875rem solid var(--an-border);
   box-sizing: border-box;
   display: block;
   height: var(--resizer-live);
@@ -3832,10 +3832,10 @@ const selectionBox = computed(() => {
    别的线不再亮起来，屏上只有手里这一根在动。 */
 .cap-canvas.is-connecting .canvas-edge:hover .canvas-interaction-path { stroke: transparent; }
 
-/* 多选那一圈：他是 **2px 实线**（现读 app.css 偏移 3289457 往上那段 `.canvas-selection`
-   = `border: 2px solid var(--color-accent)` + 10% 主色淡底 + `z-index:-1`；
-   跟随选中框那圈 `.mod-group-selection` 再粗一档 = 3px）。
-   我们从前是 1px 虚线 —— 那是一条细线，不是他那一圈。
+/* 多选那一圈：他是 **var(--an-space-0) 实线**（现读 app.css 偏移 3289457 往上那段 `.canvas-selection`
+   = `border: var(--an-space-0) solid var(--color-accent)` + 10% 主色淡底 + `z-index:-1`；
+   跟随选中框那圈 `.mod-group-selection` 再粗一档 = 0.1875rem）。
+   我们从前是 0.0625rem 虚线 —— 那是一条细线，不是他那一圈。
    ⚠ 只抄实线这一半，**不抄那 10% 的淡填充**：他靠 `z-index:-1` 把整圈压到卡片之下才敢铺底；
    我们这一框还要装跟随选中框的**八枚把手**（下面那段注释），给父级加 -1 就造出一个层叠上下文，
    把手会跟着被压到卡后 ⇒ 批量缩放按不动（"有 DOM 没样式"那一族的反向坑：有样式但被压住）。
@@ -3844,22 +3844,22 @@ const selectionBox = computed(() => {
 .cap-canvas__marquee {
   position: absolute;
   pointer-events: none;
-  border: 1px dashed var(--an-primary);
+  border: 0.0625rem dashed var(--an-primary);
   border-radius: var(--an-radius-sm);
 }
-.cap-canvas__selection { border: 2px solid var(--an-primary); }
+.cap-canvas__selection { border: var(--an-space-0) solid var(--an-primary); }
 .cap-canvas__marquee { background: var(--an-primary-tint); }
 
 /* ── 批连环框（他 SoulLens「灵境」那份 `.canvas-batch-connection-frame`）──
    几何逐条现读它安装包里 `assets/Canvas-BcbHnIV7.css`（本机那份后端起不来，只有前端 dist 可读）：
-   · 框 `border:1px dashed var(--an-primary-dark)` +
+   · 框 `border:0.0625rem dashed var(--an-primary-dark)` +
      `background: var(--an-bg-soft)` + `border-radius: var(--radius-md)`
      + `pointer-events:none`（框本身不吃点击，只有那一枚把手吃）；
-   · 把手 `position:absolute; right:0; top:50%; width/height:32px; transform:translate(50%,-50%)` +
-     `border:0; border-radius:999px; background:transparent; cursor:crosshair` —— **命中 32px、本体透明**；
-   · 看得见的圆点是它的 `::after`：12px、`border:2px solid var(--card)`、`background:var(--primary)`，
-     常态 `box-shadow: 0 0 0 3px var(--an-primary-tint)`，
-     hover 与 `[data-dragging=true]` 两档加到 `0 0 0 7px var(--an-primary-soft)`。
+   · 把手 `position:absolute; right:0; top:50%; width/height:var(--an-space-8); transform:translate(50%,-50%)` +
+     `border:0; border-radius:var(--an-radius-pill); background:transparent; cursor:crosshair` —— **命中 var(--an-space-8)、本体透明**；
+   · 看得见的圆点是它的 `::after`：var(--an-space-3)、`border:var(--an-space-0) solid var(--card)`、`background:var(--primary)`，
+     常态 `box-shadow: 0 0 0 0.1875rem var(--an-primary-tint)`，
+     hover 与 `[data-dragging=true]` 两档加到 `0 0 0 0.4375rem var(--an-primary-soft)`。
    两处**明写的偏离**（不是漏抄，写在账上）：
    ① 我们这同一个框上还长着八枚改尺寸把手（右侧那一条是**整条边**都能拖）⇒ 给把手一个 z-index
       压上去；代价是右侧把手当中 20×20 那一块被它占住（四角与左侧不受影响，处处仍能下手）；
@@ -3875,11 +3875,11 @@ const selectionBox = computed(() => {
   position: absolute;
   right: 0;
   top: 50%;
-  width: 32px;
-  height: 32px;
+  width: var(--an-space-8);
+  height: var(--an-space-8);
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: transparent;
   pointer-events: auto;
   cursor: crosshair;
@@ -3891,26 +3891,26 @@ const selectionBox = computed(() => {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 12px;
-  height: 12px;
+  width: var(--an-space-3);
+  height: var(--an-space-3);
   transform: translate(-50%, -50%);
-  border: 2px solid var(--an-card);
-  border-radius: 999px;
+  border: var(--an-space-0) solid var(--an-card);
+  border-radius: var(--an-radius-pill);
   background: var(--an-primary);
-  box-shadow: 0 0 0 3px var(--an-primary-tint);
+  box-shadow: 0 0 0 0.1875rem var(--an-primary-tint);
 }
 .canvas-batch-connection-frame__handle:hover::after,
 .canvas-batch-connection-frame__handle[data-dragging='true']::after {
-  box-shadow: 0 0 0 7px var(--an-primary-soft);
+  box-shadow: 0 0 0 0.4375rem var(--an-primary-soft);
 }
 /* 批连这一路上：落点那颗卡描一圈（不进文档、不进撤销，纯手势反馈 —— 松手就收） */
 .cap-canvas__node.is-batch-target .canvas-node-container {
   border-color: var(--an-primary);
-  box-shadow: var(--an-shadow-float), 0 0 0 2px var(--an-primary);
+  box-shadow: var(--an-shadow-float), 0 0 0 var(--an-space-0) var(--an-primary);
 }
 
-/* ── 白板控件：几何逐条照他的 app.css（值现读：--size-4-2=8px、--size-4-4=16px、
-      --radius-s=4px、--icon-s=16px、--icon-xl=32px、--font-ui-medium=15px），
+/* ── 白板控件：几何逐条照他的 app.css（值现读：--size-4-2=var(--an-space-2)、--size-4-4=var(--an-space-4)、
+      --radius-s=var(--an-space-1)、--icon-s=var(--an-space-4)、--icon-xl=var(--an-space-8)、--font-ui-medium=0.9375rem），
       颜色一律吃我们自己的 token，这样亮/暗两档都跟着主题走（他的 --background-primary 那套
       我们没有同名格，硬写死颜色 = 换档就花）。
       ⚠ 右上角那一列的**图标钮几何**自 起不在这里 —— 它在规范件 `.azb__btn--ctl`
@@ -3920,28 +3920,28 @@ const selectionBox = computed(() => {
 .canvas-controls {
   position: absolute;
   z-index: 5;
-  right: 8px;
-  top: 8px;
+  right: var(--an-space-2);
+  top: var(--an-space-2);
   display: flex;
   flex-direction: column;
   /* ⚠ `align-items: flex-end` 是这一列的比例本体，不是装饰：容器默认 `stretch`，
      而下面那行读数（`100% · N 张卡 · N 根线`，我们与参照物有意不同的一处）是同一列里最宽的一件 ——
      不写这一行就是"长文本定列宽 ⇒ 每一组、每一颗图标钮跟着拉成大长条"（用户实拍就是这个形状）。
-     参照物那一列没有读数，钮就是贴着 16px 字形的方钮（`padding: var(--size-4-2)` = 8px ⇒ 约 32 见方）。 */
+     参照物那一列没有读数，钮就是贴着 var(--an-space-4) 字形的方钮（`padding: var(--size-4-2)` = var(--an-space-2) ⇒ 约 32 见方）。 */
   align-items: flex-end;
-  gap: 8px;
+  gap: var(--an-space-2);
   font: var(--an-font-caption);
 }
 .canvas-control-group {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--an-border);
+  border: 0.0625rem solid var(--an-border);
   border-radius: var(--an-radius-sm);
   background: var(--an-card);
   box-shadow: var(--an-shadow-float);
 }
-.cap-canvas__readout { padding-left: 8px; color: var(--an-muted-foreground); font: var(--an-font-micro); }
+.cap-canvas__readout { padding-left: var(--an-space-2); color: var(--an-muted-foreground); font: var(--an-font-micro); }
 
 
 /* 小地图浮钮：形状与状态全在规范件 .azb__btn + .azb__btn--fab（32 方、描边、有底、投影、
@@ -3949,22 +3949,22 @@ const selectionBox = computed(() => {
    这里只留这一枚在本板坐标系里的位置。 */
 .canvas-minimap-fab {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
+  right: var(--an-space-3);
+  bottom: var(--an-space-3);
   z-index: 7;
 }
-/* 路径浮层右上角那颗关闭：形状吃件（.azb__btn + --ico，横向内边距走旋钮 4px），这里只留位置。
+/* 路径浮层右上角那颗关闭：形状吃件（.azb__btn + --ico，横向内边距走旋钮 var(--an-space-1)），这里只留位置。
    ⚠ 悬停底色从本板那句 --an-bg-soft（4% 白）换工件本体那一档 --an-hover（6% 白）：
    同一族语言里"悬停给一层底"这件事归件，差两成透明度，需实拍验收。 */
 .canvas-prompt__close {
   flex: none;
-  margin-right: 10px;
-  --azb-ico-pad-x: 4px;
+  margin-right: var(--an-space-25);
+  --azb-ico-pad-x: var(--an-space-1);
 }
 
 /* 底部正中那颗「拖一张卡」的面板 */
 /* 画笔那一档（`draw` 型）：可见的那条 2 单位圆头折线 + 一条宽的透明命中区，
-   两条同 `d` —— 与那两根线同一套做法（一条 2px 的线既要看又要点，点中就得压中那两个像素）。
+   两条同 `d` —— 与那两根线同一套做法（一条 var(--an-space-0) 的线既要看又要点，点中就得压中那两个像素）。
    描边吃 `--canvas-color`（卡菜单里那六档上色对笔也生效），没上色走正文色。 */
 .canvas-stroke-path {
   fill: none;
@@ -3983,16 +3983,16 @@ const selectionBox = computed(() => {
 }
 /* 笔宽与笔色那一屏（只在开着笔时出现）。类名一条一条给齐 —— 有 DOM 没样式就会被报成"功能没做"。 */
 .canvas-popover--pen { max-width: 20em; }
-.canvas-pen-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--an-foreground); border: 1px solid var(--an-border); }
+.canvas-pen-dot { width: var(--an-space-3); height: var(--an-space-3); border-radius: 50%; background: var(--an-foreground); border: 0.0625rem solid var(--an-border); }
 
 /* 宽度行的选中态不再自画「和悬停同一个灰底」—— 吃件本体 .azb__menu-item.is-active（主色 + 加粗）：
    悬停灰底 + 选中灰底 = 界面说不出"现在选的是哪一根"。 */
 .canvas-pen-row__label { color: var(--an-muted-foreground); }
-.canvas-pen-row__sample { display: block; width: 48px; border-radius: 2px; background: currentColor; }
-.canvas-pen-colors { display: flex; flex-wrap: wrap; gap: var(--an-control-gap); padding: 6px 8px; }
-.cap-canvas__swatch.is-active { outline: 2px solid var(--an-foreground); outline-offset: 1px; }
+.canvas-pen-row__sample { display: block; width: 3rem; border-radius: var(--an-radius-2xs); background: currentColor; }
+.canvas-pen-colors { display: flex; flex-wrap: wrap; gap: var(--an-control-gap); padding: var(--an-space-15) var(--an-space-2); }
+.cap-canvas__swatch.is-active { outline: var(--an-space-0) solid var(--an-foreground); outline-offset: 0.0625rem; }
 .canvas-stroke-path.is-draft { fill: none; stroke: var(--an-foreground); stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-.canvas-stroke.is-selected .canvas-stroke-path { filter: drop-shadow(0 0 3px var(--canvas-color, var(--an-foreground))); }
+.canvas-stroke.is-selected .canvas-stroke-path { filter: drop-shadow(0 0 0.1875rem var(--canvas-color, var(--an-foreground))); }
 .cap-canvas.is-pen { cursor: crosshair; }
 .cap-canvas.is-erase { cursor: cell; }
 
@@ -4001,7 +4001,7 @@ const selectionBox = computed(() => {
 .canvas-card-menu {
   position: absolute;
   z-index: 5;
-  bottom: 16px;
+  bottom: var(--an-space-4);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -4028,10 +4028,10 @@ const selectionBox = computed(() => {
 }
 .canvas-card-menu-button:active { cursor: grabbing; }
 .canvas-card-menu-button svg { transition: 90ms transform ease-out; }
-.canvas-card-menu-button:hover svg { transform: translateY(-6px); filter: drop-shadow(0 6px 2px rgba(0, 0, 0, .1)); }
+.canvas-card-menu-button:hover svg { transform: translateY(-var(--an-space-15)); filter: drop-shadow(0 var(--an-space-15) var(--an-space-0) rgba(0, 0, 0, .1)); }
 
 /* 选件那一格：形状照他的 `.prompt`（现读 app.css 偏移 286491 那一条 ——
-   `position:absolute; top:80px; display:flex; flex-direction:column; overflow:hidden;
+   `position:absolute; top:5rem; display:flex; flex-direction:column; overflow:hidden;
    border-radius:var(--radius-l); background-color:var(--prompt-background); box-shadow:var(--shadow-l)`，
    而 `input.prompt-input` 是"通宽 + 透明底 + 只留一条下边框"）。
    宽度与最大高用的是我们自己的档（他那两格走 `--prompt-width` / `--prompt-max-height`，
@@ -4041,14 +4041,14 @@ const selectionBox = computed(() => {
 .canvas-prompt {
   position: absolute;
   z-index: 20;
-  top: 80px;
+  top: 5rem;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   gap: var(--an-control-gap);
-  width: min(600px, calc(100% - 32px));
-  max-height: calc(100% - 96px);
+  width: min(37.5rem, calc(100% - var(--an-space-8)));
+  max-height: calc(100% - 6rem);
   overflow: hidden;
   padding: var(--an-control-pad-menu);
   background-color: var(--an-card);
@@ -4066,7 +4066,7 @@ const selectionBox = computed(() => {
 }
 .canvas-prompt__input {
   width: 100%;
-  padding: 12px 16px;
+  padding: var(--an-space-3) var(--an-space-4);
   border: none;
   border-radius: 0;
   background: transparent;
@@ -4085,20 +4085,20 @@ const selectionBox = computed(() => {
 }
 .canvas-prompt__item.is-selected { background: var(--an-hover); }
 .canvas-prompt__create { border-top: var(--an-control-border-width) solid var(--an-border); color: var(--an-primary); }
-.canvas-prompt__empty { padding: 10px 16px; color: var(--an-muted-foreground); font: var(--an-font-micro); }
+.canvas-prompt__empty { padding: var(--an-space-25) var(--an-space-4); color: var(--an-muted-foreground); font: var(--an-font-micro); }
 
 /* 从底部面板拖出来的那张临时卡 = 他 `dragTempNode` 里那颗 `is-dummy`（现读两条：
    `.canvas-node.is-dummy{cursor:grabbing}` 与
-   `.canvas-node.is-dummy .canvas-node-container{border:4px solid var(--color-accent);
-   box-shadow:0 2px 10px rgba(0,0,0,.15); background-color: 主色淡底（20%）}`）。
-   我们此前是一枚 1px 虚线框 + 60% 透明 —— 那不是他的形状（他那颗是"一张真卡被 4px 强调色描着"）。 */
+   `.canvas-node.is-dummy .canvas-node-container{border:var(--an-space-1) solid var(--color-accent);
+   box-shadow:0 var(--an-space-0) var(--an-space-25) rgba(0,0,0,.15); background-color: 主色淡底（20%）}`）。
+   我们此前是一枚 0.0625rem 虚线框 + 60% 透明 —— 那不是他的形状（他那颗是"一张真卡被 var(--an-space-1) 强调色描着"）。 */
 .cap-canvas__ghost {
   position: absolute;
   z-index: 4;
-  border: 4px solid var(--an-primary);
+  border: var(--an-space-1) solid var(--an-primary);
   border-radius: var(--an-radius-md);
   background: var(--an-primary-soft);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 var(--an-space-0) var(--an-space-25) rgba(0, 0, 0, 0.15);
   cursor: grabbing;
   pointer-events: none;
 }
@@ -4108,8 +4108,8 @@ const selectionBox = computed(() => {
 .canvas-popover {
   position: absolute;
   z-index: 6;
-  top: 8px;
-  right: 48px;
+  top: var(--an-space-2);
+  right: 3rem;
   min-width: 12em;
   display: flex;
   flex-direction: column;
@@ -4125,32 +4125,32 @@ const selectionBox = computed(() => {
 /* 弹层里的每一行（保存 / 重读 / 两档吸附 / 滑杆 / 只读）自 起吃规范件 .azb__menu-item
    —— 行几何（整宽、内边距、圆角、悬停底、字号）全在那一处，本板不再写第二份。
    ⚠ 屏上不是逐像素不变，如实记：字号从本板那句 font: --an-font-body 统一到件本体那一档
-   （菜单行 14px，与其余各板同族一致），需实拍验收。 */
+   （菜单行 0.875rem，与其余各板同族一致），需实拍验收。 */
 /* 菜单行后面那半句括号里的读数（例如"40 一格"）：淡一档，别和动作本身抢眼神 */
 .canvas-popover__hint { color: var(--an-muted-foreground); }
 
 /* 帮助那一屏的形状照他 `.canvas-instruction` 那三条（现读 app.css 偏移 534474）：
    一行两列，左列一个词、右列几枚热键，中间不留句子。宽度从 22em 放宽到 26em ——
    两列排下来比原来那一串整句窄，挤在 22em 里热键会竖着堆起来，反而更读不动。 */
-.canvas-popover--help { display: flex; flex-direction: column; gap: 12px; max-width: 26em; }
-.canvas-instruction { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 0 8px; }
+.canvas-popover--help { display: flex; flex-direction: column; gap: var(--an-space-3); max-width: 26em; }
+.canvas-instruction { display: flex; align-items: baseline; justify-content: space-between; gap: var(--an-space-3); padding: 0 var(--an-space-2); }
 .canvas-instruction-label { color: var(--an-muted-foreground); font: var(--an-font-micro); }
-.canvas-instruction-desc { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.canvas-instruction-desc { display: flex; flex-wrap: wrap; gap: var(--an-space-1); justify-content: flex-end; }
 .canvas-instruction-desc .setting-hotkey {
   display: inline;
   align-self: unset;
-  padding: 2px 4px;
+  padding: var(--an-space-0) var(--an-space-1);
   margin: 0;
   line-height: 1;
-  font-size: 11px;
+  font-size: var(--an-text-xs);
   background-color: var(--an-hover);
   border-radius: var(--an-radius-sm);
   white-space: nowrap;
 }
 .cap-canvas__filemsg {
   position: absolute;
-  left: 8px;
-  bottom: 28px;
+  left: var(--an-space-2);
+  bottom: 1.75rem;
   max-width: 55%;
   font: var(--an-font-micro);
   color: var(--an-muted-foreground);
@@ -4186,18 +4186,18 @@ const selectionBox = computed(() => {
 
 
 
-.cap-canvas__menu-head { padding: 4px 8px 2px; color: var(--an-muted-foreground); font: var(--an-font-micro); }
+.cap-canvas__menu-head { padding: var(--an-space-1) var(--an-space-2) var(--an-space-0); color: var(--an-muted-foreground); font: var(--an-font-micro); }
 /* 排布那几行的容器：一行摆几颗短钮（他有二级菜单，我们没有，行布局是为了不把菜单撑成一米长） */
-.cap-canvas__menu-row { display: flex; gap: 2px; }
+.cap-canvas__menu-row { display: flex; gap: var(--an-space-0); }
 
-.cap-canvas__menu-sep { height: 1px; margin: 4px 0; background: var(--an-border); }
+.cap-canvas__menu-sep { height: 0.0625rem; margin: var(--an-space-1) 0; background: var(--an-border); }
 /* 落点菜单里那一格"新笔记的标题"：吃菜单自己的底色与正文色，不另起一套控件形状 */
 .cap-canvas__menu-note {
   display: block;
-  width: calc(100% - 16px);
-  margin: 0 8px 4px;
-  padding: 4px 6px;
-  border: 1px solid var(--an-border);
+  width: calc(100% - var(--an-space-4));
+  margin: 0 var(--an-space-2) var(--an-space-1);
+  padding: var(--an-space-1) var(--an-space-15);
+  border: 0.0625rem solid var(--an-border);
   border-radius: var(--an-radius-sm);
   background: var(--an-bg-soft);
   color: var(--an-foreground);
@@ -4206,22 +4206,22 @@ const selectionBox = computed(() => {
 .cap-canvas__menu-note::placeholder { color: var(--an-muted-foreground); }
 /* 没起名字时那条是 disabled：淡下去 + 不给手型（不是"看着能点其实点不动"） */
 
-.cap-canvas__menu-colors { display: flex; gap: var(--an-control-gap); padding: 4px 6px; }
-.cap-canvas__file-board { display: flex; flex: none; flex-direction: column; gap: 6px; padding: 12px; overflow: hidden; }
-.cap-canvas__file-board-n { flex: none; font-size: 12px; color: var(--an-muted); }
-.cap-canvas__file-board-empty { flex: none; font-size: 12px; color: var(--an-muted); }
-.cap-canvas__file-board-line { font-size: 13px; line-height: 1.4; color: var(--an-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.cap-canvas__menu-colors { display: flex; gap: var(--an-control-gap); padding: var(--an-space-1) var(--an-space-15); }
+.cap-canvas__file-board { display: flex; flex: none; flex-direction: column; gap: var(--an-space-15); padding: var(--an-space-3); overflow: hidden; }
+.cap-canvas__file-board-n { flex: none; font-size: var(--an-text-sm); color: var(--an-muted); }
+.cap-canvas__file-board-empty { flex: none; font-size: var(--an-text-sm); color: var(--an-muted); }
+.cap-canvas__file-board-line { font-size: var(--an-text-base2); line-height: 1.4; color: var(--an-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
 /* 这一档从前写 `flex: none` ⇒ 高度由内容定：离盘探针（真 Chromium，`.tmp//probe-ink.mjs`）量到
-   200×120 那张卡里那枚 SVG 按 viewBox 比例算出 126px，整块**逃出卡框 104px** 被外层裁掉 ⇒
+   200×120 那张卡里那枚 SVG 按 viewBox 比例算出 7.875rem，整块**逃出卡框 6.5rem** 被外层裁掉 ⇒
    画只剩上半截、下面那行字完全看不见（与 那一族"内容超出外部"同形，只是换了一档卡）。
    改成能长也能缩（`flex: 1 1 auto` + `min-height: 0`）后同一张卡：图 158×13、两行内容都在框内；
    400×400 那张没受影响（图 358→293、笔迹 286×215 一样）。 */
-.cap-canvas__file-draw { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 6px; padding: 12px; overflow: hidden; }
-.cap-canvas__file-draw-line { font-size: 13px; line-height: 1.4; color: var(--an-foreground); white-space: pre-wrap; word-break: break-word; flex: none; }
+.cap-canvas__file-draw { display: flex; flex: 1 1 auto; min-height: 0; flex-direction: column; gap: var(--an-space-15); padding: var(--an-space-3); overflow: hidden; }
+.cap-canvas__file-draw-line { font-size: var(--an-text-base2); line-height: 1.4; color: var(--an-foreground); white-space: pre-wrap; word-break: break-word; flex: none; }
 /* 笔迹那一层：吃掉卡里剩下的空间（`min-height: 0` 是那一条 flex 律 —— 不加会被子项撑破框）。
    `currentColor` 是那些没认出色的一枚的兜底，所以这里必须给前景色。 */
 .cap-canvas__file-ink { flex: 1 1 auto; min-height: 0; min-width: 0; width: 100%; height: 100%; color: var(--an-foreground); }
-.cap-canvas__file-draw-skip { font-size: 11px; line-height: 1.3; color: var(--an-muted-foreground); flex: none; word-break: break-word; }
+.cap-canvas__file-draw-skip { font-size: var(--an-text-xs); line-height: 1.3; color: var(--an-muted-foreground); flex: none; word-break: break-word; }
 /* 色板圆点：模板挂壳按钮 .azb__btn + an-control-btn + data-shell-control="button"，
    底/描边/指针/圆角/禁用态归壳；本板 scoped 只把圆形与尺寸钉成色点（走 --an-control-* token）。 */
 .cap-canvas__swatch {
@@ -4232,10 +4232,10 @@ const selectionBox = computed(() => {
 }
 
 /* ── 选中卡片头顶那一排（他的 `.canvas-menu`）──
-   几何逐条现读 app.css 偏移 532036：`.canvas-menu` 是 `display:flex` + `gap:1px` +
-   `padding: var(--size-2-1)`(=2px) + `line-height:1` + `border-radius: var(--radius-s)` +
-   `box-shadow: 0 2px 10px rgba(0,0,0,.07)`，里面每枚 `.clickable-icon` 是
-   `padding: var(--size-2-3) var(--size-4-2)`(=6px 8px)。
+   几何逐条现读 app.css 偏移 532036：`.canvas-menu` 是 `display:flex` + `gap:0.0625rem` +
+   `padding: var(--size-2-1)`(=var(--an-space-0)) + `line-height:1` + `border-radius: var(--radius-s)` +
+   `box-shadow: 0 var(--an-space-0) var(--an-space-25) rgba(0,0,0,.07)`，里面每枚 `.clickable-icon` 是
+   `padding: var(--size-2-3) var(--size-4-2)`(=var(--an-space-15) var(--an-space-2))。
    摆位是他容器的形状（`.canvas-menu-container` 0×0 贴在左上，菜单自己按选中集外框走）：
    这里给 `left/top` 外框的水平中点与顶边，再用 transform 抬到卡外。 */
 .canvas-menu-container {
@@ -4263,24 +4263,24 @@ const selectionBox = computed(() => {
   box-shadow: var(--an-shadow-float);
   font-family: var(--font-family-body, inherit);
   font-size: var(--an-control-font-size-base);
-  transform: translate(-50%, calc(-100% - 8px));
+  transform: translate(-50%, calc(-100% - var(--an-space-2)));
 }
 /* 卡片头顶那排浮动按键吃规范件 .azb__btn + .azb__btn--ico（几何全在那一处）。本板只做两件事：
      ① 把件自己的旋钮 --azb-ctl-h / --azb-ico-pad-x 递成参照物的数（现读 .canvas-menu .clickable-icon
-        = padding: var(--size-2-3) var(--size-4-2) = 6px 8px，16px 字形 ⇒ 28 高 · 32 宽，
+        = padding: var(--size-2-3) var(--size-4-2) = var(--an-space-15) var(--an-space-2)，var(--an-space-4) 字形 ⇒ 28 高 · 32 宽，
         比头部那一档的 22 高一级）；递旋钮 = 把值交给件，不跟它抢声明（同一口径见 .azb__select.an-select）。
      ② 悬停那一格如实记：此前本板写的是主色淡底（--an-primary-tint），件那一档是中性悬停底（--an-hover），
         与参照物 --interactive-hover 同一形 ⇒ 换了件，悬停底色转中性，需实拍验收。
      按下那格（上色的浮层开着）此前是 primary-tint 底 + 前景字，件本体 .azb__btn.is-on 就是这两格，逐字不变。 */
 .canvas-menu .azb__btn--ico {
-  --azb-ctl-h: 28px;
-  --azb-ico-pad-x: 8px;
+  --azb-ctl-h: 1.75rem;
+  --azb-ico-pad-x: var(--an-space-2);
 }
 /* 上色那一枚的字面 = 当前那颗的色；没色时只留一枚描边空圈（画一枚假色 = §1.6 那种假控件）*/
 .canvas-menu__dot {
-  width: 14px;
-  height: 14px;
-  border: 1px solid var(--an-border);
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 0.0625rem solid var(--an-border);
   border-radius: 50%;
 }
 
