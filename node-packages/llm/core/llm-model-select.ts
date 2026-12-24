@@ -9,6 +9,7 @@ import { fetchLlmModelChoices } from './llm-model-choices.ts'
 import { skillOptions } from '../../skill/core/skill-choices.ts'
 import { menuAnchorStyle } from '../../../src/ui-menu-anchor.ts'
 import { selectMenuChildren, MENU_FILTER_MIN, MENU_SEARCH_H } from '../../../src/node-select-menu.ts'
+import { dropdownPanelAsset } from '../../../src/control-assets.ts'
 const REST_BASE = (typeof process !== 'undefined' && process.env && process.env.ALPHA_REST_BASE) || getHttpBase();
 let _providerModelsCache = null;
 let _providerModelsAt = 0;
@@ -198,14 +199,7 @@ export const ProviderModelSelect = defineComponent({
       cursor.value = Math.max(0, candidates.value.findIndex((o) => candId(o) === String(props.modelValue ?? '')));
       placeMenu();
     }
-    function onDocClick(e) {
-      if (!open.value) return;
-      const t = e.target;
-      // 菜单已 Teleport 出 rootRef 子树 —— 不一起放行就是「点选项先被关掉」
-      if (rootRef.value && rootRef.value.contains(t)) return;
-      if (menuRef.value && menuRef.value.contains(t)) return;
-      open.value = false;
-    }
+    // 外点关闭已归壳控件资产 dropdownPanelAsset → createMenuShell(AnMenuPop)；这里不再自挂 document click 监听。
     // 画布平移/缩放与滚动会让 fixed 浮层脱离触发器 → 直接收起来。
     // ⚠ 但**候选列表自己那一滚不算**：`scroll` 不冒泡却会被 capture 收到窗口，
     // 不滚就够不到后半截）—— 于是「一滚菜单就没」，用户看到的就是「这个下拉选不了」。
@@ -219,11 +213,9 @@ export const ProviderModelSelect = defineComponent({
       if (m && t && (t === m || m.contains(t))) return; // 列表内部滚动：菜单留着，让人滚到想选的那条
       open.value = false;
     }
-    document.addEventListener('click', onDocClick, true);
     window.addEventListener('resize', onViewportChange);
     window.addEventListener('scroll', onViewportChange, true);
     onBeforeUnmount(() => {
-      document.removeEventListener('click', onDocClick, true);
       window.removeEventListener('resize', onViewportChange);
       window.removeEventListener('scroll', onViewportChange, true);
     });
@@ -259,9 +251,18 @@ export const ProviderModelSelect = defineComponent({
         ]),
         (() => {
           if (!(open.value && !props.disabled)) return null;
-          const menuChildren = selectMenuChildren({
-            host: 'provider-model-select',
-            // 渲染收敛进 select-menu 的 tabs 参数（一处实现，AnSelect 家族共用）；
+          // 容器、搜索栏与关闭语义都从壳控件资产装配（dropdownPanelAsset = createMenuShell + 顶部 searchBarAsset）；
+          // 旧类名 provider-model-select__menu / alpha-select-pop / an-menu-pop 仍保留在根上。
+          const panel = dropdownPanelAsset({
+            open: true,
+            class: 'provider-model-select__menu',
+            style: menuStyle.value,
+            onMousedown: (e) => e.stopPropagation(),
+            // 点宿主输入行（rootRef）不算「点外部」：由各自 click/focus 决定开关
+            ignore: () => rootRef.value,
+            onClose: () => { open.value = false; },
+            panelRef: (el) => { menuRef.value = el; },
+            // 渲染收敛进壳 tabs 参数（与 AnSelect 家族共用 selectMenuTabsNode）；
             // 仅在有分组候选时给（provider/model 模式）；三档：全部/在线/本地。
             tabs: hasTabs.value
               ? {
@@ -271,37 +272,39 @@ export const ProviderModelSelect = defineComponent({
                   onTab: (k) => { activeTab.value = k; cursor.value = 0; nextTick(placeMenu); },
                 }
               : undefined,
-            // 搜索行与 AnSelect 同一枚准入常量（候选 > 4 才给）。
+            // 搜索行与 AnSelect 同一枚准入常量（候选 > 4 才给），经面板顶部插槽渲染搜索栏资产。
             // 它筛的是"要看哪些候选"，触发器那枚输入写的是"值本身（可以是名单外的自定义值）"——
             // 两件事，不是同一动作两个入口（上一笔我把它们合成一件，用户当场指出漏了这一屏）。
-            filterable: filterable.value,
-            query: filter.value,
-            onQuery: onFilter,
-            onKeydown: onSearchKeydown,
-            placeholder: props.mode === 'provider' ? '搜索服务…' : '搜索模型…',
-            items: filtered.value.map((o, i) => ({
-              key: candId(o),
-              label: candLabel(o),
-              group: (o && typeof o === 'object' && o.group) ? String(o.group) : undefined,
-              active: candId(o) === String(props.modelValue ?? ''),
-              cursor: i === cursor.value,
-            })),
-            onPick: (key, e) => {
-              const hit = filtered.value.find((o) => candId(o) === key);
-              if (hit) pick(hit, e);
-            },
-            // 空候选必须是不可点的提示 —— 原实现把它塞进 items, 点一下即把
-            // 「(无候选, 可直接输入自定义值)」写进 modelValue。
-            emptyText: '(无候选, 可直接输入自定义值)',
+            search: filterable.value
+              ? {
+                  value: filter.value,
+                  placeholder: props.mode === 'provider' ? '搜索服务…' : '搜索模型…',
+                  onInput: onFilter,
+                  onKeydown: onSearchKeydown,
+                  class: 'provider-model-select__search',
+                }
+              : undefined,
+            // 列表行仍由 selectMenuChildren 出；搜索已由面板顶部插槽渲染，故 filterable:false 不重复
+            children: selectMenuChildren({
+              host: 'provider-model-select',
+              filterable: false,
+              items: filtered.value.map((o, i) => ({
+                key: candId(o),
+                label: candLabel(o),
+                group: (o && typeof o === 'object' && o.group) ? String(o.group) : undefined,
+                active: candId(o) === String(props.modelValue ?? ''),
+                cursor: i === cursor.value,
+              })),
+              onPick: (key, e) => {
+                const hit = filtered.value.find((o) => candId(o) === key);
+                if (hit) pick(hit, e);
+              },
+              // 空候选必须是不可点的提示 —— 原实现把它塞进 items, 点一下即把
+              // 「(无候选, 可直接输入自定义值)」写进 modelValue。
+              emptyText: '(无候选, 可直接输入自定义值)',
+            }),
           });
-          return h(Teleport, { to: 'body' }, [
-            h('div', {
-              class: 'provider-model-select__menu alpha-select-pop',
-              ref: menuRef,
-              style: menuStyle.value,
-              onMousedown: (e) => e.stopPropagation(),
-            }, menuChildren),
-          ]);
+          return h(Teleport, { to: 'body' }, [panel]);
         })(),
       ]);
     };

@@ -4,7 +4,8 @@
 // 形状在 ui/skin.css 的 3b) 那一段，markup 在这里 —— 两层都只有一份；
 // 宿主再各写一份就是 那一轮在治的病（实测同一件事曾有四种长相）。
 // 参照物出处逐条写在各条判据旁边，别只写"按 ComfyUI"。
-import { defineComponent, h, nextTick, onBeforeUnmount, onMounted, type VNodeChild } from 'vue'
+import { defineComponent, h, nextTick, onBeforeUnmount, onMounted, type VNode, type VNodeChild } from 'vue'
+import { searchBarAsset } from './control-assets.ts'
 export const MENU_FILTER_MIN = 5;
 /** 搜索行占的高度（行本身 26 + 与列表之间那段 gap 4）—— 估高要用，改 CSS 要同步改这里 */
 export const MENU_SEARCH_H = 30;
@@ -21,21 +22,6 @@ const lucide = (paths: string[], cls: string) => h('svg', {
   'stroke-linejoin': 'round',
   'aria-hidden': 'true',
 }, paths.map((d) => h('path', { d })));
-
-/** 放大镜（lucide `search` 那两条：一个圆 + 一根柄；圆用 circle 而不是 path，抄参照物的字形） */
-const searchIcon = (cls: string) => h('svg', {
-  class: cls,
-  viewBox: '0 0 24 24',
-  fill: 'none',
-  stroke: 'currentColor',
-  'stroke-width': 2,
-  'stroke-linecap': 'round',
-  'stroke-linejoin': 'round',
-  'aria-hidden': 'true',
-}, [
-  h('circle', { cx: '11', cy: '11', r: '7' }),
-  h('path', { d: 'm20 20-3.5-3.5' }),
-]);
 
 export interface SelectMenuItem {
   key: string;
@@ -66,9 +52,46 @@ export interface SelectMenuTabs {
 }
 
 /**
- * 交回弹层里的**那一组子节点**：[搜索行?, 列表]。
- * 外层那一层（Teleport + class + 定位）由各宿主自己给 —— 定位是各宿主的事（见 3b) 那段头注），
- * 共用的是形状与 markup，不是坐标。
+ * 档位 tab 行的唯一一份标记（selectMenuChildren 与 dropdownPanelAsset 共读）。
+ * 行本身吃 `alpha-select-pop__tabs`，给了 host 就再挂一枚 `host__tabs`（旧选择器/测试兼容）。
+ */
+export function selectMenuTabsNode(o: { host?: string; tabs: SelectMenuTabs; class?: string }): VNode {
+  const cls = (part: string, extra = '') =>
+    `alpha-select-pop__${part}${o.host ? ` ${o.host}__${part}` : ''}${extra ? ` ${extra}` : ''}`.trim();
+  const tabs = o.tabs;
+  const tabBtn = (t: { key: string; label: string }) =>
+    h('button', {
+      key: t.key,
+      type: 'button',
+      class: [cls('tab'), { 'is-on': tabs.active === t.key }],
+      style:
+        'flex:1;padding:3px 8px;border:none;border-radius:6px;cursor:pointer;font-size:12px;color:inherit;' +
+        'background:' +
+        (tabs.active === t.key ? 'var(--an-bg-soft);font-weight:600;' : 'transparent;opacity:.65;'),
+      onMousedown: (e: MouseEvent) => e.stopPropagation(),
+      onClick: (e: MouseEvent) => {
+        e.stopPropagation();
+        tabs.onTab(t.key);
+      },
+    }, t.label);
+  return h('div', {
+    class: cls('tabs', o.class || ''),
+    style:
+      'display:flex;gap:4px;padding:6px 8px 4px;position:sticky;top:0;z-index:1;' +
+      'border-bottom:1px solid var(--an-border);' +
+      'background:var(--an-background);',
+  }, tabs.items.map(tabBtn));
+}
+
+/**
+ * 交回弹层里的**那一组子节点**：[tabs?, 搜索行?, 列表]。
+ * 外层那一层（Teleport + class + 定位）由各宿主给 —— 定位是各宿主的事（见 3b) 那段头注），
+ * 共用的是形状与 markup，不是坐标。下拉面板容器可以改用 dropdownPanelAsset（它经面板顶部插槽
+ * 调同一个 searchBarAsset；此时宿主传 filterable:false，只取列表行，搜索不重复渲染）。
+ *
+ * 搜索行已资产化：markup 归 AnSearch（node-packages/tool/core/tool-searchbar.ts），本文件只把
+ * 值/回调/宿主类参数交给 searchBarAsset，不再内联 input 或放大镜。类名仍是
+ * `.alpha-select-pop__search` / `__search-icon` / `__search-input`（AnSearch 根/内部件已挂）+ 宿主 `host__search`。
  *
  * `host` 是宿主的类名前缀（`an-select` / `provider-model-select`）：条目同时挂
  * `alpha-select-pop__item` 与宿主自己那一枚，前者拿共用形状，后者留给既有的选择器与测试。
@@ -84,6 +107,7 @@ export function selectMenuChildren(o: {
   placeholder?: string;
   /** 空候选那一行的文案：不可点（点了会把提示写进值），所以它走 --hint 那一档 */
   emptyText?: string;
+  /** 搜索输入（AnSearch 内部 input）引用回调 */
   searchRef?: (el: HTMLElement | null) => void;
   /** 顶部档位 tab 行（2026-10-20 统一模型下拉）：给了就渲染在搜索行之前，sticky 吸顶 */
   tabs?: SelectMenuTabs;
@@ -92,46 +116,21 @@ export function selectMenuChildren(o: {
     `alpha-select-pop__${part} ${o.host}__${part}${extra ? ' ' + extra : ''}`.trim();
   const out: unknown[] = [];
   if (o.tabs && o.tabs.items.length) {
-    const tabBtn = (t: { key: string; label: string }) =>
-      h('button', {
-        key: t.key,
-        type: 'button',
-        class: [cls('tab'), { 'is-on': o.tabs!.active === t.key }],
-        style:
-          'flex:1;padding:3px 8px;border:none;border-radius:6px;cursor:pointer;font-size:12px;color:inherit;' +
-          'background:' +
-          (o.tabs!.active === t.key ? 'var(--an-bg-soft);font-weight:600;' : 'transparent;opacity:.65;'),
-        onMousedown: (e: MouseEvent) => e.stopPropagation(),
-        onClick: (e: MouseEvent) => {
-          e.stopPropagation();
-          o.tabs!.onTab(t.key);
-        },
-      }, t.label);
-    out.push(
-      h('div', {
-        class: cls('tabs'),
-        style:
-          'display:flex;gap:4px;padding:6px 8px 4px;position:sticky;top:0;z-index:1;' +
-          'border-bottom:1px solid var(--an-border);' +
-          'background:var(--an-background);',
-      }, o.tabs.items.map(tabBtn)),
-    );
+    out.push(selectMenuTabsNode({ host: o.host, tabs: o.tabs }));
   }
   if (o.filterable) {
-    out.push(h('div', { class: cls('search') }, [
-      searchIcon(cls('search-icon')),
-      h('input', {
-        class: cls('search-input'),
-        type: 'text',
-        ref: o.searchRef,
-        value: o.query || '',
-        placeholder: o.placeholder || '搜索…',
-        'aria-label': o.placeholder || '搜索候选',
-        onMousedown: (e: MouseEvent) => e.stopPropagation(),
-        onKeydown: (e: KeyboardEvent) => o.onKeydown && o.onKeydown(e),
-        onInput: (e: any) => o.onQuery && o.onQuery(e.target.value),
-      }),
-    ]));
+    // 搜索栏唯一实现 = AnSearch 资产（searchBarAsset）；根类/内部类沿用 alpha-select-pop__search*，
+    // 宿主类 an-select__search / provider-model-select__search 落到 AnSearch 根（不再套第二层同名背景）。
+    out.push(searchBarAsset({
+      value: o.query || '',
+      placeholder: o.placeholder || '搜索…',
+      ariaLabel: o.placeholder || '搜索候选',
+      onInput: (v: string) => { if (o.onQuery) o.onQuery(v); },
+      onKeydown: (e: KeyboardEvent) => { if (o.onKeydown) o.onKeydown(e); },
+      onMousedown: (e: MouseEvent) => e.stopPropagation(),
+      class: `${o.host}__search`,
+      inputRef: o.searchRef ? (el: HTMLInputElement | null) => o.searchRef!(el) : undefined,
+    }));
   }
   const rows: unknown[] = [];
   if (o.items.length) {
@@ -202,6 +201,12 @@ export interface MenuShellOptions {
   title?: string;
   /** 壳类选择：menu 追加 azb__menu；select/popover 只挂基类，不自造族 class */
   kind?: MenuShellKind;
+  /** 外部触发器/宿主根：pointerdown 落在它里面不算「点外部」（否则点 trigger 会先被壳关闭再开一次） */
+  ignore?: () => Element | null;
+  /** 根元素引用回调（宿主做视口滚动判定/定位时取实元素） */
+  onRef?: (el: HTMLElement | null) => void;
+  /** 透传到根元素的附加属性（如 data-control-asset）；壳类/壳标记/监听不被覆盖 */
+  attrs?: Record<string, string | number | boolean | undefined>;
 }
 
 /** 用户 style 与壳几何合并：对象让用户键覆盖；字符串按「壳几何;用户原样」顺序拼（后者优先） */
@@ -223,16 +228,24 @@ function mergeShellStyle(user?: string | Record<string, string>): string | Recor
  */
 const AnMenuPop = defineComponent({
   name: 'AnMenuPop',
-  props: ['menuClass', 'menuStyle', 'menuRole', 'menuAriaLabel', 'menuTitle', 'menuKind', 'onClose', 'onMenuKeydown', 'onMenuMousedown', 'onMenuClick', 'onMenuContextmenu'],
+  props: ['menuClass', 'menuStyle', 'menuRole', 'menuAriaLabel', 'menuTitle', 'menuKind', 'menuIgnore', 'menuRef', 'menuAttrs', 'onClose', 'onMenuKeydown', 'onMenuMousedown', 'onMenuClick', 'onMenuContextmenu'],
   setup(props: Record<string, unknown>, { slots }) {
     let root: HTMLElement | null = null;
     let alive = true;
-    const setRef = (el: unknown): void => { root = (el as HTMLElement) || null; };
+    const setRef = (el: unknown): void => {
+      root = (el as HTMLElement) || null;
+      (props.menuRef as ((el: HTMLElement | null) => void) | undefined)?.(root);
+    };
     const onPointer = (e: Event): void => {
       const close = props.onClose as (() => void) | undefined;
       if (!close || !root) return;
       const t = e.target as Node | null;
       if (t && root.contains(t)) return;
+      // 宿主外部触发器（如 AnSelect trigger / ProviderModelSelect 输入行）不算「点外部」：
+      // 点它由宿主自己的 toggle/click 决定开关，否则 pointerdown 先关、click 又开回来。
+      const ignore = props.menuIgnore as (() => Element | null) | undefined;
+      const ig = ignore ? ignore() : null;
+      if (ig && t && (ig === t || ig.contains(t))) return;
       close();
     };
     const onKey = (e: KeyboardEvent): void => {
@@ -261,6 +274,7 @@ const AnMenuPop = defineComponent({
       if (kind === 'menu') classes.push('azb__menu');
       if (props.menuClass) classes.push(String(props.menuClass));
       return h('div', {
+        ...(props.menuAttrs as Record<string, unknown> | undefined),
         ref: setRef,
         class: classes.join(' '),
         'data-shell-control': 'popover',
@@ -294,6 +308,9 @@ export function createMenuShell(opts: MenuShellOptions): VNodeChild {
     menuAriaLabel: opts.ariaLabel,
     menuTitle: opts.title,
     menuKind: opts.kind || 'popover',
+    menuIgnore: opts.ignore,
+    menuRef: opts.onRef,
+    menuAttrs: opts.attrs,
     onClose: opts.onClose,
     onMenuKeydown: opts.onKeydown,
     onMenuMousedown: opts.onMousedown,
