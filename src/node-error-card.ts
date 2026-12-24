@@ -7,6 +7,7 @@ import { dispatchNodeFlagToggle } from './node-flag-family-wiring.ts';
 import { shapeForNodeType } from './node-shape-registry.ts';
 import { renderNodeTile } from './node-tile-view.ts';
 import { missingNodeErrorInfo } from './node-info.ts';
+import { nodeErrorDataOfNode } from './node-error-view.ts';
 export { missingNodeErrorInfo } from './node-info.ts';
 export type { MissingNodeErrorInfo } from './node-info.ts';
 
@@ -134,13 +135,7 @@ export function getMissingNodeComponent(nodeType: string, ports?: MissingNodePor
           renderNodeTile(info.type, null, props, {
             displayTitle: info.type,
             badges: [{ kind: 'error', title: errorTip }],
-            error: {
-              kind: 'missing',
-              kindLabel: '节点加载失败',
-              nodeTitle: info.type,
-              message: info.reason,
-              hint: info.hint,
-            },
+            error: nodeErrorDataOfNode({ id: props.id, type: info.type, data }, info.type, true),
             onToggle: () => {
               window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(props.id) } }));
             },

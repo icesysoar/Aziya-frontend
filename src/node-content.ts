@@ -510,7 +510,7 @@ export interface NodePageNode extends NodeContentNode {
 }
 
 /** 节点报错统一视图（应用面板与节点页共用）：真正挂载 DOM，响应式刷新。 */
-const NodeErrorView = defineComponent({
+export const NodeErrorView = defineComponent({
   name: 'NodeErrorView',
   props: {
     data: { type: Object as PropType<NodeErrorData>, required: true },

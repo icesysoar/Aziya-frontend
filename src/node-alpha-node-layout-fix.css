@@ -1120,6 +1120,25 @@
   border-left: 3px solid var(--an-error-badge);
   border-radius: var(--an-radius-md, 8px);
 }
+.node-editor-shell .an-node-error__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--an-border);
+}
+.node-editor-shell .an-node-error__meta-row {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.node-editor-shell .an-node-error__meta-key { color: var(--an-muted-foreground); }
+.node-editor-shell .an-node-error__meta-val {
+  color: var(--an-card-foreground);
+  overflow-wrap: anywhere;
+}
 .node-editor-shell .an-node-error__label {
   font-size: 11px;
   font-weight: 600;
@@ -1844,10 +1863,19 @@
 /* 信息格（原版左 180°）：没有指示条，整块 GREY(0.1) 底；加 .sel-menu-root 前缀压过后面的通用 hover 规则 */
 .sel-menu-root .sel-ring__slot--info[data-key="info"] .sel-ring__sector { fill: var(--an-ring-info); fill-opacity: 1; stroke: none; }
 .sel-menu-root .sel-ring__slot--info[data-key="info"]:hover .sel-ring__sector { fill: var(--an-ring-info); fill-opacity: 1; stroke: none; }
-/* 节点报错时信息格 = Houdini 原版红三角（用户实拍左槽）：整块珊瑚红底 + 深色三角感叹号图标 */
-.sel-ring__slot--danger[data-key="info"] { --sel-icon-color: var(--an-error-badge-fg); }
-.sel-menu-root .sel-ring__slot--danger[data-key="info"] .sel-ring__sector { fill: var(--an-error-badge); fill-opacity: 1; stroke: none; }
-.sel-menu-root .sel-ring__slot--danger[data-key="info"]:hover .sel-ring__sector { fill: var(--an-error-badge); fill-opacity: 1; stroke: var(--an-error-badge-fg); }
+/* 节点报错时信息格：深色信息格底 + 珊瑚红描边 + 浅色三角图标 —— 不能和牌后的珊瑚红大三角同色相叠（会看不清按钮） */
+.sel-ring__slot--danger[data-key="info"] { --sel-icon-color: var(--an-ring-icon-info); }
+.sel-menu-root .sel-ring__slot--danger[data-key="info"] .sel-ring__sector {
+  fill: var(--an-ring-info);
+  fill-opacity: 1;
+  stroke: var(--an-error-badge);
+  stroke-width: 1.5;
+}
+.sel-menu-root .sel-ring__slot--danger[data-key="info"]:hover .sel-ring__sector {
+  fill: var(--an-ring-info);
+  fill-opacity: 1;
+  stroke: var(--an-error-badge);
+}
 .sel-ring__slot[data-key]:hover .sel-ring__sector {
   fill: color-mix(in srgb, var(--sel-flag-color) 55%, var(--an-flyout-bg));
   stroke: var(--sel-flag-color);
@@ -2712,3 +2740,12 @@
   vector-effect: non-scaling-stroke;
 }
 /* 输出点与单输入节点同一枚 .alpha-node__handle 规则（灰 + 9.9px），不再有合并节点专用类。 */
+
+/* 右侧属性栏：报错节点的统一错误视图（与节点页/应用面板同一份） */
+.right-side-panel .rsp-nodeerror {
+  padding: 6px 10px 10px;
+  min-width: 0;
+}
+.right-side-panel .rsp-nodeerror .an-node-error__meta-row {
+  grid-template-columns: 64px minmax(0, 1fr);
+}

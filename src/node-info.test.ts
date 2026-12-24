@@ -129,7 +129,7 @@ describe('Node Info（Houdini 实拍结构：标题 + 折叠错误区 + 三角�
     expect(comp).toBeTruthy()
     const fs = await import('node:fs')
     const src = fs.readFileSync('src/node-error-card.ts', 'utf8')
-    expect(src).toContain("kind: 'missing'")
+    expect(src).toContain('nodeErrorDataOfNode')
 
     const wrapper = mountTile('m1', 'demo.missing/node', {
       badges: [{ kind: 'error', title: 'Error Badge' }],

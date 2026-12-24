@@ -54,8 +54,8 @@ describe('报错显示标准：底层三角 / 按钮切分线 / 统一错误视�
     expect(bar).toContain('nodeHasErrorState');
     expect(bar).toMatch(/danger:\s*infoErr/);
     const css = read('node-alpha-node-layout-fix.css');
-    expect(css).toMatch(/\.sel-ring__slot--danger\[data-key="info"\][^{]*\{[^}]*--sel-icon-color:\s*var\(--an-error-badge-fg\)/);
-    expect(css).toMatch(/\.sel-ring__slot--danger\[data-key="info"\]\s*\.sel-ring__sector\s*\{[^}]*fill:\s*var\(--an-error-badge\)/);
+    expect(css).toMatch(/\.sel-ring__slot--danger\[data-key="info"\][^{]*\{[^}]*--sel-icon-color:\s*var\(--an-ring-icon-info\)/);
+    expect(css).toMatch(/\.sel-ring__slot--danger\[data-key="info"\]\s*\.sel-ring__sector\s*\{[^}]*fill:\s*var\(--an-ring-info\)[^}]*stroke:\s*var\(--an-error-badge\)/);
   });
 
   it('牌切分线来自旗标按钮多边形内边界（plateGeo.cuts），没有手画竖条纹', () => {
@@ -172,6 +172,36 @@ describe('报错显示标准：底层三角 / 按钮切分线 / 统一错误视�
     expect(w.findAll('.an-error-tri').length).toBe(1);
     expect(html).not.toContain('node-content__placeholder');
     expect(html).not.toContain('an-node-info');
+  });
+
+  it('报错视图写明具体哪里报错/哪里找不到：定位字段 + 节点标识 + 所属包 + 具体类型', () => {
+    const data = nodeErrorDataOfNode(
+      { id: 'demo.missing/probe_1', type: 'demo.missing/probe', data: {} },
+      'ghost',
+      true,
+    )!;
+    expect(data.kind).toBe('missing');
+    expect(data.origin).toContain('节点注册表');
+    expect(data.nodeId).toBe('demo.missing/probe_1');
+    expect(data.packageName).toBe('demo.missing');
+    expect(data.message).toContain('节点类型「demo.missing/probe」');
+    expect(data.message).toContain('没有在当前已加载的节点包中注册');
+    expect(data.hint).toContain('节点包「demo.missing」');
+    const el = buildNodeErrorElement(data);
+    const meta = [...el.querySelectorAll('.an-node-error__meta-row')].map((r) => r.textContent);
+    expect(meta.some((t) => t?.includes('报错位置') && t.includes('节点注册表'))).toBe(true);
+    expect(meta.some((t) => t?.includes('节点标识') && t.includes('demo.missing/probe_1'))).toBe(true);
+    expect(meta.some((t) => t?.includes('所属节点包') && t.includes('demo'))).toBe(true);
+    expect(el.querySelectorAll('.an-error-tri').length).toBe(1);
+  });
+
+  it('右侧属性栏对报错节点显示统一错误视图而不是“无输入”', () => {
+    const rp = read('ui-RightPanel.vue');
+    expect(rp).toContain("import { nodeErrorDataOfNode");
+    expect(rp).toContain('NodeErrorView');
+    expect(rp).toContain('rightNodeError');
+    expect(rp).toContain('class="rsp-nodeerror"');
+    expect(rp).toMatch(/!rightNodeError/);
   });
 
   it('运行时错误在节点页/应用面板显示完整原文且只有一枚三角', () => {
