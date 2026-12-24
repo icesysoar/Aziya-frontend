@@ -12,6 +12,7 @@
  */
 import { createErrorTriangleSvg } from './node-error-mark.ts';
 import { nodeErrorText, nodeRuntime, nodeStatus } from './core-execution-status.ts';
+import { copyShellErrorReport, shellErrorMetaRows, shellErrorReportText, type ShellErrorDetail } from './shell-error-report.ts';
 
 export type NodeErrorKind = 'missing' | 'runtime' | 'failed';
 
@@ -137,7 +138,23 @@ export function nodeErrorDataOfNode(
   };
 }
 
-/** 原生 DOM 版错误视图（NodeErrorView 挂载 / 测试共用）。整张视图只画一枚三角。 */
+/** 节点报错 → 两级报错共用的诊断模型（与全局报错走同一份报告格式）。 */
+export function shellErrorDetailOfNode(data: NodeErrorData): ShellErrorDetail {
+  return {
+    category: data.kindLabel || ERROR_TITLE_BY_KIND[data.kind],
+    origin: data.origin || '节点报错（未记录具体位置）',
+    target: data.nodeTitle,
+    message: data.message || NO_DETAIL_MESSAGE,
+    hint: data.hint,
+    meta: [
+      ['节点标识', data.nodeId],
+      ['节点类型', data.nodeType || (data.kind === 'missing' ? data.nodeTitle : undefined)],
+      ['所属节点包', data.packageName],
+    ],
+  };
+}
+
+/** 原生 DOM 版错误视图（NodeErrorView 挂载 / 测试共用）。整张视图只画一枚三角 + 一枚「复制给 Agent」。 */
 export function buildNodeErrorElement(data: NodeErrorData): HTMLElement {
   const root = document.createElement('div');
   root.className = 'an-node-error';
@@ -219,5 +236,26 @@ export function buildNodeErrorElement(data: NodeErrorData): HTMLElement {
     body.appendChild(hint);
   }
   root.appendChild(body);
+
+  // 一键复制给 Agent：整段诊断含报错类别、位置、对象、具体信息原文，开发者可直接贴给 Agent
+  const actions = document.createElement('div');
+  actions.className = 'an-node-error__actions';
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'an-node-error__copy';
+  copy.textContent = '复制给 Agent';
+  copy.title = '复制完整报错诊断（含报错位置与具体信息）给 Agent';
+  copy.setAttribute('data-copy-error', '');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  copy.addEventListener('click', () => {
+    const report = shellErrorReportText(shellErrorDetailOfNode(data));
+    void copyShellErrorReport(report).then((ok) => {
+      copy.textContent = ok ? '已复制' : '复制失败，请手动选中报错信息';
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { copy.textContent = '复制给 Agent'; }, 1800);
+    });
+  });
+  actions.appendChild(copy);
+  root.appendChild(actions);
   return root;
 }

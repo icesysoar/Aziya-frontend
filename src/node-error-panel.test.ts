@@ -55,7 +55,8 @@ describe('报错进应用面板（撤浮窗）+ 牌面浅线/三角层级修正'
     expect(w.findAll('.an-error-tri').length).toBe(1);
     expect(html).not.toContain('an-node-info');
     expect(html).not.toContain('Last Cook Time');
-    expect(w.findAll('button').length).toBe(0);
+    expect(w.findAll('button').length).toBe(1);
+    expect(w.find('.an-node-error__copy').text()).toBe('复制给 Agent');
     expect(html).not.toContain('alpha-node-page__icon-svg');
     expect(w.find('.alpha-node-page__head').exists()).toBe(false);
   });

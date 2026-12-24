@@ -141,7 +141,7 @@
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  font-size: 11px !important;
+  font-size: var(--an-text-xs) !important;
   line-height: 1 !important;
   cursor: help !important;
   flex-shrink: 0;
@@ -607,7 +607,7 @@
   /* ui-57-2: 白色系硬编码 → token（暗色取值与原值逐位一致 = 零视觉变更） */
   background: var(--an-hover, rgba(255,255,255,0.06));
   color: var(--an-text-soft, rgba(255,255,255,0.6));
-  font-size: 16px;
+  font-size: var(--an-text-xl);
   line-height: 1;
   width: var(--an-node-btn-size);
   height: var(--an-node-btn-size);
@@ -1037,7 +1037,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 15px;
+  font-size: var(--an-text-lg);
   font-weight: 600;
   letter-spacing: 0.2px;
   line-height: 1.2;
@@ -1056,7 +1056,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--an-text-xs);
   font-weight: 400;
   line-height: 1.2;
   color: var(--an-node-summary);
@@ -1068,7 +1068,7 @@
 /* 报错视图宿主：铺满节点页/应用面板正文，内容滚动 */
 .node-editor-shell .alpha-node-page__error { flex: 1 1 auto; overflow: auto; min-height: 0; }
 /* ── 节点报错统一视图（壳标准；任何节点共用同一份，规格见 docs/node-error-display.md） ── */
-.node-editor-shell .an-node-error {
+.an-node-error {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1078,13 +1078,13 @@
   box-sizing: border-box;
   color: var(--an-card-foreground);
 }
-.node-editor-shell .an-node-error__head {
+.an-node-error__head {
   display: flex;
   align-items: flex-start;
   gap: 10px;
   min-width: 0;
 }
-.node-editor-shell .an-node-error__icon {
+.an-node-error__icon {
   flex: 0 0 28px;
   width: 28px;
   height: 28px;
@@ -1093,23 +1093,23 @@
   justify-content: center;
   color: var(--an-error-badge);
 }
-.node-editor-shell .an-node-error__icon .an-error-tri { width: 28px; height: 28px; display: block; }
-.node-editor-shell .an-node-error__titles { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.node-editor-shell .an-node-error__kind {
-  font-size: 14px;
+.an-node-error__icon .an-error-tri { width: 28px; height: 28px; display: block; }
+.an-node-error__titles { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.an-node-error__kind {
+  font-size: var(--an-text-lg);
   font-weight: 700;
   line-height: 1.35;
   color: var(--an-danger-fg, var(--an-error-badge));
 }
-.node-editor-shell .an-node-error__node {
-  font-size: 12px;
+.an-node-error__node {
+  font-size: var(--an-text-sm);
   line-height: 1.4;
   color: var(--an-muted-foreground);
   overflow-wrap: anywhere;
 }
-.node-editor-shell .an-node-error__node strong { font-weight: 600; color: var(--an-card-foreground); }
-.node-editor-shell .an-node-error__node-type { margin-left: 6px; }
-.node-editor-shell .an-node-error__body {
+.an-node-error__node strong { font-weight: 600; color: var(--an-card-foreground); }
+.an-node-error__node-type { margin-left: 6px; }
+.an-node-error__body {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1120,51 +1120,64 @@
   border-left: 3px solid var(--an-error-badge);
   border-radius: var(--an-radius-md, 8px);
 }
-.node-editor-shell .an-node-error__meta {
+.an-node-error__meta {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--an-border);
 }
-.node-editor-shell .an-node-error__meta-row {
+.an-node-error__meta-row {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr);
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--an-text-sm);
   line-height: 1.5;
 }
-.node-editor-shell .an-node-error__meta-key { color: var(--an-muted-foreground); }
-.node-editor-shell .an-node-error__meta-val {
+.an-node-error__meta-key { color: var(--an-muted-foreground); }
+.an-node-error__meta-val {
   color: var(--an-card-foreground);
   overflow-wrap: anywhere;
 }
-.node-editor-shell .an-node-error__label {
-  font-size: 11px;
+.an-node-error__label {
+  font-size: var(--an-text-xs);
   font-weight: 600;
   line-height: 1.3;
   color: var(--an-muted-foreground);
 }
-.node-editor-shell .an-node-error__message {
-  font-size: 13px;
+.an-node-error__message {
+  font-size: var(--an-text-base2);
   line-height: 1.6;
   color: var(--an-card-foreground);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.node-editor-shell .an-node-error__hint {
+.an-node-error__hint {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding-top: 10px;
   border-top: 1px solid var(--an-border);
-  font-size: 12px;
+  font-size: var(--an-text-sm);
   line-height: 1.55;
   color: var(--an-muted-foreground);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.node-editor-shell .an-node-error__hint-label { font-size: 11px; font-weight: 600; }
+.an-node-error__hint-label { font-size: var(--an-text-xs); font-weight: 600; }
+.an-node-error__actions { display: flex; align-items: center; gap: 10px; }
+.an-node-error__copy {
+  padding: 6px 14px;
+  border-radius: var(--an-radius-m, 8px);
+  cursor: pointer;
+  font-size: var(--an-text-sm);
+  border: 1px solid var(--an-border);
+  background: var(--an-secondary, rgba(127, 127, 140, 0.12));
+  color: var(--an-card-foreground);
+}
+.an-node-error__copy:hover { background: var(--an-secondary-hover, rgba(127, 127, 140, 0.22)); }
+.an-error-tri__bg { fill: var(--an-error-badge, #e75d63); }
+.an-error-tri__fg { fill: var(--an-error-badge-fg, #000000); }
 .node-editor-shell .alpha-node-page__icon--error {
   width: 44px;
   height: 44px;
@@ -1178,7 +1191,7 @@
    .alpha-node__tile-name 的主色（强对比），原名走 muted 色轴，不硬编码 hex */
 .node-editor-shell .alpha-node__tile-name-orig {
   margin-left: 5px;
-  font-size: 10px;
+  font-size: var(--an-text-xs2);
   font-weight: 500;
   letter-spacing: 0.2px;
   color: var(--an-muted-foreground);
@@ -1436,7 +1449,7 @@
   border-radius: 3px;
   background: var(--an-tooltip-bg);
   color: var(--an-foreground, #f5f5f7);
-  font-size: 11px;
+  font-size: var(--an-text-xs);
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: 0.2px;
@@ -1468,7 +1481,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 10px;
+  font-size: var(--an-text-xs2);
   line-height: 1.2;
   color: var(--an-muted-foreground);
   text-align: center;
@@ -2307,7 +2320,7 @@
   border-radius: var(--an-node-btn-radius);
   background: var(--an-hover);
   color: var(--an-text-soft);
-  font-size: 14px;
+  font-size: var(--an-text-lg);
   line-height: 1;
   cursor: pointer;
 }

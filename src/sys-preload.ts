@@ -85,6 +85,8 @@ contextBridge.exposeInMainWorld('electron', {
   onMaximizeChange: (cb: (v: boolean) => void) => {
     ipcRenderer.on('win:maximize-changed', (_e, v) => cb && cb(v))
   },
+  // 启动小窗 → 正常窗：渲染层真实启动完成（或致命报错）时通知主进程扩窗
+  bootFinish: () => ipcRenderer.invoke('boot:finish'),
   // 后端启动失败横幅：主进程判定重拉用尽后推 backend:state；返回取消订阅（渲染层随组件挂载/卸载）
   onBackendState: (cb: (payload: { state: 'up' | 'down'; reason?: string }) => void) => {
     const handler = (_e: unknown, payload: unknown) => cb && cb(payload as { state: 'up' | 'down'; reason?: string })

@@ -18,7 +18,10 @@ import { loadAndRegisterAll } from './node-registry.ts'
 import { registerAutomationExecutors } from '../node-packages/automation/core/automation-executors.ts'
 import { logger } from './core-logger.ts'
 // 复验 2026-11-08：断线判据与文案的唯一源（冷启动/运行态共用，见该文件头注）
-import { backendOfflineHeadline, backendOfflineTail, describeBackendError } from './sys-backend-offline.ts'
+import { backendAddress, backendOfflineTail, describeBackendError } from './sys-backend-offline.ts'
+// 与节点报错共用的统一错误视图（连画布都进不去时的报错也走同一份样式与一键复制诊断）
+import { NodeErrorView } from './node-content.ts'
+import type { NodeErrorData } from './node-error-view.ts'
 // 蓝图模板市场
 import { builtinTemplates, instantiateTemplate } from './core-builtin-templates.ts'
 import { useUiStore } from './ui-store.ts'
@@ -55,6 +58,7 @@ const loading = ref(true)
 const loadError = ref('')
 const loadErrorRaw = ref('')
 const loadErrorOffline = ref(false)
+const loadErrorData = ref<NodeErrorData | null>(null)
 // 模板市场显隐
 const showTemplateMarket = ref(false)
 // 退改: 画布侧 (CanvasPanel 空态卡「套用模板」) 通过 window 事件桥请求打开模板市场 —
@@ -95,6 +99,18 @@ onMounted(async () => {
     loadError.value = copy.text
     loadErrorRaw.value = copy.raw
     loadErrorOffline.value = copy.offline
+    const addr = backendAddress()
+    loadErrorData.value = {
+      kind: 'failed',
+      kindLabel: copy.offline ? '后端未连接' : '节点定义加载失败',
+      nodeTitle: addr,
+      origin: copy.offline
+        ? '节点定义加载（连不上本地后端 /object_info）'
+        : '节点定义加载（loadAndRegisterAll / /object_info）',
+      nodeId: addr,
+      message: (copy.raw || copy.text || '未知错误') + (copy.offline ? `\n${backendOfflineTail('node-defs')}` : ''),
+      hint: '请启动模拟后端 (npm run mock)，确认 /object_info 端点可访问后重载；点「复制给 Agent」贴出完整诊断。',
+    }
     loading.value = false
   }
 })
@@ -171,15 +187,9 @@ watch(() => flow.edges.value, () => { syncPair() }, { deep: false, flush: 'post'
       <div class="node-editor-shell__loading-text">正在加载节点定义…</div>
     </div>
 
-    <!-- 加载失败 -->
-    <div v-else-if="loadError" class="node-editor-shell__error">
-      <div class="node-editor-shell__error-title">{{ loadErrorOffline ? backendOfflineHeadline() : '节点定义加载失败' }}</div>
-      <div class="node-editor-shell__error-msg" :title="loadErrorRaw || undefined">
-        {{ loadErrorOffline ? backendOfflineTail('node-defs') : loadError }}
-      </div>
-      <div class="node-editor-shell__error-hint">
-        请启动模拟后端 (npm run mock) 或检查 /object_info 端点
-      </div>
+    <!-- 加载失败：与节点报错、启动失败恢复面板共用同一份 .an-node-error 视图与一键复制诊断 -->
+    <div v-else-if="loadError && loadErrorData" class="node-editor-shell__error">
+      <NodeErrorView :data="loadErrorData" />
     </div>
 
     <!-- 画布 (CanvasPanel 是 defineComponent, 用 :is 渲染) + H1 日志面板 -->
@@ -245,17 +255,17 @@ watch(() => flow.edges.value, () => { syncPair() }, { deep: false, flush: 'post'
 /* ui-20: 自造顶栏样式已删除（标题/模板市场按钮/tpl-btn 样式）。窗控与设置入口均统一到 App.vue 顶栏外壳 */
 .tpl-market {
   position: absolute; top: 12px; right: 12px; z-index: 30; width: 360px;
-  background: var(--an-card); border: 1px solid var(--an-border); border-radius: 10px;
+  background: var(--an-card); border: 1px solid var(--an-border); border-radius: var(--an-avatar-radius);
   box-shadow: 0 12px 32px rgba(0,0,0,0.5); padding: 12px;
 }
 .tpl-market__head { display: flex; justify-content: space-between; align-items: center; color: var(--an-card-foreground); font: var(--an-font-heading); margin-bottom: 10px; }
 .tpl-market__close { background: none; border: none; color: var(--an-muted); font: 16px var(--font-family-body); cursor: pointer; line-height: 1; }
 .tpl-market__grid { display: flex; flex-direction: column; gap: 10px; }
-.tpl-card { background: var(--an-input); border: 1px solid var(--an-border); border-radius: 8px; padding: 10px; }
+.tpl-card { background: var(--an-input); border: 1px solid var(--an-border); border-radius: var(--an-radius-md); padding: 10px; }
 .tpl-card__cat { font: var(--an-font-caption); color: var(--accent); margin-bottom: 2px; }
 .tpl-card__name { font: var(--an-font-heading); color: var(--an-card-foreground); }
 .tpl-card__desc { font: var(--an-font-caption); color: var(--an-muted-foreground); margin: 4px 0 8px; line-height: 1.4; }
-.tpl-card__apply { width: 100%; background: var(--an-primary); color: var(--primary-fg); border: none; border-radius: 6px; padding: 6px; cursor: pointer; font: var(--an-font-body); }
+.tpl-card__apply { width: 100%; background: var(--an-primary); color: var(--primary-fg); border: none; border-radius: var(--an-radius-m); padding: 6px; cursor: pointer; font: var(--an-font-body); }
 .tpl-card__apply:hover { background: var(--an-primary-hover); }
 
 .node-editor-shell__loading,

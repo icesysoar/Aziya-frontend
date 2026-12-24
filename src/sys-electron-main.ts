@@ -90,6 +90,11 @@ if (AZIYA_CDP_PORT > 0 && AZIYA_CDP_PORT <= 65535) {
 const updaterProxySwitch = applyUpdaterProxySwitches(app.commandLine, process.env as Record<string, string | undefined>, process.argv)
 if (updaterProxySwitch.log) console.log(updaterProxySwitch.log)
 
+/** Houdini 式小启动窗 → 正常主窗（与 src/index.html 的 .oa-splash 460×260 同一对尺寸） */
+const SPLASH_WIN = { width: 460, height: 260 }
+const NORMAL_WIN = { width: 1180, height: 800 }
+const NORMAL_MIN = { width: 900, height: 600 }
+
 let mainWindow: BrowserWindow | null = null
 let backendProc: ReturnType<typeof startBackend> | null = null
 /** 当前后端的完整启动配置（后端死亡重拉时复用同一份，见 backendRespawn） */
@@ -184,10 +189,11 @@ function attachMockLogSink(proc: ReturnType<typeof startBackend>, dataRoot?: str
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1180,
-    height: 800,
-    minWidth: 900,
-    minHeight: 600,
+    width: SPLASH_WIN.width,
+    height: SPLASH_WIN.height,
+    minWidth: SPLASH_WIN.width,
+    minHeight: SPLASH_WIN.height,
+    center: true,
     frame: false,
     backgroundColor: '#F2F2F7',
     title: 'Aziya',
@@ -874,6 +880,17 @@ ipcMain.handle('win:toggle-max', (e) => {
 })
 ipcMain.handle('win:is-maximized', (e) => {
   return !!senderWindow(e)?.isMaximized()
+})
+// 小启动窗 → 正常主窗：真实启动完成（或致命报错）后由渲染层发来；最大化过就不强行还原
+ipcMain.handle('boot:finish', (e) => {
+  const w = senderWindow(e)
+  if (!w || w.isDestroyed() || w.isMaximized()) return { ok: true, expanded: false }
+  const [cw, ch] = w.getSize()
+  if (cw >= NORMAL_WIN.width && ch >= NORMAL_WIN.height) return { ok: true, expanded: false }
+  w.setMinimumSize(NORMAL_MIN.width, NORMAL_MIN.height)
+  w.setSize(NORMAL_WIN.width, NORMAL_WIN.height, true)
+  w.center()
+  return { ok: true, expanded: true }
 })
 ipcMain.handle('win:close', (e) => {
   // 交给窗口自己的 close 事件：主窗默认最小化到托盘；设置窗/浏览器窗是 hide（各自 on('close') 里判）
