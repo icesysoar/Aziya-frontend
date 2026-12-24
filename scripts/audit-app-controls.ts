@@ -944,27 +944,257 @@ export function formatReport(result: AuditResult): string {
   return out.join('\n')
 }
 
+// ─── T04 欠债棘轮闸：六包样式欠债冻结基线，每包每类只许减不许增 ──────────────
+export const DEBT_PACKAGES = ['tool', 'chat', 'comfy', 'wq-blueprint', 'canvas-board', 'common'] as const
+export const DEBT_METRICS = ['cssFiles', 'cssLines', 'fontSizePx', 'radiusPx', 'bareHex', 'anyPx'] as const
+export type DebtMetric = (typeof DEBT_METRICS)[number]
+
+export interface DebtHit {
+  package: string
+  metric: DebtMetric
+  file: string
+  line: number
+  text: string
+  fingerprint: string
+}
+
+export interface DebtMetricEntry {
+  count: number
+  hits: string[]
+}
+
+export type DebtSnapshot = Record<string, Record<DebtMetric, DebtMetricEntry>>
+
+export interface DebtBaselineFile {
+  version: number
+  frozenAt: string
+  packages: string[]
+  metrics: string[]
+  baseline: DebtSnapshot
+}
+
+export interface DebtGateViolation {
+  package: string
+  metric: DebtMetric
+  baseline: number
+  current: number
+  added: Array<{ file: string; line: number; text: string }>
+}
+
+export interface DebtGateResult {
+  ok: boolean
+  violations: DebtGateViolation[]
+  decreased: Array<{ package: string; metric: DebtMetric; baseline: number; current: number }>
+  checkedPackages: string[]
+  totals: { baseline: number; current: number }
+}
+
+const DEBT_EXTS = new Set(['.vue', '.ts', '.mjs', '.js', '.css'])
+const DEBT_PATTERNS: Record<Exclude<DebtMetric, 'cssFiles' | 'cssLines'>, RegExp> = {
+  fontSizePx: /font-size[^;,"'`]*[0-9]px/g,
+  radiusPx: /border-radius[^;,"'`]*[0-9]px/g,
+  bareHex: /(^|[^a-zA-Z0-9/])#[0-9a-fA-F]{3,8}\b/g,
+  anyPx: /[0-9]px/g,
+}
+
+function collectDebtFiles(dir: string, base: string, out: string[]): string[] {
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (ent.name === 'node_modules' || ent.name === '__pycache__' || ent.name.startsWith('.')) continue
+    const full = path.join(dir, ent.name)
+    if (ent.isDirectory()) collectDebtFiles(full, base, out)
+    else if (ent.isFile()) {
+      if (!DEBT_EXTS.has(path.extname(ent.name).toLowerCase())) continue
+      if (/\.(test|spec)\.[cm]?[jt]s$/.test(ent.name)) continue
+      out.push(path.relative(base, full).replace(/\\/g, '/'))
+    }
+  }
+  return out
+}
+
+/** 单包欠债清点：返回每类指标的命中列表（命中数即指标计数，口径同 T01） */
+export function scanPackageDebt(pkgName: string, pkgDir: string): DebtHit[] {
+  const hits: DebtHit[] = []
+  const files = collectDebtFiles(pkgDir, pkgDir, []).sort()
+  for (const rel of files) {
+    const content = fs.readFileSync(path.join(pkgDir, rel), 'utf8')
+    const lines = content.split(/\r?\n/)
+    const isCss = rel.toLowerCase().endsWith('.css')
+    if (isCss) {
+      let newlineCount = 0
+      for (let i = 0; i < content.length; i++) if (content.charCodeAt(i) === 10) newlineCount++
+      hits.push({
+        package: pkgName, metric: 'cssFiles', file: rel, line: 1,
+        text: `${rel} (${newlineCount} 行)`,
+        fingerprint: `${rel}|cssFiles`,
+      })
+      const seen = new Map<string, number>()
+      for (let li = 0; li < lines.length; li++) {
+        const text = lines[li].trim()
+        const k = seen.get(text) ?? 0
+        seen.set(text, k + 1)
+        hits.push({
+          package: pkgName, metric: 'cssLines', file: rel, line: li + 1, text,
+          fingerprint: `${rel}|cssLine|${text}|${k}`,
+        })
+      }
+    }
+    for (const [metric, pattern] of Object.entries(DEBT_PATTERNS) as Array<[Exclude<DebtMetric, 'cssFiles' | 'cssLines'>, RegExp]>) {
+      const seen = new Map<string, number>()
+      for (let li = 0; li < lines.length; li++) {
+        const line = lines[li]
+        const re = new RegExp(pattern.source, 'g')
+        for (const m of line.matchAll(re)) {
+          const matched = m[0].trim()
+          const k = seen.get(matched) ?? 0
+          seen.set(matched, k + 1)
+          hits.push({
+            package: pkgName, metric, file: rel, line: li + 1, text: line.trim(),
+            fingerprint: `${rel}|${metric}|${matched}|${k}`,
+          })
+        }
+      }
+    }
+  }
+  return hits
+}
+
+export interface DebtMeasurement {
+  snapshot: DebtSnapshot
+  hits: DebtHit[]
+}
+
+export function measurePackageDebt(pkgName: string, pkgDir: string): DebtMeasurement {
+  const hits = scanPackageDebt(pkgName, pkgDir)
+  const entry = (metric: DebtMetric): DebtMetricEntry => {
+    const list = hits.filter((h) => h.metric === metric)
+    return { count: list.length, hits: list.map((h) => h.fingerprint).sort() }
+  }
+  const perMetric = Object.fromEntries(DEBT_METRICS.map((m) => [m, entry(m)])) as Record<DebtMetric, DebtMetricEntry>
+  return { snapshot: { [pkgName]: perMetric }, hits }
+}
+
+export function measureDebtPackages(packagesRoot: string, packages: readonly string[] = DEBT_PACKAGES): DebtMeasurement[] {
+  return packages.map((pkg) => measurePackageDebt(pkg, path.join(packagesRoot, pkg)))
+}
+
+export function buildDebtBaseline(packagesRoot: string, packages: readonly string[] = DEBT_PACKAGES, now = new Date()): DebtBaselineFile {
+  const measured = measureDebtPackages(packagesRoot, packages)
+  const baseline: DebtSnapshot = {}
+  for (const m of measured) Object.assign(baseline, m.snapshot)
+  return {
+    version: 1,
+    frozenAt: now.toISOString(),
+    packages: [...packages],
+    metrics: [...DEBT_METRICS],
+    baseline,
+  }
+}
+
+export function loadDebtBaseline(file: string): DebtBaselineFile {
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as DebtBaselineFile
+  if (!raw || raw.version !== 1 || !raw.baseline) throw new Error(`欠债基线文件格式非法: ${file}`)
+  return raw
+}
+
+/** 棘轮判红：当前每包每类命中数不得大于冻结基线；命中新增按指纹定位到文件行 */
+export function evaluateDebtGate(baseline: DebtBaselineFile, measured: DebtMeasurement[]): DebtGateResult {
+  const violations: DebtGateViolation[] = []
+  const decreased: DebtGateResult['decreased'] = []
+  let baseTotal = 0
+  let curTotal = 0
+  for (const pkg of baseline.packages) {
+    const basePkg = baseline.baseline[pkg]
+    const curMeas = measured.find((m) => m.snapshot[pkg])
+    if (!basePkg) {
+      violations.push({ package: pkg, metric: 'anyPx', baseline: 0, current: 0, added: [{ file: '(baseline)', line: 0, text: '冻结基线缺该包记录' }] })
+      continue
+    }
+    if (!curMeas) {
+      violations.push({ package: pkg, metric: 'anyPx', baseline: 0, current: 0, added: [{ file: '(package)', line: 0, text: '当前工作区缺该包目录' }] })
+      continue
+    }
+    const curPkg = curMeas.snapshot[pkg]
+    for (const metric of DEBT_METRICS) {
+      const b = basePkg[metric]?.count ?? 0
+      const c = curPkg?.[metric]?.count ?? 0
+      baseTotal += b
+      curTotal += c
+      if (c > b) {
+        const baseSet = new Set(basePkg[metric]?.hits ?? [])
+        const added = curMeas.hits
+          .filter((h) => h.metric === metric && !baseSet.has(h.fingerprint))
+          .map((h) => ({ file: h.file, line: h.line, text: h.text }))
+        violations.push({ package: pkg, metric, baseline: b, current: c, added })
+      } else if (c < b) {
+        decreased.push({ package: pkg, metric, baseline: b, current: c })
+      }
+    }
+  }
+  return { ok: violations.length === 0, violations, decreased, checkedPackages: measured.flatMap((m) => Object.keys(m.snapshot)), totals: { baseline: baseTotal, current: curTotal } }
+}
+
+export function formatDebtGate(result: DebtGateResult): string {
+  const out: string[] = []
+  out.push(`[gate:ui-debt] 六包样式欠债棘轮：${result.ok ? 'PASS（无新增）' : 'FAIL（有新增欠债）'}`)
+  out.push(`  基线命中合计 ${result.totals.baseline} → 当前 ${result.totals.current}（${result.totals.current - result.totals.baseline >= 0 ? '+' : ''}${result.totals.current - result.totals.baseline}）`)
+  for (const v of result.violations) {
+    out.push(`  ✗ ${v.package} / ${v.metric}：基线 ${v.baseline} → 当前 ${v.current}（新增 ${v.current - v.baseline}）`)
+    for (const a of v.added.slice(0, 10)) out.push(`      + ${a.file}:${a.line}  ${a.text.slice(0, 140)}`)
+    if (v.added.length > 10) out.push(`      … 其余 ${v.added.length - 10} 处省略`)
+  }
+  for (const d of result.decreased) out.push(`  ↓ ${d.package} / ${d.metric}：${d.baseline} → ${d.current}（已减少，放行）`)
+  return out.join('\n')
+}
+
+export const DEFAULT_DEBT_BASELINE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'ui-debt-baseline.json')
+
 interface CliArgs {
   root: string
   json: boolean
   help: boolean
   beforeJson: string | null
+  gate: boolean
+  baseline: string
+  freezeBaseline: string | null
 }
 
 const USAGE =
-  '用法: node scripts/audit-app-controls.ts --root <dir> [--json] [--before-json <before.json>]（--before-json 亦可用 --verify-before）'
+  '用法: node scripts/audit-app-controls.ts --root <dir> [--json] [--before-json <before.json>] [--gate] [--baseline <file>] [--freeze-baseline <file>]（--before-json 亦可用 --verify-before）'
 
 function parseArgs(argv: string[]): CliArgs {
   let root = 'node-packages'
   let json = false
   let help = false
   let beforeJson: string | null = null
+  let gate = false
+  let baseline = DEFAULT_DEBT_BASELINE
+  let freezeBaseline: string | null = null
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--json') {
       json = true
     } else if (a === '--help' || a === '-h') {
       help = true
+    } else if (a === '--gate') {
+      gate = true
+    } else if (a === '--baseline') {
+      const v = argv[i + 1]
+      if (!v || v.startsWith('--')) throw new Error('--baseline 缺少文件路径参数')
+      baseline = path.resolve(v)
+      i++
+    } else if (a.startsWith('--baseline=')) {
+      const v = a.slice('--baseline='.length)
+      if (!v) throw new Error('--baseline 缺少文件路径参数')
+      baseline = path.resolve(v)
+    } else if (a === '--freeze-baseline') {
+      const v = argv[i + 1]
+      if (!v || v.startsWith('--')) throw new Error('--freeze-baseline 缺少输出文件路径参数')
+      freezeBaseline = path.resolve(v)
+      i++
+    } else if (a.startsWith('--freeze-baseline=')) {
+      const v = a.slice('--freeze-baseline='.length)
+      if (!v) throw new Error('--freeze-baseline 缺少输出文件路径参数')
+      freezeBaseline = path.resolve(v)
     } else if (a === '--root') {
       const v = argv[i + 1]
       if (!v || v.startsWith('--')) throw new Error('--root 缺少目录参数')
@@ -987,7 +1217,7 @@ function parseArgs(argv: string[]): CliArgs {
       throw new Error(`未知参数: ${a}（${USAGE}）`)
     }
   }
-  return { root, json, help, beforeJson }
+  return { root, json, help, beforeJson, gate, baseline, freezeBaseline }
 }
 
 function main(): void {
@@ -1001,6 +1231,33 @@ function main(): void {
   }
   if (args.help) {
     console.log(USAGE)
+    return
+  }
+  if (args.freezeBaseline) {
+    try {
+      const baseline = buildDebtBaseline(args.root)
+      fs.mkdirSync(path.dirname(args.freezeBaseline), { recursive: true })
+      fs.writeFileSync(args.freezeBaseline, JSON.stringify(baseline, null, 2) + '\n', 'utf8')
+      const total = Object.values(baseline.baseline).reduce((n, m) => n + DEBT_METRICS.reduce((k, x) => k + (m[x]?.count ?? 0), 0), 0)
+      console.log(`[ui-debt] 冻结基线已写入 ${args.freezeBaseline}（${baseline.packages.length} 包 / 命中合计 ${total}）`)
+    } catch (err) {
+      console.error(`错误: 冻结基线失败: ${(err as Error).message}`)
+      process.exitCode = 2
+    }
+    return
+  }
+  if (args.gate) {
+    try {
+      const baseline = loadDebtBaseline(args.baseline)
+      const measured = measureDebtPackages(args.root, baseline.packages)
+      const verdict = evaluateDebtGate(baseline, measured)
+      if (args.json) console.log(JSON.stringify(verdict, null, 2))
+      else console.log(formatDebtGate(verdict))
+      process.exitCode = verdict.ok ? 0 : 1
+    } catch (err) {
+      console.error(`错误: 欠债棘轮闸失败: ${(err as Error).message}`)
+      process.exitCode = 2
+    }
     return
   }
   let result: AuditResult
