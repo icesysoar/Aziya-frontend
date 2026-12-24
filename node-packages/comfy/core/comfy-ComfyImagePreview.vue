@@ -237,18 +237,18 @@ const sizeText = computed(() => (natural.value ? `${natural.value.w}×${natural.
    它由组件按 cap×比例 逐元素注入（见 thumbStyle 上方那段），所以它是个局部量，
    而 R16 的扫描只看 CSS 文件 —— 没有这行定义，那条消费就被判「全仓无定义」的悬空债，
    而真值其实天天在跑。定义在根上、注入在元素上：内联永远赢，行为一字不变。 */
-.k2-img { display: flex; flex-direction: column; gap: 6px; min-width: 0; --k2-fit-max-w: 100%; }
+.k2-img { display: flex; flex-direction: column; gap: var(--an-space-15); min-width: 0; --k2-fit-max-w: 100%; }
 .k2-img__empty {
   display: flex; align-items: center; justify-content: center;
-  border: 1px dashed var(--an-border);
-  border-radius: 8px; font-size: 11px; color: var(--an-muted-foreground, #8e8e93);
-  padding: 6px; box-sizing: border-box;
+  border: 0.0625rem dashed var(--an-border);
+  border-radius: var(--an-radius-md); font-size: var(--an-text-xs); color: var(--an-muted-foreground);
+  padding: var(--an-space-15); box-sizing: border-box;
 }
 .k2-img__thumb {
   position: relative; display: flex; align-items: center; justify-content: center;
-  border: 1px solid var(--an-border);
-  border-radius: 8px; overflow: hidden;
-  background: var(--an-input, rgba(255, 255, 255, 0.06));
+  border: 0.0625rem solid var(--an-border);
+  border-radius: var(--an-radius-md); overflow: hidden;
+  background: var(--an-input);
 }
 .k2-img__thumb--clickable { cursor: zoom-in; }
 .k2-img__thumb img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
@@ -273,8 +273,8 @@ const sizeText = computed(() => (natural.value ? `${natural.value.w}×${natural.
 .k2-img__thumb--container { min-width: 0; }
 .k2-img__thumb--container img { width: 100%; height: 100%; object-fit: contain; min-width: 0; }
 .k2-img__loading, .k2-img__caption {
-  position: absolute; bottom: 4px; left: 6px; right: 6px;
-  font-size: 10px; color: var(--an-muted-foreground, #8e8e93);
+  position: absolute; bottom: var(--an-space-1); left: var(--an-space-15); right: var(--an-space-15);
+  font-size: var(--an-text-xs2); color: var(--an-muted-foreground);
 }
 .k2-img__loading { top: 50%; bottom: auto; transform: translateY(-50%); text-align: center; }
 /* 框下面那行尺寸：等宽数字（走秒/换图时不抖版式），颜色走次级文字，不写兜底 */
@@ -283,13 +283,13 @@ const sizeText = computed(() => (natural.value ? `${natural.value.w}×${natural.
   text-align: center; font-variant-numeric: tabular-nums;
 }
 .k2-img__caption {
-  right: auto; max-width: 70%; padding: 1px 5px; border-radius: 6px;
-  background: rgba(0, 0, 0, 0.55); color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  right: auto; max-width: 70%; padding: 0.0625rem 0.3125rem; border-radius: var(--an-radius-m);
+  background: var(--an-mask); color: var(--an-overlay-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .k2-img__error {
-  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px;
-  align-items: center; justify-content: center; padding: 8px; text-align: center;
-  font-size: 11px; color: var(--an-destructive, #ff453a);
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: var(--an-space-15);
+  align-items: center; justify-content: center; padding: var(--an-space-2); text-align: center;
+  font-size: var(--an-text-xs); color: var(--an-destructive);
 }
 .k2-img__error button {
   /* 重试钮本体挂壳基类 `.azb__btn` + `.an-control-btn`（描边/圆角/底色/字号/内衬由 `--an-control-*`
@@ -302,33 +302,33 @@ const sizeText = computed(() => (natural.value ? `${natural.value.w}×${natural.
 /* 放大层是 teleport 到 body 的，scoped 样式打不到 —— 用非 scoped 块（类名已加 k2- 前缀防串） */
 .k2-zoom {
   position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column;
-  background: rgba(0, 0, 0, 0.88);
+  background: var(--an-overlay-solid);
 }
 .k2-zoom__bar {
   display: flex; align-items: center; gap: var(--an-control-gap-md); flex-wrap: wrap;
   padding: var(--an-control-gap-md) calc(var(--an-control-pad-x) + var(--an-control-gap-sm));
-  color: #f5f5f7; font-size: var(--an-control-font-size-base);
-  background: var(--an-hover, rgba(255, 255, 255, 0.06)); border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--an-overlay-foreground); font-size: var(--an-control-font-size-base);
+  background: var(--an-hover); border-bottom: 0.0625rem solid var(--an-border);
 }
 .k2-zoom__title { font-weight: 600; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.k2-zoom__meta { color: #b8b8bd; }
-/* 放大层永远压在 88% 黑底上（不随明暗主题翻面）：条上的钮只留浅色可读性覆盖与控件几何 token，
+.k2-zoom__meta { color: var(--an-text-soft); }
+/* 放大层吃壳遮罩色令牌（随明暗主题翻面）：条上的钮只留前景可读性覆盖与控件几何 token，
    按钮其余皮肤（字族/底色/悬停/光标）归壳 `.azb__btn` + `.an-control-btn`，不在放大层里再抄一套。 */
 .k2-zoom__bar button,
 .k2-zoom__bar a {
-  border: var(--an-control-border-width) solid rgba(255, 255, 255, 0.2);
+  border: var(--an-control-border-width) solid var(--an-border-strong);
   border-radius: var(--an-control-radius-filled);
-  color: #f5f5f7;
+  color: var(--an-overlay-foreground);
   font-size: var(--an-control-font-size-base);
   text-decoration: none;
 }
-/* 壳 `.azb__btn:hover:not(:disabled)` 会把字色换成卡面前景（亮档深字压黑底读不清）⇒ 深底上压回浅色 */
-.k2-zoom__bar button:hover:not(:disabled) { color: #f5f5f7; }
+/* 壳 `.azb__btn:hover:not(:disabled)` 会把字色换成卡面前景 ⇒ 遮罩上压回 `--an-overlay-foreground` */
+.k2-zoom__bar button:hover:not(:disabled) { color: var(--an-overlay-foreground); }
 /* 链接没有壳按钮基类：按壳文字钮同一档几何（高/内衬/圆角/描边）补齐，仍保持新窗口打开语义 */
 .k2-zoom__bar a {
   display: inline-flex; align-items: center; justify-content: center;
   height: var(--an-control-btn-height); padding: 0 var(--an-control-pad-x);
   background: transparent; cursor: pointer;
 }
-.k2-zoom__img { flex: 1; min-height: 0; width: 100%; object-fit: contain; padding: 10px; box-sizing: border-box; }
+.k2-zoom__img { flex: 1; min-height: 0; width: 100%; object-fit: contain; padding: var(--an-space-25); box-sizing: border-box; }
 </style>

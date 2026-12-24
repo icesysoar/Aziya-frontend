@@ -69,8 +69,6 @@ import './node-alpha-styles.css'
 import './node-alpha-node-layout-fix.css'
 // 展开态节点 Houdini「板」形制：素板底色 / 单一表面 / 内距收紧 / 选中描边 / 悬停提缘；仅作用 .alpha-node--data:not(.compact):not(.collapsed)，与 layout-fix 管理的收起瓦片；选择器互不重叠（R12 结构锁不动），token 已计入 R13/R16 扫描，装载不改变读数
 import './node-houdini-node-skin.css'
-// 注册表里 search 型的本体形状（配套 `src/ui/controls/searchbar.ts`；单开一份的理由写在那文件头注）
-import '../node-packages/tool/core/tool-search-skin.css'
 // PM 十次迭代 Part 1: 统一节点内容组件（NodeContent）外观 —— 节点态画布节点与；应用态 dockview 面板渲染同一个组件，样式必须同源（函数式组件无 SFC scoped，故为全局类）
 import './node-content.css'
 // 节点控件皮肤唯一真相源（文本/数值/多行/颜色/文件/下拉/开关/滑块）；必须排在 layout-fix 与 node-content 之后 —— 那两份里的控件皮肤段本轮整块退役；万一将来有人再往里抄一份，装载顺序保证这一份是最终赢家
@@ -84,8 +82,8 @@ import './ui-right-side-panel.css'
 import './node-alpha-settings.css'
 // 3) J1: 原型暗色设计 token (唯一真相源, 全局 :root 级) —— 放在最后, 成为 :root 最终赢家；覆盖 Hana 浅色 token 与 ComfyUI 默认值, 统一全站暗色基线 (修复"有的黑有的白")
 import './node-alpha-design-tokens.css'
-// 聊天消息 Markdown 排版唯一真相源（单聊/群聊共用 .cap-chat-dialog__md 契约类）
-import '../node-packages/chat/core/chat-markdown.css'
+// 聊天消息 Markdown 排版唯一真相源（壳级；T07 自 chat 包收编归壳，共用 .cap-chat-dialog__md 契约类）
+import './ui-chat-markdown.css'
 // vue-flow 样式
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'

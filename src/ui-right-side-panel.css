@@ -20,7 +20,7 @@
   width: 100%;
   padding: 6px 10px;
   border: 1px solid var(--an-border);
-  border-radius: 6px;
+  border-radius: var(--an-radius-m);
   background: var(--an-input, rgba(127, 127, 127, 0.08));
   color: var(--an-foreground, #f5f5f7);
   font-family: var(--font-family-body);
@@ -41,7 +41,7 @@
   /* 2026-11-02 参照物定档搬来：文字钮 = 胶囊（与设置窗/确认框同一语言）。
      上面那格改名用的**输入框**仍留 6px 方角 —— 胶囊给「能按的」、方角给「要填的」，
      两档混了就都读不出来（同一颗控件既像按钮又像输入框）。 */
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: transparent;
   color: var(--an-foreground, #f5f5f7);
   font: var(--an-font-input);
@@ -157,7 +157,7 @@
   color: var(--an-foreground, var(--text-primary));
   padding: 3px 6px;
   border: 1px solid var(--border-subtle);
-  border-radius: 3px;
+  border-radius: var(--an-radius-xs);
   white-space: nowrap;
   overflow: hidden;
 }

@@ -1190,7 +1190,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   max-width: 100%;
   padding: 3px;
   background: var(--an-input, #f2f2f7);
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
 }
 .wf-tabs__track {
   position: relative; /* 滑块定位基准 */
@@ -1213,7 +1213,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   top: 0;
   left: 0;
   height: 100%;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: var(--an-card, #fff);
   border: 1px solid var(--an-border);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
@@ -1240,7 +1240,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   color: var(--an-muted, #8e8e93);
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   cursor: grab;
   -webkit-app-region: no-drag;
   /* 2026-11-12：补一道裁剪 —— 旧实现只给 label 裁，页签本身在收成圆球的 0.28s 里
@@ -1375,7 +1375,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   height: 16px;
   margin-left: 0;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: var(--an-radius-xs);
   opacity: 0;
   pointer-events: none;
   transition: max-width 0.28s cubic-bezier(0.4, 0, 0.6, 1),
@@ -1450,7 +1450,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   color: var(--an-muted, #8e8e93);
   background: transparent;
   border: none;
-  border-radius: 999px; /* hover 白色背景呈圆形 (ui-60) */
+  border-radius: var(--an-radius-pill); /* hover 白色背景呈圆形 (ui-60) */
   cursor: pointer;
   -webkit-app-region: no-drag;
 }
@@ -1523,10 +1523,10 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   max-width: 280px;
   padding: 0 8px;
   border: 1px solid var(--tk-fg, var(--an-border));
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: var(--tk-bg, var(--an-input));
   color: var(--tk-fg, var(--an-foreground));
-  font-size: 11px;
+  font-size: var(--an-text-xs);
   line-height: 1;
   white-space: nowrap;
   overflow: hidden;
@@ -1558,7 +1558,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   display: flex;
   align-items: center;
   background: var(--an-input, #232325);
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   padding: 3px;
   gap: 2px;
   -webkit-app-region: no-drag;
@@ -1573,7 +1573,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   padding: 0 14px;
   border: 1px solid transparent;
   background: transparent;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   font: var(--font-600-xxs-12) var(--font-family-body);
   color: var(--an-muted-foreground, #8e8e93);
   cursor: pointer;
@@ -1643,7 +1643,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   /* padding 2px 会用 -2px margin 抵消：让它和「裸图标」占位等宽 ⇒ isApp 切换时按钮不抖 4px */
   padding: 2px;
   margin: -2px;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   cursor: pointer;
   line-height: 0;
   transition: color 0.15s ease, background-color 0.15s ease;
@@ -1670,7 +1670,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   height: 36px;
   padding: 3px;
   border: 1px solid var(--an-border);
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: var(--an-input, #232325);
   -webkit-app-region: no-drag;
   /* 展开的日志段向右溢出这颗胶囊（布局宽度恒定，不顶走页签）⇒ 不能裁 */
@@ -1733,7 +1733,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   align-self: stretch;
   padding: 0 10px;
   border: 1px solid var(--an-border);
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: var(--an-card, #fff);
   color: var(--an-foreground, #f5f5f7);
   font: var(--an-font-micro);
@@ -1771,7 +1771,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
 .ws-topbar__logcap-back {
   flex: 0 0 auto;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: color-mix(in srgb, var(--an-foreground, #f5f5f7) 12%, transparent);
   font: var(--an-font-micro);
   opacity: 0.72;
@@ -1780,7 +1780,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
 .ws-topbar__logcap-count {
   flex: 0 0 auto;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: color-mix(in srgb, var(--an-foreground, #f5f5f7) 12%, transparent);
   font: var(--an-font-micro);
   font-variant-numeric: tabular-nums;
@@ -1859,4 +1859,53 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   -webkit-app-region: no-drag;
 }
 /* 三颗钮的皮肤搬进 components/WindowControls.vue（三扇窗共用一份） */
+
+/* ── 多端适配（批次 1，docs/responsive-spec.md）：≥1024 桌面零改动，以下只写 <1024 分支 ── */
+/* Medium + Compact（<1024）：顶栏改两行 —— 第一行左侧（品牌/日志胶囊）与右侧（模式切换/窗控），
+   第二行工作流页签独占整行横向滚动；顶栏高度从固定 48px 放开为自适应（.app-root 是 flex column，主区自动吃剩余高度）。 */
+@media (max-width: 1023px) {
+  .ws-topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "left right"
+      "center center";
+    height: auto;
+    min-height: var(--topbar-h, 48px);
+    gap: 4px 8px;
+    padding: 4px 10px 6px;
+  }
+  .ws-topbar__left { grid-area: left; min-width: 0; }
+  .ws-topbar__right { grid-area: right; min-width: 0; }
+  .ws-topbar__center {
+    grid-area: center;
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .ws-topbar__center > .wf-tabs { max-width: 100%; }
+  .ws-activity-pill { max-width: 160px; }
+}
+
+/* Compact（≤639）：日志胶囊只留圆钮、模式切换只留图标，第一行总宽压进 360 */
+@media (max-width: 639px) {
+  .ws-topbar { padding: 4px 8px 6px; }
+  .ws-topbar__left { gap: 6px; padding-left: 0; }
+  .ws-topbar__right { gap: 4px; }
+  .ws-topbar__logcap {
+    width: 28px !important;
+    max-width: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+  .ws-topbar__logcap-text,
+  .ws-topbar__logcap-count,
+  .ws-topbar__logcap-back { display: none; }
+  .mode-toggle__label { display: none; }
+  .mode-toggle__btn.active {
+    padding-left: calc((var(--mode-btn-h) - 14px - 2px) / 2);
+    padding-right: calc((var(--mode-btn-h) - 14px - 2px) / 2);
+    justify-content: center;
+  }
+  .ws-activity-pill { display: none; }
+  .wf-tabs__track { min-width: 0; }
+}
 </style>

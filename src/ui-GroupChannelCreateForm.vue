@@ -75,29 +75,29 @@ async function submit() {
 }
 .oa-gcf__input {
   padding: 5px 8px;
-  border-radius: 6px;
+  border-radius: var(--an-radius-m);
   border: 1px solid var(--an-border);
   background: var(--an-card, #18181a);
   color: var(--an-card-foreground, #f5f5f7);
-  font-size: 12px;
+  font-size: var(--an-text-sm);
   font-family: inherit;
   outline: none;
 }
 .oa-gcf__input:focus { border-color: var(--an-primary, #2d9089); }
 .oa-gcf__members { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
-.oa-gcf__label { font-size: 11px; color: var(--an-muted-foreground, #8e8e93); }
-.oa-gcf__member { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--an-card-foreground, #f5f5f7); cursor: pointer; }
+.oa-gcf__label { font-size: var(--an-text-xs); color: var(--an-muted-foreground, #8e8e93); }
+.oa-gcf__member { display: flex; align-items: center; gap: 4px; font-size: var(--an-text-xs); color: var(--an-card-foreground, #f5f5f7); cursor: pointer; }
 .oa-gcf__member input { accent-color: var(--an-primary, #2d9089); }
-.oa-gcf__hint { margin: 0; font-size: 11px; line-height: 1.4; color: var(--an-muted-foreground, #8e8e93); }
+.oa-gcf__hint { margin: 0; font-size: var(--an-text-xs); line-height: 1.4; color: var(--an-muted-foreground, #8e8e93); }
 .oa-gcf__hint--bad { color: var(--an-danger-fg, #ff9a9a); }
 .oa-gcf__acts { display: flex; gap: 8px; }
 .oa-gcf__action {
   padding: 5px 12px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--an-radius-mm);
   background: var(--an-primary, #2d9089);
   color: var(--an-primary-foreground, #ffffff);
-  font-size: 12px;
+  font-size: var(--an-text-sm);
   font-family: inherit;
   cursor: pointer;
 }
@@ -106,10 +106,10 @@ async function submit() {
 .oa-gcf__cancel {
   padding: 5px 10px;
   border: 1px solid var(--an-border);
-  border-radius: 7px;
+  border-radius: var(--an-radius-mm);
   background: transparent;
   color: var(--an-card-foreground, #f5f5f7);
-  font-size: 12px;
+  font-size: var(--an-text-sm);
   font-family: inherit;
   cursor: pointer;
 }

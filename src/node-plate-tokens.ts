@@ -19,20 +19,20 @@
  *   原 7px 是 67px 参考图上的实测值，没随 110px 牌宽换算，导致所有节点接口偏小；
  *   2026-12-21 用户令：单点与 multi-input 长条统一按源码口径）
  * - PORT.pickSize 33 = 2 × GraphConnectorPickRadius 0.15 × 110
- * - gap 13.5（非锚点回退用）/ offset 5.4 / dim 0.62 / stretch-w 5 / slot-w 88
+ * - gap 13.5（非锚点回退用）/ offset 5.4 / dim 0.62 / slot-w 88
  *   （行注释见 alpha-node-layout-fix.css）
  * - 接口色：GraphConnector（NodeGraphDark.inc 0.7 0.7 0.7 = #b3b3b3；
  *   NodeGraphLight.inc GREY(0.80) = #cccccc），全部节点统一，不按数据类型着色。
- * - EDGE.R_BASE 20.5 = GraphWireRoundedCurveRadius 0.3（逐像素圆弧拟合 RMS 0.19px）；
- *   EDGE.STUB 16 = GraphWireStubLength 0.20（×77.8≈15.6px）；R_SIZE_RATIO 0.3 /
- *   R_MAX 64 为节点展开联动（ui-57 十九次修正补充）；STRAIGHT_COS = cos60°
- *   （用户「45° 仍有 bug → 改 60°」）。
+ * - EDGE 半径不再用静态常量：node-houdini-edge.ts 按源码公式实时算并 clamp 到
+ *   [R_MIN, R_MAX] = [0.15, 0.30] × 牌宽 110 = [16.5, 33]（旧常量 R_BASE 20.5 已删）；
+ *   STUB 22 = GraphWireStubLength 0.20 × 110（旧 16 系按 77.8 换算的过期口径，已废）；
+ *   WIDTH 0.6 按 110/192 换算；STRAIGHT_COS = cos60°（用户「45° 仍有 bug → 改 60°」）。
  * - PLATE 只放图标区与角系数；板的高宽比 0.3 由收起态瓦片承担（110×33，
  *   node-tile.test.ts 锁 CSS × JS × rect.json 三方一致）。260×150 是布局兜底占位，
  *   不是板尺寸，也不参与任何高宽比判定——旧版在此标「aspect 0.577 未对齐」系误标。
  *
- * 改值纪律：JS 改这里 + 同轮改 alpha-node-layout-fix.css 同名 --an-* +
- * node-plate-tokens.test.ts 绿（CSS 抽数与 JS 逐值交叉断言，缺一即红）。
+ * 改值纪律：先改 node-plate-tokens.test.ts 的 GOLDEN 与出处注释 → 同轮改这里 +
+ * 同名 --an-* CSS 默认档 → 该测试绿（数值锁 + JS×CSS 双源锁，缺一即红）。
  */
 
 export const PLATE = {
@@ -63,10 +63,6 @@ export const PORT = {
   offset: 5.4,
   /** 未连线透明度（默认档；应用形态提亮档在 CSS 另设 0.72）。--an-port-dim */
   dim: 0.62,
-  /** 每多一条连接加宽 (px)。--an-port-stretch-w */
-  stretchW: 5,
-  /** 加宽档数上限（原 PORT_STRETCH_MAX）：再多就不再长 */
-  stretchMax: 5,
   /** 二级扇形槽宽 (px)。--an-sgio-slot-w */
   slotW: 88,
 } as const

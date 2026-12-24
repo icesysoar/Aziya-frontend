@@ -24,6 +24,7 @@ const filters = [
   'node-mode-slots',
   'appearance-c05a',
   'appearance-c05b',
+  'ui-debt-ratchet',
   'sys-check-port-rules',
   'design-token-contract',
   'shell-asset-version',

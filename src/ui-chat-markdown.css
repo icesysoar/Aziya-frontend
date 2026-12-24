@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
- * -12 (S12)：聊天消息 Markdown 排版 —— **全局唯一真相源**。
+ * -12 (S12)：聊天消息 Markdown 排版 —— **壳级全局唯一真相源**（T07 自 chat 包收编归壳）。
  * 自 chat-dialog/Board.vue 非 scoped 块整体平移而来（选择器与规则零改动）。
  * 单聊（chat-dialog）与群聊（GroupChatPanel）共用同一 v-html 契约类名
  * `.cap-chat-dialog__md` / `.cap-chat-dialog__cursor`——类名保留为共享契约，
@@ -16,18 +16,18 @@
  *       禁止出现裸全局标签选择器（否则污染全站）。
  *
  * 依据：设计稿 Section 02「消息类型 · 代码块」（背景 --an-code-bg / 头部语言标签 + 复制钮 /
- *       等宽 11px / 语法高亮 / 圆角 8px）与 Section 03「输出中」尾部 2px 主色闪烁光标。
+ *       等宽 var(--an-text-xs) / 语法高亮 / 圆角 var(--an-radius-md)）与 Section 03「输出中」尾部 var(--an-radius-2xs) 主色闪烁光标。
  * ═════════════════════════════════════════════════════════════════════════ */
 
-/* ── Section 03「输出中」：文字尾部 2px 主色闪烁光标（v-html 注入 → 必须在此定义） ── */
+/* ── Section 03「输出中」：文字尾部 var(--an-radius-2xs) 主色闪烁光标（v-html 注入 → 必须在此定义） ── */
 .cap-chat-dialog__cursor {
   display: inline-block;
-  width: 2px;
+  width: var(--an-space-0);
   height: 1em;
-  margin-left: 1px;
+  margin-left: 0.0625rem;
   vertical-align: text-bottom;
-  border-radius: 1px;
-  background: var(--an-primary, #2d9089);
+  border-radius: var(--an-radius-2xs);
+  background: var(--an-primary);
   animation: cap-chat-dialog-cursor 1s step-end infinite;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -37,36 +37,36 @@
 /* ── 正文 Markdown 排版 ── */
 .cap-chat-dialog__md > :first-child { margin-top: 0; }
 .cap-chat-dialog__md > :last-child { margin-bottom: 0; }
-/* DSH AssistantBody：块与块之间 16px（源码 AssistantMarkdown.module.css gap:16px） */
-.cap-chat-dialog__md p { margin: 0 0 16px; }
+/* DSH AssistantBody：块与块之间 var(--an-text-xl)（源码 AssistantMarkdown.module.css gap:var(--an-text-xl)） */
+.cap-chat-dialog__md p { margin: 0 0 var(--an-space-4); }
 .cap-chat-dialog__md h1, .cap-chat-dialog__md h2, .cap-chat-dialog__md h3,
 .cap-chat-dialog__md h4, .cap-chat-dialog__md h5, .cap-chat-dialog__md h6 {
-  margin: 12px 0 6px; font-weight: 600; line-height: 1.3;
+  margin: var(--an-space-3) 0 var(--an-space-15); font-weight: 600; line-height: 1.3;
 }
-.cap-chat-dialog__md h1 { font-size: 16px; }
-.cap-chat-dialog__md h2 { font-size: 15px; }
-.cap-chat-dialog__md h3 { font-size: 14px; }
-.cap-chat-dialog__md h4, .cap-chat-dialog__md h5, .cap-chat-dialog__md h6 { font-size: 13px; }
+.cap-chat-dialog__md h1 { font-size: var(--an-text-xl); }
+.cap-chat-dialog__md h2 { font-size: var(--an-text-xl); }
+.cap-chat-dialog__md h3 { font-size: var(--an-text-lg); }
+.cap-chat-dialog__md h4, .cap-chat-dialog__md h5, .cap-chat-dialog__md h6 { font-size: var(--an-text-base2); }
 
 /* 数学公式（KaTeX MathML 档，2026-11-13）：行内与正文同基线，块级居中且可横向滚动
    （长公式在窄气泡里不该撑破布局）。字体由浏览器原生 MathML 渲染，不引 KaTeX 字体。 */
-.cap-chat-dialog__md .az-math-inline { display: inline-block; margin: 0 2px; vertical-align: baseline; }
+.cap-chat-dialog__md .az-math-inline { display: inline-block; margin: 0 var(--an-space-0); vertical-align: baseline; }
 .cap-chat-dialog__md .az-math-block {
-  display: block; margin: 12px 0; overflow-x: auto; overflow-y: hidden; text-align: center;
+  display: block; margin: var(--an-space-3) 0; overflow-x: auto; overflow-y: hidden; text-align: center;
 }
 .cap-chat-dialog__md .az-math-block math[display='block'] { margin: 0 auto; }
 .cap-chat-dialog__md .az-math-raw {
-  margin: 12px 0; padding: 10px 12px; border-radius: 8px; overflow-x: auto;
-  background: var(--an-surface-2, rgba(127, 127, 127, 0.08)); font-family: var(--font-family-mono);
-  font-size: 12px;
+  margin: var(--an-space-3) 0; padding: var(--an-space-25) var(--an-space-3); border-radius: var(--an-radius-md); overflow-x: auto;
+  background: var(--an-surface-2); font-family: var(--font-family-mono);
+  font-size: var(--an-text-sm);
 }
 
 /* ── 文档面（知识库阅读器正文；任何带 .cap-md-doc 的 v-html 容器）────────────
    这一份是「读一篇文档」的阶，与上面气泡那套的分工写清楚，因为两边都真在屏幕上：
-   气泡 = 紧凑面，标题走绝对 px（h1 16 / h2 15 / h3 14 / h4-h6 13），跟着 15px 上下的
+   气泡 = 紧凑面，标题走绝对 px（h1 16 / h2 15 / h3 14 / h4-h6 13），跟着 var(--an-text-xl) 上下的
    行盒走；文档面 = 「面自己定基准，标题按比值放大」，**数值一个都不在这个文件里** ——
    全部来自 typography.css §3 那串 --editor-markdown-* 令牌（上一版那里声明、这里没人读，
-   而阅读器在自己 scoped 块里又写了一遍 16px/1.5/700px/1.618em，两套阶在同一颗粒子上
+   而阅读器在自己 scoped 块里又写了一遍 var(--an-text-xl)/1.5/43.75rem/1.618em，两套阶在同一颗粒子上
    对台，谁赢由 scoped 属性的特异性决定 = 没有一条规则说得出这件事）。
 
    ⚠ 本块必须排在上面 `.cap-chat-dialog__md h1..h6` **之后**：两边特异性相同 (0,1,1)，
@@ -74,7 +74,7 @@
    一种「改了但屏幕上什么都没变」。这条顺序由锁 kb-board-skin ⑦ 钉住。
 
    ⚠ 另一处文档面（task-blueprint/TaskDetailBoard.vue 的 .tdoc__doc）本轮**没接**上这一阶：
-   接上等于把它正文从 14px 抬到 16px、标题放大一档，那是别人那一屏的观感变更，没验收
+   接上等于把它正文从 var(--an-text-lg) 抬到 var(--an-text-xl)、标题放大一档，那是别人那一屏的观感变更，没验收
    之前不做；要接就是给它加同一个类名，不要再写第二套阶。 */
 .cap-md-doc {
   font-family: var(--editor-markdown-font-family);
@@ -83,7 +83,7 @@
   max-width: var(--editor-markdown-content-width);
   /* 参照物把限长那一档写成「限宽 + 居中」两条：
      `.markdown-source-view.mod-cm6.is-readable-line-width .cm-sizer { max-width: var(--file-line-width); margin-left: auto; margin-right: auto }`
-     （app.css @206273；`--file-line-width: 700px` @160184）。我们原先只有前一条 ⇒
+     （app.css @206273；`--file-line-width: 43.75rem` @160184）。我们原先只有前一条 ⇒
      宽屏上正文贴着左边、右边一大片空白，那是「限了长但没照它的摆法」。 */
   margin-inline: auto;
 }
@@ -96,35 +96,35 @@
 .cap-md-doc h4 { font-size: var(--editor-markdown-h4-font-size); color: var(--editor-markdown-h4-color); }
 .cap-md-doc h5 { font-size: var(--editor-markdown-h5-font-size); color: var(--editor-markdown-h5-color); }
 .cap-md-doc h6 { font-size: var(--editor-markdown-h6-font-size); color: var(--editor-markdown-h6-color); }
-.cap-chat-dialog__md ul, .cap-chat-dialog__md ol { margin: 6px 0; padding-left: 20px; }
-.cap-chat-dialog__md li { margin: 2px 0; }
+.cap-chat-dialog__md ul, .cap-chat-dialog__md ol { margin: var(--an-space-15) 0; padding-left: var(--an-space-5); }
+.cap-chat-dialog__md li { margin: var(--an-space-0) 0; }
 .cap-chat-dialog__md blockquote {
-  margin: 8px 0; padding: 2px 0 2px 10px;
-  border-left: 2px solid var(--an-divider);
+  margin: var(--an-space-2) 0; padding: var(--an-space-0) 0 var(--an-space-0) var(--an-space-25);
+  border-left: var(--an-space-0) solid var(--an-divider);
   color: var(--an-muted);
 }
-.cap-chat-dialog__md a { color: var(--an-primary, #2d9089); text-decoration: none; }
+.cap-chat-dialog__md a { color: var(--an-primary); text-decoration: none; }
 .cap-chat-dialog__md a:hover { text-decoration: underline; }
-.cap-chat-dialog__md hr { margin: 10px 0; border: none; border-top: 1px solid var(--an-divider); }
-.cap-chat-dialog__md table { display: block; overflow-x: auto; margin: 8px 0; border-collapse: collapse; font-size: 12px; }
+.cap-chat-dialog__md hr { margin: var(--an-space-25) 0; border: none; border-top: 0.0625rem solid var(--an-divider); }
+.cap-chat-dialog__md table { display: block; overflow-x: auto; margin: var(--an-space-2) 0; border-collapse: collapse; font-size: var(--an-text-sm); }
 .cap-chat-dialog__md th, .cap-chat-dialog__md td {
-  padding: 4px 8px; text-align: left;
-  border: 1px solid var(--an-divider);
+  padding: var(--an-space-1) var(--an-space-2); text-align: left;
+  border: 0.0625rem solid var(--an-divider);
 }
-.cap-chat-dialog__md img { max-width: 100%; border-radius: 6px; }
+.cap-chat-dialog__md img { max-width: 100%; border-radius: var(--an-radius-m); }
 /* 图片（Obsidian 风格）：真图包在新窗链接里，块级呈现、hover 微亮提示可点开原图 */
 .cap-chat-dialog__md .md-img-link {
   display: inline-block;
   max-width: 100%;
-  margin: 4px 0;
+  margin: var(--an-space-1) 0;
   line-height: 0; /* 消除 <a> 行盒底部缝 */
   cursor: zoom-in;
-  border-radius: 6px;
+  border-radius: var(--an-radius-m);
 }
 .cap-chat-dialog__md .md-img-link:hover { filter: brightness(1.06); }
 .cap-chat-dialog__md .md-img-link img { display: inline-block; }
 /* Obsidian 式拖拽缩放（复刻 .image-embed .image-resize-corner 方案）：
-   真图包 .md-img-wrap + 右下角 30×30 命中区（hover 浮现 10px 角标），
+   真图包 .md-img-wrap + 右下角 30×30 命中区（hover 浮现 var(--an-text-xs2) 角标），
    拖动只改 img 显示宽度（阅读器 Board 委托），原文一字不动。 */
 .cap-chat-dialog__md .md-img-wrap {
   position: relative;
@@ -139,8 +139,8 @@
   z-index: 1;
   right: 0;
   bottom: 0;
-  width: 30px;
-  height: 30px;
+  width: 1.875rem;
+  height: 1.875rem;
   cursor: nwse-resize;
   opacity: 0;
   transition: opacity 0.12s ease;
@@ -149,13 +149,13 @@
 .cap-chat-dialog__md .md-img-wrap .md-img-resize-corner::after {
   content: "";
   position: absolute;
-  right: 4px;
-  bottom: 4px;
-  width: 9px;
-  height: 9px;
-  border-right: 2px solid var(--an-primary, #2d9089);
-  border-bottom: 2px solid var(--an-primary, #2d9089);
-  border-bottom-right-radius: 2px;
+  right: var(--an-space-1);
+  bottom: var(--an-space-1);
+  width: 0.5625rem;
+  height: 0.5625rem;
+  border-right: var(--an-space-0) solid var(--an-primary);
+  border-bottom: var(--an-space-0) solid var(--an-primary);
+  border-bottom-right-radius: var(--an-space-0);
 }
 /* 拖拽中：全局锁光标与文本选择，防止拖出图片后光标乱跳/选中正文 */
 body.kb-img-resizing, body.kb-img-resizing * {
@@ -166,19 +166,19 @@ body.kb-img-resizing, body.kb-img-resizing * {
 .cap-chat-dialog__md .md-img-missing {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin: 4px 0;
-  padding: 6px 10px;
-  border: 1px dashed var(--an-divider);
-  border-radius: 7px;
+  gap: var(--an-space-1);
+  margin: var(--an-space-1) 0;
+  padding: var(--an-space-15) var(--an-space-25);
+  border: 0.0625rem dashed var(--an-divider);
+  border-radius: var(--an-radius-mm);
   background: var(--an-muted);
-  color: var(--an-muted-foreground, #8e8e93);
-  font-size: 12px;
+  color: var(--an-muted-foreground);
+  font-size: var(--an-text-sm);
 }
 /* 文档内嵌媒体（`![[视频.mp4]]` / `![[音频.mp3]]` / `![[文档.pdf]]`，2026-10-26）：
    与图片同一格宽度约束；视频限高（正文区高度有限），音频一行播放条，PDF 是点开再看的卡
    （不摆 iframe：DOMPurify 默认剥它，放宽等于让任何一份正文都能内嵌外链页面）。 */
-.md-media { display: block; margin: 8px 0; max-width: 100%; }
+.md-media { display: block; margin: var(--an-space-2) 0; max-width: 100%; }
 .md-media video {
   display: block;
   max-width: 100%;
@@ -186,44 +186,44 @@ body.kb-img-resizing, body.kb-img-resizing * {
   border-radius: var(--an-radius-sm);
   background: var(--an-muted);
 }
-.md-media audio { width: min(560px, 100%); }
+.md-media audio { width: min(35rem, 100%); }
 .md-media__name {
   display: block;
-  margin-top: 4px;
-  color: var(--an-muted-foreground, #8e8e93);
-  font-size: 12px;
+  margin-top: var(--an-space-1);
+  color: var(--an-muted-foreground);
+  font-size: var(--an-text-sm);
   word-break: break-all;
 }
 .md-media--pdf .md-media__open {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin: 4px 0;
-  padding: 6px 10px;
-  border: 1px solid var(--an-divider);
-  border-radius: 7px;
+  gap: var(--an-space-1);
+  margin: var(--an-space-1) 0;
+  padding: var(--an-space-15) var(--an-space-25);
+  border: 0.0625rem solid var(--an-divider);
+  border-radius: var(--an-radius-mm);
   background: var(--an-muted);
-  color: var(--an-foreground, #f5f5f7);
-  font-size: 12.5px;
+  color: var(--an-foreground);
+  font-size: var(--an-text-base2);
   text-decoration: none;
 }
-.md-media--pdf .md-media__open:hover { border-color: var(--an-primary, #2d9089); text-decoration: none; }
+.md-media--pdf .md-media__open:hover { border-color: var(--an-primary); text-decoration: none; }
 /* Obsidian `![[文档]]` 嵌入跳转卡：块级、点击进文档（委托复用 data-kb-kind=doc） */
 .cap-chat-dialog__md a.kb-embed {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 6px 0;
-  padding: 7px 10px;
-  border: 1px solid var(--an-divider);
-  border-radius: 8px;
+  gap: var(--an-space-15);
+  margin: var(--an-space-15) 0;
+  padding: 0.4375rem var(--an-space-25);
+  border: 0.0625rem solid var(--an-divider);
+  border-radius: var(--an-radius-md);
   background: var(--an-muted);
-  color: var(--an-foreground, #f5f5f7);
-  font-size: 12.5px;
+  color: var(--an-foreground);
+  font-size: var(--an-text-base2);
   text-decoration: none;
 }
 .cap-chat-dialog__md a.kb-embed:hover {
-  border-color: var(--an-primary, #2d9089);
+  border-color: var(--an-primary);
   background: var(--an-primary-tint);
   text-decoration: none;
 }
@@ -231,59 +231,59 @@ body.kb-img-resizing, body.kb-img-resizing * {
 
 /* ── Section 02「代码块」：内联 code ── */
 .cap-chat-dialog__md :not(pre) > code {
-  padding: 1px 5px; border-radius: 4px;
-  background: var(--an-code-bg, #1a1a1c);
+  padding: 0.0625rem 0.3125rem; border-radius: var(--an-radius-sm);
+  background: var(--an-code-bg);
   font-family: var(--font-family-mono, monospace);
-  font-size: 11.5px;
+  font-size: var(--an-text-xs);
 }
 /* ── 高亮 `==文字==`：参照物渲成 `<mark>`，底 = 共用那一枚 `--text-highlight-bg`（值取自它） ── */
 .cap-chat-dialog__md mark {
-  background-color: var(--an-highlight-bg, rgba(255, 208, 0, 0.4));
+  background-color: var(--an-highlight-bg);
   color: inherit;
-  border-radius: 4px;
-  padding: 0 1px;
+  border-radius: var(--an-radius-sm);
+  padding: 0 0.0625rem;
 }
 /* ── 文内查找命中的两层记号：参照物 `.cm-searchMatch` / `.cm-searchMatch-selected` 两档 ──
-   颜色是现读的那份（亮档 `#ffff0054` / `#ff6a0054`，暗档青 / 品红），令牌住
-   `alpha-design-tokens.css` 一处、这里只消费。此前只有令牌没有这一条规则，
+   颜色由壳令牌现推（亮/暗两档），令牌住
+   `node-alpha-design-tokens.css` 一处、这里只消费。此前只有令牌没有这一条规则，
    于是命中被包进 `<span>` 之后**底色是透明的** —— 找得到、数得出、屏上看不见
    （本仓「组件有 DOM 没样式」那一族的又一个同形，2026-10-14 真浏览器抓到）。
    ⚠ 写 `background-color` 不写 `background:` 简写：简写会连基座的图层一起洗掉。 */
 .cap-kbreader__mark {
   background-color: var(--an-search-match);
   color: inherit;
-  border-radius: 4px;
+  border-radius: var(--an-radius-sm);
 }
 .cap-kbreader__mark--active {
   background-color: var(--an-search-match-selected);
 }
 /* ── Section 02「代码块」：外层容器 + 头部栏（语言标签 / 复制钮）+ 代码区 ── */
 .cap-chat-dialog__md .code-block-wrap {
-  position: relative; margin: 8px 0; overflow: hidden;
-  background: var(--an-code-bg, #1a1a1c);
-  border: 1px solid var(--an-divider);
-  border-radius: 8px;
+  position: relative; margin: var(--an-space-2) 0; overflow: hidden;
+  background: var(--an-code-bg);
+  border: 0.0625rem solid var(--an-divider);
+  border-radius: var(--an-radius-md);
 }
 .cap-chat-dialog__md .code-block-toolbar {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 6px 10px; font-size: 10px;
-  background: var(--an-code-lines-bg, rgba(255, 255, 255, 0.03));
-  border-bottom: 1px solid var(--an-divider);
+  padding: var(--an-space-15) var(--an-space-25); font-size: var(--an-text-xs2);
+  background: var(--an-code-lines-bg);
+  border-bottom: 0.0625rem solid var(--an-divider);
   color: var(--an-muted);
 }
 .cap-chat-dialog__md .code-lang-label {
   font-weight: 500;
-  color: var(--an-text-soft, var(--an-muted-foreground, #8e8e93));
+  color: var(--an-text-soft);
 }
 .cap-chat-dialog__md .code-copy-btn {
-  padding: 2px 6px; border: none; border-radius: 4px;
+  padding: var(--an-space-0) var(--an-space-15); border: none; border-radius: var(--an-radius-sm);
   background: transparent; color: var(--an-muted);
-  font-family: inherit; font-size: 10px; cursor: pointer;
+  font-family: inherit; font-size: var(--an-text-xs2); cursor: pointer;
   transition: color 0.15s ease, background 0.15s ease;
 }
 .cap-chat-dialog__md .code-copy-btn:hover {
-  color: var(--an-card-foreground, #f5f5f7);
-  background: var(--an-hover, rgba(255, 255, 255, 0.06));
+  color: var(--an-card-foreground);
+  background: var(--an-hover);
 }
 /* 代码块**自动换行**（用户 2026-10-19 那句「它不自动换行，改成跟 Obsidian 那样」）。
    参照物是现读的，不是猜的：本机 `obsidian.asar` 里 app.css 偏移 61228 那份主题变量
@@ -293,42 +293,17 @@ body.kb-img-resizing, body.kb-img-resizing * {
    正是截图里那种「一行分镜词要拖着滚动条看」。`overflow-wrap: break-word` 是他外层
    `.markdown-preview-view` 给的那一档，这里补在 pre 上（我们那层没有）。 */
 .cap-chat-dialog__md .code-block-wrap pre {
-  margin: 0; padding: 10px 12px; overflow-x: auto;
+  margin: 0; padding: var(--an-space-25) var(--an-space-3); overflow-x: auto;
   white-space: pre-wrap; overflow-wrap: break-word;
   background: transparent; border: none; border-radius: 0;
 }
 .cap-chat-dialog__md pre code {
   padding: 0; background: transparent;
   font-family: var(--font-family-mono, monospace);
-  font-size: 11px; line-height: 1.5;
+  font-size: var(--an-text-xs); line-height: 1.5;
 }
 
-/* ── 语法高亮配色：highlight.js 主题 CSS 未引入 → 在此内联设计稿调色板。
- *    以自定义属性承载色板，亮色档只覆盖变量（避免 10 个主题 id × 多类名展开）。 ── */
-.cap-chat-dialog__md {
-  --md-hl-keyword: #ff7b72;
-  --md-hl-string: #a5d6ff;
-  --md-hl-title: #d2a8ff;
-  --md-hl-number: #79c0ff;
-  --md-hl-name: #7ee787;
-}
-[data-theme="light"] .cap-chat-dialog__md,
-[data-theme="paper"] .cap-chat-dialog__md,
-[data-theme="warm-paper"] .cap-chat-dialog__md,
-[data-theme="new-warm-paper"] .cap-chat-dialog__md,
-[data-theme="high-contrast"] .cap-chat-dialog__md,
-[data-theme="grass-aroma"] .cap-chat-dialog__md,
-[data-theme="contemplation"] .cap-chat-dialog__md,
-[data-theme="absolutely"] .cap-chat-dialog__md,
-[data-theme="delve"] .cap-chat-dialog__md,
-[data-theme="deep-think"] .cap-chat-dialog__md,
-[data-theme="coral"] .cap-chat-dialog__md {
-  --md-hl-keyword: #cf222e;
-  --md-hl-string: #0a3069;
-  --md-hl-title: #8250df;
-  --md-hl-number: #0550ae;
-  --md-hl-name: #116329;
-}
+/* ── 语法高亮配色：五支色板唯一定义在壳 token `--an-code-hl-*`（暗/亮两档自动跟随），此处只消费 ── */
 .cap-chat-dialog__md .hljs-comment,
 .cap-chat-dialog__md .hljs-quote { color: var(--an-muted); font-style: italic; }
 .cap-chat-dialog__md .hljs-keyword,
@@ -336,62 +311,62 @@ body.kb-img-resizing, body.kb-img-resizing * {
 .cap-chat-dialog__md .hljs-literal,
 .cap-chat-dialog__md .hljs-section,
 .cap-chat-dialog__md .hljs-doctag,
-.cap-chat-dialog__md .hljs-meta { color: var(--md-hl-keyword); }
+.cap-chat-dialog__md .hljs-meta { color: var(--an-code-hl-keyword); }
 .cap-chat-dialog__md .hljs-string,
 .cap-chat-dialog__md .hljs-regexp,
 .cap-chat-dialog__md .hljs-addition,
 .cap-chat-dialog__md .hljs-attr,
 .cap-chat-dialog__md .hljs-attribute,
-.cap-chat-dialog__md .hljs-template-tag { color: var(--md-hl-string); }
+.cap-chat-dialog__md .hljs-template-tag { color: var(--an-code-hl-string); }
 .cap-chat-dialog__md .hljs-title,
 .cap-chat-dialog__md .hljs-title.function_,
 .cap-chat-dialog__md .hljs-title.class_,
 .cap-chat-dialog__md .hljs-built_in,
-.cap-chat-dialog__md .hljs-type { color: var(--md-hl-title); }
+.cap-chat-dialog__md .hljs-type { color: var(--an-code-hl-title); }
 .cap-chat-dialog__md .hljs-number,
 .cap-chat-dialog__md .hljs-symbol,
 .cap-chat-dialog__md .hljs-bullet,
 .cap-chat-dialog__md .hljs-variable,
 .cap-chat-dialog__md .hljs-template-variable,
-.cap-chat-dialog__md .hljs-params { color: var(--md-hl-number); }
+.cap-chat-dialog__md .hljs-params { color: var(--an-code-hl-number); }
 .cap-chat-dialog__md .hljs-name,
 .cap-chat-dialog__md .hljs-tag,
 .cap-chat-dialog__md .hljs-selector-id,
-.cap-chat-dialog__md .hljs-selector-class { color: var(--md-hl-name); }
+.cap-chat-dialog__md .hljs-selector-class { color: var(--an-code-hl-name); }
 .cap-chat-dialog__md .hljs-emphasis { font-style: italic; }
 .cap-chat-dialog__md .hljs-strong { font-weight: 600; }
 
 /* ── 知识库内联语义（lib/markdown.ts 的 kb_anchor 产物；只在传了 env.kb 的渲染里出现）
       聊天侧不产这类节点，所以这里只可能影响知识库阅读/预览面。 ─────────────────── */
 .cap-chat-dialog__md .kb-inline {
-  color: var(--an-primary, #2d9089);
+  color: var(--an-primary);
   text-decoration: none;
-  border-bottom: 1px solid var(--an-primary-dark);
+  border-bottom: 0.0625rem solid var(--an-primary-dark);
   cursor: pointer;
 }
 .cap-chat-dialog__md .kb-inline:hover {
   background: var(--an-primary-tint);
   border-bottom-color: transparent;
-  border-radius: 3px;
+  border-radius: var(--an-radius-xs);
 }
 .cap-chat-dialog__md .kb-inline--tag {
-  padding: 0 4px;
+  padding: 0 var(--an-space-1);
   border-bottom: none;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: var(--an-primary-tint);
 }
 /* 断链：Obsidian 的「未创建」语义 —— 悬停给提示；阅读器里点 = 创建那篇。
    聊天气泡里没有创建语义（不传 env.kb 不会产出本类），可点性只对 kb 阅读口径成立。 */
 .cap-chat-dialog__md .kb-inline--missing {
-  color: var(--an-muted-foreground, #8e8e93);
+  color: var(--an-muted-foreground);
   border-bottom-style: dashed;
-  border-bottom-color: var(--an-muted-foreground, #8e8e93);
+  border-bottom-color: var(--an-muted-foreground);
 }
 .cap-chat-dialog__md .kb-inline--missing:hover {
-  color: var(--an-warning, #ff9f0a);
-  border-bottom-color: var(--an-warning, #ff9f0a);
+  color: var(--an-warning);
+  border-bottom-color: var(--an-warning);
   background: var(--an-warning-tint);
-  border-radius: 3px;
+  border-radius: var(--an-radius-xs);
 }
 
 
@@ -399,9 +374,9 @@ body.kb-img-resizing, body.kb-img-resizing * {
 /* ── Obsidian 的标注块（callout）：`> [!type] 标题` ─────────────────────────────
  * 判据在 lib/markdown.ts 的 installCallout（类型、标题、折叠标记都在那一处算），这里只管长相。
  * 长相逐条取自安装包 app.css @430540 那一段（现读，不是记忆）：参照物默认
- * `--callout-border-width: 0px` ⇒ **盒子没有边框**，那层 10% 的家族色淡底就是它全部的颜色
- * （改用壳的 `--an-bg-soft` 提示底），圆角 `--radius-s`=4px、
- * `margin:1em 0`、`overflow:hidden`，标题行 `display:flex; gap:4px; color:var(--callout-color)`。
+ * `--callout-border-width: 0` ⇒ **盒子没有边框**，那层 10% 的家族色淡底就是它全部的颜色
+ * （改用壳的 `--an-bg-soft` 提示底），圆角 `--radius-s`=var(--an-radius-sm)、
+ * `margin:1em 0`、`overflow:hidden`，标题行 `display:flex; gap:var(--an-radius-sm); color:var(--callout-color)`。
  * 兜底一律不写（2026-10-06 关系图谱/Base 那笔的口径：新样式收成单一名）。
  * ⚠ 每族那枚图标（参照物 `--callout-icon: lucide-info` 一族的 13 枚）本体在 lib/kb-callout-icons.ts ——
  *   逐枚取自本机 lucide 图标数据、名单按参照物那 13 条规则块对，不是我们自画的。 */
@@ -409,24 +384,24 @@ body.kb-img-resizing, body.kb-img-resizing * {
   --kb-cal: var(--an-callout-blue);
   overflow: hidden;
   margin: 1em 0;
-  padding: 12px;
+  padding: var(--an-space-3);
   border: 0;
   border-radius: var(--an-radius-sm);
   background-color: var(--an-bg-soft);
 }
-/* 标题那一行：参照物 `.callout-title { display:flex; gap:var(--size-4-1)=4px; align-items:flex-start;
+/* 标题那一行：参照物 `.callout-title { display:flex; gap:var(--size-4-1)=var(--an-radius-sm); align-items:flex-start;
  * color:var(--callout-color); line-height:1.3 }` —— 图标与文字就是这一行的两个 flex 项。 */
 .cap-chat-dialog__md .kb-callout-title {
-  margin: 0 0 4px;
+  margin: 0 0 var(--an-space-1);
   display: flex;
   align-items: flex-start;
-  gap: 4px;
+  gap: var(--an-space-1);
   font-weight: 600;
   line-height: 1.3;
   color: var(--kb-cal);
 }
 .cap-chat-dialog__md .kb-callout-icon { flex: 0 0 auto; display: flex; align-items: center; }
-.cap-chat-dialog__md .kb-callout-icon .svg-icon { width: 16px; height: 16px; color: var(--kb-cal); }
+.cap-chat-dialog__md .kb-callout-icon .svg-icon { width: var(--an-space-4); height: var(--an-space-4); color: var(--kb-cal); }
 .cap-chat-dialog__md .kb-callout > p:last-child { margin-bottom: 0; }
 /* 可折叠的标注块（Obsidian 的 `> [!note]-`）：标题右边那枚**把手**与收起时藏正文。
  * 把手是 CSS 画的（border 的右下角转 45° = 朝下、-45° = 朝右），语义与 Obsidian 那只 chevron 一致：
@@ -437,10 +412,10 @@ body.kb-img-resizing, body.kb-img-resizing * {
   content: '';
   flex: 0 0 auto;
   margin-inline-start: auto;
-  width: 7px;
-  height: 7px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-right: 0.09375rem solid currentColor;
+  border-bottom: 0.09375rem solid currentColor;
   transform: rotate(45deg);
   transition: transform 100ms ease-in-out;
 }
@@ -467,8 +442,8 @@ body.kb-img-resizing, body.kb-img-resizing * {
 
 /* ── 任务清单（Obsidian 的 `- [ ]`）：数与形状都从安装包那份现读（app.css）──────────
  * 对位抄过来的四条（左边是 Obsidian 的写法）：
- *   `--checkbox-size: var(--font-text-size)` → `1em`（宿主段落字号，阅读器现量 16px）
- *   `--checkbox-radius: var(--radius-s)`     → `--an-radius-sm`（4px）
+ *   `--checkbox-size: var(--font-text-size)` → `1em`（宿主段落字号，阅读器现量 var(--an-text-xl)）
+ *   `--checkbox-radius: var(--radius-s)`     → `--an-radius-sm`（var(--an-radius-sm)）
  *   `--checkbox-color: var(--interactive-accent)` → `--an-primary`，marker 用文档底色
  *   `--checkbox-border-color: var(--text-faint)` / hover `--text-muted` → `--an-muted-foreground` / `--an-border-strong`
  * 还有两条签名细节：勾上的整行划掉（`--checklist-done-decoration: line-through` +
@@ -481,18 +456,18 @@ body.kb-img-resizing, body.kb-img-resizing * {
   appearance: none;
   -webkit-appearance: none;
   /* Obsidian 的 `--checkbox-size: var(--font-text-size)` 说的是**正文那一档**，而 `<input>` 默认
-   * 不继承字号（浏览器给表单控件自己那套 font）—— 不写这一行的话 1em 量到的是 13.3px，
-   * 正文 16px 旁边就小了一圈（2026-10-10 真浏览器现量到的差）。 */
+   * 不继承字号（浏览器给表单控件自己那套 font）—— 不写这一行的话 1em 量到的是 令牌档，
+   * 正文 var(--an-text-xl) 旁边就小了一圈（2026-10-10 真浏览器现量到的差）。 */
   font-size: inherit;
   line-height: 1;
   width: 1em;
   height: 1em;
   border-radius: var(--an-radius-sm);
-  border: 1px solid var(--an-muted-foreground);
+  border: 0.0625rem solid var(--an-muted-foreground);
   flex-shrink: 0;
   padding: 0;
   margin: 0;
-  margin-inline-end: 6px;
+  margin-inline-end: var(--an-space-15);
   position: relative;
   pointer-events: none;
   transition: box-shadow 0.15s ease-in-out;
@@ -513,7 +488,7 @@ body.kb-img-resizing, body.kb-img-resizing * {
   }
 }
 .cap-chat-dialog__md input[type='checkbox'].task-list-item-checkbox:focus-visible {
-  box-shadow: 0 0 0 2px var(--an-primary-tint);
+  box-shadow: 0 0 0 var(--an-space-0) var(--an-primary-tint);
 }
 .cap-chat-dialog__md input[type='checkbox'].task-list-item-checkbox:checked {
   background-color: var(--an-primary);
@@ -528,8 +503,8 @@ body.kb-img-resizing, body.kb-img-resizing * {
 /* 勾是**遮罩画出来的**（Obsidian 那份原样）：颜色跟着 marker 走，换档不用换图 */
 .cap-chat-dialog__md input[type='checkbox'].task-list-item-checkbox:checked::after {
   content: '';
-  top: -1px;
-  inset-inline-start: -1px;
+  top: -0.0625rem;
+  inset-inline-start: -0.0625rem;
   position: absolute;
   width: 1em;
   height: 1em;
@@ -541,8 +516,8 @@ body.kb-img-resizing, body.kb-img-resizing * {
   mask-position: 52% 52%;
   mask-size: 65%;
   mask-repeat: no-repeat;
-  -webkit-mask-image: url('data:image/svg+xml; utf8, <svg width="12px" height="10px" viewBox="0 0 12 8" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"><g transform="translate%28-4.000000, -6.000000%29" fill="%23000000"><path d="M8.1043257,14.0367999 L4.52468714,10.5420499 C4.32525014,10.3497722 4.32525014,10.0368095 4.52468714,9.8424863 L5.24777413,9.1439454 C5.44721114,8.95166768 5.77142411,8.95166768 5.97086112,9.1439454 L8.46638057,11.5903727 L14.0291389,6.1442083 C14.2285759,5.95193057 14.5527889,5.95193057 14.7522259,6.1442083 L15.4753129,6.84377194 C15.6747499,7.03604967 15.6747499,7.35003511 15.4753129,7.54129009 L8.82741268,14.0367999 C8.62797568,14.2290777 8.3037627,14.2290777 8.1043257,14.0367999"></path></g></g></svg>');
-  mask-image: url('data:image/svg+xml; utf8, <svg width="12px" height="10px" viewBox="0 0 12 8" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"><g transform="translate%28-4.000000, -6.000000%29" fill="%23000000"><path d="M8.1043257,14.0367999 L4.52468714,10.5420499 C4.32525014,10.3497722 4.32525014,10.0368095 4.52468714,9.8424863 L5.24777413,9.1439454 C5.44721114,8.95166768 5.77142411,8.95166768 5.97086112,9.1439454 L8.46638057,11.5903727 L14.0291389,6.1442083 C14.2285759,5.95193057 14.5527889,5.95193057 14.7522259,6.1442083 L15.4753129,6.84377194 C15.6747499,7.03604967 15.6747499,7.35003511 15.4753129,7.54129009 L8.82741268,14.0367999 C8.62797568,14.2290777 8.3037627,14.2290777 8.1043257,14.0367999"></path></g></g></svg>');
+  -webkit-mask-image: url('data:image/svg+xml; utf8, <svg width="var(--an-space-3)" height="var(--an-space-25)" viewBox="0 0 12 8" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"><g transform="translate%28-4.000000, -6.000000%29" fill="%23000000"><path d="M8.1043257,14.0367999 L4.52468714,10.5420499 C4.32525014,10.3497722 4.32525014,10.0368095 4.52468714,9.8424863 L5.24777413,9.1439454 C5.44721114,8.95166768 5.77142411,8.95166768 5.97086112,9.1439454 L8.46638057,11.5903727 L14.0291389,6.1442083 C14.2285759,5.95193057 14.5527889,5.95193057 14.7522259,6.1442083 L15.4753129,6.84377194 C15.6747499,7.03604967 15.6747499,7.35003511 15.4753129,7.54129009 L8.82741268,14.0367999 C8.62797568,14.2290777 8.3037627,14.2290777 8.1043257,14.0367999"></path></g></g></svg>');
+  mask-image: url('data:image/svg+xml; utf8, <svg width="var(--an-space-3)" height="var(--an-space-25)" viewBox="0 0 12 8" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"><g transform="translate%28-4.000000, -6.000000%29" fill="%23000000"><path d="M8.1043257,14.0367999 L4.52468714,10.5420499 C4.32525014,10.3497722 4.32525014,10.0368095 4.52468714,9.8424863 L5.24777413,9.1439454 C5.44721114,8.95166768 5.77142411,8.95166768 5.97086112,9.1439454 L8.46638057,11.5903727 L14.0291389,6.1442083 C14.2285759,5.95193057 14.5527889,5.95193057 14.7522259,6.1442083 L15.4753129,6.84377194 C15.6747499,7.03604967 15.6747499,7.35003511 15.4753129,7.54129009 L8.82741268,14.0367999 C8.62797568,14.2290777 8.3037627,14.2290777 8.1043257,14.0367999"></path></g></g></svg>');
 }
 /* 站到项目符那一格里：Obsidian 用 list-style:none + 负 margin 把方括号推回bullet 的位置 */
 .cap-chat-dialog__md ul > li.task-list-item {
@@ -567,18 +542,18 @@ body.kb-img-resizing, body.kb-img-resizing * {
 /* 行内数学：没有 TeX 引擎，所以按原文显示（说明写在渲染的 title 里）。
  * 这里的职责是让它一眼看得出「这是一段公式原文」，而不是伪装成排版好的公式。 */
 .cap-chat-dialog__md code.kb-math {
-  padding: 1px 5px;
+  padding: 0.0625rem 0.3125rem;
   font-family: var(--font-family-mono);
   color: var(--an-foreground);
   background: var(--an-code-bg);
-  border: 1px dashed var(--an-border-strong);
-  border-radius: 4px;
+  border: 0.0625rem dashed var(--an-border-strong);
+  border-radius: var(--an-radius-sm);
 }
 
 /* 需要外部引擎的围栏（mermaid 一类）：一句实话放在代码上面，源码完整可见 */
 .cap-chat-dialog__md .code-engine-note {
   margin: 0;
-  padding: 4px 0;
+  padding: var(--an-space-1) 0;
   font: var(--an-font-micro);
   color: var(--an-warning);
 }
@@ -599,9 +574,9 @@ body.kb-img-resizing, body.kb-img-resizing * {
 }
 .cap-kbreader__fold svg {
   color: var(--an-text-faint);      /* --collapse-icon-color: var(--text-faint) */
-  stroke-width: 4px;
-  width: 10px;
-  height: 10px;
+  stroke-width: var(--an-space-1);
+  width: var(--an-space-25);
+  height: var(--an-space-25);
   transition: transform 100ms ease-in-out;
 }
 /* 悬停到那一行（标题或列表项）或它自己才露出来；折着的那一行恒露着 */
@@ -618,12 +593,12 @@ body.kb-img-resizing, body.kb-img-resizing * {
   color: var(--an-primary);
 }
 .cap-kbreader__fold.heading-collapse-indicator {
-  margin-inline-start: -22px;
-  padding: 0 6px;
+  margin-inline-start: -1.375rem;
+  padding: 0 var(--an-space-15);
 }
 .cap-kbreader__fold.list-collapse-indicator {
-  margin-inline-start: -18px;
-  padding: 0 4px;
+  margin-inline-start: -1.125rem;
+  padding: 0 var(--an-space-1);
 }
 /* 实时预览那一档：一节一格，折叠指示器摆在这一格的**直接子层**（阅读档那一枚在 h 里面）。
    同一族 class ⇒ 三角的几何、折上转 -90°、恒露那一半全都复用，这里只补「什么算悬停到那一行」：

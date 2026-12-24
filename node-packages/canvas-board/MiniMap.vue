@@ -86,23 +86,23 @@ function onUp(e: PointerEvent): void {
 <style scoped>
 .canvas-minimap {
   position: absolute;
-  right: 12px;
-  bottom: 56px;
+  right: var(--an-space-3);
+  bottom: 3.5rem;
   z-index: 6;
   display: flex;
   flex-direction: column;
-  width: 200px;
+  width: 12.5rem;
   border: var(--an-control-border-width) solid var(--an-border);
   border-radius: var(--an-control-radius-md);
   background: var(--an-background);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+  box-shadow: 0 var(--an-space-1) var(--an-space-4) rgb(0 0 0 / 12%);
   overflow: hidden;
   user-select: none;
 }
 .canvas-minimap__title {
   font-size: var(--an-control-font-size-micro);
-  line-height: 18px;
-  padding: 2px var(--an-control-pad-x);
+  line-height: 1.125rem;
+  padding: var(--an-space-0) var(--an-control-pad-x);
   color: var(--an-muted-foreground);
   border-bottom: var(--an-control-border-width) solid var(--an-border);
   background: var(--an-background);
@@ -110,13 +110,13 @@ function onUp(e: PointerEvent): void {
 .canvas-minimap__svg {
   display: block;
   width: 100%;
-  height: 150px;
+  height: 9.375rem;
   cursor: crosshair;
   touch-action: none;
 }
 /* 底色吃规范 token：旧注释说 `--an-canvas-bg` 全仓没有定义处 —— 那正是要修的，不是留着字面量的理由。
-   白板本体那张纸的底色在 --an-background（暗 #0a0a0b / 亮 #f2f2f7），小地图与它同一片纸，
-   写死 rgb(245 246 248) 在暗档就是一块白疤。 */
+   白板本体那张纸的底色在 --an-background（暗/亮两档自动跟随），小地图与它同一片纸，
+   写死浅色值 在暗档就是一块白疤。 */
 .canvas-minimap__bg { fill: var(--an-background); }
 .canvas-minimap__node {
   fill: var(--an-muted-foreground);

@@ -48,12 +48,11 @@ h' = h * 0.80
 
 | 字段 | 值 | 含义 |
 |---|---:|---|
-| `size` | 7 | 端口圆点直径（px） |
+| `size` | 9.9 | 端口圆点直径（px）= 2 × GraphConnectorRadius 0.045 × 牌宽 110 |
+| `pickSize` | 33 | 端口命中直径（px）= 2 × GraphConnectorPickRadius 0.15 × 牌宽 110 |
 | `gap` | 13.5 | 同侧端口间距上限（px） |
 | `offset` | 5.4 | 端口推出板体间隙（px） |
 | `dim` | 0.62 | 未连线透明度（默认档） |
-| `stretchW` | 5 | 每多一条连接加宽（px） |
-| `stretchMax` | 5 | 加宽档数上限 |
 | `slotW` | 88 | 二级扇形槽宽（px） |
 
 应用形态下未连线透明度由 CSS 另设 0.72，JS 里的 `dim` 是默认档。

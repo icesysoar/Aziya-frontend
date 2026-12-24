@@ -1100,7 +1100,7 @@ const MdText = defineComponent({
 .rsp-help__list { display: flex; flex-direction: column; gap: 6px; }
 .rsp-help__li { display: flex; gap: 6px; }
 .rsp-help__bullet { color: var(--an-muted-foreground, #8e8e93); flex: 0 0 auto; }
-.rsp-help code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--an-input, #232325); border-radius: 4px; padding: 0 4px; }
+.rsp-help code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--an-input, #232325); border-radius: var(--an-radius-sm); padding: 0 4px; }
 .rsp-info-table { width: 100%; border-collapse: collapse; font: var(--an-font-caption); }
 .rsp-info-key { color: var(--an-muted-foreground, #8e8e93); padding: 4px 8px 4px 0; }
 .rsp-info-val { color: var(--an-card-foreground, #f5f5f7); }

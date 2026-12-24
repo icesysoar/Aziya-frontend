@@ -1,6 +1,6 @@
 'use strict'
 /* electron-main.ts — Electron 主进程（启动器）。原 src/electron/main/main.ts；流程（复刻原 IcesyAgent 桌面端）：1. 解析后端配置（mock / real）；2. spawn() 启动后端（server）—— 并剥离 ELECTRON_RUN_AS_NODE 修复旧坑；3. 等待后端就绪（健康检查）；4. 创建主窗口，加载 Vue 渲染层（dev → Vite；打包 → dist/index.html）；产物布局（esbuild bundle → src/electron/out/main.cjs，package.json main 指向）：__dirname = <root>/src/electron/out；- preload.cjs       同目录产物；- app-icon.ico      <root>/src/（窗口/任务栏/托盘多尺寸图标：16-48 BMP + 256 PNG；扁平化后与 main.cjs 同级）；- tray-icon.png     <root>/src/electron/（托盘兜底 png，相对 out/ 上跳一级, 与项目根层级无关）；- dist/index.html   <root>/dist/（Vite 构建产物；经 launcher-core 的 PROJECT_ROOT 定位；不再按 __dirname 上跳固定级数，搬家/打包皆免疫） */
-import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, nativeTheme, shell, protocol, session, utilityProcess } from 'electron'
+import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, nativeTheme, screen, shell, protocol, session, utilityProcess } from 'electron'
 import { stat } from 'node:fs/promises'
 import { extname, isAbsolute, normalize } from 'node:path'
 // shell 浏览器宿主（合并修复 2026-10-09：-X theirs 覆盖 import 块而调用点幸存，此处补回）
@@ -43,6 +43,9 @@ import { createGraphDelegateHost, type GraphDelegateHost } from './graph-delegat
 import { GRAPH_DELEGATE_IPC } from './graph-delegate.ts'
 import { resolvePackagesMode } from './sys-packages-mode.ts'
 import { packageContentType, resolvePackageRequest } from './sys-package-protocol.ts'
+import { resolveSplashMedia, resolveSplashRequest, SPLASH_MEDIA_DIRNAME } from './core-splash-media.ts'
+// 窗口尺寸层（多端适配批次 0）：启动屏/主窗/辅助窗的期望尺寸+最小尺寸唯一出处，按屏幕 workArea 夹取
+import { planWindow } from './core-window-metrics.ts'
 import { selfCheckOutPath } from './core-self-check.ts'
 import { checkDistFreshness } from './sys-dist-freshness.ts'
 import { createBackendWatcher } from './sys-backend-dev-watch.ts'
@@ -90,10 +93,11 @@ if (AZIYA_CDP_PORT > 0 && AZIYA_CDP_PORT <= 65535) {
 const updaterProxySwitch = applyUpdaterProxySwitches(app.commandLine, process.env as Record<string, string | undefined>, process.argv)
 if (updaterProxySwitch.log) console.log(updaterProxySwitch.log)
 
-/** Houdini 式小启动窗 → 正常主窗（与 src/index.html 的 .oa-splash 460×260 同一对尺寸） */
-const SPLASH_WIN = { width: 460, height: 260 }
-const NORMAL_WIN = { width: 1180, height: 800 }
-const NORMAL_MIN = { width: 900, height: 600 }
+/**
+ * 窗口尺寸已收归 `src/core-window-metrics.ts`（唯一真相源，按屏幕 workArea 夹取）：
+ * 启动屏桌面仍 720×420、主窗仍 1180×800、辅助窗仍 1040×760；小屏不再被窗口自身尺寸顶出屏幕。
+ * 这里不留第二份常量。
+ */
 
 let mainWindow: BrowserWindow | null = null
 let backendProc: ReturnType<typeof startBackend> | null = null
@@ -188,11 +192,13 @@ function attachMockLogSink(proc: ReturnType<typeof startBackend>, dataRoot?: str
 }
 
 function createWindow() {
+  // 启动屏按主屏可用工作区夹取：桌面足够大时仍是 720×420；窄屏按屏宽收窄（两侧留 16px），不再被窗口尺寸顶出屏幕
+  const splashPlan = planWindow('splash', screen.getPrimaryDisplay().workArea)
   mainWindow = new BrowserWindow({
-    width: SPLASH_WIN.width,
-    height: SPLASH_WIN.height,
-    minWidth: SPLASH_WIN.width,
-    minHeight: SPLASH_WIN.height,
+    width: splashPlan.width,
+    height: splashPlan.height,
+    minWidth: splashPlan.minWidth,
+    minHeight: splashPlan.minHeight,
     center: true,
     frame: false,
     backgroundColor: '#F2F2F7',
@@ -273,11 +279,13 @@ function ensureAuxWindow(tab: AuxTab): BrowserWindow {
   if (auxWindow && !auxWindow.isDestroyed()) return auxWindow
   auxTab = tab
   auxReady = false
+  // 辅助窗尺寸按主屏可用工作区夹取：桌面仍是 1040×760；最小尺寸下沉到 360×480，平板/手机宽能缩进去
+  const auxPlan = planWindow('aux', screen.getPrimaryDisplay().workArea)
   auxWindow = new BrowserWindow({
-    width: 1040,
-    height: 760,
-    minWidth: 720,
-    minHeight: 480,
+    width: auxPlan.width,
+    height: auxPlan.height,
+    minWidth: auxPlan.minWidth,
+    minHeight: auxPlan.minHeight,
     // 条带我们自己画（三颗钮同主窗那套 WindowControls）；色一概不写死 ——；渲染层经 win:set-theme 把 CSS 变量真值报过来，主进程写死一份就是第二张色表
     frame: false,
     titleBarStyle: 'hidden',
@@ -353,6 +361,32 @@ function registerPackageProtocol(): void {
     }
   })
   console.log(`[launcher] 外置包协议 aziya-package:// → ${root}`)
+}
+
+/* C4D 式启动屏的可替换媒体（图片 / GIF / 视频）：只映射 <userData>/splash 白名单文件名，
+   渲染层 CSP 放行 aziya-splash:；用户把 splash.png / .gif / .mp4 放进去，下次启动即换掉默认 logo+渐变底。 */
+function registerSplashProtocol(): void {
+  const root = path.join(app.getPath('userData'), SPLASH_MEDIA_DIRNAME)
+  protocol.handle('aziya-splash', async (req) => {
+    const r = resolveSplashRequest(root, req.url, req.method)
+    if (!r.ok) {
+      console.warn(`[splash] 拒绝 ${req.method} ${req.url} → ${r.status} ${r.reason}`)
+      return new Response(r.reason, { status: r.status })
+    }
+    try {
+      const buf = await fs.promises.readFile(r.abs)
+      console.log(`[splash] 发送 ${req.url} (${buf.length}B ${r.mime})`)
+      return new Response(buf, {
+        headers: { 'content-type': r.mime, 'cache-control': 'no-store' },
+      })
+    } catch (e) {
+      console.warn(`[splash] 读取失败 ${r.abs}: ${String(e)}`)
+      return new Response('not found', { status: 404 })
+    }
+  })
+  const found = resolveSplashMedia(app.getPath('userData'))
+  process.env.AZIYA_SPLASH_MEDIA = found ? found.url : ''
+  if (found) console.log(`[launcher] 启动屏媒体 ${found.url} → ${root}`)
 }
 
 /* ── 开发态：后端源码看守 → 换后端进程（2026-10-30）────────────────────────；用户诉求：「优化下修改代码会自动刷新相当是重启一样的」。拆开看有两半：① 前端改动 → vite 自己那套（.vue 走 HMR，.ts 走 full reload）；② **后端**改动原本**没有任何**热重启机制 —— 只能停掉应用重开，那观感就是重启；这一段补的就是 ②：源码变了 ⇒ 旧后端进程换新，**渲染层不重启**（界面不闪、；未保存的改动不丢），后端自己回到最新代码；⚠ 换法为什么不用 `node --watch`：它是 supervisor→child 两层，`/api/health` 报的是；child 的 pid ⇒ main.ts 那条身份核对（backendIdentityVerdict 比对 spawn 的 pid）；必然对不上；且孤儿进程收不干净。所以自己来：杀 → 等端口真让出来 → 重新 spawn；⚠ 只在**开发态**开：生产档的后端是打包产物，改不动源码，这一格没有意义；real 模式的后端是外部服务，也不归我们换 */
@@ -649,6 +683,7 @@ async function boot() {
   // 外置包装载协议：放在包根 env 定下来之后 —— 装机档那一格是 `<安装目录>\node-packages`；开发档是仓库同名那一格，两档同一支判据（与 runtime-data 的 NODE_PACKAGES_ROOT 同口径）
   registerPackageProtocol()
   process.env.AZIYA_PACKAGES_URL_BASE = 'aziya-package:/'
+  registerSplashProtocol()
 
   // 真实模式：若没有现成 server，等 stdout 解析端口/令牌，最后 15s 兜底继续。
   if (cfg.mode === 'real' && !existingServer) {
@@ -886,9 +921,12 @@ ipcMain.handle('boot:finish', (e) => {
   const w = senderWindow(e)
   if (!w || w.isDestroyed() || w.isMaximized()) return { ok: true, expanded: false }
   const [cw, ch] = w.getSize()
-  if (cw >= NORMAL_WIN.width && ch >= NORMAL_WIN.height) return { ok: true, expanded: false }
-  w.setMinimumSize(NORMAL_MIN.width, NORMAL_MIN.height)
-  w.setSize(NORMAL_WIN.width, NORMAL_WIN.height, true)
+  // 主窗尺寸按窗口所在屏的可用工作区夹取：桌面足够大时仍是 1180×800；平板/手机屏不再被 900×600 或 1180×800 顶出屏幕
+  const plan = planWindow('normal', screen.getDisplayMatching(w.getBounds()).workArea)
+  w.setMinimumSize(plan.minWidth, plan.minHeight)
+  if (cw >= plan.width && ch >= plan.height) return { ok: true, expanded: false }
+  // 立即切回正常尺寸：不带 animate（用户 2026-12-24：过渡很奇怪，直接变成正常页面）
+  w.setSize(plan.width, plan.height)
   w.center()
   return { ok: true, expanded: true }
 })
@@ -1486,6 +1524,7 @@ if (process.platform === 'win32') app.setAppUserModelId('com.aziya.app')
 // 特权协议必须在 app ready **之前**声明（Electron 的硬性顺序，晚了 registerHandle 会报；「The protocol scheme has already been registered after ready」）。standard:true 才有正常的；URL 解析（import() 要拿到绝对 URL），corsEnabled 让渲染层（file:// 或 http://localhost）能读它
 protocol.registerSchemesAsPrivileged([
   { scheme: 'aziya-package', privileges: { standard: true, supportFetchAPI: true, corsEnabled: true } },
+  { scheme: 'aziya-splash', privileges: { standard: true, supportFetchAPI: true, corsEnabled: true } },
 ])
 
 // 双开裁定（2026-12-09 用户令）：**新实例顶掉旧实例**，绝不允许并存 —— 并存时第二个后端抢不到 8201，窗口白屏；旧实例收到 second-instance 即整退（与托盘「退出」同一套清理），新实例等锁到手再 boot，等不到（20s）就放弃本次启动

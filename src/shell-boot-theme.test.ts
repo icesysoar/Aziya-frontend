@@ -52,11 +52,18 @@ describe('启动与全局报错：主题配色 / 具体加载项 / 完成即跳�
     expect(boot).not.toContain("el.classList.contains('is-slow')")
   })
 
-  it('启动画面在真实启动完成后立即交接，不再等固定最短时长', () => {
+  it('启动画面在真实启动完成后直接切到正常界面：不淡出、不等固定时长', () => {
     const boot = read('src/sys-boot-screen.ts')
     expect(boot).not.toContain('MIN_VISIBLE_MS')
+    expect(boot).not.toContain('FADE_MS')
     const finish = boot.slice(boot.indexOf('export function finishBoot('))
-    expect(finish).not.toMatch(/setTimeout\([^)]*\bwait\b/)
-    expect(finish).toContain("el.classList.add('is-done')")
+    expect(finish).toMatch(/el\.remove\(\)/)
+    expect(finish).not.toContain('is-done')
+    expect(finish).not.toContain('transitionend')
+    expect(finish).not.toMatch(/setTimeout\(\s*drop/)
+    const html = read('src/index.html')
+    expect(html).not.toMatch(/#app-loading\s*\{[^}]*transition:\s*opacity/)
+    expect(html).not.toContain('#app-loading.is-done')
+    expect(html).not.toContain("stale.classList.add('is-done')")
   })
 })

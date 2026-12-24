@@ -45,7 +45,7 @@ type RawItem = [unknown, unknown, QueueTask?]
  *  放在 `<script>` 而不是 `<script setup>` 里，是为了跟搬之前那份逐字同档 —— 它是**导入时**取一次的常量。 */
 const REST_BASE = resolveConfig().httpBase
 
-// 状态配色统一（对齐设计稿 runbar-queue.html 那五档）
+// 状态配色统一（对齐设计稿 runbar-queue.html 那五档）；T03：token 面无逐字等值档，保留裸 hex（建议项）
 const STATUS_COLORS: Record<string, string> = {
   running: '#5F56D2',
   pending: '#F19305',
@@ -78,6 +78,8 @@ export default { name: 'QueueDrawer' }
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+/** 模板要用状态色：普通 <script> 块的顶层绑定不进渲染作用域，这里显式转出 */
+const STATUS_COLORS_TPL = STATUS_COLORS
 const props = defineProps<{ open: boolean; initialTab?: string }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
 
@@ -369,9 +371,9 @@ function toggleLog(taskId: string): void {
           </div>
           <div v-if="cardOf(task).passCnt > 0 || cardOf(task).failCnt > 0" class="alpha-queue-drawer__card-row">
             <span class="alpha-queue-drawer__card-label">达标/未达</span>
-            <span style="color:#4CA19B;font-weight:600">{{ String(cardOf(task).passCnt).padStart(3, '0') }}</span>
-            <span style="color:#888">/</span>
-            <span style="color:#9D3636;font-weight:600">{{ String(cardOf(task).failCnt).padStart(3, '0') }}</span>
+            <span :style="{ color: STATUS_COLORS_TPL.completed, fontWeight: 600 }">{{ String(cardOf(task).passCnt).padStart(3, '0') }}</span>
+            <span :style="{ color: STATUS_COLORS_TPL.paused }">/</span>
+            <span :style="{ color: STATUS_COLORS_TPL.failed, fontWeight: 600 }">{{ String(cardOf(task).failCnt).padStart(3, '0') }}</span>
           </div>
         </div>
 

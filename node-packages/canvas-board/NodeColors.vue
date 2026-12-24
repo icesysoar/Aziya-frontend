@@ -15,7 +15,7 @@
  *
  * 两处要摆、只留一份判据：卡片头顶那排浮动按键（浮层 ⇒ 参照物 `.canvas-submenu` 那一档绝对定位）
  * 和右键菜单里那一行（`inline` ⇒ 同一个色板站在菜单行里，不飘出去）。
- * 从前这两处各写一遍几何（一份 24 一档环，另一份 18px 无环）⇒ 同一件事屏上两种样子。
+ * 从前这两处各写一遍几何（一份 24 一档环，另一份 1.125rem 无环）⇒ 同一件事屏上两种样子。
  */
 const props = withDefaults(defineProps<{ current: string; inline?: boolean; testidPrefix?: string }>(), {
   inline: false,
@@ -23,7 +23,7 @@ const props = withDefaults(defineProps<{ current: string; inline?: boolean; test
 })
 const emit = defineEmits<{ (e: 'pick', color: string | null): void }>()
 /** 参照物那一格把颜色同时用在两处：底色 `background-color: rgb(var(--canvas-color))` 与
- *  hover / is-active 那一圈 `box-shadow: 0 0 0 2px rgb(var(--canvas-color))`（app.css:17174-17199）。
+ *  hover / is-active 那一圈 `box-shadow: 0 0 0 var(--an-space-0) rgb(var(--canvas-color))`（app.css:17174-17199）。
  *  环的颜色就是这一格自己的颜色 ⇒ 只能把色值递进 CSS 的一个自定义属性里，不另写一张表。 */
 function swatchStyle(c: string): Record<string, string> {
   const v = 'var(--canvas-color-' + c + ')'
@@ -88,7 +88,7 @@ function swatchStyle(c: string): Record<string, string> {
    不再在旧私有类里留第二套自绘浮层数值。 */
 .canvas-submenu {
   position: absolute;
-  top: calc(100% + 5px);
+  top: calc(100% + 0.3125rem);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -102,9 +102,9 @@ function swatchStyle(c: string): Record<string, string> {
   box-shadow: var(--an-shadow-card);
 }
 /* ★ 逐数照参照物 .canvas-color-picker-item（app.css:17174-17199）：
-   24×24（--an-control-tile-size）、margin 2px（gap 半档）、圆形（--an-control-radius-pill）、
-   边框 2px（两倍描边 token）吃**面板底色**（--an-background，不是描边色）当色环隔圈，
-   hover 与 is-active 各一圈 2px 的**自身色**环（--sw 由上面那个函数递进来）。
+   24×24（--an-control-tile-size）、margin var(--an-space-0)（gap 半档）、圆形（--an-control-radius-pill）、
+   边框 var(--an-space-0)（两倍描边 token）吃**面板底色**（--an-background，不是描边色）当色环隔圈，
+   hover 与 is-active 各一圈 var(--an-space-0) 的**自身色**环（--sw 由上面那个函数递进来）。
    按钮皮肤骨架已挂壳基类 `.azb__btn` + `.an-control-btn`：字体/底色/光标/悬停底色由壳给，
    这里只留色点尺寸、色环隔圈与自身色环 —— 不再复写字体、私有圆角数值或悬停填充。 */
 .canvas-color-picker-item {
@@ -128,7 +128,7 @@ function swatchStyle(c: string): Record<string, string> {
 /* 参照物那一枚没选颜色时摆的是**色轮**（app.css:17193-17196：conic-gradient 走 --color-red/yellow/green/blue/purple
    五档；我们规范件里没有这五支裸色名，所以照原样写颜色关键字），选中后底色换成取到的那颗色
    （上面 is-active 时由内联 style 递进来）；取色器本体在参照物是 opacity:0 的（app.css:17187-17191），
-   所以屏上只看得见圆。从前这里是一块平底 + 一枚 28px 的裸取色控件，看不出能选色，还把圆撑破了。 */
+   所以屏上只看得见圆。从前这里是一块平底 + 一枚 1.75rem 的裸取色控件，看不出能选色，还把圆撑破了。 */
 .canvas-color-picker-item.canvas-color-picker-custom {
   overflow: hidden;
 }
@@ -143,9 +143,9 @@ function swatchStyle(c: string): Record<string, string> {
 }
 .canvas-color-picker-item.canvas-color-picker-custom input {
   opacity: 0;
-  width: 20px;
-  height: 20px;
-  margin: -4px 0 0 -2px;
+  width: var(--an-space-5);
+  height: var(--an-space-5);
+  margin: -var(--an-space-1) 0 0 -var(--an-space-0);
   padding: 0;
   border: 0;
   cursor: pointer;
@@ -162,8 +162,8 @@ function swatchStyle(c: string): Record<string, string> {
 }
 .canvas-color-picker-item__sr {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: 0.0625rem;
+  height: 0.0625rem;
   overflow: hidden;
   clip-path: inset(50%);
 }

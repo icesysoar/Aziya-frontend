@@ -528,7 +528,13 @@ function previewValue(v) {
 }
 const previewDef = computed(() => props.nodeDefs?.[previewName.value] || {})
 const previewData = computed(() => previewModel(previewDef.value))
-const previewColor = computed(() => previewDef.value.color || '#8e8e93')
+/* 默认灰走令牌：--an-muted 暗/亮档同值 #8e8e93；解析不到再回字面量（SSR/测试环境无 document） */
+function mutedFallback(): string {
+  if (typeof document === 'undefined') return '#8e8e93'
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--an-muted').trim()
+  return v || '#8e8e93'
+}
+const previewColor = computed(() => previewDef.value.color || mutedFallback())
 const previewTitle = computed(() => previewDef.value.display_name && previewDef.value.display_name !== previewName.value ? String(previewDef.value.display_name) : previewName.value)
 const previewDesc = computed(() => String(previewDef.value.description || '').split('\n')[0].trim())
 const previewHelp = computed(() => nodeHelpOf(String(previewName.value || ''), previewDef.value))
@@ -801,7 +807,7 @@ const ctxMenuStyle = computed(() => ({
                   @mouseleave="hidePreview"
                   @contextmenu="onNodeContextmenu($event, name)"
                 >
-                  <span class="alpha-lib__item-icon" :style="{ background: (defOf(name).color || '#8e8e93') + '26', color: defOf(name).color || '#8e8e93' }">
+                  <span class="alpha-lib__item-icon" :style="{ background: (defOf(name).color || mutedFallback()) + '26', color: defOf(name).color || mutedFallback() }">
                     <NodeIcon :name="name" :icon-override="defOf(name).icon" />
                   </span>
                   <div class="alpha-lib__item-info">
@@ -811,8 +817,9 @@ const ctxMenuStyle = computed(() => ({
                     </span>
                     <span v-if="defOf(name).description" class="alpha-lib__item-desc">{{ defOf(name).description }}</span>
                   </div>
-                  <span v-if="isUnavailable(name)" class="alpha-lib__item-av" :title="'不可用: ' + (avOf(name).reason || '依赖不可用')" style="color: #e5484d; font-size: 10px; margin-left: 4px; font-weight: 600">⚠ 不可用</span>
-                  <span v-if="isGrace(name)" class="alpha-lib__item-av-grace" :title="'探测暂失败(宽限期内): ' + (avOf(name).reason || '')" style="color: #d9a441; font-size: 10px; margin-left: 4px; font-weight: 600">⚠ 抖动</span>
+                  <!-- #e5484d/#d9a441 无等值 token（--an-danger=#ff453a、--an-warning=#ff9f0a 均不等），T03 保留 -->
+                  <span v-if="isUnavailable(name)" class="alpha-lib__item-av" :title="'不可用: ' + (avOf(name).reason || '依赖不可用')" style="color: #e5484d; font-size: var(--an-text-xs2); margin-left: 4px; font-weight: 600">⚠ 不可用</span>
+                  <span v-if="isGrace(name)" class="alpha-lib__item-av-grace" :title="'探测暂失败(宽限期内): ' + (avOf(name).reason || '')" style="color: #d9a441; font-size: var(--an-text-xs2); margin-left: 4px; font-weight: 600">⚠ 抖动</span>
                   <span v-if="pkgOfName(name)" class="alpha-lib__item-pkg">{{ pkgOfName(name) }}</span>
                   <button class="alpha-lib__item-fav" :class="{ 'is-fav': favSet.has(name) }" :title="favSet.has(name) ? '取消收藏' : '收藏'" :aria-pressed="favSet.has(name) ? 'true' : 'false'" :aria-label="(favSet.has(name) ? '取消收藏' : '收藏') + ' ' + name" @click.stop="toggleFavorite(name)">
                     <IconBookmark :filled="favSet.has(name)" />

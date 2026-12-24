@@ -126,7 +126,7 @@ function resetField(f: PanelField): void {
   position: absolute; top: 0; right: 0; width: 20px; height: 20px; padding: 0;
   display: flex; align-items: center; justify-content: center;
   font: var(--an-font-caption); line-height: 1; color: var(--an-muted-foreground, #8e8e93);
-  background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer;
+  background: transparent; border: 1px solid transparent; border-radius: var(--an-radius-m); cursor: pointer;
 }
 .cap-panel__reset:hover { color: var(--an-card-foreground, #f5f5f7); border-color: var(--an-border); }
 .cap-panel__label { font: var(--an-font-caption); color: var(--an-card-foreground, #f5f5f7); }

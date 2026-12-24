@@ -122,7 +122,7 @@ function close() {
   border: none;
   background: transparent;
   color: var(--an-muted-foreground, #8e8e93);
-  font-size: 18px;
+  font-size: var(--an-text-2xl);
   line-height: 1;
   cursor: pointer;
 }
@@ -181,7 +181,7 @@ function close() {
   width: 100%;
   padding: 8px 10px;
   border: 1px solid var(--border-subtle);
-  border-radius: 6px;
+  border-radius: var(--an-radius-m);
   background: var(--content-bg, rgba(255, 255, 255, 0.06));
   color: var(--text, #f5f5f7);
   font: var(--an-font-body);

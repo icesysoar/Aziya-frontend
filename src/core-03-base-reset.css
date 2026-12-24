@@ -25,7 +25,7 @@
 
 *::-webkit-scrollbar-thumb {
     background: rgba(128, 128, 128, 0.2);
-    border-radius: 2px;
+    border-radius: var(--an-radius-2xs);
 }
 
 *::-webkit-scrollbar-thumb:hover {

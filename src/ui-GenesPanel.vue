@@ -555,7 +555,7 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
 }
 .gp__hint {
   font-size: var(--font-xxs-12);
-  color: var(--an-muted-foreground, #8e8e93);
+  color: var(--an-muted-foreground);
 }
 /* 状态 / 降级通知卡：间距与圆角走面板壳共享度量（:style=noticeStyle），这里只排版面 */
 .gp__notice {
@@ -565,24 +565,24 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
   padding: 14px 10px;
   border: 1px dashed var(--an-border);
   font-size: var(--font-xxs-12);
-  color: var(--an-muted-foreground, #8e8e93);
+  color: var(--an-muted-foreground);
   line-height: 1.6;
 }
 .gp__notice b { color: var(--an-card-foreground, #f5f5f7); font-weight: 600; }
 .gp__notice code {
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: var(--an-radius-sm);
   background: var(--an-input, rgba(83, 125, 150, 0.12));
   font-family: var(--font-family-mono, monospace);
-  font-size: 11px;
+  font-size: var(--an-text-xs);
 }
 .gp__notice--missing { border-color: rgba(224, 164, 88, 0.55); }
-.gp__notice--missing b { color: #e0a458; }
+.gp__notice--missing b { color: var(--swarm-doing); }
 .gp__spinner {
   width: 10px; height: 10px;
   margin-right: 6px;
   border: 2px solid var(--an-border);
-  border-top-color: var(--an-primary, #2d9089);
+  border-top-color: var(--an-primary);
   border-radius: 50%;
   animation: gp-spin 0.8s linear infinite;
   vertical-align: -1px;
@@ -593,13 +593,13 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
   align-items: center;
   flex-wrap: wrap;
   font-size: var(--font-xxs-12);
-  color: var(--an-muted-foreground, #8e8e93);
+  color: var(--an-muted-foreground);
 }
 .gp__stat { display: inline-flex; align-items: center; }
-.gp__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--an-muted-foreground, #8e8e93); }
-.gp__dot--repair { background: var(--an-error, #d9534f); }
-.gp__dot--optimize { background: var(--an-success, #4caf82); }
-.gp__dot--explore { background: var(--an-type-chart, #5ac8fa); }
+.gp__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--an-muted-foreground); }
+.gp__dot--repair { background: var(--an-error, var(--swarm-blocked)); }
+.gp__dot--optimize { background: var(--an-success, var(--swarm-done)); }
+.gp__dot--explore { background: var(--an-type-chart); }
 .gp__list { display: flex; flex-direction: column; }
 .gp__item {
   padding: 6px 8px;
@@ -616,15 +616,15 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
 .gp__cat {
   flex-shrink: 0;
   padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 10px;
+  border-radius: var(--an-radius-pill);
+  font-size: var(--an-text-xs2);
   font-weight: 600;
   border: 1px solid transparent;
 }
-.gp__cat--repair { color: var(--an-error, #d9534f); background: rgba(217, 83, 79, 0.12); border-color: rgba(217, 83, 79, 0.3); }
-.gp__cat--optimize { color: var(--an-success, #4caf82); background: rgba(76, 175, 130, 0.12); border-color: rgba(76, 175, 130, 0.3); }
-.gp__cat--explore { color: var(--an-type-chart, #5ac8fa); background: rgba(90, 200, 250, 0.12); border-color: rgba(90, 200, 250, 0.3); }
-.gp__cat--other { color: var(--an-muted-foreground, #8e8e93); background: rgba(138, 143, 148, 0.12); border-color: rgba(138, 143, 148, 0.3); }
+.gp__cat--repair { color: var(--an-error, var(--swarm-blocked)); background: rgba(217, 83, 79, 0.12); border-color: rgba(217, 83, 79, 0.3); }
+.gp__cat--optimize { color: var(--an-success, var(--swarm-done)); background: rgba(76, 175, 130, 0.12); border-color: rgba(76, 175, 130, 0.3); }
+.gp__cat--explore { color: var(--an-type-chart); background: rgba(90, 200, 250, 0.12); border-color: rgba(90, 200, 250, 0.3); }
+.gp__cat--other { color: var(--an-muted-foreground); background: rgba(138, 143, 148, 0.12); border-color: rgba(138, 143, 148, 0.3); }
 .gp__summary {
   flex: 1;
   min-width: 0;
@@ -636,17 +636,17 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
 }
 .gp__conf {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: var(--an-text-xs2);
   font-variant-numeric: tabular-nums;
-  color: var(--an-primary, #2d9089);
+  color: var(--an-primary);
 }
 /* 动作钮（gp__apply / gp__verify / gp__cand-btn）的 22 高 / 999 圆角 / 0 8 内衬由 PanelFrameActionButton 提供 */
 .gp__apply {
   flex-shrink: 0;
-  border: 1px solid var(--an-primary, #2d9089);
+  border: 1px solid var(--an-primary);
   background: transparent;
-  color: var(--an-primary, #2d9089);
-  font-size: 10px;
+  color: var(--an-primary);
+  font-size: var(--an-text-xs2);
   font-family: inherit;
   cursor: pointer;
 }
@@ -656,17 +656,17 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
   border: 1px solid var(--an-border);
   background: transparent;
   color: var(--an-foreground, #f5f5f7);
-  font-size: 10px;
+  font-size: var(--an-text-xs2);
   font-family: inherit;
   cursor: pointer;
 }
-.gp__verify:hover:not(:disabled) { border-color: var(--an-primary, #2d9089); color: var(--an-primary, #2d9089); }
+.gp__verify:hover:not(:disabled) { border-color: var(--an-primary); color: var(--an-primary); }
 .gp__verify:disabled { opacity: 0.55; cursor: wait; }
 .gp__vres {
   margin-top: 3px;
   padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 10px;
+  border-radius: var(--an-radius-sm);
+  font-size: var(--an-text-xs2);
 }
 .gp__vres b { font-variant-numeric: tabular-nums; }
 .gp__vres[data-gp-vres='PASS'] { background: rgba(48, 164, 108, 0.14); color: var(--an-success, #1f8a5a); }
@@ -679,16 +679,16 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
   margin-top: 4px;
 }
 .gp__id, .gp__hits {
-  font-size: 10px;
-  color: var(--an-muted-foreground, #8e8e93);
+  font-size: var(--an-text-xs2);
+  color: var(--an-muted-foreground);
 }
 .gp__hits { font-variant-numeric: tabular-nums; }
 .gp__sig {
   padding: 0 6px;
-  border-radius: 4px;
+  border-radius: var(--an-radius-sm);
   background: var(--an-input, rgba(83, 125, 150, 0.12));
-  color: var(--an-muted-foreground, #8e8e93);
-  font-size: 10px;
+  color: var(--an-muted-foreground);
+  font-size: var(--an-text-xs2);
   max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -702,21 +702,21 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
   line-height: 1.6;
 }
 .gp__strategy { white-space: pre-wrap; word-break: break-word; color: var(--an-card-foreground, #f5f5f7); }
-.gp__evidence, .gp__created { margin-top: 4px; color: var(--an-muted-foreground, #8e8e93); }
+.gp__evidence, .gp__created { margin-top: 4px; color: var(--an-muted-foreground); }
 /* ─── 自进化读数与来源（2026-09-28 接管祈花实战）─── */
 /* 只用既有令牌、不写 fallback：R16 对账里 fallback 与真值不等即算漂移，新增样式不许涨破预算 */
 .gp__stats--evo { color: var(--an-card-foreground); }
 .gp__origin {
   flex-shrink: 0;
   padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 10px;
+  border-radius: var(--an-radius-pill);
+  font-size: var(--an-text-xs2);
   font-weight: 600;
   color: var(--an-primary);
   background: var(--an-primary-tint);
   border: 1px solid var(--an-primary);
 }
-.gp__verified { font-size: 10px; color: var(--an-muted-foreground); font-variant-numeric: tabular-nums; }
+.gp__verified { font-size: var(--an-text-xs2); color: var(--an-muted-foreground); font-variant-numeric: tabular-nums; }
 .gp__evidence-title { color: var(--an-card-foreground); font-weight: 600; }
 .gp__evidence-line { color: var(--an-muted-foreground); padding-left: 8px; }
 /* compact：群聊右栏窄容器 —— 收紧行距与信号 chip 上限（脚本侧已限 2 个） */
@@ -742,19 +742,19 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
 .gp__cand-note {
   flex: 1;
   min-width: 0;
-  font-size: 10px;
+  font-size: var(--an-text-xs2);
   color: var(--an-muted-foreground);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.gp__cand-caret { flex-shrink: 0; font-size: 10px; color: var(--an-muted-foreground); }
+.gp__cand-caret { flex-shrink: 0; font-size: var(--an-text-xs2); color: var(--an-muted-foreground); }
 .gp__cand-btn {
   flex-shrink: 0;
   border: 1px solid var(--an-primary);
   background: transparent;
   color: var(--an-primary);
-  font-size: 10px;
+  font-size: var(--an-text-xs2);
   font-family: inherit;
   cursor: pointer;
 }
@@ -775,15 +775,15 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
   flex-shrink: 0;
   padding: 1px 6px;
   border: 1px solid var(--an-success);
-  border-radius: 999px;
-  font-size: 10px;
+  border-radius: var(--an-radius-pill);
+  font-size: var(--an-text-xs2);
   font-weight: 600;
   color: var(--an-success);
 }
 /* ：EMA 计量 chip（goal + 样本数；与 候选分区同一 token 口径） */
 .gp__ema {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: var(--an-text-xs2);
   font-variant-numeric: tabular-nums;
   color: var(--an-success);
 }
@@ -798,12 +798,12 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
 .gp__evo-line {
   flex: 1;
   min-width: 0;
-  font-size: 10px;
+  font-size: var(--an-text-xs2);
   color: var(--an-muted-foreground);
   font-variant-numeric: tabular-nums;
 }
 .gp__evo-err {
-  font-size: 10px;
+  font-size: var(--an-text-xs2);
   color: var(--an-danger);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -825,7 +825,7 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
 .gp__switch { display: inline-flex; align-items: center; flex-shrink: 0; cursor: pointer; }
 .gp__switch input { position: absolute; opacity: 0; width: 0; height: 0; }
 .gp__switch-track {
-  width: 28px; height: 16px; border-radius: 999px; position: relative; display: inline-block;
+  width: 28px; height: 16px; border-radius: var(--an-radius-pill); position: relative; display: inline-block;
   background: var(--an-input); transition: background 0.15s ease;
 }
 .gp__switch-track::after {
@@ -838,8 +838,8 @@ const noticeStyle = { ...cardStyle, ...panelFrameStyle('emptyState', { textAlign
 .gp__ev-type {
   flex-shrink: 0;
   padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 10px;
+  border-radius: var(--an-radius-pill);
+  font-size: var(--an-text-xs2);
   font-weight: 600;
   color: var(--an-primary);
   background: var(--an-primary-tint);

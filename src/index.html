@@ -21,7 +21,7 @@
             放行的只有环回主机:端口, 不是任意 http(s); iframe 的 URL 由我们自己的 reader 生成
             (DOMPurify 默认剥正文里的 iframe, 那条更宽的放行没有开)。 -->
     <meta http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline' aziya-package:; style-src 'self' 'unsafe-inline' aziya-package:; img-src 'self' data: blob: aziya-package: http://127.0.0.1:* http://localhost:* https: http:; media-src 'self' data: blob: aziya-package: http://127.0.0.1:* http://localhost:*; connect-src 'self' http://127.0.0.1:* https://127.0.0.1:* ws://127.0.0.1:* wss://127.0.0.1:* http://localhost:* https://localhost:* ws://localhost:* wss://localhost:*; font-src 'self' data: aziya-package:; worker-src 'self' blob: aziya-package:; frame-src 'self' http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'" />
+      content="default-src 'self'; script-src 'self' 'unsafe-inline' aziya-package:; style-src 'self' 'unsafe-inline' aziya-package:; img-src 'self' data: blob: aziya-package: aziya-splash: http://127.0.0.1:* http://localhost:* https: http:; media-src 'self' data: blob: aziya-package: aziya-splash: http://127.0.0.1:* http://localhost:*; connect-src 'self' http://127.0.0.1:* https://127.0.0.1:* ws://127.0.0.1:* wss://127.0.0.1:* http://localhost:* https://localhost:* ws://localhost:* wss://localhost:*; font-src 'self' data: aziya-package:; worker-src 'self' blob: aziya-package:; frame-src 'self' http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!-- 暖启动键（2026-10-30，开发态整页 reload 时不重播品牌开场）。
          ⚠ 这一格是**键名的唯一真相源**：下面那段头内联脚本（首帧前）与
@@ -90,68 +90,135 @@
         font-family: -apple-system, BlinkMacSystemFont, "SF Pro SC", "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
         -webkit-font-smoothing: antialiased;
         user-select: none;
-        opacity: 1;
-        transition: opacity 0.34s cubic-bezier(0.4, 0, 0.2, 1);
       }
-      /* 启动完成：淡出 + 立刻放行点击（过渡还在跑也不许把用户的第一下点击吃掉） */
-      #app-loading.is-done { opacity: 0; pointer-events: none; }
+      /* 启动完成即直接移除（boot-screen.ts finishBoot），不做淡出过渡（用户 2026-12-24） */
       /* 暖启动（2026-10-30，开发态整页 reload）：这一窗已经启动过一次 ⇒ 品牌开场不重播。
          头内联脚本按同一个键（sessionStorage 的 aziya.boot.warm）把 data-oa-boot-warm 写到 <html>，
          这一条把它整个藏掉 —— 防「先亮一下再消失」那一帧（那一下比多等 0.3 秒更像卡顿）。
          ⚠ 只在开发态生效（判据 = preload 递过来的 __ICESY_CONFIG__.dev）：生产档每次启动都要播品牌开场，
          而 sessionStorage 在 Electron 里跨启动存活 ⇒ 不加这一挡，第二次开应用就没开场了。 */
       html[data-oa-boot-warm="1"] #app-loading { display: none; }
-      /* Houdini 式小启动窗（2026-12-24 用户选 A）：主进程以 460×260 小窗居中起，
-         品牌在上、具体加载内容压在底部；主链跑完发 boot:finish 扩回 1180×800 正常窗。
+      /* C4D 式小启动窗（2026-12-24 用户拍板 A）：主进程以 720×420 小窗居中起，
+         上方是可替换壁纸/媒体区（默认 logo + 渐变底），下方是信息栏（品牌 + 具体加载项 + 真实进度）；
+         主链跑完发 boot:finish 扩回 1180×800 正常窗。
          尺寸与 src/sys-electron-main.ts 的 SPLASH_WIN 是同一对，改这里要同步改那边。 */
       #app-loading .oa-splash {
-        width: 460px;
+        width: 720px;
         max-width: 100vw;
-        height: 260px;
+        height: 420px;
         max-height: 100vh;
         display: flex;
         flex-direction: column;
-        align-items: center;
         box-sizing: border-box;
-        padding: 22px 28px 16px;
+        overflow: hidden;
+        border-radius: 10px;
+        border: 1px solid var(--oa-boot-border, rgba(0, 0, 0, 0.10));
+        background: var(--oa-boot-card);
         transform: none;
       }
-      #app-loading .oa-splash-top {
+      /* 上半幅壁纸/媒体区：默认 logo + 品牌渐变底；有 <userData>/splash/splash.* 时铺满替换 */
+      #app-loading .oa-splash-stage {
+        position: relative;
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        background: linear-gradient(135deg, #145e59 0%, #249c92 52%, #63c9be 100%);
+      }
+      #app-loading .oa-splash-stage::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(ellipse at 72% 24%, rgba(255, 255, 255, 0.28), transparent 58%);
+        pointer-events: none;
+      }
+      html[data-oa-boot="dark"] #app-loading .oa-splash-stage {
+        background: linear-gradient(135deg, #0d2928 0%, #175450 55%, #249c92 100%);
+      }
+      html[data-oa-boot="dark"] #app-loading .oa-splash-stage::before {
+        background: radial-gradient(ellipse at 72% 24%, rgba(99, 201, 190, 0.18), transparent 58%);
+      }
+      #app-loading .oa-splash-default {
+        position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;
+        transition: opacity 0.25s ease;
+      }
+      #app-loading .oa-splash-stage.has-media .oa-splash-default { opacity: 0; }
+      #app-loading .oa-splash-media {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
       }
       /* 品牌标 = 与任务栏/窗口图标同一枚（src/public/logo.svg 的形状原样内联，不走网络请求：
          启动期一次图片请求失败就只剩一个破图框，是「不专业」里最显眼的一种） */
       #app-loading .oa-splash-logo {
         display: block;
-        width: 52px;
-        height: 52px;
-        filter: drop-shadow(0 8px 20px rgba(36, 156, 146, 0.24));
+        width: 88px;
+        height: 88px;
+        filter: drop-shadow(0 14px 32px rgba(10, 46, 43, 0.28));
         animation: oa-boot-mark 0.62s cubic-bezier(0.2, 0.7, 0.2, 1) both;
       }
+      #app-loading .oa-splash-brand .oa-splash-logo {
+        width: 42px;
+        height: 42px;
+        filter: drop-shadow(0 4px 12px rgba(36, 156, 146, 0.24));
+      }
       html[data-oa-boot="dark"] #app-loading .oa-splash-logo {
-        filter: drop-shadow(0 10px 26px rgba(36, 156, 146, 0.30));
+        filter: drop-shadow(0 16px 36px rgba(0, 0, 0, 0.38));
+      }
+      /* 下半幅信息栏：左品牌 + 中加载详情 + 右壳字标，与 C4D 启动屏同一节奏 */
+      #app-loading .oa-splash-info {
+        flex: 0 0 120px;
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 26px;
+        box-sizing: border-box;
+        padding: 0 28px;
+        border-top: 1px solid var(--oa-boot-border, rgba(0, 0, 0, 0.08));
+        background: var(--oa-boot-card);
+        color: var(--oa-boot-fg);
+      }
+      #app-loading .oa-splash-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
       }
       #app-loading .oa-splash-word {
-        margin-top: 12px;
-        font-size: 18px;
+        font-size: 21px;
         font-weight: 600;
         letter-spacing: 0.01em;
+        line-height: 1.15;
         animation: oa-boot-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) 0.06s both;
       }
       /* 一行品类标签：不是口号，是把「这是个什么软件」在 0.5 秒内交代清楚 */
       #app-loading .oa-splash-tag {
-        margin-top: 5px;
-        font-size: 10px;
-        letter-spacing: 0.18em;
+        margin-top: 4px;
+        font-size: 9.5px;
+        letter-spacing: 0.14em;
         color: var(--oa-boot-faint);
+        white-space: nowrap;
         animation: oa-boot-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) 0.12s both;
       }
-      /* 底部加载区：具体在加载什么 + 真实步数读数，贴小窗底边 */
+      #app-loading .oa-splash-edition {
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.16em;
+        color: var(--oa-boot-faint);
+        white-space: nowrap;
+      }
+      /* 中部加载区：具体在加载什么 + 真实步数与读数 */
       #app-loading .oa-splash-progress {
-        margin-top: auto;
         width: 100%;
+        min-width: 0;
         display: flex;
         flex-direction: column;
         align-items: stretch;
@@ -175,15 +242,27 @@
         box-shadow: 0 0 10px rgba(45, 144, 137, 0.45);
         transition: width 0.42s cubic-bezier(0.25, 0.1, 0.25, 1);
       }
-      #app-loading .oa-splash-sub {
+      #app-loading .oa-splash-loading-row {
         margin-top: 10px;
-        min-height: 16px;
-        font-size: 11.5px;
-        letter-spacing: 0.02em;
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      #app-loading .oa-splash-sub {
+        min-width: 0;
+        font-size: 12px;
+        letter-spacing: 0.01em;
         color: var(--oa-boot-sub);
         text-align: left;
         overflow: hidden;
         text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #app-loading .oa-splash-pct {
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        color: var(--oa-boot-sub);
         white-space: nowrap;
       }
       /* 真实读数（2026-10-21 用户：「上面显示的加载数据都是假的」）：第几步 / 已用几秒 /
@@ -191,10 +270,10 @@
          tabular-nums：秒数每 200ms 刷一次，等宽数字才不会左右抖。 */
       #app-loading .oa-splash-meta {
         margin-top: 3px;
-        min-height: 15px;
+        min-height: 14px;
         font-size: 10px;
         line-height: 1.4;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.03em;
         color: var(--oa-boot-faint);
         font-variant-numeric: tabular-nums;
         text-align: left;
@@ -205,17 +284,21 @@
       /* 开发者提示默认收起：正常启动时它一个字都不该出现（专业软件不会在开场就教用户开控制台）。
          只有看门狗判定「确实慢」时才挂 is-slow 放它出来。 */
       #app-loading .oa-splash-hint {
-        width: 100%;
+        position: absolute;
+        left: 50%;
+        bottom: 8px;
+        transform: translateX(-50%);
+        max-width: 90%;
         height: 0;
         overflow: hidden;
         opacity: 0;
         font-size: 10px;
         line-height: 1.5;
         color: var(--oa-boot-faint);
-        text-align: left;
+        text-align: center;
         transition: opacity 0.3s ease;
       }
-      #app-loading.is-slow .oa-splash-hint { height: auto; margin-top: 6px; opacity: 1; }
+      #app-loading.is-slow .oa-splash-hint { height: auto; opacity: 1; }
       @keyframes oa-boot-mark {
         from { opacity: 0; transform: scale(0.94); }
         to { opacity: 1; transform: none; }
@@ -240,13 +323,21 @@
         --an-card: var(--oa-boot-card, #ffffff);
         --an-topbar: var(--oa-boot-card, #ffffff);
         --an-card-foreground: var(--oa-boot-fg, #1d1d1f);
+        --an-foreground: var(--oa-boot-fg, #1d1d1f);
         --an-muted-foreground: var(--oa-boot-sub, #8e8e93);
+        --an-muted: #6e6e73;
+        --an-input: #f2f2f7;
+        --an-primary: #2d9089;
+        --an-divider: rgba(0, 0, 0, 0.08);
         --an-border: rgba(0, 0, 0, 0.10);
         --an-hover: rgba(0, 0, 0, 0.05);
         --an-danger-bg: rgba(255, 69, 58, 0.08);
         --an-danger-fg: #b3261e;
         --an-error-badge: #e75d63;
         --an-error-badge-fg: #1d1d1f;
+        --an-radius-sm: 4px;
+        --an-radius-md: 8px;
+        --an-radius-pill: 999px;
         position: fixed; inset: 0; overflow: auto;
         background: var(--an-background, var(--oa-boot-bg));
         color: var(--an-card-foreground);
@@ -255,28 +346,139 @@
         display: flex; flex-direction: column; align-items: center; justify-content: center;
         padding-top: 48px; box-sizing: border-box;
       }
-      /* 全局报错保留节点壳顶栏与窗控（最小化/最大化/关闭），与 ui-AppTopShell.vue 同高同色同钮 */
+      /* 全局报错保留节点壳顶栏（ui-AppTopShell.vue 同款外形与窗控）：
+         三段栅格 ｜ 左品牌钮+胶囊(浏览器/主题/设置/日志) ｜ 中工作流区留空 ｜ 右模式分段+右栏镜像+窗控 */
       .oa-fatal-topbar {
         position: fixed; top: 0; left: 0; right: 0; height: 48px; z-index: 1;
-        display: flex; align-items: center; justify-content: space-between;
+        display: grid;
+        grid-template-columns: minmax(0, auto) minmax(0, 1fr) minmax(0, auto);
+        align-items: center; gap: 12px;
         padding: 0 16px; box-sizing: border-box;
         background: var(--an-topbar, var(--an-card));
+        color: var(--an-foreground, var(--an-card-foreground));
         border-bottom: 1px solid var(--an-border);
         -webkit-app-region: drag;
+        user-select: none;
       }
-      .oa-fatal-topbar__brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--an-card-foreground); -webkit-app-region: no-drag; }
-      .oa-fatal-topbar__brand svg { width: 26px; height: 26px; display: block; }
-      .oa-fatal-topbar__win { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
-      .oa-fatal-topbar__btn { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--an-radius-sm, 6px); background: transparent; color: var(--an-muted-foreground); cursor: pointer; }
-      .oa-fatal-topbar__btn:hover { background: var(--an-hover); color: var(--an-card-foreground); }
-      .oa-fatal-topbar__btn--close:hover { background: var(--an-error-badge, #e75d63); color: #fff; }
+      .oa-fatal-topbar__left { display: flex; align-items: center; gap: 8px; min-width: 0; padding-left: 4px; }
+      .oa-fatal-topbar__brand {
+        display: flex; align-items: center; justify-content: center; flex: 0 0 auto;
+        width: 28px; height: 28px; padding: 0; background: transparent; border: none;
+        border-radius: var(--an-radius-sm, 4px); cursor: pointer; -webkit-app-region: no-drag;
+      }
+      .oa-fatal-topbar__brand:hover,
+      .oa-fatal-topbar__brand:focus-visible {
+        background: color-mix(in srgb, var(--an-input, #f2f2f7) 55%, transparent);
+        outline: none;
+      }
+      .oa-fatal-topbar__brand svg { display: block; width: 22px; height: 22px; }
+      .oa-fatal-topbar__logbar {
+        display: flex; align-items: center; gap: 4px; position: relative; flex: 0 0 auto;
+        height: 36px; padding: 3px; box-sizing: border-box;
+        border: 1px solid var(--an-border);
+        border-radius: var(--an-radius-pill, 999px);
+        background: var(--an-input, #f2f2f7);
+        -webkit-app-region: no-drag;
+      }
+      .oa-fatal-topbar__acts { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+      .oa-fatal-topbar__round {
+        display: flex; align-items: center; justify-content: center;
+        width: 28px; height: 28px; padding: 0;
+        color: var(--an-foreground, #1d1d1f);
+        background: var(--an-card, #ffffff);
+        border: 1px solid var(--an-border);
+        border-radius: 50%;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+        cursor: pointer; -webkit-app-region: no-drag;
+      }
+      .oa-fatal-topbar__round svg { width: 15px; height: 15px; }
+      .oa-fatal-topbar__round:hover {
+        color: var(--an-primary, #2d9089);
+        border-color: color-mix(in srgb, var(--an-primary, #2d9089) 45%, var(--an-border));
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+      }
+      .oa-fatal-topbar__logcap {
+        display: flex; align-items: center; justify-content: center;
+        width: 28px; height: 28px; padding: 0;
+        color: var(--an-foreground, #1d1d1f);
+        background: var(--an-card, #ffffff);
+        border: 1px solid var(--an-border);
+        border-radius: var(--an-radius-pill, 999px);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+        cursor: pointer; -webkit-app-region: no-drag;
+      }
+      .oa-fatal-topbar__logcap svg { width: 13px; height: 13px; color: var(--an-muted, #6e6e73); }
+      .oa-fatal-topbar__logcap:hover {
+        border-color: color-mix(in srgb, var(--an-primary, #2d9089) 45%, var(--an-border));
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+      }
+      .oa-fatal-topbar__center { min-width: 0; }
+      .oa-fatal-topbar__right { display: flex; align-items: center; gap: 6px; justify-self: end; }
+      .oa-fatal-topbar__modes {
+        --oa-fatal-mode-h: 30px;
+        display: flex; align-items: center; gap: 2px; padding: 3px;
+        background: var(--an-input, #f2f2f7);
+        border-radius: var(--an-radius-pill, 999px);
+        -webkit-app-region: no-drag;
+      }
+      .oa-fatal-topbar__mode {
+        display: inline-flex; align-items: center; justify-content: center;
+        height: var(--oa-fatal-mode-h); padding: 0 14px;
+        border: 1px solid transparent; background: transparent;
+        border-radius: var(--an-radius-pill, 999px);
+        font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1;
+        color: var(--an-muted-foreground, #8e8e93);
+        cursor: pointer; -webkit-app-region: no-drag;
+      }
+      .oa-fatal-topbar__mode svg { width: 14px; height: 14px; flex: 0 0 auto; }
+      .oa-fatal-topbar__mode:not(.is-active) {
+        padding-left: calc((var(--oa-fatal-mode-h) - 14px - 2px) / 2);
+        padding-right: calc((var(--oa-fatal-mode-h) - 14px - 2px) / 2);
+      }
+      .oa-fatal-topbar__mode.is-active {
+        color: var(--an-foreground, #1d1d1f);
+        background: var(--an-card, #ffffff);
+        border-color: var(--an-border);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+      }
+      .oa-fatal-topbar__mode-label { margin-left: 6px; white-space: nowrap; }
+      .oa-fatal-topbar__mirror {
+        display: flex; align-items: center; justify-content: center;
+        width: 28px; height: 28px; padding: 0;
+        color: var(--an-muted, #6e6e73); background: transparent; border: none;
+        border-radius: var(--an-radius-sm, 4px); cursor: pointer; -webkit-app-region: no-drag;
+      }
+      .oa-fatal-topbar__mirror svg { width: 17px; height: 17px; }
+      .oa-fatal-topbar__mirror:hover,
+      .oa-fatal-topbar__mirror:focus-visible {
+        color: var(--an-foreground, #1d1d1f);
+        background: color-mix(in srgb, var(--an-input, #f2f2f7) 55%, transparent);
+        outline: none;
+      }
+      .oa-fatal-topbar__win {
+        display: flex; align-items: center; gap: 2px; padding-left: 6px;
+        border-left: 1px solid var(--an-divider);
+        -webkit-app-region: no-drag;
+      }
+      .oa-fatal-topbar__btn {
+        width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
+        border: 0; border-radius: var(--an-radius-sm, 4px); background: transparent;
+        color: var(--an-muted-foreground, #8e8e93); cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+      .oa-fatal-topbar__btn:hover { background: var(--an-input, rgba(0, 0, 0, 0.06)); color: var(--an-card-foreground); }
+      .oa-fatal-topbar__btn--close:hover { background: var(--an-error, #ff453a); color: #fff; }
       .oa-fatal-topbar__btn svg { width: 12px; height: 12px; display: block; }
       .oa-fatal-main { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 40px; box-sizing: border-box; }
       html[data-oa-boot="dark"] [data-oa-fatal] {
         --an-topbar: var(--oa-boot-card, #18181a);
         --an-card: var(--oa-boot-card, #18181a);
         --an-card-foreground: var(--oa-boot-fg, #f5f5f7);
+        --an-foreground: var(--oa-boot-fg, #f5f5f7);
         --an-muted-foreground: var(--oa-boot-sub, #8e8e93);
+        --an-muted: #8e8e93;
+        --an-input: #232325;
+        --an-divider: rgba(255, 255, 255, 0.08);
         --an-border: rgba(255, 255, 255, 0.10);
         --an-hover: rgba(255, 255, 255, 0.08);
         --an-danger-bg: rgba(157, 54, 54, 0.18);
@@ -314,6 +516,29 @@
       .an-node-error__actions { display: flex; align-items: center; gap: 10px; }
       .an-node-error__copy { padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 12px; border: 1px solid var(--an-border, rgba(0, 0, 0, 0.10)); background: var(--an-card, #ffffff); color: var(--an-card-foreground, #1d1d1f); }
       .an-node-error__copy:hover { background: var(--an-hover, rgba(0, 0, 0, 0.05)); }
+
+      /* ── 多端适配（批次 1，docs/responsive-spec.md）：≥1024 桌面零改动，以下只写 <1024 分支 ── */
+      @media (max-width: 1023px) {
+        .oa-fatal-main { padding: 20px 24px; }
+        #app-loading .oa-splash-info { padding: 0 18px; gap: 14px; }
+      }
+      @media (max-width: 639px) {
+        .oa-fatal-topbar { padding: 0 8px; gap: 6px; }
+        .oa-fatal-topbar__acts { display: none; }
+        .oa-fatal-topbar__mirror { display: none; }
+        .oa-fatal-topbar__mode-label { display: none; }
+        .oa-fatal-main { padding: 14px 12px; }
+        .an-node-error__meta-row { grid-template-columns: 56px minmax(0, 1fr); }
+        .an-node-error__actions { flex-wrap: wrap; }
+        #app-loading .oa-splash-info {
+          grid-template-columns: auto minmax(0, 1fr);
+          flex-basis: 104px;
+          gap: 10px;
+          padding: 0 14px;
+        }
+        #app-loading .oa-splash-edition { display: none; }
+        #app-loading .oa-splash-tag { display: none; }
+      }
     </style>
 
     <!-- 启动皮肤对齐（首帧前执行，必须内联且必须早于 <body> 渲染）：
@@ -400,31 +625,70 @@
          看门狗按 id 移除本块，id 不可改；.oa-splash-sub / .oa-splash-fill 是契约类名，见 head 注释 ③。 -->
     <div id="app-loading" role="status" aria-live="polite" aria-busy="true" aria-label="正在启动 Aziya">
       <div class="oa-splash">
-        <div class="oa-splash-top">
-        <svg class="oa-splash-logo" width="52" height="52" viewBox="0 0 520 520" aria-hidden="true">
-          <defs>
-            <clipPath id="oa-boot-logo-clip">
-              <path d="M0,184.3C0,119.8,0,87.6,12.6,62.9c11-21.7,28.7-39.3,50.3-50.3C87.6,0,119.8,0,184.3,0h151.3C400.2,0,432.5,0,457.1,12.6c21.7,11,39.3,28.7,50.3,50.3,12.6,24.6,12.6,56.9,12.6,121.4v151.3c0,64.5,0,96.8-12.6,121.4-11,21.7-28.7,39.3-50.3,50.3-24.6,12.6-56.9,12.6-121.4,12.6h-151.3c-64.5,0-96.8,0-121.4-12.6-21.7-11-39.3-28.7-50.3-50.3C0,432.5,0,400.2,0,335.7v-151.3Z"/>
-            </clipPath>
-          </defs>
-          <g clip-path="url(#oa-boot-logo-clip)">
-            <rect y=".8" width="520" height="520" fill="#249c92"/>
-            <path fill="#fff" d="M411,438.9c-17.9,0-35.7,0-53.6,0-10.5,0-18.6-4.6-24.4-13.3-3.5-5.2-7-10.4-10.5-15.7-3.2-4.6-7.8-5.5-12.3-2.1-10.4,7.9-21.6,14.6-33.5,20-18.4,8.3-37.7,13.1-57.9,14.3-29.3,1.8-57.2-3.9-83.7-16.6-18.3-8.8-34.7-20.5-49-34.9-28.2-28.4-45.8-62.4-52.1-101.8-7.3-45.9,2.2-88.4,28.1-127.1,18.6-27.8,43-49,73.6-62.7,26.8-12.1,55-16.2,84.2-13.9,29.9,2.3,57.2,12,82.1,28.8,11.6,7.8,22.1,17,31.7,27.2,4,4.2,9.1,4.2,13.2,0,15.5-16.1,30.9-32.1,46.4-48.1,2.9-3,6.5-4.7,10.7-4.7,21.1,0,42.2,0,63.3,0,8.7,0,13.6,9.6,8.8,17-11.3,17.5-22.7,34.9-34,52.4-15.2,23.5-30.3,47-45.4,70.6-2.5,3.8-3.6,8-3.6,12.6,0,41.6,0,83.2,0,124.8,0,7.6,5,12.5,12.7,12.5,20,0,40,0,60,0,7.5,0,12.2,4.5,12.2,12,0,12.3,0,24.7,0,37,0,7-4.9,11.9-11.9,11.9-18.4,0-36.8,0-55.1,0h0ZM294.8,261.7c-.4-23.7-7.3-43.6-22.1-60.8-26-30.2-71.1-38.9-105.9-19.7-28.1,15.4-42.8,40-45.4,71.5-2.2,25.6,5.3,48.5,21.6,68.5,29.7,36.4,82.6,41.9,118.7,11.7,22.5-18.8,32.5-43.6,33.1-71.3Z"/>
-          </g>
-        </svg>
-        <div class="oa-splash-word">Aziya</div>
-        <div class="oa-splash-tag">工作流 · 智能体 · 知识库</div>
+        <div class="oa-splash-stage" id="oa-splash-stage">
+          <div class="oa-splash-default">
+            <svg class="oa-splash-logo" width="88" height="88" viewBox="0 0 520 520" aria-hidden="true">
+              <defs>
+                <clipPath id="oa-boot-logo-clip">
+                  <path d="M0,184.3C0,119.8,0,87.6,12.6,62.9c11-21.7,28.7-39.3,50.3-50.3C87.6,0,119.8,0,184.3,0h151.3C400.2,0,432.5,0,457.1,12.6c21.7,11,39.3,28.7,50.3,50.3,12.6,24.6,12.6,56.9,12.6,121.4v151.3c0,64.5,0,96.8-12.6,121.4-11,21.7-28.7,39.3-50.3,50.3-24.6,12.6-56.9,12.6-121.4,12.6h-151.3c-64.5,0-96.8,0-121.4-12.6-21.7-11-39.3-28.7-50.3-50.3C0,432.5,0,400.2,0,335.7v-151.3Z"/>
+                </clipPath>
+              </defs>
+              <g clip-path="url(#oa-boot-logo-clip)">
+                <rect y=".8" width="520" height="520" fill="#249c92"/>
+                <path fill="#fff" d="M411,438.9c-17.9,0-35.7,0-53.6,0-10.5,0-18.6-4.6-24.4-13.3-3.5-5.2-7-10.4-10.5-15.7-3.2-4.6-7.8-5.5-12.3-2.1-10.4,7.9-21.6,14.6-33.5,20-18.4,8.3-37.7,13.1-57.9,14.3-29.3,1.8-57.2-3.9-83.7-16.6-18.3-8.8-34.7-20.5-49-34.9-28.2-28.4-45.8-62.4-52.1-101.8-7.3-45.9,2.2-88.4,28.1-127.1,18.6-27.8,43-49,73.6-62.7,26.8-12.1,55-16.2,84.2-13.9,29.9,2.3,57.2,12,82.1,28.8,11.6,7.8,22.1,17,31.7,27.2,4,4.2,9.1,4.2,13.2,0,15.5-16.1,30.9-32.1,46.4-48.1,2.9-3,6.5-4.7,10.7-4.7,21.1,0,42.2,0,63.3,0,8.7,0,13.6,9.6,8.8,17-11.3,17.5-22.7,34.9-34,52.4-15.2,23.5-30.3,47-45.4,70.6-2.5,3.8-3.6,8-3.6,12.6,0,41.6,0,83.2,0,124.8,0,7.6,5,12.5,12.7,12.5,20,0,40,0,60,0,7.5,0,12.2,4.5,12.2,12,0,12.3,0,24.7,0,37,0,7-4.9,11.9-11.9,11.9-18.4,0-36.8,0-55.1,0h0ZM294.8,261.7c-.4-23.7-7.3-43.6-22.1-60.8-26-30.2-71.1-38.9-105.9-19.7-28.1,15.4-42.8,40-45.4,71.5-2.2,25.6,5.3,48.5,21.6,68.5,29.7,36.4,82.6,41.9,118.7,11.7,22.5-18.8,32.5-43.6,33.1-71.3Z"/>
+              </g>
+            </svg>
+          </div>
         </div>
-        <div class="oa-splash-progress">
-          <div class="oa-splash-bar"><span class="oa-splash-fill"></span></div>
-          <div class="oa-splash-sub">正在启动…</div>
-          <!-- 真实读数（第几步 / 已用几秒 / 已读到多少）由 boot-screen.ts 写；aria-hidden：
-               它每 200ms 跳一次，放进 aria-live 会把读屏器刷爆。 -->
-          <div class="oa-splash-meta" aria-hidden="true"></div>
+        <div class="oa-splash-info">
+          <div class="oa-splash-brand">
+            <svg class="oa-splash-logo" width="42" height="42" viewBox="0 0 520 520" aria-hidden="true">
+              <defs>
+                <clipPath id="oa-boot-logo-clip-brand">
+                  <path d="M0,184.3C0,119.8,0,87.6,12.6,62.9c11-21.7,28.7-39.3,50.3-50.3C87.6,0,119.8,0,184.3,0h151.3C400.2,0,432.5,0,457.1,12.6c21.7,11,39.3,28.7,50.3,50.3,12.6,24.6,12.6,56.9,12.6,121.4v151.3c0,64.5,0,96.8-12.6,121.4-11,21.7-28.7,39.3-50.3,50.3-24.6,12.6-56.9,12.6-121.4,12.6h-151.3c-64.5,0-96.8,0-121.4-12.6-21.7-11-39.3-28.7-50.3-50.3C0,432.5,0,400.2,0,335.7v-151.3Z"/>
+                </clipPath>
+              </defs>
+              <g clip-path="url(#oa-boot-logo-clip-brand)">
+                <rect y=".8" width="520" height="520" fill="#249c92"/>
+                <path fill="#fff" d="M411,438.9c-17.9,0-35.7,0-53.6,0-10.5,0-18.6-4.6-24.4-13.3-3.5-5.2-7-10.4-10.5-15.7-3.2-4.6-7.8-5.5-12.3-2.1-10.4,7.9-21.6,14.6-33.5,20-18.4,8.3-37.7,13.1-57.9,14.3-29.3,1.8-57.2-3.9-83.7-16.6-18.3-8.8-34.7-20.5-49-34.9-28.2-28.4-45.8-62.4-52.1-101.8-7.3-45.9,2.2-88.4,28.1-127.1,18.6-27.8,43-49,73.6-62.7,26.8-12.1,55-16.2,84.2-13.9,29.9,2.3,57.2,12,82.1,28.8,11.6,7.8,22.1,17,31.7,27.2,4,4.2,9.1,4.2,13.2,0,15.5-16.1,30.9-32.1,46.4-48.1,2.9-3,6.5-4.7,10.7-4.7,21.1,0,42.2,0,63.3,0,8.7,0,13.6,9.6,8.8,17-11.3,17.5-22.7,34.9-34,52.4-15.2,23.5-30.3,47-45.4,70.6-2.5,3.8-3.6,8-3.6,12.6,0,41.6,0,83.2,0,124.8,0,7.6,5,12.5,12.7,12.5,20,0,40,0,60,0,7.5,0,12.2,4.5,12.2,12,0,12.3,0,24.7,0,37,0,7-4.9,11.9-11.9,11.9-18.4,0-36.8,0-55.1,0h0ZM294.8,261.7c-.4-23.7-7.3-43.6-22.1-60.8-26-30.2-71.1-38.9-105.9-19.7-28.1,15.4-42.8,40-45.4,71.5-2.2,25.6,5.3,48.5,21.6,68.5,29.7,36.4,82.6,41.9,118.7,11.7,22.5-18.8,32.5-43.6,33.1-71.3Z"/>
+              </g>
+            </svg>
+            <div>
+              <div class="oa-splash-word">Aziya</div>
+              <div class="oa-splash-tag">工作流 · 智能体 · 知识库</div>
+            </div>
+          </div>
+          <div class="oa-splash-progress">
+            <div class="oa-splash-bar"><span class="oa-splash-fill"></span></div>
+            <div class="oa-splash-loading-row">
+              <div class="oa-splash-sub">正在启动…</div>
+              <div class="oa-splash-pct" aria-hidden="true">0%</div>
+            </div>
+            <!-- 真实读数（第几步 / 已用几秒 / 已读到多少）由 boot-screen.ts 写；aria-hidden：
+                 它每 200ms 跳一次，放进 aria-live 会把读屏器刷爆。 -->
+            <div class="oa-splash-meta" aria-hidden="true"></div>
+          </div>
+          <div class="oa-splash-edition">AZIYA SHELL</div>
         </div>
-        <div class="oa-splash-hint">若长时间停留在此，请按 Ctrl+Shift+I 打开开发者工具查看控制台报错</div>
       </div>
+      <div class="oa-splash-hint">若长时间停留在此，请按 Ctrl+Shift+I 打开开发者工具查看控制台报错</div>
     </div>
+    <script>
+      /* 可替换启动壁纸/媒体：主进程扫 <userData>/splash/splash.* 后经 aziya-splash: 只读协议递进来。
+         加载失败自动移除元素，回退到默认 logo + 渐变底；首帧前同步执行，不闪空白。 */
+      (function () {
+        var m = (window.__ICESY_CONFIG__ || {}).splashMedia
+        var stage = document.getElementById('oa-splash-stage')
+        if (!m || !stage || !/^aziya-splash:\/[a-z0-9._-]+$/i.test(m.url)) return
+        var el = document.createElement(m.kind === 'video' ? 'video' : 'img')
+        el.className = 'oa-splash-media'
+        if (m.kind === 'video') { el.autoplay = true; el.muted = true; el.loop = true; el.playsInline = true }
+        el.setAttribute('src', m.url)
+        el.addEventListener('error', function () { el.remove(); stage.classList.remove('has-media') })
+        stage.appendChild(el)
+        stage.classList.add('has-media')
+      })()
+    </script>
 
     <!-- 看门狗 + 恢复面板：模块脚本在 Electron file:// / 陈旧 dev 预构建 等环境可能静默
          加载失败或半初始化（历史多次造成整页白屏，如 `reading 'ce'`），一片白无从排查。
@@ -671,15 +935,82 @@
           wrap.setAttribute('data-oa-fatal', '1')
           // 配色全在 head 的 [data-oa-fatal] 里按当前主题给，这里只保留结构样式 —— 不再写死黑底红字
 
-          // 顶部菜单与窗控（与 ui-AppTopShell.vue / WindowControls.vue 同一套几何、图标与 IPC 入口）
+          // 顶部菜单与窗控（复刻 ui-AppTopShell.vue / WindowControls.vue 同款外形：
+          // 三段栅格、品牌钮、胶囊四圆钮、节点/应用分段、右栏镜像、窗控；窗控与品牌重载可用）
           var topbar = document.createElement('header')
           topbar.className = 'oa-fatal-topbar'
           topbar.setAttribute('data-oa-fatal-topbar', '')
-          var brand = document.createElement('div')
+
+          var left = document.createElement('div')
+          left.className = 'oa-fatal-topbar__left'
+          var brand = document.createElement('button')
+          brand.type = 'button'
           brand.className = 'oa-fatal-topbar__brand'
-          brand.innerHTML = '<svg viewBox="0 0 520 520" aria-hidden="true"><rect y=".8" width="520" height="520" fill="#249c92"/><path fill="#fff" d="M411,438.9c-17.9,0-35.7,0-53.6,0-10.5,0-18.6-4.6-24.4-13.3-3.5-5.2-7-10.4-10.5-15.7-3.2-4.6-7.8-5.5-12.3-2.1-10.4,7.9-21.6,14.6-33.5,20-18.4,8.3-37.7,13.1-57.9,14.3-29.3,1.8-57.2-3.9-83.7-16.6-18.3-8.8-34.7-20.5-49-34.9-28.2-28.4-45.8-62.4-52.1-101.8-7.3-45.9,2.2-88.4,28.1-127.1,18.6-27.8,43-49,73.6-62.7,26.8-12.1,55-16.2,84.2-13.9,29.9,2.3,57.2,12,82.1,28.8,11.6,7.8,22.1,17,31.7,27.2,4,4.2,9.1,4.2,13.2,0,15.5-16.1,30.9-32.1,46.4-48.1,2.9-3,6.5-4.7,10.7-4.7,21.1,0,42.2,0,63.3,0,8.7,0,13.6,9.6,8.8,17-11.3,17.5-22.7,34.9-34,52.4-15.2,23.5-30.3,47-45.4,70.6-2.5,3.8-3.6,8-3.6,12.6,0,41.6,0,83.2,0,124.8,0,7.6,5,12.5,12.7,12.5,20,0,40,0,60,0,7.5,0,12.2,4.5,12.2,12,0,12.3,0,24.7,0,37,0,7-4.9,11.9-11.9,11.9-18.4,0-36.8,0-55.1,0h0ZM294.8,261.7c-.4-23.7-7.3-43.6-22.1-60.8-26-30.2-71.1-38.9-105.9-19.7-28.1,15.4-42.8,40-45.4,71.5-2.2,25.6,5.3,48.5,21.6,68.5,29.7,36.4,82.6,41.9,118.7,11.7,22.5-18.8,32.5-43.6,33.1-71.3Z"/></svg><span>Aziya</span>'
           brand.title = 'Aziya'
-          topbar.appendChild(brand)
+          brand.setAttribute('aria-label', 'Aziya')
+          brand.innerHTML = '<svg viewBox="0 0 520 520" aria-hidden="true"><defs><clipPath id="oa-fatal-logo-clip"><path d="M0,184.3C0,119.8,0,87.6,12.6,62.9c11-21.7,28.7-39.3,50.3-50.3C87.6,0,119.8,0,184.3,0h151.3C400.2,0,432.5,0,457.1,12.6c21.7,11,39.3,28.7,50.3,50.3,12.6,24.6,12.6,56.9,12.6,121.4v151.3c0,64.5,0,96.8-12.6,121.4-11,21.7-28.7,39.3-50.3,50.3-24.6,12.6-56.9,12.6-121.4,12.6h-151.3c-64.5,0-96.8,0-121.4-12.6-21.7-11-39.3-28.7-50.3-50.3C0,432.5,0,400.2,0,335.7v-151.3Z"/></clipPath></defs><g clip-path="url(#oa-fatal-logo-clip)"><rect y=".8" width="520" height="520" fill="#249c92"/><path fill="#fff" d="M411,438.9c-17.9,0-35.7,0-53.6,0-10.5,0-18.6-4.6-24.4-13.3-3.5-5.2-7-10.4-10.5-15.7-3.2-4.6-7.8-5.5-12.3-2.1-10.4,7.9-21.6,14.6-33.5,20-18.4,8.3-37.7,13.1-57.9,14.3-29.3,1.8-57.2-3.9-83.7-16.6-18.3-8.8-34.7-20.5-49-34.9-28.2-28.4-45.8-62.4-52.1-101.8-7.3-45.9,2.2-88.4,28.1-127.1,18.6-27.8,43-49,73.6-62.7,26.8-12.1,55-16.2,84.2-13.9,29.9,2.3,57.2,12,82.1,28.8,11.6,7.8,22.1,17,31.7,27.2,4,4.2,9.1,4.2,13.2,0,15.5-16.1,30.9-32.1,46.4-48.1,2.9-3,6.5-4.7,10.7-4.7,21.1,0,42.2,0,63.3,0,8.7,0,13.6,9.6,8.8,17-11.3,17.5-22.7,34.9-34,52.4-15.2,23.5-30.3,47-45.4,70.6-2.5,3.8-3.6,8-3.6,12.6,0,41.6,0,83.2,0,124.8,0,7.6,5,12.5,12.7,12.5,20,0,40,0,60,0,7.5,0,12.2,4.5,12.2,12,0,12.3,0,24.7,0,37,0,7-4.9,11.9-11.9,11.9-18.4,0-36.8,0-55.1,0h0ZM294.8,261.7c-.4-23.7-7.3-43.6-22.1-60.8-26-30.2-71.1-38.9-105.9-19.7-28.1,15.4-42.8,40-45.4,71.5-2.2,25.6,5.3,48.5,21.6,68.5,29.7,36.4,82.6,41.9,118.7,11.7,22.5-18.8,32.5-43.6,33.1-71.3Z"/></g></svg>'
+          brand.onclick = reload
+          left.appendChild(brand)
+
+          var logbar = document.createElement('div')
+          logbar.className = 'oa-fatal-topbar__logbar'
+          var acts = document.createElement('div')
+          acts.className = 'oa-fatal-topbar__acts'
+          var darkBoot = document.documentElement.getAttribute('data-oa-boot') === 'dark'
+          var roundDefs = [
+            ['浏览器（已装 Browser 插件）', '<circle cx="12" cy="12" r="10" /><line x1="2" y1="12" x2="22" y2="12" /><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z" />'],
+            ['切换主题', darkBoot ? '<circle cx="12" cy="12" r="5" /><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />' : '<path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />'],
+            ['设置', '<circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />']
+          ]
+          for (var r = 0; r < roundDefs.length; r++) {
+            var rb = document.createElement('button')
+            rb.type = 'button'
+            rb.className = 'oa-fatal-topbar__round'
+            rb.title = roundDefs[r][0]
+            rb.setAttribute('aria-label', roundDefs[r][0])
+            rb.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + roundDefs[r][1] + '</svg>'
+            acts.appendChild(rb)
+          }
+          logbar.appendChild(acts)
+          var logcap = document.createElement('button')
+          logcap.type = 'button'
+          logcap.className = 'oa-fatal-topbar__logcap'
+          logcap.title = '日志（暂无记录，点击查看）'
+          logcap.setAttribute('aria-label', '打开日志')
+          logcap.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></svg>'
+          logbar.appendChild(logcap)
+          left.appendChild(logbar)
+          topbar.appendChild(left)
+
+          var center = document.createElement('div')
+          center.className = 'oa-fatal-topbar__center'
+          topbar.appendChild(center)
+
+          var right = document.createElement('div')
+          right.className = 'oa-fatal-topbar__right'
+          var modes = document.createElement('div')
+          modes.className = 'oa-fatal-topbar__modes'
+          var modeDefs = [
+            ['node', '节点', true, '<svg viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="1.5" width="4" height="3" rx="0.8" /><rect x="1.5" y="11.5" width="4" height="3" rx="0.8" /><rect x="10.5" y="11.5" width="4" height="3" rx="0.8" /><path d="M8 4.5v3.2M3.5 7.7h9M3.5 7.7v3.8M12.5 7.7v3.8" /></g></svg>'],
+            ['app', '应用', false, '<svg viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" /><path d="M1.5 6.2h13M4.6 2.5v3.7M7.2 2.5v3.7" /></g></svg>']
+          ]
+          for (var m = 0; m < modeDefs.length; m++) {
+            var mb = document.createElement('button')
+            mb.type = 'button'
+            mb.className = 'oa-fatal-topbar__mode' + (modeDefs[m][2] ? ' is-active' : '')
+            mb.title = modeDefs[m][1]
+            mb.setAttribute('data-oa-fatal-mode', modeDefs[m][0])
+            mb.innerHTML = modeDefs[m][3] + (modeDefs[m][2] ? '<span class="oa-fatal-topbar__mode-label">' + modeDefs[m][1] + '</span>' : '')
+            modes.appendChild(mb)
+          }
+          right.appendChild(modes)
+          var mirror = document.createElement('button')
+          mirror.type = 'button'
+          mirror.className = 'oa-fatal-topbar__mirror'
+          mirror.title = '收起右侧栏'
+          mirror.setAttribute('aria-label', '收起右侧栏')
+          mirror.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" /><line x1="15" y1="3" x2="15" y2="21" /></svg>'
+          right.appendChild(mirror)
           var win = document.createElement('div')
           win.className = 'oa-fatal-topbar__win'
           var ctlDefs = [
@@ -701,7 +1032,8 @@
               win.appendChild(b)
             })(ctlDefs[c])
           }
-          topbar.appendChild(win)
+          right.appendChild(win)
+          topbar.appendChild(right)
           wrap.appendChild(topbar)
 
           var main = document.createElement('div')
@@ -854,18 +1186,12 @@
         }
         function checkMounted() {
           if (window.__APP_MOUNTED__ && !isBlank()) {
-            // 主视图已经画出来了，骨架却还挂在屏上（正常由 src/lib/boot-screen.ts 淡出后摘除；
+            // 主视图已经画出来了，骨架却还挂在屏上（正常由 src/lib/boot-screen.ts 直接摘除；
             // 它没机会收尾时 —— 比如模块先报错、随后又被热修好 —— 这里替它收场）。
             // 一张盖住整个应用的启动页，比任何故障面板都更像「这软件坏了」。
-            // 2026-10-18：摘除前先挂 is-done 走同一道 0.34s 淡出（#app-loading base 上有
-            // transition，与 boot-screen.ts 的 FADE_MS 同源）—— 直接 remove 是硬切，
-            // dev 下「模块报错后热修好」时用户会看到一次生硬跳变。两条收尾路径都 remove
-            // 同一元素，remove 幂等；boot-screen.ts 那边有 isConnected 守卫，先到先赢不打架。
+            // 2026-12-24 起与 finishBoot 同口径：直接 remove，不走淡出过渡；先到先赢不打架。
             var stale = document.getElementById('app-loading')
-            if (stale && stale.isConnected) {
-              stale.classList.add('is-done')
-              setTimeout(function () { if (stale.isConnected) stale.remove() }, 400)
-            }
+            if (stale && stale.isConnected) stale.remove()
             return
           }
           // 步号在涨 = 应用在往前走 ⇒ 这一拍不算停滞（顺延复查，最多顺延 24 次 ≈ 2 分钟；

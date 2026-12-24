@@ -31,7 +31,7 @@ const capability: BoardCapability = {
     // 与「关系图谱」「Base 视图」成对：那两枚画的是关系与表，这一枚画的是自由摆的卡片
     icon: 'layout',
     category: '知识库',
-    color: '#5B8DEF',
+    color: 'var(--an-info-fg)',
     description: '白板（Obsidian Canvas 同型）：读统一库根目录的 *.canvas（jsoncanvas 1.0），DOM 卡片 + SVG 连线。'
       + '能点选/框选/拖拽/拉角改尺寸/从卡边拖出一根线/成组/上色/撤销重做/缩放与适合；'
       + '滚轮默认平移、Ctrl 或空格+滚轮缩放（放大锚在光标），底部正中那三颗能点也能拖出卡片；'

@@ -154,7 +154,7 @@ async function saveRename(): Promise<void> {
   overflow: hidden;
   border-radius: var(--an-avatar-radius);
   background: var(--an-assistant-gradient, linear-gradient(135deg, #c084fc, #2d9089));
-  color: #fff; font-weight: 600; font-size: 18px;
+  color: #fff; font-weight: 600; font-size: var(--an-text-2xl);
 }
 .aid__avatar img { width: 100%; height: 100%; object-fit: cover; }
 /* 换头像的提示盖在脸上（与「点脸就是换脸」同一句），不另占一行文字 */
@@ -162,7 +162,7 @@ async function saveRename(): Promise<void> {
   position: absolute; inset: 0;
   display: flex; align-items: center; justify-content: center;
   background: rgba(0, 0, 0, 0.45); color: #fff;
-  font-size: 10.5px; font-weight: 500;
+  font-size: var(--an-text-xs); font-weight: 500;
   opacity: 0; transition: opacity 0.15s ease; pointer-events: none;
 }
 .aid__avatar-btn:hover .aid__hint,
@@ -170,21 +170,21 @@ async function saveRename(): Promise<void> {
 .aid__main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 auto; }
 .aid__line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .aid__name {
-  font-size: 14px; font-weight: 600; color: var(--an-card-foreground);
+  font-size: var(--an-text-lg); font-weight: 600; color: var(--an-card-foreground);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .aid__name.is-empty { font-weight: 500; color: var(--an-muted-foreground); }
-.aid__meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--an-muted-foreground); }
+.aid__meta { display: flex; align-items: center; gap: 6px; font-size: var(--an-text-xs); color: var(--an-muted-foreground); }
 .aid__folder {
-  font-family: var(--font-family-mono); font-size: 10.5px;
+  font-family: var(--font-family-mono); font-size: var(--an-text-xs);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 /* 笔 = 幽灵小胶囊（图标 + 字），与卡里其余分区的「编辑」同一副长相 */
 .aid__edit {
   display: inline-flex; align-items: center; gap: 4px; flex: none; height: 24px; padding: 0 8px;
-  border-radius: 7px; border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-mm); border: 1px solid var(--an-border);
   background: transparent; color: var(--an-muted-foreground);
-  font-family: inherit; font-size: 11px; cursor: pointer;
+  font-family: inherit; font-size: var(--an-text-xs); cursor: pointer;
 }
 .aid__edit:hover:not(:disabled) { color: var(--an-primary, #2d9089); border-color: var(--an-primary, #2d9089); }
 .aid__edit:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -193,18 +193,18 @@ async function saveRename(): Promise<void> {
 .aid__box { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
 .aid__input {
   height: 30px; padding: 0 9px;
-  border: 1px solid var(--an-border); border-radius: 7px;
+  border: 1px solid var(--an-border); border-radius: var(--an-radius-mm);
   background: var(--an-card); color: var(--an-card-foreground);
-  font-family: inherit; font-size: 12px; outline: none;
+  font-family: inherit; font-size: var(--an-text-sm); outline: none;
 }
 .aid__input:focus { border-color: var(--an-primary, #2d9089); }
 .aid__actions { display: flex; gap: 6px; }
 .aid__btn {
-  height: 26px; padding: 0 10px; border-radius: 7px; cursor: pointer;
+  height: 26px; padding: 0 10px; border-radius: var(--an-radius-mm); cursor: pointer;
   border: 1px solid var(--an-border); background: transparent;
-  color: var(--an-card-foreground); font-family: inherit; font-size: 12px;
+  color: var(--an-card-foreground); font-family: inherit; font-size: var(--an-text-sm);
 }
 .aid__btn--primary { border-color: transparent; background: var(--an-primary, #2d9089); color: #fff; }
 .aid__btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.aid__error { margin: 0; font-size: 11px; color: #e5484d; }
+.aid__error { margin: 0; font-size: var(--an-text-xs); color: #e5484d; }
 </style>

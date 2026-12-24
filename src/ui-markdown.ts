@@ -1,11 +1,11 @@
 /**
  * lib/markdown.ts — 全应用唯一 Markdown → HTML 渲染器（SSOT）：单聊 / 群聊 / 知识库阅读器一律经此
- * 出 HTML，配共享排版 src/styles/chat-markdown.css（契约类名 .cap-chat-dialog__md），禁在组件里造第二条管线。
+ * 出 HTML，配壳级共享排版 src/ui-chat-markdown.css（契约类名 .cap-chat-dialog__md），禁在组件里造第二条管线。
  * 防注入两层、厚度按口径不同：① markdown-it 的 html 开关 —— escape 档（聊天三处 + 任务施工图，无 env.kb）
  * 转义原始 HTML，这一档不许被放宽；raw 档（知识库阅读态，env.kb 在）放行，因 vault 语料正文大量本就是 HTML。
  * ② DOMPurify 两档都过、不放宽：默认档案丢掉 script / style / iframe / object 与一切 on* 属性、javascript:
  * 协议，仍允许内联 style=。两档共用同一个 installKbRules 与同一个消毒口 ⇒ 只差 html 这一个开关。
- * 代码块 DOM 是 CSS 与复制钮的既有契约（.code-block-wrap > .code-lang-label + .code-copy-btn + pre > code），改动需同步 chat-markdown.css 与事件委托。
+ * 代码块 DOM 是 CSS 与复制钮的既有契约（.code-block-wrap > .code-lang-label + .code-copy-btn + pre > code），改动需同步 ui-chat-markdown.css 与事件委托。
  * #标签 / [[双链]] 只在传 env.kb 时变可点锚（语法真相源 lib/kb-links.ts）；`==高亮==` 渲成 `<mark>`、
  * 任务清单渲成真控件，两样都已接。KaTeX 已接（2026-11-13，对齐 DSH 的 `$…$` / `$$…$$` / `\(…\)` / `\[…\]`
  * 四种写法），mermaid 未接（按原文显示并写明"这里没有引擎"）。
@@ -13,7 +13,7 @@
 import MarkdownIt from 'markdown-it'
 // 浏览器原生渲染，不引 KaTeX 字体/样式（那会多出近 1MB 字体）；视觉与 DSH 的公式排版同一档。
 import katex from 'katex'
-// 主题配色早已住在 chat-markdown.css 的 `.hljs-*` 一节（那边一直等着这个渲染器）。
+// 主题配色早已住在 ui-chat-markdown.css 的 `.hljs-*` 一节（那边一直等着这个渲染器）。
 import hljs from 'highlight.js/lib/core'
 import hljsJavascript from 'highlight.js/lib/languages/javascript'
 import hljsTypescript from 'highlight.js/lib/languages/typescript'
@@ -329,7 +329,7 @@ function renderImageHtml(src: string, alt: string, resizable: boolean, assetUrl?
   if (resolved) {
     const img = `<a class="md-img-link" href="${esc(resolved)}" target="_blank" rel="noopener noreferrer nofollow" title="点击查看原图"><img src="${esc(resolved)}" alt="${altText}"${dim} loading="lazy"></a>`
     // Obsidian 式拖拽缩放：阅读口径（env.kb）才包一层 + 右下角拖拽角标（DOM/CSS 契约
-    // 与拖拽委托见 chat-markdown.css 与 kb-reader/Board.vue）；聊天侧不包——气泡里
+    // 与拖拽委托见 ui-chat-markdown.css 与 kb-reader/Board.vue）；聊天侧不包——气泡里
     // 没有缩放语义，多一个死控件反而误导。纯显示层，不回写原文。
     return resizable
       ? `<span class="md-img-wrap">${img}<span class="md-img-resize-corner" aria-hidden="true"></span></span>`
@@ -376,7 +376,7 @@ function installKbRules(md: MdInstance): void {
   md.renderer.rules.kb_task = (tokens, idx) => {
     const m = (tokens[idx].meta || {}) as { ordinal?: number; checked?: boolean }
     // 名字照 Obsidian 那份（`.task-list-item-checkbox` + 父级 `li.task-list-item[data-task]`），
-    // 样式那几条的数也照它抄 —— 见 chat-markdown.css 那一节。
+    // 样式那几条的数也照它抄 —— 见 ui-chat-markdown.css 那一节。
     // 这里**不发 `disabled`**：能不能点由 CSS 按宿主决定（气泡与悬停预览没有草稿可写 ⇒ 只画不点；
     // 阅读器那一屏有草稿 ⇒ 点得动）。发 disabled 会让两处都得重渲染一份才能换档位。
     return `<input type="checkbox" class="task-list-item-checkbox" data-kb-task="${m.ordinal ?? 0}"${m.checked ? ' checked' : ''}>`

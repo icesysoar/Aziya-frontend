@@ -2,9 +2,9 @@
  * ============================================================================
  * OpenAziya 设计规范 Token 覆盖层 (对齐 .design_projects 规范包)
  * 作用域: .node-editor-shell —— 仅作用于节点编辑器, 不影响应用其余部分
- * 设计语言: 黑底白字 (Apple-like) + 项目主色 #2d9089
- * 类型色板: data #4a8ac9 / param #34c759 / python #ff9500 / blueprint #2d9089
- *          text #af52de / code #5856d6 / chat #e85d75 / log #a8845c / chart #5ac8fa
+ * 设计语言: 黑底白字 (Apple-like) + 项目主色 var(--an-primary)
+ * 类型色板: data var(--an-type-data) / param var(--an-type-param) / python var(--an-type-python) / blueprint var(--an-type-blueprint)
+ *          text var(--an-type-text) / code var(--an-type-code) / chat var(--an-type-chat) / log var(--an-type-log) / chart var(--an-type-chart)
  * 节点尺寸: width 250px / header 38px / row 34px / footer 30px / widget 28px / port 10px
  * ============================================================================
  */
@@ -85,12 +85,12 @@
 
     /* 连线色 = Houdini 原版 GraphWire：暗档 #5F91CC（NodeGraphDark.inc:87）。
        用户 2026-12-21 定调：「颜色先按 Houdini 原版，等整体做出来后再改为 logo 主题配色」——
-       故暂从 Houdini 蓝，不再用 logo 青绿（--an-primary #2d9089）；后续换主题只改这两处令牌。
+       故暂从 Houdini 蓝，不再用 logo 青绿（--an-primary）；后续换主题只改这两处令牌。
        线**统一色不分数据类型**（一眼看出拓扑，颜色不吵）。houdini-edge.ts 消费。 */
     --an-wire: #5f91cc;
     /* 连线交互色（2026-12-21 清单①，按 Houdini 源码统一）：
-       hover 预选 = GraphPreSelection 0.75 0.86 1.0 → #bfdbff（GraphPreSelectionAlpha 0.8）；
-       选中线 = GraphWireSelection YELLOW → #ffff00（暗浅同为 YELLOW）。 */
+       hover 预选 = GraphPreSelection 0.75 0.86 1.0 → 见下方 --an-wire-hover（GraphPreSelectionAlpha 0.8）；
+       选中线 = GraphWireSelection YELLOW（暗浅同为 YELLOW，见下方 --an-wire-selected）。 */
     --an-wire-hover: #bfdbff;
     --an-wire-selected: #ffff00;
     /* 端口类型色 (ui-10: port-types.js PORT_TYPES 消费, 随主题换肤) */
@@ -407,7 +407,7 @@
     color: var(--an-muted, #8e8e93);
     background: transparent;
     border: none;
-    border-radius: 5px;
+    border-radius: var(--an-radius-ms);
     cursor: pointer;
     transition: all 0.12s ease;
 }
@@ -444,7 +444,8 @@
     border-bottom-color: var(--an-primary, #2d9089);
 }
 .node-editor-shell .alpha-lib__tab svg { width: var(--azb-tab-icon); height: var(--azb-tab-icon); }
-/* ui-78: 收藏切换钮 (tab 星标) — 胶囊圆角 + hover 提亮 + 激活金实心 */
+/* ui-78: 收藏切换钮 (tab 星标) — 胶囊圆角 + hover 提亮 + 激活金实心
+   （激活金 = 本规则组私有强调色 #f2b44c，无既有语义 token 可承载，T03 保留裸值） */
 .node-editor-shell .alpha-lib__fav-toggle {
     margin-left: auto;
     width: 24px; height: 24px;
@@ -452,7 +453,7 @@
     color: var(--an-muted, #8e8e93);
     background: transparent;
     border: none;
-    border-radius: 999px;
+    border-radius: var(--an-radius-pill);
     cursor: pointer;
     transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease;
 }
@@ -494,7 +495,7 @@
     color: var(--an-card-foreground, #f5f5f7);
     background-color: var(--an-input, rgba(255,255,255,0.04));
     border: 0;
-    border-radius: 5px;
+    border-radius: var(--an-radius-ms);
     outline: none;
 }
 
@@ -555,7 +556,7 @@
     align-items: center;
     gap: 8px;
     padding: 6px 8px;
-    border-radius: 6px;
+    border-radius: var(--an-radius-m);
     cursor: grab;
     transition: background 0.12s ease;
     margin-bottom: 1px;
@@ -568,7 +569,7 @@
     width: 26px;
     height: 26px;
     flex-shrink: 0;
-    border-radius: 7px;
+    border-radius: var(--an-radius-mm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -645,7 +646,7 @@
     color: var(--an-muted, #8e8e93);
     background: transparent;
     border: none;
-    border-radius: 6px;
+    border-radius: var(--an-radius-m);
     cursor: pointer;
     flex-shrink: 0;
     transition: background 0.15s ease, color 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
@@ -662,7 +663,7 @@
     font: var(--an-font-micro);
     color: var(--an-muted, #8e8e93);
     background: var(--an-input, rgba(255,255,255,0.05));
-    border-radius: 8px;
+    border-radius: var(--an-radius-md);
     padding: 0 5px;
     line-height: 14px;
     flex-shrink: 0;
@@ -671,7 +672,7 @@
     font: var(--an-font-micro);
     color: var(--an-primary, #2d9089);
     background: var(--an-primary-tint);
-    border-radius: 8px;
+    border-radius: var(--an-radius-md);
     padding: 0 5px;
     line-height: 14px;
     flex-shrink: 0;
@@ -687,7 +688,7 @@
    名字 / 颜色 / 端口 / 参数默认值 / 说明 —— 不猜、不补。 */
 .alpha-lib-preview {
     width: 320px;
-    border-radius: 12px;
+    border-radius: var(--an-radius-lg);
     border: 1px solid var(--an-border);
     background: var(--an-card, #18181a);
     color: var(--an-card-foreground, #f5f5f7);
@@ -700,18 +701,18 @@
     display: flex; align-items: center; gap: 8px;
     padding: 8px 12px;
     color: #fff;
-    font-size: 13px; font-weight: 600; line-height: 1.25;
+    font-size: var(--an-text-base2); font-weight: 600; line-height: 1.25;
 }
 .alpha-lib-preview__dot { width: 10px; height: 10px; border-radius: 50%; opacity: 0.92; flex-shrink: 0; }
 .alpha-lib-preview__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .alpha-lib-preview__badge {
     flex-shrink: 0;
-    font-size: 9.5px; font-weight: 600; letter-spacing: 0.06em;
-    padding: 1px 6px; border-radius: 999px;
+    font-size: var(--an-text-xs); font-weight: 600; letter-spacing: 0.06em;
+    padding: 1px 6px; border-radius: var(--an-radius-pill);
     background: rgba(0, 0, 0, 0.26); color: rgba(255, 255, 255, 0.92);
 }
 .alpha-lib-preview__body { padding: 7px 10px 9px; display: flex; flex-direction: column; gap: 1px; }
-.alpha-lib-preview__row { display: flex; align-items: center; gap: 6px; height: 20px; font-size: 11.5px; }
+.alpha-lib-preview__row { display: flex; align-items: center; gap: 6px; height: 20px; font-size: var(--an-text-xs); }
 .alpha-lib-preview__k {
     flex: 1; min-width: 0;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -721,13 +722,13 @@
     flex-shrink: 0; max-width: 58%;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     font-family: var(--font-family-mono, monospace);
-    font-size: 10.5px;
+    font-size: var(--an-text-xs2);
     color: var(--an-card-foreground, #f5f5f7);
     opacity: 0.82;
 }
 .alpha-lib-preview__t {
     flex-shrink: 0;
-    font-size: 9.5px; letter-spacing: 0.03em;
+    font-size: var(--an-text-xs); letter-spacing: 0.03em;
     color: var(--an-muted, #8e8e93);
     opacity: 0.85;
 }
@@ -742,7 +743,7 @@
 .alpha-lib-preview__desc {
     margin-top: 6px; padding-top: 6px;
     border-top: 1px solid var(--an-border);
-    font-size: 10.5px; line-height: 1.55;
+    font-size: var(--an-text-xs2); line-height: 1.55;
     color: var(--an-muted-foreground);
     display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
     overflow: hidden;
@@ -753,7 +754,7 @@
     border-top: 1px solid var(--an-border);
     max-height: 190px; overflow: hidden;
     display: flex; flex-direction: column; gap: 2px;
-    font-size: 10.5px; line-height: 1.5;
+    font-size: var(--an-text-xs2); line-height: 1.5;
     color: var(--an-muted-foreground);
 }
 .alpha-lib-preview__help-h {
@@ -830,9 +831,9 @@
     max-height: 420px;
     display: flex;
     flex-direction: column;
-    background: var(--an-card, #1f1f23);
+    background: var(--an-card, #18181a);
     border: 1px solid var(--an-plate-border, rgba(255, 255, 255, 0.09));
-    border-radius: 8px;
+    border-radius: var(--an-radius-md);
     box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
     overflow: hidden;
 }
@@ -848,7 +849,7 @@
     outline: none;
     background: transparent;
     color: var(--an-foreground, #f5f5f7);
-    font-size: 13px;
+    font-size: var(--an-text-base2);
 }
 .alpha-tabmenu__input::placeholder { color: var(--an-muted, #8e8e93); }
 .alpha-tabmenu__list {
@@ -863,9 +864,9 @@
     align-items: center;
     gap: 8px;
     padding: 5px 8px;
-    border-radius: 5px;
+    border-radius: var(--an-radius-ms);
     cursor: pointer;
-    font-size: 12.5px;
+    font-size: var(--an-text-sm);
     line-height: 1.3;
     color: var(--an-foreground, #f5f5f7);
     user-select: none;
@@ -890,7 +891,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 11px;
+    font-size: var(--an-text-xs);
     /* 类型名暗一档（Houdini GraphNodeTypeText GREY0.4 的两级亮度语言）；
        激活行翻成白（主色底上灰字读不清） */
     color: var(--an-muted, #8e8e93);
@@ -902,13 +903,13 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 10.5px;
+    font-size: var(--an-text-xs2);
     color: var(--an-muted, #8e8e93);
 }
 .alpha-tabmenu__item.is-active .alpha-tabmenu__item-cat { color: rgba(255, 255, 255, 0.65); }
 .alpha-tabmenu__empty {
     padding: 18px 12px;
     text-align: center;
-    font-size: 12.5px;
+    font-size: var(--an-text-sm);
     color: var(--an-muted, #8e8e93);
 }

@@ -239,8 +239,8 @@ watch(homeId, () => disarm())
         style="position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483000;overflow:visible"
         aria-hidden="true"
       >
-        <line :x1="band.x1" :y1="band.y1" :x2="band.x2" :y2="band.y2" style="stroke:#2d9089;stroke-width:3;stroke-dasharray:8 5" />
-        <circle :cx="band.x1" :cy="band.y1" r="5" style="fill:#2d9089" />
+        <line :x1="band.x1" :y1="band.y1" :x2="band.x2" :y2="band.y2" style="stroke:var(--an-primary);stroke-width:3;stroke-dasharray:8 5" />
+        <circle :cx="band.x1" :cy="band.y1" r="5" style="fill:var(--an-primary)" />
       </svg>
     </Teleport>
   </div>

@@ -183,7 +183,7 @@ const ctxStyle = computed(() => ({
   min-width: 0;
   text-align: right;
   color: var(--an-muted-foreground);
-  font-size: 10px;
+  font-size: var(--an-text-xs2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

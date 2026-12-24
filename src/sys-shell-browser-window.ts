@@ -18,11 +18,13 @@
  *   主进程认领它的判据仍是 session **身份**（`isShellSlotWc`），独立 partition ⇒ 不带用户登录态；
  *   用户在这扇窗里主动登录闲鱼，登录态就只活在这条 partition 里（这是 2026-10-08 那条裁定的原样）。
  */
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, screen } from 'electron'
 import path from 'path'
 import { PROJECT_ROOT } from './sys-launcher-core.ts'
 import { devUrl } from './dev-url.ts'
 import { SHELL_BROWSER_HASH, SHELL_BROWSER_TITLE } from './sys-shell-browser-shared.ts'
+// 窗口尺寸层（多端适配批次 0）：期望尺寸 1280×860 + 最小尺寸 360×420，按屏幕 workArea 夹取
+import { planWindow } from './core-window-metrics.ts'
 let shellWindow: BrowserWindow | null = null
 /** 开这扇窗时带来的起始地址（渲染层挂载后来取一次；工作流会用节点上的 url 覆盖） */
 let pendingUrl = ''
@@ -100,11 +102,13 @@ export function hideShellBrowserWindow(): void {
 /** 只装配不上屏（要上屏走 showShellBrowserWindow，它建完即 show）；主窗预热也直接调它，故对外导出 */
 export function ensureShellBrowserWindow(): BrowserWindow {
   if (shellWindow && !shellWindow.isDestroyed()) return shellWindow
+  // 尺寸按主屏可用工作区夹取：桌面仍是 1280×860；最小 360×420（旧值 minWidth 640 挡住手机宽）
+  const plan = planWindow('browser', screen.getPrimaryDisplay().workArea)
   shellWindow = new BrowserWindow({
-    width: 1280,
-    height: 860,
-    minWidth: 640,
-    minHeight: 420,
+    width: plan.width,
+    height: plan.height,
+    minWidth: plan.minWidth,
+    minHeight: plan.minHeight,
     frame: false,
     titleBarStyle: 'hidden',
     // 三颗窗控改成与主窗同一套自绘（views/ShellBrowserView.vue 里挂 WindowControls），
