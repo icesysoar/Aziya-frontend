@@ -8,6 +8,7 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   background: var(--bg, var(--paper-bg));
   color: var(--text, var(--paper-text));
   font-family: var(--font-ui, inherit);

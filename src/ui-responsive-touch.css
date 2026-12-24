@@ -46,3 +46,16 @@
     display: none;
   }
 }
+
+/* 3) 安全区补齐：只在窄屏/粗指针下读 env(safe-area-inset-*)，桌面 env=0 且无规则，外观零改动。
+   高度容器已在各自样式里渐进增强为 height:100vh; height:100dvh;（桌面等价）。 */
+@media (max-width: 1023px), (pointer: coarse) {
+  .app-root,
+  .app-shell,
+  .cw {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-left: env(safe-area-inset-left, 0px);
+  }
+}

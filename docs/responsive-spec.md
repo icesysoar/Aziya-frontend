@@ -117,9 +117,9 @@
 
 未做（留批次 4 或后续）：`ui-QueueDrawer.vue` / `ui-ColorPickerModal.vue` 全仓无 CSS 定义，属历史 WQ 遗留（队列抽屉仅调试 API 暴露）；补外观基线会改动桌面档，故不在本批静默改；触控 44px / 长按替代右键 / hover 降级 / safe-area / 四视口真机截图回归排批次 4。
 
-## 8. 批次 4 · 触控与交互降级（2026-12-25，第一段落地）
+## 8. 批次 4 · 触控与交互降级（2026-12-25，两段落地）
 
-本段只做 44px 命中、长按替代右键、hover 降级；safe-area / `dvh` 与四视口真机截图回归留本批第二段。
+第一段做 44px 命中、长按替代右键、hover 降级；第二段做动态视口高度 / 安全区 / 四视口真机截图回归。
 
 | 能力 | 唯一出处 | 落地内容 |
 | --- | --- | --- |
@@ -127,4 +127,18 @@
 | 长按替代右键 | `src/core-long-press.ts`（`LONG_PRESS_MS = 500`、`LONG_PRESS_MOVE_TOLERANCE = 10`），`src/sys-main.ts` 启动时 `installLongPressContextMenu(document)` 一次安装 | 粗指针按住 500ms 且位移 ≤10px 在原触点合成 `contextmenu`，全部既有右键菜单一次覆盖（停靠/节点库/画布/顶栏等）；吞掉紧随 click，排除输入控件、`[data-no-long-press]`、滚动/滑动、桌面鼠标；原生右键到来时撤掉待触发长按 |
 | hover 降级 | `src/ui-responsive-touch.css` 的 `(pointer: coarse), (hover: none)` 分支 | 节点库收藏钮、消息 footer 常显；停靠分割条细线握把常显；图标钮 hover 文字气泡停用（触屏靠 title/aria-label） |
 
-守卫：`src/responsive-touch-guard.test.ts`（10 条：7 条真实 DOM 事件行为 + 3 条令牌/样式/入口接线；顶层样式零规则保证桌面 ≥1024 外观不动）。
+守卫：`src/responsive-touch-guard.test.ts`（11 条：真实 DOM 事件行为 + 令牌/样式/入口接线；顶层样式零规则保证桌面 ≥1024 外观不动）。
+
+### 第二段 · 动态视口、安全区与四视口真机回归
+
+| 能力 | 唯一出处 | 落地内容 |
+| --- | --- | --- |
+| 动态视口高度 | `src/App.vue` `.app-root`、`src/core-05-app-layout.css` `.app-shell`、`src/ui-chat-workbench.css` `.cw` | 均保留 `height: 100vh` 回退并紧跟 `height: 100dvh`；桌面两者等价，外观零改动 |
+| 安全区 | `src/index.html` viewport 加 `viewport-fit=cover`；`src/ui-responsive-touch.css` 第三段媒体分支 | `<1024` 或粗指针下 `.app-root` / `.app-shell` / `.cw` 补 `env(safe-area-inset-{top,right,bottom,left}, 0px)`；桌面 env=0 且无规则 |
+| 四视口回归 | `src/core-responsive.ts` 的 `BASELINE_VIEWPORTS` + `MIN_VIEWPORT`（唯一出处）；`scripts/audit-responsive-viewports.mjs` 解析该表 | CDP 在真实 Electron 实例上逐视口截图并量测横向溢出、根高/视口高、视口内按钮硬裁切与中心命中；桌面 1180×800 做 before/after 像素对拍 |
+
+守卫：`src/responsive-viewport-guard.test.ts`（5 条：视口表、viewport meta、三处 dvh 回退顺序、安全区只在媒体分支、回归脚本不另抄视口常量）。
+
+实测（`.scratch/verify-aziya/0060-responsive-batch4-viewport/viewport-report.md`）：四视口横向溢出均 0、根高=视口高、硬裁切 0、视口内按钮中心命中全通过（phone 22/22、tablet 23/23、desktop 29/29、floor 19/19）；桌面 1180×800 像素差异 0/944000（0%）。
+
+未覆盖：真实手机/刘海屏硬件的 `env(safe-area-inset-*)` 非零取值（CDP 模拟只验媒体分支与桌面 0 影响）；`ui-QueueDrawer.vue` / `ui-ColorPickerModal.vue` 仍无 CSS 定义。

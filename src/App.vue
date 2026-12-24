@@ -2391,6 +2391,7 @@ function cancelPageEdit() {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg, #111113);
   position: relative;
