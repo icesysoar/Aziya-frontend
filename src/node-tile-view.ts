@@ -102,9 +102,9 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   const plateGeo = plateGeometry(shapeForNodeType(nodeName, (props.data as { shape?: unknown } | undefined)?.shape));
   const overflow = flagSlotOverflow(family, plateGeo.polygons.length);
   if (overflow.length) console.warn(`[节点旗标] ${overflow.join('；')}；请回抄对应 NodeShapeFlags 或扩瓦片几何。`);
-  // 非 rect 形状的真轮廓点：rect 走卡片自己的圆角（不重复画），其余形状用注册表那颗 Houdini outline 造**本体**
-  // （2026-12-18 用户实拍「选了形状外形还是方的」根因：此前只在 SVG 画 fill:none 描边，矩形底板没裁）
-  const bodyPts = plateGeo.name !== 'rect' ? polygonPoints(shapeOutline(plateGeo.name)) : '';
+  // 所有形状（含 rect）都用注册表真 outline 画牌面本体与投影（2026-12-24 用户实拍纠偏）：
+  // rect.json 的 outline 是切角多边形，CSS 圆角矩形与它对不齐，四角会露出「后面还加着一个框」。
+  const bodyPts = polygonPoints(shapeOutline(plateGeo.name));
   const plate = h('svg', {
     class: 'alpha-node__plate',
     // Houdini 原生 uniform 坐标：x∈0..1 相对板宽，y∈0..0.3 同尺度（0=顶）。
@@ -112,16 +112,13 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     viewBox: '0 0 1 0.3',
     'aria-hidden': 'true',
   }, [
-    ...(plateGeo.name !== 'rect'
-      ? [
-          // 底色本体（取代根节点 background）：形状由 Houdini 真 outline 画出
-          h('polygon', { class: 'alpha-node__plate-body', points: bodyPts }),
-          // 染色层（取代 ::before 的矩形铺色）：用户选的 --node-bg 按真轮廓铺
-          h('polygon', { class: 'alpha-node__plate-tint', points: bodyPts }),
-          // 忽略罩跟真轮廓走（2026-12-18 用户实拍「忽略那个框还是长方形」）：非 rect 时
-          // 矩形 ::after 罩已退役（CSS），由这颗真 outline polygon 蒙灰；rect 仍走 CSS 圆角罩
-          ...(bypassed ? [h('polygon', { class: 'alpha-node__plate-bypass', points: bodyPts })] : []),
-        ]
+    // 底色本体（取代根节点 background）：形状由 Houdini 真 outline 画出，投影也按真轮廓
+    h('polygon', { class: 'alpha-node__plate-body', points: bodyPts }),
+    // 染色层：用户选的 --node-bg 按真轮廓铺
+    h('polygon', { class: 'alpha-node__plate-tint', points: bodyPts }),
+    // 忽略罩跟真轮廓走（2026-12-18 用户实拍「忽略那个框还是长方形」）
+    ...(bypassed && plateGeo.name !== 'rect'
+      ? [h('polygon', { class: 'alpha-node__plate-bypass', points: bodyPts })]
       : []),
     // 分割线（Houdini 原版算法，2026-12-18 定案）：旗标多边形不落在外轮廓上的边界边，
     // 由 plateGeometry.cuts 现算（端点去重）。circle 的径向边界是折线 → 多条小段连成；
@@ -132,14 +129,13 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
       class: 'alpha-node__plate-cut', fill: 'none',
       d: plateGeo.cuts.map(([a, b]) => `M${a[0]} ${a[1]}L${b[0]} ${b[1]}`).join(''),
     })] : []),
-    // 轮廓描边：rect 不画（卡片自带圆角边框）；非 rect 画真轮廓边
-    ...(plateGeo.name !== 'rect'
-      ? [h('polygon', {
-          class: 'alpha-node__plate-outline',
-          'data-shape': plateGeo.name,
-          points: bodyPts,
-        })]
-      : []),
+    // 轮廓描边：所有形状（含 rect 与 tabbed_left 的顶部凸耳）统一按真 outline 画，
+    // 颜色/宽度走 Houdini GraphBorderWidth；不再由 CSS 圆角矩形代画（会露出对不齐的第二道框）
+    h('polygon', {
+      class: 'alpha-node__plate-outline',
+      'data-shape': plateGeo.name,
+      points: bodyPts,
+    }),
     // 形状环（选中/旗标环）：非 rect 时矩形 outline 已撤销，环改画在真轮廓上（颜色继承 --an-node-flag-ring）
     ...(plateGeo.name !== 'rect'
       ? [h('polygon', { class: 'alpha-node__plate-ring', points: bodyPts })]

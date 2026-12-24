@@ -98,14 +98,15 @@
   cursor: pointer;
 }
 
-/* ── ⑦ 错误大徽标：节点后方独立一层红色三角感叹号（不替换中间原图标）──────
-   依据本机 Houdini 21.0.440 + 用户纠偏 2026-12-24：
+/* ── ⑦ 错误大徽标：牌左缘独立一枚完整可见的红色三角感叹号（不替换中间原图标）──────
+   依据本机 Houdini 21.0.440 + 用户实拍/纠偏 2026-12-24：
    · badges.txt Large 档「Show a large version of the badge behind the node … (such as errors)」
-     ⇒ 大徽标是节点**后方**单独的一层，与牌中央原有的图标没有关联；中间图标恒不动。
+     ⇒ 大徽标是与牌中央原图标**没有关联**的单独一层；中间图标恒不动。
    · NodeGraphCommon.inc:168-170 GraphLargeBadgeSize 1.0 / GraphLargeBadgeLeftShift -0.2 / TopShift 0.0
      （名字字号 13px ↔ GraphItemNameSize 0.225 ⇒ 1 单位 ≈ 57.8px，左移 -0.2 ≈ -12px）
    · libOPUI.dll 字符串 NETVIEW_error_badge_large / GraphErrorBadgeDot / badgeerror
-   z-index:-1 落在牌面（plate:0）与中间图标（tile-face:1）之后，从牌左缘探出；点它开 Node Info。 */
+   2026-12-24 实拍纠偏：z-index:-1 放牌后会被牌面裁成一个尖角 + 底边红横杠、感叹号看不见，
+   故改 z-index:2 让整枚三角在牌前可见；左移 -12px 使它与中间图标（x 42..68）不重叠；点它开 Node Info。 */
 .node-editor-shell .alpha-node__tile-error {
   position: absolute;
   left: -12px;
@@ -113,7 +114,7 @@
   transform: translateY(-50%);
   width: 46px;
   height: 46px;
-  z-index: -1;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;

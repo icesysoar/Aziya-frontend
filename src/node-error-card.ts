@@ -15,11 +15,10 @@ import { renderNodeTile } from './node-tile-view.ts';
  *   `GraphBadgeHIndent 0.03`、`GraphBadgeHSpacing 0.22`、`GraphBadgeVSpacingBelow -0.04`。
  * - `houdini/bin/libOPUI.dll`：`badgeerror` / `NETVIEW_error_badge` / `NETVIEW_error_badge_large`。
  *
- * 因此这里渲染的是 Houdini 瓦片牌（`renderNodeTile`：切板 + 图标芯片 + 名字在牌右侧），
- * 报错只在名字下方徽标行（`node-houdini-badges.ts`）多一颗 Error badge 红点；
+ * 因此这里渲染的是 Houdini 瓦片牌（`renderNodeTile`：切板 + 中间原图标芯片 + 名字在牌右侧），
+ * 报错是牌左缘单独一枚红色三角感叹号 Large badge（`node-error-mark.ts`），与中间图标无关；
  * 不挂红环（Houdini 的环只属 flag，error 不是 flag），不写原因/提示文案。
- * 原因仍写入 Agent 可读日志（reportMissingNodeType），并挂在红点 title 上
- * （相当于原版 Node Info 的入口）。
+ * 原因仍写入 Agent 可读日志（reportMissingNodeType），并挂在三角 title 上，点击开 Node Info。
  */
 export const MISSING_NODE_ERROR_CLASS = 'an-missing-node';
 export const MISSING_NODE_SENTINEL = '__unknown__';
@@ -124,10 +123,10 @@ export function getMissingNodeComponent(nodeType: string, ports?: MissingNodePor
         const info = missingNodeErrorInfo(nodeType, props.data as Record<string, unknown> | null);
         const { inputs, outputs } = normalized;
         const errorTip = `${info.title}：${info.reason} ${info.hint}`;
-        // Houdini 原版：节点就是那张瓦片牌（图标芯片 + 牌切板 + 名字在牌右侧），
-        // 报错只在名字下方徽标行多一颗 Error badge 红点（GraphErrorBadgeDot）；不加红环、不写文案。
+        // Houdini 原版：节点就是那张瓦片牌（中间原图标芯片 + 牌切板 + 名字在牌右侧），
+        // 报错是牌左缘单独一枚红色三角感叹号；不加红环、不写文案、不顶掉中间图标。
         return h('div', {
-          class: [MISSING_NODE_ERROR_CLASS, 'alpha-node', 'alpha-node--data', 'alpha-node--app-form', 'alpha-node--compact'],
+          class: [MISSING_NODE_ERROR_CLASS, 'alpha-node', 'alpha-node--data', 'alpha-node--compact'],
           'data-shape': 'rect',
           'data-missing-node': info.type,
         }, [

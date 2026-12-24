@@ -120,12 +120,17 @@ describe('未注册节点的 Houdini 错误徽标（替代 Vue Flow 默认白卡
     expect(skin).not.toContain('--vf-node-bg: #fff')
     // 错误节点不自带整卡皮肤/背景/边框/阴影，牌形制全交给 Houdini 瓦片
     expect(skin).not.toMatch(/\.an-missing-node\s*\{[^}]*(background|border|box-shadow)/)
-    // 错误大徽标：节点后方独立一层（Houdini Large badge = behind the node），与原图标无关
-    expect(skin).toMatch(/\.alpha-node__tile-error\s*\{[^}]*position:\s*absolute[^}]*left:\s*-12px[^}]*z-index:\s*-1[^}]*cursor:\s*pointer/)
+    // 错误大徽标：牌左缘独立可见的一枚（与中间原图标无关，不替换也不被牌裁碎）
+    expect(skin).toMatch(/\.alpha-node__tile-error\s*\{[^}]*position:\s*absolute[^}]*left:\s*-12px[^}]*z-index:\s*2[^}]*cursor:\s*pointer/)
     expect(skin).toMatch(/\.an-error-tri__bg\s*\{[^}]*fill:\s*currentColor/)
     expect(skin).toContain('GraphLargeBadgeSize')
     expect(skin).toContain('GraphLargeBadgeLeftShift')
-    expect(skin).toContain('behind the node')
+    // 瓦片只有一层牌面：根节点不再铺背景/描边/阴影，避免「后面多一个框」与几何错位
+    const layout = fs.readFileSync(path.join(REPO, 'src', 'node-alpha-node-layout-fix.css'), 'utf8')
+    expect(layout).toMatch(/\.node-editor-shell \.alpha-node\.alpha-node--compact[^{]*\{[^}]*border:\s*0[^}]*background:\s*transparent[^}]*box-shadow:\s*none/)
+    expect(layout).toMatch(/\.node-editor-shell \.alpha-node__tile::before\s*\{[^}]*background:\s*transparent[^}]*border:\s*0[^}]*box-shadow:\s*none/)
+    expect(layout).toMatch(/\.node-editor-shell \.alpha-node__plate-body\s*\{[^}]*fill:\s*var\(--node-bg,\s*var\(--an-card\)\)[^}]*filter:\s*drop-shadow/)
+    expect(layout).toMatch(/\.node-editor-shell \.alpha-node__plate-outline\s*\{[^}]*stroke:\s*var\(--an-plate-border\)[^}]*stroke-width:\s*var\(--an-plate-border-w\)/)
     expect(skin).toContain('NETVIEW_error_badge_large')
     expect(skin).toContain('badges.txt')
   })

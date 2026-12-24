@@ -33,9 +33,12 @@ describe('节点本体按 Houdini 真轮廓变形', () => {
     expect(body.exists()).toBe(true)
     expect(body.attributes('points')).toBe(polygonPoints(shapeOutline(shape)))
     expect(w.find('.alpha-node__plate-tint').exists()).toBe(true)
-    // rect 走 CSS 圆角，不重复画填充本体（避免两条对不齐的边）
+    // rect 也按 Houdini rect.json 真轮廓画填充本体与外描边：
+    // CSS 圆角矩形与切角轮廓对不齐，会在牌角后面露出第二层框（2026-12-24 用户实拍纠偏）
     const rect = tile('x/y', { shape: 'rect' })
-    expect(rect.find('.alpha-node__plate-body').exists()).toBe(false)
+    expect(rect.find('.alpha-node__plate-body').exists()).toBe(true)
+    expect(rect.find('.alpha-node__plate-body').attributes('points')).toBe(polygonPoints(shapeOutline('rect')))
+    expect(rect.find('.alpha-node__plate-outline').exists()).toBe(true)
   })
 
   it('本体填充点必须是 Houdini 原文件的轮廓点数，不是 4 点矩形', () => {

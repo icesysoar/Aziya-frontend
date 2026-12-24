@@ -809,13 +809,14 @@
   min-height: var(--an-tile-h) !important;
   max-height: var(--an-tile-h) !important;
   padding: 0 !important;
-  /* 描边 2px = Houdini GraphBorderWidth 2（高DPI 3）—— 宽度归 Houdini；色归我们（--an-plate-border 主题分档，2026-11-21 用户裁定「颜色按我们这边为准」；GraphItemBorder: BLACK 实机被否） */
-  border: var(--an-plate-border-w) solid var(--an-plate-border) !important;
+  /* 2026-12-24 用户实拍纠偏「后面还加着一个框、东西错位」：根与瓦片曾各铺一层牌
+     （根有 border/background/box-shadow，里面 .alpha-node__tile::before 又铺一层），
+     根多出的 2px 边框把瓦片内容区压小一圈、阴影又露出第二道框。
+     根只管尺寸与圆角，唯一牌面（底色 + 描边 + 阴影）统一由 .alpha-node__tile::before 承担。 */
+  border: 0 !important;
   border-radius: var(--an-tile-radius) !important;
-  background:
-    linear-gradient(180deg, var(--an-plate-sheen), rgba(255, 255, 255, 0) 58%),
-    var(--an-card, #18181a) !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45) !important;
+  background: transparent !important;
+  box-shadow: none !important;
   overflow: visible !important;   /* 端口骑压边缘 + 牌外的节点名都要能画出去 */
   flex-direction: column;
   align-items: stretch;
@@ -842,14 +843,18 @@
 }
 /* 运行时异常描边（票 03）：出错/被中止的瓦片在缩到最小时靠这圈红环认出，不依赖要看清徽章文字 */
 .node-editor-shell .alpha-node__tile[data-runtime-danger='1'] { outline: 2px solid var(--an-danger-fg); outline-offset: 1px; }
-/* 染色层：唯一指挥 = --node-bg（双层菜单第二排 / data.bgColor）；v25.1 用户裁定「不应该没选颜色就有颜色」：旧版吃 --node-color（类型色）× 0.16 薄染；—— 没选色的瓦片自带类型色、动第一排图标色瓦片跟着变，两个症状同源；没给过 bgColor = transparent 露出素板；给了 = 实色铺满（不用半透明，红线） */
+/* 2026-12-24 用户实拍纠偏「后面还加着一个框、东西错位」：矩形 ::before 与 Houdini 切角轮廓
+   对不齐，四角会露出第二层框。牌面底色/描边/投影统一由 plate SVG 的真 outline 承担
+   （.alpha-node__plate-body / __plate-border），这层不再画任何矩形牌面。 */
 .node-editor-shell .alpha-node__tile::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: var(--node-bg) /* 定义见本文件 .node-editor-shell 那组瓦片令牌 */;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
   pointer-events: none;
 }
 .node-editor-shell .alpha-node__tile-face {
@@ -914,8 +919,8 @@
 /* 真轮廓（非 rect 形状）：data.shape='tilted' 等在 plate 里画注册表那颗真轮廓；rect 不出这层（走卡片自己的圆角，见 .alpha-node__plate 注释）。只描边不填色 ——；填色会盖住卡片染色层 --node-bg；描边取与斜切线同族的中性灰，non-scaling-stroke 防拉扁 */
 .node-editor-shell .alpha-node__plate-outline {
   fill: none;
-  stroke: var(--an-tile-cut, rgba(118, 118, 136, 0.55));
-  stroke-width: 1;
+  stroke: var(--an-plate-border);
+  stroke-width: var(--an-plate-border-w);
   vector-effect: non-scaling-stroke;
 }
 
@@ -930,11 +935,17 @@
   border-radius: 0 !important;
   box-shadow: none !important;
 }
-.node-editor-shell .alpha-node--compact[data-shape]:not([data-shape="rect"]) .alpha-node__tile::before { background: none; }
+.node-editor-shell .alpha-node--compact[data-shape]:not([data-shape="rect"]) .alpha-node__tile::before {
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
 /* 形状本体底色：从根节点搬来（--an-card + 顶部 sheen 由 body 单一层承担，避免与矩形底重叠） */
 .node-editor-shell .alpha-node__plate-body {
-  fill: var(--an-card, #18181a);
+  fill: var(--node-bg, var(--an-card));
   stroke: none;
+  /* 投影跟真轮廓走，不画矩形 box-shadow（否则角上又露出一道框） */
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
 }
 /* 染色层：--node-bg 只在用户给过（[data-bg]）时按真轮廓铺；没给过 = 透明，露出素板 */
 .node-editor-shell .alpha-node__plate-tint {

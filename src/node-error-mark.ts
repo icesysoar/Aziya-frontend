@@ -9,8 +9,8 @@ import { h, type VNode } from 'vue';
  * - `houdini/config/NodeGraphCommon.inc:166-172`：`GraphLargeBadgeSize 1.0`、`GraphLargeBadgeLeftShift -0.2`、
  *   `GraphLargeBadgeTopShift 0.0` —— 大徽标比行内小点大得多，并往节点左侧偏。
  * - `houdini/bin/libOPUI.dll`：`NETVIEW_error_badge_large`、`GraphErrorBadgeDot`、`badgeerror`。
- * - 实拍与用户纠偏（2026-12-24）：红色圆角三角 + 感叹号是节点**后方**单独一枚大徽标，
- *   从牌左缘探出；与牌中央原有「I」图标没有关联，原图标保持不变；点击三角打开 Node Info。
+ * - 实拍与用户纠偏（2026-12-24）：红色圆角三角 + 感叹号是牌左缘单独一枚大徽标，
+ *   完整可见；与牌中央原有「I」图标没有关联，原图标保持不变；点击三角打开 Node Info。
  *
  * 颜色走壳令牌：三角底 = `--an-error`，感叹号 = `--an-card`（暗底黑、亮底白）。
  */

@@ -7,7 +7,8 @@ const css = () => fs.readFileSync(path.join(__dirname, 'node-alpha-node-layout-f
 describe('高 DPI 描边单独加粗（Houdini GraphBorderWidth 2 / GraphHighDPIBorderWidth 3）', () => {
   it('板描边宽度走独立度量 token（真值 2px），不写死在 border 简写里', () => {
     expect(css()).toContain('--an-plate-border-w: 2px')
-    expect(css()).toMatch(/border:\s*var\(--an-plate-border-w\)\s+solid\s+var\(--an-plate-border\)/)
+    // 瓦片描边走 Houdini 真轮廓 SVG（rect 切角多边形），不再用圆角矩形 border
+    expect(css()).toMatch(/stroke-width:\s*var\(--an-plate-border-w\)/)
   })
 
   it('高 DPI 档（≥2dppx）单独加粗到 3px，1x 屏保持 2px 零变化', () => {
