@@ -3481,7 +3481,7 @@ const selectionBox = computed(() => {
 .canvas-interaction-path:active { cursor: grabbing; }
 .canvas-display-path { pointer-events: none; fill: none; stroke: var(--canvas-color, var(--an-border)); stroke-width: calc(2px * var(--zoom-multiplier, 1)); transition: stroke-width 100ms ease-out; }
 .canvas-edge.is-focused .canvas-display-path, .canvas-edge:hover .canvas-display-path { stroke-width: calc(5.5px * var(--zoom-multiplier, 1)); }
-.canvas-edge.is-focused .canvas-interaction-path, .canvas-edge:hover .canvas-interaction-path { stroke: color-mix(in srgb, var(--canvas-color, var(--an-foreground)) 10%, transparent); }
+.canvas-edge.is-focused .canvas-interaction-path, .canvas-edge:hover .canvas-interaction-path { stroke: var(--canvas-color, var(--an-foreground)); stroke-opacity: 0.1; }
 .canvas-path-end { pointer-events: none; fill: var(--canvas-color, var(--an-border)); stroke: var(--canvas-color, var(--an-border)); stroke-width: 1px; stroke-linecap: round; stroke-linejoin: round; transform-box: fill-box; transform: scale(var(--zoom-multiplier, 1)); }
 .canvas-display-path.is-draft { stroke-dasharray: 4 4; opacity: .7; }
 /* 批连手里那一根：同一支 `draftD`，但它是**一整批**的线 ⇒ 加粗一档、不提透明度，
@@ -3551,13 +3551,13 @@ const selectionBox = computed(() => {
   color: var(--an-foreground);
   cursor: grab;
 }
-/* 上色那一档照他三条：他那支 `--canvas-color` 挂在卡片元素上（`.mod-canvas-color-N`），
-   被**边框**、组体染色与组标题共读；`is-themed` 未选中是 70% 染色边、选中是整色边。
+/* 上色那一档：`--canvas-color` 挂在卡片元素上，被**边框**与组标题共读；`is-themed` 直接用那一档整色边，
+   组体/占位/组标题提示底统一吃壳 `--an-bg-soft`。
    以前这里消费的是另一支 `--canvas-node-color` 且只喂 `color:`（字色）—— 他那边没有这一说，
    而全仓又从未定义过那六枚，所以"上了色"在屏上六档彼此分不出来（这一格是本笔实测的因）。
    圆角同一条订正：他的卡片是 `--radius-m: 8px`，我们此前用 4px。
    ⚠ 状态写在外层、生效在里层（`.canvas-node.is-selected .canvas-node-container`）就是他那两条的形状。 */
-.cap-canvas__node.is-themed .canvas-node-container { border-color: color-mix(in oklch, var(--canvas-color, var(--an-border)) 70%, transparent); }
+.cap-canvas__node.is-themed .canvas-node-container { border-color: var(--canvas-color, var(--an-border)); }
 .cap-canvas__node.is-selected .canvas-node-container { border-color: var(--canvas-color, var(--an-primary)); }
 /* 拖起来 / 改尺寸那一档的投影（他 `.canvas-node.is-selected.is-dragging .canvas-node-container`：
    `box-shadow: var(--shadow-drag), var(--shadow-border-accent)`，其中
@@ -3565,12 +3565,12 @@ const selectionBox = computed(() => {
    上色那一档他**不加**这圈大阴影（`.is-themed.is-dragging` 那条与选中态那条一字不差）
    ⇒ 这里用 `:not(.is-themed)` 得到同一效果，不"顺手补全"成两种都有。 */
 .cap-canvas__node.is-selected.is-dragging:not(.is-themed) .canvas-node-container { box-shadow: var(--an-shadow-float), 0 0 0 2px var(--an-primary); }
-/* 组的身体照他那两条：容器透明 + 体内 = 那一档色的 **7%** 染色（他 `.canvas-node-group .canvas-node-content`），
+/* 组的身体：容器透明 + 体内统一吃壳 `--an-bg-soft` 提示底，
    边框是本体那条 `border: 1px solid var(--canvas-color)` —— **不是虚线**（虚线是我们自己发明的长相），
-   上色时边框走他 `is-themed` 那一条的 70% 染色。没上色时 `--canvas-color` 读不到 ⇒ 回主题边框色。 */
+   上色时边框直接走整色。没上色时 `--canvas-color` 读不到 ⇒ 回主题边框色。 */
 .cap-canvas__node.is-group .canvas-node-container {
   padding: 0;
-  background: color-mix(in oklch, var(--canvas-color, var(--an-border)) 7%, transparent);
+  background: var(--an-bg-soft);
 }
 /* 上色边与选中边不在这里重复一遍 —— 上面那两条（`.is-themed` / `.is-selected`）是唯一判据处，
    组也是卡片的一种，同一件事写两遍迟早有一处先漂（§0 硬规则 2）。
@@ -3600,7 +3600,7 @@ const selectionBox = computed(() => {
   padding: 4px 8px;
   border-radius: var(--an-radius-sm);
   color: var(--an-muted-foreground);
-  background-color: color-mix(in oklch, var(--canvas-color, var(--an-border)) 10%, transparent);
+  background-color: var(--an-bg-soft);
 }
 /* 他那两条 cursor：非只读时这一枚是**抓组**的手（不是"看起来能点但其实没动作"的假控件） */
 .cap-canvas:not(.is-readonly) .canvas-group-label { cursor: grab; }
@@ -3637,7 +3637,7 @@ const selectionBox = computed(() => {
 }
 /* 他那两枚剩下的格子：
    · `.canvas-node-placeholder` = 内容被卸掉以后卡里那一片（现读：满格居中、`--size-4-6`=24px 内衬、
-     32px、`--font-semibold`=600、底色是那一档色的 10%）。他的世界层是 CSS `scale()` 变换过的，所以 32px/24px 是**世界单位**；
+     32px、`--font-semibold`=600、底色改用壳提示底 `--an-bg-soft`）。他的世界层是 CSS `scale()` 变换过的，所以 32px/24px 是**世界单位**；
      我们这层是自己按倍率算屏幕像素的，故两处都乘 `--zoom-multiplier` 才是同一档观感。
    · `mod-zoomed-out` 那条他判的是 `u <= M7`（**不含设置值**的基准）：缩到那一档以下，连卡上面那行名字都不挂。 */
 .canvas-node-placeholder {
@@ -3652,7 +3652,7 @@ const selectionBox = computed(() => {
   padding: calc(24px * var(--zoom-multiplier, 1));
   font-size: calc(32px * var(--zoom-multiplier, 1));
   font-weight: 600;
-  background-color: color-mix(in oklch, var(--canvas-color, var(--an-border)) 10%, transparent);
+  background-color: var(--an-bg-soft);
   color: var(--an-foreground);
 }
 .cap-canvas.mod-zoomed-out .canvas-node-label { display: none; }
@@ -3833,7 +3833,7 @@ const selectionBox = computed(() => {
 .cap-canvas.is-connecting .canvas-edge:hover .canvas-interaction-path { stroke: transparent; }
 
 /* 多选那一圈：他是 **2px 实线**（现读 app.css 偏移 3289457 往上那段 `.canvas-selection`
-   = `border: 2px solid var(--color-accent)` + `background: color-mix(accent 10%)` + `z-index:-1`；
+   = `border: 2px solid var(--color-accent)` + 10% 主色淡底 + `z-index:-1`；
    跟随选中框那圈 `.mod-group-selection` 再粗一档 = 3px）。
    我们从前是 1px 虚线 —— 那是一条细线，不是他那一圈。
    ⚠ 只抄实线这一半，**不抄那 10% 的淡填充**：他靠 `z-index:-1` 把整圈压到卡片之下才敢铺底；
@@ -3852,14 +3852,14 @@ const selectionBox = computed(() => {
 
 /* ── 批连环框（他 SoulLens「灵境」那份 `.canvas-batch-connection-frame`）──
    几何逐条现读它安装包里 `assets/Canvas-BcbHnIV7.css`（本机那份后端起不来，只有前端 dist 可读）：
-   · 框 `border:1px dashed color-mix(in oklab, var(--ring) 68%, transparent)` +
-     `background: color-mix(in oklab, var(--primary) 2.5%, transparent)` + `border-radius: var(--radius-md)`
+   · 框 `border:1px dashed var(--an-primary-dark)` +
+     `background: var(--an-bg-soft)` + `border-radius: var(--radius-md)`
      + `pointer-events:none`（框本身不吃点击，只有那一枚把手吃）；
    · 把手 `position:absolute; right:0; top:50%; width/height:32px; transform:translate(50%,-50%)` +
      `border:0; border-radius:999px; background:transparent; cursor:crosshair` —— **命中 32px、本体透明**；
    · 看得见的圆点是它的 `::after`：12px、`border:2px solid var(--card)`、`background:var(--primary)`，
-     常态 `box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 10%, transparent)`，
-     hover 与 `[data-dragging=true]` 两档加到 `0 0 0 7px … 16%`。
+     常态 `box-shadow: 0 0 0 3px var(--an-primary-tint)`，
+     hover 与 `[data-dragging=true]` 两档加到 `0 0 0 7px var(--an-primary-soft)`。
    两处**明写的偏离**（不是漏抄，写在账上）：
    ① 我们这同一个框上还长着八枚改尺寸把手（右侧那一条是**整条边**都能拖）⇒ 给把手一个 z-index
       压上去；代价是右侧把手当中 20×20 那一块被它占住（四角与左侧不受影响，处处仍能下手）；
@@ -3868,8 +3868,8 @@ const selectionBox = computed(() => {
       focus-visible 光环因此不抄。 */
 .canvas-batch-connection-frame {
   border-style: dashed;
-  border-color: color-mix(in oklab, var(--an-primary) 68%, transparent);
-  background: color-mix(in oklab, var(--an-primary) 2.5%, transparent);
+  border-color: var(--an-primary-dark);
+  background: var(--an-bg-soft);
 }
 .canvas-batch-connection-frame__handle {
   position: absolute;
@@ -3897,11 +3897,11 @@ const selectionBox = computed(() => {
   border: 2px solid var(--an-card);
   border-radius: 999px;
   background: var(--an-primary);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--an-primary) 10%, transparent);
+  box-shadow: 0 0 0 3px var(--an-primary-tint);
 }
 .canvas-batch-connection-frame__handle:hover::after,
 .canvas-batch-connection-frame__handle[data-dragging='true']::after {
-  box-shadow: 0 0 0 7px color-mix(in oklab, var(--an-primary) 16%, transparent);
+  box-shadow: 0 0 0 7px var(--an-primary-soft);
 }
 /* 批连这一路上：落点那颗卡描一圈（不进文档、不进撤销，纯手势反馈 —— 松手就收） */
 .cap-canvas__node.is-batch-target .canvas-node-container {
@@ -4090,14 +4090,14 @@ const selectionBox = computed(() => {
 /* 从底部面板拖出来的那张临时卡 = 他 `dragTempNode` 里那颗 `is-dummy`（现读两条：
    `.canvas-node.is-dummy{cursor:grabbing}` 与
    `.canvas-node.is-dummy .canvas-node-container{border:4px solid var(--color-accent);
-   box-shadow:0 2px 10px rgba(0,0,0,.15); background-color: color-mix(in oklch, var(--color-accent) 20%, transparent)}`）。
+   box-shadow:0 2px 10px rgba(0,0,0,.15); background-color: 主色淡底（20%）}`）。
    我们此前是一枚 1px 虚线框 + 60% 透明 —— 那不是他的形状（他那颗是"一张真卡被 4px 强调色描着"）。 */
 .cap-canvas__ghost {
   position: absolute;
   z-index: 4;
   border: 4px solid var(--an-primary);
   border-radius: var(--an-radius-md);
-  background: color-mix(in oklch, var(--an-primary) 20%, transparent);
+  background: var(--an-primary-soft);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
   cursor: grabbing;
   pointer-events: none;

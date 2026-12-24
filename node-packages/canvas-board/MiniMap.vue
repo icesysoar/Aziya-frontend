@@ -125,7 +125,7 @@ function onUp(e: PointerEvent): void {
 .canvas-minimap__node.is-group { fill: var(--an-primary); opacity: 0.18; }
 .canvas-minimap__node.is-draw { display: none; }
 .canvas-minimap__view {
-  fill: color-mix(in srgb, var(--an-primary) 16%, transparent);
+  fill: var(--an-primary-soft);
   stroke: var(--an-primary);
   stroke-width: 1.5;
 }
