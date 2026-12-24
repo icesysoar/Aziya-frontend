@@ -2416,24 +2416,24 @@ function cancelPageEdit() {
   gap: 10px;
   padding: 40px 56px;
   border-radius: 18px;
-  border: 2px dashed --an-accent);
+  border: 2px dashed var(--an-accent);
   background: var(--an-card, #18181a);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5), 0 0 0 1px --an-border);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--an-border);
   text-align: center;
 }
-.az-file-drop__ico { color: --an-accent); }
+.az-file-drop__ico { color: var(--an-accent); }
 .az-file-drop__title {
-  font-size: 20px;
+  font-size: var(--an-text-2xl);
   font-weight: 700;
   color: var(--an-foreground, #f5f5f7);
   letter-spacing: 0.02em;
 }
 .az-file-drop__hint {
-  font-size: 14px;
+  font-size: var(--an-text-lg);
   color: var(--an-foreground, #f5f5f7);
 }
 .az-file-drop__sub {
-  font-size: 12px;
+  font-size: var(--an-text-base);
   color: var(--an-text-faint, rgba(255,255,255,0.45));
 }
 .azfiledrop-enter-active, .azfiledrop-leave-active { transition: opacity 0.16s ease; }
@@ -2488,7 +2488,7 @@ function cancelPageEdit() {
   background: transparent;
   text-align: left;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--an-radius-md);
   cursor: pointer;
   color: var(--an-foreground);
 }
@@ -2546,7 +2546,7 @@ function cancelPageEdit() {
   background: transparent;
   color: inherit;
   padding: 6px 12px;
-  border-radius: 7px;
+  border-radius: var(--an-radius-mm);
   cursor: pointer;
   font: inherit;
   opacity: 0.72;
@@ -2568,7 +2568,7 @@ function cancelPageEdit() {
   color: inherit;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--an-radius-md);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2639,8 +2639,8 @@ function cancelPageEdit() {
 .app-toolbar__logo {
   width: 24px;
   height: 24px;
-  border-radius: 7px;
-  background: linear-gradient(135deg, var(--an-primary, #2d9089), var(--an-type-data, #4a8ac9) 70%, var(--an-type-text, #af52de));
+  border-radius: var(--an-radius-mm);
+  background: linear-gradient(135deg, var(--an-primary), var(--an-type-data) 70%, var(--an-type-text));
   box-shadow: 0 0 0 1px rgba(255,255,255,0.08), 0 2px 8px var(--an-primary-glow, rgba(45,144,137,0.4));
 }
 
@@ -2672,7 +2672,7 @@ function cancelPageEdit() {
 /* 总顶栏内窗控按钮需可见：全局 .wc-btn 为透明背景 + 依赖 currentColor,
    在浅色/未设色场景会"透明不可见"。此处显式上色 (X1.a)。 */
 .app-toolbar .app-toolbar__window-controls .wc-btn {
-  color: var(--an-muted-foreground, #8e8e93);
+  color: var(--an-muted-foreground);
 }
 .app-toolbar .app-toolbar__window-controls .wc-btn:hover {
   color: var(--text, #f5f5f7);
@@ -2686,7 +2686,7 @@ function cancelPageEdit() {
   height: 30px;
   padding: 0 14px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--an-radius-mm);
   font: 500 var(--an-text-base, 12px)/1.4 var(--font-family-body);
   cursor: pointer;
   transition: background 0.15s, opacity 0.15s, border-color 0.15s;
@@ -2699,7 +2699,7 @@ function cancelPageEdit() {
 }
 
 .app-toolbar__btn--primary {
-  background: var(--an-primary, #2d9089);
+  background: var(--an-primary);
   color: var(--an-primary-foreground, #fff);
 }
 
@@ -2723,7 +2723,7 @@ function cancelPageEdit() {
 .app-toolbar__btn--ghost {
   background: transparent;
   border-color: var(--border-color, rgba(255,255,255,0.10));
-  color: var(--an-muted-foreground, #8e8e93);
+  color: var(--an-muted-foreground);
 }
 .app-toolbar__btn--ghost:hover {
   background: var(--content-hover-bg, rgba(255,255,255,0.08));
@@ -2736,7 +2736,7 @@ function cancelPageEdit() {
   width: 30px;
   padding: 0;
   justify-content: center;
-  font-size: 15px;
+  font-size: var(--an-text-lg);
   line-height: 1;
 }
 
@@ -2776,18 +2776,18 @@ function cancelPageEdit() {
   text-align: center;
   padding: 28px 32px;
   border: 1px solid var(--an-border);
-  border-radius: 14px;
+  border-radius: var(--an-radius-xl);
   background: var(--an-card, #18181a);
 }
 /* 「XX工作流暂无节点」标题里的 16px 用户嫌大 → 压到 caption 档 (当前 10px)。
    走 token 不写死 px: 设置面板「主题 → 字号 → 次级 caption」能继续调它 */
 .app-empty-wf__title { font: var(--an-font-caption); font-weight: 600; color: var(--an-foreground, #f5f5f7); margin-bottom: 8px; }
-.app-empty-wf__desc { margin: 0 0 16px; font: var(--an-font-body); line-height: 1.7; color: var(--an-muted-foreground, #8e8e93); }
+.app-empty-wf__desc { margin: 0 0 16px; font: var(--an-font-body); line-height: 1.7; color: var(--an-muted-foreground); }
 .app-empty-wf__btn {
   height: 34px; padding: 0 18px;
-  border: 1px solid var(--an-primary, #2d9089);
-  border-radius: 9px;
-  background: var(--an-primary, #2d9089);
+  border: 1px solid var(--an-primary);
+  border-radius: var(--an-radius-s);
+  background: var(--an-primary);
   color: var(--an-primary-foreground, #fff);
   font: 500 var(--an-text-base, 12px)/1.4 var(--font-family-body);
   cursor: pointer;

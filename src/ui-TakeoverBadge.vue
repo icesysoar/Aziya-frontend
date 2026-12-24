@@ -134,7 +134,7 @@ const inlineText = computed(() => {
      与 --an-error-foreground，那两个全仓从未定义（R16 悬空消费源）。 */
   box-shadow: 0 0 0 1.5px var(--an-card, #18181a);
   color: var(--an-card, #18181a);
-  font-size: 9px;
+  font-size: var(--an-text-xs);
   font-weight: 700;
   line-height: 1;
 }
@@ -144,11 +144,11 @@ const inlineText = computed(() => {
   align-items: center;
   gap: 3px;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: var(--tk-bg);
   border: 1px solid var(--tk-fg);
   color: var(--tk-fg);
-  font-size: 10px;
+  font-size: var(--an-text-xs2);
   font-weight: 600;
   line-height: 1.45;
   white-space: nowrap;

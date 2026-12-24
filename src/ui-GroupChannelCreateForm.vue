@@ -75,11 +75,11 @@ async function submit() {
 }
 .oa-gcf__input {
   padding: 5px 8px;
-  border-radius: 6px;
+  border-radius: var(--an-radius-m);
   border: 1px solid var(--an-border);
   background: var(--an-card, #18181a);
   color: var(--an-card-foreground, #f5f5f7);
-  font-size: 12px;
+  font-size: var(--an-text-sm);
   font-family: inherit;
   outline: none;
 }
@@ -94,10 +94,10 @@ async function submit() {
 .oa-gcf__action {
   padding: 5px 12px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--an-radius-mm);
   background: var(--an-primary, #2d9089);
   color: var(--an-primary-foreground, #ffffff);
-  font-size: 12px;
+  font-size: var(--an-text-sm);
   font-family: inherit;
   cursor: pointer;
 }
@@ -106,10 +106,10 @@ async function submit() {
 .oa-gcf__cancel {
   padding: 5px 10px;
   border: 1px solid var(--an-border);
-  border-radius: 7px;
+  border-radius: var(--an-radius-mm);
   background: transparent;
   color: var(--an-card-foreground, #f5f5f7);
-  font-size: 12px;
+  font-size: var(--an-text-sm);
   font-family: inherit;
   cursor: pointer;
 }

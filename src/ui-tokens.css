@@ -3,7 +3,7 @@
 .sb-card {
   background: var(--an-card);
   border: 1px solid var(--an-border);
-  border-radius: 10px;
+  border-radius: var(--an-avatar-radius);
   transition: border-color 0.2s ease;
 }
 .sb-card:hover { border-color: var(--an-border-strong, #3a3a3a); }

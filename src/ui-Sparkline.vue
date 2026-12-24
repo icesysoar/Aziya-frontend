@@ -3,6 +3,7 @@
 import { computed } from 'vue'
 import './ui-tokens.css'
 const props = defineProps<{ data: number[]; color?: string; height?: number }>()
+/* 默认色 #8ab4f8 无等值 token（--an-accent=#4ea1e7 不等），T03 保留 */
 const color = computed(() => props.color || '#8ab4f8')
 const points = computed(() => {
   const d = props.data || []

@@ -407,7 +407,7 @@ select option {
   justify-content: center;
   padding: 0;
   border: none;
-  border-radius: 3px;
+  border-radius: var(--an-radius-xs);
   background: transparent;
   color: var(--an-muted-foreground);
   cursor: pointer;
@@ -546,7 +546,7 @@ select option {
   width: 34px;
   height: 18px;
   box-sizing: border-box;
-  border-radius: 9px;
+  border-radius: var(--an-radius-s);
   background: var(--an-input);
   border: 1px solid var(--an-input-border);
   transition: background 0.15s ease, border-color 0.15s ease;
@@ -635,7 +635,7 @@ select option {
      而 --an-text-secondary 全仓无定义 ⇒ 永远落 fallback，R16 记一笔悬空消费。
      实际渲染值从来就是 inherit，直写等价且少一笔 token 债。 */
   color: inherit;
-  font-size: 12px;                      /* 参照物容器 text-xs；字形已换成 SVG，这格只管兜底 */
+  font-size: var(--an-text-sm);                      /* 参照物容器 text-xs；字形已换成 SVG，这格只管兜底 */
   line-height: 1;
   cursor: pointer;
   transition: background 0.12s ease, color 0.12s ease;
@@ -693,7 +693,7 @@ select option {
   top: 50%;
   width: 4px;
   height: 62%;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   transform: translate(-50%, -50%);
   background: var(--an-number-accent);
   pointer-events: none;
@@ -727,7 +727,7 @@ select option {
      这一格读起来就像另一个控件；行高写死 20px 是为了让它真的垂直居中
      （输入框默认 line-height:normal，配上绝对定位 inset:0 + padding，字会偏上/偏下，正是"歪"）。 */
   font-family: var(--font-family-body);
-  font-size: 14px;
+  font-size: var(--an-text-lg);
   line-height: 20px;
   /* 2026-12-09 标题内嵌档：数值右对齐（贴近加号），label 占左端 —— 参照 ComfyUI n_jobs 胶囊 */
   text-align: end;
@@ -747,7 +747,7 @@ select option {
   align-items: center;
   padding: 0 2px 0 10px;
   font-family: var(--font-family-body);
-  font-size: 13px;
+  font-size: var(--an-text-base2);
   color: var(--an-card-foreground);
   opacity: 0.92;
   overflow: hidden;
@@ -843,7 +843,7 @@ select option {
   width: 3px;
   height: 60%;
   transform: translate(-50%, -50%);
-  border-radius: 2px;
+  border-radius: var(--an-radius-2xs);
   background: var(--slider-fill);
 }
 /* 低档位（<20%）用警示色说出口 —— 这个状态类此前有生产者、零皮肤，等于没说过话 */

@@ -161,7 +161,7 @@ function openSettings(): void {
   gap: 10px;
   min-height: 0;
 }
-.asum__empty { padding: 14px; font-size: 12px; color: var(--an-muted-foreground, #8e8e93); }
+.asum__empty { padding: 14px; font-size: var(--an-text-sm); color: var(--an-muted-foreground, #8e8e93); }
 
 .asum__hero {
   display: flex;
@@ -169,7 +169,7 @@ function openSettings(): void {
   gap: 12px;
   padding: 12px;
   border: 1px solid var(--an-border);
-  border-radius: 12px;
+  border-radius: var(--an-radius-lg);
   background: var(--an-card, #fff);
 }
 .asum__acts { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
@@ -177,10 +177,10 @@ function openSettings(): void {
   height: 28px;
   padding: 0 12px;
   border: 1px solid var(--an-border);
-  border-radius: 7px;
+  border-radius: var(--an-radius-mm);
   background: var(--an-card, #fff);
   color: var(--an-card-foreground, #f5f5f7);
-  font-size: 12px;
+  font-size: var(--an-text-sm);
   cursor: pointer;
 }
 .asum__btn:hover { background: var(--an-hover, rgba(0, 0, 0, 0.05)); }
@@ -195,22 +195,22 @@ function openSettings(): void {
   min-width: 160px;
   max-height: 220px;
 }
-.asum__menu-item { font-size: 12px; }
-.asum__menu-empty { padding: 8px; font-size: 11.5px; color: var(--an-muted-foreground, #8e8e93); }
+.asum__menu-item { font-size: var(--an-text-sm); }
+.asum__menu-empty { padding: 8px; font-size: var(--an-text-sm); color: var(--an-muted-foreground, #8e8e93); }
 
 .asum__persona {
   padding: 12px;
   border: 1px solid var(--an-border);
-  border-radius: 12px;
+  border-radius: var(--an-radius-lg);
   background: var(--an-card, #fff);
   min-height: 0;
 }
 .asum__persona-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
-.asum__persona-title { font-size: 12px; font-weight: 600; color: var(--an-card-foreground, #f5f5f7); }
-.asum__hint { font-size: 10.5px; color: var(--an-muted-foreground, #8e8e93); }
+.asum__persona-title { font-size: var(--an-text-sm); font-weight: 600; color: var(--an-card-foreground, #f5f5f7); }
+.asum__hint { font-size: var(--an-text-xs); color: var(--an-muted-foreground, #8e8e93); }
 .asum__persona-text {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--an-text-sm);
   line-height: 1.7;
   color: var(--an-card-foreground, #f5f5f7);
   white-space: pre-wrap;

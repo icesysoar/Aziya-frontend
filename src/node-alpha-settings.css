@@ -312,7 +312,7 @@
   background: var(--an-input, var(--comfy-input-bg, #232325));
   color: var(--an-input-foreground, var(--an-card-foreground));
   border: 1px solid var(--an-input-border);
-  border-radius: 8px;
+  border-radius: var(--an-radius-md);
   font: var(--an-font-input);
   padding: 7px 11px;
   outline: none;
@@ -361,7 +361,7 @@
   margin-bottom: 16px;
   padding: 16px;
   border: 1px solid var(--border-default, rgba(255,255,255,0.10));
-  border-radius: 12px;
+  border-radius: var(--an-radius-lg);
   background: linear-gradient(135deg, var(--an-primary, #2d9089), var(--comfy-menu-secondary-bg));
 }
 .alpha-settings__mascot-art {
@@ -383,7 +383,7 @@
   padding: 6px 13px;
   font: 500 var(--an-text-base, 12px)/1.4 var(--font-family-body);
   border: 1px solid var(--an-input-border);
-  border-radius: 8px;
+  border-radius: var(--an-radius-md);
   background: var(--an-card, var(--comfy-input-bg, #232325));
   color: var(--an-foreground, var(--an-card-foreground));
   cursor: pointer;
@@ -479,7 +479,7 @@
   height: 22px;
   padding: 0;
   border: 1px solid var(--border-default);
-  border-radius: 5px;
+  border-radius: var(--an-radius-ms);
   background: transparent;
   cursor: pointer;
 }
@@ -510,7 +510,7 @@
   color: var(--an-card-foreground);
   background: var(--comfy-input-bg, #232325);
   border: 1px solid var(--border-default);
-  border-radius: 5px;
+  border-radius: var(--an-radius-ms);
   text-align: center;
 }
 .alpha-shortcut-desc {
@@ -534,7 +534,7 @@
   padding: 0 10px;
   background: var(--an-input, rgba(255, 255, 255, 0.05));
   border: 1px solid var(--border-default);
-  border-radius: 8px;
+  border-radius: var(--an-radius-md);
   color: var(--text-muted);
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -567,7 +567,7 @@
 .alpha-settings__sc-table {
   margin-top: 10px;
   border: 1px solid var(--border-subtle);
-  border-radius: 10px;
+  border-radius: var(--an-avatar-radius);
   overflow: hidden;
   background: var(--an-input, rgba(255, 255, 255, 0.03));
 }
@@ -612,7 +612,7 @@
 }
 .alpha-settings__sc-plus {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--an-text-xs);
 }
 .alpha-settings__kbd {
   display: inline-flex;
@@ -622,12 +622,12 @@
   padding: 2px 7px;
   font: var(--an-font-caption);
   font-family: var(--font-family-mono, monospace);
-  font-size: 11.5px;
+  font-size: var(--an-text-sm);
   color: var(--an-card-foreground);
   background: var(--comfy-input-bg, rgba(255, 255, 255, 0.06));
   border: 1px solid var(--border-default);
   border-bottom-width: 2px;
-  border-radius: 6px;
+  border-radius: var(--an-radius-m);
   line-height: 1.4;
   white-space: nowrap;
 }
@@ -646,7 +646,7 @@
   padding: 4px 8px;
   background: var(--an-input, rgba(255,255,255,0.05));
   border: 1px solid var(--an-border);
-  border-radius: 6px;
+  border-radius: var(--an-radius-m);
 }
 .alpha-settings__model-id { font: var(--an-font-caption); font-family: var(--font-family-mono, monospace); color: var(--an-foreground, #f5f5f7); }
 .alpha-settings__model-del {
@@ -668,9 +668,9 @@
   background: var(--an-muted-foreground, #8e8e93);
   display: inline-block; flex-shrink: 0;
 }
-.alpha-settings__dot--ok { background: #34c759; }
+.alpha-settings__dot--ok { background: var(--success); }
 .alpha-settings__badge {
-  padding: 1px 6px; border-radius: 4px;
+  padding: 1px 6px; border-radius: var(--an-radius-sm);
   background: var(--an-input, rgba(255,255,255,0.06));
   border: 1px solid var(--an-border);
   color: var(--an-muted-foreground, #8e8e93);
@@ -693,7 +693,7 @@
   display: flex; flex-direction: column; gap: 10px;
   padding: 12px;
   border: 1px solid var(--an-border);
-  border-radius: 10px;
+  border-radius: var(--an-avatar-radius);
   background: var(--an-input, rgba(255,255,255,0.03));
 }
 .alpha-settings__models-title { font: var(--an-font-heading); color: var(--an-foreground, #f5f5f7); }
@@ -704,7 +704,7 @@
   padding: 12px;
   background: var(--an-card, #18181a);
   border: 1px solid var(--an-border);
-  border-radius: 10px;
+  border-radius: var(--an-avatar-radius);
   transition: border-color 0.15s ease;
 }
 .alpha-settings__model-edit:hover { border-color: var(--an-input-border); }
@@ -719,7 +719,7 @@
 .alpha-settings__icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; flex-shrink: 0;
-  border: none; border-radius: 7px;
+  border: none; border-radius: var(--an-radius-mm);
   background: transparent;
   color: var(--an-muted-foreground, #8e8e93);
   cursor: pointer;
@@ -736,7 +736,7 @@
   display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
   padding: 10px;
   border: 1px dashed var(--an-border);
-  border-radius: 8px;
+  border-radius: var(--an-radius-md);
 }
 .alpha-settings__edit-ops { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 /* ui-43 质感升级: 主按钮 = 主色微渐变 + 投影 (高级感核心件) */
@@ -757,7 +757,7 @@
 /* ui-43 质感升级: provider 卡 = 柔和边框 + hover 提亮 + 微投影 */
 .alpha-settings__provider {
   border: 1px solid var(--an-border);
-  border-radius: 10px;
+  border-radius: var(--an-avatar-radius);
   background: var(--an-card, var(--comfy-menu-secondary-bg));
   padding: 12px 14px;
   margin-bottom: 12px;
@@ -824,7 +824,7 @@
   gap: 20px;
   padding: 24px;
   border: 1px solid var(--border-default, rgba(255, 255, 255, 0.10));
-  border-radius: 12px;
+  border-radius: var(--an-radius-lg);
   background:
     radial-gradient(130% 170% at 0% 0%, var(--an-primary-bg), transparent 62%),
     radial-gradient(110% 150% at 100% 100%, color-mix(in srgb, var(--an-primary, #2d9089) 7%, transparent), transparent 58%),
@@ -855,7 +855,7 @@
 
 .alpha-settings__about-name {
   font: var(--an-font-display);
-  font-size: 23px;
+  font-size: var(--an-text-2xl);
   line-height: 1.25;
   letter-spacing: 0.2px;
   color: var(--an-card-foreground);
@@ -864,7 +864,7 @@
 /* 版本徽章: 主色描边 pill, 版本号来自 package.json 单一真相源 */
 .alpha-settings__about-version-badge {
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   border: 1px solid var(--an-primary, #2d9089);
   background: var(--an-primary-bg);
   color: var(--an-primary);
@@ -886,7 +886,7 @@
 /* 信息分组卡: 行间 border 分隔, 同卡归属 (iOS 设置页分组范式) */
 .alpha-settings__about-group {
   border: 1px solid var(--border-default, rgba(255, 255, 255, 0.10));
-  border-radius: 12px;
+  border-radius: var(--an-radius-lg);
   background: var(--card, var(--an-card, var(--comfy-menu-bg, #18181a)));
   overflow: hidden;
 }
@@ -934,7 +934,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 3px 12px;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   border: 1px solid var(--border-default, rgba(255, 255, 255, 0.10));
   background: var(--comfy-menu-secondary-bg);
   font: var(--an-font-caption);
@@ -981,7 +981,7 @@
   align-items: center;
   gap: 5px;
   padding: 3px 12px;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   border: 1px solid transparent;
   font: var(--an-font-caption);
   letter-spacing: 0.2px;
@@ -1159,7 +1159,7 @@
 
 .alpha-settings__about-runtime-item {
   padding: 3px 12px;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   border: 1px dashed var(--border-default, rgba(255, 255, 255, 0.10));
   background: transparent;
   color: var(--an-muted-foreground, var(--an-card-foreground));
@@ -1203,7 +1203,7 @@
   flex-direction: column;
   gap: 12px;
   padding: 20px;
-  border-radius: 12px;
+  border-radius: var(--an-radius-lg);
   background: var(--card, var(--an-card, var(--comfy-menu-bg, #18181a)));
   border: 1px solid var(--border-default);
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45), 0 2px 12px rgba(0, 0, 0, 0.35);
@@ -1228,7 +1228,7 @@
 .alpha-confirm-dialog__btn {
   min-width: 72px;
   padding: 6px 14px;
-  border-radius: 8px;
+  border-radius: var(--an-radius-md);
   border: 1px solid transparent;
   font: var(--an-font-body);
   cursor: pointer;

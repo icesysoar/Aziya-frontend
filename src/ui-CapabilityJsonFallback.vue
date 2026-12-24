@@ -65,7 +65,7 @@ const blockLabel = computed<string>(() => {
 .cap-json-fallback__badge {
   font: var(--an-font-micro); color: var(--an-muted-foreground, #8e8e93);
   border: 1px solid var(--an-border);
-  border-radius: 999px; padding: 1px 8px;
+  border-radius: var(--an-radius-pill); padding: 1px 8px;
   font-family: inherit;
 }
 .cap-json-fallback__json {
@@ -75,7 +75,7 @@ const blockLabel = computed<string>(() => {
   color: var(--an-muted-foreground, #8e8e93);
   background: var(--an-bg-soft, rgba(255,255,255,0.04));
   border: 1px solid var(--an-border);
-  border-radius: 8px;
+  border-radius: var(--an-radius-md);
   white-space: pre-wrap; word-break: break-word;
 }
 .cap-json-fallback__hint {

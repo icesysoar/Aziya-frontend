@@ -344,7 +344,8 @@ watch(imgEl, (el) => { if (el && el.complete) onImgLoad() })
 .crop-mask { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,0.45); display: flex; align-items: center; justify-content: center; }
 .crop-modal {
   display: flex; flex-direction: column; align-items: center; gap: 12px;
-  padding: 12px; border-radius: 12px;
+  padding: 12px; border-radius: var(--an-radius-lg);
+  /* 兜底 #1f1f21 无等值 token，按 T03 口径保留；--paper-surface 暗档真值 #232325、亮档 #f2f2f7 */
   background: var(--an-popover, var(--paper-surface, #1f1f21));
   border: 1px solid var(--an-border);
   box-shadow: 0 16px 48px rgba(0,0,0,0.35);
@@ -352,8 +353,8 @@ watch(imgEl, (el) => { if (el && el.complete) onImgLoad() })
 .crop-modal__head { display: flex; align-items: center; justify-content: space-between; width: 100%; font: var(--an-font-heading); color: var(--an-card-foreground, #f5f5f7); }
 .crop-modal__close { border: none; background: transparent; color: var(--an-muted-foreground, #8e8e93); cursor: pointer; font: var(--an-font-body); }
 .crop-modal__viewport {
-  position: relative; overflow: hidden; border-radius: 8px; outline: none;
-  /* 深色底 + 棋盘格：裁剪场景惯例，不随浅色主题变白（用户实测白屏） */
+  position: relative; overflow: hidden; border-radius: var(--an-radius-md); outline: none;
+  /* 深色底 + 棋盘格：裁剪场景惯例，不随浅色主题变白（用户实测白屏）；#1a1a1a/#262626 无等值 token，T03 保留 */
   background-color: #1a1a1a;
   background-image:
     linear-gradient(45deg, #262626 25%, transparent 25%, transparent 75%, #262626 75%),
@@ -372,25 +373,26 @@ watch(imgEl, (el) => { if (el && el.complete) onImgLoad() })
 }
 .crop-modal__frame {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-  border: 2px solid var(--an-primary, #2d9089); border-radius: 10px; pointer-events: none;
+  border: 2px solid var(--an-primary, #2d9089); border-radius: var(--an-avatar-radius); pointer-events: none;
 }
 .crop-modal__scale { display: flex; align-items: center; gap: 8px; width: 100%; font: var(--an-font-micro); color: var(--an-muted-foreground, #8e8e93); }
 .crop-modal__scale input { flex: 1; accent-color: var(--an-primary, #2d9089); }
 .crop-modal__scale input:disabled { opacity: 0.4; cursor: not-allowed; }
 .crop-modal__zoom {
-  width: 26px; height: 26px; flex: none; border-radius: 6px; cursor: pointer;
+  width: 26px; height: 26px; flex: none; border-radius: var(--an-radius-m); cursor: pointer;
   border: 1px solid var(--an-border);
   background: transparent; color: var(--an-card-foreground, #f5f5f7);
   font: var(--an-font-body); line-height: 1; padding: 0;
 }
 .crop-modal__zoom:hover { border-color: var(--an-primary, #2d9089); }
 .crop-modal__pct { min-width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
+/* #e0a13a 与 --an-warning(#ff9f0a) 不等值，T03 保留 */
 .crop-modal__pct--warn { color: #e0a13a; }
 .crop-modal__hint { margin: -4px 0 0; font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); }
 .crop-modal__warn { margin: -4px 0 0; font: var(--an-font-caption); color: #e0a13a; line-height: 1.5; }
 .crop-modal__actions { display: flex; gap: 10px; }
 .crop-modal__btn {
-  padding: 6px 18px; border-radius: 8px; border: 1px solid var(--an-border);
+  padding: 6px 18px; border-radius: var(--an-radius-md); border: 1px solid var(--an-border);
   background: transparent; color: var(--an-card-foreground, #f5f5f7); font: var(--an-font-body); font-family: inherit; cursor: pointer;
 }
 .crop-modal__btn--primary { background: var(--an-primary, #2d9089); border-color: var(--an-primary, #2d9089); color: var(--an-primary-foreground, #ffffff); }

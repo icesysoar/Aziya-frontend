@@ -2256,13 +2256,13 @@ async function appResizePanel(input: { panel: string; width?: number; height?: n
   justify-content: center;
   padding-top: 10px;
   border: 1px dashed var(--an-primary, #2d9089);
-  border-radius: 8px;
+  border-radius: var(--an-radius-md);
   background: color-mix(in srgb, var(--an-primary, #2d9089) 9%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--an-primary, #2d9089) 18%, transparent);
 }
 .app-dock__drop-band-label {
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: var(--an-primary, #2d9089);
   color: var(--an-primary-foreground, #fff);
   font: 600 11px var(--font-family-body);

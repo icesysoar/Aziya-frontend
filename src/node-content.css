@@ -83,7 +83,7 @@
   color: var(--an-muted-foreground, #8e8e93);
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  font-size: 10px;
+  font-size: var(--an-text-xs2);
   opacity: 0.75;
 }
 .node-content__params-body {

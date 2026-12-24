@@ -225,6 +225,7 @@ export default defineComponent({
         // 自定义主题拾色器行 (写入 customColors[cssVar])
         function borderFallback() {
             // 边框 token 是 rgba(…, 0.10)，拾色器只能给实色；用同深度的一档近似，别拿纯黑冒充
+            // T03：#3A3A3C/#E5E5EA 无逐字等值 token（--an-border-strong=#3a3a3a 差一位），保留
             return themeStore.isDark() ? '#3A3A3C' : '#E5E5EA';
         }
         function themeModeDark() { return themeStore.isDark() }
@@ -1082,9 +1083,9 @@ export default defineComponent({
             if (!extFetched && !extRows.value.length && !extErr.value) { extFetched = true; void refreshExtensions(); }
             const rowView = (r: any) => h('div', { class: 'alpha-settings__provider', style: 'display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border-default,#3a3a3a);border-radius:8px' }, [
                 h('div', { style: 'flex:1;min-width:0' }, [
-                    h('div', { style: 'font-size:13px;font-weight:600' }, `${r.name}  v${r.version}`),
-                    h('div', { class: 'alpha-settings__panel-desc', style: 'font-size:11px;word-break:break-all' }, r.dir),
-                    h('div', { class: 'alpha-settings__panel-desc', style: 'font-size:11px' },
+                    h('div', { style: 'font-size:var(--an-text-base2);font-weight:600' }, `${r.name}  v${r.version}`),
+                    h('div', { class: 'alpha-settings__panel-desc', style: 'font-size:var(--an-text-xs);word-break:break-all' }, r.dir),
+                    h('div', { class: 'alpha-settings__panel-desc', style: 'font-size:var(--an-text-xs)' },
                         r.enabled ? (r.loaded ? '已启用（本会话已装载）' : '已启用（重启后生效，或本次装载失败——看主进程日志）') : '已停用'),
                 ]),
                 h('button', { class: 'alpha-settings__btn', type: 'button', disabled: extBusy.value, onClick: () => toggleExtension(r) },
@@ -1888,6 +1889,7 @@ export default defineComponent({
                         // ── 列表态: 一行卡片 ──
                         // advisory 目录徽标（已发现 N = 端点实时发现；内置目录 = 回退）+ 发现错误诊断
                         const pv = providers.value[id] as { discovered?: boolean; error?: string | null; models?: unknown[] } | undefined
+                        // T03：探针色 #4CA19B/#9D3636 无逐字等值 token，保留（与 QueueDrawer 状态表同族）
                         const discoBadge = pv && pv.discovered
                             ? h('span', { class: 'alpha-settings__badge', style: 'color:#4CA19B', title: '模型目录来自端点实时发现' }, '已发现 ' + ((pv.models || []).length))
                             : (pv && pv.error && configured

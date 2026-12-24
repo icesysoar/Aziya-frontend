@@ -151,7 +151,7 @@ onMounted(load)
 </template>
 
 <style scoped>
-.pgp { display: flex; flex-direction: column; border: 1px solid var(--an-border); border-radius: 10px; overflow: hidden; }
+.pgp { display: flex; flex-direction: column; border: 1px solid var(--an-border); border-radius: var(--an-avatar-radius); overflow: hidden; }
 .pgp__head {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px;
   border: none; background: transparent; cursor: pointer; text-align: left;
@@ -182,7 +182,7 @@ onMounted(load)
 .pgp__field { flex: 1; min-width: 0; }
 .pgp__acts { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--an-border); }
 .pgp__btn {
-  padding: 4px 12px; border-radius: 7px; cursor: pointer; font: var(--an-font-caption); font-family: inherit;
+  padding: 4px 12px; border-radius: var(--an-radius-mm); cursor: pointer; font: var(--an-font-caption); font-family: inherit;
   border: 1px solid var(--an-border);
   background: transparent; color: var(--an-card-foreground, #f5f5f7);
 }
@@ -191,9 +191,11 @@ onMounted(load)
 .pgp__btn--primary { background: var(--an-primary, #2d9089); border-color: transparent; color: var(--an-primary-foreground, #ffffff); }
 .pgp__btn--primary:hover { background: var(--an-primary-hover, #36a89f); }
 .pgp__btn--ghost { border-color: transparent; color: var(--an-muted-foreground, #8e8e93); }
+/* #e5484d 与 --an-danger(#ff453a) 不等值，T03 保留 */
 .pgp__btn--ghost:hover { color: #e5484d; border-color: #e5484d; }
 .pgp__warn {
   margin: 0; padding: 6px 10px; font: var(--an-font-caption);
+  /* 同上方 #e5484d：无等值 token，T03 保留 */
   color: #e5484d; border-top: 1px solid var(--an-divider, rgba(255,255,255,0.06));
 }
 .pgp__notice {

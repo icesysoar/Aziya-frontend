@@ -24,7 +24,7 @@ const ui = useUiStore()
   min-height: 180px;
   background: var(--an-card);
   border: 1px solid var(--an-border);
-  border-radius: 8px;
+  border-radius: var(--an-radius-md);
   overflow: hidden;
 }
 </style>

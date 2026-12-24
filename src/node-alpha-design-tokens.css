@@ -14,6 +14,15 @@
      消费一律带本真值作 fallback, 对账由 R16 把关。 */
   --an-radius-sm: 4px;
   --an-radius-md: 8px;
+  /* T03 扩档：圆角细分子档（消费实测裸值 2/3/5/6/7/9px 各归其位；
+     5/6/7px 与既有 --an-btn-tile-radius/--an-btn-filled-radius 同源真值；
+     999/9999px 一律走 pill、22/25px 属组件特形不立档） */
+  --an-radius-2xs: 2px;  /* 最细子档：内嵌小元素描边圆角 */
+  --an-radius-xs: 3px;   /* sm 之下的细子档 */
+  --an-radius-ms: 5px;   /* 介于 sm(4) 与 md(8) 的中档，与 --an-btn-tile-radius 同源 */
+  --an-radius-m: 6px;    /* ms 与 md 之间，与 --an-btn-filled-radius 同源 */
+  --an-radius-mm: 7px;   /* md 之下的近档，同源真值 */
+  --an-radius-s: 9px;    /* md(8) 与 lg(12) 之间的小过渡档 */
 
   /* ── 按钮几何 token（2026-12-17 收编散点；JS 真相源 = node-plate-tokens.ts BUTTON）──
      面板按钮族此前在 azb / runbar / workbench / editor-shell 各写各的 px，
@@ -47,9 +56,9 @@
   --an-control-pad-menu: 4px;
   --an-control-menu-item-pad-y: 6px;
   --an-control-menu-item-pad-x: 10px;
-  --an-control-font-size-micro: 11px;
-  --an-control-font-size-base: 12px;
-  --an-control-font-size-menu: 14px;
+  --an-control-font-size-micro: var(--an-text-xs);
+  --an-control-font-size-base: var(--an-text-sm);
+  --an-control-font-size-menu: var(--an-text-lg);
   --an-control-btn-height: 22px;
   --an-control-select-height: 28px;
   --an-control-select-height-md: 26px;
@@ -161,6 +170,18 @@
      = 120ms cubic-bezier(0.2,0.7,0.3,1)，壳此前零「时长+曲线」成对 token，
      包只能内联。收归壳后包侧写 var(--an-transition) 即可。 */
   --an-transition: 120ms cubic-bezier(0.2, 0.7, 0.3, 1);
+  /* ── 动效刻度（T02 2026-12-24 补齐）：此前壳只有 1 对成对 token，
+     下拉/弹窗/浮层要统一动效必须先有「时长 × 曲线」两把尺。纯加法，不动既有值。
+     时长三档：instant(微反馈) / base(控件态) / slow(浮层进出)；
+     曲线三档：out(通用出场) / in-out(形变) / spring(弹性，仅 toast/徽标)。 */
+  --an-ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --an-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --an-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --an-dur-instant: 80ms;
+  --an-dur-base: var(--an-transition); /* 120ms 成对档，保持旧引用等价 */
+  --an-dur-slow: 200ms;
+  --an-transition-slow: var(--an-dur-slow) var(--an-ease-out);
+  --an-transition-instant: var(--an-dur-instant) var(--an-ease-out);
 
   /* ── 尺寸 ── */
   --sidebar-w: 248px;
@@ -364,6 +385,17 @@
   --an-z-node-page: 9000;
   --an-z-fan: 10001;
   --an-z-context-menu: 10050;
+  /* ── z-index 全层刻度（T02 2026-12-24 补齐）：壳内散落 z-index 实测有
+     0/1/2/3/5/6/7/8/20/30/40/60/90/300/2600/4000/10000 等十几档。
+     全量收编不现实，先把「浮层语义」这七档立成尺（新代码消费、旧代码渐进迁），
+     取值取既有高频值的语义化归位，不发明新层级。纯加法。 */
+  --an-z-base: 0;            /* 常规流内 */
+  --an-z-raised: 10;         /* 卡片/面板抬起（原散落 1/2/5 的语义归位） */
+  --an-z-sticky: 20;         /* 吸顶/栏内固定（原 20 高频档） */
+  --an-z-overlay: 1000;      /* 遮罩层 */
+  --an-z-modal: 2000;        /* 模态弹窗 */
+  --an-z-toast: 3000;        /* toast/通知，恒在 modal 之上 */
+  --an-z-tooltip: 4000;      /* 悬停提示，恒最高 */
   --an-leading-normal: 1.5;
   --error-bg: rgba(255, 69, 58, 0.08);
   /* R16 清偿（2026-10-03，）：下列 token 此前全仓无定义，消费处一律带 fallback
@@ -715,7 +747,7 @@
 *::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.16);
-  border-radius: 6px;
+  border-radius: var(--an-radius-m);
   border: 2px solid transparent;
   background-clip: content-box;
 }
@@ -845,7 +877,7 @@
   --dsh-composer-stack-gap: 6px;
   --dsh-composer-text-max-height: 336px;
   --dsh-content-font-delta-secondary: 0px;
-  --dsh-content-font-size-secondary: 13px;
+  --dsh-content-font-size-secondary: var(--an-text-base2);
   --dsh-conversation-viewport-height: 100%;
   --dsh-dockkit-float-top: calc(var(--dsh-windows-titlebar-height) + 20px);
   --dsh-file-type-default-color: var(--dsw-static-deepseek-500);
@@ -871,7 +903,7 @@
   --dsh-windows-popup-start: 84px;
   --dsl-code-block-background: var(--dsw-alias-markdown-code-block);
   --dsl-code-block-banner-background-color: var(--dsw-alias-markdown-code-block-banner);
-  --dsl-code-block-banner-font: 11px/18px var(--dsw-font-family);
+  --dsl-code-block-banner-font: var(--an-text-xs)/18px var(--dsw-font-family);
   --dsl-code-block-border-radius: var(--dsw-radius-lg);
   --dsl-code-block-content-font: var(--dsw-font-markdown-code-block);
   --dsl-code-block-line-white-space: pre;
@@ -1169,7 +1201,7 @@
   --dsh-code-font-delta: calc(var(--dsh-code-font-size, 11px) - 11px);
   --dsh-content-font-delta: calc(var(--dsh-content-font-size, 14px) - 14px);
   --dsh-content-font-delta-secondary: calc(var(--dsh-content-font-size-secondary) - 13px);
-  --dsh-content-font-size: 14px;
+  --dsh-content-font-size: var(--an-text-lg);
   --dsh-content-font-size-secondary: min(calc(var(--dsh-content-font-size, 14px) - 1px), max(13px, calc(var(--dsh-content-font-size, 14px) - 2px)));
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l1);
   --dsh-scrollbar-thumb-border: 0px;
@@ -1319,26 +1351,26 @@
   --dsw-focus-ring-color: transparent;
   --dsw-font-base-16: 16px/24px var(--dsw-font-family);
   --dsw-font-base-16-font-family: var(--dsw-font-family);
-  --dsw-font-base-16-font-size: 16px;
+  --dsw-font-base-16-font-size: var(--an-text-xl);
   --dsw-font-base-16-font-style: normal;
   --dsw-font-base-16-font-weight: 400;
   --dsw-font-base-16-line-height: 24px;
   --dsw-font-base-strong-16: 500 16px/24px var(--dsw-font-family);
   --dsw-font-base-strong-16-font-family: var(--dsw-font-family);
-  --dsw-font-base-strong-16-font-size: 16px;
+  --dsw-font-base-strong-16-font-size: var(--an-text-xl);
   --dsw-font-base-strong-16-font-style: normal;
   --dsw-font-base-strong-16-font-weight: 500;
   --dsw-font-base-strong-16-line-height: 24px;
   --dsw-font-family: var(--dsh-font-family-text, var(--dsh-font-family-text-default)), var(--dsh-font-family-text-default);
   --dsw-font-l-20: 500 20px/28px var(--dsw-font-family);
   --dsw-font-l-20-font-family: var(--dsw-font-family);
-  --dsw-font-l-20-font-size: 20px;
+  --dsw-font-l-20-font-size: var(--an-text-xl);
   --dsw-font-l-20-font-style: normal;
   --dsw-font-l-20-font-weight: 500;
   --dsw-font-l-20-line-height: 28px;
   --dsw-font-m-18: 500 16px/28px var(--dsw-font-family);
   --dsw-font-m-18-font-family: var(--dsw-font-family);
-  --dsw-font-m-18-font-size: 16px;
+  --dsw-font-m-18-font-size: var(--an-text-xl);
   --dsw-font-m-18-font-style: normal;
   --dsw-font-m-18-font-weight: 500;
   --dsw-font-m-18-line-height: 28px;
@@ -1410,24 +1442,24 @@
   --dsw-font-markdown-h4-line-height: calc(24px + var(--dsh-content-font-delta));
   --dsw-font-markdown-small: 12px/20px var(--dsw-font-family);
   --dsw-font-markdown-small-font-family: var(--dsw-font-family);
-  --dsw-font-markdown-small-font-size: 12px;
+  --dsw-font-markdown-small-font-size: var(--an-text-sm);
   --dsw-font-markdown-small-font-style: normal;
   --dsw-font-markdown-small-font-weight: 400;
   --dsw-font-markdown-small-italic: italic 12px/20px var(--dsw-font-family);
   --dsw-font-markdown-small-italic-font-family: var(--dsw-font-family);
-  --dsw-font-markdown-small-italic-font-size: 12px;
+  --dsw-font-markdown-small-italic-font-size: var(--an-text-sm);
   --dsw-font-markdown-small-italic-font-style: italic;
   --dsw-font-markdown-small-italic-font-weight: 400;
   --dsw-font-markdown-small-italic-line-height: 20px;
   --dsw-font-markdown-small-line-height: 20px;
   --dsw-font-markdown-small-strong: 600 12px/20px var(--dsw-font-family);
   --dsw-font-markdown-small-strong-font-family: var(--dsw-font-family);
-  --dsw-font-markdown-small-strong-font-size: 12px;
+  --dsw-font-markdown-small-strong-font-size: var(--an-text-sm);
   --dsw-font-markdown-small-strong-font-style: normal;
   --dsw-font-markdown-small-strong-font-weight: 600;
   --dsw-font-markdown-small-strong-italic: italic 600 12px/20px var(--dsw-font-family);
   --dsw-font-markdown-small-strong-italic-font-family: var(--dsw-font-family);
-  --dsw-font-markdown-small-strong-italic-font-size: 12px;
+  --dsw-font-markdown-small-strong-italic-font-size: var(--an-text-sm);
   --dsw-font-markdown-small-strong-italic-font-style: italic;
   --dsw-font-markdown-small-strong-italic-font-weight: 600;
   --dsw-font-markdown-small-strong-italic-line-height: 20px;
@@ -1446,55 +1478,55 @@
   --dsw-font-markdown-table-line-height: calc(22px + var(--dsh-content-font-delta-secondary, 0px));
   --dsw-font-s-14: 14px/22px var(--dsw-font-family);
   --dsw-font-s-14-font-family: var(--dsw-font-family);
-  --dsw-font-s-14-font-size: 14px;
+  --dsw-font-s-14-font-size: var(--an-text-lg);
   --dsw-font-s-14-font-style: normal;
   --dsw-font-s-14-font-weight: 400;
   --dsw-font-s-14-line-height: 22px;
   --dsw-font-s-strong-14: 500 14px/22px var(--dsw-font-family);
   --dsw-font-s-strong-14-font-family: var(--dsw-font-family);
-  --dsw-font-s-strong-14-font-size: 14px;
+  --dsw-font-s-strong-14-font-size: var(--an-text-lg);
   --dsw-font-s-strong-14-font-style: normal;
   --dsw-font-s-strong-14-font-weight: 500;
   --dsw-font-s-strong-14-line-height: 22px;
   --dsw-font-xl-24: 600 24px/32px var(--dsw-font-family);
   --dsw-font-xl-24-font-family: var(--dsw-font-family);
-  --dsw-font-xl-24-font-size: 24px;
+  --dsw-font-xl-24-font-size: var(--an-text-3xl);
   --dsw-font-xl-24-font-style: normal;
   --dsw-font-xl-24-font-weight: 600;
   --dsw-font-xl-24-line-height: 32px;
   --dsw-font-xs-13: 13px/20px var(--dsw-font-family);
   --dsw-font-xs-13-font-family: var(--dsw-font-family);
-  --dsw-font-xs-13-font-size: 13px;
+  --dsw-font-xs-13-font-size: var(--an-text-base2);
   --dsw-font-xs-13-font-style: normal;
   --dsw-font-xs-13-font-weight: 400;
   --dsw-font-xs-13-line-height: 20px;
   --dsw-font-xs-strong-13: 500 13px/20px var(--dsw-font-family);
   --dsw-font-xs-strong-13-font-family: var(--dsw-font-family);
-  --dsw-font-xs-strong-13-font-size: 13px;
+  --dsw-font-xs-strong-13-font-size: var(--an-text-base2);
   --dsw-font-xs-strong-13-font-style: normal;
   --dsw-font-xs-strong-13-font-weight: 500;
   --dsw-font-xs-strong-13-line-height: 20px;
   --dsw-font-xxs-12: 12px/18px var(--dsw-font-family);
   --dsw-font-xxs-12-font-family: var(--dsw-font-family);
-  --dsw-font-xxs-12-font-size: 12px;
+  --dsw-font-xxs-12-font-size: var(--an-text-sm);
   --dsw-font-xxs-12-font-style: normal;
   --dsw-font-xxs-12-font-weight: 400;
   --dsw-font-xxs-12-line-height: 18px;
   --dsw-font-xxs-strong-12: 500 12px/18px var(--dsw-font-family);
   --dsw-font-xxs-strong-12-font-family: var(--dsw-font-family);
-  --dsw-font-xxs-strong-12-font-size: 12px;
+  --dsw-font-xxs-strong-12-font-size: var(--an-text-sm);
   --dsw-font-xxs-strong-12-font-style: normal;
   --dsw-font-xxs-strong-12-font-weight: 500;
   --dsw-font-xxs-strong-12-line-height: 18px;
   --dsw-font-xxxs-11: 11px/14px var(--dsw-font-family);
   --dsw-font-xxxs-11-font-family: var(--dsw-font-family);
-  --dsw-font-xxxs-11-font-size: 11px;
+  --dsw-font-xxxs-11-font-size: var(--an-text-xs);
   --dsw-font-xxxs-11-font-style: normal;
   --dsw-font-xxxs-11-font-weight: 400;
   --dsw-font-xxxs-11-line-height: 14px;
   --dsw-font-xxxs-strong-11: 500 11px/14px var(--dsw-font-family);
   --dsw-font-xxxs-strong-11-font-family: var(--dsw-font-family);
-  --dsw-font-xxxs-strong-11-font-size: 11px;
+  --dsw-font-xxxs-strong-11-font-size: var(--an-text-xs);
   --dsw-font-xxxs-strong-11-font-style: normal;
   --dsw-font-xxxs-strong-11-font-weight: 500;
   --dsw-font-xxxs-strong-11-line-height: 14px;

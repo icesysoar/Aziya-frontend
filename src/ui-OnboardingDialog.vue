@@ -114,7 +114,7 @@ function openModelSettings(): void {
   width: min(420px, calc(100vw - 48px));
   padding: 26px 28px;
   border: 1px solid var(--an-border);
-  border-radius: 14px;
+  border-radius: var(--an-radius-xl);
   background: var(--an-card, #fff);
   color: var(--an-foreground);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.22);
@@ -122,23 +122,23 @@ function openModelSettings(): void {
 .ob-dots { display: flex; gap: 6px; margin-bottom: 14px; }
 .ob-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--an-border); }
 .ob-dot.is-on { background: var(--an-primary, #2d9089); }
-.ob-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
-.ob-desc { margin: 0 0 16px; font-size: 13px; line-height: 1.7; color: var(--an-muted-foreground, #8e8e93); }
+.ob-title { margin: 0 0 8px; font-size: var(--an-text-2xl); font-weight: 600; }
+.ob-desc { margin: 0 0 16px; font-size: var(--an-text-base2); line-height: 1.7; color: var(--an-muted-foreground, #8e8e93); }
 .ob-input {
   width: 100%; height: 36px; padding: 0 12px; margin-bottom: 14px;
-  border: 1px solid var(--an-border); border-radius: 9px;
-  background: transparent; color: inherit; font-size: 13px;
+  border: 1px solid var(--an-border); border-radius: var(--an-radius-s);
+  background: transparent; color: inherit; font-size: var(--an-text-base2);
 }
 .ob-actions { display: flex; justify-content: flex-end; gap: 10px; }
 .ob-skip {
-  height: 32px; padding: 0 14px; border: none; border-radius: 8px;
+  height: 32px; padding: 0 14px; border: none; border-radius: var(--an-radius-md);
   background: transparent; color: var(--an-muted-foreground, #8e8e93);
-  font-size: 13px; cursor: pointer;
+  font-size: var(--an-text-base2); cursor: pointer;
 }
 .ob-main {
-  height: 32px; padding: 0 16px; border: none; border-radius: 8px;
+  height: 32px; padding: 0 16px; border: none; border-radius: var(--an-radius-md);
   background: var(--an-primary, #2d9089); color: var(--an-primary-foreground, #fff);
-  font-size: 13px; cursor: pointer;
+  font-size: var(--an-text-base2); cursor: pointer;
 }
 .ob-main:disabled { opacity: 0.5; cursor: default; }
 </style>

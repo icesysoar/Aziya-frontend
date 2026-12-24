@@ -83,7 +83,7 @@
 .node-editor-shell .alpha-node__handle--promoted {
   width: 12px !important;
   height: 12px !important;
-  border-radius: 2px !important;
+  border-radius: var(--an-radius-2xs) !important;
   transform: rotate(45deg) !important;
   border: 1px solid var(--an-accent, #4ea1e7) !important;
   outline: 1px dashed rgba(78, 161, 231, 0.45) !important;
@@ -302,7 +302,7 @@
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  border-radius: 6px !important;
+  border-radius: var(--an-radius-m) !important;
   padding: 3px !important;
   background: var(--node-color, var(--an-muted, #8e8e93)) !important;
   color: var(--node-color, var(--an-muted, #8e8e93)) !important;
@@ -372,7 +372,7 @@
   /* ui-57-2: 白色系硬编码 → --an-* token（暗色取值与原来**逐位一致** = 零视觉变更；
      亮主题下由 [data-theme] 覆盖块给出对偶值，修掉「亮底白边/白底不可见」） */
   border: 1px solid var(--an-border);
-  border-radius: 8px;
+  border-radius: var(--an-radius-md);
   background: var(--an-bg-soft, rgba(255, 255, 255, 0.04));
 }
 .node-editor-shell .alpha-node__result-title {
@@ -422,7 +422,7 @@
   border: 1px solid var(--border-default, rgba(255, 255, 255, 0.10));
   color: var(--content-hover-fg, #f5f5f7);
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: var(--an-radius-sm);
   padding: 0;
   transition: background 0.15s;
 }
@@ -430,8 +430,8 @@
   background: var(--interface-panel-hover-surface, #2c2c2e);
 }
 /* 2026-11-02 参照物定档：这一对是端点圆角（外侧全圆、内侧贴边方），不是 4px 方角 */
-.alpha-zoom-btn--in { border-radius: 0 999px 999px 0; }
-.alpha-zoom-btn--out { border-radius: 999px 0 0 999px; border-right: none; }
+.alpha-zoom-btn--in { border-radius: 0 var(--an-radius-pill) var(--an-radius-pill) 0; }
+.alpha-zoom-btn--out { border-radius: var(--an-radius-pill) 0 0 var(--an-radius-pill); border-right: none; }
 
 /* 右侧属性面板切换按钮 (含「节点包市场」入口) */
 .alpha-workspace-toggle-panel {
@@ -443,7 +443,7 @@
   background: transparent;
   color: var(--an-muted-foreground, #8e8e93);
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--an-radius-m);
   cursor: pointer;
   transition: all 0.15s;
 }
@@ -1221,7 +1221,7 @@
 /* 端口腔：收起态是方头小块（Houdini 的接口是形状边缘上的小方块，不是圆点） */
 .node-editor-shell .alpha-node--compact .alpha-node__handle,
 .node-editor-shell .alpha-node--collapsed .alpha-node__handle {
-  border-radius: 2px;
+  border-radius: var(--an-radius-2xs);
 }
 
 /* --compact 条与 --collapsed 卡此前各有一段「左右 padding / 板内间距」的口径；现在两态共用上面那块瓦片（内边距在 .alpha-node__tile 上；左 26 让操作件、右 22 让旗标），板体自身不再留内边距 */
@@ -1446,7 +1446,7 @@
   z-index: 60;
   padding: 2px 7px;
   border: 1px solid var(--an-plate-border);
-  border-radius: 3px;
+  border-radius: var(--an-radius-xs);
   background: var(--an-tooltip-bg);
   color: var(--an-foreground, #f5f5f7);
   font-size: var(--an-text-xs);
@@ -1965,7 +1965,7 @@
 }
 /* ── 边界块的「能点 / 已选中」两态──────────────────────────────────；上面那段五轮定下来的**素度一个字不动**：仍是裸端口列、透明底、无卡片壳、无投影；这里补的只有「状态」这一层读法。原先它直接吃普通节点那条选中环；（`.alpha-node--selected` 的 1px 硬边 + 投影）—— 套在一块无圆角、横跨几十像素的；透明裸块上，屏上读起来是一根莫名其妙的方框线：既不像「这块被选中」；也不像这块自己的东西。形状语言按它自己的来（括号是 4px 圆角），颜色走蓝图档；—— 这两块本来就是同一颗容器的内外两面；悬停**只加深括号线、不加底色**：这块是几百像素宽的透明区，加底就是一整块色斑浮在；画布上，正是前几轮被驳回的「它有形状了」 */
 .alpha-node.alpha-node--subgraph-io {
-  border-radius: 4px;
+  border-radius: var(--an-radius-sm);
   transition: background-color .12s ease, box-shadow .12s ease;
 }
 .alpha-node.alpha-node--subgraph-io:hover .alpha-sgio__bracket {
@@ -1999,14 +1999,14 @@
   border-left: 1px solid var(--an-border);
   border-right: 1px solid var(--an-border);
   border-bottom: 1px solid var(--an-border);
-  border-radius: 0 0 4px 4px;
+  border-radius: 0 0 var(--an-radius-sm) var(--an-radius-sm);
 }
 .alpha-node--subgraph-io--out .alpha-sgio__bracket {
   top: 0;
   border-left: 1px solid var(--an-border);
   border-right: 1px solid var(--an-border);
   border-top: 1px solid var(--an-border);
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--an-radius-sm) var(--an-radius-sm) 0 0;
 }
 /* 轨道里那一枚**滑块** = 选中那一格的底（第四轮，他第 5 条：「选中那个胶囊滑动过来」）；五轮裁定降素：白底描边投影的「浮起胶囊」（照抄顶栏激活页签那版）在裸端口列上成了画布上；最重的一个元素 —— 反客为主。保留「滑动到选中格」这一动态（他点名要的），外观降为一层；极淡的 hover 底：看得出选谁、不跟画布抢。几何口径不变（吃 portLeft，calc 可插值） */
 .alpha-sgio__slider {
@@ -2044,7 +2044,7 @@
   gap: 2px;
   padding: 0 6px;
   border: 1px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: transparent;
   color: var(--an-muted-foreground);
   transition: color 0.15s ease;
@@ -2113,7 +2113,7 @@
   color: var(--an-foreground);
   background: var(--an-input);
   border: 1px solid var(--an-primary);
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   box-shadow: 0 0 0 3px var(--an-primary-tint);
   outline: none;
 }
@@ -2144,7 +2144,7 @@
   margin-left: 6px;
   padding: 1px 6px;
   border: 1px solid var(--an-border);
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   font-size: var(--an-text-xs);
   color: var(--an-muted-foreground);
   background: var(--an-input);
@@ -2193,7 +2193,7 @@
   /* ③：auto 让给标题栏末尾那颗「−」/「+」（一行只留一个 auto 边界 —— 两处都写；auto 会把剩余空间劈成两半，那枚标签就飘到行中间，读起来像"没对齐"）；标签仍紧贴右侧那颗钮左边，靠的是那颗的 margin-left:auto */
   margin-left: 0;
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   font-size: var(--an-text-xs);
   line-height: 1.5;
   white-space: nowrap;
@@ -2555,7 +2555,7 @@
   height: 22px;
   padding: 0 var(--an-space-2, .5rem);
   border: 1px solid var(--an-border);
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: var(--an-card);
   color: var(--an-foreground);
   font: var(--an-font-caption);

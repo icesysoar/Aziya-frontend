@@ -261,40 +261,41 @@ onUnmounted(() => {
   flex-direction: column;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--an-radius-lg);
   box-shadow: 0 12px 36px rgba(0, 0, 0, .22);
   padding: 14px 14px 10px;
   overflow: hidden;
 }
 .w1-start__head { display: flex; align-items: flex-start; gap: 12px; }
 .w1-start__heading { flex: 1 1 auto; min-width: 0; }
-.w1-start__title { margin: 0; font-size: 15px; font-weight: 600; }
-.w1-start__sub { margin: 3px 0 0; font-size: 11.5px; color: var(--an-muted-foreground); line-height: 1.6; }
-.w1-start__legend { margin-left: 6px; padding: 0 5px; border-radius: 4px; }
+.w1-start__title { margin: 0; font-size: var(--an-text-lg); font-weight: 600; }
+.w1-start__sub { margin: 3px 0 0; font-size: var(--an-text-sm); color: var(--an-muted-foreground); line-height: 1.6; }
+.w1-start__legend { margin-left: 6px; padding: 0 5px; border-radius: var(--an-radius-sm); }
+/* #3f9e6a/#c26a5a 无等值 token（--an-success/--an-error 均不等值），T03 保留 */
 .w1-start__legend--ready { color: #3f9e6a; background: color-mix(in srgb, #3f9e6a 14%, transparent); }
 .w1-start__legend--blocked { color: #c26a5a; background: color-mix(in srgb, #c26a5a 14%, transparent); }
 .w1-start__actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
-.w1-start__count { font-size: 11.5px; color: var(--an-muted-foreground); }
+.w1-start__count { font-size: var(--an-text-sm); color: var(--an-muted-foreground); }
 .w1-start__btn {
   appearance: none;
   border: 1px solid var(--border);
   background: transparent;
   color: inherit;
-  border-radius: 6px;
+  border-radius: var(--an-radius-m);
   padding: 3px 9px;
-  font-size: 11.5px;
+  font-size: var(--an-text-sm);
   cursor: pointer;
 }
 .w1-start__btn:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
 .w1-start__btn:disabled { opacity: .55; cursor: default; }
-.w1-start__msg { margin: 10px 0 4px; font-size: 12px; color: var(--an-muted-foreground); }
+.w1-start__msg { margin: 10px 0 4px; font-size: var(--an-text-sm); color: var(--an-muted-foreground); }
 .w1-start__msg--bad { color: var(--destructive-background); }
 .w1-start__inline-retry {
   appearance: none;
   margin-left: 6px;
   padding: 1px 8px;
   border: 1px solid currentColor;
-  border-radius: 5px;
+  border-radius: var(--an-radius-ms);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -322,7 +323,7 @@ onUnmounted(() => {
   gap: 2px 8px;
   padding: 7px 8px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--an-radius-md);
   background: transparent;
   color: inherit;
   text-align: left;
@@ -331,15 +332,15 @@ onUnmounted(() => {
 }
 .w1-start__row:hover { background: color-mix(in srgb, currentColor 6%, transparent); border-color: var(--border); }
 .w1-start__row--active { border-color: color-mix(in srgb, var(--an-accent) 55%, transparent); }
-.w1-start__name { grid-area: name; font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w1-start__name { grid-area: name; font-size: var(--an-text-lg); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 同名不同页：把 page 露出来（用户靠它区分两条「千问2.1 扩展流」） */
-.w1-start__page { grid-area: page; font-size: 10.5px; color: var(--an-muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.w1-start__nodes { grid-area: nodes; font-size: 11px; color: var(--an-muted-foreground); }
+.w1-start__page { grid-area: page; font-size: var(--an-text-xs); color: var(--an-muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w1-start__nodes { grid-area: nodes; font-size: var(--an-text-xs); color: var(--an-muted-foreground); }
 .w1-start__badge {
   grid-area: badge;
   padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 11px;
+  border-radius: var(--an-radius-pill);
+  font-size: var(--an-text-xs);
   color: var(--an-muted-foreground);
   border: 1px solid var(--border);
 }
@@ -350,7 +351,7 @@ onUnmounted(() => {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 11px;
+  font-size: var(--an-text-xs);
   line-height: 1.45;
   color: #c26a5a;
   overflow: hidden;

@@ -47,7 +47,7 @@ function ctrl(action: 'minimize' | 'maximize' | 'close'): void {
   color: var(--an-muted-foreground, #8e8e93);
   background: transparent;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--an-radius-sm);
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }

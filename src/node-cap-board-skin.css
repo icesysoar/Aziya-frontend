@@ -385,7 +385,7 @@
   gap: 4px;
   padding: 3px;
   background: var(--an-input);
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
 }
 /* 页签条自己占一整行（不跟宿主抢宽度）那一档：宽度由内容决定。
    做成规范件的一个修饰类，而不是让每块板子写 `flex: none` —— 皮肤属性只在一条规则里定义。 */
@@ -395,7 +395,7 @@
   top: 3px; bottom: 3px; left: 0;
   z-index: 0;
   pointer-events: none;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: var(--an-card);
   border: 1px solid var(--an-border);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
@@ -409,7 +409,7 @@
   padding: 4px 12px;
   border: none;
   background: none;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   font: var(--font-600-xxs-12) var(--font-family-body);
   color: var(--an-muted-foreground);
   white-space: nowrap;
@@ -450,7 +450,7 @@
    （`#1f9d55` / `#c0392b`）—— 明暗两档都吃同一组死色，切主题时它不跟。值其余照抄现网，
    只把这两格换成 `--an-success` / `--an-error`：**这是一次有意的取色统一**（暗档会更亮一档）。 */
 .azb__btn--decision {
-  font-size: 12px; padding: 4px 10px; border-radius: 7px;
+  font-size: var(--an-text-sm); padding: 4px 10px; border-radius: var(--an-radius-mm);
   border: 1px solid var(--an-border);
   background: var(--an-input); color: var(--an-card-foreground);
   cursor: pointer;
@@ -464,11 +464,11 @@
    高度靠 padding 而不是固定 `--azb-ctl-h`。那种形状是正当的（面板里要的是"能按的东西"），
    缺的只是**它没进规范件**。这一档**逐字照抄现网值、一个数都不改**（= 换名不是改外观），
    且刻意自包含：不与 `.azb__btn` 叠用，免得基类那格固定高度把这块的 padding 撑法洗掉。 */
-.azb__btn--filled { flex-shrink: 0; padding: 4px 10px; border: 1px solid var(--an-border); border-radius: var(--an-btn-filled-radius); background: var(--an-input); color: var(--an-card-foreground); font: 12px var(--font-family-body); cursor: pointer; }
+.azb__btn--filled { flex-shrink: 0; padding: 4px 10px; border: 1px solid var(--an-border); border-radius: var(--an-btn-filled-radius); background: var(--an-input); color: var(--an-card-foreground); font: var(--an-text-sm) var(--font-family-body); cursor: pointer; }
 .azb__btn--filled:hover:not(:disabled) { background: var(--an-primary); color: var(--primary-fg); }
 .azb__btn--filled.is-primary { background: var(--an-primary); color: var(--primary-fg); }
 .azb__btn--filled.is-danger { color: var(--error-text); }
-.azb__btn--filled.is-mini { padding: 2px 8px; font: 11px var(--font-family-body); }
+.azb__btn--filled.is-mini { padding: 2px 8px; font: var(--an-text-xs) var(--font-family-body); }
 
 /* ── 图标钮那一档（气泡操作条那种：只有字形、悬停渐显、即时自绘提示）────────
    2026-10-25 现量：同一件事在两处各写了一份 —— 对话板 `.cap-chat-dialog__op` 与群聊
@@ -480,7 +480,7 @@
 .azb__btn--icon {
   position: relative;
   display: inline-flex; align-items: center; justify-content: center;
-  padding: 3px; border: none; border-radius: 4px;
+  padding: 3px; border: none; border-radius: var(--an-radius-sm);
   background: transparent;
   color: var(--an-muted-foreground);
   cursor: pointer;
@@ -500,11 +500,11 @@
 .azb__btn--icon::after {
   content: attr(aria-label);
   position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
-  padding: 3px 7px; border-radius: 6px; pointer-events: none; white-space: nowrap;
+  padding: 3px 7px; border-radius: var(--an-radius-m); pointer-events: none; white-space: nowrap;
   border: 1px solid var(--an-border);
   background: var(--an-popover); color: var(--an-foreground);
   box-shadow: var(--an-shadow-card);
-  font-size: 10.5px; line-height: 1.4; font-family: var(--font-family-body);
+  font-size: var(--an-text-xs2); line-height: 1.4; font-family: var(--font-family-body);
   opacity: 0; transition: opacity 0.12s ease;
 }
 .azb__btn--icon:not([aria-label])::after { display: none; }
@@ -657,13 +657,13 @@
   padding: 4px;
   background: var(--an-popover, var(--an-panel));
   border: 1px solid var(--an-border);
-  border-radius: 10px;
+  border-radius: var(--an-avatar-radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
 }
 .azb__menu-item {
   display: block; width: 100%; box-sizing: border-box;
   padding: 6px 10px;
-  border: 0; border-radius: 6px;
+  border: 0; border-radius: var(--an-radius-m);
   background: transparent;
   color: var(--an-foreground);
   /* 字号吃阶梯（原来这一格写死 12px = typography.css §2 点名的「散落魔数」）。
@@ -696,7 +696,7 @@
    这一档吃基类那格的 `--an-hover`，两档（明/暗）都由主题现推。 */
 .azb__menu-item--pick {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 6px 8px; border-radius: 6px;
+  padding: 6px 8px; border-radius: var(--an-radius-m);
   color: var(--an-foreground);
 }
 .azb__menu-item--pick.is-on { color: var(--an-primary); font-weight: 600; }
@@ -872,7 +872,7 @@
   width: 3px;
   height: 14px;
   flex-shrink: 0;
-  border-radius: 2px;
+  border-radius: var(--an-radius-2xs);
   background: var(--an-muted-foreground);
 }
 
@@ -1006,8 +1006,9 @@
   height: 18px;
   padding: 0 4px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--an-radius-sm);
   background: rgba(255, 255, 255, 0.22);
+  /* --an-overlay-foreground 亮档翻 #1d1d1f，而这格的白 22% 底两档恒定 ⇒ 迁了亮档不可读，保留裸白（T03） */
   color: #fff;
   font: inherit;
   outline: none;
@@ -1075,11 +1076,12 @@
   z-index: 4000;
   max-width: 300px;
   padding: 6px 8px;
-  border-radius: 4px;
+  border-radius: var(--an-radius-sm);
   background: rgba(0, 0, 0, 0.85);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  /* 同上：ghost 底两档恒黑，--an-overlay-foreground 亮档翻黑 ⇒ 保留裸白（T03） */
   color: #fff;
-  font-size: 13px;
+  font-size: var(--an-text-base2);
   font-weight: 500;
   line-height: 1.3;
   white-space: nowrap;
@@ -1100,11 +1102,12 @@
   z-index: 3000;
   max-width: 300px;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: var(--an-radius-sm);
   background: rgba(0, 0, 0, 0.85);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  /* #fafafa 无等值 token（最接近的 --an-overlay-foreground=#ffffff 不等值），按 T03 口径保留 */
   color: #fafafa;
-  font-size: 13px;
+  font-size: var(--an-text-base2);
   font-weight: 500;
   line-height: 1.25;
   text-align: center;

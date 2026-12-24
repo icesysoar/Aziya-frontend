@@ -102,17 +102,17 @@
 .max-w-\[90vw\]{max-width:90vw}
 
 /* ── 文本字号 ── */
-.text-xs{font-size:12px;line-height:16px}
-.text-sm{font-size:14px;line-height:20px}
-.text-base{font-size:16px;line-height:24px}
-.text-lg{font-size:18px;line-height:28px}
-.text-xl{font-size:20px;line-height:28px}
-.text-\[8px\]{font-size:8px}
-.text-\[9px\]{font-size:9px}
-.text-\[10px\]{font-size:10px}
-.text-\[11px\]{font-size:11px}
-.text-\[12px\]{font-size:12px}
-.text-\[14px\]{font-size:14px}
+.text-xs{font-size:var(--an-text-sm);line-height:16px}
+.text-sm{font-size:var(--an-text-lg);line-height:20px}
+.text-base{font-size:var(--an-text-xl);line-height:24px}
+.text-lg{font-size:var(--an-text-2xl);line-height:28px}
+.text-xl{font-size:var(--an-text-xl);line-height:28px}
+.text-\[8px\]{font-size:var(--an-text-xs)}
+.text-\[9px\]{font-size:var(--an-text-xs)}
+.text-\[10px\]{font-size:var(--an-text-xs2)}
+.text-\[11px\]{font-size:var(--an-text-xs)}
+.text-\[12px\]{font-size:var(--an-text-sm)}
+.text-\[14px\]{font-size:var(--an-text-lg)}
 
 /* ── 文本对齐 ── */
 .text-left{text-align:left}
@@ -133,11 +133,11 @@
 .text-ellipsis{text-overflow:ellipsis}
 
 /* ── 圆角 ── */
-.rounded{border-radius:4px}
-.rounded-sm{border-radius:2px}
-.rounded-md{border-radius:6px}
-.rounded-lg{border-radius:8px}
-.rounded-full{border-radius:9999px}
+.rounded{border-radius:var(--an-radius-sm)}
+.rounded-sm{border-radius:var(--an-radius-2xs)}
+.rounded-md{border-radius:var(--an-radius-m)}
+.rounded-lg{border-radius:var(--an-radius-md)}
+.rounded-full{border-radius:var(--an-radius-pill)}
 .rounded-t{border-top-left-radius:4px;border-top-right-radius:4px}
 
 /* ── 边框 ── */

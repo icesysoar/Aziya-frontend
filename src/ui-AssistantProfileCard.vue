@@ -975,9 +975,9 @@ defineExpose({ openAvatarPicker })
 .apc__nav-btn {
   flex: 0 0 auto;
   height: 24px; padding: 0 9px;
-  border: 1px solid var(--an-border); border-radius: 999px;
+  border: 1px solid var(--an-border); border-radius: var(--an-radius-pill);
   background: var(--an-card); color: var(--an-muted-foreground);
-  font-size: 11px; cursor: pointer; white-space: nowrap;
+  font-size: var(--an-text-xs); cursor: pointer; white-space: nowrap;
 }
 .apc__nav-btn:hover { color: var(--an-card-foreground); }
 .apc__nav-btn.is-active {
@@ -988,10 +988,10 @@ defineExpose({ openAvatarPicker })
 .apc__sec { scroll-margin-top: 34px; }
 .apc__empty {
   padding: 16px; border: 1px dashed var(--an-border);
-  border-radius: 10px; color: var(--an-muted-foreground); font-size: 12px; text-align: center;
+  border-radius: var(--an-avatar-radius); color: var(--an-muted-foreground); font-size: var(--an-text-sm); text-align: center;
 }
 
-.apc__sec { border: 1px solid var(--an-border); border-radius: 10px; overflow: hidden; }
+.apc__sec { border: 1px solid var(--an-border); border-radius: var(--an-avatar-radius); overflow: hidden; }
 /* 行原语：左标题+说明，右控件（对齐参考 SettingsRow） */
 .apc__row {
   display: flex; align-items: center; gap: 12px; width: 100%;
@@ -1003,19 +1003,19 @@ defineExpose({ openAvatarPicker })
 .apc__row--head { cursor: default; }
 .apc__row--noswitch { cursor: default; }
 .apc__row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.apc__sec-title { font-size: 12px; font-weight: 600; }
-.apc__label { font-size: 12px; color: var(--an-card-foreground); }
-.apc__hint { font-size: 11px; color: var(--an-muted-foreground); }
-.apc__sec-tag { font-size: 11px; color: var(--an-muted-foreground); }
+.apc__sec-title { font-size: var(--an-text-sm); font-weight: 600; }
+.apc__label { font-size: var(--an-text-sm); color: var(--an-card-foreground); }
+.apc__hint { font-size: var(--an-text-xs); color: var(--an-muted-foreground); }
+.apc__sec-tag { font-size: var(--an-text-xs); color: var(--an-muted-foreground); }
 /* 身份行住在共用件里（AssistantIdentityRow）：这里只给它留出与旧「基本」块同一档的留白 */
 .apc__basic-id { padding: 10px; }
 .aid + .apc__row { border-top: 1px solid var(--an-divider, rgba(255, 255, 255, 0.06)); }
 /* 笔 = 与「上传图片」同一档的幽灵小胶囊（图标 + 字），不再是浮着的一枚裸图标 */
 .apc__edit-btn {
   display: inline-flex; align-items: center; gap: 4px; flex: none; height: 24px; padding: 0 8px;
-  border-radius: 7px; border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-mm); border: 1px solid var(--an-border);
   background: transparent; color: var(--an-muted-foreground);
-  font-family: inherit; font-size: 11px; cursor: pointer;
+  font-family: inherit; font-size: var(--an-text-xs); cursor: pointer;
 }
 .apc__edit-btn:hover:not(:disabled) { color: var(--an-primary, #2d9089); border-color: var(--an-primary, #2d9089); }
 .apc__edit-btn:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -1040,15 +1040,15 @@ defineExpose({ openAvatarPicker })
   padding: 8px 10px;
   max-height: 260px;
   overflow-y: auto;
-  font-size: 12px;
+  font-size: var(--an-text-sm);
   line-height: 1.65;
   color: var(--an-card-foreground);
 }
 .apc__md :deep(p) { margin: 0 0 8px; }
 .apc__md :deep(ul), .apc__md :deep(ol) { margin: 0 0 8px; padding-left: 18px; }
-.apc__md :deep(h1) { font-size: 15px; }
-.apc__md :deep(h2) { font-size: 14px; }
-.apc__md :deep(h3) { font-size: 13px; }
+.apc__md :deep(h1) { font-size: var(--an-text-lg); }
+.apc__md :deep(h2) { font-size: var(--an-text-lg); }
+.apc__md :deep(h3) { font-size: var(--an-text-base2); }
 .apc__edit-box { display: flex; flex-direction: column; gap: 6px; padding: 0 10px 10px; }
 .apc__edit-actions { display: flex; gap: 6px; }
 .apc__btn--primary { background: var(--an-primary, #2d9089); color: var(--an-primary-foreground, #ffffff); }
@@ -1056,7 +1056,7 @@ defineExpose({ openAvatarPicker })
 /* 编辑态：一格一字段，字数读数与上限同排（预览态不摊这些） */
 .apc__field { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; }
 .apc__field + .apc__field { border-top: 1px solid var(--an-divider, rgba(255, 255, 255, 0.06)); }
-.apc__counter { font-size: 10.5px; color: var(--an-muted-foreground); align-self: flex-end; }
+.apc__counter { font-size: var(--an-text-xs); color: var(--an-muted-foreground); align-self: flex-end; }
 .apc__profile-foot { display: flex; align-items: center; gap: 8px; padding: 8px 10px; }
 .apc__profile-foot .apc__hint { flex: 1; min-width: 0; }
 .apc__profile-actions { padding: 0 10px 10px; }
@@ -1069,22 +1069,22 @@ defineExpose({ openAvatarPicker })
 }
 /* 组名比分区标题低一档（分区标题用 .apc__sec-title，同字号会 flatten 层级） */
 .apc__toolgroup-name {
-  font-size: 11px; font-weight: 600;
+  font-size: var(--an-text-xs); font-weight: 600;
   color: var(--an-muted-foreground);
   letter-spacing: 0.02em;
 }
 .apc__toolgroup-stale { padding: 8px 10px 10px; }
 /* 负责的工作流：分区里的说明行（复用既有 token，不新增颜色档位） */
 .apc__wf-note { padding: 6px 10px 8px; line-height: 1.55; }
-.apc__wf-note code { font-family: var(--font-family-mono); font-size: 10.5px; }
+.apc__wf-note code { font-family: var(--font-family-mono); font-size: var(--an-text-xs); }
 .apc__wf-note.is-warn { color: var(--an-danger-fg, #b3261e); }
 .apc__sec-body .apc__row:first-child { border-top: 1px solid var(--an-divider, rgba(255, 255, 255, 0.06)); }
 
 .apc__input, .apc__textarea, .apc__select {
-  padding: 6px 8px; border-radius: 7px; min-width: 0;
+  padding: 6px 8px; border-radius: var(--an-radius-mm); min-width: 0;
   border: 1px solid var(--an-border);
   background: var(--an-card, #18181a); color: var(--an-card-foreground);
-  font-size: 12px; font-family: inherit; outline: none;
+  font-size: var(--an-text-sm); font-family: inherit; outline: none;
 }
 .apc__textarea { resize: both; line-height: 1.6; width: 100%; }
 .apc__input:focus, .apc__textarea:focus, .apc__select:focus { border-color: var(--an-primary, #2d9089); }
@@ -1093,10 +1093,10 @@ defineExpose({ openAvatarPicker })
 /* 温度那一格只定宽（版面）；盒子/加减钮/彩色滑块全由 .an-number-step 一处画 */
 .apc__temperature { width: 200px; flex: 0 0 auto; }
 
-.apc__seg { display: inline-flex; border: 1px solid var(--an-border); border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+.apc__seg { display: inline-flex; border: 1px solid var(--an-border); border-radius: var(--an-radius-md); overflow: hidden; flex-shrink: 0; }
 .apc__seg-btn {
   padding: 4px 12px; border: none; background: transparent; cursor: pointer;
-  color: var(--an-muted-foreground); font-size: 11px; font-family: inherit;
+  color: var(--an-muted-foreground); font-size: var(--an-text-xs); font-family: inherit;
 }
 .apc__seg-btn.is-on { background: var(--an-primary, #2d9089); color: #fff; }
 
@@ -1104,17 +1104,17 @@ defineExpose({ openAvatarPicker })
 /* 接管角标的宿主容器随身份行搬进共用件 AssistantIdentityRow（它的 .aid__slot 就是那层）。 */
 .apc__file { display: none; }
 .apc__btn {
-  align-self: flex-start; padding: 5px 12px; border-radius: 7px; font-size: 12px; cursor: pointer;
+  align-self: flex-start; padding: 5px 12px; border-radius: var(--an-radius-mm); font-size: var(--an-text-sm); cursor: pointer;
   border: 1px solid transparent; font-family: inherit;
 }
 .apc__btn--ghost { border-color: var(--an-border); background: transparent; color: var(--an-card-foreground); }
 .apc__btn--ghost:hover { border-color: var(--an-primary, #2d9089); }
 .apc__btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .apc__pre {
-  margin: 0; padding: 8px 10px; border-radius: 8px; max-height: 200px; overflow: auto;
+  margin: 0; padding: 8px 10px; border-radius: var(--an-radius-md); max-height: 200px; overflow: auto;
   background: var(--an-input, rgba(255, 255, 255, 0.03)); color: var(--an-muted-foreground);
-  font-size: 11px; line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+  font-size: var(--an-text-xs); line-height: 1.5; white-space: pre-wrap; word-break: break-word;
 }
 .apc__sec-body .apc__pre { border-top: 1px solid var(--an-divider, rgba(255, 255, 255, 0.06)); border-radius: 0; }
-.apc__notice { margin: 0; padding: 0 2px; font-size: 11px; color: var(--an-primary, #2d9089); }
+.apc__notice { margin: 0; padding: 0 2px; font-size: var(--an-text-xs); color: var(--an-primary, #2d9089); }
 </style>

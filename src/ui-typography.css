@@ -51,6 +51,14 @@
   --an-text-lg: 14px;    /* heading 卡片/分组标题 · node-title 节点标题栏 */
   --an-text-xl: 16px;    /* title   面板 / 弹窗区块标题 */
   --an-text-2xl: 18px;   /* display 页面级大标题 */
+  /* T03 扩档：以下为消费实测新增档，不参与 SettingsModal.applyFontSettings 运行时覆盖（那只写上面六档） */
+  --an-text-xs2: 10px;   /* micro 细化档（消费实测 10px×42：比 xs(11) 更小的角标/徽记） */
+  --an-text-base2: 13px; /* base(12) 与 lg(14) 之间的过渡档（消费实测 13px×37） */
+  --an-text-3xl: 24px;   /* 大数字 / KPI 档（消费实测 24px×3） */
+  /* display 钟面专用：由 --an-text-3xl 派生，语义命名三档 */
+  --an-display-clock-sm: calc(var(--an-text-3xl) * 1.25); /* =30px，钟面小字 */
+  --an-display-clock-md: calc(var(--an-text-3xl) * 1.5);  /* =36px，钟面中字（供 38px 钟面用） */
+  --an-display-clock-lg: calc(var(--an-text-3xl) * 2);    /* =48px，钟面大字（供 46/56px 钟面用） */
   /* ⚠️ 打包档必须自带 font-family：`font` 简写里 family 是必填项，
      `font: 400 12px/1.5` 这种缺 family 的展开值是**非法**的 → 整条声明被浏览器
      丢掉，元素回落到继承来的字号。此前 212 处 `font: var(--an-font-*)` 就是这么

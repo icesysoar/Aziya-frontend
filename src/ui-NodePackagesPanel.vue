@@ -885,7 +885,7 @@ onMounted(refresh)
 .alpha-pkgs .alpha-lib__header { flex-shrink: 0; padding: 0 8px; border-bottom: 1px solid var(--an-border); }
 .alpha-pkgs .alpha-lib__content { flex: 1; min-height: 0; overflow-y: auto; display: block; padding: 2px 8px 12px; }
 .alpha-pkgs__tally { flex: 1 1 auto; color: var(--an-muted-foreground); font: var(--an-font-micro); letter-spacing: 0.02em; }
-.alpha-pkgs__rescan { font-size: 13px; }
+.alpha-pkgs__rescan { font-size: var(--an-text-base2); }
 .alpha-pkgs__tools {
   display: flex;
   align-items: center;
@@ -906,7 +906,7 @@ onMounted(refresh)
   text-overflow: ellipsis;
 }
 .alpha-pkgs__sub { flex: 1 1 auto; min-width: 0; }
-.alpha-pkgs .alpha-lib__item { min-height: 22px; padding: 0 8px; border-radius: 4px; }
+.alpha-pkgs .alpha-lib__item { min-height: 22px; padding: 0 8px; border-radius: var(--an-radius-sm); }
 .alpha-pkgs .alpha-lib__item-info { min-width: 0; }
 .alpha-pkgs .alpha-lib__item-label { min-width: 0; font-size: var(--azb-item-title-size); font-weight: 600; line-height: 1.35; }
 .alpha-pkgs .alpha-lib__item-name {
@@ -919,7 +919,7 @@ onMounted(refresh)
 }
 /* 芯片与「全部节点」那一页同尺寸（--an-lib-icon 定义在 NodeLibraryPanel 的 .alpha-lib 上，
    这一页嵌在它里面，所以继承得到）；这两行的图标是字符 ▣/◈，所以给的是字号不是 svg 尺寸 */
-.alpha-pkgs .alpha-lib__item-icon { width: var(--an-lib-icon); height: var(--an-lib-icon); font-size: 18px; }
+.alpha-pkgs .alpha-lib__item-icon { width: var(--an-lib-icon); height: var(--an-lib-icon); font-size: var(--an-text-2xl); }
 .alpha-pkgs .alpha-lib__item-desc {
   font: var(--an-font-micro);
   line-height: 1.45;
@@ -958,7 +958,7 @@ onMounted(refresh)
   min-width: 0;
   height: 26px;
   padding: 0 8px;
-  border-radius: 4px;
+  border-radius: var(--an-radius-sm);
   border: 1px solid var(--an-input-border);
   background: var(--an-input);
   color: var(--an-card-foreground);
@@ -989,7 +989,7 @@ onMounted(refresh)
   margin: 2px 8px 8px 30px;
   padding: 8px 9px;
   border: 1px solid var(--an-border);
-  border-radius: 4px;
+  border-radius: var(--an-radius-sm);
   background: var(--an-hover);
 }
 .alpha-pkgs__detail-desc { color: var(--an-muted-foreground); font: var(--an-font-caption); line-height: 1.5; }
@@ -1009,7 +1009,7 @@ onMounted(refresh)
 .alpha-pkgs__usedlabel { color: var(--an-muted-foreground); font: var(--an-font-micro); }
 .alpha-pkgs__wf {
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   border: 1px solid var(--an-input-border);
   background: transparent;
   color: var(--an-muted-foreground);
@@ -1025,7 +1025,7 @@ onMounted(refresh)
   width: 26px;
   height: 15px;
   padding: 0;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   border: 1px solid var(--an-input-border);
   background: var(--an-input);
   cursor: pointer;
@@ -1059,7 +1059,7 @@ onMounted(refresh)
   flex: none;
   margin-left: 4px;
   padding: 1px 7px;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   border: 1px solid var(--an-input-border);
   background: transparent;
   color: var(--an-muted-foreground);
@@ -1118,7 +1118,7 @@ onMounted(refresh)
 .alpha-pkgs__advacts { flex: none; display: flex; gap: 6px; }
 .alpha-pkgs__btn {
   padding: 0 8px;
-  border-radius: 4px;
+  border-radius: var(--an-radius-sm);
   border: 1px solid var(--an-input-border);
   background: transparent;
   color: var(--an-card-foreground);

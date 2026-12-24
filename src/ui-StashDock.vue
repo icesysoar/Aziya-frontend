@@ -249,7 +249,7 @@ onBeforeUnmount(() => {
   width: 38px;
   height: 38px;
   padding: 0;
-  border-radius: 12px;
+  border-radius: var(--an-radius-lg);
   border: 1px solid color-mix(in srgb, var(--an-border) 70%, transparent);
   background: color-mix(in srgb, var(--an-input, #232325) 88%, transparent);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
@@ -284,7 +284,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   padding: 0;
-  border-radius: 12px;
+  border-radius: var(--an-radius-lg);
   border: 1px solid transparent;
   background: transparent;
   color: var(--an-muted-foreground, #8e8e93);
@@ -301,6 +301,7 @@ onBeforeUnmount(() => {
 /* 还原按钮暂无快照: 降透明示意（仍可点 → 父组件会用 toast 说明, 不做死按钮） */
 .stash-dock__act.is-off { opacity: 0.38; }
 /* 恢复出厂二次确认档: 红色警示 */
+/* #e5484d 无等值 token（--an-danger=#ff453a 不等值），按 T03 口径保留 */
 .stash-dock__act.is-arm,
 .stash-dock__act.is-arm:hover {
   color: #e5484d;
@@ -314,7 +315,7 @@ onBeforeUnmount(() => {
   left: 50%;
   transform: translateX(-50%) translateY(4px) scale(0.94);
   padding: 5px 11px;
-  border-radius: 9px;
+  border-radius: var(--an-radius-s);
   background: var(--an-card, #fff);
   border: 1px solid var(--an-border);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
@@ -346,7 +347,7 @@ onBeforeUnmount(() => {
   position: fixed;
   z-index: 2000;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--an-radius-pill);
   background: var(--accent, #2d9089);
   color: var(--an-primary-foreground, #ffffff);
   font: var(--font-xxs-12) var(--font-family-body);
