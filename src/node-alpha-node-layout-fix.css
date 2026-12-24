@@ -72,7 +72,7 @@
   flex: none;
 }
 
-/* F3 / AB.2.2（textarea 皮肤 + widget 气泡化变体）—— 已迁出本文件；控件皮肤唯一真相源 = alpha-node-widget-skin.css。这里原有 15 条 !important 的；textarea 规则挂在 .node-editor-shell 作用域下（应用形态卡片里取不到，两个消费方；各自手 patch 过），而气泡变体 .alpha-widget--bubble 全仓零生产者 —— 两条一并退役；「皮肤只此一份」由 src/tests/unit/widget-skin.test.ts 与门禁 R12 的；verifyWidgetSkinContract 钉住：抄回来 = 当场红 */
+/* F3 / AB.2.2（textarea 皮肤 + widget 气泡化变体）—— 已迁出本文件；控件皮肤唯一真相源 = alpha-node-widget-skin.css。这里原有 15 条 !important 的；textarea 规则挂在 .node-editor-shell 作用域下（应用形态卡片里取不到，两个消费方；各自手 patch 过），而气泡变体 .alpha-widget--bubble 全仓零生产者 —— 两条一并退役；「皮肤只此一份」目前没有机器锁，抄回来不会被拦 */
 
 /* F4. 收起形式（150×36 胶囊）已废止 —— ui-57（2026-09-16）；现行收起态 = Houdini 板式（26px 扁平板 + 板外右侧名称）；规则见文末「ui-57 Houdini 板式外观」一节。此处不再重复定义 */
 

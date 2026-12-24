@@ -53,7 +53,7 @@ const kebab = (key: string) => key.replace(/([A-Z])/g, '-$1').toLowerCase()
 /**
  * 出处值锁。每行对应 node-plate-tokens.ts 字段注释里的来源：
  * - 端口：GraphConnectorRadius 0.045 / GraphConnectorPickRadius 0.15 × 牌宽 110；
- *   间距 13.5 / 推出 5.4 / 未连线 0.62 / 加宽 5 / 槽宽 88。
+ *   间距 13.5 / 推出 5.4 / 未连线 0.62 / 槽宽 88。
  * - 边：GraphWireMaxCurveRadius 0.30 / GraphWireMinCurveRadius 0.15 /
  *   GraphWireStubLength 0.20 × 110；线宽按 110/192 换算 0.6；cos60° = 0.5。
  * - 板：rect.json icon 区 (0.38..0.62) × (0.03..0.27)/0.3、角跨度 0.04。
@@ -75,8 +75,6 @@ const GOLDEN = {
     gap: 13.5,
     offset: 5.4,
     dim: 0.62,
-    stretchW: 5,
-    stretchMax: 5,
     slotW: 88,
   },
   BUTTON: {

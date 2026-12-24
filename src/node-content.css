@@ -244,8 +244,8 @@
    两条病：① 选择器全带 `.node-content__control` 前缀 ⇒ 只有应用形态/配置表单里的控件有皮肤，
       编排画布上同一条 createWidget 渲染出来的同类控件是裸的（原生白框）；② 6px 圆角与画布
       那套 8px 不一致，等于「同一控件两种观感」写死在两份文件里。
-   现在皮肤唯一真相源 = alpha-node-widget-skin.css（只按控件类名命中，两态同源）。
-   由 src/tests/unit/widget-skin.test.ts + 门禁 R12 verifyWidgetSkinContract 钉住不许多长一份。
+   现在皮肤唯一真相源 = alpha-node-widget-skin.css（只按控件类名命中，两态同源）；
+   不再在这里另长一份（目前没有机器锁，靠评审）。
    ─────────────────────────────────────────────────────────────── */
 .node-content__value {
   color: var(--an-card-foreground, #f5f5f7);

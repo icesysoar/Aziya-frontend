@@ -19,7 +19,7 @@
  *   原 7px 是 67px 参考图上的实测值，没随 110px 牌宽换算，导致所有节点接口偏小；
  *   2026-12-21 用户令：单点与 multi-input 长条统一按源码口径）
  * - PORT.pickSize 33 = 2 × GraphConnectorPickRadius 0.15 × 110
- * - gap 13.5（非锚点回退用）/ offset 5.4 / dim 0.62 / stretch-w 5 / slot-w 88
+ * - gap 13.5（非锚点回退用）/ offset 5.4 / dim 0.62 / slot-w 88
  *   （行注释见 alpha-node-layout-fix.css）
  * - 接口色：GraphConnector（NodeGraphDark.inc 0.7 0.7 0.7 = #b3b3b3；
  *   NodeGraphLight.inc GREY(0.80) = #cccccc），全部节点统一，不按数据类型着色。
@@ -63,10 +63,6 @@ export const PORT = {
   offset: 5.4,
   /** 未连线透明度（默认档；应用形态提亮档在 CSS 另设 0.72）。--an-port-dim */
   dim: 0.62,
-  /** 每多一条连接加宽 (px)。--an-port-stretch-w */
-  stretchW: 5,
-  /** 加宽档数上限（原 PORT_STRETCH_MAX）：再多就不再长 */
-  stretchMax: 5,
   /** 二级扇形槽宽 (px)。--an-sgio-slot-w */
   slotW: 88,
 } as const
