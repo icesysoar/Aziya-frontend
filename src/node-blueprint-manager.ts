@@ -434,6 +434,8 @@ export async function saveSubgraph(sgDef, meta) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      // 显式 id（如破坏性改版生成的新类型 id）必须传：后端按它落库，不然会被按名字重切一份 id
+      ...((sgDef && typeof sgDef === 'object' && (sgDef as Record<string, unknown>).id) ? { id: (sgDef as Record<string, unknown>).id } : {}),
       name: meta.name,
       display_name: meta.display_name || meta.name,
       category: meta.category || '用户',

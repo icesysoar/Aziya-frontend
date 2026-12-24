@@ -17,6 +17,8 @@ import type { ShellPort } from './node-subgraph-container.ts';
 import { renderNodeTile } from './node-tile-view.ts';
 import { useNodeResize } from './composable-use-node-resize.ts';
 import { nodeStatus } from './core-execution-status.ts';
+// HDA 1:1 三态徽标（锁 / 开锁 / 开锁+未保存点）的唯一判据
+import { blueprintBadgeOf } from './blueprint-lock-state.ts';
 import { logger } from './core-logger.ts';
 
 // 蓝图容器节点类型色 (对齐设计规范 --an-type-blueprint)
@@ -144,6 +146,7 @@ export default defineComponent({
 
     return () => {
       const locked = props.data.locked;
+      const badge = blueprintBadgeOf(props.data);
       // 「引用」与「实例」的判据不写在这里 —— 调 blueprint-ref 那一份（引擎、后端、；右键菜单三处问的是同一件事，两处各写一遍就是两份答案）；注意 hydrated 的引用**也**带 data.subgraph（那份只在屏上），所以不能再用；「有没有 subgraph」来分这两件事，否则引用会被说成实例
       const isRef = !!props.data.blueprintId;
       // 把手 id 方案与「这一颗现在有没有内容」绑，不与「它是引用还是实例」绑：引用被水合之后同样带着内容段，它的壳端口用的是接口段里的端口 id（与外部边的重连同源）；只有那种「type 就是蓝图 UUID、端口靠类型名拼」的旧 LiteGraph 引用才走三段格式
@@ -232,24 +235,28 @@ export default defineComponent({
             const why = String(props.data.bpDefsFailed || '');
             return why
               ? `蓝图清单没读到（${why}）—— 这一颗现在没有内容，不是这张蓝图是空的`
-              : `找不到这份蓝图「${bpName}」—— 可能被删了或改了名，右键「从蓝图重载」再问一次`;
+              : `找不到这份蓝图「${bpName}」—— 可能被删了或改了名，右键 Match Current Definition 再问一次`;
           }
-          return locked
-            ? `蓝图「${bpName}」的引用 · 双击只看看内容（锁定：这里填的值只归这一页的这颗引用，存盘也在这一页，不会写回共享蓝图）· 右键可解锁或解包成本页实例`
-            : `蓝图「${bpName}」的引用 · 双击进去编辑 · 退出时改动写回这份共享蓝图（用它的页面一起变）`;
+          if (locked) {
+            return `蓝图「${bpName}」的引用 · 双击只看看内容（锁定：这里填的值只归这一页的这颗引用，存盘也在这一页，不会写回共享蓝图）· 右键 Allow Editing of Contents 或解包成本页实例`;
+          }
+          return badge.state === 'dirty'
+            ? `蓝图「${bpName}」的引用 · 已解锁 · 有未保存改动（改在会话内存里）· Save Node Type 写入蓝图库 / Match Current Definition 丢弃并回锁`
+            : `蓝图「${bpName}」的引用 · 已解锁（无未保存改动）· 双击进去编辑，改动记入会话内存定义，Save Node Type 才落库`
         }
         if (!hasContent) return '这颗容器里还没有内容 —— 既不是蓝图引用也没有子图，没有可进的地方';
         return '双击进入子图 · 里面的改动会写回这颗容器';
       }
 
       // ── 下巴（v29.2 两颗图标钮）─────────────────────────────────────────；① 锁（闭锁/开锁）= 状态 + 开关：图标形状即状态（锁定 or 可写），点击切换；data.locked（与右键菜单「解锁/锁定」同一位翻转，不另起第二份语义）；② 四格（feather grid）= **进入**：点击进子图（v29.2 起 chevron 退役 ——；用户：「用四方形的图标代替掉那一个」；可写格子数降级进它的 title）；不再列可写格子清单、不写「N 节点」计数、不写文字牌
-      function chinButton(paths: string[], cls: string, title: string, aria: string, onClick: (e: MouseEvent) => void, disabled = false) {
+      function chinButton(paths: string[], cls: string, title: string, aria: string, onClick: (e: MouseEvent) => void, disabled = false, dot = false) {
         return h('button', {
           type: 'button',
           // nodrag：按钮上按下去是点按，不是拖卡（与改名输入框同一手势约定）
-          class: [cls, 'nodrag'],
+          class: [cls, 'nodrag', dot ? 'is-dirty' : null],
           title,
           'aria-label': aria,
+          'data-badge-state': cls.includes('bp-lock') ? badge.state : undefined,
           disabled,
           onClick,
         }, [
@@ -261,7 +268,11 @@ export default defineComponent({
             'stroke-linecap': 'round',
             'stroke-linejoin': 'round',
             'aria-hidden': 'true',
-          }, paths.map((d) => h('path', { d }))),
+          }, [
+            ...paths.map((d) => h('path', { d })),
+            // 第三态：解锁图标右上角一枚未保存点（不加文字牌）
+            ...(dot ? [h('circle', { cx: 19, cy: 5, r: 3, fill: 'currentColor', stroke: 'none', class: 'alpha-node__bp-dirty-dot' })] : []),
+          ]),
         ]);
       }
       const ICON_GRID = ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M14 14h7v7h-7z', 'M3 14h7v7H3z'];
@@ -343,13 +354,18 @@ export default defineComponent({
         // ─── 下巴条：锁（点击切换锁定/解锁）+ 四格（点击进入，chevron 已退役）───
         h('div', { class: 'alpha-node__bp-chin' }, [
           chinButton(
-            locked ? ICON_LOCK : ICON_UNLOCK,
+            badge.icon === 'lock' ? ICON_LOCK : ICON_UNLOCK,
             'alpha-node__bp-lock',
-            locked
-              ? '锁定：这一页填的值只归这颗节点，不写回共享蓝图 · 点击解锁'
-              : '可写：退出这一层时改动写回共享蓝图 · 点击锁定',
-            locked ? '解锁蓝图' : '锁定蓝图',
-            (e: MouseEvent) => { e.stopPropagation(); props.data.locked = !props.data.locked; },
+            badge.title,
+            badge.aria,
+            (e: MouseEvent) => {
+              e.stopPropagation();
+              // 三态：locked → 解锁（清 dirty）；unlocked → 回锁；dirty → 点锁不静默丢改动
+              if (badge.state === 'locked') { props.data.locked = false; props.data.bpDirty = false; }
+              else if (badge.state === 'unlocked') { props.data.locked = true; }
+            },
+            false,
+            badge.state === 'dirty',
           ),
           chinButton(
             ICON_GRID,

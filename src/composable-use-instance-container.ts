@@ -8,9 +8,14 @@ import type { Ref } from 'vue';
 // 以及「套在里面的子框有哪几块」（groupFrameIds —— 搬父框必须连着搬它们）。
 import { groupMemberIds, groupFrameIds } from './node-groups.ts';
 import { saveSubgraph, syncBlueprint, loadBlueprintDefs } from './node-blueprint-manager.ts';
+// HDA 1:1 锁/写回状态机：解锁→编辑进内存定义→Save Node Type 才落库；Match 丢弃回锁
+import {
+    allowEditingData, clearSessionBlueprint, discardBlueprintEdit,
+    discardSessionBlueprint, markBlueprintClean,
+} from './blueprint-lock-state.ts';
 // 票 07：存成蓝图那一刻就把参数面板规格与版本封进定义，换机器只剩一份数据可搬。
 import { sealBlueprintDef, writeBackBlueprintVersion, blueprintVersionDiff } from './node-blueprint-versioning.ts';
-import { initialBlueprintHdaMeta, sealBlueprintHdaDef, readBlueprintHdaMeta, withBlueprintHdaMeta } from './blueprint-hda.ts';
+import { increaseMajorTypeVersion, increaseMinorVersion, initialBlueprintHdaMeta, readBlueprintHdaMeta, sealBlueprintHdaDef, withBlueprintHdaMeta } from './blueprint-hda.ts';
 // 「解散这个蓝图/子图」：摊平那一步的判据是纯函数（外面那些边怎么改写、哪些线无处可落），
 // 放在这里就变成"读了源码说接了参数" —— 它要能被真数据喂进来证伪。
 import { explodeContainer } from './node-subgraph-explode.ts';
@@ -306,6 +311,7 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
         }
         const def = findBlueprintDef(defs, id);
         if (!def) { setStatus('没找到这份蓝图: ' + id + '（可能被删了或换了名字）', 'error'); return false }
+        discardSessionBlueprint(id);
         batchUpdate(() => {
             const hit = nodes.value.find((n: any) => n.id === containerNode.id);
             if (!hit) return;
@@ -321,6 +327,7 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
                 bpNamespace: readBlueprintHdaMeta(def).namespace,
                 bpHistory: readBlueprintHdaMeta(def).history,
                 bpUpgrade: null,
+                bpDirty: false,
             };
         });
         setStatus(`已从蓝图「${def.display_name || def.name}」重载（定义 version ${def.version}）`, 'success');
@@ -387,15 +394,203 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
         return true;
     }
 
-    /** 锁定/解锁一份引用 —— 解锁的落点是「改动可以写回共享定义」，措辞按这件事说 */
+    /** 锁定/解锁一份引用 —— HDA 语义：解锁 = Allow Editing of Contents（改内存定义），
+     *  未保存时不能直接回锁（先 Save Node Type 或 Match Current Definition）。 */
     function onToggleBlueprintLock(containerNode: any) {
         const hit = nodes.value.find((n: any) => n.id === containerNode.id);
         if (!hit || !isBlueprintRef(hit)) { setStatus('只有蓝图引用才有锁定这一说', 'info'); return false }
-        const next = !hit.data.locked;
-        batchUpdate(() => { hit.data.locked = next });
-        setStatus(next
-            ? '已锁定这份引用：双击进去只看得見内容，改动不会写回蓝图'
-            : '已解锁：在这颗引用里改完退出，改动会写回那份共享蓝图（用它的页面一起变）', next ? 'info' : 'warn');
+        if (hit.data.locked) {
+            batchUpdate(() => { allowEditingData(hit.data) });
+            setStatus('已允许编辑内容（Allow Editing of Contents）：子图层里的改动先记入会话内存定义（未保存），Save Node Type 才写入蓝图库', 'warn');
+            return true;
+        }
+        if (hit.data.bpDirty === true) {
+            setStatus('有未保存的改动：先右键 Save Node Type（保存节点类型）保存，或 Match Current Definition（匹配当前定义）丢弃并回锁', 'warn');
+            return false;
+        }
+        batchUpdate(() => { hit.data.locked = true });
+        setStatus('已锁定（只读）· 点击锁图标或右键 Allow Editing of Contents 可重新解锁', 'info');
+        return true;
+    }
+
+    /** 找到当前画布上同 blueprintId 的其他引用（含自己），把定义内容同步过去。 */
+    function refsOfBlueprint(id: string): any[] {
+        return (nodes.value || []).filter((n: any) => n && String(n?.data?.blueprintId || '') === id);
+    }
+
+    /** 把一份落库定义的内容铺到容器节点 data 上（不动当前锁态，由调用方决定）。 */
+    function applyDefinitionToNodeData(data: any, def: Record<string, unknown>) {
+        if (!data || !def) return;
+        data.subgraph = JSON.parse(JSON.stringify(def));
+        data.inputs = JSON.parse(JSON.stringify(Array.isArray(def.inputs) ? def.inputs : []));
+        data.outputs = JSON.parse(JSON.stringify(Array.isArray(def.outputs) ? def.outputs : []));
+        data.bpVersion = Number(def.version) || 1;
+        if (def.params) data.bpParams = JSON.parse(JSON.stringify(def.params));
+        if (def.defaults) data.bpDefaults = JSON.parse(JSON.stringify(def.defaults));
+        const meta = readBlueprintHdaMeta(def);
+        data.bpAssetVersion = meta.assetVersion;
+        data.bpNamespace = meta.namespace;
+        data.bpHistory = JSON.parse(JSON.stringify(meta.history));
+        data.bpUpgrade = null;
+    }
+
+    /**
+     * Save Node Type（保存节点类型）：把当前定义落库（版本号不自动 +1，元数据保留），
+     * 成功清未保存标记并保持解锁态；同 blueprintId 引用一起变干净。
+     */
+    async function onSaveNodeType(containerNode: any): Promise<boolean> {
+        const data = containerNode?.data;
+        const id = String(data?.blueprintId || '');
+        if (!data || !id) { setStatus('这颗不是蓝图引用，没有可保存的节点类型', 'warn'); return false; }
+        if (data.locked !== false) { setStatus('这份引用是锁定的：先 Allow Editing of Contents（允许编辑内容）再改再保存', 'warn'); return false; }
+        const def = definitionFromContainer(containerNode, id);
+        if (!def) { setStatus('这颗引用手里没有内容段，没有可保存的节点类型', 'warn'); return false; }
+        // 版本号不因保存而变化（只由显式升版动作改变）；若内容带 __hda 元数据其 upgradeVersion 对齐数据顶层 version
+        const toSave: Record<string, unknown> = { ...JSON.parse(JSON.stringify(def)) };
+        try {
+            await syncBlueprint(id, String(data.blueprintName || def.name || id), toSave);
+            clearSessionBlueprint(id);
+            batchUpdate(() => {
+                for (const n of refsOfBlueprint(id)) {
+                    applyDefinitionToNodeData(n.data, toSave);
+                    markBlueprintClean(n.data);
+                }
+            });
+            setStatus(`已保存节点类型（Save Node Type）「${data.blueprintName || def.name || id}」到蓝图库 v${toSave.version}`, 'success');
+            logger.info('CanvasPanel', 'Save Node Type:', id, 'v=' + String(toSave.version));
+            return true;
+        } catch (e: any) {
+            setStatus('保存节点类型失败: ' + (e?.message || e), 'error');
+            logger.error('CanvasPanel', 'Save Node Type 失败:', id, e);
+            return false;
+        }
+    }
+
+    /**
+     * Match Current Definition（匹配当前定义）：丢弃未保存改动，回到蓝图库当前定义并重新锁定。
+     */
+    async function onMatchCurrentDefinition(containerNode: any): Promise<boolean> {
+        const data = containerNode?.data;
+        const id = String(data?.blueprintId || '');
+        if (!data || !id) { setStatus('这颗不是蓝图引用，没有可匹配的当前定义', 'warn'); return false; }
+        let defs: Record<string, unknown> = {};
+        try {
+            defs = (await loadBlueprintDefs(true)).defs || {};
+        } catch (e: any) {
+            setStatus('取蓝图清单失败: ' + (e?.message || e), 'error');
+            return false;
+        }
+        const def = findBlueprintDef(defs, id);
+        if (!def) { setStatus('蓝图库里找不到这份当前定义: ' + id, 'error'); return false; }
+        discardSessionBlueprint(id);
+        batchUpdate(() => {
+            for (const n of refsOfBlueprint(id)) {
+                applyDefinitionToNodeData(n.data, def as unknown as Record<string, unknown>);
+                markBlueprintClean(n.data);
+                if (n.id === containerNode.id || n === containerNode) n.data.locked = true;
+            }
+            discardBlueprintEdit(data, def);
+        });
+        setStatus(`已匹配当前定义（Match Current Definition）「${def.display_name || def.name}」：未保存改动已丢弃并重新锁定`, 'success');
+        return true;
+    }
+
+    /** Increase Minor Version（兼容升级）：显式升 upgradeVersion 并立刻落库。 */
+    async function onIncreaseMinorVersion(containerNode: any): Promise<boolean> {
+        const data = containerNode?.data;
+        const id = String(data?.blueprintId || '');
+        if (!data || !id) { setStatus('这颗不是蓝图引用，升不了版本', 'warn'); return false; }
+        const def = definitionFromContainer(containerNode, id);
+        if (!def) { setStatus('这颗引用没有可升版的内容', 'warn'); return false; }
+        const r = increaseMinorVersion(def);
+        if (!r.ok || !r.def) { setStatus(r.note, 'warn'); return false; }
+        try {
+            await syncBlueprint(id, String(data.blueprintName || def.name || id), r.def);
+            clearSessionBlueprint(id);
+            batchUpdate(() => {
+                for (const n of refsOfBlueprint(id)) {
+                    applyDefinitionToNodeData(n.data, r.def as Record<string, unknown>);
+                    markBlueprintClean(n.data);
+                }
+            });
+            setStatus(r.note + '（已写入蓝图库）', 'success');
+            return true;
+        } catch (e: any) {
+            setStatus('兼容升级失败: ' + (e?.message || e), 'error');
+            return false;
+        }
+    }
+
+    /** Increase Major Version（破坏性改版）：typeVersion +1 生成新类型（新 id），旧定义留在库里。 */
+    async function onIncreaseMajorVersion(containerNode: any): Promise<boolean> {
+        const data = containerNode?.data;
+        const id = String(data?.blueprintId || '');
+        if (!data || !id) { setStatus('这颗不是蓝图引用，升不了版本', 'warn'); return false; }
+        const def = definitionFromContainer(containerNode, id);
+        if (!def) { setStatus('这颗引用没有可升版的内容', 'warn'); return false; }
+        const r = increaseMajorTypeVersion(def);
+        if (!r.ok || !r.def) { setStatus(r.note, 'warn'); return false; }
+        const newName = (r.def.name || def.name || id) as string;
+        try {
+            const saved = await saveSubgraph(r.def, { name: newName, display_name: r.def.display_name || newName, category: r.def.category || '用户' });
+            const newId = String(saved?.id || saved?.uuid || r.def.id || r.id);
+            batchUpdate(() => {
+                data.blueprintId = newId;
+                applyDefinitionToNodeData(data, r.def as Record<string, unknown>);
+                markBlueprintClean(data);
+            });
+            setStatus(`已升主版本（Increase Major Version）：新类型内部名 ${r.typeId}（旧类型 ${r.previousTypeId} 保留，旧引用照常解析）`, 'success');
+            return true;
+        } catch (e: any) {
+            setStatus('破坏性改版失败: ' + (e?.message || e), 'error');
+            return false;
+        }
+    }
+
+    /** Save As…（另存为新蓝图）：以当前内容新建一份定义，并把这颗引用指向新蓝图。 */
+    async function onSaveBlueprintAs(containerNode: any): Promise<boolean> {
+        const data = containerNode?.data;
+        const id = String(data?.blueprintId || '');
+        if (!data || !id) { setStatus('这颗不是蓝图引用，没有可另存的节点类型', 'warn'); return false; }
+        const def = definitionFromContainer(containerNode, id);
+        if (!def) { setStatus('这颗引用没有可另存的内容', 'warn'); return false; }
+        const srcName = String(data.blueprintName || def.name || id);
+        const newName = srcName + ' 副本';
+        const meta = readBlueprintHdaMeta(def);
+        const fresh: Record<string, unknown> = JSON.parse(JSON.stringify({
+            ...def, id: '', name: newName, display_name: newName, version: 1,
+        }));
+        delete fresh.id;
+        const stamped = withBlueprintHdaMeta(fresh, { ...meta, assetVersion: '1.0.0', history: [], upgradeVersion: 1, typeVersion: meta.typeVersion });
+        try {
+            const saved = await saveSubgraph(stamped, { name: newName, display_name: newName, category: String(data.blueprintCategory || def.category || '用户') });
+            const newId = String(saved?.id || saved?.uuid || '');
+            if (!newId) throw new Error('后端未返回新蓝图 id');
+            const savedMeta = readBlueprintHdaMeta(stamped);
+            const storedDef = withBlueprintHdaMeta({ ...stamped, id: newId }, savedMeta);
+            batchUpdate(() => {
+                data.blueprintId = newId;
+                data.blueprintName = newName;
+                applyDefinitionToNodeData(data, storedDef);
+                markBlueprintClean(data);
+            });
+            setStatus(`已另存为新蓝图「${newName}」（Save As…），这颗引用已指向新资产`, 'success');
+            return true;
+        } catch (e: any) {
+            setStatus('另存为新蓝图失败: ' + (e?.message || e), 'error');
+            return false;
+        }
+    }
+
+    /** Type Properties…（类型属性窗口）：派发事件给窗口宿主；窗口 Apply/Accept 等价于 Save Node Type。 */
+    function onOpenTypeProperties(containerNode: any): boolean {
+        const id = String(containerNode?.data?.blueprintId || '');
+        if (!id) { setStatus('这颗不是蓝图引用，没有类型属性', 'warn'); return false; }
+        if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+            window.dispatchEvent(new CustomEvent('aziya-open-type-properties', {
+                detail: { nodeId: String(containerNode.id || ''), blueprintId: id },
+            }));
+        }
         return true;
     }
 
@@ -407,5 +602,11 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
         onUnbundle,
         onExplodeContainer,
         onToggleBlueprintLock,
+        onSaveNodeType,
+        onMatchCurrentDefinition,
+        onIncreaseMinorVersion,
+        onIncreaseMajorVersion,
+        onSaveBlueprintAs,
+        onOpenTypeProperties,
     };
 }

@@ -7,12 +7,12 @@
 // 没人执行的边。派生件全部不进文档 —— 写回前 stripInterfaceView 剥掉。
 import { ref, computed, nextTick } from 'vue';
 import type { Ref } from 'vue';
-// 候选 4：写回蓝图时节点版本/快照/参数与另一条写回路径共用同一口，避免两处各写一份。
-import { writeBackBlueprintVersion } from './node-blueprint-versioning.ts';
+// HDA 1:1 锁/写回状态机：解锁后的编辑进会话内存定义（未保存），退出子图层不写库。
+import { markBlueprintDirty, putSessionBlueprint } from './blueprint-lock-state.ts';
 // 页键的唯一出口（= tab 的 type）。这里要它只为一条判据：顶层快照属于**哪一张图**。
 // 不吃 window.__NODE_PAGE 那个内联三元式 —— 那条早已收成 currentPageKey() 一处（workflow-storage.ts:47）。
 import { currentPageKey } from './wf-workflow-storage.ts';
-import { loadBlueprintDefs, syncBlueprint } from './node-blueprint-manager.ts';
+import { loadBlueprintDefs } from './node-blueprint-manager.ts';
 import { commitContainerView } from './node-subgraph-container.ts';
 import { definitionFromContainer, findBlueprintDef, isBlueprintRef } from './node-blueprint-ref.ts';
 import { collectNodeHandleIds } from './node-port-types.ts';
@@ -281,12 +281,10 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
             entry.id,
         );
         if (!def) { setStatus('这一层没有可写回的内容，蓝图没动', 'warn'); return false }
-        setStatus('正在把改动写回蓝图「' + entry.name + '」…', 'info');
-        syncBlueprint(entry.id, entry.name, def).then((r: any) => {
-            setStatus('已写回蓝图「' + (r?.name || entry.name) + '」—— 用它的页面下次载入会跟着变', 'success');
-        }).catch((e: any) => {
-            setStatus('写回蓝图失败：改动现在只在这块屏上，刷新就没了（' + (e?.message || e) + '）', 'error');
-        });
+        // HDA 1:1：退出这一层不再写库 —— 改动进会话内存定义并标未保存；
+        // 在实例上右键 Save Node Type 才落库，Match Current Definition 丢弃。
+        putSessionBlueprint(entry.id, def, { dirty: true });
+        setStatus('改动已记入会话内存定义（未保存）—— 在实例上右键 Save Node Type 写进蓝图库', 'info');
         return true;
     }
 
@@ -377,6 +375,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         // 拿它写回会把这一轮的提升/落点全部丢掉。克隆只用来兜 id/name/version。
         const seeded = entry.subgraph || {};
         const sub = entry.containerNode.data.subgraph || seeded;
+        const beforeSig = contentSigOfDef(sub);
         // 派生件绝不进文档：代理节点与它们的线是为这块屏算出来的，写进去就成了第二份接口真相。
         // 多层：这一层的内容段有两种读法 —— 正站在这一层 ⇒ 屏上那份；已经进到更深处 ⇒
         // 进去那一刻留在条目上的**那一屏**（更深处写回的就是这批对象本身，所以读它就读到了
@@ -391,7 +390,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
             subgraph: {
                 id: sub.id ?? seeded.id,
                 name: sub.name ?? seeded.name,
-                version: (sub.version || seeded.version || 1) + 1,
+                version: sub.version || seeded.version || 1,
                 inputs: Array.isArray(sub.inputs) ? JSON.parse(JSON.stringify(sub.inputs)) : [],
                 outputs: Array.isArray(sub.outputs) ? JSON.parse(JSON.stringify(sub.outputs)) : [],
                 nodes: JSON.parse(JSON.stringify(content.nodes)),
@@ -408,37 +407,74 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
             return false;
         }
         logger.info('CanvasPanel', '实例子图编辑已写回容器节点 (接口段保留, 内容段更新, 派生件已剥)');
-        // 蓝图引用的那份内容**不落页面文档**（文档里只有 blueprintId，见 blueprint-ref 头注 ②），
-        // 所以退到这里必须显式决定它去哪：解锁 ⇒ 写回共享定义；锁定 ⇒ 哪儿都不去，而且要把
-        // 「哪儿都不去」当场说出来。原样写进 data.subgraph 就会被存盘那一步剥掉 =
-        // 用户在里面改了十分钟，退出、保存、刷新，改动静默消失（§1.6 最反对的那种形状）。
-        if (entry.blueprintId) writeBackToBlueprint(entry, view.subgraph);
+        // 蓝图引用的那份内容**不落页面文档**（文档里只有 blueprintId，见 blueprint-ref 头注 ②）。
+        // HDA 1:1：退出子图层不写库 —— 解锁态改动进会话内存定义并标未保存（退出不清 dirty）；
+        // 锁定态哪儿都不去并当场说出来。落库唯一入口 = Save Node Type。
+        if (entry.blueprintId) stageBlueprintEdit(entry, view.subgraph, beforeSig);
         return true;
     }
 
+    /** 内容段指纹（判「这次退出有没有真改动」：没改就不该把引用标成未保存）。 */
+    function contentSigOfDef(sub: any): string {
+        const o = (sub && typeof sub === 'object') ? sub : {};
+        return JSON.stringify({
+            inputs: Array.isArray(o.inputs) ? o.inputs : [],
+            outputs: Array.isArray(o.outputs) ? o.outputs : [],
+            nodes: Array.isArray(o.nodes) ? o.nodes : [],
+            links: Array.isArray(o.links) ? o.links : (Array.isArray(o.edges) ? o.edges : []),
+            groups: Array.isArray(o.groups) ? o.groups : [],
+        });
+    }
+
+    /** 取当前会话里同 blueprintId 的所有容器节点（顶层快照 + 当前屏 + 各层面包屑容器）。 */
+    function canvasNodesForSync(): any[] {
+        const out: any[] = [];
+        const seen = new Set<unknown>();
+        const push = (n: any) => { if (n && typeof n === 'object' && !seen.has(n)) { seen.add(n); out.push(n); } };
+        for (const n of (_topSnapshot?.nodes || [])) push(n);
+        for (const n of (nodes.value || [])) push(n);
+        for (const layer of (_layers.value || [])) {
+            push(layer?.containerNode);
+            for (const n of (layer?.view?.nodes || [])) push(n);
+        }
+        return out;
+    }
+
     /**
-     * 退出一层时把这一屏的内容写回它对应的那份蓝图定义。
-     * 异步不阻塞画布（「从画布保存」那条链是同步的），但结果必须出声：
-     * 写回失败时改动只在这块屏上、下一次载入就没了 —— 那句比「成功」两个字更要紧。
+     * HDA 1:1：退出子图层时处理蓝图引用的改动。
+     * - 锁定：哪儿都不去，当场说清（原样写进 data.subgraph 会被存盘剥掉）；
+     * - 解锁且内容有变：写进**会话内存定义**并标未保存（bpDirty），同步同 blueprintId 的引用；
+     * - 不调用后端：落库唯一入口是 Save Node Type。
      */
-    function writeBackToBlueprint(entry: any, sub: Record<string, unknown>) {
-        if (entry.blueprintLocked) {
+    function stageBlueprintEdit(entry: any, sub: Record<string, unknown>, beforeSig: string) {
+        const data = entry.containerNode?.data;
+        if (!data) return;
+        if (data.locked !== false) {
             setStatus(
-                `这份蓝图引用是锁定的（「${entry.blueprintName || entry.blueprintId}」）：刚才的改动没有落到任何地方 —— 要改共享定义请先右键「解锁这份蓝图」，只想改本页就选「解包成本页实例」`,
+                `这份蓝图引用是锁定的（「${entry.blueprintName || entry.blueprintId}」）：刚才的改动没有落到任何地方 —— 要改共享定义请先右键「Allow Editing of Contents（允许编辑内容）」，只想改本页就选「解包成本页实例」`,
                 'warn',
             );
             return;
         }
-        const def = definitionFromContainer({ data: { ...entry.containerNode.data, subgraph: sub } }, entry.blueprintId);
-        if (!def) { setStatus('这一层里没有可写回的内容，蓝图没动', 'warn'); return }
-        setStatus('正在把改动写回蓝图「' + (entry.blueprintName || entry.blueprintId) + '」…', 'info');
-        syncBlueprint(entry.blueprintId, entry.blueprintName || '', def).then((r: any) => {
-            const written = { ...def, version: r?.version ?? def.version };
-            const wb = entry.containerNode?.data ? writeBackBlueprintVersion(entry.containerNode.data, written) : null;
-            setStatus('已写回蓝图「' + (r?.name || entry.blueprintName || entry.blueprintId) + '」—— ' + (wb?.note || '用它的页面下次载入会跟着变'), 'success');
-        }).catch((e: any) => {
-            setStatus('写回蓝图失败：改动现在只在这块屏上，刷新就没了（' + (e?.message || e) + '）', 'error');
-        });
+        if (contentSigOfDef(sub) === beforeSig) return; // 没改动：标题保持「已解锁·无未保存」
+        const id = String(entry.blueprintId || data.blueprintId || '');
+        if (!id) return;
+        const def = definitionFromContainer({ data: { ...data, subgraph: sub } }, id);
+        if (!def) { setStatus('这一层里没有可回写的蓝图内容，蓝图没动', 'warn'); return }
+        const stored = putSessionBlueprint(id, def, { dirty: true });
+        markBlueprintDirty(data);
+        // 同会话同 blueprintId 的其他引用：内容即时同步（含本页多颗引用与别的页签里的内存副本）
+        for (const n of canvasNodesForSync()) {
+            const nd = n?.data;
+            if (!nd || String(nd.blueprintId || '') !== id) continue;
+            nd.subgraph = JSON.parse(JSON.stringify(stored));
+            nd.inputs = JSON.parse(JSON.stringify(Array.isArray(stored.inputs) ? stored.inputs : []));
+            nd.outputs = JSON.parse(JSON.stringify(Array.isArray(stored.outputs) ? stored.outputs : []));
+            if (nd.bpVersion === undefined) nd.bpVersion = Number(stored.version) || 1;
+            if (nd.locked === false) markBlueprintDirty(nd);
+        }
+        markBlueprintDirty(data);
+        setStatus(`改动已记入会话内存定义（未保存）—— 右键 Save Node Type（保存节点类型）才写进蓝图库，Match Current Definition 可丢弃`, 'info');
     }
 
     /**

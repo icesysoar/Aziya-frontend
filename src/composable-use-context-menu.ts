@@ -156,8 +156,10 @@ export function useContextMenu(deps) {
     addComment,
     onSetNodeColor, onSetNodeShape, onResetNode, onDuplicateNodes,
     onConvertToSubgraph, onCreateInstanceContainer,
-    // 蓝图引用的四个动作（解锁/写回定义/重载/解包）—— 判据与落点都在 useInstanceContainer
+    // 蓝图引用的动作（HDA 1:1：允许编辑/匹配当前定义/保存节点类型/升版/另存/解包）—— 落点都在 useInstanceContainer
     onUpdateBlueprint, onReloadFromBlueprint, onUnbundle, onExplodeContainer, onToggleBlueprintLock,
+    onSaveNodeType, onMatchCurrentDefinition, onIncreaseMinorVersion, onIncreaseMajorVersion,
+    onSaveBlueprintAs, onOpenTypeProperties,
     // 忽略/折叠的**唯一写口**在 useNodeOperations（那里产出新数组引用 ⇒ vue-flow 才重渲染；画布上那颗「已忽略」的虚线才会跟上）；这里不再自己 n.data.x = !n.data.x 就地改
     onToggleBypass,
     // 牌上另外三面旗（静音 / 锁定 / 输出节点）与瓦片槽位、浮窗环**同一个写口**：三条入口各写一份就地改数据，就是「按左边和按右边结果不一样」的来源（用户 2026-11-29 的原话）
@@ -405,12 +407,17 @@ export function useContextMenu(deps) {
                     label: '暴露内部参数',
                     submenu: exposeSubmenu,
                 }] : []),
-                // 引用节点才有的四件事（Houdini 那一套的四个动作）；对本页实例出现就是假控件 —— 所以按 isBlueprintRef 那一份判据筛，不在此处重写
+                // 引用节点才有的动作（Houdini HDA 术语，SPEC §4.7）；对本页实例出现就是假控件 —— 所以按 isBlueprintRef 那一份判据筛，不在此处重写
                 ...(isBlueprintRef(node) ? [
-                    {
-                        label: node?.data?.locked ? '解锁这份蓝图（退出这一层时改动写回定义）' : '锁定这份蓝图（改动不再写回定义）',
-                        action: () => onToggleBlueprintLock(node),
-                    },
+                    node?.data?.locked
+                        ? { label: 'Allow Editing of Contents（允许编辑内容）', action: () => onToggleBlueprintLock(node) }
+                        : { label: '锁定（Lock Type）', action: () => onToggleBlueprintLock(node) },
+                    { label: 'Match Current Definition（丢弃未保存改动并回锁）', action: () => onMatchCurrentDefinition?.(node) },
+                    { label: 'Save Node Type（保存到蓝图库）', action: () => onSaveNodeType?.(node) },
+                    { label: 'Type Properties…（类型属性）', action: () => onOpenTypeProperties?.(node) },
+                    { label: 'Increase Minor Version（兼容升级）', action: () => onIncreaseMinorVersion?.(node) },
+                    { label: 'Increase Major Version（破坏性改版）', action: () => onIncreaseMajorVersion?.(node) },
+                    { label: 'Save As…（另存为新蓝图）', action: () => onSaveBlueprintAs?.(node) },
                     ...(node?.data?.bpUpgrade ? [
                         {
                             label: `升级到 v${node.data.bpUpgrade.to}（${node.data.bpUpgrade.changes.join('；')}）`,
@@ -445,8 +452,6 @@ export function useContextMenu(deps) {
                             setStatus(r.note, r.ok ? 'success' : 'warn');
                         },
                     }] : []),
-                    { label: '更新蓝图（把这一颗的内容写回定义）', action: () => onUpdateBlueprint(node) },
-                    { label: '从蓝图重载（丢掉本地那份，回到定义）', action: () => onReloadFromBlueprint(node) },
                     { label: '解包成本页实例（脱离蓝图，只改本页）', action: () => onUnbundle(node) },
                 ] : []),
                 ...(isSingleContainer ? [{
