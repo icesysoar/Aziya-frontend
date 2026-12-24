@@ -101,18 +101,32 @@
          ⚠ 只在开发态生效（判据 = preload 递过来的 __ICESY_CONFIG__.dev）：生产档每次启动都要播品牌开场，
          而 sessionStorage 在 Electron 里跨启动存活 ⇒ 不加这一挡，第二次开应用就没开场了。 */
       html[data-oa-boot-warm="1"] #app-loading { display: none; }
+      /* Houdini 式小启动窗（2026-12-24 用户选 A）：主进程以 460×260 小窗居中起，
+         品牌在上、具体加载内容压在底部；主链跑完发 boot:finish 扩回 1180×800 正常窗。
+         尺寸与 src/sys-electron-main.ts 的 SPLASH_WIN 是同一对，改这里要同步改那边。 */
       #app-loading .oa-splash {
+        width: 460px;
+        max-width: 100vw;
+        height: 260px;
+        max-height: 100vh;
         display: flex;
         flex-direction: column;
         align-items: center;
-        transform: translateY(-2.5vh); /* 视觉重心略高于几何中心（人眼把中线上方当中心） */
+        box-sizing: border-box;
+        padding: 22px 28px 16px;
+        transform: none;
+      }
+      #app-loading .oa-splash-top {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
       }
       /* 品牌标 = 与任务栏/窗口图标同一枚（src/public/logo.svg 的形状原样内联，不走网络请求：
          启动期一次图片请求失败就只剩一个破图框，是「不专业」里最显眼的一种） */
       #app-loading .oa-splash-logo {
         display: block;
-        width: 58px;
-        height: 58px;
+        width: 52px;
+        height: 52px;
         filter: drop-shadow(0 8px 20px rgba(36, 156, 146, 0.24));
         animation: oa-boot-mark 0.62s cubic-bezier(0.2, 0.7, 0.2, 1) both;
       }
@@ -120,29 +134,31 @@
         filter: drop-shadow(0 10px 26px rgba(36, 156, 146, 0.30));
       }
       #app-loading .oa-splash-word {
-        margin-top: 22px;
-        font-size: 22px;
+        margin-top: 12px;
+        font-size: 18px;
         font-weight: 600;
         letter-spacing: 0.01em;
         animation: oa-boot-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) 0.06s both;
       }
       /* 一行品类标签：不是口号，是把「这是个什么软件」在 0.5 秒内交代清楚 */
       #app-loading .oa-splash-tag {
-        margin-top: 9px;
-        font-size: 10.5px;
+        margin-top: 5px;
+        font-size: 10px;
         letter-spacing: 0.18em;
         color: var(--oa-boot-faint);
         animation: oa-boot-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) 0.12s both;
       }
+      /* 底部加载区：具体在加载什么 + 真实步数读数，贴小窗底边 */
       #app-loading .oa-splash-progress {
-        margin-top: 34px;
+        margin-top: auto;
+        width: 100%;
         display: flex;
         flex-direction: column;
-        align-items: center;
+        align-items: stretch;
         animation: oa-boot-rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) 0.18s both;
       }
       #app-loading .oa-splash-bar {
-        width: 176px;
+        width: 100%;
         height: 3px;
         border-radius: 999px;
         background: var(--oa-boot-track);
@@ -160,41 +176,46 @@
         transition: width 0.42s cubic-bezier(0.25, 0.1, 0.25, 1);
       }
       #app-loading .oa-splash-sub {
-        margin-top: 13px;
+        margin-top: 10px;
         min-height: 16px;
         font-size: 11.5px;
         letter-spacing: 0.02em;
         color: var(--oa-boot-sub);
-        text-align: center;
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       /* 真实读数（2026-10-21 用户：「上面显示的加载数据都是假的」）：第几步 / 已用几秒 /
          已完成的那几步真的读到了多少 —— 全由 boot-screen.ts 按实际结果写，一个字都不估。
          tabular-nums：秒数每 200ms 刷一次，等宽数字才不会左右抖。 */
       #app-loading .oa-splash-meta {
-        margin-top: 7px;
+        margin-top: 3px;
         min-height: 15px;
-        max-width: 360px;
-        font-size: 10.5px;
-        line-height: 1.6;
+        font-size: 10px;
+        line-height: 1.4;
         letter-spacing: 0.04em;
         color: var(--oa-boot-faint);
         font-variant-numeric: tabular-nums;
-        text-align: center;
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       /* 开发者提示默认收起：正常启动时它一个字都不该出现（专业软件不会在开场就教用户开控制台）。
          只有看门狗判定「确实慢」时才挂 is-slow 放它出来。 */
       #app-loading .oa-splash-hint {
-        max-width: 320px;
+        width: 100%;
         height: 0;
         overflow: hidden;
         opacity: 0;
-        font-size: 11.5px;
-        line-height: 1.7;
+        font-size: 10px;
+        line-height: 1.5;
         color: var(--oa-boot-faint);
-        text-align: center;
+        text-align: left;
         transition: opacity 0.3s ease;
       }
-      #app-loading.is-slow .oa-splash-hint { height: auto; margin-top: 14px; opacity: 1; }
+      #app-loading.is-slow .oa-splash-hint { height: auto; margin-top: 6px; opacity: 1; }
       @keyframes oa-boot-mark {
         from { opacity: 0; transform: scale(0.94); }
         to { opacity: 1; transform: none; }
@@ -217,6 +238,7 @@
       [data-oa-fatal] {
         --an-background: var(--oa-boot-bg, #f2f2f7);
         --an-card: var(--oa-boot-card, #ffffff);
+        --an-topbar: var(--oa-boot-card, #ffffff);
         --an-card-foreground: var(--oa-boot-fg, #1d1d1f);
         --an-muted-foreground: var(--oa-boot-sub, #8e8e93);
         --an-border: rgba(0, 0, 0, 0.10);
@@ -230,9 +252,28 @@
         color: var(--an-card-foreground);
         font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
         line-height: 1.7; z-index: 2147483647;
-        display: flex; justify-content: center;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        padding-top: 48px; box-sizing: border-box;
       }
+      /* 全局报错保留节点壳顶栏与窗控（最小化/最大化/关闭），与 ui-AppTopShell.vue 同高同色同钮 */
+      .oa-fatal-topbar {
+        position: fixed; top: 0; left: 0; right: 0; height: 48px; z-index: 1;
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 0 16px; box-sizing: border-box;
+        background: var(--an-topbar, var(--an-card));
+        border-bottom: 1px solid var(--an-border);
+        -webkit-app-region: drag;
+      }
+      .oa-fatal-topbar__brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--an-card-foreground); -webkit-app-region: no-drag; }
+      .oa-fatal-topbar__brand svg { width: 26px; height: 26px; display: block; }
+      .oa-fatal-topbar__win { display: flex; align-items: center; gap: 2px; -webkit-app-region: no-drag; }
+      .oa-fatal-topbar__btn { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--an-radius-sm, 6px); background: transparent; color: var(--an-muted-foreground); cursor: pointer; }
+      .oa-fatal-topbar__btn:hover { background: var(--an-hover); color: var(--an-card-foreground); }
+      .oa-fatal-topbar__btn--close:hover { background: var(--an-error-badge, #e75d63); color: #fff; }
+      .oa-fatal-topbar__btn svg { width: 12px; height: 12px; display: block; }
+      .oa-fatal-main { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; padding: 24px 40px; box-sizing: border-box; }
       html[data-oa-boot="dark"] [data-oa-fatal] {
+        --an-topbar: var(--oa-boot-card, #18181a);
         --an-card: var(--oa-boot-card, #18181a);
         --an-card-foreground: var(--oa-boot-fg, #f5f5f7);
         --an-muted-foreground: var(--oa-boot-sub, #8e8e93);
@@ -244,7 +285,7 @@
       }
       .an-node-error {
         display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 680px;
-        padding: 8px 10px 4px; box-sizing: border-box; color: var(--an-card-foreground, #1d1d1f);
+        margin: 0 auto; padding: 8px 10px 4px; box-sizing: border-box; color: var(--an-card-foreground, #1d1d1f);
       }
       .an-node-error__head { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
       .an-node-error__icon { flex: 0 0 28px; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; color: var(--an-error-badge, #e75d63); }
@@ -359,7 +400,8 @@
          看门狗按 id 移除本块，id 不可改；.oa-splash-sub / .oa-splash-fill 是契约类名，见 head 注释 ③。 -->
     <div id="app-loading" role="status" aria-live="polite" aria-busy="true" aria-label="正在启动 Aziya">
       <div class="oa-splash">
-        <svg class="oa-splash-logo" width="58" height="58" viewBox="0 0 520 520" aria-hidden="true">
+        <div class="oa-splash-top">
+        <svg class="oa-splash-logo" width="52" height="52" viewBox="0 0 520 520" aria-hidden="true">
           <defs>
             <clipPath id="oa-boot-logo-clip">
               <path d="M0,184.3C0,119.8,0,87.6,12.6,62.9c11-21.7,28.7-39.3,50.3-50.3C87.6,0,119.8,0,184.3,0h151.3C400.2,0,432.5,0,457.1,12.6c21.7,11,39.3,28.7,50.3,50.3,12.6,24.6,12.6,56.9,12.6,121.4v151.3c0,64.5,0,96.8-12.6,121.4-11,21.7-28.7,39.3-50.3,50.3-24.6,12.6-56.9,12.6-121.4,12.6h-151.3c-64.5,0-96.8,0-121.4-12.6-21.7-11-39.3-28.7-50.3-50.3C0,432.5,0,400.2,0,335.7v-151.3Z"/>
@@ -372,6 +414,7 @@
         </svg>
         <div class="oa-splash-word">Aziya</div>
         <div class="oa-splash-tag">工作流 · 智能体 · 知识库</div>
+        </div>
         <div class="oa-splash-progress">
           <div class="oa-splash-bar"><span class="oa-splash-fill"></span></div>
           <div class="oa-splash-sub">正在启动…</div>
@@ -603,6 +646,9 @@
           if (!opts.force && window.__APP_MOUNTED__ && !isBlank()) return
           window.__OA_FATAL_SHOWN__ = true
 
+          // 报错可能发生在小启动窗阶段 ⇒ 先请主进程把窗扩回正常尺寸，否则报错卡被裁掉
+          try { if (window.electron && window.electron.bootFinish) window.electron.bootFinish() } catch (e) { /* 非 Electron 忽略 */ }
+
           var app = appEl()
           if (!app) return
           var loading = document.getElementById('app-loading')
@@ -624,8 +670,44 @@
           var wrap = document.createElement('div')
           wrap.setAttribute('data-oa-fatal', '1')
           // 配色全在 head 的 [data-oa-fatal] 里按当前主题给，这里只保留结构样式 —— 不再写死黑底红字
+
+          // 顶部菜单与窗控（与 ui-AppTopShell.vue / WindowControls.vue 同一套几何、图标与 IPC 入口）
+          var topbar = document.createElement('header')
+          topbar.className = 'oa-fatal-topbar'
+          topbar.setAttribute('data-oa-fatal-topbar', '')
+          var brand = document.createElement('div')
+          brand.className = 'oa-fatal-topbar__brand'
+          brand.innerHTML = '<svg viewBox="0 0 520 520" aria-hidden="true"><rect y=".8" width="520" height="520" fill="#249c92"/><path fill="#fff" d="M411,438.9c-17.9,0-35.7,0-53.6,0-10.5,0-18.6-4.6-24.4-13.3-3.5-5.2-7-10.4-10.5-15.7-3.2-4.6-7.8-5.5-12.3-2.1-10.4,7.9-21.6,14.6-33.5,20-18.4,8.3-37.7,13.1-57.9,14.3-29.3,1.8-57.2-3.9-83.7-16.6-18.3-8.8-34.7-20.5-49-34.9-28.2-28.4-45.8-62.4-52.1-101.8-7.3-45.9,2.2-88.4,28.1-127.1,18.6-27.8,43-49,73.6-62.7,26.8-12.1,55-16.2,84.2-13.9,29.9,2.3,57.2,12,82.1,28.8,11.6,7.8,22.1,17,31.7,27.2,4,4.2,9.1,4.2,13.2,0,15.5-16.1,30.9-32.1,46.4-48.1,2.9-3,6.5-4.7,10.7-4.7,21.1,0,42.2,0,63.3,0,8.7,0,13.6,9.6,8.8,17-11.3,17.5-22.7,34.9-34,52.4-15.2,23.5-30.3,47-45.4,70.6-2.5,3.8-3.6,8-3.6,12.6,0,41.6,0,83.2,0,124.8,0,7.6,5,12.5,12.7,12.5,20,0,40,0,60,0,7.5,0,12.2,4.5,12.2,12,0,12.3,0,24.7,0,37,0,7-4.9,11.9-11.9,11.9-18.4,0-36.8,0-55.1,0h0ZM294.8,261.7c-.4-23.7-7.3-43.6-22.1-60.8-26-30.2-71.1-38.9-105.9-19.7-28.1,15.4-42.8,40-45.4,71.5-2.2,25.6,5.3,48.5,21.6,68.5,29.7,36.4,82.6,41.9,118.7,11.7,22.5-18.8,32.5-43.6,33.1-71.3Z"/></svg><span>Aziya</span>'
+          brand.title = 'Aziya'
+          topbar.appendChild(brand)
+          var win = document.createElement('div')
+          win.className = 'oa-fatal-topbar__win'
+          var ctlDefs = [
+            ['minimize', '最小化', '<path d="M2 6h8" />', 'stroke-width="1.4"', ''],
+            ['maximize', '最大化', '<rect x="2" y="2" width="8" height="8" rx="1" />', 'stroke-width="1.2"', ''],
+            ['close', '关闭', '<path d="M3 3l6 6M9 3L3 9" />', 'stroke-width="1.4"', ' oa-fatal-topbar__btn--close']
+          ]
+          for (var c = 0; c < ctlDefs.length; c++) {
+            (function (def) {
+              var b = document.createElement('button')
+              b.type = 'button'
+              b.className = 'oa-fatal-topbar__btn' + def[4]
+              b.title = def[1]
+              b.setAttribute('data-win-action', def[0])
+              b.innerHTML = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" ' + def[3] + '>' + def[2] + '</svg>'
+              b.onclick = function () {
+                try { if (window.electron && window.electron.windowControl) window.electron.windowControl(def[0]) } catch (e) { /* 非 Electron 忽略 */ }
+              }
+              win.appendChild(b)
+            })(ctlDefs[c])
+          }
+          topbar.appendChild(win)
+          wrap.appendChild(topbar)
+
+          var main = document.createElement('div')
+          main.className = 'oa-fatal-main'
           var card = document.createElement('div')
-          card.style.cssText = 'max-width:860px;width:100%;padding:32px 40px;'
+          card.style.cssText = 'max-width:860px;width:100%;padding:24px 32px;'
 
           var view = document.createElement('div')
           view.className = 'an-node-error'
@@ -720,7 +802,8 @@
 
           view.appendChild(head); view.appendChild(body); view.appendChild(actions)
           card.appendChild(view)
-          wrap.appendChild(card)
+          main.appendChild(card)
+          wrap.appendChild(main)
           app.innerHTML = ''
           app.appendChild(wrap)
         }

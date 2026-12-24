@@ -138,6 +138,13 @@ export function finishBoot(facts = ''): void {
   stopTicker()
   el.setAttribute('aria-busy', 'false')
 
+  // 主进程以 Houdini 小窗（460×260）启动；主链真跑完了才扩回正常窗（1180×800）。
+  // 报错面板走同一条 IPC，避免小窗把报错裁掉；非 Electron 环境直接 no-op。
+  try {
+    const electron = (window as unknown as { electron?: { bootFinish?: () => unknown } }).electron
+    electron?.bootFinish?.()
+  } catch { /* 非 Electron 忽略 */ }
+
   // 记住「这一窗启动过了」⇒ 下一次整页 reload 不重播品牌开场。
   // ⚠ 只在开发态写：生产档每次启动都要播开场，而 sessionStorage 跨启动存活。
   markWarmStarted()
