@@ -30,6 +30,8 @@ export interface NodeInfoData {
   title: string;
   /** 节点类型 id（副标题） */
   type?: string;
+  /** 节点所在网络路径（NodeHeader.qml 的 parentItem，如 `/obj/geo1/`） */
+  path?: string;
   rows: NodeInfoRow[];
   /** 两列统计（Last Cook Time / Total Cooks 等；有读数才给） */
   stats?: NodeInfoStat[];
@@ -51,11 +53,34 @@ export function buildNodeInfoElement(data: NodeInfoData): HTMLElement {
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', `${data.title} Node Info`);
 
-  // 头部：节点名 + 类型副题 + 关闭钮（对应原版窗口标题与右上控制）
+  // 窗口顶栏（原版 Node Info 是独立窗口；标题 + 关闭钮）
+  const barTop = document.createElement('div');
+  barTop.className = 'an-node-info__bar-top';
+  const appName = document.createElement('span');
+  appName.textContent = 'Aziya';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'an-node-info__close';
+  close.setAttribute('aria-label', '关闭 Node Info');
+  close.textContent = '×';
+  close.addEventListener('click', () => closeNodeInfo());
+  barTop.append(appName, close);
+  root.appendChild(barTop);
+
+  // 头部（NodeHeader.qml 1:1）：44px 大图标 + 路径/节点名/类型 + 右上 NodeToolbar 三圆钮
   const head = document.createElement('div');
   head.className = 'an-node-info__head';
+  const icon = document.createElement('div');
+  icon.className = 'an-node-info__icon';
+  icon.appendChild(createErrorTriangleSvg(40));
   const titles = document.createElement('div');
   titles.className = 'an-node-info__titles';
+  if (data.path) {
+    const p = document.createElement('div');
+    p.className = 'an-node-info__path';
+    p.textContent = data.path;
+    titles.appendChild(p);
+  }
   const title = document.createElement('div');
   title.className = 'an-node-info__title';
   title.textContent = data.title;
@@ -66,14 +91,18 @@ export function buildNodeInfoElement(data: NodeInfoData): HTMLElement {
     type.textContent = data.type;
     titles.appendChild(type);
   }
-  head.appendChild(titles);
-  const close = document.createElement('button');
-  close.type = 'button';
-  close.className = 'an-node-info__close';
-  close.setAttribute('aria-label', '关闭 Node Info');
-  close.textContent = '×';
-  close.addEventListener('click', () => closeNodeInfo());
-  head.appendChild(close);
+  const toolbar = document.createElement('div');
+  toolbar.className = 'an-node-info__toolbar';
+  for (const [glyph, tip] of [['⏸', '暂停'], ['▷', '跳过'], ['⚙', '设置']]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'an-node-info__toolbtn';
+    b.title = tip;
+    b.setAttribute('aria-label', tip);
+    b.textContent = glyph;
+    toolbar.appendChild(b);
+  }
+  head.append(icon, titles, toolbar);
   root.appendChild(head);
 
   // 分组（顺序固定 Error → Warning → Message）；每组可折叠，默认展开
@@ -86,7 +115,7 @@ export function buildNodeInfoElement(data: NodeInfoData): HTMLElement {
 
     const headBtn = document.createElement('button');
     headBtn.type = 'button';
-    headBtn.className = 'an-node-info__section-head';
+    headBtn.className = 'an-node-info__section-head an-node-info__bar';
     headBtn.setAttribute('aria-expanded', 'true');
     const caret = document.createElement('span');
     caret.className = 'an-node-info__caret';
@@ -131,6 +160,19 @@ export function buildNodeInfoElement(data: NodeInfoData): HTMLElement {
     root.appendChild(section);
   }
 
+  // User Data 折叠条（Node Info 实拍：▸ User Data (1)）
+  const userData = document.createElement('button');
+  userData.type = 'button';
+  userData.className = 'an-node-info__userdata';
+  userData.setAttribute('aria-expanded', 'false');
+  userData.textContent = '▸ User Data (1)';
+  userData.addEventListener('click', () => {
+    const open = userData.getAttribute('aria-expanded') === 'true';
+    userData.setAttribute('aria-expanded', String(!open));
+    userData.textContent = `${open ? '▸' : '▾'} User Data (1)`;
+  });
+  root.appendChild(userData);
+
   // 统计两列（用户实拍：Last Cook Time / Total Cooks）
   if (data.stats && data.stats.length) {
     const stats = document.createElement('div');
@@ -149,6 +191,23 @@ export function buildNodeInfoElement(data: NodeInfoData): HTMLElement {
     }
     root.appendChild(stats);
   }
+
+  // Node Comment 区（实拍底部：青点标题 + Click to edit... + Show comment in Network）
+  const comment = document.createElement('div');
+  comment.className = 'an-node-info__comment';
+  const commentTitle = document.createElement('div');
+  commentTitle.className = 'an-node-info__comment-title';
+  const dot = document.createElement('span');
+  dot.className = 'an-node-info__comment-dot';
+  commentTitle.append(dot, document.createTextNode('Node Comment'));
+  const hint = document.createElement('div');
+  hint.style.marginTop = '6px';
+  hint.textContent = 'Click to edit...';
+  const showRow = document.createElement('div');
+  showRow.style.marginTop = '8px';
+  showRow.textContent = '☐  Show comment in Network';
+  comment.append(commentTitle, hint, showRow);
+  root.appendChild(comment);
 
   return root;
 }

@@ -720,6 +720,15 @@
   --an-nodeinfo-error-value: #d0aab5;
   --an-nodeinfo-warning-key: #b8b834;
   --an-nodeinfo-warning-value: #fff7b5;
+  /* 2026-12-24 Houdini 21 节点牌 1:1 还原（实拍 + NodeGraphDark.inc）：
+     大错误徽标实心珊瑚红 #e75d63 + 黑粗感叹号；竖条纹周期 ≈ 牌宽/7；
+     参数摘要蓝 = GraphDescriptiveNameText #76A8E1；折叠条底 = 原版 Node Messages 灰底。 */
+  --an-error-badge: #e75d63;
+  --an-error-badge-fg: #000000;
+  --an-tile-stripe: rgba(0, 0, 0, 0.22);
+  --an-tile-cut-soft: rgba(118, 118, 136, 0.20);
+  --an-node-summary: #76a8e1;
+  --an-nodeinfo-bar: #3a3a3c;
   /* 连线线宽 = 原版细线覆盖率实测 1.1px @ 牌宽 192px × 110/192 ≈ 0.6px（真相源 node-plate-tokens.ts EDGE.WIDTH，同轮对齐） */
   --an-wire-width: 0.6px;
   --an-plate-h: 26px;                 /* 蓝图容器收起条板高（另一族，见上） */
@@ -794,6 +803,10 @@
   --an-nodeinfo-error-value: #7a2e34;
   --an-nodeinfo-warning-key: #7a6a00;
   --an-nodeinfo-warning-value: #5c4a00;
+  --an-tile-stripe: rgba(0, 0, 0, 0.20);
+  --an-tile-cut-soft: rgba(118, 118, 136, 0.18);
+  --an-node-summary: #1a6bb8;
+  --an-nodeinfo-bar: #d8d8dc;
   /* 显示旗高亮圆：NodeGraphLight.inc GraphDisplayHighlight #37547D（暗档 #44679A） */
   --an-ring-disc: #37547d;
 }
@@ -972,7 +985,8 @@
 /* 斜切分隔线：非等比缩放下必须走 non-scaling-stroke，否则线宽跟着被拉扁。
    颜色取**中性灰**而不是 --an-tile-ink（那个是给深底用的白）：浅底节点上白色 22% 等于没画。 */
 .node-editor-shell .alpha-node__plate-cut {
-  stroke: var(--an-tile-cut, rgba(118, 118, 136, 0.55));
+  /* 2026-12-24 原版 1:1：牌主纹理是竖条纹，斜切分隔线淡到只作为旗标块边界，不再像「斜条纹牌」 */
+  stroke: var(--an-tile-cut-soft, var(--an-tile-cut, rgba(118, 118, 136, 0.55)));
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
@@ -1011,7 +1025,8 @@
 .node-editor-shell .alpha-node__tile-name {
   position: absolute;
   left: calc(100% + 7px);
-  top: 50%;
+  /* 2026-12-24 原版 1:1：名字与下方蓝色参数摘要同属牌右侧两行，整体上移 8px 使两行居中 */
+  top: calc(50% - 8px);
   bottom: auto;
   transform: translateY(-50%);
   z-index: 2;
@@ -1019,15 +1034,38 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.2px;
   line-height: 1.2;
-  /* 名字色 2026-11-21 用户裁定「颜色按我们这边为准」：回退 var(--an-muted) 原值。
-     （GraphNameText GREY0.8 实机被否——颜色轴整体不走 Houdini，只走结构/度量/形制。） */
-  color: var(--an-muted);
+  /* Houdini GraphNameText GREY(0.8)，实拍白字；2026-12-24 用户要求节点牌 1:1 按原版还原 */
+  color: var(--an-nodeinfo-value);
   /* 名称仍是板内唯一的可点文字（拖动/选中靠它，与旧紧凑条一致） */
   pointer-events: auto;
+}
+/* 参数摘要 = Houdini 名字下方蓝色一行（GraphDescriptiveNameText #76A8E1，如 `Depth: 1` / `Arms, Body`） */
+.node-editor-shell .alpha-node__tile-summary {
+  position: absolute;
+  left: calc(100% + 7px);
+  top: calc(50% + 9px);
+  z-index: 2;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--an-node-summary);
+  pointer-events: none;
+}
+/* 牌竖条纹（实拍周期 ≈ 牌宽/7，细暗线；只画形制，不改用户选色） */
+.node-editor-shell .alpha-node__plate-stripes {
+  fill: none;
+  stroke: var(--an-tile-stripe);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
 }
 /* 改名双名（2026-12-18 用户口述原版样式）：原类型名灰显小字缀在新名后 —— 新名吃
    .alpha-node__tile-name 的主色（强对比），原名走 muted 色轴，不硬编码 hex */

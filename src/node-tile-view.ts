@@ -65,6 +65,8 @@ export interface TileOpts {
   badges?: HoudiniBadge[] | null;
   /** Node Info 内容（缺节点等非 runtime 错误的来源；runtime error 自动进 errors 行）。 */
   info?: { errors?: string[]; warnings?: string[]; messages?: string[] } | null;
+  /** 名字下方蓝色参数摘要（Houdini GraphDescriptiveNameText，如 `Depth: 1`） */
+  summary?: string;
 }
 
 /* 收起态瓦片（Houdini 外观蓝图）。只画「脸」：切板 + 图标 + 右缘旗标；节点名在**牌外**右缘（Houdini 原样，用户 2026-10-30「文字和 houdini 一样在外面哦」）；端口由宿主渲染在节点根上（放进瓦片会改掉 handle 的包含块，百分比定位就换了基准） */
@@ -116,6 +118,14 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     h('polygon', { class: 'alpha-node__plate-body', points: bodyPts }),
     // 染色层：用户选的 --node-bg 按真轮廓铺
     h('polygon', { class: 'alpha-node__plate-tint', points: bodyPts }),
+    // Houdini 牌竖条纹（实拍约牌宽/7 一条细暗线；只画形制，不改用户选色）
+    h('path', {
+      class: 'alpha-node__plate-stripes',
+      d: [0.14, 0.26, 0.38, 0.5, 0.62, 0.74, 0.86]
+        .map((x) => `M${x} 0L${x} 0.3`)
+        .join(''),
+      fill: 'none',
+    }),
     // 忽略罩跟真轮廓走（2026-12-18 用户实拍「忽略那个框还是长方形」）
     ...(bypassed && plateGeo.name !== 'rect'
       ? [h('polygon', { class: 'alpha-node__plate-bypass', points: bodyPts })]
@@ -227,8 +237,15 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     if (typeof rt.cookCount === 'number') infoStats.push({ label: 'Total Cooks', value: String(rt.cookCount) })
   }
   const infoData: NodeInfoData | null = infoRows.length
-    ? { title: displayTitle, type: nodeName, rows: infoRows, stats: infoStats.length ? infoStats : undefined }
+    ? {
+        title: displayTitle,
+        type: nodeName,
+        path: String((props.data as { path?: unknown } | undefined)?.path || '/'),
+        rows: infoRows,
+        stats: infoStats.length ? infoStats : undefined,
+      }
     : null
+  const summary = String(o.summary || (props.data as { summary?: unknown } | undefined)?.summary || '')
   return h('div', {
     class: 'alpha-node__tile',
     'data-shape': plateGeo.name,
@@ -275,6 +292,8 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     }, typeName
       ? [displayTitle, h('span', { class: 'alpha-node__tile-name-orig' }, typeName)]
       : displayTitle),
+    // Houdini 名字下方蓝色参数摘要（GraphDescriptiveNameText #76A8E1）
+    ...(summary ? [h('span', { class: 'alpha-node__tile-summary' }, summary)] : []),
     // 非错误徽标层（warning/message 等后续沿用）；error 已由独立大徽标表达
     renderNodeTileBadges(visibleBadges) || [],
     // 其余非错误的运行态读数仍走原 runtime-badge（票 03）；error 已统一进独立大徽标

@@ -120,9 +120,9 @@ describe('未注册节点的 Houdini 错误徽标（替代 Vue Flow 默认白卡
     expect(skin).not.toContain('--vf-node-bg: #fff')
     // 错误节点不自带整卡皮肤/背景/边框/阴影，牌形制全交给 Houdini 瓦片
     expect(skin).not.toMatch(/\.an-missing-node\s*\{[^}]*(background|border|box-shadow)/)
-    // 错误大徽标：牌左缘独立可见的一枚（与中间原图标无关，不替换也不被牌裁碎）
-    expect(skin).toMatch(/\.alpha-node__tile-error\s*\{[^}]*position:\s*absolute[^}]*left:\s*-12px[^}]*z-index:\s*2[^}]*cursor:\s*pointer/)
-    expect(skin).toMatch(/\.an-error-tri__bg\s*\{[^}]*fill:\s*currentColor/)
+    // 错误大徽标：Houdini 21 原版尺寸等比换算（牌 110×33 ⇒ 三角 99×87，左 -72 / 顶 -34.5）
+    expect(skin).toMatch(/\.alpha-node__tile-error\s*\{[^}]*position:\s*absolute[^}]*left:\s*-72px[^}]*top:\s*-34\.5px[^}]*width:\s*99px[^}]*height:\s*87px[^}]*z-index:\s*2[^}]*cursor:\s*pointer/)
+    expect(skin).toMatch(/\.an-error-tri__bg\s*\{[^}]*fill:\s*var\(--an-error-badge\)/)
     expect(skin).toContain('GraphLargeBadgeSize')
     expect(skin).toContain('GraphLargeBadgeLeftShift')
     // 瓦片只有一层牌面：根节点不再铺背景/描边/阴影，避免「后面多一个框」与几何错位
