@@ -62,6 +62,19 @@ describe('DS-03 外观 token 归壳：包不得自造 CSS 变量', () => {
     expect(result.errors.some((e) => e.startsWith('DS-03'))).toBe(false)
   })
 
+  it('反例：包内定义 --an-* 壳前缀 token 也判红（T05 封堵不再放行）', () => {
+    const index = CLEAN + "export const CSS = ':root{--an-btn-radius:4px;color:var(--an-btn-radius)}'\n"
+    const result = checkPackageContract(makePackage('ds3-an-def', index))
+    expect(result.errors.some((e) => e.startsWith('DS-03') && e.includes('--an-btn-radius'))).toBe(true)
+    expect(result.ok).toBe(false)
+  })
+
+  it('正例：只消费 var(--an-*) 壳 token 不定义 → 不判 DS-03', () => {
+    const index = CLEAN + "export const CSS = '.x{color:var(--an-btn-radius);background:var(--an-card)}'\n"
+    const result = checkPackageContract(makePackage('ds3-an-use', index))
+    expect(result.errors.some((e) => e.startsWith('DS-03'))).toBe(false)
+  })
+
   it('正例：BEM 类名后缀 --mod 后跟伪类不是 token 定义，不误伤', () => {
     const index = CLEAN + "export const CSS = '.btn--primary:hover{color:var(--an-primary)}.azb__ui-btn--ico:focus{outline:0}'\n"
     const result = checkPackageContract(makePackage('ds3-bem', index))

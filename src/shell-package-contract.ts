@@ -407,7 +407,7 @@ function checkPackageStyles(dir: string, files: string[]): string[] {
     .map((rel) => `DS-02 包内自带样式文件 ${rel} —— 外观由壳设计系统统一提供，包不得注入 CSS`)
 }
 
-// DS-03：外观 token 只有壳能定义；只拦定义(--name:值)不拦消费(var)，只放行 --an-*，悬空消费交 R16。
+// DS-03：外观 token 只有壳能定义；只拦定义(--name:值)不拦消费(var)，--an-* 壳前缀同样禁定义（T05 封堵），悬空消费交 R16。
 function checkPrivateTokens(dir: string, files: string[]): string[] {
   const errors: string[] = []
   const targets = files.filter((rel) => /\.(mjs|js|css|vue|ts)$/.test(rel) && !rel.startsWith('node_modules/'))
@@ -419,10 +419,10 @@ function checkPrivateTokens(dir: string, files: string[]): string[] {
     const seen = new Set<string>()
     for (const m of source.matchAll(def)) {
       const name = m[1]
-      if (name.startsWith('--an-')) continue        // 壳 token 前缀：包不得定义也不该出现，暂只放行（DS-01/§8.6 管颜色）
       if (seen.has(name)) continue
       seen.add(name)
-      errors.push(`DS-03 ${rel} 自定义外观 token ${name} —— 外观 token 只有壳能定义，包只准消费 var(--an-*)；自造变量换主题不跟随`)
+      const suffix = name.startsWith('--an-') ? '（--an-* 是壳标准前缀，定义权唯一归壳）' : ''
+      errors.push(`DS-03 ${rel} 自定义外观 token ${name} —— 外观 token 只有壳能定义，包只准消费 var(--an-*)；自造变量换主题不跟随${suffix}`)
     }
   }
   return errors
