@@ -12,7 +12,7 @@ import { logger } from './core-logger.ts';
 
 // S 批：REST 一律绝对地址（避免依赖 dev proxy，脱离 dev 时相对地址打 :5173 达 8787 后端失败）
 import { getHttpBase } from './core-connection-config.ts';
-import { hdaTypeRefOf, normalizeBlueprintNamespace } from './blueprint-hda.ts';
+import { hdaTypeRefOf, normalizeBlueprintNamespace, readBlueprintHdaMeta, withBlueprintHdaMeta } from './blueprint-hda.ts';
 import { deleteHdaType, listHdaTypes, resolveHdaRef, upsertHdaType } from './hda-type-registry.ts';
 const REST_BASE = (typeof process !== 'undefined' && process.env && process.env.ALPHA_REST_BASE) || getHttpBase();
 
@@ -276,18 +276,29 @@ export async function syncToBlueprints(workflow, lockStates = {}) {
     }
 
     try {
+      // 来源标记（SPEC §4.6）：工作流文档里自带的子图正文（无显式 __hda.source）落库时记为「工作流带入」；
+      // 已带显式来源（用户库蓝图）保持原样，不被工作流回写改来源。
+      const rawSlot = (sg && typeof sg === 'object' && sg.params && typeof sg.params === 'object')
+        ? (sg.params as Record<string, unknown>).__hda
+        : null;
+      const hadSource = !!(rawSlot && typeof rawSlot === 'object'
+        && ((rawSlot as Record<string, unknown>).source === 'user' || (rawSlot as Record<string, unknown>).source === 'workflow'));
+      const defToSync = hadSource
+        ? sg
+        : withBlueprintHdaMeta(sg as Record<string, unknown>, { ...readBlueprintHdaMeta(sg), source: 'workflow' });
       const resp = await fetch(`${REST_BASE}/api/subgraph/sync`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: sg.name,
-          definition: sg,
+          definition: defToSync,
         }),
       });
       if (resp.ok) {
         const data = await resp.json();
         if (data.success) {
-          syncHdaTypeFromDef(sg);
+          subgraphs[i] = defToSync;
+          syncHdaTypeFromDef(defToSync);
           syncCount++;
           logger.info('[BlueprintManager] 同步蓝图成功:', sg.name);
         }
@@ -430,16 +441,21 @@ export function remapSubgraphIds(sg, startId) {
  * @returns {Promise<Object>} { success, name, uuid, file }
  */
 export async function saveSubgraph(sgDef, meta) {
+  // 来源标记：调用方显式给 user / workflow 时写进定义的 __hda.source（缺省保持定义自带值）
+  const wantSource = meta && (meta.source === 'user' || meta.source === 'workflow') ? meta.source : '';
+  const defToSave = wantSource && sgDef && typeof sgDef === 'object'
+    ? withBlueprintHdaMeta(sgDef as Record<string, unknown>, { ...readBlueprintHdaMeta(sgDef), source: wantSource })
+    : sgDef;
   const resp = await fetch(`${REST_BASE}/api/subgraph/save`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       // 显式 id（如破坏性改版生成的新类型 id）必须传：后端按它落库，不然会被按名字重切一份 id
-      ...((sgDef && typeof sgDef === 'object' && (sgDef as Record<string, unknown>).id) ? { id: (sgDef as Record<string, unknown>).id } : {}),
+      ...((defToSave && typeof defToSave === 'object' && (defToSave as Record<string, unknown>).id) ? { id: (defToSave as Record<string, unknown>).id } : {}),
       name: meta.name,
       display_name: meta.display_name || meta.name,
       category: meta.category || '用户',
-      subgraph: sgDef,
+      subgraph: defToSave,
     }),
   });
   if (!resp.ok) throw new Error('HTTP ' + resp.status);
@@ -448,10 +464,10 @@ export async function saveSubgraph(sgDef, meta) {
 
   // 新蓝图登记进 HDA 注册表（返回 id/名字优先，缺了用提交的定义回落）
   syncHdaTypeFromDef({
-    ...(sgDef && typeof sgDef === 'object' ? sgDef : {}),
-    id: data.id || data.uuid || (sgDef && sgDef.id) || meta?.name,
-    name: data.name || (sgDef && sgDef.name) || meta?.name,
-    display_name: data.display_name || meta?.display_name || meta?.name || (sgDef && sgDef.name),
+    ...(defToSave && typeof defToSave === 'object' ? defToSave : {}),
+    id: data.id || data.uuid || (defToSave && defToSave.id) || meta?.name,
+    name: data.name || (defToSave && defToSave.name) || meta?.name,
+    display_name: data.display_name || meta?.display_name || meta?.name || (defToSave && defToSave.name),
   });
 
   // 刷新蓝图缓存
