@@ -86,6 +86,8 @@ import './node-alpha-settings.css'
 import './node-alpha-design-tokens.css'
 // 聊天消息 Markdown 排版唯一真相源（壳级；T07 自 chat 包收编归壳，共用 .cap-chat-dialog__md 契约类）
 import './ui-chat-markdown.css'
+// 批次 4 触控命中与 hover 降级（仅窄屏 / 粗指针分支，桌面外观不动）
+import './ui-responsive-touch.css'
 // vue-flow 样式
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -139,6 +141,8 @@ import { startShellAutomationRendererBridge } from './shell-automation-bridge.ts
 import { adoptDiskPackages, registerAllPackages } from '../node-packages/index.ts'
 import { isLightBootEntry } from './sys-boot-entry.ts'
 import { registerComfyPortTypes } from '../node-packages/comfy/core/comfy-comfyui-port-types.ts'
+// 批次 4 触控：一次安装统一长按委托，所有既有右键菜单自动支持触屏长按 500ms
+import { installLongPressContextMenu } from './core-long-press.ts'
 /** 启动屏的真实步数：进度条只认「已完成几步 / 一共几步」，不认按时间摊的百分比 */
 const BOOT_STEPS = 7
 /** 只渲染一扇窗时的步数（读取本地设置 → 准备界面 → 启动界面） */
@@ -288,6 +292,7 @@ function launch(bootFacts: string[] = [], bootTotal: number = BOOT_STEPS): void 
   }
   // 轻量 i18n 全局挂载 (不引 vue-i18n 外部包, 自实现 t() + setLocale)
   installI18n(app)
+  installLongPressContextMenu(document)
   bootStage('启动主界面（挂载应用窗口）…', bootTotal - 1, bootTotal, bootFacts.join(' · '))
   app.mount('#app')
   if (!lightBoot) startShellAutomationRendererBridge()

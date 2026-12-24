@@ -280,7 +280,7 @@ describe('批次 1 · 壳骨架窄屏分支（接线守卫）', () => {
     const store = read('src/ui-store.ts')
     expect(store).toContain('function setAppZoneCollapsed')
     const css = read('src/core-app-dock-theme.css')
-    expect(css).toMatch(/@media \(max-width: 1023px\), \(pointer: coarse\)\s*\{[\s\S]*?\.dv-sash::before\s*\{[\s\S]*?left:\s*-6px/)
+    expect(css).toMatch(/@media \(max-width: 1023px\), \(pointer: coarse\)\s*\{[\s\S]*?\.dv-sash::before\s*\{[\s\S]*?left:\s*-20px/)
   })
 
   it('docs/responsive-spec.md 记录批次 1 落地', () => {

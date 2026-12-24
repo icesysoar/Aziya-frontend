@@ -76,7 +76,7 @@
 | --- | --- | --- |
 | 主壳顶栏 | `src/ui-AppTopShell.vue` | `<1024` 改两行栅格（第一行左/右簇、第二行页签独占整行），高度自适应；`≤639` 日志胶囊收成 28px 圆钮、模式切换只留图标、隐藏活动提示 |
 | 编排画布 | `src/node-canvas-panel.ts`、`src/node-cap-board-skin.css` | `<1024` 默认收起左右栏（`showLeftPanel/showRightPanel = ref(!narrowViewport)`）；展开时 `.alpha-canvas-panel-root .az-side` 改绝对定位浮层（宽 `min(360px, calc(100vw - 40px))`），`.canvas-narrow-scrim` 点空白收起；跨档用 `matchMedia('(max-width: 1023px)')` 切换 |
-| 应用态停靠 | `src/AppDockLayout.vue`、`src/ui-store.ts`、`src/core-app-dock-theme.css`、`src/core-responsive.ts` | 侧栏初始/占位宽度走 `clampDockSideWidth`（中等档 ≤220、紧凑档 ≤45% 宿主宽）；`<640` 由 `ensureCompactCollapse` 自动收起两侧为单栏，用户展开侧栏时 `compactDockColumnWidths` 按「侧栏≈72%、中栏保底 120」分配列宽；分割条可抓热区在 `<1024` 或粗指针放大到 20px（`-6px` 外扩） |
+| 应用态停靠 | `src/AppDockLayout.vue`、`src/ui-store.ts`、`src/core-app-dock-theme.css`、`src/core-responsive.ts` | 侧栏初始/占位宽度走 `clampDockSideWidth`（中等档 ≤220、紧凑档 ≤45% 宿主宽）；`<640` 由 `ensureCompactCollapse` 自动收起两侧为单栏，用户展开侧栏时 `compactDockColumnWidths` 按「侧栏≈72%、中栏保底 120」分配列宽；分割条可抓热区在 `<1024` 或粗指针先放到 16px（`-6px` 外扩），批次 4 按 44px 命中提到 44px（`-20px` 外扩） |
 | 全局报错页 + 启动屏 | `src/index.html` | `<1024` 收主区/启动信息栏内边距；`≤639` 报错顶栏隐藏圆形动作钮/镜像钮/模式文字、元信息标签列 72→56、操作钮可换行；启动信息栏改两列并隐藏小标签 |
 | 辅助窗 / 全屏浮层 | `src/App.vue` | `<1024` `.azb-aux__rail` 收窄至 112px、浮层顶栏内边距收紧；`≤639` 辅助窗切纵向、侧栏改顶部横向滚动页签、关闭钮 40px；拖放卡内边距改 `clamp()` |
 
@@ -116,3 +116,15 @@
 守卫：`src/responsive-panels-guard.test.ts`（3 条：八文件接线锚点、断点白名单、桌面宽度基准零改动）。独立于 `responsive-spec.test.ts`，避免并行批次撞文件。
 
 未做（留批次 4 或后续）：`ui-QueueDrawer.vue` / `ui-ColorPickerModal.vue` 全仓无 CSS 定义，属历史 WQ 遗留（队列抽屉仅调试 API 暴露）；补外观基线会改动桌面档，故不在本批静默改；触控 44px / 长按替代右键 / hover 降级 / safe-area / 四视口真机截图回归排批次 4。
+
+## 8. 批次 4 · 触控与交互降级（2026-12-25，第一段落地）
+
+本段只做 44px 命中、长按替代右键、hover 降级；safe-area / `dvh` 与四视口真机截图回归留本批第二段。
+
+| 能力 | 唯一出处 | 落地内容 |
+| --- | --- | --- |
+| 44px 最小命中 | `--an-touch-target: 44px`（`src/node-alpha-design-tokens.css`）与 `TOUCH_TARGET = 44`（`src/core-responsive.ts`，守卫锁等） | `src/ui-responsive-touch.css` 在 `<1024` 或 `(pointer: coarse)` 下用透明 `::before` 把顶栏圆钮、窗控、浏览器图标钮、节点库收藏钮、工作流列表钮热区居中扩到 44×44，视觉尺寸不变；`src/core-app-dock-theme.css` 停靠拖手热区由 8px/16px 提到 44px（视觉细线不变） |
+| 长按替代右键 | `src/core-long-press.ts`（`LONG_PRESS_MS = 500`、`LONG_PRESS_MOVE_TOLERANCE = 10`），`src/sys-main.ts` 启动时 `installLongPressContextMenu(document)` 一次安装 | 粗指针按住 500ms 且位移 ≤10px 在原触点合成 `contextmenu`，全部既有右键菜单一次覆盖（停靠/节点库/画布/顶栏等）；吞掉紧随 click，排除输入控件、`[data-no-long-press]`、滚动/滑动、桌面鼠标；原生右键到来时撤掉待触发长按 |
+| hover 降级 | `src/ui-responsive-touch.css` 的 `(pointer: coarse), (hover: none)` 分支 | 节点库收藏钮、消息 footer 常显；停靠分割条细线握把常显；图标钮 hover 文字气泡停用（触屏靠 title/aria-label） |
+
+守卫：`src/responsive-touch-guard.test.ts`（10 条：7 条真实 DOM 事件行为 + 3 条令牌/样式/入口接线；顶层样式零规则保证桌面 ≥1024 外观不动）。

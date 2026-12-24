@@ -1,0 +1,48 @@
+/* ui-responsive-touch.css — 多端适配 · 批次 4（触控命中 / hover 降级）
+ * 桌面 >=1024 且精细指针零改动：全部规则只落在窄屏或粗指针 / 无 hover 分支内。
+ * 视觉尺寸不动，仅用透明 ::before 把可点热区扩到 --an-touch-target（= TOUCH_TARGET = 44px）。
+ */
+
+/* 1) 44px 命中：窄屏或粗指针。视觉仍是原尺寸圆钮/图标钮，热区居中扩到 44×44。 */
+@media (max-width: 1023px), (pointer: coarse) {
+  .ws-topbar__round,
+  .wc-btn,
+  .azb-btn,
+  .azb-icon-btn,
+  .alpha-lib__item-fav,
+  .w1-start__btn {
+    position: relative;
+  }
+  .ws-topbar__round::before,
+  .wc-btn::before,
+  .azb-btn::before,
+  .azb-icon-btn::before,
+  .alpha-lib__item-fav::before,
+  .w1-start__btn::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--an-touch-target);
+    height: var(--an-touch-target);
+    transform: translate(-50%, -50%);
+    pointer-events: auto;
+  }
+}
+
+/* 2) hover 降级：粗指针 / 无 hover 下，原本仅 hover 出现的按钮、操作条与拖手常显。 */
+@media (pointer: coarse), (hover: none) {
+  .node-editor-shell .alpha-lib__item-fav,
+  .an-wb-msg--user .an-wb-msg__footer {
+    opacity: 1;
+  }
+  /* 停靠分割条的细线握把平时 opacity:0 仅在 hover 显形；触屏没有 hover，常显便于找把手 */
+  .app-dock .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash::after,
+  .app-dock .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash::after {
+    opacity: 1;
+  }
+  /* 图标钮的 hover 文字气泡无 hover 可看，不强行弹；触屏改由按钮 aria-label / title 承载 */
+  .azb__btn--icon::after {
+    display: none;
+  }
+}
