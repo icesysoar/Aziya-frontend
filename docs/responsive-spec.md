@@ -18,7 +18,7 @@
 
 - 判定函数 `layoutTierOf(width)` 是唯一判据；CSS 的 `@media` 条件里不能用 `var()`，所以断点值不写成 CSS 变量，而是本表 + TS 常量。
 - 页面级 `@media` 宽度断点只允许取规范边界：`639` / `640` / `1023` / `1024`（守卫测试扫描 `src` 下全部 `.css/.vue/.html`）。
-- 既有遗留断点登记在白名单，批次 2 收编：`src/ui-ShellBrowserView.vue:820`、`src/ui-AssistantSummary.vue:480`。新增未登记断点即红。
+- 既有遗留断点已在批次 2 收编完毕：遗留断点清零（原 `src/ui-ShellBrowserView.vue:820` → 639、`src/ui-AssistantSummary.vue:480` → 639），守卫白名单为空。新增未登记断点即红。
 - 面板级容器查询（`@container`）沿用既有实测档位，新写面板断点从 `CONTAINER_BREAKPOINTS` 取值：`520 / 460 / 430 / 360`（参数板 `519.5/359.5` 为半像素边界写法，语义等同 520/360）。
 
 ## 2. 验收基准视口与底线
@@ -81,3 +81,19 @@
 | 辅助窗 / 全屏浮层 | `src/App.vue` | `<1024` `.azb-aux__rail` 收窄至 112px、浮层顶栏内边距收紧；`≤639` 辅助窗切纵向、侧栏改顶部横向滚动页签、关闭钮 40px；拖放卡内边距改 `clamp()` |
 
 守卫：`src/responsive-spec.test.ts` 的「批次 1」两组用例（纯函数：`clampDockSideWidth` / `compactDockColumnWidths`；接线：上述各文件必须存在对应分支与符号）。
+
+## 6. 批次 2 落地记录（2026-12-25）
+
+范围：整页（设置 / 聊天工作台 / AI 浏览器 / 日志页）+ 收编遗留断点（820 / 480 两处清零）。全部新增样式只落在 `@media (max-width: 1023px)` 与 `@media (max-width: 639px)` 分支内，≥1024 桌面外观零改动。
+
+| 页面 | 文件 | 落地内容 |
+| --- | --- | --- |
+| 设置页（模型 / 通用 / 快捷键 / 关于 + 外观等） | `src/node-alpha-settings.css` | `<1024` 侧栏 `min-width 168 / max-width 200`（内联拖宽值被上限夹住）、内容区内边距 32→20；`≤639` 对话框改纵向、侧栏改顶部横向滚动分类条（`width:auto !important`、隐藏标题与拖手）、内容内边距 16、设置行 `flex-wrap` 且说明占满一行、下拉 `min-width:0 / flex:1 1 160px`、快捷键表与模型编辑网格 `1fr` 单列（表头隐藏）、关于页 hero/信息行可换行、技术栈网格独占整行 |
+| 聊天工作台 | `src/ui-ChatWorkbench.vue`、`src/ui-chat-workbench.css` | `<1024` 三栏改单列主区（`minmax(0,1fr)`），左右栏改 `position:absolute` 抽屉（宽 `min(320px, 86vw)`，`.is-open` 显形），顶栏新增仅窄屏可见的 `cw__drawer-btn` 两枚开关 + 遮罩 `.cw__scrim` 点击收起，气泡 `max-width:100%`，副标题隐藏；`≤639` 消息与输入区间距收紧、输入脚注可换行。桌面档开关 `display:none`、两栏原样 |
+| AI 浏览器 | `src/ui-ShellBrowserView.vue` | 原 `@media (max-width: 820px)` 收编为 639 块；`<1024` `.azb-rail--open` 宽度夹到 `min(--rail-w, 72vw)`；`≤639` 顶栏隐藏低频图标钮（拾取/Agent/登录，登录仍在菜单内）、地址栏站点名限宽 84px、主页设置浮层贴边、主页目录单列 |
+| 日志页 | `src/ui-LogPanel.vue` | `<1024` 工具条/行/运行列表内边距收紧；`≤639` 搜索行独占整行、筛选器等分、隐藏节点/页面胶囊、行高放开为自适应、消息两行折行（`-webkit-line-clamp: 2`）、端口页签提示隐藏、端口原文列最小宽降到 180 |
+| 助手摘要 | `src/ui-AssistantSummary.vue` | 原 `@media (max-width: 480px)` 收编为 639（`<640` 操作钮纵向） |
+
+守卫：`src/responsive-spec.test.ts` 的「批次 2 · 整页窄屏分支（接线守卫）」6 条用例；`LEGACY_MEDIA_WIDTHS` 清空（遗留断点清零）。
+
+未验证 / 留到后续：与批次 0/1 相同，三基准视口真机截图回归统一排在批次 4；面板与弹层（节点库/节点包/市场/属性面板/队列抽屉/对话框组/Stash）排批次 3，触控 44px / 长按 / hover 降级排批次 4。

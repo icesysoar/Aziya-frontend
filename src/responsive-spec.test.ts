@@ -29,11 +29,8 @@ const ALLOWED_MEDIA_WIDTHS = new Set<number>([
   BREAKPOINTS.wideMin,
 ])
 
-/** 既有遗留页面/组件断点（批次 2 收编）；新增未登记值即红 */
-const LEGACY_MEDIA_WIDTHS: Record<string, number[]> = {
-  'src/ui-ShellBrowserView.vue': [820],
-  'src/ui-AssistantSummary.vue': [480],
-}
+/** 批次 2 已收编全部遗留断点：页面级宽度断点不再允许任何白名单例外 */
+const LEGACY_MEDIA_WIDTHS: Record<string, number[]> = {}
 
 /** 抽出 CSS/模板文本里 @media 条件中的宽度数值（min-width / max-width） */
 function collectMediaWidths(css: string): number[] {
@@ -175,7 +172,7 @@ describe('窗口尺寸层 · 主进程接线', () => {
 })
 
 describe('页面级 @media 宽度断点约束', () => {
-  it('只用规范档位（遗留两处白名单：浏览器页 820、助手摘要 480，批次 2 收编）', () => {
+  it('只用规范档位（批次 2 已收编 820 / 480 遗留断点，白名单清零）', () => {
     const files = listStyleFiles(path.join(ROOT, 'src'))
     const violations: string[] = []
     for (const abs of files) {
@@ -291,5 +288,67 @@ describe('批次 1 · 壳骨架窄屏分支（接线守卫）', () => {
     expect(doc).toContain('## 5. 批次 1 落地记录')
     expect(doc).toContain('clampDockSideWidth')
     expect(doc).toContain('alpha-canvas-panel-root')
+  })
+})
+
+describe('批次 2 · 整页窄屏分支（接线守卫）', () => {
+  it('设置页：<1024 侧栏收窄、内容内边距收紧；<640 侧栏改顶部横排、隐藏拖手、行/网格单列', () => {
+    const css = read('src/node-alpha-settings.css')
+    expect(css).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.alpha-settings__sidebar\s*\{[^}]*max-width:\s*200px/)
+    expect(css).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.alpha-settings__content\s*\{[^}]*padding-inline:\s*(?:16|20)px/)
+    expect(css).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.alpha-settings-dialog\s*\{[^}]*flex-direction:\s*column/)
+    expect(css).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.alpha-settings__sidebar\s*\{[^}]*flex-direction:\s*row/)
+    expect(css).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.alpha-settings__sidebar\s*\{[^}]*width:\s*auto\s*!important/)
+    expect(css).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.alpha-settings__categories\s*\{[^}]*flex-direction:\s*row/)
+    expect(css).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.alpha-settings__resizer\s*\{[^}]*display:\s*none/)
+    expect(css).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.alpha-settings__row\s*\{[^}]*flex-wrap:\s*wrap/)
+    expect(css).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.alpha-settings__sc-row[^{]*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/)
+  })
+
+  it('聊天工作台：<1024 单列主区 + 左右栏改抽屉、开关桌面隐藏；<640 隐藏副标题', () => {
+    const vue = read('src/ui-ChatWorkbench.vue')
+    expect(vue).toContain('cw__drawer-btn')
+    expect(vue).toMatch(/const drawer = ref<[^>]+>\(null\)/)
+    expect(vue).toContain("drawer === 'rail'")
+    expect(vue).toContain("drawer === 'params'")
+    const css = read('src/ui-chat-workbench.css')
+    expect(css).toMatch(/\.cw__drawer-btn\s*\{[^}]*display:\s*none/)
+    expect(css).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.cw__drawer-btn\s*\{[^}]*display:\s*inline-flex/)
+    expect(css).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.cw__body\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/)
+    expect(css).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.cw__rail,\s*\.cw__params\s*\{[^}]*position:\s*absolute/)
+    expect(css).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.cw__params\s*\{[^}]*right:\s*0/)
+    expect(css).toMatch(/\.cw__rail\.is-open,\s*\.cw__params\.is-open\s*\{[^}]*display:\s*flex/)
+    expect(css).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.cw__bar-note\s*\{[^}]*display:\s*none/)
+  })
+
+  it('AI 浏览器：820 断点收编；<1024 侧栏展开宽度夹取；<640 隐藏低频图标、地址栏站点名限宽、主页目录单列', () => {
+    const vue = read('src/ui-ShellBrowserView.vue')
+    expect(vue).not.toContain('@media (max-width: 820px)')
+    expect(vue).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.azb-rail--open\s*\{[^}]*width:\s*min\(/)
+    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.azb-bar \.azb-icon-btn\s*\{[^}]*display:\s*none/)
+    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.azb-addr__site\s*\{[^}]*max-width:\s*(?:72|84|96)px/)
+    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.azb-home__catalog\s*\{[^}]*grid-template-columns:\s*1fr/)
+    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.azb-home__settings\s*\{[^}]*left:\s*10px/)
+  })
+
+  it('日志页：<640 隐藏节点/页面列、行高放开、消息两行折行、端口页签提示隐藏', () => {
+    const vue = read('src/ui-LogPanel.vue')
+    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.log-panel__node,\s*\.log-panel__page\s*\{[^}]*display:\s*none/)
+    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.log-panel__row\s*\{[^}]*height:\s*auto\s*!important/)
+    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.log-panel__msg\s*\{[^}]*-webkit-line-clamp:\s*2/)
+    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.log-panel__tabs-hint\s*\{[^}]*display:\s*none/)
+  })
+
+  it('助手摘要：480 断点收编为 639（<640 操作钮纵向）', () => {
+    const vue = read('src/ui-AssistantSummary.vue')
+    expect(vue).not.toContain('max-width: 480px')
+    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.asum__acts\s*\{[^}]*flex-direction:\s*column/)
+  })
+
+  it('docs/responsive-spec.md 记录批次 2 落地与遗留断点清零', () => {
+    const doc = read('docs/responsive-spec.md')
+    expect(doc).toContain('## 6. 批次 2 落地记录')
+    expect(doc).toContain('cw__drawer-btn')
+    expect(doc).toContain('遗留断点清零')
   })
 })

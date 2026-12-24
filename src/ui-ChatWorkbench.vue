@@ -4,7 +4,7 @@
   包作者看这一屏就知道：自己只声明「哪块积木 + 哪个槽位」，外观与控件不归自己管。
 -->
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { controlOf, controlProps, planForKind } from './core-registry.ts'
 import {
   AGENT_SLOTS, CHAT_BLOCKS, SAMPLE_CONTEXT, SAMPLE_MESSAGES,
@@ -58,6 +58,8 @@ const sessions = reactive([
 ])
 const activeSession = reactive({ index: 0 })
 const folded = reactive<Record<string, boolean>>({})
+/** 窄屏（<1024）左右栏改抽屉：null = 全收起（桌面档不读它，两栏常驻） */
+const drawer = ref<'rail' | 'params' | null>(null)
 
 function sendMessage() {
   const text = composerText.value.trim()
@@ -119,12 +121,27 @@ function deleteMessage(m: SampleMessage) {
     <header class="cw__bar">
       <span class="cw__bar-title">{{ CHAT_WORKBENCH_TITLE }} · 标准页面</span>
       <span class="cw__bar-note">四块官方积木 · 22 槽位 · 全壳 token</span>
+      <button
+        class="azb__btn azb__btn--mini cw__drawer-btn"
+        type="button"
+        data-drawer="rail"
+        :aria-expanded="drawer === 'rail'"
+        @click="drawer = drawer === 'rail' ? null : 'rail'"
+      >会话</button>
+      <button
+        class="azb__btn azb__btn--mini cw__drawer-btn"
+        type="button"
+        data-drawer="params"
+        :aria-expanded="drawer === 'params'"
+        @click="drawer = drawer === 'params' ? null : 'params'"
+      >参数</button>
       <button class="azb__btn azb__btn--ico cw__bar-close" type="button" aria-label="关闭" @click="emit('close')"><IconClose /></button>
     </header>
 
     <div class="cw__body">
+      <div v-if="drawer" class="cw__scrim" aria-hidden="true" @click="drawer = null"></div>
       <!-- 左栏：会话 + 上下文引用块 -->
-      <aside class="cw__rail">
+      <aside class="cw__rail" :class="{ 'is-open': drawer === 'rail' }">
         <div class="cw__rail-head">会话</div>
         <button
           v-for="(s, i) in sessions"
@@ -256,7 +273,7 @@ function deleteMessage(m: SampleMessage) {
       </main>
 
       <!-- 右栏：22 槽位参数面板，控件全部从注册表取 -->
-      <aside class="cw__params">
+      <aside class="cw__params" :class="{ 'is-open': drawer === 'params' }">
         <div class="cw__params-head">助手参数 <span class="cw__count">{{ AGENT_SLOTS.length }} 槽位</span></div>
         <div class="cw__params-scroll">
           <section v-for="g in groups" :key="g.name" class="cw__group">

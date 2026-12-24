@@ -726,4 +726,40 @@ onUnmounted(() => {
   cursor: pointer;
 }
 .run__copy:hover { border-color: var(--an-primary); }
+
+/* ─── 多端适配（批次 2 · docs/responsive-spec.md §6）────────────────────────
+   只新增 <1024 分支；≥1024 桌面外观 0 改动。 */
+@media (max-width: 1023px) {
+  .log-panel__toolbar { gap: 6px; padding: 6px 8px; }
+  .log-panel__row { padding: 0 10px; }
+  .log-panel__runs { padding: 6px 8px 10px; }
+}
+
+@media (max-width: 639px) {
+  .log-panel__searchrow { flex: 1 1 100%; }
+  .log-panel__filter,
+  .log-panel__filter--page { flex: 1 1 96px; min-width: 0; }
+  .log-panel__stats { margin-left: 0; }
+  .log-panel__tabs-hint { display: none; }
+  /* 行内固定列在 390 宽下把消息挤成 0：收起节点/页面胶囊，消息允许两行 */
+  .log-panel__node,
+  .log-panel__page { display: none; }
+  .log-panel__type { flex: 0 1 84px; min-width: 40px; }
+  .log-panel__row {
+    height: auto !important;
+    min-height: 28px !important;
+    align-items: flex-start;
+    padding-block: 4px;
+  }
+  .log-panel__msg {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+  }
+  .log-panel__dot { margin-top: 6px; }
+  .run__td-out { min-width: 180px; }
+}
 </style>

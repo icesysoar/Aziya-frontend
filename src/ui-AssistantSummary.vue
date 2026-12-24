@@ -221,7 +221,8 @@ function openSettings(): void {
   overflow: hidden;
 }
 .asum__persona-text.is-empty { color: var(--an-muted-foreground, #8e8e93); }
-@media (max-width: 480px) {
+/* 多端适配（批次 2）：原 480px 断点收编为规范档 639（<640 操作钮纵向） */
+@media (max-width: 639px) {
   .asum__acts { flex-direction: column; align-items: stretch; }
 }
 </style>

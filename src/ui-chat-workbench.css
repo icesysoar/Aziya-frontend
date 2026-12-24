@@ -205,3 +205,48 @@
 .cw__label { display: flex; flex-direction: column; gap: var(--space-2); }
 .cw__slot-id { color: var(--text-muted); font-size: var(--font-size-tiny, 0.6875rem); }
 .cw__control { width: 100%; }
+
+/* ── 多端适配（批次 2 · docs/responsive-spec.md §6）─────────────────────────
+   桌面 ≥1024 零改动：抽屉开关默认不显示，三栏布局原样。 */
+.cw__drawer-btn { display: none; flex: 0 0 auto; }
+.cw__scrim { display: none; }
+
+@media (max-width: 1023px) {
+  .cw__body {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cw__drawer-btn { display: inline-flex; }
+  .cw__bar-note { display: none; }
+  .cw__rail,
+  .cw__params {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 20;
+    width: min(320px, 86vw);
+    display: none;
+    background: var(--card, var(--bg-card));
+    box-shadow: var(--an-shadow-float);
+  }
+  .cw__rail { left: 0; border-inline-end: 1px solid var(--border-color); }
+  .cw__params { right: 0; border-inline-start: 1px solid var(--border-color); }
+  .cw__rail.is-open,
+  .cw__params.is-open { display: flex; }
+  .cw__scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    background: var(--scrim-35, var(--scrim-30));
+  }
+  .cw__msg { max-width: 100%; }
+  .cw__bar { padding-inline: var(--an-space-3); }
+}
+
+@media (max-width: 639px) {
+  .cw__messages { padding: var(--an-space-4) var(--an-space-3); }
+  .cw__composer { margin: 0 var(--an-space-3) var(--an-space-3); }
+  .cw__composer-foot { flex-wrap: wrap; gap: var(--an-space-2); }
+  .cw__bar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

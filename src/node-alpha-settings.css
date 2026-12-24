@@ -1260,3 +1260,121 @@
   background: var(--an-error, #ff453a);
   border-color: var(--an-error, #ff453a);
 }
+
+/* ─── 多端适配（批次 2 · docs/responsive-spec.md §6）──────────────────────────
+   只新增 <1024 分支；≥1024 桌面外观 0 改动。断点只用规范档位 1023 / 639。 */
+
+/* Medium（640–1023）：侧栏收窄到 ≤200，内容内边距收紧，给内容区让宽 */
+@media (max-width: 1023px) {
+  .alpha-settings__sidebar {
+    min-width: 168px;
+    max-width: 200px;
+  }
+  .alpha-settings__content {
+    padding-inline: 20px;
+  }
+}
+
+/* Compact（≤639）：侧栏改顶部横向滚动分类条；行、网格、表单全部单列 */
+@media (max-width: 639px) {
+  .alpha-settings-dialog {
+    flex-direction: column;
+  }
+  .alpha-settings__sidebar {
+    width: auto !important;
+    flex: 0 0 auto !important;
+    min-width: 0;
+    max-width: none;
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-inline-end: none;
+    border-bottom: 1px solid var(--border-subtle);
+    scrollbar-width: none;
+  }
+  .alpha-settings__sidebar::-webkit-scrollbar { display: none; }
+  .alpha-settings__sidebar-title { display: none; }
+  .alpha-settings__categories {
+    flex-direction: row;
+    flex: 0 0 auto;
+    gap: 4px;
+    padding: 6px 8px;
+  }
+  .alpha-settings__category {
+    width: auto;
+    flex: 0 0 auto;
+    min-height: 36px;
+    white-space: nowrap;
+    padding: 7px 10px;
+  }
+  .alpha-settings__resizer { display: none; }
+  .alpha-settings__content {
+    padding-block: 16px 28px;
+    padding-inline: 16px;
+  }
+  /* 设置行：说明占满一行、控件换到下一行；开关等短控件仍随行 */
+  .alpha-settings__row {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 2px;
+  }
+  .alpha-settings__row-info {
+    flex: 1 1 100%;
+  }
+  .alpha-settings__row > .alpha-settings__row-info + .alpha-switch,
+  .alpha-settings__row > .alpha-settings__row-info + .alpha-settings__color {
+    margin-top: -4px;
+  }
+  .alpha-settings__dd {
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 160px;
+  }
+  .alpha-settings__model-add,
+  .alpha-settings__edit-ops,
+  .alpha-settings__provider-head,
+  .alpha-settings__sc-toolbar,
+  .alpha-settings__about-update-actions {
+    flex-wrap: wrap;
+  }
+  .alpha-settings__mascot {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px;
+  }
+  /* 网格单列 */
+  .alpha-settings__sc-head { display: none; }
+  .alpha-settings__sc-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .alpha-settings__model-edit-row,
+  .alpha-settings__model-edit-adv,
+  .alpha-settings__addrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .alpha-settings__model-ops { justify-content: flex-end; }
+  /* 关于页 */
+  .alpha-settings__about-hero {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 16px;
+  }
+  .alpha-settings__about-group-row {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 11px 12px;
+  }
+  .alpha-settings__about-group-row .alpha-settings__about-stack {
+    flex: 1 1 100%;
+  }
+  .alpha-settings__about-social,
+  .alpha-settings__about-runtime {
+    justify-content: flex-start;
+  }
+  .alpha-settings__about-update-actions,
+  .alpha-settings__about-group-row--update .alpha-settings__btn {
+    flex-shrink: 1;
+  }
+}
