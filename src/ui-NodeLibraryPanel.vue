@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // @ts-nocheck
 //；node-editor/NodeLibraryPanel.vue — 节点模式**唯一**的左侧栏（：h() → SFC）；功能：可拖宽 / 搜索 / 排序 / 节点·蓝图·工作流·节点包四页 / 分类折叠 / 右键菜单 / 悬停预览；宽度拖拽各写一份、头部各长一样、切页要整件换掉。现在外壳 = SidePanel（宽度）+ BoardShell；（头/正文/底，与应用态板块同一枚件），市场并入第五页、工作流库那件退役（它的两枚独有入口；搬进工作流页）。侧栏只剩这一件，搜索框也只剩一枚（五页共用同一把尺子）
-import { ref, computed, reactive, watch, onMounted, onBeforeUnmount, h } from 'vue'
+import { ref, computed, reactive, watch, nextTick, onMounted, onBeforeUnmount, h } from 'vue'
 import { AnSearch, AnSelect } from './node-widgets.ts'
 import { loadBlueprintDefs, getBlueprintDef, deleteSubgraph } from './node-blueprint-manager.ts'
+import { blueprintEntriesFromDefs, blueprintSourceLabel, useBlueprintDefinition, blueprintDefinitionCount, currentBlueprintEntryOf } from './blueprint-discovery.ts'
 import { buildConnectionConfig } from './core-connection-config.ts'
 import { restFetch } from '../node-packages/net/core/net-rest.ts'
 import { renderMenuItems } from './ui-menu-render.ts'
@@ -60,6 +61,10 @@ let _searchTimer = null
 const sortMode = ref('default')
 const expandedCategories = ref(new Set())
 const blueprintDefs = ref({})
+// HDA 发现（SPEC §4.6）：蓝图库来源列/当前定义/使用这个定义/跳转到当前定义/显示全部版本
+const showAllBlueprintVersions = ref(false)
+const discoveryTick = ref(0)
+const highlightedBlueprintId = ref('')
 
 const workflowList = ref([])
 const workflowLoading = ref(false)
@@ -210,6 +215,30 @@ function ctxViewBlueprintDef(id) {
   closeCtxMenu()
   const def = blueprintDefs.value?.[id] || getBlueprintDef(id) || {}
   ctxDefDialog.value = { visible: true, name: id, json: JSON.stringify(def, null, 2) }
+}
+// 「使用这个定义」：把该版本设为同 namespace+干名 的当前定义（会话内有效；清单立即重排）
+function ctxUseBlueprintDefinition(id) {
+  closeCtxMenu()
+  if (useBlueprintDefinition(id, blueprintDefs.value || {})) {
+    highlightedBlueprintId.value = id
+    discoveryTick.value++
+  }
+}
+// 「跳转到当前定义」：定位同 namespace+干名 的当前定义行（被搜索过滤时先清搜索）
+function ctxJumpToCurrentBlueprint(id) {
+  closeCtxMenu()
+  const defs = blueprintDefs.value || {}
+  const cur = currentBlueprintEntryOf(id, defs)
+  const targetId = cur ? cur.id : id
+  if (!blueprintList.value.some((bp) => bp.id === targetId)) {
+    searchQuery.value = ''
+    filteredQuery.value = ''
+  }
+  highlightedBlueprintId.value = targetId
+  nextTick(() => {
+    const el = typeof document !== 'undefined' ? document.querySelector(`[data-blueprint-id="${targetId}"]`) : null
+    if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' })
+  })
 }
 async function ctxDeleteBlueprint(id) {
   const ok = await confirmDialog({
@@ -392,21 +421,26 @@ const filteredNodeCount = computed(() => {
   return Object.values(filteredCategories.value).reduce((s, arr) => s + arr.length, 0)
 })
 
-// ─── 蓝图过滤与排序 ─────────────────────────────────────────
+// ─── 蓝图过滤与排序（HDA 发现清单：内部名/Label/版本/来源/当前定义）────────
 const blueprintList = computed(() => {
-  const query = filteredQuery.value.trim().toLowerCase()
+  void discoveryTick.value
   const defs = blueprintDefs.value || {}
-  let list = Object.values(defs).map((def) => ({
-    id: def.id,
-    name: def.name || def.display_name || '未命名蓝图',
-    displayName: def.display_name || def.name || '未命名蓝图',
-    category: def.category || '用户',
-    inputs: def.inputs || [],
-    outputs: def.outputs || [],
-  }))
-  if (query) {
-    list = list.filter((bp) => bp.name.toLowerCase().includes(query) || bp.displayName.toLowerCase().includes(query))
-  }
+  let list = blueprintEntriesFromDefs(defs, {
+    allVersions: showAllBlueprintVersions.value,
+    query: filteredQuery.value,
+  }).map((e) => {
+    const raw = defs[e.id] || getBlueprintDef(e.id) || {}
+    const current = e.isCurrent ? e : currentBlueprintEntryOf(e.key, defs)
+    return {
+      ...e,
+      displayName: e.label,
+      inputs: raw.inputs || [],
+      outputs: raw.outputs || [],
+      sourceLabel: blueprintSourceLabel(e.source),
+      candidateCount: blueprintDefinitionCount(e.key, defs),
+      currentId: current ? current.id : e.id,
+    }
+  })
   if (sortMode.value === 'name') {
     list = list.sort((a, b) => a.displayName.localeCompare(b.displayName, 'zh-CN'))
   }
@@ -617,7 +651,7 @@ function workflowMeta(wf) {
 // ─── 头部读数 ───────────────────────────────────────────────；收藏与计数都是「节点那一维」的事：节点包与市场两页不摆（它们各自有组/枚读数）
 const isNodeish = computed(() => activeTab.value !== 'packages')
 const headerCount = computed(() => activeTab.value === 'nodes' ? filteredNodeCount.value : activeTab.value === 'workflows' ? (workflowList.value || []).length : blueprintList.value.length)
-const headerTotal = computed(() => activeTab.value === 'nodes' ? totalNodeCount.value : activeTab.value === 'workflows' ? (workflowList.value || []).length : Object.keys(blueprintDefs.value || {}).length)
+const headerTotal = computed(() => activeTab.value === 'nodes' ? totalNodeCount.value : activeTab.value === 'workflows' ? (workflowList.value || []).length : blueprintEntriesFromDefs(blueprintDefs.value || {}, { allVersions: true }).length)
 const searchPlaceholder = computed(() => activeTab.value === 'nodes' ? '搜索节点...' : activeTab.value === 'workflows' ? '搜索工作流...' : activeTab.value === 'packages' ? '搜索节点包 / 市场...' : '搜索蓝图...')
 // 计数读数走壳的状态条（footer）：头部那一行在 240px 默认宽里要装下五枚页签 + 收藏 + 收起；再塞一枚 41px 的计数就溢出（实测 scrollWidth 270 > 224）。状态条本来就是板块放读数的地方
 const boardFooter = computed(() => {
@@ -673,8 +707,15 @@ function buildCtxMenuItems() {
     ]
   }
   if (n.kind === 'blueprint') {
+    const defs = blueprintDefs.value || {}
+    const entry = blueprintList.value.find((bp) => bp.id === n.name)
+    const candidates = blueprintDefinitionCount(entry ? entry.key : n.name, defs)
     return [
       { label: '添加到画布', action: () => ctxAddToCanvas(n.name, 'blueprint') },
+      ...(candidates > 1 ? [
+        { label: '使用这个定义', action: () => ctxUseBlueprintDefinition(n.name) },
+        { label: '跳转到当前定义', action: () => ctxJumpToCurrentBlueprint(n.name) },
+      ] : []),
       { label: '查看定义', action: () => ctxViewBlueprintDef(n.name) },
       null,
       { label: '删除蓝图', danger: true, action: () => ctxDeleteBlueprint(n.name) },
@@ -878,13 +919,16 @@ const ctxMenuStyle = computed(() => ({
               <div class="alpha-lib__category-header alpha-lib__category-header--static">
                 <span class="alpha-lib__category-name">蓝图</span>
                 <span class="alpha-lib__category-count">{{ blueprintList.length }}</span>
+                <button class="azb__btn" type="button" data-action="toggle-blueprint-versions" :aria-pressed="showAllBlueprintVersions ? 'true' : 'false'" :title="showAllBlueprintVersions ? '仅显示当前版本' : '显示全部版本'" @click="showAllBlueprintVersions = !showAllBlueprintVersions">{{ showAllBlueprintVersions ? '仅当前' : '全部版本' }}</button>
               </div>
               <div class="alpha-lib__category-items">
-                <div v-for="bp in blueprintList" :key="bp.id" class="alpha-lib__item alpha-lib__item--blueprint" draggable="true" :title="`${bp.displayName} (${bp.inputs.length}输入 / ${bp.outputs.length}输出)`" @dragstart="onBlueprintDragStart($event, bp)" @contextmenu="onItemContextmenu($event, bp.id, 'blueprint', bp.displayName)">
+                <div v-for="bp in blueprintList" :key="bp.id" :data-blueprint-id="bp.id" :data-bp-current="bp.isCurrent ? '1' : undefined" :data-bp-source="bp.source" class="alpha-lib__item alpha-lib__item--blueprint" :class="{ 'is-current-def': bp.isCurrent, 'is-current-target': highlightedBlueprintId === bp.id }" draggable="true" :title="`${bp.displayName} (${bp.inputs.length}输入 / ${bp.outputs.length}输出)`" @dragstart="onBlueprintDragStart($event, bp)" @contextmenu="onItemContextmenu($event, bp.id, 'blueprint', bp.displayName)">
                   <span class="alpha-lib__item-icon" style="background: var(--an-primary-tint); color: var(--an-primary)"><IconBlueprint /></span>
                   <div class="alpha-lib__item-info">
                     <span class="alpha-lib__item-label">{{ bp.displayName }}</span>
+                    <span class="alpha-lib__item-meta alpha-lib__item-meta--internal">{{ bp.internalName }} · v{{ bp.typeVersion }} · {{ bp.sourceLabel }}</span>
                     <span class="alpha-lib__item-meta">{{ bp.inputs.length }} 输入 · {{ bp.outputs.length }} 输出</span>
+                    <span v-if="bp.isCurrent" class="alpha-lib__bp-current" data-bp-tag="current">当前定义</span>
                   </div>
                 </div>
               </div>

@@ -58,7 +58,7 @@ import ConfirmDialog from './ui-ConfirmDialog.vue';
 import ColorPickerModal, { pickColor } from './ui-ColorPickerModal.vue';
 // HDA 1:1：Type Properties 窗口（Basic + Parameters；Apply/Accept = Save Node Type 并保持解锁）
 import BlueprintTypeProperties from './ui-BlueprintTypeProperties.ts';
-import { definitionFromContainer } from './node-blueprint-ref.ts';
+import { definitionFromContainer, blueprintRefNode, findBlueprintDef } from './node-blueprint-ref.ts';
 import { applyTypePropertiesToNodeData } from './blueprint-type-properties.ts';
 // W7.2 (platform-02-6): 坐标几何纯函数抽取
 import { flowGridStyle, minimapClickToFlow, screenToFlow } from './node-canvas-geometry.ts';
@@ -655,20 +655,40 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // ─── Tab 节点菜单（Houdini Tab menu 形制，2026-11-21 一期）──────────────；按 Tab 弹出搜索面板，选中一项就地建节点。开启动作经 keymap('openTabMenu') →；useDragAndKeys 分发回这里；菜单打开时会先关掉右键菜单，避免两层浮层叠着；建节点走 createNodeInstance + claimNewNode —— 与拖出/克隆同一条身份判据
         const tabMenuOpen = ref(false);
+        // 蓝图定义表给 Tab 菜单做 HDA 发现（按分类、默认最高版、可切显示全部、按内部名与 Label 搜索）
+        const tabMenuBlueprintDefs = ref<Record<string, any>>({});
+        function refreshTabMenuBlueprints() {
+            loadBlueprintDefs(true)
+                .then((r: any) => { tabMenuBlueprintDefs.value = (r && r.defs) || {}; })
+                .catch((e: any) => logger.warn('[CanvasPanel] 蓝图清单刷新失败:', e));
+        }
         function openTabMenu() {
             if (contextMenu.value) contextMenu.value = null;
             tabMenuOpen.value = true;
+            refreshTabMenuBlueprints();
         }
         function closeTabMenu() { tabMenuOpen.value = false; }
         function onTabMenuPick(payload: any) {
             tabMenuOpen.value = false;
             if (!payload) return;
-            // 组件契约（ui-tab-menu）：回传 { name, x, y } —— x/y 是「按 Tab 那一刻」；的锚点 = pointerAnchor() 的**流坐标**（组件打开时一次性捕获，菜单打开后；鼠标移动不影响落点，Houdini 语义）。锚点缺失（-1 = 键盘党没动过鼠标）；退回 pointerAnchor。此前按字符串收导致 createNodeInstance 收到整个对象；→ 画布上出现「未知 [object Object]」（2026-11-21 实测修复）
+            // 组件契约（ui-tab-menu）：回传 { kind?, name, x, y } —— x/y 是「按 Tab 那一刻」；的锚点 = pointerAnchor() 的**流坐标**（组件打开时一次性捕获，菜单打开后；鼠标移动不影响落点，Houdini 语义）。锚点缺失（-1 = 键盘党没动过鼠标）；退回 pointerAnchor。此前按字符串收导致 createNodeInstance 收到整个对象；→ 画布上出现「未知 [object Object]」（2026-11-21 实测修复）
             const name = typeof payload === 'string' ? payload : payload.name;
             if (!name) return;
             const p = (typeof payload.x === 'number' && payload.x >= 0)
                 ? { x: payload.x, y: payload.y }
                 : (pointerAnchor() || { x: 200, y: 200 });
+            // HDA 发现：Tab 菜单选中蓝图 → 摆一颗引用（只带 blueprintId），造壳与调试口/拖出同一处 blueprintRefNode
+            if (payload.kind === 'blueprint') {
+                const addRef = (defs: Record<string, any>) => {
+                    const def = findBlueprintDef(defs, name);
+                    if (!def) { logger.warn('[CanvasPanel] Tab 菜单没找到蓝图:', String(name)); return; }
+                    const node = blueprintRefNode(def, p);
+                    (nodes.value as any[]).push(claimNewNode(node as any, nodes.value as any[]));
+                };
+                if (Object.keys(tabMenuBlueprintDefs.value).length) { addRef(tabMenuBlueprintDefs.value); return; }
+                loadBlueprintDefs().then((r: any) => { const defs = (r && r.defs) || {}; if (Object.keys(defs).length) tabMenuBlueprintDefs.value = defs; addRef(defs); }).catch((e: any) => logger.warn('[CanvasPanel] 蓝图定义加载失败:', e));
+                return;
+            }
             const node = createNodeInstance(name, p);
             if (!node) return;
             (nodes.value as any[]).push(claimNewNode(node as any, nodes.value as any[]));
@@ -1058,7 +1078,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                 nextTick(() => { _dirtyWatchActive = true; });
 
                 // Q4: 后台预加载蓝图定义 (不阻塞画布初始化)
-                loadBlueprintDefs().catch(e => logger.warn('[CanvasPanel] 蓝图预加载失败:', e));
+                loadBlueprintDefs().then((r: any) => { tabMenuBlueprintDefs.value = (r && r.defs) || {}; }).catch(e => logger.warn('[CanvasPanel] 蓝图预加载失败:', e));
 
                 // S2: 后台预加载工作流列表 (供"加载"按钮弹出菜单用)
                 _preloadWorkflowList();
@@ -2007,6 +2027,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             open: tabMenuOpen.value,
                             nodeDefs: nodeDefs.value,
                             byCategory: byCategory.value,
+                            blueprintDefs: tabMenuBlueprintDefs.value,
                             anchor: pointerAnchor,
                             onPick: onTabMenuPick,
                             onClose: closeTabMenu,

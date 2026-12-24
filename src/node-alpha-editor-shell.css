@@ -907,6 +907,50 @@
     color: var(--an-muted, #8e8e93);
 }
 .alpha-tabmenu__item.is-active .alpha-tabmenu__item-cat { color: rgba(255, 255, 255, 0.65); }
+/* HDA 发现：Tab 菜单版本开关 + 蓝图版本徽标（只消费既有 --an-* 令牌） */
+.alpha-tabmenu__bar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--an-border, rgba(255, 255, 255, 0.07));
+}
+.alpha-tabmenu__toggle {
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--an-border, rgba(255, 255, 255, 0.12));
+    border-radius: 6px;
+    background: transparent;
+    color: var(--an-muted, #8e8e93);
+    font-size: var(--an-text-xs2);
+    cursor: pointer;
+}
+.alpha-tabmenu__toggle.is-on {
+    border-color: var(--an-primary, #4c8dff);
+    color: var(--an-primary, #4c8dff);
+}
+.alpha-tabmenu__item-ver {
+    flex: 0 0 auto;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--an-primary-tint, rgba(76, 141, 255, 0.16));
+    color: var(--an-primary, #4c8dff);
+    font-size: var(--an-text-xs2);
+}
+/* HDA 发现：蓝图库「当前定义」徽标 */
+.node-editor-shell .alpha-lib__bp-current {
+    align-self: flex-start;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--an-primary-tint, rgba(76, 141, 255, 0.16));
+    color: var(--an-primary, #4c8dff);
+    font: var(--an-font-micro);
+}
+.node-editor-shell .alpha-lib__item.is-current-target {
+    outline: 1px solid var(--an-primary, #4c8dff);
+    outline-offset: -1px;
+}
 .alpha-tabmenu__empty {
     padding: 18px 12px;
     text-align: center;
