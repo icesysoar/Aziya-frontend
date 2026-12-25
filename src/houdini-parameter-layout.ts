@@ -42,6 +42,150 @@ export interface HoudiniParm {
   wired?: boolean
   /** 有已知默认值 ⇒ 行尾显示 ↺ */
   resettable?: boolean
+  /** Multiparm 实例标记（展开时打上；展开后的副本不再当模板重复展开） */
+  multiparm?: MultiparmParmInfo
+}
+
+// ─── Multiparm（重复参数组，optype.txt: Multiparm Block）────────────────────
+// 声明的模板参数只写一份；渲染前按 values 里存的份数展开成 N 份实例：
+//  · 份数键：`__multiparm_count__:<folder>`（缺省/非法 ⇒ 1 份，最少 1 份，最后一份不可删）
+//  · 实例键：`<baseKey>#<index>`（1 基序号）：每份独立落值，随 values 一起保存/重开还原
+export const MULTIPARM_COUNT_PREFIX = '__multiparm_count__:'
+export const MULTIPARM_INSTANCE_SEP = '#'
+
+export interface MultiparmParmInfo {
+  folder: string
+  /** 1 基实例序号 */
+  index: number
+  /** 展开时的总份数 */
+  count: number
+  /** 模板参数原 key */
+  baseKey: string
+  /** 该份模板的第一个参数（删一份的 − 按钮只挂在这一行） */
+  first: boolean
+}
+
+const normFolder = (folder: unknown): string => String(folder ?? '').trim().replace(/^\/+|\/+$/g, '')
+
+export function multiparmCountKey(folder: string): string {
+  return `${MULTIPARM_COUNT_PREFIX}${normFolder(folder)}`
+}
+
+export function multiparmInstanceKey(baseKey: string, index: number): string {
+  return `${baseKey}${MULTIPARM_INSTANCE_SEP}${index}`
+}
+
+/** 当前份数：values 里存的份数；缺省或非法 ⇒ 1 份（Houdini multiparm 起始一份） */
+export function multiparmCountOf(folder: string, values: Record<string, unknown> | undefined): number {
+  const raw = Number((values || {})[multiparmCountKey(folder)])
+  if (!Number.isFinite(raw) || raw < 1) return 1
+  return Math.floor(raw)
+}
+
+/** 属于该 multiparm folder 的模板参数（声明顺序；已展开副本不算） */
+export function multiparmTemplateParms(parms: readonly HoudiniParm[], folder: string): HoudiniParm[] {
+  const f = normFolder(folder)
+  if (!f) return []
+  return parms.filter((p) => !p.multiparm && normFolder(p.folder) === f)
+}
+
+/** 模板参数原 key 清单（删份时按这些 key 搬移各份值） */
+export function multiparmTemplateKeys(parms: readonly HoudiniParm[], folder: string): string[] {
+  return multiparmTemplateParms(parms, folder).map((p) => p.key)
+}
+
+/** 模板参数 → 每份实例的参数（值优先取实例键，其次模板键，再回落声明的 value） */
+export function expandMultiparmParms(
+  parms: readonly HoudiniParm[],
+  values: Record<string, unknown> = {},
+): HoudiniParm[] {
+  // 外层优先：同一模板块只归最外层 multiparm folder（嵌套 multiparm 暂不展开，原样保留）
+  const folders: string[] = []
+  for (const p of parms) {
+    const f = normFolder(p.folder)
+    if (p.folderType === 'multiparm' && f && !folders.includes(f)) folders.push(f)
+  }
+  folders.sort((a, b) => a.split('/').length - b.split('/').length)
+  const owners = new Map<string, HoudiniParm[]>()
+  const claimed = new Set<HoudiniParm>()
+  for (const f of folders) {
+    if (folders.some((other) => other !== f && f.startsWith(`${other}/`))) continue
+    const templates = multiparmTemplateParms(parms, f).filter((p) => !claimed.has(p))
+    if (!templates.length) continue
+    for (const t of templates) claimed.add(t)
+    owners.set(f, templates)
+  }
+  if (!owners.size) return [...parms]
+
+  const out: HoudiniParm[] = []
+  const emitted = new Set<string>()
+  for (const p of parms) {
+    const owner = [...owners.entries()].find(([, list]) => list.includes(p))
+    if (!owner) { out.push(p); continue }
+    const [folder, templates] = owner
+    if (emitted.has(folder)) continue
+    emitted.add(folder)
+    const count = multiparmCountOf(folder, values)
+    for (let index = 1; index <= count; index++) {
+      for (const t of templates) {
+        const instKey = multiparmInstanceKey(t.key, index)
+        const instVal = values[instKey] !== undefined
+          ? values[instKey]
+          : (values[t.key] !== undefined ? values[t.key] : t.value)
+        out.push({
+          ...t,
+          key: instKey,
+          label: count > 1 ? `${t.label} #${index}` : t.label,
+          value: instVal,
+          ...(t.props ? { props: { ...t.props } } : {}),
+          multiparm: { folder, index, count, baseKey: t.key, first: t === templates[0] },
+        })
+      }
+    }
+  }
+  return out
+}
+
+/** 加一份实例：份数 +1，返回 [展开后的实参列表, 新 values]；新实例初始值回落模板值/键 */
+export function addMultiparmInstance(
+  parms: readonly HoudiniParm[],
+  folder: string,
+  values: Record<string, unknown> = {},
+): [HoudiniParm[], Record<string, unknown>] {
+  const f = normFolder(folder)
+  const templates = multiparmTemplateParms(parms, f)
+  if (!f || !templates.length) return [expandMultiparmParms(parms, values), { ...values }]
+  const nextCount = multiparmCountOf(f, values) + 1
+  const nextValues: Record<string, unknown> = { ...values, [multiparmCountKey(f)]: nextCount }
+  return [expandMultiparmParms(parms, nextValues), nextValues]
+}
+
+/** 删一份实例（index 缺省 = 最后一份）：只删当前份，后续各份值前移；仅剩 1 份时拒绝删除 */
+export function removeMultiparmInstance(
+  parms: readonly HoudiniParm[],
+  folder: string,
+  values: Record<string, unknown> = {},
+  index?: number,
+): [HoudiniParm[], Record<string, unknown>] {
+  const f = normFolder(folder)
+  const templates = multiparmTemplateParms(parms, f)
+  const count = multiparmCountOf(f, values)
+  if (!f || !templates.length || count <= 1) {
+    return [expandMultiparmParms(parms, values), { ...values }]
+  }
+  const target = index === undefined ? count : Math.min(Math.max(1, Math.floor(index)), count)
+  const nextValues: Record<string, unknown> = { ...values }
+  for (const t of templates) {
+    for (let j = target; j < count; j++) {
+      const from = multiparmInstanceKey(t.key, j + 1)
+      const to = multiparmInstanceKey(t.key, j)
+      if (from in nextValues) nextValues[to] = nextValues[from]
+      else delete nextValues[to]
+    }
+    delete nextValues[multiparmInstanceKey(t.key, count)]
+  }
+  nextValues[multiparmCountKey(f)] = count - 1
+  return [expandMultiparmParms(parms, nextValues), nextValues]
 }
 
 export interface HoudiniFolderNode {
@@ -77,8 +221,12 @@ export interface HoudiniLayoutRow {
   /** 同 folderGroup 的页签清单（相邻 Tabs 自动合组） */
   tabs?: Array<{ key: string; label: string }>
   collapsed?: boolean
+  /** folder-head 专有（multiparm）：份数与增删可用性 */
+  multiparm?: { folder: string; count: number; canAdd: boolean; canRemove: boolean }
   /** parm-row 专有：一行 1..N 格（joinnext 合并） */
   cells?: HoudiniLayoutCell[]
+  /** parm-row 专有（multiparm 实例首行）：删一份的按钮信息 */
+  multiparmInstance?: { folder: string; index: number; count: number; first: boolean; canRemove: boolean }
 }
 
 export interface LayoutOpts {
@@ -87,6 +235,8 @@ export interface LayoutOpts {
   activeTab?: Record<string, string>
   /** 搜索串：只筛行，保留 Folder / Tabs 结构 */
   filter?: string
+  /** 参数当前值表：multiparm 份数与各份实例值从这里读（随节点保存一起还原） */
+  values?: Record<string, unknown>
 }
 
 /** 搜索命中：label / key / 当前值，大小写不敏感子串；与 panelFieldHit 同一口径 */
@@ -97,6 +247,7 @@ export function houdiniParmHit(p: HoudiniParm, query: string): boolean {
     || String(p.key ?? '').toLowerCase().includes(q)
     || String(p.value ?? '').toLowerCase().includes(q)
 }
+
 
 /** 扁平参数列表 → Folder 树（相同路径复用同一 Folder，声明顺序即渲染顺序） */
 export function buildHoudiniParameterFolders(parms: readonly HoudiniParm[]): HoudiniTreeNode[] {
@@ -147,15 +298,31 @@ function collectTabGroup(nodes: readonly HoudiniTreeNode[], start: number): Houd
 function mergeJoinnext(nodes: readonly HoudiniTreeNode[], query: string): HoudiniLayoutCell[][] {
   const rows: HoudiniLayoutCell[][] = []
   let pending: HoudiniLayoutCell[] = []
-  const flush = () => { if (pending.length) { rows.push(pending); pending = [] } }
+  let owner: string | null = null
+  const flush = () => { if (pending.length) { rows.push(pending); pending = []; owner = null } }
   for (const n of nodes) {
     if (n.kind !== 'parm') { flush(); continue }
     if (!houdiniParmHit(n.parm, query)) continue
+    // multiparm：跨实例不并排（每份实例的 joinnext 只在自己那一份内生效）
+    const mp = n.parm.multiparm
+    const mpOwner = mp ? `${mp.folder}\u0000${mp.index}` : null
+    if (pending.length && mpOwner !== owner) flush()
     pending.push({ parm: n.parm, showLabel: !n.parm.nolabel })
+    if (mpOwner) owner = mpOwner
     if (!n.parm.joinnext) flush()
   }
   flush()
   return rows
+}
+
+/** 从一棵 folder 的子树里找 multiparm 实例信息（展开后的首个子参数带） */
+function findMultiparmInfo(nodes: readonly HoudiniTreeNode[]): MultiparmParmInfo | undefined {
+  for (const n of nodes) {
+    if (n.kind === 'parm') { if (n.parm.multiparm) return n.parm.multiparm; continue }
+    const inner = findMultiparmInfo(n.children)
+    if (inner) return inner
+  }
+  return undefined
 }
 
 function appendChildren(
@@ -174,7 +341,11 @@ function appendChildren(
       const run: HoudiniParmNode[] = []
       while (i < nodes.length && nodes[i].kind === 'parm') { run.push(nodes[i] as HoudiniParmNode); i++ }
       for (const cells of mergeJoinnext(run, query)) {
-        out.push({ kind: 'parm-row', key: cells.map((c) => c.parm.key).join('+'), depth, cells })
+        const mp = cells.map((c) => c.parm.multiparm).find((m) => m && m.first)
+        out.push({
+          kind: 'parm-row', key: cells.map((c) => c.parm.key).join('+'), depth, cells,
+          ...(mp ? { multiparmInstance: { folder: mp.folder, index: mp.index, count: mp.count, first: true, canRemove: mp.count > 1 } } : {}),
+        })
       }
       continue
     }
@@ -199,10 +370,12 @@ function appendChildren(
     }
     // collapsible / simple / radiobuttons / importblock / multiparm
     const isCollapsed = collapsed.has(node.key)
+    const mpInfo = node.type === 'multiparm' ? findMultiparmInfo(node.children) : undefined
     out.push({
       kind: 'folder-head', key: node.key, label: node.label, depth,
       folderType: node.type, ...(node.group ? { folderGroup: node.group } : {}),
       collapsed: isCollapsed,
+      ...(mpInfo ? { multiparm: { folder: mpInfo.folder, count: mpInfo.count, canAdd: true, canRemove: mpInfo.count > 1 } } : {}),
     })
     if (!isCollapsed) appendChildren(out, node.children, depth + 1, opts)
     i++
@@ -216,9 +389,11 @@ export function layoutHoudiniParameters(
 ): HoudiniLayoutRow[] {
   const query = String(opts.filter ?? '').trim().toLowerCase()
   const out: HoudiniLayoutRow[] = []
-  appendChildren(out, buildHoudiniParameterFolders(parms), 0, { ...opts, filter: query })
+  // multiparm：先按 values 里的份数与各份实例值把模板参数展开成真实例，再走同一棵树
+  const expanded = expandMultiparmParms(parms, opts.values || {})
+  appendChildren(out, buildHoudiniParameterFolders(expanded), 0, { ...opts, filter: query })
   // 搜索时：没有任何命中行的 Folder 头不摆（空壳页签只会让人以为搜到了什么），但保留树结构与层级
-  return pruneEmptyFolders(parms, out, query)
+  return pruneEmptyFolders(expanded, out, query)
 }
 
 /** 搜索时裁掉没有命中行的 folder-head（保留树结构与层级） */

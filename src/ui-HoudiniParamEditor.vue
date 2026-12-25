@@ -9,7 +9,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { controlOf, controlProps, planForKind, type WidgetControlPlan } from './core-registry.ts'
-import { layoutHoudiniParameters, type HoudiniLayoutCell, type HoudiniParm } from './houdini-parameter-layout.ts'
+import {
+  layoutHoudiniParameters, addMultiparmInstance, removeMultiparmInstance,
+  type HoudiniLayoutCell, type HoudiniParm,
+} from './houdini-parameter-layout.ts'
 
 const props = withDefaults(defineProps<{
   parms: HoudiniParm[]
@@ -31,6 +34,8 @@ const rows = computed(() => layoutHoudiniParameters(props.parms, {
   collapsed: collapsedSet.value,
   activeTab: activeTab.value,
   filter: props.filter,
+  // multiparm 份数与每份实例值都从当前值表读（随节点参数保存/重开还原）
+  values: props.values || {},
 }))
 
 // 作者声明的控件类型可能不在壳的官方词表（如 chat-workflow.numberSlider）。
@@ -47,14 +52,21 @@ function controlOfParm(p: HoudiniParm) {
   return plan.type === '__temp' ? plan.component : controlOf(plan.type)
 }
 function propsOfParm(p: HoudiniParm) {
-  if (p.props) return p.props
-  const plan = planOfParm(p)
-  return plan ? controlProps(plan, {
-    value: p.value,
-    label: p.label,
-    disabled: !!(p.disablewhen || p.wired),
-    fallback: '#000000',
-  }) : {}
+  const base = p.props ? { ...p.props } : (() => {
+    const plan = planOfParm(p)
+    return plan ? controlProps(plan, {
+      value: p.value,
+      label: p.label,
+      disabled: !!(p.disablewhen || p.wired),
+      fallback: '#000000',
+    }) : {}
+  })()
+  // multiparm 每份实例有自己的值：覆盖模板 props 里带的旧 value/modelValue
+  if (p.multiparm) {
+    if ('modelValue' in base || !('value' in base)) base.modelValue = p.value == null ? '' : p.value
+    if ('value' in base) base.value = p.value
+  }
+  return base
 }
 function toggleFolder(key: string) {
   const next = new Set(collapsedSet.value)
@@ -74,6 +86,23 @@ function canReset(p: HoudiniParm): boolean {
 }
 function resetParm(p: HoudiniParm) {
   emit('set', p.key, p.defaultValue)
+}
+// multiparm 增删：纯函数算新值表，只把变化的键逐个 emit('set') 回写（份数键 + 实例键），
+// 由父级按普通参数值落盘 ⇒ 保存重开原样还原；份数/用值为最后一份时删份函数自身拒绝
+function emitValueDiff(prev: Record<string, unknown>, next: Record<string, unknown>) {
+  for (const [key, val] of Object.entries(next)) {
+    if (prev[key] !== val) emit('set', key, val)
+  }
+}
+function addMultiparm(folder: string) {
+  const prev = props.values || {}
+  const [, next] = addMultiparmInstance(props.parms, folder, prev)
+  emitValueDiff(prev, next)
+}
+function removeMultiparm(folder: string, index: number) {
+  const prev = props.values || {}
+  const [, next] = removeMultiparmInstance(props.parms, folder, prev, index)
+  emitValueDiff(prev, next)
 }
 </script>
 
@@ -100,17 +129,30 @@ function resetParm(p: HoudiniParm) {
             @click="pickTab(row.folderGroup || '', t.key)"
           >{{ t.label }}</button>
         </div>
-        <button
-          v-else
-          type="button"
-          class="azb__btn an-control-btn hpe-folder__head"
-          data-shell-control="button"
-          :aria-expanded="!row.collapsed"
-          @click="toggleFolder(row.key)"
-        >
-          <span class="hpe-folder__chevron" aria-hidden="true">{{ row.collapsed ? '▸' : '▾' }}</span>
-          <span class="hpe-folder__label">{{ row.label }}</span>
-        </button>
+        <div v-else class="hpe-folder__bar">
+          <button
+            type="button"
+            class="azb__btn an-control-btn hpe-folder__head"
+            data-shell-control="button"
+            :aria-expanded="!row.collapsed"
+            @click="toggleFolder(row.key)"
+          >
+            <span class="hpe-folder__chevron" aria-hidden="true">{{ row.collapsed ? '▸' : '▾' }}</span>
+            <span class="hpe-folder__label">{{ row.label }}</span>
+          </button>
+          <!-- Multiparm：份数 + 添加一份（每份值独立，删份按钮在实例首行） -->
+          <template v-if="row.folderType === 'multiparm' && row.multiparm">
+            <span class="hpe-folder__count">{{ row.multiparm.count }} 份</span>
+            <button
+              type="button"
+              class="azb__btn azb__btn--icon an-control-btn hpe-folder__add"
+              data-shell-control="button"
+              :title="`添加一份 ${row.label}`"
+              :aria-label="`添加一份 ${row.label}`"
+              @click.stop="addMultiparm(row.multiparm.folder)"
+            >＋</button>
+          </template>
+        </div>
       </div>
 
       <!-- 唯一参数行几何：左标签 40% + 右控件区（joinnext 等分） -->
@@ -120,6 +162,17 @@ function resetParm(p: HoudiniParm) {
             <span class="hpe-row__text">{{ row.cells[0].parm.label }}</span>
             <span v-if="row.cells[0].parm.wired" class="hpe-row__wired">已接线</span>
           </template>
+          <!-- Multiparm 删一份：只删当前份；最后一份 disabled 不可点 -->
+          <button
+            v-if="row.multiparmInstance && row.multiparmInstance.first"
+            type="button"
+            class="azb__btn azb__btn--icon an-control-btn hpe-row__del"
+            data-shell-control="button"
+            :disabled="!row.multiparmInstance.canRemove"
+            :title="row.multiparmInstance.canRemove ? `删除第 ${row.multiparmInstance.index} 份` : '最后一份不可删除'"
+            :aria-label="`删除第 ${row.multiparmInstance.index} 份`"
+            @click.stop="removeMultiparm(row.multiparmInstance.folder, row.multiparmInstance.index)"
+          >－</button>
         </div>
         <div
           class="hpe-row__cells"
@@ -175,6 +228,10 @@ function resetParm(p: HoudiniParm) {
   padding: 4px 8px;
   text-align: left;
 }
+.hpe-folder__bar { display: flex; align-items: center; min-height: 26px; padding-right: 8px; }
+.hpe-folder__bar .hpe-folder__head { flex: 1 1 auto; width: auto; min-width: 0; }
+.hpe-folder__count { flex: 0 0 auto; font: var(--an-font-caption); color: var(--hpe-label-fg, var(--an-muted-foreground)); margin-left: auto; padding: 0 4px; }
+.hpe-folder__add { flex: 0 0 auto; width: var(--an-btn-icon-size, 22px); height: var(--an-btn-icon-size, 22px); }
 .hpe-folder__chevron { flex: 0 0 auto; color: var(--hpe-fg, var(--an-card-foreground)); }
 .hpe-folder__label { font: var(--an-font-caption); font-weight: 600; color: var(--hpe-fg, var(--an-card-foreground)); }
 .hpe-tabs { display: flex; align-items: stretch; min-height: 26px; }
@@ -218,4 +275,6 @@ function resetParm(p: HoudiniParm) {
 .hpe-cell.is-disabled { opacity: .6; }
 .hpe-cell__readonly { font: var(--an-font-caption); color: var(--hpe-fg, var(--an-card-foreground)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hpe-cell__reset { flex: 0 0 auto; width: var(--an-btn-icon-size, 22px); height: var(--an-btn-icon-size, 22px); margin-left: 2px; }
+.hpe-row__del { flex: 0 0 auto; margin-left: auto; width: var(--an-btn-icon-size, 22px); height: var(--an-btn-icon-size, 22px); }
+.hpe-row__del:disabled { opacity: .4; cursor: not-allowed; }
 </style>

@@ -3,6 +3,7 @@
 // 控件分派与传参复用 core-registry 的 planWidgetControl/controlProps，不在本文件另算一遍
 import { planWidgetControl, controlProps } from './core-registry.ts'
 import type { WidgetControlPlan } from './core-registry.ts'
+import { multiparmCountOf } from './houdini-parameter-layout.ts'
 export { applyParamExpressions } from './node-param-expression.ts'
 export type { ParamExpressionRow } from './node-param-expression.ts'
 
@@ -30,6 +31,8 @@ export interface ParamRow {
   folderGroup?: string
   joinnext?: boolean
   nolabel?: boolean
+  /** Houdini Multiparm Block 模板行：folder = 所属重复组路径，count = 当前份数（values 里存的份数，缺省 1） */
+  multiparm?: { folder: string; count: number }
 }
 
 export interface PlanOpts {
@@ -84,7 +87,7 @@ export function planParamRows(def: any, values: Record<string, unknown> = {}, op
       label: metaLabel, help: metaHelp, hint, showWhen, disablewhen, bind,
       group: metaGroup, expression: metaExpression,
       folder: metaFolder, folderType: metaFolderType, folderGroup: metaFolderGroup,
-      joinnext: metaJoinnext, nolabel: metaNolabel,
+      joinnext: metaJoinnext, nolabel: metaNolabel, multiparm: metaMultiparm,
       ...cleanMeta
     } = meta
     const plan: WidgetControlPlan | null = planWidgetControl(head, cleanMeta)
@@ -96,6 +99,10 @@ export function planParamRows(def: any, values: Record<string, unknown> = {}, op
     // disablewhen 命中即禁用；与 wiredKeys 叠加，任一命中都禁用
     const disabledByRule = isParamDisabled(disablewhen as ShowWhen | ShowWhen[] | undefined, values || {})
     const disabled = wiredDisabled || disabledByRule
+    // Houdini Multiparm Block：folderType==='multiparm'（或 meta.multiparm 显式声明）的行是重复组模板，
+    // 份数从 values 读（与布局器同一口径 multiparmCountOf），编辑器加/删一份只需写回份数键
+    const mpFolder = typeof metaFolder === 'string' ? metaFolder.trim().replace(/^\/+|\/+$/g, '') : ''
+    const mpTemplate = metaFolderType === 'multiparm' || metaMultiparm === true
     rows.push({
       key: name,
       label,
@@ -119,6 +126,7 @@ export function planParamRows(def: any, values: Record<string, unknown> = {}, op
       ...(typeof metaFolderGroup === 'string' && metaFolderGroup ? { folderGroup: metaFolderGroup } : {}),
       ...(metaJoinnext ? { joinnext: true } : {}),
       ...(metaNolabel ? { nolabel: true } : {}),
+      ...(mpTemplate && mpFolder ? { multiparm: { folder: mpFolder, count: multiparmCountOf(mpFolder, values || {}) } } : {}),
     })
   }
   for (const name of (order.required || [])) push(name, def.input?.required?.[name], true)
