@@ -1,8 +1,9 @@
 // blueprint-discovery.ts — HDA 1:1 蓝图发现与库清单判据（SPEC §4.6）
 // 清单：内部名 / Label / 版本 / 来源标记 / 当前定义；Tab 菜单：按 category 分组、默认最高 typeVersion、
 // 可切显示全部版本、搜索匹配内部名与 Label；「使用这个定义」把某版本设为当前定义（会话内有效）。
-import { blueprintInternalNameOf, readBlueprintHdaMeta } from './blueprint-hda.ts'
+import { blueprintInternalNameOf, readBlueprintHdaMeta, type BlueprintTypeVersion } from './blueprint-hda.ts'
 import { canonicalBlueprintDef } from './node-blueprint-ref.ts'
+import { isOpdefRef, resolveOpdefRef, type OpdefRefResult } from './blueprint-opdef-ref.ts'
 
 export interface BlueprintDiscoveryEntry {
   id: string
@@ -13,13 +14,17 @@ export interface BlueprintDiscoveryEntry {
   internalName: string
   label: string
   category: string
-  typeVersion: number
+  typeVersion: BlueprintTypeVersion
   upgradeVersion: number
   assetVersion: string
   version: number
   source: 'user' | 'workflow'
   isCurrent: boolean
   icon: string
+  /** 图标字段写成 opdef: 引用时的解析结果（其余为 null） */
+  iconOpdef: OpdefRefResult | null
+  /** 图标引用缺失/成环时的可读提示（空串 = 无提示；界面显示它而不是留白） */
+  iconNotice: string
   key: string
 }
 
@@ -30,15 +35,50 @@ export interface BlueprintTabMenuItem {
   label: string
   internalName: string
   category: string
-  typeVersion: number
+  typeVersion: BlueprintTypeVersion
   icon: string
+  iconNotice: string
   source: 'user' | 'workflow'
   isCurrent: boolean
 }
 
 const SOURCE_LABEL: Record<string, string> = { user: '用户库', workflow: '工作流带入' }
-export function blueprintSourceLabel(source: unknown): string {
-  return SOURCE_LABEL[String(source)] || SOURCE_LABEL.user
+
+export interface BlueprintSourceLabelOpts {
+  /** 蓝图定义：其 params.__hda.opdef.source / help 写成 opdef: 引用时作为来源说明解析出来 */
+  def?: unknown
+  defs?: Record<string, unknown> | null
+  /** 直接给来源说明引用（优先于从 def 里读到的） */
+  ref?: unknown
+}
+
+/** def 里可放「来源说明」的 opdef: 槽（params.__hda.opdef.source / help 或顶层 opdef 同名槽）。 */
+function sourceNoteRefOf(def: unknown): string {
+  if (!def || typeof def !== 'object') return ''
+  const src = def as Record<string, unknown>
+  const params = src.params && typeof src.params === 'object' ? src.params as Record<string, unknown> : {}
+  for (const sec of [params.__hda, src]) {
+    const opdef = sec && typeof sec === 'object' ? (sec as Record<string, unknown>).opdef : null
+    const o = opdef && typeof opdef === 'object' ? opdef as Record<string, unknown> : {}
+    for (const k of ['source', 'help']) {
+      if (typeof o[k] === 'string' && String(o[k]).trim()) return String(o[k]).trim()
+    }
+  }
+  return ''
+}
+
+/**
+ * 来源展示文案：user → 用户库，workflow → 工作流带入。
+ * 传了 def/ref 时再把来源说明（opdef: 内嵌文本）接上；引用缺失/成环则附可读提示（不留白）。
+ */
+export function blueprintSourceLabel(source: unknown, opts: BlueprintSourceLabelOpts = {}): string {
+  const base = SOURCE_LABEL[String(source)] || SOURCE_LABEL.user
+  const raw = opts.ref !== undefined ? opts.ref : sourceNoteRefOf(opts.def)
+  const note = typeof raw === 'string' ? raw.trim() : ''
+  if (!note) return base
+  if (!isOpdefRef(note)) return base + ' · ' + note
+  const res = resolveOpdefRef(note, opts.defs, { from: opts.def })
+  return base + ' · ' + (res.ok ? res.content : res.display)
 }
 
 const preferred = new Map<string, string>()
@@ -74,7 +114,7 @@ function currentIdOf(key: string, list: BlueprintDiscoveryEntry[]): string {
     const hit = list.find((e) => e.id === want)
     if (hit) return hit.id
   }
-  const top = [...list].sort((a, b) => (b.typeVersion - a.typeVersion) || (b.version - a.version) || String(a.id).localeCompare(String(b.id)))[0]
+  const top = [...list].sort((a, b) => (Number(b.typeVersion) - Number(a.typeVersion)) || (b.version - a.version) || String(a.id).localeCompare(String(b.id)))[0]
   return top ? top.id : ''
 }
 
@@ -95,6 +135,8 @@ export function blueprintEntriesFromDefs(
     const stem = String(c.name || c.display_name || c.id || '').trim()
     if (!stem) continue
     const key = meta.namespace + '::' + stem
+    // 图标写成 opdef: 引用时解析内嵌图标；缺失/成环给可读提示（界面显示提示而不是空白）
+    const iconOpdef = isOpdefRef(meta.icon) ? resolveOpdefRef(meta.icon, defs, { fromKey: k }) : null
     const entry: BlueprintDiscoveryEntry = {
       id: c.id,
       namespace: meta.namespace,
@@ -109,6 +151,8 @@ export function blueprintEntriesFromDefs(
       source: meta.source === 'workflow' ? 'workflow' : 'user',
       isCurrent: false,
       icon: meta.icon || 'blueprint',
+      iconOpdef,
+      iconNotice: iconOpdef && !iconOpdef.ok ? iconOpdef.display : '',
       key,
     }
     const list = byKey.get(key)
@@ -130,7 +174,7 @@ export function blueprintEntriesFromDefs(
   return filtered.sort((a, b) =>
     a.category.localeCompare(b.category, 'zh-CN')
     || a.label.localeCompare(b.label, 'zh-CN')
-    || (b.typeVersion - a.typeVersion)
+    || (Number(b.typeVersion) - Number(a.typeVersion))
     || String(a.id).localeCompare(String(b.id)))
 }
 
@@ -177,6 +221,7 @@ export function blueprintTabMenuItems(
     category: e.category,
     typeVersion: e.typeVersion,
     icon: e.icon,
+    iconNotice: e.iconNotice,
     source: e.source,
     isCurrent: e.isCurrent,
   }))
