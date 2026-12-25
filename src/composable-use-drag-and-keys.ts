@@ -42,6 +42,8 @@ import { subgraphEnterDetail } from './node-subgraph-container.ts';
 // 从库里**拖**一张蓝图到画布 = 摆一颗引用壳，与右键「添加到画布」同一个造壳口（blueprint-ref）。
 import { blueprintRefNode, findBlueprintDef } from './node-blueprint-ref.ts';
 import { loadBlueprintDefs } from './node-blueprint-manager.ts';
+import { describeDeleteScriptResults, runDeleteScripts } from './houdini-parm-toolbar.ts';
+import { isNodeInfoOpen } from './node-info.ts';
 
 /** 本文件已实现处理器的命令 id（编译期约束 commandHandlers 全覆盖，测试逐项核对总表） */
 export const COMMAND_HANDLER_IDS = [
@@ -53,6 +55,7 @@ export const COMMAND_HANDLER_IDS = [
     'autoLayoutSelected', 'toggleFlipH', 'flipV',
     'toggleWireValues', 'zoomResetSingle', 'queueActive', 'queueFailed', 'queueClose',
     'exitSubgraph', 'enterSubgraph',
+    'navHistoryBack', 'navHistoryForward', 'navQuickView',
 ] as const;
 
 export type CommandHandlerId = (typeof COMMAND_HANDLER_IDS)[number];
@@ -648,7 +651,7 @@ export function useDragAndKeys(deps: any) {
 
         const hit = matchShortcut({
             key: event.key, code: event.code,
-            ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey,
+            ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, altKey: event.altKey,
             inInput,
             hasTextSelection,
         });
@@ -656,6 +659,8 @@ export function useDragAndKeys(deps: any) {
         if (hit.preventDefault) event.preventDefault();
         if (hit.stopPropagation) event.stopPropagation();
 
+        // 信息窗开着时 Esc 归它关窗（node-info 的 keydown 监听在画布之后注册）——不顺手清空选中节点
+        if (hit.action === 'escape' && isNodeInfoOpen()) return;
         const handler = commandHandlers[hit.action];
         if (handler) handler();
     }
@@ -687,7 +692,10 @@ export function useDragAndKeys(deps: any) {
             nodes.value = nodes.value.filter((n: any) => !selectedIds.has(n.id));
             edges.value = edges.value.filter((e: any) => !selectedIds.has(e.source) && !selectedIds.has(e.target));
             pushHistory();
-            setStatus('已删除 ' + deletable.length + ' 个节点', 'info');
+            // Houdini 21 parms.txt「Edit Deletion Script」：节点被删时执行它的受限表达式脚本，结果/报错写进状态条
+            const scriptResults = runDeleteScripts(deletable as any[], { deletedCount: deletable.length });
+            const scriptNote = describeDeleteScriptResults(scriptResults);
+            setStatus('已删除 ' + deletable.length + ' 个节点' + (scriptNote ? ' · ' + scriptNote : ''), scriptResults.some((r) => !r.ok) ? 'warn' : 'info');
             return deletable.length;
         }
         if (selectedEdges.length > 0) {
@@ -904,6 +912,10 @@ export function useDragAndKeys(deps: any) {
             if (!detail) { setStatus('选中的节点不是可进入的子图', 'warn'); return; }
             window.dispatchEvent(new CustomEvent('alpha-enter-subgraph', { detail }));
         },
+        // Houdini 21 navigate.txt:67-76：位置历史前后退与 ` 回上一个视图（实现在子图导航组合式，经 window 事件接）
+        navHistoryBack: () => { window.dispatchEvent(new CustomEvent('alpha-nav-history-back')); },
+        navHistoryForward: () => { window.dispatchEvent(new CustomEvent('alpha-nav-history-forward')); },
+        navQuickView: () => { window.dispatchEvent(new CustomEvent('alpha-nav-quick-view')); },
         toggleFlipH: () => { onToggleFlipH(); },
         flipV: () => {
             const selected = nodes.value.filter((n: any) => n.selected);

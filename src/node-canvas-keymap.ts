@@ -27,6 +27,8 @@ export function matchShortcut(event: ShortcutEvent): ShortcutMatch | null {
 function fmtKey(k: string): string {
   if (k === ' ') return 'Space'
   if (k === 'delete') return 'Delete'
+  if (k === 'arrowleft') return '←'
+  if (k === 'arrowright') return '→'
   if (k.length === 1) return k.toUpperCase()
   return k.charAt(0).toUpperCase() + k.slice(1)
 }
@@ -58,6 +60,7 @@ const ACTION_GROUP: Record<string, string> = {
   copy: 'edit', cut: 'edit', paste: 'edit', selectAll: 'edit', duplicate: 'edit', group: 'edit', undo: 'edit', redo: 'edit', deleteSelected: 'edit',
   armWireCut: 'edit', armWireJoin: 'edit', armBoxSelect: 'edit', armLayoutMode: 'edit',
   enterSubgraph: 'edit', exitSubgraph: 'edit',
+  navHistoryBack: 'view', navHistoryForward: 'view', navQuickView: 'view',
   save: 'save', exportApi: 'save', load: 'save', exportWorkflow: 'save',
   run: 'run', runToggle: 'run', queueActive: 'run', queueFailed: 'run', queueClose: 'run',
   zoomIn: 'canvas', zoomOut: 'canvas', zoomReset: 'canvas', zoomResetSingle: 'canvas',
@@ -77,7 +80,7 @@ export function keymapDisplay(): KeymapDisplayRow[] {
     seen.add(entry.action)
     const keys = [entry.key, ...(entry.alt || [])].map(fmtKey)
     const keyText = keys.join(' / ')
-    const mods = [...(entry.mod === 'ctrl' ? ['Ctrl'] : []), ...(entry.shift === true ? ['Shift'] : [])]
+    const mods = [...(entry.mod === 'ctrl' ? ['Ctrl'] : []), ...(entry.altKey === true ? ['Alt'] : []), ...(entry.shift === true ? ['Shift'] : [])]
     const action = entry.action
     rows.push({
       keys: mods.length ? [...mods, keyText].join('+') : keyText,

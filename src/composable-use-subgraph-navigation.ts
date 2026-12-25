@@ -13,7 +13,7 @@ import { allowEditingData, markBlueprintDirty, putSessionBlueprint } from './blu
 // 不吃 window.__NODE_PAGE 那个内联三元式 —— 那条早已收成 currentPageKey() 一处（workflow-storage.ts:47）。
 import { currentPageKey } from './wf-workflow-storage.ts';
 import { loadBlueprintDefs } from './node-blueprint-manager.ts';
-import { commitContainerView } from './node-subgraph-container.ts';
+import { commitContainerView, subgraphEnterDetail } from './node-subgraph-container.ts';
 import { definitionFromContainer, findBlueprintDef, isBlueprintRef } from './node-blueprint-ref.ts';
 import { collectNodeHandleIds } from './node-port-types.ts';
 // 「这一格是插座还是可填字段」两处真事实的取法 —— 把手按浏览器画的那一份认，
@@ -184,6 +184,149 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     const _subgraphStack = computed<SubgraphStackEntry[]>(() =>
         _layers.value.map((l) => ({ id: l.id, name: l.name })));
     const _subgraphCleanups: Array<() => void> = []; // onBeforeUnmount 时移除事件监听
+
+    // ─── Houdini 21 navigate.txt:67-76：位置历史（Alt+←/→）+ `` ` `` 快速切回上一个视图 ───
+    // 一个「位置」= 下钻层路径（id/kind/name）+ 视口；够还原到随意翻过的网络/缩放位置。
+    interface NavViewSnapshot {
+        layers: Array<{ id: string; name: string; kind: 'instance' | 'ref' }>;
+        viewport: { x: number; y: number; zoom: number } | null;
+    }
+    function snapshotView(viewportOverride?: { x: number; y: number; zoom: number } | null): NavViewSnapshot {
+        return {
+            layers: _layers.value.map((l) => ({ id: l.id, name: l.name, kind: l.kind })),
+            viewport: viewportOverride === undefined ? currentViewport() : viewportOverride,
+        };
+    }
+    function navSig(v: NavViewSnapshot | null | undefined): string {
+        return v ? v.layers.map((l) => l.kind + ':' + l.id).join(' > ') : '';
+    }
+    const _navHistory = ref<NavViewSnapshot[]>([]);
+    const _navHistoryIndex = ref(-1);
+    let _quickView: NavViewSnapshot | null = null;
+    let _restoringNav = false;
+    let _navBusy = false;
+
+    /** 一次真导航（进/退）后记账：记 quick view = 离开前那一屏，位置历史截断前进分支再压入新位置 */
+    function noteNavigation(prev: NavViewSnapshot, viewportOverride?: { x: number; y: number; zoom: number } | null) {
+        if (_restoringNav) return;
+        const cur = snapshotView(viewportOverride);
+        _quickView = prev;
+        if (navSig(prev) === navSig(cur) && JSON.stringify(prev.viewport || null) === JSON.stringify(cur.viewport || null)) return;
+        const list = _navHistory.value.slice(0, _navHistoryIndex.value + 1);
+        if (!list.length) list.push(prev);
+        else list[_navHistoryIndex.value] = prev;
+        list.push(cur);
+        _navHistory.value = list;
+        _navHistoryIndex.value = list.length - 1;
+    }
+
+    /** 还原到某个位置：先退到公共前缀深度，再沿目标层逐层重进（引用层要等定义载入） */
+    async function restoreLocation(target: NavViewSnapshot): Promise<boolean> {
+        if (!target) return false;
+        _restoringNav = true;
+        try {
+            const want = target.layers || [];
+            let common = 0;
+            while (common < _layers.value.length && common < want.length
+                && _layers.value[common].kind === want[common].kind
+                && _layers.value[common].id === want[common].id) common++;
+            let guard = 32;
+            while (_layers.value.length > common && guard-- > 0) {
+                const beforeLen = _layers.value.length;
+                exitSubgraphFromEvent();
+                if (_layers.value.length >= beforeLen) break;
+            }
+            for (let i = common; i < want.length; i++) {
+                const step = want[i];
+                if (step.kind === 'ref') {
+                    await Promise.resolve(enterSubgraphFromEvent({ uuid: step.id, name: step.name }));
+                    await nextTick();
+                } else {
+                    const container = (nodes.value || []).find((n: any) => String(n?.id) === String(step.id));
+                    const detail = container ? subgraphEnterDetail(container) : null;
+                    if (!detail) {
+                        setStatus('回不到「' + step.name + '」：这一层里已经没有那颗容器了', 'warn');
+                        return false;
+                    }
+                    enterSubgraphFromEvent(detail);
+                }
+                if (_layers.value.length !== i + 1) {
+                    setStatus('回不到「' + step.name + '」：这一层没能载入', 'warn');
+                    return false;
+                }
+            }
+            const now = snapshotView();
+            if (navSig(now) !== navSig(target)) {
+                setStatus('没能回到目标位置', 'warn');
+                return false;
+            }
+            restoreViewportOf(target.viewport || null);
+            return true;
+        } finally {
+            _restoringNav = false;
+        }
+    }
+
+    /** Alt+←：回到上一个网络位置（像浏览器后退） */
+    async function navHistoryBack(): Promise<boolean> {
+        if (_navBusy) return false;
+        if (_navHistoryIndex.value <= 0) { setStatus('已经是第一个网络位置（没有更早的）', 'warn'); return false; }
+        _navBusy = true;
+        try {
+            const curIndex = _navHistoryIndex.value;
+            const target = _navHistory.value[curIndex - 1];
+            const here = snapshotView();
+            const list = [..._navHistory.value];
+            list[curIndex] = here;
+            _navHistory.value = list;
+            const ok = await restoreLocation(target);
+            if (!ok) return false;
+            _navHistoryIndex.value = curIndex - 1;
+            _quickView = here;
+            setStatus('网络位置：后退（Alt+→ 可前进）', 'info');
+            return true;
+        } finally { _navBusy = false; }
+    }
+
+    /** Alt+→：前进到下一个网络位置 */
+    async function navHistoryForward(): Promise<boolean> {
+        if (_navBusy) return false;
+        if (_navHistoryIndex.value < 0 || _navHistoryIndex.value >= _navHistory.value.length - 1) {
+            setStatus('已经是最后一个网络位置（没有更新的）', 'warn');
+            return false;
+        }
+        _navBusy = true;
+        try {
+            const curIndex = _navHistoryIndex.value;
+            const target = _navHistory.value[curIndex + 1];
+            const here = snapshotView();
+            const list = [..._navHistory.value];
+            list[curIndex] = here;
+            _navHistory.value = list;
+            const ok = await restoreLocation(target);
+            if (!ok) return false;
+            _navHistoryIndex.value = curIndex + 1;
+            _quickView = here;
+            setStatus('网络位置：前进（Alt+← 可后退）', 'info');
+            return true;
+        } finally { _navBusy = false; }
+    }
+
+    /** `（反引号）：在「当前视图」与「上一个视图」之间来回切（Houdini Quick marks） */
+    async function navQuickView(): Promise<boolean> {
+        if (_navBusy) return false;
+        if (!_quickView) { setStatus('还没有上一个视图（先进入或退出一次网络，或按 ` 前先在别的网络看一眼）', 'warn'); return false; }
+        _navBusy = true;
+        try {
+            const here = snapshotView();
+            const target = _quickView;
+            _quickView = here;
+            const ok = await restoreLocation(target);
+            if (!ok) { _quickView = target; return false; }
+            setStatus('已切回上一个视图（再按 ` 切回去）', 'info');
+            return true;
+        } finally { _navBusy = false; }
+    }
 
     async function loadSubgraph(uuid: string, name?: string) {
         // 蓝图型子图没有实例接口段可接管 —— 不把上一颗容器的编辑上下文清掉，内部那一格
@@ -718,8 +861,9 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         return r;
     }
 
-    function enterSubgraphFromEvent(detail: any) {
+    function enterSubgraphFromEvent(detail: any): void | Promise<void> {
         if (!detail || typeof detail !== 'object') return;
+        const prevView = snapshotView();
         const sub = detail.subgraph;
         const name = detail.name || '子图';
         if (!_topSnapshot) {
@@ -788,12 +932,14 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
             const live = { ...sub, __containerId: String(detail.nodeId) };
             live.inputs = containerNode.data?.subgraph?.inputs ?? sub.inputs ?? [];
             loadInstanceSubgraph(live, name, outerEdges);
+            noteNavigation(prevView);
         } else if (detail.uuid) {
             // 直接进入一份蓝图定义（不是本页某颗容器的内容）—— 它同样是一层，只是落点不同。
             // 之前这条分支**只** push 面包屑、不 push 实例栈 ⇒ 两栈错位，而它那一层的
             // 编辑既没有写回也不在任何数据里（退出即消失）。现在它是 `kind:'ref'` 的一等层。
             _layers.value = [..._layers.value, { id: String(detail.uuid), name, kind: 'ref' }];
-            loadSubgraph(detail.uuid, name);
+            noteNavigation(prevView);
+            return loadSubgraph(detail.uuid, name);
         }
     }
 
@@ -849,16 +995,26 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         if (!_topSnapshot && !_layers.value.length) return;
         for (let i = _layers.value.length - 1; i >= 0; i--) commitLayerEdit(_layers.value[i]);
         restoreTop();
+        // 换图后旧页的位置历史/快速视图不能拿来还原（会回到另一张图的层）
+        _navHistory.value = [];
+        _navHistoryIndex.value = -1;
+        _quickView = null;
     }
 
     function exitSubgraphFromEvent() {
+        const prevView = snapshotView();
         const top = topLayer();
         if (!top) { restoreTop(); return }
         // 栈顶那一层先写回它自己的落点（实例 → 容器；引用 → 定义）。任何层都只有这一个写口。
         commitLayerEdit(top);
         const rest = _layers.value.slice(0, -1);
         _layers.value = rest;
-        if (!rest.length) { restoreTop(); return }
+        if (!rest.length) {
+            const topVp = _topSnapshot?.viewport ?? null;
+            restoreTop();
+            noteNavigation(prevView, topVp);
+            return;
+        }
         const up = rest[rest.length - 1];
         if (up.kind === 'instance' && up.containerNode) {
             // 回到上一级要灌的是**上一级那一屏**（进去更深之前留在条目上的那批活对象，
@@ -885,10 +1041,12 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
             // 表现是「在第二层改了东西、保存时那一下没带上」（清掉就恢复读 nodes.value）。
             up.view = null;
             restoreViewportOf(up.viewport);
+            noteNavigation(prevView, up.viewport ?? null);
         } else {
             // 上一级是引用层 ⇒ 内容来自共享定义，重新载入它（这一层自己没有实例容器）
             loadSubgraph(up.id, up.name);
             restoreViewportOf(up.viewport);
+            noteNavigation(prevView, up.viewport ?? null);
         }
     }
 
@@ -897,13 +1055,22 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     const _onExitSub = () => exitSubgraphFromEvent();
     // 换图那一步要的"一层都不留"（use-workflow-tabs 在切页前派发；见 resetSubgraphView 那段）
     const _onExitAllSub = () => resetSubgraphView();
+    const _onNavBack = () => { void navHistoryBack(); };
+    const _onNavForward = () => { void navHistoryForward(); };
+    const _onNavQuick = () => { void navQuickView(); };
     window.addEventListener('alpha-enter-subgraph', _onEnterSub);
     window.addEventListener('alpha-exit-subgraph', _onExitSub);
     window.addEventListener('alpha-exit-subgraph-all', _onExitAllSub);
+    window.addEventListener('alpha-nav-history-back', _onNavBack);
+    window.addEventListener('alpha-nav-history-forward', _onNavForward);
+    window.addEventListener('alpha-nav-quick-view', _onNavQuick);
     _subgraphCleanups.push(() => {
         window.removeEventListener('alpha-enter-subgraph', _onEnterSub);
         window.removeEventListener('alpha-exit-subgraph', _onExitSub);
         window.removeEventListener('alpha-exit-subgraph-all', _onExitAllSub);
+        window.removeEventListener('alpha-nav-history-back', _onNavBack);
+        window.removeEventListener('alpha-nav-history-forward', _onNavForward);
+        window.removeEventListener('alpha-nav-quick-view', _onNavQuick);
     });
 
     return {
@@ -917,6 +1084,13 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         commitInstanceEdit,
         enterSubgraphFromEvent,
         exitSubgraphFromEvent,
+        // Houdini navigate.txt: 位置历史（Alt+←/→）与 ` 快速视图
+        _navHistory,
+        _navHistoryIndex,
+        navHistoryBack,
+        navHistoryForward,
+        navQuickView,
+        restoreLocation,
         // 换图前"一层都不留"地退出（CanvasPanel 之外也要能调，走 alpha-exit-subgraph-all）
         resetSubgraphView,
         storableGraph,

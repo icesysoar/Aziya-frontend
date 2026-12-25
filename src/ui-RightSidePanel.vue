@@ -40,6 +40,8 @@ const emit = defineEmits<{
   (e: 'update-widget', id: string, key: string, val: unknown): void
   (e: 'apply-variant', id: string, variantId: string): void
   (e: 'update-node-style', id: string, style: Record<string, unknown>): void
+  /** 齿轮菜单：参数界面备用参数 / 删除脚本（节点 data 补丁） */
+  (e: 'update-node-meta', id: string, patch: Record<string, unknown>): void
   (e: 'update-node-color', id: string, color: string): void
   // 那个函数落不进 emits，成了一个 fallthrough attr ⇒ 属性栏「节点整体颜色」那一格点了没反应
   // （发射面静态可查这条锁把它点数出来了：right-side-panel-adapter ②）。
@@ -58,6 +60,7 @@ const onUpdateNodeTitle = (id: string, title: string) => emit('update-node-title
 const onUpdateWidget = (id: string, key: string, val: unknown) => emit('update-widget', id, key, val)
 const onApplyVariant = (id: string, variantId: string) => emit('apply-variant', id, variantId)
 const onUpdateNodeStyle = (id: string, style: Record<string, unknown>) => emit('update-node-style', id, style)
+const onUpdateNodeMeta = (id: string, patch: Record<string, unknown>) => emit('update-node-meta', id, patch)
 const onUpdateNodeColor = (id: string, color: string) => emit('update-node-color', id, color)
 const onUpdateNodeBg = (id: string, color: string | null) => emit('update-node-bg', id, color)
 const onUpdateNodeShape = (id: string, shape: string | null) => emit('update-node-shape', id, shape)
@@ -78,6 +81,7 @@ const onClose = () => emit('close')
     @update-widget="onUpdateWidget"
     @apply-variant="onApplyVariant"
     @update-node-style="onUpdateNodeStyle"
+    @update-node-meta="onUpdateNodeMeta"
     @update-node-color="onUpdateNodeColor"
     @update-node-bg="onUpdateNodeBg"
     @update-node-shape="onUpdateNodeShape"

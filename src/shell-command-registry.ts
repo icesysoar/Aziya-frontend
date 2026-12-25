@@ -8,6 +8,8 @@ export interface CommandKeyBinding {
   mod: 'ctrl' | 'single'
   key: string
   shift?: boolean
+  /** Alt 修饰键（与 alt 不同：alt 是备用键名数组，altKey 是真按住了 Alt） */
+  altKey?: boolean
   alt?: string[]
   byCode?: string
   preventDefault?: boolean
@@ -30,6 +32,7 @@ export interface CommandKeymapEntry {
   mod: 'ctrl' | 'single'
   key: string
   shift?: boolean
+  altKey?: boolean
   alt?: string[]
   byCode?: string
   action: string
@@ -49,6 +52,7 @@ export interface ShortcutEvent {
   ctrlKey?: boolean
   metaKey?: boolean
   shiftKey?: boolean
+  altKey?: boolean
   inInput?: boolean
   hasTextSelection?: boolean
 }
@@ -100,6 +104,10 @@ export const SHELL_COMMANDS: readonly ShellCommand[] = [
   // Houdini 21 h.pane.wsheet: U=Jump Up / I=Jump down to child network
   { id: 'exitSubgraph', label: '返回上一层（U，Houdini 式）', scope: 'canvas', key: s('u', { preventDefault: true }), handler: 'dispatch' },
   { id: 'enterSubgraph', label: '进入选中子图（I，Houdini 式）', scope: 'canvas', key: s('i', { preventDefault: true }), handler: 'dispatch' },
+  // Houdini 21 navigate.txt:67-76：Location history（Alt+←/→ 像浏览器前后走）与 Quick marks（` 回上一个视图，再按切回）
+  { id: 'navHistoryBack', label: '网络位置后退（Alt+←，Houdini 式）', scope: 'canvas', key: s('arrowleft', { altKey: true, preventDefault: true }), handler: 'dispatch' },
+  { id: 'navHistoryForward', label: '网络位置前进（Alt+→，Houdini 式）', scope: 'canvas', key: s('arrowright', { altKey: true, preventDefault: true }), handler: 'dispatch' },
+  { id: 'navQuickView', label: '切回上一个视图（`，Houdini 式）', scope: 'canvas', key: s('`', { byCode: 'Backquote', preventDefault: true }), handler: 'dispatch' },
 ]
 
 /** 按 id 取命令 */
@@ -122,6 +130,7 @@ export function commandKeymap(scope?: CommandScope): CommandKeymapEntry[] {
         mod: bind.mod,
         key: bind.key,
         ...(bind.shift !== undefined ? { shift: bind.shift } : {}),
+        ...(bind.altKey === true ? { altKey: true } : {}),
         ...(bind.alt ? { alt: bind.alt } : {}),
         ...(bind.byCode ? { byCode: bind.byCode } : {}),
         action: cmd.id,
@@ -138,18 +147,21 @@ const TEXT_CLAIM_KEYS = new Set(['c', 'x', 'v', 'a'])
 
 /** 纯函数：按总表判定一次键盘事件命中的命令；输入框内 / 未命中返回 null */
 export function matchShellShortcut(
-  { key, code, ctrlKey, metaKey, shiftKey, inInput, hasTextSelection }: ShortcutEvent,
+  { key, code, ctrlKey, metaKey, shiftKey, altKey, inInput, hasTextSelection }: ShortcutEvent,
   scope?: CommandScope,
 ): ShortcutMatch | null {
   if (inInput) return null
   const ctrl = !!(ctrlKey || metaKey)
   const shift = !!shiftKey
+  const alt = !!altKey
   const k = (key || '').toLowerCase()
   if (ctrl && hasTextSelection && TEXT_CLAIM_KEYS.has(k)) return null
   for (const entry of commandKeymap(scope)) {
     if (entry.mod === 'ctrl' && !ctrl) continue
     if (entry.mod === 'single' && ctrl) continue
     if (entry.shift !== undefined && entry.shift !== shift) continue
+    // Alt+←/→ 历史与普通单键互斥：声明了 altKey 的必须按住 Alt；没声明的沿旧行为不认 Alt（Alt+F 不再误触全览）
+    if (entry.altKey === true ? !alt : alt) continue
     const keys = [entry.key, ...(entry.alt || [])]
     if (!keys.includes(k)) continue
     if (entry.byCode && code !== entry.byCode) continue

@@ -566,7 +566,7 @@ export function openNodeInfo(anchor: Element, data: NodeInfoData, opts: { pinned
     if (!pinned) closeNodeInfo();
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') closeNodeInfo();
+    if (e.key === 'Escape') { e.preventDefault(); closeNodeInfo(); }
   };
   const onBlur = () => { if (pinned) closeNodeInfo(); };
 

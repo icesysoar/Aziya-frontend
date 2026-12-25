@@ -95,8 +95,9 @@ describe('shell-command-registry 总表结构', () => {
     expect(commandsByScope('canvas').map((c) => c.id)).toEqual(SHELL_COMMANDS.filter((c) => c.scope === 'canvas').map((c) => c.id))
     expect(commandsByScope('global')).toEqual(SHELL_COMMANDS.filter((c) => c.scope === 'global'))
     const km = commandKeymap()
-    expect(km.length).toBe(LEGACY.length)
-    expect(km.map((e) => e.action)).toEqual(LEGACY.map((r) => r[5]))
+    // 旧 41 条逐项不动 + 本轮新增 3 条 Houdini 导航键（Alt+←/→、`）追加在末尾
+    expect(km.length).toBe(LEGACY.length + 3)
+    expect(km.slice(0, LEGACY.length).map((e) => e.action)).toEqual(LEGACY.map((r) => r[5]))
     expect(km.filter((e) => e.action === 'group').length).toBe(1)
     expect(commandKeymap('canvas').length).toBe(km.length)
   })
@@ -128,6 +129,21 @@ describe('原键位逐项等价', () => {
       expect(!!km[i].pd).toBe(pd)
       expect(!!km[i].stop).toBe(stop)
     })
+  })
+
+  it('Houdini 21 navigate.txt 新键：Alt+← / Alt+→ / ` 命中且不误伤旧单键', () => {
+    expect(matchShortcut({ key: 'ArrowLeft', code: 'ArrowLeft', altKey: true })).toEqual({ action: 'navHistoryBack', preventDefault: true, stopPropagation: false })
+    expect(matchShortcut({ key: 'ArrowRight', code: 'ArrowRight', altKey: true })).toEqual({ action: 'navHistoryForward', preventDefault: true, stopPropagation: false })
+    expect(matchShortcut({ key: '`', code: 'Backquote' })).toEqual({ action: 'navQuickView', preventDefault: true, stopPropagation: false })
+    // 不按 Alt 的裸方向键不该命中；按旧单键 f 时按住 Alt 也不再误触全览
+    expect(matchShortcut({ key: 'ArrowLeft', code: 'ArrowLeft' })).toBeNull()
+    expect(matchShortcut({ key: 'f', altKey: true })).toBeNull()
+    // 展示层把 Alt 摆出来、箭头读成符号
+    const rows = keymapDisplay()
+    const back = rows.find((r) => r.action === 'navHistoryBack')!
+    expect(back.mods).toContain('Alt')
+    expect(back.keys).toContain('←')
+    expect(rows.find((r) => r.action === 'navQuickView')!.keys).toContain('`')
   })
 
   it('未命中与护栏照旧：inInput / 文字选区 c-x-v-a / 单键 r / 裸空格', () => {

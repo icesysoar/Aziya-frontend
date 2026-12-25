@@ -104,6 +104,13 @@ export function useNodeOperations({
         logger.info('[CanvasPanel] 更新节点外观:', nodeId, stylePatch);
     }
 
+    // RightSidePanel 回调: 节点 data 整块补丁（齿轮菜单：参数界面备用参数 / 删除脚本）
+    function onUpdateNodeMeta(nodeId: string, patch: Record<string, unknown>) {
+        if (!nodeId || !patch || typeof patch !== 'object') return;
+        patchNodeData(nodeId, (d) => { Object.assign(d, patch); });
+        logger.info('[CanvasPanel] 更新节点元数据:', nodeId, Object.keys(patch).join(','));
+    }
+
     // RightSidePanel 回调: 关闭面板
     function onClosePanel() {
         showRightPanel.value = false;
@@ -257,6 +264,7 @@ export function useNodeOperations({
         onUpdateWidget,
         onApplyAssetVariant,
         onUpdateNodeStyle,
+        onUpdateNodeMeta,
         onClosePanel,
         onDeleteNodes,
         onDuplicateNodes,

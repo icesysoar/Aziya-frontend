@@ -1280,6 +1280,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onUpdateWidget,
             onApplyAssetVariant,
             onUpdateNodeStyle,
+            onUpdateNodeMeta,
             onClosePanel,
             onDuplicateNodes,
             onSetNodeColor,
@@ -2199,6 +2200,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         // M4-b：资产变体套用走同一条 patchNodeData 写通道
                         onApplyVariant: onApplyAssetVariant,
                         onUpdateNodeStyle: onUpdateNodeStyle,
+                        // 齿轮菜单：参数界面备用参数 / 删除脚本 -> data.spareParams / data.deleteScript
+                        onUpdateNodeMeta: onUpdateNodeMeta,
                         // 2026-10-16 属性栏 ComfyUI 化: 设置页两枚真写口 —— 颜色/忽略都走；useNodeOperations 既有实现（与节点浮窗同一落点，不新开写路径）
                         onUpdateNodeColor: onSetNodeColor,
                         // 双层颜色菜单第二排（2026-10-29 用户裁定）：属性栏「节点整体颜色」；→ data.bgColor，与画布浮窗那颗「节点」排同一落点（onSetNodeBgColor）

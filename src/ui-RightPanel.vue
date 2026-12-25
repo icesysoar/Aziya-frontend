@@ -40,6 +40,34 @@ import { defaultAssetVariantRegistry, variantOfNode } from './shell-asset-varian
 import { subgraphEnterDetail } from './node-subgraph-container.ts'
 // 下钻里的接口伪节点（Sub-Network Input / Output #N）不吃「节点未注册」报错卡（它们本来就没有节点包定义）
 import { isInterfaceNodeId } from './node-subgraph-interface.ts'
+// Houdini 21 Parameter Editor 工具栏三件（R4）：齿轮菜单 / Info 小窗 / 表达式语言
+import { nodeInfoDataOfNode, openNodeInfo } from './node-info.ts'
+import { blueprintDefsSnapshot } from './node-blueprint-manager.ts'
+import {
+  DELETE_SCRIPT_HINT,
+  PARM_GEAR_ITEMS,
+  addSpareParam,
+  deleteParmPreset,
+  exprLanguageHint,
+  exprLanguageLabel,
+  exprLanguageShort,
+  exprPlaceholderOf,
+  findParmPreset,
+  loadExprLanguage,
+  loadParmPresets,
+  normalizeDeleteScript,
+  normalizeSpareParams,
+  presetTypeKeyOf,
+  presetWriteEntries,
+  removeSpareParam,
+  saveExprLanguage,
+  saveParmPreset,
+  snapshotPresetValues,
+  spareParmRowOf,
+  type ExprLanguage,
+  type ParmPreset,
+  type SpareParamType,
+} from './houdini-parm-toolbar.ts'
 // 两枚复用件（与节点模式左栏、应用态板块同一副面板）：宽度框架 + 外壳
 import SidePanel from './ui-SidePanel.vue'
 import BoardShell from '../node-packages/common/BoardShell.vue'
@@ -68,6 +96,8 @@ const emit = defineEmits<{
   (e: 'update-widget', id: string, key: string, val: unknown): void
   (e: 'apply-variant', id: string, variantId: string): void
   (e: 'update-node-style', id: string, style: Record<string, unknown>): void
+  // Houdini 齿轮菜单：参数界面备用参数 / 删除脚本（节点实例 data 的整块补丁，经宿主 patchNodeData 落盘）
+  (e: 'update-node-meta', id: string, patch: Record<string, unknown>): void
   // 设置页两枚真写口: 颜色落 data.color（画布那颗读的就是它，node-registry:849）；忽略落 data.bypass（引擎 applyBypass 读的那一格）—— 都走宿主既有实现，不新开写路径
   (e: 'update-node-color', id: string, color: string): void
   // 与画布浮窗那颗「节点」排同一写口（useNodeOperations.onSetNodeBgColor），不新开写路径。
@@ -233,6 +263,9 @@ watch(() => selectedNodes.value.map((n) => n.id).join('|'), (sig) => {
   // 换一颗节点 = 另一份参数: 搜索词与折叠态归位（拿着 A 的搜索词看 B 的行 = 凭空少几行）
   searchQuery.value = ''
   collapsed.value = { nodeview: false, params: false }
+  // 齿轮菜单/弹窗也跟着收（别让 A 节点的预设/删除脚本弹窗留在 B 上）
+  openMenu.value = ''
+  gearDialog.value = ''
 })
 
 // 状态条读数（与左栏同一节结构：头 / 正文 / 状态条）：选中说身份，没选中说颗数。
@@ -342,6 +375,147 @@ const ToggleControl = controlOf('toggle')
 
 const searchQuery = ref('')
 const collapsed = ref({ nodeview: false, params: false })
+
+// ─── Houdini 21 Parameter Editor 工具栏（parms.txt:252-287 / Gear menu）：齿轮 · Info · 表达式语言 ───
+type GearDialogKind = '' | 'spare' | 'presets' | 'delete-script'
+const openMenu = ref<'' | 'gear' | 'lang'>('')
+const gearDialog = ref<GearDialogKind>('')
+const exprLanguage = ref<ExprLanguage>(loadExprLanguage(panelStorage()))
+const spareName = ref('')
+const spareLabel = ref('')
+const spareType = ref<SpareParamType>('number')
+const spareDefault = ref('')
+const spareError = ref('')
+const presetName = ref('')
+const presetList = ref<ParmPreset[]>([])
+const presetError = ref('')
+const deleteScriptDraft = ref('')
+
+function panelStorage(): Storage | null {
+  try { return typeof localStorage !== 'undefined' ? localStorage : null } catch { return null }
+}
+function closeMenus(): void { openMenu.value = '' }
+function toggleMenu(which: 'gear' | 'lang'): void {
+  openMenu.value = openMenu.value === which ? '' : which
+}
+function pickExprLanguage(lang: ExprLanguage): void {
+  exprLanguage.value = saveExprLanguage(panelStorage(), lang)
+  openMenu.value = ''
+}
+function openGearDialog(kind: string): void {
+  openMenu.value = ''
+  spareError.value = ''
+  presetError.value = ''
+  if (kind === 'presets') {
+    presetList.value = loadParmPresets(panelStorage(), presetTypeKey.value)
+    presetName.value = ''
+  } else if (kind === 'delete-script') {
+    deleteScriptDraft.value = normalizeDeleteScript(selectedSingleNode.value?.data?.deleteScript)
+  } else if (kind === 'spare' || kind === 'edit-parameter-interface') {
+    spareName.value = ''
+    spareLabel.value = ''
+    spareType.value = 'number'
+    spareDefault.value = ''
+  }
+  gearDialog.value = (kind === 'edit-parameter-interface' ? 'spare' : kind) as GearDialogKind
+}
+/** 参数界面备用参数（只住本节点实例 data.spareParams；退出节点/保存随工作流走） */
+const spareParams = computed(() => {
+  void nodeDataRev.value
+  return normalizeSpareParams(selectedSingleNode.value?.data?.spareParams)
+})
+const presetTypeKey = computed(() => presetTypeKeyOf(selectedSingleNode.value))
+/** 备用参数不许与节点自带参数重名（能力包字段 / object_info 回落行） */
+const reservedParamKeys = computed<string[]>(() => {
+  const keys = new Set<string>()
+  for (const f of capFields.value) keys.add(String((f as { key?: unknown }).key || ''))
+  for (const r of nodeInputs.value) keys.add(String(r.name || ''))
+  keys.delete('')
+  return [...keys]
+})
+function spareDefaultParsed(): unknown {
+  if (spareType.value === 'number') {
+    const n = Number(spareDefault.value)
+    return Number.isFinite(n) ? n : 0
+  }
+  if (spareType.value === 'toggle') return spareDefault.value === 'true' || spareDefault.value === '1'
+  return spareDefault.value
+}
+function onAddSpare(): void {
+  const node = selectedSingleNode.value
+  if (!node) return
+  const res = addSpareParam(spareParams.value, {
+    key: spareName.value, label: spareLabel.value, type: spareType.value, defaultValue: spareDefaultParsed(),
+  }, reservedParamKeys.value)
+  if (!res.ok) { spareError.value = res.reason || '加不了这个备用参数'; return }
+  emit('update-node-meta', String(node.id), { spareParams: res.defs })
+  spareName.value = ''
+  spareLabel.value = ''
+  spareError.value = ''
+}
+function onRemoveSpare(key: string): void {
+  const node = selectedSingleNode.value
+  if (!node) return
+  emit('update-node-meta', String(node.id), { spareParams: removeSpareParam(spareParams.value, key) })
+  // 值也清掉：重名的备用参数再加回来时不沿用旧值
+  writeWidget(String(node.id), key, undefined)
+}
+/** 预设快照取当前选中节点的参数值（蓝图引用走它的参数值表） */
+function currentPresetValues(): Record<string, unknown> {
+  const n = selectedSingleNode.value
+  if (!n) return {}
+  const raw = blueprintParamDefOf(n) ? blueprintParamValuesOf(n) : (n.data?.widgetValues || {})
+  return snapshotPresetValues(raw as Record<string, unknown>, hpeParms.value.map((p) => p.key).filter((k) => k !== '__variant__'))
+}
+function onSavePreset(): void {
+  const n = selectedSingleNode.value
+  if (!n) return
+  const res = saveParmPreset(panelStorage(), presetTypeKey.value, presetName.value, currentPresetValues())
+  presetList.value = res.presets
+  if (!res.ok) { presetError.value = res.reason || '保存预设失败'; return }
+  presetError.value = ''
+  presetName.value = ''
+}
+function onApplyPreset(name: string): void {
+  const n = selectedSingleNode.value
+  if (!n) return
+  const preset = findParmPreset(panelStorage(), presetTypeKey.value, name)
+  const entries = presetWriteEntries(preset)
+  if (!entries.length) { presetError.value = '这个预设不存在或没有参数值'; return }
+  const bpOwned = !!blueprintParamDefOf(n)
+  for (const [key, value] of entries) {
+    if (bpOwned) {
+      const portId = blueprintParamPortIdOf(n, key)
+      emit('update-widget', String(n.id), portId || key, value)
+    } else {
+      writeWidget(String(n.id), key, value)
+    }
+  }
+  gearDialog.value = ''
+}
+function onDeletePreset(name: string): void {
+  const res = deleteParmPreset(panelStorage(), presetTypeKey.value, name)
+  presetList.value = res.presets
+  if (!res.ok) presetError.value = res.reason || '删除预设失败'
+}
+function onSaveDeleteScript(): void {
+  const n = selectedSingleNode.value
+  if (!n) return
+  emit('update-node-meta', String(n.id), { deleteScript: normalizeDeleteScript(deleteScriptDraft.value) })
+  gearDialog.value = ''
+}
+/** 工具栏 Info：与网络里中键同一份节点信息窗（固定打开）；报错节点按 2026-12-24 裁定进应用面板 */
+function onParmInfoClick(ev: MouseEvent): void {
+  const n = selectedSingleNode.value
+  if (!n) return
+  if (rightNodeError.value) {
+    window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(n.id), info: rightNodeError.value } }))
+    return
+  }
+  const anchor = (ev.currentTarget || ev.target) as Element | null
+  const data = nodeInfoDataOfNode(n as any, blueprintDefsSnapshot())
+  if (anchor && data) openNodeInfo(anchor, data, { pinned: true })
+}
 
 /** 面板自己渲染的参数行有哪些来源（ CapabilityPanel 字段 / object_info 回落行，二者互斥） */
 /* 面板字段 = 包自己声明的那几格，**不自动补齐**；为什么不补（当场量过再收回来的）：把"包没列进 panel.fields 的输入口"一律补成行；实测会一次给 165 型的属性栏长出 370 行（绝大多数是 `dry_run` / `on_error` 这类通用开关）——；那不是"接口少了"，那是把包作者刻意不展示的档位摊到每一颗节点上；而这些口**照样连得上**：换算表（`targetHandleOf` / `portTargets`）是从 `ports.input` 全量推的；与面板画不画那一格无关；画布上那块卡自己画的每一行又都带着 `data-port`（见；`port-landing-coverage.test.ts`）⇒ 屏上永远有一处能落 */
@@ -457,11 +631,28 @@ const hpeParms = computed<HoudiniParm[]>(() => {
       })
     }
   }
+  // Houdini Edit Parameter Interface 的备用参数（spare parms）：住本节点实例，排在内置参数之后
+  if (props.panelMode === 'node' && selectedSingleNode.value) {
+    const wv = (selectedSingleNode.value.data?.widgetValues || {}) as Record<string, unknown>
+    for (const def of spareParams.value) list.push(spareParmRowOf(def, wv) as any)
+  }
+  // 表达式语言偏好：只改表达式输入框的占位提示；求值器仍只有受限 HScript 风格（见 houdini-parm-toolbar.ts）
+  for (const p of list) {
+    if (p.control === 'expression' || (p.props && typeof (p.props as any).placeholder === 'string' && String((p.props as any).placeholder).includes('表达式'))) {
+      p.props = { ...(p.props || {}), placeholder: exprPlaceholderOf(exprLanguage.value) }
+    }
+  }
   return list
 })
 
 function onHpeSet(key: string, val: unknown): void {
   if (key === '__variant__') { onVariantPick(String(val || '')); return }
+  // 备用参数：直接落本节点 widgetValues（蓝图引用也不映射到提升口）
+  if (spareParams.value.some((d) => d.key === key)) {
+    const id = selectedSingleNode.value?.id
+    if (id != null) writeWidget(String(id), key, val)
+    return
+  }
   if (activeCapPanel.value) {
     const id = capTargetId.value
     if (id) writeWidget(String(id), key, val)
@@ -669,16 +860,91 @@ const MdText = defineComponent({
       <template #strip>
         <!-- Houdini Parameter Editor 工具栏第 2 件（节点类型）与末件（节点帮助）：
              图标芯片在 #lead、名称框在 #title、搜索在下方搜索行，与 parms.txt:252-287 同序 -->
-        <div v-if="panelMode === 'node' && selectedSingleNode" class="rsp-houdini-toolbar">
+        <div v-if="panelMode === 'node' && selectedSingleNode" class="rsp-houdini-toolbar" data-parm-toolbar>
           <span class="rsp-houdini-toolbar__type">{{ selectedSingleNode.type }}</span>
-          <button
-            type="button"
-            class="azb__btn an-control-btn rsp-houdini-toolbar__btn"
-            data-shell-control="button"
-            title="节点说明"
-            aria-label="节点说明"
-            @click="activeTab = 'info'"
-          >?</button>
+          <div class="rsp-houdini-toolbar__tools">
+            <!-- parms.txt:252-287 顺序：齿轮 → Info → 表达式语言 →（搜索）→ 帮助 -->
+            <div class="rsp-parm-menu">
+              <button
+                type="button"
+                class="azb__btn an-control-btn rsp-houdini-toolbar__btn rsp-parm-menu__btn"
+                data-shell-control="button"
+                data-parm-gear
+                title="齿轮菜单（参数界面 / 预设 / 删除脚本）"
+                aria-label="齿轮菜单"
+                aria-haspopup="menu"
+                :aria-expanded="openMenu === 'gear'"
+                @click.stop="toggleMenu('gear')"
+              >⚙</button>
+              <div v-if="openMenu === 'gear'" Broadcast class="rsp-parm-menu__pop" role="menu" data-parm-gear-menu @click.stop>
+                <button
+                  v-for="item in PARM_GEAR_ITEMS"
+                  :key="item.id"
+                  type="button"
+                  class="azb__btn an-control-btn rsp-parm-menu__item"
+                  data-shell-control="button"
+                  role="menuitem"
+                  :data-parm-gear-item="item.id"
+                  :title="item.hint"
+                  @click="openGearDialog(item.id)"
+                >{{ item.label }}</button>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="azb__btn an-control-btn rsp-houdini-toolbar__btn"
+              data-shell-control="button"
+              data-parm-info
+              title="节点信息（与网络里中键同一扇小窗）"
+              aria-label="节点信息"
+              @click="onParmInfoClick"
+            >ⓘ</button>
+            <div class="rsp-parm-menu">
+              <button
+                type="button"
+                class="azb__btn an-control-btn rsp-houdini-toolbar__btn rsp-parm-menu__btn"
+                data-shell-control="button"
+                data-expr-language
+                :data-expr-language-value="exprLanguage"
+                :title="exprLanguageHint(exprLanguage)"
+                :aria-label="'表达式语言：' + exprLanguageLabel(exprLanguage)"
+                aria-haspopup="menu"
+                :aria-expanded="openMenu === 'lang'"
+                @click.stop="toggleMenu('lang')"
+              >{{ exprLanguageShort(exprLanguage) }}</button>
+              <div v-if="openMenu === 'lang'" class="rsp-parm-menu__pop" role="menu" data-expr-language-menu @click.stop>
+                <button
+                  type="button"
+                  class="azb__btn an-control-btn rsp-parm-menu__item"
+                  data-shell-control="button"
+                  role="menuitemradio"
+                  data-expr-lang="hscript"
+                  :aria-checked="exprLanguage === 'hscript'"
+                  :title="exprLanguageHint('hscript')"
+                  @click="pickExprLanguage('hscript')"
+                >{{ exprLanguage === 'hscript' ? '✓ ' : '' }}HScript</button>
+                <button
+                  type="button"
+                  class="azb__btn an-control-btn rsp-parm-menu__item"
+                  data-shell-control="button"
+                  role="menuitemradio"
+                  data-expr-lang="python"
+                  :aria-checked="exprLanguage === 'python'"
+                  :title="exprLanguageHint('python')"
+                  @click="pickExprLanguage('python')"
+                >{{ exprLanguage === 'python' ? '✓ ' : '' }}Python（仅记录偏好）</button>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="azb__btn an-control-btn rsp-houdini-toolbar__btn"
+              data-shell-control="button"
+              title="节点说明"
+              aria-label="节点说明"
+              @click="activeTab = 'info'"
+            >?</button>
+          </div>
+          <div v-if="openMenu" class="rsp-parm-menu__backdrop" data-parm-menu-backdrop @click="closeMenus"></div>
         </div>
         <div v-if="tabs.length" class="azb__tabs rsp-tabs">
           <button
@@ -977,6 +1243,87 @@ const MdText = defineComponent({
       </div>
     </BoardShell>
   </SidePanel>
+  <!-- Houdini 齿轮菜单三窗：编辑参数界面（备用参数）/ 预设 / 删除脚本 —— 挂 body 不被面板裁切 -->
+  <Teleport to="body">
+    <div v-if="gearDialog" class="rsp-parm-dialog-backdrop" data-parm-dialog-backdrop @click="gearDialog = ''">
+      <div
+        class="rsp-parm-dialog"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="gearDialog === 'spare' ? '编辑参数界面' : gearDialog === 'presets' ? '预设' : '删除脚本'"
+        :data-parm-dialog="gearDialog"
+        @click.stop
+      >
+        <template v-if="gearDialog === 'spare'">
+          <div class="rsp-parm-dialog__title">编辑参数界面 · {{ selectedSingleNode?.data?.title || selectedSingleNode?.data?.label || selectedSingleNode?.type }}</div>
+          <div class="rsp-parm-dialog__hint">Edit Parameter Interface：只给这一颗节点实例加备用参数（spare parms），不改节点类型定义。</div>
+          <div v-if="spareParams.length" class="rsp-parm-spare-list">
+            <div v-for="d in spareParams" :key="d.key" class="rsp-parm-spare-row" :data-spare-row="d.key">
+              <span class="rsp-parm-spare-row__label">{{ d.label }}</span>
+              <code>{{ d.key }}</code>
+              <span class="rsp-parm-spare-row__type">{{ d.type }}</span>
+              <button
+                type="button"
+                class="azb__btn an-control-btn rsp-parm-dialog__btn"
+                data-shell-control="button"
+                :data-spare-remove="d.key"
+                :title="`删除备用参数 ${d.label}`"
+                @click="onRemoveSpare(d.key)"
+              >删除</button>
+            </div>
+          </div>
+          <div v-else class="rsp-parm-dialog__hint" data-spare-empty>还没有备用参数。</div>
+          <div class="rsp-parm-spare-add">
+            <input v-model="spareName" class="rsp-parm-dialog__input" data-spare-name placeholder="参数名（字母数字下划线）" aria-label="备用参数名" @keyup.enter="onAddSpare" />
+            <input v-model="spareLabel" class="rsp-parm-dialog__input" data-spare-label placeholder="显示标签（可空）" aria-label="备用参数标签" />
+            <select v-model="spareType" class="an-select rsp-parm-dialog__input" data-spare-type aria-label="备用参数类型">
+              <option value="number">数值</option>
+              <option value="string">字符串</option>
+              <option value="toggle">开关</option>
+            </select>
+            <input v-model="spareDefault" class="rsp-parm-dialog__input" data-spare-default placeholder="默认值（开关写 true/false）" aria-label="备用参数默认值" />
+            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-spare-add @click="onAddSpare">添加备用参数</button>
+          </div>
+          <div v-if="spareError" class="rsp-parm-dialog__error" role="alert" data-spare-error>{{ spareError }}</div>
+          <div class="rsp-parm-dialog__foot">
+            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-dialog-close @click="gearDialog = ''">完成</button>
+          </div>
+        </template>
+
+        <template v-else-if="gearDialog === 'presets'">
+          <div class="rsp-parm-dialog__title">预设 · {{ presetTypeKey }}</div>
+          <div class="rsp-parm-dialog__hint">保存当前参数值为预设；同类型节点都能应用（存在本机浏览器存储）。</div>
+          <div v-if="presetList.length" class="rsp-parm-preset-list">
+            <div v-for="p in presetList" :key="p.name" class="rsp-parm-preset-row" :data-preset-row="p.name">
+              <span class="rsp-parm-preset-row__name">{{ p.name }}</span>
+              <span class="rsp-parm-preset-row__count">{{ Object.keys(p.values).length }} 项</span>
+              <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-preset-apply="p.name" @click="onApplyPreset(p.name)">应用</button>
+              <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-preset-delete="p.name" @click="onDeletePreset(p.name)">删除</button>
+            </div>
+          </div>
+          <div v-else class="rsp-parm-dialog__hint" data-preset-empty>还没有预设。</div>
+          <div class="rsp-parm-preset-add">
+            <input v-model="presetName" class="rsp-parm-dialog__input" data-preset-name placeholder="预设名字" aria-label="预设名字" @keyup.enter="onSavePreset" />
+            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-preset-save @click="onSavePreset">保存当前参数为预设</button>
+          </div>
+          <div v-if="presetError" class="rsp-parm-dialog__error" role="alert" data-preset-error>{{ presetError }}</div>
+          <div class="rsp-parm-dialog__foot">
+            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-dialog-close @click="gearDialog = ''">关闭</button>
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="rsp-parm-dialog__title">删除脚本 · {{ selectedSingleNode?.data?.title || selectedSingleNode?.data?.label || selectedSingleNode?.type }}</div>
+          <div class="rsp-parm-dialog__hint">{{ DELETE_SCRIPT_HINT }}</div>
+          <textarea v-model="deleteScriptDraft" class="rsp-parm-dialog__input rsp-parm-dialog__script" data-delete-script rows="4" aria-label="删除脚本" placeholder="例如：ch('count') * 2 或 deletedCount + 1"></textarea>
+          <div class="rsp-parm-dialog__foot">
+            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-delete-script-clear @click="deleteScriptDraft = ''">清空</button>
+            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-delete-script-save @click="onSaveDeleteScript">保存脚本</button>
+          </div>
+        </template>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
