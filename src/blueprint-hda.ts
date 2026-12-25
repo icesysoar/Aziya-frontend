@@ -90,6 +90,24 @@ export function normalizeBlueprintTypeVersion(raw: unknown): BlueprintTypeVersio
   return null
 }
 
+/** 类型版本比较：点分按段数值比（2.10 > 2.9、19.1.3 > 2.0），缺段补 0；非法版本排最前。 */
+export function compareBlueprintTypeVersions(a: unknown, b: unknown): number {
+  const av = normalizeBlueprintTypeVersion(a)
+  const bv = normalizeBlueprintTypeVersion(b)
+  if (av === null && bv === null) return 0
+  if (av === null) return -1
+  if (bv === null) return 1
+  const as = String(av).split('.').map(Number)
+  const bs = String(bv).split('.').map(Number)
+  const len = Math.max(as.length, bs.length)
+  for (let i = 0; i < len; i++) {
+    const x = as[i] ?? 0
+    const y = bs[i] ?? 0
+    if (x !== y) return x - y
+  }
+  return 0
+}
+
 /** 类型版本判红：合法返回空串；非法返回可读错误（如 ::2.x 会明确说明只收正整数或点分数字版本）。 */
 export function validateBlueprintTypeVersion(raw: unknown): string {
   if (normalizeBlueprintTypeVersion(raw) !== null) return ''
@@ -344,13 +362,11 @@ export function hdaTypeIdOfDef(def: unknown): string {
   return hdaTypeIdOf(meta.namespace, name) + typeVersionSegmentOf(meta.typeVersion)
 }
 
-/** 文档里只存这一格引用（不内联定义）：{ $hdaRef: 归属::名字, version }。 */
+/** 文档里只存这一格引用（不内联定义）：{ $hdaRef: 归属::名字[::typeVersion], version }。 */
 export function hdaTypeRefOf(def: unknown, version?: unknown): HdaDocRef | null {
   const src = obj(def)
   const id = hdaTypeIdOfDef(src)
   if (!id) return null
-  // HDA 注册表的引用语法目前只收整数类型版本段；点分版本的类型 id 不硬塞进 $hdaRef（避免抛错或丢段）。
-  if (typeof readBlueprintHdaMeta(src).typeVersion === 'string') return null
   return hdaDocRef(id, intVersion(version === undefined ? src.version : version))
 }
 

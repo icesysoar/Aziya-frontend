@@ -26,7 +26,7 @@ interface AssetLibraryRow {
   category: string
   version: number
   assetVersion: string
-  typeVersion: number
+  typeVersion: number | string
   source: 'user' | 'workflow' | 'builtin'
   library: string
   libraryLabel: string

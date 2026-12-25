@@ -12,7 +12,7 @@ import { logger } from './core-logger.ts';
 
 // S 批：REST 一律绝对地址（避免依赖 dev proxy，脱离 dev 时相对地址打 :5173 达 8787 后端失败）
 import { getHttpBase } from './core-connection-config.ts';
-import { SHELL_BLUEPRINT_NAMESPACE, blueprintInternalNameOf, hdaTypeRefOf, normalizeBlueprintNamespace, readBlueprintHdaMeta, withBlueprintHdaMeta } from './blueprint-hda.ts';
+import { SHELL_BLUEPRINT_NAMESPACE, blueprintInternalNameOf, compareBlueprintTypeVersions, hdaTypeRefOf, normalizeBlueprintNamespace, readBlueprintHdaMeta, withBlueprintHdaMeta } from './blueprint-hda.ts';
 import { deleteHdaType, listHdaTypes, resolveHdaRef, upsertHdaType } from './hda-type-registry.ts';
 import { canonicalBlueprintDef } from './node-blueprint-ref.ts';
 import { currentBlueprintEntryOf, preferredBlueprintDefinitionId } from './blueprint-discovery.ts';
@@ -33,6 +33,11 @@ let _lastLoadError = '';
 /** 最近一次清单读取的失败原因；空串 = 这次读成功了（或还没读过）。 */
 export function blueprintDefsError(): string {
   return _lastLoadError;
+}
+
+/** 当前内存里的蓝图定义快照（只读；给信息窗/帮助等同步读者用，缺省空表）。 */
+export function blueprintDefsSnapshot(): Record<string, unknown> {
+  return _blueprintDefs || {};
 }
 
 // ─── HDA 类型注册表桥接：蓝图定义即资产类型，文档侧只留引用 ────────────
@@ -287,7 +292,7 @@ export function assetLibraryEntries(defs, installed = undefined) {
   });
   return rows.sort((a, b) =>
     a.stem.localeCompare(b.stem, 'zh-CN')
-    || (b.typeVersion - a.typeVersion)
+    || compareBlueprintTypeVersions(b.typeVersion, a.typeVersion)
     || (b.version - a.version)
     || String(a.id).localeCompare(String(b.id)));
 }

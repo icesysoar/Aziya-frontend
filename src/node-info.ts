@@ -17,6 +17,7 @@ import { blueprintInternalNameOf, readBlueprintHdaMeta } from './blueprint-hda.t
 import { blueprintBadgeOf } from './blueprint-lock-state.ts';
 import { findBlueprintDef, isBlueprintRef } from './node-blueprint-ref.ts';
 import { blueprintSourceLabel } from './blueprint-discovery.ts';
+import { opdefEmbeddedFilesOf, resolveOpdefAssetResources, type OpdefRefResult } from './blueprint-opdef-ref.ts';
 
 export type NodeInfoSeverity = 'error' | 'warning' | 'message';
 
@@ -65,6 +66,18 @@ export interface NodeInfoData {
   comment?: string;
   /** 「定义来源」分区：归属::名字::版本 / 来源库 / 锁态（蓝图壳取定义真实元数据） */
   definitionSource?: NodeInfoDefinitionSource;
+  /** R3 / G7：蓝图定义里 opdef: 内嵌资源（图标/脚本/帮助/未引用文件）的解析结果；缺失/成环给可读提示 */
+  resources?: NodeInfoResource[];
+}
+
+/** 信息窗里一条内嵌资源的展示态（runs 在打开信息窗时现算，不缓存）。 */
+export interface NodeInfoResource {
+  kind: 'icon' | 'script' | 'help' | 'source' | 'file';
+  label: string;
+  ok: boolean;
+  status: string;
+  content: string;
+  notice: string;
 }
 
 /** nodeInfoDataOfNode 的调用上下文（旧位置参数收进一格）。 */
@@ -159,6 +172,43 @@ export function definitionSourceOfNode(
   };
 }
 
+/** opdef: 内嵌资源在信息窗的只读消费：图标/脚本/帮助/来源说明走资源槽解析，未引用的内嵌文件按 file 列出。 */
+function opdefResourcesOfNode(
+  node: NodeInfoNodeLike | null | undefined,
+  defs?: Record<string, unknown> | null,
+): NodeInfoResource[] | undefined {
+  if (!isBlueprintRef(node)) return undefined;
+  const data = (node?.data && typeof node.data === 'object' && !Array.isArray(node.data))
+    ? node.data as Record<string, any>
+    : {};
+  const bpId = typeof data.blueprintId === 'string' ? data.blueprintId.trim() : '';
+  const def = findBlueprintDef(defs, bpId);
+  if (!def) return undefined;
+  const res = resolveOpdefAssetResources(def, defs || null, bpId);
+  const slots: Array<[NodeInfoResource['kind'], string, OpdefRefResult | null]> = [
+    ['icon', '图标', res.icon],
+    ['script', '脚本', res.script],
+    ['help', '帮助', res.help],
+    ['source', '来源说明', res.source],
+  ];
+  const out: NodeInfoResource[] = [];
+  const referenced = new Set<string>();
+  for (const [kind, label, r] of slots) {
+    if (!r) continue;
+    referenced.add(r.file.replace(/^\.\//, ''));
+    out.push({
+      kind, label, ok: r.ok, status: r.status,
+      content: r.ok ? r.content : '',
+      notice: r.ok ? '' : (r.error || r.display || '资源不可用'),
+    });
+  }
+  for (const f of opdefEmbeddedFilesOf(def)) {
+    if (referenced.has(f.name)) continue;
+    out.push({ kind: 'file', label: '内嵌文件 ' + f.name, ok: true, status: 'ok', content: f.content, notice: '' });
+  }
+  return out.length ? out : undefined;
+}
+
 /** 从共享运行态 + 节点自身数据 + 蓝图库推导 Node Info 内容；节点模式与应用模式共用这一份判据。 */
 export function nodeInfoDataOfNode(
   node: NodeInfoNodeLike | null | undefined,
@@ -200,6 +250,7 @@ export function nodeInfoDataOfNode(
     stats: stats.length ? stats : undefined,
     comment: typeof data.comment === 'string' && data.comment.trim() ? String(data.comment) : undefined,
     definitionSource: definitionSourceOfNode(node, defs),
+    resources: opdefResourcesOfNode(node, defs),
   };
 }
 
@@ -287,6 +338,40 @@ export function buildNodeInfoElement(data: NodeInfoData): HTMLElement {
     sourceBox.appendChild(rowEl);
   }
   root.appendChild(sourceBox);
+
+  // R3 / G7：定义里 opdef: 内嵌资源（图标/脚本/帮助/来源说明/文件）在信息窗里真实消费：
+  // 解析成功显示内容，缺失/成环显示可读提示（不是留白）；非蓝图/无资源时整段不画。
+  if (data.resources && data.resources.length) {
+    const resBox = document.createElement('div');
+    resBox.className = 'an-node-info__resources';
+    resBox.setAttribute('data-definition-resources', '');
+    resBox.style.cssText = 'margin:0 8px 8px;padding:8px 10px;background:var(--an-nodeinfo-bar);'
+      + 'border-radius:var(--an-radius-sm);font-size:var(--an-text-xs);';
+    const resTitle = document.createElement('div');
+    resTitle.className = 'an-node-info__resources-title';
+    resTitle.style.color = 'var(--an-nodeinfo-value)';
+    resTitle.textContent = '内嵌资源';
+    resBox.appendChild(resTitle);
+    for (const r of data.resources) {
+      const row = document.createElement('div');
+      row.className = 'an-node-info__resource-row';
+      row.setAttribute('data-opdef-kind', r.kind);
+      row.setAttribute('data-opdef-status', r.status);
+      row.style.cssText = 'display:flex;gap:8px;margin-top:4px;align-items:flex-start;';
+      const label = document.createElement('span');
+      label.className = 'an-node-info__resource-label';
+      label.style.cssText = 'flex:0 0 72px;color:var(--an-nodeinfo-key);';
+      label.textContent = r.label;
+      const value = document.createElement('span');
+      value.className = 'an-node-info__resource-value';
+      value.style.cssText = 'flex:1 1 auto;white-space:pre-wrap;word-break:break-word;'
+        + 'max-height:120px;overflow:auto;color:' + (r.ok ? 'var(--an-nodeinfo-value)' : 'var(--an-error, var(--an-danger))') + ';';
+      value.textContent = r.ok ? r.content : r.notice;
+      row.append(label, value);
+      resBox.appendChild(row);
+    }
+    root.appendChild(resBox);
+  }
 
   // 分组（顺序固定 Error → Warning → Message）；每组可折叠，默认展开
   for (const severity of SEVERITY_ORDER) {

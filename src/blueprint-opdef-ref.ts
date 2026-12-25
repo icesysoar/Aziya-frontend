@@ -322,3 +322,17 @@ export function resolveOpdefAssetResources(
   }
   return { icon: slot('icon'), script: slot('script'), help: slot('help'), source: slot('source') }
 }
+
+/** 定义里全部内嵌资源文件（按声明顺序；供信息窗/面板列出未被资源槽引用的 file）。 */
+export function opdefEmbeddedFilesOf(def: unknown): Array<{ name: string; content: string }> {
+  const idx = opdefIndexOf(def)
+  return [...idx.files.entries()].map(([name, content]) => ({ name, content }))
+}
+
+/** opdef 图标资源 → 可直接给 <img src> 的 data URL（仅 SVG 文本；脚本不进 data URL，非 SVG 返回空串）。 */
+export function opdefIconDataUrl(res: OpdefRefResult | null | undefined): string {
+  if (!res || !res.ok) return ''
+  const c = String(res.content || '').trim()
+  if (!/^<svg[\s>]/i.test(c) && !/^<\?xml[\s>]/i.test(c)) return ''
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(c)
+}

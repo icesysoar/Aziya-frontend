@@ -21,7 +21,8 @@ import { loadFromServer, currentPageKey } from './wf-workflow-storage.ts';
 // 应用态板块写参数那条口的「本页有未保存改动」接线口（见 registerCanvasShell 下面那段）
 import { setNodeParamDirtySink } from './node-param.ts';
 // Q3 转换/反序列化 (litegraphToVueFlow / deserializeVueFlowWorkflow / expandWorkflow) 已迁至 use-litegraph-loader.ts
-import { loadBlueprintDefs } from './node-blueprint-manager.ts';
+import { loadBlueprintDefs, blueprintDefsSnapshot } from './node-blueprint-manager.ts';
+import { nodeInfoDataOfNode, openNodeInfo } from './node-info.ts';
 // promote/revoke/isPromoted 已随右键菜单迁至 use-context-menu.ts；模板读写 (builtin/custom/instantiateAny) 已随 K5 迁至 use-templates.ts；ui-57 四次修正: Houdini 式曲率自定义边类型 (端口法线约束的三次贝塞尔 + 折线细分)
 import { HoudiniEdge } from './node-houdini-edge.ts';
 import { getMissingNodeComponent, MISSING_NODE_SENTINEL, parseMissingHandleId, reportMissingNodeType, type MissingNodePorts } from './node-error-card.ts';
@@ -1082,6 +1083,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             window.addEventListener('alpha-workflow-action', onWorkflowAction);
             // 恒瓦片（2026-10-30）：瓦片双击的独立页入口走全局事件桥（node-registry 渲染层；拿不到本组件 ref，与 node-content.ts 的 window 桥同一先例）；扇形 270° 走 props；回调 onOpenNodePage，两个入口同一落点 openNodePage
             window.addEventListener('alpha-node-page-open', onNodePageOpenEvent);
+            // R1：非报错节点中键信息窗（叶子瓦片 → 画布面板事件桥，与 alpha-node-page-open 同一先例）
+            window.addEventListener('alpha-node-info-open', onNodeInfoOpenEvent);
             // Houdini 式旗标槽点击（2026-11-18）：瓦片斜切块 → onToggleNodeFlag 唯一写口；与 alpha-node-page-open 同一事件桥先例（渲染层拿不到本组件 ref）
             window.addEventListener('alpha-node-flag-toggle', onNodeFlagToggleEvent);
             // AA1.2: alpha-open-settings 改由 App.vue 单例监听, CanvasPanel 不再持有；PA4: 日志系统初始化 — 级别受 Settings (ui.logLevel) 驱动, 并挂接 UI 日志面板 sink
@@ -1103,6 +1106,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             document.removeEventListener('pointerup', onWireGestureUp, true);
             window.removeEventListener('alpha-workflow-action', onWorkflowAction);
             window.removeEventListener('alpha-node-page-open', onNodePageOpenEvent);
+            window.removeEventListener('alpha-node-info-open', onNodeInfoOpenEvent);
             window.removeEventListener('alpha-node-flag-toggle', onNodeFlagToggleEvent);
             // AA1.2: alpha-open-settings 监听已随本地实例移除
             // PB3: 移除子图事件监听
@@ -1489,6 +1493,20 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         function onNodePageOpenEvent(e) {
             const id = e && e.detail && e.detail.nodeId;
             if (id) onOpenNodePage(id, e.detail.info);
+        }
+        // R1 / G2：非报错节点 MMB → Houdini Node Info（松手关；Ctrl+MMB 固定）。
+        // 瓦片只带 nodeId/锚点/是否固定走事件桥；定义来源要读蓝图定义表，这层能从管理器同步取快照。
+        function onNodeInfoOpenEvent(e) {
+            const d = e && e.detail;
+            if (!d || !d.nodeId) return;
+            const id = String(d.nodeId);
+            const node = (nodes.value || []).find((n) => String(n && n.id) === id);
+            if (!node) return;
+            const anchor = d.anchor && d.anchor.nodeType === 1 ? d.anchor : null;
+            if (!anchor) return;
+            const data = nodeInfoDataOfNode(node, blueprintDefsSnapshot());
+            if (!data) return;
+            openNodeInfo(anchor, data, { pinned: d.pinned === true });
         }
         // Houdini 式旗标槽点击（2026-11-18）：瓦片斜切块上来翻 bypass/locked/muted；走 onToggleNodeFlag 唯一写口（新数组引用 ⇒ vue-flow 重渲染，与右键菜单同一口径）；`softlock`（2026-11-29）= sop.json 槽 1 的第二旗（secondaryflag K）：同一格上「锁定」之外；还挂着「软锁」，本仓语义 = data.frozen（结果定在节点上、不再跟上游）。它不能走；onToggleNodeFlag —— 冻结要有快照（data.frozenResults），否则引擎那条判据不成立、；环却亮着，屏上等于撒谎。所以这里转去与右键菜单同一对 onFreezeNode/onUnfreezeNode
         function onNodeFlagToggleEvent(e) {

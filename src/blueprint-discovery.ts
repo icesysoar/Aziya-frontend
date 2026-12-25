@@ -1,7 +1,9 @@
 // blueprint-discovery.ts — HDA 1:1 蓝图发现与库清单判据（SPEC §4.6）
 // 清单：内部名 / Label / 版本 / 来源标记 / 当前定义；Tab 菜单：按 category 分组、默认最高 typeVersion、
 // 可切显示全部版本、搜索匹配内部名与 Label；「使用这个定义」把某版本设为当前定义（会话内有效）。
-import { blueprintInternalNameOf, readBlueprintHdaMeta, type BlueprintTypeVersion } from './blueprint-hda.ts'
+import {
+  blueprintInternalNameOf, compareBlueprintTypeVersions, readBlueprintHdaMeta, type BlueprintTypeVersion,
+} from './blueprint-hda.ts'
 import { canonicalBlueprintDef } from './node-blueprint-ref.ts'
 import { isOpdefRef, resolveOpdefRef, type OpdefRefResult } from './blueprint-opdef-ref.ts'
 
@@ -114,7 +116,7 @@ function currentIdOf(key: string, list: BlueprintDiscoveryEntry[]): string {
     const hit = list.find((e) => e.id === want)
     if (hit) return hit.id
   }
-  const top = [...list].sort((a, b) => (Number(b.typeVersion) - Number(a.typeVersion)) || (b.version - a.version) || String(a.id).localeCompare(String(b.id)))[0]
+  const top = [...list].sort((a, b) => compareBlueprintTypeVersions(b.typeVersion, a.typeVersion) || (b.version - a.version) || String(a.id).localeCompare(String(b.id)))[0]
   return top ? top.id : ''
 }
 
@@ -174,7 +176,7 @@ export function blueprintEntriesFromDefs(
   return filtered.sort((a, b) =>
     a.category.localeCompare(b.category, 'zh-CN')
     || a.label.localeCompare(b.label, 'zh-CN')
-    || (Number(b.typeVersion) - Number(a.typeVersion))
+    || compareBlueprintTypeVersions(b.typeVersion, a.typeVersion)
     || String(a.id).localeCompare(String(b.id)))
 }
 

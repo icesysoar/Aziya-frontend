@@ -238,14 +238,23 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     'data-runtime-danger': badge?.danger && !isRtError ? '1' : undefined,
     'data-graph-status': graphStatus,
     title: (typeName ? `${displayTitle} · ${typeName}` : displayTitle) + ` · 状态：${graphStatus}` + (errWhy ? ` · 出错：${errWhy}` : ''),
-    // 2026-12-24 用户裁定：报错详情不弹浮窗，统一进节点应用面板（NodePagePanel / DockNodePanel 同源）
+    // 报错节点 MMB（2026-12-24 用户裁定）：报错详情不弹浮窗，统一进节点应用面板（NodePagePanel / DockNodePanel 同源）。
+    // 非报错节点（含蓝图壳）按 Houdini info.txt：MMB 临时看 Node Info（松手关），Ctrl+MMB 固定；
+    // 瓦片是叶子渲染层（拿不到画布 ref / 蓝图定义表），带 nodeId + 锚点走 window 事件桥，由画布面板算数据并弹窗。
     onMousedown: (e: MouseEvent) => {
-      if (!hasError || e.button !== 1) return
+      if (e.button !== 1) return
       e.preventDefault()
       e.stopPropagation()
-      window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(props.id), info: errorData } }))
+      if (hasError) {
+        window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(props.id), info: errorData } }))
+        return
+      }
+      const anchor = (e.currentTarget || e.target) as Element | null
+      window.dispatchEvent(new CustomEvent('alpha-node-info-open', {
+        detail: { nodeId: String(props.id), anchor, pinned: e.ctrlKey === true },
+      }))
     },
-    onAuxclick: (e: MouseEvent) => { if (e.button === 1 && hasError) e.preventDefault() },
+    onAuxclick: (e: MouseEvent) => { if (e.button === 1) e.preventDefault() },
     // 2026-10-30 用户令（红叉实拍）：瓦片上的 ? 与 +/∨ 两颗圆钮**删掉** —— 内容入口；为**双击瓦片**（stopPropagation 防止冒泡到画布双击缩放）。恒瓦片后双击 = 打开；独立页（onToggle 实参由 renderCompactBar 递 openNodePageFromTile）
     onDblclick: (e: MouseEvent) => { e.stopPropagation(); onToggle(e); },
   }, [

@@ -1,15 +1,18 @@
 // hda-type-registry.ts — HDA 资产类型注册表：类型 = 归属::名字 + 版本，文档只存引用不内联定义。
 // 归属归一复用 blueprint-hda（两边只在函数体内互调，模块顶层不读取对方导出）。
-import { normalizeBlueprintNamespace } from './blueprint-hda.ts'
+import {
+  compareBlueprintTypeVersions, normalizeBlueprintNamespace, normalizeBlueprintTypeVersion,
+  type BlueprintTypeVersion,
+} from './blueprint-hda.ts'
 
 export interface HdaType {
-  /** 完整类型 id：`归属::名字`（typeVersion=1）或 `归属::名字::N`（破坏性改版后的新类型） */
+  /** 完整类型 id：`归属::名字`（typeVersion=1）或 `归属::名字::N`（破坏性改版后的新类型；N 可点分如 2.0/19.1.3） */
   id: string
   namespace: string
   /** 基础名字（不含 `::N` 版本段） */
   name: string
-  /** 类型名版本段（Houdini `Sop/switch::2.0` 式的类型身份版本） */
-  typeVersion: number
+  /** 类型名版本段（Houdini `Sop/switch::2.0` 式的类型身份版本；整数为 number，点分为原串） */
+  typeVersion: BlueprintTypeVersion
   /** 兼容升级版本（定义内容改版计数；旧引用按此判 outdated） */
   version: number
   definition: Record<string, unknown>
@@ -19,7 +22,7 @@ export interface HdaTypeInput {
   id?: string
   namespace?: string
   name?: string
-  typeVersion?: number
+  typeVersion?: BlueprintTypeVersion
   version?: number
   definition?: Record<string, unknown>
 }
@@ -57,15 +60,20 @@ const positiveVersion = (v: unknown): number | null => {
   const n = Number(v)
   return Number.isFinite(n) && n >= 1 && Math.floor(n) === n ? n : null
 }
+const normTypeVersion = (v: unknown): BlueprintTypeVersion | null =>
+  v === undefined || v === null || v === '' ? 1 : normalizeBlueprintTypeVersion(v)
+const typeVersionSegment = (tv: BlueprintTypeVersion): string => (tv === 1 ? '' : '::' + String(tv))
+const typeIdOf = (namespace: string, name: string, tv: BlueprintTypeVersion): string =>
+  namespace + '::' + name + typeVersionSegment(tv)
 
 interface ParsedTypeId {
   id: string
   namespace: string
   name: string
-  typeVersion: number
+  typeVersion: BlueprintTypeVersion
 }
 
-/** 类型 id 语法：`归属::名字` 或 `归属::名字::N`（N 为正整数类型名版本段，1 归一成省略写法）。 */
+/** 类型 id 语法：`归属::名字` / `归属::名字::N`（N 正整数或点分数字 2.0/19.1.3；整数 1 归一成省略写法）。 */
 function parseTypeId(raw: unknown): ParsedTypeId | null {
   const s = String(raw ?? '').trim()
   const sep = s.indexOf('::')
@@ -74,17 +82,16 @@ function parseTypeId(raw: unknown): ParsedTypeId | null {
   if (!rest) return null
   const parts = rest.split('::').map((x) => x.trim())
   if (parts.length > 2) return null
-  let name = parts[0]
-  let typeVersion = 1
+  const name = parts[0]
+  let typeVersion: BlueprintTypeVersion = 1
   if (parts.length === 2) {
-    if (!/^[1-9]\d*$/.test(parts[1])) return null
-    typeVersion = Number(parts[1])
-    if (typeVersion === 1) typeVersion = 1
+    const tv = normalizeBlueprintTypeVersion(parts[1])
+    if (tv === null) return null
+    typeVersion = tv
   }
   if (!name) return null
   const namespace = normalizeBlueprintNamespace(s.slice(0, sep))
-  const id = namespace + '::' + name + (typeVersion > 1 ? '::' + typeVersion : '')
-  return { id, namespace, name, typeVersion }
+  return { id: typeIdOf(namespace, name, typeVersion), namespace, name, typeVersion }
 }
 
 /** 查询/删除口：带 :: 的按 id 解析；裸名按默认归属 user 归一，不猜别的归属。 */
@@ -104,11 +111,10 @@ function inputIdentity(input: HdaTypeInput): ParsedTypeId {
     const parsed = parseTypeId(rawId)
     if (!parsed) throw new Error('HDA 类型 id 必须形如 归属::名字：' + rawId)
     if (input.typeVersion !== undefined) {
-      const tv = positiveVersion(input.typeVersion)
-      if (tv === null) throw new Error('HDA 类型版本号必须是正整数：' + String(input.typeVersion))
-      if (tv !== parsed.typeVersion) {
-        const id = parsed.namespace + '::' + parsed.name + (tv > 1 ? '::' + tv : '')
-        return { ...parsed, id, typeVersion: tv }
+      const tv = normTypeVersion(input.typeVersion)
+      if (tv === null) throw new Error('HDA 类型版本号必须是正整数或点分数字版本：' + String(input.typeVersion))
+      if (compareBlueprintTypeVersions(tv, parsed.typeVersion) !== 0) {
+        return { ...parsed, id: typeIdOf(parsed.namespace, parsed.name, tv), typeVersion: tv }
       }
     }
     return parsed
@@ -116,10 +122,10 @@ function inputIdentity(input: HdaTypeInput): ParsedTypeId {
   const name = normName(input.name)
   if (!name) throw new Error('HDA 类型名不能为空')
   const namespace = normalizeBlueprintNamespace(input.namespace)
-  const typeVersion = input.typeVersion === undefined ? 1 : positiveVersion(input.typeVersion)
-  if (typeVersion === null) throw new Error('HDA 类型版本号必须是正整数：' + String(input.typeVersion))
+  const typeVersion = normTypeVersion(input.typeVersion)
+  if (typeVersion === null) throw new Error('HDA 类型版本号必须是正整数或点分数字版本：' + String(input.typeVersion))
   return {
-    id: namespace + '::' + name + (typeVersion > 1 ? '::' + typeVersion : ''),
+    id: typeIdOf(namespace, name, typeVersion),
     namespace, name, typeVersion,
   }
 }
@@ -143,13 +149,13 @@ function deepEqual(a: unknown, b: unknown): boolean {
   return false
 }
 
-/** 类型 id = 归属::名字（归属沿用 normalizeBlueprintNamespace：非法/空回落 user）。 */
+/** 类型 id = 归属::名字[::typeVersion]（归属沿用 normalizeBlueprintNamespace：非法/空回落 user）。 */
 export function hdaTypeIdOf(namespace: unknown, name: unknown, typeVersion: unknown = 1): string {
   const n = normName(name)
   if (!n) throw new Error('HDA 类型名不能为空')
-  const tv = positiveVersion(typeVersion === undefined || typeVersion === null ? 1 : typeVersion)
-  if (tv === null) throw new Error('HDA 类型版本号必须是正整数：' + String(typeVersion))
-  return normalizeBlueprintNamespace(namespace) + '::' + n + (tv > 1 ? '::' + tv : '')
+  const tv = normTypeVersion(typeVersion)
+  if (tv === null) throw new Error('HDA 类型版本号必须是正整数或点分数字版本：' + String(typeVersion))
+  return typeIdOf(normalizeBlueprintNamespace(namespace), n, tv)
 }
 
 /** 注册新类型；同 id 重复注册判红（改定义走 updateHdaType / upsertHdaType）。 */
@@ -245,7 +251,7 @@ export function latestHdaTypes(opts: { allVersions?: boolean } = {}): HdaType[] 
   for (const t of all) {
     const key = t.namespace + '::' + t.name
     const cur = best.get(key)
-    if (!cur || t.typeVersion > cur.typeVersion) best.set(key, t)
+    if (!cur || compareBlueprintTypeVersions(t.typeVersion, cur.typeVersion) > 0) best.set(key, t)
   }
   return [...best.values()].sort((a, b) => a.id.localeCompare(b.id))
 }
