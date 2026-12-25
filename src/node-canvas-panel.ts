@@ -1746,7 +1746,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 ]),
                                 h('button', {
                                     class: 'alpha-subgraph-back',
-                                    title: '返回上一层（Alt+↑）',
+                                    title: '返回上一层（U）',
                                     onClick: () => exitSubgraphFromEvent(),
                                 }, ['↥ 返回']),
                               ])

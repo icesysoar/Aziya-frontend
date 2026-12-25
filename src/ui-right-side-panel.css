@@ -175,22 +175,8 @@
 }
 
 /* ─── 参数表单 ─────────────────────────────────── */
-.rsp-params {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.rsp-param-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.rsp-param-label {
-  font: 500 var(--an-text-sm, 12px)/1.4 var(--font-family-body);
-  color: var(--an-muted-foreground);
-}
-/* R156 清死规则：.rsp-control* 全族自 参数行改吃注册表控件后零消费者
-   （锁 right-panel-ux ③ 钉着模板不许再挂这套类）。整族删除，形状归注册表控件皮肤一处。 */
+/* 参数行几何已统一收进 ui-HoudiniParamEditor.vue 与 houdini-parameter-layout.ts，
+   旧 .rsp-params / .rsp-param-row / .rsp-control* 三套并存规则整块退役。 */
 
 /* ─── 信息表 ───────────────────────────────────── */
 .rsp-info-table {
@@ -305,30 +291,7 @@
   border-bottom: 2px solid var(--an-primary);
 }
 
-/* 参数行：左标签（40%）+ 右控件（余宽）+ 行尾重置钮，1px 行分隔 —— 与 Houdini 参数编辑器同列对齐 */
-.right-side-panel .cap-panel {
-  padding: 4px var(--azb-pad) 8px;
-  gap: 4px;
-}
-.right-side-panel .cap-panel__fields { gap: 0; }
-.right-side-panel .cap-panel__row--comfy {
-  display: grid;
-  grid-template-columns: minmax(72px, 40%) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--an-control-gap-sm) var(--an-control-gap);
-  min-height: 26px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--an-divider);
-}
-.right-side-panel .cap-panel__row--comfy .cap-panel__label {
-  width: auto;
-  padding-right: 0;
-  color: var(--an-muted-foreground);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.right-side-panel .cap-panel__row--comfy .cap-panel__ctl { width: 100%; }
+/* 参数行几何由 HoudiniParamEditor 唯一承担；CapabilityPanel 的 comfy 专用覆盖退役 */
 
 /* folder 分组头：板面浅底 + 上下 1px 细分隔线（GroupBorder），紧凑 26px 行高 */
 .right-side-panel .rsp-section-head {
@@ -348,6 +311,38 @@
   font-weight: 600;
   color: var(--an-card-foreground);
 }
+
+/* Houdini 21 Parameter Editor 统一 token（UIDark.hcs / UILight.hcs）：
+   PaneBorder / GroupBorder / GroupHeader / PaneTabMarker / 左标签 40% 固定列宽。
+   明暗主题全部回退到壳 --an-* token，不写死颜色。 */
+.right-side-panel {
+  --hpe-pane-border: var(--an-plate-border);
+  --hpe-group-border: var(--an-divider);
+  --hpe-group-header: var(--an-bg-soft);
+  --hpe-tab-active: var(--an-bg-soft);
+  --hpe-tab-marker: var(--an-primary);
+  --hpe-label-w: 40%;
+  --hpe-fg: var(--an-card-foreground);
+  --hpe-label-fg: var(--an-muted-foreground);
+}
+.rsp-houdini-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 2px var(--azb-pad);
+  border-bottom: 1px solid var(--hpe-pane-border);
+}
+.rsp-houdini-toolbar__type {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: var(--an-font-caption);
+  color: var(--hpe-label-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rsp-houdini-toolbar__btn { flex: 0 0 auto; }
 
 /* 批次 3 · 右侧属性面板窄屏夹取（仅 <1024；桌面 320px 零改动） */
 @media (max-width: 1023px) {

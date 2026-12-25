@@ -61,7 +61,7 @@ describe('总表命令处理器全覆盖', () => {
         expect(inst.commandHandlers).toBeTruthy()
         const shellIds = SHELL_COMMANDS.map((c) => c.id).sort()
         const handlerIds = Object.keys(inst.commandHandlers).sort()
-        expect(shellIds.length).toBe(38)
+        expect(shellIds.length).toBe(40)
         expect(handlerIds).toEqual(shellIds)
         for (const id of shellIds) expect(typeof inst.commandHandlers[id], id).toBe('function')
     })

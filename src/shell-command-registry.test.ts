@@ -47,6 +47,8 @@ const LEGACY: LegacyRow[] = [
   ['single', 'l', false, undefined, undefined, 'autoLayoutSelected', true, false],
   ['single', 'a', false, undefined, undefined, 'armLayoutMode', true, false],
   ['single', 's', false, undefined, undefined, 'armBoxSelect', true, false],
+  ['single', 'u', undefined, undefined, undefined, 'exitSubgraph', true, false],
+  ['single', 'i', undefined, undefined, undefined, 'enterSubgraph', true, false],
 ]
 
 function eventFor(row: LegacyRow, variant: string) {

@@ -57,6 +57,7 @@ export const KEYMAP_GROUPS = [
 const ACTION_GROUP: Record<string, string> = {
   copy: 'edit', cut: 'edit', paste: 'edit', selectAll: 'edit', duplicate: 'edit', group: 'edit', undo: 'edit', redo: 'edit', deleteSelected: 'edit',
   armWireCut: 'edit', armWireJoin: 'edit', armBoxSelect: 'edit', armLayoutMode: 'edit',
+  enterSubgraph: 'edit', exitSubgraph: 'edit',
   save: 'save', exportApi: 'save', load: 'save', exportWorkflow: 'save',
   run: 'run', runToggle: 'run', queueActive: 'run', queueFailed: 'run', queueClose: 'run',
   zoomIn: 'canvas', zoomOut: 'canvas', zoomReset: 'canvas', zoomResetSingle: 'canvas',

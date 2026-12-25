@@ -16,16 +16,11 @@ import { assetVariantsOfNode } from './blueprint-asset-unify.ts'
 import { useWiredInputs } from '../node-packages/ui-composables/core/composable-use-wired-inputs.ts'
 // ⑤ 二级扇形（用户 2026-11-03 拍定的形状）。三件都取现成的唯一判据，面板一律不自己算：分组 = port-family-slots / handleId 拼法 = portHandleId / 每口几条线 = countPortEdges
 import PortBusPanel from './ui-PortBusPanel.vue'
-import type { SlotPort } from './node-port-family-slots.ts'
-import { familyColor, familyOf, handlePortNameOf, handlePortTypeOf, portHandleId } from './node-port-types.ts'
-import { countPortEdges } from './node-port-edge-count.ts'
 import type { PortConnection } from './composable-use-port-link.ts'
-// 一颗节点的口 → SlotPort[]：与画布侧那把扇形共用同一份派生（同一 handleId 拼法、同一把线数尺子）
-import { portsOfNode, linkKey } from './node-port-slots.ts'
-const AnSearch = controlOf('search'
-)
-import CapabilityPanel from './ui-CapabilityPanel.vue'
-import { panelFieldHit, type PanelField } from './ui-panel-field.ts'
+import HoudiniParamEditor from './ui-HoudiniParamEditor.vue'
+import { houdiniParmHit, type HoudiniParm } from './houdini-parameter-layout.ts'
+import type { PanelField } from './ui-panel-field.ts'
+const AnSearch = controlOf('search')
 // vue-flow 对 node.data 无深响应: 面板写回 widgetValues 后自身也要重算显示值；故订阅外部写入信号 (必须直取这个叶子模块, 经 node-content 会拼出 ESM 环)
 import { nodeDataRev } from './node-data-rev.ts'
 // 界面类板块节点的「节点内容」预览: 与画布节点同一个 NodeContent (依赖方向单向, 无环 ——；node-content 只 import node-capability / board-renderers / widgets, 不认识本面板)
@@ -327,15 +322,6 @@ const nodeInputs = computed<ParamEntry[]>(() => {
 // PortConnection / 起线那一只手都在 usePortLink 里（画布那一半共用同一只手）；「此刻拖到哪一行」那一亮，由那一只手直接把类打在那一行上（样式在；alpha-node-layout-fix.css 的 .azb-link-hover 一处）—— 本面板不再自己留一份读数
 
 const panelDefOf = computed(() => props.nodeDefs?.[String(selectedSingleNode.value?.type ?? '')])
-const inputSlots = computed(() => portsOfNode(selectedSingleNode.value?.id, panelDefOf.value, 'input', ui.edges))
-/** 本面板可当"目标"的那些输入行 ⇒ 行名字要能换算成真实 handleId（同一份 portHandleId 拼法） */
-
-const targetHandleOf = computed<Record<string, string>>(() => {
-  const map: Record<string, string> = {}
-  for (const p of inputSlots.value) map[p.label] = p.handleId
-  return map
-})
-
 function widgetVal(name: string) {
   const n = selectedSingleNode.value
   if (!n) return ''
@@ -349,18 +335,6 @@ function setWidgetVal(name: string, v: unknown) {
   const portId = blueprintParamDefOf(n) ? blueprintParamPortIdOf(n, name) : ''
   emit('update-widget', n.id, portId || name, v)
 }
-// 控件本体：临时件用规划行里带的本体，官方型从注册表取（分派已在 node-param-plan 一处算完，这里不再判第二遍）
-function controlOfRow(inp: ParamEntry) {
-  if (!inp.controlKind) return null
-  return (inp.tempComponent as any) || controlOf(inp.controlKind as any)
-}
-/** C02 group：只在分组变化处渲染分组标题（同组连续行共用一枚标题） */
-function groupChanged(inp: ParamEntry): boolean {
-  const list = inputRowsMatched.value
-  const idx = list.indexOf(inp)
-  if (idx <= 0) return true
-  return String(list[idx - 1]?.group || '') !== String(inp.group || '')
-}
 /** 设置页那枚「忽略此节点」也吃注册表里同一枚开关（原来手写的那颗滑块在本组件里没有样式） */
 const ToggleControl = controlOf('toggle')
 
@@ -370,31 +344,14 @@ const collapsed = ref({ nodeview: false, params: false })
 /** 面板自己渲染的参数行有哪些来源（ CapabilityPanel 字段 / object_info 回落行，二者互斥） */
 /* 面板字段 = 包自己声明的那几格，**不自动补齐**；为什么不补（当场量过再收回来的）：把"包没列进 panel.fields 的输入口"一律补成行；实测会一次给 165 型的属性栏长出 370 行（绝大多数是 `dry_run` / `on_error` 这类通用开关）——；那不是"接口少了"，那是把包作者刻意不展示的档位摊到每一颗节点上；而这些口**照样连得上**：换算表（`targetHandleOf` / `portTargets`）是从 `ports.input` 全量推的；与面板画不画那一格无关；画布上那块卡自己画的每一行又都带着 `data-port`（见；`port-landing-coverage.test.ts`）⇒ 屏上永远有一处能落 */
 const capFields = computed<PanelField[]>(() => (activeCapPanel.value?.fields || []) as PanelField[])
-/* 有**渲染得出来的**行才摆搜索框 —— 注意 !previewNode: board 类节点就算声明了；panel.fields，那些行也不渲染（参数在「节点内容」预览里，④），摆个搜索框；进去搜谁都不会动，那是假控件（§1.6） */
-const showParamSearch = computed(() =>
-  props.panelMode === 'node' && !!selectedSingleNode.value && !previewNode.value
-  && (capFields.value.length > 0 || nodeInputs.value.length > 0))
-/** 「输入」分组有没有东西可显示（搜索后可能归零 → 走空态） */
-const hasParamSection = computed(() => {
-  if (props.panelMode !== 'node' || !selectedSingleNode.value || previewNode.value) return false
-  if (mergeInputs.value.length > 0) return true
-  if (activeCapPanel.value) return capFieldsShownCount.value > 0
-  return inputRowsMatched.value.length > 0
-})
-const capFieldsShownCount = computed(() => {
+/* 有**渲染得出来的**行才摆搜索框 —— 与参数树同一份事实，不另算（§1.6 无落点不摆控件） */
+const showParamSearch = computed(() => hpeParms.value.length > 0)
+/** 「参数」页有没有东西可显示（搜索后可能归零 → 走空态） */
+const hpeVisibleCount = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return capFields.value.length
-  return capFields.value.filter((f) => panelFieldHit(f, capDisplayValues.value, q)).length
+  return q ? hpeParms.value.filter((p) => houdiniParmHit(p, q)).length : hpeParms.value.length
 })
-const inputRowsMatched = computed<ParamEntry[]>(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  // 条件隐藏：不满足 showWhen 的行根本不进渲染，也不参与搜索命中（票 05）
-  const visible = nodeInputs.value.filter((inp) => inp.visible)
-  if (!q) return visible
-  return visible.filter((inp) =>
-    inp.name.toLowerCase().includes(q) || inp.label.toLowerCase().includes(q)
-    || String(widgetVal(inp.name)).toLowerCase().includes(q))
-})
+const hasParamSection = computed(() => hpeVisibleCount.value > 0 || mergeInputs.value.length > 0)
 
 /** object_info 行的默认值: meta.default 优先；选项数组（无 widget_type 的原装 object_info
  *  形状）取首个选项（ComfyUI 语义）；能力包推导形状的首元是控件档（'STRING'/'INT'…）不是默认值 */
@@ -404,21 +361,6 @@ function inputDefault(inp: ParamEntry): unknown {
   if (meta.default !== undefined) return meta.default
   if (Array.isArray(w?.[0]) && meta.widget_type === undefined) return w[0][0]
   return undefined
-}
-/** 数值步进器内嵌标题行（2026-12-09 用户令）：label 画进控件左端，外部标题不再渲染 */
-function isNumberRow(inp: ParamEntry): boolean {
-  const anyInp = inp as Record<string, unknown>
-  const meta = anyInp.widget_type ?? (Array.isArray(anyInp.widget) ? (anyInp.widget[1] as Record<string, unknown> | undefined)?.widget_type : undefined)
-  return ['int', 'float', 'number', 'slider'].includes(String(meta ?? '').toLowerCase())
-}
-function rowCanReset(inp: ParamEntry): boolean {
-  const d = inputDefault(inp)
-  if (d === undefined) return false
-  return String(widgetVal(inp.name)) !== String(d)
-}
-function rowReset(inp: ParamEntry): void {
-  const d = inputDefault(inp)
-  if (d !== undefined) setWidgetVal(inp.name, d)
 }
 /** 「↻ 重置全部」按得动按不动: 至少一格有已知默认值 */
 const resettableCount = computed(() => {
@@ -443,12 +385,80 @@ function resetAllParams(): void {
   }
 }
 
+/** Houdini 21 Parameter Editor 唯一来源：能力包字段 / object_info 行 / 资产变体
+ *  一律归一成同一棵参数树，版面几何全交给 HoudiniParamEditor，不再按来源分渲染分支。 */
+const hpeParms = computed<HoudiniParm[]>(() => {
+  if (props.panelMode === 'node' && selectedNodes.value.length > 1) return []
+  const list: HoudiniParm[] = []
+  // Houdini 工具栏第 1 件旁的资产变体（若这颗节点有变体），作为根层首行
+  if (props.panelMode === 'node' && assetVariants.value.length) {
+    list.push({
+      key: '__variant__', label: '变体模板', value: variantCurrent.value,
+      control: 'select', props: { modelValue: variantCurrent.value, label: '变体模板', options: variantOptions.value },
+    })
+  }
+  if (activeCapPanel.value) {
+    for (const f of capFields.value) {
+      const meta = f as Record<string, any>
+      const wired = props.panelMode === 'node' ? isWired(String(f.key)) : false
+      list.push({
+        key: String(f.key),
+        label: String(f.label || f.key),
+        help: typeof meta.help === 'string' ? meta.help : undefined,
+        value: capDisplayValues.value[f.key],
+        defaultValue: capDefaults.value[f.key],
+        control: String(f.kind || 'text'),
+        folder: meta.folder ? String(meta.folder) : (meta.group ? String(meta.group) : ''),
+        folderType: meta.folderType,
+        folderGroup: meta.folderGroup,
+        joinnext: !!meta.joinnext,
+        nolabel: !!meta.nolabel,
+        disablewhen: !!(meta.disablewhen || wired),
+        wired,
+        resettable: capDefaults.value[f.key] !== undefined,
+      })
+    }
+  } else if (props.panelMode === 'node') {
+    // 搜索过滤只由 HoudiniParamEditor 的布局器做一次，这里给全量可见行（双过滤会误杀命中 value 的行）
+    for (const inp of nodeInputs.value.filter((r) => r.visible)) {
+      const meta = (Array.isArray(inp.widget) ? inp.widget[1] : null) || {}
+      const wired = isWired(inp.name)
+      list.push({
+        key: inp.name,
+        label: inp.label + (inp.required ? ' *' : ''),
+        help: inp.help || undefined,
+        value: widgetVal(inp.name),
+        defaultValue: inputDefault(inp),
+        control: inp.controlKind || undefined,
+        tempComponent: inp.tempComponent,
+        props: inp.props,
+        folder: inp.group ? String(inp.group) : (meta.folder ? String(meta.folder) : ''),
+        folderType: meta.folderType,
+        folderGroup: meta.folderGroup,
+        joinnext: !!meta.joinnext,
+        nolabel: !!meta.nolabel,
+        disablewhen: !!(meta.disablewhen || wired),
+        wired,
+        resettable: inputDefault(inp) !== undefined,
+      })
+    }
+  }
+  return list
+})
+
+function onHpeSet(key: string, val: unknown): void {
+  if (key === '__variant__') { onVariantPick(String(val || '')); return }
+  if (activeCapPanel.value) {
+    const id = capTargetId.value
+    if (id) writeWidget(String(id), key, val)
+  } else setWidgetVal(key, val)
+}
+
 /** 分组数 > 1 才出「全部折叠/展开」（ComfyUI CollapseToggleButton 的 show 判据同款） */
-const sectionCount = computed(() => (previewNode.value ? 1 : 0) + (hasParamSection.value ? 1 : 0))
-const allCollapsed = computed(() => collapsed.value.nodeview && collapsed.value.params)
+const sectionCount = computed(() => (hasParamSection.value ? 1 : 0))
+const allCollapsed = computed(() => collapsed.value.params)
 function toggleAllSections(): void {
-  const next = !allCollapsed.value
-  collapsed.value = { nodeview: next, params: next }
+  collapsed.value = { nodeview: false, params: !allCollapsed.value }
 }
 
 const nodeColor = computed(() => String(selectedSingleNode.value?.data?.color || ''))
@@ -643,6 +653,19 @@ const MdText = defineComponent({
 
       <!-- 页签吃规范件 .azb__tabs / .azb__tab（与各板同一副页签），rsp-* 只作认人的钩子 -->
       <template #strip>
+        <!-- Houdini Parameter Editor 工具栏第 2 件（节点类型）与末件（节点帮助）：
+             图标芯片在 #lead、名称框在 #title、搜索在下方搜索行，与 parms.txt:252-287 同序 -->
+        <div v-if="panelMode === 'node' && selectedSingleNode" class="rsp-houdini-toolbar">
+          <span class="rsp-houdini-toolbar__type">{{ selectedSingleNode.type }}</span>
+          <button
+            type="button"
+            class="azb__btn an-control-btn rsp-houdini-toolbar__btn"
+            data-shell-control="button"
+            title="节点说明"
+            aria-label="节点说明"
+            @click="activeTab = 'info'"
+          >?</button>
+        </div>
         <div v-if="tabs.length" class="azb__tabs rsp-tabs">
           <button
             v-for="tab in tabs"
@@ -702,23 +725,11 @@ const MdText = defineComponent({
         </template>
 
         <template v-else>
-        <!-- 界面类板块节点: 先给「节点内容」——就是画布上那个节点渲染的同一个 NodeContent，
-             节点长什么样，这里就长什么样；其下才是可编辑字段（标题那类），编辑入口不丢 -->
-        <div v-if="previewNode" class="rsp-nodeview">
-          <!-- 折叠头（node 模式; board 模式无选中节点概念，不摆） -->
-          <div v-if="panelMode === 'node'" class="rsp-section-head" @click="collapsed.nodeview = !collapsed.nodeview">
-            <span class="rsp-section-chevron" :class="{ 'is-collapsed': collapsed.nodeview }">▾</span>
-            <span class="rsp-section-label">节点内容</span>
-          </div>
-          <div v-show="panelMode !== 'node' || !collapsed.nodeview" class="rsp-nodeview__box">
-            <NodeContent :node="previewNode" :is-running="ui.isRunning" />
-          </div>
-        </div>
-        <!-- ④（用户拿实拍图问「属性栏里有些参数重复…这是老样式导致的，只保留最新的」）：有「节点内容」可看可编辑时，**不再另排一份 CapabilityPanel 表单**；两份并排的病不是「占地方」而已 —— 同一份 widgetValues 被两种控件画两遍；实测下面那份的 位深/色彩空间 两格是**空的**（它读的是 panel.fields 声明顺序；而节点卡片读的是画布 widget 顺序），于是界面在同一屏里对同一个参数说两种话；编辑入口没丢：节点内容里那些控件写的就是同一份 widgetValues（writeWidget）。 -->
-        <!-- 「输入」分组头（node 模式; 折叠 + ↻ 重置全部） -->
+        <!-- Houdini 21 Parameter Editor 唯一渲染器：能力包 / object_info / 蓝图参数全部归一到
+             同一棵 Folder 树与同一份行网格；作者只声明参数，不决定排版几何。 -->
         <div v-if="panelMode === 'node' && hasParamSection" class="rsp-section-head" @click="collapsed.params = !collapsed.params">
           <span class="rsp-section-chevron" :class="{ 'is-collapsed': collapsed.params }">▾</span>
-          <span class="rsp-section-label">输入</span>
+          <span class="rsp-section-label">参数</span>
           <button
             v-if="resettableCount > 0"
             type="button"
@@ -729,63 +740,14 @@ const MdText = defineComponent({
             @click.stop="resetAllParams"
           >↻</button>
         </div>
-        <CapabilityPanel
-          v-if="activeCapPanel && !previewNode"
+        <HoudiniParamEditor
+          v-if="hpeParms.length"
           v-show="!collapsed.params"
-          :panel="activeCapPanel"
+          :parms="hpeParms"
           :values="capDisplayValues"
           :filter="panelMode === 'node' ? searchQuery : ''"
-          :defaults="capDefaults"
-          :comfy="panelMode === 'node'"
-          @set="(key: string, val: unknown) => capTargetId && writeWidget(String(capTargetId), key, val)"
+          @set="onHpeSet"
         />
-        <!-- 节点模式: 非能力包节点回落 object_info 参数（!activeCapPanel 这条以前由 v-else 隐含；现在 CapabilityPanel 的显示条件多了「没有节点内容」，这里必须显式写出来；否则有 panel 声明的板块节点会在两份之外再长出第三份参数表） -->
-        <div
-          v-else-if="panelMode === 'node' && selectedSingleNode && inputRowsMatched.length && !activeCapPanel"
-          v-show="!collapsed.params"
-          class="rsp-params"
-          :style="panelFrameStyle('gap')"
-        >
-          <div v-if="assetVariants.length" class="rsp-param-row" data-variant-row="1" :style="panelFrameStyle('gap')">
-            <div class="rsp-param-head" :style="panelFrameStyle('gap')"><label class="rsp-param-label">变体模板</label></div>
-            <component
-              :is="controlOf('select')"
-              :model-value="variantCurrent"
-              :options="variantOptions"
-              label="变体模板"
-              @update:model-value="(v: unknown) => onVariantPick(String(v || ''))"
-            />
-          </div>
-          <template v-for="inp in inputRowsMatched" :key="inp.name">
-            <div v-if="inp.group && groupChanged(inp)" class="rsp-param-group">{{ inp.group }}</div>
-            <!-- data-port：这一行的名字要能被"已接入项"那一栏认成目标（⑤ 的文字→文字落点）；回落行在这里盖章，能力包字段那批行在 CapabilityPanel 里盖同一枚；（`f.key` 就是端口名，两边同一条换算：口名 → 真把手只住 `targetHandleOf` 那一处）。 -->
-            <div class="rsp-param-row" :data-port="inp.name" :data-link-target="linkKey(selectedSingleNode?.id, targetHandleOf[inp.name] || '')" :style="panelFrameStyle('gap')">
-              <div class="rsp-param-head" :style="panelFrameStyle('gap')" :title="inp.help || (isNumberRow(inp) ? `${inp.name}${inp.required ? '（必填）' : ''}` : undefined)">
-                <label v-if="!isNumberRow(inp)" class="rsp-param-label">{{ inp.label }}{{ inp.required ? ' *' : '' }}</label>
-                <!-- 连上了就在名字后面说一声「已接线」：这一枚字与配置表单、三个复刻/媒体板；同一份皮肤（.node-content__wired 定义在 alpha-node-layout-fix.css 一处）；不在这里另画一枚 —— 同一件事长出两种徽标，用户就说不清哪一种是真的。 -->
-                <span v-if="isWired(inp.name)" class="node-content__wired">已接线</span>
-                <!-- ↺ 重置为默认值（ComfyUI WidgetActions 的 resetToDefault；不知道默认值不摆） -->
-                <button
-                  v-if="rowCanReset(inp)"
-                  type="button"
-                  class="azb__btn azb__btn--icon an-control-btn rsp-iconbtn rsp-iconbtn--sm"
-                  data-shell-control="button"
-                  :title="`将 ${inp.name} 重置为默认值`"
-                  :aria-label="`将 ${inp.name} 重置为默认值`"
-                  @click="rowReset(inp)"
-                >↺</button>
-              </div>
-              <!-- ：object_info 参数行也走注册表 —— 与画布、CapabilityPanel 同一套控件，
-                   原来这条链里 number 还写了两遍（后一遍永远走不到），正是"多版本"的形状。 -->
-              <component
-                :is="controlOfRow(inp)!"
-                v-if="controlOfRow(inp)"
-                v-bind="inp.props"
-                @update:model-value="(v: unknown) => setWidgetVal(inp.name, v)"
-              />
-            </div>
-          </template>
-        </div>
         <!-- 合并节点入线清单（用户 2026-12-21：原版不在牌下画白框，清单住参数面板） -->
         <MergeInputPanel
           v-if="panelMode === 'node' && mergeInputs.length"
@@ -795,7 +757,7 @@ const MdText = defineComponent({
         <!-- 总线那几颗圆点在**标题栏**那一处（见 rsp-header），这里不再挂第二份：
              用户 2026-11-03 实拍「扇形菜单会遮挡住，导致看不清」⇒ 从栏底搬到顶部。 -->
         <!-- 空态两句话（ComfyUI 的 inputsNone / noneSearchDesc 同款措辞）:；搜过没命中 与 这一颗真没有输入，下一步动作相反，不许混成一句；⚠ 这一支**独立成 v-if**，不进上面那条 v-else 链: CapabilityPanel 内部按；searchQuery 把字段全过滤掉时它的 v-if 仍为真（预览互斥判据管不到搜索）；挂在链上就永远走不到这句「没有符合搜索条件的参数」；⚠ 有「节点内容」预览时**绝不出现** —— 预览就在它上面显示着；那时候说「无可配置参数」是界面说反话（2026-10-16 用户实拍点名的那句）。 -->
-        <PanelFrameEmpty v-if="panelMode === 'node' && selectedSingleNode && !previewNode && !hasParamSection && !rightNodeError" class="rsp-empty" :text="searchQuery ? '没有符合搜索条件的参数' : '无输入'" />
+        <PanelFrameEmpty v-if="panelMode === 'node' && selectedSingleNode && !hasParamSection && !rightNodeError" class="rsp-empty" :text="searchQuery ? '没有符合搜索条件的参数' : '无输入'" />
         <PanelFrameEmpty v-else-if="panelMode !== 'node' && !selectedBlock" class="rsp-empty" text="未选中任何板块" />
         </template>
       </template>
@@ -804,6 +766,16 @@ const MdText = defineComponent({
       <div v-if="activeTab === 'info'" class="rsp-info">
         <div class="rsp-section-title">{{ panelMode === 'node' ? '节点信息' : '板块信息' }}</div>
         <template v-if="panelMode === 'node' && selectedSingleNode">
+          <!-- B4：节点内容预览从参数页移到信息页（默认折叠），参数页只留固定规则的参数树 -->
+          <div v-if="previewNode" class="rsp-nodeview">
+            <div class="rsp-section-head" @click="collapsed.nodeview = !collapsed.nodeview">
+              <span class="rsp-section-chevron" :class="{ 'is-collapsed': collapsed.nodeview }">▾</span>
+              <span class="rsp-section-label">节点内容</span>
+            </div>
+            <div v-show="!collapsed.nodeview" class="rsp-nodeview__box">
+              <NodeContent :node="previewNode" :is-running="ui.isRunning" />
+            </div>
+          </div>
           <table class="rsp-info-table">
             <tbody>
               <tr><td class="rsp-info-key">类型</td><td class="rsp-info-val">{{ selectedSingleNode.type }}</td></tr>
@@ -1008,42 +980,9 @@ const MdText = defineComponent({
 .rsp-section-title { font: var(--an-font-caption); font-weight: 600; color: var(--an-muted-foreground); margin-bottom: 8px; }
 .rsp-section-title--sub { margin-top: 12px; }
 .rsp-empty { font: var(--an-font-caption); color: var(--an-muted-foreground); padding: 12px 0; text-align: center; }
-.rsp-params { display: flex; flex-direction: column; }
-/* 节点内容预览 (2026-10-01): 盒子只负责定高 + 描边, 内部布局/滚动全归 NodeContent 自己；（与 DockNodePanel 同一分工）。定高而非 flex:1 —— 面板还要往下排可编辑字段；预览跟着面板高度长会把字段挤出视口 */
-.rsp-nodeview { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin-bottom: 12px; }
-.rsp-nodeview__box {
-  /* ④（用户「上面的那个是对的，但是被框住了，导致看到的内容不全」）：原来 height:360px + overflow:hidden 是**定高裁切** —— 内容比 360 高就被静默切掉；既不滚动也不说「下面还有」，用户只能读到看得见的部分（§1.6：看不见比无限长更糟；而这条既看不见又没说）。改成：短内容按内容收（不再顶出一个空框）；长内容到顶后内部滚动（可达）；2026-10-16 用户实拍裁定：预览**不包框** —— ComfyUI 的内容直接平铺在面板里；外面那一圈描边 + 圆角 + 底色全部去掉（留了就是「框进去」的形状） */
-  /* 铺满剩余高度（min-height 保底，免得下面「输入」那节把预览挤没），内容超出才内部滚。
-     旧的 max-height: min(56vh, 520px) 与节点无关 —— 面板更高时下面空着、内容仍被截。 */
-  flex: 1 1 auto;
-  min-height: 160px;
-  max-height: none;
-  overflow-y: auto;
-  overflow-x: hidden;
-}
-/* 参数行 = Houdini 21 Parameter Editor 两列形状（左标签、右控件，1px 行分隔）：
-   宽度从 320px 栏里按 40% / 余宽分配，控件不再被 ComfyUI 上下堆叠挤成窄条。 */
-.rsp-param-row {
-  display: grid;
-  grid-template-columns: minmax(72px, 40%) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--an-control-gap-sm) var(--an-control-gap);
-  min-height: 26px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--an-divider);
-}
-/* 标签列: 名字 + 已接线标记 + ↺ 重置钮（比原版多保留的实用读数） */
-.rsp-param-head { display: flex; align-items: center; gap: var(--an-control-btn-gap); min-width: 0; }
-.rsp-param-label { flex: 1 1 auto; min-width: 0; font: var(--an-font-caption); color: var(--an-muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rsp-param-group {
-  padding: 4px 8px;
-  background: var(--an-bg-soft);
-  border-top: 1px solid var(--an-divider);
-  border-bottom: 1px solid var(--an-divider);
-  font: var(--an-font-caption);
-  font-weight: 600;
-  color: var(--an-card-foreground);
-}
+/* 节点内容预览（仅信息页折叠区）：短内容按内容收，长内容内部滚，不包框 */
+.rsp-nodeview { display: flex; flex-direction: column; min-height: 0; margin-bottom: 12px; }
+.rsp-nodeview__box { max-height: min(56vh, 520px); overflow-y: auto; overflow-x: hidden; }
 /* ：`.rsp-control*` 那套盒子整块退役 —— 参数行改吃注册表控件（`.alpha-widget*` / `.an-*`
    皮肤一处画盒子），这栏只保留行版面。留着旧规则就是第二份可漂移的长相。 */
 /* ─── 2026-10-16 ComfyUI 化新增一组 ─────────────────────────────── */

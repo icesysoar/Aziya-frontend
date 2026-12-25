@@ -13,6 +13,7 @@
  * 1 应用板块/右栏开关、2 感叹号→NodePagePanel 错误详情、3 端口总线 PortBusPanel。
  */
 import { describe, expect, it } from 'vitest';
+import { planForKind } from './core-registry.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -21,6 +22,8 @@ const read = (rel: string) => readFileSync(resolve(SRC, rel), 'utf8');
 
 const PANEL_CSS = read('ui-right-side-panel.css');
 const PANEL_VUE = read('ui-RightPanel.vue');
+const EDITOR_VUE = read('ui-HoudiniParamEditor.vue');
+const LAYOUT_TS = read('houdini-parameter-layout.ts');
 const SHELL_CSS = read('node-alpha-editor-shell.css');
 const NODE_PAGE_CSS = read('node-alpha-node-layout-fix.css');
 const PORT_FAMILY_VUE = read('ui-PortFamilyMenu.vue');
@@ -29,13 +32,19 @@ const PORT_FAMILY_VUE = read('ui-PortFamilyMenu.vue');
 const scopedStyle = PANEL_VUE.slice(PANEL_VUE.indexOf('<style scoped>'));
 
 describe('Houdini 参数编辑器：右侧属性栏视觉契约', () => {
-  it('参数行是左标签右控件两列网格，不再沿用 ComfyUI 上下堆叠', () => {
-    // CapabilityPanel 在属性栏作用域内改为两列；回落参数行同口径
-    expect(PANEL_CSS).toMatch(/\.right-side-panel\s+\.cap-panel__row--comfy[^{]*\{[^}]*display:\s*grid/);
-    expect(PANEL_CSS).toMatch(/\.right-side-panel\s+\.cap-panel__row--comfy[^{]*\{[^}]*grid-template-columns:/);
-    expect(scopedStyle).toMatch(/\.rsp-param-row\s*\{[^}]*display:\s*grid/);
-    expect(scopedStyle).toMatch(/\.rsp-param-row\s*\{[^}]*grid-template-columns:/);
-    expect(scopedStyle).not.toMatch(/\.rsp-param-row\s*\{[^}]*flex-direction:\s*column/);
+  it('参数行是唯一左标签右控件两列网格，不再有多分支并存', () => {
+    // 全部来源归一到 HoudiniParamEditor 的唯一 .hpe-row 几何
+    expect(EDITOR_VUE).toMatch(/\.hpe-row\s*\{[^}]*display:\s*grid/);
+    expect(EDITOR_VUE).toMatch(/\.hpe-row\s*\{[^}]*grid-template-columns:\s*var\(--hpe-label-w,\s*40%\)/);
+    expect(PANEL_CSS).toMatch(/\.right-side-panel\s*\{[^}]*--hpe-label-w:\s*40%/);
+    expect(LAYOUT_TS).toContain('joinnext');
+    expect(LAYOUT_TS).toContain('nolabel');
+    // 旧三套并行行几何全部退役
+    expect(PANEL_CSS).not.toMatch(/\.cap-panel__row--comfy\s*\{/);
+    expect(PANEL_CSS).not.toMatch(/\.rsp-param-row\s*\{/);
+    expect(scopedStyle).not.toMatch(/\.rsp-param-row\s*\{/);
+    expect(PANEL_VUE).not.toContain('<CapabilityPanel');
+    expect(PANEL_VUE).toContain('<HoudiniParamEditor');
   });
 
   it('分组头是 Houdini folder 细分隔条（1px 分隔线 + 板面浅底 + 紧凑行高）', () => {
@@ -57,6 +66,15 @@ describe('Houdini 参数编辑器：右侧属性栏视觉契约', () => {
     expect(SHELL_CSS).toMatch(/\.node-editor-shell \.right-side-panel\s*\{[^}]*background:\s*var\(--an-card\)/);
   });
 
+  it('作者自定义/失效控件类型只降级为只读，不许抛错崩掉主视图', () => {
+    // 真机回归：chat-workflow.numberSlider 未注册，裸 controlOf 抛错导致主视图整块报错
+    expect(planForKind('chat-workflow.numberSlider')).toBeNull();
+    expect(EDITOR_VUE).toMatch(/function planOfParm[\s\S]*planForKind\(p\.control/);
+    expect(EDITOR_VUE).toMatch(/function controlOfParm[\s\S]*const plan = planOfParm\(p\)/);
+    expect(EDITOR_VUE).not.toMatch(/return controlOf\(p\.control as any\)/);
+    expect(EDITOR_VUE).toContain('hpe-cell__readonly');
+  });
+
   it('颜色铁律：右栏 scoped 样式不得写死十六进制 / rgb 颜色，全取壳 token', () => {
     const colors = scopedStyle.match(/#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)/g) || [];
     expect(colors).toEqual([]);
@@ -64,10 +82,13 @@ describe('Houdini 参数编辑器：右侧属性栏视觉契约', () => {
 
   it('比原版更好：搜索 / 折叠 / 重置 / 已接线 / 错误视图功能钩子全部保留', () => {
     for (const hook of [
-      'showParamSearch', 'toggleAllSections', 'resetAllParams', 'rowCanReset',
-      'node-content__wired', 'rsp-nodeerror', 'rsp-header-bus', 'data-port',
+      'showParamSearch', 'toggleAllSections', 'resetAllParams',
+      'hpeParms', 'HoudiniParamEditor', 'rsp-nodeerror', 'rsp-header-bus',
     ]) {
       expect(PANEL_VUE).toContain(hook);
+    }
+    for (const hook of ['data-port', 'hpe-row__wired', 'hpe-cell__reset', 'hpe-tabs']) {
+      expect(EDITOR_VUE).toContain(hook);
     }
   });
 });

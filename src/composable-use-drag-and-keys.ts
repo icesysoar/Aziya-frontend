@@ -38,6 +38,7 @@ import {
 import { addWireDot, moveWireDot, toggleDotPin, syncWireDotStore } from './node-wire-dots.ts';
 import { startNodeDrag, readNodeDragPayload, allowNodeDrop, startBlueprintDrag, readBlueprintDragPayload } from './node-canvas-drag.ts';
 import { isInterfaceNodeId } from './node-subgraph-interface.ts';
+import { subgraphEnterDetail } from './node-subgraph-container.ts';
 // 从库里**拖**一张蓝图到画布 = 摆一颗引用壳，与右键「添加到画布」同一个造壳口（blueprint-ref）。
 import { blueprintRefNode, findBlueprintDef } from './node-blueprint-ref.ts';
 import { loadBlueprintDefs } from './node-blueprint-manager.ts';
@@ -51,6 +52,7 @@ export const COMMAND_HANDLER_IDS = [
     'rotateInputConnections', 'armWireCut', 'armWireJoin', 'armBoxSelect', 'armLayoutMode',
     'autoLayoutSelected', 'toggleFlipH', 'flipV',
     'toggleWireValues', 'zoomResetSingle', 'queueActive', 'queueFailed', 'queueClose',
+    'exitSubgraph', 'enterSubgraph',
 ] as const;
 
 export type CommandHandlerId = (typeof COMMAND_HANDLER_IDS)[number];
@@ -884,6 +886,15 @@ export function useDragAndKeys(deps: any) {
             disarmWireMode(); disarmSelectMode();
             layoutArmed.value = true; layoutStrokeDone = false;
             setStatus('按住 A 划过节点：上/左排上游、下/右排下游，Shift 对齐 / Alt 分布', 'info');
+        },
+        // Houdini 21 h.pane.wsheet: U=Jump Up / I=Jump down（进入仍保留双击与右键）
+        exitSubgraph: () => { window.dispatchEvent(new CustomEvent('alpha-exit-subgraph')); },
+        enterSubgraph: () => {
+            const selected = (nodes.value as any[]).filter((n: any) => n.selected);
+            if (selected.length !== 1) { setStatus('请选中一个子图节点', 'warn'); return; }
+            const detail = subgraphEnterDetail(selected[0]);
+            if (!detail) { setStatus('选中的节点不是可进入的子图', 'warn'); return; }
+            window.dispatchEvent(new CustomEvent('alpha-enter-subgraph', { detail }));
         },
         toggleFlipH: () => { onToggleFlipH(); },
         flipV: () => {

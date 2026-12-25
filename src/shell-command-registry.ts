@@ -97,6 +97,9 @@ export const SHELL_COMMANDS: readonly ShellCommand[] = [
   { id: 'autoLayoutSelected', label: '排布选中节点（L，Houdini 式）', scope: 'canvas', key: s('l', { shift: false, preventDefault: true }), handler: 'dispatch' },
   { id: 'armLayoutMode', label: '排版手势（按住 A 划方向，Shift 对齐 / Alt 分布，Houdini 式）', scope: 'canvas', key: s('a', { shift: false, preventDefault: true }), handler: 'dispatch' },
   { id: 'armBoxSelect', label: '锁定框选（按住 S，Houdini 式）', scope: 'canvas', key: s('s', { shift: false, preventDefault: true }), handler: 'dispatch' },
+  // Houdini 21 h.pane.wsheet: U=Jump Up / I=Jump down to child network
+  { id: 'exitSubgraph', label: '返回上一层（U，Houdini 式）', scope: 'canvas', key: s('u', { preventDefault: true }), handler: 'dispatch' },
+  { id: 'enterSubgraph', label: '进入选中子图（I，Houdini 式）', scope: 'canvas', key: s('i', { preventDefault: true }), handler: 'dispatch' },
 ]
 
 /** 按 id 取命令 */

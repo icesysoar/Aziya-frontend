@@ -18,9 +18,23 @@ import type { PromotedParamDef } from './node-promote.ts'
 /** 壳端口的宽松形状（本文件只读它认识的几个键，不要求调用方交出完整 ShellPort） */
 export type AnyShellPort = Record<string, unknown>
 import type { ContainerSubgraph } from './node-subgraph-container.ts'
-/** 代理节点固定 id（派生件，绝不进文档） */
+/** 代理节点固定 id（派生件，绝不进文档）：根 id = 空槽增长块；每口一块用前缀 + 1-based 序号 */
 export const SG_INPUT_NODE_ID = '__sg_input__'
 export const SG_OUTPUT_NODE_ID = '__sg_output__'
+/** Houdini 21 原版 subnet 内部一处一个伪节点：`Sub-Network Input #N` / `Output #N` */
+export const SG_INPUT_NODE_PREFIX = '__sg_input__:'
+export const SG_OUTPUT_NODE_PREFIX = '__sg_output__:'
+/** 派生一块逐口伪节点的 id（不在文档里，写回前由 stripInterfaceView 剥掉） */
+export function interfaceNodeId(dir: 'in' | 'out', index: number): string {
+    return (dir === 'in' ? SG_INPUT_NODE_PREFIX : SG_OUTPUT_NODE_PREFIX) + String(index)
+}
+/** 一个 id 属于哪一侧的派生接口块；不是派生块返回 null */
+export function interfaceNodeDirOf(id: unknown): 'in' | 'out' | null {
+    const s = String(id ?? '')
+    if (s === SG_INPUT_NODE_ID || s.startsWith(SG_INPUT_NODE_PREFIX)) return 'in'
+    if (s === SG_OUTPUT_NODE_ID || s.startsWith(SG_OUTPUT_NODE_PREFIX)) return 'out'
+    return null
+}
 /** 代理节点的类型名（在 node-registry 注册组件；不是能力包型，故无 node.json） */
 export const SG_INPUT_NODE_TYPE = '子图入口'
 export const SG_OUTPUT_NODE_TYPE = '子图出口'
@@ -64,6 +78,9 @@ export function isNewSlotHandle(handleId: unknown): boolean {
  */
 export const SGIO_SLOT_W = 88
 export const SGIO_PAD = 10
+/** Houdini 21 逐口 `Sub-Network Input/Output #N` 伪节点瓦片尺寸与竖排步距 */
+export const SGIO_TILE_W = 148
+export const SGIO_TILE_STEP = 64
 /** 空块（只有那颗空槽）时给那句「怎么让它不空」留的位置：比两格宽一点，句子不必折行 */
 const SGIO_EMPTY_MIN_W = 260
 
@@ -222,9 +239,9 @@ export interface EdgeLike {
   targetHandle?: string | null
 }
 
-/** 这一格是不是代理节点（按 id 认，不按类型名 —— 类型名是显示用的） */
+/** 这一格是不是代理节点（按 id 认，不按类型名 —— 类型名是显示用的；含逐口派生的 #N 块） */
 export function isInterfaceNodeId(id: unknown): boolean {
-  return id === SG_INPUT_NODE_ID || id === SG_OUTPUT_NODE_ID
+  return interfaceNodeDirOf(id) !== null
 }
 
 /** 代理节点的把手 id（出口侧/入口侧各一种前缀，逐端口唯一） */
@@ -554,17 +571,15 @@ export function buildInterfaceView(
         visible: portShowsOnBlock(src, isDriven, !!(target && node && resolved)),
       }
       list.push(row)
+      const slotNo = list.length
       ports.push({ dir, ...row })
       if (!target || !node || !resolved) continue
-      // 每一格都画线（，用户拿 ComfyUI 的入口块并排对照后定的）：
-      // 从入口块一路拉到里面那一行的插座上 —— 于是"这格暴露的是谁"是看得见的，不用猜。
-      // 格子显示成不能填」），但"还能不能填"从来不是由这根线说的，由 `state` 与壳上那一行的
-      // 灰态说（`computedDisabled` 同一条：连上 ⇒ 不可填，不是消失）—— 那条理由站不住，
-      // 代价就是你截图里那样：入口块上只有 5 根线，另外 7 格在块上根本不出现。
+      // Houdini 21 原版：每口一块 `Sub-Network Input/Output #N` 伪节点，从那一块
+      // 一路拉到内部节点对应的插座上 —— "这格暴露的是谁"看得见，不用猜。
       if (dir === 'in') {
-        edges.push({ id: `sgl_in_${id}`, source: SG_INPUT_NODE_ID, target: target.nodeId, sourceHandle: interfaceHandleId('out', id), targetHandle: target.handle })
+        edges.push({ id: `sgl_in_${id}`, source: interfaceNodeId('in', slotNo), target: target.nodeId, sourceHandle: interfaceHandleId('out', id), targetHandle: target.handle })
       } else {
-        edges.push({ id: `sgl_out_${id}`, source: target.nodeId, target: SG_OUTPUT_NODE_ID, sourceHandle: target.handle, targetHandle: interfaceHandleId('in', id) })
+        edges.push({ id: `sgl_out_${id}`, source: target.nodeId, target: interfaceNodeId('out', slotNo), sourceHandle: target.handle, targetHandle: interfaceHandleId('in', id) })
       }
     }
     return list
@@ -600,30 +615,51 @@ export function buildInterfaceView(
     const width = sgioBlockWidth(slots, visibleCount === 0)
     return { slots, width, x: Math.round(centerX - width / 2) }
   }
-  const inAt = placeBlock(inList.filter((p) => p.visible !== false).length)
-  const outAt = placeBlock(outList.filter((p) => p.visible !== false).length)
+  const emptyInAt = placeBlock(0)
+  const emptyOutAt = placeBlock(0)
+  const rootX = seen ? Math.round(minX) : 0
 
-  // 两块**永远都在**（旧写法是「接口段有格子才长这块」）：那颗空槽是「长出第一格」的唯一落点，
-  // 一块不存在的边界上没有东西可拖 —— 一颗新建的子图里第一个端口就永远暴露不出来，
-  // 而界面上只写着「还没有对外输入端口」，那读起来像"没有"而不是"没地方接"。
+  // Houdini 21 原版 subnet/HDA 内部（nodes.zip!sop/subnet.txt、network.zip!organize.txt:312-344）：
+  // 外部每一个输入口对应内部一块独立 `Sub-Network Input #N` 伪节点，输出同理；
+  // 不再是 ComfyUI 式「一块聚合连入 + 一块聚合连出」。空槽增长块（根 id）永远保留，
+  // 它是「长出下一格」的唯一落点 —— 一颗新建的子图里第一个端口才有地方接。
   const nodes: InterfaceNode[] = [
+    ...inList.map((row, i) => ({
+      id: interfaceNodeId('in', i + 1),
+      type: SG_INPUT_NODE_TYPE,
+      position: { x: rootX, y: topY - 150 - (inList.length - 1 - i) * SGIO_TILE_STEP },
+      data: {
+        label: `Sub-Network Input #${i + 1}`, dir: 'in', ports: [row], title: row.label,
+        index: i + 1, single: true,
+        slots: 1, width: SGIO_TILE_W, rename: opts.rename, reorder: opts.reorder,
+      },
+    })),
+    ...outList.map((row, i) => ({
+      id: interfaceNodeId('out', i + 1),
+      type: SG_OUTPUT_NODE_TYPE,
+      position: { x: rootX, y: bottomY + 90 + i * SGIO_TILE_STEP },
+      data: {
+        label: `Sub-Network Output #${i + 1}`, dir: 'out', ports: [row], title: row.label,
+        index: i + 1, single: true,
+        slots: 1, width: SGIO_TILE_W, rename: opts.rename, reorder: opts.reorder,
+      },
+    })),
     {
       id: SG_INPUT_NODE_ID,
       type: SG_INPUT_NODE_TYPE,
-      position: { x: inAt.x, y: topY - 150 },
+      position: { x: emptyInAt.x, y: topY - 150 - inList.length * SGIO_TILE_STEP - 28 },
       data: {
-        label: '连入', dir: 'in', ports: inList, title: '连入（外部供值）',
-        slots: inAt.slots, width: inAt.width, rename: opts.rename, reorder: opts.reorder,
+        label: '连入', dir: 'in', ports: [], title: '新增输入口',
+        slots: 0, width: emptyInAt.width, rename: opts.rename, reorder: opts.reorder,
       },
     },
     {
       id: SG_OUTPUT_NODE_ID,
       type: SG_OUTPUT_NODE_TYPE,
-      position: { x: outAt.x, y: bottomY + 90 },
+      position: { x: emptyOutAt.x, y: bottomY + 90 + outList.length * SGIO_TILE_STEP + 12 },
       data: {
-        // 同上（label 一处理由见连入块那段）
-        label: '连出', dir: 'out', ports: outList, title: '连出（交回外部）',
-        slots: outAt.slots, width: outAt.width, rename: opts.rename, reorder: opts.reorder,
+        label: '连出', dir: 'out', ports: [], title: '新增输出口',
+        slots: 0, width: emptyOutAt.width, rename: opts.rename, reorder: opts.reorder,
       },
     },
   ]
@@ -704,7 +740,7 @@ export function applyInterfaceConnect(
   /** 把手 id 里的端口名（三段格式才有；裸把手名原样交回 —— 把它变成空串就等于没名字了） */
   const portNameOfHandle = (h: string) => handlePortNameOf(h) || h
 
-  if (params.source === SG_INPUT_NODE_ID) {
+  if (interfaceNodeDirOf(params.source) === 'in') {
     const handle = String(params.sourceHandle ?? '')
     // 落在空槽上 = **长一格**；落在已有那一格上 = 改这一格接的是谁。两个落点两件事。
     const growing = isNewSlotHandle(handle)
@@ -797,7 +833,7 @@ export function applyInterfaceConnect(
     return { inputs, outputs, changed: true, note: `已把「${targetHandle}」记为这一格的内部落点` }
   }
 
-  if (params.target === SG_OUTPUT_NODE_ID) {
+  if (interfaceNodeDirOf(params.target) === 'out') {
     const srcNodeId = String(params.source ?? '')
     const srcNode = findInner(srcNodeId)
     if (!srcNode) {
@@ -848,7 +884,7 @@ export function applyInterfaceDisconnect(
     if (!after || stillWired(after, driven)) return { list, removed: false }
     return { list: list.filter((p) => p !== after), removed: true }
   }
-  if (edge.source === SG_INPUT_NODE_ID) {
+  if (interfaceNodeDirOf(edge.source) === 'in') {
     const portId = String(edge.sourceHandle || '').replace(SG_OUT_HANDLE, '')
     const port = inputs.find((p) => String(p?.id ?? '') === portId)
     const allParams = readPromotedParams(sub)
@@ -871,7 +907,7 @@ export function applyInterfaceDisconnect(
     if (dropped.removed) return { inputs: dropped.list, outputs, removed: portId, note: `内部那根线断了，外面也没接 —— 撤掉这一格「${portId}」` }
     return { inputs: dropped.list, outputs, cleared: portId, note: `已断开「${portId}」的内部落点` }
   }
-  if (edge.target === SG_OUTPUT_NODE_ID) {
+  if (interfaceNodeDirOf(edge.target) === 'out') {
     const portId = String(edge.targetHandle || '').replace(SG_IN_HANDLE, '')
     const cleared = outputs.map((p) => (String(p?.id ?? '') === portId ? { ...(p as Record<string, unknown>), from: undefined } : p))
     const dropped = dropIfDead(cleared, portId, opts.drivenOut)

@@ -2616,6 +2616,49 @@
   font: var(--an-font-caption);
   color: var(--an-muted-foreground);
 }
+/* ── Houdini 21 逐口 `Sub-Network Input/Output #N` 伪节点瓦片 ──────────
+   外部接口段每一格派生一块独立小瓦片（nodes.zip!sop/subnet.txt、network.zip!organize.txt:312-344），
+   不用 ComfyUI 式聚合括号条；标题行 = 类型名 + #N 编号，正文 = 端口名 + 朝内容侧的把手。 */
+.alpha-node.alpha-node--subgraph-io.alpha-node--subgraph-io--tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 0;
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-sm);
+  background: var(--an-card, var(--an-bg-soft));
+  box-shadow: none;
+  box-sizing: border-box;
+  --an-port-gap: 24px;
+}
+.alpha-sgio-tile__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--an-divider);
+  font: var(--an-font-caption);
+  color: var(--an-muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+.alpha-sgio-tile__kind { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.alpha-sgio-tile__num { flex: 0 0 auto; font-weight: 600; color: var(--an-card-foreground); }
+.alpha-sgio-tile__body {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 4px 8px;
+  color: var(--an-card-foreground);
+}
+.alpha-sgio-tile__body .alpha-sgio__name { flex: 1 1 auto; text-align: center; }
+.alpha-sgio-tile__handle { position: absolute; left: 50%; transform: translateX(-50%); }
+.alpha-node--subgraph-io--tile.alpha-node--subgraph-io--in .alpha-sgio-tile__handle { bottom: -5px; }
+.alpha-node--subgraph-io--tile.alpha-node--subgraph-io--out .alpha-sgio-tile__handle { top: -5px; }
 /* 空态那句话改垂直居中（头部占了另一侧，不再挤同一行；原规则只做了水平居中） */
 .alpha-node--subgraph-io .alpha-sgio__empty {
   line-height: normal;

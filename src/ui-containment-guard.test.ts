@@ -77,11 +77,12 @@ describe('壳级 UI 防越界硬约束', () => {
   })
 
   it('回归：属性栏参数行两列都允许收缩，标签列不竖排', () => {
-    const vue = read(RIGHT_CSS)
-    const row = ruleOf(vue, '.rsp-param-row')
-    const label = ruleOf(vue, '.rsp-param-label')
+    const editor = read('src/ui-HoudiniParamEditor.vue')
+    const row = ruleOf(editor, '.hpe-row')
+    const label = ruleOf(editor, '.hpe-row__text')
     expect(row).toContain('minmax(0, 1fr)')
     expect(label).toContain('white-space: nowrap')
     expect(label).toContain('text-overflow: ellipsis')
+    expect(read('src/ui-right-side-panel.css')).toContain('--hpe-label-w: 40%')
   })
 })

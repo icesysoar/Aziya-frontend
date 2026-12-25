@@ -49,6 +49,12 @@ export interface PromotedParamDef {
   disabledWhen?: string
   /** 参数帮助 */
   help?: string
+  /** Houdini 21 参数界面树字段（Folder / joinnext / nolabel） */
+  folder?: string
+  folderType?: string
+  folderGroup?: string
+  joinnext?: boolean
+  nolabel?: boolean
   /** 控件规格覆盖（新增参数或显式指定时用；缺省按内部节点 widget 规格） */
   widget?: unknown
 }
@@ -95,6 +101,11 @@ function normalizePromotedParam(raw: unknown, index: number): PromotedParamDef |
   if (typeof raw.hiddenWhen === 'string' && raw.hiddenWhen.trim()) out.hiddenWhen = raw.hiddenWhen.trim()
   if (typeof raw.disabledWhen === 'string' && raw.disabledWhen.trim()) out.disabledWhen = raw.disabledWhen.trim()
   if (typeof raw.help === 'string' && raw.help.trim()) out.help = raw.help.trim()
+  if (typeof raw.folder === 'string' && raw.folder.trim()) out.folder = raw.folder.trim()
+  if (typeof raw.folderType === 'string' && raw.folderType.trim()) out.folderType = raw.folderType.trim()
+  if (typeof raw.folderGroup === 'string' && raw.folderGroup.trim()) out.folderGroup = raw.folderGroup.trim()
+  if (raw.joinnext === true) out.joinnext = true
+  if (raw.nolabel === true) out.nolabel = true
   return out
 }
 
@@ -163,6 +174,11 @@ function serializeParam(p: PromotedParamDef): Record<string, unknown> {
   if (p.hiddenWhen) out.hiddenWhen = p.hiddenWhen
   if (p.disabledWhen) out.disabledWhen = p.disabledWhen
   if (p.help) out.help = p.help
+  if (p.folder) out.folder = p.folder
+  if (p.folderType) out.folderType = p.folderType
+  if (p.folderGroup) out.folderGroup = p.folderGroup
+  if (p.joinnext) out.joinnext = true
+  if (p.nolabel) out.nolabel = true
   return out
 }
 
@@ -225,7 +241,7 @@ export function promoteWidgetToDefinition(
 /** 新建一个不绑定内部节点的参数（参数界面「新建参数」入口）。 */
 export function createStandaloneParam(
   def: Record<string, unknown> | null | undefined,
-  input: { key?: string; label?: string; type?: string; defaultValue?: unknown; order?: number; widget?: unknown; group?: string; help?: string; disabledWhen?: string; hiddenWhen?: string },
+  input: { key?: string; label?: string; type?: string; defaultValue?: unknown; order?: number; widget?: unknown; group?: string; help?: string; disabledWhen?: string; hiddenWhen?: string; folder?: string; folderType?: string; folderGroup?: string; joinnext?: boolean; nolabel?: boolean },
 ): { def: Record<string, unknown>; param: PromotedParamDef | null; added: boolean } {
   const base: Record<string, unknown> = isPlainObj(def) ? { ...def } : {}
   const existing = readPromotedParams(base)
@@ -247,6 +263,11 @@ export function createStandaloneParam(
     ...(input.help ? { help: String(input.help) } : {}),
     ...(input.disabledWhen ? { disabledWhen: String(input.disabledWhen) } : {}),
     ...(input.hiddenWhen ? { hiddenWhen: String(input.hiddenWhen) } : {}),
+    ...(input.folder ? { folder: String(input.folder) } : {}),
+    ...(input.folderType ? { folderType: String(input.folderType) } : {}),
+    ...(input.folderGroup ? { folderGroup: String(input.folderGroup) } : {}),
+    ...(input.joinnext ? { joinnext: true } : {}),
+    ...(input.nolabel ? { nolabel: true } : {}),
   }
   const nextDef = writePromotedParams(base, [...existing, param])
   return { def: nextDef, param, added: true }

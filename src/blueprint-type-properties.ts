@@ -122,6 +122,12 @@ export interface ParamInterfacePatch {
   hiddenWhen?: string
   disabledWhen?: string
   help?: string
+  /** Houdini 21 参数界面树（Folder 四型 + joinnext + nolabel） */
+  folder?: string
+  folderType?: string
+  folderGroup?: string
+  joinnext?: boolean
+  nolabel?: boolean
   importedFrom?: { nodeId: string; widgetKey: string } | null
 }
 
@@ -134,10 +140,15 @@ export function updateParamInDef(def: unknown, key: string, patch: ParamInterfac
     if (patch.label !== undefined && String(patch.label).trim()) next.name = String(patch.label).trim()
     if (patch.type !== undefined && String(patch.type).trim()) next.type = String(patch.type).trim()
     if ('defaultValue' in patch) next.defaultValue = patch.defaultValue
-    for (const f of ['group', 'hiddenWhen', 'disabledWhen', 'help'] as const) {
+    for (const f of ['group', 'hiddenWhen', 'disabledWhen', 'help', 'folder', 'folderType', 'folderGroup'] as const) {
       if (patch[f] === undefined) continue
       const v = String(patch[f] ?? '').trim()
       if (v) next[f] = v
+      else delete next[f]
+    }
+    for (const f of ['joinnext', 'nolabel'] as const) {
+      if (patch[f] === undefined) continue
+      if (patch[f]) next[f] = true
       else delete next[f]
     }
     if (patch.importedFrom !== undefined) {
