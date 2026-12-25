@@ -17,6 +17,10 @@ import type { ShellPort } from './node-subgraph-container.ts';
 import { renderNodeTile } from './node-tile-view.ts';
 import { useNodeResize } from './composable-use-node-resize.ts';
 import { nodeStatus } from './core-execution-status.ts';
+// HDA 1:1 三态徽标（锁 / 开锁 / 开锁+未保存点）的唯一判据
+import { blueprintBadgeOf } from './blueprint-lock-state.ts';
+// 牌面四槽旗标点击派发（与普通节点同一入口；显示旗点亮时就是板右端蓝条）
+import { dispatchNodeFlagToggle } from './node-flag-family-wiring.ts';
 import { logger } from './core-logger.ts';
 
 // 蓝图容器节点类型色 (对齐设计规范 --an-type-blueprint)
@@ -72,21 +76,6 @@ export default defineComponent({
     if (!props.data.inputs) props.data.inputs = [];
     if (!props.data.outputs) props.data.outputs = [];
     if (!props.data.widgetValues) props.data.widgetValues = reactive({});
-
-    // 双击标题改名（2026-10-29 用户裁定，参考空UI/ComfyUI）。本地态必须住 setup ——；与边界块改名同一坑：render 体里的 ref 每次重渲染都是新的，handler 写进的是上一个；提交只写 display 名（blueprintName），类型 id / blueprintId 一个字节不动；v29 落点变化：名字住在瓦片牌外（Houdini 原样），双击名字 = 改名（onNameDblclick 接进共享瓦片）
-    const titleEditing = ref(false);
-    const titleDraft = ref('');
-    function startTitleEdit(e: MouseEvent) {
-      e.stopPropagation();
-      titleDraft.value = String(props.data.blueprintName || props.data.label || '');
-      titleEditing.value = true;
-    }
-    function commitTitleEdit() {
-      if (!titleEditing.value) return;
-      titleEditing.value = false;
-      const v = titleDraft.value.trim();
-      if (v) props.data.blueprintName = v;
-    }
 
     // 双击进入子图 (PB3: 通过 window CustomEvent 通知 CanvasPanel 加载, 避免响应式 watch 链自递归)；双模式: 蓝图型传 blueprintId(uuid), 实例型传 subgraph 副本 (data.subgraph 深拷贝, 与契约层 loadContainerView 一致)；v29 入口：双击**瓦片**（与普通节点双击开独立页同一手势位）+ 下巴那颗「进入」芯片
     function onDoubleClick(e: MouseEvent) {
@@ -144,11 +133,14 @@ export default defineComponent({
 
     return () => {
       const locked = props.data.locked;
+      const badge = blueprintBadgeOf(props.data);
       // 「引用」与「实例」的判据不写在这里 —— 调 blueprint-ref 那一份（引擎、后端、；右键菜单三处问的是同一件事，两处各写一遍就是两份答案）；注意 hydrated 的引用**也**带 data.subgraph（那份只在屏上），所以不能再用；「有没有 subgraph」来分这两件事，否则引用会被说成实例
       const isRef = !!props.data.blueprintId;
       // 把手 id 方案与「这一颗现在有没有内容」绑，不与「它是引用还是实例」绑：引用被水合之后同样带着内容段，它的壳端口用的是接口段里的端口 id（与外部边的重连同源）；只有那种「type 就是蓝图 UUID、端口靠类型名拼」的旧 LiteGraph 引用才走三段格式
       const hasContent = !!(props.data.subgraph && typeof props.data.subgraph === 'object');
-      const name = props.data.blueprintName || '子图蓝图';
+      // 显示名与属性栏同一条链：属性栏改名写 data.title，节点必须念同一个名字（曾经各念各的）
+      const name = String(props.data.title || props.data.blueprintName || '子图蓝图');
+      const origName = String(props.data.blueprintName || '');
       const inputs = props.data.inputs || [];
       const outputs = props.data.outputs || [];
       // 定义里的提升参数接口（名字/类型/默认值/顺序）驱动实例端口与可写格子渲染。
@@ -232,24 +224,28 @@ export default defineComponent({
             const why = String(props.data.bpDefsFailed || '');
             return why
               ? `蓝图清单没读到（${why}）—— 这一颗现在没有内容，不是这张蓝图是空的`
-              : `找不到这份蓝图「${bpName}」—— 可能被删了或改了名，右键「从蓝图重载」再问一次`;
+              : `找不到这份蓝图「${bpName}」—— 可能被删了或改了名，右键 Match Current Definition 再问一次`;
           }
-          return locked
-            ? `蓝图「${bpName}」的引用 · 双击只看看内容（锁定：这里填的值只归这一页的这颗引用，存盘也在这一页，不会写回共享蓝图）· 右键可解锁或解包成本页实例`
-            : `蓝图「${bpName}」的引用 · 双击进去编辑 · 退出时改动写回这份共享蓝图（用它的页面一起变）`;
+          if (locked) {
+            return `蓝图「${bpName}」的引用 · 双击只看看内容（锁定：这里填的值只归这一页的这颗引用，存盘也在这一页，不会写回共享蓝图）· 右键 Allow Editing of Contents 或解包成本页实例`;
+          }
+          return badge.state === 'dirty'
+            ? `蓝图「${bpName}」的引用 · 已解锁 · 有未保存改动（改在会话内存里）· Save Node Type 写入蓝图库 / Match Current Definition 丢弃并回锁`
+            : `蓝图「${bpName}」的引用 · 已解锁（无未保存改动）· 双击进去编辑，改动记入会话内存定义，Save Node Type 才落库`
         }
         if (!hasContent) return '这颗容器里还没有内容 —— 既不是蓝图引用也没有子图，没有可进的地方';
         return '双击进入子图 · 里面的改动会写回这颗容器';
       }
 
       // ── 下巴（v29.2 两颗图标钮）─────────────────────────────────────────；① 锁（闭锁/开锁）= 状态 + 开关：图标形状即状态（锁定 or 可写），点击切换；data.locked（与右键菜单「解锁/锁定」同一位翻转，不另起第二份语义）；② 四格（feather grid）= **进入**：点击进子图（v29.2 起 chevron 退役 ——；用户：「用四方形的图标代替掉那一个」；可写格子数降级进它的 title）；不再列可写格子清单、不写「N 节点」计数、不写文字牌
-      function chinButton(paths: string[], cls: string, title: string, aria: string, onClick: (e: MouseEvent) => void, disabled = false) {
+      function chinButton(paths: string[], cls: string, title: string, aria: string, onClick: (e: MouseEvent) => void, disabled = false, dot = false) {
         return h('button', {
           type: 'button',
           // nodrag：按钮上按下去是点按，不是拖卡（与改名输入框同一手势约定）
-          class: [cls, 'nodrag'],
+          class: [cls, 'nodrag', dot ? 'is-dirty' : null],
           title,
           'aria-label': aria,
+          'data-badge-state': cls.includes('bp-lock') ? badge.state : undefined,
           disabled,
           onClick,
         }, [
@@ -261,10 +257,13 @@ export default defineComponent({
             'stroke-linecap': 'round',
             'stroke-linejoin': 'round',
             'aria-hidden': 'true',
-          }, paths.map((d) => h('path', { d }))),
+          }, [
+            ...paths.map((d) => h('path', { d })),
+            // 第三态：解锁图标右上角一枚未保存点（不加文字牌）
+            ...(dot ? [h('circle', { cx: 19, cy: 5, r: 3, fill: 'currentColor', stroke: 'none', class: 'alpha-node__bp-dirty-dot' })] : []),
+          ]),
         ]);
       }
-      const ICON_GRID = ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M14 14h7v7h-7z', 'M3 14h7v7H3z'];
       const ICON_LOCK = ['M7 11V7a5 5 0 0 1 10 0v4', 'M5 11h14v10H5z'];
       const ICON_UNLOCK = ['M7 11V7a5 5 0 0 1 9.9-1', 'M5 11h14v10H5z'];
 
@@ -311,55 +310,37 @@ export default defineComponent({
         ...outputLabels,
 
         // ─── 瓦片 = 普通节点同一颗（共享件）；双击 = 进入子图，双击名字 = 改名 ───
+        // 图标用 Houdini subnet 的橙色文件夹（原版截图 18:53），不再是通用立方体
         renderNodeTile(name, null, props, {
           displayTitle: name,
+          // 原名灰显第二行（Houdini 双名）：只有属性栏改过名（data.title 与原名不同）才出现
+          origName: origName && origName !== name ? origName : '',
           onToggle: onDoubleClick,
-          onNameDblclick: startTitleEdit,
-          iconOverride: 'blueprint',
+          // 四槽旗标按钮与普通节点同一派发口（显示旗 = 蓝条、锁/忽略/模板各亮各槽）
+          onFlagClick: (slot: number, e: MouseEvent) => {
+            dispatchNodeFlagToggle(props.id, name, slot, !!(e && e.shiftKey));
+          },
+          // 双击名字也进子图（Houdini 双击节点任意处 = 进入）；改名走属性栏（与节点显示同一条链）
+          iconOverride: (props.data && props.data.bpIcon) ? String(props.data.bpIcon) : 'subnet',
+          chipColor: 'var(--an-subnet-folder)',
         }),
 
-        // ─── 改名输入框：盖在牌外名字那个位置（CSS 绝对定位，见 __bp-title-input 规则）───
-        titleEditing.value
-          ? h('input', {
-              class: 'alpha-node__bp-title-input nodrag',
-              value: titleDraft.value,
-              'aria-label': '重命名子图',
-              onVnodeMounted: (vn: { el?: unknown }) => {
-                const el = vn.el as HTMLInputElement | null;
-                el?.focus?.(); el?.select?.();
-              },
-              onMousedown: (e: MouseEvent) => e.stopPropagation(),
-              onClick: (e: MouseEvent) => e.stopPropagation(),
-              onDblclick: (e: MouseEvent) => e.stopPropagation(),
-              onInput: (e: Event) => { titleDraft.value = (e.target as HTMLInputElement).value; },
-              onKeydown: (e: KeyboardEvent) => {
-                if (e.key === 'Enter') { e.preventDefault(); commitTitleEdit(); }
-                else if (e.key === 'Escape') { e.preventDefault(); titleEditing.value = false; }
-              },
-              onBlur: commitTitleEdit,
-            })
-          : null,
-
-        // ─── 下巴条：锁（点击切换锁定/解锁）+ 四格（点击进入，chevron 已退役）───
-        h('div', { class: 'alpha-node__bp-chin' }, [
-          chinButton(
-            locked ? ICON_LOCK : ICON_UNLOCK,
-            'alpha-node__bp-lock',
-            locked
-              ? '锁定：这一页填的值只归这颗节点，不写回共享蓝图 · 点击解锁'
-              : '可写：退出这一层时改动写回共享蓝图 · 点击锁定',
-            locked ? '解锁蓝图' : '锁定蓝图',
-            (e: MouseEvent) => { e.stopPropagation(); props.data.locked = !props.data.locked; },
-          ),
-          chinButton(
-            ICON_GRID,
-            'alpha-node__bp-enter',
-            hintText() + (writableCount > 0 ? ' · ' + writableCount + ' 个可写格子' : ''),
-            '进入子图',
-            (e: MouseEvent) => { e.stopPropagation(); onDoubleClick(e); },
-            !hasContent,
-          ),
-        ]),
+        // ─── 锁状态：HDA 角标（右上角小锁，与 Houdini HDA 一致，不再挂底部下巴条）───
+        // 进入 = 双击瓦片 或 按 I；进入按钮随下巴条一起退役
+        chinButton(
+          badge.icon === 'lock' ? ICON_LOCK : ICON_UNLOCK,
+          'alpha-node__bp-lock alpha-node__bp-corner',
+          badge.title + ' · ' + hintText() + (writableCount > 0 ? ' · ' + writableCount + ' 个可写格子' : ''),
+          badge.aria,
+          (e: MouseEvent) => {
+            e.stopPropagation();
+            // 三态：locked → 解锁（清 dirty）；unlocked → 回锁；dirty → 点锁不静默丢改动
+            if (badge.state === 'locked') { props.data.locked = false; props.data.bpDirty = false; }
+            else if (badge.state === 'unlocked') { props.data.locked = true; }
+          },
+          false,
+          badge.state === 'dirty',
+        ),
       ]);
     };
   },

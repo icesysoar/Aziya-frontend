@@ -1,15 +1,16 @@
 // @vitest-environment node
 /**
- * F02 编辑操作：20 个固定动作里已实现的 19 个可自动复现（新建/删除/复制/粘贴/连线/断线/选择/框选/
- * 移动/缩放/对齐/折叠/展开/分组/解组/搜索定位/跳到节点/重命名/导出图）；
- * 「注释」在节点图画布当前无数据模型与渲染，不造假动作 → F02_GAPS 如实登记（同步写 docs gaps）。
- * 另测 100 节点图跑完整动作场景耗时（不卡 = 单次场景在宽松预算内完成，实测耗时落证据）。
+ * F02 编辑操作：20 个固定动作全部可自动复现（新建/删除/复制/粘贴/连线/断线/选择/框选/
+ * 移动/缩放/对齐/折叠/展开/注释/分组/解组/搜索定位/跳到节点/重命名/导出图）；
+ * 「注释」由 C3 注释对象（src/node-comments.ts）补上，数据与渲染消费者均已落。
+ * 另测 100 节点图跑完整动作场景耗时（不卡 = 单次场景在宽松预算内完成）。
  */
 import { describe, expect, it } from 'vitest'
 import {
   F02_ACTION_NAMES,
   F02_GAPS,
   F02_IMPLEMENTED_ACTIONS,
+  addComment,
   GRAPH_ZOOM_MIN,
   GRAPH_ZOOM_MAX,
   emptyEditState,
@@ -37,23 +38,20 @@ import {
 } from './canvas-edit-actions-f02.ts'
 import { collapsedHiddenNodeIds, groupMemberIds } from './node-groups.ts'
 
-describe('F02 20 个默认动作盘点：19 个可复现 + 1 个如实缺口的注释', () => {
-  it('固定清单 20 个；实现与缺口互补不重不漏', () => {
+describe('F02 20 个默认动作盘点：全部可复现，无缺口', () => {
+  it('固定清单 20 个；实现清单与之逐一对应，缺口为空', () => {
     expect(F02_ACTION_NAMES).toEqual([
       '新建', '删除', '复制', '粘贴', '连线', '断线', '选择', '框选', '移动', '缩放',
       '对齐', '折叠', '展开', '注释', '分组', '解组', '搜索定位', '跳到节点', '重命名', '导出图',
     ])
     expect(F02_ACTION_NAMES.length).toBe(20)
-    expect(F02_IMPLEMENTED_ACTIONS.length).toBe(19)
-    expect(F02_GAPS.length).toBe(1)
-    expect(F02_GAPS[0].action).toBe('注释')
-    const covered = [...F02_IMPLEMENTED_ACTIONS, ...F02_GAPS.map((g) => g.action)]
-    expect(new Set(covered).size).toBe(20)
-    for (const name of F02_ACTION_NAMES) expect(covered).toContain(name)
+    expect(F02_IMPLEMENTED_ACTIONS.length).toBe(20)
+    expect(F02_GAPS.length).toBe(0)
+    expect([...F02_IMPLEMENTED_ACTIONS]).toEqual([...F02_ACTION_NAMES])
   })
 })
 
-describe('F02 19 个动作逐一自动复现', () => {
+describe('F02 20 个动作逐一自动复现', () => {
   function base() {
     let s = emptyEditState()
     s = createNode(s, { id: 'a', type: '合并', x: 0, y: 0 })
@@ -205,12 +203,28 @@ describe('F02 19 个动作逐一自动复现', () => {
     expect(r2.state.nodes.find((n) => n.id === 'b')!.data.title).toBe('主合并 2')
   })
 
-  it('导出图：纯 JSON（不含函数/未定义），含节点/边/分组/视口且可解析回同量', () => {
+  it('注释：添加注释落 comments（id 不撞、默认尺寸、文本可写），不进 nodes/edges', () => {
+    let s = base()
+    s = addComment(s, { id: 'note', text: '这里是说明', x: 12, y: 34 })
+    s = addComment(s, { text: '第二块', x: 0, y: 0 })
+    expect(s.comments.length).toBe(2)
+    expect(new Set(s.comments.map((c) => c.id)).size).toBe(2)
+    expect(s.comments[0].id).toBe('note')
+    expect(s.comments[0].text).toBe('这里是说明')
+    expect(s.comments[0].x).toBe(12)
+    expect(s.comments[0].y).toBe(34)
+    expect(s.comments[0].width).toBeGreaterThan(0)
+    expect(s.nodes.length).toBe(3)
+    expect(s.edges.length).toBe(0)
+  })
+
+  it('导出图：纯 JSON（不含函数/未定义），含节点/边/分组/注释/视口且可解析回同量', () => {
     let s = base()
     s = connect(s, { source: 'a', target: 'b', sourceHandle: 'OUT', targetHandle: 'IN' })
     s = selectNodes(s, ['b', 'c'])
     s = groupSelection(s, { id: 'g1', name: '组一' })
     s = collapseGroup(s, 'g1')
+    s = addComment(s, { id: 'note1', text: '导出说明', x: 5, y: 6 })
     const text = exportGraph(s)
     expect(typeof text).toBe('string')
     const doc = JSON.parse(text)
@@ -219,14 +233,17 @@ describe('F02 19 个动作逐一自动复现', () => {
     expect(doc.edges.length).toBe(1)
     expect(doc.groups.length).toBe(1)
     expect(doc.groups[0].collapsed).toBe(true)
+    expect(doc.comments.length).toBe(1)
+    expect(doc.comments[0].text).toBe('导出说明')
     expect(doc.viewport).toEqual({ x: 0, y: 0, zoom: 1 })
     expect(text).not.toContain('undefined')
   })
 
-  it('全场景 runEditActionsScenario：19 步全 ok 且最终图不变量成立（无重复 id / 无悬空边）', () => {
+  it('全场景 runEditActionsScenario：20 步全 ok 且最终图不变量成立（无重复 id / 无悬空边）', () => {
     const run = runEditActionsScenario(base())
-    expect(run.steps.length).toBe(19)
+    expect(run.steps.length).toBe(20)
     for (const st of run.steps) expect(st.ok, `${st.action}: ${st.detail}`).toBe(true)
+    expect(run.steps.some((st) => st.action === '注释')).toBe(true)
     const s = run.state
     const ids = new Set(s.nodes.map((n) => n.id))
     expect(ids.size).toBe(s.nodes.length)
@@ -234,6 +251,8 @@ describe('F02 19 个动作逐一自动复现', () => {
       expect(ids.has(e.source), `悬空边源 ${e.source}`).toBe(true)
       expect(ids.has(e.target), `悬空边目标 ${e.target}`).toBe(true)
     }
+    const commentIds = new Set(s.comments.map((c) => c.id))
+    expect(commentIds.size).toBe(s.comments.length)
   })
 })
 
@@ -251,6 +270,6 @@ describe('F02 性能：100 节点图跑完整动作场景', () => {
     expect(doc.nodes.length).toBeGreaterThanOrEqual(100)
     // 宽松预算：实测通常 < 50ms；预算 1500ms 只拦数量级回归（O(n^2) 以上失控）
     expect(elapsed, `100 节点场景耗时 ${elapsed.toFixed(1)}ms 超 1500ms`).toBeLessThan(1500)
-    console.log(`[F02 perf] 100 节点图 19 动作 + 导出耗时 ${elapsed.toFixed(2)}ms`)
+    console.log(`[F02 perf] 100 节点图 20 动作 + 导出耗时 ${elapsed.toFixed(2)}ms`)
   })
 })

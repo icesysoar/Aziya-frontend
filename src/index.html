@@ -22,7 +22,7 @@
             (DOMPurify 默认剥正文里的 iframe, 那条更宽的放行没有开)。 -->
     <meta http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'unsafe-inline' aziya-package:; style-src 'self' 'unsafe-inline' aziya-package:; img-src 'self' data: blob: aziya-package: aziya-splash: http://127.0.0.1:* http://localhost:* https: http:; media-src 'self' data: blob: aziya-package: aziya-splash: http://127.0.0.1:* http://localhost:*; connect-src 'self' http://127.0.0.1:* https://127.0.0.1:* ws://127.0.0.1:* wss://127.0.0.1:* http://localhost:* https://localhost:* ws://localhost:* wss://localhost:*; font-src 'self' data: aziya-package:; worker-src 'self' blob: aziya-package:; frame-src 'self' http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'self'" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <!-- 暖启动键（2026-10-30，开发态整页 reload 时不重播品牌开场）。
          ⚠ 这一格是**键名的唯一真相源**：下面那段头内联脚本（首帧前）与
          src/lib/boot-screen.ts（模块加载后）都从这张 meta 读它 —— 不在 TS 里再抄一份

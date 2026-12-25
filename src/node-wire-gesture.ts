@@ -94,11 +94,18 @@ export function orderNodesByDraw(
 }
 
 export interface WireJoinDeps {
-    getNodeDef: (type: string) => any
-    /** 与拖拽连线同一个判据；不传时不拦（纯几何层不重复实现业务规则） */
-    canConnect?: (params: Record<string, unknown>) => boolean
-    /** 与全仓端口同一只构造器 */
-    handleOf: (name: string, type: string) => string
+  getNodeDef: (type: string) => any
+  /** 与拖拽连线同一个判据；不传时不拦（纯几何层不重复实现业务规则） */
+  canConnect?: (params: Record<string, unknown>) => boolean
+  /** 与全仓端口同一只构造器 */
+  handleOf: (name: string, type: string) => string
+  /**
+   * 节点当前真实渲染的把手 id（source=输出 / target=输入）。
+   * 能力包把 widgets 也编进 def.input.required，那些控件名不是把手；
+   * 真机若只按 def 推端口，第一对几乎必然是 widget 名 → 连接闸拒 → J 划过两颗连不出线。
+   * 传了就只从真实把手里挑（与手写拖拽完全同一批候选），不传时保留 def 推导供纯几何单测。
+   */
+  handlesOf?: (nodeId: string) => { output: string[]; input: string[] } | undefined
 }
 
 /**
@@ -113,41 +120,56 @@ export function planJoinConnections(
 ): { source: string; target: string; sourceHandle: string; targetHandle: string }[] {
     const byId = new Map(nodes.map((n) => [String(n.id), n]))
     const out: { source: string; target: string; sourceHandle: string; targetHandle: string }[] = []
-    for (let i = 1; i < orderedIds.length; i++) {
-        const source = byId.get(orderedIds[i - 1])
-        const target = byId.get(orderedIds[i])
-        if (!source || !target || source.id === target.id) continue
+    /** 试连一对节点：输出 → 输入，取第一对通过连接闸的端口组合 */
+    const planOne = (fromId: string, toId: string) => {
+        const source = byId.get(fromId)
+        const target = byId.get(toId)
+        if (!source || !target || source.id === target.id) return null
         const sDef = deps.getNodeDef(String(source.type || ''))
         const tDef = deps.getNodeDef(String(target.type || ''))
-        if (!sDef || !tDef) continue
-        const sTypes = sDef.output_port_types || {}
-        const tTypes = tDef.input_port_types || {}
-        const outputs = (sDef.output_name || []).map((name: string) => ({ name, type: sTypes[name] || 'STRING' }))
-        const tOrder = tDef.input_order || {}
-        const tNames = [
-            ...(tOrder.required || Object.keys(tDef.input?.required || {})),
-            ...(tOrder.optional || Object.keys(tDef.input?.optional || {})),
-        ].filter((name: string) => !name.startsWith('_'))
-        const inputs = tNames.map((name: string) => ({ name, type: tTypes[name] || 'STRING' }))
-        let picked: { source: string; target: string; sourceHandle: string; targetHandle: string } | null = null
-        for (const o of outputs) {
-            for (const t of inputs) {
-                const params = {
-                    source: String(source.id), target: String(target.id),
+        const realS = deps.handlesOf?.(String(source.id))
+        const realT = deps.handlesOf?.(String(target.id))
+        const hasReal = !!(realS?.output.length && realT?.input.length)
+        if (!hasReal && (!sDef || !tDef)) return null
+        // 真实把手优先；无真实把手时才退回 def 推导（纯几何单测与未渲染场景）
+        const pairs: { sourceHandle: string; targetHandle: string }[] = hasReal
+            ? realS!.output.flatMap((oh) => realT!.input.map((ih) => ({ sourceHandle: oh, targetHandle: ih })))
+            : (() => {
+                const sTypes = sDef!.output_port_types || {}
+                const tTypes = tDef!.input_port_types || {}
+                const outputs = (sDef!.output_name || []).map((name: string) => ({ name, type: sTypes[name] || 'STRING' }))
+                const tOrder = tDef!.input_order || {}
+                const tNames = [
+                    ...(tOrder.required || Object.keys(tDef!.input?.required || {})),
+                    ...(tOrder.optional || Object.keys(tDef!.input?.optional || {})),
+                ].filter((name: string) => !name.startsWith('_'))
+                const inputs = tNames.map((name: string) => ({ name, type: tTypes[name] || 'STRING' }))
+                return outputs.flatMap((o: { name: string; type: string }) => inputs.map((t: { name: string; type: string }) => ({
                     sourceHandle: deps.handleOf(o.name, o.type),
                     targetHandle: deps.handleOf(t.name, t.type),
-                }
-                if (deps.canConnect && !deps.canConnect(params)) continue
-                picked = params
-                break
+                })))
+            })()
+        for (const pair of pairs) {
+            const params = {
+                source: String(source.id), target: String(target.id),
+                sourceHandle: pair.sourceHandle, targetHandle: pair.targetHandle,
             }
-            if (picked) break
+            if (deps.canConnect && !deps.canConnect(params)) continue
+            return params
         }
+        return null
+    }
+    for (let i = 1; i < orderedIds.length; i++) {
+        // Houdini 的 J 按「端口方向」接线，不按笔划方向：自下往上画同样要连成
+        // 上面那颗的输出 → 下面那颗的输入。正向不通就反过来试，两边都不通才跳过。
+        const a = orderedIds[i - 1]
+        const b = orderedIds[i]
+        const picked = planOne(a, b) || planOne(b, a)
         if (!picked) continue
         const duplicate = edges.some((e) =>
-            String(e.source) === picked!.source && String(e.target) === picked!.target
-            && String(e.sourceHandle ?? '') === picked!.sourceHandle
-            && String(e.targetHandle ?? '') === picked!.targetHandle)
+            String(e.source) === picked.source && String(e.target) === picked.target
+            && String(e.sourceHandle ?? '') === picked.sourceHandle
+            && String(e.targetHandle ?? '') === picked.targetHandle)
         if (!duplicate) out.push(picked)
     }
     return out

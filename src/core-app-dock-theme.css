@@ -390,23 +390,23 @@
   outline: none;
 }
 
-/* ── 多端适配（批次 1，docs/responsive-spec.md）：≥1024 且精细指针桌面零改动 ──
-   <1024 或粗指针（触屏）：分割条可抓热区由 8px 放大到 20px（视觉仍是 2px 细线），不依赖 hover 才出现。 */
+/* ── 多端适配（批次 1/4，docs/responsive-spec.md）：≥1024 且精细指针桌面零改动 ──
+   <1024 或粗指针（触屏）：分割条可抓热区由 8px 放大到 44px（视觉仍是 2px 细线），不依赖 hover 才出现。 */
 @media (max-width: 1023px), (pointer: coarse) {
   .app-dock .dv-split-view-container.dv-horizontal > .dv-sash-container > .dv-sash::before {
     content: '';
     position: absolute;
     top: 0;
     bottom: 0;
-    left: -6px;
-    right: -6px;
+    left: -20px;
+    right: -20px;
   }
   .app-dock .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash::before {
     content: '';
     position: absolute;
     left: 0;
     right: 0;
-    top: -6px;
-    bottom: -6px;
+    top: -20px;
+    bottom: -20px;
   }
 }

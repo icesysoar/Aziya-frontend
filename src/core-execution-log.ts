@@ -1,16 +1,14 @@
 // @ts-nocheck
-/* 日志深模块：归一 / 合并 / 清空水位 / 跨窗 / 落盘。候选 1 从 core-execution-status 拆出；跨窗出口可注入（setLogRelay），不再硬摸 window。 */
+/* 日志深模块：归一 / 跨窗 / 落盘。候选 1 从 core-execution-status 拆出；跨窗出口可注入（setLogRelay），不再硬摸 window。
+   2026-12-25 对齐原版 Houdini 日志格式：每条日志都成行，不再 3 秒合并计数；外部进程直写的行带 external 标记。 */
 import { ref } from 'vue';
 
 export const executionLogs = ref<any[]>([])
 export const nodeTimings = ref(new Map())
 let _logSeq = 0
 
-export const LOG_MERGE_WINDOW_MS = 3000
-const LEVEL_RANK = { debug: 1, info: 2, success: 3, warn: 4, error: 5 }
-function rankOf(level) { return LEVEL_RANK[level] || 2 }
-
-interface NormalizedLog { ts: number; level: string; type: string | null; nodeId: string | null; page: string | null; message: string; count: number }
+interface NormalizedLog { ts: number; level: string; type: string | null; nodeId: string | null; page: string | null; message: string; external: boolean }
+function boolOf(v: unknown): boolean { return v === true || v === 1 || v === '1' || v === 'true' }
 export function normalizeLogEntry(raw: unknown): NormalizedLog {
   const e = (raw && typeof raw === 'object') ? (raw as Record<string, unknown>) : {}
   const pick = (...keys: string[]) => { for (const k of keys) { const v = e[k]; if (v !== undefined && v !== null && v !== '') return v } return undefined }
@@ -19,7 +17,7 @@ export function normalizeLogEntry(raw: unknown): NormalizedLog {
   if (typeof rawTs === 'number' && Number.isFinite(rawTs) && rawTs > 0) ts = rawTs
   else if (typeof rawTs === 'string' && rawTs) { const d = new Date(rawTs); if (!Number.isNaN(d.getTime())) ts = d.getTime() }
   const rawLevel = String(pick('level', 'severity') ?? 'info').toLowerCase()
-  const level = rawLevel === 'warning' || rawLevel === 'notice' ? 'warn' : (rawLevel === 'err' || rawLevel === 'fail' || rawLevel === 'failed') ? 'error' : rawLevel === 'ok' ? 'success' : (rawLevel in LEVEL_RANK) ? rawLevel : 'info'
+  const level = rawLevel === 'warning' || rawLevel === 'notice' ? 'warn' : (rawLevel === 'err' || rawLevel === 'fail' || rawLevel === 'failed') ? 'error' : rawLevel === 'ok' ? 'success' : (rawLevel === 'debug' || rawLevel === 'info' || rawLevel === 'success' || rawLevel === 'warn' || rawLevel === 'error') ? rawLevel : 'info'
   const rawMsg = pick('message', 'msg', 'text', 'line', 'content')
   const message = rawMsg instanceof Error ? (rawMsg.stack || rawMsg.message) : (typeof rawMsg === 'object' ? JSON.stringify(rawMsg) : String(rawMsg ?? ''))
   return {
@@ -29,7 +27,7 @@ export function normalizeLogEntry(raw: unknown): NormalizedLog {
     nodeId: pick('nodeId', 'node_id', 'node') != null ? String(pick('nodeId', 'node_id', 'node')) : null,
     page: pick('page', 'workflow', 'wf', '工作流') != null ? String(pick('page', 'workflow', 'wf', '工作流')) : null,
     message,
-    count: Number(pick('count')) || 1,
+    external: boolOf(e.external),
   }
 }
 
@@ -40,22 +38,8 @@ function currentPageKeyOf(): string | null { try { return (_pageProvider && _pag
 function _pushExecutionLog(entry: unknown, opts?: { remote?: boolean }) {
   const remote = !!(opts && opts.remote)
   const n = normalizeLogEntry(entry)
-  const message = n.message
-  const level = n.level
-  const ts = n.ts
   const page = n.page || (remote ? null : currentPageKeyOf())
-  const type = n.type
-  const nodeId = n.nodeId
-  const all = executionLogs.value
-  const last = all.length ? all[all.length - 1] : null
-  if (last && last.message === message && last.page === page && ts - last.ts <= LOG_MERGE_WINDOW_MS) {
-    const escalate = rankOf(level) > rankOf(last.level)
-    const specific = !escalate && last.type === '提示' && type && type !== '提示'
-    const merged = { ...last, ts, level: escalate ? level : last.level, type: escalate || specific ? (type ?? last.type) : last.type, count: (last.count || 1) + (n.count || 1) }
-    executionLogs.value = [...all.slice(0, -1), merged]
-    return merged
-  }
-  const item = { id: ++_logSeq, ts, nodeId, type, level, page, message, count: n.count }
+  const item = { id: ++_logSeq, ts: n.ts, nodeId: n.nodeId, type: n.type, level: n.level, page, message: n.message, external: n.external }
   executionLogs.value = [...executionLogs.value, item].slice(-500)
   return item
 }
@@ -68,7 +52,7 @@ export function resetLogRelay(): void { _relayOverride = null }
 
 let _relaySeq = 0
 function _relayToOtherWindows(item: Record<string, any>) {
-  const payload = { ts: item.ts, nodeId: item.nodeId, type: item.type, level: item.level, page: item.page, message: item.message, count: item.count, _uid: `${item.ts}-${++_relaySeq}` }
+  const payload = { ts: item.ts, nodeId: item.nodeId, type: item.type, level: item.level, page: item.page, message: item.message, external: item.external, _uid: `${item.ts}-${++_relaySeq}` }
   if (_relayOverride) {
     _relaySeen.add(payload._uid)
     if (_relaySeen.size > 200) _relaySeen.clear()
@@ -100,7 +84,7 @@ export function enableLogFileSink() { _fileSinkOn = true }
 
 function _queueLogFile(item) {
   if (!_fileSinkOn) return
-  _fileQueue.push({ ts: item.ts, level: item.level, type: item.type, nodeId: item.nodeId, page: item.page, message: item.message, count: item.count, merged: item.count > 1 })
+  _fileQueue.push({ ts: item.ts, level: item.level, type: item.type, nodeId: item.nodeId, page: item.page, message: item.message, ...(item.external ? { external: true } : {}) })
   if (_fileQueue.length >= LOG_FILE_BATCH_MAX) { void _flushLogFile(); return }
   if (_fileTimer) return
   _fileTimer = setTimeout(() => { _fileTimer = null; void _flushLogFile() }, LOG_FILE_FLUSH_MS)

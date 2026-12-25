@@ -16,6 +16,8 @@ import { loadNodeDefs, isBlueprintUuid } from './node-registry.ts';
 import { embedLayout, extractLayout } from './core-serializer.ts';
 // ③: 分组形状归一与后端读回共用同一份判据（lib/node-groups.ts 是唯一实现）
 import { normalizeWorkflowGroups } from './node-groups.ts';
+// C3: 注释对象与分组并列随文档往返（同一份归一判据）
+import { normalizeWorkflowComments } from './node-comments.ts';
 // F03: 画布视口（缩放/平移）随 uiState 落盘
 import { sanitizeCanvasViewport } from './layout-keep-f03.ts';
 // ③: 旧中文类型 id → 现英文 id 的唯一映射（前后端与门禁共读 lib/node-type-names.ts）
@@ -70,7 +72,7 @@ export function currentPageKey(): string {
  * @param {string} name 工作流名称
  * @returns {Promise<boolean>}
  */
-export async function saveToServer(nodes, edges, name = '', layout = null, appLayout: unknown = undefined, groups: unknown = undefined) {
+export async function saveToServer(nodes, edges, name = '', layout = null, appLayout: unknown = undefined, groups: unknown = undefined, comments: unknown = undefined) {
   // 两次都带同一 baseVersion, 后到者被自己的服务端版本判 409 (实测「保存了却没存上」)。
   // 保存串行化: 后一个等前一个落定 (本地基线已随之更新) 再上送。
   const prev = _saveTail.catch(() => null);
@@ -78,13 +80,13 @@ export async function saveToServer(nodes, edges, name = '', layout = null, appLa
   _saveTail = new Promise<void>((r) => { release = r; });
   await prev;
   try {
-    return await doSaveToServer(nodes, edges, name, layout, appLayout, groups);
+    return await doSaveToServer(nodes, edges, name, layout, appLayout, groups, comments);
   } finally {
     release();
   }
 }
 
-async function doSaveToServer(nodes, edges, name, layout, appLayout, groups) {
+async function doSaveToServer(nodes, edges, name, layout, appLayout, groups, comments) {
   let echoPage = ''
   try {
     // vue-flow 格式直存 (version=2)
@@ -112,6 +114,8 @@ async function doSaveToServer(nodes, edges, name, layout, appLayout, groups) {
       // 传 undefined = 字段缺席、服务端保留，而不是把别人框好的组刷成空。
       // 显式传 [] 才是「这一张图确实一个组都没有了」（用户把组全拆了又保存）。
       ...(groups !== undefined ? { groups: normalizeWorkflowGroups(groups) } : {}),
+      // C3: 注释走与 groups 同一口径 —— undefined = 字段缺席（服务端保留），显式 [] = 这张图确实没注释了
+      ...(comments !== undefined ? { comments: normalizeWorkflowComments(comments) } : {}),
     };
     // 暂存区/界面态从 ui-store 现值取 (显式保存时刻的画布上下文)
     try {
@@ -338,6 +342,8 @@ export async function loadFromServer() {
         uiState: workflow.uiState && typeof workflow.uiState === 'object' ? workflow.uiState : null,
         // ③: 分组随图往返（服务端已归一；不是数组就是「这张图没有组」，回落空表）
         groups: Array.isArray(workflow.groups) ? workflow.groups : null,
+        // C3: 注释随图往返（同上口径）
+        comments: Array.isArray(workflow.comments) ? workflow.comments : null,
         savedAt: workflow.savedAt || null,
         hasDoc: workflow.hasDoc === true,
         version: workflow.version ?? null,
@@ -401,6 +407,7 @@ function normalizeSubgraphForSave(sg, nodeId) {
     // 「存上了但打开是空的」，框不带上就是「在里面打了组、存盘重进，框没了」。
     // 归一仍走页面那一份判据（坏条目跳过、重名去重），不在这里再写一遍形状。
     groups: normalizeWorkflowGroups(sg.groups),
+    comments: normalizeWorkflowComments(sg.comments),
   };
   if (typeof sg.id === 'string' && sg.id) out.id = sg.id;
   return out;

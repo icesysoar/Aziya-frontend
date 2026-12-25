@@ -73,9 +73,10 @@ const ADOPTION: Record<(typeof PANEL_FILES)[number], PanelAdoption> = {
     uses: ['header', 'title', 'action', 'search', 'empty', 'row'],
   },
   'src/ui-LogPanel.vue': {
-    uses: ['header', 'search', 'action', 'empty', 'row'],
+    uses: ['header', 'search', 'action', 'empty'],
     exempt: {
       title: '头部槽放的是「事件日志 / 运行端口」两枚页签，无独立标题文本',
+      row: '事件日志按原版 Houdini 六列表格逐行渲染（<table><tr>），不能套 22px 单行 PanelFrameRow',
     },
   },
   'src/ui-GenesPanel.vue': {

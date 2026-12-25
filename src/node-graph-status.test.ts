@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * B01 状态回传：固定 8 状态（等待/运行/完成/错误/停止/缓存/冻结/绕过）
- * 在节点瓦片、运行条、自动化 shell_node_inspect 三处可见，三处共用同一份判据 node-graph-status.ts。
+ * 在节点瓦片、自动化 shell_node_inspect 两处可见，两处共用同一份判据 node-graph-status.ts。
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
@@ -10,19 +10,14 @@ import { GRAPH_STATUS } from './graph-delegate.ts'
 import {
   NODE_GRAPH_STATUS,
   resolveNodeGraphStatus,
-  summarizeNodeGraphStatuses,
   type NodeGraphStatus,
 } from './node-graph-status.ts'
 import { renderNodeTile } from './node-tile-view.ts'
-import RunButton from '../node-packages/task/core/task-run-button.ts'
 import {
   resetNodeStatuses,
   setNodeStatus,
   setNodeRuntime,
   setNodeErrorText,
-  nodeStatus,
-  nodeRuntime,
-  nodeErrorText,
 } from './core-execution-status.ts'
 import { invokeShellAutomation, registerShellCanvasAutomationHost } from './shell-automation-runtime.ts'
 
@@ -92,24 +87,9 @@ describe('B01 固定八状态判据（唯一出处 node-graph-status.ts）', () 
     expect(resolveNodeGraphStatus({ runStatus: 'done', runtime: { status: 'cached', cached: true } })).toBe('缓存')
     expect(resolveNodeGraphStatus({ runStatus: 'done', errorText: '错' })).toBe('错误')
   })
-
-  it('汇总：按节点逐颗归类，八状态计数齐全', () => {
-    resetNodeStatuses()
-    const nodes = EIGHT.map((s, i) => {
-      const id = `n${i}`
-      const data = stampState(id, s)
-      return { id, data }
-    })
-    const counts = summarizeNodeGraphStatuses(nodes, {
-      runStatusOf: (id) => nodeStatus.value.get(id),
-      runtimeOf: (id) => nodeRuntime.value.get(id),
-      errorTextOf: (id) => nodeErrorText.value.get(id),
-    })
-    expect(counts).toEqual({ 等待: 1, 运行: 1, 完成: 1, 错误: 1, 停止: 1, 缓存: 1, 冻结: 1, 绕过: 1 })
-  })
 })
 
-describe('B01 三处可见：节点瓦片', () => {
+describe('B01 两处可见：节点瓦片', () => {
   for (const status of EIGHT) {
     it(`瓦片可见状态「${status}」：data-graph-status + 悬停标题`, () => {
       const id = 'a'
@@ -122,27 +102,7 @@ describe('B01 三处可见：节点瓦片', () => {
   }
 })
 
-describe('B01 三处可见：运行条', () => {
-  it('运行条渲染全部 8 状态计数（data-status / data-count / 文案）', () => {
-    const counts: Record<string, number> = { 等待: 2, 运行: 1, 完成: 3, 错误: 0, 停止: 0, 缓存: 1, 冻结: 1, 绕过: 1 }
-    const w = mount(RunButton, {
-      props: { hasNodes: true, taskCount: 0, statusCounts: counts },
-    })
-    const wrap = w.find('[data-testid="runbar-status-summary"]')
-    expect(wrap.exists()).toBe(true)
-    const chips = wrap.findAll('[data-status]')
-    expect(chips.length).toBe(8)
-    expect(chips.map((c) => c.attributes('data-status'))).toEqual(EIGHT)
-    expect(chips.map((c) => c.attributes('data-count'))).toEqual(EIGHT.map((s) => String(counts[s])))
-    for (const c of chips) {
-      const s = c.attributes('data-status')!
-      expect(c.text()).toContain(s)
-      expect(c.text()).toContain(String(counts[s]))
-    }
-  })
-})
-
-describe('B01 三处可见：自动化 shell_node_inspect', () => {
+describe('B01 两处可见：自动化 shell_node_inspect', () => {
   function installHost(nodes: Array<Record<string, unknown>>) {
     registerShellCanvasAutomationHost({
       snapshot: () => ({ nodes: nodes as any, edges: [] }),

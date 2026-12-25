@@ -105,6 +105,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true) })
   box-sizing: border-box;
   width: 560px;
   max-width: 80vw;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   min-height: 100px;
   display: flex;
   flex-direction: column;
@@ -138,7 +140,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true) })
 }
 .an-modal-input:focus { outline: none; box-shadow: inset 0 0 0 1px var(--an-primary), 0 0 0 3px color-mix(in srgb, var(--an-primary) 28%, transparent); }
 .an-modal-textarea { resize: vertical; min-height: 120px; text-align: start; font: inherit; }
-.an-modal-button-container { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.an-modal-button-container { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .an-modal-btn {
   box-sizing: border-box;
   padding: 6px 12px;
@@ -151,4 +153,8 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true) })
 }
 .an-modal-btn.mod-cta { background: var(--an-primary); color: var(--an-primary-foreground); border-color: transparent; }
 .an-modal-btn.mod-destructive { background: var(--an-error); }
+/* 批次 3 · 窄屏确认框贴边但留白：仅 <=639 生效 */
+@media (max-width: 639px) {
+  .an-modal { width: calc(100vw - 24px); max-width: calc(100vw - 24px); }
+}
 </style>

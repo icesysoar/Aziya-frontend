@@ -96,6 +96,7 @@ export interface CommandMenuBuildContext {
   onCreateInstanceContainer?: () => void;
   onPasteAtPointer?: () => void;
   onAutoLayout?: () => void;
+  onAutoLayoutSelected?: () => void;
 }
 
 /** 纯函数：按场景从 SHELL_COMMANDS 生成右键菜单命令条目（顺序/分组/disabled 与改前一致） */
@@ -124,7 +125,10 @@ export function buildCommandMenuItems(scene: CommandMenuScene, ctx: CommandMenuB
     case 'pane-paste':
       return [{ commandId: 'paste', label: commandLabel('paste'), action: call(ctx.onPasteAtPointer), disabled: !ctx.clipboard }];
     case 'pane-auto-layout':
-      return [{ commandId: 'autoLayout', label: commandLabel('autoLayout'), action: call(ctx.onAutoLayout), disabled: (ctx.nodeCount || 0) === 0 }];
+      return [
+        { commandId: 'autoLayoutSelected', label: commandLabel('autoLayoutSelected'), action: call(ctx.onAutoLayoutSelected), disabled: (ctx.nodeCount || 0) === 0 },
+        { commandId: 'autoLayout', label: commandLabel('autoLayout'), action: call(ctx.onAutoLayout), disabled: (ctx.nodeCount || 0) === 0 },
+      ];
     default:
       return [];
   }
@@ -152,10 +156,14 @@ export function useContextMenu(deps) {
     setStatus, pushHistory,
     // 建框只有 ui.addGroup 那一个写口（它会过 normalizeWorkflowGroups）
     addGroup,
+    // C3: 添加注释（写口 = ui.addComment，形状在 src/node-comments.ts 一份）
+    addComment,
     onSetNodeColor, onSetNodeShape, onResetNode, onDuplicateNodes,
     onConvertToSubgraph, onCreateInstanceContainer,
-    // 蓝图引用的四个动作（解锁/写回定义/重载/解包）—— 判据与落点都在 useInstanceContainer
+    // 蓝图引用的动作（HDA 1:1：允许编辑/匹配当前定义/保存节点类型/升版/另存/解包）—— 落点都在 useInstanceContainer
     onUpdateBlueprint, onReloadFromBlueprint, onUnbundle, onExplodeContainer, onToggleBlueprintLock,
+    onSaveNodeType, onMatchCurrentDefinition, onIncreaseMinorVersion, onIncreaseMajorVersion,
+    onSaveBlueprintAs, onOpenTypeProperties,
     // 忽略/折叠的**唯一写口**在 useNodeOperations（那里产出新数组引用 ⇒ vue-flow 才重渲染；画布上那颗「已忽略」的虚线才会跟上）；这里不再自己 n.data.x = !n.data.x 就地改
     onToggleBypass,
     // 牌上另外三面旗（静音 / 锁定 / 输出节点）与瓦片槽位、浮窗环**同一个写口**：三条入口各写一份就地改数据，就是「按左边和按右边结果不一样」的来源（用户 2026-11-29 的原话）
@@ -164,12 +172,15 @@ export function useContextMenu(deps) {
     onOpenNodePage,
     // snapshot 由 getLastResults 从 ui.executionResults 取（运行结果唯一真相源，nodes-73 B1）。
     onFreezeNode, onUnfreezeNode, getLastResults,
-    // 「单独输出」的右键入口 = 与浮窗那颗 ▶ 同一个运行口（目标 ∪ 全部祖先）。
+    // Houdini 节点级 cook 的右键入口 = 与 Ctrl+Enter / 显示旗同一个运行口（目标 ∪ 全部祖先）。
     onRun,
     enterSubgraphFromEvent, createGroupFromSelection,
     // ②: 断开一条**接口线**的撤销口（与 Delete 键那条同一个函数，判据不留两份）
     onInterfaceDisconnect,
-    alignSelection, distributeHorizontally, autoLayout,
+    // Houdini 式新增接口（下钻里右键空白）：摆一块新的 `Sub-Network Input / Output #N` 伪节点；
+    // inSubgraph 判「现在是不是在子图里面」，不在里面不出现这两项
+    onInterfaceAdd, inSubgraph,
+    alignSelection, distributeHorizontally, autoLayout, commandHandlers,
     // 粘贴要有落点（鼠标那一处），复制/剪切要有入口 —— 三条都复用 useDragAndKeys 的实现；flowPointAt 是那一份唯一的屏幕→流换算（CanvasPanel 提供，因为 rect 与视口在它手上）
     pasteClipboard, pasteAtPointer, copySelection, cutSelection, flowPointAt, getClipboard,
     onSave, onSaveAsFile, onExportWorkflow, onImportWorkflow,
@@ -403,12 +414,17 @@ export function useContextMenu(deps) {
                     label: '暴露内部参数',
                     submenu: exposeSubmenu,
                 }] : []),
-                // 引用节点才有的四件事（Houdini 那一套的四个动作）；对本页实例出现就是假控件 —— 所以按 isBlueprintRef 那一份判据筛，不在此处重写
+                // 引用节点才有的动作（Houdini HDA 术语，SPEC §4.7）；对本页实例出现就是假控件 —— 所以按 isBlueprintRef 那一份判据筛，不在此处重写
                 ...(isBlueprintRef(node) ? [
-                    {
-                        label: node?.data?.locked ? '解锁这份蓝图（退出这一层时改动写回定义）' : '锁定这份蓝图（改动不再写回定义）',
-                        action: () => onToggleBlueprintLock(node),
-                    },
+                    node?.data?.locked
+                        ? { label: 'Allow Editing of Contents（允许编辑内容）', action: () => onToggleBlueprintLock(node) }
+                        : { label: '锁定（Lock Type）', action: () => onToggleBlueprintLock(node) },
+                    { label: 'Match Current Definition（丢弃未保存改动并回锁）', action: () => onMatchCurrentDefinition?.(node) },
+                    { label: 'Save Node Type（保存到蓝图库）', action: () => onSaveNodeType?.(node) },
+                    { label: 'Type Properties…（类型属性）', action: () => onOpenTypeProperties?.(node) },
+                    { label: 'Increase Minor Version（兼容升级）', action: () => onIncreaseMinorVersion?.(node) },
+                    { label: 'Increase Major Version（破坏性改版）', action: () => onIncreaseMajorVersion?.(node) },
+                    { label: 'Save As…（另存为新蓝图）', action: () => onSaveBlueprintAs?.(node) },
                     ...(node?.data?.bpUpgrade ? [
                         {
                             label: `升级到 v${node.data.bpUpgrade.to}（${node.data.bpUpgrade.changes.join('；')}）`,
@@ -443,8 +459,6 @@ export function useContextMenu(deps) {
                             setStatus(r.note, r.ok ? 'success' : 'warn');
                         },
                     }] : []),
-                    { label: '更新蓝图（把这一颗的内容写回定义）', action: () => onUpdateBlueprint(node) },
-                    { label: '从蓝图重载（丢掉本地那份，回到定义）', action: () => onReloadFromBlueprint(node) },
                     { label: '解包成本页实例（脱离蓝图，只改本页）', action: () => onUnbundle(node) },
                 ] : []),
                 ...(isSingleContainer ? [{
@@ -457,8 +471,8 @@ export function useContextMenu(deps) {
                     submenu: revokeSubmenu,
                 }] : []),
                 {
-                    // 「单独输出」：与节点上方浮窗那颗 ▶ 同一个运行口（目标 ∪ 全部祖先）；多选时作用域就是整个选区，措辞里的数字要说清楚「跑到这几颗为止」
-                    label: '单独输出' + (multi ? ` (${selectedNodes.length} 颗及其上游)` : '（连同它的上游）'),
+                    // Houdini 节点级 cook：右键「算到这里」→ 目标 ∪ 全部祖先；与显示旗/Ctrl+Enter 共用 onRun 同一个执行口，不另立机制
+                    label: '算到这里' + (multi ? ` (${selectedNodes.length} 颗及其上游)` : '（连同它的上游）'),
                     action: () => onRun({ targetIds: selectedIds }),
                     disabled: selectedNodes.length === 0,
                 },
@@ -639,13 +653,13 @@ export function useContextMenu(deps) {
                 { label: '底对齐', action: () => { alignSelection('bottom'); pushHistory(); } },
                 null,
                 { label: '水平等距分布', action: () => { distributeHorizontally(); pushHistory(); } },
-                { label: commandMenuName('autoLayout') + ' (拓扑分层)', action: () => { autoLayout(); pushHistory(); } },
+                { label: commandMenuName('autoLayout'), action: () => { (commandHandlers?.autoLayout || autoLayout)(); } },
             ];
             const items = [
                 // 框选之后最常见的右键落点其实在这片**空白**上（框里框外都有节点时，指针；右键菜单没有补全」。选中的节点存在时把选区级动作挂在最前面，与节点右键、浮窗；菜单同一个写口同一个判据，不再另算一遍
                 ...(paneSelected.length ? [
                     {
-                        label: `单独输出（选中的 ${paneSelected.length} 颗及其上游）`,
+                        label: `算到这里（选中的 ${paneSelected.length} 颗及其上游）`,
                         action: () => onRun({ targetIds: paneSelected.map(n => n.id) }),
                     },
                     {
@@ -661,17 +675,26 @@ export function useContextMenu(deps) {
                     null,
                 ] : []),
                 // （空白右键的「打组」第二份已删 —— 选中 ≥2 颗时上面那个选区块里已经
+                // Houdini 式新增接口：只在子图里面出现，摆一块新的伪节点，再拉线到内部节点
+                ...(typeof inSubgraph === 'function' && inSubgraph() && typeof onInterfaceAdd === 'function' ? [
+                    { label: '新增输入接口 (Sub-Network Input)', action: () => onInterfaceAdd('in') },
+                    { label: '新增输出接口 (Sub-Network Output)', action: () => onInterfaceAdd('out') },
+                    null,
+                ] : []),
                 { label: '添加节点', submenu: addItems, disabled: addItems.length === 0 },
                 { label: '添加图', action: onAddGroup },
+                // C3: 注释入口与「添加图」并列，落点就是右键那一点（画布世界坐标）
+                ...(typeof addComment === 'function' ? [{ label: '添加注释', action: () => addComment(position) }] : []),
                 // 贴在离手很远的地方。现在落在鼠标那一处（与 Ctrl+V 同一个函数、同一个判据）。
                 ...buildCommandMenuItems('pane-paste', {
                     clipboard: getClipboard(),
                     onPasteAtPointer: () => pasteAtPointer(),
                 }),
-                // 自动布局提为一级入口 (原藏在「对齐与布局」二级子菜单, 用户感知不到功能存在；同一实现 autoLayout(), 快捷键 Ctrl+Shift+L, 算法 = auto-layout.ts 拓扑分层+交叉最小化)；ui 三轮: 原并列的「整理布局节点」项已合并进本项 (两入口同一算法)
+                // Houdini 21 排版入口与 L / Shift+L 同一处理器（分支树算法，见 houdini-node-layout.ts）
                 ...buildCommandMenuItems('pane-auto-layout', {
                     nodeCount: nodes.value.length,
-                    onAutoLayout: () => { autoLayout(); pushHistory(); },
+                    onAutoLayout: () => { (commandHandlers?.autoLayout || autoLayout)(); },
+                    onAutoLayoutSelected: () => { commandHandlers?.autoLayoutSelected?.(); },
                 }),
                 { label: '对齐与布局 ▸', submenu: layoutSubmenu, disabled: false },
                 // （节点没有展开态了，这两个动作没有可作用的对象）。

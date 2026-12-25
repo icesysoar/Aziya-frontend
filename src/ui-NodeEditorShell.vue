@@ -105,11 +105,11 @@ onMounted(async () => {
       kindLabel: copy.offline ? '后端未连接' : '节点定义加载失败',
       nodeTitle: addr,
       origin: copy.offline
-        ? '节点定义加载（连不上本地后端 /object_info）'
+        ? '节点定义加载（后端未连上）'
         : '节点定义加载（loadAndRegisterAll / /object_info）',
       nodeId: addr,
       message: (copy.raw || copy.text || '未知错误') + (copy.offline ? `\n${backendOfflineTail('node-defs')}` : ''),
-      hint: '请启动模拟后端 (npm run mock)，确认 /object_info 端点可访问后重载；点「复制给 Agent」贴出完整诊断。',
+      hint: '先启动模拟后端再重载，诊断点复制给 Agent',
     }
     loading.value = false
   }

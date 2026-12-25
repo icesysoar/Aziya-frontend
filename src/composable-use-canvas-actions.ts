@@ -177,7 +177,7 @@ export function useCanvasActions(deps: CanvasActionsDeps) {
         const copyName = view.name + '_副本';
         flushRegisteredDockLayout();
         // 应用布局真源 = 节点几何, 复制不带独立 layout。
-        const ok = await saveToServer(view.nodes, view.edges, copyName, null, useUiStore().appLayout, useUiStore().groups);
+        const ok = await saveToServer(view.nodes, view.edges, copyName, null, useUiStore().appLayout, useUiStore().groups, useUiStore().comments);
         if (ok) setStatus('已复制为: ' + copyName, 'success');
         else setStatus('复制失败 (服务端未确认)', 'error');
     }

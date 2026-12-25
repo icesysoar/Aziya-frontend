@@ -2,6 +2,7 @@
 // Keep node appearance and edge wiring untouched; migrate only version stamps and
 // legacy field aliases, then reuse G01's real serializer/deserializer for the result check.
 import { normalizeWorkflowGroups } from './node-groups.ts'
+import { normalizeWorkflowComments } from './node-comments.ts'
 import { sanitizeCanvasViewport } from './layout-keep-f03.ts'
 import { roundTripScene, sceneFieldDiffs, type RawScene } from './scene-roundtrip-g01.ts'
 
@@ -128,6 +129,8 @@ export function migrateSceneDoc(raw: any): MigrationResult {
   if (!('subState' in ui)) ui.subState = null
   doc.uiState = ui
   doc.groups = normalizeWorkflowGroups(doc.groups)
+  // C3 注释对象：旧文档没有 comments 字段 → 归一为空表；有则只做形状归一，不改写内容
+  doc.comments = normalizeWorkflowComments(doc.comments)
 
   return { doc, fromVersion: v, toVersion: CURRENT_WORKFLOW_VERSION, changes, nodes: nodes.length, edges: edges.length }
 }
@@ -141,6 +144,7 @@ export function migrateAndVerify(scene: RawScene, version: LegacyVersion) {
     nodes: migrated.doc.nodes,
     edges: migrated.doc.edges,
     groups: migrated.doc.groups,
+    comments: migrated.doc.comments,
     viewport: migrated.doc.uiState?.viewport,
   })
   return {

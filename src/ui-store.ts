@@ -58,6 +58,7 @@ import { ref, shallowRef, watch, computed, type Ref } from 'vue'
 import { pushUserSettingsKey } from './core-user-settings.ts'
 // ③: 画布分组的形状归一判据（与 mock 后端、GroupLayer 共读同一份）
 import { normalizeWorkflowGroups, type NodeGroup } from './node-groups.ts'
+import { normalizeWorkflowComments, type NodeComment } from './node-comments.ts'
 // F03: 画布视口（缩放/平移）清洗判据（随 uiState 落盘，重载后缩放一致）
 import { sanitizeCanvasViewport } from './layout-keep-f03.ts'
 import * as statusModule from './core-execution-status.ts'
@@ -502,6 +503,26 @@ export const useUiStore = defineStore('ui', () => {
     groups.value = groups.value.filter((g) => g.id !== key)
   }
 
+  // ── C3: 画布注释（与分组并列的自由文本卡片，不是节点）──────────────────────────
+  // 形状与归一判据在 node-comments.ts 一份；这里只做状态与写口。
+  const comments = ref<NodeComment[]>([])
+
+  /** 覆写注释集合（坏条目跳过，见 normalizeWorkflowComments）。传 null/非数组 = 清空。 */
+  function setComments(raw: unknown) {
+    comments.value = normalizeWorkflowComments(raw)
+  }
+  function addComment(c: NodeComment) {
+    comments.value = [...normalizeWorkflowComments([c]), ...comments.value]
+  }
+  function updateComment(id: string, patch: Partial<NodeComment>) {
+    const key = String(id || '')
+    comments.value = comments.value.map((c) => (c.id === key ? { ...c, ...patch, id: c.id } : c))
+  }
+  function removeComment(id: string) {
+    const key = String(id || '')
+    comments.value = comments.value.filter((c) => c.id !== key)
+  }
+
   // ── F03: 画布视口（缩放/平移）随 uiState 落盘，重载后缩放一致 ──────────
   // 只影响呈现：不进 tab 脏标记签名（拖视口不亮星），但显式保存时随文档带上。
   const canvasViewport = ref<{ x: number; y: number; zoom: number } | null>(null)
@@ -673,6 +694,11 @@ export const useUiStore = defineStore('ui', () => {
     // ③: 画布分组（随工作流落盘；成员关系按几何现算，不在这里存名单）
     groups,
     setGroups,
+    comments,
+    setComments,
+    addComment,
+    updateComment,
+    removeComment,
     addGroup,
     updateGroup,
     removeGroup,

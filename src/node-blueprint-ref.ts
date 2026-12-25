@@ -10,7 +10,7 @@ import type { ShellPort } from './node-subgraph-container.ts'
 // 形状指纹要读端口名，自己再拼一份 split(':') 就是第二真相源 —— 端口名可以带冒号时两边会分叉。
 import { parsePortName } from './node-port-types.ts'
 import { blueprintUpgradeNotice, applyBlueprintVersionChoice } from './node-blueprint-versioning.ts'
-import { readBlueprintHdaMeta, normalizeBlueprintNamespace, findBlueprintVariant, type BlueprintHdaVariant } from './blueprint-hda.ts'
+import { readBlueprintHdaMeta, normalizeBlueprintNamespace, findBlueprintVariant, parseBlueprintInternalName, type BlueprintHdaVariant } from './blueprint-hda.ts'
 /** 一份蓝图定义 —— 与实例子图同形，额外带归属（name/category）与版本 */
 export interface BlueprintDef {
   id: string
@@ -29,6 +29,13 @@ export interface BlueprintDef {
   groups?: unknown[]
   params?: Record<string, unknown>
   defaults?: Record<string, unknown>
+  /** 参数接口（HDA 1:1 拆轴后的新形态；旧定义可能只有 promotedParams 或 inputs[].promotedFrom） */
+  paramInterface?: unknown[]
+  /** 旧形态参数提升列表（只读兼容；写回时迁到 paramInterface） */
+  promotedParams?: unknown[]
+  /** HDA min/max 输入口（HDA 1:1 Basic 页可编辑；缺省 = 不设限） */
+  minInputs?: number
+  maxInputs?: number
 }
 
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
@@ -84,6 +91,12 @@ export function canonicalBlueprintDef(raw: unknown, idHint = ''): BlueprintDef |
     groups: arr(inner.groups),
     params: (inner.params && typeof inner.params === 'object') ? inner.params as Record<string, unknown> : undefined,
     defaults: (inner.defaults && typeof inner.defaults === 'object') ? inner.defaults as Record<string, unknown> : undefined,
+    ...(Array.isArray(inner.paramInterface) ? { paramInterface: arr(inner.paramInterface) }
+      : Array.isArray(src.paramInterface) ? { paramInterface: arr(src.paramInterface) } : {}),
+    ...(Array.isArray(inner.promotedParams) ? { promotedParams: arr(inner.promotedParams) }
+      : Array.isArray(src.promotedParams) ? { promotedParams: arr(src.promotedParams) } : {}),
+    ...(Number.isInteger(inner.minInputs) && Number(inner.minInputs) >= 1 ? { minInputs: Number(inner.minInputs) } : {}),
+    ...(Number.isInteger(inner.maxInputs) && Number(inner.maxInputs) >= 1 ? { maxInputs: Number(inner.maxInputs) } : {}),
   }
 }
 
@@ -92,6 +105,28 @@ export function findBlueprintDef(defs: Record<string, unknown> | null | undefine
   if (!defs || typeof defs !== 'object') return null
   const key = String(idOrName ?? '').trim()
   if (!key) return null
+  // 内部名（Houdini 类型身份）：`归属::名字` 默认取最高 typeVersion；`归属::名字::N` 精确取该版
+  const internal = key.includes('::') ? parseBlueprintInternalName(key) : null
+  if (internal) {
+    const explicit = /::[1-9]\d*$/.test(key)
+    const wanted = opts.namespace ? normalizeBlueprintNamespace(opts.namespace) : ''
+    if (wanted && internal.namespace !== wanted) return null
+    const hits: Array<{ def: BlueprintDef; typeVersion: number }> = []
+    for (const [k, raw] of Object.entries(defs)) {
+      const c = canonicalBlueprintDef(raw, k)
+      if (!c) continue
+      const meta = readBlueprintHdaMeta(c)
+      if (meta.namespace !== internal.namespace) continue
+      if (c.name !== internal.name && c.display_name !== internal.name) continue
+      if (explicit && meta.typeVersion !== internal.typeVersion) continue
+      hits.push({ def: c, typeVersion: meta.typeVersion })
+    }
+    if (!hits.length) return null
+    if (explicit) return hits.length === 1 ? hits[0].def : null
+    const maxV = Math.max(...hits.map((h) => h.typeVersion))
+    const top = hits.filter((h) => h.typeVersion === maxV)
+    return top.length === 1 ? top[0].def : null
+  }
   const slash = key.indexOf('/')
   const qualNs = slash > 0 ? normalizeBlueprintNamespace(key.slice(0, slash)) : ''
   const bare = slash > 0 ? key.slice(slash + 1) : key
@@ -272,6 +307,7 @@ function hydrateLevel(
           bpAssetVersion: readBlueprintHdaMeta(def).assetVersion,
           bpNamespace: readBlueprintHdaMeta(def).namespace,
           bpHistory: readBlueprintHdaMeta(def).history,
+          bpIcon: readBlueprintHdaMeta(def).icon || '',
           blueprintName: node.data?.blueprintName || def.display_name || def.name,
           inputs: contentInputs,
           outputs: contentOutputs,
@@ -286,6 +322,11 @@ function hydrateLevel(
             nodes: deeper.nodes,
             links: JSON.parse(JSON.stringify(content.links || [])),
             groups: JSON.parse(JSON.stringify(content.groups || [])),
+            // HDA 1:1：参数接口与 min/max 输入口随定义水合（旧版/丢字段就是「类型属性里改了不生效」）
+            ...(Array.isArray(content.paramInterface) ? { paramInterface: JSON.parse(JSON.stringify(content.paramInterface)) } : {}),
+            ...(Array.isArray(content.promotedParams) ? { promotedParams: JSON.parse(JSON.stringify(content.promotedParams)) } : {}),
+            ...(Number.isInteger(content.minInputs) && Number(content.minInputs) >= 1 ? { minInputs: Number(content.minInputs) } : {}),
+            ...(Number.isInteger(content.maxInputs) && Number(content.maxInputs) >= 1 ? { maxInputs: Number(content.maxInputs) } : {}),
           },
         },
       }
@@ -330,7 +371,7 @@ export function stripBlueprintHydration(nodes: unknown[]): unknown[] {
     if (!data.bpHydrated && nextSub === sub) return n
     changed = true
     if (data.bpHydrated) {
-      const { bpHydrated: _h, bpLatest: _l, subgraph: _s, ...rest } = data
+      const { bpHydrated: _h, bpLatest: _l, subgraph: _s, bpDirty: _d, bpIcon: _i, ...rest } = data
       // inputs/outputs 也来自定义 ⇒ 一并剥（引用自己的接口没有独立意义：它**就是**定义的接口）
       delete rest.inputs
       delete rest.outputs
@@ -454,7 +495,7 @@ export function definitionFromContainer(node: unknown, id = ''): BlueprintDef | 
     id: String(data?.blueprintId || id || sub.id || name),
     name,
     display_name: name,
-    category: String(data?.blueprintCategory || '用户'),
+    category: String(data?.blueprintCategory || sub.category || '用户'),
     version: Number(sub.version || 1) || 1,
     inputs: arr(sub.inputs) as ShellPort[],
     outputs: arr(sub.outputs) as ShellPort[],
@@ -463,6 +504,10 @@ export function definitionFromContainer(node: unknown, id = ''): BlueprintDef | 
     groups: arr(sub.groups),
     params: (sub.params && typeof sub.params === 'object') ? sub.params as Record<string, unknown> : undefined,
     defaults: (sub.defaults && typeof sub.defaults === 'object') ? sub.defaults as Record<string, unknown> : undefined,
+    ...(Array.isArray(sub.paramInterface) ? { paramInterface: arr(sub.paramInterface) } : {}),
+    ...(Array.isArray(sub.promotedParams) ? { promotedParams: arr(sub.promotedParams) } : {}),
+    ...(Number.isInteger(sub.minInputs) && Number(sub.minInputs) >= 1 ? { minInputs: Number(sub.minInputs) } : {}),
+    ...(Number.isInteger(sub.maxInputs) && Number(sub.maxInputs) >= 1 ? { maxInputs: Number(sub.maxInputs) } : {}),
   }
 }
 

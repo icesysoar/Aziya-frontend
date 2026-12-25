@@ -57,6 +57,8 @@ interface WfGraph {
   stashed?: string[]
   /** ③: 画布分组（一块有名字的矩形）。成员关系不落这份数据，按几何现算。 */
   groups?: Array<Record<string, unknown>>
+  /** C3: 画布注释对象（与分组并列的自由文本卡片） */
+  comments?: Array<Record<string, unknown>>
 }
 
 // ─── tab 清单/激活页: wf-tabs.ts 水合文档直取 (盘上权威, 不再经 localStorage 中转) ───
@@ -229,6 +231,9 @@ function nodeSig(n: any) {
 function groupSig(gr: any) {
   return [gr?.id ?? null, gr?.title ?? gr?.name ?? null, gr?.nodes ?? gr?.members ?? null]
 }
+function commentSig(c: any) {
+  return [c?.id ?? null, c?.text ?? '', c?.x ?? 0, c?.y ?? 0, c?.width ?? 0, c?.height ?? 0]
+}
 function edgeSig(e: any) {
   return [e?.id, e?.source, e?.target, e?.sourceHandle ?? null, e?.targetHandle ?? null]
 }
@@ -245,6 +250,8 @@ function sigOf(g: WfGraph): string {
       // 用户靠那颗星判断有没有没保存的东西，漏一项就会静默丢东西（§1.6）。
       // 本笔改吃 groupSig：成员与标题是内容，框的位置与尺寸是几何。
       g: ((g.groups || []) as any[]).map(groupSig),
+      // C3: 注释进签名（文本/位置/尺寸都是内容），漏掉就会「改了注释而星不亮」
+      c: ((g.comments || []) as any[]).map(commentSig),
       u: g.ui ? [g.ui.mode, g.ui.subState ?? null] : null,
     })
   } catch { return '\u0000unserializable' }
@@ -273,6 +280,8 @@ function liveFields() {
     stashed: Array.isArray(ui.stashedNodes) ? ui.stashedNodes : undefined,
     // ③: 分组的真相源在 ui-store（画布与 tab 快照共读同一份，不再各存一份 ref）
     groups: (Array.isArray(ui.groups) ? ui.groups : []) as any[],
+    // C3: 注释同源（ui.comments → tab 快照/签名）
+    comments: (Array.isArray(ui.comments) ? ui.comments : []) as any[],
     ui: { mode: ui.mode, subState: ui.subState ?? null, viewport: ui.canvasViewport ?? null },
   }
 }
@@ -285,6 +294,7 @@ function liveGraph(): WfGraph {
     appLayout: clone(f.appLayout),
     stashed: f.stashed ? [...f.stashed] : undefined,
     groups: clone(f.groups),
+    comments: clone(f.comments),
   }
 }
 /**
@@ -344,7 +354,7 @@ function closeBaselineWindow() {
 watch(
   // ③: 分组必须在监视源里 —— 不在就是「搭了组而那颗星不亮」，
   // 用户靠星判断有没有没保存的东西，漏一项就是静默丢东西。
-  [() => ui.nodes, () => ui.edges, () => ui.appLayout, () => ui.stashedNodes, () => ui.groups, () => ui.mode, () => ui.subState],
+  [() => ui.nodes, () => ui.edges, () => ui.appLayout, () => ui.stashedNodes, () => ui.groups, () => ui.comments, () => ui.mode, () => ui.subState],
   () => {
     const t = activeWfType.value
     if (baselineTimer != null) {
@@ -434,6 +444,8 @@ function remoteToGraph(remote: any): WfGraph {
     stashed: Array.isArray(remote.stashed) && remote.stashed.length ? [...remote.stashed] : [],
     // ③: 分组随盘上文档往返；旧文档没这个键 = 这张图从来没存过组（空表是事实，不是丢数据）
     groups: Array.isArray(remote.groups) ? clone(remote.groups) : [],
+    // C3: 注释同口径随盘上文档往返
+    comments: Array.isArray(remote.comments) ? clone(remote.comments) : [],
     ui: remote.uiState && remote.uiState.mode
       ? { mode: remote.uiState.mode, subState: remote.uiState.subState ?? null, viewport: sanitizeCanvasViewport(remote.uiState.viewport) }
       : { mode: 'use', subState: null, viewport: null },
@@ -504,6 +516,8 @@ async function applyGraphSideEffects(type: string, g: WfGraph) {
   // 第二参是这张图的节点：旧盘上的矩形是按 20px 组头摆的，交给 normalize 沿几何往上补到
   // 新组头不再压住最上面那排节点（节点一格不动，幂等 —— 见 lib/node-groups.ts:liftGroupTopsForHeader）。
   ui.setGroups(g.groups ?? [], (g as { nodes?: unknown }).nodes ?? [])
+  // C3: 载图同时换注释 —— 只换节点不换注释，上一张图的便签会留在新图上（与分组串台同一种病）
+  ui.setComments((g as { comments?: unknown }).comments ?? [])
   if (g.ui) {
     ui.mode = g.ui.mode as Mode
     ui.subState = g.ui.subState as EditSubState | null
@@ -635,6 +649,8 @@ async function onSaveWorkflow(t: string) {
       // ③: 分组的显式保存通道 —— liveGraph 一定给数组，空数组就是「这张图没组了」，
       // 与 appLayout 的「undefined = 字段缺席保留」是两种语义，不能混。
       g.groups as never,
+      // C3: 注释同口径（liveGraph 恒给数组）
+      (g.comments ?? []) as never,
     )
     if (ok) {
       cleanSig.set(t, sigOf(g))

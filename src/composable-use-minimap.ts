@@ -1,9 +1,10 @@
 // 外部依赖 (nodes/edges) 显式注入; useVueFlow(FLOW_ID) 仍在 setup 同步上下文中调用;
-// ComfyUI 对齐（源码: Comfy-Org/ComfyUI_frontend src/renderer/extensions/minimap/）:
-// · useMinimapInteraction: 按住拖拽 = 连续平移（setPointerCapture），滚轮 = 以指针处的
-// · useMinimapSettings / MiniMapPanel: 五项开关（类型色/连线/分组/绕过/错误）要有 UI 且持久化
-// · minimapCanvasRenderer: 着色优先级 bypass > 类型色 > 主色；描边 error > running >
-// finished；绘制顺序 groups → links → nodes。判据收在 minimapNodePaint 一个纯函数里。
+// 交互沿用现有实现（按住拖拽 = 连续平移 setPointerCapture / 滚轮以指针处为锚缩放 /
+// 五项开关持久化）；2026-12-25 视觉风格按 Houdini 21 重做（只改视觉，不动交互与树状语义）：
+// · 依据本机 Houdini 21.0.440 config/NodeGraphDark.inc：GraphOverviewBackground/Border、
+//   GraphItemBorder、GraphWire、GraphWireCut/Stitch；板靠亮描边立起来、无投影、极小圆角。
+// · 颜色铁律：所有颜色取自壳 token --an-*，主题自适应；logo 色为唯一点缀色，不另造强调色。
+// · 节点缩略块为素面 + 类型色细描边（Houdini 瓦片语言），不再是彩色半透明大块。
 // 树状（Houdini）结构不动：小地图只读当前子图层的 nodes/edges/groups，不改建图语义。
 import { ref, computed } from 'vue';
 import type { Ref } from 'vue';
@@ -46,27 +47,47 @@ export interface MinimapPaintOpts {
     renderBypass: boolean;
     renderError: boolean;
 }
+/** Houdini 视觉风格常量 —— 板形制与视口框。颜色全部走壳 token，主题自适应。 */
+export const HOUDINI_MINIMAP_STYLE = {
+    panel: {
+        background: 'var(--an-card)',
+        border: '1px solid var(--an-plate-border)',
+        borderRadius: 'var(--an-radius-2xs)',
+        boxShadow: 'none',
+    },
+    divider: '1px solid var(--an-border)',
+    viewport: {
+        fill: 'var(--an-primary-tint)',
+        stroke: 'var(--an-primary)',
+        strokeWidth: 1,
+    },
+    wire: {
+        stroke: 'var(--an-primary)',
+        strokeOpacity: 0.45,
+    },
+} as const;
+
 /**
- * 节点缩略块的填色/描边 —— ComfyUI minimapCanvasRenderer 的 getNodeColor + renderNodes
- * 描边优先级同款：bypass（紫）> 类型色 > 主色；描边 error(红) > running(主色) >
- * finished(成功绿) > 选中(提亮) > 常规。纯函数：锁直接驱动它做变异核验。
+ * 节点缩略块填色/描边 —— Houdini 瓦片视觉语言：素面低不透明度，类型色只走细描边；
+ * 状态优先级 bypass > error > running > finished > selected > 常规。
+ * 纯函数：守卫测试直接驱动它做风格核验。
  */
 export function minimapNodePaint(n: MinimapNodeState, o: MinimapPaintOpts): {
     fill: string; fillOpacity: number; stroke: string; strokeOpacity: number;
 } {
-    if (o.renderBypass && n.bypass) {
-        return { fill: 'var(--an-minimap-bypass)', fillOpacity: 0.5, stroke: 'var(--an-minimap-bypass)', strokeOpacity: 0.9 };
-    }
     const byType = !!(o.nodeColors && n.typeColor);
-    let stroke = 'var(--an-card-foreground)';
-    let strokeOpacity = 0.5;
-    if (o.renderError && n.error) { stroke = 'var(--an-error)'; strokeOpacity = 1; }
+    let stroke = byType ? String(n.typeColor) : 'var(--an-card-foreground)';
+    let strokeOpacity = byType ? 0.75 : 0.5;
+    if (o.renderBypass && n.bypass) {
+        stroke = 'var(--an-minimap-bypass)';
+        strokeOpacity = 0.9;
+    } else if (o.renderError && n.error) { stroke = 'var(--an-error)'; strokeOpacity = 1; }
     else if (n.running) { stroke = 'var(--an-primary)'; strokeOpacity = 1; }
     else if (n.finished) { stroke = 'var(--an-success)'; strokeOpacity = 0.9; }
-    else if (n.selected) { strokeOpacity = 1; }
+    else if (n.selected) { stroke = 'var(--an-primary)'; strokeOpacity = 1; }
     return {
-        fill: byType ? String(n.typeColor) : 'var(--an-primary)',
-        fillOpacity: byType ? 0.6 : 0.55,
+        fill: 'var(--an-card-foreground)',
+        fillOpacity: 0.16,
         stroke,
         strokeOpacity,
     };

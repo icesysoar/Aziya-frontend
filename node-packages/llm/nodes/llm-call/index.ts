@@ -28,7 +28,7 @@ const capability: BoardCapability = {
     title: 'LLM 调用',
     icon: 'sparkles',
     category: 'AI',
-    color: '#8E5BD9',
+    color: 'var(--an-callout-purple)',
     description: DESCRIPTION,
     terminal: true,
     widgets: {

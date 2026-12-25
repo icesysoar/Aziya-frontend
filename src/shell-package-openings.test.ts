@@ -214,12 +214,15 @@ describe('D1 / Agent 页桥：ctx.navigate 壳内导航开口', () => {
     })
   })
 
-  it('workbench 即当前页回 ok:true；agent 无独立页如实回 ok:false + reason', async () => {
+  it('workbench 即当前页回 ok:true；agent 打开设置→助手管理页并落到指定助手', async () => {
     await withCtx({}, async (ctx) => {
       expect(await ctx.navigate({ view: 'workbench' })).toEqual({ ok: true, view: 'workbench' })
-      const r = await ctx.navigate({ view: 'agent', sessionId: 's1' })
-      expect(r.ok).toBe(false)
-      expect(r.reason).toContain('独立 Agent 页')
+      const r = await ctx.navigate({ view: 'agent', agentId: 'a1', sessionId: 's1' })
+      expect(r).toEqual({ ok: true, view: 'agent', category: 'agent', target: 'settings.agent' })
+      expect(auxPanelOpen.value).toBe(true)
+      expect(auxPanelTab.value).toBe('settings')
+      expect(auxPanelCategory.value).toBe('agent')
+      closeAuxPanel()
     })
   })
 })

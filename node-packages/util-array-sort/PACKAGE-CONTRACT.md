@@ -18,6 +18,7 @@
 > r10 · 2026-12-24 · 图片附件读取开口 `ctx.readFileDataUrl`（纯加法；须登记 `files.read`，默认 5MB/图片白名单/明确错误）
 > r11 · 2026-12-24 · 面板交互开口（纯加法）：`review.prompt.items/onSelect` 审查任务菜单直选；`agentChat.composer.suggestions/onSuggestionSelect` 输入建议；`editor` 代码文档 `onSelection`、`terminal` 输出区 `onSelection`、composer context chip `title`；`bash` 工具 `persistent/reset` 常驻会话开关
 > r12 · 2026-12-24 · 壳侧剩余缺口收口（纯加法）：Auto 选模档、`ctx.navigate`、`ctx.preview`、`ctx.integrations.lark`、`context.workspace` 只读、SCM/任务行内交互、工具幂等/超时/取消、插件工具发现与执行（详见 R3 接口表与 r12 正文）
+> r13 · 2026-12-25 · HDA 资产模型（蓝图 1:1 Houdini；§9.4 增补，纯加法，不升版本号）
 >
 > **contract-11 修订（2026-12-19，§11 端口设计按 Houdini 实测统一）**：hython 跑 Houdini 21.0.440 全量 1663 个 SOP —— ≤4 输入口的占 97.4%，>4 的 43 个里 19 个是 9999 多接口（merge/switch）；398 个算子参数 >10 个（最多 90）。据此写死 **P4 控件不得当端口**（widget 只进 widgets；要驱动参数走 `widget:<名>` slot 连线）、**P5 同族多输入并成一个可多接口**（同口多源 → 引擎成数组）。复刻族同样适用，不再逐包开特例、不再改 8 口红线。§11 内为完整数据。
 > **contract-11 修订（2026-12-19，不升版本号）：新增 `ctx.Vue` 开口（Vue 运行时命名空间）**：壳在 `register(ctx)` 的 ctx 上暴露渲染层同一份 Vue 命名空间（`ctx.Vue`）；以 Vue 编译 SFC 的包（如 dsh-workflow）用它桥接壳同一份 vendor Vue（响应式/渲染器/currentInstance 互通），**代替自行打包 Vue**（仍禁止包内打包 Vue）。dsh-workflow 的 register 靠它才能跑通。
@@ -754,6 +755,19 @@ ctx.registerNode({
 - **可嵌套**：复合节点本身也是节点，可以放进更大的子图；Houdini 的 HDA 也可以套 HDA。
 - **接口显式**：复合节点对外只有 `subgraph.inputs` / `subgraph.outputs`，用户接线时看到的是接口，不是内部细节。
 - **执行统一**：引擎已有容器递归执行器（`subgraph-run.ts`），复合节点复用同一套语义，不需要为包再写一份。
+
+### 9.4 HDA 资产模型（contract-11 r13 增补，2026-12-25，纯加法）
+
+壳把蓝图（用户库定义）与节点包复合节点统一按 Houdini HDA 资产模型管理；本节只增补规则，不改变 §9.1–§9.3 与 R1–R16 的既有判定。
+
+- **定义形状**：蓝图定义仍由唯一形状判据收口（固定白名单）。新增字段必须进白名单，保存/同步往返不丢：
+  - `params.__hda`：`namespace`（缺省 `user`；`shell.` / `user.` 保留）、`typeVersion`（正整数，缺省 1）、`upgradeVersion`（承接原 `version` 的兼容升级链路）、`assetVersion`（语义版本 x.y.z）、`icon`（壳图标目录 key）、`source`（`user` 用户库 / `workflow` 工作流带入，本期只留字段）、`history`、`variants`；槽内未知附加字段（如 `dependencies`，见 R16）原样保留。
+  - 顶层：`paramInterface`、`promotedParams`（旧形态只读）、`minInputs` / `maxInputs`（正整数，可缺省）。
+- **内部名**：`[namespace::]name[::typeVersion]`；无归属旧名回落 `user`，无版本段视为最低版；解析按「干名 + 最高 `typeVersion`」；R15 包类型名 `命名空间.节点名::版本` 的语法与判定不变。
+- **锁 / 写回三态**：`locked`（默认）只读内部内容；`Allow Editing of Contents` 进入 `unlocked`，改动只写会话内存定义并即时同步同 `blueprintId` 引用，脏了标未保存；退出子图层不写库、不清脏；`Save Node Type` 是唯一落库入口（`Apply` / `Accept` 等价并保持 `unlocked`）；`Match Current Definition` 丢弃未保存改动并回 `locked`；类型属性窗口 `Apply` / `Accept` 同样落库。
+- **双版本分工**：`typeVersion` 破坏性改版 +1，写进内部名并生成新定义 id（旧定义保留）；`upgradeVersion` 驱动载图升级/回退链路；库保存/同步不自动把版本 +1，版本只由显式升级动作改变。
+- **参数接口拆轴**：参数接口是定义顶层 `paramInterface[]`（每条 `key`、控件规格、`label`、`group`、`hiddenWhen`、`disabledWhen`、`help`、提升来源 `importedFrom`）；提升参数不占端口、不进连线；旧 `inputs[].promotedFrom` 只读兼容，写回时产出新形态；端口列表只描述连线口。
+- **发现与库**：蓝图库清单列内部名、Label、版本、来源（`user` 用户库 / `workflow` 工作流带入）、当前定义；多版本或多来源时才提供「跳转到当前定义」「使用这个定义」；Tab 菜单收录蓝图（按 `category` 分组、默认同干名最高 `typeVersion`、可切显示全部版本、搜索匹配内部名与 Label）；导入工作流按形状对回库内同一份定义，不另落副本。
 
 ---
 

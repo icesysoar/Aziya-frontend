@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import pathMod from 'node:path'
 // ③: 分组的形状判据与前端共读同一份（lib/node-groups.ts 是唯一实现；这里不写第二份）
 import { normalizeWorkflowGroups } from './node-groups.ts'
+import { normalizeWorkflowComments } from './node-comments.ts'
 import { safeFileSegment } from './core-fs-segment.ts'
 // ③: 与前端 deserializeNodes 共读同一张旧名映射（后端 run-surface 按 type 查执行器，
 // 不迁移就会让旧图上的节点在机器面「类型未注册」，而画面上看着是正常的）
@@ -128,6 +129,8 @@ export function writeWfDoc(dir: string, page: string, wf: any): void {
     savedAt: wf.savedAt ?? null,
     // ③: 分组上盘（没存过 = null；空数组是有意义的定稿「这张图没组」）
     groups: wf.groups ?? null,
+    // C3: 注释对象上盘（与分组同一口径；没存过 = null）
+    comments: wf.comments ?? null,
     nodes,
     edges: edges ?? edgesRaw,
   }
@@ -196,6 +199,8 @@ export function applyWfDoc(w: any, getPageWf: (page: string) => any): void {
   // ③: 开机水合分组 —— 文档里没有这个键（老文档）保持未定义，
   // 有就过一份归一判据（坏条目跳过，不猜默认值）。
   if ('groups' in w) wf.groups = normalizeWorkflowGroups(w.groups)
+  // C3: 注释同口径（旧文档没有这个键 = 保持未定义，不凭空造一份空表）
+  if ('comments' in w) wf.comments = normalizeWorkflowComments(w.comments)
   if ('savedAt' in w) wf.savedAt = w.savedAt ?? null
   // ③ / / 本轮「储存图片」合一：读入这一步就过**同一份**迁移判据 ——
   // type 与 data.nodeType 必须同时改（只改一个就是「组件按 type 找、标题按 nodeType 找」的两半

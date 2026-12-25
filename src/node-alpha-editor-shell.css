@@ -93,6 +93,15 @@
        选中线 = GraphWireSelection YELLOW（暗浅同为 YELLOW，见下方 --an-wire-selected）。 */
     --an-wire-hover: #bfdbff;
     --an-wire-selected: #ffff00;
+    /* Houdini 21 图面交互色 (NodeGraphDark.inc / NodeGraphLight.inc 实测同名键):
+       GraphWireCut=RED, GraphWireCutPath=0.95 0.3 0.0, GraphWireStitchStart/End=#B8E986,
+       GraphPickFill=0.9 0.9 0.9 (框选填充 alpha .3 + 轮廓 alpha .8 均用此色)。 */
+    --an-wire-cut: #ff0000;
+    --an-wire-cut-path: #f24c00;
+    --an-wire-stitch: #b8e986;
+    --an-pick-fill: #e6e6e6;
+    /* Houdini 原版 Subnet/HDA 节点中心那枚橙色文件夹图标（蓝图收起态用） */
+    --an-subnet-folder: #e39a2d;
     /* 端口类型色 (ui-10: port-types.js PORT_TYPES 消费, 随主题换肤) */
     --an-type-datatype-expression: #5AC8FA;
     --an-type-datatype-settings: #5AC8FA;
@@ -247,6 +256,13 @@
     --an-wire: #00428f;
     --an-wire-hover: #bfdbff;
     --an-wire-selected: #ffff00;
+    --an-wire-cut: #ff0000;
+    --an-wire-cut-path: #f24c00;
+    --an-wire-stitch: #b8e986;
+    /* 亮色底上 Houdini 原版 0.9 浅灰填充（30%）几乎与白底同色 ⇒ 看不见框。
+       几何/透明度不变，单把这一档的灰压深：填充仍是淡灰、轮廓仍是 80% 实线。 */
+    --an-pick-fill: #6f7683;
+    --an-subnet-folder: #c97f12;
     /* MS-12 小说域端口色（浅档；nv.* 节点族消费, 与各节点主色同族） */
     --an-type-datatype-novelplan: #0D47A1;
     --an-type-datatype-noveldraft: #0D47A1;
@@ -804,10 +820,23 @@
 }
 
 /* 工作区顶部条表面 */
-.node-editor-shell .alpha-workspace-header,
-.node-editor-shell .alpha-minimap {
+.node-editor-shell .alpha-workspace-header {
     background: var(--an-card);
     border-color: var(--an-border);
+}
+
+/* 小地图 —— Houdini 21 GraphOverview 视觉语言（NodeGraphDark.inc: GraphOverviewBackground/Border、GraphItemBorder）：
+   单一暗面 + 1px 亮板缘 + 2px 极细圆角、无投影；板靠描边立起来，不靠阴影；按钮 hover 用主色淡染 */
+.node-editor-shell .alpha-minimap {
+    background: var(--an-card);
+    border: 1px solid var(--an-plate-border);
+    border-radius: var(--an-radius-2xs);
+    box-shadow: none;
+}
+.node-editor-shell .alpha-minimap button:hover,
+.node-editor-shell .alpha-minimap__mini:hover {
+    background: var(--an-primary-tint);
+    color: var(--an-primary);
 }
 
 /* ═══════════════════════════════════════════════════════════════════
@@ -907,9 +936,101 @@
     color: var(--an-muted, #8e8e93);
 }
 .alpha-tabmenu__item.is-active .alpha-tabmenu__item-cat { color: rgba(255, 255, 255, 0.65); }
+/* HDA 发现：Tab 菜单版本开关 + 蓝图版本徽标（只消费既有 --an-* 令牌） */
+.alpha-tabmenu__bar {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--an-border, rgba(255, 255, 255, 0.07));
+}
+.alpha-tabmenu__toggle {
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--an-border, rgba(255, 255, 255, 0.12));
+    border-radius: 6px;
+    background: transparent;
+    color: var(--an-muted, #8e8e93);
+    font-size: var(--an-text-xs2);
+    cursor: pointer;
+}
+.alpha-tabmenu__toggle.is-on {
+    border-color: var(--an-primary, #4c8dff);
+    color: var(--an-primary, #4c8dff);
+}
+.alpha-tabmenu__item-ver {
+    flex: 0 0 auto;
+    padding: 0 4px;
+    border-radius: 4px;
+    background: var(--an-primary-tint, rgba(76, 141, 255, 0.16));
+    color: var(--an-primary, #4c8dff);
+    font-size: var(--an-text-xs2);
+}
+/* HDA 发现：蓝图库「当前定义」徽标 */
+.node-editor-shell .alpha-lib__bp-current {
+    align-self: flex-start;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--an-primary-tint, rgba(76, 141, 255, 0.16));
+    color: var(--an-primary, #4c8dff);
+    font: var(--an-font-micro);
+}
+.node-editor-shell .alpha-lib__item.is-current-target {
+    outline: 1px solid var(--an-primary, #4c8dff);
+    outline-offset: -1px;
+}
 .alpha-tabmenu__empty {
     padding: 18px 12px;
     text-align: center;
     font-size: var(--an-text-sm);
     color: var(--an-muted, #8e8e93);
+}
+
+/* 批次 3 · 市场页窄屏（仅 <1024 生效，桌面档零改动）：远程行与条目头允许换行 */
+@media (max-width: 1023px) {
+    .node-editor-shell .alpha-mkt__remote { flex-wrap: wrap; }
+    .node-editor-shell .alpha-mkt__remote .azb__input { flex: 1 1 140px; min-width: 0; }
+    .node-editor-shell .alpha-mkt__head { flex-wrap: wrap; }
+    .node-editor-shell .alpha-mkt__item-label { flex: 1 1 100px; min-width: 0; }
+    .node-editor-shell .alpha-mkt__acts { margin-left: 0; }
+}
+@media (max-width: 639px) {
+    .node-editor-shell .alpha-mkt__remote .azb__input { flex: 1 1 100%; }
+}
+
+/* Houdini 21 Y 剪线 / J 顺次连线：上膛后整块画布换成官方 cut.svg / stitch.svg 光标。
+   --an-wire-cursor 由画布根节点按 wireCursorOf(mode) 注入；!important 压过 vue-flow 自带 grab/default。 */
+.node-editor-shell .np-canvas.is-wire-armed,
+.node-editor-shell .np-canvas.is-wire-armed * {
+    cursor: var(--an-wire-cursor, crosshair) !important;
+}
+
+/* Houdini 21 框选（nodegraphstates.py:77-83）：GraphPickFill 0.9 0.9 0.9,
+   填充层 alpha 0.3 + 轮廓层 alpha 0.8，屏幕空间、实线、平滑抗锯齿；无蓝底、无虚线。 */
+.houdini-box-select {
+    position: fixed;
+    pointer-events: none;
+    z-index: 9998;
+    background: color-mix(in srgb, var(--an-pick-fill) 30%, transparent);
+    outline: 1px solid color-mix(in srgb, var(--an-pick-fill) 80%, transparent);
+    outline-offset: -0.5px;
+}
+/* 拖中预选 = Houdini setPreSelectedItems → GraphPreSelection 0.75 0.86 1.0 (--an-wire-hover = #bfdbff) */
+.vue-flow__node.houdini-preselected {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--an-wire-hover) 80%, transparent);
+}
+/* Y 剪线命中的连线 = GraphWireCut RED (NodeGraphDark.inc:93) */
+.alpha-edge--cut-target .vue-flow__edge-path {
+    stroke: var(--an-wire-cut) !important;
+}
+/* S 锁定框选 / Shift/Ctrl/Shift+Ctrl 光标 */
+.np-canvas.is-box-armed,
+.np-canvas.is-box-armed * {
+    cursor: var(--an-box-cursor, crosshair) !important;
+}
+/* A 排版手势上膛：Houdini align.cursor 等效十字 */
+.np-canvas.is-layout-armed,
+.np-canvas.is-layout-armed * {
+    cursor: move !important;
 }

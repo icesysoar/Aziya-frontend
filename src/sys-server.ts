@@ -2388,10 +2388,10 @@ function logSkillScan(skipped) {
   const summary = `技能扫描 ${GLOBAL_SKILL_ROOT}：注册 ${skillRecords.length} 支，跳过 ${skipped.length} 项`
   console.log(`[mock] ${summary}`)
   const root = pathMod.dirname(SESSIONS_ROOT)
-  appendUiLog(root, { level: 'info', page: 'skills', message: summary })
+  appendUiLog(root, { level: 'info', page: 'skills', external: true, message: summary })
   for (const item of skipped) {
     const kept = item.kept ? `；保留 ${item.kept}` : ''
-    appendUiLog(root, { level: 'warning', page: 'skills', message: `技能未进入清单：${item.path}（${item.reason}${kept}）` })
+    appendUiLog(root, { level: 'warning', page: 'skills', external: true, message: `技能未进入清单：${item.path}（${item.reason}${kept}）` })
   }
 }
 logSkillScan(skillsBoot.skipped)

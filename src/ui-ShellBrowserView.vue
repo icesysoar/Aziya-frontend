@@ -5264,9 +5264,14 @@ function closeWin(): void {
 .azb-home__dialog-acts button.danger { color: var(--an-error); border-color: color-mix(in srgb, var(--an-error) 40%, transparent); }
 .azb-home__dialog-acts button:disabled { opacity: 0.4; cursor: default; }
 
-@media (max-width: 820px) {
+/* 多端适配（批次 2 · docs/responsive-spec.md §6）：原 820px 断点收编为规范档；≥1024 零改动 */
+@media (max-width: 639px) {
+  .azb-bar .azb-icon-btn { display: none; }
+  .azb-addr__site { max-width: 84px; padding-left: 6px; }
+  .azb-addr__host { max-width: 56px; }
   .azb-home__settings { right: 10px; left: 10px; width: auto; }
   .azb-home__clock { font-size: var(--an-display-clock-lg); }
+  .azb-home__catalog { grid-template-columns: 1fr; }
 }
 
 /* ══════════ 2026-10-25 主页 v2：主题化（侧栏/主页跟随皮肤）+ 可调布局 + 分页设置 ══════════ */
@@ -5531,6 +5536,11 @@ function closeWin(): void {
 .azb-rail__resize:hover::after,
 .azb-rail--resizing .azb-rail__resize::after {
   opacity: 1;
+}
+
+/* 多端适配（批次 2）：<1024 展开态侧栏宽度按视口夹取，不把内容压没（≥1024 仍走 --rail-w 原值） */
+@media (max-width: 1023px) {
+  .azb-rail--open { width: min(var(--rail-w, 220px), 72vw); }
 }
 
 </style>

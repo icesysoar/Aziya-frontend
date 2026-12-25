@@ -117,7 +117,7 @@ function graphToolbar(actions: WorkbenchAction[] | undefined, onAction: ((id: st
       }, [ico, label ? h('span', { class: 'an-wb-iconbtn__label' }, label) : null]),
       h('div', { class: 'an-wb-graph__menu', role: 'menu' }, menu.map((item) => h('button', {
         type: 'button',
-        class: 'an-wb-graph__menu-item',
+        class: ['an-wb-graph__menu-item', item.active ? 'is-active' : ''],
         role: 'menuitem',
         'data-action': item.id,
         disabled: !!item.disabled,
@@ -127,7 +127,8 @@ function graphToolbar(actions: WorkbenchAction[] | undefined, onAction: ((id: st
         },
       }, [
         item.icon ? anWbIcon(item.icon) : null,
-        h('span', {}, str(item.label) || str(item.title) || item.id),
+        h('span', { class: 'an-wb-graph__menu-label' }, str(item.label) || str(item.title) || item.id),
+        item.active ? h('span', { class: 'an-wb-graph__menu-check', 'aria-hidden': 'true' }, anWbIcon('check')) : null,
       ]))),
     ])
   }))
@@ -863,12 +864,134 @@ function reviewSection(review: SourceControlReview | undefined): VNodeChild | nu
   ])
 }
 
+/** 图形提交悬停卡片：原版是停留一段时间后才弹出，且固定到来源面板右侧，不遮挡提交行/文件行 */
+const GRAPH_HOVER_SHOW_DELAY_MS = 600
+const GRAPH_HOVER_HIDE_DELAY_MS = 160
+let graphHoverShowTimer: ReturnType<typeof setTimeout> | null = null
+let graphHoverHideTimer: ReturnType<typeof setTimeout> | null = null
+let graphHoverRetryTimer: ReturnType<typeof setTimeout> | null = null
+let graphHoverWrap: HTMLElement | null = null
+let graphHoverGlobalsBound = false
+
+function clearGraphHoverTimers(): void {
+  if (graphHoverShowTimer !== null) { clearTimeout(graphHoverShowTimer); graphHoverShowTimer = null }
+  if (graphHoverHideTimer !== null) { clearTimeout(graphHoverHideTimer); graphHoverHideTimer = null }
+  if (graphHoverRetryTimer !== null) { clearTimeout(graphHoverRetryTimer); graphHoverRetryTimer = null }
+}
+
+function closeGraphHoverCards(exceptWrap?: HTMLElement | null): void {
+  if (typeof document === 'undefined') return
+  document.querySelectorAll('.an-wb-graphrow__hover.is-open').forEach((el) => {
+    if (exceptWrap && el.closest('.an-wb-graphrow__wrap') === exceptWrap) return
+    el.classList.remove('is-open')
+  })
+}
+
+function hideGraphHover(): void {
+  clearGraphHoverTimers()
+  graphHoverWrap = null
+  if (typeof document !== 'undefined') {
+    document.querySelectorAll('.an-wb-graphrow__hover.is-open').forEach((el) => el.classList.remove('is-open'))
+  }
+}
+
+function ensureGraphHoverGlobals(): void {
+  if (graphHoverGlobalsBound || typeof document === 'undefined') return
+  graphHoverGlobalsBound = true
+  document.addEventListener('scroll', () => {
+    if (graphHoverWrap || document.querySelector('.an-wb-graphrow__hover.is-open')) hideGraphHover()
+  }, true)
+  window.addEventListener('resize', () => hideGraphHover())
+  document.addEventListener('keydown', (ev: Event) => {
+    if ((ev as KeyboardEvent).key === 'Escape') hideGraphHover()
+  }, true)
+  document.addEventListener('pointerdown', (ev: Event) => {
+    const target = ev.target as Element | null
+    if (target?.closest?.('.an-wb-graphrow__hover')) return
+    if (document.querySelector('.an-wb-graphrow__hover.is-open')) hideGraphHover()
+  }, true)
+}
+
+function positionGraphHoverCard(card: HTMLElement, row: HTMLElement): void {
+  const win = card.ownerDocument?.defaultView || window
+  card.classList.add('is-open')
+  card.style.left = '0px'
+  card.style.top = '0px'
+  const r = row.getBoundingClientRect()
+  const root = row.closest('.an-wb-source, .an-wb') as HTMLElement | null
+  const rootRect = root?.getBoundingClientRect?.()
+  const gap = 8
+  const w = card.offsetWidth || 420
+  const h = card.offsetHeight || 120
+  let x = (rootRect ? rootRect.right : r.right) + gap
+  if (x + w > win.innerWidth - gap) {
+    const leftSide = (rootRect ? rootRect.left : r.left) - w - gap
+    x = leftSide >= gap ? leftSide : Math.max(gap, win.innerWidth - w - gap)
+  }
+  let y = r.top - 6
+  if (y + h > win.innerHeight - gap) y = Math.max(gap, win.innerHeight - h - gap)
+  if (y < gap) y = gap
+  card.style.left = `${Math.round(x)}px`
+  card.style.top = `${Math.round(y)}px`
+}
+
+function revealGraphHoverCard(wrap: HTMLElement, attempt = 0): void {
+  if (graphHoverWrap !== wrap) return
+  const card = wrap.querySelector('.an-wb-graphrow__hover') as HTMLElement | null
+  const row = wrap.querySelector('.an-wb-graphrow') as HTMLElement | null
+  if (!card || !row) {
+    // hover 内容由包侧异步拉取；数据落下来后再显示
+    if (attempt < 30) {
+      graphHoverRetryTimer = setTimeout(() => {
+        graphHoverRetryTimer = null
+        revealGraphHoverCard(wrap, attempt + 1)
+      }, 50)
+    }
+    return
+  }
+  closeGraphHoverCards(wrap)
+  positionGraphHoverCard(card, row)
+}
+
+function scheduleGraphHoverShow(row: HTMLElement | null): void {
+  if (!row) return
+  ensureGraphHoverGlobals()
+  const wrap = row.closest('.an-wb-graphrow__wrap') as HTMLElement | null
+  if (!wrap) return
+  clearGraphHoverTimers()
+  closeGraphHoverCards(wrap)
+  graphHoverWrap = wrap
+  graphHoverShowTimer = setTimeout(() => {
+    graphHoverShowTimer = null
+    revealGraphHoverCard(wrap)
+  }, GRAPH_HOVER_SHOW_DELAY_MS)
+}
+
+function scheduleGraphHoverHide(): void {
+  if (graphHoverShowTimer !== null) { clearTimeout(graphHoverShowTimer); graphHoverShowTimer = null }
+  if (graphHoverRetryTimer !== null) { clearTimeout(graphHoverRetryTimer); graphHoverRetryTimer = null }
+  if (graphHoverHideTimer !== null) clearTimeout(graphHoverHideTimer)
+  graphHoverHideTimer = setTimeout(() => {
+    graphHoverHideTimer = null
+    hideGraphHover()
+  }, GRAPH_HOVER_HIDE_DELAY_MS)
+}
+
+function cancelGraphHoverHide(): void {
+  if (graphHoverHideTimer !== null) { clearTimeout(graphHoverHideTimer); graphHoverHideTimer = null }
+}
+
 function graphHoverCard(entry: SourceControlGraphEntry): VNodeChild | null {
   const hover = entry.hover
   if (!hover) return null
   const body = Array.isArray(hover.body) ? hover.body : []
   const refs = Array.isArray(hover.refs) ? hover.refs : []
-  return h('div', { class: 'an-wb-graphrow__hover', 'data-graph-hover': entry.id }, [
+  return h('div', {
+    class: 'an-wb-graphrow__hover',
+    'data-graph-hover': entry.id,
+    onMouseenter: () => cancelGraphHoverHide(),
+    onMouseleave: () => scheduleGraphHoverHide(),
+  }, [
     h('div', { class: 'an-wb-graphrow__hover-head' }, [
       h('span', {}, str(hover.author) || ''),
       h('span', { class: 'an-wb-graphrow__hover-date' }, str(hover.date) || ''),
@@ -885,26 +1008,50 @@ function graphHoverCard(entry: SourceControlGraphEntry): VNodeChild | null {
   ])
 }
 
-function graphRow(entry: SourceControlGraphEntry, graph: SourceControlGraph): VNodeChild {
+/** 原版 Trae 图形展开行的文件类型字形：TS/JS/{} 等字母字形 + Markdown 原版图标 */
+function graphFileGlyph(fullPath: string, kind: string): { text?: string; icon?: string; cls: string } {
+  const base = (fullPath.split(/[\\/]/).pop() || fullPath).toLowerCase()
+  const ext = base.includes('.') ? base.slice(base.lastIndexOf('.') + 1) : ''
+  if (ext === 'ts' || ext === 'tsx' || ext === 'mts' || ext === 'cts') return { text: 'TS', cls: 'is-ts' }
+  if (ext === 'js' || ext === 'jsx' || ext === 'mjs' || ext === 'cjs') return { text: 'JS', cls: 'is-js' }
+  if (ext === 'json' || ext === 'jsonc') return { text: '{}', cls: 'is-json' }
+  if (ext === 'css' || ext === 'scss' || ext === 'less') return { text: '#', cls: 'is-css' }
+  if (ext === 'html' || ext === 'htm') return { text: '<>', cls: 'is-html' }
+  if (ext === 'py') return { text: 'PY', cls: 'is-py' }
+  if (ext === 'md' || ext === 'markdown') return { icon: 'markdown', cls: 'is-markdown' }
+  if (kind === 'image') return { icon: 'fileMedia', cls: 'is-image' }
+  return { icon: 'file', cls: 'is-file' }
+}
+
+function graphRow(entry: SourceControlGraphEntry, graph: SourceControlGraph, index: number, total: number): VNodeChild {
   const refs = Array.isArray(entry.refs) ? entry.refs : []
   const files = Array.isArray(entry.files) ? entry.files : []
   const expanded = entry.expanded === true
   const tone = entry.tone || (entry.head ? 'primary' : 'muted')
+  const author = str(entry.author)
   const row = h('button', {
     type: 'button',
     class: ['an-wb-graphrow', entry.active ? 'is-active' : '', entry.head ? 'is-head' : '', `is-tone-${tone}`],
-    title: str(entry.subject),
+    title: author ? `${str(entry.subject)} · ${author}` : str(entry.subject),
     'data-entry': entry.id,
     'aria-expanded': graph.onToggleEntry && files.length ? (expanded ? 'true' : 'false') : undefined,
-    onMouseenter: () => call(graph.onHoverEntry, entry.id),
-    onClick: () => call(graph.onToggleEntry || graph.onSelectEntry, entry.id),
+    onMouseenter: (ev?: MouseEvent) => {
+      call(graph.onHoverEntry, entry.id)
+      scheduleGraphHoverShow((ev?.currentTarget as HTMLElement | null) || null)
+    },
+    onMouseleave: () => scheduleGraphHoverHide(),
+    onClick: () => {
+      hideGraphHover()
+      call(graph.onToggleEntry || graph.onSelectEntry, entry.id)
+    },
   }, [
-    files.length ? h('span', { class: 'an-wb-graphrow__caret', 'aria-hidden': 'true' }, anWbIcon(expanded ? 'chevron-down' : 'chevron-right')) : null,
     h('span', { class: 'an-wb-graphrow__gutter', 'aria-hidden': 'true' }, [
-      h('span', { class: 'an-wb-graphrow__line' }),
       h('span', { class: ['an-wb-graphrow__dot', entry.head ? 'is-head' : ''] }),
     ]),
-    h('span', { class: 'an-wb-graphrow__subject' }, str(entry.subject)),
+    h('span', { class: 'an-wb-graphrow__main' }, [
+      h('span', { class: 'an-wb-graphrow__subject' }, str(entry.subject)),
+      author ? h('span', { class: 'an-wb-graphrow__author' }, author) : null,
+    ]),
     h('span', { class: 'an-wb-graphrow__end' }, [
       ...refs.map((ref) => h('span', {
         class: ['an-wb-ref', `is-${str(ref.kind) || 'branch'}`],
@@ -921,7 +1068,7 @@ function graphRow(entry: SourceControlGraphEntry, graph: SourceControlGraph): VN
         const name = str(f.name) || fullPath.split(/[\\/]/).pop() || fullPath
         const dir = str(f.dir) || (fullPath.includes('/') || fullPath.includes('\\') ? fullPath.replace(/[\\/][^\\/]*$/, '') : '')
         const kind = fileIconName({ path: fullPath, icon: f.icon })
-        const glyph = kind === 'code' ? 'fileCode' : kind === 'markdown' ? 'fileText' : 'file'
+        const glyph = graphFileGlyph(fullPath, kind)
         return h('button', {
           type: 'button',
           class: 'an-wb-graphfile',
@@ -932,7 +1079,9 @@ function graphRow(entry: SourceControlGraphEntry, graph: SourceControlGraph): VN
         }, [
           h('span', { class: 'an-wb-graphfile__placeholder', 'aria-hidden': 'true' }),
           h('span', { class: 'an-wb-graphfile__label' }, [
-            h('span', { class: ['an-wb-graphfile__icon', `is-${kind}`] }, anWbIcon(glyph || kind, 16, 'an-wb-graphfile__glyph')),
+            h('span', { class: ['an-wb-graphfile__icon', glyph.cls] }, glyph.text
+              ? h('span', { class: 'an-wb-graphfile__letter' }, glyph.text)
+              : anWbIcon(glyph.icon || 'file', 16, 'an-wb-graphfile__glyph')),
             h('span', { class: 'an-wb-graphfile__name' }, name),
             dir ? h('span', { class: 'an-wb-graphfile__dir' }, dir) : null,
           ]),
@@ -940,7 +1089,13 @@ function graphRow(entry: SourceControlGraphEntry, graph: SourceControlGraph): VN
         ])
       }))
     : null
-  return h('div', { class: ['an-wb-graphrow__wrap', expanded ? 'is-expanded' : ''] }, [
+  return h('div', {
+    class: [
+      'an-wb-graphrow__wrap', expanded ? 'is-expanded' : '',
+      index === 0 ? 'is-first' : '', index === total - 1 ? 'is-last' : '',
+    ],
+  }, [
+    h('span', { class: 'an-wb-graphrow__rail', 'aria-hidden': 'true' }),
     row,
     graphHoverCard(entry),
     fileRows,
@@ -967,7 +1122,7 @@ function graphSection(graph: SourceControlGraph | undefined): VNodeChild | null 
   return h('section', { class: ['an-wb-graph', collapsed ? 'is-collapsed' : 'is-open'], 'data-graph': 'section' }, [
     h('div', { class: 'an-wb-graph__bar' }, [head, h('span', { class: 'an-wb__spacer' }), toolsNode]),
     !collapsed && entries.length
-      ? h('div', { class: 'an-wb-graph__list', role: 'list' }, entries.map((entry) => graphRow(entry, graph)))
+      ? h('div', { class: 'an-wb-graph__list', role: 'list' }, entries.map((entry, index) => graphRow(entry, graph, index, entries.length)))
       : null,
   ])
 }

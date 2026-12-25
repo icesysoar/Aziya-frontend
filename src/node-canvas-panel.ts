@@ -34,9 +34,7 @@ import { NodePagePanel } from './node-content.ts';
 import NodeTitleBar from './node-title-bar.ts';
 // Tab 节点菜单（Houdini Tab menu 形制）：列表/过滤/键盘导航住组件，建节点回传这里
 import NodeTabMenu from './ui-tab-menu.ts';
-import RunButton from '../node-packages/task/core/task-run-button.ts';
 import WorkflowStartList from './ui-WorkflowStartList.vue';
-import './ui-runbar.css';
 import NodeLibraryPanel from './ui-NodeLibraryPanel.vue';
 // 左栏只有一件：节点包管理页由 NodeLibraryPanel 自己挂，工作流库那件已退役；节点包热装卸管理面: 装卸按钮直连 window.__alphaNodeApi；QE1: 节点库按包分组徽标数据源
 import { nodeRegistry } from './node-package-registry.ts';
@@ -45,14 +43,20 @@ import { loadSettings, applySavedTheme } from './core-settings-core.ts';
 // 「改设置当场生效」：设置面板保存走 alpha-settings-saved 总线，画布订阅它重读 settings。
 import { subscribeSettingsSaved } from './core-settings-live.ts';
 import GroupLayer, { createGroup } from '../node-packages/bridge/core/bridge-group-layer.ts';
+// C3 注释对象：数据判据在 node-comments.ts 一份，渲染层由 CommentLayer 消费
+import CommentLayer from './node-comment-layer.ts';
+import { makeComment } from './node-comments.ts';
 // 套娃：父子这一维是几何现算的（判据住 lib/node-groups.ts 一份，画布不另算一遍）；这里只问两句要说给用户的话：新建这块框套进了谁、拆这块框时里面还剩几块子框
 import { groupParentId, childGroupCount, collapsedHiddenNodeIds } from './node-groups.ts';
 // F03: 画布视口（缩放/平移）还原与回写
 import { sanitizeCanvasViewport } from './layout-keep-f03.ts';
-import TopMenuFull from './ui-TopMenuFull.vue';
 // J1+J3: 确认对话框 + 拾色器弹窗 (命令式调用组件)
 import ConfirmDialog from './ui-ConfirmDialog.vue';
 import ColorPickerModal, { pickColor } from './ui-ColorPickerModal.vue';
+// HDA 1:1：Type Properties 窗口（Basic + Parameters；Apply/Accept = Save Node Type 并保持解锁）
+import BlueprintTypeProperties from './ui-BlueprintTypeProperties.ts';
+import { definitionFromContainer, blueprintRefNode, findBlueprintDef } from './node-blueprint-ref.ts';
+import { applyTypePropertiesToNodeData } from './blueprint-type-properties.ts';
 // W7.2 (platform-02-6): 坐标几何纯函数抽取
 import { flowGridStyle, minimapClickToFlow, screenToFlow } from './node-canvas-geometry.ts';
 // W7.3 (platform-02-7): 剪贴板序列化 + 快捷键表纯函数抽取；（剪贴板那两个纯函数只由 useDragAndKeys 调用 —— 这里不再引一遍，免得看着像第二份粘贴实现）
@@ -70,8 +74,6 @@ import { resolveConfig } from './core-connection-config.ts';
 import { logger } from './core-logger.ts';
 // S2.1: 右键菜单渲染纯函数抽取
 import { renderMenuItems } from './ui-menu-render.ts';
-// S2.1: 队列数据解析纯函数抽取
-import { parseQueueData } from '../node-packages/task/core/task-queue-data.ts';
 // U1.1: 右键菜单位置夹紧纯函数抽取；clampMenuPosition 已随右键菜单迁至 use-context-menu.ts；P4: 多 tab 工作区 (System B) 状态组内聚抽取 (composable, 依赖显式注入)
 import { useWorkspaceTabs } from './composable-use-workspace-tabs.ts';
 // P4: 撤销/重做历史栈 (E2) 内聚抽取
@@ -80,7 +82,7 @@ import { useCanvasHistory } from './composable-use-canvas-history.ts';
 import { useMinimap } from './composable-use-minimap.ts';
 // P4: 子图视图栈/下钻导航 (PB3/nodes-14 V4) 内聚抽取
 import { useSubgraphNavigation } from './composable-use-subgraph-navigation.ts';
-import { isInterfaceNodeId, SG_INPUT_NODE_ID, SG_OUTPUT_NODE_ID, SG_NEW_SLOT_OUT, SG_NEW_SLOT_IN, SG_INPUT_NODE_TYPE, SG_OUTPUT_NODE_TYPE } from './node-subgraph-interface.ts';
+import { isInterfaceNodeId, SG_INPUT_NODE_TYPE, SG_OUTPUT_NODE_TYPE } from './node-subgraph-interface.ts';
 // P4: 实例容器/子图转换组 (S4/PC4 / nodes-14 V4) 内聚抽取
 import { useInstanceContainer } from './composable-use-instance-container.ts';
 // P4: 工作流加载组 (Q2/Q3/Q4 / S2) 内聚抽取
@@ -110,13 +112,15 @@ import { registerCanvasShell } from './node-canvas-shell.ts';
 import { registerShellCanvasAutomationHost } from './shell-automation-runtime.ts';
 import {
   addExecutionLog,
-  isPaused, continueRun, stepAllMode, stepOnce,
   nodeStatus, nodeErrorText, nodeRuntime,
 } from './core-execution-status.ts';
-// B01 固定 8 状态：运行条那排计数与瓦片/inspect 共用同一份判据
-import { summarizeNodeGraphStatuses } from './node-graph-status.ts';
-// 小地图着色判据（ComfyUI minimapCanvasRenderer 同款优先级）与开关控件（注册表唯一出口）
-import { minimapNodePaint } from './composable-use-minimap.ts';
+// 小地图 Houdini 视觉风格与着色判据（开关控件仍走注册表唯一出口）
+import { minimapNodePaint, HOUDINI_MINIMAP_STYLE } from './composable-use-minimap.ts';
+// Houdini 21 Y 剪线 / J 顺次连线：按下即换光标 + 划过留跟手轨迹（光标图形与热点取自官方 cut.svg / stitch.svg）
+import {
+    wireCursorOf, wireGestureTrailPoints, HOUDINI_WIRE_GESTURE_STYLE, HOUDINI_STITCH_DOT_RADIUS_PX,
+} from './houdini-wire-cursor.ts';
+import { boxSelectCursorOf } from './houdini-box-select.ts';
 import { controlOf } from './core-registry.ts';
 const MinimapToggle = controlOf('toggle');
 
@@ -132,8 +136,6 @@ export default defineComponent({
 // 无障碍：端口按数据类型形状区分（色盲友好）。widget-renderers 是纯叶子模块（不碰 store）；故由这里（持 store）把开关置给它；开关变了同步，createHandle/createWidgetHandle 读模块态
 setColorBlindShapes(ui.colorBlindShapes);
 watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
-        // S 批：REST 一律绝对地址，避免依赖 dev proxy（脱离 dev 时相对地址打 :5173 报 ERR_CONNECTION_REFUSED）
-        const REST_BASE = resolveConfig().httpBase;
         const nodes = ref([]);
         // v27.3 选中身份版本号：选区一变就自增，作为 prop 喂给 NodeTitleBar；为什么需要它：`update:nodes` 事件在「纯选中切换」时并不发（见下方；onSelectionChange 的镜像注），nodes[].selected 的响应式通知也不可靠 ——；浮窗的 menuBox 依赖链在热切换（已选中 A → 点 B）上整条沉默，几何冻结在；上一选区（2026-10-30 浏览器实测：切卡后 discD/gap 全是瓦片旧值）；版本号走 props 这条最硬的路：bump ⇒ 本组件重渲染 ⇒ prop 变 ⇒ 浮窗重渲染
         const selectionRev = ref(0);
@@ -168,6 +170,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         // nodes-66 真机修复 (2026-09-19 用户报「节点态接口和连线全都看不见」):；应用/编排形态与连线档位**必须**是缓存 key 的一部分 —— 见 styledEdges 内注释
         let _styledAppFormSrc = null;
         let _styledEdgeModeSrc = null;
+        let _styledCutKeySrc = '';
         let _styledEdgesCache = null;
         let _normalizeLogged = false;
         // ui-57 六次修正: nodeDefs 提前声明 —— styledEdges 的缓存 key 需把它纳入依赖 (见下)；原声明位置在本 computed 之后 (199 行), computed 体惰性求值虽不会 TDZ, 但提前可消除隐患
@@ -179,8 +182,9 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             // nodes-66 真机修复 (2026-09-19): 形态与档位必须在**缓存短路之前**读取并纳入 key；症状 (用户报「节点态原有节点的接口跟连接线消失了」)：编排态下接口在 (54/54 可见)；但连线 path computed opacity = 0.04、8 条边全挂 alpha-edge--hidden = 应用态形态；根因：下方 `appHidden = appCanvasActive.value` 原本写在缓存命中判定**之后**；而缓存 key 只有 (edges 引用, nodes 引用, nodeDefs 引用) 三项；本项目首屏可能直接落**应用态**（工作流存档携带 ui.subState='app'，App.vue；applyGraphSideEffects 恢复）→ 首次求值即算出 hidden 边并缓存；用户切回编排态时；appCanvasActive 变化确实触发了重算，但 edges/nodes/nodeDefs 三引用均未变；→ 直接命中缓存早退，返回的仍是应用态那份 hidden 边 → **编排态连线永久不可见**；修法：缓存 key 纳入 (appCanvasActive, edgeDisplayMode)；两值为原始值类型，比较廉价
             const isAppForm = appCanvasActive.value;
             const edgeMode = ui.edgeDisplayMode;
+            const cutKey = wireCutHighlight.value.join(',');
             if (_styledEdgesCache && src === _edgesSrc && nodesSrc === _styledNodesSrc && defsSrc === _styledDefsSrc
-                && isAppForm === _styledAppFormSrc && edgeMode === _styledEdgeModeSrc) {
+                && isAppForm === _styledAppFormSrc && edgeMode === _styledEdgeModeSrc && cutKey === _styledCutKeySrc) {
                 return _styledEdgesCache;
             }
             // ui-57 六次修正 (用户「连接线没有对齐到接口上而是链接在文字上」): **把节点定义纳入缓存 key** —— 缓存 key 已纳入 nodeDefs 依赖 (见上方；注释), 此处不再需要额外探针。normalizeEdgesForNodes 依赖 getNodeDef(node.type), 而 node-registry 的 getNodeDef 在 `_nodesDef` 未加载时；返回 null → collectNodeHandleIds 返回空集 → 该节点**跳过修复**。旧缓存 key 只有 (edges 引用, nodes 引用): 若首次求值时定义尚未就绪；(组件挂载前的 render), 就缓存了一份「未修复」的边; 之后定义就绪但 edges/nodes 引用未变 → **永久命中缓存 → 永不修复** → vue-flow 按；sourceHandle 在 handleBounds 找不到把手 → 端点画到节点边界/中心 = 用户看到的「线接在文字上而不是接口上」(实测 e4:；targetHandle=type:messages:JSON 在 chat-dialog 上不存在, 应被归一为 type:messages:STRING, 却始终未修)；读取 nodeDefs.value 既是缓存 key 的一部分, 也建立响应式依赖 → 定义到位后自动重算一次。(缓存短路已上移到本 computed 开头 —— 那里同时；纳入 appCanvasActive / edgeDisplayMode, 见上方 nodes-66 真机修复注释。此处不再重复判定。)；nodes-27 V1: 渲染前把边的 handle id 归一到「节点当前真实渲染的把手」—— vue-flow 按 edge.sourceHandle/targetHandle 在 handleBounds 里；找同 id 把手, 找不到就把连线端点画到节点中心 (「连线乱接穿节点中心」的根因: 蓝图容器旧两段格式 type:TYPE / 折叠容器 _collapsed_；存档旧格式端口名失配)。单点收口在 styledEdges: 服务端/本地/模板/工作区切换/撤销/子图所有入口统一覆盖
@@ -205,6 +209,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             // nodes-66 真机修复: 形态/档位一并入缓存 key (与开头短路判定同源, 缺一即回到「切态后；仍然命中旧形态缓存」的旧病)
             _styledAppFormSrc = isAppForm;
             _styledEdgeModeSrc = edgeMode;
+            _styledCutKeySrc = cutKey;
+            const cutTargetSet = new Set(wireCutHighlight.value);
             // nodes-13 §1.4 连线三档呈现: fade 淡化(默认) / clear 清晰; hover 时任意档位临时完全显形 (CSS .alpha-edge--hover-hidden)；nodes-66 复验 (P1-1): 应用形态 (使用中 / 编辑·应用) 连线**默认淡化** ——；成品页面不该有清晰连线; 三档 V 快捷键仍只在编排态生效 (不覆盖用户编排偏好)
             const fade = !isAppForm && edgeMode === 'fade';
             // nodes-66 PM 四次驳回 (2026-09-19): 应用形态连线**隐藏**（不可感知 opacity≤0.05）；编排态保留三档 V 快捷键语义。CSS: .alpha-edge--hidden .vue-flow__edge-path { opacity: .04 }
@@ -219,11 +225,11 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                     .split(/\s+/)
                     .filter(c => c && c !== 'alpha-edge--hidden' && c !== 'alpha-edge--fade')
                     .join(' ');
-                const mergedCls = appHidden
-                    ? ('alpha-edge--hidden ' + (cls || '')).trim()
-                    : (fade
-                        ? ('alpha-edge--fade ' + (cls || '')).trim()
-                        : (cls || ''));
+                const mergedCls = [
+                    ...(appHidden ? ['alpha-edge--hidden'] : fade ? ['alpha-edge--fade'] : []),
+                    ...(cutTargetSet.has(String(e.id)) ? ['alpha-edge--cut-target'] : []),
+                    ...(cls ? cls.split(/\s+/).filter((c) => c !== 'alpha-edge--cut-target') : []),
+                ].join(' ');
                 // ui-57 四次修正: 线型单点收口在 styledEdges —— 存档/模板/后端数据里的边可能带；历史的 type ('smoothstep'/'default') 或完全没有 type, 若只靠 defaultEdgeOptions；则「显式带旧 type 的边」会绕过新线型 (用户看到的仍是旧曲率)；故此处**强制归一**为 'houdini': 默认边型的唯一真相源 = 这里 + defaultEdgeOptions
                 const busKey = busEdgeKey(e);
                 const busDup = busSeen.has(busKey);
@@ -319,48 +325,12 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             { value: 'selected', label: '跑到选中', desc: '执行选中节点及其全部上游' },
         ];
 
-        // S4: 任务队列预览 (运行按钮下方显示)
-        const queueStats = ref({ running: 0, pending: 0, completed: 0 });
-        const queueTasks = ref([]);
-        let queuePollTimer = null;
-        let _queueFetching = false;
-
         // P4: 多 tab 工作区 (System B) —— 已抽取为 composable, 见 ./use-workspace-tabs.ts；依赖显式注入 (nodes/edges/workflowName/batchUpdate/setStatus); 解构名与原先一致 → 下方代码零改动
         const {
             workspaces, activeWorkspaceId, editingTabId, editingTabName,
             markDirty, clearDirty, saveActiveWorkspace, switchWorkspace,
             addWorkspace, startRenameTab, commitRenameTab, closeWorkspace,
         } = useWorkspaceTabs({ nodes, edges, workflowName, batchUpdate, setStatus });
-
-        // N2: 拖拽吸附式运行工具栏 (吸附/浮动状态由 RunButton 内部管理)
-        const runbarPosition = ref({ x: 120, y: 80 });
-
-        function onRunbarMove(pos) {
-            runbarPosition.value = pos;
-        }
-
-        // W1-③: 运行入口 + 依赖预检可见化；运行引擎本身（useWorkflowRunner）一字不动：这里只负责「挂出来 + 说清为什么不能按」；预检条挂在 App.vue（应用态会把本画布 v-show 隐藏，条必须跨形态可见）；点运行前用事件让它刷新一次
-        const selectedCount = computed(() => nodes.value.filter((n) => n && n.selected).length);
-        const runDisabledReason = computed(() => {
-            if (isRunning.value) return '已有运行在跑：等它结束或点右侧 ✕ 取消（Ctrl+Enter 不会重复提交）';
-            if (nodes.value.length === 0) return '画布为空：先打开一张工作流，或从左栏把节点拖进来';
-            if (runMode.value === 'selected' && selectedCount.value === 0) return '「跑到选中」需要先在画布上选中至少一颗节点';
-            return '';
-        });
-        const runTaskCount = computed(() => queueStats.value.running + queueStats.value.pending);
-        // B01：画布节点按固定 8 状态计数（等待/运行/完成/错误/停止/缓存/冻结/绕过），传给运行条显示
-        const graphStatusCounts = computed(() => summarizeNodeGraphStatuses(nodes.value as unknown[], {
-            runStatusOf: (id) => nodeStatus.value?.get?.(id),
-            runtimeOf: (id) => nodeRuntime.value?.get?.(id),
-            errorTextOf: (id) => nodeErrorText.value?.get?.(id),
-        }));
-        /** 点运行前先让全局预检条刷一次：缺口有变化（刚配好/刚删了图）时提示跟着更新，再交给原引擎 */
-        function onRunFromBar() {
-            try {
-                window.dispatchEvent(new CustomEvent('w1-refresh-readiness'))
-            } catch { /* 纯节点测试环境没有 window 也无所谓 */ }
-            onRun();
-        }
 
         // S5: 左侧面板切换 (节点库 / 工作流文件)
         const leftPanelMode = ref('nodes'); // 左栏当前页: 'nodes' | 'blueprints' | 'workflows' | 'packages'
@@ -403,34 +373,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         const flippedH = ref(false);       // H 水平翻转
         // 这里曾有 `const muted = ref(false) // Q 静音` —— 它写的 data.muted 全仓没人读；那枚开关跟着一起没了（快捷键现在走 onToggleBypass 那一个真写口，方向由 batchNext 给；不需要本地那一份"整批开还是整批关"的翻转状态：本地翻转就是「按两次看哪一边」那种病）
 
-        // A5: 顶部主菜单全展开状态 (runbar ⤢ 按钮触发)
+        // A5: 顶部菜单全展开状态（Esc / 点击外部关闭用；运行条已移除，无展开入口）
         const showFullMenu = ref(false);
-        function onToggleFullMenu() {
-            showFullMenu.value = !showFullMenu.value;
-        }
-        function onCloseFullMenu() {
-            showFullMenu.value = false;
-        }
-
-        // A4: 批次数徽章 - 取节点配置中所有"批次大小"widget 最大值；(如批量回测节点配置的 total_count, 用于在 runbar 显示 [N])
-        const batchCount = computed(() => {
-            let max = 0;
-            for (const n of nodes.value) {
-                const w = n.data?.widgetValues;
-                if (w && typeof w === 'object') {
-                    const keys = ['batch_size', 'total_count', 'batch_count', 'count'];
-                    for (const k of keys) {
-                        const v = w[k];
-                        if (typeof v === 'number' && v > max) max = v;
-                        else if (typeof v === 'string' && /^\d+$/.test(v)) {
-                            const n2 = parseInt(v, 10);
-                            if (n2 > max) max = n2;
-                        }
-                    }
-                }
-            }
-            return max;
-        });
 
         // nodes-13 §1.4: 连线三档循环 (V 快捷键): 隐藏 → 淡化(fade, 默认) → 清晰(clear) → 隐藏…；淡化/清晰仅改呈现样式 (opacity/class), 不增删连线数据 (L3 红线); 隐藏档才置 edges.hidden
         const EDGE_STAGES = ['hide', 'fade', 'clear'];
@@ -472,6 +416,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // S5 → ③: 节点分组的真相源搬到 ui-store（与 nodes/edges/appLayout 同一域）；搬的理由不是洁癖：分组建在画布本地 ref 里 ⇒ tab 的 liveGraph()/载图快照看不见它；「建了组、点了保存、重开没有」就是这么发生的，而且连未保存的星都不亮；画布仍只读这一个 computed；写经 addGroup/updateGroup/removeGroup（形状在那一侧归一）
         const groups = computed(() => ui.groups);
+        // C3: 注释对象的真相源同样在 ui-store（与 groups 并列），画布只读这一份
+        const comments = computed(() => ui.comments || []);
 
         function createGroupFromSelection() {
             const picked = nodes.value.filter(n => n.selected);
@@ -556,50 +502,6 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             ui.updateGroup(groupId, { color });
         }
 
-        async function pollQueue() {
-            if (_queueFetching) return;
-            _queueFetching = true;
-            try {
-                const resp = await fetch(`${REST_BASE}/api/queue`, { credentials: 'same-origin' });
-                if (!resp.ok) return;
-                const data = await resp.json();
-                const { stats, tasks } = parseQueueData(data);
-                queueStats.value = {
-                    running: stats.running,
-                    pending: stats.pending,
-                    completed: stats.completed,
-                };
-                queueTasks.value = tasks.filter(t => t.status !== 'failed');
-            } catch (e) {
-                logger.warn('[CanvasPanel] 队列轮询失败:', e.message);
-            } finally {
-                _queueFetching = false;
-            }
-        }
-
-        // platform-08: 队列轮询退避 —— 仅当队列面板打开时才轮询, 关闭即停；消除「每 3s 无条件轮询 /api/queue?alpha=1」造成的 CMD 刷屏 (后端本无队列语义)
-        function _scheduleQueuePoll() {
-            if (!queuePanelOpen.value) {
-                if (queuePollTimer) { clearTimeout(queuePollTimer); queuePollTimer = null; }
-                return;
-            }
-            const hasActive = queueStats.value.running > 0 || queueStats.value.pending > 0;
-            const interval = hasActive ? 800 : 3000;
-            queuePollTimer = setTimeout(() => {
-                pollQueue().then(_scheduleQueuePoll).catch(_scheduleQueuePoll);
-            }, interval);
-        }
-
-        // platform-08: 打开队列面板 → 立即拉取并续轮询; 关闭 → 停止. (取代 init 无条件调用)
-        watch(queuePanelOpen, (open) => {
-            if (open) {
-                if (queuePollTimer) { clearTimeout(queuePollTimer); queuePollTimer = null; }
-                pollQueue().then(_scheduleQueuePoll).catch(_scheduleQueuePoll);
-            } else if (queuePollTimer) {
-                clearTimeout(queuePollTimer);
-                queuePollTimer = null;
-            }
-        });
 
         function setStatus(msg, kind = 'info') {
             statusMsg.value = msg;
@@ -646,20 +548,40 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // ─── Tab 节点菜单（Houdini Tab menu 形制，2026-11-21 一期）──────────────；按 Tab 弹出搜索面板，选中一项就地建节点。开启动作经 keymap('openTabMenu') →；useDragAndKeys 分发回这里；菜单打开时会先关掉右键菜单，避免两层浮层叠着；建节点走 createNodeInstance + claimNewNode —— 与拖出/克隆同一条身份判据
         const tabMenuOpen = ref(false);
+        // 蓝图定义表给 Tab 菜单做 HDA 发现（按分类、默认最高版、可切显示全部、按内部名与 Label 搜索）
+        const tabMenuBlueprintDefs = ref<Record<string, any>>({});
+        function refreshTabMenuBlueprints() {
+            loadBlueprintDefs(true)
+                .then((r: any) => { tabMenuBlueprintDefs.value = (r && r.defs) || {}; })
+                .catch((e: any) => logger.warn('[CanvasPanel] 蓝图清单刷新失败:', e));
+        }
         function openTabMenu() {
             if (contextMenu.value) contextMenu.value = null;
             tabMenuOpen.value = true;
+            refreshTabMenuBlueprints();
         }
         function closeTabMenu() { tabMenuOpen.value = false; }
         function onTabMenuPick(payload: any) {
             tabMenuOpen.value = false;
             if (!payload) return;
-            // 组件契约（ui-tab-menu）：回传 { name, x, y } —— x/y 是「按 Tab 那一刻」；的锚点 = pointerAnchor() 的**流坐标**（组件打开时一次性捕获，菜单打开后；鼠标移动不影响落点，Houdini 语义）。锚点缺失（-1 = 键盘党没动过鼠标）；退回 pointerAnchor。此前按字符串收导致 createNodeInstance 收到整个对象；→ 画布上出现「未知 [object Object]」（2026-11-21 实测修复）
+            // 组件契约（ui-tab-menu）：回传 { kind?, name, x, y } —— x/y 是「按 Tab 那一刻」；的锚点 = pointerAnchor() 的**流坐标**（组件打开时一次性捕获，菜单打开后；鼠标移动不影响落点，Houdini 语义）。锚点缺失（-1 = 键盘党没动过鼠标）；退回 pointerAnchor。此前按字符串收导致 createNodeInstance 收到整个对象；→ 画布上出现「未知 [object Object]」（2026-11-21 实测修复）
             const name = typeof payload === 'string' ? payload : payload.name;
             if (!name) return;
             const p = (typeof payload.x === 'number' && payload.x >= 0)
                 ? { x: payload.x, y: payload.y }
                 : (pointerAnchor() || { x: 200, y: 200 });
+            // HDA 发现：Tab 菜单选中蓝图 → 摆一颗引用（只带 blueprintId），造壳与调试口/拖出同一处 blueprintRefNode
+            if (payload.kind === 'blueprint') {
+                const addRef = (defs: Record<string, any>) => {
+                    const def = findBlueprintDef(defs, name);
+                    if (!def) { logger.warn('[CanvasPanel] Tab 菜单没找到蓝图:', String(name)); return; }
+                    const node = blueprintRefNode(def, p);
+                    (nodes.value as any[]).push(claimNewNode(node as any, nodes.value as any[]));
+                };
+                if (Object.keys(tabMenuBlueprintDefs.value).length) { addRef(tabMenuBlueprintDefs.value); return; }
+                loadBlueprintDefs().then((r: any) => { const defs = (r && r.defs) || {}; if (Object.keys(defs).length) tabMenuBlueprintDefs.value = defs; addRef(defs); }).catch((e: any) => logger.warn('[CanvasPanel] 蓝图定义加载失败:', e));
+                return;
+            }
             const node = createNodeInstance(name, p);
             if (!node) return;
             (nodes.value as any[]).push(claimNewNode(node as any, nodes.value as any[]));
@@ -775,7 +697,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             loadSubgraph, restoreTop, loadInstanceSubgraph, commitInstanceEdit,
             enterSubgraphFromEvent, exitSubgraphFromEvent,
             storableGraph,
-            onInterfaceConnect, onInterfaceDisconnect, onInterfaceRename,
+            onInterfaceConnect, onInterfaceDisconnect, onInterfaceRename, onInterfaceAdd,
         } = useSubgraphNavigation({
             nodes, edges, workflowName, batchUpdate, setStatus,
             // ①: 分组矩形是**按图**的东西 —— 下钻换上这一层那份、退出换回外面那份；不接这一对，就是用户实拍里那四块空框与「在里面移动、外面也跟着动」
@@ -784,6 +706,14 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             // 接口段换了一格 ⇒ 请 vue-flow 重测这几颗的把手坐标；库里那份缓存只在节点盒子尺寸变化时自己重算（ResizeObserver 那一条）；而壳的宽是人定的、加一格不改盒子 —— 不喊这一声，线就停在旧坐标上（用户那句"连线错位"）
             remeasure: (ids: string[]) => {
                 try { (flowInstance as any)?.updateNodeInternals?.(ids); } catch (e) { logger.warn('画布', '把手坐标重测没跑成', e) }
+            },
+            // 进出子图各记各的视口：退出时把外层缩放/平移原样恢复，外层节点不会因为里层的视口而看着「飞到特别远」
+            readViewport: () => {
+                const v = flowViewport?.value;
+                return v ? { x: v.x, y: v.y, zoom: v.zoom } : null;
+            },
+            writeViewport: (vp: { x: number; y: number; zoom: number }) => {
+                try { (flowInstance as any)?.setViewport?.(vp); } catch (e) { logger.warn('画布', '恢复视口失败', e) }
             },
         });
         // 加载节点定义
@@ -872,6 +802,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             if (Array.isArray(serverData.stashed)) ui.setStashedNodes(serverData.stashed);
                             // ③: 分组随图一并回来（盘上无此字段 = 这张图确实没分过组）
                             if (Array.isArray(serverData.groups)) ui.setGroups(serverData.groups);
+                            // C3: 注释随图一并回来（盘上无此字段 = 这张图确实没有注释）
+                            if (Array.isArray(serverData.comments)) ui.setComments(serverData.comments);
                             // F03: 重载后缩放还原 —— 盘上 uiState.viewport 是上次保存时的视口
                             const savedVp = sanitizeCanvasViewport((serverData.uiState as { viewport?: unknown } | null)?.viewport);
                             if (savedVp) {
@@ -1038,7 +970,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                 // 应用态板块（文件列表 / 阅读文档 / Base / 关系图谱）写参数走的是；`workflow-engine/node-param.ts` → `ui.nodes` 那一侧，上面那个 deep watch 看不见 ⇒；用户设完视图/筛选/切档没有任何「未保存」提示，刷新就全回默认（2026-10-10 实拍四条同根）；把本页这一份 markDirty 交出去 —— 脏判据仍只有 workspaces.isDirty 一处，不另造第二份
                 setNodeParamDirtySink(markDirty);
 
-                // A5: 点击外部关闭主菜单全展开浮层 (TopMenuFull 内部 stopPropagation, 此处只接收外部点击)
+                // A5: 点击外部关闭旧主菜单展开态（保留 ref 兼容快捷键 Esc）
                 document.addEventListener('click', () => {
                     if (showFullMenu.value) showFullMenu.value = false;
                 });
@@ -1047,12 +979,11 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                 nextTick(() => { _dirtyWatchActive = true; });
 
                 // Q4: 后台预加载蓝图定义 (不阻塞画布初始化)
-                loadBlueprintDefs().catch(e => logger.warn('[CanvasPanel] 蓝图预加载失败:', e));
+                loadBlueprintDefs().then((r: any) => { tabMenuBlueprintDefs.value = (r && r.defs) || {}; }).catch(e => logger.warn('[CanvasPanel] 蓝图预加载失败:', e));
 
                 // S2: 后台预加载工作流列表 (供"加载"按钮弹出菜单用)
                 _preloadWorkflowList();
 
-                // S4: 任务队列轮询 —— platform-08 退避: 不再无条件启动；由 watch(queuePanelOpen) 在队列面板打开时才轮询, 关闭即停
             } catch (e) {
                 error.value = e.message || String(e);
                 loading.value = false;
@@ -1143,9 +1074,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             document.addEventListener('mousedown', onPageOutsideDown, true);
             // Houdini 画过去手势（capture）：Y/J 的键抬起 + 鼠标轨迹；Alt+点线/点也走这一条。
             document.addEventListener('keyup', onKeyUp, true);
-            document.addEventListener('mousedown', onWireGestureDown, true);
-            document.addEventListener('mousemove', onWireGestureMove, true);
-            document.addEventListener('mouseup', onWireGestureUp, true);
+            // capture pointer：pointerdown 先于 vue-flow pane 的选框监听，Y/J/S 互斥在此生效
+            document.addEventListener('pointerdown', onWireGestureDown, true);
+            document.addEventListener('pointermove', onWireGestureMove, true);
+            document.addEventListener('pointerup', onWireGestureUp, true);
             // N7: 侧栏"工作流"子菜单通过 window CustomEvent 桥接调用工作流操作
             window.addEventListener('alpha-workflow-action', onWorkflowAction);
             // 恒瓦片（2026-10-30）：瓦片双击的独立页入口走全局事件桥（node-registry 渲染层；拿不到本组件 ref，与 node-content.ts 的 window 桥同一先例）；扇形 270° 走 props；回调 onOpenNodePage，两个入口同一落点 openNodePage
@@ -1166,14 +1098,13 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             document.removeEventListener('keydown', onKeyDown, true);
             document.removeEventListener('mousedown', onPageOutsideDown, true);
             document.removeEventListener('keyup', onKeyUp, true);
-            document.removeEventListener('mousedown', onWireGestureDown, true);
-            document.removeEventListener('mousemove', onWireGestureMove, true);
-            document.removeEventListener('mouseup', onWireGestureUp, true);
+            document.removeEventListener('pointerdown', onWireGestureDown, true);
+            document.removeEventListener('pointermove', onWireGestureMove, true);
+            document.removeEventListener('pointerup', onWireGestureUp, true);
             window.removeEventListener('alpha-workflow-action', onWorkflowAction);
             window.removeEventListener('alpha-node-page-open', onNodePageOpenEvent);
             window.removeEventListener('alpha-node-flag-toggle', onNodeFlagToggleEvent);
             // AA1.2: alpha-open-settings 监听已随本地实例移除
-            if (queuePollTimer) clearTimeout(queuePollTimer);
             // PB3: 移除子图事件监听
             _subgraphCleanups.forEach(fn => { try { fn() } catch (_) {} });
         });
@@ -1182,8 +1113,6 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // 连接节点
         function onConnect(params) {
-            // 本次拖拽已有合法落点：随后的 onConnectEnd 不得再合成「块身长一格」。
-            _connHandled = true;
             // 下钻视图里连到「连入 / 连出」块 = 编辑容器接口段（参数提升 / 记内部落点）；这条线**不进内容段**：它是接口段的派生形状，存两份就早晚打脸（重进时按接口段重算；用户看到的线与刚拖出来的那条可能不是同一根 —— 那时没人说得清谁是真的）
             if (_subgraphStack.value.length && (isInterfaceNodeId(params?.source) || isInterfaceNodeId(params?.target))) {
                 onInterfaceConnect(params);
@@ -1236,37 +1165,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             setStatus('已断开 ' + handled.length + ' 条连线', 'info');
         }
 
-        // ─── ComfyUI 式「拖到边界块身上就长一格」（2026-10-29 用户裁定）─────────────；vue-flow 只在**把手**上接受连线落点（块尾那颗空槽把手是 的落点，很小）；而 ComfyUI 的边界是**整块都收**：内部端口拖到块上任意一点松手 = 长出一格；vue-flow 在每次连线拖拽结束都发 onConnectEnd —— 合法连线先发 onConnect 再发它；用 onConnectStart 记下的起点把手 + 落点命中测试，把"落在块身上"合成一次与；"落在空槽把手上"**完全同参**的接口编辑调用（都走 onInterfaceConnect ⇒ 判据只有一份）
-        let _connStart: { nodeId: string; handleId: string | null; handleType: string } | null = null;
-        let _connHandled = false;
-        function onConnectStart(params: any) {
-            _connStart = params
-                ? { nodeId: String(params.nodeId ?? ''), handleId: params.handleId != null ? String(params.handleId) : null, handleType: String(params.handleType ?? '') }
-                : null;
-            _connHandled = false;
-        }
-        function onConnectEnd(event: any) {
-            const start = _connStart;
-            _connStart = null;
-            if (!start || _connHandled) return;           // 正常连线（合法落点）已由 onConnect 处理
-            if (!_subgraphStack.value.length) return;     // 只在下钻视图里生效
-            // 从边界块自己发起的拖拽不合成 —— 想改"这一格接的是谁"请落在已有那一格的把手上；（那是 的另一半语义，块身只管"再要一格"）
-            if (isInterfaceNodeId(start.nodeId)) return;
-            const cx = typeof event?.clientX === 'number' ? event.clientX : (event?.changedTouches?.[0]?.clientX ?? NaN);
-            const cy = typeof event?.clientY === 'number' ? event.clientY : (event?.changedTouches?.[0]?.clientY ?? NaN);
-            if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
-            const nodeEl = (document.elementFromPoint(cx, cy) as HTMLElement | null)?.closest?.('.vue-flow__node') as HTMLElement | null;
-            const blockId = nodeEl?.getAttribute('data-id') ?? '';
-            // 起点是源把手 ⇒ 落到「连出」块长一个输出；起点是目标把手 ⇒ 落到「连入」块长一个输入；错侧的落点不合成（内部输出拖进"外部供值"那块语义不通），也不出声 —— 那是探索性的一拖，不是一次被拒的操作
-            const params = start.handleType === 'source' && blockId === SG_OUTPUT_NODE_ID
-                ? { source: start.nodeId, sourceHandle: start.handleId, target: SG_OUTPUT_NODE_ID, targetHandle: SG_NEW_SLOT_IN }
-                : start.handleType === 'target' && blockId === SG_INPUT_NODE_ID
-                    ? { source: SG_INPUT_NODE_ID, sourceHandle: SG_NEW_SLOT_OUT, target: start.nodeId, targetHandle: start.handleId }
-                    : null;
-            if (!params) return;
-            logger.info('[CanvasPanel] 落在边界块上，长一格:', start.nodeId, '→', blockId);
-            onInterfaceConnect(params);
-        }
+        // （旧的两块聚合「连入 / 连出」占位块之上那套「拖到块身就长一格」已随占位块一起退役：
+        //  接口数量只跟接口段里的实际端口走；新接口走 Houdini 式右键新增伪节点，见 onInterfaceAdd。）
 
         // ─── Q1: 运行工作流 ────────────────────────────────────────────；实现见 use-workflow-runner.ts (P4 拆分); runAbortController 已收进该 composable 闭包
         const {
@@ -1287,14 +1187,9 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             RUN_MODES,
         });
 
+        // ComfyUI 队列浮层已随运行条移除；旧 'viewQueue' 动作只回一句提示，不复活队列
         function onToggleQueue() {
-            // D1: 打开抽屉, 默认活动 tab
-            if (queuePanelOpen.value) {
-                queuePanelOpen.value = false;
-            } else {
-                queueDrawerTab.value = 'active';
-                queuePanelOpen.value = true;
-            }
+            setStatus('任务队列浮层已随运行条移除，运行结果请查看日志窗', 'info');
         }
 
         // ─── Q2/Q3/Q4: 加载工作流 (弹出菜单选择) ───────────────────────；S2 修复: 加载按钮改为弹出菜单, 列出所有可用工作流；实现见 use-workflow-loader.ts (P4 拆分)
@@ -1427,6 +1322,15 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // P4: 拖拽建节点 + 键盘快捷键 + 剪贴板/对齐分布 内聚抽取；⚠️ 锚点刻意放最后: onKeyDown 依赖 onDuplicateNodes/onSave/onRun/onClear 等由其它；composable 以 const 解构产出的符号, 必须等它们声明完才能传入 (否则 TDZ)；本组函数的引用点 (render props / onMounted 回调 / 菜单 action 箭头函数) 都是运行时才求值, 故安全
         const {
+            wireCursorMode,
+            gestureTrail,
+            gestureTrailMode,
+            boxSelectRect,
+            boxSelectMode,
+            boxSelectArmed,
+            layoutArmed,
+            wireCutHighlight,
+            wireJoinHighlight,
             onDragStart,
             onDrop,
             onDragOver,
@@ -1442,6 +1346,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             getSelectedNodes,
             alignSelection,
             distributeHorizontally,
+            commandHandlers,
         } = useDragAndKeys({
             nodes,
             edges,
@@ -1485,6 +1390,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             // 剪贴板: module 级 _globalClipboard 无法 import, 以 getter/setter 注入
             getClipboard: () => _globalClipboard,
             setClipboard: (v) => { _globalClipboard = v; },
+            isCanvasLocked: () => appCanvasLocked.value,
         });
 
         const {
@@ -1496,6 +1402,12 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onUnbundle,
             onExplodeContainer,
             onToggleBlueprintLock,
+            onSaveNodeType,
+            onMatchCurrentDefinition,
+            onIncreaseMinorVersion,
+            onIncreaseMajorVersion,
+            onSaveBlueprintAs,
+            onOpenTypeProperties,
         } = useInstanceContainer({
             nodes,
             edges,
@@ -1505,6 +1417,33 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             readGroups: () => ui.groups,
             dropGroups: (ids) => { for (const id of ids) ui.removeGroup(id); },
         });
+
+        // HDA 1:1 · Type Properties 窗口状态：由右键 Type Properties… 派发事件打开
+        const typePropsTarget = ref<{ nodeId: string; blueprintId: string } | null>(null);
+        const typePropsDef = computed<any>(() => {
+            const t = typePropsTarget.value;
+            if (!t) return null;
+            const node: any = nodes.value.find((n: any) => String(n?.id) === String(t.nodeId));
+            if (!node?.data) return null;
+            return definitionFromContainer(node, t.blueprintId)
+                || (node.data.bpLatest && typeof node.data.bpLatest === 'object' ? node.data.bpLatest : null);
+        });
+        async function applyTypePropertiesDef(newDef: any) {
+            const t = typePropsTarget.value;
+            if (!t) return false;
+            const node: any = nodes.value.find((n: any) => String(n?.id) === String(t.nodeId));
+            if (!node?.data) { setStatus('Type Properties 的目标节点已经不在了', 'warn'); return false; }
+            if (!newDef || typeof newDef !== 'object') return false;
+            batchUpdate(() => { applyTypePropertiesToNodeData(node.data, newDef); });
+            return await onSaveNodeType(node);
+        }
+        const _onOpenTypePropsEvent = (e: any) => {
+            const d = (e && e.detail) || {};
+            if (!d.nodeId) return;
+            typePropsTarget.value = { nodeId: String(d.nodeId), blueprintId: String(d.blueprintId || '') };
+        };
+        onMounted(() => { window.addEventListener('aziya-open-type-properties', _onOpenTypePropsEvent); });
+        onBeforeUnmount(() => { window.removeEventListener('aziya-open-type-properties', _onOpenTypePropsEvent); });
 
         // B5: 重置节点 (清除 color/bypass/collapsed/muted/flippedH 等覆盖状态, widgetValues 回默认)
         function onResetNode(nodeId) {
@@ -1603,6 +1542,15 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             workflowList,
             // 「添加图」那块空框也走 store 那一个会归一的写口（旧写法自己拼形状、；还自带一份色板 —— 塞进 computed 背后那个数组看着成了，其实绕开了 normalize）
             addGroup: (g) => ui.addGroup(g),
+            // C3: 右键「添加注释」走 store 写口（形状在 node-comments.ts 一处）
+            addComment: (pos) => {
+                const taken = new Set((ui.comments || []).map((c) => c.id));
+                let id = 'comment_' + Date.now();
+                let n = 2;
+                while (taken.has(id)) id = 'comment_' + Date.now() + '_' + (n++);
+                ui.addComment(makeComment(id, '', { x: pos.x, y: pos.y }));
+                setStatus('已添加注释（双击编辑文字）', 'info');
+            },
             contextMenu,
             setStatus,
             pushHistory,
@@ -1634,13 +1582,23 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onUnbundle,
             onExplodeContainer,
             onToggleBlueprintLock,
+            onSaveNodeType,
+            onMatchCurrentDefinition,
+            onIncreaseMinorVersion,
+            onIncreaseMajorVersion,
+            onSaveBlueprintAs,
+            onOpenTypeProperties,
             enterSubgraphFromEvent,
             // ②: 右键「断开连线」那条此前是裸 filter —— 下钻里断一条接口线走的必须是；与 Delete 键同一个判据（applyInterfaceDisconnect），否则接口段里的落点还在；那一行下次派生又长回来 = 他这句「断掉之后不会自动减少回去」
             onInterfaceDisconnect,
+            // Houdini 式新增接口：下钻里右键画布摆一块新的 `Sub-Network Input / Output #N` 伪节点
+            onInterfaceAdd,
+            inSubgraph: () => _subgraphStack.value.length > 0,
             createGroupFromSelection,
             alignSelection,
             distributeHorizontally,
             autoLayout,
+            commandHandlers,
             pasteClipboard,
             // 右键菜单那三条入口与快捷键共用同一批实现（粘贴落在鼠标处、复制、剪切）
             pasteAtPointer,
@@ -1768,44 +1726,26 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 ]),
                                 h('button', {
                                     class: 'alpha-subgraph-back',
-                                    title: '返回上一层（Alt+↑）',
+                                    title: '返回上一层（U）',
                                     onClick: () => exitSubgraphFromEvent(),
                                 }, ['↥ 返回']),
                               ])
                             : null,
-                        // W1-③: 可见运行入口（Ctrl+Enter 仍走同一条 onRun，不被这枚按钮替代）
-                        h('div', { class: 'alpha-workspace-header__right' }, [
-                            h(RunButton, {
-                                isRunning: isRunning.value,
-                                hasNodes: nodes.value.length > 0,
-                                runMode: runMode.value,
-                                taskCount: runTaskCount.value,
-                                queuePanelOpen: queuePanelOpen.value,
-                                queueTasks: queueTasks.value,
-                                queueStats: queueStats.value,
-                                statusCounts: graphStatusCounts.value,
-                                position: runbarPosition.value,
-                                batchCount: batchCount.value,
-                                queueInitialTab: queueDrawerTab.value,
-                                isPaused: isPaused.value,
-                                disabledReason: runDisabledReason.value,
-                                onRun: onRunFromBar,
-                                onCancel: onCancelRun,
-                                onChangeMode: onRunModeChange,
-                                onToggleQueue: onToggleQueue,
-                                onUpdatePosition: onRunbarMove,
-                                onCloseQueue: () => { queuePanelOpen.value = false; },
-                                onStep: () => stepOnce(),
-                                onContinue: () => continueRun(),
-                            }),
-                        ]),
+                        // Houdini 标准：画布上没有全局运行按钮；触发在节点右键「算到这里」与 Ctrl+Enter（算到显示旗）
                     ]),
                     h('div', {
                         // nodes-66 PM 七次驳回 三: 应用态(编辑/使用)挂 np-canvas--app 类；→ alpha-node-layout-fix.css 据此隐藏 .vue-flow__handle（编排态保留）
                         class: (appCanvasActive.value ? 'np-canvas np-canvas--app' : 'np-canvas')
                             // 在子图里（2026-10-29 用户裁定）：画布内嵌一圈蓝图色描边 —— 横幅之外的；第二处「你在子图里」的空间提示，且随视口滚动/缩放永远在场
-                            + (_subgraphStack.value.length > 0 ? ' np-canvas--in-subgraph' : ''),
-                        style: 'flex:1;min-width:0;min-height:0;position:relative;background:var(--bg-color)',
+                            + (_subgraphStack.value.length > 0 ? ' np-canvas--in-subgraph' : '')
+                            // Houdini Y/J 上膛：整棵子树换官方剪刀/针线光标
+                            + (wireCursorMode.value ? ' is-wire-armed' : '')
+                            // Houdini S 锁框：换官方 white*.svg 选择光标
+                            + (boxSelectArmed.value ? ' is-box-armed' : '')
+                            + (layoutArmed.value ? ' is-layout-armed' : ''),
+                        style: 'flex:1;min-width:0;min-height:0;position:relative;background:var(--bg-color)'
+                            + (wireCursorMode.value ? ';--an-wire-cursor:' + wireCursorOf(wireCursorMode.value) : '')
+                            + (boxSelectArmed.value ? ';--an-box-cursor:' + boxSelectCursorOf(boxSelectMode.value) : ''),
                         'data-render-mode': renderMode.value,
                         onDrop: onDrop,
                         onDragover: onDragOver,
@@ -1829,6 +1769,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             maxZoom: 2.5,
                             snapToGrid: settings.value.snapToGrid !== false,
                             snapGrid: [20, 20],
+                            // Houdini 连线只看端口方向：输出(底) → 输入(顶)。vue-flow 默认 connectionMode 是 loose，
+                            // 会把「拖到下方节点」吸到最近的一颗把手（可能又是输出口）→ 建出反向/同向的怪边（用户报「只能连到下方节点的输出，连不上输入」）。
+                            // strict 后：从输出起手只能落输入，从输入起手也只能落输出（方向由 vue-flow 归一）。
+                            connectionMode: 'strict',
                             isValidConnection: alphaIsValidConnection,
                             // 连线线型：几何**只能是** 端口 →[90°圆弧 R]→ 长直线 →[90°圆弧 R]→ 端口 —— 要的是「圆角 + 直线」，不是连续曲率曲线；实现见 ./houdini-edge.ts（自实现 **2 拐角**版本；vue-flow 的 smoothstep 在两端 y 相近时会产生 4 个拐角，与 Houdini；不符，故不直接用）。cornerRadius **不许改小**：拐角是半径 20.5px 的精确 90° 圆弧，8px 视觉上「拐得不够」；端口处**无直线；导引段**（offset = 0，圆弧切点就是端口与水平段的起点），竖直落差恰好 = R，中间线 y = (p0.y + p3.y)/2、中间段是纯直线；⚠️ 勿回退为贝塞尔/连续曲率：BezierEdge 控制点 = 0.5 × 两点距离、随距离变化 ⇒ 相邻节点弯得陡、跨节点弯得缓，整条线处处；在弯（「曲率不一致」那种画法用户已明确否定）。⚠️ 线型参数**全部收敛在边实现内部**：此处不传 pathOptions，半径；导引段 / 退化阈值都是 houdini-edge.ts 里的**全局常量**，对每一条边、每一个节点一视同仁，不随节点类型或距离做每处配置
                             defaultEdgeOptions: {
@@ -1846,9 +1790,13 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             panOnDrag: appCanvasLocked.value ? false : [1, 2],
                             zoomOnScroll: !appCanvasLocked.value,
                             zoomOnDoubleClick: !appCanvasLocked.value,
-                            selectionKeyCode: appCanvasLocked.value ? null : true,
+                            // Houdini 21 框选由本仓 BoxPickHandler 状态机全权接管（capture pointerdown，
+                            // 见 composable-use-drag-and-keys.ts）：关掉 vue-flow 默认蓝虚线选框，
+                            // 才能做到 GraphPickFill 双层浅灰实线 + 拖中预选 + Shift/Ctrl/Shift+Ctrl +
+                            // S 锁框 + Y/J/A 状态互斥。panOnDrag 仍保持 [1,2] 以免滚轮缩放被 d3 filter 挡死。
+                            selectionKeyCode: null,
                             selectionMode: 'partial',      // 节点部分在框内即选中
-                            multiSelectionKeyCode: 'Shift',  // Shift+点击 = 加选/减选 (Cmd 在 Mac 由 metaKey 自动处理)
+                            multiSelectionKeyCode: 'Shift',  // Shift+点击 = 加选；Ctrl+点击 = 减选（由本仓状态机接管）
                             // E3: 滚轮行为 (PM §2.2) — 默认 'pan' (滚轮平移, Ctrl+滚轮缩放), 可在设置中切换；nodes-66 复验: 使用中滚轮/触控缩放平移全禁
                             panOnScroll: !appCanvasLocked.value && settings.value.wheelBehavior !== 'zoom',
                             zoomActivationKeyCode: appCanvasLocked.value ? null : (settings.value.wheelBehavior === 'zoom' ? null : 'Control'),  // vue-flow 新版仅接受 string|null
@@ -1875,8 +1823,6 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 selectionRev.value++;
                             },
                             onConnect: onConnect,
-                            onConnectStart: onConnectStart,
-                            onConnectEnd: onConnectEnd,
                             onNodeContextMenu: onNodeContextMenu,
                             onEdgeContextMenu: onEdgeContextMenu,
                             onPaneContextMenu: onPaneContextMenu,
@@ -1911,6 +1857,16 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                     // 折叠：写口照旧只有 ui.updateGroup 那一个（矩形与成员一个字都不动）；可见性由上面那条 watch 现推 —— 组自己开第二条写路就是第二种结果
                                     onToggleGroupCollapse: (gid, next) => ui.updateGroup(gid, { collapsed: next }),
                                 }),
+                                // C3 注释层：世界坐标便签卡片（与 GroupLayer 同一套 viewport 变换）
+                                h(CommentLayer, {
+                                    comments: comments.value,
+                                    viewport: flowViewport.value,
+                                    interactive: !appCanvasActive.value,
+                                    onMoveComment: (id: string, x: number, y: number) => ui.updateComment(id, { x, y }),
+                                    onResizeComment: (id: string, width: number, height: number) => ui.updateComment(id, { width, height }),
+                                    onEditComment: (id: string, text: string) => ui.updateComment(id, { text }),
+                                    onRemoveComment: (id: string) => ui.removeComment(id),
+                                }),
                             ],
                             'connection-line': (p) => h(HoudiniConnectionLine, p),
                         }),
@@ -1938,6 +1894,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             open: tabMenuOpen.value,
                             nodeDefs: nodeDefs.value,
                             byCategory: byCategory.value,
+                            blueprintDefs: tabMenuBlueprintDefs.value,
                             anchor: pointerAnchor,
                             onPick: onTabMenuPick,
                             onClose: closeTabMenu,
@@ -1984,10 +1941,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             }),
                         }) : null,
 
-                        // ui-50: MiniMap 对齐设计稿 connection-enhanced.html 小地图规范；展开态: 180 宽卡片 = 标题栏(图标+「小地图」+设置+最小化) + 地图(180×120) + 底部工具栏(zoom%+缩小/放大/适配)；视口框: 浅蓝 #C4D7E5 1.5px + 18% 填充 + 四角把手 (放大后仍清晰可见)；设置弹层住在卡片**外面**（卡片 overflow:hidden，住里面会被裁掉）
+                        // Houdini 视觉风格小地图：180 宽 = 顶条 + 地图(180×120) + 底条；板靠 1px 亮板缘立起来、无投影、极小圆角；视口框为主色细线 + 主色淡染；交互与五项开关保持原样。设置弹层住在卡片**外面**（卡片 overflow:hidden，住里面会被裁掉）
                         (minimapSettingsOpen.value && minimapVisible.value && ui.mode !== 'use' && nodes.value.length > 0) ? h('div', {
                             class: 'alpha-minimap__settings',
-                            style: 'position:absolute;right:12px;bottom:190px;zIndex:51;display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:var(--an-card, #18181a);border:1px solid --an-border);border-radius:var(--an-radius-md);box-shadow:var(--an-shadow-card);',
+                            style: 'position:absolute;right:12px;bottom:190px;zIndex:51;display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:var(--an-card);border:' + HOUDINI_MINIMAP_STYLE.panel.border + ';border-radius:' + HOUDINI_MINIMAP_STYLE.panel.borderRadius + ';box-shadow:none;',
                             onClick: (e) => e.stopPropagation(),
                             onContextmenu: (e) => { e.preventDefault(); e.stopPropagation(); },
                         }, [
@@ -2017,9 +1974,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 bottom: '12px',
                                 zIndex: 50,
                                 pointerEvents: 'auto',
-                                background: 'var(--an-card, #18181a)',
-                                borderRadius: 'var(--an-radius-md)',
-                                boxShadow: 'none',
+                                ...HOUDINI_MINIMAP_STYLE.panel,
                                 overflow: 'hidden',
                                 display: 'flex',
                                 flexDirection: 'column',
@@ -2028,22 +1983,22 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             onClick: (e) => e.stopPropagation(),
                             onContextmenu: (e) => { e.preventDefault(); e.stopPropagation(); },
                         }, [
-                            // 标题栏 (设计稿 mm-header) — ui-50: 配色主题化 (var(--an-*))
+                            // 顶条 —— Houdini pane 语言：单色图标、暗一档标签、细分割线，去掉彩色 logo 描边
                             h('div', {
                                 class: 'alpha-minimap__header',
-                                style: 'display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--an-divider, rgba(255,255,255,0.06));',
+                                style: 'display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:' + HOUDINI_MINIMAP_STYLE.divider + ';',
                             }, [
-                                h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, style: 'color:var(--an-primary, #2d9089);flex-shrink:0;' }, [
+                                h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, style: 'color:var(--an-muted-foreground);flex-shrink:0;' }, [
                                     h('path', { d: 'M1 4l4-2 4 2 4-2 2 1v10l-2 1-4-2-4 2-4-2V4z' }),
                                     h('path', { d: 'M5 2v10M9 4v10' }),
                                 ]),
-                                h('span', { style: 'flex:1;font-size:var(--an-text-xs);line-height:1;color:var(--an-muted-foreground, #8e8e93);user-select:none;' }, '小地图'),
-                                // 齿轮 = 五项显示开关的弹层入口（ComfyUI MiniMapPanel 同款五项；旧版 N4 撤菜单时把 UI 一起撤了，开关住在状态里却没有任何入口）
+                                h('span', { style: 'flex:1;font-size:var(--an-text-xs);line-height:1;color:var(--an-muted-foreground);user-select:none;' }, '小地图'),
+                                // 齿轮 = 五项显示开关的弹层入口
                                 h('button', {
                                     title: '小地图显示设置',
                                     'aria-label': '小地图显示设置',
                                     'aria-expanded': minimapSettingsOpen.value ? 'true' : 'false',
-                                    style: 'display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:none;border-radius:3px;background:transparent;color:' + (minimapSettingsOpen.value ? 'var(--an-primary, #2d9089)' : 'var(--an-muted-foreground, #8e8e93)') + ';cursor:pointer;',
+                                    style: 'display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:none;border-radius:var(--an-radius-2xs);background:transparent;color:' + (minimapSettingsOpen.value ? 'var(--an-primary)' : 'var(--an-muted-foreground)') + ';cursor:pointer;',
                                     onClick: (e) => { e.stopPropagation(); toggleMinimapSettings(); },
                                 }, [h('svg', { width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }, [
                                     h('circle', { cx: 8, cy: 8, r: 2.5 }),
@@ -2051,7 +2006,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 ])]),
                                 h('button', {
                                     title: '最小化',
-                                    style: 'display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:none;border-radius:3px;background:transparent;color:var(--an-muted-foreground, #8e8e93);cursor:pointer;',
+                                    style: 'display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:none;border-radius:var(--an-radius-2xs);background:transparent;color:var(--an-muted-foreground);cursor:pointer;',
                                     onClick: (e) => { e.stopPropagation(); minimapCollapse(); },
                                 }, [h('svg', { width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [h('path', { d: 'M4 8h8' })])]),
                             ]),
@@ -2102,9 +2057,9 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                                 return h('line', {
                                                     key: e.id,
                                                     x1, y1, x2, y2,
-                                                    stroke: 'var(--an-muted-foreground, #8e8e93)',
-                                                    'stroke-opacity': 0.55,
-                                                    'stroke-width': 1.5 / Math.max(t.scale, 0.001),
+                                                    stroke: HOUDINI_MINIMAP_STYLE.wire.stroke,
+                                                    'stroke-opacity': HOUDINI_MINIMAP_STYLE.wire.strokeOpacity,
+                                                    'stroke-width': 1 / Math.max(t.scale, 0.001),
                                                 });
                                             }) : null,
                                             // 节点 rect 列表 —— 着色走 minimapNodePaint（ComfyUI 同款优先级：bypass 紫 > 类型色 > 主色；描边 error 红 > running 主色 > finished 绿 > 选中提亮）；⚠️ SVG 属性必须用 kebab-case（'fill-opacity'/'stroke-width'）；Vue h() 只对 SVG 认识 kebab-case；camelCase（fillOpacity/strokeWidth）；会被当普通 DOM prop 静默丢弃 → 描边/缩略图填满不透明 → 小地图糊成一坨色块；（此前的「小地图重叠/纯色块/无连线」根因即此，非布局算法问题）
@@ -2137,33 +2092,18 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                                 });
                                             }),
                                         ]),
-                                        // 视口框 (设计稿: #C4D7E5 1.5px + 18% 填充 + rx 2) — 放大后仍可见 (ui-50: 最小 6×6 钳制)
+                                        // 视口框 —— Houdini GraphOverview：单色细描边 + 主色淡染，无四角把手；最小 6×6 钳制保可见
                                         minimapViewportDraw.value ? h('rect', {
                                             x: minimapViewportDraw.value.x,
                                             y: minimapViewportDraw.value.y,
                                             width: Math.max(1, minimapViewportDraw.value.w),
                                             height: Math.max(1, minimapViewportDraw.value.h),
-                                            fill: 'rgba(196, 215, 229, 0.18)',
-                                            stroke: '#C4D7E5',
-                                            'stroke-width': 1.5,
-                                            rx: 2,
+                                            fill: HOUDINI_MINIMAP_STYLE.viewport.fill,
+                                            stroke: HOUDINI_MINIMAP_STYLE.viewport.stroke,
+                                            'stroke-width': HOUDINI_MINIMAP_STYLE.viewport.strokeWidth,
+                                            rx: 1,
                                             style: 'will-change: transform;',
                                         }) : null,
-                                        // 视口框四角把手 (设计稿: 4px 方块, 放大后定位清晰可见)
-                                        ...(minimapViewportDraw.value ? [
-                                            { cx: minimapViewportDraw.value.x, cy: minimapViewportDraw.value.y },
-                                            { cx: minimapViewportDraw.value.x + minimapViewportDraw.value.w, cy: minimapViewportDraw.value.y },
-                                            { cx: minimapViewportDraw.value.x, cy: minimapViewportDraw.value.y + minimapViewportDraw.value.h },
-                                            { cx: minimapViewportDraw.value.x + minimapViewportDraw.value.w, cy: minimapViewportDraw.value.y + minimapViewportDraw.value.h },
-                                        ].map((c, i) => h('rect', {
-                                            key: 'vp-handle-' + i,
-                                            x: c.cx - 2,
-                                            y: c.cy - 2,
-                                            width: 4,
-                                            height: 4,
-                                            rx: 1,
-                                            fill: '#C4D7E5',
-                                        })) : []),
                                     ]);
                                 })(),
                                 // 点击瞬态高亮覆盖层 (ui-50 点击反馈, 主色 tint)
@@ -2171,12 +2111,12 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                     style: 'position:absolute;inset:0;background:var(--an-primary-tint);pointer-events:none;transition:opacity 0.18s ease;',
                                 }) : null,
                             ]),
-                            // 底部工具栏 (设计稿 mm-toolbar: zoom% + 缩小/放大/适配) — ui-50: 主题化
+                            // 底条 —— Houdini pane 语言：细分割线 + 单色缩放读数与图标按钮
                             h('div', {
                                 class: 'alpha-minimap__toolbar',
-                                style: 'display:flex;align-items:center;gap:2px;padding:3px 6px;border-top:1px solid var(--an-divider, rgba(255,255,255,0.06));',
+                                style: 'display:flex;align-items:center;gap:2px;padding:3px 6px;border-top:' + HOUDINI_MINIMAP_STYLE.divider + ';',
                             }, [
-                                h('span', { style: 'flex:1;font-size:var(--an-text-xs);line-height:1;color:var(--an-muted-foreground, #8e8e93);font-variant-numeric:tabular-nums;user-select:none;' }, minimapZoomPct.value),
+                                h('span', { style: 'flex:1;font-size:var(--an-text-xs);line-height:1;color:var(--an-muted-foreground);font-variant-numeric:tabular-nums;user-select:none;' }, minimapZoomPct.value),
                                 ...[
                                     { title: '缩小', d: 'M2 7h10', onClick: onMinimapZoomOut },
                                     { title: '放大', d: 'M7 2v10M2 7h10', onClick: onMinimapZoomIn },
@@ -2184,16 +2124,16 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 ].map((b) => h('button', {
                                     key: b.title,
                                     title: b.title,
-                                    style: 'display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:none;border-radius:3px;background:transparent;color:var(--an-muted-foreground, #8e8e93);cursor:pointer;',
+                                    style: 'display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:none;border-radius:var(--an-radius-2xs);background:transparent;color:var(--an-muted-foreground);cursor:pointer;',
                                     onClick: (e) => { e.stopPropagation(); b.onClick(); },
                                 }, [h('svg', { width: 12, height: 12, viewBox: '0 0 14 14', fill: 'none', stroke: 'currentColor', 'stroke-width': b.wide ? 1.5 : 2 }, [h('path', { d: b.d })])])),
                             ]),
                         ]) : null,
-                        // ui-50: 最小化态 28×28 仅图标按钮 (设计稿 mm-mini), 悬浮右下 — 主题化
+                        // 最小化态 28×28 仅图标按钮 —— Houdini 板缘 + 单色图标
                         (!minimapVisible.value && nodes.value.length > 0) ? h('button', {
                             class: 'alpha-minimap__mini',
                             title: '展开小地图',
-                            style: 'position:absolute;right:12px;bottom:12px;zIndex:50;display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:4px;background:var(--an-card, #18181a);color:var(--an-primary, #2d9089);cursor:pointer;',
+                            style: 'position:absolute;right:12px;bottom:12px;zIndex:50;display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:' + HOUDINI_MINIMAP_STYLE.panel.border + ';border-radius:' + HOUDINI_MINIMAP_STYLE.panel.borderRadius + ';background:var(--an-card);color:var(--an-muted-foreground);cursor:pointer;',
                             onClick: (e) => { e.stopPropagation(); minimapExpand(); },
                             onContextmenu: (e) => { e.preventDefault(); e.stopPropagation(); },
                         }, [h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }, [
@@ -2234,10 +2174,51 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         disconnectPort: disconnectPortAt,
                     })
                     : null,
+                // HDA 1:1 · Type Properties 窗口（右键实例打开；Apply/Accept 落库）
+                (typePropsTarget.value && typePropsDef.value)
+                    ? h(BlueprintTypeProperties, {
+                        open: true,
+                        definition: typePropsDef.value,
+                        onApply: (d: any) => { void applyTypePropertiesDef(d); },
+                        onClose: () => { typePropsTarget.value = null; },
+                    })
+                    : null,
                 // S5: 设置弹窗（AA1.2 已单例化到 App.vue, 此处不再渲染本地实例）；J1: 确认对话框 (命令式, 全局单例)
                 h(ConfirmDialog),
                 // J3: 拾色器弹窗 (命令式, 全局单例)；画布上那颗点 = **大电缆**，只表示这一族进出有线；接线不落在它上面；（用户 2026-11-03 纠正：「节点上的那条线是大电缆，你接线的时候还需要接大电缆吗？不需要的」）；整条连线只在属性栏里完成：从输入/输出拖出扇形 → 线从扇形中心出来 → 落点也只能是属性栏里的行
                 h(ColorPickerModal),
+                // Houdini 21 BoxPickHandler 框选：GraphPickFill 0.9 0.9 0.9 双层（fill .3 / outline .8）实线
+                boxSelectRect.value
+                    ? h('div', {
+                        class: 'houdini-box-select',
+                        style: `left:${boxSelectRect.value.x}px;top:${boxSelectRect.value.y}px;`
+                            + `width:${boxSelectRect.value.width}px;height:${boxSelectRect.value.height}px`,
+                    })
+                    : null,
+                // Houdini Y/J 划线轨迹（nodegraphstates.py:415-417 / :666-667）：4px 实线 + 命中高亮
+                (gestureTrail.value.length >= 2 && gestureTrailMode.value)
+                    ? h('svg', {
+                        class: 'alpha-wire-gesture-trail',
+                        style: 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;zIndex:9999',
+                    }, [
+                        h('polyline', {
+                            points: wireGestureTrailPoints(gestureTrail.value),
+                            fill: 'none',
+                            stroke: HOUDINI_WIRE_GESTURE_STYLE[gestureTrailMode.value].stroke,
+                            'stroke-width': HOUDINI_WIRE_GESTURE_STYLE[gestureTrailMode.value].width,
+                            ...(HOUDINI_WIRE_GESTURE_STYLE[gestureTrailMode.value].dash
+                                ? { 'stroke-dasharray': HOUDINI_WIRE_GESTURE_STYLE[gestureTrailMode.value].dash }
+                                : {}),
+                            'stroke-linecap': 'square',
+                        }),
+                        ...(gestureTrailMode.value === 'join'
+                            ? wireJoinHighlight.value.map((d) => h('circle', {
+                                cx: d.x, cy: d.y, r: HOUDINI_STITCH_DOT_RADIUS_PX,
+                                fill: 'var(--an-wire-stitch)',
+                            }))
+                            : []),
+                    ])
+                    : null,
             ]);
             } catch (renderErr) {
                 logger.error('[CanvasPanel] render 异常:', renderErr);

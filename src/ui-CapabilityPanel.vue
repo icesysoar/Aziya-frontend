@@ -132,6 +132,11 @@ function resetField(f: PanelField): void {
 .cap-panel__label { font: var(--an-font-caption); color: var(--an-card-foreground, #f5f5f7); }
 /* 控件格：**只定宽**，盒子/底衬/圆角一律由 `.alpha-widget*` / `.an-*` 皮肤画 */
 .cap-panel__ctl { width: 140px; min-width: 0; }
+/* 批次 3 · 窄容器里 140px 固定控件不再顶破面板：仅 <1024 生效 */
+@media (max-width: 1023px) {
+  .cap-panel__row { flex-wrap: wrap; }
+  .cap-panel__ctl { width: auto; flex: 1 1 120px; max-width: 100%; }
+}
 .cap-panel__row--stack .cap-panel__ctl { width: 100%; }
 .cap-panel__value { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); }
 /* ：`.cap-panel__select` 与它那两条 `option` 成对设色的规则整块删除；那两套规则的存在理由就是「原生 select 的弹层由系统绘制，CSS 管不到 ⇒ 只能给 option 补色」——；换成共用件 AnSelect 之后弹层是我们自己画的（暗/亮两档都由 --an-* 现推）；那两条从"必要的补丁"变成"没人消费的规则"。留着比没写更坏：下一个人会以为这颗还是原生件 */

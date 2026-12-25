@@ -52,8 +52,6 @@ describe('按钮规则不再写死几何（收编后必须由令牌供值）', (
   const cases: Array<[string, string]> = [
     ['node-cap-board-skin.css', '.azb__btn--filled {'],
     ['node-cap-board-skin.css', '.azb__btn--icon--sq {'],
-    ['ui-runbar.css', '.alpha-runbar__btn--step {'],
-    ['ui-runbar.css', '.alpha-runbar__btn--continue {'],
     ['workbench-panels.css', '.an-wb-graph__tools .an-wb-iconbtn {'],
     ['workbench-panels.css', '.an-wb-iconbtn--sm {'],
     ['node-alpha-editor-shell.css', '.alpha-lib__header-btn svg {'],

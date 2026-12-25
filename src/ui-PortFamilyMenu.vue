@@ -181,19 +181,19 @@ watch(() => props.slots, (list) => {
  */
 .pfm { display: flex; flex-direction: column; gap: var(--an-space-2); }
 .pfm__dots { display: flex; flex-wrap: wrap; align-items: center; gap: var(--an-space-2); }
-/* 族点：2026-11-03 定稿那一枚**纯色**圆点，一颗一族，不带内点、不区分连没连 */
+/* 族点：一根线一族；2026-12-25 与 Houdini 属性栏同档（方角细边 + 主色选中，不画彩色光环） */
 .pfm__dot {
   flex: none;
   width: 18px; height: 18px;
   padding: 0;
-  border: 1px solid var(--an-border);
-  border-radius: 50%;
+  border: 1px solid var(--an-plate-border);
+  border-radius: var(--an-radius-2xs);
   background: var(--pfm-color);
   cursor: pointer;
   touch-action: none;
 }
 .pfm__dot:hover { border-color: var(--an-border-strong); }
-.pfm__dot.is-open { box-shadow: 0 0 0 2px var(--an-popover), 0 0 0 4px var(--pfm-color); }
+.pfm__dot.is-open { border: 2px solid var(--an-primary); }
 .pfm__none { font-size: var(--an-font-caption); color: var(--an-muted-foreground); }
 /* 那一行类型/计数：靠右、比主字淡一档。共享皮肤里 `__check` 用 margin-left:auto 占了"顶到最右"
    这一维，所以让类型列来顶、对勾跟在其后（两列都 auto 会把中间那点缝撑开）。 */

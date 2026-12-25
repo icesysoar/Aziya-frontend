@@ -14,10 +14,14 @@ import { bootstrapNodePackages } from '../../../src/sys-node-package-bootstrap.t
 import { importWorkflowDoc } from '../../../src/wf-workflow-import.ts'
 // ③: 分组归一判据共读 lib/node-groups.ts（前端保存侧与后端接收侧必须是同一份）
 import { normalizeWorkflowGroups } from '../../../src/node-groups.ts'
+// C3: 注释对象与分组共用「前端归一 + 后端同判据归一」的往返口径
+import { normalizeWorkflowComments } from '../../../src/node-comments.ts'
 // 旧类型名的迁移在读侧与**写侧**共读同一份判据（lib/node-type-names.ts），理由见下面那条注释
 import { migrateGraphNodes, migrateGraphEdges } from '../../../src/node-type-names.ts'
 // 蓝图定义的形状判据住在引擎侧那一份（写侧四个口与前端读侧共读，不许后端另存一份形状）
 import { canonicalBlueprintDef, sanitizeBlueprintId } from '../../../src/node-blueprint-ref.ts'
+// HDA 1:1: 类型版本段（typeVersion）参与 name_index 选高版（同名类型新旧并存时指向最新定义）
+import { readBlueprintHdaMeta } from '../../../src/blueprint-hda.ts'
 import { getWsNotifier } from '../../net/core/net-ws-server.ts'
 /** 节点编辑器元路由: object_info / 蓝图 / 子图 / 工作流文档 / 队列·历史 / prompt 下线 */
 export function handleWorkflowMetaRoutes(ctx) {
@@ -50,10 +54,22 @@ export function handleWorkflowMetaRoutes(ctx) {
   // 另一个真 bug 顺手一起收：save 不回 id，而创建口（`onConvertToSubgraph`）拿不到 uuid
   // 就抛「后端未返回子图 uuid」—— 这条链自 platform-09 起重一次败一次，所以那份档一直是 {}。
   if (method === 'GET' && path === '/api/subgraph/defs') {
+    // 同一名字可能并存多个类型版本（Increase Major 产生新类型）：name_index 只指向 typeVersion 最高的那份，
+    // 版本高的不容被低版本（或遍历顺序）盖掉。
     const nameIndex = {}
+    const picked = {}
     for (const [k, raw] of Object.entries(subgraphsStore)) {
       const c = canonicalBlueprintDef(raw, k)
-      if (c) nameIndex[c.name] = c.id
+      if (!c) continue
+      const tv = Number(readBlueprintHdaMeta(c).typeVersion) || 1
+      const prev = picked[c.name]
+      const better = !prev
+        || tv > prev.tv
+        || (tv === prev.tv && (Number(c.version) || 0) > (Number(prev.def.version) || 0))
+      if (better) {
+        picked[c.name] = { tv, def: c }
+        nameIndex[c.name] = c.id
+      }
     }
     return rsend(res, 200, { success: true, defs: subgraphsStore, name_index: nameIndex })
   }
@@ -77,7 +93,9 @@ export function handleWorkflowMetaRoutes(ctx) {
       display_name: String(displayName || stored.display_name || name || id),
       category: String(category || stored.category || '用户'),
       // 同名不同 id 的定义不算更新，算新建一份：悄悄覆盖别人正在用的蓝图就是把人解雇
-      version: created ? Number(stored.version || 1) || 1 : Math.max(Number(stored.version || 1) || 1, (Number(existing.version) || 1) + 1),
+      // HDA 1:1: 保存/同步不再自动 version+1 —— 版本只在显式升版（升次版/升主版）时前进；
+      // 调用方传进来的 version 是权威值，没传就沿用库内已存的版本。
+      version: Number(stored.version || 0) || Number(existing && existing.version || 0) || 1,
     }
     persistSubgraphs()
     return { ok: true, id, name: subgraphsStore[id].display_name, created }
@@ -316,6 +334,8 @@ export function handleNodeCrudRoutes(ctx) {
         uiState: wf.uiState ?? null,
         // ③: 分组随文档往返（没存过 = 空表，不是 null —— 客户端据此如实清画布）
         groups: Array.isArray(wf.groups) ? wf.groups : [],
+        // C3: 注释对象随文档往返（同口径：没存过 = 空表）
+        comments: Array.isArray(wf.comments) ? wf.comments : [],
         savedAt: wf.savedAt ?? null,
         // 空图裁决标记: true = 盘上确有本文档 (空 = 用户定稿/历史残留), false = 懒建空桶 (从未落盘)
         hasDoc: !!wf.hasDoc,
@@ -375,6 +395,9 @@ export function handleNodeCrudRoutes(ctx) {
     // ③: 分组走「缺字段不覆盖」同一条口径（不掌握分组的路径不许把它刷成空），
     // 带上来就过一份归一判据 —— 形状由 lib/node-groups.ts 单点定义，不在这里再写一份。
     if ('groups' in w) wf.groups = normalizeWorkflowGroups(w.groups)
+    // C3: 注释走「缺字段不覆盖」同一条口径（不掌握注释的保存路径不许把它刷成空），
+    // 带上来就过一份归一判据 —— 形状由 src/node-comments.ts 单点定义，这里不另写一份。
+    if ('comments' in w) wf.comments = normalizeWorkflowComments(w.comments)
     wf.stashed = w.stashed ?? null
     wf.uiState = w.uiState ?? null
     wf.savedAt = w.savedAt || null

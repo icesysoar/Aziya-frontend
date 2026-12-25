@@ -196,6 +196,8 @@
   --an-widget-h-sm: 22px;
   --an-widget-h-md: 26px;
   --an-widget-h-lg: 32px;
+  /* 触控最小命中边长（批次 4；与 core-responsive.ts 的 TOUCH_TARGET 同出处，守卫锁等） */
+  --an-touch-target: 44px;
 
   /* ── 兼容旧设计系统别名（O4 收口：统一暗色兜底，避免未定义退化白底）── */
   --bg-card: var(--card, #18181a);

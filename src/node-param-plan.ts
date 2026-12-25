@@ -24,6 +24,12 @@ export interface ParamRow {
   group?: string
   /** C02 参数元数据 `expression`：参数级表达式源串（求值走 core-expr-eval；不进控件 props） */
   expression?: string
+  /** Houdini 21 参数界面树：folder / folderType / folderGroup / joinnext / nolabel（不进控件 props） */
+  folder?: string
+  folderType?: 'collapsible' | 'simple' | 'tabs' | 'radiobuttons' | 'importblock' | 'multiparm'
+  folderGroup?: string
+  joinnext?: boolean
+  nolabel?: boolean
 }
 
 export interface PlanOpts {
@@ -74,7 +80,13 @@ export function planParamRows(def: any, values: Record<string, unknown> = {}, op
     const wiredDisabled = opts.wiredKeys ? opts.wiredKeys.includes(name) : !!opts.isDisabled?.(name)
     // Houdini 原生词与本仓既有词并存：hint→help（help 优先不覆盖）、disablewhen→禁用、bind→行字段。
     // 本文件消费的格子全部剥掉，剩下的原样交给注册表，避免污染控件 props。
-    const { label: metaLabel, help: metaHelp, hint, showWhen, disablewhen, bind, group: metaGroup, expression: metaExpression, ...cleanMeta } = meta
+    const {
+      label: metaLabel, help: metaHelp, hint, showWhen, disablewhen, bind,
+      group: metaGroup, expression: metaExpression,
+      folder: metaFolder, folderType: metaFolderType, folderGroup: metaFolderGroup,
+      joinnext: metaJoinnext, nolabel: metaNolabel,
+      ...cleanMeta
+    } = meta
     const plan: WidgetControlPlan | null = planWidgetControl(head, cleanMeta)
     const label = typeof metaLabel === 'string' && metaLabel ? metaLabel : name
     // help 优先；缺 help 时用 Houdini hint；再缺回落空串
@@ -102,6 +114,11 @@ export function planParamRows(def: any, values: Record<string, unknown> = {}, op
       ...(typeof bind === 'string' && bind ? { bind } : {}),
       ...(typeof metaGroup === 'string' && metaGroup ? { group: metaGroup } : {}),
       ...(typeof metaExpression === 'string' && metaExpression ? { expression: metaExpression } : {}),
+      ...(typeof metaFolder === 'string' && metaFolder ? { folder: metaFolder } : {}),
+      ...(typeof metaFolderType === 'string' && metaFolderType ? { folderType: metaFolderType as ParamRow['folderType'] } : {}),
+      ...(typeof metaFolderGroup === 'string' && metaFolderGroup ? { folderGroup: metaFolderGroup } : {}),
+      ...(metaJoinnext ? { joinnext: true } : {}),
+      ...(metaNolabel ? { nolabel: true } : {}),
     })
   }
   for (const name of (order.required || [])) push(name, def.input?.required?.[name], true)

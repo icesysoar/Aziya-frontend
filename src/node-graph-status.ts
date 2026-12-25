@@ -2,7 +2,7 @@
  * node-graph-status.ts — 节点固定 8 状态（等待/运行/完成/错误/停止/缓存/冻结/绕过）的唯一判据。
  *
  * 同一份状态枚举来自整图委托协议（GRAPH_STATUS，顺序一致）；
- * 节点瓦片、运行条、自动化 shell_node_inspect 三处都只调这里的函数，不各写一套映射。
+ * 节点瓦片、自动化 shell_node_inspect 两处都只调这里的函数，不各写一套映射。
  * 纯函数、不依赖 Vue / DOM。
  *
  * 判据优先级：绕过(bypass) > 冻结(frozen) > 运行/缓存/错误/停止/完成 > 等待。
@@ -39,32 +39,4 @@ export function resolveNodeGraphStatus(input: NodeGraphStatusInput | null | unde
   if (rt === 'aborted') return '停止'
   if (runStatus === 'done' || rt === 'done') return '完成'
   return '等待'
-}
-
-export interface NodeGraphStatusSources {
-  runStatusOf?: (id: string) => string | undefined | null
-  runtimeOf?: (id: string) => { status?: string; cached?: boolean } | null | undefined
-  errorTextOf?: (id: string) => string | undefined | null
-}
-
-/** 运行条用：按节点清单统计固定 8 状态各有多少个（八键恒在，计数从 0 起） */
-export function summarizeNodeGraphStatuses(
-  nodes: readonly unknown[],
-  sources: NodeGraphStatusSources = {},
-): Record<NodeGraphStatus, number> {
-  const counts = Object.fromEntries(NODE_GRAPH_STATUS.map((s) => [s, 0])) as Record<NodeGraphStatus, number>
-  for (const raw of nodes || []) {
-    if (!raw || typeof raw !== 'object') continue
-    const n = raw as { id?: unknown; data?: Record<string, unknown> }
-    const id = String(n.id ?? '')
-    if (!id) continue
-    const status = resolveNodeGraphStatus({
-      data: n.data,
-      runStatus: sources.runStatusOf?.(id),
-      runtime: sources.runtimeOf?.(id),
-      errorText: sources.errorTextOf?.(id),
-    })
-    counts[status]++
-  }
-  return counts
 }

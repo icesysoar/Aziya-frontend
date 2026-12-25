@@ -67,6 +67,8 @@ import './node-alpha-editor-shell.css'
 import './node-alpha-theme.css'
 import './node-alpha-styles.css'
 import './node-alpha-node-layout-fix.css'
+// C3 画布注释层（便签卡片）独立样式：不并进受基线保护的 layout-fix 文件
+import './node-alpha-comment-layer.css'
 // 展开态节点 Houdini「板」形制：素板底色 / 单一表面 / 内距收紧 / 选中描边 / 悬停提缘；仅作用 .alpha-node--data:not(.compact):not(.collapsed)，与 layout-fix 管理的收起瓦片；选择器互不重叠（R12 结构锁不动），token 已计入 R13/R16 扫描，装载不改变读数
 import './node-houdini-node-skin.css'
 // PM 十次迭代 Part 1: 统一节点内容组件（NodeContent）外观 —— 节点态画布节点与；应用态 dockview 面板渲染同一个组件，样式必须同源（函数式组件无 SFC scoped，故为全局类）
@@ -84,6 +86,8 @@ import './node-alpha-settings.css'
 import './node-alpha-design-tokens.css'
 // 聊天消息 Markdown 排版唯一真相源（壳级；T07 自 chat 包收编归壳，共用 .cap-chat-dialog__md 契约类）
 import './ui-chat-markdown.css'
+// 批次 4 触控命中与 hover 降级（仅窄屏 / 粗指针分支，桌面外观不动）
+import './ui-responsive-touch.css'
 // vue-flow 样式
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -91,6 +95,8 @@ import '@vue-flow/core/dist/theme-default.css'
 
 // 应用根样式 (最后加载, 覆盖前面的)
 import './ui-styles.css'
+// 壳级防越界硬约束（最后一道闸：任何作者面板的标签/按钮/菜单都不许竖排或越出格子）
+import './core-ui-containment.css'
 // P18-B: 应用初始化回放主题 (dark/light/paper/custom) —— 不依赖 SettingsModal 挂载；解决"命名主题刷新后不保留"(原仅 SettingsModal onMounted 回放, 未打开设置时 data-theme 空回退暗色)
 import { applySavedTheme } from './core-settings-core.ts'
 import { startThemeSync } from './ui-theme.ts'
@@ -137,6 +143,8 @@ import { startShellAutomationRendererBridge } from './shell-automation-bridge.ts
 import { adoptDiskPackages, registerAllPackages } from '../node-packages/index.ts'
 import { isLightBootEntry } from './sys-boot-entry.ts'
 import { registerComfyPortTypes } from '../node-packages/comfy/core/comfy-comfyui-port-types.ts'
+// 批次 4 触控：一次安装统一长按委托，所有既有右键菜单自动支持触屏长按 500ms
+import { installLongPressContextMenu } from './core-long-press.ts'
 /** 启动屏的真实步数：进度条只认「已完成几步 / 一共几步」，不认按时间摊的百分比 */
 const BOOT_STEPS = 7
 /** 只渲染一扇窗时的步数（读取本地设置 → 准备界面 → 启动界面） */
@@ -286,6 +294,7 @@ function launch(bootFacts: string[] = [], bootTotal: number = BOOT_STEPS): void 
   }
   // 轻量 i18n 全局挂载 (不引 vue-i18n 外部包, 自实现 t() + setLocale)
   installI18n(app)
+  installLongPressContextMenu(document)
   bootStage('启动主界面（挂载应用窗口）…', bootTotal - 1, bootTotal, bootFacts.join(' · '))
   app.mount('#app')
   if (!lightBoot) startShellAutomationRendererBridge()

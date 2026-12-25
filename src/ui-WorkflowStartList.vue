@@ -266,7 +266,7 @@ onUnmounted(() => {
   padding: 14px 14px 10px;
   overflow: hidden;
 }
-.w1-start__head { display: flex; align-items: flex-start; gap: 12px; }
+.w1-start__head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; }
 .w1-start__heading { flex: 1 1 auto; min-width: 0; }
 .w1-start__title { margin: 0; font-size: var(--an-text-lg); font-weight: 600; }
 .w1-start__sub { margin: 3px 0 0; font-size: var(--an-text-sm); color: var(--an-muted-foreground); line-height: 1.6; }
@@ -274,7 +274,7 @@ onUnmounted(() => {
 /* #3f9e6a/#c26a5a 无等值 token（--an-success/--an-error 均不等值），T03 保留 */
 .w1-start__legend--ready { color: #3f9e6a; background: color-mix(in srgb, #3f9e6a 14%, transparent); }
 .w1-start__legend--blocked { color: #c26a5a; background: color-mix(in srgb, #c26a5a 14%, transparent); }
-.w1-start__actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.w1-start__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 0 0 auto; }
 .w1-start__count { font-size: var(--an-text-sm); color: var(--an-muted-foreground); }
 .w1-start__btn {
   appearance: none;

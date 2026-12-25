@@ -138,7 +138,7 @@ export function useWorkflowPersistence(deps: WorkflowPersistenceDeps) {
         const tabName = tabLabelForActive();
         const name = tabName || (workflowName.value === UNTITLED_WORKFLOW_NAME ? '' : workflowName.value);
         if (name) workflowName.value = name;
-        const ok = await saveToServer(g.nodes, g.edges, name, null, useUiStore().appLayout, useUiStore().groups);
+        const ok = await saveToServer(g.nodes, g.edges, name, null, useUiStore().appLayout, useUiStore().groups, useUiStore().comments);
         if (ok) {
             setStatus(name ? '已保存: ' + name : '已保存（标题沿用盘上那一份）', 'success');
             clearDirty();  // 清除未保存星号
@@ -161,7 +161,7 @@ export function useWorkflowPersistence(deps: WorkflowPersistenceDeps) {
         const name = window.prompt('请输入新工作流名称:', base + '_副本');
         if (!name || !name.trim()) return;
         const newName = name.trim();
-        const ok = await saveToServer(g.nodes, g.edges, newName, null, useUiStore().appLayout, useUiStore().groups);
+        const ok = await saveToServer(g.nodes, g.edges, newName, null, useUiStore().appLayout, useUiStore().groups, useUiStore().comments);
         if (ok) {
             // 只有「另存的就是当前这张图」时才改画布的名字；在子图里改的会是那一层的标题，
             // 而它显示的并不是这份新文档 ⇒ 让 restoreTop 把顶层名字换回来才是对的。

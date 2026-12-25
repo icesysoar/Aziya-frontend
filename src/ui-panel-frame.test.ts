@@ -148,6 +148,8 @@ describe('C3 三个 Vue 面板真实接入面板壳', () => {
     expect(sources['src/ui-NodePackagesPanel.vue']).toMatch(/<PanelFrameActionButton\b/)
     expect(sources['src/ui-NodePackagesPanel.vue']).toMatch(/<PanelFrameRow\b/)
     expect(sources['src/ui-LogPanel.vue']).toMatch(/<PanelFrameActionButton\b/)
-    expect(sources['src/ui-LogPanel.vue']).toMatch(/<PanelFrameRow\b/)
+    // 日志面板按原版 Houdini 六列表格逐行渲染（<table><tr>），不再套 22px 单行 PanelFrameRow
+    expect(sources['src/ui-LogPanel.vue']).toMatch(/<table class="log-panel__table">/)
+    expect(sources['src/ui-LogPanel.vue']).not.toMatch(/<PanelFrameRow\b/)
   })
 })

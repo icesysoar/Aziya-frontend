@@ -122,9 +122,13 @@ describe('G02 旧场景迁移：3 个真实旧版本复制自可用工作流，�
     expect(() => downgradeSceneDoc(enriched[0].raw, 9 as any)).toThrow('不支持的旧版本')
   })
 
-  it('缺口如实登记：旧场景迁移无注释对象（gap-f02-comment-node），不伪造注释', () => {
+  it('注释随迁移保留：旧场景迁移不改写注释对象，gap-f02-comment-node 已收口移除', () => {
     const gaps = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', 'aziya-baseline-gaps.json'), 'utf8'))
-    expect(gaps.gaps.some((g: any) => g.id === 'gap-f02-comment-node')).toBe(true)
-    expect(enriched.every((s: any) => !('comments' in s.raw))).toBe(true)
+    expect(gaps.gaps.some((g: any) => g.id === 'gap-f02-comment-node')).toBe(false)
+    for (const s of enriched) {
+      const r = migrateAndVerify(s.raw, 1)
+      expect(r.migrated.doc.comments).toEqual(s.raw.comments ?? [])
+      expect(r.restored.comments).toEqual(s.raw.comments ?? [])
+    }
   })
 })
