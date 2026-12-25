@@ -4,8 +4,9 @@ import { execFile, spawn } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { DATA_ROOT, PRIVATE_ROOT, PROJECT_ROOT, SETTINGS_ROOT, resolveUnder, envOf } from './core-runtime-data.ts'
 import { checkShellPackageManifest } from './shell-package-manifest.ts'
-import { requireShellPermission } from './node-permission-contract.ts'
+import { hasShellPermission, requireShellPermission } from './node-permission-contract.ts'
 import { checkPackageContract } from './shell-package-contract.ts'
+import { fetchStream as fetchStreamCore, type FetchStreamOptions, type FetchTextStream } from './core-fetch-stream.ts'
 
 export interface ShellServerPackageReport {
   root: string
@@ -20,6 +21,8 @@ export interface ShellServerContext {
   log: Pick<Console, 'info' | 'warn' | 'error'>
   paths: { dataRoot: string; privateRoot: string; packageRoot: string; appRoot: string }
   fetchJson: (url: string, options?: RequestInit) => Promise<unknown>
+  /** 流式联网：按 UTF-8 文本段边收边交，不解析 SSE；须在 manifest.permissions 登记 `network.stream`（与 network.fetch 独立） */
+  fetchStream: (url: string, options?: FetchStreamOptions) => Promise<FetchTextStream>
   readPackageFile: (relativePath: string) => Buffer
   readWorkspace: (relativePath: string) => string
   writeWorkspace: (relativePath: string, content: string) => void
@@ -178,6 +181,13 @@ export function createShellServerContext(packageRoot: string, host: ShellServerH
       const response = await fetch(url, options)
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       return response.json()
+    },
+    fetchStream: async (url, options) => {
+      // 权限独立：登记 network.fetch 不等于可用 fetchStream；没登记时一个请求都不发
+      if (!hasShellPermission(readManifestPermissions(packageRoot), 'network.stream')) {
+        throw new Error('未登记 network.stream：请在 manifest.permissions 中声明')
+      }
+      return fetchStreamCore(url, options)
     },
     readPackageFile,
     readWorkspace,
