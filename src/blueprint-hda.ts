@@ -26,10 +26,13 @@ export interface BlueprintHdaVariant {
 
 export type BlueprintHdaSource = 'user' | 'workflow'
 
+/** 类型名版本段：旧整数写法（2）保持 number；Houdini 点分写法（'2.0' / '19.1.3'）原样存字符串不丢段。 */
+export type BlueprintTypeVersion = number | string
+
 export interface BlueprintHdaMeta {
   namespace: string
-  /** 类型名版本段（破坏性改版 +1，进内部名 `归属::名字::N`；1 时省略不写） */
-  typeVersion: number
+  /** 类型名版本段（破坏性改版 +1，进内部名 `归属::名字::N`；1 时省略不写；点分写法如 `2.0` / `19.1.3` 原串保留） */
+  typeVersion: BlueprintTypeVersion
   /** 兼容升级版本（= 定义顶层 version 的镜像；驱动载图升级提示/回退） */
   upgradeVersion: number
   assetVersion: string
@@ -44,7 +47,7 @@ export interface BlueprintAssetIdentity {
   id: string
   name: string
   namespace: string
-  typeVersion: number
+  typeVersion: BlueprintTypeVersion
   internalName: string
   assetVersion: string
   version: number
@@ -66,28 +69,101 @@ const positiveIntOrNull = (v: unknown): number | null => {
   return Number.isFinite(n) && n >= 1 && Math.floor(n) === n ? n : null
 }
 
-/** 内部名：`归属::名字`，typeVersion > 1 时追加 `::N`（Houdini 破坏性改版的类型名版本段）。 */
+const INT_TYPE_VERSION_RE = /^[1-9]\d*$/
+// 点分写法：主段为正整数，后续各段为非负整数（不允许前导零），如 2.0 / 19.1.3。
+const DOTTED_TYPE_VERSION_RE = /^[1-9]\d*(?:\.(?:0|[1-9]\d*))+$/
+
+const typeVersionOfToken = (raw: unknown): BlueprintTypeVersion | null => {
+  const s = String(raw ?? '').trim()
+  if (!s) return null
+  if (INT_TYPE_VERSION_RE.test(s)) {
+    const n = Number(s)
+    return Number.isFinite(n) ? n : null
+  }
+  return DOTTED_TYPE_VERSION_RE.test(s) ? s : null
+}
+
+/** 归一 typeVersion：整数 → number（旧行为）；点分数字 → 原串（保段）；其余 null（绝不静默当 1）。 */
+export function normalizeBlueprintTypeVersion(raw: unknown): BlueprintTypeVersion | null {
+  if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 1 && Math.floor(raw) === raw ? raw : null
+  if (typeof raw === 'string') return typeVersionOfToken(raw)
+  return null
+}
+
+/** 类型版本判红：合法返回空串；非法返回可读错误（如 ::2.x 会明确说明只收正整数或点分数字版本）。 */
+export function validateBlueprintTypeVersion(raw: unknown): string {
+  if (normalizeBlueprintTypeVersion(raw) !== null) return ''
+  return '蓝图类型版本必须是正整数或点分数字版本（如 2 / 2.0 / 19.1.3）：' + String(raw)
+}
+
+export interface ParsedBlueprintTypeVersion {
+  /** 归一后的版本：整数为 number（旧行为），点分写法为原串 */
+  version: BlueprintTypeVersion
+  /** 版本文本（'2.0' 保留尾随段，不会退化成 '2'） */
+  text: string
+  segments: number[]
+  major: number
+  /** 次版本；只有一段（旧整数写法）时为 null */
+  minor: number | null
+  /** 第三段；不足三段时为 null */
+  patch: number | null
+}
+
+/** 解析版本段本身：`2` / `2.0` / `19.1.3` 均可读出主次/多段；非法返回 null。 */
+export function parseBlueprintTypeVersion(raw: unknown): ParsedBlueprintTypeVersion | null {
+  if (raw === undefined || raw === null) return null
+  const version = normalizeBlueprintTypeVersion(raw)
+  if (version === null) return null
+  const text = String(version)
+  const segments = text.split('.').map(Number)
+  return {
+    version,
+    text,
+    segments,
+    major: segments[0],
+    minor: segments.length > 1 ? segments[1] : null,
+    patch: segments.length > 2 ? segments[2] : null,
+  }
+}
+
+/** 内部名版本后缀：1（含缺省）省略不写，其余原样追加（整数 `::2` / 点分 `::2.0`）。 */
+function typeVersionSegmentOf(tv: BlueprintTypeVersion): string {
+  return tv === 1 ? '' : `::${tv}`
+}
+
+/** 破坏性改版升主版本：整数 +1；点分只升第一段并保留其余段（2.0 → 3.0，19.1.3 → 20.1.3）。 */
+function bumpBlueprintMajorTypeVersion(tv: BlueprintTypeVersion): BlueprintTypeVersion {
+  const text = String(tv)
+  if (!text.includes('.')) return Number(tv) + 1
+  const segments = text.split('.')
+  segments[0] = String(Number(segments[0]) + 1)
+  return segments.join('.')
+}
+
+/** 内部名：`归属::名字`，typeVersion 不为 1 时追加 `::N`；支持旧整数 `::2` 与点分 `::2.0` / `::19.1.3`。 */
 export function blueprintInternalNameOf(meta: { namespace?: unknown; typeVersion?: unknown } | null | undefined, name: unknown): string {
   const n = String(name ?? '').trim()
   if (!n) return ''
   const ns = normalizeBlueprintNamespace(meta?.namespace)
-  const tv = positiveIntOrNull(meta?.typeVersion) ?? 1
-  return `${ns}::${n}` + (tv > 1 ? `::${tv}` : '')
+  const rawTv = meta?.typeVersion
+  const tv = rawTv === undefined ? 1 : normalizeBlueprintTypeVersion(rawTv)
+  if (tv === null) throw new Error(validateBlueprintTypeVersion(rawTv))
+  return `${ns}::${n}` + typeVersionSegmentOf(tv)
 }
 
-/** 内部名薄解析（不走 R15 包类型的单段语法）：`归属::名字` 或 `归属::名字::N`，非法返回 null。 */
-export function parseBlueprintInternalName(raw: unknown): { namespace: string; name: string; typeVersion: number } | null {
+/** 内部名薄解析（不走 R15 包类型的单段语法）：`归属::名字`、`归属::名字::2`、`归属::名字::2.0`/`::19.1.3`，非法返回 null。 */
+export function parseBlueprintInternalName(raw: unknown): { namespace: string; name: string; typeVersion: BlueprintTypeVersion } | null {
   const s = String(raw ?? '').trim()
   const parts = s.split('::')
   if (parts.length < 2 || parts.length > 3) return null
   const nsRaw = parts[0].trim()
   const name = parts[1].trim()
   if (!nsRaw || !name || !NAMESPACE_RE.test(nsRaw)) return null
-  let typeVersion = 1
+  let typeVersion: BlueprintTypeVersion = 1
   if (parts.length === 3) {
-    const t = parts[2].trim()
-    if (!/^[1-9]\d*$/.test(t)) return null
-    typeVersion = Number(t)
+    const tv = normalizeBlueprintTypeVersion(parts[2].trim())
+    if (tv === null) return null
+    typeVersion = tv
   }
   return { namespace: nsRaw.toLowerCase(), name, typeVersion }
 }
@@ -164,7 +240,9 @@ export function readBlueprintHdaMeta(def: unknown): BlueprintHdaMeta {
       widgetValues: clone(wv),
     })
   }
-  const typeVersion = positiveIntOrNull(slot.typeVersion) ?? 1
+  const rawTypeVersion = slot.typeVersion
+  const parsedTypeVersion = rawTypeVersion === undefined ? 1 : normalizeBlueprintTypeVersion(rawTypeVersion)
+  const typeVersion: BlueprintTypeVersion = parsedTypeVersion === null ? 1 : parsedTypeVersion
   const upgradeVersion = src.version != null ? intVersion(src.version) : (positiveIntOrNull(slot.upgradeVersion) ?? 1)
   const icon = typeof slot.icon === 'string' ? slot.icon : ''
   const source: BlueprintHdaSource = slot.source === 'workflow' ? 'workflow' : 'user'
@@ -184,8 +262,8 @@ export function withBlueprintHdaMeta<T extends Record<string, unknown>>(def: T, 
   const nsErr = validateBlueprintNamespace(meta.namespace)
   if (nsErr) throw new Error(nsErr)
   if (!isValidAssetVersion(meta.assetVersion)) throw new Error('蓝图资产版本非法：' + String(meta.assetVersion))
-  const typeVersion = meta.typeVersion === undefined ? 1 : positiveIntOrNull(meta.typeVersion)
-  if (typeVersion === null) throw new Error('蓝图类型版本必须是正整数：' + String(meta.typeVersion))
+  const typeVersion = meta.typeVersion === undefined ? 1 : normalizeBlueprintTypeVersion(meta.typeVersion)
+  if (typeVersion === null) throw new Error(validateBlueprintTypeVersion(meta.typeVersion))
   const upgradeIn = meta.upgradeVersion === undefined ? undefined : positiveIntOrNull(meta.upgradeVersion)
   if (meta.upgradeVersion !== undefined && upgradeIn === null) throw new Error('蓝图升级版本必须是正整数：' + String(meta.upgradeVersion))
   if (meta.history.some((e) => e.assetVersion === meta.assetVersion) && !meta.history.some((e) => e.version === intVersion(def.version) && e.assetVersion === meta.assetVersion)) {
@@ -218,7 +296,7 @@ export function withBlueprintHdaMeta<T extends Record<string, unknown>>(def: T, 
   const stored = {
     ...extra,
     namespace: normalizeBlueprintNamespace(meta.namespace),
-    typeVersion: typeVersion as number,
+    typeVersion: typeVersion,
     upgradeVersion,
     assetVersion: meta.assetVersion,
     icon: typeof meta.icon === 'string' ? meta.icon : '',
@@ -263,7 +341,7 @@ export function hdaTypeIdOfDef(def: unknown): string {
   const name = String(src.name || src.display_name || src.id || '').trim()
   if (!name) return ''
   const meta = readBlueprintHdaMeta(src)
-  return hdaTypeIdOf(meta.namespace, name) + (meta.typeVersion > 1 ? '::' + meta.typeVersion : '')
+  return hdaTypeIdOf(meta.namespace, name) + typeVersionSegmentOf(meta.typeVersion)
 }
 
 /** 文档里只存这一格引用（不内联定义）：{ $hdaRef: 归属::名字, version }。 */
@@ -271,6 +349,8 @@ export function hdaTypeRefOf(def: unknown, version?: unknown): HdaDocRef | null 
   const src = obj(def)
   const id = hdaTypeIdOfDef(src)
   if (!id) return null
+  // HDA 注册表的引用语法目前只收整数类型版本段；点分版本的类型 id 不硬塞进 $hdaRef（避免抛错或丢段）。
+  if (typeof readBlueprintHdaMeta(src).typeVersion === 'string') return null
   return hdaDocRef(id, intVersion(version === undefined ? src.version : version))
 }
 
@@ -385,7 +465,7 @@ export function increaseMajorTypeVersion(def: unknown): {
     return { ok: false, def: null, previousId, id: previousId, previousTypeId, typeId: previousTypeId, note: '这份蓝图没有内容，升不了版本' }
   }
   const meta = readBlueprintHdaMeta(src)
-  const nextTypeVersion = meta.typeVersion + 1
+  const nextTypeVersion = bumpBlueprintMajorTypeVersion(meta.typeVersion)
   const seed = previousId || String(src.name || 'bp')
   let id = `${seed}__v${nextTypeVersion}`
   let n = 1

@@ -111,20 +111,20 @@ export function findBlueprintDef(defs: Record<string, unknown> | null | undefine
     const explicit = /::[1-9]\d*$/.test(key)
     const wanted = opts.namespace ? normalizeBlueprintNamespace(opts.namespace) : ''
     if (wanted && internal.namespace !== wanted) return null
-    const hits: Array<{ def: BlueprintDef; typeVersion: number }> = []
+    const hits: Array<{ def: BlueprintDef; typeVersion: number | string }> = []
     for (const [k, raw] of Object.entries(defs)) {
       const c = canonicalBlueprintDef(raw, k)
       if (!c) continue
       const meta = readBlueprintHdaMeta(c)
       if (meta.namespace !== internal.namespace) continue
       if (c.name !== internal.name && c.display_name !== internal.name) continue
-      if (explicit && meta.typeVersion !== internal.typeVersion) continue
+      if (explicit && Number(meta.typeVersion) !== Number(internal.typeVersion)) continue
       hits.push({ def: c, typeVersion: meta.typeVersion })
     }
     if (!hits.length) return null
     if (explicit) return hits.length === 1 ? hits[0].def : null
-    const maxV = Math.max(...hits.map((h) => h.typeVersion))
-    const top = hits.filter((h) => h.typeVersion === maxV)
+    const maxV = Math.max(...hits.map((h) => Number(h.typeVersion) || 0))
+    const top = hits.filter((h) => (Number(h.typeVersion) || 0) === maxV)
     return top.length === 1 ? top[0].def : null
   }
   const slash = key.indexOf('/')

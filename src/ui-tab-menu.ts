@@ -81,7 +81,7 @@ export default defineComponent({
                     iconKey: nodeIconKey({ type: 'blueprint', title: bp.label, defIcon: bp.icon }),
                     color: null,
                     sub: bp.internalName,
-                    badge: bp.typeVersion > 0 ? 'v' + bp.typeVersion : '',
+                    badge: Number(bp.typeVersion) > 0 ? 'v' + bp.typeVersion : '',
                 });
             }
             return out;
