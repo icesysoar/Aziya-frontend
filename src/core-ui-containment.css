@@ -1,0 +1,124 @@
+/* ==========================================================================
+ * core-ui-containment.css — 壳级「文字与控件永不越界」硬约束
+ *
+ * 用户裁定（2026-12-25）：无论节点包作者怎么写面板，壳本身必须约束住排版 ——
+ * 文字不许竖排、不许跳出按钮/菜单/格子；窗口缩放与窄栏适配下同样成立。
+ * 这不是给作者的建议，而是壳的最后一道强制手段：
+ *   1) flex/grid 子项默认允许收缩（min-width:0），杜绝 min-width:auto 撑破容器；
+ *   2) 按钮 / 菜单项 / 单行标签统一 nowrap + overflow:hidden + ellipsis；
+ *   3) 作者注入区（NodeContent / CapabilityPanel / workbench / 属性栏预览）宽度封顶；
+ *   4) 工具条、表单行等行式容器本身不得被内容撑宽。
+ *
+ * 加载位置：sys-main.ts 最后一个 CSS 导入，确保覆盖前面所有面板与作者样式。
+ * 例外只在明确的浮层容器（position:fixed/absolute 的下拉菜单）上保留 overflow:visible，
+ * 防止把浮窗裁掉；浮层自身的宽度仍受 max-width 与视口约束。
+ * ========================================================================== */
+
+/* ① 收缩基线：CSS 规范里 flex/grid item 的 min-width:auto 会拒绝缩到内容宽度以下，
+   是「长文本撑破行、中文被挤成竖排」的根因。壳把它全局收掉，需要定宽的图标/按钮
+   继续用 flex:none / 固定 width 显式声明。 */
+*,
+*::before,
+*::after {
+    min-width: 0;
+}
+
+/* ② 按钮与菜单触发项：不允许比所在格子宽，长名字一律省略号 */
+button,
+[role="button"],
+a {
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 按钮里的裸文本 span（模型胶囊、审批档位等由作者/宿主拼的 label）：
+   同样必须能在按钮内部收缩并省略，不能把按钮撑破。 */
+button > span:not([class]),
+[role="button"] > span:not([class]) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* summary 可能内含 absolute 下拉菜单，故不设 overflow:hidden，只封顶宽度 */
+summary {
+    max-width: 100%;
+    min-width: 0;
+}
+
+/* ③ 单行文本 / 表单标签基线：中文绝不逐字竖排 */
+label,
+.rsp-param-label,
+.rsp-section-label,
+.cap-panel__label,
+.node-content__label,
+.an-wb__title,
+.an-wb__subtitle,
+.an-wb-iconbtn__label,
+.an-wb-chat__tool-summary,
+.an-wb__more-item-label,
+.an-wb-graph__menu-label,
+.an-wb-tree__name,
+.an-wb__more-summary {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 标签保底：即使作者把工具栏写成不收缩（flex:1 0 auto），标签仍留得出至少两个汉字，
+   不会缩到 0 宽导致「路径」完全消失；超出部分由注入区 overflow-x:hidden 收敛。 */
+label:not(.rsp-param-label),
+.cap-panel__label,
+.node-content__label {
+    flex: 0 1 auto;
+    min-width: min(2.5em, 40%);
+}
+
+/* ④ 行式容器与作者注入区：宽度封顶，绝不因子节点内容撑宽 */
+.right-side-panel,
+.right-side-panel .rsp-nodeview__box,
+.node-content,
+.cap-panel,
+.an-wb,
+.alpha-widget,
+.azb__body,
+.an-wb-chat__tools,
+.an-wb__tools,
+.an-wb__head,
+.an-wb-pathbar,
+.cap-panel__row,
+.rsp-param-row,
+.azb__head,
+.azb__tabs {
+    min-width: 0;
+    max-width: 100%;
+}
+
+/* 节点内容预览区横向不溢出；纵向仍可滚动 */
+.right-side-panel .rsp-nodeview__box,
+.node-content,
+.cap-panel {
+    overflow-x: hidden;
+}
+
+/* ⑤ 缩放与窄栏：菜单/浮层/子面板不允许越过视口 */
+.an-wb-composer-menu,
+.an-wb-composer-sub,
+.an-wb-graph__menu,
+.an-wb__more-menu,
+.an-wb-review__prompt-list {
+    max-width: calc(100vw - 16px);
+}
+
+/* 模型名与长档位胶囊：给上限，超过走省略号，旁侧按钮不被挤出去 */
+.an-wb__more-summary.an-wb-chat__tool-summary {
+    max-width: min(180px, 42%);
+    min-width: 0;
+    flex: 0 1 auto;
+}

@@ -797,12 +797,14 @@
 .an-wb-chat__input:focus, .an-wb-chat__input:focus-visible { outline: none !important; box-shadow: none !important; border: 0 !important; }
 .an-wb-chat__composer:focus-within { outline: none !important; box-shadow: none !important; border: 0 !important; }
 .an-wb textarea:focus-visible { outline: none; }
-.an-wb-chat__tools { display: flex; align-items: center; gap: 4px; padding: 4px 6px; }
-.an-wb-chat__tool { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; border: 0; border-radius: var(--an-radius-sm); background: transparent; color: var(--an-wb-text-muted); font-size: var(--an-text-base); cursor: pointer; }
+/* 工具行自身不许被长模型名撑宽（min-width:0 让子项可收缩；不设 overflow:hidden，免得裁掉行内的 composer 下拉浮层） */
+.an-wb-chat__tools { display: flex; align-items: center; gap: 4px; padding: 4px 6px; min-width: 0; max-width: 100%; }
+.an-wb-chat__tool { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px; min-width: 0; max-width: 100%; border: 0; border-radius: var(--an-radius-sm); background: transparent; color: var(--an-wb-text-muted); font-size: var(--an-text-base); cursor: pointer; }
 .an-wb-chat__tool.is-active { color: var(--an-wb-accent); }
 .an-wb-chat__tool-summary { gap: 4px; padding: 3px 6px; white-space: nowrap; font-size: var(--an-text-base); }
 /* 档位按钮覆盖 .an-wb__more-summary 的 inline-grid + width:24px：图标与文字横排，自适应宽度，避免「自动/自定义规则/Agent」被裁 */
-.an-wb__more-summary.an-wb-chat__tool-summary { display: inline-flex; align-items: center; width: auto; height: 24px; gap: 4px; padding: 3px 6px; white-space: nowrap; }
+.an-wb__more-summary.an-wb-chat__tool-summary { display: inline-flex; align-items: center; width: auto; height: 24px; gap: 4px; padding: 3px 6px; white-space: nowrap; max-width: min(180px, 42%); min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.an-wb__more-summary.an-wb-chat__tool-summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .an-wb-chat__tool-summary:hover { background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); border-radius: var(--an-radius-sm); }
 .an-wb-composer-trigger.is-open, .an-wb-composer-trigger.is-active { color: var(--an-wb-accent); }
 /* ── composer 浮窗（＋ / 审批 / 助手 / 模型）：单一控制器 + fixed 定位，不被 .an-wb overflow 裁切 ── */

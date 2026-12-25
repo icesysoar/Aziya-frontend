@@ -95,6 +95,8 @@ import '@vue-flow/core/dist/theme-default.css'
 
 // 应用根样式 (最后加载, 覆盖前面的)
 import './ui-styles.css'
+// 壳级防越界硬约束（最后一道闸：任何作者面板的标签/按钮/菜单都不许竖排或越出格子）
+import './core-ui-containment.css'
 // P18-B: 应用初始化回放主题 (dark/light/paper/custom) —— 不依赖 SettingsModal 挂载；解决"命名主题刷新后不保留"(原仅 SettingsModal onMounted 回放, 未打开设置时 data-theme 空回退暗色)
 import { applySavedTheme } from './core-settings-core.ts'
 import { startThemeSync } from './ui-theme.ts'
