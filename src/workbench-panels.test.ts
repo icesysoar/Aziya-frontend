@@ -378,6 +378,19 @@ describe('workbench.sourceControl 渲染（原版 IDE 面板骨架）', () => {
     expect(css).toContain('.an-wb-graphrow__wrap.is-last > .an-wb-graphrow__rail')
   })
 
+  it('图形悬停卡片：停留延时后弹出并 fixed 到来源面板右侧，不遮挡提交行/文件行', () => {
+    const ts = fs.readFileSync(path.join(process.cwd(), 'src/workbench-panels.ts'), 'utf8')
+    const css = fs.readFileSync(path.join(process.cwd(), 'src/workbench-panels.css'), 'utf8')
+    expect(ts).toContain('GRAPH_HOVER_SHOW_DELAY_MS = 600')
+    expect(ts).toContain('scheduleGraphHoverShow')
+    expect(ts).toContain('onMouseleave: () => scheduleGraphHoverHide()')
+    expect(ts).toContain('hideGraphHover()')
+    expect(css).toMatch(/\.an-wb-graphrow__hover \{[^}]*position:\s*fixed/)
+    expect(css).toMatch(/\.an-wb-graphrow__hover \{[^}]*width:\s*420px/)
+    expect(css).toContain('.an-wb-graphrow__hover.is-open')
+    expect(css).not.toContain('.an-wb-graphrow__wrap:hover > .an-wb-graphrow__hover')
+  })
+
   it('状态：loading / error / empty 三态出统一状态块，且不再渲染文件行', () => {
     const loading = allText(shellWorkbenchPanels.sourceControl({ state: 'loading', loadingText: '正在读更改…' }))
     expect(loading).toContain('正在读更改…')

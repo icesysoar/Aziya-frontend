@@ -416,8 +416,9 @@
 .an-wb-graphfile__status.is-m { color: var(--an-wb-warning); }
 .an-wb-graphfile__status.is-a, .an-wb-graphfile__status.is-untracked { color: var(--an-wb-success); }
 .an-wb-graphfile__status.is-d, .an-wb-graphfile__status.is-u { color: var(--an-wb-danger); }
-.an-wb-graphrow__hover { position: absolute; z-index: 30; top: 100%; left: 8px; right: 8px; display: none; padding: 8px 10px; border: 1px solid var(--an-wb-border); border-radius: var(--an-radius-m); background: var(--an-wb-surface); box-shadow: 0 8px 24px color-mix(in srgb, var(--an-wb-text) 22%, transparent); font-size: var(--an-text-base); line-height: 1.6; }
-.an-wb-graphrow__wrap:hover > .an-wb-graphrow__hover, .an-wb-graphrow__wrap:focus-within > .an-wb-graphrow__hover { display: block; }
+/* 原版提交悬停卡片：延时弹出 + fixed 到来源面板右侧，不遮挡正在浏览/点击的图形行 */
+.an-wb-graphrow__hover { position: fixed; z-index: 60; top: 0; left: 0; display: none; width: 420px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow: auto; padding: 10px 12px; border: 1px solid var(--an-wb-border); border-radius: var(--an-radius-m); background: var(--an-wb-surface); box-shadow: 0 8px 24px color-mix(in srgb, var(--an-wb-text) 22%, transparent); font-size: var(--an-text-base); line-height: 1.6; text-align: left; }
+.an-wb-graphrow__hover.is-open { display: block; }
 .an-wb-graphrow__hover-head { display: flex; align-items: center; gap: 6px; font-weight: 600; }
 .an-wb-graphrow__hover-date { font-weight: 400; color: var(--an-wb-text-muted); }
 .an-wb-graphrow__hover-subject { margin-top: 4px; font-weight: 600; }
