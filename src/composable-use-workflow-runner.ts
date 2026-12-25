@@ -3,8 +3,11 @@ import type { Ref } from 'vue';
 import { executeGraphAuto } from './graph-delegate-route.ts';
 import { NodeCookCache } from './node-cook-cache.ts';
 import { getNodeCapability } from './node-capability.ts';
-// 运行目标的唯一判据（显式选中/工具目标优先，否则认图上出口，都没有跑全图）
-import { resolveRunTarget } from './node-display-flag.ts';
+// 运行目标的唯一判据（显式选中/工具目标优先，否则认图上出口，都没有跑全图）；子网内部 display 旗 → 对外出口
+import { resolveRunTarget, withSubnetDisplayOutputs } from './node-display-flag.ts';
+import type { DisplayNodeLike, SubnetOutputPort } from './node-display-flag.ts';
+// 内部显示节点的首个出口端口：查节点定义（能力包定义由 getNodeDef 兜底合成）
+import { getNodeDef } from './node-registry.ts';
 import { currentPageKey } from './wf-workflow-storage.ts';
 // 单节点执行委托（第一条窄路径）：Electron 桥存在才启用；localStorage 开关可对照关闭。每次运行现读
 import { resolveCanvasNodeDelegate } from './node-delegate.ts';
@@ -47,6 +50,32 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
     // B1: 运行结果唯一真相源 = ui.executionResults (Board/板块直读)；ComfyUI 运行条已移除，画布侧触发 = 节点右键「算到这里」与 Ctrl+Enter（算到显示旗），共用本 composable 同一个 onRun
     const ui = useUiStore();
 
+    // 内部显示节点的首个出口端口（子网 display 旗 → 派生出口用）：节点定义（能力包/老定义）声明了才有；查不到返回 null（不猜）
+    function firstOutputPortOf(inner: DisplayNodeLike): SubnetOutputPort | null {
+        const d = (inner.data || {}) as Record<string, unknown>;
+        const nodeType = String(d.nodeType || (inner as any).type || '');
+        // 内部节点自己也是容器：它的出口就是自己接口段的第一格
+        const ownOuts = Array.isArray(d.outputs) ? (d.outputs as Array<Record<string, unknown>>) : [];
+        if (d.subgraph && ownOuts.length) {
+            const n = String(ownOuts[0]?.name || ownOuts[0]?.id || '');
+            if (n) return { name: n, type: String(ownOuts[0]?.type || 'DATA') };
+        }
+        const def: any = nodeType ? getNodeDef(nodeType) : null;
+        if (def) {
+            const names: string[] = Array.isArray(def.output_name) ? def.output_name : [];
+            const name = names[0] || '';
+            if (name) {
+                const types = def.output_port_types || {};
+                const outArr = Array.isArray(def.output) ? def.output : [];
+                return { name, type: String(types[name] || outArr[0] || 'STRING') };
+            }
+        }
+        const capOut = getNodeCapability(nodeType)?.canvas?.ports?.output;
+        const capName = capOut ? Object.keys(capOut)[0] : '';
+        if (capName) return { name: capName, type: String(capOut?.[capName]?.type || 'STRING') };
+        return null;
+    }
+
     // ─── Q1: 运行工作流 (graphToPrompt → /api/prompt) ─────────────────；§1.3: 本地节点批量加/解运行锁 (真源 node.data.locked; 触发画布各节点组件经 computed 响应)
     function setAllNodesLockedLocal(locked: boolean) {
         nodes.value = nodes.value.map(n => {
@@ -74,6 +103,12 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
         }
         // 输出节点（Houdini display flag）：显式目标/选中 > 图上出口 > 跑全图；判据在 node-display-flag 一处，右键/存盘/运行同形
         targetIds = resolveRunTarget(nodes.value, targetIds);
+        // G4: 子网/蓝图对外输出由内部点亮 display 旗的节点决定（用户手动拉了出口接口 / 没点旗 ⇒ 原样不动，退回现有出口/运行逻辑）
+        // 只在本次运行用的派生节点表上补出口，不改画布 nodes.value、不改文档
+        const { nodes: runNodes, applied: subnetApplied } = withSubnetDisplayOutputs(nodes.value, firstOutputPortOf);
+        if (subnetApplied.length) {
+            logger.info('[CanvasPanel] 子网 display 旗出口:', subnetApplied.map(a => `${a.containerId}→${a.sourceNodeId}.${a.portId}`).join(', '));
+        }
         isRunning.value = true;
         // runGraph 未挂载、Ctrl+Enter / 右键「算到这里」走的就是本 composable ⇒ 「运行到哪里亮哪里」在活着的。这里补齐与 runGraph 同一口径的状态回调
         resetNodeStatuses();
@@ -86,7 +121,7 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
             // 委托开关在解析处生效：同一张图、同一进程里可切换委托/不委托（浏览器无 Electron 桥时为 undefined，原路径不变）
             const nodeDelegate = resolveCanvasNodeDelegate();
             // A04 整图开关：localStorage['aziya.graphDelegate.enabled'] 开且有 Electron 桥且节点类型受控进程可执行 → 应用内部整图执行；否则浏览器路径（同一进程内可切换）
-            const { results, logs, errors, order, duration, bypassed, fragments } = await executeGraphAuto(nodes.value, edges.value, {
+            const { results, logs, errors, order, duration, bypassed, fragments } = await executeGraphAuto(runNodes, edges.value, {
                 cookCache,
                 targetIds,
                 ...(nodeDelegate ? { nodeDelegate } : {}),
