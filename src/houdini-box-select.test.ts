@@ -62,10 +62,17 @@ describe('壳级接入守卫', () => {
     it('Y/J 上膛在 capture pointerdown 互斥框选，vue-flow 默认选框已关', () => {
         expect(canvas).toMatch(/addEventListener\('pointerdown', onWireGestureDown, true\)/)
         expect(keys).toMatch(/if \(cutArmed \|\| joinArmed\) \{[\s\S]*?event\.stopPropagation\(\)/)
-        expect(keys).toMatch(/if \(selectArmed \|\| isPane\)/)
-        expect(keys).toMatch(/addEventListener\('click', swallowClickOnce, true\)/)
+        expect(keys).toMatch(/if \(\(selectArmed && !edgeEl\) \|\| onBlankPane\)/)
+        // 端口/连线/控件上的按下交回 vue-flow（拖端口连线、拖节点、选线），不许起框
+        expect(keys).toContain('.vue-flow__handle, .alpha-node__port-label')
+        expect(keys).toMatch(/if \(onPort \|\| onControl\) return;/)
+        expect(keys).toContain("addEventListener('click', swallowClickOnce, true)")
         expect(canvas).toContain('selectionKeyCode: null')
         expect(canvas).toContain('houdini-box-select')
+    })
+
+    it('亮色主题框选可见：浅色底上把填充灰压深（暗色仍用 Houdini 0.9 灰）', () => {
+        expect(css).toMatch(/--an-wire: #00428f;[\s\S]*?--an-pick-fill: #6f7683;/)
     })
 
     it('框选视觉取 GraphPickFill 双层实线，而非蓝底虚线', () => {

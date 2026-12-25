@@ -707,6 +707,14 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             remeasure: (ids: string[]) => {
                 try { (flowInstance as any)?.updateNodeInternals?.(ids); } catch (e) { logger.warn('画布', '把手坐标重测没跑成', e) }
             },
+            // 进出子图各记各的视口：退出时把外层缩放/平移原样恢复，外层节点不会因为里层的视口而看着「飞到特别远」
+            readViewport: () => {
+                const v = flowViewport?.value;
+                return v ? { x: v.x, y: v.y, zoom: v.zoom } : null;
+            },
+            writeViewport: (vp: { x: number; y: number; zoom: number }) => {
+                try { (flowInstance as any)?.setViewport?.(vp); } catch (e) { logger.warn('画布', '恢复视口失败', e) }
+            },
         });
         // 加载节点定义
         /* 拉取/重建节点定义与组件表。启动时由 onMounted 调一次；节点包热装卸后由 NodePackagesPanel 经 window.__canvasReloadNodeDefs 再调 ——；_nodesDef 只在 loadAndRegisterAll 里整体重建, 不重跑就会「包已卸、库仍列」 */

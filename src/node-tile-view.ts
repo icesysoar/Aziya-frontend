@@ -74,6 +74,8 @@ export interface TileOpts {
   onNameDblclick?: ((e: MouseEvent) => void) | null;
   /** 图标键覆盖（蓝图壳传 'blueprint' 立方体；普通节点走 nodeDef.icon） */
   iconOverride?: string | null;
+  /** 图标芯片底色覆盖（蓝图壳传 Houdini subnet 橙；不给走节点类型色） */
+  chipColor?: string | null;
   /** 旗标槽点击（Houdini 式：点牌上斜切块）。slot 0..3 = bypass/lock/template/display；
    *   四槽全可点，且都落到**可保存的数据位**上（bypass/locked/muted/display）。 */
   onFlagClick?: ((slot: number, e: MouseEvent) => void) | null;
@@ -292,6 +294,7 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
       nodeChip({
         type: nodeName,
         iconKey: o.iconOverride || nodeIconKey({ type: nodeName, title: displayTitle, defIcon: nodeDef && nodeDef.icon }),
+        color: o.chipColor || null,
         node: { id: props.id, data: props.data },
         surface: 'tile',
       }),

@@ -473,6 +473,13 @@ export function useDragAndKeys(deps: any) {
 
         const mode = pickModeOf(event);
         const nodeEl = el?.closest?.('.vue-flow__node[data-id]') as Element | null;
+        // 端口把手 / 端口名牌 / 控件 / 连线：按下就是连线或调控件，绝不能起框选。
+        // vue-flow 的节点与连线都渲染在 .vue-flow__pane 里面，所以「在不在 pane 里」
+        // 不能拿来判「点在空白处」——那会把拖端口、拖节点、选线全变成框选。
+        const onPort = !!el?.closest?.('.vue-flow__handle, .alpha-node__port-label');
+        const edgeEl = el?.closest?.('.vue-flow__edge') as Element | null;
+        const onControl = !!el?.closest?.('input, textarea, select, button, [contenteditable="true"], .nodrag');
+        if (onPort || onControl) return;
         // Houdini Ctrl+LMB 从选区移除 / Shift+Ctrl+LMB 切换（单击节点）
         if (nodeEl && (mode === 'remove' || mode === 'toggle')) {
             armClickSuppression();
@@ -487,9 +494,10 @@ export function useDragAndKeys(deps: any) {
             return;
         }
 
-        // 框选：S 锁框时任意位置起框；否则只在空白 pane 起框（Houdini BackgroundMouseHandler）
-        const isPane = !!(el?.closest?.('.vue-flow__pane'));
-        if (selectArmed || isPane) {
+        // 框选：S 锁框时任意位置起框（端口/控件除外）；否则只在空白背景起框（Houdini BackgroundMouseHandler）。
+        // 节点与连线内部按下交回 vue-flow（拖节点 / 选线），由它处理。
+        const onBlankPane = !!el?.closest?.('.vue-flow__pane') && !nodeEl && !edgeEl;
+        if ((selectArmed && !edgeEl) || onBlankPane) {
             armClickSuppression();
             boxGesture = { start: { x: event.clientX, y: event.clientY }, end: { x: event.clientX, y: event.clientY }, mode };
             boxSelectMode.value = mode;

@@ -89,15 +89,32 @@ describe('J 顺次连线 — 顺序记住起步方向，重复划过不重复连
         }])
     })
 
-    it('校验闸拒绝的那一对不连（后面能连的照连）', () => {
+    it('反方向画过（自下而上）也按端口方向连：输出 → 输入', () => {
+        const planned = planJoinConnections(nodes, [], ['c', 'b', 'a'], deps)
+        expect(planned).toEqual([
+            { source: 'c', target: 'b', sourceHandle: 'type:out:STRING', targetHandle: 'type:input:STRING' },
+            { source: 'b', target: 'a', sourceHandle: 'type:out:STRING', targetHandle: 'type:input:STRING' },
+        ])
+    })
+
+    it('校验闸拒绝的那一对改为反向试；两个方向都被拒才跳过（b→c 照连）', () => {
         const planned = planJoinConnections(nodes, [], ['a', 'b', 'c'], {
             ...deps,
             canConnect: (p: any) => p.target !== 'b',
         })
-        expect(planned).toEqual([{
-            source: 'b', target: 'c',
-            sourceHandle: 'type:out:STRING', targetHandle: 'type:input:STRING',
-        }])
+        // a→b 被拒；同一对反过来 b→a 能过闸 ⇒ 加上；b→c 照连
+        expect(planned).toEqual([
+            { source: 'b', target: 'a', sourceHandle: 'type:out:STRING', targetHandle: 'type:input:STRING' },
+            { source: 'b', target: 'c', sourceHandle: 'type:out:STRING', targetHandle: 'type:input:STRING' },
+        ])
+    })
+
+    it('两个方向都被连接闸拒绝的相邻对不连', () => {
+        const planned = planJoinConnections(nodes, [], ['a', 'b'], {
+            ...deps,
+            canConnect: () => false,
+        })
+        expect(planned).toEqual([])
     })
 
     it('能力包 widgets 混进 input.required 时，按真实把手连（复现真机「这一划没有连出新线」）', () => {

@@ -100,6 +100,8 @@
     --an-wire-cut-path: #f24c00;
     --an-wire-stitch: #b8e986;
     --an-pick-fill: #e6e6e6;
+    /* Houdini 原版 Subnet/HDA 节点中心那枚橙色文件夹图标（蓝图收起态用） */
+    --an-subnet-folder: #e39a2d;
     /* 端口类型色 (ui-10: port-types.js PORT_TYPES 消费, 随主题换肤) */
     --an-type-datatype-expression: #5AC8FA;
     --an-type-datatype-settings: #5AC8FA;
@@ -257,7 +259,10 @@
     --an-wire-cut: #ff0000;
     --an-wire-cut-path: #f24c00;
     --an-wire-stitch: #b8e986;
-    --an-pick-fill: #e6e6e6;
+    /* 亮色底上 Houdini 原版 0.9 浅灰填充（30%）几乎与白底同色 ⇒ 看不见框。
+       几何/透明度不变，单把这一档的灰压深：填充仍是淡灰、轮廓仍是 80% 实线。 */
+    --an-pick-fill: #6f7683;
+    --an-subnet-folder: #c97f12;
     /* MS-12 小说域端口色（浅档；nv.* 节点族消费, 与各节点主色同族） */
     --an-type-datatype-novelplan: #0D47A1;
     --an-type-datatype-noveldraft: #0D47A1;

@@ -120,16 +120,17 @@ export function planJoinConnections(
 ): { source: string; target: string; sourceHandle: string; targetHandle: string }[] {
     const byId = new Map(nodes.map((n) => [String(n.id), n]))
     const out: { source: string; target: string; sourceHandle: string; targetHandle: string }[] = []
-    for (let i = 1; i < orderedIds.length; i++) {
-        const source = byId.get(orderedIds[i - 1])
-        const target = byId.get(orderedIds[i])
-        if (!source || !target || source.id === target.id) continue
+    /** 试连一对节点：输出 → 输入，取第一对通过连接闸的端口组合 */
+    const planOne = (fromId: string, toId: string) => {
+        const source = byId.get(fromId)
+        const target = byId.get(toId)
+        if (!source || !target || source.id === target.id) return null
         const sDef = deps.getNodeDef(String(source.type || ''))
         const tDef = deps.getNodeDef(String(target.type || ''))
         const realS = deps.handlesOf?.(String(source.id))
         const realT = deps.handlesOf?.(String(target.id))
         const hasReal = !!(realS?.output.length && realT?.input.length)
-        if (!hasReal && (!sDef || !tDef)) continue
+        if (!hasReal && (!sDef || !tDef)) return null
         // 真实把手优先；无真实把手时才退回 def 推导（纯几何单测与未渲染场景）
         const pairs: { sourceHandle: string; targetHandle: string }[] = hasReal
             ? realS!.output.flatMap((oh) => realT!.input.map((ih) => ({ sourceHandle: oh, targetHandle: ih })))
@@ -148,21 +149,27 @@ export function planJoinConnections(
                     targetHandle: deps.handleOf(t.name, t.type),
                 })))
             })()
-        let picked: { source: string; target: string; sourceHandle: string; targetHandle: string } | null = null
         for (const pair of pairs) {
             const params = {
                 source: String(source.id), target: String(target.id),
                 sourceHandle: pair.sourceHandle, targetHandle: pair.targetHandle,
             }
             if (deps.canConnect && !deps.canConnect(params)) continue
-            picked = params
-            break
+            return params
         }
+        return null
+    }
+    for (let i = 1; i < orderedIds.length; i++) {
+        // Houdini 的 J 按「端口方向」接线，不按笔划方向：自下往上画同样要连成
+        // 上面那颗的输出 → 下面那颗的输入。正向不通就反过来试，两边都不通才跳过。
+        const a = orderedIds[i - 1]
+        const b = orderedIds[i]
+        const picked = planOne(a, b) || planOne(b, a)
         if (!picked) continue
         const duplicate = edges.some((e) =>
-            String(e.source) === picked!.source && String(e.target) === picked!.target
-            && String(e.sourceHandle ?? '') === picked!.sourceHandle
-            && String(e.targetHandle ?? '') === picked!.targetHandle)
+            String(e.source) === picked.source && String(e.target) === picked.target
+            && String(e.sourceHandle ?? '') === picked.sourceHandle
+            && String(e.targetHandle ?? '') === picked.targetHandle)
         if (!duplicate) out.push(picked)
     }
     return out

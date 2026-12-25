@@ -275,7 +275,6 @@ export default defineComponent({
           ]),
         ]);
       }
-      const ICON_GRID = ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M14 14h7v7h-7z', 'M3 14h7v7H3z'];
       const ICON_LOCK = ['M7 11V7a5 5 0 0 1 10 0v4', 'M5 11h14v10H5z'];
       const ICON_UNLOCK = ['M7 11V7a5 5 0 0 1 9.9-1', 'M5 11h14v10H5z'];
 
@@ -322,11 +321,13 @@ export default defineComponent({
         ...outputLabels,
 
         // ─── 瓦片 = 普通节点同一颗（共享件）；双击 = 进入子图，双击名字 = 改名 ───
+        // 图标用 Houdini subnet 的橙色文件夹（原版截图 18:53），不再是通用立方体
         renderNodeTile(name, null, props, {
           displayTitle: name,
           onToggle: onDoubleClick,
           onNameDblclick: startTitleEdit,
-          iconOverride: (props.data && props.data.bpIcon) ? String(props.data.bpIcon) : 'blueprint',
+          iconOverride: (props.data && props.data.bpIcon) ? String(props.data.bpIcon) : 'subnet',
+          chipColor: 'var(--an-subnet-folder)',
         }),
 
         // ─── 改名输入框：盖在牌外名字那个位置（CSS 绝对定位，见 __bp-title-input 规则）───
@@ -351,31 +352,22 @@ export default defineComponent({
             })
           : null,
 
-        // ─── 下巴条：锁（点击切换锁定/解锁）+ 四格（点击进入，chevron 已退役）───
-        h('div', { class: 'alpha-node__bp-chin' }, [
-          chinButton(
-            badge.icon === 'lock' ? ICON_LOCK : ICON_UNLOCK,
-            'alpha-node__bp-lock',
-            badge.title,
-            badge.aria,
-            (e: MouseEvent) => {
-              e.stopPropagation();
-              // 三态：locked → 解锁（清 dirty）；unlocked → 回锁；dirty → 点锁不静默丢改动
-              if (badge.state === 'locked') { props.data.locked = false; props.data.bpDirty = false; }
-              else if (badge.state === 'unlocked') { props.data.locked = true; }
-            },
-            false,
-            badge.state === 'dirty',
-          ),
-          chinButton(
-            ICON_GRID,
-            'alpha-node__bp-enter',
-            hintText() + (writableCount > 0 ? ' · ' + writableCount + ' 个可写格子' : ''),
-            '进入子图',
-            (e: MouseEvent) => { e.stopPropagation(); onDoubleClick(e); },
-            !hasContent,
-          ),
-        ]),
+        // ─── 锁状态：HDA 角标（右上角小锁，与 Houdini HDA 一致，不再挂底部下巴条）───
+        // 进入 = 双击瓦片 或 按 I；进入按钮随下巴条一起退役
+        chinButton(
+          badge.icon === 'lock' ? ICON_LOCK : ICON_UNLOCK,
+          'alpha-node__bp-lock alpha-node__bp-corner',
+          badge.title + ' · ' + hintText() + (writableCount > 0 ? ' · ' + writableCount + ' 个可写格子' : ''),
+          badge.aria,
+          (e: MouseEvent) => {
+            e.stopPropagation();
+            // 三态：locked → 解锁（清 dirty）；unlocked → 回锁；dirty → 点锁不静默丢改动
+            if (badge.state === 'locked') { props.data.locked = false; props.data.bpDirty = false; }
+            else if (badge.state === 'unlocked') { props.data.locked = true; }
+          },
+          false,
+          badge.state === 'dirty',
+        ),
       ]);
     };
   },

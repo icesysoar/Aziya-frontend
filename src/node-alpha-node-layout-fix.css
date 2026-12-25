@@ -2719,6 +2719,15 @@
   color: var(--an-muted-foreground);
   cursor: pointer;
 }
+/* 锁状态 = 右上角 HDA 角标（撤销底部下巴条后，锁住在瓦片右上角；进入靠双击或 I） */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-corner {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 6;
+  width: 16px;
+  height: 16px;
+}
 .node-editor-shell .alpha-node--bp-tile .alpha-node__bp-lock svg,
 .node-editor-shell .alpha-node--bp-tile .alpha-node__bp-enter svg { width: 15px; height: 15px; }
 .node-editor-shell .alpha-node--bp-tile .alpha-node__bp-lock:hover,

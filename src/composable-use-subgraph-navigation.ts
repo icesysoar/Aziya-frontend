@@ -67,6 +67,10 @@ export interface SubgraphNavDeps {
      * `updateNodeInternals` 递进来 —— 与本文件 `readGroups` 同一手法：判据留在这里，宿主能力注进来。
      */
     remeasure?: (ids: string[]) => void;
+    /** 画布当前视口（进入子图前记下、退出时原样恢复 —— Houdini 每个 network 有独立视口） */
+    readViewport?: () => { x: number; y: number; zoom: number } | null;
+    /** 把视口写回画布（退出到上一层时用） */
+    writeViewport?: (vp: { x: number; y: number; zoom: number }) => void;
 }
 
 /**
@@ -113,6 +117,8 @@ interface SubgraphLayer {
     blueprintId?: string;
     blueprintName?: string;
     blueprintLocked?: boolean;
+    /** 这一层那一屏的视口（进更深一层前记下，退回来时恢复 —— 否则屏上留着里层的缩放/平移，外层节点看着「飞到很远」） */
+    viewport?: { x: number; y: number; zoom: number } | null;
     /**
      * 「这一层那一屏」—— 只在**进到更深一层之前**写在上一级条目上，退出时灌回去。
      * 它记的是同一批**活对象**（不是快照），所以更深那一层写进去的值会跟着它一起上来。
@@ -134,11 +140,23 @@ interface TopSnapshot {
      * 「A 图的节点 + B 图的边」这种自相矛盾的文档（实测坏掉的正是 .aziya/workflows/wq.json）。
      */
     page: string;
+    /** 顶层那一屏的视口（退出全部子图后恢复） */
+    viewport?: { x: number; y: number; zoom: number } | null;
 }
 
 export function useSubgraphNavigation(deps: SubgraphNavDeps) {
-    const { nodes, edges, workflowName, batchUpdate, setStatus, readGroups, writeGroups, remeasure } = deps;
+    const { nodes, edges, workflowName, batchUpdate, setStatus, readGroups, writeGroups, remeasure, readViewport, writeViewport } = deps;
     const nav = useCanvasNavigationStore();
+
+    /** 把记下的视口写回画布：等 DOM 换完再写，否则 vue-flow 会按上一屏的尺寸把它夹回去 */
+    function restoreViewportOf(vp: { x: number; y: number; zoom: number } | null | undefined) {
+        if (!vp || typeof writeViewport !== 'function') return;
+        void nextTick(() => { try { writeViewport({ x: vp.x, y: vp.y, zoom: vp.zoom }); } catch { /* 视口写不进时忽略 */ } });
+    }
+    function currentViewport(): { x: number; y: number; zoom: number } | null {
+        if (typeof readViewport !== 'function') return null;
+        try { const v = readViewport(); return v ? { x: v.x, y: v.y, zoom: v.zoom } : null; } catch { return null; }
+    }
 
     /**
      * 换一层就换一份分组矩形（①）。用户那句「进入组的内部后，它只把外面打组的那个
@@ -196,16 +214,19 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     }
 
     function restoreTop() {
+        const snap = _topSnapshot;
         _layers.value = [];
         nav.beginContainerEdit(null);
-        if (_topSnapshot) {
+        if (snap) {
             batchUpdate(() => {
-                nodes.value = _topSnapshot!.nodes;
-                edges.value = _topSnapshot!.edges;
-                workflowName.value = _topSnapshot!.name;
+                nodes.value = snap.nodes;
+                edges.value = snap.edges;
+                workflowName.value = snap.name;
             });
-            swapGroups(_topSnapshot!.groups);
+            swapGroups(snap.groups);
             _topSnapshot = null;
+            // 外层那屏的缩放/平移原样恢复：不然屏上还留着里层的视口，外层节点看着像「飞到特别远」
+            restoreViewportOf(snap.viewport);
         }
     }
 
@@ -651,6 +672,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
                 name: workflowName.value,
                 groups: JSON.parse(JSON.stringify(typeof readGroups === 'function' ? readGroups() : [])),
                 page: currentPageKey(),
+                viewport: currentViewport(),
             };
         }
         // 进入更深一层之前，把「上一级这一屏」留在**上一级那个条目**上：退出时要回来的
@@ -663,6 +685,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
                 edges: edges.value,
                 groups: JSON.parse(JSON.stringify(typeof readGroups === 'function' ? readGroups() : [])),
             };
+            prev.viewport = currentViewport();
         }
         if (sub) {
             // 实例型下钻: 记录容器节点引用, 返回时写回节点实例子图。
@@ -804,9 +827,11 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
             // 再留着旧 view 会让这一层的 commit 去读一份已经不在屏上的图 ——
             // 表现是「在第二层改了东西、保存时那一下没带上」（清掉就恢复读 nodes.value）。
             up.view = null;
+            restoreViewportOf(up.viewport);
         } else {
             // 上一级是引用层 ⇒ 内容来自共享定义，重新载入它（这一层自己没有实例容器）
             loadSubgraph(up.id, up.name);
+            restoreViewportOf(up.viewport);
         }
     }
 
