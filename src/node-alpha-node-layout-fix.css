@@ -1610,14 +1610,20 @@
 .alpha-group-layer__front { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 5; pointer-events: none; }
 .alpha-group {
   position: absolute;
+  /* 2026-12-26 Houdini Network Box 形制（用户：「答主样式…也要一起学一下 Houdini，而且选中这些答主的框也要跟 Houdini 保持一致」）。
+     依据本机 Houdini 21.0.440 配置：NodeGraphCommon.inc 的 GraphNetworkBoxAlpha 0.5（框体 = 组色 50% 透明填充）、
+     GraphNetworkBoxTitleAlpha 0.8（标题条 = 组色 80% 透明填充）、NodeGraphDark/Light.inc 的 GraphNetworkBoxText WHITE（标题白字）、
+     GraphItemSelection #EEF81C（选中 = 亮黄框，两套主题同值）。
+     形状要点：直角（不再是大圆角卡片）、框体与标题条都是「同一组色按不同透明度铺」、不铺渐变/阴影。 */
   border: 1px solid var(--group-color);
-  border-radius: var(--an-radius-md);
-  background: color-mix(in srgb, var(--group-color) 5%, transparent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--group-color) 50%, transparent);
 }
-/* 选中态两层一起说话：前层的标题条加深，后层的描边加粗 —— 只亮一条会读成「 hover 」 */
+/* 选中 = Houdini 的亮黄框（#EEF81C）；框体填充与标题条不变（原版选中的是框，不是整块染色/变深） */
 .alpha-group.is-active {
+  border-color: #eef81c;
   border-width: 2px;
-  background: color-mix(in srgb, var(--group-color) 12%, transparent);
+  background: color-mix(in srgb, var(--group-color) 50%, transparent);
 }
 /* 前层的定位盒：与后层同一套 left/top/width/height（同一个 style 出口算的，见 GroupLayer:styleOf） */
 .alpha-group__zone { position: absolute; pointer-events: none; }
@@ -1625,31 +1631,34 @@
   position: absolute; top: 0; left: 0; right: 0;
   /* 高度**不在这里写**：由组件按 lib/node-groups.ts:GROUP_HEADER_H 给 inline，
      一份数两处写就是「改了 CSS 而拖动区还是旧高度」那种漂移 */
-  /* 本文件没有全局 box-sizing 复位（1819 行那条注释说的就是这件事），而这条有 1px 下边框：
-     不声明就会画成 38 + 1 = 39，比节头顶那条高 1px —— 用户这次报的正是「高度不一样」。 */
   box-sizing: border-box;
   display: flex; align-items: center;  gap: var(--an-space-15, .375rem);  padding: 0 var(--an-space-2, .5rem);
-  background: color-mix(in srgb, var(--group-color) 26%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--group-color) 38%, transparent);
-  border-radius: calc(var(--an-radius-md) - 2px) calc(var(--an-radius-md) - 2px) 0 0;
+  /* 标题条 = 组色 80% 透明（GraphNetworkBoxTitleAlpha 0.8）；Houdini 的 network box 标题条下没有分隔线 */
+  background: color-mix(in srgb, var(--group-color) 80%, transparent);
+  border-bottom: 0;
+  border-radius: 1px 1px 0 0;
   cursor: move; user-select: none;
-  /* 只有这一条与下面那颗把手吃指针：点它 = 选中组内全部节点（于是顶部菜单也一起来） */
+  color: #fff;
+  /* 只有这一条与下面那颗把手吃指针：点它 = 选中这一块框（框里的节点不算被选中） */
   pointer-events: auto;
 }
+/* 选中只换外框；标题条保持原样（Houdini 没有「选中变深」这一态） */
 .alpha-group__zone.is-active .alpha-group__header {
-  background: color-mix(in srgb, var(--group-color) 46%, transparent);
+  background: color-mix(in srgb, var(--group-color) 80%, transparent);
 }
 .alpha-group__title {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: var(--an-font-caption); font-weight: 600; color: var(--an-card-foreground);
+  font: var(--an-font-caption); font-weight: 600;
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
 }
-/* 框里有几颗节点直接写在标题条上：「组里有没有人」是这块框唯一说不清的账（③） */
+/* 框里有几颗节点直接写在标题条上：「组里有没有人」是这块框唯一说不清的账（③）；样式跟着 Houdini 白字走，弱化成半透明黑底小牌 */
 .alpha-group__count {
   flex: 0 0 auto; margin-left: auto; padding: 0 5px;
   font: var(--an-font-caption); font-variant-numeric: tabular-nums;
-  color: var(--an-card-foreground);
-  background: color-mix(in srgb, var(--group-color) 34%, transparent);
-  border-radius: var(--an-radius-sm);
+  color: #fff;
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 2px;
 }
 /* 「整组忽略 / 整组运行」（用户 2026-10-04 指着组标题条右端那个红框）；两颗钮住在标题条里 ⇒ 继承那一层的 pointer-events:auto（前层才吃指针，见 GroupLayer 头注）；形状与节点身上那颗折叠钮同一族（--an-node-btn-*），不再各画一种长相 */
 .alpha-group__actions {
@@ -1657,52 +1666,51 @@
 }
 .alpha-group__btn {
   display: inline-flex; align-items: center; gap: 3px;
-  /* 与节点身上那枚折叠钮同一档尺寸：组标题条现在与节点头同高（GROUP_HEADER_H = --an-node-header-h），
-     原来那一档「矮 4px」是为了挤进 20px 的旧条子（20 + 1px 边框就顶出去了），留白一挪就没这个约束了 */
+  /* 与节点身上那枚折叠钮同一档尺寸（GROUP_HEADER_H = --an-node-header-h） */
   height: var(--an-node-btn-size);  padding: 0 var(--an-space-15, .375rem);
   font: var(--an-font-caption); font-variant-numeric: tabular-nums;
-  color: var(--an-card-foreground);
-  background: color-mix(in srgb, var(--group-color) 22%, transparent);
-  border: 1px solid color-mix(in srgb, var(--group-color) 46%, transparent);
-  border-radius: var(--an-node-btn-radius);
+  /* Houdini 的钮是深底浅字小方钮（标题条 80% 彩底上压一层半透明黑），不再给每颗钮各上一层彩色底 */
+  color: #fff;
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 2px;
   cursor: pointer; white-space: nowrap;
 }
 /* 折叠钮只有箭头一个字符 ⇒ 方的一档，别拉成长条 */
 .alpha-group__btn--collapse {
   min-width: var(--an-node-btn-size); padding: 0 var(--an-space-1, .25rem); justify-content: center;
 }
-/* 折叠着 = 整块框在屏上就是这一条：四条角都圆、底下那条分割线撤掉（下面没有身体了，
-   留着就是「一条 bar 底部凭空多一根线」） */
-.alpha-group.is-collapsed { border-radius: var(--an-radius-md); }
+/* 折叠着 = 整块框在屏上就是这一条：底下那条分割线撤掉（下面没有身体了） */
+.alpha-group.is-collapsed { border-radius: 2px; }
 .alpha-group__zone.is-collapsed .alpha-group__header {
   border-bottom: 0;
-  border-radius: calc(var(--an-radius-md) - 2px);
+  border-radius: 1px;
 }
 .alpha-group__btn:hover {
-  background: color-mix(in srgb, var(--group-color) 40%, transparent);
+  background: rgba(0, 0, 0, 0.36);
+  border-color: rgba(255, 255, 255, 0.45);
 }
 .alpha-group__btn:focus-visible {
-  /* 环用主色本体，不新造 --an-focus-ring 那种没定义处的令牌（R16 悬空消费那一族） */
-  outline: 2px solid var(--an-primary); outline-offset: 1px;
+  outline: 2px solid #fff; outline-offset: 1px;
 }
-/* 整组都忽略着 ⇒ 这颗钮该亮（读数与状态同源：is-on 由 batchAllOn 给，不是本地猜） */
+/* 整组都忽略着 ⇒ 这颗钮该亮（读数与状态同源：is-on 由 batchAllOn 给，不是本地猜）；亮色用 Houdini bypass 旗标黄 #E7CD2F */
 .alpha-group__btn--bypass.is-on {
-  color: var(--an-warning);
-  background: color-mix(in srgb, var(--an-warning) 30%, transparent);
-  border-color: color-mix(in srgb, var(--an-warning) 60%, transparent);
+  color: #e7cd2f;
+  background: rgba(0, 0, 0, 0.4);
+  border-color: rgba(231, 205, 47, 0.75);
 }
 .alpha-group__btn--run {
-  color: var(--an-primary-foreground);
-  background: color-mix(in srgb, var(--an-primary) 78%, transparent);
-  border-color: transparent;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.34);
+  border-color: rgba(255, 255, 255, 0.45);
 }
 /* 框里没有产出端 ⇒ 按下去什么都不会发生，那就明说「现在不能按」而不是悄悄不响应 */
 .alpha-group__btn--run.is-off,
 .alpha-group__btn:disabled {
   cursor: not-allowed;
-  color: var(--an-muted-foreground);
-  background: color-mix(in srgb, var(--an-muted) 22%, transparent);
-  border-color: transparent;
+  color: rgba(255, 255, 255, 0.45);
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.2);
 }
 .alpha-group__resize {
   position: absolute; right: 0; bottom: 0; width: 18px; height: 18px;
@@ -2502,84 +2510,79 @@
   flex: 0 0 auto;
   min-height: 0;
 }
+/* 2026-12-26 按 Houdini 原版 Network Path 条重做（用户：「返回的样式也尽量按照原版去做对应」）：
+   Houdini 进入子网后，面板顶部是一条路径栏（见 Houdini 21.0.440 帮助 network/navigate：
+   “Click the level in the path above the network view” / “arrow buttons in the network editor toolbar”）：
+   左边是一个箭头钮（回上一层），后面是「每级带小图标 + 名字」的路径，层与层之间是 ›；
+   当前层亮字，前几级是按钮（点哪级退回哪级）；没有右端那枚胶囊按钮（原版没有这玩意儿）。 */
 .alpha-subgraph-crumbs {
   display: flex;
   align-items: center;
-  gap: var(--an-space-2, .5rem);
+  gap: 2px;
   width: 100%;
   height: 32px;
-  padding: 0 var(--an-space-2, .5rem);
+  padding: 0 6px;
   border-radius: 0;
   background: var(--an-card);
   border-bottom: 1px solid var(--an-border);
   box-shadow: none;
 }
-.alpha-subgraph-glyph { width: 14px; height: 14px; color: var(--an-muted-foreground); flex: 0 0 auto; }
-/* 路径：根名 › 第 1 层 › … › 当前层。前几级是按钮（点了退到那一层），末级是纯文字；以前 .alpha-subgraph-crumb / -sep / -cur / -up 四个类**全仓没有定义**（只有这里在用）；于是路径文字裸继承了外层字号与颜色，与旁边的胶囊、粗体钉子三段三种规格 */
-.alpha-subgraph-path {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  overflow: hidden;
-}
-.alpha-subgraph-crumb { display: inline-flex; align-items: center; min-width: 0; }
-.alpha-subgraph-sep {
-  flex: 0 0 auto;
-  padding: 0 4px;
-  color: var(--an-muted-foreground);
-  font: var(--an-font-caption);
-}
-.alpha-subgraph-cur {
-  font: var(--an-font-caption);
-  font-weight: 500;
-  color: var(--an-foreground);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 220px;
-}
-.alpha-subgraph-up {
-  appearance: none;
-  padding: 0 2px;
-  border: 0;
-  background: none;
-  font: var(--an-font-caption);
-  font-weight: 400;
-  color: var(--an-muted-foreground);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 160px;
-  cursor: pointer;
-}
-.alpha-subgraph-up:hover { color: var(--an-foreground); text-decoration: underline; text-underline-offset: 2px; }
-.alpha-subgraph-up:focus-visible { outline: 2px solid var(--an-primary); outline-offset: 1px; }
-/* 返回钮：右端对齐 + 去阴影（用户：「不要使用半透明效果」—— 阴影也一并收掉）；margin-left:auto 而不是给路径 flex:1：路径要按内容宽，撑满会把 hover 热区拉到整条；点空白也像能点 */
+/* 左端返回箭头：Houdini 的“up to parent network”箭头钮（方形、透明底、无边框/无胶囊；hover 才出底） */
 .alpha-subgraph-back {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
-  margin-left: auto;
-  height: 22px;
-  padding: 0 var(--an-space-2, .5rem);
-  border: 1px solid var(--an-border);
-  border-radius: var(--an-radius-pill);
-  background: var(--an-card);
-  color: var(--an-foreground);
-  font: var(--an-font-caption);
-  font-weight: 500;
-  white-space: nowrap;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--an-muted-foreground);
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  transition: color 0.15s ease, background 0.15s ease;
 }
-.alpha-subgraph-back:hover {
-  background: var(--an-hover);
-  border-color: color-mix(in srgb, var(--an-foreground) 25%, var(--an-border));
+.alpha-subgraph-back:hover { color: var(--an-foreground); background: var(--an-hover); }
+.alpha-subgraph-back:focus-visible { outline: 2px solid var(--an-primary); outline-offset: 1px; }
+.alpha-subgraph-back svg { width: 14px; height: 14px; display: block; }
+.alpha-subgraph-path {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  overflow: hidden;
 }
-.alpha-subgraph-back:focus-visible {
-  outline: 2px solid var(--an-foreground);
-  outline-offset: 1px;
+.alpha-subgraph-crumb { display: inline-flex; align-items: center; gap: 1px; min-width: 0; }
+.alpha-subgraph-sep {
+  flex: 0 0 auto;
+  padding: 0 3px;
+  color: var(--an-muted-foreground);
+  font: var(--an-font-caption);
+  opacity: 0.7;
 }
+/* 路径里的每一级：小图标 + 名字。上层/根是按钮（点它退到那层），当前层是纯文字 */
+.alpha-subgraph-cur,
+.alpha-subgraph-up {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  font: var(--an-font-caption);
+  white-space: nowrap;
+}
+.alpha-subgraph-cur { color: var(--an-foreground); font-weight: 500; }
+.alpha-subgraph-up { color: var(--an-muted-foreground); font-weight: 400; cursor: pointer; }
+.alpha-subgraph-up:hover { color: var(--an-foreground); background: var(--an-hover); }
+.alpha-subgraph-up:focus-visible { outline: 2px solid var(--an-primary); outline-offset: 1px; }
+.alpha-subgraph-nodeicon { width: 12px; height: 12px; flex: 0 0 auto; opacity: 0.8; }
+.alpha-subgraph-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
+.alpha-subgraph-cur .alpha-subgraph-name { max-width: 220px; }
 .np-canvas--in-subgraph::after {
   content: '';
   position: absolute;

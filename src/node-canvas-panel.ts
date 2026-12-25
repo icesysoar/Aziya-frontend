@@ -1688,30 +1688,58 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         // PB3: 子图面包屑返回栏 (双击蓝图节点后显示, 支持返回嵌套层级)；2026-10-29 重做（用户：「这些界面需要重新设计 UI」）：从「图钉 + 返回钮 + 路径」；三件挤一条，改成**一条可点的路径**：[图标] 顶层 › 子图 1 › 子图 2 ⟨↥ 返回⟩；三处改动各自对应的毛病：① 「正在编辑子图」5 个字删掉 —— 层图标 + 画布内描边已经在说同一件事；而这条横幅横跨全宽，那 5 个字是整条里最贵的位置；② 路径从「只能读」改成**每一级可点**（以前只有「← 返回上层」，三层嵌套要点三下）；逐层 exit 而不是一步清栈：每一层都要走自己的写回（那条多层写回）；③ 返回钮挪到右端：往前读在左上、退回在右上，右侧那片空白也收掉了
                         _subgraphStack.value.length > 0
                             ? h('div', { class: 'alpha-subgraph-crumbs' }, [
-                                h('svg', {
-                                    class: 'alpha-subgraph-glyph',
-                                    viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
-                                    'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                                // 2026-12-26 Houdini Network Path 条（用户：「返回的样式也尽量按照原版去做对应」）：
+                                // 左端是回上一层的箭头钮，后面是「每级带小图标 + 名字」的路径；当前层亮字、上层可点；
+                                // 原版右端没有胶囊「返回」按钮，这里也不放了（U 键与点击路径层级都能返回）
+                                h('button', {
+                                    type: 'button',
+                                    class: 'alpha-subgraph-back',
+                                    title: '返回上一层（U）',
+                                    'aria-label': '返回上一层',
+                                    onClick: () => exitSubgraphFromEvent(),
                                 }, [
-                                    h('rect', { x: '3', y: '3', width: '18', height: '18', rx: '2' }),
-                                    h('path', { d: 'M3 9h18' }),
-                                    h('path', { d: 'M9 21V9' }),
+                                    h('svg', {
+                                        viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+                                        'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                                    }, [
+                                        h('path', { d: 'M8 13V3.5' }),
+                                        h('path', { d: 'M3.8 7.7L8 3.5l4.2 4.2' }),
+                                    ]),
                                 ]),
                                 h('div', { class: 'alpha-subgraph-path' }, [
+                                    // 根（工作流）：和下面每一级同形制——小图标 + 名字
                                     h('button', {
                                         type: 'button',
-                                        class: 'alpha-subgraph-up',
+                                        class: 'alpha-subgraph-up alpha-subgraph-up--root',
                                         title: '回到顶层画布',
                                         onClick: () => {
                                             let guard = 64;
                                             while (_subgraphStack.value.length > 0 && guard-- > 0) exitSubgraphFromEvent();
                                         },
-                                    }, [workflowName.value]),
-                                    ..._subgraphStack.value.map((s, i) =>
-                                        h('span', { class: 'alpha-subgraph-crumb' }, [
+                                    }, [
+                                        h('svg', {
+                                            class: 'alpha-subgraph-nodeicon', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+                                            'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                                        }, [
+                                            h('rect', { x: '1.5', y: '1.5', width: '13', height: '13', rx: '1.5' }),
+                                            h('path', { d: 'M1.5 6h13' }),
+                                            h('path', { d: 'M6 14.5V6' }),
+                                        ]),
+                                        h('span', { class: 'alpha-subgraph-name' }, [workflowName.value]),
+                                    ]),
+                                    ..._subgraphStack.value.map((s, i) => {
+                                        const last = i === _subgraphStack.value.length - 1;
+                                        const icon = h('svg', {
+                                            class: 'alpha-subgraph-nodeicon', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+                                            'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                                        }, [
+                                            h('path', { d: 'M1.5 4.5a1 1 0 0 1 1-1h3.2L7.3 5h6.2a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z' }),
+                                        ]);
+                                        const name = h('span', { class: 'alpha-subgraph-name' }, [s.name]);
+                                        return h('span', { class: 'alpha-subgraph-crumb' }, [
                                             h('span', { class: 'alpha-subgraph-sep', 'aria-hidden': 'true' }, ['›']),
-                                            i === _subgraphStack.value.length - 1
-                                                ? h('span', { class: 'alpha-subgraph-cur', 'aria-current': 'true' }, [s.name])
+                                            last
+                                                ? h('span', { class: 'alpha-subgraph-cur', 'aria-current': 'true' }, [icon, name])
                                                 : h('button', {
                                                     type: 'button',
                                                     class: 'alpha-subgraph-up',
@@ -1720,15 +1748,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                                         let guard = 64;
                                                         while (_subgraphStack.value.length > i + 1 && guard-- > 0) exitSubgraphFromEvent();
                                                     },
-                                                }, [s.name]),
-                                        ])
-                                    ),
+                                                }, [icon, name]),
+                                        ]);
+                                    }),
                                 ]),
-                                h('button', {
-                                    class: 'alpha-subgraph-back',
-                                    title: '返回上一层（U）',
-                                    onClick: () => exitSubgraphFromEvent(),
-                                }, ['↥ 返回']),
                               ])
                             : null,
                         // Houdini 标准：画布上没有全局运行按钮；触发在节点右键「算到这里」与 Ctrl+Enter（算到显示旗）
