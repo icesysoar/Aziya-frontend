@@ -2698,7 +2698,7 @@
   transform: translate(-50%, -50%);
 }
 
-/* ═══ v29.1 蓝图壳「瓦片 + 卡内下巴条」（2026-10-30 二轮简化，红框实拍定稿）═══════；用户裁定：外形与普通节点**完全同一颗卡**，唯一区别 = 卡片底部内侧多一条「下巴」；（Houdini filecache 红框：同卡、细线分隔、右端小图标）—— v29 首版的「绝对定位外挂卡」；作废。下巴里只放**无文字图标**：可写格子（有才显示）、锁状态（可写/锁定，唯一状态信息）、；进入。下巴**参与节点高度**（flex 第二段，不是绝对定位）⇒ 选区盒与 v28 扇形菜单；以整卡为中心，输出端口落在整卡底缘 —— 与 Houdini 同构 */
+/* ═══ v29.1 蓝图壳「瓦片 + 卡内下巴条」→ 票05（2026-12-26）下巴整条退役，改为「名字下一行小圆点徽标」═══════；用户裁定：外形与普通节点**完全同一颗卡**（Houdini subnet 与普通节点同宽同高）—— 下巴那条「锁 + 四格」不再存在（DOM 与 CSS 零残留），节点高度 = 瓦片本身（--an-tile-h 33px），不被下巴撑高；锁/状态改由名字下一行的小圆点徽标表达（.alpha-node__bp-badge，位置同 Houdini Badges 行：node-houdini-node-skin.css 的 .alpha-node__tile-badges）；双击进入子图、选中黄框、旗标槽与普通节点外观不变 */
 .node-editor-shell .alpha-node.alpha-node--bp-tile {
   /* 1:1 板宽定死：蓝图壳与普通节点同一颗卡（Houdini subnet 与普通节点同宽） */
   width: var(--an-tile-w) !important;
@@ -2749,36 +2749,61 @@
   height: 20px;
   stroke-width: 1.8;
 }
-/* 瓦片段固定 33px（不吃 100% —— 根现在是「瓦片 + 下巴」两段） */
+/* 瓦片段固定 33px（票05 起整卡 = 瓦片本身，无下巴段） */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__tile {
   flex: 0 0 var(--an-tile-h);
   height: var(--an-tile-h);
 }
-/* 下巴条：与瓦片同卡，细线分隔，图标靠右（Houdini 的格子图标就在右下角） */
-.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-chin {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  height: 18px;
-  padding: 0 8px;
-  border-top: 1px solid var(--an-plate-border);
-  box-sizing: border-box;
-}
-/* v29.2 下巴两颗图标钮：锁（点击切换锁定/解锁）+ 四格（点击进入子图）—— 无文字，hover 提亮 */
-.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-lock,
-.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-enter {
+/* 名字下一行小圆点徽标（票05，取代 v29 下巴）：Houdini 原版 Badges 的位置 —— 节点名下方一行、同名左缘
+   （与 node-houdini-node-skin.css 的 .alpha-node__tile-badges 同一坐标：left calc(100% + 9px) / top calc(50% + 9px)）。
+   一枚按钮 = 锁/状态：实心点 = 锁定只读；空心点 = 可写；空心 + 蓝点 = 有未保存改动（.alpha-node__bp-dirty-dot）。
+   点击 = 切换锁定/解锁（与右键 Allow Editing of Contents / 回锁同一语义）。绝对定位，不占节点高度。 */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-badge {
+  position: absolute;
+  left: calc(100% + 9px);
+  top: calc(50% + 9px);
+  z-index: 6;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 15px;
+  gap: 3px;
+  width: auto;
+  height: 8px;
   padding: 0;
   border: 0;
-  background: none;
-  color: var(--an-muted-foreground);
+  background: transparent;
+  line-height: 0;
   cursor: pointer;
+}
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-badge-dot {
+  display: block;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--an-nodeinfo-value);
+  border-radius: 50%;
+  background: transparent;
+  box-sizing: border-box;
+}
+/* 锁定（只读）= 实心点 */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-badge--locked .alpha-node__bp-badge-dot {
+  background: var(--an-nodeinfo-value);
+}
+/* 有未保存改动 = 蓝点（空心 + 未保存点；点本身走 --an-node-summary 蓝） */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-badge--dirty .alpha-node__bp-badge-dot {
+  border-color: var(--an-node-summary);
+}
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-dirty-dot {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--an-node-summary);
+  box-sizing: border-box;
+}
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-badge:hover .alpha-node__bp-badge-dot {
+  transform: scale(1.25);
+}
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-badge[aria-disabled='true'] {
+  cursor: default;
 }
 /* Houdini subnet 节点 = 两层叠板：第二层沿 45° 斜向错开落在后面（用户原版口径「像影子一样」）。
    只有**一层**偏移影（跟着牌面轮廓走）；不要再叠板体自己的柔边投影 —— 两层影叠起来就是一坨灰块 */
@@ -2803,34 +2828,11 @@
   stroke: #eef81c;
   stroke-width: 2.5px;
 }
-/* 锁状态 = HDA 小角标：落在板内左上角（原版没有外挂圆钮），
-   不再悬在节点左上外面压住第一颗端口圆点 */
-.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-corner {
-  position: absolute;
-  top: 3px;
-  left: 4px;
-  right: auto;
-  z-index: 6;
-  width: 14px;
-  height: 14px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: #2f2f2f;
-  opacity: 0.85;
-}
 /* 端口圆点：原版 subnet 的接口点比普通节点小得多（≈6px），否则一排输入在 110px 宽的板上挤成一串 */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__handle {
   width: 6px !important;
   height: 6px !important;
 }
-.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-lock svg,
-.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-enter svg { width: 15px; height: 15px; }
-.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-lock:hover,
-.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-enter:hover:not(:disabled) { color: #111113; }
-.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-lock:disabled,
-.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-enter:disabled { opacity: 0.4; cursor: not-allowed; }
 /* 普通节点瓦片不挂浮层端口名牌（名字走悬停胶囊），蓝图壳同一口径 */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__port-label { display: none; }
 /* 改名输入框盖在牌外名字位置（名字在瓦片段垂直中点，不是整卡中点） */

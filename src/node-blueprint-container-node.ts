@@ -1,4 +1,4 @@
-/* blueprint-container-node.ts — vue-flow 子图蓝图容器节点（Batch Q - Q4）：在主画布上代表一个子图蓝图实例，是子图展开/折叠的入口；数据来源 (props.data)：blueprintId（蓝图 UUID，与节点 type 一致）· blueprintName（显示名）· locked（true=锁定，false=可编辑）·；inputs（[{ name, type, linkIds }]）· outputs（[{ name, type, links }]）；⚠ **v29（2026-10-30「瓦片 + 下巴」整卡重做）**：用户贴 Houdini filecache1 实拍定稿 ——；蓝图壳与普通节点**同一颗瓦片**（nodes/node-tile-view.ts 的共享件：5 块切板 + 图标 +；牌外名字 + 右缘旗标；双击瓦片 = 进入子图、双击名字 = 改名），底下多挂一条**下巴；（.alpha-node__bp-chin，绝对定位挂在瓦片正下方、左右各收 6%）：里面放「蓝图可写的格子」（SubgraphShellRows —— 外部真连的数据格 + 参数提升格）+；引用作用域牌（蓝图·锁定 / 蓝图·写回）+ 内部节点计数 + 「进入」芯片；下巴**不占节点根的布局高度** ⇒ 节点 dimensions 仍是瓦片 —— v28 选中扇形菜单的；同心圆几何原样成立（圆心 = 选区盒中心，不会被下巴拉低）；输出把手仍落瓦片底缘；旧卡那套（标题栏 + body + 底栏 + 收起一行条 + 「−/+」收起钮 + resize 角）随本轮整块退役 ——；「剩下的就跟普通的节点一样」（用户原话）；data.collapsed 旧字段读取方为零，盘上遗留无害；⚠ **v29.1（同日二轮简化，红框实拍定稿）**：下巴不是「卡下面外挂的一片」，是**同一张卡；底部内侧的一条（Houdini filecache 红框：同卡、细线分隔、右端小图标）——v29 首版的；绝对定位外挂卡作废。元素全改**无文字图标**：可写格子（feather grid，有才显示）、；锁状态（闭锁/开锁 = 「可写 or 锁定」，唯一保留的状态信息）、进入（chevron 右）；格子清单（SubgraphShellRows）、「N 节点」计数、文字牌全部不再渲染（「多余的节点；不用写出来」）。下巴**参与节点高度**（不是绝对定位）⇒ 选区盒与 v28 扇形菜单；以整卡（瓦片 + 下巴）为中心，与 Houdini 一致；⚠ **v29.2（同日三轮，红框实拍定稿）**：下巴收成两颗**图标钮** ——；① 四格（feather grid）= **进入**：点击进子图，替代 chevron（Houdini 的格子图标；本来就在下巴右端；可写格子数降级进它的 title）；② 锁 = 点击**切换**锁定/解锁；（data.locked 一位翻转，与右键菜单同一份语义）。chevron 退役；交互沿用 v28 之前已接好的路：双击进子图（subgraphEnterDetail 一份构造）、壳上端口行与提升；参数行的名字与来源路径都读 subgraph-interface 那一份判据（portLabelOf / portNameFromSource）；—— 里面那块边界与外面这颗壳必须说同一个名字。：① 壳上那一屏**只列外部真连上的格；（判据在 buildShellRows 一处）；② 连上那一格渲染的控件与内部**同一份规格**并且 disabled；③（v29 改判）「进入」不再随收起态搬家 —— 它常驻下巴脚线 */
+/* blueprint-container-node.ts — vue-flow 子图蓝图容器节点（Batch Q - Q4）：在主画布上代表一个子图蓝图实例，是子图展开/折叠的入口；数据来源 (props.data)：blueprintId（蓝图 UUID，与节点 type 一致）· blueprintName（显示名）· locked（true=锁定，false=可编辑）·；inputs（[{ name, type, linkIds }]）· outputs（[{ name, type, links }]）；⚠ **v29（2026-10-30「瓦片 + 下巴」整卡重做）**：用户贴 Houdini filecache1 实拍定稿 ——；蓝图壳与普通节点**同一颗瓦片**（nodes/node-tile-view.ts 的共享件：5 块切板 + 图标 +；牌外名字 + 右缘旗标；双击瓦片 = 进入子图、双击名字 = 改名），底下多挂一条**下巴；（v29 旧物，票05 已撤；绝对定位挂在瓦片正下方、左右各收 6%）：里面放「蓝图可写的格子」（SubgraphShellRows —— 外部真连的数据格 + 参数提升格）+；引用作用域牌（蓝图·锁定 / 蓝图·写回）+ 内部节点计数 + 「进入」芯片；下巴**不占节点根的布局高度** ⇒ 节点 dimensions 仍是瓦片 —— v28 选中扇形菜单的；同心圆几何原样成立（圆心 = 选区盒中心，不会被下巴拉低）；输出把手仍落瓦片底缘；旧卡那套（标题栏 + body + 底栏 + 收起一行条 + 「−/+」收起钮 + resize 角）随本轮整块退役 ——；「剩下的就跟普通的节点一样」（用户原话）；data.collapsed 旧字段读取方为零，盘上遗留无害；⚠ **v29.1（同日二轮简化，红框实拍定稿）**：下巴不是「卡下面外挂的一片」，是**同一张卡；底部内侧的一条（Houdini filecache 红框：同卡、细线分隔、右端小图标）——v29 首版的；绝对定位外挂卡作废。元素全改**无文字图标**：可写格子（feather grid，有才显示）、；锁状态（闭锁/开锁 = 「可写 or 锁定」，唯一保留的状态信息）、进入（chevron 右）；格子清单（SubgraphShellRows）、「N 节点」计数、文字牌全部不再渲染（「多余的节点；不用写出来」）。下巴**参与节点高度**（不是绝对定位）⇒ 选区盒与 v28 扇形菜单；以整卡（瓦片 + 下巴）为中心，与 Houdini 一致；⚠ **v29.2（同日三轮，红框实拍定稿）**：下巴收成两颗**图标钮** ——；① 四格（feather grid）= **进入**：点击进子图，替代 chevron（Houdini 的格子图标；本来就在下巴右端；可写格子数降级进它的 title）；② 锁 = 点击**切换**锁定/解锁；（data.locked 一位翻转，与右键菜单同一份语义）。chevron 退役；交互沿用 v28 之前已接好的路：双击进子图（subgraphEnterDetail 一份构造）、壳上端口行与提升；参数行的名字与来源路径都读 subgraph-interface 那一份判据（portLabelOf / portNameFromSource）；—— 里面那块边界与外面这颗壳必须说同一个名字。：① 壳上那一屏**只列外部真连上的格；（判据在 buildShellRows 一处）；② 连上那一格渲染的控件与内部**同一份规格**并且 disabled；③（v29 改判）「进入」不再随收起态搬家 —— 它常驻下巴脚线；⚠ **票05（2026-12-26）**：整条下巴退役（DOM 与 CSS 零残留），节点根高度回到瓦片本身（--an-tile-h 33px，不再被下巴撑高）；锁/状态改由**名字下一行的小圆点徽标**（.alpha-node__bp-badge）表达 —— 实心=锁定只读 / 空心=可写 / 空心+蓝点=有未保存改动，点击切换锁定与右键 Allow Editing of Contents / 回锁走同一份语义（blueprint-lock-state.ts · toggleBlueprintLock）；进入仍 = 双击瓦片；选中黄框、旗标槽与普通节点外观不变 */
 import { defineComponent, h, reactive, ref } from 'vue';
 import { Handle, Position, useVueFlow } from '@vue-flow/core';
 import { getPortColor, portHandleId, handlePortNameOf } from './node-port-types.ts';
@@ -17,8 +17,8 @@ import type { ShellPort } from './node-subgraph-container.ts';
 import { renderNodeTile } from './node-tile-view.ts';
 import { useNodeResize } from './composable-use-node-resize.ts';
 import { nodeStatus } from './core-execution-status.ts';
-// HDA 1:1 三态徽标（锁 / 开锁 / 开锁+未保存点）的唯一判据
-import { blueprintBadgeOf } from './blueprint-lock-state.ts';
+// HDA 1:1 三态徽标（锁 / 开锁 / 开锁+未保存点）的唯一判据；点击圆点走 toggleBlueprintLock（与右键切锁同一语义）
+import { blueprintBadgeOf, toggleBlueprintLock } from './blueprint-lock-state.ts';
 // 牌面四槽旗标点击派发（与普通节点同一入口；显示旗点亮时就是板右端蓝条）
 import { dispatchNodeFlagToggle } from './node-flag-family-wiring.ts';
 import { logger } from './core-logger.ts';
@@ -77,7 +77,7 @@ export default defineComponent({
     if (!props.data.outputs) props.data.outputs = [];
     if (!props.data.widgetValues) props.data.widgetValues = reactive({});
 
-    // 双击进入子图 (PB3: 通过 window CustomEvent 通知 CanvasPanel 加载, 避免响应式 watch 链自递归)；双模式: 蓝图型传 blueprintId(uuid), 实例型传 subgraph 副本 (data.subgraph 深拷贝, 与契约层 loadContainerView 一致)；v29 入口：双击**瓦片**（与普通节点双击开独立页同一手势位）+ 下巴那颗「进入」芯片
+    // 双击进入子图 (PB3: 通过 window CustomEvent 通知 CanvasPanel 加载, 避免响应式 watch 链自递归)；双模式: 蓝图型传 blueprintId(uuid), 实例型传 subgraph 副本 (data.subgraph 深拷贝, 与契约层 loadContainerView 一致)；入口：双击**瓦片**（与普通节点双击开独立页同一手势位；原下巴的「进入」芯片随票05 退役）
     function onDoubleClick(e: MouseEvent) {
       e.stopPropagation();
       const bpName = props.data.blueprintName || props.data.label || '子图';
@@ -194,7 +194,7 @@ export default defineComponent({
       const outputLabels = (outputs || []).map((out: any, idx: number) =>
         portLabel(nameOfPort(out), faceOf(out).type, 'out', idx, (outputs || []).length));
 
-      /* 下巴里该出现哪几行（①② + /的参数格例外）；判据不在本文件里：`buildShellRows` 那一处收「外部真在这格上供值」的数据端口，加上；「没接线但真读得出控件规格」的参数提升格。行与点的关系：把手每格都给、全在边那一列；行只管名字与值 */
+      /* 壳上可写格子（票05 不再渲染清单，只用来数个数进徽标 title）；判据不在本文件里：`buildShellRows` 那一处收「外部真在这格上供值」的数据端口，加上；「没接线但真读得出控件规格」的参数提升格。行与点的关系：把手每格都给、全在边那一列；行只管名字与值 */
       const shellRows = buildShellRows(
         {
           inputs: inputs as ShellPort[],
@@ -212,7 +212,7 @@ export default defineComponent({
       const writableCount = shellRows.length;
 
       const bpStatus = nodeStatus.value.get(props.id);
-      /* 「这一颗到底是什么」—— 六种说法各一句（§1.6）。v29 起只挂在「进入」芯片的 title 上；（旧底栏 HelpTip 已随整卡重做退役） */
+      /* 「这一颗到底是什么」—— 六种说法各一句（§1.6）。票05 起挂在小圆点徽标的 title 上；（旧底栏 HelpTip 已随 v29 整卡重做退役） */
       function hintText(): string {
         const bpName = String(props.data.blueprintName || props.data.label || '子图');
         if (isRef) {
@@ -237,35 +237,29 @@ export default defineComponent({
         return '双击进入子图 · 里面的改动会写回这颗容器';
       }
 
-      // ── 下巴（v29.2 两颗图标钮）─────────────────────────────────────────；① 锁（闭锁/开锁）= 状态 + 开关：图标形状即状态（锁定 or 可写），点击切换；data.locked（与右键菜单「解锁/锁定」同一位翻转，不另起第二份语义）；② 四格（feather grid）= **进入**：点击进子图（v29.2 起 chevron 退役 ——；用户：「用四方形的图标代替掉那一个」；可写格子数降级进它的 title）；不再列可写格子清单、不写「N 节点」计数、不写文字牌
-      function chinButton(paths: string[], cls: string, title: string, aria: string, onClick: (e: MouseEvent) => void, disabled = false, dot = false) {
-        return h('button', {
-          type: 'button',
-          // nodrag：按钮上按下去是点按，不是拖卡（与改名输入框同一手势约定）
-          class: [cls, 'nodrag', dot ? 'is-dirty' : null],
-          title,
-          'aria-label': aria,
-          'data-badge-state': cls.includes('bp-lock') ? badge.state : undefined,
-          disabled,
-          onClick,
-        }, [
-          h('svg', {
-            viewBox: '0 0 24 24',
-            fill: 'none',
-            stroke: 'currentColor',
-            'stroke-width': 2,
-            'stroke-linecap': 'round',
-            'stroke-linejoin': 'round',
-            'aria-hidden': 'true',
-          }, [
-            ...paths.map((d) => h('path', { d })),
-            // 第三态：解锁图标右上角一枚未保存点（不加文字牌）
-            ...(dot ? [h('circle', { cx: 19, cy: 5, r: 3, fill: 'currentColor', stroke: 'none', class: 'alpha-node__bp-dirty-dot' })] : []),
-          ]),
-        ]);
-      }
-      const ICON_LOCK = ['M7 11V7a5 5 0 0 1 10 0v4', 'M5 11h14v10H5z'];
-      const ICON_UNLOCK = ['M7 11V7a5 5 0 0 1 9.9-1', 'M5 11h14v10H5z'];
+      // ── 名字下一行的小圆点徽标（票05，取代 v29 下巴）─────────────────────
+      // Houdini 原版 Badges 在节点名下方一行（node-houdini-badges.ts 同一位）：这里只有一枚小圆点 =
+      // 锁/状态（实心=锁定只读 / 空心=可写 / 空心+蓝点=有未保存改动）。点击 = 切换锁定，与右键
+      // Allow Editing of Contents / 回锁同一语义（dirty 时不静默丢改动）。DOM 不再是下巴条：不占节点高度。
+      const badgeButton = h('button', {
+        type: 'button',
+        // nodrag：徽标上按下去是点按，不是拖卡（与改名输入框同一手势约定）
+        class: ['alpha-node__bp-badge', 'alpha-node__bp-badge--' + badge.state, 'nodrag'],
+        title: badge.title + ' · ' + hintText() + (writableCount > 0 ? ' · ' + writableCount + ' 个可写格子' : ''),
+        'aria-label': badge.aria,
+        'data-badge-state': badge.state,
+        'aria-disabled': badge.toggle ? undefined : 'true',
+        onClick: (e: MouseEvent) => {
+          e.stopPropagation();
+          toggleBlueprintLock(props.data);
+        },
+        // 双击徽标 = 连点两下切锁，不能冒到根上触发「双击进入子图」
+        onDblclick: (e: MouseEvent) => { e.stopPropagation(); },
+      }, [
+        h('span', { class: 'alpha-node__bp-badge-dot', 'aria-hidden': 'true' }),
+        // 第三态：未保存点（dirty 才有）
+        ...(badge.state === 'dirty' ? [h('span', { class: 'alpha-node__bp-dirty-dot', 'aria-hidden': 'true' })] : []),
+      ]);
 
       return h('div', {
         ref: nodeRef,
@@ -302,7 +296,7 @@ export default defineComponent({
         // ─── 输入端口: 节点顶部边缘, 水平分布 ───
         ...inputHandles,
 
-        // ─── 输出端口: 节点底部边缘（= 瓦片底缘；下巴绝对定位不占布局高度）───
+        // ─── 输出端口: 节点底部边缘（= 瓦片底缘；票05 起根高度就是瓦片本身，无下巴撑高）───
         ...outputHandles,
 
         // ─── 端口名牌: 与各点同一把算式, 常驻 ───
@@ -325,22 +319,9 @@ export default defineComponent({
           chipColor: 'var(--an-subnet-folder)',
         }),
 
-        // ─── 锁状态：HDA 角标（右上角小锁，与 Houdini HDA 一致，不再挂底部下巴条）───
-        // 进入 = 双击瓦片 或 按 I；进入按钮随下巴条一起退役
-        chinButton(
-          badge.icon === 'lock' ? ICON_LOCK : ICON_UNLOCK,
-          'alpha-node__bp-lock alpha-node__bp-corner',
-          badge.title + ' · ' + hintText() + (writableCount > 0 ? ' · ' + writableCount + ' 个可写格子' : ''),
-          badge.aria,
-          (e: MouseEvent) => {
-            e.stopPropagation();
-            // 三态：locked → 解锁（清 dirty）；unlocked → 回锁；dirty → 点锁不静默丢改动
-            if (badge.state === 'locked') { props.data.locked = false; props.data.bpDirty = false; }
-            else if (badge.state === 'unlocked') { props.data.locked = true; }
-          },
-          false,
-          badge.state === 'dirty',
-        ),
+        // ─── 名字下一行的小圆点徽标（票05：锁/状态，点击切换锁定；下巴与两枚图标钮随票05退役）───
+        // 进入 = 双击瓦片（Houdini 双击节点任意处 = 进入）
+        badgeButton,
       ]);
     };
   },
