@@ -125,7 +125,11 @@ export default defineComponent({
         }
 
         // 扇形动作的作用者：悬停中的节点优先（Houdini node ring 跟着指针所指节点走），退回单选（组/遗留调用）
-        const ringTarget = computed(() => hoveredNode.value || selectedSingleNode.value);
+        const ringTarget = computed(() => {
+            const t = hoveredNode.value || selectedSingleNode.value;
+            if (t && isBlueprintShell(t.id)) return null;
+            return t;
+        });
         function onSetColor(color) {
             if (ringTarget.value) emit('set-node-color', ringTarget.value.id, color ?? null);
             showColorPicker.value = false;
@@ -143,12 +147,18 @@ export default defineComponent({
         // 事件源：document mousemove（节点/扇形/背景）；判据全在纯函数 planRingHover 里。
         // 环已打开时，指针从节点走到按钮带要穿过两者之间的空隙 —— 把「已悬停节点中心 → rOut」
         // 的圆域也算作 fan（保持不关），否则 100ms 打开的环一移向按钮就关，点不到。
+        /** 蓝图/HDA 壳节点不弹扇形环（Houdini 原版 subnet 上没有这一圈；用户 2026-12-25 裁定） */
+        function isBlueprintShell(id: unknown): boolean {
+            const n = (props.nodes || []).find((x: any) => String(x?.id) === String(id));
+            const d = (n && n.data) || {};
+            return !!(d.blueprintId || d.subgraph || d.isBlueprint);
+        }
         function ringHoverInput(e: MouseEvent): any {
             const t = e.target as Element | null;
             if (t && t.closest && t.closest('.sel-menu-root, .sel-decor-root')) return { kind: 'fan' };
             const nodeEl = t && t.closest ? t.closest('.vue-flow__node') : null;
             const id = nodeEl ? nodeEl.getAttribute('data-id') : null;
-            if (id) return { kind: 'node', nodeId: String(id), ctrl: !!e.ctrlKey };
+            if (id) return isBlueprintShell(id) ? { kind: 'other' } : { kind: 'node', nodeId: String(id), ctrl: !!e.ctrlKey };
             if (fanOpen.value && hoveredNode.value) {
                 const pane = document.querySelector('.vue-flow__pane');
                 const b = boxForNode(hoveredNode.value);

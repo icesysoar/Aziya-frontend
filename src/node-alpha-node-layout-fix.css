@@ -2719,14 +2719,23 @@
   color: var(--an-muted-foreground);
   cursor: pointer;
 }
-/* 锁状态 = 右上角 HDA 角标（撤销底部下巴条后，锁住在瓦片右上角；进入靠双击或 I） */
+/* Houdini subnet 节点是两层叠板：第二层沿 45° 斜向错开落在后面（用户原版口径「像影子一样」）。
+   用牌面轮廓的实色投影生成第二层 —— 形状跟着轮廓走，不改 DOM、不挡指针。 */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__plate {
+  filter: drop-shadow(6px 6px 0 var(--an-plate-border));
+}
+/* 锁状态 = 右上角 HDA 角标：挂在牌外（-8px），不再压在牌面图标上 */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__bp-corner {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: -8px;
+  right: -8px;
   z-index: 6;
   width: 16px;
   height: 16px;
+  padding: 0;
+  border: 1px solid var(--an-plate-border);
+  border-radius: 50%;
+  background: var(--an-card, #18181a);
 }
 .node-editor-shell .alpha-node--bp-tile .alpha-node__bp-lock svg,
 .node-editor-shell .alpha-node--bp-tile .alpha-node__bp-enter svg { width: 15px; height: 15px; }

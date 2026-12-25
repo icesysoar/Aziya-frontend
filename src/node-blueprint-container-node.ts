@@ -75,21 +75,6 @@ export default defineComponent({
     if (!props.data.outputs) props.data.outputs = [];
     if (!props.data.widgetValues) props.data.widgetValues = reactive({});
 
-    // 双击标题改名（2026-10-29 用户裁定，参考空UI/ComfyUI）。本地态必须住 setup ——；与边界块改名同一坑：render 体里的 ref 每次重渲染都是新的，handler 写进的是上一个；提交只写 display 名（blueprintName），类型 id / blueprintId 一个字节不动；v29 落点变化：名字住在瓦片牌外（Houdini 原样），双击名字 = 改名（onNameDblclick 接进共享瓦片）
-    const titleEditing = ref(false);
-    const titleDraft = ref('');
-    function startTitleEdit(e: MouseEvent) {
-      e.stopPropagation();
-      titleDraft.value = String(props.data.blueprintName || props.data.label || '');
-      titleEditing.value = true;
-    }
-    function commitTitleEdit() {
-      if (!titleEditing.value) return;
-      titleEditing.value = false;
-      const v = titleDraft.value.trim();
-      if (v) props.data.blueprintName = v;
-    }
-
     // 双击进入子图 (PB3: 通过 window CustomEvent 通知 CanvasPanel 加载, 避免响应式 watch 链自递归)；双模式: 蓝图型传 blueprintId(uuid), 实例型传 subgraph 副本 (data.subgraph 深拷贝, 与契约层 loadContainerView 一致)；v29 入口：双击**瓦片**（与普通节点双击开独立页同一手势位）+ 下巴那颗「进入」芯片
     function onDoubleClick(e: MouseEvent) {
       e.stopPropagation();
@@ -151,7 +136,9 @@ export default defineComponent({
       const isRef = !!props.data.blueprintId;
       // 把手 id 方案与「这一颗现在有没有内容」绑，不与「它是引用还是实例」绑：引用被水合之后同样带着内容段，它的壳端口用的是接口段里的端口 id（与外部边的重连同源）；只有那种「type 就是蓝图 UUID、端口靠类型名拼」的旧 LiteGraph 引用才走三段格式
       const hasContent = !!(props.data.subgraph && typeof props.data.subgraph === 'object');
-      const name = props.data.blueprintName || '子图蓝图';
+      // 显示名与属性栏同一条链：属性栏改名写 data.title，节点必须念同一个名字（曾经各念各的）
+      const name = String(props.data.title || props.data.blueprintName || '子图蓝图');
+      const origName = String(props.data.blueprintName || '');
       const inputs = props.data.inputs || [];
       const outputs = props.data.outputs || [];
       // 定义里的提升参数接口（名字/类型/默认值/顺序）驱动实例端口与可写格子渲染。
@@ -324,33 +311,13 @@ export default defineComponent({
         // 图标用 Houdini subnet 的橙色文件夹（原版截图 18:53），不再是通用立方体
         renderNodeTile(name, null, props, {
           displayTitle: name,
+          // 原名灰显第二行（Houdini 双名）：只有属性栏改过名（data.title 与原名不同）才出现
+          origName: origName && origName !== name ? origName : '',
           onToggle: onDoubleClick,
-          onNameDblclick: startTitleEdit,
+          // 双击名字也进子图（Houdini 双击节点任意处 = 进入）；改名走属性栏（与节点显示同一条链）
           iconOverride: (props.data && props.data.bpIcon) ? String(props.data.bpIcon) : 'subnet',
           chipColor: 'var(--an-subnet-folder)',
         }),
-
-        // ─── 改名输入框：盖在牌外名字那个位置（CSS 绝对定位，见 __bp-title-input 规则）───
-        titleEditing.value
-          ? h('input', {
-              class: 'alpha-node__bp-title-input nodrag',
-              value: titleDraft.value,
-              'aria-label': '重命名子图',
-              onVnodeMounted: (vn: { el?: unknown }) => {
-                const el = vn.el as HTMLInputElement | null;
-                el?.focus?.(); el?.select?.();
-              },
-              onMousedown: (e: MouseEvent) => e.stopPropagation(),
-              onClick: (e: MouseEvent) => e.stopPropagation(),
-              onDblclick: (e: MouseEvent) => e.stopPropagation(),
-              onInput: (e: Event) => { titleDraft.value = (e.target as HTMLInputElement).value; },
-              onKeydown: (e: KeyboardEvent) => {
-                if (e.key === 'Enter') { e.preventDefault(); commitTitleEdit(); }
-                else if (e.key === 'Escape') { e.preventDefault(); titleEditing.value = false; }
-              },
-              onBlur: commitTitleEdit,
-            })
-          : null,
 
         // ─── 锁状态：HDA 角标（右上角小锁，与 Houdini HDA 一致，不再挂底部下巴条）───
         // 进入 = 双击瓦片 或 按 I；进入按钮随下巴条一起退役

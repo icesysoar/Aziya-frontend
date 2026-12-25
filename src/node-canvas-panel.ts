@@ -1797,6 +1797,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             maxZoom: 2.5,
                             snapToGrid: settings.value.snapToGrid !== false,
                             snapGrid: [20, 20],
+                            // Houdini 连线只看端口方向：输出(底) → 输入(顶)。vue-flow 默认 connectionMode 是 loose，
+                            // 会把「拖到下方节点」吸到最近的一颗把手（可能又是输出口）→ 建出反向/同向的怪边（用户报「只能连到下方节点的输出，连不上输入」）。
+                            // strict 后：从输出起手只能落输入，从输入起手也只能落输出（方向由 vue-flow 归一）。
+                            connectionMode: 'strict',
                             isValidConnection: alphaIsValidConnection,
                             // 连线线型：几何**只能是** 端口 →[90°圆弧 R]→ 长直线 →[90°圆弧 R]→ 端口 —— 要的是「圆角 + 直线」，不是连续曲率曲线；实现见 ./houdini-edge.ts（自实现 **2 拐角**版本；vue-flow 的 smoothstep 在两端 y 相近时会产生 4 个拐角，与 Houdini；不符，故不直接用）。cornerRadius **不许改小**：拐角是半径 20.5px 的精确 90° 圆弧，8px 视觉上「拐得不够」；端口处**无直线；导引段**（offset = 0，圆弧切点就是端口与水平段的起点），竖直落差恰好 = R，中间线 y = (p0.y + p3.y)/2、中间段是纯直线；⚠️ 勿回退为贝塞尔/连续曲率：BezierEdge 控制点 = 0.5 × 两点距离、随距离变化 ⇒ 相邻节点弯得陡、跨节点弯得缓，整条线处处；在弯（「曲率不一致」那种画法用户已明确否定）。⚠️ 线型参数**全部收敛在边实现内部**：此处不传 pathOptions，半径；导引段 / 退化阈值都是 houdini-edge.ts 里的**全局常量**，对每一条边、每一个节点一视同仁，不随节点类型或距离做每处配置
                             defaultEdgeOptions: {

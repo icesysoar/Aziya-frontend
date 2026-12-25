@@ -76,6 +76,8 @@ export interface TileOpts {
   iconOverride?: string | null;
   /** 图标芯片底色覆盖（蓝图壳传 Houdini subnet 橙；不给走节点类型色） */
   chipColor?: string | null;
+  /** 改名后第二行灰显的原名（Houdini 双名：改名不动原名；不给则从 nodeDef.display_name 取） */
+  origName?: string | null;
   /** 旗标槽点击（Houdini 式：点牌上斜切块）。slot 0..3 = bypass/lock/template/display；
    *   四槽全可点，且都落到**可保存的数据位**上（bypass/locked/muted/display）。 */
   onFlagClick?: ((slot: number, e: MouseEvent) => void) | null;
@@ -111,9 +113,11 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   // 出错那一颗要说得出「为什么」。原宿主是那面 error 旗（已退役，Houdini 无此旗）；现在错因只留在下面瓦片的 title 上 —— 悬停瓦片即见（2026-11-29）
   const errWhy = String(nodeErrorText.value.get(String(props.id)) || '').slice(0, 160);
   // 第二行（类型名）只在它与标题不同时才有信息量，相同就不重复印一遍
-  const typeName = nodeDef && nodeDef.display_name && nodeDef.display_name !== displayTitle
-    ? nodeDef.display_name
-    : '';
+  const typeName = o.origName
+    ? (o.origName !== displayTitle ? String(o.origName) : '')
+    : (nodeDef && nodeDef.display_name && nodeDef.display_name !== displayTitle
+      ? nodeDef.display_name
+      : '');
   // ── 5 块切板（Houdini rect.json）──────────────────────────────────────────；左右各两块斜切旗标块 + 中间身份区 = 5 块。轮廓与圆角由卡片自己承担；（`tileRadiusPx(--an-tile-h)` 就是 rect.json 那颗圆角），这里只补**斜切分隔；与**四块旗标区的着色** —— 重复画一遍轮廓只会得到两条对不齐的边；viewBox 用 0..1 单位 + preserveAspectRatio:none ⇒ 多边形比例直接是原文比例；描边一律 `vector-effect: non-scaling-stroke`，否则非等比缩放会把分隔线拉成一片；四槽着色令牌（Houdini sop.json 的 0..3）：槽 1 一槽双旗 —— lock 压软锁（原文 bothcolor）；运行结果态（done / error）**不在牌上**：原文没有这两支旗，改由板缘环表达（CSS `--done/--error`）
   // 族按节点类型取（显示令牌与此后点击派发同读一张表）；几何仍由形状注册表给，换肤不动结构
   const family = flagFamilyForType(nodeName);
