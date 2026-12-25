@@ -24,6 +24,7 @@ describe('官方能力目录', () => {
     expect(isOfficialCapability('slot', 'node.flags')).toBe(true)
     expect(isOfficialCapability('slot', 'edge.connection')).toBe(true)
     expect(isOfficialCapability('permission', 'network.fetch')).toBe(true)
+    expect(isOfficialCapability('permission', 'network.stream')).toBe(true)
     expect(isOfficialCapability('permission', 'workspace.read')).toBe(true)
     expect(isOfficialCapability('block', 'chart')).toBe(false)
     expect(isOfficialCapability('block', 'never-adopted')).toBe(false)

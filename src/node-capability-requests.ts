@@ -71,6 +71,7 @@ for (const context of MENU_CONTEXTS) {
 }
 registerOfficialCapability('permission', 'workspace.read', '契约 §9 B 已开放')
 registerOfficialCapability('permission', 'network.fetch', '契约 §10 B4 已开放（需 fetchJson）')
+registerOfficialCapability('permission', 'network.stream', '后端 context.fetchStream 已开放（与 network.fetch 独立）')
 
 export function assessCapability(req: CapabilityRequest): CapabilityAssessment {
   const errs = validateCapabilityRequest(req)
