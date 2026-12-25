@@ -33,6 +33,7 @@ describe('属性栏改名 ↔ 节点显示 同一条链', () => {
 describe('蓝图壳不弹扇形环', () => {
   it('悬停命中蓝图壳时按空白处理', () => {
     const src = read('node-title-bar.ts')
-    expect(src).toMatch(/isBlueprintShell\(id\)\s*\?\s*\{\s*kind:\s*'other'\s*\}/)
+    // 2026-12-25：接口伪节点与蓝图壳同样按空白处理（不弹扇形环）
+    expect(src).toMatch(/\(isBlueprintShell\(id\) \|\| isInterfaceNodeId\(id\)\)\s*\?\s*\{\s*kind:\s*'other'\s*\}/)
   })
 })
