@@ -20,6 +20,7 @@ import { isShellBuiltinType } from './shell-builtin-defs.ts';
 import { recoverMissingAssetDeps, type BlueprintDepRecoveryRow } from './blueprint-dep-recovery.ts';
 import { nodeRegistry } from './node-package-registry.ts';
 import { nodeGraph } from './node-graph.ts';
+import { registeredNodeTypeIds } from './node-registry.ts';
 const REST_BASE = (typeof process !== 'undefined' && process.env && process.env.ALPHA_REST_BASE) || getHttpBase();
 
 let _blueprintDefs = null;      // { uuid: sg_def }
@@ -177,7 +178,9 @@ let _assetDepInventorySeen = false;
 
 /**
  * 当前已安装节点包的现算集合（包 id + 节点类型，含版本后缀原样；去版本由 recoverMissingAssetDeps 统一做）。
- * 唯一真相源：NodeRegistry（市场安装/卸载/启停）+ nodeGraph（磁盘/内建装载的常驻包）。
+ * 唯一真相源（三处并集）：NodeRegistry（市场安装/卸载/启停）+ nodeGraph（磁盘/内建装载的常驻包）+
+ * 壳节点定义表 `_nodesDef`（真实运行期画布/节点库读取的那张表，已按未装载节点包剪枝；G9 真机实测：
+ * 仅读前两处时隔离实例清单为 0 条，缺依赖判定被 gate 关掉，所有蓝图误显示「可用」）。
  * 不缓存：每次刷新资产清单都重新取，因此卸载后立即缺、补齐后立即恢复，无需重启/重开图。
  */
 function installedNodePackageInventory() {
@@ -197,6 +200,9 @@ function installedNodePackageInventory() {
       for (const t of (Array.isArray(manifest.types) ? manifest.types : [])) out.add(String(t));
     }
   } catch { /* 图池未就绪按空清单处理 */ }
+  try {
+    for (const t of registeredNodeTypeIds()) out.add(String(t));
+  } catch { /* 节点定义表未就绪按空清单处理 */ }
   if (out.size > 0) _assetDepInventorySeen = true;
   return out;
 }

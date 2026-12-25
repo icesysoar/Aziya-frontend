@@ -191,4 +191,48 @@ describe('G9 · 蓝图资产级缺依赖：卸载标红 / 补齐自动恢复 / �
     expect(missingType.ok).toBe(false)
     expect(missingType.errors.some((e) => e.includes('缺少依赖的节点类型') && e.includes('demo.city'))).toBe(true)
   })
+
+  it('真机接线：已装清单必须读壳节点定义表（_nodesDef），否则 gate 关掉全部误报可用；节点类型到齐后自动转回可用', async () => {
+    // 隔离实例实测：NodeRegistry.listPackages() 与 nodeGraph.recordsLoaded() 均为空，已装类型只存在于
+    // 壳 node-registry 的 _nodesDef；旧实现清单 size=0 ⇒ gate 关 ⇒ 资产库所有行「可用」。这里用真实
+    // loadNodeDefs（stub /object_info）验证：清单来自 _nodesDef，缺类型标红、类型补齐自动恢复。
+    const { vi } = await import('vitest')
+    vi.resetModules()
+    const mkDef = (name: string) => ({
+      name, display_name: name, category: '通用', description: 'x', color: '#4F8CFF',
+      input: { required: {}, optional: {} }, output: ['DATA'], output_name: ['OUT'],
+      input_port_types: {}, output_port_types: { OUT: 'DATA' },
+    })
+    const def = {
+      id: 'bp_shell_wire', name: '壳表接线蓝图', display_name: '壳表接线蓝图', category: '用户', version: 1,
+      inputs: [{ id: 'in_1', label: '输入' }], outputs: [{ id: 'out_1', label: '输出' }],
+      nodes: [{ id: 'n1', type: 'wire.needpkg', data: {} }], links: [],
+    }
+    let objectInfo: Record<string, unknown> = { 'wire.have': mkDef('wire.have') }
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => objectInfo }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const reg = await import('./node-registry.ts')
+      await reg.loadNodeDefs(true)
+      expect(reg.registeredNodeTypeIds()).toContain('wire.have')
+      const mgr = await import('./node-blueprint-manager.ts')
+      let rows = mgr.assetLibraryEntries({ bp_shell_wire: def }) as any[]
+      let row = rows.find((r) => r.id === 'bp_shell_wire')
+      expect(row.available).toBe(false)
+      expect(row.status).toBe('不可用')
+      expect(row.missingPackages).toEqual(['wire.needpkg'])
+      expect(row.availabilityReason).toContain('缺少节点包：wire.needpkg')
+
+      // 节点类型补齐（下一次 /object_info 带回 wire.needpkg）→ 同一份 defs 再算清单转回可用
+      objectInfo = { 'wire.have': mkDef('wire.have'), 'wire.needpkg': mkDef('wire.needpkg') }
+      await reg.loadNodeDefs(true)
+      rows = mgr.assetLibraryEntries({ bp_shell_wire: def }) as any[]
+      row = rows.find((r) => r.id === 'bp_shell_wire')
+      expect(row.available).toBe(true)
+      expect(row.status).toBe('可用')
+      expect(row.missingPackages).toEqual([])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

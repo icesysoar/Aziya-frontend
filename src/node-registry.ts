@@ -222,6 +222,12 @@ export function hasNodeType(type) {
   return !!(type && _nodesDef && _nodesDef[type]);
 }
 
+/** 已注册（可用）节点类型快照：与 hasNodeType / getNodeDef 同一份 _nodesDef（已按未装载节点包剪枝）。
+ *  资产级缺依赖判定（G9）按它现算「装了什么类型」——不能只读 NodeRegistry，真实运行期节点类型主要以本表为准。 */
+export function registeredNodeTypeIds(): string[] {
+  return _nodesDef ? Object.keys(_nodesDef) : [];
+}
+
 // ─── nodes-53: normalizeLegacyNodeDef 已退役 ──────────────────────────────；该运行时补丁 (ui 九轮) 的存在理由 = 四套集中定义用 ComfyUI 风格 `widget_values`；(consumer-nodes / pb1-node-defs / automation-node-defs / ui-node-defs)；nodes-52 + nodes-53 把四套全部迁成 nodes/<slug>/node.json 标准契约后, 全库已无；widget_values 风格定义 → 补丁零命中, 整体删除 (回归守卫: tests/unit/node-standard-unify.test.ts)
 
 /* G2: 把已 definePlugin 的插件节点定义并入 _nodesDef，并用 setNodeExecutor 注册执行器；若 _nodesDef 尚未加载（null），则跳过（待 loadNodeDefs 后由 mergePluginNodes 合并）；@param {object} plugin { id, nodes:[{type,def,executor}] }；@returns {string[]} 实际并入的节点类型列表 */
