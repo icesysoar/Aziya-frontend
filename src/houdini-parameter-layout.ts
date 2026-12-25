@@ -44,6 +44,8 @@ export interface HoudiniParm {
   resettable?: boolean
   /** Multiparm 实例标记（展开时打上；展开后的副本不再当模板重复展开） */
   multiparm?: MultiparmParmInfo
+  /** G6 参数声明附加行为（menu / options / callback / autoscope 原样；按 node-parm-actions 统一求值） */
+  parmActions?: Record<string, unknown>
 }
 
 // ─── Multiparm（重复参数组，optype.txt: Multiparm Block）────────────────────

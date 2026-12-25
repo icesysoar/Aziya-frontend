@@ -33,6 +33,8 @@ export interface ParamRow {
   nolabel?: boolean
   /** Houdini Multiparm Block 模板行：folder = 所属重复组路径，count = 当前份数（values 里存的份数，缺省 1） */
   multiparm?: { folder: string; count: number }
+  /** G6 参数声明附加行为：menu / options / callback / autoscope（原样保留，不进控件 props） */
+  parmActions?: Record<string, unknown>
 }
 
 export interface PlanOpts {
@@ -88,8 +90,19 @@ export function planParamRows(def: any, values: Record<string, unknown> = {}, op
       group: metaGroup, expression: metaExpression,
       folder: metaFolder, folderType: metaFolderType, folderGroup: metaFolderGroup,
       joinnext: metaJoinnext, nolabel: metaNolabel, multiparm: metaMultiparm,
+      menu: metaMenu, callback: metaCallback, autoscope: metaAutoscope,
       ...cleanMeta
     } = meta
+    // options 仍留给控件（select 自带候选），只旁路读一份进 parmActions 供菜单声明判定
+    const metaOptions = meta.options
+    // G6 参数声明附加行为（menu / options / callback / autoscope）：原样挂到行上交给
+    // HoudiniParamEditor 按 node-parm-actions 统一求值；menu/callback/autoscope 不进控件 props
+    // （options 保留给 select 控件自带的候选，故不剥 cleanMeta 的 options）
+    const parmActions: Record<string, unknown> = {}
+    if (metaMenu !== undefined) parmActions.menu = metaMenu
+    if (metaOptions !== undefined) parmActions.options = metaOptions
+    if (metaCallback !== undefined) parmActions.callback = metaCallback
+    if (metaAutoscope !== undefined) parmActions.autoscope = metaAutoscope
     const plan: WidgetControlPlan | null = planWidgetControl(head, cleanMeta)
     const label = typeof metaLabel === 'string' && metaLabel ? metaLabel : name
     // help 优先；缺 help 时用 Houdini hint；再缺回落空串
@@ -127,6 +140,7 @@ export function planParamRows(def: any, values: Record<string, unknown> = {}, op
       ...(metaJoinnext ? { joinnext: true } : {}),
       ...(metaNolabel ? { nolabel: true } : {}),
       ...(mpTemplate && mpFolder ? { multiparm: { folder: mpFolder, count: multiparmCountOf(mpFolder, values || {}) } } : {}),
+      ...(Object.keys(parmActions).length ? { parmActions } : {}),
     })
   }
   for (const name of (order.required || [])) push(name, def.input?.required?.[name], true)

@@ -10,6 +10,15 @@
 import { computed, ref, watch } from 'vue'
 import { controlOf, controlProps, planForKind, type WidgetControlPlan } from './core-registry.ts'
 import {
+  autoscopeStateOf,
+  checkMenuValue,
+  hasMenuDeclaration,
+  menuOptionsOf,
+  menuValueErrorOf,
+  runParmCallback,
+  type ParmActionDecl,
+} from './node-parm-actions.ts'
+import {
   layoutHoudiniParameters, addMultiparmInstance, removeMultiparmInstance,
   type HoudiniLayoutCell, type HoudiniParm,
 } from './houdini-parameter-layout.ts'
@@ -30,7 +39,28 @@ const collapsedSet = ref<Set<string>>(new Set(props.collapsed))
 const activeTab = ref<Record<string, string>>({})
 watch(() => props.collapsed, (v) => { collapsedSet.value = new Set(v || []) }, { deep: true })
 
-const rows = computed(() => layoutHoudiniParameters(props.parms, {
+/** G6 声明挂载点：参数自身的 parmActions（来自参数计划 / 能力包字段 / 对象定义 meta） */
+function declOf(p: HoudiniParm): ParmActionDecl | null {
+  return (p.parmActions && typeof p.parmActions === 'object') ? p.parmActions as ParmActionDecl : null
+}
+function valuesNow(): Record<string, unknown> {
+  return props.values || {}
+}
+/** Autoscope：条件不满足且 hide ⇒ 整行不渲染；disable ⇒ 令该行禁用（仍显示） */
+function effectiveParms(): HoudiniParm[] {
+  const vals = valuesNow()
+  const out: HoudiniParm[] = []
+  for (const p of props.parms) {
+    const decl = declOf(p)
+    if (!decl) { out.push(p); continue }
+    const st = autoscopeStateOf(decl, vals)
+    if (!st.visible) continue
+    out.push(st.disabled && !p.disablewhen ? { ...p, disablewhen: true } : p)
+  }
+  return out
+}
+
+const rows = computed(() => layoutHoudiniParameters(effectiveParms(), {
   collapsed: collapsedSet.value,
   activeTab: activeTab.value,
   filter: props.filter,
@@ -41,10 +71,17 @@ const rows = computed(() => layoutHoudiniParameters(props.parms, {
 // 作者声明的控件类型可能不在壳的官方词表（如 chat-workflow.numberSlider）。
 // 一律先过 planForKind 归一：官方型取壳组件，临时型取临时组件，未注册/已清理一律只读降级，
 // 不许 controlOf 抛错把整块主视图带崩。
+const MENU_KEEP_TYPES = new Set(['__temp', 'button', 'separator', 'struct-list', 'model-select', 'vault-select', 'multi-select'])
 function planOfParm(p: HoudiniParm): WidgetControlPlan | null {
   if (p.tempComponent) return { type: '__temp', component: p.tempComponent }
   if (!p.control) return null
-  return planForKind(p.control, { key: p.key, label: p.label })
+  const base = planForKind(p.control, { key: p.key, label: p.label })
+  // G6 菜单参数：声明了名单就落注册表 select 型（AnSelect，只让从名单里选），不另造旁路皮肤；
+  // 按钮/分隔/结构化列表/自带候选来源的型维持原分派。
+  const decl = declOf(p)
+  if (!decl || !hasMenuDeclaration(decl)) return base
+  if (base && MENU_KEEP_TYPES.has(base.type)) return base
+  return planForKind('select', { key: p.key, label: p.label, options: menuOptionsOf(decl, valuesNow()) })
 }
 function controlOfParm(p: HoudiniParm) {
   const plan = planOfParm(p)
@@ -52,15 +89,23 @@ function controlOfParm(p: HoudiniParm) {
   return plan.type === '__temp' ? plan.component : controlOf(plan.type)
 }
 function propsOfParm(p: HoudiniParm) {
-  const base = p.props ? { ...p.props } : (() => {
+  const decl = declOf(p)
+  const menu = !!decl && hasMenuDeclaration(decl)
+  const scope = decl ? autoscopeStateOf(decl, valuesNow()) : null
+  const forceDisabled = !!(p.disablewhen || p.wired || (scope && scope.disabled))
+  let base: Record<string, unknown>
+  if (p.props && !menu) {
+    base = { ...p.props }
+    if (forceDisabled) base.disabled = true
+  } else {
     const plan = planOfParm(p)
-    return plan ? controlProps(plan, {
+    base = plan ? controlProps(plan, {
       value: p.value,
       label: p.label,
-      disabled: !!(p.disablewhen || p.wired),
+      disabled: forceDisabled,
       fallback: '#000000',
-    }) : {}
-  })()
+    }) : (p.props ? { ...p.props } : {})
+  }
   // multiparm 每份实例有自己的值：覆盖模板 props 里带的旧 value/modelValue
   if (p.multiparm) {
     if ('modelValue' in base || !('value' in base)) base.modelValue = p.value == null ? '' : p.value
@@ -77,8 +122,97 @@ function toggleFolder(key: string) {
 function pickTab(group: string, key: string) {
   activeTab.value = { ...activeTab.value, [group]: key }
 }
+/** 菜单名单外 / 回调失败：明确摆出原因，不静默吞 */
+const parmErrors = ref<Record<string, string>>({})
+/** 回调执行结果（可断言：ran/ok/result/error） */
+const callbackResults = ref<Record<string, { ran: boolean; ok: boolean; result?: unknown; error?: string }>>({})
+function setParmError(key: string, msg: string) {
+  parmErrors.value = { ...parmErrors.value, [key]: msg }
+}
+function clearParmError(key: string) {
+  if (!(key in parmErrors.value)) return
+  const next = { ...parmErrors.value }
+  delete next[key]
+  parmErrors.value = next
+}
+function declFor(p: HoudiniParm): ParmActionDecl | null {
+  const decl = declOf(p)
+  return decl ? ({ ...(p as unknown as Record<string, unknown>), ...decl, key: p.key } as ParmActionDecl) : null
+}
+function errorOf(p: HoudiniParm): string {
+  if (parmErrors.value[p.key]) return parmErrors.value[p.key]
+  const decl = declOf(p)
+  if (!decl || !hasMenuDeclaration(decl)) return ''
+  return menuValueErrorOf(declFor(p), valuesNow()) || ''
+}
+/** 执行这一格声明的 callback（set=值变化 / press=按钮按下）；无声明不触发 */
+function runCallback(p: HoudiniParm, value: unknown, trigger: 'set' | 'press'): { ran: boolean; ok: boolean; effects: Record<string, unknown> } {
+  const decl = declFor(p)
+  if (!decl || decl.callback === undefined || decl.callback === null) return { ran: false, ok: true, effects: {} }
+  const vals = trigger === 'set' ? { ...valuesNow(), [p.key]: value } : valuesNow()
+  const outcome = runParmCallback(decl, { key: p.key, value, values: vals, trigger })
+  if (!outcome.ran) return { ran: false, ok: true, effects: {} }
+  callbackResults.value = {
+    ...callbackResults.value,
+    [p.key]: { ran: outcome.ran, ok: outcome.ok, result: outcome.result, error: outcome.error },
+  }
+  if (!outcome.ok) setParmError(p.key, outcome.error || '回调脚本执行失败')
+  // Multiparm 实例：回调里写模板键（如 twin）落到当前这一份实例键（twin#N），不串改别的份
+  const inst = p.multiparm
+  const mapped: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(outcome.effects || {})) {
+    let key = k
+    if (inst && !k.includes('#')) {
+      const isTemplate = props.parms.some((q) => q.key === k && !q.multiparm && String(q.folder || '') === inst.folder)
+      if (isTemplate) key = `${k}#${inst.index}`
+    }
+    mapped[key] = v
+  }
+  return { ran: true, ok: outcome.ok, effects: mapped }
+}
 function onSet(cell: HoudiniLayoutCell, val: unknown) {
-  emit('set', cell.parm.key, val)
+  const p = cell.parm
+  const decl = declOf(p)
+  if (decl) {
+    const st = autoscopeStateOf(decl, valuesNow())
+    // Autoscope 条件不满足 ⇒ 拒绝写回（不参与保存）
+    if (st.declared && !st.satisfied) return
+    // 菜单参数：只收名单里的值；名单外明确拒绝
+    if (hasMenuDeclaration(decl)) {
+      const check = checkMenuValue(declFor(p)!, valuesNow(), val)
+      if (!check.ok) {
+        setParmError(p.key, check.reason || `值「${String(val)}」不在菜单选项内`)
+        return
+      }
+      val = check.value
+    }
+  }
+  clearParmError(p.key)
+  emit('set', p.key, val)
+  if (!decl) return
+  const res = runCallback(p, val, 'set')
+  if (!res.ran || !res.ok) return
+  for (const [k, v] of Object.entries(res.effects)) {
+    if (k === p.key && Object.is(v, val)) continue
+    emit('set', k, v)
+  }
+}
+/** 按钮参数按下：执行声明的 callback 一次（普通控件没有 press 语义，不触发） */
+function onPress(cell: HoudiniLayoutCell) {
+  const p = cell.parm
+  const plan = planOfParm(p)
+  if (!plan || plan.type !== 'button') return
+  const decl = declOf(p)
+  if (!decl) return
+  const st = autoscopeStateOf(decl, valuesNow())
+  if (st.declared && !st.satisfied) return
+  const action = (plan as unknown as { action?: unknown }).action ?? (p as unknown as { action?: unknown }).action
+  const res = runCallback(p, action, 'press')
+  if (!res.ran || !res.ok) return
+  for (const [k, v] of Object.entries(res.effects)) {
+    if (k === p.key && Object.is(v, action)) continue
+    emit('set', k, v)
+  }
 }
 function canReset(p: HoudiniParm): boolean {
   if (!p.resettable || p.defaultValue === undefined) return false
@@ -104,6 +238,7 @@ function removeMultiparm(folder: string, index: number) {
   const [, next] = removeMultiparmInstance(props.parms, folder, prev, index)
   emitValueDiff(prev, next)
 }
+defineExpose({ callbackResults, parmErrors })
 </script>
 
 <template>
@@ -184,15 +319,17 @@ function removeMultiparm(folder: string, index: number) {
             class="hpe-cell"
             :data-port="cell.parm.key"
             :title="cell.parm.help || ''"
-            :class="{ 'is-disabled': !!(cell.parm.disablewhen || cell.parm.wired) }"
+            :class="{ 'is-disabled': !!(cell.parm.disablewhen || cell.parm.wired), 'is-invalid': !!errorOf(cell.parm) }"
           >
             <component
               :is="controlOfParm(cell.parm)!"
               v-if="controlOfParm(cell.parm)"
               v-bind="propsOfParm(cell.parm)"
               @update:model-value="(v: unknown) => onSet(cell, v)"
+              @click="onPress(cell)"
             />
             <span v-else class="hpe-cell__readonly">{{ cell.parm.value }}</span>
+            <span v-if="errorOf(cell.parm)" class="hpe-cell__error" role="alert" :title="errorOf(cell.parm)">{{ errorOf(cell.parm) }}</span>
             <button
               v-if="canReset(cell.parm)"
               type="button"
@@ -273,6 +410,7 @@ function removeMultiparm(folder: string, index: number) {
 .hpe-cell { position: relative; display: flex; align-items: center; min-width: 0; }
 .hpe-cell > :deep(*) { width: 100%; min-width: 0; }
 .hpe-cell.is-disabled { opacity: .6; }
+.hpe-cell__error { flex: 0 1 auto; margin-left: 6px; font: var(--an-font-caption); color: var(--an-danger, #ff453a); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hpe-cell__readonly { font: var(--an-font-caption); color: var(--hpe-fg, var(--an-card-foreground)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hpe-cell__reset { flex: 0 0 auto; width: var(--an-btn-icon-size, 22px); height: var(--an-btn-icon-size, 22px); margin-left: 2px; }
 .hpe-row__del { flex: 0 0 auto; margin-left: auto; width: var(--an-btn-icon-size, 22px); height: var(--an-btn-icon-size, 22px); }

@@ -308,7 +308,7 @@ function onVariantPick(variantId: string) {
 
 // ─── 节点 object_info 参数 (节点模式, 非能力包节点回落) ─────────────────
 // 行顺序 / 控件 / label / help / 条件隐藏都由 node-param-plan 一处规划（票 05）
-type ParamEntry = { name: string; widget: any; required: boolean; label: string; help: string; visible: boolean; controlKind: string | null; tempComponent?: unknown; props: Record<string, unknown>; group?: string }
+type ParamEntry = { name: string; widget: any; required: boolean; label: string; help: string; visible: boolean; controlKind: string | null; tempComponent?: unknown; props: Record<string, unknown>; group?: string; parmActions?: Record<string, unknown> }
 const nodeInputs = computed<ParamEntry[]>(() => {
   const node = selectedSingleNode.value
   if (!node || activeCapPanel.value || props.panelMode !== 'node') return []
@@ -317,7 +317,7 @@ const nodeInputs = computed<ParamEntry[]>(() => {
   if (!def) return []
   const values = owned ? blueprintParamValuesOf(node) : (node.data?.widgetValues || {})
   return planParamRows(def, values, { wiredKeys: [...wired.value] })
-    .map((r) => ({ name: r.key, widget: r.widget, required: r.required, label: r.label, help: r.help, visible: r.visible, controlKind: r.controlKind, tempComponent: r.tempComponent, props: r.props, ...(r.group ? { group: r.group } : {}) }))
+    .map((r) => ({ name: r.key, widget: r.widget, required: r.required, label: r.label, help: r.help, visible: r.visible, controlKind: r.controlKind, tempComponent: r.tempComponent, props: r.props, ...(r.group ? { group: r.group } : {}), ...(r.parmActions ? { parmActions: r.parmActions } : {}) }))
 })
 
 /* ⑤ 二级扇形：把这一颗节点的口**按族分组**，一族一颗点，点开选具体口；类型一律取 nodeDef 上已经派生好的那两格（`input_port_types` / `output_port_types`；唯一算处在 node-capability.ts:279 起）；面板这里只读，不再算第二遍 —— 端口类型；算两遍是本仓「同一接口能连无数条线」那一族的根因形状 */
@@ -387,6 +387,16 @@ function resetAllParams(): void {
   }
 }
 
+/** G6：从能力包字段 meta 收集附加行为声明（menu / options / callback / autoscope），原样交给参数编辑器求值 */
+function parmActionsOfField(meta: Record<string, any>): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {}
+  if (meta?.menu !== undefined) out.menu = meta.menu
+  if (meta?.options !== undefined) out.options = meta.options
+  if (meta?.callback !== undefined) out.callback = meta.callback
+  if (meta?.autoscope !== undefined) out.autoscope = meta.autoscope
+  return Object.keys(out).length ? out : undefined
+}
+
 /** Houdini 21 Parameter Editor 唯一来源：能力包字段 / object_info 行 / 资产变体
  *  一律归一成同一棵参数树，版面几何全交给 HoudiniParamEditor，不再按来源分渲染分支。 */
 const hpeParms = computed<HoudiniParm[]>(() => {
@@ -418,6 +428,7 @@ const hpeParms = computed<HoudiniParm[]>(() => {
         disablewhen: !!(meta.disablewhen || wired),
         wired,
         resettable: capDefaults.value[f.key] !== undefined,
+        parmActions: parmActionsOfField(meta),
       })
     }
   } else if (props.panelMode === 'node') {
@@ -442,6 +453,7 @@ const hpeParms = computed<HoudiniParm[]>(() => {
         disablewhen: !!(meta.disablewhen || wired),
         wired,
         resettable: inputDefault(inp) !== undefined,
+        parmActions: inp.parmActions,
       })
     }
   }
