@@ -67,9 +67,11 @@ export default defineComponent({
             if (!id) return null;
             return (props.nodes || []).find((n) => String(n?.id) === String(id)) || null;
         });
-        // 持久环的主人：带蓝色显示旗的节点（Houdini 显示/渲染旗环常显，与悬停无关）
+        // 持久环的主人：带蓝色显示旗的节点（Houdini 显示/渲染旗环常显，与悬停无关）。
+        // 蓝图/HDA 壳不画这圈圆盘（用户 2026-12-25：壳上叠出第二个外形；原版 subnet 没有这层）
         const flaggedNode = computed(() => {
             for (const n of (props.nodes || [])) {
+                if (isBlueprintShell(n && n.id)) continue;
                 const halo = nodeHaloForNode(n && n.data);
                 if (halo.disc) return n;
             }

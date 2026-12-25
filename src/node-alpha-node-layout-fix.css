@@ -750,6 +750,8 @@
   --an-plate-sheen: rgba(255, 255, 255, 0.10);   /* 板顶微光 (扁平但有体积) */
   /* 蓝图 subnet 壳 = Houdini 原版白板（只给蓝图用；普通节点板色不在此处改） */
   --an-bp-plate: #f0f0f0;
+  /* 蓝图壳第二层（45° 错位的影子板，用户 2026-12-25 原版口径）：暗底上是偏亮的那一层 */
+  --an-bp-shadow: rgba(208, 208, 208, 0.62);
   /* 接口视觉直径 = 2 × GraphConnectorRadius(0.045) × 牌宽 110 = 9.9px（NodeGraphCommon.inc；1 牌宽 = 1 Houdini 单位）。
      2026-12-21 统一：单点接口与 multi-input 长条同用这一枚；原 7px 是 67px 参考图实测值，未随 110px 牌宽换算。 */
   --an-node-port-size: 9.9px;
@@ -790,6 +792,7 @@
   --an-plate-border: rgba(0, 0, 0, 0.22);
   --an-plate-sheen: rgba(255, 255, 255, 0.7);
   --an-bp-plate: #f7f7f7;
+  --an-bp-shadow: rgba(0, 0, 0, 0.16);
   --an-port-rim: rgba(0, 0, 0, 0.28);
   /* ui-57-2: 补齐亮色对偶（键集完备）—— 亮色同样用 GraphPreSelection #bfdbff（与暗档同值） */
   --an-port-halo: rgba(191, 219, 255, 0.8);
@@ -2708,6 +2711,9 @@
   border-radius: var(--an-tile-radius) !important;
   background: transparent !important;
   box-shadow: none !important;
+  /* 蓝图壳只留「形状自己那一条轮廓」（plate-outline）：根 outline 是沿 110×33 矩形的第二道圈，
+     选中/旗标时与真轮廓叠成两个外形（用户 2026-12-25 实拍「叠加了两个外形」）—— 对蓝图壳关掉 */
+  outline: none !important;
   overflow: visible !important;
   flex-direction: column;
   align-items: stretch;
@@ -2716,6 +2722,8 @@
 /* Houdini subnet = 白板（暗主题也是白的那块瓦片；见用户 2026-12-25 原版截图），不是黑卡 */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__plate-body {
   fill: var(--an-bp-plate);
+  /* 柔边投影退役：它在第二层之上再叠一层灰（用户 2026-12-25「上面有重叠的好几个」） */
+  filter: none;
 }
 /* 染色层默认透明：普通节点的 tint 吃 --node-bg，而蓝图壳根上带着 --node-bg 默认值，
    不压住会把白板重新盖成深色（2026-12-25 实拍：板体算了白板色、屏上仍黑） */
@@ -2769,26 +2777,51 @@
   color: var(--an-muted-foreground);
   cursor: pointer;
 }
-/* Houdini subnet 节点是两层叠板：第二层沿 45° 斜向错开落在后面（用户原版口径「像影子一样」）。
-   用牌面轮廓的实色投影生成第二层 —— 形状跟着轮廓走，不改 DOM、不挡指针。 */
+/* Houdini subnet 节点 = 两层叠板：第二层沿 45° 斜向错开落在后面（用户原版口径「像影子一样」）。
+   只有**一层**偏移影（跟着牌面轮廓走）；不要再叠板体自己的柔边投影 —— 两层影叠起来就是一坨灰块 */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__plate {
-  filter: drop-shadow(6px 6px 0 rgba(0, 0, 0, 0.42));
+  filter: drop-shadow(5px 5px 0 var(--an-bp-shadow));
 }
-/* 锁状态 = 左上角 HDA 角标：挂在牌外（-8px），白板同色底 + 黑边，不再压在牌面图标上，
-   也避开右侧的节点名（名字住在牌右 50%-8px 那一行，右上角放角标会压到首字） */
+/* 蓝图壳的「牌面外形」只由 plate 的三个多边形说：body 白板 + outline 一条轮廓。
+   旗标层（红锁旗 / 蓝显示旗）与形状环在蓝图壳上是多余的第二层色块/第二道圈
+   （用户 2026-12-25：叠加两个外形、多了好几个东西）—— 蓝图壳一律不画；
+   锁定状态看左上角的小锁，忽略/静音/输出仍由 outline 颜色以外的既有钩子表达 */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__plate-flags,
+.node-editor-shell .alpha-node--bp-tile .alpha-node__plate-ring {
+  display: none;
+}
+/* 轮廓：Houdini 节点是 1px 细黑边（GraphItemBorder: BLACK） */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__plate-outline {
+  stroke: rgba(0, 0, 0, 0.8);
+  stroke-width: 1.25px;
+}
+/* 选中：Houdini 选中色 = 亮黄 #EEF81C（GraphItemSelection，NodeGraphLight/Dark.inc 同值），
+   沿真轮廓加粗；不再出青绿圈（原先根 outline 青绿 + plate-ring 青绿 = 两个外形叠着） */
+.node-editor-shell .alpha-node--bp-tile.alpha-node--selected .alpha-node__plate-outline {
+  stroke: #eef81c;
+  stroke-width: 2.5px;
+}
+/* 锁状态 = HDA 小角标：落在板内左上角（原版没有外挂圆钮），
+   不再悬在节点左上外面压住第一颗端口圆点 */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__bp-corner {
   position: absolute;
-  top: -8px;
-  left: -8px;
+  top: 3px;
+  left: 4px;
   right: auto;
   z-index: 6;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   padding: 0;
-  border: 1px solid rgba(0, 0, 0, 0.75);
-  border-radius: 50%;
-  background: var(--an-bp-plate);
-  color: #3c3c3c;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #2f2f2f;
+  opacity: 0.85;
+}
+/* 端口圆点：原版 subnet 的接口点比普通节点小得多（≈6px），否则一排输入在 110px 宽的板上挤成一串 */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__handle {
+  width: 6px !important;
+  height: 6px !important;
 }
 .node-editor-shell .alpha-node--bp-tile .alpha-node__bp-lock svg,
 .node-editor-shell .alpha-node--bp-tile .alpha-node__bp-enter svg { width: 15px; height: 15px; }

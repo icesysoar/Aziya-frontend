@@ -21,8 +21,21 @@ describe('Houdini subnet 壳（只改蓝图，不碰普通节点）', () => {
     expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__plate-body\s*\{[^}]*fill:\s*var\(--an-bp-plate\)/)
     expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__tile \.an-chip\s*\{[^}]*background:\s*transparent[^}]*color:\s*var\(--an-chip-bg,\s*var\(--an-subnet-folder\)\)/)
   })
-  it('左上锁角标（白底黑边，不压节点名）', () => {
-    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__bp-corner\s*\{[^}]*left:\s*-8px[^}]*right:\s*auto/)
+  it('板内左上小锁角标（无外挂圆钮，不压端口圆点）', () => {
+    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__bp-corner\s*\{[^}]*top:\s*3px[^}]*left:\s*4px[^}]*border:\s*0/)
+  })
+  it('只有一个外形：根 outline 关掉、旗标层/形状环不画、选中改黄框（2026-12-25 用户实拍「叠加了两个外形」）', () => {
+    expect(css).toMatch(/\.node-editor-shell \.alpha-node\.alpha-node--bp-tile\s*\{[^}]*outline:\s*none\s*!important/)
+    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__plate-flags,\s*\.node-editor-shell \.alpha-node--bp-tile \.alpha-node__plate-ring\s*\{\s*display:\s*none/)
+    expect(css).toMatch(/\.alpha-node--bp-tile\.alpha-node--selected \.alpha-node__plate-outline\s*\{[^}]*stroke:\s*#eef81c/)
+    // 单层偏移影（白板第二层），不再叠板体柔影 / 黑色大块影
+    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__plate\s*\{[^}]*filter:\s*drop-shadow\(5px 5px 0 var\(--an-bp-shadow\)\)/)
+    expect(css).not.toMatch(/drop-shadow\(6px 6px 0 rgba\(0, 0, 0, 0\.42\)\)/)
+    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__plate-body\s*\{[^}]*filter:\s*none/)
+    // 蓝图壳不画显示旗圆盘（第二个外形来源）
+    expect(read('node-title-bar.ts')).toMatch(/if \(isBlueprintShell\(n && n\.id\)\) continue;/)
+    // 端口圆点缩到原版比例，一排输入不再挤成一串
+    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__handle\s*\{[^}]*width:\s*6px\s*!important[^}]*height:\s*6px\s*!important/)
   })
 })
 
