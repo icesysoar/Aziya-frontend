@@ -370,8 +370,12 @@ describe('workbench.sourceControl 渲染（原版 IDE 面板骨架）', () => {
     expect(css).toMatch(/\.an-wb-graph__tools \.an-wb-iconbtn svg \{[^}]*width:\s*14px/)
     expect(css).toContain('.an-wb-graph__pop > summary::-webkit-details-marker')
     expect(css).toMatch(/\.an-wb-graph__menu \{[^}]*left:\s*0/)
-    expect(css).toMatch(/\.an-wb-graph__menu \{[^}]*bottom:\s*24px/)
+    expect(css).toMatch(/\.an-wb-graph__menu \{[^}]*top:\s*24px/)
     expect(css).toContain('.an-wb-graph__pop:last-child .an-wb-graph__menu')
+    // 连续图形竖线在行外框层贯穿提交行与展开文件行
+    expect(css).toMatch(/\.an-wb-graphrow__rail \{[^}]*position:\s*absolute/)
+    expect(css).toContain('.an-wb-graphrow__wrap.is-first > .an-wb-graphrow__rail')
+    expect(css).toContain('.an-wb-graphrow__wrap.is-last > .an-wb-graphrow__rail')
   })
 
   it('状态：loading / error / empty 三态出统一状态块，且不再渲染文件行', () => {
@@ -545,11 +549,15 @@ describe('接线、图标与 1:1 样式边界', () => {
     expect(file, '必须渲染展开文件行').toBeTruthy()
     // 目录描述：原版 resourceLabel.setFile 的 description = 目录
     expect(allText(file as VNode), '文件行必须带目录描述 src').toContain('src')
-    // 文件类型用 codicon 字体字形，不得手画 SVG
-    expect(origKeys(file as VNode), '文件类型须用原版 Trae SVG fileCode').toContain('fileCode')
+    // 原版 Trae 展开文件行是字母类型字形（TS/JS…），不是通用 fileCode 图标
+    expect(allText(file as VNode), 'TS 文件显示原版字母类型字形 TS').toContain('TS')
+    expect(findAll(file as VNode, (v) => classOf(v).includes('an-wb-graphfile__letter')).length).toBe(1)
     expect(legacyIcons(file as VNode).length, '文件行不得回落 codicon/手画').toBe(0)
-    // 图形占位连线（原版 graph-placeholder）
+    // 图形占位连线节点保留（视觉上由贯穿 rail 承担，不再画灰边）
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-graphfile__placeholder')).length).toBeGreaterThan(0)
+    // 每条提交在 wrap 层带一条连续 rail，并标记首尾
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-graphrow__rail')).length).toBe(1)
+    expect(findAll(vnode, (v) => classOf(v).split(/\s+/).includes('is-first')).length).toBe(1)
   })
 
   it('面板 CSS 只消费壳 token（--an-wb-*）：无颜色字面量、无私有变量定义、无 rgb/hsl 函数', () => {

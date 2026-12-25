@@ -3,6 +3,7 @@
   ============================================================================
   来源：skill-skills.ts 注释明确要求「设置页技能管理：用户上传 / 手动添加」，但设置分类表缺失。
   本面板直接复用 skills 注册表：启停、删除、添加自定义技能，与聊天 `/` 建议和助手技能勾选共用同一真相源。
+  视觉：复用壳设置页既有 `.alpha-settings__*` 面板/行/输入/开关结构，保持与其它设置分类一致。
 -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
@@ -55,6 +56,7 @@ async function load(): Promise<void> {
 }
 
 async function toggle(skill: Skill): Promise<void> {
+  if (busy.value) return
   busy.value = `toggle:${skill.name}`
   await setSkillEnabled(skill.name, !skill.enabled)
   refreshList()
@@ -104,87 +106,106 @@ onMounted(() => { void load() })
 </script>
 
 <template>
-  <div class="ssp">
-    <div class="ssp__head">
-      <div>
-        <div class="ssp__title">技能管理</div>
-        <div class="ssp__hint">已启用 {{ enabledCount }}/{{ rows.length }} · 与聊天 / 命令和助手技能勾选共用同一份注册表</div>
-      </div>
-      <div class="ssp__head-actions">
-        <button class="ssp__btn" type="button" title="刷新技能列表" @click="load">刷新</button>
-        <button class="ssp__btn ssp__btn--primary" type="button" @click="startAdd">添加技能</button>
-      </div>
+  <div class="alpha-settings__panel ssp">
+    <h3 class="alpha-settings__panel-title">技能</h3>
+    <div class="alpha-settings__panel-desc">
+      管理对话与助手中可调用的技能，已启用 {{ enabledCount }} / {{ rows.length }} 项。
     </div>
 
-    <form v-if="adding" class="ssp__create" @submit.prevent="submitAdd">
-      <input v-model="draftName" class="ssp__input" placeholder="技能名（唯一，必填）" maxlength="48" />
-      <input v-model="draftDescription" class="ssp__input" placeholder="一句话描述（显示在 / 建议里）" maxlength="120" />
-      <textarea v-model="draftTemplate" class="ssp__textarea" rows="3" placeholder="提示词模板（可选）"></textarea>
-      <div class="ssp__create-actions">
-        <button class="ssp__btn ssp__btn--primary" type="submit" :disabled="busy === 'add'">{{ busy === 'add' ? '添加中…' : '保存技能' }}</button>
-        <button class="ssp__btn" type="button" :disabled="busy === 'add'" @click="cancelAdd">取消</button>
+    <div class="ssp__bar">
+      <input v-model="query" class="alpha-settings__input ssp__search" placeholder="搜索技能" />
+      <button class="alpha-settings__btn" type="button" title="刷新技能列表" @click="load">刷新</button>
+      <button class="alpha-settings__btn alpha-settings__btn--primary" type="button" @click="startAdd">添加技能</button>
+    </div>
+
+    <form v-if="adding" class="ssp__form" @submit.prevent="submitAdd">
+      <div class="ssp__field">
+        <label class="ssp__field-label">技能名</label>
+        <input v-model="draftName" class="alpha-settings__input" placeholder="唯一名称，必填" maxlength="48" />
+      </div>
+      <div class="ssp__field">
+        <label class="ssp__field-label">描述</label>
+        <input v-model="draftDescription" class="alpha-settings__input" placeholder="一句话描述，显示在 / 建议里" maxlength="120" />
+      </div>
+      <div class="ssp__field">
+        <label class="ssp__field-label">提示词</label>
+        <textarea v-model="draftTemplate" class="alpha-settings__textarea" rows="3" placeholder="提示词模板（可选）"></textarea>
+      </div>
+      <div class="ssp__form-actions">
+        <button class="alpha-settings__btn alpha-settings__btn--primary" type="submit" :disabled="busy === 'add'">{{ busy === 'add' ? '添加中…' : '保存技能' }}</button>
+        <button class="alpha-settings__btn" type="button" :disabled="busy === 'add'" @click="cancelAdd">取消</button>
       </div>
     </form>
 
     <div v-if="error || skillSyncError" class="ssp__err">{{ error || skillSyncError }}</div>
 
-    <input v-model="query" class="ssp__input ssp__search" placeholder="搜索技能" />
-    <div v-if="loading" class="ssp__state">加载中…</div>
-    <div v-else-if="!filtered.length" class="ssp__state">{{ rows.length ? '没有匹配的技能' : '还没有技能，点「添加技能」创建。' }}</div>
-    <ul v-else class="ssp__list">
-      <li v-for="skill in filtered" :key="skill.name" class="ssp__row">
-        <div class="ssp__meta">
-          <div class="ssp__name-line">
+    <div v-if="loading" class="alpha-settings__panel-desc ssp__state">加载中…</div>
+    <div v-else-if="!filtered.length" class="alpha-settings__panel-desc ssp__state">
+      {{ rows.length ? '没有匹配的技能' : '还没有技能，点「添加技能」创建。' }}
+    </div>
+    <div v-else class="ssp__list">
+      <div v-for="skill in filtered" :key="skill.name" class="alpha-settings__row ssp__row">
+        <div class="alpha-settings__row-info ssp__meta">
+          <div class="alpha-settings__row-label ssp__name-line">
             <span class="ssp__name">{{ skill.name }}</span>
-            <span class="ssp__badge">{{ skill.source === 'custom' ? '自定义' : skill.source === 'extension' ? '扩展' : '内置' }}</span>
+            <span v-if="skill.source === 'custom'" class="ssp__tag">自定义</span>
           </div>
-          <div class="ssp__desc">{{ skill.description || '（无描述）' }}</div>
+          <div class="alpha-settings__row-desc ssp__desc" :title="skill.description || ''">{{ skill.description || '暂无描述' }}</div>
         </div>
         <div class="ssp__actions">
           <button
-            class="ssp__btn"
-            :class="{ 'ssp__btn--primary': skill.enabled }"
-            type="button"
-            :disabled="busy === `toggle:${skill.name}`"
-            :title="skill.enabled ? '点击停用' : '点击启用'"
-            @click="toggle(skill)"
-          >{{ skill.enabled ? '已启用' : '已停用' }}</button>
-          <button
-            class="ssp__btn ssp__btn--danger"
+            class="ssp__remove"
+            :class="{ 'is-confirm': pendingRemove === skill.name }"
             type="button"
             :disabled="busy === `remove:${skill.name}`"
             :title="pendingRemove === skill.name ? '再次点击确认删除' : '删除技能'"
             @click="askRemove(skill.name)"
-          >{{ pendingRemove === skill.name ? '确认删除' : '删除' }}</button>
+          >
+            <template v-if="pendingRemove === skill.name">确认删除</template>
+            <svg v-else viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2.8 4.4h10.4M6.2 4.4V3a.9.9 0 0 1 .9-.9h1.8a.9.9 0 0 1 .9.9v1.4M4.2 4.4l.6 8.1a1 1 0 0 0 1 .9h4.4a1 1 0 0 0 1-.9l.6-8.1M6.6 7v3.6M9.4 7v3.6" />
+            </svg>
+          </button>
+          <label class="alpha-switch" :title="skill.enabled ? '点击停用' : '点击启用'">
+            <input
+              type="checkbox"
+              :checked="skill.enabled"
+              :disabled="busy === `toggle:${skill.name}`"
+              @change="toggle(skill)"
+            />
+            <span class="alpha-switch__slider"></span>
+          </label>
         </div>
-      </li>
-    </ul>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.ssp { display: flex; flex-direction: column; gap: 10px; color: var(--an-card-foreground, #e6e6e6); min-width: 0; }
-.ssp__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.ssp__title { font-size: var(--an-text-sm, 13px); font-weight: 600; }
-.ssp__hint { margin-top: 2px; font-size: 11px; color: var(--an-muted-foreground, #9aa0a6); }
-.ssp__head-actions { display: flex; gap: 6px; }
-.ssp__btn { border: 1px solid var(--an-border, rgba(255,255,255,.14)); border-radius: var(--an-radius-mm, 6px); background: var(--an-card, transparent); color: var(--an-muted-foreground, #9aa0a6); font: inherit; font-size: var(--an-text-xs, 12px); padding: 4px 8px; cursor: pointer; white-space: nowrap; }
-.ssp__btn:hover:not(:disabled) { color: var(--an-card-foreground, #fff); border-color: var(--an-primary, #2d9089); }
-.ssp__btn:disabled { opacity: .55; cursor: default; }
-.ssp__btn--primary { background: var(--an-primary, #2d9089); border-color: var(--an-primary, #2d9089); color: #fff; }
-.ssp__btn--danger:hover:not(:disabled) { color: #fff; border-color: var(--an-destructive, #e5534b); background: var(--an-destructive, #e5534b); }
-.ssp__create { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--an-border, rgba(255,255,255,.14)); border-radius: var(--an-radius-mm, 8px); }
-.ssp__input, .ssp__textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--an-border, rgba(255,255,255,.14)); border-radius: var(--an-radius-mm, 6px); background: var(--an-background, transparent); color: var(--an-card-foreground, #fff); font: inherit; font-size: var(--an-text-xs, 12px); padding: 5px 7px; outline: none; resize: vertical; }
-.ssp__input:focus, .ssp__textarea:focus { border-color: var(--an-primary, #2d9089); }
-.ssp__create-actions { display: flex; gap: 6px; }
-.ssp__err { color: var(--an-destructive, #e5534b); font-size: var(--an-text-xs, 12px); }
-.ssp__state { padding: 12px 4px; color: var(--an-muted-foreground, #9aa0a6); font-size: var(--an-text-sm, 13px); }
-.ssp__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.ssp__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1px solid var(--an-border, rgba(255,255,255,.1)); border-radius: var(--an-radius-mm, 8px); }
-.ssp__meta { min-width: 0; }
-.ssp__name-line { display: flex; align-items: center; gap: 6px; }
-.ssp__name { font-size: var(--an-text-sm, 13px); font-weight: 600; }
-.ssp__badge { font-size: 10px; color: var(--an-muted-foreground, #9aa0a6); border: 1px solid var(--an-border, rgba(255,255,255,.14)); border-radius: 999px; padding: 0 6px; }
-.ssp__desc { margin-top: 2px; font-size: var(--an-text-xs, 12px); color: var(--an-muted-foreground, #9aa0a6); word-break: break-word; }
-.ssp__actions { display: flex; gap: 6px; flex: 0 0 auto; }
+.ssp { display: flex; flex-direction: column; min-width: 0; }
+.ssp__bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.ssp__bar .alpha-settings__btn { flex: none; height: 34px; white-space: nowrap; }
+.ssp__search { flex: 1 1 auto; min-width: 0; height: 34px; }
+.ssp__form { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 14px; border-bottom: 1px solid var(--border-subtle); }
+.ssp__field { display: flex; align-items: flex-start; gap: 12px; }
+.ssp__field-label { flex: 0 0 56px; padding-top: 8px; font: var(--an-font-caption); color: var(--text-muted); }
+.ssp__form-actions { display: flex; gap: 8px; padding-left: 68px; }
+.ssp__err { margin: 8px 0 4px; font: var(--an-font-caption); color: var(--an-error, var(--an-danger)); }
+.ssp__state { margin: 10px 0; }
+.ssp__list { display: flex; flex-direction: column; }
+.ssp__row { gap: 12px; }
+.ssp__meta { flex: 1 1 auto; }
+.ssp__name-line { display: flex; align-items: baseline; gap: 6px; }
+.ssp__name { font: var(--an-font-body); color: var(--an-card-foreground); }
+.ssp__tag { font: var(--an-font-caption); color: var(--text-muted); }
+.ssp__desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ssp__actions { flex: none; display: flex; align-items: center; gap: 6px; }
+.ssp__remove { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 4px; border: 0; border-radius: var(--an-radius-sm); background: transparent; color: var(--text-muted); font: var(--an-font-caption); cursor: pointer; opacity: .6; }
+.ssp__row:hover .ssp__remove,
+.ssp__remove:focus-visible { opacity: 1; }
+.ssp__remove:hover:not(:disabled) { color: var(--an-error, var(--an-danger)); background: color-mix(in srgb, var(--an-error, var(--an-danger)) 12%, transparent); }
+.ssp__remove:disabled { opacity: .4; cursor: default; }
+.ssp__remove.is-confirm { opacity: 1; width: auto; padding: 0 6px; color: var(--an-error, var(--an-danger)); }
+.ssp__remove svg { width: 14px; height: 14px; }
+.ssp__actions :deep(.alpha-switch input:disabled + .alpha-switch__slider) { opacity: .55; cursor: default; }
 </style>

@@ -164,6 +164,8 @@ export interface SourceControlGraphHover {
 export interface SourceControlGraphEntry {
   id: string
   subject: string
+  /** 提交作者：原版图形行尾内联显示（长标题截断时同时被裁掉） */
+  author?: string
   /** 当前选中/悬停行（原版浅灰底） */
   active?: boolean
   /** 点提交行展开改动文件（原版 history item tree） */
