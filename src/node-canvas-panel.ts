@@ -114,8 +114,8 @@ import {
   addExecutionLog,
   nodeStatus, nodeErrorText, nodeRuntime,
 } from './core-execution-status.ts';
-// 小地图着色判据（ComfyUI minimapCanvasRenderer 同款优先级）与开关控件（注册表唯一出口）
-import { minimapNodePaint } from './composable-use-minimap.ts';
+// 小地图 Houdini 视觉风格与着色判据（开关控件仍走注册表唯一出口）
+import { minimapNodePaint, HOUDINI_MINIMAP_STYLE } from './composable-use-minimap.ts';
 import { controlOf } from './core-registry.ts';
 const MinimapToggle = controlOf('toggle');
 
@@ -1926,10 +1926,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             }),
                         }) : null,
 
-                        // ui-50: MiniMap 对齐设计稿 connection-enhanced.html 小地图规范；展开态: 180 宽卡片 = 标题栏(图标+「小地图」+设置+最小化) + 地图(180×120) + 底部工具栏(zoom%+缩小/放大/适配)；视口框: 浅蓝 #C4D7E5 1.5px + 18% 填充 + 四角把手 (放大后仍清晰可见)；设置弹层住在卡片**外面**（卡片 overflow:hidden，住里面会被裁掉）
+                        // Houdini 视觉风格小地图：180 宽 = 顶条 + 地图(180×120) + 底条；板靠 1px 亮板缘立起来、无投影、极小圆角；视口框为主色细线 + 主色淡染；交互与五项开关保持原样。设置弹层住在卡片**外面**（卡片 overflow:hidden，住里面会被裁掉）
                         (minimapSettingsOpen.value && minimapVisible.value && ui.mode !== 'use' && nodes.value.length > 0) ? h('div', {
                             class: 'alpha-minimap__settings',
-                            style: 'position:absolute;right:12px;bottom:190px;zIndex:51;display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:var(--an-card, #18181a);border:1px solid --an-border);border-radius:var(--an-radius-md);box-shadow:var(--an-shadow-card);',
+                            style: 'position:absolute;right:12px;bottom:190px;zIndex:51;display:flex;flex-direction:column;gap:6px;padding:8px 10px;background:var(--an-card);border:' + HOUDINI_MINIMAP_STYLE.panel.border + ';border-radius:' + HOUDINI_MINIMAP_STYLE.panel.borderRadius + ';box-shadow:none;',
                             onClick: (e) => e.stopPropagation(),
                             onContextmenu: (e) => { e.preventDefault(); e.stopPropagation(); },
                         }, [
@@ -1959,9 +1959,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 bottom: '12px',
                                 zIndex: 50,
                                 pointerEvents: 'auto',
-                                background: 'var(--an-card, #18181a)',
-                                borderRadius: 'var(--an-radius-md)',
-                                boxShadow: 'none',
+                                ...HOUDINI_MINIMAP_STYLE.panel,
                                 overflow: 'hidden',
                                 display: 'flex',
                                 flexDirection: 'column',
@@ -1970,22 +1968,22 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             onClick: (e) => e.stopPropagation(),
                             onContextmenu: (e) => { e.preventDefault(); e.stopPropagation(); },
                         }, [
-                            // 标题栏 (设计稿 mm-header) — ui-50: 配色主题化 (var(--an-*))
+                            // 顶条 —— Houdini pane 语言：单色图标、暗一档标签、细分割线，去掉彩色 logo 描边
                             h('div', {
                                 class: 'alpha-minimap__header',
-                                style: 'display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:1px solid var(--an-divider, rgba(255,255,255,0.06));',
+                                style: 'display:flex;align-items:center;gap:6px;padding:4px 8px;border-bottom:' + HOUDINI_MINIMAP_STYLE.divider + ';',
                             }, [
-                                h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, style: 'color:var(--an-primary, #2d9089);flex-shrink:0;' }, [
+                                h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, style: 'color:var(--an-muted-foreground);flex-shrink:0;' }, [
                                     h('path', { d: 'M1 4l4-2 4 2 4-2 2 1v10l-2 1-4-2-4 2-4-2V4z' }),
                                     h('path', { d: 'M5 2v10M9 4v10' }),
                                 ]),
-                                h('span', { style: 'flex:1;font-size:var(--an-text-xs);line-height:1;color:var(--an-muted-foreground, #8e8e93);user-select:none;' }, '小地图'),
-                                // 齿轮 = 五项显示开关的弹层入口（ComfyUI MiniMapPanel 同款五项；旧版 N4 撤菜单时把 UI 一起撤了，开关住在状态里却没有任何入口）
+                                h('span', { style: 'flex:1;font-size:var(--an-text-xs);line-height:1;color:var(--an-muted-foreground);user-select:none;' }, '小地图'),
+                                // 齿轮 = 五项显示开关的弹层入口
                                 h('button', {
                                     title: '小地图显示设置',
                                     'aria-label': '小地图显示设置',
                                     'aria-expanded': minimapSettingsOpen.value ? 'true' : 'false',
-                                    style: 'display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:none;border-radius:3px;background:transparent;color:' + (minimapSettingsOpen.value ? 'var(--an-primary, #2d9089)' : 'var(--an-muted-foreground, #8e8e93)') + ';cursor:pointer;',
+                                    style: 'display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:none;border-radius:var(--an-radius-2xs);background:transparent;color:' + (minimapSettingsOpen.value ? 'var(--an-primary)' : 'var(--an-muted-foreground)') + ';cursor:pointer;',
                                     onClick: (e) => { e.stopPropagation(); toggleMinimapSettings(); },
                                 }, [h('svg', { width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }, [
                                     h('circle', { cx: 8, cy: 8, r: 2.5 }),
@@ -1993,7 +1991,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 ])]),
                                 h('button', {
                                     title: '最小化',
-                                    style: 'display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:none;border-radius:3px;background:transparent;color:var(--an-muted-foreground, #8e8e93);cursor:pointer;',
+                                    style: 'display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:none;border-radius:var(--an-radius-2xs);background:transparent;color:var(--an-muted-foreground);cursor:pointer;',
                                     onClick: (e) => { e.stopPropagation(); minimapCollapse(); },
                                 }, [h('svg', { width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, [h('path', { d: 'M4 8h8' })])]),
                             ]),
@@ -2044,9 +2042,9 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                                 return h('line', {
                                                     key: e.id,
                                                     x1, y1, x2, y2,
-                                                    stroke: 'var(--an-muted-foreground, #8e8e93)',
-                                                    'stroke-opacity': 0.55,
-                                                    'stroke-width': 1.5 / Math.max(t.scale, 0.001),
+                                                    stroke: HOUDINI_MINIMAP_STYLE.wire.stroke,
+                                                    'stroke-opacity': HOUDINI_MINIMAP_STYLE.wire.strokeOpacity,
+                                                    'stroke-width': 1 / Math.max(t.scale, 0.001),
                                                 });
                                             }) : null,
                                             // 节点 rect 列表 —— 着色走 minimapNodePaint（ComfyUI 同款优先级：bypass 紫 > 类型色 > 主色；描边 error 红 > running 主色 > finished 绿 > 选中提亮）；⚠️ SVG 属性必须用 kebab-case（'fill-opacity'/'stroke-width'）；Vue h() 只对 SVG 认识 kebab-case；camelCase（fillOpacity/strokeWidth）；会被当普通 DOM prop 静默丢弃 → 描边/缩略图填满不透明 → 小地图糊成一坨色块；（此前的「小地图重叠/纯色块/无连线」根因即此，非布局算法问题）
@@ -2079,33 +2077,18 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                                 });
                                             }),
                                         ]),
-                                        // 视口框 (设计稿: #C4D7E5 1.5px + 18% 填充 + rx 2) — 放大后仍可见 (ui-50: 最小 6×6 钳制)
+                                        // 视口框 —— Houdini GraphOverview：单色细描边 + 主色淡染，无四角把手；最小 6×6 钳制保可见
                                         minimapViewportDraw.value ? h('rect', {
                                             x: minimapViewportDraw.value.x,
                                             y: minimapViewportDraw.value.y,
                                             width: Math.max(1, minimapViewportDraw.value.w),
                                             height: Math.max(1, minimapViewportDraw.value.h),
-                                            fill: 'rgba(196, 215, 229, 0.18)',
-                                            stroke: '#C4D7E5',
-                                            'stroke-width': 1.5,
-                                            rx: 2,
+                                            fill: HOUDINI_MINIMAP_STYLE.viewport.fill,
+                                            stroke: HOUDINI_MINIMAP_STYLE.viewport.stroke,
+                                            'stroke-width': HOUDINI_MINIMAP_STYLE.viewport.strokeWidth,
+                                            rx: 1,
                                             style: 'will-change: transform;',
                                         }) : null,
-                                        // 视口框四角把手 (设计稿: 4px 方块, 放大后定位清晰可见)
-                                        ...(minimapViewportDraw.value ? [
-                                            { cx: minimapViewportDraw.value.x, cy: minimapViewportDraw.value.y },
-                                            { cx: minimapViewportDraw.value.x + minimapViewportDraw.value.w, cy: minimapViewportDraw.value.y },
-                                            { cx: minimapViewportDraw.value.x, cy: minimapViewportDraw.value.y + minimapViewportDraw.value.h },
-                                            { cx: minimapViewportDraw.value.x + minimapViewportDraw.value.w, cy: minimapViewportDraw.value.y + minimapViewportDraw.value.h },
-                                        ].map((c, i) => h('rect', {
-                                            key: 'vp-handle-' + i,
-                                            x: c.cx - 2,
-                                            y: c.cy - 2,
-                                            width: 4,
-                                            height: 4,
-                                            rx: 1,
-                                            fill: '#C4D7E5',
-                                        })) : []),
                                     ]);
                                 })(),
                                 // 点击瞬态高亮覆盖层 (ui-50 点击反馈, 主色 tint)
@@ -2113,12 +2096,12 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                     style: 'position:absolute;inset:0;background:var(--an-primary-tint);pointer-events:none;transition:opacity 0.18s ease;',
                                 }) : null,
                             ]),
-                            // 底部工具栏 (设计稿 mm-toolbar: zoom% + 缩小/放大/适配) — ui-50: 主题化
+                            // 底条 —— Houdini pane 语言：细分割线 + 单色缩放读数与图标按钮
                             h('div', {
                                 class: 'alpha-minimap__toolbar',
-                                style: 'display:flex;align-items:center;gap:2px;padding:3px 6px;border-top:1px solid var(--an-divider, rgba(255,255,255,0.06));',
+                                style: 'display:flex;align-items:center;gap:2px;padding:3px 6px;border-top:' + HOUDINI_MINIMAP_STYLE.divider + ';',
                             }, [
-                                h('span', { style: 'flex:1;font-size:var(--an-text-xs);line-height:1;color:var(--an-muted-foreground, #8e8e93);font-variant-numeric:tabular-nums;user-select:none;' }, minimapZoomPct.value),
+                                h('span', { style: 'flex:1;font-size:var(--an-text-xs);line-height:1;color:var(--an-muted-foreground);font-variant-numeric:tabular-nums;user-select:none;' }, minimapZoomPct.value),
                                 ...[
                                     { title: '缩小', d: 'M2 7h10', onClick: onMinimapZoomOut },
                                     { title: '放大', d: 'M7 2v10M2 7h10', onClick: onMinimapZoomIn },
@@ -2126,16 +2109,16 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 ].map((b) => h('button', {
                                     key: b.title,
                                     title: b.title,
-                                    style: 'display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:none;border-radius:3px;background:transparent;color:var(--an-muted-foreground, #8e8e93);cursor:pointer;',
+                                    style: 'display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:none;border-radius:var(--an-radius-2xs);background:transparent;color:var(--an-muted-foreground);cursor:pointer;',
                                     onClick: (e) => { e.stopPropagation(); b.onClick(); },
                                 }, [h('svg', { width: 12, height: 12, viewBox: '0 0 14 14', fill: 'none', stroke: 'currentColor', 'stroke-width': b.wide ? 1.5 : 2 }, [h('path', { d: b.d })])])),
                             ]),
                         ]) : null,
-                        // ui-50: 最小化态 28×28 仅图标按钮 (设计稿 mm-mini), 悬浮右下 — 主题化
+                        // 最小化态 28×28 仅图标按钮 —— Houdini 板缘 + 单色图标
                         (!minimapVisible.value && nodes.value.length > 0) ? h('button', {
                             class: 'alpha-minimap__mini',
                             title: '展开小地图',
-                            style: 'position:absolute;right:12px;bottom:12px;zIndex:50;display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:4px;background:var(--an-card, #18181a);color:var(--an-primary, #2d9089);cursor:pointer;',
+                            style: 'position:absolute;right:12px;bottom:12px;zIndex:50;display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:' + HOUDINI_MINIMAP_STYLE.panel.border + ';border-radius:' + HOUDINI_MINIMAP_STYLE.panel.borderRadius + ';background:var(--an-card);color:var(--an-muted-foreground);cursor:pointer;',
                             onClick: (e) => { e.stopPropagation(); minimapExpand(); },
                             onContextmenu: (e) => { e.preventDefault(); e.stopPropagation(); },
                         }, [h('svg', { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }, [

@@ -804,10 +804,23 @@
 }
 
 /* 工作区顶部条表面 */
-.node-editor-shell .alpha-workspace-header,
-.node-editor-shell .alpha-minimap {
+.node-editor-shell .alpha-workspace-header {
     background: var(--an-card);
     border-color: var(--an-border);
+}
+
+/* 小地图 —— Houdini 21 GraphOverview 视觉语言（NodeGraphDark.inc: GraphOverviewBackground/Border、GraphItemBorder）：
+   单一暗面 + 1px 亮板缘 + 2px 极细圆角、无投影；板靠描边立起来，不靠阴影；按钮 hover 用主色淡染 */
+.node-editor-shell .alpha-minimap {
+    background: var(--an-card);
+    border: 1px solid var(--an-plate-border);
+    border-radius: var(--an-radius-2xs);
+    box-shadow: none;
+}
+.node-editor-shell .alpha-minimap button:hover,
+.node-editor-shell .alpha-minimap__mini:hover {
+    background: var(--an-primary-tint);
+    color: var(--an-primary);
 }
 
 /* ═══════════════════════════════════════════════════════════════════
