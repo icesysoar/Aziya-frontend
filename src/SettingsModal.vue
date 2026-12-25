@@ -78,6 +78,9 @@ import SettingsSkillsPanel from './ui-SettingsSkillsPanel.vue';
 registerSettingsBlock('agent', { label: '助手', icon: 'agent', component: SettingsAgentsPanel, order: 20 });
 // 设置 →「技能」：启停/删除/添加自定义技能（与聊天 `/` 建议、助手技能勾选共用 skill-skills 注册表）
 registerSettingsBlock('skills', { label: '技能', icon: 'skills', component: SettingsSkillsPanel, order: 35 });
+// 设置 →「资产库」：Asset Manager 式蓝图资产管理入口（来源/版本切换/卸载本地副本）
+import AssetManagerPanel from './ui-AssetManagerPanel.vue';
+registerSettingsBlock('assetLibrary', { label: '资产库', icon: 'database', component: AssetManagerPanel, order: 55 });
 
 // 分类树 (ui-75 重组: 主题拆独立板块; 标记/节点库随零消费假控件下线)
 // order = 侧边栏全局序列（与注册区块共用一张表，见上方 skills 的 order:35）。
