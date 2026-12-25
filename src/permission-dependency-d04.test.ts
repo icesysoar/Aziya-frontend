@@ -80,7 +80,9 @@ afterEach(() => {
 describe('D04 权限目录与越权拦截', () => {
   it('权限目录覆盖 network.fetch / files.read / settings.read，判定与报错统一出处', () => {
     const names = SHELL_PERMISSION_CATALOG.map((p) => p.name)
-    expect(names).toEqual(expect.arrayContaining(['network.fetch', 'files.read', 'settings.read']))
+    expect(names).toEqual(expect.arrayContaining(['network.fetch', 'network.stream', 'files.read', 'settings.read']))
+    expect(hasShellPermission(['network.fetch'], 'network.stream')).toBe(false)
+    expect(hasShellPermission(['network.stream'], 'network.stream')).toBe(true)
     expect(hasShellPermission(['network.fetch'], 'network.fetch')).toBe(true)
     expect(hasShellPermission(['network.fetch'], 'files.read')).toBe(false)
     expect(hasShellPermission({ permissions: ['files.read'] }, 'files.read')).toBe(true)

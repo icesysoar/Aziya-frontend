@@ -8,7 +8,7 @@
 import { ref, computed, nextTick } from 'vue';
 import type { Ref } from 'vue';
 // HDA 1:1 锁/写回状态机：解锁后的编辑进会话内存定义（未保存），退出子图层不写库。
-import { markBlueprintDirty, putSessionBlueprint } from './blueprint-lock-state.ts';
+import { allowEditingData, markBlueprintDirty, putSessionBlueprint } from './blueprint-lock-state.ts';
 // 页键的唯一出口（= tab 的 type）。这里要它只为一条判据：顶层快照属于**哪一张图**。
 // 不吃 window.__NODE_PAGE 那个内联三元式 —— 那条早已收成 currentPageKey() 一处（workflow-storage.ts:47）。
 import { currentPageKey } from './wf-workflow-storage.ts';
@@ -436,14 +436,34 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         return true;
     }
 
+    /** 节点里不属于内容段的运行时字段（选中 / 拖拽 / 尺寸 / 量出来的 handleBounds / vue-flow 包进去的
+     *  事件表等）：签指纹前只留「文档真正存得下的那几格」（与 projectGraphForStore 同一口径）。
+     *  否则锁定蓝图里点一下节点（改的只是 selected）或 vue-flow 刷新了 handleBounds，都会被判成
+     *  「内容变了」→ 每次选中都弹「这份蓝图引用是锁定的…刚才的改动没有落到任何地方」的假告警。 */
+    function contentNodeForSig(n: any): any {
+        if (!n || typeof n !== 'object') return n;
+        return { id: n.id, type: n.type, position: n.position ? { x: n.position.x, y: n.position.y } : undefined, data: n.data };
+    }
+
+    /** 边同理：只留文档字段（选中/悬停/动画这些屏上状态不算改动）。 */
+    function contentEdgeForSig(e: any): any {
+        if (!e || typeof e !== 'object') return e;
+        return {
+            id: e.id, source: e.source, target: e.target,
+            sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null,
+            ...(e.data !== undefined ? { data: e.data } : {}),
+        };
+    }
+
     /** 内容段指纹（判「这次退出有没有真改动」：没改就不该把引用标成未保存）。 */
     function contentSigOfDef(sub: any): string {
         const o = (sub && typeof sub === 'object') ? sub : {};
+        const links = Array.isArray(o.links) ? o.links : (Array.isArray(o.edges) ? o.edges : []);
         return JSON.stringify({
             inputs: Array.isArray(o.inputs) ? o.inputs : [],
             outputs: Array.isArray(o.outputs) ? o.outputs : [],
-            nodes: Array.isArray(o.nodes) ? o.nodes : [],
-            links: Array.isArray(o.links) ? o.links : (Array.isArray(o.edges) ? o.edges : []),
+            nodes: (Array.isArray(o.nodes) ? o.nodes : []).map(contentNodeForSig),
+            links: links.map(contentEdgeForSig),
             groups: Array.isArray(o.groups) ? o.groups : [],
         });
     }
@@ -471,6 +491,9 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     function stageBlueprintEdit(entry: any, sub: Record<string, unknown>, beforeSig: string) {
         const data = entry.containerNode?.data;
         if (!data) return;
+        // 「没改」要先于「锁没锁」判：屏上演生出的这次写回只是顺手做的（例如点一下节点改的只是
+        // selected），内容指纹一字未变就不该弹「刚才的改动没有落到任何地方」的假告警。
+        if (contentSigOfDef(sub) === beforeSig) return;
         if (data.locked !== false) {
             setStatus(
                 `这份蓝图引用是锁定的（「${entry.blueprintName || entry.blueprintId}」）：刚才的改动没有落到任何地方 —— 要改共享定义请先右键「Allow Editing of Contents（允许编辑内容）」，只想改本页就选「解包成本页实例」`,
@@ -478,7 +501,6 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
             );
             return;
         }
-        if (contentSigOfDef(sub) === beforeSig) return; // 没改动：标题保持「已解锁·无未保存」
         const id = String(entry.blueprintId || data.blueprintId || '');
         if (!id) return;
         const def = definitionFromContainer({ data: { ...data, subgraph: sub } }, id);
@@ -674,10 +696,14 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
             setStatus(reason, 'warn');
             return { ok: false, inputs: [], outputs: [], note: '', reason };
         }
+        // 右键「新增接口」是用户明确要做的一件事：锁定的蓝图引用若在这里被拒，屏上不会多出任何东西
+        // （用户实拍「好像无效，没有真实出来」）。按 Houdini 的流程（先 Allow Editing of Contents 再编辑），
+        // 这一步先替用户解锁（只进会话内存定义，退出后要 Save Node Type 才落库），再把新伪节点摆出来。
         const blocked = lockedRefBlock(ctx);
+        let unlockedNote = '';
         if (blocked) {
-            setStatus(blocked, 'warn');
-            return { ok: false, inputs: ctx.sub.inputs || [], outputs: ctx.sub.outputs || [], note: '', reason: blocked };
+            allowEditingData(ctx.containerNode.data);
+            unlockedNote = ' · 蓝图原为锁定，已解锁并记入会话内存定义';
         }
         const r = addInterfacePort(ctx.sub, dir);
         if (!r.ok) {
@@ -688,7 +714,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         ctx.sub.outputs = r.outputs;
         syncShellPorts(ctx.containerNode, r);
         refreshInterfaceView();
-        setStatus(r.note || '已新增接口', 'success');
+        setStatus((r.note || '已新增接口') + unlockedNote, 'success');
         return r;
     }
 

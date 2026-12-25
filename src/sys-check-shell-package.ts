@@ -3,7 +3,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import * as VueRuntime from 'vue'
 import type { ShellPackageManifest } from './shell-package-manifest.ts'
-import { checkPackageContract, controlSkinErrors } from './shell-package-contract.ts'
+import { checkPackageContract, controlSkinErrors, serverNetworkPermissionErrors } from './shell-package-contract.ts'
 import { validPorts } from './node-def-schema.ts'
 import { COMFY_PORT_FAMILIES } from './node-port-family-comfy.ts'
 import { uiTypeOf } from './ui-types.ts'
@@ -314,12 +314,8 @@ async function main(): Promise<number> {
     serverInvokeType = typeof backend?.invoke
     // 契约 §9 B4：server.mjs 用了 fetchJson，就必须登记 network.fetch；没登记，运行时 fetchJson 直接抛错，节点“连不上”
     const serverSource = stripComments(fs.readFileSync(path.join(dir, manifest.server!), 'utf8'))
-    if (/\bfetchJson\s*\(/.test(serverSource)) {
-      const permissions = Array.isArray(manifest.permissions) ? manifest.permissions.map(String) : []
-      if (!permissions.includes('network.fetch')) {
-        errors.push('server.mjs 使用 fetchJson，但 manifest.permissions 未登记 network.fetch（契约 §10 B4）')
-      }
-    }
+    const permissions = Array.isArray(manifest.permissions) ? manifest.permissions.map(String) : []
+    for (const msg of serverNetworkPermissionErrors(serverSource, permissions)) errors.push(msg)
     if (!backend!.executors || typeof backend!.executors !== 'object' || Array.isArray(backend!.executors)) {
       errors.push('server.mjs 必须导出 executors 对象')
     } else {

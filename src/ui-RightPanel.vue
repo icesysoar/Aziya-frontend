@@ -38,6 +38,8 @@ import { NODE_SHAPE_NAMES, NODE_SHAPES } from './node-shapes.generated.ts'
 import { shapeForNodeType } from './node-shape-registry.ts'
 import { defaultAssetVariantRegistry, variantOfNode } from './shell-asset-variants.ts'
 import { subgraphEnterDetail } from './node-subgraph-container.ts'
+// 下钻里的接口伪节点（Sub-Network Input / Output #N）不吃「节点未注册」报错卡（它们本来就没有节点包定义）
+import { isInterfaceNodeId } from './node-subgraph-interface.ts'
 // 两枚复用件（与节点模式左栏、应用态板块同一副面板）：宽度框架 + 外壳
 import SidePanel from './ui-SidePanel.vue'
 import BoardShell from '../node-packages/common/BoardShell.vue'
@@ -126,7 +128,7 @@ const rightNodeError = computed<NodeErrorData | null>(() => {
   if (!n) return null
   const type = String(n.type || '')
   const data = (n.data || {}) as Record<string, any>
-  const special = !!(data.blueprintId || data.blueprintName || data.subgraph)
+  const special = !!(data.blueprintId || data.blueprintName || data.subgraph || isInterfaceNodeId(n.id))
   let missingType = false
   if (type && type !== '__unknown__' && !special) {
     if (data.unknown || data.errorReason) missingType = true

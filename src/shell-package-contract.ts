@@ -442,18 +442,35 @@ function checkSelfMadeMenu(dir: string, files: string[]): string[] {
   return errors
 }
 
+/** 后端 server.mjs 联网权限判据（与 CN-01 同口径，供 sys-check 复用）：fetchJson→network.fetch、fetchStream→network.stream 各自独立 */
+export function serverNetworkPermissionErrors(serverSource: string, permissions: string[]): string[] {
+  const set = new Set(permissions.map(String))
+  const errors: string[] = []
+  if (/\bfetchJson\s*\(/.test(serverSource) && !set.has('network.fetch')) {
+    errors.push('server.mjs 使用 fetchJson，但 manifest.permissions 未登记 network.fetch（契约 §10 B4）')
+  }
+  if (/\bfetchStream\s*\(/.test(serverSource) && !set.has('network.stream')) {
+    errors.push('server.mjs 使用 fetchStream，但 manifest.permissions 未登记 network.stream（与 network.fetch 独立，契约 §10 B7）')
+  }
+  return errors
+}
+
 /** CN-01/CN-02：网络与文件读取能力必须在 permissions 登记（缺能力不拦载 = 运行时静默失败） */
 function checkCapabilityDeclarations(dir: string, manifest: ShellPackageManifest, files: string[]): string[] {
   const errors: string[] = []
   const permissions = new Set((Array.isArray(manifest.permissions) ? manifest.permissions : []).map(String))
   const targets = files.filter((rel) => /\.(mjs|js)$/.test(rel) && !rel.startsWith('node_modules/'))
   const fetchCall = /(?<![\w$.])fetch\s*\(/
+  const fetchStreamCall = /(?<![\w$])fetchStream\s*\(/
   const readTextCall = /(?:ctx|context|\bthis)\s*\.\s*(?:readFileText|readFileDataUrl)\s*\(|(?<![\w$.])(?:readFileText|readFileDataUrl)\s*\(/
   for (const rel of targets) {
     let source = ''
     try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
     if (!permissions.has('network.fetch') && fetchCall.test(source)) {
       errors.push(`CN-01 ${rel} 使用了 fetch 但 manifest.permissions 未登记 network.fetch —— 缺能力不拦载，运行时静默失败`)
+    }
+    if (!permissions.has('network.stream') && fetchStreamCall.test(source)) {
+      errors.push(`CN-01 ${rel} 使用了 fetchStream 但 manifest.permissions 未登记 network.stream —— 与 network.fetch 独立，必须单独登记`)
     }
     if (!permissions.has('files.read') && readTextCall.test(source)) {
       errors.push(`CN-02 ${rel} 使用了 readFileText/readFileDataUrl 但 manifest.permissions 未登记 files.read —— 读用户文件须登记权限`)
