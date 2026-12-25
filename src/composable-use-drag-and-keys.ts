@@ -12,8 +12,9 @@
 //    本组函数的引用点（render props / onMounted 回调 / 菜单 action 箭头函数）
 //    全部是运行时才求值，故放靠后安全。
 
-import { reactive } from 'vue';
+import { reactive, ref, onScopeDispose } from 'vue';
 import { logger } from './core-logger.ts';
+import { appendTrailPoint, type WireMode } from './houdini-wire-cursor.ts';
 import { createNodeInstance } from './node-registry.ts';
 // 节点命名那一份判据（重名自动让尾号；用户 2026-10-09 第 11 条）
 import { claimNewNode } from './node-graph-identity.ts';
@@ -152,12 +153,33 @@ export function useDragAndKeys(deps: any) {
     // 这一次划线仍然做完（和人手的操作顺序一致）。
     let cutArmed = false;
     let joinArmed = false;
+    /** Houdini 21 Y/J 上膛态 → 光标随键切换；抬键或窗口失焦立即恢复（手势已起则做完） */
+    const wireCursorMode = ref<WireMode | null>(null);
+    /** 划线期间的屏幕轨迹（仅用于跟手虚线反馈；几何判定仍用 gesture.pts 的流坐标） */
+    const gestureTrail = ref<Point[]>([]);
+    /** 本次划线的模式：抬键后本次划线仍做完，轨迹颜色不能跟着键状态跳变 */
+    const gestureTrailMode = ref<WireMode | null>(null);
     let gesture: {
         mode: 'cut' | 'join' | 'dot';
         pts: Point[];
         ids?: string[];
         index?: number;
     } | null = null;
+
+    function disarmWireMode() {
+        cutArmed = false;
+        joinArmed = false;
+        wireCursorMode.value = null;
+    }
+
+    function onWindowBlur() {
+        if (cutArmed || joinArmed || gestureTrail.value.length) disarmWireMode();
+        gestureTrail.value = [];
+    }
+    if (typeof window !== 'undefined') {
+        window.addEventListener('blur', onWindowBlur);
+        onScopeDispose(() => window.removeEventListener('blur', onWindowBlur));
+    }
 
     function isTextEntry(target: any) {
         return !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
@@ -172,8 +194,7 @@ export function useDragAndKeys(deps: any) {
 
     function onKeyUp(event: any) {
         const k = String(event?.key || '').toLowerCase();
-        if (k === 'y') cutArmed = false;
-        if (k === 'j') joinArmed = false;
+        if (k === 'y' || k === 'j') disarmWireMode();
     }
 
     function onWireGestureDown(event: any) {
@@ -223,6 +244,8 @@ export function useDragAndKeys(deps: any) {
 
         if (!cutArmed && !joinArmed) return;
         gesture = { mode: cutArmed ? 'cut' : 'join', pts: [flowPointAt(event.clientX, event.clientY)] };
+        gestureTrailMode.value = gesture.mode === 'dot' ? null : gesture.mode;
+        gestureTrail.value = [{ x: event.clientX, y: event.clientY }];
         event.preventDefault(); event.stopPropagation();
     }
 
@@ -234,6 +257,7 @@ export function useDragAndKeys(deps: any) {
             syncWireDotStore(edges.value);
         } else {
             gesture.pts.push(p);
+            gestureTrail.value = appendTrailPoint(gestureTrail.value, { x: event.clientX, y: event.clientY });
         }
         event.preventDefault(); event.stopPropagation();
     }
@@ -241,6 +265,8 @@ export function useDragAndKeys(deps: any) {
     function onWireGestureUp(event: any) {
         const g = gesture;
         gesture = null;
+        gestureTrail.value = [];
+        gestureTrailMode.value = null;
         if (!g) return;
         if (g.mode === 'dot') {
             syncWireDotStore(edges.value);
@@ -271,6 +297,7 @@ export function useDragAndKeys(deps: any) {
             setStatus('已剪断 ' + ids.size + ' 条连线', 'info');
         } else {
             const boxes: Record<string, NodeBox> = {};
+            const handles: Record<string, { output: string[]; input: string[] }> = {};
             document.querySelectorAll('.vue-flow__node[data-id]').forEach((node) => {
                 const id = node.getAttribute('data-id') || '';
                 const r = node.getBoundingClientRect();
@@ -278,6 +305,10 @@ export function useDragAndKeys(deps: any) {
                 const a = flowPointAt(r.left, r.top);
                 const b = flowPointAt(r.right, r.bottom);
                 boxes[id] = { id, x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+                // 真实渲染的把手：与手写拖拽同一批候选，避免 def 里的 widget 控件名冒充端口
+                const idsOf = (sel: string) => Array.from(node.querySelectorAll(sel))
+                    .map((h) => h.getAttribute('data-handleid') || '').filter(Boolean);
+                handles[id] = { output: idsOf('.vue-flow__handle.source'), input: idsOf('.vue-flow__handle.target') };
             });
             const order = orderNodesByDraw(nodes.value as any[], g.pts, boxes);
             if (order.length < 2) { setStatus('这一划要经过至少两颗节点', 'info'); return; }
@@ -285,6 +316,7 @@ export function useDragAndKeys(deps: any) {
                 getNodeDef,
                 handleOf: portHandleId,
                 canConnect: (p) => typeof canConnect === 'function' && !!canConnect(p),
+                handlesOf: (id) => handles[id],
             });
             if (!planned.length) { setStatus('这一划没有连出新线（端口不兼容或已经连过）', 'info'); return; }
             for (const p of planned) onConnect(p);
@@ -530,8 +562,8 @@ export function useDragAndKeys(deps: any) {
         toggleBypass: () => { onToggleBypassViaKey(); },
         // 与旧 switch 同名（case 'rotateInputConnections'）：Shift+R 旋转输入连接
         rotateInputConnections: () => { if (typeof onRotateInputConnections === 'function') onRotateInputConnections(); },
-        armWireCut: () => { cutArmed = true; setStatus('按住 Y 拖过要剪断的连线', 'info'); },
-        armWireJoin: () => { joinArmed = true; setStatus('按住 J 划过要顺次连接的节点', 'info'); },
+        armWireCut: () => { cutArmed = true; wireCursorMode.value = 'cut'; setStatus('按住 Y 拖过要剪断的连线', 'info'); },
+        armWireJoin: () => { joinArmed = true; wireCursorMode.value = 'join'; setStatus('按住 J 划过要顺次连接的节点', 'info'); },
         toggleFlipH: () => { onToggleFlipH(); },
         flipV: () => {
             const selected = nodes.value.filter((n: any) => n.selected);
@@ -560,6 +592,9 @@ export function useDragAndKeys(deps: any) {
     } satisfies Record<CommandHandlerId, () => void>;
 
     return {
+        wireCursorMode,
+        gestureTrail,
+        gestureTrailMode,
         onDragStart,
         onDrop,
         onDragOver,

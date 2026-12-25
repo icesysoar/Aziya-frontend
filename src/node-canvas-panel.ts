@@ -116,6 +116,10 @@ import {
 } from './core-execution-status.ts';
 // 小地图 Houdini 视觉风格与着色判据（开关控件仍走注册表唯一出口）
 import { minimapNodePaint, HOUDINI_MINIMAP_STYLE } from './composable-use-minimap.ts';
+// Houdini 21 Y 剪线 / J 顺次连线：按下即换光标 + 划过留跟手轨迹（光标图形与热点取自官方 cut.svg / stitch.svg）
+import {
+    wireCursorOf, wireGestureTrailPoints, HOUDINI_WIRE_GESTURE_STYLE,
+} from './houdini-wire-cursor.ts';
 import { controlOf } from './core-registry.ts';
 const MinimapToggle = controlOf('toggle');
 
@@ -1335,6 +1339,9 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // P4: 拖拽建节点 + 键盘快捷键 + 剪贴板/对齐分布 内聚抽取；⚠️ 锚点刻意放最后: onKeyDown 依赖 onDuplicateNodes/onSave/onRun/onClear 等由其它；composable 以 const 解构产出的符号, 必须等它们声明完才能传入 (否则 TDZ)；本组函数的引用点 (render props / onMounted 回调 / 菜单 action 箭头函数) 都是运行时才求值, 故安全
         const {
+            wireCursorMode,
+            gestureTrail,
+            gestureTrailMode,
             onDragStart,
             onDrop,
             onDragOver,
@@ -1735,8 +1742,11 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         // nodes-66 PM 七次驳回 三: 应用态(编辑/使用)挂 np-canvas--app 类；→ alpha-node-layout-fix.css 据此隐藏 .vue-flow__handle（编排态保留）
                         class: (appCanvasActive.value ? 'np-canvas np-canvas--app' : 'np-canvas')
                             // 在子图里（2026-10-29 用户裁定）：画布内嵌一圈蓝图色描边 —— 横幅之外的；第二处「你在子图里」的空间提示，且随视口滚动/缩放永远在场
-                            + (_subgraphStack.value.length > 0 ? ' np-canvas--in-subgraph' : ''),
-                        style: 'flex:1;min-width:0;min-height:0;position:relative;background:var(--bg-color)',
+                            + (_subgraphStack.value.length > 0 ? ' np-canvas--in-subgraph' : '')
+                            // Houdini Y/J 上膛：整棵子树换官方剪刀/针线光标
+                            + (wireCursorMode.value ? ' is-wire-armed' : ''),
+                        style: 'flex:1;min-width:0;min-height:0;position:relative;background:var(--bg-color)'
+                            + (wireCursorMode.value ? ';--an-wire-cursor:' + wireCursorOf(wireCursorMode.value) : ''),
                         'data-render-mode': renderMode.value,
                         onDrop: onDrop,
                         onDragover: onDragOver,
@@ -2172,6 +2182,22 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                 h(ConfirmDialog),
                 // J3: 拾色器弹窗 (命令式, 全局单例)；画布上那颗点 = **大电缆**，只表示这一族进出有线；接线不落在它上面；（用户 2026-11-03 纠正：「节点上的那条线是大电缆，你接线的时候还需要接大电缆吗？不需要的」）；整条连线只在属性栏里完成：从输入/输出拖出扇形 → 线从扇形中心出来 → 落点也只能是属性栏里的行
                 h(ColorPickerModal),
+                // Houdini Y/J 划线期间的跟手虚线：只做视觉反馈，命中判定仍走流坐标 gesture.pts
+                (gestureTrail.value.length >= 2 && gestureTrailMode.value)
+                    ? h('svg', {
+                        class: 'alpha-wire-gesture-trail',
+                        style: 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;zIndex:9999',
+                    }, [
+                        h('polyline', {
+                            points: wireGestureTrailPoints(gestureTrail.value),
+                            fill: 'none',
+                            stroke: HOUDINI_WIRE_GESTURE_STYLE[gestureTrailMode.value].stroke,
+                            'stroke-width': 1.5,
+                            'stroke-dasharray': HOUDINI_WIRE_GESTURE_STYLE[gestureTrailMode.value].dash,
+                            'stroke-linecap': 'round',
+                        }),
+                    ])
+                    : null,
             ]);
             } catch (renderErr) {
                 logger.error('[CanvasPanel] render 异常:', renderErr);

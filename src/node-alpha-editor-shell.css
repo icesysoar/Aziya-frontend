@@ -982,3 +982,10 @@
 @media (max-width: 639px) {
     .node-editor-shell .alpha-mkt__remote .azb__input { flex: 1 1 100%; }
 }
+
+/* Houdini 21 Y 剪线 / J 顺次连线：上膛后整块画布换成官方 cut.svg / stitch.svg 光标。
+   --an-wire-cursor 由画布根节点按 wireCursorOf(mode) 注入；!important 压过 vue-flow 自带 grab/default。 */
+.node-editor-shell .np-canvas.is-wire-armed,
+.node-editor-shell .np-canvas.is-wire-armed * {
+    cursor: var(--an-wire-cursor, crosshair) !important;
+}

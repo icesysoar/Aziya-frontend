@@ -99,6 +99,38 @@ describe('J 顺次连线 — 顺序记住起步方向，重复划过不重复连
             sourceHandle: 'type:out:STRING', targetHandle: 'type:input:STRING',
         }])
     })
+
+    it('能力包 widgets 混进 input.required 时，按真实把手连（复现真机「这一划没有连出新线」）', () => {
+        const capDefs: Record<string, any> = {
+            P: {
+                output_name: ['OUT'], output_port_types: { OUT: 'STRING' },
+                input: { required: { template: ['text', {}], missing: ['combo', {}] }, optional: { DATA: ['JSON', {}] } },
+                input_order: { required: ['template', 'missing'], optional: ['DATA'] },
+                input_port_types: { template: 'STRING', missing: 'STRING', DATA: 'JSON' },
+            },
+        }
+        const capNodes = [{ id: 'a', type: 'P' }, { id: 'b', type: 'P' }]
+        const real: Record<string, { output: string[]; input: string[] }> = {
+            a: { output: ['type:OUT:STRING'], input: ['type:IN:STRING'] },
+            b: { output: ['type:OUT:STRING'], input: ['type:IN:STRING'] },
+        }
+        // 只放行 DOM 上真实存在的把手对（与 checkConnectionRules 一致）
+        const canConnect = (p: any) => p.sourceHandle === 'type:OUT:STRING' && p.targetHandle === 'type:IN:STRING'
+        const base = {
+            getNodeDef: (t: string) => capDefs[t],
+            handleOf: (n: string, t: string) => `type:${n}:${t}`,
+            canConnect,
+        }
+        // 旧路径从 def 推 → 先撞 widget 名 template/missing → 被闸拒 → 空
+        expect(planJoinConnections(capNodes, [], ['a', 'b'], base)).toEqual([])
+        expect(planJoinConnections(capNodes, [], ['a', 'b'], {
+            ...base,
+            handlesOf: (id: string) => real[id],
+        })).toEqual([{
+            source: 'a', target: 'b',
+            sourceHandle: 'type:OUT:STRING', targetHandle: 'type:IN:STRING',
+        }])
+    })
 })
 
 describe('快捷键表 — Y/J 只认单键', () => {
