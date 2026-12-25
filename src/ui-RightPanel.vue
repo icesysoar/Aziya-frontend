@@ -996,7 +996,7 @@ const MdText = defineComponent({
 <style scoped>
 /* 外壳（表面 / 头 / 页签 / 正文滚动）归 BoardShell，宽度与把手归 SidePanel ——
    这一栏不再自画容器与拖拽条。留在这里的只有本栏独有的那几格。 */
-.rsp-title-input { width: 100%; min-width: 140px; font: var(--an-font-input); padding: 2px 6px; border: 1px solid var(--an-border); background: var(--an-input); color: var(--an-card-foreground); }
+.rsp-title-input { width: 100%; min-width: 140px; font: var(--an-font-input); padding: 2px 6px; border: 1px solid var(--an-border); border-radius: 0; background: var(--an-input); color: var(--an-card-foreground); }
 /* 按钮皮肤一律归壳：模板里的按钮都已挂壳按钮基类 azb__btn + an-control-btn（页签挂
    azb__tab + an-control-btn）并带 data-shell-control="button"；下面 rsp-* 只作布局 / 选中态 /
    特殊尺寸钩子，不再复写字体·颜色·背景·边框·圆角·内衬·悬停那一整套皮肤（第二套皮肤迟早漂移）。
@@ -1005,9 +1005,9 @@ const MdText = defineComponent({
 .rsp-tab { display: inline-flex; align-items: center; height: var(--azb-tab-h); }
 /* 2026-10-21 用户裁定（「右侧菜单栏也一样是满的；满了还超出才显示滑条」）：这一栏改成纵向 flex —— 下面「节点内容」才能吃掉剩余高度，而不是被一个固定上限截断；内衬与滚动归壳的正文（.azb__body），这里不再写第二份，否则是双倍缩进 + 两根滚动条 */
 .rsp-content { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.rsp-section-title { font: var(--an-font-caption); font-weight: 600; color: var(--an-muted-foreground, #8e8e93); margin-bottom: 8px; }
+.rsp-section-title { font: var(--an-font-caption); font-weight: 600; color: var(--an-muted-foreground); margin-bottom: 8px; }
 .rsp-section-title--sub { margin-top: 12px; }
-.rsp-empty { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); padding: 12px 0; text-align: center; }
+.rsp-empty { font: var(--an-font-caption); color: var(--an-muted-foreground); padding: 12px 0; text-align: center; }
 .rsp-params { display: flex; flex-direction: column; }
 /* 节点内容预览 (2026-10-01): 盒子只负责定高 + 描边, 内部布局/滚动全归 NodeContent 自己；（与 DockNodePanel 同一分工）。定高而非 flex:1 —— 面板还要往下排可编辑字段；预览跟着面板高度长会把字段挤出视口 */
 .rsp-nodeview { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; margin-bottom: 12px; }
@@ -1021,21 +1021,38 @@ const MdText = defineComponent({
   overflow-y: auto;
   overflow-x: hidden;
 }
-/* 参数行 = ComfyUI 那一档形状（用户 2026-10-07：「我们右侧属性栏对齐 comfyUI」；并订正范围是**整条栏**不是单个框）。原来这里是「标签在左、控件 140px 挤在右」；于是长参数名被省略号吃掉、下拉与文本框只有 140px 宽 —— 图1 里那个 text 框又窄又矮就是它；ComfyUI 的是**标签独占一行、控件满宽在标签下方**：现在同一形状 */
-.rsp-param-row { display: flex; flex-direction: column; align-items: stretch; }
-/* 标签行: 名字 + ↺ 重置钮左右分任（2026-10-16 ComfyUI WidgetActions 的 resetToDefault） */
-.rsp-param-head { display: flex; align-items: center; justify-content: space-between; }
-.rsp-param-label { font: var(--an-font-caption); color: var(--an-card-foreground, #f5f5f7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 参数行 = Houdini 21 Parameter Editor 两列形状（左标签、右控件，1px 行分隔）：
+   宽度从 320px 栏里按 40% / 余宽分配，控件不再被 ComfyUI 上下堆叠挤成窄条。 */
+.rsp-param-row {
+  display: grid;
+  grid-template-columns: minmax(72px, 40%) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--an-control-gap-sm) var(--an-control-gap);
+  min-height: 26px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--an-divider);
+}
+/* 标签列: 名字 + 已接线标记 + ↺ 重置钮（比原版多保留的实用读数） */
+.rsp-param-head { display: flex; align-items: center; gap: var(--an-control-btn-gap); min-width: 0; }
+.rsp-param-label { flex: 1 1 auto; min-width: 0; font: var(--an-font-caption); color: var(--an-muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rsp-param-group {
+  padding: 4px 8px;
+  background: var(--an-bg-soft);
+  border-top: 1px solid var(--an-divider);
+  border-bottom: 1px solid var(--an-divider);
+  font: var(--an-font-caption);
+  font-weight: 600;
+  color: var(--an-card-foreground);
+}
 /* ：`.rsp-control*` 那套盒子整块退役 —— 参数行改吃注册表控件（`.alpha-widget*` / `.an-*`
    皮肤一处画盒子），这栏只保留行版面。留着旧规则就是第二份可漂移的长相。 */
 /* ─── 2026-10-16 ComfyUI 化新增一组 ─────────────────────────────── */
 /* 搜索行已搬进壳的 strip 并吃共享 .azb__searchrow（与左栏同一行同一内衬）；这里只留行与正文的间距。旧版 .rsp-search 把私有盒子套在 AnSearch 根上（盒套盒）；与左栏长两种样子 —— 形状归 widget 皮肤唯一一份，已整段撤掉 */
 .rsp-search-row { margin-bottom: 6px; }
-/* 分组头: 折叠chevron + 组名 + 组级动作（↻ 重置全部）。无边框流式排布——
-   边框交给「节点内容」盒子和参数控件自己，头再套一层框就是第三重边框。 */
-.rsp-section-head { display: flex; align-items: center; gap: 6px; padding: 4px 2px; cursor: pointer; user-select: none; }
-.rsp-section-label { font: var(--an-font-caption); font-weight: 600; color: var(--an-muted-foreground, #8e8e93); flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rsp-section-chevron { color: var(--an-muted-foreground, #8e8e93); transition: transform 0.15s ease; flex: 0 0 auto; }
+/* 分组头（Houdini folder 条）：几何与上下细分隔线归 ui-right-side-panel.css 的 Houdini 段，
+   这里只留 chevron 与标签的字色/排布，不再写第二份 padding 与边框。 */
+.rsp-section-label { font: var(--an-font-caption); font-weight: 600; color: var(--an-card-foreground); flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rsp-section-chevron { color: var(--an-card-foreground); transition: transform 0.15s ease; flex: 0 0 auto; }
 .rsp-section-chevron.is-collapsed { transform: rotate(-90deg); }
 /* 小图标钮（↻ 组级重置 / ↺ 行级重置）：皮肤骨架挂壳 azb__btn azb__btn--icon an-control-btn
    （字形居中 / 悬停 / 圆角 4px / 字形档归壳），这里只留「不参与收缩 + 方钮边长」两格版面，
@@ -1049,13 +1066,13 @@ const MdText = defineComponent({
 }
 /* 多选列表 + 一句实话 */
 .rsp-multisel { display: flex; flex-direction: column; }
-.rsp-hint { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); padding: 8px 0; }
+.rsp-hint { font: var(--an-font-caption); color: var(--an-muted-foreground); padding: 8px 0; }
 /* 设置页: 色板 6×2 网格（ComfyUI SetNodeColor 同款预设思路，色板共读 lib/node-groups） */
 .rsp-settings { display: flex; flex-direction: column; }
 .rsp-setting-block { margin-bottom: 12px; }
-.rsp-setting-label { font: var(--an-font-caption); color: var(--an-card-foreground, #f5f5f7); margin-bottom: 6px; }
+.rsp-setting-label { font: var(--an-font-caption); color: var(--an-card-foreground); margin-bottom: 6px; }
 .rsp-setting-row { display: flex; align-items: center; justify-content: space-between; }
-.rsp-setting-hint { font: var(--an-font-caption); color: var(--an-muted-foreground, #8e8e93); margin-top: 6px; }
+.rsp-setting-hint { font: var(--an-font-caption); color: var(--an-muted-foreground); margin-top: 6px; }
 .rsp-swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--an-control-gap-sm); }
 /* 色板格：壳按钮基类给透明底 / 描边 / 光标 / 悬停；这里只留「满格宽、方钮无内衬、4px 圆角档」
    与选中外环 —— 每枚的底色仍是模板 :style="{ background: c }" 绑定的节点颜色（业务必需）。
@@ -1063,9 +1080,9 @@ const MdText = defineComponent({
 .rsp-swatch {
   width: 100%;
   padding: 0;
-  border-radius: var(--an-control-radius-sm);
+  border-radius: var(--an-radius-2xs);
 }
-.rsp-swatch.is-on { outline: calc(var(--an-control-border-width) * 2) solid var(--an-primary, #2d9089); outline-offset: var(--an-control-border-width); }
+.rsp-swatch.is-on { outline: calc(var(--an-control-border-width) * 2) solid var(--an-primary); outline-offset: var(--an-control-border-width); }
 /* 形状面板（Houdini 图3）：6 列网格，每格画 Houdini 真 outline；选中态与色板同一档 */
 .rsp-shapes { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--an-control-gap-sm); }
 /* 形状格：壳按钮基类给描边 / 底色 / 悬停 / 居中；这里只留格高（瓦片 24 + 间距 6 = 30px）、
@@ -1075,9 +1092,9 @@ const MdText = defineComponent({
   width: 100%;
   height: calc(var(--an-control-tile-size) + var(--an-control-gap-sm));
   padding: var(--an-control-btn-gap);
-  border-radius: var(--an-control-radius-sm);
+  border-radius: var(--an-radius-2xs);
 }
-.rsp-shape.is-on { outline: calc(var(--an-control-border-width) * 2) solid var(--an-primary, #2d9089); outline-offset: var(--an-control-border-width); }
+.rsp-shape.is-on { outline: calc(var(--an-control-border-width) * 2) solid var(--an-primary); outline-offset: var(--an-control-border-width); }
 .rsp-shape svg { width: 100%; height: 100%; }
 .rsp-shape svg polygon { fill: currentColor; }
 /* 子图概览那颗「进入子图」：壳按钮基类（azb__btn an-control-btn）给描边 / 圆角 / 底色 / 字色 / 悬停；
@@ -1090,22 +1107,22 @@ const MdText = defineComponent({
 /* 信息页: 输入/输出简表 */
 .rsp-io-row { display: flex; align-items: center; justify-content: space-between; font: var(--an-font-caption); padding: 2px 0; }
 
-.rsp-io-name { color: var(--an-card-foreground, #f5f5f7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rsp-io-type { color: var(--an-muted-foreground, #8e8e93); flex: 0 0 auto; }
+.rsp-io-name { color: var(--an-card-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rsp-io-type { color: var(--an-muted-foreground); flex: 0 0 auto; }
 /* 信息页说明: md-lite 共享映射的 rsp-help 皮肤（与 alpha-help 浮层同结构不同前缀） */
-.rsp-help { display: flex; flex-direction: column; gap: 6px; font: var(--an-font-caption); color: var(--an-card-foreground, #f5f5f7); }
+.rsp-help { display: flex; flex-direction: column; gap: 6px; font: var(--an-font-caption); color: var(--an-card-foreground); }
 .rsp-help__h { font-weight: 600; }
 .rsp-help__h--2 { margin-top: 2px; }
 .rsp-help__p { margin: 0; }
 .rsp-help__list { display: flex; flex-direction: column; gap: 6px; }
 .rsp-help__li { display: flex; gap: 6px; }
-.rsp-help__bullet { color: var(--an-muted-foreground, #8e8e93); flex: 0 0 auto; }
-.rsp-help code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--an-input, #232325); border-radius: var(--an-radius-sm); padding: 0 4px; }
+.rsp-help__bullet { color: var(--an-muted-foreground); flex: 0 0 auto; }
+.rsp-help code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--an-input); border-radius: var(--an-radius-sm); padding: 0 4px; }
 .rsp-info-table { width: 100%; border-collapse: collapse; font: var(--an-font-caption); }
-.rsp-info-key { color: var(--an-muted-foreground, #8e8e93); padding: 4px 8px 4px 0; }
-.rsp-info-val { color: var(--an-card-foreground, #f5f5f7); }
+.rsp-info-key { color: var(--an-muted-foreground); padding: 4px 8px 4px 0; }
+.rsp-info-val { color: var(--an-card-foreground); }
 .rsp-node-item { font: var(--an-font-caption); padding: 4px 8px; }
-.rsp-node-item--selected { background: var(--content-hover-bg, rgba(255, 255, 255, 0.08)); }
-.rsp-node-type { color: var(--an-card-foreground, #f5f5f7); }
-.rsp-node-id { color: var(--an-muted-foreground, #8e8e93); }
+.rsp-node-item--selected { background: var(--an-bg-soft); }
+.rsp-node-type { color: var(--an-card-foreground); }
+.rsp-node-id { color: var(--an-muted-foreground); }
 </style>

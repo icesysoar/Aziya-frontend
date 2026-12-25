@@ -1913,9 +1913,11 @@
   position: absolute; left: 16px; top: 50%; transform: translate(0, -50%);
   z-index: var(--an-z-node-page); display: flex; flex-direction: column;
   width: min(680px, 56%); height: min(560px, 76%);
-  background: var(--an-card); border: 1px solid var(--an-border);
-  border-radius: var(--an-radius-lg); overflow: hidden;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.32);
+  /* 2026-12-25 与右侧属性栏同步 Houdini Pane 语言：1px 板缘 + 2px 极细圆角 + 无投影
+     （UIDark.hcs: PaneBorder / PaneTabEdges；关联：感叹号入口 + 应用 DockNodePanel 共用本壳） */
+  background: var(--an-card); border: 1px solid var(--an-plate-border);
+  border-radius: var(--an-radius-2xs); overflow: hidden;
+  box-shadow: none;
 }
 .alpha-node-page__head {
   flex: 0 0 auto; display: flex; align-items: center; gap: 8px;

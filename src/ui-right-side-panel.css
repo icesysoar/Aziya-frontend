@@ -1,10 +1,11 @@
-/* standalone/right-side-panel.css — 右侧属性面板样式
+/* ui-right-side-panel.css — 右侧属性面板样式
  *
- * 对齐 ComfyUI 原版 RightSidePanel (GraphView-DMrLvdkX.js L12940):
- *   - 宽度 320px, 背景色 comfy-menu-bg
- *   - 标题栏 + Tab 栏 + 内容区
- *   - 字体 >= 12px
- *   - 颜色策略: 黑/白 + 主色 var(--an-primary)
+ * 2026-12-25 对齐 Houdini 21 Parameter Editor / Pane 视觉标准（不外包给包作者）：
+ *   - 依据 `config/UIDark.hcs` / `UILight.hcs`：PaneBorder、PaneTabEdges、
+ *     PaneTabActive/Inactive、PaneTabMarker、GroupBorder、TextboxBorderPrimary、EDIT_BG。
+ *   - 1px 板缘 + 方角 + 无投影；页签平涂 + 主色下划线标记（PaneTabMarker）；
+ *     参数行左标签右控件两列；folder 头 1px 细分隔条 + 板面浅底。
+ *   - 全部颜色取壳 token，跟随明暗主题；比原版多保留搜索/折叠/重置/已接线/错误视图。
  */
 
 /* ── aziya: 工作流重命名弹窗 (NodeLibraryPanel, 复用 alpha-lib-defdialog 浮层) ── */
@@ -56,7 +57,9 @@
 .right-side-panel {
   width: 320px;
   background: var(--an-card);
-  border-left: 1px solid var(--border-subtle);
+  border-left: 1px solid var(--an-plate-border);
+  border-radius: 0;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -196,7 +199,7 @@
   font: var(--an-font-caption);
 }
 .rsp-info-table tr {
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--an-divider);
 }
 .rsp-info-key {
   padding: 6px 8px 6px 0;
@@ -271,6 +274,79 @@
   font: var(--an-font-micro);
   color: var(--an-muted-foreground);
   font-family: var(--font-family-mono, monospace);
+}
+
+/* ─── Houdini 21 Parameter Editor 视觉标准（2026-12-25）──────────────────
+   依据本机 Houdini 21.0.440 `config/UIDark.hcs` / `UILight.hcs`：
+   PaneBorder(1px)、PaneTabEdges(1px)、PaneTabActive/Inactive(平涂)、
+   PaneTabMarker(选中色下划线)、GroupBorder(细分隔)、TextboxBorderPrimary(细边)；
+   形态 = 方角 + 左标签右控件两列 + folder 细分隔条。只锁属性栏，不动其它板的 .azb__tab。 */
+.right-side-panel .azb__tabs {
+  gap: 0;
+  padding: 0 var(--azb-pad);
+  border-bottom: 1px solid var(--an-plate-border);
+}
+.right-side-panel .azb__tab {
+  border-radius: 0;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--an-muted-foreground);
+  padding: 5px 10px 4px;
+  font-size: var(--an-text-sm);
+}
+.right-side-panel .azb__tab:hover {
+  background: var(--an-bg-soft);
+  color: var(--an-card-foreground);
+}
+.right-side-panel .azb__tab.is-on {
+  background: var(--an-bg-soft);
+  color: var(--an-card-foreground);
+  border-bottom: 2px solid var(--an-primary);
+}
+
+/* 参数行：左标签（40%）+ 右控件（余宽）+ 行尾重置钮，1px 行分隔 —— 与 Houdini 参数编辑器同列对齐 */
+.right-side-panel .cap-panel {
+  padding: 4px var(--azb-pad) 8px;
+  gap: 4px;
+}
+.right-side-panel .cap-panel__fields { gap: 0; }
+.right-side-panel .cap-panel__row--comfy {
+  display: grid;
+  grid-template-columns: minmax(72px, 40%) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--an-control-gap-sm) var(--an-control-gap);
+  min-height: 26px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--an-divider);
+}
+.right-side-panel .cap-panel__row--comfy .cap-panel__label {
+  width: auto;
+  padding-right: 0;
+  color: var(--an-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.right-side-panel .cap-panel__row--comfy .cap-panel__ctl { width: 100%; }
+
+/* folder 分组头：板面浅底 + 上下 1px 细分隔线（GroupBorder），紧凑 26px 行高 */
+.right-side-panel .rsp-section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 4px 8px;
+  background: var(--an-bg-soft);
+  border-top: 1px solid var(--an-divider);
+  border-bottom: 1px solid var(--an-divider);
+  cursor: pointer;
+  user-select: none;
+}
+.right-side-panel .rsp-section-head .rsp-section-label {
+  font: var(--an-font-caption);
+  font-weight: 600;
+  color: var(--an-card-foreground);
 }
 
 /* 批次 3 · 右侧属性面板窄屏夹取（仅 <1024；桌面 320px 零改动） */
