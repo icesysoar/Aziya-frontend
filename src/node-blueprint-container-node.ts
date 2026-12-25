@@ -19,6 +19,8 @@ import { useNodeResize } from './composable-use-node-resize.ts';
 import { nodeStatus } from './core-execution-status.ts';
 // HDA 1:1 三态徽标（锁 / 开锁 / 开锁+未保存点）的唯一判据
 import { blueprintBadgeOf } from './blueprint-lock-state.ts';
+// 牌面四槽旗标点击派发（与普通节点同一入口；显示旗点亮时就是板右端蓝条）
+import { dispatchNodeFlagToggle } from './node-flag-family-wiring.ts';
 import { logger } from './core-logger.ts';
 
 // 蓝图容器节点类型色 (对齐设计规范 --an-type-blueprint)
@@ -314,6 +316,10 @@ export default defineComponent({
           // 原名灰显第二行（Houdini 双名）：只有属性栏改过名（data.title 与原名不同）才出现
           origName: origName && origName !== name ? origName : '',
           onToggle: onDoubleClick,
+          // 四槽旗标按钮与普通节点同一派发口（显示旗 = 蓝条、锁/忽略/模板各亮各槽）
+          onFlagClick: (slot: number, e: MouseEvent) => {
+            dispatchNodeFlagToggle(props.id, name, slot, !!(e && e.shiftKey));
+          },
           // 双击名字也进子图（Houdini 双击节点任意处 = 进入）；改名走属性栏（与节点显示同一条链）
           iconOverride: (props.data && props.data.bpIcon) ? String(props.data.bpIcon) : 'subnet',
           chipColor: 'var(--an-subnet-folder)',

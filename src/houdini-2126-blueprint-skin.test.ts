@@ -24,9 +24,14 @@ describe('Houdini subnet 壳（只改蓝图，不碰普通节点）', () => {
   it('板内左上小锁角标（无外挂圆钮，不压端口圆点）', () => {
     expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__bp-corner\s*\{[^}]*top:\s*3px[^}]*left:\s*4px[^}]*border:\s*0/)
   })
-  it('只有一个外形：根 outline 关掉、旗标层/形状环不画、选中改黄框（2026-12-25 用户实拍「叠加了两个外形」）', () => {
+  it('只有一个外形：根 outline 关掉、形状环不画、旗标按钮保留可点、选中改黄框（2026-12-25 用户实拍「叠加了两个外形」；旗标按钮每个节点都有，蓝图也有）', () => {
     expect(css).toMatch(/\.node-editor-shell \.alpha-node\.alpha-node--bp-tile\s*\{[^}]*outline:\s*none\s*!important/)
-    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__plate-flags,\s*\.node-editor-shell \.alpha-node--bp-tile \.alpha-node__plate-ring\s*\{\s*display:\s*none/)
+    expect(css).toMatch(/\.node-editor-shell \.alpha-node--bp-tile \.alpha-node__plate-ring\s*\{\s*display:\s*none/)
+    // 旗标层（四槽按钮）不再隐藏：显示旗点亮时就是板右端蓝条
+    expect(css).not.toMatch(/\.alpha-node--bp-tile \.alpha-node__plate-flags[^{]*\{[^}]*display:\s*none/)
+    const bp = read('node-blueprint-container-node.ts')
+    expect(bp).toMatch(/onFlagClick:\s*\(slot:\s*number,\s*e:\s*MouseEvent\)/)
+    expect(bp).toMatch(/dispatchNodeFlagToggle\(props\.id,\s*name,\s*slot,/)
     expect(css).toMatch(/\.alpha-node--bp-tile\.alpha-node--selected \.alpha-node__plate-outline\s*\{[^}]*stroke:\s*#eef81c/)
     // 单层偏移影（白板第二层），不再叠板体柔影 / 黑色大块影
     expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__plate\s*\{[^}]*filter:\s*drop-shadow\(5px 5px 0 var\(--an-bp-shadow\)\)/)

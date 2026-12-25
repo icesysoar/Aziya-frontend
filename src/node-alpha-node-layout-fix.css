@@ -2782,11 +2782,10 @@
 .node-editor-shell .alpha-node--bp-tile .alpha-node__plate {
   filter: drop-shadow(5px 5px 0 var(--an-bp-shadow));
 }
-/* 蓝图壳的「牌面外形」只由 plate 的三个多边形说：body 白板 + outline 一条轮廓。
-   旗标层（红锁旗 / 蓝显示旗）与形状环在蓝图壳上是多余的第二层色块/第二道圈
-   （用户 2026-12-25：叠加两个外形、多了好几个东西）—— 蓝图壳一律不画；
-   锁定状态看左上角的小锁，忽略/静音/输出仍由 outline 颜色以外的既有钩子表达 */
-.node-editor-shell .alpha-node--bp-tile .alpha-node__plate-flags,
+/* 蓝图壳的「牌面外形」只由 plate 的 body 白板 + outline 一条轮廓说。
+   形状环（plate-ring）在蓝图壳上是多余的第二道圈，不画；
+   但四槽旗标按钮**保留**（用户 2026-12-25：「每个节点都有这个按钮，包括蓝图版的也有」）：
+   显示旗点亮时它就是原版板右端那根蓝色竖条，锁定/忽略/模板各占自己槽位，与普通节点同一套 */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__plate-ring {
   display: none;
 }
