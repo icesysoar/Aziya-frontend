@@ -2224,7 +2224,7 @@ function cancelPageEdit() {
         <div class="azb-aux__body">
           <SettingsModal v-if="auxTab === 'settings'" :open="true" @close="closeSettingsPopout()" />
           <div v-else class="azb-logpop-body">
-            <LogPanel :logs="ui.executionLogs" :node-timings="ui.nodeTimings" @clear="ui.clearExecutionLogs()" />
+            <LogPanel :logs="ui.executionLogs" @clear="ui.clearExecutionLogs()" />
           </div>
         </div>
       </div>
@@ -2245,7 +2245,6 @@ function cancelPageEdit() {
       <div class="azb-logpop-body">
         <LogPanel
           :logs="ui.executionLogs"
-          :node-timings="ui.nodeTimings"
           @clear="ui.clearExecutionLogs()"
         />
       </div>
@@ -2321,7 +2320,7 @@ function cancelPageEdit() {
           @close="closeAuxPanel"
         />
         <div v-else class="azb-logpop-body">
-          <LogPanel :logs="ui.executionLogs" :node-timings="ui.nodeTimings" @clear="ui.clearExecutionLogs()" />
+          <LogPanel :logs="ui.executionLogs" @clear="ui.clearExecutionLogs()" />
         </div>
       </div>
     </div>

@@ -91,7 +91,7 @@
 | 设置页（模型 / 通用 / 快捷键 / 关于 + 外观等） | `src/node-alpha-settings.css` | `<1024` 侧栏 `min-width 168 / max-width 200`（内联拖宽值被上限夹住）、内容区内边距 32→20；`≤639` 对话框改纵向、侧栏改顶部横向滚动分类条（`width:auto !important`、隐藏标题与拖手）、内容内边距 16、设置行 `flex-wrap` 且说明占满一行、下拉 `min-width:0 / flex:1 1 160px`、快捷键表与模型编辑网格 `1fr` 单列（表头隐藏）、关于页 hero/信息行可换行、技术栈网格独占整行 |
 | 聊天工作台 | `src/ui-ChatWorkbench.vue`、`src/ui-chat-workbench.css` | `<1024` 三栏改单列主区（`minmax(0,1fr)`），左右栏改 `position:absolute` 抽屉（宽 `min(320px, 86vw)`，`.is-open` 显形），顶栏新增仅窄屏可见的 `cw__drawer-btn` 两枚开关 + 遮罩 `.cw__scrim` 点击收起，气泡 `max-width:100%`，副标题隐藏；`≤639` 消息与输入区间距收紧、输入脚注可换行。桌面档开关 `display:none`、两栏原样 |
 | AI 浏览器 | `src/ui-ShellBrowserView.vue` | 原 `@media (max-width: 820px)` 收编为 639 块；`<1024` `.azb-rail--open` 宽度夹到 `min(--rail-w, 72vw)`；`≤639` 顶栏隐藏低频图标钮（拾取/Agent/登录，登录仍在菜单内）、地址栏站点名限宽 84px、主页设置浮层贴边、主页目录单列 |
-| 日志页 | `src/ui-LogPanel.vue` | `<1024` 工具条/行/运行列表内边距收紧；`≤639` 搜索行独占整行、筛选器等分、隐藏节点/页面胶囊、行高放开为自适应、消息两行折行（`-webkit-line-clamp: 2`）、端口页签提示隐藏、端口原文列最小宽降到 180 |
+| 日志页 | `src/ui-LogPanel.vue` | `<1024` 工具条/表格单元/运行列表内边距收紧；`≤639` 搜索行独占整行、筛选器等分、隐藏上下文列、压缩时间/来源列宽、消息两行折行（`-webkit-line-clamp: 2`）、端口页签提示隐藏、端口原文列最小宽降到 180 |
 | 助手摘要 | `src/ui-AssistantSummary.vue` | 原 `@media (max-width: 480px)` 收编为 639（`<640` 操作钮纵向） |
 
 守卫：`src/responsive-spec.test.ts` 的「批次 2 · 整页窄屏分支（接线守卫）」6 条用例；`LEGACY_MEDIA_WIDTHS` 清空（遗留断点清零）。

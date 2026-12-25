@@ -5,7 +5,6 @@ import {
   clearExecutionLogs,
   executionLogs,
   ingestExternalLogs,
-  LOG_MERGE_WINDOW_MS,
   markStaleFrom,
   nodeErrorText,
   nodeRuntime,
@@ -63,22 +62,19 @@ describe('行为锁 · 离散状态与外部读数', () => {
   })
 })
 
-describe('行为锁 · 日志合并与清空水位', () => {
+describe('行为锁 · 日志逐条保留与清空水位', () => {
   beforeEach(() => {
     clearExecutionLogs()
     vi.useRealTimers()
   })
 
-  it('相同文案在窗口内并成一行，级别取更严重档', () => {
+  it('相同文案不再合并计数：逐条成行，各自保留自己的级别', () => {
     addExecutionLog({ type: '提示', level: 'info', message: 'same' })
     addExecutionLog({ type: '报错', level: 'error', message: 'same' })
-    expect(executionLogs.value.length).toBe(1)
-    expect(executionLogs.value[0].level).toBe('error')
-    expect(executionLogs.value[0].count).toBe(2)
-  })
-
-  it('LOG_MERGE_WINDOW_MS 仍是 3000', () => {
-    expect(LOG_MERGE_WINDOW_MS).toBe(3000)
+    const rows = executionLogs.value.filter((e: any) => e.message === 'same')
+    expect(rows.length).toBe(2)
+    expect(rows.map((e: any) => e.level)).toEqual(['info', 'error'])
+    expect((rows[0] as any).count).toBeUndefined()
   })
 
   it('清空后内存日志为空，水位挡住清空前时间戳的回放', () => {

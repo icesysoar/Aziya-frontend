@@ -20,13 +20,12 @@
     </PanelFrameHeader>
 
     <template v-if="tab === 'events'">
-    <!-- 2026-11-02 重设计：本件现在是顶部那扇独立「日志」窗的页面本体。
-         右栏/节点态那套折叠语言（折叠箭头、徽章胶囊、头部灰带、过滤条两段堆叠）随编排态
-         常驻面板一起退役 —— 新形态 = 一台标准的日志查看器：一条工具条（搜索 · 类型 · 级别 ·
-         统计 · 清空）+ 全高列表。 -->
+    <!-- 2026-12-25 对齐原版 Houdini Log Viewer：一台标准的日志查看器 = 一条工具条
+         （搜索 · 工作流 · 来源 · 级别 · 条数 · 清空）+ 六列表格（时间 / 外部进程 /
+         严重级 / 来源 / 上下文 / 消息），行间交替底色、无网格线、单行不换行。 -->
     <div class="log-panel__toolbar">
       <PanelFrameSearchRow flush class="log-panel__searchrow">
-        <SearchBox v-model="filterQuery" class="log-panel__search" placeholder="搜索消息 / 工作流 / 类型 / 节点 ID" />
+        <SearchBox v-model="filterQuery" class="log-panel__search" placeholder="搜索消息 / 来源 / 上下文" />
       </PanelFrameSearchRow>
       <FilterSelect
         v-model="filterPage"
@@ -34,20 +33,16 @@
         :options="[{ value: '', label: '全部工作流' }, ...pageOptions.map((p) => ({ value: p, label: p }))]"
       />
       <FilterSelect
-        v-model="filterType"
+        v-model="filterSource"
         class="log-panel__filter"
-        :options="[{ value: '', label: '全部类型' }, ...typeOptions.map((t) => ({ value: t, label: t }))]"
+        :options="[{ value: '', label: '全部来源' }, ...sourceOptions.map((t) => ({ value: t, label: t }))]"
       />
       <FilterSelect
         v-model="filterLevel"
         class="log-panel__filter"
         :options="LEVEL_OPTIONS"
       />
-      <div v-if="logs.length" class="log-panel__stats">
-        <span class="log-panel__total">{{ logs.length }} 条</span>
-        <span v-if="counts.error" class="log-panel__pill log-panel__pill--error">错误 {{ counts.error }}</span>
-        <span v-if="counts.warn" class="log-panel__pill log-panel__pill--warn">警告 {{ counts.warn }}</span>
-      </div>
+      <span v-if="logs.length" class="log-panel__total">{{ logs.length }} 条</span>
       <PanelFrameActionButton class="log-panel__clear" title="清空全部日志" @click="$emit('clear')">
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M10 11v6M14 11v6" />
@@ -56,27 +51,39 @@
       </PanelFrameActionButton>
     </div>
 
-    <!-- 按时间正序（2026-11-15 用户裁定：最新一条在最下面，与顶栏胶囊同一口径）。
-         2026-11-07 那次的「点开只看到最旧一条」由贴底解决（见 stickToBottom），不是靠倒序。 -->
+    <!-- 按时间正序（2026-11-15 用户裁定：最新一条在最下面，与顶栏胶囊同一口径）。 -->
     <div ref="listRef" class="log-panel__list" title="按时间正序：最新一条在最下面（滚轮上滑看更早）" @scroll.passive="updatePin">
-      <PanelFrameRow
-        v-for="log in filteredLogs"
-        :key="log.id"
-        class="log-panel__row"
-        :class="`log-panel__row--${log.level}`"
-      >
-        <span class="log-panel__dot" aria-hidden="true"></span>
-        <span class="log-panel__time">{{ formatTime(log.ts) }}</span>
-        <span class="log-panel__type">{{ log.type || '—' }}</span>
-        <!-- 工作流（2026-12-04 统一标准）：日志属于哪一张图；没带页戳的显示 '—'，不伪造归属 -->
-        <span class="log-panel__page" :title="'工作流 ' + (log.page || '（未标注）')">{{ log.page || '—' }}</span>
-        <span v-if="log.nodeId" class="log-panel__node" :title="'节点 ' + log.nodeId">{{ log.nodeId }}</span>
-        <!-- 空内容兜底：来源没带 message（各包字段名不齐的历史数据）也要说得出口，不留一条看不见字的空行 -->
-        <span class="log-panel__msg">{{ log.message || '（这条日志没有内容：来源没带消息字段）' }}</span>
-        <!-- 同文案 3 秒内合并（用户 2026-11-15）：一行说清「同一件事发生了 N 次」 -->
-        <span v-if="(log.count || 1) > 1" class="log-panel__count" :title="`同一条消息 3 秒内出现 ${log.count} 次` + ' · 合并显示'">×{{ log.count }}</span>
-        <span class="log-panel__dur" v-if="log.nodeId && timingOf(log.nodeId) != null">{{ timingOf(log.nodeId) }}ms</span>
-      </PanelFrameRow>
+      <table class="log-panel__table">
+        <thead class="log-panel__thead">
+          <tr>
+            <th class="log-panel__col-time">时间</th>
+            <th class="log-panel__col-icon" title="外部进程" aria-label="外部进程"></th>
+            <th class="log-panel__col-icon" title="严重级" aria-label="严重级"></th>
+            <th class="log-panel__col-src">来源</th>
+            <th class="log-panel__col-ctx">上下文</th>
+            <th>消息</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="log in filteredLogs" :key="log.id" class="log-panel__row">
+            <td class="log-panel__time">{{ formatLogTime(log.ts) }}</td>
+            <td class="log-panel__icon log-panel__col-icon">
+              <span v-if="log.external" class="log-panel__ext" title="外部进程">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <path d="m7 9 3 3-3 3M13 15h4" />
+                </svg>
+              </span>
+            </td>
+            <td class="log-panel__icon log-panel__col-icon">
+              <LogSeverityBadge :severity="severityOfLog(log.level)" />
+            </td>
+            <td class="log-panel__src" :title="logSourceOf(log)">{{ logSourceOf(log) }}</td>
+            <td class="log-panel__ctx" :title="logContextOf(log)">{{ logContextOf(log) }}</td>
+            <td class="log-panel__msg" :title="logMessageOf(log)"><span>{{ logMessageOf(log) }}</span></td>
+          </tr>
+        </tbody>
+      </table>
       <PanelFrameEmpty v-if="filteredLogs.length === 0" class="log-panel__empty" :text="logs.length === 0 ? '暂无日志' : '无匹配结果'" />
     </div>
     </template>
@@ -141,7 +148,9 @@ import { ingestExternalLogs } from './core-execution-status.ts'
 // 文件历史走统一 REST 口（带 token）；buildConnectionConfig 真身在 core-connection-config
 import { restFetch } from '../node-packages/net/core/net-rest.ts'
 import { buildConnectionConfig } from './core-connection-config.ts'
-import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameHeader, PanelFrameRow, PanelFrameSearchRow } from './ui-panel-frame.ts'
+import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameHeader, PanelFrameSearchRow } from './ui-panel-frame.ts'
+import LogSeverityBadge from './ui-LogSeverityBadge.vue'
+import { formatLogTime, logContextOf, logMessageOf, logSourceOf, severityOfLog } from './ui-log-format.ts'
 const FilterSelect = controlOf('select')
 const SearchBox = controlOf('search')
 
@@ -154,13 +163,12 @@ interface ExecLog {
   page?: string | null
   level: string
   message: string
-  /** 同文案 3 秒内合并的次数（2026-11-15）；缺省/1 = 只发生过一次 */
-  count?: number
+  /** 后端进程直写（外部进程）的行：显示原版 Houdini 的外部进程图标 */
+  external?: boolean
 }
 
 const props = defineProps<{
   logs: ExecLog[]
-  nodeTimings?: Map<string, number>
 }>()
 
 defineEmits<{
@@ -182,46 +190,35 @@ const LEVEL_OPTIONS = [
 ]
 
 const filterQuery = ref('')
-const filterType = ref('')
+const filterSource = ref('')
 const filterLevel = ref('')
 const filterPage = ref('')
 
-const typeOptions = computed(() => {
+const sourceOptions = computed(() => {
   const set = new Set<string>()
-  for (const l of props.logs) if (l.type) set.add(l.type)
+  for (const l of props.logs) {
+    const s = logSourceOf(l)
+    if (s) set.add(s)
+  }
   return [...set]
 })
 
-/** 工作流清单（全量口径）：有 page 的才进下拉，'—' 那种没带页戳的不给选项 */
+/** 工作流清单（全量口径）：有 page 的才进下拉，没带页戳的不给选项 */
 const pageOptions = computed(() => {
   const set = new Set<string>()
   for (const l of props.logs) if (l.page) set.add(l.page)
   return [...set]
 })
 
-/** 级别统计（全量口径，不随过滤变）：看日志时最先要扫到的是 error/warn，全绿时不占地方 */
-const counts = computed(() => {
-  const c = { error: 0, warn: 0 }
-  for (const l of props.logs) {
-    if (l.level === 'error') c.error++
-    else if (l.level === 'warn') c.warn++
-  }
-  return c
-})
-
-/** 搜索是全文的：工作流 / 节点 ID / 类型 / 消息 四处任一命中即留。
- *  旧那版只搜 nodeId（占位符也写着「节点 ID」）—— 那一维在整壳日志里几乎没有可读值，
- *  因为「提示」与 Logger 那两类条目根本没有 nodeId，搜什么都搜不到。 */
+/** 搜索是全文的：来源 / 上下文（工作流+节点）/ 消息 任一命中即留（与原版 Houdini 的表过滤口径一致） */
 const filteredLogs = computed(() => {
   const q = filterQuery.value.trim().toLowerCase()
   return props.logs.filter((l) => {
-    if (q && !(
-      (l.page || '').toLowerCase().includes(q) ||
-      (l.nodeId || '').toLowerCase().includes(q) ||
-      (l.type || '').toLowerCase().includes(q) ||
-      (l.message || '').toLowerCase().includes(q)
-    )) return false
-    if (filterType.value && l.type !== filterType.value) return false
+    if (q) {
+      const hay = `${logSourceOf(l)}\n${logContextOf(l)}\n${logMessageOf(l)}`.toLowerCase()
+      if (!hay.includes(q)) return false
+    }
+    if (filterSource.value && logSourceOf(l) !== filterSource.value) return false
     if (filterLevel.value && l.level !== filterLevel.value) return false
     if (filterPage.value && (l.page || '') !== filterPage.value) return false
     return true
@@ -256,12 +253,6 @@ function stickToBottom(force = false): void {
 watch(() => filteredLogs.value.length, () => nextTick(() => stickToBottom()))
 // 首次挂载：直接把最新一条摆进视野（切回事件页签时也贴一次，见下面 tab 之后那一段）
 onMounted(() => nextTick(() => stickToBottom(true)))
-
-function timingOf(nodeId: string): number | null {
-  const m = props.nodeTimings
-  if (m && m instanceof Map && m.has(nodeId)) return m.get(nodeId) as number
-  return null
-}
 
 /* ── 运行端口页签 ───────────────────────────────────────────────────────
    数据源：run-records 落到 localStorage 的那份记录（跨窗同源可读）。
@@ -331,13 +322,7 @@ async function copyNode(r: RunRecord, n: RunNodeRecord): Promise<void> {
   }
 }
 
-function formatTime(ts: number): string {
-  const d = new Date(ts)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-}
-
-/* ── 文件历史接入（2026-12-04 统一标准）：后端直写的日志（预检/技能扫描，带真实 page）只落 ui-*.log 不经跨窗广播，窗口按天拉尾部回放进屏并按指纹去重（同毫秒同字段的重复行与「合并行」的首次行不再出现） */
+/* ── 文件历史接入（2026-12-04 统一标准）：后端直写的日志（预检/技能扫描，带真实 page）只落 ui-*.log 不经跨窗广播，窗口按天拉尾部回放进屏并按指纹去重（同毫秒同字段的重复行不再出现） */
 const LEVEL_ALIAS: Record<string, string> = { warning: 'warn', notice: 'warn', err: 'error', fail: 'error', failed: 'error', ok: 'success' }
 function normLevel(l: unknown): string {
   const s = String(l ?? 'info').toLowerCase()
@@ -360,16 +345,7 @@ async function loadFileHistory(): Promise<void> {
     const rows = Array.isArray(data?.rows) ? data!.rows! : []
     if (!rows.length) return
     const seen = new Set(props.logs.map(rowFp))
-    const mergedHeads = props.logs.filter((l) => (l.count || 1) > 1)
-    const fresh = rows.filter((r) => {
-      if (seen.has(rowFp(r))) return false
-      // 合并对：文件里同一条消息的「首次行」（count=1、早于合并行）在内存里只剩合并行 ⇒ 跳
-      const ts = typeof r.ts === 'number' ? r.ts : (typeof r.ts === 'string' ? new Date(r.ts).getTime() : 0)
-      for (const m of mergedHeads) {
-        if (m.message === r.message && (m.page || null) === (r.page ?? null) && normLevel(m.level) === normLevel(r.level) && ts <= m.ts) return false
-      }
-      return true
-    })
+    const fresh = rows.filter((r) => !seen.has(rowFp(r)))
     if (fresh.length) ingestExternalLogs(fresh)
   } catch { /* 后端不可达：只显示内存那份，不报错 */ }
   finally { _histBusy = false }
@@ -428,34 +404,11 @@ onUnmounted(() => {
   flex: 0 1 150px;
 }
 
-/* 统计位：总条数 + 有存在的告警档胶囊 */
-.log-panel__stats {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--an-space-15, .375rem);
-  flex: 0 0 auto;
-  margin-left: auto;
-}
+/* 条数：纯读数，不做告警计数胶囊（原版日志器没有自造标签） */
 .log-panel__total {
+  margin-left: auto;
   color: var(--an-muted-foreground, #8e8e93);
   font-variant-numeric: tabular-nums;
-}
-.log-panel__pill {
-  display: inline-flex;
-  align-items: center;
-  height: 18px;
-  padding: 0 var(--an-space-2, .5rem);
-  border-radius: var(--an-radius-pill);
-  font: var(--an-font-micro);
-  font-variant-numeric: tabular-nums;
-}
-.log-panel__pill--error {
-  color: var(--an-error, #ff453a);
-  background: var(--an-error-tint, rgba(255, 69, 58, 0.14));
-}
-.log-panel__pill--warn {
-  color: var(--an-warning, #ff9f0a);
-  background: var(--an-warning-tint, rgba(255, 159, 10, 0.14));
 }
 
 /* 清空 = 胶囊小按钮；破坏性动作 hover 走红（不用主色绿 —— 绿是"可交互"，不是"删掉全部"） */
@@ -478,106 +431,73 @@ onUnmounted(() => {
   color: var(--an-error, #ff453a);
 }
 
-/* ── 列表：全高滚动。
-   ⚠ 行是 **flex**，不是 grid —— 旧那版写死 `grid-template-columns: 8px 52px 92px 76px 1fr auto`
-   六格，而「节点」那一格是 v-if 的：整壳日志里大多数条目（提示、Logger）没有 nodeId，
-   于是只有四枚子元素，消息被塞进第 4 列那 76px ⇒ 一屏全是删节号。列数随内容变，
-   就不该用固定列网格。── */
+/* ── 列表：全高滚动；表格六列（时间 / 外部进程 / 严重级 / 来源 / 上下文 / 消息）──
+   原版 Houdini Log Viewer：行间交替底色、无网格线、单行不换行（全文在 title 悬浮里）。
+   固定列宽：时间 112（容下 HH:MM:SS.mmm 完整 12 字符，不截断）、两个图标列各 24、来源 120、上下文 140，消息吃剩余宽度。 */
 .log-panel__list {
   flex: 1;
-  overflow-y: auto;
-  padding: var(--an-space-1, .25rem) 0;
+  overflow: auto;
   min-height: 0;
 }
-.log-panel__row {
-  padding: 0 14px;
-  box-sizing: border-box;
+.log-panel__table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font: var(--an-font-caption);
 }
-.log-panel__row:hover { background: var(--an-hover, rgba(255, 255, 255, 0.06)); }
-
-/* 级别: 色点 + 文字着色（大中小原则里的"小"色块）。success 以前没有点色 ⇒ 绿档看着像没级别 */
-.log-panel__dot {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--an-radius-pill);
-  flex-shrink: 0;
+.log-panel__thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 24px;
+  padding: 0 var(--an-space-2, .5rem);
+  background: var(--an-card);
+  color: var(--an-muted-foreground);
+  font: var(--an-font-micro);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--an-border);
+  user-select: none;
 }
-.log-panel__row--error .log-panel__dot { background: var(--an-error, #ff453a); }
-.log-panel__row--success { color: var(--an-success); }
-.log-panel__row--success .log-panel__dot { background: var(--an-success); }
-.log-panel__row--warn { color: var(--an-warning, #ff9f0a); }
-.log-panel__row--warn .log-panel__dot { background: var(--an-warning, #ff9f0a); }
-.log-panel__row--info { color: var(--an-type-data, #4a8ac9); }
-.log-panel__row--info .log-panel__dot { background: var(--an-type-data, #4a8ac9); }
-.log-panel__row--debug { color: var(--an-muted-foreground, #8e8e93); }
-.log-panel__row--debug .log-panel__dot { background: var(--an-muted-foreground, #8e8e93); }
+.log-panel__col-time { width: 112px; }
+.log-panel__col-icon { width: 24px; padding: 0; text-align: center; }
+.log-panel__col-src { width: 120px; }
+.log-panel__col-ctx { width: 140px; }
 
+.log-panel__row td {
+  padding: 3px var(--an-space-2, .5rem);
+  color: var(--an-card-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.log-panel__row:nth-child(even) { background: var(--an-bg-soft); }
+.log-panel__row:hover { background: var(--an-hover); }
+.log-panel__row .log-panel__icon { padding: 0; text-align: center; }
 .log-panel__time {
-  flex: 0 0 auto;
-  color: var(--an-muted-foreground, #8e8e93);
+  color: var(--an-muted-foreground);
   font-variant-numeric: tabular-nums;
 }
-.log-panel__type {
-  flex: 0 1 140px;
-  min-width: 48px;
+.log-panel__ext {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--an-muted-foreground);
+  vertical-align: middle;
+}
+.log-panel__ext svg { display: block; width: 100%; height: 100%; }
+.log-panel__src,
+.log-panel__ctx { color: var(--an-muted-foreground); }
+.log-panel__msg span {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--an-type-blueprint, #3aa79f);
-}
-.log-panel__node {
-  flex: 0 0 auto;
-  max-width: 120px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0 var(--an-space-15, .375rem);
-  height: 16px;
-  line-height: 16px;
-  border-radius: var(--an-radius-sm);
-  font: var(--an-font-micro);
-  color: var(--an-type-data, #4a8ac9);
-  background: var(--an-type-data-tint, rgba(74, 138, 201, 0.12));
-}
-/* 工作流 chip：与节点 chip 同形不同色（param 绿），一眼分清「哪张图」和「哪颗节点」 */
-.log-panel__page {
-  flex: 0 0 auto;
-  max-width: 130px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0 var(--an-space-15, .375rem);
-  height: 16px;
-  line-height: 16px;
-  border-radius: var(--an-radius-sm);
-  font: var(--an-font-micro);
-  color: var(--an-type-param, #34c759);
-  background: var(--an-type-param-tint, rgba(52, 199, 89, 0.12));
-}
-.log-panel__msg {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--an-card-foreground, #f5f5f7);
-}
-.log-panel__row--success .log-panel__msg,
-.log-panel__row--warn .log-panel__msg { color: inherit; }
-/* 合并计数：与消息同一行、不抢宽度（message 是 ellipsis，这一格固定靠右） */
-.log-panel__count {
-  flex: 0 0 auto;
-  padding: 0 5px;
-  border-radius: var(--an-radius-pill);
-  background: color-mix(in srgb, var(--an-foreground, #f5f5f7) 12%, transparent);
-  color: var(--an-muted-foreground, #a1a1a6);
-  font-size: var(--an-text-xs2);
-  font-variant-numeric: tabular-nums;
-}
-.log-panel__dur {
-  flex: 0 0 auto;
-  color: var(--an-type-param, #34c759);
-  font-variant-numeric: tabular-nums;
+  color: var(--an-card-foreground);
 }
 
 /* 空态：两种话 —— 一条都没有 vs 有日志但被过滤光（合并成一句就是把读数写假） */
@@ -731,7 +651,8 @@ onUnmounted(() => {
    只新增 <1024 分支；≥1024 桌面外观 0 改动。 */
 @media (max-width: 1023px) {
   .log-panel__toolbar { gap: 6px; padding: 6px 8px; }
-  .log-panel__row { padding: 0 10px; }
+  .log-panel__thead th,
+  .log-panel__row td { padding-left: 6px; padding-right: 6px; }
   .log-panel__runs { padding: 6px 8px 10px; }
 }
 
@@ -739,19 +660,13 @@ onUnmounted(() => {
   .log-panel__searchrow { flex: 1 1 100%; }
   .log-panel__filter,
   .log-panel__filter--page { flex: 1 1 96px; min-width: 0; }
-  .log-panel__stats { margin-left: 0; }
+  .log-panel__total { margin-left: 0; }
   .log-panel__tabs-hint { display: none; }
-  /* 行内固定列在 390 宽下把消息挤成 0：收起节点/页面胶囊，消息允许两行 */
-  .log-panel__node,
-  .log-panel__page { display: none; }
-  .log-panel__type { flex: 0 1 84px; min-width: 40px; }
-  .log-panel__row {
-    height: auto !important;
-    min-height: 28px !important;
-    align-items: flex-start;
-    padding-block: 4px;
-  }
-  .log-panel__msg {
+  /* 390 宽下六列全显示会把消息挤成 0：收起上下文列、压窄来源列，消息允许两行 */
+  .log-panel__col-ctx { display: none; }
+  .log-panel__col-time { width: 104px; }
+  .log-panel__col-src { width: 72px; }
+  .log-panel__msg span {
     white-space: normal;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -759,7 +674,6 @@ onUnmounted(() => {
     overflow: hidden;
     word-break: break-word;
   }
-  .log-panel__dot { margin-top: 6px; }
   .run__td-out { min-width: 180px; }
 }
 </style>

@@ -331,11 +331,10 @@ describe('批次 2 · 整页窄屏分支（接线守卫）', () => {
     expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.azb-home__settings\s*\{[^}]*left:\s*10px/)
   })
 
-  it('日志页：<640 隐藏节点/页面列、行高放开、消息两行折行、端口页签提示隐藏', () => {
+  it('日志页：<640 隐藏上下文列、消息两行折行、端口页签提示隐藏', () => {
     const vue = read('src/ui-LogPanel.vue')
-    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.log-panel__node,\s*\.log-panel__page\s*\{[^}]*display:\s*none/)
-    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.log-panel__row\s*\{[^}]*height:\s*auto\s*!important/)
-    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.log-panel__msg\s*\{[^}]*-webkit-line-clamp:\s*2/)
+    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.log-panel__col-ctx\s*\{[^}]*display:\s*none/)
+    expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.log-panel__msg span\s*\{[^}]*-webkit-line-clamp:\s*2/)
     expect(vue).toMatch(/@media \(max-width: 639px\)\s*\{[\s\S]*?\.log-panel__tabs-hint\s*\{[^}]*display:\s*none/)
   })
 

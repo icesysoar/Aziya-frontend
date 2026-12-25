@@ -28,7 +28,10 @@ import { activityKindOf, activityOperatorName, activitySourceLabel, activityTarg
 import { agentPageOps, agentLocalActivity } from '../node-packages/agent/core/agent-op-status.ts'
 // 顶栏实时日志胶囊：全壳唯一日志流（提示 / 报错 / 接管广播全在里面），
 // 这里只读最新一条，点击仍走 open-logs 进日志页 —— 不另造第二份通知表。
+// 2026-12-25 对齐原版 Houdini Log Viewer：时间 / 外部进程 / 严重级 / 来源 / 上下文 / 消息。
 import { executionLogs } from './core-execution-status.ts'
+import LogSeverityBadge from './ui-LogSeverityBadge.vue'
+import { formatLogTime, logContextOf, logMessageOf, logSourceOf, severityOfLog, severityTitle, type LogSeverity, type LogRowLike } from './ui-log-format.ts'
 // 应用板块登记表：顶栏入口与左右栏标题统一从登记表派生
 import { getAppPanel, APP_PLACEMENT_LABELS } from './app-panel-registry.ts'
 export type WorkspaceMode = 'node' | 'app'
@@ -120,7 +123,7 @@ const rightPanelLabel = APP_PLACEMENT_LABELS.right
 // 「不点击时实时展示最新的那一条，点击后进日志」：就是日志流最新的一条，不做 debug 过滤。
 // 二次反馈：①「老是显示在最顶部」—— 跨窗回放的存量可能在本窗新日志之后才灌进来，
 // 取数组末位会取到旧条目 ⇒ 按 ts 找真正最新的那条；②「滚轮回看」—— 上滑看更早、下滑看更新。
-type LiveLog = { ts?: number; type?: string | null; level?: string; message?: string; count?: number }
+type LiveLog = LogRowLike & { ts?: number; message?: string }
 const logList = computed<LiveLog[]>(() => executionLogs.value as LiveLog[])
 /** 最新一条的下标（按时间挑，不按数组位置：回放会把老条目追加到末尾） */
 const latestLogIndex = computed(() => {
@@ -146,26 +149,24 @@ function onLogWheel(e: WheelEvent) {
   const step = e.deltaY < 0 ? 1 : -1
   logCursor.value = Math.max(0, Math.min(at, logCursor.value + step))
 }
-/** 级别 → 胶囊色调（错误红 / 警告黄 / 成功绿 / 其余主色） */
-const liveLogTone = computed(() => {
-  const level = String(liveLog.value?.level || '').toLowerCase()
-  if (level === 'error') return 'error'
-  if (level === 'warn') return 'warn'
-  if (level === 'success') return 'success'
-  return liveLog.value ? 'info' : 'idle'
-})
+/** 严重级 → 原版三档徽标（信息 / 警告 / 错误）；没有日志时走 idle（空态直标） */
+const liveLogSeverity = computed<LogSeverity>(() => severityOfLog(liveLog.value?.level))
+const liveLogTone = computed(() => (liveLog.value ? liveLogSeverity.value : 'idle'))
 const liveLogTitle = computed(() => {
   const one = liveLog.value
   if (!one) return `${logsPanelTitle}（暂无记录，点击查看）`
   const back = logCursor.value > 0 ? `（回看往前第 ${logCursor.value} 条）` : ''
-  return `${logsPanelTitle} · ${one.type || '记录'} · ${one.message || ''}${back}（滚轮翻看）`
+  const ctx = logContextOf(one)
+  const src = logSourceOf(one)
+  const parts = [logsPanelTitle, formatLogTime(one.ts), severityTitle(liveLogSeverity.value), src, ctx, logMessageOf(one)].filter(Boolean)
+  return `${parts.join(' · ')}${back}（滚轮翻看）`
 })
 
 // 没有新消息时只留一枚图标（就是胶囊前方的第四颗圆钮）；新日志一到就拉长显示内容；
 // 连续 20~30 秒没有新日志再收回图标。两种形态都可点，点击照旧进完整日志。
 const LOG_CAP_IDLE_COLLAPSE_MS = 25000
-/** 空间足够时的展开宽度（约 10 个汉字） */
-const LOG_CAP_FULL_WIDTH = 264
+/** 空间足够时的展开宽度（约 26 个汉字：六列字段并排时消息仍留出可读宽度） */
+const LOG_CAP_FULL_WIDTH = 420
 const logExpanded = ref(false)
 /** 鼠标经过也算展开（用户 2026-11-15 五次反馈）：收起来时滚轮根本没内容可翻，
  *  所以鼠标一碰图标就拉长，移开再按原规则收（有空闲计时就等它到点，没有就立刻收）。 */
@@ -795,9 +796,9 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
           </button>
         </div>
 
-        <!-- 日志区：没有新消息时收成第四颗圆钮（只剩日志图标，颜色仍分级别）；
+        <!-- 日志区：没有新消息时收成第四颗圆钮（只剩严重级徽标 / 空态日志图标）；
              新日志到达拉长显示内容，20~30 秒无新日志自动收回；鼠标经过也会先展开（好让滚轮翻看）。
-             整段范围内点击都进日志页。 -->
+             整段范围内点击都进日志页。字段顺序同原版 Houdini 日志：时间 / 外部进程 / 严重级 / 来源 / 上下文 / 消息。 -->
         <button
           ref="logCapRef"
           class="ws-topbar__logcap"
@@ -811,16 +812,23 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
           @mouseleave="logHovered = false; logCursor = 0"
           @click="emit('open-logs')"
         >
-          <!-- 小圆点换成日志图标（2026-11-15）：颜色由它承担，收起时不必再换一种形态 -->
-          <span class="ws-topbar__logcap-icon" aria-hidden="true">
+          <span v-if="liveLog" class="ws-topbar__logcap-time" aria-hidden="true">{{ formatLogTime(liveLog.ts) }}</span>
+          <span v-if="liveLog && liveLog.external" class="ws-topbar__logcap-ext" title="外部进程" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="m7 9 3 3-3 3M13 15h4" />
+            </svg>
+          </span>
+          <LogSeverityBadge v-if="liveLog" class="ws-topbar__logcap-sev" :severity="liveLogSeverity" />
+          <span v-else class="ws-topbar__logcap-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="5" y="3" width="14" height="18" rx="2" />
               <path d="M9 8h6M9 12h6M9 16h4" />
             </svg>
           </span>
-          <span class="ws-topbar__logcap-text">{{ liveLog?.message || logsPanelTitle }}</span>
-          <!-- 同文案 3 秒内合并（2026-11-15）：胶囊上也要看得出「这条其实发生了 N 次」 -->
-          <span v-if="(liveLog?.count || 1) > 1" class="ws-topbar__logcap-count" aria-hidden="true">×{{ liveLog?.count }}</span>
+          <span v-if="liveLog" class="ws-topbar__logcap-src" aria-hidden="true">{{ logSourceOf(liveLog) }}</span>
+          <span v-if="liveLog" class="ws-topbar__logcap-ctx" aria-hidden="true">{{ logContextOf(liveLog) }}</span>
+          <span class="ws-topbar__logcap-text">{{ liveLog ? logMessageOf(liveLog) : logsPanelTitle }}</span>
           <span v-if="logCursor > 0" class="ws-topbar__logcap-back" aria-hidden="true">↑{{ logCursor }}</span>
         </button>
       </div>
@@ -1719,6 +1727,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
    展开/收起（用户 2026-11-15 四次）：新日志到达宽度 28 → 264 拉长；
    20~30 秒无新日志再收回 28（正好是一颗圆钮）。width/padding 一起过渡才不跳。 */
 .ws-topbar__logcap {
+  --log-sev-size: 13px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1757,8 +1766,11 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   gap: 0;
   justify-content: center;
 }
+.ws-topbar__logcap.is-collapsed .ws-topbar__logcap-time,
+.ws-topbar__logcap.is-collapsed .ws-topbar__logcap-ext,
+.ws-topbar__logcap.is-collapsed .ws-topbar__logcap-src,
+.ws-topbar__logcap.is-collapsed .ws-topbar__logcap-ctx,
 .ws-topbar__logcap.is-collapsed .ws-topbar__logcap-text,
-.ws-topbar__logcap.is-collapsed .ws-topbar__logcap-count,
 .ws-topbar__logcap.is-collapsed .ws-topbar__logcap-back {
   display: none;
 }
@@ -1776,25 +1788,39 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   font: var(--an-font-micro);
   opacity: 0.72;
 }
-/* 合并计数（2026-11-15）：与「↑N」同一枚小胶囊的语言，靠右、不挤正文 */
-.ws-topbar__logcap-count {
+/* 原版 Houdini 日志各列在胶囊里的排布：时间 → 外部进程 → 严重级 → 来源 → 上下文 → 消息 */
+.ws-topbar__logcap-time {
   flex: 0 0 auto;
-  padding: 0 4px;
-  border-radius: var(--an-radius-pill);
-  background: color-mix(in srgb, var(--an-foreground, #f5f5f7) 12%, transparent);
-  font: var(--an-font-micro);
+  color: var(--an-muted-foreground);
   font-variant-numeric: tabular-nums;
-  opacity: 0.72;
 }
-/* 日志图标（2026-11-15 四次反馈）：替掉原来的小圆点 —— 颜色由它承担，
-   与圆点同一套级别映射；收起时只留它一枚，所以「收起来不用做变化」。
-   文字保持前景色：染字会让整条读数变成告警色，反而认不出是哪一级。 */
+.ws-topbar__logcap-ext {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  color: var(--an-muted-foreground);
+}
+.ws-topbar__logcap-ext svg { display: block; width: 100%; height: 100%; }
+.ws-topbar__logcap-src,
+.ws-topbar__logcap-ctx {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--an-muted-foreground);
+}
+.ws-topbar__logcap-src { max-width: 56px; }
+.ws-topbar__logcap-ctx { max-width: 84px; }
+/* 日志图标（空态 / 收起无日志）：颜色由级别映射；文字保持前景色，不把整条读数染成告警色。 */
 .ws-topbar__logcap-icon {
   flex: 0 0 auto;
   display: flex;
   width: 13px;
   height: 13px;
-  color: var(--an-muted, #8e8e93);
+  color: var(--an-muted-foreground);
   transition: color 0.15s ease;
 }
 .ws-topbar__logcap-icon svg { display: block; width: 100%; height: 100%; }
@@ -1806,17 +1832,9 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
   white-space: nowrap;
   text-align: left;
 }
-.ws-topbar__logcap.is-info .ws-topbar__logcap-icon { color: var(--an-primary, #2d9089); }
-.ws-topbar__logcap.is-success .ws-topbar__logcap-icon { color: var(--an-success, #34c759); }
-.ws-topbar__logcap.is-warn .ws-topbar__logcap-icon { color: var(--an-warning, #ff9f0a); }
-.ws-topbar__logcap.is-error .ws-topbar__logcap-icon {
-  color: var(--an-error, #ff453a);
-  animation: ws-logcap-pulse 1.2s ease-in-out infinite;
-}
-@keyframes ws-logcap-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
-}
+.ws-topbar__logcap.is-message .ws-topbar__logcap-icon { color: var(--an-info-fg); }
+.ws-topbar__logcap.is-warning .ws-topbar__logcap-icon { color: var(--an-warning); }
+.ws-topbar__logcap.is-error .ws-topbar__logcap-icon { color: var(--an-error); }
 
 /* ═══ 右栏收起镜像钮 —— 幽灵形态（2026-09-21）═══
    成品图标取自 TraeWork Designer 设计库（dl_builtin_trae）：
@@ -1896,8 +1914,11 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
     padding: 0;
     justify-content: center;
   }
+  .ws-topbar__logcap-time,
+  .ws-topbar__logcap-ext,
+  .ws-topbar__logcap-src,
+  .ws-topbar__logcap-ctx,
   .ws-topbar__logcap-text,
-  .ws-topbar__logcap-count,
   .ws-topbar__logcap-back { display: none; }
   .mode-toggle__label { display: none; }
   .mode-toggle__btn.active {

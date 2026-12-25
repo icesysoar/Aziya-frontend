@@ -2,7 +2,6 @@
   <div class="log-block-node">
     <LogPanel
       :logs="ui.executionLogs"
-      :node-timings="ui.nodeTimings"
       @clear="ui.clearExecutionLogs()"
     />
   </div>
