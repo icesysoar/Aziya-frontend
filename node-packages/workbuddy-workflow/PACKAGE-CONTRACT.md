@@ -19,6 +19,7 @@
 > r11 · 2026-12-24 · 面板交互开口（纯加法）：`review.prompt.items/onSelect` 审查任务菜单直选；`agentChat.composer.suggestions/onSuggestionSelect` 输入建议；`editor` 代码文档 `onSelection`、`terminal` 输出区 `onSelection`、composer context chip `title`；`bash` 工具 `persistent/reset` 常驻会话开关
 > r12 · 2026-12-24 · 壳侧剩余缺口收口（纯加法）：Auto 选模档、`ctx.navigate`、`ctx.preview`、`ctx.integrations.lark`、`context.workspace` 只读、SCM/任务行内交互、工具幂等/超时/取消、插件工具发现与执行（详见 R3 接口表与 r12 正文）
 > r13 · 2026-12-25 · HDA 资产模型（蓝图 1:1 Houdini；§9.4 增补，纯加法，不升版本号）
+> r14 · 2026-12-26 · 后端流式网络口 `context.fetchStream`（纯加法；新权限 `network.stream`，与 `network.fetch` 独立；见 §10 B1/B3/B4/B7）
 >
 > **contract-11 修订（2026-12-19，§11 端口设计按 Houdini 实测统一）**：hython 跑 Houdini 21.0.440 全量 1663 个 SOP —— ≤4 输入口的占 97.4%，>4 的 43 个里 19 个是 9999 多接口（merge/switch）；398 个算子参数 >10 个（最多 90）。据此写死 **P4 控件不得当端口**（widget 只进 widgets；要驱动参数走 `widget:<名>` slot 连线）、**P5 同族多输入并成一个可多接口**（同口多源 → 引擎成数组）。复刻族同样适用，不再逐包开特例、不再改 8 口红线。§11 内为完整数据。
 > **contract-11 修订（2026-12-19，不升版本号）：新增 `ctx.Vue` 开口（Vue 运行时命名空间）**：壳在 `register(ctx)` 的 ctx 上暴露渲染层同一份 Vue 命名空间（`ctx.Vue`）；以 Vue 编译 SFC 的包（如 dsh-workflow）用它桥接壳同一份 vendor Vue（响应式/渲染器/currentInstance 互通），**代替自行打包 Vue**（仍禁止包内打包 Vue）。dsh-workflow 的 register 靠它才能跑通。
@@ -99,6 +100,7 @@
 | 下拉浮层容器（contract-12 加） | `ctx.controls.menu({children, open?, role?, ariaLabel?, class?, style?, onClose?, onKeydown?, onMousedown?, onClick?, onContextmenu?, title?})`：包只给内容 vnode 与定位/关闭语义，容器皮肤类（`alpha-select-pop an-menu-pop`）、点击外部/Esc 关闭、role/aria 全归壳 —— 板内下拉/右键菜单禁再自造 `class:'xxx-menu'`（CP-01）；`open:false` 时不渲染。 | —— |
 | 日志 | `ctx.log.info/warn/error`（注册期）；统一日志写入口 `ctx.logCenter.append(entry)`（2026-12-04 追加：条目进全壳日志窗与文件，工作流字段由壳权威补戳，勿直摸 `window.electron`） | `context.log.*` |
 | 网络（需登记 `network.fetch`） | —— | `context.fetchJson(url)` |
+| 流式网络（需登记 `network.stream`，r14 加） | —— | `context.fetchStream(url, options?)` → `Promise<FetchTextStream>`：按 UTF-8 文本段边收边交，不解析协议；与 `network.fetch` 独立（B7） |
 | 板→本包 server | `ctx.invoke(route, body)`（2026-12-06 追加：进程内转交 server.mjs 的 `invoke(route, body, context)`，不经 TCP，禁再自监听 127.0.0.1 端口） | —— |
 | 板级持久化 | `ctx.storage.get/set(key)`（2026-12-06 追加：落 `package-data/<id>/`，删包即净，R4；禁 localStorage） | `context.store.read/write(key)` |
 | 跨板总线 | `ctx.shared.get/set/on(key)`（2026-12-06 追加：按工作流页分作用域，换页即销毁；on 返回退订函数；禁 `window.__*__` 全局） | —— |
@@ -773,20 +775,47 @@ ctx.registerNode({
 
 ## 10. 后端连接标准（防止“做完连不上”）
 
-后端执行器（`server.mjs` 的 `executors`）只负责“拿到输入、算完、返回输出”。它不是服务器，不是进程，也不是常驻服务。所有外部通信都必须走 `context.fetchJson`，并满足下面六条：
+后端执行器（`server.mjs` 的 `executors`）只负责“拿到输入、算完、返回输出”。它不是服务器，不是进程，也不是常驻服务。所有外部通信都必须走 `context.fetchJson`（流式响应走 `context.fetchStream`），并满足下面七条：
 
 | # | 规则 | 违反后果 |
 |---|---|---|
-| B1 | 只用 `context.fetchJson(url, options)`；禁全局 `fetch` / `http` / `https` / `axios` / `node-fetch` | 执行器加载失败或运行期不可控 |
+| B1 | 只用 `context.fetchJson(url, options)`；流式请求同样只用 `context.fetchStream(url, options)`；禁全局 `fetch` / `http` / `https` / `axios` / `node-fetch` | 执行器加载失败或运行期不可控；静态闸 CN-01 判红 |
 | B2 | `url` 必须是绝对 `http://` 或 `https://` 地址；禁相对路径、`file://`、内网裸 IP 假设 | `fetchJson` 抛错，节点“连不上” |
-| B3 | 服务端必须返回 JSON；`fetchJson` 只解析 JSON 体，不返回文本/二进制 | 非 JSON 响应抛错 |
-| B4 | 需要联网时，`manifest.permissions` 必须含 `network.fetch` | `fetchJson` 抛“未登记 network.fetch” |
+| B3 | 除 `fetchStream` 外，服务端必须返回 JSON；`fetchJson` 只解析 JSON 体，不返回文本/二进制 | 非 JSON 响应抛错 |
+| B4 | 需要联网时，`manifest.permissions` 必须含 `network.fetch`；使用 `fetchStream` 必须含 `network.stream`（两者独立，互不替代） | `fetchJson` 抛“未登记 network.fetch”，`fetchStream` 抛“未登记 network.stream” |
 | B5 | 执行器必须捕获连接错误并返回可解释的 fallback 或抛出明确错误；不许吞掉、不许挂起 | 节点状态不清，整图卡死 |
 | B6 | 长请求要传 `context.signal`；用户停止时请求必须取消 | 停止无效，资源泄漏 |
+| B7 | 流式请求只用 `context.fetchStream`，只消费文本段（不识别 SSE / `[DONE]`）；权限单独登记 `network.stream` | 见下方 B7 细则 |
 
 **执行器返回值**：必须是一个对象，键名与节点声明的 `outputs` 一一对应。缺了某个输出键，引擎按“该端口未产生”处理，不会自动补空。
 
 **禁止常驻**：`server.mjs` 的模块求值期和执行器内都不得启动服务器、WebSocket、定时器、长连接。执行器是“一次调用一次返回”，不是服务进程。
+
+### B7 流式网络口 `context.fetchStream`（r14，2026-12-26，纯加法）
+
+```ts
+fetchStream(url: string, options?: {
+  signal?: AbortSignal          // 与句柄 abort() 等价，先触发者生效
+  idleTimeoutMs?: number        // 空闲超时，默认 60000；0 关闭
+  // 其余字段同请求 init：method / headers / body 等
+}): Promise<FetchTextStream>
+
+interface FetchTextStream extends AsyncIterable<string> {
+  readonly status: number       // HTTP 状态码；只有 2xx 才拿得到句柄
+  abort(reason?: string): void  // 立即断开连接（幂等）
+}
+```
+
+- **只做传输，不解析协议**：壳只把网络字节按 UTF-8 文本段（`TextDecoder` 流式解码，跨块多字节字符安全，不产生 `\uFFFD`）在到达时立刻交出；不识别 `data:`、不识别 `[DONE]`、不解析 SSE、不重试、不缓存。协议解析留在包里。
+- **真流式**：禁止先读完整个响应再切段；每收到一段就产出一段。
+- **取消**：`options.signal` 与 `abort()` 都会真正断开连接并让迭代器抛错（`STREAM_ABORTED`），之后每次 `next()` 仍拒绝。
+- **空闲超时**：发起→响应头、以及相邻两段之间都计时，每收到一段重置；超时抛 `STREAM_IDLE_TIMEOUT`，message 形如 `stream idle timeout after <n>ms`。
+- **非 2xx**：在 `await fetchStream()` 阶段直接抛错（不是等到迭代），错误含 `status` 与响应体前 2KB 摘录。
+- **错误可读**：`error.code` 取值 `STREAM_PERMISSION` / `STREAM_INVALID_URL` / `STREAM_ABORTED` / `STREAM_IDLE_TIMEOUT` / `STREAM_HTTP_ERROR` / `STREAM_NETWORK_ERROR`；message 含 URL（query/hash 打码为 `<redacted>`）、status 与原因。
+- **权限独立**：`manifest.permissions` 必须含 `network.stream`；未登记时抛 `未登记 network.stream：请在 manifest.permissions 中声明`，且不发起任何请求。登记 `network.fetch` 不等于可用 `fetchStream`；静态闸 CN-01 与 `sys-check-shell-package.ts` 对“用了 `fetchStream` 未登记 `network.stream`”判红。
+- **不得常驻**：流结束后不得残留定时器、socket、监听器；无全局单例连接缓存；同一进程内多个流互不干扰。
+
+**为什么**：很多大模型网关是流式的（`text/event-stream`），只有整包 JSON 的接口时节点包只能等整段返回再一次性显示。`fetchStream` 把“边收边拿”补上，同时保持 `fetchJson` 的既有签名与语义不变。
 
 **为什么**：很多“节点连不上”其实不是网络问题，而是包自己开了一个壳没有的通道（全局 fetch、相对 URL、没登记权限、服务端不是 JSON）。把这六条钉死，节点包作者就不会在交付前踩到这些坑。
 
@@ -1070,7 +1099,7 @@ Houdini 把版本写进类型身份：`Sop/switch::2.0`。Aziya 从本节起支�
 | §8.5 临时控件 | 机制（前缀强制/自动注销）+ `shell_widget_temp_list` 审核清单 | 运行期 |
 | §8.6 Board 背景主题 | 静态闸警告（硬编码白底/白字） | 交付自检 |
 | §9 复合节点 C3/C4/C5 | 运行闸 | check:package |
-| §10 后端连接 B4/executors/types | 运行闸；连接实操运行期报错 | check:package/执行 |
+| §10 后端连接 B4/B7/executors/types | 运行闸；连接实操运行期报错 | check:package/执行 |
 | §11 P1 八口红线 + zone 派生 | 运行闸 + 机制保证（zone 强制 top/bottom，见壳侧对比测试） | check:package/装载 |
 | §12 外观三层解耦 | R8 同源 + 壳侧 shape 派生对比测试 | check:package |
 | §13 参数规格 | R10/R11/defaults 键越界（运行闸）+ 壳侧缺省值链对比测试 | check:package |
@@ -1113,6 +1142,7 @@ Houdini 把版本写进类型身份：`Sop/switch::2.0`。Aziya 从本节起支�
 
 ### BE-05 能力登记与执行器结构（归口，判据不变）
 - `server.mjs` 用 `fetchJson` 未登记 `network.fetch` → 判红（§10 B4）。
+- `server.mjs` 用 `fetchStream` 未登记 `network.stream` → 判红（§10 B7，CN-01 与 `sys-check-shell-package.ts` 同口径）。
 - 未导出 `executors` 对象、键未在 `manifest.types` 声明、值非函数 → 判红（§10）。
 - 现有 `sys-check-shell-package.ts` 实现不动，归口 BE-05。
 
