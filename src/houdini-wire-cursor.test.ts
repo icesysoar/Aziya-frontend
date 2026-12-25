@@ -49,16 +49,16 @@ describe('划线轨迹', () => {
         expect(wireGestureTrailPoints(next)).toBe('10,10 14,13')
     })
 
-    it('轨迹颜色只取壳 token，不自定义配色', () => {
-        expect(HOUDINI_WIRE_GESTURE_STYLE.cut.stroke).toMatch(/^var\(--an-/)
-        expect(HOUDINI_WIRE_GESTURE_STYLE.join.stroke).toMatch(/^var\(--an-/)
+    it('轨迹颜色/线宽/实线与 Houdini 21 原版一致（NodeGraphDark.inc + nodegraphstates.py）', () => {
+        expect(HOUDINI_WIRE_GESTURE_STYLE.cut).toEqual({ stroke: 'var(--an-wire-cut-path)', dash: '', width: 4 })
+        expect(HOUDINI_WIRE_GESTURE_STYLE.join).toEqual({ stroke: 'var(--an-wire-stitch)', dash: '', width: 4 })
     })
 })
 
 describe('画布接入契约', () => {
     it('Y/J 上膛时切换光标，抬键与窗口失焦时恢复', () => {
-        expect(keys).toMatch(/armWireCut:\s*\(\)\s*=>\s*\{\s*cutArmed\s*=\s*true/)
-        expect(keys).toMatch(/armWireJoin:\s*\(\)\s*=>\s*\{\s*joinArmed\s*=\s*true/)
+        expect(keys).toMatch(/armWireCut:\s*\(\)\s*=>\s*\{[\s\S]*?cutArmed\s*=\s*true/)
+        expect(keys).toMatch(/armWireJoin:\s*\(\)\s*=>\s*\{[\s\S]*?joinArmed\s*=\s*true/)
         expect(keys).toMatch(/wireCursorMode\.value\s*=\s*'cut'/)
         expect(keys).toMatch(/wireCursorMode\.value\s*=\s*'join'/)
         expect(keys).toMatch(/function disarmWireMode\(\)\s*\{[\s\S]*?wireCursorMode\.value\s*=\s*null/)

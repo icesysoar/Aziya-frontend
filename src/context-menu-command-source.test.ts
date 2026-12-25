@@ -169,7 +169,8 @@ describe('右键菜单改前逐项对齐（label / 分组 / 顺序）', () => {
       '添加节点',
       '添加图',
       '粘贴 (Ctrl+V)',
-      '自动布局 (Ctrl+Shift+L)',
+      '排布 (L)',
+      '自动布局 (Shift+L)',
       '对齐与布局 ▸',
       '-',
       '另存为 (导出文件)',
@@ -186,7 +187,7 @@ describe('右键菜单改前逐项对齐（label / 分组 / 顺序）', () => {
       '底对齐',
       '-',
       '水平等距分布',
-      '自动布局 (拓扑分层)',
+      '自动布局',
     ])
   })
 
@@ -203,7 +204,8 @@ describe('右键菜单改前逐项对齐（label / 分组 / 顺序）', () => {
       '添加节点',
       '添加图',
       '粘贴 (Ctrl+V)',
-      '自动布局 (Ctrl+Shift+L)',
+      '排布 (L)',
+      '自动布局 (Shift+L)',
       '对齐与布局 ▸',
       '-',
       '另存为 (导出文件)',
@@ -223,7 +225,8 @@ describe('右键菜单改前逐项对齐（label / 分组 / 顺序）', () => {
       '添加节点',
       '添加图',
       '粘贴 (Ctrl+V)',
-      '自动布局 (Ctrl+Shift+L)',
+      '排布 (L)',
+      '自动布局 (Shift+L)',
       '对齐与布局 ▸',
       '-',
       '另存为 (导出文件)',
@@ -248,7 +251,10 @@ describe('右键菜单命令来源 = SHELL_COMMANDS 总表', () => {
     expect(commandShortcutHint('deleteSelected')).toBe('Delete')
     expect(commandShortcutHint('duplicate')).toBe('Ctrl+D')
     expect(commandShortcutHint('group')).toBe('Ctrl+G')
-    expect(commandShortcutHint('autoLayout')).toBe('Ctrl+Shift+L')
+    expect(commandShortcutHint('autoLayout')).toBe('Shift+L')
+    expect(commandShortcutHint('autoLayoutSelected')).toBe('L')
+    expect(commandShortcutHint('armLayoutMode')).toBe('A')
+    expect(commandShortcutHint('armBoxSelect')).toBe('S')
   })
 
   it('节点剪贴板场景：label / disabled / commandId 由总表生成', () => {
@@ -275,7 +281,7 @@ describe('右键菜单命令来源 = SHELL_COMMANDS 总表', () => {
     const pasteEmpty = buildCommandMenuItems('pane-paste', { clipboard: null })
     expect(pasteEmpty[0].disabled).toBe(true)
     const layoutOff = buildCommandMenuItems('pane-auto-layout', { nodeCount: 0 })
-    expect(layoutOff.map((it) => it.label)).toEqual(['自动布局 (Ctrl+Shift+L)'])
+    expect(layoutOff.map((it) => it.label)).toEqual(['排布 (L)', '自动布局 (Shift+L)'])
     expect(layoutOff[0].disabled).toBe(true)
     const layoutOn = buildCommandMenuItems('pane-auto-layout', { nodeCount: 2 })
     expect(layoutOn[0].disabled).toBe(false)

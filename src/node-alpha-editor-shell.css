@@ -93,6 +93,13 @@
        选中线 = GraphWireSelection YELLOW（暗浅同为 YELLOW，见下方 --an-wire-selected）。 */
     --an-wire-hover: #bfdbff;
     --an-wire-selected: #ffff00;
+    /* Houdini 21 图面交互色 (NodeGraphDark.inc / NodeGraphLight.inc 实测同名键):
+       GraphWireCut=RED, GraphWireCutPath=0.95 0.3 0.0, GraphWireStitchStart/End=#B8E986,
+       GraphPickFill=0.9 0.9 0.9 (框选填充 alpha .3 + 轮廓 alpha .8 均用此色)。 */
+    --an-wire-cut: #ff0000;
+    --an-wire-cut-path: #f24c00;
+    --an-wire-stitch: #b8e986;
+    --an-pick-fill: #e6e6e6;
     /* 端口类型色 (ui-10: port-types.js PORT_TYPES 消费, 随主题换肤) */
     --an-type-datatype-expression: #5AC8FA;
     --an-type-datatype-settings: #5AC8FA;
@@ -247,6 +254,10 @@
     --an-wire: #00428f;
     --an-wire-hover: #bfdbff;
     --an-wire-selected: #ffff00;
+    --an-wire-cut: #ff0000;
+    --an-wire-cut-path: #f24c00;
+    --an-wire-stitch: #b8e986;
+    --an-pick-fill: #e6e6e6;
     /* MS-12 小说域端口色（浅档；nv.* 节点族消费, 与各节点主色同族） */
     --an-type-datatype-novelplan: #0D47A1;
     --an-type-datatype-noveldraft: #0D47A1;
@@ -988,4 +999,33 @@
 .node-editor-shell .np-canvas.is-wire-armed,
 .node-editor-shell .np-canvas.is-wire-armed * {
     cursor: var(--an-wire-cursor, crosshair) !important;
+}
+
+/* Houdini 21 框选（nodegraphstates.py:77-83）：GraphPickFill 0.9 0.9 0.9,
+   填充层 alpha 0.3 + 轮廓层 alpha 0.8，屏幕空间、实线、平滑抗锯齿；无蓝底、无虚线。 */
+.houdini-box-select {
+    position: fixed;
+    pointer-events: none;
+    z-index: 9998;
+    background: color-mix(in srgb, var(--an-pick-fill) 30%, transparent);
+    outline: 1px solid color-mix(in srgb, var(--an-pick-fill) 80%, transparent);
+    outline-offset: -0.5px;
+}
+/* 拖中预选 = Houdini setPreSelectedItems → GraphPreSelection 0.75 0.86 1.0 (--an-wire-hover = #bfdbff) */
+.vue-flow__node.houdini-preselected {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--an-wire-hover) 80%, transparent);
+}
+/* Y 剪线命中的连线 = GraphWireCut RED (NodeGraphDark.inc:93) */
+.alpha-edge--cut-target .vue-flow__edge-path {
+    stroke: var(--an-wire-cut) !important;
+}
+/* S 锁定框选 / Shift/Ctrl/Shift+Ctrl 光标 */
+.np-canvas.is-box-armed,
+.np-canvas.is-box-armed * {
+    cursor: var(--an-box-cursor, crosshair) !important;
+}
+/* A 排版手势上膛：Houdini align.cursor 等效十字 */
+.np-canvas.is-layout-armed,
+.np-canvas.is-layout-armed * {
+    cursor: move !important;
 }

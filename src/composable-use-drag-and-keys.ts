@@ -14,7 +14,15 @@
 
 import { reactive, ref, onScopeDispose } from 'vue';
 import { logger } from './core-logger.ts';
-import { appendTrailPoint, type WireMode } from './houdini-wire-cursor.ts';
+import { appendTrailPoint, HOUDINI_STITCH_DOT_RADIUS_PX, HOUDINI_WIRE_GESTURE_STYLE, type WireMode } from './houdini-wire-cursor.ts';
+import {
+    applyPickSelection, boxRectOf, boxSelectCursorOf, pickIdsInBox, pickModeOf,
+    type BoxRect, type PickItem, type PickMode,
+} from './houdini-box-select.ts';
+import {
+    houdiniAlignConnected, houdiniDistributeSelected, houdiniLineUpSelected, swipeDirectionOf,
+    type HoudiniLayoutEdge, type HoudiniLayoutNode, type HoudiniSwipeDir,
+} from './houdini-node-layout.ts';
 import { createNodeInstance } from './node-registry.ts';
 // 节点命名那一份判据（重名自动让尾号；用户 2026-10-09 第 11 条）
 import { claimNewNode } from './node-graph-identity.ts';
@@ -40,7 +48,8 @@ export const COMMAND_HANDLER_IDS = [
     'save', 'exportApi', 'load', 'run', 'zoomIn', 'zoomOut', 'zoomReset',
     'exportWorkflow', 'fitView', 'clearCanvas', 'autoLayout', 'deleteSelected',
     'escape', 'openTabMenu', 'runToggle', 'fitViewSingle', 'toggleBypass',
-    'rotateInputConnections', 'armWireCut', 'armWireJoin', 'toggleFlipH', 'flipV',
+    'rotateInputConnections', 'armWireCut', 'armWireJoin', 'armBoxSelect', 'armLayoutMode',
+    'autoLayoutSelected', 'toggleFlipH', 'flipV',
     'toggleWireValues', 'zoomResetSingle', 'queueActive', 'queueFailed', 'queueClose',
 ] as const;
 
@@ -148,33 +157,68 @@ export function useDragAndKeys(deps: any) {
         allowNodeDrop(event);
     }
 
-    // ── Houdini 手势：Y 剪线 / J 顺次连线 / Alt+点线加点 ────────────────
-    // 按下 Y/J 只「上膛」；真轨迹在鼠标按下→抬起之间收。抬起 Y/J 但鼠标还没松手，
-    // 这一次划线仍然做完（和人手的操作顺序一致）。
+    // ── Houdini 21 画布状态机：Y 剪线 / J 顺次连线 / 框选 / S 锁框 / Alt+点线加点 ──
+    // 原版 nodegraph.py:265-296 是互斥的 volatile 状态：按下 Y/J/S 就整条接管事件，
+    // 普通框选通道彻底关闭。这里用同一套 capture pointer 状态机保证「Y/J 划线不带框」。
     let cutArmed = false;
     let joinArmed = false;
+    let selectArmed = false;
+    /** Houdini 21 A 排版手势上膛态（按住划方向，Shift 对齐 / Alt 分布） */
+    const layoutArmed = ref(false);
+    let layoutSwipe: { start: Point; nodeId: string | null } | null = null;
+    let layoutStrokeDone = false;
     /** Houdini 21 Y/J 上膛态 → 光标随键切换；抬键或窗口失焦立即恢复（手势已起则做完） */
     const wireCursorMode = ref<WireMode | null>(null);
-    /** 划线期间的屏幕轨迹（仅用于跟手虚线反馈；几何判定仍用 gesture.pts 的流坐标） */
+    /** 划线期间的屏幕轨迹（实线 4px，几何判定仍用 gesture.pts 的流坐标） */
     const gestureTrail = ref<Point[]>([]);
     /** 本次划线的模式：抬键后本次划线仍做完，轨迹颜色不能跟着键状态跳变 */
     const gestureTrailMode = ref<WireMode | null>(null);
+    /** Houdini BoxPickHandler 框选矩形（client 坐标，fill .3 + outline .8 双层浅灰） */
+    const boxSelectRect = ref<BoxRect | null>(null);
+    /** 框选拖动中的修饰键模式，决定 S 锁框光标 */
+    const boxSelectMode = ref<PickMode>('replace');
+    /** S 键上膛态：光标换 Houdini 选择光标，任意位置起框 */
+    const boxSelectArmed = ref(false);
+    /** Y 剪线实时命中的连线（GraphWireCut RED 高亮） */
+    const wireCutHighlight = ref<string[]>([]);
+    /** J 缝合实时命中的端口圆点（GraphWireStitchStart 绿圆） */
+    const wireJoinHighlight = ref<Point[]>([]);
     let gesture: {
         mode: 'cut' | 'join' | 'dot';
         pts: Point[];
         ids?: string[];
         index?: number;
     } | null = null;
+    let boxGesture: { start: Point; end: Point; mode: PickMode } | null = null;
 
     function disarmWireMode() {
         cutArmed = false;
         joinArmed = false;
         wireCursorMode.value = null;
+        wireCutHighlight.value = [];
+        wireJoinHighlight.value = [];
+    }
+
+    function disarmSelectMode() {
+        selectArmed = false;
+        boxSelectArmed.value = false;
+    }
+
+    function disarmLayoutMode() {
+        layoutArmed.value = false;
+        layoutSwipe = null;
+        layoutStrokeDone = false;
     }
 
     function onWindowBlur() {
         if (cutArmed || joinArmed || gestureTrail.value.length) disarmWireMode();
+        if (selectArmed) disarmSelectMode();
+        if (layoutArmed.value || layoutSwipe) disarmLayoutMode();
         gestureTrail.value = [];
+        gestureTrailMode.value = null;
+        boxSelectRect.value = null;
+        boxGesture = null;
+        setPreselectedDom([]);
     }
     if (typeof window !== 'undefined') {
         window.addEventListener('blur', onWindowBlur);
@@ -186,24 +230,184 @@ export function useDragAndKeys(deps: any) {
             || target.tagName === 'SELECT' || target.isContentEditable);
     }
 
+    // capture 拦下 pointerdown 后，浏览器仍会在 pointerup 补发 click；VueFlow 的 Pane.onClick
+    // 会无条件 removeSelectedElements()，把我们刚落下的框选清掉。这里一次性吞掉那颗 click。
+    let suppressNextClick = false;
+    function swallowClickOnce(ev: MouseEvent) {
+        if (!suppressNextClick) return;
+        suppressNextClick = false;
+        document.removeEventListener('click', swallowClickOnce, true);
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+    }
+    function armClickSuppression() {
+        if (suppressNextClick) return;
+        suppressNextClick = true;
+        document.addEventListener('click', swallowClickOnce, true);
+        setTimeout(() => {
+            if (!suppressNextClick) return;
+            suppressNextClick = false;
+            document.removeEventListener('click', swallowClickOnce, true);
+        }, 1000);
+    }
+
     function bundleIdsForEdge(id: string): string[] {
         const seed = edges.value.filter((e: any) => String(e.id) === id);
         if (!seed.length) return [id];
         return expandToBundle(edges.value as any[], seed as any[]).map((e: any) => String(e.id));
     }
 
+    /** 读 DOM 上真实渲染的节点矩形 → BoxPickHandler 的命中集合（视觉序排序） */
+    function boxPickItems(): PickItem[] {
+        const out: PickItem[] = [];
+        document.querySelectorAll('.vue-flow__node[data-id]').forEach((node, order) => {
+            const id = node.getAttribute('data-id');
+            if (!id) return;
+            const r = node.getBoundingClientRect();
+            if (r.width < 1 || r.height < 1) return;
+            const a = flowPointAt(r.left, r.top);
+            out.push({
+                id,
+                rect: { x: r.left, y: r.top, width: r.width, height: r.height },
+                visualX: a.x + r.width / 2,
+                visualY: a.y + r.height / 2,
+                order,
+            });
+        });
+        return out;
+    }
+
+    /** 拖中预选高亮（Houdini setPreSelectedItems），落选在 mouseup */
+    function setPreselectedDom(ids: readonly string[]) {
+        const wanted = new Set(ids);
+        document.querySelectorAll('.vue-flow__node[data-id]').forEach((node) => {
+            const id = node.getAttribute('data-id') || '';
+            node.classList.toggle('houdini-preselected', wanted.has(id));
+        });
+    }
+
+    function commitBoxSelection(rect: BoxRect, mode: PickMode) {
+        const hits = pickIdsInBox(boxPickItems(), rect);
+        const before = (nodes.value as any[]).filter((n: any) => n.selected).map((n: any) => String(n.id));
+        const after = new Set(applyPickSelection(before, hits, mode));
+        const changed = after.size !== before.length || [...after].some((id) => !before.includes(id));
+        nodes.value = (nodes.value as any[]).map((n: any) => ({ ...n, selected: after.has(String(n.id)) }));
+        if (mode === 'replace' && hits.length) {
+            edges.value = (edges.value as any[]).map((e: any) => ({ ...e, selected: false }));
+        }
+        if (changed) pushHistory();
+    }
+
+    /** 边缘自动滚（Houdini autoscroll.startAutoScroll） */
+    function autoscrollBox(clientX: number, clientY: number) {
+        const canvas = document.querySelector('.np-canvas') as HTMLElement | null;
+        if (!canvas || !flowInstance || typeof flowInstance.setViewport !== 'function') return;
+        const r = canvas.getBoundingClientRect();
+        const edge = 24;
+        let dx = 0, dy = 0;
+        if (clientX < r.left + edge) dx = edge - (clientX - r.left);
+        else if (clientX > r.right - edge) dx = -(clientX - (r.right - edge));
+        if (clientY < r.top + edge) dy = edge - (clientY - r.top);
+        else if (clientY > r.bottom - edge) dy = -(clientY - (r.bottom - edge));
+        if (!dx && !dy) return;
+        const vp = flowViewport.value || { x: 0, y: 0, zoom: 1 };
+        try { flowInstance.setViewport({ x: vp.x + dx, y: vp.y + dy, zoom: vp.zoom }); } catch { /* 视口不可写时忽略 */ }
+    }
+
+    /** 收集 DOM 边 path 采样点，供 Y 手势实时高亮与抬手判交共用一份 */
+    function edgeSamples(): Map<string, Point[]> {
+        const samples = new Map<string, Point[]>();
+        document.querySelectorAll('.vue-flow__edge[data-id]').forEach((node) => {
+            const id = node.getAttribute('data-id') || '';
+            const pathEl = node.querySelector('.vue-flow__edge-path') as SVGPathElement | null;
+            if (id) samples.set(id, sampleSvgPath(pathEl));
+        });
+        return samples;
+    }
+
+    /** DOM 实测尺寸 + 流坐标 → Houdini 排版内核入参（尺寸单一出处仍为 DOM 实测） */
+    function measureHoudiniNodes(): HoudiniLayoutNode[] {
+        const zoom = deps.flowViewport?.value?.zoom || 1;
+        const domSize = new Map<string, { w: number; h: number }>();
+        try {
+            document.querySelectorAll('.vue-flow__node[data-id]').forEach((el) => {
+                const id = el.getAttribute('data-id');
+                if (!id) return;
+                const r = el.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0) domSize.set(id, { w: r.width / zoom, h: r.height / zoom });
+            });
+        } catch { /* 拿不到 DOM 就回节点数据兜底 */ }
+        return (nodes.value as any[]).map((n: any) => {
+            const id = String(n.id);
+            const s = domSize.get(id);
+            return {
+                id,
+                position: { x: n.position?.x ?? 0, y: n.position?.y ?? 0 },
+                width: s?.w ?? n.width ?? n.dimensions?.width ?? 140,
+                height: s?.h ?? n.height ?? n.dimensions?.height ?? 70,
+            };
+        });
+    }
+
+    function applyHoudiniPositions(positions: Record<string, { x: number; y: number }>, label: string) {
+        const keys = Object.keys(positions);
+        if (!keys.length) { setStatus(label + '：没有可排的节点', 'warn'); return; }
+        nodes.value = (nodes.value as any[]).map((n: any) =>
+            positions[String(n.id)] ? { ...n, position: positions[String(n.id)] } : n);
+        pushHistory();
+        setStatus(label + '：' + keys.length + ' 个节点', 'success');
+    }
+
+    /** Houdini 分支树排版 / 对齐 / 分布（nodegraphalign.py） */
+    function runHoudiniLayout(
+        ids: string[], direction: HoudiniSwipeDir,
+        opts: { shift?: boolean; alt?: boolean; anchor?: Point; anchorId?: string | null; label?: string } = {},
+    ) {
+        const measured = measureHoudiniNodes();
+        const byId = new Set(measured.map((n) => n.id));
+        const active = ids.filter((id) => byId.has(id));
+        if (!active.length) { setStatus('没有可排的节点', 'warn'); return; }
+        const edgeList: HoudiniLayoutEdge[] = (edges.value as any[])
+            .filter((e: any) => e.source && e.target)
+            .map((e: any) => ({ source: String(e.source), target: String(e.target) }));
+        const vertical = direction === 'up' || direction === 'down';
+        let positions: Record<string, { x: number; y: number }>;
+        let label = opts.label || '已按 Houdini 排版';
+        if (opts.shift && opts.alt) {
+            const aligned = houdiniLineUpSelected(measured, active, vertical, opts.anchor, opts.anchorId);
+            const merged = measured.map((n) => aligned[n.id] ? { ...n, position: aligned[n.id] } : n);
+            const distributed = houdiniDistributeSelected(merged, active, vertical);
+            positions = { ...aligned, ...distributed };
+            label = '已对齐并等距分布';
+        } else if (opts.shift) {
+            positions = houdiniLineUpSelected(measured, active, vertical, opts.anchor, opts.anchorId);
+            label = '已按 Houdini 对齐';
+        } else if (opts.alt) {
+            positions = houdiniDistributeSelected(measured, active, vertical);
+            label = '已按 Houdini 等距分布';
+        } else {
+            positions = houdiniAlignConnected(measured, edgeList, active, direction, { anchor: opts.anchor, anchorId: opts.anchorId });
+            label = '已按 Houdini 分支树排版';
+        }
+        applyHoudiniPositions(positions, label);
+    }
+
     function onKeyUp(event: any) {
         const k = String(event?.key || '').toLowerCase();
         if (k === 'y' || k === 'j') disarmWireMode();
+        if (k === 's') disarmSelectMode();
+        if (k === 'a') disarmLayoutMode();
     }
 
     function onWireGestureDown(event: any) {
         if (event.button !== 0) return;
         const el = event.target as Element | null;
         if (isTextEntry(el)) return;
+        if (typeof deps.isCanvasLocked === 'function' && deps.isCanvasLocked()) return;
 
         // Alt+点：点在线上是加路由点，点在已有点上是切固定/普通（官方 pin 语义）。
         if (event.altKey) {
+            armClickSuppression();
             const dotEl = el?.closest?.('.aziya-wire-dot') as SVGElement | null;
             if (dotEl) {
                 const edgeId = dotEl.getAttribute('data-edge-id') || '';
@@ -232,7 +436,8 @@ export function useDragAndKeys(deps: any) {
 
         // 没按 Alt 点在路由点上 = 拖着它改走向。
         const dotEl = el?.closest?.('.aziya-wire-dot') as SVGElement | null;
-        if (dotEl && !cutArmed && !joinArmed) {
+        if (dotEl && !cutArmed && !joinArmed && !selectArmed) {
+            armClickSuppression();
             const edgeId = dotEl.getAttribute('data-edge-id') || '';
             gesture = {
                 mode: 'dot', pts: [], ids: bundleIdsForEdge(edgeId),
@@ -242,14 +447,81 @@ export function useDragAndKeys(deps: any) {
             return;
         }
 
-        if (!cutArmed && !joinArmed) return;
-        gesture = { mode: cutArmed ? 'cut' : 'join', pts: [flowPointAt(event.clientX, event.clientY)] };
-        gestureTrailMode.value = gesture.mode === 'dot' ? null : gesture.mode;
-        gestureTrail.value = [{ x: event.clientX, y: event.clientY }];
-        event.preventDefault(); event.stopPropagation();
+        // A 排版手势：按住 A 后划过节点，一次划动只认一个方向（AlignStateHandler）
+        if (layoutArmed.value) {
+            armClickSuppression();
+            const nodeEl = el?.closest?.('.vue-flow__node[data-id]') as Element | null;
+            layoutSwipe = { start: { x: event.clientX, y: event.clientY }, nodeId: nodeEl?.getAttribute('data-id') || null };
+            layoutStrokeDone = false;
+            boxSelectRect.value = null;
+            event.preventDefault(); event.stopPropagation();
+            return;
+        }
+
+        // Y/J 上膛：capture 阶段拦截 pointerdown，vue-flow 的选框根本不会起（互斥）。
+        if (cutArmed || joinArmed) {
+            armClickSuppression();
+            gesture = { mode: cutArmed ? 'cut' : 'join', pts: [flowPointAt(event.clientX, event.clientY)] };
+            gestureTrailMode.value = gesture.mode === 'dot' ? null : gesture.mode;
+            gestureTrail.value = [{ x: event.clientX, y: event.clientY }];
+            boxSelectRect.value = null;
+            event.preventDefault(); event.stopPropagation();
+            return;
+        }
+
+        const mode = pickModeOf(event);
+        const nodeEl = el?.closest?.('.vue-flow__node[data-id]') as Element | null;
+        // Houdini Ctrl+LMB 从选区移除 / Shift+Ctrl+LMB 切换（单击节点）
+        if (nodeEl && (mode === 'remove' || mode === 'toggle')) {
+            armClickSuppression();
+            const id = nodeEl.getAttribute('data-id') || '';
+            if (id) {
+                const before = (nodes.value as any[]).filter((n: any) => n.selected).map((n: any) => String(n.id));
+                const after = applyPickSelection(before, [id], mode);
+                nodes.value = (nodes.value as any[]).map((n: any) => ({ ...n, selected: after.includes(String(n.id)) }));
+                pushHistory();
+                event.preventDefault(); event.stopPropagation();
+            }
+            return;
+        }
+
+        // 框选：S 锁框时任意位置起框；否则只在空白 pane 起框（Houdini BackgroundMouseHandler）
+        const isPane = !!(el?.closest?.('.vue-flow__pane'));
+        if (selectArmed || isPane) {
+            armClickSuppression();
+            boxGesture = { start: { x: event.clientX, y: event.clientY }, end: { x: event.clientX, y: event.clientY }, mode };
+            boxSelectMode.value = mode;
+            boxSelectRect.value = { x: event.clientX, y: event.clientY, width: 0, height: 0 };
+            event.preventDefault(); event.stopPropagation();
+        }
     }
 
     function onWireGestureMove(event: any) {
+        if (layoutSwipe && !layoutStrokeDone) {
+            const dx = event.clientX - layoutSwipe.start.x;
+            const dy = event.clientY - layoutSwipe.start.y;
+            const dir = swipeDirectionOf(dx, dy);
+            if (dir) {
+                layoutStrokeDone = true; // 一笔只认一个方向，直到松手（gman.disable）
+                const anchor = flowPointAt(layoutSwipe.start.x, layoutSwipe.start.y);
+                const selectedIds = (nodes.value as any[]).filter((n: any) => n.selected).map((n: any) => String(n.id));
+                const ids = selectedIds.length ? selectedIds
+                    : (layoutSwipe.nodeId ? [layoutSwipe.nodeId] : measureHoudiniNodes().map((n) => n.id));
+                runHoudiniLayout(ids, dir, {
+                    shift: event.shiftKey, alt: event.altKey, anchor, anchorId: layoutSwipe.nodeId,
+                });
+            }
+            event.preventDefault(); event.stopPropagation();
+            return;
+        }
+        if (boxGesture) {
+            boxGesture.end = { x: event.clientX, y: event.clientY };
+            boxSelectRect.value = boxRectOf(boxGesture.start, boxGesture.end);
+            setPreselectedDom(pickIdsInBox(boxPickItems(), boxSelectRect.value!));
+            autoscrollBox(event.clientX, event.clientY);
+            event.preventDefault(); event.stopPropagation();
+            return;
+        }
         if (!gesture) return;
         const p = flowPointAt(event.clientX, event.clientY);
         if (gesture.mode === 'dot') {
@@ -258,15 +530,43 @@ export function useDragAndKeys(deps: any) {
         } else {
             gesture.pts.push(p);
             gestureTrail.value = appendTrailPoint(gestureTrail.value, { x: event.clientX, y: event.clientY });
+            if (gesture.mode === 'cut') {
+                const samples = edgeSamples();
+                wireCutHighlight.value = edgesCrossedByCut(edges.value as any[], gesture.pts, (e) => samples.get(String(e.id)) || []);
+            } else {
+                // J：实时绿圆 = 当前划过节点的可用输出/输入把手（原版 createHighlights）
+                const dots: Point[] = [];
+                document.querySelectorAll('.vue-flow__node[data-id] .vue-flow__handle').forEach((h) => {
+                    const r = h.getBoundingClientRect();
+                    if (r.width < 1 || r.height < 1) return;
+                    dots.push({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+                });
+                wireJoinHighlight.value = dots.filter((d) => {
+                    const t = gestureTrail.value;
+                    return t.some((q) => Math.abs(q.x - d.x) < 48 && Math.abs(q.y - d.y) < 48);
+                });
+            }
         }
         event.preventDefault(); event.stopPropagation();
     }
 
     function onWireGestureUp(event: any) {
+        if (layoutSwipe) { layoutSwipe = null; event.preventDefault(); event.stopPropagation(); return; }
+        const b = boxGesture;
+        boxGesture = null;
+        boxSelectRect.value = null;
+        setPreselectedDom([]);
+        if (b) {
+            commitBoxSelection(boxRectOf(b.start, { x: event.clientX, y: event.clientY }), b.mode);
+            event.preventDefault(); event.stopPropagation();
+            return;
+        }
         const g = gesture;
         gesture = null;
         gestureTrail.value = [];
         gestureTrailMode.value = null;
+        wireCutHighlight.value = [];
+        wireJoinHighlight.value = [];
         if (!g) return;
         if (g.mode === 'dot') {
             syncWireDotStore(edges.value);
@@ -278,12 +578,7 @@ export function useDragAndKeys(deps: any) {
         if (g.pts.length < 2) return;
 
         if (g.mode === 'cut') {
-            const samples = new Map<string, Point[]>();
-            document.querySelectorAll('.vue-flow__edge[data-id]').forEach((node) => {
-                const id = node.getAttribute('data-id') || '';
-                const pathEl = node.querySelector('.vue-flow__edge-path') as SVGPathElement | null;
-                if (id) samples.set(id, sampleSvgPath(pathEl));
-            });
+            const samples = edgeSamples();
             const crossed = edgesCrossedByCut(edges.value as any[], g.pts, (e) => samples.get(String(e.id)) || []);
             if (!crossed.length) { setStatus('这一划没碰到连线', 'info'); return; }
             const bundle = expandToBundle(
@@ -548,7 +843,18 @@ export function useDragAndKeys(deps: any) {
         exportWorkflow: () => { onExportWorkflow(); },
         fitView: () => { onResetView(); },
         clearCanvas: () => { onClear(); },
-        autoLayout: () => { autoLayout(); pushHistory(); },
+        // Houdini 21 h.pane.wsheet: Shift+L=Layout All / L=Layout Selected（分支树算法）
+        autoLayout: () => {
+            const measured = measureHoudiniNodes();
+            if (!measured.length) { setStatus('画布上没有节点', 'warn'); return; }
+            // 锚定首节点当前角点（不传 min 角点），重复按 Shift+L 不漂移。
+            runHoudiniLayout(measured.map((n) => n.id), 'down', { label: '已按 Houdini 排布全部节点' });
+        },
+        autoLayoutSelected: () => {
+            const selectedIds = (nodes.value as any[]).filter((n: any) => n.selected).map((n: any) => String(n.id));
+            if (!selectedIds.length) { setStatus('请先选中要排布的节点', 'warn'); return; }
+            runHoudiniLayout(selectedIds, 'down', { label: '已按 Houdini 排布选中节点' });
+        },
         deleteSelected: () => { deleteSelection(); },
         escape: () => {
             if (contextMenu.value) { contextMenu.value = null; return; }
@@ -562,8 +868,23 @@ export function useDragAndKeys(deps: any) {
         toggleBypass: () => { onToggleBypassViaKey(); },
         // 与旧 switch 同名（case 'rotateInputConnections'）：Shift+R 旋转输入连接
         rotateInputConnections: () => { if (typeof onRotateInputConnections === 'function') onRotateInputConnections(); },
-        armWireCut: () => { cutArmed = true; wireCursorMode.value = 'cut'; setStatus('按住 Y 拖过要剪断的连线', 'info'); },
-        armWireJoin: () => { joinArmed = true; wireCursorMode.value = 'join'; setStatus('按住 J 划过要顺次连接的节点', 'info'); },
+        armWireCut: () => {
+            disarmSelectMode(); disarmLayoutMode();
+            cutArmed = true; wireCursorMode.value = 'cut'; setStatus('按住 Y 拖过要剪断的连线', 'info');
+        },
+        armWireJoin: () => {
+            disarmSelectMode(); disarmLayoutMode();
+            joinArmed = true; wireCursorMode.value = 'join'; setStatus('按住 J 划过要顺次连接的节点', 'info');
+        },
+        armBoxSelect: () => {
+            disarmWireMode(); disarmLayoutMode();
+            selectArmed = true; boxSelectArmed.value = true; setStatus('按住 S 在任意位置拖出框选', 'info');
+        },
+        armLayoutMode: () => {
+            disarmWireMode(); disarmSelectMode();
+            layoutArmed.value = true; layoutStrokeDone = false;
+            setStatus('按住 A 划过节点：上/左排上游、下/右排下游，Shift 对齐 / Alt 分布', 'info');
+        },
         toggleFlipH: () => { onToggleFlipH(); },
         flipV: () => {
             const selected = nodes.value.filter((n: any) => n.selected);
@@ -595,6 +916,12 @@ export function useDragAndKeys(deps: any) {
         wireCursorMode,
         gestureTrail,
         gestureTrailMode,
+        boxSelectRect,
+        boxSelectMode,
+        boxSelectArmed,
+        layoutArmed,
+        wireCutHighlight,
+        wireJoinHighlight,
         onDragStart,
         onDrop,
         onDragOver,

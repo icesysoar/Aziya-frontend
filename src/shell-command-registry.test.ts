@@ -27,7 +27,6 @@ const LEGACY: LegacyRow[] = [
   ['ctrl', 'e', undefined, undefined, undefined, 'exportWorkflow', true, false],
   ['ctrl', 'f', undefined, undefined, undefined, 'fitView', true, false],
   ['ctrl', 'delete', undefined, undefined, undefined, 'clearCanvas', true, false],
-  ['ctrl', 'l', true, undefined, undefined, 'autoLayout', true, false],
   ['single', 'delete', undefined, ['backspace'], undefined, 'deleteSelected', false, false],
   ['single', 'escape', undefined, undefined, undefined, 'escape', true, true],
   ['single', 'tab', undefined, undefined, undefined, 'openTabMenu', true, true],
@@ -44,6 +43,10 @@ const LEGACY: LegacyRow[] = [
   ['single', '1', undefined, undefined, undefined, 'queueActive', false, false],
   ['single', '3', undefined, undefined, undefined, 'queueFailed', false, false],
   ['single', '4', undefined, undefined, undefined, 'queueClose', false, false],
+  ['single', 'l', true, undefined, undefined, 'autoLayout', true, false],
+  ['single', 'l', false, undefined, undefined, 'autoLayoutSelected', true, false],
+  ['single', 'a', false, undefined, undefined, 'armLayoutMode', true, false],
+  ['single', 's', false, undefined, undefined, 'armBoxSelect', true, false],
 ]
 
 function eventFor(row: LegacyRow, variant: string) {

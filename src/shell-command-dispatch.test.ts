@@ -61,7 +61,7 @@ describe('总表命令处理器全覆盖', () => {
         expect(inst.commandHandlers).toBeTruthy()
         const shellIds = SHELL_COMMANDS.map((c) => c.id).sort()
         const handlerIds = Object.keys(inst.commandHandlers).sort()
-        expect(shellIds.length).toBe(35)
+        expect(shellIds.length).toBe(38)
         expect(handlerIds).toEqual(shellIds)
         for (const id of shellIds) expect(typeof inst.commandHandlers[id], id).toBe('function')
     })
@@ -174,11 +174,13 @@ describe('按命令总表查表分发的行为等价', () => {
         expect(calls.pushHistory).toHaveLength(1)
     })
 
-    it('Ctrl+L 自动布局后 pushHistory；Ctrl+F 全览；Ctrl+E 导出；Ctrl+Delete 清空', () => {
-        const { press, calls } = setup()
-        press('l', { ctrl: true, shift: true })
-        expect(calls.autoLayout).toHaveLength(1)
+    it('Shift+L 排布全部 / L 排布选中后 pushHistory；Ctrl+F 全览；Ctrl+E 导出；Ctrl+Delete 清空', () => {
+        const { press, calls, nodes } = setup()
+        press('l', { shift: true })
         expect(calls.pushHistory).toHaveLength(1)
+        press('l')
+        expect(calls.pushHistory).toHaveLength(2)
+        expect(nodes.value.some((n: any) => n.selected)).toBe(true)
         press('f', { ctrl: true })
         press('e', { ctrl: true })
         press('delete', { ctrl: true })

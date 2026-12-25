@@ -96,6 +96,7 @@ export interface CommandMenuBuildContext {
   onCreateInstanceContainer?: () => void;
   onPasteAtPointer?: () => void;
   onAutoLayout?: () => void;
+  onAutoLayoutSelected?: () => void;
 }
 
 /** 纯函数：按场景从 SHELL_COMMANDS 生成右键菜单命令条目（顺序/分组/disabled 与改前一致） */
@@ -124,7 +125,10 @@ export function buildCommandMenuItems(scene: CommandMenuScene, ctx: CommandMenuB
     case 'pane-paste':
       return [{ commandId: 'paste', label: commandLabel('paste'), action: call(ctx.onPasteAtPointer), disabled: !ctx.clipboard }];
     case 'pane-auto-layout':
-      return [{ commandId: 'autoLayout', label: commandLabel('autoLayout'), action: call(ctx.onAutoLayout), disabled: (ctx.nodeCount || 0) === 0 }];
+      return [
+        { commandId: 'autoLayoutSelected', label: commandLabel('autoLayoutSelected'), action: call(ctx.onAutoLayoutSelected), disabled: (ctx.nodeCount || 0) === 0 },
+        { commandId: 'autoLayout', label: commandLabel('autoLayout'), action: call(ctx.onAutoLayout), disabled: (ctx.nodeCount || 0) === 0 },
+      ];
     default:
       return [];
   }
@@ -173,7 +177,7 @@ export function useContextMenu(deps) {
     enterSubgraphFromEvent, createGroupFromSelection,
     // ②: 断开一条**接口线**的撤销口（与 Delete 键那条同一个函数，判据不留两份）
     onInterfaceDisconnect,
-    alignSelection, distributeHorizontally, autoLayout,
+    alignSelection, distributeHorizontally, autoLayout, commandHandlers,
     // 粘贴要有落点（鼠标那一处），复制/剪切要有入口 —— 三条都复用 useDragAndKeys 的实现；flowPointAt 是那一份唯一的屏幕→流换算（CanvasPanel 提供，因为 rect 与视口在它手上）
     pasteClipboard, pasteAtPointer, copySelection, cutSelection, flowPointAt, getClipboard,
     onSave, onSaveAsFile, onExportWorkflow, onImportWorkflow,
@@ -646,7 +650,7 @@ export function useContextMenu(deps) {
                 { label: '底对齐', action: () => { alignSelection('bottom'); pushHistory(); } },
                 null,
                 { label: '水平等距分布', action: () => { distributeHorizontally(); pushHistory(); } },
-                { label: commandMenuName('autoLayout') + ' (拓扑分层)', action: () => { autoLayout(); pushHistory(); } },
+                { label: commandMenuName('autoLayout'), action: () => { (commandHandlers?.autoLayout || autoLayout)(); } },
             ];
             const items = [
                 // 框选之后最常见的右键落点其实在这片**空白**上（框里框外都有节点时，指针；右键菜单没有补全」。选中的节点存在时把选区级动作挂在最前面，与节点右键、浮窗；菜单同一个写口同一个判据，不再另算一遍
@@ -677,10 +681,11 @@ export function useContextMenu(deps) {
                     clipboard: getClipboard(),
                     onPasteAtPointer: () => pasteAtPointer(),
                 }),
-                // 自动布局提为一级入口 (原藏在「对齐与布局」二级子菜单, 用户感知不到功能存在；同一实现 autoLayout(), 快捷键 Ctrl+Shift+L, 算法 = auto-layout.ts 拓扑分层+交叉最小化)；ui 三轮: 原并列的「整理布局节点」项已合并进本项 (两入口同一算法)
+                // Houdini 21 排版入口与 L / Shift+L 同一处理器（分支树算法，见 houdini-node-layout.ts）
                 ...buildCommandMenuItems('pane-auto-layout', {
                     nodeCount: nodes.value.length,
-                    onAutoLayout: () => { autoLayout(); pushHistory(); },
+                    onAutoLayout: () => { (commandHandlers?.autoLayout || autoLayout)(); },
+                    onAutoLayoutSelected: () => { commandHandlers?.autoLayoutSelected?.(); },
                 }),
                 { label: '对齐与布局 ▸', submenu: layoutSubmenu, disabled: false },
                 // （节点没有展开态了，这两个动作没有可作用的对象）。

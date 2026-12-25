@@ -56,11 +56,11 @@ export const KEYMAP_GROUPS = [
 /** action → 分组 key */
 const ACTION_GROUP: Record<string, string> = {
   copy: 'edit', cut: 'edit', paste: 'edit', selectAll: 'edit', duplicate: 'edit', group: 'edit', undo: 'edit', redo: 'edit', deleteSelected: 'edit',
-  armWireCut: 'edit', armWireJoin: 'edit',
+  armWireCut: 'edit', armWireJoin: 'edit', armBoxSelect: 'edit', armLayoutMode: 'edit',
   save: 'save', exportApi: 'save', load: 'save', exportWorkflow: 'save',
   run: 'run', runToggle: 'run', queueActive: 'run', queueFailed: 'run', queueClose: 'run',
   zoomIn: 'canvas', zoomOut: 'canvas', zoomReset: 'canvas', zoomResetSingle: 'canvas',
-  fitView: 'canvas', fitViewSingle: 'canvas', clearCanvas: 'canvas', autoLayout: 'canvas',
+  fitView: 'canvas', fitViewSingle: 'canvas', clearCanvas: 'canvas', autoLayout: 'canvas', autoLayoutSelected: 'canvas',
   // 忽略归「跑什么」那一组，不归「看」：它改的是这一轮执行不执行它，不是视图开关
   escape: 'view', toggleFlipH: 'view', flipV: 'view',
   toggleWireValues: 'view',

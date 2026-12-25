@@ -76,7 +76,6 @@ export const SHELL_COMMANDS: readonly ShellCommand[] = [
   { id: 'exportWorkflow', label: '导出工作流文件', scope: 'canvas', key: c('e', { preventDefault: true }), handler: 'dispatch' },
   { id: 'fitView', label: '缩放到全览', scope: 'canvas', key: c('f', { preventDefault: true }), handler: 'dispatch' },
   { id: 'clearCanvas', label: '清空画布', scope: 'canvas', key: c('delete', { preventDefault: true }), handler: 'dispatch' },
-  { id: 'autoLayout', label: '自动布局', scope: 'canvas', key: c('l', { shift: true, preventDefault: true }), handler: 'dispatch' },
   { id: 'deleteSelected', label: '删除选中节点', scope: 'canvas', key: s('delete', { alt: ['backspace'] }), handler: 'dispatch' },
   { id: 'escape', label: '关闭面板 / 取消选中', scope: 'canvas', key: s('escape', { preventDefault: true, stopPropagation: true }), handler: 'dispatch' },
   { id: 'openTabMenu', label: '打开节点搜索菜单（Tab，Houdini 式）', scope: 'canvas', key: s('tab', { preventDefault: true, stopPropagation: true }), handler: 'dispatch' },
@@ -93,6 +92,11 @@ export const SHELL_COMMANDS: readonly ShellCommand[] = [
   { id: 'queueActive', label: '队列：仅活动', scope: 'canvas', key: s('1'), handler: 'dispatch' },
   { id: 'queueFailed', label: '队列：仅失败', scope: 'canvas', key: s('3'), handler: 'dispatch' },
   { id: 'queueClose', label: '队列：关闭筛选', scope: 'canvas', key: s('4'), handler: 'dispatch' },
+  // Houdini 21 h.pane.wsheet: L=Layout Selected / Shift+L=Layout All / A=Layout Mode / S=Select Mode
+  { id: 'autoLayout', label: '自动布局（Shift+L，Houdini 式）', scope: 'canvas', key: s('l', { shift: true, preventDefault: true }), handler: 'dispatch' },
+  { id: 'autoLayoutSelected', label: '排布选中节点（L，Houdini 式）', scope: 'canvas', key: s('l', { shift: false, preventDefault: true }), handler: 'dispatch' },
+  { id: 'armLayoutMode', label: '排版手势（按住 A 划方向，Shift 对齐 / Alt 分布，Houdini 式）', scope: 'canvas', key: s('a', { shift: false, preventDefault: true }), handler: 'dispatch' },
+  { id: 'armBoxSelect', label: '锁定框选（按住 S，Houdini 式）', scope: 'canvas', key: s('s', { shift: false, preventDefault: true }), handler: 'dispatch' },
 ]
 
 /** 按 id 取命令 */

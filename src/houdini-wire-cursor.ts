@@ -55,11 +55,20 @@ export function wireCursorOf(mode: WireMode | null | undefined): string {
     return '';
 }
 
-/** 划线轨迹颜色/线型：只取壳 token，不自定义配色 */
-export const HOUDINI_WIRE_GESTURE_STYLE: Record<WireMode, { stroke: string; dash: string }> = {
-    cut: { stroke: 'var(--an-error)', dash: '4 3' },
-    join: { stroke: 'var(--an-primary)', dash: '5 3' },
+/**
+ * Houdini 21 划线轨迹（nodegraphstates.py:415-417 / :666-667, NodeGraphDark.inc:94-99）。
+ * 原版是 NetworkShapeLine(..., width=4.0) 的**实线**，不是虚线：
+ *   Y: GraphWireCutPath = 0.95 0.3 0.0 → --an-wire-cut-path
+ *   J: GraphWireStitchStart/End = #B8E986 → --an-wire-stitch
+ * 命中反馈另见 --an-wire-cut（GraphWireCut RED）与 createCircle(radius 0.05)。
+ */
+export const HOUDINI_WIRE_GESTURE_STYLE: Record<WireMode, { stroke: string; dash: string; width: number }> = {
+    cut: { stroke: 'var(--an-wire-cut-path)', dash: '', width: 4 },
+    join: { stroke: 'var(--an-wire-stitch)', dash: '', width: 4 },
 };
+
+/** Houdini 21 缝合命中端口高亮圆半径（nodegraphstates.py:589 radius=0.05 节点单位） */
+export const HOUDINI_STITCH_DOT_RADIUS_PX = 4.5;
 
 /** 轨迹抽稀步长（屏幕像素）：低于此距离的 mousemove 不进轨迹，避免每帧堆几百个点 */
 export const TRAIL_SAMPLE_STEP_PX = 3;

@@ -118,8 +118,9 @@ import {
 import { minimapNodePaint, HOUDINI_MINIMAP_STYLE } from './composable-use-minimap.ts';
 // Houdini 21 Y 剪线 / J 顺次连线：按下即换光标 + 划过留跟手轨迹（光标图形与热点取自官方 cut.svg / stitch.svg）
 import {
-    wireCursorOf, wireGestureTrailPoints, HOUDINI_WIRE_GESTURE_STYLE,
+    wireCursorOf, wireGestureTrailPoints, HOUDINI_WIRE_GESTURE_STYLE, HOUDINI_STITCH_DOT_RADIUS_PX,
 } from './houdini-wire-cursor.ts';
+import { boxSelectCursorOf } from './houdini-box-select.ts';
 import { controlOf } from './core-registry.ts';
 const MinimapToggle = controlOf('toggle');
 
@@ -169,6 +170,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         // nodes-66 真机修复 (2026-09-19 用户报「节点态接口和连线全都看不见」):；应用/编排形态与连线档位**必须**是缓存 key 的一部分 —— 见 styledEdges 内注释
         let _styledAppFormSrc = null;
         let _styledEdgeModeSrc = null;
+        let _styledCutKeySrc = '';
         let _styledEdgesCache = null;
         let _normalizeLogged = false;
         // ui-57 六次修正: nodeDefs 提前声明 —— styledEdges 的缓存 key 需把它纳入依赖 (见下)；原声明位置在本 computed 之后 (199 行), computed 体惰性求值虽不会 TDZ, 但提前可消除隐患
@@ -180,8 +182,9 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             // nodes-66 真机修复 (2026-09-19): 形态与档位必须在**缓存短路之前**读取并纳入 key；症状 (用户报「节点态原有节点的接口跟连接线消失了」)：编排态下接口在 (54/54 可见)；但连线 path computed opacity = 0.04、8 条边全挂 alpha-edge--hidden = 应用态形态；根因：下方 `appHidden = appCanvasActive.value` 原本写在缓存命中判定**之后**；而缓存 key 只有 (edges 引用, nodes 引用, nodeDefs 引用) 三项；本项目首屏可能直接落**应用态**（工作流存档携带 ui.subState='app'，App.vue；applyGraphSideEffects 恢复）→ 首次求值即算出 hidden 边并缓存；用户切回编排态时；appCanvasActive 变化确实触发了重算，但 edges/nodes/nodeDefs 三引用均未变；→ 直接命中缓存早退，返回的仍是应用态那份 hidden 边 → **编排态连线永久不可见**；修法：缓存 key 纳入 (appCanvasActive, edgeDisplayMode)；两值为原始值类型，比较廉价
             const isAppForm = appCanvasActive.value;
             const edgeMode = ui.edgeDisplayMode;
+            const cutKey = wireCutHighlight.value.join(',');
             if (_styledEdgesCache && src === _edgesSrc && nodesSrc === _styledNodesSrc && defsSrc === _styledDefsSrc
-                && isAppForm === _styledAppFormSrc && edgeMode === _styledEdgeModeSrc) {
+                && isAppForm === _styledAppFormSrc && edgeMode === _styledEdgeModeSrc && cutKey === _styledCutKeySrc) {
                 return _styledEdgesCache;
             }
             // ui-57 六次修正 (用户「连接线没有对齐到接口上而是链接在文字上」): **把节点定义纳入缓存 key** —— 缓存 key 已纳入 nodeDefs 依赖 (见上方；注释), 此处不再需要额外探针。normalizeEdgesForNodes 依赖 getNodeDef(node.type), 而 node-registry 的 getNodeDef 在 `_nodesDef` 未加载时；返回 null → collectNodeHandleIds 返回空集 → 该节点**跳过修复**。旧缓存 key 只有 (edges 引用, nodes 引用): 若首次求值时定义尚未就绪；(组件挂载前的 render), 就缓存了一份「未修复」的边; 之后定义就绪但 edges/nodes 引用未变 → **永久命中缓存 → 永不修复** → vue-flow 按；sourceHandle 在 handleBounds 找不到把手 → 端点画到节点边界/中心 = 用户看到的「线接在文字上而不是接口上」(实测 e4:；targetHandle=type:messages:JSON 在 chat-dialog 上不存在, 应被归一为 type:messages:STRING, 却始终未修)；读取 nodeDefs.value 既是缓存 key 的一部分, 也建立响应式依赖 → 定义到位后自动重算一次。(缓存短路已上移到本 computed 开头 —— 那里同时；纳入 appCanvasActive / edgeDisplayMode, 见上方 nodes-66 真机修复注释。此处不再重复判定。)；nodes-27 V1: 渲染前把边的 handle id 归一到「节点当前真实渲染的把手」—— vue-flow 按 edge.sourceHandle/targetHandle 在 handleBounds 里；找同 id 把手, 找不到就把连线端点画到节点中心 (「连线乱接穿节点中心」的根因: 蓝图容器旧两段格式 type:TYPE / 折叠容器 _collapsed_；存档旧格式端口名失配)。单点收口在 styledEdges: 服务端/本地/模板/工作区切换/撤销/子图所有入口统一覆盖
@@ -206,6 +209,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             // nodes-66 真机修复: 形态/档位一并入缓存 key (与开头短路判定同源, 缺一即回到「切态后；仍然命中旧形态缓存」的旧病)
             _styledAppFormSrc = isAppForm;
             _styledEdgeModeSrc = edgeMode;
+            _styledCutKeySrc = cutKey;
+            const cutTargetSet = new Set(wireCutHighlight.value);
             // nodes-13 §1.4 连线三档呈现: fade 淡化(默认) / clear 清晰; hover 时任意档位临时完全显形 (CSS .alpha-edge--hover-hidden)；nodes-66 复验 (P1-1): 应用形态 (使用中 / 编辑·应用) 连线**默认淡化** ——；成品页面不该有清晰连线; 三档 V 快捷键仍只在编排态生效 (不覆盖用户编排偏好)
             const fade = !isAppForm && edgeMode === 'fade';
             // nodes-66 PM 四次驳回 (2026-09-19): 应用形态连线**隐藏**（不可感知 opacity≤0.05）；编排态保留三档 V 快捷键语义。CSS: .alpha-edge--hidden .vue-flow__edge-path { opacity: .04 }
@@ -220,11 +225,11 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                     .split(/\s+/)
                     .filter(c => c && c !== 'alpha-edge--hidden' && c !== 'alpha-edge--fade')
                     .join(' ');
-                const mergedCls = appHidden
-                    ? ('alpha-edge--hidden ' + (cls || '')).trim()
-                    : (fade
-                        ? ('alpha-edge--fade ' + (cls || '')).trim()
-                        : (cls || ''));
+                const mergedCls = [
+                    ...(appHidden ? ['alpha-edge--hidden'] : fade ? ['alpha-edge--fade'] : []),
+                    ...(cutTargetSet.has(String(e.id)) ? ['alpha-edge--cut-target'] : []),
+                    ...(cls ? cls.split(/\s+/).filter((c) => c !== 'alpha-edge--cut-target') : []),
+                ].join(' ');
                 // ui-57 四次修正: 线型单点收口在 styledEdges —— 存档/模板/后端数据里的边可能带；历史的 type ('smoothstep'/'default') 或完全没有 type, 若只靠 defaultEdgeOptions；则「显式带旧 type 的边」会绕过新线型 (用户看到的仍是旧曲率)；故此处**强制归一**为 'houdini': 默认边型的唯一真相源 = 这里 + defaultEdgeOptions
                 const busKey = busEdgeKey(e);
                 const busDup = busSeen.has(busKey);
@@ -1061,9 +1066,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             document.addEventListener('mousedown', onPageOutsideDown, true);
             // Houdini 画过去手势（capture）：Y/J 的键抬起 + 鼠标轨迹；Alt+点线/点也走这一条。
             document.addEventListener('keyup', onKeyUp, true);
-            document.addEventListener('mousedown', onWireGestureDown, true);
-            document.addEventListener('mousemove', onWireGestureMove, true);
-            document.addEventListener('mouseup', onWireGestureUp, true);
+            // capture pointer：pointerdown 先于 vue-flow pane 的选框监听，Y/J/S 互斥在此生效
+            document.addEventListener('pointerdown', onWireGestureDown, true);
+            document.addEventListener('pointermove', onWireGestureMove, true);
+            document.addEventListener('pointerup', onWireGestureUp, true);
             // N7: 侧栏"工作流"子菜单通过 window CustomEvent 桥接调用工作流操作
             window.addEventListener('alpha-workflow-action', onWorkflowAction);
             // 恒瓦片（2026-10-30）：瓦片双击的独立页入口走全局事件桥（node-registry 渲染层；拿不到本组件 ref，与 node-content.ts 的 window 桥同一先例）；扇形 270° 走 props；回调 onOpenNodePage，两个入口同一落点 openNodePage
@@ -1084,9 +1090,9 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             document.removeEventListener('keydown', onKeyDown, true);
             document.removeEventListener('mousedown', onPageOutsideDown, true);
             document.removeEventListener('keyup', onKeyUp, true);
-            document.removeEventListener('mousedown', onWireGestureDown, true);
-            document.removeEventListener('mousemove', onWireGestureMove, true);
-            document.removeEventListener('mouseup', onWireGestureUp, true);
+            document.removeEventListener('pointerdown', onWireGestureDown, true);
+            document.removeEventListener('pointermove', onWireGestureMove, true);
+            document.removeEventListener('pointerup', onWireGestureUp, true);
             window.removeEventListener('alpha-workflow-action', onWorkflowAction);
             window.removeEventListener('alpha-node-page-open', onNodePageOpenEvent);
             window.removeEventListener('alpha-node-flag-toggle', onNodeFlagToggleEvent);
@@ -1342,6 +1348,12 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             wireCursorMode,
             gestureTrail,
             gestureTrailMode,
+            boxSelectRect,
+            boxSelectMode,
+            boxSelectArmed,
+            layoutArmed,
+            wireCutHighlight,
+            wireJoinHighlight,
             onDragStart,
             onDrop,
             onDragOver,
@@ -1357,6 +1369,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             getSelectedNodes,
             alignSelection,
             distributeHorizontally,
+            commandHandlers,
         } = useDragAndKeys({
             nodes,
             edges,
@@ -1400,6 +1413,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             // 剪贴板: module 级 _globalClipboard 无法 import, 以 getter/setter 注入
             getClipboard: () => _globalClipboard,
             setClipboard: (v) => { _globalClipboard = v; },
+            isCanvasLocked: () => appCanvasLocked.value,
         });
 
         const {
@@ -1604,6 +1618,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             alignSelection,
             distributeHorizontally,
             autoLayout,
+            commandHandlers,
             pasteClipboard,
             // 右键菜单那三条入口与快捷键共用同一批实现（粘贴落在鼠标处、复制、剪切）
             pasteAtPointer,
@@ -1744,9 +1759,13 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             // 在子图里（2026-10-29 用户裁定）：画布内嵌一圈蓝图色描边 —— 横幅之外的；第二处「你在子图里」的空间提示，且随视口滚动/缩放永远在场
                             + (_subgraphStack.value.length > 0 ? ' np-canvas--in-subgraph' : '')
                             // Houdini Y/J 上膛：整棵子树换官方剪刀/针线光标
-                            + (wireCursorMode.value ? ' is-wire-armed' : ''),
+                            + (wireCursorMode.value ? ' is-wire-armed' : '')
+                            // Houdini S 锁框：换官方 white*.svg 选择光标
+                            + (boxSelectArmed.value ? ' is-box-armed' : '')
+                            + (layoutArmed.value ? ' is-layout-armed' : ''),
                         style: 'flex:1;min-width:0;min-height:0;position:relative;background:var(--bg-color)'
-                            + (wireCursorMode.value ? ';--an-wire-cursor:' + wireCursorOf(wireCursorMode.value) : ''),
+                            + (wireCursorMode.value ? ';--an-wire-cursor:' + wireCursorOf(wireCursorMode.value) : '')
+                            + (boxSelectArmed.value ? ';--an-box-cursor:' + boxSelectCursorOf(boxSelectMode.value) : ''),
                         'data-render-mode': renderMode.value,
                         onDrop: onDrop,
                         onDragover: onDragOver,
@@ -1787,9 +1806,13 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             panOnDrag: appCanvasLocked.value ? false : [1, 2],
                             zoomOnScroll: !appCanvasLocked.value,
                             zoomOnDoubleClick: !appCanvasLocked.value,
-                            selectionKeyCode: appCanvasLocked.value ? null : true,
+                            // Houdini 21 框选由本仓 BoxPickHandler 状态机全权接管（capture pointerdown，
+                            // 见 composable-use-drag-and-keys.ts）：关掉 vue-flow 默认蓝虚线选框，
+                            // 才能做到 GraphPickFill 双层浅灰实线 + 拖中预选 + Shift/Ctrl/Shift+Ctrl +
+                            // S 锁框 + Y/J/A 状态互斥。panOnDrag 仍保持 [1,2] 以免滚轮缩放被 d3 filter 挡死。
+                            selectionKeyCode: null,
                             selectionMode: 'partial',      // 节点部分在框内即选中
-                            multiSelectionKeyCode: 'Shift',  // Shift+点击 = 加选/减选 (Cmd 在 Mac 由 metaKey 自动处理)
+                            multiSelectionKeyCode: 'Shift',  // Shift+点击 = 加选；Ctrl+点击 = 减选（由本仓状态机接管）
                             // E3: 滚轮行为 (PM §2.2) — 默认 'pan' (滚轮平移, Ctrl+滚轮缩放), 可在设置中切换；nodes-66 复验: 使用中滚轮/触控缩放平移全禁
                             panOnScroll: !appCanvasLocked.value && settings.value.wheelBehavior !== 'zoom',
                             zoomActivationKeyCode: appCanvasLocked.value ? null : (settings.value.wheelBehavior === 'zoom' ? null : 'Control'),  // vue-flow 新版仅接受 string|null
@@ -2182,7 +2205,15 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                 h(ConfirmDialog),
                 // J3: 拾色器弹窗 (命令式, 全局单例)；画布上那颗点 = **大电缆**，只表示这一族进出有线；接线不落在它上面；（用户 2026-11-03 纠正：「节点上的那条线是大电缆，你接线的时候还需要接大电缆吗？不需要的」）；整条连线只在属性栏里完成：从输入/输出拖出扇形 → 线从扇形中心出来 → 落点也只能是属性栏里的行
                 h(ColorPickerModal),
-                // Houdini Y/J 划线期间的跟手虚线：只做视觉反馈，命中判定仍走流坐标 gesture.pts
+                // Houdini 21 BoxPickHandler 框选：GraphPickFill 0.9 0.9 0.9 双层（fill .3 / outline .8）实线
+                boxSelectRect.value
+                    ? h('div', {
+                        class: 'houdini-box-select',
+                        style: `left:${boxSelectRect.value.x}px;top:${boxSelectRect.value.y}px;`
+                            + `width:${boxSelectRect.value.width}px;height:${boxSelectRect.value.height}px`,
+                    })
+                    : null,
+                // Houdini Y/J 划线轨迹（nodegraphstates.py:415-417 / :666-667）：4px 实线 + 命中高亮
                 (gestureTrail.value.length >= 2 && gestureTrailMode.value)
                     ? h('svg', {
                         class: 'alpha-wire-gesture-trail',
@@ -2192,10 +2223,18 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             points: wireGestureTrailPoints(gestureTrail.value),
                             fill: 'none',
                             stroke: HOUDINI_WIRE_GESTURE_STYLE[gestureTrailMode.value].stroke,
-                            'stroke-width': 1.5,
-                            'stroke-dasharray': HOUDINI_WIRE_GESTURE_STYLE[gestureTrailMode.value].dash,
-                            'stroke-linecap': 'round',
+                            'stroke-width': HOUDINI_WIRE_GESTURE_STYLE[gestureTrailMode.value].width,
+                            ...(HOUDINI_WIRE_GESTURE_STYLE[gestureTrailMode.value].dash
+                                ? { 'stroke-dasharray': HOUDINI_WIRE_GESTURE_STYLE[gestureTrailMode.value].dash }
+                                : {}),
+                            'stroke-linecap': 'square',
                         }),
+                        ...(gestureTrailMode.value === 'join'
+                            ? wireJoinHighlight.value.map((d) => h('circle', {
+                                cx: d.x, cy: d.y, r: HOUDINI_STITCH_DOT_RADIUS_PX,
+                                fill: 'var(--an-wire-stitch)',
+                            }))
+                            : []),
                     ])
                     : null,
             ]);
