@@ -26,6 +26,7 @@ import {
   stripInterfaceView,
   applyInterfaceConnect,
   applyInterfaceDisconnect,
+  addInterfacePort,
   renameInterfacePort,
   isInterfaceNodeId,
   isFillableWidgetSpec,
@@ -661,6 +662,36 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         return r;
     }
 
+    /**
+     * 在下钻里直接摆一块新的 `Sub-Network Input / Output #N` 伪节点（Houdini 21 式：
+     * 伪节点是网络里一个独立对象，先摆出来，再把它连到内部节点的插座上）。
+     * 写口只有 `addInterfacePort` 一处；这里负责壳体端口同步、重画与出声，与改名/换序同一条路。
+     */
+    function onInterfaceAdd(dir: 'in' | 'out') {
+        const ctx = currentContainer();
+        if (!ctx) {
+            const reason = noContainerReason();
+            setStatus(reason, 'warn');
+            return { ok: false, inputs: [], outputs: [], note: '', reason };
+        }
+        const blocked = lockedRefBlock(ctx);
+        if (blocked) {
+            setStatus(blocked, 'warn');
+            return { ok: false, inputs: ctx.sub.inputs || [], outputs: ctx.sub.outputs || [], note: '', reason: blocked };
+        }
+        const r = addInterfacePort(ctx.sub, dir);
+        if (!r.ok) {
+            setStatus(r.reason || '没能新增接口', 'warn');
+            return r;
+        }
+        ctx.sub.inputs = r.inputs;
+        ctx.sub.outputs = r.outputs;
+        syncShellPorts(ctx.containerNode, r);
+        refreshInterfaceView();
+        setStatus(r.note || '已新增接口', 'success');
+        return r;
+    }
+
     function enterSubgraphFromEvent(detail: any) {
         if (!detail || typeof detail !== 'object') return;
         const sub = detail.subgraph;
@@ -866,6 +897,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         // 接口段的两条编辑口（CanvasPanel 的连线/拆线处理器在这里问一句「这格是不是接口块」）
         onInterfaceConnect,
         onInterfaceDisconnect,
+        onInterfaceAdd,
         // ④: 改名口（边界块与外壳行都注这一个）
         onInterfaceRename,
         onInterfaceReorder,

@@ -82,7 +82,7 @@ import { useCanvasHistory } from './composable-use-canvas-history.ts';
 import { useMinimap } from './composable-use-minimap.ts';
 // P4: 子图视图栈/下钻导航 (PB3/nodes-14 V4) 内聚抽取
 import { useSubgraphNavigation } from './composable-use-subgraph-navigation.ts';
-import { isInterfaceNodeId, SG_INPUT_NODE_ID, SG_OUTPUT_NODE_ID, SG_NEW_SLOT_OUT, SG_NEW_SLOT_IN, SG_INPUT_NODE_TYPE, SG_OUTPUT_NODE_TYPE } from './node-subgraph-interface.ts';
+import { isInterfaceNodeId, SG_INPUT_NODE_TYPE, SG_OUTPUT_NODE_TYPE } from './node-subgraph-interface.ts';
 // P4: 实例容器/子图转换组 (S4/PC4 / nodes-14 V4) 内聚抽取
 import { useInstanceContainer } from './composable-use-instance-container.ts';
 // P4: 工作流加载组 (Q2/Q3/Q4 / S2) 内聚抽取
@@ -697,7 +697,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             loadSubgraph, restoreTop, loadInstanceSubgraph, commitInstanceEdit,
             enterSubgraphFromEvent, exitSubgraphFromEvent,
             storableGraph,
-            onInterfaceConnect, onInterfaceDisconnect, onInterfaceRename,
+            onInterfaceConnect, onInterfaceDisconnect, onInterfaceRename, onInterfaceAdd,
         } = useSubgraphNavigation({
             nodes, edges, workflowName, batchUpdate, setStatus,
             // ①: 分组矩形是**按图**的东西 —— 下钻换上这一层那份、退出换回外面那份；不接这一对，就是用户实拍里那四块空框与「在里面移动、外面也跟着动」
@@ -1113,8 +1113,6 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // 连接节点
         function onConnect(params) {
-            // 本次拖拽已有合法落点：随后的 onConnectEnd 不得再合成「块身长一格」。
-            _connHandled = true;
             // 下钻视图里连到「连入 / 连出」块 = 编辑容器接口段（参数提升 / 记内部落点）；这条线**不进内容段**：它是接口段的派生形状，存两份就早晚打脸（重进时按接口段重算；用户看到的线与刚拖出来的那条可能不是同一根 —— 那时没人说得清谁是真的）
             if (_subgraphStack.value.length && (isInterfaceNodeId(params?.source) || isInterfaceNodeId(params?.target))) {
                 onInterfaceConnect(params);
@@ -1167,37 +1165,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             setStatus('已断开 ' + handled.length + ' 条连线', 'info');
         }
 
-        // ─── ComfyUI 式「拖到边界块身上就长一格」（2026-10-29 用户裁定）─────────────；vue-flow 只在**把手**上接受连线落点（块尾那颗空槽把手是 的落点，很小）；而 ComfyUI 的边界是**整块都收**：内部端口拖到块上任意一点松手 = 长出一格；vue-flow 在每次连线拖拽结束都发 onConnectEnd —— 合法连线先发 onConnect 再发它；用 onConnectStart 记下的起点把手 + 落点命中测试，把"落在块身上"合成一次与；"落在空槽把手上"**完全同参**的接口编辑调用（都走 onInterfaceConnect ⇒ 判据只有一份）
-        let _connStart: { nodeId: string; handleId: string | null; handleType: string } | null = null;
-        let _connHandled = false;
-        function onConnectStart(params: any) {
-            _connStart = params
-                ? { nodeId: String(params.nodeId ?? ''), handleId: params.handleId != null ? String(params.handleId) : null, handleType: String(params.handleType ?? '') }
-                : null;
-            _connHandled = false;
-        }
-        function onConnectEnd(event: any) {
-            const start = _connStart;
-            _connStart = null;
-            if (!start || _connHandled) return;           // 正常连线（合法落点）已由 onConnect 处理
-            if (!_subgraphStack.value.length) return;     // 只在下钻视图里生效
-            // 从边界块自己发起的拖拽不合成 —— 想改"这一格接的是谁"请落在已有那一格的把手上；（那是 的另一半语义，块身只管"再要一格"）
-            if (isInterfaceNodeId(start.nodeId)) return;
-            const cx = typeof event?.clientX === 'number' ? event.clientX : (event?.changedTouches?.[0]?.clientX ?? NaN);
-            const cy = typeof event?.clientY === 'number' ? event.clientY : (event?.changedTouches?.[0]?.clientY ?? NaN);
-            if (!Number.isFinite(cx) || !Number.isFinite(cy)) return;
-            const nodeEl = (document.elementFromPoint(cx, cy) as HTMLElement | null)?.closest?.('.vue-flow__node') as HTMLElement | null;
-            const blockId = nodeEl?.getAttribute('data-id') ?? '';
-            // 起点是源把手 ⇒ 落到「连出」块长一个输出；起点是目标把手 ⇒ 落到「连入」块长一个输入；错侧的落点不合成（内部输出拖进"外部供值"那块语义不通），也不出声 —— 那是探索性的一拖，不是一次被拒的操作
-            const params = start.handleType === 'source' && blockId === SG_OUTPUT_NODE_ID
-                ? { source: start.nodeId, sourceHandle: start.handleId, target: SG_OUTPUT_NODE_ID, targetHandle: SG_NEW_SLOT_IN }
-                : start.handleType === 'target' && blockId === SG_INPUT_NODE_ID
-                    ? { source: SG_INPUT_NODE_ID, sourceHandle: SG_NEW_SLOT_OUT, target: start.nodeId, targetHandle: start.handleId }
-                    : null;
-            if (!params) return;
-            logger.info('[CanvasPanel] 落在边界块上，长一格:', start.nodeId, '→', blockId);
-            onInterfaceConnect(params);
-        }
+        // （旧的两块聚合「连入 / 连出」占位块之上那套「拖到块身就长一格」已随占位块一起退役：
+        //  接口数量只跟接口段里的实际端口走；新接口走 Houdini 式右键新增伪节点，见 onInterfaceAdd。）
 
         // ─── Q1: 运行工作流 ────────────────────────────────────────────；实现见 use-workflow-runner.ts (P4 拆分); runAbortController 已收进该 composable 闭包
         const {
@@ -1622,6 +1591,9 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             enterSubgraphFromEvent,
             // ②: 右键「断开连线」那条此前是裸 filter —— 下钻里断一条接口线走的必须是；与 Delete 键同一个判据（applyInterfaceDisconnect），否则接口段里的落点还在；那一行下次派生又长回来 = 他这句「断掉之后不会自动减少回去」
             onInterfaceDisconnect,
+            // Houdini 式新增接口：下钻里右键画布摆一块新的 `Sub-Network Input / Output #N` 伪节点
+            onInterfaceAdd,
+            inSubgraph: () => _subgraphStack.value.length > 0,
             createGroupFromSelection,
             alignSelection,
             distributeHorizontally,
@@ -1851,8 +1823,6 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 selectionRev.value++;
                             },
                             onConnect: onConnect,
-                            onConnectStart: onConnectStart,
-                            onConnectEnd: onConnectEnd,
                             onNodeContextMenu: onNodeContextMenu,
                             onEdgeContextMenu: onEdgeContextMenu,
                             onPaneContextMenu: onPaneContextMenu,

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildInterfaceView, stripInterfaceView, isInterfaceNodeId, interfaceNodeId,
   interfaceNodeDirOf, applyInterfaceConnect, applyInterfaceDisconnect,
-  SG_INPUT_NODE_ID, SG_OUTPUT_NODE_ID, SGIO_TILE_W, SGIO_TILE_STEP,
+  addInterfacePort, SG_INPUT_NODE_ID, SG_OUTPUT_NODE_ID, SGIO_TILE_W, SGIO_TILE_STEP,
 } from './node-subgraph-interface.ts'
 
 const sub = () => ({
@@ -41,11 +41,13 @@ describe('Houdini 21 · HDA 内部逐口伪节点', () => {
     expect(tiles[2].position.y).toBeGreaterThan(160)
   })
 
-  it('派生线从对应 #N 块出发/到达，空槽增长块仍在', () => {
+  it('派生线从对应 #N 块出发/到达；聚合的「连入 / 连出」占位块不再渲染', () => {
     const view = buildInterfaceView(sub() as any, {})
     const ids = new Set(view.nodes.map((n) => n.id))
-    expect(ids.has(SG_INPUT_NODE_ID)).toBe(true)
-    expect(ids.has(SG_OUTPUT_NODE_ID)).toBe(true)
+    expect(ids.has(SG_INPUT_NODE_ID)).toBe(false)
+    expect(ids.has(SG_OUTPUT_NODE_ID)).toBe(false)
+    expect(view.nodes.every((n) => (n.data as any)?.single === true)).toBe(true)
+    expect(view.nodes).toHaveLength(3)
     expect(view.edges.map((e) => [e.source, e.target])).toEqual([
       ['__sg_input__:1', 'n1'],
       ['__sg_input__:2', 'n2'],
@@ -57,6 +59,56 @@ describe('Houdini 21 · HDA 内部逐口伪节点', () => {
         expect(isInterfaceNodeId(end) ? ids.has(end) : innerIds.has(end)).toBe(true)
       }
     }
+  })
+
+  it('接口数量只跟接口段里的实际端口走（没有端口就没有伪节点）', () => {
+    const empty = buildInterfaceView({ inputs: [], outputs: [], nodes: [], links: [] } as any, {})
+    expect(empty.nodes).toEqual([])
+    expect(empty.edges).toEqual([])
+    const one = buildInterfaceView({ inputs: [{ id: 'a', name: 'A', type: 'DATA' }], outputs: [], nodes: [], links: [] } as any, {})
+    expect(one.nodes.map((n) => (n.data as any).label)).toEqual(['Sub-Network Input #1'])
+  })
+
+  it('新增接口 = 先摆一块未连线的伪节点，再从它连到内部节点就绑上', () => {
+    const s = sub() as any
+    s.inputs = []
+    s.outputs = []
+    const added = addInterfacePort(s, 'in')
+    expect(added.ok).toBe(true)
+    expect(added.portId).toBe('in')
+    expect(added.inputs).toHaveLength(1)
+    expect((added.inputs[0] as any).from).toBeUndefined()
+    s.inputs = added.inputs
+
+    // 未落点的格也有一块板（Houdini：伪节点先摆出来，再拉线）
+    const view = buildInterfaceView(s, {})
+    expect(view.nodes.map((n) => (n.data as any).label)).toEqual(['Sub-Network Input #1'])
+    const tile = view.nodes[0]
+    const port = ((tile.data as any).ports || [])[0]
+    expect(port).toBeTruthy()
+    expect(port.visible).toBe(true)
+    expect(port.label).toBe('in')
+
+    // 从这块板拉线到内部节点的插座 ⇒ 记下落点
+    const r = applyInterfaceConnect(s, {
+      source: tile.id, sourceHandle: 'sg-out:in', target: 'n1', targetHandle: 'in:image',
+    }, { innerNodes: s.nodes, socketOf: () => true, widgetOf: () => false })
+    if (!r.changed) throw new Error(r.reason)
+    expect((r.inputs[0] as any).from).toEqual({ nodeId: 'n1', handle: 'in:image' })
+    s.inputs = r.inputs
+    const bound = buildInterfaceView(s, {})
+    expect(bound.edges.map((e) => [e.source, e.target])).toEqual([['__sg_input__:1', 'n1']])
+
+    // 输出侧同理
+    const outAdd = addInterfacePort(s, 'out')
+    expect(outAdd.ok).toBe(true)
+    s.outputs = outAdd.outputs
+    const outTile = buildInterfaceView(s, {}).nodes.find((n) => interfaceNodeDirOf(n.id) === 'out')!
+    const r2 = applyInterfaceConnect(s, {
+      source: 'n2', sourceHandle: 'out:image', target: outTile.id, targetHandle: 'sg-in:out',
+    }, { innerNodes: s.nodes, socketOf: () => true, widgetOf: () => false })
+    if (!r2.changed) throw new Error(r2.reason)
+    expect((r2.outputs[0] as any).from).toEqual({ nodeId: 'n2', handle: 'out:image' })
   })
 
   it('逐口 id 全被认作派生接口块，写回时幂等剥净', () => {

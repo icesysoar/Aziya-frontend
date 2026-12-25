@@ -565,10 +565,10 @@ export function buildInterfaceView(
         type: param?.type || portFaceType(src, p),
         state,
         src: srcText,
-        // 这一格**有没有线可画**（下面那一段就是按这同一份事实决定画不画）。
-        // 块上摆的、线上画的、状态说的必须来自同一个判断 —— 分成两处就迟早出现
-        // 「块上写着已接到…而图上那根线不存在」或反过来"有线没格"。
-        visible: portShowsOnBlock(src, isDriven, !!(target && node && resolved)),
+        // 这一格**有没有线可画**：逐口伪节点按接口段一条一块地摆 —— 哪怕还没拉到内部节点
+        // （Houdini 21 的 Sub-Network Input / Output 是网络里一个独立对象，先摆出来再拉线）。
+        // 壳上那一屏要不要摆这一行仍走 portShowsOnBlock（两处不同屏）。
+        visible: true,
       }
       list.push(row)
       const slotNo = list.length
@@ -594,7 +594,7 @@ export function buildInterfaceView(
   // 也就是从中间开始」，而 `portLeft` 那把算式本来就是「从中间开始、固定上限、放不下才压」：
   // 算式没错，是**这块摆错了位置**让它读起来不像。宽与格数在这里算完一起交下去，
   // 组件不再自己数（两处各数一遍，迟早一个说 5 个、一个说 4 个）。
-  let minX = 0, maxX = 0, topY = 0, bottomY = 0, seen = false
+  let minX = 0, topY = 0, bottomY = 0, seen = false
   for (const n of inner) {
     const pos = (n as { position?: { x?: number; y?: number } }).position
     if (!pos) continue
@@ -602,27 +602,19 @@ export function buildInterfaceView(
     const y = Number(pos.y) || 0
     const size = resolveNodeSize(n)
     if (!seen) {
-      minX = x; maxX = x + size.w; topY = y; bottomY = y + size.h; seen = true
+      minX = x; topY = y; bottomY = y + size.h; seen = true
       continue
     }
-    minX = Math.min(minX, x); maxX = Math.max(maxX, x + size.w)
+    minX = Math.min(minX, x)
     topY = Math.min(topY, y); bottomY = Math.max(bottomY, y + size.h)
   }
-  const centerX = seen ? (minX + maxX) / 2 : 0
-  /** 一块摆在哪、多宽：可见格数 → 居中后的 x 与 inline 宽（那颗空槽**不占一格**，见组件里那条 CSS 定位） */
-  const placeBlock = (visibleCount: number) => {
-    const slots = visibleCount
-    const width = sgioBlockWidth(slots, visibleCount === 0)
-    return { slots, width, x: Math.round(centerX - width / 2) }
-  }
-  const emptyInAt = placeBlock(0)
-  const emptyOutAt = placeBlock(0)
   const rootX = seen ? Math.round(minX) : 0
 
   // Houdini 21 原版 subnet/HDA 内部（nodes.zip!sop/subnet.txt、network.zip!organize.txt:312-344）：
-  // 外部每一个输入口对应内部一块独立 `Sub-Network Input #N` 伪节点，输出同理；
-  // 不再是 ComfyUI 式「一块聚合连入 + 一块聚合连出」。空槽增长块（根 id）永远保留，
-  // 它是「长出下一格」的唯一落点 —— 一颗新建的子图里第一个端口才有地方接。
+  // 外部每一个输入口对应内部一块独立 `Sub-Network Input #N` 伪节点，输出同理 —— 数量与顺序
+  // 完全跟着接口段走（接口段里没有的口就没有伪节点）。2026-12-25 用户点名：
+  // 「最终应该不是 4 个接口，而是根据实际情况来；现在连出连入的那个接口还保留着，就很奇怪」
+  // ⇒ 旧的「连入 / 连出」两块聚合空槽占位退役，新接口走 `addInterfacePort`（右键直接摆一个伪节点）。
   const nodes: InterfaceNode[] = [
     ...inList.map((row, i) => ({
       id: interfaceNodeId('in', i + 1),
@@ -644,24 +636,6 @@ export function buildInterfaceView(
         slots: 1, width: SGIO_TILE_W, rename: opts.rename, reorder: opts.reorder,
       },
     })),
-    {
-      id: SG_INPUT_NODE_ID,
-      type: SG_INPUT_NODE_TYPE,
-      position: { x: emptyInAt.x, y: topY - 90 - inList.length * SGIO_TILE_STEP - 28 },
-      data: {
-        label: '连入', dir: 'in', ports: [], title: '新增输入口',
-        slots: 0, width: emptyInAt.width, rename: opts.rename, reorder: opts.reorder,
-      },
-    },
-    {
-      id: SG_OUTPUT_NODE_ID,
-      type: SG_OUTPUT_NODE_TYPE,
-      position: { x: emptyOutAt.x, y: bottomY + 60 + outList.length * SGIO_TILE_STEP + 12 },
-      data: {
-        label: '连出', dir: 'out', ports: [], title: '新增输出口',
-        slots: 0, width: emptyOutAt.width, rename: opts.rename, reorder: opts.reorder,
-      },
-    },
   ]
   return { nodes, edges, ports }
 }
@@ -677,6 +651,53 @@ export function stripInterfaceView(nodes: unknown[] | null | undefined, edges: u
     return !isInterfaceNodeId(edge?.source) && !isInterfaceNodeId(edge?.target)
   }) : []
   return { nodes: n, edges: e }
+}
+
+export interface AddPortResult {
+  ok: boolean
+  inputs: AnyShellPort[]
+  outputs: AnyShellPort[]
+  /** 新那一格的 id（连到内部节点时就是它的把手名 `sg-out:<id>` 那一段） */
+  portId?: string
+  note: string
+  reason?: string
+}
+
+/**
+ * 新增一个「还没拉线」的接口伪节点（Houdini 21：Sub-Network Input / Output 是网络里一个独立对象，
+ * 先把它摆出来，再把它拖到内部节点的插座上 —— 拉上那一刻才记下 `from`）。
+ * 与 `applyInterfaceConnect` 里「拖线时顺手长一格」分岔：那条是拖线带出来的，这条是右键直接摆；
+ * 摆出来的格 `from` 为空，视图里照常有一块 `Sub-Network Input #N` 板（`place()` 里恒 `visible`），
+ * 从它那颗把手拉一根线到内部节点、或把内部出口拖到它上面，就由 `applyInterfaceConnect` 的非空槽分支绑上。
+ */
+export function addInterfacePort(
+  sub: ContainerSubgraph | null | undefined,
+  dir: 'in' | 'out',
+  opts: { label?: string } = {},
+): AddPortResult {
+  const inputs: AnyShellPort[] = Array.isArray(sub?.inputs) ? [...sub!.inputs!] : []
+  const outputs: AnyShellPort[] = Array.isArray(sub?.outputs) ? [...sub!.outputs!] : []
+  const list = dir === 'in' ? inputs : outputs
+  if (dir === 'in') {
+    const maxIn = readMaxInputs(sub)
+    if (maxIn !== undefined && inputs.length >= maxIn) {
+      return { ok: false, inputs, outputs, note: '', reason: `这颗容器的输入口上限是 ${maxIn}（HDA maxInputs），已经占满` }
+    }
+  }
+  const id = uniquePortId(list, dir === 'in' ? 'in' : 'out')
+  const custom = typeof opts.label === 'string' && opts.label.trim() ? opts.label.trim() : ''
+  const name = custom || id
+  const row: AnyShellPort = { id, name, label: name, type: 'DATA' }
+  const next = [...list, row]
+  return {
+    ok: true,
+    inputs: dir === 'in' ? next : inputs,
+    outputs: dir === 'out' ? next : outputs,
+    portId: id,
+    note: dir === 'in'
+      ? `新增输入接口「${name}」—— 从它拉一根线到内部节点，或在外部壳上接上它`
+      : `新增输出接口「${name}」—— 把内部节点拖到它上面`,
+  }
 }
 
 export interface ConnectResult {

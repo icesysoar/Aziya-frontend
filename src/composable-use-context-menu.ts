@@ -177,6 +177,9 @@ export function useContextMenu(deps) {
     enterSubgraphFromEvent, createGroupFromSelection,
     // ②: 断开一条**接口线**的撤销口（与 Delete 键那条同一个函数，判据不留两份）
     onInterfaceDisconnect,
+    // Houdini 式新增接口（下钻里右键空白）：摆一块新的 `Sub-Network Input / Output #N` 伪节点；
+    // inSubgraph 判「现在是不是在子图里面」，不在里面不出现这两项
+    onInterfaceAdd, inSubgraph,
     alignSelection, distributeHorizontally, autoLayout, commandHandlers,
     // 粘贴要有落点（鼠标那一处），复制/剪切要有入口 —— 三条都复用 useDragAndKeys 的实现；flowPointAt 是那一份唯一的屏幕→流换算（CanvasPanel 提供，因为 rect 与视口在它手上）
     pasteClipboard, pasteAtPointer, copySelection, cutSelection, flowPointAt, getClipboard,
@@ -672,6 +675,12 @@ export function useContextMenu(deps) {
                     null,
                 ] : []),
                 // （空白右键的「打组」第二份已删 —— 选中 ≥2 颗时上面那个选区块里已经
+                // Houdini 式新增接口：只在子图里面出现，摆一块新的伪节点，再拉线到内部节点
+                ...(typeof inSubgraph === 'function' && inSubgraph() && typeof onInterfaceAdd === 'function' ? [
+                    { label: '新增输入接口 (Sub-Network Input)', action: () => onInterfaceAdd('in') },
+                    { label: '新增输出接口 (Sub-Network Output)', action: () => onInterfaceAdd('out') },
+                    null,
+                ] : []),
                 { label: '添加节点', submenu: addItems, disabled: addItems.length === 0 },
                 { label: '添加图', action: onAddGroup },
                 // C3: 注释入口与「添加图」并列，落点就是右键那一点（画布世界坐标）
