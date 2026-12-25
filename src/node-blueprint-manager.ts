@@ -17,6 +17,9 @@ import { deleteHdaType, listHdaTypes, resolveHdaRef, upsertHdaType } from './hda
 import { canonicalBlueprintDef } from './node-blueprint-ref.ts';
 import { currentBlueprintEntryOf, preferredBlueprintDefinitionId } from './blueprint-discovery.ts';
 import { isShellBuiltinType } from './shell-builtin-defs.ts';
+import { recoverMissingAssetDeps, type BlueprintDepRecoveryRow } from './blueprint-dep-recovery.ts';
+import { nodeRegistry } from './node-package-registry.ts';
+import { nodeGraph } from './node-graph.ts';
 const REST_BASE = (typeof process !== 'undefined' && process.env && process.env.ALPHA_REST_BASE) || getHttpBase();
 
 let _blueprintDefs = null;      // { uuid: sg_def }
@@ -168,15 +171,56 @@ function isBuiltinBlueprintAsset(def, meta, stem) {
   return isShellBuiltinType(stem);
 }
 
+// 「已安装清单是否已被观测到」：启动早期/纯清单单测里两张注册表都还空时，不把「尚未装载任何包」
+// 误判成「所有节点包都缺」；一旦观测到任一已安装包（或显式传入 installed），缺依赖判红即按真实集合生效。
+let _assetDepInventorySeen = false;
+
+/**
+ * 当前已安装节点包的现算集合（包 id + 节点类型，含版本后缀原样；去版本由 recoverMissingAssetDeps 统一做）。
+ * 唯一真相源：NodeRegistry（市场安装/卸载/启停）+ nodeGraph（磁盘/内建装载的常驻包）。
+ * 不缓存：每次刷新资产清单都重新取，因此卸载后立即缺、补齐后立即恢复，无需重启/重开图。
+ */
+function installedNodePackageInventory() {
+  const out = new Set<string>();
+  try {
+    for (const p of nodeRegistry.listPackages()) {
+      if (!p || p.enabled === false) continue;
+      if (p.id) out.add(String(p.id));
+      for (const t of (p.nodeTypes || [])) out.add(String(t));
+    }
+  } catch { /* 注册表未就绪按空清单处理 */ }
+  try {
+    for (const rec of nodeGraph.recordsLoaded()) {
+      if (!rec || (rec.scope && rec.scope.disposed)) continue;
+      if (rec.id) out.add(String(rec.id));
+      const manifest = rec.manifest || {};
+      for (const t of (Array.isArray(manifest.types) ? manifest.types : [])) out.add(String(t));
+    }
+  } catch { /* 图池未就绪按空清单处理 */ }
+  if (out.size > 0) _assetDepInventorySeen = true;
+  return out;
+}
+
 /**
  * 资产库清单（Asset Manager 式入口的数据判据）：
  * 每行给出名字、版本、来源库、内置/本地、可用状态与是否当前生效版本；
  * 同名多版本都列出并标出当前生效那份（由 useBlueprintDefinition 偏好决定，缺省最高 typeVersion）。
+ * 票 04 / G9：接通资产级缺依赖恢复——按当前已安装节点包集合判定蓝图依赖（节点 type 引用 +
+ * HDA dependencies，版本后缀不参与身份）；缺包时该行 available=false / status=不可用（标红态）/
+ * availabilityReason 写明「缺少节点包：xxx、yyy」，补齐后下一次刷新即自动转回可用。
  * @param {Object} defs 蓝图定义表（/api/subgraph/defs 的 defs）
+ * @param {Iterable<string>} [installed] 可选的已安装包/类型集合（测试或调用方显式传入；缺省现算）
  * @returns {Array<Object>}
  */
-export function assetLibraryEntries(defs) {
+export function assetLibraryEntries(defs, installed = undefined) {
   const table = defs && typeof defs === 'object' && !Array.isArray(defs) ? defs : {};
+  const explicitInstalled = installed !== undefined && installed !== null;
+  const installedInventory = explicitInstalled ? installed : installedNodePackageInventory();
+  const inventorySize = installedInventory instanceof Set
+    ? installedInventory.size
+    : (Array.isArray(installedInventory) ? installedInventory.length : 1);
+  const gateDeps = explicitInstalled || inventorySize > 0 || _assetDepInventorySeen;
+  const recovery = gateDeps ? recoverMissingAssetDeps(table, installedInventory) : null;
   const rawRows = [];
   const groupCount = new Map();
   for (const [k, raw] of Object.entries(table)) {
@@ -192,7 +236,11 @@ export function assetLibraryEntries(defs) {
     const source = builtin ? 'builtin' : (meta.source === 'workflow' ? 'workflow' : 'user');
     const groupKey = meta.namespace + '::' + stem;
     groupCount.set(groupKey, (groupCount.get(groupKey) || 0) + 1);
-    const available = !!canonical;
+    const depRow = recovery ? (recovery.byKey[k] as BlueprintDepRecoveryRow | undefined) : null;
+    const available = depRow ? depRow.available : !!canonical;
+    const availabilityReason = depRow
+      ? depRow.reason
+      : (canonical ? '' : '定义缺少节点与接口内容，无法展开');
     rawRows.push({
       id,
       name: label,
@@ -212,7 +260,12 @@ export function assetLibraryEntries(defs) {
       uninstallable: !builtin,
       available,
       status: available ? '可用' : '不可用',
-      availabilityReason: available ? '' : '定义缺少节点与接口内容，无法展开',
+      availabilityReason,
+      missingDeps: depRow ? depRow.missing : [],
+      missingPackages: depRow ? depRow.missingPackages : [],
+      recoveryReason: depRow ? depRow.recoveryReason : (available ? '依赖齐全' : ''),
+      openable: available,
+      openNotice: depRow ? depRow.openNotice : (available ? '' : '无法打开蓝图「' + label + '」：定义缺少节点与接口内容'),
       isActive: false,
       key: groupKey,
       versionCount: 0,

@@ -26,9 +26,33 @@ export function validatePackageBlueprintNamespace(raw: unknown): string {
   return ''
 }
 
-function hdaDependenciesOf(def: unknown): string[] {
+const DEP_AT_VERSION_RE = /^(.+?)@(\d+(?:\.\d+)*)(?:[-+][0-9A-Za-z.-]+)?$/
+
+/**
+ * 依赖引用的身份干名：版本后缀不参与身份判定（票 04 / G9）。
+ * 主约定走 assetTypeStem 剥离 `::2` / `::2.0`；`name@1.2` 这类带 @ 的版本写法同样只取干名。
+ * 例：`demo.city::2.0` → `demo.city`；`lib.foo@1.2` → `lib.foo`；`a@scope` 不动。
+ */
+export function blueprintDependencyStem(raw: unknown): string {
+  const stem = assetTypeStem(raw)
+  const m = DEP_AT_VERSION_RE.exec(stem)
+  return m ? m[1] : stem
+}
+
+/** HDA 元数据里声明的依赖（去版本后缀、去重；保持声明顺序）——分发校验与资产级缺依赖共用。 */
+export function hdaDependenciesOf(def: unknown): string[] {
   const hda = obj(obj(obj(def).params)[BLUEPRINT_HDA_PARAM_KEY])
-  return arr(hda.dependencies).map(str).filter(Boolean)
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of arr(hda.dependencies)) {
+    const raw = str(item)
+    if (!raw) continue
+    const stem = blueprintDependencyStem(raw)
+    if (!stem || seen.has(stem)) continue
+    seen.add(stem)
+    out.push(stem)
+  }
+  return out
 }
 
 /** 蓝图内部引用的非壳内置包类型（去重、排序）；版本后缀不参与身份判定。 */
@@ -38,8 +62,10 @@ export function blueprintDependenciesOf(def: unknown): string[] {
   for (const item of arr(body?.nodes)) {
     const n = obj(item)
     const type = str(n.type || obj(n.data).nodeType)
-    if (!type || type === '容器' || isShellBuiltinType(assetTypeStem(type))) continue
-    out.add(assetTypeStem(type))
+    if (!type || type === '容器') continue
+    const stem = blueprintDependencyStem(type)
+    if (!stem || isShellBuiltinType(stem)) continue
+    out.add(stem)
   }
   return [...out].sort()
 }

@@ -7,13 +7,14 @@
   数据判据在 node-blueprint-manager.ts::assetLibraryEntries / uninstallAssetLibraryEntry。
 -->
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
   assetLibraryEntries,
   loadBlueprintDefs,
   uninstallAssetLibraryEntry,
 } from './node-blueprint-manager.ts'
 import { useBlueprintDefinition } from './blueprint-discovery.ts'
+import { nodeRegistry } from './node-package-registry.ts'
 
 interface AssetLibraryRow {
   id: string
@@ -35,6 +36,11 @@ interface AssetLibraryRow {
   available: boolean
   status: string
   availabilityReason: string
+  missingDeps?: string[]
+  missingPackages?: string[]
+  recoveryReason?: string
+  openable?: boolean
+  openNotice?: string
   isActive: boolean
   key: string
   versionCount: number
@@ -50,9 +56,14 @@ const error = ref('')
 const notice = ref('')
 const busy = ref('')
 const pendingUninstall = ref('')
+// 节点包安装/卸载/启停后触发清单重算（缺依赖自动标红 / 补齐自动转回可用，无需重启或重开面板）
+const installedBump = ref(0)
+const offRegistryEvents: Array<() => void> = []
 
-const allRows = computed<AssetLibraryRow[]>(() =>
-  assetLibraryEntries(defs.value) as unknown as AssetLibraryRow[])
+const allRows = computed<AssetLibraryRow[]>(() => {
+  void installedBump.value
+  return assetLibraryEntries(defs.value) as unknown as AssetLibraryRow[]
+})
 
 const rows = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -113,7 +124,17 @@ function cancelPending(row: AssetLibraryRow): void {
   if (pendingUninstall.value === row.id) pendingUninstall.value = ''
 }
 
-onMounted(() => { void refresh(true) })
+onMounted(() => {
+  void refresh(true)
+  for (const ev of ['package:registered', 'package:unregistered', 'package:enabled', 'package:disabled']) {
+    offRegistryEvents.push(nodeRegistry.on(ev, () => { installedBump.value++ }))
+  }
+})
+
+onBeforeUnmount(() => {
+  for (const off of offRegistryEvents) { try { off() } catch { /* 已卸载的订阅忽略 */ } }
+  offRegistryEvents.length = 0
+})
 </script>
 
 <template>
@@ -155,7 +176,11 @@ onMounted(() => { void refresh(true) })
             <span>来源库：{{ row.libraryLabel }}</span>
             <span v-if="row.versionCount > 1" class="amp__multi">同名 {{ row.versionCount }} 个版本</span>
             <span class="amp__internal" :title="row.internalName">{{ row.internalName }}</span>
-            <span v-if="row.availabilityReason">{{ row.availabilityReason }}</span>
+            <span v-if="row.availabilityReason && !(row.missingDeps && row.missingDeps.length)" class="amp__reason" :class="{ 'amp__reason--bad': !row.available }">{{ row.availabilityReason }}</span>
+          </div>
+          <div v-if="row.missingDeps && row.missingDeps.length" class="amp__missing" role="alert">
+            缺少节点包：<strong class="amp__missing-names">{{ row.missingDeps.join('、') }}</strong>
+            <span class="amp__missing-hint">（请安装对应节点包后点击刷新，或重新打开资产库；补齐后自动恢复可用）</span>
           </div>
         </div>
         <div class="amp__actions">
@@ -203,6 +228,10 @@ onMounted(() => { void refresh(true) })
 .amp__tag--bad { color: var(--an-error, var(--an-danger)); }
 .amp__tag--active { color: var(--an-primary, #4f8cff); border-color: currentColor; }
 .amp__desc { display: flex; flex-wrap: wrap; gap: 4px 10px; font: var(--an-font-caption); color: var(--text-muted); }
+.amp__reason--bad { color: var(--an-error, var(--an-danger)); }
+.amp__missing { margin-top: 4px; font: var(--an-font-caption); color: var(--an-error, var(--an-danger)); }
+.amp__missing-names { font-weight: 600; word-break: break-all; }
+.amp__missing-hint { color: var(--text-muted); }
 .amp__internal { font-family: var(--an-font-mono, monospace); word-break: break-all; }
 .amp__actions { flex: none; display: flex; align-items: center; gap: 6px; }
 .amp__btn { height: 28px; padding: 0 8px; white-space: nowrap; }
