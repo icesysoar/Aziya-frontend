@@ -130,10 +130,8 @@ describe('未注册节点的 Houdini 错误徽标（替代 Vue Flow 默认白卡
     const layout = fs.readFileSync(path.join(REPO, 'src', 'node-alpha-node-layout-fix.css'), 'utf8')
     expect(layout).toMatch(/\.node-editor-shell \.alpha-node\.alpha-node--compact[^{]*\{[^}]*border:\s*0[^}]*background:\s*transparent[^}]*box-shadow:\s*none/)
     expect(layout).toMatch(/\.node-editor-shell \.alpha-node__tile::before\s*\{[^}]*background:\s*transparent[^}]*border:\s*0[^}]*box-shadow:\s*none/)
-    // 2026-12-25 Houdini 节点皮肤：素板默认 = Houdini 节点灰（--an-plate-face），板缘 = GraphItemBorder 黑（--an-plate-edge）；
-    // 用户染色（[data-bg]）仍走 .alpha-node__plate-tint 盖 --node-bg
-    expect(layout).toMatch(/\.node-editor-shell \.alpha-node__plate-body\s*\{[^}]*fill:\s*var\(--an-plate-face\)[^}]*filter:\s*drop-shadow/)
-    expect(layout).toMatch(/\.node-editor-shell \.alpha-node__plate-outline\s*\{[^}]*stroke:\s*var\(--an-plate-edge\)[^}]*stroke-width:\s*var\(--an-plate-border-w\)/)
+    expect(layout).toMatch(/\.node-editor-shell \.alpha-node__plate-body\s*\{[^}]*fill:\s*var\(--node-bg,\s*var\(--an-card\)\)[^}]*filter:\s*drop-shadow/)
+    expect(layout).toMatch(/\.node-editor-shell \.alpha-node__plate-outline\s*\{[^}]*stroke:\s*var\(--an-plate-border\)[^}]*stroke-width:\s*var\(--an-plate-border-w\)/)
     expect(skin).toContain('NETVIEW_error_badge_large')
     expect(skin).toContain('badges.txt')
   })

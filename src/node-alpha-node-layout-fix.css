@@ -748,12 +748,7 @@
   --an-plate-border-w: 2px;           /* 板描边宽度 (Houdini GraphBorderWidth 2；高DPI 3 见文件末 media query)。与色分离，宽度归 Houdini */
   --an-plate-border: rgba(255, 255, 255, 0.18);
   --an-plate-sheen: rgba(255, 255, 255, 0.10);   /* 板顶微光 (扁平但有体积) */
-  /* 2026-12-25 用户令「按 Houdini 的样式把节点都改一遍」：素板默认 = Houdini 节点灰
-     （opColorPalette.def 默认节点色 0.6 灰），不再是近黑卡片；板缘 = GraphItemBorder BLACK；
-     未点亮的旗标槽 = 一块淡黑，让五块切板在灰板上读得出来；蓝图 subnet = 白板（.inc subnet 白）。 */
-  --an-plate-face: #8f8f8f;
-  --an-plate-edge: rgba(0, 0, 0, 0.85);
-  --an-flag-idle: rgba(0, 0, 0, 0.16);
+  /* 蓝图 subnet 壳 = Houdini 原版白板（只给蓝图用；普通节点板色不在此处改） */
   --an-bp-plate: #f0f0f0;
   /* 接口视觉直径 = 2 × GraphConnectorRadius(0.045) × 牌宽 110 = 9.9px（NodeGraphCommon.inc；1 牌宽 = 1 Houdini 单位）。
      2026-12-21 统一：单点接口与 multi-input 长条同用这一枚；原 7px 是 67px 参考图实测值，未随 110px 牌宽换算。 */
@@ -794,10 +789,6 @@
 :root[data-theme='coral'] .node-editor-shell {
   --an-plate-border: rgba(0, 0, 0, 0.22);
   --an-plate-sheen: rgba(255, 255, 255, 0.7);
-  /* Houdini 亮色主题的节点板同样是「灰色板 + 黑描边」；板色比暗档亮一档 */
-  --an-plate-face: #c4c4c4;
-  --an-plate-edge: rgba(0, 0, 0, 0.8);
-  --an-flag-idle: rgba(0, 0, 0, 0.10);
   --an-bp-plate: #f7f7f7;
   --an-port-rim: rgba(0, 0, 0, 0.28);
   /* ui-57-2: 补齐亮色对偶（键集完备）—— 亮色同样用 GraphPreSelection #bfdbff（与暗档同值） */
@@ -919,8 +910,7 @@
   overflow: visible;
 }
 .node-editor-shell .alpha-node__plate-flag {
-  /* 未点亮的旗标槽 = 一块淡黑压暗（Houdini 的切块在灰板上读得出分区；透明时只剩切分线） */
-  fill: var(--an-flag-idle);
+  fill: transparent;
   stroke: none;
   transition: fill-opacity .12s ease;
 }
@@ -947,7 +937,7 @@
 /* 真轮廓（非 rect 形状）：data.shape='tilted' 等在 plate 里画注册表那颗真轮廓；rect 不出这层（走卡片自己的圆角，见 .alpha-node__plate 注释）。只描边不填色 ——；填色会盖住卡片染色层 --node-bg；描边取与斜切线同族的中性灰，non-scaling-stroke 防拉扁 */
 .node-editor-shell .alpha-node__plate-outline {
   fill: none;
-  stroke: var(--an-plate-edge);
+  stroke: var(--an-plate-border);
   stroke-width: var(--an-plate-border-w);
   vector-effect: non-scaling-stroke;
 }
@@ -968,21 +958,17 @@
   border: 0;
   box-shadow: none;
 }
-/* 形状本体底色：从根节点搬来（Houdini 灰板；由 body 单一层承担，避免与矩形底重叠） */
+/* 形状本体底色：从根节点搬来（--an-card + 顶部 sheen 由 body 单一层承担，避免与矩形底重叠） */
 .node-editor-shell .alpha-node__plate-body {
-  fill: var(--an-plate-face);
+  fill: var(--node-bg, var(--an-card));
   stroke: none;
   /* 投影跟真轮廓走，不画矩形 box-shadow（否则角上又露出一道框） */
   filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45));
 }
-/* 染色层：--node-bg 只在用户给过（[data-bg]）时按真轮廓铺；没给过 = 透明，露出素板
-   （旧版 fill 直接吃 --node-bg（恒有定义 = --an-card）⇒ 素板恒为近黑；现由 [data-bg] 才盖） */
+/* 染色层：--node-bg 只在用户给过（[data-bg]）时按真轮廓铺；没给过 = 透明，露出素板 */
 .node-editor-shell .alpha-node__plate-tint {
-  fill: transparent;
+  fill: var(--node-bg, transparent);
   stroke: none;
-}
-.node-editor-shell .alpha-node[data-bg] .alpha-node__plate-tint {
-  fill: var(--node-bg);
 }
 /* 忽略罩（非 rect 真轮廓版）：与瓦片矩形 ::after 罩同一配比，只换了载体（真 outline polygon），
    不再在斜切/菱形牌上叠方框（2026-12-18 用户实拍「忽略那个框还是长方形」） */
@@ -1029,19 +1015,6 @@
 /* 瓦片里的芯片：几何一律读上面 F10 那一条（以前这里另写 20px + 6px 方角；与应用态页签的 22px 圆成了两副长相 —— 用户 2026-11-02 点的正是这件事）；瓦片是 flex 行，芯片只要求"别被压扁" */
 .node-editor-shell .alpha-node__tile .an-chip {
   flex: 0 0 auto;
-  /* 2026-12-25 Houdini 节点皮肤：节点图标 = 板上直接画的那枚字形，不再是一个彩色圆球芯片
-     （参考截图 subnet 白板上是橙色文件夹本身）。只在画布瓦片生效 —— 页签/右栏的芯片不动。
-     字形色取节点色（--np-color / --node-color）或蓝图壳覆盖色（--an-chip-bg）；运行环照旧顺着盒沿画。 */
-  background: transparent;
-  border-radius: 0;
-  color: var(--an-chip-bg, var(--np-color, var(--node-color, var(--an-node-chip-ink))));
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
-}
-/* 板上的图标 = 板高 ~六成（Houdini 节点图标比 14px 芯片字形大一圈；无圆底后仍要一眼认出这是谁） */
-.node-editor-shell .alpha-node__tile .an-chip__icon {
-  width: 20px;
-  height: 20px;
-  stroke-width: 1.8;
 }
 /* 运行时徽章脱离瓦片 flex 流（用户 2026-12-21 实拍「运行时图标向左偏移」）：
    它是瓦片里除芯片外的第二个 flex 子项，一出现就占掉一段宽度，把居中的芯片挤向左。
@@ -1634,25 +1607,14 @@
 .alpha-group-layer__front { position: absolute; top: 0; left: 0; width: 0; height: 0; z-index: 5; pointer-events: none; }
 .alpha-group {
   position: absolute;
-  /* 2026-12-25 Houdini Network Box 样式：半透明深灰底 + 细边（组色只染边线），不再铺一条彩色大标题带；
-     选中 = Houdini 选中色 #EEF81C 描边（与节点选中同一枚 --an-node-ring-selected）。 */
-  border: 1px solid color-mix(in srgb, var(--group-color) 70%, transparent);
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.30);
+  border: 1px solid var(--group-color);
+  border-radius: var(--an-radius-md);
+  background: color-mix(in srgb, var(--group-color) 5%, transparent);
 }
-:root[data-theme='light'] .alpha-group,
-.light-theme .alpha-group {
-  background: rgba(0, 0, 0, 0.05);
-}
-/* 选中态：Houdini 选中框 = 亮黄外框（GraphItemSelection）；底色不再加深（整块染色是上一版的读法） */
+/* 选中态两层一起说话：前层的标题条加深，后层的描边加粗 —— 只亮一条会读成「 hover 」 */
 .alpha-group.is-active {
-  border-color: var(--an-node-ring-selected, #eef81c);
   border-width: 2px;
-  background: rgba(0, 0, 0, 0.30);
-}
-:root[data-theme='light'] .alpha-group.is-active,
-.light-theme .alpha-group.is-active {
-  background: rgba(0, 0, 0, 0.05);
+  background: color-mix(in srgb, var(--group-color) 12%, transparent);
 }
 /* 前层的定位盒：与后层同一套 left/top/width/height（同一个 style 出口算的，见 GroupLayer:styleOf） */
 .alpha-group__zone { position: absolute; pointer-events: none; }
@@ -1664,15 +1626,15 @@
      不声明就会画成 38 + 1 = 39，比节头顶那条高 1px —— 用户这次报的正是「高度不一样」。 */
   box-sizing: border-box;
   display: flex; align-items: center;  gap: var(--an-space-15, .375rem);  padding: 0 var(--an-space-2, .5rem);
-  background: transparent;
-  border-bottom: 0;
-  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--group-color) 26%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--group-color) 38%, transparent);
+  border-radius: calc(var(--an-radius-md) - 2px) calc(var(--an-radius-md) - 2px) 0 0;
   cursor: move; user-select: none;
   /* 只有这一条与下面那颗把手吃指针：点它 = 选中组内全部节点（于是顶部菜单也一起来） */
   pointer-events: auto;
 }
 .alpha-group__zone.is-active .alpha-group__header {
-  background: transparent;
+  background: color-mix(in srgb, var(--group-color) 46%, transparent);
 }
 .alpha-group__title {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -2657,49 +2619,72 @@
   font: var(--an-font-caption);
   color: var(--an-muted-foreground);
 }
-/* ── Houdini 21 逐口 `Sub-Network Input/Output #N` 伪节点瓦片 ──────────
-   外部接口段每一格派生一块独立小瓦片（nodes.zip!sop/subnet.txt、network.zip!organize.txt:312-344），
-   不用 ComfyUI 式聚合括号条；标题行 = 类型名 + #N 编号，正文 = 端口名 + 朝内容侧的把手。 */
-.alpha-node.alpha-node--subgraph-io.alpha-node--subgraph-io--tile {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 52px;
+/* ── Houdini 21 逐口 `Sub-Network Input/Output #N` 伪节点瓦片（2026-12-25 按用户截图 1:1）────
+   瓦片 = 浅灰圆角小板，板内只写编号（1/2/3/4）；`Sub-Network Input #N` 写在板右侧外面，
+   和普通节点名同一位置；端口点挂在板下/上正中。板里不再塞「类型名 + 编号 + 端口名」两行文字。 */
+.alpha-node.alpha-node--subgraph-io.alpha-node--sgio-tile {
+  position: relative;
+  display: block;
+  width: 52px;
+  min-width: 0;
+  max-width: none;
+  height: 22px;
+  min-height: 22px;
   padding: 0;
-  border: 1px solid var(--an-border);
-  border-radius: var(--an-radius-sm);
-  background: var(--an-card, var(--an-bg-soft));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   box-shadow: none;
   box-sizing: border-box;
-  --an-port-gap: 24px;
 }
-.alpha-sgio-tile__head {
+.alpha-sgio-tile__plate {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 4px 8px;
-  border-bottom: 1px solid var(--an-divider);
-  font: var(--an-font-caption);
-  color: var(--an-muted-foreground);
-  white-space: nowrap;
+  justify-content: center;
+  border: 1px solid rgba(0, 0, 0, 0.82);
+  border-radius: 4px;
+  background: #c8c8c8;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-sizing: border-box;
+}
+.alpha-sgio-tile__num {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  color: #161616;
+  user-select: none;
+}
+.alpha-sgio-tile__label {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  max-width: 180px;
   overflow: hidden;
-  pointer-events: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--an-text-lg);
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  line-height: 1.2;
+  color: var(--an-nodeinfo-value);
+  pointer-events: auto;
 }
-.alpha-sgio-tile__kind { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; }
-.alpha-sgio-tile__num { flex: 0 0 auto; font-weight: 600; color: var(--an-card-foreground); }
-.alpha-sgio-tile__body {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 26px;
-  padding: 4px 8px;
-  color: var(--an-card-foreground);
+.alpha-sgio-tile__label.is-editable { cursor: text; }
+.alpha-sgio-tile__input {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 7;
+  width: 160px;
 }
-.alpha-sgio-tile__body .alpha-sgio__name { flex: 1 1 auto; text-align: center; }
 .alpha-sgio-tile__handle { position: absolute; left: 50%; transform: translateX(-50%); }
-.alpha-node--subgraph-io--tile.alpha-node--subgraph-io--in .alpha-sgio-tile__handle { bottom: -5px; }
-.alpha-node--subgraph-io--tile.alpha-node--subgraph-io--out .alpha-sgio-tile__handle { top: -5px; }
+.alpha-node--sgio-tile.alpha-node--subgraph-io--in .alpha-sgio-tile__handle { bottom: -5px; }
+.alpha-node--sgio-tile.alpha-node--subgraph-io--out .alpha-sgio-tile__handle { top: -5px; }
 /* 空态那句话改垂直居中（头部占了另一侧，不再挤同一行；原规则只做了水平居中） */
 .alpha-node--subgraph-io .alpha-sgio__empty {
   line-height: normal;
@@ -2732,8 +2717,26 @@
 .node-editor-shell .alpha-node--bp-tile .alpha-node__plate-body {
   fill: var(--an-bp-plate);
 }
+/* 染色层默认透明：普通节点的 tint 吃 --node-bg，而蓝图壳根上带着 --node-bg 默认值，
+   不压住会把白板重新盖成深色（2026-12-25 实拍：板体算了白板色、屏上仍黑） */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__plate-tint {
+  fill: transparent;
+}
 .node-editor-shell .alpha-node--bp-tile[data-bg] .alpha-node__plate-tint {
   fill: var(--node-bg);
+}
+/* subnet 壳的图标 = 白板上直接画的橙色文件夹（Houdini 原版截图），不是彩色圆底芯片；
+   此覆盖只认 .alpha-node--bp-tile，普通节点的圆底芯片原样不动。 */
+.node-editor-shell .alpha-node--bp-tile .alpha-node__tile .an-chip {
+  background: transparent;
+  border-radius: 0;
+  color: var(--an-chip-bg, var(--an-subnet-folder));
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+.node-editor-shell .alpha-node--bp-tile .alpha-node__tile .an-chip__icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.8;
 }
 /* 瓦片段固定 33px（不吃 100% —— 根现在是「瓦片 + 下巴」两段） */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__tile {
@@ -2782,7 +2785,7 @@
   width: 16px;
   height: 16px;
   padding: 0;
-  border: 1px solid var(--an-plate-edge);
+  border: 1px solid rgba(0, 0, 0, 0.75);
   border-radius: 50%;
   background: var(--an-bp-plate);
   color: #3c3c3c;

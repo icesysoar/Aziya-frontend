@@ -79,8 +79,8 @@ export function isNewSlotHandle(handleId: unknown): boolean {
 export const SGIO_SLOT_W = 88
 export const SGIO_PAD = 10
 /** Houdini 21 逐口 `Sub-Network Input/Output #N` 伪节点瓦片尺寸与竖排步距 */
-export const SGIO_TILE_W = 148
-export const SGIO_TILE_STEP = 64
+export const SGIO_TILE_W = 52
+export const SGIO_TILE_STEP = 46
 /** 空块（只有那颗空槽）时给那句「怎么让它不空」留的位置：比两格宽一点，句子不必折行 */
 const SGIO_EMPTY_MIN_W = 260
 
@@ -627,7 +627,7 @@ export function buildInterfaceView(
     ...inList.map((row, i) => ({
       id: interfaceNodeId('in', i + 1),
       type: SG_INPUT_NODE_TYPE,
-      position: { x: rootX, y: topY - 150 - (inList.length - 1 - i) * SGIO_TILE_STEP },
+      position: { x: rootX, y: topY - 90 - (inList.length - 1 - i) * SGIO_TILE_STEP },
       data: {
         label: `Sub-Network Input #${i + 1}`, dir: 'in', ports: [row], title: row.label,
         index: i + 1, single: true,
@@ -637,7 +637,7 @@ export function buildInterfaceView(
     ...outList.map((row, i) => ({
       id: interfaceNodeId('out', i + 1),
       type: SG_OUTPUT_NODE_TYPE,
-      position: { x: rootX, y: bottomY + 90 + i * SGIO_TILE_STEP },
+      position: { x: rootX, y: bottomY + 60 + i * SGIO_TILE_STEP },
       data: {
         label: `Sub-Network Output #${i + 1}`, dir: 'out', ports: [row], title: row.label,
         index: i + 1, single: true,
@@ -647,7 +647,7 @@ export function buildInterfaceView(
     {
       id: SG_INPUT_NODE_ID,
       type: SG_INPUT_NODE_TYPE,
-      position: { x: emptyInAt.x, y: topY - 150 - inList.length * SGIO_TILE_STEP - 28 },
+      position: { x: emptyInAt.x, y: topY - 90 - inList.length * SGIO_TILE_STEP - 28 },
       data: {
         label: '连入', dir: 'in', ports: [], title: '新增输入口',
         slots: 0, width: emptyInAt.width, rename: opts.rename, reorder: opts.reorder,
@@ -656,7 +656,7 @@ export function buildInterfaceView(
     {
       id: SG_OUTPUT_NODE_ID,
       type: SG_OUTPUT_NODE_TYPE,
-      position: { x: emptyOutAt.x, y: bottomY + 90 + outList.length * SGIO_TILE_STEP + 12 },
+      position: { x: emptyOutAt.x, y: bottomY + 60 + outList.length * SGIO_TILE_STEP + 12 },
       data: {
         label: '连出', dir: 'out', ports: [], title: '新增输出口',
         slots: 0, width: emptyOutAt.width, rename: opts.rename, reorder: opts.reorder,

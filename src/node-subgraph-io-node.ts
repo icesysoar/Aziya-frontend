@@ -156,40 +156,67 @@ export default defineComponent({
 
       /**
        * Houdini 21 原版逐口伪节点（`Sub-Network Input #N` / `Sub-Network Output #N`）。
-       * 一块只对应接口段的一格：标题行带编号与类型名、正文一行显示端口名与一颗真把手，
-       * 不画 ComfyUI 式聚合大括号与滑轨；改名仍走注入的 data.rename 一处。
+       * 2026-12-25 按用户截图重做：瓦片内只放编号（1/2/3/4），名字 `Sub-Network Input #N`
+       * 写在瓦片右侧外面（和普通节点名同一位置），不再把类型名 + 编号 + 端口名堆两行。
+       * 端口名/来源/状态收进悬停说明；双击瓦片或标签改名（P 仍走注入的 data.rename 一处）。
        */
       if (data.single === true) {
         const p = ports[0]
-        const tileTitle = `${data.label || (dir === 'in' ? 'Sub-Network Input' : 'Sub-Network Output')} #${data.index ?? 1}`
+        // data.label 本身就是 `Sub-Network Input #N`（buildInterfaceView 已带编号）；缺省时才自己拼，避免出现 `#1 #1`
+        const rawLabel = String(data.label || '').trim()
+        const tileTitle = rawLabel || `${dir === 'in' ? 'Sub-Network Input' : 'Sub-Network Output'} #${data.index ?? 1}`
+        // 用户改过名（alias）时必须看得见，否则改名没反馈：原名后追加「· 自定义名」
+        const shownLabel = p?.custom && p.label ? `${tileTitle} · ${p.label}` : tileTitle
+        const cur = editing.value
+        const editingThis = !!(rename && p && cur && cur.id === p.id)
+        /** 牌外名字：编辑中变输入框，其余时候就是一行 `Sub-Network Input #N` */
+        const labelNode = editingThis && cur && p
+          ? h('input', {
+            class: 'alpha-sgio__input alpha-sgio-tile__input',
+            value: cur.value,
+            'aria-label': `重命名接口 ${p.label}`,
+            onMousedown: (e: Event) => e.stopPropagation(),
+            onClick: (e: Event) => e.stopPropagation(),
+            onDblclick: (e: Event) => e.stopPropagation(),
+            onInput: (e: Event) => { editing.value = { id: p.id, value: (e.target as HTMLInputElement).value } },
+            onKeydown: (e: KeyboardEvent) => {
+              if (e.key === 'Enter') { e.preventDefault(); commit(p) }
+              else if (e.key === 'Escape') { e.preventDefault(); editing.value = null }
+            },
+            onBlur: () => commit(p),
+          })
+          : h('span', {
+            class: ['alpha-sgio-tile__label', rename ? 'is-editable' : null, p?.custom ? 'is-renamed' : null],
+          }, shownLabel)
+        const openRename = rename && p
+          ? (e: MouseEvent) => { e.stopPropagation(); editing.value = { id: p.id, value: p.label } }
+          : undefined
         return h('div', {
           class: [
             'alpha-node',
             'alpha-node--subgraph-io',
-            'alpha-node--subgraph-io--tile',
+            'alpha-node--sgio-tile',
             `alpha-node--subgraph-io--${dir}`,
             { 'alpha-node--selected': props.selected },
           ],
           style: { width: `${Number(data.width) > 0 ? Number(data.width) : SGIO_TILE_W}px`, '--node-color': 'var(--an-type-blueprint)' },
-          'aria-label': tileTitle + (data.title ? ' · ' + data.title : ''),
-          title: [tileTitle, p?.src, p ? portStateText(dir, p.state) : '', rename ? '双击改名' : ''].filter(Boolean).join(' · '),
+          'aria-label': tileTitle + (p?.label ? ' · ' + p.label : ''),
+          title: [tileTitle, p?.label, p?.src, p ? portStateText(dir, p.state) : '', rename ? '双击改名' : ''].filter(Boolean).join(' · '),
+          onDblclick: openRename,
         }, [
-          h('div', { class: 'alpha-sgio-tile__head' }, [
-            h('span', { class: 'alpha-sgio-tile__kind' }, dir === 'in' ? 'Sub-Network Input' : 'Sub-Network Output'),
-            h('span', { class: 'alpha-sgio-tile__num' }, `#${data.index ?? 1}`),
+          h('div', { class: 'alpha-sgio-tile__plate' }, [
+            h('span', { class: 'alpha-sgio-tile__num' }, String(data.index ?? 1)),
           ]),
-          h('div', { class: 'alpha-sgio-tile__body' }, [
-            p ? nameCell(p) : null,
-            p ? h(Handle, {
-              id: interfaceHandleId(dir === 'in' ? 'out' : 'in', p.id),
-              type: handleType,
-              position: handlePos,
-              'data-label': p.label,
-              'data-porttype': p.type,
-              class: ['alpha-node__handle', `alpha-node__handle--${handleType}`, 'alpha-sgio-tile__handle'],
-              style: { background: getPortColor(p.type), borderColor: getPortColor(p.type) },
-            }) : null,
-          ]),
+          labelNode,
+          p ? h(Handle, {
+            id: interfaceHandleId(dir === 'in' ? 'out' : 'in', p.id),
+            type: handleType,
+            position: handlePos,
+            'data-label': p.label,
+            'data-porttype': p.type,
+            class: ['alpha-node__handle', `alpha-node__handle--${handleType}`, 'alpha-sgio-tile__handle'],
+            style: { background: getPortColor(p.type), borderColor: getPortColor(p.type) },
+          }) : null,
         ])
       }
 

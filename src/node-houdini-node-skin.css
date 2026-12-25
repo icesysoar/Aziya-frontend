@@ -4,10 +4,8 @@
   /* ⚠ --an-node-tint 已随 v25 删除（用户裁定「不应该没选颜色就有颜色」）：板体不再被类型色按比例染底 —— 唯一染色源是 --node-bg（双层菜单第二排）；谁想给板体加「类型色淡染」先回来读这条注释，别把令牌加回来绕开裁定 */
   /* 投影：Houdini 的板靠亮描边立起来，不靠落地阴影。留 1px 只是让板在浅底上不飘。 */
   --an-node-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
-  /* 选中描边色 —— 2026-12-25 用户令「按 Houdini 的样式把节点都改一遍」：取 Houdini
-     NodeGraphDark/Light.inc 原文 `GraphItemSelection: #EEF81C`（原版选中框就是这圈亮黄）。
-     2026-11-29 那版曾是 logo 绿 #249c92；用户改口径后按原版值走，令牌只有这一处。 */
-  --an-node-ring-selected: #eef81c;
+  /* 选中描边色 —— 2026-11-29 **用户第二次翻案**，以这句为准：「我说的绿色是我们自己 logo 的主题色，结果你给我弄出一个青色出来」；⇒ 他上一轮说「浅蓝色」并不是要 Houdini 那枚 #BFDBFF，而是嫌当时的青绿不像自家 logo；我按字面换成 #7FA7E6（浅蓝）才是错的那一步 —— 那是「青色」，不是他要的绿；取值：`src/public/logo.svg` 的 `.cls-4` = **#249C92**（logo 底那块绿，app 主色 #2d9089 同族）；令牌只给「环轨道」用（alpha-node-layout-fix.css 的 --an-node-flag-ring 那一段）；不再参与 border/box-shadow 双描 —— 一枚令牌 + 一条轨道 = 选中与旗标永不同时出两圈 */
+  --an-node-ring-selected: #249c92;
 }
 :root[data-theme='light'] .node-editor-shell,
 .light-theme .node-editor-shell {

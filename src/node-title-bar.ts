@@ -76,14 +76,7 @@ export default defineComponent({
             return null;
         });
         // 换选区就把色板收起来 —— 上一颗节点开着色板换到下一颗，色板会指向错的节点。
-        // 2026-12-25：选中即收环 —— Houdini 原版选中节点后没有那圈扇形浮窗（用户实拍：选中后
-        // 还挂着扇形框不对）；悬停只在「未选中」的节点上触发扇形（下方 ringHoverInput 同判据）。
-        watch(selectedIds, () => {
-            showColorPicker.value = false;
-            if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
-            hoverNodeId.value = null;
-            fanOpen.value = false;
-        });
+        watch(selectedIds, () => { showColorPicker.value = false; });
         // zoom 变化要重新判闸：放大越过 Show Ring Below 时环必须当场收（不等下一次 mousemove）。
         // 只在闸关闭时收；闸仍允许时什么都不做（否则正常缩放会把正开着的环误关）。
         // 复用 onRingMove 的同一判据（判据不留两份）——传空 target 伪事件走 other/闸关闭分支。
@@ -165,12 +158,7 @@ export default defineComponent({
             if (t && t.closest && t.closest('.sel-menu-root, .sel-decor-root')) return { kind: 'fan' };
             const nodeEl = t && t.closest ? t.closest('.vue-flow__node') : null;
             const id = nodeEl ? nodeEl.getAttribute('data-id') : null;
-            if (id) {
-                // 2026-12-25：选中节点不弹扇形（Houdini 对选中节点只画选中框 + 旗标环，悬停浮窗只在未选中时出现）
-                const n = (props.nodes || []).find((x: any) => String(x?.id) === String(id));
-                if (n && n.selected) return { kind: 'other' };
-                return isBlueprintShell(id) ? { kind: 'other' } : { kind: 'node', nodeId: String(id), ctrl: !!e.ctrlKey };
-            }
+            if (id) return isBlueprintShell(id) ? { kind: 'other' } : { kind: 'node', nodeId: String(id), ctrl: !!e.ctrlKey };
             if (fanOpen.value && hoveredNode.value) {
                 const pane = document.querySelector('.vue-flow__pane');
                 const b = boxForNode(hoveredNode.value);
