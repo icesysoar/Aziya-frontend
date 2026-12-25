@@ -17,7 +17,7 @@ import { AUTO_PROVIDER_ID, autoModelProviderSummary } from '../../llm/core/llm-a
 // 五角色分工（2026-10-24）：归一只认五角色键，判据只住 lib/model-roles.ts
 import { normalizeRoleMapping } from '../../llm/core/llm-model-roles.ts'
 // 占位串的判据与生成同源（一处定义在 mock/api-credentials.ts）
-import { isApiKeyMask } from '../../net/core/net-api-credentials.ts'
+import { API_KEY_MASK, isApiKeyMask } from '../../net/core/net-api-credentials.ts'
 // WQ 看板快照落盘（/api/board-snapshots）：路径常量住 runtime-data 单点，HTTP 口在本文件（UI 状态域）
 import { WQ_BRAIN_BOARD_SNAPSHOTS_DIR, ensureDir, safeSegment } from '../../../src/core-runtime-data.ts'
 import { loadBoardSnapshot } from '../../../src/node-board-snapshots.ts'
@@ -262,12 +262,119 @@ export function handleMirrorRoutes(ctx) {
   return false
 }
 
-/** providers summary / api-key / discovered / models PUT / health / usage / 五角色; 命中返回 true
+/** 模型行落盘前只做形状归一：保留用户填的 context / maxOutput 等附加键（不做白名单裁切），剔除无 id 的坏行 */
+function sanitizeProviderModels(input) {
+  if (!Array.isArray(input)) return []
+  const out = []
+  for (const raw of input) {
+    if (typeof raw === 'string') { const id = raw.trim(); if (id) out.push(id); continue }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+    const id = String(raw.id ?? '').trim()
+    if (!id) continue
+    out.push({ ...raw, id, name: String(raw.name ?? '').trim() || id })
+  }
+  return out
+}
+
+/** providers summary / api-key / discovered / models PUT / 配置保存 PUT /api/config / health / usage / 五角色; 命中返回 true
  *  （`/api/default-model` 那两个口已整枚撤除 —— 第十一步） */
 export function handleProvidersWiringRoutes(ctx) {
-  const { method, path, res, send, json, providersStore, providersRevision, discoverProviderModels, buildProviderSummary, providerTemplates, defaultModel, persistDefaultModel } = ctx
+  const { method, path, res, send, json, providersStore, providersRevision, discoverProviderModels, buildProviderSummary, providerTemplates, defaultModel, persistDefaultModel, persistProviders, deletedProviderIds, invalidateDiscovery, clearContextLimitCache, getProvidersRevision } = ctx
   const rsend = (res, code, obj, raw) => { send(res, code, obj, raw); return true }
+  const currentRevision = () => (typeof getProvidersRevision === 'function' ? getProvidersRevision() : providersRevision)
   let ms
+
+  // ---------- 配置读取（GET /api/config）：只读摘要，api_key 一律走占位（maskApiKey）不吐明文 ----------
+  if (method === 'GET' && path === '/api/config') {
+    const providers = Object.fromEntries(Object.entries(providersStore).map(([id, p]) => [id, buildProviderSummary(p)]))
+    return rsend(res, 200, { ok: true, revision: currentRevision(), providers })
+  }
+
+  // ---------- 配置保存（PUT /api/config）：设置 → 模型 的提供方增删改 ----------
+  // body: { providers: { [id]: patch | null } }；null = 删除；patch 里省略的字段保留原值。
+  // api_key 省略 = 本次不改密钥；收到摘要占位（********）时绝不覆盖真密钥，只回 warnings。
+  if (method === 'PUT' && path === '/api/config') {
+    const body = json && typeof json === 'object' && !Array.isArray(json) ? json : null
+    const rawProviders = body && body.providers
+    if (!body || !rawProviders || typeof rawProviders !== 'object' || Array.isArray(rawProviders)) {
+      return rsend(res, 400, { ok: false, error: 'body 须为 { providers: { [id]: 配置对象 | null } }' })
+    }
+    if (body.expectedRevision !== undefined) {
+      const want = Number(body.expectedRevision)
+      if (Number.isFinite(want) && want !== currentRevision()) {
+        return rsend(res, 409, { ok: false, error: `配置已被修改（期望 revision ${want}，当前 ${currentRevision()}），请刷新后重试`, revision: currentRevision() })
+      }
+    }
+    const entries = Object.entries(rawProviders)
+    const forbiddenIds = new Set(['__proto__', 'prototype', 'constructor'])
+    // 先整批校验再落任何变更：一次 PUT 里有一条坏数据就整批 400，不留半截写入
+    for (const [id, patch] of entries) {
+      if (!id || forbiddenIds.has(id) || id.length > 128) return rsend(res, 400, { ok: false, error: `提供方 id 非法：${id}` })
+      if (patch === null) continue
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+        return rsend(res, 400, { ok: false, error: `提供方「${id}」的配置须为对象或 null` })
+      }
+      if (patch.display_name !== undefined && !String(patch.display_name ?? '').trim()) {
+        return rsend(res, 400, { ok: false, error: `提供方「${id}」的 display_name 不能为空` })
+      }
+    }
+    const warnings = []
+    for (const [id, patch] of entries) {
+      if (patch === null) {
+        delete providersStore[id]
+        if (deletedProviderIds && typeof deletedProviderIds.add === 'function') deletedProviderIds.add(id)
+        if (typeof invalidateDiscovery === 'function') invalidateDiscovery(id)
+        continue
+      }
+      if (!providersStore[id]) {
+        providersStore[id] = {
+          id, display_name: id, base_url: '', api: 'openai-chat', api_key: '', headers: {}, models: [],
+          custom_models: [], models_disabled: [], type: 'api-key', auth_type: 'api-key',
+          supports_oauth: false, can_delete: true, custom: true, scope: 'online', enabled: true,
+        }
+      }
+      const cur = providersStore[id]
+      cur.id = id
+      if (patch.display_name !== undefined) cur.display_name = String(patch.display_name).trim()
+      if (patch.base_url !== undefined) cur.base_url = normalizeProviderBaseUrl(patch.base_url)
+      if (patch.api !== undefined) { const v = String(patch.api ?? '').trim(); if (v) cur.api = v }
+      if (patch.auth_type !== undefined) { const v = String(patch.auth_type ?? '').trim(); if (v) cur.auth_type = v }
+      if (patch.type !== undefined) { const v = String(patch.type ?? '').trim(); if (v) cur.type = v }
+      if (patch.scope !== undefined) cur.scope = patch.scope === 'local' ? 'local' : 'online'
+      if (patch.enabled !== undefined) cur.enabled = patch.enabled !== false
+      if (patch.custom !== undefined) cur.custom = patch.custom === true
+      if (patch.supports_oauth !== undefined) cur.supports_oauth = patch.supports_oauth === true
+      if (patch.can_delete !== undefined) cur.can_delete = patch.can_delete !== false
+      if (patch.headers !== undefined) {
+        const headers = {}
+        if (patch.headers && typeof patch.headers === 'object' && !Array.isArray(patch.headers)) {
+          for (const [k, v] of Object.entries(patch.headers)) if (v !== undefined && v !== null) headers[k] = String(v)
+        }
+        cur.headers = headers
+      }
+      if (patch.models !== undefined) cur.models = sanitizeProviderModels(patch.models)
+      if (patch.custom_models !== undefined) cur.custom_models = sanitizeProviderModels(patch.custom_models)
+      if (patch.models_disabled !== undefined) {
+        cur.models_disabled = Array.isArray(patch.models_disabled)
+          ? patch.models_disabled.filter((x) => typeof x === 'string' && x.trim() !== '')
+          : []
+      }
+      if (patch.api_key !== undefined) {
+        if (isApiKeyMask(patch.api_key)) {
+          warnings.push(`提供方「${cur.display_name || id}」的 api_key 是摘要占位（${API_KEY_MASK}），已忽略本次提交，保留原密钥`)
+        } else {
+          cur.api_key = String(patch.api_key ?? '').trim()
+        }
+      }
+      // 保存即从 _deleted 撤销（删掉模板后重新加回来能落盘）
+      if (deletedProviderIds && typeof deletedProviderIds.delete === 'function') deletedProviderIds.delete(id)
+      // 地址 / 密钥 / 协议可能变了 ⇒ 60s 发现缓存作废，下一拍 summary 现查
+      if (typeof invalidateDiscovery === 'function') invalidateDiscovery(id)
+    }
+    if (typeof persistProviders === 'function') persistProviders()
+    if (typeof clearContextLimitCache === 'function') clearContextLimitCache()
+    return rsend(res, 200, { ok: true, revision: currentRevision(), ...(warnings.length ? { warnings } : {}) })
+  }
 
   // ---------- 供应商 / 模型（ProvidersTab 真实接线）----------
   if (method === 'GET' && path === '/api/providers/summary') {
@@ -316,9 +423,9 @@ export function handleProvidersWiringRoutes(ctx) {
           }
           out[id] = summary
         }
-        return rsend(res, 200, { providers: out, templates: providerTemplates(), revision: providersRevision })
+        return rsend(res, 200, { providers: out, templates: providerTemplates(), revision: currentRevision() })
       })
-      .catch(() => send(res, 200, { providers: { [AUTO_PROVIDER_ID]: autoModelProviderSummary(), ...Object.fromEntries(Object.entries(providersStore).map(([id, p]) => [id, buildProviderSummary(p)])) }, templates: providerTemplates(), revision: providersRevision }))
+      .catch(() => send(res, 200, { providers: { [AUTO_PROVIDER_ID]: autoModelProviderSummary(), ...Object.fromEntries(Object.entries(providersStore).map(([id, p]) => [id, buildProviderSummary(p)])) }, templates: providerTemplates(), revision: currentRevision() }))
     return true // 已异步自发响应 (原裸 return 终止 handle)
   }
   // 原来这里是 GET/PUT `/api/default-model` 两个口 + 前端那一行「默认模型」。撤的依据不是"用不上"，

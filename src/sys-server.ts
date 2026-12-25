@@ -19,7 +19,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import pathMod from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createLlmRuntime } from '../node-packages/llm/core/llm-runtime.ts'
+import { createLlmRuntime, clearContextLimitCache } from '../node-packages/llm/core/llm-runtime.ts'
 // Agent 自主档案调整 —— 工具 handler 注册在本进程（agentConfigs 即存储真源）
 import { registerSelfProfileHandler } from '../node-packages/agent/core/core-self-profile-tool.ts'
 // （self 走 loadMemory/persistMemory；user 走 user-memory-store，同为各自真相源）
@@ -3026,7 +3026,7 @@ function handle(method, path, q, json, res, req) {
   if (handleMirrorRoutes({ method, path, res, send, json, USER_SETTINGS_FILE, UI_STATE_FILE, WF_VERSIONS_FILE, CUSTOM_TEMPLATES_FILE, WF_TABS_FILE })) return
 
   // ---------- 供应商 / 模型 Providers 接线 (拆至 mock/routes-settings.ts) ----------
-  if (handleProvidersWiringRoutes({ method, path, res, send, json, providersStore, providersRevision, discoverProviderModels, buildProviderSummary, providerTemplates, defaultModel, persistDefaultModel })) return
+  if (handleProvidersWiringRoutes({ method, path, res, send, json, providersStore, providersRevision, discoverProviderModels, buildProviderSummary, providerTemplates, defaultModel, persistDefaultModel, persistProviders, deletedProviderIds, invalidateDiscovery: (id: string) => { discoveredCache.delete(id) }, clearContextLimitCache, getProvidersRevision: () => providersRevision })) return
 
   // ---------- OAuth 模拟 + 插件 (拆至 mock/routes-settings.ts) ----------
   if (handleOauthPluginRoutes({ method, path, res, send, json, installedPlugins, marketplacePlugins, persistPlugins, mcpState: readMcpStateForRoutes, mcpManager })) return
