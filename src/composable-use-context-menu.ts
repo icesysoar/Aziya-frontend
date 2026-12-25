@@ -168,7 +168,7 @@ export function useContextMenu(deps) {
     onOpenNodePage,
     // snapshot 由 getLastResults 从 ui.executionResults 取（运行结果唯一真相源，nodes-73 B1）。
     onFreezeNode, onUnfreezeNode, getLastResults,
-    // 「单独输出」的右键入口 = 与浮窗那颗 ▶ 同一个运行口（目标 ∪ 全部祖先）。
+    // Houdini 节点级 cook 的右键入口 = 与 Ctrl+Enter / 显示旗同一个运行口（目标 ∪ 全部祖先）。
     onRun,
     enterSubgraphFromEvent, createGroupFromSelection,
     // ②: 断开一条**接口线**的撤销口（与 Delete 键那条同一个函数，判据不留两份）
@@ -464,8 +464,8 @@ export function useContextMenu(deps) {
                     submenu: revokeSubmenu,
                 }] : []),
                 {
-                    // 「单独输出」：与节点上方浮窗那颗 ▶ 同一个运行口（目标 ∪ 全部祖先）；多选时作用域就是整个选区，措辞里的数字要说清楚「跑到这几颗为止」
-                    label: '单独输出' + (multi ? ` (${selectedNodes.length} 颗及其上游)` : '（连同它的上游）'),
+                    // Houdini 节点级 cook：右键「算到这里」→ 目标 ∪ 全部祖先；与显示旗/Ctrl+Enter 共用 onRun 同一个执行口，不另立机制
+                    label: '算到这里' + (multi ? ` (${selectedNodes.length} 颗及其上游)` : '（连同它的上游）'),
                     action: () => onRun({ targetIds: selectedIds }),
                     disabled: selectedNodes.length === 0,
                 },
@@ -652,7 +652,7 @@ export function useContextMenu(deps) {
                 // 框选之后最常见的右键落点其实在这片**空白**上（框里框外都有节点时，指针；右键菜单没有补全」。选中的节点存在时把选区级动作挂在最前面，与节点右键、浮窗；菜单同一个写口同一个判据，不再另算一遍
                 ...(paneSelected.length ? [
                     {
-                        label: `单独输出（选中的 ${paneSelected.length} 颗及其上游）`,
+                        label: `算到这里（选中的 ${paneSelected.length} 颗及其上游）`,
                         action: () => onRun({ targetIds: paneSelected.map(n => n.id) }),
                     },
                     {

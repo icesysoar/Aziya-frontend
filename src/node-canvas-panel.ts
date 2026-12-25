@@ -34,9 +34,7 @@ import { NodePagePanel } from './node-content.ts';
 import NodeTitleBar from './node-title-bar.ts';
 // Tab 节点菜单（Houdini Tab menu 形制）：列表/过滤/键盘导航住组件，建节点回传这里
 import NodeTabMenu from './ui-tab-menu.ts';
-import RunButton from '../node-packages/task/core/task-run-button.ts';
 import WorkflowStartList from './ui-WorkflowStartList.vue';
-import './ui-runbar.css';
 import NodeLibraryPanel from './ui-NodeLibraryPanel.vue';
 // 左栏只有一件：节点包管理页由 NodeLibraryPanel 自己挂，工作流库那件已退役；节点包热装卸管理面: 装卸按钮直连 window.__alphaNodeApi；QE1: 节点库按包分组徽标数据源
 import { nodeRegistry } from './node-package-registry.ts';
@@ -52,7 +50,6 @@ import { makeComment } from './node-comments.ts';
 import { groupParentId, childGroupCount, collapsedHiddenNodeIds } from './node-groups.ts';
 // F03: 画布视口（缩放/平移）还原与回写
 import { sanitizeCanvasViewport } from './layout-keep-f03.ts';
-import TopMenuFull from './ui-TopMenuFull.vue';
 // J1+J3: 确认对话框 + 拾色器弹窗 (命令式调用组件)
 import ConfirmDialog from './ui-ConfirmDialog.vue';
 import ColorPickerModal, { pickColor } from './ui-ColorPickerModal.vue';
@@ -77,8 +74,6 @@ import { resolveConfig } from './core-connection-config.ts';
 import { logger } from './core-logger.ts';
 // S2.1: 右键菜单渲染纯函数抽取
 import { renderMenuItems } from './ui-menu-render.ts';
-// S2.1: 队列数据解析纯函数抽取
-import { parseQueueData } from '../node-packages/task/core/task-queue-data.ts';
 // U1.1: 右键菜单位置夹紧纯函数抽取；clampMenuPosition 已随右键菜单迁至 use-context-menu.ts；P4: 多 tab 工作区 (System B) 状态组内聚抽取 (composable, 依赖显式注入)
 import { useWorkspaceTabs } from './composable-use-workspace-tabs.ts';
 // P4: 撤销/重做历史栈 (E2) 内聚抽取
@@ -117,11 +112,8 @@ import { registerCanvasShell } from './node-canvas-shell.ts';
 import { registerShellCanvasAutomationHost } from './shell-automation-runtime.ts';
 import {
   addExecutionLog,
-  isPaused, continueRun, stepAllMode, stepOnce,
   nodeStatus, nodeErrorText, nodeRuntime,
 } from './core-execution-status.ts';
-// B01 固定 8 状态：运行条那排计数与瓦片/inspect 共用同一份判据
-import { summarizeNodeGraphStatuses } from './node-graph-status.ts';
 // 小地图着色判据（ComfyUI minimapCanvasRenderer 同款优先级）与开关控件（注册表唯一出口）
 import { minimapNodePaint } from './composable-use-minimap.ts';
 import { controlOf } from './core-registry.ts';
@@ -139,8 +131,6 @@ export default defineComponent({
 // 无障碍：端口按数据类型形状区分（色盲友好）。widget-renderers 是纯叶子模块（不碰 store）；故由这里（持 store）把开关置给它；开关变了同步，createHandle/createWidgetHandle 读模块态
 setColorBlindShapes(ui.colorBlindShapes);
 watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
-        // S 批：REST 一律绝对地址，避免依赖 dev proxy（脱离 dev 时相对地址打 :5173 报 ERR_CONNECTION_REFUSED）
-        const REST_BASE = resolveConfig().httpBase;
         const nodes = ref([]);
         // v27.3 选中身份版本号：选区一变就自增，作为 prop 喂给 NodeTitleBar；为什么需要它：`update:nodes` 事件在「纯选中切换」时并不发（见下方；onSelectionChange 的镜像注），nodes[].selected 的响应式通知也不可靠 ——；浮窗的 menuBox 依赖链在热切换（已选中 A → 点 B）上整条沉默，几何冻结在；上一选区（2026-10-30 浏览器实测：切卡后 discD/gap 全是瓦片旧值）；版本号走 props 这条最硬的路：bump ⇒ 本组件重渲染 ⇒ prop 变 ⇒ 浮窗重渲染
         const selectionRev = ref(0);
@@ -326,48 +316,12 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             { value: 'selected', label: '跑到选中', desc: '执行选中节点及其全部上游' },
         ];
 
-        // S4: 任务队列预览 (运行按钮下方显示)
-        const queueStats = ref({ running: 0, pending: 0, completed: 0 });
-        const queueTasks = ref([]);
-        let queuePollTimer = null;
-        let _queueFetching = false;
-
         // P4: 多 tab 工作区 (System B) —— 已抽取为 composable, 见 ./use-workspace-tabs.ts；依赖显式注入 (nodes/edges/workflowName/batchUpdate/setStatus); 解构名与原先一致 → 下方代码零改动
         const {
             workspaces, activeWorkspaceId, editingTabId, editingTabName,
             markDirty, clearDirty, saveActiveWorkspace, switchWorkspace,
             addWorkspace, startRenameTab, commitRenameTab, closeWorkspace,
         } = useWorkspaceTabs({ nodes, edges, workflowName, batchUpdate, setStatus });
-
-        // N2: 拖拽吸附式运行工具栏 (吸附/浮动状态由 RunButton 内部管理)
-        const runbarPosition = ref({ x: 120, y: 80 });
-
-        function onRunbarMove(pos) {
-            runbarPosition.value = pos;
-        }
-
-        // W1-③: 运行入口 + 依赖预检可见化；运行引擎本身（useWorkflowRunner）一字不动：这里只负责「挂出来 + 说清为什么不能按」；预检条挂在 App.vue（应用态会把本画布 v-show 隐藏，条必须跨形态可见）；点运行前用事件让它刷新一次
-        const selectedCount = computed(() => nodes.value.filter((n) => n && n.selected).length);
-        const runDisabledReason = computed(() => {
-            if (isRunning.value) return '已有运行在跑：等它结束或点右侧 ✕ 取消（Ctrl+Enter 不会重复提交）';
-            if (nodes.value.length === 0) return '画布为空：先打开一张工作流，或从左栏把节点拖进来';
-            if (runMode.value === 'selected' && selectedCount.value === 0) return '「跑到选中」需要先在画布上选中至少一颗节点';
-            return '';
-        });
-        const runTaskCount = computed(() => queueStats.value.running + queueStats.value.pending);
-        // B01：画布节点按固定 8 状态计数（等待/运行/完成/错误/停止/缓存/冻结/绕过），传给运行条显示
-        const graphStatusCounts = computed(() => summarizeNodeGraphStatuses(nodes.value as unknown[], {
-            runStatusOf: (id) => nodeStatus.value?.get?.(id),
-            runtimeOf: (id) => nodeRuntime.value?.get?.(id),
-            errorTextOf: (id) => nodeErrorText.value?.get?.(id),
-        }));
-        /** 点运行前先让全局预检条刷一次：缺口有变化（刚配好/刚删了图）时提示跟着更新，再交给原引擎 */
-        function onRunFromBar() {
-            try {
-                window.dispatchEvent(new CustomEvent('w1-refresh-readiness'))
-            } catch { /* 纯节点测试环境没有 window 也无所谓 */ }
-            onRun();
-        }
 
         // S5: 左侧面板切换 (节点库 / 工作流文件)
         const leftPanelMode = ref('nodes'); // 左栏当前页: 'nodes' | 'blueprints' | 'workflows' | 'packages'
@@ -410,34 +364,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         const flippedH = ref(false);       // H 水平翻转
         // 这里曾有 `const muted = ref(false) // Q 静音` —— 它写的 data.muted 全仓没人读；那枚开关跟着一起没了（快捷键现在走 onToggleBypass 那一个真写口，方向由 batchNext 给；不需要本地那一份"整批开还是整批关"的翻转状态：本地翻转就是「按两次看哪一边」那种病）
 
-        // A5: 顶部主菜单全展开状态 (runbar ⤢ 按钮触发)
+        // A5: 顶部菜单全展开状态（Esc / 点击外部关闭用；运行条已移除，无展开入口）
         const showFullMenu = ref(false);
-        function onToggleFullMenu() {
-            showFullMenu.value = !showFullMenu.value;
-        }
-        function onCloseFullMenu() {
-            showFullMenu.value = false;
-        }
-
-        // A4: 批次数徽章 - 取节点配置中所有"批次大小"widget 最大值；(如批量回测节点配置的 total_count, 用于在 runbar 显示 [N])
-        const batchCount = computed(() => {
-            let max = 0;
-            for (const n of nodes.value) {
-                const w = n.data?.widgetValues;
-                if (w && typeof w === 'object') {
-                    const keys = ['batch_size', 'total_count', 'batch_count', 'count'];
-                    for (const k of keys) {
-                        const v = w[k];
-                        if (typeof v === 'number' && v > max) max = v;
-                        else if (typeof v === 'string' && /^\d+$/.test(v)) {
-                            const n2 = parseInt(v, 10);
-                            if (n2 > max) max = n2;
-                        }
-                    }
-                }
-            }
-            return max;
-        });
 
         // nodes-13 §1.4: 连线三档循环 (V 快捷键): 隐藏 → 淡化(fade, 默认) → 清晰(clear) → 隐藏…；淡化/清晰仅改呈现样式 (opacity/class), 不增删连线数据 (L3 红线); 隐藏档才置 edges.hidden
         const EDGE_STAGES = ['hide', 'fade', 'clear'];
@@ -565,50 +493,6 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             ui.updateGroup(groupId, { color });
         }
 
-        async function pollQueue() {
-            if (_queueFetching) return;
-            _queueFetching = true;
-            try {
-                const resp = await fetch(`${REST_BASE}/api/queue`, { credentials: 'same-origin' });
-                if (!resp.ok) return;
-                const data = await resp.json();
-                const { stats, tasks } = parseQueueData(data);
-                queueStats.value = {
-                    running: stats.running,
-                    pending: stats.pending,
-                    completed: stats.completed,
-                };
-                queueTasks.value = tasks.filter(t => t.status !== 'failed');
-            } catch (e) {
-                logger.warn('[CanvasPanel] 队列轮询失败:', e.message);
-            } finally {
-                _queueFetching = false;
-            }
-        }
-
-        // platform-08: 队列轮询退避 —— 仅当队列面板打开时才轮询, 关闭即停；消除「每 3s 无条件轮询 /api/queue?alpha=1」造成的 CMD 刷屏 (后端本无队列语义)
-        function _scheduleQueuePoll() {
-            if (!queuePanelOpen.value) {
-                if (queuePollTimer) { clearTimeout(queuePollTimer); queuePollTimer = null; }
-                return;
-            }
-            const hasActive = queueStats.value.running > 0 || queueStats.value.pending > 0;
-            const interval = hasActive ? 800 : 3000;
-            queuePollTimer = setTimeout(() => {
-                pollQueue().then(_scheduleQueuePoll).catch(_scheduleQueuePoll);
-            }, interval);
-        }
-
-        // platform-08: 打开队列面板 → 立即拉取并续轮询; 关闭 → 停止. (取代 init 无条件调用)
-        watch(queuePanelOpen, (open) => {
-            if (open) {
-                if (queuePollTimer) { clearTimeout(queuePollTimer); queuePollTimer = null; }
-                pollQueue().then(_scheduleQueuePoll).catch(_scheduleQueuePoll);
-            } else if (queuePollTimer) {
-                clearTimeout(queuePollTimer);
-                queuePollTimer = null;
-            }
-        });
 
         function setStatus(msg, kind = 'info') {
             statusMsg.value = msg;
@@ -1069,7 +953,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                 // 应用态板块（文件列表 / 阅读文档 / Base / 关系图谱）写参数走的是；`workflow-engine/node-param.ts` → `ui.nodes` 那一侧，上面那个 deep watch 看不见 ⇒；用户设完视图/筛选/切档没有任何「未保存」提示，刷新就全回默认（2026-10-10 实拍四条同根）；把本页这一份 markDirty 交出去 —— 脏判据仍只有 workspaces.isDirty 一处，不另造第二份
                 setNodeParamDirtySink(markDirty);
 
-                // A5: 点击外部关闭主菜单全展开浮层 (TopMenuFull 内部 stopPropagation, 此处只接收外部点击)
+                // A5: 点击外部关闭旧主菜单展开态（保留 ref 兼容快捷键 Esc）
                 document.addEventListener('click', () => {
                     if (showFullMenu.value) showFullMenu.value = false;
                 });
@@ -1083,7 +967,6 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                 // S2: 后台预加载工作流列表 (供"加载"按钮弹出菜单用)
                 _preloadWorkflowList();
 
-                // S4: 任务队列轮询 —— platform-08 退避: 不再无条件启动；由 watch(queuePanelOpen) 在队列面板打开时才轮询, 关闭即停
             } catch (e) {
                 error.value = e.message || String(e);
                 loading.value = false;
@@ -1204,7 +1087,6 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             window.removeEventListener('alpha-node-page-open', onNodePageOpenEvent);
             window.removeEventListener('alpha-node-flag-toggle', onNodeFlagToggleEvent);
             // AA1.2: alpha-open-settings 监听已随本地实例移除
-            if (queuePollTimer) clearTimeout(queuePollTimer);
             // PB3: 移除子图事件监听
             _subgraphCleanups.forEach(fn => { try { fn() } catch (_) {} });
         });
@@ -1318,14 +1200,9 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             RUN_MODES,
         });
 
+        // ComfyUI 队列浮层已随运行条移除；旧 'viewQueue' 动作只回一句提示，不复活队列
         function onToggleQueue() {
-            // D1: 打开抽屉, 默认活动 tab
-            if (queuePanelOpen.value) {
-                queuePanelOpen.value = false;
-            } else {
-                queueDrawerTab.value = 'active';
-                queuePanelOpen.value = true;
-            }
+            setStatus('任务队列浮层已随运行条移除，运行结果请查看日志窗', 'info');
         }
 
         // ─── Q2/Q3/Q4: 加载工作流 (弹出菜单选择) ───────────────────────；S2 修复: 加载按钮改为弹出菜单, 列出所有可用工作流；实现见 use-workflow-loader.ts (P4 拆分)
@@ -1852,32 +1729,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 }, ['↥ 返回']),
                               ])
                             : null,
-                        // W1-③: 可见运行入口（Ctrl+Enter 仍走同一条 onRun，不被这枚按钮替代）
-                        h('div', { class: 'alpha-workspace-header__right' }, [
-                            h(RunButton, {
-                                isRunning: isRunning.value,
-                                hasNodes: nodes.value.length > 0,
-                                runMode: runMode.value,
-                                taskCount: runTaskCount.value,
-                                queuePanelOpen: queuePanelOpen.value,
-                                queueTasks: queueTasks.value,
-                                queueStats: queueStats.value,
-                                statusCounts: graphStatusCounts.value,
-                                position: runbarPosition.value,
-                                batchCount: batchCount.value,
-                                queueInitialTab: queueDrawerTab.value,
-                                isPaused: isPaused.value,
-                                disabledReason: runDisabledReason.value,
-                                onRun: onRunFromBar,
-                                onCancel: onCancelRun,
-                                onChangeMode: onRunModeChange,
-                                onToggleQueue: onToggleQueue,
-                                onUpdatePosition: onRunbarMove,
-                                onCloseQueue: () => { queuePanelOpen.value = false; },
-                                onStep: () => stepOnce(),
-                                onContinue: () => continueRun(),
-                            }),
-                        ]),
+                        // Houdini 标准：画布上没有全局运行按钮；触发在节点右键「算到这里」与 Ctrl+Enter（算到显示旗）
                     ]),
                     h('div', {
                         // nodes-66 PM 七次驳回 三: 应用态(编辑/使用)挂 np-canvas--app 类；→ alpha-node-layout-fix.css 据此隐藏 .vue-flow__handle（编排态保留）

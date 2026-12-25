@@ -115,7 +115,7 @@
 
 守卫：`src/responsive-panels-guard.test.ts`（3 条：八文件接线锚点、断点白名单、桌面宽度基准零改动）。独立于 `responsive-spec.test.ts`，避免并行批次撞文件。
 
-未做（留批次 4 或后续）：`ui-QueueDrawer.vue` / `ui-ColorPickerModal.vue` 全仓无 CSS 定义，属历史 WQ 遗留（队列抽屉仅调试 API 暴露）；补外观基线会改动桌面档，故不在本批静默改；触控 44px / 长按替代右键 / hover 降级 / safe-area / 四视口真机截图回归排批次 4。
+未做（留批次 4 或后续）：`ui-QueueDrawer.vue`（已随 ComfyUI 运行条移除）/ `ui-ColorPickerModal.vue` 全仓无 CSS 定义，属历史 WQ 遗留（队列抽屉仅调试 API 暴露）；补外观基线会改动桌面档，故不在本批静默改；触控 44px / 长按替代右键 / hover 降级 / safe-area / 四视口真机截图回归排批次 4。
 
 ## 8. 批次 4 · 触控与交互降级（2026-12-25，两段落地）
 
@@ -141,4 +141,4 @@
 
 实测（`.scratch/verify-aziya/0060-responsive-batch4-viewport/viewport-report.md`）：四视口横向溢出均 0、根高=视口高、硬裁切 0、视口内按钮中心命中全通过（phone 22/22、tablet 23/23、desktop 29/29、floor 19/19）；桌面 1180×800 像素差异 0/944000（0%）。
 
-未覆盖：真实手机/刘海屏硬件的 `env(safe-area-inset-*)` 非零取值（CDP 模拟只验媒体分支与桌面 0 影响）；`ui-QueueDrawer.vue` / `ui-ColorPickerModal.vue` 仍无 CSS 定义。
+未覆盖：真实手机/刘海屏硬件的 `env(safe-area-inset-*)` 非零取值（CDP 模拟只验媒体分支与桌面 0 影响）；`ui-QueueDrawer.vue`（已随运行条移除）/ `ui-ColorPickerModal.vue` 当时仍无 CSS 定义。

@@ -65,7 +65,7 @@ export function registerCanvasDebugApi(d) {
                 window.__canvasReloadNodeDefs = async () => { await d.reloadNodeDefs(); };
                 // 顶栏「收起/展开右栏」全局开关 (节点态 = 右侧属性面板)
                 window.__canvasToggleRightPanel = () => { d.showRightPanel.value = !d.showRightPanel.value; };
-                // A3+D4: 暴露 QueueDrawer 开关给外部调用 (N11: 不再由"历史"项调用, 保留通用 API)
+                // A3+D4: 旧 QueueDrawer 开关兼容位（浮层已随运行条移除，仅留 ref 避免旧调试脚本报错）
                 window.__canvasOpenQueueDrawer = (tab) => {
                     d.queueDrawerTab.value = tab || 'active';
                     d.queuePanelOpen.value = true;

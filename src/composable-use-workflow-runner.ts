@@ -12,7 +12,7 @@ import { addExecutionLog, applyNodeRuntime, setNodeStatus, resetNodeStatuses, cl
 import { announceFragments, nodeOutcomeStatus } from './core-replica-fragment.ts';
 import { logger } from './core-logger.ts';
 import { useUiStore } from './ui-store.ts';
-// 画布 Ctrl+Enter / RunButton 与应用壳「运行参数」条共用同一份「用户输入」提交值；没填/没提交 ⇒ undefined，节点按 on_waiting=stop 自己显式报错等待
+// 画布 Ctrl+Enter / 右键「算到这里」与应用壳「运行参数」条共用同一份「用户输入」提交值；没填/没提交 ⇒ undefined，节点按 on_waiting=stop 自己显式报错等待
 import { userMessageForRun, inputSeedsForRun } from '../node-packages/task/core/task-user-input-draft.ts';
 // 「容器」实例子图执行代理（import 即注册进 NODE_EXECUTORS）—— 画布运行整链；跑进子图容器并经后端统一落库（§1.6 同一份实现）
 import '../node-packages/stock/core/core-container-executor.ts';
@@ -44,7 +44,7 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
     // 画布 executeGraph 取消信号 (本组私有, 外部零引用)
     let runAbortController: AbortController | null = null;
     const cookCache = new NodeCookCache();
-    // B1: 运行结果唯一真相源 = ui.executionResults (Board/板块直读)；App.vue runGraph 与 RunButton 均未挂载, 画布侧 Ctrl+Enter 是本 composable 唯一活着的运行入口
+    // B1: 运行结果唯一真相源 = ui.executionResults (Board/板块直读)；ComfyUI 运行条已移除，画布侧触发 = 节点右键「算到这里」与 Ctrl+Enter（算到显示旗），共用本 composable 同一个 onRun
     const ui = useUiStore();
 
     // ─── Q1: 运行工作流 (graphToPrompt → /api/prompt) ─────────────────；§1.3: 本地节点批量加/解运行锁 (真源 node.data.locked; 触发画布各节点组件经 computed 响应)
@@ -75,9 +75,9 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
         // 输出节点（Houdini display flag）：显式目标/选中 > 图上出口 > 跑全图；判据在 node-display-flag 一处，右键/存盘/运行同形
         targetIds = resolveRunTarget(nodes.value, targetIds);
         isRunning.value = true;
-        // 而 runGraph 未挂载、Ctrl+Enter / RunButton 走的就是本 composable ⇒ 「运行到哪里亮哪里」在活着的；运行入口上从来没生效过（nodeStatus 恒空）。这里补齐与 runGraph 同一口径的状态回调
+        // runGraph 未挂载、Ctrl+Enter / 右键「算到这里」走的就是本 composable ⇒ 「运行到哪里亮哪里」在活着的。这里补齐与 runGraph 同一口径的状态回调
         resetNodeStatuses();
-        // 用户实拍令「运行时链接的接口会消失、还会卡死不能编辑」⇒ **不再对全部节点加运行锁**；加锁的后果实测过：把手一隐藏，vue-flow 找不到端点 ⇒ 连线飘成悬空的弧；widget 只读 +；draggable=false ⇒ 跑一条十几分钟的链期间整张画布动不了。对照物不是这么干的：ComfyUI 排队跑的时候图照样能改，只有「再点一次 Run」被拦 —— 那一条本来就由 isRunning 管着；（RunButton disabled 与 executeGraph 的 signal 都在），不必把整张图画成只读；收尾与取消那两处**保留**解锁调用：它顺手清掉旧版本留在盘上/内存里的假锁
+        // 用户实拍令「运行时链接的接口会消失、还会卡死不能编辑」⇒ **不再对全部节点加运行锁**；加锁的后果实测过：把手一隐藏，vue-flow 找不到端点 ⇒ 连线飘成悬空的弧；widget 只读 +；draggable=false ⇒ 跑一条十几分钟的链期间整张画布动不了。对照物不是这么干的：ComfyUI 排队跑的时候图照样能改，只有「再点一次 Run」被拦 —— 那一条本来就由 isRunning 管着；（isRunning 闸与 executeGraph 的 signal 都在），不必把整张图画成只读；收尾与取消那两处**保留**解锁调用：它顺手清掉旧版本留在盘上/内存里的假锁
         runAbortController = new AbortController();
         setStatus('执行中... [' + getRunModeLabel(runMode.value) + (targetIds ? ` · 到 ${targetIds.length} 颗为止` : '') + ']', 'info');
         try {
