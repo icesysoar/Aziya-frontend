@@ -105,11 +105,13 @@ applySavedTheme()
 // 执行日志面板注册为画布 overlay 节点 (模块加载即注册, registerUiBlock 可先于 loadNodeDefs 挂起)
 import './ui-log-ui-block.ts'
 // 两枚 .vue 由前端入口注册（node-content / capability-renderers 是后端 mock 可达文件，禁静态 import .vue）
-import { setPortBusPanelComponent } from './node-content.ts'
+import { setPortBusPanelComponent, setHoudiniParamEditorComponent } from './node-content.ts'
 import PortBusPanel from './ui-PortBusPanel.vue'
+import HoudiniParamEditor from './ui-HoudiniParamEditor.vue'
 import { setCapabilityJsonFallback } from './core-capability-renderers.ts'
 import CapabilityJsonFallback from './ui-CapabilityJsonFallback.vue'
 setPortBusPanelComponent(PortBusPanel)
+setHoudiniParamEditorComponent(HoudiniParamEditor)
 setCapabilityJsonFallback(CapabilityJsonFallback)
 // (node-capability TDZ 规避, platform-07 原语同款)，触发点寄居 log-ui-block.ts (同属 app-core；经既有 main.ts→app-core 边加载, 不新增跨 chunk 边)。⚠️ 另有仓库级独立问题待立案: 构建；非确定性地复制 pinia 模块 (vendor-vue 偶发两份 defineStore → activePinia undefined 主视图崩)；与源码 import 方式无关 (同源构建多次单/双份并存), 疑 app-core↔index 循环 chunk 边界触发
 

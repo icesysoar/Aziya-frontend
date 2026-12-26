@@ -45,6 +45,9 @@ const filters = [
   'hda-1to1-source',
   'ui-overlay-manager',
   'ui-overlay-layer',
+  'houdini-parm-interface',
+  'houdini-parm-interface-ui',
+  'node-page-parm-unify',
   'doc-contract-version-consistency',
   ...GENERICITY_GATE_FILTERS,
 ]

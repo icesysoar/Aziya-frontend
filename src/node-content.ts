@@ -12,10 +12,17 @@ import { setWidgetSpecReader } from './node-widget-spec.ts'
 import { nodeIconKey } from './node-icon-key.ts'
 // 第③笔：与画布标题栏同一个问号件、同一个取法（两态同源，不各写一份）
 import HelpTip from './core-help-tip.ts'
+// 三处同一棵参数树：定义 → HoudiniParm → 界面覆盖层（右栏 / 感叹号节点页 / 应用模式面板共用）
+import { applyParmInterface } from './houdini-parm-interface.ts'
+import { houdiniParmsOfNodeDef } from './houdini-parm-from-def.ts'
 // 页壳的总线排（2026-11-29 并档）：与属性栏共用同一个组件，壳只负责挂载
 // 后端（npm run mock）经 engine→registry 链会加载本文件，静态 import .vue 会直接炸 ERR_UNKNOWN_FILE_EXTENSION —— 组件由前端入口经 setPortBusPanelComponent 注册
 let PortBusPanel: any = null
 export function setPortBusPanelComponent(comp: any): void { PortBusPanel = comp }
+// Houdini 参数编辑器唯一渲染器（ui-HoudiniParamEditor.vue）：与 PortBusPanel 同一条注入理由 ——
+// 本文件被后端 mock 可达，禁静态 import .vue；由 sys-main 注册，未注册时退回旧配置表单
+let HoudiniParamEditor: any = null
+export function setHoudiniParamEditorComponent(comp: any): void { HoudiniParamEditor = comp }
 // 页眉图标：与画布瓦片/节点库/暂存区同一枚（node-icon-catalog 目录 + 同一条解析链）
 import { createTypeIcon } from './node-icon-catalog.ts'
 import { buildNodeErrorElement, nodeErrorDataOfNode, type NodeErrorData } from './node-error-view.ts'
@@ -325,22 +332,66 @@ function renderWidgetFields(node: NodeContentNode): VNode[] {
   return rows
 }
 
-function renderConfigForm(node: NodeContentNode): VNode {
+/** 参数编辑器 VNode：定义 → HoudiniParm[] → data.parmInterface 覆盖层 → 唯一渲染器。
+ *  感叹号节点页 / 应用模式面板与右栏参数页吃同一棵树、同一份覆盖；未注册渲染器返回 null 走旧兜底。 */
+function parmEditorOf(node: NodeContentNode): VNode | null {
+  if (!HoudiniParamEditor) return null
+  const id = String(node.id || '')
   const d = (node.data || {}) as Record<string, any>
-  const rows: VNode[] = renderWidgetFields(node)
-  const widgetValues = d.widgetValues || {}
-  // 注入不可用时的兜底: 至少把当前取值显示出来（"配置不丢失"）
-  if (!rows.length) {
-    const keys = Object.keys(widgetValues)
-    if (keys.length) {
-      for (const k of keys) {
-        rows.push(h('div', { class: 'node-content__field', key: k }, [
-          h('label', { class: 'node-content__label' }, k),
-          h('div', { class: 'node-content__control' }, [h('span', { class: 'node-content__value' }, String(widgetValues[k] ?? ''))]),
-        ]))
+  const values = (d.widgetValues || {}) as Record<string, unknown>
+  const def = getNodeDef(String(node.type || ''))
+  const variants = _host.variantsOf ? _host.variantsOf(node) : []
+  const parms = applyParmInterface(
+    houdiniParmsOfNodeDef(def, {
+      values,
+      isWired: (k) => { try { return !!_host.isWidgetConnected?.(id, k) } catch { return false } },
+      takeoverOf: (k) => { try { return _host.takeoverOf?.(id, k) || null } catch { return null } },
+      spareParams: d.spareParams,
+      variants,
+      variantCurrent: variantOfNode(node),
+    }),
+    d.parmInterface,
+  )
+  if (!parms.length) return null
+  return h(HoudiniParamEditor, {
+    parms,
+    values,
+    onSet: (key: string, val: unknown) => {
+      if (key === '__variant__') {
+        if (val) _host.applyVariant?.(node, String(val))
+        return
       }
-    } else {
-      rows.push(h('div', { class: 'node-content__empty' }, '该节点暂无界面配置项'))
+      const data = (node.data ||= {}) as Record<string, any>
+      const wv = (data.widgetValues ||= {}) as Record<string, unknown>
+      wv[key] = val
+      bumpNodeDataRev(id)
+      nodeDataRev.value++
+    },
+  })
+}
+
+function renderConfigForm(node: NodeContentNode): VNode {
+  const editor = parmEditorOf(node)
+  let rows: VNode[]
+  if (editor) {
+    rows = [editor]
+  } else {
+    const d = (node.data || {}) as Record<string, any>
+    rows = renderWidgetFields(node)
+    const widgetValues = d.widgetValues || {}
+    // 注入不可用时的兜底: 至少把当前取值显示出来（"配置不丢失"）
+    if (!rows.length) {
+      const keys = Object.keys(widgetValues)
+      if (keys.length) {
+        for (const k of keys) {
+          rows.push(h('div', { class: 'node-content__field', key: k }, [
+            h('label', { class: 'node-content__label' }, k),
+            h('div', { class: 'node-content__control' }, [h('span', { class: 'node-content__value' }, String(widgetValues[k] ?? ''))]),
+          ]))
+        }
+      } else {
+        rows.push(h('div', { class: 'node-content__empty' }, '该节点暂无界面配置项'))
+      }
     }
   }
   return h('div', { class: 'node-content node-content--config' }, [
@@ -476,7 +527,10 @@ export const NodeContent = defineComponent({
           : (ensureRenderer(), h('div', { class: 'node-content__placeholder' }, '应用形态加载中…'))
         // 参数板节点（自动化族）：参数声明在 canvas.widgets、结果委托只读 Board —— 旧 compose；形态能改参数，切 app 形态后参数区蒸发（用户「可操作的都是空的」）。此处补回可编辑；参数区（画布同款渲染器、值同源 widgetValues），置于结果区之上；参数总是先出，不等解板
         if (isParamBoardNode(node)) {
-          const fields = renderWidgetFields(node)
+          // 参数区走与属性栏同一个参数编辑器（同一棵 HoudiniParm 树 + 同一份 data.parmInterface 覆盖）；
+          // 未注册渲染器时退回旧控件行（不假装接管）。参数总是先出，不等解板。
+          const editor = parmEditorOf(node)
+          const fields = editor ? [editor] : renderWidgetFields(node)
           if (fields.length) {
             return h('div', { class: 'node-content node-content--board node-content--with-params' }, [
               h('div', { class: 'node-content__params' }, [

@@ -71,6 +71,15 @@ import {
 // 两枚复用件（与节点模式左栏、应用态板块同一副面板）：宽度框架 + 外壳
 import SidePanel from './ui-SidePanel.vue'
 import { useOverlayDismiss } from './ui-overlay-manager.ts'
+import {
+  applyParmInterface,
+  moveParmInInterface,
+  normalizeParmInterface,
+  setParmOverride,
+  sortParmsByInterface,
+  type ParmInterface,
+  type ParmLayoutOverride,
+} from './houdini-parm-interface.ts'
 import BoardShell from '../node-packages/common/BoardShell.vue'
 // C4：面板壳共享件（标题 / 动作钮 / 搜索行 / 空态 / 行 / 间距 / 圆角）
 import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameRow, PanelFrameSearchRow, PanelFrameTitle, panelFrameStyle } from './ui-panel-frame.ts'
@@ -583,7 +592,7 @@ function parmActionsOfField(meta: Record<string, any>): Record<string, unknown> 
 
 /** Houdini 21 Parameter Editor 唯一来源：能力包字段 / object_info 行 / 资产变体
  *  一律归一成同一棵参数树，版面几何全交给 HoudiniParamEditor，不再按来源分渲染分支。 */
-const hpeParms = computed<HoudiniParm[]>(() => {
+const baseParmRows = computed<HoudiniParm[]>(() => {
   if (props.panelMode === 'node' && selectedNodes.value.length > 1) return []
   const list: HoudiniParm[] = []
   // Houdini 工具栏第 1 件旁的资产变体（若这颗节点有变体），作为根层首行
@@ -654,6 +663,36 @@ const hpeParms = computed<HoudiniParm[]>(() => {
   }
   return list
 })
+
+/** 节点实例上的参数界面覆盖（HDA Edit Parameter Interface）：只住 data.parmInterface，不改类型定义 */
+const parmInterface = computed<ParmInterface>(() => {
+  void nodeDataRev.value
+  return normalizeParmInterface(selectedSingleNode.value?.data?.parmInterface)
+})
+/** 三处共用同一棵参数树 + 同一份界面覆盖（右栏 / 感叹号节点页 / 应用模式面板） */
+const hpeParms = computed<HoudiniParm[]>(() => applyParmInterface(baseParmRows.value, parmInterface.value))
+/** 「编辑参数界面」列表：按当前有效顺序列出全部声明参数（含隐藏项，否则无法取消隐藏） */
+const interfaceRows = computed(() => sortParmsByInterface(baseParmRows.value, parmInterface.value))
+function ifaceEntryOf(key: string): ParmLayoutOverride {
+  return parmInterface.value.entries?.[key] || {}
+}
+function patchParmInterface(next: ParmInterface): void {
+  const node = selectedSingleNode.value
+  if (node) emit('update-node-meta', String(node.id), { parmInterface: next })
+}
+function onIfaceMove(key: string, dir: -1 | 1): void {
+  patchParmInterface(moveParmInInterface(parmInterface.value, interfaceRows.value.map((p) => p.key), key, dir))
+}
+function onIfaceToggle(key: string, field: 'nolabel' | 'joinnext' | 'hidden'): void {
+  patchParmInterface(setParmOverride(parmInterface.value, key, { [field]: !ifaceEntryOf(key)[field] }))
+}
+function onIfaceField(e: Event, key: string, field: 'label' | 'folder'): void {
+  const raw = String((e.target as HTMLInputElement | null)?.value || '')
+  patchParmInterface(setParmOverride(parmInterface.value, key, { [field]: raw }))
+}
+function onIfaceResetAll(): void {
+  patchParmInterface({})
+}
 
 function onHpeSet(key: string, val: unknown): void {
   if (key === '__variant__') { onVariantPick(String(val || '')); return }
@@ -1267,6 +1306,25 @@ const MdText = defineComponent({
         <template v-if="gearDialog === 'spare'">
           <div class="rsp-parm-dialog__title">编辑参数界面 · {{ selectedSingleNode?.data?.title || selectedSingleNode?.data?.label || selectedSingleNode?.type }}</div>
           <div class="rsp-parm-dialog__hint">Edit Parameter Interface：只给这一颗节点实例加备用参数（spare parms），不改节点类型定义。</div>
+          <div class="rsp-parm-iface" data-parm-iface>
+            <div class="rsp-parm-dialog__hint">布局：↑ / ↓ 改位置；标签、分组留空 = 按声明（分组「/」分多级）；无标签 / 同行 / 隐藏控制行样式。只改这一颗节点实例，字体颜色等样式仍由壳统一决定。</div>
+            <div v-if="interfaceRows.length" class="rsp-parm-iface-list">
+              <div v-for="(p, idx) in interfaceRows" :key="p.key" class="rsp-parm-iface-row" :data-parm-iface-row="p.key">
+                <code class="rsp-parm-iface-row__key">{{ p.key }}</code>
+                <input class="rsp-parm-dialog__input rsp-parm-iface-row__input" :data-parm-iface-field="`label:${p.key}`" :value="ifaceEntryOf(p.key).label || ''" :placeholder="p.label" :aria-label="`${p.key} 显示标签`" @change="onIfaceField($event, p.key, 'label')" />
+                <input class="rsp-parm-dialog__input rsp-parm-iface-row__input" :data-parm-iface-field="`folder:${p.key}`" :value="ifaceEntryOf(p.key).folder || ''" :placeholder="p.folder || '根层'" :aria-label="`${p.key} 分组`" @change="onIfaceField($event, p.key, 'folder')" />
+                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-move="`up:${p.key}`" :disabled="idx === 0" title="上移" aria-label="上移" @click="onIfaceMove(p.key, -1)">↑</button>
+                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-move="`down:${p.key}`" :disabled="idx === interfaceRows.length - 1" title="下移" aria-label="下移" @click="onIfaceMove(p.key, 1)">↓</button>
+                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-toggle="`nolabel:${p.key}`" :aria-pressed="!!ifaceEntryOf(p.key).nolabel" title="不显示标签" @click="onIfaceToggle(p.key, 'nolabel')">无标签</button>
+                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-toggle="`joinnext:${p.key}`" :aria-pressed="!!ifaceEntryOf(p.key).joinnext" title="与下一个参数排在同一行" @click="onIfaceToggle(p.key, 'joinnext')">同行</button>
+                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-toggle="`hidden:${p.key}`" :aria-pressed="!!ifaceEntryOf(p.key).hidden" title="在界面里隐藏这个参数" @click="onIfaceToggle(p.key, 'hidden')">隐藏</button>
+              </div>
+            </div>
+            <div v-else class="rsp-parm-dialog__hint" data-parm-iface-empty>这颗节点没有可排布的声明参数。</div>
+            <div v-if="parmInterface.order || parmInterface.entries" class="rsp-parm-spare-add">
+              <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-iface-reset @click="onIfaceResetAll">恢复声明布局</button>
+            </div>
+          </div>
           <div v-if="spareParams.length" class="rsp-parm-spare-list">
             <div v-for="d in spareParams" :key="d.key" class="rsp-parm-spare-row" :data-spare-row="d.key">
               <span class="rsp-parm-spare-row__label">{{ d.label }}</span>
@@ -1337,6 +1395,22 @@ const MdText = defineComponent({
 </template>
 
 <style scoped>
+/* 编辑参数界面 · 布局覆盖行：标签/分组输入 + 排序/开关钮（只吃壳 token） */
+.rsp-parm-iface { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--an-divider); padding-top: 8px; }
+.rsp-parm-iface-list { display: flex; flex-direction: column; gap: 4px; }
+.rsp-parm-iface-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 6px;
+  font: var(--an-font-caption);
+  background: var(--an-bg-soft);
+  border-radius: var(--an-radius-2xs, 3px);
+}
+.rsp-parm-iface-row__key { flex: 0 0 auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--an-muted-foreground); }
+.rsp-parm-iface-row__input { flex: 1 1 84px; min-width: 0; }
 /* 外壳（表面 / 头 / 页签 / 正文滚动）归 BoardShell，宽度与把手归 SidePanel ——
    这一栏不再自画容器与拖拽条。留在这里的只有本栏独有的那几格。 */
 .rsp-title-input { width: 100%; min-width: 140px; font: var(--an-font-input); padding: 2px 6px; border: 1px solid var(--an-border); border-radius: 0; background: var(--an-input); color: var(--an-card-foreground); }
