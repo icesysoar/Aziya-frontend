@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { NodePagePanel, setHoudiniParamEditorComponent, setNodeContentHost } from './node-content.ts'
 import HoudiniParamEditor from './ui-HoudiniParamEditor.vue'
+import { replaceHdaParmDoc } from './hda-parm-interface-store.ts'
 
 const DEF = {
   name: 'demo.parm',
@@ -32,6 +33,7 @@ function mkNode(extra: Record<string, any> = {}) {
 
 beforeEach(() => {
   document.body.innerHTML = ''
+  replaceHdaParmDoc({})
   setHoudiniParamEditorComponent(HoudiniParamEditor)
   setNodeContentHost({ getNodeDef: (t: string) => (t === 'demo.parm' ? DEF : null) })
 })
@@ -85,6 +87,21 @@ describe('感叹号节点页 / 应用模式面板 · 参数渲染统一', () => 
     w.unmount()
   })
 
+  it('三层覆盖（包声明 < 类型级 HDA 定义 < 实例覆盖）在节点页同样生效', async () => {
+    replaceHdaParmDoc({
+      'demo.parm': { order: ['flag', 'count', 'text'], entries: { count: { label: '类型层名' } } },
+    })
+    const defWithDecl = { ...DEF, parmInterface: { entries: { text: { label: '包声明名' } } } }
+    setNodeContentHost({ getNodeDef: (t: string) => (t === 'demo.parm' ? defWithDecl : null) })
+    const node = mkNode({ parmInterface: { entries: { flag: { hidden: true } } } })
+    const w = mount(NodePagePanel, { attachTo: document.body, props: { node, embedded: true } })
+    await nextTick()
+    expect(w.findAll('.hpe-cell').map((el) => el.attributes('data-port'))).toEqual(['count', 'text'])
+    expect(w.text()).toContain('类型层名')
+    expect(w.text()).toContain('包声明名')
+    w.unmount()
+  })
+
   it('未注册渲染器（后端/离屏）退回旧配置表单，不白屏', async () => {
     setHoudiniParamEditorComponent(null)
     const w = mount(NodePagePanel, { attachTo: document.body, props: { node: mkNode(), embedded: true } })
@@ -97,12 +114,16 @@ describe('感叹号节点页 / 应用模式面板 · 参数渲染统一', () => 
 
 describe('结构守卫 · 三处入口同一渲染器与同一覆盖层', () => {
   const read = (f: string) => readFileSync(resolve(__dirname, f), 'utf8')
-  it('node-content 用注入的 HoudiniParamEditor + applyParmInterface；sys-main 注册渲染器；右栏吃同一份覆盖', () => {
+  it('node-content 用注入的 HoudiniParamEditor + 三层合并覆盖；sys-main 注册渲染器；右栏吃同一份合并覆盖', () => {
     const nc = read('node-content.ts')
     expect(nc).toContain('setHoudiniParamEditorComponent')
     expect(nc).toContain('houdiniParmsOfNodeDef(')
     expect(nc).toContain('applyParmInterface(')
+    expect(nc).toContain('mergeParmInterfaces(def?.parmInterface, hdaTypeParmInterface(type), d.parmInterface)')
     expect(read('sys-main.ts')).toContain('setHoudiniParamEditorComponent(HoudiniParamEditor)')
-    expect(read('ui-RightPanel.vue')).toContain('applyParmInterface(baseParmRows.value, parmInterface.value)')
+    const rp = read('ui-RightPanel.vue')
+    expect(rp).toContain('mergeParmInterfaces(defParmInterface.value, typeParmInterface.value, instanceParmInterface.value)')
+    expect(rp).toContain('saveHdaTypeParmInterface(')
+    expect(read('sys-main.ts')).toContain('hydrateHdaParmInterfaces()')
   })
 })

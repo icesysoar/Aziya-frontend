@@ -192,6 +192,7 @@ import { recordCapsuleRouting } from '../node-packages/experience/core/experienc
 import { driftPersonality, readPersonality } from '../node-packages/memory/core/memory-personality-store.ts'
 import { buildPersonalityDriftSection } from '../node-packages/memory/core/memory-personality-state-core.ts'
 import { handleProviderProbeRoutes, handleMirrorRoutes, handleProvidersWiringRoutes, handleOauthPluginRoutes } from '../node-packages/routes/core/routes-settings.ts'
+import { handleHdaParmRoutes } from '../node-packages/routes/core/routes-hda-parm.ts'
 // 小说域（MS-12 nv.*）落盘路由 /api/novels*（一书一家，data/novels/）
 import { handlePanelRoutes } from '../node-packages/routes/core/routes-panel.ts'
 // 合并修复（2026-10-09）：-X theirs 在 import 块这个冲突 hunk 上取了主线版，把 dev 侧三根；接线 import 冲掉而 L943/L2270 的调用点幸存 —— 补回，形状照 531cfe71 原版
@@ -3038,6 +3039,9 @@ function handle(method, path, q, json, res, req) {
 
   // ---------- 设置中枢 / 界面镜像 / 版本历史 / 模板 / wf-tabs (拆至 mock/routes-settings.ts) ----------
   if (handleMirrorRoutes({ method, path, res, send, json, USER_SETTINGS_FILE, UI_STATE_FILE, WF_VERSIONS_FILE, CUSTOM_TEMPLATES_FILE, WF_TABS_FILE })) return
+
+  // ---------- 类型级 HDA 参数界面定义（settings/hda-parm-interfaces.json；拆至 routes-hda-parm.ts）----------
+  if (handleHdaParmRoutes({ method, path, res, send, json, file: settingsFile(PRIVATE_ROOT, 'hda-parm-interfaces.json') })) return
 
   // ---------- 供应商 / 模型 Providers 接线 (拆至 mock/routes-settings.ts) ----------
   if (handleProvidersWiringRoutes({ method, path, res, send, json, providersStore, providersRevision, discoverProviderModels, buildProviderSummary, providerTemplates, defaultModel, persistDefaultModel, persistProviders, deletedProviderIds, invalidateDiscovery: (id: string) => { discoveredCache.delete(id) }, clearContextLimitCache, getProvidersRevision: () => providersRevision })) return

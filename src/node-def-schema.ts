@@ -32,6 +32,7 @@ export const NODE_DEF_SCHEMA = {
     'subgraph', // 复合节点（Houdini HDA 对应物）：节点本身是一棵子图
     'port_attributes', // 票 06：输出端口声明字段表 { 端口: { 字段名: 类型 } }
     'input_attributes', // 票 06：输入端口声明只消费哪些字段 { 端口: string[] }
+    'parmInterface', // HDA 式参数界面布局声明（包作者给初始布局；壳数据根类型级定义与节点实例覆盖优先于它）
   ],
   // 颜色格式: #RRGGBB
   colorPattern: /^#[0-9a-fA-F]{6}$/,

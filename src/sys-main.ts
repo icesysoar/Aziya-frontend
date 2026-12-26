@@ -117,6 +117,7 @@ setCapabilityJsonFallback(CapabilityJsonFallback)
 
 // ─── (数据本地化 Phase H): 启动闸门 = 设置水合完成 ──────────────────；主题/i18n/Pinia 各 store 的 localStorage 初值必须取自「盘上=真相源」；故先 await 水合再 createApp/mount。hydrateUserSettings 自带 2s 超时且离线吞错；最坏延迟远小于 index.html 的 10s 看门狗；:106 的首次 applySavedTheme 仍即时回放；本地旧值防白屏，水合后这次改用盘上值重放
 import { hydrateUserSettings } from './core-user-settings.ts'
+import { hydrateHdaParmInterfaces } from './hda-parm-interface-sync.ts'
 import { hydrateSkills } from '../node-packages/skill/core/skill-skills.ts'
 import { hydrateWfCatalog } from './wf-catalog.ts'
 import { setCustomTemplates } from './core-template-store.ts'
@@ -169,6 +170,8 @@ void (async () => {
   }
   // 版本历史 + 自定义模板水合同闸门（须在 mount 前，store setup 直读镜像后的 LS/内存）
   bootStage('读取工作流目录（版本历史、自定义模板）…', 1, bootTotal, facts.join(' · '))
+  // 类型级 HDA 参数界面定义（settings/hda-parm-interfaces.json）同闸门水合：右栏/节点页首帧就按类型级布局渲染；失败只记 hdaParmError，不挡启动
+  await hydrateHdaParmInterfaces()
   const wf = await hydrateWfCatalog()
   if (wf.templates) setCustomTemplates(wf.templates)
   facts.push(

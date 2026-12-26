@@ -13,7 +13,8 @@ import { nodeIconKey } from './node-icon-key.ts'
 // 第③笔：与画布标题栏同一个问号件、同一个取法（两态同源，不各写一份）
 import HelpTip from './core-help-tip.ts'
 // 三处同一棵参数树：定义 → HoudiniParm → 界面覆盖层（右栏 / 感叹号节点页 / 应用模式面板共用）
-import { applyParmInterface } from './houdini-parm-interface.ts'
+import { applyParmInterface, mergeParmInterfaces } from './houdini-parm-interface.ts'
+import { hdaTypeParmInterface } from './hda-parm-interface-store.ts'
 import { houdiniParmsOfNodeDef } from './houdini-parm-from-def.ts'
 // 页壳的总线排（2026-11-29 并档）：与属性栏共用同一个组件，壳只负责挂载
 // 后端（npm run mock）经 engine→registry 链会加载本文件，静态 import .vue 会直接炸 ERR_UNKNOWN_FILE_EXTENSION —— 组件由前端入口经 setPortBusPanelComponent 注册
@@ -332,14 +333,15 @@ function renderWidgetFields(node: NodeContentNode): VNode[] {
   return rows
 }
 
-/** 参数编辑器 VNode：定义 → HoudiniParm[] → data.parmInterface 覆盖层 → 唯一渲染器。
- *  感叹号节点页 / 应用模式面板与右栏参数页吃同一棵树、同一份覆盖；未注册渲染器返回 null 走旧兜底。 */
+/** 参数编辑器 VNode：定义 → HoudiniParm[] →（包声明 → 类型级 HDA 定义 → 实例覆盖）→ 唯一渲染器。
+ *  感叹号节点页 / 应用模式面板与右栏参数页吃同一棵树、同一份合并口径；未注册渲染器返回 null 走旧兜底。 */
 function parmEditorOf(node: NodeContentNode): VNode | null {
   if (!HoudiniParamEditor) return null
   const id = String(node.id || '')
   const d = (node.data || {}) as Record<string, any>
   const values = (d.widgetValues || {}) as Record<string, unknown>
-  const def = getNodeDef(String(node.type || ''))
+  const type = String(node.type || '')
+  const def = getNodeDef(type)
   const variants = _host.variantsOf ? _host.variantsOf(node) : []
   const parms = applyParmInterface(
     houdiniParmsOfNodeDef(def, {
@@ -350,7 +352,7 @@ function parmEditorOf(node: NodeContentNode): VNode | null {
       variants,
       variantCurrent: variantOfNode(node),
     }),
-    d.parmInterface,
+    mergeParmInterfaces(def?.parmInterface, hdaTypeParmInterface(type), d.parmInterface),
   )
   if (!parms.length) return null
   return h(HoudiniParamEditor, {

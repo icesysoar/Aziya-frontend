@@ -5,6 +5,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import RightPanel from './ui-RightPanel.vue'
+import { hdaTypeParmInterface, replaceHdaParmDoc } from './hda-parm-interface-store.ts'
+import { setHdaParmTransport } from './hda-parm-interface-sync.ts'
 
 const DEF = {
   input: {
@@ -54,8 +56,14 @@ function lastMeta(w: any): Record<string, any> {
   return ev[ev.length - 1]?.[1] || {}
 }
 
-beforeEach(() => { setActivePinia(createPinia()); localStorage.clear(); document.body.innerHTML = '' })
-afterEach(() => { document.body.innerHTML = ''; vi.restoreAllMocks() })
+beforeEach(() => {
+  setActivePinia(createPinia())
+  localStorage.clear()
+  document.body.innerHTML = ''
+  replaceHdaParmDoc({})
+  setHdaParmTransport(async () => undefined)
+})
+afterEach(() => { document.body.innerHTML = ''; setHdaParmTransport(null); vi.restoreAllMocks() })
 
 describe('HDA 编辑参数界面 · 布局覆盖', () => {
   it('弹窗按声明顺序列出全部参数；上移/下移改顺序并落 data.parmInterface.order', async () => {
@@ -64,6 +72,8 @@ describe('HDA 编辑参数界面 · 布局覆盖', () => {
     await click(w.find('[data-parm-gear]').element as HTMLElement)
     await click(q('[data-parm-gear-item="edit-parameter-interface"]'))
     expect(q('[data-parm-dialog="spare"]')).toBeTruthy()
+    // 切到「仅此节点实例」：本节验证实例覆盖层（默认作用域是类型级 HDA 定义）
+    await click(q('[data-parm-iface-scope="instance"]'))
     const rows = Array.from(document.body.querySelectorAll('[data-parm-iface-row]')).map((el) => el.getAttribute('data-parm-iface-row'))
     expect(rows).toEqual(['text', 'count', 'flag'])
     // 顶部参数不能上移
@@ -80,6 +90,7 @@ describe('HDA 编辑参数界面 · 布局覆盖', () => {
     await nextTick()
     await click(w.find('[data-parm-gear]').element as HTMLElement)
     await click(q('[data-parm-gear-item="edit-parameter-interface"]'))
+    await click(q('[data-parm-iface-scope="instance"]'))
     await click(q('[data-parm-iface-toggle="hidden:count"]'))
     expect(lastMeta(w).parmInterface).toEqual({ entries: { count: { hidden: true } } })
     await click(q('[data-parm-iface-toggle="nolabel:count"]'))
@@ -117,6 +128,78 @@ describe('HDA 编辑参数界面 · 布局覆盖', () => {
     expect(countRow?.find('.hpe-row__label').text()).not.toContain('次数覆盖')
     // flag 保留声明标签
     expect(w.text()).toContain('开关')
+    w.unmount()
+  })
+})
+
+describe('HDA 类型级定义（默认作用域）· 三层合并 · 导出包字段', () => {
+  it('默认作用域 = 此类型全部节点：改动写类型级表不写 data.parmInterface，同类型另一颗立即跟着变', async () => {
+    const nodeA = makeNode()
+    const nodeB = makeNode({ id: 'n2', selected: false, data: { title: '参数节点B', widgetValues: { text: 'yo', count: 5, flag: true } } })
+    const w = mountPanel(nodeA)
+    w.setProps({ nodes: [nodeA, nodeB] })
+    await nextTick()
+    await click(w.find('[data-parm-gear]').element as HTMLElement)
+    await click(q('[data-parm-gear-item="edit-parameter-interface"]'))
+    expect(q('[data-parm-iface-scope="type"]')?.getAttribute('aria-pressed')).toBe('true')
+    await click(q('[data-parm-iface-toggle="hidden:count"]'))
+    expect(lastMeta(w).parmInterface).toBeUndefined()
+    expect(hdaTypeParmInterface('demo.parm')).toEqual({ entries: { count: { hidden: true } } })
+    await nextTick()
+    expect(w.findAll('.hpe-cell').map((el) => el.attributes('data-port'))).toEqual(['text', 'flag'])
+    // 切换选中到同类型另一颗节点：类型级定义同样生效，节点自身 data 未被写入覆盖
+    w.setProps({ nodes: [{ ...nodeA, selected: false }, { ...nodeB, selected: true }] })
+    await nextTick()
+    expect(w.findAll('.hpe-cell').map((el) => el.attributes('data-port'))).toEqual(['text', 'flag'])
+    expect((nodeA.data as Record<string, unknown>).parmInterface).toBeUndefined()
+    expect((nodeB.data as Record<string, unknown>).parmInterface).toBeUndefined()
+    w.unmount()
+  })
+
+  it('三层覆盖合并：包声明 < 类型级定义 < 节点实例覆盖', async () => {
+    replaceHdaParmDoc({
+      'demo.parm': { order: ['flag', 'text', 'count'], entries: { text: { label: '类型改名' } } },
+    })
+    const node = makeNode({
+      data: {
+        title: '参数节点',
+        widgetValues: { text: 'hi', count: 2, flag: false },
+        parmInterface: { entries: { count: { hidden: true } } },
+      },
+    })
+    const w = mountPanel(node)
+    await nextTick()
+    const cells = w.findAll('.hpe-cell').map((el) => el.attributes('data-port'))
+    // 类型级定顺序与改名生效；实例级隐藏叠加生效
+    expect(cells).toEqual(['flag', 'text'])
+    expect(w.text()).toContain('类型改名')
+    w.unmount()
+  })
+
+  it('类型级定义可导出为包字段文本（固化进 registerNode）', async () => {
+    replaceHdaParmDoc({ 'demo.parm': { order: ['count', 'text', 'flag'] } })
+    const w = mountPanel()
+    await nextTick()
+    await click(w.find('[data-parm-gear]').element as HTMLElement)
+    await click(q('[data-parm-gear-item="edit-parameter-interface"]'))
+    await click(q('[data-parm-iface-export]'))
+    const text = q('[data-parm-iface-export-text]')?.textContent || ''
+    expect(text).toContain('parmInterface: {')
+    expect(text).toContain('"order"')
+    w.unmount()
+  })
+
+  it('清除此类型的 HDA 定义：类型级清空后回落包声明/实例层', async () => {
+    replaceHdaParmDoc({ 'demo.parm': { entries: { count: { hidden: true } } } })
+    const w = mountPanel()
+    await nextTick()
+    expect(w.findAll('.hpe-cell').map((el) => el.attributes('data-port'))).toEqual(['text', 'flag'])
+    await click(w.find('[data-parm-gear]').element as HTMLElement)
+    await click(q('[data-parm-gear-item="edit-parameter-interface"]'))
+    await click(q('[data-parm-iface-reset]'))
+    expect(hdaTypeParmInterface('demo.parm')).toBeUndefined()
+    await nextTick()
+    expect(w.findAll('.hpe-cell').map((el) => el.attributes('data-port'))).toEqual(['text', 'count', 'flag'])
     w.unmount()
   })
 })

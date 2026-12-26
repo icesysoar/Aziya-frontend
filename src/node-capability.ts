@@ -396,6 +396,8 @@ export function capabilityToNodeDef(type: string, cap: BoardCapability): Record<
     ...(cap.availability ? { availability: cap.availability } : {}),
     ...(Array.isArray(cap.sinkGeneric) ? { sink_generic: cap.sinkGeneric } : {}),
     ...(cap.deprecated ? { deprecated: cap.deprecated } : {}),
+    // 包声明的参数界面布局（registerNode 的 parmInterface）：随定义带下去，属性栏/节点页/应用面板共读
+    ...(cap.parmInterface ? { parmInterface: cap.parmInterface } : {}),
     // 画布渲染（node-registry.renderCompactBar）据此把同组前缀的多个入口折成一个组口。
     ...(cap.group_ports ? { group_ports: cap.group_ports } : {}),
     // 复合节点：子图随定义带下去，createNodeInstance 会把它落到 data.subgraph

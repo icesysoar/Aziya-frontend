@@ -169,6 +169,48 @@ export function clearParmInterface(): ParmInterface {
   return {}
 }
 
+/** 类型级 HDA 定义表：`节点类型 → 覆盖层`（壳数据根 settings/hda-parm-interfaces.json 的形状） */
+export type ParmInterfaceDoc = Record<string, ParmInterface>
+
+/** 整张类型表归一：类型键非法（空串/非字符串）丢弃；归一无内容的条目不留空位 */
+export function normalizeParmInterfaceDoc(raw: unknown): ParmInterfaceDoc {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const out: ParmInterfaceDoc = {}
+  for (const [type, value] of Object.entries(raw as Record<string, unknown>)) {
+    const t = String(type || '').trim()
+    if (!t) continue
+    const iface = normalizeParmInterface(value)
+    if (iface.order || iface.entries) out[t] = iface
+  }
+  return out
+}
+
+/**
+ * 合并多层界面覆盖：从浅到深（包声明 → 类型级 HDA 定义 → 节点实例覆盖）。
+ * order 后层有则整体取代前层；entries 逐字段合并，后层同名字段覆盖前层。
+ * 结果等价于单层 applyParmInterface：渲染只认最终这一份，不重复排序。
+ */
+export function mergeParmInterfaces(...layers: readonly unknown[]): ParmInterface {
+  let order: string[] | undefined
+  const entries: Record<string, ParmLayoutOverride> = {}
+  for (const raw of layers) {
+    const iface = normalizeParmInterface(raw)
+    if (iface.order) order = [...iface.order]
+    if (iface.entries) {
+      for (const [k, e] of Object.entries(iface.entries)) entries[k] = { ...(entries[k] || {}), ...e }
+    }
+  }
+  const out: ParmInterface = {}
+  if (order) out.order = order
+  if (Object.keys(entries).length) out.entries = entries
+  return normalizeParmInterface(out)
+}
+
+/** 逐层合并后再应用到参数树（三处入口同一口径） */
+export function applyParmInterfaceLayers(parms: readonly HoudiniParm[], layers: readonly unknown[]): HoudiniParm[] {
+  return applyParmInterface(parms, mergeParmInterfaces(...layers))
+}
+
 /** 把某个参数在界面里上移/下移一位（allKeys = 当前界面上的全部参数 key，含备用参数） */
 export function moveParmInInterface(
   raw: unknown,

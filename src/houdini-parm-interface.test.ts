@@ -4,9 +4,12 @@ import type { HoudiniParm } from './houdini-parameter-layout.ts'
 import { layoutHoudiniParameters } from './houdini-parameter-layout.ts'
 import {
   applyParmInterface,
+  applyParmInterfaceLayers,
   clearParmOverride,
+  mergeParmInterfaces,
   moveParmInInterface,
   normalizeParmInterface,
+  normalizeParmInterfaceDoc,
   setParmOverride,
   sortParmsByInterface,
   type ParmInterface,
@@ -149,5 +152,53 @@ describe('定义归一 houdiniParmsOfNodeDef', () => {
     const rows = layoutHoudiniParameters(ordered, { values: {} })
     const keys = rows.filter((r) => r.kind !== 'folder-head').flatMap((r) => (r.cells || []).map((c) => c.parm.key))
     expect(keys).toEqual(['gamma', 'alpha'])
+  })
+})
+
+describe('HDA 三层覆盖合并：包声明 → 类型级定义 → 节点实例', () => {
+  it('entries 逐字段合并，后层同名字段覆盖前层，其余字段保留', () => {
+    const merged = mergeParmInterfaces(
+      { entries: { a: { label: '包名', folder: '包组', nolabel: true } } },
+      { entries: { a: { label: '类型名' }, b: { hidden: true } } },
+      { entries: { a: { label: '实例名', joinnext: true } } },
+    )
+    expect(merged.entries?.a).toEqual({ label: '实例名', folder: '包组', nolabel: true, joinnext: true })
+    expect(merged.entries?.b).toEqual({ hidden: true })
+  })
+
+  it('order 后层有则整体取代前层；空层不抹掉已有层', () => {
+    const merged = mergeParmInterfaces(
+      { order: ['c', 'b', 'a'] },
+      {},
+      { order: ['a', 'c', 'b'] },
+    )
+    expect(merged.order).toEqual(['a', 'c', 'b'])
+    expect(mergeParmInterfaces({ order: ['b', 'a'] }, undefined, null).order).toEqual(['b', 'a'])
+    expect(mergeParmInterfaces()).toEqual({})
+  })
+
+  it('applyParmInterfaceLayers 与逐层 apply 同果：类型级改顺序/标签，实例级隐藏叠加生效', () => {
+    const base = [p('a', { label: '甲' }), p('b', { label: '乙' }), p('c', { label: '丙' })]
+    const layers = [
+      { entries: { a: { folder: '包组' } } },
+      { order: ['c', 'a', 'b'], entries: { a: { label: '类型改名' } } },
+      { entries: { b: { hidden: true } } },
+    ]
+    const out = applyParmInterfaceLayers(base, layers)
+    expect(out.map((x) => x.key)).toEqual(['c', 'a'])
+    expect(out.find((x) => x.key === 'a')).toMatchObject({ label: '类型改名', folder: '包组' })
+    // 入参不被改写
+    expect(base.map((x) => x.key)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('normalizeParmInterfaceDoc：类型表只留合法类型键与非空覆盖', () => {
+    expect(normalizeParmInterfaceDoc(null)).toEqual({})
+    expect(normalizeParmInterfaceDoc([])).toEqual({})
+    expect(normalizeParmInterfaceDoc({
+      'demo.a': { order: ['b', 'a'], entries: { b: { hidden: true } } },
+      'demo.empty': {},
+      '   ': { order: ['x'] },
+      'demo.bad': 'nope',
+    })).toEqual({ 'demo.a': { order: ['b', 'a'], entries: { b: { hidden: true } } } })
   })
 })

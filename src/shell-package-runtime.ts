@@ -32,6 +32,7 @@ import { writeSettingsFocus } from './core-settings-focus.ts'
 import { createMenuShell } from './node-select-menu.ts'
 import { on as onPackageEvent, once as oncePackageEvent, off as offPackageEvent } from './core-package-events.ts'
 import { createShortcutRegistry, type ShortcutEventLike } from './core-package-shortcuts.ts'
+import type { ParmInterface } from './houdini-parm-interface.ts'
 export type { ShellPackageManifest } from './shell-package-manifest.ts'
 
 export interface ShellNodeDefinition {
@@ -56,6 +57,12 @@ export interface ShellNodeDefinition {
    * widgets / inputs / outputs / execute —— 它的接口就是 subgraph.inputs / subgraph.outputs。
    */
   subgraph?: ContainerSubgraph
+  /**
+   * HDA 式参数界面声明（包作者给的初始布局，对应 Houdini HDA Edit Parameter Interface）：
+   * 只声明布局字段（顺序 / 折叠分组 / 标签 / 无标签 / 同行 / 隐藏），样式仍归壳。
+   * 优先级：本声明 < 壳数据根里的类型级 HDA 定义 < 节点实例 data.parmInterface。
+   */
+  parmInterface?: ParmInterface
 }
 
 export interface ShellPackageContext {
@@ -531,6 +538,7 @@ export function nodeCapability(definition: ShellNodeDefinition, manifest: ShellP
     app: { panel: { fields: panelFieldsOfWidgets(definition.widgets || {}) } },
     usage: { block, layout: { ...(definition.layout || {}), strategy: 'standalone', standalone: definition.layout?.standalone ?? true } },
     data: { defaults: definition.defaults || {} },
+    ...(definition.parmInterface ? { parmInterface: definition.parmInterface } : {}),
     ...(definition.execute ? { executor: definition.execute } : {}),
   }
   if (definition.renderBoard) {
