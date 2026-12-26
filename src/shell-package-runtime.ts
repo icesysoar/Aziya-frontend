@@ -30,6 +30,7 @@ import { openAuxPanel } from './core-app-aux.ts'
 import { writeSettingsFocus } from './core-settings-focus.ts'
 // 浮层容器壳（T2 归壳，2026-12-24 T3 接入）：菜单/下拉/弹窗共用同一份 AnMenuPop + Esc/外部点击关闭
 import { createMenuShell } from './node-select-menu.ts'
+import { on as onPackageEvent, once as oncePackageEvent, off as offPackageEvent } from './core-package-events.ts'
 export type { ShellPackageManifest } from './shell-package-manifest.ts'
 
 export interface ShellNodeDefinition {
@@ -78,6 +79,13 @@ export interface ShellPackageContext {
   logCenter: { append: (entry: { ts?: number | string; nodeId?: string | null; type?: string | null; level?: string; page?: string | null; message: string; count?: number }) => unknown }
   /* 板→本包 server.mjs 的进程内调用口（2026-12-06 壳补 #1，最重要）：server.mjs 导出 invoke(route, body, context)，壳经后端路由转交，不经 TCP；manifest 必须声明 server.mjs。取代七个 127.0.0.1:821x 环回监听 */
   invoke: (route: string, body?: unknown) => Promise<unknown>
+  /* REQ-01 后端→前端事件通道（contract-11 纯加法）：on 收 WS package_event 帧，drain 按 seq 补断线漏帧；on 返回退订函数 */
+  events: {
+    on: (event: string, handler: (payload: unknown, record?: { seq: number; event: string; at: number }) => void) => () => void
+    once: (event: string, handler: (payload: unknown, record?: { seq: number; event: string; at: number }) => void) => () => void
+    off: (event: string, handler: (payload: unknown, record?: { seq: number; event: string; at: number }) => void) => void
+    drain: (since?: number) => Promise<{ events: Array<{ seq: number; event: string; payload: unknown; at: number }>; latest: number }>
+  }
   /* 能力包把节点当前出口值写进壳的出口表（与执行器 noteNodeOutcome 同一张表）：供连线输入口与下游 Board 只读消费 */
   publishOutputs: (nodeId: string, outputs: Record<string, unknown> | null) => void
   /* 板级持久化（2026-12-06 壳补 #4）：物理落点 `<隐私根>/package-data/<id>/`（R4 删包即净），取代 localStorage */
@@ -616,6 +624,15 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
         timeout: 30000,
         body: { route: String(route || ''), body: body ?? null },
       }) as Promise<unknown>
+    },
+    events: {
+      on: (event, handler) => onPackageEvent(slug, event, handler),
+      once: (event, handler) => oncePackageEvent(slug, event, handler),
+      off: (event, handler) => offPackageEvent(slug, event, handler),
+      drain: (since = 0) => restFetch(buildConnectionConfig(), `/api/node-packages/${encodeURIComponent(slug)}/events?since=${Math.max(0, Number(since) || 0)}`, {
+        method: 'GET',
+        timeout: 8000,
+      }) as Promise<{ events: Array<{ seq: number; event: string; payload: unknown; at: number }>; latest: number }>,
     },
     storage: {
       async get(key) {

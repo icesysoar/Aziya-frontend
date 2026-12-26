@@ -13,6 +13,7 @@ let verifyBroadcasterRef: ((run: any) => void) | null = null
 // routes-run/routes-workflow 免改 server.ts 即可达（WS 未创建时为 null，调用方 no-op）。
 let docChangeBroadcasterRef: ((page: string, version: number, by: string) => void) | null = null
 let nodeOpBroadcasterRef: ((op: any) => void) | null = null
+let packageEventBroadcasterRef: ((slug: string, event: string, payload: unknown, seq?: number) => void) | null = null
 
 export function createWsServer(deps: any) {
   const { server, tokenValid } = deps
@@ -226,8 +227,14 @@ function broadcastNodeAgentOp(op: { page: string; nodeId: string; agentId: strin
   const payload = { type: 'node_agent_op', at: new Date().toISOString(), ...op }
   for (const ws of wss.clients) sendWs(ws, payload)
 }
+/** REQ-01 节点包后端→前端事件广播：同一 WS 连接，不新增端口/连接 */
+function broadcastPackageEvent(slug: string, event: string, payload: unknown, seq?: number) {
+  const frame = { type: 'package_event', slug, event, payload, seq, at: new Date().toISOString() }
+  for (const ws of wss.clients) sendWs(ws, frame)
+}
 docChangeBroadcasterRef = broadcastWorkflowDocChanged
 nodeOpBroadcasterRef = broadcastNodeAgentOp
+packageEventBroadcasterRef = broadcastPackageEvent
 
 const SAMPLE = [
   '你好，我是运行在 Vue 渲染层背后的 OpenAziya 模拟后端。',
@@ -273,11 +280,16 @@ wss.on('connection', (ws) => {
   })
 })
 
-  return { broadcastSwarm, broadcastChannel, broadcastTakeover, broadcastVerify, broadcastWorkflowDocChanged, broadcastNodeAgentOp }
+  return { broadcastSwarm, broadcastChannel, broadcastTakeover, broadcastVerify, broadcastWorkflowDocChanged, broadcastNodeAgentOp, broadcastPackageEvent }
 }
 
 export function getVerifyBroadcaster(): ((run: any) => void) | null {
   return verifyBroadcasterRef
+}
+
+/** REQ-01 节点包事件广播取口；WS 未创建时如实返回 null（缓冲仍可 drain）。 */
+export function getPackageEventBroadcaster(): ((slug: string, event: string, payload: unknown, seq?: number) => void) | null {
+  return packageEventBroadcasterRef
 }
 
 /**

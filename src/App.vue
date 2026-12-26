@@ -25,6 +25,7 @@ import { isLoopPlaceholder } from './core-loop-placeholder.ts'
 import { setRuntimeLlmProviders } from './core-availability.ts'
 // appLayout = dockview serialize() JSON —— 旧 tiling-layout split 树
 import { getHttpBase, buildConnectionConfig } from './core-connection-config.ts'
+import { dispatchFromWs as dispatchPackageEvent } from './core-package-events.ts'
 // 导入工作流：窗口级文件拖放 + 库面板「导入」按钮共用的载荷判据（纯函数那一份）
 import { dragHasFiles, pickWorkflowFiles } from './wf-workflow-file-drop.ts'
 import { restFetch } from '../node-packages/net/core/net-rest.ts'
@@ -2064,6 +2065,7 @@ function onTakeoverEvent(ev: ServerEvent): void {
   if (!ev || ev.type !== 'takeover_update') {
     // 助手远程操控：节点操作高亮 + 文档变更重拉（共用本 socket，不新增连接）
     if (ev && ev.type === 'workflow_doc_changed') { onRemoteDocChanged(ev as never); return }
+    if (ev && ev.type === 'package_event') { dispatchPackageEvent(ev as never); return }
     if (ev && ev.type === 'verify_report') {
       const r = ev as { caseName?: string; verdict?: string; qualityScore?: number; taskRejected?: { ok?: boolean; task_id?: string; detail?: string } }
       const v = String(r.verdict || '')
