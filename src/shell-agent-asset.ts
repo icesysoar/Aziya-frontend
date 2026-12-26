@@ -2,8 +2,11 @@
 import { NODE_HELP_CATALOG } from './node-help.ts'
 export const SHELL_AGENT_TYPE = 'shell.agent'
 
-/** 通用 Agent 资产的当前版本（M4-a 资产版本化）：Houdini 式 —— 版本是资产身份的一部分（`shell.agent::1.0.0`）；旧版本不删，登记为别名指向新版本，已存盘的工作流仍能解析；资产语义发生不兼容改动时 +1，并在这里登记别名。 */
-export const SHELL_AGENT_VERSION = '1.0.0'
+/** 通用 Agent 资产的当前版本（M4-a 资产版本化）：Houdini 式 —— 版本是资产身份的一部分（`shell.agent::1.1.0`）；旧版本不删，登记为别名指向新版本，已存盘的工作流仍能解析；资产语义发生不兼容改动时 +1，并在这里登记别名。 */
+export const SHELL_AGENT_VERSION = '1.1.0'
+
+/** 旧版本别名（服务票 02）：旧版 `1.0.0` 保留登记，指向当前版本，已存盘工作流照旧可解析。 */
+export const SHELL_AGENT_ALIASES: readonly string[] = ['1.0.0']
 
 export type AgentBoardZone = 'left' | 'center' | 'right' | 'bottom'
 
@@ -147,7 +150,14 @@ export function shellAgentDef(): Record<string, unknown> {
   }
 }
 
-export const shellAgentDefs: Record<string, unknown> = { [SHELL_AGENT_TYPE]: shellAgentDef() }
+// 旧版本不删：以 `shell.agent::1.0.0` 登记别名定义，同步进版本表后旧引用解析到当前版本。
+export const shellAgentDefs: Record<string, unknown> = {
+  [SHELL_AGENT_TYPE]: shellAgentDef(),
+  ...Object.fromEntries(SHELL_AGENT_ALIASES.map((v) => [
+    `${SHELL_AGENT_TYPE}::${v}`,
+    { ...shellAgentDef(), assetVersion: v },
+  ])),
+}
 
 export interface ShellAgentWorkflowOpts {
   name?: string
