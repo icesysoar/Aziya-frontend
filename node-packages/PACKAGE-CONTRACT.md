@@ -21,6 +21,7 @@
 > r13 · 2026-12-25 · HDA 资产模型（蓝图 1:1 Houdini；§9.4 增补，纯加法，不升版本号）
 > r14 · 2026-12-26 · 后端流式网络口 `context.fetchStream`（纯加法；新权限 `network.stream`，与 `network.fetch` 独立；见 §10 B1/B3/B4/B7）
 > r15 · 2026-12-26 · 后端→前端事件通道 `context.emit` / `ctx.events`（纯加法；经壳 WS `package_event` 帧 + 包级 256 条缓冲补漏，替代包内轮询；见 §8.4）
+> r16 · 2026-12-26 · 原生系统通知与全局快捷键 `ctx.notify` / `ctx.shortcuts.register`（纯加法；通知经主进程 `notify:show` 点击聚焦窗口，快捷键由壳统一持有 window keydown，返回退订函数；见 §8.4）
 >
 > **contract-11 修订（2026-12-19，§11 端口设计按 Houdini 实测统一）**：hython 跑 Houdini 21.0.440 全量 1663 个 SOP —— ≤4 输入口的占 97.4%，>4 的 43 个里 19 个是 9999 多接口（merge/switch）；398 个算子参数 >10 个（最多 90）。据此写死 **P4 控件不得当端口**（widget 只进 widgets；要驱动参数走 `widget:<名>` slot 连线）、**P5 同族多输入并成一个可多接口**（同口多源 → 引擎成数组）。复刻族同样适用，不再逐包开特例、不再改 8 口红线。§11 内为完整数据。
 > **contract-11 修订（2026-12-19，不升版本号）：新增 `ctx.Vue` 开口（Vue 运行时命名空间）**：壳在 `register(ctx)` 的 ctx 上暴露渲染层同一份 Vue 命名空间（`ctx.Vue`）；以 Vue 编译 SFC 的包（如 dsh-workflow）用它桥接壳同一份 vendor Vue（响应式/渲染器/currentInstance 互通），**代替自行打包 Vue**（仍禁止包内打包 Vue）。dsh-workflow 的 register 靠它才能跑通。
@@ -104,6 +105,7 @@
 | 流式网络（需登记 `network.stream`，r14 加） | —— | `context.fetchStream(url, options?)` → `Promise<FetchTextStream>`：按 UTF-8 文本段边收边交，不解析协议；与 `network.fetch` 独立（B7） |
 | 板→本包 server | `ctx.invoke(route, body)`（2026-12-06 追加：进程内转交 server.mjs 的 `invoke(route, body, context)`，不经 TCP，禁再自监听 127.0.0.1 端口） | —— |
 | 板←本包事件（r15 加） | `ctx.events.on(event, handler)` / `.once` / `.off` / `.drain(since?)`（收壳 WS `package_event` 帧；`on` 返回退订函数，`'*'` 通配；`drain` 经 `GET /api/node-packages/<id>/events?since=` 补断线漏帧） | `context.emit(event, payload?)`（invoke 执行期间可多次推送；事件名 ≤128、payload JSON ≤64KB；壳写包级 256 条环形缓冲并广播；无 WS 时缓冲仍可 drain） |
+| 原生通知与全局快捷键（r16 加） | `ctx.notify({title, body?, onClick?, silent?})` → `Promise<boolean>`（桌面壳经主进程 `notify:show` 只弹一条、点击聚焦窗口；无桌面壳回落 Web Notification）；`ctx.shortcuts.register(combo, handler)` → `() => void`（`Mod` 同时匹配 Ctrl/Cmd，壳统一持有 keydown） | —— |
 | 板级持久化 | `ctx.storage.get/set(key)`（2026-12-06 追加：落 `package-data/<id>/`，删包即净，R4；禁 localStorage） | `context.store.read/write(key)` |
 | 跨板总线 | `ctx.shared.get/set/on(key)`（2026-12-06 追加：按工作流页分作用域，换页即销毁；on 返回退订函数；禁 `window.__*__` 全局） | —— |
 | 系统目录选择 | `ctx.pickDirectory({title})`（2026-12-06 追加：取消返回 null；无桌面壳恒 null；禁 `window.electron`） | —— |

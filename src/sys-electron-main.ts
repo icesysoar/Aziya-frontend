@@ -1,6 +1,6 @@
 'use strict'
 /* electron-main.ts — Electron 主进程（启动器）。原 src/electron/main/main.ts；流程（复刻原 IcesyAgent 桌面端）：1. 解析后端配置（mock / real）；2. spawn() 启动后端（server）—— 并剥离 ELECTRON_RUN_AS_NODE 修复旧坑；3. 等待后端就绪（健康检查）；4. 创建主窗口，加载 Vue 渲染层（dev → Vite；打包 → dist/index.html）；产物布局（esbuild bundle → src/electron/out/main.cjs，package.json main 指向）：__dirname = <root>/src/electron/out；- preload.cjs       同目录产物；- app-icon.ico      <root>/src/（窗口/任务栏/托盘多尺寸图标：16-48 BMP + 256 PNG；扁平化后与 main.cjs 同级）；- tray-icon.png     <root>/src/electron/（托盘兜底 png，相对 out/ 上跳一级, 与项目根层级无关）；- dist/index.html   <root>/dist/（Vite 构建产物；经 launcher-core 的 PROJECT_ROOT 定位；不再按 __dirname 上跳固定级数，搬家/打包皆免疫） */
-import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, nativeTheme, screen, shell, protocol, session, utilityProcess } from 'electron'
+import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, nativeTheme, screen, shell, protocol, session, utilityProcess } from 'electron, Notification } from 'electron'
 import { stat } from 'node:fs/promises'
 import { extname, isAbsolute, normalize } from 'node:path'
 // shell 浏览器宿主（合并修复 2026-10-09：-X theirs 覆盖 import 块而调用点幸存，此处补回）
@@ -1388,6 +1388,22 @@ ipcMain.handle('dialog:pick-file', async (_e, p?: { title?: string; filters?: Ar
 
 // 多文件选择（节点包 ctx.pickFiles 用）：filters 由调用方给；multi=true 允许多选；返回全量 [{path,name,size?}]（绝对路径）；取消=null
 // 注意：这里在主进程做，包侧遵 R3 只经 ctx.pickFiles，不得直摸 window.electron。
+// 原生系统通知（节点包 ctx.notify 用，contract r16）：包只经 ctx 传标题/正文，不直摸 OS。
+ipcMain.handle('notify:show', (_e, p?: { title?: string; body?: string; silent?: boolean }) => {
+  const title = String(p?.title || '').slice(0, 200)
+  const body = String(p?.body || '').slice(0, 1000)
+  if (!title) return false
+  try {
+    const n = new Notification({ title, body, silent: p?.silent === true })
+    n.on('click', () => {
+      const host = BrowserWindow.fromWebContents(_e.sender) ?? mainWindow
+      if (host && !host.isDestroyed()) { host.show(); host.focus() }
+    })
+    n.show()
+    return true
+  } catch { return false }
+})
+
 ipcMain.handle('dialog:pick-files', async (_e, p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multi?: boolean }) => {
   const host = BrowserWindow.fromWebContents(_e.sender) ?? mainWindow
   if (!host) return null

@@ -31,6 +31,7 @@ import { writeSettingsFocus } from './core-settings-focus.ts'
 // 浮层容器壳（T2 归壳，2026-12-24 T3 接入）：菜单/下拉/弹窗共用同一份 AnMenuPop + Esc/外部点击关闭
 import { createMenuShell } from './node-select-menu.ts'
 import { on as onPackageEvent, once as oncePackageEvent, off as offPackageEvent } from './core-package-events.ts'
+import { createShortcutRegistry, type ShortcutEventLike } from './core-package-shortcuts.ts'
 export type { ShellPackageManifest } from './shell-package-manifest.ts'
 
 export interface ShellNodeDefinition {
@@ -86,6 +87,9 @@ export interface ShellPackageContext {
     off: (event: string, handler: (payload: unknown, record?: { seq: number; event: string; at: number }) => void) => void
     drain: (since?: number) => Promise<{ events: Array<{ seq: number; event: string; payload: unknown; at: number }>; latest: number }>
   }
+  /* REQ-06 原生系统通知与全局快捷键（r16 纯加法）：包只给内容与回调，OS/窗口聚焦归壳 */
+  notify: (opts: { title: string; body?: string; onClick?: () => void; silent?: boolean }) => Promise<boolean>
+  shortcuts: { register: (combo: string, handler: (ev?: ShortcutEventLike) => void) => () => void }
   /* 能力包把节点当前出口值写进壳的出口表（与执行器 noteNodeOutcome 同一张表）：供连线输入口与下游 Board 只读消费 */
   publishOutputs: (nodeId: string, outputs: Record<string, unknown> | null) => void
   /* 板级持久化（2026-12-06 壳补 #4）：物理落点 `<隐私根>/package-data/<id>/`（R4 删包即净），取代 localStorage */
@@ -145,6 +149,11 @@ export interface ShellPackageContext {
       fetchDoc: (id: string) => Promise<{ id: string; title: string; content: string }>
     }
   }
+}
+
+const packageShortcuts = createShortcutRegistry()
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('keydown', (ev) => { packageShortcuts.dispatch(ev as ShortcutEventLike) })
 }
 
 export interface ShellPackageModule {
@@ -633,6 +642,23 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
         method: 'GET',
         timeout: 8000,
       }) as Promise<{ events: Array<{ seq: number; event: string; payload: unknown; at: number }>; latest: number }>,
+    },
+    notify: async (opts) => {
+      const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { notify?: (p?: { title?: string; body?: string; silent?: boolean }) => Promise<boolean> } }).electron : undefined
+      if (electron?.notify) {
+        // 桌面壳：主进程只弹一条原生通知，点击由主进程聚焦窗口
+        return await electron.notify({ title: opts?.title, body: opts?.body, silent: opts?.silent }) !== false
+      }
+      // 纯浏览器兜底：Web Notification，点击走包给的 onClick
+      if (typeof Notification === 'undefined') return false
+      try {
+        const web = new Notification(String(opts?.title || ''), { body: opts?.body || '' })
+        if (typeof opts?.onClick === 'function') web.onclick = () => { opts.onClick?.(); web.close() }
+        return true
+      } catch { return false }
+    },
+    shortcuts: {
+      register: (combo, handler) => packageShortcuts.register(combo, handler),
     },
     storage: {
       async get(key) {
