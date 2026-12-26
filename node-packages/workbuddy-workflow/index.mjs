@@ -1,1 +1,240 @@
-function p(o,s,n,t,e){return{type:o,title:s,category:n,icon:t,description:e,widgets:{},inputs:{},outputs:{}}}function m(o){for(let s of Object.values(o.widgets))s.required=!1,s.must_wire=!1;return o}function f(o){let{defineComponent:s,panels:n,store:t}=o;return s({name:"WorkBuddyConversationList",props:["value","node","outputs","widgetValues"],data(){return{snap:t.snapshot(),query:""}},mounted(){this._unsubscribe=t.subscribe(e=>{this.snap=e})},beforeUnmount(){this._unsubscribe?.()},render(){let e=this.widgetValues||{},i=[...this.snap.sessions].sort((l,r)=>r.updatedAt-l.updatedAt),a=this.query.trim().toLowerCase(),u=a?i.filter(l=>l.name.toLowerCase().includes(a)):i,d=[{key:"workbuddy",name:e.title||"\u5BF9\u8BDD\u5217\u8868",sessions:u.map(l=>({id:l.id,title:l.name,preview:l.messages[l.messages.length-1]?.content||"\u6682\u65E0\u6D88\u606F",active:l.id===this.snap.activeSessionId,running:l.messages.some(r=>r.streaming),onSelect:()=>t.selectSession(l.id),onRemove:()=>t.removeSession(l.id)}))}];return n.taskList({title:e.title||"\u5BF9\u8BDD\u5217\u8868",view:"tasks",newLabel:"\u65B0\u5EFA\u5BF9\u8BDD",onNew:()=>t.newSession(),search:{value:this.query,placeholder:"\u641C\u7D22\u4F1A\u8BDD",onInput:l=>{this.query=l}},projects:d,emptyText:"\u8FD8\u6CA1\u6709\u5BF9\u8BDD"})}})}function h(o,s){let n=f(s),t=p("wb.conversation-list","\u5BF9\u8BDD\u5217\u8868","WorkBuddy","list","\u65B0\u5EFA\u3001\u641C\u7D22\u3001\u70B9\u9009\u5207\u6362\u4F1A\u8BDD\uFF0C\u6309\u4ECA\u5929/\u66F4\u65E9\u5206\u7EC4\u3002");return t.help="\u6570\u636E\u6E90\u5934\uFF1AactiveSession \u4E0E STREAM \u53EA\u51FA\u4E0D\u8FDB\uFF1B\u677F\u5185\u63A7\u4EF6\u8D70\u58F3\u8BCD\u8868\uFF08R13\uFF09\u3002\u4F1A\u8BDD\u5217\u8868\u5F52\u5DE6\u680F\uFF08\xA74.6\uFF09\u3002",t.layout={zone:"left"},t.widgets={title:{type:"text",default:"\u5BF9\u8BDD\u5217\u8868"},search:{type:"search",default:""}},t.inputs={},t.outputs={activeSession:{type:"JSON",label:"\u5F53\u524D\u4F1A\u8BDD"},STREAM:{type:"DATA",label:"\u5BF9\u8BDD\u6D41"}},t.defaults={title:"\u5BF9\u8BDD\u5217\u8868",search:""},t.execute=()=>{let e=s.store.active();return{activeSession:e,STREAM:e.messages}},t.renderBoard=e=>o.h(n,e),m(t)}function g(o,s){let n=p("wb.input-box","\u8F93\u5165\u6846","WorkBuddy","chat","\u6D88\u606F\u6570\u636E\u5165\u53E3\uFF1A\u8F93\u5165\u533A\uFF08composer\uFF0C\u5F52\u5BF9\u8BDD\u5185\u5BB9\u677F\uFF09\u53D1\u9001\u7684\u6D88\u606F\u7ECF\u672C\u8282\u70B9\u843D\u5F53\u524D\u4F1A\u8BDD\u5E76\u900F\u4F20\u7ED9\u4E0B\u6E38\u3002");return n.help="\u65E0\u677F\uFF08\u5355\u8F93\u5165\u533A\uFF09\uFF1A\u8F93\u5165\u533A\u7531\u5BF9\u8BDD\u5185\u5BB9\u677F\u7684 composer \u5448\u73B0\uFF08\u4E0E\u539F\u7248\u4E00\u81F4\uFF09\uFF0C\u53D1\u9001\u5199\u5165\u53EA\u7ECF store\u3002",n.layout={zone:"bottom"},n.inputs={},n.outputs={MESSAGE:{type:"STRING",label:"\u6D88\u606F"}},n.execute=(t,e,i)=>{let a=String(i?.userMessage||s.store.lastUserMessage());return a&&!s.store.hasMessage(a)&&s.store.addMessage(a,"user"),{MESSAGE:a}},m(n)}function b(o){let{defineComponent:s,panels:n,store:t}=o;return s({name:"WorkBuddyConversationContent",props:["value","node","outputs","widgetValues","inputs"],data(){return{snap:t.snapshot(),text:""}},mounted(){this._unsubscribe=t.subscribe(e=>{this.snap=e})},beforeUnmount(){this._unsubscribe?.()},methods:{session(){let e=this.inputs?.SESSION;return e&&Array.isArray(e.messages)?e:t.active()},row(e){return{id:e.id,role:e.role,markdown:!0,content:e.content,time:o.timeLabel(e.at),status:e.streaming?"running":"success",tools:(e.toolCalls||[]).map((i,a)=>({id:`${e.id}_t${a}`,name:i.name,status:i.status==="error"?"failed":i.status==="running"?"running":"success",summary:i.summary})),changes:e.fileChanges?.length?{count:e.fileChanges.length,additions:e.fileChanges.reduce((i,a)=>i+a.added,0),deletions:e.fileChanges.reduce((i,a)=>i+a.removed,0),files:e.fileChanges.map(i=>({id:i.path,path:i.path}))}:void 0}}},render(){let e=this.widgetValues||{},i=this.session(),a=()=>{let u=this.text.trim();u&&(o.store.addMessage(u,"user"),o.publishOutputs?.(this.node?.id||"",{SESSION:i,STREAM:i.messages}),this.text="")};return n.agentChat({title:i?.name||e.title||"\u5BF9\u8BDD\u5185\u5BB9",subtitle:i?.name||"\u5F53\u524D\u4F1A\u8BDD",messages:(i?.messages||[]).map(u=>this.row(u)),welcome:(i?.messages||[]).length?void 0:{eyebrow:e.empty_text||"\u5F00\u59CB\u4E0E Agent \u5BF9\u8BDD",title:"\u5DE5\u4F5C",description:"\u628A\u60F3\u6CD5\u53D8\u6210\u53EF\u5F00\u5DE5\u7684\u4E8B\u2014\u2014\u8BF4\u6E05\u695A\u76EE\u6807\uFF0C\u6211\u5E2E\u4F60\u62C6\u6B65\u9AA4\u3001\u7ED9\u9009\u9879\u3001\u5148\u62F7\u95EE\u4F60\u3002",suggestions:[{id:"s1",title:"\u590D\u8FF0\u4E00\u4E0B\u6211\u521A\u624D\u8BF4\u7684",detail:"\u628A\u6A21\u7CCA\u60F3\u6CD5\u6536\u655B\u6210\u53EF\u6267\u884C\u7684\u4E00\u6761"},{id:"s2",title:"\u62F7\u95EE\u6211\u7684\u65B9\u6848",detail:"\u54EA\u91CC\u8BE5\u91CD\u6784\u3001\u54EA\u91CC\u5728\u5077\u61D2"}]},onSuggestion:(u,d)=>{let l=d.trim();l&&o.store.addMessage(l,"user")},composer:{value:this.text,placeholder:e.placeholder||"\u6DFB\u52A0\u4E0A\u4E0B\u6587\uFF0C/ \u4F7F\u7528\u547D\u4EE4\u548C\u6280\u80FD",onInput:u=>{this.text=u},send:{label:e.send_label||"\u53D1\u9001",disabled:!this.text.trim(),onSend:a}}})}})}function S(o,s){let n=b(s),t=p("wb.conversation-content","\u5BF9\u8BDD\u5185\u5BB9","WorkBuddy","chat","\u6309\u987A\u5E8F\u6E32\u67D3\u5F53\u524D\u4F1A\u8BDD\u6D88\u606F\u6C14\u6CE1\uFF0C\u652F\u6301\u57FA\u7840 Markdown \u4E0E\u6D41\u5F0F\u6001\u3002");return t.help="\u53EA\u8BFB\u8F93\u5165\u53E3\uFF1ASESSION\uFF08\u5F53\u524D\u4F1A\u8BDD\uFF0C\u5FC5\u8FDE\uFF09\u3001MESSAGE\uFF08\u8F93\u5165\u6846\u6700\u65B0\u6D88\u606F\uFF0C\u5FC5\u8FDE\uFF09\uFF1B\u8F93\u51FA STREAM\uFF08\u6D88\u606F\u6D41\uFF09\u4F9B\u53F3\u4FA7\u680F\u3002\u5168\u9875\u552F\u4E00 agentChat\uFF1A\u6D88\u606F\u533A + composer\uFF08\u8F93\u5165\u533A\uFF09\u5F52\u672C\u677F\u3002",t.layout={zone:"center"},t.widgets={empty_text:{type:"text",default:"\u5F00\u59CB\u4E0E Agent \u5BF9\u8BDD"},placeholder:{type:"text",default:"\u53D1\u6D88\u606F\u6216\u521B\u5EFA\u4EFB\u52A1\uFF0C/ \u8C03\u7528\u6307\u4EE4\uFF0C@ \u6587\u4EF6\u6216\u5BF9\u8BDD"},send_label:{type:"text",default:"\u53D1\u9001"}},t.inputs={SESSION:{type:"JSON",label:"\u5F53\u524D\u4F1A\u8BDD",required:!0},MESSAGE:{type:"STRING",label:"\u6700\u65B0\u6D88\u606F",required:!0}},t.outputs={SESSION:{type:"JSON",label:"\u5F53\u524D\u4F1A\u8BDD\uFF08\u900F\u4F20\uFF09"},STREAM:{type:"DATA",label:"\u6D88\u606F\u6D41"}},t.defaults={empty_text:"\u5F00\u59CB\u4E0E Agent \u5BF9\u8BDD",placeholder:"\u6DFB\u52A0\u4E0A\u4E0B\u6587\uFF0C/ \u4F7F\u7528\u547D\u4EE4\u548C\u6280\u80FD",send_label:"\u53D1\u9001"},t.execute=e=>{let i=e?.SESSION||s.store.active();return{SESSION:i,STREAM:i.messages}},t.renderBoard=e=>o.h(n,e),m(t)}function y(o){let{defineComponent:s,panels:n,store:t}=o;return s({name:"WorkBuddySidePanel",props:["value","node","outputs","widgetValues","inputs"],data(){return{snap:t.snapshot()}},mounted(){this._unsubscribe=t.subscribe(e=>{this.snap=e})},beforeUnmount(){this._unsubscribe?.()},methods:{stream(){let e=this.inputs?.STREAM;return Array.isArray(e)?e:(this.inputs?.SESSION||t.active()).messages||[]}},render(){let e=this.widgetValues||{},i=this.stream(),a=i.flatMap(r=>r.toolCalls||[]),u=i.flatMap(r=>r.fileChanges||[]),d=i.map(r=>r.plan).filter(Boolean).pop(),l=r=>{o.publishOutputs?.(this.node?.id||"",{SUMMARY:{sessionName:t.active()?.name||"",messageCount:i.length,toolCalls:a,fileChanges:u,plan:d,lastAction:r}})};return n.context({title:e.title||"\u53F3\u4FA7\u680F",count:u.length,toolCount:a.length,quickActions:[{id:"new_chat",label:"\u65B0\u5EFA\u4E34\u65F6\u5BF9\u8BDD",icon:"commentAdd",title:"\u65B0\u5EFA\u4E00\u4E2A\u4E34\u65F6\u4F1A\u8BDD",onClick:()=>{t.newSession()}},{id:"open_browser",label:"\u6253\u5F00\u6D4F\u89C8\u5668",icon:"linkExternal",title:"\u52A8\u4F5C\u4FE1\u53F7\u5199\u5165\u51FA\u53E3\u8868\uFF08\u5B8C\u6574\u884C\u4E3A\u9700\u58F3\u80FD\u529B\uFF09",onClick:()=>{l("open_browser")}},{id:"view_folder",label:"\u67E5\u770B\u6587\u4EF6\u5939",icon:"folderOpen",title:"\u52A8\u4F5C\u4FE1\u53F7\u5199\u5165\u51FA\u53E3\u8868\uFF08\u5B8C\u6574\u884C\u4E3A\u9700\u58F3\u80FD\u529B\uFF09",onClick:()=>{l("view_folder")}},{id:"view_changes",label:"\u67E5\u770B\u53D8\u66F4",icon:"diff",title:"\u52A8\u4F5C\u4FE1\u53F7\u5199\u5165\u51FA\u53E3\u8868\uFF08\u5B8C\u6574\u884C\u4E3A\u9700\u58F3\u80FD\u529B\uFF09",onClick:()=>{l("view_changes")}},{id:"open_terminal",label:"\u6253\u5F00\u7EC8\u7AEF",icon:"terminal",title:"\u52A8\u4F5C\u4FE1\u53F7\u5199\u5165\u51FA\u53E3\u8868\uFF08\u5B8C\u6574\u884C\u4E3A\u9700\u58F3\u80FD\u529B\uFF09",onClick:()=>{l("open_terminal")}}],files:u.map(r=>({id:r.path,path:r.path,meta:`+${r.added}/-${r.removed}`})),tools:a.map((r,x)=>({id:`side_t${x}`,name:r.name,summary:r.summary,status:r.status==="error"?"failed":r.status==="running"?"running":"success"})),runningCount:a.filter(r=>r.status==="running").length,failedCount:a.filter(r=>r.status==="error").length,empty:{title:d?d.title:"\u6682\u65E0\u5185\u5BB9",detail:d?`\u8BA1\u5212\u72B6\u6001\uFF1A${d.status}`:"\u5DE5\u5177\u8C03\u7528\u4E0E\u6587\u4EF6\u53D8\u66F4\u51FA\u73B0\u5728\u8FD9\u91CC"}})}})}function C(o,s){let n=y(s),t=p("wb.side-panel","\u53F3\u4FA7\u680F","WorkBuddy","panel","\u5F53\u524D\u4F1A\u8BDD\u7684\u5DE5\u5177\u8C03\u7528\u5361\u3001\u6587\u4EF6\u53D8\u66F4\u5217\u8868\u4E0E\u8BA1\u5212/\u9A8C\u8BC1\u72B6\u6001\u6C47\u603B\u3002");return t.help="\u6570\u636E\u6D41\uFF1ASESSION\uFF08\u5F53\u524D\u4F1A\u8BDD\uFF09+ STREAM\uFF08\u6D88\u606F\u6D41\uFF09\u2192 SUMMARY\u3002\u5FEB\u6377\u52A8\u4F5C\u884C\uFF08\u65B0\u5EFA\u4E34\u65F6\u5BF9\u8BDD/\u6253\u5F00\u6D4F\u89C8\u5668/\u67E5\u770B\u6587\u4EF6\u5939/\u67E5\u770B\u53D8\u66F4/\u6253\u5F00\u7EC8\u7AEF\uFF09\u8D70\u58F3\u69FD\u4F4D\uFF0C\u70B9\u51FB\u7ECF\u56DE\u8C03\u843D store \u6216\u5199\u51FA\u53E3\u8868\u3002\u914D\u7F6E\u53EA\u8D70 widgets\uFF0C\u4E0D\u5F53\u7AEF\u53E3\uFF08\xA711 P4\uFF09\u3002\u53F3\u4FA7\u680F\u5F52\u53F3\u680F\uFF08\xA74.6\uFF09\u3002",t.layout={zone:"right"},t.widgets={title:{type:"text",default:"\u53F3\u4FA7\u680F"}},t.inputs={SESSION:{type:"JSON",label:"\u5F53\u524D\u4F1A\u8BDD",required:!0},STREAM:{type:"DATA",label:"\u6D88\u606F\u6D41",required:!0}},t.outputs={SUMMARY:{type:"JSON",label:"\u6C47\u603B"}},t.defaults={title:"\u53F3\u4FA7\u680F"},t.execute=e=>{let i=e?.SESSION||s.store.active(),a=Array.isArray(e?.STREAM)?e.STREAM:i.messages,u=a.flatMap(r=>r.toolCalls||[]),d=a.flatMap(r=>r.fileChanges||[]),l=a.map(r=>r.plan).filter(Boolean).pop()||null;return{SUMMARY:{sessionName:i.name,messageCount:a.length,toolCalls:u,fileChanges:d,plan:l,verified:u.some(r=>r.status==="done")}}},t.renderBoard=e=>o.h(n,e),m(t)}function v(o,s){return[h(o,s),g(o,s),S(o,s),C(o,s)]}function w(o,s){return{h:o.h,defineComponent:o.defineComponent,controls:o.controls,panels:o.panels||{},store:s,timeLabel:n=>new Date(n).toTimeString().slice(0,5),publishOutputs:o.publishOutputs}}var N=0;function W(o){return N+=1,`${o}_${Date.now().toString(36)}_${N}`}var c=class{sessions=[];activeSessionId="";listeners=new Set;snapshot(){return{sessions:[...this.sessions],activeSessionId:this.activeSessionId}}newSession(s){let n={id:W("wb_session"),name:s||"\u65B0\u5BF9\u8BDD",messages:[],updatedAt:Date.now()};return this.sessions.push(n),this.activeSessionId=n.id,this.emit(),n}selectSession(s){this.sessions.some(n=>n.id===s)&&(this.activeSessionId=s,this.emit())}removeSession(s){let n=this.sessions.length;this.sessions=this.sessions.filter(t=>t.id!==s),this.sessions.length!==n&&(this.activeSessionId===s&&(this.activeSessionId=this.sessions[0]?.id||""),this.emit())}active(){return this.sessions.find(n=>n.id===this.activeSessionId)||this.newSession()}lastUserMessage(){let s=this.active();for(let n=s.messages.length-1;n>=0;n-=1)if(s.messages[n].role==="user")return s.messages[n].content;return""}hasMessage(s){return this.active().messages.some(n=>n.content===s)}addMessage(s,n="user"){let t=this.active(),e={id:W("wb_msg"),role:n,content:s,at:Date.now()};return t.messages.push(e),t.updatedAt=e.at,n==="user"&&t.messages.length===1&&(t.name=s.slice(0,24)),this.emit(),e}recordToolCall(s,n="",t="done"){let e=this.active().messages[this.active().messages.length-1];e&&(e.toolCalls=[...e.toolCalls||[],{name:s,status:t,summary:n}],this.emit())}recordFileChange(s,n=0,t=0){let e=this.active().messages[this.active().messages.length-1];e&&(e.fileChanges=[...e.fileChanges||[],{path:s,added:n,removed:t}],this.emit())}subscribe(s){return this.listeners.add(s),()=>{this.listeners.delete(s)}}emit(){let s=this.snapshot();for(let n of this.listeners)n(s)}};function Q(o){let s=new c,n=w(o,s),t=v(o,n);for(let e of t)o.registerNode(e);o.log.info(`workbuddy-workflow: \u5DF2\u6CE8\u518C ${t.length} \u4E2A\u8282\u70B9\uFF08\u56DB\u677F\u5757\uFF09`)}export{Q as register};
+// WorkBuddy 四节点：可调配置全收 widgets；内容呈现面只读消费 inputs；动作出口双形态并存
+function base(type, title, icon, description) { return { type, title, category: 'WorkBuddy', icon, description, widgets: {}, inputs: {}, outputs: {} } }
+function finish(def) { for (const w of Object.values(def.widgets)) { w.required = false; w.must_wire = false } return def }
+const ACTION_PORT = { 'wb.conversation-list': 'activeSession', 'wb.input-box': 'MESSAGE', 'wb.conversation-content': 'STREAM', 'wb.side-panel': 'SUMMARY' }
+// 包内等价 src/chat-action-port.ts 的 publishChatAction：主路径 lastAction + 基线端口载荷，专用输出键过渡形态并存（不收旧路径）
+function publishChatAction(ctx, nodeId, nodeType, action) {
+  const id = action.id || action.kind
+  const payload = { kind: action.kind, id, text: action.text ?? '', ...(action.payload || {}) }
+  try {
+    if (action.mode === 'dedicated') {
+      const key = action.key || 'CHAT_ACTION'
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return false
+      if (ctx.publishActionKey) return ctx.publishActionKey(String(nodeId), key, payload) !== false
+      ctx.publishOutputs?.(String(nodeId), { [key]: payload })
+      return true
+    }
+    ctx.publishOutputs?.(String(nodeId), { [ACTION_PORT[nodeType] || 'CHAT_ACTION']: payload, lastAction: id })
+    return true
+  } catch { return false }
+}
+function conversationListComponent(ctx) {
+  const { defineComponent, panels, store } = ctx
+  return defineComponent({
+    name: 'WorkBuddyConversationList', props: ['value', 'node', 'outputs', 'widgetValues'],
+    data() { return { snap: store.snapshot(), query: undefined } },
+    mounted() { this._unsubscribe = store.subscribe((e) => { this.snap = e }) },
+    beforeUnmount() { this._unsubscribe?.() },
+    render() {
+      const e = this.widgetValues || {}
+      const i = [...this.snap.sessions].sort((l, r) => r.updatedAt - l.updatedAt)
+      const a = String(this.query ?? e.search ?? '').trim().toLowerCase()
+      const u = a ? i.filter((l) => l.name.toLowerCase().includes(a)) : i
+      const d = [{ key: 'workbuddy', name: e.title, sessions: u.map((l) => ({
+        id: l.id, title: l.name, preview: l.messages[l.messages.length - 1]?.content || '暂无消息',
+        active: l.id === this.snap.activeSessionId, running: l.messages.some((r) => r.streaming),
+        onSelect: () => store.selectSession(l.id), onRemove: () => store.removeSession(l.id),
+      })) }]
+      return panels.taskList({
+        title: e.title, view: 'tasks', newLabel: '新建对话', onNew: () => store.newSession(),
+        search: { value: this.query ?? e.search ?? '', placeholder: '搜索会话', onInput: (l) => { this.query = l } },
+        projects: d, emptyText: '还没有对话',
+      })
+    },
+  })
+}
+function conversationListNode(ctx, c) {
+  const def = base('wb.conversation-list', '对话列表', 'list', '新建、搜索、点选切换会话，按今天/更早分组。')
+  def.help = '数据源头：activeSession 与 STREAM 只出不进；板内控件走壳词表（R13）。会话列表归左栏（§4.6）。'
+  def.layout = { zone: 'left' }
+  def.widgets = { title: { type: 'text', default: '对话列表' }, search: { type: 'text', default: '' } }
+  def.inputs = {}
+  def.outputs = { activeSession: { type: 'JSON', label: '当前会话' }, STREAM: { type: 'DATA', label: '对话流' } }
+  def.defaults = { title: '对话列表', search: '' }
+  def.execute = () => { const e = c.store.active(); return { activeSession: e, STREAM: e.messages } }
+  def.renderBoard = (e) => ctx.h(conversationListComponent(ctx), e)
+  return finish(def)
+}
+function inputBoxNode(ctx, c) {
+  const def = base('wb.input-box', '输入框', 'chat', '消息数据入口：输入区（composer，归对话内容板）发送的消息经本节点落当前会话并透传给下游。')
+  def.help = '无板（单输入区）：输入区由对话内容板的 composer 呈现（与原版一致），发送动作经 publishChatAction 语义发布；可调配置全走 widgets。'
+  def.layout = { zone: 'bottom' }
+  def.widgets = { placeholder: { type: 'text', default: '发消息或创建任务，/ 调用指令，@ 文件或对话' }, send_label: { type: 'text', default: '发送' } }
+  def.inputs = {}
+  def.outputs = { MESSAGE: { type: 'STRING', label: '消息' } }
+  def.defaults = { placeholder: '发消息或创建任务，/ 调用指令，@ 文件或对话', send_label: '发送' }
+  def.execute = (t, e, i) => { const a = String(i?.userMessage || c.store.lastUserMessage()); return a && !c.store.hasMessage(a) && c.store.addMessage(a, 'user'), { MESSAGE: a } }
+  return finish(def)
+}
+function conversationContentComponent(ctx) {
+  const { defineComponent, panels, store } = ctx
+  return defineComponent({
+    name: 'WorkBuddyConversationContent', props: ['value', 'node', 'outputs', 'widgetValues', 'inputs'],
+    data() { return { snap: store.snapshot(), draft: undefined } },
+    mounted() { this._unsubscribe = store.subscribe((e) => { this.snap = e }) },
+    beforeUnmount() { this._unsubscribe?.() },
+    methods: {
+      session() { const s = this.inputs?.SESSION; return s && Array.isArray(s.messages) ? s : null },
+      row(e) {
+        return {
+          id: e.id, role: e.role, markdown: true, content: e.content, time: ctx.timeLabel(e.at),
+          status: e.streaming ? 'running' : 'success',
+          tools: (e.toolCalls || []).map((i, a) => ({ id: `${e.id}_t${a}`, name: i.name, status: i.status === 'error' ? 'failed' : i.status === 'running' ? 'running' : 'success', summary: i.summary })),
+          changes: e.fileChanges?.length ? { count: e.fileChanges.length, additions: e.fileChanges.reduce((i, a) => i + a.added, 0), deletions: e.fileChanges.reduce((i, a) => i + a.removed, 0), files: e.fileChanges.map((i) => ({ id: i.path, path: i.path })) } : undefined,
+        }
+      },
+    },
+    render() {
+      const e = this.widgetValues || {}
+      const s = this.session()
+      const text = String(this.draft ?? '').trim()
+      const onSend = () => {
+        if (!text) return
+        publishChatAction(ctx, this.node?.id || '', 'wb.conversation-content', { kind: 'dialogue', text })
+        this.draft = ''
+      }
+      return panels.agentChat({
+        title: s?.name || e.title, subtitle: s?.name || '当前会话',
+        messages: (s?.messages || []).map((u) => this.row(u)),
+        welcome: (s?.messages || []).length ? undefined : {
+          eyebrow: e.empty_text, title: '工作',
+          description: '把想法变成可开工的事——说清楚目标，我帮你拆步骤、给选项、先拷问你。',
+          suggestions: [
+            { id: 's1', title: '复述一下我刚才说的', detail: '把模糊想法收拢成可执行的一条' },
+            { id: 's2', title: '拷问我的方案', detail: '哪里该重构、哪里在偷懒' },
+          ],
+        },
+        onSuggestion: (u, d) => {
+          const l = String(d || '').trim()
+          if (l) publishChatAction(ctx, this.node?.id || '', 'wb.conversation-content', { kind: 'suggestion', id: String(u || 'suggestion'), text: l })
+        },
+        composer: {
+          value: this.draft ?? '', placeholder: e.placeholder,
+          onInput: (u) => { this.draft = u },
+          send: { label: e.send_label, disabled: !text, onSend },
+        },
+      })
+    },
+  })
+}
+function conversationContentNode(ctx) {
+  const def = base('wb.conversation-content', '对话内容', 'chat', '按顺序渲染当前会话消息气泡，支持基础 Markdown 与流动态。')
+  def.help = '只读输入口：SESSION（当前会话，必连）、MESSAGE（输入框最新消息，必连）；输出 STREAM（消息流）供右侧栏。全页唯一 agentChat：消息区 + composer（输入区）归本板。配置全走 widgets；发送/建议经 publishChatAction 语义发布。'
+  def.layout = { zone: 'center' }
+  def.widgets = {
+    title: { type: 'text', default: '对话内容' },
+    empty_text: { type: 'text', default: '开始与 Agent 对话' },
+    placeholder: { type: 'text', default: '发消息或创建任务，/ 调用指令，@ 文件或对话' },
+    send_label: { type: 'text', default: '发送' },
+  }
+  def.inputs = { SESSION: { type: 'JSON', label: '当前会话', required: true }, MESSAGE: { type: 'STRING', label: '最新消息', required: true } }
+  def.outputs = { SESSION: { type: 'JSON', label: '当前会话（透传）' }, STREAM: { type: 'DATA', label: '消息流' } }
+  def.defaults = { title: '对话内容', empty_text: '开始与 Agent 对话', placeholder: '发消息或创建任务，/ 调用指令，@ 文件或对话', send_label: '发送' }
+  def.execute = (e) => { const s = e?.SESSION; return { SESSION: s, STREAM: Array.isArray(s?.messages) ? s.messages : [] } }
+  def.renderBoard = (e) => ctx.h(conversationContentComponent(ctx), e)
+  return finish(def)
+}
+function sidePanelComponent(ctx) {
+  const { defineComponent, panels, store } = ctx
+  return defineComponent({
+    name: 'WorkBuddySidePanel', props: ['value', 'node', 'outputs', 'widgetValues', 'inputs'],
+    data() { return { snap: store.snapshot() } },
+    mounted() { this._unsubscribe = store.subscribe((e) => { this.snap = e }) },
+    beforeUnmount() { this._unsubscribe?.() },
+    methods: {
+      stream() {
+        const s = this.inputs?.SESSION
+        return Array.isArray(this.inputs?.STREAM) ? this.inputs.STREAM : (Array.isArray(s?.messages) ? s.messages : [])
+      },
+      quickAction(id) {
+        const i = this.stream()
+        const a = i.flatMap((r) => r.toolCalls || [])
+        const u = i.flatMap((r) => r.fileChanges || [])
+        const d = i.map((r) => r.plan).filter(Boolean).pop()
+        publishChatAction(ctx, this.node?.id || '', 'wb.side-panel', {
+          kind: 'quick_action', id,
+          payload: { sessionName: this.inputs?.SESSION?.name || '', messageCount: i.length, toolCalls: a, fileChanges: u, plan: d },
+        })
+      },
+    },
+    render() {
+      const e = this.widgetValues || {}
+      const i = this.stream()
+      const a = i.flatMap((r) => r.toolCalls || [])
+      const u = i.flatMap((r) => r.fileChanges || [])
+      const d = i.map((r) => r.plan).filter(Boolean).pop()
+      const qa = (id, label, icon, title) => ({ id, label, icon, title, onClick: () => this.quickAction(id) })
+      return panels.context({
+        title: e.title, count: u.length, toolCount: a.length,
+        quickActions: [
+          { id: 'new_chat', label: '新建临时对话', icon: 'commentAdd', title: '新建一个临时会话', onClick: () => store.newSession() },
+          qa('open_browser', '打开浏览器', 'linkExternal', '动作信号写出口表（完整行为需壳能力）'),
+          qa('view_folder', '查看文件夹', 'folderOpen', '动作信号写出口表（完整行为需壳能力）'),
+          qa('view_changes', '查看变更', 'diff', '动作信号写出口表（完整行为需壳能力）'),
+          qa('open_terminal', '打开终端', 'terminal', '动作信号写出口表（完整行为需壳能力）'),
+        ],
+        files: u.map((r) => ({ id: r.path, path: r.path, meta: `+${r.added}/-${r.removed}` })),
+        tools: a.map((r, x) => ({ id: `side_t${x}`, name: r.name, summary: r.summary, status: r.status === 'error' ? 'failed' : r.status === 'running' ? 'running' : 'success' })),
+        runningCount: a.filter((r) => r.status === 'running').length,
+        failedCount: a.filter((r) => r.status === 'error').length,
+        empty: { title: d ? d.title : '暂无内容', detail: d ? `计划状态：${d.status}` : '工具调用与文件变更出现在这里' },
+      })
+    },
+  })
+}
+function sidePanelNode(ctx) {
+  const def = base('wb.side-panel', '右侧栏', 'panel', '当前会话的工具调用卡、文件变更列表与计划/验证状态汇总。')
+  def.help = '数据流：SESSION（当前会话）+ STREAM（消息流）→ SUMMARY。快捷动作经 publishChatAction 语义写出口表；配置只走 widgets，不当端口（§11 P4）。右侧栏归右栏（§4.6）。'
+  def.layout = { zone: 'right' }
+  def.widgets = { title: { type: 'text', default: '右侧栏' } }
+  def.inputs = { SESSION: { type: 'JSON', label: '当前会话', required: true }, STREAM: { type: 'DATA', label: '消息流', required: true } }
+  def.outputs = { SUMMARY: { type: 'JSON', label: '汇总' } }
+  def.defaults = { title: '右侧栏' }
+  def.execute = (e) => {
+    const s = e?.SESSION
+    const a = Array.isArray(e?.STREAM) ? e.STREAM : (Array.isArray(s?.messages) ? s.messages : [])
+    const u = a.flatMap((r) => r.toolCalls || [])
+    const d = a.flatMap((r) => r.fileChanges || [])
+    const l = a.map((r) => r.plan).filter(Boolean).pop() || null
+    return { SUMMARY: { sessionName: s?.name || '', messageCount: a.length, toolCalls: u, fileChanges: d, plan: l, verified: u.some((r) => r.status === 'done') } }
+  }
+  def.renderBoard = (e) => ctx.h(sidePanelComponent(ctx), e)
+  return finish(def)
+}
+class WorkBuddyStore {
+  sessions = []; activeSessionId = ''; listeners = new Set()
+  snapshot() { return { sessions: [...this.sessions], activeSessionId: this.activeSessionId } }
+  newSession(s) {
+    const n = { id: this._id('wb_session'), name: s || '新对话', messages: [], updatedAt: Date.now() }
+    return this.sessions.push(n), this.activeSessionId = n.id, this.emit(), n
+  }
+  selectSession(s) { if (this.sessions.some((n) => n.id === s)) { this.activeSessionId = s; this.emit() } }
+  removeSession(s) {
+    const n = this.sessions.length
+    this.sessions = this.sessions.filter((t) => t.id !== s)
+    if (this.sessions.length !== n) { if (this.activeSessionId === s) this.activeSessionId = this.sessions[0]?.id || ''; this.emit() }
+  }
+  active() { return this.sessions.find((n) => n.id === this.activeSessionId) || this.newSession() }
+  lastUserMessage() { const s = this.active(); for (let n = s.messages.length - 1; n >= 0; n -= 1) if (s.messages[n].role === 'user') return s.messages[n].content; return '' }
+  hasMessage(s) { return this.active().messages.some((n) => n.content === s) }
+  addMessage(s, n = 'user') {
+    const t = this.active(), e = { id: this._id('wb_msg'), role: n, content: s, at: Date.now() }
+    return t.messages.push(e), t.updatedAt = e.at, n === 'user' && t.messages.length === 1 && (t.name = s.slice(0, 24)), this.emit(), e
+  }
+  recordToolCall(s, n = '', t = 'done') { const e = this.active().messages[this.active().messages.length - 1]; if (e) { e.toolCalls = [...e.toolCalls || [], { name: s, status: t, summary: n }]; this.emit() } }
+  recordFileChange(s, n = 0, t = 0) { const e = this.active().messages[this.active().messages.length - 1]; if (e) { e.fileChanges = [...e.fileChanges || [], { path: s, added: n, removed: t }]; this.emit() } }
+  subscribe(s) { return this.listeners.add(s), () => { this.listeners.delete(s) } }
+  emit() { const s = this.snapshot(); for (const n of this.listeners) n(s) }
+  _id(o) { WorkBuddyStore._seq = (WorkBuddyStore._seq || 0) + 1; return `${o}_${Date.now().toString(36)}_${WorkBuddyStore._seq}` }
+}
+export function register(o) {
+  const c = new WorkBuddyStore()
+  const ctx = {
+    h: o.h, defineComponent: o.defineComponent, controls: o.controls, panels: o.panels || {}, store: c,
+    timeLabel: (n) => new Date(n).toTimeString().slice(0, 5),
+    publishOutputs: o.publishOutputs, publishActionKey: o.publishActionKey,
+  }
+  const defs = [conversationListNode(ctx, c), inputBoxNode(ctx, c), conversationContentNode(ctx), sidePanelNode(ctx)]
+  for (const def of defs) o.registerNode(def)
+  o.log.info(`workbuddy-workflow: 已注册 ${defs.length} 个节点（四板块）`)
+}
