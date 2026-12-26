@@ -33,6 +33,8 @@ export interface NodeGroup {
    * 表现就是展开后人全跑回原位而折叠期间它们不属于这组了）。折叠只影响**画不画**。
    */
   collapsed?: boolean
+  /** Houdini organize.txt 网络框独立最小化（Shift+J / Shift+K 还原）：只画标题条 */
+  minimized?: boolean
 }
 
 /** 成组时矩形比节点外沿多留的一圈（也是「框住」的视觉呼吸位） */
@@ -151,6 +153,7 @@ export function normalizeWorkflowGroups(raw: unknown, nodes?: unknown): NodeGrou
       width,
       height,
       ...( (g as any).collapsed === true ? { collapsed: true } : {}),
+      ...( (g as any).minimized === true ? { minimized: true } : {}),
     })
   }
   return nodes ? liftGroupTopsForHeader(out, nodes) : out
@@ -238,6 +241,24 @@ export function groupHull(nodes: any[], pad: number = GROUP_PAD): { x: number; y
 }
 
 /** 新建一个分组（id 唯一由调用方给时间戳，与既有形状兼容） */
+/** Houdini organize.txt：网络框收缩到内容（Shift+M）—— 把框缩到成员节点的包围盒 + 标题条高度 */
+export function shrinkGroupToFit(
+  group: NodeGroup,
+  nodes: unknown,
+  pad: number = GROUP_PAD,
+): { x: number; y: number; width: number; height: number } | null {
+  if (!Array.isArray(nodes)) return null
+  const members = nodes.filter((n: any) => nodeCenterInside(n, group))
+  if (!members.length) return null
+  const hull = groupHull(members, pad)
+  if (!hull) return null
+  return wholeRectToFitNodes(hull)
+}
+
+function wholeRectToFitNodes(hull: { x: number; y: number; width: number; height: number }): { x: number; y: number; width: number; height: number } {
+  return { x: Math.round(hull.x), y: Math.round(hull.y), width: Math.max(1, Math.round(hull.width)), height: Math.max(1, Math.round(hull.height)) }
+}
+
 export function makeGroup(id: string, name: string, box: { x: number; y: number; width: number; height: number }, colorIndex: number): NodeGroup {
   return { id, name, color: groupColorAt(colorIndex), x: box.x, y: box.y, width: box.width, height: box.height }
 }
@@ -402,3 +423,5 @@ export function groupPaintOrder(groups: unknown): NodeGroup[] {
     .sort((x, y) => (y.a !== x.a ? y.a - x.a : x.i - y.i))
     .map((e) => e.g)
 }
+
+export const shrinkToFit = shrinkGroupToFit;

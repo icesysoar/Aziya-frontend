@@ -44,6 +44,7 @@ import { blueprintRefNode, findBlueprintDef } from './node-blueprint-ref.ts';
 import { loadBlueprintDefs } from './node-blueprint-manager.ts';
 import { describeDeleteScriptResults, runDeleteScripts } from './houdini-parm-toolbar.ts';
 import { isNodeInfoOpen } from './node-info.ts';
+import { toggleShapePalette, toggleColorPalette } from './node-shape-color-palettes.ts';
 
 /** 本文件已实现处理器的命令 id（编译期约束 commandHandlers 全覆盖，测试逐项核对总表） */
 export const COMMAND_HANDLER_IDS = [
@@ -56,6 +57,14 @@ export const COMMAND_HANDLER_IDS = [
     'toggleWireValues', 'zoomResetSingle', 'queueActive', 'queueFailed', 'queueClose',
     'exitSubgraph', 'enterSubgraph',
     'navHistoryBack', 'navHistoryForward', 'navQuickView',
+    'find', 'findNextMatch', 'findPrevMatch', 'quickNavigate',
+    'toggleTemplateFlag', 'toggleDisplayFlag', 'toggleRenderFlag', 'toggleSelectableTemplateFlag',
+    'quickMark1', 'quickMark2', 'quickMark3', 'quickMark4', 'quickMark5',
+    'quickMarkRecall1', 'quickMarkRecall2', 'quickMarkRecall3', 'quickMarkRecall4', 'quickMarkRecall5',
+    'selectUpstream', 'selectDownstream', 'selectSiblingPrev', 'selectSiblingNext',
+    'toggleColorPalette', 'toggleShapePalette',
+    'stickyNote', 'networkBox', 'minimizeItems', 'restoreItems', 'shrinkBox',
+    'enterSelectedSubgraph',
 ] as const;
 
 export type CommandHandlerId = (typeof COMMAND_HANDLER_IDS)[number];
@@ -107,6 +116,68 @@ export function useDragAndKeys(deps: any) {
         getClipboard, setClipboard,
     } = deps;
 
+    const quickMarks = new Map<number, { x: number; y: number; zoom: number; nodeId?: string }>();
+    const flagHotkeyArmed = ref<string | null>(null);
+    const FLAG_BY_KEY: Record<string, string> = { q: 'bypass', w: 'selectableTemplate', e: 'template', r: 'display', t: 'render' };
+    function openFindDialog(text = '') { window.dispatchEvent(new CustomEvent('alpha-open-find', { detail: { text } })); }
+    function findNextMatch() { window.dispatchEvent(new CustomEvent('alpha-find-next')); }
+    function findPrevMatch() { window.dispatchEvent(new CustomEvent('alpha-find-prev')); }
+    function quickNavigate() { window.dispatchEvent(new CustomEvent('alpha-open-quick-navigate')); }
+    function dispatchFlag(nodeId: string, flag: string) {
+        window.dispatchEvent(new CustomEvent('alpha-node-flag-toggle', { detail: { nodeId: String(nodeId), flag } }));
+    }
+    function toggleFlagOnSelected(key: string) {
+        const flag = FLAG_BY_KEY[key];
+        flagHotkeyArmed.value = key;
+        const selected = (nodes.value as any[]).filter((n: any) => n.selected);
+        if (!selected.length) { setStatus('请先选中节点再按旗标热键 ' + key.toUpperCase(), 'warn'); return; }
+        for (const n of selected) dispatchFlag(String(n.id), flag);
+        setStatus('已切换 ' + selected.length + ' 个节点的旗标：' + flag, 'info');
+    }
+    function setQuickMark(index: number) {
+        const sel = (nodes.value as any[]).find((n: any) => n.selected);
+        const vp = flowViewport.value || { x: 0, y: 0, zoom: 1 };
+        quickMarks.set(index, { x: vp.x, y: vp.y, zoom: vp.zoom, nodeId: sel ? String(sel.id) : undefined });
+        setStatus('已设快标记 ' + index, 'info');
+    }
+    function gotoQuickMark(index: number) {
+        const m = quickMarks.get(index);
+        if (!m) { setStatus('快标记 ' + index + ' 还没设置（Ctrl+' + index + ' 设置）', 'warn'); return; }
+        if (flowInstance && typeof flowInstance.setViewport === 'function') flowInstance.setViewport({ x: m.x, y: m.y, zoom: m.zoom });
+        if (m.nodeId) nodes.value = (nodes.value as any[]).map((n: any) => ({ ...n, selected: String(n.id) === m.nodeId }));
+        setStatus('已回到快标记 ' + index, 'info');
+    }
+    function selectConnected(direction: 'up' | 'down') {
+        // Houdini 21 navigate.txt:38-41 / shortcuts.txt: PgUp/PgDn 选当前选中节点直接相连的上游/下游那一颗，不是全部传递祖先
+        const selected = (nodes.value as any[]).filter((n: any) => n.selected);
+        const cur = selected[selected.length - 1];
+        if (!cur) { setStatus('请先选中节点', 'warn'); return; }
+        const cid = String(cur.id);
+        const neighborIds: string[] = [];
+        for (const e of edges.value as any[]) {
+            if (direction === 'up' && String(e.target || '') === cid && e.source) neighborIds.push(String(e.source));
+            if (direction === 'down' && String(e.source || '') === cid && e.target) neighborIds.push(String(e.target));
+        }
+        const all = nodes.value as any[];
+        const nextId = neighborIds.find((nid) => all.some((n: any) => String(n.id) === nid));
+        if (!nextId) { setStatus(direction === 'up' ? '没有上游节点' : '没有下游节点', 'info'); return; }
+        nodes.value = all.map((n: any) => ({ ...n, selected: String(n.id) === nextId }));
+        const nextNode = all.find((n: any) => String(n.id) === nextId);
+        setStatus((direction === 'up' ? '已选上游：' : '已选下游：') + String(nextNode?.data?.title || nextNode?.data?.name || nextId), 'info');
+    }
+    function selectSibling(dir: -1 | 1) {
+        const selected = (nodes.value as any[]).filter((n: any) => n.selected);
+        if (!selected.length) { setStatus('请先选中节点', 'warn'); return; }
+        const cur = selected[selected.length - 1];
+        const parent = cur.parentNode ?? null;
+        const sibs = (nodes.value as any[]).filter((n: any) => (n.parentNode ?? null) === parent).slice()
+            .sort((a: any, b: any) => ((a.position?.y || 0) - (b.position?.y || 0)) || ((a.position?.x || 0) - (b.position?.x || 0)));
+        const idx = sibs.findIndex((n: any) => String(n.id) === String(cur.id));
+        if (idx < 0 || !sibs.length) return;
+        const next = sibs[(idx + dir + sibs.length) % sibs.length];
+        nodes.value = (nodes.value as any[]).map((n: any) => ({ ...n, selected: String(n.id) === String(next.id) }));
+        setStatus('已选同级节点：' + String(next.data?.title || next.id), 'info');
+    }
     // 拖拽创建节点 (W7.4: DnD 生命周期下沉 canvas-drag.ts)
     function onDragStart(event: any, nodeType: any, kind?: string) {
         // 库里那一栏拖出来的是**一张蓝图**（不是节点类型）—— 载荷必须分开写，
@@ -399,9 +470,36 @@ export function useDragAndKeys(deps: any) {
 
     function onKeyUp(event: any) {
         const k = String(event?.key || '').toLowerCase();
+        if (flagHotkeyArmed.value && flagHotkeyArmed.value === k) flagHotkeyArmed.value = null;
         if (k === 'y' || k === 'j') disarmWireMode();
         if (k === 's') disarmSelectMode();
         if (k === 'a') disarmLayoutMode();
+    }
+
+    function chainSelectFrom(nodeId: string, mode: 'inputs' | 'outputs' | 'both') {
+        const start = String(nodeId || '');
+        if (!start) return;
+        const adj = new Map<string, string[]>();
+        const push = (from: string, to: string) => {
+            const arr = adj.get(from) || []; arr.push(to); adj.set(from, arr);
+        };
+        for (const e of edges.value as any[]) {
+            const a = String(e.source || ''), b = String(e.target || '');
+            if (!a || !b) continue;
+            if (mode === 'inputs' || mode === 'both') push(b, a);
+            if (mode === 'outputs' || mode === 'both') push(a, b);
+        }
+        const seen = new Set<string>([start]);
+        const queue = [start];
+        while (queue.length) {
+            const cur = queue.shift()!;
+            for (const nx of adj.get(cur) || []) {
+                if (seen.has(nx)) continue;
+                seen.add(nx); queue.push(nx);
+            }
+        }
+        nodes.value = (nodes.value as any[]).map((n: any) => ({ ...n, selected: seen.has(String(n.id)) }));
+        setStatus((mode === 'inputs' ? '已选该节点及全部输入：' : mode === 'outputs' ? '已选该节点及全部输出：' : '已选该节点及全部上下游：') + seen.size + ' 个节点', 'info');
     }
 
     function onWireGestureDown(event: any) {
@@ -409,9 +507,45 @@ export function useDragAndKeys(deps: any) {
         const el = event.target as Element | null;
         if (isTextEntry(el)) return;
         if (typeof deps.isCanvasLocked === 'function' && deps.isCanvasLocked()) return;
+        const modAlt = typeof event.getModifierState === 'function' ? event.getModifierState('Alt') : event.altKey;
+        const modShift = typeof event.getModifierState === 'function' ? event.getModifierState('Shift') : event.shiftKey;
+        const modCtrl = typeof event.getModifierState === 'function' ? event.getModifierState('Control') : event.ctrlKey;
+        const modMeta = typeof event.getModifierState === 'function' ? event.getModifierState('Meta') : event.metaKey;
+        if (modAlt && (modShift || modCtrl || modMeta)) {
+            const nodeEl = el?.closest?.('.vue-flow__node[data-id]') as Element | null;
+            const nid = nodeEl?.getAttribute?.('data-id') || '';
+            if (nid) {
+                const mode = modShift && modCtrl ? 'both' : modShift ? 'inputs' : 'outputs';
+                chainSelectFrom(nid, mode);
+                armClickSuppression();
+                event.preventDefault(); event.stopPropagation();
+                return;
+            }
+        }
+        if (flagHotkeyArmed.value) {
+            const nodeEl = el?.closest?.('.vue-flow__node[data-id]') as Element | null;
+            const nid = nodeEl?.getAttribute?.('data-id') || '';
+            if (nid) {
+                const key = flagHotkeyArmed.value;
+                dispatchFlag(nid, FLAG_BY_KEY[key]);
+                setStatus('已切换节点旗标：' + FLAG_BY_KEY[key], 'info');
+                armClickSuppression();
+                event.preventDefault(); event.stopPropagation();
+                return;
+            }
+            flagHotkeyArmed.value = null;
+        }
 
-        // Alt+点：点在线上是加路由点，点在已有点上是切固定/普通（官方 pin 语义）。
+        // Alt+点：点节点弹端口菜单（Houdini Alt+LMB ports）；点在线上是加路由点，点在已有点上是切固定/普通（官方 pin 语义）。
         if (event.altKey) {
+            const altNodeEl = el?.closest?.('.vue-flow__node[data-id]') as Element | null;
+            const altNodeId = altNodeEl?.getAttribute?.('data-id') || '';
+            if (altNodeId) {
+                window.dispatchEvent(new CustomEvent('alpha-connector-menu', { detail: { nodeId: altNodeId, x: event.clientX, y: event.clientY } }));
+                armClickSuppression();
+                event.preventDefault(); event.stopPropagation();
+                return;
+            }
             armClickSuppression();
             const dotEl = el?.closest?.('.aziya-wire-dot') as SVGElement | null;
             if (dotEl) {
@@ -876,12 +1010,15 @@ export function useDragAndKeys(deps: any) {
         deleteSelected: () => { deleteSelection(); },
         escape: () => {
             if (contextMenu.value) { contextMenu.value = null; return; }
+            if (typeof document !== 'undefined' && document.querySelector('.alpha-find-dialog, .alpha-quicknav')) {
+                window.dispatchEvent(new CustomEvent('alpha-close-find-overlays')); return;
+            }
             if (showFullMenu.value) { showFullMenu.value = false; return; }
             if (queuePanelOpen.value) { queuePanelOpen.value = false; return; }
             nodes.value = nodes.value.map((n: any) => ({ ...n, selected: false }));
         },
         openTabMenu: () => { if (typeof openTabMenu === 'function') openTabMenu(); },
-        runToggle: () => { if (isRunning.value) onCancelRun(); else onRun(); },
+        runToggle: () => { if (typeof deps.isWiring === 'function' && deps.isWiring()) { setStatus('连线中：按住 Space 平移视图', 'info'); return; } if (isRunning.value) onCancelRun(); else onRun(); },
         fitViewSingle: () => { onResetView(); },
         toggleBypass: () => { onToggleBypassViaKey(); },
         // 与旧 switch 同名（case 'rotateInputConnections'）：Shift+R 旋转输入连接
@@ -916,6 +1053,42 @@ export function useDragAndKeys(deps: any) {
         navHistoryBack: () => { window.dispatchEvent(new CustomEvent('alpha-nav-history-back')); },
         navHistoryForward: () => { window.dispatchEvent(new CustomEvent('alpha-nav-history-forward')); },
         navQuickView: () => { window.dispatchEvent(new CustomEvent('alpha-nav-quick-view')); },
+        find: () => { openFindDialog(); },
+        findNextMatch: () => { findNextMatch(); },
+        findPrevMatch: () => { findPrevMatch(); },
+        quickNavigate: () => { quickNavigate(); },
+        toggleTemplateFlag: () => { toggleFlagOnSelected('e'); },
+        toggleDisplayFlag: () => { toggleFlagOnSelected('r'); },
+        toggleRenderFlag: () => { toggleFlagOnSelected('t'); },
+        toggleSelectableTemplateFlag: () => { toggleFlagOnSelected('w'); },
+        quickMark1: () => { setQuickMark(1); },
+        quickMark2: () => { setQuickMark(2); },
+        quickMark3: () => { setQuickMark(3); },
+        quickMark4: () => { setQuickMark(4); },
+        quickMark5: () => { setQuickMark(5); },
+        quickMarkRecall1: () => { gotoQuickMark(1); },
+        quickMarkRecall2: () => { gotoQuickMark(2); },
+        quickMarkRecall3: () => { gotoQuickMark(3); },
+        quickMarkRecall4: () => { gotoQuickMark(4); },
+        quickMarkRecall5: () => { gotoQuickMark(5); },
+        selectUpstream: () => { selectConnected('up'); },
+        selectDownstream: () => { selectConnected('down'); },
+        selectSiblingPrev: () => { selectSibling(-1); },
+        selectSiblingNext: () => { selectSibling(1); },
+        toggleColorPalette: () => { toggleColorPalette(); },
+        toggleShapePalette: () => { toggleShapePalette(); },
+        stickyNote: () => { window.dispatchEvent(new CustomEvent('alpha-create-sticky-note')); },
+        networkBox: () => { window.dispatchEvent(new CustomEvent('alpha-create-network-box')); },
+        minimizeItems: () => { window.dispatchEvent(new CustomEvent('alpha-minimize-items')); },
+        restoreItems: () => { window.dispatchEvent(new CustomEvent('alpha-restore-items')); },
+        shrinkBox: () => { window.dispatchEvent(new CustomEvent('alpha-shrink-box')); },
+        enterSelectedSubgraph: () => {
+            const selected = (nodes.value as any[]).filter((n: any) => n.selected);
+            if (selected.length !== 1) { setStatus('请选中一个子图节点', 'warn'); return; }
+            const detail = subgraphEnterDetail(selected[0]);
+            if (!detail) { setStatus('选中的节点不是可进入的子图', 'warn'); return; }
+            window.dispatchEvent(new CustomEvent('alpha-enter-subgraph', { detail }));
+        },
         toggleFlipH: () => { onToggleFlipH(); },
         flipV: () => {
             const selected = nodes.value.filter((n: any) => n.selected);
@@ -943,8 +1116,13 @@ export function useDragAndKeys(deps: any) {
         },
     } satisfies Record<CommandHandlerId, () => void>;
 
-    return {
-        wireCursorMode,
+        return {
+            wireCursorMode,
+            openFindDialog,
+            findNextMatch,
+            findPrevMatch,
+            quickNavigate,
+
         gestureTrail,
         gestureTrailMode,
         boxSelectRect,

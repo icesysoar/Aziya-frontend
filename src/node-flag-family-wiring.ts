@@ -131,6 +131,8 @@ const STATE_BY_HOUDINI_FLAG: Readonly<Record<string, string>> = {
   K: 'softlock',
   t: 'muted',
   d: 'display',
+  r: 'render',
+  f: 'selectableTemplate',
 }
 
 /** 本仓旗 id → Houdini 旗字母。frozen 走 sop 槽 1 的第二旗 K（软锁）。 */
@@ -140,6 +142,8 @@ const HOUDINI_FLAG_BY_STATE: Readonly<Record<NodeFlagId, string>> = {
   frozen: 'K',
   template: 't',
   display: 'd',
+  render: 'r',
+  selectableTemplate: 'f',
 }
 
 /** Houdini 语义色名 → 本仓 --an-flag-* 令牌；没令牌的色不写（不硬造颜色）。 */
@@ -149,6 +153,9 @@ const TOKEN_BY_HOUDINI_COLOR: Readonly<Record<string, string>> = {
   GraphSoftLockFlag: 'softlock',
   GraphTemplateFlag: 'template',
   GraphDisplayFlag: 'display',
+  GraphRenderFlag: 'render',
+  GraphSelectableTemplateFlag: 'selectabletemplate',
+  GraphDisplayAndRenderFlag: 'display',
 }
 
 /** 槽点击应派发的本仓状态键；族里这槽是本仓没实现的旗则返回 null。 */
@@ -228,5 +235,6 @@ export function plateSlotTokensForFamily(
   }
   // 硬锁压软锁（sop.json 的 bothcolor）：同槽两个状态都亮时只给硬锁
   if (flags.includes('lock') && tokens[1]) tokens[1] = 'lock'
+  if (flags.includes('display') && tokens[3]) tokens[3] = 'display'
   return tokens
 }

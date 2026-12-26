@@ -31,6 +31,7 @@ import { comfyViewUrl, type ComfyImageRef } from '../node-packages/comfy/core/co
 // 「添加图」那块空框的形状与色档轮转、以及「它套在谁家里」的判据都在 lib/node-groups.ts；一份（这里曾自带第二份色板，并把没归一的条目直接塞进数组）
 import { makeGroup, groupParentId } from './node-groups.ts';
 import { getHttpBase } from './core-connection-config.ts';
+import { listNavBookmarks } from './node-nav-bookmarks.ts';
 import { isDisplayFlag } from './node-display-flag.ts';
 import { getCommand } from './shell-command-registry.ts';
 import type { MenuEntry } from './ui-menu-schema.ts';
@@ -589,6 +590,22 @@ export function useContextMenu(deps) {
                             setStatus('已断开 ' + bundle.length + ' 条连线: ' + srcLabel + ' → ' + tgtLabel, 'info');
                         },
                     },
+                    {
+                        label: '选中两端节点',
+                        action: () => {
+                            nodes.value = nodes.value.map(n => ({ ...n, selected: n.id === edge.source || n.id === edge.target }));
+                            setStatus('已选中连线两端: ' + srcLabel + ' / ' + tgtLabel, 'info');
+                        },
+                    },
+                    {
+                        label: '只断开这一条',
+                        action: () => {
+                            const before = edges.value.length;
+                            edges.value = edges.value.filter(ed => ed.id !== edge.id);
+                            pushHistory();
+                            setStatus((before > edges.value.length ? '已断开单条连线: ' : '该连线已不存在: ') + srcLabel + ' → ' + tgtLabel, 'info');
+                        },
+                    },
                     // （「选中连线」已删 —— 右键那一刻本函数就已单选这条线（上方 L451）；这个项是同一件事的第二颗按钮；「连线信息」只回显一遍句柄名，无操作
                 ],
             };
@@ -697,6 +714,10 @@ export function useContextMenu(deps) {
                     onAutoLayoutSelected: () => { commandHandlers?.autoLayoutSelected?.(); },
                 }),
                 { label: '对齐与布局 ▸', submenu: layoutSubmenu, disabled: false },
+                { label: '位置书签', submenu: [
+                    { label: '保存当前位置为书签', action: () => { window.dispatchEvent(new CustomEvent('alpha-nav-bookmark-add')); } },
+                    ...listNavBookmarks().map(b => ({ label: '跳到：' + b.name, action: () => { window.dispatchEvent(new CustomEvent('alpha-nav-bookmark-restore', { detail: { id: b.id } })); } })),
+                ] },
                 // （节点没有展开态了，这两个动作没有可作用的对象）。
                 null,
                 // ui 六轮: 自动保存已删, 本项曾为保存主入口；→ use-workflow-tabs.onSaveWorkflow)，画布空白右键不再挂「保存工作流」；两处入口并存时用户分不清哪个才是真上盘 (实测即「保存的东西好像不一样」)；Ctrl+S 仍走同一 onSaveWorkflow，不作为菜单项出现

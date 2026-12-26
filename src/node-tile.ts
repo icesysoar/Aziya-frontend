@@ -17,10 +17,10 @@ export function tileRadiusPx(height: number): number {
 }
 
 /* 旗标 id：语义抄 NodeShapeFlags/sop.json 的 0..3 槽位；frozen 走槽 1 的**第二旗**（软锁）；⚠ 运行结果态（done / error）**不是 Houdini 旗标** —— 原文四槽里没有这两支；（2026-11-29 用户裁定「Houdini 没有这个东西」），所以它们不再上牌；改由 `.alpha-node--done / --error` 的板缘环表达；错因留在瓦片 title 上 */
-export type NodeFlagId = 'bypass' | 'lock' | 'template' | 'display' | 'frozen'
+export type NodeFlagId = 'bypass' | 'lock' | 'template' | 'selectableTemplate' | 'display' | 'render' | 'frozen'
 
 /** 旗标顺序 = Houdini 槽位顺序（0 bypass / 1 lock + 软锁 / 2 template / 3 display）。 */
-const FLAG_ORDER: NodeFlagId[] = ['bypass', 'lock', 'template', 'display', 'frozen']
+const FLAG_ORDER: NodeFlagId[] = ['bypass', 'lock', 'frozen', 'template', 'selectableTemplate', 'display', 'render']
 
 export interface NodeFlagState {
   /** 忽略（引擎跳过这颗）— Houdini bypass flag */
@@ -33,6 +33,10 @@ export interface NodeFlagState {
   frozen?: boolean
   /* 输出节点（Houdini display flag：网络里「看这一颗的输出」）；2026-11-29 起是**可保存的状态**（data.display），不再是「跑一下」这个瞬时动作 ——；用户原话「这些都是假功能，按下去没有实际效果」：跑一下屏上什么都不留，读起来就是没反应；现在的落点：整格填蓝 + 停在这颗节点（见 useWorkflowRunner.onRun 的默认 targetIds） */
   display?: boolean
+  /** Houdini render flag（独立于 display；GraphRenderFlag） */
+  render?: boolean
+  /** Houdini selectable template flag（sop 槽 2 副旗 f；GraphSelectableTemplateFlag） */
+  selectableTemplate?: boolean
   /** 运行态：idle / running / done / error */
   status?: string
 }
@@ -47,6 +51,8 @@ export function nodeFlagsFor(state?: NodeFlagState | null): NodeFlagId[] {
   if (s.frozen) on.add('frozen')
   // 槽 3 = display。两个来源：用户自己标的输出节点（data.display），或引擎正在跑这一颗；后者是「临时亮起」，前者是「我就要看它的输出」—— 同一格，同一支旗（sop.json 槽 3）
   if (s.display || s.status === 'running') on.add('display')
+  if (s.render) on.add('render')
+  if (s.selectableTemplate) on.add('selectableTemplate')
   return FLAG_ORDER.filter((id) => on.has(id))
 }
 
@@ -88,7 +94,7 @@ export function polygonPoints(poly: ReadonlyArray<readonly [number, number]>, sc
 
 /* 槽位 → 旗标 id（`NodeShapeFlags/sop.json` 的 0..3 语义）；frozen 与 lock 同占槽 1 —— 原文 `sop.json` 的槽 1 就是「一槽双旗」：`flag: l` + `secondaryflag: K`（软锁），`bothcolor: GraphLockFlag`；本仓的 `data.frozen`（结果定在节点上、不跟随上游）与那颗 `K` 语义一致 */
 export const FLAG_SLOT_OF: Readonly<Record<string, number>> = {
-  bypass: 0, lock: 1, template: 2, display: 3, frozen: 1,
+  bypass: 0, lock: 1, template: 2, display: 3, frozen: 1, render: 3, selectableTemplate: 2,
 }
 
 /* 四槽该铺什么色（渲染层 `data-on` 的唯一取法）；- 返回值是**着色令牌名**，不是旗标 id：槽 1 的软锁在 CSS 里叫 `softlock`；（`GraphSoftLockFlag`），与硬锁 `lock`（`GraphLockFlag`）分开两支才画得出原文那两档色；- 同槽双旗按原文 `bothcolor` 收口：lock + 软锁同亮 ⇒ 用 lock 的色（sop.json 原文如此）；- 没有旗的槽给 `null`（渲染层据此不写 `data-on`，块保持素板） */
@@ -99,6 +105,8 @@ export function plateSlotTokens(flags: ReadonlyArray<NodeFlagId>): Array<string 
   if (on.has('lock')) tokens[1] = 'lock'
   else if (on.has('frozen')) tokens[1] = 'softlock'
   if (on.has('template')) tokens[2] = 'template'
+  else if (on.has('selectableTemplate')) tokens[2] = 'selectabletemplate'
   if (on.has('display')) tokens[3] = 'display'
+  else if (on.has('render')) tokens[3] = 'render'
   return tokens
 }

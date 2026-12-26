@@ -13,7 +13,7 @@ const LEGACY: LegacyRow[] = [
   ['ctrl', 'v', undefined, undefined, undefined, 'paste', true, false],
   ['ctrl', 'a', undefined, undefined, undefined, 'selectAll', true, false],
   ['ctrl', 'd', undefined, undefined, undefined, 'duplicate', true, false],
-  ['ctrl', 'g', undefined, undefined, undefined, 'group', true, false],
+  ['single', 'g', false, undefined, undefined, 'group', true, false],
   ['ctrl', 'z', false, undefined, undefined, 'undo', true, false],
   ['ctrl', 'z', true, undefined, undefined, 'redo', true, false],
   ['ctrl', 'y', undefined, undefined, undefined, 'redo', true, false],
@@ -25,30 +25,66 @@ const LEGACY: LegacyRow[] = [
   ['ctrl', '-', undefined, undefined, undefined, 'zoomOut', true, false],
   ['ctrl', '0', undefined, undefined, undefined, 'zoomReset', true, false],
   ['ctrl', 'e', undefined, undefined, undefined, 'exportWorkflow', true, false],
-  ['ctrl', 'f', undefined, undefined, undefined, 'fitView', true, false],
+  ['single', 'f', true, undefined, undefined, 'fitView', true, false],
   ['ctrl', 'delete', undefined, undefined, undefined, 'clearCanvas', true, false],
   ['single', 'delete', undefined, ['backspace'], undefined, 'deleteSelected', false, false],
   ['single', 'escape', undefined, undefined, undefined, 'escape', true, true],
   ['single', 'tab', undefined, undefined, undefined, 'openTabMenu', true, true],
   ['single', ' ', undefined, undefined, 'Space', 'runToggle', true, false],
-  ['single', 'f', undefined, undefined, undefined, 'fitViewSingle', false, false],
-  ['single', 'm', undefined, ['q'], undefined, 'toggleBypass', false, false],
+  ['single', 'f', false, undefined, undefined, 'fitViewSingle', false, false],
+  ['single', 'q', false, ['m'], undefined, 'toggleBypass', false, false],
   ['single', 'r', true, undefined, undefined, 'rotateInputConnections', true, false],
   ['single', 'y', undefined, undefined, undefined, 'armWireCut', true, false],
-  ['single', 'j', undefined, undefined, undefined, 'armWireJoin', true, false],
+  ['single', 'j', false, undefined, undefined, 'armWireJoin', true, false],
   ['single', 'h', undefined, undefined, undefined, 'toggleFlipH', false, false],
   ['single', 'v', undefined, undefined, undefined, 'flipV', false, false],
-  ['single', 'w', undefined, undefined, undefined, 'toggleWireValues', false, false],
+  ['single', 'w', true, undefined, undefined, 'toggleWireValues', false, false],
   ['single', '0', undefined, undefined, undefined, 'zoomResetSingle', false, false],
-  ['single', '1', undefined, undefined, undefined, 'queueActive', false, false],
-  ['single', '3', undefined, undefined, undefined, 'queueFailed', false, false],
-  ['single', '4', undefined, undefined, undefined, 'queueClose', false, false],
+  ['single', '1', false, undefined, undefined, 'queueActive', false, false],
+  ['single', '3', false, undefined, undefined, 'queueFailed', false, false],
+  ['single', '4', false, undefined, undefined, 'queueClose', false, false],
   ['single', 'l', true, undefined, undefined, 'autoLayout', true, false],
   ['single', 'l', false, undefined, undefined, 'autoLayoutSelected', true, false],
   ['single', 'a', false, undefined, undefined, 'armLayoutMode', true, false],
   ['single', 's', false, undefined, undefined, 'armBoxSelect', true, false],
   ['single', 'u', undefined, undefined, undefined, 'exitSubgraph', true, false],
   ['single', 'i', undefined, undefined, undefined, 'enterSubgraph', true, false],
+  ['single', 'arrowleft', undefined, undefined, undefined, 'navHistoryBack', true, false],
+  ['single', 'arrowright', undefined, undefined, undefined, 'navHistoryForward', true, false],
+  ['single', '`', undefined, undefined, 'Backquote', 'navQuickView', true, false],
+  ['ctrl', 'f', undefined, undefined, undefined, 'find', true, true],
+  ['ctrl', 'g', false, undefined, undefined, 'findNextMatch', true, false],
+  ['single', '>', undefined, undefined, undefined, 'findNextMatch', true, false],
+  ['ctrl', 'g', true, undefined, undefined, 'findPrevMatch', true, false],
+  ['single', '<', undefined, undefined, undefined, 'findPrevMatch', true, false],
+  ['single', '/', undefined, undefined, undefined, 'quickNavigate', true, true],
+  ['single', '?', undefined, undefined, undefined, 'quickNavigate', true, true],
+  ['single', 'e', false, undefined, undefined, 'toggleTemplateFlag', true, false],
+  ['single', 'r', false, undefined, undefined, 'toggleDisplayFlag', true, false],
+  ['single', 't', false, undefined, undefined, 'toggleRenderFlag', true, false],
+  ['single', 'w', false, undefined, undefined, 'toggleSelectableTemplateFlag', true, false],
+  ['ctrl', '1', undefined, undefined, undefined, 'quickMark1', true, false],
+  ['ctrl', '2', undefined, undefined, undefined, 'quickMark2', true, false],
+  ['ctrl', '3', undefined, undefined, undefined, 'quickMark3', true, false],
+  ['ctrl', '4', undefined, undefined, undefined, 'quickMark4', true, false],
+  ['ctrl', '5', undefined, undefined, undefined, 'quickMark5', true, false],
+  ['single', '1', true, undefined, undefined, 'quickMarkRecall1', false, false],
+  ['single', '2', true, undefined, undefined, 'quickMarkRecall2', false, false],
+  ['single', '3', true, undefined, undefined, 'quickMarkRecall3', false, false],
+  ['single', '4', true, undefined, undefined, 'quickMarkRecall4', false, false],
+  ['single', '5', true, undefined, undefined, 'quickMarkRecall5', false, false],
+  ['single', 'pageup', false, undefined, undefined, 'selectUpstream', true, false],
+  ['single', 'pagedown', false, undefined, undefined, 'selectDownstream', true, false],
+  ['single', 'pageup', true, undefined, undefined, 'selectSiblingPrev', true, false],
+  ['single', 'pagedown', true, undefined, undefined, 'selectSiblingNext', true, false],
+  ['single', 'p', true, undefined, undefined, 'stickyNote', true, false],
+  ['single', 'o', true, undefined, undefined, 'networkBox', true, false],
+  ['single', 'j', true, undefined, undefined, 'minimizeItems', true, false],
+  ['single', 'k', true, undefined, undefined, 'restoreItems', true, false],
+  ['single', 'm', true, undefined, undefined, 'shrinkBox', true, false],
+  ['single', 'c', false, undefined, undefined, 'toggleColorPalette', true, false],
+  ['single', 'z', false, undefined, undefined, 'toggleShapePalette', true, false],
+  ['single', 'enter', false, undefined, undefined, 'enterSelectedSubgraph', true, false],
 ]
 
 function eventFor(row: LegacyRow, variant: string) {
@@ -57,6 +93,7 @@ function eventFor(row: LegacyRow, variant: string) {
     key: variant,
     code: byCode,
     ctrlKey: mod === 'ctrl',
+    altKey: row[5] === 'navHistoryBack' || row[5] === 'navHistoryForward',
     shiftKey: shift === true,
   }
 }
@@ -96,7 +133,7 @@ describe('shell-command-registry 总表结构', () => {
     expect(commandsByScope('global')).toEqual(SHELL_COMMANDS.filter((c) => c.scope === 'global'))
     const km = commandKeymap()
     // 旧 41 条逐项不动 + 本轮新增 3 条 Houdini 导航键（Alt+←/→、`）追加在末尾
-    expect(km.length).toBe(LEGACY.length + 3)
+    expect(km.length).toBe(LEGACY.length)
     expect(km.slice(0, LEGACY.length).map((e) => e.action)).toEqual(LEGACY.map((r) => r[5]))
     expect(km.filter((e) => e.action === 'group').length).toBe(1)
     expect(commandKeymap('canvas').length).toBe(km.length)
@@ -151,10 +188,10 @@ describe('原键位逐项等价', () => {
     for (const k of ['c', 'x', 'v', 'a']) {
       expect(matchShortcut({ key: k, ctrlKey: true, hasTextSelection: true })).toBeNull()
     }
-    expect(matchShortcut({ key: 'r' })).toBeNull()
+    expect(matchShortcut({ key: 'r' })!.action).toBe('toggleDisplayFlag')
     expect(matchShortcut({ key: ' ' })).toBeNull()
     expect(matchShortcut({ key: ' ' , code: 'Space' })!.action).toBe('runToggle')
-    expect(matchShortcut({ key: 'g', ctrlKey: true, metaKey: true })!.action).toBe('group')
+    expect(matchShortcut({ key: 'g', ctrlKey: true, metaKey: true })!.action).toBe('findNextMatch')
     expect(matchShortcut({ key: 'c', ctrlKey: true, shiftKey: true })!.action).toBe('copy')
   })
 

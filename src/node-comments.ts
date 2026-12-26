@@ -17,7 +17,18 @@ export interface NodeComment {
   y: number
   width: number
   height: number
+  /** Houdini organize.txt 便签字号档：small / normal / large / xlarge */
+  fontSize?: 'small' | 'normal' | 'large' | 'xlarge'
+  /** 便签底色（空串或 transparent = Hide background 无底大字标签） */
+  bgColor?: string
+  /** 便签字色 */
+  fgColor?: string
+  /** 便签最小化（只留标题条，+ 还原） */
+  minimized?: boolean
 }
+export type CommentFontSize = 'small' | 'normal' | 'large' | 'xlarge'
+export const COMMENT_FONT_SIZES: readonly CommentFontSize[] = ['small', 'normal', 'large', 'xlarge']
+export const COMMENT_FONT_PX: Readonly<Record<CommentFontSize, number>> = { small: 11, normal: 13, large: 18, xlarge: 24 }
 
 /** 新建注释的默认尺寸（与「添加图」空框同一档 240×120，落笔就是一块可读的便签） */
 export const COMMENT_DEFAULT_W = 240
@@ -52,6 +63,52 @@ export function makeComment(
     y: num(box.y, 0),
     width: size.width,
     height: size.height,
+    fontSize: 'normal',
+    minimized: false,
+  }
+}
+
+/** 屏幕矩形（client 坐标），用于求「可见画布」与侧栏的交集 */
+export interface CanvasRectBox {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/**
+ * 新建便签的落点夹紧（Shift+P）：Houdini 按鼠标位置放便签，但 Aziya 右侧参数栏会盖住画布右段；
+ * 若鼠标落在右栏上方，卡片整张藏到侧栏底下，用户看不到也点不到（真机右键菜单/最小化都失效）。
+ * 这里只约束「新建那一刻」的落点，不改动用户后续拖动：把可见画布（画布矩形 ∩ 未被侧栏覆盖的矩形）
+ * 反算成世界坐标，再把整张卡片（含标题条与留白）夹进可见区；可见区比卡片还窄时退回左上留白。
+ */
+export function clampCommentAnchorToVisible(
+  anchor: { x?: unknown; y?: unknown } | null | undefined,
+  vp: { x?: unknown; y?: unknown; zoom?: unknown } | null | undefined,
+  flowRect: CanvasRectBox | null | undefined,
+  visibleRect?: CanvasRectBox | null,
+  card: { width?: unknown; height?: unknown } = {},
+): { x: number; y: number } {
+  const zoomRaw = num(vp?.zoom, 1)
+  const zoom = zoomRaw > 0 ? zoomRaw : 1
+  const vx = num(vp?.x, 0)
+  const vy = num(vp?.y, 0)
+  const fr = flowRect || { left: 0, top: 0, right: 0, bottom: 0 }
+  const vr = visibleRect || fr
+  const left = Math.max(fr.left, vr.left)
+  const top = Math.max(fr.top, vr.top)
+  const right = Math.min(fr.right, vr.right)
+  const bottom = Math.min(fr.bottom, vr.bottom)
+  const w = num(card.width, COMMENT_DEFAULT_W)
+  const h = num(card.height, COMMENT_DEFAULT_H)
+  const margin = 12
+  const minX = (left - fr.left - vx) / zoom + margin
+  const minY = (top - fr.top - vy) / zoom + margin
+  const maxX = Math.max(minX, (right - fr.left - vx) / zoom - w - margin)
+  const maxY = Math.max(minY, (bottom - fr.top - vy) / zoom - h - margin)
+  return {
+    x: Math.min(Math.max(num(anchor?.x, minX), minX), maxX),
+    y: Math.min(Math.max(num(anchor?.y, minY), minY), maxY),
   }
 }
 
@@ -72,6 +129,10 @@ export function normalizeWorkflowComments(raw: unknown): NodeComment[] {
     seen.add(id)
     const size = clampCommentSize((c as any).width, (c as any).height)
     const text = typeof (c as any).text === 'string' ? (c as any).text.slice(0, COMMENT_MAX_TEXT) : ''
+    const fontSizeRaw = (c as any).fontSize
+    const fontSize = COMMENT_FONT_SIZES.includes(fontSizeRaw) ? fontSizeRaw : undefined
+    const bgColor = typeof (c as any).bgColor === 'string' ? (c as any).bgColor : undefined
+    const fgColor = typeof (c as any).fgColor === 'string' ? (c as any).fgColor : undefined
     out.push({
       id,
       text,
@@ -79,6 +140,10 @@ export function normalizeWorkflowComments(raw: unknown): NodeComment[] {
       y: num((c as any).y, 0),
       width: size.width,
       height: size.height,
+      ...(fontSize ? { fontSize } : {}),
+      ...(bgColor !== undefined ? { bgColor } : {}),
+      ...(fgColor !== undefined ? { fgColor } : {}),
+      minimized: (c as any).minimized === true,
     })
   }
   return out

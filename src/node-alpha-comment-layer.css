@@ -1,6 +1,9 @@
 /* ── C3 注释层：世界坐标便签卡片（数据判据在 src/node-comments.ts 一份，这里是唯一渲染消费者）──
    独立文件而不并进 node-alpha-node-layout-fix.css：那份是基线保护的工作区文件（aziya-baseline-verify 列为 WIP 不许动）。 */
-.alpha-comment-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+/* z-index 必须高于 .vue-flow__viewport(4)：viewport 内的 .vue-flow__pane 会整片盖在便签上，
+   否则便签的标题条按钮、双击编辑、右键字号/底色菜单全被 pane 吃掉（真机实测）。
+   .alpha-comment-layer 自身 pointer-events:none，只让卡片本体 auto，不挡画布空白处的框选/拖线。 */
+.alpha-comment-layer { position: absolute; inset: 0; pointer-events: none; z-index: 5; overflow: hidden; }
 .alpha-comment-layer__world { position: absolute; top: 0; left: 0; width: 0; height: 0; }
 .alpha-comment {
   position: absolute;
@@ -12,7 +15,8 @@
   border: 1px solid var(--an-border);
   border-radius: var(--an-radius-md);
   pointer-events: auto;
-  overflow: hidden;
+  /* 右键字号/底色菜单挂在卡片内，高度可超过便签默认 120px；overflow:hidden 会把菜单下半截裁掉 */
+  overflow: visible;
 }
 .alpha-comment.is-editing { border-color: var(--an-primary); }
 .alpha-comment__header {
@@ -24,6 +28,7 @@
   padding: 0 var(--an-space-2, .5rem);
   background: color-mix(in srgb, var(--an-primary) 10%, var(--an-card));
   border-bottom: 1px solid var(--an-border);
+  border-radius: var(--an-radius-md) var(--an-radius-md) 0 0;
   cursor: move;
   user-select: none;
 }
@@ -61,7 +66,11 @@
 .alpha-comment__text {
   white-space: pre-wrap;
   word-break: break-word;
-  font: var(--an-font-caption);
+  /* 字号档写在 .alpha-comment__body 的 inline style；这里曾用 font 简写把字号锁死成 12px，
+     导致右键切换 small/normal/large/xlarge 视觉完全不变（真机实测）——改为继承父级字号 */
+  font-family: var(--font-family-body);
+  font-size: inherit;
+  line-height: 1.4;
   color: var(--an-card-foreground);
 }
 .alpha-comment__text.is-empty { color: var(--an-muted-foreground); }

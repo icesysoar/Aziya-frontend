@@ -159,7 +159,7 @@ describe('右键菜单改前逐项对齐（label / 分组 / 顺序）', () => {
     const { menu, edges, contexts, event } = makeHarness([a, b])
     edges.value = [{ id: 'e1', source: 'a', target: 'b' }]
     menu.onEdgeContextMenu({ event, edge: edges.value[0] })
-    expect(labelList(contexts.value!.items)).toEqual(['断开连线 (Delete)'])
+    expect(labelList(contexts.value!.items)).toEqual(['断开连线 (Delete)', '选中两端节点', '只断开这一条'])
   })
 
   it('空白右键（无选区）：条目 label 列表与分隔符顺序 100% 一致', () => {
@@ -172,6 +172,7 @@ describe('右键菜单改前逐项对齐（label / 分组 / 顺序）', () => {
       '排布 (L)',
       '自动布局 (Shift+L)',
       '对齐与布局 ▸',
+      '位置书签',
       '-',
       '另存为 (导出文件)',
       '导出文档 (JSON)',
@@ -207,6 +208,7 @@ describe('右键菜单改前逐项对齐（label / 分组 / 顺序）', () => {
       '排布 (L)',
       '自动布局 (Shift+L)',
       '对齐与布局 ▸',
+      '位置书签',
       '-',
       '另存为 (导出文件)',
       '导出文档 (JSON)',
@@ -228,6 +230,7 @@ describe('右键菜单改前逐项对齐（label / 分组 / 顺序）', () => {
       '排布 (L)',
       '自动布局 (Shift+L)',
       '对齐与布局 ▸',
+      '位置书签',
       '-',
       '另存为 (导出文件)',
       '导出文档 (JSON)',
@@ -250,7 +253,7 @@ describe('右键菜单命令来源 = SHELL_COMMANDS 总表', () => {
     expect(commandShortcutHint('paste')).toBe('Ctrl+V')
     expect(commandShortcutHint('deleteSelected')).toBe('Delete')
     expect(commandShortcutHint('duplicate')).toBe('Ctrl+D')
-    expect(commandShortcutHint('group')).toBe('Ctrl+G')
+    expect(commandShortcutHint('group')).toBe('G')
     expect(commandShortcutHint('autoLayout')).toBe('Shift+L')
     expect(commandShortcutHint('autoLayoutSelected')).toBe('L')
     expect(commandShortcutHint('armLayoutMode')).toBe('A')

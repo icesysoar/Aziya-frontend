@@ -44,10 +44,12 @@ const FLAG_TITLES: Record<string, string> = {
   'softlock': '已冻结（软锁：不跟随上游，用定在节点上的结果）',
   template: '静音（在图上，不参与计算）',
   display: '输出节点（显示旗：跑图跑到它为止）',
+  render: '渲染旗（Render，可独立于显示旗）',
+  selectableTemplate: '可选模板旗（Selectable Template）',
 };
 
 // Houdini 旗字母 → 本仓状态键（与 node-flag-family-wiring 同一套语义）；提示文案按字母取，**不按槽号** —— vop 族的槽 3 是 bypass，写死「槽 3 = 输出节点」就会骗人
-const STATE_BY_LETTER: Readonly<Record<string, string>> = { b: 'bypass', l: 'lock', K: 'softlock', t: 'template', d: 'display' };
+const STATE_BY_LETTER: Readonly<Record<string, string>> = { b: 'bypass', l: 'lock', K: 'softlock', t: 'template', d: 'display', r: 'render', f: 'selectableTemplate' };
 
 /* 一块旗标槽的悬停说明：**说自己是谁**，再补「这一下会怎样」；四槽都给（含素板），因为用户只能靠颜色认按钮 —— 没有文字时，点粉块亮黄旗会被读成「按钮错乱」 */
 function slotTitle(slot: number, token: string | null, clickable: boolean, family: string): string {
@@ -108,6 +110,8 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     frozen: !!(props.data && (props.data as Record<string, unknown>).frozen),
     // 槽 3（display）：可保存的输出节点标记，或「正在跑这一颗」；两者同格同色（sop.json 槽 3），前者跑完仍在（用户要的「看得到使用后的结果」）
     display: !!(props.data && (props.data as Record<string, unknown>).display),
+    render: !!(props.data && (props.data as Record<string, unknown>).render),
+    selectableTemplate: !!(props.data && (props.data as Record<string, unknown>).selectableTemplate),
     status: nodeStatus.value.get(props.id),
   });
   // 出错那一颗要说得出「为什么」。原宿主是那面 error 旗（已退役，Houdini 无此旗）；现在错因只留在下面瓦片的 title 上 —— 悬停瓦片即见（2026-11-29）
@@ -211,6 +215,19 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   // 图标 chip 恒渲染不动。点三角开 Node Info；不再用红描边、文字牌（err）或名字下红点。
   const isRtError = rt?.status === 'error' || nodeStatus.value.get(String(props.id)) === 'error'
   const tileBadges: HoudiniBadge[] = [...(o.badges || [])]
+  const dataRec = (props.data || {}) as Record<string, any>
+  if (!tileBadges.some((b) => b.kind === 'warning') && (dataRec.warning || dataRec.status === 'warning' || (Array.isArray(dataRec.warnings) && dataRec.warnings.length > 0))) {
+    tileBadges.push({ kind: 'warning', title: String(dataRec.warning || (Array.isArray(dataRec.warnings) ? dataRec.warnings[0] : '') || '节点警告') })
+  }
+  if (!tileBadges.some((b) => b.kind === 'message') && (dataRec.message || dataRec.status === 'message')) {
+    tileBadges.push({ kind: 'message', title: String(dataRec.message || '节点消息') })
+  }
+  if (!tileBadges.some((b) => b.kind === 'comment') && typeof dataRec.comment === 'string' && dataRec.comment.trim()) {
+    tileBadges.push({ kind: 'comment', title: String(dataRec.comment) })
+  }
+  if (!tileBadges.some((b) => b.kind === 'locked') && (dataRec.assetLocked || dataRec.bpLocked || (dataRec.locked && (dataRec.blueprintId || dataRec.assetVersion)))) {
+    tileBadges.push({ kind: 'locked', title: '节点已锁定' })
+  }
   if (isRtError && !tileBadges.some((b) => b.kind === 'error')) {
     tileBadges.push({
       kind: 'error',

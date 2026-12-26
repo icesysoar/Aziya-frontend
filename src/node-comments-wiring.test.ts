@@ -70,4 +70,17 @@ describe('C3 注释对象接线守卫：数据 → 渲染 → 保存/读回 全�
     expect(() => read('src/node-comments.ts')).not.toThrow()
     expect(read('src/node-comments.ts')).toContain('export function normalizeWorkflowComments')
   })
+
+  it('真机防回归：注释层高于 vue-flow__viewport(4)，卡片不裁切右键字号/底色菜单', () => {
+    const css = read('src/node-alpha-comment-layer.css')
+    const layer = css.match(/\.alpha-comment-layer\s*\{([^}]*)\}/)?.[1] || ''
+    const z = Number(layer.match(/z-index:\s*(\d+)/)?.[1] || 0)
+    expect(z, '低于 vue-flow__viewport 的 4 会让 pane 吃掉便签全部鼠标事件').toBeGreaterThan(4)
+    const card = css.match(/\.alpha-comment\s*\{([^}]*)\}/)?.[1] || ''
+    expect(card).toMatch(/overflow:\s*visible/)
+    const text = css.match(/\.alpha-comment__text\s*\{([^}]*)\}/)?.[1] || ''
+    expect(text, '字号档由 body inline style 下发，text 必须继承而不能被 font 简写锁死').toMatch(/font-size:\s*inherit/)
+    expect(text).not.toMatch(/font:\s*var\(/)
+    expect(read('src/node-canvas-panel.ts')).toContain('clampCommentAnchorToVisible')
+  })
 })

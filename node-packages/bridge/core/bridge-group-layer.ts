@@ -108,7 +108,7 @@ export default defineComponent({
                 width: group.width + 'px',
                 // 折叠 = 只画标题条那一条。**数据里的矩形一格不动**：成员是几何现算的，
                 // 真把矩形收薄「谁在里面」就当场改答案，展开时人会掉出去。
-                height: (group.collapsed ? HEADER_H : group.height) + 'px',
+                height: (group.collapsed || group.minimized ? HEADER_H : group.height) + 'px',
                 '--group-color': color,
             };
         }
@@ -296,7 +296,7 @@ export default defineComponent({
             const color = group.color || nextColor(idx);
             return h('div', {
                 key: 'body-' + group.id,
-                class: ['alpha-group', active ? 'is-active' : '', group.collapsed ? 'is-collapsed' : ''].filter(Boolean),
+                class: ['alpha-group', active ? 'is-active' : '', group.collapsed ? 'is-collapsed' : '', group.minimized ? 'is-minimized' : ''].filter(Boolean),
                 style: styleOf(group, color),
             });
         }
@@ -305,6 +305,7 @@ export default defineComponent({
         function renderChrome(group, idx, active) {
             const color = group.color || nextColor(idx);
             const folded = !!group.collapsed;
+            const minimized = !!group.minimized;
             const memberNodes = membersOf(group)
                 .map((id) => getNodeById(id))
                 .filter((n) => !!n);
@@ -312,7 +313,7 @@ export default defineComponent({
             const kids = childGroupCount(props.groups, group.id);
             return h('div', {
                 key: 'zone-' + group.id,
-                class: ['alpha-group__zone', active ? 'is-active' : '', folded ? 'is-collapsed' : ''].filter(Boolean),
+                class: ['alpha-group__zone', active ? 'is-active' : '', folded ? 'is-collapsed' : '', minimized ? 'is-minimized' : ''].filter(Boolean),
                 style: styleOf(group, color),
             }, [
                 h('div', {
@@ -348,6 +349,13 @@ export default defineComponent({
                     // 排在最右；它只改「画不画」，矩形与成员名单一个字都不动。
                     // 使用中不给（`interactive=false`）：不给入口就不画这颗钮 —— 与本文件上面那两句
                     // 「摆一颗按下去什么都不会发生的钮 = 假控件」是同一条口径，不是把它 disable 了留着。
+                    props.interactive ? h('button', {
+                        class: ['alpha-group__btn', 'alpha-group__btn--min'].filter(Boolean),
+                        type: 'button',
+                        title: minimized ? '还原这块框' : '最小化这块框（只留标题条）',
+                        onMousedown: (e) => { e.stopPropagation(); },
+                        onClick: (e) => { e.stopPropagation(); emit('update-group', group.id, { minimized: !minimized }); },
+                    }, minimized ? '+' : '−') : null,
                     props.interactive ? h('button', {
                         class: ['alpha-group__btn', 'alpha-group__btn--collapse'].filter(Boolean),
                         type: 'button',

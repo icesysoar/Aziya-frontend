@@ -693,6 +693,8 @@
   --an-flag-softlock: #c4e361;         /* GraphSoftLockFlag —— sop.json 槽 1 的 secondaryflag K */
   --an-flag-template: #dd7dd7;
   --an-flag-display: #308dff;
+  --an-flag-selectabletemplate: #B151BB;
+  --an-flag-render: #A779FF;
   /* 节点环浮窗（Houdini 21 GraphFlyout，2026-12-21）：圆盘/紫芯 = 显示旗/渲染旗高亮圆，
      色值抄源码 NodeGraphDark.inc GraphDisplayHighlight #44679A / GraphRenderHighlight #9273CB
      （浅色主题在下方 [data-theme] 块覆盖成 NodeGraphLight.inc #37547D）；半透明叠画布背景
@@ -937,6 +939,8 @@
 .node-editor-shell .alpha-node__plate-flag[data-on="softlock"] { fill: var(--an-flag-softlock); }
 .node-editor-shell .alpha-node__plate-flag[data-on="template"] { fill: var(--an-flag-template); }
 .node-editor-shell .alpha-node__plate-flag[data-on="display"] { fill: var(--an-flag-display); }
+.node-editor-shell .alpha-node__plate-flag[data-on="selectabletemplate"] { fill: var(--an-flag-selectabletemplate); }
+.node-editor-shell .alpha-node__plate-flag[data-on="render"] { fill: var(--an-flag-render); }
 /* 真轮廓（非 rect 形状）：data.shape='tilted' 等在 plate 里画注册表那颗真轮廓；rect 不出这层（走卡片自己的圆角，见 .alpha-node__plate 注释）。只描边不填色 ——；填色会盖住卡片染色层 --node-bg；描边取与斜切线同族的中性灰，non-scaling-stroke 防拉扁 */
 .node-editor-shell .alpha-node__plate-outline {
   fill: none;

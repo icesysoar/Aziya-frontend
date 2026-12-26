@@ -239,7 +239,7 @@ export function useNodeOperations({
     }
 
     // 牌上四块斜切槽（bypass/lock/template/display）各自可点，点一下翻对应状态；与 onToggleBypass 同一口径（新数组引用 ⇒ vue-flow 重渲染），同一份判据不另立；display（2026-11-29 改）：不再是「运行态」那一格，而是**可保存的输出节点标记；（Houdini display flag 的同义：网络里「看这一颗的输出」）。它必须能落盘、能熄灭；否则用户点完屏上什么都不留 —— 那正是「假功能」的定义；⚠ display 是**互斥**的：Houdini 一个网络只认一颗输出节点，所以点亮一颗时；把别的 display 位一起清掉（不做多输出节点那种半成品语义）
-    function onToggleNodeFlag(nodeId: string, flag: 'bypass' | 'locked' | 'muted' | 'display'): boolean {
+    function onToggleNodeFlag(nodeId: string, flag: 'bypass' | 'locked' | 'muted' | 'display' | 'render' | 'selectableTemplate' | 'template'): boolean {
         const target = nodes.value.find((n: any) => n.id === nodeId);
         if (!target) return false;
         const next = !target.data?.[flag];
