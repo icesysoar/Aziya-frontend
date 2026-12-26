@@ -5,6 +5,7 @@ import { normalizeWorkflowGroups } from './node-groups.ts'
 import { normalizeWorkflowComments } from './node-comments.ts'
 import { sanitizeCanvasViewport } from './layout-keep-f03.ts'
 import { roundTripScene, sceneFieldDiffs, type RawScene } from './scene-roundtrip-g01.ts'
+import { migrateChatWidgetValues } from './chat-migration.ts'
 
 export const SCENE_MIGRATION_SCHEMA = 'aziya-scene-migration/v1'
 export const CURRENT_WORKFLOW_VERSION = 2
@@ -20,6 +21,8 @@ export interface MigrationResult {
   changes: string[]
   nodes: number
   edges: number
+  /** 本次迁移产生了变更，调用方据此把升级后的文档写回（二次打开为 false） */
+  writeBack: boolean
 }
 
 function clone(v: any): any {
@@ -132,7 +135,19 @@ export function migrateSceneDoc(raw: any): MigrationResult {
   // C3 注释对象：旧文档没有 comments 字段 → 归一为空表；有则只做形状归一，不改写内容
   doc.comments = normalizeWorkflowComments(doc.comments)
 
-  return { doc, fromVersion: v, toVersion: CURRENT_WORKFLOW_VERSION, changes, nodes: nodes.length, edges: edges.length }
+  // 服务票 06：老聊天节点参数键随场景打开自动升级；changes 即写回凭据，二次打开为空
+  const chat = migrateChatWidgetValues(doc)
+  if (chat.changed) changes.push(...chat.changes.map((c) => `聊天参数键 ${c}`))
+
+  return {
+    doc: chat.scene,
+    fromVersion: v,
+    toVersion: CURRENT_WORKFLOW_VERSION,
+    changes,
+    nodes: nodes.length,
+    edges: edges.length,
+    writeBack: changes.length > 0,
+  }
 }
 
 /** Full migration chain: real scene → legacy doc → migrate → serialize/JSON/deserialize → field diff. */

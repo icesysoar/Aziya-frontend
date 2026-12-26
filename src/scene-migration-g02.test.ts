@@ -114,12 +114,33 @@ describe('G02 旧场景迁移：3 个真实旧版本复制自可用工作流，�
   })
 
   it('迁移幂等：二次迁移结果深等于一次；未来版本拒绝降级', () => {
-    const once = migrateSceneDoc(downgradeSceneDoc(enriched[0].raw, 0.4)).doc
-    const twice = migrateSceneDoc(once).doc
-    expect(twice).toEqual(once)
+    const first = migrateSceneDoc(downgradeSceneDoc(enriched[0].raw, 0.4))
+    const second = migrateSceneDoc(first.doc)
+    expect(second.doc).toEqual(first.doc)
+    expect(second.changes.length).toBe(0)
     expect(futureVersionError(3)).toContain('高于当前支持版本')
     expect(futureVersionError(-1)).toContain('非法工作流版本')
     expect(() => downgradeSceneDoc(enriched[0].raw, 9 as any)).toThrow('不支持的旧版本')
+  })
+
+  it('服务票 06：老聊天工作流打开即升级参数键并标记写回，二次打开变更数=0', () => {
+    const legacy = {
+      version: 1,
+      nodes: [{
+        id: 'c1', type: 'wb.conversation-content', position: { x: 0, y: 0 },
+        data: { title: '对话内容', widgetValues: { emptyText: '旧欢迎语', composerPlaceholder: '旧占位', sendLabel: '发送', unrelated: 'keep' } },
+      }],
+      edges: [],
+    }
+    const once = migrateSceneDoc(legacy)
+    expect(once.writeBack).toBe(true)
+    expect(once.changes.join('|')).toContain('聊天参数键 emptyText → empty_text')
+    expect(once.doc.nodes[0].data.widgetValues).toEqual({ empty_text: '旧欢迎语', placeholder: '旧占位', send_label: '发送', unrelated: 'keep' })
+    expect(JSON.stringify(legacy)).not.toContain('empty_text')
+    const twice = migrateSceneDoc(once.doc)
+    expect(twice.changes.length).toBe(0)
+    expect(twice.writeBack).toBe(false)
+    expect(twice.doc).toEqual(once.doc)
   })
 
   it('注释随迁移保留：旧场景迁移不改写注释对象，gap-f02-comment-node 已收口移除', () => {
