@@ -151,12 +151,10 @@ export function shellAgentDef(): Record<string, unknown> {
 }
 
 // 旧版本不删：以 `shell.agent::1.0.0` 登记别名定义，同步进版本表后旧引用解析到当前版本。
+// 只登记当前版本；旧版别名由 SHELL_AGENT_ALIASES + syncAssetVersionRegistry 解析，
+// 不把 `shell.agent::1.0.0` 塞进 nodeDefs（否则会破坏 T7 壳内置类型接缝）
 export const shellAgentDefs: Record<string, unknown> = {
   [SHELL_AGENT_TYPE]: shellAgentDef(),
-  ...Object.fromEntries(SHELL_AGENT_ALIASES.map((v) => [
-    `${SHELL_AGENT_TYPE}::${v}`,
-    { ...shellAgentDef(), assetVersion: v },
-  ])),
 }
 
 export interface ShellAgentWorkflowOpts {

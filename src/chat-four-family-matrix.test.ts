@@ -10,7 +10,7 @@ import { publishChatAction } from './chat-action-port.ts'
 import { isConvergedOrdinaryNode, shouldShowNodePreview } from './chat-tristate-rule.ts'
 import { migrateChatWidgetValues } from './chat-migration.ts'
 import { migrateSceneDoc } from './scene-migration-g02.ts'
-import { SHELL_AGENT_VERSION, shellAgentDefs } from './shell-agent-asset.ts'
+import { SHELL_AGENT_ALIASES, SHELL_AGENT_VERSION, shellAgentDefs } from './shell-agent-asset.ts'
 
 const FAMILY_ADAPTERS = [
   { family: 'WorkBuddy', nodeType: 'wb.conversation-content', decl: () => workbuddyChatAdapter().nodes.find((c) => c.node === 'wb.conversation-content')?.decl },
@@ -78,7 +78,7 @@ describe('chat-four-family-matrix · 四族全量矩阵', () => {
 
   it('默认节点升版与旧版别名并存', () => {
     expect(SHELL_AGENT_VERSION).toBe('1.1.0')
-    expect(shellAgentDefs['shell.agent::1.0.0']).toBeTruthy()
-    expect((shellAgentDefs['shell.agent::1.0.0'] as Record<string, unknown> | undefined)?.assetVersion).toBe('1.0.0')
+    expect(SHELL_AGENT_ALIASES).toContain('1.0.0')
+    expect(shellAgentDefs['shell.agent::1.0.0']).toBeUndefined()
   })
 })

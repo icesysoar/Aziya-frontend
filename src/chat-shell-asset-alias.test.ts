@@ -14,8 +14,8 @@ describe('T05 shell.agent 1.1.0 与旧版别名', () => {
     expect(reg.resolve(`${SHELL_AGENT_TYPE}::1.0.0`)).toEqual({
       base: SHELL_AGENT_TYPE, version: '1.1.0', upgraded: true, known: true,
     })
-    const aliasDef = shellAgentDefs[`${SHELL_AGENT_TYPE}::1.0.0`] as Record<string, unknown>
-    expect(aliasDef.assetVersion).toBe('1.0.0')
+    expect(SHELL_AGENT_ALIASES).toContain('1.0.0')
+    expect(shellAgentDefs[`${SHELL_AGENT_TYPE}::1.0.0`]).toBeUndefined()
     const oldNodes = [
       { id: 'agent', type: SHELL_AGENT_TYPE, data: { assetVersion: '1.0.0', widgetValues: { boards: 'chat,engine' } } },
       { id: 'legacy', type: `${SHELL_AGENT_TYPE}::1.0.0`, data: {} },
