@@ -8,6 +8,7 @@ import { hasShellPermission, requireShellPermission } from './node-permission-co
 import { checkPackageContract } from './shell-package-contract.ts'
 import { fetchStream as fetchStreamCore, type FetchStreamOptions, type FetchTextStream } from './core-fetch-stream.ts'
 import { push as pushPackageEvent } from './core-package-events.ts'
+import type { EvoxDataApi } from './core-evox-data.ts'
 
 export interface ShellServerPackageReport {
   root: string
@@ -63,10 +64,13 @@ export interface ShellServerContext {
   signal: AbortSignal
   /** REQ-01 后端执行期间向前端推送事件（经壳 WS 广播 + 包级缓冲，替代轮询） */
   emit?: (event: string, payload?: unknown) => void
+  /** r17 原版 ~/.evox 只读白名单查询（真实路径闸门由壳持有，包内禁 homedir() 拼路径） */
+  evoxData?: EvoxDataApi
 }
 
 export interface ShellServerHost {
   emitPackageEvent?: (slug: string, event: string, payload: unknown, seq?: number) => void
+  evoxData?: EvoxDataApi
   capabilities?: () => unknown
   getRunState?: (page: string) => unknown
   runWorkflow?: (page: string, opts?: Record<string, unknown>) => unknown | Promise<unknown>
@@ -182,6 +186,7 @@ export function createShellServerContext(packageRoot: string, host: ShellServerH
     emit: (event, payload) => {
       pushPackageEvent(eventSlug, event, payload, (s, e, p, seq) => host.emitPackageEvent?.(s, e, p, seq))
     },
+    evoxData: host.evoxData,
     paths: { dataRoot: DATA_ROOT, privateRoot: privateDir, packageRoot, appRoot: APP_ROOT },
     fetchJson: async (url, options) => {
       // 权限登记了才开放：manifest.permissions 里有 network.fetch 才能发请求

@@ -7,6 +7,7 @@ import { isInsideRoot } from './core-path-guard.ts'
 import { contentTypeByExt } from '../node-packages/net/core/net-content-type.ts'
 import { createWsServer } from '../node-packages/net/core/net-ws-server.ts'
 import { drain as drainPackageEvents } from './core-package-events.ts'
+import { createEvoxDataApi } from './core-evox-data.ts'
 import { MAX_MEMORY_ENTRIES, normalizeMemoryEntry, loadMemory, persistMemory, nextMemoryEntrySeq, setDeepDistillExecutor } from '../node-packages/memory/core/memory-file-store.ts'
 import { setTaskPlanLlmExecutor } from '../node-packages/task/core/task-plan-actions.ts'
 import { KB_LLM_MAX_TOKENS } from '../node-packages/kb/core/kb-llm-target.ts'
@@ -89,7 +90,7 @@ const shellServerHost = {
   runWorkflow: (page: string, opts?: Record<string, unknown>) => runWorkflow(page, opts || {}, {}),
   emitPackageEvent: (slug: string, event: string, payload: unknown, seq?: number) => {
     broadcastPackageEvent(slug, event, payload, seq)
-  },
+  },  evoxData: createEvoxDataApi(),
 }
 const shellServerPackages = await loadShellPackageServers()
 for (const [type, executor] of Object.entries(shellServerPackages.executors)) {
