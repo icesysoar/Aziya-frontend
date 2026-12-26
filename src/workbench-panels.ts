@@ -198,7 +198,11 @@ function headerTools(actions: WorkbenchAction[] | undefined, variant: 'icons' | 
         call(fn, it.id)
       },
     }, [
-      it.icon ? anWbIcon(it.icon) : (it.active ? anWbIcon('check', 12) : null),
+      it.icon
+        ? anWbIcon(it.icon)
+        : it.active
+          ? anWbIcon('check', 12)
+          : (Object.prototype.hasOwnProperty.call(it, 'active') ? h('span', { class: 'an-wb__more-item-ico-gap' }) : null),
       h('span', { class: 'an-wb__more-item-text' }, [
         h('span', { class: 'an-wb__more-item-label' }, str(it.label) || it.id),
       ]),
@@ -806,6 +810,13 @@ function sourceGroup(group: SourceControlGroup, p: SourceControlParams): VNodeCh
         }, str(a.label) || anWbIcon(a.icon || 'ellipsis')))),
       ])
     : head
+  if (group.headless === true) {
+    return h('section', { class: ['an-wb-group', 'an-wb-group--headless', expanded ? 'is-open' : 'is-closed'], 'data-group': group.id }, [
+      expanded
+        ? h('div', { class: 'an-wb-rows', role: 'list' }, (group.items || []).map((item) => sourceRow(item, p)))
+        : null,
+    ])
+  }
   return h('section', { class: ['an-wb-group', expanded ? 'is-open' : 'is-closed'], 'data-group': group.id }, [
     bar,
     expanded
@@ -1395,28 +1406,35 @@ function renderSourceControl(params: SourceControlParams): VNodeChild {
   if (stateNode) body = stateNode
   else {
     const parts: VNodeChild[] = []
-    // 原版骨架：顶层「更改」区（提交框 + 文件分组）整段可折叠；无 changes 参数时保持旧骨架
+    // 原版骨架：顶层「更改」区（标题行带快捷动作 + 提交框 + 文件分组）整段可折叠；hidden 时整区隐藏
     const changes = p.changes
+    const changesHidden = changes?.hidden === true
     const changesCollapsed = changes?.collapsed === true
-    const changesHead = changes
-      ? h('button', {
-          type: 'button',
-          class: 'an-wb-changes__head',
-          'aria-expanded': changesCollapsed ? 'false' : 'true',
-          'data-changes': 'head',
-          onClick: () => call(changes.onToggle),
-        }, [
-          h('span', { class: 'an-wb-caret' }, anWbIcon(changesCollapsed ? 'chevron-right' : 'chevron-down')),
-          h('span', { class: 'an-wb-changes__label' }, '更改'),
+    const changesToolbar = changes && Array.isArray(changes.toolbar) && changes.toolbar.length
+      ? headerTools(changes.toolbar, changes.toolbarStyle || 'icons', changes.onToolbarAction)
+      : null
+    const changesHead = changes && !changesHidden
+      ? h('div', { class: 'an-wb-changes__row' }, [
+          h('button', {
+            type: 'button',
+            class: 'an-wb-changes__head',
+            'aria-expanded': changesCollapsed ? 'false' : 'true',
+            'data-changes': 'head',
+            onClick: () => call(changes.onToggle),
+          }, [
+            h('span', { class: 'an-wb-caret' }, anWbIcon(changesCollapsed ? 'chevron-right' : 'chevron-down')),
+            h('span', { class: 'an-wb-changes__label' }, '更改'),
+          ]),
+          changesToolbar,
         ])
       : null
     if (changesHead) parts.push(changesHead)
-    if (!changesCollapsed) {
+    if (!changesHidden && !changesCollapsed) {
       const commitNode = commitBlock(p, state)
       if (commitNode) parts.push(commitNode)
     }
     const scrollParts: VNodeChild[] = []
-    if (!changesCollapsed) {
+    if (!changesHidden && !changesCollapsed) {
       const changeBody = h('div', { class: 'an-wb-changes__body', 'data-sec-body': 'changes' },
         groups.length
           ? groups.map((g) => sourceGroup(g, p))

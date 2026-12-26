@@ -102,6 +102,8 @@ export interface SourceControlItem {
 }
 
 export interface SourceControlGroup {
+  /** 顶层「更改」行已承担分组标题时，内部工作区组仅渲染文件行，不再重复标题 */
+  headless?: boolean
   id: string
   label: string
   count?: number
@@ -213,6 +215,12 @@ export interface SourceControlGraph {
 export interface SourceControlChangesSection {
   collapsed?: boolean
   onToggle?: () => void
+  /** 顶层视图开关关闭时隐藏整个「更改」区（标题行 + 提交框 + 变更列表） */
+  hidden?: boolean
+  /** 「更改」行右侧快捷动作（图标按钮或带菜单） */
+  toolbar?: WorkbenchAction[]
+  toolbarStyle?: 'icons' | 'more'
+  onToolbarAction?: (id: string) => void
 }
 
 export interface SourceControlReview {
