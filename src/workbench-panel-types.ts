@@ -418,8 +418,10 @@ export interface ChatMessage {
     files?: Array<{ id: string; path: string }>
     expanded?: boolean
   }
-  /** footer 右端元信息：小图标 + label + 竖线 + 圆环进度 + 百分比 */
+  /** footer 右端元信息：小图标 + label + 竖线 + 圆环进度 + 百分比（真实变更进度，由包侧计算） */
   meta?: { label?: string; percent?: number }
+  /** 可选消耗展示：位于操作图标与 meta 之间，渲染「消耗 ✦ xx.xx」，无字段不渲染 */
+  consumption?: { label?: string; value?: number }
 }
 export interface ChatSuggestion { id: string; title: string; detail?: string }
 export interface AgentChatWelcome {
@@ -534,6 +536,8 @@ export interface AgentChatParams extends WorkbenchPanelStateProps {
   messages?: ChatMessage[]
   welcome?: AgentChatWelcome
   followups?: ChatSuggestion[]
+  /** 推荐条右侧独立气泡按钮（原版 chat_suggest 的 add_to_chat/reference/send 入口，可选） */
+  followupBubble?: { title?: string; onClick?: () => void }
   /** 右侧对话轮次导航（包传）：>=2 轮才显示，点刻度跳到该轮用户消息 */
   timeline?: ChatTimelineItem[]
   /** 排队/全部确认提醒卡 */
@@ -817,7 +821,7 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
   'workbench.agentChat': {
     id: 'workbench.agentChat',
     label: '工作台 · TRAE 对话面板',
-    params: ['title', 'subtitle', 'badge', 'emptyText', 'headerActions', 'onHeaderAction', 'headerMenu', 'messages', 'welcome', 'followups', 'timeline', 'queue', 'rules', 'reviewBar', 'composer', 'onMessageAction', 'onToolToggle', 'onSuggestion', 'state', 'error', 'loadingText', 'empty', 'notice'],
+    params: ['title', 'subtitle', 'badge', 'emptyText', 'headerActions', 'onHeaderAction', 'headerMenu', 'messages', 'welcome', 'followups', 'followupBubble', 'timeline', 'queue', 'rules', 'reviewBar', 'composer', 'onMessageAction', 'onToolToggle', 'onSuggestion', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'agentChat',
   },

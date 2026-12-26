@@ -1614,12 +1614,12 @@ function changesCard(message: ChatMessage, p: AgentChatParams): VNodeChild {
     typeof c.deletions === 'number' ? h('span', { class: 'an-wb-msg__changes-del' }, `-${c.deletions}`) : null,
     h('span', { class: 'an-wb-msg__changes-actions' }, [
       h('button', {
-        type: 'button', class: 'an-wb-msg__changes-btn', title: '复制', 'aria-label': '复制',
+        type: 'button', class: 'an-wb-msg__changes-btn an-wb-msg__changes-btn--copy', title: '复制', 'aria-label': '复制',
         'data-change-action': 'copy-changes',
         onClick: (ev?: Event) => { ev?.stopPropagation(); call2(p.onMessageAction, message.id, 'copy-changes') },
       }, anWbIcon('copy')),
       h('button', {
-        type: 'button', class: 'an-wb-msg__changes-btn', title: '打开更改', 'aria-label': '打开更改',
+        type: 'button', class: 'an-wb-msg__changes-btn an-wb-msg__changes-btn--open', title: '打开更改', 'aria-label': '打开更改',
         'data-change-action': 'open-changes',
         onClick: (ev?: Event) => { ev?.stopPropagation(); call2(p.onMessageAction, message.id, 'open-changes') },
       }, [anWbIcon('linkExternal')]),
@@ -1647,8 +1647,16 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
     disabled: !!a.disabled,
     onClick: () => call2(p.onMessageAction, message.id, a.id),
   }, [anWbIcon(a.icon)]))
+  const consumptionValue = message.consumption?.value
+  const consumption = typeof consumptionValue === 'number'
+    ? h('span', { class: 'an-wb-msg__consumption' }, [
+        h('span', { class: 'an-wb-msg__consumption-label' }, str(message.consumption?.label) || '消耗'),
+        h('span', { class: 'an-wb-msg__consumption-icon' }, [anWbIcon('sparkle')]),
+        h('span', { class: 'an-wb-msg__consumption-value' }, consumptionValue.toFixed(2)),
+      ])
+    : null
   const meta = message.meta
-    ? h('span', { class: 'an-wb-msg__meta' }, [
+    ? h('span', { class: 'an-wb-msg__meta', 'data-meta-percent': typeof message.meta.percent === 'number' ? String(message.meta.percent) : undefined }, [
         anWbIcon('diff'),
         message.meta.label ? h('span', { class: 'an-wb-msg__meta-label' }, str(message.meta.label)) : null,
         h('span', { class: 'an-wb-msg__meta-sep' }, '|'),
@@ -1673,8 +1681,8 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
         ? h('div', { class: 'an-wb-msg__contexts' }, (message.contexts || []).map((c) => h('span', { class: 'an-wb-chip' }, `@ ${str(c.label)}`)))
         : null,
       h('div', { class: 'an-wb-msg__content' }, str(message.content)),
-      actions.length || meta
-        ? h('div', { class: 'an-wb-msg__footer' }, [actions, meta])
+      actions.length || consumption || meta
+        ? h('div', { class: 'an-wb-msg__footer' }, [actions, consumption, meta])
         : null,
     ])
   }
@@ -1706,15 +1714,15 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
           ...(message.toolsOpen !== false ? tools.map((t) => toolCard(t, message.id, p)) : []),
         ])
       : null,
-    message.changes ? changesCard(message, p) : null,
     message.content && message.content.trim()
       ? h('div', { class: 'an-wb-md', innerHTML: renderMarkdownHtml(message.content) })
       : null,
+    message.changes ? changesCard(message, p) : null,
     message.error ? h('div', { class: 'an-wb-msg__error' }, str(message.error)) : null,
     // 原版：运行中没有 TRAE+模型头，末尾三点表示进行中
     message.status === 'running' ? h('span', { class: 'an-wb-msg__typing' }, [h('i'), h('i'), h('i')]) : null,
-    actions.length || meta || message.time
-      ? h('div', { class: 'an-wb-msg__footer' }, [actions, meta, message.time ? h('span', { class: 'an-wb-msg__time' }, str(message.time)) : null])
+    actions.length || consumption || meta || message.time
+      ? h('div', { class: 'an-wb-msg__footer' }, [actions, consumption, meta, message.time ? h('span', { class: 'an-wb-msg__time' }, str(message.time)) : null])
       : null,
   ])
 }
@@ -1921,11 +1929,20 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
                   : null,
               ])
             : h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.emptyText) || '暂无消息'),
-      (p.followups || []).length
-        ? h('div', { class: 'an-wb-chat__followups' }, (p.followups || []).map((s) => h('button', {
-            type: 'button', class: 'an-wb-chat__followup', 'data-suggestion': s.id,
-            onClick: () => call2(p.onSuggestion, s.id, s.title),
-          }, [str(s.title), anWbIcon('arrowRight')])))
+      (p.followups || []).length || p.followupBubble
+        ? h('div', { class: 'an-wb-chat__followups' }, [
+            ...(p.followups || []).map((s) => h('button', {
+              type: 'button', class: 'an-wb-chat__followup', 'data-suggestion': s.id,
+              onClick: () => call2(p.onSuggestion, s.id, s.title),
+            }, [str(s.title), anWbIcon('arrowRight')])),
+            p.followupBubble
+              ? h('button', {
+                  type: 'button', class: 'an-wb-chat__followup-bubble',
+                  title: str(p.followupBubble.title) || '添加到对话', 'aria-label': str(p.followupBubble.title) || '添加到对话',
+                  onClick: () => call(p.followupBubble?.onClick),
+                }, [anWbIcon('commentDiscussion')])
+              : null,
+          ])
         : null,
     ]),
     timeline.length >= 2
@@ -2010,18 +2027,28 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
     p.reviewBar
       ? h('div', { class: 'an-wb-chat__reviewbar' }, [
           h('span', { class: 'an-wb-chat__review-label' }, [
+            anWbIcon('list'),
+            h('span', { class: 'an-wb-chat__review-dot' }),
             h('strong', {}, str(p.reviewBar.label)),
-            h('span', { class: 'an-wb-msg__changes-diff' }, [anWbIcon('unfold')]),
           ]),
           h('span', { class: 'an-wb__spacer' }),
+          h('span', { class: 'an-wb-chat__review-actions' }, [
+            h('button', {
+              type: 'button', class: 'an-wb-chat__review-discard', disabled: !!p.reviewBar.busy,
+              onClick: () => call(p.reviewBar?.onDiscard),
+            }, str(p.reviewBar.discardLabel) || '全部撤销'),
+            h('button', {
+              type: 'button', class: 'an-wb-chat__review-keep', disabled: !!p.reviewBar.busy,
+              onClick: () => call(p.reviewBar?.onKeep),
+            }, str(p.reviewBar.keepLabel) || '全部保留'),
+          ]),
           h('button', {
-            type: 'button', class: 'an-wb-chat__review-discard', disabled: !!p.reviewBar.busy,
-            onClick: () => call(p.reviewBar?.onDiscard),
-          }, str(p.reviewBar.discardLabel) || '全部撤销'),
-          h('button', {
-            type: 'button', class: 'an-wb-chat__review-keep', disabled: !!p.reviewBar.busy,
-            onClick: () => call(p.reviewBar?.onKeep),
-          }, str(p.reviewBar.keepLabel) || '全部保留'),
+            type: 'button', class: 'an-wb-chat__review-expand', title: '展开审查操作', 'aria-label': '展开审查操作',
+            onClick: (ev?: Event) => {
+              const bar = (ev?.currentTarget as HTMLElement | null)?.closest?.('.an-wb-chat__reviewbar')
+              bar?.classList.toggle('is-expanded')
+            },
+          }, [anWbIcon('chevronDown')]),
         ])
       : null,
     h('div', { class: 'an-wb-chat__composer' }, [
