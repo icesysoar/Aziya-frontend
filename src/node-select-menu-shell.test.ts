@@ -123,13 +123,9 @@ describe('createMenuShell：关闭语义', () => {
     expect(ev.defaultPrevented).toBe(true)
   })
 
-  it('nextTick 注册：挂载当下那一下 pointerdown 不误关；落定后点 root 外部调 onClose、点 root 内部不调', async () => {
+  it('统一浮层管理器：点 root 内部不调 onClose、点 root 外部调 onClose', async () => {
     const onClose = vi.fn()
     const w = mountShell({ onClose })
-    // 紧贴挂载同步派发：监听尚未注册（打开按钮那一下不应把菜单秒关）
-    pointerdown(document.body)
-    expect(onClose).not.toHaveBeenCalled()
-
     await ready()
     const inner = w.find('.shell-child').element
     pointerdown(inner)
@@ -140,6 +136,13 @@ describe('createMenuShell：关闭语义', () => {
     const outside = document.createElement('div')
     document.body.appendChild(outside)
     pointerdown(outside)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('挂载即登记（同步）：挂载当下外部 pointerdown 立即生效，不留 nextTick 空窗', () => {
+    const onClose = vi.fn()
+    mountShell({ onClose })
+    pointerdown(document.body)
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 

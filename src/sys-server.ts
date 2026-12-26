@@ -6,6 +6,8 @@ import { originAllowed, tokenFromRequest, tokenMatches } from '../node-packages/
 import { isInsideRoot } from './core-path-guard.ts'
 import { contentTypeByExt } from '../node-packages/net/core/net-content-type.ts'
 import { createWsServer } from '../node-packages/net/core/net-ws-server.ts'
+import { drain as drainPackageEvents } from './core-package-events.ts'
+import { createEvoxDataApi } from './core-evox-data.ts'
 import { MAX_MEMORY_ENTRIES, normalizeMemoryEntry, loadMemory, persistMemory, nextMemoryEntrySeq, setDeepDistillExecutor } from '../node-packages/memory/core/memory-file-store.ts'
 import { setTaskPlanLlmExecutor } from '../node-packages/task/core/task-plan-actions.ts'
 import { KB_LLM_MAX_TOKENS } from '../node-packages/kb/core/kb-llm-target.ts'
@@ -19,7 +21,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import pathMod from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createLlmRuntime } from '../node-packages/llm/core/llm-runtime.ts'
+import { createLlmRuntime, clearContextLimitCache } from '../node-packages/llm/core/llm-runtime.ts'
 // Agent 自主档案调整 —— 工具 handler 注册在本进程（agentConfigs 即存储真源）
 import { registerSelfProfileHandler } from '../node-packages/agent/core/core-self-profile-tool.ts'
 // （self 走 loadMemory/persistMemory；user 走 user-memory-store，同为各自真相源）
@@ -86,6 +88,9 @@ const shellServerHost = {
   capabilities,
   getRunState,
   runWorkflow: (page: string, opts?: Record<string, unknown>) => runWorkflow(page, opts || {}, {}),
+  emitPackageEvent: (slug: string, event: string, payload: unknown, seq?: number) => {
+    broadcastPackageEvent(slug, event, payload, seq)
+  },  evoxData: createEvoxDataApi(),
 }
 const shellServerPackages = await loadShellPackageServers()
 for (const [type, executor] of Object.entries(shellServerPackages.executors)) {
@@ -2788,6 +2793,15 @@ function handle(method, path, q, json, res, req) {
       return
     }
   }
+  // ---- REQ-01 包事件缓冲补漏（断线/订阅前漏帧）：GET /api/node-packages/<slug>/events?since=<seq> ----
+  {
+    const m = path.match(/^\/api\/node-packages\/([A-Za-z0-9._-]+)\/events$/)
+    if (m && method === 'GET') {
+      const since = Number(String((q as URLSearchParams)?.get?.('since') ?? '0')) || 0
+      send(res, 200, { ok: true, ...drainPackageEvents(m[1], since) })
+      return
+    }
+  }
   // ---- 节点包进程内调用口（2026-12-06 壳补 #1）：板 ctx.invoke → 本包 server.mjs 的 invoke(route, body, context)，不经 TCP；slug 必须命中已装载的 invoker（顺带挡路径穿越）----
   {
     const m = path.match(/^\/api\/node-packages\/([A-Za-z0-9._-]+)\/invoke$/)
@@ -2798,7 +2812,7 @@ function handle(method, path, q, json, res, req) {
       // handle() 不是 async：invoke 可能要等外部资源，异步段用 IIFE 包住，异常结构化 500 不炸进程
       void (async () => {
         try {
-          const context = createShellServerContext(entry.root, shellServerHost)
+          const context = createShellServerContext(entry.root, shellServerHost, { slug: m[1] })
           const out = await entry.invoke(String(body.route ?? ''), body.body ?? null, context)
           send(res, 200, { ok: true, value: out === undefined ? null : out })
         } catch (error) {
@@ -3026,7 +3040,7 @@ function handle(method, path, q, json, res, req) {
   if (handleMirrorRoutes({ method, path, res, send, json, USER_SETTINGS_FILE, UI_STATE_FILE, WF_VERSIONS_FILE, CUSTOM_TEMPLATES_FILE, WF_TABS_FILE })) return
 
   // ---------- 供应商 / 模型 Providers 接线 (拆至 mock/routes-settings.ts) ----------
-  if (handleProvidersWiringRoutes({ method, path, res, send, json, providersStore, providersRevision, discoverProviderModels, buildProviderSummary, providerTemplates, defaultModel, persistDefaultModel })) return
+  if (handleProvidersWiringRoutes({ method, path, res, send, json, providersStore, providersRevision, discoverProviderModels, buildProviderSummary, providerTemplates, defaultModel, persistDefaultModel, persistProviders, deletedProviderIds, invalidateDiscovery: (id: string) => { discoveredCache.delete(id) }, clearContextLimitCache, getProvidersRevision: () => providersRevision })) return
 
   // ---------- OAuth 模拟 + 插件 (拆至 mock/routes-settings.ts) ----------
   if (handleOauthPluginRoutes({ method, path, res, send, json, installedPlugins, marketplacePlugins, persistPlugins, mcpState: readMcpStateForRoutes, mcpManager })) return
@@ -3471,7 +3485,7 @@ function computeInputs(nodeId, node, edges, outputs, ctx) {
 
 
 // ---------- WebSocket 服务 + 种子会话演示数据 (P2/platform-22/) 拆至 mock/ws-server.ts ----------
-const { broadcastSwarm, broadcastChannel, broadcastTakeover, broadcastNodeAgentOp } = createWsServer({ server, tokenValid })
+const { broadcastSwarm, broadcastChannel, broadcastTakeover, broadcastNodeAgentOp, broadcastPackageEvent } = createWsServer({ server, tokenValid })
 // ③: ComfyUI 采样进度 WS 桥（/api/comfy/ws → 上游 /ws?clientId=），与主 WS 共享同一 http server；只读转发进度帧，不改任何 REST 语义；上游不可达时前端自动降级为「无实时进度、仍按 /history 轮询判完成」
 createComfyWsBridge({ server, tokenValid })
 

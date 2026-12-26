@@ -133,6 +133,8 @@ contextBridge.exposeInMainWorld('electron', {
   pickFile: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }> }) => ipcRenderer.invoke('dialog:pick-file', p || {}),
   // 原生多文件选择（节点包 ctx.pickFiles 用）→ [{path,name,size?}] | null；multi 决定是否允许多选（包侧走 ctx，不直摸 window.electron）
   pickFiles: (p?: { title?: string; filters?: Array<{ name: string; extensions: string[] }>; multi?: boolean }) => ipcRenderer.invoke('dialog:pick-files', p || {}),
+  // 原生系统通知（节点包 ctx.notify 用，contract r16）；包侧只经 ctx，不直摸 window.electron
+  notify: (p?: { title?: string; body?: string; silent?: boolean }) => ipcRenderer.invoke('notify:show', p || {}),
   // 读本地文件文本（节点包 ctx.readFileText 用，contract-12）：入参是 pickFiles 回的绝对路径；主进程三道闸，失败回 null
   readFileText: (abs: string) => ipcRenderer.invoke('file:read-text', abs),
   // 读本地图片为 data URL（节点包 ctx.readFileDataUrl 用）：主进程校验绝对路径/普通文件/图片白名单/大小上限

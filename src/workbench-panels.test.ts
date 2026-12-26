@@ -1170,7 +1170,7 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     expect(send).toMatch(/width:\s*28px/)
     expect(send).toMatch(/height:\s*28px/)
     expect(send).toMatch(/border-radius:\s*6px/)
-    expect(text).toMatch(/\.an-wb-composer-menu\s*\{[^}]*position:\s*fixed[^}]*z-index:\s*10000[^}]*\}/)
+    expect(text).toMatch(/\.an-wb-composer-menu\s*\{[^}]*position:\s*fixed[^}]*z-index:\s*var\(--an-z-popover,\s*10050\)[^}]*\}/)
     expect(text).toMatch(/\.an-wb-composer-menu\[data-composer-menu="plus"\]\s*\{[^}]*width:\s*208px/)
   })
 
@@ -1271,8 +1271,8 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
   it('C1 composer 浮窗：单一控制器 fixed 定位（不裁切），宽度 208/240/260 + 子面板 300/cqw', () => {
     const text = css().replace(/\s+/g, ' ')
     const menu = text.match(/\.an-wb-composer-menu\s*\{[^}]*\}/)?.[0] || ''
-    expect(menu, '浮窗 fixed + z-index 10000').toMatch(/position:\s*fixed/)
-    expect(menu).toMatch(/z-index:\s*10000/)
+    expect(menu, '浮窗 fixed + z-index 走 --an-z-popover').toMatch(/position:\s*fixed/)
+    expect(menu).toMatch(/z-index:\s*var\(--an-z-popover,\s*10050\)/)
     expect(menu, '主面板 padding 6px + 圆角 12px').toMatch(/padding:\s*6px/)
     expect(menu).toMatch(/border-radius:\s*12px/)
     expect(menu, 'popover 背景 + 浮层阴影').toMatch(/background:\s*var\(--an-popover, var\(--an-wb-surface\)\)/)

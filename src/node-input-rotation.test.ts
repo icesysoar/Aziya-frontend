@@ -73,10 +73,10 @@ describe('rotateInputConnections（nodegraphutils.py:1098-1129 移植）', () =>
 })
 
 describe('Shift+R 快捷键接线', () => {
-  it('Shift+R 命中 rotateInputConnections，单键 R 不命中', () => {
+  it('Shift+R 命中 rotateInputConnections，单键 R 是 Houdini 显示旗（S2 旗标热键行）', () => {
     expect(matchShortcut({ key: 'R', shiftKey: true })!.action).toBe('rotateInputConnections')
     expect(matchShortcut({ key: 'r', shiftKey: true })!.action).toBe('rotateInputConnections')
-    expect(matchShortcut({ key: 'r' })).toBeNull()
+    expect(matchShortcut({ key: 'r' })!.action).toBe('toggleDisplayFlag')
   })
 
   it('输入框内 Shift+R 不命中', () => {
@@ -88,8 +88,8 @@ describe('Shift+R 快捷键接线', () => {
     expect(matchShortcut({ key: 'f' })!.action).toBe('fitViewSingle')
     expect(matchShortcut({ key: 'z', ctrlKey: true })!.action).toBe('undo')
     expect(matchShortcut({ key: 'z', ctrlKey: true, shiftKey: true })!.action).toBe('redo')
-    // 既有单键带 Shift 仍命中（条目未声明 shift ⇒ 不敏感，保持旧语义）
-    expect(matchShortcut({ key: 'm', shiftKey: true })!.action).toBe('toggleBypass')
+    // S4 起 Shift+M 归网络框收缩到内容（Houdini organize.txt），只有不带 Shift 的单键 M 才是忽略
+    expect(matchShortcut({ key: 'm', shiftKey: true })!.action).toBe('shrinkBox')
   })
 
   it('分发与调用点接线（keymap → composable → CanvasPanel）', () => {

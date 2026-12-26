@@ -8,7 +8,7 @@
 //       工作流清单走 lib/rest.ts 的 restFetch (带鉴权) + /api/workflows/index 单一真相源;
 //       workflowList ref 照常暴露 → onPaneContextMenu 的「节点模板 ▸」子菜单零改动。
 // ============================================================================
-import { ref, nextTick } from 'vue';
+import { ref } from 'vue';
 import type { Ref } from 'vue';
 import { buildConnectionConfig } from './core-connection-config.ts';
 import { restFetch } from '../node-packages/net/core/net-rest.ts';
@@ -38,6 +38,8 @@ export interface WorkflowLoaderDeps {
     contextMenu: Ref<any>;
     /** 关闭弹出菜单 */
     closeContextMenu: () => void;
+    /** 打开弹出菜单（统一浮层管理器登记；缺省回退直写 contextMenu） */
+    openContextMenu?: (x: number, y: number, items: any[]) => void;
     /** 节点定义读取口（wireAudit 体检判必连口用，只此 registry 一份） */
     getNodeDef: (type: string) => any;
     /** 已登记节点定义表（M3-a 资产版本别名表同步用；缺省则只认壳内置资产版本） */
@@ -49,7 +51,7 @@ export interface WorkflowLoaderDeps {
 export function useWorkflowLoader(deps: WorkflowLoaderDeps) {
     const {
         nodes, edges, workflowName, batchUpdate, setStatus, clearDirty,
-        contextMenu, closeContextMenu, getNodeDef, assetDefs, loadLiteGraphWorkflow,
+        contextMenu, closeContextMenu, openContextMenu, getNodeDef, assetDefs, loadLiteGraphWorkflow,
     } = deps;
 
     // 实现要点: 工作流列表在 onMounted 中预加载到 workflowList ref,
@@ -77,15 +79,11 @@ export function useWorkflowLoader(deps: WorkflowLoaderDeps) {
         // 服务端默认 (2026-09-22 读盘唯一真相源: 本地缓存 (localStorage) 加载项退役)
         items.push({ label: '服务端默认工作流 (含蓝图展开)', action: _loadFromServerDefault });
 
-        // 弹出菜单 (复用 contextMenu 机制, 定位到屏幕中央偏上)
-        contextMenu.value = {
-            x: window.innerWidth / 2 - 120,
-            y: 120,
-            items: items,
-        };
-        nextTick(() => {
-            document.addEventListener('click', closeContextMenu, { once: true });
-        });
+        // 弹出菜单 (复用统一右键菜单机制, 定位到屏幕中央偏上) —— 外点/Esc/互斥由浮层管理器统一收
+        const x = window.innerWidth / 2 - 120;
+        const y = 120;
+        if (openContextMenu) openContextMenu(x, y, items);
+        else contextMenu.value = { x, y, items };
     }
 
     // S2 辅助: 从服务端默认工作流加载 (loadFromServer, 已含蓝图展开)

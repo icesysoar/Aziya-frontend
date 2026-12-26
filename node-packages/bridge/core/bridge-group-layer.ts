@@ -16,6 +16,8 @@ import { groupMemberIds, groupHull, groupColorAt, groupDragSet, groupPaintOrder,
 // 后者住 workflow-engine/terminal-node.ts（「单独输出」那颗 ▶ 过的就是它）。
 import { batchNext, batchAllOn } from '../../../src/core-batch-state.ts';
 import { terminalIdsOf } from '../../../src/node-terminal-node.ts';
+import { registerOverlay } from '../../../src/ui-overlay-manager.ts';
+let ctxOverlayDispose: (() => void) | null = null;
 
 /**
  * 标题条的高度取自 lib 那一份（`GROUP_HEADER_H`）—— CSS 里刻意不写 height：
@@ -108,7 +110,7 @@ export default defineComponent({
                 width: group.width + 'px',
                 // 折叠 = 只画标题条那一条。**数据里的矩形一格不动**：成员是几何现算的，
                 // 真把矩形收薄「谁在里面」就当场改答案，展开时人会掉出去。
-                height: (group.collapsed ? HEADER_H : group.height) + 'px',
+                height: (group.collapsed || group.minimized ? HEADER_H : group.height) + 'px',
                 '--group-color': color,
             };
         }
@@ -263,32 +265,24 @@ export default defineComponent({
         function onGroupContextMenu(e, group) {
             e.preventDefault();
             e.stopPropagation();
+            if (ctxOverlayDispose) { const d = ctxOverlayDispose; ctxOverlayDispose = null; d(); }
             contextMenu.value = {
                 x: e.clientX,
                 y: e.clientY,
                 group,
             };
-            // 菜单开着的时候，点哪儿都该收起来（画布上别的右键会自己重开，那也先算「关掉了旧的」）。
-            // 不挂这一条的表现就是用户说的那句：「点开后会卡死在那里，而且它上面的其他点击操作
-            // 全部都是无效的」。
-            document.addEventListener('pointerdown', onOutsidePointer, true);
-            document.addEventListener('keydown', onMenuKey, true);
-        }
-
-        function onOutsidePointer(e) {
-            const host = e && e.target;
-            if (host && host.closest && host.closest('.alpha-context-menu')) return;   // 点菜单自己不算
-            closeContextMenu();
-        }
-
-        function onMenuKey(e) {
-            if (e && (e.key === 'Escape' || e.key === 'Esc')) closeContextMenu();
+            // 外点 / Esc / 与别的浮层互斥：统一走壳的浮层管理器（不再自己挂 document 监听）。
+            ctxOverlayDispose = registerOverlay({
+                id: 'bridge-group-ctx',
+                kind: 'menu',
+                root: () => document.querySelector('[data-overlay="bridge-group-ctx"]'),
+                onDismiss: () => { contextMenu.value = null; ctxOverlayDispose = null; },
+            });
         }
 
         function closeContextMenu() {
             contextMenu.value = null;
-            document.removeEventListener('pointerdown', onOutsidePointer, true);
-            document.removeEventListener('keydown', onMenuKey, true);
+            if (ctxOverlayDispose) { const d = ctxOverlayDispose; ctxOverlayDispose = null; d(); }
         }
 
         /** 后层：只有可见矩形（画在节点底下，不吃指针） */
@@ -296,7 +290,7 @@ export default defineComponent({
             const color = group.color || nextColor(idx);
             return h('div', {
                 key: 'body-' + group.id,
-                class: ['alpha-group', active ? 'is-active' : '', group.collapsed ? 'is-collapsed' : ''].filter(Boolean),
+                class: ['alpha-group', active ? 'is-active' : '', group.collapsed ? 'is-collapsed' : '', group.minimized ? 'is-minimized' : ''].filter(Boolean),
                 style: styleOf(group, color),
             });
         }
@@ -305,6 +299,7 @@ export default defineComponent({
         function renderChrome(group, idx, active) {
             const color = group.color || nextColor(idx);
             const folded = !!group.collapsed;
+            const minimized = !!group.minimized;
             const memberNodes = membersOf(group)
                 .map((id) => getNodeById(id))
                 .filter((n) => !!n);
@@ -312,7 +307,7 @@ export default defineComponent({
             const kids = childGroupCount(props.groups, group.id);
             return h('div', {
                 key: 'zone-' + group.id,
-                class: ['alpha-group__zone', active ? 'is-active' : '', folded ? 'is-collapsed' : ''].filter(Boolean),
+                class: ['alpha-group__zone', active ? 'is-active' : '', folded ? 'is-collapsed' : '', minimized ? 'is-minimized' : ''].filter(Boolean),
                 style: styleOf(group, color),
             }, [
                 h('div', {
@@ -348,6 +343,13 @@ export default defineComponent({
                     // 排在最右；它只改「画不画」，矩形与成员名单一个字都不动。
                     // 使用中不给（`interactive=false`）：不给入口就不画这颗钮 —— 与本文件上面那两句
                     // 「摆一颗按下去什么都不会发生的钮 = 假控件」是同一条口径，不是把它 disable 了留着。
+                    props.interactive ? h('button', {
+                        class: ['alpha-group__btn', 'alpha-group__btn--min'].filter(Boolean),
+                        type: 'button',
+                        title: minimized ? '还原这块框' : '最小化这块框（只留标题条）',
+                        onMousedown: (e) => { e.stopPropagation(); },
+                        onClick: (e) => { e.stopPropagation(); emit('update-group', group.id, { minimized: !minimized }); },
+                    }, minimized ? '+' : '−') : null,
                     props.interactive ? h('button', {
                         class: ['alpha-group__btn', 'alpha-group__btn--collapse'].filter(Boolean),
                         type: 'button',
@@ -428,11 +430,11 @@ export default defineComponent({
             ];
             return h('div', {
                 class: 'alpha-context-menu',
+                'data-overlay': 'bridge-group-ctx',
                 style: {
                     position: 'fixed',
                     left: contextMenu.value.x + 'px',
                     top: contextMenu.value.y + 'px',
-                    zIndex: 10000,
                     // **必须显式吃指针**：本组件挂在 `.alpha-group-layer`（`pointer-events:none`，
                     // 为了让点击穿到节点上）里面，而 CSS 的 pointer-events 是继承的 ——
                     // 不写这一行，菜单在真浏览器里就是一块看得见、点不动的浮层。

@@ -1189,7 +1189,7 @@
 .alpha-confirm-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1900; /* 高于设置浮窗 (1800), 可在其上层弹出确认 */
+  z-index: var(--an-z-popover-modal, 10080); /* 浮层表模态档：高于设置/节点壳菜单，确认框恒在最上面 */
   display: flex;
   align-items: center;
   justify-content: center;

@@ -38,6 +38,12 @@ export interface WorkbenchMenuItem {
   icon?: string
   active?: boolean
   disabled?: boolean
+  /** 键帽/右侧提示（编辑器菜单快捷键等） */
+  shortcut?: string
+  /** 分隔线（label/id 可留空） */
+  separator?: boolean
+  /** 二级子菜单（原版 SCM 菜单的「分支 / 远程 / 储存…」） */
+  children?: WorkbenchMenuItem[]
 }
 
 /** 通用动作：壳负责按钮外观（primary/danger/disabled/active），包只收回调 id */
@@ -48,13 +54,15 @@ export interface WorkbenchAction {
   title?: string
   /** 键帽提示（编辑器空态等，如 `Ctrl+U`），壳画成键帽，包不写 kbd HTML */
   shortcut?: string
+  /** 菜单项分隔线（原生 details 菜单） */
+  separator?: boolean
   primary?: boolean
   danger?: boolean
   disabled?: boolean
   active?: boolean
   /** 原生 details 菜单项：壳画浮层，包只给语义动作；图形工具条的「筛选 / 更多」用 */
   menu?: WorkbenchAction[]
-  /** 下拉浮层直选项（SCM 工具栏 switch-branch 等）：提供后点击动作展开菜单；选中回传 item id */
+  /** 下拉浮层（编辑器「更多操作」等）：与 items 同义，供 headerTools icons 变体渲染 real 菜单 */
   items?: WorkbenchMenuItem[]
   onSelectItem?: (id: string) => void
 }
@@ -94,6 +102,8 @@ export interface SourceControlItem {
 }
 
 export interface SourceControlGroup {
+  /** 顶层「更改」行已承担分组标题时，内部工作区组仅渲染文件行，不再重复标题 */
+  headless?: boolean
   id: string
   label: string
   count?: number
@@ -136,8 +146,8 @@ export interface SourceControlCommitBox {
 export interface SourceControlGraphRef {
   id: string
   label: string
-  /** 语义种类：分支/HEAD/标签（壳决定配色，不收色值） */
-  kind?: 'branch' | 'head' | 'tag'
+  /** 语义种类：本地分支/HEAD/标签/远程引用/基准引用（壳决定配色，不收色值） */
+  kind?: 'branch' | 'head' | 'tag' | 'remote' | 'base'
 }
 
 export interface SourceControlGraphFile {
@@ -157,7 +167,7 @@ export interface SourceControlGraphHover {
   subject?: string
   body?: string[]
   files?: string
-  refs?: string[]
+  refs?: Array<string | { label: string; kind?: 'branch' | 'head' | 'tag' | 'remote' | 'base' }>
   hash?: string
 }
 
@@ -205,6 +215,12 @@ export interface SourceControlGraph {
 export interface SourceControlChangesSection {
   collapsed?: boolean
   onToggle?: () => void
+  /** 顶层视图开关关闭时隐藏整个「更改」区（标题行 + 提交框 + 变更列表） */
+  hidden?: boolean
+  /** 「更改」行右侧快捷动作（图标按钮或带菜单） */
+  toolbar?: WorkbenchAction[]
+  toolbarStyle?: 'icons' | 'more'
+  onToolbarAction?: (id: string) => void
 }
 
 export interface SourceControlReview {
@@ -236,6 +252,32 @@ export interface SourceControlReview {
     files?: Array<{ id: string; label: string; title?: string }>
     onFile?: (id: string) => void
   }
+  /** 智能体审查运行态：idle/running/done/empty/error */
+  status?: 'idle' | 'running' | 'done' | 'empty' | 'error'
+  /** 运行中状态文案（如「智能体正在审查您的变更以查找问题...」） */
+  progress?: string
+  /** 审查发现的问题列表（原版「问题」分组）：逐条修复/忽略 */
+  issues?: Array<{
+    id: string
+    file?: string
+    line?: number
+    severity?: string
+    message: string
+    status?: 'open' | 'fixing' | 'fixed' | 'dismissed'
+  }>
+  /** 问题汇总文案（如「发现 2 个潜在问题」/「未发现问题」） */
+  issuesSummary?: string
+  /** 审查失败文案（原版「智能体审查失败。请稍后再试。」） */
+  error?: string
+  /** 模型生成的摘要文本（原版「摘要」块） */
+  summaryText?: string
+  onFixIssue?: (id: string) => void
+  onDismissIssue?: (id: string) => void
+  onDismissAll?: () => void
+  onFixAll?: () => void
+  onRerun?: () => void
+  onClearSummary?: () => void
+  onCopyFeedback?: () => void
 }
 
 /** 面板通用空态：统一 title/hint/actions；text 是资源管理器/终端的单行文字空态 */
@@ -418,8 +460,10 @@ export interface ChatMessage {
     files?: Array<{ id: string; path: string }>
     expanded?: boolean
   }
-  /** footer 右端元信息：小图标 + label + 竖线 + 圆环进度 + 百分比 */
+  /** footer 右端元信息：小图标 + label + 竖线 + 圆环进度 + 百分比（真实变更进度，由包侧计算） */
   meta?: { label?: string; percent?: number }
+  /** 可选消耗展示：位于操作图标与 meta 之间，渲染「消耗 ✦ xx.xx」，无字段不渲染 */
+  consumption?: { label?: string; value?: number }
 }
 export interface ChatSuggestion { id: string; title: string; detail?: string }
 export interface AgentChatWelcome {
@@ -534,6 +578,8 @@ export interface AgentChatParams extends WorkbenchPanelStateProps {
   messages?: ChatMessage[]
   welcome?: AgentChatWelcome
   followups?: ChatSuggestion[]
+  /** 推荐条右侧独立气泡按钮（原版 chat_suggest 的 add_to_chat/reference/send 入口，可选） */
+  followupBubble?: { title?: string; onClick?: () => void }
   /** 右侧对话轮次导航（包传）：>=2 轮才显示，点刻度跳到该轮用户消息 */
   timeline?: ChatTimelineItem[]
   /** 排队/全部确认提醒卡 */
@@ -817,7 +863,7 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
   'workbench.agentChat': {
     id: 'workbench.agentChat',
     label: '工作台 · TRAE 对话面板',
-    params: ['title', 'subtitle', 'badge', 'emptyText', 'headerActions', 'onHeaderAction', 'headerMenu', 'messages', 'welcome', 'followups', 'timeline', 'queue', 'rules', 'reviewBar', 'composer', 'onMessageAction', 'onToolToggle', 'onSuggestion', 'state', 'error', 'loadingText', 'empty', 'notice'],
+    params: ['title', 'subtitle', 'badge', 'emptyText', 'headerActions', 'onHeaderAction', 'headerMenu', 'messages', 'welcome', 'followups', 'followupBubble', 'timeline', 'queue', 'rules', 'reviewBar', 'composer', 'onMessageAction', 'onToolToggle', 'onSuggestion', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'agentChat',
   },

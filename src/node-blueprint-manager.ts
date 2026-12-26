@@ -12,8 +12,15 @@ import { logger } from './core-logger.ts';
 
 // S 批：REST 一律绝对地址（避免依赖 dev proxy，脱离 dev 时相对地址打 :5173 达 8787 后端失败）
 import { getHttpBase } from './core-connection-config.ts';
-import { hdaTypeRefOf, normalizeBlueprintNamespace, readBlueprintHdaMeta, withBlueprintHdaMeta } from './blueprint-hda.ts';
+import { SHELL_BLUEPRINT_NAMESPACE, blueprintInternalNameOf, compareBlueprintTypeVersions, hdaTypeRefOf, normalizeBlueprintNamespace, readBlueprintHdaMeta, withBlueprintHdaMeta } from './blueprint-hda.ts';
 import { deleteHdaType, listHdaTypes, resolveHdaRef, upsertHdaType } from './hda-type-registry.ts';
+import { canonicalBlueprintDef } from './node-blueprint-ref.ts';
+import { currentBlueprintEntryOf, preferredBlueprintDefinitionId } from './blueprint-discovery.ts';
+import { isShellBuiltinType } from './shell-builtin-defs.ts';
+import { recoverMissingAssetDeps, type BlueprintDepRecoveryRow } from './blueprint-dep-recovery.ts';
+import { nodeRegistry } from './node-package-registry.ts';
+import { nodeGraph } from './node-graph.ts';
+import { registeredNodeTypeIds } from './node-registry.ts';
 const REST_BASE = (typeof process !== 'undefined' && process.env && process.env.ALPHA_REST_BASE) || getHttpBase();
 
 let _blueprintDefs = null;      // { uuid: sg_def }
@@ -26,6 +33,11 @@ let _lastLoadError = '';
 /** 最近一次清单读取的失败原因；空串 = 这次读成功了（或还没读过）。 */
 export function blueprintDefsError(): string {
   return _lastLoadError;
+}
+
+/** 当前内存里的蓝图定义快照（只读；给信息窗/帮助等同步读者用，缺省空表）。 */
+export function blueprintDefsSnapshot(): Record<string, unknown> {
+  return _blueprintDefs || {};
 }
 
 // ─── HDA 类型注册表桥接：蓝图定义即资产类型，文档侧只留引用 ────────────
@@ -95,10 +107,45 @@ export async function loadBlueprintDefs(forceRefresh = false) {
  * @param {string} idOrName 蓝图 UUID 或名称
  * @returns {Object|null} 蓝图定义
  */
+/**
+ * 按名字/内部名找「当前生效版本」：资产库切换（useBlueprintDefinition 的 preferred）优先；
+ * 没选过就返回 null，交回原 name_index / 注册表回落，不改变老缓存行为。
+ */
+function preferredBlueprintDefOf(idOrName) {
+  if (!_blueprintDefs) return null;
+  const key = String(idOrName ?? '').trim();
+  if (!key) return null;
+  const hits = [];
+  for (const [k, raw] of Object.entries(_blueprintDefs)) {
+    if (k === key) continue; // 精确 id 命中已由调用方先行返回
+    const c = canonicalBlueprintDef(raw, k);
+    if (!c) continue;
+    const meta = readBlueprintHdaMeta(c);
+    const stem = String(c.name || c.display_name || c.id || '').trim();
+    if (!stem) continue;
+    const internal = blueprintInternalNameOf(meta, stem);
+    if (c.id === key || c.name === key || c.display_name === key || internal === key) {
+      hits.push({ def: c, key: meta.namespace + '::' + stem });
+    }
+  }
+  if (!hits.length) return null;
+  // 同名多版本：只认同 namespace+干名 的会话偏好；不同归属同名不互相猜
+  for (const h of hits) {
+    const prefId = preferredBlueprintDefinitionId(h.key);
+    if (!prefId) continue;
+    const picked = hits.find((x) => x.def.id === prefId);
+    if (picked) return picked.def;
+  }
+  return null;
+}
+
 export function getBlueprintDef(idOrName) {
   if (_blueprintDefs) {
     // 优先 UUID 精确匹配
     if (_blueprintDefs[idOrName]) return _blueprintDefs[idOrName];
+    // 资产库/「使用这个定义」切过的生效版本优先于默认 name_index（画布与引用按名字解析时跟着所选那份走）
+    const active = preferredBlueprintDefOf(idOrName);
+    if (active) return active;
     // 名称兜底匹配
     const uuid = _blueprintNameIndex?.[idOrName];
     if (uuid && _blueprintDefs[uuid]) return _blueprintDefs[uuid];
@@ -114,6 +161,160 @@ export function getBlueprintDef(idOrName) {
 function getBlueprintNames() {
   if (!_blueprintNameIndex) return [];
   return Object.keys(_blueprintNameIndex);
+}
+
+// ─── Asset Manager 式资产库：来源查看 / 同名多版本切换 / 卸载本地副本 ─────
+
+const ASSET_LIBRARY_LABELS = { user: '用户库', workflow: '工作流带入', builtin: '内置库' };
+
+/** 内置资产判据：shell 归属、壳内置类型名，或定义元数据显式标了内置。内置只读不可卸载。 */
+function isBuiltinBlueprintAsset(def, meta, stem) {
+  const params = def && typeof def === 'object' && def.params && typeof def.params === 'object' ? def.params : {};
+  const slot = params.__hda && typeof params.__hda === 'object' ? params.__hda : {};
+  if (slot.builtin === true || slot.source === 'builtin' || slot.source === 'shell' || slot.origin === 'builtin') return true;
+  const ns = String(meta?.namespace || '');
+  if (ns === SHELL_BLUEPRINT_NAMESPACE || ns.startsWith(SHELL_BLUEPRINT_NAMESPACE + '.')) return true;
+  return isShellBuiltinType(stem);
+}
+
+// 「已安装清单是否已被观测到」：启动早期/纯清单单测里两张注册表都还空时，不把「尚未装载任何包」
+// 误判成「所有节点包都缺」；一旦观测到任一已安装包（或显式传入 installed），缺依赖判红即按真实集合生效。
+let _assetDepInventorySeen = false;
+
+/**
+ * 当前已安装节点包的现算集合（包 id + 节点类型，含版本后缀原样；去版本由 recoverMissingAssetDeps 统一做）。
+ * 唯一真相源（三处并集）：NodeRegistry（市场安装/卸载/启停）+ nodeGraph（磁盘/内建装载的常驻包）+
+ * 壳节点定义表 `_nodesDef`（真实运行期画布/节点库读取的那张表，已按未装载节点包剪枝；G9 真机实测：
+ * 仅读前两处时隔离实例清单为 0 条，缺依赖判定被 gate 关掉，所有蓝图误显示「可用」）。
+ * 不缓存：每次刷新资产清单都重新取，因此卸载后立即缺、补齐后立即恢复，无需重启/重开图。
+ */
+function installedNodePackageInventory() {
+  const out = new Set<string>();
+  try {
+    for (const p of nodeRegistry.listPackages()) {
+      if (!p || p.enabled === false) continue;
+      if (p.id) out.add(String(p.id));
+      for (const t of (p.nodeTypes || [])) out.add(String(t));
+    }
+  } catch { /* 注册表未就绪按空清单处理 */ }
+  try {
+    for (const rec of nodeGraph.recordsLoaded()) {
+      if (!rec || (rec.scope && rec.scope.disposed)) continue;
+      if (rec.id) out.add(String(rec.id));
+      const manifest = rec.manifest || {};
+      for (const t of (Array.isArray(manifest.types) ? manifest.types : [])) out.add(String(t));
+    }
+  } catch { /* 图池未就绪按空清单处理 */ }
+  try {
+    for (const t of registeredNodeTypeIds()) out.add(String(t));
+  } catch { /* 节点定义表未就绪按空清单处理 */ }
+  if (out.size > 0) _assetDepInventorySeen = true;
+  return out;
+}
+
+/**
+ * 资产库清单（Asset Manager 式入口的数据判据）：
+ * 每行给出名字、版本、来源库、内置/本地、可用状态与是否当前生效版本；
+ * 同名多版本都列出并标出当前生效那份（由 useBlueprintDefinition 偏好决定，缺省最高 typeVersion）。
+ * 票 04 / G9：接通资产级缺依赖恢复——按当前已安装节点包集合判定蓝图依赖（节点 type 引用 +
+ * HDA dependencies，版本后缀不参与身份）；缺包时该行 available=false / status=不可用（标红态）/
+ * availabilityReason 写明「缺少节点包：xxx、yyy」，补齐后下一次刷新即自动转回可用。
+ * @param {Object} defs 蓝图定义表（/api/subgraph/defs 的 defs）
+ * @param {Iterable<string>} [installed] 可选的已安装包/类型集合（测试或调用方显式传入；缺省现算）
+ * @returns {Array<Object>}
+ */
+export function assetLibraryEntries(defs, installed = undefined) {
+  const table = defs && typeof defs === 'object' && !Array.isArray(defs) ? defs : {};
+  const explicitInstalled = installed !== undefined && installed !== null;
+  const installedInventory = explicitInstalled ? installed : installedNodePackageInventory();
+  const inventorySize = installedInventory instanceof Set
+    ? installedInventory.size
+    : (Array.isArray(installedInventory) ? installedInventory.length : 1);
+  const gateDeps = explicitInstalled || inventorySize > 0 || _assetDepInventorySeen;
+  const recovery = gateDeps ? recoverMissingAssetDeps(table, installedInventory) : null;
+  const rawRows = [];
+  const groupCount = new Map();
+  for (const [k, raw] of Object.entries(table)) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const canonical = canonicalBlueprintDef(raw, k);
+    const base = canonical || raw;
+    const meta = readBlueprintHdaMeta(base);
+    const id = String(base.id || raw.id || k || '').trim();
+    const stem = String(base.name || base.display_name || raw.name || id).trim();
+    if (!id || !stem) continue;
+    const label = String(base.display_name || raw.display_name || stem);
+    const builtin = isBuiltinBlueprintAsset(base, meta, stem);
+    const source = builtin ? 'builtin' : (meta.source === 'workflow' ? 'workflow' : 'user');
+    const groupKey = meta.namespace + '::' + stem;
+    groupCount.set(groupKey, (groupCount.get(groupKey) || 0) + 1);
+    const depRow = recovery ? (recovery.byKey[k] as BlueprintDepRecoveryRow | undefined) : null;
+    const available = depRow ? depRow.available : !!canonical;
+    const availabilityReason = depRow
+      ? depRow.reason
+      : (canonical ? '' : '定义缺少节点与接口内容，无法展开');
+    rawRows.push({
+      id,
+      name: label,
+      stem,
+      label,
+      internalName: blueprintInternalNameOf(meta, stem),
+      namespace: meta.namespace,
+      category: String(base.category || raw.category || '用户'),
+      version: Number(base.version || raw.version || 1) || 1,
+      assetVersion: meta.assetVersion,
+      typeVersion: meta.typeVersion,
+      source,
+      library: ASSET_LIBRARY_LABELS[source],
+      libraryLabel: ASSET_LIBRARY_LABELS[source] + ' · ' + meta.namespace,
+      builtin,
+      local: !builtin,
+      uninstallable: !builtin,
+      available,
+      status: available ? '可用' : '不可用',
+      availabilityReason,
+      missingDeps: depRow ? depRow.missing : [],
+      missingPackages: depRow ? depRow.missingPackages : [],
+      recoveryReason: depRow ? depRow.recoveryReason : (available ? '依赖齐全' : ''),
+      openable: available,
+      openNotice: depRow ? depRow.openNotice : (available ? '' : '无法打开蓝图「' + label + '」：定义缺少节点与接口内容'),
+      isActive: false,
+      key: groupKey,
+      versionCount: 0,
+    });
+  }
+  const rows = rawRows.map((row) => {
+    const cur = currentBlueprintEntryOf(row.id, table);
+    return {
+      ...row,
+      isActive: !!(cur && cur.id === row.id),
+      versionCount: groupCount.get(row.key) || 1,
+    };
+  });
+  return rows.sort((a, b) =>
+    a.stem.localeCompare(b.stem, 'zh-CN')
+    || compareBlueprintTypeVersions(b.typeVersion, a.typeVersion)
+    || (b.version - a.version)
+    || String(a.id).localeCompare(String(b.id)));
+}
+
+/**
+ * 卸载本地副本：仅本地来源可卸载；内置资产直接拒绝。
+ * 走后端 /api/subgraph/delete（按 id 精确删这份，不连带同名其它版本）并刷新蓝图缓存。
+ * @returns {Promise<{ok: boolean, id?: string, name?: string, reason?: string, error?: string}>}
+ */
+export async function uninstallAssetLibraryEntry(idOrName, defs) {
+  const key = String(idOrName ?? '').trim();
+  if (!key) return { ok: false, reason: 'not-found', error: '缺少要卸载的资产 id' };
+  const table = defs && typeof defs === 'object' && !Array.isArray(defs) ? defs : (_blueprintDefs || {});
+  const entry = assetLibraryEntries(table).find((e) => e.id === key || e.key === key || e.internalName === key) || null;
+  if (!entry) return { ok: false, reason: 'not-found', error: '资产不在清单里：' + key };
+  if (entry.builtin) return { ok: false, reason: 'builtin', error: '内置资产不可卸载：' + entry.name };
+  try {
+    await deleteSubgraph(entry.id);
+    return { ok: true, id: entry.id, name: entry.name };
+  } catch (e) {
+    return { ok: false, reason: 'error', error: (e && e.message) ? String(e.message) : String(e) };
+  }
 }
 
 // ─── 工作流展开: 蓝图引用 → 完整定义 ──────────────────────────────────
@@ -541,5 +742,7 @@ if (typeof window !== 'undefined') {
     remapSubgraphIds,
     saveSubgraph,
     deleteSubgraph,
+    assetLibraryEntries,
+    uninstallAssetLibraryEntry,
   };
 }

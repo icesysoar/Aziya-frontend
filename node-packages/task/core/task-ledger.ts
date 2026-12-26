@@ -262,10 +262,26 @@ export function countOpen(rows: LedgerRow[]): number {
 export function blockingOthers(doc: string): string[] {
   const rows = parseLedger(doc)
   const textOfOthers = rows.map((r) => `${r.task} ${r.basis} ${r.status}`)
+  // 一次 token 化建「词 → 出现过的行号」倒排，替掉原先 n×n×(indexOf O(n) + new RegExp) 的 O(n³)。
+  // token 字符类与 `\b` 的单词字符一致（再加连字符，T-001 这类 id 才完整），边界口径不变；
+  // 非该字符类的异常 id 回落到原来的正则逐行扫，保证任何形状的 id 都逐例同口径。
+  const index = new Map<string, number[]>()
+  for (let j = 0; j < textOfOthers.length; j++) {
+    const tokens = textOfOthers[j].match(/\b[A-Za-z0-9_-]+\b/g)
+    if (!tokens) continue
+    for (const token of tokens) {
+      let lines = index.get(token)
+      if (!lines) { lines = []; index.set(token, lines) }
+      lines.push(j)
+    }
+  }
   const blocked: string[] = []
-  for (const r of rows) {
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]
     if (!isOpenStatus(r.status)) continue
-    const mentioned = textOfOthers.some((t, i) => i !== rows.indexOf(r) && new RegExp(`\\b${r.id}\\b`).test(t))
+    const mentioned = /^[A-Za-z0-9_-]+$/.test(r.id)
+      ? (index.get(r.id)?.some((j) => j !== i) ?? false)
+      : textOfOthers.some((t, j) => j !== i && new RegExp(`\\b${r.id}\\b`).test(t))
     if (mentioned) blocked.push(r.id)
   }
   return [...new Set(blocked)]

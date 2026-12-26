@@ -1,7 +1,6 @@
 // @ts-nocheck
 /* use-context-menu.ts — 画布三类右键菜单 (节点 / 连线 / 空白) 的构建与关闭；从 canvas-panel.ts 拆出（超行数文件治理，纯代码搬移不改行为）；菜单数据 = { x, y, items: [{label, action, submenu?, disabled?}] } 写入 contextMenu ref；渲染见 CanvasPanel render 内 renderMenuItems (menu-render.ts)；所有 setup 闭包符号经 deps 注入 (与 useDragAndKeys / useWorkflowPersistence 同法) */
 
-import { nextTick } from 'vue';
 import { DEFAULT_COLORS } from './node-groups.ts';
 // 画布右键「形状」子菜单：与属性栏共用形状清单/真 outline/写口，构建逻辑是纯函数（可单测）
 import { buildNodeShapeMenu } from './node-shape-menu.ts';
@@ -31,9 +30,11 @@ import { comfyViewUrl, type ComfyImageRef } from '../node-packages/comfy/core/co
 // 「添加图」那块空框的形状与色档轮转、以及「它套在谁家里」的判据都在 lib/node-groups.ts；一份（这里曾自带第二份色板，并把没归一的条目直接塞进数组）
 import { makeGroup, groupParentId } from './node-groups.ts';
 import { getHttpBase } from './core-connection-config.ts';
+import { listNavBookmarks } from './node-nav-bookmarks.ts';
 import { isDisplayFlag } from './node-display-flag.ts';
 import { getCommand } from './shell-command-registry.ts';
 import type { MenuEntry } from './ui-menu-schema.ts';
+import { registerOverlay } from './ui-overlay-manager.ts';
 
 /** 命令派生菜单项：带 commandId 便于验收命令来源 */
 export type CommandMenuItem = MenuEntry & { commandId?: string };
@@ -186,17 +187,26 @@ export function useContextMenu(deps) {
     onSave, onSaveAsFile, onExportWorkflow, onImportWorkflow,
   } = deps;
 
-        // 关闭右键菜单
+        // 右键菜单的关闭与互斥统一走壳浮层管理器（ui-overlay-manager）：
+        // 外部 pointerdown / contextmenu / Esc / 新菜单打开都在那一处结算；
+        // 旧的 document click + once 会被节点/画布的 stopPropagation 拦掉，菜单就永久残留。
+        let disposeCtxOverlay: (() => void) | null = null;
         function closeContextMenu() {
             contextMenu.value = null;
-            document.removeEventListener('keydown', onMenuEscClose);
+            if (disposeCtxOverlay) { const d = disposeCtxOverlay; disposeCtxOverlay = null; d(); }
         }
-
-        // Esc 键关闭菜单 (作为 keydown 监听器, once 模式)
-        function onMenuEscClose(e) {
-            if (e.key === 'Escape') {
-                closeContextMenu();
-            }
+        function openContextMenu(x: number, y: number, items: any[]) {
+            if (disposeCtxOverlay) { const d = disposeCtxOverlay; disposeCtxOverlay = null; d(); }
+            contextMenu.value = { x, y, items };
+            disposeCtxOverlay = registerOverlay({
+                id: 'canvas-context-menu',
+                kind: 'menu',
+                root: () => document.querySelector('[data-overlay="canvas-context"]'),
+                onDismiss: () => {
+                    contextMenu.value = null;
+                    disposeCtxOverlay = null;
+                },
+            });
         }
 
         // 菜单越界翻转定位；估算菜单尺寸 (min-width 180, 单项高度 ~28px, 分隔线 9px)；若右溢出则左翻 (x - menuW), 若下溢出则上翻 (y - menuH)；clampMenuPosition 已抽至 ./menu-position.ts (import)
@@ -548,11 +558,7 @@ export function useContextMenu(deps) {
             items.push(...contributed);
             // 越界翻转定位
             const pos = clampMenuPosition(e.clientX, e.clientY);
-            contextMenu.value = { x: pos.x, y: pos.y, items };
-            nextTick(() => {
-                document.addEventListener('click', closeContextMenu, { once: true });
-                document.addEventListener('keydown', onMenuEscClose, { once: true });
-            });
+            openContextMenu(pos.x, pos.y, items);
         }
 
         // 连线右键菜单 — 断开连线 / 选中 / 信息；vue-flow edgeContextMenu 事件参数: { event, edge }
@@ -569,9 +575,7 @@ export function useContextMenu(deps) {
             const srcLabel = srcNode?.data?.title || srcNode?.data?.label || edge.source;
             const tgtLabel = tgtNode?.data?.title || tgtNode?.data?.label || edge.target;
             const pos = { x: e.clientX, y: e.clientY };
-            contextMenu.value = {
-                x: pos.x, y: pos.y,
-                items: [
+            const edgeItems = [
                     {
                         label: '断开连线 (' + commandShortcutHint('deleteSelected') + ')',
                         action: () => {
@@ -589,12 +593,25 @@ export function useContextMenu(deps) {
                             setStatus('已断开 ' + bundle.length + ' 条连线: ' + srcLabel + ' → ' + tgtLabel, 'info');
                         },
                     },
+                    {
+                        label: '选中两端节点',
+                        action: () => {
+                            nodes.value = nodes.value.map(n => ({ ...n, selected: n.id === edge.source || n.id === edge.target }));
+                            setStatus('已选中连线两端: ' + srcLabel + ' / ' + tgtLabel, 'info');
+                        },
+                    },
+                    {
+                        label: '只断开这一条',
+                        action: () => {
+                            const before = edges.value.length;
+                            edges.value = edges.value.filter(ed => ed.id !== edge.id);
+                            pushHistory();
+                            setStatus((before > edges.value.length ? '已断开单条连线: ' : '该连线已不存在: ') + srcLabel + ' → ' + tgtLabel, 'info');
+                        },
+                    },
                     // （「选中连线」已删 —— 右键那一刻本函数就已单选这条线（上方 L451）；这个项是同一件事的第二颗按钮；「连线信息」只回显一遍句柄名，无操作
-                ],
-            };
-            // 右键菜单 Esc 关闭
-            const onMenuEscClose = () => { contextMenu.value = null; };
-            document.addEventListener('keydown', onMenuEscClose, { once: true });
+                ];
+            openContextMenu(pos.x, pos.y, edgeItems);
         }
 
         // vue-flow paneContextMenu 事件参数: { event }
@@ -697,6 +714,10 @@ export function useContextMenu(deps) {
                     onAutoLayoutSelected: () => { commandHandlers?.autoLayoutSelected?.(); },
                 }),
                 { label: '对齐与布局 ▸', submenu: layoutSubmenu, disabled: false },
+                { label: '位置书签', submenu: [
+                    { label: '保存当前位置为书签', action: () => { window.dispatchEvent(new CustomEvent('alpha-nav-bookmark-add')); } },
+                    ...listNavBookmarks().map(b => ({ label: '跳到：' + b.name, action: () => { window.dispatchEvent(new CustomEvent('alpha-nav-bookmark-restore', { detail: { id: b.id } })); } })),
+                ] },
                 // （节点没有展开态了，这两个动作没有可作用的对象）。
                 null,
                 // ui 六轮: 自动保存已删, 本项曾为保存主入口；→ use-workflow-tabs.onSaveWorkflow)，画布空白右键不再挂「保存工作流」；两处入口并存时用户分不清哪个才是真上盘 (实测即「保存的东西好像不一样」)；Ctrl+S 仍走同一 onSaveWorkflow，不作为菜单项出现
@@ -706,11 +727,7 @@ export function useContextMenu(deps) {
             ];
             // 越界翻转定位 (6 项菜单)
             const pos = clampMenuPosition(e.clientX, e.clientY, 6);
-            contextMenu.value = { x: pos.x, y: pos.y, items };
-            nextTick(() => {
-                document.addEventListener('click', closeContextMenu, { once: true });
-                document.addEventListener('keydown', onMenuEscClose, { once: true });
-            });
+            openContextMenu(pos.x, pos.y, items);
         }
 
         // 屏幕坐标 → 画布流坐标：交给 CanvasPanel 注入的 flowPointAt，公式只在 canvas-geometry.screenToFlow。
@@ -720,7 +737,7 @@ export function useContextMenu(deps) {
 
   return {
     closeContextMenu,
-    onMenuEscClose,
+    openContextMenu,
     onNodeContextMenu,
     onEdgeContextMenu,
     onPaneContextMenu,

@@ -192,6 +192,7 @@ describe('A1–A4 单一出处守卫', () => {
         code: cmd.key.byCode,
         ctrlKey: cmd.key.mod === 'ctrl',
         shiftKey: !!cmd.key.shift,
+        altKey: !!cmd.key.altKey,
       }, cmd.scope)
       expect(hit && hit.action, `主键位应命中 ${cmd.id}`).toBe(cmd.id)
     }

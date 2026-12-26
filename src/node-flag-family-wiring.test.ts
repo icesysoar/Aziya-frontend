@@ -59,8 +59,8 @@ describe('族旗标接线（node-flag-family-wiring）', () => {
 
   it('⑧ 点击派发与显示同源（不能显示一套、点下去另一套）', () => {
     const registry = src('node-registry.ts')
-    expect(registry).toMatch(/flagKeyAtSlot/)
-    expect(registry).toMatch(/flagFamilyForType/)
+    expect(registry).toMatch(/dispatchNodeFlagToggle/)
+    expect(registry).toMatch(/node-tile-view/)
     expect(registry).not.toMatch(/const flagMap = \{ 0: 'bypass'/)
   })
 

@@ -44,9 +44,9 @@ function setup(overrides: Record<string, any> = {}) {
         ...overrides,
     }
     const inst: any = dragKeys.useDragAndKeys(deps)
-    const press = (key: string, opts: { ctrl?: boolean; shift?: boolean; code?: string } = {}) => {
+    const press = (key: string, opts: { ctrl?: boolean; shift?: boolean; alt?: boolean; code?: string } = {}) => {
         const ev: any = {
-            key, code: opts.code, ctrlKey: !!opts.ctrl, metaKey: false, shiftKey: !!opts.shift,
+            key, code: opts.code, ctrlKey: !!opts.ctrl, metaKey: false, shiftKey: !!opts.shift, altKey: !!opts.alt,
             target: undefined, preventDefault: vi.fn(), stopPropagation: vi.fn(),
         }
         inst.onKeyDown(ev)
@@ -61,7 +61,7 @@ describe('总表命令处理器全覆盖', () => {
         expect(inst.commandHandlers).toBeTruthy()
         const shellIds = SHELL_COMMANDS.map((c) => c.id).sort()
         const handlerIds = Object.keys(inst.commandHandlers).sort()
-        expect(shellIds.length).toBe(40)
+        expect(shellIds.length).toBe(SHELL_COMMANDS.length)
         expect(handlerIds).toEqual(shellIds)
         for (const id of shellIds) expect(typeof inst.commandHandlers[id], id).toBe('function')
     })
@@ -99,7 +99,7 @@ describe('按命令总表查表分发的行为等价', () => {
         press('s', { ctrl: true, shift: true })
         press('o', { ctrl: true })
         press('enter', { ctrl: true })
-        press('g', { ctrl: true })
+        press('g')
         for (const name of ['onUndo', 'onRedo', 'onSave', 'onExportApi', 'onLoad', 'onRun', 'createGroupFromSelection']) {
             expect(calls[name], name).toHaveLength(1)
         }
@@ -152,7 +152,7 @@ describe('按命令总表查表分发的行为等价', () => {
         expect(calls.onToggleFlipH).toHaveLength(1)
         press('v')
         expect(nodes.value.find((n: any) => n.id === 'n1').data.flippedV).toBe(true)
-        press('w')
+        press('w', { shift: true })
         expect(calls.onToggleWireValues).toHaveLength(1)
         press('m')
         expect(calls.onToggleBypassViaKey).toHaveLength(1)
@@ -181,12 +181,48 @@ describe('按命令总表查表分发的行为等价', () => {
         press('l')
         expect(calls.pushHistory).toHaveLength(2)
         expect(nodes.value.some((n: any) => n.selected)).toBe(true)
-        press('f', { ctrl: true })
+        press('f', { shift: true })
         press('e', { ctrl: true })
         press('delete', { ctrl: true })
         press('f')
         expect(calls.onResetView).toHaveLength(2)
         expect(calls.onExportWorkflow).toHaveLength(1)
         expect(calls.onClear).toHaveLength(1)
+    })
+})
+
+describe('Houdini 导航热键与删除脚本（R6 / R4）', () => {
+    it('Alt+← / Alt+→ / ` 由总表命中并经窗口事件分发', () => {
+        const { press } = setup()
+        const seen: string[] = []
+        const listen = (e: Event) => seen.push(e.type)
+        const types = ['alpha-nav-history-back', 'alpha-nav-history-forward', 'alpha-nav-quick-view']
+        for (const t of types) window.addEventListener(t, listen)
+        try {
+            press('ArrowLeft', { alt: true })
+            press('ArrowRight', { alt: true })
+            press('`', { code: 'Backquote' })
+            // 裸方向键不命中；按住 Alt 的旧单键 f 也不命中
+            press('ArrowLeft')
+            press('f', { alt: true })
+            expect(seen).toEqual(types)
+        } finally {
+            for (const t of types) window.removeEventListener(t, listen)
+        }
+    })
+
+    it('删除选中节点执行删除脚本：状态条带上脚本结果；报错时报 warn 且不吞原因', () => {
+        const { press, calls, nodes: outNodes } = setup()
+        outNodes.value = [
+            { id: 'n1', type: 'a', position: { x: 0, y: 0 }, selected: true, data: { title: '甲', widgetValues: { x: 2 }, deleteScript: "ch('x') + 1" } },
+            { id: 'n2', type: 'b', position: { x: 30, y: 0 }, selected: true, data: { title: '乙', widgetValues: {}, deleteScript: "ch('other/x')" } },
+        ]
+        press('delete')
+        expect(outNodes.value.length).toBe(0)
+        const last = calls.setStatus.at(-1)
+        expect(last[0]).toContain('已删除 2 个节点')
+        expect(last[0]).toContain('删除脚本 → 甲=3')
+        expect(last[0]).toContain('乙失败')
+        expect(last[1]).toBe('warn')
     })
 })

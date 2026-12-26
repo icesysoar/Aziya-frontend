@@ -23,6 +23,7 @@
  * ============================================================================
  */
 import { NODE_SHAPES, NODE_SHAPE_NAMES, type NodeShapeDef } from './node-shapes.generated.ts'
+import { getDefaultShapeForType } from './node-shape-color-palettes.ts'
 import { shapeForType } from './node-shape-map.ts'
 import { interiorCuts } from './node-plate-cuts.ts'
 export { NODE_SHAPES, NODE_SHAPE_NAMES }
@@ -55,6 +56,8 @@ export interface PlateGeometry {
  */
 export function shapeForNodeType(type: unknown, shape?: unknown): string {
   if (typeof shape === 'string' && NODE_SHAPES[shape]) return shape
+  const customDefault = getDefaultShapeForType(String(type || ''))
+  if (customDefault && NODE_SHAPES[customDefault]) return customDefault
   const mapped = shapeForType(type)
   // 表里的形状名若在形状注册表里不存在（表与数据脱节），回落 rect 而不是抛 —— 画布不能炸
   return NODE_SHAPES[mapped] ? mapped : 'rect'

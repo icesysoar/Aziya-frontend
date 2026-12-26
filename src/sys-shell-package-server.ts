@@ -7,6 +7,9 @@ import { checkShellPackageManifest } from './shell-package-manifest.ts'
 import { hasShellPermission, requireShellPermission } from './node-permission-contract.ts'
 import { checkPackageContract } from './shell-package-contract.ts'
 import { fetchStream as fetchStreamCore, type FetchStreamOptions, type FetchTextStream } from './core-fetch-stream.ts'
+import { push as pushPackageEvent } from './core-package-events.ts'
+import type { EvoxDataApi } from './core-evox-data.ts'
+import { createFileWatchApi, type FileWatchApi } from './core-package-filewatch.ts'
 
 export interface ShellServerPackageReport {
   root: string
@@ -60,9 +63,18 @@ export interface ShellServerContext {
     state: (page: string) => Promise<unknown>
   }
   signal: AbortSignal
+  /** REQ-01 后端执行期间向前端推送事件（经壳 WS 广播 + 包级缓冲，替代轮询） */
+  emit?: (event: string, payload?: unknown) => void
+  /** r17 原版 ~/.evox 只读白名单查询（真实路径闸门由壳持有，包内禁 homedir() 拼路径） */
+  evoxData?: EvoxDataApi
+
+  /** r18 工作区文件变更观测（经 r15 emit 推 evox.file.changed，unwatch 退订） */
+  fileWatch?: FileWatchApi
 }
 
 export interface ShellServerHost {
+  emitPackageEvent?: (slug: string, event: string, payload: unknown, seq?: number) => void
+  evoxData?: EvoxDataApi
   capabilities?: () => unknown
   getRunState?: (page: string) => unknown
   runWorkflow?: (page: string, opts?: Record<string, unknown>) => unknown | Promise<unknown>
@@ -148,7 +160,7 @@ export async function loadShellPackageServers(root: string = process.env.AZIYA_N
 const APP_ROOT = envOf('AZIYA_APP_ROOT') || (process.env.AZIYA_NODE_PACKAGES_ROOT ? path.dirname(process.env.AZIYA_NODE_PACKAGES_ROOT) : PROJECT_ROOT)
 
 /* 后端上下文。**包写不到包外面**：`readWorkspace/writeWorkspace/store` 全部落在；`<隐私根>/package-data/<包 id>/` 这一格里 —— R4「删包即净」靠这一条成立；壳删目录时连它一起删（`prunePackageData`）；以前这里直接指 `PRIVATE_ROOT`，等于把整个用户隐私根交给包，改不动痕迹也删不干净 */
-export function createShellServerContext(packageRoot: string, host: ShellServerHost = {}): ShellServerContext {
+export function createShellServerContext(packageRoot: string, host: ShellServerHost = {}, opts?: { slug?: string }): ShellServerContext {
   const packageId = path.basename(packageRoot)
   const signal = new AbortController().signal
   const privateDir = path.join(PRIVATE_ROOT, 'package-data', packageId)
@@ -172,8 +184,15 @@ export function createShellServerContext(packageRoot: string, host: ShellServerH
     if (!/^[A-Za-z0-9._-]{1,64}$/.test(key)) throw new Error('store 键只允许字母数字点下划线连字符，≤64')
     return path.join(privateDir, `${key}.json`)
   }
+  const eventSlug = String(opts?.slug || packageId)
+  const emitEvent = (event: string, payload?: unknown) => {
+    pushPackageEvent(eventSlug, event, payload, (s, e, p, seq) => host.emitPackageEvent?.(s, e, p, seq))
+  }
   return {
     log: console,
+    emit: emitEvent,
+    evoxData: host.evoxData,
+    fileWatch: createFileWatchApi(emitEvent),
     paths: { dataRoot: DATA_ROOT, privateRoot: privateDir, packageRoot, appRoot: APP_ROOT },
     fetchJson: async (url, options) => {
       // 权限登记了才开放：manifest.permissions 里有 network.fetch 才能发请求

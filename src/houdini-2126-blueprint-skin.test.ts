@@ -21,8 +21,11 @@ describe('Houdini subnet 壳（只改蓝图，不碰普通节点）', () => {
     expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__plate-body\s*\{[^}]*fill:\s*var\(--an-bp-plate\)/)
     expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__tile \.an-chip\s*\{[^}]*background:\s*transparent[^}]*color:\s*var\(--an-chip-bg,\s*var\(--an-subnet-folder\)\)/)
   })
-  it('板内左上小锁角标（无外挂圆钮，不压端口圆点）', () => {
-    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__bp-corner\s*\{[^}]*top:\s*3px[^}]*left:\s*4px[^}]*border:\s*0/)
+  // 票05：板内左上小锁角标 + 底部下巴退役 → 名字下一行小圆点徽标（锁/状态；点击切锁）
+  it('名字下一行小圆点徽标（绝对定位、不占节点高度；下巴无残留）', () => {
+    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__bp-badge\s*\{[^}]*position:\s*absolute[^}]*left:\s*calc\(100% \+ 9px\)[^}]*top:\s*calc\(50% \+ 9px\)/)
+    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__bp-badge-dot\s*\{[^}]*border-radius:\s*50%/)
+    expect(css).not.toContain('.alpha-node__bp-chin')
   })
   it('只有一个外形：根 outline 关掉、形状环不画、旗标按钮保留可点、选中改黄框（2026-12-25 用户实拍「叠加了两个外形」；旗标按钮每个节点都有，蓝图也有）', () => {
     expect(css).toMatch(/\.node-editor-shell \.alpha-node\.alpha-node--bp-tile\s*\{[^}]*outline:\s*none\s*!important/)

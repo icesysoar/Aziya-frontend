@@ -266,6 +266,47 @@ export function scanSkills(root: string): SkillScanResult {
 }
 
 /**
+ * 按目录名直找 `SKILL.md`：复用 `collectSkillDocs` 的 BFS 顺序/深度/垃圾目录/命中即停口径，
+ * 但在目录名这一档**早停且不读任何 SKILL.md 正文**（原先先全量收集再全量读 frontmatter，
+ * 300 个技能目录实测 58.97ms → <1ms）。两轮优先级与历史行为逐字一致：
+ * 先相对路径精确 `dir === wanted`，再目录末段大小写不敏感。
+ */
+function findSkillDocByDirName(root: string, wanted: string, low: string): string | null {
+  if (!fs.existsSync(root)) return null
+  const base = (dir: string) => dir.split('/').pop() || dir
+  // BFS 与 collectSkillDocs 同层序：本层全部节点先于下一层被访问，
+  // 所以先按层判名字命中（只对该节点 existsSync('SKILL.md')），本层无命中才展开下一层。
+  const topOnly = !wanted.includes('/')
+  for (const exact of [true, false]) {
+    let level: Array<{ abs: string; rel: string; depth: number }> = [{ abs: root, rel: '', depth: 0 }]
+    while (level.length) {
+      for (const cur of level) {
+        if (cur.depth === 0) continue
+        if (exact ? cur.rel === wanted : base(cur.rel).toLowerCase() === low) {
+          const file = pathMod.join(cur.abs, 'SKILL.md')
+          if (fs.existsSync(file)) return file
+        }
+      }
+      if (exact && topOnly) break // rel 无 '/' 只可能是顶层目录名
+      const next: typeof level = []
+      for (const cur of level) {
+        let entries: fs.Dirent[]
+        try {
+          entries = fs.readdirSync(cur.abs, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
+        } catch { continue }
+        if (cur.depth > 0 && entries.some((e) => e.name === 'SKILL.md')) continue
+        for (const e of entries) {
+          if (!e.isDirectory() || isJunkDirName(e.name) || cur.depth + 1 > SCAN_MAX_DEPTH) continue
+          next.push({ abs: pathMod.join(cur.abs, e.name), rel: relJoin(cur.rel, e.name), depth: cur.depth + 1 })
+        }
+      }
+      level = next
+    }
+  }
+  return null
+}
+
+/**
  * 在一个技能根里按名字找 `SKILL.md`（递归，深度/垃圾目录口径与 scanSkills 同一份）。
  * 先认目录名（历史行为：无 frontmatter 的目录也能按目录名加载），再认 frontmatter `name`
  * （嵌套来源的目录名未必等于技能名）；两者都大小写不敏感。
@@ -274,10 +315,9 @@ export function findSkillDocInRoot(root: string, name: unknown): string | null {
   const wanted = String(name == null ? '' : name).trim()
   if (!wanted) return null
   const low = wanted.toLowerCase()
+  const byDir = findSkillDocByDirName(root, wanted, low)
+  if (byDir) return byDir
   const { docs } = collectSkillDocs(root)
-  const base = (dir: string) => dir.split('/').pop() || dir
-  const byDir = docs.find((d) => d.dir === wanted) || docs.find((d) => base(d.dir).toLowerCase() === low)
-  if (byDir) return byDir.file
   for (const d of docs) {
     let raw = ''
     try {

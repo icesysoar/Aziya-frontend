@@ -10,6 +10,7 @@
  *   · 颜色/字体只用壳 `--an-*` / `--an-wb-*` token（见 workbench-tokens.css + workbench-panels.css），
  *     明暗/高对比自动跟随；原版 IDE 细节（深灰提交键、圆标、蓝图形线、键帽）在壳内一次对齐。
  */
+import { registerOverlay } from './ui-overlay-manager.ts'
 import { h, type VNodeChild } from 'vue'
 import { anWbIcon } from './workbench-icons.ts'
 import { highlightCodeHtml, renderMarkdownHtml } from './workbench-code.ts'
@@ -66,7 +67,7 @@ function noticeBlock(notice: WorkbenchNotice | undefined): VNodeChild | null {
   return h('div', { class: ['an-wb-notice', `is-${kind}`], role: kind === 'error' ? 'alert' : 'status' }, [
     h('span', { class: 'an-wb-notice__text' }, str(notice.text)),
     notice.details
-      ? h('details', { class: 'an-wb-notice__details' }, [
+      ? h('details', { class: 'an-wb-notice__details', onToggle: onDetailsToggle }, [
           h('summary', {}, '详情'),
           h('pre', { class: 'an-wb-notice__pre' }, str(notice.details)),
         ])
@@ -98,6 +99,26 @@ function actionButton(a: WorkbenchAction, onAction: (id: string) => void): VNode
  * 图形工具条：原版是七枚动作，「筛选 / 更多」点击后要有可操作的浮层。
  * 浮层走原生 details，状态归浏览器，包仍只传 id / label / icon / menu，不碰 DOM 与 CSS。
  */
+/** details 下拉（工具条/题头/消息/审查）：原生 details 不会因外点收起 —— 打开时登记统一浮层管理器 */
+const detailsOverlays = new WeakMap<HTMLElement, () => void>()
+let detailsOverlaySeq = 0
+function onDetailsToggle(ev: Event): void {
+  const el = ev.currentTarget as HTMLDetailsElement | null
+  if (!el) return
+  const prev = detailsOverlays.get(el)
+  if (prev) { prev(); detailsOverlays.delete(el) }
+  if (!el.open) return
+  if (typeof document === 'undefined') return
+  const dispose = registerOverlay({
+    id: `workbench-details-${++detailsOverlaySeq}`,
+    kind: 'menu',
+    root: () => el,
+    trigger: () => el.querySelector('summary'),
+    onDismiss: () => { el.removeAttribute('open') },
+  })
+  detailsOverlays.set(el, dispose)
+}
+
 function graphToolbar(actions: WorkbenchAction[] | undefined, onAction: ((id: string) => void) | undefined): VNodeChild {
   if (!Array.isArray(actions) || !actions.length) return null
   return h('div', { class: 'an-wb-graph__tools' }, actions.map((a) => {
@@ -108,8 +129,7 @@ function graphToolbar(actions: WorkbenchAction[] | undefined, onAction: ((id: st
     if (!menu.length) return actionButton(a, (id) => call(onAction, id))
     return h('details', {
       class: ['an-wb-graph__pop', a.active ? 'is-active' : ''],
-      'data-graph-pop': a.id,
-    }, [
+      'data-graph-pop': a.id, onToggle: onDetailsToggle }, [
       h('summary', {
         class: ['an-wb-iconbtn', label ? 'an-wb-iconbtn--labeled' : '', a.active ? 'is-active' : ''],
         title,
@@ -138,44 +158,102 @@ function graphToolbar(actions: WorkbenchAction[] | undefined, onAction: ((id: st
  *  动作带 `items`（如 SCM 切换分支）时渲染下拉列表，选中回调 onSelectItem（缺省回落 onAction）。 */
 function headerTools(actions: WorkbenchAction[] | undefined, variant: 'icons' | 'more' | undefined, onAction: ((id: string) => void) | undefined): VNodeChild {
   if (!Array.isArray(actions) || !actions.length) return null
-  const menuItemButton = (a: WorkbenchAction, it: NonNullable<WorkbenchAction['items']>[number]) => h('button', {
-    type: 'button',
-    class: ['an-wb__more-item', it.active ? 'is-active' : ''],
-    role: 'menuitemradio',
-    'aria-checked': it.active ? 'true' : 'false',
-    'data-action': it.id,
-    title: str(it.title) || str(it.label) || it.id,
-    disabled: !!it.disabled,
-    onClick: (ev: Event) => {
-      ;(ev.currentTarget as HTMLElement | null)?.closest?.('details')?.removeAttribute('open')
-      const fn = typeof a.onSelectItem === 'function' ? a.onSelectItem : onAction
-      call(fn, it.id)
-    },
-  }, [
-    it.icon ? anWbIcon(it.icon) : (it.active ? anWbIcon('check', 12) : null),
-    h('span', { class: 'an-wb__more-item-text' }, [
-      h('span', { class: 'an-wb__more-item-label' }, str(it.label) || it.id),
-    ]),
-  ])
+  const menuItemButton = (a: WorkbenchAction, it: NonNullable<WorkbenchAction['items']>[number]): VNodeChild => {
+    if (it.separator) return h('div', { class: 'an-wb__more-sep', role: 'separator' })
+    const children = Array.isArray(it.children) ? it.children : []
+    if (children.length) {
+      return h('div', { class: 'an-wb__more-group', 'data-action': it.id }, [
+        h('button', {
+          type: 'button',
+          class: ['an-wb__more-item', 'an-wb__more-item--sub', it.active ? 'is-active' : '', it.disabled ? 'is-disabled' : ''],
+          role: 'menuitem',
+          'aria-haspopup': 'menu',
+          'aria-expanded': 'false',
+          title: str(it.title) || str(it.label) || it.id,
+          disabled: !!it.disabled,
+          onClick: (ev: Event) => {
+            const group = (ev.currentTarget as HTMLElement | null)?.closest?.('.an-wb__more-group')
+            if (!group) return
+            const open = group.classList.contains('is-open')
+            group.parentElement?.querySelectorAll?.('.an-wb__more-group.is-open').forEach((el) => el.classList.remove('is-open'))
+            if (open) return
+            group.classList.add('is-open')
+            const submenu = group.querySelector('.an-wb__more-submenu') as HTMLElement | null
+            const trigger = ev.currentTarget as HTMLElement | null
+            if (!submenu || !trigger || typeof window === 'undefined' || typeof trigger.getBoundingClientRect !== 'function') return
+            const rect = trigger.getBoundingClientRect()
+            const viewportW = window.innerWidth || 0
+            const viewportH = window.innerHeight || 0
+            const maxH = Math.min(Math.round(viewportH * 0.7), 420)
+            submenu.style.maxHeight = `${maxH}px`
+            const box = submenu.getBoundingClientRect()
+            const subW = box.width || 190
+            const subH = Math.min(box.height || 300, maxH)
+            const left = rect.right + subW + 8 > viewportW ? Math.max(8, rect.left - subW - 2) : rect.right + 2
+            const top = Math.max(8, Math.min(rect.top - 4, viewportH - subH - 8))
+            submenu.style.left = `${Math.round(left)}px`
+            submenu.style.top = `${Math.round(top)}px`
+          },
+        }, [
+          it.icon ? anWbIcon(it.icon) : null,
+          h('span', { class: 'an-wb__more-item-text' }, [
+            h('span', { class: 'an-wb__more-item-label' }, str(it.label) || it.id),
+          ]),
+          h('span', { class: 'an-wb__more-item-check' }, anWbIcon('chevronRight', 14)),
+        ]),
+        h('div', { class: 'an-wb__more-submenu', role: 'menu' }, children.map((child) => menuItemButton(a, child))),
+      ])
+    }
+    return h('button', {
+      type: 'button',
+      class: ['an-wb__more-item', it.active ? 'is-active' : ''],
+      role: 'menuitemradio',
+      'aria-checked': it.active ? 'true' : 'false',
+      'data-action': it.id,
+      title: str(it.title) || str(it.label) || it.id,
+      disabled: !!it.disabled,
+      onClick: (ev: Event) => {
+        ;(ev.currentTarget as HTMLElement | null)?.closest?.('details')?.removeAttribute('open')
+        const fn = typeof a.onSelectItem === 'function' ? a.onSelectItem : onAction
+        call(fn, it.id)
+      },
+    }, [
+      it.icon
+        ? anWbIcon(it.icon)
+        : it.active
+          ? anWbIcon('check', 12)
+          : (Object.prototype.hasOwnProperty.call(it, 'active') ? h('span', { class: 'an-wb__more-item-ico-gap' }) : null),
+      h('span', { class: 'an-wb__more-item-text' }, [
+        h('span', { class: 'an-wb__more-item-label' }, str(it.label) || it.id),
+      ]),
+      it.shortcut ? h('span', { class: 'an-wb__more-item-shortcut' }, str(it.shortcut)) : null,
+    ])
+  }
   if (variant !== 'more') {
     return h('div', { class: 'an-wb__tools' }, actions.map((a) => {
       const items = Array.isArray(a.items) ? a.items : []
-      if (!items.length) return actionButton(a, (id) => call(onAction, id))
+      const menu = Array.isArray(a.menu) ? a.menu : []
+      const dropItems = items.length ? items : menu.map((it) => ({
+        id: it.id, label: str(it.label) || str(it.title) || it.id, title: it.title, icon: it.icon, active: it.active, disabled: it.disabled,
+        separator: it.separator === true, shortcut: it.shortcut,
+        children: Array.isArray(it.items) ? it.items : undefined,
+      }))
+      if (!dropItems.length) return actionButton(a, (id) => call(onAction, id))
       const label = str(a.label)
       const title = str(a.title) || label || a.id
       const ico = a.icon ? anWbIcon(a.icon) : (label ? null : anWbIcon('ellipsis'))
-      return h('details', { class: ['an-wb__more', 'an-wb__tool-pop', a.active ? 'is-active' : ''], 'data-tool-menu': a.id }, [
+      return h('details', { class: ['an-wb__more', 'an-wb__tool-pop', a.active ? 'is-active' : ''], 'data-tool-menu': a.id, onToggle: onDetailsToggle }, [
         h('summary', {
           class: ['an-wb-iconbtn', label ? 'an-wb-iconbtn--labeled' : '', a.active ? 'is-active' : ''],
           title,
           'aria-label': title,
           'aria-disabled': a.disabled ? 'true' : 'false',
         }, [ico, label ? h('span', { class: 'an-wb-iconbtn__label' }, label) : null]),
-        h('div', { class: 'an-wb__more-menu', role: 'menu' }, items.map((it) => menuItemButton(a, it))),
+        h('div', { class: 'an-wb__more-menu', role: 'menu' }, dropItems.map((it) => menuItemButton(a, it))),
       ])
     }))
   }
-  return h('details', { class: 'an-wb__more', 'data-header-more': '' }, [
+  return h('details', { class: 'an-wb__more', 'data-header-more': '', onToggle: onDetailsToggle }, [
     h('summary', { class: 'an-wb__more-summary', title: '更多操作', 'aria-label': '更多操作' }, anWbIcon('ellipsis')),
     h('div', { class: 'an-wb__more-menu', role: 'menu' }, actions.flatMap((a) => {
       const items = Array.isArray(a.items) ? a.items : []
@@ -213,6 +291,7 @@ type ComposerMenuKey = 'plus' | 'approve' | 'agent' | 'model'
 
 let openComposerMenuKey: ComposerMenuKey | null = null
 let composerMenuGlobalsBound = false
+let composerOverlayDispose: (() => void) | null = null
 let composerMenuHoverTimer: ReturnType<typeof setTimeout> | null = null
 
 function clearComposerMenuHoverTimer(): void {
@@ -233,6 +312,7 @@ function resetComposerSubmenu(sub: Element): void {
 }
 
 function closeComposerMenus(): void {
+  if (composerOverlayDispose) { const d = composerOverlayDispose; composerOverlayDispose = null; d() }
   clearComposerMenuHoverTimer()
   if (typeof document !== 'undefined') {
     document.querySelectorAll('.an-wb-composer-menu').forEach((m) => {
@@ -392,15 +472,6 @@ function filterComposerSubmenu(sub: HTMLElement, input: HTMLInputElement | null)
 function ensureComposerMenuGlobals(): void {
   if (composerMenuGlobalsBound || typeof document === 'undefined') return
   composerMenuGlobalsBound = true
-  document.addEventListener('pointerdown', (ev: Event) => {
-    if (!openComposerMenuKey) return
-    const target = ev.target as Element | null
-    if (target?.closest?.('[data-composer-menu], [data-composer-menu-trigger]')) return
-    closeComposerMenus()
-  }, true)
-  document.addEventListener('keydown', (ev: Event) => {
-    if ((ev as KeyboardEvent).key === 'Escape' && openComposerMenuKey) closeComposerMenus()
-  }, true)
   document.addEventListener('scroll', (ev: Event) => {
     if (!openComposerMenuKey) return
     const target = ev.target as Element | null
@@ -424,6 +495,15 @@ function openComposerMenu(key: ComposerMenuKey, trigger: Element | null): void {
   trigger.setAttribute('aria-expanded', 'true')
   positionComposerMenu(menu, trigger)
   openComposerMenuKey = key
+  // 统一浮层管理器：外点/Esc/与其它菜单互斥全走它（滚动与 resize 仍由本地监听）
+  if (composerOverlayDispose) { const d = composerOverlayDispose; composerOverlayDispose = null; d() }
+  composerOverlayDispose = registerOverlay({
+    id: 'workbench-composer-menu',
+    kind: 'menu',
+    root: () => document.querySelector('.an-wb-composer-menu.is-open'),
+    trigger: () => document.querySelector('[data-composer-menu-trigger].is-open'),
+    onDismiss: () => { closeComposerMenus() },
+  })
 }
 
 function toggleComposerMenu(key: ComposerMenuKey, trigger: Element | null): void {
@@ -752,6 +832,13 @@ function sourceGroup(group: SourceControlGroup, p: SourceControlParams): VNodeCh
         }, str(a.label) || anWbIcon(a.icon || 'ellipsis')))),
       ])
     : head
+  if (group.headless === true) {
+    return h('section', { class: ['an-wb-group', 'an-wb-group--headless', expanded ? 'is-open' : 'is-closed'], 'data-group': group.id }, [
+      expanded
+        ? h('div', { class: 'an-wb-rows', role: 'list' }, (group.items || []).map((item) => sourceRow(item, p)))
+        : null,
+    ])
+  }
   return h('section', { class: ['an-wb-group', expanded ? 'is-open' : 'is-closed'], 'data-group': group.id }, [
     bar,
     expanded
@@ -804,7 +891,7 @@ function reviewSection(review: SourceControlReview | undefined): VNodeChild | nu
         onClick: () => call(review.prompt?.onTrigger),
       }, [h('span', { class: 'an-wb-review__prompt-label' }, str(review.prompt.label))]),
       Array.isArray(review.prompt.items) && review.prompt.items.length && review.prompt.onSelect
-        ? h('details', { class: 'an-wb-review__prompt-details' }, [
+        ? h('details', { class: 'an-wb-review__prompt-details', onToggle: onDetailsToggle }, [
             h('summary', {
               class: 'an-wb-review__prompt-menu',
               title: '选择审查任务',
@@ -843,8 +930,82 @@ function reviewSection(review: SourceControlReview | undefined): VNodeChild | nu
           : null,
     ]))
   }
-  if (str(review.description)) {
+  if (review.status === 'running') {
+    parts.push(h('div', { class: 'an-wb-review__progress', role: 'status', 'data-review': 'progress' }, [
+      h('span', { class: 'an-wb-review__spinner', 'aria-hidden': 'true' }),
+      h('span', {}, str(review.progress) || str(review.description) || '智能体正在审查您的变更以查找问题...'),
+    ]))
+  } else if (str(review.description) && !str(review.issuesSummary)) {
     parts.push(h('div', { class: 'an-wb-review__desc', role: 'status' }, str(review.description)))
+  }
+  if (str(review.error)) {
+    parts.push(h('div', { class: 'an-wb-review__error', role: 'alert', 'data-review': 'error' }, str(review.error)))
+  }
+  const issues = (Array.isArray(review.issues) ? review.issues : []).filter((item) => item && item.status !== 'dismissed')
+  if (str(review.issuesSummary) || issues.length) {
+    parts.push(h('div', { class: 'an-wb-review__issues-summary', 'data-review': 'issues-summary' }, [
+      h('span', {}, str(review.issuesSummary) || (issues.length ? `发现 ${issues.length} 个潜在问题` : '未发现问题')),
+      issues.length && review.onDismissAll
+        ? h('button', {
+            type: 'button', class: 'an-wb-review__issues-dismiss-all', title: '忽略所有问题', 'aria-label': '忽略所有问题',
+            onClick: () => call(review.onDismissAll),
+          }, '全部忽略')
+        : null,
+    ]))
+  }
+  if (issues.length) {
+    parts.push(h('div', { class: 'an-wb-review__issues', 'data-review': 'issues' }, [
+      h('div', { class: 'an-wb-review__issues-title' }, '问题'),
+      ...issues.map((issue) => {
+        const fixing = issue.status === 'fixing'
+        const loc = [str(issue.file), issue.line ? String(issue.line) : ''].filter(Boolean).join(':')
+        return h('div', { class: ['an-wb-issue', `is-${str(issue.severity) || 'warning'}`], 'data-issue-id': issue.id, 'data-issue-status': str(issue.status) || 'open' }, [
+          h('div', { class: 'an-wb-issue__main' }, [
+            h('span', { class: 'an-wb-issue__dot', 'aria-hidden': 'true' }),
+            h('div', { class: 'an-wb-issue__text' }, [
+              h('span', { class: 'an-wb-issue__msg' }, str(issue.message)),
+              loc ? h('span', { class: 'an-wb-issue__loc', title: loc }, loc) : null,
+            ]),
+          ]),
+          h('div', { class: 'an-wb-issue__actions' }, [
+            h('button', {
+              type: 'button', class: 'an-wb-issue__fix', disabled: fixing,
+              'data-issue-action': 'fix',
+              onClick: () => call(review.onFixIssue, issue.id),
+            }, fixing ? '修复中…' : '修复'),
+            h('button', {
+              type: 'button', class: 'an-wb-issue__dismiss', title: '忽略这个问题', 'aria-label': '忽略这个问题',
+              'data-issue-action': 'dismiss',
+              onClick: () => call(review.onDismissIssue, issue.id),
+            }, anWbIcon('close')),
+          ]),
+        ])
+      }),
+    ]))
+  }
+  if (review.status === 'done' && (issues.length || review.onRerun || review.onCopyFeedback)) {
+    parts.push(h('div', { class: 'an-wb-review__actions', 'data-review': 'actions' }, [
+      issues.length && review.onFixAll
+        ? h('button', { type: 'button', class: 'an-wb-review__action is-primary', 'data-review-action': 'fix-all', onClick: () => call(review.onFixAll) }, '修复所有问题')
+        : null,
+      review.onRerun
+        ? h('button', { type: 'button', class: 'an-wb-review__action', 'data-review-action': 'rerun', onClick: () => call(review.onRerun) }, '重新审查')
+        : null,
+      review.onCopyFeedback
+        ? h('button', { type: 'button', class: 'an-wb-review__action', 'data-review-action': 'copy-feedback', onClick: () => call(review.onCopyFeedback) }, '复制反馈信息')
+        : null,
+    ]))
+  }
+  if (str(review.summaryText)) {
+    parts.push(h('div', { class: 'an-wb-review__summary', 'data-review': 'ai-summary' }, [
+      h('div', { class: 'an-wb-review__summary-head' }, [
+        h('span', { class: 'an-wb-review__summary-title' }, '摘要'),
+        review.onClearSummary
+          ? h('button', { type: 'button', class: 'an-wb-review__summary-clear', title: '清除摘要', 'aria-label': '清除摘要', onClick: () => call(review.onClearSummary) }, anWbIcon('close'))
+          : null,
+      ]),
+      h('div', { class: 'an-wb-review__summary-text' }, str(review.summaryText)),
+    ]))
   }
   const summaryNode = reviewSummaryNode(review)
   if (summaryNode) parts.push(summaryNode)
@@ -985,7 +1146,10 @@ function graphHoverCard(entry: SourceControlGraphEntry): VNodeChild | null {
   const hover = entry.hover
   if (!hover) return null
   const body = Array.isArray(hover.body) ? hover.body : []
-  const refs = Array.isArray(hover.refs) ? hover.refs : []
+  const refs = (Array.isArray(hover.refs) ? hover.refs : []).map((ref) => {
+    if (typeof ref === 'string') return { label: ref, kind: /^[^/]+\/.+/.test(ref) ? 'remote' : 'branch' }
+    return { label: str(ref.label), kind: str(ref.kind) || 'branch' }
+  })
   return h('div', {
     class: 'an-wb-graphrow__hover',
     'data-graph-hover': entry.id,
@@ -1001,7 +1165,7 @@ function graphHoverCard(entry: SourceControlGraphEntry): VNodeChild | null {
     str(hover.files) ? h('div', { class: 'an-wb-graphrow__hover-stat' }, str(hover.files)) : null,
     refs.length || str(hover.hash)
       ? h('div', { class: 'an-wb-graphrow__hover-tail' }, [
-          ...refs.map((ref) => h('span', { class: ['an-wb-ref', 'is-branch'] }, [anWbIcon('target', 16, 'an-wb-ref__ico'), h('span', {}, str(ref))])),
+          ...refs.map((ref) => h('span', { class: ['an-wb-ref', `is-${ref.kind}`] }, [anWbIcon('target', 16, 'an-wb-ref__ico'), h('span', {}, ref.label)])),
           str(hover.hash) ? h('span', { class: 'an-wb-graphrow__hover-hash' }, str(hover.hash)) : null,
         ])
       : null,
@@ -1127,6 +1291,51 @@ function graphSection(graph: SourceControlGraph | undefined): VNodeChild | null 
   ])
 }
 
+/** SCM 三个区块（更改 / 智能体审查 / 图形）的高度拖拽：原版可拖动分隔条改高度，双击复位。 */
+type SourceSectionKey = 'changes' | 'review' | 'graph'
+const SOURCE_SECTION_MIN: Record<SourceSectionKey, number> = { changes: 64, review: 92, graph: 92 }
+
+function sourceSplitter(key: SourceSectionKey): VNodeChild {
+  return h('div', {
+    class: 'an-wb-splitter',
+    role: 'separator',
+    'aria-orientation': 'horizontal',
+    'aria-label': '拖动调整高度',
+    title: '拖动调整高度，双击复位',
+    'data-splitter': key,
+    onPointerdown: (ev: PointerEvent) => {
+      if (typeof window === 'undefined') return
+      const handle = ev.currentTarget as HTMLElement | null
+      const content = handle?.previousElementSibling as HTMLElement | null
+      if (!handle || !content) return
+      ev.preventDefault()
+      const startY = ev.clientY
+      const startHeight = content.getBoundingClientRect().height || content.offsetHeight || 160
+      handle.classList.add('is-dragging')
+      const move = (e: PointerEvent) => {
+        const next = Math.max(SOURCE_SECTION_MIN[key], Math.round(startHeight + (e.clientY - startY)))
+        content.style.height = `${next}px`
+        content.style.flex = '0 0 auto'
+        content.setAttribute('data-resized', '')
+      }
+      const up = () => {
+        handle.classList.remove('is-dragging')
+        window.removeEventListener('pointermove', move)
+        window.removeEventListener('pointerup', up)
+        window.removeEventListener('pointercancel', up)
+      }
+      window.addEventListener('pointermove', move)
+      window.addEventListener('pointerup', up)
+      window.addEventListener('pointercancel', up)
+    },
+    onDblclick: (ev: MouseEvent) => {
+      const handle = ev.currentTarget as HTMLElement | null
+      const content = handle?.previousElementSibling as HTMLElement | null
+      if (content) { content.style.height = ''; content.style.flex = ''; content.removeAttribute('data-resized') }
+    },
+  })
+}
+
 function commitBlock(p: SourceControlParams, state: string): VNodeChild | null {
   const commit = p.commit
   if (!commit || state === 'loading' || state === 'error') return null
@@ -1219,40 +1428,61 @@ function renderSourceControl(params: SourceControlParams): VNodeChild {
   if (stateNode) body = stateNode
   else {
     const parts: VNodeChild[] = []
-    // 原版骨架：顶层「更改」区（提交框 + 文件分组）整段可折叠；无 changes 参数时保持旧骨架
+    // 原版骨架：顶层「更改」区（标题行带快捷动作 + 提交框 + 文件分组）整段可折叠；hidden 时整区隐藏
     const changes = p.changes
+    const changesHidden = changes?.hidden === true
     const changesCollapsed = changes?.collapsed === true
-    const changesHead = changes
-      ? h('button', {
-          type: 'button',
-          class: 'an-wb-changes__head',
-          'aria-expanded': changesCollapsed ? 'false' : 'true',
-          'data-changes': 'head',
-          onClick: () => call(changes.onToggle),
-        }, [
-          h('span', { class: 'an-wb-caret' }, anWbIcon(changesCollapsed ? 'chevron-right' : 'chevron-down')),
-          h('span', { class: 'an-wb-changes__label' }, '更改'),
+    const changesToolbar = changes && Array.isArray(changes.toolbar) && changes.toolbar.length
+      ? headerTools(changes.toolbar, changes.toolbarStyle || 'icons', changes.onToolbarAction)
+      : null
+    const changesHead = changes && !changesHidden
+      ? h('div', { class: 'an-wb-changes__row' }, [
+          h('button', {
+            type: 'button',
+            class: 'an-wb-changes__head',
+            'aria-expanded': changesCollapsed ? 'false' : 'true',
+            'data-changes': 'head',
+            onClick: () => call(changes.onToggle),
+          }, [
+            h('span', { class: 'an-wb-caret' }, anWbIcon(changesCollapsed ? 'chevron-right' : 'chevron-down')),
+            h('span', { class: 'an-wb-changes__label' }, '更改'),
+          ]),
+          changesToolbar,
         ])
       : null
     if (changesHead) parts.push(changesHead)
-    if (!changesCollapsed) {
+    if (!changesHidden && !changesCollapsed) {
       const commitNode = commitBlock(p, state)
       if (commitNode) parts.push(commitNode)
     }
     const scrollParts: VNodeChild[] = []
-    if (!changesCollapsed) {
-      if (groups.length) scrollParts.push(...groups.map((g) => sourceGroup(g, p)))
-      else {
-        scrollParts.push(h('div', { class: 'an-wb-state an-wb-state--empty' }, [
-          h('strong', { class: 'an-wb-state__title' }, str(p.empty?.title) || '没有更改'),
-          h('span', { class: 'an-wb-state__hint' }, str(p.empty?.hint) || '工作区是干净的'),
-        ]))
-      }
+    if (!changesHidden && !changesCollapsed) {
+      const changeBody = h('div', { class: 'an-wb-changes__body', 'data-sec-body': 'changes' },
+        groups.length
+          ? groups.map((g) => sourceGroup(g, p))
+          : [h('div', { class: 'an-wb-state an-wb-state--empty' }, [
+              h('strong', { class: 'an-wb-state__title' }, str(p.empty?.title) || '没有更改'),
+              h('span', { class: 'an-wb-state__hint' }, str(p.empty?.hint) || '工作区是干净的'),
+            ])])
+      scrollParts.push(h('div', { class: 'an-wb-sec an-wb-sec--changes', 'data-sec': 'changes' }, [
+        changeBody,
+        sourceSplitter('changes'),
+      ]))
     }
     const reviewNode = reviewSection(p.review)
-    if (reviewNode) scrollParts.push(reviewNode)
+    if (reviewNode) {
+      scrollParts.push(h('div', { class: 'an-wb-sec an-wb-sec--review', 'data-sec': 'review' }, [
+        h('div', { class: 'an-wb-sec__content', 'data-sec-body': 'review' }, [reviewNode]),
+        p.review?.collapsed === true ? null : sourceSplitter('review'),
+      ]))
+    }
     const graphNode = graphSection(p.graph)
-    if (graphNode) scrollParts.push(graphNode)
+    if (graphNode) {
+      scrollParts.push(h('div', { class: 'an-wb-sec an-wb-sec--graph', 'data-sec': 'graph' }, [
+        h('div', { class: 'an-wb-sec__content', 'data-sec-body': 'graph' }, [graphNode]),
+        p.graph?.collapsed === true ? null : sourceSplitter('graph'),
+      ]))
+    }
     parts.push(h('div', { class: ['an-wb-scroll', groups.length ? '' : 'an-wb-scroll--empty'] }, scrollParts))
     body = h('div', { class: 'an-wb-source__body' }, parts)
   }
@@ -1523,9 +1753,7 @@ function renderEditor(params: EditorParams): VNodeChild {
       editorTabs(p) || h('strong', { class: 'an-wb__title' }, title),
       str(p.meta) && !tabs.length ? h('span', { class: 'an-wb__meta', title: str(p.meta) }, str(p.meta)) : null,
       h('span', { class: 'an-wb__spacer' }),
-      Array.isArray(p.toolbar) && p.toolbar.length
-        ? h('div', { class: 'an-wb__tools' }, p.toolbar.map((a) => actionButton(a, (id) => call(p.onToolbarAction, id))))
-        : null,
+      headerTools(p.toolbar, 'icons', p.onToolbarAction),
     ]),
     crumbs.length
       ? h('div', { class: 'an-wb-crumbs' }, crumbs.map((seg, i) =>
@@ -1614,12 +1842,12 @@ function changesCard(message: ChatMessage, p: AgentChatParams): VNodeChild {
     typeof c.deletions === 'number' ? h('span', { class: 'an-wb-msg__changes-del' }, `-${c.deletions}`) : null,
     h('span', { class: 'an-wb-msg__changes-actions' }, [
       h('button', {
-        type: 'button', class: 'an-wb-msg__changes-btn', title: '复制', 'aria-label': '复制',
+        type: 'button', class: 'an-wb-msg__changes-btn an-wb-msg__changes-btn--copy', title: '复制', 'aria-label': '复制',
         'data-change-action': 'copy-changes',
         onClick: (ev?: Event) => { ev?.stopPropagation(); call2(p.onMessageAction, message.id, 'copy-changes') },
       }, anWbIcon('copy')),
       h('button', {
-        type: 'button', class: 'an-wb-msg__changes-btn', title: '打开更改', 'aria-label': '打开更改',
+        type: 'button', class: 'an-wb-msg__changes-btn an-wb-msg__changes-btn--open', title: '打开更改', 'aria-label': '打开更改',
         'data-change-action': 'open-changes',
         onClick: (ev?: Event) => { ev?.stopPropagation(); call2(p.onMessageAction, message.id, 'open-changes') },
       }, [anWbIcon('linkExternal')]),
@@ -1638,17 +1866,53 @@ function changesCard(message: ChatMessage, p: AgentChatParams): VNodeChild {
 }
 
 function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
-  const actions = (message.actions || []).map((a) => h('button', {
-    type: 'button',
-    class: ['an-wb-msg__action', a.active ? 'is-active' : ''],
-    title: str(a.title) || str(a.label) || a.id,
-    'aria-label': str(a.title) || str(a.label) || a.id,
-    'data-action': a.id,
-    disabled: !!a.disabled,
-    onClick: () => call2(p.onMessageAction, message.id, a.id),
-  }, [anWbIcon(a.icon)]))
+  const actions = (message.actions || []).map((a) => {
+    const menu = Array.isArray(a.menu) ? a.menu : []
+    const title = str(a.title) || str(a.label) || a.id
+    if (!menu.length) {
+      return h('button', {
+        type: 'button',
+        class: ['an-wb-msg__action', a.active ? 'is-active' : ''],
+        title,
+        'aria-label': title,
+        'data-action': a.id,
+        disabled: !!a.disabled,
+        onClick: () => call2(p.onMessageAction, message.id, a.id),
+      }, [anWbIcon(a.icon)])
+    }
+    return h('details', { class: 'an-wb-msg__more', 'data-msg-more': a.id, onToggle: onDetailsToggle }, [
+      h('summary', {
+        class: ['an-wb-msg__action', a.active ? 'is-active' : ''],
+        title,
+        'aria-label': title,
+        'data-action': a.id,
+      }, [anWbIcon(a.icon)]),
+      h('div', { class: 'an-wb-msg__menu', role: 'menu' }, menu.map((item) => h('button', {
+        type: 'button',
+        class: 'an-wb-msg__menu-item',
+        role: 'menuitem',
+        'data-action': item.id,
+        disabled: !!item.disabled,
+        onClick: (ev: Event) => {
+          ;(ev.currentTarget as HTMLElement | null)?.closest?.('details')?.removeAttribute('open')
+          call2(p.onMessageAction, message.id, item.id)
+        },
+      }, [
+        item.icon ? anWbIcon(item.icon) : null,
+        h('span', { class: 'an-wb-msg__menu-label' }, str(item.label) || str(item.title) || item.id),
+      ]))),
+    ])
+  })
+  const consumptionValue = message.consumption?.value
+  const consumption = typeof consumptionValue === 'number'
+    ? h('span', { class: 'an-wb-msg__consumption' }, [
+        h('span', { class: 'an-wb-msg__consumption-label' }, str(message.consumption?.label) || '消耗'),
+        h('span', { class: 'an-wb-msg__consumption-icon' }, [anWbIcon('sparkle')]),
+        h('span', { class: 'an-wb-msg__consumption-value' }, consumptionValue.toFixed(2)),
+      ])
+    : null
   const meta = message.meta
-    ? h('span', { class: 'an-wb-msg__meta' }, [
+    ? h('span', { class: 'an-wb-msg__meta', 'data-meta-percent': typeof message.meta.percent === 'number' ? String(message.meta.percent) : undefined }, [
         anWbIcon('diff'),
         message.meta.label ? h('span', { class: 'an-wb-msg__meta-label' }, str(message.meta.label)) : null,
         h('span', { class: 'an-wb-msg__meta-sep' }, '|'),
@@ -1673,8 +1937,8 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
         ? h('div', { class: 'an-wb-msg__contexts' }, (message.contexts || []).map((c) => h('span', { class: 'an-wb-chip' }, `@ ${str(c.label)}`)))
         : null,
       h('div', { class: 'an-wb-msg__content' }, str(message.content)),
-      actions.length || meta
-        ? h('div', { class: 'an-wb-msg__footer' }, [actions, meta])
+      actions.length || consumption || meta
+        ? h('div', { class: 'an-wb-msg__footer' }, [actions, consumption, meta])
         : null,
     ])
   }
@@ -1706,15 +1970,15 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
           ...(message.toolsOpen !== false ? tools.map((t) => toolCard(t, message.id, p)) : []),
         ])
       : null,
-    message.changes ? changesCard(message, p) : null,
     message.content && message.content.trim()
       ? h('div', { class: 'an-wb-md', innerHTML: renderMarkdownHtml(message.content) })
       : null,
+    message.changes ? changesCard(message, p) : null,
     message.error ? h('div', { class: 'an-wb-msg__error' }, str(message.error)) : null,
     // 原版：运行中没有 TRAE+模型头，末尾三点表示进行中
     message.status === 'running' ? h('span', { class: 'an-wb-msg__typing' }, [h('i'), h('i'), h('i')]) : null,
-    actions.length || meta || message.time
-      ? h('div', { class: 'an-wb-msg__footer' }, [actions, meta, message.time ? h('span', { class: 'an-wb-msg__time' }, str(message.time)) : null])
+    actions.length || consumption || meta || message.time
+      ? h('div', { class: 'an-wb-msg__footer' }, [actions, consumption, meta, message.time ? h('span', { class: 'an-wb-msg__time' }, str(message.time)) : null])
       : null,
   ])
 }
@@ -1921,11 +2185,20 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
                   : null,
               ])
             : h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.emptyText) || '暂无消息'),
-      (p.followups || []).length
-        ? h('div', { class: 'an-wb-chat__followups' }, (p.followups || []).map((s) => h('button', {
-            type: 'button', class: 'an-wb-chat__followup', 'data-suggestion': s.id,
-            onClick: () => call2(p.onSuggestion, s.id, s.title),
-          }, [str(s.title), anWbIcon('arrowRight')])))
+      (p.followups || []).length || p.followupBubble
+        ? h('div', { class: 'an-wb-chat__followups' }, [
+            ...(p.followups || []).map((s) => h('button', {
+              type: 'button', class: 'an-wb-chat__followup', 'data-suggestion': s.id,
+              onClick: () => call2(p.onSuggestion, s.id, s.title),
+            }, [str(s.title), anWbIcon('arrowRight')])),
+            p.followupBubble
+              ? h('button', {
+                  type: 'button', class: 'an-wb-chat__followup-bubble',
+                  title: str(p.followupBubble.title) || '添加到对话', 'aria-label': str(p.followupBubble.title) || '添加到对话',
+                  onClick: () => call(p.followupBubble?.onClick),
+                }, [anWbIcon('commentDiscussion')])
+              : null,
+          ])
         : null,
     ]),
     timeline.length >= 2
@@ -2010,18 +2283,28 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
     p.reviewBar
       ? h('div', { class: 'an-wb-chat__reviewbar' }, [
           h('span', { class: 'an-wb-chat__review-label' }, [
+            anWbIcon('list'),
+            h('span', { class: 'an-wb-chat__review-dot' }),
             h('strong', {}, str(p.reviewBar.label)),
-            h('span', { class: 'an-wb-msg__changes-diff' }, [anWbIcon('unfold')]),
           ]),
           h('span', { class: 'an-wb__spacer' }),
+          h('span', { class: 'an-wb-chat__review-actions' }, [
+            h('button', {
+              type: 'button', class: 'an-wb-chat__review-discard', disabled: !!p.reviewBar.busy,
+              onClick: () => call(p.reviewBar?.onDiscard),
+            }, str(p.reviewBar.discardLabel) || '全部撤销'),
+            h('button', {
+              type: 'button', class: 'an-wb-chat__review-keep', disabled: !!p.reviewBar.busy,
+              onClick: () => call(p.reviewBar?.onKeep),
+            }, str(p.reviewBar.keepLabel) || '全部保留'),
+          ]),
           h('button', {
-            type: 'button', class: 'an-wb-chat__review-discard', disabled: !!p.reviewBar.busy,
-            onClick: () => call(p.reviewBar?.onDiscard),
-          }, str(p.reviewBar.discardLabel) || '全部撤销'),
-          h('button', {
-            type: 'button', class: 'an-wb-chat__review-keep', disabled: !!p.reviewBar.busy,
-            onClick: () => call(p.reviewBar?.onKeep),
-          }, str(p.reviewBar.keepLabel) || '全部保留'),
+            type: 'button', class: 'an-wb-chat__review-expand', title: '展开审查操作', 'aria-label': '展开审查操作',
+            onClick: (ev?: Event) => {
+              const bar = (ev?.currentTarget as HTMLElement | null)?.closest?.('.an-wb-chat__reviewbar')
+              bar?.classList.toggle('is-expanded')
+            },
+          }, [anWbIcon('chevronDown')]),
         ])
       : null,
     h('div', { class: 'an-wb-chat__composer' }, [

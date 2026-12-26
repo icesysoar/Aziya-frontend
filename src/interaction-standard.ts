@@ -37,6 +37,7 @@ export const SHORTCUT_WHITELIST: readonly ShortcutWhitelistEntry[] = [
   { file: 'src/ui-PortFamilyMenu.vue', reason: '端口族菜单 Esc 关闭监听' },
   { file: 'src/ui-ShellBrowserView.vue', reason: '内嵌浏览器自身快捷键（标签/刷新/查找/缩放/F12/前进后退），独立产品面' },
   { file: 'src/ui-tab-menu.ts', reason: 'Tab 节点菜单内方向键/Enter/Esc 导航监听' },
+  { file: 'src/ui-find-dialog.ts', reason: 'Find 对话框 / Quick Navigate 浮层内 Enter/Esc/方向键导航监听' },
   { file: 'src/ui-ImageCropModal.vue', reason: '图片裁剪弹窗方向键平移监听' },
   { file: 'src/workbench-panels.ts', reason: '工作台面板内 Enter 提交与 Ctrl+S 保存当前工作台编辑器，非画布命令' },
 ]

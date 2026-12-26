@@ -72,6 +72,7 @@ export function menuAnchorStyle(
     minWidth: w + 'px',
     maxWidth: w + 'px',
     maxHeight: Math.round(Math.max(96, (openUp ? rect.top - 12 : below) - 12)) + 'px',
-    zIndex: '2600',
+    // 唯一层级表：菜单/下拉 = --an-z-popover（10050），恒在扇形环（10001）之上
+    zIndex: 'var(--an-z-popover, 10050)',
   }
 }

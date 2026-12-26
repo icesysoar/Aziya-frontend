@@ -12,7 +12,13 @@
  * 颜色/字号走 `node-alpha-node-layout-fix.css` 的 `--an-nodeinfo-*` 令牌。
  */
 import { createErrorTriangleSvg } from './node-error-mark.ts';
+import { registerOverlay } from './ui-overlay-manager.ts';
 import { nodeErrorText, nodeRuntime, nodeStatus } from './core-execution-status.ts';
+import { blueprintInternalNameOf, readBlueprintHdaMeta } from './blueprint-hda.ts';
+import { blueprintBadgeOf } from './blueprint-lock-state.ts';
+import { findBlueprintDef, isBlueprintRef } from './node-blueprint-ref.ts';
+import { blueprintSourceLabel } from './blueprint-discovery.ts';
+import { opdefEmbeddedFilesOf, resolveOpdefAssetResources, type OpdefRefResult } from './blueprint-opdef-ref.ts';
 
 export type NodeInfoSeverity = 'error' | 'warning' | 'message';
 
@@ -26,6 +32,27 @@ export interface NodeInfoStat {
   value: string;
 }
 
+export interface NodeInfoDefinitionSource {
+  /** 定义身份 `归属::名字[::版本]`（蓝图壳取定义元数据；普通节点为明确默认值） */
+  identity: string;
+  /** 来源库（用户库 / 工作流带入；普通节点为明确默认值） */
+  library: string;
+  /** 锁态（唯一判据 blueprintBadgeOf；普通节点为明确默认值） */
+  lockState: string;
+  /** 锁态悬停说明（蓝图壳才有） */
+  lockTitle?: string;
+  /** true = 命中真实蓝图定义；false = 普通节点默认值 / 蓝图库里查不到定义 */
+  resolved: boolean;
+}
+
+/** 普通节点（无 HDA 定义来源）的显式默认值：不空白、不冒充蓝图。 */
+export const DEFAULT_DEFINITION_SOURCE: NodeInfoDefinitionSource = {
+  identity: '普通节点（无 HDA 定义）',
+  library: '无（非蓝图定义）',
+  lockState: '不适用（非蓝图节点）',
+  resolved: false,
+};
+
 export interface NodeInfoData {
   /** 节点显示名（Houdini Node Info 标题行） */
   title: string;
@@ -38,7 +65,35 @@ export interface NodeInfoData {
   stats?: NodeInfoStat[];
   /** 真实节点注释（没有就不画注释区，不放「Click to edit...」这类摆设） */
   comment?: string;
+  /** 「定义来源」分区：归属::名字::版本 / 来源库 / 锁态（蓝图壳取定义真实元数据） */
+  definitionSource?: NodeInfoDefinitionSource;
+  /** R3 / G7：蓝图定义里 opdef: 内嵌资源（图标/脚本/帮助/未引用文件）的解析结果；缺失/成环给可读提示 */
+  resources?: NodeInfoResource[];
 }
+
+/** 信息窗里一条内嵌资源的展示态（runs 在打开信息窗时现算，不缓存）。 */
+export interface NodeInfoResource {
+  kind: 'icon' | 'script' | 'help' | 'source' | 'file';
+  label: string;
+  ok: boolean;
+  status: string;
+  content: string;
+  notice: string;
+}
+
+/** nodeInfoDataOfNode 的调用上下文（旧位置参数收进一格）。 */
+export interface NodeInfoContext {
+  /** 无 data.label 时的标题兜底（旧第 2 参数） */
+  fallbackTitle?: string;
+  /** 调用方已知节点定义缺失（旧第 3 参数） */
+  missingType?: boolean;
+}
+
+type NodeInfoNodeLike = {
+  id?: string;
+  type?: string;
+  data?: Record<string, any> | null;
+};
 
 export interface MissingNodeErrorInfo {
   /** 错误徽标语义（Houdini: Error Badge；不进节点画面） */
@@ -82,13 +137,88 @@ export function nodeHasErrorState(node: {
     || !!dataReason || node.type === '__unknown__' || !!data.unknown;
 }
 
-/** 从共享运行态 + 节点自身数据推导 Node Info 内容；节点模式与应用模式共用这一份判据。 */
-export function nodeInfoDataOfNode(node: {
-  id?: string;
-  type?: string;
-  data?: Record<string, any> | null;
-} | null | undefined, fallbackTitle?: string, missingType = false): NodeInfoData | null {
+/**
+ * 「定义来源」分区取值：蓝图壳（带 data.blueprintId 的引用）按 defs 里的定义元数据取真值；
+ * 普通节点 / 蓝图库查不到定义时给明确默认值，绝不编造归属、来源库或锁态。
+ * 每次调用都现场读 node.data 与 defs —— 改名、锁/解锁、标未保存后再调一次即得新值。
+ */
+export function definitionSourceOfNode(
+  node: NodeInfoNodeLike | null | undefined,
+  defs?: Record<string, unknown> | null,
+): NodeInfoDefinitionSource {
+  const data = (node?.data && typeof node.data === 'object' && !Array.isArray(node.data))
+    ? node.data as Record<string, any>
+    : {};
+  if (!isBlueprintRef(node)) return { ...DEFAULT_DEFINITION_SOURCE };
+  const badge = blueprintBadgeOf(data);
+  const bpId = typeof data.blueprintId === 'string' ? data.blueprintId.trim() : '';
+  const def = findBlueprintDef(defs, bpId);
+  if (!def) {
+    return {
+      identity: bpId ? `未找到定义（${bpId}）` : '未找到定义（缺少 blueprintId）',
+      library: '未找到（蓝图库无此定义）',
+      lockState: badge.aria,
+      lockTitle: badge.title,
+      resolved: false,
+    };
+  }
+  const meta = readBlueprintHdaMeta(def);
+  const stem = String(def.name || def.display_name || def.id || bpId).trim();
+  return {
+    identity: blueprintInternalNameOf(meta, stem) || `未命名定义（${bpId}）`,
+    library: blueprintSourceLabel(meta.source),
+    lockState: badge.aria,
+    lockTitle: badge.title,
+    resolved: true,
+  };
+}
+
+/** opdef: 内嵌资源在信息窗的只读消费：图标/脚本/帮助/来源说明走资源槽解析，未引用的内嵌文件按 file 列出。 */
+function opdefResourcesOfNode(
+  node: NodeInfoNodeLike | null | undefined,
+  defs?: Record<string, unknown> | null,
+): NodeInfoResource[] | undefined {
+  if (!isBlueprintRef(node)) return undefined;
+  const data = (node?.data && typeof node.data === 'object' && !Array.isArray(node.data))
+    ? node.data as Record<string, any>
+    : {};
+  const bpId = typeof data.blueprintId === 'string' ? data.blueprintId.trim() : '';
+  const def = findBlueprintDef(defs, bpId);
+  if (!def) return undefined;
+  const res = resolveOpdefAssetResources(def, defs || null, bpId);
+  const slots: Array<[NodeInfoResource['kind'], string, OpdefRefResult | null]> = [
+    ['icon', '图标', res.icon],
+    ['script', '脚本', res.script],
+    ['help', '帮助', res.help],
+    ['source', '来源说明', res.source],
+  ];
+  const out: NodeInfoResource[] = [];
+  const referenced = new Set<string>();
+  for (const [kind, label, r] of slots) {
+    if (!r) continue;
+    referenced.add(r.file.replace(/^\.\//, ''));
+    out.push({
+      kind, label, ok: r.ok, status: r.status,
+      content: r.ok ? r.content : '',
+      notice: r.ok ? '' : (r.error || r.display || '资源不可用'),
+    });
+  }
+  for (const f of opdefEmbeddedFilesOf(def)) {
+    if (referenced.has(f.name)) continue;
+    out.push({ kind: 'file', label: '内嵌文件 ' + f.name, ok: true, status: 'ok', content: f.content, notice: '' });
+  }
+  return out.length ? out : undefined;
+}
+
+/** 从共享运行态 + 节点自身数据 + 蓝图库推导 Node Info 内容；节点模式与应用模式共用这一份判据。 */
+export function nodeInfoDataOfNode(
+  node: NodeInfoNodeLike | null | undefined,
+  defs?: Record<string, unknown> | null,
+  ctx?: NodeInfoContext,
+): NodeInfoData | null {
   if (!node) return null;
+  const fallbackTitle = ctx?.fallbackTitle;
+  const missingType = ctx?.missingType === true;
   const id = node.id != null ? String(node.id) : '';
   const rt = id ? nodeRuntime.value.get(id) : undefined;
   const errText = id ? nodeErrorText.value.get(id) : '';
@@ -99,12 +229,14 @@ export function nodeInfoDataOfNode(node: {
   // ⚠ data.nodeType 是正常节点也有的身份字段（createNodeInstance/serializeNodes 都会写），不能当缺失判据
   const isMissing = missingType || node.type === '__unknown__' || !!dataReason || !!data.unknown;
   const isErr = status === 'error' || rt?.status === 'error' || !!errText || !!dataReason || isMissing;
-  if (!isErr) return null;
-  const miss = isMissing ? missingNodeErrorInfo(String(node.type || dataNodeType || ''), data) : null;
-  const message = miss
-    ? `${miss.reason} ${miss.hint}`
-    : String(errText || dataReason || badgeFallback(status, rt?.status));
-  const rows: NodeInfoRow[] = [{ severity: 'error', message }];
+  const miss = isErr && isMissing ? missingNodeErrorInfo(String(node.type || dataNodeType || ''), data) : null;
+  const rows: NodeInfoRow[] = [];
+  if (isErr) {
+    const message = miss
+      ? `${miss.reason} ${miss.hint}`
+      : String(errText || dataReason || badgeFallback(status, rt?.status));
+    rows.push({ severity: 'error', message });
+  }
   const stats: NodeInfoStat[] = [];
   if (rt && typeof rt.duration === 'number' && Number.isFinite(rt.duration)) {
     stats.push({ label: 'Last Cook Time', value: `${Math.round(rt.duration * 100) / 100}ms` });
@@ -118,6 +250,8 @@ export function nodeInfoDataOfNode(node: {
     rows,
     stats: stats.length ? stats : undefined,
     comment: typeof data.comment === 'string' && data.comment.trim() ? String(data.comment) : undefined,
+    definitionSource: definitionSourceOfNode(node, defs),
+    resources: opdefResourcesOfNode(node, defs),
   };
 }
 
@@ -168,6 +302,77 @@ export function buildNodeInfoElement(data: NodeInfoData): HTMLElement {
   }
   head.append(icon, titles);
   root.appendChild(head);
+
+  // 定义来源（G2）：归属::名字::版本 / 来源库 / 锁态。没有来源数据的普通节点显示显式默认值，不留空白。
+  const source = data.definitionSource || DEFAULT_DEFINITION_SOURCE;
+  const sourceBox = document.createElement('div');
+  sourceBox.className = 'an-node-info__source';
+  sourceBox.setAttribute('data-definition-source', source.resolved ? 'resolved' : 'default');
+  // 样式文件不在本票可改范围：这里用既有 --an-nodeinfo-* 令牌内联，和备注区同一张底
+  sourceBox.style.cssText = 'margin:0 8px 8px;padding:8px 10px;background:var(--an-nodeinfo-bar);'
+    + 'border-radius:var(--an-radius-sm);font-size:var(--an-text-xs);color:var(--an-nodeinfo-key);';
+  const sourceTitle = document.createElement('div');
+  sourceTitle.className = 'an-node-info__source-title';
+  sourceTitle.style.color = 'var(--an-nodeinfo-value)';
+  sourceTitle.textContent = '定义来源';
+  sourceBox.appendChild(sourceTitle);
+  const sourceRows: Array<{ field: string; label: string; value: string; title?: string }> = [
+    { field: 'identity', label: '归属::名字::版本', value: source.identity },
+    { field: 'library', label: '来源库', value: source.library },
+    { field: 'lock', label: '锁态', value: source.lockState, title: source.lockTitle },
+  ];
+  for (const row of sourceRows) {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'an-node-info__source-row';
+    rowEl.setAttribute('data-field', row.field);
+    rowEl.style.cssText = 'display:flex;gap:8px;margin-top:2px;';
+    const label = document.createElement('span');
+    label.className = 'an-node-info__source-label';
+    label.style.cssText = 'flex:0 0 112px;color:var(--an-nodeinfo-key);';
+    label.textContent = row.label;
+    const value = document.createElement('span');
+    value.className = 'an-node-info__source-value';
+    value.style.cssText = 'flex:1 1 auto;color:var(--an-nodeinfo-value);word-break:break-word;';
+    value.textContent = row.value;
+    if (row.title) value.title = row.title;
+    rowEl.append(label, value);
+    sourceBox.appendChild(rowEl);
+  }
+  root.appendChild(sourceBox);
+
+  // R3 / G7：定义里 opdef: 内嵌资源（图标/脚本/帮助/来源说明/文件）在信息窗里真实消费：
+  // 解析成功显示内容，缺失/成环显示可读提示（不是留白）；非蓝图/无资源时整段不画。
+  if (data.resources && data.resources.length) {
+    const resBox = document.createElement('div');
+    resBox.className = 'an-node-info__resources';
+    resBox.setAttribute('data-definition-resources', '');
+    resBox.style.cssText = 'margin:0 8px 8px;padding:8px 10px;background:var(--an-nodeinfo-bar);'
+      + 'border-radius:var(--an-radius-sm);font-size:var(--an-text-xs);';
+    const resTitle = document.createElement('div');
+    resTitle.className = 'an-node-info__resources-title';
+    resTitle.style.color = 'var(--an-nodeinfo-value)';
+    resTitle.textContent = '内嵌资源';
+    resBox.appendChild(resTitle);
+    for (const r of data.resources) {
+      const row = document.createElement('div');
+      row.className = 'an-node-info__resource-row';
+      row.setAttribute('data-opdef-kind', r.kind);
+      row.setAttribute('data-opdef-status', r.status);
+      row.style.cssText = 'display:flex;gap:8px;margin-top:4px;align-items:flex-start;';
+      const label = document.createElement('span');
+      label.className = 'an-node-info__resource-label';
+      label.style.cssText = 'flex:0 0 72px;color:var(--an-nodeinfo-key);';
+      label.textContent = r.label;
+      const value = document.createElement('span');
+      value.className = 'an-node-info__resource-value';
+      value.style.cssText = 'flex:1 1 auto;white-space:pre-wrap;word-break:break-word;'
+        + 'max-height:120px;overflow:auto;color:' + (r.ok ? 'var(--an-nodeinfo-value)' : 'var(--an-error, var(--an-danger))') + ';';
+      value.textContent = r.ok ? r.content : r.notice;
+      row.append(label, value);
+      resBox.appendChild(row);
+    }
+    root.appendChild(resBox);
+  }
 
   // 分组（顺序固定 Error → Warning → Message）；每组可折叠，默认展开
   for (const severity of SEVERITY_ORDER) {
@@ -295,6 +500,7 @@ export function positionNodeInfo(el: HTMLElement, anchor: Element): void {
 }
 
 let infoShell: HTMLElement | null = null;
+let infoAnchor: Element | null = null;
 let infoCleanup: (() => void) | null = null;
 
 export function isNodeInfoOpen(): boolean {
@@ -316,6 +522,21 @@ export function closeNodeInfo(): void {
     infoShell.remove();
     infoShell = null;
   }
+  infoAnchor = null;
+}
+
+/**
+ * 重算后的数据回灌到已打开的窗口（改名 / 锁定状态变化后调一次即更新显示）；没开着返回 false。
+ * 仅重画内容并原位重排，不改变打开方式与关闭手势。
+ */
+export function refreshNodeInfo(data: NodeInfoData): boolean {
+  if (!infoShell || !infoAnchor) return false;
+  const next = buildNodeInfoElement(data);
+  const prev = infoShell.querySelector('.an-node-info');
+  if (prev) prev.replaceWith(next);
+  else infoShell.appendChild(next);
+  positionNodeInfo(next, infoAnchor);
+  return true;
 }
 
 /**
@@ -325,7 +546,8 @@ export function closeNodeInfo(): void {
  */
 export function openNodeInfo(anchor: Element, data: NodeInfoData, opts: { pinned?: boolean } = {}): void {
   closeNodeInfo();
-  if (typeof document === 'undefined' || !data.rows.length) return;
+  // 没有错误行也能开：定义来源分区对普通节点/蓝图壳都要显示（普通节点给明确默认值）
+  if (typeof document === 'undefined' || (!data.rows.length && !data.definitionSource)) return;
   const shell = document.createElement('div');
   // 包裹层吃掉 .node-editor-shell 的主题令牌（--an-card / --an-nodeinfo-* 等）
   shell.className = 'node-editor-shell';
@@ -333,28 +555,27 @@ export function openNodeInfo(anchor: Element, data: NodeInfoData, opts: { pinned
   shell.appendChild(el);
   document.body.appendChild(shell);
   infoShell = shell;
+  infoAnchor = anchor;
   positionNodeInfo(el, anchor);
 
   const pinned = opts.pinned === true;
-  const onMouseDown = (e: MouseEvent) => {
-    if (e.target instanceof Node && shell.contains(e.target)) return;
-    if (pinned) closeNodeInfo();
-  };
+  // 外点 / Esc / 新菜单互斥统一走壳浮层管理器（ui-overlay-manager）；非钉住档由 MMB 松开关闭。
+  const disposeOverlay = registerOverlay({
+    id: 'node-info',
+    kind: 'info',
+    root: () => shell,
+    trigger: () => anchor,
+    onDismiss: () => closeNodeInfo(),
+  });
   const onMouseUp = () => {
     if (!pinned) closeNodeInfo();
   };
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') closeNodeInfo();
-  };
   const onBlur = () => { if (pinned) closeNodeInfo(); };
 
-  document.addEventListener('mousedown', onMouseDown, true);
-  document.addEventListener('keydown', onKeyDown, true);
   if (pinned) window.addEventListener('blur', onBlur);
   else window.addEventListener('mouseup', onMouseUp, true);
   infoCleanup = () => {
-    document.removeEventListener('mousedown', onMouseDown, true);
-    document.removeEventListener('keydown', onKeyDown, true);
+    disposeOverlay();
     window.removeEventListener('blur', onBlur);
     window.removeEventListener('mouseup', onMouseUp, true);
   };

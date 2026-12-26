@@ -16,6 +16,7 @@
  * 业务动作（导出/导入/市场/运行 等）不在此外壳内置 —— 由页面经 slot 注入。
  */
 import { computed, ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { useOverlayDismiss } from './ui-overlay-manager.ts'
 import { IconNodes, IconAppWindow, IconFile } from './node-alpha-icons.ts'
 import { UPDATE_RING_R, UPDATE_RING_C, updateRingOffset } from './updater-view.ts'
 // 那一扇独立窗的标题与 hash 同一个来源（主进程拼 URL、渲染层认 hash 都读它，不各写一遍）
@@ -592,19 +593,13 @@ function openTabCtx(e: MouseEvent, tab: TabItem) {
   const y = Math.min(e.clientY, window.innerHeight - 350)
   wfCtx.value = { type: tab.type, x: Math.max(4, x), y: Math.max(4, y) }
 }
-function onCtxOutside(e: MouseEvent) {
-  if (wfCtx.value && !(e.target as HTMLElement).closest('.wf-ctx-menu')) wfCtx.value = null
-}
-if (typeof window !== 'undefined') {
-  window.addEventListener('click', onCtxOutside)
-  window.addEventListener('contextmenu', onCtxOutside)
-  window.addEventListener('keydown', (e) => { if (e.key === 'Escape') wfCtx.value = null })
-}
-onUnmounted(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('click', onCtxOutside)
-    window.removeEventListener('contextmenu', onCtxOutside)
-  }
+// 统一浮层管理器：外点/Esc/打开别的菜单时收起（不再自己挂 window 监听）
+useOverlayDismiss({
+  id: 'wf-tab-ctx',
+  kind: 'menu',
+  active: () => !!wfCtx.value,
+  root: () => document.querySelector('.wf-ctx-menu'),
+  onDismiss: () => { wfCtx.value = null },
 })
 /** 批量关闭 (ui-65): 逐个上报既有 close 语义 (父级对脏 tab 逐张弹确认);
  *  激活页切换交给父级 onCloseWorkflow (关的是当前页时它自会切到首个剩余)。 */
@@ -1419,7 +1414,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey) })
 /* ui-65: 工作流 tab 右键菜单 (对齐空 UI 参考图: 白底卡片 + 分区 + 危险项红字) */
 .wf-ctx-menu {
   position: fixed;
-  z-index: 90;
+  z-index: var(--an-z-popover, 10050);
   min-width: 176px;
   padding: 6px;
   background: var(--an-card, #fff);

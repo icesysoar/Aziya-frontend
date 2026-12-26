@@ -10,6 +10,7 @@
 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useOverlayDismiss } from './ui-overlay-manager.ts'
 import { buildConnectionConfig } from './core-connection-config.ts'
 import { agentConfigGet } from '../node-packages/agent/core/agent-agents.ts'
 import type { AgentConfig } from '../node-packages/agent/core/agent-agents.ts'
@@ -64,19 +65,20 @@ function onAgentsUpdated(): void {
   void agentStore.refresh().catch(() => null)
   void load()
 }
-function onOutside(e: MouseEvent): void {
-  if (!menuOpen.value) return
-  const t = e.target as HTMLElement | null
-  if (t?.closest?.('.asum__switch')) return
-  menuOpen.value = false
-}
+// 统一浮层管理器：外点/Esc/打开别的菜单时收起
+useOverlayDismiss({
+  id: 'assistant-switch-menu',
+  kind: 'menu',
+  active: () => menuOpen.value,
+  root: () => document.querySelector('[data-overlay="assistant-switch"]'),
+  trigger: () => document.querySelector('.asum__switch'),
+  onDismiss: () => { menuOpen.value = false },
+})
 onMounted(() => {
   window.addEventListener('openaziya:agents-updated', onAgentsUpdated)
-  document.addEventListener('click', onOutside, true)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('openaziya:agents-updated', onAgentsUpdated)
-  document.removeEventListener('click', onOutside, true)
 })
 
 function pick(id: string): void {
@@ -116,7 +118,7 @@ function openSettings(): void {
             <div v-if="switchable || showSettings || $slots.actions" class="asum__acts">
               <div v-if="switchable" class="asum__switch">
                 <button class="asum__btn" type="button" :aria-expanded="menuOpen" @click.stop="menuOpen = !menuOpen">切换助手</button>
-                <div v-if="menuOpen" class="asum__menu alpha-select-pop" role="listbox" aria-label="切换助手">
+                <div v-if="menuOpen" class="asum__menu alpha-select-pop" data-overlay="assistant-switch" role="listbox" aria-label="切换助手">
                   <div class="alpha-select-pop__list">
                     <button
                       v-for="a in agentStore.agents"

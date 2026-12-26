@@ -31,6 +31,10 @@
   --an-wb-icon-markdown: #6cb6ff;
   --an-wb-icon-file: #8b9199;
   --an-wb-graph-line: #44576e;
+  --an-wb-ref-branch: #3794ff;
+  --an-wb-ref-remote: #B180D7;
+  --an-wb-ref-tag: #3794ff;
+  --an-wb-ref-base: #EA5C00;
   --an-wb-badge-bg: #2a2d34;
   --an-wb-badge-border: #3d424a;
   --an-wb-badge-fg: #b9bec6;
@@ -83,6 +87,10 @@
   --an-wb-icon-markdown: #3b82d6;
   --an-wb-icon-file: #8a9098;
   --an-wb-graph-line: #80b1e9;
+  --an-wb-ref-branch: #0063d3;
+  --an-wb-ref-remote: #652D90;
+  --an-wb-ref-tag: #0063d3;
+  --an-wb-ref-base: #EA5C00;
   --an-wb-badge-bg: #ffffff;
   --an-wb-badge-border: #dfe3e8;
   --an-wb-badge-fg: #6b7076;

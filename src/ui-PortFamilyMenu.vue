@@ -11,11 +11,12 @@
  * 摆位吃 menu-anchor.ts 那一处算式（下方放不下朝上弹、横向夹视口）；口再多一行一个不截断。
  * ★ 只是**寻址选择器**不是新数据层：选中一行=交出真实 handleId，边照旧存；族色唯一出处 familyColor(族)。
  */
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { familyColor, familyKeyLabel } from './node-port-types.ts'
 import { menuEntries, type FamilySlot, type MenuEntry } from './node-port-family-slots.ts'
 import { MENU_ITEM_H, menuAnchorStyle } from './ui-menu-anchor.ts'
 import { ensureMenuStyle } from './ui-menu-style.ts'
+import { useOverlayDismiss } from './ui-overlay-manager.ts'
 const props = defineProps<{
   /** 这一侧（进或出）按族分组好的口，来自 groupPortsByFamily */
   slots: FamilySlot[]
@@ -34,6 +35,8 @@ ensureMenuStyle()
 
 const openFamily = ref<FamilySlot | null>(null)
 const anchorStyle = ref<Record<string, string>>({})
+const popEl = ref<HTMLElement | null>(null)
+const dotsEl = ref<HTMLElement | null>(null)
 
 const entries = computed(() => menuEntries(openFamily.value || undefined))
 
@@ -84,27 +87,16 @@ function onRowContext(e: MenuEntry, ev: MouseEvent) {
 /**
  * 点外面 = 只收起，**什么都不交出**（这条就是用户报的那个 bug 的反面：
  * 以前"拉过某一格"就 emit，于是没做任何决定也已经起了一根线）。
- * 抓 pointerdown 而不是 click：起线之后那一只手（usePortLink）也听 capture 阶段的 pointerdown，
- * 这一层先收、把落点让给它，两边不打架。
+ * 关闭语义统一走壳浮层管理器（ui-overlay-manager）：外点 / Esc / 新菜单互斥只此一处；
+ * 管理器在 window capture 阶段处理，起线之后 usePortLink 的 pointerdown 仍拿得到落点。
  */
-function onDocPointerDown(ev: Event) {
-  if (!openFamily.value) return
-  const t = (ev as PointerEvent).target as HTMLElement | null
-  if (t?.closest?.('.pfm__pop') || t?.closest?.('.pfm__dot')) return
-  closeMenu()
-}
-function onDocKeydown(ev: Event) {
-  if ((ev as KeyboardEvent).key !== 'Escape' || !openFamily.value) return
-  closeMenu()
-}
-if (typeof window !== 'undefined') {
-  window.addEventListener('pointerdown', onDocPointerDown, true)
-  window.addEventListener('keydown', onDocKeydown, true)
-}
-onScopeDispose(() => {
-  if (typeof window === 'undefined') return
-  window.removeEventListener('pointerdown', onDocPointerDown, true)
-  window.removeEventListener('keydown', onDocKeydown, true)
+useOverlayDismiss({
+  id: 'port-family-menu',
+  kind: 'menu',
+  active: () => !!openFamily.value,
+  root: () => popEl.value,
+  trigger: () => dotsEl.value,
+  onDismiss: () => closeMenu(),
 })
 
 /** 换节点 / 口表变了：菜单跟着那颗点走，不把上一颗节点的开口留在屏上 */
@@ -117,7 +109,7 @@ watch(() => props.slots, (list) => {
 
 <template>
   <div class="pfm">
-    <div class="pfm__dots" :aria-label="side + '接口族'">
+    <div ref="dotsEl" class="pfm__dots" :aria-label="side + '接口族'">
       <button
         v-for="slot in slots"
         :key="slot.family"
@@ -137,6 +129,7 @@ watch(() => props.slots, (list) => {
     <Teleport to="body">
       <div
         v-if="openFamily"
+        ref="popEl"
         class="pfm__pop alpha-context-menu"
         role="menu"
         :aria-label="side + '·' + familyKeyLabel(openFamily.family)"

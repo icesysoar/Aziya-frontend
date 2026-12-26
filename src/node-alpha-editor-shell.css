@@ -850,12 +850,12 @@
 .alpha-tabmenu-shield {
     position: fixed;
     inset: 0;
-    z-index: 9999;
+    z-index: var(--an-z-popover-shield, 10040);
     background: transparent;
 }
 .alpha-tabmenu {
     position: fixed;
-    z-index: 10000;
+    z-index: var(--an-z-popover, 10050);
     width: 360px;
     max-height: 420px;
     display: flex;

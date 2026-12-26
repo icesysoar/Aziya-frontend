@@ -21,7 +21,8 @@ import { loadFromServer, currentPageKey } from './wf-workflow-storage.ts';
 // 应用态板块写参数那条口的「本页有未保存改动」接线口（见 registerCanvasShell 下面那段）
 import { setNodeParamDirtySink } from './node-param.ts';
 // Q3 转换/反序列化 (litegraphToVueFlow / deserializeVueFlowWorkflow / expandWorkflow) 已迁至 use-litegraph-loader.ts
-import { loadBlueprintDefs } from './node-blueprint-manager.ts';
+import { loadBlueprintDefs, blueprintDefsSnapshot } from './node-blueprint-manager.ts';
+import { nodeInfoDataOfNode, openNodeInfo } from './node-info.ts';
 // promote/revoke/isPromoted 已随右键菜单迁至 use-context-menu.ts；模板读写 (builtin/custom/instantiateAny) 已随 K5 迁至 use-templates.ts；ui-57 四次修正: Houdini 式曲率自定义边类型 (端口法线约束的三次贝塞尔 + 折线细分)
 import { HoudiniEdge } from './node-houdini-edge.ts';
 import { getMissingNodeComponent, MISSING_NODE_SENTINEL, parseMissingHandleId, reportMissingNodeType, type MissingNodePorts } from './node-error-card.ts';
@@ -34,6 +35,16 @@ import { NodePagePanel } from './node-content.ts';
 import NodeTitleBar from './node-title-bar.ts';
 // Tab 节点菜单（Houdini Tab menu 形制）：列表/过滤/键盘导航住组件，建节点回传这里
 import NodeTabMenu from './ui-tab-menu.ts';
+import { useOverlayDismiss } from './ui-overlay-manager.ts';
+import { FindDialog, QuickNavigate } from './ui-find-dialog.ts';
+import { NodePalettes } from './ui-node-palettes.ts';
+import { renameNodesBulk, isPatternQuery } from './node-batch-rename.ts';
+import { multiInputAutoConnect } from './node-multi-connect.ts';
+import { splitEdgeAt, dropOnEdge } from './node-wire-insert.ts';
+import { addNavBookmark, listNavBookmarks, restoreNavBookmark } from './node-nav-bookmarks.ts';
+import {
+    paletteState, closePalettes, setDefaultShapeForType, setDefaultColorForType,
+} from './node-shape-color-palettes.ts';
 import WorkflowStartList from './ui-WorkflowStartList.vue';
 import NodeLibraryPanel from './ui-NodeLibraryPanel.vue';
 // 左栏只有一件：节点包管理页由 NodeLibraryPanel 自己挂，工作流库那件已退役；节点包热装卸管理面: 装卸按钮直连 window.__alphaNodeApi；QE1: 节点库按包分组徽标数据源
@@ -45,9 +56,9 @@ import { subscribeSettingsSaved } from './core-settings-live.ts';
 import GroupLayer, { createGroup } from '../node-packages/bridge/core/bridge-group-layer.ts';
 // C3 注释对象：数据判据在 node-comments.ts 一份，渲染层由 CommentLayer 消费
 import CommentLayer from './node-comment-layer.ts';
-import { makeComment } from './node-comments.ts';
+import { clampCommentAnchorToVisible, COMMENT_DEFAULT_W, makeComment } from './node-comments.ts';
 // 套娃：父子这一维是几何现算的（判据住 lib/node-groups.ts 一份，画布不另算一遍）；这里只问两句要说给用户的话：新建这块框套进了谁、拆这块框时里面还剩几块子框
-import { groupParentId, childGroupCount, collapsedHiddenNodeIds } from './node-groups.ts';
+import { groupParentId, childGroupCount, collapsedHiddenNodeIds, shrinkGroupToFit } from './node-groups.ts';
 // F03: 画布视口（缩放/平移）还原与回写
 import { sanitizeCanvasViewport } from './layout-keep-f03.ts';
 // J1+J3: 确认对话框 + 拾色器弹窗 (命令式调用组件)
@@ -548,6 +559,283 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // ─── Tab 节点菜单（Houdini Tab menu 形制，2026-11-21 一期）──────────────；按 Tab 弹出搜索面板，选中一项就地建节点。开启动作经 keymap('openTabMenu') →；useDragAndKeys 分发回这里；菜单打开时会先关掉右键菜单，避免两层浮层叠着；建节点走 createNodeInstance + claimNewNode —— 与拖出/克隆同一条身份判据
         const tabMenuOpen = ref(false);
+        // Houdini Find / Quick Navigate 浮层（S1）：命令总表 → window 事件 → 这里开合；判据在 node-find.ts
+        const findOpen = ref(false);
+        const findInitialText = ref('');
+        const findStepSignal = ref(0);
+        const quickNavOpen = ref(false);
+        function onPaletteSetShape(nodeId: string, shape: string, makeDefault: boolean) {
+            const target = (nodes.value as any[]).find((n: any) => String(n.id) === String(nodeId));
+            if (!target) { setStatus('请先选中一个节点再选形状', 'warn'); return; }
+            if (makeDefault) {
+                setDefaultShapeForType(String(target.type || ''), shape);
+                nodes.value = (nodes.value as any[]).map((n: any) => String(n.type || '') === String(target.type || '')
+                    ? { ...n, data: { ...n.data, shape } } : n);
+                setStatus('已把同类型默认形状设为 ' + shape, 'info');
+            } else {
+                nodes.value = (nodes.value as any[]).map((n: any) => String(n.id) === String(target.id)
+                    ? { ...n, data: { ...n.data, shape } } : n);
+                setStatus('已设置节点形状：' + shape, 'info');
+            }
+        }
+        function onPaletteSetColor(nodeId: string, color: string, makeDefault: boolean) {
+            const target = (nodes.value as any[]).find((n: any) => String(n.id) === String(nodeId));
+            if (!target) { setStatus('请先选中一个节点再选颜色', 'warn'); return; }
+            const apply = (n: any) => {
+                const data = { ...n.data };
+                if (color) data.color = color; else delete data.color;
+                return { ...n, data };
+            };
+            if (makeDefault) {
+                setDefaultColorForType(String(target.type || ''), color);
+                nodes.value = (nodes.value as any[]).map((n: any) => String(n.type || '') === String(target.type || '') ? apply(n) : n);
+                setStatus('已把同类型默认颜色设为 ' + (color || '默认'), 'info');
+            } else {
+                nodes.value = (nodes.value as any[]).map((n: any) => String(n.id) === String(target.id) ? apply(n) : n);
+                setStatus('已设置节点颜色：' + (color || '默认'), 'info');
+            }
+        }
+        function onFindBulkRename(detail: any) {
+            const find = String(detail?.find || '');
+            const rep = String(detail?.replace ?? '');
+            if (!find) { setStatus('批量改名：请先在 Find 里输入要匹配的名字或模式', 'warn'); return; }
+            const usePattern = detail?.pattern === true || isPatternQuery(find);
+            const res = renameNodesBulk(nodes.value as any[], {
+                find, replace: rep, pattern: usePattern, ignoreCase: detail?.ignoreCase === true,
+            });
+            nodes.value = res.nodes as any;
+            setStatus(res.renamed ? '已批量改名 ' + res.renamed + ' 个节点' : '没有节点名匹配「' + find + '」', res.renamed ? 'success' : 'info');
+        }
+        const wiring = ref(false)
+        const connectorMenu = ref<any>(null)
+        // 端口菜单：外点 / Esc / 新菜单互斥统一走壳浮层管理器（此前没有任何外点关闭）
+        useOverlayDismiss({
+            id: 'connector-menu',
+            kind: 'menu',
+            active: () => !!connectorMenu.value,
+            root: () => document.querySelector('[data-overlay="connector-menu"]'),
+            onDismiss: () => { connectorMenu.value = null },
+        })
+        function onConnectorMenu(e: any) {
+            const d = e?.detail || {};
+            const nodeId = String(d.nodeId || '')
+            if (!nodeId) return
+            const node = (nodes.value as any[]).find((n: any) => String(n.id) === nodeId)
+            if (!node) return
+            const ports: Array<{ id: string; dir: 'in' | 'out'; label: string }> = []
+            try {
+                const host = document.querySelector('.vue-flow__node[data-id="' + nodeId.replace(/"/g, '\\"') + '"]')
+                host?.querySelectorAll('.vue-flow__handle').forEach((el) => {
+                    const id = el.getAttribute('data-handleid') || el.getAttribute('data-handle-id') || el.getAttribute('data-handle') || el.getAttribute('data-id') || ''
+                    if (!id) return
+                    const cls = el.getAttribute('class') || ''
+                    const dir: 'in' | 'out' = /source/.test(cls) ? 'out' : 'in'
+                    const lp = id.split(':'); ports.push({ id, dir, label: (lp.length > 1 ? lp[1] : lp[0]) || id })
+                })
+            } catch { /* ignore */ }
+            connectorMenu.value = { nodeId, x: Number(d.x || 0), y: Number(d.y || 0), title: String(node.data?.title || node.data?.name || node.type || nodeId), ports }
+            setStatus('端口菜单：点一个输入/输出口开始接线（Alt+LMB 节点）', 'info')
+        }
+        function pickConnectorPort(port: { id: string; dir: 'in' | 'out'; label: string }) {
+            const menu = connectorMenu.value
+            if (!menu) return
+            const host = document.querySelector('.vue-flow__node[data-id="' + String(menu.nodeId).replace(/"/g, '\\"') + '"]')
+            let target: Element | null = null
+            host?.querySelectorAll('.vue-flow__handle').forEach((el) => {
+                const id = el.getAttribute('data-handleid') || el.getAttribute('data-handle-id') || el.getAttribute('data-handle') || el.getAttribute('data-id') || ''
+                if (id === port.id) target = el
+            })
+            if (target) {
+                const r = (target as Element).getBoundingClientRect()
+                const opts = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0, buttons: 1 }
+                try {
+                    ;(target as Element).dispatchEvent(new PointerEvent('pointerdown', opts as any))
+                    ;(target as Element).dispatchEvent(new MouseEvent('mousedown', opts as any))
+                    setStatus((port.dir === 'out' ? '从输出口「' : '从输入口「') + port.label + '」开始拉线，拖到目标端口松开即可', 'info')
+                } catch {
+                    setStatus('这个端口当前拿不到把手位置', 'warn')
+                }
+            } else {
+                setStatus('端口「' + port.label + '」当前不在画布上', 'warn')
+            }
+            connectorMenu.value = null
+        }
+        function onConnectorMenuClose() { connectorMenu.value = null }
+        function onNodeDragStop(params: any) {
+            const nodeId = String(params?.node?.id || '')
+            if (!nodeId) return
+            const ev = params?.event
+            const hasEv = ev && typeof ev.clientX === 'number' && (ev.clientX || ev.clientY)
+            const cx = hasEv ? ev.clientX : lastCanvasPointer.x
+            const cy = hasEv ? ev.clientY : lastCanvasPointer.y
+            if (!cx && !cy) return
+            const pt = flowPointAt(cx, cy)
+            const polys: Array<{ id: string; points: Array<[number, number]> }> = []
+            try {
+                document.querySelectorAll('.vue-flow__edge[data-id]').forEach((el) => {
+                    const id = el.getAttribute('data-id') || ''
+                    const pathEl = el.querySelector('.vue-flow__edge-path') as SVGPathElement | null
+                    if (!id || !pathEl || typeof pathEl.getTotalLength !== 'function') return
+                    const len = pathEl.getTotalLength()
+                    if (!(len > 0)) return
+                    const pts: Array<[number, number]> = []
+                    for (let i = 0; i <= 16; i++) { const p = pathEl.getPointAtLength((len * i) / 16); pts.push([p.x, p.y]) }
+                    polys.push({ id, points: pts })
+                })
+            } catch { return }
+            if (!polys.length) return
+            const zoom = Number(flowViewport.value?.zoom) || 1
+            const hit = dropOnEdge(polys, pt, { maxDistance: 18 / zoom })
+            if (!hit) return
+            const edge = (edges.value as any[]).find((ed: any) => String(ed.id) === String(hit))
+            if (!edge || String(edge.source) === nodeId || String(edge.target) === nodeId) return
+            edges.value = splitEdgeAt(edges.value as any[], hit, nodeId)
+            pushHistory()
+            setStatus('已把节点插进连线中（原连线自动拆成两段）', 'info')
+        }
+        function onNavBookmarkAdd() {
+            const vp = flowViewport.value || { x: 0, y: 0, zoom: 1 }
+            const bm = addNavBookmark('书签 ' + (listNavBookmarks().length + 1), { x: vp.x, y: vp.y, zoom: vp.zoom })
+            setStatus('已保存网络位置书签：' + bm.name, 'info')
+            return bm
+        }
+        function onNavBookmarkRestore(e: any) {
+            const id = String(e?.detail?.id || '')
+            const bm = restoreNavBookmark(id)
+            if (!bm) { setStatus('找不到这个位置书签', 'warn'); return }
+            try { flowInstance?.setViewport?.({ x: bm.x, y: bm.y, zoom: bm.zoom }) } catch { /* ignore */ }
+            setStatus('已跳到书签：' + bm.name, 'info')
+        }
+        function selectAndRevealNode(nodeId: string) {
+            const id = String(nodeId || '');
+            if (!id) return;
+            nodes.value = (nodes.value as any[]).map((n: any) => ({ ...n, selected: String(n.id) === id }));
+            const n = (nodes.value as any[]).find((x: any) => String(x.id) === id);
+            if (!n) return;
+            const x = Number(n.position?.x || 0) + 100;
+            const y = Number(n.position?.y || 0) + 40;
+            try {
+                if (typeof flowSetCenter === 'function') flowSetCenter(x, y, { zoom: flowViewport.value?.zoom || 1, duration: 150 });
+                else if (typeof flowFitView === 'function') flowFitView({ nodes: [{ id }], duration: 150, maxZoom: 1.4 });
+            } catch { /* 视口没准备好就只选中 */ }
+            setStatus('已定位节点：' + String(n.data?.title || n.data?.name || id), 'info');
+        }
+        function onOpenFindEvent(e: any) {
+            findInitialText.value = String(e?.detail?.text || '');
+            quickNavOpen.value = false;
+            findOpen.value = true;
+        }
+        function onFindNextEvent() {
+            findOpen.value = true;
+            quickNavOpen.value = false;
+            findStepSignal.value += 1;
+        }
+        function onFindPrevEvent() {
+            findOpen.value = true;
+            quickNavOpen.value = false;
+            findStepSignal.value -= 1;
+        }
+        function onOpenQuickNavEvent() {
+            findOpen.value = false;
+            quickNavOpen.value = true;
+        }
+        function onCloseFindOverlays() {
+            findOpen.value = false;
+            quickNavOpen.value = false;
+        }
+        function newCommentId(): string {
+            const taken = new Set((ui.comments || []).map((c: any) => String(c && c.id)));
+            let id = 'comment_' + Date.now();
+            let n = 2;
+            while (taken.has(id)) id = 'comment_' + Date.now() + '_' + (n++);
+            return id;
+        }
+        function onCreateStickyNote() {
+            const anchor = (typeof pointerAnchor === 'function' && pointerAnchor()) || { x: 120, y: 120 };
+            // Houdini 按鼠标位置放便签；Aziya 的右/左参数栏会盖住画布一段，鼠标落在栏上方时
+            // 整张便签会藏到栏底下（右键菜单、最小化按钮都点不到）——把新建落点夹进可见画布
+            const flowRect = flowVueFlowRef?.value?.getBoundingClientRect?.() ?? null;
+            let visible = flowRect ? { left: flowRect.left, top: flowRect.top, right: flowRect.right, bottom: flowRect.bottom } : null;
+            if (visible) {
+                for (const el of document.querySelectorAll('.az-side--right, .right-side-panel, .az-side--left, .left-side-panel')) {
+                    const b = el.getBoundingClientRect();
+                    if (b.width <= 0 || b.height <= 0) continue;
+                    if (b.left > visible.left && b.left < visible.right) visible.right = b.left;
+                    else if (b.right > visible.left && b.right < visible.right) visible.left = b.right;
+                    if (b.top > visible.top && b.top < visible.bottom) visible.bottom = b.top;
+                    else if (b.bottom > visible.top && b.bottom < visible.bottom) visible.top = b.bottom;
+                }
+            }
+            let safe = clampCommentAnchorToVisible(anchor, flowViewport.value, flowRect, visible);
+            // 第二道保险：不管侧栏多宽、视口怎么缩放，直接问浏览器「便签标题条中心点是不是露在画布上」；
+            // 被右栏/浮层盖住就往左挪，直到真能点中（第一道用矩形求交，遇到侧栏与画布边界相切等情形会漏）
+            if (flowRect && typeof document.elementFromPoint === 'function') {
+                const vp = flowViewport.value || { x: 0, y: 0, zoom: 1 };
+                const z = Number(vp.zoom) > 0 ? Number(vp.zoom) : 1;
+                const vx = Number(vp.x) || 0;
+                const vy = Number(vp.y) || 0;
+                const visibleAt = (a: { x: number; y: number }) => {
+                    const sx = flowRect.left + vx + (a.x + COMMENT_DEFAULT_W / 2) * z;
+                    const sy = flowRect.top + vy + (a.y + 14) * z;
+                    const hit = document.elementFromPoint(sx, sy) as Element | null;
+                    return !!hit && !!hit.closest?.('.vue-flow__pane, .alpha-comment-layer, .vue-flow__node');
+                };
+                for (let i = 0; i < 40 && !visibleAt(safe); i++) {
+                    safe = { x: safe.x - 60, y: safe.y };
+                }
+            }
+            const id = newCommentId();
+            ui.addComment(makeComment(id, '', safe));
+            setStatus('已添加便签（右键改字号/底色，拖标题条移动）', 'info');
+        }
+        function onCreateNetworkBox() {
+            const manipulated = (nodes.value as any[]).filter((n: any) => n.selected && !isInterfaceNodeId(String(n.id)));
+            if (manipulated.length < 1) { setStatus('请先选中节点再添加网络框（Shift+O）', 'warn'); return; }
+            const g = createGroup(manipulated, groups.value);
+            if (!g) { setStatus('没能算出网络框范围，请重试', 'warn'); return; }
+            ui.addGroup(g);
+            setStatus('已创建网络框：' + g.name + '（' + manipulated.length + ' 节点）', 'info');
+        }
+        function minimizeHit(group) {
+            const selectedNodes = (nodes.value as any[]).filter((n: any) => n.selected);
+            if (String(group.id) === String(selectedGroupId.value)) return true;
+            if (!selectedNodes.length && !selectedGroupId.value) return true;
+            return selectedNodes.some((n: any) => n.position && n.position.x >= group.x && n.position.x <= group.x + group.width && n.position.y >= group.y && n.position.y <= group.y + group.height);
+        }
+        function commentHit(c) {
+            const selectedNodes = (nodes.value as any[]).filter((n: any) => n.selected);
+            if (!selectedNodes.length && !selectedGroupId.value) return true;
+            return selectedNodes.some((n: any) => n.position && n.position.x >= c.x && n.position.x <= c.x + c.width && n.position.y >= c.y && n.position.y <= c.y + c.height);
+        }
+        function onMinimizeItems() {
+            const touched: string[] = [];
+            for (const gg of groups.value as any[]) {
+                if (minimizeHit(gg) && !gg.minimized) { ui.updateGroup(gg.id, { minimized: true }); touched.push(gg.id); }
+            }
+            for (const c of (ui.comments || []) as any[]) {
+                if (commentHit(c) && !c.minimized) { ui.updateComment(c.id, { minimized: true }); touched.push(c.id); }
+            }
+            setStatus(touched.length ? '已最小化 ' + touched.length + ' 项（Shift+K 还原）' : '请先选中要最小化的便签或网络框', 'info');
+        }
+        function onRestoreItems() {
+            let n = 0;
+            for (const gg of groups.value as any[]) { if (gg.minimized && minimizeHit(gg)) { ui.updateGroup(gg.id, { minimized: false }); n++; } }
+            for (const c of (ui.comments || []) as any[]) { if (c.minimized && commentHit(c)) { ui.updateComment(c.id, { minimized: false }); n++; } }
+            setStatus(n ? '已还原 ' + n + ' 项' : '没有可还原的便签或网络框', 'info');
+        }
+        function onShrinkBox() {
+            const selectedIds = new Set((nodes.value as any[]).filter((n: any) => n.selected).map((n: any) => String(n.id)));
+            const targets = (groups.value as any[]).filter((g: any) => String(g.id) === String(selectedGroupId.value)
+                || (selectedIds.size > 0 && shrinkGroupToFit(g, nodes.value) !== null));
+            let n = 0;
+            for (const g of targets) {
+                const rect = shrinkGroupToFit(g, nodes.value);
+                if (!rect) continue;
+                ui.updateGroup(g.id, rect);
+                n++;
+            }
+            setStatus(n ? '已把 ' + n + ' 块网络框收缩到内容（Shift+M）' : '请先选中一个网络框（或框内节点）再收缩', 'warn');
+        }
         // 蓝图定义表给 Tab 菜单做 HDA 发现（按分类、默认最高版、可切显示全部、按内部名与 Label 搜索）
         const tabMenuBlueprintDefs = ref<Record<string, any>>({});
         function refreshTabMenuBlueprints() {
@@ -1082,8 +1370,23 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             window.addEventListener('alpha-workflow-action', onWorkflowAction);
             // 恒瓦片（2026-10-30）：瓦片双击的独立页入口走全局事件桥（node-registry 渲染层；拿不到本组件 ref，与 node-content.ts 的 window 桥同一先例）；扇形 270° 走 props；回调 onOpenNodePage，两个入口同一落点 openNodePage
             window.addEventListener('alpha-node-page-open', onNodePageOpenEvent);
+            // R1：非报错节点中键信息窗（叶子瓦片 → 画布面板事件桥，与 alpha-node-page-open 同一先例）
+            window.addEventListener('alpha-node-info-open', onNodeInfoOpenEvent);
             // Houdini 式旗标槽点击（2026-11-18）：瓦片斜切块 → onToggleNodeFlag 唯一写口；与 alpha-node-page-open 同一事件桥先例（渲染层拿不到本组件 ref）
             window.addEventListener('alpha-node-flag-toggle', onNodeFlagToggleEvent);
+            window.addEventListener('alpha-open-find', onOpenFindEvent);
+            window.addEventListener('alpha-find-next', onFindNextEvent);
+            window.addEventListener('alpha-find-prev', onFindPrevEvent);
+            window.addEventListener('alpha-open-quick-navigate', onOpenQuickNavEvent);
+            window.addEventListener('alpha-create-sticky-note', onCreateStickyNote);
+            window.addEventListener('alpha-create-network-box', onCreateNetworkBox);
+            window.addEventListener('alpha-minimize-items', onMinimizeItems);
+            window.addEventListener('alpha-restore-items', onRestoreItems);
+            window.addEventListener('alpha-shrink-box', onShrinkBox);
+            window.addEventListener('alpha-connector-menu', onConnectorMenu);
+            window.addEventListener('alpha-nav-bookmark-add', onNavBookmarkAdd);
+            window.addEventListener('alpha-nav-bookmark-restore', onNavBookmarkRestore);
+            window.addEventListener('alpha-close-find-overlays', onCloseFindOverlays);
             // AA1.2: alpha-open-settings 改由 App.vue 单例监听, CanvasPanel 不再持有；PA4: 日志系统初始化 — 级别受 Settings (ui.logLevel) 驱动, 并挂接 UI 日志面板 sink
             logger.setLevel(ui.logLevel || 'debug');
             // PA4 那条 consoleLogs 死流已并入统一日志：scope 进 type，与提示/节点执行同一条流
@@ -1103,7 +1406,21 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             document.removeEventListener('pointerup', onWireGestureUp, true);
             window.removeEventListener('alpha-workflow-action', onWorkflowAction);
             window.removeEventListener('alpha-node-page-open', onNodePageOpenEvent);
+            window.removeEventListener('alpha-node-info-open', onNodeInfoOpenEvent);
             window.removeEventListener('alpha-node-flag-toggle', onNodeFlagToggleEvent);
+            window.removeEventListener('alpha-open-find', onOpenFindEvent);
+            window.removeEventListener('alpha-find-next', onFindNextEvent);
+            window.removeEventListener('alpha-find-prev', onFindPrevEvent);
+            window.removeEventListener('alpha-open-quick-navigate', onOpenQuickNavEvent);
+            window.removeEventListener('alpha-create-sticky-note', onCreateStickyNote);
+            window.removeEventListener('alpha-create-network-box', onCreateNetworkBox);
+            window.removeEventListener('alpha-minimize-items', onMinimizeItems);
+            window.removeEventListener('alpha-restore-items', onRestoreItems);
+            window.removeEventListener('alpha-shrink-box', onShrinkBox);
+            window.removeEventListener('alpha-connector-menu', onConnectorMenu);
+            window.removeEventListener('alpha-nav-bookmark-add', onNavBookmarkAdd);
+            window.removeEventListener('alpha-nav-bookmark-restore', onNavBookmarkRestore);
+            window.removeEventListener('alpha-close-find-overlays', onCloseFindOverlays);
             // AA1.2: alpha-open-settings 监听已随本地实例移除
             // PB3: 移除子图事件监听
             _subgraphCleanups.forEach(fn => { try { fn() } catch (_) {} });
@@ -1132,6 +1449,45 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                 },
             ];
             logger.info('[CanvasPanel] 连接:', params.source, '→', params.target);
+            // 多选自动接多头（S7）：拖一根线进多输入口时，其余选中节点自动接到剩余空闲输入口
+            try {
+                const targetId = String(params.target || '');
+                const srcId = String(params.source || '');
+                const selectedOthers = (nodes.value as any[])
+                    .filter((n: any) => n.selected && String(n.id) !== srcId && String(n.id) !== targetId)
+                    .map((n: any) => String(n.id));
+                if (selectedOthers.length > 0 && targetId) {
+                    const host = document.querySelector('.vue-flow__node[data-id="' + targetId.replace(/"/g, '\\"') + '"]');
+                    const handles: string[] = [];
+                    let multiAllowed = false;
+                    host?.querySelectorAll('.vue-flow__handle').forEach((el) => {
+                        const cls = el.getAttribute('class') || '';
+                        if (/source/.test(cls)) return;
+                        if (/multi-rail/.test(cls)) multiAllowed = true;
+                        const id = el.getAttribute('data-handleid') || el.getAttribute('data-handle-id') || el.getAttribute('data-handle') || el.getAttribute('data-id') || '';
+                        if (id && !handles.includes(id)) handles.push(id);
+                    });
+                    let next = edges.value as any[];
+                    let added = 0;
+                    if (handles.length > 1) {
+                        const before = next.length;
+                        next = multiInputAutoConnect([srcId, ...selectedOthers], targetId, handles, next as any[], (sid, tid, handle) => {
+                            if (sid === srcId) return null;
+                            return { id: 'e_' + Date.now() + '_m' + (added++), source: sid, sourceHandle: null, target: tid, targetHandle: handle };
+                        }) as any[];
+                        added = next.length - before;
+                    } else if (handles.length === 1 && multiAllowed) {
+                        for (const sid of selectedOthers) {
+                            if (next.some((e: any) => String(e.source) === sid && String(e.target) === targetId && String(e.targetHandle || '') === handles[0])) continue;
+                            next = [...next, { id: 'e_' + Date.now() + '_m' + (added++), source: sid, sourceHandle: null, target: targetId, targetHandle: handles[0] }];
+                        }
+                    }
+                    if (added > 0) {
+                        edges.value = next;
+                        setStatus('多选自动接多头：已连上 ' + added + ' 条', 'info');
+                    }
+                }
+            } catch { /* 多选自动接多头失败不影响刚连的那条线 */ }
             return edgeId;
         }
 
@@ -1209,6 +1565,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             contextMenu,
             // useContextMenu 锚点在文件后部 (依赖 composable 解构), 此处惰性包装避开 TDZ
             closeContextMenu: (...a) => closeContextMenu(...a),
+            openContextMenu: (...a) => openContextMenu(...a),
             // 装载体检（wireAudit）按节点定义判必连口 —— 定义读取口只有 registry 一处
             getNodeDef,
             // M3-a 资产版本别名表同步源（画布已持有的 nodeDefs ref）
@@ -1276,6 +1633,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             onUpdateWidget,
             onApplyAssetVariant,
             onUpdateNodeStyle,
+            onUpdateNodeMeta,
             onClosePanel,
             onDuplicateNodes,
             onSetNodeColor,
@@ -1391,6 +1749,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             getClipboard: () => _globalClipboard,
             setClipboard: (v) => { _globalClipboard = v; },
             isCanvasLocked: () => appCanvasLocked.value,
+            isWiring: () => wiring.value,
         });
 
         const {
@@ -1490,6 +1849,20 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             const id = e && e.detail && e.detail.nodeId;
             if (id) onOpenNodePage(id, e.detail.info);
         }
+        // R1 / G2：非报错节点 MMB → Houdini Node Info（松手关；Ctrl+MMB 固定）。
+        // 瓦片只带 nodeId/锚点/是否固定走事件桥；定义来源要读蓝图定义表，这层能从管理器同步取快照。
+        function onNodeInfoOpenEvent(e) {
+            const d = e && e.detail;
+            if (!d || !d.nodeId) return;
+            const id = String(d.nodeId);
+            const node = (nodes.value || []).find((n) => String(n && n.id) === id);
+            if (!node) return;
+            const anchor = d.anchor && d.anchor.nodeType === 1 ? d.anchor : null;
+            if (!anchor) return;
+            const data = nodeInfoDataOfNode(node, blueprintDefsSnapshot());
+            if (!data) return;
+            openNodeInfo(anchor, data, { pinned: d.pinned === true });
+        }
         // Houdini 式旗标槽点击（2026-11-18）：瓦片斜切块上来翻 bypass/locked/muted；走 onToggleNodeFlag 唯一写口（新数组引用 ⇒ vue-flow 重渲染，与右键菜单同一口径）；`softlock`（2026-11-29）= sop.json 槽 1 的第二旗（secondaryflag K）：同一格上「锁定」之外；还挂着「软锁」，本仓语义 = data.frozen（结果定在节点上、不再跟上游）。它不能走；onToggleNodeFlag —— 冻结要有快照（data.frozenResults），否则引擎那条判据不成立、；环却亮着，屏上等于撒谎。所以这里转去与右键菜单同一对 onFreezeNode/onUnfreezeNode
         function onNodeFlagToggleEvent(e) {
             const d = e && e.detail;
@@ -1531,6 +1904,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         // P4: 右键菜单三件套 (节点/连线/空白) 内聚抽取 —— 依赖本 setup 内全部解构完成, 锚点放最后
         const {
             closeContextMenu,
+            openContextMenu,
             onNodeContextMenu,
             onEdgeContextMenu,
             onPaneContextMenu,
@@ -1688,30 +2062,58 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         // PB3: 子图面包屑返回栏 (双击蓝图节点后显示, 支持返回嵌套层级)；2026-10-29 重做（用户：「这些界面需要重新设计 UI」）：从「图钉 + 返回钮 + 路径」；三件挤一条，改成**一条可点的路径**：[图标] 顶层 › 子图 1 › 子图 2 ⟨↥ 返回⟩；三处改动各自对应的毛病：① 「正在编辑子图」5 个字删掉 —— 层图标 + 画布内描边已经在说同一件事；而这条横幅横跨全宽，那 5 个字是整条里最贵的位置；② 路径从「只能读」改成**每一级可点**（以前只有「← 返回上层」，三层嵌套要点三下）；逐层 exit 而不是一步清栈：每一层都要走自己的写回（那条多层写回）；③ 返回钮挪到右端：往前读在左上、退回在右上，右侧那片空白也收掉了
                         _subgraphStack.value.length > 0
                             ? h('div', { class: 'alpha-subgraph-crumbs' }, [
-                                h('svg', {
-                                    class: 'alpha-subgraph-glyph',
-                                    viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor',
-                                    'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                                // 2026-12-26 Houdini Network Path 条（用户：「返回的样式也尽量按照原版去做对应」）：
+                                // 左端是回上一层的箭头钮，后面是「每级带小图标 + 名字」的路径；当前层亮字、上层可点；
+                                // 原版右端没有胶囊「返回」按钮，这里也不放了（U 键与点击路径层级都能返回）
+                                h('button', {
+                                    type: 'button',
+                                    class: 'alpha-subgraph-back',
+                                    title: '返回上一层（U）',
+                                    'aria-label': '返回上一层',
+                                    onClick: () => exitSubgraphFromEvent(),
                                 }, [
-                                    h('rect', { x: '3', y: '3', width: '18', height: '18', rx: '2' }),
-                                    h('path', { d: 'M3 9h18' }),
-                                    h('path', { d: 'M9 21V9' }),
+                                    h('svg', {
+                                        viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+                                        'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                                    }, [
+                                        h('path', { d: 'M8 13V3.5' }),
+                                        h('path', { d: 'M3.8 7.7L8 3.5l4.2 4.2' }),
+                                    ]),
                                 ]),
                                 h('div', { class: 'alpha-subgraph-path' }, [
+                                    // 根（工作流）：和下面每一级同形制——小图标 + 名字
                                     h('button', {
                                         type: 'button',
-                                        class: 'alpha-subgraph-up',
+                                        class: 'alpha-subgraph-up alpha-subgraph-up--root',
                                         title: '回到顶层画布',
                                         onClick: () => {
                                             let guard = 64;
                                             while (_subgraphStack.value.length > 0 && guard-- > 0) exitSubgraphFromEvent();
                                         },
-                                    }, [workflowName.value]),
-                                    ..._subgraphStack.value.map((s, i) =>
-                                        h('span', { class: 'alpha-subgraph-crumb' }, [
+                                    }, [
+                                        h('svg', {
+                                            class: 'alpha-subgraph-nodeicon', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+                                            'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                                        }, [
+                                            h('rect', { x: '1.5', y: '1.5', width: '13', height: '13', rx: '1.5' }),
+                                            h('path', { d: 'M1.5 6h13' }),
+                                            h('path', { d: 'M6 14.5V6' }),
+                                        ]),
+                                        h('span', { class: 'alpha-subgraph-name' }, [workflowName.value]),
+                                    ]),
+                                    ..._subgraphStack.value.map((s, i) => {
+                                        const last = i === _subgraphStack.value.length - 1;
+                                        const icon = h('svg', {
+                                            class: 'alpha-subgraph-nodeicon', viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+                                            'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                                        }, [
+                                            h('path', { d: 'M1.5 4.5a1 1 0 0 1 1-1h3.2L7.3 5h6.2a1 1 0 0 1 1 1v5.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z' }),
+                                        ]);
+                                        const name = h('span', { class: 'alpha-subgraph-name' }, [s.name]);
+                                        return h('span', { class: 'alpha-subgraph-crumb' }, [
                                             h('span', { class: 'alpha-subgraph-sep', 'aria-hidden': 'true' }, ['›']),
-                                            i === _subgraphStack.value.length - 1
-                                                ? h('span', { class: 'alpha-subgraph-cur', 'aria-current': 'true' }, [s.name])
+                                            last
+                                                ? h('span', { class: 'alpha-subgraph-cur', 'aria-current': 'true' }, [icon, name])
                                                 : h('button', {
                                                     type: 'button',
                                                     class: 'alpha-subgraph-up',
@@ -1720,15 +2122,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                                         let guard = 64;
                                                         while (_subgraphStack.value.length > i + 1 && guard-- > 0) exitSubgraphFromEvent();
                                                     },
-                                                }, [s.name]),
-                                        ])
-                                    ),
+                                                }, [icon, name]),
+                                        ]);
+                                    }),
                                 ]),
-                                h('button', {
-                                    class: 'alpha-subgraph-back',
-                                    title: '返回上一层（U）',
-                                    onClick: () => exitSubgraphFromEvent(),
-                                }, ['↥ 返回']),
                               ])
                             : null,
                         // Houdini 标准：画布上没有全局运行按钮；触发在节点右键「算到这里」与 Ctrl+Enter（算到显示旗）
@@ -1823,6 +2220,9 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 selectionRev.value++;
                             },
                             onConnect: onConnect,
+                            onConnectStart: () => { wiring.value = true },
+                            onConnectEnd: () => { wiring.value = false },
+                            onNodeDragStop: onNodeDragStop,
                             onNodeContextMenu: onNodeContextMenu,
                             onEdgeContextMenu: onEdgeContextMenu,
                             onPaneContextMenu: onPaneContextMenu,
@@ -1866,6 +2266,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                     onResizeComment: (id: string, width: number, height: number) => ui.updateComment(id, { width, height }),
                                     onEditComment: (id: string, text: string) => ui.updateComment(id, { text }),
                                     onRemoveComment: (id: string) => ui.removeComment(id),
+                                    onUpdateComment: (id: string, patch: Record<string, unknown>) => ui.updateComment(id, patch),
                                 }),
                             ],
                             'connection-line': (p) => h(HoudiniConnectionLine, p),
@@ -1880,15 +2281,35 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         // S1: 右键菜单浮层
                         contextMenu.value ? h('div', {
                             class: 'alpha-context-menu',
+                            'data-overlay': 'canvas-context',
                             style: {
                                 position: 'fixed',
                                 left: contextMenu.value.x + 'px',
                                 top: contextMenu.value.y + 'px',
-                                zIndex: 10000,
                             },
                             onClick: (e) => e.stopPropagation(),
                             onContextmenu: (e) => { e.preventDefault(); e.stopPropagation(); },
                         }, renderMenuItems(contextMenu.value.items, closeContextMenu)) : null,
+                        connectorMenu.value ? h('div', {
+                            class: 'alpha-connector-menu',
+                            'data-overlay': 'connector-menu',
+                            style: 'position:fixed;left:' + connectorMenu.value.x + 'px;top:' + connectorMenu.value.y + 'px;z-index:var(--an-z-popover, 10050);background:var(--an-panel,#1e1e22);border:1px solid var(--an-border,#3a3a40);border-radius:4px;padding:4px;min-width:140px;font-size:12px;',
+                            onClick: (e: MouseEvent) => e.stopPropagation(),
+                        }, [
+                            h('div', { style: 'opacity:.7;padding:2px 4px;' }, connectorMenu.value.title + ' 端口'),
+                            ...(connectorMenu.value.ports.length
+                                ? connectorMenu.value.ports.map((p: any) => h('button', {
+                                    class: 'alpha-connector-menu__item',
+                                    style: 'display:block;width:100%;text-align:left;padding:3px 6px;background:transparent;border:0;color:inherit;cursor:pointer;',
+                                    onClick: (e: MouseEvent) => { e.stopPropagation(); pickConnectorPort(p) },
+                                }, (p.dir === 'out' ? '输出 ' : '输入 ') + p.label))
+                                : [h('div', { style: 'opacity:.6;padding:2px 4px;' }, '这个节点没有可列出的端口')]),
+                            h('button', {
+                                class: 'alpha-connector-menu__close',
+                                style: 'display:block;width:100%;text-align:left;padding:3px 6px;background:transparent;border:0;color:inherit;opacity:.7;cursor:pointer;',
+                                onClick: (e: MouseEvent) => { e.stopPropagation(); onConnectorMenuClose() },
+                            }, '关闭'),
+                        ]) : null,
                         // Tab 节点菜单浮层（Houdini Tab menu）：搜索面板就地建节点，锚点 = 按 Tab 那刻的鼠标
                         h(NodeTabMenu, {
                             open: tabMenuOpen.value,
@@ -1898,6 +2319,27 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             anchor: pointerAnchor,
                             onPick: onTabMenuPick,
                             onClose: closeTabMenu,
+                        }),
+                        h(NodePalettes, {
+                            selectedId: String(((nodes.value as any[]).find((n: any) => n.selected) || {}).id || ''),
+                            onSetShape: onPaletteSetShape,
+                            onSetColor: onPaletteSetColor,
+                            onClose: closePalettes,
+                        }),
+                        h(FindDialog, {
+                            open: findOpen.value,
+                            nodes: nodes.value,
+                            initialText: findInitialText.value,
+                            stepSignal: findStepSignal.value,
+                            onPick: (id: string) => { selectAndRevealNode(id) },
+                            onBulkRename: onFindBulkRename,
+                            onClose: () => { findOpen.value = false },
+                        }),
+                        h(QuickNavigate, {
+                            open: quickNavOpen.value,
+                            nodes: nodes.value,
+                            onPick: (id: string) => { quickNavOpen.value = false; selectAndRevealNode(id) },
+                            onClose: () => { quickNavOpen.value = false },
                         }),
                         // S4: 节点上方悬浮操作菜单 (选中单节点时显示)；⚠ 独立页打开时**整块不画**：扇形是「对画布上这颗节点」的浮窗；页已经把它的内容接管了。之前照画的结果是扇形（z 10001）压在；页（z 9000）正中间 —— 底下的节点被页盖住，扇形却飘在页上
                         nodePageNode.value ? null : h(NodeTitleBar, {
@@ -2158,6 +2600,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         // M4-b：资产变体套用走同一条 patchNodeData 写通道
                         onApplyVariant: onApplyAssetVariant,
                         onUpdateNodeStyle: onUpdateNodeStyle,
+                        // 齿轮菜单：参数界面备用参数 / 删除脚本 -> data.spareParams / data.deleteScript
+                        onUpdateNodeMeta: onUpdateNodeMeta,
                         // 2026-10-16 属性栏 ComfyUI 化: 设置页两枚真写口 —— 颜色/忽略都走；useNodeOperations 既有实现（与节点浮窗同一落点，不新开写路径）
                         onUpdateNodeColor: onSetNodeColor,
                         // 双层颜色菜单第二排（2026-10-29 用户裁定）：属性栏「节点整体颜色」；→ data.bgColor，与画布浮窗那颗「节点」排同一落点（onSetNodeBgColor）
@@ -2199,7 +2643,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                 (gestureTrail.value.length >= 2 && gestureTrailMode.value)
                     ? h('svg', {
                         class: 'alpha-wire-gesture-trail',
-                        style: 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;zIndex:9999',
+                        style: 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;zIndex:var(--an-z-popover-shield, 10040)',
                     }, [
                         h('polyline', {
                             points: wireGestureTrailPoints(gestureTrail.value),

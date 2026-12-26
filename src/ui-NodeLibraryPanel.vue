@@ -5,6 +5,7 @@ import { ref, computed, reactive, watch, nextTick, onMounted, onBeforeUnmount, h
 import { AnSearch, AnSelect } from './node-widgets.ts'
 import { loadBlueprintDefs, getBlueprintDef, deleteSubgraph } from './node-blueprint-manager.ts'
 import { blueprintEntriesFromDefs, blueprintSourceLabel, useBlueprintDefinition, blueprintDefinitionCount, currentBlueprintEntryOf } from './blueprint-discovery.ts'
+import { opdefIconDataUrl } from './blueprint-opdef-ref.ts'
 import { buildConnectionConfig } from './core-connection-config.ts'
 import { restFetch } from '../node-packages/net/core/net-rest.ts'
 import { renderMenuItems } from './ui-menu-render.ts'
@@ -14,6 +15,7 @@ import { getAvailability, getAvailabilityResult, availabilityEpoch } from './nod
 import { nodeHelpOf } from './node-help.ts'
 import { parseMd } from './ui-md-lite.ts'
 import { pushUiStateKey } from './ui-state.ts'
+import { useOverlayDismiss } from './ui-overlay-manager.ts'
 import { catalogGlyph } from './node-icon-catalog.ts'
 import { nodeIconKey } from './node-icon-key.ts'
 import { toLibraryItems } from './wf-workflow-library-items.ts'
@@ -97,7 +99,14 @@ function onSearchInput(val) {
 
 // ─── 收藏 / 使用频次 / 右键菜单 ─────────────────────────────
 const ctxMenu = ref({ visible: false, x: 0, y: 0, name: '', kind: 'node', label: '' })
-let _ctxMenuCloseHandler = null
+// 统一浮层管理器：外点/Esc/打开其它菜单时收起（不再自己挂 document click + setTimeout）
+useOverlayDismiss({
+  id: 'node-library-ctx',
+  kind: 'menu',
+  active: () => ctxMenu.value.visible,
+  root: () => document.querySelector('[data-overlay="library-context"]'),
+  onDismiss: () => closeCtxMenu(),
+})
 
 function loadFavorites() {
   try { return JSON.parse(localStorage.getItem(FAV_KEY) || '[]') }
@@ -160,21 +169,10 @@ function onItemContextmenu(e, name, kind, label) {
   e.preventDefault()
   e.stopPropagation()
   ctxMenu.value = { visible: true, x: e.clientX, y: e.clientY, name, kind: kind || 'node', label: label || name }
-  if (_ctxMenuCloseHandler) document.removeEventListener('click', _ctxMenuCloseHandler)
-  _ctxMenuCloseHandler = () => {
-    ctxMenu.value = { ...ctxMenu.value, visible: false }
-    document.removeEventListener('click', _ctxMenuCloseHandler)
-    _ctxMenuCloseHandler = null
-  }
-  setTimeout(() => { if (_ctxMenuCloseHandler) document.addEventListener('click', _ctxMenuCloseHandler) }, 0)
 }
 
 function closeCtxMenu() {
   ctxMenu.value = { ...ctxMenu.value, visible: false }
-  if (_ctxMenuCloseHandler) {
-    document.removeEventListener('click', _ctxMenuCloseHandler)
-    _ctxMenuCloseHandler = null
-  }
 }
 
 function ctxAddToCanvas(name, kind) {
@@ -329,7 +327,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (_searchTimer) { clearTimeout(_searchTimer); _searchTimer = null }
-  if (_ctxMenuCloseHandler) document.removeEventListener('click', _ctxMenuCloseHandler)
   window.removeEventListener('alpha-workflow-saved', _onWfSaved)
 })
 
@@ -737,7 +734,7 @@ const ctxMenuStyle = computed(() => ({
   position: 'fixed',
   left: Math.min(ctxMenu.value.x, window.innerWidth - 190) + 'px',
   top: Math.min(ctxMenu.value.y, window.innerHeight - 200) + 'px',
-  zIndex: 10000,
+  zIndex: 'var(--an-z-popover, 10050)',
 }))
 </script>
 
@@ -923,11 +920,15 @@ const ctxMenuStyle = computed(() => ({
               </div>
               <div class="alpha-lib__category-items">
                 <div v-for="bp in blueprintList" :key="bp.id" :data-blueprint-id="bp.id" :data-bp-current="bp.isCurrent ? '1' : undefined" :data-bp-source="bp.source" class="alpha-lib__item alpha-lib__item--blueprint" :class="{ 'is-current-def': bp.isCurrent, 'is-current-target': highlightedBlueprintId === bp.id }" draggable="true" :title="`${bp.displayName} (${bp.inputs.length}输入 / ${bp.outputs.length}输出)`" @dragstart="onBlueprintDragStart($event, bp)" @contextmenu="onItemContextmenu($event, bp.id, 'blueprint', bp.displayName)">
-                  <span class="alpha-lib__item-icon" style="background: var(--an-primary-tint); color: var(--an-primary)"><IconBlueprint /></span>
+                  <span class="alpha-lib__item-icon" style="background: var(--an-primary-tint); color: var(--an-primary)">
+                    <img v-if="opdefIconDataUrl(bp.iconOpdef)" :src="opdefIconDataUrl(bp.iconOpdef)" class="alpha-lib__item-opdef-icon" alt="" />
+                    <IconBlueprint v-else />
+                  </span>
                   <div class="alpha-lib__item-info">
                     <span class="alpha-lib__item-label">{{ bp.displayName }}</span>
                     <span class="alpha-lib__item-meta alpha-lib__item-meta--internal">{{ bp.internalName }} · v{{ bp.typeVersion }} · {{ bp.sourceLabel }}</span>
                     <span class="alpha-lib__item-meta">{{ bp.inputs.length }} 输入 · {{ bp.outputs.length }} 输出</span>
+                    <span v-if="bp.iconNotice" class="alpha-lib__item-meta alpha-lib__item-meta--opdef-notice" data-opdef-notice role="status" :title="bp.iconNotice">图标资源：{{ bp.iconNotice }}</span>
                     <span v-if="bp.isCurrent" class="alpha-lib__bp-current" data-bp-tag="current">当前定义</span>
                   </div>
                 </div>
@@ -969,7 +970,7 @@ const ctxMenuStyle = computed(() => ({
       </div>
     </Teleport>
 
-    <div v-if="ctxMenu.visible" class="alpha-context-menu" :style="ctxMenuStyle" @click.stop @contextmenu.prevent.stop>
+    <div v-if="ctxMenu.visible" class="alpha-context-menu" data-overlay="library-context" :style="ctxMenuStyle" @click.stop @contextmenu.prevent.stop>
       <CtxMenu />
     </div>
 
@@ -1054,6 +1055,8 @@ const ctxMenuStyle = computed(() => ({
   height: var(--an-lib-icon);
 }
 .alpha-lib .alpha-lib__item-icon svg { width: 20px; height: 20px; }
+.alpha-lib .alpha-lib__item-opdef-icon { width: 20px; height: 20px; object-fit: contain; display: block; }
+.alpha-lib .alpha-lib__item-meta--opdef-notice { color: var(--an-warning, #c08a2e); }
 /* 批次 3 · 面板容器窄屏夹取：仅 <1024 生效，桌面档外观零改动 */
 @media (max-width: 1023px) {
   .alpha-lib { max-width: min(420px, calc(100vw - 24px)); }
