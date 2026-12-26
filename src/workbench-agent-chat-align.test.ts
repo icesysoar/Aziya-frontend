@@ -308,6 +308,24 @@ describe('agentChat 对齐 Trae SOLO 原版：消耗/进度/推荐/改动卡/审
     expect(style).toMatch(/\.an-wb-chat__jump-bottom\[hidden\]\s*\{[^}]*display:\s*none/)
     expect(style).toMatch(/\.an-wb-chat__jump-icon\s*\{[^}]*rotate\(180deg\)/)
     expect(style).toMatch(/\.an-wb-tool__output--terminal/)
+    // 原版操作图标无边框方框；推荐条为描边单行条
+    expect(style).toMatch(/\.an-wb-msg__action\s*\{[^}]*border:\s*0[^}]*background:\s*transparent/)
+    expect(style).toMatch(/\.an-wb-chat__followup\s*\{[^}]*border:\s*1px solid var\(--an-wb-border\)/)
+  })
+
+  it('A10 空内容终止占位只显示终止状态，不渲染操作条/统计', () => {
+    const vnode = shellWorkbenchPanels.agentChat({
+      messages: [{
+        id: 'a1', role: 'assistant', content: '', status: 'stopped', turnStatus: '手动终止输出',
+        goalElapsed: 10, consumption: { label: '消耗', value: 1.2 }, meta: { label: '代码变更', percent: 100 },
+      }],
+      composer: {},
+    } as any) as unknown as VNode
+    const status = findAll(vnode, (v) => classOf(v).includes('an-wb-msg__empty-status'))[0]
+    expect(status, '空白终止状态行').toBeTruthy()
+    expect(allText(status as VNode)).toContain('手动终止输出')
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-msg__footer')).length).toBe(0)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-msg__actions')).length).toBe(0)
   })
 
   it('A9 模型浮窗对齐原版：Auto 置顶 + 提供方分组 + 上下文/勾选 + 管理模型 + 320px 圆角浮层', () => {

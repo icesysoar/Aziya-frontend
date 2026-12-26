@@ -2116,6 +2116,17 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
   }
   const tools = Array.isArray(message.tools) ? message.tools : []
   const running = message.status === 'running'
+  const hasBody = !!(str(message.content).trim() || tools.length || message.changes || message.error || message.thinking)
+  if (!hasBody && message.status === 'stopped') {
+    return message.turnStatus
+      ? h('article', { class: 'an-wb-msg an-wb-msg--assistant an-wb-msg--empty', 'data-message': message.id }, [
+          h('div', { class: 'an-wb-msg__empty-status' }, [
+            anWbIcon('stop'),
+            h('span', {}, str(message.turnStatus)),
+          ]),
+        ])
+      : null
+  }
   const stepsOpen = message.toolsOpen !== false
   const worked = typeof message.workedFor === 'number' && Number.isFinite(message.workedFor)
     ? formatWorkedSeconds(message.workedFor)
