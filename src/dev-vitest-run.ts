@@ -82,6 +82,12 @@ if (!vitest) {
   process.exit(1)
 }
 const failed = vitest.state.getCountOfFailedTests()
+const files = vitest.state.getFiles().length
 await vitest.close()
+// 零命中不是通过：include/filter 配错时 startVitest 不报错，必须判红，避免把 0 passed 当绿
+if (files === 0) {
+  console.error('[vitest-run] 无测试文件命中（include 或 filter 不匹配），判失败')
+  process.exit(1)
+}
 // 显式 exitCode：`startVitest` 是编程入口，它不会替调用方设进程退出码
 process.exit(failed > 0 ? 1 : 0)

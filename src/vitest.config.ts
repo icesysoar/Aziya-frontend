@@ -82,7 +82,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/*.test.ts'],
+    include: ['src/*.test.ts', 'src/**/*.test.ts'],
     /**
      * 线程池，而不是 vitest 缺省的 `forks`（2026-09-30 实测）。
      * `forks` 走 `child_process.fork` —— 那条通道是**管道**，受限沙箱禁止进程建管道 ⇒ EPERM，
