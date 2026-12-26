@@ -304,7 +304,7 @@ const sizeText = computed(() => (natural.value ? `${natural.value.w}×${natural.
 <style>
 /* 放大层是 teleport 到 body 的，scoped 样式打不到 —— 用非 scoped 块（类名已加 k2- 前缀防串） */
 .k2-zoom {
-  position: fixed; inset: 0; z-index: var(--an-z-popover-nested, 10060); display: flex; flex-direction: column;
+  position: fixed; inset: 0; z-index: var(--an-z-popover-modal, 10080); display: flex; flex-direction: column;
   background: var(--an-overlay-solid);
 }
 .k2-zoom__bar {

@@ -1203,6 +1203,14 @@ useOverlayDismiss({
   onDismiss: () => { tabMenuOpen.value = false },
 })
 useOverlayDismiss({
+  id: 'shell-browser-login',
+  kind: 'menu',
+  active: () => loginOpen.value,
+  root: () => document.querySelector('.azb-loginpop'),
+  trigger: () => document.querySelector('[data-testid="browser-login"]'),
+  onDismiss: () => { loginOpen.value = false },
+})
+useOverlayDismiss({
   id: 'shell-browser-group-menu',
   kind: 'menu',
   active: () => groupMenuOpen.value,

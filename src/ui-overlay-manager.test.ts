@@ -48,6 +48,8 @@ describe('ui-overlay-manager', () => {
     expect(OVERLAY_Z.popoverShield).toBeGreaterThan(OVERLAY_Z.fan)
     expect(OVERLAY_Z.popoverShield).toBeLessThan(OVERLAY_Z.popover)
     expect(OVERLAY_Z.nested).toBeGreaterThan(OVERLAY_Z.popover)
+    expect(OVERLAY_Z.modal).toBeGreaterThan(OVERLAY_Z.nested)
+    expect(OVERLAY_Z.modal).toBeGreaterThan(OVERLAY_Z.popover)
   })
 
   it('外部 pointerdown → 关闭并回调 reason=outside；点根节点内部不关', () => {
@@ -125,6 +127,22 @@ describe('ui-overlay-manager', () => {
     expect(openOverlayIds()).toEqual(['b'])
   })
 
+  it('模态浮层打开时收起所有菜单类浮层（reason=exclusive），菜单打开不反向关掉模态', () => {
+    const menu = mk('menu')
+    const dMenu = vi.fn()
+    registerOverlay({ id: 'm', kind: 'menu', root: () => menu, onDismiss: dMenu })
+    registerOverlay({ id: 'modal', kind: 'modal', root: () => null, dismissOnOutside: false, dismissOnEscape: false })
+    expect(dMenu).toHaveBeenCalledTimes(1)
+    expect(dMenu).toHaveBeenCalledWith('exclusive')
+    expect(openOverlayIds()).toEqual(['modal'])
+
+    const menu2 = mk('menu2')
+    const dMenu2 = vi.fn()
+    registerOverlay({ id: 'm2', kind: 'menu', root: () => menu2, onDismiss: dMenu2 })
+    expect(dMenu2).not.toHaveBeenCalled()
+    expect(openOverlayIds()).toContain('modal')
+  })
+
   it('exclusive:false 的嵌套菜单不会被打开时挤掉父层', () => {
     const parent = mk('parent')
     const child = mk('child')
@@ -173,7 +191,7 @@ describe('ui-overlay-manager', () => {
 
   it('closeAllOverlays：整屏切换时全部关闭并带同一 reason', () => {
     const reasons: OverlayDismissReason[] = []
-    registerOverlay({ id: 'x', kind: 'menu', root: () => null, onDismiss: (r) => reasons.push(r) })
+    registerOverlay({ id: 'x', kind: 'menu', exclusive: false, root: () => null, onDismiss: (r) => reasons.push(r) })
     registerOverlay({ id: 'y', kind: 'modal', root: () => null, onDismiss: (r) => reasons.push(r) })
     closeAllOverlays()
     expect(reasons).toEqual(['close', 'close'])

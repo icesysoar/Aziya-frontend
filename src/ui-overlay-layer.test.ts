@@ -88,8 +88,10 @@ describe('浮层层级单表：OVERLAY_Z ↔ CSS --an-z-*', () => {
     expect(val('an-z-popover-shield')).toBe(OVERLAY_Z.popoverShield)
     expect(val('an-z-popover')).toBe(OVERLAY_Z.popover)
     expect(val('an-z-popover-nested')).toBe(OVERLAY_Z.nested)
+    expect(val('an-z-popover-modal')).toBe(OVERLAY_Z.modal)
     expect(css).toMatch(/--an-z-context-menu\s*:\s*var\(--an-z-popover\)/)
     expect(OVERLAY_Z.popover).toBeGreaterThan(OVERLAY_Z.fan)
+    expect(OVERLAY_Z.modal).toBeGreaterThan(OVERLAY_Z.popover)
   })
 
   it('菜单/下拉/右键/面板交付点消费统一令牌（--an-z-popover）', () => {
@@ -101,6 +103,12 @@ describe('浮层层级单表：OVERLAY_Z ↔ CSS --an-z-*', () => {
     expect(read('src/ui-AppTopShell.vue')).toMatch(/\.wf-ctx-menu\s*\{[^}]*z-index:\s*var\(--an-z-popover,\s*10050\)/)
     expect(read('src/workbench-panels.css')).toMatch(/\.an-wb-composer-menu\s*\{[^}]*z-index:\s*var\(--an-z-popover,\s*10050\)/)
     expect(read('src/ui-menu-anchor.ts')).toMatch(/zIndex:\s*'var\(--an-z-popover,\s*10050\)'/)
+  })
+
+  it('模态弹窗（确认框/参数对话框）消费模态档，高于菜单与扇形（不被未收起的菜单压住）', () => {
+    expect(read('src/ui-AppConfirmModal.vue')).toMatch(/\.an-modal-container\s*\{[^}]*z-index:\s*var\(--an-z-popover-modal,\s*10080\)/)
+    expect(read('src/node-alpha-settings.css')).toMatch(/\.alpha-confirm-overlay\s*\{[^}]*z-index:\s*var\(--an-z-popover-modal,\s*10080\)/)
+    expect(read('src/ui-right-side-panel.css')).toMatch(/\.rsp-parm-dialog-backdrop\s*\{[^}]*z-index:\s*var\(--an-z-popover-modal,\s*10080\)/)
   })
 
   it('禁止在菜单交付点写死 10000/9999 等 z 字面量', () => {

@@ -35,6 +35,7 @@ export const OVERLAY_Z = {
   popoverShield: 10040,
   popover: 10050,
   nested: 10060,
+  modal: 10080,
 } as const;
 
 export interface OverlayOptions {
@@ -67,9 +68,16 @@ const entries: OverlayEntry[] = [];
 let orderSeq = 0;
 let bound = false;
 
-function isKindExclusive(e: OverlayEntry): boolean {
+/** 菜单类浮层（打开新菜单时互相关闭；模态浮层不反向被菜单关闭） */
+function isMenuLikeExclusive(e: OverlayEntry): boolean {
   if (e.exclusive === false) return false;
   return MENU_KINDS.has(e.kind || 'popover');
+}
+
+/** 参与互斥的浮层：菜单类互相收；模态打开时把菜单类全收掉 */
+function isExclusiveEntry(e: OverlayEntry): boolean {
+  if (e.exclusive === false) return false;
+  return e.kind === 'modal' || MENU_KINDS.has(e.kind || 'popover');
 }
 
 function contains(el: Element | null | undefined, target: EventTarget | null): boolean {
@@ -175,8 +183,10 @@ export function registerOverlay(opts: OverlayOptions): () => void {
   const prevSame = entries.find((x) => x.id === opts.id);
   if (prevSame) removeEntry(prevSame);
   const entry: OverlayEntry = { ...opts, order: ++orderSeq };
-  if (isKindExclusive(entry)) {
-    const others = entries.filter((x) => isKindExclusive(x));
+  if (isExclusiveEntry(entry)) {
+    // 菜单类互斥：新菜单收旧菜单；模态浮层（确认框等）打开时把所有菜单类收起。
+    // 菜单打开不会关掉已开的模态（反过来不成立）。
+    const others = entries.filter((x) => isMenuLikeExclusive(x));
     for (const other of others) closeEntry(other, 'exclusive');
   }
   entries.push(entry);

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import { confirmIsOpen, confirmState, settleConfirm, settlePrompt } from './core-app-confirm.ts'
+import { useOverlayDismiss } from './ui-overlay-manager.ts'
 /**
  * 形状照参照物抄：obsidian.asar 的 `.modal-container` / `.modal-bg` / `.modal` /
  * `.modal-title` / `.modal-content` / `.modal-button-container` + `button.mod-cta`。
@@ -9,8 +10,18 @@ import { confirmIsOpen, confirmState, settleConfirm, settlePrompt } from './core
  * `.modal-confirmation-state { align-items:center; justify-content:center; text-align:center }`、
  * 主按钮 `button.mod-cta { background: var(--interactive-accent) }` / 删除档
  * `button.mod-destructive.mod-cta { background: var(--background-modifier-error) }`。
- * 层级压在板里那两层右键菜单（10000）之上 —— 确认框盖住菜单，不是菜单盖住确认框。
+ * 层级 = 浮层表模态档 --an-z-popover-modal (10080)：高于扇形 10001 与菜单 10050，确认框恒在最上面。
+ * 打开时登记为 modal：把还没收起的菜单/下拉先收起，避免确认完菜单还残留在下面。
  */
+useOverlayDismiss({
+  id: 'app-confirm-modal',
+  kind: 'modal',
+  active: () => confirmState.open,
+  root: () => document.querySelector('.an-modal-container'),
+  // 遮罩点击取消与 Esc 由本组件自己处理；这里只负责互斥收起别的浮层与层级登记。
+  dismissOnOutside: false,
+  dismissOnEscape: false,
+})
 function cancel(): void {
   if (confirmState.kind === 'prompt') settlePrompt(null)
   else settleConfirm(false)
@@ -94,7 +105,7 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true) })
 .an-modal-container {
   position: fixed;
   inset: 0;
-  z-index: 10001;
+  z-index: var(--an-z-popover-modal, 10080);
   display: flex;
   align-items: center;
   justify-content: center;

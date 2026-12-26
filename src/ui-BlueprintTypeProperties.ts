@@ -188,7 +188,7 @@ export default defineComponent({
     return () => {
       if (!props.open) return null
       const overlay: Record<string, string | number> = {
-        position: 'fixed', inset: '0', zIndex: 'var(--an-z-popover-nested, 10060)', background: 'rgba(0,0,0,.45)',
+        position: 'fixed', inset: '0', zIndex: 'var(--an-z-popover-modal, 10080)', background: 'rgba(0,0,0,.45)',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
       }
       return h('div', { class: 'blueprint-type-properties', 'data-testid': 'blueprint-type-properties', style: overlay }, [

@@ -18,6 +18,7 @@
 -->
 <script lang="ts">
 import { defineComponent, ref } from 'vue';
+import { closeAllOverlays } from './ui-overlay-manager.ts';
 
 type ConfirmOptions = {
     title?: string;
@@ -44,6 +45,8 @@ const _pending: Array<() => void> = [];
 export function confirmDialog(options: ConfirmOptions): Promise<boolean> {
     return new Promise((resolve) => {
         const open = () => {
+            // 统一浮层口径：确认框弹出前把还没收起的菜单/下拉收掉，避免确认完菜单残留。
+            closeAllOverlays('close');
             _dialogState.value = {
                 visible: true,
                 title: options.title || '确认',
