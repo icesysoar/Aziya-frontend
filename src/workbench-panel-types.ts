@@ -470,6 +470,8 @@ export interface ChatMessage {
   meta?: { label?: string; percent?: number }
   /** 可选消耗展示：位于操作图标与 meta 之间，渲染「消耗 ✦ xx.xx」，无字段不渲染 */
   consumption?: { label?: string; value?: number }
+  /** 原版底部统计：目标耗时（秒），渲染「目标耗时1h1m25s」 */
+  goalElapsed?: number
 }
 export interface ChatSuggestion { id: string; title: string; detail?: string }
 export interface AgentChatWelcome {
@@ -516,6 +518,13 @@ export interface ComposerMenuItem {
   separator?: boolean
   /** 形态：action 叶子直接点击；submenu 打开二级面板（缺省看有无 submenu） */
   kind?: 'action' | 'submenu'
+  /** 模型浮窗语义：auto 特殊置顶项 / model 分组模型项 / manage 底部管理入口 */
+  variant?: 'auto' | 'model' | 'manage'
+  /** 模型所属提供方分组名 / 提供方 id / 模型名 / 上下文窗口 token */
+  group?: string
+  provider?: string
+  model?: string
+  context?: number
   /** 子菜单呈现形态（包侧可传 tree；壳保留语义字段） */
   presentation?: 'tree'
   /** 二级面板数据（kind='submenu' 或带此字段即视为父项） */

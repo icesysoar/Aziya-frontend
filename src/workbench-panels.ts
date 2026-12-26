@@ -725,6 +725,102 @@ function composerMenuPanel(opts: {
   ])
 }
 
+/** 模型浮窗：对齐原版 core-model-select（320px 圆角浮层、Auto 置顶、提供方分组、右勾选、底部管理模型） */
+function modelMenuPanel(model: { menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }): VNodeChild {
+  const items = Array.isArray(model.menu) ? model.menu : []
+  const onChange = (id: string): void => {
+    closeComposerMenus()
+    call(model.onMenuSelect, id)
+  }
+  const auto = items.find((it) => it.variant === 'auto') || items.find((it) => /^auto$/i.test(str(it.label)) && /^auto$/i.test(str(it.provider)))
+  const modelItems = items.filter((it) => it !== auto && it.variant !== 'manage' && !it.separator)
+  const manage = items.find((it) => it.variant === 'manage') || items.find((it) => it.id === '__manage_models__')
+  const groups: Array<{ label: string; items: ComposerMenuItem[] }> = []
+  for (const it of modelItems) {
+    const label = str(it.group) || str(it.description) || '模型'
+    let group = groups.find((g) => g.label === label)
+    if (!group) { group = { label, items: [] }; groups.push(group) }
+    group.items.push(it)
+  }
+  const modelContext = (value: unknown): string => {
+    const n = Number(value)
+    if (!Number.isFinite(n) || n <= 0) return ''
+    if (n >= 1000000) return `${Number((n / 1000000).toFixed(1))}M`
+    if (n >= 1000) return `${Math.round(n / 1000)}K`
+    return String(n)
+  }
+  const itemButton = (it: ComposerMenuItem, isAuto = false): VNodeChild => {
+    const groupName = str(it.group) || str(it.description) || str(it.provider) || 'M'
+    const initial = (str(it.provider) === 'auto' || /^auto$/i.test(str(it.label)))
+      ? ''
+      : (groupName.trim()[0] || str(it.label)[0] || 'M').toUpperCase()
+    const contextText = modelContext(it.context)
+    return h('button', {
+      type: 'button',
+      class: [
+        isAuto ? 'an-wb-model-menu__auto' : 'an-wb-model-menu__item',
+        it.active ? 'is-active' : '',
+        it.disabled ? 'is-disabled' : '',
+      ],
+      role: 'menuitemradio',
+      'aria-checked': it.active ? 'true' : 'false',
+      'data-action': it.id,
+      disabled: !!it.disabled,
+      title: isAuto ? (str(it.description) || '根据任务自动选择最合适的模型') : `${str(it.label)}${contextText ? ` · ${contextText}` : ''}`,
+      onClick: () => { if (!it.disabled) onChange(it.id) },
+    }, [
+      h('span', { class: 'an-wb-model-menu__item-icon' }, isAuto
+        ? anWbIcon('sparkle')
+        : h('span', { class: 'an-wb-model-menu__avatar' }, initial)),
+      h('span', { class: 'an-wb-model-menu__item-main' }, [
+        h('span', { class: 'an-wb-model-menu__item-name' }, str(it.label) || it.id),
+        isAuto
+          ? h('span', { class: 'an-wb-model-menu__item-auto-desc' }, '自动选择最合适的模型')
+          : (contextText ? h('span', { class: 'an-wb-model-menu__item-context' }, contextText) : null),
+      ]),
+      it.active ? h('span', { class: 'an-wb-model-menu__item-check' }, [anWbIcon('check')]) : null,
+    ])
+  }
+  return h('div', {
+    class: 'an-wb-composer-menu an-wb-composer-menu--model',
+    'data-composer-menu': 'model',
+    role: 'menu',
+    hidden: true,
+    onVnodeUpdated: (vn: { el?: unknown }) => {
+      repositionOpenComposerMenu('model', (vn?.el as HTMLElement | null) || null)
+    },
+  }, [
+    h('div', { class: 'an-wb-model-menu' }, [
+      h('div', { class: 'an-wb-model-menu__viewport' }, [
+        auto ? itemButton(auto, true) : null,
+        auto ? h('div', { class: 'an-wb-model-menu__divider an-wb-model-menu__divider--auto' }) : null,
+        ...groups.map((group) => h('div', { class: 'an-wb-model-menu__group', 'data-model-group': group.label }, [
+          h('div', { class: 'an-wb-model-menu__group-label' }, group.label),
+          ...group.items.map((it) => itemButton(it)),
+        ])),
+        !auto && !groups.length
+          ? h('div', { class: 'an-wb-model-menu__empty' }, '暂无可用模型')
+          : null,
+      ]),
+      manage
+        ? h('div', { class: 'an-wb-model-menu__footer' }, [
+            h('div', { class: 'an-wb-model-menu__divider' }),
+            h('button', {
+              type: 'button',
+              class: 'an-wb-model-menu__manage',
+              role: 'menuitem',
+              'data-action': manage.id,
+              onClick: () => onChange(manage.id),
+            }, [
+              h('span', { class: 'an-wb-model-menu__manage-icon' }, [anWbIcon(manage.icon || 'settings')]),
+              h('span', {}, str(manage.label) || '管理模型'),
+            ]),
+          ])
+        : null,
+    ]),
+  ])
+}
+
 function statusMeta(status: string): { cls: string; label: string } {
   if (status === '?') return { cls: 'is-untracked', label: 'U' }
   return { cls: `is-${status.toLowerCase()}`, label: status }
@@ -1889,19 +1985,27 @@ function changesCard(message: ChatMessage, p: AgentChatParams): VNodeChild {
   const files = Array.isArray(c.files) ? c.files : []
   const head = h('div', {
     class: 'an-wb-msg__changes-head',
+    role: 'button',
+    tabindex: 0,
+    'aria-expanded': c.expanded ? 'true' : 'false',
     onClick: () => call2(p.onMessageAction, message.id, 'toggle-changes'),
   }, [
-    anWbIcon('file'),
-    h('strong', {}, `${c.count} 个文件已更改`),
-    h('span', { class: 'an-wb-msg__changes-diff' }, [anWbIcon('unfold')]),
-    typeof c.additions === 'number' ? h('span', { class: 'an-wb-msg__changes-add' }, `+${c.additions}`) : null,
-    typeof c.deletions === 'number' ? h('span', { class: 'an-wb-msg__changes-del' }, `-${c.deletions}`) : null,
+    h('span', { class: 'an-wb-msg__changes-icon' }, [anWbIcon('file')]),
+    h('span', { class: 'an-wb-msg__changes-title' }, [
+      h('strong', {}, `${c.count} 个文件已更改`),
+      h('span', { class: 'an-wb-msg__changes-diff' }, [anWbIcon('unfold')]),
+    ]),
+    h('span', { class: 'an-wb-msg__changes-summary' }, [
+      typeof c.additions === 'number' ? h('span', { class: 'an-wb-msg__changes-add' }, `+${c.additions}`) : null,
+      typeof c.deletions === 'number' ? h('span', { class: 'an-wb-msg__changes-del' }, `-${c.deletions}`) : null,
+    ]),
     h('span', { class: 'an-wb-msg__changes-actions' }, [
       h('button', {
-        type: 'button', class: 'an-wb-msg__changes-btn an-wb-msg__changes-btn--copy', title: '复制', 'aria-label': '复制',
+        type: 'button', class: 'an-wb-msg__changes-btn an-wb-msg__changes-btn--copy', title: '复制更改摘要', 'aria-label': '复制更改摘要',
         'data-change-action': 'copy-changes',
         onClick: (ev?: Event) => { ev?.stopPropagation(); call2(p.onMessageAction, message.id, 'copy-changes') },
       }, anWbIcon('copy')),
+      h('span', { class: 'an-wb-msg__changes-divider', 'aria-hidden': 'true' }),
       h('button', {
         type: 'button', class: 'an-wb-msg__changes-btn an-wb-msg__changes-btn--open', title: '打开更改', 'aria-label': '打开更改',
         'data-change-action': 'open-changes',
@@ -1969,11 +2073,21 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
         h('span', { class: 'an-wb-msg__consumption-value' }, consumptionValue.toFixed(2)),
       ])
     : null
+  const goalElapsed = typeof message.goalElapsed === 'number' && Number.isFinite(message.goalElapsed)
+    ? formatGoalElapsed(message.goalElapsed)
+    : ''
+  const stats = goalElapsed || consumption
+    ? h('span', { class: 'an-wb-msg__stats' }, [
+        goalElapsed ? h('span', { class: 'an-wb-msg__elapsed', title: '目标耗时（本次会话累计）' }, `目标耗时${goalElapsed}`) : null,
+        goalElapsed && consumption ? h('span', { class: 'an-wb-msg__stat-sep', 'aria-hidden': 'true' }) : null,
+        consumption,
+      ])
+    : null
   const meta = message.meta
     ? h('span', { class: 'an-wb-msg__meta', 'data-meta-percent': typeof message.meta.percent === 'number' ? String(message.meta.percent) : undefined }, [
         anWbIcon('diff'),
         message.meta.label ? h('span', { class: 'an-wb-msg__meta-label' }, str(message.meta.label)) : null,
-        h('span', { class: 'an-wb-msg__meta-sep' }, '|'),
+        h('span', { class: 'an-wb-msg__meta-sep', 'aria-hidden': 'true' }),
         typeof message.meta.percent === 'number'
           ? h('svg', {
               class: 'an-wb-msg__meta-ring', viewBox: '0 0 12 12', width: '12', height: '12', 'aria-hidden': 'true',
@@ -2053,8 +2167,13 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
         ])
       : null,
     message.error ? h('div', { class: 'an-wb-msg__error' }, str(message.error)) : null,
-    actions.length || consumption || meta || message.time
-      ? h('div', { class: 'an-wb-msg__footer' }, [actions, consumption, meta, message.time ? h('span', { class: 'an-wb-msg__time' }, str(message.time)) : null])
+    actions.length || stats || meta || message.time
+      ? h('div', { class: 'an-wb-msg__footer' }, [
+          h('div', { class: 'an-wb-msg__actions' }, actions),
+          stats,
+          meta,
+          message.time ? h('span', { class: 'an-wb-msg__time' }, str(message.time)) : null,
+        ])
       : null,
   ])
 }
@@ -2066,6 +2185,17 @@ function formatWorkedSeconds(seconds: number): string {
   const minutes = Math.floor(total / 60)
   const rest = total % 60
   return rest ? `${minutes}m ${rest}s` : `${minutes}m`
+}
+
+/** 原版底部「目标耗时1h1m25s」紧凑格式 */
+function formatGoalElapsed(seconds: number): string {
+  const total = Math.max(0, Math.round(Number(seconds) || 0))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const rest = total % 60
+  if (hours > 0) return `${hours}h${minutes}m${rest}s`
+  if (minutes > 0) return `${minutes}m${rest}s`
+  return `${rest}s`
 }
 
 /* ── 右侧轮次导航（DSH TurnNavigator 1:1）：纯 DOM 驱动，滚轮/点击/悬停都不反写 Vue 状态 ── */
@@ -2492,7 +2622,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         })
       : null,
     agentItems.length ? composerMenuPanel({ menuKey: 'agent', items: agentItems, onMenuSelect: composer.agent?.onMenuSelect }) : null,
-    modelItems.length ? composerMenuPanel({ menuKey: 'model', items: modelItems, onMenuSelect: composer.model?.onMenuSelect }) : null,
+    modelItems.length ? modelMenuPanel({ menu: modelItems, onMenuSelect: composer.model?.onMenuSelect }) : null,
   ].filter(Boolean)
   const renderSlashParams = (params: any[] | undefined, onInput?: (name: string, value: string) => void): VNodeChild => {
     if (!Array.isArray(params) || !params.length) return null
@@ -2631,7 +2761,6 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
       s.badge ? h('span', { class: 'an-wb-chat__suggestion-badge' }, str(s.badge)) : null,
     ]))
   }
-  const statusBar = Array.isArray(p.statusBar) ? p.statusBar : []
   return h('div', {
     class: ['an-wb', 'an-wb-chat', `an-wb--${state}`],
     'data-panel': 'workbench.agentChat',
@@ -2658,21 +2787,6 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
       headerTools(p.headerActions, 'icons', p.onHeaderAction),
       headerTools(p.headerMenu, 'more', p.onHeaderAction),
     ]),
-    statusBar.length
-      ? h('div', { class: 'an-wb-chat__statusbar', role: 'toolbar', 'aria-label': '对话状态' }, statusBar.map((item) => h('button', {
-          type: 'button',
-          class: ['an-wb-statuschip', item.active ? 'is-active' : '', item.disabled ? 'is-disabled' : ''],
-          title: str(item.title) || str(item.label),
-          'data-tip': str(item.title) || str(item.label),
-          'aria-label': str(item.title) || str(item.label),
-          'data-status-action': item.id,
-          disabled: !!item.disabled,
-          onClick: () => call(item.onClick),
-        }, [
-          item.icon ? anWbIcon(item.icon) : null,
-          h('span', { class: 'an-wb-statuschip__label' }, str(item.label)),
-        ])))
-      : null,
     h('div', { class: 'an-wb-chat__scroll-wrap' }, [
     h('div', {
       class: 'an-wb-chat__scroll',

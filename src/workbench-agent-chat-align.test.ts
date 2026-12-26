@@ -64,8 +64,8 @@ describe('agentChat 对齐 Trae SOLO 原版：消耗/进度/推荐/改动卡/审
     const foot = findAll(vnode, (v) => classOf(v).includes('an-wb-msg__footer'))[0]
     expect(foot).toBeTruthy()
     const order = children(foot).map((c) => classOf(c))
-    expect(order[0]).toContain('an-wb-msg__action')
-    expect(order[1]).toContain('an-wb-msg__consumption')
+    expect(order[0]).toContain('an-wb-msg__actions')
+    expect(order[1]).toContain('an-wb-msg__stats')
     expect(order[2]).toContain('an-wb-msg__meta')
     const cons = findAll(vnode, (v) => classOf(v).includes('an-wb-msg__consumption'))[0]
     expect(allText(cons)).toContain('消耗')
@@ -255,39 +255,37 @@ describe('agentChat 对齐 Trae SOLO 原版：消耗/进度/推荐/改动卡/审
     ;(confirm.props as any).onClick()
     expect(removed).toEqual(['remove', 'confirm'])
     const style = css()
-    expect(style).toMatch(/\.an-wb-msg--assistant\s+\.an-wb-msg__footer\s*>\s*\*\s*\{[^}]*opacity:\s*0/)
-    expect(style).toMatch(/\.an-wb-msg--assistant:hover\s+\.an-wb-msg__footer\s*>\s*\*[^{]*\{[^}]*opacity:\s*1/)
-    expect(style).toMatch(/\.an-wb-msg__action\.is-pinned\s*\{[^}]*opacity:\s*1/)
+    expect(style).not.toMatch(/\.an-wb-msg--assistant\s+\.an-wb-msg__footer\s*>\s*\*\s*\{[^}]*opacity:\s*0/)
+    expect(style).toMatch(/\.an-wb-msg__footer\s*\{[^}]*gap:\s*4px/)
+    expect(style).toMatch(/\.an-wb-msg__actions\s*\{/)
     expect(style).toMatch(/\.an-wb-msg__worked-line\s*\{/)
     expect(style).toMatch(/\.an-wb-chat__task-tail-label\s*\{[^}]*animation:\s*an-wb-task-shimmer/)
   })
 
-  it('A8 顶部状态条 + 时间轴窄栏可见 + 回到最新按钮与滚动逻辑 + 终端命令输出卡', () => {
-    const calls: string[] = []
+  it('A8 原版对齐：无顶部常驻状态条 + 左侧时间轴 + 目标耗时/消耗统计 + 回到最新按钮 + 终端命令输出卡', () => {
     const vnode = shellWorkbenchPanels.agentChat({
       statusBar: [
         { id: 'undo', icon: 'discard', label: '撤销', title: '撤销：还原到最后一个检查点', disabled: true },
-        { id: 'review', icon: 'diff', label: '审查 2', title: '审查：2 个文件待审查', active: true, onClick: () => calls.push('review') },
-        { id: 'progress', icon: 'list', label: '进度 1/3', title: '进度：1/3 个任务已完成', onClick: () => calls.push('progress') },
-        { id: 'goal', icon: 'target', label: '目标', title: '目标：修复登录', onClick: () => calls.push('goal') },
       ],
       scrollKey: 's1',
       messages: [{
         id: 'a1', role: 'assistant', status: 'done', workedFor: 2, turnStatus: '任务完成',
+        goalElapsed: 3685, consumption: { label: '消耗', value: 60.11 },
+        meta: { label: '代码变更', percent: 55 },
         tools: [{ id: 't1', name: 'bash', title: '执行命令', command: 'npm test', status: 'success', output: '\u001b[32mPASS\u001b[0m\n2 passed', expanded: true }],
         toolsOpen: true,
       }],
       timeline: [{ id: 't1', title: '任务', count: 2, active: 0 }, { id: 't2', title: '继续', count: 2, active: 1 }],
       composer: {},
     } as any) as unknown as VNode
-    const bar = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__statusbar'))[0]
-    expect(bar).toBeTruthy()
-    for (const id of ['undo', 'review', 'progress', 'goal']) expect(findAll(bar as VNode, (v) => (v.props as any)?.['data-status-action'] === id).length).toBe(1)
-    ;(findAll(bar as VNode, (v) => (v.props as any)?.['data-status-action'] === 'review')[0].props as any).onClick()
-    ;(findAll(bar as VNode, (v) => (v.props as any)?.['data-status-action'] === 'progress')[0].props as any).onClick()
-    ;(findAll(bar as VNode, (v) => (v.props as any)?.['data-status-action'] === 'goal')[0].props as any).onClick()
-    expect(calls).toEqual(['review', 'progress', 'goal'])
-    expect((findAll(bar as VNode, (v) => (v.props as any)?.['data-status-action'] === 'undo')[0].props as any).disabled).toBe(true)
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__statusbar')).length, '原版无顶部常驻状态条').toBe(0)
+    const footText = allText(findAll(vnode, (v) => classOf(v).includes('an-wb-msg__footer'))[0] as VNode)
+    expect(footText).toContain('目标耗时1h1m25s')
+    expect(footText).toContain('消耗')
+    expect(footText).toContain('60.11')
+    expect(footText).toContain('代码变更')
+    expect(footText).toContain('55%')
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-msg__stat-sep')).length).toBe(1)
 
     const jump = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__jump-bottom'))[0]
     expect(jump, '回到最新箭头按钮').toBeTruthy()
@@ -305,9 +303,45 @@ describe('agentChat 对齐 Trae SOLO 原版：消耗/进度/推荐/改动卡/审
     const style = css()
     expect(style).toMatch(/@container \(max-width:\s*220px\)\s*\{\s*\.an-wb-rail\s*\{[^}]*display:\s*none/)
     expect(style).not.toMatch(/@container \(max-width:\s*360px\)\s*\{\s*\.an-wb-rail/)
-    expect(style).toMatch(/\.an-wb-chat__statusbar\s*\{/)
+    expect(style).toMatch(/\.an-wb-rail\s*\{[^}]*left:\s*12px[^}]*right:\s*auto/)
+    expect(style).toMatch(/\.an-wb-chat__scroll\s*\{[^}]*padding:\s*16px 20px 16px 48px/)
     expect(style).toMatch(/\.an-wb-chat__jump-bottom\[hidden\]\s*\{[^}]*display:\s*none/)
     expect(style).toMatch(/\.an-wb-chat__jump-icon\s*\{[^}]*rotate\(180deg\)/)
     expect(style).toMatch(/\.an-wb-tool__output--terminal/)
+  })
+
+  it('A9 模型浮窗对齐原版：Auto 置顶 + 提供方分组 + 上下文/勾选 + 管理模型 + 320px 圆角浮层', () => {
+    const calls: string[] = []
+    const vnode = shellWorkbenchPanels.agentChat({
+      messages: [{ id: 'a1', role: 'assistant', content: 'ok' }],
+      composer: {
+        model: {
+          label: 'Auto',
+          menu: [
+            { id: 'auto/Auto', label: 'Auto', description: '自动匹配', provider: 'auto', variant: 'auto', active: true },
+            { id: 'deepseek/deepseek-v3', label: 'DeepSeek-V3', group: '深度求索', provider: 'deepseek', variant: 'model', context: 128000, active: false },
+            { id: '__manage_models__', label: '管理模型', variant: 'manage', icon: 'settings', active: false },
+          ],
+          onMenuSelect: (id: string) => calls.push(id),
+        },
+      },
+    } as any) as unknown as VNode
+    const menu = findAll(vnode, (v) => classOf(v).includes('an-wb-model-menu'))[0]
+    expect(menu).toBeTruthy()
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-model-menu__auto')).length).toBe(1)
+    expect(allText(findAll(vnode, (v) => classOf(v).includes('an-wb-model-menu__auto'))[0] as VNode)).toContain('Auto')
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-model-menu__group-label')).length).toBe(1)
+    expect(allText(menu as VNode)).toContain('深度求索')
+    expect(allText(menu as VNode)).toContain('128K')
+    expect(findAll(menu as VNode, (v) => classOf(v).includes('an-wb-model-menu__item-check')).length).toBe(1)
+    const item = findAll(menu as VNode, (v) => (v.props as any)?.['data-action'] === 'deepseek/deepseek-v3')[0]
+    ;(item.props as any).onClick()
+    const manage = findAll(menu as VNode, (v) => (v.props as any)?.['data-action'] === '__manage_models__')[0]
+    ;(manage.props as any).onClick()
+    expect(calls).toEqual(['deepseek/deepseek-v3', '__manage_models__'])
+    const style = css()
+    expect(style).toMatch(/\.an-wb-composer-menu\.an-wb-composer-menu--model\s*\{[^}]*width:\s*320px[^}]*border-radius:\s*12px/)
+    expect(style).toMatch(/\.an-wb-model-menu__group-label\s*\{/)
+    expect(style).toMatch(/\.an-wb-model-menu__manage\s*\{/)
   })
 })
