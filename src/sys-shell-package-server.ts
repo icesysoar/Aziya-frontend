@@ -9,6 +9,7 @@ import { checkPackageContract } from './shell-package-contract.ts'
 import { fetchStream as fetchStreamCore, type FetchStreamOptions, type FetchTextStream } from './core-fetch-stream.ts'
 import { push as pushPackageEvent } from './core-package-events.ts'
 import type { EvoxDataApi } from './core-evox-data.ts'
+import { createFileWatchApi, type FileWatchApi } from './core-package-filewatch.ts'
 
 export interface ShellServerPackageReport {
   root: string
@@ -66,6 +67,9 @@ export interface ShellServerContext {
   emit?: (event: string, payload?: unknown) => void
   /** r17 原版 ~/.evox 只读白名单查询（真实路径闸门由壳持有，包内禁 homedir() 拼路径） */
   evoxData?: EvoxDataApi
+
+  /** r18 工作区文件变更观测（经 r15 emit 推 evox.file.changed，unwatch 退订） */
+  fileWatch?: FileWatchApi
 }
 
 export interface ShellServerHost {
@@ -181,12 +185,14 @@ export function createShellServerContext(packageRoot: string, host: ShellServerH
     return path.join(privateDir, `${key}.json`)
   }
   const eventSlug = String(opts?.slug || packageId)
+  const emitEvent = (event: string, payload?: unknown) => {
+    pushPackageEvent(eventSlug, event, payload, (s, e, p, seq) => host.emitPackageEvent?.(s, e, p, seq))
+  }
   return {
     log: console,
-    emit: (event, payload) => {
-      pushPackageEvent(eventSlug, event, payload, (s, e, p, seq) => host.emitPackageEvent?.(s, e, p, seq))
-    },
+    emit: emitEvent,
     evoxData: host.evoxData,
+    fileWatch: createFileWatchApi(emitEvent),
     paths: { dataRoot: DATA_ROOT, privateRoot: privateDir, packageRoot, appRoot: APP_ROOT },
     fetchJson: async (url, options) => {
       // 权限登记了才开放：manifest.permissions 里有 network.fetch 才能发请求
