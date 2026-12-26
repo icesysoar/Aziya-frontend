@@ -15,6 +15,7 @@ import HelpTip from './core-help-tip.ts'
 // 三处同一棵参数树：定义 → HoudiniParm → 界面覆盖层（右栏 / 感叹号节点页 / 应用模式面板共用）
 import { applyParmInterface, mergeParmInterfaces } from './houdini-parm-interface.ts'
 import { hdaTypeParmInterface } from './hda-parm-interface-store.ts'
+import { isConvergedOrdinaryNode } from './chat-tristate-rule.ts'
 import { houdiniParmsOfNodeDef } from './houdini-parm-from-def.ts'
 // 页壳的总线排（2026-11-29 并档）：与属性栏共用同一个组件，壳只负责挂载
 // 后端（npm run mock）经 engine→registry 链会加载本文件，静态 import .vue 会直接炸 ERR_UNKNOWN_FILE_EXTENSION —— 组件由前端入口经 setPortBusPanelComponent 注册
@@ -528,7 +529,7 @@ export const NodeContent = defineComponent({
             })
           : (ensureRenderer(), h('div', { class: 'node-content__placeholder' }, '应用形态加载中…'))
         // 参数板节点（自动化族）：参数声明在 canvas.widgets、结果委托只读 Board —— 旧 compose；形态能改参数，切 app 形态后参数区蒸发（用户「可操作的都是空的」）。此处补回可编辑；参数区（画布同款渲染器、值同源 widgetValues），置于结果区之上；参数总是先出，不等解板
-        if (isParamBoardNode(node)) {
+        if (isParamBoardNode(node) || isConvergedOrdinaryNode(node, getNodeCapability(String(node.type || '')))) {
           // 参数区走与属性栏同一个参数编辑器（同一棵 HoudiniParm 树 + 同一份 data.parmInterface 覆盖）；
           // 未注册渲染器时退回旧控件行（不假装接管）。参数总是先出，不等解板。
           const editor = parmEditorOf(node)

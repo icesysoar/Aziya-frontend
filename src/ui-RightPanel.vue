@@ -5,6 +5,7 @@ import { useUiStore } from './ui-store.ts'
 // 右键「重命名」点的那一颗（改名那一格只住在本面板，见下面那个 watch）
 import { renameTarget, renameTick } from './dev-rename-request.ts'
 import { getNodeCapability } from './node-capability.ts'
+import { shouldShowNodePreview } from './chat-tristate-rule.ts'
 // 参数行不再各写一份控件 —— 分派与控件本体都从注册表取（与画布同一张表）
 import { controlOf } from './core-registry.ts'
 // 参数行规划（顺序 / label / help / 条件隐藏）唯一出处，票 05
@@ -24,7 +25,7 @@ const AnSearch = controlOf('search')
 // vue-flow 对 node.data 无深响应: 面板写回 widgetValues 后自身也要重算显示值；故订阅外部写入信号 (必须直取这个叶子模块, 经 node-content 会拼出 ESM 环)
 import { nodeDataRev } from './node-data-rev.ts'
 // 界面类板块节点的「节点内容」预览: 与画布节点同一个 NodeContent (依赖方向单向, 无环 ——；node-content 只 import node-capability / board-renderers / widgets, 不认识本面板)
-import { NodeContent, NodeErrorView, nodeHasBoard, isParamBoardNode, resolveNodeTitle, resolveNodeIcon } from './node-content.ts'
+import { NodeContent, NodeErrorView, resolveNodeTitle, resolveNodeIcon } from './node-content.ts'
 import { nodeErrorDataOfNode, type NodeErrorData } from './node-error-view.ts'
 import { NodeChip } from './node-chip.ts'
 // 合并节点的入线清单住在参数面板（用户 2026-12-21：牌下不该画接口列表）
@@ -153,15 +154,12 @@ const MergeInputPanel = defineComponent({
   },
 })
 
-// 界面类板块节点 → 「参数」页顶部的节点内容（与画布同一个 NodeContent）；判据全部转发 node-content 的既有口径，本面板不自造第二套:；· nodeHasBoard      —— 有能力包 usage.block（界面类）才谈得上"节点内容"；· isParamBoardNode  —— 参数板族排除（它们的节点自己渲染参数+结果板，再嵌=双表单）；· form:'compose'    —— 编排形态在画布渲染图元，不是界面
+// 信息页「节点内容」预览的唯一判据转交 chat-tristate-rule；已收编的普通节点（含聊天类）不再另挂第二套界面
 const previewNode = computed<RightNode | null>(() => {
   if (props.panelMode !== 'node') return null
   const n = selectedSingleNode.value
   if (!n) return null
-  if (!nodeHasBoard(n as any)) return null
-  if (isParamBoardNode(n as any)) return null
-  if ((n.data as any)?.form === 'compose') return null
-  return n
+  return shouldShowNodePreview(n, getNodeCapability(String(n.type))) ? n : null
 })
 
 /** 选中节点报错时的统一错误视图数据（缺节点 / 执行失败），与节点页、应用面板同一模型 */
