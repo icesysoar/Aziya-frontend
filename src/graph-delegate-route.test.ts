@@ -13,6 +13,7 @@ import {
 } from './graph-delegate-route.ts'
 import { decodeGraphDelegateResult, type GraphDelegateResponse } from './graph-delegate.ts'
 import { createGraphDelegateWorker } from './graph-delegate-worker-core.ts'
+import { setNodeExecutor } from './node-executors.ts'
 
 const manifest = JSON.parse(readFileSync(join(__dirname, '..', 'docs', 'aziya-baseline-manifest.json'), 'utf8'))
 const usableGraphs = manifest.workflows.filter((w: any) => w.usable === true && w.wip === false && w.graph)
@@ -166,5 +167,18 @@ describe('A04 同图两跑开关', () => {
     const r = await executeGraphAuto(graph.nodes, graph.edges, {}, scope)
     expect(fx.calls).toBe(0)
     expect(r.order).toEqual(['h'])
+  })
+
+  it('外置包动态注入的执行器不算受控进程能力，整图仍回落浏览器路径', () => {
+    const type = 'wb.cook-delegate-guard'
+    setNodeExecutor(type, () => ({ OUT: 'browser' }))
+    try {
+      const chk = canDelegateGraphToWorker([{ type }])
+      expect(chk.ok).toBe(false)
+      expect(chk.unsupportedTypes).toEqual([type])
+    } finally {
+      setNodeExecutor(type, undefined)
+    }
+    expect(canDelegateGraphToWorker([{ type }]).ok).toBe(false)
   })
 })

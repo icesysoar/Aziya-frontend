@@ -62,6 +62,8 @@ const filters = [
   'chat-action-port',
   'scene-migration-g02',
   'chat-four-family-matrix',
+  'chat-workbuddy-four-tristate',
+  'chat-workbuddy-cook',
   'doc-contract-version-consistency',
   ...GENERICITY_GATE_FILTERS,
 ]

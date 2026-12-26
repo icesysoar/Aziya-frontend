@@ -79,12 +79,18 @@ function mergeLegacyValues(vals) {
  * @param {string} type 节点类型
  * @param {(inputs:any, wv:any, ctx:any) => any} [fn] 执行器; 传 undefined 表示注销
  */
+/** 运行期动态注入的执行器类型（外置包 def.execute 等）：受控进程工作器没有这份表，
+ *  整图委托路由必须据它回落浏览器路径，不能拿渲染进程的 NODE_EXECUTORS 冒称工作器能力。 */
+export const DYNAMIC_EXECUTOR_TYPES = new Set<string>();
+
 export function setNodeExecutor(type, fn) {
   if (typeof type !== 'string' || type === '') return;
   if (typeof fn === 'function') {
     NODE_EXECUTORS[type] = fn;
+    DYNAMIC_EXECUTOR_TYPES.add(type);
   } else if (fn === undefined) {
     delete NODE_EXECUTORS[type];
+    DYNAMIC_EXECUTOR_TYPES.delete(type);
   }
 }
 

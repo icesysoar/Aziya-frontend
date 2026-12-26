@@ -51,7 +51,7 @@ function conversationListNode(ctx, c) {
   def.inputs = {}
   def.outputs = { activeSession: { type: 'JSON', label: '当前会话' }, STREAM: { type: 'DATA', label: '对话流' } }
   def.defaults = { title: '对话列表', search: '' }
-  def.execute = () => { const e = c.store.active(); return { activeSession: e, STREAM: e.messages } }
+  def.execute = () => { const e = c.active(); return { activeSession: e, STREAM: e.messages } }
   def.renderBoard = (e) => ctx.h(conversationListComponent(ctx), e)
   return finish(def)
 }
@@ -63,7 +63,7 @@ function inputBoxNode(ctx, c) {
   def.inputs = {}
   def.outputs = { MESSAGE: { type: 'STRING', label: '消息' } }
   def.defaults = { placeholder: '发消息或创建任务，/ 调用指令，@ 文件或对话', send_label: '发送' }
-  def.execute = (t, e, i) => { const a = String(i?.userMessage || c.store.lastUserMessage()); return a && !c.store.hasMessage(a) && c.store.addMessage(a, 'user'), { MESSAGE: a } }
+  def.execute = (t, e, i) => { const a = String(i?.userMessage || c.lastUserMessage()); return a && !c.hasMessage(a) && c.addMessage(a, 'user'), { MESSAGE: a } }
   return finish(def)
 }
 function conversationContentComponent(ctx) {

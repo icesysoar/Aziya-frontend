@@ -1,6 +1,7 @@
 import * as VueRuntime from 'vue'
 import { defineComponent, h, type Component, type VNodeChild } from 'vue'
 import { registerNodeCapability, type BoardCapability } from './node-capability.ts'
+import { setNodeExecutor } from './node-executors.ts'
 import { registerUsageRenderer } from './core-capability-renderers.ts'
 import type { ContainerSubgraph } from './node-subgraph-container.ts'
 // 临时控件（第三方版本）：官方控件目录不够用时，包自行登记临时样式，仅供暂时使用；攒够后官方审核升级进 UI_TYPES（机制与升级通道见 node-widget-temp.ts / 契约 §8.4）
@@ -15,7 +16,9 @@ import { addExecutionLog, setNodeOutputs } from './core-execution-status.ts'
 import { createPackageShared, setSharedPageKeyProvider } from './core-package-shared.ts'
 // 统一弹层（2026-12-06 壳补 #6）：复用壳已有的确认/输入弹窗，包不再各写一套或用 window.prompt
 // contract-12 追加 askPromptMultiline：多行输入档，包不再 createElement('textarea') 手搓弹层
-import { askConfirm, askPrompt, askPromptMultiline } from './core-app-confirm.ts'
+import { askConfirm, askForm, askPrompt, askPromptMultiline } from './core-app-confirm.ts'
+// r23/r24：富控件与 EvoX 四区布局收编到壳（REQ-04/05），DOM 与样式归壳、包只传业务数据与回调
+import { createRichControls, renderEvoxShell, type CollapsibleOptions, type EvoxShellOptions, type RailTabsOptions, type SplitButtonOptions } from './core-evox-shell.ts'
 // 带鉴权的后端 REST（2026-12-06 壳补 #1/#4：ctx.invoke / ctx.storage 的传输层）
 import { restFetch } from '../node-packages/net/core/net-rest.ts'
 import { buildConnectionConfig } from './core-connection-config.ts'
@@ -77,7 +80,7 @@ export interface ShellPackageContext {
   /* 官方控件工厂（契约 §8.4）：板内参数控件从这里取（select/number/text/textarea/search），本体是壳注册表（core-registry）的同一批组件 —— class/style/title 经 attrs 落到控件根，值走 modelValue 链 */
   controls: ShellPackageControls
   /* 官方工作台面板渲染函数（契约 §8.7）：包继续自己调渲染函数（renderBoard 里返回它的结果），骨架/CSS/token 全归壳；先开 sourceControl / editor 两型（workbench-panel-types.ts 是目录真相源） */
-  panels: ShellWorkbenchPanelsApi
+  panels: ShellPackagePanelsApi
   /* 临时控件登记（第三方版本，2026-11-29 用户令）：官方控件目录（11 型）不够用时；包自带控件临时注册 —— word 必须带本包前缀 `<manifest.id>.<名字>`（防撞名）；包卸载自动注销。widget 声明里 `type: '<word>'` 即用。仅供暂时使用：攒够后由壳方审核，值得的并入官方 UI_TYPES（下一版叠加）；组件契约：props 收 modelValue，emit update:modelValue（与官方控件同一条值链） */
   registerWidget: (word: string, component: Component, meta?: { title?: string }) => () => void
   /* 作者底座声明口（09 票第 3 步）：包在固定的菜单槽位贡献条目、声明所需能力；装载期用契约闸同一份判据核对，越界/缺口整包拒绝；卸载随包注销。 */
@@ -111,12 +114,19 @@ export interface ShellPackageContext {
   readFileText: (abs: string) => Promise<string | null>
   /* 图片附件读取：绝对路径 + png/jpg/jpeg/gif/webp/bmp 白名单 + 默认 5MB 上限；无桌面壳回 null，越界/非法抛明确错误 */
   readFileDataUrl: (abs: string, opts?: { maxBytes?: number }) => Promise<{ path: string; name: string; mime: string; dataUrl: string; bytes: number } | null>
+  /* REQ-11 原生剪贴板写入（纯加法）：走 preload clipboardWriteText → main clipboard:write-text → Electron clipboard.writeText；非字符串/无桌面壳/失败回 false */
+  clipboard: { writeText: (text: string) => Promise<boolean> }
+  /* REQ-11 原生另存文本文件（纯加法）：走 preload saveTextFile → main file:save-text → dialog.showSaveDialog + fs.writeFile；
+   * 用户取消回 { saved: false, canceled: true }，无桌面壳/失败回 { saved: false }，不抛错 */
+  saveTextFile: (opts: { title?: string; defaultName?: string; content: string; mime?: string }) => Promise<{ saved: boolean; path?: string; canceled?: boolean }>
   /* 统一皮肤弹层（2026-12-06 壳补 #6）：confirm 回 boolean，prompt 回文字（取消 null）——替代 window.prompt/confirm
    * contract-12 追加 promptMultiline：多行输入（Ctrl/Cmd+Enter 提交，Esc 取消），给编辑目标等长文本用 */
   dialog: {
     confirm: (opts: { title: string; message?: string; confirmText?: string }) => Promise<boolean>
     prompt: (opts: { title: string; message?: string; placeholder?: string; default?: string }) => Promise<string | null>
     promptMultiline: (opts: { title: string; message?: string; placeholder?: string; default?: string; rows?: number; confirmText?: string }) => Promise<string | null>
+    /** r23 表单弹层：包交字段定义，壳统一皮肤与必填校验，确认回键值表 / 取消 null */
+    form: (opts: { title: string; message?: string; confirmText?: string; fields: Array<{ name: string; label: string; type?: 'text' | 'textarea' | 'select' | 'checkbox'; value?: string | boolean; placeholder?: string; options?: Array<string | { value: string; label?: string }>; required?: boolean }> }) => Promise<Record<string, string | boolean> | null>
   }
   /**
    * D1 / Agent 页桥（contract r11）：包请求壳内导航（只给业务目标，不拼 URL/不摸 DOM）。
@@ -156,6 +166,61 @@ export interface ShellPackageContext {
       fetchDoc: (id: string) => Promise<{ id: string; title: string; content: string }>
     }
   }
+}
+
+/** REQ-11 原生剪贴板/另存文件桥（preload 暴露的 window.electron 同形子集）；纯浏览器环境可缺省 */
+export interface NativeClipboardBridge {
+  clipboardWriteText?: (text: string) => Promise<unknown>
+  saveTextFile?: (opts: { title?: string; defaultName?: string; content: string; mime?: string }) => Promise<unknown>
+}
+
+/**
+ * REQ-11（纯加法）：给包上下文挂原生剪贴板写入与另存文本文件。
+ * - clipboard.writeText(text) → preload clipboardWriteText → main clipboard:write-text → Electron clipboard.writeText
+ * - saveTextFile({ title?, defaultName?, content, mime? }) → preload saveTextFile → main file:save-text → dialog.showSaveDialog + fs.writeFile
+ * bridge 显式给了就用它；没给则调用时惰性读 window.electron（与 pickDirectory/pickFiles 同口径）。
+ * 无桌面壳 / 参数非法 / 桥失败一律回安全值，不抛错；用户取消回 { saved: false, canceled: true }。
+ */
+export function attachNativeClipboard<T extends object>(
+  ctx: T,
+  bridge?: NativeClipboardBridge,
+): T & Pick<ShellPackageContext, 'clipboard' | 'saveTextFile'> {
+  const getBridge = (): NativeClipboardBridge | undefined => {
+    if (bridge !== undefined) return bridge
+    return (typeof window !== 'undefined')
+      ? (window as unknown as { electron?: NativeClipboardBridge }).electron
+      : undefined
+  }
+  const clipboard: ShellPackageContext['clipboard'] = {
+    async writeText(text) {
+      if (typeof text !== 'string') return false
+      try {
+        const fn = getBridge()?.clipboardWriteText
+        if (typeof fn !== 'function') return false
+        return (await fn(text)) === true
+      } catch { return false }
+    },
+  }
+  const saveTextFile: ShellPackageContext['saveTextFile'] = async (opts) => {
+    try {
+      if (!opts || typeof opts !== 'object' || typeof opts.content !== 'string') return { saved: false }
+      const fn = getBridge()?.saveTextFile
+      if (typeof fn !== 'function') return { saved: false }
+      const r = await fn({
+        title: typeof opts.title === 'string' ? opts.title : undefined,
+        defaultName: typeof opts.defaultName === 'string' ? opts.defaultName : undefined,
+        content: opts.content,
+        mime: typeof opts.mime === 'string' ? opts.mime : undefined,
+      }) as { saved?: unknown; path?: unknown; canceled?: unknown } | null
+      if (!r || typeof r !== 'object') return { saved: false }
+      if (r.canceled === true) return { saved: false, canceled: true }
+      if (r.saved === true) {
+        return typeof r.path === 'string' && r.path ? { saved: true, path: r.path } : { saved: true }
+      }
+      return { saved: false }
+    } catch { return { saved: false } }
+  }
+  return Object.assign(ctx, { clipboard, saveTextFile })
 }
 
 const packageShortcuts = createShortcutRegistry()
@@ -236,6 +301,19 @@ export interface ShellPackageControls {
   menu(opts: ShellMenuOptions): VNodeChild
   /** T3 浮层便捷入口：与 menu 同一容器壳（createMenuShell），kind 缺省 'popover' */
   popover(opts: ShellMenuOptions): VNodeChild
+  /** r23 富控件：主操作 + 更多下拉（审批 split button 等），容器与皮肤归壳 */
+  splitButton(opts: SplitButtonOptions): VNodeChild
+  /** r23 富控件：侧栏视图切换条 */
+  railTabs(opts: RailTabsOptions): VNodeChild
+  /** r23 富控件：可折叠区块 */
+  collapsible(opts: CollapsibleOptions): VNodeChild
+  /** r24：原生拖放附件容器，壳取绝对路径并统一拖拽态 */
+  dropZone(opts: import('./core-evox-shell.ts').DropZoneOptions): VNodeChild
+}
+
+/** r24：官方工作台面板 + EvoX 四区壳（纯加法，contract-7/10/11/12 九型不变） */
+export type ShellPackagePanelsApi = ShellWorkbenchPanelsApi & {
+  evoxShell(opts: EvoxShellOptions): VNodeChild
 }
 
 /** 包监听用户键盘/焦点的受控开口（Ctrl+S 等用途）；Agent 自动化继续走 shell_ui_*，两不相干 */
@@ -368,6 +446,12 @@ function renderMenuShell(opts: ShellMenuOptions, defaultKind: ShellMenuKind): VN
     kind: o.kind || defaultKind,
   })
 }
+
+const richControls = createRichControls({
+  h,
+  button: (o) => shellControls.button(o),
+  menu: (o) => shellControls.menu(o as unknown as ShellMenuOptions),
+})
 
 export const shellControls: ShellPackageControls = {
   select(opts) {
@@ -505,6 +589,24 @@ export const shellControls: ShellPackageControls = {
   popover(opts) {
     return renderMenuShell(opts, 'popover')
   },
+  splitButton(opts) {
+    return richControls.splitButton(opts)
+  },
+  railTabs(opts) {
+    return richControls.railTabs(opts)
+  },
+  collapsible(opts) {
+    return richControls.collapsible(opts)
+  },
+  dropZone(opts) {
+    return richControls.dropZone(opts)
+  },
+}
+
+/** r24：壳侧四区面板入口 */
+export const shellPackagePanels: ShellPackagePanelsApi = {
+  ...shellWorkbenchPanels,
+  evoxShell: renderEvoxShell,
 }
 
 const disposers = new Map<string, { cleanup: Array<() => void>; types: string[] }>()
@@ -585,14 +687,14 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
   // 声明层：register 期只收集，register 跑完统一判（与契约闸共读同一份判据）；登记推迟到判过之后，坏包不污染全局表
   const declaredSlots: MenuContributionInput[] = []
   const declaredCaps: CapabilityRequest[] = []
-  const context: ShellPackageContext = {
+  const baseContext: Omit<ShellPackageContext, 'clipboard' | 'saveTextFile'> = {
     h,
     defineComponent,
     Vue: VueRuntime,
     manifest: manifest!,
     log: console,
     controls: shellControls,
-    panels: shellWorkbenchPanels,
+    panels: shellPackagePanels,
     assetUrl: (relativePath) => assetUrl(slug, relativePath),
     registerNode(definition) {
       if (!definition || typeof definition.type !== 'string' || !definition.type) throw new Error('registerNode 缺少 type')
@@ -609,6 +711,12 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       const dispose = registerNodeCapability(capability)
       if (!dispose) throw new Error(`节点 ${definition.type} 被宿主拒绝注册`)
       localDisposers.push(dispose)
+      // 外置包的 def.execute 与 capability.executor 是同一函数：画布真 cook 走 NODE_EXECUTORS，
+      // 不接这一跳则四节点 cook 只会得到空结果 { ALL: [] }；卸载同源注销。
+      if (typeof definition.execute === 'function') {
+        setNodeExecutor(definition.type, definition.execute)
+        localDisposers.push(() => setNodeExecutor(definition.type, undefined))
+      }
       const board = (capability as BoardCapability & { __shellBoard?: Component }).__shellBoard
       if (board) localDisposers.push(registerUsageRenderer(capability.usage!.block, board))
       localTypes.add(definition.type)
@@ -737,6 +845,7 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       confirm(opts) { return askConfirm({ title: opts.title, body: opts.message || '', cta: opts.confirmText }) },
       prompt(opts) { return askPrompt({ title: opts.title, body: opts.message || '', placeholder: opts.placeholder, defaultValue: opts.default }) },
       promptMultiline(opts) { return askPromptMultiline({ title: opts.title, body: opts.message || '', placeholder: opts.placeholder, defaultValue: opts.default, rows: opts.rows, cta: opts.confirmText }) },
+      form(opts) { return askForm({ title: opts.title, body: opts.message || '', cta: opts.confirmText, fields: opts.fields || [] }) },
     },
     async navigate(opts) {
       const view = String(opts?.view || '').trim().toLowerCase()
@@ -910,6 +1019,8 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       },
     },
   }
+  // REQ-11（纯加法）：挂原生剪贴板写入 + 另存文本文件；bridge 缺省时经 window.electron 惰性取，纯浏览器回安全失败值
+  const context: ShellPackageContext = attachNativeClipboard(baseContext)
 
   try {
     await module.register!(context)

@@ -3,7 +3,9 @@
  * - 必须有 usage.block（有能力包界面类板块）；
  * - 参数板例外分类、跳过名单、form:'compose' 一律不另挂（避免双表单）；
  * - 已收成普通节点的聊天类不另挂（三态一体：内容/参数共用同一棵参数树，右栏不再摆第二套界面）。
- * 纯函数，无运行时依赖。 */
+ * 外置包聊天类经 chatMinContractOf 四族基线契约收编（真机 usage.block = shell:<pkg>:<type>），
+ * 与短名板块同一判据，三态共用同一棵参数树。 */
+import { chatMinContractOf } from './chat-contract.ts'
 const PARAM_BOARD_CATEGORIES = new Set<string>(['自动化', '炒股', '知识', '验证', 'Agent', '3D'])
 const PARAM_BOARD_SKIP_TYPES = new Set<string>(['st.trade', 'sandbox.code', 'kb.search'])
 /** 已收成普通节点的对话栏板块（基线板块目录中的对话/输入区形态） */
@@ -28,7 +30,7 @@ export function isConvergedOrdinaryNode(
   const type = String(node?.type || '')
   if (!type || PARAM_BOARD_SKIP_TYPES.has(type)) return false
   const block = cap?.usage ? String(cap.usage.block || '') : ''
-  return CONVERGED_CHAT_BLOCKS.has(block)
+  return CONVERGED_CHAT_BLOCKS.has(block) || chatMinContractOf(type) !== null
 }
 
 /** 右栏信息页是否渲染 .rsp-nodeview（唯一判据） */
