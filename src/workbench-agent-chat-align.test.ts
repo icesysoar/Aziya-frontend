@@ -163,7 +163,7 @@ describe('agentChat 对齐 Trae SOLO 原版：消耗/进度/推荐/改动卡/审
     expect(text).toMatch(/\.an-wb-msg__changes:hover\s+\.an-wb-msg__changes-btn--copy[^{]*\{[^}]*opacity:\s*1[^}]*\}/)
   })
 
-  it('A5 任务中心：目标/任务/修改的文件可展开，撤销/保留回调可用且全部确认只作图标提示', () => {
+  it('A5 任务中心：页签（进度/审查/目标）+ 顶部撤销/保留 + 展开内容，点击均回真实回调', () => {
     const calls: string[] = []
     const vnode = shellWorkbenchPanels.agentChat({
       taskHub: {
@@ -175,15 +175,18 @@ describe('agentChat 对齐 Trae SOLO 原版：消耗/进度/推荐/改动卡/审
         onToggle: () => calls.push('toggle'),
         onOpenFile: (id: string) => calls.push(`open:${id}`),
         onDiscard: () => calls.push('discard'), onKeep: () => calls.push('keep'),
+        onEditGoal: () => calls.push('goal-edit'), onPauseGoal: () => calls.push('goal-pause'), onDeleteGoal: () => calls.push('goal-delete'),
       },
       composer: {},
     } as any) as unknown as VNode
     const hub = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__taskshub'))[0]
     expect(hub).toBeTruthy()
-    expect(allText(hub as VNode)).toContain('任务已完成，文件需要审查')
-    expect(allText(hub as VNode)).toContain('目标')
-    expect(allText(hub as VNode)).toContain('修改的文件')
-    expect(findAll(hub as VNode, (v) => (v.props as any)?.['data-hub-tab'] === 'files').length).toBe(1)
+    expect(allText(hub as VNode)).toContain('1 个文件待审查')
+    expect(allText(hub as VNode)).toContain('全部撤销')
+    expect(allText(hub as VNode)).toContain('全部保留')
+    const tabs = findAll(hub as VNode, (v) => (v.props as any)?.['data-hub-tab'])
+    expect(tabs.map((t) => (t.props as any)['data-hub-tab'])).toEqual(['tasks', 'files', 'goal'])
+    expect((findAll(hub as VNode, (v) => (v.props as any)?.['data-hub-tab'] === 'goal')[0].props as any).title).toBe('目标')
     const file = findAll(hub as VNode, (v) => (v.props as any)?.['data-hub-file'] === 'src/a.ts')[0]
     expect(file).toBeTruthy()
     ;(file.props as any).onClick()
@@ -192,7 +195,18 @@ describe('agentChat 对齐 Trae SOLO 原版：消耗/进度/推荐/改动卡/审
     ;(discard.props as any).onClick(); (keep.props as any).onClick()
     ;(findAll(hub as VNode, (v) => (v.props as any)?.['data-hub-tab'] === 'goal')[0].props as any).onClick()
     ;(findAll(hub as VNode, (v) => (v.props as any)?.['data-taskhub-title'] === '')[0].props as any).onClick()
-    expect(calls).toEqual(['open:src/a.ts', 'discard', 'keep', 'tab:goal', 'toggle'])
+    const goalVnode = shellWorkbenchPanels.agentChat({
+      taskHub: { done: 2, total: 2, goal: '修复登录 bug', activeTab: 'goal', expanded: true, files: [],
+        onEditGoal: () => calls.push('goal-edit'), onPauseGoal: () => calls.push('goal-pause'), onDeleteGoal: () => calls.push('goal-delete') },
+      composer: {},
+    } as any) as unknown as VNode
+    const goalHub = findAll(goalVnode, (v) => classOf(v).includes('an-wb-chat__taskshub'))[0]
+    expect(allText(goalHub as VNode)).toContain('进行中的目标')
+    expect(allText(goalHub as VNode)).toContain('修复登录 bug')
+    ;(findAll(goalHub as VNode, (v) => (v.props as any)?.['data-hub-goal-action'] === 'edit')[0].props as any).onClick()
+    ;(findAll(goalHub as VNode, (v) => (v.props as any)?.['data-hub-goal-action'] === 'pause')[0].props as any).onClick()
+    ;(findAll(goalHub as VNode, (v) => (v.props as any)?.['data-hub-goal-action'] === 'delete')[0].props as any).onClick()
+    expect(calls).toEqual(['open:src/a.ts', 'discard', 'keep', 'tab:goal', 'toggle', 'goal-edit', 'goal-pause', 'goal-delete'])
     const text = css()
     expect(text).toMatch(/\.an-wb-chat__taskshub\s*\{/)
     expect(text).toMatch(/\.an-wb-taskshub__goal\s*\{/)
@@ -212,7 +226,7 @@ describe('agentChat 对齐 Trae SOLO 原版：消耗/进度/推荐/改动卡/审
     const vnode = shellWorkbenchPanels.agentChat({
       messages: [{
         id: 'a1', role: 'assistant', content: '完成', createdAt: 1000, finishedAt: 13500, status: 'done',
-        workedFor: 13, tools: [{ id: 't1', name: 'read', status: 'success' }],
+        turnStatus: '任务完成', workedFor: 13, tools: [{ id: 't1', name: 'read', status: 'success' }],
       }],
       composer: {
         skill: { name: 'review', description: '技能说明副框内容', onRemove: () => removed.push('remove') },
@@ -223,7 +237,8 @@ describe('agentChat 对齐 Trae SOLO 原版：消耗/进度/推荐/改动卡/审
       },
     } as any) as unknown as VNode
     const text = allText(vnode)
-    expect(text).toContain('已处理 13s')
+    expect(text).toContain('任务耗时 13s')
+    expect(text).toContain('任务完成')
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-msg__worked-line')).length).toBe(1)
     const skill = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__skill-chip'))[0]
     expect(skill, '技能 chip 在输入框内').toBeTruthy()
@@ -245,5 +260,54 @@ describe('agentChat 对齐 Trae SOLO 原版：消耗/进度/推荐/改动卡/审
     expect(style).toMatch(/\.an-wb-msg__action\.is-pinned\s*\{[^}]*opacity:\s*1/)
     expect(style).toMatch(/\.an-wb-msg__worked-line\s*\{/)
     expect(style).toMatch(/\.an-wb-chat__task-tail-label\s*\{[^}]*animation:\s*an-wb-task-shimmer/)
+  })
+
+  it('A8 顶部状态条 + 时间轴窄栏可见 + 回到最新按钮与滚动逻辑 + 终端命令输出卡', () => {
+    const calls: string[] = []
+    const vnode = shellWorkbenchPanels.agentChat({
+      statusBar: [
+        { id: 'undo', icon: 'discard', label: '撤销', title: '撤销：还原到最后一个检查点', disabled: true },
+        { id: 'review', icon: 'diff', label: '审查 2', title: '审查：2 个文件待审查', active: true, onClick: () => calls.push('review') },
+        { id: 'progress', icon: 'list', label: '进度 1/3', title: '进度：1/3 个任务已完成', onClick: () => calls.push('progress') },
+        { id: 'goal', icon: 'target', label: '目标', title: '目标：修复登录', onClick: () => calls.push('goal') },
+      ],
+      scrollKey: 's1',
+      messages: [{
+        id: 'a1', role: 'assistant', status: 'done', workedFor: 2, turnStatus: '任务完成',
+        tools: [{ id: 't1', name: 'bash', title: '执行命令', command: 'npm test', status: 'success', output: '\u001b[32mPASS\u001b[0m\n2 passed', expanded: true }],
+        toolsOpen: true,
+      }],
+      timeline: [{ id: 't1', title: '任务', count: 2, active: 0 }, { id: 't2', title: '继续', count: 2, active: 1 }],
+      composer: {},
+    } as any) as unknown as VNode
+    const bar = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__statusbar'))[0]
+    expect(bar).toBeTruthy()
+    for (const id of ['undo', 'review', 'progress', 'goal']) expect(findAll(bar as VNode, (v) => (v.props as any)?.['data-status-action'] === id).length).toBe(1)
+    ;(findAll(bar as VNode, (v) => (v.props as any)?.['data-status-action'] === 'review')[0].props as any).onClick()
+    ;(findAll(bar as VNode, (v) => (v.props as any)?.['data-status-action'] === 'progress')[0].props as any).onClick()
+    ;(findAll(bar as VNode, (v) => (v.props as any)?.['data-status-action'] === 'goal')[0].props as any).onClick()
+    expect(calls).toEqual(['review', 'progress', 'goal'])
+    expect((findAll(bar as VNode, (v) => (v.props as any)?.['data-status-action'] === 'undo')[0].props as any).disabled).toBe(true)
+
+    const jump = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__jump-bottom'))[0]
+    expect(jump, '回到最新箭头按钮').toBeTruthy()
+    expect((jump.props as any).title).toBe('跳转至底部')
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__scroll-wrap')).length).toBe(1)
+    expect((vnode.props as any)['data-scroll-key']).toBe('s1')
+
+    const command = findAll(vnode, (v) => classOf(v).includes('an-wb-tool--command'))[0]
+    expect(command, '运行命令专用终端卡').toBeTruthy()
+    expect(allText(command as VNode)).toContain('npm test')
+    const out = findAll(command as VNode, (v) => classOf(v).includes('an-wb-tool__output--terminal'))[0]
+    expect(allText(out as VNode)).toContain('PASS')
+    expect(allText(out as VNode)).not.toContain('\u001b[')
+
+    const style = css()
+    expect(style).toMatch(/@container \(max-width:\s*220px\)\s*\{\s*\.an-wb-rail\s*\{[^}]*display:\s*none/)
+    expect(style).not.toMatch(/@container \(max-width:\s*360px\)\s*\{\s*\.an-wb-rail/)
+    expect(style).toMatch(/\.an-wb-chat__statusbar\s*\{/)
+    expect(style).toMatch(/\.an-wb-chat__jump-bottom\[hidden\]\s*\{[^}]*display:\s*none/)
+    expect(style).toMatch(/\.an-wb-chat__jump-icon\s*\{[^}]*rotate\(180deg\)/)
+    expect(style).toMatch(/\.an-wb-tool__output--terminal/)
   })
 })

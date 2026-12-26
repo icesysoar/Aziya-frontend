@@ -849,8 +849,8 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
     const vnode = shellWorkbenchPanels.agentChat({ composer: {
       value: '/sk',
       suggestions: [
-        { id: '/skill review', label: '/skill review', description: '代码审查', kind: 'skill', active: true },
-        { id: '/compact', label: '/compact', kind: 'command' },
+        { id: '/skill review', label: '/skill review', description: '代码审查', kind: 'skill', active: true, groupLabel: '技能', icon: 'skill', badge: '已启用' },
+        { id: '/compact', label: '/compact', kind: 'command', groupLabel: '动作', icon: 'history' },
       ],
       onSuggestionSelect: (id: string) => calls.push(`pick:${id}`),
       send: {},
@@ -860,7 +860,8 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
     expect(allText(box)).toContain('/skill review')
     expect(allText(box)).toContain('代码审查')
     expect(allText(box)).toContain('技能')
-    expect(allText(box)).toContain('命令')
+    expect(allText(box)).toContain('动作')
+    expect(allText(box)).toContain('已启用')
     const first = findAll(vnode, (v) => (v.props as any)?.['data-composer-suggestion'] === '/skill review')[0]
     expect(first).toBeTruthy()
     ;(first.props as any).onClick()
@@ -1243,8 +1244,9 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     expect((arc.props as any)['stroke-dasharray']).not.toBe('0.00 28.27')
     const hub = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__taskshub'))[0]
     expect(hub).toBeTruthy()
-    expect(allText(hub as VNode)).toContain('1/2 个任务已完成')
-    expect(allText(hub as VNode)).toContain('修改的文件')
+    expect(allText(hub as VNode)).toContain('2 个文件待审查')
+    expect(allText(hub as VNode)).toContain('全部撤销')
+    expect(allText(hub as VNode)).toContain('全部保留')
     const discard = findAll(hub as VNode, (v) => classOf(v).includes('an-wb-taskshub__discard'))[0]
     const keep = findAll(hub as VNode, (v) => classOf(v).includes('an-wb-taskshub__keep'))[0]
     ;(discard.props as any).onClick(); (keep.props as any).onClick()
@@ -1575,7 +1577,7 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     expect(text).toMatch(/\.an-wb-rail__tick\.is-preview::before\s*\{[^}]*background:\s*var\(--an-wb-text-muted\)/)
     expect(text).toMatch(/\.an-wb-rail__preview\s*\{[^}]*--turn-preview-center[^}]*width:\s*min\(300px, calc\(100cqw - 120px\)\)/)
     expect(text).toMatch(/\.an-wb-rail__preview\[hidden\]\s*\{[^}]*display:\s*none/)
-    expect(text).toMatch(/@container \(max-width:\s*360px\)\s*\{\s*\.an-wb-rail\s*\{[^}]*display:\s*none/)
+    expect(text).toMatch(/@container \(max-width:\s*220px\)\s*\{\s*\.an-wb-rail\s*\{[^}]*display:\s*none/)
     expect(text).not.toMatch(/an-wb-chat__timeline/)
     expect(text).toMatch(/\.an-wb-chat__input:focus,\s*\.an-wb-chat__input:focus-visible\s*\{[^}]*outline:\s*none\s*!important/)
     expect(text).toMatch(/\.an-wb-chat__composer:focus-within\s*\{[^}]*outline:\s*none\s*!important/)

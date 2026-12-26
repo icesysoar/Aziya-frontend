@@ -425,6 +425,8 @@ export interface ChatToolCall {
   name?: string
   title?: string
   summary?: string
+  /** bash/run command：原版命令卡显示真实命令文本 */
+  command?: string
   status?: 'running' | 'success' | 'failed'
   duration?: number
   args?: unknown
@@ -445,8 +447,10 @@ export interface ChatMessage {
   thinking?: string
   thinkingOpen?: boolean
   progress?: { phase?: string; label: string; round?: number }
-  /** 任务耗时（秒）：完成后壳显示原版「已处理 Xs」折叠条 */
+  /** 任务耗时（秒）：完成后壳显示原版「任务耗时 Xs」折叠条 */
   workedFor?: number
+  /** 原版 latest-assistant-bar 右侧状态：任务完成 / 手动终止输出 / 异常打断 */
+  turnStatus?: string
   tools?: ChatToolCall[]
   /** 工具步骤组是否展开（原版默认折叠，运行中或有失败时展开） */
   toolsOpen?: boolean
@@ -522,8 +526,46 @@ export interface ComposerSuggestion {
   id: string
   label: string
   description?: string
-  kind?: 'command' | 'skill'
+  kind?: 'command' | 'skill' | 'action' | 'plugin'
   active?: boolean
+  /** 原版 slash 菜单分组：最近使用/动作/命令/插件/技能 */
+  group?: string
+  groupLabel?: string
+  icon?: string
+  badge?: string
+  footer?: boolean
+}
+/** 原版 slash 参数表单字段（插件 JSON Schema / ralph-loop 最大次数 / skill 任务要求） */
+export interface ComposerSlashParameter {
+  name: string
+  label?: string
+  description?: string
+  placeholder?: string
+  value?: string
+  required?: boolean
+}
+/** 原版 slash 参数副框（选中 /plan /spec /ralph-loop /goal /插件 后挂在输入框内） */
+export interface ComposerSlash {
+  command: string
+  label?: string
+  icon?: string
+  kind?: 'action' | 'command' | 'plugin'
+  description?: string
+  documentation?: string
+  warning?: string
+  title?: string
+  parameters?: ComposerSlashParameter[]
+  onParamInput?: (name: string, value: string) => void
+  onRemove?: () => void
+}
+export interface AgentChatStatusItem {
+  id: string
+  icon?: string
+  label: string
+  title?: string
+  active?: boolean
+  disabled?: boolean
+  onClick?: () => void
 }
 export interface AgentChatComposer {
   value?: string
@@ -548,8 +590,15 @@ export interface AgentChatComposer {
   /** 输入建议候选（斜杠命令/技能）：包按当前输入计算后传入，壳内联展示并回 onSuggestionSelect(id) */
   suggestions?: ComposerSuggestion[]
   onSuggestionSelect?: (id: string) => void
-  /** 当前技能引用：输入框内 chip + 点击弹出说明副框（原版 slash mention 1:1；替代旧「参考内容」行） */
-  skill?: { name: string; description?: string; title?: string; onRemove?: () => void }
+  /** 当前技能引用：输入框内 chip + 点击弹出说明/参数副框（原版 slash mention 1:1） */
+  skill?: {
+    name: string; description?: string; documentation?: string; title?: string
+    parameters?: ComposerSlashParameter[]
+    onParamInput?: (name: string, value: string) => void
+    onRemove?: () => void
+  }
+  /** 当前激活的 slash 命令/插件：chip + 原版参数副框 */
+  slash?: ComposerSlash
 }
 
 export interface AgentChatTaskItem {
@@ -569,7 +618,14 @@ export interface AgentChatTaskHub {
   running?: boolean
   reviewPending?: boolean
   reviewLabel?: string
+  /** 原版文件审查标题：N 个文件待审查 */
+  reviewCountLabel?: string
   goal?: string
+  goalStatus?: 'active' | 'paused' | 'complete' | string
+  goalExplicit?: boolean
+  onEditGoal?: () => void
+  onPauseGoal?: () => void
+  onDeleteGoal?: () => void
   tasks?: AgentChatTaskItem[]
   files?: AgentChatTaskFile[]
   expanded?: boolean
@@ -622,6 +678,10 @@ export interface AgentChatParams extends WorkbenchPanelStateProps {
   timeline?: ChatTimelineItem[]
   /** 原版任务中心：目标/任务/修改的文件 + 全部确认/撤销/保留 */
   taskHub?: AgentChatTaskHub
+  /** 对话顶部状态条：撤销 / 审查 / 进度 / 目标 */
+  statusBar?: AgentChatStatusItem[]
+  /** 会话标识：切换会话时壳把消息区滚动到底并复位“回到最新” */
+  scrollKey?: string
   rules?: { label?: string; chips?: ChatChip[] }
   composer: AgentChatComposer
   onMessageAction?: (messageId: string, actionId: string) => void
@@ -892,7 +952,7 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
   'workbench.agentChat': {
     id: 'workbench.agentChat',
     label: '工作台 · TRAE 对话面板',
-    params: ['title', 'subtitle', 'badge', 'emptyText', 'headerActions', 'onHeaderAction', 'headerMenu', 'messages', 'welcome', 'followups', 'onFollowupAddToChat', 'timeline', 'taskHub', 'rules', 'composer', 'onMessageAction', 'onToolToggle', 'onSuggestion', 'state', 'error', 'loadingText', 'empty', 'notice'],
+    params: ['title', 'subtitle', 'badge', 'emptyText', 'headerActions', 'onHeaderAction', 'headerMenu', 'messages', 'welcome', 'followups', 'onFollowupAddToChat', 'timeline', 'taskHub', 'statusBar', 'scrollKey', 'rules', 'composer', 'onMessageAction', 'onToolToggle', 'onSuggestion', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'agentChat',
   },

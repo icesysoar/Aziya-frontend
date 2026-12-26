@@ -790,7 +790,21 @@
 .an-wb-chat__title { font-size: var(--an-text-base2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .an-wb-chat__badge { padding: 1px 6px; border-radius: var(--an-radius-pill); background: var(--an-wb-accent); color: var(--an-wb-accent-fg); font-size: var(--an-text-xs2); }
 .an-wb-chat__scroll, .an-wb-explorer__body, .an-wb-terminal__output { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 10px 14px; }
+.an-wb-chat__scroll-wrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .an-wb-chat__scroll { padding: 16px 48px 16px 24px; }
+/* 回到最新：上移查看历史时浮现的圆形向下箭头（scrollToBottom = 跳转至底部） */
+.an-wb-chat__jump-bottom { position: absolute; left: 50%; bottom: 12px; z-index: 9; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--an-wb-border); border-radius: 50%; background: var(--an-wb-surface, var(--an-card)); color: var(--an-wb-text); box-shadow: var(--an-shadow-float, none); transform: translateX(-50%); cursor: pointer; }
+.an-wb-chat__jump-bottom[hidden] { display: none; }
+.an-wb-chat__jump-bottom:hover { background: var(--an-hover); }
+.an-wb-chat__jump-icon { transform: rotate(180deg); }
+/* 顶部状态条：撤销 / 审查 / 进度 / 目标（原版状态入口常驻可见） */
+.an-wb-chat__statusbar { flex: none; display: flex; align-items: center; gap: 4px; padding: 4px 12px 6px; overflow-x: auto; scrollbar-width: none; }
+.an-wb-chat__statusbar::-webkit-scrollbar { display: none; }
+.an-wb-statuschip { position: relative; flex: none; display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--an-wb-text-muted); font: 12px/18px var(--font-family-body); white-space: nowrap; cursor: pointer; }
+.an-wb-statuschip:hover:not(:disabled) { background: var(--an-hover); color: var(--an-wb-text); }
+.an-wb-statuschip.is-active { color: var(--an-wb-text); background: var(--an-wb-surface-soft); }
+.an-wb-statuschip:disabled { opacity: .45; cursor: not-allowed; }
+.an-wb-statuschip .an-wb-orig-icon, .an-wb-statuschip .an-wb-ico, .an-wb-statuschip .an-wb-codicon { width: 14px; height: 14px; flex: none; }
 /* 右侧轮次导航（DSH TurnNavigator 1:1）：一轮一刻度 20×2 横条，悬停出预览卡 */
 .an-wb-rail { position: absolute; top: 50%; right: 12px; width: 28px; max-height: clamp(0px, calc(100% - 64px), 420px); transform: translateY(-50%); z-index: 7; contain: layout; cursor: pointer; }
 .an-wb-rail__scroller { position: relative; max-height: inherit; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
@@ -813,8 +827,8 @@
 .an-wb-rail__preview-prompt { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--an-text-base2); line-height: 20px; font-weight: 500; }
 .an-wb-rail__preview-response { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; font-size: var(--an-text-base); line-height: 18px; color: var(--an-wb-text-muted); }
 @keyframes an-wb-rail-preview-enter { from { opacity: 0; transform: translateX(4px); } to { opacity: 1; transform: translateX(0); } }
-/* 参考实现 @container (max-width: 900px) 会藏整条轨道；节点面板宽约 508px 必须仍显示，断点压到 360px */
-@container (max-width: 360px) { .an-wb-rail { display: none; } }
+/* 原版时间轴（轮次导航）在窄对话栏也必须可见：仅极窄（<220px）才隐藏 */
+@container (max-width: 220px) { .an-wb-rail { display: none; } }
 .an-wb-chat__messages { max-width: 704px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
 .an-wb-msg { display: flex; flex-direction: column; gap: 6px; font: var(--an-text-base2)/1.75 var(--font-family-body) }
 .an-wb-msg--user { align-self: flex-end; max-width: 85%; align-items: flex-end; }
@@ -857,10 +871,17 @@
 .an-wb-msg__worked:hover { color: var(--an-wb-text); }
 .an-wb-msg__worked .an-wb-orig-icon { width: 12px; height: 12px; }
 .an-wb-msg__worked-line { flex: 1 1 auto; height: 1px; background: var(--an-wb-border); }
+.an-wb-msg__turn-status { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--an-wb-text-muted); font: 12px/16px var(--font-family-body); white-space: nowrap; }
+.an-wb-msg__turn-status.is-error { color: var(--an-wb-danger); }
+.an-wb-msg__turn-status .an-wb-orig-icon, .an-wb-msg__turn-status .an-wb-ico { width: 13px; height: 13px; }
 .an-wb-msg__tools.is-running { margin-top: 4px; }
 /* 原版任务中心：目标 / 任务 / 修改的文件 */
-.an-wb-chat__taskshub { flex: none; margin: 0 12px 8px; border: 1px solid var(--an-wb-border); border-radius: 10px; background: var(--an-wb-surface); color: var(--an-wb-text-muted); font-size: 12px; overflow: visible; }
-.an-wb-chat__taskshub-bar { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 10px; }
+.an-wb-chat__taskshub { flex: none; margin: 0 12px 8px; border: 0; border-radius: 12px; background: var(--an-wb-surface-soft); color: var(--an-wb-text-muted); font-size: 12px; overflow: visible; }
+.an-wb-chat__taskshub-bar { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 8px 4px 6px; }
+.an-wb-chat__taskshub-provider { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.an-wb-chat__taskshub-goal-desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--an-wb-text-muted); font: 12px/18px var(--font-family-body); }
+.an-wb-chat__taskshub-actions { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.an-wb-taskshub__link { text-decoration: underline; text-underline-offset: 2px; }
 .an-wb-chat__taskshub-title { position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--an-wb-text-muted); font: 12px/18px var(--font-family-body); cursor: pointer; }
 .an-wb-chat__taskshub-title:hover { color: var(--an-wb-text); }
 .an-wb-chat__taskshub-title.is-completed { color: var(--an-wb-text); }
@@ -872,11 +893,11 @@
 .an-wb-chat__taskshub-confirm:hover { background: var(--an-hover); color: var(--an-wb-text); }
 .an-wb-chat__taskshub-confirm .an-wb-orig-icon { width: 14px; height: 14px; }
 .an-wb-taskshub__panel { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border-top: 1px solid var(--an-wb-border); }
-.an-wb-taskshub__tabs { display: flex; align-items: center; gap: 4px; }
-.an-wb-taskshub__tab { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--an-wb-text-muted); font: 12px/18px var(--font-family-body); cursor: pointer; }
-.an-wb-taskshub__tab:hover { color: var(--an-wb-text); }
-.an-wb-taskshub__tab.is-active { background: var(--an-wb-surface-soft); color: var(--an-wb-text); }
-.an-wb-taskshub__tab .an-wb-orig-icon { width: 13px; height: 13px; }
+.an-wb-taskshub__tabs { flex: none; display: flex; align-items: center; gap: 2px; }
+.an-wb-taskshub__tab { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--an-wb-text-muted); cursor: pointer; }
+.an-wb-taskshub__tab:hover { background: var(--an-hover); color: var(--an-wb-text); }
+.an-wb-taskshub__tab.is-active { background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); color: var(--an-wb-text); }
+.an-wb-taskshub__tab .an-wb-orig-icon { width: 14px; height: 14px; }
 .an-wb-taskshub__body { max-height: 180px; overflow: auto; color: var(--an-wb-text); font-size: 12px; line-height: 20px; }
 .an-wb-taskshub__goal { white-space: pre-wrap; overflow-wrap: anywhere; }
 .an-wb-taskshub__empty { color: var(--an-wb-text-muted); }
@@ -890,10 +911,22 @@
 .an-wb-taskshub__file:hover { background: var(--an-hover); }
 .an-wb-taskshub__file .an-wb-orig-icon { width: 13px; height: 13px; flex: none; }
 .an-wb-taskshub__review-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--an-wb-border); }
-.an-wb-taskshub__discard { padding: 0; border: 0; background: transparent; color: var(--an-wb-text-muted); font: 12px/18px var(--font-family-body); cursor: pointer; }
-.an-wb-taskshub__discard:hover { color: var(--an-wb-text); }
-.an-wb-taskshub__keep { padding: 3px 10px; border: 0; border-radius: 4px; background: var(--an-wb-text); color: var(--an-card); font: 12px/18px var(--font-family-body); cursor: pointer; }
+.an-wb-taskshub__discard { flex: none; height: 26px; padding: 0 10px; border: 1px solid var(--an-wb-border); border-radius: 6px; background: var(--an-wb-surface, var(--an-card)); color: var(--an-wb-text-muted); font: 12px/18px var(--font-family-body); white-space: nowrap; cursor: pointer; }
+.an-wb-taskshub__discard:hover:not(:disabled) { color: var(--an-wb-text); background: var(--an-hover); }
+.an-wb-taskshub__keep { flex: none; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--an-wb-text); color: var(--an-card); font: 12px/18px var(--font-family-body); white-space: nowrap; cursor: pointer; }
 .an-wb-taskshub__discard:disabled, .an-wb-taskshub__keep:disabled { opacity: .45; cursor: not-allowed; }
+.an-wb-taskshub__goal-btn { position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--an-wb-text-muted); cursor: pointer; }
+.an-wb-taskshub__goal-btn:hover { background: var(--an-hover); color: var(--an-wb-text); }
+.an-wb-taskshub__goal-btn .an-wb-orig-icon { width: 14px; height: 14px; }
+.an-wb-taskshub__goal-btn[data-tip]:hover::after,
+.an-wb-statuschip[data-tip]:hover::after,
+.an-wb-taskshub__tab[data-tip]:hover::after,
+.an-wb-chat__jump-bottom[data-tip]:hover::after,
+.an-wb-chat__taskshub-title[data-tip]:hover::after {
+  content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
+  z-index: 60; padding: 4px 8px; border-radius: 6px; background: var(--an-wb-text); color: var(--an-card);
+  font: 12px/18px var(--font-family-body); white-space: nowrap; pointer-events: none; box-shadow: var(--an-shadow-float, none);
+}
 /* 输入框内技能 chip + 点击展开技能说明副框 */
 .an-wb-chat__skill-row { display: flex; align-items: center; gap: 4px; padding: 6px 8px 0; }
 .an-wb-chat__skill { position: relative; }
@@ -901,9 +934,24 @@
 .an-wb-chat__skill-chip::-webkit-details-marker { display: none; }
 .an-wb-chat__skill-chip .an-wb-orig-icon { width: 14px; height: 14px; color: var(--an-wb-accent); }
 .an-wb-chat__skill-pop { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 50; width: min(380px, calc(100vw - 80px)); padding: 10px 12px; border: 1px solid var(--an-wb-border); border-radius: 10px; background: var(--an-wb-surface); box-shadow: var(--an-shadow-float, none); color: var(--an-wb-text); font-size: 12px; line-height: 18px; }
-.an-wb-chat__skill-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.an-wb-chat__skill-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .an-wb-chat__skill-pop-head span { color: var(--an-wb-text-muted); font-size: 11px; }
-.an-wb-chat__skill-doc { max-height: 160px; padding: 8px; border: 1px solid var(--an-wb-border); border-radius: 6px; background: var(--an-wb-surface-soft); color: var(--an-wb-text-muted); white-space: pre-wrap; overflow: auto; }
+.an-wb-chat__skill-pop-head strong { display: inline-flex; align-items: center; min-width: 0; padding: 1px 6px; border-radius: 4px; background: color-mix(in srgb, var(--an-wb-accent) 12%, transparent); color: var(--an-wb-text); font: 500 13px/20px var(--font-family-body); }
+.an-wb-slashpop__hints { flex: 1 1 auto; display: inline-flex; align-items: center; gap: 4px; color: var(--an-wb-text-muted); font-size: 11px; white-space: nowrap; }
+.an-wb-slashpop__hints kbd { padding: 0 4px; border: 1px solid var(--an-wb-border); border-radius: 3px; background: var(--an-wb-surface-soft); color: var(--an-wb-text-muted); font: 10px/16px var(--font-family-mono); }
+.an-wb-slashpop__close { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--an-wb-text-muted); cursor: pointer; }
+.an-wb-slashpop__close:hover { background: var(--an-hover); color: var(--an-wb-text); }
+.an-wb-slashpop__close .an-wb-orig-icon, .an-wb-slashpop__close .an-wb-ico { width: 13px; height: 13px; }
+.an-wb-slashpop__warning { margin: 6px 0; padding: 6px 8px; border: 1px solid var(--an-wb-border); border-radius: 6px; background: var(--an-wb-surface-soft); color: var(--an-wb-text-muted); font-size: 11px; line-height: 16px; }
+.an-wb-slashpop__params { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--an-wb-border); display: flex; flex-direction: column; gap: 8px; }
+.an-wb-slashpop__params-title { color: var(--an-wb-text-muted); font-size: 11px; font-weight: 600; }
+.an-wb-slashpop__field { display: flex; flex-direction: column; gap: 3px; }
+.an-wb-slashpop__field-label { display: inline-flex; align-items: center; gap: 3px; color: var(--an-wb-text); font-size: 12px; line-height: 16px; }
+.an-wb-slashpop__required { color: var(--an-wb-danger); font-style: normal; }
+.an-wb-slashpop__input { width: 100%; box-sizing: border-box; height: 28px; padding: 0 8px; border: 1px solid var(--an-wb-border); border-radius: 6px; outline: none; background: var(--an-wb-input-bg, var(--an-wb-surface-soft)); color: var(--an-wb-text); font: 12px/18px var(--font-family-body); }
+.an-wb-slashpop__input:focus { border-color: var(--an-wb-accent); }
+.an-wb-slashpop__field-desc { color: var(--an-wb-text-muted); font-size: 11px; line-height: 15px; }
+.an-wb-chat__skill-doc { max-height: 180px; padding: 8px; border: 1px solid var(--an-wb-border); border-radius: 6px; background: var(--an-wb-surface-soft); color: var(--an-wb-text-muted); white-space: pre-wrap; overflow: auto; font-size: 12px; line-height: 18px; }
 .an-wb-chat__skill-remove { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--an-wb-text-muted); cursor: pointer; }
 .an-wb-chat__skill-remove:hover { background: var(--an-hover); color: var(--an-wb-text); }
 .an-wb-chat__skill-remove .an-wb-orig-icon { width: 13px; height: 13px; }
@@ -925,6 +973,19 @@
 .an-wb-tool__label { margin: 5px 0 2px; color: var(--an-wb-text-muted); font-size: var(--an-text-xs); }
 .an-wb-tool__detail pre { margin: 0; padding: 6px 8px; border-radius: var(--an-radius-sm); background: var(--an-wb-code-bg); font: var(--an-text-xs)/1.5 var(--font-family-mono); overflow: auto; white-space: pre-wrap; }
 .an-wb-tool__error { color: var(--an-wb-danger); }
+/* 原版运行命令（run-command-inline）：真实命令文本 + 状态 + 终端输出区 */
+.an-wb-tool--command .an-wb-tool__state { color: var(--an-wb-text-muted); }
+.an-wb-tool--command.is-failed .an-wb-tool__state { color: var(--an-wb-danger); }
+.an-wb-tool__command-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--an-wb-text); font: 12px/18px var(--font-family-mono); }
+.an-wb-tool__status { flex: none; color: var(--an-wb-text-muted); font-size: 11px; white-space: nowrap; }
+.an-wb-tool--command.is-failed .an-wb-tool__status { color: var(--an-wb-danger); }
+.an-wb-tool__detail--terminal { display: flex; flex-direction: column; gap: 6px; }
+.an-wb-tool__terminal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.an-wb-tool__terminal-title { color: var(--an-wb-text-muted); font-size: 11px; }
+.an-wb-tool__copy-cmd { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border: 1px solid var(--an-wb-border); border-radius: 4px; background: transparent; color: var(--an-wb-text-muted); font: 11px/16px var(--font-family-body); cursor: pointer; }
+.an-wb-tool__copy-cmd:hover { background: var(--an-hover); color: var(--an-wb-text); }
+.an-wb-tool__copy-cmd .an-wb-orig-icon, .an-wb-tool__copy-cmd .an-wb-ico { width: 12px; height: 12px; }
+.an-wb-tool__detail pre.an-wb-tool__output--terminal { margin: 0; padding: 8px 10px; border: 1px solid var(--an-wb-border); border-radius: 6px; background: var(--an-wb-code-bg); color: var(--an-wb-text); font: 12px/18px var(--font-family-mono); max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .an-wb-msg__footer { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; color: var(--an-wb-text-muted); }
 .an-wb-msg__action { position: relative; flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 4px; color: var(--an-wb-text-muted); }
 .an-wb-msg__action:hover { background: var(--an-hover); color: var(--an-wb-text); }
@@ -979,18 +1040,23 @@
 .an-wb-chat__eyebrow { display: inline-flex; align-items: center; gap: 5px; color: var(--an-wb-accent); font-size: var(--an-text-base); }
 .an-wb-chat__welcome h1 { margin: 9px 0; font-size: var(--an-text-3xl); font-weight: 600; }
 .an-wb-chat__welcome p { margin: 0; color: var(--an-wb-text-muted); font-size: var(--an-text-base); }
-.an-wb-chat__suggestions { margin-top: 22px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
-.an-wb-chat__suggestion { display: flex; flex-direction: column; gap: 3px; padding: 9px 11px; border: 1px solid var(--an-wb-border); border-radius: var(--an-radius-mm); background: var(--an-wb-surface-soft); color: var(--an-wb-text); text-align: left; cursor: pointer; }
-.an-wb-chat__suggestion small { color: var(--an-wb-text-muted); font-size: var(--an-text-xs); }
 .an-wb-chat__rules { flex: none; padding: 5px 14px; border-top: 1px solid var(--an-wb-border); color: var(--an-wb-text-muted); font-size: var(--an-text-xs); }
 .an-wb-chat__composer { flex: none; position: relative; margin: 0 12px 10px; border: 0; border-radius: var(--an-radius-lg); background: var(--an-wb-input-bg); padding: 4px 6px 6px; }
 .an-wb-chat__contexts { padding: 6px 8px 0; }
-.an-wb-chat__suggestions { display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow: auto; margin: 4px 4px 2px; padding: 4px; border: 1px solid var(--an-wb-border); border-radius: var(--an-radius-md); background: var(--an-wb-surface); }
-.an-wb-chat__suggestion { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 4px 8px; border: 0; border-radius: var(--an-radius-sm); background: transparent; color: var(--an-wb-text); font-size: var(--an-text-base); text-align: left; cursor: pointer; }
-.an-wb-chat__suggestion:hover, .an-wb-chat__suggestion.is-active { background: var(--an-wb-hover); }
-.an-wb-chat__suggestion-label { flex: none; font-weight: 500; }
-.an-wb-chat__suggestion-desc { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--an-wb-text-muted); }
-.an-wb-chat__suggestion-kind { flex: none; padding: 0 5px; border-radius: var(--an-radius-sm); background: var(--an-wb-badge-bg); color: var(--an-wb-badge-fg); font-size: var(--an-text-xs); }
+/* 原版 slash 菜单：浮在输入框上方，分组（最近使用/动作/命令/插件/技能）+ 底部管理 */
+.an-wb-chat__suggestions { position: absolute; left: 4px; right: 4px; bottom: calc(100% + 4px); z-index: 55; display: flex; flex-direction: column; gap: 1px; max-height: min(360px, 52vh); overflow: auto; margin: 0; padding: 6px; border: 1px solid var(--an-wb-border); border-radius: 10px; background: var(--an-wb-surface, var(--an-card)); box-shadow: var(--an-shadow-float, none); }
+.an-wb-chat__suggestion-group { flex: none; padding: 6px 8px 3px; color: var(--an-wb-text-muted); font: 500 11px/16px var(--font-family-body); letter-spacing: .02em; }
+.an-wb-chat__suggestion { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 5px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--an-wb-text); text-align: left; cursor: pointer; }
+.an-wb-chat__suggestion:hover, .an-wb-chat__suggestion.is-active { background: var(--an-hover); }
+.an-wb-chat__suggestion-icon { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; color: var(--an-wb-text-muted); }
+.an-wb-chat__suggestion-icon .an-wb-orig-icon, .an-wb-chat__suggestion-icon .an-wb-ico { width: 15px; height: 15px; }
+.an-wb-chat__suggestion-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.an-wb-chat__suggestion-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 13px/18px var(--font-family-body); }
+.an-wb-chat__suggestion-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--an-wb-text-muted); font: 11px/16px var(--font-family-body); }
+.an-wb-chat__suggestion-badge { flex: none; padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--an-wb-accent) 12%, transparent); color: var(--an-wb-accent); font-size: 10px; line-height: 16px; }
+.an-wb-chat__suggestion.is-footer { justify-content: center; margin-top: 4px; padding-top: 7px; border-top: 1px solid var(--an-wb-border); border-radius: 0 0 6px 6px; color: var(--an-wb-text-muted); font-size: 12px; }
+.an-wb-chat__suggestion.is-footer .an-wb-chat__suggestion-desc { display: none; }
+.an-wb-chat__suggestion.is-footer .an-wb-chat__suggestion-main { flex: none; flex-direction: row; align-items: center; gap: 4px; }
 .an-wb-chat__enhance { position: absolute; top: 6px; right: 8px; display: inline-grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: var(--an-radius-sm); background: transparent; color: var(--an-wb-text-muted); cursor: pointer; }
 .an-wb-chat__enhance:hover { background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); color: var(--an-wb-text); }
 .an-wb-chat__input { display: block; width: 100%; min-height: 64px; padding: 8px; border: 0; outline: none; resize: vertical; background: transparent; color: var(--an-wb-text); font: var(--an-text-base2)/1.6 var(--font-family-body) }
