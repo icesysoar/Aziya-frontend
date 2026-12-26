@@ -11,6 +11,7 @@
 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useOverlayDismiss } from '../../../src/ui-overlay-manager.ts'
 import { withToken } from './comfy-media-url.ts'
 const props = defineProps<{
   /** 缩略图地址（建议走 comfyThumbUrl / resolvePreviewSrc） */
@@ -155,16 +156,18 @@ function cssEscape(s: string): string {
 function openZoom() {
   if (!props.zoomable || failed.value || !props.src) return
   zoomed.value = true
-  window.addEventListener('keydown', onKey)
 }
 function closeZoom() {
   zoomed.value = false
-  window.removeEventListener('keydown', onKey)
 }
-function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') closeZoom()
-}
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+// 统一浮层管理器：Esc / 打开别的菜单互斥全走壳那一条（点遮罩关闭仍由 @click.self 保留）
+useOverlayDismiss({
+  id: 'comfy-image-zoom',
+  kind: 'modal',
+  active: () => zoomed.value,
+  root: () => document.querySelector('.k2-zoom'),
+  onDismiss: () => closeZoom(),
+})
 
 async function copySrc() {
   try {
@@ -218,7 +221,7 @@ const sizeText = computed(() => (natural.value ? `${natural.value.w}×${natural.
 
     <!-- 放大层（ComfyUI 图片弹窗同款） -->
     <teleport to="body">
-      <div v-if="zoomed" class="k2-zoom an-menu-pop" data-shell-control="popover" @click.self="closeZoom">
+      <div v-if="zoomed" class="k2-zoom an-menu-pop" data-shell-control="popover" data-overlay="comfy-image-zoom" @click.self="closeZoom">
         <div class="k2-zoom__bar">
           <span class="k2-zoom__title">{{ alt || '预览图' }}</span>
           <span v-if="sizeText" class="k2-zoom__meta">{{ sizeText }}</span>
@@ -301,7 +304,7 @@ const sizeText = computed(() => (natural.value ? `${natural.value.w}×${natural.
 <style>
 /* 放大层是 teleport 到 body 的，scoped 样式打不到 —— 用非 scoped 块（类名已加 k2- 前缀防串） */
 .k2-zoom {
-  position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column;
+  position: fixed; inset: 0; z-index: var(--an-z-popover-nested, 10060); display: flex; flex-direction: column;
   background: var(--an-overlay-solid);
 }
 .k2-zoom__bar {

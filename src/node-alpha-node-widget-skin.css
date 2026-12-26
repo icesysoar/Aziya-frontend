@@ -282,7 +282,7 @@ select option {
      原先那四行 absolute / top / left / right 里，`right: 0` 最坏 —— 它不会被内联样式覆盖掉，
      fixed 元素同时有 left 与 right 就是"从这儿拉到屏幕右边缘"，下拉会横铺满屏。
      节点自己是 overflow:hidden（内容不许撑破节点），absolute 子层必被裁 —— 这条 就下过结论。 */
-  z-index: 2600;
+  z-index: var(--an-z-popover, 10050);
 }
 .an-select__item {
   /* 形状（底衬/圆角/内边距/hover/选中填充/✓）全在 3b) 那一组。这里只补 AnSelect 自己要的
@@ -322,10 +322,14 @@ select option {
    不写这一条的话列表把外层撑开、`max-height` 直接失效（滚动条永远不出来）。
    ═══════════════════════════════════════════════════════════════ */
 .alpha-select-pop,
+.an-menu-pop,
 .an-select__menu,
 .provider-model-select__menu,
 .cap-chat-input__model-menu,
 .cap-chat-input__access-menu {
+  /* 全壳弹出菜单统一层级（2026-12-26）：高于扇形环 --an-z-fan，与右键菜单同一档。
+     包菜单壳（ctx.controls.menu/popover）即使不给内联定位样式，也不会被画布浮层盖住。 */
+  z-index: var(--an-z-popover, 10050);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -972,7 +976,7 @@ select option {
      max-width:320px` 四件 —— 那颗浮层 之后已改 Teleport 到 body，这四件全被内联样式
      逐条覆盖，是从写下那天起一次没生效过的死规则（而它长得像"这颗有自己的形状"，
      正是共用段被绕开的入口）。定位与宽度由 components/menu-anchor.ts 那一处算式交回。 */
-  z-index: 2600;
+  z-index: var(--an-z-popover, 10050);
 }
 
 

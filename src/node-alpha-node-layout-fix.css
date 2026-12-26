@@ -1556,7 +1556,7 @@
 }
 .alpha-help__pop {
   position: fixed;
-  z-index: 10000;
+  z-index: var(--an-z-popover, 10050);
   transform: translateY(-100%);
   /* ④：一颗问号现在要装下「节点说明 + 参数 + 端口接线」这份小文档；320px 读起来是一条竖排长句 —— 放宽到 380，同时把宽度上限与 help-tip.ts 的；POP_MAX_W（夹紧视口用）保持同一个数，两边不一致就会一边算居中一边算夹紧 */
   max-width: 380px;

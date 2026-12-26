@@ -2,6 +2,7 @@
 <script setup lang="ts">
 import { computed, h } from 'vue'
 import { renderMenuItems } from './ui-menu-render.ts'
+import { useOverlayDismiss } from './ui-overlay-manager.ts'
 import type { StatusStripPlacement } from './shell-automation-contract.ts'
 import { stripTextModeOf, type StripMenuAction, type StripTextValue } from './core-status-strip-visibility.ts'
 
@@ -16,6 +17,14 @@ const props = defineProps<{
   textMode?: StripTextValue
 }>()
 const emit = defineEmits<{ (e: 'select', action: StripMenuAction): void; (e: 'close'): void }>()
+// 统一浮层管理器：外点/Esc/打开别的菜单时收起（不再由宿主挂 document click）
+useOverlayDismiss({
+  id: 'status-strip-menu',
+  kind: 'menu',
+  active: () => props.visible,
+  root: () => document.querySelector('[data-overlay="status-strip-menu"]'),
+  onDismiss: () => emit('close'),
+})
 
 const ITEMS: Array<{ id: StripMenuAction; label: string }> = [
   { id: 'top', label: '上方' },
@@ -31,7 +40,7 @@ const style = computed(() => ({
   position: 'fixed' as const,
   left: Math.min(props.x, (typeof window !== 'undefined' ? window.innerWidth : 1920) - 150) + 'px',
   top: Math.min(props.y, (typeof window !== 'undefined' ? window.innerHeight : 1080) - 230) + 'px',
-  zIndex: 10000,
+  zIndex: 'var(--an-z-popover, 10050)',
 }))
 
 const menuVNodes = computed(() => renderMenuItems(
@@ -53,7 +62,7 @@ const menuVNodes = computed(() => renderMenuItems(
   () => emit('close'),
 ))
 
-const RenderMenu = () => h('div', { class: 'alpha-context-menu app-status-strip__menu' }, menuVNodes.value)
+const RenderMenu = () => h('div', { class: 'alpha-context-menu app-status-strip__menu', 'data-overlay': 'status-strip-menu' }, menuVNodes.value)
 </script>
 
 <template>

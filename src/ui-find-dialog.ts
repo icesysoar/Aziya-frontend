@@ -2,8 +2,9 @@
 // Reference: help/find.txt. Pure matching logic lives in node-find.ts.
 import { defineComponent, h, ref, computed, watch, nextTick } from 'vue'
 import { quickNavigateCandidates, runFindQuery, type FindFilter } from './node-find.ts'
+import { useOverlayDismiss } from './ui-overlay-manager.ts'
 
-const overlayBase = 'position:absolute;z-index:10001;background:var(--an-panel,#1e1e22);color:var(--an-foreground,#e6e6e6);border:1px solid var(--an-border,#3a3a40);border-radius:6px;box-shadow:0 8px 28px rgba(0,0,0,.45);font-size:12px;'
+const overlayBase = 'position:absolute;z-index:var(--an-z-popover, 10050);background:var(--an-panel,#1e1e22);color:var(--an-foreground,#e6e6e6);border:1px solid var(--an-border,#3a3a40);border-radius:6px;box-shadow:0 8px 28px rgba(0,0,0,.45);font-size:12px;'
 const inputBase = 'padding:3px 6px;background:var(--an-input-bg,#2a2a30);color:inherit;border:1px solid var(--an-border,#3a3a40);border-radius:3px;'
 
 export const FindDialog = defineComponent({
@@ -28,6 +29,13 @@ export const FindDialog = defineComponent({
     const join = ref('all')
     const active = ref(0)
     const inputEl = ref<HTMLInputElement | null>(null)
+    useOverlayDismiss({
+      id: 'find-dialog',
+      kind: 'popover',
+      active: () => props.open,
+      root: () => document.querySelector('.alpha-find-dialog'),
+      onDismiss: () => emit('close'),
+    })
 
     watch(() => props.open, (v) => {
       if (!v) return
@@ -240,6 +248,13 @@ export const QuickNavigate = defineComponent({
     const typed = ref('')
     const active = ref(0)
     const inputEl = ref<HTMLInputElement | null>(null)
+    useOverlayDismiss({
+      id: 'quick-navigate',
+      kind: 'popover',
+      active: () => props.open,
+      root: () => document.querySelector('.alpha-quicknav'),
+      onDismiss: () => emit('close'),
+    })
 
     watch(() => props.open, (v) => {
       if (!v) return

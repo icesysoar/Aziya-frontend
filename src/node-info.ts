@@ -12,6 +12,7 @@
  * 颜色/字号走 `node-alpha-node-layout-fix.css` 的 `--an-nodeinfo-*` 令牌。
  */
 import { createErrorTriangleSvg } from './node-error-mark.ts';
+import { registerOverlay } from './ui-overlay-manager.ts';
 import { nodeErrorText, nodeRuntime, nodeStatus } from './core-execution-status.ts';
 import { blueprintInternalNameOf, readBlueprintHdaMeta } from './blueprint-hda.ts';
 import { blueprintBadgeOf } from './blueprint-lock-state.ts';
@@ -558,25 +559,23 @@ export function openNodeInfo(anchor: Element, data: NodeInfoData, opts: { pinned
   positionNodeInfo(el, anchor);
 
   const pinned = opts.pinned === true;
-  const onMouseDown = (e: MouseEvent) => {
-    if (e.target instanceof Node && shell.contains(e.target)) return;
-    if (pinned) closeNodeInfo();
-  };
+  // 外点 / Esc / 新菜单互斥统一走壳浮层管理器（ui-overlay-manager）；非钉住档由 MMB 松开关闭。
+  const disposeOverlay = registerOverlay({
+    id: 'node-info',
+    kind: 'info',
+    root: () => shell,
+    trigger: () => anchor,
+    onDismiss: () => closeNodeInfo(),
+  });
   const onMouseUp = () => {
     if (!pinned) closeNodeInfo();
   };
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') { e.preventDefault(); closeNodeInfo(); }
-  };
   const onBlur = () => { if (pinned) closeNodeInfo(); };
 
-  document.addEventListener('mousedown', onMouseDown, true);
-  document.addEventListener('keydown', onKeyDown, true);
   if (pinned) window.addEventListener('blur', onBlur);
   else window.addEventListener('mouseup', onMouseUp, true);
   infoCleanup = () => {
-    document.removeEventListener('mousedown', onMouseDown, true);
-    document.removeEventListener('keydown', onKeyDown, true);
+    disposeOverlay();
     window.removeEventListener('blur', onBlur);
     window.removeEventListener('mouseup', onMouseUp, true);
   };

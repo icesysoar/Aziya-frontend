@@ -70,6 +70,7 @@ import {
 } from './houdini-parm-toolbar.ts'
 // 两枚复用件（与节点模式左栏、应用态板块同一副面板）：宽度框架 + 外壳
 import SidePanel from './ui-SidePanel.vue'
+import { useOverlayDismiss } from './ui-overlay-manager.ts'
 import BoardShell from '../node-packages/common/BoardShell.vue'
 // C4：面板壳共享件（标题 / 动作钮 / 搜索行 / 空态 / 行 / 间距 / 圆角）
 import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameRow, PanelFrameSearchRow, PanelFrameTitle, panelFrameStyle } from './ui-panel-frame.ts'
@@ -395,6 +396,15 @@ function panelStorage(): Storage | null {
   try { return typeof localStorage !== 'undefined' ? localStorage : null } catch { return null }
 }
 function closeMenus(): void { openMenu.value = '' }
+// 统一浮层管理器：外点/Esc/打开别的菜单时收起（backdrop 保留兼容既有交互与测试）
+useOverlayDismiss({
+  id: 'parm-menu',
+  kind: 'menu',
+  active: () => !!openMenu.value,
+  root: () => document.querySelector('.rsp-parm-menu__pop'),
+  ignore: (target) => target instanceof Element && !!target.closest('.rsp-parm-menu'),
+  onDismiss: () => closeMenus(),
+})
 function toggleMenu(which: 'gear' | 'lang'): void {
   openMenu.value = openMenu.value === which ? '' : which
 }

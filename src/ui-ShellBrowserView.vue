@@ -36,6 +36,7 @@ import {
 import { WEB_MODEL_PAGE_SCRIPT } from '../node-packages/net/core/net-web-model-adapters.ts'
 import { POINT_PICK_INJECTED_FN, STOP_PICK_INJECTED_FN, HIGHLIGHT_INJECTED_FN } from './core-element-picker.ts'
 import WindowControls from './ui-WindowControls.vue'
+import { useOverlayDismiss } from './ui-overlay-manager.ts'
 import {
   autoPlace,
   computeColumns,
@@ -1176,6 +1177,38 @@ function closePopovers(): void {
   groupMenuOpen.value = false
   groupSubOpen.value = false
 }
+// 统一浮层管理器：外点/Esc/互斥都走这一条（根 @click 与 Esc 保留兜底）
+useOverlayDismiss({
+  id: 'shell-browser-menu',
+  kind: 'menu',
+  active: () => menuOpen.value,
+  root: () => document.querySelector('.azb-menu[data-testid="browser-menu-panel"]'),
+  trigger: () => document.querySelector('[data-testid="browser-menu"]'),
+  onDismiss: () => { menuOpen.value = false },
+})
+useOverlayDismiss({
+  id: 'shell-browser-group-sub',
+  kind: 'menu',
+  exclusive: false,
+  active: () => groupSubOpen.value,
+  root: () => document.querySelector('[data-testid="browser-menu-group-sub"]'),
+  trigger: () => document.querySelector('[data-testid="browser-menu-groups"]'),
+  onDismiss: () => { groupSubOpen.value = false },
+})
+useOverlayDismiss({
+  id: 'shell-browser-tab-menu',
+  kind: 'menu',
+  active: () => tabMenuOpen.value,
+  root: () => document.querySelector('[data-testid="browser-tab-menu"]'),
+  onDismiss: () => { tabMenuOpen.value = false },
+})
+useOverlayDismiss({
+  id: 'shell-browser-group-menu',
+  kind: 'menu',
+  active: () => groupMenuOpen.value,
+  root: () => document.querySelector('[data-testid="browser-group-menu"]'),
+  onDismiss: () => { groupMenuOpen.value = false },
+})
 function openInSystem(): void {
   if (curUrl.value) (window as any).electron?.openExternal?.(curUrl.value)
 }
@@ -4421,7 +4454,7 @@ function closeWin(): void {
   background: var(--an-popover, #fff);
   color: var(--an-card-foreground, #f5f5f7);
   box-shadow: var(--an-shadow-float);
-  z-index: 50;
+  z-index: var(--an-z-popover, 10050);
 }
 .azb-menu__item {
   width: 100%;
@@ -4442,7 +4475,7 @@ function closeWin(): void {
 .azb-menu__item:hover { background: var(--an-hover); }
 .azb-menu__item em { font-style: normal; font-size: var(--an-font-micro); color: var(--an-muted-foreground); }
 .azb-menu__sep { height: 1px; margin: 4px 6px; background: var(--an-divider); }
-.azb-menu--fixed { position: fixed; top: auto; right: auto; z-index: 60; }
+.azb-menu--fixed { position: fixed; top: auto; right: auto; z-index: var(--an-z-popover, 10050); }
 .azb-tabmenu { width: 208px; }
 .azb-tabmenu__label { padding: 4px 8px 2px; font-size: var(--an-font-micro); color: var(--an-muted-foreground); }
 .azb-tabmenu__group { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

@@ -2,8 +2,9 @@
 import { defineComponent, h, computed } from 'vue'
 import { NODE_SHAPE_NAMES } from './node-shapes.generated.ts'
 import { paletteState, NODE_COLOR_SWATCHES, showCustomNodeShapes, toggleCustomNodeShapes, listNodeThemes, applyNodeTheme } from './node-shape-color-palettes.ts'
+import { useOverlayDismiss } from './ui-overlay-manager.ts'
 
-const box = 'position:absolute;z-index:10002;width:220px;padding:8px;background:var(--an-panel,#1e1e22);color:var(--an-foreground,#e6e6e6);border:1px solid var(--an-border,#3a3a40);border-radius:6px;box-shadow:0 8px 28px rgba(0,0,0,.45);font-size:12px;'
+const box = 'position:absolute;z-index:var(--an-z-popover, 10050);width:220px;padding:8px;background:var(--an-panel,#1e1e22);color:var(--an-foreground,#e6e6e6);border:1px solid var(--an-border,#3a3a40);border-radius:6px;box-shadow:0 8px 28px rgba(0,0,0,.45);font-size:12px;'
 
 export const NodePalettes = defineComponent({
   name: 'NodePalettes',
@@ -13,6 +14,14 @@ export const NodePalettes = defineComponent({
   emits: ['set-shape', 'set-color', 'close'],
   setup(props, { emit }) {
     const themes = computed(() => listNodeThemes())
+    // 外点 / Esc / 新菜单互斥统一走壳浮层管理器（此前 Z/C 调色板只能点自己的 x 关）
+    useOverlayDismiss({
+      id: 'node-palettes',
+      kind: 'palette',
+      active: () => !!paletteState.open,
+      root: () => document.querySelector('.alpha-palette'),
+      onDismiss: () => emit('close'),
+    })
     function dropOn(nodeId: string, kind: 'shape' | 'color', value: string, ctrl: boolean) {
       if (!nodeId) return
       if (kind === 'shape') emit('set-shape', nodeId, value, ctrl)

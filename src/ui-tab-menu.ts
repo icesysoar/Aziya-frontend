@@ -8,10 +8,11 @@
 // 落点 = 打开那一刻的鼠标位置（组件自记 pointermove；键盘党没动过鼠标退回视口中心）。
 // 样式在 node-alpha-editor-shell.css 的 .alpha-tabmenu 一组。
 
-import { defineComponent, h, ref, computed, watch, nextTick, onBeforeUnmount } from 'vue';
+import { defineComponent, h, ref, computed, watch, nextTick } from 'vue';
 import { nodeChip } from './node-chip.ts';
 import { nodeIconKey } from './node-icon-key.ts';
 import { blueprintTabMenuItems } from './blueprint-discovery.ts';
+import { useOverlayDismiss } from './ui-overlay-manager.ts';
 
 interface TabMenuItem {
     kind: 'node' | 'blueprint';
@@ -116,22 +117,22 @@ export default defineComponent({
         // 落点就冻结在打开前的旧位置 = 「建出来的节点不在鼠标下」的实测 bug。
         const openPos = ref<{ x: number; y: number } | null>(null);
         function focusInput() { nextTick(() => { if (inputEl.value) inputEl.value.focus(); }); }
-        function onDocDown(e: MouseEvent) {
-            if (rootEl.value && e.target instanceof Node && rootEl.value.contains(e.target)) return;
-            emit('close');
-        }
+        // 外点 / Esc / 新菜单互斥统一走壳浮层管理器（ui-overlay-manager）；此处只管打开时的重置与焦点。
+        useOverlayDismiss({
+            id: 'node-tab-menu',
+            kind: 'menu',
+            active: () => props.open,
+            root: () => rootEl.value,
+            onDismiss: () => emit('close'),
+        });
         watch(() => props.open, (v) => {
             if (v) {
                 query.value = ''; active.value = 0;
                 showAllBlueprintVersions.value = false;
                 openPos.value = typeof props.anchor === 'function' ? props.anchor() : null;
-                document.addEventListener('mousedown', onDocDown, true);
                 focusInput();
-            } else {
-                document.removeEventListener('mousedown', onDocDown, true);
             }
         });
-        onBeforeUnmount(() => document.removeEventListener('mousedown', onDocDown, true));
 
         function pick(it: TabMenuItem) {
             const a = openPos.value;

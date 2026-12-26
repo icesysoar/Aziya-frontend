@@ -42,6 +42,7 @@ import { nodeParamString, oneOf } from '../../src/node-param.ts'
 // 控件图标：几何是从他安装包里的图标注册表抽出来的（名单与出处见 alpha-icons.ts 那段注释）
 import { IconAlignCenter, IconAlignLeft, IconAlignRight, IconBringToFront, IconCanvasCard, IconCanvasCreateGroup, IconCanvasEraser, IconCanvasFit, IconCanvasHelp, IconCanvasLock, IconCanvasMedia, IconCanvasMinimap, IconCanvasMore, IconCanvasNote, IconCanvasRedo, IconCanvasReset, IconCanvasSettings, IconCanvasUndo, IconCanvasZoomIn, IconCanvasZoomOut, IconCanvasZoomToSelection, IconChevronRight, IconChevronsUpDown, IconClose, IconEdit, IconFile, IconFilePlus, IconGalleryVertical, IconLayoutGrid, IconLink, IconNodes, IconPalette, IconPencil, IconPlay, IconRefresh, IconSendToBack, IconSortAsc, IconSortDesc, IconTrash } from '../../src/node-alpha-icons.ts'
 import NodeColors from './NodeColors.vue'
+import { useOverlayDismiss } from '../../src/ui-overlay-manager.ts'
 import MiniMap from './MiniMap.vue'
 // 文本卡里写的是 markdown，所以渲染与点击跳转都吃**那一份**（阅读器/文件列表同一实现）：
 // 自己搓一套"卡片里的 markdown"就是给同一个语法两种结果（§0 硬规则 2）。
@@ -1514,6 +1515,53 @@ function closePopovers(): void {
   closeFilePicker()
 }
 
+// 统一浮层管理器：外点/Esc/互斥都走壳那一条（Board 根的 onBackgroundDown 只覆盖板内空白）
+useOverlayDismiss({
+  id: 'canvas-board-pen', kind: 'menu',
+  active: () => penMode.value && penPickerOpen.value,
+  root: () => document.querySelector('[data-testid="canvas-pen-menu"]'),
+  trigger: () => document.querySelector('[data-testid="canvas-pen-options"]'),
+  onDismiss: () => { penPickerOpen.value = false },
+})
+useOverlayDismiss({
+  id: 'canvas-board-settings', kind: 'menu',
+  active: () => settingsOpen.value,
+  root: () => document.querySelector('[data-testid="canvas-settings-menu"]'),
+  trigger: () => document.querySelector('[data-testid="canvas-settings"]'),
+  onDismiss: () => { settingsOpen.value = false },
+})
+useOverlayDismiss({
+  id: 'canvas-board-help', kind: 'menu',
+  active: () => helpOpen.value,
+  root: () => document.querySelector('[data-testid="canvas-help-menu"]'),
+  trigger: () => document.querySelector('[data-testid="canvas-help"]'),
+  onDismiss: () => { helpOpen.value = false },
+})
+useOverlayDismiss({
+  id: 'canvas-board-menu', kind: 'menu',
+  active: () => !!menu.value,
+  root: () => document.querySelector('[data-testid="canvas-menu"]'),
+  onDismiss: () => { menu.value = null },
+})
+useOverlayDismiss({
+  id: 'canvas-board-edge-menu', kind: 'menu',
+  active: () => !!edgeMenu.value,
+  root: () => document.querySelector('[data-testid="canvas-edge-menu"]'),
+  onDismiss: () => { edgeMenu.value = null },
+})
+useOverlayDismiss({
+  id: 'canvas-board-edge-drop', kind: 'menu',
+  active: () => !!edgeDrop.value,
+  root: () => document.querySelector('[data-testid="canvas-edge-drop-menu"]'),
+  onDismiss: () => { edgeDrop.value = null; edgeDropNoteName.value = '' },
+})
+useOverlayDismiss({
+  id: 'canvas-board-file-picker', kind: 'menu',
+  active: () => !!filePicker.value,
+  root: () => document.querySelector('[data-testid="canvas-file-prompt"]'),
+  onDismiss: () => { closeFilePicker() },
+})
+
 /**
  * 落点菜单那两条（他 `onConnectionPointerdown` 的 `end` 分支里那两行 `addItem`）：
  * 新卡用**来源边的对面**那条边贴在落点上（往来源的反方向长出去，不是把落点当中心）。
@@ -2155,6 +2203,12 @@ function customColorSeed(): string {
  * 只有"缩放到选中"带 `o=true`）；正在拖的那一圈不摆（他 `r.isDragging ⇒ detach`）。
  */
 const toolbarColorOpen = ref(false)
+useOverlayDismiss({
+  id: 'canvas-board-toolbar-color', kind: 'menu',
+  active: () => toolbarColorOpen.value,
+  root: () => document.querySelector('.canvas-toolbar .canvas-submenu'),
+  onDismiss: () => { toolbarColorOpen.value = false },
+})
 const toolbarBox = computed<{ left: number, top: number } | null>(() => {
   if (!selected.value.length) return null
   const set = new Set(selected.value)

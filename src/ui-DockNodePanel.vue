@@ -1,6 +1,6 @@
 <!--；DockNodePanel.vue — dockview 面板通用壳（nodes-66 方案 B）；PM 十次迭代 Part 1 后本组件退化为**薄壳**：面板内容统一交给 `workflow-engine/node-content.ts` 的 NodeContent —— 与节点态画布节点；渲染的是同一个组件、同一份数据、同一套标题/载荷口径。本组件只负责:；① 从共享 VueFlow store 按 params.nodeId 找到节点（面板标题由 AppDockLayout 统一设置）；② 把节点对象交给 NodePagePanel（保留响应式：节点 data 变更两态同时反映）；③ 2026-10-26（用户令）：应用模式下「保存图像」这类**产出端**板块没有运行入口 ——；画布上那颗 ▶（选区浮窗）在应用态不存在。补：**右键产出端板块**弹「输出这颗节点」；菜单，走 useBoardRun（与画布 Ctrl+Enter 同一引擎管线，目标 ∪ 全部上游）；判据 = terminal-node.isTerminalNodeType（能力包声明优先），与画布那颗 ▶ 同源；非产出端不拦，原生右键照旧；-->
 <script setup lang="ts">
-import { computed, inject, onBeforeUnmount, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
 import { useUiStore } from './ui-store.ts'
 import { NODE_INDEX_KEY } from './node-index.ts'
@@ -10,6 +10,7 @@ import { layoutOf } from './node-capability.ts'
 import { useBoardRun } from '../node-packages/common/board-run.ts'
 // 产出端判据：与画布选区浮窗那颗 ▶ 同一条（能力包 canvas.terminal 声明优先）
 import { isTerminalNodeType } from './node-terminal-node.ts'
+import { useOverlayDismiss } from './ui-overlay-manager.ts'
 // 页壳（2026-11-29 用户令「一个东西不许做三遍」）：与感叹号浮窗引用**同一个；NodePagePanel（标题头 + 总线排 + NodeContent 正文）。应用态不给总线三条写口；⇒ 壳里那排自动不摆（PortBusPanel 没写口整块不摆），与 2026-11-03 用户令一致
 import { NodePagePanel } from './node-content.ts'
 // dockview-vue 挂载契约（以 dist 源码 mountVueProps 为准）: 面板组件收到**单个 prop；`params`**, 其值为包装对象 { params: <addPanel 传入的 params>, api, containerApi, tabLocation }；故真实自定义参数在 props.params.params.xxx —— 与直觉(props.params.nodeId)不符, 勿改
@@ -60,34 +61,34 @@ const nodeTitle = computed(() => {
   return String(n?.data?.title || '') || '这颗产出端'
 })
 
-/** 右键菜单（复用画布那套 alpha-context-menu 皮肤 + NodeLibraryPanel 的关法） */
+/** 右键菜单（复用画布那套 alpha-context-menu 皮肤；关闭语义统一走壳浮层管理器） */
 const ctx = ref({ visible: false, x: 0, y: 0 })
-let ctxClose: (() => void) | null = null
 function closeCtx(): void {
   ctx.value = { ...ctx.value, visible: false }
-  if (ctxClose) { document.removeEventListener('click', ctxClose); ctxClose = null }
 }
+useOverlayDismiss({
+  id: 'dock-node-panel-ctx',
+  kind: 'menu',
+  active: () => ctx.value.visible && isTerminal.value,
+  root: () => document.querySelector('.dock-node-panel__ctx'),
+  onDismiss: () => closeCtx(),
+})
 function onBoardCtx(e: MouseEvent): void {
   if (!isTerminal.value) return // 非产出端：不拦，原生右键照旧
   e.preventDefault()
   ctx.value = { visible: true, x: e.clientX, y: e.clientY }
-  if (ctxClose) document.removeEventListener('click', ctxClose)
-  ctxClose = closeCtx
-  setTimeout(() => { if (ctxClose) document.addEventListener('click', ctxClose) }, 0)
 }
 async function runFromCtx(): Promise<void> {
   if (boardBusy.value) return
   closeCtx()
   await boardRun.runSelf()
 }
-onBeforeUnmount(() => { if (ctxClose) { document.removeEventListener('click', ctxClose); ctxClose = null } })
 
-/** 视口钳位（照 NodeLibraryPanel 同款算式：贴边不裁） */
+/** 视口钳位（照 NodeLibraryPanel 同款算式：贴边不裁）；层级吃 .alpha-context-menu 的统一令牌 */
 const ctxStyle = computed(() => ({
   position: 'fixed' as const,
   left: Math.min(ctx.value.x, (typeof window !== 'undefined' ? window.innerWidth : 1920) - 230) + 'px',
   top: Math.min(ctx.value.y, (typeof window !== 'undefined' ? window.innerHeight : 1080) - 140) + 'px',
-  zIndex: 10000,
 }))
 </script>
 

@@ -6,6 +6,7 @@ import { defineComponent, h, ref, computed, watch, onMounted, onBeforeUnmount, T
 import { GROUP_COLORS, DEFAULT_COLORS } from './node-groups.ts';
 // 扇形菜单悬停触发 + 持久环判据（1:1 抄 Houdini nodegraphdisplay.py / nodegraph.py / flags.html）
 import { NODE_RING_HOVER_DELAY_MS, planRingHover, nodeHaloForNode, ringAllowedAtZoom } from './node-ring-hover.ts';
+import { useOverlayDismiss } from './ui-overlay-manager.ts';
 // 浮窗外圈几何（圆盘/紫芯/扇区带比例）唯一真源，数值来自 Houdini 21 原文与截图测量
 import { RING_FLYOUT } from './node-ring-geometry.ts';
 // 节点报错判据与信息格错误三角共用同一份（节点模式/应用模式/扇形菜单同源）
@@ -51,6 +52,15 @@ export default defineComponent({
         // 批量动作的作用域：整个选区的 id（单选时就是那一颗，形状与多选同一条路）。
         const selectedIds = computed(() => selectedNodes.value.map(n => n.id));
         const showColorPicker = ref(false);
+        // 扇形环的色板：点环外/画布别处、Esc、或打开别的菜单时收起（与全壳浮层同一关闭口径）。
+        useOverlayDismiss({
+            id: 'ring-color-picker',
+            kind: 'palette',
+            active: () => showColorPicker.value,
+            root: () => document.querySelector('.sel-ring__picker'),
+            trigger: () => document.querySelector('.sel-menu-root'),
+            onDismiss: () => { showColorPicker.value = false; },
+        });
         // ── 扇形菜单（Houdini node ring）交互状态 ─────────────────────────────
         // 指针悬停节点 → 记 hoverId；100ms 后才把 fanOpen 置 true（Houdini PendingDecorateAction 0.1s）；
         // Ctrl 立即显示；指针在环/扇形上保持；离开到背景关。与选中无关（选中不再负责弹菜单）。

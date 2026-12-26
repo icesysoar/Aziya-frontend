@@ -15,6 +15,7 @@ import { getAvailability, getAvailabilityResult, availabilityEpoch } from './nod
 import { nodeHelpOf } from './node-help.ts'
 import { parseMd } from './ui-md-lite.ts'
 import { pushUiStateKey } from './ui-state.ts'
+import { useOverlayDismiss } from './ui-overlay-manager.ts'
 import { catalogGlyph } from './node-icon-catalog.ts'
 import { nodeIconKey } from './node-icon-key.ts'
 import { toLibraryItems } from './wf-workflow-library-items.ts'
@@ -98,7 +99,14 @@ function onSearchInput(val) {
 
 // ─── 收藏 / 使用频次 / 右键菜单 ─────────────────────────────
 const ctxMenu = ref({ visible: false, x: 0, y: 0, name: '', kind: 'node', label: '' })
-let _ctxMenuCloseHandler = null
+// 统一浮层管理器：外点/Esc/打开其它菜单时收起（不再自己挂 document click + setTimeout）
+useOverlayDismiss({
+  id: 'node-library-ctx',
+  kind: 'menu',
+  active: () => ctxMenu.value.visible,
+  root: () => document.querySelector('[data-overlay="library-context"]'),
+  onDismiss: () => closeCtxMenu(),
+})
 
 function loadFavorites() {
   try { return JSON.parse(localStorage.getItem(FAV_KEY) || '[]') }
@@ -161,21 +169,10 @@ function onItemContextmenu(e, name, kind, label) {
   e.preventDefault()
   e.stopPropagation()
   ctxMenu.value = { visible: true, x: e.clientX, y: e.clientY, name, kind: kind || 'node', label: label || name }
-  if (_ctxMenuCloseHandler) document.removeEventListener('click', _ctxMenuCloseHandler)
-  _ctxMenuCloseHandler = () => {
-    ctxMenu.value = { ...ctxMenu.value, visible: false }
-    document.removeEventListener('click', _ctxMenuCloseHandler)
-    _ctxMenuCloseHandler = null
-  }
-  setTimeout(() => { if (_ctxMenuCloseHandler) document.addEventListener('click', _ctxMenuCloseHandler) }, 0)
 }
 
 function closeCtxMenu() {
   ctxMenu.value = { ...ctxMenu.value, visible: false }
-  if (_ctxMenuCloseHandler) {
-    document.removeEventListener('click', _ctxMenuCloseHandler)
-    _ctxMenuCloseHandler = null
-  }
 }
 
 function ctxAddToCanvas(name, kind) {
@@ -330,7 +327,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (_searchTimer) { clearTimeout(_searchTimer); _searchTimer = null }
-  if (_ctxMenuCloseHandler) document.removeEventListener('click', _ctxMenuCloseHandler)
   window.removeEventListener('alpha-workflow-saved', _onWfSaved)
 })
 
@@ -738,7 +734,7 @@ const ctxMenuStyle = computed(() => ({
   position: 'fixed',
   left: Math.min(ctxMenu.value.x, window.innerWidth - 190) + 'px',
   top: Math.min(ctxMenu.value.y, window.innerHeight - 200) + 'px',
-  zIndex: 10000,
+  zIndex: 'var(--an-z-popover, 10050)',
 }))
 </script>
 
@@ -974,7 +970,7 @@ const ctxMenuStyle = computed(() => ({
       </div>
     </Teleport>
 
-    <div v-if="ctxMenu.visible" class="alpha-context-menu" :style="ctxMenuStyle" @click.stop @contextmenu.prevent.stop>
+    <div v-if="ctxMenu.visible" class="alpha-context-menu" data-overlay="library-context" :style="ctxMenuStyle" @click.stop @contextmenu.prevent.stop>
       <CtxMenu />
     </div>
 

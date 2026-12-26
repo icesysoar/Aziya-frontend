@@ -10,6 +10,7 @@
  *   · 颜色/字体只用壳 `--an-*` / `--an-wb-*` token（见 workbench-tokens.css + workbench-panels.css），
  *     明暗/高对比自动跟随；原版 IDE 细节（深灰提交键、圆标、蓝图形线、键帽）在壳内一次对齐。
  */
+import { registerOverlay } from './ui-overlay-manager.ts'
 import { h, type VNodeChild } from 'vue'
 import { anWbIcon } from './workbench-icons.ts'
 import { highlightCodeHtml, renderMarkdownHtml } from './workbench-code.ts'
@@ -66,7 +67,7 @@ function noticeBlock(notice: WorkbenchNotice | undefined): VNodeChild | null {
   return h('div', { class: ['an-wb-notice', `is-${kind}`], role: kind === 'error' ? 'alert' : 'status' }, [
     h('span', { class: 'an-wb-notice__text' }, str(notice.text)),
     notice.details
-      ? h('details', { class: 'an-wb-notice__details' }, [
+      ? h('details', { class: 'an-wb-notice__details', onToggle: onDetailsToggle }, [
           h('summary', {}, '详情'),
           h('pre', { class: 'an-wb-notice__pre' }, str(notice.details)),
         ])
@@ -98,6 +99,26 @@ function actionButton(a: WorkbenchAction, onAction: (id: string) => void): VNode
  * 图形工具条：原版是七枚动作，「筛选 / 更多」点击后要有可操作的浮层。
  * 浮层走原生 details，状态归浏览器，包仍只传 id / label / icon / menu，不碰 DOM 与 CSS。
  */
+/** details 下拉（工具条/题头/消息/审查）：原生 details 不会因外点收起 —— 打开时登记统一浮层管理器 */
+const detailsOverlays = new WeakMap<HTMLElement, () => void>()
+let detailsOverlaySeq = 0
+function onDetailsToggle(ev: Event): void {
+  const el = ev.currentTarget as HTMLDetailsElement | null
+  if (!el) return
+  const prev = detailsOverlays.get(el)
+  if (prev) { prev(); detailsOverlays.delete(el) }
+  if (!el.open) return
+  if (typeof document === 'undefined') return
+  const dispose = registerOverlay({
+    id: `workbench-details-${++detailsOverlaySeq}`,
+    kind: 'menu',
+    root: () => el,
+    trigger: () => el.querySelector('summary'),
+    onDismiss: () => { el.removeAttribute('open') },
+  })
+  detailsOverlays.set(el, dispose)
+}
+
 function graphToolbar(actions: WorkbenchAction[] | undefined, onAction: ((id: string) => void) | undefined): VNodeChild {
   if (!Array.isArray(actions) || !actions.length) return null
   return h('div', { class: 'an-wb-graph__tools' }, actions.map((a) => {
@@ -108,8 +129,7 @@ function graphToolbar(actions: WorkbenchAction[] | undefined, onAction: ((id: st
     if (!menu.length) return actionButton(a, (id) => call(onAction, id))
     return h('details', {
       class: ['an-wb-graph__pop', a.active ? 'is-active' : ''],
-      'data-graph-pop': a.id,
-    }, [
+      'data-graph-pop': a.id, onToggle: onDetailsToggle }, [
       h('summary', {
         class: ['an-wb-iconbtn', label ? 'an-wb-iconbtn--labeled' : '', a.active ? 'is-active' : ''],
         title,
@@ -222,7 +242,7 @@ function headerTools(actions: WorkbenchAction[] | undefined, variant: 'icons' | 
       const label = str(a.label)
       const title = str(a.title) || label || a.id
       const ico = a.icon ? anWbIcon(a.icon) : (label ? null : anWbIcon('ellipsis'))
-      return h('details', { class: ['an-wb__more', 'an-wb__tool-pop', a.active ? 'is-active' : ''], 'data-tool-menu': a.id }, [
+      return h('details', { class: ['an-wb__more', 'an-wb__tool-pop', a.active ? 'is-active' : ''], 'data-tool-menu': a.id, onToggle: onDetailsToggle }, [
         h('summary', {
           class: ['an-wb-iconbtn', label ? 'an-wb-iconbtn--labeled' : '', a.active ? 'is-active' : ''],
           title,
@@ -233,7 +253,7 @@ function headerTools(actions: WorkbenchAction[] | undefined, variant: 'icons' | 
       ])
     }))
   }
-  return h('details', { class: 'an-wb__more', 'data-header-more': '' }, [
+  return h('details', { class: 'an-wb__more', 'data-header-more': '', onToggle: onDetailsToggle }, [
     h('summary', { class: 'an-wb__more-summary', title: '更多操作', 'aria-label': '更多操作' }, anWbIcon('ellipsis')),
     h('div', { class: 'an-wb__more-menu', role: 'menu' }, actions.flatMap((a) => {
       const items = Array.isArray(a.items) ? a.items : []
@@ -271,6 +291,7 @@ type ComposerMenuKey = 'plus' | 'approve' | 'agent' | 'model'
 
 let openComposerMenuKey: ComposerMenuKey | null = null
 let composerMenuGlobalsBound = false
+let composerOverlayDispose: (() => void) | null = null
 let composerMenuHoverTimer: ReturnType<typeof setTimeout> | null = null
 
 function clearComposerMenuHoverTimer(): void {
@@ -291,6 +312,7 @@ function resetComposerSubmenu(sub: Element): void {
 }
 
 function closeComposerMenus(): void {
+  if (composerOverlayDispose) { const d = composerOverlayDispose; composerOverlayDispose = null; d() }
   clearComposerMenuHoverTimer()
   if (typeof document !== 'undefined') {
     document.querySelectorAll('.an-wb-composer-menu').forEach((m) => {
@@ -450,15 +472,6 @@ function filterComposerSubmenu(sub: HTMLElement, input: HTMLInputElement | null)
 function ensureComposerMenuGlobals(): void {
   if (composerMenuGlobalsBound || typeof document === 'undefined') return
   composerMenuGlobalsBound = true
-  document.addEventListener('pointerdown', (ev: Event) => {
-    if (!openComposerMenuKey) return
-    const target = ev.target as Element | null
-    if (target?.closest?.('[data-composer-menu], [data-composer-menu-trigger]')) return
-    closeComposerMenus()
-  }, true)
-  document.addEventListener('keydown', (ev: Event) => {
-    if ((ev as KeyboardEvent).key === 'Escape' && openComposerMenuKey) closeComposerMenus()
-  }, true)
   document.addEventListener('scroll', (ev: Event) => {
     if (!openComposerMenuKey) return
     const target = ev.target as Element | null
@@ -482,6 +495,15 @@ function openComposerMenu(key: ComposerMenuKey, trigger: Element | null): void {
   trigger.setAttribute('aria-expanded', 'true')
   positionComposerMenu(menu, trigger)
   openComposerMenuKey = key
+  // 统一浮层管理器：外点/Esc/与其它菜单互斥全走它（滚动与 resize 仍由本地监听）
+  if (composerOverlayDispose) { const d = composerOverlayDispose; composerOverlayDispose = null; d() }
+  composerOverlayDispose = registerOverlay({
+    id: 'workbench-composer-menu',
+    kind: 'menu',
+    root: () => document.querySelector('.an-wb-composer-menu.is-open'),
+    trigger: () => document.querySelector('[data-composer-menu-trigger].is-open'),
+    onDismiss: () => { closeComposerMenus() },
+  })
 }
 
 function toggleComposerMenu(key: ComposerMenuKey, trigger: Element | null): void {
@@ -869,7 +891,7 @@ function reviewSection(review: SourceControlReview | undefined): VNodeChild | nu
         onClick: () => call(review.prompt?.onTrigger),
       }, [h('span', { class: 'an-wb-review__prompt-label' }, str(review.prompt.label))]),
       Array.isArray(review.prompt.items) && review.prompt.items.length && review.prompt.onSelect
-        ? h('details', { class: 'an-wb-review__prompt-details' }, [
+        ? h('details', { class: 'an-wb-review__prompt-details', onToggle: onDetailsToggle }, [
             h('summary', {
               class: 'an-wb-review__prompt-menu',
               title: '选择审查任务',
@@ -1858,7 +1880,7 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
         onClick: () => call2(p.onMessageAction, message.id, a.id),
       }, [anWbIcon(a.icon)])
     }
-    return h('details', { class: 'an-wb-msg__more', 'data-msg-more': a.id }, [
+    return h('details', { class: 'an-wb-msg__more', 'data-msg-more': a.id, onToggle: onDetailsToggle }, [
       h('summary', {
         class: ['an-wb-msg__action', a.active ? 'is-active' : ''],
         title,

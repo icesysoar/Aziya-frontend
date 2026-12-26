@@ -8,6 +8,7 @@
  */
 import { defineComponent, h, ref, computed, onUnmounted, nextTick } from 'vue';
 import { clampCommentSize, COMMENT_FONT_SIZES, COMMENT_FONT_PX } from './node-comments.ts';
+import { useOverlayDismiss } from './ui-overlay-manager.ts';
 
 export default defineComponent({
   name: 'CommentLayer',
@@ -22,6 +23,14 @@ export default defineComponent({
     const editingId = ref('');
     const draft = ref('');
     const menu = ref<{ id: string; x: number; y: number } | null>(null);
+    // 注释尺寸/底色菜单：点外面或 Esc 收起（此前只有再右键同一张卡片才会切掉）
+    useOverlayDismiss({
+      id: 'comment-size-menu',
+      kind: 'menu',
+      active: () => !!menu.value,
+      root: () => document.querySelector('.alpha-comment__size-menu'),
+      onDismiss: () => { menu.value = null; },
+    });
     function patchComment(id: string, patch: Record<string, unknown>) {
       emit('update-comment', id, patch);
       menu.value = null;

@@ -35,6 +35,7 @@ import { NodePagePanel } from './node-content.ts';
 import NodeTitleBar from './node-title-bar.ts';
 // Tab 节点菜单（Houdini Tab menu 形制）：列表/过滤/键盘导航住组件，建节点回传这里
 import NodeTabMenu from './ui-tab-menu.ts';
+import { useOverlayDismiss } from './ui-overlay-manager.ts';
 import { FindDialog, QuickNavigate } from './ui-find-dialog.ts';
 import { NodePalettes } from './ui-node-palettes.ts';
 import { renameNodesBulk, isPatternQuery } from './node-batch-rename.ts';
@@ -607,6 +608,14 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         }
         const wiring = ref(false)
         const connectorMenu = ref<any>(null)
+        // 端口菜单：外点 / Esc / 新菜单互斥统一走壳浮层管理器（此前没有任何外点关闭）
+        useOverlayDismiss({
+            id: 'connector-menu',
+            kind: 'menu',
+            active: () => !!connectorMenu.value,
+            root: () => document.querySelector('[data-overlay="connector-menu"]'),
+            onDismiss: () => { connectorMenu.value = null },
+        })
         function onConnectorMenu(e: any) {
             const d = e?.detail || {};
             const nodeId = String(d.nodeId || '')
@@ -1556,6 +1565,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             contextMenu,
             // useContextMenu 锚点在文件后部 (依赖 composable 解构), 此处惰性包装避开 TDZ
             closeContextMenu: (...a) => closeContextMenu(...a),
+            openContextMenu: (...a) => openContextMenu(...a),
             // 装载体检（wireAudit）按节点定义判必连口 —— 定义读取口只有 registry 一处
             getNodeDef,
             // M3-a 资产版本别名表同步源（画布已持有的 nodeDefs ref）
@@ -1894,6 +1904,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         // P4: 右键菜单三件套 (节点/连线/空白) 内聚抽取 —— 依赖本 setup 内全部解构完成, 锚点放最后
         const {
             closeContextMenu,
+            openContextMenu,
             onNodeContextMenu,
             onEdgeContextMenu,
             onPaneContextMenu,
@@ -2270,18 +2281,19 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         // S1: 右键菜单浮层
                         contextMenu.value ? h('div', {
                             class: 'alpha-context-menu',
+                            'data-overlay': 'canvas-context',
                             style: {
                                 position: 'fixed',
                                 left: contextMenu.value.x + 'px',
                                 top: contextMenu.value.y + 'px',
-                                zIndex: 10000,
                             },
                             onClick: (e) => e.stopPropagation(),
                             onContextmenu: (e) => { e.preventDefault(); e.stopPropagation(); },
                         }, renderMenuItems(contextMenu.value.items, closeContextMenu)) : null,
                         connectorMenu.value ? h('div', {
                             class: 'alpha-connector-menu',
-                            style: 'position:fixed;left:' + connectorMenu.value.x + 'px;top:' + connectorMenu.value.y + 'px;z-index:10003;background:var(--an-panel,#1e1e22);border:1px solid var(--an-border,#3a3a40);border-radius:4px;padding:4px;min-width:140px;font-size:12px;',
+                            'data-overlay': 'connector-menu',
+                            style: 'position:fixed;left:' + connectorMenu.value.x + 'px;top:' + connectorMenu.value.y + 'px;z-index:var(--an-z-popover, 10050);background:var(--an-panel,#1e1e22);border:1px solid var(--an-border,#3a3a40);border-radius:4px;padding:4px;min-width:140px;font-size:12px;',
                             onClick: (e: MouseEvent) => e.stopPropagation(),
                         }, [
                             h('div', { style: 'opacity:.7;padding:2px 4px;' }, connectorMenu.value.title + ' 端口'),
@@ -2631,7 +2643,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                 (gestureTrail.value.length >= 2 && gestureTrailMode.value)
                     ? h('svg', {
                         class: 'alpha-wire-gesture-trail',
-                        style: 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;zIndex:9999',
+                        style: 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;zIndex:var(--an-z-popover-shield, 10040)',
                     }, [
                         h('polyline', {
                             points: wireGestureTrailPoints(gestureTrail.value),

@@ -16,6 +16,8 @@ import { groupMemberIds, groupHull, groupColorAt, groupDragSet, groupPaintOrder,
 // 后者住 workflow-engine/terminal-node.ts（「单独输出」那颗 ▶ 过的就是它）。
 import { batchNext, batchAllOn } from '../../../src/core-batch-state.ts';
 import { terminalIdsOf } from '../../../src/node-terminal-node.ts';
+import { registerOverlay } from '../../../src/ui-overlay-manager.ts';
+let ctxOverlayDispose: (() => void) | null = null;
 
 /**
  * 标题条的高度取自 lib 那一份（`GROUP_HEADER_H`）—— CSS 里刻意不写 height：
@@ -263,32 +265,24 @@ export default defineComponent({
         function onGroupContextMenu(e, group) {
             e.preventDefault();
             e.stopPropagation();
+            if (ctxOverlayDispose) { const d = ctxOverlayDispose; ctxOverlayDispose = null; d(); }
             contextMenu.value = {
                 x: e.clientX,
                 y: e.clientY,
                 group,
             };
-            // 菜单开着的时候，点哪儿都该收起来（画布上别的右键会自己重开，那也先算「关掉了旧的」）。
-            // 不挂这一条的表现就是用户说的那句：「点开后会卡死在那里，而且它上面的其他点击操作
-            // 全部都是无效的」。
-            document.addEventListener('pointerdown', onOutsidePointer, true);
-            document.addEventListener('keydown', onMenuKey, true);
-        }
-
-        function onOutsidePointer(e) {
-            const host = e && e.target;
-            if (host && host.closest && host.closest('.alpha-context-menu')) return;   // 点菜单自己不算
-            closeContextMenu();
-        }
-
-        function onMenuKey(e) {
-            if (e && (e.key === 'Escape' || e.key === 'Esc')) closeContextMenu();
+            // 外点 / Esc / 与别的浮层互斥：统一走壳的浮层管理器（不再自己挂 document 监听）。
+            ctxOverlayDispose = registerOverlay({
+                id: 'bridge-group-ctx',
+                kind: 'menu',
+                root: () => document.querySelector('[data-overlay="bridge-group-ctx"]'),
+                onDismiss: () => { contextMenu.value = null; ctxOverlayDispose = null; },
+            });
         }
 
         function closeContextMenu() {
             contextMenu.value = null;
-            document.removeEventListener('pointerdown', onOutsidePointer, true);
-            document.removeEventListener('keydown', onMenuKey, true);
+            if (ctxOverlayDispose) { const d = ctxOverlayDispose; ctxOverlayDispose = null; d(); }
         }
 
         /** 后层：只有可见矩形（画在节点底下，不吃指针） */
@@ -436,11 +430,11 @@ export default defineComponent({
             ];
             return h('div', {
                 class: 'alpha-context-menu',
+                'data-overlay': 'bridge-group-ctx',
                 style: {
                     position: 'fixed',
                     left: contextMenu.value.x + 'px',
                     top: contextMenu.value.y + 'px',
-                    zIndex: 10000,
                     // **必须显式吃指针**：本组件挂在 `.alpha-group-layer`（`pointer-events:none`，
                     // 为了让点击穿到节点上）里面，而 CSS 的 pointer-events 是继承的 ——
                     // 不写这一行，菜单在真浏览器里就是一块看得见、点不动的浮层。

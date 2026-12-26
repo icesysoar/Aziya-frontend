@@ -43,6 +43,8 @@ const filters = [
   'hda-1to1-typeprops',
   'hda-1to1-discovery',
   'hda-1to1-source',
+  'ui-overlay-manager',
+  'ui-overlay-layer',
   'doc-contract-version-consistency',
   ...GENERICITY_GATE_FILTERS,
 ]

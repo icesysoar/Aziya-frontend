@@ -4,8 +4,10 @@
 // 形状在 ui/skin.css 的 3b) 那一段，markup 在这里 —— 两层都只有一份；
 // 宿主再各写一份就是 那一轮在治的病（实测同一件事曾有四种长相）。
 // 参照物出处逐条写在各条判据旁边，别只写"按 ComfyUI"。
-import { defineComponent, h, nextTick, onBeforeUnmount, onMounted, type VNode, type VNodeChild } from 'vue'
+import { defineComponent, h, onBeforeUnmount, onMounted, type VNode, type VNodeChild } from 'vue'
 import { searchBarAsset } from './control-assets.ts'
+import { registerOverlay } from './ui-overlay-manager.ts'
+let menuPopSeq = 0;
 export const MENU_FILTER_MIN = 5;
 /** 搜索行占的高度（行本身 26 + 与列表之间那段 gap 4）—— 估高要用，改 CSS 要同步改这里 */
 export const MENU_SEARCH_H = 30;
@@ -231,42 +233,25 @@ const AnMenuPop = defineComponent({
   props: ['menuClass', 'menuStyle', 'menuRole', 'menuAriaLabel', 'menuTitle', 'menuKind', 'menuIgnore', 'menuRef', 'menuAttrs', 'onClose', 'onMenuKeydown', 'onMenuMousedown', 'onMenuClick', 'onMenuContextmenu'],
   setup(props: Record<string, unknown>, { slots }) {
     let root: HTMLElement | null = null;
-    let alive = true;
+    const overlayId = 'menu-shell-' + (++menuPopSeq);
+    let disposeOverlay: (() => void) | null = null;
     const setRef = (el: unknown): void => {
       root = (el as HTMLElement) || null;
       (props.menuRef as ((el: HTMLElement | null) => void) | undefined)?.(root);
     };
-    const onPointer = (e: Event): void => {
-      const close = props.onClose as (() => void) | undefined;
-      if (!close || !root) return;
-      const t = e.target as Node | null;
-      if (t && root.contains(t)) return;
-      // 宿主外部触发器（如 AnSelect trigger / ProviderModelSelect 输入行）不算「点外部」：
-      // 点它由宿主自己的 toggle/click 决定开关，否则 pointerdown 先关、click 又开回来。
-      const ignore = props.menuIgnore as (() => Element | null) | undefined;
-      const ig = ignore ? ignore() : null;
-      if (ig && t && (ig === t || ig.contains(t))) return;
-      close();
-    };
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return;
-      const close = props.onClose as (() => void) | undefined;
-      if (!close) return;
-      // 不 stopPropagation：根内自己的 onKeydown 透传仍要看得见这次按键（与旧 AnMenuPop 同语义）
-      e.preventDefault();
-      close();
-    };
+    // 关闭语义统一归壳浮层管理器（2026-12-26）：外点 / Esc / 新菜单互斥都在 ui-overlay-manager 一处。
+    // 触发器等外部区域（menuIgnore）不算「点外部」，点它由宿主自己的 toggle 决定开关。
     onMounted(() => {
-      nextTick(() => {
-        if (!alive) return;
-        document.addEventListener('pointerdown', onPointer, true);
-        document.addEventListener('keydown', onKey, true);
+      disposeOverlay = registerOverlay({
+        id: overlayId,
+        kind: ((props.menuKind as string) === 'select' ? 'popover' : ((props.menuKind as string) as never)) || 'popover',
+        root: () => root,
+        trigger: () => (props.menuIgnore as (() => Element | null) | undefined)?.() ?? null,
+        onDismiss: () => { (props.onClose as (() => void) | undefined)?.(); },
       });
     });
     onBeforeUnmount(() => {
-      alive = false;
-      document.removeEventListener('pointerdown', onPointer, true);
-      document.removeEventListener('keydown', onKey, true);
+      if (disposeOverlay) { const d = disposeOverlay; disposeOverlay = null; d(); }
     });
     return () => {
       const kind = (props.menuKind as string) || 'popover';
