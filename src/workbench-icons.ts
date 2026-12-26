@@ -134,6 +134,10 @@ export const CODICON_GLYPHS: Readonly<Record<string, string>> = {
   // 修复轮：原版化 Unicode 冒充字形，码点逐字取自原版 Trae CN workbench.desktop.main.css
   chevronRight: '\\eab6', chevronUp: '\\eab7', unfold: '\\eb73', insert: '\\ec11', forward: '\\ec73',
   link: '\\eb15', linkExternal: '\\eb14', openPreview: '\\eb28', thumbsupFilled: '\\ec14', thumbsdownFilled: '\\ec13',
+  // 原版 git 扩展 / 工作台动作字形（Trae CN workbench.desktop.main.css 逐字提取）
+  gitFetch: '\\f101', repoPull: '\\eb40', repoPush: '\\eb41', archive: '\\ea98', globe: '\\eb01',
+  save: '\\eb4b', replace: '\\eb3d', saveAll: '\\eb49', closeAll: '\\eac1',
+  tag: '\\ea66', merge: '\\ebab', remote: '\\eb3a', checklist: '\\eab3', pullRequest: '\\ea64',
 }
 
 const CODICON_CLASS: Readonly<Record<string, string>> = {
@@ -156,6 +160,10 @@ const CODICON_CLASS: Readonly<Record<string, string>> = {
   insert: 'codicon-insert', forward: 'codicon-forward', link: 'codicon-link',
   linkExternal: 'codicon-link-external', openPreview: 'codicon-open-preview',
   thumbsupFilled: 'codicon-thumbsup-filled', thumbsdownFilled: 'codicon-thumbsdown-filled',
+  gitFetch: 'codicon-git-fetch', repoPull: 'codicon-repo-pull', repoPush: 'codicon-repo-push',
+  archive: 'codicon-archive', globe: 'codicon-globe',
+  save: 'codicon-save', replace: 'codicon-replace', saveAll: 'codicon-save-all', closeAll: 'codicon-close-all',
+  tag: 'codicon-tag', merge: 'codicon-merge', remote: 'codicon-remote', checklist: 'codicon-checklist', pullRequest: 'codicon-git-pull-request',
 }
 
 /** 原版 codicon 字形 VNode：`<i class="codicon codicon-XXX">` + 码点，供动作按钮使用。 */

@@ -38,6 +38,12 @@ export interface WorkbenchMenuItem {
   icon?: string
   active?: boolean
   disabled?: boolean
+  /** 键帽/右侧提示（编辑器菜单快捷键等） */
+  shortcut?: string
+  /** 分隔线（label/id 可留空） */
+  separator?: boolean
+  /** 二级子菜单（原版 SCM 菜单的「分支 / 远程 / 储存…」） */
+  children?: WorkbenchMenuItem[]
 }
 
 /** 通用动作：壳负责按钮外观（primary/danger/disabled/active），包只收回调 id */
@@ -48,13 +54,15 @@ export interface WorkbenchAction {
   title?: string
   /** 键帽提示（编辑器空态等，如 `Ctrl+U`），壳画成键帽，包不写 kbd HTML */
   shortcut?: string
+  /** 菜单项分隔线（原生 details 菜单） */
+  separator?: boolean
   primary?: boolean
   danger?: boolean
   disabled?: boolean
   active?: boolean
   /** 原生 details 菜单项：壳画浮层，包只给语义动作；图形工具条的「筛选 / 更多」用 */
   menu?: WorkbenchAction[]
-  /** 下拉浮层直选项（SCM 工具栏 switch-branch 等）：提供后点击动作展开菜单；选中回传 item id */
+  /** 下拉浮层（编辑器「更多操作」等）：与 items 同义，供 headerTools icons 变体渲染 real 菜单 */
   items?: WorkbenchMenuItem[]
   onSelectItem?: (id: string) => void
 }
@@ -136,8 +144,8 @@ export interface SourceControlCommitBox {
 export interface SourceControlGraphRef {
   id: string
   label: string
-  /** 语义种类：分支/HEAD/标签（壳决定配色，不收色值） */
-  kind?: 'branch' | 'head' | 'tag'
+  /** 语义种类：本地分支/HEAD/标签/远程引用/基准引用（壳决定配色，不收色值） */
+  kind?: 'branch' | 'head' | 'tag' | 'remote' | 'base'
 }
 
 export interface SourceControlGraphFile {
@@ -157,7 +165,7 @@ export interface SourceControlGraphHover {
   subject?: string
   body?: string[]
   files?: string
-  refs?: string[]
+  refs?: Array<string | { label: string; kind?: 'branch' | 'head' | 'tag' | 'remote' | 'base' }>
   hash?: string
 }
 
@@ -236,6 +244,32 @@ export interface SourceControlReview {
     files?: Array<{ id: string; label: string; title?: string }>
     onFile?: (id: string) => void
   }
+  /** 智能体审查运行态：idle/running/done/empty/error */
+  status?: 'idle' | 'running' | 'done' | 'empty' | 'error'
+  /** 运行中状态文案（如「智能体正在审查您的变更以查找问题...」） */
+  progress?: string
+  /** 审查发现的问题列表（原版「问题」分组）：逐条修复/忽略 */
+  issues?: Array<{
+    id: string
+    file?: string
+    line?: number
+    severity?: string
+    message: string
+    status?: 'open' | 'fixing' | 'fixed' | 'dismissed'
+  }>
+  /** 问题汇总文案（如「发现 2 个潜在问题」/「未发现问题」） */
+  issuesSummary?: string
+  /** 审查失败文案（原版「智能体审查失败。请稍后再试。」） */
+  error?: string
+  /** 模型生成的摘要文本（原版「摘要」块） */
+  summaryText?: string
+  onFixIssue?: (id: string) => void
+  onDismissIssue?: (id: string) => void
+  onDismissAll?: () => void
+  onFixAll?: () => void
+  onRerun?: () => void
+  onClearSummary?: () => void
+  onCopyFeedback?: () => void
 }
 
 /** 面板通用空态：统一 title/hint/actions；text 是资源管理器/终端的单行文字空态 */
