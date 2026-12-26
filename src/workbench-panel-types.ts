@@ -445,6 +445,8 @@ export interface ChatMessage {
   thinking?: string
   thinkingOpen?: boolean
   progress?: { phase?: string; label: string; round?: number }
+  /** 任务耗时（秒）：完成后壳显示原版「已处理 Xs」折叠条 */
+  workedFor?: number
   tools?: ChatToolCall[]
   /** 工具步骤组是否展开（原版默认折叠，运行中或有失败时展开） */
   toolsOpen?: boolean
@@ -546,6 +548,42 @@ export interface AgentChatComposer {
   /** 输入建议候选（斜杠命令/技能）：包按当前输入计算后传入，壳内联展示并回 onSuggestionSelect(id) */
   suggestions?: ComposerSuggestion[]
   onSuggestionSelect?: (id: string) => void
+  /** 当前技能引用：输入框内 chip + 点击弹出说明副框（原版 slash mention 1:1；替代旧「参考内容」行） */
+  skill?: { name: string; description?: string; title?: string; onRemove?: () => void }
+}
+
+export interface AgentChatTaskItem {
+  id: string
+  text: string
+  done?: boolean
+  active?: boolean
+}
+export interface AgentChatTaskFile {
+  id: string
+  path: string
+}
+/** 原版任务中心（tasks hub）：目标 / 任务进度 / 修改的文件，挂在输入框上方 */
+export interface AgentChatTaskHub {
+  done: number
+  total: number
+  running?: boolean
+  reviewPending?: boolean
+  reviewLabel?: string
+  goal?: string
+  tasks?: AgentChatTaskItem[]
+  files?: AgentChatTaskFile[]
+  expanded?: boolean
+  activeTab?: 'goal' | 'tasks' | 'files'
+  busy?: boolean
+  confirmLabel?: string
+  discardLabel?: string
+  keepLabel?: string
+  onToggle?: () => void
+  onTab?: (tab: 'goal' | 'tasks' | 'files') => void
+  onOpenFile?: (id: string) => void
+  onConfirm?: () => void
+  onDiscard?: () => void
+  onKeep?: () => void
 }
 /** 对话轮次导航数据（DSH TurnNavigator 口径）：一条 = 一轮，点刻度跳到该轮 startId 消息 */
 export interface ChatTimelineItem {
@@ -578,22 +616,13 @@ export interface AgentChatParams extends WorkbenchPanelStateProps {
   messages?: ChatMessage[]
   welcome?: AgentChatWelcome
   followups?: ChatSuggestion[]
-  /** 推荐条右侧独立气泡按钮（原版 chat_suggest 的 add_to_chat/reference/send 入口，可选） */
-  followupBubble?: { title?: string; onClick?: () => void }
+  /** 推荐会话「添加到对话」：把推荐文案填入输入框而不发送 */
+  onFollowupAddToChat?: (id: string, text: string) => void
   /** 右侧对话轮次导航（包传）：>=2 轮才显示，点刻度跳到该轮用户消息 */
   timeline?: ChatTimelineItem[]
-  /** 排队/全部确认提醒卡 */
-  queue?: { label: string; detail?: string; onConfirm?: () => void }
+  /** 原版任务中心：目标/任务/修改的文件 + 全部确认/撤销/保留 */
+  taskHub?: AgentChatTaskHub
   rules?: { label?: string; chips?: ChatChip[] }
-  /** 顶部审查栏（composer 上方、rules 下方）：N 个文件待审查 + 全部撤销/保留 */
-  reviewBar?: {
-    label: string
-    discardLabel?: string
-    keepLabel?: string
-    busy?: boolean
-    onDiscard?: () => void
-    onKeep?: () => void
-  }
   composer: AgentChatComposer
   onMessageAction?: (messageId: string, actionId: string) => void
   onToolToggle?: (messageId: string, toolId: string) => void
@@ -863,7 +892,7 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
   'workbench.agentChat': {
     id: 'workbench.agentChat',
     label: '工作台 · TRAE 对话面板',
-    params: ['title', 'subtitle', 'badge', 'emptyText', 'headerActions', 'onHeaderAction', 'headerMenu', 'messages', 'welcome', 'followups', 'followupBubble', 'timeline', 'queue', 'rules', 'reviewBar', 'composer', 'onMessageAction', 'onToolToggle', 'onSuggestion', 'state', 'error', 'loadingText', 'empty', 'notice'],
+    params: ['title', 'subtitle', 'badge', 'emptyText', 'headerActions', 'onHeaderAction', 'headerMenu', 'messages', 'welcome', 'followups', 'onFollowupAddToChat', 'timeline', 'taskHub', 'rules', 'composer', 'onMessageAction', 'onToolToggle', 'onSuggestion', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'agentChat',
   },

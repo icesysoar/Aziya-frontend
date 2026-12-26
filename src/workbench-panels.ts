@@ -18,6 +18,7 @@ import {
   normalizeSourceStatus,
   normalizeWorkbenchState,
   type AgentChatParams,
+  type AgentChatTaskHub,
   type ComposerMenuItem,
   type ChatMessage,
   type ChatToolCall,
@@ -1872,8 +1873,9 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
     if (!menu.length) {
       return h('button', {
         type: 'button',
-        class: ['an-wb-msg__action', a.active ? 'is-active' : ''],
+        class: ['an-wb-msg__action', a.active ? 'is-active' : '', String(a.id).startsWith('plan-') ? 'is-pinned' : ''],
         title,
+        'data-tip': title,
         'aria-label': title,
         'data-action': a.id,
         disabled: !!a.disabled,
@@ -1882,8 +1884,9 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
     }
     return h('details', { class: 'an-wb-msg__more', 'data-msg-more': a.id, onToggle: onDetailsToggle }, [
       h('summary', {
-        class: ['an-wb-msg__action', a.active ? 'is-active' : ''],
+        class: ['an-wb-msg__action', a.active ? 'is-active' : '', String(a.id).startsWith('plan-') ? 'is-pinned' : ''],
         title,
+        'data-tip': title,
         'aria-label': title,
         'data-action': a.id,
       }, [anWbIcon(a.icon)]),
@@ -1943,6 +1946,35 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
     ])
   }
   const tools = Array.isArray(message.tools) ? message.tools : []
+  const running = message.status === 'running'
+  const stepsOpen = message.toolsOpen !== false
+  const worked = typeof message.workedFor === 'number' && Number.isFinite(message.workedFor)
+    ? formatWorkedSeconds(message.workedFor)
+    : ''
+  const toolList = tools.length
+    ? h('div', { class: ['an-wb-msg__tools', running ? 'is-running' : ''] }, tools.map((t) => toolCard(t, message.id, p)))
+    : null
+  const steps = running
+    ? (stepsOpen ? toolList : null)
+    : (tools.length || worked)
+      ? h('div', { class: 'an-wb-msg__worked-wrap' }, [
+          h('div', { class: 'an-wb-msg__worked-row' }, [
+            h('button', {
+              type: 'button',
+              class: 'an-wb-msg__worked',
+              'data-action': 'toggle-tools',
+              title: stepsOpen ? '收起执行明细' : '展开执行明细',
+              'aria-expanded': stepsOpen ? 'true' : 'false',
+              onClick: () => call2(p.onMessageAction, message.id, 'toggle-tools'),
+            }, [
+              h('span', { class: 'an-wb-msg__worked-label' }, worked ? `已处理 ${worked}` : (str(message.toolsSummary) || '执行明细')),
+              anWbIcon(stepsOpen ? 'chevronUp' : 'chevronDown'),
+            ]),
+            h('span', { class: 'an-wb-msg__worked-line' }),
+          ]),
+          stepsOpen ? toolList : null,
+        ])
+      : null
   return h('article', { class: 'an-wb-msg an-wb-msg--assistant', 'data-message': message.id }, [
     message.thinking
       ? h('div', { class: 'an-wb-msg__thinking' }, [
@@ -1951,36 +1983,30 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
           message.thinkingOpen ? h('pre', {}, str(message.thinking)) : null,
         ])
       : null,
-    message.progress
-      ? h('div', { class: 'an-wb-msg__progress' }, [
-          h('span', { class: 'an-wb-msg__pulse' }),
-          h('span', {}, str(message.progress.label)),
-          typeof message.progress.round === 'number' ? h('span', {}, `R${message.progress.round + 1}`) : null,
-        ])
-      : null,
-    tools.length
-      ? h('div', { class: 'an-wb-msg__tools' }, [
-          h('button', {
-            type: 'button', class: 'an-wb-msg__tools-head',
-            onClick: () => call2(p.onMessageAction, message.id, 'toggle-tools'),
-          }, [
-            anWbIcon(tools.every((t) => t.status === 'success') ? 'check' : 'history'),
-            h('span', {}, str(message.toolsSummary) || `工具调用 ${tools.length} 次`),
-          ]),
-          ...(message.toolsOpen !== false ? tools.map((t) => toolCard(t, message.id, p)) : []),
-        ])
-      : null,
     message.content && message.content.trim()
       ? h('div', { class: 'an-wb-md', innerHTML: renderMarkdownHtml(message.content) })
       : null,
     message.changes ? changesCard(message, p) : null,
+    steps,
+    running
+      ? h('div', { class: 'an-wb-chat__task-tail' }, [
+          h('span', { class: 'an-wb-chat__task-tail-label' }, str(message.progress?.label) || '思考中'),
+        ])
+      : null,
     message.error ? h('div', { class: 'an-wb-msg__error' }, str(message.error)) : null,
-    // 原版：运行中没有 TRAE+模型头，末尾三点表示进行中
-    message.status === 'running' ? h('span', { class: 'an-wb-msg__typing' }, [h('i'), h('i'), h('i')]) : null,
     actions.length || consumption || meta || message.time
       ? h('div', { class: 'an-wb-msg__footer' }, [actions, consumption, meta, message.time ? h('span', { class: 'an-wb-msg__time' }, str(message.time)) : null])
       : null,
   ])
+}
+
+/** 原版「已处理 Xs」耗时格式：秒/分秒，避免长任务只显示冷冰冰的大秒数 */
+function formatWorkedSeconds(seconds: number): string {
+  const total = Math.max(0, Math.round(Number(seconds) || 0))
+  if (total < 60) return `${total}s`
+  const minutes = Math.floor(total / 60)
+  const rest = total % 60
+  return rest ? `${minutes}m ${rest}s` : `${minutes}m`
 }
 
 /* ── 右侧轮次导航（DSH TurnNavigator 1:1）：纯 DOM 驱动，滚轮/点击/悬停都不反写 Vue 状态 ── */
@@ -2128,6 +2154,116 @@ function attachRail(nav: HTMLElement): void {
   syncRailActive(root)
 }
 
+/** 原版任务中心：目标 / 任务进度 / 修改的文件 + 全部确认 / 撤销 / 保留 */
+function renderTaskHub(hub: AgentChatTaskHub | undefined): VNodeChild {
+  if (!hub) return null
+  const done = Math.max(0, Number(hub.done) || 0)
+  const total = Math.max(0, Number(hub.total) || 0)
+  const files = Array.isArray(hub.files) ? hub.files : []
+  const tasks = Array.isArray(hub.tasks) ? hub.tasks : []
+  const allDone = total <= 0 || done >= total
+  const completed = !hub.running && allDone
+  const review = completed && !!hub.reviewPending && files.length > 0
+  const title = completed
+    ? (review ? (str(hub.reviewLabel) || '任务已完成，文件需要审查') : '任务已完成！')
+    : total > 0
+      ? `${done}/${total} 个任务已完成`
+      : (hub.reviewPending && files.length ? `${files.length} 个文件待审查` : '')
+  if (!title && !files.length && !total) return null
+  const activeTab = hub.activeTab || 'tasks'
+  const expanded = hub.expanded === true
+  const toggle = () => call(hub.onToggle)
+  const titleClick = () => {
+    if (review && !expanded) call2(hub.onTab, 'files')
+    else toggle()
+  }
+  const tabs: Array<{ id: 'goal' | 'tasks' | 'files'; label: string; icon: string }> = [
+    { id: 'goal', label: '目标', icon: 'commentDiscussion' },
+    { id: 'tasks', label: `任务${total ? ` ${done}/${total}` : ''}`, icon: 'list' },
+    { id: 'files', label: `修改的文件${files.length ? ` ${files.length}` : ''}`, icon: 'file' },
+  ]
+  const panel = expanded
+    ? h('div', { class: 'an-wb-taskshub__panel' }, [
+        h('div', { class: 'an-wb-taskshub__tabs', role: 'tablist' }, tabs.map((tab) => h('button', {
+          type: 'button',
+          role: 'tab',
+          class: ['an-wb-taskshub__tab', activeTab === tab.id ? 'is-active' : ''],
+          'aria-selected': activeTab === tab.id ? 'true' : 'false',
+          'data-hub-tab': tab.id,
+          title: tab.label,
+          onClick: () => call2(hub.onTab, tab.id),
+        }, [anWbIcon(tab.icon), h('span', {}, tab.label)]))),
+        h('div', { class: 'an-wb-taskshub__body' }, activeTab === 'goal'
+          ? h('div', { class: 'an-wb-taskshub__goal', 'data-hub-content': 'goal' }, str(hub.goal) || '暂无目标')
+          : activeTab === 'files'
+            ? h('div', { class: 'an-wb-taskshub__files', 'data-hub-content': 'files' }, files.length
+              ? [
+                  ...files.map((file) => h('button', {
+                    type: 'button',
+                    class: 'an-wb-taskshub__file',
+                    'data-hub-file': file.id,
+                    title: file.path,
+                    onClick: () => call2(hub.onOpenFile, file.id),
+                  }, [anWbIcon('file'), h('span', {}, str(file.path))])),
+                  h('div', { class: 'an-wb-taskshub__review-actions' }, [
+                    h('button', {
+                      type: 'button', class: 'an-wb-taskshub__discard', disabled: !!hub.busy,
+                      onClick: () => call(hub.onDiscard),
+                    }, str(hub.discardLabel) || '全部撤销'),
+                    h('button', {
+                      type: 'button', class: 'an-wb-taskshub__keep', disabled: !!hub.busy,
+                      onClick: () => call(hub.onKeep),
+                    }, str(hub.keepLabel) || '全部保留'),
+                  ]),
+                ]
+              : h('div', { class: 'an-wb-taskshub__empty' }, '暂无修改的文件'))
+            : h('div', { class: 'an-wb-taskshub__tasks', 'data-hub-content': 'tasks' }, tasks.length
+              ? tasks.map((task) => h('div', {
+                  class: ['an-wb-taskshub__task', task.done ? 'is-done' : '', task.active ? 'is-active' : ''],
+                  'data-hub-task': task.id,
+                }, [
+                  h('span', { class: 'an-wb-taskshub__task-state' }, anWbIcon(task.done ? 'check' : task.active ? 'history' : 'list')),
+                  h('span', { class: 'an-wb-taskshub__task-text' }, str(task.text)),
+                ]))
+              : h('div', { class: 'an-wb-taskshub__empty' }, '暂无任务')),
+        ),
+      ])
+    : null
+  return h('div', { class: ['an-wb-chat__taskshub', expanded ? 'is-expanded' : ''] }, [
+    h('div', { class: 'an-wb-chat__taskshub-bar' }, [
+      h('button', {
+        type: 'button',
+        class: ['an-wb-chat__taskshub-title', completed ? 'is-completed' : ''],
+        title: expanded ? '收起任务详情' : '展开任务详情',
+        'aria-expanded': expanded ? 'true' : 'false',
+        'data-taskhub-title': '',
+        onClick: titleClick,
+      }, [
+        anWbIcon(completed ? 'check' : 'list'),
+        h('span', {}, title),
+      ]),
+      h('button', {
+        type: 'button', class: 'an-wb-chat__taskshub-toggle',
+        title: expanded ? '收起任务详情' : '展开任务详情',
+        'aria-label': expanded ? '收起任务详情' : '展开任务详情',
+        onClick: toggle,
+      }, [anWbIcon(expanded ? 'chevronUp' : 'chevronDown')]),
+      h('span', { class: 'an-wb__spacer' }),
+      hub.onConfirm && !hub.running && !allDone
+        ? h('button', {
+            type: 'button', class: 'an-wb-chat__taskshub-confirm',
+            title: str(hub.confirmLabel) || '全部确认',
+            'data-tip': str(hub.confirmLabel) || '全部确认',
+            'aria-label': str(hub.confirmLabel) || '全部确认',
+            'data-taskhub-confirm': '',
+            onClick: () => call(hub.onConfirm),
+          }, [anWbIcon('check')])
+        : null,
+    ]),
+    panel,
+  ])
+}
+
 function renderAgentChat(params: AgentChatParams): VNodeChild {
   const p = params || ({} as AgentChatParams)
   const state = normalizeWorkbenchState(p.state)
@@ -2185,20 +2321,40 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
                   : null,
               ])
             : h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.emptyText) || '暂无消息'),
-      (p.followups || []).length || p.followupBubble
-        ? h('div', { class: 'an-wb-chat__followups' }, [
-            ...(p.followups || []).map((s) => h('button', {
-              type: 'button', class: 'an-wb-chat__followup', 'data-suggestion': s.id,
-              onClick: () => call2(p.onSuggestion, s.id, s.title),
-            }, [str(s.title), anWbIcon('arrowRight')])),
-            p.followupBubble
-              ? h('button', {
-                  type: 'button', class: 'an-wb-chat__followup-bubble',
-                  title: str(p.followupBubble.title) || '添加到对话', 'aria-label': str(p.followupBubble.title) || '添加到对话',
-                  onClick: () => call(p.followupBubble?.onClick),
-                }, [anWbIcon('commentDiscussion')])
-              : null,
-          ])
+      (p.followups || []).length
+        ? h('div', { class: 'an-wb-chat__followups' }, (p.followups || []).map((s) => h('div', {
+            class: 'an-wb-chat__followup',
+            'data-suggestion': s.id,
+            role: 'button',
+            tabindex: '0',
+            title: str(s.title),
+            onClick: () => call2(p.onSuggestion, s.id, s.title),
+            onKeydown: (ev?: KeyboardEvent) => {
+              if (ev && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); call2(p.onSuggestion, s.id, s.title) }
+            },
+          }, [
+            h('span', { class: 'an-wb-chat__followup-text' }, str(s.title)),
+            h('span', { class: 'an-wb-chat__followup-actions' }, [
+              h('button', {
+                type: 'button',
+                class: 'an-wb-followup-btn an-wb-followup-btn--send',
+                title: '发送',
+                'data-tip': '发送',
+                'aria-label': '发送',
+                'data-followup-action': 'send',
+                onClick: (ev?: Event) => { ev?.stopPropagation(); call2(p.onSuggestion, s.id, s.title) },
+              }, [anWbIcon('arrowRight')]),
+              h('button', {
+                type: 'button',
+                class: 'an-wb-followup-btn an-wb-followup-btn--add',
+                title: '添加到对话',
+                'data-tip': '添加到对话',
+                'aria-label': '添加到对话',
+                'data-followup-action': 'add-to-chat',
+                onClick: (ev?: Event) => { ev?.stopPropagation(); call2(p.onFollowupAddToChat, s.id, s.title) },
+              }, [anWbIcon('commentAdd')]),
+            ]),
+          ])))
         : null,
     ]),
     timeline.length >= 2
@@ -2267,44 +2423,11 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
           ]),
         ])
       : null,
-    p.queue
-      ? h('div', { class: 'an-wb-chat__queue' }, [
-          h('strong', {}, str(p.queue.label)),
-          p.queue.detail ? h('span', {}, str(p.queue.detail)) : null,
-          p.queue.onConfirm ? h('button', { type: 'button', class: 'an-wb-chat__queue-confirm', onClick: () => p.queue?.onConfirm?.() }, '全部确认') : null,
-        ])
-      : null,
+    renderTaskHub(p.taskHub),
     p.rules && (p.rules.chips || []).length
       ? h('div', { class: 'an-wb-chat__rules', title: '项目规则会自动加入系统提示' }, [
           h('span', { class: 'an-wb-chat__rules-label' }, str(p.rules.label) || '参考内容'),
           (p.rules.chips || []).map((c) => h('span', { class: 'an-wb-chip', title: str(c.title) }, str(c.label))),
-        ])
-      : null,
-    p.reviewBar
-      ? h('div', { class: 'an-wb-chat__reviewbar' }, [
-          h('span', { class: 'an-wb-chat__review-label' }, [
-            anWbIcon('list'),
-            h('span', { class: 'an-wb-chat__review-dot' }),
-            h('strong', {}, str(p.reviewBar.label)),
-          ]),
-          h('span', { class: 'an-wb__spacer' }),
-          h('span', { class: 'an-wb-chat__review-actions' }, [
-            h('button', {
-              type: 'button', class: 'an-wb-chat__review-discard', disabled: !!p.reviewBar.busy,
-              onClick: () => call(p.reviewBar?.onDiscard),
-            }, str(p.reviewBar.discardLabel) || '全部撤销'),
-            h('button', {
-              type: 'button', class: 'an-wb-chat__review-keep', disabled: !!p.reviewBar.busy,
-              onClick: () => call(p.reviewBar?.onKeep),
-            }, str(p.reviewBar.keepLabel) || '全部保留'),
-          ]),
-          h('button', {
-            type: 'button', class: 'an-wb-chat__review-expand', title: '展开审查操作', 'aria-label': '展开审查操作',
-            onClick: (ev?: Event) => {
-              const bar = (ev?.currentTarget as HTMLElement | null)?.closest?.('.an-wb-chat__reviewbar')
-              bar?.classList.toggle('is-expanded')
-            },
-          }, [anWbIcon('chevronDown')]),
         ])
       : null,
     h('div', { class: 'an-wb-chat__composer' }, [
@@ -2314,6 +2437,30 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
             'aria-label': str(composer.enhance.title) || '优化输入', 'data-composer-enhance': '',
             onClick: () => call(composer.enhance?.onClick),
           }, anWbIcon('sparkle'))
+        : null,
+      composer.skill?.name
+        ? h('div', { class: 'an-wb-chat__skill-row' }, [
+            h('details', { class: 'an-wb-chat__skill' }, [
+              h('summary', {
+                class: 'an-wb-chat__skill-chip',
+                title: str(composer.skill.title) || `当前技能：${composer.skill.name}`,
+              }, [anWbIcon('skill'), h('span', {}, str(composer.skill.name))]),
+              h('div', { class: 'an-wb-chat__skill-pop', role: 'dialog', 'aria-label': `技能 ${composer.skill.name} 说明` }, [
+                h('div', { class: 'an-wb-chat__skill-pop-head' }, [
+                  h('strong', {}, `/skill ${str(composer.skill.name)}`),
+                  h('span', {}, '技能说明'),
+                ]),
+                h('div', { class: 'an-wb-chat__skill-doc' }, str(composer.skill.description) || '该技能暂无额外说明'),
+              ]),
+            ]),
+            composer.skill.onRemove
+              ? h('button', {
+                  type: 'button', class: 'an-wb-chat__skill-remove',
+                  title: '清除当前技能', 'aria-label': '清除当前技能',
+                  onClick: () => call(composer.skill?.onRemove),
+                }, [anWbIcon('close')])
+              : null,
+          ])
         : null,
       contexts.length
         ? h('div', { class: 'an-wb-chat__contexts' }, contexts.map((c) => h('span', { class: 'an-wb-chip', 'data-context': c.id, title: str(c.title) || undefined }, str(c.label))))

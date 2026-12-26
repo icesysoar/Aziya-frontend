@@ -818,7 +818,7 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
         { id: 'u1', role: 'user', content: '修一下 bug', contexts: [{ id: 'c1', label: 'CLAUDE.md', title: '第 3-5 行摘录' }], actions: [{ id: 'copy', icon: 'copy', title: '复制' }] },
         { id: 'a1', role: 'assistant', model: 'sonnet', content: '已修复', tools: [{ id: 't1', name: 'bash', status: 'success', title: '运行测试', summary: 'npm test' }], actions: [{ id: 'delete', icon: 'discard', title: '删除' }] },
       ],
-      queue: { label: '2/3 个任务已完成', onConfirm: () => calls.push('confirm') },
+      taskHub: { done: 2, total: 3, goal: '修一下 bug', onConfirm: () => calls.push('confirm') },
       rules: { chips: [{ id: 'r1', label: '1 rules · CLAUDE.md' }] },
       followups: [{ id: 'f1', title: '继续完成上面的任务' }],
       onMessageAction: (id: string, action: string) => calls.push(`msg:${id}:${action}`),
@@ -838,7 +838,7 @@ describe('contract-10 新增官方面板：agentChat / explorer / terminal', () 
     expect(findAll(vnode, (v) => (v.props as any)?.['data-tool'] === 't1').length).toBe(1)
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__input')).length).toBe(1)
     ;(findAll(vnode, (v) => (v.props as any)?.['data-action'] === 'copy')[0].props as any).onClick()
-    ;(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__queue-confirm'))[0].props as any).onClick()
+    ;(findAll(vnode, (v) => (v.props as any)?.['data-taskhub-confirm'] === '')[0].props as any).onClick()
     ;(findAll(vnode, (v) => (v.props as any)?.['data-suggestion'] === 'f1')[0].props as any).onClick()
     ;(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__send'))[0].props as any).onClick()
     expect(calls).toEqual(['msg:u1:copy', 'confirm', 'suggest:f1', 'send'])
@@ -1174,7 +1174,7 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     expect(text).toMatch(/\.an-wb-composer-menu\[data-composer-menu="plus"\]\s*\{[^}]*width:\s*208px/)
   })
 
-  it('B4 assistant 头隐藏，运行中在消息末尾出三点；用户 actions 默认 hover 显示', () => {
+  it('B4 assistant 头隐藏，运行中在消息末尾出原版 shimmer 状态；用户 actions 默认 hover 显示', () => {
     const done = shellWorkbenchPanels.agentChat({ messages: [
       { id: 'a1', role: 'assistant', model: 'sonnet', content: 'ok' },
     ], composer: {} } as any) as unknown as VNode
@@ -1182,9 +1182,10 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     expect(allText(done)).not.toContain('sonnet')
 
     const running = shellWorkbenchPanels.agentChat({ messages: [
-      { id: 'a2', role: 'assistant', status: 'running', content: 'thinking' },
+      { id: 'a2', role: 'assistant', status: 'running', content: 'thinking', progress: { label: '正在读取文件…' } },
     ], composer: {} } as any) as unknown as VNode
-    expect(findAll(running, (v) => classOf(v).includes('an-wb-msg__typing')).length).toBe(1)
+    expect(findAll(running, (v) => classOf(v).includes('an-wb-chat__task-tail-label')).length).toBe(1)
+    expect(allText(running)).toContain('正在读取文件…')
 
     const user = shellWorkbenchPanels.agentChat({ messages: [
       { id: 'u1', role: 'user', content: 'hi', actions: [{ id: 'copy', icon: 'copy' }] },
@@ -1222,10 +1223,15 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     expect(allText(noNum)).not.toContain('+undefined')
   })
 
-  it('B4 meta 圆环进度与 reviewBar 全部撤销/保留回调', () => {
+  it('B4 meta 圆环进度与任务中心「修改的文件」全部撤销/保留回调', () => {
+    const calls: string[] = []
     const vnode = shellWorkbenchPanels.agentChat({
       messages: [{ id: 'm1', role: 'assistant', content: 'x', meta: { label: '代码变更', percent: 66 } }],
-      reviewBar: { label: '2 个文件待审查', busy: false, onDiscard: () => {}, onKeep: () => {} },
+      taskHub: {
+        done: 1, total: 2, goal: '修复问题', expanded: true, activeTab: 'files',
+        files: [{ id: 'src/a.ts', path: 'src/a.ts' }, { id: 'src/b.ts', path: 'src/b.ts' }],
+        busy: false, onDiscard: () => calls.push('discard'), onKeep: () => calls.push('keep'),
+      },
       composer: {},
     } as any) as unknown as VNode
     expect(allText(vnode)).toContain('代码变更')
@@ -1235,30 +1241,34 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     const arc = findAll(ring as VNode, (v) => typeof (v.props as any)?.['stroke-dasharray'] === 'string')[0]
     expect(arc, '圆环按 percent 画出弧长').toBeTruthy()
     expect((arc.props as any)['stroke-dasharray']).not.toBe('0.00 28.27')
-    const bar = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__reviewbar'))[0]
-    expect(bar).toBeTruthy()
-    expect(allText(bar as VNode)).toContain('2 个文件待审查')
-    expect(allText(bar as VNode)).toContain('全部撤销')
-    expect(allText(bar as VNode)).toContain('全部保留')
+    const hub = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__taskshub'))[0]
+    expect(hub).toBeTruthy()
+    expect(allText(hub as VNode)).toContain('1/2 个任务已完成')
+    expect(allText(hub as VNode)).toContain('修改的文件')
+    const discard = findAll(hub as VNode, (v) => classOf(v).includes('an-wb-taskshub__discard'))[0]
+    const keep = findAll(hub as VNode, (v) => classOf(v).includes('an-wb-taskshub__keep'))[0]
+    ;(discard.props as any).onClick(); (keep.props as any).onClick()
+    expect(calls).toEqual(['discard', 'keep'])
   })
 
-  it('B4 reviewBar busy 禁用；工具汇总默认收起、thinking/progress 无左边框、followups 胶囊', () => {
+  it('B4 任务中心 busy 禁用；工具汇总默认收起、thinking 无左边框、followups 8px 胶囊', () => {
     const busy = shellWorkbenchPanels.agentChat({
-      reviewBar: { label: '3 个文件待审查', busy: true }, composer: {},
+      taskHub: { done: 0, total: 3, busy: true, expanded: true, activeTab: 'files', files: [{ id: 'a', path: 'a' }], running: false },
+      composer: {},
     } as any) as unknown as VNode
-    const discards = findAll(busy, (v) => classOf(v).includes('an-wb-chat__review-discard'))
-    const keeps = findAll(busy, (v) => classOf(v).includes('an-wb-chat__review-keep'))
+    const discards = findAll(busy, (v) => classOf(v).includes('an-wb-taskshub__discard'))
+    const keeps = findAll(busy, (v) => classOf(v).includes('an-wb-taskshub__keep'))
     expect(discards[0].props?.disabled).toBe(true)
     expect(keeps[0].props?.disabled).toBe(true)
 
     const collapsed = shellWorkbenchPanels.agentChat({ messages: [
-      { id: 'm1', role: 'assistant', tools: [
+      { id: 'm1', role: 'assistant', status: 'running', tools: [
         { id: 't1', name: 'bash', status: 'success' }, { id: 't2', name: 'read', status: 'success' },
       ], toolsOpen: false, thinking: 'hmm', progress: { label: '执行中' } },
     ], composer: {} } as any) as unknown as VNode
     expect(findAll(collapsed, (v) => (v.props as any)?.['data-tool'] === 't1').length, '工具汇总默认收起').toBe(0)
     expect(findAll(collapsed, (v) => classOf(v).includes('an-wb-msg__thinking')).length).toBe(1)
-    expect(findAll(collapsed, (v) => classOf(v).includes('an-wb-msg__progress')).length).toBe(1)
+    expect(findAll(collapsed, (v) => classOf(v).includes('an-wb-chat__task-tail-label')).length).toBe(1)
 
     const text = css()
     expect(text).toMatch(/\.an-wb-msg__tools\s*\{[^}]*border:\s*0/)
@@ -1508,9 +1518,9 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     expect(css(), '了解更多 hover accent').toMatch(/\.an-wb__more-menu-more:hover\s*\{[^}]*color:\s*var\(--an-wb-accent\)[^}]*\}/)
   })
 
-  it('D4d 消息操作条：激活态 accent + footer gap 8px', () => {
+  it('D4d 消息操作条：激活态 accent + footer gap 4px（对齐原版 24px 图标间距）', () => {
     expect(css(), 'is-active 用 accent').toMatch(/\.an-wb-msg__action\.is-active\s*\{[^}]*color:\s*var\(--an-wb-accent\)[^}]*\}/)
-    expect(css(), 'footer gap 8px').toMatch(/\.an-wb-msg__footer\s*\{[^}]*gap:\s*8px[^}]*\}/)
+    expect(css(), 'footer gap 4px').toMatch(/\.an-wb-msg__footer\s*\{[^}]*gap:\s*4px[^}]*\}/)
   })
 
   it('D5 渲染器源码全量改走 anWbIcon：无 codicon(/wbIcon( 调用残留', () => {
@@ -1549,7 +1559,7 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     expect(findAll(preview as VNode, (v) => classOf(v).includes('an-wb-rail__preview-prompt')).length).toBe(1)
     expect(findAll(preview as VNode, (v) => classOf(v).includes('an-wb-rail__preview-response')).length).toBe(1)
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb-chat__timeline')).length, '旧时间轴 DOM 已移除').toBe(0)
-    expect(illegalWorkbenchParams('workbench.agentChat', { timeline, reviewBar: {}, composer: {} }), 'timeline/reviewBar 已入白名单').toEqual([])
+    expect(illegalWorkbenchParams('workbench.agentChat', { timeline, taskHub: {}, composer: {} }), 'timeline/taskHub 已入白名单').toEqual([])
   })
 
   it('E2 对话流 CSS：TurnNavigator/去聚焦蓝框/操作条 muted/头部圆形 hover/AA3.1 气泡', () => {
@@ -1577,7 +1587,7 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     expect(text).toMatch(/\.an-wb-chat__head \.an-wb__tools \.an-wb-iconbtn\[data-action="close"\]::before\s*\{[^}]*width:\s*1px/)
     expect(text).toMatch(/\.an-wb-chat__messages\s*\{[^}]*gap:\s*16px/)
     expect(text).toMatch(/\.an-wb-msg--user \.an-wb-msg__content\s*\{[^}]*padding:\s*10px 16px[^}]*border-radius:\s*22px[^}]*max-width:\s*min\(calc\(704px \* 0\.702\),\s*82%\)/)
-    expect(text).toMatch(/\.an-wb-msg \.an-wb-md\s*\{[^}]*line-height:\s*24px/)
+    expect(text).toMatch(/\.an-wb-msg \.an-wb-md\s*\{[^}]*line-height:\s*20px/)
   })
 
   it('E3 followup 按钮内用原版 arrowRight SVG，CSS 不再用 ::after 字符箭头', () => {

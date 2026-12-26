@@ -98,31 +98,36 @@ describe('agentChat 对齐 Trae SOLO 原版：消耗/进度/推荐/改动卡/审
     expect(findAll(none, (v) => typeof (v.props as any)?.['stroke-dasharray'] === 'string').length).toBe(0)
   })
 
-  it('A3 底部推荐左对齐原版圆角条 + 箭头，可选独立气泡按钮', () => {
+  it('A3 底部推荐对齐原版：整条可点发送，右侧发送/添加到对话双按钮均带悬浮提示', () => {
     const text = css()
     expect(text).toMatch(/\.an-wb-chat__followups\s*\{[^}]*align-items:\s*flex-start[^}]*\}/)
-    expect(text).toMatch(/\.an-wb-chat__followup\s*\{[^}]*border:\s*1px solid var\(--an-wb-border\)[^}]*\}/)
-    let bubbleHit = ''
+    expect(text).toMatch(/\.an-wb-chat__followup\s*\{[^}]*border-radius:\s*8px[^}]*\}/)
+    expect(text).toMatch(/\.an-wb-followup-btn--add\s*\{[^}]*opacity:\s*0/)
+    expect(text).toMatch(/\.an-wb-chat__followup:hover\s+\.an-wb-followup-btn--add[^{]*\{[^}]*opacity:\s*1/)
+    const calls: string[] = []
     const vnode = shellWorkbenchPanels.agentChat({
       followups: [{ id: 'commit-push', title: '提交代码并推送到远程仓库' }],
-      followupBubble: { title: '添加到对话', onClick: () => { bubbleHit = 'bubble' } },
-      onSuggestion: (id: string, title: string) => { bubbleHit = `${id}:${title}` },
+      onSuggestion: (id: string, title: string) => { calls.push(`send:${id}:${title}`) },
+      onFollowupAddToChat: (id: string, title: string) => { calls.push(`add:${id}:${title}`) },
       composer: {},
     } as any) as unknown as VNode
     const card = findAll(vnode, (v) => classOf(v).split(/\s+/).includes('an-wb-chat__followup'))[0]
     expect(allText(card as VNode)).toContain('提交代码并推送到远程仓库')
-    expect(findAll(card as VNode, (v) => (v.props as any)?.['data-orig-icon'] === 'arrowRight').length).toBe(1)
+    const sendBtn = findAll(card as VNode, (v) => (v.props as any)?.['data-followup-action'] === 'send')[0]
+    const addBtn = findAll(card as VNode, (v) => (v.props as any)?.['data-followup-action'] === 'add-to-chat')[0]
+    expect(sendBtn).toBeTruthy(); expect(addBtn).toBeTruthy()
+    expect((sendBtn.props as any).title).toBe('发送')
+    expect((sendBtn.props as any)['data-tip']).toBe('发送')
+    expect((addBtn.props as any).title).toBe('添加到对话')
+    expect((addBtn.props as any)['data-tip']).toBe('添加到对话')
+    ;(addBtn.props as any).onClick({ stopPropagation() {} })
+    ;(sendBtn.props as any).onClick({ stopPropagation() {} })
     ;(card.props as any).onClick()
-    expect(bubbleHit).toBe('commit-push:提交代码并推送到远程仓库')
-    const bubble = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__followup-bubble'))[0]
-    expect(bubble, '独立气泡按钮').toBeTruthy()
-    ;(bubble.props as any).onClick()
-    expect(bubbleHit).toBe('bubble')
-
-    const none = shellWorkbenchPanels.agentChat({
-      followups: [{ id: 'f1', title: '继续' }], composer: {},
-    } as any) as unknown as VNode
-    expect(findAll(none, (v) => classOf(v).includes('an-wb-chat__followup-bubble')).length).toBe(0)
+    expect(calls).toEqual([
+      'add:commit-push:提交代码并推送到远程仓库',
+      'send:commit-push:提交代码并推送到远程仓库',
+      'send:commit-push:提交代码并推送到远程仓库',
+    ])
   })
 
   it('A4 改动卡位于 .an-wb-md 之后、footer 之前；↗ 显眼、复制收进 hover，回调不回退', () => {
@@ -158,32 +163,40 @@ describe('agentChat 对齐 Trae SOLO 原版：消耗/进度/推荐/改动卡/审
     expect(text).toMatch(/\.an-wb-msg__changes:hover\s+\.an-wb-msg__changes-btn--copy[^{]*\{[^}]*opacity:\s*1[^}]*\}/)
   })
 
-  it('A5 审查条：文件图标 + 绿点 + 展开箭头，撤销/保留收进展开区且回调可用', () => {
+  it('A5 任务中心：目标/任务/修改的文件可展开，撤销/保留回调可用且全部确认只作图标提示', () => {
     const calls: string[] = []
     const vnode = shellWorkbenchPanels.agentChat({
-      reviewBar: {
-        label: '任务已完成，文件需要审查', busy: false,
+      taskHub: {
+        done: 2, total: 2, reviewPending: true, reviewLabel: '任务已完成，文件需要审查',
+        goal: '修复登录 bug', activeTab: 'files', expanded: true, busy: false,
+        tasks: [{ id: 't1', text: '定位问题', done: true }, { id: 't2', text: '修复并验证', done: true }],
+        files: [{ id: 'src/a.ts', path: 'src/a.ts' }],
+        onTab: (tab: string) => calls.push(`tab:${tab}`),
+        onToggle: () => calls.push('toggle'),
+        onOpenFile: (id: string) => calls.push(`open:${id}`),
         onDiscard: () => calls.push('discard'), onKeep: () => calls.push('keep'),
       },
       composer: {},
     } as any) as unknown as VNode
-    const bar = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__reviewbar'))[0]
-    expect(allText(bar as VNode)).toContain('任务已完成，文件需要审查')
-    expect(findAll(bar as VNode, (v) => classOf(v).includes('an-wb-chat__review-dot')).length).toBe(1)
-    const icons = findAll(bar as VNode, (v) => classOf(v).includes('an-wb-orig-icon')).map((v) => (v.props as any)?.['data-orig-icon'])
-    expect(icons).toContain('list')
-    expect(icons).toContain('chevronDown')
-    const expand = findAll(bar as VNode, (v) => classOf(v).includes('an-wb-chat__review-expand'))[0]
-    expect(expand).toBeTruthy()
-    const actions = findAll(bar as VNode, (v) => classOf(v).includes('an-wb-chat__review-actions'))[0]
-    expect(actions).toBeTruthy()
-    const discard = findAll(actions as VNode, (v) => classOf(v).includes('an-wb-chat__review-discard'))[0]
-    const keep = findAll(actions as VNode, (v) => classOf(v).includes('an-wb-chat__review-keep'))[0]
+    const hub = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__taskshub'))[0]
+    expect(hub).toBeTruthy()
+    expect(allText(hub as VNode)).toContain('任务已完成，文件需要审查')
+    expect(allText(hub as VNode)).toContain('目标')
+    expect(allText(hub as VNode)).toContain('修改的文件')
+    expect(findAll(hub as VNode, (v) => (v.props as any)?.['data-hub-tab'] === 'files').length).toBe(1)
+    const file = findAll(hub as VNode, (v) => (v.props as any)?.['data-hub-file'] === 'src/a.ts')[0]
+    expect(file).toBeTruthy()
+    ;(file.props as any).onClick()
+    const discard = findAll(hub as VNode, (v) => classOf(v).includes('an-wb-taskshub__discard'))[0]
+    const keep = findAll(hub as VNode, (v) => classOf(v).includes('an-wb-taskshub__keep'))[0]
     ;(discard.props as any).onClick(); (keep.props as any).onClick()
-    expect(calls).toEqual(['discard', 'keep'])
+    ;(findAll(hub as VNode, (v) => (v.props as any)?.['data-hub-tab'] === 'goal')[0].props as any).onClick()
+    ;(findAll(hub as VNode, (v) => (v.props as any)?.['data-taskhub-title'] === '')[0].props as any).onClick()
+    expect(calls).toEqual(['open:src/a.ts', 'discard', 'keep', 'tab:goal', 'toggle'])
     const text = css()
-    expect(text).toMatch(/\.an-wb-chat__reviewbar:not\(\.is-expanded\)\s+\.an-wb-chat__review-actions\s*\{[^}]*display:\s*none[^}]*\}/)
-    expect(text).toMatch(/\.an-wb-chat__review-dot\s*\{[^}]*background:\s*var\(--an-wb-success\)[^}]*\}/)
+    expect(text).toMatch(/\.an-wb-chat__taskshub\s*\{/)
+    expect(text).toMatch(/\.an-wb-taskshub__goal\s*\{/)
+    expect(text).toMatch(/\.an-wb-taskshub__files\s*\{/)
   })
 
   it('A6 发送按钮走主题绿色 token；消息行内代码灰底圆角 chip', () => {
@@ -192,5 +205,45 @@ describe('agentChat 对齐 Trae SOLO 原版：消耗/进度/推荐/改动卡/审
     expect(send).toMatch(/background:\s*var\(--an-wb-sparkle\)/)
     expect(send).not.toMatch(/background:\s*var\(--an-wb-accent\)/)
     expect(text).toMatch(/\.an-wb-msg \.an-wb-md__code\s*\{[^}]*background:\s*var\(--an-wb-code-bg\)[^}]*border-radius:\s*var\(--an-radius-sm\)[^}]*\}/)
+  })
+
+  it('A7 原版运行态/耗时/技能副框/任务中心图标确认', () => {
+    const removed: string[] = []
+    const vnode = shellWorkbenchPanels.agentChat({
+      messages: [{
+        id: 'a1', role: 'assistant', content: '完成', createdAt: 1000, finishedAt: 13500, status: 'done',
+        workedFor: 13, tools: [{ id: 't1', name: 'read', status: 'success' }],
+      }],
+      composer: {
+        skill: { name: 'review', description: '技能说明副框内容', onRemove: () => removed.push('remove') },
+      },
+      taskHub: {
+        done: 1, total: 3, goal: '目标内容', running: false,
+        onConfirm: () => removed.push('confirm'),
+      },
+    } as any) as unknown as VNode
+    const text = allText(vnode)
+    expect(text).toContain('已处理 13s')
+    expect(findAll(vnode, (v) => classOf(v).includes('an-wb-msg__worked-line')).length).toBe(1)
+    const skill = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__skill-chip'))[0]
+    expect(skill, '技能 chip 在输入框内').toBeTruthy()
+    expect(allText(skill as VNode)).toContain('review')
+    const pop = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__skill-doc'))[0]
+    expect(allText(pop as VNode)).toContain('技能说明副框内容')
+    const skillRemove = findAll(vnode, (v) => classOf(v).includes('an-wb-chat__skill-remove'))[0]
+    ;(skillRemove.props as any).onClick()
+    const confirm = findAll(vnode, (v) => (v.props as any)?.['data-taskhub-confirm'] === '')[0]
+    expect(confirm, '全部确认仅为图标按钮').toBeTruthy()
+    expect(allText(confirm as VNode)).toBe('')
+    expect((confirm.props as any).title).toBe('全部确认')
+    expect((confirm.props as any)['data-tip']).toBe('全部确认')
+    ;(confirm.props as any).onClick()
+    expect(removed).toEqual(['remove', 'confirm'])
+    const style = css()
+    expect(style).toMatch(/\.an-wb-msg--assistant\s+\.an-wb-msg__footer\s*>\s*\*\s*\{[^}]*opacity:\s*0/)
+    expect(style).toMatch(/\.an-wb-msg--assistant:hover\s+\.an-wb-msg__footer\s*>\s*\*[^{]*\{[^}]*opacity:\s*1/)
+    expect(style).toMatch(/\.an-wb-msg__action\.is-pinned\s*\{[^}]*opacity:\s*1/)
+    expect(style).toMatch(/\.an-wb-msg__worked-line\s*\{/)
+    expect(style).toMatch(/\.an-wb-chat__task-tail-label\s*\{[^}]*animation:\s*an-wb-task-shimmer/)
   })
 })
