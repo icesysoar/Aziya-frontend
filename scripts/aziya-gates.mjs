@@ -50,6 +50,7 @@ const filters = [
   'hda-parm-interface-store',
   'hda-parm-interface-route',
   'node-page-parm-unify',
+  'chat-tristate-converge',
   'doc-contract-version-consistency',
   ...GENERICITY_GATE_FILTERS,
 ]
