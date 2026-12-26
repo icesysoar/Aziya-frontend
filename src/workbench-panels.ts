@@ -2267,18 +2267,23 @@ function chatSignature(sc: HTMLElement): { count: number; text: string } {
   return { count: msgs.length, text: last ? String(last.textContent || '').slice(-400) : '' }
 }
 
+/** 滚动事件入口：由滚动容器的 onScroll 直接回调（避免节点复用后监听丢失） */
+function handleChatScroll(sc: HTMLElement | null): void {
+  if (!sc) return
+  const root = (sc.closest?.('.an-wb-chat') as HTMLElement | null) || null
+  if (root) {
+    const state = chatScrollStates.get(root)
+    if (state) state.pinned = chatAtBottom(sc)
+  }
+  updateChatJump(root)
+}
+
 function attachChatScroll(root: HTMLElement, key: string): void {
   const { sc } = chatScrollParts(root)
   if (!sc) return
   const sig = chatSignature(sc)
   const state: ChatScrollState = { pinned: true, lastKey: key, lastCount: sig.count, lastText: sig.text, cleanup: () => {} }
   chatScrollStates.set(root, state)
-  const onScroll = (): void => {
-    state.pinned = chatAtBottom(sc)
-    updateChatJump(root)
-  }
-  sc.addEventListener('scroll', onScroll, { passive: true })
-  state.cleanup = () => sc.removeEventListener('scroll', onScroll)
   // 初帧：布局/字体/Markdown 渲染后再落底一次，保证打开对话直接停在最新消息
   const timers = [0, 50, 180].map((delay) => setTimeout(() => {
     if (!chatScrollStates.has(root)) return
@@ -2287,7 +2292,6 @@ function attachChatScroll(root: HTMLElement, key: string): void {
   }, delay))
   state.cleanup = () => {
     timers.forEach((timer) => clearTimeout(timer))
-    sc.removeEventListener('scroll', onScroll)
   }
 }
 
@@ -2415,8 +2419,8 @@ function renderTaskHub(hub: AgentChatTaskHub | undefined): VNodeChild {
       else toggle()
     },
   }, [
-    anWbIcon(activeTab === 'files' ? 'diff' : activeTab === 'tasks' ? (completed ? 'check' : 'list') : 'target'),
     ...titleText,
+    h('span', { class: 'an-wb-chat__taskshub-chevron' }, [anWbIcon(expanded ? 'chevronUp' : 'chevronDown')]),
   ])
 
   const panel = expanded
@@ -2453,12 +2457,6 @@ function renderTaskHub(hub: AgentChatTaskHub | undefined): VNodeChild {
         activeTab === 'goal' && goal
           ? h('div', { class: 'an-wb-chat__taskshub-goal-desc', title: goal }, goal)
           : null,
-        h('button', {
-          type: 'button', class: 'an-wb-chat__taskshub-toggle',
-          title: expanded ? '收起任务详情' : '展开任务详情',
-          'aria-label': expanded ? '收起任务详情' : '展开任务详情',
-          onClick: toggle,
-        }, [anWbIcon(expanded ? 'chevronUp' : 'chevronDown')]),
       ]),
       h('span', { class: 'an-wb__spacer' }),
       providerActions.length ? h('div', { class: 'an-wb-chat__taskshub-actions' }, providerActions) : null,
@@ -2676,7 +2674,10 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         ])))
       : null,
     h('div', { class: 'an-wb-chat__scroll-wrap' }, [
-    h('div', { class: 'an-wb-chat__scroll' }, [
+    h('div', {
+      class: 'an-wb-chat__scroll',
+      onScroll: (event: Event) => { handleChatScroll((event?.currentTarget as HTMLElement | null) || null) },
+    }, [
       state === 'loading' || state === 'error'
         ? stateBlock(state, str(p.error), str(p.loadingText), undefined)
         : messages.length

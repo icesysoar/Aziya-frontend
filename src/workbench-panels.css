@@ -876,27 +876,26 @@
 .an-wb-msg__turn-status .an-wb-orig-icon, .an-wb-msg__turn-status .an-wb-ico { width: 13px; height: 13px; }
 .an-wb-msg__tools.is-running { margin-top: 4px; }
 /* 原版任务中心：目标 / 任务 / 修改的文件 */
-.an-wb-chat__taskshub { flex: none; margin: 0 12px 8px; border: 0; border-radius: 12px; background: var(--an-wb-surface-soft); color: var(--an-wb-text-muted); font-size: 12px; overflow: visible; }
-.an-wb-chat__taskshub-bar { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 4px 8px 4px 6px; }
-.an-wb-chat__taskshub-provider { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.an-wb-chat__taskshub { flex: none; margin: 0 12px 8px; border: 1px solid var(--an-wb-border); border-radius: 10px; background: var(--an-wb-surface-soft); color: var(--an-wb-text-muted); font-size: 12px; overflow: visible; }
+.an-wb-chat__taskshub-bar { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 5px 10px 5px 8px; }
+.an-wb-chat__taskshub-provider { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1 1 auto; padding-left: 2px; }
 .an-wb-chat__taskshub-goal-desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--an-wb-text-muted); font: 12px/18px var(--font-family-body); }
-.an-wb-chat__taskshub-actions { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.an-wb-chat__taskshub-actions { flex: none; display: inline-flex; align-items: center; gap: 4px; }
 .an-wb-taskshub__link { text-decoration: underline; text-underline-offset: 2px; }
-.an-wb-chat__taskshub-title { position: relative; display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--an-wb-text-muted); font: 12px/18px var(--font-family-body); cursor: pointer; }
+.an-wb-chat__taskshub-title { position: relative; display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 auto; overflow: hidden; padding: 0; border: 0; background: transparent; color: var(--an-wb-text); font: 12px/18px var(--font-family-body); cursor: pointer; }
+.an-wb-chat__taskshub-title > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .an-wb-chat__taskshub-title:hover { color: var(--an-wb-text); }
 .an-wb-chat__taskshub-title.is-completed { color: var(--an-wb-text); }
-.an-wb-chat__taskshub-title .an-wb-orig-icon { width: 14px; height: 14px; }
-.an-wb-chat__taskshub-toggle { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--an-wb-text-muted); cursor: pointer; }
-.an-wb-chat__taskshub-toggle:hover { background: var(--an-hover); color: var(--an-wb-text); }
-.an-wb-chat__taskshub-toggle .an-wb-orig-icon { width: 13px; height: 13px; }
+.an-wb-chat__taskshub-chevron { display: inline-flex; align-items: center; color: var(--an-wb-text-muted); }
+.an-wb-chat__taskshub-chevron .an-wb-orig-icon { width: 12px; height: 12px; }
 .an-wb-chat__taskshub-confirm { position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--an-wb-text-muted); cursor: pointer; }
 .an-wb-chat__taskshub-confirm:hover { background: var(--an-hover); color: var(--an-wb-text); }
 .an-wb-chat__taskshub-confirm .an-wb-orig-icon { width: 14px; height: 14px; }
 .an-wb-taskshub__panel { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border-top: 1px solid var(--an-wb-border); }
-.an-wb-taskshub__tabs { flex: none; display: flex; align-items: center; gap: 2px; }
+.an-wb-taskshub__tabs { flex: none; display: flex; align-items: center; gap: 2px; padding-right: 6px; border-right: 1px solid var(--an-wb-border); }
 .an-wb-taskshub__tab { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--an-wb-text-muted); cursor: pointer; }
 .an-wb-taskshub__tab:hover { background: var(--an-hover); color: var(--an-wb-text); }
-.an-wb-taskshub__tab.is-active { background: color-mix(in srgb, var(--an-wb-text) 8%, transparent); color: var(--an-wb-text); }
+.an-wb-taskshub__tab.is-active { background: color-mix(in srgb, var(--an-callout-purple, var(--an-wb-accent)) 16%, transparent); color: var(--an-callout-purple, var(--an-wb-accent)); }
 .an-wb-taskshub__tab .an-wb-orig-icon { width: 14px; height: 14px; }
 .an-wb-taskshub__body { max-height: 180px; overflow: auto; color: var(--an-wb-text); font-size: 12px; line-height: 20px; }
 .an-wb-taskshub__goal { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -911,9 +910,9 @@
 .an-wb-taskshub__file:hover { background: var(--an-hover); }
 .an-wb-taskshub__file .an-wb-orig-icon { width: 13px; height: 13px; flex: none; }
 .an-wb-taskshub__review-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--an-wb-border); }
-.an-wb-taskshub__discard { flex: none; height: 26px; padding: 0 10px; border: 1px solid var(--an-wb-border); border-radius: 6px; background: var(--an-wb-surface, var(--an-card)); color: var(--an-wb-text-muted); font: 12px/18px var(--font-family-body); white-space: nowrap; cursor: pointer; }
+.an-wb-taskshub__discard { flex: none; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--an-wb-text-muted); font: 12px/18px var(--font-family-body); white-space: nowrap; cursor: pointer; }
 .an-wb-taskshub__discard:hover:not(:disabled) { color: var(--an-wb-text); background: var(--an-hover); }
-.an-wb-taskshub__keep { flex: none; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--an-wb-text); color: var(--an-card); font: 12px/18px var(--font-family-body); white-space: nowrap; cursor: pointer; }
+.an-wb-taskshub__keep { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--an-wb-text); color: var(--an-card); font: 12px/18px var(--font-family-body); white-space: nowrap; cursor: pointer; }
 .an-wb-taskshub__discard:disabled, .an-wb-taskshub__keep:disabled { opacity: .45; cursor: not-allowed; }
 .an-wb-taskshub__goal-btn { position: relative; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--an-wb-text-muted); cursor: pointer; }
 .an-wb-taskshub__goal-btn:hover { background: var(--an-hover); color: var(--an-wb-text); }
