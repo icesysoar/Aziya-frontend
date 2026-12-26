@@ -23,7 +23,7 @@ describe('chat-four-family-matrix · 四族全量矩阵', () => {
   it('四族最小契约与三分类核对失败集合为空', () => {
     const failures: string[] = []
     for (const f of FAMILY_ADAPTERS) {
-      const c = chatMinContractOf(f.nodeType)
+      const c = chatMinContractOf(f.nodeType)!
       if (!c || c.family !== f.family) failures.push(`${f.family}:契约缺失`)
       const decl = f.decl()
       if (!decl) failures.push(`${f.family}:声明缺失`)
@@ -37,7 +37,7 @@ describe('chat-four-family-matrix · 四族全量矩阵', () => {
 
   it('四族必连口全在只读输入口；动作出口双形态均可发布', () => {
     for (const f of FAMILY_ADAPTERS) {
-      const c = chatMinContractOf(f.nodeType)
+      const c = chatMinContractOf(f.nodeType)!
       expect(c.requiredPorts.every((p) => c.readonlyInputs.includes(p))).toBe(true)
       expect(c.actionExit.forms).toEqual(['signal', 'payload'])
       const frames: Array<Record<string, unknown> | null> = []
@@ -51,7 +51,7 @@ describe('chat-four-family-matrix · 四族全量矩阵', () => {
 
   it('四族代表节点在三态判据上已收成普通节点，右栏不另挂第二套界面', () => {
     for (const f of FAMILY_ADAPTERS) {
-      const c = chatMinContractOf(f.nodeType)
+      const c = chatMinContractOf(f.nodeType)!
       const cap = { canvas: { category: f.family }, usage: { block: c.board } }
       expect(isConvergedOrdinaryNode({ type: f.nodeType }, cap)).toBe(true)
       expect(shouldShowNodePreview({ type: f.nodeType }, cap)).toBe(false)
@@ -79,6 +79,6 @@ describe('chat-four-family-matrix · 四族全量矩阵', () => {
   it('默认节点升版与旧版别名并存', () => {
     expect(SHELL_AGENT_VERSION).toBe('1.1.0')
     expect(shellAgentDefs['shell.agent::1.0.0']).toBeTruthy()
-    expect(shellAgentDefs['shell.agent::1.0.0']?.assetVersion).toBe('1.0.0')
+    expect((shellAgentDefs['shell.agent::1.0.0'] as Record<string, unknown> | undefined)?.assetVersion).toBe('1.0.0')
   })
 })
