@@ -1,4 +1,8 @@
-// H6 规范节点内部子图与外壳外观（预设形状/标题归包定义，壳只做通用解析）
+// H6 规范节点内部子图（外壳外观由 appearance-modules.mjs 统一发表）
+export {
+  H6_SESSION_LIST_APPEARANCE, H6_CONVERSATION_APPEARANCE,
+  H6_COMPOSER_APPEARANCE, H6_CONTEXT_APPEARANCE,
+} from './appearance-modules.mjs'
 const atomNode = (id, type, label, widgetValues, x, y) => ({
   id,
   type,
@@ -56,22 +60,6 @@ export const H6_SESSION_LIST_SUBGRAPH = {
   ],
 }
 
-/** 会话列表外壳 5 套预设（第五套=本壳默认，晚于预设的存量 shape/title 优先保留） */
-export const H6_SESSION_LIST_APPEARANCE = {
-  default: {
-    shape: 'tabbed_left',
-    label: '会话列表',
-    parmInterface: { order: ['search', 'title'] },
-  },
-  presets: {
-    fifth: { shape: 'tabbed_left', label: '会话列表' },
-    workbuddy: { shape: 'squared', label: 'WorkBuddy 会话' },
-    deepseek: { shape: 'circle', label: 'DeepSeek 会话' },
-    trae: { shape: 'tabbed_left', label: 'Trae 任务' },
-    evox: { shape: 'diamond', label: 'EvoX 会话' },
-  },
-}
-
 export function h6SessionListSubgraph() {
   return JSON.parse(JSON.stringify(H6_SESSION_LIST_SUBGRAPH))
 }
@@ -126,22 +114,6 @@ export const H6_CONVERSATION_SUBGRAPH = {
       importedFrom: { nodeId: 'header', widgetKey: 'render_mode' },
     },
   ],
-}
-
-/** 主对话外壳 5 套预设（第五套=本壳默认，晚于预设的存量 shape/title 优先保留） */
-export const H6_CONVERSATION_APPEARANCE = {
-  default: {
-    shape: 'squared',
-    label: '主对话',
-    parmInterface: { order: ['title', 'empty_text', 'render_mode'] },
-  },
-  presets: {
-    fifth: { shape: 'squared', label: '主对话' },
-    workbuddy: { shape: 'tilted', label: 'WorkBuddy 对话' },
-    deepseek: { shape: 'circle', label: 'DeepSeek 对话' },
-    trae: { shape: 'tabbed_left', label: 'Trae 对话' },
-    evox: { shape: 'diamond', label: 'EvoX 对话' },
-  },
 }
 
 export function h6ConversationSubgraph() {
@@ -229,22 +201,6 @@ export const H6_COMPOSER_SUBGRAPH = {
   ],
 }
 
-/** 输入栏外壳 5 套预设（第五套=本壳默认，晚于预设的存量 shape/title 优先保留） */
-export const H6_COMPOSER_APPEARANCE = {
-  default: {
-    shape: 'tilted',
-    label: '输入栏',
-    parmInterface: { order: ['show_attach', 'show_skill', 'show_command', 'placeholder', 'send_label'] },
-  },
-  presets: {
-    fifth: { shape: 'tilted', label: '输入栏' },
-    workbuddy: { shape: 'squared', label: 'WorkBuddy 输入' },
-    deepseek: { shape: 'circle', label: 'DeepSeek 输入' },
-    trae: { shape: 'tabbed_left', label: 'Trae 输入' },
-    evox: { shape: 'diamond', label: 'EvoX 输入' },
-  },
-}
-
 export function h6ComposerSubgraph() {
   return JSON.parse(JSON.stringify(H6_COMPOSER_SUBGRAPH))
 }
@@ -289,22 +245,6 @@ export const H6_CONTEXT_SUBGRAPH = {
       importedFrom: { nodeId: 'channel', widgetKey: 'channel' },
     },
   ],
-}
-
-/** 上下文侧栏外壳 5 套预设（第五套=本壳默认，晚于预设的存量 shape/title 优先保留） */
-export const H6_CONTEXT_APPEARANCE = {
-  default: {
-    shape: 'circle',
-    label: '上下文侧栏',
-    parmInterface: { order: ['title', 'channel'] },
-  },
-  presets: {
-    fifth: { shape: 'circle', label: '上下文侧栏' },
-    workbuddy: { shape: 'squared', label: 'WorkBuddy 侧栏' },
-    deepseek: { shape: 'circle', label: 'DeepSeek 侧栏' },
-    trae: { shape: 'tabbed_left', label: 'Trae 上下文' },
-    evox: { shape: 'diamond', label: 'EvoX 上下文' },
-  },
 }
 
 export function h6ContextSubgraph() {

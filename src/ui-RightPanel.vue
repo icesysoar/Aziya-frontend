@@ -135,6 +135,14 @@ const PANEL_WIDTH_KEY = 'openaziya.right.panel.width.v1'
 // ─── 选中状态 ───────────────────────────────────────────────────────────
 const selectedNodes = computed<RightNode[]>(() => props.nodes.filter((n) => n.selected))
 const selectedSingleNode = computed<RightNode | null>(() => (selectedNodes.value.length === 1 ? selectedNodes.value[0] : null))
+/** HDA 容器的参数界面改由模块模式承接，独立三栏弹窗入口对其退场 */
+const isHdaContainerNode = computed(() => {
+  const n = selectedSingleNode.value
+  if (!n) return false
+  return !!(n.data?.subgraph && typeof n.data.subgraph === 'object') || hdaParamSpecsOf(n).length > 0
+})
+const visibleGearItems = computed(() => PARM_GEAR_ITEMS.filter((item) =>
+  !(item.id === 'edit-parameter-interface' && isHdaContainerNode.value)))
 /** 标题栏那枚芯片的两格输入：类型与图标键。键走那一片叶子（与画布瓦片同一条链），不在这里推 */
 const headerType = computed(() => (props.panelMode === 'node' ? String(selectedSingleNode.value?.type || '') : ''))
 // 显示名只作"类型为空时的兜底"，不参与字形判定（改名不该换身份）—— 判据在 node-icon-key.ts 一处
@@ -435,6 +443,7 @@ function pickExprLanguage(lang: ExprLanguage): void {
   openMenu.value = ''
 }
 function openGearDialog(kind: string): void {
+  if (kind === 'edit-parameter-interface' && isHdaContainerNode.value) return
   openMenu.value = ''
   spareError.value = ''
   presetError.value = ''
@@ -1035,7 +1044,7 @@ const MdText = defineComponent({
               >⚙</button>
               <div v-if="openMenu === 'gear'" Broadcast class="rsp-parm-menu__pop" role="menu" data-parm-gear-menu @click.stop>
                 <button
-                  v-for="item in PARM_GEAR_ITEMS"
+                  v-for="item in visibleGearItems"
                   :key="item.id"
                   type="button"
                   class="azb__btn an-control-btn rsp-parm-menu__item"

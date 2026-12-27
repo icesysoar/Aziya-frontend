@@ -37,6 +37,13 @@ import {
 import { getNodeDef } from './node-registry.ts';
 import { useCanvasNavigationStore } from './node-canvas-navigation.ts';
 import { logger } from './core-logger.ts';
+import {
+    availableModulesOf, listModuleSpecs, moduleSpecOf, type AppearanceModuleSpec, type ModuleSpec,
+} from './hda-module-spec.ts';
+import {
+    chainFromSubgraph, insertModuleAt, removeModule, reorderModule, subgraphFromChain, type ModuleChain,
+} from './hda-module-compose.ts';
+import { previewAppearanceOf, type AppearancePreviewResult } from './hda-module-appearance-preview.ts';
 
 export interface SubgraphNavDeps {
     /** 画布节点 —— 下钻时整体替换, 返回时写回 */
@@ -180,9 +187,142 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
      * 对齐，一条 push 分支漏了就错位 —— 那正是"蓝图套两层"失效的来路。现在一份。
      */
     const _layers = ref<SubgraphLayer[]>([]);
+    const moduleMode = ref(false);
+    const moduleChain = ref<ModuleChain | null>(null);
+    const moduleCatalog = ref<Array<ModuleSpec | AppearanceModuleSpec>>([]);
+    const moduleIssues = ref<string[]>([]);
+    const inHdaBlueprint = computed<boolean>(() => {
+        const entry = _layers.value[_layers.value.length - 1];
+        if (!entry || entry.kind !== 'instance') return false;
+        const sub = entry.containerNode?.data?.subgraph;
+        const type = entry.containerNode?.type || entry.containerNode?.data?.nodeType;
+        return isNetworkLayerSubgraph(sub, type);
+    });
+    const modulePreview = computed<AppearancePreviewResult | null>(() => {
+        if (!moduleMode.value || !moduleChain.value) return null;
+        return previewAppearanceOf(moduleChain.value, moduleCatalog.value);
+    });
     /** 面包屑读数（**派生**，不再是一份要跟着 push/pop 的独立状态） */
     const _subgraphStack = computed<SubgraphStackEntry[]>(() =>
         _layers.value.map((l) => ({ id: l.id, name: l.name })));
+
+    function resetModuleMode() {
+        moduleMode.value = false;
+        moduleChain.value = null;
+        moduleIssues.value = [];
+    }
+
+    function applyModuleChain(next: ModuleChain): boolean {
+        const ctx = currentContainer();
+        if (!ctx) return false;
+        const subgraph = subgraphFromChain(next);
+        ctx.containerNode.data.subgraph = JSON.parse(JSON.stringify(subgraph));
+        const inputs = Array.isArray(subgraph.inputs) ? subgraph.inputs : (Array.isArray(ctx.sub.inputs) ? ctx.sub.inputs : []);
+        const outputs = Array.isArray(subgraph.outputs) ? subgraph.outputs : (Array.isArray(ctx.sub.outputs) ? ctx.sub.outputs : []);
+        syncShellPorts(ctx.containerNode, { inputs, outputs });
+        const layer = topLayer();
+        const live = { ...JSON.parse(JSON.stringify(subgraph)), __containerId: String(ctx.containerNode.id) };
+        loadInstanceSubgraph(live, layer?.name || String(subgraph.name || '子图'), ctx.outerEdges);
+        moduleChain.value = next;
+        return true;
+    }
+
+    function enterModuleMode(): boolean {
+        const ctx = currentContainer();
+        if (!ctx || !isNetworkLayerSubgraph(ctx.sub, ctx.containerNode?.type || ctx.containerNode?.data?.nodeType)) {
+            setStatus('模块模式只在 HDA 蓝图内部可用', 'warn');
+            return false;
+        }
+        const layer = topLayer();
+        if (layer) commitInstanceEdit(layer);
+        const liveCtx = currentContainer();
+        if (!liveCtx) return false;
+        const sub = liveCtx.containerNode.data.subgraph as Record<string, unknown>;
+        const hostType = String(liveCtx.containerNode.type || liveCtx.containerNode.data?.nodeType || liveCtx.containerNode.data?.h6Canonical || '');
+        const appearanceId = String(liveCtx.containerNode.data?.h6PresetId || sub.appearanceId || '') || undefined;
+        moduleCatalog.value = listModuleSpecs().slice();
+        const chain = chainFromSubgraph(sub, { hostType, autoProvided: true, ...(appearanceId ? { appearanceId } : {}) });
+        moduleIssues.value = [];
+        moduleChain.value = chain;
+        moduleMode.value = true;
+        setStatus('模块模式：拖入模块自动接线并刷新外形预览', 'info');
+        return true;
+    }
+
+    function exitModuleMode(): boolean {
+        if (!moduleMode.value) return false;
+        moduleMode.value = false;
+        setStatus('画布（普通节点）：内部节点与连线可见可复用', 'info');
+        return true;
+    }
+
+    function addModuleAt(moduleId: string, index?: number): boolean {
+        const chain = moduleChain.value;
+        if (!chain) return false;
+        const spec = moduleCatalog.value.find((s) => s.id === moduleId) || moduleSpecOf(moduleId);
+        if (!spec) { moduleIssues.value = [`missing-module-spec:${moduleId}`]; return false; }
+        const r = insertModuleAt(chain, spec as ModuleSpec, index === undefined ? chain.modules.length : index);
+        if (!r.ok) {
+            moduleIssues.value = r.issues;
+            setStatus('模块没接入：' + r.issues.join('；'), 'warn');
+            return false;
+        }
+        moduleIssues.value = [];
+        return applyModuleChain(r);
+    }
+
+    function moveModuleTo(from: number | string, to: number | string): boolean {
+        const chain = moduleChain.value;
+        if (!chain) return false;
+        const r = reorderModule(chain, from, to);
+        if (!r.ok) {
+            moduleIssues.value = r.issues;
+            setStatus('模块没调序：' + r.issues.join('；'), 'warn');
+            return false;
+        }
+        moduleIssues.value = [];
+        return applyModuleChain(r);
+    }
+
+    function removeModuleById(idOrIndex: number | string): boolean {
+        const chain = moduleChain.value;
+        if (!chain) return false;
+        const r = removeModule(chain, idOrIndex);
+        if (!r.ok) {
+            moduleIssues.value = r.issues;
+            setStatus('模块没删除：' + r.issues.join('；'), 'warn');
+            return false;
+        }
+        moduleIssues.value = [];
+        return applyModuleChain(r);
+    }
+
+    function selectHdaAppearance(idOrPreset: string): boolean {
+        const chain = moduleChain.value;
+        const ctx = currentContainer();
+        if (!chain || !ctx) return false;
+        const catalog = moduleCatalog.value;
+        const hit = catalog.find((s) => s.id === idOrPreset || (s as AppearanceModuleSpec).presetId === idOrPreset || s.id === `appearance:${idOrPreset}`);
+        const appearanceId = hit ? hit.id : idOrPreset;
+        const next: ModuleChain = { ...chain, appearanceId };
+        const presetId = hit ? String((hit as AppearanceModuleSpec).presetId || '') : '';
+        if (presetId) ctx.containerNode.data.h6PresetId = presetId;
+        const saved = applyModuleChain(next);
+        if (saved) {
+            const preset = presetId || idOrPreset.replace(/^appearance:/, '');
+            setStatus(`外形已切换：${preset}`, 'info');
+        }
+        return saved;
+    }
+
+    function usableModules(): ModuleSpec[] {
+        if (!moduleChain.value) return [];
+        const functional = moduleCatalog.value.filter((m) => m.kind !== 'appearance' && !(m as AppearanceModuleSpec).presetId) as ModuleSpec[];
+        const last = moduleChain.value.modules[moduleChain.value.modules.length - 1];
+        const lastSpec = last ? (functional.find((m) => m.id === last.moduleId) || null) : null;
+        const outputs = lastSpec ? lastSpec.outputs : [];
+        return availableModulesOf(functional, { outputs: outputs || [] }).usable;
+    }
     /** 面包屑根名始终取顶层工作流名（下钻时 workflowName 已换成子图名） */
     const rootName = computed(() => _topSnapshot?.name ?? workflowName.value);
     const _subgraphCleanups: Array<() => void> = []; // onBeforeUnmount 时移除事件监听
@@ -360,6 +500,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     }
 
     function restoreTop() {
+        resetModuleMode();
         const snap = _topSnapshot;
         _layers.value = [];
         nav.beginContainerEdit(null);
@@ -898,6 +1039,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
 
     function enterSubgraphFromEvent(detail: any): void | Promise<void> {
         if (!detail || typeof detail !== 'object') return;
+        resetModuleMode();
         const prevView = snapshotView();
         const sub = detail.subgraph;
         const name = detail.name || '子图';
@@ -1028,6 +1170,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
      * 而容器节点住在顶层快照里，正是切走前 `saveCurrentWf()` 要收的那一份）。
      */
     function resetSubgraphView() {
+        resetModuleMode();
         if (!_topSnapshot && !_layers.value.length) return;
         for (let i = _layers.value.length - 1; i >= 0; i--) commitLayerEdit(_layers.value[i]);
         restoreTop();
@@ -1038,6 +1181,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     }
 
     function exitSubgraphFromEvent() {
+        resetModuleMode();
         const prevView = snapshotView();
         const top = topLayer();
         if (!top) { restoreTop(); return }
@@ -1139,5 +1283,19 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         onInterfaceRename,
         onInterfaceReorder,
         refreshInterfaceView,
+        // HDA module mode: same subgraph, alternate single-column view
+        inHdaBlueprint,
+        moduleMode,
+        moduleChain,
+        moduleCatalog,
+        moduleIssues,
+        modulePreview,
+        usableModules,
+        enterModuleMode,
+        exitModuleMode,
+        addModuleAt,
+        moveModuleTo,
+        removeModuleById,
+        selectHdaAppearance,
     };
 }

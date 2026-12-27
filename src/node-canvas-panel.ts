@@ -47,6 +47,7 @@ import {
 } from './node-shape-color-palettes.ts';
 import WorkflowStartList from './ui-WorkflowStartList.vue';
 import NodeLibraryPanel from './ui-NodeLibraryPanel.vue';
+import HdaModuleMode from './ui-HdaModuleMode.vue';
 // 左栏只有一件：节点包管理页由 NodeLibraryPanel 自己挂，工作流库那件已退役；节点包热装卸管理面: 装卸按钮直连 window.__alphaNodeApi；QE1: 节点库按包分组徽标数据源
 import { nodeRegistry } from './node-package-registry.ts';
 import { groupByPackage } from './node-canvas.ts';
@@ -986,6 +987,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             _subgraphStack, rootName, _subgraphCleanups,
             loadSubgraph, restoreTop, loadInstanceSubgraph, commitInstanceEdit,
             enterSubgraphFromEvent, exitSubgraphFromEvent,
+            inHdaBlueprint, moduleMode, moduleChain, moduleCatalog, moduleIssues, modulePreview,
+            enterModuleMode, exitModuleMode, addModuleAt, moveModuleTo, removeModuleById, selectHdaAppearance,
             storableGraph,
             onInterfaceConnect, onInterfaceDisconnect, onInterfaceRename, onInterfaceAdd,
         } = useSubgraphNavigation({
@@ -2093,7 +2096,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                     })
                     : null,
                 // 左侧: 节点模式**唯一**的那一栏 (A2: 默认隐藏, 由左栏图标切换)；nodes-66 复验 (P2-3): 应用形态收起编排 chrome —— 左栏不渲染；四页（节点 / 蓝图 / 工作流 / 节点包）都在这一件里换，不再整件换掉
-                (showLeftPanel.value && !appCanvasActive.value)
+                (showLeftPanel.value && !appCanvasActive.value && !moduleMode.value)
                     ? h(NodeLibraryPanel, {
                         byCategory: byCategory.value,
                         nodeDefs: nodeDefs.value,
@@ -2181,11 +2184,41 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                         ]);
                                     }),
                                 ]),
+                                inHdaBlueprint.value
+                                    ? h('div', { class: 'alpha-hda-mode-switch', 'data-hda-mode-switch': '' }, [
+                                        h('button', {
+                                            type: 'button',
+                                            class: 'alpha-hda-mode-btn' + (!moduleMode.value ? ' is-active' : ''),
+                                            'data-hda-mode': 'canvas',
+                                            'aria-pressed': String(!moduleMode.value),
+                                            onClick: () => { exitModuleMode(); },
+                                        }, ['画布（普通节点）']),
+                                        h('span', { class: 'alpha-hda-mode-sep', 'aria-hidden': 'true' }, ['|']),
+                                        h('button', {
+                                            type: 'button',
+                                            class: 'alpha-hda-mode-btn' + (moduleMode.value ? ' is-active' : ''),
+                                            'data-hda-mode': 'module',
+                                            'aria-pressed': String(moduleMode.value),
+                                            onClick: () => { enterModuleMode(); },
+                                        }, ['模块模式']),
+                                    ])
+                                    : null,
                               ])
                             : null,
                         // Houdini 标准：画布上没有全局运行按钮；触发在节点右键「算到这里」与 Ctrl+Enter（算到显示旗）
                     ]),
-                    h('div', {
+                    (moduleMode.value && moduleChain.value)
+                        ? h(HdaModuleMode, {
+                            chain: moduleChain.value,
+                            modules: moduleCatalog.value,
+                            preview: modulePreview.value,
+                            issues: moduleIssues.value,
+                            onAddModule: (id: string, index?: number) => addModuleAt(id, index),
+                            onMoveModule: (from: number, to: number) => moveModuleTo(from, to),
+                            onRemoveModule: (idOrIndex: number | string) => removeModuleById(idOrIndex),
+                            onSelectAppearance: (idOrPreset: string) => selectHdaAppearance(idOrPreset),
+                        })
+                        : h('div', {
                         // nodes-66 PM 七次驳回 三: 应用态(编辑/使用)挂 np-canvas--app 类；→ alpha-node-layout-fix.css 据此隐藏 .vue-flow__handle（编排态保留）
                         class: (appCanvasActive.value ? 'np-canvas np-canvas--app' : 'np-canvas')
                             // 在子图里（2026-10-29 用户裁定）：画布内嵌一圈蓝图色描边 —— 横幅之外的；第二处「你在子图里」的空间提示，且随视口滚动/缩放永远在场
@@ -2665,7 +2698,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                 ]),
 
                 // 右侧: 属性面板 (Batch P - P6, 对齐原版 RightSidePanel)；nodes-66 复验 (PM 驳回修复): 应用形态 (含编辑·应用) 收起 ——；属性面板挤掉 320px 画布宽, 编辑·应用铺满写回会污染使用态布局
-                (showRightPanel.value && !appCanvasActive.value)
+                (showRightPanel.value && !appCanvasActive.value && !moduleMode.value)
                     ? h(RightSidePanel, {
                         nodes: nodes.value,
                         nodeDefs: nodeDefs.value,

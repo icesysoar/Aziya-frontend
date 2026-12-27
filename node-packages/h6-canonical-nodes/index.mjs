@@ -1,6 +1,8 @@
 // 4 个规范节点 + 内部原子的登记入口：定义（HDA 子图与外壳外观预设）全在本包，渲染与执行归壳
 import { registerH6Atoms } from './atoms.mjs'
 import { createH6Boards } from './boards.mjs'
+import { H6_APPEARANCE_MODULES } from './appearance-modules.mjs'
+import { H6_MODULE_SPECS } from './modules.mjs'
 import {
   H6_SESSION_LIST_APPEARANCE,
   h6SessionListSubgraph,
@@ -33,6 +35,9 @@ function registerHda(ctx, type, title, subgraph, appearance, renderBoard) {
 
 export function register(ctx) {
   registerH6Atoms(ctx)
+  if (typeof ctx.registerModuleSpec === 'function') {
+    for (const spec of [...H6_MODULE_SPECS, ...H6_APPEARANCE_MODULES]) ctx.registerModuleSpec(spec)
+  }
   const boards = ctx.h && ctx.defineComponent && ctx.panels ? createH6Boards(ctx) : null
   const rb = (type) => (boards ? (props) => ctx.h(boards[BOARD_BY_TYPE[type]], props) : undefined)
   registerHda(ctx, 'canonical::session-list::1', '会话列表', h6SessionListSubgraph(), H6_SESSION_LIST_APPEARANCE, rb('canonical::session-list::1'))

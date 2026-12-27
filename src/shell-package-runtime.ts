@@ -37,6 +37,7 @@ import { registerNodeCodeSpec, validateCodeSpecRegistration, type NodeCodeSpec }
 import { registerNodeAppearance, type NodeAppearanceSpec } from './h6-preset-appearance.ts'
 import { validatePromotedFrom } from './node-promote.ts'
 import { registerHdaDefinition } from './hda-definition-registry.ts'
+import { registerModuleSpec as registerHdaModuleSpec } from './hda-module-spec.ts'
 import { on as onPackageEvent, once as oncePackageEvent, off as offPackageEvent } from './core-package-events.ts'
 import { createShortcutRegistry, type ShortcutEventLike } from './core-package-shortcuts.ts'
 import type { ParmInterface } from './houdini-parm-interface.ts'
@@ -88,6 +89,7 @@ export interface ShellPackageContext {
   log: Pick<Console, 'info' | 'warn' | 'error'>
   assetUrl: (relativePath: string) => string
   registerNode: (definition: ShellNodeDefinition) => void
+  registerModuleSpec?: (spec: unknown) => () => void
   /* 官方控件工厂（契约 §8.4）：板内参数控件从这里取（select/number/text/textarea/search），本体是壳注册表（core-registry）的同一批组件 —— class/style/title 经 attrs 落到控件根，值走 modelValue 链 */
   controls: ShellPackageControls
   /* 官方工作台面板渲染函数（契约 §8.7）：包继续自己调渲染函数（renderBoard 里返回它的结果），骨架/CSS/token 全归壳；先开 sourceControl / editor 两型（workbench-panel-types.ts 是目录真相源） */
@@ -745,6 +747,11 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       if (board) localDisposers.push(registerUsageRenderer(capability.usage!.block, board))
       localTypes.add(definition.type)
       registeredTypes.add(definition.type)
+    },
+    registerModuleSpec(spec) {
+      const dispose = registerHdaModuleSpec(spec)
+      localDisposers.push(dispose)
+      return dispose
     },
     registerWidget(word, component, meta) {
       // 前缀闸在 registerTempWidget 里（word 必须 = `<manifest.id>.<名字>`）；注销函数挂进 localDisposers —— 包被卸载（或装载中途报错回滚）时临时件一起走
