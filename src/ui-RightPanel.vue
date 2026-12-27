@@ -709,6 +709,55 @@ const hpeParms = computed<HoudiniParm[]>(() => applyParmInterface(
 ))
 /** 「编辑参数界面」列表：按类型级有效顺序列出全部声明参数（含隐藏项，否则无法取消隐藏） */
 const interfaceRows = computed(() => sortParmsByInterface(baseParmRows.value, listParmInterface.value))
+const SPARE_TYPE_CHOICES: Array<{ id: SpareParamType; label: string; hint: string; glyph: string }> = [
+  { id: 'number', label: '数值', hint: 'Number', glyph: '#' },
+  { id: 'string', label: '字符串', hint: 'String', glyph: 'Aa' },
+  { id: 'toggle', label: '开关', hint: 'Toggle', glyph: '◐' },
+]
+function spareTypeLabelOf(type: string): string {
+  return SPARE_TYPE_CHOICES.find((t) => t.id === type)?.label || type
+}
+const spareDefaultPlaceholder = computed(() => {
+  if (spareType.value === 'toggle') return '默认值：true / false'
+  if (spareType.value === 'number') return '默认值：0'
+  return '默认值：文本'
+})
+type IfacePreviewCell = { key: string; label: string; showLabel: boolean; control: string; text: string; on: boolean; disabled: boolean }
+type IfacePreviewRow = { kind: 'folder'; key: string; label: string } | { kind: 'parm'; key: string; cells: IfacePreviewCell[] }
+const ifacePreviewTitle = computed(() => panelTitle.value || '参数')
+const ifacePreviewRows = computed<IfacePreviewRow[]>(() => {
+  const rows: IfacePreviewRow[] = []
+  const parms = hpeParms.value.filter((p) => p.key !== '__variant__')
+  let curFolder = ''
+  let buf: IfacePreviewCell[] = []
+  const flush = () => {
+    if (!buf.length) return
+    rows.push({ kind: 'parm', key: buf.map((c) => c.key).join('+'), cells: buf })
+    buf = []
+  }
+  for (const p of parms) {
+    const folder = String(p.folder || '')
+    if (folder !== curFolder) {
+      flush()
+      curFolder = folder
+      if (folder) rows.push({ kind: 'folder', key: 'folder:' + folder, label: folder })
+    }
+    const raw = p.value !== undefined ? p.value : capDisplayValues.value[p.key]
+    const text = raw === undefined || raw === null ? '' : typeof raw === 'boolean' ? (raw ? 'true' : 'false') : String(raw)
+    buf.push({
+      key: p.key,
+      label: p.label,
+      showLabel: !p.nolabel,
+      control: String(p.control || 'text'),
+      text,
+      on: raw === true || raw === 'true' || raw === 1,
+      disabled: !!(p.disablewhen || p.wired),
+    })
+    if (!p.joinnext) flush()
+  }
+  flush()
+  return rows
+})
 function ifaceEntryOf(key: string): ParmLayoutOverride {
   return activeParmInterface.value.entries?.[key] || {}
 }
@@ -1356,6 +1405,7 @@ const MdText = defineComponent({
     <div v-if="gearDialog" class="rsp-parm-dialog-backdrop" data-parm-dialog-backdrop @click="gearDialog = ''">
       <div
         class="rsp-parm-dialog"
+        :class="{ 'rsp-parm-dialog--iface': gearDialog === 'spare' }"
         role="dialog"
         aria-modal="true"
         :aria-label="gearDialog === 'spare' ? '编辑参数界面' : gearDialog === 'presets' ? '预设' : '删除脚本'"
@@ -1363,72 +1413,177 @@ const MdText = defineComponent({
         @click.stop
       >
         <template v-if="gearDialog === 'spare'">
-          <div class="rsp-parm-dialog__title">编辑参数界面 · {{ selectedSingleNode?.data?.title || selectedSingleNode?.data?.label || selectedSingleNode?.type }}</div>
-          <div class="rsp-parm-dialog__hint">Edit Parameter Interface（HDA）：布局默认写成节点类型级定义（壳数据根 settings/hda-parm-interfaces.json），同类型全部节点生效；可切到仅此节点实例。备用参数（spare parms）仍只加在这一颗节点上。</div>
-          <div class="rsp-parm-iface-scope" data-parm-iface-scope-group>
-            <span class="rsp-parm-dialog__hint">编辑作用域：</span>
-            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-iface-scope="type" :aria-pressed="ifaceScope === 'type'" title="写类型级 HDA 定义，同类型全部节点生效" @click="ifaceScope = 'type'">此类型全部节点（HDA 定义）</button>
-            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-iface-scope="instance" :aria-pressed="ifaceScope === 'instance'" title="只改这一颗节点的 data.parmInterface" @click="ifaceScope = 'instance'">仅此节点实例</button>
-          </div>
-          <div class="rsp-parm-dialog__hint" data-parm-iface-state>当前层：包声明 {{ hasIface(defParmInterface) ? '有' : '无' }} · 类型级 HDA 定义 {{ hasIface(typeParmInterface) ? '已设' : '未设' }} · 节点实例覆盖 {{ hasIface(instanceParmInterface) ? '有' : '无' }}</div>
-          <div class="rsp-parm-iface" data-parm-iface>
-            <div class="rsp-parm-dialog__hint" data-parm-iface-hint>
-              <template v-if="ifaceScope === 'type'">类型级 HDA 定义：↑ / ↓ 改位置；标签、分组留空 = 按声明（分组「/」分多级）；无标签 / 同行 / 隐藏控制行样式。改一次同类型全部节点生效；字体颜色等样式仍由壳统一决定。</template>
-              <template v-else>实例级仅允许 hidden（隐藏参数）+ spare（备用参数），顺序 / 标签 / 分组请在「此类型全部节点（HDA 定义）」修改；样式仍由壳统一决定。</template>
-            </div>
-            <div v-if="interfaceRows.length" class="rsp-parm-iface-list">
-              <div v-for="(p, idx) in interfaceRows" :key="p.key" class="rsp-parm-iface-row" :data-parm-iface-row="p.key">
-                <code class="rsp-parm-iface-row__key">{{ p.key }}</code>
-                <input class="rsp-parm-dialog__input rsp-parm-iface-row__input" :data-parm-iface-field="`label:${p.key}`" :value="ifaceEntryOf(p.key).label || ''" :placeholder="p.label" :aria-label="`${p.key} 显示标签`" :disabled="ifaceScope === 'instance'" @change="onIfaceField($event, p.key, 'label')" />
-                <input class="rsp-parm-dialog__input rsp-parm-iface-row__input" :data-parm-iface-field="`folder:${p.key}`" :value="ifaceEntryOf(p.key).folder || ''" :placeholder="p.folder || '根层'" :aria-label="`${p.key} 分组`" :disabled="ifaceScope === 'instance'" @change="onIfaceField($event, p.key, 'folder')" />
-                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-move="`up:${p.key}`" :disabled="idx === 0 || ifaceScope === 'instance'" title="上移" aria-label="上移" @click="onIfaceMove(p.key, -1)">↑</button>
-                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-move="`down:${p.key}`" :disabled="idx === interfaceRows.length - 1 || ifaceScope === 'instance'" title="下移" aria-label="下移" @click="onIfaceMove(p.key, 1)">↓</button>
-                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-toggle="`nolabel:${p.key}`" :aria-pressed="!!ifaceEntryOf(p.key).nolabel" :disabled="ifaceScope === 'instance'" title="不显示标签" @click="onIfaceToggle(p.key, 'nolabel')">无标签</button>
-                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-toggle="`joinnext:${p.key}`" :aria-pressed="!!ifaceEntryOf(p.key).joinnext" :disabled="ifaceScope === 'instance'" title="与下一个参数排在同一行" @click="onIfaceToggle(p.key, 'joinnext')">同行</button>
-                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-toggle="`hidden:${p.key}`" :aria-pressed="!!ifaceEntryOf(p.key).hidden" title="在界面里隐藏这个参数" @click="onIfaceToggle(p.key, 'hidden')">隐藏</button>
+          <div class="rsp-pif">
+            <header class="rsp-pif-head">
+              <div class="rsp-pif-head__title">
+                <div class="rsp-parm-dialog__title">编辑参数界面 · {{ selectedSingleNode?.data?.title || selectedSingleNode?.data?.label || selectedSingleNode?.type }}</div>
+                <div class="rsp-parm-dialog__hint">左侧可用类型 · 中间已使用参数 · 右侧最终外形预览</div>
               </div>
+              <div class="rsp-parm-iface-scope" data-parm-iface-scope-group>
+                <span class="rsp-parm-dialog__hint">作用域</span>
+                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" :class="{ 'is-on': ifaceScope === 'type' }" data-shell-control="button" data-parm-iface-scope="type" :aria-pressed="ifaceScope === 'type'" title="写类型级 HDA 定义，同类型全部节点生效" @click="ifaceScope = 'type'">此类型全部节点</button>
+                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" :class="{ 'is-on': ifaceScope === 'instance' }" data-shell-control="button" data-parm-iface-scope="instance" :aria-pressed="ifaceScope === 'instance'" title="只改这一颗节点的 data.parmInterface" @click="ifaceScope = 'instance'">仅此节点实例</button>
+              </div>
+            </header>
+            <div class="rsp-pif-statebar">
+              <span class="rsp-parm-dialog__hint" data-parm-iface-state>当前层：包声明 {{ hasIface(defParmInterface) ? '有' : '无' }} · 类型级 HDA 定义 {{ hasIface(typeParmInterface) ? '已设' : '未设' }} · 节点实例覆盖 {{ hasIface(instanceParmInterface) ? '有' : '无' }}</span>
             </div>
-            <div v-else class="rsp-parm-dialog__hint" data-parm-iface-empty>这颗节点没有可排布的声明参数。</div>
-            <div v-if="activeParmInterface.order || activeParmInterface.entries" class="rsp-parm-spare-add">
-              <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-iface-reset @click="onIfaceResetAll">{{ ifaceScope === 'type' ? '清除此类型的 HDA 定义' : '恢复声明布局' }}</button>
+
+            <div class="rsp-pif-body">
+              <section class="rsp-pif-pane rsp-pif-pane--available" data-parm-iface-pane="available" aria-label="可用类型">
+                <div class="rsp-pif-pane__head">
+                  <span class="rsp-pif-pane__title">可用类型</span>
+                  <span class="rsp-pif-pane__sub">Create Parameters</span>
+                </div>
+                <div class="rsp-pif-pane__scroll">
+                  <div class="rsp-pif-type-list" role="listbox" aria-label="选择要新增的备用参数类型">
+                    <button
+                      v-for="t in SPARE_TYPE_CHOICES"
+                      :key="t.id"
+                      type="button"
+                      class="azb__btn an-control-btn rsp-pif-type"
+                      :class="{ 'is-on': spareType === t.id }"
+                      data-shell-control="button"
+                      :data-spare-type-choice="t.id"
+                      :aria-pressed="spareType === t.id"
+                      @click="spareType = t.id"
+                    >
+                      <span class="rsp-pif-type__glyph" aria-hidden="true">{{ t.glyph }}</span>
+                      <span class="rsp-pif-type__text">
+                        <span class="rsp-pif-type__name">{{ t.label }}</span>
+                        <span class="rsp-pif-type__hint">{{ t.hint }}</span>
+                      </span>
+                    </button>
+                  </div>
+                  <div class="rsp-pif-subhead">新增备用参数 <span class="rsp-pif-pane__sub">Spare Parm</span></div>
+                  <div class="rsp-pif-form">
+                    <label class="rsp-pif-field">
+                      <span class="rsp-pif-field__label">参数名</span>
+                      <input v-model="spareName" class="rsp-parm-dialog__input" data-spare-name placeholder="字母、数字、下划线" aria-label="备用参数名" @keyup.enter="onAddSpare" />
+                    </label>
+                    <label class="rsp-pif-field">
+                      <span class="rsp-pif-field__label">显示标签</span>
+                      <input v-model="spareLabel" class="rsp-parm-dialog__input" data-spare-label placeholder="可空，默认同参数名" aria-label="备用参数标签" />
+                    </label>
+                    <label class="rsp-pif-field">
+                      <span class="rsp-pif-field__label">默认值</span>
+                      <input v-model="spareDefault" class="rsp-parm-dialog__input" data-spare-default :placeholder="spareDefaultPlaceholder" aria-label="备用参数默认值" />
+                    </label>
+                    <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn rsp-pif-add" data-shell-control="button" data-spare-add @click="onAddSpare">添加到节点</button>
+                  </div>
+                  <div v-if="spareError" class="rsp-parm-dialog__error" role="alert" data-spare-error>{{ spareError }}</div>
+                  <div class="rsp-pif-pane__note">备用参数只加在当前节点实例上，随工作流保存。</div>
+                </div>
+              </section>
+
+              <section class="rsp-pif-pane rsp-pif-pane--used" data-parm-iface-pane="used" aria-label="已使用参数">
+                <div class="rsp-pif-pane__head">
+                  <span class="rsp-pif-pane__title">已使用参数</span>
+                  <span class="rsp-pif-pane__sub">Existing Parameters</span>
+                  <span class="rsp-pif-pane__count">{{ interfaceRows.length + spareParams.length }}</span>
+                </div>
+                <div class="rsp-pif-pane__scroll">
+                  <div class="rsp-parm-iface" data-parm-iface>
+                    <div class="rsp-parm-dialog__hint" data-parm-iface-hint>
+                      <template v-if="ifaceScope === 'type'">↑ / ↓ 调整顺序；标签与分组留空 = 用声明值（分组用「/」分多级）；改一次同类型全部节点生效。</template>
+                      <template v-else>实例级仅能隐藏参数与新增备用参数；顺序、标签、分组请切到「此类型全部节点」修改。</template>
+                    </div>
+                    <div v-if="interfaceRows.length" class="rsp-parm-iface-list">
+                      <div v-for="(p, idx) in interfaceRows" :key="p.key" class="rsp-parm-iface-row" :class="{ 'is-hidden': !!ifaceEntryOf(p.key).hidden }" :data-parm-iface-row="p.key">
+                        <div class="rsp-parm-iface-row__head">
+                          <span class="rsp-parm-iface-row__idx">{{ idx + 1 }}</span>
+                          <code class="rsp-parm-iface-row__key">{{ p.key }}</code>
+                          <span class="rsp-parm-iface-row__type">{{ spareTypeLabelOf(String(p.control || 'text')) === String(p.control || 'text') ? String(p.control || 'text').toUpperCase() : spareTypeLabelOf(String(p.control || 'text')) }}</span>
+                          <span class="rsp-parm-iface-row__label-preview">{{ ifaceEntryOf(p.key).label || p.label }}</span>
+                          <span class="rsp-parm-iface-row__spacer"></span>
+                          <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn rsp-pif-iconbtn" data-shell-control="button" :data-parm-iface-move="`up:${p.key}`" :disabled="idx === 0 || ifaceScope === 'instance'" title="上移" aria-label="上移" @click="onIfaceMove(p.key, -1)">↑</button>
+                          <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn rsp-pif-iconbtn" data-shell-control="button" :data-parm-iface-move="`down:${p.key}`" :disabled="idx === interfaceRows.length - 1 || ifaceScope === 'instance'" title="下移" aria-label="下移" @click="onIfaceMove(p.key, 1)">↓</button>
+                          <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn rsp-parm-iface-toggle" data-shell-control="button" :data-parm-iface-toggle="`hidden:${p.key}`" :aria-pressed="!!ifaceEntryOf(p.key).hidden" title="在界面里隐藏这个参数" @click="onIfaceToggle(p.key, 'hidden')">{{ ifaceEntryOf(p.key).hidden ? '已隐藏' : '隐藏' }}</button>
+                        </div>
+                        <div class="rsp-parm-iface-row__fields">
+                          <label class="rsp-parm-iface-field">
+                            <span>标签</span>
+                            <input class="rsp-parm-dialog__input rsp-parm-iface-row__input" :data-parm-iface-field="`label:${p.key}`" :value="ifaceEntryOf(p.key).label || ''" :placeholder="p.label" :aria-label="`${p.key} 显示标签`" :disabled="ifaceScope === 'instance'" @change="onIfaceField($event, p.key, 'label')" />
+                          </label>
+                          <label class="rsp-parm-iface-field">
+                            <span>分组</span>
+                            <input class="rsp-parm-dialog__input rsp-parm-iface-row__input" :data-parm-iface-field="`folder:${p.key}`" :value="ifaceEntryOf(p.key).folder || ''" :placeholder="p.folder || '根层'" :aria-label="`${p.key} 分组`" :disabled="ifaceScope === 'instance'" @change="onIfaceField($event, p.key, 'folder')" />
+                          </label>
+                          <div class="rsp-parm-iface-row__toggles">
+                            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn rsp-parm-iface-toggle" data-shell-control="button" :data-parm-iface-toggle="`nolabel:${p.key}`" :aria-pressed="!!ifaceEntryOf(p.key).nolabel" :disabled="ifaceScope === 'instance'" title="不显示标签" @click="onIfaceToggle(p.key, 'nolabel')">无标签</button>
+                            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn rsp-parm-iface-toggle" data-shell-control="button" :data-parm-iface-toggle="`joinnext:${p.key}`" :aria-pressed="!!ifaceEntryOf(p.key).joinnext" :disabled="ifaceScope === 'instance'" title="与下一个参数排在同一行" @click="onIfaceToggle(p.key, 'joinnext')">同行</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div v-else class="rsp-parm-dialog__hint rsp-pif-empty" data-parm-iface-empty>这颗节点没有可排布的声明参数。</div>
+                  </div>
+                  <div class="rsp-pif-subhead">备用参数 <span class="rsp-pif-pane__sub">Spare Parms</span><span class="rsp-pif-pane__count">{{ spareParams.length }}</span></div>
+                  <div v-if="spareParams.length" class="rsp-parm-spare-list">
+                    <div v-for="d in spareParams" :key="d.key" class="rsp-parm-spare-row" :data-spare-row="d.key">
+                      <span class="rsp-parm-spare-row__label">{{ d.label }}</span>
+                      <code class="rsp-parm-spare-row__key">{{ d.key }}</code>
+                      <span class="rsp-parm-spare-row__type">{{ spareTypeLabelOf(d.type) }}</span>
+                      <button
+                        type="button"
+                        class="azb__btn an-control-btn rsp-parm-dialog__btn"
+                        data-shell-control="button"
+                        :data-spare-remove="d.key"
+                        :title="`删除备用参数 ${d.label}`"
+                        @click="onRemoveSpare(d.key)"
+                      >删除</button>
+                    </div>
+                  </div>
+                  <div v-else class="rsp-parm-dialog__hint rsp-pif-empty" data-spare-empty>还没有备用参数。在左侧选择类型并填写后添加。</div>
+                  <div v-if="hdaParmError" class="rsp-parm-dialog__error" role="alert" data-parm-iface-error>{{ hdaParmError }}</div>
+                  <div v-if="ifaceRejectError" class="rsp-parm-dialog__error" role="alert" data-parm-iface-reject>{{ ifaceRejectError }}</div>
+                </div>
+              </section>
+
+              <section class="rsp-pif-pane rsp-pif-pane--preview" data-parm-iface-pane="preview" aria-label="外形预览">
+                <div class="rsp-pif-pane__head">
+                  <span class="rsp-pif-pane__title">外形预览</span>
+                  <span class="rsp-pif-pane__sub">Preview</span>
+                </div>
+                <div class="rsp-pif-pane__scroll">
+                  <div class="rsp-pif-preview-frame" data-parm-iface-preview>
+                    <div class="rsp-pif-preview-card">
+                      <div class="rsp-pif-preview-card__title">{{ ifacePreviewTitle }}</div>
+                      <div v-if="ifacePreviewRows.length" class="rsp-pif-preview-rows">
+                        <template v-for="row in ifacePreviewRows" :key="row.key">
+                          <div v-if="row.kind === 'folder'" class="rsp-pif-prev-folder">{{ row.label }}</div>
+                          <div v-else class="rsp-pif-prev-row">
+                            <span class="rsp-pif-prev-row__label">{{ row.cells[0].showLabel ? row.cells[0].label : '' }}</span>
+                            <div class="rsp-pif-prev-row__cells" :style="{ gridTemplateColumns: `repeat(${row.cells.length}, minmax(0, 1fr))` }">
+                              <div v-for="c in row.cells" :key="c.key" class="rsp-pif-prev-cell" :class="{ 'is-disabled': c.disabled }" :data-parm-preview-cell="c.key">
+                                <span v-if="c.showLabel && row.cells.length > 1 && c.key !== row.cells[0].key" class="rsp-pif-prev-mini">{{ c.label }}</span>
+                                <span v-if="c.control === 'toggle'" class="rsp-pif-prev-toggle" :class="{ 'is-on': c.on }"><span></span></span>
+                                <span v-else-if="c.control === 'select'" class="rsp-pif-prev-box rsp-pif-prev-select">{{ c.text || '—' }}<span aria-hidden="true">▾</span></span>
+                                <span v-else-if="c.control === 'textarea'" class="rsp-pif-prev-box rsp-pif-prev-box--area">{{ c.text }}</span>
+                                <span v-else class="rsp-pif-prev-box">{{ c.text }}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </template>
+                      </div>
+                      <div v-else class="rsp-parm-dialog__hint rsp-pif-empty">没有可预览的参数。</div>
+                    </div>
+                  </div>
+                  <div class="rsp-pif-pane__note">预览按最终参数树实时渲染：顺序、标签、分组、隐藏、同行都已生效；实际面板样式由壳统一决定。</div>
+                </div>
+              </section>
             </div>
-            <div v-if="ifaceScope === 'type'" class="rsp-parm-iface-export">
-              <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-iface-export :disabled="!hasIface(typeParmInterface)" title="生成可粘贴进节点包 registerNode 的 parmInterface 字段" @click="onIfaceExport">导出为包字段（固化进包）</button>
+
+            <footer class="rsp-pif-foot">
+              <div class="rsp-pif-foot__left">
+                <button v-if="activeParmInterface.order || activeParmInterface.entries" type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-iface-reset @click="onIfaceResetAll">{{ ifaceScope === 'type' ? '清除此类型的 HDA 定义' : '恢复声明布局' }}</button>
+                <button v-if="ifaceScope === 'type'" type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-iface-export :disabled="!hasIface(typeParmInterface)" title="生成可粘贴进节点包 registerNode 的 parmInterface 字段" @click="onIfaceExport">导出为包字段（固化进包）</button>
+              </div>
+              <div class="rsp-pif-foot__right">
+                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-dialog-close @click="gearDialog = ''">完成</button>
+              </div>
               <pre v-if="ifaceExported" class="rsp-parm-iface-export-text" data-parm-iface-export-text>{{ ifaceExported }}</pre>
-            </div>
-            <div v-if="hdaParmError" class="rsp-parm-dialog__error" role="alert" data-parm-iface-error>{{ hdaParmError }}</div>
-            <div v-if="ifaceRejectError" class="rsp-parm-dialog__error" role="alert" data-parm-iface-reject>{{ ifaceRejectError }}</div>
-          </div>
-          <div v-if="spareParams.length" class="rsp-parm-spare-list">
-            <div v-for="d in spareParams" :key="d.key" class="rsp-parm-spare-row" :data-spare-row="d.key">
-              <span class="rsp-parm-spare-row__label">{{ d.label }}</span>
-              <code>{{ d.key }}</code>
-              <span class="rsp-parm-spare-row__type">{{ d.type }}</span>
-              <button
-                type="button"
-                class="azb__btn an-control-btn rsp-parm-dialog__btn"
-                data-shell-control="button"
-                :data-spare-remove="d.key"
-                :title="`删除备用参数 ${d.label}`"
-                @click="onRemoveSpare(d.key)"
-              >删除</button>
-            </div>
-          </div>
-          <div v-else class="rsp-parm-dialog__hint" data-spare-empty>还没有备用参数。</div>
-          <div class="rsp-parm-spare-add">
-            <input v-model="spareName" class="rsp-parm-dialog__input" data-spare-name placeholder="参数名（字母数字下划线）" aria-label="备用参数名" @keyup.enter="onAddSpare" />
-            <input v-model="spareLabel" class="rsp-parm-dialog__input" data-spare-label placeholder="显示标签（可空）" aria-label="备用参数标签" />
-            <select v-model="spareType" class="an-select rsp-parm-dialog__input" data-spare-type aria-label="备用参数类型">
-              <option value="number">数值</option>
-              <option value="string">字符串</option>
-              <option value="toggle">开关</option>
-            </select>
-            <input v-model="spareDefault" class="rsp-parm-dialog__input" data-spare-default placeholder="默认值（开关写 true/false）" aria-label="备用参数默认值" />
-            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-spare-add @click="onAddSpare">添加备用参数</button>
-          </div>
-          <div v-if="spareError" class="rsp-parm-dialog__error" role="alert" data-spare-error>{{ spareError }}</div>
-          <div class="rsp-parm-dialog__foot">
-            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-dialog-close @click="gearDialog = ''">完成</button>
+            </footer>
           </div>
         </template>
 
@@ -1470,28 +1625,184 @@ const MdText = defineComponent({
 
 <style scoped>
 /* 规范身份外观预设切换条：只做布局，按钮皮肤与配色全归壳 token */
-/* 编辑参数界面 · 布局覆盖行：标签/分组输入 + 排序/开关钮（只吃壳 token） */
-.rsp-parm-iface { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--an-divider); padding-top: 8px; }
-.rsp-parm-iface-list { display: flex; flex-direction: column; gap: 4px; }
+/* 编辑参数界面 · Houdini 三栏结构（可用类型 / 已使用 / 外形预览）：只做版面，颜色与控件皮肤全走壳 token */
+.rsp-parm-dialog--iface {
+  width: min(1080px, calc(100vw - 48px));
+  height: min(680px, calc(100dvh - 48px));
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+  padding: 0;
+  gap: 0;
+}
+.rsp-pif { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.rsp-pif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px 10px;
+  border-bottom: 1px solid var(--an-divider);
+}
+.rsp-pif-head__title { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rsp-pif-head__title .rsp-parm-dialog__title { font-size: var(--an-text-sm, 14px); }
+.rsp-pif-statebar {
+  padding: 6px 18px;
+  background: var(--an-bg-soft);
+  border-bottom: 1px solid var(--an-divider);
+}
+.rsp-pif-body {
+  display: grid;
+  grid-template-columns: 224px minmax(0, 1.25fr) minmax(0, 1.05fr);
+  flex: 1;
+  min-height: 0;
+}
+.rsp-pif-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--an-card); }
+.rsp-pif-pane + .rsp-pif-pane { border-left: 1px solid var(--an-divider); }
+.rsp-pif-pane__head { display: flex; align-items: baseline; gap: 8px; padding: 12px 14px 8px; }
+.rsp-pif-pane__title { font: var(--an-font-caption); font-weight: 600; color: var(--an-card-foreground); }
+.rsp-pif-pane__sub { font: var(--an-font-caption); color: var(--an-muted-foreground); opacity: 0.72; }
+.rsp-pif-pane__count {
+  margin-left: auto;
+  padding: 0 7px;
+  border-radius: var(--an-radius-pill, 999px);
+  background: var(--an-bg-soft);
+  font: var(--an-font-caption);
+  line-height: 1.6;
+  color: var(--an-muted-foreground);
+}
+.rsp-pif-pane__scroll { flex: 1; min-height: 0; overflow: auto; padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; }
+.rsp-pif-pane__note { font: var(--an-font-caption); color: var(--an-muted-foreground); line-height: 1.5; }
+.rsp-pif-empty { padding: 12px 10px; border: 1px dashed var(--an-divider); border-radius: var(--an-radius-sm, 6px); text-align: center; }
+.rsp-pif-subhead { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; font: var(--an-font-caption); font-weight: 600; color: var(--an-card-foreground); }
+.rsp-pif-type-list { display: flex; flex-direction: column; gap: 4px; }
+.rsp-pif-type {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--an-radius-sm, 6px);
+  background: transparent;
+  color: var(--an-card-foreground);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+.rsp-pif-type:hover { background: var(--an-bg-soft); }
+.rsp-pif-type.is-on {
+  background: color-mix(in srgb, var(--an-primary) 12%, transparent);
+  border-color: color-mix(in srgb, var(--an-primary) 45%, transparent);
+}
+.rsp-pif-type__glyph {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--an-bg-soft);
+  color: var(--an-muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+.rsp-pif-type.is-on .rsp-pif-type__glyph { background: var(--an-primary); color: var(--an-primary-foreground, var(--an-card)); }
+.rsp-pif-type__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rsp-pif-type__name { font: var(--an-font-caption); font-weight: 600; line-height: 1.25; }
+.rsp-pif-type__hint { font: var(--an-font-caption); font-size: 10px; color: var(--an-muted-foreground); line-height: 1.2; }
+.rsp-pif-form { display: flex; flex-direction: column; gap: 8px; }
+.rsp-pif-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rsp-pif-field__label { font: var(--an-font-caption); color: var(--an-muted-foreground); }
+.rsp-pif-field .rsp-parm-dialog__input { width: 100%; box-sizing: border-box; }
+.rsp-pif-add { width: 100%; justify-content: center; margin-top: 2px; }
+.rsp-parm-iface { display: flex; flex-direction: column; gap: 8px; border-top: 0; padding-top: 0; }
+.rsp-parm-iface-list { display: flex; flex-direction: column; gap: 6px; }
 .rsp-parm-iface-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 9px 10px;
+  font: var(--an-font-caption);
+  background: var(--an-bg-soft);
+  border: 1px solid transparent;
+  border-radius: var(--an-radius-sm, 6px);
+}
+.rsp-parm-iface-row.is-hidden { opacity: 0.62; }
+.rsp-parm-iface-row__head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rsp-parm-iface-row__idx {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--an-card);
+  color: var(--an-muted-foreground);
+  font-size: 10px;
+}
+.rsp-parm-iface-row__key {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--an-card-foreground);
+}
+.rsp-parm-iface-row__type {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--an-divider);
+  border-radius: 999px;
+  background: var(--an-card);
+  color: var(--an-muted-foreground);
+  font-size: 10px;
+  line-height: 1.4;
+}
+.rsp-parm-iface-row__label-preview {
+  flex: 1 1 46px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  color: var(--an-muted-foreground);
+}
+.rsp-parm-iface-row__spacer { flex: 1 1 0; }
+.rsp-parm-iface-row__fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: end; }
+.rsp-parm-iface-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; font: var(--an-font-caption); color: var(--an-muted-foreground); }
+.rsp-parm-iface-field input { width: 100%; min-width: 0; box-sizing: border-box; }
+.rsp-parm-iface-row__toggles { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 6px; }
+.rsp-parm-iface-toggle[aria-pressed='true'] {
+  border-color: var(--an-primary) !important;
+  color: var(--an-primary) !important;
+  background: color-mix(in srgb, var(--an-primary) 10%, transparent) !important;
+}
+.rsp-parm-iface-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.rsp-pif-iconbtn { min-width: 26px; padding: 2px 6px; }
+.rsp-pif-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  min-height: 24px;
-  padding: 2px 6px;
-  font: var(--an-font-caption);
-  background: var(--an-bg-soft);
-  border-radius: var(--an-radius-2xs, 3px);
+  gap: 8px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--an-divider);
+  background: var(--an-card);
 }
-.rsp-parm-iface-row__key { flex: 0 0 auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--an-muted-foreground); }
-.rsp-parm-iface-row__input { flex: 1 1 84px; min-width: 0; }
-.rsp-parm-iface-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.rsp-pif-foot__left { display: flex; flex-wrap: wrap; gap: 6px; margin-right: auto; }
+.rsp-pif-foot__right { display: flex; gap: 6px; }
 .rsp-parm-iface-export { display: flex; flex-direction: column; gap: 4px; }
 .rsp-parm-iface-export-text {
+  flex: 1 0 100%;
   margin: 0;
-  padding: 6px;
-  max-height: 160px;
+  padding: 6px 8px;
+  max-height: 92px;
   overflow: auto;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;
@@ -1499,6 +1810,100 @@ const MdText = defineComponent({
   color: var(--an-card-foreground);
   background: var(--an-bg-soft);
   border-radius: var(--an-radius-2xs, 3px);
+  box-sizing: border-box;
+}
+.rsp-pif-preview-frame {
+  border: 1px solid var(--an-divider);
+  border-radius: var(--an-radius-md, 6px);
+  background: var(--an-card);
+  overflow: hidden;
+}
+.rsp-pif-preview-card__title {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--an-divider);
+  background: var(--an-bg-soft);
+  font: var(--an-font-caption);
+  font-weight: 600;
+  color: var(--an-card-foreground);
+}
+.rsp-pif-preview-rows { display: flex; flex-direction: column; }
+.rsp-pif-prev-folder {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--an-divider);
+  background: var(--an-bg-soft);
+  font: var(--an-font-caption);
+  font-weight: 600;
+  color: var(--an-muted-foreground);
+}
+.rsp-pif-prev-row {
+  display: grid;
+  grid-template-columns: 42% minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--an-divider);
+}
+.rsp-pif-prev-row:last-child { border-bottom: 0; }
+.rsp-pif-prev-row__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--an-font-caption);
+  color: var(--an-muted-foreground);
+}
+.rsp-pif-prev-row__cells { display: grid; align-items: center; gap: 6px; min-width: 0; }
+.rsp-pif-prev-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rsp-pif-prev-cell.is-disabled { opacity: 0.55; }
+.rsp-pif-prev-mini { flex: none; font: var(--an-font-caption); color: var(--an-muted-foreground); }
+.rsp-pif-prev-box {
+  flex: 1;
+  min-width: 0;
+  min-height: 24px;
+  padding: 4px 8px;
+  border: 1px solid var(--an-plate-border, var(--an-border));
+  border-radius: 4px;
+  background: var(--an-input, var(--an-bg-soft));
+  color: var(--an-card-foreground);
+  font: var(--an-font-caption);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
+.rsp-pif-prev-box--area { min-height: 46px; white-space: pre-wrap; }
+.rsp-pif-prev-select { display: flex; justify-content: space-between; gap: 6px; color: var(--an-muted-foreground); }
+.rsp-pif-prev-toggle {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  width: 32px;
+  height: 18px;
+  border: 1px solid var(--an-plate-border, var(--an-border));
+  border-radius: 999px;
+  background: var(--an-bg-soft);
+  box-sizing: border-box;
+}
+.rsp-pif-prev-toggle span {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--an-muted-foreground);
+  transition: left 0.12s ease;
+}
+.rsp-pif-prev-toggle.is-on {
+  border-color: var(--an-primary);
+  background: color-mix(in srgb, var(--an-primary) 22%, transparent);
+}
+.rsp-pif-prev-toggle.is-on span { left: 16px; background: var(--an-primary); }
+@media (max-width: 1023px) {
+  .rsp-pif-body { grid-template-columns: 190px minmax(0, 1fr); }
+  .rsp-pif-pane--preview { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--an-divider); max-height: 36vh; }
 }
 /* 外壳（表面 / 头 / 页签 / 正文滚动）归 BoardShell，宽度与把手归 SidePanel ——
    这一栏不再自画容器与拖拽条。留在这里的只有本栏独有的那几格。 */
