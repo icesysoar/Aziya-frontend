@@ -32,7 +32,7 @@ function shellNode(extra: Record<string, unknown> = {}) {
   return {
     id: 'n-bp',
     type: '容器',
-    data: { blueprintId: 'bp-demo', blueprintName: '示例蓝图', label: '示例蓝图', ...extra },
+    data: { blueprintId: 'bp-demo', blueprintName: '示例蓝图', label: '示例蓝图', locked: true, ...extra },
   }
 }
 

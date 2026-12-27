@@ -450,8 +450,8 @@ export function blueprintRefData(def: BlueprintDef, extra: Record<string, unknow
     blueprintId: def.id,
     blueprintName: def.display_name || def.name,
     blueprintCategory: def.category,
-    // 见头注 ③：默认锁定。改动不悄悄回写共享定义。
-    locked: true,
+    // Houdini 默认未冻结：未写 locked 即为可编辑态
+    locked: false,
     collapsed: false,
     label: def.display_name || def.name,
     ...extra,

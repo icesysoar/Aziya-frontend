@@ -523,6 +523,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // ─── S1: 右键菜单 + 剪贴板 ─────────────────────────────────────；contextMenu: null 或 { x, y, items: [{label, action, submenu?, disabled?}] }
         const contextMenu = ref(null);
+        // 节点名行内改名浮框（单击瓦片名字弹在锚点位置；唯一输入框）
+        const inlineRename = ref<any>(null);
         // 剪贴板: 内存中的节点副本 (Ctrl+C/V) — 跨图共享见 module 级 _globalClipboard
 
         // P4: 撤销/重做历史栈 (E2) —— 已抽取为 composable, 见 ./use-canvas-history.ts
@@ -1364,6 +1366,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             document.addEventListener('keyup', onKeyUp, true);
             // capture pointer：pointerdown 先于 vue-flow pane 的选框监听，Y/J/S 互斥在此生效
             document.addEventListener('pointerdown', onWireGestureDown, true);
+            document.addEventListener('pointerdown', onInlineRenameOutside, true);
             document.addEventListener('pointermove', onWireGestureMove, true);
             document.addEventListener('pointerup', onWireGestureUp, true);
             // N7: 侧栏"工作流"子菜单通过 window CustomEvent 桥接调用工作流操作
@@ -1374,6 +1377,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             window.addEventListener('alpha-node-info-open', onNodeInfoOpenEvent);
             // Houdini 式旗标槽点击（2026-11-18）：瓦片斜切块 → onToggleNodeFlag 唯一写口；与 alpha-node-page-open 同一事件桥先例（渲染层拿不到本组件 ref）
             window.addEventListener('alpha-node-flag-toggle', onNodeFlagToggleEvent);
+            window.addEventListener('alpha-node-title-commit', onNodeTitleCommitEvent);
+            window.addEventListener('alpha-node-name-edit', onNodeNameEditEvent);
             window.addEventListener('alpha-open-find', onOpenFindEvent);
             window.addEventListener('alpha-find-next', onFindNextEvent);
             window.addEventListener('alpha-find-prev', onFindPrevEvent);
@@ -1402,12 +1407,15 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             document.removeEventListener('mousedown', onPageOutsideDown, true);
             document.removeEventListener('keyup', onKeyUp, true);
             document.removeEventListener('pointerdown', onWireGestureDown, true);
+            document.removeEventListener('pointerdown', onInlineRenameOutside, true);
             document.removeEventListener('pointermove', onWireGestureMove, true);
             document.removeEventListener('pointerup', onWireGestureUp, true);
             window.removeEventListener('alpha-workflow-action', onWorkflowAction);
             window.removeEventListener('alpha-node-page-open', onNodePageOpenEvent);
             window.removeEventListener('alpha-node-info-open', onNodeInfoOpenEvent);
             window.removeEventListener('alpha-node-flag-toggle', onNodeFlagToggleEvent);
+            window.removeEventListener('alpha-node-title-commit', onNodeTitleCommitEvent);
+            window.removeEventListener('alpha-node-name-edit', onNodeNameEditEvent);
             window.removeEventListener('alpha-open-find', onOpenFindEvent);
             window.removeEventListener('alpha-find-next', onFindNextEvent);
             window.removeEventListener('alpha-find-prev', onFindPrevEvent);
@@ -1849,6 +1857,53 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             const id = e && e.detail && e.detail.nodeId;
             if (id) onOpenNodePage(id, e.detail.info);
         }
+        // 瓦片名字单击 → 行内改名浮框（Houdini：在名字原位改；输入框只这一处）
+        function onNodeNameEditEvent(e) {
+            const d = e && e.detail;
+            if (!d || !d.nodeId) return;
+            const r = d.rect || {};
+            inlineRename.value = {
+                nodeId: String(d.nodeId),
+                draft: String(d.title ?? ''),
+                origTitle: String(d.title ?? ''),
+                left: Number(r.left) || 120,
+                top: Number(r.top) || 120,
+                width: Math.max(140, Math.round(Number(r.width) || 120) + 80),
+                height: Math.max(16, Number(r.height) || 18),
+            };
+            nextTick(() => {
+                const el = document.querySelector('.alpha-node__inline-rename-input') as HTMLInputElement | null;
+                el?.focus();
+                el?.select();
+            });
+        }
+        function commitInlineRename() {
+            const cur = inlineRename.value;
+            if (!cur) return;
+            inlineRename.value = null;
+            const v = String(cur.draft ?? '').trim();
+            const node = (nodes.value || []).find((n) => String(n?.id) === String(cur.nodeId));
+            const curTitle = node ? String(node?.data?.title ?? '').trim() : '';
+            if (!v) { if (curTitle) onUpdateNodeTitle(cur.nodeId, ''); return; }
+            if (v === String(cur.origTitle ?? '')) return;
+            const final = onUpdateNodeTitle(cur.nodeId, v);
+            if (final) setStatus('已重命名为「' + final + '」', 'success');
+        }
+        function cancelInlineRename() { inlineRename.value = null; }
+        // 改名框外点即收（画布 pointerdown 常 preventDefault，blur 不一定来 —— 必须 capture 兜底）
+        function onInlineRenameOutside(e: Event) {
+            if (!inlineRename.value) return;
+            const t = e.target as Element | null;
+            if (t && t.closest && t.closest('.alpha-node__inline-rename-input')) return;
+            commitInlineRename();
+        }
+        // 瓦片名字单击行内改名（2026-12-27 Houdini 口径）：提交经事件桥进唯一写口 onUpdateNodeTitle
+        function onNodeTitleCommitEvent(e) {
+            const d = e && e.detail;
+            if (!d || !d.nodeId) return;
+            const final = onUpdateNodeTitle(String(d.nodeId), String(d.title ?? ''));
+            if (final) setStatus('已重命名为「' + final + '」', 'success');
+        }
         // R1 / G2：非报错节点 MMB → Houdini Node Info（松手关；Ctrl+MMB 固定）。
         // 瓦片只带 nodeId/锚点/是否固定走事件桥；定义来源要读蓝图定义表，这层能从管理器同步取快照。
         function onNodeInfoOpenEvent(e) {
@@ -2278,6 +2333,30 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             class: 'alpha-status-toast alpha-status-toast--' + statusKind.value,
                             style: 'position:absolute;bottom:16px;left:50%;transform:translateX(-50%);zIndex:200;pointerEvents:none;',
                         }, statusMsg.value) : null,
+                        // 节点名行内改名输入框（fixed 锚定在名字矩形上；单击名字触发）
+                        inlineRename.value ? h('input', {
+                            class: 'alpha-node__inline-rename-input',
+                            value: inlineRename.value.draft,
+                            'aria-label': '节点名称',
+                            style: {
+                                position: 'fixed',
+                                left: inlineRename.value.left + 'px',
+                                top: inlineRename.value.top + 'px',
+                                width: inlineRename.value.width + 'px',
+                                height: inlineRename.value.height + 'px',
+                                zIndex: 10060,
+                            },
+                            onInput: (e: Event) => { if (inlineRename.value) inlineRename.value.draft = (e.target as HTMLInputElement).value; },
+                            onKeydown: (e: KeyboardEvent) => {
+                                if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); commitInlineRename(); }
+                                else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelInlineRename(); }
+                            },
+                            onBlur: commitInlineRename,
+                            onClick: (e: Event) => e.stopPropagation(),
+                            onDblclick: (e: Event) => e.stopPropagation(),
+                            onMousedown: (e: Event) => e.stopPropagation(),
+                            onPointerdown: (e: Event) => e.stopPropagation(),
+                        }) : null,
                         // S1: 右键菜单浮层
                         contextMenu.value ? h('div', {
                             class: 'alpha-context-menu',

@@ -6,6 +6,7 @@ import { markStaleFrom } from './core-execution-status.ts';
 import { nodeDataRev, bumpNodeDataRev } from './node-data-rev.ts';
 // 节点命名的那一份判据（重名自动让尾号；用户 2026-10-09 第 11 条，2026-11-04 扩到手输那一路）
 import { uniqueNodeTitle } from './node-title.ts';
+import { nodeAbsoluteName, nodeDefaultName } from './node-content.ts';
 // 画布身份折：让位按**屏上念的那一串**算、id 保证不撞（判据本体在 lib/node-identity.ts）
 import { claimNewNode, takenCanvasNames } from './node-graph-identity.ts';
 // 批量方向的那一份判据（浮窗菜单、右键菜单、组标题条那两颗钮也读这一份）
@@ -67,7 +68,9 @@ export function useNodeOperations({
     function onUpdateNodeTitle(nodeId: string, newTitle: string): string {
         const want = String(newTitle ?? '').trim();
         const final = want ? uniqueNodeTitle(takenCanvasNames(nodes.value as any[], nodeId), want) : '';
-        patchNodeData(nodeId, (d) => { d.title = final; });
+        const before = nodes.value.find((n: any) => String(n.id) === String(nodeId));
+        const base = before ? (nodeDefaultName(before as any) || nodeAbsoluteName(before as any)) : '';
+        patchNodeData(nodeId, (d) => { d.title = final; d.renamed = !!final && final !== base; });
         logger.info('[CanvasPanel] 更新节点标题:', nodeId, want, final !== want ? '→ 让位为 ' + final : '');
         return final;
     }

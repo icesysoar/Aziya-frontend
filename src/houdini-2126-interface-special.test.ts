@@ -10,10 +10,10 @@ describe('接口伪节点：不弹扇形环（用户 2026-12-25：接口是特�
   const bar = read('node-title-bar.ts')
   it('悬停判定对接口伪节点返回 other（不产生 hoveredNode）', () => {
     expect(bar).toMatch(/import \{ isInterfaceNodeId \} from '\.\/node-subgraph-interface\.ts'/)
-    expect(bar).toMatch(/return \(isBlueprintShell\(id\) \|\| isInterfaceNodeId\(id\)\) \? \{ kind: 'other' \}/)
+    expect(bar).toMatch(/if \(id\) return isInterfaceNodeId\(id\) \? \{ kind: 'other' \} : \{ kind: 'node'/)
   })
   it('ringTarget 与持久环都跳过接口伪节点', () => {
-    expect(bar).toMatch(/if \(t && \(isBlueprintShell\(t\.id\) \|\| isInterfaceNodeId\(t\.id\)\)\) return null/)
+    expect(bar).toMatch(/if \(t && isInterfaceNodeId\(t\.id\)\) return null/)
     expect(bar).toMatch(/if \(isInterfaceNodeId\(n && n\.id\)\) continue/)
   })
 })
@@ -49,7 +49,7 @@ describe('锁定蓝图：只点一下（改的只是 selected）不该弹「改�
     const at = nav.indexOf('function stageBlueprintEdit')
     const body = nav.slice(at, at + 1200)
     const iSig = body.indexOf('if (contentSigOfDef(sub) === beforeSig) return;')
-    const iLock = body.indexOf('if (data.locked !== false)')
+    const iLock = body.indexOf('if (data.locked === true)')
     expect(iSig).toBeGreaterThan(-1)
     expect(iLock).toBeGreaterThan(-1)
     expect(iSig).toBeLessThan(iLock)

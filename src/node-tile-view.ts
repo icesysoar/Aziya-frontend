@@ -99,7 +99,6 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   const o = opts || {};
   const displayTitle = o.displayTitle || nodeName;
   const onToggle = typeof o.onToggle === 'function' ? o.onToggle : () => {};
-  const onNameDblclick = typeof o.onNameDblclick === 'function' ? o.onNameDblclick : null;
   const onFlagClick = typeof o.onFlagClick === 'function' ? o.onFlagClick : null;
   const bypassed = isNodeBypassed(props);
   const muted = isNodeMuted(props);
@@ -295,12 +294,22 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
     // 名字在**牌外**（Houdini 原样：牌里只有图标 + 五块切板，节点名画在牌右侧）；onNameDblclick 只由蓝图壳递（双击名字 = 改名）：必须 stopPropagation；否则冒泡到瓦片的 onToggle —— 改个名把人带进子图就是事故。
     // 改名双名（2026-12-18 用户口述原版样式）：新名强对比主行 + 原类型名灰显小字（主题轴 --an-muted-foreground，不硬编码 hex）
     h('span', {
-      class: 'alpha-node__tile-name',
-      onDblclick: onNameDblclick
-        ? (e: MouseEvent) => { e.stopPropagation(); onNameDblclick(e); }
-        : undefined,
+      class: ['alpha-node__tile-name', typeName ? 'has-orig' : ''],
+      title: typeName ? `${displayTitle} · ${typeName}` : displayTitle,
+      'data-node-id': String(props.id),
+      // 单击名字 = Houdini 式改名（2026-12-27）：只报锚点矩形，行内输入框由 CanvasPanel 唯一渲染
+      onClick: (e: MouseEvent) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const root = e.currentTarget as HTMLElement | null;
+        if (!root) return;
+        // 行内框只盖自定义名那一行（Houdini：按原文字高度、横向拉长），不盖灰色绝对名
+        const anchor = (root.querySelector('.alpha-node__tile-name-main') as HTMLElement | null) || root;
+        const r = anchor.getBoundingClientRect();
+        window.dispatchEvent(new CustomEvent('alpha-node-name-edit', { detail: { nodeId: String(props.id), title: displayTitle, rect: { left: r.left, top: r.top, width: r.width, height: r.height } } }));
+      },
     }, typeName
-      ? [displayTitle, h('span', { class: 'alpha-node__tile-name-orig' }, typeName)]
+      ? [h('span', { class: 'alpha-node__tile-name-orig' }, typeName), h('span', { class: 'alpha-node__tile-name-main' }, displayTitle)]
       : displayTitle),
     // Houdini 名字下方参数摘要：被调用数据按数据类型分色 —— 数值/几何/组走蓝，字符串/文件路径走黄
     ...(summary ? [h('span', { class: 'alpha-node__tile-summary' }, summaryValueSpans(summary))] : []),

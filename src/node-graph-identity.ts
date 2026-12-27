@@ -5,14 +5,14 @@
  * 才知道的两个事实：屏上此刻念的是哪一串（`resolveNodeTitle`），以及哪一颗的名字住在参数里
  * （`nameComesFromParam` —— 那些不许被 `data.title` 劫走）。
  */
-import { resolveNodeTitle, nameComesFromParam } from './node-content.ts'
+import { nodeDisplayNames, nameComesFromParam } from './node-content.ts'
 import { nameNewNode } from './node-title.ts'
 import { uniqueNodeIdFrom, dedupeNodeIds, dedupeNodeTitles, fillMissingIds, conflictIds, subgraphScopeOf } from './node-identity.ts'
 type AnyNode = { id?: string; type?: string; data?: Record<string, any> }
 
 /** 屏上此刻念着的那一串 —— 让位按这一串算，不按类型 id 算（两行「加载图像」才是用户看到的重复）。 */
 export function canvasNameOf(node: AnyNode): string {
-  return String(resolveNodeTitle(node) || node?.type || '节点')
+  return String(nodeDisplayNames(node as any).title || node?.type || '节点')
 }
 
 /** 图上已有的名字；`exceptId` 用来在"改这一颗自己的名"时把它自己摘出去。 */

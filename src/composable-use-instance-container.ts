@@ -445,7 +445,7 @@ export function useInstanceContainer(deps: InstanceContainerDeps) {
         const data = containerNode?.data;
         const id = String(data?.blueprintId || '');
         if (!data || !id) { setStatus('这颗不是蓝图引用，没有可保存的节点类型', 'warn'); return false; }
-        if (data.locked !== false) { setStatus('这份引用是锁定的：先 Allow Editing of Contents（允许编辑内容）再改再保存', 'warn'); return false; }
+        if (data.locked === true) { setStatus('这份引用是锁定的：先 Allow Editing of Contents（允许编辑内容）再改再保存', 'warn'); return false; }
         const def = definitionFromContainer(containerNode, id);
         if (!def) { setStatus('这颗引用手里没有内容段，没有可保存的节点类型', 'warn'); return false; }
         // 版本号不因保存而变化（只由显式升版动作改变）；若内容带 __hda 元数据其 upgradeVersion 对齐数据顶层 version

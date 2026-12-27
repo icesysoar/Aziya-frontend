@@ -13,6 +13,8 @@ import { RING_FLYOUT } from './node-ring-geometry.ts';
 import { nodeHasErrorState } from './node-info.ts';
 // 下钻视图里的接口伪节点（Sub-Network Input / Output #N）：特殊对象，不吃普通节点的扇形环（用户 2026-12-25）
 import { isInterfaceNodeId } from './node-subgraph-interface.ts';
+// 节点名显示口径（绝对英文名/自定义名）——扇形环打开时顶部幽灵层复用同一份判据
+import { nodeDisplayNames } from './node-content.ts';
 // 「这一型是产出端」的判据（terminalIdsOf）不住这一层了：收成 5 格扇形之后这一层没有 ▶；判据的两位消费者是节点右键「单独输出」与组标题条那颗运行钮。
 
 export default defineComponent({
@@ -80,11 +82,10 @@ export default defineComponent({
             return (props.nodes || []).find((n) => String(n?.id) === String(id)) || null;
         });
         // 持久环的主人：带蓝色显示旗的节点（Houdini 显示/渲染旗环常显，与悬停无关）。
-        // 蓝图/HDA 壳不画这圈圆盘（用户 2026-12-25：壳上叠出第二个外形；原版 subnet 没有这层）；
-        // 接口伪节点（Sub-Network Input/Output #N）是特殊对象，同样不画
+        // 2026-12-27 用户裁定：HDA 与普通节点同一套扇形环（HDA 只是能装更多内容）；
+        // 只有接口伪节点（Sub-Network Input/Output #N）是特殊对象，不画
         const flaggedNode = computed(() => {
             for (const n of (props.nodes || [])) {
-                if (isBlueprintShell(n && n.id)) continue;
                 if (isInterfaceNodeId(n && n.id)) continue;
                 const halo = nodeHaloForNode(n && n.data);
                 if (halo.disc) return n;
@@ -143,7 +144,7 @@ export default defineComponent({
         // 扇形动作的作用者：悬停中的节点优先（Houdini node ring 跟着指针所指节点走），退回单选（组/遗留调用）
         const ringTarget = computed(() => {
             const t = hoveredNode.value || selectedSingleNode.value;
-            if (t && (isBlueprintShell(t.id) || isInterfaceNodeId(t.id))) return null;
+            if (t && isInterfaceNodeId(t.id)) return null;
             return t;
         });
         function onSetColor(color) {
@@ -163,18 +164,12 @@ export default defineComponent({
         // 事件源：document mousemove（节点/扇形/背景）；判据全在纯函数 planRingHover 里。
         // 环已打开时，指针从节点走到按钮带要穿过两者之间的空隙 —— 把「已悬停节点中心 → rOut」
         // 的圆域也算作 fan（保持不关），否则 100ms 打开的环一移向按钮就关，点不到。
-        /** 蓝图/HDA 壳节点不弹扇形环（Houdini 原版 subnet 上没有这一圈；用户 2026-12-25 裁定） */
-        function isBlueprintShell(id: unknown): boolean {
-            const n = (props.nodes || []).find((x: any) => String(x?.id) === String(id));
-            const d = (n && n.data) || {};
-            return !!(d.blueprintId || d.subgraph || d.isBlueprint);
-        }
         function ringHoverInput(e: MouseEvent): any {
             const t = e.target as Element | null;
             if (t && t.closest && t.closest('.sel-menu-root, .sel-decor-root')) return { kind: 'fan' };
             const nodeEl = t && t.closest ? t.closest('.vue-flow__node') : null;
             const id = nodeEl ? nodeEl.getAttribute('data-id') : null;
-            if (id) return (isBlueprintShell(id) || isInterfaceNodeId(id)) ? { kind: 'other' } : { kind: 'node', nodeId: String(id), ctrl: !!e.ctrlKey };
+            if (id) return isInterfaceNodeId(id) ? { kind: 'other' } : { kind: 'node', nodeId: String(id), ctrl: !!e.ctrlKey };
             if (fanOpen.value && hoveredNode.value) {
                 const pane = document.querySelector('.vue-flow__pane');
                 const b = boxForNode(hoveredNode.value);
@@ -657,6 +652,46 @@ export default defineComponent({
             ]);
         }
 
+        /* 扇形环打开时把节点右侧名字抬到最顶层（2026-12-27 用户：文字不能被扇区遮住，也不遮住对应节点文字）：
+           环层在 .sel-menu-root（z 10001），节点在 .vue-flow 内有自己的层叠上下文，CSS 无法把名字捞出；
+           这里在扇区之后重绘一份同名文字层（位置按节点盒 + zoom 算），原瓦片名用 :has 隐藏，点击幽灵仍可改名。 */
+        function ringNameGhosts() {
+            const zoom = Number(props.viewport && (props.viewport as any).zoom) || 1;
+            const out = [];
+            for (const n of (props.nodes || [])) {
+                if (!n || isInterfaceNodeId(n.id)) continue;
+                if ((n as any).hidden) continue;
+                const b = domBoxForNode(n.id) || dataBoxForNode(n);
+                if (!b || !Number.isFinite(b.maxX)) continue;
+                const names = nodeDisplayNames({ id: n.id, type: n.type || n.data?.nodeType, data: n.data } as any);
+                if (!names.title) continue;
+                const onClick = (e: MouseEvent) => {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    const root = e.currentTarget as HTMLElement | null;
+                    const anchor = (root && root.querySelector ? root.querySelector('.sel-name-ghost__main') : null) as HTMLElement | null;
+                    const r = (anchor || root)?.getBoundingClientRect?.();
+                    if (!r) return;
+                    window.dispatchEvent(new CustomEvent('alpha-node-name-edit', {
+                        detail: { nodeId: String(n.id), title: names.title, rect: { left: r.left, top: r.top, width: r.width, height: r.height } },
+                    }));
+                };
+                out.push(h('div', {
+                    key: String(n.id),
+                    class: ['sel-name-ghost', names.original ? 'has-orig' : ''],
+                    style: {
+                        left: (b.maxX + 7 * zoom) + 'px',
+                        top: ((b.minY + b.maxY) / 2) + 'px',
+                        transform: `translateY(-50%) scale(${zoom})`,
+                    },
+                    onClick,
+                }, names.original
+                    ? [h('span', { class: 'sel-name-ghost__orig' }, names.original), h('span', { class: 'sel-name-ghost__main' }, names.title)]
+                    : [h('span', { class: 'sel-name-ghost__main' }, names.title)]));
+            }
+            return out.length ? h('div', { class: 'sel-name-ghosts' }, out) : null;
+        }
+
         function renderFan(acts, picker) {
             const g1 = fanGeom();
             if (!g1) return null;
@@ -741,10 +776,13 @@ export default defineComponent({
                 }
             } else if (fanNode && !boxOffscreenOf(boxForNode(fanNode))) {
                 const acts1 = fanActions(fanNode);
-                fanVnode = h('div', { class: 'sel-menu-root' }, renderFan(acts1, { rows: [
-                    { label: '图标', colors: DEFAULT_COLORS, onPick: (c) => onSetColor(c), active: (c) => curIconColor.value === c, clear: true },
-                    { label: '节点', colors: DEFAULT_COLORS, onPick: (c) => onSetNodeBg(c), active: (c) => curBgColor.value === c, clear: true },
-                ] }));
+                fanVnode = h('div', { class: 'sel-menu-root' }, [
+                    renderFan(acts1, { rows: [
+                        { label: '图标', colors: DEFAULT_COLORS, onPick: (c) => onSetColor(c), active: (c) => curIconColor.value === c, clear: true },
+                        { label: '节点', colors: DEFAULT_COLORS, onPick: (c) => onSetNodeBg(c), active: (c) => curBgColor.value === c, clear: true },
+                    ] }),
+                    ringNameGhosts(),
+                ]);
             }
             // 落定校验：建立 renderTick 依赖 + 下一帧重算几何（见 scheduleSettleCheck 注）
             void renderTick.value;

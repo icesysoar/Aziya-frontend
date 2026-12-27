@@ -66,7 +66,7 @@ function toNodeCapBlockInline(nodeId, blockType, nodeData) {
 import { resolveBoardRenderers, getBoardRendererFromCache } from './node-board-renderers.ts';
 export { resolveBoardRenderers, getBoardRendererFromCache };
 // 节点内容统一组件 (nodes-66 PM 十次迭代 Part 1): 与 node-capability / widgets 同为 .ts 模块；→ 不拖入 .vue (node:test 直跑安全); 依赖单向 (node-content 不 import 本文件)；本文件把"节点定义查询 + widget 渲染器"注入给它 (依赖倒置), 于是两态的内容与配置控件；逐控件同源, 且不产生 ESM 环；⚠ `nodeDataRevMap` 不在这里取：那一份的真家在 `node-data-rev.ts` 这片叶子（下面 142 行那条 import）；两边都写就把同一个绑定声明了两次 ⇒ **模块解析当场 SyntaxError**（实测：`Identifier 'nodeDataRevMap'；has already been declared`），而 node 是"加载即报错"—— mock 后端起不动 ⇒ 前端拿不到工作流名单；界面读起来就是"所有工作流都空白"。2026-10-06 那次整合把两条 import 都留下了，就是这么坏的；这条由锁 `mock-real-boot.test.ts` 钉着（真起一个后端 + 应答 /api/agents），别再靠肉眼扫
-import { setNodeContentHost, resolveNodeTitle, nodeDataRev } from './node-content.ts';
+import { setNodeContentHost, resolveNodeTitle, nodeDisplayNames, nodeDataRev } from './node-content.ts';
 import { wireInputValues } from './core-wire-values.ts';
 
 // 属性栏/参数区也要说得出「这格被外壳接管了」—— 接管判据只有一份（subgraph-interface；的 widgetTakeover，经 store 接上响应式），这里只是把它递给 node-content，不在那边重算一遍
@@ -795,7 +795,8 @@ function createNodeComponent(nodeDef) {
         // 2026-12-16 接 211 条 Houdini 类型色：包没声明色时按类型兜底（node-type-color.ts）；只影响 --node-color，板体素板不动
         const nodeColor = resolveNodeColor({ declaredColor: props.data?.color, defColor: color, type: nodeName });
         // ui-57 十一次修正: 节点显示标题 = 属性栏「标题」配置 (widgetValues.title, 非空时)；否则回退类型名 —— 属性栏与节点显示保持一致 (chat-dialog 等能力包节点有 title widget)；nodes-66 PM 十次迭代 Part 1: 改为**共享口径** resolveNodeTitle —— 与应用态 dockview；面板标题同源, 否则节点态露出内部 type (chat-dialog) 而应用态是中文名 (对话栏)；两态"内容没对上"的可见根因之一即此
-        const titleText = resolveNodeTitle({ id: props.id, type: nodeName, data: props.data });
+        const names = nodeDisplayNames({ id: props.id, type: nodeName, data: props.data });
+        const titleText = names.title;
         // nodes-29: 读取异步 renderer 就绪信号 (订阅依赖), 就绪后自动重渲染, 无需用户手动折叠
         void appRenderTick.value;
         // 右栏面板等「组件外」写入 node.data 后的刷新信号 (vue-flow 对 data 无深响应)；2026-10-05 性能收口：读**本节点自己的**修订号（nodeDataRevMap，按键粒度）——；全局 ref 会让任何一颗节点的写入触发全部 N 张卡重 diff（O(N)/键入帧）
@@ -807,6 +808,7 @@ function createNodeComponent(nodeDef) {
           nodeRef, sizeStyle, renderResizeHandle, locked: derivedLock.value,
           onExpand: openNodePageFromTile, onFlagClick: toggleFlagFromTile, status: props.data.status || 'idle',
           displayTitle: titleText,
+          origName: names.original,
           // 瓦片也是节点 —— 形状判据从同一个闭包递过去，不在那侧另数一遍 edges
           shapeOf: (name, dir, def) => shapeOf(props.id, name, dir, def),
           // 票04：renderCompactBar 是模块级函数，拿不到 setup 闭包里的 getEdges/getNodes —— 必须以 opts 递进去
@@ -850,7 +852,7 @@ export function foldShownByGroupPorts(shownIn: any[], gpDecl: any): any[] {
 
 export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor, allInputs, allOutputs, opts) {
   // 同 renderAppFormShell —— shapeOf 缺席就退回改动前的圆点形状
-  const { nodeRef = { value: null }, sizeStyle = { value: {} }, locked = false, onExpand = () => {}, displayTitle = nodeName, shapeOf = null, onFlagClick = null } = opts || {};
+  const { nodeRef = { value: null }, sizeStyle = { value: {} }, locked = false, onExpand = () => {}, displayTitle = nodeName, origName = '', shapeOf = null, onFlagClick = null } = opts || {};
   // 端口锚点（Houdini NodeShapes inputs/outputs）：2026-12-18 用户拍板**全形状启用**
   // （旧锚点白名单退役）—— 上下边端口一律按锚点落位：N≤M 居中采样、N>M 沿模板
   // 插值压缩、无表形状（cop/shop/vop）回标准模板（anchorForPort v2 三条例定）；
@@ -934,6 +936,7 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
     ...(locked ? [] : inPorts),
     renderNodeTile(nodeName, nodeDef, props, {
       displayTitle,
+      origName,
       shapeName: _shapeName,
       onToggle: onExpand,
       onFlagClick,

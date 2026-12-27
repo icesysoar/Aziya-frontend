@@ -750,10 +750,8 @@
   --an-plate-border-w: 2px;           /* 板描边宽度 (Houdini GraphBorderWidth 2；高DPI 3 见文件末 media query)。与色分离，宽度归 Houdini */
   --an-plate-border: rgba(255, 255, 255, 0.18);
   --an-plate-sheen: rgba(255, 255, 255, 0.10);   /* 板顶微光 (扁平但有体积) */
-  /* 蓝图 subnet 壳 = Houdini 原版白板（只给蓝图用；普通节点板色不在此处改） */
-  --an-bp-plate: #f0f0f0;
-  /* 蓝图壳第二层（45° 错位的影子板，用户 2026-12-25 原版口径）：暗底上是偏亮的那一层 */
-  --an-bp-shadow: rgba(208, 208, 208, 0.62);
+  /* 蓝图壳本体色跟普通节点同一份 --an-card（随主题）；只多一层 45° 错位影子 */
+  --an-bp-shadow: rgba(255, 255, 255, 0.2);
   /* 接口视觉直径 = 2 × GraphConnectorRadius(0.045) × 牌宽 110 = 9.9px（NodeGraphCommon.inc；1 牌宽 = 1 Houdini 单位）。
      2026-12-21 统一：单点接口与 multi-input 长条同用这一枚；原 7px 是 67px 参考图实测值，未随 110px 牌宽换算。 */
   --an-node-port-size: 9.9px;
@@ -793,7 +791,6 @@
 :root[data-theme='coral'] .node-editor-shell {
   --an-plate-border: rgba(0, 0, 0, 0.22);
   --an-plate-sheen: rgba(255, 255, 255, 0.7);
-  --an-bp-plate: #f7f7f7;
   --an-bp-shadow: rgba(0, 0, 0, 0.16);
   --an-port-rim: rgba(0, 0, 0, 0.28);
   /* ui-57-2: 补齐亮色对偶（键集完备）—— 亮色同样用 GraphPreSelection #bfdbff（与暗档同值） */
@@ -1034,27 +1031,51 @@
   margin-left: 0;
   padding: 0 2px;
 }
-/* 节点名 = **牌右侧、垂直居中**（用户实机对照 Houdini，2026-10-30 截图 + 2026-11-21 二次确认）；⚠ 知识库 07 §5「名字牌外上方」是对 .inc 键名的误读，已按用户实机口径废弃（两次裁决都指向右侧）；本仓牌高 33 ⇒ 字号 13px（33 × 0.40 = 13.2）、与牌右缘间距 7px（110 × 6.7%） */
+/* 节点名 = **牌右侧、垂直居中**（用户实机对照 Houdini，2026-10-30 截图 + 2026-11-21 二次确认）；⚠ 知识库 07 §5「名字牌外上方」是对 .inc 键名的误读，已按用户实机口径废弃（两次裁决都指向右侧）；本仓牌高 33 ⇒ 字号 13px（33 × 0.40 = 13.2）、与牌右缘间距 7px（110 × 6.7%）；改名双名纵排：灰原名在上、主名在下（2026-12-27 Houdini 实拍） */
 .node-editor-shell .alpha-node__tile-name {
   position: absolute;
   left: calc(100% + 7px);
-  /* 2026-12-24 原版 1:1：名字与下方蓝色参数摘要同属牌右侧两行，整体上移 8px 使两行居中 */
-  top: calc(50% - 8px);
+  top: 50%;
   bottom: auto;
   transform: translateY(-50%);
   z-index: 2;
   max-width: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  overflow: hidden;
+  white-space: nowrap;
+  line-height: 1.15;
+  cursor: text;
+  /* Houdini GraphNameText GREY(0.8)，实拍白字；2026-12-24 用户要求节点牌 1:1 按原版还原 */
+  color: var(--an-nodeinfo-value);
+  /* 名称仍是板内唯一的可点文字（单击改名） */
+  pointer-events: auto;
+}
+.node-editor-shell .alpha-node__tile-name-main {
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--an-text-lg);
   font-weight: 600;
   letter-spacing: 0.2px;
-  line-height: 1.2;
-  /* Houdini GraphNameText GREY(0.8)，实拍白字；2026-12-24 用户要求节点牌 1:1 按原版还原 */
+  line-height: 1.15;
   color: var(--an-nodeinfo-value);
-  /* 名称仍是板内唯一的可点文字（拖动/选中靠它，与旧紧凑条一致） */
-  pointer-events: auto;
+}
+.alpha-node__inline-rename-input {
+  padding: 0 5px;
+  border: 1px solid var(--an-primary);
+  border-radius: var(--an-radius-2xs);
+  background: var(--an-card);
+  color: var(--an-nodeinfo-value);
+  font-size: var(--an-text-lg);
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  line-height: 1.15;
+  outline: none;
+  box-sizing: border-box;
+  box-shadow: var(--an-node-shadow, 0 2px 6px rgba(0, 0, 0, 0.25));
 }
 /* 参数摘要 = Houdini 名字下方蓝色一行（GraphDescriptiveNameText #76A8E1，如 `Depth: 1` / `Arms, Body`） */
 .node-editor-shell .alpha-node__tile-summary {
@@ -1197,13 +1218,15 @@
   color: var(--an-error-badge);
 }
 .node-editor-shell .alpha-node-page__icon--error .an-error-tri { width: 40px; height: 40px; }
-/* 改名双名（2026-12-18 用户口述原版样式）：原类型名灰显小字缀在新名后 —— 新名吃
-   .alpha-node__tile-name 的主色（强对比），原名走 muted 色轴，不硬编码 hex */
+/* 改名双名（2026-12-27 Houdini 实拍口径）：灰原名在上一行，自定义主名在下一行；
+   原名走 muted 色轴，不硬编码 hex */
 .node-editor-shell .alpha-node__tile-name-orig {
-  margin-left: 5px;
+  display: block;
+  margin: 0 0 2px 0;
   font-size: var(--an-text-xs2);
   font-weight: 500;
   letter-spacing: 0.2px;
+  line-height: 1.1;
   color: var(--an-muted-foreground);
   opacity: 0.85;
 }
@@ -1772,6 +1795,12 @@
 .node-editor-shell .vue-flow__node.selected { z-index: 10002 !important; }
 /* ═══ v27.2（2026-10-30 用户令「粉圆蓝圆要放在节点和节点接口的最下面」）═══；旧结构坐实的层级缺陷：.vue-flow 自带 z-index:0（独立层叠上下文），一切节点的；z 10002 都困在它里面；.sel-menu-root 是它的兄弟（z 10001）⇒ 上下文内的 10002；压不住上下文外的 10001，盘/环永远盖在一切节点与端口上；修法 = DOM 搬家：粉盘/蓝环 Teleport 进 .vue-flow（NodeTitleBar.renderDecorRoot）；住下面这层 —— z 2：高于点阵网格(0)，低于分组背板(3)与节点视口(4)；节点、端口、连线、分组框全部亮在圆上面。整层 pointer-events:none ——；圆不接任何事件，点击穿透到画布；可点的扇块仍在 z 10001 主层 */
 .sel-decor-root { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+/* 扇形环打开时的顶部名字层（与瓦片名同字体/颜色，z 在扇区之上；原瓦片名隐藏防重影） */
+.sel-name-ghosts { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.sel-name-ghost { position: absolute; display: flex; flex-direction: column; align-items: flex-start; white-space: nowrap; line-height: 1.15; cursor: text; pointer-events: auto; transform-origin: left center; }
+.sel-name-ghost__orig { display: block; margin: 0 0 2px 0; font-size: var(--an-text-xs2); font-weight: 500; letter-spacing: 0.2px; line-height: 1.1; color: var(--an-muted-foreground); opacity: 0.85; }
+.sel-name-ghost__main { font-size: var(--an-text-lg); font-weight: 600; letter-spacing: 0.2px; line-height: 1.15; color: var(--an-nodeinfo-value); }
+.np-canvas:has(.sel-name-ghosts) .alpha-node__tile-name { visibility: hidden; }
 /* ⚠ 这里**不许**把 pointer-events 还给 .sel-ring 本体：它是铺满全幅的 SVG，
    一还就等于整块画布都点不动了。只有扇形本体与色板是可点区。 */
 .sel-menu-root .sel-ring__sector,
@@ -1992,15 +2021,15 @@
   opacity: 1;
   border-color: var(--an-border-strong, var(--an-border));
 }
-/* 选中 = 蓝图色（实色三档里那一档底 + 那一档线），不再借用普通节点的硬边环；块身选中与格内滑块是两件事：块身 = 「这一块被选中了」（浮窗菜单认的就是它）；滑块 = 「我在改这一格」。两者不冲突，也不许互相冒充 */
+/* 选中 = 普通节点同一条环色（--an-node-ring-selected），不再专属蓝图色 */
 .node-editor-shell .alpha-node--subgraph-io.alpha-node--selected {
   border-color: transparent !important;
-  background: var(--an-type-blueprint-soft);
-  box-shadow: 0 0 0 1px var(--an-type-blueprint-line) !important;
+  background: var(--an-hover);
+  box-shadow: 0 0 0 1px var(--an-node-ring-selected) !important;
 }
 .alpha-node--subgraph-io.alpha-node--selected .alpha-sgio__bracket {
   opacity: 1;
-  border-color: var(--an-type-blueprint-line);
+  border-color: var(--an-plate-border);
 }
 /* 边界线：一条中性细横线 + 两端向内容侧折一小段 —— 只说「这一层的边界在这里」，
    不再用类型色横线在画布上画一道（五轮实拍：亮档下那根青绿横线扎眼）。 */
@@ -2637,23 +2666,31 @@
   box-shadow: none;
   box-sizing: border-box;
 }
+/* 接口瓦片颜色跟普通节点同源（--an-card / --an-plate-border / --an-nodeinfo-value），随主题，不写死灰底黑字 */
+.alpha-node.alpha-node--subgraph-io.alpha-node--sgio-tile.alpha-node--selected {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.alpha-node.alpha-node--subgraph-io.alpha-node--sgio-tile.alpha-node--selected .alpha-sgio-tile__plate {
+  box-shadow: 0 0 0 2px var(--an-node-ring-selected), var(--an-node-shadow, 0 1px 2px rgba(0, 0, 0, 0.35));
+}
 .alpha-sgio-tile__plate {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(0, 0, 0, 0.82);
+  border: 1px solid var(--an-plate-border);
   border-radius: 4px;
-  background: #c8c8c8;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  background: var(--an-card);
+  box-shadow: var(--an-node-shadow, 0 1px 2px rgba(0, 0, 0, 0.35));
   box-sizing: border-box;
 }
 .alpha-sgio-tile__num {
   font-size: 13px;
   font-weight: 600;
   line-height: 1;
-  color: #161616;
+  color: var(--an-nodeinfo-value);
   user-select: none;
 }
 .alpha-sgio-tile__label {
@@ -2716,9 +2753,9 @@
   align-items: stretch;
   box-sizing: border-box;
 }
-/* Houdini subnet = 白板（暗主题也是白的那块瓦片；见用户 2026-12-25 原版截图），不是黑卡 */
+/* 板体色与普通节点同源：--node-bg（用户给过才染）→ --an-card（随主题），不再专属白板 */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__plate-body {
-  fill: var(--an-bp-plate);
+  fill: var(--node-bg, var(--an-card));
   /* 柔边投影退役：它在第二层之上再叠一层灰（用户 2026-12-25「上面有重叠的好几个」） */
   filter: none;
 }
@@ -2768,6 +2805,9 @@
   line-height: 0;
   cursor: pointer;
 }
+.node-editor-shell .alpha-node--bp-tile .alpha-node__bp-badge--below-orig {
+  top: calc(50% + 19px);
+}
 .node-editor-shell .alpha-node--bp-tile .alpha-node__bp-badge-dot {
   display: block;
   width: 7px;
@@ -2811,22 +2851,17 @@
 .node-editor-shell .alpha-node--bp-tile .alpha-node__plate-ring {
   display: none;
 }
-/* 轮廓：Houdini 节点是 1px 细黑边（GraphItemBorder: BLACK） */
+/* 轮廓环走普通节点同一条 --an-node-flag-ring 轨道：透明=不画；选中=--an-node-ring-selected；旗标/运行随各自 token，随主题 */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__plate-outline {
-  stroke: rgba(0, 0, 0, 0.8);
-  stroke-width: 1.25px;
-}
-/* 选中：Houdini 选中色 = 亮黄 #EEF81C（GraphItemSelection，NodeGraphLight/Dark.inc 同值），
-   沿真轮廓加粗；不再出青绿圈（原先根 outline 青绿 + plate-ring 青绿 = 两个外形叠着） */
-.node-editor-shell .alpha-node--bp-tile.alpha-node--selected .alpha-node__plate-outline {
-  stroke: #eef81c;
-  stroke-width: 2.5px;
+  stroke: var(--an-node-flag-ring, transparent);
+  stroke-width: 2;
 }
 /* 端口圆点与名牌：蓝图壳与普通节点共用 Houdini GraphConnector 直径令牌，名牌常驻，接口不再被抹掉 */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__handle {
   width: var(--an-node-port-size) !important;
   height: var(--an-node-port-size) !important;
 }
+.node-editor-shell .alpha-node--bp-tile .alpha-node__port-label { display: none; }
 /* 改名输入框盖在牌外名字位置（名字在瓦片段垂直中点，不是整卡中点） */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__bp-title-input {
   position: absolute;

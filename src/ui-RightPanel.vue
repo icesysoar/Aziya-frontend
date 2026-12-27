@@ -25,7 +25,7 @@ const AnSearch = controlOf('search')
 // vue-flow 对 node.data 无深响应: 面板写回 widgetValues 后自身也要重算显示值；故订阅外部写入信号 (必须直取这个叶子模块, 经 node-content 会拼出 ESM 环)
 import { nodeDataRev } from './node-data-rev.ts'
 // 界面类板块节点的「节点内容」预览: 与画布节点同一个 NodeContent (依赖方向单向, 无环 ——；node-content 只 import node-capability / board-renderers / widgets, 不认识本面板)
-import { NodeContent, NodeErrorView, resolveNodeTitle, resolveNodeIcon } from './node-content.ts'
+import { NodeContent, NodeErrorView, resolveNodeTitle, resolveNodeIcon, nodeDisplayNames, nodeAbsoluteName } from './node-content.ts'
 import { nodeErrorDataOfNode, type NodeErrorData } from './node-error-view.ts'
 import { NodeChip } from './node-chip.ts'
 // 合并节点的入线清单住在参数面板（用户 2026-12-21：牌下不该画接口列表）
@@ -295,6 +295,12 @@ const panelFooter = computed(() => {
   return b ? String(b.blockType || b.id || '') : ''
 })
 
+const headerAbsName = computed(() => {
+  if (props.panelMode !== 'node') return ''
+  const n = selectedSingleNode.value
+  return n ? nodeAbsoluteName(n as any) : ''
+})
+
 const panelTitle = computed(() => {
   void nodeDataRev.value
   if (props.panelMode === 'node') {
@@ -302,7 +308,7 @@ const panelTitle = computed(() => {
     if (n === 0) return '工作流概览'
     if (n === 1) {
       // 与节点卡片标题**同一个出口**（node-content 的 resolveNodeTitle）；从前这里手抄了一遍链条（data.title → 能力包默认 → canvas.title → 类型）——；抄的那一份没有 `widgetValues.title` 那一档，也没有"标题等于类型串就当没填"那道 guard；于是画布念一个名字、属性栏念另一个（同一件事两处各写一遍的下场）
-      return resolveNodeTitle(selectedNodes.value[0] as any) || '节点'
+      return nodeDisplayNames(selectedNodes.value[0] as any).title || '节点'
     }
     return '已选中 ' + n + ' 项'
   }
@@ -921,6 +927,7 @@ const MdText = defineComponent({
         />
       </template>
       <template #title>
+        <span v-if="headerAbsName" class="rsp-title-abs" :title="'绝对名（英文节点 ID）'">{{ headerAbsName }}</span>
         <input
           v-if="editingTitle && selectedSingleNode"
           class="rsp-title-input"
@@ -936,8 +943,8 @@ const MdText = defineComponent({
         <PanelFrameTitle
           v-else
           class="rsp-title"
-          :title="panelMode === 'node' && selectedSingleNode ? '双击编辑标题' : ''"
-          @dblclick="startEditTitle"
+          :title="panelMode === 'node' && selectedSingleNode ? '单击编辑标题' : ''"
+          @click="startEditTitle"
         >{{ panelTitle }}</PanelFrameTitle>
       </template>
       <!-- ③ 接口圆点在标题栏：用户原话「扇形菜单会遮挡住，导致看不清……从上面拖动不会遮挡」；顶部最多四颗（四大类），哪一类有输入进来就显示哪一颗，不写「输入」二字；组件本体仍在 PortBusPanel —— 浮窗那一屏挂的是同一份，不写第二套。 -->
@@ -1495,6 +1502,7 @@ const MdText = defineComponent({
 }
 /* 外壳（表面 / 头 / 页签 / 正文滚动）归 BoardShell，宽度与把手归 SidePanel ——
    这一栏不再自画容器与拖拽条。留在这里的只有本栏独有的那几格。 */
+.rsp-title-abs { flex: 0 0 auto; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--an-font-caption); color: var(--an-muted-foreground); margin-right: 6px; }
 .rsp-title-input { width: 100%; min-width: 140px; font: var(--an-font-input); padding: 2px 6px; border: 1px solid var(--an-border); border-radius: 0; background: var(--an-input); color: var(--an-card-foreground); }
 /* 按钮皮肤一律归壳：模板里的按钮都已挂壳按钮基类 azb__btn + an-control-btn（页签挂
    azb__tab + an-control-btn）并带 data-shell-control="button"；下面 rsp-* 只作布局 / 选中态 /

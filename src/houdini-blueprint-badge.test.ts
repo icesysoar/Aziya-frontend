@@ -160,13 +160,14 @@ describe('票05 · 不进破坏旧交互：双击瓦片进子图、选中黄框/
     }
   })
 
-  it('选中仍走亮黄框：根挂 alpha-node--selected，CSS 选中 = #eef81c 沿真轮廓；普通节点外观断言不在本文件动', async () => {
+  it('选中走普通节点同一条环 token（--an-node-flag-ring），不再用专属黄框', async () => {
     const { wrapper } = await mountBlueprint({ locked: true }, true)
     expect(wrapper.find('.alpha-node').classes()).toContain('alpha-node--selected')
     expect(wrapper.find('.alpha-node').classes()).toContain('alpha-node--blueprint')
     expect(wrapper.find('.alpha-node').classes()).toContain('alpha-node--bp-tile')
     const css = read('node-alpha-node-layout-fix.css')
-    expect(css).toMatch(/\.alpha-node--bp-tile\.alpha-node--selected \.alpha-node__plate-outline\s*\{[^}]*stroke:\s*#eef81c/)
+    expect(css).not.toMatch(/\.alpha-node--bp-tile\.alpha-node--selected \.alpha-node__plate-outline/)
+    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__plate-outline\s*\{[^}]*stroke:\s*var\(--an-node-flag-ring,\s*transparent\)/)
     // 普通节点板体规则仍在（--node-bg/--an-card）
     expect(css).toMatch(/\.node-editor-shell \.alpha-node__plate-body\s*\{[^}]*fill:\s*var\(--node-bg,\s*var\(--an-card\)\)/)
     wrapper.unmount()

@@ -199,7 +199,7 @@ export default defineComponent({
             `alpha-node--subgraph-io--${dir}`,
             { 'alpha-node--selected': props.selected },
           ],
-          style: { width: `${Number(data.width) > 0 ? Number(data.width) : SGIO_TILE_W}px`, '--node-color': 'var(--an-type-blueprint)' },
+          style: { width: `${Number(data.width) > 0 ? Number(data.width) : SGIO_TILE_W}px` },
           'aria-label': tileTitle + (p?.label ? ' · ' + p.label : ''),
           title: [tileTitle, p?.label, p?.src, p ? portStateText(dir, p.state) : '', rename ? '双击改名' : ''].filter(Boolean).join(' · '),
           onDblclick: openRename,
@@ -352,9 +352,8 @@ export default defineComponent({
         // 「连入 / 连出」这个词由组件自己带，不吃调用方给的 title —— 那句说的是"这一头干什么"，
         // 而方向是结构事实，换个调用方传了别的说法也不该丢。
         'aria-label': (dir === 'in' ? '连入' : '连出') + (data.title ? ' · ' + data.title : ''),
-        // 类型色沿用蓝图容器那一档：这两块是同一颗容器的内外两面，换一种颜色就读不出「它属于谁」
+        // 接口块不另设专属色：与普通节点同一份皮肤色（覆盖色只用画布/普通节点令牌）
         style: {
-          '--node-color': 'var(--an-type-blueprint)',
           // 宽与格数由派生口给 ⇒ 块摆在哪与它画多宽永远是同一份读数（名字不被压成竖条，也不虚占屏）
           width: `${width}px`,
         },

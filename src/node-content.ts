@@ -18,6 +18,7 @@ import { hdaTypeParmInterface } from './hda-parm-interface-store.ts'
 import { isConvergedOrdinaryNode } from './chat-tristate-rule.ts'
 import { houdiniParmsOfNodeDef } from './houdini-parm-from-def.ts'
 import { h6ShellAppearanceOf } from './h6-preset-appearance.ts'
+import { getLocale } from './ui-i18n.ts'
 // 页壳的总线排（2026-11-29 并档）：与属性栏共用同一个组件，壳只负责挂载
 // 后端（npm run mock）经 engine→registry 链会加载本文件，静态 import .vue 会直接炸 ERR_UNKNOWN_FILE_EXTENSION —— 组件由前端入口经 setPortBusPanelComponent 注册
 let PortBusPanel: any = null
@@ -122,6 +123,93 @@ export function resolveNodeTitle(node: NodeContentNode | null | undefined): stri
     if (disp && String(disp) !== type) return String(disp)
   } catch (e) { logger.warn('node-content', '读节点定义显示名异常:', type, e) }
   return type || String(node.id || '')
+}
+
+/* 节点命名（2026-12-28 用户按 Houdini 纠偏）：灰原名恒为英文 type ID（绝对名），主名=本地默认名或自定义名 */
+export function nodeAbsoluteName(node: NodeContentNode | null | undefined): string {
+  if (!node) return ''
+  const d = (node.data || {}) as Record<string, any>
+  const t = String(node.type ?? d.nodeType ?? d.h6Canonical ?? '').trim()
+  return t || String((node as { id?: unknown }).id ?? '')
+}
+
+export function englishNodeNameOf(type: unknown): string {
+  let t = String(type ?? '').trim()
+  if (!t) return ''
+  if (t.startsWith('canonical::')) t = t.slice('canonical::'.length).replace(/::\d+$/, '')
+  else if (t.startsWith('core.')) t = t.slice('core.'.length)
+  else if (t.includes('/')) t = t.slice(t.lastIndexOf('/') + 1)
+  else if (t.includes('::')) t = t.slice(t.lastIndexOf('::') + 2)
+  else if (t.includes('.')) { const seg = t.split('.'); t = seg.length >= 3 ? seg.slice(1).join(' ') : seg[seg.length - 1] }
+  t = t.replace(/[.\-_]+/g, ' ').replace(/\s+/g, ' ').trim()
+  const words = t.split(' ').map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w)).join(' ')
+  return words || String(type ?? '')
+}
+
+export function zhDefaultNodeName(node: NodeContentNode | null | undefined): string {
+  if (!node) return ''
+  const d = (node.data || {}) as Record<string, any>
+  const type = String(node.type || '')
+  let cap: ReturnType<typeof getNodeCapability> | undefined
+  try { cap = getNodeCapability(type) } catch { cap = undefined }
+  const declaresTitle = !!(cap?.canvas?.widgets && 'title' in (cap.canvas.widgets as Record<string, unknown>))
+  const own = declaresTitle ? d.widgetValues?.title : undefined
+  if (own != null && String(own).trim() !== '') return String(own)
+  if (d.label != null && String(d.label).trim() !== '') return String(d.label)
+  if (d.name != null && String(d.name).trim() !== '') return String(d.name)
+  const h6Label = h6ShellAppearanceOf(type, { ...d, title: undefined })?.label
+  if (h6Label && String(h6Label).trim() !== '') return String(h6Label)
+  try {
+    const capTitle = (cap && (cap.canvas?.title || (cap as any).title)) || ''
+    if (capTitle) return String(capTitle)
+  } catch { /* ignore */ }
+  try {
+    const def = getNodeDef(type)
+    const disp = def?.display_name || def?.name
+    if (disp && String(disp) !== type) return String(disp)
+  } catch { /* ignore */ }
+  return type || String(node.id || '')
+}
+
+export function nodeDefaultName(node: NodeContentNode | null | undefined): string {
+  if (!node) return ''
+  const type = String(node.type || '')
+  return getLocale().startsWith('en') ? englishNodeNameOf(type) : zhDefaultNodeName(node)
+}
+
+function isAutoVariantTitle(title: string, base: string): boolean {
+  if (!title || !base) return false
+  if (title === base) return true
+  if (!title.startsWith(base + ' ')) return false
+  return /^\d+$/.test(title.slice(base.length + 1).trim())
+}
+
+export function nodeIsManuallyRenamed(node: NodeContentNode | null | undefined): boolean {
+  const d = (node?.data || {}) as Record<string, any>
+  const title = String(d.title ?? '').trim()
+  if (!title) return false
+  if (d.renamed === true) return true
+  if (d.renamed === false) return false
+  const type = String(node?.type || '')
+  const bases = [zhDefaultNodeName(node), englishNodeNameOf(type), nodeAbsoluteName(node)]
+  return !bases.some((b) => !!b && isAutoVariantTitle(title, b))
+}
+
+export function nodeDisplayNames(node: NodeContentNode | null | undefined): { title: string; original: string } {
+  if (!node) return { title: '', original: '' }
+  const original = nodeAbsoluteName(node)
+  const rawTitle = String((node.data as Record<string, any> | undefined)?.title ?? '').trim()
+  const base = nodeDefaultName(node) || original
+  if (nodeIsManuallyRenamed(node)) return { title: rawTitle || base, original }
+  if (!rawTitle) return { title: base, original }
+  if (isAutoVariantTitle(rawTitle, base)) return { title: rawTitle, original }
+  const zhBase = zhDefaultNodeName(node)
+  if (zhBase && isAutoVariantTitle(rawTitle, zhBase)) return { title: base + rawTitle.slice(zhBase.length), original }
+  const absBase = nodeAbsoluteName(node)
+  if (absBase && isAutoVariantTitle(rawTitle, absBase)) return { title: base + rawTitle.slice(absBase.length), original }
+  const enBase = englishNodeNameOf(String(node.type || ''))
+  if (enBase && isAutoVariantTitle(rawTitle, enBase)) return { title: base + rawTitle.slice(enBase.length), original }
+  return { title: base, original }
 }
 
 /* 「这一颗的名字住在参数里」—— 与上面 `resolveNodeTitle` 那条链**同一组事实**：没有用户起的 `data.title`、而能力包声明了 `title` 控件、且那一格此刻有值 ⇒ 屏上念的是参数；谁在用这个判断：`graph-identity.ts` 给全图折唯一名时要跳过这些 —— 往它们身上写 `data.title`；等于把名字从参数手里抢走，从此"改了参数里那个标题而画布不跟着改"（参数是用户改的；标签也是用户改的，但两者不是同一格）。跳过的那些仍然占名，别的节点不会去撞它们 */

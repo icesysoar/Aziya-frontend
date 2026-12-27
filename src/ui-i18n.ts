@@ -76,6 +76,10 @@ export function installI18n(app) {
   app.provide('i18n', { t, locale: _locale, setLocale })
 }
 
+export function getLocale() {
+  return _locale.value
+}
+
 export function useI18n() {
   return { t, locale: _locale, setLocale }
 }

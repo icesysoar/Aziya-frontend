@@ -48,22 +48,23 @@ describe('H6 V28 · 同画布网络层切换', () => {
     expect(isNetworkLayerSubgraph(null)).toBe(false)
   })
 
-  it('2. 下钻进入 HDA 后画布就是内部原子网络，不注入接口伪节点与派生线', async () => {
+  it('2. 下钻进入 HDA 后画布是内部原子网络，并铺 Houdini 式接口伪节点与派生线', async () => {
     const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
     const { interfaceNodeDirOf } = await import('./node-subgraph-interface.ts')
     const sub = h6SessionListSubgraph()
     const hda = {
       id: 'wb_list_1', type: 'canonical::session-list::1',
-      data: { title: '对话列表', subgraph: sub, widgetValues: { title: '对话列表' }, inputs: [], outputs: sub.outputs },
+      data: { title: '对话列表', subgraph: sub, widgetValues: { title: '对话列表' }, inputs: sub.inputs, outputs: sub.outputs },
     }
     const s = setup([hda])
     const detail = subgraphEnterDetail(hda)
     expect(detail?.name, '层级名取真实 HDA 名').toBe('对话列表')
     s.vm.enterSubgraphFromEvent(detail)
-    expect(s.nodes.value.map((n: any) => n.id)).toEqual(['in', 'search', 'header', 'items', 'out'])
-    expect(s.edges.value).toHaveLength(4)
-    expect(s.nodes.value.some((n: any) => interfaceNodeDirOf(n.id) !== null), '无子图入口/出口伪节点').toBe(false)
-    expect(s.edges.value.some((e: any) => String(e.source).includes('__sg_') || String(e.target).includes('__sg_')), '无派生接口线').toBe(false)
+    const inner = s.nodes.value.filter((n: any) => interfaceNodeDirOf(n.id) === null)
+    expect(inner.map((n: any) => n.id)).toEqual(['in', 'search', 'header', 'items', 'out'])
+    expect(inner).toHaveLength(5)
+    expect(s.nodes.value.some((n: any) => interfaceNodeDirOf(n.id) !== null), '有子图入口/出口伪节点').toBe(true)
+    expect(s.edges.value.some((e: any) => String(e.source).includes('__sg_') || String(e.target).includes('__sg_')), '有派生接口线').toBe(true)
     expect(s.vm._subgraphStack.value.map((x: any) => x.name)).toEqual(['对话列表'])
     expect(s.vm.rootName.value, '顶层网络名不被子图覆盖').toBe('workbuddy')
     expect(s.workflowName.value).toBe('对话列表')
@@ -72,7 +73,7 @@ describe('H6 V28 · 同画布网络层切换', () => {
     const legacyHda = { ...hda, id: 'wb_input_1', data: { ...hda.data, title: '输入框', subgraph: legacy } }
     const s2 = setup([legacyHda])
     s2.vm.enterSubgraphFromEvent(subgraphEnterDetail(legacyHda))
-    expect(s2.nodes.value.some((n: any) => interfaceNodeDirOf(n.id) !== null), '装机版旧形状也无伪节点').toBe(false)
+    expect(s2.nodes.value.some((n: any) => interfaceNodeDirOf(n.id) !== null), '装机版旧形状也有伪节点').toBe(true)
   })
 
   it('3. 退出网络层写回实例，paramInterface/接口定义不丢，画布恢复顶层', async () => {

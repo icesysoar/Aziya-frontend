@@ -15,7 +15,7 @@ import { currentPageKey } from './wf-workflow-storage.ts';
 import { loadBlueprintDefs } from './node-blueprint-manager.ts';
 import { commitContainerView, isNetworkLayerSubgraph, subgraphEnterDetail } from './node-subgraph-container.ts';
 import { definitionFromContainer, findBlueprintDef, isBlueprintRef } from './node-blueprint-ref.ts';
-import { collectNodeHandleIds } from './node-port-types.ts';
+import { collectNodeHandleIds, handlePortNameOf, handlePortTypeOf, parsePortName, portHandleId } from './node-port-types.ts';
 // 「这一格是插座还是可填字段」两处真事实的取法 —— 把手按浏览器画的那一份认，
 // 字段按控件规格那一份认（与外壳那一行、与内部那一屏同一个读法，不再看"用户填没填过"）
 import { readWidgetSpec } from './node-widget-spec.ts';
@@ -462,7 +462,6 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     function refreshInterfaceView() {
         const ctx = currentContainer();
         if (!ctx) return;
-        if (isNetworkLayerSubgraph(ctx.sub, ctx.containerNode?.type)) return;
         const content = stripInterfaceView(nodes.value, edges.value);
         const cid = String(ctx.containerNode.id);
         const driven = drivenInputIds(ctx.sub.inputs, ctx.outerEdges, cid);
@@ -641,7 +640,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         // 「没改」要先于「锁没锁」判：屏上演生出的这次写回只是顺手做的（例如点一下节点改的只是
         // selected），内容指纹一字未变就不该弹「刚才的改动没有落到任何地方」的假告警。
         if (contentSigOfDef(sub) === beforeSig) return;
-        if (data.locked !== false) {
+        if (data.locked === true) {
             setStatus(
                 `这份蓝图引用是锁定的（「${entry.blueprintName || entry.blueprintId}」）：刚才的改动没有落到任何地方 —— 要改共享定义请先右键「Allow Editing of Contents（允许编辑内容）」，只想改本页就选「解包成本页实例」`,
                 'warn',
@@ -678,6 +677,38 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         if (!containerNode?.data) return;
         containerNode.data.inputs = r.inputs as never;
         containerNode.data.outputs = r.outputs as never;
+    }
+
+    /**
+     * 外部真实连进这颗 HDA 的把手 = 它的接口输入口：补进接口段并绑到内部首原子输入插座。
+     * 这样里面才铺得出 `Sub-Network Input #N`，外面与里面的口数说的是同一件事（不硬造空口）。
+     */
+    function materializeWiredInputs(containerNode: any, outerEdges: any[]) {
+        const sub = containerNode?.data?.subgraph;
+        if (!sub || !isNetworkLayerSubgraph(sub)) return;
+        if (!Array.isArray(sub.inputs)) sub.inputs = [];
+        const inputs = sub.inputs as any[];
+        const cid = String(containerNode.id ?? '');
+        let target: { nodeId: string; handle: string } | null = null;
+        for (const n of (Array.isArray(sub.nodes) ? sub.nodes : [])) {
+            const ids = collectNodeHandleIds(n, getNodeDef) as Set<string>;
+            const def = getNodeDef(n?.type);
+            const first = ids.size ? Array.from(ids)[0] : (def ? '' : 'type:INPUT:STRING');
+            if (first) { target = { nodeId: String(n?.id ?? ''), handle: first }; break; }
+        }
+        let changed = false;
+        for (const e of outerEdges || []) {
+            if (!e || String(e.target ?? '') !== cid) continue;
+            const hid = String(e.targetHandle ?? '');
+            if (!hid) continue;
+            if (inputs.some((p) => p && (String(p.id ?? '') === hid || portHandleId(p.name || p.id, p.type || 'STRING') === hid))) continue;
+            const name = handlePortNameOf(hid) || parsePortName(hid) || hid;
+            const port: Record<string, unknown> = { id: hid, name, label: name, type: handlePortTypeOf(hid) };
+            if (target) port.from = { ...target };
+            inputs.push(port);
+            changed = true;
+        }
+        if (changed) syncShellPorts(containerNode, { inputs, outputs: Array.isArray(sub.outputs) ? sub.outputs : [] });
     }
 
     /**
@@ -917,6 +948,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
             // 为什么要带着走：下钻后画布被内容替换，这些线在屏上看不见，
             // 没有它们就只能把「已被接管」猜成「可能没被接管」——那是界面在说假话。
             const outerEdges = (edges.value || []).filter((e: any) => String(e?.target ?? '') === String(detail.nodeId));
+            materializeWiredInputs(containerNode, outerEdges);
             // 引用与实例从这一步起分得开 —— 层条目带着「这是哪份蓝图的引用、它锁没锁」，
             // 退出时那一句「改动去哪」就按这两个键决定（实例走 data.subgraph，引用走定义或拒绝）。
             // **面包屑与写回落点是同一个条目**，不再各 push 一份。

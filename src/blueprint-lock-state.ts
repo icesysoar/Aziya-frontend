@@ -1,6 +1,6 @@
 // blueprint-lock-state.ts — HDA 1:1 锁/写回状态机与会话内存定义（SPEC §4.2）
 //
-// 三种状态由 data 上的两位决定：locked（默认 true）、bpDirty（未保存改动）。
+// 三种状态由 data 上的两位决定：locked（默认 false，Houdini 未冻结）、bpDirty（未保存改动）。
 //   locked            → 只读，徽标：小圆点实心（锁）
 //   unlocked + clean  → 允许编辑内容，徽标：小圆点空心（开锁）
 //   unlocked + dirty  → 有未保存改动，徽标：小圆点空心 + 蓝点（未保存点）
@@ -23,7 +23,7 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v ?? null)) as T
 /** 该节点当前处于哪一态（三种，互斥）。 */
 export function blueprintBadgeStateOf(data: unknown): BlueprintBadgeState {
   const d = obj(data)
-  if (d.locked !== false) return 'locked'
+  if (d.locked === true) return 'locked'
   return d.bpDirty === true ? 'dirty' : 'unlocked'
 }
 

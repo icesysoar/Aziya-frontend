@@ -1,4 +1,4 @@
-// 2126 回归锁：连线拒绝来回反接（strict） / 属性栏改名与蓝图节点显示同一条链 / 蓝图不弹扇形环
+// 2126 回归锁：连线拒绝来回反接（strict） / 属性栏改名与蓝图节点显示同一条链 / HDA 扇形与普通节点同套
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -17,11 +17,11 @@ describe('属性栏改名 ↔ 节点显示 同一条链', () => {
     const src = read('node-blueprint-container-node.ts')
     expect(src).toMatch(/props\.data\.title\s*\|\|\s*props\.data\.blueprintName/)
   })
-  it('蓝图瓦片传原名给第二行灰显（Houdini 双名）', () => {
+  it('蓝图瓦片传原名给双名灰显（Houdini：灰原名在上，自定义名在下）', () => {
     const src = read('node-blueprint-container-node.ts')
-    expect(src).toMatch(/origName:\s*origName\s*&&\s*origName\s*!==\s*name/)
+    expect(src).toMatch(/origName:\s*names\.original/)
     const tile = read('node-tile-view.ts')
-    expect(tile).toMatch(/o\.origName\s*\?/)
+    expect(tile).toMatch(/alpha-node__tile-name-orig/)
   })
   it('蓝图双击名字也能进子图（不再被改名手势截走）', () => {
     const src = read('node-blueprint-container-node.ts')
@@ -30,10 +30,11 @@ describe('属性栏改名 ↔ 节点显示 同一条链', () => {
   })
 })
 
-describe('蓝图壳不弹扇形环', () => {
-  it('悬停命中蓝图壳时按空白处理', () => {
+describe('HDA 扇形环与普通节点同套（2026-12-27 用户裁定：HDA 也能弹环，只有接口伪节点不弹）', () => {
+  it('只排除接口伪节点，蓝图/HDA 不再被跳过', () => {
     const src = read('node-title-bar.ts')
-    // 2026-12-25：接口伪节点与蓝图壳同样按空白处理（不弹扇形环）
-    expect(src).toMatch(/\(isBlueprintShell\(id\) \|\| isInterfaceNodeId\(id\)\)\s*\?\s*\{\s*kind:\s*'other'\s*\}/)
+    expect(src).not.toMatch(/isBlueprintShell/)
+    expect(src).toMatch(/if \(id\) return isInterfaceNodeId\(id\) \? \{ kind: 'other' \} : \{ kind: 'node'/)
+    expect(src).toMatch(/if \(t && isInterfaceNodeId\(t\.id\)\) return null/)
   })
 })

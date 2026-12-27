@@ -52,8 +52,8 @@ function jsonResp(obj: unknown) {
 }
 
 describe('HDA 1:1 · 三态徽标判据', () => {
-  it('locked / unlocked / dirty 三态互斥，默认（未写 locked）为 locked', () => {
-    expect(blueprintBadgeStateOf({})).toBe('locked')
+  it('locked / unlocked / dirty 三态互斥，默认（未写 locked）为 unlocked（Houdini 未冻结）', () => {
+    expect(blueprintBadgeStateOf({})).toBe('unlocked')
     expect(blueprintBadgeStateOf({ locked: true })).toBe('locked')
     expect(blueprintBadgeStateOf({ locked: false })).toBe('unlocked')
     expect(blueprintBadgeStateOf({ locked: false, bpDirty: true })).toBe('dirty')

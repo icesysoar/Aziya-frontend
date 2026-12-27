@@ -55,9 +55,9 @@ describe('H6 V27 · 属性栏可调与蓝图隔离', () => {
     expect(app).toMatch(/onModeSwitch[\s\S]*exitSubgraphForAppView\(\)/)
   })
 
-  it('5. HDA 蓝图壳接口与名牌可见，不被 6px 与 display:none 抹掉', () => {
+  it('5. HDA 蓝图壳接口圆点可见，名牌按 Houdini 原版隐藏', () => {
     const css = read('src/node-alpha-node-layout-fix.css')
-    expect(css).not.toMatch(/\.alpha-node--bp-tile \.alpha-node__port-label \{ display: none; \}/)
+    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__port-label \{ display: none; \}/)
     const handle = css.match(/\.node-editor-shell \.alpha-node--bp-tile \.alpha-node__handle \{[^}]*\}/)?.[0] || ''
     expect(handle).toContain('var(--an-node-port-size)')
   })

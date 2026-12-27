@@ -1,7 +1,7 @@
 /* blueprint-container-node.ts — vue-flow 子图蓝图容器节点（Batch Q - Q4）：在主画布上代表一个子图蓝图实例，是子图展开/折叠的入口；数据来源 (props.data)：blueprintId（蓝图 UUID，与节点 type 一致）· blueprintName（显示名）· locked（true=锁定，false=可编辑）·；inputs（[{ name, type, linkIds }]）· outputs（[{ name, type, links }]）；⚠ **v29（2026-10-30「瓦片 + 下巴」整卡重做）**：用户贴 Houdini filecache1 实拍定稿 ——；蓝图壳与普通节点**同一颗瓦片**（nodes/node-tile-view.ts 的共享件：5 块切板 + 图标 +；牌外名字 + 右缘旗标；双击瓦片 = 进入子图、双击名字 = 改名），底下多挂一条**下巴；（v29 旧物，票05 已撤；绝对定位挂在瓦片正下方、左右各收 6%）：里面放「蓝图可写的格子」（SubgraphShellRows —— 外部真连的数据格 + 参数提升格）+；引用作用域牌（蓝图·锁定 / 蓝图·写回）+ 内部节点计数 + 「进入」芯片；下巴**不占节点根的布局高度** ⇒ 节点 dimensions 仍是瓦片 —— v28 选中扇形菜单的；同心圆几何原样成立（圆心 = 选区盒中心，不会被下巴拉低）；输出把手仍落瓦片底缘；旧卡那套（标题栏 + body + 底栏 + 收起一行条 + 「−/+」收起钮 + resize 角）随本轮整块退役 ——；「剩下的就跟普通的节点一样」（用户原话）；data.collapsed 旧字段读取方为零，盘上遗留无害；⚠ **v29.1（同日二轮简化，红框实拍定稿）**：下巴不是「卡下面外挂的一片」，是**同一张卡；底部内侧的一条（Houdini filecache 红框：同卡、细线分隔、右端小图标）——v29 首版的；绝对定位外挂卡作废。元素全改**无文字图标**：可写格子（feather grid，有才显示）、；锁状态（闭锁/开锁 = 「可写 or 锁定」，唯一保留的状态信息）、进入（chevron 右）；格子清单（SubgraphShellRows）、「N 节点」计数、文字牌全部不再渲染（「多余的节点；不用写出来」）。下巴**参与节点高度**（不是绝对定位）⇒ 选区盒与 v28 扇形菜单；以整卡（瓦片 + 下巴）为中心，与 Houdini 一致；⚠ **v29.2（同日三轮，红框实拍定稿）**：下巴收成两颗**图标钮** ——；① 四格（feather grid）= **进入**：点击进子图，替代 chevron（Houdini 的格子图标；本来就在下巴右端；可写格子数降级进它的 title）；② 锁 = 点击**切换**锁定/解锁；（data.locked 一位翻转，与右键菜单同一份语义）。chevron 退役；交互沿用 v28 之前已接好的路：双击进子图（subgraphEnterDetail 一份构造）、壳上端口行与提升；参数行的名字与来源路径都读 subgraph-interface 那一份判据（portLabelOf / portNameFromSource）；—— 里面那块边界与外面这颗壳必须说同一个名字。：① 壳上那一屏**只列外部真连上的格；（判据在 buildShellRows 一处）；② 连上那一格渲染的控件与内部**同一份规格**并且 disabled；③（v29 改判）「进入」不再随收起态搬家 —— 它常驻下巴脚线；⚠ **票05（2026-12-26）**：整条下巴退役（DOM 与 CSS 零残留），节点根高度回到瓦片本身（--an-tile-h 33px，不再被下巴撑高）；锁/状态改由**名字下一行的小圆点徽标**（.alpha-node__bp-badge）表达 —— 实心=锁定只读 / 空心=可写 / 空心+蓝点=有未保存改动，点击切换锁定与右键 Allow Editing of Contents / 回锁走同一份语义（blueprint-lock-state.ts · toggleBlueprintLock）；进入仍 = 双击瓦片；选中黄框、旗标槽与普通节点外观不变 */
 import { defineComponent, h, reactive, ref } from 'vue';
 import { Handle, Position, useVueFlow } from '@vue-flow/core';
-import { getPortColor, portHandleId, handlePortNameOf } from './node-port-types.ts';
+import { getPortColor, portHandleId, handlePortNameOf, handlePortTypeOf } from './node-port-types.ts';
 import { portShapeAttrs } from './node-port-shape.ts';
 import { getPortShape } from './node-port-types.ts';
 import { useUiStore } from './ui-store.ts';
@@ -16,6 +16,7 @@ import type { ShellPort } from './node-subgraph-container.ts';
 // v29：瓦片与普通节点**同一颗**（renderCompactBar 共读的共享件）——蓝图壳自己不再长第二份皮肤。
 import { renderNodeTile } from './node-tile-view.ts';
 import { h6ShellAppearanceOf } from './h6-preset-appearance.ts';
+import { nodeDisplayNames } from './node-content.ts';
 import { useNodeResize } from './composable-use-node-resize.ts';
 import { nodeStatus } from './core-execution-status.ts';
 // HDA 1:1 三态徽标（锁 / 开锁 / 开锁+未保存点）的唯一判据；点击圆点走 toggleBlueprintLock（与右键切锁同一语义）
@@ -73,7 +74,7 @@ export default defineComponent({
 
     // 初始化 data
     if (!props.data) props.data = {};
-    if (props.data.locked === undefined) props.data.locked = true;
+    if (props.data.locked === undefined) props.data.locked = false;
     if (!props.data.inputs) props.data.inputs = [];
     if (!props.data.outputs) props.data.outputs = [];
     if (!props.data.widgetValues) props.data.widgetValues = reactive({});
@@ -142,10 +143,11 @@ export default defineComponent({
       // 显示名与属性栏同一条链：属性栏改名写 data.title，节点必须念同一个名字（曾经各念各的）
       const shellView = h6ShellAppearanceOf(String(props.data?.nodeType || props.data?.h6Canonical || ''), props.data);
       const tileShape = shellView?.shape || (props.data?.shape ? String(props.data.shape) : null);
-      const name = String(props.data.title || props.data.blueprintName || shellView?.label || '子图蓝图');
-      const origName = String(props.data.blueprintName || '');
-      const inputs = props.data.inputs || [];
-      const outputs = props.data.outputs || [];
+      const nodeKind = String(props.data?.nodeType || props.data?.h6Canonical || 'canonical::blueprint::1');
+      const names = nodeDisplayNames({ id: String(props.id), type: nodeKind, data: props.data } as any);
+      const name = names.title || String(props.data.title || props.data.blueprintName || shellView?.label || '子图蓝图');
+      let inputs = props.data.inputs || [];
+      let outputs = props.data.outputs || [];
       // 定义里的提升参数接口（名字/类型/默认值/顺序）驱动实例端口与可写格子渲染。
       const subForRows = (props.data as { subgraph?: { nodes?: Array<Record<string, any>> } } | undefined)?.subgraph;
       const promotedParams = readPromotedParams(subForRows || props.data);
@@ -164,6 +166,21 @@ export default defineComponent({
       }
       /* 顶边那一排 = **接口段的每一格都给一颗把手**（，无条件）；（用户第二次实拍驳回「点骑在自己那一行」）：**接口那排点全部留在整个节点的；顶边 / 底边，连没连上都不动位置。** 行只负责名字、来源与那一格的值 */
       const shellEdges = getEdges() as EdgeLike[];
+      // 派生补齐：图上已连到这颗壳的把手都给圆点承接，避免线落回节点中心乱绕
+      const wiredOf = (dir: 'target' | 'source') => {
+        const out: Array<Record<string, unknown>> = [];
+        for (const e of shellEdges) {
+          const id = String(dir === 'target' ? (e.target === props.id ? e.targetHandle : '') : (e.source === props.id ? e.sourceHandle : '') || '');
+          if (!id) continue;
+          out.push({ id, name: handlePortNameOf(id), type: handlePortTypeOf(id) });
+        }
+        return out;
+      };
+      const hasPort = (list: unknown[], p: Record<string, unknown>) => list.some((x: any) => (x?.id || x?.name) === (p.id || p.name) || portHandleId(x?.name || x?.id, x?.type || 'STRING') === (p.id || p.name));
+      inputs = [...inputs];
+      outputs = [...outputs];
+      for (const p of wiredOf('target')) if (!hasPort(inputs, p)) (inputs as unknown[]).push(p);
+      for (const p of wiredOf('source')) if (!hasPort(outputs, p)) (outputs as unknown[]).push(p);
       const drivenIn = drivenInputIds(inputs as ShellPort[], shellEdges, props.id);
       /** 把手 id 的取法只这一处（两种容器两套 id 方案的事实在这里汇合） */
       const handleIdOf = (p: any) => (hasContent ? (p.id || p.name) : portHandleId(p.name || p.id, p.type || 'STRING'));
@@ -247,7 +264,7 @@ export default defineComponent({
       const badgeButton = h('button', {
         type: 'button',
         // nodrag：徽标上按下去是点按，不是拖卡（与改名输入框同一手势约定）
-        class: ['alpha-node__bp-badge', 'alpha-node__bp-badge--' + badge.state, 'nodrag'],
+        class: ['alpha-node__bp-badge', 'alpha-node__bp-badge--' + badge.state, names.original ? 'alpha-node__bp-badge--below-orig' : null, 'nodrag'],
         title: badge.title + ' · ' + hintText() + (writableCount > 0 ? ' · ' + writableCount + ' 个可写格子' : ''),
         'aria-label': badge.aria,
         'data-badge-state': badge.state,
@@ -312,8 +329,8 @@ export default defineComponent({
         renderNodeTile(name, null, props, {
           displayTitle: name,
           shapeName: tileShape,
-          // 原名灰显第二行（Houdini 双名）：只有属性栏改过名（data.title 与原名不同）才出现
-          origName: origName && origName !== name ? origName : '',
+          // 原名灰显在上一行（Houdini 双名）：仅手动改名后出现
+          origName: names.original,
           onToggle: onDoubleClick,
           // 四槽旗标按钮与普通节点同一派发口（显示旗 = 蓝条、锁/忽略/模板各亮各槽）
           onFlagClick: (slot: number, e: MouseEvent) => {

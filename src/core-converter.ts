@@ -175,7 +175,7 @@ function convertNode(lgNode, lookupDef, bpIndex, importFamily = 'qwen21r', bpLib
     const lib = matchBlueprintByShape(bpLibrary, sg);
     data.blueprintId = lib ? lib.key : (sg.id || nodeType);
     data.blueprintName = lib ? lib.name : (sg.name || '子图蓝图');
-    data.locked = sg.state ? (sg.state.locked !== false) : true;
+    data.locked = sg.state ? (sg.state.locked === true) : false;
     data.inputs = Array.isArray(sg.inputs) ? sg.inputs.map(i => ({
       name: i.name || 'input',
       type: Array.isArray(i.type) ? i.type[0] : (i.type || 'STRING'),
