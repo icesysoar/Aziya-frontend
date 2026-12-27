@@ -1,0 +1,54 @@
+# CI 质量门禁：把 CLAUDE.md §5 声称的闸变成机器收口（2026-12-28 接线）
+# 阻塞项 = 当前基线全绿的检查；基线红的（全量单测 6 文件 17 例、check:package CTRL-03 存量违例）
+# 先以 continue-on-error 挂账跑出声量，修绿后删掉 continue-on-error 转阻塞（TODO 标注）。
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22.24.0"
+
+jobs:
+  quality:
+    # 与开发机一致选 Windows：测试与脚本按 Windows 环境开发验证（py 启动器、路径分隔），
+    # 换 runner 平台前先本地在 Linux 跑通全量再迁。
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: typecheck（vue-tsc 全量）
+        run: npm run typecheck
+
+      - name: 判据套件 gate:aziya（含 sop 治理闸 check-sop）
+        run: node scripts/aziya-gates.mjs
+
+      - name: 文档规则闸（端口白名单 / 幽灵命令 / 命令数防漂 / 栏均衡基线）
+        run: node src/dev-vitest-run.ts agent-doc-rules core-zone-balance --cache=false
+
+      # ↓ 已知红基线，暂不阻塞；修绿后删除各自 continue-on-error（TODO: 转阻塞）
+      - name: 全量单测（基线 6 文件红，暂不阻塞）
+        continue-on-error: true
+        run: npm test
+
+      - name: check:package（基线 CTRL-03×276/CTRL-01×1 红，暂不阻塞）
+        continue-on-error: true
+        run: npm run check:package

@@ -212,6 +212,9 @@ if (isMain) {
   const appearance = spawnSync(process.execPath, appearanceArgs, { cwd: ROOT, stdio: 'inherit' })
   if (appearance.status !== 0) { failed = true; console.log('[gate:aziya] appearance 防再生 FAIL') } else console.log('[gate:aziya] appearance 防再生 PASS')
 
+  const sop = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'check-sop.mjs')], { cwd: ROOT, stdio: 'inherit' })
+  if (sop.status !== 0) { failed = true; console.log('[gate:aziya] sop 治理 FAIL') }
+
   if (pkgArg) {
     const pkgDir = path.resolve(ROOT, pkgArg.slice('--pkg='.length))
     const mod = await import(new URL('../src/shell-package-contract.ts', import.meta.url).href)
