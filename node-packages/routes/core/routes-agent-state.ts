@@ -421,7 +421,7 @@ export function handleAgentStateRoutes(ctx: AgentStateRouteContext): boolean {
     } else {
       add('壳不认业务包', true, '装机态无 src/，跳过（该项在源码态审核）')
     }
-    // ⑤ 源码态：新增多行块注释警告（CLAUDE.md:19「注释一律单行」只约束新增；全量判红会误伤历史存量）
+    // ⑤ 源码态：新增多行块注释警告（壳侧约定：新增注释不写多行块；只查 git diff 新增行，不判历史存量）
     if (fs.existsSync(srcDir)) {
       try {
         const diff = execFileSync('git', ['diff', 'HEAD', '--unified=0', '--', 'src'], { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
@@ -430,7 +430,7 @@ export function handleAgentStateRoutes(ctx: AgentStateRouteContext): boolean {
           if (!line.startsWith('+') || line.startsWith('+++')) continue
           if (/^\+\s*\/\*/.test(line) && !/\*\/\s*$/.test(line)) offenders.push(line.trim().slice(0, 60))
         }
-        add('新增注释单行', offenders.length === 0, offenders.length ? `${offenders.length} 处新增多行块注释（CLAUDE.md:19 约束）：${offenders[0]}…—— 请拆成单行` : '工作区新增注释无多行块注释')
+        add('新增注释单行', offenders.length === 0, offenders.length ? `${offenders.length} 处新增多行块注释（壳侧约定）：${offenders[0]}…—— 请拆成单行` : '工作区新增注释无多行块注释')
       } catch (error) {
         add('新增注释单行', true, `跳过（git diff 不可用：${error instanceof Error ? error.message.slice(0, 40) : '?'}）`)
       }

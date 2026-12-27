@@ -7,7 +7,7 @@
 
 - **这是应用壳，不是业务应用。** `package.json` 自述 `Aziya Shell`：「业务能力由安装后 node-packages 目录提供」。
 - 发布包只装壳 + 规范：`dist-electron/electron-builder.yml` 的 `files`/`extraResources` 只带 `node-packages/PACKAGE-CONTRACT.md`、`README.md` 与 `aziya.package.schema.json`，不带任何业务包。
-- 装机态默认 `external`（`src/sys-packages-mode.ts:8-11`）；开发态默认 `bundled`（编译期包表），仅作排障口子。
+- 装机态默认 `external`（`src/sys-packages-mode.ts` 的 `resolvePackagesMode()`）；开发态默认 `bundled`（编译期包表），仅作排障口子。
 - 判断「改动是否越界」的唯一标准：**它是否让壳依赖了某个具体业务节点？** 是 → 拒绝。
 
 ## 1. 边界（硬约束）
@@ -16,7 +16,6 @@
 - Electron 窗口、托盘、设置、用户数据根、安装包构建。
 - 外置节点包扫描、装载、启用/禁用、卸载；节点画布、端口、控件、Board 渲染与执行引擎。
 - Agent / MCP 自动化接口（`shell_*` 工具）。
-- 代码禁止超过一行的的备注，如有多于一行的的需要停下手头工作，优先处理这些备注。
 
 ### 包负责
 - 节点定义、参数控件、端口、应用态 Board、业务逻辑、后端执行器、包内静态资源、版本与权限声明。
@@ -39,7 +38,7 @@
 | 位置 | `<安装目录>/node-packages/<id>/` | 仓内 `node-packages/<slug>/`、`system-seed/node-packages/` |
 | 清单 | `package.json`，`specVersion: 2` | `node.json` + `executor.ts` + `index.ts` + `Board.vue` |
 | 入口 | `index.mjs` 导出 `register(ctx)`，可选 `server.mjs` | `apply(scope)`，编译期 glob 装载 |
-| 状态 | 当前实装 **31 个**（规范包 `specVersion: 2`；仓内跟踪 30 + 本地样包 `example-node` 不进仓） | 404 + 401 个文件已移出公开仓库（备份 `F:/临时/Aziya_v1_assets_backup_20261128`），本地保留仅供转换，禁止新增 |
+| 状态 | 当前实装 **31 个**顶层 v2 包目录（不含 `_template` 骨架与 gitignore 的本地样包 `example-node`；数字会漂，核验命令见 §6） | 404 + 401 个文件已移出公开仓库（备份 `F:/临时/Aziya_v1_assets_backup_20261128`），本地保留仅供转换，禁止新增 |
 
 - 新节点一律 v2。v1 素材只减不增；迁移顺序：最小 v2 包 → 装载/注册/执行/卸载验收 → 逐块搬业务 → 删旧 `apply`/`executor.ts`/`host-map`。
 - **v2 包必须满足 `node-packages/PACKAGE-CONTRACT.md` 的七条硬规则（contract-11）**，缺一条就不装载：
@@ -52,7 +51,7 @@
   ⑦ 包内必须自带 `PACKAGE-CONTRACT.md` 副本且版本不落后（规则随包走，包被拷走也能自解释）。
 - **规则本体必须出现在安装目录**（不只是源码树）：`extraFiles` 把 4 份规范 + `_template/` 摆到 `$INSTDIR\node-packages\`；启动时 `src/sys-package-docs.ts` 再从 `resources\node-packages\` 同步一次（升级 `RMDir /r`、用户手删都能自愈）。
 - 判定实现只有一份：`src/shell-package-contract.ts`，三处调用者（扫描接口 / 后端执行器装载 / `check:package`）共用，文档与代码同版本（`contract-N`）。
-- v2 目录名必须等于 `manifest.id`；`manifest.types` 是节点类型的唯一声明；`register(ctx)` 实际注册的类型必须与之一致（`src/shell-package-runtime.ts:88-133`）。
+- v2 目录名必须等于 `manifest.id`；`manifest.types` 是节点类型的唯一声明；`register(ctx)` 实际注册的类型必须与之一致（`src/shell-package-runtime.ts` 的 `registerShellPackage()`）。
 - 类型名、端口名、输出键发布后不得静默改名；改名必须升主版本并提供迁移说明。
 
 ## 3. 运行模式
@@ -64,8 +63,8 @@
 
 ### 装机后投放（应用态）
 
-- **节点包根** = `<安装目录>/node-packages/<id>/`（exe 旁）。launcher 启动时 `mkdir` + `W_OK` 检查（`sys-electron-main.ts:569-577`）；只装载 `specVersion=2`，旧包忽略。同目录下 `PACKAGE-CONTRACT.md` / `README.md` / `AGENTS.md` / `aziya.package.schema.json` / `_template/` 是规范与骨架、`registry.json` 是登记表（都不是包；`.` / `_` 开头的目录不扫描）。`<安装目录>/resources/node-packages/` 是同一批规范的只读副本，同时充当启动播种的源头。
-- **工作流根** = 默认 `C:\Users\<名>\.aziya\data\workflows\<page>.json`（`core-workspace-roots.ts:18-23`）；装机态可用 `AZIYA_DATA_ROOT` + `AZIYA_PRIVATE_ROOT` 覆盖（两个必须同时给，否则半隔离）。**禁止把工作流写进安装目录** —— 那是用户数据，不在程序区。
+- **节点包根** = `<安装目录>/node-packages/<id>/`（exe 旁）。launcher 启动时 `mkdir` + `W_OK` 检查（`src/sys-electron-main.ts` 的 `boot()`）；只装载 `specVersion=2`，旧包忽略。同目录下 `PACKAGE-CONTRACT.md` / `README.md` / `AGENTS.md` / `aziya.package.schema.json` / `_template/` 是规范与骨架、`registry.json` 是登记表（都不是包；`.` / `_` 开头的目录不扫描）。`<安装目录>/resources/node-packages/` 是同一批规范的只读副本，同时充当启动播种的源头。
+- **工作流根** = 默认 `C:\Users\<名>\.aziya\data\workflows\<page>.json`（`src/core-workspace-roots.ts` 的 `defaultWritableRoots()`）；装机态可用 `AZIYA_DATA_ROOT` + `AZIYA_PRIVATE_ROOT` 覆盖（两个必须同时给，否则半隔离）。**禁止把工作流写进安装目录** —— 那是用户数据，不在程序区。
 - **包内预设工作流由壳物化**：`src/sys-node-package-bootstrap.ts` 在每次后端启动时扫描 → 校验 → 把 `workflows/*.json` 铺到工作流根（只补不覆盖，用户改过的以用户为准），并重建 `registry.json`；包删掉后它种下的图与 `package-data/<id>/` 一起清。
 - 生效方式：包放入目录后重启应用或点节点包面板 ⟳；工作流走 `POST /api/workflows/import`（归一 + 同名不覆盖）或落盘后重新打开。
 - 顺序铁律：先包装载成功 → `shell_node_catalog` 能查到 type → 再导入引用该 type 的工作流，否则节点被隐形表滤掉。
@@ -86,6 +85,8 @@
 9. **契约是硬闸。** 写包前读 `node-packages/PACKAGE-CONTRACT.md`；`npm run check:package` 判红就是不能交付，禁止绕过闸改包。装机器上不合规的包**不装载**（节点、预设工作流、后端执行器全不出现），不是警告后照跑。
 
 ## 4.1 端口段（2026-11-29 用户裁定：dev 端口改 33366）
+
+本规则由 `src/agent-doc-rules.test.ts` 机器强制（33366 白名单 + 全 src 禁 8100/8101）。
 
 | 端口 | 归属 | 说明 |
 |---|---|---|
@@ -146,19 +147,19 @@
 | 2 迁移 | 叶子→枢纽逐包迁 | `grep -rl '"specVersion": 2' node-packages --include=package.json \| wc -l` |
 | 3 切耦合 | 清 src 静态引用、副本、死依赖 | `grep -rl 'node-packages/' src --include='*.ts' --include='*.vue' \| wc -l` |
 
-当前基线（2026-12-23）：v2 规范包 **31 个**（`specVersion: 2`：24 个 util + pure-fn + 3 个 sub-* + example-node + workbuddy-workflow + wq-blueprint；仓内跟踪 30，本地样包 example-node 不进仓）；src 引用 `node-packages/` 的文件 **144 个**（其中 39 个是测试）；死依赖 `@codemirror/*`(6)、`echarts`（src 零 import）已移除；业务 SDK `@larksuiteoapi/node-sdk`、`qrcode` 只服务 bridge 包。业务素材自 2026-12-20 重新纳入版本管理（前端构建直接从 `node-packages/**` import，CI 干净检出不能缺）；`system-seed/`、`node-packages/example-node/` 仍忽略。
+当前基线（2026-12-27 实测；两个数都会漂，以本表核验命令为准）：顶层 v2 包目录 **31 个** = 24 个 util-* + pure-fn + 3 个 sub-*（array-filter/json-map/text-clean）+ h6-canonical-nodes + workbuddy-workflow + wq-blueprint（`_template/my-node` 骨架与 gitignore 的本地样包 example-node 不算，故 `grep -rl '"specVersion": 2'` 会多报 2）；src 引用 `node-packages/` 的文件 **180 个**（其中测试 77、非测试 103）；死依赖 `@codemirror/*`(6)、`echarts`（src 零 import）已移除；业务 SDK `@larksuiteoapi/node-sdk`、`qrcode` 只服务 bridge 包。业务素材自 2026-12-20 重新纳入版本管理（前端构建直接从 `node-packages/**` import，CI 干净检出不能缺）；`system-seed/`、`node-packages/example-node/` 仍忽略。
 
 ## 7. 已知陷阱
 
-- `bundled` 档的动态 import 必须用**字面量 specifier**（`sys-main.ts:253-260`）；改成运行时拼 URL 会被 Vite 当静态资源内联成 `data:video/mp2t`，CSP 直接拒。
+- `bundled` 档的动态 import 必须用**字面量 specifier**（`src/sys-main.ts` 里那句 `await import('../node-packages/bundled-registry.ts')`）；改成运行时拼 URL 会被 Vite 当静态资源内联成 `data:video/mp2t`，CSP 直接拒。
 - 端口是真 Dre：顶部输入 / 底部输出，左右不提供接口；widget 型口双写 `widgets` + `ports.input`，纯数据口只进 `ports.input`。
 - 设计 token 单一落点：同名变量跨文件同档不同值会触发 R13/R16 预算门（只许减）。
-- `vite.config.ts:380` 注释称 markdown-it/katex 已卸载，与 `package.json` 事实矛盾；实际仍在用，勿据注释删依赖。
+- markdown-it / katex 仍在 `package.json` 依赖里，且被 `src/ui-markdown.ts` 实际 import 使用；`vite.config.ts` 里只有一处「vendor-markdown 移出首屏预载」的分包说明，没有任何「已卸载」的注释 —— 勿据旧记忆删依赖。
 - `dist-new/`、`dist-pkg/` 为本地构建快照，已加入 gitignore，不进公开仓库。
 
-## 7.5 文件治理：黏菌规则（SOP.md，2026-12-24 起生效）
+## 7.5 文件治理：黏菌规则（`sop/`，2026-12-24 起生效）
 
-本项目采用 SOP.md 黏菌逻辑管理文件访问。物理目录不变，逻辑地图与足迹账在 `sop/`。以下规则为硬约束：
+本项目采用黏菌逻辑管理文件访问，开机引导见 `sop/README.md`。物理目录不变，逻辑地图与足迹账在 `sop/`。以下规则为硬约束：
 
 1. **先看图再干活**：动文件前先读 `sop/sop-workspace.yaml` 挂载图，按任务命中 1-2 个域；禁止对 `src/`、`node-packages/` 全量扫描。
 2. **禁扫区**：`.scratch/`、`.tmp/`、`out/`、`dist*`、`build/`、`node_modules/` 不属于任何挂载域，任务未明确指向一律不读不写。
@@ -171,4 +172,4 @@
 
 - 2026-11-28：初版。基于 v2 包规范、装机态 external 判定、多专家共识（100%）确立「发布态纯壳、源码态待纯化」路线。
 - 2026-11-28：公开仓库纯化。注释层清理净减约 1638 行；v1 业务素材（404 + 401 文件）移出 git 跟踪并加忽略规则，备份在仓库外；README / CHANGELOG 同步为纯壳口径；多专家二轮共识 100%。
-- 2026-12-24：新增 §7.5 黏菌规则（SOP.md 文件治理），落地物在 `sop/`（地图 + 足迹账 + 实战笔记 + 校验工具）。
+- 2026-12-24：新增 §7.5 黏菌规则（文件治理），落地物在 `sop/`（地图 + 足迹账 + 实战笔记 + 校验工具）。

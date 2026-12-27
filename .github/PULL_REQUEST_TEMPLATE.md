@@ -17,7 +17,6 @@
 | Gate | Result |
 |---|---|
 | `npm run check:package -- <path>` | <!-- PACKAGE=OK / N/A --> |
-| `npm run diff:node` | <!-- pass / fail / N/A --> |
 | `npm run typecheck` | <!-- pass / fail --> |
 | `npm test` | <!-- pass / fail --> |
 | `npm run dist:parity` | <!-- pass / fail / N/A --> |

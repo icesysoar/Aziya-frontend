@@ -180,7 +180,6 @@ Per-package acceptance uses `shell_node_catalog`, `shell_node_add`, `shell_node_
 | Command | Check |
 |---|---|
 | `npm run check:package -- <path>` | Manifest schema, directory/id match, entry points, evaluation-time side effects, 50 MB cap, port whitelist, types/executors consistency. Must print `PACKAGE=OK`. |
-| `npm run diff:node` | Definition drift against the compatibility baseline |
 | `npm run typecheck` | Full type check |
 | `npm test` | Unit tests |
 | `npm run dist:parity` | Distribution output consistency |

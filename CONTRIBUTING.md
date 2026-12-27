@@ -28,7 +28,6 @@ Run the relevant gates and paste the results:
 
 ```bash
 npm run check:package -- <package-path>   # only when a package is involved; must print PACKAGE=OK
-npm run diff:node                         # when node definitions changed
 npm run typecheck
 npm test
 npm run dist:parity                       # when build or packaging changed
