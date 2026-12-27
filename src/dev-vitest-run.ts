@@ -81,8 +81,10 @@ if (!vitest) {
   console.error('[vitest-run] 启动失败（startVitest 返回 undefined）')
   process.exit(1)
 }
-const failed = vitest.state.getCountOfFailedTests()
-const files = vitest.state.getFiles().length
+const fileStates = vitest.state.getFiles()
+const files = fileStates.length
+const countFailedCases = (tasks: any[]): number => tasks.reduce((n, t) => n + (t.type === 'test' && t.result?.state === 'fail' ? 1 : 0) + countFailedCases(t.tasks || []), 0)
+const failedCases = fileStates.reduce((n, f) => n + countFailedCases(f.tasks || []), 0)
 await vitest.close()
 // 零命中不是通过：include/filter 配错时 startVitest 不报错，必须判红，避免把 0 passed 当绿
 if (files === 0) {
@@ -90,4 +92,4 @@ if (files === 0) {
   process.exit(1)
 }
 // 显式 exitCode：`startVitest` 是编程入口，它不会替调用方设进程退出码
-process.exit(failed > 0 ? 1 : 0)
+process.exit(failedCases > 0 ? 1 : 0)

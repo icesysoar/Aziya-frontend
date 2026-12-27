@@ -68,7 +68,11 @@ const PreviewTile = defineComponent({
       const p = props.preview
       if (!p?.ok) return null
       const label = String(p.label || '预览')
-      return h('div', { class: 'hda-module-preview-tile' }, [
+      return h('div', {
+        class: 'hda-module-preview-tile alpha-node alpha-node--blueprint alpha-node--bp-tile',
+        'data-shape': String(p.shape || 'rect'),
+        style: '--node-color: var(--an-type-blueprint);',
+      }, [
         renderNodeTile(label, null, { id: 'hda-module-preview', data: { shape: p.shape, title: label } }, {
           displayTitle: label,
           shapeName: String(p.shape || 'rect'),

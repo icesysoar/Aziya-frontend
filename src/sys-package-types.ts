@@ -28,13 +28,14 @@ export interface TypesResolution {
   gap: string | null
 }
 
-/**
- * 派生表（值不是字面量数组，而是 `.map()` 之类算出来的）唯一能求值的入口。
- * 这一张表**只列模块与导出名**，类型名单本身仍住在包自己那份文件里 ⇒ 改了包不用回来改名单。
- * 求值有风险就用它挡一道：只允许没有副作用的数据模块（`family-defs.ts` 只 `import type`，实测可在 Node 单独求值）。
- */
-const DERIVED_TABLES: Record<string, { file: string, export: string }> = {
-  'wq-blueprint': { file: 'family-defs.ts', export: 'WQ_NODE_TYPES' },
+/** 派生表声明由包自己放在 `derived-types.json`，壳侧不登记任何业务包 id */
+function derivedTableSpecOf(slug: string, srcRoot: string): { file: string, export: string } | null {
+  const p = path.join(srcRoot, slug, 'derived-types.json')
+  if (!fs.existsSync(p)) return null
+  try {
+    const j = JSON.parse(fs.readFileSync(p, 'utf8')) as { file?: unknown, export?: unknown }
+    return typeof j.file === 'string' && typeof j.export === 'string' ? { file: j.file, export: j.export } : null
+  } catch { return null }
 }
 
 const q = (s: string) => `'${s}'`
@@ -132,13 +133,13 @@ function resolveIdent(srcRoot: string, slug: string, indexSrc: string, name: str
 }
 
 /**
- * 求值包自己那份派生表（只走 DERIVED_TABLES 里登记过的数据模块）。
+ * 求值包自己那份派生表（只走包内 derived-types.json 登记过的数据模块）。
  * 两条通道：① 直接 `import()`（`node src/scripts/...` 那一侧走这条，Node 原生剥类型）；
  * ② 起一个 Node 子进程求值 —— vite/vitest 的模块图加载不了仓库外的 .ts 绝对路径（实测
  * 「Failed to load url …」），而判据不能因为宿主不同就给两种答案（装配期读数必须两边一致）。
  */
 async function evalDerivedTable(slug: string, srcRoot: string): Promise<{ values: string[], from: string } | null> {
-  const spec = DERIVED_TABLES[slug]
+  const spec = derivedTableSpecOf(slug, srcRoot)
   if (!spec) return null
   const p = path.join(srcRoot, slug, spec.file)
   if (!fs.existsSync(p)) return null
@@ -161,7 +162,7 @@ async function evalDerivedTable(slug: string, srcRoot: string): Promise<{ values
 /**
  * 构建期把一枚包的类型清单读全。梯子按顺序，每一级都记来源：
  * ① `node.json` 的 `name`（家族包是数组）② `index.ts` 里 `types:` 的字面量
- * ③ `types:` 里的标识符（同文件或同包兄弟文件的常量）④ 派生表求值（`DERIVED_TABLES` 登记过的）。
+ * ③ `types:` 里的标识符（同文件或同包兄弟文件的常量）④ 派生表求值（包内 derived-types.json 登记过的）。
  */
 export async function resolvePackageTypes(slug: string, srcRoot: string): Promise<TypesResolution> {
   const out: TypesResolution = { types: [], via: [], declaredEmpty: false, gap: null }

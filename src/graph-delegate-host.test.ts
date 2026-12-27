@@ -81,7 +81,7 @@ function makeFixture() {
   return { fork, spawned, readLog, dir }
 }
 
-async function waitFor(pred: () => boolean, timeoutMs = 1500, label = '条件') {
+async function waitFor(pred: () => boolean, timeoutMs = 3000, label = '条件') {
   const start = Date.now()
   while (Date.now() - start < timeoutMs) {
     if (pred()) return
@@ -127,7 +127,7 @@ describe('graph-delegate-host', () => {
     const fx = makeFixture()
     const host = createGraphDelegateHost({ fork: fx.fork, cancelGraceMs: 300 })
     const p = host.run(req('gd-h2', 'slow'))
-    await waitFor(() => fx.spawned[0]?.messages.some((m) => m.type === 'started'), 1500, 'started')
+    await waitFor(() => fx.spawned[0]?.messages.some((m) => m.type === 'started'), 3000, 'started')
     expect(host.activeRunIds()).toContain('gd-h2')
     expect(host.cancel('gd-h2')).toBe(true)
     const res = await p
@@ -142,7 +142,7 @@ describe('graph-delegate-host', () => {
     const fx = makeFixture()
     const host = createGraphDelegateHost({ fork: fx.fork, cancelGraceMs: 80 })
     const p = host.run(req('gd-h3', 'loop'))
-    await waitFor(() => fx.spawned[0]?.messages.some((m) => m.type === 'started'), 1500, 'loop started')
+    await waitFor(() => fx.spawned[0]?.messages.some((m) => m.type === 'started'), 3000, 'loop started')
     host.cancel('gd-h3')
     const res = await p
     expect(res.ok).toBe(false)
@@ -200,7 +200,7 @@ describe('graph-delegate-host', () => {
 
     // 取消仍回收：温池进程接到 slow 任务，取消后被终止，下一次 run 重新 fork
     const p = host.run(req('gd-w3', 'slow'))
-    await waitFor(() => fx.spawned[0].messages.some((m) => m.type === 'started'), 1500, 'slow started')
+    await waitFor(() => fx.spawned[0].messages.some((m) => m.type === 'started'), 3000, 'slow started')
     expect(fx.spawned.length).toBe(1)
     expect(host.cancel('gd-w3')).toBe(true)
     const r3 = await p

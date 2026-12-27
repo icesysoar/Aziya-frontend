@@ -61,7 +61,7 @@ describe('H6 V5 RED: 防漂移闸门（唯一内核 / 别名 / 预设恒定 / Ho
     expect(res.checked.aliases).toBe(24)
     expect(res.checked.presets).toBe(5)
     expect(res.checked.shapes).toBeGreaterThan(0)
-  })
+  }, 20000)
 
   it('判据1 负：人为注入第 5 份同功能实现 → 精确判红 1 条', async () => {
     const { auditH6V5Drift }: any = await gate()

@@ -4,6 +4,7 @@
  */
 :root {
   --an-wb-surface: var(--an-card);
+  --an-wb-card: var(--an-card);
   --an-wb-surface-soft: var(--an-bg-soft);
   --an-wb-border: var(--an-border);
   --an-wb-border-strong: var(--an-border-strong);

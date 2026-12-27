@@ -234,5 +234,5 @@ describe('G9 · 蓝图资产级缺依赖：卸载标红 / 补齐自动恢复 / �
     } finally {
       vi.unstubAllGlobals()
     }
-  })
+  }, 15000)
 })

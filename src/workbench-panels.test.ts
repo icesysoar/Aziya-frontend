@@ -488,8 +488,8 @@ describe('接线、图标与 1:1 样式边界', () => {
 
   it('运行时注入 ctx.panels 且全局样式入口按序导入 token + 面板样式', () => {
     const runtime = read('src/shell-package-runtime.ts')
-    expect(runtime).toMatch(/panels:\s*ShellWorkbenchPanelsApi/)
-    expect(runtime).toMatch(/panels:\s*shellWorkbenchPanels/)
+    expect(runtime).toMatch(/panels:\s*ShellPackagePanelsApi/)
+    expect(runtime).toContain('...shellWorkbenchPanels,')
     const main = read('src/sys-main.ts')
     expect(main).toContain("import './workbench-tokens.css'")
     expect(main).toContain("import './workbench-panels.css'")
@@ -596,9 +596,9 @@ describe('接线、图标与 1:1 样式边界', () => {
     }
     expect(block('.an-wb__head')).toMatch(/height:\s*33px/)
     expect(block('.an-wb-commit__box')).toMatch(/height:\s*27px/)
-    expect(block('.an-wb-commit__box')).toMatch(/border-radius:\s*5px/)
+    expect(block('.an-wb-commit__box')).toMatch(/border-radius:\s*var\(--an-radius-ms\)/)
     expect(block('.an-wb-btn')).toMatch(/height:\s*30px/)
-    expect(block('.an-wb-count')).toMatch(/border-radius:\s*999px/)
+    expect(block('.an-wb-count')).toMatch(/border-radius:\s*var\(--an-radius-pill\)/)
     expect(block('.an-wb-group__head')).toMatch(/height:\s*22px/)
     expect(block('.an-wb-row')).toMatch(/height:\s*22px/)
     expect(block('.an-wb-graphrow')).toMatch(/min-height:\s*22px/)
@@ -1161,16 +1161,16 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
   it('B3 composer CSS：浅灰 12px 大圆角、textarea64/13、send28/6、菜单向上240px', () => {
     const text = css()
     const composer = text.match(/\.an-wb-chat__composer\s*\{[^}]*\}/)?.[0] || ''
-    expect(composer).toMatch(/border-radius:\s*12px/)
+    expect(composer).toMatch(/border-radius:\s*var\(--an-radius-lg\)/)
     expect(composer).toMatch(/margin:\s*0 12px 10px/)
     expect(composer).toMatch(/padding:\s*4px 6px 6px/)
     const input = text.match(/\.an-wb-chat__input\s*\{[^}]*\}/)?.[0] || ''
     expect(input).toMatch(/min-height:\s*64px/)
-    expect(input).toMatch(/13px/)
+    expect(input).toMatch(/font:\s*var\(--an-text-base2\)/)
     const send = text.match(/\.an-wb-chat__send[^{]*\{[^}]*\}/)?.[0] || ''
     expect(send).toMatch(/width:\s*28px/)
     expect(send).toMatch(/height:\s*28px/)
-    expect(send).toMatch(/border-radius:\s*6px/)
+    expect(send).toMatch(/border-radius:\s*var\(--an-radius-m\)/)
     expect(text).toMatch(/\.an-wb-composer-menu\s*\{[^}]*position:\s*fixed[^}]*z-index:\s*var\(--an-z-popover,\s*10050\)[^}]*\}/)
     expect(text).toMatch(/\.an-wb-composer-menu\[data-composer-menu="plus"\]\s*\{[^}]*width:\s*208px/)
   })
@@ -1286,7 +1286,7 @@ describe('agentChat 对齐原版 Trae CN：CSS 裁剪与字形注册', () => {
     expect(menu, '浮窗 fixed + z-index 走 --an-z-popover').toMatch(/position:\s*fixed/)
     expect(menu).toMatch(/z-index:\s*var\(--an-z-popover,\s*10050\)/)
     expect(menu, '主面板 padding 6px + 圆角 12px').toMatch(/padding:\s*6px/)
-    expect(menu).toMatch(/border-radius:\s*12px/)
+    expect(menu).toMatch(/border-radius:\s*var\(--an-radius-lg\)/)
     expect(menu, 'popover 背景 + 浮层阴影').toMatch(/background:\s*var\(--an-popover, var\(--an-wb-surface\)\)/)
     expect(menu).toMatch(/box-shadow:\s*var\(--an-shadow-float\)/)
     expect(text, 'hidden 生效').toMatch(/\.an-wb-composer-menu\[hidden\]\s*\{[^}]*display:\s*none/)
@@ -1475,7 +1475,7 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     const keys = origKeys(vnode)
     for (const k of ['approvalManual', 'approvalAuto', 'approvalFullAccess', 'settings']) expect(keys).toContain(k)
     expect(findAll(vnode, (v) => classOf(v).includes('an-wb__more-item-desc')).length).toBeGreaterThanOrEqual(4)
-    expect(css(), 'menuTitle 样式 12-13px').toMatch(/\.an-wb__more-menu-title\s*\{[^}]*font-size:\s*1[23]px[^}]*\}/)
+    expect(css(), 'menuTitle 字号走壳 token').toMatch(/\.an-wb__more-menu-title\s*\{[^}]*font-size:\s*var\(--an-text-base\)[^}]*\}/)
     expect(css(), 'menuTitle 下边距 6-8px').toMatch(/\.an-wb__more-menu-title\s*\{[^}]*margin-bottom:\s*[678]px[^}]*\}/)
   })
 
@@ -1516,7 +1516,7 @@ describe('D 原版 Trae SOLO SVG 图标化', () => {
     ;((more as VNode).props as any).onClick()
     expect(clicked, '点击回包 onMenuMore').toBe(1)
     expect(css(), '标题行 flex').toMatch(/\.an-wb__more-menu-title\s*\{[^}]*display:\s*flex[^}]*\}/)
-    expect(css(), '了解更多小号').toMatch(/\.an-wb__more-menu-more\s*\{[^}]*font-size:\s*1[012]px[^}]*\}/)
+    expect(css(), '了解更多字号走壳 token').toMatch(/\.an-wb__more-menu-more\s*\{[^}]*font-size:\s*var\(--an-text-xs\)[^}]*\}/)
     expect(css(), '了解更多 hover accent').toMatch(/\.an-wb__more-menu-more:hover\s*\{[^}]*color:\s*var\(--an-wb-accent\)[^}]*\}/)
   })
 

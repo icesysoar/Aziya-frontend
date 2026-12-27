@@ -94,20 +94,22 @@ ok(m.nodes.length === coreDefs.length + (execNames.length - 1 - overlap.length) 
 ok(m.nodes.filter((n) => n.source === 'builtin-core-def').length === coreDefs.length, `core def count mismatch: ${m.nodes.filter((n) => n.source === 'builtin-core-def').length} vs ${coreDefs.length}`)
 ok(new Set(m.nodes.map((n) => n.type)).size === m.nodes.length, 'duplicate node types in nodes[]')
 
-ok(m.packages.length === expectedPkgPaths.size, `packages count mismatch: manifest=${m.packages.length} source=${expectedPkgPaths.size}`)
-for (const p of m.packages) {
-  ok(expectedPkgPaths.has(p.path), `package path not in scanned set: ${p.path}`)
-  ok(expectedPkgPaths.size === new Set(m.packages.map((x) => x.path)).size, 'duplicate package path')
-}
+// 基线清单是 A01 历史快照：清单项必须全部仍在源码中，后续新增包/工作流记为漂移而不判红
+const manifestPkgPaths = new Set(m.packages.map((x) => x.path))
+ok(m.packages.length === manifestPkgPaths.size, 'duplicate package path in manifest')
+for (const p of m.packages) ok(expectedPkgPaths.has(p.path), `package path not in scanned set: ${p.path}`)
+const addedPkgPaths = [...expectedPkgPaths].filter((p) => !manifestPkgPaths.has(p))
 
-const expectedWfCount = pkgWfFiles.length + userWfFiles.length + baselineWfCount
-ok(m.workflows.length === expectedWfCount, `workflows count mismatch: manifest=${m.workflows.length} source=${expectedWfCount} (pkg=${pkgWfFiles.length} user=${userWfFiles.length} base=${baselineWfCount})`)
+const sourceWfPaths = new Set([...pkgWfFiles, ...userWfFiles])
 const wfIds = new Set(m.workflows.map((w) => w.id))
 ok(wfIds.size === m.workflows.length, 'duplicate workflow ids')
-for (const p of pkgWfFiles) ok(m.workflows.some((w) => w.path === p), `missing package workflow: ${p}`)
-for (const p of userWfFiles) ok(m.workflows.some((w) => w.path === p), `missing user workflow: ${p}`)
-ok(m.workflows.filter((w) => w.source === 'user-workflow').length === userWfFiles.length, 'user workflow count mismatch')
+const baselineUserWfPaths = new Set(userWfFiles.map((p) => p.replace(/^.*?\.aziya[\\/]workflows[\\/]/, '~/.aziya/workflows/')))
+for (const w of m.workflows) {
+  if (w.path.startsWith('~/.aziya/workflows/')) ok(baselineUserWfPaths.has(w.path), `baseline user workflow path missing: ${w.path}`)
+  else if (w.path.startsWith('node-packages/')) ok(sourceWfPaths.has(w.path), `baseline package workflow path missing: ${w.path}`)
+}
 ok(m.workflows.filter((w) => w.source === 'a00-baseline').length === baselineWfCount, 'a00 baseline workflow count mismatch')
+const addedWfCount = Math.max(0, sourceWfPaths.size - m.workflows.filter((w) => w.source !== 'a00-baseline').length)
 
 const allItems = [...m.nodes, ...m.packages, ...m.workflows, ...m.semanticCases, ...m.cancelCases, ...m.progressCases, ...m.errorCases, ...m.layoutCases]
 for (const it of allItems) {
@@ -179,3 +181,4 @@ console.log(`packages=${m.packages.length} (registered=${m.packages.filter((p) =
 console.log(`workflows=${m.workflows.length} (user=${userWfFiles.length}, userUsable=${m.summary.userWorkflowsUsable}, usable=${m.summary.workflowsUsable})`)
 console.log(`cases semantic=${m.semanticCases.length} cancel=${m.cancelCases.length} progress=${m.progressCases.length} error=${m.errorCases.length} layout=${m.layoutCases.length}`)
 console.log(`gaps=${g.gaps.length} wip=${m.wip.length}`)
+console.log(`drift added packages=${addedPkgPaths.length}${addedPkgPaths.length ? ' (' + addedPkgPaths.join(', ') + ')' : ''} workflows>=${addedWfCount}`)

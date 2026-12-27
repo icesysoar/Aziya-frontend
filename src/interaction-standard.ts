@@ -23,8 +23,7 @@ export const SHORTCUT_WHITELIST: readonly ShortcutWhitelistEntry[] = [
   { file: 'src/node-comment-layer.ts', reason: '注释卡片内联文本编辑的控件监听（Esc 取消 / Ctrl+Enter 提交），不是全局快捷键' },
   { file: 'src/node-number.ts', reason: '方向键/翻页键调节数字输入控件的控件监听' },
   { file: 'src/node-select.ts', reason: '下拉选择控件的方向键/Enter/Esc 导航监听' },
-  { file: 'src/node-select-menu.ts', reason: '浮层容器壳 AnMenuPop/createMenuShell 的 Esc 关闭监听（浮层归壳）' },
-  { file: 'src/node-info.ts', reason: 'Node Info 浮窗 Esc 关闭监听（Houdini info window 失焦/关闭）' },
+  { file: 'src/ui-overlay-manager.ts', reason: '浮层管理器统一 Esc 关闭监听（外点/Esc/互斥唯一出处）' },
   { file: 'src/node-slider.ts', reason: '滑块控件的方向键/Home/End 调节监听' },
   { file: 'src/node-subgraph-io-node.ts', reason: 'Enter/Esc 结束内联编辑的控件监听' },
   { file: 'src/node-toggle.ts', reason: 'Space/Enter 激活开关控件的可访问性监听' },
@@ -34,12 +33,12 @@ export const SHORTCUT_WHITELIST: readonly ShortcutWhitelistEntry[] = [
   { file: 'src/ui-AppTopShell.vue', reason: 'Esc 关页签右键菜单；Ctrl+1/2 切编排/应用顶层模式，不在画布命令表' },
   { file: 'src/ui-ColorPickerModal.vue', reason: '取色弹窗 Esc 关闭监听' },
   { file: 'src/ui-ConfirmDialog.vue', reason: '确认对话框 Esc/Enter 取消/确认监听' },
-  { file: 'src/ui-PortFamilyMenu.vue', reason: '端口族菜单 Esc 关闭监听' },
   { file: 'src/ui-ShellBrowserView.vue', reason: '内嵌浏览器自身快捷键（标签/刷新/查找/缩放/F12/前进后退），独立产品面' },
   { file: 'src/ui-tab-menu.ts', reason: 'Tab 节点菜单内方向键/Enter/Esc 导航监听' },
   { file: 'src/ui-find-dialog.ts', reason: 'Find 对话框 / Quick Navigate 浮层内 Enter/Esc/方向键导航监听' },
   { file: 'src/ui-ImageCropModal.vue', reason: '图片裁剪弹窗方向键平移监听' },
   { file: 'src/workbench-panels.ts', reason: '工作台面板内 Enter 提交与 Ctrl+S 保存当前工作台编辑器，非画布命令' },
+  { file: 'src/node-canvas-panel.ts', reason: '画布内联重命名控件 Enter 提交 / Esc 取消监听，不是全局命令判定' },
 ]
 
 const NAMED_KEYS = new Set([

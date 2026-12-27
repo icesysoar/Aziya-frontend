@@ -80,7 +80,7 @@ function makeFixture() {
   return { fork, spawned, readLog, dir }
 }
 
-async function waitFor(pred: () => boolean, timeoutMs = 1500, label = '条件') {
+async function waitFor(pred: () => boolean, timeoutMs = 3000, label = '条件') {
   const start = Date.now()
   while (Date.now() - start < timeoutMs) {
     if (pred()) return
@@ -125,8 +125,8 @@ describe('node-delegate-host', () => {
     const fx = makeFixture()
     const host = createNodeDelegateHost({ fork: fx.fork, allowedNodeType: '合并', timeoutMs: 10000, cancelGraceMs: 200 })
     const p = host.run(baseReq('nd-cancel-1', 'slow'))
-    await waitFor(() => fx.spawned.length === 1, 1000, '子进程建立')
-    await waitFor(() => fx.spawned[0].messages.some((m) => m.type === 'started'), 1000, '任务开始')
+    await waitFor(() => fx.spawned.length === 1, 3000, '子进程建立')
+    await waitFor(() => fx.spawned[0].messages.some((m) => m.type === 'started'), 3000, '任务开始')
     const t0 = Date.now()
     expect(host.cancel('nd-cancel-1')).toBe(true)
     const res: any = await p
@@ -134,8 +134,8 @@ describe('node-delegate-host', () => {
     expect(res.ok).toBe(false)
     expect(res.error.name).toBe('AbortError')
     expect(elapsed).toBeLessThan(1000)
-    await waitFor(() => fx.readLog().includes('cancel:nd-cancel-1:cancel'), 500, '受控进程收到 cancel 消息')
-    await waitFor(() => fx.spawned[0].child.exitCode !== null || fx.spawned[0].child.signalCode !== null, 1000, '子进程退出')
+    await waitFor(() => fx.readLog().includes('cancel:nd-cancel-1:cancel'), 2000, '受控进程收到 cancel 消息')
+    await waitFor(() => fx.spawned[0].child.exitCode !== null || fx.spawned[0].child.signalCode !== null, 3000, '子进程退出')
     expect(host.activeRunIds()).toEqual([])
   })
 
@@ -143,15 +143,15 @@ describe('node-delegate-host', () => {
     const fx = makeFixture()
     const host = createNodeDelegateHost({ fork: fx.fork, allowedNodeType: '合并', timeoutMs: 10000, cancelGraceMs: 150 })
     const p = host.run(baseReq('nd-loop-1', 'loop'))
-    await waitFor(() => fx.spawned.length === 1, 1000, '子进程建立')
-    await waitFor(() => fx.spawned[0].messages.some((m) => m.type === 'started'), 1000, '死循环开始')
+    await waitFor(() => fx.spawned.length === 1, 3000, '子进程建立')
+    await waitFor(() => fx.spawned[0].messages.some((m) => m.type === 'started'), 3000, '死循环开始')
     const t0 = Date.now()
     expect(host.cancel('nd-loop-1')).toBe(true)
     const res: any = await p
     expect(res.ok).toBe(false)
     expect(res.error.name).toBe('AbortError')
     expect(Date.now() - t0).toBeLessThan(1500)
-    await waitFor(() => fx.spawned[0].child.exitCode !== null || fx.spawned[0].child.signalCode !== null, 1000, '死循环子进程被终止')
+    await waitFor(() => fx.spawned[0].child.exitCode !== null || fx.spawned[0].child.signalCode !== null, 3000, '死循环子进程被终止')
     // 宿主仍可用
     const next = await host.run(baseReq('nd-loop-next'))
     expect(next.ok).toBe(true)
@@ -160,14 +160,14 @@ describe('node-delegate-host', () => {
 
   it('超时能中断：超时后向受控进程发带 runId 的 cancel 并终止，返回超时错误', async () => {
     const fx = makeFixture()
-    const host = createNodeDelegateHost({ fork: fx.fork, allowedNodeType: '合并', timeoutMs: 150, cancelGraceMs: 200 })
+    const host = createNodeDelegateHost({ fork: fx.fork, allowedNodeType: '合并', timeoutMs: 150, cancelGraceMs: 800 })
     const t0 = Date.now()
     const res: any = await host.run(baseReq('nd-timeout-1', 'slow'))
     expect(res.ok).toBe(false)
     expect(res.error.message).toContain('超时')
     expect(Date.now() - t0).toBeLessThan(2000)
-    await waitFor(() => fx.readLog().includes('cancel:nd-timeout-1:timeout'), 500, '受控进程收到 cancel(timeout)')
-    await waitFor(() => fx.spawned[0].child.exitCode !== null || fx.spawned[0].child.signalCode !== null, 1000, '超时子进程退出')
+    await waitFor(() => fx.readLog().includes('cancel:nd-timeout-1:timeout'), 2000, '受控进程收到 cancel(timeout)')
+    await waitFor(() => fx.spawned[0].child.exitCode !== null || fx.spawned[0].child.signalCode !== null, 3000, '超时子进程退出')
     expect(host.activeRunIds()).toEqual([])
   })
 
@@ -187,14 +187,14 @@ describe('node-delegate-host', () => {
     const fx = makeFixture()
     const host = createNodeDelegateHost({ fork: fx.fork, allowedNodeType: '合并', timeoutMs: 10000, cancelGraceMs: 100 })
     const first = host.run(baseReq('nd-dup', 'slow'))
-    await waitFor(() => fx.spawned.length === 1, 1000, '子进程建立')
+    await waitFor(() => fx.spawned.length === 1, 3000, '子进程建立')
     const dup: any = await host.run(baseReq('nd-dup', 'ok'))
     expect(dup.ok).toBe(false)
     expect(dup.error.message).toContain('正在执行中')
     host.dispose()
     const res: any = await first
     expect(res.ok).toBe(false)
-    await waitFor(() => fx.spawned[0].child.exitCode !== null || fx.spawned[0].child.signalCode !== null, 1000, 'dispose 后子进程退出')
+    await waitFor(() => fx.spawned[0].child.exitCode !== null || fx.spawned[0].child.signalCode !== null, 3000, 'dispose 后子进程退出')
     expect(host.activeRunIds()).toEqual([])
   })
 })

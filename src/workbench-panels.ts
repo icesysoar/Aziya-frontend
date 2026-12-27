@@ -3013,8 +3013,8 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         h('span', { class: 'an-wb__spacer' }),
         composer.model
           ? (modelItems.length
-              ? composerToolButton({ menuKey: 'model', marker: 'data-composer-model', iconAfter: 'chevronDown', label: str(composer.model.label) })
-              : composerToolButton({ marker: 'data-composer-model', iconAfter: 'chevronDown', label: str(composer.model.label), onClick: () => composer.model?.onSelect?.() }))
+              ? composerToolButton({ menuKey: 'model', marker: 'data-composer-model', icon: str(composer.model.icon) || 'cpu', iconAfter: 'chevronDown', label: str(composer.model.label) })
+              : composerToolButton({ marker: 'data-composer-model', icon: str(composer.model.icon) || 'cpu', iconAfter: 'chevronDown', label: str(composer.model.label), onClick: () => composer.model?.onSelect?.() }))
           : null,
         // 原版无独立回形针按钮：包已不再传 onAttach，兼容保留但不占据底行顺序
         composer.microphone

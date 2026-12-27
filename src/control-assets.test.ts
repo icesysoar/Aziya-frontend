@@ -323,14 +323,21 @@ describe('dropdownPanelAsset：下拉面板容器资产（唯一实现 createMen
     pointerdown(outside)
     expect(onClose).toHaveBeenCalledTimes(1)
 
-    // Esc：onClose 且 preventDefault
+    // 外点已由浮层管理器关闭并注销：再按 Esc 不再二次触发
+    expect(escapeDoc().defaultPrevented).toBe(false)
+    expect(onClose).toHaveBeenCalledTimes(1)
+
+    // 新开一只面板：Esc → onClose 且 preventDefault
+    const onClose2 = vi.fn()
+    mountVNode(dropdownPanelAsset({ open: true, onClose: onClose2, children: h('div', { class: 'panel-list' }, '项') }), true)
+    await ready()
     const ev = escapeDoc()
-    expect(onClose).toHaveBeenCalledTimes(2)
+    expect(onClose2).toHaveBeenCalledTimes(1)
     expect(ev.defaultPrevented).toBe(true)
 
     // 非 Esc 不触发
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }))
-    expect(onClose).toHaveBeenCalledTimes(2)
+    expect(onClose2).toHaveBeenCalledTimes(1)
   })
 
   it('根事件监听透传、panelRef 收到根元素、卸载后不再响应 Esc/外点', async () => {
