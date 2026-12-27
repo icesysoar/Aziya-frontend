@@ -95,7 +95,7 @@ export function createEvoxDataApi(root: string = resolveEvoxRoot()): EvoxDataApi
       const db = new DatabaseSync(abs, { readOnly: true })
       try {
         const stmt = db.prepare(sql)
-        const raw = Array.isArray(params) && params.length ? stmt.all(...params) : stmt.all()
+        const raw = Array.isArray(params) && params.length ? stmt.all(...(params as any[])) : stmt.all()
         const rows = (raw || []).slice(0, MAX_ROWS).map((r: any) => {
           const o: Record<string, unknown> = {}
           for (const k of Object.keys(r || {})) o[k] = r[k]

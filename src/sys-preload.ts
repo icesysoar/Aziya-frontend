@@ -139,6 +139,10 @@ contextBridge.exposeInMainWorld('electron', {
   readFileText: (abs: string) => ipcRenderer.invoke('file:read-text', abs),
   // 读本地图片为 data URL（节点包 ctx.readFileDataUrl 用）：主进程校验绝对路径/普通文件/图片白名单/大小上限
   readFileDataUrl: (abs: string, opts?: { maxBytes?: number }) => ipcRenderer.invoke('file:read-data-url', abs, opts || {}),
+  // REQ-11 原生剪贴板写入（节点包 ctx.clipboard.writeText 用）：只递字符串，主进程 clipboard.writeText；非字符串主进程回 false
+  clipboardWriteText: (text: string) => ipcRenderer.invoke('clipboard:write-text', text),
+  // REQ-11 另存文本文件（节点包 ctx.saveTextFile 用）：主进程 showSaveDialog + 写文件；取消 {saved:false,canceled:true}
+  saveTextFile: (opts: { title?: string; defaultName?: string; content: string; mime?: string }) => ipcRenderer.invoke('file:save-text', opts || {}),
   // 设置那一屏的独立窗口。开 = show（主进程已预热/没有则现装配），关 = hide 不销毁
   openSettingsWindow: () => ipcRenderer.invoke('settings:open-window'),
   closeSettingsWindow: () => ipcRenderer.invoke('settings:close-window'),

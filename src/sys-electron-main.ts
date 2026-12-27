@@ -1,6 +1,6 @@
 'use strict'
 /* electron-main.ts — Electron 主进程（启动器）。原 src/electron/main/main.ts；流程（复刻原 IcesyAgent 桌面端）：1. 解析后端配置（mock / real）；2. spawn() 启动后端（server）—— 并剥离 ELECTRON_RUN_AS_NODE 修复旧坑；3. 等待后端就绪（健康检查）；4. 创建主窗口，加载 Vue 渲染层（dev → Vite；打包 → dist/index.html）；产物布局（esbuild bundle → src/electron/out/main.cjs，package.json main 指向）：__dirname = <root>/src/electron/out；- preload.cjs       同目录产物；- app-icon.ico      <root>/src/（窗口/任务栏/托盘多尺寸图标：16-48 BMP + 256 PNG；扁平化后与 main.cjs 同级）；- tray-icon.png     <root>/src/electron/（托盘兜底 png，相对 out/ 上跳一级, 与项目根层级无关）；- dist/index.html   <root>/dist/（Vite 构建产物；经 launcher-core 的 PROJECT_ROOT 定位；不再按 __dirname 上跳固定级数，搬家/打包皆免疫） */
-import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, nativeTheme, screen, shell, protocol, session, utilityProcess } from 'electron, Notification } from 'electron'
+import { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, dialog, nativeTheme, screen, shell, protocol, session, utilityProcess, Notification, clipboard } from 'electron'
 import { stat } from 'node:fs/promises'
 import { extname, isAbsolute, normalize } from 'node:path'
 // shell 浏览器宿主（合并修复 2026-10-09：-X theirs 覆盖 import 块而调用点幸存，此处补回）
@@ -1447,6 +1447,35 @@ ipcMain.handle('file:read-data-url', async (_e, abs: string, opts?: { maxBytes?:
   if (st.size > cap) throw new Error(`图片超过 ${Math.round(cap / 1024 / 1024)}MB 上限，请压缩后重试`)
   const bytes = await fs.promises.readFile(abs)
   return { path: abs, name: path.basename(abs), mime, dataUrl: `data:${mime};base64,${bytes.toString('base64')}`, bytes: bytes.length }
+})
+
+// REQ-11 原生剪贴板写入（节点包 ctx.clipboard.writeText 用）：只收字符串，非字符串直接 false（不抛错）；主进程落系统剪贴板
+ipcMain.handle('clipboard:write-text', (_e, text: unknown) => {
+  if (typeof text !== 'string') return false
+  try {
+    clipboard.writeText(text)
+    return true
+  } catch { return false }
+})
+
+// REQ-11 另存文本文件（节点包 ctx.saveTextFile 用）：content 只收字符串且 ≤20MB；showSaveDialog 选目标路径 + fs 写文件；
+// 取消 → { saved: false, canceled: true }；失败 → { saved: false }（不抛错，包侧只认这枚安全结构）
+ipcMain.handle('file:save-text', async (_e, p?: { title?: string; defaultName?: string; content?: unknown; mime?: string }) => {
+  if (!p || typeof p !== 'object' || typeof p.content !== 'string') return { saved: false }
+  if (Buffer.byteLength(p.content, 'utf8') > 20 * 1024 * 1024) return { saved: false }
+  const host = BrowserWindow.fromWebContents(_e.sender) ?? mainWindow
+  if (!host) return { saved: false }
+  try {
+    const rawName = typeof p.defaultName === 'string' ? path.basename(p.defaultName.trim().replace(/[\\/]+/g, path.sep)) : ''
+    const defaultName = rawName && rawName !== '.' && rawName !== '..' ? rawName : 'untitled.txt'
+    const r = await dialog.showSaveDialog(host, {
+      title: typeof p.title === 'string' && p.title ? p.title : '保存文本文件',
+      defaultPath: defaultName,
+    })
+    if (r.canceled || !r.filePath) return { saved: false, canceled: true }
+    await fs.promises.writeFile(r.filePath, p.content, 'utf8')
+    return { saved: true, path: r.filePath }
+  } catch { return { saved: false } }
 })
 
 // 系统托盘：后台运行图标 + 菜单（显示 / 退出）

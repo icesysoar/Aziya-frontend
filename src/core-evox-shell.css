@@ -1,0 +1,169 @@
+/* core-evox-shell.css — REQ-04/05 壳侧富控件与 EvoX 四区布局样式唯一落点
+ * 只消费 --an-* 设计 token，明暗/高对比自动跟随；包内不再自绘四区框架与审批 split button。 */
+.azb__evox-split {
+  display: inline-flex;
+  align-items: stretch;
+  position: relative;
+  gap: 2px;
+}
+.azb__evox-split__primary { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.azb__evox-split__toggle {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  min-width: 28px;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.azb__evox-split__menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: var(--an-z-popover, 10050); }
+.azb__evox-split__items { display: flex; flex-direction: column; gap: 2px; min-width: 180px; }
+.azb__evox-split__item { width: 100%; justify-content: flex-start; text-align: left; }
+.azb__evox-split__item.is-selected { color: var(--an-accent-foreground); background: var(--an-accent); }
+
+.azb__evox-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  background: var(--an-sidebar);
+  border-right: 1px solid var(--an-border);
+}
+.azb__evox-rail__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--an-radius-sm, 4px);
+  background: transparent;
+  color: var(--an-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.azb__evox-rail__item:hover:not(:disabled) { background: var(--an-accent); color: var(--an-accent-foreground); }
+.azb__evox-rail__item.is-selected { background: var(--an-accent); color: var(--an-accent-foreground); }
+.azb__evox-rail__item:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.azb__evox-collapsible { border: 1px solid var(--an-border); border-radius: var(--an-radius-sm, 4px); }
+.azb__evox-collapsible__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  background: var(--an-muted);
+  color: var(--an-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.azb__evox-collapsible__body { padding: 8px; }
+
+.azb__evox-shell {
+  display: grid;
+  grid-template-columns: var(--azb-evox-sidebar-w, 260px) 4px minmax(0, 1fr) 4px var(--azb-evox-files-w, 320px);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--an-background);
+  color: var(--an-foreground);
+}
+.azb__evox-shell[data-sidebar-collapsed='true'] { grid-template-columns: 0 minmax(0, 1fr) 4px var(--azb-evox-files-w, 320px); }
+.azb__evox-shell[data-files-collapsed='true'] { grid-template-columns: var(--azb-evox-sidebar-w, 260px) 4px minmax(0, 1fr) 0; }
+.azb__evox-shell[data-sidebar-collapsed='true'][data-files-collapsed='true'] { grid-template-columns: 0 minmax(0, 1fr) 0; }
+.azb__evox-shell[data-split='single'] { grid-template-columns: var(--azb-evox-sidebar-w, 260px) 4px minmax(0, 1fr); }
+.azb__evox-shell[data-split='single'][data-sidebar-collapsed='true'] { grid-template-columns: 0 minmax(0, 1fr); }
+
+.azb__evox-shell__sidebar,
+.azb__evox-shell__files {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--an-sidebar);
+  border-right: 1px solid var(--an-border);
+}
+.azb__evox-shell__files { border-right: 0; border-left: 1px solid var(--an-border); }
+.azb__evox-shell__center {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--an-background);
+}
+.azb__evox-shell__chat { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.azb__evox-shell__composer { flex: 0 0 auto; border-top: 1px solid var(--an-border); }
+.azb__evox-shell__splitter {
+  cursor: col-resize;
+  background: var(--an-border);
+  opacity: 0.6;
+}
+.azb__evox-shell__splitter:hover { opacity: 1; background: var(--an-accent); }
+.azb__evox-shell__pane-btn {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-sm, 4px);
+  background: var(--an-card);
+  color: var(--an-muted-foreground);
+  cursor: pointer;
+}
+.azb__evox-shell__files .azb__evox-shell__pane-btn { right: auto; left: 4px; }
+.azb__evox-shell__restore {
+  position: absolute;
+  top: 6px;
+  z-index: 3;
+  width: 18px;
+  height: 20px;
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-sm, 4px);
+  background: var(--an-card);
+  color: var(--an-muted-foreground);
+  cursor: pointer;
+}
+.azb__evox-shell__restore--left { left: 4px; }
+.azb__evox-shell__restore--right { right: 4px; }
+
+.azb__evox-dropzone[data-dragover='true'] {
+  outline: 2px dashed var(--an-accent);
+  outline-offset: -2px;
+  background: var(--an-accent);
+}
+
+/* r25：四区框架迁入壳后，节点内容铺满各自窗格；原版青灰画布底色与留白也归壳。
+   包内删掉 .evox-root-shell / .evox-shell-sidebar / .evox-center-frame / .evox-right-frame
+   后布局仍不坏，全靠这一段。 */
+.azb__evox-shell__sidebar > *,
+.azb__evox-shell__files > *,
+.azb__evox-shell__chat > *,
+.azb__evox-shell__composer > * {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.azb__evox-shell__chat { padding: 0 4px 8px 0; }
+.azb__evox-shell__files { padding: 0 8px 8px 4px; }
+.azb__evox-shell__sidebar::after,
+.azb__evox-shell__chat::after,
+.azb__evox-shell__files::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--an-primary);
+  opacity: 0.03;
+  pointer-events: none;
+  z-index: 3;
+}
+.azb__evox-shell__chat { position: relative; }
+.azb__evox-shell__chat > *,
+.azb__evox-shell__files > * { position: relative; z-index: 1; }

@@ -24,20 +24,35 @@ export type ConfirmSpec = {
   rows?: number
 }
 
+/** r23 表单档字段：由壳渲染，包只传字段定义并收键值表，不手搓 DOM */
+export interface ConfirmFormField {
+  name: string
+  label: string
+  type?: 'text' | 'textarea' | 'select' | 'checkbox'
+  value?: string | boolean
+  placeholder?: string
+  options?: Array<string | { value: string; label?: string }>
+  required?: boolean
+}
+
 export type ConfirmState = {
   open: boolean
-  /** 'prompt' 多画一行输入框；'prompt-multiline' 多行输入（contract-12 给包编辑目标等长文本用）；主按钮交回文字而不是真假 */
-  kind: 'confirm' | 'prompt' | 'prompt-multiline'
+  /** 'prompt' 多画一行输入框；'prompt-multiline' 多行输入；'form' 多字段表单（r23）；主按钮交回文字/键值表而不是真假 */
+  kind: 'confirm' | 'prompt' | 'prompt-multiline' | 'form'
   title: string; body: string; cta: string; destructive: boolean; value: string; placeholder: string
   /** 多行档的行数（textarea rows），默认 8 */
   rows: number
+  /** r23 form 档字段与当前值 */
+  fields: ConfirmFormField[]
+  formValues: Record<string, any>
 }
 
 export const confirmState = reactive<ConfirmState>({
   open: false, kind: 'confirm', title: '', body: '', cta: '确定', destructive: false, value: '', placeholder: '', rows: 8,
+  fields: [], formValues: {},
 })
 
-type Settler = (v: boolean | string | null) => void
+type Settler = (v: boolean | string | Record<string, string | boolean> | null) => void
 let resolveCurrent: Settler | null = null
 
 /** 屏上此刻有没有弹窗（板用它决定要不要挂那层"点外收口"的底垫） */
@@ -46,7 +61,7 @@ export function confirmIsOpen(): boolean {
 }
 
 /** 摆一层。同一时刻只开一层：上一问没答完就按"取消"结掉，不留悬挂的 await。 */
-function show(spec: ConfirmSpec, kind: 'confirm' | 'prompt' | 'prompt-multiline'): void {
+function show(spec: ConfirmSpec, kind: ConfirmState['kind']): void {
   if (resolveCurrent) {
     const prev = resolveCurrent
     resolveCurrent = null
@@ -62,6 +77,8 @@ function show(spec: ConfirmSpec, kind: 'confirm' | 'prompt' | 'prompt-multiline'
   confirmState.value = textKind ? String(spec.defaultValue ?? '') : ''
   confirmState.placeholder = spec.placeholder || ''
   confirmState.rows = spec.rows || 8
+  confirmState.fields = []
+  confirmState.formValues = {}
 }
 
 /**
@@ -94,7 +111,23 @@ export function askPromptMultiline(spec: ConfirmSpec): Promise<string | null> {
   })
 }
 
-function close(): void { confirmState.open = false; resolveCurrent = null }
+/** r23 表单弹层：包只交字段定义，壳统一皮肤/校验；确认回键值表，取消/Esc 回 null。 */
+export function askForm(spec: ConfirmSpec & { fields: ConfirmFormField[] }): Promise<Record<string, string | boolean> | null> {
+  show(spec, 'form')
+  const fields = Array.isArray(spec.fields) ? spec.fields : []
+  confirmState.fields = fields
+  const values: Record<string, string | boolean> = {}
+  for (const f of fields) {
+    if (!f || !f.name) continue
+    values[f.name] = f.type === 'checkbox' ? f.value === true : String(f.value ?? '')
+  }
+  confirmState.formValues = values
+  return new Promise<Record<string, string | boolean> | null>((resolve) => {
+    resolveCurrent = (v) => { close(); resolve(v && typeof v === 'object' ? v as Record<string, string | boolean> : null) }
+  })
+}
+
+function close(): void { confirmState.open = false; resolveCurrent = null; confirmState.fields = []; confirmState.formValues = {} }
 
 /** 主按钮与取消两条路都走这里（组件里那一颗颗钮只认这一个出口） */
 export function settleConfirm(v: boolean): void {
@@ -102,6 +135,6 @@ export function settleConfirm(v: boolean): void {
 }
 
 /** 输入档的出口：交回文字，或 `null` = 取消 */
-export function settlePrompt(v: string | null): void {
+export function settlePrompt(v: string | Record<string, string | boolean> | null): void {
   if (resolveCurrent) resolveCurrent(v)
 }

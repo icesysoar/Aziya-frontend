@@ -235,6 +235,109 @@ function uiRead(args: Record<string, unknown>): Record<string, unknown> {
   }
 }
 
+function uiDispatch(el: Element, type: string, init: Record<string, unknown>, kind: 'event' | 'input' | 'keyboard' = 'event'): Event {
+  const globalScope = globalThis as unknown as Record<string, unknown>
+  const ctorName = kind === 'keyboard' ? 'KeyboardEvent' : kind === 'input' ? 'InputEvent' : 'Event'
+  const Ctor = typeof globalScope[ctorName] === 'function'
+    ? (globalScope[ctorName] as new (t: string, i?: Record<string, unknown>) => Event)
+    : null
+  const event = Ctor
+    ? new Ctor(type, init)
+    : Object.assign(Object.create(null) as Record<string, unknown>, { type, bubbles: true, cancelable: true, ...init }) as unknown as Event
+  el.dispatchEvent(event)
+  return event
+}
+
+function uiSetNativeValue(el: Element, value: string): void {
+  const tag = el.tagName.toLowerCase()
+  const scope = globalThis as unknown as Record<string, unknown>
+  const proto = tag === 'textarea'
+    ? (scope.HTMLTextAreaElement as { prototype?: object } | undefined)?.prototype
+    : tag === 'input'
+      ? (scope.HTMLInputElement as { prototype?: object } | undefined)?.prototype
+      : undefined
+  const desc = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : undefined
+  if (desc?.set) desc.set.call(el, value)
+  else (el as unknown as { value: string }).value = value
+}
+
+function uiEditableOf(el: Element): HTMLElement | null {
+  const tag = el.tagName.toLowerCase()
+  if (tag === 'textarea') return el as HTMLElement
+  if (tag === 'input') {
+    const type = String((el as HTMLInputElement).type || 'text').toLowerCase()
+    const nonText = ['checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'image', 'range', 'color', 'hidden']
+    return nonText.includes(type) ? null : (el as HTMLElement)
+  }
+  if ((el as HTMLElement).isContentEditable || el.getAttribute('contenteditable') === 'true' || el.getAttribute('contenteditable') === '') return el as HTMLElement
+  return null
+}
+
+function uiTypeTargetOf(args: Record<string, unknown>): HTMLElement {
+  const selector = typeof args.selector === 'string' ? args.selector.trim() : ''
+  let base: Element | null = null
+  if (selector) {
+    try { base = document.querySelector(selector) } catch { throw new Error(`无效 selector：${selector}`) }
+    if (!base) throw new Error(`selector 未命中任何元素：${selector}`)
+  } else if (typeof args.x === 'number' && Number.isFinite(args.x) && typeof args.y === 'number' && Number.isFinite(args.y)) {
+    base = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(args.x, args.y) : null
+    if (!base) throw new Error(`坐标 (${args.x}, ${args.y}) 未命中任何元素`)
+  } else {
+    base = document.activeElement
+  }
+  if (!base) throw new Error('没有可键入的目标：请给 selector 或 x/y 坐标，或先聚焦一个输入框')
+  const direct = uiEditableOf(base)
+  if (direct) return direct
+  const nested = typeof base.querySelector === 'function' ? base.querySelector('input, textarea, [contenteditable="true"], [contenteditable]') : null
+  if (nested) { const hit = uiEditableOf(nested); if (hit) return hit }
+  const up = typeof base.closest === 'function' ? base.closest('input, textarea, [contenteditable="true"], [contenteditable]') : null
+  if (up) { const hit = uiEditableOf(up); if (hit) return hit }
+  throw new Error(`目标元素不可键入（需 input/textarea/contenteditable）：${base.tagName.toLowerCase()}`)
+}
+
+function uiType(args: Record<string, unknown>): Record<string, unknown> {
+  const text = typeof args.text === 'string' ? args.text : ''
+  if (!text) throw new Error('text 不能为空')
+  const clear = args.clear === true
+  const submit = args.submit === true
+  const el = uiTypeTargetOf(args)
+  if ((el as HTMLInputElement).disabled || el.getAttribute('disabled') !== null) throw new Error('目标输入框被禁用（disabled），无法键入')
+  if ((el as HTMLInputElement).readOnly || el.getAttribute('readonly') !== null) throw new Error('目标输入框只读（readonly），无法键入')
+  try { el.focus() } catch { /* 聚焦失败不阻断后续事件派发 */ }
+  const tag = el.tagName.toLowerCase()
+  const contentEditable = tag !== 'input' && tag !== 'textarea'
+  if (contentEditable) {
+    const prev = String(el.textContent || '')
+    if (clear && prev) uiDispatch(el, 'input', { bubbles: true, cancelable: false, inputType: 'deleteContentBackward', data: null }, 'input')
+    el.textContent = (clear ? '' : prev) + text
+    uiDispatch(el, 'input', { bubbles: true, cancelable: false, inputType: 'insertText', data: text }, 'input')
+    uiDispatch(el, 'change', { bubbles: true }, 'event')
+  } else {
+    const current = String((el as HTMLInputElement).value ?? '')
+    if (clear && current) uiDispatch(el, 'input', { bubbles: true, cancelable: false, inputType: 'deleteContentBackward', data: null }, 'input')
+    uiSetNativeValue(el, (clear ? '' : current) + text)
+    uiDispatch(el, 'input', { bubbles: true, cancelable: false, inputType: 'insertText', data: text }, 'input')
+    uiDispatch(el, 'change', { bubbles: true }, 'event')
+  }
+  let submitted = false
+  if (submit) {
+    const keyInit = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }
+    const down = uiDispatch(el, 'keydown', keyInit, 'keyboard')
+    submitted = true
+    if (!down.defaultPrevented) {
+      uiDispatch(el, 'keypress', keyInit, 'keyboard')
+      const form = typeof el.closest === 'function' ? el.closest('form') as HTMLFormElement | null : null
+      if (form && typeof form.requestSubmit === 'function') {
+        try { form.requestSubmit() } catch { /* requestSubmit 失败时回退到手动 submit 事件 */ if (typeof form.dispatchEvent === 'function') form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) }
+      } else if (form && typeof form.dispatchEvent === 'function') {
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      }
+    }
+    uiDispatch(el, 'keyup', keyInit, 'keyboard')
+  }
+  return { ok: true, typed: text.length, submitted, target: uiDescribe(el) }
+}
+
 async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown): Promise<unknown> {
   const errors = checkShellAutomationArgs(command, rawArgs)
   if (errors.length) throw new Error(errors.join('；'))
@@ -353,6 +456,7 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
 
   if (command === 'shell_ui_click') return uiClick(args)
   if (command === 'shell_ui_read') return uiRead(args)
+  if (command === 'shell_ui_type') return uiType(args)
 
   if (command === 'shell_node_def') {
     const type = String(args.type || '').trim()

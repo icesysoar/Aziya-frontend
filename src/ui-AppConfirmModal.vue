@@ -23,10 +23,17 @@ useOverlayDismiss({
   dismissOnEscape: false,
 })
 function cancel(): void {
-  if (confirmState.kind === 'prompt') settlePrompt(null)
+  if (confirmState.kind !== 'confirm') settlePrompt(null)
   else settleConfirm(false)
 }
 function accept(): void {
+  if (confirmState.kind === 'form') {
+    for (const f of confirmState.fields) {
+      if (f.required && String(confirmState.formValues[f.name] ?? '').trim() === '') return
+    }
+    settlePrompt({ ...confirmState.formValues })
+    return
+  }
   if (confirmState.kind === 'prompt' || confirmState.kind === 'prompt-multiline') settlePrompt(confirmState.value)
   else settleConfirm(true)
 }
@@ -49,6 +56,7 @@ watch(confirmIsOpen, (open) => {
   void nextTick(() => {
     const sel = confirmState.kind === 'confirm' ? '[data-testid="app-confirm-cta"]'
       : confirmState.kind === 'prompt' ? '[data-testid="app-confirm-input"]'
+      : confirmState.kind === 'form' ? '[data-testid="app-confirm-field"]'
       : '[data-testid="app-confirm-textarea"]'
     document.querySelector<HTMLElement>(sel)?.focus()
   })
@@ -66,6 +74,41 @@ onBeforeUnmount(() => { window.removeEventListener('keydown', onKey, true) })
         <div class="an-modal-confirmation-state">
           <div class="an-modal-title">{{ confirmState.title }}</div>
           <div class="an-modal-content">{{ confirmState.body }}</div>
+          <div v-if="confirmState.kind === 'form'" class="an-modal-form" data-testid="app-confirm-form">
+            <label v-for="f in confirmState.fields" :key="f.name" class="an-modal-field">
+              <span>{{ f.label }}</span>
+              <select
+                v-if="f.type === 'select'"
+                v-model="confirmState.formValues[f.name]"
+                data-testid="app-confirm-field"
+              >
+                <option v-for="o in (f.options || [])" :key="typeof o === 'string' ? o : o.value" :value="typeof o === 'string' ? o : o.value">
+                  {{ typeof o === 'string' ? o : (o.label || o.value) }}
+                </option>
+              </select>
+              <textarea
+                v-else-if="f.type === 'textarea'"
+                v-model="confirmState.formValues[f.name]"
+                :rows="confirmState.rows"
+                :placeholder="f.placeholder"
+                data-testid="app-confirm-field"
+              ></textarea>
+              <input
+                v-else-if="f.type === 'checkbox'"
+                v-model="confirmState.formValues[f.name]"
+                type="checkbox"
+                data-testid="app-confirm-field"
+              >
+              <input
+                v-else
+                v-model="confirmState.formValues[f.name]"
+                type="text"
+                :placeholder="f.placeholder"
+                data-testid="app-confirm-field"
+                @keydown.enter.prevent="accept()"
+              >
+            </label>
+          </div>
           <input
             v-if="confirmState.kind === 'prompt'"
             v-model="confirmState.value"

@@ -251,6 +251,23 @@ export const SHELL_AUTOMATION_TOOLS = [
     },
   },
   {
+    name: 'shell_ui_type',
+    description: 'Type text into a visible input, textarea or contenteditable element in the shell window: locate by CSS selector, by x/y coordinates, or fall back to the focused element; clear=true empties existing text first, submit=true presses Enter (and submits the enclosing form unless the keydown was prevented). Returns { ok, typed, submitted }.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        selector: { type: 'string' },
+        x: { type: 'number' },
+        y: { type: 'number' },
+        text: { type: 'string', minLength: 1 },
+        submit: { type: 'boolean' },
+        clear: { type: 'boolean' },
+      },
+      required: ['text'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'shell_node_ports',
     description: 'List the exact connect handles of a node: by canvas nodeId or by type. Returns outputs/inputs with name, port type, required flag and the handle id to pass to shell_edge_connect.',
     inputSchema: {
@@ -417,6 +434,17 @@ export function checkShellAutomationArgs(command: ShellAutomationCommand, args: 
     const hasText = typeof value.text === 'string' && !!value.text.trim()
     if (!hasSelector && !hasText) errors.push('selector 与 text 至少给一个')
     if (value.index !== undefined && (typeof value.index !== 'number' || !Number.isFinite(value.index) || value.index < 0)) errors.push('index 必须是不小于 0 的数字')
+  }
+  if (command === 'shell_ui_type') {
+    if (typeof value.text !== 'string' || !value.text.trim()) errors.push('text 必须是非空字符串')
+    if (value.selector !== undefined && (typeof value.selector !== 'string' || !value.selector.trim())) errors.push('selector 必须是非空字符串')
+    const hasX = value.x !== undefined
+    const hasY = value.y !== undefined
+    if (hasX !== hasY) errors.push('x 与 y 必须同时给出')
+    if (hasX && (typeof value.x !== 'number' || !Number.isFinite(value.x))) errors.push('x 必须是有限数字')
+    if (hasY && (typeof value.y !== 'number' || !Number.isFinite(value.y))) errors.push('y 必须是有限数字')
+    if (value.submit !== undefined && typeof value.submit !== 'boolean') errors.push('submit 必须是布尔值')
+    if (value.clear !== undefined && typeof value.clear !== 'boolean') errors.push('clear 必须是布尔值')
   }
   if (command === 'shell_ui_read') {
     if (value.selector !== undefined && (typeof value.selector !== 'string' || !value.selector.trim())) errors.push('selector 必须是非空字符串')
