@@ -34,7 +34,8 @@ dist-pkg/
 
 # 业务节点包源码（2026-12-20 纳入版本管理）：前端构建直接从 node-packages/** import，
 # CI 干净检出缺了它们会报 Could not resolve "../node-packages/tool/core/tool-search-skin.css"。
-# 仅本地端到端样包 example-node 留在本机不进仓（2026-12-18 用户裁定）。
+# 仅本地端到端样包 example-node 留在本机不进仓（2026-12-18 用户裁定）；
+# h6-canonical-nodes 已于 2026-12-27 作为正式节点包进仓（四个规范节点定义归它持有）。
 node-packages/example-node/
 system-seed/
 

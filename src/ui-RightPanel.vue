@@ -5,6 +5,7 @@ import { useUiStore } from './ui-store.ts'
 // 右键「重命名」点的那一颗（改名那一格只住在本面板，见下面那个 watch）
 import { renameTarget, renameTick } from './dev-rename-request.ts'
 import { getNodeCapability } from './node-capability.ts'
+import { shouldShowNodePreview } from './chat-tristate-rule.ts'
 // 参数行不再各写一份控件 —— 分派与控件本体都从注册表取（与画布同一张表）
 import { controlOf } from './core-registry.ts'
 // 参数行规划（顺序 / label / help / 条件隐藏）唯一出处，票 05
@@ -24,7 +25,7 @@ const AnSearch = controlOf('search')
 // vue-flow 对 node.data 无深响应: 面板写回 widgetValues 后自身也要重算显示值；故订阅外部写入信号 (必须直取这个叶子模块, 经 node-content 会拼出 ESM 环)
 import { nodeDataRev } from './node-data-rev.ts'
 // 界面类板块节点的「节点内容」预览: 与画布节点同一个 NodeContent (依赖方向单向, 无环 ——；node-content 只 import node-capability / board-renderers / widgets, 不认识本面板)
-import { NodeContent, NodeErrorView, nodeHasBoard, isParamBoardNode, resolveNodeTitle, resolveNodeIcon } from './node-content.ts'
+import { NodeContent, NodeErrorView, resolveNodeTitle, resolveNodeIcon } from './node-content.ts'
 import { nodeErrorDataOfNode, type NodeErrorData } from './node-error-view.ts'
 import { NodeChip } from './node-chip.ts'
 // 合并节点的入线清单住在参数面板（用户 2026-12-21：牌下不该画接口列表）
@@ -36,6 +37,8 @@ import { mdToVNodes } from './ui-md-blocks.ts'
 import { DEFAULT_COLORS } from './node-groups.ts'
 import { NODE_SHAPE_NAMES, NODE_SHAPES } from './node-shapes.generated.ts'
 import { shapeForNodeType } from './node-shape-registry.ts'
+import { h6ShellAppearanceOf } from './h6-preset-appearance.ts'
+import { hdaParmDefaultsOf, hdaParmRowsOf, hdaParamSpecsOf } from './h6-hda-parms.ts'
 import { defaultAssetVariantRegistry, variantOfNode } from './shell-asset-variants.ts'
 import { subgraphEnterDetail } from './node-subgraph-container.ts'
 // 下钻里的接口伪节点（Sub-Network Input / Output #N）不吃「节点未注册」报错卡（它们本来就没有节点包定义）
@@ -71,6 +74,20 @@ import {
 // 两枚复用件（与节点模式左栏、应用态板块同一副面板）：宽度框架 + 外壳
 import SidePanel from './ui-SidePanel.vue'
 import { useOverlayDismiss } from './ui-overlay-manager.ts'
+import {
+  applyParmInterface,
+  instanceParmInterfaceViolations,
+  mergeParmInterfaces,
+  mergeParmInterfacesByScope,
+  moveParmInInterface,
+  normalizeParmInterface,
+  setParmOverride,
+  sortParmsByInterface,
+  type ParmInterface,
+  type ParmLayoutOverride,
+} from './houdini-parm-interface.ts'
+import { formatParmInterfaceField, hdaParmError, hdaTypeParmInterface } from './hda-parm-interface-store.ts'
+import { saveHdaTypeParmInterface } from './hda-parm-interface-sync.ts'
 import BoardShell from '../node-packages/common/BoardShell.vue'
 // C4：面板壳共享件（标题 / 动作钮 / 搜索行 / 空态 / 行 / 间距 / 圆角）
 import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameRow, PanelFrameSearchRow, PanelFrameTitle, panelFrameStyle } from './ui-panel-frame.ts'
@@ -141,15 +158,13 @@ const MergeInputPanel = defineComponent({
   },
 })
 
-// 界面类板块节点 → 「参数」页顶部的节点内容（与画布同一个 NodeContent）；判据全部转发 node-content 的既有口径，本面板不自造第二套:；· nodeHasBoard      —— 有能力包 usage.block（界面类）才谈得上"节点内容"；· isParamBoardNode  —— 参数板族排除（它们的节点自己渲染参数+结果板，再嵌=双表单）；· form:'compose'    —— 编排形态在画布渲染图元，不是界面
+// 信息页「节点内容」预览的唯一判据转交 chat-tristate-rule；已收编的普通节点（含聊天类）不再另挂第二套界面
 const previewNode = computed<RightNode | null>(() => {
   if (props.panelMode !== 'node') return null
   const n = selectedSingleNode.value
   if (!n) return null
-  if (!nodeHasBoard(n as any)) return null
-  if (isParamBoardNode(n as any)) return null
-  if ((n.data as any)?.form === 'compose') return null
-  return n
+  if (hdaParamSpecsOf(n).length > 0) return n
+  return shouldShowNodePreview(n, getNodeCapability(String(n.type))) ? n : null
 })
 
 /** 选中节点报错时的统一错误视图数据（缺节点 / 执行失败），与节点页、应用面板同一模型 */
@@ -207,7 +222,7 @@ const capDisplayValues = computed<Record<string, unknown>>(() => {
   if (props.panelMode === 'node') {
     const n = selectedSingleNode.value
     const defaults: any = getNodeCapability(n?.type)?.data?.defaults
-    return { ...(defaults && typeof defaults === 'object' ? defaults : {}), ...((n?.data?.widgetValues as any) || {}) }
+    return { ...hdaParmDefaultsOf(n), ...(defaults && typeof defaults === 'object' ? defaults : {}), ...((n?.data?.widgetValues as any) || {}) }
   }
   const b: any = selectedBlock.value
   const defaults: any = b?.capability?.data?.defaults
@@ -281,6 +296,7 @@ const panelFooter = computed(() => {
 })
 
 const panelTitle = computed(() => {
+  void nodeDataRev.value
   if (props.panelMode === 'node') {
     const n = selectedNodes.value.length
     if (n === 0) return '工作流概览'
@@ -583,7 +599,8 @@ function parmActionsOfField(meta: Record<string, any>): Record<string, unknown> 
 
 /** Houdini 21 Parameter Editor 唯一来源：能力包字段 / object_info 行 / 资产变体
  *  一律归一成同一棵参数树，版面几何全交给 HoudiniParamEditor，不再按来源分渲染分支。 */
-const hpeParms = computed<HoudiniParm[]>(() => {
+const baseParmRows = computed<HoudiniParm[]>(() => {
+  void nodeDataRev.value
   if (props.panelMode === 'node' && selectedNodes.value.length > 1) return []
   const list: HoudiniParm[] = []
   // Houdini 工具栏第 1 件旁的资产变体（若这颗节点有变体），作为根层首行
@@ -616,6 +633,8 @@ const hpeParms = computed<HoudiniParm[]>(() => {
       })
     }
   } else if (props.panelMode === 'node') {
+    // HDA 提升参数：包声明的 paramInterface 驱动，读写同一份 widgetValues
+    for (const row of hdaParmRowsOf(selectedSingleNode.value)) list.push(row)
     // 搜索过滤只由 HoudiniParamEditor 的布局器做一次，这里给全量可见行（双过滤会误杀命中 value 的行）
     for (const inp of nodeInputs.value.filter((r) => r.visible)) {
       const meta = (Array.isArray(inp.widget) ? inp.widget[1] : null) || {}
@@ -654,6 +673,78 @@ const hpeParms = computed<HoudiniParm[]>(() => {
   }
   return list
 })
+
+/** 包声明层（registerNode 的 parmInterface）：随节点定义表带来，最浅一层 */
+const defParmInterface = computed<ParmInterface>(() => {
+  void nodeDataRev.value
+  const type = String(selectedSingleNode.value?.type || '')
+  if (!type) return {}
+  return normalizeParmInterface(h6ShellAppearanceOf(type, selectedSingleNode.value?.data)?.parmInterface || props.nodeDefs?.[type]?.parmInterface)
+})
+/** 类型级 HDA 定义（壳数据根 settings/hda-parm-interfaces.json）：同类型全部节点生效 */
+const typeParmInterface = computed<ParmInterface>(() => {
+  const type = String(selectedSingleNode.value?.type || '')
+  return normalizeParmInterface(type ? hdaTypeParmInterface(type) : undefined)
+})
+/** 节点实例覆盖：只住 data.parmInterface，按 Houdini 规则仅 hidden + spare 生效 */
+const instanceParmInterface = computed<ParmInterface>(() => {
+  void nodeDataRev.value
+  return normalizeParmInterface(selectedSingleNode.value?.data?.parmInterface, 'instance')
+})
+/** 编辑作用域：类型级 HDA 定义（默认，Houdini Edit Parameter Interface 主路径）/ 仅本节点实例 */
+const ifaceScope = ref<'type' | 'instance'>('type')
+const listParmInterface = computed<ParmInterface>(() => mergeParmInterfaces(defParmInterface.value, typeParmInterface.value))
+const activeParmInterface = computed<ParmInterface>(() => (ifaceScope.value === 'type' ? typeParmInterface.value : instanceParmInterface.value))
+const ifaceRejectError = ref('')
+/** 三处共用同一棵参数树 + 同一份三层合并覆盖（包声明 → 类型级 HDA 定义 → 实例仅 hidden） */
+const hpeParms = computed<HoudiniParm[]>(() => applyParmInterface(
+  baseParmRows.value,
+  mergeParmInterfacesByScope(defParmInterface.value, typeParmInterface.value, instanceParmInterface.value),
+))
+/** 「编辑参数界面」列表：按类型级有效顺序列出全部声明参数（含隐藏项，否则无法取消隐藏） */
+const interfaceRows = computed(() => sortParmsByInterface(baseParmRows.value, listParmInterface.value))
+function ifaceEntryOf(key: string): ParmLayoutOverride {
+  return activeParmInterface.value.entries?.[key] || {}
+}
+function hasIface(it: ParmInterface): boolean {
+  return !!(it.order || it.entries)
+}
+function patchParmInterface(next: ParmInterface): void {
+  if (ifaceScope.value === 'type') {
+    const type = String(selectedSingleNode.value?.type || '')
+    if (type) void saveHdaTypeParmInterface(type, next)
+    return
+  }
+  const violations = instanceParmInterfaceViolations(next)
+  if (violations.length) {
+    ifaceRejectError.value = `实例级仅允许隐藏参数（hidden + spare），越权字段已拒绝：${violations.join('、')}`
+    return
+  }
+  ifaceRejectError.value = ''
+  const node = selectedSingleNode.value
+  if (node) emit('update-node-meta', String(node.id), { parmInterface: next })
+}
+const ifaceExported = ref('')
+function onIfaceExport(): void {
+  ifaceExported.value = formatParmInterfaceField(typeParmInterface.value)
+}
+function onIfaceMove(key: string, dir: -1 | 1): void {
+  if (ifaceScope.value === 'instance') return
+  patchParmInterface(moveParmInInterface(activeParmInterface.value, interfaceRows.value.map((p) => p.key), key, dir, ifaceScope.value))
+}
+function onIfaceToggle(key: string, field: 'nolabel' | 'joinnext' | 'hidden'): void {
+  patchParmInterface(setParmOverride(activeParmInterface.value, key, { [field]: !ifaceEntryOf(key)[field] }, ifaceScope.value))
+}
+function onIfaceField(e: Event, key: string, field: 'label' | 'folder'): void {
+  const raw = String((e.target as HTMLInputElement | null)?.value || '')
+  patchParmInterface(setParmOverride(activeParmInterface.value, key, { [field]: raw }, ifaceScope.value))
+}
+function onIfaceResetAll(): void {
+  patchParmInterface({})
+}
+// 类型级定义变了（任一入口），上次导出的字段文本就过期了
+watch(typeParmInterface, () => { ifaceExported.value = '' })
+watch(ifaceScope, () => { ifaceRejectError.value = '' })
 
 function onHpeSet(key: string, val: unknown): void {
   if (key === '__variant__') { onVariantPick(String(val || '')); return }
@@ -701,7 +792,7 @@ function resetBgColor(): void {
 const nodeShape = computed(() => {
   const n = selectedSingleNode.value
   if (!n) return ''
-  return shapeForNodeType(n.type, (n.data as any)?.shape)
+  return shapeForNodeType(n.type, (n.data as any)?.shape || h6ShellAppearanceOf(n.type, n.data)?.shape)
 })
 // 每颗形状按钮的 SVG polygon points：直接取 Houdini 真 outline（原生 uniform 坐标
 // x∈0..1 / y∈0..0.3 同尺度），按同一像素比例缩放进 24×24 并垂直居中（牌高 = 24×0.3=7.2）。
@@ -1063,7 +1154,7 @@ const MdText = defineComponent({
               <span class="rsp-section-label">节点内容</span>
             </div>
             <div v-show="!collapsed.nodeview" class="rsp-nodeview__box">
-              <NodeContent :node="previewNode" :is-running="ui.isRunning" />
+              <NodeContent :node="previewNode" :is-running="ui.isRunning" preview />
             </div>
           </div>
           <table class="rsp-info-table">
@@ -1266,7 +1357,41 @@ const MdText = defineComponent({
       >
         <template v-if="gearDialog === 'spare'">
           <div class="rsp-parm-dialog__title">编辑参数界面 · {{ selectedSingleNode?.data?.title || selectedSingleNode?.data?.label || selectedSingleNode?.type }}</div>
-          <div class="rsp-parm-dialog__hint">Edit Parameter Interface：只给这一颗节点实例加备用参数（spare parms），不改节点类型定义。</div>
+          <div class="rsp-parm-dialog__hint">Edit Parameter Interface（HDA）：布局默认写成节点类型级定义（壳数据根 settings/hda-parm-interfaces.json），同类型全部节点生效；可切到仅此节点实例。备用参数（spare parms）仍只加在这一颗节点上。</div>
+          <div class="rsp-parm-iface-scope" data-parm-iface-scope-group>
+            <span class="rsp-parm-dialog__hint">编辑作用域：</span>
+            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-iface-scope="type" :aria-pressed="ifaceScope === 'type'" title="写类型级 HDA 定义，同类型全部节点生效" @click="ifaceScope = 'type'">此类型全部节点（HDA 定义）</button>
+            <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-iface-scope="instance" :aria-pressed="ifaceScope === 'instance'" title="只改这一颗节点的 data.parmInterface" @click="ifaceScope = 'instance'">仅此节点实例</button>
+          </div>
+          <div class="rsp-parm-dialog__hint" data-parm-iface-state>当前层：包声明 {{ hasIface(defParmInterface) ? '有' : '无' }} · 类型级 HDA 定义 {{ hasIface(typeParmInterface) ? '已设' : '未设' }} · 节点实例覆盖 {{ hasIface(instanceParmInterface) ? '有' : '无' }}</div>
+          <div class="rsp-parm-iface" data-parm-iface>
+            <div class="rsp-parm-dialog__hint" data-parm-iface-hint>
+              <template v-if="ifaceScope === 'type'">类型级 HDA 定义：↑ / ↓ 改位置；标签、分组留空 = 按声明（分组「/」分多级）；无标签 / 同行 / 隐藏控制行样式。改一次同类型全部节点生效；字体颜色等样式仍由壳统一决定。</template>
+              <template v-else>实例级仅允许 hidden（隐藏参数）+ spare（备用参数），顺序 / 标签 / 分组请在「此类型全部节点（HDA 定义）」修改；样式仍由壳统一决定。</template>
+            </div>
+            <div v-if="interfaceRows.length" class="rsp-parm-iface-list">
+              <div v-for="(p, idx) in interfaceRows" :key="p.key" class="rsp-parm-iface-row" :data-parm-iface-row="p.key">
+                <code class="rsp-parm-iface-row__key">{{ p.key }}</code>
+                <input class="rsp-parm-dialog__input rsp-parm-iface-row__input" :data-parm-iface-field="`label:${p.key}`" :value="ifaceEntryOf(p.key).label || ''" :placeholder="p.label" :aria-label="`${p.key} 显示标签`" :disabled="ifaceScope === 'instance'" @change="onIfaceField($event, p.key, 'label')" />
+                <input class="rsp-parm-dialog__input rsp-parm-iface-row__input" :data-parm-iface-field="`folder:${p.key}`" :value="ifaceEntryOf(p.key).folder || ''" :placeholder="p.folder || '根层'" :aria-label="`${p.key} 分组`" :disabled="ifaceScope === 'instance'" @change="onIfaceField($event, p.key, 'folder')" />
+                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-move="`up:${p.key}`" :disabled="idx === 0 || ifaceScope === 'instance'" title="上移" aria-label="上移" @click="onIfaceMove(p.key, -1)">↑</button>
+                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-move="`down:${p.key}`" :disabled="idx === interfaceRows.length - 1 || ifaceScope === 'instance'" title="下移" aria-label="下移" @click="onIfaceMove(p.key, 1)">↓</button>
+                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-toggle="`nolabel:${p.key}`" :aria-pressed="!!ifaceEntryOf(p.key).nolabel" :disabled="ifaceScope === 'instance'" title="不显示标签" @click="onIfaceToggle(p.key, 'nolabel')">无标签</button>
+                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-toggle="`joinnext:${p.key}`" :aria-pressed="!!ifaceEntryOf(p.key).joinnext" :disabled="ifaceScope === 'instance'" title="与下一个参数排在同一行" @click="onIfaceToggle(p.key, 'joinnext')">同行</button>
+                <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" :data-parm-iface-toggle="`hidden:${p.key}`" :aria-pressed="!!ifaceEntryOf(p.key).hidden" title="在界面里隐藏这个参数" @click="onIfaceToggle(p.key, 'hidden')">隐藏</button>
+              </div>
+            </div>
+            <div v-else class="rsp-parm-dialog__hint" data-parm-iface-empty>这颗节点没有可排布的声明参数。</div>
+            <div v-if="activeParmInterface.order || activeParmInterface.entries" class="rsp-parm-spare-add">
+              <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-iface-reset @click="onIfaceResetAll">{{ ifaceScope === 'type' ? '清除此类型的 HDA 定义' : '恢复声明布局' }}</button>
+            </div>
+            <div v-if="ifaceScope === 'type'" class="rsp-parm-iface-export">
+              <button type="button" class="azb__btn an-control-btn rsp-parm-dialog__btn" data-shell-control="button" data-parm-iface-export :disabled="!hasIface(typeParmInterface)" title="生成可粘贴进节点包 registerNode 的 parmInterface 字段" @click="onIfaceExport">导出为包字段（固化进包）</button>
+              <pre v-if="ifaceExported" class="rsp-parm-iface-export-text" data-parm-iface-export-text>{{ ifaceExported }}</pre>
+            </div>
+            <div v-if="hdaParmError" class="rsp-parm-dialog__error" role="alert" data-parm-iface-error>{{ hdaParmError }}</div>
+            <div v-if="ifaceRejectError" class="rsp-parm-dialog__error" role="alert" data-parm-iface-reject>{{ ifaceRejectError }}</div>
+          </div>
           <div v-if="spareParams.length" class="rsp-parm-spare-list">
             <div v-for="d in spareParams" :key="d.key" class="rsp-parm-spare-row" :data-spare-row="d.key">
               <span class="rsp-parm-spare-row__label">{{ d.label }}</span>
@@ -1337,6 +1462,37 @@ const MdText = defineComponent({
 </template>
 
 <style scoped>
+/* 规范身份外观预设切换条：只做布局，按钮皮肤与配色全归壳 token */
+/* 编辑参数界面 · 布局覆盖行：标签/分组输入 + 排序/开关钮（只吃壳 token） */
+.rsp-parm-iface { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--an-divider); padding-top: 8px; }
+.rsp-parm-iface-list { display: flex; flex-direction: column; gap: 4px; }
+.rsp-parm-iface-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 6px;
+  font: var(--an-font-caption);
+  background: var(--an-bg-soft);
+  border-radius: var(--an-radius-2xs, 3px);
+}
+.rsp-parm-iface-row__key { flex: 0 0 auto; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--an-muted-foreground); }
+.rsp-parm-iface-row__input { flex: 1 1 84px; min-width: 0; }
+.rsp-parm-iface-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.rsp-parm-iface-export { display: flex; flex-direction: column; gap: 4px; }
+.rsp-parm-iface-export-text {
+  margin: 0;
+  padding: 6px;
+  max-height: 160px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  white-space: pre;
+  color: var(--an-card-foreground);
+  background: var(--an-bg-soft);
+  border-radius: var(--an-radius-2xs, 3px);
+}
 /* 外壳（表面 / 头 / 页签 / 正文滚动）归 BoardShell，宽度与把手归 SidePanel ——
    这一栏不再自画容器与拖拽条。留在这里的只有本栏独有的那几格。 */
 .rsp-title-input { width: 100%; min-width: 140px; font: var(--an-font-input); padding: 2px 6px; border: 1px solid var(--an-border); border-radius: 0; background: var(--an-input); color: var(--an-card-foreground); }

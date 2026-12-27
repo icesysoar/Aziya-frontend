@@ -2,8 +2,11 @@
 import { NODE_HELP_CATALOG } from './node-help.ts'
 export const SHELL_AGENT_TYPE = 'shell.agent'
 
-/** 通用 Agent 资产的当前版本（M4-a 资产版本化）：Houdini 式 —— 版本是资产身份的一部分（`shell.agent::1.0.0`）；旧版本不删，登记为别名指向新版本，已存盘的工作流仍能解析；资产语义发生不兼容改动时 +1，并在这里登记别名。 */
-export const SHELL_AGENT_VERSION = '1.0.0'
+/** 通用 Agent 资产的当前版本（M4-a 资产版本化）：Houdini 式 —— 版本是资产身份的一部分（`shell.agent::1.1.0`）；旧版本不删，登记为别名指向新版本，已存盘的工作流仍能解析；资产语义发生不兼容改动时 +1，并在这里登记别名。 */
+export const SHELL_AGENT_VERSION = '1.1.0'
+
+/** 旧版本别名（服务票 02）：旧版 `1.0.0` 保留登记，指向当前版本，已存盘工作流照旧可解析。 */
+export const SHELL_AGENT_ALIASES: readonly string[] = ['1.0.0']
 
 export type AgentBoardZone = 'left' | 'center' | 'right' | 'bottom'
 
@@ -69,6 +72,18 @@ export const BASELINE_TYPE_TO_BOARD: Readonly<Record<string, AgentBoardKind>> = 
   'dsh.chat': 'chat',
   'dsh.input': 'input-box',
   'dsh.sessions': 'conversation-list',
+  '聊天输出': 'chat',
+  'chat-dialog': 'chat',
+  'assistant': 'chat',
+  'sidebar-left': 'conversation-list',
+  'group-sidebar': 'conversation-list',
+  'task-monitor': 'conversation-list',
+  'chat-input': 'input-box',
+  'group-settings': 'side-panel',
+  'schedule-panel': 'side-panel',
+  'platform-panel': 'side-panel',
+  'assistant-info': 'side-panel',
+  '技能面板': 'side-panel',
 }
 
 export function migrateBaselineBoards(nodeTypes: readonly string[]): { boards: AgentBoardKind[]; unmapped: string[] } {
@@ -147,7 +162,12 @@ export function shellAgentDef(): Record<string, unknown> {
   }
 }
 
-export const shellAgentDefs: Record<string, unknown> = { [SHELL_AGENT_TYPE]: shellAgentDef() }
+// 旧版本不删：以 `shell.agent::1.0.0` 登记别名定义，同步进版本表后旧引用解析到当前版本。
+// 只登记当前版本；旧版别名由 SHELL_AGENT_ALIASES + syncAssetVersionRegistry 解析，
+// 不把 `shell.agent::1.0.0` 塞进 nodeDefs（否则会破坏 T7 壳内置类型接缝）
+export const shellAgentDefs: Record<string, unknown> = {
+  [SHELL_AGENT_TYPE]: shellAgentDef(),
+}
 
 export interface ShellAgentWorkflowOpts {
   name?: string

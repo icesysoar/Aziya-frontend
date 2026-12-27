@@ -15,6 +15,7 @@ import { isNodeBypassed, isNodeMuted } from './node-bypass.ts';
 import type { ShellPort } from './node-subgraph-container.ts';
 // v29：瓦片与普通节点**同一颗**（renderCompactBar 共读的共享件）——蓝图壳自己不再长第二份皮肤。
 import { renderNodeTile } from './node-tile-view.ts';
+import { h6ShellAppearanceOf } from './h6-preset-appearance.ts';
 import { useNodeResize } from './composable-use-node-resize.ts';
 import { nodeStatus } from './core-execution-status.ts';
 // HDA 1:1 三态徽标（锁 / 开锁 / 开锁+未保存点）的唯一判据；点击圆点走 toggleBlueprintLock（与右键切锁同一语义）
@@ -139,7 +140,9 @@ export default defineComponent({
       // 把手 id 方案与「这一颗现在有没有内容」绑，不与「它是引用还是实例」绑：引用被水合之后同样带着内容段，它的壳端口用的是接口段里的端口 id（与外部边的重连同源）；只有那种「type 就是蓝图 UUID、端口靠类型名拼」的旧 LiteGraph 引用才走三段格式
       const hasContent = !!(props.data.subgraph && typeof props.data.subgraph === 'object');
       // 显示名与属性栏同一条链：属性栏改名写 data.title，节点必须念同一个名字（曾经各念各的）
-      const name = String(props.data.title || props.data.blueprintName || '子图蓝图');
+      const shellView = h6ShellAppearanceOf(String(props.data?.nodeType || props.data?.h6Canonical || ''), props.data);
+      const tileShape = shellView?.shape || (props.data?.shape ? String(props.data.shape) : null);
+      const name = String(props.data.title || props.data.blueprintName || shellView?.label || '子图蓝图');
       const origName = String(props.data.blueprintName || '');
       const inputs = props.data.inputs || [];
       const outputs = props.data.outputs || [];
@@ -290,6 +293,7 @@ export default defineComponent({
           { 'data-bg': props.data?.bgColor ? '1' : null },
           sizeStyle.value,
         ],
+        'data-shape': tileShape,
         // 双击空白处 = 进入（瓦片自己的双击在 renderNodeTile 里 stopPropagation 后调 onToggle）。
         onDblclick: onDoubleClick,
       }, [
@@ -307,6 +311,7 @@ export default defineComponent({
         // 图标用 Houdini subnet 的橙色文件夹（原版截图 18:53），不再是通用立方体
         renderNodeTile(name, null, props, {
           displayTitle: name,
+          shapeName: tileShape,
           // 原名灰显第二行（Houdini 双名）：只有属性栏改过名（data.title 与原名不同）才出现
           origName: origName && origName !== name ? origName : '',
           onToggle: onDoubleClick,

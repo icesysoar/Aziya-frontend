@@ -12,6 +12,7 @@ import { checkDeclaredContributions, contributionErrors, type DeclaredContributi
 import { invokeExportErrors } from './shell-package-invoke-contract.ts'
 import { portRuleErrors } from './sys-check-port-rules.ts'
 import { appearanceDeclarationErrors } from './node-appearance-contract.ts'
+import { validateNodeCodeSpec } from './node-code-spec.ts'
 
 /* `npm run check:package -- <包目录>` —— 交付前自检；静态项（R1/R2/R4/R5、目录形状、体积）全部交给 `shell-package-contract.ts`：那份实现同时是运行时闸，文档说的和装机器上跑的必然是同一套口径；这里只补**必须真跑一次模块**才判得出的项：求值期副作用、register 里声明了什么、；端口类型是否注册、defaults 键是否越界、执行器键是否越界 */
 
@@ -306,9 +307,9 @@ async function main(): Promise<number> {
     const serverRaw = fs.readFileSync(path.join(dir, manifest.server!), 'utf8')
     const allowUnrefTimer = /check:package-ok:unref-timer/.test(serverRaw)
     const allow = allowUnrefTimer ? new Set(['setInterval', 'Timeout(handle+1)']) : new Set<string>()
-    let backend: { executors?: Record<string, unknown>; invoke?: unknown } | undefined
+    let backend: { executors?: Record<string, unknown>; invoke?: unknown; codeSpecs?: unknown } | undefined
     const backendEffects = await probeSideEffects(async () => {
-      backend = await import(pathToFileURL(path.join(dir, manifest.server!)).href + `?t=${Date.now()}`) as { executors?: Record<string, unknown>; invoke?: unknown }
+      backend = await import(pathToFileURL(path.join(dir, manifest.server!)).href + `?t=${Date.now()}`) as { executors?: Record<string, unknown>; invoke?: unknown; codeSpecs?: unknown }
     }, allow).then((effects) => allowUnrefTimer ? effects.filter((e) => !e.includes('Timeout(handle+1)')) : effects)
     if (backendEffects.length) errors.push(`server.mjs 模块求值期副作用：${backendEffects.join(',')}`)
     serverInvokeType = typeof backend?.invoke
@@ -322,6 +323,18 @@ async function main(): Promise<number> {
       for (const [type, executor] of Object.entries(backend!.executors)) {
         if (!manifest.types.includes(type)) errors.push(`server.mjs 执行器类型未在 manifest.types 声明：${type}`)
         if (typeof executor !== 'function') errors.push(`server.mjs executors.${type} 必须是函数`)
+      }
+    }
+    if (backend!.codeSpecs !== undefined) {
+      const codeSpecs = backend!.codeSpecs as Record<string, unknown> | null
+      if (!codeSpecs || typeof codeSpecs !== 'object' || Array.isArray(codeSpecs)) {
+        errors.push('server.mjs codeSpecs 必须是以类型名为键的对象')
+      } else {
+        for (const [type, spec] of Object.entries(codeSpecs)) {
+          if (!manifest.types.includes(type)) errors.push(`server.mjs codeSpecs 类型未在 manifest.types 声明：${type}`)
+          const check = validateNodeCodeSpec(spec)
+          if (!check.ok) errors.push(`server.mjs codeSpecs.${type} 非法：${check.issues.join(', ')}`)
+        }
       }
     }
   }

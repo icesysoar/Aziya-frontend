@@ -1,7 +1,7 @@
 /* node-content.ts — 节点内容统一组件（PM 十次迭代 Part 1）：节点态与应用态渲染同一个 NodeContent，不再是「各渲染各的」；内容形态由节点自身决定：有 usage.block → 该板块的 Board；无 → 配置表单（画布同款 widget 渲染器，配置不丢失）；依赖单向无环（环内 TDZ 在本项目两次白屏）：node-registry / app-dock → node-content → node-capability / board-renderers / widgets；反向需要的节点定义查询与 widget 渲染器经 setNodeContentHost 注入（依赖倒置，不 import node-registry） */
 import { computed, defineComponent, h, onMounted, ref, watch, type PropType, type VNode } from 'vue'
 import { shellControls } from './shell-package-runtime.ts'
-import { getNodeCapability, capabilityToNodeDef } from './node-capability.ts'
+import { getNodeCapability, capabilityToNodeDef, type BoardCapability } from './node-capability.ts'
 import { getBoardRendererFromCache, resolveBoardRenderers } from './node-board-renderers.ts'
 import { logger } from './core-logger.ts'
 import { nodeDataRev, nodeDataRevMap, bumpNodeDataRev } from './node-data-rev.ts'
@@ -12,10 +12,20 @@ import { setWidgetSpecReader } from './node-widget-spec.ts'
 import { nodeIconKey } from './node-icon-key.ts'
 // 第③笔：与画布标题栏同一个问号件、同一个取法（两态同源，不各写一份）
 import HelpTip from './core-help-tip.ts'
+// 三处同一棵参数树：定义 → HoudiniParm → 界面覆盖层（右栏 / 感叹号节点页 / 应用模式面板共用）
+import { applyParmInterface, mergeParmInterfacesByScope } from './houdini-parm-interface.ts'
+import { hdaTypeParmInterface } from './hda-parm-interface-store.ts'
+import { isConvergedOrdinaryNode } from './chat-tristate-rule.ts'
+import { houdiniParmsOfNodeDef } from './houdini-parm-from-def.ts'
+import { h6ShellAppearanceOf } from './h6-preset-appearance.ts'
 // 页壳的总线排（2026-11-29 并档）：与属性栏共用同一个组件，壳只负责挂载
 // 后端（npm run mock）经 engine→registry 链会加载本文件，静态 import .vue 会直接炸 ERR_UNKNOWN_FILE_EXTENSION —— 组件由前端入口经 setPortBusPanelComponent 注册
 let PortBusPanel: any = null
 export function setPortBusPanelComponent(comp: any): void { PortBusPanel = comp }
+// Houdini 参数编辑器唯一渲染器（ui-HoudiniParamEditor.vue）：与 PortBusPanel 同一条注入理由 ——
+// 本文件被后端 mock 可达，禁静态 import .vue；由 sys-main 注册，未注册时退回旧配置表单
+let HoudiniParamEditor: any = null
+export function setHoudiniParamEditorComponent(comp: any): void { HoudiniParamEditor = comp }
 // 页眉图标：与画布瓦片/节点库/暂存区同一枚（node-icon-catalog 目录 + 同一条解析链）
 import { createTypeIcon } from './node-icon-catalog.ts'
 import { buildNodeErrorElement, nodeErrorDataOfNode, type NodeErrorData } from './node-error-view.ts'
@@ -99,6 +109,9 @@ export function resolveNodeTitle(node: NodeContentNode | null | undefined): stri
   if (own != null && String(own).trim() !== '') return String(own)
   if (d.label != null && String(d.label).trim() !== '') return String(d.label)
   if (d.name != null && String(d.name).trim() !== '') return String(d.name)
+  // 规范身份的预设外壳名（包内预设 label）：未手起名时画布/右栏/应用态共读这一份
+  const h6Label = h6ShellAppearanceOf(type, d)?.label
+  if (h6Label && String(h6Label).trim() !== '') return String(h6Label)
   try {
     const capTitle = (cap && (cap.canvas?.title || (cap as any).title)) || ''
     if (capTitle) return String(capTitle)
@@ -124,6 +137,32 @@ export function nameComesFromParam(node: NodeContentNode | null | undefined): bo
   try { cap = getNodeCapability(type) } catch { return false }
   const declaresTitle = !!(cap?.canvas?.widgets && 'title' in (cap.canvas.widgets as Record<string, unknown>))
   return declaresTitle
+}
+
+/** HDA 外壳形状：有包外观预设读预设（非法形状回落 tilted），否则退回节点存量 shape */
+export function resolveHdaShellView(cap: BoardCapability | null | undefined, data: unknown): string {
+  const type = String(cap?.type || '')
+  const view = type ? h6ShellAppearanceOf(type, data) : null
+  if (view?.shape) return view.shape
+  const raw = data && typeof data === 'object' ? (data as Record<string, unknown>).shape : undefined
+  return typeof raw === 'string' && raw ? raw : ''
+}
+
+/** 应用态 HDA 外壳视图：声明了子图与外观预设的复合节点只画外壳（不画 Board / JSON 兜底 / 顶部原始参数行） */
+function hdaShellOf(node: NodeContentNode): { shape: string; label: string; presetId: string } | null {
+  const type = String(node?.type || '')
+  if (!type) return null
+  let cap: BoardCapability | null = null
+  try { cap = getNodeCapability(type) } catch { return null }
+  if (!cap || !cap.canvas || !(cap.canvas as { subgraph?: unknown }).subgraph) return null
+  const d = (node.data || {}) as Record<string, any>
+  const view = h6ShellAppearanceOf(type, d)
+  if (!view) return null
+  return {
+    shape: resolveHdaShellView(cap, d) || view.shape,
+    label: view.label || resolveNodeTitle(node),
+    presetId: view.presetId,
+  }
 }
 
 /* 节点图标 key（两态唯一口径, 2026-10-26 编辑 Dock 补）—— 与画布节点头 createTypeIcon；同一条链：能力包 canvas.icon（进 def.icon）优先 → 显示名显式映射 → 关键词推断；消费方拿 key 去 TYPE_ICON_GLYPHS 取字形（StashDock 底部 Dock 瓷砖） */
@@ -325,22 +364,69 @@ function renderWidgetFields(node: NodeContentNode): VNode[] {
   return rows
 }
 
-function renderConfigForm(node: NodeContentNode): VNode {
+/** 参数编辑器 VNode：定义 → HoudiniParm[] →（包声明 → 类型级 HDA 定义 → 实例覆盖）→ 唯一渲染器。
+ *  感叹号节点页 / 应用模式面板与右栏参数页吃同一棵树、同一份合并口径；未注册渲染器返回 null 走旧兜底。 */
+function parmEditorOf(node: NodeContentNode): VNode | null {
+  if (!HoudiniParamEditor) return null
+  const id = String(node.id || '')
   const d = (node.data || {}) as Record<string, any>
-  const rows: VNode[] = renderWidgetFields(node)
-  const widgetValues = d.widgetValues || {}
-  // 注入不可用时的兜底: 至少把当前取值显示出来（"配置不丢失"）
-  if (!rows.length) {
-    const keys = Object.keys(widgetValues)
-    if (keys.length) {
-      for (const k of keys) {
-        rows.push(h('div', { class: 'node-content__field', key: k }, [
-          h('label', { class: 'node-content__label' }, k),
-          h('div', { class: 'node-content__control' }, [h('span', { class: 'node-content__value' }, String(widgetValues[k] ?? ''))]),
-        ]))
+  const values = (d.widgetValues || {}) as Record<string, unknown>
+  const type = String(node.type || '')
+  const rawDef = getNodeDef(type)
+  const presetIface = h6ShellAppearanceOf(type, d)?.parmInterface
+  const def = presetIface ? { ...(rawDef || {}), parmInterface: presetIface } : rawDef
+  const variants = _host.variantsOf ? _host.variantsOf(node) : []
+  const parms = applyParmInterface(
+    houdiniParmsOfNodeDef(def, {
+      values,
+      isWired: (k) => { try { return !!_host.isWidgetConnected?.(id, k) } catch { return false } },
+      takeoverOf: (k) => { try { return _host.takeoverOf?.(id, k) || null } catch { return null } },
+      spareParams: d.spareParams,
+      variants,
+      variantCurrent: variantOfNode(node),
+    }),
+    mergeParmInterfacesByScope(def?.parmInterface, hdaTypeParmInterface(type), d.parmInterface),
+  )
+  if (!parms.length) return null
+  return h(HoudiniParamEditor, {
+    parms,
+    values,
+    onSet: (key: string, val: unknown) => {
+      if (key === '__variant__') {
+        if (val) _host.applyVariant?.(node, String(val))
+        return
       }
-    } else {
-      rows.push(h('div', { class: 'node-content__empty' }, '该节点暂无界面配置项'))
+      const data = (node.data ||= {}) as Record<string, any>
+      const wv = (data.widgetValues ||= {}) as Record<string, unknown>
+      wv[key] = val
+      bumpNodeDataRev(id)
+      nodeDataRev.value++
+    },
+  })
+}
+
+function renderConfigForm(node: NodeContentNode): VNode {
+  const editor = parmEditorOf(node)
+  let rows: VNode[]
+  if (editor) {
+    rows = [editor]
+  } else {
+    const d = (node.data || {}) as Record<string, any>
+    rows = renderWidgetFields(node)
+    const widgetValues = d.widgetValues || {}
+    // 注入不可用时的兜底: 至少把当前取值显示出来（"配置不丢失"）
+    if (!rows.length) {
+      const keys = Object.keys(widgetValues)
+      if (keys.length) {
+        for (const k of keys) {
+          rows.push(h('div', { class: 'node-content__field', key: k }, [
+            h('label', { class: 'node-content__label' }, k),
+            h('div', { class: 'node-content__control' }, [h('span', { class: 'node-content__value' }, String(widgetValues[k] ?? ''))]),
+          ]))
+        }
+      } else {
+        rows.push(h('div', { class: 'node-content__empty' }, '该节点暂无界面配置项'))
+      }
     }
   }
   return h('div', { class: 'node-content node-content--config' }, [
@@ -368,6 +454,7 @@ export const NodeContent = defineComponent({
   props: {
     node: { type: Object as PropType<NodeContentNode | null>, default: null },
     isRunning: { type: Boolean, default: false },
+    preview: { type: Boolean, default: false },
   },
   emits: ['node-event', 'stop'],
   setup(props, { emit }) {
@@ -457,28 +544,35 @@ export const NodeContent = defineComponent({
       void nodeDataRevMap.get(String(props.node?.id || ''))
       const node = props.node
       if (!node) return h('div', { class: 'node-content__placeholder' }, '节点不存在')
+      const hda = hdaShellOf(node)
+      const shellAttrs = hda ? { 'data-hda-shell': hda.shape, 'data-hda-preset': hda.presetId } : {}
       const bt = blockType.value
-      if (bt) {
-        const comp = boardComp.value
-        // 结果区：Board 就绪用它，否则占位并触发解板（异步就绪后 watch 重算）
-        const resultArea = comp
-          ? h(comp, {
-              // ⚠ 必须递 blockPayload.value（被写回网监听的那一份）；不能现场再 buildNodeBlock —— 那样板改的就是没人看的副本
-              block: blockPayload.value,
-              isRunning: props.isRunning,
-              outputs: outputsOf(String(props.node?.id || '')),
-              inputs: inputsForNode(String(props.node?.id || '')),
-              onNodeEvent,
-              onStop: onBoardStop,
-              // R13（contract-5）：板块内的参数控件统一走壳工厂 —— 给所有板块（含 v1）递 controls
-              controls: shellControls,
-            })
-          : (ensureRenderer(), h('div', { class: 'node-content__placeholder' }, '应用形态加载中…'))
+      const comp = boardComp.value
+      // 结果区：Board 就绪用它，否则占位并触发解板（异步就绪后 watch 重算）
+      const resultArea = comp
+        ? h(comp, {
+          // ⚠ 必须递 blockPayload.value（被写回网监听的那一份）；不能现场再 buildNodeBlock —— 那样板改的就是没人看的副本
+          block: blockPayload.value,
+          node,
+          isRunning: props.isRunning,
+          outputs: outputsOf(String(props.node?.id || '')),
+          inputs: inputsForNode(String(props.node?.id || '')),
+          onNodeEvent,
+          onStop: onBoardStop,
+          // R13（contract-5）：板块内的参数控件统一走壳工厂 —— 给所有板块（含 v1）递 controls
+          controls: shellControls,
+        })
+        : h('div', { class: 'node-content__placeholder' }, '应用形态加载中…')
+      if (bt && (!hda || comp)) {
+        if (!comp) ensureRenderer()
         // 参数板节点（自动化族）：参数声明在 canvas.widgets、结果委托只读 Board —— 旧 compose；形态能改参数，切 app 形态后参数区蒸发（用户「可操作的都是空的」）。此处补回可编辑；参数区（画布同款渲染器、值同源 widgetValues），置于结果区之上；参数总是先出，不等解板
-        if (isParamBoardNode(node)) {
-          const fields = renderWidgetFields(node)
+        if (isParamBoardNode(node) || isConvergedOrdinaryNode(node, getNodeCapability(String(node.type || '')))) {
+          // 参数区走与属性栏同一个参数编辑器（同一棵 HoudiniParm 树 + 同一份 data.parmInterface 覆盖）；
+          // 未注册渲染器时退回旧控件行（不假装接管）。参数总是先出，不等解板。
+          const editor = parmEditorOf(node)
+          const fields = editor ? [editor] : renderWidgetFields(node)
           if (fields.length) {
-            return h('div', { class: 'node-content node-content--board node-content--with-params' }, [
+            return h('div', { class: 'node-content node-content--board node-content--with-params', ...shellAttrs }, [
               h('div', { class: 'node-content__params' }, [
                 h('div', { class: 'node-content__params-head' }, '参数'),
                 h('div', { class: 'node-content__params-body' }, fields),
@@ -487,12 +581,21 @@ export const NodeContent = defineComponent({
             ])
           }
         }
-        return h('div', { class: 'node-content node-content--board' }, [
+        return h('div', { class: 'node-content node-content--board', ...shellAttrs }, [
           // 板块自己没接这条判据时，至少这一屏要说得出「哪几格现在不由这里定」——；灰不灰是各板块要不要接入的事，说真话不是
           shellDrivenBar(node),
           resultArea,
         ])
       }
+      if (hda) {
+        if (props.preview && bt && !comp) ensureRenderer()
+        return h('div', { class: 'node-content node-content--hda' }, [
+          props.preview && comp ? resultArea : h('div', { class: 'an-hda-shell', 'data-hda-shell': hda.shape, 'data-hda-preset': hda.presetId }, [
+            h('div', { class: 'an-hda-shell__title' }, hda.label),
+          ]),
+        ])
+      }
+      if (bt) return (ensureRenderer(), h('div', { class: 'node-content__placeholder' }, '应用形态加载中…'))
       return renderConfigForm(node)
     }
   },

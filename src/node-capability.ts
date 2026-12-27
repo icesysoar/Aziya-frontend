@@ -124,6 +124,8 @@ export interface BoardCapability {
   data?: { defaults?: Record<string, unknown> };
   /** 对话语义角色 (见 ChatCapability) —— 声明后本节点参与使用态消息聚合 */
   chat?: ChatCapability;
+  /** 节点包自带的节点定义本体（NodeCodeSpec）：随节点定义下传，包卸载即清 */
+  codeSpec?: unknown;
   /** 依赖外部资源时的可用性声明 (合成进 nodeDef.availability, 宿主不再内置类型名映射) */
   availability?: { check: string; reason: string };
   /** STRING/DATA sink 的泛型端口清单 (合成进 nodeDef.sink_generic, 原宿主 SINK_GENERIC_REGISTRY 表) */
@@ -396,6 +398,10 @@ export function capabilityToNodeDef(type: string, cap: BoardCapability): Record<
     ...(cap.availability ? { availability: cap.availability } : {}),
     ...(Array.isArray(cap.sinkGeneric) ? { sink_generic: cap.sinkGeneric } : {}),
     ...(cap.deprecated ? { deprecated: cap.deprecated } : {}),
+    // 包声明的参数界面布局（registerNode 的 parmInterface）：随定义带下去，属性栏/节点页/应用面板共读
+    ...(cap.parmInterface ? { parmInterface: cap.parmInterface } : {}),
+    // 包声明的节点定义本体（codeSpec）：执行/外观按同一份定义驱动，壳不内置
+    ...(cap.codeSpec ? { codeSpec: cap.codeSpec } : {}),
     // 画布渲染（node-registry.renderCompactBar）据此把同组前缀的多个入口折成一个组口。
     ...(cap.group_ports ? { group_ports: cap.group_ports } : {}),
     // 复合节点：子图随定义带下去，createNodeInstance 会把它落到 data.subgraph

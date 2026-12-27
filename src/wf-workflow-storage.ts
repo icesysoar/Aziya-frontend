@@ -446,6 +446,17 @@ export function serializeNodes(nodes) {
     if (d.preMaxRect) out.data.preMaxRect = d.preMaxRect;
     // 保存用户自定义颜色 (NodeTitleBar 颜色标记, type-encoding 类型色覆盖)
     if (d.color) out.data.color = d.color;
+    // H6 V9: 背景色/形状/实例参数界面 + 规范身份标记随文档往返（白名单缺一格 = 升级后的
+    // 老图一保存就丢预设「工作流/旧执行兼容」—— 升级写回与画布保存必须是同一份真相）
+    if (d.bgColor) out.data.bgColor = d.bgColor;
+    if (d.backgroundColor) out.data.backgroundColor = d.backgroundColor;
+    if (d.iconColor) out.data.iconColor = d.iconColor;
+    if (typeof d.shape === 'string' && d.shape) out.data.shape = d.shape;
+    if (d.parmInterface && typeof d.parmInterface === 'object') out.data.parmInterface = JSON.parse(JSON.stringify(d.parmInterface));
+    for (const k of ['h6LegacyAlias', 'h6Canonical', 'h6PresetId']) {
+      if (typeof d[k] === 'string' && d[k]) out.data[k] = d[k];
+    }
+    if (d.h6UpgradeVersion !== undefined && d.h6UpgradeVersion !== null) out.data.h6UpgradeVersion = d.h6UpgradeVersion;
     // T6/T8：循环协议声明（`loopProtocol: 'decision'`）是节点「我是环的一部分」的结构判据，也是
     // 受控执行进程识别决策循环节点的唯一依据（worker 不载节点定义表）。读写两侧白名单漏掉它 ⇒
     // 存盘/载回后决策循环退化成普通容器子图（只跑 1 轮、不走判停/中断/预算协议）。
@@ -581,6 +592,16 @@ export function deserializeNodes(nodes) {
     if (d.sized === true) out.data.sized = true;
     // 恢复用户自定义颜色
     if (d.color) out.data.color = d.color;
+    // H6 V9: 与存盘侧同一份外观/H6 身份字段往返（存得下、读不回 = 升级后的老图下次保存漂成默认预设）
+    if (d.bgColor) out.data.bgColor = d.bgColor;
+    if (d.backgroundColor) out.data.backgroundColor = d.backgroundColor;
+    if (d.iconColor) out.data.iconColor = d.iconColor;
+    if (typeof d.shape === 'string' && d.shape) out.data.shape = d.shape;
+    if (d.parmInterface && typeof d.parmInterface === 'object') out.data.parmInterface = JSON.parse(JSON.stringify(d.parmInterface));
+    for (const k of ['h6LegacyAlias', 'h6Canonical', 'h6PresetId']) {
+      if (typeof d[k] === 'string' && d[k]) out.data[k] = d[k];
+    }
+    if (d.h6UpgradeVersion !== undefined && d.h6UpgradeVersion !== null) out.data.h6UpgradeVersion = d.h6UpgradeVersion;
     // T6/T8：循环协议声明随文档读回（见写侧同名字段注释）—— 丢了它，受控进程里的决策循环
     // 就按普通容器子图只跑一轮，判停/中断/预算全部失效。
     if (typeof d.loopProtocol === 'string' && d.loopProtocol) out.data.loopProtocol = d.loopProtocol;

@@ -34,6 +34,7 @@ import { hydrateBlueprintRefs, stripBlueprintHydration } from '../../../src/node
 // 就会出现「画布能跑、助手/MCP 说缺执行器」——同一个图两种判据。
 import { migrateNodeType } from '../../../src/node-type-names.ts'
 import { readBlueprintDefs } from '../../../src/node-subgraph-defs.ts'
+import { hydrateHdaDoc } from '../../../src/hda-definition-registry.ts'
 const WQ_EXECUTORS: Record<string, unknown> = {}
 const adaptExecutor = (_t: string): null => null
 const withState = (_t: string, inputs: Record<string, unknown>): Record<string, unknown> => inputs
@@ -248,11 +249,13 @@ function readGraph(page: string): { nodes: Record<string, unknown>[]; edges: Rec
     d.nodes as Record<string, unknown>[],
     readBlueprintDefs(),
   ) as Record<string, unknown>[]
+  // HDA 定义随包下发，读图时按同一份定义补齐容器子图（与画布侧口径一致）
+  const hdaDoc = hydrateHdaDoc({ nodes: hydrated })
   // 交叉验证修复：回**全量文档**而不是 {nodes,edges,version} 三键投影 ——
   // setGraphParams 曾用 `{...g}` 组装落盘文档，page/name/appLayout/groups/uiState/layoutRev/
   // stashed/lastActor 等顶层字段**每次写参都被整批剥掉**（实测 lastActor 消失、画布布局/分组
   // 也会丢）。多出的字段对既有消费方（只读 .nodes/.edges/.version）无害。
-  return { ...(doc as Record<string, unknown>), nodes: hydrated, edges: d.edges as Record<string, unknown>[], version: d.version }
+  return { ...(doc as Record<string, unknown>), nodes: hdaDoc.nodes as Record<string, unknown>[], edges: d.edges as Record<string, unknown>[], version: d.version }
 }
 
 /**

@@ -18,6 +18,8 @@ import { normalizeWorkflowGroups } from '../../../src/node-groups.ts'
 import { normalizeWorkflowComments } from '../../../src/node-comments.ts'
 // 旧类型名的迁移在读侧与**写侧**共读同一份判据（lib/node-type-names.ts），理由见下面那条注释
 import { migrateGraphNodes, migrateGraphEdges } from '../../../src/node-type-names.ts'
+// H6 V9: 写侧同一条自动升级判据（规范身份已登记 ⇒ 旧别名换规范名再落桶/落盘）
+import { autoUpgradeH6LegacyDoc } from '../../../src/h6-auto-upgrade.ts'
 // 蓝图定义的形状判据住在引擎侧那一份（写侧四个口与前端读侧共读，不许后端另存一份形状）
 import { canonicalBlueprintDef, sanitizeBlueprintId } from '../../../src/node-blueprint-ref.ts'
 // HDA 1:1: 类型版本段（typeVersion）参与 name_index 选高版（同名类型新旧并存时指向最新定义）
@@ -375,8 +377,11 @@ export function handleNodeCrudRoutes(ctx) {
       // 别人 clone 到的就是一张引用未注册类型的图（画布空白，那一族），而这台机器自己看着没事。
       // 迁移只在「这个名字确实是被登过的旧名」时动手，其余节点原样引用同一个对象（不重造、不复制）。
       const migrated = migrateGraphNodes(w.nodes)
+      // H6 V9: 写侧同一条自动升级判据（规范身份已登记 ⇒ 旧别名换规范名再落桶/落盘）
+      const h6Saved = autoUpgradeH6LegacyDoc({ nodes: migrated }, {})
+      const migratedToStore: any[] = h6Saved.outcome.applied && Array.isArray(h6Saved.doc.nodes) ? (h6Saved.doc.nodes as any[]) : migrated
       wf.nodes.clear()
-      for (const n of migrated) wf.nodes.set(n.id, { id: n.id, type: n.type, position: n.position || { x: 0, y: 0 }, data: mergePreservedNodeData(n.data, prevDataById.get(n.id)) })
+      for (const n of migratedToStore) wf.nodes.set(n.id, { id: n.id, type: n.type, position: n.position || { x: 0, y: 0 }, data: mergePreservedNodeData(n.data, prevDataById.get(n.id)) })
     }
     if (Array.isArray(w.edges)) {
       // 边也要过同一份迁移（把手里的**端口名**会随合并改名，见 LEGACY_PORT_NAMES_BY_TYPE）：

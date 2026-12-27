@@ -20,6 +20,8 @@ import { safeFileSegment } from './core-fs-segment.ts'
 // ③: 与前端 deserializeNodes 共读同一张旧名映射（后端 run-surface 按 type 查执行器，
 // 不迁移就会让旧图上的节点在机器面「类型未注册」，而画面上看着是正常的）
 import { migrateGraphNodes, migrateGraphEdges } from './node-type-names.ts'
+// H6 V9: 老图自动升级写回（登记闸 + 幂等）—— 读盘/导入/保存写侧共用同一份判据
+import { autoUpgradeH6LegacyDoc, autoUpgradeH6LegacyWorkflowFile, hydrateHdaDoc, type H6AutoUpgradeOptions } from './h6-auto-upgrade.ts'
 /** page → 文件名（白名单直用；不命中走 base64url 编码，文档内仍存原始 page 可复原） */
 function wfFileNameOf(page: string): string {
   return safeFileSegment(page) + '.json'
@@ -198,9 +200,9 @@ export function applyWfDoc(w: any, getPageWf: (page: string) => any): void {
   if ('uiState' in w) wf.uiState = w.uiState ?? null
   // ③: 开机水合分组 —— 文档里没有这个键（老文档）保持未定义，
   // 有就过一份归一判据（坏条目跳过，不猜默认值）。
-  if ('groups' in w) wf.groups = normalizeWorkflowGroups(w.groups)
+  if ('groups' in w) wf.groups = w.groups == null ? null : normalizeWorkflowGroups(w.groups)
   // C3: 注释同口径（旧文档没有这个键 = 保持未定义，不凭空造一份空表）
-  if ('comments' in w) wf.comments = normalizeWorkflowComments(w.comments)
+  if ('comments' in w) wf.comments = w.comments == null ? null : normalizeWorkflowComments(w.comments)
   if ('savedAt' in w) wf.savedAt = w.savedAt ?? null
   // ③ / / 本轮「储存图片」合一：读入这一步就过**同一份**迁移判据 ——
   // type 与 data.nodeType 必须同时改（只改一个就是「组件按 type 找、标题按 nodeType 找」的两半
@@ -228,14 +230,46 @@ export function applyWfDoc(w: any, getPageWf: (page: string) => any): void {
  * 迁移（逐工作流拆成文档落 dir，原单包改名 legacyFile + '.migrated' 备份）。
  * 返回迁移时写出的工作流数（0 = 未迁移）。
  */
-export function loadWorkflowsFrom(dir: string, legacyFile: string, pageWorkflows: Record<string, any>, getPageWf: (page: string) => any, log: (msg: string) => void = () => {}): number {
+export interface LoadWorkflowsOptions {
+  /** H6 老图自动升级写回闸注入；false = 本次关闭（默认按包登记表判闸） */
+  h6?: H6AutoUpgradeOptions | false
+}
+
+export function loadWorkflowsFrom(
+  dir: string,
+  legacyFile: string,
+  pageWorkflows: Record<string, any>,
+  getPageWf: (page: string) => any,
+  log: (msg: string) => void = () => {},
+  opts: LoadWorkflowsOptions = {},
+): number {
+  // 缺省启用：闸只看「4 个规范身份是否已在包登记表 active」，闸关不写盘、也不把规范名递给运行时
+  const h6Opts: H6AutoUpgradeOptions | null = opts.h6 === false ? null : (opts.h6 ?? {})
+  let h6Upgraded = 0
+  let h6Pending = 0
+  let h6Failed = 0
   if (fs.existsSync(dir)) {
     for (const f of fs.readdirSync(dir)) {
-      if (!f.endsWith('.json')) continue
-      const w = readWfDoc(pathMod.join(dir, f))
+      if (!f.endsWith('.json') || f.includes('.tmp-')) continue
+      const full = pathMod.join(dir, f)
+      const w = readWfDoc(full)
       if (!w) continue
       if (!w.page) w.page = f.slice(0, -'.json'.length)
-      applyWfDoc(w, getPageWf)
+      let doc: any = w
+      if (h6Opts) {
+        const up = autoUpgradeH6LegacyWorkflowFile(full, { ...h6Opts, hydrateHda: false })
+        if (up.outcome.applied && up.doc) {
+          doc = up.doc
+          h6Upgraded++
+        } else if (up.outcome.reason === 'pending-canonical-registration') h6Pending++
+        else if (up.outcome.reason === 'write-failed' || up.outcome.reason === 'io-error') h6Failed++
+        // 读盘补齐 HDA 实例子图只进内存桶，不改写磁盘上的用户源文件
+        doc = hydrateHdaDoc(doc, h6Opts)
+      }
+      applyWfDoc(doc, getPageWf)
+    }
+    if (h6Upgraded || h6Pending || h6Failed) {
+      log(`H6 老图自动升级写回：已升级 ${h6Upgraded} 张、待规范身份登记 ${h6Pending} 张${h6Failed ? `、异常 ${h6Failed} 张` : ''}`)
     }
     return 0
   }
@@ -246,7 +280,21 @@ export function loadWorkflowsFrom(dir: string, legacyFile: string, pageWorkflows
   } catch {
     return 0
   }
-  for (const [page, w] of Object.entries(raw || {})) applyWfDoc({ ...(w || {}), page }, getPageWf)
+  for (const [page, w] of Object.entries(raw || {})) {
+    const entry = { ...(w || {}), page } as Record<string, unknown>
+    let doc: any = entry
+    if (h6Opts) {
+      const up = autoUpgradeH6LegacyDoc(entry, h6Opts)
+      doc = up.doc
+      if (up.outcome.applied) h6Upgraded++
+      else if (up.outcome.reason === 'pending-canonical-registration') h6Pending++
+      doc = hydrateHdaDoc(doc, h6Opts)
+    }
+    applyWfDoc(doc, getPageWf)
+  }
+  if (h6Upgraded || h6Pending) {
+    log(`H6 老图自动升级写回：已升级 ${h6Upgraded} 张、待规范身份登记 ${h6Pending} 张`)
+  }
   persistWorkflowsTo(dir, pageWorkflows)
   fs.renameSync(legacyFile, legacyFile + '.migrated')
   log('旧 workflows.json 已拆分为每工作流文档: ' + Object.keys(pageWorkflows).join(', '))

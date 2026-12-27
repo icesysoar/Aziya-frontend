@@ -44,6 +44,8 @@ import { backendOfflineSentence } from './sys-backend-offline.ts'
 // 统一日志写口（全壳日志唯一真相源在 execution-status.ts，写口只此一处）
 import { logNotice } from './core-execution-status.ts'
 import DockNodePanel from './ui-DockNodePanel.vue'
+// r25：EvoX 三节点整体迁入壳四区布局（一个 dockview 面板承载三节点，四区几何全归壳）
+import { EvoxShellPanel, EVOX_SHELL_PANEL_COMPONENT } from './ui-EvoxShellPanel.ts'
 // 全壳规范「图标常驻 + 未激活只剩图标」的第三处落点：应用态每块板块顶上那枚页签
 import DockNodeTab, { DOCK_STRIP_TEXT_KEY } from './ui-dock-node-tab.ts'
 import AppStatusStrip from './ui-AppStatusStrip.vue'
@@ -387,7 +389,11 @@ function applyCollapse(collapsed: { left: boolean; right: boolean }): void {
 /** 收集子树内全部**面板 id** —— 实现已提升至 fill-layout.ts（与 zone-record 共用一份） */
 
 // ── dockview 装配 ────────────────────────────────────────────────────────────
-const components: Record<string, any> = { [APP_PANEL_COMPONENTS.board]: DockNodePanel, [APP_PANEL_COMPONENTS.rail]: RailPanel }
+const components: Record<string, any> = {
+  [APP_PANEL_COMPONENTS.board]: DockNodePanel,
+  [APP_PANEL_COMPONENTS.rail]: RailPanel,
+  [EVOX_SHELL_PANEL_COMPONENT]: EvoxShellPanel,
+}
 /** dockview-vue 的回落到它：没有显式 tabComponent 的面板（含旧布局快照反序列化出来的）一律走这一枚 */
 const dockDefaultTab: any = DockNodeTab
 const apiRef = ref<DockApiLike | null>(null)

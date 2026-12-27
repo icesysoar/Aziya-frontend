@@ -981,7 +981,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
 
         // P4: 子图视图栈/下钻导航 (PB3 / nodes-14 V4) —— 已抽取为 composable, 见 ./use-subgraph-navigation.ts；window 事件监听仍在 setup 同步上下文中注册; _subgraphCleanups 暴露给 onBeforeUnmount; 解构名与原先一致 → 面包屑 render 零改动
         const {
-            _subgraphStack, _subgraphCleanups,
+            _subgraphStack, rootName, _subgraphCleanups,
             loadSubgraph, restoreTop, loadInstanceSubgraph, commitInstanceEdit,
             enterSubgraphFromEvent, exitSubgraphFromEvent,
             storableGraph,
@@ -2099,7 +2099,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                             h('path', { d: 'M1.5 6h13' }),
                                             h('path', { d: 'M6 14.5V6' }),
                                         ]),
-                                        h('span', { class: 'alpha-subgraph-name' }, [workflowName.value]),
+                                        h('span', { class: 'alpha-subgraph-name' }, [rootName.value]),
                                     ]),
                                     ..._subgraphStack.value.map((s, i) => {
                                         const last = i === _subgraphStack.value.length - 1;

@@ -2587,16 +2587,6 @@
 .alpha-subgraph-nodeicon { width: 12px; height: 12px; flex: 0 0 auto; opacity: 0.8; }
 .alpha-subgraph-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; max-width: 160px; }
 .alpha-subgraph-cur .alpha-subgraph-name { max-width: 220px; }
-.np-canvas--in-subgraph::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  /* 中性淡描边（2026-10-29 四轮裁定去彩）：提示「视野被围起来了」，不再绿色染一圈 */
-  border: 2px solid color-mix(in srgb, var(--an-foreground) 14%, transparent);
-  border-radius: var(--an-radius-lg);
-  z-index: 5;
-}
 
 /* ── ⑤ 边界块头部：一枚「方向标签胶囊」（2026-10-29 二轮裁定）───────────────；用户的语言就是顶栏那套：胶囊 + 滑块 + 开关。头部不再做「卡片头」（实测驳回；「跟我们原来的 UI 都不统一」），改成 `.wf-tab.assistant` 同款的一枚常驻胶囊；（蓝图字 + 描边 + 淡底），摆在背对内容那一排；朝内容那排留给插槽胶囊与滑块；两排胶囊同族、同一语言 —— 块读起来就是「一枚双排开关轨」 */
 .alpha-sgio__head {
@@ -2832,13 +2822,11 @@
   stroke: #eef81c;
   stroke-width: 2.5px;
 }
-/* 端口圆点：原版 subnet 的接口点比普通节点小得多（≈6px），否则一排输入在 110px 宽的板上挤成一串 */
+/* 端口圆点与名牌：蓝图壳与普通节点共用 Houdini GraphConnector 直径令牌，名牌常驻，接口不再被抹掉 */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__handle {
-  width: 6px !important;
-  height: 6px !important;
+  width: var(--an-node-port-size) !important;
+  height: var(--an-node-port-size) !important;
 }
-/* 普通节点瓦片不挂浮层端口名牌（名字走悬停胶囊），蓝图壳同一口径 */
-.node-editor-shell .alpha-node--bp-tile .alpha-node__port-label { display: none; }
 /* 改名输入框盖在牌外名字位置（名字在瓦片段垂直中点，不是整卡中点） */
 .node-editor-shell .alpha-node--bp-tile .alpha-node__bp-title-input {
   position: absolute;

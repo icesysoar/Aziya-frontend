@@ -41,6 +41,10 @@ export function useNodeOperations({
         if (!node) return null;
         if (!node.data) node.data = {};
         mutate(node.data);
+        const nextData = { ...node.data };
+        if (vf && typeof vf.updateNodeData === 'function') vf.updateNodeData(nodeId, nextData, { replace: true });
+        const local = nodes.value.find((n: any) => n.id === nodeId);
+        if (local && local !== node) local.data = nextData;
         bumpNodeDataRev(nodeId);
         nodeDataRev.value++;
         return node;

@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * U1+U4 契约与模板守门（2026-12-23，contract-11 r9）：
- * U1：§16 补「属性数据流上的通用原语」规格 + r9 台账追加一行 + 33 份契约副本逐字同源；
+ * U1：§16 补「属性数据流上的通用原语」规格 + r9 台账追加一行 + 主契约与每个 v2 包副本逐字同源（份数按包清单实算，不写死）；
  * U4：_template/my-node 的清单/默认工作流/help 四段给出原语链参数形态，
  *     保持 types/workflows 集合不变（不往壳源码新增具体业务节点类型）。
  */
@@ -15,6 +15,24 @@ const ROOT = path.join(__dirname, '..')
 const PKG_ROOT = path.join(ROOT, 'node-packages')
 const MASTER = path.join(PKG_ROOT, 'PACKAGE-CONTRACT.md')
 const TPL = path.join(PKG_ROOT, '_template', 'my-node')
+
+function declaredPackageDirs(dir: string): string[] {
+  const out: string[] = []
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === '.git') continue
+    if (!entry.isDirectory()) continue
+    const full = path.join(dir, entry.name)
+    const manifest = path.join(full, 'package.json')
+    if (fs.existsSync(manifest)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(manifest, 'utf8')) as { specVersion?: unknown }
+        if (parsed.specVersion === 2) out.push(full)
+      } catch { /* 非法清单由包契约检查另判，这里只认能读懂声明的包 */ }
+    }
+    out.push(...declaredPackageDirs(full))
+  }
+  return out
+}
 
 function allContractCopies(): string[] {
   const out: string[] = []
@@ -68,9 +86,12 @@ describe('U1 §16 属性数据流上的通用原语与 r9 台账', () => {
     expect(sec).not.toContain('```')
   })
 
-  it('33 份 PACKAGE-CONTRACT.md 副本逐字同源', () => {
+  it('主契约 + 每个 v2 节点包各一份 PACKAGE-CONTRACT.md 副本且逐字同源', () => {
     const files = allContractCopies()
-    expect(files.length).toBe(33)
+    const declared = declaredPackageDirs(PKG_ROOT)
+      .map((dir) => path.join(dir, 'PACKAGE-CONTRACT.md'))
+      .sort()
+    expect(files).toEqual([MASTER, ...declared].sort())
     expect(files).toContain(path.join(PKG_ROOT, 'example-node', 'PACKAGE-CONTRACT.md'))
     for (const file of files) {
       expect(fs.readFileSync(file, 'utf8'), `陈旧副本：${path.relative(ROOT, file)}`).toBe(master)

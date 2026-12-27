@@ -8,8 +8,12 @@ import { hasShellPermission, requireShellPermission } from './node-permission-co
 import { checkPackageContract } from './shell-package-contract.ts'
 import { fetchStream as fetchStreamCore, type FetchStreamOptions, type FetchTextStream } from './core-fetch-stream.ts'
 import { push as pushPackageEvent } from './core-package-events.ts'
-import type { EvoxDataApi } from './core-evox-data.ts'
+import { resolveEvoxRoot, type EvoxDataApi } from './core-evox-data.ts'
 import { createFileWatchApi, type FileWatchApi } from './core-package-filewatch.ts'
+import { createProcessApi, createWorktreeApi, type ProcessApi, type WorktreeApi } from './core-package-process.ts'
+import { createApprovalPolicyApi, type ApprovalPolicyApi } from './core-package-approval-policy.ts'
+import { createHostAgentApi, type HostAgentApi } from './core-host-agent.ts'
+import { createHubApi, type HubApi } from './core-hub-proxy.ts'
 
 export interface ShellServerPackageReport {
   root: string
@@ -70,6 +74,18 @@ export interface ShellServerContext {
 
   /** r18 工作区文件变更观测（经 r15 emit 推 evox.file.changed，unwatch 退订） */
   fileWatch?: FileWatchApi
+
+  /** r19 受管子进程（流式输出经 r15 emit 推 evox.process.*）与 git worktree 编排 */
+  process?: ProcessApi
+  worktree?: WorktreeApi
+
+  /** r20 壳统一审批队列：并发计数、超时到期与原审批重放 */
+  approvalPolicy?: ApprovalPolicyApi
+
+  /** r21 原版受管内核代理（白名单方法，凭据不出壳，未接入如实报错） */
+  hostAgent?: HostAgentApi
+  /** r22 Hub / EvoMap / 议会受控网络代理（端点/主机白名单，凭据注入不回传） */
+  hub?: HubApi
 }
 
 export interface ShellServerHost {
@@ -93,12 +109,13 @@ function manifestOf(dir: string): Record<string, unknown> | null {
   }
 }
 
-export async function loadShellPackageServers(root: string = process.env.AZIYA_NODE_PACKAGES_ROOT || path.join(PROJECT_ROOT, 'node-packages')): Promise<{ executors: Record<string, ShellExecutor>; executorRoots: Record<string, string>; invokers: Record<string, { invoke: ShellInvoker; root: string }>; report: ShellServerPackageReport }> {
+export async function loadShellPackageServers(root: string = process.env.AZIYA_NODE_PACKAGES_ROOT || path.join(PROJECT_ROOT, 'node-packages')): Promise<{ executors: Record<string, ShellExecutor>; executorRoots: Record<string, string>; invokers: Record<string, { invoke: ShellInvoker; root: string }>; hdaDefinitions: Record<string, { type: string; title?: string; subgraph: Record<string, unknown> }>; report: ShellServerPackageReport }> {
   const report: ShellServerPackageReport = { root, loaded: [], failed: [], ignored: [], blocked: [] }
   const executors: Record<string, ShellExecutor> = {}
   const executorRoots: Record<string, string> = {}
   const invokers: Record<string, { invoke: ShellInvoker; root: string }> = {}
-  if (!root || !fs.existsSync(root)) return { executors, executorRoots, invokers, report }
+  const hdaDefinitions: Record<string, { type: string; title?: string; subgraph: Record<string, unknown> }> = {}
+  if (!root || !fs.existsSync(root)) return { executors, executorRoots, invokers, hdaDefinitions, report }
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
     if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_')) continue
     const dir = path.join(root, entry.name)
@@ -135,7 +152,7 @@ export async function loadShellPackageServers(root: string = process.env.AZIYA_N
       continue
     }
     try {
-      const mod = await import(pathToFileURL(file).href) as { executors?: Record<string, unknown>; invoke?: unknown }
+      const mod = await import(pathToFileURL(file).href) as { executors?: Record<string, unknown>; invoke?: unknown; hdaDefinitions?: Record<string, unknown> }
       if (!mod.executors || typeof mod.executors !== 'object' || Array.isArray(mod.executors)) throw new Error('server.mjs 必须导出 executors 对象')
       for (const [type, executor] of Object.entries(mod.executors)) {
         if (typeof executor !== 'function') throw new Error(`executors.${type} 必须是函数`)
@@ -143,6 +160,14 @@ export async function loadShellPackageServers(root: string = process.env.AZIYA_N
         if (executors[type]) throw new Error(`执行器类型冲突：${type}`)
         executors[type] = executor as ShellExecutor
         executorRoots[type] = dir
+      }
+      if (mod.hdaDefinitions !== undefined) {
+        if (!mod.hdaDefinitions || typeof mod.hdaDefinitions !== 'object' || Array.isArray(mod.hdaDefinitions)) throw new Error('server.mjs 导出的 hdaDefinitions 必须是对象')
+        for (const [type, raw] of Object.entries(mod.hdaDefinitions)) {
+          if (!(manifest.types as unknown[]).includes(type)) throw new Error(`HDA 定义类型 ${type} 未在 manifest.types 中声明`)
+          if (!raw || typeof raw !== 'object' || !(raw as { subgraph?: unknown }).subgraph || typeof (raw as { subgraph?: unknown }).subgraph !== 'object') throw new Error(`hdaDefinitions.${type} 缺少 subgraph`)
+          hdaDefinitions[type] = { ...(raw as { type?: string; title?: string; subgraph: Record<string, unknown> }), type }
+        }
       }
       if (mod.invoke !== undefined) {
         if (typeof mod.invoke !== 'function') throw new Error('server.mjs 导出的 invoke 必须是函数')
@@ -153,7 +178,7 @@ export async function loadShellPackageServers(root: string = process.env.AZIYA_N
       report.failed.push({ slug: entry.name, error: error instanceof Error ? error.message : String(error) })
     }
   }
-  return { executors, executorRoots, invokers, report }
+  return { executors, executorRoots, invokers, hdaDefinitions, report }
 }
 
 /* 应用根：exe/安装目录（装机态 = AZIYA_APP_ROOT 或包根的上一级；开发态 = 仓根）。2026-12-06 壳补 #5：取代包里 homedir() 拼路径定位安装目录的那一处 */
@@ -188,11 +213,17 @@ export function createShellServerContext(packageRoot: string, host: ShellServerH
   const emitEvent = (event: string, payload?: unknown) => {
     pushPackageEvent(eventSlug, event, payload, (s, e, p, seq) => host.emitPackageEvent?.(s, e, p, seq))
   }
+  const processRoots = [resolveEvoxRoot(), privateDir, DATA_ROOT, PROJECT_ROOT]
   return {
-    log: console,
+    log: Object.assign(console.log.bind(console), { info: console.info.bind(console), warn: console.warn.bind(console), error: console.error.bind(console) }),
     emit: emitEvent,
     evoxData: host.evoxData,
     fileWatch: createFileWatchApi(emitEvent),
+    process: createProcessApi(emitEvent, processRoots),
+    worktree: createWorktreeApi(processRoots),
+    approvalPolicy: createApprovalPolicyApi(emitEvent),
+    hostAgent: createHostAgentApi(emitEvent),
+    hub: createHubApi(emitEvent),
     paths: { dataRoot: DATA_ROOT, privateRoot: privateDir, packageRoot, appRoot: APP_ROOT },
     fetchJson: async (url, options) => {
       // 权限登记了才开放：manifest.permissions 里有 network.fetch 才能发请求

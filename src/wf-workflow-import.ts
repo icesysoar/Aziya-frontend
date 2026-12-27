@@ -19,6 +19,8 @@ import fs from 'node:fs'
 import pathMod from 'node:path'
 import { safeFileSegment } from './core-fs-segment.ts'
 import { applyWfDoc, writeWfDoc } from './wf-workflow-store.ts'
+// H6 V9: 导入进来的老导出同样自动升级（与启动读盘/保存写侧同一份判据与登记闸）
+import { autoUpgradeH6LegacyDoc, type H6AutoUpgradeOptions } from './h6-auto-upgrade.ts'
 /** page 键的白名单（与 fs-segment 的 PLAIN 同形）：URL/文件名/桶键三处都干净。
  *  中文名字留在 name（显示标签），不进 page —— 否则文件名走 _enc_ 编码，成员对不上号。 */
 const PAGE_PLAIN = /^[A-Za-z0-9_-]{1,64}$/
@@ -105,6 +107,7 @@ export function importWorkflowDoc(
   pageWorkflows: Record<string, any>,
   raw: unknown,
   filename: string,
+  h6Opts: H6AutoUpgradeOptions | false = {},
 ): ImportResult {
   const norm = normalizeImportedDoc(raw, filename)
   if (!norm.ok) return norm
@@ -129,7 +132,9 @@ export function importWorkflowDoc(
   if (norm.groups !== undefined) doc.groups = norm.groups
   if (norm.uiState !== undefined) doc.uiState = norm.uiState
   if (norm.stashed !== undefined) doc.stashed = norm.stashed
-  applyWfDoc(doc, () => wf)
+  // 导入的老导出也过同一道自动升级（闸关交回原文档，不伪造规范身份）
+  const finalDoc = h6Opts === false ? doc : (autoUpgradeH6LegacyDoc(doc, h6Opts).doc as Record<string, any>)
+  applyWfDoc(finalDoc, () => wf)
   pageWorkflows[page] = wf
   try {
     fs.mkdirSync(dir, { recursive: true })

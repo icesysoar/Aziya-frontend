@@ -55,6 +55,10 @@ import { projectNodeInputs } from './node-port-attributes.ts';
 import { wrapExecutorWithDelegate } from './node-delegate.ts';
 // 数据载体判别（P1/P2）：输入侧识别 + 结果侧回写，无 __carrier__ 的老输出走原路
 import { ATTRIBUTE_LEVELS, isDataCarrier, writeAttribute, type AttributeLevel, type DataCarrier } from './core-data-carrier.ts';
+import { ENGINE_PRIMITIVE_IDS, runEnginePrimitive } from './engine-primitives.ts';
+import { h6ExecutionTypeOf } from './h6-legacy-upgrade.ts';
+import { buildH6Graph, validateNodeCodeSpec } from './node-code-spec.ts';
+import { h6NodePresetOf } from './h6-preset-appearance.ts';
 
 // ─── 前端直连 Ollama 已下线（platform-08-3，用户拍板「只用设置→模型服务里配置的调用方式」）───
 // 历史包袱已删除：directOllamaChat / directOllamaStream / ollamaChatEndpoint / ollamaModelName
@@ -316,6 +320,21 @@ export function collectInputs(node, edges, outputs, seeds) {
  *   fragments: string[]  // 交回「参数回显」的节点 id（跑了但没算 —— 与"成功"是两件事）
  * }>}
  */
+/** 壳原子内核执行入口：规范化 NodeCodeSpec + 节点数据 → 跑内部原子图并回尾出口（后端 codeSpec 执行器共用同一份） */
+export async function executeCodeSpecKernel(spec, node, inputs, widgets, ctx) {
+  const graph = buildH6Graph(spec, h6NodePresetOf(node.data), widgets);
+  const firstId = graph.nodes[0]?.id;
+  const seeds = firstId ? { [firstId]: { IN: inputs?.IN ?? inputs } } : {};
+  const inner = await ctx.runGraph(graph.nodes, graph.edges, { inputSeeds: seeds });
+  if (inner.errors?.length) {
+    const first = inner.errors[0];
+    throw new Error(first?.error || first || `内核执行失败（${inner.errors.length} 条）`);
+  }
+  const tailId = graph.nodes.at(-1)?.id;
+  const tail = tailId ? inner.results?.get(tailId) : null;
+  return { OUT: tail?.OUT ?? tail };
+}
+
 export async function executeGraph(nodes, edges, opts = {}) {
   const t0 = performance.now();
   const logs = [];
@@ -327,6 +346,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
   const softFailures: SoftFailure[] = [];
   // K2: 全局变量 — 执行全程共享, 经 ctx.globals / ctx.getVar / ctx.setVar 访问
   const globals = opts.globals || {};
+  const primitiveStorage = new Map<string, unknown>();
   // AA3.9: 外部中断信号 (用户点「停止」) — 节点间检查 + 透传 executor 中止 in-flight 请求
   const execSignal = opts.signal || null;
   // 允许调用方注入/覆盖节点执行器 (便于测试与扩展)
@@ -457,6 +477,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
     const node = nodeMap.get(nodeId);
     if (!node) return;
     const nodeType = node.data?.nodeType || node.type;
+    const execType = h6ExecutionTypeOf(node);
     opts.onNodeStart?.(nodeId, nodeType);
     const _t0 = performance.now();
     let runtime = null;
@@ -482,7 +503,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
     let inputs = {};
     let cacheKey = null;
     try {
-      const legacyDef = typeof getNodeDef === 'function' ? getNodeDef(nodeType) : null;
+      const legacyDef = typeof getNodeDef === 'function' ? getNodeDef(execType) : null;
       runtime = createNodeRuntimeSnapshot(nodeType, legacyDef, node);
       inputs = collectInputs(node, edges, results, (opts.inputSeeds && opts.inputSeeds[nodeId]) || null);
       // 应用扇出覆盖: overrides[srcId] = { port: value }
@@ -505,9 +526,17 @@ export async function executeGraph(nodes, edges, opts = {}) {
       // 合并后补的一格：这一型**真注册过**执行器时以它为准（炒股的「容器」要落 sqlite 三表，
       //   那份实现比通用递归多一件事），通用递归只做「没人为这一型写过执行器」时的兜底。
       //   顺序反了就是把别人的功能判成不存在；不反则两条路都还堵着透传那条假成功。
-      const registered = resolveExecutor(nodeType)
+      const registered = resolveExecutor(execType)
+      const prim = node.data?.prim
+      const primExecutor = prim && ENGINE_PRIMITIVE_IDS.includes(prim)
+        ? (pInputs, pWidgets, pCtx) => runEnginePrimitive(prim, pInputs, pWidgets, pCtx)
+        : null
+      const codeSpec = node.data?.codeSpec || (legacyDef && legacyDef.codeSpec)
+      const codeSpecExecutor = !node.data?.h6LegacyAlias && codeSpec && validateNodeCodeSpec(codeSpec).ok
+        ? (kInputs, kWidgets, kCtx) => executeCodeSpecKernel(codeSpec, node, kInputs, kWidgets, kCtx)
+        : null
       const decisionLoop = isDecisionLoopNode(node, legacyDef)
-      const executor = decisionLoop ? runDecisionLoopNode : (registered || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough));
+      const executor = decisionLoop ? runDecisionLoopNode : (primExecutor || registered || codeSpecExecutor || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough));
       const ctx = {
         nodes, edges, getNodeDef,
         runtime,
@@ -545,6 +574,12 @@ export async function executeGraph(nodes, edges, opts = {}) {
         globals,
         getVar: (k) => globals[k],
         setVar: (k, v) => { globals[k] = v; return v; },
+        storage: opts.storage || ((key, ...args) => {
+          const k = String(key);
+          if (args.length) { primitiveStorage.set(k, args[0]); return args[0]; }
+          return primitiveStorage.get(k);
+        }),
+        publishOutputs: opts.publishOutputs || (() => {}),
         // H1: 日志携带 nodeId/type, 供节点级过滤与跳转；2026-12-04 统一标准再带 page（工作流），日志面板按图筛
         log: (m) => { _log(`  ${m}`); opts.onNodeLog?.({ nodeId, type: nodeType, level: 'info', page: opts.page, message: m }); },
         warn: (m) => { _log(`  [WARN] ${m}`); opts.onNodeLog?.({ nodeId, type: nodeType, level: 'warn', page: opts.page, message: m }); },

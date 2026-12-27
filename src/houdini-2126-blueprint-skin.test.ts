@@ -42,8 +42,8 @@ describe('Houdini subnet 壳（只改蓝图，不碰普通节点）', () => {
     expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__plate-body\s*\{[^}]*filter:\s*none/)
     // 蓝图壳不画显示旗圆盘（第二个外形来源）
     expect(read('node-title-bar.ts')).toMatch(/if \(isBlueprintShell\(n && n\.id\)\) continue;/)
-    // 端口圆点缩到原版比例，一排输入不再挤成一串
-    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__handle\s*\{[^}]*width:\s*6px\s*!important[^}]*height:\s*6px\s*!important/)
+    // 端口圆点与普通节点共用 Houdini 连接器直径令牌（V27 用户裁定：6px 缩放下接口几乎看不见）
+    expect(css).toMatch(/\.alpha-node--bp-tile \.alpha-node__handle\s*\{[^}]*width:\s*var\(--an-node-port-size\)\s*!important[^}]*height:\s*var\(--an-node-port-size\)\s*!important/)
   })
 })
 

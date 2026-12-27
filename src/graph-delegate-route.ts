@@ -10,7 +10,7 @@
  * 两条路径每次都返回同一形状（results Map / logs / errors / order / duration / bypassed / fragments / statuses）。
  */
 import { executeGraph } from './core-execution-engine.ts'
-import { NODE_EXECUTORS } from './node-executors.ts'
+import { DYNAMIC_EXECUTOR_TYPES, NODE_EXECUTORS } from './node-executors.ts'
 import { toPlainGraph } from './graph-plain.ts'
 import {
   evaluationStatusToGraphStatus,
@@ -80,7 +80,8 @@ function collectUnsupported(nodes: any[], out: Set<string>): void {
   for (const n of nodes || []) {
     if (!n || typeof n !== 'object') continue
     const type = String(n.data?.nodeType || n.type || '')
-    const hasExecutor = typeof (NODE_EXECUTORS as Record<string, unknown>)[type] === 'function'
+    const hasExecutor = !DYNAMIC_EXECUTOR_TYPES.has(type)
+      && typeof (NODE_EXECUTORS as Record<string, unknown>)[type] === 'function'
     const subgraph = n.data?.subgraph
     const isContainer = subgraph && typeof subgraph === 'object' && Array.isArray(subgraph.nodes)
     if (!hasExecutor && !isContainer) {

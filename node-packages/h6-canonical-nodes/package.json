@@ -1,0 +1,31 @@
+{
+  "specVersion": 2,
+  "id": "h6-canonical-nodes",
+  "name": "规范节点包",
+  "version": "1.0.0",
+  "description": "4 个规范节点的正式节点包：外壳外观预设与内部原子图定义随包分发，渲染与执行由壳提供。",
+  "category": "规范",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "server": "server.mjs",
+  "types": [
+    "core.input.collect",
+    "core.branch.gate",
+    "core.widget.resolve",
+    "core.object.merge",
+    "core.output.publish",
+    "core.json.stringify",
+    "core.log.append",
+    "core.bypass.shortCircuit",
+    "core.store.set",
+    "canonical::conversation::1",
+    "canonical::session-list::1",
+    "canonical::composer::1",
+    "canonical::context::1"
+  ],
+  "workflows": [
+    "workflows/h6-canonical.json"
+  ],
+  "permissions": []
+}

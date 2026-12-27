@@ -70,6 +70,8 @@ function slotTitle(slot: number, token: string | null, clickable: boolean, famil
 
 export interface TileOpts {
   displayTitle?: string;
+  /** 宿主已解析好的牌形状名（含规范预设外观）；缺省才从 props.data.shape 读 */
+  shapeName?: string | null;
   /** 挂在瓦片**双击**上（普通节点 = 开独立页；蓝图壳 = 进入子图） */
   onToggle?: (e: MouseEvent) => void;
   /** 双击**名字**（蓝图壳 = 改名；给了才接 —— 普通节点名字无可点动作） */
@@ -127,7 +129,7 @@ export function renderNodeTile(nodeName: string, nodeDef: { display_name?: strin
   const family = flagFamilyForType(nodeName);
   const slotTokens = plateSlotTokensForFamily(flags, family);
   // 牌几何从形状注册表取：data.shape 覆写优先，否则按 type id 查表；display_name 只给人看，不参与形状判据。
-  const plateGeo = plateGeometry(shapeForNodeType(nodeName, (props.data as { shape?: unknown } | undefined)?.shape));
+  const plateGeo = plateGeometry(shapeForNodeType(nodeName, o.shapeName || (props.data as { shape?: unknown } | undefined)?.shape));
   const overflow = flagSlotOverflow(family, plateGeo.polygons.length);
   if (overflow.length) console.warn(`[节点旗标] ${overflow.join('；')}；请回抄对应 NodeShapeFlags 或扩瓦片几何。`);
   // 所有形状（含 rect）都用注册表真 outline 画牌面本体与投影（2026-12-24 用户实拍纠偏）：

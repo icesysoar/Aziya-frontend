@@ -58,6 +58,7 @@ import { decideWorkflowAccess, parseOwnedWorkflows, type AccessRequest, type Own
 // 后端执行器 glob 装配 —— 取代下方手写 NODE_EXEC 字典 (定义与执行器相距两千行靠字符串配对)
 import { EXECUTOR_MAP, ALPHA_NODES } from '../node-packages/executor-loader.ts'
 import { createShellServerContext, loadShellPackageServers } from './sys-shell-package-server.ts'
+import { installShellCodeSpecExecutors, loadShellPackageCodeSpecs } from './sys-shell-code-specs.ts'
 import { importAzpkg, uninstallPackage } from './sys-package-import.ts'
 import { mergeDistributedBlueprints } from './blueprint-azpkg.ts'
 import { bootstrapNodePackages } from './sys-node-package-bootstrap.ts'
@@ -93,16 +94,33 @@ const shellServerHost = {
   },  evoxData: createEvoxDataApi(),
 }
 const shellServerPackages = await loadShellPackageServers()
+import { registerHdaDefinition } from './hda-definition-registry.ts'
+for (const [type, defn] of Object.entries(shellServerPackages.hdaDefinitions)) registerHdaDefinition(type, defn)
 for (const [type, executor] of Object.entries(shellServerPackages.executors)) {
-  EXECUTOR_MAP[type] = (_node: unknown, inputs: Record<string, unknown>, engineContext: { signal?: AbortSignal } = {}) => {
+  EXECUTOR_MAP[type] = (_node: unknown, inputs: Record<string, unknown>, engineContext: { signal?: AbortSignal; log?: unknown; warn?: unknown; storage?: unknown } = {}) => {
     const context = createShellServerContext(shellServerPackages.executorRoots[type] || shellServerPackages.report.root, shellServerHost)
     if (engineContext.signal) context.signal = engineContext.signal
-    return executor(inputs, context)
+    const execCtx = {
+      ...context,
+      log: typeof engineContext.log === 'function' ? engineContext.log : context.log,
+      warn: typeof engineContext.warn === 'function' ? engineContext.warn : context.log.warn,
+      storage: typeof engineContext.storage === 'function'
+        ? engineContext.storage
+        : (key: string, ...args: unknown[]) => args.length ? context.store.write(key, args[0]) : context.store.read(key),
+    }
+    return executor(inputs, execCtx)
   }
 }
 if (shellServerPackages.report.loaded.length || shellServerPackages.report.failed.length) {
   console.log(`[shell-packages] 后端装载 ${shellServerPackages.report.loaded.length} 只、失败 ${shellServerPackages.report.failed.length} 只、旧契约忽略 ${shellServerPackages.report.ignored.length} 只`)
   for (const failure of shellServerPackages.report.failed) console.warn(`[shell-packages] ${failure.slug}: ${failure.error}`)
+}
+// 包内 codeSpecs：定义随包持有、执行归壳原子内核；接入后后端预检与机器面同认这些类型
+const shellCodeSpecs = await loadShellPackageCodeSpecs(shellServerPackages.report.root, shellServerPackages.report.loaded)
+for (const failure of shellCodeSpecs.failed) console.warn(`[shell-packages] codeSpecs ${failure.slug}: ${failure.error}`)
+if (Object.keys(shellCodeSpecs.codeSpecs).length) {
+  installShellCodeSpecExecutors(shellCodeSpecs.codeSpecs)
+  console.log(`[shell-packages] 已接入 ${Object.keys(shellCodeSpecs.codeSpecs).length} 个 codeSpec 执行器（壳原子内核）`)
 }
 // 群聊移植: 把冷路径执行器登记进引擎表 (见下方 NODE_EXEC 循环)
 import { setNodeExecutor } from './node-executors.ts'
@@ -192,6 +210,7 @@ import { recordCapsuleRouting } from '../node-packages/experience/core/experienc
 import { driftPersonality, readPersonality } from '../node-packages/memory/core/memory-personality-store.ts'
 import { buildPersonalityDriftSection } from '../node-packages/memory/core/memory-personality-state-core.ts'
 import { handleProviderProbeRoutes, handleMirrorRoutes, handleProvidersWiringRoutes, handleOauthPluginRoutes } from '../node-packages/routes/core/routes-settings.ts'
+import { handleHdaParmRoutes } from '../node-packages/routes/core/routes-hda-parm.ts'
 // 小说域（MS-12 nv.*）落盘路由 /api/novels*（一书一家，data/novels/）
 import { handlePanelRoutes } from '../node-packages/routes/core/routes-panel.ts'
 // 合并修复（2026-10-09）：-X theirs 在 import 块这个冲突 hunk 上取了主线版，把 dev 侧三根；接线 import 冲掉而 L943/L2270 的调用点幸存 —— 补回，形状照 531cfe71 原版
@@ -2996,7 +3015,7 @@ function handle(method, path, q, json, res, req) {
 
   // ---- 机器调用面 /api/run/*（§2.7）：GET /api/run/capabilities 是首屏与画布的依赖预检读口。
   // 曾只 import 不挂载 ⇒ 装机后端恒 404，顶栏常驻「预检失败」黄条；这里补上真实挂载。
-  if (handleRunRoutes({ method, path, q, res, send })) return
+  if (handleRunRoutes({ method, path, q, json, res, send })) return
 
   // ---- verify + mcp (拆至 mock/routes-verify.ts / mock/routes-mcp.ts) ----
   if (handleVerifyRoutes({ method, path, q, res, send, json })) return
@@ -3038,6 +3057,9 @@ function handle(method, path, q, json, res, req) {
 
   // ---------- 设置中枢 / 界面镜像 / 版本历史 / 模板 / wf-tabs (拆至 mock/routes-settings.ts) ----------
   if (handleMirrorRoutes({ method, path, res, send, json, USER_SETTINGS_FILE, UI_STATE_FILE, WF_VERSIONS_FILE, CUSTOM_TEMPLATES_FILE, WF_TABS_FILE })) return
+
+  // ---------- 类型级 HDA 参数界面定义（settings/hda-parm-interfaces.json；拆至 routes-hda-parm.ts）----------
+  if (handleHdaParmRoutes({ method, path, res, send, json, file: settingsFile(PRIVATE_ROOT, 'hda-parm-interfaces.json') })) return
 
   // ---------- 供应商 / 模型 Providers 接线 (拆至 mock/routes-settings.ts) ----------
   if (handleProvidersWiringRoutes({ method, path, res, send, json, providersStore, providersRevision, discoverProviderModels, buildProviderSummary, providerTemplates, defaultModel, persistDefaultModel, persistProviders, deletedProviderIds, invalidateDiscovery: (id: string) => { discoveredCache.delete(id) }, clearContextLimitCache, getProvidersRevision: () => providersRevision })) return

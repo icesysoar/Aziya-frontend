@@ -105,16 +105,19 @@ applySavedTheme()
 // 执行日志面板注册为画布 overlay 节点 (模块加载即注册, registerUiBlock 可先于 loadNodeDefs 挂起)
 import './ui-log-ui-block.ts'
 // 两枚 .vue 由前端入口注册（node-content / capability-renderers 是后端 mock 可达文件，禁静态 import .vue）
-import { setPortBusPanelComponent } from './node-content.ts'
+import { setPortBusPanelComponent, setHoudiniParamEditorComponent } from './node-content.ts'
 import PortBusPanel from './ui-PortBusPanel.vue'
+import HoudiniParamEditor from './ui-HoudiniParamEditor.vue'
 import { setCapabilityJsonFallback } from './core-capability-renderers.ts'
 import CapabilityJsonFallback from './ui-CapabilityJsonFallback.vue'
 setPortBusPanelComponent(PortBusPanel)
+setHoudiniParamEditorComponent(HoudiniParamEditor)
 setCapabilityJsonFallback(CapabilityJsonFallback)
 // (node-capability TDZ 规避, platform-07 原语同款)，触发点寄居 log-ui-block.ts (同属 app-core；经既有 main.ts→app-core 边加载, 不新增跨 chunk 边)。⚠️ 另有仓库级独立问题待立案: 构建；非确定性地复制 pinia 模块 (vendor-vue 偶发两份 defineStore → activePinia undefined 主视图崩)；与源码 import 方式无关 (同源构建多次单/双份并存), 疑 app-core↔index 循环 chunk 边界触发
 
 // ─── (数据本地化 Phase H): 启动闸门 = 设置水合完成 ──────────────────；主题/i18n/Pinia 各 store 的 localStorage 初值必须取自「盘上=真相源」；故先 await 水合再 createApp/mount。hydrateUserSettings 自带 2s 超时且离线吞错；最坏延迟远小于 index.html 的 10s 看门狗；:106 的首次 applySavedTheme 仍即时回放；本地旧值防白屏，水合后这次改用盘上值重放
 import { hydrateUserSettings } from './core-user-settings.ts'
+import { hydrateHdaParmInterfaces } from './hda-parm-interface-sync.ts'
 import { hydrateSkills } from '../node-packages/skill/core/skill-skills.ts'
 import { hydrateWfCatalog } from './wf-catalog.ts'
 import { setCustomTemplates } from './core-template-store.ts'
@@ -167,6 +170,8 @@ void (async () => {
   }
   // 版本历史 + 自定义模板水合同闸门（须在 mount 前，store setup 直读镜像后的 LS/内存）
   bootStage('读取工作流目录（版本历史、自定义模板）…', 1, bootTotal, facts.join(' · '))
+  // 类型级 HDA 参数界面定义（settings/hda-parm-interfaces.json）同闸门水合：右栏/节点页首帧就按类型级布局渲染；失败只记 hdaParmError，不挡启动
+  await hydrateHdaParmInterfaces()
   const wf = await hydrateWfCatalog()
   if (wf.templates) setCustomTemplates(wf.templates)
   facts.push(

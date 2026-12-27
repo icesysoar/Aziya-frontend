@@ -1,6 +1,6 @@
 // shell-asset-version-runtime.ts — 装载期资产版本表与工作流体检（M3-a 运行时；判据与解析复用 shell-asset-version.ts）
 import { AssetVersionRegistry, compareAssetVersions, parseAssetRef } from './shell-asset-version.ts'
-import { SHELL_AGENT_TYPE, SHELL_AGENT_VERSION } from './shell-agent-asset.ts'
+import { SHELL_AGENT_ALIASES, SHELL_AGENT_TYPE, SHELL_AGENT_VERSION } from './shell-agent-asset.ts'
 
 export interface AssetVersionNotice {
   /** 给状态条的文案；没有需要提示的项为空串 */
@@ -13,6 +13,7 @@ export interface AssetVersionNotice {
 export function syncAssetVersionRegistry(defs: Readonly<Record<string, any>> = {}): AssetVersionRegistry {
   const reg = new AssetVersionRegistry()
   reg.register(SHELL_AGENT_TYPE, SHELL_AGENT_VERSION)
+  for (const v of SHELL_AGENT_ALIASES) reg.alias(SHELL_AGENT_TYPE, v)
   const versions = new Map<string, Set<string>>()
   const add = (base: string, version: string): void => {
     if (!base || !version) return

@@ -14,6 +14,10 @@
  * ============================================================================
  */
 
+import { readPromotedParams, shellBypassTogglesOf } from './node-promote.ts'
+import { applyShellToggleBypass } from './node-bypass.ts'
+import { hdaParamSpecsOf } from './h6-hda-parms.ts'
+
 /** 壳接口端口 (与 node-promote 的 promotedFrom 兼容) */
 export interface ShellPort {
   id: string
@@ -61,6 +65,20 @@ export interface ContainerView {
   subgraph: ContainerSubgraph
 }
 
+/** 提升参数接口或输出显式绑定的子图 = 同画布网络层，不铺接口伪节点与派生线 */
+export function isNetworkLayerSubgraph(sub: unknown, nodeType?: unknown): boolean {
+  const s = (sub && typeof sub === 'object' ? sub : {}) as Record<string, unknown>
+  if (!Array.isArray(s.nodes)) return false
+  if (Array.isArray(s.paramInterface) && s.paramInterface.length > 0) return true
+  const ids = new Set(s.nodes.map((n) => String((n as { id?: unknown } | null)?.id ?? '')))
+  const ports = [...(Array.isArray(s.inputs) ? s.inputs : []), ...(Array.isArray(s.outputs) ? s.outputs : [])]
+  if (ports.some((p) => {
+    const from = (p as { from?: { nodeId?: unknown } } | null)?.from
+    return !!from && ids.has(String(from.nodeId ?? ''))
+  })) return true
+  return !!nodeType && hdaParamSpecsOf({ type: String(nodeType), data: { subgraph: s } }).length > 0
+}
+
 /**
  * 「这颗容器该以什么参数进子图」—— 双击与右键两条入口共读这一份。
  *
@@ -75,14 +93,35 @@ export function subgraphEnterDetail(node: unknown): Record<string, unknown> | nu
   const data = (node as { data?: Record<string, unknown> } | null | undefined)?.data
   if (!data) return null
   const id = String((node as { id?: unknown })?.id ?? '')
-  const name = String(data.blueprintName || data.label || '子图')
+  const name = String(data.title || data.blueprintName || data.label || '子图')
   if (data.subgraph && typeof data.subgraph === 'object') {
+    const sub = JSON.parse(JSON.stringify(data.subgraph)) as Record<string, unknown>
+    const layerName = String(data.title || sub.name || data.blueprintName || data.label || '子图')
+    const hostWv = data.widgetValues as Record<string, unknown> | undefined
+    // 下钻视图按外壳参数注入内部控件值，再按外壳开关派生 bypass 旗标（只改副本，不写回用户数据）
+    const subNodes = Array.isArray(sub.nodes) ? (sub.nodes as Array<Record<string, unknown>>) : []
+    for (const p of readPromotedParams(sub)) {
+      if (!hostWv || !Object.prototype.hasOwnProperty.call(hostWv, p.id) || hostWv[p.id] === undefined) continue
+      const target = subNodes.find((n) => String(n?.id ?? '') === p.promotedFrom.nodeId)
+      const targetData = target?.data && typeof target.data === 'object' ? (target.data as Record<string, unknown>) : null
+      const wv = targetData?.widgetValues && typeof targetData.widgetValues === 'object'
+        ? (targetData.widgetValues as Record<string, unknown>)
+        : null
+      if (wv && p.promotedFrom.widgetKey) wv[p.promotedFrom.widgetKey] = hostWv[p.id]
+    }
+    const toggles = shellBypassTogglesOf(sub, hostWv)
+    const toggled = applyShellToggleBypass(
+      { nodes: Array.isArray(sub.nodes) ? (sub.nodes as never[]) : [], edges: Array.isArray(sub.links) ? (sub.links as never[]) : [] },
+      toggles,
+    )
+    sub.nodes = toggled.nodes
+    sub.links = toggled.edges
     return {
       nodeId: id,
-      subgraph: JSON.parse(JSON.stringify(data.subgraph)),
-      name,
+      subgraph: sub,
+      name: layerName,
       blueprintId: typeof data.blueprintId === 'string' ? data.blueprintId : '',
-      blueprintName: name,
+      blueprintName: layerName,
       blueprintLocked: !!data.locked,
     }
   }

@@ -13,7 +13,7 @@ import { allowEditingData, markBlueprintDirty, putSessionBlueprint } from './blu
 // 不吃 window.__NODE_PAGE 那个内联三元式 —— 那条早已收成 currentPageKey() 一处（workflow-storage.ts:47）。
 import { currentPageKey } from './wf-workflow-storage.ts';
 import { loadBlueprintDefs } from './node-blueprint-manager.ts';
-import { commitContainerView, subgraphEnterDetail } from './node-subgraph-container.ts';
+import { commitContainerView, isNetworkLayerSubgraph, subgraphEnterDetail } from './node-subgraph-container.ts';
 import { definitionFromContainer, findBlueprintDef, isBlueprintRef } from './node-blueprint-ref.ts';
 import { collectNodeHandleIds } from './node-port-types.ts';
 // 「这一格是插座还是可填字段」两处真事实的取法 —— 把手按浏览器画的那一份认，
@@ -183,6 +183,8 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     /** 面包屑读数（**派生**，不再是一份要跟着 push/pop 的独立状态） */
     const _subgraphStack = computed<SubgraphStackEntry[]>(() =>
         _layers.value.map((l) => ({ id: l.id, name: l.name })));
+    /** 面包屑根名始终取顶层工作流名（下钻时 workflowName 已换成子图名） */
+    const rootName = computed(() => _topSnapshot?.name ?? workflowName.value);
     const _subgraphCleanups: Array<() => void> = []; // onBeforeUnmount 时移除事件监听
 
     // ─── Houdini 21 navigate.txt:67-76：位置历史（Alt+←/→）+ `` ` `` 快速切回上一个视图 ───
@@ -460,6 +462,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     function refreshInterfaceView() {
         const ctx = currentContainer();
         if (!ctx) return;
+        if (isNetworkLayerSubgraph(ctx.sub, ctx.containerNode?.type)) return;
         const content = stripInterfaceView(nodes.value, edges.value);
         const cid = String(ctx.containerNode.id);
         const driven = drivenInputIds(ctx.sub.inputs, ctx.outerEdges, cid);
@@ -553,6 +556,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
             : (typeof readGroups === 'function' ? readGroups() : []);
         const view = {
             subgraph: {
+                ...sub,
                 id: sub.id ?? seeded.id,
                 name: sub.name ?? seeded.name,
                 version: sub.version || seeded.version || 1,
@@ -1076,6 +1080,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     return {
         // 状态 (面包屑渲染 / onBeforeUnmount 清理需要)
         _subgraphStack,
+        rootName,
         _subgraphCleanups,
         // 操作
         loadSubgraph,

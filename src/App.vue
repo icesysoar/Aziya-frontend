@@ -741,7 +741,12 @@ async function runGraph() {
 }
 
 /** 纯模式切换 (不执行图): 仅切形态, 展示最近 executionResults */
+function exitSubgraphForAppView() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('alpha-exit-subgraph-all'))
+}
+
 async function switchToPageMode() {
+  exitSubgraphForAppView()
   // 不再被「运行中」挡住。用户原话「输出的时候会被这个运行卡着做不了其他页面的事情」——
   // 一次 K2 整图提交在 ComfyUI 那边真要跑几十秒到几分钟，这段时间连「切到使用态看看别的」都做不到，
   // 而切形态本身**不改任何执行状态**（结果到了照样回填 executionResults，Board 自己会读到）。
@@ -2118,7 +2123,8 @@ function onModeSwitch(target: ModeTarget) {
     if (ui.subState === 'app') ui.discardApp()
     switchToEditMode()
   } else if (target.mode === 'edit' && target.subState === 'app') {
-    // 编辑·应用状态: enterPageEditMode 自带编排 (未运行过 → 内部自动首跑, 不再出现空白编辑器)
+    // 编辑·应用状态: 先退回顶层画布再进应用布局，避免蓝图内部原子节点泄漏
+    exitSubgraphForAppView()
     void enterPageEditMode()
   } else if (ui.subState === 'app') {
     // 使用状态 · 来自「应用·编辑态」: 用户已编辑完布局 → 只做纯提交切换, **不叠加执行**。

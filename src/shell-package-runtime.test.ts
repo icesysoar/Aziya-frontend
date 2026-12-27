@@ -5,6 +5,7 @@
  * 分组④：ctx.pickFiles 透传（multi 多选、[{path,name,size?}]、取消/空/坏形状/无桌面壳 null） */
 import { describe, expect, it, vi } from 'vitest'
 import { nodeCapability, registerShellPackage, unregisterShellPackage } from './shell-package-runtime.ts'
+import { capabilityToNodeDef } from './node-capability.ts'
 import type { ShellNodeDefinition, ShellPackageManifest, ShellPackageContext } from './shell-package-runtime.ts'
 
 const manifest = { specVersion: 2, id: 'demo', name: 'demo', version: '1.0.0', entry: 'index.mjs', types: ['demo/t'], workflows: ['workflows/w.json'] } as unknown as ShellPackageManifest
@@ -104,5 +105,22 @@ describe('contract-11 ctx.pickFiles 透传', () => {
     await withCtx({ pickFiles: vi.fn(async () => { throw new Error('boom') }) }, async (ctx) => {
       expect(await ctx.pickFiles({ multi: true })).toBeNull()
     })
+  })
+})
+
+describe('HDA 参数界面声明透传（parmInterface）', () => {
+  it('registerNode 的 parmInterface 原样进 capability，再带进节点定义', () => {
+    const decl = { order: ['b', 'a'], entries: { a: { label: '甲', nolabel: true } } }
+    const def = { type: 'demo/t', title: 'T', widgets: {}, parmInterface: decl } as unknown as ShellNodeDefinition
+    const cap = nodeCapability(def, manifest)
+    expect(cap.parmInterface).toEqual(decl)
+    const nodeDef = capabilityToNodeDef('demo/t', cap) as Record<string, unknown>
+    expect(nodeDef.parmInterface).toEqual(decl)
+  })
+
+  it('未声明 parmInterface 时节点定义不带该字段', () => {
+    const def = { type: 'demo/t', title: 'T', widgets: {} } as unknown as ShellNodeDefinition
+    const nodeDef = capabilityToNodeDef('demo/t', nodeCapability(def, manifest)) as Record<string, unknown>
+    expect('parmInterface' in nodeDef).toBe(false)
   })
 })

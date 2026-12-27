@@ -18,6 +18,7 @@ import {
   normalizeSourceStatus,
   normalizeWorkbenchState,
   type AgentChatParams,
+  type AgentChatTaskHub,
   type ComposerMenuItem,
   type ChatMessage,
   type ChatToolCall,
@@ -39,6 +40,8 @@ import {
   type TerminalParams,
   type WorkbenchAction,
   type WorkbenchNotice,
+  type WorkbenchParts,
+  type WorkbenchTab,
 } from './workbench-panel-types.ts'
 
 function call(fn: unknown, ...args: unknown[]): void {
@@ -721,6 +724,102 @@ function composerMenuPanel(opts: {
       ...items.map((item) => composerMenuItemVNode(item, onChange)),
     ]),
     ...subs.map((item) => composerSubmenuVNode(item, onChange)),
+  ])
+}
+
+/** 模型浮窗：对齐原版 core-model-select（320px 圆角浮层、Auto 置顶、提供方分组、右勾选、底部管理模型） */
+function modelMenuPanel(model: { menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }): VNodeChild {
+  const items = Array.isArray(model.menu) ? model.menu : []
+  const onChange = (id: string): void => {
+    closeComposerMenus()
+    call(model.onMenuSelect, id)
+  }
+  const auto = items.find((it) => it.variant === 'auto') || items.find((it) => /^auto$/i.test(str(it.label)) && /^auto$/i.test(str(it.provider)))
+  const modelItems = items.filter((it) => it !== auto && it.variant !== 'manage' && !it.separator)
+  const manage = items.find((it) => it.variant === 'manage') || items.find((it) => it.id === '__manage_models__')
+  const groups: Array<{ label: string; items: ComposerMenuItem[] }> = []
+  for (const it of modelItems) {
+    const label = str(it.group) || str(it.description) || '模型'
+    let group = groups.find((g) => g.label === label)
+    if (!group) { group = { label, items: [] }; groups.push(group) }
+    group.items.push(it)
+  }
+  const modelContext = (value: unknown): string => {
+    const n = Number(value)
+    if (!Number.isFinite(n) || n <= 0) return ''
+    if (n >= 1000000) return `${Number((n / 1000000).toFixed(1))}M`
+    if (n >= 1000) return `${Math.round(n / 1000)}K`
+    return String(n)
+  }
+  const itemButton = (it: ComposerMenuItem, isAuto = false): VNodeChild => {
+    const groupName = str(it.group) || str(it.description) || str(it.provider) || 'M'
+    const initial = (str(it.provider) === 'auto' || /^auto$/i.test(str(it.label)))
+      ? ''
+      : (groupName.trim()[0] || str(it.label)[0] || 'M').toUpperCase()
+    const contextText = modelContext(it.context)
+    return h('button', {
+      type: 'button',
+      class: [
+        isAuto ? 'an-wb-model-menu__auto' : 'an-wb-model-menu__item',
+        it.active ? 'is-active' : '',
+        it.disabled ? 'is-disabled' : '',
+      ],
+      role: 'menuitemradio',
+      'aria-checked': it.active ? 'true' : 'false',
+      'data-action': it.id,
+      disabled: !!it.disabled,
+      title: isAuto ? (str(it.description) || '根据任务自动选择最合适的模型') : `${str(it.label)}${contextText ? ` · ${contextText}` : ''}`,
+      onClick: () => { if (!it.disabled) onChange(it.id) },
+    }, [
+      h('span', { class: 'an-wb-model-menu__item-icon' }, isAuto
+        ? anWbIcon('sparkle')
+        : h('span', { class: 'an-wb-model-menu__avatar' }, initial)),
+      h('span', { class: 'an-wb-model-menu__item-main' }, [
+        h('span', { class: 'an-wb-model-menu__item-name' }, str(it.label) || it.id),
+        isAuto
+          ? h('span', { class: 'an-wb-model-menu__item-auto-desc' }, '自动选择最合适的模型')
+          : (contextText ? h('span', { class: 'an-wb-model-menu__item-context' }, contextText) : null),
+      ]),
+      it.active ? h('span', { class: 'an-wb-model-menu__item-check' }, [anWbIcon('check')]) : null,
+    ])
+  }
+  return h('div', {
+    class: 'an-wb-composer-menu an-wb-composer-menu--model',
+    'data-composer-menu': 'model',
+    role: 'menu',
+    hidden: true,
+    onVnodeUpdated: (vn: { el?: unknown }) => {
+      repositionOpenComposerMenu('model', (vn?.el as HTMLElement | null) || null)
+    },
+  }, [
+    h('div', { class: 'an-wb-model-menu' }, [
+      h('div', { class: 'an-wb-model-menu__viewport' }, [
+        auto ? itemButton(auto, true) : null,
+        auto ? h('div', { class: 'an-wb-model-menu__divider an-wb-model-menu__divider--auto' }) : null,
+        ...groups.map((group) => h('div', { class: 'an-wb-model-menu__group', 'data-model-group': group.label }, [
+          h('div', { class: 'an-wb-model-menu__group-label' }, group.label),
+          ...group.items.map((it) => itemButton(it)),
+        ])),
+        !auto && !groups.length
+          ? h('div', { class: 'an-wb-model-menu__empty' }, '暂无可用模型')
+          : null,
+      ]),
+      manage
+        ? h('div', { class: 'an-wb-model-menu__footer' }, [
+            h('div', { class: 'an-wb-model-menu__divider' }),
+            h('button', {
+              type: 'button',
+              class: 'an-wb-model-menu__manage',
+              role: 'menuitem',
+              'data-action': manage.id,
+              onClick: () => onChange(manage.id),
+            }, [
+              h('span', { class: 'an-wb-model-menu__manage-icon' }, [anWbIcon(manage.icon || 'settings')]),
+              h('span', {}, str(manage.label) || '管理模型'),
+            ]),
+          ])
+        : null,
+    ]),
   ])
 }
 
@@ -1796,6 +1895,47 @@ function renderEditor(params: EditorParams): VNodeChild {
 
 function toolCard(call: ChatToolCall, messageId: string, p: AgentChatParams): VNodeChild {
   const open = !!call.expanded
+  const args = (call.args && typeof call.args === 'object') ? call.args as Record<string, any> : {}
+  const command = str(call.command) || (call.name === 'bash' ? String(args.command || args.cmd || '') : '')
+  const isCommand = !!command || call.name === 'bash'
+  const cleanOutput = cleanTerminalText(str(call.output))
+  const commandStatus = call.status === 'success' ? '命令已执行' : call.status === 'failed' ? '命令执行失败' : '命令执行中'
+  const resultLabel = call.status === 'success' ? '已完成' : call.status === 'failed' ? '失败' : '运行中'
+  if (isCommand) {
+    return h('div', { class: ['an-wb-tool', 'an-wb-tool--command', `is-${call.status || 'running'}`], 'data-tool': call.id }, [
+      h('button', {
+        type: 'button',
+        class: 'an-wb-tool__row',
+        title: command || str(call.summary) || '执行命令',
+        onClick: () => call2(p.onToolToggle, messageId, call.id),
+      }, [
+        h('span', { class: 'an-wb-tool__state' }, anWbIcon('terminal')),
+        h('span', { class: 'an-wb-tool__command-text' }, command || str(call.summary) || '执行命令'),
+        h('span', { class: 'an-wb-tool__status' }, commandStatus),
+        typeof call.duration === 'number' ? h('span', { class: 'an-wb-tool__time' }, `${(call.duration / 1000).toFixed(1)}s`) : null,
+        h('span', { class: 'an-wb-tool__chevron' }, [anWbIcon(open ? 'chevronUp' : 'chevronDown')]),
+      ]),
+      open ? h('div', { class: 'an-wb-tool__detail an-wb-tool__detail--terminal' }, [
+        h('div', { class: 'an-wb-tool__terminal-head' }, [
+          h('span', { class: 'an-wb-tool__terminal-title' }, '终端输出'),
+          command ? h('button', {
+            type: 'button', class: 'an-wb-tool__copy-cmd', title: '复制命令', 'data-tool-action': 'copy-command',
+            onClick: (ev?: Event) => {
+              ev?.stopPropagation?.()
+              const clip = (globalThis as any)?.navigator?.clipboard
+              if (clip?.writeText) void clip.writeText(command)
+            },
+          }, [anWbIcon('copy'), h('span', {}, '复制命令')]) : null,
+        ]),
+        h('pre', { class: ['an-wb-tool__output', 'an-wb-tool__output--terminal'] }, cleanOutput || '(无输出)'),
+        call.error ? h('div', { class: 'an-wb-tool__error' }, str(call.error)) : null,
+        (call.actions || []).map((a) => h('button', {
+          type: 'button', class: 'an-wb-tool__action', 'data-action': a.id,
+          onClick: () => call2(p.onMessageAction, messageId, a.id),
+        }, str(a.label) || a.id)),
+      ]) : null,
+    ])
+  }
   return h('div', { class: ['an-wb-tool', `is-${call.status || 'running'}`], 'data-tool': call.id }, [
     h('button', {
       type: 'button',
@@ -1809,10 +1949,10 @@ function toolCard(call: ChatToolCall, messageId: string, p: AgentChatParams): VN
       h('span', { class: 'an-wb-tool__chevron' }, [anWbIcon(open ? 'chevronUp' : 'chevronDown')]),
     ]),
     open ? h('div', { class: 'an-wb-tool__detail' }, [
-      h('div', { class: 'an-wb-tool__label' }, '参数'),
+      h('div', { class: 'an-wb-tool__label' }, '参数：'),
       h('pre', {}, JSON.stringify(call.args || {}, null, 2)),
-      call.output ? h('div', { class: 'an-wb-tool__label' }, '结果') : null,
-      call.output ? h('pre', { class: 'an-wb-tool__output' }, str(call.output).slice(0, 16000)) : null,
+      (cleanOutput || call.error) ? h('div', { class: 'an-wb-tool__label' }, `结果（${resultLabel}）：`) : null,
+      cleanOutput ? h('pre', { class: 'an-wb-tool__output' }, cleanOutput.slice(0, 16000)) : null,
       call.error ? h('div', { class: 'an-wb-tool__error' }, str(call.error)) : null,
       (call.actions || []).map((a) => h('button', {
         type: 'button', class: 'an-wb-tool__action', 'data-action': a.id,
@@ -1820,6 +1960,20 @@ function toolCard(call: ChatToolCall, messageId: string, p: AgentChatParams): VN
       }, str(a.label) || a.id)),
     ]) : null,
   ])
+}
+
+/** 清理命令输出：去掉 ANSI 控制序列与行尾空白，保留原始终端文本 */
+function cleanTerminalText(text: string): string {
+  if (!text) return ''
+  return text
+    .replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+$/g, ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
 }
 
 /** `call` 这个名字在本文件已被通用回调助手占用，这里单独一个别名避免遮蔽。 */
@@ -1833,19 +1987,27 @@ function changesCard(message: ChatMessage, p: AgentChatParams): VNodeChild {
   const files = Array.isArray(c.files) ? c.files : []
   const head = h('div', {
     class: 'an-wb-msg__changes-head',
+    role: 'button',
+    tabindex: 0,
+    'aria-expanded': c.expanded ? 'true' : 'false',
     onClick: () => call2(p.onMessageAction, message.id, 'toggle-changes'),
   }, [
-    anWbIcon('file'),
-    h('strong', {}, `${c.count} 个文件已更改`),
-    h('span', { class: 'an-wb-msg__changes-diff' }, [anWbIcon('unfold')]),
-    typeof c.additions === 'number' ? h('span', { class: 'an-wb-msg__changes-add' }, `+${c.additions}`) : null,
-    typeof c.deletions === 'number' ? h('span', { class: 'an-wb-msg__changes-del' }, `-${c.deletions}`) : null,
+    h('span', { class: 'an-wb-msg__changes-icon' }, [anWbIcon('file')]),
+    h('span', { class: 'an-wb-msg__changes-title' }, [
+      h('strong', {}, `${c.count} 个文件已更改`),
+      h('span', { class: 'an-wb-msg__changes-diff' }, [anWbIcon('unfold')]),
+    ]),
+    h('span', { class: 'an-wb-msg__changes-summary' }, [
+      typeof c.additions === 'number' ? h('span', { class: 'an-wb-msg__changes-add' }, `+${c.additions}`) : null,
+      typeof c.deletions === 'number' ? h('span', { class: 'an-wb-msg__changes-del' }, `-${c.deletions}`) : null,
+    ]),
     h('span', { class: 'an-wb-msg__changes-actions' }, [
       h('button', {
-        type: 'button', class: 'an-wb-msg__changes-btn an-wb-msg__changes-btn--copy', title: '复制', 'aria-label': '复制',
+        type: 'button', class: 'an-wb-msg__changes-btn an-wb-msg__changes-btn--copy', title: '复制更改摘要', 'aria-label': '复制更改摘要',
         'data-change-action': 'copy-changes',
         onClick: (ev?: Event) => { ev?.stopPropagation(); call2(p.onMessageAction, message.id, 'copy-changes') },
       }, anWbIcon('copy')),
+      h('span', { class: 'an-wb-msg__changes-divider', 'aria-hidden': 'true' }),
       h('button', {
         type: 'button', class: 'an-wb-msg__changes-btn an-wb-msg__changes-btn--open', title: '打开更改', 'aria-label': '打开更改',
         'data-change-action': 'open-changes',
@@ -1872,8 +2034,9 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
     if (!menu.length) {
       return h('button', {
         type: 'button',
-        class: ['an-wb-msg__action', a.active ? 'is-active' : ''],
+        class: ['an-wb-msg__action', a.active ? 'is-active' : '', String(a.id).startsWith('plan-') ? 'is-pinned' : ''],
         title,
+        'data-tip': title,
         'aria-label': title,
         'data-action': a.id,
         disabled: !!a.disabled,
@@ -1882,8 +2045,9 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
     }
     return h('details', { class: 'an-wb-msg__more', 'data-msg-more': a.id, onToggle: onDetailsToggle }, [
       h('summary', {
-        class: ['an-wb-msg__action', a.active ? 'is-active' : ''],
+        class: ['an-wb-msg__action', a.active ? 'is-active' : '', String(a.id).startsWith('plan-') ? 'is-pinned' : ''],
         title,
+        'data-tip': title,
         'aria-label': title,
         'data-action': a.id,
       }, [anWbIcon(a.icon)]),
@@ -1911,11 +2075,21 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
         h('span', { class: 'an-wb-msg__consumption-value' }, consumptionValue.toFixed(2)),
       ])
     : null
+  const goalElapsed = typeof message.goalElapsed === 'number' && Number.isFinite(message.goalElapsed)
+    ? formatGoalElapsed(message.goalElapsed)
+    : ''
+  const stats = goalElapsed || consumption
+    ? h('span', { class: 'an-wb-msg__stats' }, [
+        goalElapsed ? h('span', { class: 'an-wb-msg__elapsed', title: '目标耗时（本次会话累计）' }, `目标耗时${goalElapsed}`) : null,
+        goalElapsed && consumption ? h('span', { class: 'an-wb-msg__stat-sep', 'aria-hidden': 'true' }) : null,
+        consumption,
+      ])
+    : null
   const meta = message.meta
     ? h('span', { class: 'an-wb-msg__meta', 'data-meta-percent': typeof message.meta.percent === 'number' ? String(message.meta.percent) : undefined }, [
         anWbIcon('diff'),
         message.meta.label ? h('span', { class: 'an-wb-msg__meta-label' }, str(message.meta.label)) : null,
-        h('span', { class: 'an-wb-msg__meta-sep' }, '|'),
+        h('span', { class: 'an-wb-msg__meta-sep', 'aria-hidden': 'true' }),
         typeof message.meta.percent === 'number'
           ? h('svg', {
               class: 'an-wb-msg__meta-ring', viewBox: '0 0 12 12', width: '12', height: '12', 'aria-hidden': 'true',
@@ -1943,6 +2117,50 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
     ])
   }
   const tools = Array.isArray(message.tools) ? message.tools : []
+  const running = message.status === 'running'
+  const hasBody = !!(str(message.content).trim() || tools.length || message.changes || message.error || message.thinking)
+  if (!hasBody && message.status === 'stopped') {
+    return message.turnStatus
+      ? h('article', { class: 'an-wb-msg an-wb-msg--assistant an-wb-msg--empty', 'data-message': message.id }, [
+          h('div', { class: 'an-wb-msg__empty-status' }, [
+            anWbIcon('stop'),
+            h('span', {}, str(message.turnStatus)),
+          ]),
+        ])
+      : null
+  }
+  const stepsOpen = message.toolsOpen !== false
+  const worked = typeof message.workedFor === 'number' && Number.isFinite(message.workedFor)
+    ? formatWorkedSeconds(message.workedFor)
+    : ''
+  const toolList = tools.length
+    ? h('div', { class: ['an-wb-msg__tools', running ? 'is-running' : ''] }, tools.map((t) => toolCard(t, message.id, p)))
+    : null
+  const steps = running
+    ? (stepsOpen ? toolList : null)
+    : (tools.length || worked)
+      ? h('div', { class: 'an-wb-msg__worked-wrap' }, [
+          h('div', { class: 'an-wb-msg__worked-row' }, [
+            h('button', {
+              type: 'button',
+              class: 'an-wb-msg__worked',
+              'data-action': 'toggle-tools',
+              title: stepsOpen ? '收起执行明细' : '展开执行明细',
+              'aria-expanded': stepsOpen ? 'true' : 'false',
+              onClick: () => call2(p.onMessageAction, message.id, 'toggle-tools'),
+            }, [
+              h('span', { class: 'an-wb-msg__worked-label' }, worked ? `任务耗时 ${worked}` : (str(message.toolsSummary) || '执行明细')),
+              anWbIcon(stepsOpen ? 'chevronUp' : 'chevronDown'),
+            ]),
+            h('span', { class: 'an-wb-msg__worked-line' }),
+            message.turnStatus ? h('span', { class: ['an-wb-msg__turn-status', `is-${message.status || 'success'}`] }, [
+              anWbIcon(message.status === 'error' ? 'error' : message.status === 'stopped' ? 'stop' : 'check'),
+              h('span', {}, str(message.turnStatus)),
+            ]) : null,
+          ]),
+          stepsOpen ? toolList : null,
+        ])
+      : null
   return h('article', { class: 'an-wb-msg an-wb-msg--assistant', 'data-message': message.id }, [
     message.thinking
       ? h('div', { class: 'an-wb-msg__thinking' }, [
@@ -1951,36 +2169,46 @@ function chatMessage(message: ChatMessage, p: AgentChatParams): VNodeChild {
           message.thinkingOpen ? h('pre', {}, str(message.thinking)) : null,
         ])
       : null,
-    message.progress
-      ? h('div', { class: 'an-wb-msg__progress' }, [
-          h('span', { class: 'an-wb-msg__pulse' }),
-          h('span', {}, str(message.progress.label)),
-          typeof message.progress.round === 'number' ? h('span', {}, `R${message.progress.round + 1}`) : null,
-        ])
-      : null,
-    tools.length
-      ? h('div', { class: 'an-wb-msg__tools' }, [
-          h('button', {
-            type: 'button', class: 'an-wb-msg__tools-head',
-            onClick: () => call2(p.onMessageAction, message.id, 'toggle-tools'),
-          }, [
-            anWbIcon(tools.every((t) => t.status === 'success') ? 'check' : 'history'),
-            h('span', {}, str(message.toolsSummary) || `工具调用 ${tools.length} 次`),
-          ]),
-          ...(message.toolsOpen !== false ? tools.map((t) => toolCard(t, message.id, p)) : []),
-        ])
-      : null,
     message.content && message.content.trim()
       ? h('div', { class: 'an-wb-md', innerHTML: renderMarkdownHtml(message.content) })
       : null,
     message.changes ? changesCard(message, p) : null,
+    steps,
+    running
+      ? h('div', { class: 'an-wb-chat__task-tail' }, [
+          h('span', { class: 'an-wb-chat__task-tail-label' }, str(message.progress?.label) || '思考中'),
+        ])
+      : null,
     message.error ? h('div', { class: 'an-wb-msg__error' }, str(message.error)) : null,
-    // 原版：运行中没有 TRAE+模型头，末尾三点表示进行中
-    message.status === 'running' ? h('span', { class: 'an-wb-msg__typing' }, [h('i'), h('i'), h('i')]) : null,
-    actions.length || consumption || meta || message.time
-      ? h('div', { class: 'an-wb-msg__footer' }, [actions, consumption, meta, message.time ? h('span', { class: 'an-wb-msg__time' }, str(message.time)) : null])
+    actions.length || stats || meta || message.time
+      ? h('div', { class: 'an-wb-msg__footer' }, [
+          h('div', { class: 'an-wb-msg__actions' }, actions),
+          stats,
+          meta,
+          message.time ? h('span', { class: 'an-wb-msg__time' }, str(message.time)) : null,
+        ])
       : null,
   ])
+}
+
+/** 原版「已处理 Xs」耗时格式：秒/分秒，避免长任务只显示冷冰冰的大秒数 */
+function formatWorkedSeconds(seconds: number): string {
+  const total = Math.max(0, Math.round(Number(seconds) || 0))
+  if (total < 60) return `${total}s`
+  const minutes = Math.floor(total / 60)
+  const rest = total % 60
+  return rest ? `${minutes}m ${rest}s` : `${minutes}m`
+}
+
+/** 原版底部「目标耗时1h1m25s」紧凑格式 */
+function formatGoalElapsed(seconds: number): string {
+  const total = Math.max(0, Math.round(Number(seconds) || 0))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const rest = total % 60
+  if (hours > 0) return `${hours}h${minutes}m${rest}s`
+  if (minutes > 0) return `${minutes}m${rest}s`
+  return `${rest}s`
 }
 
 /* ── 右侧轮次导航（DSH TurnNavigator 1:1）：纯 DOM 驱动，滚轮/点击/悬停都不反写 Vue 状态 ── */
@@ -2128,6 +2356,258 @@ function attachRail(nav: HTMLElement): void {
   syncRailActive(root)
 }
 
+/* ── 对话滚动：首次打开/切换会话落到底部；用户上移时浮动「回到最新」箭头，点击回到底部 ── */
+interface ChatScrollState {
+  pinned: boolean
+  lastKey: string
+  lastCount: number
+  lastText: string
+  cleanup: () => void
+}
+const chatScrollStates = new WeakMap<Element, ChatScrollState>()
+
+function chatScrollParts(root: Element | null): { sc: HTMLElement | null; btn: HTMLButtonElement | null } {
+  return {
+    sc: (root?.querySelector?.('.an-wb-chat__scroll') as HTMLElement | null) || null,
+    btn: (root?.querySelector?.('.an-wb-chat__jump-bottom') as HTMLButtonElement | null) || null,
+  }
+}
+
+function chatAtBottom(sc: HTMLElement): boolean {
+  return (sc.scrollHeight || 0) - (sc.scrollTop || 0) - (sc.clientHeight || 0) <= 24
+}
+
+function updateChatJump(root: Element | null): void {
+  const { sc, btn } = chatScrollParts(root)
+  if (!sc) return
+  const pinned = chatAtBottom(sc)
+  if (btn) {
+    btn.hidden = pinned
+    btn.classList?.toggle?.('is-visible', !pinned)
+  }
+  root?.classList?.toggle?.('is-at-bottom', pinned)
+}
+
+/** 平滑/立即滚到底部（导出语义：点击回到最新、切换会话复位） */
+function scrollChatToBottom(root: Element | null, smooth = true): void {
+  const { sc } = chatScrollParts(root)
+  if (!sc) return
+  const state = chatScrollStates.get(root as Element)
+  if (state) state.pinned = true
+  const top = Math.max(0, (sc.scrollHeight || 0) - (sc.clientHeight || 0))
+  const distance = Math.abs(top - (sc.scrollTop || 0))
+  if (smooth && distance > 0 && distance <= 1200 && typeof sc.scrollTo === 'function') {
+    try { sc.scrollTo({ top, behavior: 'smooth' }) } catch { sc.scrollTop = top }
+  } else {
+    sc.scrollTop = top
+  }
+  updateChatJump(root)
+}
+
+function chatSignature(sc: HTMLElement): { count: number; text: string } {
+  const msgs = sc.querySelectorAll?.('.an-wb-msg') || []
+  const last = msgs[msgs.length - 1] as HTMLElement | undefined
+  return { count: msgs.length, text: last ? String(last.textContent || '').slice(-400) : '' }
+}
+
+/** 滚动事件入口：由滚动容器的 onScroll 直接回调（避免节点复用后监听丢失） */
+function handleChatScroll(sc: HTMLElement | null): void {
+  if (!sc) return
+  const root = (sc.closest?.('.an-wb-chat') as HTMLElement | null) || null
+  if (root) {
+    const state = chatScrollStates.get(root)
+    if (state) state.pinned = chatAtBottom(sc)
+  }
+  updateChatJump(root)
+}
+
+function attachChatScroll(root: HTMLElement, key: string): void {
+  const { sc } = chatScrollParts(root)
+  if (!sc) return
+  const sig = chatSignature(sc)
+  const state: ChatScrollState = { pinned: true, lastKey: key, lastCount: sig.count, lastText: sig.text, cleanup: () => {} }
+  chatScrollStates.set(root, state)
+  // 初帧：布局/字体/Markdown 渲染后再落底一次，保证打开对话直接停在最新消息
+  const timers = [0, 50, 180].map((delay) => setTimeout(() => {
+    if (!chatScrollStates.has(root)) return
+    state.pinned = true
+    scrollChatToBottom(root, false)
+  }, delay))
+  state.cleanup = () => {
+    timers.forEach((timer) => clearTimeout(timer))
+  }
+}
+
+function syncChatScroll(root: HTMLElement, key: string): void {
+  if (!chatScrollStates.has(root)) { attachChatScroll(root, key); return }
+  const state = chatScrollStates.get(root) as ChatScrollState
+  const { sc } = chatScrollParts(root)
+  if (!sc) return
+  const sig = chatSignature(sc)
+  const keyChanged = state.lastKey !== key
+  const changed = state.lastCount !== sig.count || state.lastText !== sig.text
+  state.lastKey = key
+  state.lastCount = sig.count
+  state.lastText = sig.text
+  if (keyChanged) {
+    state.pinned = true
+    scrollChatToBottom(root, false)
+    setTimeout(() => { if (chatScrollStates.get(root) === state) scrollChatToBottom(root, false) }, 60)
+    return
+  }
+  if (changed && state.pinned) {
+    scrollChatToBottom(root, false)
+    setTimeout(() => {
+      if (chatScrollStates.get(root) !== state) return
+      if (state.pinned) scrollChatToBottom(root, false)
+    }, 40)
+    return
+  }
+  updateChatJump(root)
+}
+
+function detachChatScroll(root: HTMLElement): void {
+  const state = chatScrollStates.get(root)
+  if (state) {
+    state.cleanup?.()
+    chatScrollStates.delete(root)
+  }
+}
+
+/** 原版任务中心：目标 / 任务进度 / 修改的文件 + 全部确认 / 撤销 / 保留 */
+function renderTaskHub(hub: AgentChatTaskHub | undefined): VNodeChild {
+  if (!hub) return null
+  const done = Math.max(0, Number(hub.done) || 0)
+  const total = Math.max(0, Number(hub.total) || 0)
+  const files = Array.isArray(hub.files) ? hub.files : []
+  const tasks = Array.isArray(hub.tasks) ? hub.tasks : []
+  const goal = str(hub.goal)
+  const allDone = total <= 0 || done >= total
+  const completed = !hub.running && allDone
+  const review = completed && !!hub.reviewPending && files.length > 0
+  const goalStatus = str(hub.goalStatus) || 'active'
+  const availableTabs: Array<'tasks' | 'files' | 'goal'> = [
+    ...(total > 0 ? ['tasks' as const] : []),
+    ...(files.length > 0 || hub.reviewPending ? ['files' as const] : []),
+    ...(goal ? ['goal' as const] : []),
+  ]
+  if (!availableTabs.length) return null
+  const requested = hub.activeTab && availableTabs.includes(hub.activeTab) ? hub.activeTab : availableTabs[0]
+  const activeTab = requested
+  const expanded = hub.expanded === true
+  const toggle = () => call(hub.onToggle)
+  const fileTitle = str(hub.reviewCountLabel) || `${files.length} 个文件待审查`
+  const taskTitle = completed
+    ? (files.length ? (str(hub.reviewLabel) || '任务已完成，文件需要审查') : '任务已完成！')
+    : total > 0 ? `${done}/${total} 个任务已完成` : '暂无任务'
+  const goalTitle = goalStatus === 'paused' ? '目标已暂停' : goalStatus === 'complete' ? '目标已完成' : '进行中的目标'
+  const tabTitle = (tab: 'tasks' | 'files' | 'goal') => tab === 'tasks'
+    ? `任务进度 ${total ? `${done}/${total}` : ''}`.trim()
+    : tab === 'files' ? `${files.length} 个文件需要审查` : '目标'
+  const tabIcon = (tab: 'tasks' | 'files' | 'goal') => tab === 'tasks' ? 'list' : tab === 'files' ? 'diff' : 'target'
+  const tabsBar = h('div', { class: 'an-wb-taskshub__tabs', role: 'tablist', 'aria-label': '任务中心页签' }, availableTabs.map((tab) => h('button', {
+    type: 'button',
+    role: 'tab',
+    class: ['an-wb-taskshub__tab', activeTab === tab ? 'is-active' : ''],
+    'aria-selected': activeTab === tab ? 'true' : 'false',
+    'data-hub-tab': tab,
+    title: tabTitle(tab),
+    'data-tip': tabTitle(tab),
+    'aria-label': tabTitle(tab),
+    onClick: () => call2(hub.onTab, tab),
+  }, [anWbIcon(tabIcon(tab))])))
+
+  const providerActions: VNodeChild[] = []
+  if (activeTab === 'files') {
+    providerActions.push(
+      h('button', {
+        type: 'button', class: 'an-wb-taskshub__discard', disabled: !!hub.busy,
+        title: str(hub.discardLabel) || '全部撤销', 'data-tip': str(hub.discardLabel) || '全部撤销',
+        onClick: () => call(hub.onDiscard),
+      }, str(hub.discardLabel) || '全部撤销'),
+      h('button', {
+        type: 'button', class: 'an-wb-taskshub__keep', disabled: !!hub.busy,
+        title: str(hub.keepLabel) || '全部保留', 'data-tip': str(hub.keepLabel) || '全部保留',
+        onClick: () => call(hub.onKeep),
+      }, str(hub.keepLabel) || '全部保留'),
+    )
+  } else if (activeTab === 'tasks') {
+    if (hub.onConfirm && !hub.running && !allDone) {
+      providerActions.push(h('button', {
+        type: 'button', class: 'an-wb-chat__taskshub-confirm',
+        title: str(hub.confirmLabel) || '全部确认',
+        'data-tip': str(hub.confirmLabel) || '全部确认',
+        'aria-label': str(hub.confirmLabel) || '全部确认',
+        'data-taskhub-confirm': '',
+        onClick: () => call(hub.onConfirm),
+      }, [anWbIcon('check')]))
+    }
+  } else if (activeTab === 'goal') {
+    if (hub.onEditGoal) providerActions.push(h('button', { type: 'button', class: 'an-wb-taskshub__goal-btn', title: '编辑目标', 'data-tip': '编辑目标', 'aria-label': '编辑目标', 'data-hub-goal-action': 'edit', onClick: () => call(hub.onEditGoal) }, [anWbIcon('edit')]))
+    if (hub.onPauseGoal) providerActions.push(h('button', { type: 'button', class: 'an-wb-taskshub__goal-btn', title: goalStatus === 'paused' ? '重新开始目标' : '暂停目标', 'data-tip': goalStatus === 'paused' ? '重新开始目标' : '暂停目标', 'aria-label': goalStatus === 'paused' ? '重新开始目标' : '暂停目标', 'data-hub-goal-action': 'pause', onClick: () => call(hub.onPauseGoal) }, [anWbIcon(goalStatus === 'paused' ? 'play' : 'stop')]))
+    if (hub.onDeleteGoal) providerActions.push(h('button', { type: 'button', class: 'an-wb-taskshub__goal-btn', title: '删除目标', 'data-tip': '删除目标', 'aria-label': '删除目标', 'data-hub-goal-action': 'delete', onClick: () => call(hub.onDeleteGoal) }, [anWbIcon('trash')]))
+  }
+
+  const titleText = activeTab === 'tasks' && completed && files.length
+    ? [h('span', {}, '任务已完成，'), h('span', { class: 'an-wb-taskshub__link' }, '文件需要审查')]
+    : [h('span', {}, activeTab === 'files' ? fileTitle : activeTab === 'tasks' ? taskTitle : goalTitle)]
+  const providerTitle = h('button', {
+    type: 'button',
+    class: ['an-wb-chat__taskshub-title', completed && activeTab === 'tasks' ? 'is-completed' : ''],
+    title: expanded ? '收起任务详情' : '展开任务详情',
+    'aria-expanded': expanded ? 'true' : 'false',
+    'data-taskhub-title': '',
+    onClick: () => {
+      if (activeTab === 'tasks' && review && !expanded) call2(hub.onTab, 'files')
+      else toggle()
+    },
+  }, [
+    ...titleText,
+    h('span', { class: 'an-wb-chat__taskshub-chevron' }, [anWbIcon(expanded ? 'chevronUp' : 'chevronDown')]),
+  ])
+
+  const panel = expanded
+    ? h('div', { class: 'an-wb-taskshub__panel' }, [
+        h('div', { class: 'an-wb-taskshub__body' }, activeTab === 'goal'
+          ? h('div', { class: 'an-wb-taskshub__goal', 'data-hub-content': 'goal' }, goal || '暂无目标')
+          : activeTab === 'files'
+            ? h('div', { class: 'an-wb-taskshub__files', 'data-hub-content': 'files' }, files.length
+              ? files.map((file) => h('button', {
+                  type: 'button',
+                  class: 'an-wb-taskshub__file',
+                  'data-hub-file': file.id,
+                  title: file.path,
+                  onClick: () => call2(hub.onOpenFile, file.id),
+                }, [anWbIcon('file'), h('span', { class: 'an-wb-taskshub__file-path' }, str(file.path))]))
+              : h('div', { class: 'an-wb-taskshub__empty' }, '暂无修改的文件'))
+            : h('div', { class: 'an-wb-taskshub__tasks', 'data-hub-content': 'tasks' }, tasks.length
+              ? tasks.map((task) => h('div', {
+                  class: ['an-wb-taskshub__task', task.done ? 'is-done' : '', task.active ? 'is-active' : ''],
+                  'data-hub-task': task.id,
+                }, [
+                  h('span', { class: 'an-wb-taskshub__task-state' }, anWbIcon(task.done ? 'check' : task.active ? 'history' : 'list')),
+                  h('span', { class: 'an-wb-taskshub__task-text' }, str(task.text)),
+                ]))
+              : h('div', { class: 'an-wb-taskshub__empty' }, '暂无任务')),
+        ),
+      ])
+    : null
+  return h('div', { class: ['an-wb-chat__taskshub', expanded ? 'is-expanded' : '', `is-tab-${activeTab}`], 'data-hub-active': activeTab }, [
+    h('div', { class: 'an-wb-chat__taskshub-bar' }, [
+      tabsBar,
+      h('div', { class: 'an-wb-chat__taskshub-provider' }, [
+        providerTitle,
+        activeTab === 'goal' && goal
+          ? h('div', { class: 'an-wb-chat__taskshub-goal-desc', title: goal }, goal)
+          : null,
+      ]),
+      h('span', { class: 'an-wb__spacer' }),
+      providerActions.length ? h('div', { class: 'an-wb-chat__taskshub-actions' }, providerActions) : null,
+    ]),
+    panel,
+  ])
+}
+
 function renderAgentChat(params: AgentChatParams): VNodeChild {
   const p = params || ({} as AgentChatParams)
   const state = normalizeWorkbenchState(p.state)
@@ -2155,24 +2635,183 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         })
       : null,
     agentItems.length ? composerMenuPanel({ menuKey: 'agent', items: agentItems, onMenuSelect: composer.agent?.onMenuSelect }) : null,
-    modelItems.length ? composerMenuPanel({ menuKey: 'model', items: modelItems, onMenuSelect: composer.model?.onMenuSelect }) : null,
+    modelItems.length ? modelMenuPanel({ menu: modelItems, onMenuSelect: composer.model?.onMenuSelect }) : null,
   ].filter(Boolean)
-  return h('div', { class: ['an-wb', 'an-wb-chat', `an-wb--${state}`], 'data-panel': 'workbench.agentChat' }, [
+  const renderSlashParams = (params: any[] | undefined, onInput?: (name: string, value: string) => void): VNodeChild => {
+    if (!Array.isArray(params) || !params.length) return null
+    return h('div', { class: 'an-wb-slashpop__params' }, [
+      h('div', { class: 'an-wb-slashpop__params-title' }, '参数'),
+      ...params.map((param) => h('label', { class: 'an-wb-slashpop__field', 'data-slash-param': str(param.name) }, [
+        h('span', { class: 'an-wb-slashpop__field-label' }, [
+          str(param.label) || str(param.name),
+          param.required ? h('em', { class: 'an-wb-slashpop__required' }, '*') : null,
+        ]),
+        h('input', {
+          type: 'text',
+          class: 'an-wb-slashpop__input',
+          value: str(param.value ?? ''),
+          placeholder: str(param.placeholder) || '',
+          'data-slash-param-input': str(param.name),
+          onInput: (ev: Event) => call2(onInput, str(param.name), (ev.target as HTMLInputElement | null)?.value ?? ''),
+        }),
+        param.description ? h('small', { class: 'an-wb-slashpop__field-desc' }, str(param.description)) : null,
+      ])),
+    ])
+  }
+  const mentionNodes: VNodeChild[] = []
+  const slash = composer.slash
+  if (slash && slash.command) {
+    const slashLabel = str(slash.label) || `/${slash.command}`
+    const slashDoc = str(slash.documentation) || str(slash.description)
+    mentionNodes.push(h('div', { class: 'an-wb-chat__skill-row an-wb-chat__slash-row' }, [
+      h('details', {
+        class: 'an-wb-chat__skill an-wb-chat__slash',
+        'data-composer-slash': slash.command,
+        onKeydown: (ev: KeyboardEvent) => {
+          if (ev?.key === 'Escape') (ev.currentTarget as HTMLElement | null)?.removeAttribute?.('open')
+        },
+      }, [
+        h('summary', {
+          class: 'an-wb-chat__skill-chip an-wb-slash-chip',
+          title: str(slash.title) || `当前命令：${slashLabel}`,
+        }, [anWbIcon(slash.icon || 'slash'), h('span', {}, slashLabel)]),
+        h('div', { class: 'an-wb-chat__skill-pop an-wb-slashpop', role: 'dialog', 'aria-label': `命令 ${slashLabel} 说明与参数` }, [
+          h('div', { class: 'an-wb-chat__skill-pop-head an-wb-slashpop__head' }, [
+            h('strong', {}, slashLabel),
+            h('span', { class: 'an-wb-slashpop__hints' }, [
+              h('kbd', {}, '↑↓'), h('span', {}, '切换'), h('kbd', {}, 'ESC'), h('span', {}, '关闭'),
+            ]),
+            h('button', {
+              type: 'button', class: 'an-wb-slashpop__close', title: '关闭', 'aria-label': '关闭',
+              'data-slash-close': '',
+              onClick: (ev?: Event) => {
+                ev?.stopPropagation?.()
+                ;(ev?.currentTarget as HTMLElement | null)?.closest?.('details')?.removeAttribute?.('open')
+              },
+            }, [anWbIcon('close')]),
+          ]),
+          slashDoc ? h('div', { class: 'an-wb-chat__skill-doc an-wb-slashpop__doc' }, slashDoc) : null,
+          slash.warning ? h('div', { class: 'an-wb-slashpop__warning' }, slash.warning) : null,
+          renderSlashParams(slash.parameters, slash.onParamInput),
+        ]),
+      ]),
+      slash.onRemove
+        ? h('button', {
+            type: 'button', class: 'an-wb-chat__skill-remove an-wb-slash-remove',
+            title: '清除当前命令', 'aria-label': '清除当前命令',
+            onClick: () => call(composer.slash?.onRemove),
+          }, [anWbIcon('close')])
+        : null,
+    ]))
+  }
+  const skill = composer.skill
+  if (skill && skill.name) {
+    const skillDoc = str(skill.documentation) || str(skill.description) || '该技能暂无额外说明'
+    mentionNodes.push(h('div', { class: 'an-wb-chat__skill-row' }, [
+      h('details', {
+        class: 'an-wb-chat__skill',
+        'data-composer-skill': skill.name,
+        onKeydown: (ev: KeyboardEvent) => {
+          if (ev?.key === 'Escape') (ev.currentTarget as HTMLElement | null)?.removeAttribute?.('open')
+        },
+      }, [
+        h('summary', {
+          class: 'an-wb-chat__skill-chip',
+          title: str(skill.title) || `当前技能：${skill.name}`,
+        }, [anWbIcon('skill'), h('span', {}, str(skill.name))]),
+        h('div', { class: 'an-wb-chat__skill-pop an-wb-slashpop', role: 'dialog', 'aria-label': `技能 ${skill.name} 说明与参数` }, [
+          h('div', { class: 'an-wb-chat__skill-pop-head an-wb-slashpop__head' }, [
+            h('strong', {}, `/${str(skill.name)}`),
+            h('span', { class: 'an-wb-slashpop__hints' }, [
+              h('kbd', {}, '↑↓'), h('span', {}, '切换'), h('kbd', {}, 'ESC'), h('span', {}, '关闭'),
+            ]),
+            h('button', {
+              type: 'button', class: 'an-wb-slashpop__close', title: '关闭', 'aria-label': '关闭',
+              'data-slash-close': '',
+              onClick: (ev?: Event) => {
+                ev?.stopPropagation?.()
+                ;(ev?.currentTarget as HTMLElement | null)?.closest?.('details')?.removeAttribute?.('open')
+              },
+            }, [anWbIcon('close')]),
+          ]),
+          h('div', { class: 'an-wb-chat__skill-doc an-wb-slashpop__doc' }, skillDoc),
+          renderSlashParams(skill.parameters, skill.onParamInput),
+        ]),
+      ]),
+      skill.onRemove
+        ? h('button', {
+            type: 'button', class: 'an-wb-chat__skill-remove',
+            title: '清除当前技能', 'aria-label': '清除当前技能',
+            onClick: () => call(composer.skill?.onRemove),
+          }, [anWbIcon('close')])
+        : null,
+    ]))
+  }
+  const suggestionNodes: VNodeChild[] = []
+  const suggestions = Array.isArray(composer.suggestions) ? composer.suggestions : []
+  let lastGroup = ''
+  for (const s of suggestions) {
+    const label = str(s.groupLabel)
+    if (label && label !== lastGroup) {
+      lastGroup = label
+      suggestionNodes.push(h('div', { class: 'an-wb-chat__suggestion-group', role: 'presentation' }, label))
+    }
+    suggestionNodes.push(h('button', {
+      type: 'button',
+      role: 'option',
+      class: ['an-wb-chat__suggestion', s.active ? 'is-active' : '', s.footer ? 'is-footer' : '', s.group ? `is-group-${s.group}` : ''],
+      'aria-selected': s.active ? 'true' : 'false',
+      'data-composer-suggestion': s.id,
+      title: str(s.description) || str(s.label),
+      onMousedown: (ev?: Event) => ev?.preventDefault?.(),
+      onClick: () => call(composer.onSuggestionSelect, s.id),
+    }, [
+      s.icon ? h('span', { class: 'an-wb-chat__suggestion-icon' }, [anWbIcon(s.icon)]) : null,
+      h('span', { class: 'an-wb-chat__suggestion-main' }, [
+        h('span', { class: 'an-wb-chat__suggestion-label' }, str(s.label)),
+        str(s.description) ? h('span', { class: 'an-wb-chat__suggestion-desc' }, str(s.description)) : null,
+      ]),
+      s.badge ? h('span', { class: 'an-wb-chat__suggestion-badge' }, str(s.badge)) : null,
+    ]))
+  }
+  return h('div', {
+    class: ['an-wb', 'an-wb-chat', `an-wb--${state}`],
+    'data-panel': 'workbench.agentChat',
+    ...partAttrs(p),
+    'data-scroll-key': str(p.scrollKey),
+    onVnodeMounted: (vn: { el?: unknown }) => {
+      const el = vn?.el as HTMLElement | null
+      if (el) attachChatScroll(el, str(p.scrollKey))
+    },
+    onVnodeUpdated: (vn: { el?: unknown }) => {
+      const el = vn?.el as HTMLElement | null
+      if (el) syncChatScroll(el, str(p.scrollKey))
+    },
+    onVnodeBeforeUnmount: (vn: { el?: unknown }) => {
+      const el = vn?.el as HTMLElement | null
+      if (el) detachChatScroll(el)
+    },
+  }, [
     h('header', { class: 'an-wb__head an-wb-chat__head' }, [
-      h('strong', { class: 'an-wb-chat__logo' }, 'TRAE'),
+      str(partBrand(p)) ? h('strong', { class: 'an-wb-chat__logo' }, str(partBrand(p))) : null,
       // 原版：标题为空时只留蓝色 logo，不回退「新任务」占位文案
-      str(p.title) ? h('span', { class: 'an-wb-chat__title', title: str(p.subtitle) || str(p.title) }, str(p.title)) : null,
+      str(p.title) && str(p.title) !== str(partBrand(p)) ? h('span', { class: 'an-wb-chat__title', title: str(p.subtitle) || str(p.title) }, str(p.title)) : null,
       p.badge ? h('span', { class: 'an-wb-chat__badge' }, str(p.badge)) : null,
+      partTabs(p.tabs, p.activeTab, p.onTab),
       h('span', { class: 'an-wb__spacer' }),
       headerTools(p.headerActions, 'icons', p.onHeaderAction),
       headerTools(p.headerMenu, 'more', p.onHeaderAction),
     ]),
-    h('div', { class: 'an-wb-chat__scroll' }, [
+    h('div', { class: 'an-wb-chat__scroll-wrap' }, [
+    h('div', {
+      class: 'an-wb-chat__scroll',
+      onScroll: (event: Event) => { handleChatScroll((event?.currentTarget as HTMLElement | null) || null) },
+    }, [
       state === 'loading' || state === 'error'
         ? stateBlock(state, str(p.error), str(p.loadingText), undefined)
         : messages.length
           ? h('div', { class: 'an-wb-chat__messages' }, messages.map((m) => chatMessage(m, p)))
-          : welcome
+          : (welcome && p.parts?.welcome !== 'none')
             ? h('div', { class: 'an-wb-chat__welcome' }, [
                 welcome.eyebrow ? h('div', { class: 'an-wb-chat__eyebrow' }, [anWbIcon('sparkle'), str(welcome.eyebrow)]) : null,
                 h('h1', {}, str(welcome.title)),
@@ -2184,22 +2823,58 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
                     }, [h('strong', {}, str(s.title)), s.detail ? h('small', {}, str(s.detail)) : null])))
                   : null,
               ])
-            : h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.emptyText) || '暂无消息'),
-      (p.followups || []).length || p.followupBubble
-        ? h('div', { class: 'an-wb-chat__followups' }, [
-            ...(p.followups || []).map((s) => h('button', {
-              type: 'button', class: 'an-wb-chat__followup', 'data-suggestion': s.id,
-              onClick: () => call2(p.onSuggestion, s.id, s.title),
-            }, [str(s.title), anWbIcon('arrowRight')])),
-            p.followupBubble
-              ? h('button', {
-                  type: 'button', class: 'an-wb-chat__followup-bubble',
-                  title: str(p.followupBubble.title) || '添加到对话', 'aria-label': str(p.followupBubble.title) || '添加到对话',
-                  onClick: () => call(p.followupBubble?.onClick),
-                }, [anWbIcon('commentDiscussion')])
-              : null,
-          ])
+            : (p.parts?.welcome === 'none'
+                ? (str(p.emptyText) ? h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.emptyText)) : null)
+                : h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.emptyText) || '暂无消息')),
+      (p.followups || []).length
+        ? h('div', { class: 'an-wb-chat__followups' }, (p.followups || []).map((s) => h('div', {
+            class: 'an-wb-chat__followup',
+            'data-suggestion': s.id,
+            role: 'button',
+            tabindex: '0',
+            title: str(s.title),
+            onClick: () => call2(p.onSuggestion, s.id, s.title),
+            onKeydown: (ev?: KeyboardEvent) => {
+              if (ev && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); call2(p.onSuggestion, s.id, s.title) }
+            },
+          }, [
+            h('span', { class: 'an-wb-chat__followup-text' }, str(s.title)),
+            h('span', { class: 'an-wb-chat__followup-actions' }, [
+              h('button', {
+                type: 'button',
+                class: 'an-wb-followup-btn an-wb-followup-btn--send',
+                title: '发送',
+                'data-tip': '发送',
+                'aria-label': '发送',
+                'data-followup-action': 'send',
+                onClick: (ev?: Event) => { ev?.stopPropagation(); call2(p.onSuggestion, s.id, s.title) },
+              }, [anWbIcon('arrowRight')]),
+              h('button', {
+                type: 'button',
+                class: 'an-wb-followup-btn an-wb-followup-btn--add',
+                title: '添加到对话',
+                'data-tip': '添加到对话',
+                'aria-label': '添加到对话',
+                'data-followup-action': 'add-to-chat',
+                onClick: (ev?: Event) => { ev?.stopPropagation(); call2(p.onFollowupAddToChat, s.id, s.title) },
+              }, [anWbIcon('commentAdd')]),
+            ]),
+          ])))
         : null,
+    ]),
+    h('button', {
+      type: 'button',
+      class: 'an-wb-chat__jump-bottom',
+      title: '跳转至底部',
+      'data-tip': '跳转至底部',
+      'aria-label': '跳转至底部',
+      'data-jump-bottom': '',
+      hidden: true,
+      onClick: (ev?: Event) => {
+        const root = (ev as Event | undefined)?.currentTarget as HTMLElement | null
+        scrollChatToBottom(root?.closest?.('.an-wb-chat') || null, true)
+      },
+    }, [anWbIcon('arrowUp', 16, 'an-wb-chat__jump-icon')]),
     ]),
     timeline.length >= 2
       ? h('nav', {
@@ -2267,47 +2942,22 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
           ]),
         ])
       : null,
-    p.queue
-      ? h('div', { class: 'an-wb-chat__queue' }, [
-          h('strong', {}, str(p.queue.label)),
-          p.queue.detail ? h('span', {}, str(p.queue.detail)) : null,
-          p.queue.onConfirm ? h('button', { type: 'button', class: 'an-wb-chat__queue-confirm', onClick: () => p.queue?.onConfirm?.() }, '全部确认') : null,
-        ])
-      : null,
+    renderTaskHub(p.taskHub),
     p.rules && (p.rules.chips || []).length
       ? h('div', { class: 'an-wb-chat__rules', title: '项目规则会自动加入系统提示' }, [
           h('span', { class: 'an-wb-chat__rules-label' }, str(p.rules.label) || '参考内容'),
           (p.rules.chips || []).map((c) => h('span', { class: 'an-wb-chip', title: str(c.title) }, str(c.label))),
         ])
       : null,
-    p.reviewBar
-      ? h('div', { class: 'an-wb-chat__reviewbar' }, [
-          h('span', { class: 'an-wb-chat__review-label' }, [
-            anWbIcon('list'),
-            h('span', { class: 'an-wb-chat__review-dot' }),
-            h('strong', {}, str(p.reviewBar.label)),
-          ]),
-          h('span', { class: 'an-wb__spacer' }),
-          h('span', { class: 'an-wb-chat__review-actions' }, [
-            h('button', {
-              type: 'button', class: 'an-wb-chat__review-discard', disabled: !!p.reviewBar.busy,
-              onClick: () => call(p.reviewBar?.onDiscard),
-            }, str(p.reviewBar.discardLabel) || '全部撤销'),
-            h('button', {
-              type: 'button', class: 'an-wb-chat__review-keep', disabled: !!p.reviewBar.busy,
-              onClick: () => call(p.reviewBar?.onKeep),
-            }, str(p.reviewBar.keepLabel) || '全部保留'),
-          ]),
-          h('button', {
-            type: 'button', class: 'an-wb-chat__review-expand', title: '展开审查操作', 'aria-label': '展开审查操作',
-            onClick: (ev?: Event) => {
-              const bar = (ev?.currentTarget as HTMLElement | null)?.closest?.('.an-wb-chat__reviewbar')
-              bar?.classList.toggle('is-expanded')
-            },
-          }, [anWbIcon('chevronDown')]),
-        ])
+    p.ideShortcuts?.length
+      ? h('div', { class: 'an-wb-ide-shortcuts', 'data-wb-ide-shortcuts': '' }, p.ideShortcuts.map((s) => h('div', { class: 'an-wb-ide-shortcuts__row' }, [
+          h('span', { class: 'an-wb-ide-shortcuts__label' }, str(s.label)),
+          s.shortcut ? h('span', { class: 'an-wb-ide-shortcuts__key' }, str(s.shortcut)) : null,
+          s.description ? h('span', { class: 'an-wb-ide-shortcuts__desc' }, str(s.description)) : null,
+        ])))
       : null,
-    h('div', { class: 'an-wb-chat__composer' }, [
+    p.composer
+      ? h('div', { class: 'an-wb-chat__composer' }, [
       composer.enhance
         ? h('button', {
             type: 'button', class: 'an-wb-chat__enhance', title: str(composer.enhance.title) || '优化输入',
@@ -2315,24 +2965,12 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
             onClick: () => call(composer.enhance?.onClick),
           }, anWbIcon('sparkle'))
         : null,
+      mentionNodes.length ? mentionNodes : null,
       contexts.length
         ? h('div', { class: 'an-wb-chat__contexts' }, contexts.map((c) => h('span', { class: 'an-wb-chip', 'data-context': c.id, title: str(c.title) || undefined }, str(c.label))))
         : null,
-      Array.isArray(composer.suggestions) && composer.suggestions.length && composer.onSuggestionSelect
-        ? h('div', { class: 'an-wb-chat__suggestions', role: 'listbox', 'aria-label': '输入建议' }, composer.suggestions.map((s) => h('button', {
-            type: 'button',
-            role: 'option',
-            class: ['an-wb-chat__suggestion', s.active ? 'is-active' : ''],
-            'aria-selected': s.active ? 'true' : 'false',
-            'data-composer-suggestion': s.id,
-            title: str(s.description) || str(s.label),
-            onMousedown: (ev?: Event) => ev?.preventDefault?.(),
-            onClick: () => call(composer.onSuggestionSelect, s.id),
-          }, [
-            h('span', { class: 'an-wb-chat__suggestion-label' }, str(s.label)),
-            str(s.description) ? h('span', { class: 'an-wb-chat__suggestion-desc' }, str(s.description)) : null,
-            s.kind ? h('span', { class: 'an-wb-chat__suggestion-kind' }, s.kind === 'skill' ? '技能' : '命令') : null,
-          ])))
+      suggestionNodes.length && composer.onSuggestionSelect
+        ? h('div', { class: 'an-wb-chat__suggestions', role: 'listbox', 'aria-label': '输入建议' }, suggestionNodes)
         : null,
       h('textarea', {
         class: 'an-wb-chat__input',
@@ -2393,7 +3031,9 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
           ? (anWbIcon('stop'))
           : (anWbIcon('arrowUp'))),
       ]),
-    ]),
+      str(composer.footer) ? h('div', { class: 'an-wb-chat__footer' }, str(composer.footer)) : null,
+    ])
+      : null,
     ...composerMenuPanels,
   ])
 }
@@ -2571,16 +3211,30 @@ function renderTaskList(params: TaskListParams): VNodeChild {
   const view = p.view === 'blueprint' ? 'blueprint' : 'tasks'
   const projects = Array.isArray(p.projects) ? p.projects : []
   const bp = p.blueprint
-  return h('div', { class: ['an-wb', 'an-wb-tasklist', `an-wb--${state}`], 'data-panel': 'workbench.taskList' }, [
+  return h('div', { class: ['an-wb', 'an-wb-tasklist', `an-wb--${state}`], 'data-panel': 'workbench.taskList', ...partAttrs(p) }, [
     h('header', { class: 'an-wb__head' }, [
-      h('button', { type: 'button', class: 'an-wb-tasklist__new', onClick: () => call(p.onNew) }, [
-        anWbIcon('commentAdd'), h('span', {}, str(p.newLabel) || '新建任务'),
-      ]),
-      h('div', { class: 'an-wb-tasklist__views' }, [
+      str(partBrand(p)) ? h('strong', { class: 'an-wb-part-brand' }, str(partBrand(p))) : null,
+      str(p.badge) ? h('span', { class: 'an-wb-chat__badge' }, str(p.badge)) : null,
+      p.tabs?.length
+        ? partTabs(p.tabs, p.activeTab, p.onTab)
+        : (partHeadInBody(p.parts)
+            ? null
+            : h('button', { type: 'button', class: 'an-wb-tasklist__new', onClick: () => call(p.onNew) }, [
+                anWbIcon('commentAdd'), h('span', {}, str(p.newLabel) || '新建任务'),
+              ])),
+      p.tabs?.length || partHeadInBody(p.parts) ? null : h('div', { class: 'an-wb-tasklist__views' }, [
         h('button', { type: 'button', class: ['an-wb-tab', view === 'tasks' ? 'is-active' : ''], onClick: () => call(p.onSelectView, 'tasks') }, '任务'),
         h('button', { type: 'button', class: ['an-wb-tab', view === 'blueprint' ? 'is-active' : ''], onClick: () => call(p.onSelectView, 'blueprint') }, '蓝图'),
       ]),
     ]),
+    partHeadInBody(p.parts) ? h('button', { type: 'button', class: 'an-wb-tasklist__new', onClick: () => call(p.onNew) }, [
+      anWbIcon('commentAdd'), h('span', {}, str(p.newLabel) || '新建任务'),
+    ]) : null,
+    p.nav?.length
+      ? h('div', { class: 'an-wb-part-nav', 'data-part-nav': '' }, p.nav.map((n) => h('button', {
+          type: 'button', key: n.id, class: 'an-wb-part-nav__item', 'data-nav': n.id, onClick: () => call(n.onClick),
+        }, [anWbIcon(n.icon || 'file', 13), h('span', {}, str(n.label)), n.shortcut ? h('span', { class: 'an-wb-part-nav__shortcut' }, str(n.shortcut)) : null])))
+      : null,
     view === 'blueprint'
       ? h('div', { class: 'an-wb-blueprint' }, [
           h('section', { class: 'an-wb-blueprint__section' }, [
@@ -2611,11 +3265,12 @@ function renderTaskList(params: TaskListParams): VNodeChild {
         ])
       : h('div', { class: 'an-wb-tasklist__body' }, [
           h('div', { class: 'an-wb-tasklist__bar' }, [
-            h('span', {}, '项目'), h('span', { class: 'an-wb__spacer' }),
+            h('span', {}, str(p.barLabel) || '项目'), h('span', { class: 'an-wb__spacer' }),
             headerTools(p.toolbar, 'icons', p.onToolbarAction),
           ]),
           p.search ? h('div', { class: 'an-wb-tasklist__search' }, [
             h('input', { type: 'search', class: 'an-wb-input', value: str(p.search.value), placeholder: str(p.search.placeholder) || '搜索任务', 'aria-label': '搜索任务', onInput: (ev: Event) => call(p.search?.onInput, (ev.target as HTMLInputElement | null)?.value ?? '') }),
+            str(p.search.shortcut) ? h('span', { class: 'an-wb-part-nav__shortcut' }, str(p.search.shortcut)) : null,
           ]) : null,
           h('div', { class: 'an-wb-tasklist__groups' }, [
             ...projects.map((g) => h('section', { key: g.key, class: 'an-wb-project' }, [
@@ -2675,6 +3330,11 @@ function renderTaskList(params: TaskListParams): VNodeChild {
             !projects.length ? h('div', { class: 'an-wb-state an-wb-state--empty' }, str(p.emptyText) || '没有匹配的任务') : null,
           ]),
         ]),
+    p.footer?.length
+      ? h('div', { class: 'an-wb-part-footer', 'data-part-footer': '' }, p.footer.map((f) => h('button', {
+          type: 'button', key: f.id, class: 'an-wb-part-footer__item', 'data-footer': f.id, onClick: () => call(f.onClick),
+        }, [anWbIcon(f.icon || 'file', 13), h('span', {}, str(f.label)), f.shortcut ? h('span', { class: 'an-wb-part-nav__shortcut' }, str(f.shortcut)) : null])))
+      : null,
     p.workspace
       ? h('div', { class: 'an-wb-tasklist__footer' }, [
           h('button', { type: 'button', class: 'an-wb-workspace-line', title: str(p.workspace.label || '') || '设置工作区', onClick: () => call(p.workspace?.onOpen) }, [
@@ -2698,14 +3358,23 @@ function renderContext(params: ContextParams): VNodeChild {
   const state = normalizeWorkbenchState(p.state)
   const files = Array.isArray(p.files) ? p.files : []
   const tools = Array.isArray(p.tools) ? p.tools : []
-  return h('div', { class: ['an-wb', 'an-wb-context', `an-wb--${state}`], 'data-panel': 'workbench.context' }, [
+  return h('div', { class: ['an-wb', 'an-wb-context', `an-wb--${state}`], 'data-panel': 'workbench.context', ...partAttrs(p) }, [
     h('header', { class: 'an-wb__head' }, [
-      h('strong', { class: 'an-wb__title' }, str(p.title) || '上下文'),
+      str(partBrand(p)) ? h('strong', { class: 'an-wb-part-brand' }, str(partBrand(p))) : null,
+      p.tabs?.length ? partTabs(p.tabs, p.activeTab, p.onTab) : (str(p.title) && str(p.title) !== str(partBrand(p)) ? h('strong', { class: 'an-wb__title' }, str(p.title)) : null),
       typeof p.count === 'number' ? h('span', { class: 'an-wb-count' }, String(p.count)) : null,
       h('span', { class: 'an-wb__spacer' }),
       typeof p.toolCount === 'number' ? h('span', { class: 'an-wb-context__meta' }, `${p.toolCount} 次工具`) : null,
       p.clear ? h('button', { type: 'button', class: 'an-wb-iconbtn', title: '清空全部上下文', disabled: !!p.clear.disabled, onClick: () => call(p.clear?.onClick) }, anWbIcon('trash', 12)) : null,
     ]),
+    p.progress
+      ? h('div', { class: 'an-wb-context__progress', 'data-wb-progress': '' }, [
+          Array.isArray(p.progress.toolbar) && p.progress.toolbar.length
+            ? h('div', { class: 'an-wb-context__progress-tools' }, p.progress.toolbar.map((t) => h('span', { class: 'an-wb-context__progress-tool' }, str(t))))
+            : null,
+          h('div', { class: 'an-wb-context__progress-label' }, str(p.progress.label) || '已完成 0/0'),
+        ])
+      : null,
     Array.isArray(p.quickActions) && p.quickActions.length
       ? h('div', { class: 'an-wb-context__actions', 'data-quick-actions': '' }, p.quickActions.map((a) => h('button', {
           type: 'button',
@@ -2713,9 +3382,10 @@ function renderContext(params: ContextParams): VNodeChild {
           title: str(a.title) || str(a.label) || str(a.id),
           'aria-label': str(a.title) || str(a.label) || str(a.id),
           'data-action': str(a.id),
+          ...(p.parts?.actions === 'cards' ? { 'data-wb-action-card': '' } : {}),
           disabled: !!a.disabled,
           onClick: () => call(a.onClick),
-        }, [anWbIcon(a.icon || 'sparkle', 13), h('span', { class: 'an-wb-context__action-label' }, str(a.label) || str(a.id))])))
+        }, [anWbIcon(a.icon || 'sparkle', 13), h('span', { class: 'an-wb-context__action-label' }, str(a.label) || str(a.id)), a.shortcut ? h('span', { class: 'an-wb-part-nav__shortcut' }, str(a.shortcut)) : null])))
       : null,
     p.add ? h('div', { class: 'an-wb-context__add' }, [
       h('input', { type: 'text', class: 'an-wb-input', value: str(p.add.value), placeholder: str(p.add.placeholder) || '文件路径（@ 添加）', 'aria-label': '文件路径', onInput: (ev: Event) => call(p.add?.onInput, (ev.target as HTMLInputElement | null)?.value ?? ''), onKeydown: (ev: KeyboardEvent) => { if (ev.key === 'Enter') call(p.add?.onSubmit) } }),
@@ -2723,10 +3393,12 @@ function renderContext(params: ContextParams): VNodeChild {
     ]) : null,
     p.error ? h('div', { class: 'an-wb-notice is-error', role: 'alert' }, str(p.error)) : null,
     h('div', { class: 'an-wb-context__body' }, [
-      !files.length ? h('div', { class: 'an-wb-state an-wb-state--empty' }, [
-        h('strong', { class: 'an-wb-state__title' }, str(p.empty?.title) || '尚未附加文件'),
-        p.empty?.detail ? h('span', { class: 'an-wb-state__hint' }, str(p.empty.detail)) : null,
-      ]) : null,
+      (!files.length && p.parts?.empty !== 'hidden')
+        ? h('div', { class: 'an-wb-state an-wb-state--empty' }, [
+            h('strong', { class: 'an-wb-state__title' }, str(p.progress?.empty || p.empty?.title) || '尚未附加文件'),
+            p.empty?.detail ? h('span', { class: 'an-wb-state__hint' }, str(p.empty.detail)) : null,
+          ])
+        : null,
       ...files.map((f) => h('div', { key: f.id, class: 'an-wb-filecard' }, [
         h('div', { class: 'an-wb-filecard__head' }, [
           anWbIcon('file', 13), h('strong', { title: str(f.path || f.rel || '') }, str(f.rel || f.path || '')),
@@ -2880,3 +3552,34 @@ export const shellWorkbenchPanels = {
 } as const
 
 export type ShellWorkbenchPanelsApi = typeof shellWorkbenchPanels
+
+/* H6 V24 通用零件：只认结构枚举，业务预设名由包以数据注入 */
+function partAttrs(p: { parts?: WorkbenchParts; skin?: string }): Record<string, string | undefined> {
+  const pt = p.parts || {}
+  return {
+    'data-wb-skin': str(p.skin) || undefined,
+    'data-wb-density': str(pt.density) || undefined,
+    'data-wb-radius': str(pt.radius) || undefined,
+    'data-wb-part-head': str(pt.head) || undefined,
+    'data-wb-part-welcome': str(pt.welcome) || undefined,
+    'data-wb-part-composer': str(pt.composer) || undefined,
+    'data-wb-part-actions': str(pt.actions) || undefined,
+    'data-wb-part-empty': str(pt.empty) || undefined,
+  }
+}
+function partBrand(p: { brand?: string; parts?: WorkbenchParts }): string | undefined {
+  return p.brand !== undefined ? p.brand : p.parts?.brand
+}
+function partTabs(tabs: WorkbenchTab[] | undefined, active: string | undefined, onTab: ((id: string) => void) | undefined): VNodeChild {
+  if (!Array.isArray(tabs) || !tabs.length) return null
+  return h('div', { class: 'an-wb-part-tabs' }, tabs.map((t) => h('button', {
+    type: 'button',
+    key: t.id,
+    class: ['an-wb-tab', t.id === active ? 'is-active' : ''],
+    'data-part-tab': t.id,
+    onClick: () => { call(onTab, t.id); call(t.onClick) },
+  }, str(t.label))))
+}
+function partHeadInBody(p: WorkbenchParts | undefined): boolean {
+  return p?.head === 'menu' || p?.head === 'title'
+}

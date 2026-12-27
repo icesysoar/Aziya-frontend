@@ -9,6 +9,10 @@ export const ASSET_VERSION_SEPARATOR = '::'
 /** 资产/类型版本号的合法形态：点分数字，最多三段（主.次.修），允许带预发布后缀。 */
 const ASSET_VERSION_RE = /^\d+(\.\d+){0,2}(-[0-9A-Za-z.-]+)?$/
 
+/** H6 规范身份三段形态 canonical::<bucket>::<version>；桶白名单与 V5 防漂移闸同域守门。 */
+export const CANONICAL_ASSET_BUCKETS = ['conversation', 'session-list', 'composer', 'context'] as const
+const CANONICAL_ASSET_RE = /^canonical::(conversation|session-list|composer|context)::\d+$/
+
 /** 解析后的资产/类型引用。 */
 export interface AssetRef {
   /** 不含版本的基础类型名（如 `shell.agent`） */
@@ -19,10 +23,14 @@ export interface AssetRef {
   raw: string
 }
 
-/** 拆出类型名里的版本段：`shell.agent::1.2.0` → `{ base: 'shell.agent', version: '1.2.0' }`，`shell.agent` → `{ base: 'shell.agent', version: '' }`；多个 `::`（如 `a::1::2`）判为非法 —— base 只允许一段，`::` 后必须整体是版本号。 */
+/** 拆出类型名里的版本段：`shell.agent::1.2.0` → `{ base: 'shell.agent', version: '1.2.0' }`，`shell.agent` → `{ base: 'shell.agent', version: '' }`；多个 `::` 判为非法，仅 canonical::<bucket>::<version> 三段规范身份例外。 */
 export function parseAssetRef(raw: unknown): AssetRef | null {
   const text = String(raw ?? '').trim()
   if (!text) return null
+  if (CANONICAL_ASSET_RE.test(text)) {
+    const cut = text.lastIndexOf(ASSET_VERSION_SEPARATOR)
+    return { base: text.slice(0, cut), version: text.slice(cut + ASSET_VERSION_SEPARATOR.length), raw: text }
+  }
   const idx = text.indexOf(ASSET_VERSION_SEPARATOR)
   if (idx < 0) return { base: text, version: '', raw: text }
   const base = text.slice(0, idx)

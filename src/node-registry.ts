@@ -17,6 +17,8 @@ import { resolveNodeColor } from './node-type-color.ts';
 import { dispatchNodeFlagToggle } from './node-flag-family-wiring.ts';
 // 收起态瓦片：形状与旗标语义来自 Houdini 的外观蓝图（lib/node-tile.ts 只给判据，颜色在 CSS）；—— 瓦片拼装（renderNodeTile）已搬进 nodes/node-tile-view.ts 共享件，本文件只取件；助手活动可视链路（用户 2026-10-05）：机器面/接管助手正在操作本节点 → 标题高亮；状态源 = 后端 /api/run/activity 的前端单例轮询（composable 模块级单例，与 AppTopShell 同一份）；⚠️ 这里只接 `isNodeOperating(id)`（**按键粒度**），刻意不接那份整页状态 ref：卡片渲染函数读一个 ref 就等于给全部 N 张卡注册依赖，而那条轮询每 3 秒回一次 ——；换一次引用就是一次全画布重渲染（用户 2026-10-05 报「切工作流卡、顶部滑块卡、整体很卡」；的主因之一）。按键索引只有真变（换节点/收工）才惊动涉及的那一两张卡；顶栏那种**面板级**消费方（就一处 tab 列表）读整份 ref 才是正确用法，两者刻意分开
 import { isNodeOperating } from '../node-packages/agent/core/composable-use-assistant-activity.ts';
+import { applyH6AliasDeprecation } from './h6-canonical-alias.ts';
+import { h6ShellAppearanceOf } from './h6-preset-appearance.ts';
 // nodes-10: 可用性门求值核心 (TTL 缓存 + 抖动容错)
 import { evaluateAvailability } from './core-availability.ts';
 // 未注册类型统一走 Houdini 板形制的错误卡，不再落到 Vue Flow 默认白卡
@@ -401,6 +403,7 @@ async function loadNodeDefsNow(forceRefresh = false) {
       syncBackendVisibility(_nodesDef);
       pruneHiddenNodePackages(_nodesDef); // 未装载节点包 ⇒ 它的节点在此彻底消失 (库/画布同一判定源)
       markReplicaDuplicateExposure(_nodesDef); // I 批: 复刻族重复暴露收敛 (库不列副方, 见 REPLICA_DUPLICATE_EXPOSURE)
+      applyH6AliasDeprecation(_nodesDef); // H6 V2: 24 旧 type 标 deprecated 隐藏新建菜单，旧图 def 与执行不变
       // K1: 校验 node-def schema, 非法定义打印告警 (不阻断)
       const v = validateNodeDefs(_nodesDef);
       if (!v.valid) {
@@ -853,7 +856,7 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
   // 插值压缩、无表形状（cop/shop/vop）回标准模板（anchorForPort v2 三条例定）；
   // 形状 = data.shape 覆写优先，否则按 type id 查表。
   const _data = (props && props.data) || {};
-  const _shapeName = shapeForNodeType(nodeName, _data.shape);
+  const _shapeName = shapeForNodeType(nodeName, _data.shape || h6ShellAppearanceOf(nodeName, _data)?.shape);
   // 输入端口默认隐藏 (悬停/已连接才显示), 输出端口沿底部边缘；④ 一族一颗点（用户 2026-11-03 拍定，接口封顶 4）；★ 只改**位置**，一个把手都不删：vue-flow 按 handleBounds 里的 id 找边的端点；少一个把手 = 那条线的头扎回节点中心（port-types.ts:380 记过那一族，用户原话；「连线没有接到接口上」）。所以同族的真实把手全部留着、叠在同一格上；★ 分组只吃**真的会画出来的**那些口：inputShowsHandle 滤掉的配置项不占接口；把它们算进分组会让格位整体错位一格（少画一颗、每颗偏一点，比不并更难查）；Houdini 式组口折叠（2026-11-17）：节点定义带 group_ports 时，把共享组前缀的多个入口；折成一个组口代表（组名 + 组类型），顶边只占一格；展开/提交仍按组内逐口走；没有声明 group_ports 的节点完全不受影响（零风险）。设计：docs/design/group-port-folding-20261117.md
   const gpDecl = nodeDef && nodeDef.group_ports;
   // 修复（2026-11-17）：c568cff69 组口折叠改动引用了 shownIn，却把折叠前的那行声明一起删了 ——；整个应用态画布当场 ReferenceError（renderCompactBar 的 shownIn is not defined）；这行是折叠逻辑的输入本身（真的会画出来的那些口），不是遗留死码；按折叠前的原样补回
@@ -931,6 +934,7 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
     ...(locked ? [] : inPorts),
     renderNodeTile(nodeName, nodeDef, props, {
       displayTitle,
+      shapeName: _shapeName,
       onToggle: onExpand,
       onFlagClick,
     }),

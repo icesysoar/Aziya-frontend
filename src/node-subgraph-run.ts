@@ -8,6 +8,8 @@
  */
 import { handlePortTypeOf, isEdgeTypeMismatch, parsePortName } from './node-port-types.ts'
 import { drivenInputIds, paramCellOf, portSourceOf, readMinInputs } from './node-subgraph-interface.ts'
+import { readPromotedParams, shellBypassTogglesOf } from './node-promote.ts'
+import { applyShellToggleBypass } from './node-bypass.ts'
 import { readWidgetSpec } from './node-widget-spec.ts'
 import { networkAcceptsNode, normalizeNetworkType, type NetworkKindDef } from './core-network-kind.ts'
 import { isDataCarrier, type DataCarrier } from './core-data-carrier.ts'
@@ -280,9 +282,38 @@ export async function runContainerSubgraph(
     injectedWires++
   }
 
+  // 外壳参数接口（paramInterface）独立于连线端口：壳上填的值按参数 key 注入内部对应原子控件。
+  for (const param of readPromotedParams(sub)) {
+    const src = param.promotedFrom
+    if (!src || !src.nodeId || !src.widgetKey) continue
+    if (!hostWv || !Object.prototype.hasOwnProperty.call(hostWv, param.id)) continue
+    const value = hostWv[param.id]
+    if (value === undefined) continue
+    const target = inner.find((n) => String(n?.id ?? '') === src.nodeId)
+    if (!target) {
+      ctx.warn?.(`外壳参数「${param.id}」记的内部落点「${src.nodeId}」已经不在子图里 —— 这一格本轮不注入`)
+      continue
+    }
+    const targetData = target.data && typeof target.data === 'object' ? (target.data as Record<string, unknown>) : null
+    const wv = targetData?.widgetValues && typeof targetData.widgetValues === 'object'
+      ? (targetData.widgetValues as Record<string, unknown>)
+      : null
+    if (wv) {
+      wv[src.widgetKey] = value
+      injectedParams++
+    } else {
+      ctx.warn?.(`外壳参数「${param.id}」找不到内部那一格「${src.widgetKey}」—— 提升关系还在而格子没了，这一轮不覆盖`)
+    }
+  }
+
+  const toggled = applyShellToggleBypass({ nodes: inner, edges } as never, shellBypassTogglesOf(sub, hostWv))
+  if (toggled.bypassed.length) {
+    ctx.log?.(`[子图] ${label}: 外壳开关置入 bypass ${toggled.bypassed.length} 个原子（${toggled.bypassed.join(', ')}）`)
+  }
+
   ctx.log?.(`[子图] ${label}: ${inner.length} 节点 / ${edges.length} 内部连线；外部供值 ${injectedWires} 个端口、参数覆盖 ${injectedParams} 格`)
 
-  const res = await ctx.runGraph(inner, edges, { inputSeeds: seeds })
+  const res = await ctx.runGraph(toggled.nodes, edges, { inputSeeds: seeds })
 
   // 里面的失败 = 容器的失败。交回半成品并让下游以为「这一颗成功了」，
   // 就是把子图当成一个把所有错误都收进静音盒的东西。

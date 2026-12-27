@@ -57,6 +57,8 @@ export interface PromotedParamDef {
   nolabel?: boolean
   /** 控件规格覆盖（新增参数或显式指定时用；缺省按内部节点 widget 规格） */
   widget?: unknown
+  /** 关闭该布尔参数时把来源原子置入 bypass（外壳显示开关语义） */
+  bypasses?: boolean
 }
 
 /** 新形态持久化键：参数接口（与连线端口彻底拆轴，不占 inputs/outputs） */
@@ -97,6 +99,7 @@ function normalizePromotedParam(raw: unknown, index: number): PromotedParamDef |
     source: hasSrc ? 'internal' : 'new',
   }
   if (isPlainObj(raw.widget)) out.widget = clone(raw.widget)
+  if (raw.bypasses === true) out.bypasses = true
   if (typeof raw.group === 'string' && raw.group.trim()) out.group = raw.group.trim()
   if (typeof raw.hiddenWhen === 'string' && raw.hiddenWhen.trim()) out.hiddenWhen = raw.hiddenWhen.trim()
   if (typeof raw.disabledWhen === 'string' && raw.disabledWhen.trim()) out.disabledWhen = raw.disabledWhen.trim()
@@ -138,7 +141,11 @@ function legacyParamsFromInputs(def: Record<string, unknown>): PromotedParamDef[
 
 /** 读定义的参数接口：新形态 paramInterface → 旧 promotedParams → 旧 inputs[].promotedFrom 迁移；缺省空数组。 */
 export function readPromotedParams(def: unknown): PromotedParamDef[] {
-  const src = isPlainObj(def) ? def : {}
+  const root = isPlainObj(def) ? def : {}
+  const nested = isPlainObj(root.subgraph) ? root.subgraph : null
+  const src = nested && !Array.isArray(root[PARAM_INTERFACE_KEY]) && !Array.isArray(root[PROMOTED_PARAMS_KEY]) && !Array.isArray(root.inputs)
+    ? nested
+    : root
   let raw: unknown[] | null = null
   if (Array.isArray(src[PARAM_INTERFACE_KEY])) raw = src[PARAM_INTERFACE_KEY] as unknown[]
   else if (Array.isArray(src[PROMOTED_PARAMS_KEY])) raw = src[PROMOTED_PARAMS_KEY] as unknown[]
@@ -179,6 +186,22 @@ function serializeParam(p: PromotedParamDef): Record<string, unknown> {
   if (p.folderGroup) out.folderGroup = p.folderGroup
   if (p.joinnext) out.joinnext = true
   if (p.nolabel) out.nolabel = true
+  if (p.bypasses === true) out.bypasses = true
+  return out
+}
+
+/** 从提升参数读外壳开关：bypasses 参数为假 → 对应内部节点进入 bypass */
+export function shellBypassTogglesOf(
+  subgraph: unknown,
+  hostWv: Record<string, unknown> | null | undefined,
+): Record<string, boolean> {
+  const out: Record<string, boolean> = {}
+  const wv = isPlainObj(hostWv) ? hostWv : {}
+  for (const p of readPromotedParams(subgraph)) {
+    if (!p.bypasses || !p.promotedFrom.nodeId) continue
+    const value = hasOwn(wv, p.id) ? wv[p.id] : undefined
+    out[p.promotedFrom.nodeId] = value === false || value === 'false'
+  }
   return out
 }
 
@@ -207,13 +230,75 @@ export function writePromotedParams(
   return base
 }
 
-/** 提升并写进定义（paramInterface 一次落盘，不占端口）。 */
+const internalNodesOf = (def: unknown): Record<string, unknown>[] => {
+  const d = isPlainObj(def) ? def : {}
+  const raw = Array.isArray(d.nodes) ? d.nodes : (isPlainObj(d.subgraph) && Array.isArray(d.subgraph.nodes) ? d.subgraph.nodes : [])
+  return raw.filter(isPlainObj)
+}
+
+const hasWidgetKeyOf = (
+  node: Record<string, unknown>,
+  widgetKey: string,
+  specOf?: (type: string, key: string) => unknown,
+): boolean => {
+  const data = isPlainObj(node.data) ? node.data : {}
+  for (const bag of [data.widgetValues, data.widgets, node.widgets]) {
+    if (isPlainObj(bag) && hasOwn(bag, widgetKey)) return true
+  }
+  if (specOf && typeof node.type === 'string' && specOf(node.type, widgetKey) != null) return true
+  return false
+}
+
+const hasOwn = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k)
+
+/** promotedFrom 断链判据：逐条校验内部 nodeId / widgetKey 是否存在，返回违例清单（空 = 全合法） */
+export interface PromotedFromViolation {
+  id: string
+  nodeId: string
+  widgetKey: string
+  reason: 'missing-node' | 'missing-widget'
+}
+
+export function validatePromotedFrom(
+  def: unknown,
+  options?: { specOf?: (type: string, key: string) => unknown },
+): PromotedFromViolation[] {
+  const nodes = internalNodesOf(def)
+  const byId = new Map<string, Record<string, unknown>>()
+  for (const n of nodes) if (n.id != null) byId.set(String(n.id), n)
+  const out: PromotedFromViolation[] = []
+  for (const p of readPromotedParams(def)) {
+    if (!hasSourceOf(p.promotedFrom)) continue
+    const { nodeId, widgetKey } = p.promotedFrom
+    const node = byId.get(nodeId)
+    if (!node) { out.push({ id: p.id, nodeId, widgetKey, reason: 'missing-node' }); continue }
+    if (!hasWidgetKeyOf(node, widgetKey, options?.specOf)) {
+      out.push({ id: p.id, nodeId, widgetKey, reason: 'missing-widget' })
+    }
+  }
+  return out
+}
+
+const promoteTargetViolation = (def: Record<string, unknown>, target: PromoteTarget): PromotedFromViolation['reason'] | null => {
+  const nodes = internalNodesOf(def)
+  if (!nodes.length) return null
+  const nodeId = String(target.nodeId ?? '').trim()
+  const widgetKey = String(target.widgetKey ?? '').trim()
+  const node = nodes.find((n) => String(n.id ?? '') === nodeId)
+  if (!node) return 'missing-node'
+  return hasWidgetKeyOf(node, widgetKey) ? null : 'missing-widget'
+}
+
+/** 提升并写进定义（paramInterface 一次落盘，不占端口；断链目标当场拒绝）。 */
 export function promoteWidgetToDefinition(
   def: Record<string, unknown> | null | undefined,
   target: PromoteTarget,
 ): { def: Record<string, unknown>; added: boolean; param: PromotedParamDef | null; inputs: ShellInput[] } {
   const base: Record<string, unknown> = isPlainObj(def) ? { ...def } : {}
   const inputs0 = Array.isArray(base.inputs) ? (base.inputs as ShellInput[]) : []
+  if (promoteTargetViolation(base, target)) {
+    return { def: base, added: false, param: null, inputs: inputs0 }
+  }
   const existing = readPromotedParams(base)
   const targetKey = paramSrcKey(target.nodeId, target.widgetKey)
   const found = existing.find((p) => hasSourceOf(p.promotedFrom) && paramSrcKey(p.promotedFrom.nodeId, p.promotedFrom.widgetKey) === targetKey)
@@ -430,7 +515,7 @@ export function revokePromotedInput(
  * @param widgetValue       内部 widget 自身值 (未接线时兜底)
  * @returns { value, source: 'wire' | 'widget' }
  */
-function resolvePromotedValue(
+export function resolvePromotedValue(
   hookValue: unknown,
   hasHookConnection: boolean,
   widgetValue: unknown,

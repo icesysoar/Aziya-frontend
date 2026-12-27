@@ -1,0 +1,42 @@
+{
+  "name": "H6 规范四节点",
+  "page": "h6-canonical-nodes",
+  "version": 1,
+  "appLayout": "app",
+  "layoutRev": 1,
+  "stashed": false,
+  "uiState": {},
+  "notes": "",
+  "groups": [],
+  "nodes": [
+    {
+      "id": "h6_session_list",
+      "type": "canonical::session-list::1",
+      "position": { "x": 120, "y": 120 },
+      "data": { "nodeType": "canonical::session-list::1", "h6Canonical": "canonical::session-list::1", "h6PresetId": "fifth", "widgetValues": {}, "status": "idle" }
+    },
+    {
+      "id": "h6_conversation",
+      "type": "canonical::conversation::1",
+      "position": { "x": 420, "y": 120 },
+      "data": { "nodeType": "canonical::conversation::1", "h6Canonical": "canonical::conversation::1", "h6PresetId": "fifth", "widgetValues": {}, "status": "idle" }
+    },
+    {
+      "id": "h6_composer",
+      "type": "canonical::composer::1",
+      "position": { "x": 720, "y": 120 },
+      "data": { "nodeType": "canonical::composer::1", "h6Canonical": "canonical::composer::1", "h6PresetId": "fifth", "widgetValues": {}, "status": "idle" }
+    },
+    {
+      "id": "h6_context",
+      "type": "canonical::context::1",
+      "position": { "x": 1020, "y": 120 },
+      "data": { "nodeType": "canonical::context::1", "h6Canonical": "canonical::context::1", "h6PresetId": "fifth", "widgetValues": {}, "status": "idle" }
+    }
+  ],
+  "edges": [
+    { "id": "h6_e1", "source": "h6_session_list", "target": "h6_conversation", "sourceHandle": "OUT", "targetHandle": "IN" },
+    { "id": "h6_e2", "source": "h6_conversation", "target": "h6_composer", "sourceHandle": "OUT", "targetHandle": "IN" },
+    { "id": "h6_e3", "source": "h6_composer", "target": "h6_context", "sourceHandle": "OUT", "targetHandle": "IN" }
+  ]
+}

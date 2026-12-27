@@ -153,3 +153,31 @@ export function applyBypass(
     muted,
   };
 }
+
+/** 外壳开关驱动的 bypass：按 toggles[nodeId] 给内部节点打/摘 data.bypass，节点与边数组不增删 */
+export function applyShellToggleBypass(
+  graph: { nodes?: GraphNodeLike[]; edges?: GraphEdgeLike[] },
+  toggles: Record<string, boolean> | null | undefined,
+): { nodes: GraphNodeLike[]; edges: GraphEdgeLike[]; bypassed: string[] } {
+  const nodes = Array.isArray(graph?.nodes) ? graph.nodes : [];
+  const edges = Array.isArray(graph?.edges) ? graph.edges : [];
+  const map = toggles && typeof toggles === 'object' ? toggles : {};
+  const bypassed: string[] = [];
+  let changed = false;
+  const out = nodes.map((n) => {
+    if (!n || typeof n !== 'object') return n;
+    const id = String(n.id ?? '');
+    if (!Object.prototype.hasOwnProperty.call(map, id)) return n;
+    const want = map[id] === true;
+    const data = n.data && typeof n.data === 'object' ? n.data : {};
+    const currently = data.bypass === true;
+    if (want) bypassed.push(id);
+    if (want === currently) return n;
+    changed = true;
+    if (want) return { ...n, data: { ...data, bypass: true } };
+    const nextData = { ...data };
+    delete nextData.bypass;
+    return { ...n, data: nextData };
+  });
+  return { nodes: changed ? out : nodes, edges, bypassed };
+}

@@ -45,7 +45,27 @@ const filters = [
   'hda-1to1-source',
   'ui-overlay-manager',
   'ui-overlay-layer',
+  'houdini-parm-interface',
+  'houdini-parm-interface-ui',
+  'hda-parm-interface-store',
+  'hda-parm-interface-route',
+  'node-page-parm-unify',
+  'chat-tristate-converge',
+  'chat-tristate-rule',
+  'chat-contract',
+  'chat-migration',
+  'chat-shell-asset-alias',
+  'chat-adapter-workbuddy',
+  'chat-adapter-deepseek',
+  'chat-adapter-trae',
+  'chat-adapter-evox',
+  'chat-action-port',
+  'scene-migration-g02',
+  'chat-four-family-matrix',
+  'chat-workbuddy-four-tristate',
+  'chat-workbuddy-cook',
   'doc-contract-version-consistency',
+  'h6-v5-drift-gate',
   ...GENERICITY_GATE_FILTERS,
 ]
 
@@ -158,6 +178,27 @@ if (isMain) {
   if (genericityArg) {
     const mode = genericityArg.includes('=') ? genericityArg.slice('--genericity='.length) : 'selfcheck'
     process.exit(await runGenericityMode(mode))
+  }
+  if (process.argv.includes('--h6-v5')) {
+    // 四个规范节点已迁 HDA（包内 code-specs.mjs 退役）：自检前用测试夹具（由包内子图派生的旧轨 spec）登记，壳不内置定义
+    const fixtures = await import(new URL('../src/h6-test-fixtures.ts', import.meta.url).href)
+    fixtures.registerH6FixtureCodeSpecs()
+    const mod = await import(new URL('../src/h6-v5-drift-gate.ts', import.meta.url).href)
+    const base = mod.auditH6V5Drift()
+    const cases = [
+      ['第5份实现', { defs: { 'acme.alt-conversation': { type: 'acme.alt-conversation', h6Canonical: 'canonical::conversation::1' } } }, 'fifth-implementation:acme.alt-conversation'],
+      ['私有色值', { docs: [{ nodes: [{ id: 'n1', data: { h6Style: { color: '#abc123' } } }] }] }, 'doc-style:n1:private-color:#abc123'],
+      ['实例级越权', { docs: [{ nodes: [{ id: 'n1', data: { parmInterface: { entries: { show_attach: { label: '改名' } } } } }] }] }, 'instance-parm-override:n1:entries.show_attach.label'],
+      ['贝塞尔连线', { pathSamples: [{ d: 'M0,0C10,10 20,20 30,30' }] }, 'bezier-path:M0,0C10,10 20,20 30,30'],
+    ]
+    const verdicts = cases.map(([name, opts, expectIssue]) => {
+      const issues = mod.auditH6V5Drift(opts).issues
+      return { name, ok: issues.length === 1 && issues[0] === expectIssue, issues }
+    })
+    const ok = base.ok && verdicts.every((v) => v.ok)
+    console.log(`[gate:h6-v5] 防漂移自检 ${ok ? 'PASS' : 'FAIL'}（基线 issues=${base.issues.length}；注入各判红 1=${verdicts.filter((v) => v.ok).length}/${verdicts.length}）`)
+    for (const v of verdicts) console.log(`  - ${v.ok ? '判红' : '漏判'} ${v.name}: ${v.issues.join(',') || '无'}`)
+    process.exit(ok ? 0 : 1)
   }
   let failed = false
   console.log(`[gate:aziya] 判据套件：${filters.length} 组（含正反样本）`)

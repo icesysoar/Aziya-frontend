@@ -425,6 +425,8 @@ export interface ChatToolCall {
   name?: string
   title?: string
   summary?: string
+  /** bash/run command：原版命令卡显示真实命令文本 */
+  command?: string
   status?: 'running' | 'success' | 'failed'
   duration?: number
   args?: unknown
@@ -445,6 +447,10 @@ export interface ChatMessage {
   thinking?: string
   thinkingOpen?: boolean
   progress?: { phase?: string; label: string; round?: number }
+  /** 任务耗时（秒）：完成后壳显示原版「任务耗时 Xs」折叠条 */
+  workedFor?: number
+  /** 原版 latest-assistant-bar 右侧状态：任务完成 / 手动终止输出 / 异常打断 */
+  turnStatus?: string
   tools?: ChatToolCall[]
   /** 工具步骤组是否展开（原版默认折叠，运行中或有失败时展开） */
   toolsOpen?: boolean
@@ -464,6 +470,8 @@ export interface ChatMessage {
   meta?: { label?: string; percent?: number }
   /** 可选消耗展示：位于操作图标与 meta 之间，渲染「消耗 ✦ xx.xx」，无字段不渲染 */
   consumption?: { label?: string; value?: number }
+  /** 原版底部统计：目标耗时（秒），渲染「目标耗时1h1m25s」 */
+  goalElapsed?: number
 }
 export interface ChatSuggestion { id: string; title: string; detail?: string }
 export interface AgentChatWelcome {
@@ -510,6 +518,13 @@ export interface ComposerMenuItem {
   separator?: boolean
   /** 形态：action 叶子直接点击；submenu 打开二级面板（缺省看有无 submenu） */
   kind?: 'action' | 'submenu'
+  /** 模型浮窗语义：auto 特殊置顶项 / model 分组模型项 / manage 底部管理入口 */
+  variant?: 'auto' | 'model' | 'manage'
+  /** 模型所属提供方分组名 / 提供方 id / 模型名 / 上下文窗口 token */
+  group?: string
+  provider?: string
+  model?: string
+  context?: number
   /** 子菜单呈现形态（包侧可传 tree；壳保留语义字段） */
   presentation?: 'tree'
   /** 二级面板数据（kind='submenu' 或带此字段即视为父项） */
@@ -520,8 +535,46 @@ export interface ComposerSuggestion {
   id: string
   label: string
   description?: string
-  kind?: 'command' | 'skill'
+  kind?: 'command' | 'skill' | 'action' | 'plugin'
   active?: boolean
+  /** 原版 slash 菜单分组：最近使用/动作/命令/插件/技能 */
+  group?: string
+  groupLabel?: string
+  icon?: string
+  badge?: string
+  footer?: boolean
+}
+/** 原版 slash 参数表单字段（插件 JSON Schema / ralph-loop 最大次数 / skill 任务要求） */
+export interface ComposerSlashParameter {
+  name: string
+  label?: string
+  description?: string
+  placeholder?: string
+  value?: string
+  required?: boolean
+}
+/** 原版 slash 参数副框（选中 /plan /spec /ralph-loop /goal /插件 后挂在输入框内） */
+export interface ComposerSlash {
+  command: string
+  label?: string
+  icon?: string
+  kind?: 'action' | 'command' | 'plugin'
+  description?: string
+  documentation?: string
+  warning?: string
+  title?: string
+  parameters?: ComposerSlashParameter[]
+  onParamInput?: (name: string, value: string) => void
+  onRemove?: () => void
+}
+export interface AgentChatStatusItem {
+  id: string
+  icon?: string
+  label: string
+  title?: string
+  active?: boolean
+  disabled?: boolean
+  onClick?: () => void
 }
 export interface AgentChatComposer {
   value?: string
@@ -546,6 +599,58 @@ export interface AgentChatComposer {
   /** 输入建议候选（斜杠命令/技能）：包按当前输入计算后传入，壳内联展示并回 onSuggestionSelect(id) */
   suggestions?: ComposerSuggestion[]
   onSuggestionSelect?: (id: string) => void
+  /** 当前技能引用：输入框内 chip + 点击弹出说明/参数副框（原版 slash mention 1:1） */
+  skill?: {
+    name: string; description?: string; documentation?: string; title?: string
+    parameters?: ComposerSlashParameter[]
+    onParamInput?: (name: string, value: string) => void
+    onRemove?: () => void
+  }
+  /** 当前激活的 slash 命令/插件：chip + 原版参数副框 */
+  slash?: ComposerSlash
+  /** 输入栏底部统计行（原版 token/上下文读数） */
+  footer?: string
+}
+
+export interface AgentChatTaskItem {
+  id: string
+  text: string
+  done?: boolean
+  active?: boolean
+}
+export interface AgentChatTaskFile {
+  id: string
+  path: string
+}
+/** 原版任务中心（tasks hub）：目标 / 任务进度 / 修改的文件，挂在输入框上方 */
+export interface AgentChatTaskHub {
+  done: number
+  total: number
+  running?: boolean
+  reviewPending?: boolean
+  reviewLabel?: string
+  /** 原版文件审查标题：N 个文件待审查 */
+  reviewCountLabel?: string
+  goal?: string
+  goalStatus?: 'active' | 'paused' | 'complete' | string
+  goalExplicit?: boolean
+  onEditGoal?: () => void
+  onPauseGoal?: () => void
+  onDeleteGoal?: () => void
+  tasks?: AgentChatTaskItem[]
+  files?: AgentChatTaskFile[]
+  expanded?: boolean
+  activeTab?: 'goal' | 'tasks' | 'files'
+  busy?: boolean
+  confirmLabel?: string
+  discardLabel?: string
+  keepLabel?: string
+  onToggle?: () => void
+  onTab?: (tab: 'goal' | 'tasks' | 'files') => void
+  onOpenFile?: (id: string) => void
+  onConfirm?: () => void
+  onDiscard?: () => void
+  onKeep?: () => void
 }
 /** 对话轮次导航数据（DSH TurnNavigator 口径）：一条 = 一轮，点刻度跳到该轮 startId 消息 */
 export interface ChatTimelineItem {
@@ -565,6 +670,35 @@ export interface ChatTimelineItem {
   at?: string
   time?: string
 }
+/* H6 V24 通用零件契约：结构枚举归壳，业务预设名归包 */
+export interface WorkbenchParts {
+  brand?: string
+  head?: 'default' | 'title' | 'tabs' | 'menu' | 'none'
+  welcome?: 'hero' | 'compact' | 'ide' | 'none'
+  composer?: 'card' | 'flat' | 'ide' | 'pill'
+  actions?: 'inline' | 'vertical' | 'cards' | 'progress'
+  empty?: 'center' | 'left' | 'hidden'
+  density?: 'compact' | 'normal' | 'spacious'
+  radius?: 'none' | 'sm' | 'md' | 'lg'
+  nav?: boolean
+  footer?: boolean
+  barLabel?: string
+}
+
+export interface WorkbenchNavItem {
+  id: string
+  label: string
+  icon?: string
+  shortcut?: string
+  onClick?: () => void
+}
+
+export interface WorkbenchTab {
+  id: string
+  label: string
+  onClick?: () => void
+}
+
 export interface AgentChatParams extends WorkbenchPanelStateProps {
   title?: string
   /** 无欢迎卡、无消息时的空态文案 */
@@ -578,23 +712,27 @@ export interface AgentChatParams extends WorkbenchPanelStateProps {
   messages?: ChatMessage[]
   welcome?: AgentChatWelcome
   followups?: ChatSuggestion[]
-  /** 推荐条右侧独立气泡按钮（原版 chat_suggest 的 add_to_chat/reference/send 入口，可选） */
-  followupBubble?: { title?: string; onClick?: () => void }
+  /** 推荐会话「添加到对话」：把推荐文案填入输入框而不发送 */
+  onFollowupAddToChat?: (id: string, text: string) => void
   /** 右侧对话轮次导航（包传）：>=2 轮才显示，点刻度跳到该轮用户消息 */
   timeline?: ChatTimelineItem[]
-  /** 排队/全部确认提醒卡 */
-  queue?: { label: string; detail?: string; onConfirm?: () => void }
+  /** 原版任务中心：目标/任务/修改的文件 + 全部确认/撤销/保留 */
+  taskHub?: AgentChatTaskHub
+  /** 对话顶部状态条：撤销 / 审查 / 进度 / 目标 */
+  statusBar?: AgentChatStatusItem[]
+  /** 会话标识：切换会话时壳把消息区滚动到底并复位“回到最新” */
+  scrollKey?: string
   rules?: { label?: string; chips?: ChatChip[] }
-  /** 顶部审查栏（composer 上方、rules 下方）：N 个文件待审查 + 全部撤销/保留 */
-  reviewBar?: {
-    label: string
-    discardLabel?: string
-    keepLabel?: string
-    busy?: boolean
-    onDiscard?: () => void
-    onKeep?: () => void
-  }
-  composer: AgentChatComposer
+  /** 壳外观分支（结构/密度/圆角；颜色仍由壳 token 决定） */
+  skin?: string
+  /** 通用零件描述：槽头/欢迎/输入框/密度/圆角 */
+  parts?: WorkbenchParts
+  brand?: string
+  tabs?: WorkbenchTab[]
+  activeTab?: string
+  onTab?: (id: string) => void
+  composer?: AgentChatComposer
+  ideShortcuts?: Array<{ label: string; shortcut?: string; description?: string }>
   onMessageAction?: (messageId: string, actionId: string) => void
   onToolToggle?: (messageId: string, toolId: string) => void
   onSuggestion?: (id: string, text: string) => void
@@ -691,7 +829,7 @@ export interface TaskListParams extends WorkbenchPanelStateProps {
   onSelectView?: (view: 'tasks' | 'blueprint') => void
   newLabel?: string
   onNew?: () => void
-  search?: { value?: string; placeholder?: string; onInput?: (value: string) => void }
+  search?: { value?: string; placeholder?: string; shortcut?: string; onInput?: (value: string) => void }
   projects?: TaskListProject[]
   blueprint?: TaskListBlueprint
   toolbar?: WorkbenchAction[]
@@ -699,6 +837,18 @@ export interface TaskListParams extends WorkbenchPanelStateProps {
   workspace?: { label?: string; onOpen?: () => void; onEdit?: () => void }
   agent?: { name?: string; running?: boolean; state?: string }
   emptyText?: string
+  /** 壳外观分支（结构/密度/圆角；颜色仍由壳 token 决定） */
+  skin?: string
+  /** 通用零件描述：槽头/菜单/底部/密度/圆角 */
+  parts?: WorkbenchParts
+  brand?: string
+  badge?: string
+  nav?: WorkbenchNavItem[]
+  footer?: WorkbenchNavItem[]
+  tabs?: WorkbenchTab[]
+  activeTab?: string
+  onTab?: (id: string) => void
+  barLabel?: string
 }
 
 export interface ContextFile {
@@ -722,6 +872,7 @@ export interface ContextQuickAction {
   icon?: string
   title?: string
   disabled?: boolean
+  shortcut?: string
   onClick?: () => void
 }
 export interface ContextParams extends WorkbenchPanelStateProps {
@@ -738,6 +889,15 @@ export interface ContextParams extends WorkbenchPanelStateProps {
   quickActions?: ContextQuickAction[]
   error?: string
   empty?: { title?: string; detail?: string }
+  /** 壳外观分支（结构/密度/圆角；颜色仍由壳 token 决定） */
+  skin?: string
+  /** 通用零件描述：槽头/快捷动作/空态/密度/圆角 */
+  parts?: WorkbenchParts
+  brand?: string
+  tabs?: WorkbenchTab[]
+  activeTab?: string
+  onTab?: (id: string) => void
+  progress?: { label?: string; toolbar?: string[]; empty?: string }
 }
 
 export interface ReviewDiffFile {
@@ -863,7 +1023,7 @@ export const WORKBENCH_PANELS: Readonly<Record<WorkbenchPanelId, WorkbenchPanelS
   'workbench.agentChat': {
     id: 'workbench.agentChat',
     label: '工作台 · TRAE 对话面板',
-    params: ['title', 'subtitle', 'badge', 'emptyText', 'headerActions', 'onHeaderAction', 'headerMenu', 'messages', 'welcome', 'followups', 'followupBubble', 'timeline', 'queue', 'rules', 'reviewBar', 'composer', 'onMessageAction', 'onToolToggle', 'onSuggestion', 'state', 'error', 'loadingText', 'empty', 'notice'],
+    params: ['title', 'subtitle', 'badge', 'emptyText', 'headerActions', 'onHeaderAction', 'headerMenu', 'messages', 'welcome', 'followups', 'onFollowupAddToChat', 'timeline', 'taskHub', 'statusBar', 'scrollKey', 'rules', 'composer', 'onMessageAction', 'onToolToggle', 'onSuggestion', 'state', 'error', 'loadingText', 'empty', 'notice'],
     states: WORKBENCH_PANEL_STATES,
     render: 'agentChat',
   },

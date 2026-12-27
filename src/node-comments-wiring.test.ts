@@ -55,7 +55,7 @@ describe('C3 注释对象接线守卫：数据 → 渲染 → 保存/读回 全�
     expect(storage).toContain('Array.isArray(workflow.comments) ? workflow.comments : null')
     const wfStore = read('src/wf-workflow-store.ts')
     expect(wfStore).toContain('comments: wf.comments ?? null')
-    expect(wfStore).toContain("if ('comments' in w) wf.comments = normalizeWorkflowComments(w.comments)")
+    expect(wfStore).toContain("if ('comments' in w) wf.comments = w.comments == null ? null : normalizeWorkflowComments(w.comments)")
     const routes = read('node-packages/routes/core/routes-workflow.ts')
     expect(routes).toContain("from '../../../src/node-comments.ts'")
     expect(routes).toContain('comments: Array.isArray(wf.comments) ? wf.comments : []')
