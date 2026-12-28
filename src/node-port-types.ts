@@ -66,6 +66,10 @@ export const PORT_TYPES = {
   NovelFinal:  { family: 'V',  color: 'var(--an-type-datatype-novelfinal)',  shape: 'rect',    castTo: ['STRING', 'JSON'] },
   NovelState:  { family: 'V',  color: 'var(--an-type-datatype-novelstate)',  shape: 'circle',  castTo: ['STRING', 'JSON'] },
   StyleRef:    { family: 'R',  color: 'var(--an-type-datatype-styleref)',    shape: 'circle',  castTo: ['STRING', 'JSON'] },
+  // T5 具名业务类型：wq.alpha = WQ 因子记录（TypedCarrier, schemaRef='wq.alpha'）。
+  // 形状沿用 rect（文档与结构体），族 V（载荷）；castTo 只放行 JSON（可序列化落盘），
+  // 不隐式转 STRING 文本口 —— 具名业务类型须同型直连或显式转换。
+  'wq.alpha':  { family: 'V',  color: 'var(--an-type-datatype-wq.alpha)', shape: 'rect',    castTo: ['JSON'] },
 };
 
 // ─── 区域枚举与跨区连接规则 (Z3 区域化端口协议) ──────────────────────────
@@ -154,6 +158,29 @@ export function checkCompatible(srcType, dstType) {
   if (!srcDef) return false;
   if (srcDef.castTo.indexOf(dstType) >= 0) return true;  // cast_allowed
   return false;                                     // mismatch
+}
+
+/**
+ * T5 具名端口类型兼容检查（带拒绝原因的结构化判据）：
+ * 同类型通；目标类型已注册且命中源类型 castTo 规则时通；其余拒绝并给出 reason。
+ * 不改变既有 checkCompatible 行为（后者是拖拽/渲染侧的历史判据）。
+ * @param {string} srcType 源端口类型 (输出端口)
+ * @param {string} dstType 目标端口类型 (输入端口)
+ * @returns {{ ok: boolean, reason?: string }}
+ */
+export function portTypeCheck(srcType, dstType) {
+  const src = typeof srcType === 'string' ? srcType : '';
+  const dst = typeof dstType === 'string' ? dstType : '';
+  if (!src || !dst) {
+    return { ok: false, reason: `端口类型缺失: ${src || '(空)'} → ${dst || '(空)'}` };
+  }
+  if (src === dst) return { ok: true };
+  const srcDef = PORT_TYPES[src];
+  if (!srcDef) return { ok: false, reason: `未知源端口类型: ${src} → ${dst}` };
+  const dstDef = PORT_TYPES[dst];
+  if (!dstDef) return { ok: false, reason: `未知目标端口类型: ${src} → ${dst}` };
+  if (Array.isArray(srcDef.castTo) && srcDef.castTo.indexOf(dst) >= 0) return { ok: true };
+  return { ok: false, reason: `端口类型不兼容: ${src} → ${dst}` };
 }
 
 /**

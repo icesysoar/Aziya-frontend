@@ -14,6 +14,7 @@
  */
 
 import { evalAttributeExpr, evalParamExpression, type AttributeLookup } from './core-expr-eval.ts'
+import type { Schema, SchemaField, SchemaFieldType } from './core-schema-registry.ts'
 
 /** 四层粒度，顺序即覆盖优先级（细 → 粗），下标越小越先被查 */
 export const ATTRIBUTE_LEVELS = ['vertex', 'point', 'primitive', 'detail'] as const
@@ -61,6 +62,94 @@ export function isDataCarrier(v: unknown): v is DataCarrier {
   if (!levels || typeof levels !== 'object' || Array.isArray(levels)) return false
   const proto = Object.getPrototypeOf(levels)
   return proto === Object.prototype || proto === null
+}
+
+/** 类型化载体：值受 Schema 约束，schemaRef 指向 schema.name */
+export interface TypedCarrier extends DataCarrier {
+  __carrier__: 'aziya.geo.v1'
+  schemaRef: string
+}
+
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false
+  const proto = Object.getPrototypeOf(v)
+  return proto === Object.prototype || proto === null
+}
+
+function isJsonValue(v: unknown, seen: Set<object> = new Set()): boolean {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') return true
+  if (typeof v === 'number') return Number.isFinite(v)
+  if (typeof v !== 'object') return false
+  if (seen.has(v)) return false
+  seen.add(v)
+  let ok: boolean
+  if (Array.isArray(v)) ok = v.every((item) => isJsonValue(item, seen))
+  else if (isPlainRecord(v)) ok = Object.values(v).every((item) => isJsonValue(item, seen))
+  else ok = false
+  seen.delete(v)
+  return ok
+}
+
+function matchesFieldType(value: unknown, type: SchemaFieldType): boolean {
+  switch (type) {
+    case 'string':
+      return typeof value === 'string'
+    case 'number':
+      return typeof value === 'number' && Number.isFinite(value)
+    case 'boolean':
+      return typeof value === 'boolean'
+    case 'json':
+      return isJsonValue(value)
+    case 'date':
+      if (value instanceof Date) return Number.isFinite(value.getTime())
+      return typeof value === 'string' && value.length > 0 && Number.isFinite(Date.parse(value))
+    default:
+      return false
+  }
+}
+
+/**
+ * 按 Schema 校验 values 并产出类型化载体（不改既有裸值路径）。
+ * 缺必填字段 / 类型不符 / 未知字段一律抛错；合法字段落入 detail 层 index 0。
+ */
+export function createTypedCarrier(schema: Schema, values: Record<string, unknown>): TypedCarrier {
+  if (
+    !schema || typeof schema !== 'object' ||
+    typeof schema.name !== 'string' || schema.name.length === 0 ||
+    !Array.isArray(schema.fields)
+  ) {
+    throw new Error('createTypedCarrier: schema 非法')
+  }
+  if (!isPlainRecord(values)) {
+    throw new Error(`createTypedCarrier(${schema.name}): values 必须是普通对象`)
+  }
+  const declared = new Map<string, SchemaField>()
+  for (const field of schema.fields) declared.set(field.name, field)
+  for (const key of Object.keys(values)) {
+    if (!declared.has(key)) {
+      throw new Error(`createTypedCarrier(${schema.name}): 未知字段「${key}」`)
+    }
+  }
+  const record: Record<string, unknown> = {}
+  for (const field of schema.fields) {
+    const present = Object.prototype.hasOwnProperty.call(values, field.name) && values[field.name] !== undefined
+    if (!present) {
+      if (field.required) {
+        throw new Error(`createTypedCarrier(${schema.name}): 缺少必填字段「${field.name}」`)
+      }
+      continue
+    }
+    const value = values[field.name]
+    if (!matchesFieldType(value, field.type)) {
+      throw new Error(`createTypedCarrier(${schema.name}): 字段「${field.name}」类型不符，期望 ${field.type}`)
+    }
+    record[field.name] = value
+  }
+  return {
+    __carrier__: 'aziya.geo.v1',
+    schemaRef: schema.name,
+    levels: { detail: { 0: record } },
+  }
 }
 
 /**
