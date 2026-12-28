@@ -6,11 +6,70 @@
  * node src/dev-vitest-run.ts [过滤串]；有失败用例即 1。
  * （另有 VITEST 环境位与 8.3 短名 TEMP 的归一，见下方两段。）
  */
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import { createRequire, registerHooks } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
-import { startVitest } from 'vitest/node'
-import userConfig from './vitest.config.ts'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+/**
+ * 受限沙箱里原生 esbuild 二进制可能被 ACL 拒执行（spawn 返回 exit 5，vite:esbuild 报
+ * `The service was stopped`）。仅当 ESBUILD_BINARY_PATH 未设置、且所有原生二进制候选
+ * --version 探测都失败时，才把 `esbuild` 解析重定向到 package.json 已声明的 esbuild-wasm；
+ * 正常环境零钩子、零行为变化。
+ *
+ * 主线程 registerHooks 不会自动传播到 worker_threads，而 vitest 的 threads pool 又过滤
+ * process.execArgv，所以返回同一段钩子的 `--import data:` 参数，经 poolOptions.threads.execArgv
+ * 显式传给每个 worker。正常环境下返回 null，不注入任何选项。
+ */
+function esbuildWasmFallbackImport(): string | null {
+  if (process.env.ESBUILD_BINARY_PATH) return null
+  const req = createRequire(import.meta.url)
+  const pkg = `@esbuild/${process.platform}-${process.arch}`
+  const subpath = process.platform === 'win32' ? 'esbuild.exe' : 'bin/esbuild'
+  const bases = [import.meta.url]
+  try { bases.push(pathToFileURL(req.resolve('vite')).href) } catch { /* 没有 vite 就只探仓根 */ }
+  const binaries: string[] = []
+  for (const base of bases) {
+    try { binaries.push(createRequire(base).resolve(`${pkg}/${subpath}`)) } catch { /* 该安装位没有原生包 */ }
+  }
+  if (binaries.length > 0) {
+    const allOk = binaries.every((bin) => {
+      try {
+        const r = spawnSync(bin, ['--version'], { encoding: 'utf8', timeout: 10_000, windowsHide: true })
+        return r.status === 0 && /^\d+\.\d+\.\d+/.test((r.stdout || '').trim())
+      } catch { return false }
+    })
+    if (allOk) return null
+  }
+  // 探测失败才落到 wasm；wasm 入口也找不到时保持原样，让原本的报错如实暴露。
+  // junction 路径下 Node ESM 对 CJS 具名导出分析会失败（vite:esbuild 报 transform$1 is not a function），
+  // 故先 realpath 到真身再拼 file://；realpath 失败按同样语义降级返回 null。
+  let wasmMain: string
+  try {
+    wasmMain = pathToFileURL(fs.realpathSync.native(
+      path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../node_modules/esbuild-wasm/lib/main.js'),
+    )).href
+  } catch { return null }
+  const hookSource = [
+    "import { registerHooks } from 'node:module';",
+    `const wasmMain = ${JSON.stringify(wasmMain)};`,
+    'registerHooks({ resolve(specifier, context, nextResolve) {',
+    "  if (specifier === 'esbuild') return { url: wasmMain, shortCircuit: true };",
+    '  return nextResolve(specifier, context);',
+    '} });',
+  ].join(' ')
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier === 'esbuild') return { url: wasmMain, shortCircuit: true }
+      return nextResolve(specifier, context)
+    },
+  })
+  return `data:text/javascript,${encodeURIComponent(hookSource)}`
+}
+const esbuildWasmImport = esbuildWasmFallbackImport()
+
 const argv = process.argv.slice(2)
 // session-store 的服务端同步闸除了读 import.meta.env.VITEST 还认这一位 —— 编程入口
 // （config:false）不会像 CLI 那样注入 import.meta.env，闸必须在这里关死：否则测试的
@@ -57,6 +116,9 @@ const coverage = argv.includes('--coverage')
 // · 配置文件里的 `test` 块**只有配置文件被加载时才生效**；`config:false` 跳过了加载，
 // 所以必须把测试选项摊到顶层（CLI 形状）传进去 —— 事实仍只有一份，来自 vitest.config.ts。
 // · vite 层的东西（plugins / resolve）走第 4 参 viteOverrides。
+// vitest/vite 会在模块求值时就 import esbuild；必须等上面的回退钩子注册完再动态加载它们
+const { startVitest } = await import('vitest/node')
+const { default: userConfig } = await import('./vitest.config.ts')
 const { test: testOptions, ...viteOptions } = userConfig
 const vitest = await startVitest(
   'test',
@@ -69,6 +131,15 @@ const vitest = await startVitest(
     // `testResults[]`，每个文件的 `assertionResults[]` 才是用例）。保留 default 档，stdout 照旧有人读。
     ...(reportJsonPath ? {
       reporters: ['default', ['json', { outputFile: reportJsonPath }]] as unknown as never,
+    } : {}),
+    ...(esbuildWasmImport ? {
+      poolOptions: {
+        ...(((testOptions ?? {}).poolOptions as Record<string, unknown> | undefined) ?? {}),
+        threads: {
+          ...((((testOptions ?? {}).poolOptions as Record<string, unknown> | undefined)?.threads as Record<string, unknown> | undefined) ?? {}),
+          execArgv: ['--import', esbuildWasmImport],
+        },
+      },
     } : {}),
     // 跳过配置查找与打包（开关名见 vitest 内部 `options.config === false`）
     config: false,

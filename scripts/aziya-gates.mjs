@@ -66,6 +66,8 @@ const filters = [
   'chat-workbuddy-cook',
   'doc-contract-version-consistency',
   'h6-v5-drift-gate',
+  'dependency-lock-guard',
+  'core-file-write-guard-edge',
   ...GENERICITY_GATE_FILTERS,
 ]
 
