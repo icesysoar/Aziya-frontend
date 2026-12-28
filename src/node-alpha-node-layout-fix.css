@@ -3008,10 +3008,6 @@
 .hda-module-issues { padding: 8px 10px; border: 1px solid var(--an-divider); border-radius: var(--an-radius-sm); background: var(--an-bg-soft); color: var(--an-card-foreground); font: var(--an-font-caption); line-height: 1.5; }
 /* 右栏默认态：这一个 HDA 的应用外观（真实 Board，随壳 token） */
 .rsp-app-preview { display: flex; flex-direction: column; gap: 8px; }
-.rsp-app-preview__switch { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; border: 1px solid var(--an-divider); border-radius: var(--an-radius-sm); background: var(--an-bg-soft); }
-.rsp-app-preview__switch-label { font: var(--an-font-caption); color: var(--an-muted-foreground); margin-right: 4px; }
-.rsp-app-preview__preset { font: var(--an-font-caption); padding: 3px 7px; border-radius: var(--an-radius-sm); }
-.rsp-app-preview__preset.is-on { color: var(--an-primary-foreground); background: var(--an-primary); border-color: var(--an-primary); }
 .rsp-app-preview__notice { padding: 6px 8px; border: 1px solid var(--an-divider); border-radius: var(--an-radius-sm); background: var(--an-bg-soft); color: var(--an-muted-foreground); font: var(--an-font-caption); line-height: 1.45; }
 .rsp-app-preview__notice--standalone { margin: 8px 10px 0; }
 .rsp-app-preview__block { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--an-divider); border-radius: var(--an-radius-sm); overflow: hidden; background: var(--an-card); }

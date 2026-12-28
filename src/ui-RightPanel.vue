@@ -38,7 +38,6 @@ import { DEFAULT_COLORS } from './node-groups.ts'
 import { NODE_SHAPE_NAMES, NODE_SHAPES } from './node-shapes.generated.ts'
 import { shapeForNodeType } from './node-shape-registry.ts'
 import { h6ShellAppearanceOf } from './h6-preset-appearance.ts'
-import { H6_PRESET_CHOICES } from './h6-preset-switch.ts'
 import { hdaParmDefaultsOf, hdaParmRowsOf, hdaParamSpecsOf } from './h6-hda-parms.ts'
 import { defaultAssetVariantRegistry, variantOfNode } from './shell-asset-variants.ts'
 import { subgraphEnterDetail } from './node-subgraph-container.ts'
@@ -172,8 +171,6 @@ const emit = defineEmits<{
   // 手动选形状（Houdini 图3）：落 data.shape，与设色同一条写口；null = 清覆写回类型默认
   (e: 'update-node-shape', id: string, shape: string | null): void
   (e: 'toggle-node-bypass', id: string, next: boolean): void
-  // 外观预览区 5 套预设切换条：交宿主 useSubgraphNavigation.selectHdaAppearance 唯一写口
-  (e: 'select-hda-appearance', presetId: string): void
   (e: 'close'): void
 }>()
 
@@ -195,10 +192,6 @@ const hasAppPreview = computed(() =>
   && (selectedNodes.value.length === 0 || isBlueprintSelfNode.value)
   && !!appearancePreview.value?.ok
   && (appearancePreview.value?.blocks?.length || 0) > 0)
-/** 5 套外观预设按钮（预览区唯一写口，走宿主 selectHdaAppearance） */
-const appearanceChoices = H6_PRESET_CHOICES
-const currentAppearancePreset = computed(() =>
-  String((props.blueprintSelf?.node?.data as Record<string, unknown> | undefined)?.h6PresetId || appearancePreview.value?.presetId || 'fifth'))
 /** 预览空块 / 回落默认预设 / 校验失败时给出可读原因，不许静默消失 */
 const appearanceNotice = computed(() => {
   const p = appearancePreview.value
@@ -1282,19 +1275,6 @@ const MdText = defineComponent({
       <template v-if="(activeTab === 'appearance' || activeTab === 'parameters' || activeTab === 'board') && panelMode !== 'app'">
         <!-- 蓝图自有属性·外观预览页：只呈现这一个 HDA 的应用外观（单块真实 Board） -->
         <div v-if="activeTab === 'appearance' && hasAppPreview" class="rsp-app-preview" data-hda-app-preview>
-          <div class="rsp-app-preview__switch" data-hda-appearance-switch>
-            <span class="rsp-app-preview__switch-label">外观预设</span>
-            <button
-              v-for="choice in appearanceChoices"
-              :key="choice.id"
-              type="button"
-              class="azb__btn an-control-btn rsp-app-preview__preset"
-              :class="{ 'is-on': currentAppearancePreset === choice.id }"
-              data-shell-control="button"
-              :data-hda-appearance-preset="choice.id"
-              @click="emit('select-hda-appearance', choice.id)"
-            >{{ choice.label }}</button>
-          </div>
           <div v-if="appearanceNotice" class="rsp-app-preview__notice" data-hda-appearance-notice>{{ appearanceNotice }}</div>
           <div
             v-for="b in appearancePreview!.blocks"

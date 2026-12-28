@@ -1448,3 +1448,15 @@
 .an-wb-context__progress-label{color:var(--an-wb-text-muted);font-size:var(--an-text-xs)}
 .an-wb[data-wb-part-actions="cards"] .an-wb-context__action{display:flex;align-items:center;gap:10px;background:var(--an-wb-card)}
 .an-wb[data-wb-part-actions="cards"] .an-wb-part-nav__shortcut{margin-left:auto}
+
+/* ---- 元素级外观（data-az-el）：形状分支只在描述符显式指定时生效 ---- */
+[data-az-el-visible="0"]{display:none!important}
+button[data-az-el-shape="circle"],button[data-az-el-shape="pill"],[data-az-el-shape="chip"]{border-radius:999px}
+button[data-az-el-shape="square"]{border-radius:4px}
+button[data-az-el-shape="ghost"]{background:transparent;border-color:transparent;box-shadow:none}
+button[data-az-el-shape="text"]{background:transparent;border:none;box-shadow:none}
+[data-az-el-shape="flat"]{border-radius:0}
+[data-az-el-shape="underline"]{border-radius:0;border-bottom:1px solid currentColor}
+[data-az-el-shape="card"]{border-radius:12px}
+[data-az-el-shape="floating"]{box-shadow:0 8px 24px color-mix(in srgb, currentColor 22%, transparent)}
+[data-az-el-shape="grouped"] .an-wb-composer-menu__main{padding:4px}

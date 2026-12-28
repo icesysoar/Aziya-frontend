@@ -1,8 +1,8 @@
 // 4 个规范节点的应用态 Board：只调壳工作台面板（taskList / agentChat / context）与数据回调；样式、配色、令牌归壳
 import { H6_SESSION_LIST_APPEARANCE, H6_CONVERSATION_APPEARANCE, H6_COMPOSER_APPEARANCE, H6_CONTEXT_APPEARANCE } from './subgraphs.mjs'
-import { PRESET_IDS, presetStyleOf } from './preset-styles.mjs'
+import { PRESET_IDS, presetStyleOf, ELEMENT_STYLES } from './preset-styles.mjs'
 import { mixOf, resolveBoardStyle } from './parts.mjs'
-import { blockAppearanceOf } from './block-appearance.mjs'
+import { blockAppearanceOf, resolveElementAppearance } from './block-appearance.mjs'
 
 export const BOARD_TYPES = {
   sessionList: 'canonical::session-list::1',
@@ -324,6 +324,7 @@ export function createH6Boards(ctx) {
           }
           out.microphone = microphone
           if (ap && Array.isArray(ap.order)) out.order = ap.order.slice()
+          out.elements = resolveElementAppearance(ap, ELEMENT_STYLES)
           return out
         },
       },

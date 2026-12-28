@@ -299,6 +299,151 @@ function cleanStyle(raw) {
   return Object.keys(out).length ? out : undefined
 }
 
+// ---- 元素级外观（每个按钮/菜单/窗口部位单独 DIY，可跨预设混搭） ----
+
+export const ELEMENT_IDS = Object.freeze([
+  'window.frame', 'window.header', 'window.footer',
+  'session.list', 'session.item', 'session.nav',
+  'conversation.welcome', 'conversation.empty', 'conversation.suggestion',
+  'composer.frame', 'composer.row', 'composer.input',
+  'composer.btn.attach', 'composer.btn.model', 'composer.btn.tools',
+  'composer.btn.agent', 'composer.btn.send', 'composer.btn.mic', 'composer.btn.auto',
+  'menu.tools', 'menu.tools.item', 'menu.tools.sub',
+  'menu.model', 'menu.model.item', 'menu.model.group', 'menu.model.sub',
+  'menu.agent', 'menu.agent.item', 'menu.agent.sub',
+  'menu.auto', 'menu.auto.item',
+  'tabs.main', 'tabs.item',
+  'context.panel', 'context.action',
+])
+
+const SHAPES_FRAME = ['card', 'flat', 'pill', 'underline']
+const SHAPES_BTN = ['circle', 'square', 'pill', 'ghost', 'text']
+const SHAPES_MENU = ['panel', 'floating', 'grouped']
+const SHAPES_MENU_ITEM = ['row', 'chip', 'plain']
+const SHAPES_ROW = ['row', 'card', 'chip']
+const SHAPES_SOFT = ['soft', 'plain', 'chip']
+const SHAPES_PANEL = ['panel', 'plain', 'floating']
+const SHAPES_TAB = ['underline', 'pill', 'plain']
+
+export const ELEMENT_SHAPE_ENUMS = Object.freeze(Object.fromEntries(ELEMENT_IDS.map((id) => {
+  let shapes
+  if (id.startsWith('window.') || id === 'composer.frame' || id === 'conversation.welcome') shapes = SHAPES_FRAME
+  else if (id.startsWith('composer.btn.')) shapes = SHAPES_BTN
+  else if (id.startsWith('menu.') && !id.includes('.item') && !id.includes('.group') && !id.includes('.sub')) shapes = SHAPES_MENU
+  else if (id.startsWith('tabs.')) shapes = SHAPES_TAB
+  else if (id.includes('.item') || id.includes('.group') || id.includes('.sub')) shapes = SHAPES_MENU_ITEM
+  else if (id === 'composer.row' || id === 'tabs.main') shapes = SHAPES_ROW
+  else if (id === 'composer.input' || id === 'session.list' || id === 'context.panel') shapes = SHAPES_SOFT
+  else if (id.startsWith('session.') || id.startsWith('conversation.')) shapes = SHAPES_PANEL
+  else shapes = SHAPES_PANEL
+  return [id, Object.freeze(shapes)]
+})))
+
+const POSITION_SIDES = ['left', 'right', 'inline']
+const POSITION_ALIGNS = ['start', 'center', 'end']
+const ELEMENT_TEXT_FIELDS = ['label', 'title', 'placeholder']
+
+function cleanElementGeometry(raw) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  const radius = raw.radius
+  if (typeof radius === 'number' && Number.isFinite(radius)) out.radius = radius
+  else if (typeof radius === 'string') {
+    const trimmed = radius.trim()
+    if (GEOMETRY_RADIUS_ENUMS.includes(trimmed) || isCssLengthValue(trimmed)) out.radius = trimmed
+  }
+  const density = raw.density
+  if (typeof density === 'string' && GEOMETRY_DENSITY_ENUMS.includes(density)) out.density = density
+  for (const key of ['height', 'width', 'gap']) {
+    const value = cleanSizeValue(raw[key])
+    if (value !== undefined) out[key] = value
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+function cleanElementPosition(raw) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  if (typeof raw.side === 'string' && POSITION_SIDES.includes(raw.side)) out.side = raw.side
+  if (typeof raw.align === 'string' && POSITION_ALIGNS.includes(raw.align)) out.align = raw.align
+  return Object.keys(out).length ? out : undefined
+}
+
+function cleanElementText(raw) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  for (const key of ELEMENT_TEXT_FIELDS) {
+    const value = cleanToken(raw[key], 120)
+    if (value !== undefined) out[key] = value
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+function cleanElementEntry(id, raw) {
+  if (!isPlainObject(raw)) return undefined
+  const shapes = ELEMENT_SHAPE_ENUMS[id]
+  const out = {}
+  if (typeof raw.from === 'string' && PRESET_IDS.includes(raw.from)) out.from = raw.from
+  if (typeof raw.shape === 'string' && shapes.includes(raw.shape)) out.shape = raw.shape
+  const geometry = cleanElementGeometry(raw.geometry)
+  if (geometry) out.geometry = geometry
+  const position = cleanElementPosition(raw.position)
+  if (position) out.position = position
+  const text = cleanElementText(raw.text)
+  if (text) out.text = text
+  if (typeof raw.visible === 'boolean') out.visible = raw.visible
+  const style = cleanStyle(raw.style)
+  if (style) out.style = style
+  return Object.keys(out).length ? out : undefined
+}
+
+function cleanElements(raw) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  for (const id of Object.keys(raw)) {
+    if (!Object.prototype.hasOwnProperty.call(ELEMENT_SHAPE_ENUMS, id)) continue
+    const entry = cleanElementEntry(id, raw[id])
+    if (entry) out[id] = entry
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+/** 元素级解析：base 兜底 fifth；每元素可指定 from（源预设），叠该预设的元素签名再盖用户改写 */
+export function resolveElementAppearance(descriptor, presetStyles = {}) {
+  const base = isPlainObject(descriptor) && typeof descriptor.base === 'string' && PRESET_IDS.includes(descriptor.base)
+    ? descriptor.base : 'fifth'
+  const rawElements = isPlainObject(descriptor) && isPlainObject(descriptor.elements) ? descriptor.elements : null
+  const elements = {}
+  if (rawElements) {
+    for (const id of Object.keys(rawElements)) {
+      if (!isPlainObject(rawElements[id])) continue
+      const entry = cleanElementEntry(id, rawElements[id]) || {}
+      const from = entry.from || base
+      const preset = isPlainObject(presetStyles) && isPlainObject(presetStyles[from]) ? presetStyles[from] : null
+      const signature = preset && isPlainObject(preset.elements) && isPlainObject(preset.elements[id]) ? preset.elements[id] : null
+      const resolved = { from }
+      const shape = entry.shape
+        || (signature && typeof signature.shape === 'string' && ELEMENT_SHAPE_ENUMS[id].includes(signature.shape) ? signature.shape : undefined)
+      if (shape) resolved.shape = shape
+      const geometry = { ...(signature && isPlainObject(signature.geometry) ? signature.geometry : {}), ...(entry.geometry || {}) }
+      if (Object.keys(geometry).length) resolved.geometry = geometry
+      if (entry.position) resolved.position = entry.position
+      if (entry.text) resolved.text = entry.text
+      if (entry.visible !== undefined) resolved.visible = entry.visible
+      const sigVars = signature && isPlainObject(signature.vars) ? signature.vars : null
+      const vars = { ...(sigVars || {}), ...(entry.style && isPlainObject(entry.style.vars) ? entry.style.vars : {}) }
+      const css = (entry.style && typeof entry.style.css === 'string') ? entry.style.css
+        : (signature && typeof signature.css === 'string' ? signature.css : undefined)
+      const style = {}
+      if (Object.keys(vars).length) style.vars = vars
+      if (css) style.css = css
+      if (Object.keys(style).length) resolved.style = style
+      elements[id] = resolved
+    }
+  }
+  return { base, elements }
+}
+
 export function normalizeBlockAppearance(raw) {
   if (!isPlainObject(raw)) return null
   const out = {}
@@ -328,6 +473,8 @@ export function normalizeBlockAppearance(raw) {
   if (geometry) out.geometry = geometry
   const style = cleanStyle(raw.style)
   if (style) out.style = style
+  const elements = cleanElements(raw.elements)
+  if (elements) out.elements = elements
 
   return Object.keys(out).length ? out : null
 }

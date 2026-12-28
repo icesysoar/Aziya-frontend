@@ -52,6 +52,57 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v : v == null ? '' : String(v)
 }
 
+type AzElementEntry = {
+  shape?: string
+  geometry?: Record<string, unknown>
+  position?: { side?: string; align?: string }
+  style?: { vars?: Record<string, unknown> }
+  visible?: boolean
+}
+const AZ_RADIUS_PX: Record<string, string> = { none: '0', sm: '4px', md: '8px', lg: '12px', xl: '16px', pill: '999px' }
+const AZ_VAR_KEY_RE = /^--[a-z0-9-]+$/i
+const AZ_LEN_RE = /^-?(?:\d+|\d*\.\d+)(?:px|rem|em|%|vh|vw|ch|ex|pt)$/
+
+/** 元素级外观：把 resolveElementAppearance 的产出落成 data-az-el 标记 + 内联 CSS 变量（形状分支在 workbench-panels.css） */
+function azElProps(elements: unknown, id: string): Record<string, unknown> {
+  if (!elements || typeof elements !== 'object') return {}
+  const entry = (elements as Record<string, AzElementEntry>)[id]
+  if (!entry || typeof entry !== 'object') return {}
+  const out: Record<string, unknown> = { 'data-az-el': id }
+  if (typeof entry.shape === 'string' && entry.shape) out['data-az-el-shape'] = entry.shape
+  if (entry.visible === false) out['data-az-el-visible'] = '0'
+  const decls: string[] = []
+  const geo = entry.geometry
+  if (geo && typeof geo === 'object') {
+    const radius = (geo as Record<string, unknown>).radius
+    if (typeof radius === 'string') {
+      if (AZ_RADIUS_PX[radius]) decls.push(`border-radius:${AZ_RADIUS_PX[radius]}`)
+      else if (AZ_LEN_RE.test(radius)) decls.push(`border-radius:${radius}`)
+    }
+    for (const key of ['height', 'width', 'gap']) {
+      const value = (geo as Record<string, unknown>)[key]
+      if (typeof value === 'string' && AZ_LEN_RE.test(value)) decls.push(`${key}:${value}`)
+    }
+  }
+  const pos = entry.position
+  if (pos && typeof pos === 'object') {
+    if (pos.align === 'start') decls.push('align-self:flex-start')
+    else if (pos.align === 'center') decls.push('align-self:center')
+    else if (pos.align === 'end') decls.push('align-self:flex-end')
+    if (pos.side === 'right') decls.push('margin-inline-start:auto')
+  }
+  const styleVars = entry.style && typeof entry.style === 'object' ? entry.style.vars : null
+  if (styleVars && typeof styleVars === 'object') {
+    for (const key of Object.keys(styleVars)) {
+      if (!AZ_VAR_KEY_RE.test(key)) continue
+      const value = (styleVars as Record<string, unknown>)[key]
+      if (typeof value === 'string' && value.length <= 200 && !/[;{}<>]/.test(value)) decls.push(`${key}:${value}`)
+    }
+  }
+  if (decls.length) out.style = decls.join(';')
+  return out
+}
+
 function stateBlock(state: string, error: string, loadingText: string, empty: { title?: string; hint?: string } | undefined): VNodeChild | null {
   if (state === 'loading') return h('div', { class: 'an-wb-state an-wb-state--loading', role: 'status' }, loadingText || '加载中…')
   if (state === 'error') return h('div', { class: 'an-wb-state an-wb-state--error', role: 'alert' }, error || '加载失败')
@@ -532,11 +583,13 @@ function composerToolButton(opts: {
   title?: string
   active?: boolean
   onClick?: () => void
+  az?: Record<string, unknown>
 }): VNodeChild {
   const label = str(opts.label)
   const title = str(opts.title) || label || opts.menuKey || opts.marker
   const key = opts.menuKey
   const props: Record<string, unknown> = {
+    ...(opts.az || {}),
     type: 'button',
     class: ['an-wb-chat__tool', 'an-wb__more-summary', 'an-wb-chat__tool-summary', 'an-wb-composer-trigger', opts.active ? 'is-active' : ''],
     title,
@@ -561,7 +614,7 @@ function composerToolButton(opts: {
   ])
 }
 
-function composerMenuItemVNode(item: ComposerMenuItem, onChange: (id: string) => void): VNodeChild {
+function composerMenuItemVNode(item: ComposerMenuItem, onChange: (id: string) => void, azBase?: string): VNodeChild {
   if (item.separator) return h('div', { class: 'an-wb-composer-sep', role: 'separator' })
   const sub = item.submenu && typeof item.submenu === 'object' ? item.submenu : null
   const hasSub = !!(sub || item.kind === 'submenu')
@@ -572,6 +625,7 @@ function composerMenuItemVNode(item: ComposerMenuItem, onChange: (id: string) =>
   }
   const props: Record<string, unknown> = {
     type: 'button',
+    'data-az-el': azBase ? `${azBase}.item` : undefined,
     class: [
       'an-wb__more-item',
       hasSub ? 'an-wb-composer-item--submenu' : '',
@@ -620,7 +674,7 @@ function composerMenuItemVNode(item: ComposerMenuItem, onChange: (id: string) =>
   ])
 }
 
-function composerSubmenuVNode(item: ComposerMenuItem, onChange: (id: string) => void): VNodeChild {
+function composerSubmenuVNode(item: ComposerMenuItem, onChange: (id: string) => void, azBase?: string): VNodeChild {
   const sub = item.submenu
   if (!sub || typeof sub !== 'object') return null
   const items = Array.isArray(sub.items) ? sub.items : []
@@ -628,6 +682,7 @@ function composerSubmenuVNode(item: ComposerMenuItem, onChange: (id: string) => 
   return h('div', {
     class: 'an-wb-composer-sub',
     'data-submenu-for': item.id,
+    'data-az-el': azBase ? `${azBase}.sub` : undefined,
     role: 'menu',
     hidden: true,
     onVnodeUpdated: (vn: { el?: unknown }) => {
@@ -699,11 +754,14 @@ function composerMenuPanel(opts: {
   menuTitle?: string
   menuMoreLabel?: string
   onMenuMore?: () => void
+  az?: Record<string, unknown>
+  azBase?: string
 }): VNodeChild {
   const items = Array.isArray(opts.items) ? opts.items : []
   const onChange = (id: string): void => { call(opts.onMenuSelect, id) }
   const subs = items.filter((it) => !it.separator && it.submenu && typeof it.submenu === 'object')
   return h('div', {
+    ...(opts.az || {}),
     class: 'an-wb-composer-menu',
     'data-composer-menu': opts.menuKey,
     role: 'menu',
@@ -721,14 +779,14 @@ function composerMenuPanel(opts: {
               : null,
           ])
         : null,
-      ...items.map((item) => composerMenuItemVNode(item, onChange)),
+      ...items.map((item) => composerMenuItemVNode(item, onChange, opts.azBase)),
     ]),
-    ...subs.map((item) => composerSubmenuVNode(item, onChange)),
+    ...subs.map((item) => composerSubmenuVNode(item, onChange, opts.azBase)),
   ])
 }
 
 /** 模型浮窗：对齐原版 core-model-select（320px 圆角浮层、Auto 置顶、提供方分组、右勾选、底部管理模型） */
-function modelMenuPanel(model: { menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }): VNodeChild {
+function modelMenuPanel(model: { menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void; az?: Record<string, unknown>; azBase?: string }): VNodeChild {
   const items = Array.isArray(model.menu) ? model.menu : []
   const onChange = (id: string): void => {
     closeComposerMenus()
@@ -759,6 +817,7 @@ function modelMenuPanel(model: { menu?: ComposerMenuItem[]; onMenuSelect?: (id: 
     const contextText = modelContext(it.context)
     return h('button', {
       type: 'button',
+      'data-az-el': model.azBase ? `${model.azBase}.item` : undefined,
       class: [
         isAuto ? 'an-wb-model-menu__auto' : 'an-wb-model-menu__item',
         it.active ? 'is-active' : '',
@@ -784,6 +843,7 @@ function modelMenuPanel(model: { menu?: ComposerMenuItem[]; onMenuSelect?: (id: 
     ])
   }
   return h('div', {
+    ...(model.az || {}),
     class: 'an-wb-composer-menu an-wb-composer-menu--model',
     'data-composer-menu': 'model',
     role: 'menu',
@@ -796,7 +856,7 @@ function modelMenuPanel(model: { menu?: ComposerMenuItem[]; onMenuSelect?: (id: 
       h('div', { class: 'an-wb-model-menu__viewport' }, [
         auto ? itemButton(auto, true) : null,
         auto ? h('div', { class: 'an-wb-model-menu__divider an-wb-model-menu__divider--auto' }) : null,
-        ...groups.map((group) => h('div', { class: 'an-wb-model-menu__group', 'data-model-group': group.label }, [
+        ...groups.map((group) => h('div', { class: 'an-wb-model-menu__group', 'data-model-group': group.label, 'data-az-el': model.azBase ? `${model.azBase}.group` : undefined }, [
           h('div', { class: 'an-wb-model-menu__group-label' }, group.label),
           ...group.items.map((it) => itemButton(it)),
         ])),
@@ -2614,6 +2674,14 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
   const messages = Array.isArray(p.messages) ? p.messages : []
   const welcome = p.welcome
   const composer = p.composer || {}
+  const azResolved = (composer as { elements?: { elements?: unknown } }).elements
+  const azElements = azResolved && typeof azResolved === 'object' ? azResolved.elements : undefined
+  const az = (id: string): Record<string, unknown> => azElProps(azElements, id)
+  const azMenu = (base: string): { az?: Record<string, unknown>; azBase?: string } => {
+    const keys = [base, `${base}.item`, `${base}.sub`, `${base}.group`]
+    if (!keys.some((id) => Object.keys(az(id)).length)) return {}
+    return { az: az(base), azBase: base }
+  }
   const contexts = Array.isArray(composer.contexts) ? composer.contexts : []
   const timeline = Array.isArray(p.timeline) ? p.timeline : []
   const send = composer.send || {}
@@ -2630,17 +2698,18 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
   const modelMenu = model?.menu
   const modelItems = Array.isArray(modelMenu) ? modelMenu : []
   const composerMenuPanels = [
-    plusItems.length ? composerMenuPanel({ menuKey: 'plus', items: plusItems, onMenuSelect: composer.onMenuSelect }) : null,
+    plusItems.length ? composerMenuPanel({ menuKey: 'plus', items: plusItems, onMenuSelect: composer.onMenuSelect, ...azMenu('menu.tools') }) : null,
     approveItems.length
       ? composerMenuPanel({
           menuKey: 'approve', items: approveItems, onMenuSelect: autoApprove?.onMenuSelect,
           menuTitle: str(autoApprove?.menuTitle),
           menuMoreLabel: str(autoApprove?.menuMoreLabel),
           onMenuMore: autoApprove?.onMenuMore,
+          ...azMenu('menu.auto'),
         })
       : null,
-    agentItems.length ? composerMenuPanel({ menuKey: 'agent', items: agentItems, onMenuSelect: agent?.onMenuSelect }) : null,
-    modelItems.length ? modelMenuPanel({ menu: modelItems, onMenuSelect: model?.onMenuSelect }) : null,
+    agentItems.length ? composerMenuPanel({ menuKey: 'agent', items: agentItems, onMenuSelect: agent?.onMenuSelect, ...azMenu('menu.agent') }) : null,
+    modelItems.length ? modelMenuPanel({ menu: modelItems, onMenuSelect: model?.onMenuSelect, ...azMenu('menu.model') }) : null,
   ].filter(Boolean)
   const renderSlashParams = (params: any[] | undefined, onInput?: (name: string, value: string) => void): VNodeChild => {
     if (!Array.isArray(params) || !params.length) return null
@@ -2962,7 +3031,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         ])))
       : null,
     p.composer
-      ? h('div', { class: 'an-wb-chat__composer' }, [
+      ? h('div', { class: 'an-wb-chat__composer', ...az('composer.frame') }, [
       composer.enhance
         ? h('button', {
             type: 'button', class: 'an-wb-chat__enhance', title: str(composer.enhance.title) || '优化输入',
@@ -2979,6 +3048,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         : null,
       h('textarea', {
         class: 'an-wb-chat__input',
+        ...az('composer.input'),
         rows: 2,
         value: str(composer.value),
         placeholder: str(composer.placeholder) || '添加上下文，/ 使用命令和技能',
@@ -2989,12 +3059,12 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
           if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); call(send.onSend) }
         },
       }),
-      h('div', { class: 'an-wb-chat__tools' }, (() => {
+      h('div', { class: 'an-wb-chat__tools', ...az('composer.row') }, (() => {
         // 原版底行次序：＋最左 → 自动审批 → Agent → 弹性空隙 → 模型 → 麦克风 → 发送（四个菜单触发器由单一控制器互斥打开）
         const plusNode: VNodeChild = plusItems.length
-          ? composerToolButton({ menuKey: 'plus', marker: 'data-composer-more', icon: 'plus', title: '更多' })
+          ? composerToolButton({ menuKey: 'plus', marker: 'data-composer-more', icon: 'plus', title: '更多', az: az('composer.btn.tools') })
           : (composer.onMore
-              ? composerToolButton({ marker: 'data-composer-more', icon: 'plus', title: '更多', onClick: () => call(composer.onMore) })
+              ? composerToolButton({ marker: 'data-composer-more', icon: 'plus', title: '更多', onClick: () => call(composer.onMore), az: az('composer.btn.tools') })
               : null)
         const approveNode: VNodeChild = autoApprove
           ? (approveItems.length
@@ -3002,33 +3072,36 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
                   menuKey: 'approve', marker: 'data-composer-approve',
                   icon: str(autoApprove.icon) || 'shield', iconAfter: str(autoApprove.iconAfter) || 'chevronDown',
                   label: str(autoApprove.label) || '自动审批', active: !!autoApprove.active,
+                  az: az('composer.btn.auto'),
                 })
               : composerToolButton({
                   marker: 'data-composer-approve',
                   icon: str(autoApprove.icon) || 'shield', iconAfter: str(autoApprove.iconAfter) || 'chevronDown',
                   label: str(autoApprove.label) || '自动审批', active: !!autoApprove.active,
                   onClick: () => autoApprove?.onToggle?.(),
+                  az: az('composer.btn.auto'),
                 }))
           : null
         const agentNode: VNodeChild = agent
           ? (agentItems.length
-              ? composerToolButton({ menuKey: 'agent', marker: 'data-composer-agent', icon: 'robot', iconAfter: str(agent.iconAfter) || 'chevronDown', label: str(agent.label) })
-              : composerToolButton({ marker: 'data-composer-agent', icon: 'robot', iconAfter: str(agent.iconAfter) || 'chevronDown', label: str(agent.label), onClick: () => agent?.onSelect?.() }))
+              ? composerToolButton({ menuKey: 'agent', marker: 'data-composer-agent', icon: 'robot', iconAfter: str(agent.iconAfter) || 'chevronDown', label: str(agent.label), az: az('composer.btn.agent') })
+              : composerToolButton({ marker: 'data-composer-agent', icon: 'robot', iconAfter: str(agent.iconAfter) || 'chevronDown', label: str(agent.label), onClick: () => agent?.onSelect?.(), az: az('composer.btn.agent') }))
           : null
         const modelNode: VNodeChild = model
           ? (modelItems.length
-              ? composerToolButton({ menuKey: 'model', marker: 'data-composer-model', icon: str(model.icon) || 'cpu', iconAfter: 'chevronDown', label: str(model.label) })
-              : composerToolButton({ marker: 'data-composer-model', icon: str(model.icon) || 'cpu', iconAfter: 'chevronDown', label: str(model.label), onClick: () => model?.onSelect?.() }))
+              ? composerToolButton({ menuKey: 'model', marker: 'data-composer-model', icon: str(model.icon) || 'cpu', iconAfter: 'chevronDown', label: str(model.label), az: az('composer.btn.model') })
+              : composerToolButton({ marker: 'data-composer-model', icon: str(model.icon) || 'cpu', iconAfter: 'chevronDown', label: str(model.label), onClick: () => model?.onSelect?.(), az: az('composer.btn.model') }))
           : null
         // 原版无独立回形针按钮：包已不再传 onAttach，兼容保留但不占据底行顺序
         const micNode: VNodeChild = microphone
-          ? h('button', { type: 'button', class: 'an-wb-chat__tool', 'data-composer-mic': '', title: str(microphone.title) || '语音输入', 'aria-label': '语音输入', onClick: () => call(microphone?.onClick) }, anWbIcon(microphone.icon || 'mic'))
+          ? h('button', { type: 'button', class: 'an-wb-chat__tool', 'data-composer-mic': '', ...az('composer.btn.mic'), title: str(microphone.title) || '语音输入', 'aria-label': '语音输入', onClick: () => call(microphone?.onClick) }, anWbIcon(microphone.icon || 'mic'))
           : null
         const sendNode: VNodeChild = sendHidden
           ? null
           : h('button', {
               type: 'button',
               class: ['an-wb-chat__send', str(composer.value) ? 'is-filled' : '', send.running ? 'is-stop' : ''],
+              ...az('composer.btn.send'),
               disabled: !!send.disabled,
               title: send.running ? (str(send.label) || '停止') : (str(send.label) || '发送'),
               'aria-label': send.running ? (str(send.label) || '停止') : (str(send.label) || '发送'),

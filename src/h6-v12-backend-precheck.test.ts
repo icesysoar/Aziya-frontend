@@ -164,8 +164,13 @@ describe('H6 V12 后端预检认 HDA 原子执行器', () => {
       const dep = workflowReadiness(hydrated, { missingExecutors: missing })
       expect(dep.ready).toBe(true)
       expect(dep.blockedBy).toEqual([])
-      // 结构性判别只在带 data.subgraph 时生效：未 hydrate 的同批节点仍要求 4 个规范容器执行器
-      const rawMissing = missingTypesInGraph(workflow.nodes, map)
+      // 结构性判别只在带 data.subgraph 时生效：显式剥掉接口段的同批节点仍要求 4 个规范容器执行器
+      const unhydrated = workflow.nodes.map((n) => {
+        const data = (n.data || {}) as Record<string, unknown>
+        const { subgraph: _sub, ...rest } = data
+        return { ...n, data: rest }
+      })
+      const rawMissing = missingTypesInGraph(unhydrated, map)
       expect(rawMissing.slice().sort()).toEqual(CANONICAL_IDS.slice().sort())
     }).then(({ installed }) => {
       for (const type of installed) expect((EXECUTOR_MAP as Record<string, unknown>)[type], `${type} 清理后仍在表`).toBeUndefined()

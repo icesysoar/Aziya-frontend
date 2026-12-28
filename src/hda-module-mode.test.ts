@@ -135,19 +135,18 @@ describe('HDA blueprint auto module stack', () => {
     expect(kept.nodes.some((n: any) => n.data?.autoProvided === true)).toBe(true)
   })
 
-  it('4. appearance variant switch updates host preset and single-slot preview', async () => {
+  it('4. 容器节点预设标记驱动模块预览单块与标签（整套切换菜单已撤，只读标记）', async () => {
     const hda = hdaNode()
+    ;(hda.data as Record<string, unknown>).h6PresetId = 'workbuddy'
     const s = setup([hda])
     const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
     s.vm.enterSubgraphFromEvent(subgraphEnterDetail(hda))
-    expect(s.vm.selectHdaAppearance('workbuddy')).toBe(true)
     expect(s.vm.modulePreview.value?.presetId).toBe('workbuddy')
     expect(s.vm.modulePreview.value?.blocks).toHaveLength(1)
     expect(s.vm.modulePreview.value?.blocks[0].label).toBe('WorkBuddy 会话')
     s.vm.exitSubgraphFromEvent()
     const container = (s.nodes.value as any[])[0]
     expect(container.data.h6PresetId).toBe('workbuddy')
-    expect(container.data.subgraph.appearanceId).toBe('appearance:workbuddy')
   })
 
   it('5. shell guards: no separate module-mode switch, left/right sidebars stay, preview lands in right panel', () => {

@@ -349,3 +349,54 @@ describe('BlockAppearanceEditor 几何布局 / 样式 / 重置 / 同步', () => 
     wrapper.unmount()
   })
 })
+
+describe('BlockAppearanceEditor 元素级混搭', () => {
+  it('1. 添加元素行 → 上抛 elements 条目；改「取自/形状/显示/高度」逐步落进 payload', async () => {
+    const wrapper = mountEditor({ blockType: 'composer' })
+    const picker = wrapper.find('[data-bae-element-picker]')
+    expect(picker.exists()).toBe(true)
+    await picker.setValue('composer.btn.send')
+    await wrapper.find('[data-bae-element-add]').trigger('click')
+    const row = wrapper.find('[data-bae-element="composer.btn.send"]')
+    expect(row.exists()).toBe(true)
+    // 空条目过不了白名单归一化：没配任何字段前不上抛（节点数据保持干净）
+    expect(lastUpdate(wrapper)).toBeNull()
+
+    await wrapper.find('[data-bae-element-from="composer.btn.send"]').setValue('workbuddy')
+    expect(lastUpdate(wrapper)).toEqual({ elements: { 'composer.btn.send': { from: 'workbuddy' } } })
+
+    const shapeSelect = wrapper.find('[data-bae-element-shape="composer.btn.send"]')
+    expect(shapeSelect.exists()).toBe(true)
+    await shapeSelect.setValue('pill')
+    expect(lastUpdate(wrapper)).toEqual({ elements: { 'composer.btn.send': { from: 'workbuddy', shape: 'pill' } } })
+
+    await wrapper.find('[data-bae-element-visible="composer.btn.send"]').setValue(false)
+    const payload = lastUpdate(wrapper)
+    expect(payload.elements['composer.btn.send']).toEqual({ from: 'workbuddy', shape: 'pill', visible: false })
+
+    await wrapper.find('[data-bae-element-height="composer.btn.send"]').setValue('40px')
+    expect(lastUpdate(wrapper).elements['composer.btn.send'].geometry).toEqual({ height: '40px' })
+
+    await wrapper.find('[data-bae-element-side="composer.btn.send"]').setValue('right')
+    await wrapper.find('[data-bae-element-align="composer.btn.send"]').setValue('center')
+    expect(lastUpdate(wrapper).elements['composer.btn.send'].position).toEqual({ side: 'right', align: 'center' })
+
+    await wrapper.find('[data-bae-element-remove="composer.btn.send"]').trigger('click')
+    expect(wrapper.find('[data-bae-element="composer.btn.send"]').exists()).toBe(false)
+    expect(lastUpdate(wrapper)).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('2. 传入 value 时已有混搭条目回显（取自/形状选中、隐藏态勾选）', async () => {
+    const wrapper = mountEditor({
+      blockType: 'composer',
+      value: { base: 'fifth', elements: { 'menu.model': { from: 'deepseek', shape: 'floating', visible: false } } },
+    })
+    const row = wrapper.find('[data-bae-element="menu.model"]')
+    expect(row.exists()).toBe(true)
+    expect((wrapper.find('[data-bae-element-from="menu.model"]').element as HTMLSelectElement).value).toBe('deepseek')
+    expect((wrapper.find('[data-bae-element-shape="menu.model"]').element as HTMLSelectElement).value).toBe('floating')
+    expect((wrapper.find('[data-bae-element-visible="menu.model"]').element as HTMLInputElement).checked).toBe(false)
+    wrapper.unmount()
+  })
+})

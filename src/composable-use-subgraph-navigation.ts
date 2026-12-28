@@ -391,23 +391,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         return applyModuleChain(r);
     }
 
-    function selectHdaAppearance(idOrPreset: string): boolean {
-        const chain = moduleChain.value;
-        const ctx = currentContainer();
-        if (!chain || !ctx) return false;
-        const catalog = moduleCatalog.value;
-        const hit = catalog.find((s) => s.id === idOrPreset || (s as AppearanceModuleSpec).presetId === idOrPreset || s.id === `appearance:${idOrPreset}`);
-        const appearanceId = hit ? hit.id : idOrPreset;
-        const next: ModuleChain = { ...chain, appearanceId };
-        const presetId = hit ? String((hit as AppearanceModuleSpec).presetId || '') : '';
-        if (presetId) ctx.containerNode.data.h6PresetId = presetId;
-        const saved = applyModuleChain(next);
-        if (saved) {
-            const preset = presetId || idOrPreset.replace(/^appearance:/, '');
-            setStatus(`外形已切换：${preset}`, 'info');
-        }
-        return saved;
-    }
+
 
     function usableModules(): ModuleSpec[] {
         if (!moduleChain.value) return [];
@@ -1394,6 +1378,5 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         addModuleAt,
         moveModuleTo,
         removeModuleById,
-        selectHdaAppearance,
     };
 }

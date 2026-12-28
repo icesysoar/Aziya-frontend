@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { normalizeBlockAppearance } from '../node-packages/h6-canonical-nodes/block-appearance.mjs'
+import { ELEMENT_IDS, ELEMENT_SHAPE_ENUMS, normalizeBlockAppearance } from '../node-packages/h6-canonical-nodes/block-appearance.mjs'
 
 // T3 板块外观自由编辑器：只产描述符（经 normalizeBlockAppearance 归一化）并从 update 上抛，
 // 不直接读写节点数据。底稿留在组件内，归一化后的白名单结果才出门。
@@ -174,6 +174,7 @@ const blockTitle = computed(() => (props.blockLabel && props.blockLabel.trim()) 
 
 const draft = ref<Draft>({})
 const varRows = ref<Array<{ key: string; value: string }>>([])
+const elementPicker = ref('')
 let lastEmitted = ''
 
 function applyExternal(raw: unknown) {
@@ -446,6 +447,187 @@ function updateMenuForControl(controlId: string, index: number, field: 'id' | 'l
   const v = eventValue(e)
   if ((field === 'description' || field === 'group') && !v) delete item[field]
   else item[field] = v
+  commit()
+}
+
+/* ── 元素级混搭（跨预设取单个元素的外观）────────────────────── */
+const ELEMENT_LABELS: Record<string, string> = {
+  'window.frame': '窗口外框',
+  'window.header': '窗口标题栏',
+  'window.footer': '窗口底栏',
+  'session.list': '会话列表',
+  'session.item': '会话条目',
+  'session.nav': '会话导航',
+  'conversation.welcome': '欢迎区',
+  'conversation.empty': '空态区',
+  'conversation.suggestion': '建议 chips',
+  'composer.frame': '输入外框',
+  'composer.row': '输入工具行',
+  'composer.input': '输入框',
+  'composer.btn.attach': '附件按钮',
+  'composer.btn.model': '模型按钮',
+  'composer.btn.tools': '工具（+）按钮',
+  'composer.btn.agent': 'Agent 按钮',
+  'composer.btn.send': '发送按钮',
+  'composer.btn.mic': '语音按钮',
+  'composer.btn.auto': '审批按钮',
+  'menu.tools': '工具菜单',
+  'menu.tools.item': '工具菜单项',
+  'menu.tools.sub': '工具子菜单',
+  'menu.model': '模型菜单',
+  'menu.model.item': '模型菜单项',
+  'menu.model.group': '模型菜单分组',
+  'menu.model.sub': '模型子菜单',
+  'menu.agent': 'Agent 菜单',
+  'menu.agent.item': 'Agent 菜单项',
+  'menu.agent.sub': 'Agent 子菜单',
+  'menu.auto': '审批菜单',
+  'menu.auto.item': '审批菜单项',
+  'tabs.main': '主标签栏',
+  'tabs.item': '标签项',
+  'context.panel': '上下文面板',
+  'context.action': '上下文动作',
+}
+
+const ELEMENT_AREAS: Array<{ id: string; label: string }> = [
+  { id: 'window', label: '窗口' },
+  { id: 'session', label: '会话列表' },
+  { id: 'conversation', label: '主对话' },
+  { id: 'composer', label: '输入栏' },
+  { id: 'menu', label: '下拉菜单' },
+  { id: 'tabs', label: '标签' },
+  { id: 'context', label: '上下文侧栏' },
+]
+
+function elementsInArea(areaId: string): string[] {
+  return (ELEMENT_IDS as string[]).filter((id) => id.split('.')[0] === areaId)
+}
+
+function elementLabel(id: string): string {
+  return ELEMENT_LABELS[id] || id
+}
+
+const elementDraft = computed<Draft>(() => {
+  const elements = draft.value.elements
+  return isRecord(elements) ? elements : {}
+})
+
+const elementRows = computed(() => Object.keys(elementDraft.value).filter((id) => isRecord((elementDraft.value as Draft)[id])))
+
+const elementShapeOptions = computed(() => (id: string) => {
+  const list = (ELEMENT_SHAPE_ENUMS as Record<string, string[]>)[id]
+  return Array.isArray(list) ? list : []
+})
+
+function elementEntry(id: string): Draft {
+  const entry = (elementDraft.value as Draft)[id]
+  return isRecord(entry) ? entry : {}
+}
+
+function elementFrom(id: string): string {
+  const v = elementEntry(id).from
+  return typeof v === 'string' && BASE_IDS.includes(v) ? v : ''
+}
+
+function elementShape(id: string): string {
+  const v = elementEntry(id).shape
+  return typeof v === 'string' ? v : ''
+}
+
+function elementVisible(id: string): boolean {
+  return elementEntry(id).visible !== false
+}
+
+function elementGeometry(id: string, field: 'height' | 'width'): string {
+  const geometry = elementEntry(id).geometry
+  if (!isRecord(geometry)) return ''
+  const v = geometry[field]
+  return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : ''
+}
+
+function addElementRow(id: string) {
+  if (!id || !(ELEMENT_IDS as string[]).includes(id)) return
+  const elements = ensureRecord(draft.value, 'elements')
+  if (!isRecord(elements[id])) elements[id] = {}
+  commit()
+}
+
+function removeElementRow(id: string) {
+  const elements = draft.value.elements
+  if (!isRecord(elements)) return
+  delete elements[id]
+  if (!Object.keys(elements).length) delete draft.value.elements
+  commit()
+}
+
+function onElementFrom(id: string, e: Event) {
+  const v = eventValue(e)
+  const elements = ensureRecord(draft.value, 'elements')
+  const entry = isRecord(elements[id]) ? (elements[id] as Draft) : {}
+  if (v) entry.from = v
+  else delete entry.from
+  elements[id] = entry
+  commit()
+}
+
+function onElementShape(id: string, e: Event) {
+  const v = eventValue(e)
+  const elements = ensureRecord(draft.value, 'elements')
+  const entry = isRecord(elements[id]) ? (elements[id] as Draft) : {}
+  if (v) entry.shape = v
+  else delete entry.shape
+  elements[id] = entry
+  commit()
+}
+
+function onElementVisible(id: string, e: Event) {
+  const on = eventChecked(e)
+  const elements = ensureRecord(draft.value, 'elements')
+  const entry = isRecord(elements[id]) ? (elements[id] as Draft) : {}
+  if (on) delete entry.visible
+  else entry.visible = false
+  elements[id] = entry
+  commit()
+}
+
+const ELEMENT_SIDES = ['', 'left', 'right', 'inline']
+const ELEMENT_ALIGNS = ['', 'start', 'center', 'end']
+
+function elementSide(id: string): string {
+  const pos = elementEntry(id).position
+  if (!isRecord(pos)) return ''
+  return typeof pos.side === 'string' ? pos.side : ''
+}
+
+function elementAlign(id: string): string {
+  const pos = elementEntry(id).position
+  if (!isRecord(pos)) return ''
+  return typeof pos.align === 'string' ? pos.align : ''
+}
+
+function onElementPosition(id: string, field: 'side' | 'align', e: Event) {
+  const v = eventValue(e)
+  const elements = ensureRecord(draft.value, 'elements')
+  const entry = isRecord(elements[id]) ? (elements[id] as Draft) : {}
+  const position = isRecord(entry.position) ? entry.position : {}
+  if (v) position[field] = v
+  else delete position[field]
+  if (Object.keys(position).length) entry.position = position
+  else delete entry.position
+  elements[id] = entry
+  commit()
+}
+
+function onElementGeometry(id: string, field: 'height' | 'width', e: Event) {
+  const v = eventValue(e).trim()
+  const elements = ensureRecord(draft.value, 'elements')
+  const entry = isRecord(elements[id]) ? (elements[id] as Draft) : {}
+  const geometry = isRecord(entry.geometry) ? entry.geometry : {}
+  if (v) geometry[field] = v
+  else delete geometry[field]
+  if (Object.keys(geometry).length) entry.geometry = geometry
+  else delete entry.geometry
+  elements[id] = entry
   commit()
 }
 
@@ -745,6 +927,96 @@ function onReset() {
       </div>
     </div>
 
+    <div class="bae-section" data-bae-section="elements">
+      <span class="bae-section__title">元素级混搭（跨预设取单个元素）</span>
+      <div class="bae-elements-add">
+        <select data-bae-element-picker v-model="elementPicker">
+          <option value="" disabled>选择元素…</option>
+          <optgroup v-for="area in ELEMENT_AREAS" :key="area.id" :label="area.label">
+            <option
+              v-for="id in elementsInArea(area.id)"
+              :key="id"
+              :value="id"
+            >{{ elementLabel(id) }}</option>
+          </optgroup>
+        </select>
+        <button type="button" class="bae-btn" data-bae-element-add @click="addElementRow(elementPicker); elementPicker = ''">添加</button>
+      </div>
+      <div
+        v-for="id in elementRows"
+        :key="id"
+        class="bae-element"
+        :data-bae-element="id"
+      >
+        <div class="bae-element__head">
+          <span class="bae-element__name" :title="id">{{ elementLabel(id) }}</span>
+          <button
+            type="button"
+            class="bae-btn bae-btn--icon"
+            :data-bae-element-remove="id"
+            title="移除此元素混搭"
+            aria-label="移除此元素混搭"
+            @click="removeElementRow(id)"
+          >×</button>
+        </div>
+        <div class="bae-element__fields">
+          <label class="bae-field">
+            <span>取自</span>
+            <select :data-bae-element-from="id" :value="elementFrom(id)" @change="onElementFrom(id, $event)">
+              <option value="">跟随基底</option>
+              <option v-for="preset in BASE_PRESETS" :key="preset.id" :value="preset.id">{{ preset.label }}</option>
+            </select>
+          </label>
+          <label v-if="elementShapeOptions(id).length" class="bae-field">
+            <span>形状</span>
+            <select :data-bae-element-shape="id" :value="elementShape(id)" @change="onElementShape(id, $event)">
+              <option value="">跟随签名</option>
+              <option v-for="shape in elementShapeOptions(id)" :key="shape" :value="shape">{{ shape }}</option>
+            </select>
+          </label>
+          <label class="bae-field bae-field--check">
+            <input
+              type="checkbox"
+              :data-bae-element-visible="id"
+              :checked="elementVisible(id)"
+              @change="onElementVisible(id, $event)"
+            />
+            <span>显示</span>
+          </label>
+          <label class="bae-field">
+            <span>位置·侧</span>
+            <select :data-bae-element-side="id" :value="elementSide(id)" @change="onElementPosition(id, 'side', $event)">
+              <option v-for="opt in ELEMENT_SIDES" :key="opt" :value="opt">{{ opt || '默认' }}</option>
+            </select>
+          </label>
+          <label class="bae-field">
+            <span>位置·对齐</span>
+            <select :data-bae-element-align="id" :value="elementAlign(id)" @change="onElementPosition(id, 'align', $event)">
+              <option v-for="opt in ELEMENT_ALIGNS" :key="opt" :value="opt">{{ opt || '默认' }}</option>
+            </select>
+          </label>
+          <label class="bae-field">
+            <span>高度</span>
+            <input
+              :data-bae-element-height="id"
+              :value="elementGeometry(id, 'height')"
+              placeholder="如 40px"
+              @input="onElementGeometry(id, 'height', $event)"
+            />
+          </label>
+          <label class="bae-field">
+            <span>宽度</span>
+            <input
+              :data-bae-element-width="id"
+              :value="elementGeometry(id, 'width')"
+              placeholder="如 220px"
+              @input="onElementGeometry(id, 'width', $event)"
+            />
+          </label>
+        </div>
+      </div>
+    </div>
+
     <div class="bae-section" data-bae-section="geometry">
       <span class="bae-section__title">几何与布局</span>
       <div class="bae-grid">
@@ -929,6 +1201,45 @@ function onReset() {
 .bae-control__fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--an-space-1, 4px);
+}
+
+.bae-elements-add {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--an-space-1, 4px);
+  align-items: center;
+}
+
+.bae-element {
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-space-1, 4px);
+  padding: var(--an-space-1, 4px);
+  border: 1px solid var(--an-divider);
+  border-radius: var(--an-radius-sm, 6px);
+  background: var(--an-bg-soft);
+  min-width: 0;
+}
+
+.bae-element__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--an-space-1, 4px);
+}
+
+.bae-element__name {
+  font-weight: 600;
+  color: var(--an-card-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bae-element__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: var(--an-space-1, 4px);
 }
 

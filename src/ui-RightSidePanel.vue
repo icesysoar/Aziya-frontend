@@ -48,7 +48,6 @@ const emit = defineEmits<{
   (e: 'update-node-bg', id: string, color: string | null): void
   (e: 'update-node-shape', id: string, shape: string | null): void
   (e: 'toggle-node-bypass', id: string, next: boolean): void
-  (e: 'select-hda-appearance', presetId: string): void
   (e: 'close'): void
 }>()
 
@@ -66,7 +65,6 @@ const onUpdateNodeColor = (id: string, color: string) => emit('update-node-color
 const onUpdateNodeBg = (id: string, color: string | null) => emit('update-node-bg', id, color)
 const onUpdateNodeShape = (id: string, shape: string | null) => emit('update-node-shape', id, shape)
 const onToggleNodeBypass = (id: string, next: boolean) => emit('toggle-node-bypass', id, next)
-const onSelectHdaAppearance = (presetId: string) => emit('select-hda-appearance', presetId)
 const onClose = () => emit('close')
 </script>
 
@@ -88,7 +86,6 @@ const onClose = () => emit('close')
     @update-node-bg="onUpdateNodeBg"
     @update-node-shape="onUpdateNodeShape"
     @toggle-node-bypass="onToggleNodeBypass"
-    @select-hda-appearance="onSelectHdaAppearance"
     @close="onClose"
   />
 </template>

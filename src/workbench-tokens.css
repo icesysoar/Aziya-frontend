@@ -23,6 +23,12 @@
   --an-wb-commit-divider: rgba(255, 255, 255, 0.22);
   --an-wb-accent: #3794ff;
   --an-wb-accent-fg: #ffffff;
+  /* 元素级混搭签名强调色（5 套预设各一枚，包内只引用 var() 不写色值） */
+  --an-el-fifth-accent: #4f6bed;
+  --an-el-workbuddy-accent: #3b82f6;
+  --an-el-deepseek-accent: #4d6bfe;
+  --an-el-trae-accent: #0fb5ae;
+  --an-el-evox-accent: #8b5cf6;
   --an-wb-success: #3fb950;
   --an-wb-warning: #d29922;
   --an-wb-danger: #f85149;

@@ -108,7 +108,7 @@ describe('T2 右栏外观预设切换条与失败态提示', () => {
   }
   const renderAppBlock = () => null
 
-  it('1. 外观预览区出现 5 个预设按钮，点击发出 select-hda-appearance', () => {
+  it('1. 外观预览区不再提供整套换预设的切换条（2026-12-28 用户裁定撤销）', () => {
     const hda = hdaNode()
     const w = mount(RightPanel, {
       props: {
@@ -117,15 +117,12 @@ describe('T2 右栏外观预设切换条与失败态提示', () => {
         appPreview: preview, renderAppBlock,
       },
     })
-    const btns = w.findAll('[data-hda-appearance-preset]')
-    expect(btns.map((b) => b.attributes('data-hda-appearance-preset')))
-      .toEqual(['fifth', 'workbuddy', 'deepseek', 'trae', 'evox'])
-    btns[2].trigger('click')
-    expect(w.emitted('select-hda-appearance')?.[0]).toEqual(['deepseek'])
+    expect(w.findAll('[data-hda-appearance-switch]')).toHaveLength(0)
+    expect(w.findAll('[data-hda-appearance-preset]')).toHaveLength(0)
     w.unmount()
   })
 
-  it('2. 回落默认预设时预览区顶部显示可读原因，且 5 枚预设按钮仍在', () => {
+  it('2. 回落默认预设时预览区顶部显示可读原因', () => {
     const hda = hdaNode()
     ;(hda.data as Record<string, unknown>).h6PresetId = 'deepseek'
     const fallbackPreview = { ok: true, presetId: 'fifth', issues: [], blocks: preview.blocks }
@@ -138,7 +135,6 @@ describe('T2 右栏外观预设切换条与失败态提示', () => {
     })
     expect(w.text()).toContain('外观预览')
     expect(w.text()).toContain('当前未匹配到所选外观 deepseek，显示默认 fifth')
-    expect(w.findAll('[data-hda-appearance-preset]')).toHaveLength(5)
     w.unmount()
   })
 

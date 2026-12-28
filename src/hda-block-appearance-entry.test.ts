@@ -138,15 +138,13 @@ describe('T4 描述符同源：appPreviewOf / blueprintAppPreviewOf / modulePrev
   it('3. modulePreview 场景携带当前容器节点描述符，切换预设仍保留描述符', async () => {
     const hda = hdaNode()
     ;(hda.data as Record<string, unknown>).blockAppearance = DESCRIPTOR
+    ;(hda.data as Record<string, unknown>).h6PresetId = 'workbuddy'
     const s = setup([hda])
     const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
     s.vm.enterSubgraphFromEvent(subgraphEnterDetail(hda))
     expect(s.vm.modulePreview.value?.ok).toBe(true)
-    expect(s.vm.modulePreview.value?.blocks).toHaveLength(1)
-    expect(s.vm.modulePreview.value?.blocks[0].blockAppearance).toEqual(DESCRIPTOR)
-
-    expect(s.vm.selectHdaAppearance('workbuddy')).toBe(true)
     expect(s.vm.modulePreview.value?.presetId).toBe('workbuddy')
+    expect(s.vm.modulePreview.value?.blocks).toHaveLength(1)
     expect(s.vm.modulePreview.value?.blocks[0].blockAppearance).toEqual(DESCRIPTOR)
   })
 })
@@ -248,12 +246,6 @@ describe('T4 外观预览区编辑器挂载与写回', () => {
     expect(editors[0].attributes('data-bae-block')).toBe('composer')
     expect((editors[0].find('[data-bae-visible="composer.microphone"]').element as HTMLInputElement).checked).toBe(false)
 
-    // 保留原 5 套预设切换条与 select-hda-appearance 行为
-    const btns = w.findAll('[data-hda-appearance-preset]')
-    expect(btns.map((b) => b.attributes('data-hda-appearance-preset')))
-      .toEqual(['fifth', 'workbuddy', 'deepseek', 'trae', 'evox'])
-    await btns[1].trigger('click')
-    expect(w.emitted('select-hda-appearance')?.[0]).toEqual(['workbuddy'])
     w.unmount()
   })
 

@@ -9,7 +9,7 @@ import {
   type DataCarrier,
 } from '../../core-data-carrier.ts'
 
-const testSchema = defineSchema('test.typed-carrier', [
+const testSchema = defineSchema('test.typed_carrier', [
   { name: 'id', type: 'string', required: true },
   { name: 'score', type: 'number', required: true },
   { name: 'active', type: 'boolean' },
@@ -30,7 +30,7 @@ describe('createTypedCarrier：按 Schema 校验并生成载体', () => {
   it('合法值 → 产出 aziya.geo.v1 载体且带 schemaRef，值可按 detail 读回', () => {
     const c = createTypedCarrier(testSchema, validValues)
     expect(c.__carrier__).toBe('aziya.geo.v1')
-    expect(c.schemaRef).toBe('test.typed-carrier')
+    expect(c.schemaRef).toBe('test.typed_carrier')
     expect(isDataCarrier(c)).toBe(true)
     expect(readAttribute(c, 'detail', 0, 'id')).toEqual({ value: 'a-1', foundAt: 'detail' })
     expect(readAttribute(c, 'detail', 0, 'score')).toEqual({ value: 1.5, foundAt: 'detail' })

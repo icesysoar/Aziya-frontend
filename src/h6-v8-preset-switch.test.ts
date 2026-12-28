@@ -16,26 +16,13 @@ const switchModule = () => import('./h6-preset-switch.ts' as string)
 const CANONICAL_IDS = H6_CANONICAL_TYPES.map((c) => c.id)
 
 describe('H6 V8 右栏外观预设切换', () => {
-  it('1. 仅 canonical 身份与升级节点提供切换；24 旧别名与其它节点不出现', async () => {
+  it('1. 整套换预设的切换视图已撤（2026-12-28 用户裁定）：模块不再导出视图判据与选项表', async () => {
     const mod: any = await switchModule()
-    for (const id of CANONICAL_IDS) {
-      const view = mod.h6PresetSwitchOf(id, {})
-      expect(view, id).toBeTruthy()
-      expect(view.canonical).toBe(id)
-      expect(view.presetId).toBe('fifth')
-      expect(mod.h6PresetSwitchOf(id, { h6Canonical: id })).toBeTruthy()
-    }
-    for (const a of H6_OPALIAS) expect(mod.h6PresetSwitchOf(a.alias, {}), a.alias).toBeNull()
-    expect(mod.h6PresetSwitchOf('wb.input-box', { h6Canonical: 'canonical::composer::1' })?.canonical).toBe('canonical::composer::1')
-    expect(mod.h6PresetSwitchOf('my.other-node', {})).toBeNull()
-  })
-
-  it('2. 5 个选项与现行预设表同序，当前预设读节点标记', async () => {
-    const mod: any = await switchModule()
-    const view = mod.h6PresetSwitchOf('canonical::composer::1', { h6PresetId: 'deepseek' })
-    expect(view.choices.map((c: any) => c.id)).toEqual([...H6_PRESET_IDS])
-    expect(view.presetId).toBe('deepseek')
-    expect(view.choices.every((c: any) => typeof c.label === 'string' && c.label)).toBe(true)
+    expect(mod.h6PresetSwitchOf).toBeUndefined()
+    expect(mod.H6_PRESET_CHOICES).toBeUndefined()
+    expect(typeof mod.h6PresetSwitchPatch).toBe('function')
+    expect(H6_OPALIAS.length).toBeGreaterThan(0)
+    expect(CANONICAL_IDS.length).toBeGreaterThan(0)
   })
 
   it('3. 切换补丁只写 h6PresetId 并清挡路外观，老图颜色与其它字段零改动', async () => {
@@ -74,10 +61,10 @@ describe('H6 V8 右栏外观预设切换', () => {
     for (const id of CANONICAL_IDS) {
       const spec = nodeCodeSpecOf(id)!
       const base = h6V5KernelSignature(spec)
-      for (const choice of mod.h6PresetSwitchOf(id, {}).choices) {
-        const patch = mod.h6PresetSwitchPatch(id, {}, choice.id)
+      for (const choice of H6_PRESET_IDS) {
+        const patch = mod.h6PresetSwitchPatch(id, {}, choice)
         expect(patch.ok).toBe(true)
-        expect(h6V5KernelSignature(applyH6Preset(spec, choice.id))).toBe(base)
+        expect(h6V5KernelSignature(applyH6Preset(spec, choice))).toBe(base)
       }
     }
   })
