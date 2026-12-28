@@ -2,24 +2,24 @@
 // 状态徽标与错误框只读 outputs（板不自行重算）；样式只消费 var(--an-*) token（DS-01/DS-02）。
 
 const PANEL = {
-  display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 12px',
+  display: 'flex', flexDirection: 'column', gap: 'var(--an-space-2)', padding: 'var(--an-space-25) var(--an-space-3)',
   font: 'var(--an-font-body)', color: 'var(--an-card-foreground)',
 }
 const HEAD = {
-  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px',
+  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--an-space-2)',
   font: 'var(--an-font-body)', fontWeight: 600,
 }
 const BADGE = {
   font: 'var(--an-font-micro)', color: 'var(--an-muted-foreground)',
-  border: '1px solid var(--an-border)', borderRadius: 'var(--an-radius-pill)', padding: '1px 8px',
+  border: 'var(--an-control-border-width) solid var(--an-border)', borderRadius: 'var(--an-radius-pill)', padding: 'var(--an-space-0) var(--an-space-2)',
   whiteSpace: 'nowrap',
 }
-const ROW = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', minHeight: '28px' }
+const ROW = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--an-space-25)', minHeight: 'var(--an-widget-h)' }
 const LABEL = { font: 'var(--an-font-caption)', color: 'var(--an-muted-foreground)', whiteSpace: 'nowrap' }
 const NOTE = { font: 'var(--an-font-caption)', color: 'var(--an-muted-foreground)', lineHeight: '1.5' }
 const ERROR_BOX = {
-  padding: '8px 10px', borderRadius: 'var(--an-radius-md)',
-  border: '1px solid var(--an-border)', background: 'var(--an-bg-soft)',
+  padding: 'var(--an-space-2) var(--an-space-25)', borderRadius: 'var(--an-radius-md)',
+  border: 'var(--an-control-border-width) solid var(--an-border)', background: 'var(--an-bg-soft)',
   font: 'var(--an-font-caption)', color: 'var(--an-danger-fg)',
   whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: '1.5',
 }
@@ -91,7 +91,7 @@ export function createFileBoard(ctx, kind) {
       const body = errorText
         ? h('div', { style: ERROR_BOX, [isRead ? 'data-file-read-error' : 'data-file-write-error']: '' }, `错误：${errorText}`)
         : h('div', { style: NOTE, [isRead ? 'data-file-read-note' : 'data-file-write-note']: '' }, this.detail(out))
-      const controlsBox = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, [
+      const controlsBox = h('div', { style: { display: 'flex', flexDirection: 'column', gap: 'var(--an-space-15)' } }, [
         h('div', { style: ROW }, [
           h('span', { style: LABEL }, '文件路径'),
           controls.text({

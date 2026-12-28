@@ -2,7 +2,7 @@
 // 代码唯一真相源 = block.widgetValues.code；执行器读同一份 widgets.code，界面不另存副本
 
 const PANEL = {
-  display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 12px',
+  display: 'flex', flexDirection: 'column', gap: 'var(--an-space-2)', padding: 'var(--an-space-25) var(--an-space-3)',
   font: 'var(--an-font-body)', color: 'var(--an-card-foreground)',
 }
 const HEAD = {
@@ -11,10 +11,10 @@ const HEAD = {
 }
 const BADGE = {
   font: 'var(--an-font-micro)', color: 'var(--an-muted-foreground)',
-  border: '1px solid var(--an-border)', borderRadius: 'var(--an-radius-pill)', padding: '1px 8px',
+  border: 'var(--an-control-border-width) solid var(--an-border)', borderRadius: 'var(--an-radius-pill)', padding: 'var(--an-space-0) var(--an-space-2)',
 }
 const NOTE = { font: 'var(--an-font-caption)', color: 'var(--an-muted-foreground)', lineHeight: '1.5' }
-const CODE_STYLE = 'font-family: var(--font-family-mono, monospace); width: 100%; min-height: 120px;'
+const CODE_STYLE = 'font-family: var(--font-family-mono, monospace); width: 100%; min-height: calc(var(--an-space-4) * 7.5);'
 
 export function createScriptBoard(ctx) {
   const { defineComponent, h, controls } = ctx

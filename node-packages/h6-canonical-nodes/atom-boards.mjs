@@ -2,7 +2,7 @@
 // 参数读写同一份 block.widgetValues（NodeContent 写回网同步到 node.data.widgetValues）
 
 const PANEL = {
-  display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 12px',
+  display: 'flex', flexDirection: 'column', gap: 'var(--an-space-2)', padding: 'var(--an-space-25) var(--an-space-3)',
   font: 'var(--an-font-body)', color: 'var(--an-card-foreground)',
 }
 const HEAD = {
@@ -11,18 +11,18 @@ const HEAD = {
 }
 const BADGE = {
   font: 'var(--an-font-micro)', color: 'var(--an-muted-foreground)',
-  border: '1px solid var(--an-border)', borderRadius: 'var(--an-radius-pill)', padding: '1px 8px',
+  border: 'var(--an-control-border-width) solid var(--an-border)', borderRadius: 'var(--an-radius-pill)', padding: '0.0625rem var(--an-space-2)',
 }
 const ROW = {
-  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px',
-  minHeight: '28px',
+  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--an-space-25)',
+  minHeight: 'var(--an-widget-h)',
 }
 const LABEL = { font: 'var(--an-font-caption)', color: 'var(--an-muted-foreground)', whiteSpace: 'nowrap' }
 const BOX = {
-  padding: '8px 10px', borderRadius: 'var(--an-radius-md)',
-  border: '1px solid var(--an-border)', background: 'var(--an-bg-soft)',
+  padding: 'var(--an-space-2) var(--an-space-25)', borderRadius: 'var(--an-radius-md)',
+  border: 'var(--an-control-border-width) solid var(--an-border)', background: 'var(--an-bg-soft)',
   font: 'var(--an-font-caption)', fontFamily: 'var(--font-family-mono, monospace)',
-  whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: '160px', overflow: 'auto',
+  whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: '10rem', overflow: 'auto',
 }
 const NOTE = { font: 'var(--an-font-caption)', color: 'var(--an-muted-foreground)', lineHeight: '1.5' }
 

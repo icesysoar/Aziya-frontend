@@ -3,46 +3,46 @@
 // 数据真相源 = 运行输出 outputs.VIEW / outputs.ERROR（板不自行重算，与执行口径同一份）。
 
 const PANEL = {
-  display: 'flex', flexDirection: 'column', gap: '8px', padding: '10px 12px',
+  display: 'flex', flexDirection: 'column', gap: 'var(--an-space-2)', padding: 'var(--an-space-25) var(--an-space-3)',
   font: 'var(--an-font-body)', color: 'var(--an-card-foreground)',
 }
 const HEAD = {
-  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px',
+  display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--an-space-2)',
   font: 'var(--an-font-body)', fontWeight: 600,
 }
 const BADGE = {
   font: 'var(--an-font-micro)', color: 'var(--an-muted-foreground)',
-  border: '1px solid var(--an-border)', borderRadius: 'var(--an-radius-pill)', padding: '1px 8px',
+  border: '0.0625rem solid var(--an-border)', borderRadius: 'var(--an-radius-pill)', padding: '0.0625rem var(--an-space-2)',
   whiteSpace: 'nowrap',
 }
-const ROW = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', minHeight: '28px' }
+const ROW = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--an-space-25)', minHeight: '1.75rem' }
 const LABEL = { font: 'var(--an-font-caption)', color: 'var(--an-muted-foreground)', whiteSpace: 'nowrap' }
 const NOTE = { font: 'var(--an-font-caption)', color: 'var(--an-muted-foreground)', lineHeight: '1.5' }
 const ERROR_BOX = {
-  padding: '8px 10px', borderRadius: 'var(--an-radius-md)',
-  border: '1px solid var(--an-border)', background: 'var(--an-bg-soft)',
+  padding: 'var(--an-space-2) var(--an-space-25)', borderRadius: 'var(--an-radius-md)',
+  border: '0.0625rem solid var(--an-border)', background: 'var(--an-bg-soft)',
   font: 'var(--an-font-caption)', color: 'var(--an-danger-fg)',
   whiteSpace: 'pre-wrap', wordBreak: 'break-word', lineHeight: '1.5',
 }
 const SCROLL = {
   maxWidth: '100%', overflow: 'auto', borderRadius: 'var(--an-radius-md)',
-  border: '1px solid var(--an-border)', background: 'var(--an-bg-soft)',
+  border: '0.0625rem solid var(--an-border)', background: 'var(--an-bg-soft)',
 }
 const TABLE = { borderCollapse: 'collapse', width: 'max-content', font: 'var(--an-font-caption)', color: 'var(--an-card-foreground)' }
 const TH = {
-  textAlign: 'left', verticalAlign: 'top', padding: '6px 10px',
-  borderBottom: '1px solid var(--an-border)', whiteSpace: 'nowrap',
+  textAlign: 'left', verticalAlign: 'top', padding: 'var(--an-space-15) var(--an-space-25)',
+  borderBottom: '0.0625rem solid var(--an-border)', whiteSpace: 'nowrap',
 }
 const TH_NAME = { display: 'block', fontWeight: 600 }
 const TH_TYPE = { display: 'block', font: 'var(--an-font-micro)', color: 'var(--an-muted-foreground)', fontWeight: 400 }
 const TD = {
-  padding: '6px 10px', borderBottom: '1px solid var(--an-border)',
-  whiteSpace: 'nowrap', maxWidth: '280px', overflow: 'hidden', textOverflow: 'ellipsis',
+  padding: 'var(--an-space-15) var(--an-space-25)', borderBottom: '0.0625rem solid var(--an-border)',
+  whiteSpace: 'nowrap', maxWidth: '17.5rem', overflow: 'hidden', textOverflow: 'ellipsis',
 }
 const EMPTY_CELL = {
-  padding: '10px', font: 'var(--an-font-caption)', color: 'var(--an-muted-foreground)', textAlign: 'center',
+  padding: 'var(--an-space-25)', font: 'var(--an-font-caption)', color: 'var(--an-muted-foreground)', textAlign: 'center',
 }
-const CODE_BOX = 'font-family: var(--font-family-mono, monospace); width: 100%; min-height: 64px;'
+const CODE_BOX = 'font-family: var(--font-family-mono, monospace); width: 100%; min-height: 4rem;'
 
 export function createTableBoard(ctx) {
   const { h, defineComponent, controls } = ctx
@@ -126,7 +126,7 @@ export function createTableBoard(ctx) {
 
       const format = String(this.wv().format || 'qb')
       const raw = this.wv().raw === undefined ? '' : String(this.wv().raw)
-      const source = h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, [
+      const source = h('div', { style: { display: 'flex', flexDirection: 'column', gap: 'var(--an-space-15)' } }, [
         h('div', { style: ROW }, [
           h('span', { style: LABEL }, '数据格式'),
           controls.select({
