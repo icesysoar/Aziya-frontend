@@ -1,0 +1,16 @@
+{
+  "specVersion": 2,
+  "id": "core-data-table",
+  "name": "表格预览节点包",
+  "version": "1.0.0",
+  "description": "提供 core.data.table 表格预览节点：把一条 WQ 因子行经 qb 适配器翻成 wq.alpha 类型化载体，再按 Schema 建成表格视图。",
+  "category": "原子",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "server": "server.mjs",
+  "types": ["core.data.table"],
+  "workflows": ["workflows/core-data-table.json", "workflows/core-data-table-upstream.json"],
+  "permissions": [],
+  "dependencies": [{ "id": "h6-canonical-nodes", "version": "1.0.0" }]
+}

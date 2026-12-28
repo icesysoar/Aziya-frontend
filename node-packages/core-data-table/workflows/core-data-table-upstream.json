@@ -1,0 +1,45 @@
+{
+  "name": "表格预览 · 输入收集上游",
+  "page": "core-data-table-upstream",
+  "version": 1,
+  "appLayout": "app",
+  "layoutRev": 1,
+  "stashed": false,
+  "uiState": {},
+  "notes": "上游「输入收集」贴上一条 WQ 因子 JSON，连线到「表格预览」（板上原始数据留空），运行即出 Schema 驱动的 29 列表格。",
+  "groups": [],
+  "nodes": [
+    {
+      "id": "collect_1",
+      "type": "core.input.collect",
+      "position": { "x": 120, "y": 140 },
+      "data": {
+        "nodeType": "core.input.collect",
+        "widgetValues": {
+          "value": "{\"alpha_id\":\"0mJQk3x7\",\"expression\":\"rank(ts_zscore(close, 20)) - rank(ts_delta(volume, 5))\",\"region\":\"USA\",\"universe\":\"TOP3000\",\"sharpe\":1.87,\"fitness\":1.12,\"turnover\":0.1743,\"returns\":0.0832,\"longCount\":1240,\"shortCount\":980,\"neutralization\":\"SUBINDUSTRY\",\"decay\":5,\"settings_used\":{\"neutralization\":\"SUBINDUSTRY\",\"decay\":5},\"dataset_ids\":[\"fundamental6\",\"pv1\"],\"is_atom\":false,\"self_corr\":0.31,\"prod_corr\":0.27,\"yearly_ok\":4,\"two_year_sharpe\":1.65,\"sub_universe_sharpe\":1.42,\"margin_zero_years\":0,\"data_years\":5,\"checks_fail\":[],\"checks_warn\":[\"LOW_SHARPE\"],\"tier\":\"alpha\",\"discovered_at\":\"2026-12-20T08:30:00.000Z\",\"source\":\"wq/ingest\"}",
+          "send_label": "发送"
+        },
+        "status": "idle"
+      }
+    },
+    {
+      "id": "data_table_1",
+      "type": "core.data.table",
+      "position": { "x": 440, "y": 140 },
+      "data": {
+        "nodeType": "core.data.table",
+        "widgetValues": { "format": "qb", "raw": "" },
+        "status": "idle"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_collect_table",
+      "source": "collect_1",
+      "sourceHandle": "OUT",
+      "target": "data_table_1",
+      "targetHandle": "INPUT"
+    }
+  ]
+}

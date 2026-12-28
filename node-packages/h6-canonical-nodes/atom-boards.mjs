@@ -93,7 +93,7 @@ export function createH6AtomBoards(ctx) {
       render() {
         return h('div', { style: PANEL, 'data-atom-board': 'input.collect' }, [
           this.head('输入收集', '入口'),
-          this.row('输入值', this.textField('value', '留空则透传上游输入')),
+          this.row('输入值', this.textField('value', '无上游入边时输出此值；有入边仍透传上游')),
           this.row('发送文案', this.textField('send_label', '可选，用于下游提示')),
           this.row('输出去向', h('span', { style: BADGE }, 'OUT → 下游 INPUT')),
           this.preview('最近输出 OUT', this.out('OUT')),

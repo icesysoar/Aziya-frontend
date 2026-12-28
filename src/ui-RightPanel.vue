@@ -46,6 +46,9 @@ import { subgraphEnterDetail } from './node-subgraph-container.ts'
 import { isInterfaceNodeId } from './node-subgraph-interface.ts'
 // Houdini 21 Parameter Editor 工具栏三件（R4）：齿轮菜单 / Info 小窗 / 表达式语言
 import { nodeInfoDataOfNode, openNodeInfo } from './node-info.ts'
+// TDM 字段字典（信息页只读区）：字段只读 getSchema，血缘只读节点最近一次输出载体的 __lineage__
+import { outputsOf } from './core-execution-status.ts'
+import { fieldDictionariesOfNode } from './core-field-dictionary.ts'
 import { blueprintDefsSnapshot } from './node-blueprint-manager.ts'
 import {
   DELETE_SCRIPT_HINT,
@@ -1040,6 +1043,20 @@ const infoIo = computed(() => {
   }
   return { inputs, outputs }
 })
+// 信息页字段字典：节点定义/能力包声明了哪个已登记 Schema 的端口（如 wq.alpha）就列哪个 Schema；
+// 血缘取该节点最近一次输出载体上的不可枚举链，未运行/无记录时 lineage=null（界面如实说尚未运行）
+const infoFieldDictionaries = computed(() => {
+  const n = subjectNode.value
+  if (!n || props.panelMode !== 'node') return []
+  let cap: any = null
+  try { cap = getNodeCapability(n.type) } catch { cap = null }
+  const def: any = props.nodeDefs?.[n.type as string] || null
+  return fieldDictionariesOfNode({
+    def,
+    capability: cap,
+    outputs: n.id ? outputsOf(String(n.id)) : null,
+  })
+})
 
 /** Markdown 子集块 → VNode 的小宿主（md-lite 的共享映射只产 VNode 数组，模板里要点开渲染）。
  *  与 HelpTip 同一份映射、不同类名前缀（rsp-help）—— 不为信息页再写第二份 md 渲染。 */
@@ -1398,6 +1415,29 @@ const MdText = defineComponent({
               <span class="rsp-io-name">{{ io.name }}</span>
               <span class="rsp-io-type">{{ io.type }}</span>
             </div>
+          </template>
+          <!-- TDM 字段字典（只读）：字段名/类型/是否必填逐列来自 Schema；另挂一行血缘（有输出才有记录） -->
+          <template v-if="infoFieldDictionaries.length">
+            <template v-for="dict in infoFieldDictionaries" :key="'dict-' + dict.schemaRef">
+              <div class="rsp-section-title rsp-section-title--sub">字段字典 · {{ dict.schemaRef }}</div>
+              <div class="rsp-dict-note" data-field-dictionary-note>{{ dict.fields.length }} 个字段 · 必填 {{ dict.requiredCount }} 个</div>
+              <div class="rsp-dict-lineage" data-field-dictionary-lineage>{{ dict.lineage ? '血缘：' + dict.lineage.text : '血缘：尚未运行（无血缘记录）' }}</div>
+              <div class="rsp-dict-fields" data-field-dictionary :data-field-dictionary-schema="dict.schemaRef">
+                <div
+                  v-for="f in dict.fields"
+                  :key="f.name"
+                  class="rsp-io-row rsp-dict-row"
+                  :style="panelFrameStyle('gap')"
+                  :data-field="f.name"
+                  :data-field-type="f.type"
+                  :data-required="f.required ? 'true' : 'false'"
+                >
+                  <span class="rsp-io-name">{{ f.name }}</span>
+                  <span class="rsp-io-type">{{ f.type }}</span>
+                  <span class="rsp-dict-req" :class="{ 'is-required': f.required }">{{ f.required ? '必填' : '可选' }}</span>
+                </div>
+              </div>
+            </template>
           </template>
         </template>
         <template v-else-if="panelMode !== 'node' && selectedBlock">
@@ -2115,6 +2155,14 @@ const MdText = defineComponent({
 
 .rsp-io-name { color: var(--an-card-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rsp-io-type { color: var(--an-muted-foreground); flex: 0 0 auto; }
+/* 信息页字段字典：只读行（字段名 + 类型 + 必填/可选），血缘/计数用弱化字 */
+.rsp-dict-note { font: var(--an-font-caption); color: var(--an-muted-foreground); padding: 2px 0; }
+.rsp-dict-lineage { font: var(--an-font-caption); color: var(--an-muted-foreground); padding: 2px 0 6px; overflow-wrap: anywhere; }
+.rsp-dict-fields { display: flex; flex-direction: column; }
+.rsp-dict-row { justify-content: flex-start; gap: var(--an-control-gap-sm); }
+.rsp-dict-row .rsp-io-name { flex: 1 1 auto; }
+.rsp-dict-req { flex: 0 0 auto; color: var(--an-muted-foreground); }
+.rsp-dict-req.is-required { color: var(--an-primary); font-weight: 600; }
 /* 信息页说明: md-lite 共享映射的 rsp-help 皮肤（与 alpha-help 浮层同结构不同前缀） */
 .rsp-help { display: flex; flex-direction: column; gap: 6px; font: var(--an-font-caption); color: var(--an-card-foreground); }
 .rsp-help__h { font-weight: 600; }

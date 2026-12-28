@@ -1,0 +1,24 @@
+{
+  "name": "表格预览",
+  "page": "core-data-table",
+  "version": 1,
+  "appLayout": "app",
+  "layoutRev": 1,
+  "stashed": false,
+  "uiState": {},
+  "notes": "",
+  "groups": [],
+  "nodes": [
+    {
+      "id": "data_table_1",
+      "type": "core.data.table",
+      "position": { "x": 240, "y": 180 },
+      "data": {
+        "nodeType": "core.data.table",
+        "widgetValues": { "format": "qb", "raw": "" },
+        "status": "idle"
+      }
+    }
+  ],
+  "edges": []
+}

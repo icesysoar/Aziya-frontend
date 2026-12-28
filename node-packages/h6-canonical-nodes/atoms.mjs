@@ -46,7 +46,16 @@ export const H6_ATOM_DEFS = {
     defaults: { value: '', send_label: '' },
     inputs: { INPUT: { type: 'STRING', label: '输入', required: false } },
     outputs: { OUT: { type: 'STRING', label: '输出' } },
-    execute: (inputs) => ({ OUT: portValue(inputs) }),
+    // 有入边 → 原样透传入边值（既有语义）；无入边且板上 value 非空 → 把 value 当 OUT 发出（B6 上游示例）。
+    // 无入边且 value 留空 → 保持旧口径（portValue 返回输入对象本身），既有规范子图输出逐字节不变。
+    execute: (inputs, widgets = {}) => {
+      const src = inputs && typeof inputs === 'object' ? inputs : {}
+      const hasIncoming = ['INPUT', 'IN', 'OUT', 'VALUE', 'DATA'].some((k) => src[k] !== undefined)
+      if (hasIncoming) return { OUT: portValue(inputs) }
+      const value = widgets ? widgets.value : undefined
+      const text = value === undefined || value === null ? '' : String(value)
+      return { OUT: text === '' ? portValue(inputs) : value }
+    },
   },
   'core.branch.gate': {
     type: 'core.branch.gate',

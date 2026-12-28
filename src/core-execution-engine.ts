@@ -54,7 +54,13 @@ import { projectNodeInputs } from './node-port-attributes.ts';
 // 单节点执行委托（第一条窄路径）：只在解析处做包装式注入，未命中/关闭时原样返回原解析结果
 import { wrapExecutorWithDelegate } from './node-delegate.ts';
 // 数据载体判别（P1/P2）：输入侧识别 + 结果侧回写，无 __carrier__ 的老输出走原路
-import { ATTRIBUTE_LEVELS, isDataCarrier, writeAttribute, type AttributeLevel, type DataCarrier } from './core-data-carrier.ts';
+import { ATTRIBUTE_LEVELS, createTypedCarrier as tdmCreateTypedCarrier, isDataCarrier, writeAttribute, type AttributeLevel, type DataCarrier } from './core-data-carrier.ts';
+// TDM 统一数据底座（T1–T4）：Schema 注册表 / qb 格式适配器 / Schema 驱动表格视图。
+//   节点执行器经 ctx.tdm 取用，包内不必（也不许，契约 R2/BE-01）import 壳源码。
+import { getSchema as tdmGetSchema } from './core-schema-registry.ts';
+import { adapt as tdmAdapt } from './core-format-adapter.ts';
+import { renderDataTable as tdmRenderDataTable } from './core-data-view-table.ts';
+import { recordLineage as tdmRecordLineage } from './core-data-lineage.ts';
 import { ENGINE_PRIMITIVE_IDS, runEnginePrimitive } from './engine-primitives.ts';
 import { h6ExecutionTypeOf } from './h6-legacy-upgrade.ts';
 import { buildH6Graph, validateNodeCodeSpec } from './node-code-spec.ts';
@@ -579,6 +585,15 @@ export async function executeGraph(nodes, edges, opts = {}) {
           if (args.length) { primitiveStorage.set(k, args[0]); return args[0]; }
           return primitiveStorage.get(k);
         }),
+        // TDM 统一数据底座（T1–T4）：只读函数集合，节点执行器（含外置包节点）经 ctx.tdm 取用；
+        //   包代码不能 import 壳源码（R2/BE-01），这一格是它们接触数据底座的唯一正式入口。
+        tdm: {
+          getSchema: tdmGetSchema,
+          createTypedCarrier: tdmCreateTypedCarrier,
+          adapt: tdmAdapt,
+          renderDataTable: tdmRenderDataTable,
+          recordLineage: tdmRecordLineage,
+        },
         publishOutputs: opts.publishOutputs || (() => {}),
         // H1: 日志携带 nodeId/type, 供节点级过滤与跳转；2026-12-04 统一标准再带 page（工作流），日志面板按图筛
         log: (m) => { _log(`  ${m}`); opts.onNodeLog?.({ nodeId, type: nodeType, level: 'info', page: opts.page, message: m }); },
