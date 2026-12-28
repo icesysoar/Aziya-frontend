@@ -16,7 +16,14 @@
         :class="{ 'log-panel__tab--active': tab === 'ports' }"
         @click="openPorts"
       >运行端口</button>
+      <button
+        type="button"
+        class="log-panel__tab"
+        :class="{ 'log-panel__tab--active': tab === 'cook' }"
+        @click="openCook"
+      >Cook 统计</button>
       <span v-if="tab === 'ports'" class="log-panel__tabs-hint">读自运行记录 run-records 落盘 · 不是第二份日志</span>
+      <span v-else-if="tab === 'cook'" class="log-panel__tabs-hint">跨轮 Cook 聚合 · 不混排六列表格</span>
     </PanelFrameHeader>
 
     <template v-if="tab === 'events'">
@@ -90,7 +97,7 @@
 
     <!-- 运行端口：按运行、按节点看执行器交回的端口原文（DECISION / REASON / ROWS / PATH …）。
          三态照 run-records 的口径：未采集 / 无输出 / 有值，绝不把「读不到」写成「空」。 -->
-    <template v-else>
+    <template v-else-if="tab === 'ports'">
       <div class="log-panel__toolbar">
         <span class="log-panel__total">{{ runs.length }} 轮 · 单节点 4000 / 单端口 2000 字符上限</span>
         <PanelFrameActionButton class="log-panel__reload" @click="reloadRuns">重新载入</PanelFrameActionButton>
@@ -134,6 +141,41 @@
         </section>
       </div>
     </template>
+
+    <!-- Cook 统计（T07 · 日志窗第三页）：跨轮聚合的 Avg/Min/Max/Count，
+         数据源 = run-records 的逐节点 durationMs（对齐 core-node-status NodeRuntimeInfo 口径）。
+         独立表格，不混排进上面六列事件日志。 -->
+    <template v-else>
+      <div class="log-panel__toolbar">
+        <span class="log-panel__total">{{ cookStats.length }} 个节点 · 跨轮聚合</span>
+        <PanelFrameActionButton class="log-panel__reload" @click="reloadRuns">重新载入</PanelFrameActionButton>
+      </div>
+      <div class="log-panel__list">
+        <table v-if="cookStats.length" class="log-panel__cook-table">
+          <thead>
+            <tr>
+              <th>节点</th>
+              <th>次数（轮）</th>
+              <th>平均 Avg（ms）</th>
+              <th>最小 Min（ms）</th>
+              <th>最大 Max（ms）</th>
+              <th>Cook 累计</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="s in cookStats" :key="s.nodeId" class="log-panel__row">
+              <td class="log-panel__ctx" :title="s.nodeId">{{ s.nodeId }}</td>
+              <td class="log-panel__time">{{ s.count }}</td>
+              <td class="log-panel__time">{{ fmtMs(s.avgMs) }}</td>
+              <td class="log-panel__time">{{ s.minMs }}</td>
+              <td class="log-panel__time">{{ s.maxMs }}</td>
+              <td class="log-panel__time">{{ s.cookCount }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <PanelFrameEmpty v-else class="log-panel__empty" text="暂无 Cook 读数 · 跑一轮后出现" />
+      </div>
+    </template>
   </div>
 </template>
 
@@ -143,6 +185,8 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { controlOf } from './core-registry.ts'
 // 运行端口页签 = 运行记录里落盘的那份 outputs（采集在 run-records，本窗只读、不另写日志）
 import { loadRunRecords, outputsText, RUN_RECORDS_STORAGE_KEY, type RunRecord, type RunNodeRecord } from '../node-packages/task/core/task-run-records.ts'
+// Cook 统计第三页（T07）：跨轮聚合模块，纯函数；数据仍是 run-records 那份，不另造采集
+import { aggregateCookStats, cookStatsFromRunRecords, type CookSample } from './core-cook-stats.ts'
 // 后端文件日志（ui-*.log 尾部）回放进屏：后端直写的预检/技能扫描不经跨窗广播，不读文件就看不见
 import { ingestExternalLogs } from './core-execution-status.ts'
 // 文件历史走统一 REST 口（带 token）；buildConnectionConfig 真身在 core-connection-config
@@ -258,7 +302,7 @@ onMounted(() => nextTick(() => stickToBottom(true)))
    数据源：run-records 落到 localStorage 的那份记录（跨窗同源可读）。
    主窗每写一次就跑 storage 事件 ⇒ 本窗自动重读，不需要再拉一条通道。
    只读展示：拿不到的仍是「未采集」，不伪造空输出，也不在这里重算结论。 */
-const tab = ref<'events' | 'ports'>('events')
+const tab = ref<'events' | 'ports' | 'cook'>('events')
 // 从「运行端口」切回事件日志：贴一次底（此时列表才重新可见，挂载那一次的 clientHeight 是 0）
 watch(tab, () => { if (tab.value === 'events') nextTick(() => stickToBottom(true)) })
 const runs = ref<RunRecord[]>([])
@@ -272,7 +316,21 @@ function openPorts(): void {
   tab.value = 'ports'
   reloadRuns()
 }
+function openCook(): void {
+  tab.value = 'cook'
+  reloadRuns()
+}
 reloadRuns()
+
+/* Cook 统计（第三页）：把各轮 run-records 的逐节点耗时摊平成样本，再跨轮聚合。
+   只读不写：聚合结果随 runs 的 storage 事件自动重算，不落第二份存储。 */
+const cookStats = computed(() => {
+  const samples: CookSample[] = cookStatsFromRunRecords(runs.value)
+  return aggregateCookStats(samples)
+})
+function fmtMs(v: number): string {
+  return Number.isFinite(v) ? String(Math.round(v * 10) / 10) : '—'
+}
 
 function onStorage(e: StorageEvent): void {
   // key === null：整库被清（清空 localStorage）时也要把屏上的旧数据撤掉
@@ -646,6 +704,32 @@ onUnmounted(() => {
   cursor: pointer;
 }
 .run__copy:hover { border-color: var(--an-primary); }
+
+/* ── Cook 统计页（第三页）：独立表格，与六列事件日志互不混排 ─────────────── */
+.log-panel__cook-table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--an-font-caption);
+}
+.log-panel__cook-table th {
+  position: sticky;
+  top: 0;
+  padding: 4px 8px;
+  background: var(--an-card);
+  color: var(--an-muted-foreground);
+  font: var(--an-font-micro);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--an-border);
+}
+.log-panel__cook-table td {
+  padding: 4px 8px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--an-border);
+  font-variant-numeric: tabular-nums;
+}
+.log-panel__cook-table tr:nth-child(even) { background: var(--an-bg-soft); }
 
 /* ─── 多端适配（批次 2 · docs/responsive-spec.md §6）────────────────────────
    只新增 <1024 分支；≥1024 桌面外观 0 改动。 */

@@ -104,6 +104,16 @@ export const PORT_TYPES = {
   'wq.lessons':      { family: 'V', color: 'var(--an-type-datatype-wq.lessons)',      shape: 'rect', castTo: ['JSON'] },
   'wq.batchLedger':  { family: 'V', color: 'var(--an-type-datatype-wq.batchLedger)',  shape: 'rect', castTo: ['JSON'] },
   'wq.variants':     { family: 'V', color: 'var(--an-type-datatype-wq.variants)',     shape: 'rect', castTo: ['JSON'] },
+  // T06 聊天域具名端口类型（chat.message / chat.session / chat.context）：与 wq.* 同纪律 ——
+  // V 族 / rect / castTo 只放 JSON（可序列化落盘），不隐式转 STRING/DATA；连线闸 portTypeCheck
+  // 严格判：同型直连或显式 cast 到 JSON。Schema 口径在 src/schema-chat.ts（chat.session=core-data-io
+  // accepted 分支 / chat.message=chat-queue-store QueuedChatMessage+chat-stats StatMessage /
+  // chat.context=chat-governance-policy 准入与入账事实）；聊天节点边界的载体包装在
+  // node-packages/chat/core/chat-typed-boundary.ts。聚合接线（哪些节点端口真正改挂这些类型）
+  // 是后续票（T09）的事，本票只立类型与判据。
+  'chat.message': { family: 'V', color: 'var(--an-type-datatype-chat.message)', shape: 'rect', castTo: ['JSON'] },
+  'chat.session': { family: 'V', color: 'var(--an-type-datatype-chat.session)', shape: 'rect', castTo: ['JSON'] },
+  'chat.context': { family: 'V', color: 'var(--an-type-datatype-chat.context)', shape: 'rect', castTo: ['JSON'] },
 };
 
 // ─── 区域枚举与跨区连接规则 (Z3 区域化端口协议) ──────────────────────────

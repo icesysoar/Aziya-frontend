@@ -260,29 +260,50 @@ export interface MediaArtifact {
   kind: 'image' | 'video' | 'audio' | 'other'
 }
 
-/** history 条目的 outputs 形状：{ 节点id: { images: [{filename,subfolder,type}], gifs: …, videos: …, audio: … } }。
+/** 产物分类口径（唯一一份）：按扩展名定 kind。 */
+function artifactKindOf(filename: string): MediaArtifact['kind'] {
+  return /\.(mp4|m4v|webm|mov|mkv|avi)$/i.test(filename) ? 'video'
+    : /\.(mp3|wav|flac|m4a|ogg|aac)$/i.test(filename) ? 'audio'
+      : /\.(png|jpe?g|webp|gif|bmp|tiff?|avif)$/i.test(filename) ? 'image' : 'other'
+}
+
+/** 带来源节点 id 的产物（T08：生图血缘要分清「哪颗节点产出哪个文件」）。 */
+export interface MediaArtifactWithNode extends MediaArtifact {
+  nodeId: string
+}
+
+/** history 条目的 outputs → 带节点 id 的产物清单（collectHistoryOutputs 的唯一实现）。
+ *  outputs 形状：{ 节点id: { images: [{filename,subfolder,type}], gifs: …, videos: …, audio: … } }。
  *  键名不点名单（SaveImage/VHS/SaveWEBM/SaveAudio 各家不一），**所有数组里的 filename 件都收**。 */
-export function collectHistoryOutputs(historyEntry: unknown): MediaArtifact[] {
+export function collectHistoryOutputsWithNode(historyEntry: unknown): MediaArtifactWithNode[] {
   const entry = historyEntry as { outputs?: Record<string, Record<string, unknown>> } | null
-  const out: MediaArtifact[] = []
-  for (const nodeOut of Object.values(entry?.outputs || {})) {
+  const out: MediaArtifactWithNode[] = []
+  for (const [nodeId, nodeOut] of Object.entries(entry?.outputs || {})) {
     for (const arr of Object.values(nodeOut || {})) {
       if (!Array.isArray(arr)) continue
       for (const item of arr) {
         const filename = String((item as { filename?: unknown })?.filename || '').trim()
         if (!filename) continue
         out.push({
+          nodeId,
           filename,
           subfolder: String((item as { subfolder?: unknown })?.subfolder || ''),
           type: String((item as { type?: unknown })?.type || 'output'),
-          kind: /\.(mp4|m4v|webm|mov|mkv|avi)$/i.test(filename) ? 'video'
-            : /\.(mp3|wav|flac|m4a|ogg|aac)$/i.test(filename) ? 'audio'
-              : /\.(png|jpe?g|webp|gif|bmp|tiff?|avif)$/i.test(filename) ? 'image' : 'other',
+          kind: artifactKindOf(filename),
         })
       }
     }
   }
   return out
+}
+
+export function collectHistoryOutputs(historyEntry: unknown): MediaArtifact[] {
+  return collectHistoryOutputsWithNode(historyEntry).map((a) => ({
+    filename: a.filename,
+    subfolder: a.subfolder,
+    type: a.type,
+    kind: a.kind,
+  }))
 }
 
 // ── 编排：列清单 / 跑一轮（deps 全注入，真实现由 server.ts 登记）───────────────

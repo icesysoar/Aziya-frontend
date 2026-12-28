@@ -96,12 +96,14 @@ describe('旧映射不回归（既有 32 类型色/形状/castTo 零改动）', 
     }
   })
 
-  it('PORT_TYPES 仅新增 wq.* 具名业务类型（既有键集不丢不删）', () => {
+  it('PORT_TYPES 仅新增 wq.*/chat.* 具名业务类型（既有键集不丢不删）', () => {
     const keys = Object.keys(PORT_TYPES)
     for (const name of Object.keys(LEGACY_TYPES)) expect(keys, name).toContain(name)
     expect(keys).toContain('wq.alpha')
+    expect(keys).toContain('chat.message')
     const extra = keys.filter((k) => !(k in LEGACY_TYPES))
     expect(extra.slice().sort()).toEqual([
+      'chat.context', 'chat.message', 'chat.session',
       'wq.alpha', 'wq.alphas', 'wq.batchLedger', 'wq.cells', 'wq.datasets', 'wq.decision',
       'wq.exclude', 'wq.exprs', 'wq.fields', 'wq.hits', 'wq.launchBatch', 'wq.lessons',
       'wq.matrix', 'wq.pool', 'wq.state', 'wq.submitResult', 'wq.variants',
