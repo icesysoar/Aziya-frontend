@@ -63,7 +63,7 @@ const searchQuery = ref('')
 const filteredQuery = ref('')
 let _searchTimer = null
 const sortMode = ref('default')
-const expandedCategories = ref(new Set())
+const expandedCategories = ref(new Set(Object.keys(props.byCategory || {})))
 const blueprintDefs = ref({})
 // HDA 发现（SPEC §4.6）：蓝图库来源列/当前定义/使用这个定义/跳转到当前定义/显示全部版本
 const showAllBlueprintVersions = ref(false)

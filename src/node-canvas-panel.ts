@@ -988,7 +988,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             _subgraphStack, rootName, _subgraphCleanups,
             loadSubgraph, restoreTop, loadInstanceSubgraph, commitInstanceEdit,
             enterSubgraphFromEvent, exitSubgraphFromEvent,
-            inHdaBlueprint, moduleMode, moduleChain, moduleCatalog, moduleIssues, modulePreview, blueprintSelfNode,
+            inHdaBlueprint, moduleMode, hdaCanvasView, setHdaCanvasView, moduleChain, moduleCatalog, moduleIssues, modulePreview, blueprintSelfNode,
             usableModules, addModuleAt, moveModuleTo, removeModuleById,
             storableGraph,
             onInterfaceConnect, onInterfaceDisconnect, onInterfaceRename, onInterfaceAdd,
@@ -2109,8 +2109,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                     ? h(NodeLibraryPanel, {
                         byCategory: byCategory.value,
                         nodeDefs: nodeDefs.value,
-                        // HDA 蓝图内：左侧「全部节点」只留能接进当前模块栈的项，不能用的不显示
-                        allowedNodeTypes: inHdaBlueprint.value ? usableModules().map((m) => m.id) : null,
+                        // HDA 蓝图内：仅模块栈档把「全部节点」筛成可用模块；连线图档 null = 完整节点库
+                        allowedNodeTypes: hdaCanvasView.value === 'stack' ? usableModules().map((m) => m.id) : null,
                         onDragStart: onDragStart,
                         templates: templates.value,
                         onApplyTemplate: applyTemplateToCanvas,
@@ -2130,7 +2130,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                     h('div', { class: 'alpha-workspace-header' }, [
                         // PB3: 子图面包屑返回栏 (双击蓝图节点后显示, 支持返回嵌套层级)；2026-10-29 重做（用户：「这些界面需要重新设计 UI」）：从「图钉 + 返回钮 + 路径」；三件挤一条，改成**一条可点的路径**：[图标] 顶层 › 子图 1 › 子图 2 ⟨↥ 返回⟩；三处改动各自对应的毛病：① 「正在编辑子图」5 个字删掉 —— 层图标 + 画布内描边已经在说同一件事；而这条横幅横跨全宽，那 5 个字是整条里最贵的位置；② 路径从「只能读」改成**每一级可点**（以前只有「← 返回上层」，三层嵌套要点三下）；逐层 exit 而不是一步清栈：每一层都要走自己的写回（那条多层写回）；③ 返回钮挪到右端：往前读在左上、退回在右上，右侧那片空白也收掉了
                         _subgraphStack.value.length > 0
-                            ? h('div', { class: 'alpha-subgraph-crumbs' }, [
+                            ? h('div', { class: 'alpha-subgraph-crumbs', style: 'flex:1 1 auto;width:auto;min-width:0' }, [
                                 // 2026-12-26 Houdini Network Path 条（用户：「返回的样式也尽量按照原版去做对应」）：
                                 // 左端是回上一层的箭头钮，后面是「每级带小图标 + 名字」的路径；当前层亮字、上层可点；
                                 // 原版右端没有胶囊「返回」按钮，这里也不放了（U 键与点击路径层级都能返回）
@@ -2197,9 +2197,31 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                 ]),
                               ])
                             : null,
+                        // HDA 蓝图画布二选一视图切换（连线图 / 模块栈）；仅 HDA 层出现，非蓝图行为不动
+                        inHdaBlueprint.value
+                            ? h('div', {
+                                class: 'alpha-hda-canvas-view-switch',
+                                'data-hda-canvas-view': hdaCanvasView.value,
+                                style: 'display:flex;align-items:center;gap:2px;flex:0 0 auto;margin-left:auto;height:32px;padding:0 6px;background:var(--an-card);border-bottom:1px solid var(--an-border)',
+                            }, [
+                                ...([
+                                    ['graph', '连线图'],
+                                    ['stack', '模块栈'],
+                                ] as const).map(([v, label]) => h('button', {
+                                    key: v,
+                                    type: 'button',
+                                    class: 'alpha-subgraph-up' + (hdaCanvasView.value === v ? ' alpha-workspace-toggle-panel--active' : ''),
+                                    'data-hda-canvas-view': v,
+                                    'aria-pressed': hdaCanvasView.value === v ? 'true' : 'false',
+                                    title: v === 'graph' ? '连线图（HDA 默认视图）' : '模块栈（单列模块顺序）',
+                                    style: 'height:22px;padding:0 8px;border:1px solid ' + (hdaCanvasView.value === v ? 'var(--an-primary)' : 'transparent') + ';background:' + (hdaCanvasView.value === v ? 'var(--an-primary-bg)' : 'transparent') + ';color:' + (hdaCanvasView.value === v ? 'var(--an-primary)' : 'var(--an-muted-foreground)') + ';font:var(--an-font-caption);cursor:pointer',
+                                    onClick: () => setHdaCanvasView(v),
+                                }, [label])),
+                            ])
+                            : null,
                         // Houdini 标准：画布上没有全局运行按钮；触发在节点右键「算到这里」与 Ctrl+Enter（算到显示旗）
                     ]),
-                    (inHdaBlueprint.value && moduleChain.value)
+                    (hdaCanvasView.value === 'stack' && moduleChain.value)
                         ? h(HdaModuleStack, {
                             chain: moduleChain.value,
                             modules: moduleCatalog.value as any,
