@@ -10,11 +10,17 @@
  * external: electron / electron-updater（运行时由 Electron 与可选软依赖提供）。
  * 用法：node src/sys-build-electron.ts
  */
-import { build } from 'esbuild'
 import path from 'path'
 import fs from 'fs'
+import { esbuildWasmFallbackImport } from './dev-esbuild-wasm-fallback.mjs'
 import { REPO_ROOT } from './sys-version-source.ts'
 import { assertSafeBundle } from './sys-bundle-guard.ts'
+
+// 与测试入口、前端构建共用同一回退真源；必须在动态 import('esbuild') 之前注册。
+// 注：esbuild-wasm 的 Node CLI 包装在管道 stdout 下有背压缺陷；本脚本大产物构建
+// 在受限沙箱仍需按宪法环境规则设 ESBUILD_BINARY_PATH 指向可用的同版本原生二进制。
+esbuildWasmFallbackImport()
+const { build } = await import('esbuild')
 const root = REPO_ROOT
 /** 源码与图标根：src/（图标是构建输入，随产物拷走） */
 const srcDir = path.join(root, 'src')

@@ -71,7 +71,7 @@
     "electron": "45.5.0",
     "electron-builder": "26.8.1",
     "esbuild": "0.28.2",
-    "esbuild-wasm": "0.28.2",
+    "esbuild-wasm": "0.21.5",
     "eslint": "10.11.0",
     "eslint-plugin-vue": "10.11.1",
     "jsdom": "30.0.0",

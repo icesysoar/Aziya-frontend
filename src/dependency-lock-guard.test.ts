@@ -59,11 +59,17 @@ describe('依赖锁定守卫（T2 / G-02）', () => {
     }
   })
 
-  it('esbuild-wasm 仍在 devDependencies（T1 受限沙箱 esbuild 回退依赖）', () => {
+  it('esbuild-wasm 与 Vite 内嵌 esbuild 同版本（T1 受限沙箱回退兼构建兼容）', () => {
+    const wasmVersion = pkg.devDependencies?.['esbuild-wasm']
     expect(
-      pkg.devDependencies?.['esbuild-wasm'],
+      wasmVersion,
       'devDependencies 缺少 esbuild-wasm，会导致 T1 原生 esbuild 不可执行时的 wasm 回退失效',
-    ).toBe('0.28.2')
+    ).toBeDefined()
+    const viteEsbuild = readJson<{ version: string }>('node_modules/vite/node_modules/esbuild/package.json')
+    expect(
+      wasmVersion,
+      `esbuild-wasm 版本须与 Vite 内嵌 esbuild 一致（${viteEsbuild.version}），否则 esbuild-transpile 目标降级失败`,
+    ).toBe(viteEsbuild.version)
   })
 
   it('package-lock.json 根包 dependencies/devDependencies 与 package.json 逐键逐值一致', () => {

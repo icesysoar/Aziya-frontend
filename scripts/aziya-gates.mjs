@@ -68,6 +68,7 @@ const filters = [
   'h6-v5-drift-gate',
   'dependency-lock-guard',
   'core-file-write-guard-edge',
+  'workspace-hygiene-guard',
   ...GENERICITY_GATE_FILTERS,
 ]
 
