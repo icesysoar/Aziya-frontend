@@ -1,4 +1,5 @@
 // H6 规范节点内部原子：普通节点定义（控件、端口、execute）唯一真源，前端与包后端共用
+// 界面声明（board）指向 atom-boards.mjs 的一型一板；注册时由 index.mjs 注入，壳包运行时自动接成 usage.block 渲染器
 export const H6_ATOM_TYPES = [
   'core.input.collect',
   'core.branch.gate',
@@ -34,6 +35,7 @@ const truthy = (value) => value !== false && value !== 'false'
 export const H6_ATOM_DEFS = {
   'core.input.collect': {
     type: 'core.input.collect',
+    board: 'atom:input.collect',
     title: '输入收集',
     category: '原子',
     description: '收集进入子图的数据并原样向下游传递',
@@ -48,6 +50,7 @@ export const H6_ATOM_DEFS = {
   },
   'core.branch.gate': {
     type: 'core.branch.gate',
+    board: 'atom:branch.gate',
     title: '分支闸',
     category: '原子',
     description: '按开关与条件决定是否把输入向下游放行',
@@ -62,6 +65,7 @@ export const H6_ATOM_DEFS = {
   },
   'core.widget.resolve': {
     type: 'core.widget.resolve',
+    board: 'atom:widget.resolve',
     title: '控件解析',
     category: '原子',
     description: '解析一个可被外壳提升的参数控件值并输出',
@@ -86,6 +90,7 @@ export const H6_ATOM_DEFS = {
   },
   'core.object.merge': {
     type: 'core.object.merge',
+    board: 'atom:object.merge',
     title: '对象合并',
     category: '原子',
     description: '把输入值合并成一个对象向下游输出',
@@ -97,6 +102,7 @@ export const H6_ATOM_DEFS = {
   },
   'core.output.publish': {
     type: 'core.output.publish',
+    board: 'atom:output.publish',
     title: '输出发布',
     category: '原子',
     description: '把子图内的结果发布为节点出口值',
@@ -112,20 +118,23 @@ export const H6_ATOM_DEFS = {
   },
   'core.json.stringify': {
     type: 'core.json.stringify',
+    board: 'atom:json.stringify',
     title: 'JSON 序列化',
     category: '原子',
     description: '把输入值转成 JSON 文本（字符串原样透传）',
-    widgets: {},
-    defaults: {},
+    widgets: { pretty: { type: 'toggle', default: false, label: '缩进排版' } },
+    defaults: { pretty: false },
     inputs: { INPUT: { type: 'STRING', label: '输入', required: false } },
     outputs: { OUT: { type: 'STRING', label: '输出' } },
-    execute: (inputs) => {
+    execute: (inputs, widgets = {}) => {
       const value = portValue(inputs)
-      return { OUT: typeof value === 'string' ? value : JSON.stringify(value ?? null) }
+      const pretty = widgets.pretty === true || widgets.pretty === 'true'
+      return { OUT: typeof value === 'string' ? value : JSON.stringify(value ?? null, null, pretty ? 2 : undefined) }
     },
   },
   'core.log.append': {
     type: 'core.log.append',
+    board: 'atom:log.append',
     title: '日志追加',
     category: '原子',
     description: '向执行日志追加一条带标签的记录并把输入原样传出',
@@ -141,6 +150,7 @@ export const H6_ATOM_DEFS = {
   },
   'core.bypass.shortCircuit': {
     type: 'core.bypass.shortCircuit',
+    board: 'atom:bypass.shortCircuit',
     title: '条件旁路',
     category: '原子',
     description: '开关开启时输出自身载荷，被外壳忽略时由引擎把进线短路到出线',
@@ -158,6 +168,7 @@ export const H6_ATOM_DEFS = {
   },
   'core.store.set': {
     type: 'core.store.set',
+    board: 'atom:store.set',
     title: '存储写入',
     category: '原子',
     description: '把输入值写入壳提供的受控存储并原样输出',
@@ -189,10 +200,13 @@ export function h6AtomExecutorOf(type) {
   }
 }
 
-export function registerH6Atoms(ctx) {
+export function registerH6Atoms(ctx, boards = null) {
   const registered = []
   for (const def of Object.values(H6_ATOM_DEFS)) {
-    ctx.registerNode({ ...def })
+    const renderBoard = boards && boards[def.type]
+      ? (props) => ctx.h(boards[def.type], props)
+      : undefined
+    ctx.registerNode({ ...def, ...(renderBoard ? { renderBoard } : {}) })
     registered.push(def.type)
   }
   ctx.log?.info?.(`h6-canonical-nodes: 已登记 ${registered.length} 个内部原子（定义随包）`)

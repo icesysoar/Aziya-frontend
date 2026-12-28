@@ -1,5 +1,5 @@
 /* node-content.ts — 节点内容统一组件（PM 十次迭代 Part 1）：节点态与应用态渲染同一个 NodeContent，不再是「各渲染各的」；内容形态由节点自身决定：有 usage.block → 该板块的 Board；无 → 配置表单（画布同款 widget 渲染器，配置不丢失）；依赖单向无环（环内 TDZ 在本项目两次白屏）：node-registry / app-dock → node-content → node-capability / board-renderers / widgets；反向需要的节点定义查询与 widget 渲染器经 setNodeContentHost 注入（依赖倒置，不 import node-registry） */
-import { computed, defineComponent, h, onMounted, ref, watch, type PropType, type VNode } from 'vue'
+import { computed, defineComponent, h, onMounted, reactive, ref, watch, type PropType, type VNode } from 'vue'
 import { shellControls } from './shell-package-runtime.ts'
 import { getNodeCapability, capabilityToNodeDef, type BoardCapability } from './node-capability.ts'
 import { getBoardRendererFromCache, resolveBoardRenderers } from './node-board-renderers.ts'
@@ -553,7 +553,11 @@ export const NodeContent = defineComponent({
     const blockPayload = computed<NodeBlockPayload | null>(() => {
       // 订阅本节点修订号：真相源被任一面板写入（bump）后这里必须重算；否则 computed 缓存在旧副本上（node.data 非深响应，光靠它自己是感知不到的）
       void nodeDataRevMap.get(String(props.node?.id || ''))
-      return props.node ? buildNodeBlock(props.node) : null
+      const payload = props.node ? buildNodeBlock(props.node) : null
+      // 板拿到的是合成副本；普通对象就地改属性 Vue 深监听追不到（真机代码节点 textarea 改码不落 node.data.widgetValues 的根因）。
+      // 只把 widgetValues 包成响应式代理：板内任何就地写都能被下面的写回网捕获，板余字段保持轻。
+      if (payload) payload.widgetValues = reactive(payload.widgetValues)
+      return payload
     })
     watch(
       () => blockPayload.value?.widgetValues,

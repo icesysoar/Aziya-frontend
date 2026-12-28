@@ -1,0 +1,15 @@
+{
+  "specVersion": 2,
+  "id": "core-script-run",
+  "name": "代码节点包",
+  "version": "1.0.0",
+  "description": "提供 core.script.run 代码节点：多行等宽代码编辑区与受限脚本解释器读写同一份代码参数。",
+  "category": "原子",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "server": "server.mjs",
+  "types": ["core.script.run"],
+  "workflows": ["workflows/core-script-run.json"],
+  "permissions": []
+}

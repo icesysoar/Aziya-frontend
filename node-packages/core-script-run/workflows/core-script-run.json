@@ -1,0 +1,24 @@
+{
+  "name": "代码节点",
+  "page": "core-script-run",
+  "version": 1,
+  "appLayout": "app",
+  "layoutRev": 1,
+  "stashed": false,
+  "uiState": {},
+  "notes": "",
+  "groups": [],
+  "nodes": [
+    {
+      "id": "script_run_1",
+      "type": "core.script.run",
+      "position": { "x": 240, "y": 180 },
+      "data": {
+        "nodeType": "core.script.run",
+        "widgetValues": { "code": "return 1 + 2" },
+        "status": "idle"
+      }
+    }
+  ],
+  "edges": []
+}

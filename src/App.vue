@@ -336,6 +336,10 @@ function onCanvasNodeEvent(e: Event) {
   if (d.kind === 'log') { addExecutionLog({ nodeId: d.nodeId, type: d.type, level: d.level, message: d.message }); return }
   void runNodeSubgraph(p)
 }
+/** 代码节点等包内 Board 的「运行」请求：不另起执行器，直接复用顶栏同一 runGraph */
+function onRunGraphBridge() {
+  void runGraph()
+}
 /** ui-40 返工: 顶栏 tab → 专用画布种类 (按 tab.kind, 新建的同类 tab 也能落到同一画布;
  *  编排态例外——所有 tab 都显示各自节点图)。
  *  -14 P2: 'group' 已移除 —— 群聊 tab 改走节点画布 (group-* 四板块自由拖动)。
@@ -460,6 +464,8 @@ let updTimer: ReturnType<typeof setTimeout> | null = null
 onMounted(() => {
   window.addEventListener('alpha-open-settings', onOpenSettingsEvent)
   window.addEventListener('alpha-node-event', onCanvasNodeEvent)
+  // 包内 Board 显式请求跑当前图（如代码节点「运行代码」）：与顶栏运行按钮同一入口 runGraph
+  window.addEventListener('alpha-run-graph', onRunGraphBridge)
   window.addEventListener('alpha-workflow-action', onWorkflowActionBridge)
   window.addEventListener('alpha-node-stop', onNodeStopBridge)
   // aziya: 节点库「工作流」Tab 打开工作流事件桥
@@ -487,6 +493,7 @@ onUnmounted(() => {
   if (updTimer) clearTimeout(updTimer)
   window.removeEventListener('alpha-open-settings', onOpenSettingsEvent)
   window.removeEventListener('alpha-node-event', onCanvasNodeEvent)
+  window.removeEventListener('alpha-run-graph', onRunGraphBridge)
   window.removeEventListener('alpha-workflow-action', onWorkflowActionBridge)
   window.removeEventListener('alpha-node-stop', onNodeStopBridge)
   window.removeEventListener('openaziya:open-workflow', onOpenWorkflowFromLibraryEvent)
