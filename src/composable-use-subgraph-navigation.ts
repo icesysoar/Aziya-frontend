@@ -233,6 +233,8 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     /** HDA 画布视图：由 setHdaCanvasView 切换，按容器 id 记忆，默认 graph */
     const hdaCanvasView = ref<HdaCanvasView>('graph');
     const moduleChain = ref<ModuleChain | null>(null);
+    /** 最近一次从 live 子图解析出的链指纹：切 stack 档时据此判定 graph 档有无增删改，无变更则保留原链引用 */
+    let moduleChainFingerprint = '';
     const moduleCatalog = ref<Array<ModuleSpec | AppearanceModuleSpec>>([]);
     const moduleIssues = ref<string[]>([]);
     const inHdaBlueprint = computed<boolean>(() => {
@@ -258,6 +260,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         moduleIssues.value = [];
         // 清视图但不碰按容器 id 的记忆：进另一个容器时由 syncModuleStack 重载，不串视图
         hdaCanvasView.value = 'graph';
+        moduleChainFingerprint = '';
     }
 
     function currentHdaContainerId(): string {
@@ -271,7 +274,17 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         return sanitizeHdaCanvasView(hdaCanvasViewMemory.get(containerId));
     }
 
-    /** 只接受 sanitize 后的视图值；切换写回当前容器 id 的记忆，不重建 moduleChain */
+    /** 从当前 live 子图解析一份链（与 syncModuleStack 同一口径） */
+    function freshModuleChainOf(): ModuleChain | null {
+        const ctx = currentContainer();
+        if (!ctx) return null;
+        const sub = ctx.containerNode.data.subgraph as Record<string, unknown>;
+        const hostType = String(ctx.containerNode.type || ctx.containerNode.data?.nodeType || ctx.containerNode.data?.h6Canonical || '');
+        const appearanceId = String(ctx.containerNode.data?.h6PresetId || sub.appearanceId || '') || undefined;
+        return chainFromSubgraph(sub, { hostType, autoProvided: true, ...(appearanceId ? { appearanceId } : {}) });
+    }
+
+    /** 只接受 sanitize 后的视图值；切到 stack 档时按 live 子图判脏，有增删改才重建链 */
     function setHdaCanvasView(v: 'graph' | 'stack') {
         const next = sanitizeHdaCanvasView(v);
         const containerId = currentHdaContainerId();
@@ -279,6 +292,19 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         hdaCanvasView.value = next;
         hdaCanvasViewMemory.set(containerId, next);
         persistHdaCanvasViewMemory();
+        if (next === 'stack') {
+            const fresh = freshModuleChainOf();
+            const ctx = currentContainer();
+            const layer = topLayer();
+            const sub = ctx?.containerNode?.data?.subgraph;
+            // graph 档的增删改先在屏上（nodes/edges），切档时才由 syncModuleStack 的 commitInstanceEdit 写回；
+            // 因此除链指纹外还要对内容段签名，新增/删除节点才能当场在栈里看见
+            const liveView = layer?.view || { nodes: nodes.value, edges: edges.value };
+            const stripped = stripInterfaceView(liveView.nodes, liveView.edges);
+            const liveSig = sub ? contentSigOfDef({ ...sub, nodes: stripped.nodes, links: stripped.edges }) : '';
+            const subSig = sub ? contentSigOfDef(sub) : '';
+            if (fresh && (JSON.stringify(fresh) !== moduleChainFingerprint || liveSig !== subSig)) syncModuleStack();
+        }
     }
 
     function applyModuleChain(next: ModuleChain): boolean {
@@ -293,6 +319,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         const live = { ...JSON.parse(JSON.stringify(subgraph)), __containerId: String(ctx.containerNode.id) };
         loadInstanceSubgraph(live, layer?.name || String(subgraph.name || '子图'), ctx.outerEdges);
         moduleChain.value = next;
+        moduleChainFingerprint = JSON.stringify(freshModuleChainOf());
         return true;
     }
 
@@ -313,6 +340,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         const chain = chainFromSubgraph(sub, { hostType, autoProvided: true, ...(appearanceId ? { appearanceId } : {}) });
         moduleIssues.value = [];
         moduleChain.value = chain;
+        moduleChainFingerprint = JSON.stringify(chain);
         loadHdaCanvasViewMemory();
         hdaCanvasView.value = rememberedHdaCanvasView(String(liveCtx.containerNode?.id ?? ''));
         setStatus('HDA 蓝图：可在画布切换图形 / 模块栈视图，右侧属性栏显示该 HDA 的应用外观', 'info');

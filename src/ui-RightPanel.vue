@@ -38,6 +38,7 @@ import { DEFAULT_COLORS } from './node-groups.ts'
 import { NODE_SHAPE_NAMES, NODE_SHAPES } from './node-shapes.generated.ts'
 import { shapeForNodeType } from './node-shape-registry.ts'
 import { h6ShellAppearanceOf } from './h6-preset-appearance.ts'
+import { H6_PRESET_CHOICES } from './h6-preset-switch.ts'
 import { hdaParmDefaultsOf, hdaParmRowsOf, hdaParamSpecsOf } from './h6-hda-parms.ts'
 import { defaultAssetVariantRegistry, variantOfNode } from './shell-asset-variants.ts'
 import { subgraphEnterDetail } from './node-subgraph-container.ts'
@@ -162,6 +163,8 @@ const emit = defineEmits<{
   // 手动选形状（Houdini 图3）：落 data.shape，与设色同一条写口；null = 清覆写回类型默认
   (e: 'update-node-shape', id: string, shape: string | null): void
   (e: 'toggle-node-bypass', id: string, next: boolean): void
+  // 外观预览区 5 套预设切换条：交宿主 useSubgraphNavigation.selectHdaAppearance 唯一写口
+  (e: 'select-hda-appearance', presetId: string): void
   (e: 'close'): void
 }>()
 
@@ -183,6 +186,25 @@ const hasAppPreview = computed(() =>
   && (selectedNodes.value.length === 0 || isBlueprintSelfNode.value)
   && !!appearancePreview.value?.ok
   && (appearancePreview.value?.blocks?.length || 0) > 0)
+/** 5 套外观预设按钮（预览区唯一写口，走宿主 selectHdaAppearance） */
+const appearanceChoices = H6_PRESET_CHOICES
+const currentAppearancePreset = computed(() =>
+  String((props.blueprintSelf?.node?.data as Record<string, unknown> | undefined)?.h6PresetId || appearancePreview.value?.presetId || 'fifth'))
+/** 预览空块 / 回落默认预设 / 校验失败时给出可读原因，不许静默消失 */
+const appearanceNotice = computed(() => {
+  const p = appearancePreview.value
+  if (!p?.ok) return p?.issues?.length ? `外观预览失败：${p.issues.join('；')}` : '外观预览失败：未匹配到可用外观'
+  const wanted = String((props.blueprintSelf?.node?.data as Record<string, unknown> | undefined)?.h6PresetId || '')
+  if ((p.blocks?.length || 0) === 0) return `当前未匹配到所选外观，显示默认 ${p.presetId || 'fifth'}`
+  if (wanted && p.presetId && wanted !== p.presetId) return `当前未匹配到所选外观 ${wanted}，显示默认 ${p.presetId}`
+  return ''
+})
+/** 空块 / 失败时「外观预览」页签按既有判定退场，内容区仍给出可读原因，不静默消失 */
+const appearanceStatusNotice = computed(() => {
+  if (!props.blueprintSelf || props.panelMode !== 'node') return ''
+  if (selectedNodes.value.length !== 0 && !isBlueprintSelfNode.value) return ''
+  return appearanceNotice.value
+})
 /** 右栏主体：选中内部节点时是它；蓝图自有属性激活时回落到该 HDA 容器节点本身 */
 const subjectNode = computed<RightNode | null>(() =>
   selectedNodes.value.length === 1
@@ -1213,6 +1235,7 @@ const MdText = defineComponent({
 
       <!-- 内容区 -->
       <div class="rsp-content">
+        <div v-if="!hasAppPreview && appearanceStatusNotice" class="rsp-app-preview__notice rsp-app-preview__notice--standalone" data-hda-appearance-notice>{{ appearanceStatusNotice }}</div>
       <!-- 宿主自带内容 (board/app 模式经 #content 槽注入, 保 renderer / node-event 原样) -->
       <slot name="content" :tab="activeTab"></slot>
       <template v-if="!$slots.content">
@@ -1220,6 +1243,20 @@ const MdText = defineComponent({
       <template v-if="(activeTab === 'appearance' || activeTab === 'parameters' || activeTab === 'board') && panelMode !== 'app'">
         <!-- 蓝图自有属性·外观预览页：只呈现这一个 HDA 的应用外观（单块真实 Board） -->
         <div v-if="activeTab === 'appearance' && hasAppPreview" class="rsp-app-preview" data-hda-app-preview>
+          <div class="rsp-app-preview__switch" data-hda-appearance-switch>
+            <span class="rsp-app-preview__switch-label">外观预设</span>
+            <button
+              v-for="choice in appearanceChoices"
+              :key="choice.id"
+              type="button"
+              class="azb__btn an-control-btn rsp-app-preview__preset"
+              :class="{ 'is-on': currentAppearancePreset === choice.id }"
+              data-shell-control="button"
+              :data-hda-appearance-preset="choice.id"
+              @click="emit('select-hda-appearance', choice.id)"
+            >{{ choice.label }}</button>
+          </div>
+          <div v-if="appearanceNotice" class="rsp-app-preview__notice" data-hda-appearance-notice>{{ appearanceNotice }}</div>
           <div
             v-for="b in appearancePreview!.blocks"
             :key="b.type"

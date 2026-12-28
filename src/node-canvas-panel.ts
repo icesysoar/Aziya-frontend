@@ -989,7 +989,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             loadSubgraph, restoreTop, loadInstanceSubgraph, commitInstanceEdit,
             enterSubgraphFromEvent, exitSubgraphFromEvent,
             inHdaBlueprint, moduleMode, hdaCanvasView, setHdaCanvasView, moduleChain, moduleCatalog, moduleIssues, modulePreview, blueprintSelfNode,
-            usableModules, addModuleAt, moveModuleTo, removeModuleById,
+            usableModules, addModuleAt, moveModuleTo, removeModuleById, selectHdaAppearance,
             storableGraph,
             onInterfaceConnect, onInterfaceDisconnect, onInterfaceRename, onInterfaceAdd,
         } = useSubgraphNavigation({
@@ -2731,6 +2731,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         onUpdateNodeStyle: onUpdateNodeStyle,
                         // 齿轮菜单：参数界面备用参数 / 删除脚本 -> data.spareParams / data.deleteScript
                         onUpdateNodeMeta: onUpdateNodeMeta,
+                        // 外观预览区 5 套预设切换条 → 唯一写口 selectHdaAppearance
+                        onSelectHdaAppearance: (presetId: string) => selectHdaAppearance(presetId),
                         // 2026-10-16 属性栏 ComfyUI 化: 设置页两枚真写口 —— 颜色/忽略都走；useNodeOperations 既有实现（与节点浮窗同一落点，不新开写路径）
                         onUpdateNodeColor: onSetNodeColor,
                         // 双层颜色菜单第二排（2026-10-29 用户裁定）：属性栏「节点整体颜色」；→ data.bgColor，与画布浮窗那颗「节点」排同一落点（onSetNodeBgColor）

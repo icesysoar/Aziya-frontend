@@ -1,5 +1,6 @@
 // Module chain parsing, auto-wiring, reorder/remove, and subgraph composition.
 import { portHandleId } from './node-port-types.ts'
+import { nodeDisplayNames } from './node-content.ts'
 import {
   moduleSpecOf,
   normalizeModulePorts,
@@ -65,7 +66,11 @@ function nodeToModule(node: Record<string, unknown>, autoProvide: boolean): Chai
   const id = normalizeString(node.id)
   const type = normalizeString(node.type || data.nodeType)
   const moduleId = normalizeString(data.moduleId || node.moduleId || type)
-  const title = normalizeString(data.title || node.title || '') || undefined
+  // 直接复用连线图节点瓦片的显示名口径（nodeDisplayNames，含 widgetValues.title / 外壳预设名）；
+  // 不复用它回落成 type/id 的那一档，避免把默认名物化成 data.title 破坏 chain→subgraph 往返
+  const graphTitle = nodeDisplayNames({ id, type, data } as any).title
+  const resolved = graphTitle && graphTitle !== type && graphTitle !== id ? graphTitle : ''
+  const title = normalizeString(resolved || data.title || node.title || data.label || node.label || data.name || node.name || '') || undefined
   const positionRaw = asObject(node.position)
   const position = (typeof positionRaw.x === 'number' && typeof positionRaw.y === 'number')
     ? { x: positionRaw.x, y: positionRaw.y }
@@ -161,7 +166,8 @@ function moduleToNode(m: ChainModule, index: number): Record<string, unknown> {
   if (Object.keys(m.widgetValues || {}).length || !base.data) data.widgetValues = clone(m.widgetValues || {})
   if (m.autoProvided) data.autoProvided = true
   if (m.hidden === true) data.hidden = true
-  if (m.title && !data.title) data.title = m.title
+  // 标题若是从 data.label/name 回落解析出来的，不物化成新的 data.title —— 保持 chain→subgraph 往返逐字节一致
+  if (m.title && !data.title && !data.label && !data.name) data.title = m.title
   if (!base.data) data.nodeType = data.nodeType || m.type
   return {
     ...base,

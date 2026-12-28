@@ -200,6 +200,32 @@ export function h6AtomExecutorOf(type) {
   }
 }
 
+// 9 个原子的外观声明（NodeAppearanceSpec：default + 5 套预设，含 shape/label）
+// 经 shell-package-runtime registerNode → registerNodeAppearance 进 REGISTERED_APPEARANCE；不改应用态宿主槽位模型
+const ATOM_PRESET_SHAPES = {
+  'core.input.collect': ['clipped_right', 'tabbed_left', 'circle', 'task', 'diamond'],
+  'core.branch.gate': ['chevron_down', 'squared', 'diamond', 'tabbed_right', 'burst'],
+  'core.widget.resolve': ['oval', 'rect', 'circle', 'tabbed_left', 'star'],
+  'core.object.merge': ['bulge', 'peanut', 'cloud', 'task', 'wave'],
+  'core.output.publish': ['clipped_left', 'tabbed_right', 'circle', 'squared', 'ensign'],
+  'core.json.stringify': ['slash', 'cigar', 'diamond', 'chevron_down', 'pointy'],
+  'core.log.append': ['wave', 'bone', 'oval', 'tabbed_left', 'burst'],
+  'core.bypass.shortCircuit': ['trapezoid_up', 'chevron_up', 'circle', 'tabbed_right', 'star'],
+  'core.store.set': ['shop', 'squared', 'bulge', 'task', 'light'],
+}
+const APPEARANCE_PRESET_IDS = ['fifth', 'workbuddy', 'deepseek', 'trae', 'evox']
+for (const [type, def] of Object.entries(H6_ATOM_DEFS)) {
+  const shapes = ATOM_PRESET_SHAPES[type] || ['tilted', 'squared', 'circle', 'tabbed_left', 'diamond']
+  const presets = {}
+  APPEARANCE_PRESET_IDS.forEach((id, i) => {
+    presets[id] = { shape: shapes[i], label: `${def.title} · ${id}` }
+  })
+  def.appearance = {
+    default: { shape: shapes[0], label: def.title },
+    presets,
+  }
+}
+
 export function registerH6Atoms(ctx, boards = null) {
   const registered = []
   for (const def of Object.values(H6_ATOM_DEFS)) {
