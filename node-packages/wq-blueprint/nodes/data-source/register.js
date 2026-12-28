@@ -17,8 +17,8 @@ export const spec = {
         alpha_band: ['STRING', { widget_type: 'text', default: '' }],
         top_n: ['INT', { widget_type: 'int', default: 12, min: 1, max: 100 }],
     },
-    inputs: { directives: 'JSON', state_in: 'JSON' },
-    outputs: { datasets: 'JSON' },
+    inputs: { directives: 'wq.decision', target_cells: 'wq.cells', state_in: 'wq.state' },
+    outputs: { datasets: 'wq.datasets' },
     defaults: { follow_directives: 'true', region: 'EUR', delay: '1', universe: 'TOP2500', min_coverage: 0, alpha_band: '', top_n: 12 },
     zone: 'left',
 };

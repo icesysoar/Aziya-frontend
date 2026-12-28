@@ -32,6 +32,7 @@ import { larkStatus, larkAuthorize, larkListDocs, larkListContacts, larkFetchDoc
 import { DEV_WEB_ORIGIN, devUrl } from './dev-url.ts'
 import type { BackendConfig } from './sys-launcher-core.ts'
 import { defaultWritableRoots } from './core-workspace-roots.ts'
+import { validateTextWrite } from './core-file-write-guard.ts'
 import { settingsFile, homeWorkspace } from './core-user-layout.ts'
 // userData 隔离判据（唯一出处）：显式绝对路径才允许隔离，其余一律回退默认，绝不共用用户实例 profile 顶掉 8201
 import { USER_DATA_OVERRIDE_ENV, resolveUserDataDir } from './core-userdata-isolation.ts'
@@ -1429,6 +1430,31 @@ ipcMain.handle('file:read-text', async (_e, abs: string) => {
     if (!st.isFile() || st.size > 20 * 1024 * 1024) return null
     return await fs.promises.readFile(abs, 'utf8')
   } catch { return null }
+})
+
+// r36 写结果文件（节点包 ctx.files.writeText 用）：主进程四道闸 —— 参数校验（绝对路径/字符串/≤20MB，纯函数
+// validateTextWrite 与渲染层共读）+ 父目录存在且是目录 + 目标存在时必须是普通文件（不覆盖目录/设备）；
+// 返回结构化 { ok, path, bytes } | { ok: false, error }，包侧据此抛可读错误，不静默成功。
+ipcMain.handle('file:write-text', async (_e, abs: unknown, text: unknown) => {
+  const verdict = validateTextWrite(abs, text)
+  if (!verdict.ok) return { ok: false, error: verdict.error }
+  const target = String(abs)
+  const content = String(text)
+  try {
+    const parent = path.dirname(target)
+    let parentStat: Awaited<ReturnType<typeof stat>>
+    try { parentStat = await stat(parent) } catch { return { ok: false, error: `目标目录不存在：${parent}` } }
+    if (!parentStat.isDirectory()) return { ok: false, error: `目标父路径不是目录：${parent}` }
+    try {
+      const st = await stat(target)
+      if (st.isDirectory()) return { ok: false, error: `目标是目录，不能写入：${target}` }
+      if (!st.isFile()) return { ok: false, error: `目标不是普通文件：${target}` }
+    } catch { /* 目标尚不存在：新建文件 */ }
+    await fs.promises.writeFile(target, content, 'utf8')
+    return { ok: true, path: target, bytes: Buffer.byteLength(content, 'utf8') }
+  } catch (error) {
+    return { ok: false, error: `写文件失败：${error instanceof Error ? error.message : String(error)}` }
+  }
 })
 
 // 图片附件读取（节点包 ctx.readFileDataUrl 用）：绝对路径 + 图片白名单 + 默认 5MB 上限，失败抛明确错误供包侧提示。

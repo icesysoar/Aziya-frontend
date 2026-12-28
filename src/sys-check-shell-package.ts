@@ -178,6 +178,7 @@ async function main(): Promise<number> {
       controls: { menu: () => null, text: () => null, select: () => null, number: () => null, toggle: () => null, textarea: () => null, search: () => null, color: () => null },
       readFileText: async () => null,
       readFileDataUrl: async () => null,
+      files: { readText: async () => null, writeText: async () => ({ ok: true, path: '', bytes: 0 }) },
       dialog: { confirm: async () => false, prompt: async () => null, promptMultiline: async () => null },
       invoke: async () => null,
       storage: { get: async () => null, set: async () => {} },

@@ -14,8 +14,8 @@ export const spec = {
         per_cell_exprs: ['INT', { widget_type: 'int', default: 5, min: 1, max: 50 }],
         cell_cap: ['INT', { widget_type: 'int', default: 3, min: 1, max: 10 }],
     },
-    inputs: { state_in: 'JSON', matrix: 'JSON' },
-    outputs: { target_cells: 'JSON', cell_quotas: 'JSON', budget: 'JSON', blocked: 'JSON', matrix: 'JSON', matrix_meta: 'JSON' },
+    inputs: { state_in: 'wq.state', matrix: 'wq.matrix' },
+    outputs: { target_cells: 'wq.cells', cell_quotas: 'wq.matrix', budget: 'wq.matrix', blocked: 'wq.cells', matrix: 'wq.matrix', matrix_meta: 'wq.matrix' },
     defaults: { per_cell_exprs: 5, cell_cap: 3 },
     zone: 'right',
 };

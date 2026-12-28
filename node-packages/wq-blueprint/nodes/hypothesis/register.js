@@ -32,8 +32,8 @@ export const spec = {
         // 只重排模板通道的窗口迭代序，不动其它通道。结果落 diversity.bandit。
         bandit_learning: [['false', 'true'], { widget_type: 'combo', default: 'false' }],
     },
-    inputs: { fields: 'JSON', feedback: 'JSON', prior_art: 'JSON', memory_lessons: 'JSON' },
-    outputs: { exprs: 'JSON', diversity: 'JSON' },
+    inputs: { fields: 'wq.fields', feedback: 'wq.lessons', prior_art: 'wq.lessons', memory_lessons: 'wq.lessons' },
+    outputs: { exprs: 'wq.exprs', diversity: 'JSON' },
     defaults: { hypothesis_count: 4, min_skeleton_families: 2, template: 'rank(ts_delta({field}, {window}))', windows: '22,66,120', prior_art_self_load: 'true', registry_min_sharpe: 1.2, rewrite_limit: 2, channels: 'auto', bandit_learning: 'false' },
     zone: 'left',
 };

@@ -14,8 +14,8 @@ export const spec = {
         pool_limit: ['INT', { widget_type: 'int', default: 10, min: 1, max: 50 }],
         scan_limit: ['INT', { widget_type: 'int', default: 500, min: 50, max: 2000 }],
     },
-    inputs: { state_in: 'JSON', pool: 'JSON' },
-    outputs: { hits: 'JSON', skip: 'JSON', read: 'JSON', candidates: 'JSON' },
+    inputs: { state_in: 'wq.state', pool: 'wq.pool' },
+    outputs: { hits: 'wq.hits', skip: 'JSON', read: 'JSON', candidates: 'wq.pool' },
     defaults: { pool_limit: 10, scan_limit: 500 },
     zone: 'left',
 };

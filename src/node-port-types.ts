@@ -70,6 +70,40 @@ export const PORT_TYPES = {
   // 形状沿用 rect（文档与结构体），族 V（载荷）；castTo 只放行 JSON（可序列化落盘），
   // 不隐式转 STRING 文本口 —— 具名业务类型须同型直连或显式转换。
   'wq.alpha':  { family: 'V',  color: 'var(--an-type-datatype-wq.alpha)', shape: 'rect',    castTo: ['JSON'] },
+  // P2 具名业务类型（WQ 工作流端口语义）：同族同形（rect/V），castTo 只放 JSON（可序列化落盘/写文件），
+  // 不隐式转 STRING/DATA —— 连线闸 portTypeCheck 严格判：同型直连或显式 cast 到 JSON。
+  //   wq.cells       目标格/禁投格清单（pyramid target_cells/blocked → strategy/scope/data-source/submit）
+  //   wq.datasets    候选数据集清单（data-source → scope）
+  //   wq.hits        库内命中候选（vault → strategy/scope）
+  //   wq.decision    路线裁定（strategy → scope/data-source/digging/memory）
+  //   wq.fields      字段清单（scope → hypothesis）；wq.exclude 排除清单（scope → memory）
+  //   wq.exprs       表达式清单（hypothesis → launcher）
+  //   wq.launchBatch 待测批次（launcher → digging）
+  //   wq.alphas      因子记录批次（digging → gate → harden/repair/alphas-db/memory）
+  //   wq.submitResult 提交结果清单（submit → memory）
+  'wq.cells':        { family: 'V', color: 'var(--an-type-datatype-wq.cells)',        shape: 'rect', castTo: ['JSON'] },
+  'wq.datasets':     { family: 'V', color: 'var(--an-type-datatype-wq.datasets)',     shape: 'rect', castTo: ['JSON'] },
+  'wq.hits':         { family: 'V', color: 'var(--an-type-datatype-wq.hits)',         shape: 'rect', castTo: ['JSON'] },
+  'wq.decision':     { family: 'V', color: 'var(--an-type-datatype-wq.decision)',     shape: 'rect', castTo: ['JSON'] },
+  'wq.fields':       { family: 'V', color: 'var(--an-type-datatype-wq.fields)',       shape: 'rect', castTo: ['JSON'] },
+  'wq.exclude':      { family: 'V', color: 'var(--an-type-datatype-wq.exclude)',      shape: 'rect', castTo: ['JSON'] },
+  'wq.exprs':        { family: 'V', color: 'var(--an-type-datatype-wq.exprs)',        shape: 'rect', castTo: ['JSON'] },
+  'wq.launchBatch':  { family: 'V', color: 'var(--an-type-datatype-wq.launchBatch)',  shape: 'rect', castTo: ['JSON'] },
+  'wq.alphas':       { family: 'V', color: 'var(--an-type-datatype-wq.alphas)',       shape: 'rect', castTo: ['JSON'] },
+  'wq.submitResult': { family: 'V', color: 'var(--an-type-datatype-wq.submitResult)', shape: 'rect', castTo: ['JSON'] },
+  // P2-B 未连线端口补全（语义经用户 2026-12-28 确认）：
+  //   wq.state        节点/引擎状态快照（strategy/data-source/vault/pyramid 的 state_in、memory.state）
+  //   wq.matrix       点亮矩阵与配额预算（pyramid 的 matrix 入/出、matrix_meta/cell_quotas/budget）
+  //   wq.pool         库内候选池（vault 的 pool、candidates）
+  //   wq.lessons      经验与反馈（hypothesis 的 feedback/prior_art/memory_lessons、memory 的 lessons/lessons_structured）
+  //   wq.batchLedger  批次账本/统计/水位（launcher 的 packets/launch_stats/rejected/pending/ledger/watermark）
+  //   wq.variants     修复变体批次（repair.variants）
+  'wq.state':        { family: 'V', color: 'var(--an-type-datatype-wq.state)',        shape: 'rect', castTo: ['JSON'] },
+  'wq.matrix':       { family: 'V', color: 'var(--an-type-datatype-wq.matrix)',       shape: 'rect', castTo: ['JSON'] },
+  'wq.pool':         { family: 'V', color: 'var(--an-type-datatype-wq.pool)',         shape: 'rect', castTo: ['JSON'] },
+  'wq.lessons':      { family: 'V', color: 'var(--an-type-datatype-wq.lessons)',      shape: 'rect', castTo: ['JSON'] },
+  'wq.batchLedger':  { family: 'V', color: 'var(--an-type-datatype-wq.batchLedger)',  shape: 'rect', castTo: ['JSON'] },
+  'wq.variants':     { family: 'V', color: 'var(--an-type-datatype-wq.variants)',     shape: 'rect', castTo: ['JSON'] },
 };
 
 // ─── 区域枚举与跨区连接规则 (Z3 区域化端口协议) ──────────────────────────
@@ -181,6 +215,25 @@ export function portTypeCheck(srcType, dstType) {
   if (!dstDef) return { ok: false, reason: `未知目标端口类型: ${src} → ${dst}` };
   if (Array.isArray(srcDef.castTo) && srcDef.castTo.indexOf(dst) >= 0) return { ok: true };
   return { ok: false, reason: `端口类型不兼容: ${src} → ${dst}` };
+}
+
+/**
+ * 具名业务类型判定：带域命名空间（`域.名`，如 wq.alpha）且已在 PORT_TYPES 登记。
+ * 这类类型不走 STRING/DATA sink 泛型默认通道（那会把它悄悄当文本吃掉），
+ * 只认 portTypeCheck：同型直连或源类型 castTo 显式列出。
+ */
+export function isNamedPortType(type) {
+  return typeof type === 'string' && type.indexOf('.') > 0 && !!PORT_TYPES[type];
+}
+
+/** 具名业务类型的连线判据：portTypeCheck + 可读的「只可直连」清单 */
+function namedPortTypeVerdict(srcType, dstType) {
+  const r = portTypeCheck(srcType, dstType);
+  if (r.ok) return { ok: true };
+  const srcDef = PORT_TYPES[srcType];
+  const allowed = srcDef && Array.isArray(srcDef.castTo) ? [srcType, ...srcDef.castTo] : [];
+  const hint = allowed.length ? `（${srcType} 只可直连 ${allowed.join(' / ')}）` : '';
+  return { ok: false, reason: `${r.reason || `端口类型不兼容: ${srcType} → ${dstType}`}${hint}` };
 }
 
 /**
@@ -894,7 +947,12 @@ export function checkConnectionRules(params, ctx) {
   const srcType = parseHandleType(params.sourceHandle);
   const dstType = parseHandleType(params.targetHandle);
   // 1 类型（收紧后: exact/castTo; 非 cast 连线仅 STRING/DATA sink 可经泛型声明通道放行）
-  if (!checkCompatible(srcType, dstType)) {
+  // T5 收尾：具名业务类型（wq.alpha 等）由 portTypeCheck 严格判——同型或 castTo 命中才通，
+  // 不再落入 STRING/DATA sink 泛型默认放行（否则 wq.alpha 可被任意 STRING 文本口悄悄吃掉）。
+  if (isNamedPortType(srcType) || isNamedPortType(dstType)) {
+    const named = namedPortTypeVerdict(srcType, dstType);
+    if (!named.ok) return named;
+  } else if (!checkCompatible(srcType, dstType)) {
     if (dstType !== 'STRING' && dstType !== 'DATA') {
       return { ok: false, reason: `端口类型不匹配: ${srcType} → ${dstType}` };
     }
@@ -930,6 +988,8 @@ if (typeof window !== 'undefined') {
     ZONE_SET,
     SINK_GENERIC_REGISTRY,
     checkCompatible,
+    portTypeCheck,
+    isNamedPortType,
     checkZoneCompatible,
     checkSinkGeneric,
     checkNodeContract,

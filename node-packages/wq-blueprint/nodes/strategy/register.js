@@ -17,8 +17,8 @@ export const spec = {
         streak_threshold: ['INT', { widget_type: 'int', default: 3, min: 1, max: 10 }],
         family_cap: ['INT', { widget_type: 'int', default: 15, min: 1, max: 50 }],
     },
-    inputs: { state_in: 'JSON', vault_hits: 'JSON', pyramid_cells: 'JSON' },
-    outputs: { decision: 'JSON', stop: 'JSON', playbook: 'JSON' },
+    inputs: { state_in: 'wq.state', vault_hits: 'wq.hits', pyramid_cells: 'wq.cells' },
+    outputs: { decision: 'wq.decision', stop: 'JSON', playbook: 'JSON' },
     defaults: { region: 'KR', universe: 'TOP300', dataset_id: 'korea', delay: '1', target_submittable: 1, max_rounds: 10, streak_threshold: 3, family_cap: 15 },
     zone: 'main',
 };

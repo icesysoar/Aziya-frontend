@@ -17,6 +17,7 @@ export const DATA_TABLE_DEF = {
   defaults: { format: 'qb', raw: '' },
   inputs: {
     INPUT: { type: 'STRING', label: '上游数据', required: false },
+    DATA: { type: 'wq.alpha', label: '类型化数据', required: false },
   },
   outputs: {
     OUT: { type: 'wq.alpha', label: '类型化数据' },
@@ -48,7 +49,10 @@ export function register(ctx) {
       kind: 'function',
       title: '表格预览',
       executorType: 'core.data.table',
-      inputs: [{ name: 'INPUT', type: 'STRING', required: false }],
+      inputs: [
+        { name: 'INPUT', type: 'STRING', required: false },
+        { name: 'DATA', type: 'wq.alpha', required: false },
+      ],
       outputs: [
         { name: 'OUT', type: 'wq.alpha' },
         { name: 'VIEW', type: 'JSON' },

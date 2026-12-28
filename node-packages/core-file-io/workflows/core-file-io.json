@@ -1,0 +1,42 @@
+{
+  "name": "读文件 → 写结果",
+  "page": "core-file-io",
+  "version": 1,
+  "appLayout": "app",
+  "layoutRev": 1,
+  "stashed": false,
+  "uiState": {},
+  "notes": "「读文件」填绝对路径（WQ 因子行 JSON）运行出 wq.alpha 类型化数据；「写结果」把上游 DATA 按 JSON/CSV/原文写回目标文件。两处路径都要按本机实际路径改。",
+  "groups": [],
+  "nodes": [
+    {
+      "id": "read_1",
+      "type": "core.file.read",
+      "position": { "x": 140, "y": 160 },
+      "data": {
+        "nodeType": "core.file.read",
+        "widgetValues": { "path": "", "format": "qb" },
+        "status": "idle"
+      }
+    },
+    {
+      "id": "write_1",
+      "type": "core.file.write",
+      "position": { "x": 500, "y": 160 },
+      "data": {
+        "nodeType": "core.file.write",
+        "widgetValues": { "path": "", "format": "json" },
+        "status": "idle"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_read_write",
+      "source": "read_1",
+      "sourceHandle": "type:DATA:wq.alpha",
+      "target": "write_1",
+      "targetHandle": "type:DATA:JSON"
+    }
+  ]
+}

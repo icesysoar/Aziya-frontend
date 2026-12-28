@@ -8,8 +8,8 @@ export const spec = {
         review_interval: ['INT', { widget_type: 'int', default: 3, min: 1, max: 20 }],
         streak_review_threshold: ['INT', { widget_type: 'int', default: 2, min: 1, max: 10 }],
     },
-    inputs: { round_result: 'JSON', reject_delta: 'JSON', exclude_delta: 'JSON', decision: 'JSON', digging_batch: 'JSON' },
-    outputs: { state: 'JSON', lessons: 'JSON', lessons_structured: 'JSON' },
+    inputs: { round_result: 'wq.submitResult', reject_delta: 'wq.alphas', exclude_delta: 'wq.exclude', decision: 'wq.decision', digging_batch: 'wq.alphas' },
+    outputs: { state: 'wq.state', lessons: 'wq.lessons', lessons_structured: 'wq.lessons' },
     defaults: { review_interval: 3, streak_review_threshold: 2 },
     zone: 'left',
 };

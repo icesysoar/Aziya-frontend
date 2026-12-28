@@ -137,6 +137,8 @@ contextBridge.exposeInMainWorld('electron', {
   notify: (p?: { title?: string; body?: string; silent?: boolean }) => ipcRenderer.invoke('notify:show', p || {}),
   // 读本地文件文本（节点包 ctx.readFileText 用，contract-12）：入参是 pickFiles 回的绝对路径；主进程三道闸，失败回 null
   readFileText: (abs: string) => ipcRenderer.invoke('file:read-text', abs),
+  // r36 写结果文件（节点包 ctx.files.writeText 用）：绝对路径/普通文件/≤20MB 由主进程判，回 { ok, path, bytes } | { ok:false, error }
+  writeFileText: (abs: string, text: string) => ipcRenderer.invoke('file:write-text', abs, text),
   // 读本地图片为 data URL（节点包 ctx.readFileDataUrl 用）：主进程校验绝对路径/普通文件/图片白名单/大小上限
   readFileDataUrl: (abs: string, opts?: { maxBytes?: number }) => ipcRenderer.invoke('file:read-data-url', abs, opts || {}),
   // REQ-11 原生剪贴板写入（节点包 ctx.clipboard.writeText 用）：只递字符串，主进程 clipboard.writeText；非字符串主进程回 false

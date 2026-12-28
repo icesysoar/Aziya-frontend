@@ -1,0 +1,16 @@
+{
+  "specVersion": 2,
+  "id": "core-file-io",
+  "name": "文件读写节点包",
+  "version": "1.0.0",
+  "description": "提供 core.file.read 读文件 / core.file.write 写结果：把 WQ 因子 JSON 经 qb 适配器读成 wq.alpha 类型化载体（记血缘），并把类型化数据按 JSON/CSV/原文写回磁盘。",
+  "category": "原子",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "server": "server.mjs",
+  "types": ["core.file.read", "core.file.write"],
+  "workflows": ["workflows/core-file-io.json", "workflows/core-file-io-table.json"],
+  "permissions": ["files.read", "files.write"],
+  "dependencies": [{ "id": "core-data-table", "version": "1.0.0" }]
+}

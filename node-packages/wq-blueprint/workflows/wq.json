@@ -601,169 +601,169 @@
       "id": "e2",
       "source": "wq_pyramid",
       "target": "wq_strategy",
-      "sourceHandle": "type:target_cells:JSON",
-      "targetHandle": "type:pyramid_cells:JSON"
+      "sourceHandle": "type:target_cells:wq.cells",
+      "targetHandle": "type:pyramid_cells:wq.cells"
     },
     {
       "id": "e3",
       "source": "wq_data_source",
       "target": "wq_scope",
-      "sourceHandle": "type:datasets:JSON",
-      "targetHandle": "type:datasets:JSON"
+      "sourceHandle": "type:datasets:wq.datasets",
+      "targetHandle": "type:datasets:wq.datasets"
     },
     {
       "id": "e4",
       "source": "wq_vault",
       "target": "wq_strategy",
-      "sourceHandle": "type:hits:JSON",
-      "targetHandle": "type:vault_hits:JSON"
+      "sourceHandle": "type:hits:wq.hits",
+      "targetHandle": "type:vault_hits:wq.hits"
     },
     {
       "id": "e5",
       "source": "wq_vault",
       "target": "wq_scope",
-      "sourceHandle": "type:hits:JSON",
-      "targetHandle": "type:seeds:JSON"
+      "sourceHandle": "type:hits:wq.hits",
+      "targetHandle": "type:seeds:wq.hits"
     },
     {
       "id": "e6",
       "source": "wq_strategy",
       "target": "wq_scope",
-      "sourceHandle": "type:decision:JSON",
-      "targetHandle": "type:directives:JSON"
+      "sourceHandle": "type:decision:wq.decision",
+      "targetHandle": "type:directives:wq.decision"
     },
     {
       "id": "e7",
       "source": "wq_scope",
       "target": "wq_hypothesis",
-      "sourceHandle": "type:fields:JSON",
-      "targetHandle": "type:fields:JSON"
+      "sourceHandle": "type:fields:wq.fields",
+      "targetHandle": "type:fields:wq.fields"
     },
     {
       "id": "e10",
       "source": "wq_launcher",
       "target": "wq_digging",
-      "sourceHandle": "type:batch:JSON",
-      "targetHandle": "type:batch:JSON"
+      "sourceHandle": "type:batch:wq.launchBatch",
+      "targetHandle": "type:batch:wq.launchBatch"
     },
     {
       "id": "e11",
       "source": "wq_digging",
       "target": "wq_gate",
-      "sourceHandle": "type:result:JSON",
-      "targetHandle": "type:batch:JSON"
+      "sourceHandle": "type:result:wq.alphas",
+      "targetHandle": "type:batch:wq.alphas"
     },
     {
       "id": "e12",
       "source": "wq_gate",
       "target": "wq_harden",
-      "sourceHandle": "type:submittable:JSON",
-      "targetHandle": "type:pending:JSON"
+      "sourceHandle": "type:submittable:wq.alphas",
+      "targetHandle": "type:pending:wq.alphas"
     },
     {
       "id": "e13",
       "source": "wq_gate",
       "target": "wq_alphas_db",
-      "sourceHandle": "type:submittable:JSON",
-      "targetHandle": "type:submittable:JSON"
+      "sourceHandle": "type:submittable:wq.alphas",
+      "targetHandle": "type:submittable:wq.alphas"
     },
     {
       "id": "e14",
       "source": "wq_gate",
       "target": "wq_repair",
-      "sourceHandle": "type:promising:JSON",
-      "targetHandle": "type:promising:JSON"
+      "sourceHandle": "type:promising:wq.alphas",
+      "targetHandle": "type:promising:wq.alphas"
     },
     {
       "id": "e15",
       "source": "wq_gate",
       "target": "wq_alphas_db",
-      "sourceHandle": "type:promising:JSON",
-      "targetHandle": "type:promising:JSON"
+      "sourceHandle": "type:promising:wq.alphas",
+      "targetHandle": "type:promising:wq.alphas"
     },
     {
       "id": "e16",
       "source": "wq_harden",
       "target": "wq_submit",
-      "sourceHandle": "type:confirmed:JSON",
-      "targetHandle": "type:confirmed:JSON"
+      "sourceHandle": "type:confirmed:wq.alphas",
+      "targetHandle": "type:confirmed:wq.alphas"
     },
     {
       "id": "e17",
       "source": "wq_harden",
       "target": "wq_repair",
-      "sourceHandle": "type:downgrade:JSON",
-      "targetHandle": "type:promising:JSON"
+      "sourceHandle": "type:downgrade:wq.alphas",
+      "targetHandle": "type:promising:wq.alphas"
     },
     {
       "id": "e18",
       "source": "wq_submit",
       "target": "wq_memory",
-      "sourceHandle": "type:result:JSON",
-      "targetHandle": "type:round_result:JSON"
+      "sourceHandle": "type:result:wq.submitResult",
+      "targetHandle": "type:round_result:wq.submitResult"
     },
     {
       "id": "e19",
       "source": "wq_gate",
       "target": "wq_memory",
-      "sourceHandle": "type:reject:JSON",
-      "targetHandle": "type:reject_delta:JSON"
+      "sourceHandle": "type:reject:wq.alphas",
+      "targetHandle": "type:reject_delta:wq.alphas"
     },
     {
       "id": "e20",
       "source": "wq_scope",
       "target": "wq_memory",
-      "sourceHandle": "type:exclude:JSON",
-      "targetHandle": "type:exclude_delta:JSON"
+      "sourceHandle": "type:exclude:wq.exclude",
+      "targetHandle": "type:exclude_delta:wq.exclude"
     },
     {
       "id": "e21",
       "source": "wq_strategy",
       "target": "wq_memory",
-      "sourceHandle": "type:decision:JSON",
-      "targetHandle": "type:decision:JSON"
+      "sourceHandle": "type:decision:wq.decision",
+      "targetHandle": "type:decision:wq.decision"
     },
     {
       "id": "e22",
       "source": "wq_digging",
       "target": "wq_memory",
-      "sourceHandle": "type:result:JSON",
-      "targetHandle": "type:digging_batch:JSON"
+      "sourceHandle": "type:result:wq.alphas",
+      "targetHandle": "type:digging_batch:wq.alphas"
     },
     {
       "id": "e_verify_merged",
       "source": "wq_hypothesis",
       "target": "wq_launcher",
-      "sourceHandle": "type:exprs:JSON",
-      "targetHandle": "type:exprs:JSON"
+      "sourceHandle": "type:exprs:wq.exprs",
+      "targetHandle": "type:exprs:wq.exprs"
     },
     {
       "id": "e23",
       "source": "wq_strategy",
       "target": "wq_data_source",
-      "sourceHandle": "type:decision:JSON",
-      "targetHandle": "type:directives:JSON"
+      "sourceHandle": "type:decision:wq.decision",
+      "targetHandle": "type:directives:wq.decision"
     },
     {
       "id": "e24",
       "source": "wq_pyramid",
       "target": "wq_data_source",
-      "sourceHandle": "type:target_cells:JSON",
-      "targetHandle": "type:target_cells:JSON"
+      "sourceHandle": "type:target_cells:wq.cells",
+      "targetHandle": "type:target_cells:wq.cells"
     },
     {
       "id": "e25",
       "source": "wq_strategy",
       "target": "wq_digging",
-      "sourceHandle": "type:decision:JSON",
-      "targetHandle": "type:directives:JSON"
+      "sourceHandle": "type:decision:wq.decision",
+      "targetHandle": "type:directives:wq.decision"
     },
     {
       "id": "e26",
       "source": "wq_pyramid",
       "target": "wq_submit",
-      "sourceHandle": "type:blocked:JSON",
-      "targetHandle": "type:pyramid_cells:JSON"
+      "sourceHandle": "type:blocked:wq.cells",
+      "targetHandle": "type:pyramid_cells:wq.cells"
     }
   ]
 }

@@ -19,8 +19,8 @@ export const spec = {
         tvr_warn_high: ['NUMBER', { widget_type: 'number', default: '0.15', min: 0, max: 1, step: 0.01 }],
         margin_warn_pct: ['NUMBER', { widget_type: 'number', default: '10', min: 0, max: 100, step: 1 }],
     },
-    inputs: { batch: 'JSON' },
-    outputs: { submittable: 'JSON', promising: 'JSON', reject: 'JSON' },
+    inputs: { batch: 'wq.alphas' },
+    outputs: { submittable: 'wq.alphas', promising: 'wq.alphas', reject: 'wq.alphas' },
     defaults: { sharpe_min: 1.58, fitness_min: 1.0, two_year_sharpe_min: 1.6, margin_min_bp: 10, self_corr_max: 0.4, prod_corr_max: 0.7, turnover_min: 0.01, turnover_max: 0.70, yearly_required: 'true' },
     zone: 'right',
 };

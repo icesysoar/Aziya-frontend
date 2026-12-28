@@ -462,7 +462,8 @@ function checkCapabilityDeclarations(dir: string, manifest: ShellPackageManifest
   const targets = files.filter((rel) => /\.(mjs|js)$/.test(rel) && !rel.startsWith('node_modules/'))
   const fetchCall = /(?<![\w$.])fetch\s*\(/
   const fetchStreamCall = /(?<![\w$])fetchStream\s*\(/
-  const readTextCall = /(?:ctx|context|\bthis)\s*\.\s*(?:readFileText|readFileDataUrl)\s*\(|(?<![\w$.])(?:readFileText|readFileDataUrl)\s*\(/
+  const readTextCall = /(?:ctx|context|\bthis)\s*\.\s*(?:readFileText|readFileDataUrl|files\s*\.\s*readText)\s*\(|(?<![\w$.])(?:readFileText|readFileDataUrl)\s*\(/
+  const writeTextCall = /(?:ctx|context|\bthis)\s*\.\s*(?:files\s*\.\s*writeText|writeFileText)\s*\(|(?<![\w$.])(?:writeFileText|files\s*\.\s*writeText)\s*\(/
   for (const rel of targets) {
     let source = ''
     try { source = fs.readFileSync(path.join(dir, rel), 'utf8') } catch { continue }
@@ -474,6 +475,9 @@ function checkCapabilityDeclarations(dir: string, manifest: ShellPackageManifest
     }
     if (!permissions.has('files.read') && readTextCall.test(source)) {
       errors.push(`CN-02 ${rel} 使用了 readFileText/readFileDataUrl 但 manifest.permissions 未登记 files.read —— 读用户文件须登记权限`)
+    }
+    if (!permissions.has('files.write') && writeTextCall.test(source)) {
+      errors.push(`CN-03 ${rel} 使用了 files.writeText/writeFileText 但 manifest.permissions 未登记 files.write —— 写用户文件须登记权限`)
     }
   }
   return errors

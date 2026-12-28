@@ -10,9 +10,9 @@ export const spec = {
         prod_corr_max: ['NUMBER', { widget_type: 'number', default: '0.7', min: 0, max: 1, step: 0.01 }],
         pyramid_cell_cap: ['INT', { widget_type: 'int', default: 3, min: 1, max: 10 }],
     },
-    inputs: { confirmed: 'JSON', pyramid_cells: 'JSON' },
+    inputs: { confirmed: 'wq.alphas', pyramid_cells: 'wq.cells' },
     // grid_source：格位证据来自 pyramid 连线 / STATE 记忆 / 无（面板据此说明「上限是否真的生效」）。
-    outputs: { result: 'JSON', forbidden: 'JSON', grid_source: 'JSON' },
+    outputs: { result: 'wq.submitResult', forbidden: 'JSON', grid_source: 'JSON' },
     defaults: { per_region_limit: 3, self_corr_max: 0.7, prod_corr_max: 0.7, pyramid_cell_cap: 3 },
     zone: 'main',
 };

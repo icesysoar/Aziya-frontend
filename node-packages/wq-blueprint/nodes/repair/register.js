@@ -9,12 +9,12 @@ export const spec = {
         candidate_pool: ['INT', { widget_type: 'int', default: 8, min: 1, max: 20 }],
         fusion_cross_corr_max: ['NUMBER', { widget_type: 'number', default: '0.5', min: 0, max: 1, step: 0.01 }],
     },
-    inputs: { promising: 'JSON', attribution: 'JSON' },
+    inputs: { promising: 'wq.alphas', attribution: 'JSON' },
     // 2026-11-22 摘除悬空出端口 root_cause_layer：它声明了却 ① 未在 WQ_OUTPUT_MAP 登记
     // ② 执行器不产出 —— 触发 NodePackage invariant fail-fast → 整包 FAILED → 全族 wq/*
     // 类型进隐形表 → WQ 因子研究画布 15 颗节点全被 vue-flow 跳过渲染（用户看到的白屏）。
     // 将来要做「根因层」输出：端口 + OUTPUT_MAP 登记 + 执行器产出三件一次补齐再上。
-    outputs: { variants: 'JSON' },
+    outputs: { variants: 'wq.variants' },
     defaults: { repair_variant_count: 4, candidate_pool: 8, fusion_cross_corr_max: 0.5 },
     zone: 'right',
 };

@@ -71,5 +71,5 @@ export function useConnectionGuard(deps) {
             try { useToastStore().showToast('error', msg, 2600); } catch (e) { /* toast 失败不阻断连线交互 */ }
         }
 
-  return { alphaIsValidConnection, alphaIsValidConnectionSilent };
+  return { alphaIsValidConnection, alphaIsValidConnectionSilent, judgeConnection };
 }

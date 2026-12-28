@@ -20,8 +20,8 @@ export const spec = {
         // digging 执行。只在怀疑过拟合时手动开启。
         perturb_check: [['false', 'true'], { widget_type: 'combo', default: 'false' }],
     },
-    inputs: { pending: 'JSON' },
-    outputs: { confirmed: 'JSON', downgrade: 'JSON' },
+    inputs: { pending: 'wq.alphas' },
+    outputs: { confirmed: 'wq.alphas', downgrade: 'wq.alphas' },
     defaults: { stability_window: 12, stability_min: 0.7, sub_universe_list: 'TOP100,TOP300', perturb_check: 'false' },
     zone: 'right',
 };

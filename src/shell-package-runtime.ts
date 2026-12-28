@@ -127,6 +127,14 @@ export interface ShellPackageContext {
   readFileText: (abs: string) => Promise<string | null>
   /* 图片附件读取：绝对路径 + png/jpg/jpeg/gif/webp/bmp 白名单 + 默认 5MB 上限；无桌面壳回 null，越界/非法抛明确错误 */
   readFileDataUrl: (abs: string, opts?: { maxBytes?: number }) => Promise<{ path: string; name: string; mime: string; dataUrl: string; bytes: number } | null>
+  /* r36 受控文件读写口（纯加法）：
+   * - files.readText(abs) 同 ctx.readFileText（须登记 files.read）；
+   * - files.writeText(abs, text) 走 preload writeFileText → main file:write-text（绝对路径/普通文件/≤20MB，UTF-8）；
+   *   须登记 files.write（静态闸 CN-03）；失败抛可读中文错误，不静默成功 */
+  files: {
+    readText: (abs: string) => Promise<string | null>
+    writeText: (abs: string, text: string) => Promise<{ ok: true; path: string; bytes: number }>
+  }
   /* REQ-11 原生剪贴板写入（纯加法）：走 preload clipboardWriteText → main clipboard:write-text → Electron clipboard.writeText；非字符串/无桌面壳/失败回 false */
   clipboard: { writeText: (text: string) => Promise<boolean> }
   /* REQ-11 原生另存文本文件（纯加法）：走 preload saveTextFile → main file:save-text → dialog.showSaveDialog + fs.writeFile；
@@ -707,7 +715,37 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
   // 声明层：register 期只收集，register 跑完统一判（与契约闸共读同一份判据）；登记推迟到判过之后，坏包不污染全局表
   const declaredSlots: MenuContributionInput[] = []
   const declaredCaps: CapabilityRequest[] = []
+  // r36 受控文件读写口：按本包 manifest 绑权；节点 execute 也注入同一份（见 registerNode）
+  const filesApi: ShellPackageContext['files'] = {
+    async readText(abs) {
+      requireShellPermission(manifest, 'files.read', '读用户文件')
+      const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { readFileText?: (abs: string) => Promise<string | null> } }).electron : undefined
+      if (!electron?.readFileText) return null
+      try {
+        const text = await electron.readFileText(String(abs || ''))
+        return typeof text === 'string' ? text : null
+      } catch { return null }
+    },
+    async writeText(abs, text) {
+      requireShellPermission(manifest, 'files.write', '写用户文件')
+      if (typeof text !== 'string') throw new Error('文件内容必须是字符串')
+      const electron = (typeof window !== 'undefined') ? (window as unknown as { electron?: { writeFileText?: (abs: string, text: string) => Promise<{ ok?: boolean; path?: string; bytes?: number; error?: string }> } }).electron : undefined
+      if (!electron?.writeFileText) throw new Error('当前环境不支持写文件（无桌面壳）')
+      let result: { ok?: boolean; path?: string; bytes?: number; error?: string } | null
+      try {
+        result = await electron.writeFileText(String(abs || ''), text)
+      } catch (error) {
+        const raw = error instanceof Error ? error.message : String(error)
+        throw new Error(raw.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, ''))
+      }
+      if (!result || result.ok !== true) {
+        throw new Error(result && typeof result.error === 'string' && result.error ? result.error : '写文件失败')
+      }
+      return { ok: true as const, path: String(result.path || abs || ''), bytes: Number(result.bytes) || 0 }
+    },
+  }
   const baseContext: Omit<ShellPackageContext, 'clipboard' | 'saveTextFile'> = {
+    files: filesApi,
     h,
     defineComponent,
     Vue: VueRuntime,
@@ -733,14 +771,18 @@ export async function registerShellPackage(slug: string, module: ShellPackageMod
       if (definition.subgraph && (definition.widgets || definition.inputs || definition.outputs)) {
         throw new Error(`节点 ${definition.type} 同时声明了 subgraph 与普通字段（execute/widgets/inputs/outputs）：复合节点只能用 subgraph.inputs/outputs 作为接口`)
       }
-      const capability = nodeCapability(definition, manifest!)
+      // r36：节点 execute 经同源 files 注入（只给本包 manifest 允许的读写口）；其余 ctx 原样透传
+      const executeFn = typeof definition.execute === 'function'
+        ? (inputs: Record<string, unknown>, widgets: Record<string, unknown>, context: unknown) => definition.execute!(inputs, widgets, { ...(context && typeof context === 'object' ? context as Record<string, unknown> : {}), files: filesApi })
+        : undefined
+      const capability = nodeCapability(executeFn ? { ...definition, execute: executeFn } : definition, manifest!)
       const dispose = registerNodeCapability(capability)
       if (!dispose) throw new Error(`节点 ${definition.type} 被宿主拒绝注册`)
       localDisposers.push(dispose)
       // 外置包的 def.execute 与 capability.executor 是同一函数：画布真 cook 走 NODE_EXECUTORS，
       // 不接这一跳则四节点 cook 只会得到空结果 { ALL: [] }；卸载同源注销。
-      if (typeof definition.execute === 'function') {
-        setNodeExecutor(definition.type, definition.execute)
+      if (executeFn) {
+        setNodeExecutor(definition.type, executeFn)
         localDisposers.push(() => setNodeExecutor(definition.type, undefined))
       }
       const board = (capability as BoardCapability & { __shellBoard?: Component }).__shellBoard

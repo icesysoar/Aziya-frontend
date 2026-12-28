@@ -10,6 +10,7 @@ export const SHELL_PERMISSION_CATALOG: readonly ShellPermissionSpec[] = [
   { name: 'network.fetch', note: '联网：后端 context.fetchJson（静态闸 CN-01 拦代码里的 fetch）' },
   { name: 'network.stream', note: '流式联网：后端 context.fetchStream（与 network.fetch 独立，静态闸 CN-01 拦代码里的 fetch）' },
   { name: 'files.read', note: '读取用户文件文本/图片：前端 ctx.readFileText/readFileDataUrl（静态闸 CN-02）' },
+  { name: 'files.write', note: '写出结果文件：前端 ctx.files.writeText（静态闸 CN-03；绝对路径/普通文件/≤20MB）' },
   { name: 'settings.read', note: '读用户设置：后端 context.settings.read' },
   { name: 'workspace.read', note: '工作区只读：后端 context.workspace.listFiles/readFile/gitStatus' },
   { name: 'workspace.exec', note: '高风险：后端 context.workspace.runCommand 受控终端（须单独登记，默认不授予）' },

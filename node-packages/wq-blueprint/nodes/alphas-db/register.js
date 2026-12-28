@@ -21,7 +21,7 @@ export const spec = {
         //   旧图里残留的这两个参数不动（没人读 = 无害，删它反而洗掉别人图上的原始值）。
     },
     // `ingested` 入口 = **sink**：本节点从不读它，保留只为兼容旧图那条「入库 → 数据库」的接线（不破已有工作流）。
-    inputs: { ingested: 'JSON', submittable: 'JSON', promising: 'JSON' },
+    inputs: { ingested: 'JSON', submittable: 'wq.alphas', promising: 'wq.alphas' },
     outputs: { rows: 'JSON', ingested: 'JSON', skipped: 'JSON' },
     defaults: { also_store_promising: 'true' },
     zone: 'right',

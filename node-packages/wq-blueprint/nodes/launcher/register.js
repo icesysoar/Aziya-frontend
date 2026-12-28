@@ -23,8 +23,8 @@ export const spec = {
         //   满了要不要停是操作员的决定，程序替他决定就会把「满了」变成「瘫了」。
         capacity: ['INT', { widget_type: 'int', default: 0, min: 0, max: 100000 }],
     },
-    inputs: { exprs: 'JSON' },
-    outputs: { batch: 'JSON', packets: 'JSON', launch_stats: 'JSON', rejected: 'JSON', pending: 'JSON', ledger: 'JSON', watermark: 'JSON' },
+    inputs: { exprs: 'wq.exprs' },
+    outputs: { batch: 'wq.launchBatch', packets: 'wq.batchLedger', launch_stats: 'wq.batchLedger', rejected: 'wq.batchLedger', pending: 'wq.batchLedger', ledger: 'wq.batchLedger', watermark: 'wq.batchLedger' },
     defaults: { chunk_size: 10, max_wait_s: 300, drain: 'false', strict_mode: 'true', emit_at: 0, capacity: 0 },
     zone: 'right',
 };

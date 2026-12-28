@@ -28,8 +28,8 @@ export const spec = {
         batch_mode: [['single', 'batch'], { widget_type: 'combo', default: 'batch' }],
         preflight_fields: [['true', 'false'], { widget_type: 'combo', default: 'true' }],
     },
-    inputs: { batch: 'JSON', directives: 'JSON' },
-    outputs: { result: 'JSON' },
+    inputs: { batch: 'wq.launchBatch', directives: 'wq.decision' },
+    outputs: { result: 'wq.alphas' },
     // 注：longCount_th / shortCount_th 曾在此声明但**全仓零消费**（本地多空判定用写死的
     // 0.5 比例，见 executors.ts 的 balance 段；payload 里也没这两个键），已于本轮删除 ——
     // 标了却不生效的面板项是界面假话，判据住 wq-loop-closure.test.ts 的 ⑤ 组。

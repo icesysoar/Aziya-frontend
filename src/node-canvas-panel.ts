@@ -1254,6 +1254,14 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         // 同两端同端口只允许一条边：已存在就幂等返回原 id，不再造重复边（自动化反复重试不会污染图）
                         const existing = edges.value.find((edge) => edge.source === source && edge.target === target && edge.sourceHandle === resolvedSourceHandle && edge.targetHandle === resolvedTargetHandle);
                         if (existing) return String(existing.id);
+                        // 自动化连线口与拖拽共用同一把闸（judgeConnection）：类型/泛型/zone/契约/基数/环全部照判，
+                        // 拒绝时把原因写状态栏并原样抛回给调用方（此前此处直连 onConnect，绕过了整道连线校验）。
+                        const verdict = judgeConnection({ source, target, sourceHandle: resolvedSourceHandle, targetHandle: resolvedTargetHandle });
+                        if (!verdict.ok) {
+                            const reason = verdict.reason || '连线被拒绝';
+                            setStatus(reason, 'error');
+                            throw new Error(`连线被拒绝：${reason}`);
+                        }
                         const edgeId = String(onConnect({ source, target, sourceHandle: resolvedSourceHandle, targetHandle: resolvedTargetHandle }));
                         pushHistory();
                         return edgeId;
@@ -2054,7 +2062,7 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
         });
 
         // K4: 端口连接校验闸 —— 纯搬移至 use-connection-guard.ts
-        const { alphaIsValidConnection, alphaIsValidConnectionSilent } = useConnectionGuard({ nodes, edges, setStatus });
+        const { alphaIsValidConnection, alphaIsValidConnectionSilent, judgeConnection } = useConnectionGuard({ nodes, edges, setStatus });
 
         // K5: 节点模板与预设 —— 纯搬移至 use-templates.ts
         const {

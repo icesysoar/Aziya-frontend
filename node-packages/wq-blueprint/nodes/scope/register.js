@@ -23,8 +23,8 @@ export const spec = {
         // 这与「转发类」的键不同：它不转发给任何人，只在本节点被消费 ⇒ 属于真缺旋钮，补上。
         delay: [['0', '1'], { widget_type: 'combo', default: '1' }],
     },
-    inputs: { directives: 'JSON', seeds: 'JSON', target_cells: 'JSON', datasets: 'JSON' },
-    outputs: { fields: 'JSON', exclude: 'JSON' },
+    inputs: { directives: 'wq.decision', seeds: 'wq.hits', target_cells: 'wq.cells', datasets: 'wq.datasets' },
+    outputs: { fields: 'wq.fields', exclude: 'wq.exclude' },
     defaults: { follow_directives: 'true', path: 'B', dataset_id: 'korea', region: 'EUR', universe: 'TOP2500', shortlist_size: 40, instrument_type: 'EQUITY', registry_min_sharpe: 1.2, delay: '1' },
     zone: 'left',
 };
