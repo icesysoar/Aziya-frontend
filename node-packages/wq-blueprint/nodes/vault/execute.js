@@ -1,6 +1,6 @@
 // wq/vault 执行器（§7 迁移自 executors.ts；行为与原集中版 1:1）
 import { execStatusOf } from "../../shared/exec-state.js";
-import { getHttpBase, authHeaders } from "../../lib/adapters/config.js";
+import { fetchAlphaRows } from "../../shared/wq-data-plane.js";
 import { num } from "../../lib/adapters/num.js";
 import { ok, fail, pick, str, toPoolRecords } from "../../shared/exec-helpers.js";
 import { gateLine } from "../../shared/gate-source.js";
@@ -19,7 +19,8 @@ export async function vaultExec(inputs, wv, ctx) {
         let rowsRaw = [];
         let libTotal = 0;
         try {
-            const res = await fetch(`${getHttpBase()}/api/wq/alphas?limit=${scanCap}`, { headers: { ...authHeaders() } });
+            // T05：统一数据面 —— 端点不变（GET /api/wq/alphas?limit=）
+            const res = await fetchAlphaRows({ limit: scanCap });
             if (!res.ok)
                 throw new Error('HTTP ' + res.status);
             const d = (await res.json());

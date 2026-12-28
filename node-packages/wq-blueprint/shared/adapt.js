@@ -14,7 +14,7 @@ import { getHttpBase, authHeaders } from "../lib/adapters/config.js";
 import { num } from "../lib/adapters/num.js";
 import { WQ_OUTPUT_MAP, WQ_NODE_HINTS } from "../nodes/index.js";
 import { WQ_EXECUTORS } from "../nodes/index.js";
-import { readWqState, writeWqState, WQ_LESSONS_CAP } from "./state.js";
+import { readWqState, writeWqState, normalizeWqScope, WQ_LESSONS_CAP, WQ_REPAIR_VARIANTS_CAP } from "./state.js";
 /**
  * 需要 STATE 注入的节点类型（单一清单，`withState` 的唯一判据）。
  * 为什么要收成一份清单：两轮前它是四类里一条 `if` 链，两个后来者（data-source / hypothesis）
@@ -35,8 +35,9 @@ const STATE_READERS = new Set([
 /** 当轮 stop 缓存（2026-12-05 STOP 短路）：strategy 本轮新判停时，STATE 落盘的 last_stop
  *  要到**下一轮**才被下游读到 —— 同轮内 scope/hypothesis/launcher 仍会全量空转。
  *  这里以 STATE.round 为键缓存当轮判定，withState 对下游类型注入同形 state_last_stop
- *  （覆盖盘上那份），让 openingStopGuard 同轮即拦。strategy 未判停/进入新轮时失效。 */
-let roundStopReasons = null;
+ *  （覆盖盘上那份），让 openingStopGuard 同轮即拦。strategy 未判停/进入新轮时失效。
+ *  T05：按图槽分桶（键 = normalizeWqScope）—— 旧版全局单槽会让 A 图的判停串进 B 图。 */
+const roundStopReasons = new Map();
 /** 到货判定：空串不算上游连线产物——它与面板默认值同形。口径本体是 executors.ts 的 pick()
  *  （`inputs[k] !== undefined && inputs[k] !== ''`），这里补的是数据端口那一半：注入排在值袋
  *  之前，值袋里的空串照抄进来就盖掉了注入。实测病形：wq.json 的 `wq_hypothesis` 带
@@ -71,7 +72,7 @@ function sanitizeWidgets(type, wv) {
     return out;
 }
 /** STATE → 执行器入参（只有真到货的值覆盖注入；面板空串不算「已接线」） */
-export function withState(type, inputs) {
+export function withState(type, inputs, scope) {
     // 覆盖清单此前只有四类（strategy / memory / vault / pyramid），另有两类也在读 STATE，
     // 却因为**枚举漏了它们**而整段逻辑静默失效。两条都是同一个形状的病：
     // `withState` 对不在名单的 type 直接 `return inputs` ⇒ 执行器读的那个 STATE 键恒 undefined
@@ -86,7 +87,7 @@ export function withState(type, inputs) {
     //    只能走 STATE（E11 回环不画实边这条铁律正是为此），这里把它接上。
     if (!STATE_READERS.has(type))
         return inputs;
-    const s = readWqState();
+    const s = readWqState(scope);
     const base = {
         state_round: s.round,
         state_path: s.path,
@@ -128,21 +129,25 @@ export function withState(type, inputs) {
         // 执行器按 (region,category,delay) 匹配即判 over，并在 reason 里点名来源。
         return { ...base, state_forbidden_cells: s.forbidden_cells, ...wiredOnly(inputs) };
     }
-    if ((type === 'wq/scope' || type === 'wq/hypothesis' || type === 'wq/launcher') && roundStopReasons && roundStopReasons.round === s.round) {
+    if (type === 'wq/scope' || type === 'wq/hypothesis' || type === 'wq/launcher') {
         // 当轮新判停 → 注入同形 state_last_stop（覆盖盘上 null），下游头部守卫同轮即拦
-        return { ...base, state_last_stop: { round: s.round, stopReasons: roundStopReasons.reasons, report: '当轮 strategy 判停（适配层缓存）' }, ...wiredOnly(inputs) };
+        // （T05：停判缓存按图槽取 —— 旧版全局单槽会让 A 图的判停串进 B 图）
+        const cached = roundStopReasons.get(normalizeWqScope(scope));
+        if (cached && cached.round === s.round) {
+            return { ...base, state_last_stop: { round: s.round, stopReasons: cached.reasons, report: '当轮 strategy 判停（适配层缓存）' }, ...wiredOnly(inputs) };
+        }
     }
     if (type === 'wq/hypothesis') {
         // hypothesisExec 读的是 `memory_lessons`（不带 state_ 前缀，那是它自己契约里的入端口名），
         // 而 STATE 里那份叫 `state_lessons`。两个键名不同不是笔误，是跨轮注入与实边共用的
         // 同一个语义位 —— 跨轮只能走这里（实边成环），所以把 state_lessons 映射成它认的名字。
-        return { ...base, memory_lessons: s.lessons, ...wiredOnly(inputs) };
+        return { ...base, memory_lessons: s.lessons, repair_variants: s.repair_variants, ...wiredOnly(inputs) };
     }
     return { ...base, ...wiredOnly(inputs) };
 }
 /** state_patch → STATE 回写（memory 成功后；round 单调 +1，其余字段合并） */
-export function persistStatePatch(patch) {
-    const cur = readWqState();
+export function persistStatePatch(patch, scope) {
+    const cur = readWqState(scope);
     writeWqState({
         round: num(patch.round, cur.round + 1),
         path: (patch.path === 'A' || patch.path === 'B' || patch.path === 'C' ? patch.path : cur.path),
@@ -187,7 +192,9 @@ export function persistStatePatch(patch) {
         forbidden_cells: Array.isArray(patch.forbidden_cells)
             ? patch.forbidden_cells
             : cur.forbidden_cells,
-    });
+        // T05：repair 变体回流池不在 memory 补丁里 —— 写回时原样带上旧值，防止被冲掉
+        repair_variants: Array.isArray(cur.repair_variants) ? cur.repair_variants : [],
+    }, scope);
 }
 /**
  * 造一个可直接挂 capability.executor 的执行器（入参形状与引擎一致 → 注册即联动 setNodeExecutor）。
@@ -202,6 +209,9 @@ export function adaptExecutor(type) {
     // 引擎契约的 ctx 是 unknown（可被注入任意上下文）；本层只取 log 一个可选能力
     ctx = {}) => {
         const log = ctx?.log;
+        // T05：STATE 按图分槽 —— cook 上下文的 page（工作流页键）即图的身份；
+        // 无 page（单节点裸跑 / 旧调用）落默认槽，与旧版全局态同一落点。
+        const scope = ctx && typeof ctx.page === 'string' && ctx.page.trim() ? ctx.page.trim() : undefined;
         // 数据端口也要能看到值袋。原形状是「数据端口只读 inputs，旋钮才走 pick(inputs,wv)」，
         // 于是**单节点跑**（/api/run/node 与 workflow_run_node 工具面）必然丢数据：
         // T-54 把注入的 inputs 并进的是值袋（wv），而这些执行器读的是端口字典（inputs），
@@ -218,7 +228,7 @@ export function adaptExecutor(type) {
             if (shared.length)
                 portBag.queue = shared;
         }
-        const res = await exec(withState(type, portBag), wv, { log });
+        const res = await exec(withState(type, portBag, scope), wv, { log });
         // 执行器日志透传给引擎（旧树直接在 Board 内收集）
         for (const line of res.log || [])
             log?.(line);
@@ -240,7 +250,7 @@ export function adaptExecutor(type) {
                 error: r.reason ?? r.error,
             }));
             if (rejects.length > 0) {
-                const cur = readWqState();
+                const cur = readWqState(scope);
                 const seen = new Set(cur.lessons.map((l) => `${l.kind} ${l.attribution}`));
                 const fresh = rejects
                     .map((r) => ({
@@ -258,7 +268,7 @@ export function adaptExecutor(type) {
                 });
                 if (fresh.length > 0) {
                     const lessons = [...cur.lessons, ...fresh].slice(-WQ_LESSONS_CAP);
-                    writeWqState({ ...cur, lessons });
+                    writeWqState({ ...cur, lessons }, scope);
                     log?.(`[WQ] 语法门回灌 ${fresh.length} 条拒绝教训进 STATE（去重后新增；教训池 ${lessons.length}/${WQ_LESSONS_CAP}）`);
                 }
             }
@@ -280,14 +290,14 @@ export function adaptExecutor(type) {
             const reasons = Array.isArray(stop?.stopReasons) ? stop.stopReasons : [];
             if (stop && reasons.length > 0) {
                 const rec = { round: Number(stop?.round ?? 0) || 0, stopReasons: reasons, report: String(stop?.report ?? '') };
-                writeWqState({ ...readWqState(), last_stop: rec });
-                roundStopReasons = { round: Number(stop?.round ?? 0) || 0, reasons };
+                writeWqState({ ...readWqState(scope), last_stop: rec }, scope);
+                roundStopReasons.set(normalizeWqScope(scope), { round: Number(stop?.round ?? 0) || 0, reasons });
                 log?.(`[WQ] 停止判定已写入 STATE（第 ${rec.round} 轮：${reasons.join(' / ')}）⇒ 本轮下游立即短路，下一轮 strategy / memory 可读`);
             }
-            else if (readWqState().last_stop) {
+            else if (readWqState(scope).last_stop) {
                 // 本轮没判停 ⇒ 必须清掉残留，否则「已停」会挂在 STATE 里骗过下一轮开局
-                writeWqState({ ...readWqState(), last_stop: null });
-                roundStopReasons = null;
+                writeWqState({ ...readWqState(scope), last_stop: null }, scope);
+                roundStopReasons.delete(normalizeWqScope(scope));
                 log?.('[WQ] 本轮未判停 ⇒ 清除 STATE 里残留的停止态（与当轮缓存）');
             }
         }
@@ -304,7 +314,7 @@ export function adaptExecutor(type) {
         if (type === 'wq/submit') {
             const forb = Array.isArray(data.forbidden) ? data.forbidden : [];
             if (forb.length > 0) {
-                const cur = readWqState();
+                const cur = readWqState(scope);
                 const keyOf = (c) => `${c.region}|${c.category}|${c.delay}`;
                 const seen = new Set(cur.forbidden_cells.map(keyOf));
                 const fresh = forb
@@ -324,14 +334,38 @@ export function adaptExecutor(type) {
                 });
                 if (fresh.length > 0) {
                     const forbidden_cells = [...cur.forbidden_cells, ...fresh].slice(-64);
-                    writeWqState({ ...cur, forbidden_cells });
+                    writeWqState({ ...cur, forbidden_cells }, scope);
                     log?.(`[WQ] 提交舱回灌 ${fresh.length} 张禁投格进 STATE（共 ${forbidden_cells.length} 张；下一轮 pyramid 会直接避开）`);
+                }
+            }
+        }
+        // T05 · repair → hypothesis 闭环：变体经 STATE 回流（E11：跨轮不画实边 —— repair 在
+        // gate 下游，加边会把环闭成环流）。下一轮 hypothesis 的 repair 通道从这里直接取；
+        // 发射队列那条回流路（P2-1）并行不悖。
+        if (type === 'wq/repair') {
+            const kept = Array.isArray(data.variants) ? data.variants : [];
+            if (kept.length > 0) {
+                const cur = readWqState(scope);
+                const prev = Array.isArray(cur.repair_variants) ? cur.repair_variants : [];
+                const seen = new Set(prev.map((v) => String(v.expr || '')));
+                const fresh = kept
+                    .filter((v) => v && typeof v.expr === 'string' && v.expr && !seen.has(v.expr))
+                    .map((v) => ({
+                    expr: v.expr,
+                    strategy: String(v.strategy || ''),
+                    parent_id: String(v.parent_id || ''),
+                    at: new Date().toISOString(),
+                }));
+                if (fresh.length > 0) {
+                    const repair_variants = [...prev, ...fresh].slice(-WQ_REPAIR_VARIANTS_CAP);
+                    writeWqState({ ...cur, repair_variants }, scope);
+                    log?.(`[WQ] repair 回流 ${fresh.length} 条变体进 STATE（池 ${repair_variants.length}/${WQ_REPAIR_VARIANTS_CAP}）⇒ 下一轮 hypothesis 的 repair 通道直接取用`);
                 }
             }
         }
         // memory 结算：STATE 落盘（回环语义由执行承担，Board 不再自持）
         if (type === 'wq/memory' && data.state_patch) {
-            persistStatePatch(data.state_patch);
+            persistStatePatch(data.state_patch, scope);
         }
         const out = {};
         for (const [port, key] of Object.entries(map))

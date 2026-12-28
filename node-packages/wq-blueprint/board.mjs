@@ -25,7 +25,8 @@ import { createKbBaseBoard } from './kb-base-board.mjs'
 import { applyOrder as applyColOrder, moveColumn as moveCol } from './nodes/alphas-db/lib/kb-col-order.mjs'
 import { WQ_BOARD_CONFIGS } from './shared/wq-config.js'
 import { screenForQueue } from './shared/expr-gate.js'
-import { readWqState, createEmptyWqState } from './shared/state.js'
+import { readMostRecentWqState, createEmptyWqState } from './shared/state.js'
+import { resolveWqSidecarBase } from './lib/adapters/config.js'
 
 // ── 壳接口 ───────────────────────────────────────────────────────────────
 
@@ -145,9 +146,9 @@ export function wqExecutorLog(context, type) {
 // WQ sidecar（server.mjs 随壳拉起，承接原版 /api/wq/* 与 /api/run/wq/* 面）。
 // 壳后端只有 /api/board-snapshots / /api/ui-state 等 WQ 无关路由 —— 板上的 WQ 实况
 // 一律分流到 sidecar，快照口留在壳基址。
-const WQ_SIDECAR_BASE = 'http://127.0.0.1:8210'
+// T05：基址不再硬编码 —— resolveWqSidecarBase()（__WQ_SIDECAR_BASE__ 可注入，缺省 8210）
 function baseFor(path) {
-  return /^\/api\/(wq|run\/wq)\b/.test(path) ? WQ_SIDECAR_BASE : HTTP_BASE
+  return /^\/api\/(wq|run\/wq)\b/.test(path) ? resolveWqSidecarBase() : HTTP_BASE
 }
 
 // GET 节流（2026-12-07）：同 URL 3s 内共享同一 Promise —— 15 块应用态面板各自轮询同一端点时
@@ -882,8 +883,8 @@ export function makeWqBoard(h, defineComponent, config) {
         await invoke('shell_save')
       },
       // ── 快照读写（/api/board-snapshots：宿主已提供该端点）──
-      /** STATE 刷新（原版 refreshState）：执行结果变化即重读 STATE */
-      refreshState() { this.wqState = readWqState() },
+      /** STATE 刷新（原版 refreshState）：执行结果变化即重读 STATE；T05 随图分槽后跟最近 cook 的图槽 */
+      refreshState() { this.wqState = readMostRecentWqState() },
       async loadSnapshot(retry = 0) {
         const nid = this.nodeId
         if (!nid) return

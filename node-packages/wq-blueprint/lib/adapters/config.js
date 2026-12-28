@@ -22,17 +22,39 @@ export const DEFAULT_WQ_BASE = 'http://127.0.0.1:8210';
 let contextBase = '';
 /** WQ 面基址（/api/wq/*、/api/run/wq/* → 包自带 sidecar）。 */
 let wqBase = DEFAULT_WQ_BASE;
+/** T05：wqBase 是否由执行方显式注入过（setHttpBase / setWqHttpBase）。未显式注入时
+ *  getHttpBase() 走 resolveWqSidecarBase() —— 可替换执行后端配置的唯一收口。 */
+let wqBaseExplicit = false;
+/**
+ * T05：sidecar 基址解析 —— 可替换执行后端配置。
+ * 优先级：globalThis.__WQ_SIDECAR_BASE__（壳 / 调试 / 测试注入点，只认 http(s) 绝对地址）
+ * > 包内缺省 8210。入口（index.mjs）与两块 Board 不再各自硬编码地址，一律经此或
+ * setWqHttpBase 落定；缺省值仍是本文件 DEFAULT_WQ_BASE 一处（唯一合法源）。
+ */
+export function resolveWqSidecarBase() {
+    const injected = typeof globalThis !== 'undefined' ? globalThis.__WQ_SIDECAR_BASE__ : undefined;
+    if (typeof injected === 'string') {
+        const v = injected.trim().replace(/\/+$/, '');
+        if (/^https?:\/\/[^\s]+$/i.test(v))
+            return v;
+    }
+    return DEFAULT_WQ_BASE;
+}
 /** 由 v2 入口在每次执行前调用：把壳给的 backendUrl 记下来（壳面基址）。 */
 export function setHttpBase(base) {
     contextBase = String(base || '');
-    if (contextBase)
+    if (contextBase) {
         wqBase = contextBase;
+        wqBaseExplicit = true;
+    }
 }
 /** 单独改 WQ 面基址（入口在 setHttpBase 之后调用，把 /api/wq/* 指到 sidecar）。 */
 export function setWqHttpBase(base) {
     const v = String(base || '').trim();
-    if (v)
+    if (v) {
         wqBase = v;
+        wqBaseExplicit = true;
+    }
 }
 /** 读取 launcher 注入（无注入 / 注入为空时返回 null）。用 globalThis 兼容 Node 校验环境。 */
 function readInjected() {
@@ -52,7 +74,8 @@ function readToken() {
  * 显式注入（setWqHttpBase）> 执行上下文注入 > WQ sidecar 默认。
  */
 export function getHttpBase() {
-    return wqBase;
+    // 显式注入过（壳 backendUrl / 入口 setWqHttpBase）→ 用注入值；否则按可替换配置解析。
+    return wqBaseExplicit ? wqBase : resolveWqSidecarBase();
 }
 /** 壳后端基址（ui-state / board-snapshots 等壳自有路由走这里）。 */
 export function shellHttpBase() {

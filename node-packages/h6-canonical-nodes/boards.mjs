@@ -2,6 +2,7 @@
 import { H6_SESSION_LIST_APPEARANCE, H6_CONVERSATION_APPEARANCE, H6_COMPOSER_APPEARANCE, H6_CONTEXT_APPEARANCE } from './subgraphs.mjs'
 import { PRESET_IDS, presetStyleOf } from './preset-styles.mjs'
 import { mixOf, resolveBoardStyle } from './parts.mjs'
+import { blockAppearanceOf } from './block-appearance.mjs'
 
 export const BOARD_TYPES = {
   sessionList: 'canonical::session-list::1',
@@ -35,6 +36,66 @@ function boardTitle(type, presetId, widgetValues) {
 function clock(at) {
   const d = new Date(at)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** 板块外观：内联 CSS 变量串（名称:值; 拼接） */
+function appearanceVarsCss(style) {
+  const vars = style && style.style && style.style.vars
+  if (!vars || typeof vars !== 'object') return ''
+  let out = ''
+  for (const key of Object.keys(vars)) {
+    if (!/^--[a-z0-9-]+$/i.test(key)) continue
+    const value = vars[key]
+    if (typeof value !== 'string') continue
+    out += `${key}:${value};`
+  }
+  return out
+}
+
+/** 板块外观：把 style.css 每条规则的选择器限定到 [data-h6-block-appearance="<块>"] 作用域 */
+export function scopeBlockCss(css, block) {
+  const source = typeof css === 'string' ? css : ''
+  if (!source.trim()) return ''
+  const scope = `[data-h6-block-appearance="${block}"]`
+  const rules = []
+  const ruleRe = /([^{}]+)\{([^{}]*)\}/g
+  let match = ruleRe.exec(source)
+  while (match) {
+    const selectors = match[1].split(',').map((s) => s.trim()).filter(Boolean)
+    const body = match[2].trim()
+    if (selectors.length && body) {
+      const scoped = []
+      for (const sel of selectors) {
+        if (sel.startsWith('@')) continue
+        if (sel === ':root' || sel === ':host' || sel === 'body' || sel === 'html') scoped.push(scope)
+        else if (sel.includes('&')) scoped.push(sel.replace(/&/g, scope))
+        else scoped.push(`${scope} ${sel}`)
+      }
+      if (scoped.length) rules.push(`${scoped.join(', ')} { ${body} }`)
+    }
+    match = ruleRe.exec(source)
+  }
+  return rules.join('\n')
+}
+
+/** 板块外观根元素：统一类名/块标记/基础布局 + 变量 + 作用域 CSS 标签 */
+function appearanceRoot(h, block, style, panel) {
+  const scoped = scopeBlockCss(style && style.style && style.style.css, block)
+  const cssNode = scoped ? h('style', { 'data-h6-block-appearance-css': '' }, scoped) : null
+  const varsCss = appearanceVarsCss(style)
+  const rootStyle = 'height:100%;min-height:0;display:flex;flex-direction:column;' + varsCss
+  const props = {
+    class: 'h6-block-appearance',
+    'data-h6-block-appearance': block,
+    'style': rootStyle,
+  }
+  // 兼容既有断言：壳面板根上的 data-wb-* 结构属性同步到外观根，旧读法仍能读到
+  if (panel && typeof panel === 'object' && panel.props && typeof panel.props === 'object') {
+    for (const key of Object.keys(panel.props)) {
+      if (key.startsWith('data-wb-') && panel.props[key] !== undefined) props[key] = panel.props[key]
+    }
+  }
+  return h('div', props, cssNode ? [cssNode, panel] : [panel])
 }
 
 /** 包内最小会话存储：会话列表 / 对话 / 输入栏 / 上下文四块板共享同一份数据源与当前选择（不写盘） */
@@ -129,6 +190,7 @@ export function createBoardStore() {
 
 export function createH6Boards(ctx) {
   const { defineComponent, panels } = ctx
+  const h = ctx.h
   const store = createBoardStore()
   const baseProps = ['block', 'value', 'node', 'outputs', 'inputs', 'widgetValues', 'isRunning', 'onNodeEvent', 'onStop']
 
@@ -156,7 +218,7 @@ export function createH6Boards(ctx) {
           return boardPresetOf(this.node)
         },
         skin() {
-          return resolveBoardStyle(this.preset(), mixOf(this.node, this.widgetValues))
+          return resolveBoardStyle(this.preset(), mixOf(this.node, this.widgetValues), blockAppearanceOf(this.node))
         },
         titleOf(type) {
           return boardTitle(type, this.preset(), this.widgetValues || {})
@@ -179,35 +241,90 @@ export function createH6Boards(ctx) {
           }
           return out
         },
-        composerOf(style) {
+        composerOf(style, descriptor) {
           const c = style.composer
+          const ap = descriptor && typeof descriptor === 'object' ? descriptor : null
+          const text = (ap && ap.text && typeof ap.text === 'object') ? ap.text : {}
+          const controls = (ap && ap.controls && typeof ap.controls === 'object') ? ap.controls : {}
+          const menus = (ap && ap.menus && typeof ap.menus === 'object') ? ap.menus : {}
+          const ctrlOf = (id) => (controls[id] && typeof controls[id] === 'object' ? controls[id] : {})
+          const hiddenOf = (id) => ctrlOf(id).visible === false
+          const labelOf = (id, ...candidates) => {
+            const ch = ctrlOf(id)
+            for (const value of [ch.label, ...candidates]) {
+              if (typeof value === 'string') return value
+            }
+            return ''
+          }
+          const tools = Array.isArray(menus.tools) ? menus.tools : (c.tools || [])
+          const autoMenu = Array.isArray(menus.autoMenu) ? menus.autoMenu : c.autoMenu
+          const agentMenu = Array.isArray(menus.agentMenu) ? menus.agentMenu : c.agentMenu
+          const modelMenu = Array.isArray(menus.modelMenu) ? menus.modelMenu : c.modelMenu
+          const plusHidden = hiddenOf('plus')
+          const sendLabel = labelOf('send', text.sendLabel, c.sendLabel)
+          const autoLabel = labelOf('autoApprove', text.approvalLabel, c.approvalLabel)
+          const agentLabel = labelOf('agent', text.agentLabel, c.agentLabel)
+          const modelLabel = labelOf('model', text.modelLabel, c.modelLabel)
           const node = this
-          return {
+          const decorate = (base, id) => {
+            const ch = ctrlOf(id)
+            if (typeof ch.label === 'string') base.label = ch.label
+            if (typeof ch.icon === 'string') base.icon = ch.icon
+            if (typeof ch.title === 'string') {
+              if (id === 'autoApprove') base.menuTitle = ch.title
+              else base.title = ch.title
+            }
+            return base
+          }
+          const out = {
             value: this.draft,
-            placeholder: c.placeholder,
-            footer: c.footer,
+            placeholder: typeof text.placeholder === 'string' ? text.placeholder : c.placeholder,
+            footer: hiddenOf('footer') ? '' : (typeof text.footer === 'string' ? text.footer : c.footer),
             onInput: (v) => { this.draft = String(v ?? '') },
-            send: {
-              label: c.sendLabel,
-              onSend: () => {
-                const msg = store.addMessage(node.draft)
-                if (!msg) return
-                publish(node, { OUT: { role: 'user', content: msg.content, model: msg.model, agent: msg.agent, auto: msg.auto } })
-                node.draft = ''
-              },
-            },
-            menu: (c.tools || []).map((t) => ({ id: t.id, label: t.label })),
-            onMenuSelect: (id) => {
-              const hit = (c.tools || []).find((t) => t.id === id)
+            send: hiddenOf('send')
+              ? { hidden: true }
+              : {
+                  label: sendLabel,
+                  onSend: () => {
+                    const msg = store.addMessage(node.draft)
+                    if (!msg) return
+                    publish(node, { OUT: { role: 'user', content: msg.content, model: msg.model, agent: msg.agent, auto: msg.auto } })
+                    node.draft = ''
+                  },
+                },
+            menu: plusHidden ? [] : tools.map((t) => ({ id: t.id, label: t.label })),
+          }
+          if (!plusHidden) {
+            out.onMenuSelect = (id) => {
+              const hit = tools.find((t) => t.id === id)
               if (!hit) return
               const act = store.addActivity(hit.label)
               publish(node, { OUT: { action: hit.id, label: hit.label, file: act } })
-            },
-            autoApprove: c.approvalLabel ? this.choiceOf('auto', c.autoMenu, c.approvalLabel) : undefined,
-            agent: c.agentLabel ? this.choiceOf('agent', c.agentMenu, c.agentLabel) : undefined,
-            model: c.modelLabel ? this.choiceOf('model', c.modelMenu, c.modelLabel) : undefined,
-            microphone: c.microphone,
+            }
           }
+          out.autoApprove = !hiddenOf('autoApprove') && autoLabel
+            ? decorate(this.choiceOf('auto', autoMenu, autoLabel), 'autoApprove')
+            : undefined
+          out.agent = !hiddenOf('agent') && agentLabel
+            ? decorate(this.choiceOf('agent', agentMenu, agentLabel), 'agent')
+            : undefined
+          out.model = !hiddenOf('model') && modelLabel
+            ? decorate(this.choiceOf('model', modelMenu, modelLabel), 'model')
+            : undefined
+          const micCtrl = ctrlOf('microphone')
+          let microphone = hiddenOf('microphone') ? undefined : c.microphone
+          if (microphone && typeof microphone === 'object') {
+            if (typeof micCtrl.icon === 'string' || typeof micCtrl.title === 'string' || typeof micCtrl.label === 'string') {
+              const next = { ...microphone }
+              if (typeof micCtrl.icon === 'string') next.icon = micCtrl.icon
+              if (typeof micCtrl.title === 'string') next.title = micCtrl.title
+              else if (typeof micCtrl.label === 'string') next.title = micCtrl.label
+              microphone = next
+            }
+          }
+          out.microphone = microphone
+          if (ap && Array.isArray(ap.order)) out.order = ap.order.slice()
+          return out
         },
       },
       ...extra,
@@ -219,6 +336,12 @@ export function createH6Boards(ctx) {
     render() {
       const style = this.skin()
       const s = style.sessionList
+      const ap = style.descriptor && typeof style.descriptor === 'object' ? style.descriptor : null
+      const text = (ap && ap.text && typeof ap.text === 'object') ? ap.text : {}
+      const items = (ap && ap.items && typeof ap.items === 'object') ? ap.items : {}
+      const controls = (ap && ap.controls && typeof ap.controls === 'object') ? ap.controls : {}
+      const ctrlOf = (id) => (controls[id] && typeof controls[id] === 'object' ? controls[id] : {})
+      const pickText = (key, fallback) => (typeof text[key] === 'string' ? text[key] : fallback)
       const query = String(this.query ?? '').trim().toLowerCase()
       const current = this.widgetValues && this.widgetValues.search
       const rows = this.snap.sessions
@@ -234,42 +357,51 @@ export function createH6Boards(ctx) {
           },
         }))
         .filter((x) => !query || String(x.title).toLowerCase().includes(query))
-      const nav = (s.nav || []).map((n) => ({
+      const navSource = Array.isArray(items.nav) ? items.nav : (s.nav || [])
+      const footerSource = Array.isArray(items.footer) ? items.footer : (s.footer || [])
+      const nav = navSource.map((n) => ({
         ...n,
         onClick: () => {
           const act = store.addActivity(n.label)
           publish(this, { OUT: { nav: n.id, label: n.label, file: act } })
         },
       }))
-      const footer = (s.footer || []).map((n) => ({
+      const footer = footerSource.map((n) => ({
         ...n,
         onClick: () => { publish(this, { OUT: { footer: n.id, label: n.label } }) },
       }))
-      return panels.taskList({
+      const searchHidden = ctrlOf('search').visible === false
+      const newHidden = ctrlOf('new').visible === false
+      const params = {
         skin: style.skin,
         parts: s.parts,
         brand: s.parts.brand,
         badge: s.badge,
         nav,
         footer,
-        barLabel: s.parts.barLabel,
-        title: this.titleOf(BOARD_TYPES.sessionList),
+        barLabel: pickText('barLabel', s.parts.barLabel),
+        title: pickText('title', this.titleOf(BOARD_TYPES.sessionList)),
         view: 'tasks',
         onSelectView: () => {},
-        newLabel: s.newLabel,
-        onNew: () => {
+        newLabel: pickText('newLabel', s.newLabel),
+        search: searchHidden
+          ? undefined
+          : {
+              value: this.query || (typeof current === 'string' ? current : ''),
+              placeholder: pickText('searchPlaceholder', s.searchPlaceholder),
+              shortcut: pickText('searchShortcut', s.searchShortcut),
+              onInput: (v) => { this.query = String(v ?? '') },
+            },
+        projects: rows.length ? [{ key: 'h6-sessions', name: pickText('projectName', s.projectName), sessions: rows }] : [],
+        emptyText: pickText('emptyText', s.emptyText),
+      }
+      if (!newHidden) {
+        params.onNew = () => {
           const created = store.newSession()
           publish(this, { OUT: created })
-        },
-        search: {
-          value: this.query || (typeof current === 'string' ? current : ''),
-          placeholder: s.searchPlaceholder,
-          shortcut: s.searchShortcut,
-          onInput: (v) => { this.query = String(v ?? '') },
-        },
-        projects: rows.length ? [{ key: 'h6-sessions', name: s.projectName, sessions: rows }] : [],
-        emptyText: s.emptyText,
-      })
+        }
+      }
+      return appearanceRoot(h, 'sessionList', style, panels.taskList(params))
     },
   }))
 
@@ -277,6 +409,10 @@ export function createH6Boards(ctx) {
     name: 'H6BoardConversation',
     render() {
       const style = this.skin()
+      const conv = style.conversation
+      const ap = style.descriptor && typeof style.descriptor === 'object' ? style.descriptor : null
+      const text = (ap && ap.text && typeof ap.text === 'object') ? ap.text : {}
+      const items = (ap && ap.items && typeof ap.items === 'object') ? ap.items : {}
       const active = this.snap.sessions.find((x) => x.id === this.snap.activeId)
       const messages = (active ? active.messages : []).map((m) => ({
         id: m.id,
@@ -284,23 +420,43 @@ export function createH6Boards(ctx) {
         content: m.content,
         time: clock(m.at),
       }))
-      return panels.agentChat({
+      let welcome = conv.welcome
+      if (welcome && typeof welcome === 'object') {
+        const next = { ...welcome }
+        if (typeof text.title === 'string') next.title = text.title
+        if (Array.isArray(items.suggestions)) {
+          next.suggestions = items.suggestions.map((x) => ({
+            id: x.id || x.title || x.label || '',
+            title: x.title || x.label || '',
+            detail: x.detail || x.description || '',
+          }))
+        }
+        welcome = next
+      }
+      const ideShortcuts = Array.isArray(items.ideShortcuts)
+        ? items.ideShortcuts.map((x) => ({
+            label: x.label || x.title || '',
+            shortcut: x.shortcut,
+            description: x.description || x.detail,
+          }))
+        : conv.ideShortcuts
+      return appearanceRoot(h, 'conversation', style, panels.agentChat({
         skin: style.skin,
-        parts: style.conversation.parts,
-        brand: style.conversation.parts.brand,
-        tabs: style.conversation.tabs,
-        activeTab: style.conversation.activeTab,
-        title: this.titleOf(BOARD_TYPES.conversation),
+        parts: conv.parts,
+        brand: conv.parts.brand,
+        tabs: conv.tabs,
+        activeTab: conv.activeTab,
+        title: typeof text.title === 'string' ? text.title : this.titleOf(BOARD_TYPES.conversation),
         badge: style.badge,
-        emptyText: style.conversation.emptyText,
-        welcome: style.conversation.welcome,
-        ideShortcuts: style.conversation.ideShortcuts,
+        emptyText: typeof text.emptyText === 'string' ? text.emptyText : conv.emptyText,
+        welcome,
+        ideShortcuts,
         onSuggestion: (_id, title) => {
           const msg = store.addMessage(String(title || ''))
           if (msg) publish(this, { OUT: { role: 'user', content: msg.content, model: msg.model, agent: msg.agent, auto: msg.auto } })
         },
         messages,
-      })
+      }))
     },
   }))
 
@@ -308,7 +464,7 @@ export function createH6Boards(ctx) {
     name: 'H6BoardComposer',
     render() {
       const style = this.skin()
-      return panels.agentChat({
+      return appearanceRoot(h, 'composer', style, panels.agentChat({
         skin: style.skin,
         parts: style.composer.parts,
         brand: style.composer.parts.brand,
@@ -316,8 +472,8 @@ export function createH6Boards(ctx) {
         badge: style.badge,
         emptyText: style.composer.placeholder,
         messages: [],
-        composer: this.composerOf(style),
-      })
+        composer: this.composerOf(style, style.descriptor || null),
+      }))
     },
   }))
 
@@ -326,8 +482,16 @@ export function createH6Boards(ctx) {
     render() {
       const style = this.skin()
       const s = style.context
+      const ap = style.descriptor && typeof style.descriptor === 'object' ? style.descriptor : null
+      const text = (ap && ap.text && typeof ap.text === 'object') ? ap.text : {}
+      const items = (ap && ap.items && typeof ap.items === 'object') ? ap.items : {}
+      const controls = (ap && ap.controls && typeof ap.controls === 'object') ? ap.controls : {}
+      const ctrlOf = (id) => (controls[id] && typeof controls[id] === 'object' ? controls[id] : {})
+      const filesHidden = ctrlOf('files').visible === false
+      const toolsHidden = ctrlOf('tools').visible === false
       const active = this.snap.sessions.find((x) => x.id === this.snap.activeId)
-      const quickActions = s.quickActions.map((a) => ({
+      const quickSource = Array.isArray(items.quickActions) ? items.quickActions : (s.quickActions || [])
+      const quickActions = quickSource.map((a) => ({
         id: a.id,
         label: a.label,
         icon: a.icon,
@@ -344,26 +508,40 @@ export function createH6Boards(ctx) {
           publish(this, { OUT: { action: a.id, label: a.label, item } })
         },
       }))
-      const files = this.snap.files.map((f) => ({ id: f.id, rel: f.name, path: f.path, onRemove: () => store.removeFile(f.id) }))
-      const tools = this.snap.activities.map((a) => ({ id: a.id, name: a.name, status: a.status }))
+      const files = filesHidden
+        ? []
+        : this.snap.files.map((f) => ({ id: f.id, rel: f.name, path: f.path, onRemove: () => store.removeFile(f.id) }))
+      const tools = toolsHidden
+        ? []
+        : this.snap.activities.map((a) => ({ id: a.id, name: a.name, status: a.status }))
+      const tabs = Array.isArray(items.tabs)
+        ? items.tabs.map((t) => ({ id: t.id, label: t.label || t.title || t.id, icon: t.icon }))
+        : s.tabs
+      const activeTab = tabs && tabs.length
+        ? (tabs.some((t) => t.id === s.activeTab) ? s.activeTab : tabs[0].id)
+        : s.activeTab
+      const empty = { ...(s.empty && typeof s.empty === 'object' ? s.empty : {}) }
+      if (typeof text.emptyTitle === 'string') empty.title = text.emptyTitle
+      else if (typeof text.emptyText === 'string') empty.title = text.emptyText
+      if (typeof text.emptyDetail === 'string') empty.detail = text.emptyDetail
       const progress = s.progress
         ? { ...s.progress, label: `已完成 ${tools.length}/${tools.length}` }
         : undefined
-      return panels.context({
+      return appearanceRoot(h, 'context', style, panels.context({
         skin: style.skin,
         parts: s.parts,
         brand: s.parts.brand,
-        tabs: s.tabs,
-        activeTab: s.activeTab,
-        title: this.titleOf(BOARD_TYPES.context),
+        tabs,
+        activeTab,
+        title: typeof text.title === 'string' ? text.title : this.titleOf(BOARD_TYPES.context),
         count: active ? active.messages.length : 0,
         toolCount: tools.length,
         progress,
         quickActions,
         files,
         tools,
-        empty: s.empty,
-      })
+        empty,
+      }))
     },
   }))
 

@@ -1,0 +1,410 @@
+// @vitest-environment jsdom
+// H6 板块外观描述符消费：应用态 Board 吃描述符（根元素 / 内联 CSS 变量 / 作用域 CSS / 文案项覆盖）
+// 与输入栏控件显隐/重排（壳 agentChat composer.order）
+import { defineComponent, h } from 'vue'
+import { mount } from '@vue/test-utils'
+import { describe, expect, it } from 'vitest'
+import { shellWorkbenchPanels } from './workbench-panels.ts'
+import { createH6Boards } from '../node-packages/h6-canonical-nodes/boards.mjs'
+import { resolveBoardStyle } from '../node-packages/h6-canonical-nodes/parts.mjs'
+
+const resolveStyle = resolveBoardStyle as (preset: string, mix?: unknown, descriptor?: unknown) => any
+
+const TYPES = [
+  'canonical::session-list::1',
+  'canonical::conversation::1',
+  'canonical::composer::1',
+  'canonical::context::1',
+]
+const MAP: Record<string, string> = {
+  'canonical::session-list::1': 'sessionList',
+  'canonical::conversation::1': 'conversation',
+  'canonical::composer::1': 'composer',
+  'canonical::context::1': 'context',
+}
+
+function createSuite(publishOutputs: (id: string, payload: unknown) => void = () => {}) {
+  const boards = createH6Boards({
+    h, defineComponent,
+    panels: shellWorkbenchPanels,
+    controls: {},
+    manifest: { id: 'h6-canonical-nodes', types: TYPES },
+    log: { info() {}, warn() {}, error() {} },
+    publishOutputs,
+    registerNode() {},
+  } as never) as Record<string, any>
+  const render = (type: string, opts: { preset?: string; mix?: unknown; descriptor?: unknown } = {}) => {
+    const widgetValues = {}
+    const data: Record<string, unknown> = { h6PresetId: opts.preset || 'fifth', widgetValues }
+    if (opts.mix !== undefined) data.h6Mix = opts.mix
+    if (opts.descriptor !== undefined) data.blockAppearance = opts.descriptor
+    const props = {
+      block: { id: 'h6_node', nodeId: 'h6_node', blockType: type, nodeType: type, title: '规范节点', widgetValues },
+      node: { id: 'h6_node', type, data },
+      widgetValues, inputs: {}, outputs: {}, value: null, isRunning: false, controls: {},
+    }
+    const wrapper = mount(defineComponent({ render: () => h(boards[MAP[type]], props) }))
+    return wrapper
+  }
+  return { render }
+}
+
+function controlOrder(root: Element): string[] {
+  const tools = root.querySelector('.an-wb-chat__tools')
+  if (!tools) return []
+  const out: string[] = []
+  for (const el of Array.from(tools.children)) {
+    const attrs = [
+      ['data-composer-more', 'plus'],
+      ['data-composer-approve', 'autoApprove'],
+      ['data-composer-agent', 'agent'],
+      ['data-composer-model', 'model'],
+      ['data-composer-mic', 'microphone'],
+    ] as const
+    let hit = ''
+    for (const [attr, id] of attrs) if (el.hasAttribute(attr)) hit = id
+    if (el.classList.contains('an-wb-chat__send')) hit = 'send'
+    if (hit) out.push(hit)
+  }
+  return out
+}
+
+describe('H6 板块外观描述符：应用态 Board 消费与输入栏控件重排', () => {
+  it('1. 不传描述符：resolveBoardStyle 与现状逐字段一致，不夹带描述符字段', () => {
+    const plain = resolveBoardStyle('fifth', null) as any
+    const withNull = resolveBoardStyle('fifth', null, null) as any
+    expect(withNull).toEqual(plain)
+    expect(Object.keys(plain).sort()).toEqual(['badge', 'brand', 'composer', 'context', 'conversation', 'sessionList', 'skin'].sort())
+    expect(plain).not.toHaveProperty('descriptor')
+    expect(plain).not.toHaveProperty('appearance')
+    expect(plain).not.toHaveProperty('text')
+    expect(plain.composer.parts).toEqual({ head: 'default', density: 'normal', radius: 'md', brand: '', composer: 'card' })
+  })
+
+  it('2. 不传描述符：输入栏控件默认顺序与现状一致（plus→approve→agent→model→mic→send）', () => {
+    const { render } = createSuite()
+    const wb = render('canonical::composer::1', { preset: 'workbuddy' })
+    expect(controlOrder(wb.element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'microphone', 'send'])
+    expect(wb.find('.an-wb-chat__footer').exists()).toBe(false)
+    // 空数组 order 也保持现状
+    const empty = mount(defineComponent({ render: () => shellWorkbenchPanels.agentChat({
+      title: 'T', messages: [], composer: {
+        value: '', placeholder: 'P', order: [],
+        menu: [{ id: 'a', label: 'A' }],
+        onMore: () => {},
+        autoApprove: { label: '自动' },
+        agent: { label: 'Agent' },
+        model: { label: 'M' },
+        microphone: { title: '语音' },
+        send: { label: '发送', onSend: () => {} },
+      } as never,
+    }) as never }))
+    expect(controlOrder(empty.element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'microphone', 'send'])
+    empty.unmount(); wb.unmount()
+  })
+
+  it('3. 描述符隐藏输入栏控件：六控件与 footer 均不渲染', () => {
+    const { render } = createSuite()
+    const w = render('canonical::composer::1', {
+      preset: 'workbuddy',
+      descriptor: {
+        controls: {
+          plus: { visible: false },
+          autoApprove: { visible: false },
+          agent: { visible: false },
+          model: { visible: false },
+          microphone: { visible: false },
+          send: { visible: false },
+          footer: { visible: false },
+        },
+      },
+    })
+    expect(w.find('[data-composer-more]').exists()).toBe(false)
+    expect(w.find('[data-composer-approve]').exists()).toBe(false)
+    expect(w.find('[data-composer-agent]').exists()).toBe(false)
+    expect(w.find('[data-composer-model]').exists()).toBe(false)
+    expect(w.find('[data-composer-mic]').exists()).toBe(false)
+    expect(w.find('.an-wb-chat__send').exists()).toBe(false)
+    expect(w.find('.an-wb-chat__footer').exists()).toBe(false)
+    expect(w.find('[data-composer-menu="plus"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('4. 描述符重排输入栏控件：未列出补后、未知忽略、重复去重', () => {
+    const { render } = createSuite()
+    const w = render('canonical::composer::1', {
+      preset: 'workbuddy',
+      descriptor: { order: ['send', 'microphone', 'bogus', 'plus', 'send'] },
+    })
+    expect(controlOrder(w.element)).toEqual(['send', 'microphone', 'plus', 'autoApprove', 'agent', 'model'])
+    // 隐藏与重排叠加：隐藏项不占位
+    const w2 = render('canonical::composer::1', {
+      preset: 'workbuddy',
+      descriptor: { order: ['model', 'plus'], controls: { send: { visible: false }, autoApprove: { visible: false } } },
+    })
+    expect(controlOrder(w2.element)).toEqual(['model', 'plus', 'agent', 'microphone'])
+    w.unmount(); w2.unmount()
+  })
+
+  it('5. 描述符改输入栏标签/图标/标题与占位/底部文案', () => {
+    const { render } = createSuite()
+    const w = render('canonical::composer::1', {
+      preset: 'fifth',
+      descriptor: {
+        text: {
+          placeholder: '新占位文案',
+          sendLabel: '发出去',
+          approvalLabel: '全自动审批',
+          agentLabel: '编码助手',
+          modelLabel: '极速模型',
+          footer: '12 tokens',
+        },
+        controls: {
+          autoApprove: { icon: 'lock', title: '审批标题' },
+          microphone: { title: '按住说话', icon: 'mic' },
+          agent: { label: '领航员', icon: 'robot' },
+        },
+      },
+    })
+    expect(w.find('textarea').attributes('placeholder')).toBe('新占位文案')
+    expect(w.find('.an-wb-chat__send').attributes('aria-label')).toBe('发出去')
+    expect(w.find('[data-composer-approve]').text()).toContain('全自动审批')
+    expect(w.find('[data-composer-agent]').text()).toContain('领航员')
+    expect(w.find('[data-composer-model]').text()).toContain('极速模型')
+    expect(w.find('.an-wb-chat__footer').text()).toContain('12 tokens')
+    w.unmount()
+  })
+
+  it('6. 描述符整体替换四组菜单数组', () => {
+    const published: unknown[] = []
+    const { render } = createSuite((_id, payload) => published.push(payload))
+    const w = render('canonical::composer::1', {
+      preset: 'fifth',
+      descriptor: {
+        menus: {
+          tools: [{ id: 't1', label: '自定义工具甲' }],
+          autoMenu: [{ id: 'a1', label: '审批甲' }],
+          agentMenu: [{ id: 'g1', label: '助手甲' }],
+          modelMenu: [{ id: 'auto', label: '自动', variant: 'auto' }, { id: 'm1', label: '模型甲', group: '组甲', provider: 'p' }],
+        },
+      },
+    })
+    expect(w.find('[data-composer-menu="plus"]').text()).toContain('自定义工具甲')
+    expect(w.find('[data-composer-menu="plus"]').text()).not.toContain('附件')
+    expect(w.find('[data-composer-menu="approve"]').text()).toContain('审批甲')
+    expect(w.find('[data-composer-menu="agent"]').text()).toContain('助手甲')
+    expect(w.find('[data-composer-menu="model"]').text()).toContain('模型甲')
+    expect(w.find('[data-composer-menu="model"]').text()).not.toContain('Claude Sonnet')
+    // 菜单条目回调仍通：点 plus 菜单自定义项
+    const btn = w.findAll('[data-composer-menu="plus"] button').find((b) => b.text().includes('自定义工具甲'))
+    expect(btn).toBeTruthy()
+    btn!.trigger('click')
+    expect(published.length).toBeGreaterThan(0)
+    w.unmount()
+  })
+
+  it('7. 会话列表描述符：文案覆盖、导航/底部替换、搜索与新建显隐', () => {
+    const { render } = createSuite()
+    const w = render('canonical::session-list::1', {
+      preset: 'workbuddy',
+      descriptor: {
+        text: {
+          title: '自定义列表标题',
+          newLabel: '开新局',
+          searchPlaceholder: '搜点什么',
+          searchShortcut: 'Ctrl+F',
+          projectName: '我的项目',
+          emptyText: '空空如也',
+          barLabel: '分区',
+        },
+        items: {
+          nav: [{ id: 'n1', label: '导航甲', icon: 'folder' }],
+          footer: [{ id: 'f1', label: '底部甲', icon: 'robot' }],
+        },
+      },
+    })
+    expect(w.find('.an-wb-tasklist__new').text()).toContain('开新局')
+    expect(w.find('.an-wb-tasklist__search input').attributes('placeholder')).toBe('搜点什么')
+    expect(w.find('.an-wb-tasklist__search').text()).toContain('Ctrl+F')
+    expect(w.find('[data-part-nav] [data-nav="n1"]').text()).toContain('导航甲')
+    expect(w.find('[data-part-nav] [data-nav="discover"]').exists()).toBe(false)
+    expect(w.find('[data-part-footer] [data-footer="f1"]').text()).toContain('底部甲')
+    expect(w.find('[data-part-footer] [data-footer="user"]').exists()).toBe(false)
+    // 无会话时项目区不渲染，空态文案可见
+    expect(w.text()).toContain('空空如也')
+    expect(w.find('.an-wb-tasklist__bar').text()).toContain('分区')
+
+    const hidden = render('canonical::session-list::1', {
+      preset: 'workbuddy',
+      descriptor: { controls: { search: { visible: false }, new: { visible: false } } },
+    })
+    expect(hidden.find('.an-wb-tasklist__search').exists()).toBe(false)
+    expect(hidden.find('.an-wb-tasklist__new').exists()).toBe(false)
+    w.unmount(); hidden.unmount()
+  })
+
+  it('8. 主对话描述符：标题/空态/IDE 快捷/欢迎文案覆盖', () => {
+    const { render } = createSuite()
+    const hero = render('canonical::conversation::1', {
+      preset: 'fifth',
+      descriptor: {
+        text: { title: '新对话标题' },
+        items: {
+          suggestions: [{ id: 's1', title: '建议甲', detail: '说明甲' }],
+        },
+      },
+    })
+    expect(hero.find('.an-wb-chat__title').text()).toBe('新对话标题')
+    expect(hero.find('.an-wb-chat__welcome h1').text()).toBe('新对话标题')
+    expect(hero.find('[data-suggestion="s1"]').text()).toContain('建议甲')
+    expect(hero.find('[data-suggestion="fifth-map"]').exists()).toBe(false)
+
+    const empty = render('canonical::conversation::1', {
+      preset: 'workbuddy',
+      descriptor: {
+        text: { title: '空态标题', emptyText: '自定义空态文案' },
+        items: { ideShortcuts: [{ label: '快捷甲', shortcut: 'Ctrl+J', description: '说明' }] },
+      },
+    })
+    expect(empty.find('.an-wb-chat__title').text()).toBe('空态标题')
+    expect(empty.find('.an-wb-state--empty').text()).toContain('自定义空态文案')
+    expect(empty.find('[data-wb-ide-shortcuts]').text()).toContain('快捷甲')
+    expect(empty.find('[data-wb-ide-shortcuts]').text()).toContain('Ctrl+J')
+    hero.unmount(); empty.unmount()
+  })
+
+  it('9. 上下文侧栏描述符：标题/空态/快捷动作/标签页/文件与工具显隐', async () => {
+    const { render } = createSuite()
+    const w = render('canonical::context::1', {
+      preset: 'fifth',
+      descriptor: {
+        text: { title: '上下文标题', emptyTitle: '没有东西', emptyDetail: '先加点文件' },
+        items: {
+          quickActions: [
+            { id: 'add_file_now', label: '加文件', icon: 'file' },
+            { id: 'run_tool_now', label: '跑工具', icon: 'terminal' },
+          ],
+        },
+      },
+    })
+    expect(w.find('.an-wb__title').text()).toBe('上下文标题')
+    expect(w.find('.an-wb-state--empty').text()).toContain('没有东西')
+    expect(w.find('.an-wb-state--empty').text()).toContain('先加点文件')
+    expect(w.find('[data-quick-actions]').text()).toContain('加文件')
+    expect(w.find('[data-action="new_chat"]').exists()).toBe(false)
+
+    const tabs = render('canonical::context::1', {
+      preset: 'fifth',
+      descriptor: { items: { tabs: [{ id: 'ctx', label: '上下文页' }, { id: 'more', label: '更多页' }] } },
+    })
+    expect(tabs.find('.an-wb-context').text()).toContain('上下文页')
+    expect(tabs.find('.an-wb-context').text()).toContain('更多页')
+
+    // 隐藏文件与工具：触发动作后不出现文件卡/活动行
+    const hidden = render('canonical::context::1', {
+      preset: 'fifth',
+      descriptor: {
+        controls: { files: { visible: false }, tools: { visible: false } },
+        items: {
+          quickActions: [
+            { id: 'add_file_now', label: '加文件', icon: 'file' },
+            { id: 'run_tool_now', label: '跑工具', icon: 'terminal' },
+          ],
+        },
+      },
+    })
+    await hidden.find('[data-action="add_file_now"]').trigger('click')
+    await hidden.find('[data-action="run_tool_now"]').trigger('click')
+    expect(hidden.find('.an-wb-filecard').exists()).toBe(false)
+    expect(hidden.find('.an-wb-activity').exists()).toBe(false)
+    expect(hidden.find('.an-wb-context__meta').text()).toContain('0 次工具')
+    w.unmount(); tabs.unmount(); hidden.unmount()
+  })
+
+  it('10. 四块根元素带 data-h6-block-appearance、内联 CSS 变量与作用域 CSS 标签', () => {
+    const { render } = createSuite()
+    for (const type of TYPES) {
+      const w = render(type, {
+        preset: 'fifth',
+        descriptor: {
+          style: {
+            vars: { '--h6-accent': '#123456', '--h6-gap': '8px' },
+            css: '.card, .title { color: red; }\n&:hover { opacity: 0.8; }',
+          },
+        },
+      })
+      const block = MAP[type]
+      const root = w.element as HTMLElement
+      expect(root.classList.contains('h6-block-appearance'), `${block} 根元素 class`).toBe(true)
+      expect(root.getAttribute('data-h6-block-appearance')).toBe(block)
+      const styleAttr = root.getAttribute('style') || ''
+      expect(styleAttr).toContain('height: 100%')
+      expect(root.style.getPropertyValue('--h6-accent')).toBe('#123456')
+      expect(root.style.getPropertyValue('--h6-gap')).toBe('8px')
+      expect(root.style.flexDirection).toBe('column')
+      const cssNode = root.querySelector('style[data-h6-block-appearance-css]')
+      expect(cssNode, `${block} 作用域 CSS 标签`).toBeTruthy()
+      const cssText = cssNode!.textContent || ''
+      expect(cssText).toContain(`[data-h6-block-appearance="${block}"] .card`)
+      expect(cssText).toContain(`[data-h6-block-appearance="${block}"] .title`)
+      expect(cssText).toContain(`[data-h6-block-appearance="${block}"]:hover`)
+      expect(cssText).toContain('color: red')
+      w.unmount()
+    }
+  })
+
+  it('11. 空/非法 style.css 不输出 style 标签；无描述符时根元素只有基础内联样式', () => {
+    const { render } = createSuite()
+    const empty = render('canonical::composer::1', {
+      preset: 'fifth',
+      descriptor: { style: { css: '   ' } },
+    })
+    const root = empty.element as HTMLElement
+    expect(root.querySelector('style[data-h6-block-appearance-css]')).toBeNull()
+    const baseStyle = root.getAttribute('style') || ''
+    expect(baseStyle).toContain('height: 100%')
+    expect(baseStyle).toContain('min-height: 0')
+    expect(baseStyle).toContain('display: flex')
+    expect(baseStyle).toContain('flex-direction: column')
+    expect(baseStyle).not.toContain('--')
+    const plain = render('canonical::composer::1', { preset: 'fifth' })
+    expect((plain.element as HTMLElement).getAttribute('data-h6-block-appearance')).toBe('composer')
+    expect((plain.element as HTMLElement).querySelector('style[data-h6-block-appearance-css]')).toBeNull()
+    empty.unmount(); plain.unmount()
+  })
+
+  it('12. 描述符与 h6PresetId / h6Mix 叠加：保留预设与混搭，仅覆盖描述符字段', () => {
+    const mixed = resolveStyle('deepseek', { composer: 'evox' }, {
+      text: { placeholder: '描述符占位' },
+      order: ['send', 'plus'],
+      controls: { agent: { visible: false } },
+    }) as any
+    expect(mixed.skin).toBe('minimal')
+    expect(mixed.badge).toBe('DeepSeek')
+    expect(mixed.composer.parts.composer).toBe('pill')
+    expect(mixed.composer.placeholder).toBe('描述符占位')
+    expect(mixed.composer.modelLabel).toBe('qwen3-235b-a22b-thinking-2507 本轮模型')
+    expect(mixed.conversation.emptyText).toBe('给 DeepSeek 发送消息…')
+    expect(mixed.order).toEqual(['send', 'plus'])
+    expect(mixed.descriptor).toBeTruthy()
+    expect(mixed.appearance).toBeTruthy()
+
+    const { render } = createSuite()
+    const w = render('canonical::composer::1', {
+      preset: 'deepseek',
+      mix: { composer: 'evox' },
+      descriptor: { text: { placeholder: '描述符合并占位' }, order: ['send', 'plus'], controls: { agent: { visible: false } } },
+    })
+    expect(w.find('textarea').attributes('placeholder')).toBe('描述符合并占位')
+    expect(w.find('[data-composer-model]').text()).toContain('qwen3-235b')
+    expect(w.find('[data-composer-agent]').exists()).toBe(false)
+    expect(controlOrder(w.element)).toEqual(['send', 'plus', 'autoApprove', 'model'])
+    w.unmount()
+  })
+
+  it('13. 非法描述符被归一化忽略：返回值与无描述符一致', () => {
+    const plain = resolveStyle('fifth', null) as any
+    expect(resolveStyle('fifth', null, 'not-an-object')).toEqual(plain)
+    expect(resolveStyle('fifth', null, { unknown: 1, controls: { x: 'bad' }, style: { vars: { '--x': '1;2' } } })).toEqual(plain)
+  })
+})

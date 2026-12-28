@@ -20,6 +20,7 @@ export interface AppPreviewBlock {
   label: string
   presetId: string
   widgetValues: Record<string, unknown>
+  blockAppearance?: unknown | null
   parmInterface?: ParmInterface
   parms?: HoudiniParm[]
 }
@@ -89,7 +90,7 @@ function normalizeChain(input: unknown): ModuleChain {
 export function appPreviewOf(
   chainInput: unknown,
   modules?: unknown,
-  opts: { hostType?: string } = {},
+  opts: { hostType?: string; blockAppearance?: unknown } = {},
 ): AppPreviewResult {
   const chain = normalizeChain(chainInput)
   const extra = asObject(chain.extra)
@@ -133,6 +134,9 @@ export function appPreviewOf(
       label: labelOf(target, base?.label || selected?.title || type),
       presetId,
       widgetValues,
+      ...(opts.blockAppearance !== undefined && opts.blockAppearance !== null
+        ? { blockAppearance: opts.blockAppearance }
+        : {}),
       ...(parmInterface ? { parmInterface, parms: applyParmInterfaceLayers(rows, [parmInterface]) } : {}),
     })
   }
@@ -156,7 +160,8 @@ export function blueprintAppPreviewOf(node: unknown, modules?: unknown): AppPrev
   if (!hostType) return null
   const appearanceId = String(data.h6PresetId || sub.appearanceId || '') || undefined
   const chain = chainFromSubgraph(sub, { hostType, autoProvided: true, ...(appearanceId ? { appearanceId } : {}) })
-  return appPreviewOf(chain, modules, { hostType })
+  // 保持原引用（node.data 可能是 reactive）：写回后预览随 computed 重算
+  return appPreviewOf(chain, modules, { hostType, blockAppearance: data.blockAppearance })
 }
 
 /** Functional module specs only (appearance modules excluded). */

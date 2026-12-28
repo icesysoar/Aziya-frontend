@@ -1,0 +1,1024 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { normalizeBlockAppearance } from '../node-packages/h6-canonical-nodes/block-appearance.mjs'
+
+// T3 板块外观自由编辑器：只产描述符（经 normalizeBlockAppearance 归一化）并从 update 上抛，
+// 不直接读写节点数据。底稿留在组件内，归一化后的白名单结果才出门。
+
+type BlockKey = 'sessionList' | 'conversation' | 'composer' | 'context'
+type MenuKey = 'tools' | 'autoMenu' | 'agentMenu' | 'modelMenu'
+type Draft = Record<string, any>
+
+interface PresetChoice { id: string; label: string }
+interface PartDef { key: string; label: string; kind: 'select' | 'text' | 'toggle'; options?: string[] }
+interface ControlDef { id: string; label: string }
+
+const props = defineProps<{
+  blockType: string
+  blockLabel?: string
+  presetId?: string
+  value?: object | null
+}>()
+
+const emit = defineEmits<{
+  (e: 'update', payload: Record<string, unknown> | null): void
+}>()
+
+const BASE_PRESETS: PresetChoice[] = [
+  { id: 'fifth', label: '本壳' },
+  { id: 'workbuddy', label: 'WorkBuddy' },
+  { id: 'deepseek', label: 'DeepSeek' },
+  { id: 'trae', label: 'Trae' },
+  { id: 'evox', label: 'EvoX' },
+]
+const BASE_IDS = BASE_PRESETS.map((p) => p.id)
+
+const BLOCK_LABELS: Record<BlockKey, string> = {
+  sessionList: '会话列表',
+  conversation: '主对话',
+  composer: '输入栏',
+  context: '上下文侧栏',
+}
+
+const BLOCK_ALIASES: Record<string, BlockKey> = {
+  'canonical::session-list::1': 'sessionList',
+  'canonical::sessionlist::1': 'sessionList',
+  sessionlist: 'sessionList',
+  'session-list': 'sessionList',
+  'canonical::conversation::1': 'conversation',
+  conversation: 'conversation',
+  'canonical::composer::1': 'composer',
+  composer: 'composer',
+  'canonical::context::1': 'context',
+  context: 'context',
+}
+
+const PART_OPTIONS = {
+  head: ['default', 'title', 'tabs', 'menu', 'none'],
+  welcome: ['hero', 'compact', 'ide', 'none'],
+  composer: ['card', 'flat', 'ide', 'pill'],
+  actions: ['inline', 'vertical', 'cards', 'progress'],
+  empty: ['center', 'left', 'hidden'],
+  density: ['compact', 'normal', 'spacious'],
+  radius: ['none', 'sm', 'md', 'lg'],
+} as const
+
+const PARTS_BY_BLOCK: Record<BlockKey, PartDef[]> = {
+  sessionList: [
+    { key: 'head', label: '头部', kind: 'select', options: [...PART_OPTIONS.head] },
+    { key: 'density', label: '密度', kind: 'select', options: [...PART_OPTIONS.density] },
+    { key: 'radius', label: '圆角（零件）', kind: 'select', options: [...PART_OPTIONS.radius] },
+    { key: 'brand', label: '品牌名', kind: 'text' },
+    { key: 'nav', label: '导航区', kind: 'toggle' },
+    { key: 'footer', label: '底栏', kind: 'toggle' },
+    { key: 'barLabel', label: '栏标签', kind: 'text' },
+  ],
+  conversation: [
+    { key: 'head', label: '头部', kind: 'select', options: [...PART_OPTIONS.head] },
+    { key: 'welcome', label: '欢迎区', kind: 'select', options: [...PART_OPTIONS.welcome] },
+    { key: 'actions', label: '动作区', kind: 'select', options: [...PART_OPTIONS.actions] },
+    { key: 'empty', label: '空态', kind: 'select', options: [...PART_OPTIONS.empty] },
+    { key: 'density', label: '密度', kind: 'select', options: [...PART_OPTIONS.density] },
+    { key: 'radius', label: '圆角（零件）', kind: 'select', options: [...PART_OPTIONS.radius] },
+    { key: 'brand', label: '品牌名', kind: 'text' },
+    { key: 'footer', label: '底栏', kind: 'toggle' },
+    { key: 'barLabel', label: '栏标签', kind: 'text' },
+  ],
+  composer: [
+    { key: 'composer', label: '输入框', kind: 'select', options: [...PART_OPTIONS.composer] },
+    { key: 'actions', label: '动作区', kind: 'select', options: [...PART_OPTIONS.actions] },
+    { key: 'density', label: '密度', kind: 'select', options: [...PART_OPTIONS.density] },
+    { key: 'radius', label: '圆角（零件）', kind: 'select', options: [...PART_OPTIONS.radius] },
+    { key: 'brand', label: '品牌名', kind: 'text' },
+    { key: 'footer', label: '底栏', kind: 'toggle' },
+    { key: 'barLabel', label: '栏标签', kind: 'text' },
+  ],
+  context: [
+    { key: 'head', label: '头部', kind: 'select', options: [...PART_OPTIONS.head] },
+    { key: 'empty', label: '空态', kind: 'select', options: [...PART_OPTIONS.empty] },
+    { key: 'density', label: '密度', kind: 'select', options: [...PART_OPTIONS.density] },
+    { key: 'radius', label: '圆角（零件）', kind: 'select', options: [...PART_OPTIONS.radius] },
+    { key: 'brand', label: '品牌名', kind: 'text' },
+    { key: 'barLabel', label: '栏标签', kind: 'text' },
+  ],
+}
+
+const CONTROLS_BY_BLOCK: Record<BlockKey, ControlDef[]> = {
+  composer: [
+    { id: 'plus', label: '更多（+）' },
+    { id: 'autoApprove', label: '自动审批' },
+    { id: 'agent', label: 'Agent' },
+    { id: 'model', label: '模型' },
+    { id: 'microphone', label: '语音' },
+    { id: 'send', label: '发送' },
+    { id: 'footer', label: '底栏' },
+  ],
+  sessionList: [
+    { id: 'search', label: '搜索' },
+    { id: 'new', label: '新建' },
+    { id: 'nav', label: '导航' },
+    { id: 'footer', label: '底栏' },
+  ],
+  conversation: [
+    { id: 'header', label: '头部' },
+    { id: 'welcome', label: '欢迎区' },
+    { id: 'ideShortcuts', label: 'IDE 快捷键' },
+    { id: 'empty', label: '空态' },
+  ],
+  context: [
+    { id: 'quickActions', label: '快捷动作' },
+    { id: 'files', label: '文件' },
+    { id: 'tools', label: '工具' },
+    { id: 'tabs', label: '标签页' },
+    { id: 'empty', label: '空态' },
+  ],
+}
+
+const MENU_BY_CONTROL: Record<string, MenuKey> = {
+  plus: 'tools',
+  autoApprove: 'autoMenu',
+  agent: 'agentMenu',
+  model: 'modelMenu',
+}
+
+const MENU_LABELS: Record<MenuKey, string> = {
+  tools: '工具菜单（+）',
+  autoMenu: '审批菜单',
+  agentMenu: 'Agent 菜单',
+  modelMenu: '模型菜单',
+}
+
+const ALIGN_OPTIONS = ['left', 'center', 'right']
+const RADIUS_OPTIONS = ['none', 'sm', 'md', 'lg', 'xl', 'pill']
+
+function isRecord(v: unknown): v is Draft {
+  return !!v && typeof v === 'object' && !Array.isArray(v)
+}
+
+function clonePlain<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v)) as T
+}
+
+function normalizeValue(raw: unknown): Draft | null {
+  const out = normalizeBlockAppearance(raw ?? null)
+  return isRecord(out) ? out : null
+}
+
+function resolveBlockKey(input: unknown): BlockKey {
+  const raw = String(input ?? '').trim().toLowerCase()
+  return BLOCK_ALIASES[raw] ?? 'conversation'
+}
+
+const blockKey = computed<BlockKey>(() => resolveBlockKey(props.blockType))
+const blockTitle = computed(() => (props.blockLabel && props.blockLabel.trim()) || BLOCK_LABELS[blockKey.value])
+
+const draft = ref<Draft>({})
+const varRows = ref<Array<{ key: string; value: string }>>([])
+let lastEmitted = ''
+
+function applyExternal(raw: unknown) {
+  const norm = normalizeValue(raw)
+  draft.value = norm ? clonePlain(norm) : {}
+  const style = draft.value.style
+  const vars = isRecord(style) && isRecord(style.vars) ? (style.vars as Draft) : {}
+  varRows.value = Object.keys(vars).map((key) => ({ key, value: String(vars[key]) }))
+}
+
+applyExternal(props.value)
+lastEmitted = JSON.stringify(normalizeValue(props.value) ?? null)
+
+watch(
+  () => props.value,
+  (next) => {
+    const norm = normalizeValue(next)
+    const snap = JSON.stringify(norm ?? null)
+    // 自己刚上抛的回声不覆盖本地草稿（保留正在输入的中间态，如空白菜单项）
+    if (snap === lastEmitted) return
+    lastEmitted = snap
+    draft.value = norm ? clonePlain(norm) : {}
+    const style = draft.value.style
+    const vars = isRecord(style) && isRecord(style.vars) ? (style.vars as Draft) : {}
+    varRows.value = Object.keys(vars).map((key) => ({ key, value: String(vars[key]) }))
+  },
+  { deep: true },
+)
+
+function commit() {
+  const out = normalizeBlockAppearance(clonePlain(isRecord(draft.value) ? draft.value : {}))
+  const payload = isRecord(out) ? (out as unknown as Record<string, unknown>) : null
+  lastEmitted = JSON.stringify(payload)
+  emit('update', payload)
+}
+
+function ensureRecord(base: Draft, key: string): Draft {
+  if (!isRecord(base[key])) base[key] = {}
+  return base[key] as Draft
+}
+
+function eventValue(e: Event): string {
+  const target = e.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null
+  return target ? String(target.value ?? '') : ''
+}
+
+function eventChecked(e: Event): boolean {
+  const target = e.target as HTMLInputElement | null
+  return !!(target && target.checked)
+}
+
+/* ── 基底预设 ─────────────────────────────────────────────── */
+const baseValue = computed(() => {
+  const b = draft.value.base
+  if (typeof b === 'string' && BASE_IDS.includes(b)) return b
+  if (typeof props.presetId === 'string' && BASE_IDS.includes(props.presetId)) return props.presetId
+  return BASE_IDS[0]
+})
+
+function onBaseChange(e: Event) {
+  const v = eventValue(e)
+  if (BASE_IDS.includes(v)) draft.value.base = v
+  else delete draft.value.base
+  commit()
+}
+
+/* ── 积木 / 零件 ─────────────────────────────────────────── */
+const partDefs = computed<PartDef[]>(() => PARTS_BY_BLOCK[blockKey.value])
+const skinValue = computed(() => (typeof draft.value.skin === 'string' ? draft.value.skin : ''))
+
+function onSkinInput(e: Event) {
+  const v = eventValue(e).trim()
+  if (v) draft.value.skin = v
+  else delete draft.value.skin
+  commit()
+}
+
+function partString(key: string): string {
+  const parts = draft.value.parts
+  if (!isRecord(parts)) return ''
+  const v = parts[key]
+  return typeof v === 'string' ? v : ''
+}
+
+function partBool(key: string): boolean {
+  const parts = draft.value.parts
+  if (!isRecord(parts)) return false
+  return parts[key] === true
+}
+
+function onPartSelect(key: string, e: Event) {
+  const v = eventValue(e)
+  const parts = ensureRecord(draft.value, 'parts')
+  if (v) parts[key] = v
+  else delete parts[key]
+  commit()
+}
+
+function onPartText(key: string, e: Event) {
+  const v = eventValue(e)
+  const parts = ensureRecord(draft.value, 'parts')
+  if (v) parts[key] = v
+  else delete parts[key]
+  commit()
+}
+
+function onPartToggle(key: string, e: Event) {
+  const parts = ensureRecord(draft.value, 'parts')
+  parts[key] = eventChecked(e)
+  commit()
+}
+
+/* ── 控件 ─────────────────────────────────────────────────── */
+const controlDefs = computed<ControlDef[]>(() => CONTROLS_BY_BLOCK[blockKey.value])
+const controlIds = computed(() => controlDefs.value.map((c) => c.id))
+
+const effectiveOrder = computed<string[]>(() => {
+  const saved = Array.isArray(draft.value.order)
+    ? (draft.value.order as unknown[]).filter((x): x is string => typeof x === 'string')
+    : []
+  const ids = controlIds.value
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const id of saved) {
+    if (ids.includes(id) && !seen.has(id)) {
+      seen.add(id)
+      out.push(id)
+    }
+  }
+  for (const id of ids) if (!seen.has(id)) out.push(id)
+  return out
+})
+
+const orderedControls = computed<ControlDef[]>(() =>
+  effectiveOrder.value
+    .map((id) => controlDefs.value.find((c) => c.id === id))
+    .filter((c): c is ControlDef => !!c),
+)
+
+function controlKey(id: string): string {
+  return `${blockKey.value}.${id}`
+}
+
+function orderIndexOf(id: string): number {
+  return effectiveOrder.value.indexOf(id)
+}
+
+function controlState(id: string): Draft {
+  const controls = draft.value.controls
+  if (!isRecord(controls)) return {}
+  const item = controls[id]
+  return isRecord(item) ? item : {}
+}
+
+function ensureControl(id: string): Draft {
+  const controls = ensureRecord(draft.value, 'controls')
+  if (!isRecord(controls[id])) controls[id] = {}
+  return controls[id] as Draft
+}
+
+function controlVisible(id: string): boolean {
+  return controlState(id).visible !== false
+}
+
+function controlLabel(id: string): string {
+  const v = controlState(id).label
+  return typeof v === 'string' ? v : ''
+}
+
+function controlIcon(id: string): string {
+  const v = controlState(id).icon
+  return typeof v === 'string' ? v : ''
+}
+
+function onControlVisible(id: string, e: Event) {
+  ensureControl(id).visible = eventChecked(e)
+  commit()
+}
+
+function onControlLabel(id: string, e: Event) {
+  const v = eventValue(e)
+  const item = ensureControl(id)
+  if (v) item.label = v
+  else delete item.label
+  commit()
+}
+
+function onControlIcon(id: string, e: Event) {
+  const v = eventValue(e)
+  const item = ensureControl(id)
+  if (v) item.icon = v
+  else delete item.icon
+  commit()
+}
+
+function moveControl(id: string, dir: -1 | 1) {
+  const list = [...effectiveOrder.value]
+  const idx = list.indexOf(id)
+  const target = idx + dir
+  if (idx < 0 || target < 0 || target >= list.length) return
+  const [moved] = list.splice(idx, 1)
+  list.splice(target, 0, moved as string)
+  draft.value.order = list
+  commit()
+}
+
+/* ── 菜单项（composer：plus/autoApprove/agent/model）──────── */
+function menuAttr(controlId: string): string {
+  return MENU_BY_CONTROL[controlId] ?? ''
+}
+
+function menuRowAttr(controlId: string, idx: number): string {
+  return `${MENU_BY_CONTROL[controlId] ?? ''}.${idx}`
+}
+
+function menuTitleFor(controlId: string): string {
+  const mk = MENU_BY_CONTROL[controlId]
+  return mk ? MENU_LABELS[mk] : ''
+}
+
+function menuList(menuKey: MenuKey): Draft[] {
+  const menus = draft.value.menus
+  if (!isRecord(menus)) return []
+  const list = menus[menuKey]
+  return Array.isArray(list) ? (list as Draft[]) : []
+}
+
+function ensureMenuList(menuKey: MenuKey): Draft[] {
+  const menus = ensureRecord(draft.value, 'menus')
+  if (!Array.isArray(menus[menuKey])) menus[menuKey] = []
+  return menus[menuKey] as Draft[]
+}
+
+function menuRowsFor(controlId: string): Draft[] {
+  const mk = MENU_BY_CONTROL[controlId]
+  return mk ? menuList(mk) : []
+}
+
+function menuText(item: Draft, field: string): string {
+  const v = item ? item[field] : ''
+  return typeof v === 'string' ? v : ''
+}
+
+function addMenuForControl(controlId: string) {
+  const mk = MENU_BY_CONTROL[controlId]
+  if (!mk) return
+  ensureMenuList(mk).push({ id: '', label: '' })
+  commit()
+}
+
+function removeMenuForControl(controlId: string, index: number) {
+  const mk = MENU_BY_CONTROL[controlId]
+  if (!mk) return
+  const list = ensureMenuList(mk)
+  if (index < 0 || index >= list.length) return
+  list.splice(index, 1)
+  if (!list.length) {
+    const menus = draft.value.menus
+    if (isRecord(menus)) delete menus[mk]
+  }
+  commit()
+}
+
+function updateMenuForControl(controlId: string, index: number, field: 'id' | 'label' | 'description' | 'group', e: Event) {
+  const mk = MENU_BY_CONTROL[controlId]
+  if (!mk) return
+  const list = ensureMenuList(mk)
+  const item = list[index]
+  if (!isRecord(item)) return
+  const v = eventValue(e)
+  if ((field === 'description' || field === 'group') && !v) delete item[field]
+  else item[field] = v
+  commit()
+}
+
+/* ── 几何与布局 ───────────────────────────────────────────── */
+function sizeText(v: unknown): string {
+  if (typeof v === 'number') return String(v)
+  return typeof v === 'string' ? v : ''
+}
+
+function parseSize(raw: string): number | string | undefined {
+  const v = raw.trim()
+  if (!v) return undefined
+  if (/^-?\d+(?:\.\d+)?$/.test(v)) return Number(v)
+  return v
+}
+
+function layoutField(key: string): string {
+  const layout = draft.value.layout
+  if (!isRecord(layout)) return ''
+  return sizeText(layout[key])
+}
+
+function geometryField(key: string): string {
+  const geometry = draft.value.geometry
+  if (!isRecord(geometry)) return ''
+  return sizeText(geometry[key])
+}
+
+function setLayoutField(key: string, value: unknown) {
+  if (value === undefined) {
+    const layout = draft.value.layout
+    if (isRecord(layout)) delete layout[key]
+  } else {
+    ensureRecord(draft.value, 'layout')[key] = value
+  }
+  commit()
+}
+
+function setGeometryField(key: string, value: unknown) {
+  if (value === undefined) {
+    const geometry = draft.value.geometry
+    if (isRecord(geometry)) delete geometry[key]
+  } else {
+    ensureRecord(draft.value, 'geometry')[key] = value
+  }
+  commit()
+}
+
+const alignValue = computed(() => layoutField('align'))
+const gapValue = computed(() => layoutField('gap'))
+const paddingValue = computed(() => layoutField('padding'))
+const heightValue = computed(() => geometryField('height'))
+const radiusValue = computed(() => geometryField('radius'))
+const radiusSelectValue = computed(() => (RADIUS_OPTIONS.includes(radiusValue.value) ? radiusValue.value : ''))
+const radiusCustomValue = computed(() => (radiusSelectValue.value ? '' : radiusValue.value))
+
+function onAlignChange(e: Event) {
+  const v = eventValue(e)
+  setLayoutField('align', v || undefined)
+}
+
+function onGapInput(e: Event) {
+  setLayoutField('gap', parseSize(eventValue(e)))
+}
+
+function onPaddingInput(e: Event) {
+  setLayoutField('padding', parseSize(eventValue(e)))
+}
+
+function onRadiusSelect(e: Event) {
+  const v = eventValue(e)
+  setGeometryField('radius', v || undefined)
+}
+
+function onRadiusCustom(e: Event) {
+  const v = eventValue(e).trim()
+  setGeometryField('radius', v || undefined)
+}
+
+function onHeightInput(e: Event) {
+  setGeometryField('height', parseSize(eventValue(e)))
+}
+
+/* ── 样式：CSS 变量 + 自定义 CSS ──────────────────────────── */
+const cssValue = computed(() => {
+  const style = draft.value.style
+  return isRecord(style) && typeof style.css === 'string' ? style.css : ''
+})
+
+function syncVarsToDraft() {
+  const rows = varRows.value.filter((row) => row.key.trim() !== '')
+  if (rows.length) {
+    const vars: Record<string, string> = {}
+    for (const row of rows) vars[row.key.trim()] = row.value
+    ensureRecord(draft.value, 'style').vars = vars
+  } else {
+    const style = draft.value.style
+    if (isRecord(style)) delete style.vars
+  }
+  commit()
+}
+
+function addVarRow() {
+  varRows.value.push({ key: '', value: '' })
+}
+
+function updateVarKey(index: number, e: Event) {
+  const row = varRows.value[index]
+  if (!row) return
+  row.key = eventValue(e)
+  syncVarsToDraft()
+}
+
+function updateVarValue(index: number, e: Event) {
+  const row = varRows.value[index]
+  if (!row) return
+  row.value = eventValue(e)
+  syncVarsToDraft()
+}
+
+function removeVarRow(index: number) {
+  varRows.value.splice(index, 1)
+  syncVarsToDraft()
+}
+
+function onCssInput(e: Event) {
+  const v = eventValue(e)
+  const style = ensureRecord(draft.value, 'style')
+  if (v) style.css = v
+  else delete style.css
+  commit()
+}
+
+function onReset() {
+  draft.value = {}
+  varRows.value = []
+  lastEmitted = JSON.stringify(null)
+  emit('update', null)
+}
+</script>
+
+<template>
+  <section class="block-appearance-editor" data-block-appearance-editor :data-bae-block="blockKey">
+    <header class="bae-head">
+      <span class="bae-title">{{ blockTitle }} · 外观编辑</span>
+      <button type="button" class="bae-btn" data-bae-reset @click="onReset">重置为预设默认</button>
+    </header>
+
+    <div class="bae-section" data-bae-section="base">
+      <span class="bae-section__title">基底预设</span>
+      <div class="bae-grid">
+        <label class="bae-field">
+          <span>预设</span>
+          <select data-bae-base :value="baseValue" @change="onBaseChange">
+            <option v-for="preset in BASE_PRESETS" :key="preset.id" :value="preset.id">{{ preset.label }}</option>
+          </select>
+        </label>
+        <label class="bae-field">
+          <span>皮肤</span>
+          <input data-bae-skin :value="skinValue" placeholder="如 standard / spacious" @input="onSkinInput" />
+        </label>
+      </div>
+    </div>
+
+    <div class="bae-section" data-bae-section="parts">
+      <span class="bae-section__title">积木 / 零件</span>
+      <div class="bae-grid">
+        <template v-for="p in partDefs" :key="p.key">
+          <div v-if="p.kind === 'toggle'" class="bae-field bae-field--check">
+            <input
+              type="checkbox"
+              :data-bae-part="p.key"
+              :checked="partBool(p.key)"
+              @change="onPartToggle(p.key, $event)"
+            />
+            <span>{{ p.label }}</span>
+          </div>
+          <label v-else-if="p.kind === 'select'" class="bae-field">
+            <span>{{ p.label }}</span>
+            <select :data-bae-part="p.key" :value="partString(p.key)" @change="onPartSelect(p.key, $event)">
+              <option value="">默认</option>
+              <option v-for="opt in p.options || []" :key="opt" :value="opt">{{ opt }}</option>
+            </select>
+          </label>
+          <label v-else class="bae-field">
+            <span>{{ p.label }}</span>
+            <input :data-bae-part="p.key" :value="partString(p.key)" @input="onPartText(p.key, $event)" />
+          </label>
+        </template>
+      </div>
+    </div>
+
+    <div class="bae-section" data-bae-section="controls">
+      <span class="bae-section__title">控件</span>
+      <div
+        v-for="c in orderedControls"
+        :key="c.id"
+        class="bae-control"
+        :data-bae-control="controlKey(c.id)"
+        :data-bae-control-state="controlVisible(c.id) ? 'on' : 'off'"
+      >
+        <div class="bae-control__main">
+          <label class="bae-check" :title="c.label">
+            <input
+              type="checkbox"
+              :data-bae-visible="controlKey(c.id)"
+              :checked="controlVisible(c.id)"
+              @change="onControlVisible(c.id, $event)"
+            />
+            <span class="bae-control__name">{{ c.label }}</span>
+          </label>
+          <div class="bae-control__order">
+            <button
+              type="button"
+              class="bae-btn bae-btn--icon"
+              :data-bae-up="controlKey(c.id)"
+              :disabled="orderIndexOf(c.id) === 0"
+              title="上移"
+              aria-label="上移"
+              @click="moveControl(c.id, -1)"
+            >↑</button>
+            <button
+              type="button"
+              class="bae-btn bae-btn--icon"
+              :data-bae-down="controlKey(c.id)"
+              :disabled="orderIndexOf(c.id) === orderedControls.length - 1"
+              title="下移"
+              aria-label="下移"
+              @click="moveControl(c.id, 1)"
+            >↓</button>
+          </div>
+        </div>
+        <div class="bae-control__fields">
+          <input
+            :data-bae-label="controlKey(c.id)"
+            :value="controlLabel(c.id)"
+            :placeholder="`文案（${c.label}）`"
+            @input="onControlLabel(c.id, $event)"
+          />
+          <input
+            :data-bae-icon="controlKey(c.id)"
+            :value="controlIcon(c.id)"
+            placeholder="图标"
+            @input="onControlIcon(c.id, $event)"
+          />
+        </div>
+        <div v-if="menuAttr(c.id)" class="bae-menu" :data-bae-menu="menuAttr(c.id)">
+          <div class="bae-menu__head">
+            <span>{{ menuTitleFor(c.id) }}</span>
+            <button
+              type="button"
+              class="bae-btn"
+              :data-bae-menu-add="menuAttr(c.id)"
+              @click="addMenuForControl(c.id)"
+            >+ 添加菜单项</button>
+          </div>
+          <div
+            v-for="(item, idx) in menuRowsFor(c.id)"
+            :key="idx"
+            class="bae-menu__row"
+            :data-bae-menu-item="menuRowAttr(c.id, idx)"
+          >
+            <input
+              :data-bae-menu-id="menuRowAttr(c.id, idx)"
+              :value="menuText(item, 'id')"
+              placeholder="id"
+              @input="updateMenuForControl(c.id, idx, 'id', $event)"
+            />
+            <input
+              :data-bae-menu-label="menuRowAttr(c.id, idx)"
+              :value="menuText(item, 'label')"
+              placeholder="名称"
+              @input="updateMenuForControl(c.id, idx, 'label', $event)"
+            />
+            <input
+              :data-bae-menu-desc="menuRowAttr(c.id, idx)"
+              :value="menuText(item, 'description')"
+              placeholder="说明"
+              @input="updateMenuForControl(c.id, idx, 'description', $event)"
+            />
+            <input
+              :data-bae-menu-group="menuRowAttr(c.id, idx)"
+              :value="menuText(item, 'group')"
+              placeholder="分组"
+              @input="updateMenuForControl(c.id, idx, 'group', $event)"
+            />
+            <button
+              type="button"
+              class="bae-btn bae-btn--icon"
+              :data-bae-menu-remove="menuRowAttr(c.id, idx)"
+              title="删除菜单项"
+              aria-label="删除菜单项"
+              @click="removeMenuForControl(c.id, idx)"
+            >×</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bae-section" data-bae-section="geometry">
+      <span class="bae-section__title">几何与布局</span>
+      <div class="bae-grid">
+        <label class="bae-field">
+          <span>对齐</span>
+          <select data-bae-align :value="alignValue" @change="onAlignChange">
+            <option value="">默认</option>
+            <option v-for="a in ALIGN_OPTIONS" :key="a" :value="a">{{ a }}</option>
+          </select>
+        </label>
+        <label class="bae-field">
+          <span>间距</span>
+          <input data-bae-gap :value="gapValue" placeholder="如 12 或 12px" @input="onGapInput" />
+        </label>
+        <label class="bae-field">
+          <span>内边距</span>
+          <input data-bae-padding :value="paddingValue" placeholder="如 8px 12px" @input="onPaddingInput" />
+        </label>
+        <label class="bae-field">
+          <span>高度</span>
+          <input data-bae-height :value="heightValue" placeholder="如 44px" @input="onHeightInput" />
+        </label>
+        <label class="bae-field">
+          <span>圆角</span>
+          <select data-bae-radius :value="radiusSelectValue" @change="onRadiusSelect">
+            <option value="">默认</option>
+            <option v-for="r in RADIUS_OPTIONS" :key="r" :value="r">{{ r }}</option>
+          </select>
+        </label>
+        <label class="bae-field">
+          <span>自定义圆角</span>
+          <input data-bae-radius-custom :value="radiusCustomValue" placeholder="如 10px" @input="onRadiusCustom" />
+        </label>
+      </div>
+    </div>
+
+    <div class="bae-section" data-bae-section="style">
+      <span class="bae-section__title">样式</span>
+      <div class="bae-vars" data-bae-vars>
+        <div v-for="(row, idx) in varRows" :key="idx" class="bae-var-row">
+          <input
+            :data-bae-var-key="String(idx)"
+            :value="row.key"
+            placeholder="--an-变量名"
+            @input="updateVarKey(idx, $event)"
+          />
+          <input
+            :data-bae-var-value="String(idx)"
+            :value="row.value"
+            placeholder="值，如 8px 或 var(--an-card)"
+            @input="updateVarValue(idx, $event)"
+          />
+          <button
+            type="button"
+            class="bae-btn bae-btn--icon"
+            :data-bae-var-remove="String(idx)"
+            title="删除变量"
+            aria-label="删除变量"
+            @click="removeVarRow(idx)"
+          >×</button>
+        </div>
+        <button type="button" class="bae-btn" data-bae-var-add @click="addVarRow">+ 添加 CSS 变量</button>
+      </div>
+      <textarea
+        class="bae-css"
+        data-bae-css
+        rows="4"
+        :value="cssValue"
+        placeholder="仅作用于本板块的自定义 CSS（如 .card { color: var(--an-card-foreground); }）"
+        @input="onCssInput"
+      ></textarea>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.block-appearance-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-space-2, 8px);
+  padding: var(--an-space-2, 8px);
+  background: var(--an-card);
+  color: var(--an-card-foreground);
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-md, 8px);
+  font: var(--an-font-caption);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.bae-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--an-space-2, 8px);
+}
+
+.bae-title {
+  font-weight: 600;
+  color: var(--an-card-foreground);
+}
+
+.bae-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-space-1, 4px);
+  padding-top: var(--an-space-2, 8px);
+  border-top: 1px solid var(--an-divider);
+  min-width: 0;
+}
+
+.bae-section__title {
+  font-weight: 600;
+  color: var(--an-muted-foreground);
+}
+
+.bae-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--an-space-1, 4px);
+}
+
+.bae-field {
+  display: flex;
+  align-items: center;
+  gap: var(--an-space-1, 4px);
+  min-width: 0;
+  color: var(--an-muted-foreground);
+}
+
+.bae-field > span {
+  flex: 0 0 auto;
+  min-width: 4.5em;
+}
+
+.bae-field--check {
+  padding: 2px 0;
+  color: var(--an-card-foreground);
+}
+
+.bae-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--an-space-1, 4px);
+  color: var(--an-card-foreground);
+  cursor: pointer;
+}
+
+.bae-control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-space-1, 4px);
+  padding: var(--an-space-1, 4px);
+  border: 1px solid var(--an-divider);
+  border-radius: var(--an-radius-sm, 6px);
+  background: var(--an-bg-soft);
+  min-width: 0;
+}
+
+.bae-control[data-bae-control-state='off'] .bae-control__name {
+  color: var(--an-muted-foreground);
+  text-decoration: line-through;
+}
+
+.bae-control__main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--an-space-1, 4px);
+}
+
+.bae-control__name {
+  font-weight: 600;
+  color: var(--an-card-foreground);
+}
+
+.bae-control__order {
+  display: inline-flex;
+  gap: var(--an-space-0, 2px);
+}
+
+.bae-control__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--an-space-1, 4px);
+}
+
+.bae-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-space-1, 4px);
+  padding-top: var(--an-space-1, 4px);
+  border-top: 1px dashed var(--an-divider);
+}
+
+.bae-menu__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--an-space-1, 4px);
+  color: var(--an-muted-foreground);
+}
+
+.bae-menu__row {
+  display: grid;
+  grid-template-columns: 0.9fr 1fr 1.2fr 0.8fr auto;
+  gap: var(--an-space-1, 4px);
+  align-items: center;
+}
+
+.bae-vars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-space-1, 4px);
+}
+
+.bae-var-row {
+  display: grid;
+  grid-template-columns: 0.9fr 1.2fr auto;
+  gap: var(--an-space-1, 4px);
+  align-items: center;
+}
+
+.bae-css {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  box-sizing: border-box;
+  font-family: inherit;
+}
+
+.block-appearance-editor input[type='text'],
+.block-appearance-editor input:not([type]),
+.block-appearance-editor select,
+.block-appearance-editor textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 3px 6px;
+  background: var(--an-input);
+  color: var(--an-card-foreground);
+  border: 1px solid var(--an-input-border);
+  border-radius: var(--an-radius-sm, 6px);
+  font: inherit;
+}
+
+.block-appearance-editor input:focus,
+.block-appearance-editor select:focus,
+.block-appearance-editor textarea:focus {
+  outline: 1px solid var(--an-primary);
+  outline-offset: 0;
+}
+
+.bae-btn {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  background: var(--an-bg-soft);
+  color: var(--an-card-foreground);
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-sm, 6px);
+  font: inherit;
+  cursor: pointer;
+}
+
+.bae-btn:hover:not(:disabled) {
+  background: var(--an-hover);
+}
+
+.bae-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.bae-btn--icon {
+  padding: 1px 6px;
+  line-height: 1.2;
+}
+</style>

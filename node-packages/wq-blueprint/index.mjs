@@ -10,12 +10,9 @@
 // 宿主能力（快照、执行、回写、可见性轮询、控件件）按 contract-2 的 R2 全部落在包内，见 board.mjs 头注。
 import { wqCapabilities } from './nodes/index.js'
 import { adaptExecutor } from './shared/adapt.js'
-import { setHttpBase, setWqHttpBase } from './lib/adapters/config.js'
+import { setHttpBase, setWqHttpBase, resolveWqSidecarBase } from './lib/adapters/config.js'
 import { WQ_BOARD_CONFIGS } from './shared/wq-config.js'
 import { makeWqBoard, setBoardControls, setBoardHttpBase, wqExecutorLog } from './board.mjs'
-
-/** WQ sidecar（server.mjs 随壳拉起；/api/wq/* 的唯一数据面） */
-const WQ_BASE = 'http://127.0.0.1:8210'
 
 export function register(ctx) {
   const h = ctx.h
@@ -45,8 +42,9 @@ export function register(ctx) {
       execute: (inputs, widgets, context) => {
         const base = context && context.backendUrl ? context.backendUrl : ''
         setHttpBase(base)
-        // /api/wq/* 不在壳后端（安装版壳把 WQ 能力剥了）→ 固定指包自带 sidecar
-        setWqHttpBase(WQ_BASE)
+        // /api/wq/* 不在壳后端（安装版壳把 WQ 能力剥了）→ 指包自带 sidecar
+        // （T05：地址不再硬编码 —— resolveWqSidecarBase() 支持 __WQ_SIDECAR_BASE__ 注入）
+        setWqHttpBase(resolveWqSidecarBase())
         setBoardHttpBase(base)
         // 执行器日志双发：引擎 ctx.log 口径不变 + 统一日志桥（保证顶部日志必达，见 board.mjs wqExecutorLog）
         const emit = wqExecutorLog(context, cap.type)
@@ -58,14 +56,15 @@ export function register(ctx) {
   }
   if (ctx.log && ctx.log.info) ctx.log.info('wq-blueprint: 已注册 ' + wqCapabilities.length + ' 个节点（含 Board）')
   // sidecar 探活（只进日志；执行期的失败由各执行器如实上报，不造假数据）
+  const probeBase = resolveWqSidecarBase()
   try {
-    Promise.resolve(fetch(WQ_BASE + '/api/wq-sidecar/health'))
+    Promise.resolve(fetch(probeBase + '/api/wq-sidecar/health'))
       .then((r) => r.json())
       .then((j) => {
-        if (ctx.log && ctx.log.info) ctx.log.info('wq-blueprint: WQ sidecar ' + (j && j.ok ? '在线' : '异常响应') + '（' + WQ_BASE + '）')
+        if (ctx.log && ctx.log.info) ctx.log.info('wq-blueprint: WQ sidecar ' + (j && j.ok ? '在线' : '异常响应') + '（' + probeBase + '）')
       })
       .catch(() => {
-        if (ctx.log && ctx.log.warn) ctx.log.warn('wq-blueprint: WQ sidecar 未响应（' + WQ_BASE + '）—— 数据面节点将拿不到数据')
+        if (ctx.log && ctx.log.warn) ctx.log.warn('wq-blueprint: WQ sidecar 未响应（' + probeBase + '）—— 数据面节点将拿不到数据')
       })
   } catch { /* 极老壳无 fetch 则跳过 */ }
 }

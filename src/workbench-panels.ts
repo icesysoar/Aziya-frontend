@@ -2617,25 +2617,30 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
   const contexts = Array.isArray(composer.contexts) ? composer.contexts : []
   const timeline = Array.isArray(p.timeline) ? p.timeline : []
   const send = composer.send || {}
+  const sendHidden = composer.send?.hidden === true
+  const autoApprove = composer.autoApprove && composer.autoApprove.hidden !== true ? composer.autoApprove : undefined
+  const agent = composer.agent && composer.agent.hidden !== true ? composer.agent : undefined
+  const model = composer.model && composer.model.hidden !== true ? composer.model : undefined
+  const microphone = composer.microphone && composer.microphone.hidden !== true ? composer.microphone : undefined
   const plusItems = Array.isArray(composer.menu) ? composer.menu : []
-  const approveMenu = composer.autoApprove?.menu
+  const approveMenu = autoApprove?.menu
   const approveItems = Array.isArray(approveMenu) ? approveMenu : []
-  const agentMenu = composer.agent?.menu
+  const agentMenu = agent?.menu
   const agentItems = Array.isArray(agentMenu) ? agentMenu : []
-  const modelMenu = composer.model?.menu
+  const modelMenu = model?.menu
   const modelItems = Array.isArray(modelMenu) ? modelMenu : []
   const composerMenuPanels = [
     plusItems.length ? composerMenuPanel({ menuKey: 'plus', items: plusItems, onMenuSelect: composer.onMenuSelect }) : null,
     approveItems.length
       ? composerMenuPanel({
-          menuKey: 'approve', items: approveItems, onMenuSelect: composer.autoApprove?.onMenuSelect,
-          menuTitle: str(composer.autoApprove?.menuTitle),
-          menuMoreLabel: str(composer.autoApprove?.menuMoreLabel),
-          onMenuMore: composer.autoApprove?.onMenuMore,
+          menuKey: 'approve', items: approveItems, onMenuSelect: autoApprove?.onMenuSelect,
+          menuTitle: str(autoApprove?.menuTitle),
+          menuMoreLabel: str(autoApprove?.menuMoreLabel),
+          onMenuMore: autoApprove?.onMenuMore,
         })
       : null,
-    agentItems.length ? composerMenuPanel({ menuKey: 'agent', items: agentItems, onMenuSelect: composer.agent?.onMenuSelect }) : null,
-    modelItems.length ? modelMenuPanel({ menu: modelItems, onMenuSelect: composer.model?.onMenuSelect }) : null,
+    agentItems.length ? composerMenuPanel({ menuKey: 'agent', items: agentItems, onMenuSelect: agent?.onMenuSelect }) : null,
+    modelItems.length ? modelMenuPanel({ menu: modelItems, onMenuSelect: model?.onMenuSelect }) : null,
   ].filter(Boolean)
   const renderSlashParams = (params: any[] | undefined, onInput?: (name: string, value: string) => void): VNodeChild => {
     if (!Array.isArray(params) || !params.length) return null
@@ -2984,53 +2989,78 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
           if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); call(send.onSend) }
         },
       }),
-      h('div', { class: 'an-wb-chat__tools' }, [
+      h('div', { class: 'an-wb-chat__tools' }, (() => {
         // 原版底行次序：＋最左 → 自动审批 → Agent → 弹性空隙 → 模型 → 麦克风 → 发送（四个菜单触发器由单一控制器互斥打开）
-        plusItems.length
+        const plusNode: VNodeChild = plusItems.length
           ? composerToolButton({ menuKey: 'plus', marker: 'data-composer-more', icon: 'plus', title: '更多' })
           : (composer.onMore
               ? composerToolButton({ marker: 'data-composer-more', icon: 'plus', title: '更多', onClick: () => call(composer.onMore) })
-              : null),
-        composer.autoApprove
+              : null)
+        const approveNode: VNodeChild = autoApprove
           ? (approveItems.length
               ? composerToolButton({
                   menuKey: 'approve', marker: 'data-composer-approve',
-                  icon: str(composer.autoApprove.icon) || 'shield', iconAfter: str(composer.autoApprove.iconAfter) || 'chevronDown',
-                  label: str(composer.autoApprove.label) || '自动审批', active: !!composer.autoApprove.active,
+                  icon: str(autoApprove.icon) || 'shield', iconAfter: str(autoApprove.iconAfter) || 'chevronDown',
+                  label: str(autoApprove.label) || '自动审批', active: !!autoApprove.active,
                 })
               : composerToolButton({
                   marker: 'data-composer-approve',
-                  icon: str(composer.autoApprove.icon) || 'shield', iconAfter: str(composer.autoApprove.iconAfter) || 'chevronDown',
-                  label: str(composer.autoApprove.label) || '自动审批', active: !!composer.autoApprove.active,
-                  onClick: () => composer.autoApprove?.onToggle?.(),
+                  icon: str(autoApprove.icon) || 'shield', iconAfter: str(autoApprove.iconAfter) || 'chevronDown',
+                  label: str(autoApprove.label) || '自动审批', active: !!autoApprove.active,
+                  onClick: () => autoApprove?.onToggle?.(),
                 }))
-          : null,
-        composer.agent
+          : null
+        const agentNode: VNodeChild = agent
           ? (agentItems.length
-              ? composerToolButton({ menuKey: 'agent', marker: 'data-composer-agent', icon: 'robot', iconAfter: str(composer.agent.iconAfter) || 'chevronDown', label: str(composer.agent.label) })
-              : composerToolButton({ marker: 'data-composer-agent', icon: 'robot', iconAfter: str(composer.agent.iconAfter) || 'chevronDown', label: str(composer.agent.label), onClick: () => composer.agent?.onSelect?.() }))
-          : null,
-        h('span', { class: 'an-wb__spacer' }),
-        composer.model
+              ? composerToolButton({ menuKey: 'agent', marker: 'data-composer-agent', icon: 'robot', iconAfter: str(agent.iconAfter) || 'chevronDown', label: str(agent.label) })
+              : composerToolButton({ marker: 'data-composer-agent', icon: 'robot', iconAfter: str(agent.iconAfter) || 'chevronDown', label: str(agent.label), onClick: () => agent?.onSelect?.() }))
+          : null
+        const modelNode: VNodeChild = model
           ? (modelItems.length
-              ? composerToolButton({ menuKey: 'model', marker: 'data-composer-model', icon: str(composer.model.icon) || 'cpu', iconAfter: 'chevronDown', label: str(composer.model.label) })
-              : composerToolButton({ marker: 'data-composer-model', icon: str(composer.model.icon) || 'cpu', iconAfter: 'chevronDown', label: str(composer.model.label), onClick: () => composer.model?.onSelect?.() }))
-          : null,
+              ? composerToolButton({ menuKey: 'model', marker: 'data-composer-model', icon: str(model.icon) || 'cpu', iconAfter: 'chevronDown', label: str(model.label) })
+              : composerToolButton({ marker: 'data-composer-model', icon: str(model.icon) || 'cpu', iconAfter: 'chevronDown', label: str(model.label), onClick: () => model?.onSelect?.() }))
+          : null
         // 原版无独立回形针按钮：包已不再传 onAttach，兼容保留但不占据底行顺序
-        composer.microphone
-          ? h('button', { type: 'button', class: 'an-wb-chat__tool', 'data-composer-mic': '', title: str(composer.microphone.title) || '语音输入', 'aria-label': '语音输入', onClick: () => call(composer.microphone?.onClick) }, anWbIcon(composer.microphone.icon || 'mic'))
-          : null,
-        h('button', {
-          type: 'button',
-          class: ['an-wb-chat__send', str(composer.value) ? 'is-filled' : '', send.running ? 'is-stop' : ''],
-          disabled: !!send.disabled,
-          title: send.running ? (str(send.label) || '停止') : (str(send.label) || '发送'),
-          'aria-label': send.running ? (str(send.label) || '停止') : (str(send.label) || '发送'),
-          onClick: () => call(send.onSend),
-        }, send.running
-          ? (anWbIcon('stop'))
-          : (anWbIcon('arrowUp'))),
-      ]),
+        const micNode: VNodeChild = microphone
+          ? h('button', { type: 'button', class: 'an-wb-chat__tool', 'data-composer-mic': '', title: str(microphone.title) || '语音输入', 'aria-label': '语音输入', onClick: () => call(microphone?.onClick) }, anWbIcon(microphone.icon || 'mic'))
+          : null
+        const sendNode: VNodeChild = sendHidden
+          ? null
+          : h('button', {
+              type: 'button',
+              class: ['an-wb-chat__send', str(composer.value) ? 'is-filled' : '', send.running ? 'is-stop' : ''],
+              disabled: !!send.disabled,
+              title: send.running ? (str(send.label) || '停止') : (str(send.label) || '发送'),
+              'aria-label': send.running ? (str(send.label) || '停止') : (str(send.label) || '发送'),
+              onClick: () => call(send.onSend),
+            }, send.running
+              ? (anWbIcon('stop'))
+              : (anWbIcon('arrowUp')))
+        const nodes: Record<string, VNodeChild> = {
+          plus: plusNode, autoApprove: approveNode, agent: agentNode, model: modelNode, microphone: micNode, send: sendNode,
+        }
+        const defaultOrder = ['plus', 'autoApprove', 'agent', 'model', 'microphone', 'send']
+        const requested: string[] = []
+        if (Array.isArray(composer.order)) {
+          for (const id of composer.order) {
+            if (typeof id === 'string' && defaultOrder.includes(id) && !requested.includes(id)) requested.push(id)
+          }
+        }
+        const orderedIds = requested.length ? requested.concat(defaultOrder.filter((id) => !requested.includes(id))) : defaultOrder
+        const spacer = h('span', { class: 'an-wb__spacer' })
+        const out: VNodeChild[] = []
+        let spacerPlaced = false
+        for (const id of orderedIds) {
+          if (!spacerPlaced && (id === 'model' || id === 'microphone' || id === 'send')) {
+            out.push(spacer)
+            spacerPlaced = true
+          }
+          const node = nodes[id]
+          if (node) out.push(node)
+        }
+        if (!spacerPlaced) out.push(spacer)
+        return out
+      })()),
       str(composer.footer) ? h('div', { class: 'an-wb-chat__footer' }, str(composer.footer)) : null,
     ])
       : null,
@@ -3217,17 +3247,19 @@ function renderTaskList(params: TaskListParams): VNodeChild {
       str(p.badge) ? h('span', { class: 'an-wb-chat__badge' }, str(p.badge)) : null,
       p.tabs?.length
         ? partTabs(p.tabs, p.activeTab, p.onTab)
-        : (partHeadInBody(p.parts)
+          : (partHeadInBody(p.parts)
             ? null
-            : h('button', { type: 'button', class: 'an-wb-tasklist__new', onClick: () => call(p.onNew) }, [
-                anWbIcon('commentAdd'), h('span', {}, str(p.newLabel) || '新建任务'),
-              ])),
+            : (p.onNew
+                ? h('button', { type: 'button', class: 'an-wb-tasklist__new', onClick: () => call(p.onNew) }, [
+                    anWbIcon('commentAdd'), h('span', {}, str(p.newLabel) || '新建任务'),
+                  ])
+                : null)),
       p.tabs?.length || partHeadInBody(p.parts) ? null : h('div', { class: 'an-wb-tasklist__views' }, [
         h('button', { type: 'button', class: ['an-wb-tab', view === 'tasks' ? 'is-active' : ''], onClick: () => call(p.onSelectView, 'tasks') }, '任务'),
         h('button', { type: 'button', class: ['an-wb-tab', view === 'blueprint' ? 'is-active' : ''], onClick: () => call(p.onSelectView, 'blueprint') }, '蓝图'),
       ]),
     ]),
-    partHeadInBody(p.parts) ? h('button', { type: 'button', class: 'an-wb-tasklist__new', onClick: () => call(p.onNew) }, [
+    partHeadInBody(p.parts) && p.onNew ? h('button', { type: 'button', class: 'an-wb-tasklist__new', onClick: () => call(p.onNew) }, [
       anWbIcon('commentAdd'), h('span', {}, str(p.newLabel) || '新建任务'),
     ]) : null,
     p.nav?.length

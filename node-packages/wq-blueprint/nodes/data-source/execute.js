@@ -1,9 +1,8 @@
 // wq/data-source 执行器（§7 迁移自 executors.ts；行为与原集中版 1:1）
 import { execStatusOf } from "../../shared/exec-state.js";
-import { getHttpBase, authHeaders } from "../../lib/adapters/config.js";
 import { num } from "../../lib/adapters/num.js";
 import { ok, pick, str, arr } from "../../shared/exec-helpers.js";
-import { slowChannelFetch } from "../../shared/brain-channel.js";
+import { fetchCatalogQuery } from "../../shared/wq-data-plane.js";
 export async function dataSourceExec(inputs, wv, ctx) {
     // 2026-12-02 收口（硬规则 2「一域一份判据」）：本轮「去哪儿挖」以**开局指挥的裁定**为准。
     // 此前区/延迟/宇宙各存一份：用户在「开局指挥」把区从 EUR 改成 USA，本节点仍按自己的
@@ -45,11 +44,8 @@ export async function dataSourceExec(inputs, wv, ctx) {
     if (bm)
         band = [Number(bm[1]), Number(bm[2])];
     try {
-        const res = await slowChannelFetch(getHttpBase() + '/api/wq/digging', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...authHeaders() },
-            body: JSON.stringify({ catalog_query: { region, delay, universe, in_account_only: true } }),
-        });
+        // T05：统一数据面 —— 端点不变（POST /api/wq/digging catalog_query），基址/认证/超时收口 wq-data-plane
+        const res = await fetchCatalogQuery({ region, delay, universe, in_account_only: true });
         const data = (await res.json());
         const d = data?.data;
         if (!data?.ok || !d || d.mode !== 'catalog' || !Array.isArray(d.rows)) {

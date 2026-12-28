@@ -582,12 +582,14 @@ export interface AgentChatComposer {
   disabled?: boolean
   contexts?: ChatChip[]
   /** 权限触发按钮：icon 按当前档位传 approvalManual/approvalAuto/approvalFullAccess/settings（缺省 shield）；menuTitle 是下拉顶部标题行 */
-  autoApprove?: { label?: string; icon?: string; iconAfter?: string; menuTitle?: string; menuMoreLabel?: string; onMenuMore?: () => void; active?: boolean; onToggle?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
-  agent?: { label: string; iconAfter?: string; onSelect?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
-  model?: { label: string; icon?: string; onSelect?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void }
-  microphone?: { icon?: string; title?: string; onClick?: () => void }
+  autoApprove?: { label?: string; icon?: string; iconAfter?: string; menuTitle?: string; menuMoreLabel?: string; onMenuMore?: () => void; active?: boolean; onToggle?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void; hidden?: boolean }
+  agent?: { label: string; iconAfter?: string; onSelect?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void; hidden?: boolean }
+  model?: { label: string; icon?: string; onSelect?: () => void; menu?: ComposerMenuItem[]; onMenuSelect?: (id: string) => void; hidden?: boolean }
+  microphone?: { icon?: string; title?: string; onClick?: () => void; hidden?: boolean }
   /** running=true 时 send 出 stop 方块；disabled 只受本对象 disabled 控制，不被 composer.disabled 屏蔽 */
-  send?: { label?: string; disabled?: boolean; running?: boolean; onSend?: () => void }
+  send?: { label?: string; disabled?: boolean; running?: boolean; onSend?: () => void; hidden?: boolean }
+  /** 底行控件重排：合法 id 为 plus/autoApprove/agent/model/microphone/send；未列出的默认控件补在后面，未知 id 忽略 */
+  order?: string[]
   /** 可选：右上角 ✦「优化输入」入口，包侧后续接「优化输入」 */
   enhance?: { title?: string; onClick?: () => void }
   onInput?: (value: string) => void

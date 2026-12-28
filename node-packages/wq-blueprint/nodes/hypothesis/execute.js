@@ -3,7 +3,7 @@ import { execStatusOf } from "../../shared/exec-state.js";
 import { num } from "../../lib/adapters/num.js";
 import { BRAIN_OPERATOR_NAMES } from "../../shared/brain/valid-ops.js";
 import { openingStopGuard, ok, fail, pick, str, arr } from "../../shared/exec-helpers.js";
-import { fetchLocalAlphas } from "../../shared/brain-channel.js";
+import { fetchLocalAlphas } from "../../shared/wq-data-plane.js";
 export async function hypothesisExec(inputs, wv, ctx) {
     const stopNote = openingStopGuard(inputs);
     if (stopNote) {
@@ -15,6 +15,9 @@ export async function hypothesisExec(inputs, wv, ctx) {
     const fields = arr(inputs?.fields);
     const feedback = inputs?.feedback ? arr(inputs.feedback) : null;
     const priorArtIn = Array.isArray(inputs?.prior_art) ? arr(inputs.prior_art) : [];
+    // T05 闭环：repair 变体经 STATE 回流（adapt.js repair 分支写进本图槽位）。
+    // 不新增端口 —— 图的边冻结在 24 条，闭环走 STATE 而非实边（E11 口径）。
+    const repairIn = arr(inputs?.repair_variants);
     // prior_art 兜底（2026-10-06）：图上那个入端口**没有任何连线**（实测 24 条边里
     // 指向 hypothesis 的只有 scope.fields），而 mutation / crossover 的 enable 判据
     // 正是 `priorArt.length > 0` ⇒ 两个通道每轮静默不启用。
@@ -142,7 +145,7 @@ export async function hypothesisExec(inputs, wv, ctx) {
     }
     priorExprs.sort((a, b) => b.score - a.score);
     // 通道启用：显式列表优先（未知通道点名丢弃）；auto 按到货输入收缩/展开。
-    const CHANNELS_ALL = ['template', 'mutation', 'crossover', 'recipe', 'memory', 'cold'];
+    const CHANNELS_ALL = ['template', 'mutation', 'crossover', 'recipe', 'memory', 'cold', 'repair'];
     const rawChannels = str(pick(inputs, wv, 'channels'), 'auto').trim().toLowerCase();
     let enabled;
     if (!rawChannels || rawChannels === 'auto') {
@@ -155,6 +158,10 @@ export async function hypothesisExec(inputs, wv, ctx) {
             if (lessonsIn.length > 0)
                 enabled.push('memory');
         }
+        // T05 闭环：上一轮 repair 变体经 STATE 回流 ⇒ repair 通道独立点亮
+        // （与 prior_art / lessons 无关 —— 变体池到货本身就是信号）。
+        if (repairIn.length > 0)
+            enabled.push('repair');
     }
     else {
         enabled = rawChannels.split(',').map((s) => s.trim()).filter(Boolean);
@@ -413,6 +420,21 @@ export async function hypothesisExec(inputs, wv, ctx) {
             }
         }
     }
+    // 通道 7 repair —— T05 闭环：repair 上一轮经 STATE 回写的变体（gate 降级/归因修复的产物）。
+    // 本通道只复排不再改：变体已经过一轮质检，再加工等于二次判官。
+    function* repairGen() {
+        for (const v of repairIn) {
+            const expr = str(v.expr).trim();
+            if (!expr)
+                continue;
+            yield {
+                expr,
+                claim: 'repair：回流的变体（父本 ' + str(v.parent_id, '?') + (v.strategy ? '，策略 ' + str(v.strategy) : '') + '）',
+                family: 'repair',
+                channel: 'repair',
+            };
+        }
+    }
     const genOf = {
         template: templateGen,
         mutation: mutationGen,
@@ -420,6 +442,7 @@ export async function hypothesisExec(inputs, wv, ctx) {
         recipe: recipeGen,
         memory: memoryGen,
         cold: coldGen,
+        repair: repairGen,
     };
     // 配额：复盘轮（lessons 带 kind=review）时 memory 强制 ≥50%，其余均分（余数从 template 起
     // 轮转）。第二遍补齐 = 谁还有料谁上：配额只是首轮摊派，不是硬上限。

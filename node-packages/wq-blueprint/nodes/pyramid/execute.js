@@ -1,10 +1,9 @@
 // wq/pyramid 执行器（§7 迁移自 executors.ts；行为与原集中版 1:1）
 import { execStatusOf } from "../../shared/exec-state.js";
-import { getHttpBase, authHeaders } from "../../lib/adapters/config.js";
 import { num } from "../../lib/adapters/num.js";
 import { ok, pick, str } from "../../shared/exec-helpers.js";
 import { cellKey, normCellRegion } from "../../shared/cell-identity.js";
-import { slowChannelFetch } from "../../shared/brain-channel.js";
+import { fetchPyramidSnapshot } from "../../shared/wq-data-plane.js";
 export async function pyramidExec(inputs, wv, ctx) {
     const region = str(pick(inputs, wv, 'region'), 'KR');
     const cellCap = num(pick(inputs, wv, 'cell_cap'), 3);
@@ -42,11 +41,8 @@ export async function pyramidExec(inputs, wv, ctx) {
         // `refresh_platform=true`（面板「联网刷新矩阵」按钮）才真打平台。
         const wantRefresh = str(pick(inputs, wv, 'refresh_platform'), 'false') === 'true';
         try {
-            const res = await slowChannelFetch(getHttpBase() + '/api/wq/digging', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', ...authHeaders() },
-                body: JSON.stringify(wantRefresh ? { pyramid_matrix: true } : { pyramid_cache: true }),
-            });
+            // T05：统一数据面 —— 端点不变（POST /api/wq/digging pyramid_cache/pyramid_matrix）
+            const res = await fetchPyramidSnapshot({ refresh: wantRefresh });
             const data = (await res.json());
             const d = data?.data;
             if (data?.ok && d?.mode === 'pyramid' && d.matrix_ok && Array.isArray(d.cells)) {

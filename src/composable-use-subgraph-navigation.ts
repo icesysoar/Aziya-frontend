@@ -246,7 +246,10 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     });
     const modulePreview = computed<AppPreviewResult | null>(() => {
         if (!moduleChain.value) return null;
-        return appPreviewOf(moduleChain.value, moduleCatalog.value, { hostType: moduleChain.value.hostType });
+        return appPreviewOf(moduleChain.value, moduleCatalog.value, {
+            hostType: moduleChain.value.hostType,
+            blockAppearance: currentContainer()?.containerNode?.data?.blockAppearance,
+        });
     });
     /** 当前下钻的 HDA 容器节点（右栏「蓝图自有属性」的唯一主体来源） */
     const blueprintSelfNode = computed<Record<string, unknown> | null>(() => currentContainer()?.containerNode ?? null);

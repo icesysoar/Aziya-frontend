@@ -1,5 +1,6 @@
 // 5 套外观的通用零件描述与混搭解析：纯数据，壳只认枚举不认业务预设名
 import { PRESET_IDS, presetStyleOf } from './preset-styles.mjs'
+import { mergeBlockAppearance, normalizeBlockAppearance } from './block-appearance.mjs'
 
 export const SLOTS = ['sessionList', 'conversation', 'composer', 'context']
 
@@ -55,7 +56,7 @@ export function mixOf(node, widgetValues) {
   return Object.keys(out).length ? out : null
 }
 
-export function resolveBoardStyle(presetId, mix = null) {
+export function resolveBoardStyle(presetId, mix = null, descriptor = null) {
   const baseId = PRESET_IDS.includes(presetId) ? presetId : 'fifth'
   const base = presetStyleOf(baseId)
   const out = { ...base, brand: PART_PRESETS[baseId].conversation.brand }
@@ -68,5 +69,42 @@ export function resolveBoardStyle(presetId, mix = null) {
     const parts = { ...PART_PRESETS[sourceId][slot], ...(override || {}) }
     out[slot] = { ...sourceStyle, parts }
   }
-  return out
+  const ap = descriptor === undefined || descriptor === null ? null : normalizeBlockAppearance(descriptor)
+  if (!ap) return out
+  const merged = mergeBlockAppearance(ap, out)
+  merged.descriptor = ap
+  merged.appearance = ap
+  const SLOT_KEYS = ['text', 'controls', 'menus', 'items', 'order', 'layout', 'geometry', 'style']
+  for (const slot of SLOTS) {
+    const slotStyle = merged[slot]
+    if (!slotStyle || typeof slotStyle !== 'object') continue
+    for (const key of SLOT_KEYS) {
+      if (ap[key] !== undefined) slotStyle[key] = ap[key]
+    }
+  }
+  const text = ap.text
+  if (text && typeof text === 'object') {
+    const put = (slot, fields) => {
+      const target = merged[slot]
+      if (!target || typeof target !== 'object') return
+      for (const field of fields) {
+        if (typeof text[field] === 'string') target[field] = text[field]
+      }
+    }
+    put('sessionList', ['title', 'newLabel', 'searchPlaceholder', 'searchShortcut', 'projectName', 'emptyText', 'barLabel'])
+    put('conversation', ['title', 'emptyText'])
+    put('composer', ['placeholder', 'sendLabel', 'approvalLabel', 'agentLabel', 'modelLabel', 'footer'])
+    put('context', ['title', 'emptyText', 'emptyTitle', 'emptyDetail'])
+    const list = merged.sessionList
+    if (list && list.parts && typeof text.barLabel === 'string') list.parts.barLabel = text.barLabel
+    const ctx = merged.context
+    if (ctx && typeof ctx === 'object') {
+      const empty = ctx.empty && typeof ctx.empty === 'object' ? { ...ctx.empty } : {}
+      if (typeof text.emptyTitle === 'string') empty.title = text.emptyTitle
+      else if (typeof text.emptyText === 'string') empty.title = text.emptyText
+      if (typeof text.emptyDetail === 'string') empty.detail = text.emptyDetail
+      if (Object.keys(empty).length) ctx.empty = empty
+    }
+  }
+  return merged
 }

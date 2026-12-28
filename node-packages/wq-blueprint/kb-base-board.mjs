@@ -14,6 +14,7 @@
 import { PANEL_CSS } from './nodes/alphas-db/lib/vendor/panel-css.mjs'
 import { BOARD_CSS } from './nodes/alphas-db/lib/vendor/board-style.mjs'
 import { applyOrder as applyColOrder, moveColumn as moveCol } from './nodes/alphas-db/lib/kb-col-order.mjs'
+import { resolveWqSidecarBase } from './lib/adapters/config.js'
 
 const CSS = `
 .kbb{display:flex;flex-direction:column;height:100%;min-height:0;
@@ -47,7 +48,7 @@ function cellText(v) {
 
 /** 数据面：wq sidecar（与 kb-base-view 的载荷契约一致） */
 async function baseCall(body, wv) {
-  const res = await fetch('http://127.0.0.1:8210/api/wq/alphas/view', {
+  const res = await fetch(resolveWqSidecarBase() + '/api/wq/alphas/view', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       view: body.view ?? String(wv.view ?? ''),
@@ -64,7 +65,7 @@ async function baseCall(body, wv) {
 
 /** 写口：改一格 = UPDATE alphas.db（列名白名单在服务端，防注入） */
 async function cellCall(body) {
-  const res = await fetch('http://127.0.0.1:8210/api/wq/alphas/cell', {
+  const res = await fetch(resolveWqSidecarBase() + '/api/wq/alphas/cell', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   })
   const j = await res.json().catch(() => null)

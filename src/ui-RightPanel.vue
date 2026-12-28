@@ -93,6 +93,7 @@ import {
 import { formatParmInterfaceField, hdaParmError, hdaTypeParmInterface } from './hda-parm-interface-store.ts'
 import { saveHdaTypeParmInterface } from './hda-parm-interface-sync.ts'
 import BoardShell from '../node-packages/common/BoardShell.vue'
+import BlockAppearanceEditor from './ui-BlockAppearanceEditor.vue'
 // C4：面板壳共享件（标题 / 动作钮 / 搜索行 / 空态 / 行 / 间距 / 圆角）
 import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameRow, PanelFrameSearchRow, PanelFrameTitle, panelFrameStyle } from './ui-panel-frame.ts'
 interface RightNode { id: string; type?: string; selected?: boolean; data?: any; position?: any; [k: string]: any }
@@ -116,7 +117,7 @@ const props = withDefaults(defineProps<{
     ok: boolean
     issues?: string[]
     presetId?: string
-    blocks: Array<{ type: string; label: string; presetId: string; widgetValues?: Record<string, unknown> }>
+    blocks: Array<{ type: string; label: string; presetId: string; widgetValues?: Record<string, unknown>; blockAppearance?: unknown | null }>
   } | null
   /** 蓝图自有属性：外层选中该 HDA 节点、或双击进入后未选内部节点时，右栏显示这一份（外观预览 + 参数/信息/设置） */
   blueprintSelf?: {
@@ -125,18 +126,23 @@ const props = withDefaults(defineProps<{
       ok: boolean
       issues?: string[]
       presetId?: string
-      blocks: Array<{ type: string; label: string; presetId: string; widgetValues?: Record<string, unknown> }>
+      blocks: Array<{ type: string; label: string; presetId: string; widgetValues?: Record<string, unknown>; blockAppearance?: unknown | null }>
     } | null
   } | null
   renderAppBlock?: (block: any, p: Record<string, unknown>) => unknown
 }>(), { nodes: () => [], nodeDefs: () => ({}), blocks: () => [], panelMode: 'node', selectedBlockId: null, appPreview: null, blueprintSelf: null, renderAppBlock: undefined })
 
-function appBlockProps(block: { type: string; label: string; presetId: string; widgetValues?: Record<string, unknown> }): Record<string, unknown> {
+function appBlockProps(block: { type: string; label: string; presetId: string; widgetValues?: Record<string, unknown>; blockAppearance?: unknown | null }): Record<string, unknown> {
   const id = `hda-app-preview:${block.type}`
   const widgetValues = block.widgetValues || {}
+  const data: Record<string, unknown> = { h6PresetId: block.presetId, widgetValues }
+  // T4：板块外观描述符进合成节点 data → Board 按描述符渲染，随 data 变化即时重算
+  if (block.blockAppearance !== undefined && block.blockAppearance !== null) {
+    data.blockAppearance = block.blockAppearance
+  }
   return {
     block: { id, nodeId: id, blockType: `shell:hda-app-preview:${block.type}`, nodeType: block.type, title: block.label, widgetValues },
-    node: { id, type: block.type, data: { h6PresetId: block.presetId, widgetValues } },
+    node: { id, type: block.type, data },
     widgetValues,
     inputs: {}, outputs: {}, value: null, isRunning: false, controls: {},
   }
@@ -208,6 +214,22 @@ const appearanceStatusNotice = computed(() => {
   if (selectedNodes.value.length !== 0 && !isBlueprintSelfNode.value) return ''
   return appearanceNotice.value
 })
+/** T4：板块外观编辑器的写回目标节点（优先蓝图节点，其次唯一选中节点）；无目标则不渲染编辑器 */
+const appearanceEditTargetId = computed(() => {
+  const blueprintId = props.blueprintSelf?.node?.id
+  if (blueprintId) return String(blueprintId)
+  if (selectedNodes.value.length === 1) return String(selectedNodes.value[0]?.id ?? '')
+  return ''
+})
+/** 4 个规范板块（canonical::*）才允许编辑板块外观 */
+const isCanonicalAppearanceBlock = (type: unknown): boolean =>
+  typeof type === 'string' && type.startsWith('canonical::')
+/** 编辑器上抛的描述符走既有 update-node-meta（宿主 patchNodeData）写回 node.data.blockAppearance；不碰 h6PresetId / h6Mix */
+function onBlockAppearanceUpdate(next: Record<string, unknown> | null) {
+  const targetId = appearanceEditTargetId.value
+  if (!targetId) return
+  emit('update-node-meta', targetId, { blockAppearance: next ?? null })
+}
 /** 右栏主体：选中内部节点时是它；蓝图自有属性激活时回落到该 HDA 容器节点本身 */
 const subjectNode = computed<RightNode | null>(() =>
   selectedNodes.value.length === 1
@@ -1282,6 +1304,14 @@ const MdText = defineComponent({
           >
             <div class="rsp-app-preview__label">{{ b.label }}</div>
             <component :is="AppPreviewBlockHost" :block="b" />
+            <BlockAppearanceEditor
+              v-if="appearanceEditTargetId && isCanonicalAppearanceBlock(b.type)"
+              :block-type="b.type"
+              :block-label="b.label"
+              :preset-id="b.presetId"
+              :value="b.blockAppearance ?? null"
+              @update="onBlockAppearanceUpdate"
+            />
           </div>
         </div>
         <!-- 多选（node 模式）: ComfyUI 此场景按节点分节编辑，我们先诚实列出 + 说清单节点编辑未做 -->
