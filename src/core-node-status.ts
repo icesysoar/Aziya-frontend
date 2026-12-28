@@ -2,6 +2,10 @@
 /* 节点状态深模块：离散状态 / 进度 / 错因 / 运行时 / 输出 / 运行范围 / 单步暂停。候选 1 从 core-execution-status 拆出；对外仍由 core-execution-status 门面 re-export。 */
 import { reactive, ref } from 'vue';
 import { nodeOutcomeStatus } from './core-replica-fragment.ts'
+// T09 子项3（T07 遗留接线）：状态跃迁检测点 → 事件日志写口（同态不写由 logStatusTransition 兜底）。
+import { logStatusTransition } from './core-execution-log.ts'
+// 日志层的口径是固定八态（node-graph-status.ts 为唯一判据）；内部状态先经同一判据翻成图状态再写。
+import { resolveNodeGraphStatus } from './node-graph-status.ts'
 type StatusMap = Map<string, string>
 const statusInner: StatusMap = reactive(new Map())
 const statusView = { get: (k: string) => statusInner.get(k), has: (k: string) => statusInner.has(k) }
@@ -19,6 +23,13 @@ export function setNodeStatus(id: string, status: string) {
   }
   // 同值守卫：重复喂同一状态（进度帧外的重入）不触发任何追踪者
   if (prev === status) return
+  // T09 子项3：跃迁写一条「来源=状态」事件日志行（A→A 已被上面守卫挡住；空目标态在上面已返回）。
+  // 内部状态（running/done/error）经八态唯一判据翻成图状态（运行/完成/错误），严重级才随目标态落档。
+  logStatusTransition({
+    nodeId: key,
+    from: prev ? resolveNodeGraphStatus({ runStatus: prev }) : '',
+    to: resolveNodeGraphStatus({ runStatus: status }),
+  })
   if (prev === 'running' && status !== 'running') stopProgressClock(key, status === 'done')
   statusInner.set(key, status)
   // 开跑即挂真实时间进度：环按这一颗实际跑了多久增长，不再靠固定动画冒充

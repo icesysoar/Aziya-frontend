@@ -6,6 +6,9 @@ import { useUiStore } from './ui-store.ts'
 import App from './App.vue'
 import { logger } from './core-logger.ts'
 import { getHttpBase, buildConnectionConfig } from './core-connection-config.ts'
+// T09（TypedCarrier 转正）：schema 聚合接线点 —— 四域 schema（wq.alpha / chat.* / imagegen.artifact）
+// 的注册副作用随启动路径一起生效；聚合点见 core-schema-aggregate.ts（注册表自身定义一字未动）。
+import './core-schema-aggregate.ts'
 // ─── S3.1: 全局运行时错误兜底（未处理 Promise / 未捕获异常不静默白屏） ─
 function fmtErr(e: unknown): string {
   return (e instanceof Error ? e.message : String(e)) || '未知错误'

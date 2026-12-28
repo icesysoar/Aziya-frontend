@@ -206,6 +206,23 @@ export function register(ctx) {
 
 完整规则见 `PACKAGE-CONTRACT.md` §8.6。
 
+#### 4.2.2 板块外观描述符 `data.blockAppearance`
+
+规范节点包可让应用态 4 块板块（会话列表 / 主对话 / 输入栏 / 上下文侧栏）支持完全 DIY：在节点 `data.blockAppearance`（也兼容 `data.widgetValues.blockAppearance` 的 JSON 字符串）挂一份**外观描述符**。描述符不存在或为 `null` 时，与默认预设逐字节一致。壳的右栏「外观预览」区、模块预览与 HDA 内部预览读同一份描述符，改完经既有 `update-node-meta` 写回节点 `data.blockAppearance`，不清 `h6PresetId` / `h6Mix`。
+
+白名单字段（未知字段丢弃、数组整体替换、`null` 删除该键、`undefined` 保留原值）：
+
+| 键 | 作用 |
+|---|---|
+| `controls` | 控件覆盖：`{ [id]: { visible?, label?, icon?, title?, shortcut?, order? } }` |
+| `order` | 输入栏控件显示顺序（id 数组，最多 24 项） |
+| `text` | 文案覆盖（`placeholder`、`sendLabel`、`modelLabel`、`title`、`emptyText` 等） |
+| `parts` / `menus` / `items` | 结构零件档位、菜单项替换、列表条目覆盖 |
+| `layout` / `geometry` | 对齐、间距、内边距、最大宽、圆角、密度、高度 |
+| `style` | `{ vars?: { '--x': '值' }, css?: string }`；`vars` 只收 `--*` 键且值禁含 `;{}<>`，`css` ≤ 8000 字并剔除 `</style` / `<script` / `@import` |
+
+实现与归一化口径见 `node-packages/h6-canonical-nodes/block-appearance.mjs`（`normalizeBlockAppearance` / `mergeBlockAppearance` / `blockAppearanceOf`）。
+
 ### 4.3 控件类型
 
 官方词表以 `PACKAGE-CONTRACT.md` §13.3 为主表，常用稳定类型：

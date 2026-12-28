@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
 import { h6SessionListSubgraph, h6ConversationSubgraph, h6ComposerSubgraph, h6ContextSubgraph } from '../node-packages/h6-canonical-nodes/subgraphs.mjs'
+import { checkWorkflowEdges, type PortTable } from './node-graph-contract.ts'
 
 const SPECS: Array<[string, string, () => any]> = [
   ['canonical::session-list::1', 'wb_list_1', h6SessionListSubgraph],
@@ -150,5 +151,28 @@ describe('H6 V31 · HDA 接口物化与内部输入口', () => {
     expect(labels).toContain('新增输入接口 (Sub-Network Input)')
     expect(labels).toContain('新增输出接口 (Sub-Network Output)')
     expect(labels).toContain('添加节点')
+  })
+
+  it('6. 包内预置 h6-canonical.json 的 3 条外部边都物化了 IN 接口，端口契约零硬错', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { resolve } = await import('node:path')
+    const doc = JSON.parse(readFileSync(resolve(process.cwd(), 'node-packages/h6-canonical-nodes/workflows/h6-canonical.json'), 'utf8'))
+    // 复刻 shell_verify：catalog 端口表为空，容器口全认 data.subgraph.inputs/outputs
+    const table: PortTable = {}
+    for (const n of doc.nodes) {
+      const sub = (n.data as any)?.subgraph || {}
+      const t = String((n.data as any)?.nodeType || n.type)
+      table[t] = {
+        input: (sub.inputs || []).map((p: any) => String(p.id ?? p.name)),
+        output: (sub.outputs || []).map((p: any) => String(p.id ?? p.name)),
+        src: 'shell-node-catalog',
+      }
+    }
+    expect(checkWorkflowEdges(doc, 'h6-canonical.json', table).filter((i) => i.kind !== 'type_unverifiable')).toEqual([])
+    for (const n of doc.nodes.filter((n: any) => ['h6_conversation', 'h6_composer', 'h6_context'].includes(n.id))) {
+      const d = n.data as any
+      expect((d.subgraph.inputs || []).map((p: any) => p.id)).toContain('IN')
+      expect((d.inputs || []).map((p: any) => p.id)).toEqual((d.subgraph.inputs || []).map((p: any) => p.id))
+    }
   })
 })

@@ -170,17 +170,19 @@ describe('normalizeBlockAppearance', () => {
 
   it('容量上限：order 去重最多 24 项，menus/items 每数组最多 40 项', () => {
     const keys = Array.from({ length: 30 }, (_, i) => `k${i}`)
-    const normalizedOrder = normalizeBlockAppearance({ order: [...keys, ...keys] })
+    const normalizedOrder = normalizeBlockAppearance({ order: [...keys, ...keys] })!
     expect(normalizedOrder.order).toHaveLength(24)
     expect(new Set(normalizedOrder.order).size).toBe(24)
     expect(normalizedOrder.order[0]).toBe('k0')
     expect(normalizedOrder.order[23]).toBe('k23')
 
     const menuItems = Array.from({ length: 45 }, (_, i) => ({ id: `m${i}`, label: `M${i}` }))
-    expect(normalizeBlockAppearance({ menus: { tools: menuItems } }).menus.tools).toHaveLength(40)
+    const normMenus = normalizeBlockAppearance({ menus: { tools: menuItems } }) as unknown as { menus: { tools: unknown[] } }
+    expect(normMenus.menus.tools).toHaveLength(40)
 
     const items = Array.from({ length: 45 }, (_, i) => ({ id: `i${i}`, label: `I${i}` }))
-    expect(normalizeBlockAppearance({ items: { nav: items } }).items.nav).toHaveLength(40)
+    const normItems = normalizeBlockAppearance({ items: { nav: items } }) as unknown as { items: { nav: unknown[] } }
+    expect(normItems.items.nav).toHaveLength(40)
   })
 
   it('预设兜底：只认 5 套预设 id，非法 base 丢弃且不连带丢其它合法字段', () => {
@@ -205,14 +207,14 @@ describe('normalizeBlockAppearance', () => {
 
   it('CSS 清洗：</style>/<script/@import 子串剔除（大小写、嵌套均收敛），超长丢弃', () => {
     const rawCss = '.a { color: var(--an-card-foreground); } </style><script>alert(1)</script> @import url(x); </StYlE>'
-    const normalized = normalizeBlockAppearance({ style: { css: rawCss } })
-    const css = normalized.style.css
+    const normalized = normalizeBlockAppearance({ style: { css: rawCss } })!
+    const css = normalized.style.css as string
     expect(css).not.toMatch(/<\/style/i)
     expect(css).not.toMatch(/<script/i)
     expect(css).not.toMatch(/@import/i)
     expect(css).toContain('.a { color: var(--an-card-foreground); }')
 
-    const nested = normalizeBlockAppearance({ style: { css: '<scr<scriptipt>@im@importport' } })
+    const nested = normalizeBlockAppearance({ style: { css: '<scr<scriptipt>@im@importport' } })!
     expect(nested.style.css).not.toMatch(/<\/style|<script|@import/i)
     expect(normalizeBlockAppearance(nested)).toEqual(nested)
 

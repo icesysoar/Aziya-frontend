@@ -1,7 +1,7 @@
 # CLAUDE.md — Aziya Shell 项目宪法
 
 > 本文件是项目级最高约束。与全局规则冲突时以本文件为准。
-> 最后更新：2026-12-23。事实来源：根目录 `package.json`、`node-packages/PACKAGE-CONTRACT.md`（contract-11，硬规则）、`node-packages/README.md`（v2 字段说明）、`node-packages/AGENTS.md`（给 Agent 的行动指令）。
+> 最后更新：2026-12-29。事实来源：根目录 `package.json`、`node-packages/PACKAGE-CONTRACT.md`（contract-11，硬规则）、`node-packages/README.md`（v2 字段说明）、`node-packages/AGENTS.md`（给 Agent 的行动指令）。
 
 ## 0. 项目定位
 
@@ -38,7 +38,7 @@
 | 位置 | `<安装目录>/node-packages/<id>/` | 仓内 `node-packages/<slug>/`、`system-seed/node-packages/` |
 | 清单 | `package.json`，`specVersion: 2` | `node.json` + `executor.ts` + `index.ts` + `Board.vue` |
 | 入口 | `index.mjs` 导出 `register(ctx)`，可选 `server.mjs` | `apply(scope)`，编译期 glob 装载 |
-| 状态 | 当前实装 **31 个**顶层 v2 包目录（不含 `_template` 骨架与 gitignore 的本地样包 `example-node`；数字会漂，核验命令见 §6） | 404 + 401 个文件已移出公开仓库（备份 `F:/临时/Aziya_v1_assets_backup_20261128`），本地保留仅供转换，禁止新增 |
+| 状态 | 当前实装 **34 个**顶层 v2 包目录（不含 `_template` 骨架与 gitignore 的本地样包 `example-node`；数字会漂，核验命令见 §6） | 404 + 401 个文件已移出公开仓库（备份 `F:/临时/Aziya_v1_assets_backup_20261128`），本地保留仅供转换，禁止新增 |
 
 - 新节点一律 v2。v1 素材只减不增；迁移顺序：最小 v2 包 → 装载/注册/执行/卸载验收 → 逐块搬业务 → 删旧 `apply`/`executor.ts`/`host-map`。
 - **v2 包必须满足 `node-packages/PACKAGE-CONTRACT.md` 的七条硬规则（contract-11）**，缺一条就不装载：
@@ -147,7 +147,7 @@
 | 2 迁移 | 叶子→枢纽逐包迁 | `grep -rl '"specVersion": 2' node-packages --include=package.json \| wc -l` |
 | 3 切耦合 | 清 src 静态引用、副本、死依赖 | `grep -rl 'node-packages/' src --include='*.ts' --include='*.vue' \| wc -l` |
 
-当前基线（2026-12-27 实测；两个数都会漂，以本表核验命令为准）：顶层 v2 包目录 **31 个** = 24 个 util-* + pure-fn + 3 个 sub-*（array-filter/json-map/text-clean）+ h6-canonical-nodes + workbuddy-workflow + wq-blueprint（`_template/my-node` 骨架与 gitignore 的本地样包 example-node 不算，故 `grep -rl '"specVersion": 2'` 会多报 2）；src 引用 `node-packages/` 的文件 **180 个**（其中测试 77、非测试 103）；死依赖 `@codemirror/*`(6)、`echarts`（src 零 import）已移除；业务 SDK `@larksuiteoapi/node-sdk`、`qrcode` 只服务 bridge 包。业务素材自 2026-12-20 重新纳入版本管理（前端构建直接从 `node-packages/**` import，CI 干净检出不能缺）；`system-seed/`、`node-packages/example-node/` 仍忽略。
+当前基线（2026-12-29 实测；两个数都会漂，以本表核验命令为准）：顶层 v2 包目录 **34 个** = 24 个 util-* + pure-fn + 3 个 sub-*（array-filter/json-map/text-clean）+ core-data-table + core-file-io + core-script-run + h6-canonical-nodes + workbuddy-workflow + wq-blueprint（`_template/my-node` 骨架与 gitignore 的本地样包 example-node 不算，故 `git ls-files 'node-packages/*/package.json'` 命中 35 含 1 个模板骨架）；src 引用 `node-packages/` 的文件 **211 个**（其中测试 103、非测试 108）；死依赖 `@codemirror/*`(6)、`echarts`（src 零 import）已移除；业务 SDK `@larksuiteoapi/node-sdk`、`qrcode` 只服务 bridge 包。业务素材自 2026-12-20 重新纳入版本管理（前端构建直接从 `node-packages/**` import，CI 干净检出不能缺）；`system-seed/`、`node-packages/example-node/` 仍忽略。
 
 ## 7. 已知陷阱
 

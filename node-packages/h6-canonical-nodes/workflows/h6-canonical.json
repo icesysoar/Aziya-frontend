@@ -12,31 +12,975 @@
     {
       "id": "h6_session_list",
       "type": "canonical::session-list::1",
-      "position": { "x": 120, "y": 120 },
-      "data": { "nodeType": "canonical::session-list::1", "h6Canonical": "canonical::session-list::1", "h6PresetId": "fifth", "widgetValues": {}, "status": "idle" }
+      "position": {
+        "x": 120,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "canonical::session-list::1",
+        "h6Canonical": "canonical::session-list::1",
+        "h6PresetId": "fifth",
+        "widgetValues": {},
+        "status": "idle",
+        "subgraph": {
+          "id": "h6_session_list",
+          "name": "会话列表",
+          "version": 1,
+          "inputs": [],
+          "outputs": [
+            {
+              "id": "OUT",
+              "name": "OUT",
+              "label": "输出",
+              "type": "STRING",
+              "from": {
+                "nodeId": "out",
+                "handle": "type:OUT:STRING"
+              }
+            }
+          ],
+          "nodes": [
+            {
+              "id": "in",
+              "type": "core.input.collect",
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "data": {
+                "nodeType": "core.input.collect",
+                "label": "输入收集",
+                "widgetValues": {}
+              }
+            },
+            {
+              "id": "search",
+              "type": "core.branch.gate",
+              "position": {
+                "x": 0,
+                "y": 140
+              },
+              "data": {
+                "nodeType": "core.branch.gate",
+                "label": "分支闸",
+                "widgetValues": {
+                  "enabled": true
+                }
+              }
+            },
+            {
+              "id": "header",
+              "type": "core.widget.resolve",
+              "position": {
+                "x": 0,
+                "y": 280
+              },
+              "data": {
+                "nodeType": "core.widget.resolve",
+                "label": "控件解析",
+                "widgetValues": {
+                  "title": "会话列表",
+                  "value": "会话列表"
+                }
+              }
+            },
+            {
+              "id": "items",
+              "type": "core.object.merge",
+              "position": {
+                "x": 0,
+                "y": 420
+              },
+              "data": {
+                "nodeType": "core.object.merge",
+                "label": "对象合并",
+                "widgetValues": {}
+              }
+            },
+            {
+              "id": "out",
+              "type": "core.output.publish",
+              "position": {
+                "x": 0,
+                "y": 560
+              },
+              "data": {
+                "nodeType": "core.output.publish",
+                "label": "输出发布",
+                "widgetValues": {}
+              }
+            }
+          ],
+          "links": [
+            {
+              "id": "l1",
+              "source": "in",
+              "target": "search",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l2",
+              "source": "search",
+              "target": "header",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l3",
+              "source": "header",
+              "target": "items",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l4",
+              "source": "items",
+              "target": "out",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            }
+          ],
+          "paramInterface": [
+            {
+              "key": "search",
+              "label": "搜索",
+              "type": "STRING",
+              "defaultValue": true,
+              "order": 0,
+              "importedFrom": {
+                "nodeId": "search",
+                "widgetKey": "enabled"
+              }
+            },
+            {
+              "key": "title",
+              "label": "标题",
+              "type": "STRING",
+              "defaultValue": "会话列表",
+              "order": 1,
+              "importedFrom": {
+                "nodeId": "header",
+                "widgetKey": "title"
+              }
+            }
+          ]
+        },
+        "inputs": [],
+        "outputs": [
+          {
+            "id": "OUT",
+            "name": "OUT",
+            "label": "输出",
+            "type": "STRING",
+            "from": {
+              "nodeId": "out",
+              "handle": "type:OUT:STRING"
+            }
+          }
+        ]
+      }
     },
     {
       "id": "h6_conversation",
       "type": "canonical::conversation::1",
-      "position": { "x": 420, "y": 120 },
-      "data": { "nodeType": "canonical::conversation::1", "h6Canonical": "canonical::conversation::1", "h6PresetId": "fifth", "widgetValues": {}, "status": "idle" }
+      "position": {
+        "x": 420,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "canonical::conversation::1",
+        "h6Canonical": "canonical::conversation::1",
+        "h6PresetId": "fifth",
+        "widgetValues": {},
+        "status": "idle",
+        "subgraph": {
+          "id": "h6_conversation",
+          "name": "主对话",
+          "version": 1,
+          "inputs": [
+            {
+              "id": "IN",
+              "name": "IN",
+              "label": "输入",
+              "type": "STRING",
+              "from": {
+                "nodeId": "in",
+                "handle": "type:INPUT:STRING"
+              }
+            }
+          ],
+          "outputs": [
+            {
+              "id": "OUT",
+              "name": "OUT",
+              "label": "输出",
+              "type": "STRING",
+              "from": {
+                "nodeId": "out",
+                "handle": "type:OUT:STRING"
+              }
+            }
+          ],
+          "nodes": [
+            {
+              "id": "in",
+              "type": "core.input.collect",
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "data": {
+                "nodeType": "core.input.collect",
+                "label": "输入收集",
+                "widgetValues": {}
+              }
+            },
+            {
+              "id": "header",
+              "type": "core.widget.resolve",
+              "position": {
+                "x": 0,
+                "y": 140
+              },
+              "data": {
+                "nodeType": "core.widget.resolve",
+                "label": "控件解析",
+                "widgetValues": {
+                  "title": "主对话",
+                  "value": "主对话",
+                  "empty_text": "",
+                  "render_mode": ""
+                }
+              }
+            },
+            {
+              "id": "messages",
+              "type": "core.object.merge",
+              "position": {
+                "x": 0,
+                "y": 280
+              },
+              "data": {
+                "nodeType": "core.object.merge",
+                "label": "对象合并",
+                "widgetValues": {}
+              }
+            },
+            {
+              "id": "markdown",
+              "type": "core.json.stringify",
+              "position": {
+                "x": 0,
+                "y": 420
+              },
+              "data": {
+                "nodeType": "core.json.stringify",
+                "label": "JSON 序列化",
+                "widgetValues": {}
+              }
+            },
+            {
+              "id": "inject",
+              "type": "core.output.publish",
+              "position": {
+                "x": 0,
+                "y": 560
+              },
+              "data": {
+                "nodeType": "core.output.publish",
+                "label": "输出发布",
+                "widgetValues": {}
+              }
+            },
+            {
+              "id": "out",
+              "type": "core.log.append",
+              "position": {
+                "x": 0,
+                "y": 700
+              },
+              "data": {
+                "nodeType": "core.log.append",
+                "label": "日志追加",
+                "widgetValues": {
+                  "tag": "conversation"
+                }
+              }
+            }
+          ],
+          "links": [
+            {
+              "id": "l1",
+              "source": "in",
+              "target": "header",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l2",
+              "source": "header",
+              "target": "messages",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l3",
+              "source": "messages",
+              "target": "markdown",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l4",
+              "source": "markdown",
+              "target": "inject",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l5",
+              "source": "inject",
+              "target": "out",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            }
+          ],
+          "paramInterface": [
+            {
+              "key": "title",
+              "label": "标题",
+              "type": "STRING",
+              "defaultValue": "主对话",
+              "order": 0,
+              "importedFrom": {
+                "nodeId": "header",
+                "widgetKey": "title"
+              }
+            },
+            {
+              "key": "empty_text",
+              "label": "空态文案",
+              "type": "STRING",
+              "defaultValue": "",
+              "order": 1,
+              "importedFrom": {
+                "nodeId": "header",
+                "widgetKey": "empty_text"
+              }
+            },
+            {
+              "key": "render_mode",
+              "label": "渲染模式",
+              "type": "STRING",
+              "defaultValue": "",
+              "order": 2,
+              "importedFrom": {
+                "nodeId": "header",
+                "widgetKey": "render_mode"
+              }
+            }
+          ]
+        },
+        "inputs": [
+          {
+            "id": "IN",
+            "name": "IN",
+            "label": "输入",
+            "type": "STRING",
+            "from": {
+              "nodeId": "in",
+              "handle": "type:INPUT:STRING"
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "id": "OUT",
+            "name": "OUT",
+            "label": "输出",
+            "type": "STRING",
+            "from": {
+              "nodeId": "out",
+              "handle": "type:OUT:STRING"
+            }
+          }
+        ]
+      }
     },
     {
       "id": "h6_composer",
       "type": "canonical::composer::1",
-      "position": { "x": 720, "y": 120 },
-      "data": { "nodeType": "canonical::composer::1", "h6Canonical": "canonical::composer::1", "h6PresetId": "fifth", "widgetValues": {}, "status": "idle" }
+      "position": {
+        "x": 720,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "canonical::composer::1",
+        "h6Canonical": "canonical::composer::1",
+        "h6PresetId": "fifth",
+        "widgetValues": {},
+        "status": "idle",
+        "subgraph": {
+          "id": "h6_composer",
+          "name": "输入栏",
+          "version": 1,
+          "inputs": [
+            {
+              "id": "IN",
+              "name": "IN",
+              "label": "输入",
+              "type": "STRING",
+              "from": {
+                "nodeId": "in",
+                "handle": "type:INPUT:STRING"
+              }
+            }
+          ],
+          "outputs": [
+            {
+              "id": "OUT",
+              "name": "OUT",
+              "label": "输出",
+              "type": "STRING",
+              "from": {
+                "nodeId": "pub",
+                "handle": "type:OUT:STRING"
+              }
+            }
+          ],
+          "nodes": [
+            {
+              "id": "in",
+              "type": "core.input.collect",
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "data": {
+                "nodeType": "core.input.collect",
+                "label": "输入收集",
+                "widgetValues": {}
+              }
+            },
+            {
+              "id": "collect",
+              "type": "core.input.collect",
+              "position": {
+                "x": 0,
+                "y": 140
+              },
+              "data": {
+                "nodeType": "core.input.collect",
+                "label": "输入收集",
+                "widgetValues": {
+                  "value": "给 Agent 说点什么…",
+                  "send_label": "发送"
+                }
+              }
+            },
+            {
+              "id": "gate",
+              "type": "core.branch.gate",
+              "position": {
+                "x": 0,
+                "y": 280
+              },
+              "data": {
+                "nodeType": "core.branch.gate",
+                "label": "分支闸",
+                "widgetValues": {
+                  "enabled": true
+                }
+              }
+            },
+            {
+              "id": "attach",
+              "type": "core.bypass.shortCircuit",
+              "position": {
+                "x": 0,
+                "y": 420
+              },
+              "data": {
+                "nodeType": "core.bypass.shortCircuit",
+                "label": "条件旁路",
+                "widgetValues": {
+                  "enabled": true,
+                  "payload": "附件"
+                }
+              }
+            },
+            {
+              "id": "skill",
+              "type": "core.bypass.shortCircuit",
+              "position": {
+                "x": 0,
+                "y": 560
+              },
+              "data": {
+                "nodeType": "core.bypass.shortCircuit",
+                "label": "条件旁路",
+                "widgetValues": {
+                  "enabled": true,
+                  "payload": "技能"
+                }
+              }
+            },
+            {
+              "id": "command",
+              "type": "core.bypass.shortCircuit",
+              "position": {
+                "x": 0,
+                "y": 700
+              },
+              "data": {
+                "nodeType": "core.bypass.shortCircuit",
+                "label": "条件旁路",
+                "widgetValues": {
+                  "enabled": true,
+                  "payload": "命令"
+                }
+              }
+            },
+            {
+              "id": "merge",
+              "type": "core.object.merge",
+              "position": {
+                "x": 0,
+                "y": 840
+              },
+              "data": {
+                "nodeType": "core.object.merge",
+                "label": "对象合并",
+                "widgetValues": {}
+              }
+            },
+            {
+              "id": "store",
+              "type": "core.store.set",
+              "position": {
+                "x": 0,
+                "y": 980
+              },
+              "data": {
+                "nodeType": "core.store.set",
+                "label": "存储写入",
+                "widgetValues": {
+                  "key": "composer.message"
+                }
+              }
+            },
+            {
+              "id": "pub",
+              "type": "core.output.publish",
+              "position": {
+                "x": 0,
+                "y": 1120
+              },
+              "data": {
+                "nodeType": "core.output.publish",
+                "label": "输出发布",
+                "widgetValues": {}
+              }
+            },
+            {
+              "id": "log",
+              "type": "core.log.append",
+              "position": {
+                "x": 0,
+                "y": 1260
+              },
+              "data": {
+                "nodeType": "core.log.append",
+                "label": "日志追加",
+                "widgetValues": {
+                  "tag": "composer"
+                }
+              }
+            }
+          ],
+          "links": [
+            {
+              "id": "l1",
+              "source": "in",
+              "target": "collect",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l2",
+              "source": "collect",
+              "target": "gate",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l3",
+              "source": "gate",
+              "target": "attach",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l4",
+              "source": "gate",
+              "target": "skill",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l5",
+              "source": "gate",
+              "target": "command",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l6",
+              "source": "attach",
+              "target": "merge",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l7",
+              "source": "skill",
+              "target": "merge",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l8",
+              "source": "command",
+              "target": "merge",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l9",
+              "source": "merge",
+              "target": "store",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l10",
+              "source": "store",
+              "target": "pub",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l11",
+              "source": "pub",
+              "target": "log",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            }
+          ],
+          "paramInterface": [
+            {
+              "key": "show_attach",
+              "label": "显示附件",
+              "type": "BOOLEAN",
+              "defaultValue": true,
+              "order": 0,
+              "importedFrom": {
+                "nodeId": "attach",
+                "widgetKey": "enabled"
+              },
+              "bypasses": true
+            },
+            {
+              "key": "show_skill",
+              "label": "显示技能",
+              "type": "BOOLEAN",
+              "defaultValue": true,
+              "order": 1,
+              "importedFrom": {
+                "nodeId": "skill",
+                "widgetKey": "enabled"
+              },
+              "bypasses": true
+            },
+            {
+              "key": "show_command",
+              "label": "显示命令",
+              "type": "BOOLEAN",
+              "defaultValue": true,
+              "order": 2,
+              "importedFrom": {
+                "nodeId": "command",
+                "widgetKey": "enabled"
+              },
+              "bypasses": true
+            },
+            {
+              "key": "placeholder",
+              "label": "占位文案",
+              "type": "STRING",
+              "defaultValue": "给 Agent 说点什么…",
+              "order": 3,
+              "importedFrom": {
+                "nodeId": "collect",
+                "widgetKey": "value"
+              }
+            },
+            {
+              "key": "send_label",
+              "label": "发送文案",
+              "type": "STRING",
+              "defaultValue": "发送",
+              "order": 4,
+              "importedFrom": {
+                "nodeId": "collect",
+                "widgetKey": "send_label"
+              }
+            }
+          ]
+        },
+        "inputs": [
+          {
+            "id": "IN",
+            "name": "IN",
+            "label": "输入",
+            "type": "STRING",
+            "from": {
+              "nodeId": "in",
+              "handle": "type:INPUT:STRING"
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "id": "OUT",
+            "name": "OUT",
+            "label": "输出",
+            "type": "STRING",
+            "from": {
+              "nodeId": "pub",
+              "handle": "type:OUT:STRING"
+            }
+          }
+        ]
+      }
     },
     {
       "id": "h6_context",
       "type": "canonical::context::1",
-      "position": { "x": 1020, "y": 120 },
-      "data": { "nodeType": "canonical::context::1", "h6Canonical": "canonical::context::1", "h6PresetId": "fifth", "widgetValues": {}, "status": "idle" }
+      "position": {
+        "x": 1020,
+        "y": 120
+      },
+      "data": {
+        "nodeType": "canonical::context::1",
+        "h6Canonical": "canonical::context::1",
+        "h6PresetId": "fifth",
+        "widgetValues": {},
+        "status": "idle",
+        "subgraph": {
+          "id": "h6_context",
+          "name": "上下文侧栏",
+          "version": 1,
+          "inputs": [
+            {
+              "id": "IN",
+              "name": "IN",
+              "label": "输入",
+              "type": "STRING",
+              "from": {
+                "nodeId": "in",
+                "handle": "type:INPUT:STRING"
+              }
+            }
+          ],
+          "outputs": [
+            {
+              "id": "OUT",
+              "name": "OUT",
+              "label": "输出",
+              "type": "STRING",
+              "from": {
+                "nodeId": "out",
+                "handle": "type:OUT:STRING"
+              }
+            }
+          ],
+          "nodes": [
+            {
+              "id": "in",
+              "type": "core.input.collect",
+              "position": {
+                "x": 0,
+                "y": 0
+              },
+              "data": {
+                "nodeType": "core.input.collect",
+                "label": "输入收集",
+                "widgetValues": {}
+              }
+            },
+            {
+              "id": "header",
+              "type": "core.widget.resolve",
+              "position": {
+                "x": 0,
+                "y": 140
+              },
+              "data": {
+                "nodeType": "core.widget.resolve",
+                "label": "控件解析",
+                "widgetValues": {
+                  "title": "上下文侧栏",
+                  "value": "上下文侧栏"
+                }
+              }
+            },
+            {
+              "id": "channel",
+              "type": "core.widget.resolve",
+              "position": {
+                "x": 0,
+                "y": 280
+              },
+              "data": {
+                "nodeType": "core.widget.resolve",
+                "label": "控件解析",
+                "widgetValues": {
+                  "channel": "default"
+                }
+              }
+            },
+            {
+              "id": "form",
+              "type": "core.object.merge",
+              "position": {
+                "x": 0,
+                "y": 420
+              },
+              "data": {
+                "nodeType": "core.object.merge",
+                "label": "对象合并",
+                "widgetValues": {}
+              }
+            },
+            {
+              "id": "out",
+              "type": "core.output.publish",
+              "position": {
+                "x": 0,
+                "y": 560
+              },
+              "data": {
+                "nodeType": "core.output.publish",
+                "label": "输出发布",
+                "widgetValues": {}
+              }
+            }
+          ],
+          "links": [
+            {
+              "id": "l1",
+              "source": "in",
+              "target": "header",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l2",
+              "source": "header",
+              "target": "channel",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l3",
+              "source": "channel",
+              "target": "form",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            },
+            {
+              "id": "l4",
+              "source": "form",
+              "target": "out",
+              "sourceHandle": "type:OUT:STRING",
+              "targetHandle": "type:INPUT:STRING"
+            }
+          ],
+          "paramInterface": [
+            {
+              "key": "title",
+              "label": "标题",
+              "type": "STRING",
+              "defaultValue": "上下文侧栏",
+              "order": 0,
+              "importedFrom": {
+                "nodeId": "header",
+                "widgetKey": "title"
+              }
+            },
+            {
+              "key": "channel",
+              "label": "通道",
+              "type": "STRING",
+              "defaultValue": "default",
+              "order": 1,
+              "importedFrom": {
+                "nodeId": "channel",
+                "widgetKey": "channel"
+              }
+            }
+          ]
+        },
+        "inputs": [
+          {
+            "id": "IN",
+            "name": "IN",
+            "label": "输入",
+            "type": "STRING",
+            "from": {
+              "nodeId": "in",
+              "handle": "type:INPUT:STRING"
+            }
+          }
+        ],
+        "outputs": [
+          {
+            "id": "OUT",
+            "name": "OUT",
+            "label": "输出",
+            "type": "STRING",
+            "from": {
+              "nodeId": "out",
+              "handle": "type:OUT:STRING"
+            }
+          }
+        ]
+      }
     }
   ],
   "edges": [
-    { "id": "h6_e1", "source": "h6_session_list", "target": "h6_conversation", "sourceHandle": "OUT", "targetHandle": "IN" },
-    { "id": "h6_e2", "source": "h6_conversation", "target": "h6_composer", "sourceHandle": "OUT", "targetHandle": "IN" },
-    { "id": "h6_e3", "source": "h6_composer", "target": "h6_context", "sourceHandle": "OUT", "targetHandle": "IN" }
+    {
+      "id": "h6_e1",
+      "source": "h6_session_list",
+      "target": "h6_conversation",
+      "sourceHandle": "OUT",
+      "targetHandle": "IN"
+    },
+    {
+      "id": "h6_e2",
+      "source": "h6_conversation",
+      "target": "h6_composer",
+      "sourceHandle": "OUT",
+      "targetHandle": "IN"
+    },
+    {
+      "id": "h6_e3",
+      "source": "h6_composer",
+      "target": "h6_context",
+      "sourceHandle": "OUT",
+      "targetHandle": "IN"
+    }
   ]
 }

@@ -60,6 +60,8 @@ import { ATTRIBUTE_LEVELS, createTypedCarrier as tdmCreateTypedCarrier, isDataCa
 import { getSchema as tdmGetSchema } from './core-schema-registry.ts';
 import { adapt as tdmAdapt } from './core-format-adapter.ts';
 import { renderDataTable as tdmRenderDataTable } from './core-data-view-table.ts';
+// T09 子项2（TypedCarrier 转正）：默认数据通道 —— 出入参处挂载体视图（非枚举，裸值兼容层保留）。
+import { attachTypedChannelToInputs, attachTypedChannelToOutputs } from './core-typed-channel.ts';
 import { recordLineage as tdmRecordLineage } from './core-data-lineage.ts';
 import { ENGINE_PRIMITIVE_IDS, runEnginePrimitive } from './engine-primitives.ts';
 import { h6ExecutionTypeOf } from './h6-legacy-upgrade.ts';
@@ -522,6 +524,9 @@ export async function executeGraph(nodes, edges, opts = {}) {
       inputs = attr.inputs;
       for (const w of (attr as { warnings?: string[] }).warnings || []) opts.onNodeLog?.({ nodeId, type: nodeType, level: 'warn', page: opts.page, message: w });
       if (attr.errors.length) { const e = new Error(attr.errors.join('; ')); e.port = attr.errors[0].includes('端口 IN') ? 'IN' : undefined; throw e; }
+      // T09 子项2：默认通道输入侧 —— 端口类型命中已登记 Schema 时挂非枚举载体视图；
+      // 未命中一个字节不挂（旧图行为逐字节不变），执行器可见的可枚举键集合不变。
+      attachTypedChannelToInputs(inputs, legacyDef);
       const wvBase = resolveNodeWidgetValues(nodeId, node, nodeMap, resolvedWidgetValues);
       const wv = resolveNodeParams(nodeId, node, legacyDef, wvBase);
       if (runtime && wv !== wvBase) runtime.parameters = { ...runtime.parameters, ...wv };
@@ -721,6 +726,8 @@ export async function executeGraph(nodes, edges, opts = {}) {
         const cached = cacheKey ? cookCache.get(cacheKey) : null
         const cachedOutputs = cached ? cloneOutputs(cached.outputs) : null
         if (cached && cachedOutputs) {
+          // T09 子项2：缓存命中同样按端口类型声明挂默认通道视图（非枚举，键集合不变）。
+          attachTypedChannelToOutputs(cachedOutputs, legacyDef);
           results.set(nodeId, cachedOutputs)
           runtime.evaluation = createEvaluationResult(cachedOutputs, 'cached', 0, cached.cookCount)
           runtime.evaluation.revision = cached.revision
@@ -753,6 +760,9 @@ export async function executeGraph(nodes, edges, opts = {}) {
           value: carrier, enumerable: false, configurable: true, writable: true,
         });
       }
+      // T09 子项2：默认通道输出侧 —— 端口类型命中已登记 Schema 时挂非枚举载体视图；
+      // 裸值照旧（旧消费方键集合/值形状不变），缓存提交前挂好，缓存命中路径同判据。
+      attachTypedChannelToOutputs(normalized, legacyDef);
       const sf = takeSoftFail(normalized, nodeId, nodeType);
       if (sf) softFailures.push(sf);
       const isFragment = allReplicaFragments(Object.values(normalized));
