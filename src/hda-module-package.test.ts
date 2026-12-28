@@ -7,8 +7,7 @@ import {
   clearModuleSpecs, listModuleSpecs, moduleSpecOf, validateAppearanceModule,
 } from './hda-module-spec.ts'
 import { chainFromSubgraph, composeSubgraph } from './hda-module-compose.ts'
-import { previewAppearanceOf } from './hda-module-appearance-preview.ts'
-import { h6ShellAppearanceOf } from './h6-preset-appearance.ts'
+import { appPreviewOf } from './hda-module-appearance-preview.ts'
 import { registerShellPackage, unregisterShellPackage } from './shell-package-runtime.ts'
 import { register as registerCanonical } from '../node-packages/h6-canonical-nodes/index.mjs'
 import { H6_MODULE_SPECS } from '../node-packages/h6-canonical-nodes/modules.mjs'
@@ -93,12 +92,12 @@ describe('T07 package module tables', () => {
         const chain = chainFromSubgraph(make(), { hostType: type, appearanceId: preset, autoProvided: true })
         const built = composeSubgraph(chain)
         expect(built.issues, `${type}@${preset}`).toEqual([])
-        const preview = previewAppearanceOf(chain, H6_APPEARANCE_MODULES)
-        const base = h6ShellAppearanceOf(type, { h6PresetId: preset })
+        const preview = appPreviewOf(chain, H6_APPEARANCE_MODULES)
+        const mod = H6_APPEARANCE_MODULES.find((m: any) => m.presetId === preset) as any
         expect(preview.ok, `${type}@${preset}`).toBe(true)
-        expect(preview.shape, `${type}@${preset}`).toBe(base?.shape)
-        expect(preview.label, `${type}@${preset}`).toBe(base?.label)
-        expect(preview.parmInterface, `${type}@${preset}`).toEqual(base?.parmInterface)
+        expect(preview.blocks, `${type}@${preset}`).toHaveLength(1)
+        expect(preview.blocks[0].label, `${type}@${preset}`).toBe(mod.targets[type].label)
+        expect(preview.blocks[0].parmInterface, `${type}@${preset}`).toEqual(mod.targets[type].parmInterface)
       }
     }
     expect(combos).toBe(20)

@@ -46,6 +46,8 @@ const props = defineProps({
   onClose: { type: Function, default: null },
   /** 当前页由宿主掌握（顶栏与 __canvasToggleLeftPanelByMode 都按页开合），内部换页回写 */
   mode: { type: String, default: 'nodes' },
+  /** HDA 蓝图内筛选「全部节点」：只留能接进当前模块栈的类型；null = 不过滤 */
+  allowedNodeTypes: { type: Array, default: null },
 })
 
 const emit = defineEmits(['close', 'update:mode'])
@@ -347,7 +349,12 @@ function setSort(mode) { sortMode.value = mode }
 // ─── F01 节点搜索索引与工具架快捷入口（清单驱动）────────────
 const shelfIndex = buildShelfNodeIndex(baselineManifest)
 const quickShelf = buildQuickShelf(baselineManifest)
-const quickShelfItems = quickShelf.items
+const quickShelfItems = computed(() => {
+  const allowed = Array.isArray(props.allowedNodeTypes) ? new Set(props.allowedNodeTypes) : null
+  return allowed
+    ? quickShelf.items.filter((it) => it.kind === 'node' && allowed.has(it.type))
+    : quickShelf.items
+})
 // 只有运行库已装载（nodeDefs 有定义）的节点才可拖进画布；清单里未装载的只作可搜/可见
 const canDragNode = (name) => !!(props.nodeDefs && props.nodeDefs[name])
 const quickShelfLabel = (it) => it.kind === 'node'
@@ -366,9 +373,10 @@ const filteredCategories = computed(() => {
   const query = filteredQuery.value.trim().toLowerCase()
   const cats = {}
   const source = props.byCategory || {}
+  const allowed = Array.isArray(props.allowedNodeTypes) ? new Set(props.allowedNodeTypes) : null
   for (const [cat, entry] of Object.entries(source)) {
     const names = Array.isArray(entry) ? entry : (entry && Array.isArray(entry.names) ? entry.names : [])
-    let filtered = names
+    let filtered = allowed ? names.filter((name) => allowed.has(name)) : names
     if (query) {
       filtered = names.filter((name) => {
         if (name.toLowerCase().includes(query)) return true
@@ -392,6 +400,7 @@ const filteredCategories = computed(() => {
     for (const names of Object.values(cats)) for (const n of names) existing.add(n)
     const manifestHits = searchShelfNodes(shelfIndex, query).filter((e) => {
       if (existing.has(e.type)) return false
+      if (allowed && !allowed.has(e.type)) return false
       existing.add(e.type)
       return true
     })

@@ -1,4 +1,4 @@
-// Appearance preview derived from module chain plus appearance modules.
+// App-mode preview derived from module chain plus appearance modules (application blocks, not node tiles).
 import {
   h6ShellAppearanceOf,
 } from './h6-preset-appearance.ts'
@@ -15,18 +15,23 @@ import {
 } from './hda-module-spec.ts'
 import { chainFromSubgraph, type ModuleChain } from './hda-module-compose.ts'
 
-export interface AppearancePreviewResult {
-  ok: boolean
-  issues: string[]
-  shape?: string
-  label?: string
-  skin?: string
+export interface AppPreviewBlock {
+  type: string
+  label: string
+  presetId: string
+  widgetValues: Record<string, unknown>
   parmInterface?: ParmInterface
   parms?: HoudiniParm[]
-  hostType?: string
+}
+
+export interface AppPreviewResult {
+  ok: boolean
+  issues: string[]
   presetId?: string
-  appearanceId?: string
+  blocks: AppPreviewBlock[]
+  hostType?: string
   moduleId?: string
+  appearanceId?: string
 }
 
 const asObject = (v: unknown): Record<string, unknown> =>
@@ -56,25 +61,23 @@ function isParmInterfaceLike(v: unknown): v is ParmInterface {
   return Array.isArray(o.order) || (!!o.entries && typeof o.entries === 'object')
 }
 
-function targetField<T = unknown>(
-  selected: AppearanceModuleSpec,
-  target: AppearanceTarget,
-  hostType: string,
-  key: 'shape' | 'label' | 'skin' | 'parmInterface',
-): T | undefined {
-  const tv = (target as Record<string, unknown>)[key]
-  if (tv !== undefined) return tv as T
-  const raw = (selected as Record<string, unknown>)[key]
-  if (raw === undefined) return undefined
-  if (typeof raw === 'string') return raw as T
-  if (key === 'parmInterface' && isParmInterfaceLike(raw)) return raw as T
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    const map = raw as Record<string, unknown>
-    if (hostType && hostType in map) return map[hostType] as T
-    if ('*' in map) return map['*'] as T
-    if ('default' in map) return map.default as T
+function labelOf(target: AppearanceTarget, fallback: string): string {
+  const raw = target.label
+  return typeof raw === 'string' && raw ? raw : fallback
+}
+
+function parmOf(target: AppearanceTarget, hostType: string, chainParm?: ParmInterface): ParmInterface | undefined {
+  const raw = target.parmInterface
+  let selected: ParmInterface | undefined
+  if (raw && typeof raw === 'object') {
+    if (isParmInterfaceLike(raw)) selected = raw
+    else {
+      const map = raw as Record<string, ParmInterface>
+      selected = map[hostType] || map['*'] || map.default
+    }
   }
-  return undefined
+  if (!selected && !chainParm) return undefined
+  return mergeParmInterfaces(selected || {}, chainParm || {})
 }
 
 function normalizeChain(input: unknown): ModuleChain {
@@ -82,12 +85,12 @@ function normalizeChain(input: unknown): ModuleChain {
   return chainFromSubgraph(input)
 }
 
-/** Derive `{shape,label,skin,parmInterface}` from chain + appearance modules, reusing shell appearance parsing. */
-export function previewAppearanceOf(
+/** Derive application-mode board blocks from chain + appearance modules, reusing shell appearance parsing. */
+export function appPreviewOf(
   chainInput: unknown,
   modules?: unknown,
   opts: { hostType?: string } = {},
-): AppearancePreviewResult {
+): AppPreviewResult {
   const chain = normalizeChain(chainInput)
   const extra = asObject(chain.extra)
   const hostType = String(
@@ -97,68 +100,63 @@ export function previewAppearanceOf(
     || extra.hostType
     || '',
   )
-  const wantedRaw = chain.appearanceId ?? extra.appearanceId ?? extra.presetId ?? extra.h6PresetId ?? ''
-  const wanted = String(wantedRaw || '')
+  const wanted = String(chain.appearanceId ?? extra.appearanceId ?? extra.presetId ?? extra.h6PresetId ?? '')
   const appearances = appearanceListOf(modules)
   let selected: AppearanceModuleSpec | undefined
   if (wanted) {
     selected = appearances.find((m) =>
       m.id === wanted || m.presetId === wanted || m.id === `appearance:${wanted}`)
   }
-  if (!selected && appearances.length === 1) selected = appearances[0]
-
+  if (!selected) selected = appearances.find((m) => m.presetId === 'fifth') || appearances[0]
   const issues: string[] = [...(chain.issues || [])]
   if (selected) {
     const check = validateAppearanceModule(selected)
-    if (!check.ok) return { ok: false, issues: [...issues, ...check.issues] }
+    if (!check.ok) return { ok: false, issues: [...issues, ...check.issues], blocks: [] }
   }
-  const target: AppearanceTarget = selected
-    ? (selected.targets?.[hostType] || selected.targets?.['*'] || selected.targets?.default || {})
-    : {}
+  if (issues.length) return { ok: false, issues, blocks: [] }
   const presetId = String(selected?.presetId || wanted || '')
+  if (!selected) return { ok: true, issues, blocks: [], ...(hostType ? { hostType } : {}) }
 
-  const baseData: Record<string, unknown> = {}
-  if (typeof extra.h6PresetId === 'string') baseData.h6PresetId = extra.h6PresetId
-  if (typeof extra.shape === 'string') baseData.shape = extra.shape
-  if (typeof extra.title === 'string') baseData.title = extra.title
-  const base = hostType ? h6ShellAppearanceOf(hostType, baseData) : null
-
-  const shapeRaw = selected ? targetField<string>(selected, target, hostType, 'shape') : undefined
-  const labelRaw = selected ? targetField<string>(selected, target, hostType, 'label') : undefined
-  const skinRaw = selected ? targetField<string>(selected, target, hostType, 'skin') : undefined
-  const parmRaw = selected ? targetField<ParmInterface | Record<string, ParmInterface>>(selected, target, hostType, 'parmInterface') : undefined
-  let selectedParm: ParmInterface | undefined
-  if (parmRaw && typeof parmRaw === 'object') {
-    if (isParmInterfaceLike(parmRaw)) selectedParm = parmRaw
-    else {
-      const map = parmRaw as Record<string, ParmInterface>
-      selectedParm = map[hostType] || map['*'] || map.default
-    }
+  // 一个 HDA 只预览它自己那一个应用槽位（输入栏 HDA 只有输入栏，主会话 HDA 只有主会话）
+  const type = hostType
+  const targets = selected.targets || {}
+  const chainParm = isParmInterfaceLike(extra.paramInterface) ? extra.paramInterface : undefined
+  const widgetValues = asObject(extra.widgetValues)
+  const blocks: AppPreviewBlock[] = []
+  if (type && Object.prototype.hasOwnProperty.call(targets, type)) {
+    const target: AppearanceTarget = targets[type] || {}
+    const base = h6ShellAppearanceOf(type, { h6PresetId: presetId })
+    const parmInterface = parmOf(target, type, chainParm)
+    const rows = parmInterface ? hdaParmRowsOf({ type, data: { subgraph: { paramInterface: [] } } }) : []
+    blocks.push({
+      type,
+      label: labelOf(target, base?.label || selected?.title || type),
+      presetId,
+      widgetValues,
+      ...(parmInterface ? { parmInterface, parms: applyParmInterfaceLayers(rows, [parmInterface]) } : {}),
+    })
   }
-  const extraParm = extra.paramInterface
-  const chainParm = isParmInterfaceLike(extraParm) ? extraParm : undefined
-  const parmInterface = mergeParmInterfaces(
-    base?.parmInterface || {},
-    selectedParm || {},
-    chainParm || {},
-  )
-  const specs = Array.isArray(extra.paramInterface) ? extra.paramInterface : []
-  const rows = hdaParmRowsOf({ type: hostType, data: { subgraph: { paramInterface: specs } } })
-  const parms = rows.length
-    ? applyParmInterfaceLayers(rows, [base?.parmInterface || {}, selectedParm || {}, chainParm || {}])
-    : []
-
-  const shape = (typeof shapeRaw === 'string' && shapeRaw) || base?.shape || 'rect'
-  const label = (typeof labelRaw === 'string' && labelRaw) || base?.label || chain.name || chain.id || ''
-  const skin = (typeof skinRaw === 'string' && skinRaw) || 'standard'
   return {
-    ok: issues.length === 0,
+    ok: true,
     issues,
-    ...(issues.length ? {} : { shape, label, skin, parmInterface, parms }),
+    presetId,
+    blocks,
     ...(hostType ? { hostType } : {}),
-    ...(presetId ? { presetId } : {}),
-    ...(selected?.id ? { moduleId: selected.id, appearanceId: selected.id } : {}),
+    ...(selected.id ? { moduleId: selected.id, appearanceId: selected.id } : {}),
   }
+}
+
+/** 蓝图自有属性：从任一 HDA 容器节点（外层选中或内层下钻）派生同一份单槽位应用外观预览。 */
+export function blueprintAppPreviewOf(node: unknown, modules?: unknown): AppPreviewResult | null {
+  const n = node as Record<string, unknown> | null
+  const data = (n?.data || {}) as Record<string, unknown>
+  const sub = data.subgraph as Record<string, unknown> | undefined
+  if (!sub || typeof sub !== 'object') return null
+  const hostType = String(n?.type || data.nodeType || data.h6Canonical || '')
+  if (!hostType) return null
+  const appearanceId = String(data.h6PresetId || sub.appearanceId || '') || undefined
+  const chain = chainFromSubgraph(sub, { hostType, autoProvided: true, ...(appearanceId ? { appearanceId } : {}) })
+  return appPreviewOf(chain, modules, { hostType })
 }
 
 /** Functional module specs only (appearance modules excluded). */

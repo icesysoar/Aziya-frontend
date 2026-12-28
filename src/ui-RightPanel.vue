@@ -107,7 +107,46 @@ const props = withDefaults(defineProps<{
   canConnectPortSilent?: (params: PortConnection) => boolean
   /** 右键那一格 = 拆这个口上的线，落点同样是宿主的（与画布右键菜单同一条，见 CanvasPanel.disconnectPortAt） */
   disconnectPort?: (nodeId: string, handleId: string, opts?: { bundle?: boolean }) => void
-}>(), { nodes: () => [], nodeDefs: () => ({}), blocks: () => [], panelMode: 'node', selectedBlockId: null })
+  /** HDA 蓝图内无选中节点时显示这一个 HDA 的应用外观（取代「工作流概览」），走与应用模式同一条 Board 链路 */
+  appPreview?: {
+    ok: boolean
+    issues?: string[]
+    presetId?: string
+    blocks: Array<{ type: string; label: string; presetId: string; widgetValues?: Record<string, unknown> }>
+  } | null
+  /** 蓝图自有属性：外层选中该 HDA 节点、或双击进入后未选内部节点时，右栏显示这一份（外观预览 + 参数/信息/设置） */
+  blueprintSelf?: {
+    node: RightNode
+    appPreview: {
+      ok: boolean
+      issues?: string[]
+      presetId?: string
+      blocks: Array<{ type: string; label: string; presetId: string; widgetValues?: Record<string, unknown> }>
+    } | null
+  } | null
+  renderAppBlock?: (block: any, p: Record<string, unknown>) => unknown
+}>(), { nodes: () => [], nodeDefs: () => ({}), blocks: () => [], panelMode: 'node', selectedBlockId: null, appPreview: null, blueprintSelf: null, renderAppBlock: undefined })
+
+function appBlockProps(block: { type: string; label: string; presetId: string; widgetValues?: Record<string, unknown> }): Record<string, unknown> {
+  const id = `hda-app-preview:${block.type}`
+  const widgetValues = block.widgetValues || {}
+  return {
+    block: { id, nodeId: id, blockType: `shell:hda-app-preview:${block.type}`, nodeType: block.type, title: block.label, widgetValues },
+    node: { id, type: block.type, data: { h6PresetId: block.presetId, widgetValues } },
+    widgetValues,
+    inputs: {}, outputs: {}, value: null, isRunning: false, controls: {},
+  }
+}
+
+const AppPreviewBlockHost = defineComponent({
+  name: 'RspAppPreviewBlockHost',
+  props: { block: { type: Object, required: true } },
+  setup(p) {
+    return () => props.renderAppBlock
+      ? props.renderAppBlock(p.block, appBlockProps(p.block as any))
+      : h('div', { class: 'rsp-app-preview__pending' }, '应用形态加载中…')
+  },
+})
 
 const emit = defineEmits<{
   (e: 'update-node-title', id: string, title: string): void
@@ -134,27 +173,41 @@ const PANEL_WIDTH_KEY = 'openaziya.right.panel.width.v1'
 
 // ─── 选中状态 ───────────────────────────────────────────────────────────
 const selectedNodes = computed<RightNode[]>(() => props.nodes.filter((n) => n.selected))
-const selectedSingleNode = computed<RightNode | null>(() => (selectedNodes.value.length === 1 ? selectedNodes.value[0] : null))
+const appearancePreview = computed(() => props.blueprintSelf?.appPreview ?? props.appPreview)
+const isBlueprintSelfNode = computed(() =>
+  !!props.blueprintSelf
+  && selectedNodes.value.length === 1
+  && selectedNodes.value[0].id === props.blueprintSelf.node.id)
+const hasAppPreview = computed(() =>
+  props.panelMode === 'node'
+  && (selectedNodes.value.length === 0 || isBlueprintSelfNode.value)
+  && !!appearancePreview.value?.ok
+  && (appearancePreview.value?.blocks?.length || 0) > 0)
+/** 右栏主体：选中内部节点时是它；蓝图自有属性激活时回落到该 HDA 容器节点本身 */
+const subjectNode = computed<RightNode | null>(() =>
+  selectedNodes.value.length === 1
+    ? selectedNodes.value[0]
+    : (selectedNodes.value.length === 0 && hasAppPreview.value ? props.blueprintSelf?.node ?? null : null))
 /** HDA 容器的参数界面改由模块模式承接，独立三栏弹窗入口对其退场 */
 const isHdaContainerNode = computed(() => {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n) return false
   return !!(n.data?.subgraph && typeof n.data.subgraph === 'object') || hdaParamSpecsOf(n).length > 0
 })
 const visibleGearItems = computed(() => PARM_GEAR_ITEMS.filter((item) =>
   !(item.id === 'edit-parameter-interface' && isHdaContainerNode.value)))
 /** 标题栏那枚芯片的两格输入：类型与图标键。键走那一片叶子（与画布瓦片同一条链），不在这里推 */
-const headerType = computed(() => (props.panelMode === 'node' ? String(selectedSingleNode.value?.type || '') : ''))
+const headerType = computed(() => (props.panelMode === 'node' ? String(subjectNode.value?.type || '') : ''))
 // 显示名只作"类型为空时的兜底"，不参与字形判定（改名不该换身份）—— 判据在 node-icon-key.ts 一处
 const headerIconKey = computed(() => (headerType.value
-  ? resolveNodeIcon(headerType.value, resolveNodeTitle(selectedSingleNode.value as any))
+  ? resolveNodeIcon(headerType.value, resolveNodeTitle(subjectNode.value as any))
   : null))
 // 统一接管：属性栏这颗选中节点的已连线输入口（与画布/应用态同一条判据）
-const { wired, isWired } = useWiredInputs(() => String(selectedSingleNode.value?.id ?? ''))
+const { wired, isWired } = useWiredInputs(() => String(subjectNode.value?.id ?? ''))
 
 // 合并节点入线清单：数据仍从同一份边表派生，展示位置移到「输入」分组（不再画在牌下）
 const mergeInputs = computed(() => {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (props.panelMode !== 'node' || !n || String(n.type || '') !== '合并') return []
   return mergeInputList(ui.edges, props.nodes, String(n.id))
 })
@@ -169,7 +222,7 @@ const MergeInputPanel = defineComponent({
 // 信息页「节点内容」预览的唯一判据转交 chat-tristate-rule；已收编的普通节点（含聊天类）不再另挂第二套界面
 const previewNode = computed<RightNode | null>(() => {
   if (props.panelMode !== 'node') return null
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n) return null
   if (hdaParamSpecsOf(n).length > 0) return n
   return shouldShowNodePreview(n, getNodeCapability(String(n.type))) ? n : null
@@ -178,7 +231,7 @@ const previewNode = computed<RightNode | null>(() => {
 /** 选中节点报错时的统一错误视图数据（缺节点 / 执行失败），与节点页、应用面板同一模型 */
 const rightNodeError = computed<NodeErrorData | null>(() => {
   if (props.panelMode !== 'node') return null
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n) return null
   const type = String(n.type || '')
   const data = (n.data || {}) as Record<string, any>
@@ -199,14 +252,14 @@ const selectedBlock = computed<RightBlock | null>(() => {
   if (props.panelMode === 'node') return null
   const byId = props.blocks.find((b: any) => String(b.id) === String(props.selectedBlockId))
   if (byId) return byId
-  const bySel = props.blocks.find((b: any) => b.selected || (b as any).nodeId === selectedSingleNode.value?.id)
+  const bySel = props.blocks.find((b: any) => b.selected || (b as any).nodeId === subjectNode.value?.id)
   return bySel || props.blocks[0] || null
 })
 
 // 当前选中实体对应的能力包 panel (字段非空才生效)
 const activeCapPanel = computed<any>(() => {
   let cap: any = null
-  if (props.panelMode === 'node') cap = getNodeCapability(selectedSingleNode.value?.type)
+  if (props.panelMode === 'node') cap = getNodeCapability(subjectNode.value?.type)
   else cap = (selectedBlock.value as any)?.capability
   const p: any = cap?.app?.panel
   return p && Array.isArray(p.fields) && p.fields.length ? p : null
@@ -219,7 +272,7 @@ const capDefaults = computed<Record<string, unknown>>(() => {
     const d = b?.capability?.data?.defaults
     return d && typeof d === 'object' ? d : {}
   }
-  const d = getNodeCapability(selectedSingleNode.value?.type)?.data?.defaults
+  const d = getNodeCapability(subjectNode.value?.type)?.data?.defaults
   return d && typeof d === 'object' ? d : {}
 })
 
@@ -228,7 +281,7 @@ const capDisplayValues = computed<Record<string, unknown>>(() => {
   void nodeDataRev.value // 面板写回后自身必须重算: vue-flow 对 node.data 无深响应，
   // 不订阅这个信号就会停在旧值上 (表现为「改了没反应 / 与节点显示不一致」)。
   if (props.panelMode === 'node') {
-    const n = selectedSingleNode.value
+    const n = subjectNode.value
     const defaults: any = getNodeCapability(n?.type)?.data?.defaults
     return { ...hdaParmDefaultsOf(n), ...(defaults && typeof defaults === 'object' ? defaults : {}), ...((n?.data?.widgetValues as any) || {}) }
   }
@@ -247,7 +300,7 @@ function writeWidget(id: string, key: string, val: unknown) {
 }
 /** CapabilityPanel set 事件的当前落点 id (节点/板块两态) */
 const capTargetId = computed(() =>
-  props.panelMode === 'node' ? selectedSingleNode.value?.id : selectedBlock.value?.id,
+  props.panelMode === 'node' ? subjectNode.value?.id : selectedBlock.value?.id,
 )
 
 // ─── tabs ───────────────────────────────────────────────────────────────
@@ -255,11 +308,24 @@ const tabs = computed(() => {
   const list: Array<{ label: string; value: string }> = []
   if (props.panelMode === 'node') {
     const hasSelection = selectedNodes.value.length > 0
-    if (hasSelection) list.push({ label: '参数', value: 'parameters' })
-    else list.push({ label: '节点', value: 'nodes' })
-    if (selectedSingleNode.value) list.push({ label: '信息', value: 'info' })
-    // 设置升级为真 tab（节点颜色 + 忽略）—— 与 ComfyUI 的 参数/信息/ 设置 三档同构
-    if (selectedSingleNode.value) list.push({ label: '设置', value: 'settings' })
+    // 蓝图自有属性 = 外观预览 + 参数/信息/设置 四页；选中内部非蓝图节点时退为普通三页
+    if (hasAppPreview.value) {
+      list.push({ label: '外观预览', value: 'appearance' })
+      if (subjectNode.value) {
+        list.push({ label: '参数', value: 'parameters' })
+        list.push({ label: '信息', value: 'info' })
+        list.push({ label: '设置', value: 'settings' })
+      }
+    } else if (hasSelection) {
+      list.push({ label: '参数', value: 'parameters' })
+      if (subjectNode.value) {
+        list.push({ label: '信息', value: 'info' })
+        // 设置升级为真 tab（节点颜色 + 忽略）—— 与 ComfyUI 的 参数/信息/ 设置 三档同构
+        list.push({ label: '设置', value: 'settings' })
+      }
+    } else {
+      list.push({ label: '节点', value: 'nodes' })
+    }
   } else {
     // board / app: 板块设置 + 信息
     list.push({ label: props.panelMode === 'app' ? '面板' : '设置', value: 'board' })
@@ -271,16 +337,19 @@ const tabs = computed(() => {
 // 首挂也要矫正：空画布时 activeTab 停在 'parameters' 而页签只有「节点」，屏上就是一枚；没点亮的页签配一片空白。当前页不在集合里 ⇒ 落第一页。只碰 activeTab 与 tabs 两样；（immediate 会在 setup 期间跑，碰后面才声明的 ref 就是 TDZ）
 watch(tabs, (list) => {
   if (!list.some((t) => t.value === activeTab.value)) activeTab.value = list[0]?.value || 'parameters'
+  // 首次进入蓝图自有属性时默认落在「外观预览」页，不抢掉用户已点开的页签
+  else if (list[0]?.value === 'appearance' && activeTab.value === 'parameters') activeTab.value = 'appearance'
 }, { immediate: true })
 
 // 键必须含「选中身份」而不只是数量: 从节点 A 直接点选节点 B 时 length 恒为 1；只看数量的话 activeTab 会停在 A 的位置上 —— 用户看到的正是「属性栏和选中的节点不对应」
 watch(() => selectedNodes.value.map((n) => n.id).join('|'), (sig) => {
   if (props.panelMode !== 'node') return
   if (!sig) {
-    if (['parameters', 'info', 'settings'].includes(activeTab.value)) activeTab.value = 'nodes'
-  } else if (activeTab.value === 'nodes') {
+    if (hasAppPreview.value) activeTab.value = 'appearance'
+    else if (['parameters', 'info', 'settings'].includes(activeTab.value)) activeTab.value = 'nodes'
+  } else if (activeTab.value === 'nodes' || activeTab.value === 'appearance') {
     activeTab.value = 'parameters'
-  } else if (activeTab.value === 'settings' && !selectedSingleNode.value) {
+  } else if (activeTab.value === 'settings' && !subjectNode.value) {
     // 单选变多选: 设置 tab 不在 tabs 里了，落回参数（ ComfyUI 同款 watchEffect 矫正）
     activeTab.value = 'parameters'
   }
@@ -295,7 +364,7 @@ watch(() => selectedNodes.value.map((n) => n.id).join('|'), (sig) => {
 // 状态条读数（与左栏同一节结构：头 / 正文 / 状态条）：选中说身份，没选中说颗数。
 const panelFooter = computed(() => {
   if (props.panelMode === 'node') {
-    const n = selectedSingleNode.value
+    const n = subjectNode.value
     if (n) return `${n.type || '节点'} · ${n.id}`
     return `选中 ${selectedNodes.value.length} / 共 ${props.nodes.length} 颗`
   }
@@ -305,7 +374,7 @@ const panelFooter = computed(() => {
 
 const headerAbsName = computed(() => {
   if (props.panelMode !== 'node') return ''
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   return n ? nodeAbsoluteName(n as any) : ''
 })
 
@@ -313,7 +382,7 @@ const panelTitle = computed(() => {
   void nodeDataRev.value
   if (props.panelMode === 'node') {
     const n = selectedNodes.value.length
-    if (n === 0) return '工作流概览'
+    if (n === 0) return hasAppPreview.value ? '蓝图属性' : '工作流概览'
     if (n === 1) {
       // 与节点卡片标题**同一个出口**（node-content 的 resolveNodeTitle）；从前这里手抄了一遍链条（data.title → 能力包默认 → canvas.title → 类型）——；抄的那一份没有 `widgetValues.title` 那一档，也没有"标题等于类型串就当没填"那道 guard；于是画布念一个名字、属性栏念另一个（同一件事两处各写一遍的下场）
       return nodeDisplayNames(selectedNodes.value[0] as any).title || '节点'
@@ -329,14 +398,14 @@ const panelTitle = computed(() => {
 const editingTitle = ref(false)
 const titleDraft = ref('')
 function startEditTitle() {
-  if (!selectedSingleNode.value) return
+  if (!subjectNode.value) return
   titleDraft.value = panelTitle.value
   editingTitle.value = true
 }
 function commitTitle() {
   editingTitle.value = false
-  if (selectedSingleNode.value && titleDraft.value.trim()) {
-    emit('update-node-title', selectedSingleNode.value.id, titleDraft.value.trim())
+  if (subjectNode.value && titleDraft.value.trim()) {
+    emit('update-node-title', subjectNode.value.id, titleDraft.value.trim())
   }
 }
 function cancelTitle() { editingTitle.value = false }
@@ -344,7 +413,7 @@ function cancelTitle() { editingTitle.value = false }
 // 右键「重命名」点的是哪一颗 —— 输入框只有这一处（上面那格），所以那颗钮只负责"点名"：
 watch(renameTick, async () => {
   const id = renameTarget.value
-  if (!id || !selectedSingleNode.value || String(selectedSingleNode.value.id) !== id) return
+  if (!id || !subjectNode.value || String(subjectNode.value.id) !== id) return
   startEditTitle()
   await nextTick()
   const el = document.querySelector('.rsp-title-input') as HTMLInputElement | null
@@ -354,7 +423,7 @@ watch(renameTick, async () => {
 
 // M4-b：当前节点所属资产的变体下拉项（复用注册表控件皮肤，不自造样式）
 const assetVariants = computed<Array<{ id: string; name: string }>>(() => {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n || props.panelMode !== 'node') return []
   const bpVariants = assetVariantsOfNode(n)
   if (bpVariants.length) return bpVariants.map((v) => ({ id: v.id, name: v.name }))
@@ -364,9 +433,9 @@ const variantOptions = computed(() => [
   { label: '自定义', value: '' },
   ...assetVariants.value.map((v) => ({ label: v.name, value: v.id })),
 ])
-const variantCurrent = computed(() => variantOfNode(selectedSingleNode.value))
+const variantCurrent = computed(() => variantOfNode(subjectNode.value))
 function onVariantPick(variantId: string) {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (n && variantId && variantId !== variantCurrent.value) emit('apply-variant', String(n.id), variantId)
 }
 
@@ -374,7 +443,7 @@ function onVariantPick(variantId: string) {
 // 行顺序 / 控件 / label / help / 条件隐藏都由 node-param-plan 一处规划（票 05）
 type ParamEntry = { name: string; widget: any; required: boolean; label: string; help: string; visible: boolean; controlKind: string | null; tempComponent?: unknown; props: Record<string, unknown>; group?: string; parmActions?: Record<string, unknown> }
 const nodeInputs = computed<ParamEntry[]>(() => {
-  const node = selectedSingleNode.value
+  const node = subjectNode.value
   if (!node || activeCapPanel.value || props.panelMode !== 'node') return []
   const owned = blueprintParamDefOf(node)
   const def = owned || props.nodeDefs?.[node?.type as string]
@@ -387,16 +456,16 @@ const nodeInputs = computed<ParamEntry[]>(() => {
 /* ⑤ 二级扇形：把这一颗节点的口**按族分组**，一族一颗点，点开选具体口；类型一律取 nodeDef 上已经派生好的那两格（`input_port_types` / `output_port_types`；唯一算处在 node-capability.ts:279 起）；面板这里只读，不再算第二遍 —— 端口类型；算两遍是本仓「同一接口能连无数条线」那一族的根因形状 */
 // PortConnection / 起线那一只手都在 usePortLink 里（画布那一半共用同一只手）；「此刻拖到哪一行」那一亮，由那一只手直接把类打在那一行上（样式在；alpha-node-layout-fix.css 的 .azb-link-hover 一处）—— 本面板不再自己留一份读数
 
-const panelDefOf = computed(() => props.nodeDefs?.[String(selectedSingleNode.value?.type ?? '')])
+const panelDefOf = computed(() => props.nodeDefs?.[String(subjectNode.value?.type ?? '')])
 function widgetVal(name: string) {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n) return ''
   if (blueprintParamDefOf(n)) return blueprintParamValuesOf(n)[name] ?? ''
   return n.data?.widgetValues?.[name] ?? ''
 }
 
 function setWidgetVal(name: string, v: unknown) {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n) return
   const portId = blueprintParamDefOf(n) ? blueprintParamPortIdOf(n, name) : ''
   emit('update-widget', n.id, portId || name, v)
@@ -451,7 +520,7 @@ function openGearDialog(kind: string): void {
     presetList.value = loadParmPresets(panelStorage(), presetTypeKey.value)
     presetName.value = ''
   } else if (kind === 'delete-script') {
-    deleteScriptDraft.value = normalizeDeleteScript(selectedSingleNode.value?.data?.deleteScript)
+    deleteScriptDraft.value = normalizeDeleteScript(subjectNode.value?.data?.deleteScript)
   } else if (kind === 'spare' || kind === 'edit-parameter-interface') {
     spareName.value = ''
     spareLabel.value = ''
@@ -463,9 +532,9 @@ function openGearDialog(kind: string): void {
 /** 参数界面备用参数（只住本节点实例 data.spareParams；退出节点/保存随工作流走） */
 const spareParams = computed(() => {
   void nodeDataRev.value
-  return normalizeSpareParams(selectedSingleNode.value?.data?.spareParams)
+  return normalizeSpareParams(subjectNode.value?.data?.spareParams)
 })
-const presetTypeKey = computed(() => presetTypeKeyOf(selectedSingleNode.value))
+const presetTypeKey = computed(() => presetTypeKeyOf(subjectNode.value))
 /** 备用参数不许与节点自带参数重名（能力包字段 / object_info 回落行） */
 const reservedParamKeys = computed<string[]>(() => {
   const keys = new Set<string>()
@@ -483,7 +552,7 @@ function spareDefaultParsed(): unknown {
   return spareDefault.value
 }
 function onAddSpare(): void {
-  const node = selectedSingleNode.value
+  const node = subjectNode.value
   if (!node) return
   const res = addSpareParam(spareParams.value, {
     key: spareName.value, label: spareLabel.value, type: spareType.value, defaultValue: spareDefaultParsed(),
@@ -495,7 +564,7 @@ function onAddSpare(): void {
   spareError.value = ''
 }
 function onRemoveSpare(key: string): void {
-  const node = selectedSingleNode.value
+  const node = subjectNode.value
   if (!node) return
   emit('update-node-meta', String(node.id), { spareParams: removeSpareParam(spareParams.value, key) })
   // 值也清掉：重名的备用参数再加回来时不沿用旧值
@@ -503,13 +572,13 @@ function onRemoveSpare(key: string): void {
 }
 /** 预设快照取当前选中节点的参数值（蓝图引用走它的参数值表） */
 function currentPresetValues(): Record<string, unknown> {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n) return {}
   const raw = blueprintParamDefOf(n) ? blueprintParamValuesOf(n) : (n.data?.widgetValues || {})
   return snapshotPresetValues(raw as Record<string, unknown>, hpeParms.value.map((p) => p.key).filter((k) => k !== '__variant__'))
 }
 function onSavePreset(): void {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n) return
   const res = saveParmPreset(panelStorage(), presetTypeKey.value, presetName.value, currentPresetValues())
   presetList.value = res.presets
@@ -518,7 +587,7 @@ function onSavePreset(): void {
   presetName.value = ''
 }
 function onApplyPreset(name: string): void {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n) return
   const preset = findParmPreset(panelStorage(), presetTypeKey.value, name)
   const entries = presetWriteEntries(preset)
@@ -540,14 +609,14 @@ function onDeletePreset(name: string): void {
   if (!res.ok) presetError.value = res.reason || '删除预设失败'
 }
 function onSaveDeleteScript(): void {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n) return
   emit('update-node-meta', String(n.id), { deleteScript: normalizeDeleteScript(deleteScriptDraft.value) })
   gearDialog.value = ''
 }
 /** 工具栏 Info：与网络里中键同一份节点信息窗（固定打开）；报错节点按 2026-12-24 裁定进应用面板 */
 function onParmInfoClick(ev: MouseEvent): void {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n) return
   if (rightNodeError.value) {
     window.dispatchEvent(new CustomEvent('alpha-node-page-open', { detail: { nodeId: String(n.id), info: rightNodeError.value } }))
@@ -649,7 +718,7 @@ const baseParmRows = computed<HoudiniParm[]>(() => {
     }
   } else if (props.panelMode === 'node') {
     // HDA 提升参数：包声明的 paramInterface 驱动，读写同一份 widgetValues
-    for (const row of hdaParmRowsOf(selectedSingleNode.value)) list.push(row)
+    for (const row of hdaParmRowsOf(subjectNode.value)) list.push(row)
     // 搜索过滤只由 HoudiniParamEditor 的布局器做一次，这里给全量可见行（双过滤会误杀命中 value 的行）
     for (const inp of nodeInputs.value.filter((r) => r.visible)) {
       const meta = (Array.isArray(inp.widget) ? inp.widget[1] : null) || {}
@@ -676,8 +745,8 @@ const baseParmRows = computed<HoudiniParm[]>(() => {
     }
   }
   // Houdini Edit Parameter Interface 的备用参数（spare parms）：住本节点实例，排在内置参数之后
-  if (props.panelMode === 'node' && selectedSingleNode.value) {
-    const wv = (selectedSingleNode.value.data?.widgetValues || {}) as Record<string, unknown>
+  if (props.panelMode === 'node' && subjectNode.value) {
+    const wv = (subjectNode.value.data?.widgetValues || {}) as Record<string, unknown>
     for (const def of spareParams.value) list.push(spareParmRowOf(def, wv) as any)
   }
   // 表达式语言偏好：只改表达式输入框的占位提示；求值器仍只有受限 HScript 风格（见 houdini-parm-toolbar.ts）
@@ -692,19 +761,19 @@ const baseParmRows = computed<HoudiniParm[]>(() => {
 /** 包声明层（registerNode 的 parmInterface）：随节点定义表带来，最浅一层 */
 const defParmInterface = computed<ParmInterface>(() => {
   void nodeDataRev.value
-  const type = String(selectedSingleNode.value?.type || '')
+  const type = String(subjectNode.value?.type || '')
   if (!type) return {}
-  return normalizeParmInterface(h6ShellAppearanceOf(type, selectedSingleNode.value?.data)?.parmInterface || props.nodeDefs?.[type]?.parmInterface)
+  return normalizeParmInterface(h6ShellAppearanceOf(type, subjectNode.value?.data)?.parmInterface || props.nodeDefs?.[type]?.parmInterface)
 })
 /** 类型级 HDA 定义（壳数据根 settings/hda-parm-interfaces.json）：同类型全部节点生效 */
 const typeParmInterface = computed<ParmInterface>(() => {
-  const type = String(selectedSingleNode.value?.type || '')
+  const type = String(subjectNode.value?.type || '')
   return normalizeParmInterface(type ? hdaTypeParmInterface(type) : undefined)
 })
 /** 节点实例覆盖：只住 data.parmInterface，按 Houdini 规则仅 hidden + spare 生效 */
 const instanceParmInterface = computed<ParmInterface>(() => {
   void nodeDataRev.value
-  return normalizeParmInterface(selectedSingleNode.value?.data?.parmInterface, 'instance')
+  return normalizeParmInterface(subjectNode.value?.data?.parmInterface, 'instance')
 })
 /** 编辑作用域：类型级 HDA 定义（默认，Houdini Edit Parameter Interface 主路径）/ 仅本节点实例 */
 const ifaceScope = ref<'type' | 'instance'>('type')
@@ -775,7 +844,7 @@ function hasIface(it: ParmInterface): boolean {
 }
 function patchParmInterface(next: ParmInterface): void {
   if (ifaceScope.value === 'type') {
-    const type = String(selectedSingleNode.value?.type || '')
+    const type = String(subjectNode.value?.type || '')
     if (type) void saveHdaTypeParmInterface(type, next)
     return
   }
@@ -785,7 +854,7 @@ function patchParmInterface(next: ParmInterface): void {
     return
   }
   ifaceRejectError.value = ''
-  const node = selectedSingleNode.value
+  const node = subjectNode.value
   if (node) emit('update-node-meta', String(node.id), { parmInterface: next })
 }
 const ifaceExported = ref('')
@@ -814,7 +883,7 @@ function onHpeSet(key: string, val: unknown): void {
   if (key === '__variant__') { onVariantPick(String(val || '')); return }
   // 备用参数：直接落本节点 widgetValues（蓝图引用也不映射到提升口）
   if (spareParams.value.some((d) => d.key === key)) {
-    const id = selectedSingleNode.value?.id
+    const id = subjectNode.value?.id
     if (id != null) writeWidget(String(id), key, val)
     return
   }
@@ -831,30 +900,30 @@ function toggleAllSections(): void {
   collapsed.value = { nodeview: false, params: !allCollapsed.value }
 }
 
-const nodeColor = computed(() => String(selectedSingleNode.value?.data?.color || ''))
+const nodeColor = computed(() => String(subjectNode.value?.data?.color || ''))
 const typeColor = computed(() => {
-  try { return String(getNodeCapability(selectedSingleNode.value?.type)?.canvas?.color || '') } catch { return '' }
+  try { return String(getNodeCapability(subjectNode.value?.type)?.canvas?.color || '') } catch { return '' }
 })
-const bypassOn = computed(() => selectedSingleNode.value?.data?.bypass === true)
+const bypassOn = computed(() => subjectNode.value?.data?.bypass === true)
 function pickColor(c: string): void {
-  if (selectedSingleNode.value) emit('update-node-color', selectedSingleNode.value.id, c)
+  if (subjectNode.value) emit('update-node-color', subjectNode.value.id, c)
 }
 function resetColor(): void {
-  if (selectedSingleNode.value) emit('update-node-color', selectedSingleNode.value.id, typeColor.value)
+  if (subjectNode.value) emit('update-node-color', subjectNode.value.id, typeColor.value)
 }
 // null = 清掉自定义色回默认皮肤；写口与画布浮窗那颗「节点」排同一处（onSetNodeBgColor）。
-const nodeBgColor = computed(() => String(selectedSingleNode.value?.data?.bgColor || ''))
+const nodeBgColor = computed(() => String(subjectNode.value?.data?.bgColor || ''))
 function pickBgColor(c: string): void {
-  if (selectedSingleNode.value) emit('update-node-bg', selectedSingleNode.value.id, c)
+  if (subjectNode.value) emit('update-node-bg', subjectNode.value.id, c)
 }
 function resetBgColor(): void {
-  if (selectedSingleNode.value) emit('update-node-bg', selectedSingleNode.value.id, null)
+  if (subjectNode.value) emit('update-node-bg', subjectNode.value.id, null)
 }
 
 // ─── 节点形状面板（Houdini 图3 常见做法：36 形状平铺成网格，点选落 data.shape） ───
 // 当前生效形状 = 手动覆写优先，没覆写就显示类型默认（与渲染层 shapeForNodeType 同一口径）
 const nodeShape = computed(() => {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n) return ''
   return shapeForNodeType(n.type, (n.data as any)?.shape || h6ShellAppearanceOf(n.type, n.data)?.shape)
 })
@@ -870,15 +939,15 @@ const shapeIcons = NODE_SHAPE_NAMES.map((name) => {
   return { name, points: pts }
 })
 function pickShape(name: string): void {
-  if (selectedSingleNode.value) emit('update-node-shape', selectedSingleNode.value.id, name)
+  if (subjectNode.value) emit('update-node-shape', subjectNode.value.id, name)
 }
 function resetShape(): void {
-  if (selectedSingleNode.value) emit('update-node-shape', selectedSingleNode.value.id, null)
+  if (subjectNode.value) emit('update-node-shape', subjectNode.value.id, null)
 }
 
 // 能不能进 = subgraphEnterDetail 一处判（画布双击/右键与这颗按钮问的是同一件事）；detail 直接复用它 —— 不另拼一份（两处各拼迟早一份带 blueprintId 一份不带）
 const subgraphOverview = computed(() => {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n) return null
   const detail = subgraphEnterDetail(n) as {
     subgraph?: { inputs?: unknown[]; outputs?: unknown[]; nodes?: unknown[] }
@@ -907,7 +976,7 @@ function enterSubgraphFromPanel(): void {
 
 // ─── 信息页: 说明（Markdown 子集共享映射）+ 输入/输出简表 ────────────────
 const infoHelpText = computed(() => {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   if (!n) return ''
   const def = props.nodeDefs?.[n.type as string]
   let cap: any = null
@@ -916,7 +985,7 @@ const infoHelpText = computed(() => {
   return nodeHelpOf(String(n.type || ''), def) || nodeHelpOf(String(n.type || ''), cap)
 })
 const infoIo = computed(() => {
-  const n = selectedSingleNode.value
+  const n = subjectNode.value
   const empty = { inputs: [] as Array<{ name: string; type: string }>, outputs: [] as Array<{ name: string; type: string }> }
   if (!n) return empty
   let cap: any = null
@@ -980,14 +1049,14 @@ const MdText = defineComponent({
           v-if="headerType && !editingTitle"
           :type="headerType"
           :icon-key="headerIconKey"
-          :node="(selectedSingleNode as any)"
+          :node="(subjectNode as any)"
           surface="rsp"
         />
       </template>
       <template #title>
         <span v-if="headerAbsName" class="rsp-title-abs" :title="'绝对名（英文节点 ID）'">{{ headerAbsName }}</span>
         <input
-          v-if="editingTitle && selectedSingleNode"
+          v-if="editingTitle && subjectNode"
           class="rsp-title-input"
           :style="panelFrameStyle('radius')"
           :value="titleDraft"
@@ -1001,16 +1070,16 @@ const MdText = defineComponent({
         <PanelFrameTitle
           v-else
           class="rsp-title"
-          :title="panelMode === 'node' && selectedSingleNode ? '单击编辑标题' : ''"
+          :title="panelMode === 'node' && subjectNode ? '单击编辑标题' : ''"
           @click="startEditTitle"
         >{{ panelTitle }}</PanelFrameTitle>
       </template>
       <!-- ③ 接口圆点在标题栏：用户原话「扇形菜单会遮挡住，导致看不清……从上面拖动不会遮挡」；顶部最多四颗（四大类），哪一类有输入进来就显示哪一颗，不写「输入」二字；组件本体仍在 PortBusPanel —— 浮窗那一屏挂的是同一份，不写第二套。 -->
       <template #actions>
         <PortBusPanel
-          v-if="panelMode === 'node' && selectedSingleNode && !editingTitle"
+          v-if="panelMode === 'node' && subjectNode && !editingTitle"
           class="rsp-header-bus"
-          :node="selectedSingleNode"
+          :node="subjectNode"
           :def="panelDefOf"
           :nodes="props.nodes"
           :node-defs="props.nodeDefs"
@@ -1026,8 +1095,8 @@ const MdText = defineComponent({
       <template #strip>
         <!-- Houdini Parameter Editor 工具栏第 2 件（节点类型）与末件（节点帮助）：
              图标芯片在 #lead、名称框在 #title、搜索在下方搜索行，与 parms.txt:252-287 同序 -->
-        <div v-if="panelMode === 'node' && selectedSingleNode" class="rsp-houdini-toolbar" data-parm-toolbar>
-          <span class="rsp-houdini-toolbar__type">{{ selectedSingleNode.type }}</span>
+        <div v-if="panelMode === 'node' && subjectNode" class="rsp-houdini-toolbar" data-parm-toolbar>
+          <span class="rsp-houdini-toolbar__type">{{ subjectNode.type }}</span>
           <div class="rsp-houdini-toolbar__tools">
             <!-- parms.txt:252-287 顺序：齿轮 → Info → 表达式语言 →（搜索）→ 帮助 -->
             <div class="rsp-parm-menu">
@@ -1148,9 +1217,21 @@ const MdText = defineComponent({
       <slot name="content" :tab="activeTab"></slot>
       <template v-if="!$slots.content">
       <!-- ✅ 统一能力包字段渲染 (节点能力包 / 编辑态板块共用 CapabilityPanel; 应用态为只读卡片) -->
-      <template v-if="(activeTab === 'parameters' || activeTab === 'board') && panelMode !== 'app'">
+      <template v-if="(activeTab === 'appearance' || activeTab === 'parameters' || activeTab === 'board') && panelMode !== 'app'">
+        <!-- 蓝图自有属性·外观预览页：只呈现这一个 HDA 的应用外观（单块真实 Board） -->
+        <div v-if="activeTab === 'appearance' && hasAppPreview" class="rsp-app-preview" data-hda-app-preview>
+          <div
+            v-for="b in appearancePreview!.blocks"
+            :key="b.type"
+            class="rsp-app-preview__block"
+            :data-app-block="b.type"
+          >
+            <div class="rsp-app-preview__label">{{ b.label }}</div>
+            <component :is="AppPreviewBlockHost" :block="b" />
+          </div>
+        </div>
         <!-- 多选（node 模式）: ComfyUI 此场景按节点分节编辑，我们先诚实列出 + 说清单节点编辑未做 -->
-        <div v-if="panelMode === 'node' && selectedNodes.length > 1" class="rsp-multisel" :style="panelFrameStyle('gap')">
+        <div v-else-if="panelMode === 'node' && selectedNodes.length > 1" class="rsp-multisel" :style="panelFrameStyle('gap')">
           <div class="rsp-section-title">选中 {{ selectedNodes.length }} 个节点</div>
           <PanelFrameRow
             v-for="n in selectedNodes"
@@ -1203,7 +1284,7 @@ const MdText = defineComponent({
         <!-- 总线那几颗圆点在**标题栏**那一处（见 rsp-header），这里不再挂第二份：
              用户 2026-11-03 实拍「扇形菜单会遮挡住，导致看不清」⇒ 从栏底搬到顶部。 -->
         <!-- 空态两句话（ComfyUI 的 inputsNone / noneSearchDesc 同款措辞）:；搜过没命中 与 这一颗真没有输入，下一步动作相反，不许混成一句；⚠ 这一支**独立成 v-if**，不进上面那条 v-else 链: CapabilityPanel 内部按；searchQuery 把字段全过滤掉时它的 v-if 仍为真（预览互斥判据管不到搜索）；挂在链上就永远走不到这句「没有符合搜索条件的参数」；⚠ 有「节点内容」预览时**绝不出现** —— 预览就在它上面显示着；那时候说「无可配置参数」是界面说反话（2026-10-16 用户实拍点名的那句）。 -->
-        <PanelFrameEmpty v-if="panelMode === 'node' && selectedSingleNode && !hasParamSection && !rightNodeError" class="rsp-empty" :text="searchQuery ? '没有符合搜索条件的参数' : '无输入'" />
+        <PanelFrameEmpty v-if="panelMode === 'node' && subjectNode && !hasParamSection && !rightNodeError" class="rsp-empty" :text="searchQuery ? '没有符合搜索条件的参数' : '无输入'" />
         <PanelFrameEmpty v-else-if="panelMode !== 'node' && !selectedBlock" class="rsp-empty" text="未选中任何板块" />
         </template>
       </template>
@@ -1211,7 +1292,7 @@ const MdText = defineComponent({
       <!-- 信息 -->
       <div v-if="activeTab === 'info'" class="rsp-info">
         <div class="rsp-section-title">{{ panelMode === 'node' ? '节点信息' : '板块信息' }}</div>
-        <template v-if="panelMode === 'node' && selectedSingleNode">
+        <template v-if="panelMode === 'node' && subjectNode">
           <!-- B4：节点内容预览从参数页移到信息页（默认折叠），参数页只留固定规则的参数树 -->
           <div v-if="previewNode" class="rsp-nodeview">
             <div class="rsp-section-head" @click="collapsed.nodeview = !collapsed.nodeview">
@@ -1224,10 +1305,10 @@ const MdText = defineComponent({
           </div>
           <table class="rsp-info-table">
             <tbody>
-              <tr><td class="rsp-info-key">类型</td><td class="rsp-info-val">{{ selectedSingleNode.type }}</td></tr>
-              <tr><td class="rsp-info-key">ID</td><td class="rsp-info-val">{{ selectedSingleNode.id }}</td></tr>
-              <tr><td class="rsp-info-key">分类</td><td class="rsp-info-val">{{ nodeDefs?.[selectedSingleNode.type as string]?.category || '—' }}</td></tr>
-              <tr><td class="rsp-info-key">位置</td><td class="rsp-info-val">({{ Math.round(selectedSingleNode.position?.x ?? 0) }}, {{ Math.round(selectedSingleNode.position?.y ?? 0) }})</td></tr>
+              <tr><td class="rsp-info-key">类型</td><td class="rsp-info-val">{{ subjectNode.type }}</td></tr>
+              <tr><td class="rsp-info-key">ID</td><td class="rsp-info-val">{{ subjectNode.id }}</td></tr>
+              <tr><td class="rsp-info-key">分类</td><td class="rsp-info-val">{{ nodeDefs?.[subjectNode.type as string]?.category || '—' }}</td></tr>
+              <tr><td class="rsp-info-key">位置</td><td class="rsp-info-val">({{ Math.round(subjectNode.position?.x ?? 0) }}, {{ Math.round(subjectNode.position?.y ?? 0) }})</td></tr>
             </tbody>
           </table>
           <!-- 子图概览（2026-10-29 用户裁定「补全右侧属性栏的信息」）：容器节点在此多一段 ——；种类（实例子图 / 蓝图引用）、内部节点数、接口清单（连入/连出各叫什么名）；以及一颗「进入子图」（与画布双击/右键同一条路：subgraphEnterDetail 一处判）。 -->
@@ -1310,7 +1391,7 @@ const MdText = defineComponent({
 
       <!-- 设置（2026-10-16: 从抬头动作位升级为真 tab; 旧的「画布设置」假控件整块退役——
            真设置在 SettingsModal，这里只放**这一颗节点**的真设置: 颜色 + 忽略） -->
-      <div v-if="activeTab === 'settings' && panelMode === 'node' && selectedSingleNode" class="rsp-settings" :style="panelFrameStyle('gap')">
+      <div v-if="activeTab === 'settings' && panelMode === 'node' && subjectNode" class="rsp-settings" :style="panelFrameStyle('gap')">
         <div class="rsp-section-title">节点设置</div>
         <div class="rsp-setting-block">
           <div class="rsp-setting-label">节点颜色</div>
@@ -1399,7 +1480,7 @@ const MdText = defineComponent({
             <label class="rsp-setting-label">忽略此节点</label>
             <ToggleControl
               :model-value="bypassOn"
-              @update:model-value="(v: string) => selectedSingleNode && emit('toggle-node-bypass', selectedSingleNode.id, v === 'true')"
+              @update:model-value="(v: string) => subjectNode && emit('toggle-node-bypass', subjectNode.id, v === 'true')"
             />
           </div>
           <div class="rsp-setting-hint">忽略后运行会跳过这一颗 —— 与画布浮窗那颗同一写口</div>
@@ -1425,7 +1506,7 @@ const MdText = defineComponent({
           <div class="rsp-pif">
             <header class="rsp-pif-head">
               <div class="rsp-pif-head__title">
-                <div class="rsp-parm-dialog__title">编辑参数界面 · {{ selectedSingleNode?.data?.title || selectedSingleNode?.data?.label || selectedSingleNode?.type }}</div>
+                <div class="rsp-parm-dialog__title">编辑参数界面 · {{ subjectNode?.data?.title || subjectNode?.data?.label || subjectNode?.type }}</div>
                 <div class="rsp-parm-dialog__hint">左侧可用类型 · 中间已使用参数 · 右侧最终外形预览</div>
               </div>
               <div class="rsp-parm-iface-scope" data-parm-iface-scope-group>
@@ -1619,7 +1700,7 @@ const MdText = defineComponent({
         </template>
 
         <template v-else>
-          <div class="rsp-parm-dialog__title">删除脚本 · {{ selectedSingleNode?.data?.title || selectedSingleNode?.data?.label || selectedSingleNode?.type }}</div>
+          <div class="rsp-parm-dialog__title">删除脚本 · {{ subjectNode?.data?.title || subjectNode?.data?.label || subjectNode?.type }}</div>
           <div class="rsp-parm-dialog__hint">{{ DELETE_SCRIPT_HINT }}</div>
           <textarea v-model="deleteScriptDraft" class="rsp-parm-dialog__input rsp-parm-dialog__script" data-delete-script rows="4" aria-label="删除脚本" placeholder="例如：ch('count') * 2 或 deletedCount + 1"></textarea>
           <div class="rsp-parm-dialog__foot">

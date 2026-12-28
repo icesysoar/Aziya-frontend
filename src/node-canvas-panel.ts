@@ -31,7 +31,7 @@ import { EDGE } from './node-plate-tokens.ts';
 import { setColorBlindShapes } from './node-widget-renderers.ts';
 import RightSidePanel from './ui-RightSidePanel.vue';
 // 节点「独立页」（用户 2026-10-29）：内容不再跟节点一起原地展开/收起，改成单独一页；2026-11-29 用户令「一个东西不许做三遍」+「代码文件也统一」：内容(NodeContent)与页壳；(NodePagePanel)同住 node-content.ts 一个文件 —— 浮窗与 DockNodePanel(应用面板)；引用同一件，页眉口径、总线判据、正文渲染都只有这一份，改一处三处一起变
-import { NodePagePanel } from './node-content.ts';
+import { NodeContent, NodePagePanel } from './node-content.ts';
 import NodeTitleBar from './node-title-bar.ts';
 // Tab 节点菜单（Houdini Tab menu 形制）：列表/过滤/键盘导航住组件，建节点回传这里
 import NodeTabMenu from './ui-tab-menu.ts';
@@ -47,7 +47,8 @@ import {
 } from './node-shape-color-palettes.ts';
 import WorkflowStartList from './ui-WorkflowStartList.vue';
 import NodeLibraryPanel from './ui-NodeLibraryPanel.vue';
-import HdaModuleMode from './ui-HdaModuleMode.vue';
+import HdaModuleStack from './ui-HdaModuleStack.vue';
+import { blueprintAppPreviewOf } from './hda-module-appearance-preview.ts';
 // 左栏只有一件：节点包管理页由 NodeLibraryPanel 自己挂，工作流库那件已退役；节点包热装卸管理面: 装卸按钮直连 window.__alphaNodeApi；QE1: 节点库按包分组徽标数据源
 import { nodeRegistry } from './node-package-registry.ts';
 import { groupByPackage } from './node-canvas.ts';
@@ -987,8 +988,8 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             _subgraphStack, rootName, _subgraphCleanups,
             loadSubgraph, restoreTop, loadInstanceSubgraph, commitInstanceEdit,
             enterSubgraphFromEvent, exitSubgraphFromEvent,
-            inHdaBlueprint, moduleMode, moduleChain, moduleCatalog, moduleIssues, modulePreview,
-            enterModuleMode, exitModuleMode, addModuleAt, moveModuleTo, removeModuleById, selectHdaAppearance,
+            inHdaBlueprint, moduleMode, moduleChain, moduleCatalog, moduleIssues, modulePreview, blueprintSelfNode,
+            usableModules, addModuleAt, moveModuleTo, removeModuleById,
             storableGraph,
             onInterfaceConnect, onInterfaceDisconnect, onInterfaceRename, onInterfaceAdd,
         } = useSubgraphNavigation({
@@ -1008,6 +1009,14 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             writeViewport: (vp: { x: number; y: number; zoom: number }) => {
                 try { (flowInstance as any)?.setViewport?.(vp); } catch (e) { logger.warn('画布', '恢复视口失败', e) }
             },
+        });
+        /** 蓝图自有属性主体：内层无选中时取当前下钻的 HDA 容器节点；外层单选 HDA 节点时取它自己 */
+        const blueprintSelf = computed(() => {
+            const inner = inHdaBlueprint.value ? blueprintSelfNode.value : null;
+            const outer = (nodes.value || []).filter((n: any) => n.selected);
+            const node = inner || (outer.length === 1 && outer[0]?.data?.subgraph ? outer[0] : null);
+            if (!node) return null;
+            return { node, appPreview: blueprintAppPreviewOf(node) };
         });
         // 加载节点定义
         /* 拉取/重建节点定义与组件表。启动时由 onMounted 调一次；节点包热装卸后由 NodePackagesPanel 经 window.__canvasReloadNodeDefs 再调 ——；_nodesDef 只在 loadAndRegisterAll 里整体重建, 不重跑就会「包已卸、库仍列」 */
@@ -2096,10 +2105,12 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                     })
                     : null,
                 // 左侧: 节点模式**唯一**的那一栏 (A2: 默认隐藏, 由左栏图标切换)；nodes-66 复验 (P2-3): 应用形态收起编排 chrome —— 左栏不渲染；四页（节点 / 蓝图 / 工作流 / 节点包）都在这一件里换，不再整件换掉
-                (showLeftPanel.value && !appCanvasActive.value && !moduleMode.value)
+                (showLeftPanel.value && !appCanvasActive.value)
                     ? h(NodeLibraryPanel, {
                         byCategory: byCategory.value,
                         nodeDefs: nodeDefs.value,
+                        // HDA 蓝图内：左侧「全部节点」只留能接进当前模块栈的项，不能用的不显示
+                        allowedNodeTypes: inHdaBlueprint.value ? usableModules().map((m) => m.id) : null,
                         onDragStart: onDragStart,
                         templates: templates.value,
                         onApplyTemplate: applyTemplateToCanvas,
@@ -2184,39 +2195,18 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                                         ]);
                                     }),
                                 ]),
-                                inHdaBlueprint.value
-                                    ? h('div', { class: 'alpha-hda-mode-switch', 'data-hda-mode-switch': '' }, [
-                                        h('button', {
-                                            type: 'button',
-                                            class: 'alpha-hda-mode-btn' + (!moduleMode.value ? ' is-active' : ''),
-                                            'data-hda-mode': 'canvas',
-                                            'aria-pressed': String(!moduleMode.value),
-                                            onClick: () => { exitModuleMode(); },
-                                        }, ['画布（普通节点）']),
-                                        h('span', { class: 'alpha-hda-mode-sep', 'aria-hidden': 'true' }, ['|']),
-                                        h('button', {
-                                            type: 'button',
-                                            class: 'alpha-hda-mode-btn' + (moduleMode.value ? ' is-active' : ''),
-                                            'data-hda-mode': 'module',
-                                            'aria-pressed': String(moduleMode.value),
-                                            onClick: () => { enterModuleMode(); },
-                                        }, ['模块模式']),
-                                    ])
-                                    : null,
                               ])
                             : null,
                         // Houdini 标准：画布上没有全局运行按钮；触发在节点右键「算到这里」与 Ctrl+Enter（算到显示旗）
                     ]),
-                    (moduleMode.value && moduleChain.value)
-                        ? h(HdaModuleMode, {
+                    (inHdaBlueprint.value && moduleChain.value)
+                        ? h(HdaModuleStack, {
                             chain: moduleChain.value,
-                            modules: moduleCatalog.value,
-                            preview: modulePreview.value,
+                            modules: moduleCatalog.value as any,
                             issues: moduleIssues.value,
                             onAddModule: (id: string, index?: number) => addModuleAt(id, index),
                             onMoveModule: (from: number, to: number) => moveModuleTo(from, to),
                             onRemoveModule: (idOrIndex: number | string) => removeModuleById(idOrIndex),
-                            onSelectAppearance: (idOrPreset: string) => selectHdaAppearance(idOrPreset),
                         })
                         : h('div', {
                         // nodes-66 PM 七次驳回 三: 应用态(编辑/使用)挂 np-canvas--app 类；→ alpha-node-layout-fix.css 据此隐藏 .vue-flow__handle（编排态保留）
@@ -2698,10 +2688,15 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                 ]),
 
                 // 右侧: 属性面板 (Batch P - P6, 对齐原版 RightSidePanel)；nodes-66 复验 (PM 驳回修复): 应用形态 (含编辑·应用) 收起 ——；属性面板挤掉 320px 画布宽, 编辑·应用铺满写回会污染使用态布局
-                (showRightPanel.value && !appCanvasActive.value && !moduleMode.value)
+                (showRightPanel.value && !appCanvasActive.value)
                     ? h(RightSidePanel, {
                         nodes: nodes.value,
                         nodeDefs: nodeDefs.value,
+                        // 蓝图自有属性：外层选中 HDA / 内层无选中时显示该 HDA 的外观预览 + 参数/信息/设置
+                        blueprintSelf: blueprintSelf.value,
+                        appPreview: blueprintSelf.value?.appPreview ?? modulePreview.value,
+                        renderAppBlock: (_block: { type?: string }, p: Record<string, unknown>) =>
+                            h(NodeContent, { node: p.node as any, preview: true }),
                         onUpdateNodeTitle: (id: string, t: string) => {
                             // 手输的名字撞了会被让位（判据在 useNodeOperations 那一条口里）；落下来的那串与人打的那串不一样时**必须当场说**——"我写的是这个而它显示另一个"；是这一族里最难查的一种假读数
                             const done = onUpdateNodeTitle(id, t);

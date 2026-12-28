@@ -43,7 +43,7 @@ import {
 import {
     chainFromSubgraph, insertModuleAt, removeModule, reorderModule, subgraphFromChain, type ModuleChain,
 } from './hda-module-compose.ts';
-import { previewAppearanceOf, type AppearancePreviewResult } from './hda-module-appearance-preview.ts';
+import { appPreviewOf, type AppPreviewResult } from './hda-module-appearance-preview.ts';
 
 export interface SubgraphNavDeps {
     /** 画布节点 —— 下钻时整体替换, 返回时写回 */
@@ -152,6 +152,47 @@ interface TopSnapshot {
     viewport?: { x: number; y: number; zoom: number } | null;
 }
 
+export type HdaCanvasView = 'graph' | 'stack';
+
+/**
+ * HDA 容器的画布视图记忆（按容器节点 id 存）。
+ * 与 ui.canvasViewport 同一纪律：读写都经 sanitize（只认 'graph' | 'stack'，其余回退默认），
+ * 模块级 Map 是会话真相源，同步落到带版本前缀的 localStorage 键；
+ * jsdom / 隐私模式 / 坏盘数据一律 try/catch 吞掉并回退 'graph'。
+ */
+const HDA_CANVAS_VIEW_STORAGE_KEY = 'aziya.hda-canvas-view.v1';
+const hdaCanvasViewMemory = new Map<string, HdaCanvasView>();
+
+function sanitizeHdaCanvasView(raw: unknown): HdaCanvasView {
+    return raw === 'stack' ? 'stack' : 'graph';
+}
+
+function loadHdaCanvasViewMemory() {
+    let raw: string | null;
+    try {
+        if (typeof localStorage === 'undefined') return;
+        raw = localStorage.getItem(HDA_CANVAS_VIEW_STORAGE_KEY);
+    } catch { /* 无存储环境：保留内存记忆 */ return; }
+    hdaCanvasViewMemory.clear();
+    if (!raw) return;
+    try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+        for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
+            if (typeof id === 'string' && id) hdaCanvasViewMemory.set(id, sanitizeHdaCanvasView(value));
+        }
+    } catch { /* 坏盘数据：一律回退默认视图 */ }
+}
+
+function persistHdaCanvasViewMemory() {
+    try {
+        if (typeof localStorage === 'undefined') return;
+        localStorage.setItem(HDA_CANVAS_VIEW_STORAGE_KEY, JSON.stringify(Object.fromEntries(hdaCanvasViewMemory)));
+    } catch { /* jsdom / 隐私模式写不进去时不影响视图切换 */ }
+}
+
+loadHdaCanvasViewMemory();
+
 export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     const { nodes, edges, workflowName, batchUpdate, setStatus, readGroups, writeGroups, remeasure, readViewport, writeViewport } = deps;
     const nav = useCanvasNavigationStore();
@@ -187,7 +228,10 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
      * 对齐，一条 push 分支漏了就错位 —— 那正是"蓝图套两层"失效的来路。现在一份。
      */
     const _layers = ref<SubgraphLayer[]>([]);
+    /** 兼容旧标志：不再由 syncModuleStack 置 true，仅保留导出与 resetModuleMode 清零 */
     const moduleMode = ref(false);
+    /** HDA 画布视图：由 setHdaCanvasView 切换，按容器 id 记忆，默认 graph */
+    const hdaCanvasView = ref<HdaCanvasView>('graph');
     const moduleChain = ref<ModuleChain | null>(null);
     const moduleCatalog = ref<Array<ModuleSpec | AppearanceModuleSpec>>([]);
     const moduleIssues = ref<string[]>([]);
@@ -198,10 +242,12 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         const type = entry.containerNode?.type || entry.containerNode?.data?.nodeType;
         return isNetworkLayerSubgraph(sub, type);
     });
-    const modulePreview = computed<AppearancePreviewResult | null>(() => {
-        if (!moduleMode.value || !moduleChain.value) return null;
-        return previewAppearanceOf(moduleChain.value, moduleCatalog.value);
+    const modulePreview = computed<AppPreviewResult | null>(() => {
+        if (!moduleChain.value) return null;
+        return appPreviewOf(moduleChain.value, moduleCatalog.value, { hostType: moduleChain.value.hostType });
     });
+    /** 当前下钻的 HDA 容器节点（右栏「蓝图自有属性」的唯一主体来源） */
+    const blueprintSelfNode = computed<Record<string, unknown> | null>(() => currentContainer()?.containerNode ?? null);
     /** 面包屑读数（**派生**，不再是一份要跟着 push/pop 的独立状态） */
     const _subgraphStack = computed<SubgraphStackEntry[]>(() =>
         _layers.value.map((l) => ({ id: l.id, name: l.name })));
@@ -210,6 +256,29 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         moduleMode.value = false;
         moduleChain.value = null;
         moduleIssues.value = [];
+        // 清视图但不碰按容器 id 的记忆：进另一个容器时由 syncModuleStack 重载，不串视图
+        hdaCanvasView.value = 'graph';
+    }
+
+    function currentHdaContainerId(): string {
+        const ctx = currentContainer();
+        const id = ctx ? String(ctx.containerNode?.id ?? '') : '';
+        return id || '';
+    }
+
+    function rememberedHdaCanvasView(containerId: string): HdaCanvasView {
+        if (!containerId) return 'graph';
+        return sanitizeHdaCanvasView(hdaCanvasViewMemory.get(containerId));
+    }
+
+    /** 只接受 sanitize 后的视图值；切换写回当前容器 id 的记忆，不重建 moduleChain */
+    function setHdaCanvasView(v: 'graph' | 'stack') {
+        const next = sanitizeHdaCanvasView(v);
+        const containerId = currentHdaContainerId();
+        if (!containerId) { hdaCanvasView.value = 'graph'; return; }
+        hdaCanvasView.value = next;
+        hdaCanvasViewMemory.set(containerId, next);
+        persistHdaCanvasViewMemory();
     }
 
     function applyModuleChain(next: ModuleChain): boolean {
@@ -227,12 +296,12 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         return true;
     }
 
-    function enterModuleMode(): boolean {
+    /** 进入 HDA 蓝图即自动建栈（链/目录/预览始终就绪），画布视图由 setHdaCanvasView 决定（按容器 id 记忆，默认 graph）；非 HDA 层一律收起 */
+    function syncModuleStack(): boolean {
+        resetModuleMode();
+        if (!inHdaBlueprint.value) return false;
         const ctx = currentContainer();
-        if (!ctx || !isNetworkLayerSubgraph(ctx.sub, ctx.containerNode?.type || ctx.containerNode?.data?.nodeType)) {
-            setStatus('模块模式只在 HDA 蓝图内部可用', 'warn');
-            return false;
-        }
+        if (!ctx || !isNetworkLayerSubgraph(ctx.sub, ctx.containerNode?.type || ctx.containerNode?.data?.nodeType)) return false;
         const layer = topLayer();
         if (layer) commitInstanceEdit(layer);
         const liveCtx = currentContainer();
@@ -244,15 +313,9 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         const chain = chainFromSubgraph(sub, { hostType, autoProvided: true, ...(appearanceId ? { appearanceId } : {}) });
         moduleIssues.value = [];
         moduleChain.value = chain;
-        moduleMode.value = true;
-        setStatus('模块模式：拖入模块自动接线并刷新外形预览', 'info');
-        return true;
-    }
-
-    function exitModuleMode(): boolean {
-        if (!moduleMode.value) return false;
-        moduleMode.value = false;
-        setStatus('画布（普通节点）：内部节点与连线可见可复用', 'info');
+        loadHdaCanvasViewMemory();
+        hdaCanvasView.value = rememberedHdaCanvasView(String(liveCtx.containerNode?.id ?? ''));
+        setStatus('HDA 蓝图：可在画布切换图形 / 模块栈视图，右侧属性栏显示该 HDA 的应用外观', 'info');
         return true;
     }
 
@@ -1039,7 +1102,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
 
     function enterSubgraphFromEvent(detail: any): void | Promise<void> {
         if (!detail || typeof detail !== 'object') return;
-        resetModuleMode();
+        syncModuleStack();
         const prevView = snapshotView();
         const sub = detail.subgraph;
         const name = detail.name || '子图';
@@ -1110,6 +1173,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
             const live = { ...sub, __containerId: String(detail.nodeId) };
             live.inputs = containerNode.data?.subgraph?.inputs ?? sub.inputs ?? [];
             loadInstanceSubgraph(live, name, outerEdges);
+            syncModuleStack();
             noteNavigation(prevView);
         } else if (detail.uuid) {
             // 直接进入一份蓝图定义（不是本页某颗容器的内容）—— 它同样是一层，只是落点不同。
@@ -1181,7 +1245,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
     }
 
     function exitSubgraphFromEvent() {
-        resetModuleMode();
+        syncModuleStack();
         const prevView = snapshotView();
         const top = topLayer();
         if (!top) { restoreTop(); return }
@@ -1216,6 +1280,7 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
                 }
                 : { ...stored, __containerId: String(up.containerNode.id) };
             loadInstanceSubgraph(live, up.name, up.outerEdges);
+            syncModuleStack();
             // 回到这一层了就把这一层的 view 摘掉：屏上现在挂的是重新灌进来的那批**新对象**，
             // 再留着旧 view 会让这一层的 commit 去读一份已经不在屏上的图 ——
             // 表现是「在第二层改了东西、保存时那一下没带上」（清掉就恢复读 nodes.value）。
@@ -1286,13 +1351,15 @@ export function useSubgraphNavigation(deps: SubgraphNavDeps) {
         // HDA module mode: same subgraph, alternate single-column view
         inHdaBlueprint,
         moduleMode,
+        hdaCanvasView,
+        setHdaCanvasView,
         moduleChain,
         moduleCatalog,
         moduleIssues,
         modulePreview,
+        blueprintSelfNode,
         usableModules,
-        enterModuleMode,
-        exitModuleMode,
+        syncModuleStack,
         addModuleAt,
         moveModuleTo,
         removeModuleById,

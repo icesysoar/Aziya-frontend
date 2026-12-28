@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-// hda-module-mode.test.ts — T04/T05/T06 module mode toggle, auto-wire, preview, panes and guard
+// hda-module-mode.test.ts — HDA blueprint: canvas stack replacement + filtered left + single app appearance right
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import { nextTick, ref } from 'vue'
+import { h, nextTick, ref } from 'vue'
 import { mount } from '@vue/test-utils'
-import HdaModuleMode from './ui-HdaModuleMode.vue'
+import HdaModuleStack from './ui-HdaModuleStack.vue'
+import RightPanel from './ui-RightPanel.vue'
+import NodeLibraryPanel from './ui-NodeLibraryPanel.vue'
 import { useSubgraphNavigation } from './composable-use-subgraph-navigation.ts'
 import { clearModuleSpecs, registerModuleSpec, type ModuleSpec } from './hda-module-spec.ts'
 import { registerNodeAppearance } from './h6-preset-appearance.ts'
@@ -48,6 +50,7 @@ const fnSpec = (id: string, over: Partial<ModuleSpec> = {}): ModuleSpec => ({
 let disposeAppearance: (() => void) | null = null
 beforeEach(() => {
   setActivePinia(createPinia())
+  localStorage.removeItem('aziya.hda-canvas-view.v1')
   clearModuleSpecs()
   registerModuleSpec(fnSpec('fn.add'))
   registerModuleSpec(fnSpec('fn.second'))
@@ -64,34 +67,38 @@ function deleteDisposers() {
   if (disposeAppearance) { disposeAppearance(); disposeAppearance = null }
 }
 
-describe('T04 module mode entry and roundtrip', () => {
-  it('1. only enters inside an HDA blueprint and exposes module chain + preview', async () => {
+describe('HDA blueprint auto module stack', () => {
+  it('1. entering HDA activates module stack and single-slot app preview automatically', async () => {
     const plain = setup([{ id: 'n1', type: 'demo.node', data: { label: '普通' } }])
     expect(plain.vm.inHdaBlueprint.value).toBe(false)
-    expect(plain.vm.enterModuleMode()).toBe(false)
+    expect(plain.vm.moduleChain.value).toBeNull()
 
-    const hda = hdaNode()
-    const s = setup([hda])
+    const s = setup([hdaNode()])
     const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
-    s.vm.enterSubgraphFromEvent(subgraphEnterDetail(hda))
+    s.vm.enterSubgraphFromEvent(subgraphEnterDetail(hdaNode()))
     expect(s.vm.inHdaBlueprint.value).toBe(true)
-    expect(s.vm.enterModuleMode()).toBe(true)
-    expect(s.vm.moduleMode.value).toBe(true)
+    expect(s.vm.hdaCanvasView.value).toBe('graph')
+    expect(s.vm.moduleMode.value).toBe(false)
     expect(s.vm.moduleChain.value?.modules).toHaveLength(5)
     expect(s.vm.moduleChain.value?.modules.every((m) => m.autoProvided)).toBe(true)
     expect(s.vm.modulePreview.value?.ok).toBe(true)
-    expect(s.vm.modulePreview.value?.shape).toBe('tabbed_left')
+    expect(s.vm.modulePreview.value?.blocks).toHaveLength(1)
+    expect(s.vm.modulePreview.value?.blocks[0].type).toBe('canonical::session-list::1')
+    const chain = s.vm.moduleChain.value
+    s.vm.setHdaCanvasView('stack')
+    expect(s.vm.hdaCanvasView.value).toBe('stack')
+    expect(s.vm.moduleChain.value).toBe(chain)
+    expect(s.vm.modulePreview.value?.blocks[0].type).toBe('canonical::session-list::1')
+    s.vm.setHdaCanvasView('bogus' as any)
+    expect(s.vm.hdaCanvasView.value).toBe('graph')
   })
 
-  it('2. switching canvas/module without edits keeps nodes, links and params unchanged', async () => {
+  it('2. entering and exiting without edits keeps nodes, links and params unchanged', async () => {
     const hda = hdaNode()
     const s = setup([hda])
     const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
     s.vm.enterSubgraphFromEvent(subgraphEnterDetail(hda))
     const before = JSON.parse(JSON.stringify(hda.data.subgraph))
-    s.vm.enterModuleMode()
-    s.vm.exitModuleMode()
-    expect(s.vm.moduleMode.value).toBe(false)
     s.vm.exitSubgraphFromEvent()
     const after = (s.nodes.value as any[]).find((n) => n.id === 'wb_list_1')?.data?.subgraph
     expect(after.nodes).toHaveLength(before.nodes.length)
@@ -99,43 +106,28 @@ describe('T04 module mode entry and roundtrip', () => {
     expect(edgeSig(after.links)).toEqual(edgeSig(before.links))
     expect(after.paramInterface).toEqual(before.paramInterface)
     expect(after.outputs).toEqual(before.outputs)
-  })
-
-  it('3. exiting the blueprint resets module mode state', async () => {
-    const hda = hdaNode()
-    const s = setup([hda])
-    const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
-    s.vm.enterSubgraphFromEvent(subgraphEnterDetail(hda))
-    s.vm.enterModuleMode()
-    s.vm.exitSubgraphFromEvent()
-    expect(s.vm.moduleMode.value).toBe(false)
     expect(s.vm.moduleChain.value).toBeNull()
-    expect(s.nodes.value.map((n: any) => n.id)).toEqual(['wb_list_1'])
+    expect(s.vm.modulePreview.value).toBeNull()
   })
 
-  it('4. html guards: breadcrumb toggle exists, canvas hides flow/panes in module mode', () => {
-    const panel = read('src/node-canvas-panel.ts')
-    expect(panel).toContain('data-hda-mode-switch')
-    expect(panel).toContain('画布（普通节点）')
-    expect(panel).toContain('模块模式')
-    expect(panel).toContain('(moduleMode.value && moduleChain.value)')
-    expect(panel).toContain('showLeftPanel.value && !appCanvasActive.value && !moduleMode.value')
-    expect(panel).toContain('showRightPanel.value && !appCanvasActive.value && !moduleMode.value')
-  })
-})
-
-describe('T05 module mode operations and three panes', () => {
-  it('5. add module auto-wires, marks autoProvided, updates subgraph and preview', async () => {
+  it('3. add module auto-wires, reorders, removes and writes back to the same subgraph', async () => {
     const hda = hdaNode()
     const s = setup([hda])
     const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
     s.vm.enterSubgraphFromEvent(subgraphEnterDetail(hda))
-    s.vm.enterModuleMode()
     expect(s.vm.addModuleAt('fn.add', 1)).toBe(true)
-    const chain = s.vm.moduleChain.value!
+    let chain = s.vm.moduleChain.value!
     expect(chain.modules).toHaveLength(6)
     expect(chain.modules[1].autoProvided).toBe(true)
     expect(chain.links.some((l) => l.target === chain.modules[1].id)).toBe(true)
+    expect(s.vm.addModuleAt('fn.second', 2)).toBe(true)
+    expect(s.vm.moveModuleTo(2, 0)).toBe(true)
+    chain = s.vm.moduleChain.value!
+    expect(chain.modules[0].moduleId).toBe('fn.second')
+    expect(chain.links.map((l) => [l.source, l.target])).toEqual(chain.modules.slice(0, -1).map((m, i) => [m.id, chain.modules[i + 1].id]))
+    const removeId = chain.modules[1].id
+    expect(s.vm.removeModuleById(removeId)).toBe(true)
+    expect(s.vm.moduleChain.value!.modules.some((m) => m.id === removeId)).toBe(false)
     expect(s.vm.moduleIssues.value).toEqual([])
     s.vm.exitSubgraphFromEvent()
     const kept = (s.nodes.value as any[])[0].data.subgraph
@@ -143,94 +135,248 @@ describe('T05 module mode operations and three panes', () => {
     expect(kept.nodes.some((n: any) => n.data?.autoProvided === true)).toBe(true)
   })
 
-  it('6. reorder and remove keep chain valid and reconnect links', async () => {
+  it('4. appearance variant switch updates host preset and single-slot preview', async () => {
     const hda = hdaNode()
     const s = setup([hda])
     const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
     s.vm.enterSubgraphFromEvent(subgraphEnterDetail(hda))
-    s.vm.enterModuleMode()
-    expect(s.vm.addModuleAt('fn.add', 1)).toBe(true)
-    expect(s.vm.addModuleAt('fn.second', 2)).toBe(true)
-    expect(s.vm.moveModuleTo(2, 0)).toBe(true)
-    const chain = s.vm.moduleChain.value!
-    expect(chain.modules[0].moduleId).toBe('fn.second')
-    expect(chain.links.map((l) => [l.source, l.target])).toEqual(chain.modules.slice(0, -1).map((m, i) => [m.id, chain.modules[i + 1].id]))
-    const removeId = chain.modules[1].id
-    expect(s.vm.removeModuleById(removeId)).toBe(true)
-    expect(s.vm.moduleChain.value!.modules.some((m) => m.id === removeId)).toBe(false)
-    expect(s.vm.moduleIssues.value).toEqual([])
-  })
-
-  it('7. selecting one of the 5 appearance sets updates preview and host preset', async () => {
-    const hda = hdaNode()
-    const s = setup([hda])
-    const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
-    s.vm.enterSubgraphFromEvent(subgraphEnterDetail(hda))
-    s.vm.enterModuleMode()
     expect(s.vm.selectHdaAppearance('workbuddy')).toBe(true)
-    expect(s.vm.modulePreview.value?.shape).toBe('squared')
-    expect(s.vm.modulePreview.value?.label).toBe('WorkBuddy 会话')
-    expect(s.vm.modulePreview.value?.skin).toBe('spacious')
+    expect(s.vm.modulePreview.value?.presetId).toBe('workbuddy')
+    expect(s.vm.modulePreview.value?.blocks).toHaveLength(1)
+    expect(s.vm.modulePreview.value?.blocks[0].label).toBe('WorkBuddy 会话')
     s.vm.exitSubgraphFromEvent()
     const container = (s.nodes.value as any[])[0]
     expect(container.data.h6PresetId).toBe('workbuddy')
     expect(container.data.subgraph.appearanceId).toBe('appearance:workbuddy')
   })
 
-  it('8. three-pane component renders only usable modules, preview, and emits operations', async () => {
+  it('5. shell guards: no separate module-mode switch, left/right sidebars stay, preview lands in right panel', () => {
+    const panel = read('src/node-canvas-panel.ts')
+    expect(panel).not.toContain('data-hda-mode-switch')
+    expect(panel).not.toContain('画布（普通节点）')
+    expect(panel).not.toContain('ui-HdaModuleMode.vue')
+    expect(panel).toContain('ui-HdaModuleStack.vue')
+    expect(panel).toContain('showLeftPanel.value && !appCanvasActive.value')
+    expect(panel).toContain('showRightPanel.value && !appCanvasActive.value')
+    expect(panel).toContain('blueprintSelf: blueprintSelf.value')
+    expect(panel).toContain('appPreview: blueprintSelf.value?.appPreview ?? modulePreview.value')
+    expect(panel).toContain('allowedNodeTypes:')
+    const right = read('src/ui-RightPanel.vue')
+    expect(right).toContain('外形预览')
+    expect(right).toContain('data-hda-app-preview')
+    const left = read('src/ui-NodeLibraryPanel.vue')
+    expect(left).toContain('allowedNodeTypes')
+    const css = read('src/node-alpha-node-layout-fix.css')
+    expect(css).toContain('.hda-module-stack')
+    expect(css).not.toMatch(/\.hda-module-stack[^{}]*\{[^{}]*#[0-9a-fA-F]{3,8}/)
+  })
+
+  it('9. canvas view memory is per container id, sanitized and persisted, and never leaks across containers', async () => {
+    const a = { ...hdaNode(), id: 'hda_a' }
+    const b = { ...hdaNode(), id: 'hda_b' }
+    const s = setup([a, b])
+    const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
+
+    s.vm.setHdaCanvasView('stack')
+    expect(s.vm.hdaCanvasView.value).toBe('graph')
+
+    s.vm.enterSubgraphFromEvent(subgraphEnterDetail(a))
+    expect(s.vm.hdaCanvasView.value).toBe('graph')
+    s.vm.setHdaCanvasView('stack')
+    expect(s.vm.hdaCanvasView.value).toBe('stack')
+    expect(JSON.parse(localStorage.getItem('aziya.hda-canvas-view.v1')!)).toEqual({ hda_a: 'stack' })
+    const chainA = s.vm.moduleChain.value
+
+    s.vm.exitSubgraphFromEvent()
+    expect(s.vm.moduleChain.value).toBeNull()
+    expect(s.vm.moduleMode.value).toBe(false)
+    expect(s.vm.hdaCanvasView.value).toBe('graph')
+    expect(JSON.parse(localStorage.getItem('aziya.hda-canvas-view.v1')!)).toEqual({ hda_a: 'stack' })
+
+    s.vm.enterSubgraphFromEvent(subgraphEnterDetail(b))
+    expect(s.vm.hdaCanvasView.value).toBe('graph')
+    expect(s.vm.moduleChain.value?.modules).toHaveLength(5)
+    s.vm.setHdaCanvasView('invalid' as any)
+    expect(s.vm.hdaCanvasView.value).toBe('graph')
+    s.vm.exitSubgraphFromEvent()
+
+    s.vm.enterSubgraphFromEvent(subgraphEnterDetail(a))
+    expect(s.vm.hdaCanvasView.value).toBe('stack')
+    expect(s.vm.moduleChain.value?.modules).toHaveLength(chainA!.modules.length)
+  })
+})
+
+describe('Three-pane placement', () => {
+  it('6. middle canvas renders module stack only (no available list, no preview, no appearance choices)', async () => {
     const chain = {
-      modules: [{ id: 'in', moduleId: 'core.input.collect', type: 'core.input.collect', title: '输入收集', autoProvided: true, widgetValues: {}, data: {} }],
+      modules: [{ id: 'in', moduleId: 'fn.add', type: 'fn.add', title: '输入收集', autoProvided: true, widgetValues: {}, data: {} }],
       links: [], extra: {}, hostType: 'canonical::session-list::1', appearanceId: 'workbuddy',
     }
-    const modules: any[] = [
-      fnSpec('fn.add'),
-      fnSpec('fn.bad', { inputs: [{ name: 'IN', type: 'NO_SUCH_PORT', required: false }] }),
-      { id: 'appearance:workbuddy', kind: 'appearance', title: 'WorkBuddy', presetId: 'workbuddy', skin: 'spacious' },
-    ]
-    const preview = { ok: true, issues: [], shape: 'squared', label: 'WorkBuddy 会话', skin: 'spacious', parmInterface: { order: ['search'] }, parms: [{ key: 'search', label: '搜索' } as any] }
-    const w = mount(HdaModuleMode, { props: { chain, modules, preview, issues: [] } })
-    const panes = w.findAll('[data-hda-module-pane]').map((el) => el.attributes('data-hda-module-pane'))
-    expect(panes).toEqual(['available', 'stack', 'preview'])
-    expect(w.find('[data-hda-module-item="fn.add"]').exists()).toBe(true)
-    expect(w.find('[data-hda-module-item="fn.bad"]').exists()).toBe(false)
-    expect(w.find('[data-hda-module-item="appearance:workbuddy"]').exists()).toBe(false)
-    expect(w.find('[data-hda-preview-shape]').text()).toBe('squared')
-    await w.find('[data-hda-module-add="fn.add"]').trigger('click')
-    expect(w.emitted('add-module')?.at(-1)).toEqual(['fn.add', 1])
+    const modules: any[] = [fnSpec('fn.add')]
+    const w = mount(HdaModuleStack, { props: { chain, modules, issues: [] } })
+    expect(w.find('[data-hda-module-pane="available"]').exists()).toBe(false)
+    expect(w.find('[data-hda-module-pane="preview"]').exists()).toBe(false)
+    expect(w.find('[data-hda-appearance-list]').exists()).toBe(false)
+    expect(w.find('[data-hda-module-pane="stack"]').exists()).toBe(true)
+    expect(w.find('[data-hda-module-row="in"]').exists()).toBe(true)
     await w.find('[data-hda-module-remove="in"]').trigger('click')
     expect(w.emitted('remove-module')?.at(-1)).toEqual(['in'])
-    await w.find('[data-appearance-choice="workbuddy"]').trigger('click')
-    expect(w.emitted('select-appearance')?.at(-1)).toEqual(['workbuddy'])
+    const dt = { data: '', setData(k: string, v: string) { if (k === 'application/alpha-node-type') this.data = v }, getData() { return this.data }, effectAllowed: '' }
+    dt.setData('application/alpha-node-type', 'fn.add')
+    await w.find('[data-hda-module-stack]').trigger('drop', { dataTransfer: dt })
+    expect(w.emitted('add-module')?.at(-1)).toEqual(['fn.add', 1])
     w.unmount()
   })
 
-  it('9. component drag/drop emits add at index and move from/to', async () => {
-    const chain = {
-      modules: [
-        { id: 'a', moduleId: 'fn.add', type: 'fn.add', title: 'A', autoProvided: true, widgetValues: {}, data: {} },
-        { id: 'b', moduleId: 'fn.second', type: 'fn.second', title: 'B', autoProvided: true, widgetValues: {}, data: {} },
-      ],
-      links: [], extra: {},
+  it('7. right panel default state shows single app appearance instead of 工作流概览', () => {
+    const renderAppBlock = (block: any, p: any) => h('div', { class: 'app-preview-mock', 'data-block': block.type }, p.node.data.h6PresetId)
+    const w = mount(RightPanel, {
+      props: {
+        nodes: [], nodeDefs: {}, panelMode: 'node',
+        blueprintSelf: {
+          node: hdaNode(),
+          appPreview: {
+            ok: true, issues: [], presetId: 'workbuddy',
+            blocks: [{ type: 'canonical::composer::1', label: 'WorkBuddy 输入', presetId: 'workbuddy', widgetValues: {} }],
+          },
+        },
+        renderAppBlock,
+      },
+    })
+    expect(w.text()).not.toContain('工作流概览')
+    expect(w.text()).toContain('外观预览')
+    expect(w.find('[data-hda-app-preview]').exists()).toBe(true)
+    expect(w.findAll('[data-app-block]').map((el) => el.attributes('data-app-block'))).toEqual(['canonical::composer::1'])
+    expect(w.find('.app-preview-mock').text()).toBe('workbuddy')
+    w.unmount()
+  })
+
+  it('8. left panel filters 全部节点 to allowedNodeTypes only', async () => {
+    const byCategory = { 通用: ['core.input.collect', 'core.log.append', 'demo.other'] }
+    const nodeDefs = {
+      'core.input.collect': { display_name: '输入收集' },
+      'core.log.append': { display_name: '日志追加' },
+      'demo.other': { display_name: '其他' },
     }
-    const modules = [fnSpec('fn.add'), fnSpec('fn.second'), fnSpec('fn.third')] as any[]
-    const w = mount(HdaModuleMode, { props: { chain, modules, preview: { ok: true, issues: [], shape: 'rect', label: 'x', skin: 'standard' }, issues: [] } })
-    const dataTransfer = { data: '', setData(_k: string, v: string) { this.data = v }, getData() { return this.data }, effectAllowed: '' }
-    await w.find('[data-hda-module-item="fn.third"]').trigger('dragstart', { dataTransfer })
-    await w.find('[data-hda-module-row="b"]').trigger('drop', { dataTransfer })
-    expect(w.emitted('add-module')?.at(-1)).toEqual(['fn.third', 1])
-    await w.find('[data-hda-module-row="b"]').trigger('dragstart', { dataTransfer })
-    await w.find('[data-hda-module-row="a"]').trigger('drop', { dataTransfer })
-    expect(w.emitted('move-module')?.at(-1)).toEqual([1, 0])
+    const w = mount(NodeLibraryPanel, {
+      props: {
+        byCategory, nodeDefs, onDragStart: () => {},
+        allowedNodeTypes: ['core.input.collect', 'core.log.append'],
+      },
+    })
+    await nextTick()
+    expect(w.text()).toContain('core.input.collect')
+    expect(w.text()).toContain('core.log.append')
+    expect(w.text()).not.toContain('demo.other')
+    expect(w.text()).not.toContain('快捷入口')
     w.unmount()
   })
 })
 
-describe('T06 unavailable-node guard', () => {
-  it('10. unusable port module stays out of usable list and source guards exist', () => {
-    const panel = read('src/node-canvas-panel.ts')
-    expect(panel).toContain('ui-HdaModuleMode.vue')
-    const css = read('src/node-alpha-node-layout-fix.css')
-    expect(css).toContain('.hda-module-mode')
-    expect(css).not.toMatch(/\.hda-module-mode[^{}]*\{[^{}]*#[0-9a-fA-F]{3,8}/)
+describe('Blueprint self properties routing (A1-C3, F2)', () => {
+  const renderAppBlock = (block: any, p: any) =>
+    h('div', { class: 'app-preview-mock', 'data-block': block.type }, p.node.data.h6PresetId)
+  const preview = {
+    ok: true, issues: [], presetId: 'fifth',
+    blocks: [{ type: 'canonical::session-list::1', label: '会话列表', presetId: 'fifth', widgetValues: {} }],
+  }
+  const tabLabels = (w: any) => w.findAll('.rsp-tab').map((e: any) => e.text().trim())
+  const nodeDefs = {
+    'canonical::session-list::1': { widgets: { title: { type: 'text', default: '' } } },
+    'core.log.append': { widgets: { message: { type: 'text', default: '' } } },
+  }
+
+  it('A1-A3. outer selected HDA node exposes four blueprint-self tabs with single appearance preview', async () => {
+    const hda = hdaNode()
+    const w = mount(RightPanel, {
+      props: {
+        nodes: [{ ...hda, selected: true }], nodeDefs, panelMode: 'node',
+        blueprintSelf: { node: hda, appPreview: preview },
+        renderAppBlock,
+      },
+    })
+    expect(tabLabels(w)).toEqual(['外观预览', '参数', '信息', '设置'])
+    expect(w.find('.rsp-tab.is-on').text().trim()).toBe('外观预览')
+    expect(w.findAll('[data-app-block]').map((el) => el.attributes('data-app-block')))
+      .toEqual(['canonical::session-list::1'])
+    await w.findAll('.rsp-tab')[1].trigger('click')
+    expect(w.find('[data-hda-app-preview]').exists()).toBe(false)
+    expect(w.text()).toContain('wb_list_1')
+    w.unmount()
+  })
+
+  it('B1-B3. inside blueprint with no internal selection shows 蓝图属性, not 工作流概览', async () => {
+    const hda = hdaNode()
+    const inner = { id: 'inner_1', type: 'core.log.append', selected: false, data: { widgetValues: { message: '内部日志' } } }
+    const w = mount(RightPanel, {
+      props: {
+        nodes: [inner], nodeDefs, panelMode: 'node',
+        blueprintSelf: { node: hda, appPreview: preview },
+        renderAppBlock,
+      },
+    })
+    expect(w.text()).not.toContain('工作流概览')
+    expect(w.text()).toContain('蓝图属性')
+    expect(tabLabels(w)).toEqual(['外观预览', '参数', '信息', '设置'])
+    expect(w.findAll('[data-app-block]').map((el) => el.attributes('data-app-block')))
+      .toEqual(['canonical::session-list::1'])
+    await w.findAll('.rsp-tab')[1].trigger('click')
+    expect(w.text()).toContain('wb_list_1')
+    expect(w.text()).not.toContain('inner_1')
+    w.unmount()
+  })
+
+  it('C1-C2. selecting an internal node shows only that node params (no appearance tab)', () => {
+    const hda = hdaNode()
+    const inner = { id: 'inner_1', type: 'core.log.append', selected: true, data: { widgetValues: { message: '内部日志' } } }
+    const w = mount(RightPanel, {
+      props: {
+        nodes: [inner], nodeDefs, panelMode: 'node',
+        blueprintSelf: { node: hda, appPreview: preview },
+        renderAppBlock,
+      },
+    })
+    expect(tabLabels(w)).toEqual(['参数', '信息', '设置'])
+    expect(w.find('[data-hda-app-preview]').exists()).toBe(false)
+    expect(w.text()).toContain('inner_1')
+    expect(w.text()).not.toContain('wb_list_1')
+    w.unmount()
+  })
+
+  it('C3. clearing internal selection returns to 蓝图属性', async () => {
+    const hda = hdaNode()
+    const inner = { id: 'inner_1', type: 'core.log.append', selected: true, data: { widgetValues: { message: '内部日志' } } }
+    const w = mount(RightPanel, {
+      props: {
+        nodes: [inner], nodeDefs, panelMode: 'node',
+        blueprintSelf: { node: hda, appPreview: preview },
+        renderAppBlock,
+      },
+    })
+    await w.setProps({ nodes: [{ ...inner, selected: false }] })
+    expect(w.text()).toContain('蓝图属性')
+    expect(tabLabels(w)).toEqual(['外观预览', '参数', '信息', '设置'])
+    w.unmount()
+  })
+
+  it('F2. ordinary graph without blueprintSelf keeps 工作流概览 untouched', () => {
+    const w = mount(RightPanel, {
+      props: { nodes: [], nodeDefs: {}, panelMode: 'node' },
+    })
+    expect(w.text()).toContain('工作流概览')
+    expect(tabLabels(w)).toEqual(['节点'])
+    w.unmount()
+  })
+
+  it('F3. blueprintAppPreviewOf derives the same single-slot preview from outer and inner HDA node', async () => {
+    const { blueprintAppPreviewOf } = await import('./hda-module-appearance-preview.ts')
+    const hda = hdaNode()
+    const outer = blueprintAppPreviewOf(hda)
+    const inner = blueprintAppPreviewOf({ ...hda, id: 'inner_container', data: { ...hda.data } })
+    expect(outer?.ok).toBe(true)
+    expect(outer?.blocks).toHaveLength(1)
+    expect(outer?.blocks[0].type).toBe('canonical::session-list::1')
+    expect(inner?.blocks).toEqual(outer?.blocks)
+    expect(blueprintAppPreviewOf({ id: 'plain', type: 'demo.node', data: {} })).toBeNull()
   })
 })
