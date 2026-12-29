@@ -144,25 +144,46 @@ describe('BlockAppearanceEditor 控件显隐 / 文案 / 调序 / 菜单项', () 
     ctx.unmount()
   })
 
-  it('8. 上移/下移同步顶层 order 数组', async () => {
+  it('8. 旧上下移按钮已移除，composer 由 C1 槽位网格写回 layout.slots 且保留既有 layout 字段与 order', async () => {
+    const order = ['plus', 'autoApprove', 'agent', 'model', 'microphone', 'send', 'footer']
     const wrapper = mountEditor({
       blockType: 'composer',
-      value: { order: ['plus', 'autoApprove', 'agent', 'model', 'microphone', 'send', 'footer'] },
+      value: {
+        order,
+        layout: {
+          align: 'center',
+          gap: 8,
+          slots: [
+            { id: 'col1', control: 'plus' },
+            { id: 'col2', control: 'send' },
+          ],
+        },
+      },
     })
-    const up = wrapper.find('[data-bae-up="composer.agent"]')
-    expect(up.exists()).toBe(true)
-    await up.trigger('click')
-    expect(lastUpdate(wrapper).order).toEqual(['plus', 'agent', 'autoApprove', 'model', 'microphone', 'send', 'footer'])
+    expect(wrapper.find('[data-bae-up]').exists()).toBe(false)
+    expect(wrapper.find('[data-bae-down]').exists()).toBe(false)
+    expect(wrapper.find('[data-composer-slot-grid]').exists()).toBe(true)
+    expect(wrapper.find('[data-composer-slot="col1"] [data-composer-slot-control="plus"]').exists()).toBe(true)
+    expect(wrapper.find('[data-composer-slot="col2"] [data-composer-slot-control="send"]').exists()).toBe(true)
 
-    const down = wrapper.find('[data-bae-down="composer.plus"]')
-    await down.trigger('click')
-    expect(lastUpdate(wrapper).order).toEqual(['agent', 'plus', 'autoApprove', 'model', 'microphone', 'send', 'footer'])
+    await wrapper.find('[data-composer-slot-clear="col1"]').trigger('click')
+    const payload = lastUpdate(wrapper)
+    expect(payload.order).toEqual(order)
+    expect(payload.layout.align).toBe('center')
+    expect(payload.layout.gap).toBe(8)
+    expect(payload.layout.slots).toEqual([
+      { id: 'col1' },
+      { id: 'col2', control: 'send' },
+      { id: 'col3' },
+      { id: 'col4' },
+      { id: 'col5' },
+      { id: 'col6' },
+    ])
     wrapper.unmount()
 
-    // 未给 order 时按控件表默认顺序起算
+    // 非 composer 板块不渲染槽位网格
     const fresh = mountEditor({ blockType: 'conversation' })
-    await fresh.find('[data-bae-up="conversation.welcome"]').trigger('click')
-    expect(lastUpdate(fresh).order).toEqual(['welcome', 'header', 'ideShortcuts', 'empty'])
+    expect(fresh.find('[data-composer-slot-grid]').exists()).toBe(false)
     fresh.unmount()
   })
 

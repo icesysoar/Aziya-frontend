@@ -370,16 +370,38 @@ describe('T4 外观预览区编辑器挂载与写回', () => {
     const w = mount(RightPanel, {
       props: {
         nodes: [{ ...hda, selected: true }], nodeDefs, panelMode: 'node',
-        blueprintSelf: { node: hda, appPreview: previewOf() },
+        blueprintSelf: {
+          node: hda,
+          appPreview: previewOf({
+            layout: {
+              align: 'center',
+              slots: [
+                { id: 'col1', control: 'plus' },
+                { id: 'col2', control: 'model' },
+              ],
+            },
+          }),
+        },
         renderAppBlock: noopRenderAppBlock,
       },
     })
-    await w.find('[data-bae-control="composer.model"] [data-bae-up="composer.model"]').trigger('click')
+    // 旧上下移按钮已移除，composer 改由 C1 槽位网格编辑 layout.slots
+    expect(w.find('[data-bae-up="composer.model"]').exists()).toBe(false)
+    expect(w.find('[data-composer-slot-grid]').exists()).toBe(true)
+    await w.find('[data-composer-slot-clear="col1"]').trigger('click')
     const events = w.emitted('update-node-meta') || []
     expect(events).toHaveLength(1)
     const [id, patch] = events[0] as [string, Record<string, any>]
     expect(id).toBe('wb_list_1')
-    expect(patch.blockAppearance.order.slice(0, 3)).toEqual(['plus', 'autoApprove', 'model'])
+    expect(patch.blockAppearance.layout.align).toBe('center')
+    expect(patch.blockAppearance.layout.slots).toEqual([
+      { id: 'col1' },
+      { id: 'col2', control: 'model' },
+      { id: 'col3' },
+      { id: 'col4' },
+      { id: 'col5' },
+      { id: 'col6' },
+    ])
     expect(Object.keys(patch)).toEqual(['blockAppearance'])
     expect((hda.data as Record<string, unknown>).title).toBe('对话列表')
     expect((hda.data as Record<string, unknown>).h6PresetId).toBe('fifth')

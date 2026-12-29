@@ -3113,6 +3113,43 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
           plus: plusNode, autoApprove: approveNode, agent: agentNode, model: modelNode, microphone: micNode, send: sendNode,
         }
         const defaultOrder = ['plus', 'autoApprove', 'agent', 'model', 'microphone', 'send']
+        const slotIds = ['col1', 'col2', 'col3', 'col4', 'col5', 'col6']
+        // 新布局路径：composer.layout 提供 { slots: [{ id:'col1', control? }] } 时按槽位顺序渲染固定槽位格；
+        // 一格一控件、仅白名单控件，空槽或控件不可用（隐藏）时留空位占位。
+        const rawLayout = (composer as { layout?: unknown }).layout
+        const rawSlots = rawLayout && typeof rawLayout === 'object' && !Array.isArray(rawLayout)
+          ? (rawLayout as { slots?: unknown }).slots
+          : undefined
+        if (Array.isArray(rawSlots)) {
+          const seenSlots = new Set<string>()
+          const seenControls = new Set<string>()
+          const slots: Array<{ id: string; control?: string }> = []
+          for (const entry of rawSlots) {
+            if (slots.length >= slotIds.length) break
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
+            const id = (entry as { id?: unknown }).id
+            if (typeof id !== 'string' || !slotIds.includes(id) || seenSlots.has(id)) continue
+            seenSlots.add(id)
+            const control = (entry as { control?: unknown }).control
+            const usable = typeof control === 'string'
+              && defaultOrder.includes(control)
+              && !seenControls.has(control)
+              && nodes[control] != null
+            if (usable) seenControls.add(control as string)
+            slots.push(usable ? { id, control: control as string } : { id })
+          }
+          if (slots.length) {
+            return slots.map((slot) => {
+              const node = slot.control ? nodes[slot.control] : null
+              return h('div', {
+                class: ['an-wb-chat__slot', node ? 'is-filled' : 'is-empty'],
+                'data-composer-slot': slot.id,
+                ...(node && slot.control ? { 'data-composer-control': slot.control } : {}),
+              }, node ? [node] : [h('span', { class: 'an-wb-chat__slot-empty', 'data-composer-slot-empty': '' })])
+            })
+          }
+        }
+        // 兼容路径：未传 layout 时保持既有 composer.order / 默认顺序行为
         const requested: string[] = []
         if (Array.isArray(composer.order)) {
           for (const id of composer.order) {
@@ -3122,16 +3159,13 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         const orderedIds = requested.length ? requested.concat(defaultOrder.filter((id) => !requested.includes(id))) : defaultOrder
         const spacer = h('span', { class: 'an-wb__spacer' })
         const out: VNodeChild[] = []
-        let spacerPlaced = false
         for (const id of orderedIds) {
-          if (!spacerPlaced && (id === 'model' || id === 'microphone' || id === 'send')) {
-            out.push(spacer)
-            spacerPlaced = true
-          }
           const node = nodes[id]
           if (node) out.push(node)
         }
-        if (!spacerPlaced) out.push(spacer)
+        // 兼容无 layout 的底行中段弹性空隙（默认顺序下位于 agent 与 model 之间）
+        if (out.length > 3) out.splice(3, 0, spacer)
+        else out.push(spacer)
         return out
       })()),
       str(composer.footer) ? h('div', { class: 'an-wb-chat__footer' }, str(composer.footer)) : null,

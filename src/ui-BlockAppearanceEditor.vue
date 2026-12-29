@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ELEMENT_IDS, ELEMENT_SHAPE_ENUMS, normalizeBlockAppearance } from '../node-packages/h6-canonical-nodes/block-appearance.mjs'
+import {
+  COMPOSER_CONTROL_IDS,
+  ELEMENT_IDS,
+  ELEMENT_SHAPE_ENUMS,
+  MENU_ORDER_KEYS,
+  normalizeBlockAppearance,
+} from '../node-packages/h6-canonical-nodes/block-appearance.mjs'
+import IconPickerDialog from './ui-IconPickerDialog.vue'
+import ComposerSlotGrid from './ui-ComposerSlotGrid.vue'
+import MenuOrderPanel from './ui-MenuOrderPanel.vue'
+import { listIconPool } from './workbench-icon-pool.ts'
 
 // T3 板块外观自由编辑器：只产描述符（经 normalizeBlockAppearance 归一化）并从 update 上抛，
 // 不直接读写节点数据。底稿留在组件内，归一化后的白名单结果才出门。
@@ -175,6 +185,11 @@ const blockTitle = computed(() => (props.blockLabel && props.blockLabel.trim()) 
 const draft = ref<Draft>({})
 const varRows = ref<Array<{ key: string; value: string }>>([])
 const elementPicker = ref('')
+// A2 图标选择器：icons 唯一数据源取自 A1 图标池；面板开合按控件 key 记录
+const iconPool: string[] = listIconPool('all')
+const iconPickerFor = ref('')
+// C2 菜单面板的子菜单搜索开关：契约无持久字段，作为组件本地状态承接 update:search
+const menuSearch = ref<Record<MenuKey, boolean>>({ tools: false, autoMenu: false, agentMenu: false, modelMenu: false })
 let lastEmitted = ''
 
 function applyExternal(raw: unknown) {
@@ -318,10 +333,6 @@ function controlKey(id: string): string {
   return `${blockKey.value}.${id}`
 }
 
-function orderIndexOf(id: string): number {
-  return effectiveOrder.value.indexOf(id)
-}
-
 function controlState(id: string): Draft {
   const controls = draft.value.controls
   if (!isRecord(controls)) return {}
@@ -370,14 +381,21 @@ function onControlIcon(id: string, e: Event) {
   commit()
 }
 
-function moveControl(id: string, dir: -1 | 1) {
-  const list = [...effectiveOrder.value]
-  const idx = list.indexOf(id)
-  const target = idx + dir
-  if (idx < 0 || target < 0 || target >= list.length) return
-  const [moved] = list.splice(idx, 1)
-  list.splice(target, 0, moved as string)
-  draft.value.order = list
+/* ── A2 图标选择器（回写 control.icon）────────────────────── */
+function toggleIconPicker(id: string) {
+  iconPickerFor.value = iconPickerFor.value === id ? '' : id
+}
+
+function closeIconPicker() {
+  iconPickerFor.value = ''
+}
+
+function onIconPick(id: string, value: string) {
+  const v = typeof value === 'string' ? value.trim() : ''
+  const item = ensureControl(id)
+  if (v) item.icon = v
+  else delete item.icon
+  iconPickerFor.value = ''
   commit()
 }
 
@@ -448,6 +466,88 @@ function updateMenuForControl(controlId: string, index: number, field: 'id' | 'l
   if ((field === 'description' || field === 'group') && !v) delete item[field]
   else item[field] = v
   commit()
+}
+
+/* ── C1 输入栏槽位网格（layout.slots，不触碰 elements 皮肤段）── */
+const isComposer = computed(() => blockKey.value === 'composer')
+const composerControls = computed<string[]>(() => [...COMPOSER_CONTROL_IDS])
+const composerLayout = computed<unknown>(() => (isRecord(draft.value.layout) ? draft.value.layout : null))
+
+function onComposerLayoutUpdate(next: { slots: Array<{ id: string; control?: string }> } | null) {
+  if (next && Array.isArray(next.slots) && next.slots.length) {
+    // 只替换 layout.slots：align/gap/padding/maxWidth 等既有字段原样保留
+    const layout = ensureRecord(draft.value, 'layout')
+    layout.slots = next.slots.map((slot) => (
+      slot.control ? { id: slot.id, control: slot.control } : { id: slot.id }
+    ))
+  } else {
+    // null（全部清空/无合法分配）→ 删 slots；layout 无其它字段时整体删除
+    const layout = draft.value.layout
+    if (isRecord(layout)) {
+      delete layout.slots
+      if (!Object.keys(layout).length) delete draft.value.layout
+    }
+  }
+  commit()
+}
+
+/* ── C2 菜单顺序面板（按 id 合并回 draft.menus，保留扩展字段）── */
+const menusModel = computed<Record<string, unknown> | null>(() => (
+  isRecord(draft.value.menus) ? (draft.value.menus as Record<string, unknown>) : null
+))
+
+function mergeMenuOrderList(current: unknown[], ordered: unknown[]): unknown[] {
+  const indexById = new Map<string, number>()
+  current.forEach((item, idx) => {
+    if (!isRecord(item)) return
+    const id = typeof item.id === 'string' ? item.id : ''
+    if (!id || indexById.has(id)) return
+    indexById.set(id, idx)
+  })
+  const used = new Set<number>()
+  const next: unknown[] = []
+  for (const entry of ordered) {
+    if (!isRecord(entry)) continue
+    const id = typeof entry.id === 'string' ? entry.id : ''
+    const idx = id ? indexById.get(id) : undefined
+    if (idx === undefined || used.has(idx)) continue
+    const base = current[idx]
+    if (!isRecord(base)) continue
+    used.add(idx)
+    // 只更新顺序 / visible（必要时 disabled），description/group/provider/variant/context 等原样保留
+    const merged = clonePlain(base) as Draft
+    if (typeof entry.visible === 'boolean') merged.visible = entry.visible
+    if (typeof entry.disabled === 'boolean') merged.disabled = entry.disabled
+    next.push(merged)
+  }
+  // 面板归一化时丢弃的条目（如尚未填 id 的草稿行）保持原相对顺序留在末尾
+  current.forEach((item, idx) => {
+    if (!used.has(idx)) next.push(item)
+  })
+  return next
+}
+
+function onMenuOrderUpdate(payload: Record<string, unknown> | null) {
+  if (!isRecord(payload)) return
+  let changed = false
+  for (const key of MENU_ORDER_KEYS as readonly MenuKey[]) {
+    const ordered = payload[key]
+    if (!Array.isArray(ordered)) continue
+    const menus = ensureRecord(draft.value, 'menus')
+    const current = Array.isArray(menus[key]) ? (menus[key] as unknown[]) : []
+    menus[key] = mergeMenuOrderList(current, ordered)
+    changed = true
+  }
+  if (changed) commit()
+}
+
+function onMenuSearchUpdate(next: Record<MenuKey, boolean>) {
+  menuSearch.value = {
+    tools: next.tools === true,
+    autoMenu: next.autoMenu === true,
+    agentMenu: next.agentMenu === true,
+    modelMenu: next.modelMenu === true,
+  }
 }
 
 /* ── 元素级混搭（跨预设取单个元素的外观）────────────────────── */
@@ -764,6 +864,8 @@ function onCssInput(e: Event) {
 function onReset() {
   draft.value = {}
   varRows.value = []
+  iconPickerFor.value = ''
+  menuSearch.value = { tools: false, autoMenu: false, agentMenu: false, modelMenu: false }
   lastEmitted = JSON.stringify(null)
   emit('update', null)
 }
@@ -839,26 +941,14 @@ function onReset() {
             />
             <span class="bae-control__name">{{ c.label }}</span>
           </label>
-          <div class="bae-control__order">
-            <button
-              type="button"
-              class="bae-btn bae-btn--icon"
-              :data-bae-up="controlKey(c.id)"
-              :disabled="orderIndexOf(c.id) === 0"
-              title="上移"
-              aria-label="上移"
-              @click="moveControl(c.id, -1)"
-            >↑</button>
-            <button
-              type="button"
-              class="bae-btn bae-btn--icon"
-              :data-bae-down="controlKey(c.id)"
-              :disabled="orderIndexOf(c.id) === orderedControls.length - 1"
-              title="下移"
-              aria-label="下移"
-              @click="moveControl(c.id, 1)"
-            >↓</button>
-          </div>
+          <button
+            type="button"
+            class="bae-btn"
+            :data-bae-icon-pick="controlKey(c.id)"
+            :aria-expanded="iconPickerFor === c.id ? 'true' : 'false'"
+            :title="`为 ${c.label} 选择图标`"
+            @click="toggleIconPicker(c.id)"
+          >选择图标</button>
         </div>
         <div class="bae-control__fields">
           <input
@@ -873,6 +963,20 @@ function onReset() {
             placeholder="图标"
             @input="onControlIcon(c.id, $event)"
           />
+        </div>
+        <div v-if="iconPickerFor === c.id" class="bae-icon-picker" :data-bae-icon-picker="controlKey(c.id)">
+          <IconPickerDialog
+            :icons="iconPool"
+            :model-value="controlIcon(c.id)"
+            :title="`选择图标：${c.label}`"
+            @select="onIconPick(c.id, $event)"
+          />
+          <button
+            type="button"
+            class="bae-btn"
+            :data-bae-icon-picker-close="controlKey(c.id)"
+            @click="closeIconPicker"
+          >关闭图标选择</button>
         </div>
         <div v-if="menuAttr(c.id)" class="bae-menu" :data-bae-menu="menuAttr(c.id)">
           <div class="bae-menu__head">
@@ -925,6 +1029,27 @@ function onReset() {
           </div>
         </div>
       </div>
+    </div>
+
+    <div v-if="isComposer" class="bae-section" data-bae-section="composer-layout">
+      <span class="bae-section__title">输入栏槽位布局</span>
+      <ComposerSlotGrid
+        :layout="composerLayout"
+        :controls="composerControls"
+        title="输入栏槽位（6 列）"
+        @update:model-value="onComposerLayoutUpdate"
+      />
+    </div>
+
+    <div v-if="isComposer" class="bae-section" data-bae-section="composer-menus">
+      <span class="bae-section__title">菜单顺序与显隐</span>
+      <MenuOrderPanel
+        :model-value="menusModel"
+        :search="menuSearch"
+        title="菜单顺序与显隐"
+        @update:model-value="onMenuOrderUpdate"
+        @update:search="onMenuSearchUpdate"
+      />
     </div>
 
     <div class="bae-section" data-bae-section="elements">
@@ -1193,9 +1318,11 @@ function onReset() {
   color: var(--an-card-foreground);
 }
 
-.bae-control__order {
-  display: inline-flex;
-  gap: var(--an-space-0, 2px);
+.bae-icon-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-space-1, 4px);
+  min-width: 0;
 }
 
 .bae-control__fields {

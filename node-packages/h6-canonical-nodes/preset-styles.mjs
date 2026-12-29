@@ -322,6 +322,64 @@ export const PRESET_STYLES = {
   },
 }
 
+/**
+ * 每套预设的默认输入栏槽位布局（固定 6 槽 col1..col6，控件取自 COMPOSER_CONTROL_IDS）。
+ * 纯数据、与 elements/皮肤段完全隔离：可直接交给 normalizeComposerLayout 归一化且结果与自身相等。
+ * 未分配的槽位只保留 { id }。
+ */
+export const PRESET_LAYOUTS = {
+  fifth: {
+    slots: [
+      { id: 'col1', control: 'plus' },
+      { id: 'col2', control: 'autoApprove' },
+      { id: 'col3', control: 'agent' },
+      { id: 'col4', control: 'model' },
+      { id: 'col5', control: 'microphone' },
+      { id: 'col6', control: 'send' },
+    ],
+  },
+  workbuddy: {
+    slots: [
+      { id: 'col1', control: 'plus' },
+      { id: 'col2', control: 'agent' },
+      { id: 'col3', control: 'model' },
+      { id: 'col4', control: 'autoApprove' },
+      { id: 'col5', control: 'microphone' },
+      { id: 'col6', control: 'send' },
+    ],
+  },
+  deepseek: {
+    slots: [
+      { id: 'col1', control: 'plus' },
+      { id: 'col2', control: 'autoApprove' },
+      { id: 'col3', control: 'model' },
+      { id: 'col4' },
+      { id: 'col5', control: 'microphone' },
+      { id: 'col6', control: 'send' },
+    ],
+  },
+  trae: {
+    slots: [
+      { id: 'col1', control: 'plus' },
+      { id: 'col2', control: 'agent' },
+      { id: 'col3', control: 'autoApprove' },
+      { id: 'col4', control: 'model' },
+      { id: 'col5' },
+      { id: 'col6', control: 'send' },
+    ],
+  },
+  evox: {
+    slots: [
+      { id: 'col1', control: 'plus' },
+      { id: 'col2', control: 'autoApprove' },
+      { id: 'col3', control: 'model' },
+      { id: 'col4' },
+      { id: 'col5' },
+      { id: 'col6', control: 'send' },
+    ],
+  },
+}
+
 export function presetStyleOf(presetId) {
   return PRESET_STYLES[PRESET_IDS.includes(presetId) ? presetId : 'fifth']
 }

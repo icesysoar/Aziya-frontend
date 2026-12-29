@@ -83,6 +83,11 @@ function controlOrder(root: Element): string[] {
   if (!tools) return []
   const out: string[] = []
   for (const el of Array.from(tools.children)) {
+    if (el.hasAttribute('data-composer-slot')) {
+      const ctrl = el.getAttribute('data-composer-control') || ''
+      if (ctrl) out.push(ctrl)
+      continue
+    }
     const attrs = [
       ['data-composer-more', 'plus'],
       ['data-composer-approve', 'autoApprove'],
@@ -338,7 +343,7 @@ describe('T5 验收：未带描述符旧图与默认预设一致', () => {
       legacy.unmount()
       explicitNull.unmount()
     }
-    // 输入栏默认控件顺序/默认文案与默认预设一致（fifth 无麦克风，取 workbuddy 校验完整六控件）
+    // 输入栏默认控件顺序/默认文案与默认预设一致（fifth 无麦克风；workbuddy 按预设槽位顺序校验六控件）
     const composer = render('canonical::composer::1', { preset: 'fifth' })
     expect(controlOrder(composer.element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'send'])
     expect(composer.find('textarea').attributes('placeholder')).toBe('给 Agent 说点什么…')
@@ -347,7 +352,7 @@ describe('T5 验收：未带描述符旧图与默认预设一致', () => {
     composer.unmount()
 
     const wb = render('canonical::composer::1', { preset: 'workbuddy' })
-    expect(controlOrder(wb.element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'microphone', 'send'])
+    expect(controlOrder(wb.element)).toEqual(['plus', 'agent', 'model', 'autoApprove', 'microphone', 'send'])
     expect(wb.find('textarea').attributes('placeholder')).toBe('输入消息…')
     expect(wb.find('.an-wb-chat__send').attributes('aria-label')).toBe('发送')
     wb.unmount()
@@ -370,7 +375,7 @@ describe('T5 验收：未带描述符旧图与默认预设一致', () => {
     expect(editor.exists()).toBe(true)
     expect((editor.find('[data-bae-visible="composer.microphone"]').element as HTMLInputElement).checked).toBe(true)
     expect(w.find('[data-composer-mic]').exists()).toBe(true)
-    expect(controlOrder(w.find('[data-app-block="canonical::composer::1"]').element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'microphone', 'send'])
+    expect(controlOrder(w.find('[data-app-block="canonical::composer::1"]').element)).toEqual(['plus', 'agent', 'model', 'autoApprove', 'microphone', 'send'])
     expect(w.find('.an-wb-chat__send').attributes('aria-label')).not.toBe('发出去验收')
     expect(w.emitted('update-node-meta')).toBeUndefined()
     w.unmount()

@@ -159,6 +159,9 @@ function cleanMenuList(raw) {
     const label = entry.label
     if (typeof label !== 'string' || !label.trim() || label.length > 200) continue
     const item = { id, label }
+    for (const field of ['visible', 'disabled']) {
+      if (typeof entry[field] === 'boolean') item[field] = entry[field]
+    }
     for (const field of ['description', 'group', 'provider', 'variant']) {
       const value = entry[field]
       if (typeof value === 'string' && value.length <= 200) item[field] = value
@@ -249,6 +252,10 @@ function cleanLayout(raw) {
   for (const key of LAYOUT_SIZE_KEYS) {
     const value = cleanSizeValue(raw[key])
     if (value !== undefined) out[key] = value
+  }
+  if (Object.prototype.hasOwnProperty.call(raw, 'slots')) {
+    const composerLayout = normalizeComposerLayout(raw)
+    if (composerLayout) out.slots = composerLayout.slots
   }
   return Object.keys(out).length ? out : undefined
 }
@@ -554,4 +561,92 @@ export function blockAppearanceOf(node) {
     if (normalized) return normalized
   }
   return null
+}
+
+// ---- 输入栏固定槽位布局 / 菜单顺序与显隐（与 elements 皮肤段完全隔离） ----
+
+/** 输入栏底行可入槽控件白名单（顺序即默认布局；footer 是文本行，不是控件，不入白名单） */
+export const COMPOSER_CONTROL_IDS = Object.freeze([
+  'plus', 'autoApprove', 'agent', 'model', 'microphone', 'send',
+])
+
+/** 固定槽位网格：6 列从左到右，槽位 id 固定枚举，每格最多放一个控件 */
+export const COMPOSER_SLOT_IDS = Object.freeze([
+  'col1', 'col2', 'col3', 'col4', 'col5', 'col6',
+])
+export const COMPOSER_SLOT_LIMIT = COMPOSER_SLOT_IDS.length
+export const COMPOSER_LAYOUT_SCAN_LIMIT = 64
+
+/** 菜单段白名单（与描述符 menus 段同名） */
+export const MENU_ORDER_KEYS = Object.freeze(['tools', 'autoMenu', 'agentMenu', 'modelMenu'])
+export const MENU_ORDER_LIMIT = 40
+export const MENU_ORDER_SCAN_LIMIT = 256
+const MENU_ORDER_ID_MAX = 60
+const MENU_ORDER_LABEL_MAX = 120
+const MENU_ORDER_ID_RE = /^[a-z0-9][a-z0-9._-]*$/i
+
+/**
+ * 归一化输入栏固定槽位布局：只读 raw.slots，绝不读写 raw.elements。
+ * 非法整体返回 null；无任何合法控件分配返回 null；成功返回固定 6 槽（按 col1..col6 排序，
+ * 未分配控件的槽为 { id }）。一格只放一个控件，重复槽位/重复控件先到先得，非法项丢弃。
+ */
+export function normalizeComposerLayout(raw) {
+  if (!isPlainObject(raw)) return null
+  const assigned = new Map()
+  const usedControls = new Set()
+  if (Array.isArray(raw.slots)) {
+    const scan = Math.min(raw.slots.length, COMPOSER_LAYOUT_SCAN_LIMIT)
+    for (let i = 0; i < scan; i += 1) {
+      const entry = raw.slots[i]
+      if (!isPlainObject(entry)) continue
+      const id = cleanToken(entry.id, 32)
+      if (id === undefined || !COMPOSER_SLOT_IDS.includes(id)) continue
+      if (assigned.has(id)) continue
+      const control = cleanToken(entry.control, 32)
+      if (control === undefined || !COMPOSER_CONTROL_IDS.includes(control)) continue
+      if (usedControls.has(control)) continue
+      assigned.set(id, control)
+      usedControls.add(control)
+    }
+  }
+  if (!assigned.size) return null
+  return {
+    slots: COMPOSER_SLOT_IDS.map((id) => {
+      const control = assigned.get(id)
+      return control === undefined ? { id } : { id, control }
+    }),
+  }
+}
+
+/**
+ * 归一化菜单顺序与显隐：只读 MENU_ORDER_KEYS 白名单段，绝不读写 elements/layout。
+ * 非法整体或无任何合法菜单项返回 null；每段按输入顺序去重（先到先得）、最多 40 项，
+ * 单项只保留白名单字段 id/label/visible/disabled；菜单项 id 仅允许安全字符且拒绝危险键。
+ */
+export function normalizeMenuOrder(raw) {
+  if (!isPlainObject(raw)) return null
+  const out = {}
+  for (const key of MENU_ORDER_KEYS) {
+    const list = raw[key]
+    if (!Array.isArray(list)) continue
+    const items = []
+    const seen = new Set()
+    const scan = Math.min(list.length, MENU_ORDER_SCAN_LIMIT)
+    for (let i = 0; i < scan && items.length < MENU_ORDER_LIMIT; i += 1) {
+      const entry = list[i]
+      if (!isPlainObject(entry)) continue
+      const id = cleanToken(entry.id, MENU_ORDER_ID_MAX)
+      if (id === undefined || !MENU_ORDER_ID_RE.test(id) || DANGEROUS_KEYS.has(id)) continue
+      if (seen.has(id)) continue
+      seen.add(id)
+      const item = { id }
+      const label = cleanToken(entry.label, MENU_ORDER_LABEL_MAX)
+      if (label !== undefined) item.label = label
+      if (typeof entry.visible === 'boolean') item.visible = entry.visible
+      if (typeof entry.disabled === 'boolean') item.disabled = entry.disabled
+      items.push(item)
+    }
+    if (items.length) out[key] = items
+  }
+  return Object.keys(out).length ? out : null
 }

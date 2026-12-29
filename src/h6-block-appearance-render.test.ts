@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { shellWorkbenchPanels } from './workbench-panels.ts'
 import { createH6Boards } from '../node-packages/h6-canonical-nodes/boards.mjs'
 import { resolveBoardStyle } from '../node-packages/h6-canonical-nodes/parts.mjs'
+import { PRESET_LAYOUTS } from '../node-packages/h6-canonical-nodes/preset-styles.mjs'
 
 const resolveStyle = resolveBoardStyle as (preset: string, mix?: unknown, descriptor?: unknown) => any
 
@@ -81,12 +82,14 @@ describe('H6 板块外观描述符：应用态 Board 消费与输入栏控件重
     expect(plain.composer.parts).toEqual({ head: 'default', density: 'normal', radius: 'md', brand: '', composer: 'card' })
   })
 
-  it('2. 不传描述符：输入栏控件默认顺序与现状一致（plus→approve→agent→model→mic→send）', () => {
+  it('2. 不传描述符：按预设默认槽位布局渲染（workbuddy 槽序与六控件齐全）', () => {
     const { render } = createSuite()
     const wb = render('canonical::composer::1', { preset: 'workbuddy' })
-    expect(controlOrder(wb.element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'microphone', 'send'])
+    const slots = Array.from((wb.element as HTMLElement).querySelectorAll<HTMLElement>('.an-wb-chat__tools [data-composer-slot]'))
+    expect(slots.map((el) => el.getAttribute('data-composer-slot'))).toEqual(['col1', 'col2', 'col3', 'col4', 'col5', 'col6'])
+    expect(slots.map((el) => el.getAttribute('data-composer-control') || '')).toEqual(['plus', 'agent', 'model', 'autoApprove', 'microphone', 'send'])
     expect(wb.find('.an-wb-chat__footer').exists()).toBe(false)
-    // 空数组 order 也保持现状
+    // 壳渲染器本身：空数组 order 也保持默认顺序兼容
     const empty = mount(defineComponent({ render: () => shellWorkbenchPanels.agentChat({
       title: 'T', messages: [], composer: {
         value: '', placeholder: 'P', order: [],
@@ -406,5 +409,103 @@ describe('H6 板块外观描述符：应用态 Board 消费与输入栏控件重
     const plain = resolveStyle('fifth', null) as any
     expect(resolveStyle('fifth', null, 'not-an-object')).toEqual(plain)
     expect(resolveStyle('fifth', null, { unknown: 1, controls: { x: 'bad' }, style: { vars: { '--x': '1;2' } } })).toEqual(plain)
+  })
+
+  it('14. 描述符 layout.slots 经 boards 转发：按槽位渲染、空格占位、压过 order', () => {
+    const { render } = createSuite()
+    const w = render('canonical::composer::1', {
+      preset: 'workbuddy',
+      descriptor: {
+        order: ['send', 'plus'],
+        layout: {
+          slots: [
+            { id: 'col3', control: 'model' },
+            { id: 'col1', control: 'plus' },
+            { id: 'col5', control: 'send' },
+            { id: 'col2', control: 'bogus' },
+          ],
+        },
+      },
+    })
+    const slots = Array.from((w.element as HTMLElement).querySelectorAll<HTMLElement>('.an-wb-chat__tools [data-composer-slot]'))
+    expect(slots.map((el) => el.getAttribute('data-composer-slot'))).toEqual(['col1', 'col2', 'col3', 'col4', 'col5', 'col6'])
+    expect(slots.map((el) => el.getAttribute('data-composer-control') || '')).toEqual(['plus', '', 'model', '', 'send', ''])
+    expect(w.find('[data-composer-slot="col2"] [data-composer-slot-empty]').exists()).toBe(true)
+    expect(w.findAll('[data-composer-control]').map((e) => e.attributes('data-composer-control'))).toEqual(['plus', 'model', 'send'])
+    expect(w.findAll('.an-wb-chat__tools > .an-wb__spacer').length).toBe(0)
+    w.unmount()
+  })
+
+  it('15. 未给 layout.slots：boards 按节点预设转发 PRESET_LAYOUTS 固定槽位（五预设）', () => {
+    const presetIds = ['fifth', 'workbuddy', 'deepseek', 'trae', 'evox']
+    const expected: Record<string, string[]> = {
+      fifth: ['plus', 'autoApprove', 'agent', 'model', '', 'send'],
+      workbuddy: ['plus', 'agent', 'model', 'autoApprove', 'microphone', 'send'],
+      deepseek: ['plus', 'autoApprove', 'model', '', 'microphone', 'send'],
+      trae: ['plus', 'agent', '', 'model', '', 'send'],
+      evox: ['plus', 'autoApprove', 'model', '', '', 'send'],
+    }
+    const layouts = PRESET_LAYOUTS as Record<string, { slots: Array<{ id: string; control?: string }> }>
+    for (const preset of presetIds) {
+      const { render } = createSuite()
+      const w = render('canonical::composer::1', { preset })
+      const slots = Array.from((w.element as HTMLElement).querySelectorAll<HTMLElement>('.an-wb-chat__tools [data-composer-slot]'))
+      expect(slots.map((el) => el.getAttribute('data-composer-slot')), `${preset} 槽位`).toEqual(layouts[preset].slots.map((s) => s.id))
+      expect(slots.map((el) => el.getAttribute('data-composer-control') || ''), `${preset} 控件落位`).toEqual(expected[preset])
+      expect(Array.from((w.element as HTMLElement).querySelectorAll<HTMLElement>('[data-composer-control]')).map((el) => el.getAttribute('data-composer-control')), `${preset} 无重复`).toEqual(expected[preset].filter(Boolean))
+      w.unmount()
+    }
+  })
+
+  it('16. 未给 layout 且描述符给 order：保留旧兼容路径', () => {
+    const { render } = createSuite()
+    const w = render('canonical::composer::1', { preset: 'workbuddy', descriptor: { order: ['send', 'plus'] } })
+    expect(controlOrder(w.element)).toEqual(['send', 'plus', 'autoApprove', 'agent', 'model', 'microphone'])
+    expect(w.findAll('[data-composer-slot]').length).toBe(0)
+    w.unmount()
+  })
+
+  it('17. 描述符菜单顺序与显隐/禁用经 boards 转发：过滤 visible:false、保序、透传 disabled', () => {
+    const { render } = createSuite()
+    const w = render('canonical::composer::1', {
+      preset: 'fifth',
+      descriptor: {
+        menus: {
+          tools: [
+            { id: 't2', label: '工具乙' },
+            { id: 't1', label: '工具甲', visible: false },
+            { id: 't3', label: '工具丙', disabled: true },
+            { id: 't4', label: '工具丁' },
+          ],
+          autoMenu: [
+            { id: 'a2', label: '审批乙' },
+            { id: 'a1', label: '审批甲', visible: false },
+            { id: 'a3', label: '审批丙', disabled: true },
+          ],
+          agentMenu: [
+            { id: 'g2', label: '助手乙' },
+            { id: 'g1', label: '助手甲', disabled: true },
+            { id: 'g3', label: '助手丙', visible: false },
+          ],
+          modelMenu: [
+            { id: 'm2', label: '模型乙', group: '组乙' },
+            { id: 'm1', label: '模型甲', group: '组甲', visible: false },
+            { id: 'm3', label: '模型丙', group: '组丙', disabled: true },
+          ],
+        },
+      },
+    })
+    const actions = (menu: string) => w.findAll(`[data-composer-menu="${menu}"] [data-action]`).map((e) => e.attributes('data-action'))
+    expect(actions('plus')).toEqual(['t2', 't3', 't4'])
+    expect(actions('approve')).toEqual(['a2', 'a3'])
+    expect(actions('agent')).toEqual(['g2', 'g1'])
+    expect(actions('model')).toEqual(['m2', 'm3'])
+    expect(w.find('[data-composer-menu="plus"] [data-action="t3"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-composer-menu="approve"] [data-action="a3"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-composer-menu="agent"] [data-action="g1"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-composer-menu="model"] [data-action="m3"]').attributes('disabled')).toBeDefined()
+    expect(w.find('[data-composer-menu="plus"] [data-action="t1"]').exists()).toBe(false)
+    expect(w.find('[data-composer-menu="model"] [data-action="m1"]').exists()).toBe(false)
+    w.unmount()
   })
 })

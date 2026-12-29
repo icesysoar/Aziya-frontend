@@ -1,8 +1,8 @@
 // 4 个规范节点的应用态 Board：只调壳工作台面板（taskList / agentChat / context）与数据回调；样式、配色、令牌归壳
 import { H6_SESSION_LIST_APPEARANCE, H6_CONVERSATION_APPEARANCE, H6_COMPOSER_APPEARANCE, H6_CONTEXT_APPEARANCE } from './subgraphs.mjs'
-import { PRESET_IDS, presetStyleOf, ELEMENT_STYLES } from './preset-styles.mjs'
+import { PRESET_IDS, presetStyleOf, ELEMENT_STYLES, PRESET_LAYOUTS } from './preset-styles.mjs'
 import { mixOf, resolveBoardStyle } from './parts.mjs'
-import { blockAppearanceOf, resolveElementAppearance } from './block-appearance.mjs'
+import { blockAppearanceOf, resolveElementAppearance, normalizeComposerLayout } from './block-appearance.mjs'
 
 export const BOARD_TYPES = {
   sessionList: 'canonical::session-list::1',
@@ -226,14 +226,19 @@ export function createH6Boards(ctx) {
         choiceOf(kind, items, fallback) {
           const snap = store.snapshot()
           const out = { label: snap[kind] || fallback || '' }
-          if (Array.isArray(items) && items.length) {
-            out.menu = items.map((it) => ({
-              id: it.id, label: it.label, description: it.description, group: it.group,
-              provider: it.provider, context: it.context, variant: it.variant,
-              active: snap[kind] === it.label,
-            }))
+          const list = Array.isArray(items) ? items.filter((it) => it && it.visible !== false) : []
+          if (list.length) {
+            out.menu = list.map((it) => {
+              const entry = {
+                id: it.id, label: it.label, description: it.description, group: it.group,
+                provider: it.provider, context: it.context, variant: it.variant,
+                active: snap[kind] === it.label,
+              }
+              if (it.disabled === true) entry.disabled = true
+              return entry
+            })
             out.onMenuSelect = (id) => {
-              const hit = items.find((x) => x.id === id)
+              const hit = list.find((x) => x.id === id)
               if (!hit || hit.variant === 'manage') return
               const label = store.setChoice(kind, hit.id, hit.label)
               publish(this, { OUT: { choice: kind, value: label } })
@@ -256,10 +261,11 @@ export function createH6Boards(ctx) {
             }
             return ''
           }
-          const tools = Array.isArray(menus.tools) ? menus.tools : (c.tools || [])
-          const autoMenu = Array.isArray(menus.autoMenu) ? menus.autoMenu : c.autoMenu
-          const agentMenu = Array.isArray(menus.agentMenu) ? menus.agentMenu : c.agentMenu
-          const modelMenu = Array.isArray(menus.modelMenu) ? menus.modelMenu : c.modelMenu
+          const visibleOf = (list) => (Array.isArray(list) ? list.filter((it) => it && it.visible !== false) : [])
+          const tools = visibleOf(Array.isArray(menus.tools) ? menus.tools : (c.tools || []))
+          const autoMenu = visibleOf(Array.isArray(menus.autoMenu) ? menus.autoMenu : c.autoMenu)
+          const agentMenu = visibleOf(Array.isArray(menus.agentMenu) ? menus.agentMenu : c.agentMenu)
+          const modelMenu = visibleOf(Array.isArray(menus.modelMenu) ? menus.modelMenu : c.modelMenu)
           const plusHidden = hiddenOf('plus')
           const sendLabel = labelOf('send', text.sendLabel, c.sendLabel)
           const autoLabel = labelOf('autoApprove', text.approvalLabel, c.approvalLabel)
@@ -292,7 +298,13 @@ export function createH6Boards(ctx) {
                     node.draft = ''
                   },
                 },
-            menu: plusHidden ? [] : tools.map((t) => ({ id: t.id, label: t.label })),
+            menu: plusHidden ? [] : tools.map((t) => {
+              const item = { id: t.id, label: t.label }
+              if (typeof t.icon === 'string') item.icon = t.icon
+              if (typeof t.description === 'string') item.description = t.description
+              if (t.disabled === true) item.disabled = true
+              return item
+            }),
           }
           if (!plusHidden) {
             out.onMenuSelect = (id) => {
@@ -324,6 +336,16 @@ export function createH6Boards(ctx) {
           }
           out.microphone = microphone
           if (ap && Array.isArray(ap.order)) out.order = ap.order.slice()
+          // 固定槽位布局：描述符 layout.slots 优先；描述符 old order 走兼容路径；否则用节点预设默认布局
+          const ownLayout = ap && ap.layout ? normalizeComposerLayout(ap.layout) : null
+          if (ownLayout) {
+            out.layout = ownLayout
+          } else if (!(ap && Array.isArray(ap.order) && ap.order.length)) {
+            const mix = mixOf(this.node, this.widgetValues)
+            const mixedPreset = mix && typeof mix.composer === 'string' && PRESET_LAYOUTS[mix.composer] ? mix.composer : null
+            const presetLayout = normalizeComposerLayout(PRESET_LAYOUTS[mixedPreset || this.preset()])
+            if (presetLayout) out.layout = presetLayout
+          }
           out.elements = resolveElementAppearance(ap, ELEMENT_STYLES)
           return out
         },
