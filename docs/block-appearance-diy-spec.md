@@ -53,9 +53,11 @@
 | 层 | 用户问的问题 | 收拢进来的东西 | 数据键 |
 |---|---|---|---|
 | **结构** | 它在哪、谁先谁后、要不要出现 | 槽位格子、控件顺序、显隐开关、菜单顺序 | `layout` / `order` / `hidden` |
-| **形态** | 多大、多圆、多密、什么色 | 尺寸、间距、内边距、圆角、对齐 | `geometry` |
-| **内容** | 显示什么字、什么图标 | 文案、图标选择 | `content` |
+| **形态** | 多大、多圆、多密、什么色 | 整块对齐；geometry 五输入（gap/padding/height/radius/radius-custom）删除（无消费方）；skin-tier 选择器删除，密度只保留结构区 density 单控件 | `geometry` |
+| **内容** | 显示什么字、什么图标 | 文案写入被消费的 `text.<key>`（与 parts.mjs resolveBoardStyle 的 put() 映射对齐）；图标子行删除 | `text`（写）/ `content`（只读兼容） |
 | **行为** | 鼠标上去怎样、点了怎样 | 悬停反馈、点击态 | `behavior`（新增，当前为空占位） |
+
+**接线口径（已拍板）**：编辑器不再写 `content.labels` / `content.icons`，标签改写入被消费的 `text.<key>`（与 parts.mjs resolveBoardStyle 的 put() 映射一一对应），图标子行删除——旧文档已存的 `content.*` 键仍然可读（block-appearance.mjs 归一化保留 `labels` / `icons` 两类映射键），标注为**只读兼容**。形态层删除 geometry 五输入（gap/padding/height/radius/radius-custom，无消费方）与 skin-tier 选择器，密度只保留结构区 density 单控件——旧文档的 `skin` 值由既有归一化（skinTierOf）兜底，无需迁移。
 
 **样式层（CSS 变量 + 裸 CSS）不进四层**，它是形态层的逃生舱，单独放，并在界面上标注：「用了裸 CSS，就别再指望形态层的滑杆能盖住它」。
 
@@ -148,10 +150,10 @@ AppearanceTemplate {
 | 菜单·顺序/显隐/文字 | `menus[]` | 结构 + 内容 | `menus[].order/hidden` + `menus[].label` | 顺序显隐归结构，文字归内容 |
 | 元素级·来源下拉 | `elements[].from` | — | **删除** | 拍平后不需要 |
 | 元素级·位置 | `elements[].position` | 结构 | 并入 `layout` | 见第 6 节「位置四合一」 |
-| 元素级·几何 | `elements[].geometry` | 形态 | `geometry` | 与板块级几何合并视图 |
+| 元素级·几何 | `elements[].geometry` | 形态 | `geometry` | 每元素合并为一张卡（形状/高度/宽度/转义口径同卡） |
 | 元素级·样式 | `elements[].style` | 样式 | `style` | 逃生舱 |
-| 元素级·文字 | `elements[].text` | 内容 | `content` | 与菜单文字合并入口 |
-| 几何与布局 | `geometry` | 形态 | `geometry` | 不动 |
+| 元素级·文字 | `elements[].text` | 内容 | `text.<key>` | 与 parts.mjs resolveBoardStyle 的 put() 映射对齐；旧 `content.*` 键只读兼容（归一化保留） |
+| 几何与布局 | `geometry` | 形态 | `geometry` | 编辑器五输入（gap/padding/height/radius/radius-custom）删除（无消费方）；skin-tier 选择器删除，密度只保留结构区单控件；旧 `skin` 值由既有归一化兜底 |
 | 样式 | `style` | 样式 | `style` | 不动 |
 
 ---
@@ -182,7 +184,7 @@ AppearanceTemplate {
 | 顶排「基底预设」下拉 | 数据源伪装成属性维度 | 存量板块已拍平进描述符；新板块从中性底子开始 |
 | 元素级「来源预设」下拉 | 同上 | 拍平后不需要；想借别的板块的形状走模板库 |
 | 元素级 `position` | 做不到它承诺的事（见第 6 节） | 用槽位格子拖 |
-| 「皮肤」自由文本框 | 它是活的（映射成 `data-wb-skin`，三处消费），但没有任何校验，填 `asdf` 也照收 | **已拍板**：并进形态层，改成具名档位（`compact` / `standard` / `spacious`）。旧值先照收不报错，给一个版本的过渡期 |
+| 「皮肤」自由文本框 | 它是活的（映射成 `data-wb-skin`，三处消费），但没有任何校验，填 `asdf` 也照收 | **已拍板**：并进形态层，改成具名档位（`compact` / `standard` / `spacious`）。旧值先照收不报错，给一个版本的过渡期。接线定稿：档位选择器已从形态层删除，密度只保留结构区单控件；旧 `skin` 值由既有归一化（skinTierOf）兜底 |
 
 ---
 
