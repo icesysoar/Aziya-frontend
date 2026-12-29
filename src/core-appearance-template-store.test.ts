@@ -13,6 +13,11 @@ import {
   saveAppearanceTemplate,
 } from './core-appearance-template-store.ts'
 
+type AppliedDescriptor = {
+  layout?: { slots?: Array<{ id: string; control?: string }> }
+  controls?: Record<string, unknown>
+}
+
 const COMPOSER_DESCRIPTOR = {
   parts: { composer: 'card', density: 'compact' },
   controls: { send: { visible: true }, model: { visible: true } },
@@ -72,8 +77,8 @@ describe('T3 外观模板库', () => {
     expect(applied.ok).toBe(true)
     expect(applied.droppedKeys).toEqual([])
     expect(applied.descriptor?.content).toEqual({ placeholder: '说点什么', labels: { send: '发送' } })
-    expect(applied.descriptor?.layout?.slots?.[0]).toEqual({ id: 'col1', control: 'send' })
-    expect(applied.descriptor?.controls?.send).toEqual({ visible: true })
+    expect((applied.descriptor as AppliedDescriptor | null)?.layout?.slots?.[0]).toEqual({ id: 'col1', control: 'send' })
+    expect((applied.descriptor as AppliedDescriptor | null)?.controls?.send).toEqual({ visible: true })
 
     expect(deleteAppearanceTemplate('tpl-1')).toBe(true)
     expect(listAppearanceTemplates()).toHaveLength(0)
@@ -130,6 +135,6 @@ describe('T3 外观模板库', () => {
     expect(res.droppedKeys).toContain('controls.nonexistent')
     expect(COMPOSER_SLOT_IDS).toContain('col1')
     expect(COMPOSER_CONTROL_IDS).toContain('send')
-    expect(res.descriptor?.layout?.slots?.[0]).toEqual({ id: 'col1', control: 'send' })
+    expect((res.descriptor as AppliedDescriptor | null)?.layout?.slots?.[0]).toEqual({ id: 'col1', control: 'send' })
   })
 })

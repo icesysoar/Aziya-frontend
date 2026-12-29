@@ -31,7 +31,7 @@ describe('四层扩展：content / behavior', () => {
 
   it('清洗危险键、非法 CSS、越界数值与未知层键', () => {
     const raw = JSON.parse('{"content":{"__proto__":{"polluted":true},"constructor":"bad","labels":{"__proto__":{"polluted":true},"send":"发送","bad":123}},"behavior":{"hover":{"__proto__":{"polluted":true},"vars":{"--an-ok":"1px","--an-bad":"1px; color:red","bad":"1px"},"opacity":2,"scale":0.1,"transition":"1px; color:red","cursor":"evil"},"unknown":1}}')
-    const normalized = normalizeBlockAppearance(raw)!
+    const normalized = normalizeBlockAppearance(raw)! as Record<string, any>
     expect(({} as any).polluted).toBeUndefined()
     expect(normalized.content).toEqual({ labels: { send: '发送' } })
     expect(normalized.behavior).toEqual({ hover: { vars: { '--an-ok': '1px' } } })

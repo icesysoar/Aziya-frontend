@@ -253,3 +253,53 @@ AppearanceTemplate {
 | 4 | T7 | 验收对账与文档回写：逐票终态记录落进本文件 | 本文件 | T6 |
 
 第 2 波三张票可同时派出，其余各波串行。每票只跑自己那条验收命令，不跑全树扫描。
+
+---
+
+## 13. 验收记录（T1–T7 终态）
+
+证据源：`.scratch/verify-aziya/20261229-four-layer/T1.log` ~ `T7.log`（逐条读实录，数字均取自日志）；T7 的复验与工作区对账另见 `.scratch/verify-aziya/20261229-four-layer/S6-ACCEPTANCE.md`。
+
+### T1 · 描述符扩层（终态）
+
+- 验收命令：`node src/dev-vitest-run.ts block-appearance`
+- 退出码：T1.log 未显式落 `EXIT=` 行；本票 S6 复验该命令 `exit=0`
+- 输出摘要：8 个测试文件全过，99 passed / failed=0（14:01:38，13.96s）；含 `block-appearance-layout` 17、`block-appearance` 13、`block-appearance-layers` 8、`block-appearance-elements` 8、`h6-block-appearance-render` 17、`block-appearance-editor` 17、`hda-block-appearance-acceptance` 7、`hda-block-appearance-entry` 12
+
+### T2 · 预设收敛与存量拍平（终态）
+
+- 验收命令：`node src/dev-vitest-run.ts preset-layouts && node src/dev-vitest-run.ts h6-v13-boards`
+- 退出码：`exit=0`（两条命令均 `exit=0`）
+- 输出摘要：`preset-layouts` 1 文件 7 passed（14:09:43，1.39s）；`h6-v13-boards` 1 文件 8 passed（14:09:46，4.50s）；均 failed=0
+
+### T3 · 外观模板库（终态）
+
+- 验收命令：`node src/dev-vitest-run.ts core-appearance-template-store`
+- 退出码：T3.log 未显式落 `EXIT=` 行；本票 S6 复验该命令 `exit=0`
+- 输出摘要：`core-appearance-template-store.test.ts` 1 文件 6 passed / failed=0（14:05:24，4.37s）
+
+### T4 · 行为层渲染（终态）
+
+- 验收命令：`node src/dev-vitest-run.ts h6-block-appearance-render`
+- 退出码：T4.log 未显式落 `EXIT=` 行；本票 S6 复验该命令 `exit=0`
+- 输出摘要：`h6-block-appearance-render.test.ts` 1 文件 21 passed / failed=0（14:07:58，5.17s）
+
+### T5 · 编辑器四层重排（终态）
+
+- 验收命令：`node src/dev-vitest-run.ts block-appearance-editor`
+- 退出码：`EXIT=0`
+- 输出摘要：`block-appearance-editor.test.ts` 1 文件 26 passed / failed=0（14:15:49，7.17s）；含「按第 5 节迁移表逐行核对：每一项有且只有一个入口且落在正确层」「4 种板块各渲染自己的控件表与显隐，不串台」
+
+### T6 · 收口：删旧键与死代码（终态）
+
+- 验收命令：`node src/dev-vitest-run.ts block-appearance && node src/dev-vitest-run.ts h6-v26-appearance-align && node src/dev-vitest-run.ts preset-layouts && node src/dev-vitest-run.ts h6-v13-boards && node src/dev-vitest-run.ts block-appearance-editor && node src/dev-vitest-run.ts core-appearance-template-store && node src/dev-vitest-run.ts h6-element-mix-render`（外加逐符号死代码 grep 检查）
+- 退出码：7 条命令全部 `EXIT=0`
+- 输出摘要：112 passed（8 文件）+ 5 passed + 7 passed + 8 passed + 26 passed + 6 passed + 17 passed，failed=0；`cleanElementPosition`、`POSITION_SIDES`、`POSITION_ALIGNS`、`cleanSkin`、`legacySkin` 均 ZERO；保留活引用 `skinTierOf`、`cleanLayers`、`behaviorStyleOf`
+
+### T7 · 验收对账与文档回写（终态：通过）
+
+- 验收命令：`node src/dev-vitest-run.ts appearance`；相关回归：`node src/dev-vitest-run.ts h6-block-appearance-render && node src/dev-vitest-run.ts preset-layouts && node src/dev-vitest-run.ts h6-v13-boards`（完整输出见 `T7.log`）
+- 退出码：`EXIT=0`（验收与三条相关回归均 `exit=0`，failed=0）
+- 输出摘要：19 个测试文件全过、182 passed / failed=0（14:37:37，14.86s）；回归 21 passed + 7 passed + 8 passed，均 failed=0
+- 阻塞解除：主 Agent 增量授权后修 `parts.mjs` 使 `PRESET_IDS=['neutral']` 下 `resolveBoardStyle` 回退中性底子（不再回退 `'fifth'` 导致 `PART_PRESETS[baseId]` undefined），保留 `mixOf` 与 parts 覆盖能力；两处遗留用例的旧五套预设断言对齐到中性底子，未删用例、未弱化覆盖
+- 工作区：`git status --porcelain` 非空（8 条非本批未跟踪临时/演示文件，均未改动；本批改动文件无意外残留）

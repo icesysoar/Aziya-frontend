@@ -33,15 +33,15 @@ afterEach(() => {
 describe('T03.1 appPreviewOf — single target slot', () => {
   it('1. derives exactly one block for the current HDA hostType, no 4-block collage', () => {
     const chain = chainFromSubgraph(h6ConversationSubgraph(), {
-      hostType: 'canonical::conversation::1', appearanceId: 'workbuddy', autoProvided: true,
+      hostType: 'canonical::conversation::1', appearanceId: 'neutral', autoProvided: true,
     })
     const r = appPreviewOf(chain, H6_APPEARANCE_MODULES)
     expect(r.ok).toBe(true)
     expect(r.issues).toEqual([])
-    expect(r.presetId).toBe('workbuddy')
+    expect(r.presetId).toBe('neutral')
     expect(r.blocks).toHaveLength(1)
     expect(r.blocks[0].type).toBe('canonical::conversation::1')
-    expect(r.blocks[0].label).toBe('WorkBuddy 对话')
+    expect(r.blocks[0].label).toBe('主对话')
     expect(r.blocks[0].parmInterface).toEqual({ order: ['title', 'empty_text', 'render_mode'] })
     expect(r).not.toHaveProperty('shape')
     expect(r).not.toHaveProperty('skin')
@@ -49,14 +49,14 @@ describe('T03.1 appPreviewOf — single target slot', () => {
 
   it('2. accepts presetId as selection alias and keeps the host slot only', () => {
     const chain = chainFromSubgraph(h6ComposerSubgraph(), {
-      hostType: 'canonical::composer::1', appearanceId: 'deepseek',
+      hostType: 'canonical::composer::1', appearanceId: 'neutral',
     })
     const r = appPreviewOf(chain, H6_APPEARANCE_MODULES)
     expect(r.ok).toBe(true)
-    expect(r.presetId).toBe('deepseek')
+    expect(r.presetId).toBe('neutral')
     expect(r.blocks).toHaveLength(1)
     expect(r.blocks[0].type).toBe('canonical::composer::1')
-    expect(r.blocks[0].label).toBe('DeepSeek 输入')
+    expect(r.blocks[0].label).toBe('输入栏')
   })
 
   it('3. returns empty blocks when no appearance module is selected', () => {
@@ -120,9 +120,10 @@ describe('T03.1 appPreviewOf — single target slot', () => {
   })
 })
 
-describe('T03.2 five unified appearance groups', () => {
-  it('8. all 5 appearance modules are valid and contain no private token or color', () => {
-    expect(H6_APPEARANCE_MODULES).toHaveLength(5)
+describe('T03.2 中性底子统一外观模块', () => {
+  it('8. neutral appearance module is valid and contains no private token or color', () => {
+    expect(H6_APPEARANCE_MODULES).toHaveLength(PRESET_IDS.length)
+    expect(PRESET_IDS).toEqual(['neutral'])
     for (const mod of H6_APPEARANCE_MODULES) {
       const check = validateAppearanceModule(mod)
       expect(check.issues, `${mod.id}: ${check.issues.join(';')}`).toEqual([])
@@ -130,7 +131,7 @@ describe('T03.2 five unified appearance groups', () => {
     }
   })
 
-  it('9. 4 canonical types × 5 sets = 20 combos each preview only its own slot', () => {
+  it('9. 4 canonical types × 中性底子 = 4 combos each preview only its own slot', () => {
     let combos = 0
     for (const preset of PRESET_IDS) {
       const mod = H6_APPEARANCE_MODULES.find((m) => m.presetId === preset)!
@@ -146,10 +147,10 @@ describe('T03.2 five unified appearance groups', () => {
         expect(r.blocks[0].parmInterface).toEqual(target.parmInterface)
       }
     }
-    expect(combos).toBe(20)
+    expect(combos).toBe(TYPES.length * PRESET_IDS.length)
   })
 
-  it('10. each set exposes the unified copy payload for 4 slots', () => {
+  it('10. neutral set exposes the unified copy payload for 4 slots', () => {
     for (const preset of PRESET_IDS) {
       const mod = H6_APPEARANCE_MODULES.find((m) => m.presetId === preset)
       expect(mod).toBeTruthy()

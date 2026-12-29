@@ -49,8 +49,8 @@ function renderBoard(type: string, preset: string): HTMLElement {
   return wrapper.element as HTMLElement
 }
 
-describe('H6 V25 输入栏拆分与四套原版对齐', () => {
-  it('1. 主会话不渲染输入栏，独立输入栏节点才渲染（五套一致）', () => {
+describe('H6 V25 输入栏拆分与中性底子结构对齐', () => {
+  it('1. 主会话不渲染输入栏，独立输入栏节点才渲染（中性底子一致）', () => {
     for (const preset of PRESET_IDS) {
       const cv = renderBoard('canonical::conversation::1', preset)
       expect(cv.querySelector('.an-wb-chat__composer'), `${preset} 主会话不得内嵌输入栏`).toBeNull()
@@ -68,33 +68,42 @@ describe('H6 V25 输入栏拆分与四套原版对齐', () => {
     yes.unmount()
   })
 
-  it('3. 四套原版外观结构互不相同，且对齐原版关键特征', () => {
+  it('3. 中性底子外观结构对齐通用零件关键特征，且 parts 覆盖能力保留', () => {
+    expect(PRESET_IDS).toEqual(['neutral'])
+    const neutralParts = PART_PRESETS.neutral as Record<string, { head: string; density: string; radius: string }>
+    expect(neutralParts).toBeTruthy()
+    for (const slot of ['sessionList', 'conversation', 'composer', 'context']) {
+      expect(neutralParts[slot].head).toBe('default')
+      expect(neutralParts[slot].density).toBe('normal')
+      expect(neutralParts[slot].radius).toBe('md')
+    }
     const styles = Object.fromEntries(PRESET_IDS.map((id) => [id, resolve(id)]))
-    expect(new Set(PRESET_IDS.map((id) => JSON.stringify(styles[id].sessionList.parts) + JSON.stringify(styles[id].conversation.parts) + JSON.stringify(styles[id].composer.parts) + JSON.stringify(styles[id].context.parts))).size).toBe(5)
-    expect(styles.workbuddy.conversation.parts.welcome).toBe('none')
-    expect(styles.deepseek.conversation.parts.welcome).toBe('none')
-    expect(styles.trae.conversation.parts.welcome).toBe('ide')
-    expect(styles.evox.conversation.parts.welcome).toBe('none')
-    expect(styles.fifth.conversation.parts.welcome).toBe('hero')
-    expect(styles.workbuddy.sessionList.parts.head).toBe('menu')
-    expect(styles.deepseek.sessionList.parts.head).toBe('title')
-    expect(styles.trae.sessionList.parts.head).toBe('title')
-    expect(styles.evox.sessionList.parts.head).toBe('menu')
-    expect(styles.deepseek.context.parts.actions).toBe('cards')
-    expect(styles.evox.context.parts.actions).toBe('progress')
-    expect(styles.workbuddy.context.parts.actions).toBe('vertical')
+    expect(styles.neutral.sessionList.parts).toEqual(neutralParts.sessionList)
+    expect(styles.neutral.conversation.parts.welcome).toBe('hero')
+    expect(styles.neutral.conversation.parts.composer).toBe('card')
+    expect(styles.neutral.composer.parts.composer).toBe('card')
+    expect(styles.neutral.context.parts.actions).toBe('inline')
+    expect(styles.neutral.context.parts.empty).toBe('center')
+    expect(styles.neutral.brand).toBe('')
+    // 兼容旧 presetId 调用一律回退中性底子，不崩溃
+    expect(resolve('fifth').sessionList.parts).toEqual(neutralParts.sessionList)
+    // parts 覆盖能力保留
+    expect(resolve('neutral', { context: { actions: 'progress' } }).context.parts.actions).toBe('progress')
   })
 
-  it('4. 原版结构落到 DOM：Trae 任务 / IDE 快捷 / DeepSeek 卡片 / EvoX 进度', () => {
-    const trae = renderBoard('canonical::session-list::1', 'trae')
-    expect(trae.querySelector('[data-wb-scm]')).toBeNull()
-    expect(trae.textContent).toContain('Trae 任务')
-    const traeCv = renderBoard('canonical::conversation::1', 'trae')
-    expect(traeCv.querySelector('[data-wb-ide-shortcuts]')).toBeTruthy()
-    const ds = renderBoard('canonical::context::1', 'deepseek')
-    expect(ds.querySelectorAll('[data-wb-action-card]').length).toBeGreaterThanOrEqual(6)
-    const evox = renderBoard('canonical::context::1', 'evox')
-    expect(evox.querySelector('[data-wb-progress]')).toBeTruthy()
+  it('4. 中性底子结构落到 DOM：无 SCM / hero 欢迎区 / 卡片输入 / 通用快捷动作', () => {
+    const sl = renderBoard('canonical::session-list::1', 'neutral')
+    expect(sl.querySelector('[data-wb-scm]')).toBeNull()
+    expect(sl.textContent).toContain('新建对话')
+    const cv = renderBoard('canonical::conversation::1', 'neutral')
+    expect(cv.querySelector('[data-wb-ide-shortcuts]')).toBeNull()
+    expect(cv.textContent).toContain('开始和 Agent 聊聊')
+    const cp = renderBoard('canonical::composer::1', 'neutral')
+    expect(cp.querySelector('[data-wb-part-composer]')?.getAttribute('data-wb-part-composer')).toBe('card')
+    const ctx = renderBoard('canonical::context::1', 'neutral')
+    expect(ctx.querySelectorAll('[data-wb-action-card]').length).toBe(0)
+    expect(ctx.querySelector('[data-wb-progress]')).toBeNull()
+    expect(ctx.textContent).toContain('查看变更')
   })
 
   it('5. 应用态禁止外观切换条（已保存形态不可改外观）；切换仅在节点/编辑模式', () => {

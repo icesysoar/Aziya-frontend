@@ -1,45 +1,22 @@
-// 5 套外观的通用零件描述与混搭解析：纯数据，壳只认枚举不认业务预设名
-import { PRESET_IDS, presetStyleOf } from './preset-styles.mjs'
+// 中性底子的通用零件描述与混搭解析：纯数据，壳只认枚举不认业务预设名
+import { NEUTRAL_PRESET_ID, PRESET_IDS, presetStyleOf } from './preset-styles.mjs'
 import { mergeBlockAppearance, normalizeBlockAppearance } from './block-appearance.mjs'
 
 export const SLOTS = ['sessionList', 'conversation', 'composer', 'context']
 
 const part = (head, density, radius, extra = {}) => ({ head, density, radius, ...extra })
 
+/** 中性底子作为唯一有效起点；历史五套 preset 名不再作为零件表键 */
 export const PART_PRESETS = {
-  fifth: {
+  [NEUTRAL_PRESET_ID]: {
     sessionList: part('default', 'normal', 'md', { brand: '' }),
     conversation: part('default', 'normal', 'md', { brand: '', welcome: 'hero', composer: 'card' }),
     composer: part('default', 'normal', 'md', { brand: '', composer: 'card' }),
     context: part('default', 'normal', 'md', { brand: '', actions: 'inline', empty: 'center' }),
   },
-  workbuddy: {
-    sessionList: part('menu', 'spacious', 'lg', { brand: 'WorkBuddy', nav: true, footer: true, barLabel: '最近' }),
-    conversation: part('default', 'spacious', 'lg', { brand: '', welcome: 'none', composer: 'card' }),
-    composer: part('default', 'spacious', 'lg', { brand: '', composer: 'card' }),
-    context: part('title', 'spacious', 'lg', { brand: '', actions: 'vertical', empty: 'hidden' }),
-  },
-  deepseek: {
-    sessionList: part('title', 'compact', 'none', { brand: 'deepseek', nav: true, footer: true, barLabel: '工作区' }),
-    conversation: part('tabs', 'compact', 'none', { brand: '', welcome: 'none', composer: 'flat' }),
-    composer: part('tabs', 'compact', 'none', { brand: '', composer: 'flat' }),
-    context: part('title', 'compact', 'none', { brand: '开始', actions: 'cards', empty: 'hidden' }),
-  },
-  trae: {
-    sessionList: part('title', 'compact', 'sm', { brand: 'Trae 任务', nav: false, footer: false, barLabel: '项目' }),
-    conversation: part('title', 'compact', 'sm', { brand: '', welcome: 'ide', composer: 'ide' }),
-    composer: part('title', 'compact', 'sm', { brand: '', composer: 'ide' }),
-    context: part('title', 'compact', 'sm', { brand: 'Trae 上下文', actions: 'inline', empty: 'center' }),
-  },
-  evox: {
-    sessionList: part('menu', 'compact', 'sm', { brand: '', nav: true, footer: true, barLabel: '项目' }),
-    conversation: part('title', 'compact', 'sm', { brand: '', welcome: 'none', composer: 'flat' }),
-    composer: part('title', 'compact', 'sm', { brand: '', composer: 'pill' }),
-    context: part('tabs', 'compact', 'sm', { brand: '进度', actions: 'progress', empty: 'center' }),
-  },
 }
 
-/** h6Mix：整槽给预设名（如 { composer: 'deepseek' }），或给零件覆盖对象（如 { context: { actions: 'cards' } }） */
+/** h6Mix：整槽给中性底子 id（如 { composer: 'neutral' }），或给零件覆盖对象（如 { context: { actions: 'cards' } }） */
 export function mixOf(node, widgetValues) {
   const wv = widgetValues && typeof widgetValues === 'object' ? widgetValues : {}
   const d = node && node.data && typeof node.data === 'object' ? node.data : {}
@@ -57,7 +34,7 @@ export function mixOf(node, widgetValues) {
 }
 
 export function resolveBoardStyle(presetId, mix = null, descriptor = null) {
-  const baseId = PRESET_IDS.includes(presetId) ? presetId : 'fifth'
+  const baseId = PRESET_IDS.includes(presetId) ? presetId : NEUTRAL_PRESET_ID
   const base = presetStyleOf(baseId)
   const out = { ...base, brand: PART_PRESETS[baseId].conversation.brand }
   for (const slot of SLOTS) {

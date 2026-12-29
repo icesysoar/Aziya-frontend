@@ -172,7 +172,7 @@ function cleanDescriptor(raw: unknown): Record<string, unknown> | null {
   try {
     const normalized = normalizeBlockAppearance(raw ?? null)
     if (!isPlainObject(normalized)) return null
-    const out = cloneJson(normalized)
+    const out: Record<string, unknown> = cloneJson(normalized) as Record<string, unknown>
     delete out.base
     if (isPlainObject(out.elements)) {
       for (const [id, entry] of Object.entries(out.elements)) {
