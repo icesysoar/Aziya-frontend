@@ -7,7 +7,6 @@ import {
   ELEMENT_IDS,
   ELEMENT_SHAPE_ENUMS,
   MENU_ORDER_KEYS,
-  SKIN_ENUMS,
   normalizeBlockAppearance,
 } from '../node-packages/h6-canonical-nodes/block-appearance.mjs'
 import IconPickerDialog from './ui-IconPickerDialog.vue'
@@ -23,8 +22,9 @@ import {
 
 // T5 四层编辑器（结构 / 形态 / 内容 / 行为）：
 // 只产描述符（经 normalizeBlockAppearance 归一化）并从 update 上抛，不直接读写节点数据。
-// 一件事只有一个入口：layout/order/hidden 在结构，geometry/skin/style 在形态，
-// 文案/图标在内容，behavior 在行为；layout 与 elements 两段互不引用、互不写入。
+// 一件事只有一个入口：layout/order/hidden 与元素覆盖卡在结构，整块对齐/样式逃生舱在形态，
+// 文案写 text.<key>（parts.mjs put() 消费）、控件图标在内容，behavior 在行为；
+// layout 与 elements 两段互不引用、互不写入。geometry.* 与 skin 档位无消费方，控件已撤。
 
 type BlockKey = 'sessionList' | 'conversation' | 'composer' | 'context'
 type MenuKey = 'tools' | 'autoMenu' | 'agentMenu' | 'modelMenu'
@@ -170,7 +170,6 @@ const MENU_LABELS: Record<MenuKey, string> = {
 }
 
 const ALIGN_OPTIONS = ['left', 'center', 'right']
-const RADIUS_OPTIONS = ['none', 'sm', 'md', 'lg', 'xl', 'pill']
 const BEHAVIOR_CURSORS = ['pointer', 'default', 'not-allowed', 'grab', 'text']
 const BEHAVIOR_TRANSITIONS = ['', '90ms ease', '120ms ease', '150ms ease', '250ms ease']
 
@@ -201,10 +200,9 @@ const behaviorVarRows = ref<Record<BehaviorState, Array<{ key: string; value: st
   hover: [], active: [],
 })
 const elementPicker = ref('')
-// A2 图标选择器：icons 唯一数据源取自 A1 图标池；面板开合按控件 key / content 键记录
+// A2 图标选择器：icons 唯一数据源取自 A1 图标池；面板开合按控件 key 记录
 const iconPool: string[] = listIconPool('all')
 const iconPickerFor = ref('')
-const contentIconPickerFor = ref('')
 const contentPicker = ref('')
 const addedContentKeys = ref<string[]>([])
 // C2 菜单面板的子菜单搜索开关：契约无持久字段，作为组件本地状态承接 update:search
@@ -326,16 +324,8 @@ function onTemplateApply() {
   commit()
 }
 
-/* ── 形态层：皮肤具名档位 + 积木零件 ──────────────────────── */
+/* ── 形态层：积木零件（皮肤档位控件已撤，密度只留 parts.density 一个入口） ── */
 const partDefs = computed<PartDef[]>(() => PARTS_BY_BLOCK[blockKey.value])
-const skinValue = computed(() => (typeof draft.value.skin === 'string' ? draft.value.skin : ''))
-
-function onSkinTierChange(e: Event) {
-  const v = eventValue(e)
-  if ((SKIN_ENUMS as readonly string[]).includes(v)) draft.value.skin = v
-  else delete draft.value.skin
-  commit()
-}
 
 function partString(key: string): string {
   const parts = draft.value.parts
@@ -451,20 +441,13 @@ function onControlIcon(id: string, e: Event) {
   commit()
 }
 
-/* ── A2 图标选择器（回写 control.icon / content.icons）─────── */
+/* ── A2 图标选择器（回写 controls.<id>.icon，有消费方）──────── */
 function toggleIconPicker(id: string) {
-  contentIconPickerFor.value = ''
   iconPickerFor.value = iconPickerFor.value === id ? '' : id
-}
-
-function toggleContentIconPicker(key: string) {
-  iconPickerFor.value = ''
-  contentIconPickerFor.value = contentIconPickerFor.value === key ? '' : key
 }
 
 function closeIconPicker() {
   iconPickerFor.value = ''
-  contentIconPickerFor.value = ''
 }
 
 function onIconPick(id: string, value: string) {
@@ -623,14 +606,23 @@ function onMenuSearchUpdate(next: Record<MenuKey, boolean>) {
   }
 }
 
-/* ── 内容层：content.labels / content.icons ───────────────── */
+/* ── 内容层：文案写 text.<key>（parts.mjs put() 消费）；图标子行已撤 ── */
 const contentKeys = computed(() => CONTENT_KEYS_BY_BLOCK[blockKey.value])
 const contentRows = computed(() => {
-  const content = isRecord(draft.value.content) ? draft.value.content : {}
   const keys = new Set<string>(addedContentKeys.value.filter((k) => contentKeys.value.includes(k)))
-  for (const mapKey of CONTENT_MAP_KEYS) {
-    const map = content[mapKey]
-    if (isRecord(map)) for (const key of Object.keys(map)) keys.add(key)
+  const text = draft.value.text
+  if (isRecord(text)) {
+    for (const key of Object.keys(text)) {
+      if (contentKeys.value.includes(key)) keys.add(key)
+    }
+  }
+  // 旧描述符的 content.labels / content.icons 键仍列出，便于清退
+  const content = draft.value.content
+  if (isRecord(content)) {
+    for (const mapKey of CONTENT_MAP_KEYS) {
+      const map = content[mapKey]
+      if (isRecord(map)) for (const key of Object.keys(map)) keys.add(key)
+    }
   }
   return [...keys]
 })
@@ -644,39 +636,36 @@ function addContentRow() {
 
 function removeContentRow(key: string) {
   addedContentKeys.value = addedContentKeys.value.filter((k) => k !== key)
-  const content = draft.value.content
-  if (!isRecord(content)) return
-  for (const mapKey of CONTENT_MAP_KEYS) {
-    const map = content[mapKey]
-    if (isRecord(map)) delete map[key]
+  const text = draft.value.text
+  if (isRecord(text)) {
+    delete text[key]
+    if (!Object.keys(text).length) delete draft.value.text
   }
-  if (CONTENT_MAP_KEYS.every((mapKey) => !isRecord(content[mapKey]) || !Object.keys(content[mapKey]).length)) {
-    delete draft.value.content
+  const content = draft.value.content
+  if (isRecord(content)) {
+    for (const mapKey of CONTENT_MAP_KEYS) {
+      const map = content[mapKey]
+      if (isRecord(map)) delete map[key]
+    }
+    if (!Object.keys(content).length) delete draft.value.content
   }
   commit()
 }
 
-function contentField(mapKey: 'labels' | 'icons', key: string): string {
-  const content = draft.value.content
-  if (!isRecord(content) || !isRecord(content[mapKey])) return ''
-  const v = content[mapKey][key]
+function contentText(key: string): string {
+  const text = draft.value.text
+  if (!isRecord(text)) return ''
+  const v = text[key]
   return typeof v === 'string' ? v : ''
 }
 
-function setContentField(mapKey: 'labels' | 'icons', key: string, e: Event) {
+function setContentText(key: string, e: Event) {
   const v = eventValue(e)
-  const content = ensureRecord(draft.value, 'content')
-  const map = ensureRecord(content, mapKey)
-  if (v) map[key] = v
-  else delete map[key]
-  if (!Object.keys(map).length) delete content[mapKey]
-  if (!Object.keys(content).length) delete draft.value.content
+  const text = ensureRecord(draft.value, 'text')
+  if (v) text[key] = v
+  else delete text[key]
+  if (!Object.keys(text).length) delete draft.value.text
   commit()
-}
-
-function onContentIconPick(key: string, value: string) {
-  setContentField('icons', key, { target: { value } } as unknown as Event)
-  contentIconPickerFor.value = ''
 }
 
 /* ── 元素级覆盖（结构：显隐 / 形态：形状·几何 / 内容：文字 / 样式逃生舱：CSS）── */
@@ -851,29 +840,16 @@ function onElementCss(id: string, e: Event) {
   commit()
 }
 
-/* ── 形态层：整块对齐 / 尺寸 / 间距 / 内边距 / 圆角 ────────── */
+/* ── 形态层：整块对齐（geometry 五输入已撤：geometry.* 无消费方） ── */
 function sizeText(v: unknown): string {
   if (typeof v === 'number') return String(v)
   return typeof v === 'string' ? v : ''
-}
-
-function parseSize(raw: string): number | string | undefined {
-  const v = raw.trim()
-  if (!v) return undefined
-  if (/^-?\d+(?:\.\d+)?$/.test(v)) return Number(v)
-  return v
 }
 
 function layoutField(key: string): string {
   const layout = draft.value.layout
   if (!isRecord(layout)) return ''
   return sizeText(layout[key])
-}
-
-function geometryField(key: string): string {
-  const geometry = draft.value.geometry
-  if (!isRecord(geometry)) return ''
-  return sizeText(geometry[key])
 }
 
 function setLayoutField(key: string, value: unknown) {
@@ -886,46 +862,10 @@ function setLayoutField(key: string, value: unknown) {
   commit()
 }
 
-function setGeometryField(key: string, value: unknown) {
-  if (value === undefined) {
-    const geometry = draft.value.geometry
-    if (isRecord(geometry)) delete geometry[key]
-  } else {
-    ensureRecord(draft.value, 'geometry')[key] = value
-  }
-  commit()
-}
-
 const alignValue = computed(() => layoutField('align'))
-const gapValue = computed(() => layoutField('gap'))
-const paddingValue = computed(() => layoutField('padding'))
-const heightValue = computed(() => geometryField('height'))
-const radiusValue = computed(() => geometryField('radius'))
-const radiusSelectValue = computed(() => (RADIUS_OPTIONS.includes(radiusValue.value) ? radiusValue.value : ''))
-const radiusCustomValue = computed(() => (radiusSelectValue.value ? '' : radiusValue.value))
 
 function onAlignChange(e: Event) {
   setLayoutField('align', eventValue(e) || undefined)
-}
-
-function onGapInput(e: Event) {
-  setLayoutField('gap', parseSize(eventValue(e)))
-}
-
-function onPaddingInput(e: Event) {
-  setLayoutField('padding', parseSize(eventValue(e)))
-}
-
-function onRadiusSelect(e: Event) {
-  setGeometryField('radius', eventValue(e) || undefined)
-}
-
-function onRadiusCustom(e: Event) {
-  setGeometryField('radius', eventValue(e).trim() || undefined)
-}
-
-function onHeightInput(e: Event) {
-  setGeometryField('height', parseSize(eventValue(e)))
 }
 
 /* ── 形态层逃生舱：CSS 变量 + 裸 CSS ──────────────────────── */
@@ -1060,7 +1000,6 @@ function onReset() {
   varRows.value = []
   behaviorVarRows.value = { hover: [], active: [] }
   iconPickerFor.value = ''
-  contentIconPickerFor.value = ''
   addedContentKeys.value = []
   menuSearch.value = { tools: false, autoMenu: false, agentMenu: false, modelMenu: false }
   templateDroppedKeys.value = []
@@ -1206,7 +1145,7 @@ function onReset() {
       />
 
       <div class="bae-sub">
-        <span class="bae-sub__title">元素覆盖对象与显隐（位置调整请用输入栏槽位格子）</span>
+        <span class="bae-sub__title">元素覆盖 · 每元素一张卡（显隐 / 形状 / 几何 / 文字 / 裸 CSS；位置调整请用输入栏槽位格子）</span>
         <div class="bae-elements-add">
           <select data-bae-element-picker v-model="elementPicker">
             <option value="" disabled>选择元素…</option>
@@ -1237,76 +1176,16 @@ function onReset() {
               @click="removeElementRow(id)"
             >×</button>
           </div>
-          <label class="bae-field bae-field--check">
-            <input
-              type="checkbox"
-              :data-bae-element-visible="id"
-              :checked="elementVisible(id)"
-              @change="onElementVisible(id, $event)"
-            />
-            <span>显示</span>
-          </label>
-        </div>
-      </div>
-    </div>
-
-    <!-- 2. 形态层：多大、多圆、多密、什么色 -->
-    <div class="bae-section" data-bae-section="form">
-      <span class="bae-section__title">形态 · 皮肤档位 / 尺寸 / 间距 / 圆角 / 整块对齐</span>
-      <div class="bae-grid">
-        <label class="bae-field">
-          <span>皮肤档位</span>
-          <select
-            data-bae-skin-tier
-            :value="skinValue"
-            @change="onSkinTierChange"
-          >
-            <option value="">默认</option>
-            <option v-for="tier in SKIN_ENUMS" :key="tier" :value="tier">{{ tier }}</option>
-          </select>
-        </label>
-        <label class="bae-field">
-          <span>整块对齐</span>
-          <select data-bae-align :value="alignValue" @change="onAlignChange">
-            <option value="">默认</option>
-            <option v-for="a in ALIGN_OPTIONS" :key="a" :value="a">{{ a }}</option>
-          </select>
-        </label>
-        <label class="bae-field">
-          <span>间距</span>
-          <input data-bae-gap :value="gapValue" placeholder="如 12 或 12px" @input="onGapInput" />
-        </label>
-        <label class="bae-field">
-          <span>内边距</span>
-          <input data-bae-padding :value="paddingValue" placeholder="如 8px 12px" @input="onPaddingInput" />
-        </label>
-        <label class="bae-field">
-          <span>高度</span>
-          <input data-bae-height :value="heightValue" placeholder="如 44px" @input="onHeightInput" />
-        </label>
-        <label class="bae-field">
-          <span>圆角</span>
-          <select data-bae-radius :value="radiusSelectValue" @change="onRadiusSelect">
-            <option value="">默认</option>
-            <option v-for="r in RADIUS_OPTIONS" :key="r" :value="r">{{ r }}</option>
-          </select>
-        </label>
-        <label class="bae-field">
-          <span>自定义圆角</span>
-          <input data-bae-radius-custom :value="radiusCustomValue" placeholder="如 10px" @input="onRadiusCustom" />
-        </label>
-      </div>
-
-      <div v-if="elementRows.length" class="bae-sub">
-        <span class="bae-sub__title">元素形状与几何</span>
-        <div
-          v-for="id in elementRows"
-          :key="id"
-          class="bae-element"
-          :data-bae-form-element="id"
-        >
-          <span class="bae-element__name" :title="id">{{ elementLabel(id) }}</span>
           <div class="bae-element__fields">
+            <label class="bae-field bae-field--check">
+              <input
+                type="checkbox"
+                :data-bae-element-visible="id"
+                :checked="elementVisible(id)"
+                @change="onElementVisible(id, $event)"
+              />
+              <span>显示</span>
+            </label>
             <label v-if="elementShapeOptions(id).length" class="bae-field">
               <span>形状</span>
               <select :data-bae-element-shape="id" :value="elementShape(id)" @change="onElementShape(id, $event)">
@@ -1332,8 +1211,57 @@ function onReset() {
                 @input="onElementGeometry(id, 'width', $event)"
               />
             </label>
+            <label class="bae-field">
+              <span>标签</span>
+              <input
+                :data-bae-element-text-label="id"
+                :value="elementTextValue(id, 'label')"
+                @input="onElementText(id, 'label', $event)"
+              />
+            </label>
+            <label class="bae-field">
+              <span>标题</span>
+              <input
+                :data-bae-element-text-title="id"
+                :value="elementTextValue(id, 'title')"
+                @input="onElementText(id, 'title', $event)"
+              />
+            </label>
+            <label class="bae-field">
+              <span>占位</span>
+              <input
+                :data-bae-element-text-placeholder="id"
+                :value="elementTextValue(id, 'placeholder')"
+                @input="onElementText(id, 'placeholder', $event)"
+              />
+            </label>
+            <label class="bae-field">
+              <span>裸 CSS</span>
+              <textarea
+                class="bae-css"
+                :data-bae-element-css="id"
+                rows="2"
+                :value="elementCssValue(id)"
+                placeholder="仅作用于此元素的自定义 CSS"
+                @input="onElementCss(id, $event)"
+              ></textarea>
+            </label>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- 2. 形态层：整块对齐 + 样式逃生舱（geometry 五输入与皮肤档位已撤：无消费方） -->
+    <div class="bae-section" data-bae-section="form">
+      <span class="bae-section__title">形态 · 整块对齐 / 样式逃生舱</span>
+      <div class="bae-grid">
+        <label class="bae-field">
+          <span>整块对齐</span>
+          <select data-bae-align :value="alignValue" @change="onAlignChange">
+            <option value="">默认</option>
+            <option v-for="a in ALIGN_OPTIONS" :key="a" :value="a">{{ a }}</option>
+          </select>
+        </label>
       </div>
 
       <div class="bae-escape" data-bae-style-escape>
@@ -1372,23 +1300,12 @@ function onReset() {
           placeholder="仅作用于本板块的自定义 CSS（如 .card { color: var(--an-card-foreground); }）"
           @input="onCssInput"
         ></textarea>
-        <div v-for="id in elementRows" :key="id" class="bae-element" :data-bae-style-element="id">
-          <span class="bae-element__name" :title="id">{{ elementLabel(id) }} · 裸 CSS</span>
-          <textarea
-            class="bae-css"
-            :data-bae-element-css="id"
-            rows="2"
-            :value="elementCssValue(id)"
-            placeholder="仅作用于此元素的自定义 CSS"
-            @input="onElementCss(id, $event)"
-          ></textarea>
-        </div>
       </div>
     </div>
 
     <!-- 3. 内容层：显示什么字、什么图标 -->
     <div class="bae-section" data-bae-section="content">
-      <span class="bae-section__title">内容 · 文案 / 图标 / 菜单文字</span>
+      <span class="bae-section__title">内容 · 控件文案与图标 / 板块文案 / 菜单文字</span>
       <div
         v-for="c in orderedControls"
         :key="c.id"
@@ -1462,7 +1379,7 @@ function onReset() {
       </div>
 
       <div class="bae-sub">
-        <span class="bae-sub__title">板块文案与图标（content 层）</span>
+        <span class="bae-sub__title">板块文案（写 text.&lt;key&gt;，由 parts.mjs put() 消费；图标子行已撤）</span>
         <div class="bae-elements-add">
           <select data-bae-content-key v-model="contentPicker">
             <option value="" disabled>选择文案键…</option>
@@ -1492,69 +1409,8 @@ function onReset() {
               <span>文案</span>
               <input
                 :data-bae-content-label="key"
-                :value="contentField('labels', key)"
-                @input="setContentField('labels', key, $event)"
-              />
-            </label>
-            <label class="bae-field">
-              <span>图标</span>
-              <input
-                :data-bae-content-icon="key"
-                :value="contentField('icons', key)"
-                @input="setContentField('icons', key, $event)"
-              />
-            </label>
-            <button
-              type="button"
-              class="bae-btn"
-              :data-bae-content-icon-pick="key"
-              @click="toggleContentIconPicker(key)"
-            >选择图标</button>
-          </div>
-          <div v-if="contentIconPickerFor === key" class="bae-icon-picker" :data-bae-content-icon-picker="key">
-            <IconPickerDialog
-              :icons="iconPool"
-              :model-value="contentField('icons', key)"
-              :title="`选择图标：${key}`"
-              @select="onContentIconPick(key, $event)"
-            />
-            <button type="button" class="bae-btn" data-bae-content-icon-picker-close @click="closeIconPicker">关闭图标选择</button>
-          </div>
-        </div>
-      </div>
-
-      <div v-if="elementRows.length" class="bae-sub">
-        <span class="bae-sub__title">元素文字</span>
-        <div
-          v-for="id in elementRows"
-          :key="id"
-          class="bae-element"
-          :data-bae-content-element="id"
-        >
-          <span class="bae-element__name" :title="id">{{ elementLabel(id) }}</span>
-          <div class="bae-element__fields">
-            <label class="bae-field">
-              <span>标签</span>
-              <input
-                :data-bae-element-text-label="id"
-                :value="elementTextValue(id, 'label')"
-                @input="onElementText(id, 'label', $event)"
-              />
-            </label>
-            <label class="bae-field">
-              <span>标题</span>
-              <input
-                :data-bae-element-text-title="id"
-                :value="elementTextValue(id, 'title')"
-                @input="onElementText(id, 'title', $event)"
-              />
-            </label>
-            <label class="bae-field">
-              <span>占位</span>
-              <input
-                :data-bae-element-text-placeholder="id"
-                :value="elementTextValue(id, 'placeholder')"
-                @input="onElementText(id, 'placeholder', $event)"
+                :value="contentText(key)"
+                @input="setContentText(key, $event)"
               />
             </label>
           </div>

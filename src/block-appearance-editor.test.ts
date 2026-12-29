@@ -10,7 +10,6 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import {
   BEHAVIOR_STATES,
-  SKIN_ENUMS,
 } from '../node-packages/h6-canonical-nodes/block-appearance.mjs'
 import { restWriteGuard } from '../node-packages/net/core/net-rest-write-guard.ts'
 import {
@@ -75,6 +74,13 @@ describe('T5 四层入口与删除清单', () => {
     expect(wrapper.find('[data-bae-section="elements"]').exists()).toBe(false)
     expect(wrapper.find('[data-bae-section="geometry"]').exists()).toBe(false)
     expect(wrapper.find('[data-bae-section="style"]').exists()).toBe(false)
+    // 形态层瘦身：geometry 五输入与皮肤档位选择器已撤（geometry.* / skin 无消费方）
+    expect(wrapper.find('[data-bae-gap]').exists()).toBe(false)
+    expect(wrapper.find('[data-bae-padding]').exists()).toBe(false)
+    expect(wrapper.find('[data-bae-height]').exists()).toBe(false)
+    expect(wrapper.find('[data-bae-radius]').exists()).toBe(false)
+    expect(wrapper.find('[data-bae-radius-custom]').exists()).toBe(false)
+    expect(wrapper.find('[data-bae-skin-tier]').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -93,20 +99,17 @@ describe('T5 四层入口与删除清单', () => {
       ['[data-composer-slot-grid]', 'structure'],
       ['[data-bae-menu-add="tools"]', 'structure'],
       ['[data-bae-menu-id="tools.0"]', 'structure'],
+      // 元素合并卡：显隐/形状/几何/文字/裸 CSS 全在结构层一张卡里
       ['[data-bae-element-visible="composer.btn.send"]', 'structure'],
-      ['[data-bae-skin-tier]', 'form'],
+      ['[data-bae-element-shape="composer.btn.send"]', 'structure'],
+      ['[data-bae-element-height="composer.btn.send"]', 'structure'],
+      ['[data-bae-element-text-label="composer.btn.send"]', 'structure'],
+      ['[data-bae-element-css="composer.btn.send"]', 'structure'],
       ['[data-bae-align]', 'form'],
-      ['[data-bae-gap]', 'form'],
-      ['[data-bae-padding]', 'form'],
-      ['[data-bae-height]', 'form'],
-      ['[data-bae-radius]', 'form'],
-      ['[data-bae-element-shape="composer.btn.send"]', 'form'],
-      ['[data-bae-element-height="composer.btn.send"]', 'form'],
       ['[data-bae-css]', 'form'],
       ['[data-bae-label="composer.send"]', 'content'],
       ['[data-bae-icon="composer.send"]', 'content'],
       ['[data-bae-menu-label="tools.0"]', 'content'],
-      ['[data-bae-element-text-label="composer.btn.send"]', 'content'],
       ['[data-bae-behavior-enabled="hover"]', 'behavior'],
       ['[data-bae-behavior-enabled="active"]', 'behavior'],
     ]
@@ -118,24 +121,23 @@ describe('T5 四层入口与删除清单', () => {
     wrapper.unmount()
   })
 
-  it('3. 皮肤改为形态层具名档位，旧自由文本清退且无自由文本框', async () => {
+  it('3. 皮肤档位选择器已撤，密度只留结构区 parts.density 一个入口', async () => {
     const wrapper = mountEditor({ blockType: 'composer' })
-    const select = wrapper.find('[data-bae-skin-tier]')
-    expect(select.element.tagName).toBe('SELECT')
-    expect(select.findAll('option').map((o) => o.attributes('value'))).toEqual(['', ...SKIN_ENUMS])
-    expect(select.attributes('data-bae-legacy-skin')).toBeUndefined()
-    await select.setValue('spacious')
-    expect(lastUpdate(wrapper).skin).toBe('spacious')
-    await select.setValue('standard')
-    expect(lastUpdate(wrapper).skin).toBe('standard')
+    expect(wrapper.find('[data-bae-skin-tier]').exists()).toBe(false)
+    expect(wrapper.find('input[data-bae-skin]').exists()).toBe(false)
+    const density = wrapper.findAll('[data-bae-part="density"]')
+    expect(density).toHaveLength(1)
+    expect(sectionOf(wrapper, '[data-bae-part="density"]')).toBe('structure')
+    await density[0].setValue('spacious')
+    expect(lastUpdate(wrapper).parts).toEqual({ density: 'spacious' })
     wrapper.unmount()
 
-    const legacy = mountEditor({ blockType: 'composer', value: { skin: 'asdf' } })
-    const legacySelect = legacy.find('[data-bae-skin-tier]')
-    expect(legacySelect.attributes('data-bae-legacy-skin')).toBeUndefined()
-    expect(legacySelect.findAll('option').map((o) => o.attributes('value'))).toEqual(['', ...SKIN_ENUMS])
-    await legacySelect.setValue('compact')
-    expect(lastUpdate(legacy).skin).toBe('compact')
+    // 旧 skin 值由归一化兜底保留，界面不再有入口，也不报错
+    const legacy = mountEditor({ blockType: 'composer', value: { skin: 'spacious' } })
+    expect(legacy.find('[data-bae-skin-tier]').exists()).toBe(false)
+    await legacy.find('[data-bae-part="density"]').setValue('compact')
+    expect(lastUpdate(legacy).parts).toEqual({ density: 'compact' })
+    expect(lastUpdate(legacy).skin).toBe('spacious')
     legacy.unmount()
   })
 
@@ -272,27 +274,21 @@ describe('T5 结构层', () => {
 })
 
 describe('T5 形态层', () => {
-  it('10. 整块对齐/间距/内边距/高度/圆角写入 layout 与 geometry', async () => {
+  it('10. 形态层只剩整块对齐；geometry 五输入已撤', async () => {
     const wrapper = mountEditor({ blockType: 'composer' })
+    expect(wrapper.find('[data-bae-gap]').exists()).toBe(false)
+    expect(wrapper.find('[data-bae-padding]').exists()).toBe(false)
+    expect(wrapper.find('[data-bae-height]').exists()).toBe(false)
+    expect(wrapper.find('[data-bae-radius]').exists()).toBe(false)
+    expect(wrapper.find('[data-bae-radius-custom]').exists()).toBe(false)
     await wrapper.find('[data-bae-align]').setValue('center')
-    await wrapper.find('[data-bae-gap]').setValue('12')
-    await wrapper.find('[data-bae-padding]').setValue('8px 12px')
-    await wrapper.find('[data-bae-radius]').setValue('pill')
-    await wrapper.find('[data-bae-height]').setValue('44px')
     const payload = lastUpdate(wrapper)
-    expect(payload.layout).toEqual({ align: 'center', gap: 12, padding: '8px 12px' })
-    expect(payload.geometry).toEqual({ radius: 'pill', height: '44px' })
+    expect(payload.layout).toEqual({ align: 'center' })
+    expect(payload.geometry).toBeUndefined()
     wrapper.unmount()
-
-    const custom = mountEditor({ blockType: 'composer' })
-    await custom.find('[data-bae-radius-custom]').setValue('10px')
-    expect(lastUpdate(custom).geometry).toEqual({ radius: '10px' })
-    await custom.find('[data-bae-radius]').setValue('xl')
-    expect(lastUpdate(custom).geometry).toEqual({ radius: 'xl' })
-    custom.unmount()
   })
 
-  it('11. 元素形状与几何在形态层，写 elements[id] 且不写 layout', async () => {
+  it('11. 元素形状与几何（合并卡）写 elements[id] 且不写 layout', async () => {
     const wrapper = mountEditor({
       blockType: 'composer',
       value: { elements: { 'composer.btn.send': { visible: true } } },
@@ -408,22 +404,24 @@ describe('T5 内容层', () => {
     wrapper.unmount()
   })
 
-  it('15. content 层文案与图标映射（content.labels / content.icons）可编辑', async () => {
+  it('15. content 层文案写 text.<key>（有消费方），图标子行已撤', async () => {
     const wrapper = mountEditor({ blockType: 'composer' })
     await wrapper.find('[data-bae-content-key]').setValue('placeholder')
     await wrapper.find('[data-bae-content-add]').trigger('click')
     expect(wrapper.find('[data-bae-content-label="placeholder"]').exists()).toBe(true)
     await wrapper.find('[data-bae-content-label="placeholder"]').setValue('说点什么…')
-    expect(lastUpdate(wrapper).content.labels.placeholder).toBe('说点什么…')
-    await wrapper.find('[data-bae-content-icon="placeholder"]').setValue('chat-icon')
-    expect(lastUpdate(wrapper).content.icons.placeholder).toBe('chat-icon')
+    expect(lastUpdate(wrapper).text.placeholder).toBe('说点什么…')
+    expect(lastUpdate(wrapper).content).toBeUndefined()
+    // content.icons 子行与图标选择器已撤
+    expect(wrapper.find('[data-bae-content-icon="placeholder"]').exists()).toBe(false)
+    expect(wrapper.find('[data-bae-content-icon-pick]').exists()).toBe(false)
     await wrapper.find('[data-bae-content-remove="placeholder"]').trigger('click')
     expect(wrapper.find('[data-bae-content-label="placeholder"]').exists()).toBe(false)
     expect(lastUpdate(wrapper)).toBeNull()
     wrapper.unmount()
   })
 
-  it('16. 元素级文字（elements[].text）在内容层', async () => {
+  it('16. 元素级文字（elements[].text）在元素合并卡里', async () => {
     const wrapper = mountEditor({
       blockType: 'composer',
       value: { elements: { 'composer.btn.send': { visible: true } } },
@@ -541,7 +539,7 @@ describe('T5 模板存 / 取 / 套用', () => {
     expect(wrapper.find('[data-bae-template-dropped]').exists()).toBe(false)
     await wrapper.setProps({ value: lastUpdate(wrapper) })
     await nextTick()
-    expect((wrapper.find('[data-bae-skin-tier]').element as HTMLSelectElement).value).toBe('spacious')
+    expect((wrapper.find('[data-bae-behavior-enabled="active"]').element as HTMLInputElement).checked).toBe(true)
     wrapper.unmount()
   })
 })
@@ -577,10 +575,8 @@ describe('T5 重置 / 同步 / 归一化 / 隔离', () => {
         elements: { 'menu.model': { shape: 'floating', visible: false } },
       },
     })
-    expect((wrapper.find('[data-bae-skin-tier]').element as HTMLSelectElement).value).toBe('compact')
     expect((wrapper.find('[data-bae-visible="composer.microphone"]').element as HTMLInputElement).checked).toBe(false)
     expect((wrapper.find('[data-bae-label="composer.microphone"]').element as HTMLInputElement).value).toBe('语音输入')
-    expect((wrapper.find('[data-bae-radius]').element as HTMLSelectElement).value).toBe('md')
     expect((wrapper.find('[data-bae-css]').element as HTMLTextAreaElement).value).toBe('.x { color: var(--an-primary); }')
     expect((wrapper.find('[data-bae-var-key="0"]').element as HTMLInputElement).value).toBe('--an-gap')
     expect((wrapper.find('[data-bae-behavior-enabled="hover"]').element as HTMLInputElement).checked).toBe(true)
@@ -599,11 +595,8 @@ describe('T5 重置 / 同步 / 归一化 / 隔离', () => {
       },
     })
     await nextTick()
-    expect((wrapper.find('[data-bae-skin-tier]').element as HTMLSelectElement).value).toBe('spacious')
     expect((wrapper.find('[data-bae-visible="composer.microphone"]').element as HTMLInputElement).checked).toBe(true)
     expect((wrapper.find('[data-bae-label="composer.microphone"]').element as HTMLInputElement).value).toBe('说话')
-    expect((wrapper.find('[data-bae-radius-custom]').element as HTMLInputElement).value).toBe('10px')
-    expect((wrapper.find('[data-bae-height]').element as HTMLInputElement).value).toBe('40px')
     expect((wrapper.find('[data-bae-align]').element as HTMLSelectElement).value).toBe('right')
     expect((wrapper.find('[data-bae-css]').element as HTMLTextAreaElement).value).toBe('.y { color: var(--an-muted-foreground); }')
     expect((wrapper.find('[data-bae-var-key="0"]').element as HTMLInputElement).value).toBe('--an-surface')
@@ -612,16 +605,16 @@ describe('T5 重置 / 同步 / 归一化 / 隔离', () => {
     wrapper.unmount()
   })
 
-  it('24. 非法输入归一化后不进输出（非法变量名 / 非法 gap / 未知字段）', async () => {
+  it('24. 非法输入归一化后不进输出（非法变量名 / 非法尺寸 / 未知字段）', async () => {
     const wrapper = mountEditor({ blockType: 'composer' })
     await wrapper.find('[data-bae-var-add]').trigger('click')
     await wrapper.find('[data-bae-var-key="0"]').setValue('bad-key')
     await wrapper.find('[data-bae-var-value="0"]').setValue('1px')
     expect(lastUpdate(wrapper)).toBeNull()
     expect(lastUpdate(wrapper)?.style).toBeUndefined()
-    await wrapper.find('[data-bae-gap]').setValue('10px; color:red')
-    expect(lastUpdate(wrapper)).toBeNull()
-    await wrapper.find('[data-bae-radius-custom]').setValue('2xl')
+    await wrapper.find('[data-bae-element-picker]').setValue('composer.btn.send')
+    await wrapper.find('[data-bae-element-add]').trigger('click')
+    await wrapper.find('[data-bae-element-height="composer.btn.send"]').setValue('10px; color:red')
     expect(lastUpdate(wrapper)).toBeNull()
     wrapper.unmount()
   })
@@ -634,8 +627,8 @@ describe('T5 重置 / 同步 / 归一化 / 隔离', () => {
     expect(lastUpdate(wrapper)).toEqual({ elements: { 'composer.btn.send': { geometry: { height: '40px' } } } })
     expect(lastUpdate(wrapper).layout).toBeUndefined()
 
-    await wrapper.find('[data-bae-gap]').setValue('8')
-    expect(lastUpdate(wrapper).layout).toEqual({ gap: 8 })
+    await wrapper.find('[data-bae-align]').setValue('right')
+    expect(lastUpdate(wrapper).layout).toEqual({ align: 'right' })
     expect(lastUpdate(wrapper).elements).toEqual({ 'composer.btn.send': { geometry: { height: '40px' } } })
     wrapper.unmount()
   })

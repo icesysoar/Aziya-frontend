@@ -279,6 +279,10 @@ describe('T5 验收：右栏编辑器 -> update-node-meta -> 写回 -> JSON 往�
 
     await w.find('[data-bae-visible="composer.agent"]').setValue(false)
     await w.find('[data-bae-label="composer.send"]').setValue('发出去验收')
+    // 内容层新写入目标：板块文案写 text.<key>（parts.mjs put() 消费），不再写 content.labels
+    await w.find('[data-bae-content-key]').setValue('placeholder')
+    await w.find('[data-bae-content-add]').trigger('click')
+    await w.find('[data-bae-content-label="placeholder"]').setValue('验收占位文案乙')
 
     const events = w.emitted('update-node-meta') || []
     expect(events.length).toBeGreaterThan(0)
@@ -286,6 +290,8 @@ describe('T5 验收：右栏编辑器 -> update-node-meta -> 写回 -> JSON 往�
     expect(id).toBe('wb_composer_1')
     expect(patch.blockAppearance.controls.agent.visible).toBe(false)
     expect(patch.blockAppearance.controls.send.label).toBe('发出去验收')
+    expect(patch.blockAppearance.text.placeholder).toBe('验收占位文案乙')
+    expect(patch.blockAppearance.content).toBeUndefined()
     expect(patch).not.toHaveProperty('h6PresetId')
     expect(patch).not.toHaveProperty('h6Mix')
 
