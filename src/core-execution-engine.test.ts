@@ -34,6 +34,7 @@ vi.mock('../node-packages/llm/core/llm-error-data.ts', () => ({
 
 import { executeGraph, topologicalSort } from './core-execution-engine.ts'
 import { NodeCookCache } from './node-cook-cache.ts'
+import { createSimulationClock } from './core-simulation-clock.ts'
 
 function node(id: string, type = 'test', data: Record<string, unknown> = {}): { id: string; type: string; position: { x: number; y: number }; data: Record<string, any> } {
   return { id, type, position: { x: 0, y: 0 }, data: { nodeType: type, widgetValues: {}, ...data } as Record<string, any> }
@@ -212,6 +213,51 @@ describe('executeGraph baseline semantics', () => {
     expect(downstream).toHaveBeenCalledTimes(2)
     expect(downstream.mock.calls.map((call) => call[0].IN)).toEqual([1, 2])
     expect(result.results.get('b')).toEqual({ OUT: 2 })
+  })
+})
+
+describe('executeGraph frame pass-through (T4)', () => {
+  it('passes opts.frame into every executor ctx and leaves it undefined when omitted', async () => {
+    const seen: Array<number | undefined> = []
+    const executors = {
+      a: async (_inputs: Record<string, unknown>, _widgets: Record<string, unknown>, ctx: any) => {
+        seen.push(ctx.frame)
+        return { OUT: 1 }
+      },
+    }
+    await executeGraph([node('a', 'a')], [], { executors })
+    expect(seen).toEqual([undefined])
+
+    const clock = createSimulationClock({ fps: 24 })
+    clock.advance(10)
+    await executeGraph([node('a', 'a')], [], { executors, frame: clock.frame })
+    expect(seen).toEqual([undefined, 10])
+    expect(clock.frame).toBe(10)
+  })
+
+  it('passes the current clock frame into subgraph inner nodes', async () => {
+    const clock = createSimulationClock({ fps: 30 })
+    clock.advance(7)
+    const seen: unknown[] = []
+    const inner = node('inner', 'inner')
+    const outer = node('outer', 'container', {
+      subgraph: {
+        inputs: [],
+        outputs: [{ id: 'OUT', name: 'OUT', from: { kind: 'port', nodeId: 'inner', handle: 'OUT' } }],
+        nodes: [inner],
+        links: [],
+      },
+    })
+    await executeGraph([outer], [], {
+      frame: clock.frame,
+      executors: {
+        inner: async (_inputs: Record<string, unknown>, _widgets: Record<string, unknown>, ctx: any) => {
+          seen.push(ctx.frame)
+          return { OUT: 'inner-value' }
+        },
+      },
+    })
+    expect(seen).toEqual([7])
   })
 })
 
@@ -497,4 +543,3 @@ describe('executeGraph parameter expressions', () => {
     expect(executors['expr-source']).toHaveBeenCalledTimes(1)
   })
 })
-

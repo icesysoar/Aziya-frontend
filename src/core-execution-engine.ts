@@ -361,6 +361,10 @@ export async function executeGraph(nodes, edges, opts = {}) {
   const executors = opts.executors || NODE_EXECUTORS;
   const cookCache = opts.cache === false ? null : (opts.cookCache || null);
   const cacheNamespace = String(opts.cacheNamespace || '');
+  // T8：轮次透传 —— opts.round 随执行链传到 ctx，并进 cacheKeyFor 输入（不传 = 空串，老调用零变化）
+  const round = opts.round;
+  // T4：帧号透传 —— opts.frame（由调用方从 SimulationClock.frame 传入）随执行链传到 ctx；不传 = undefined，老调用零变化
+  const frame = opts.frame;
   // QG2: 执行期动态解析 executor —— 每次节点执行都现取（非闭包缓存），热更后新逻辑即时生效。
   //   注入式(opts.executors)测试恒定用注入 map；生产优先节点包注册表，回落内置 NODE_EXECUTORS。
   //   单节点执行委托：解析结果再过 wrapExecutorWithDelegate —— 只在开关开且命中点名节点（合并）时走 IPC，
@@ -608,6 +612,8 @@ export async function executeGraph(nodes, edges, opts = {}) {
         // MOCK_PORT 临时探针实例）被静默忽略，排查时会把请求打到错误的后端。
         // 未传 opts.backendUrl 时 = undefined → 消费端仍回落 getHttpBase()，零行为变化。
         backendUrl: opts.backendUrl,
+        round,
+        frame,
         // 2026-11-07: 当前画布页名 —— 「任务计划」节点要把 workflow 指向**这一页**。
         // 机器面（run-surface 的 runWorkflow）由调用处传入；浏览器画布未传时由节点自己用当前页兜底。
         page: opts.page,
@@ -722,6 +728,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
           inputs,
           subgraph,
           scope: `${opts.sessionId || ''}|${opts.page || ''}`,
+          round,
         })
         const cached = cacheKey ? cookCache.get(cacheKey) : null
         const cachedOutputs = cached ? cloneOutputs(cached.outputs) : null
