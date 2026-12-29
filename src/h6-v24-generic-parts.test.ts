@@ -74,7 +74,9 @@ describe('H6 V24 通用零件与 5 套混搭', () => {
 
   it('3. 4 块 Board 按 h6Mix 渲染通用零件属性，运行时可混搭', () => {
     const defs = loadDefs()
-    expect(mixOf({ data: { h6Mix: { composer: 'deepseek' } } })).toEqual({ composer: 'deepseek' })
+    // 在册预设只剩 neutral：mixOf 按 PRESET_IDS 过滤，退役预设名（deepseek）会被丢弃
+    expect(mixOf({ data: { h6Mix: { composer: 'neutral' } } })).toEqual({ composer: 'neutral' })
+    expect(mixOf({ data: { h6Mix: { composer: 'deepseek' } } })).toBeNull()
     const cases: Array<[string, string]> = [
       ['canonical::session-list::1', 'data-wb-part-head'],
       ['canonical::conversation::1', 'data-wb-part-composer'],
@@ -90,10 +92,14 @@ describe('H6 V24 通用零件与 5 套混搭', () => {
       wrapper.unmount()
     }
     const cp = mount(defineComponent({ render: () => (defs['canonical::composer::1'].renderBoard as (p: unknown) => unknown)(boardProps('canonical::composer::1', 'workbuddy', { composer: 'deepseek' })) as never }))
-    expect((cp.element as HTMLElement).getAttribute('data-wb-part-composer')).toBe('flat')
+    // deepseek 已退役：mix 被 mixOf 丢弃，渲染回落中性底子 —— composer 零件是 'card'（不再是 deepseek 的 'flat'）
+    expect((cp.element as HTMLElement).getAttribute('data-wb-part-composer')).toBe('card')
     cp.unmount()
     const cv = mount(defineComponent({ render: () => (defs['canonical::conversation::1'].renderBoard as (p: unknown) => unknown)(boardProps('canonical::conversation::1', 'deepseek')) as never }))
-    expect(cv.findAll('[data-part-tab]').map((n) => n.text())).toEqual(['对话', '活动', '统计'])
+    // deepseek 退役后回落中性底子：会话板不再带预设页签（对话/活动/统计随预设撤掉），
+    // 但通用零件属性仍按结构枚举输出（head=default）
+    expect(cv.findAll('[data-part-tab]')).toHaveLength(0)
+    expect((cv.element as HTMLElement).getAttribute('data-wb-part-head')).toBe('default')
     cv.unmount()
   })
 

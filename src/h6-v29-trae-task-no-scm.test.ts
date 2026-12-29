@@ -33,20 +33,24 @@ function renderTraeTask(): HTMLElement {
 }
 
 describe('H6 V29 Trae 任务节点还原', () => {
-  it('1. Trae 任务槽回归 title 头与 Trae 任务题名，不再带 scm 数据', () => {
+  it('1. Trae 预设退役后回落中性底子，不再带 scm 数据', () => {
     const s = (resolveBoardStyle as any)('trae')
-    expect(s.sessionList.parts.head).toBe('title')
-    expect(s.sessionList.parts.brand).toBe('Trae 任务')
-    expect((PRESET_STYLES as any).trae.sessionList.scm).toBeUndefined()
+    // 退役预设 id 不再是合法 preset：resolveBoardStyle 回落 neutral（head 回 default、品牌名清空）
+    expect(s.sessionList.parts.head).toBe('default')
+    expect(s.sessionList.parts.brand).toBe('')
+    // Trae 样式表整体退役 —— scm 数据连同预设一起消失
+    expect((PRESET_STYLES as any).trae).toBeUndefined()
   })
 
-  it('2. Trae 任务面板不再渲染更改/发布 Branch/智能体审查/图形，保留任务列表', () => {
+  it('2. Trae 任务面板不再渲染更改/发布 Branch/智能体审查/图形，列表保留新建入口与空态', () => {
     const el = renderTraeTask()
     expect(el.querySelector('[data-wb-scm]')).toBeNull()
     const text = el.textContent || ''
     for (const s of ['更改', '发布 Branch', '智能体审查', '图形']) expect(text).not.toContain(s)
-    expect(text).toContain('Trae 任务')
-    expect(text).toContain('新建任务')
+    // Trae 品牌题名随预设退役消失；中性底子的会话列表保留「新建对话」入口与「暂无会话」空态
+    expect(text).not.toContain('Trae 任务')
+    expect(text).toContain('新建对话')
+    expect(text).toContain('暂无会话')
   })
 
   it('3. 壳不再保留复制 SCM 的通用零件分支与样式', () => {

@@ -38,13 +38,14 @@ afterEach(() => {
 })
 
 describe('T07 package module tables', () => {
-  it('1. package register publishes 9 functional modules and 5 appearance modules, unload clears them', async () => {
+  it('1. package register publishes 9 functional modules and 1 appearance module, unload clears them', async () => {
     await registerShellPackage(MANIFEST.id, { manifest: MANIFEST, register: registerCanonical })
     const specs = listModuleSpecs()
     expect(specs.filter((s) => (s as any).kind === 'function')).toHaveLength(9)
-    expect(specs.filter((s) => (s as any).kind === 'appearance')).toHaveLength(5)
+    // 五套历史预设已收拢为中性底子单模块（appearance:neutral）
+    expect(specs.filter((s) => (s as any).kind === 'appearance')).toHaveLength(1)
     expect(moduleSpecOf('core.input.collect')?.kind).toBe('function')
-    expect(moduleSpecOf('appearance:workbuddy')?.presetId).toBe('workbuddy')
+    expect(moduleSpecOf('appearance:neutral')?.presetId).toBe('neutral')
     unregisterShellPackage(MANIFEST.id)
     expect(listModuleSpecs()).toEqual([])
   })
@@ -65,8 +66,8 @@ describe('T07 package module tables', () => {
     }
   })
 
-  it('3. 5 appearance modules expose valid targets for 4 canonical types and the same style copy', () => {
-    expect(H6_APPEARANCE_MODULES).toHaveLength(5)
+  it('3. the single appearance module exposes valid targets for 4 canonical types and the same style copy', () => {
+    expect(H6_APPEARANCE_MODULES).toHaveLength(1)
     for (const preset of PRESET_IDS) {
       const mod = H6_APPEARANCE_MODULES.find((m: any) => m.presetId === preset) as any
       if (!mod) throw new Error(preset)
@@ -75,7 +76,8 @@ describe('T07 package module tables', () => {
       expect(mod.style).toEqual((PRESET_STYLES as any)[preset])
       for (const [type, appearance] of TYPES) {
         const target = mod.targets[type]
-        const presetDef = (appearance as any).presets[preset]
+        // neutral 不在 presets 历史表里 → 模块构建时回落 default（shape/label 同口径）
+        const presetDef = (appearance as any).presets[preset] || appearance.default
         expect(target.shape, `${preset}@${type}`).toBe(presetDef.shape)
         expect(target.label, `${preset}@${type}`).toBe(presetDef.label)
         expect(target.parmInterface, `${preset}@${type}`).toEqual(appearance.default.parmInterface)
@@ -83,7 +85,7 @@ describe('T07 package module tables', () => {
     }
   })
 
-  it('4. five modules build working chains for all 20 combinations with shell appearance parity', async () => {
+  it('4. the module builds working chains for all 4 combinations with shell appearance parity', async () => {
     await registerShellPackage(MANIFEST.id, { manifest: MANIFEST, register: registerCanonical })
     let combos = 0
     for (const preset of PRESET_IDS) {
@@ -100,6 +102,7 @@ describe('T07 package module tables', () => {
         expect(preview.blocks[0].parmInterface, `${type}@${preset}`).toEqual(mod.targets[type].parmInterface)
       }
     }
-    expect(combos).toBe(20)
+    // 1 个在册预设（neutral）× 4 个规范类型 = 4 条链
+    expect(combos).toBe(4)
   })
 })

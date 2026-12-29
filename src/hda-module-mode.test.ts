@@ -141,9 +141,11 @@ describe('HDA blueprint auto module stack', () => {
     const s = setup([hda])
     const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
     s.vm.enterSubgraphFromEvent(subgraphEnterDetail(hda))
-    expect(s.vm.modulePreview.value?.presetId).toBe('workbuddy')
+    // workbuddy 预设已退役（只剩中性底子）：预览回落到唯一在册的 neutral 模块，
+    // 标签走该模块 session-list 目标的默认标签（presets 表里没有 neutral 条目 → default）
+    expect(s.vm.modulePreview.value?.presetId).toBe('neutral')
     expect(s.vm.modulePreview.value?.blocks).toHaveLength(1)
-    expect(s.vm.modulePreview.value?.blocks[0].label).toBe('WorkBuddy 会话')
+    expect(s.vm.modulePreview.value?.blocks[0].label).toBe('会话列表')
     s.vm.exitSubgraphFromEvent()
     const container = (s.nodes.value as any[])[0]
     expect(container.data.h6PresetId).toBe('workbuddy')
