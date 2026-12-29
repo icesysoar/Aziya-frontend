@@ -465,6 +465,10 @@ export function serializeNodes(nodes) {
     if (typeof d.assetVersion === 'string' && d.assetVersion) out.data.assetVersion = d.assetVersion;
     // M4-b/M4-d：变体来源随图走，刷新后属性栏仍显示当前预设。
     if (typeof d.variantId === 'string' && d.variantId) out.data.variantId = d.variantId;
+    // 外观描述符必须落盘：白名单是逐键制，没这一格 = 「屏上改了、保存即丢」。
+    // 读侧（patchNodeData / update-node-meta）已认 data 顶层 blockAppearance，写侧同闸放行；
+    // 描述符是嵌套对象，JSON 深拷贝斩断与画布现值的引用共享（与 parmInterface 同口径）。
+    if (d.blockAppearance && typeof d.blockAppearance === 'object') out.data.blockAppearance = JSON.parse(JSON.stringify(d.blockAppearance));
     // 「忽略」必须落盘：白名单没这一项时，用户在画布上忽略掉的那颗一刷新就回来了，
     // 而引擎读的是同一份 data.bypass ⇒ 不落盘 = 这个开关只管当前这一次运行。
     // 只在真被忽略时写这个键（没忽略不写 false），存量文档形状不变。
@@ -608,6 +612,9 @@ export function deserializeNodes(nodes) {
     // M4-a：资产版本随文档读回（见写侧同名字段注释）—— 丢了它，资产升版后旧图认不出原版本。
     if (typeof d.assetVersion === 'string' && d.assetVersion) out.data.assetVersion = d.assetVersion;
     if (typeof d.variantId === 'string' && d.variantId) out.data.variantId = d.variantId;
+    // 外观描述符随文档读回（与写侧同一道闸）：缺这一格 = 「存得下、读不回」，重载后
+    // density/text/element 全回默认；描述符是嵌套对象，JSON 深拷贝斩断引用共享（与 parmInterface 同口径）。
+    if (d.blockAppearance && typeof d.blockAppearance === 'object') out.data.blockAppearance = JSON.parse(JSON.stringify(d.blockAppearance));
     // 恢复「忽略」—— 判据与存盘那一侧同一个函数，两边形状不一致就是「存得下、读不回」。
     if (isNodeBypassed({ data: d })) out.data.bypass = true;
     // 与上面存盘那一侧同一个判据（`isNodeMuted` 只有一处定义）：判据不同形就是「存得下、读不回」
