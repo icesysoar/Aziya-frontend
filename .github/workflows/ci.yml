@@ -1,6 +1,6 @@
-# CI 质量门禁：把 CLAUDE.md §5 声称的闸变成机器收口（2026-12-28 接线）
-# 阻塞项 = 当前基线全绿的检查；基线红的（全量单测 6 文件 17 例、check:package CTRL-03 存量违例）
-# 先以 continue-on-error 挂账跑出声量，修绿后删掉 continue-on-error 转阻塞（TODO 标注）。
+# CI 质量门禁：把 CLAUDE.md §5 声称的闸变成机器收口（2026-12-28 接线，12-29 单测转阻塞）
+# 阻塞项 = typecheck / gate:aziya / 文档规则闸 / 全量单测（2026-12-29 实测 429/429 全绿）
+# 挂账项 = check:package 存量 CTRL 违例，continue-on-error 跑出声量，清零后转阻塞（见 issue #4）。
 name: CI
 
 on:
