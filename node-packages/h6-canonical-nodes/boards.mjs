@@ -1,6 +1,7 @@
 // 4 个规范节点的应用态 Board：只调壳工作台面板（taskList / agentChat / context）与数据回调；样式、配色、令牌归壳
 import { H6_SESSION_LIST_APPEARANCE, H6_CONVERSATION_APPEARANCE, H6_COMPOSER_APPEARANCE, H6_CONTEXT_APPEARANCE } from './subgraphs.mjs'
-import { PRESET_IDS, presetStyleOf, ELEMENT_STYLES, PRESET_LAYOUTS } from './preset-styles.mjs'
+import { NEUTRAL_PRESET_ID, ELEMENT_STYLES, PRESET_LAYOUTS } from './preset-styles.mjs'
+import { migrateBase } from './migrate-base.mjs'
 import { mixOf, resolveBoardStyle } from './parts.mjs'
 import { blockAppearanceOf, resolveElementAppearance, normalizeComposerLayout } from './block-appearance.mjs'
 
@@ -18,9 +19,13 @@ const APPEARANCE = {
   [BOARD_TYPES.context]: H6_CONTEXT_APPEARANCE,
 }
 
-export function boardPresetOf(node) {
-  const id = node && node.data && node.data.h6PresetId
-  return PRESET_IDS.includes(id) ? id : 'fifth'
+export function boardPresetOf() {
+  // 五套预设已收敛为中性底子：存量 h6PresetId 只作兼容入口，选完即脱钩
+  return NEUTRAL_PRESET_ID
+}
+
+function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 function specLabel(type, presetId) {
@@ -218,7 +223,20 @@ export function createH6Boards(ctx) {
           return boardPresetOf(this.node)
         },
         skin() {
-          return resolveBoardStyle(this.preset(), mixOf(this.node, this.widgetValues), blockAppearanceOf(this.node))
+          // 迁移前置：旧描述符的 base / from / position 先在归一化前拍平，再交 blockAppearanceOf 白名单清洗
+          const node = this.node
+          const data = isRecord(node) && isRecord(node.data) ? node.data : null
+          const dataWidgets = data && isRecord(data.widgetValues) ? data.widgetValues : null
+          const widgets = isRecord(node) && isRecord(node.widgetValues) ? node.widgetValues : null
+          const migratedNode = {
+            data: {
+              blockAppearance: data ? migrateBase(data.blockAppearance) : undefined,
+              ...(dataWidgets ? { widgetValues: { ...dataWidgets, blockAppearance: migrateBase(dataWidgets.blockAppearance) } } : {}),
+            },
+            widgetValues: widgets ? { ...widgets, blockAppearance: migrateBase(widgets.blockAppearance) } : undefined,
+          }
+          // parts.mjs 的 PART_PRESETS 仍以 'fifth' 作中性零件表兼容键；presetStyleOf 对任意键均返回中性底子
+          return resolveBoardStyle('fifth', mixOf(this.node, this.widgetValues), blockAppearanceOf(migratedNode))
         },
         titleOf(type) {
           return boardTitle(type, this.preset(), this.widgetValues || {})
@@ -343,7 +361,7 @@ export function createH6Boards(ctx) {
           } else if (!(ap && Array.isArray(ap.order) && ap.order.length)) {
             const mix = mixOf(this.node, this.widgetValues)
             const mixedPreset = mix && typeof mix.composer === 'string' && PRESET_LAYOUTS[mix.composer] ? mix.composer : null
-            const presetLayout = normalizeComposerLayout(PRESET_LAYOUTS[mixedPreset || this.preset()])
+            const presetLayout = normalizeComposerLayout(PRESET_LAYOUTS[mixedPreset || 'fifth'])
             if (presetLayout) out.layout = presetLayout
           }
           out.elements = resolveElementAppearance(ap, ELEMENT_STYLES)

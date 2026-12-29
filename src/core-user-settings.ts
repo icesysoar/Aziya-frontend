@@ -31,6 +31,8 @@ export const USER_SYNC_KEYS = [
   'openaziya.chat.transcriptView',
   // 应用态面板 tab 条的摆放（byPanel: panelId -> top/bottom/left/right/hidden）
   'openaziya.appStatusStrip',
+  // T3 板块外观模板库（存/列/删/套；同 id 覆盖，走本文件统一落盘管道）
+  'openaziya.appearanceTemplates',
   ] as const
 
 export type UserSyncKey = (typeof USER_SYNC_KEYS)[number]
@@ -65,6 +67,26 @@ export function forgetHydratedUserSetting(key: string): void {
 
 export function clearHydratedUserSettings(): void {
   hydratedValues.clear()
+}
+
+/** 白名单键的读取口：本会话水合值优先，localStorage 离线兜底；坏存储不抛 */
+export function readUserSettingRaw(key: UserSyncKey): string | null {
+  const hydrated = readHydratedUserSetting(key)
+  if (hydrated !== null) return hydrated
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+/** 白名单键的写入口：内存镜像 + localStorage 镜像 + 立即上推，落盘管道唯一收口 */
+export function writeUserSettingRaw(key: UserSyncKey, value: string): void {
+  rememberHydratedUserSetting(key, value)
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(key, value)
+  } catch { /* 存储后端只读：内存镜像仍然生效 */ }
+  pushUserSettingsKeyNow(key)
 }
 
 /** 开机水合（永不抛错：失败=离线兜底模式） */

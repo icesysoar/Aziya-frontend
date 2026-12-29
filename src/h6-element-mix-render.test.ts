@@ -118,18 +118,19 @@ describe('元素级混搭渲染', () => {
     w.unmount()
   })
 
-  it('5. position 落内联：side:right 推右、align:center 纵居中', () => {
+  it('5. 元素级 position 已清退：位置只走结构层 layout.slots，不落内联偏移', () => {
     const { render } = createSuite()
     const w = render({
-      base: 'fifth',
-      elements: {
-        'composer.btn.send': { position: { side: 'right', align: 'center' } },
-      },
+      layout: { slots: [{ id: 'col6', control: 'send' }, { id: 'col1', control: 'plus' }] },
+      elements: { 'composer.btn.send': { shape: 'circle' } },
     })
+    const seq = slotSeq(w.element)
+    expect(seq.map((s) => s.control)).toEqual(['plus', '', '', '', '', 'send'])
     const send = w.find('[data-az-el="composer.btn.send"]')
+    expect(send.exists()).toBe(true)
     const style = (send.attributes('style') || '').replace(/:\s+/g, ':')
-    expect(style).toContain('margin-inline-start:auto')
-    expect(style).toContain('align-self:center')
+    expect(style).not.toContain('margin-inline-start:auto')
+    expect(style).not.toContain('align-self:')
     w.unmount()
   })
 

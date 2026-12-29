@@ -24,6 +24,7 @@ describe('elements 描述符契约', () => {
       },
     })
     expect(out).not.toBeNull()
+    expect(out).not.toHaveProperty('base')
     expect(out!.elements).toBeDefined()
     expect(Object.keys(out!.elements!)).toEqual(['composer.btn.send'])
     const entry = (out!.elements as any)['composer.btn.send']
@@ -59,30 +60,30 @@ describe('elements 描述符契约', () => {
   it('4. blockAppearanceOf 从 node.data.blockAppearance 读出 elements', () => {
     const node = { data: { blockAppearance: { base: 'evox', elements: { 'composer.btn.mic': { visible: false } } } } }
     const got = blockAppearanceOf(node as any)
-    expect(got!.base).toBe('evox')
+    expect(got).not.toHaveProperty('base')
     expect((got as any).elements['composer.btn.mic']).toEqual({ visible: false })
   })
 })
 
 describe('resolveElementAppearance 跨预设混搭', () => {
-  it('5. base 合法时元素默认跟随 base；base 非法回退 fifth', () => {
+  it('5. 不再读 descriptor.base；元素默认 fifth，from 指定预设时吃该预设签名', () => {
     const a = resolveElementAppearance(
       { base: 'workbuddy', elements: { 'composer.btn.send': {} } },
       PRESET_STYLES as any,
     )
     const ae = a.elements as Record<string, any>
-    expect(a.base).toBe('workbuddy')
-    expect(ae['composer.btn.send'].from).toBe('workbuddy')
-    expect(ae['composer.btn.send'].shape).toBe('pill')
-    expect(ae['composer.btn.send'].style.vars['--az-send-bg']).toBe('#3b82f6')
+    expect(a).not.toHaveProperty('base')
+    expect(ae['composer.btn.send'].from).toBe('fifth')
+    expect(ae['composer.btn.send'].shape).toBe('circle')
 
     const b = resolveElementAppearance(
-      { base: 'nope', elements: { 'composer.btn.send': {} } },
+      { elements: { 'composer.btn.send': { from: 'workbuddy' } } },
       PRESET_STYLES as any,
     )
     const be = b.elements as Record<string, any>
-    expect(b.base).toBe('fifth')
-    expect(be['composer.btn.send'].shape).toBe('circle')
+    expect(be['composer.btn.send'].from).toBe('workbuddy')
+    expect(be['composer.btn.send'].shape).toBe('pill')
+    expect(be['composer.btn.send'].style.vars['--az-send-bg']).toBe('#3b82f6')
   })
 
   it('6. 元素 from 覆盖 base：A 款外框 + B 款按钮 + C 款菜单可同描述符共存', () => {
@@ -114,13 +115,13 @@ describe('resolveElementAppearance 跨预设混搭', () => {
     expect(re2['session.item'].shape).toBe('chip')
     expect(re2['session.item'].from).toBe('trae')
     const send = re2['composer.btn.send']
-    expect(send.from).toBe('evox')
+    expect(send.from).toBe('fifth')
     expect(send.shape).toBe('square')
     expect(send.style.vars['--az-send-bg']).toBe('#000')
   })
 
-  it('8. 无描述符 / 无 elements 时返回 { base: fifth, elements: {} }', () => {
-    expect(resolveElementAppearance(null as any)).toEqual({ base: 'fifth', elements: {} })
-    expect(resolveElementAppearance({ base: 'trae' } as any)).toEqual({ base: 'trae', elements: {} })
+  it('8. 无描述符 / 无 elements 时返回 { elements: {} }', () => {
+    expect(resolveElementAppearance(null as any)).toEqual({ elements: {} })
+    expect(resolveElementAppearance({ base: 'trae' } as any)).toEqual({ elements: {} })
   })
 })

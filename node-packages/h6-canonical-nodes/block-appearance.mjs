@@ -48,6 +48,14 @@ const LAYOUT_SIZE_KEYS = ['gap', 'padding', 'maxWidth', 'width', 'height']
 const GEOMETRY_RADIUS_ENUMS = ['none', 'sm', 'md', 'lg', 'xl', 'pill']
 const GEOMETRY_DENSITY_ENUMS = ['compact', 'normal', 'spacious']
 
+export const SKIN_ENUMS = Object.freeze(['compact', 'standard', 'spacious'])
+export const DEPRECATED_ELEMENT_FIELDS = Object.freeze(['from', 'position'])
+export const CONTENT_MAP_KEYS = Object.freeze(['labels', 'icons'])
+export const BEHAVIOR_STATES = Object.freeze(['hover', 'active'])
+const BEHAVIOR_CURSORS = ['pointer', 'default', 'not-allowed', 'grab', 'text']
+const LAYER_MAP_LIMIT = 40
+const LAYER_KEY_MAX = 120
+
 const VAR_KEY_RE = /^--[a-z0-9-]+$/i
 const FORBIDDEN_CSS_RE = /[;{}<>]/
 const CSS_UNIT_TOKEN_RE = /^-?(?:\d+|\d*\.\d+)(?:px|rem|em|%|vh|vw|vmin|vmax|ch|ex|pt|cm|mm|in|svh|lvh|dvh)$/i
@@ -306,6 +314,92 @@ function cleanStyle(raw) {
   return Object.keys(out).length ? out : undefined
 }
 
+// ---- 四层扩展：content（文案与图标）/ behavior（悬停与点击态）；与 layout / elements 完全隔离 ----
+
+export function skinTierOf(raw) {
+  const token = cleanToken(raw, 60)
+  return token !== undefined && SKIN_ENUMS.includes(token) ? token : null
+}
+
+function cleanLayerMap(raw, maxValue) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  let count = 0
+  for (const key of Object.keys(raw)) {
+    if (count >= LAYER_MAP_LIMIT) break
+    if (DANGEROUS_KEYS.has(key)) continue
+    if (!key || key.trim() !== key || key.length > LAYER_KEY_MAX) continue
+    const value = cleanToken(raw[key], maxValue)
+    if (value === undefined) continue
+    out[key] = value
+    count += 1
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+function cleanContent(raw) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  for (const key of TEXT_KEYS) {
+    const value = raw[key]
+    if (typeof value === 'string' && value.length <= 500) out[key] = value
+  }
+  for (const key of CONTENT_MAP_KEYS) {
+    const map = cleanLayerMap(raw[key], key === 'icons' ? 120 : 500)
+    if (map) out[key] = map
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+function cleanBehaviorVars(raw) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  let count = 0
+  for (const key of Object.keys(raw)) {
+    if (count >= LAYER_MAP_LIMIT) break
+    if (DANGEROUS_KEYS.has(key) || !VAR_KEY_RE.test(key)) continue
+    const value = raw[key]
+    if (typeof value !== 'string' || value.length > 200 || FORBIDDEN_CSS_RE.test(value)) continue
+    out[key] = value
+    count += 1
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+function cleanBehaviorState(raw) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  if (typeof raw.enabled === 'boolean') out.enabled = raw.enabled
+  const vars = cleanBehaviorVars(raw.vars)
+  if (vars) out.vars = vars
+  if (typeof raw.opacity === 'number' && Number.isFinite(raw.opacity) && raw.opacity >= 0 && raw.opacity <= 1) out.opacity = raw.opacity
+  if (typeof raw.scale === 'number' && Number.isFinite(raw.scale) && raw.scale >= 0.5 && raw.scale <= 2) out.scale = raw.scale
+  const transition = cleanToken(raw.transition, 60)
+  if (transition !== undefined && !FORBIDDEN_CSS_RE.test(transition)) out.transition = transition
+  if (typeof raw.cursor === 'string' && BEHAVIOR_CURSORS.includes(raw.cursor)) out.cursor = raw.cursor
+  return Object.keys(out).length ? out : undefined
+}
+
+function cleanBehavior(raw) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  for (const state of BEHAVIOR_STATES) {
+    const clean = cleanBehaviorState(raw[state])
+    if (clean) out[state] = clean
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+export function cleanLayers(raw) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  const content = cleanContent(raw.content)
+  if (content) out.content = content
+  const behavior = cleanBehavior(raw.behavior)
+  if (behavior) out.behavior = behavior
+  return Object.keys(out).length ? out : undefined
+}
+
 // ---- 元素级外观（每个按钮/菜单/窗口部位单独 DIY，可跨预设混搭） ----
 
 export const ELEMENT_IDS = Object.freeze([
@@ -346,8 +440,6 @@ export const ELEMENT_SHAPE_ENUMS = Object.freeze(Object.fromEntries(ELEMENT_IDS.
   return [id, Object.freeze(shapes)]
 })))
 
-const POSITION_SIDES = ['left', 'right', 'inline']
-const POSITION_ALIGNS = ['start', 'center', 'end']
 const ELEMENT_TEXT_FIELDS = ['label', 'title', 'placeholder']
 
 function cleanElementGeometry(raw) {
@@ -368,14 +460,6 @@ function cleanElementGeometry(raw) {
   return Object.keys(out).length ? out : undefined
 }
 
-function cleanElementPosition(raw) {
-  if (!isPlainObject(raw)) return undefined
-  const out = {}
-  if (typeof raw.side === 'string' && POSITION_SIDES.includes(raw.side)) out.side = raw.side
-  if (typeof raw.align === 'string' && POSITION_ALIGNS.includes(raw.align)) out.align = raw.align
-  return Object.keys(out).length ? out : undefined
-}
-
 function cleanElementText(raw) {
   if (!isPlainObject(raw)) return undefined
   const out = {}
@@ -390,12 +474,10 @@ function cleanElementEntry(id, raw) {
   if (!isPlainObject(raw)) return undefined
   const shapes = ELEMENT_SHAPE_ENUMS[id]
   const out = {}
-  if (typeof raw.from === 'string' && PRESET_IDS.includes(raw.from)) out.from = raw.from
+  if (typeof raw.from === 'string' && PRESET_IDS.includes(raw.from)) out.from = raw.from // @deprecated 来源字段仍读
   if (typeof raw.shape === 'string' && shapes.includes(raw.shape)) out.shape = raw.shape
   const geometry = cleanElementGeometry(raw.geometry)
   if (geometry) out.geometry = geometry
-  const position = cleanElementPosition(raw.position)
-  if (position) out.position = position
   const text = cleanElementText(raw.text)
   if (text) out.text = text
   if (typeof raw.visible === 'boolean') out.visible = raw.visible
@@ -415,17 +497,15 @@ function cleanElements(raw) {
   return Object.keys(out).length ? out : undefined
 }
 
-/** 元素级解析：base 兜底 fifth；每元素可指定 from（源预设），叠该预设的元素签名再盖用户改写 */
+/** 元素级解析：默认底 fifth；每元素可指定 from（源预设），叠该预设的元素签名再盖用户改写 */
 export function resolveElementAppearance(descriptor, presetStyles = {}) {
-  const base = isPlainObject(descriptor) && typeof descriptor.base === 'string' && PRESET_IDS.includes(descriptor.base)
-    ? descriptor.base : 'fifth'
   const rawElements = isPlainObject(descriptor) && isPlainObject(descriptor.elements) ? descriptor.elements : null
   const elements = {}
   if (rawElements) {
     for (const id of Object.keys(rawElements)) {
       if (!isPlainObject(rawElements[id])) continue
       const entry = cleanElementEntry(id, rawElements[id]) || {}
-      const from = entry.from || base
+      const from = entry.from || 'fifth'
       const preset = isPlainObject(presetStyles) && isPlainObject(presetStyles[from]) ? presetStyles[from] : null
       const signature = preset && isPlainObject(preset.elements) && isPlainObject(preset.elements[id]) ? preset.elements[id] : null
       const resolved = { from }
@@ -434,7 +514,6 @@ export function resolveElementAppearance(descriptor, presetStyles = {}) {
       if (shape) resolved.shape = shape
       const geometry = { ...(signature && isPlainObject(signature.geometry) ? signature.geometry : {}), ...(entry.geometry || {}) }
       if (Object.keys(geometry).length) resolved.geometry = geometry
-      if (entry.position) resolved.position = entry.position
       if (entry.text) resolved.text = entry.text
       if (entry.visible !== undefined) resolved.visible = entry.visible
       const sigVars = signature && isPlainObject(signature.vars) ? signature.vars : null
@@ -448,19 +527,15 @@ export function resolveElementAppearance(descriptor, presetStyles = {}) {
       elements[id] = resolved
     }
   }
-  return { base, elements }
+  return { elements }
 }
 
 export function normalizeBlockAppearance(raw) {
   if (!isPlainObject(raw)) return null
   const out = {}
 
-  if (typeof raw.base === 'string') {
-    const base = raw.base.trim()
-    if (PRESET_IDS.includes(base)) out.base = base
-  }
-  const skin = cleanToken(raw.skin, 60)
-  if (skin !== undefined) out.skin = skin
+  const skin = skinTierOf(raw.skin)
+  if (skin) out.skin = skin
 
   const parts = cleanParts(raw.parts)
   if (parts) out.parts = parts
@@ -482,6 +557,8 @@ export function normalizeBlockAppearance(raw) {
   if (style) out.style = style
   const elements = cleanElements(raw.elements)
   if (elements) out.elements = elements
+  const layers = cleanLayers(raw)
+  if (layers) Object.assign(out, layers)
 
   return Object.keys(out).length ? out : null
 }

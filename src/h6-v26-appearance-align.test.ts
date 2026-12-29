@@ -76,27 +76,19 @@ describe('H6 V26 外观对齐原版真实数据与交互', () => {
     list.unmount(); cv.unmount(); cp.unmount()
   })
 
-  it('3. 四套原版输入栏均带真实菜单，可打开且模型文案对齐原版', async () => {
-    const expected: Record<string, { approve: string; model: RegExp }> = {
-      workbuddy: { approve: '自动', model: /Hy4\.1 flash/ },
-      deepseek: { approve: '自动搜索', model: /bonsai-2\.7b High/ },
-      trae: { approve: '', model: /DeepSeek-V4-Flash-128k/ },
-      evox: { approve: '全自动', model: /qwen3-235b/ },
-    }
+  it('3. 四套原版输入栏均带真实菜单，可打开且模型文案对齐中性底子', async () => {
+    const presets = ['workbuddy', 'deepseek', 'trae', 'evox']
     const styles: Record<string, any> = PRESET_STYLES as never
-    for (const preset of Object.keys(expected)) {
-      const c = styles[preset].composer
-      expect(c.autoMenu?.length, `${preset} 自动审批菜单`).toBeGreaterThan(0)
-      expect(c.agentMenu?.length, `${preset} Agent 菜单`).toBeGreaterThan(0)
-      expect(c.modelMenu?.length, `${preset} 模型菜单`).toBeGreaterThan(0)
-      expect(c.tools?.length, `${preset} ＋菜单`).toBeGreaterThan(0)
-      if (expected[preset].approve) expect(c.approvalLabel).toBe(expected[preset].approve)
-      expect(c.modelLabel).toMatch(expected[preset].model)
+    const c = styles.neutral.composer
+    expect(c.autoMenu?.length, '自动审批菜单').toBeGreaterThan(0)
+    expect(c.agentMenu?.length, 'Agent 菜单').toBeGreaterThan(0)
+    expect(c.modelMenu?.length, '模型菜单').toBeGreaterThan(0)
+    expect(c.tools?.length, '＋菜单').toBeGreaterThan(0)
+    expect(c.approvalLabel).toBe('自动')
+    expect(c.modelLabel).toBe('Hy4.1 flash')
+    for (const preset of presets) {
       const wrapper = createSuite().render('canonical::composer::1', preset)
-      const keys = ['model', 'plus']
-      if (c.approvalLabel) keys.push('approve')
-      if (c.agentLabel) keys.push('agent')
-      for (const key of keys) {
+      for (const key of ['model', 'plus', 'approve', 'agent']) {
         const marker = key === 'approve' ? 'data-composer-approve' : key === 'agent' ? 'data-composer-agent' : key === 'model' ? 'data-composer-model' : 'data-composer-more'
         expect(wrapper.find(`[${marker}]`).exists(), `${preset} ${key} 触发器`).toBe(true)
       }
@@ -107,7 +99,7 @@ describe('H6 V26 外观对齐原版真实数据与交互', () => {
     await wrapper.find('[data-composer-menu-trigger="model"]').trigger('click')
     const menu = wrapper.find('[data-composer-menu="model"]')
     expect(menu.attributes('hidden')).toBeUndefined()
-    expect(menu.text()).toContain('bonsai-2.7b High')
+    expect(menu.text()).toContain('Hy4.1 flash')
     wrapper.unmount()
   })
 
@@ -116,10 +108,10 @@ describe('H6 V26 外观对齐原版真实数据与交互', () => {
     const { render } = createSuite((_id, payload) => published.push(payload))
     const wrapper = render('canonical::composer::1', 'deepseek')
     wrapper.find('[data-composer-menu-trigger="model"]').trigger('click')
-    const target = wrapper.findAll('[data-composer-menu="model"] button').find((b) => b.text().includes('bonsai-2.7b High'))
-    expect(target, '模型菜单中应存在 bonsai-2.7b High').toBeTruthy()
+    const target = wrapper.findAll('[data-composer-menu="model"] button').find((b) => b.text().includes('Hy4.1 flash'))
+    expect(target, '模型菜单中应存在 Hy4.1 flash').toBeTruthy()
     target!.trigger('click')
-    expect(wrapper.find('[data-composer-model]').text()).toContain('bonsai-2.7b High')
+    expect(wrapper.find('[data-composer-model]').text()).toContain('Hy4.1 flash')
     expect(published.length).toBeGreaterThan(0)
     wrapper.unmount()
   })
@@ -127,7 +119,7 @@ describe('H6 V26 外观对齐原版真实数据与交互', () => {
   it('5. 右栏卡片点击有真实上下文输出，不再空白洞', async () => {
     const { render } = createSuite()
     const wrapper = render('canonical::context::1', 'deepseek')
-    await wrapper.find('[data-action="workspace_files"]').trigger('click')
+    await wrapper.find('[data-action="view_changes"]').trigger('click')
     expect(wrapper.find('.an-wb-filecard').exists() || wrapper.find('.an-wb-activity').exists()).toBe(true)
     wrapper.unmount()
   })

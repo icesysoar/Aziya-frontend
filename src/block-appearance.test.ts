@@ -14,7 +14,6 @@ import {
 describe('normalizeBlockAppearance', () => {
   it('完整描述符往返：所有字段保留、order 去重、幂等', () => {
     const full = {
-      base: 'workbuddy',
       skin: 'spacious',
       parts: {
         head: 'tabs',
@@ -80,6 +79,7 @@ describe('normalizeBlockAppearance', () => {
     const normalized = normalizeBlockAppearance(full)
     expect(normalized).toEqual(expected)
     expect(normalizeBlockAppearance(normalized)).toEqual(normalized)
+    expect((normalizeBlockAppearance({ base: 'workbuddy', text: { title: 'T' } }) as any)).toEqual({ text: { title: 'T' } })
   })
 
   it('非法整体返回 null（非对象/数组/空对象/只剩非法字段）', () => {
@@ -185,21 +185,20 @@ describe('normalizeBlockAppearance', () => {
     expect(normItems.items.nav).toHaveLength(40)
   })
 
-  it('预设兜底：只认 5 套预设 id，非法 base 丢弃且不连带丢其它合法字段', () => {
-    for (const base of ['fifth', 'workbuddy', 'deepseek', 'trae', 'evox']) {
-      expect(normalizeBlockAppearance({ base, skin: 's' })).toEqual({ base, skin: 's' })
+  it('旧 base 字段在归一化中清退，不连带丢其它合法字段；深合并仍保留 baseStyle 原字段', () => {
+    for (const base of ['fifth', 'workbuddy', 'deepseek', 'trae', 'evox', 'unknown']) {
+      expect(normalizeBlockAppearance({ base, skin: 'compact' })).toEqual({ skin: 'compact' })
     }
     expect(normalizeBlockAppearance({ base: 'unknown' })).toBeNull()
-    expect(normalizeBlockAppearance({ base: 'unknown', skin: 'keep' })).toEqual({ skin: 'keep' })
 
     const presetBase = {
       base: 'fifth',
       text: { title: 'preset' },
       items: { nav: [{ id: 'n', label: 'preset' }] },
     }
-    expect(mergeBlockAppearance({ skin: 'x' }, presetBase)).toEqual({
+    expect(mergeBlockAppearance({ skin: 'standard' }, presetBase)).toEqual({
       base: 'fifth',
-      skin: 'x',
+      skin: 'standard',
       text: { title: 'preset' },
       items: { nav: [{ id: 'n', label: 'preset' }] },
     })
@@ -320,7 +319,7 @@ describe('mergeBlockAppearance', () => {
 })
 
 describe('blockAppearanceOf', () => {
-  const descriptor = { base: 'trae', skin: 'task', text: { title: 'T' } }
+  const descriptor = { skin: 'standard', text: { title: 'T' } }
 
   it('读取 node.data.blockAppearance / data.widgetValues / node.widgetValues 的 JSON 字符串', () => {
     expect(blockAppearanceOf({ data: { blockAppearance: descriptor } })).toEqual(descriptor)
@@ -346,11 +345,16 @@ describe('blockAppearanceOf', () => {
     expect(blockAppearanceOf({ widgetValues: { blockAppearance: 'null' } })).toBeNull()
   })
 
-  it('读出的描述符同样经过白名单清洗', () => {
+  it('读出的描述符同样经过白名单清洗，旧 base 与自由文本 skin 一并清退', () => {
     expect(
       blockAppearanceOf({
-        data: { blockAppearance: { base: 'deepseek', skin: 'minimal', evil: 'drop', text: { title: 'T', hack: 'x' } } },
+        data: { blockAppearance: { base: 'deepseek', skin: 'compact', evil: 'drop', text: { title: 'T', hack: 'x' } } },
       }),
-    ).toEqual({ base: 'deepseek', skin: 'minimal', text: { title: 'T' } })
+    ).toEqual({ skin: 'compact', text: { title: 'T' } })
+    expect(
+      blockAppearanceOf({
+        data: { blockAppearance: { base: 'trae', skin: 'task', text: { title: 'T' } } },
+      }),
+    ).toEqual({ text: { title: 'T' } })
   })
 })

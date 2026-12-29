@@ -52,7 +52,12 @@ function mountBoard(type: string, opts: { preset?: string; widgetValues?: Record
   return mount(defineComponent({ render: () => (def.renderBoard as (e: unknown) => unknown)(props) as never }))
 }
 
-describe('H6 V13 规范节点应用态 Board（5 套预设样式）', () => {
+function renderedTitle(type: string, preset: string): string {
+  const el = mountBoard(type, { preset }).find('.an-wb-chat__title, .an-wb__title')
+  return el.exists() ? el.text() : ''
+}
+
+describe('H6 V13 规范节点应用态 Board（中性底子）', () => {
   it('1. 4 个规范节点 HDA 子图与原版 Board 并存', () => {
     const { defs } = loadDefs()
     for (const type of ['canonical::session-list::1', 'canonical::conversation::1', 'canonical::composer::1', 'canonical::context::1']) {
@@ -62,7 +67,7 @@ describe('H6 V13 规范节点应用态 Board（5 套预设样式）', () => {
     }
   })
 
-  it('2. 会话列表：HDA 子图 + 5 套外壳外观预设 + 原版 Board', () => {
+  it('2. 会话列表：HDA 子图 + 中性底子外观 + 原版 Board', () => {
     const { defs } = loadDefs()
     const def = defs['canonical::session-list::1']
     expect(def?.codeSpec, '会话列表不应带旧 codeSpec').toBeUndefined()
@@ -70,10 +75,10 @@ describe('H6 V13 规范节点应用态 Board（5 套预设样式）', () => {
     expect(typeof def?.renderBoard, '会话列表应登记 Board').toBe('function')
     const presets = (def?.appearance as { presets?: Record<string, { shape?: string; label?: string }> })?.presets || {}
     expect(presets.fifth).toMatchObject({ shape: 'tabbed_left', label: '会话列表' })
-    expect(presets.trae).toMatchObject({ shape: 'tabbed_left', label: 'Trae 任务' })
+    expect(mountBoard('canonical::session-list::1', { preset: 'trae' }).text()).toContain('新建对话')
   })
 
-  it('3. 主对话：HDA 子图 + 5 套外壳外观预设 + 原版 Board', () => {
+  it('3. 主对话：HDA 子图 + 中性底子外观 + 原版 Board', () => {
     const { defs } = loadDefs()
     const def = defs['canonical::conversation::1']
     expect(def?.codeSpec, '主对话不应带旧 codeSpec').toBeUndefined()
@@ -81,11 +86,11 @@ describe('H6 V13 规范节点应用态 Board（5 套预设样式）', () => {
     expect(typeof def?.renderBoard, '主对话应登记 Board').toBe('function')
     const presets = (def?.appearance as { presets?: Record<string, { shape?: string; label?: string }> })?.presets || {}
     expect(presets.fifth).toMatchObject({ shape: 'squared', label: '主对话' })
-    expect(presets.workbuddy).toMatchObject({ shape: 'tilted', label: 'WorkBuddy 对话' })
-    expect(presets.evox).toMatchObject({ shape: 'diamond', label: 'EvoX 对话' })
+    expect(renderedTitle('canonical::conversation::1', 'workbuddy')).toBe('主对话')
+    expect(renderedTitle('canonical::conversation::1', 'evox')).toBe('主对话')
   })
 
-  it('4. 输入栏：HDA 子图 + 5 套外壳外观预设 + 原版 Board', () => {
+  it('4. 输入栏：HDA 子图 + 中性底子外观 + 原版 Board', () => {
     const { defs } = loadDefs()
     const def = defs['canonical::composer::1']
     expect(def?.codeSpec, '输入栏不应带旧 codeSpec').toBeUndefined()
@@ -93,11 +98,11 @@ describe('H6 V13 规范节点应用态 Board（5 套预设样式）', () => {
     expect(typeof def?.renderBoard, '输入栏应登记 Board').toBe('function')
     const presets = (def?.appearance as { presets?: Record<string, { shape?: string; label?: string }> })?.presets || {}
     expect(presets.fifth).toMatchObject({ shape: 'tilted', label: '输入栏' })
-    expect(presets.workbuddy).toMatchObject({ shape: 'squared', label: 'WorkBuddy 输入' })
-    expect(presets.evox).toMatchObject({ shape: 'diamond', label: 'EvoX 输入' })
+    expect(renderedTitle('canonical::composer::1', 'workbuddy')).toBe('输入栏')
+    expect(renderedTitle('canonical::composer::1', 'evox')).toBe('输入栏')
   })
 
-  it('5. 上下文侧栏：HDA 子图 + 5 套外壳外观预设 + 原版 Board', () => {
+  it('5. 上下文侧栏：HDA 子图 + 中性底子外观 + 原版 Board', () => {
     const { defs } = loadDefs()
     const def = defs['canonical::context::1']
     expect(def?.codeSpec, '上下文侧栏不应带旧 codeSpec').toBeUndefined()
@@ -105,16 +110,15 @@ describe('H6 V13 规范节点应用态 Board（5 套预设样式）', () => {
     expect(typeof def?.renderBoard, '上下文侧栏应登记 Board').toBe('function')
     const presets = (def?.appearance as { presets?: Record<string, { shape?: string; label?: string }> })?.presets || {}
     expect(presets.fifth).toMatchObject({ shape: 'circle', label: '上下文侧栏' })
-    expect(presets.evox).toMatchObject({ shape: 'diamond', label: 'EvoX 上下文' })
+    expect(renderedTitle('canonical::context::1', 'evox')).toBe('上下文侧栏')
   })
 
-  it('6. 预设热切换：同一规范节点换 h6PresetId 后外观标题随之变（不需重建组件）', () => {
+  it('6. 预设热切换：同一规范节点换 h6PresetId 后外观标题保持中性底子（选完即脱钩）', () => {
     const { defs } = loadDefs()
-    const def = defs['canonical::context::1']
-    const presets = (def?.appearance as { presets?: Record<string, { label?: string }> })?.presets || {}
-    expect(presets.fifth?.label).toBe('上下文侧栏')
-    expect(presets.evox?.label).toBe('EvoX 上下文')
-    expect(presets.trae?.label).toBe('Trae 上下文')
+    expect(defs['canonical::context::1']?.appearance, '上下文侧栏应登记中性外观').toBeTruthy()
+    expect(renderedTitle('canonical::context::1', 'fifth')).toBe('上下文侧栏')
+    expect(renderedTitle('canonical::context::1', 'evox')).toBe('上下文侧栏')
+    expect(renderedTitle('canonical::context::1', 'trae')).toBe('上下文侧栏')
   })
 
   it('7. 样式归壳：包内源码不写私有色值/px/内联 style/HTML，旧轨 code-specs 已退役', () => {

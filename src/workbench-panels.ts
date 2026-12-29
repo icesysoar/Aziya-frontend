@@ -11,7 +11,7 @@
  *     明暗/高对比自动跟随；原版 IDE 细节（深灰提交键、圆标、蓝图形线、键帽）在壳内一次对齐。
  */
 import { registerOverlay } from './ui-overlay-manager.ts'
-import { h, type VNodeChild } from 'vue'
+import { getCurrentInstance, h, type VNodeChild } from 'vue'
 import { anWbIcon } from './workbench-icons.ts'
 import { highlightCodeHtml, renderMarkdownHtml } from './workbench-code.ts'
 import {
@@ -55,7 +55,6 @@ function str(v: unknown): string {
 type AzElementEntry = {
   shape?: string
   geometry?: Record<string, unknown>
-  position?: { side?: string; align?: string }
   style?: { vars?: Record<string, unknown> }
   visible?: boolean
 }
@@ -84,13 +83,6 @@ function azElProps(elements: unknown, id: string): Record<string, unknown> {
       if (typeof value === 'string' && AZ_LEN_RE.test(value)) decls.push(`${key}:${value}`)
     }
   }
-  const pos = entry.position
-  if (pos && typeof pos === 'object') {
-    if (pos.align === 'start') decls.push('align-self:flex-start')
-    else if (pos.align === 'center') decls.push('align-self:center')
-    else if (pos.align === 'end') decls.push('align-self:flex-end')
-    if (pos.side === 'right') decls.push('margin-inline-start:auto')
-  }
   const styleVars = entry.style && typeof entry.style === 'object' ? entry.style.vars : null
   if (styleVars && typeof styleVars === 'object') {
     for (const key of Object.keys(styleVars)) {
@@ -101,6 +93,93 @@ function azElProps(elements: unknown, id: string): Record<string, unknown> {
   }
   if (decls.length) out.style = decls.join(';')
   return out
+}
+
+// ---- 行为层：descriptor.behavior -> 悬停态 / 点击态 CSS（只认 --an-* 变量，色值全走既有 --an-wb-* 令牌）----
+const BEHAVIOR_VAR_KEY_RE = /^--an-[a-z0-9-]+$/i
+const BEHAVIOR_FORBIDDEN_RE = /[;{}<>\\]|<\/style|<script|@import|url\s*\(|expression\s*\(|javascript\s*:|vbscript\s*:|data\s*:/i
+const BEHAVIOR_CURSORS = new Set(['pointer', 'default', 'not-allowed', 'grab', 'text'])
+const BEHAVIOR_TRANSITION_PART = '(?:all|opacity|transform|background(?:-color)?|color|filter|box-shadow|border-color)(?:\\s+\\d+(?:\\.\\d+)?(?:ms|s))?(?:\\s+(?:ease|ease-in|ease-out|ease-in-out|linear))?'
+const BEHAVIOR_TRANSITION_RE = new RegExp(`^${BEHAVIOR_TRANSITION_PART}(?:\\s*,\\s*${BEHAVIOR_TRANSITION_PART})*$`, 'i')
+
+function safeBehaviorVarValue(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const v = value.trim()
+  return !v || v.length > 200 || BEHAVIOR_FORBIDDEN_RE.test(v) ? '' : v
+}
+
+function behaviorStateStyle(state: 'hover' | 'active', raw: unknown): string {
+  if (!raw || typeof raw !== 'object') return ''
+  const s = raw as Record<string, unknown>
+  if (s.enabled === false) return ''
+  const prefix = `--an-h6-${state}`
+  const decls: string[] = []
+  const opacity = typeof s.opacity === 'number' && Number.isFinite(s.opacity) && s.opacity >= 0 && s.opacity <= 1 ? s.opacity : 1
+  const scale = typeof s.scale === 'number' && Number.isFinite(s.scale) && s.scale >= 0.5 && s.scale <= 2 ? s.scale : 1
+  const fallback = state === 'hover'
+    ? 'background-color 150ms ease, opacity 150ms ease, transform 150ms ease'
+    : 'background-color 90ms ease, opacity 90ms ease, transform 90ms ease'
+  const transition = typeof s.transition === 'string' && BEHAVIOR_TRANSITION_RE.test(s.transition.trim()) ? s.transition.trim() : fallback
+  const cursor = typeof s.cursor === 'string' && BEHAVIOR_CURSORS.has(s.cursor) ? s.cursor : 'default'
+  decls.push(`${prefix}-opacity: ${opacity}`, `${prefix}-scale: ${scale}`, `${prefix}-transition: ${transition}`, `${prefix}-cursor: ${cursor}`)
+  const vars = s.vars && typeof s.vars === 'object' ? s.vars as Record<string, unknown> : null
+  if (vars) {
+    for (const key of Object.keys(vars)) {
+      if (!BEHAVIOR_VAR_KEY_RE.test(key)) continue
+      const value = safeBehaviorVarValue(vars[key])
+      if (value) decls.push(`${key}: ${value}`)
+    }
+  }
+  const bgToken = state === 'hover' ? '--an-wb-hover' : '--an-wb-selected'
+  decls.push(
+    `opacity: var(${prefix}-opacity)`,
+    `transform: scale(var(${prefix}-scale))`,
+    `transition: var(${prefix}-transition)`,
+    `cursor: var(${prefix}-cursor)`,
+    `background-color: var(${bgToken})`,
+  )
+  return `[data-h6-behavior]:${state} { ${decls.join('; ')} }`
+}
+
+/** 行为层渲染：读描述符 behavior，输出悬停/点击态 CSS；无行为层或全禁用返回空串 */
+export function behaviorStyleOf(descriptor: unknown): string {
+  if (!descriptor || typeof descriptor !== 'object') return ''
+  const behavior = (descriptor as Record<string, unknown>).behavior
+  if (!behavior || typeof behavior !== 'object') return ''
+  return [
+    behaviorStateStyle('hover', (behavior as Record<string, unknown>).hover),
+    behaviorStateStyle('active', (behavior as Record<string, unknown>).active),
+  ].filter(Boolean).join('\n')
+}
+
+let behaviorStyleSeq = 0
+/** 真实板块接线：优先显式参数，否则从当前 Board 实例的 node.data.blockAppearance 读取行为层 */
+function behaviorDescriptorOf(params: Record<string, unknown>): unknown {
+  const explicit = params.behavior || params.blockAppearance || (params.composer as Record<string, unknown> | undefined)?.behavior
+  if (explicit && typeof explicit === 'object') return (explicit as Record<string, unknown>).behavior ? explicit : { behavior: explicit }
+  const inst = getCurrentInstance() as any
+  let cur = inst
+  for (let i = 0; cur && i < 4; i++) {
+    const node = cur.props?.node
+    if (node && typeof node === 'object') {
+      const data = node.data
+      const widgets = node.widgetValues
+      if (data && typeof data === 'object' && data.blockAppearance) return data.blockAppearance
+      if (widgets && typeof widgets === 'object' && widgets.blockAppearance) return widgets.blockAppearance
+    }
+    cur = cur.parent
+  }
+  return null
+}
+
+function behaviorPanelInjection(params: Record<string, unknown>): { attrs: Record<string, unknown>; styleNode: VNodeChild | null } {
+  const css = behaviorStyleOf(behaviorDescriptorOf(params))
+  if (!css) return { attrs: {}, styleNode: null }
+  const id = `h6b-${++behaviorStyleSeq}`
+  return {
+    attrs: { 'data-h6-behavior': id },
+    styleNode: h('style', { 'data-h6-behavior-css': '' }, css.replaceAll('[data-h6-behavior]', `[data-h6-behavior="${id}"]`)),
+  }
 }
 
 function stateBlock(state: string, error: string, loadingText: string, empty: { title?: string; hint?: string } | undefined): VNodeChild | null {
@@ -2848,10 +2927,12 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
       s.badge ? h('span', { class: 'an-wb-chat__suggestion-badge' }, str(s.badge)) : null,
     ]))
   }
+  const behavior = behaviorPanelInjection(p as unknown as Record<string, unknown>)
   return h('div', {
     class: ['an-wb', 'an-wb-chat', `an-wb--${state}`],
     'data-panel': 'workbench.agentChat',
     ...partAttrs(p),
+    ...behavior.attrs,
     'data-scroll-key': str(p.scrollKey),
     onVnodeMounted: (vn: { el?: unknown }) => {
       const el = vn?.el as HTMLElement | null
@@ -2866,6 +2947,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
       if (el) detachChatScroll(el)
     },
   }, [
+    behavior.styleNode,
     h('header', { class: 'an-wb__head an-wb-chat__head' }, [
       str(partBrand(p)) ? h('strong', { class: 'an-wb-chat__logo' }, str(partBrand(p))) : null,
       // 原版：标题为空时只留蓝色 logo，不回退「新任务」占位文案
@@ -3348,7 +3430,9 @@ function renderTaskList(params: TaskListParams): VNodeChild {
   const view = p.view === 'blueprint' ? 'blueprint' : 'tasks'
   const projects = Array.isArray(p.projects) ? p.projects : []
   const bp = p.blueprint
-  return h('div', { class: ['an-wb', 'an-wb-tasklist', `an-wb--${state}`], 'data-panel': 'workbench.taskList', ...partAttrs(p) }, [
+  const behavior = behaviorPanelInjection(p as unknown as Record<string, unknown>)
+  return h('div', { class: ['an-wb', 'an-wb-tasklist', `an-wb--${state}`], 'data-panel': 'workbench.taskList', ...partAttrs(p), ...behavior.attrs }, [
+    behavior.styleNode,
     h('header', { class: 'an-wb__head' }, [
       str(partBrand(p)) ? h('strong', { class: 'an-wb-part-brand' }, str(partBrand(p))) : null,
       str(p.badge) ? h('span', { class: 'an-wb-chat__badge' }, str(p.badge)) : null,
@@ -3497,7 +3581,9 @@ function renderContext(params: ContextParams): VNodeChild {
   const state = normalizeWorkbenchState(p.state)
   const files = Array.isArray(p.files) ? p.files : []
   const tools = Array.isArray(p.tools) ? p.tools : []
-  return h('div', { class: ['an-wb', 'an-wb-context', `an-wb--${state}`], 'data-panel': 'workbench.context', ...partAttrs(p) }, [
+  const behavior = behaviorPanelInjection(p as unknown as Record<string, unknown>)
+  return h('div', { class: ['an-wb', 'an-wb-context', `an-wb--${state}`], 'data-panel': 'workbench.context', ...partAttrs(p), ...behavior.attrs }, [
+    behavior.styleNode,
     h('header', { class: 'an-wb__head' }, [
       str(partBrand(p)) ? h('strong', { class: 'an-wb-part-brand' }, str(partBrand(p))) : null,
       p.tabs?.length ? partTabs(p.tabs, p.activeTab, p.onTab) : (str(p.title) && str(p.title) !== str(partBrand(p)) ? h('strong', { class: 'an-wb__title' }, str(p.title)) : null),

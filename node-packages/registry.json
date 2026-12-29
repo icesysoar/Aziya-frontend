@@ -1,29 +1,9 @@
 {
   "contract": "11",
-  "generatedAt": "2026-12-27T07:59:46.920Z",
+  "generatedAt": "2026-12-29T03:43:29.698Z",
   "root": "E:\\WorkBuddy\\Aziya_node\\Aziya_frontend\\node-packages",
   "note": "壳生成，勿手改；登记写在各包 package.json（types/workflows/permissions/server）",
   "packages": [
-    {
-      "id": "example-node",
-      "name": "示例节点包",
-      "version": "1.0.0",
-      "types": [
-        "example.hello"
-      ],
-      "workflows": [
-        {
-          "file": "workflows/my-hello.json",
-          "page": "my-hello",
-          "nodes": 1,
-          "edges": 0
-        }
-      ],
-      "permissions": [],
-      "server": true,
-      "state": "active",
-      "blockedBy": []
-    },
     {
       "id": "h6-canonical-nodes",
       "name": "规范节点包",
@@ -49,6 +29,114 @@
           "page": "h6-canonical-nodes",
           "nodes": 4,
           "edges": 3
+        }
+      ],
+      "permissions": [],
+      "server": true,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "core-data-table",
+      "name": "表格预览节点包",
+      "version": "1.0.0",
+      "types": [
+        "core.data.table"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/core-data-table.json",
+          "page": "core-data-table",
+          "nodes": 1,
+          "edges": 0
+        },
+        {
+          "file": "workflows/core-data-table-upstream.json",
+          "page": "core-data-table-upstream",
+          "nodes": 2,
+          "edges": 1
+        }
+      ],
+      "permissions": [],
+      "server": true,
+      "state": "active",
+      "blockedBy": [],
+      "dependencies": [
+        {
+          "id": "h6-canonical-nodes",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "core-file-io",
+      "name": "文件读写节点包",
+      "version": "1.0.0",
+      "types": [
+        "core.file.read",
+        "core.file.write"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/core-file-io.json",
+          "page": "core-file-io",
+          "nodes": 2,
+          "edges": 1
+        },
+        {
+          "file": "workflows/core-file-io-table.json",
+          "page": "core-file-io-table",
+          "nodes": 2,
+          "edges": 1
+        }
+      ],
+      "permissions": [
+        "files.read",
+        "files.write"
+      ],
+      "server": true,
+      "state": "active",
+      "blockedBy": [],
+      "dependencies": [
+        {
+          "id": "core-data-table",
+          "version": "1.0.0"
+        }
+      ]
+    },
+    {
+      "id": "core-script-run",
+      "name": "代码节点包",
+      "version": "1.0.0",
+      "types": [
+        "core.script.run"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/core-script-run.json",
+          "page": "core-script-run",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": true,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "example-node",
+      "name": "示例节点包",
+      "version": "1.0.0",
+      "types": [
+        "example.hello"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/my-hello.json",
+          "page": "my-hello",
+          "nodes": 1,
+          "edges": 0
         }
       ],
       "permissions": [],

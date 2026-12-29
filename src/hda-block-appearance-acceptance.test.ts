@@ -273,18 +273,18 @@ describe('T5 验收：右栏编辑器 -> update-node-meta -> 写回 -> JSON 往�
       },
     })
     expect(w.find('[data-block-appearance-editor]').exists()).toBe(true)
-    // 初始无描述符：麦克风在，发送按钮为默认文案
-    expect(w.find('[data-composer-mic]').exists()).toBe(true)
+    // 初始无描述符：中性底子 agent 控件在，发送按钮为默认文案
+    expect(w.find('[data-composer-agent]').exists()).toBe(true)
     const defaultSendLabel = w.find('.an-wb-chat__send').attributes('aria-label')
 
-    await w.find('[data-bae-visible="composer.microphone"]').setValue(false)
+    await w.find('[data-bae-visible="composer.agent"]').setValue(false)
     await w.find('[data-bae-label="composer.send"]').setValue('发出去验收')
 
     const events = w.emitted('update-node-meta') || []
     expect(events.length).toBeGreaterThan(0)
     const [id, patch] = events[events.length - 1] as [string, Record<string, any>]
     expect(id).toBe('wb_composer_1')
-    expect(patch.blockAppearance.controls.microphone.visible).toBe(false)
+    expect(patch.blockAppearance.controls.agent.visible).toBe(false)
     expect(patch.blockAppearance.controls.send.label).toBe('发出去验收')
     expect(patch).not.toHaveProperty('h6PresetId')
     expect(patch).not.toHaveProperty('h6Mix')
@@ -300,7 +300,7 @@ describe('T5 验收：右栏编辑器 -> update-node-meta -> 写回 -> JSON 往�
     expect(preview?.blocks).toHaveLength(1)
     expect(preview?.blocks[0].blockAppearance).toEqual(patch.blockAppearance)
     await w.setProps({ blueprintSelf: { node: roundTripped, appPreview: preview } })
-    expect(w.find('[data-composer-mic]').exists()).toBe(false)
+    expect(w.find('[data-composer-agent]').exists()).toBe(false)
     expect(w.find('.an-wb-chat__send').attributes('aria-label')).toBe('发出去验收')
     w.unmount()
   })
@@ -343,7 +343,7 @@ describe('T5 验收：未带描述符旧图与默认预设一致', () => {
       legacy.unmount()
       explicitNull.unmount()
     }
-    // 输入栏默认控件顺序/默认文案与默认预设一致（fifth 无麦克风；workbuddy 按预设槽位顺序校验六控件）
+    // 输入栏默认控件顺序/默认文案与中性底子一致（旧预设 id 均脱钩到同一中性底子）
     const composer = render('canonical::composer::1', { preset: 'fifth' })
     expect(controlOrder(composer.element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'send'])
     expect(composer.find('textarea').attributes('placeholder')).toBe('给 Agent 说点什么…')
@@ -352,8 +352,8 @@ describe('T5 验收：未带描述符旧图与默认预设一致', () => {
     composer.unmount()
 
     const wb = render('canonical::composer::1', { preset: 'workbuddy' })
-    expect(controlOrder(wb.element)).toEqual(['plus', 'agent', 'model', 'autoApprove', 'microphone', 'send'])
-    expect(wb.find('textarea').attributes('placeholder')).toBe('输入消息…')
+    expect(controlOrder(wb.element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'send'])
+    expect(wb.find('textarea').attributes('placeholder')).toBe('给 Agent 说点什么…')
     expect(wb.find('.an-wb-chat__send').attributes('aria-label')).toBe('发送')
     wb.unmount()
   })
@@ -373,9 +373,9 @@ describe('T5 验收：未带描述符旧图与默认预设一致', () => {
     })
     const editor = w.find('[data-block-appearance-editor]')
     expect(editor.exists()).toBe(true)
-    expect((editor.find('[data-bae-visible="composer.microphone"]').element as HTMLInputElement).checked).toBe(true)
-    expect(w.find('[data-composer-mic]').exists()).toBe(true)
-    expect(controlOrder(w.find('[data-app-block="canonical::composer::1"]').element)).toEqual(['plus', 'agent', 'model', 'autoApprove', 'microphone', 'send'])
+    expect((editor.find('[data-bae-visible="composer.agent"]').element as HTMLInputElement).checked).toBe(true)
+    expect(w.find('[data-composer-agent]').exists()).toBe(true)
+    expect(controlOrder(w.find('[data-app-block="canonical::composer::1"]').element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'send'])
     expect(w.find('.an-wb-chat__send').attributes('aria-label')).not.toBe('发出去验收')
     expect(w.emitted('update-node-meta')).toBeUndefined()
     w.unmount()

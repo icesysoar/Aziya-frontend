@@ -4,7 +4,7 @@
 import { defineComponent, h } from 'vue'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
-import { shellWorkbenchPanels } from './workbench-panels.ts'
+import { behaviorStyleOf, shellWorkbenchPanels } from './workbench-panels.ts'
 import { createH6Boards } from '../node-packages/h6-canonical-nodes/boards.mjs'
 import { resolveBoardStyle } from '../node-packages/h6-canonical-nodes/parts.mjs'
 import { PRESET_LAYOUTS } from '../node-packages/h6-canonical-nodes/preset-styles.mjs'
@@ -82,12 +82,12 @@ describe('H6 板块外观描述符：应用态 Board 消费与输入栏控件重
     expect(plain.composer.parts).toEqual({ head: 'default', density: 'normal', radius: 'md', brand: '', composer: 'card' })
   })
 
-  it('2. 不传描述符：按预设默认槽位布局渲染（workbuddy 槽序与六控件齐全）', () => {
+  it('2. 不传描述符：按中性底子默认槽位布局渲染（六槽与五控件齐全）', () => {
     const { render } = createSuite()
     const wb = render('canonical::composer::1', { preset: 'workbuddy' })
     const slots = Array.from((wb.element as HTMLElement).querySelectorAll<HTMLElement>('.an-wb-chat__tools [data-composer-slot]'))
     expect(slots.map((el) => el.getAttribute('data-composer-slot'))).toEqual(['col1', 'col2', 'col3', 'col4', 'col5', 'col6'])
-    expect(slots.map((el) => el.getAttribute('data-composer-control') || '')).toEqual(['plus', 'agent', 'model', 'autoApprove', 'microphone', 'send'])
+    expect(slots.map((el) => el.getAttribute('data-composer-control') || '')).toEqual(['plus', 'autoApprove', 'agent', 'model', '', 'send'])
     expect(wb.find('.an-wb-chat__footer').exists()).toBe(false)
     // 壳渲染器本身：空数组 order 也保持默认顺序兼容
     const empty = mount(defineComponent({ render: () => shellWorkbenchPanels.agentChat({
@@ -139,13 +139,13 @@ describe('H6 板块外观描述符：应用态 Board 消费与输入栏控件重
       preset: 'workbuddy',
       descriptor: { order: ['send', 'microphone', 'bogus', 'plus', 'send'] },
     })
-    expect(controlOrder(w.element)).toEqual(['send', 'microphone', 'plus', 'autoApprove', 'agent', 'model'])
+    expect(controlOrder(w.element)).toEqual(['send', 'plus', 'autoApprove', 'agent', 'model'])
     // 隐藏与重排叠加：隐藏项不占位
     const w2 = render('canonical::composer::1', {
       preset: 'workbuddy',
       descriptor: { order: ['model', 'plus'], controls: { send: { visible: false }, autoApprove: { visible: false } } },
     })
-    expect(controlOrder(w2.element)).toEqual(['model', 'plus', 'agent', 'microphone'])
+    expect(controlOrder(w2.element)).toEqual(['model', 'plus', 'agent'])
     w.unmount(); w2.unmount()
   })
 
@@ -270,7 +270,7 @@ describe('H6 板块外观描述符：应用态 Board 消费与输入栏控件重
       },
     })
     expect(empty.find('.an-wb-chat__title').text()).toBe('空态标题')
-    expect(empty.find('.an-wb-state--empty').text()).toContain('自定义空态文案')
+    expect(empty.find('.an-wb-chat__welcome h1').text()).toBe('空态标题')
     expect(empty.find('[data-wb-ide-shortcuts]').text()).toContain('快捷甲')
     expect(empty.find('[data-wb-ide-shortcuts]').text()).toContain('Ctrl+J')
     hero.unmount(); empty.unmount()
@@ -382,12 +382,12 @@ describe('H6 板块外观描述符：应用态 Board 消费与输入栏控件重
       order: ['send', 'plus'],
       controls: { agent: { visible: false } },
     }) as any
-    expect(mixed.skin).toBe('minimal')
-    expect(mixed.badge).toBe('DeepSeek')
-    expect(mixed.composer.parts.composer).toBe('pill')
+    expect(mixed.skin).toBe('standard')
+    expect(mixed.badge).toBe('本壳')
+    expect(mixed.composer.parts.composer).toBe('card')
     expect(mixed.composer.placeholder).toBe('描述符占位')
-    expect(mixed.composer.modelLabel).toBe('qwen3-235b-a22b-thinking-2507 本轮模型')
-    expect(mixed.conversation.emptyText).toBe('给 DeepSeek 发送消息…')
+    expect(mixed.composer.modelLabel).toBe('Hy4.1 flash')
+    expect(mixed.conversation.emptyText).toBe('开始与 Agent 对话')
     expect(mixed.order).toEqual(['send', 'plus'])
     expect(mixed.descriptor).toBeTruthy()
     expect(mixed.appearance).toBeTruthy()
@@ -399,7 +399,7 @@ describe('H6 板块外观描述符：应用态 Board 消费与输入栏控件重
       descriptor: { text: { placeholder: '描述符合并占位' }, order: ['send', 'plus'], controls: { agent: { visible: false } } },
     })
     expect(w.find('textarea').attributes('placeholder')).toBe('描述符合并占位')
-    expect(w.find('[data-composer-model]').text()).toContain('qwen3-235b')
+    expect(w.find('[data-composer-model]').text()).toContain('Hy4.1 flash')
     expect(w.find('[data-composer-agent]').exists()).toBe(false)
     expect(controlOrder(w.element)).toEqual(['send', 'plus', 'autoApprove', 'model'])
     w.unmount()
@@ -436,23 +436,17 @@ describe('H6 板块外观描述符：应用态 Board 消费与输入栏控件重
     w.unmount()
   })
 
-  it('15. 未给 layout.slots：boards 按节点预设转发 PRESET_LAYOUTS 固定槽位（五预设）', () => {
+  it('15. 未给 layout.slots：boards 按中性底子转发 PRESET_LAYOUTS 固定槽位（五预设入口收敛）', () => {
     const presetIds = ['fifth', 'workbuddy', 'deepseek', 'trae', 'evox']
-    const expected: Record<string, string[]> = {
-      fifth: ['plus', 'autoApprove', 'agent', 'model', '', 'send'],
-      workbuddy: ['plus', 'agent', 'model', 'autoApprove', 'microphone', 'send'],
-      deepseek: ['plus', 'autoApprove', 'model', '', 'microphone', 'send'],
-      trae: ['plus', 'agent', '', 'model', '', 'send'],
-      evox: ['plus', 'autoApprove', 'model', '', '', 'send'],
-    }
+    const expected = ['plus', 'autoApprove', 'agent', 'model', '', 'send']
     const layouts = PRESET_LAYOUTS as Record<string, { slots: Array<{ id: string; control?: string }> }>
     for (const preset of presetIds) {
       const { render } = createSuite()
       const w = render('canonical::composer::1', { preset })
       const slots = Array.from((w.element as HTMLElement).querySelectorAll<HTMLElement>('.an-wb-chat__tools [data-composer-slot]'))
-      expect(slots.map((el) => el.getAttribute('data-composer-slot')), `${preset} 槽位`).toEqual(layouts[preset].slots.map((s) => s.id))
-      expect(slots.map((el) => el.getAttribute('data-composer-control') || ''), `${preset} 控件落位`).toEqual(expected[preset])
-      expect(Array.from((w.element as HTMLElement).querySelectorAll<HTMLElement>('[data-composer-control]')).map((el) => el.getAttribute('data-composer-control')), `${preset} 无重复`).toEqual(expected[preset].filter(Boolean))
+      expect(slots.map((el) => el.getAttribute('data-composer-slot')), `${preset} 槽位`).toEqual(layouts.fifth.slots.map((s) => s.id))
+      expect(slots.map((el) => el.getAttribute('data-composer-control') || ''), `${preset} 控件落位`).toEqual(expected)
+      expect(Array.from((w.element as HTMLElement).querySelectorAll<HTMLElement>('[data-composer-control]')).map((el) => el.getAttribute('data-composer-control')), `${preset} 无重复`).toEqual(expected.filter(Boolean))
       w.unmount()
     }
   })
@@ -460,7 +454,7 @@ describe('H6 板块外观描述符：应用态 Board 消费与输入栏控件重
   it('16. 未给 layout 且描述符给 order：保留旧兼容路径', () => {
     const { render } = createSuite()
     const w = render('canonical::composer::1', { preset: 'workbuddy', descriptor: { order: ['send', 'plus'] } })
-    expect(controlOrder(w.element)).toEqual(['send', 'plus', 'autoApprove', 'agent', 'model', 'microphone'])
+    expect(controlOrder(w.element)).toEqual(['send', 'plus', 'autoApprove', 'agent', 'model'])
     expect(w.findAll('[data-composer-slot]').length).toBe(0)
     w.unmount()
   })
@@ -506,6 +500,110 @@ describe('H6 板块外观描述符：应用态 Board 消费与输入栏控件重
     expect(w.find('[data-composer-menu="model"] [data-action="m3"]').attributes('disabled')).toBeDefined()
     expect(w.find('[data-composer-menu="plus"] [data-action="t1"]').exists()).toBe(false)
     expect(w.find('[data-composer-menu="model"] [data-action="m1"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('18. behaviorStyleOf 空输入/无行为层/全禁用一律返回空串', () => {
+    expect(behaviorStyleOf(undefined)).toBe('')
+    expect(behaviorStyleOf(null)).toBe('')
+    expect(behaviorStyleOf('not-an-object')).toBe('')
+    expect(behaviorStyleOf({})).toBe('')
+    expect(behaviorStyleOf({ behavior: null })).toBe('')
+    expect(behaviorStyleOf({ behavior: {} })).toBe('')
+    expect(behaviorStyleOf({ behavior: { hover: { enabled: false }, active: { enabled: false } } })).toBe('')
+  })
+
+  it('19. 行为层悬停/点击态落到四块真实板块 DOM/CSS；无 behavior 时无任何行为节点', () => {
+    const descriptor = {
+      behavior: {
+        hover: { enabled: true, opacity: 0.86, scale: 1.02, transition: 'all 180ms ease', cursor: 'pointer', vars: { '--an-wb-hover': 'var(--an-wb-accent)' } },
+        active: { enabled: true, opacity: 0.72, scale: 0.98, transition: 'all 90ms ease', cursor: 'grab', vars: { '--an-wb-selected': 'var(--an-wb-hover)' } },
+      },
+    }
+    const css = behaviorStyleOf(descriptor)
+    expect(css).toContain('[data-h6-behavior]:hover')
+    expect(css).toContain('[data-h6-behavior]:active')
+    expect(css).toContain('--an-h6-hover-opacity: 0.86')
+    expect(css).toContain('--an-h6-active-scale: 0.98')
+    expect(css).toContain('cursor: pointer')
+    expect(css).toContain('cursor: grab')
+
+    const { render } = createSuite()
+    for (const type of TYPES) {
+      const w = render(type, { preset: 'fifth', descriptor })
+      const root = w.element as HTMLElement
+      const panel = root.querySelector<HTMLElement>('[data-h6-behavior]')
+      expect(panel, `${MAP[type]} 行为标记`).toBeTruthy()
+      const node = root.querySelector<HTMLStyleElement>('style[data-h6-behavior-css]')
+      expect(node, `${MAP[type]} 行为 CSS 标签`).toBeTruthy()
+      const text = node!.textContent || ''
+      expect(text).toContain(`[data-h6-behavior="${panel!.getAttribute('data-h6-behavior')}"]:hover`)
+      expect(text).toContain(`[data-h6-behavior="${panel!.getAttribute('data-h6-behavior')}"]:active`)
+      expect(text).toContain('opacity: var(--an-h6-hover-opacity)')
+      expect(text).toContain('opacity: var(--an-h6-active-opacity)')
+      expect(text).toContain('transform: scale(var(--an-h6-hover-scale))')
+      expect(text).toContain('transform: scale(var(--an-h6-active-scale))')
+      expect(text).toContain('cursor: pointer')
+      expect(text).toContain('cursor: grab')
+      expect(root.querySelector('style[data-h6-block-appearance-css]')).toBeNull()
+      w.unmount()
+    }
+    const plain = render('canonical::composer::1', { preset: 'fifth' })
+    expect((plain.element as HTMLElement).querySelector('[data-h6-behavior]')).toBeNull()
+    expect((plain.element as HTMLElement).querySelector('style[data-h6-behavior-css]')).toBeNull()
+    plain.unmount()
+  })
+
+  it('20. 行为层变量与底色全部走 --an-* 变量，不写死色值', () => {
+    const css = behaviorStyleOf({
+      behavior: {
+        hover: { opacity: 0.9, vars: { '--an-wb-hover': 'var(--an-wb-accent)' } },
+        active: { opacity: 0.7, vars: { '--an-wb-selected': 'var(--an-wb-hover)' } },
+      },
+    })
+    expect(css).toContain('--an-h6-hover-opacity: 0.9')
+    expect(css).toContain('--an-h6-active-opacity: 0.7')
+    expect(css).toContain('--an-wb-hover: var(--an-wb-accent)')
+    expect(css).toContain('--an-wb-selected: var(--an-wb-hover)')
+    expect(css).toContain('var(--an-wb-hover)')
+    expect(css).toContain('var(--an-wb-selected)')
+    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b/i)
+    expect(css).not.toMatch(/rgba?\(/i)
+  })
+
+  it('21. 非法/危险 CSS 与变量名不穿透到行为层输出与真实板块', () => {
+    const descriptor = {
+      behavior: {
+        hover: {
+          enabled: true,
+          opacity: 0.9,
+          transition: 'all 1s; } body { display: none',
+          cursor: 'expression(alert(1))',
+          vars: {
+            '--an-wb-selected': 'var(--an-wb-accent)',
+            '--an-wb-hover': 'url(javascript:alert(1))',
+            '--an-wb-text': 'red; background: url(javascript:evil)',
+            color: 'red',
+            '--evil': 'x',
+            '--an-inject': '@import url(https://evil.test/x.css)',
+          },
+        },
+        active: { enabled: false },
+      },
+    }
+    const css = behaviorStyleOf(descriptor)
+    expect(css).toContain('opacity: var(--an-h6-hover-opacity)')
+    expect(css).toContain('--an-wb-selected: var(--an-wb-accent)')
+    for (const bad of ['javascript:', 'url(', 'expression(', '@import', '<script', '</style', 'color: red', '--evil:', 'display: none; }']) {
+      expect(css).not.toContain(bad)
+    }
+    const { render } = createSuite()
+    const w = render('canonical::composer::1', { preset: 'fifth', descriptor })
+    const text = (w.element as HTMLElement).querySelector('style[data-h6-behavior-css]')?.textContent || ''
+    expect(text).toContain('var(--an-wb-accent)')
+    for (const bad of ['javascript:', 'url(', 'expression(', '@import', '<script', '</style', 'color: red', '--evil:', 'display: none; }']) {
+      expect(text).not.toContain(bad)
+    }
     w.unmount()
   })
 })

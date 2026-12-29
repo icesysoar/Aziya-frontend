@@ -1,31 +1,43 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import {
+  BEHAVIOR_STATES,
   COMPOSER_CONTROL_IDS,
+  CONTENT_MAP_KEYS,
   ELEMENT_IDS,
   ELEMENT_SHAPE_ENUMS,
   MENU_ORDER_KEYS,
+  SKIN_ENUMS,
   normalizeBlockAppearance,
 } from '../node-packages/h6-canonical-nodes/block-appearance.mjs'
 import IconPickerDialog from './ui-IconPickerDialog.vue'
 import ComposerSlotGrid from './ui-ComposerSlotGrid.vue'
 import MenuOrderPanel from './ui-MenuOrderPanel.vue'
 import { listIconPool } from './workbench-icon-pool.ts'
+import {
+  applyAppearanceTemplate,
+  listAppearanceTemplates,
+  saveAppearanceTemplate,
+  type AppearanceTemplate,
+} from './core-appearance-template-store.ts'
 
-// T3 板块外观自由编辑器：只产描述符（经 normalizeBlockAppearance 归一化）并从 update 上抛，
-// 不直接读写节点数据。底稿留在组件内，归一化后的白名单结果才出门。
+// T5 四层编辑器（结构 / 形态 / 内容 / 行为）：
+// 只产描述符（经 normalizeBlockAppearance 归一化）并从 update 上抛，不直接读写节点数据。
+// 一件事只有一个入口：layout/order/hidden 在结构，geometry/skin/style 在形态，
+// 文案/图标在内容，behavior 在行为；layout 与 elements 两段互不引用、互不写入。
 
 type BlockKey = 'sessionList' | 'conversation' | 'composer' | 'context'
 type MenuKey = 'tools' | 'autoMenu' | 'agentMenu' | 'modelMenu'
+type BehaviorState = 'hover' | 'active'
 type Draft = Record<string, any>
 
-interface PresetChoice { id: string; label: string }
 interface PartDef { key: string; label: string; kind: 'select' | 'text' | 'toggle'; options?: string[] }
 interface ControlDef { id: string; label: string }
 
 const props = defineProps<{
   blockType: string
   blockLabel?: string
+  /** 兼容既有调用方（RightPanel）；四层模型不再提供基底预设下拉 */
   presetId?: string
   value?: object | null
 }>()
@@ -33,15 +45,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update', payload: Record<string, unknown> | null): void
 }>()
-
-const BASE_PRESETS: PresetChoice[] = [
-  { id: 'fifth', label: '本壳' },
-  { id: 'workbuddy', label: 'WorkBuddy' },
-  { id: 'deepseek', label: 'DeepSeek' },
-  { id: 'trae', label: 'Trae' },
-  { id: 'evox', label: 'EvoX' },
-]
-const BASE_IDS = BASE_PRESETS.map((p) => p.id)
 
 const BLOCK_LABELS: Record<BlockKey, string> = {
   sessionList: '会话列表',
@@ -144,6 +147,14 @@ const CONTROLS_BY_BLOCK: Record<BlockKey, ControlDef[]> = {
   ],
 }
 
+/** content 层文案键（与 parts.barLabel / controls[].label 不重叠，避免同一件事两个入口） */
+const CONTENT_KEYS_BY_BLOCK: Record<BlockKey, string[]> = {
+  sessionList: ['title', 'emptyText', 'searchPlaceholder', 'searchShortcut', 'newLabel', 'projectName', 'emptyTitle', 'emptyDetail'],
+  conversation: ['title', 'emptyText', 'emptyTitle', 'emptyDetail', 'placeholder', 'approvalLabel', 'agentLabel', 'modelLabel'],
+  composer: ['placeholder', 'sendLabel', 'approvalLabel', 'agentLabel', 'modelLabel'],
+  context: ['title', 'emptyTitle', 'emptyDetail', 'searchPlaceholder'],
+}
+
 const MENU_BY_CONTROL: Record<string, MenuKey> = {
   plus: 'tools',
   autoApprove: 'autoMenu',
@@ -160,6 +171,8 @@ const MENU_LABELS: Record<MenuKey, string> = {
 
 const ALIGN_OPTIONS = ['left', 'center', 'right']
 const RADIUS_OPTIONS = ['none', 'sm', 'md', 'lg', 'xl', 'pill']
+const BEHAVIOR_CURSORS = ['pointer', 'default', 'not-allowed', 'grab', 'text']
+const BEHAVIOR_TRANSITIONS = ['', '90ms ease', '120ms ease', '150ms ease', '250ms ease']
 
 function isRecord(v: unknown): v is Draft {
   return !!v && typeof v === 'object' && !Array.isArray(v)
@@ -184,24 +197,48 @@ const blockTitle = computed(() => (props.blockLabel && props.blockLabel.trim()) 
 
 const draft = ref<Draft>({})
 const varRows = ref<Array<{ key: string; value: string }>>([])
+const behaviorVarRows = ref<Record<BehaviorState, Array<{ key: string; value: string }>>>({
+  hover: [], active: [],
+})
 const elementPicker = ref('')
-// A2 图标选择器：icons 唯一数据源取自 A1 图标池；面板开合按控件 key 记录
+// A2 图标选择器：icons 唯一数据源取自 A1 图标池；面板开合按控件 key / content 键记录
 const iconPool: string[] = listIconPool('all')
 const iconPickerFor = ref('')
+const contentIconPickerFor = ref('')
+const contentPicker = ref('')
+const addedContentKeys = ref<string[]>([])
 // C2 菜单面板的子菜单搜索开关：契约无持久字段，作为组件本地状态承接 update:search
 const menuSearch = ref<Record<MenuKey, boolean>>({ tools: false, autoMenu: false, agentMenu: false, modelMenu: false })
+
+// T3 模板库 UI 状态
+const templateName = ref('')
+const templates = ref<AppearanceTemplate[]>([])
+const selectedTemplateId = ref('')
+const templateStatus = ref('')
+const templateDroppedKeys = ref<string[]>([])
 let lastEmitted = ''
+
+function syncLocalRows() {
+  const style = draft.value.style
+  const vars = isRecord(style) && isRecord(style.vars) ? (style.vars as Draft) : {}
+  varRows.value = Object.keys(vars).map((key) => ({ key, value: String(vars[key]) }))
+  for (const state of BEHAVIOR_STATES as BehaviorState[]) {
+    const behaviorState = isRecord(draft.value.behavior) ? draft.value.behavior[state] : null
+    const bVars = isRecord(behaviorState) && isRecord(behaviorState.vars) ? (behaviorState.vars as Draft) : {}
+    behaviorVarRows.value[state] = Object.keys(bVars).map((key) => ({ key, value: String(bVars[key]) }))
+  }
+}
 
 function applyExternal(raw: unknown) {
   const norm = normalizeValue(raw)
   draft.value = norm ? clonePlain(norm) : {}
-  const style = draft.value.style
-  const vars = isRecord(style) && isRecord(style.vars) ? (style.vars as Draft) : {}
-  varRows.value = Object.keys(vars).map((key) => ({ key, value: String(vars[key]) }))
+  syncLocalRows()
 }
 
 applyExternal(props.value)
 lastEmitted = JSON.stringify(normalizeValue(props.value) ?? null)
+templates.value = listAppearanceTemplates()
+if (templates.value.length) selectedTemplateId.value = templates.value[0].id
 
 watch(
   () => props.value,
@@ -212,9 +249,7 @@ watch(
     if (snap === lastEmitted) return
     lastEmitted = snap
     draft.value = norm ? clonePlain(norm) : {}
-    const style = draft.value.style
-    const vars = isRecord(style) && isRecord(style.vars) ? (style.vars as Draft) : {}
-    varRows.value = Object.keys(vars).map((key) => ({ key, value: String(vars[key]) }))
+    syncLocalRows()
   },
   { deep: true },
 )
@@ -241,28 +276,63 @@ function eventChecked(e: Event): boolean {
   return !!(target && target.checked)
 }
 
-/* ── 基底预设 ─────────────────────────────────────────────── */
-const baseValue = computed(() => {
-  const b = draft.value.base
-  if (typeof b === 'string' && BASE_IDS.includes(b)) return b
-  if (typeof props.presetId === 'string' && BASE_IDS.includes(props.presetId)) return props.presetId
-  return BASE_IDS[0]
-})
+/* ── T3 模板库：存 / 取 / 套用 ────────────────────────────── */
+function refreshTemplates(preferId?: string) {
+  templates.value = listAppearanceTemplates()
+  if (preferId && templates.value.some((t) => t.id === preferId)) selectedTemplateId.value = preferId
+  else if (!templates.value.some((t) => t.id === selectedTemplateId.value)) {
+    selectedTemplateId.value = templates.value[0]?.id ?? ''
+  }
+}
 
-function onBaseChange(e: Event) {
-  const v = eventValue(e)
-  if (BASE_IDS.includes(v)) draft.value.base = v
-  else delete draft.value.base
+function onTemplateSave() {
+  const name = templateName.value.trim() || `${blockTitle.value} 模板`
+  const existing = templates.value.find((t) => t.name === name)
+  const payload = normalizeBlockAppearance(clonePlain(isRecord(draft.value) ? draft.value : {}))
+  const saved = saveAppearanceTemplate({
+    id: existing?.id ?? `tpl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    name,
+    descriptor: payload ?? {},
+  })
+  if (!saved) {
+    templateStatus.value = '保存失败：模板名或描述符不合法'
+    return
+  }
+  refreshTemplates(saved.id)
+  templateName.value = ''
+  templateDroppedKeys.value = []
+  templateStatus.value = `已存模板「${saved.name}」`
+}
+
+function onTemplateList() {
+  refreshTemplates()
+  templateStatus.value = templates.value.length ? `已取回 ${templates.value.length} 个模板` : '模板库为空'
+}
+
+function onTemplateApply() {
+  const result = applyAppearanceTemplate(selectedTemplateId.value, props.blockType)
+  if (!result.ok) {
+    templateStatus.value = result.reason || '套用失败：模板不存在'
+    templateDroppedKeys.value = []
+    return
+  }
+  const next = normalizeValue(result.descriptor)
+  draft.value = next ? clonePlain(next) : {}
+  syncLocalRows()
+  templateDroppedKeys.value = [...result.droppedKeys]
+  templateStatus.value = result.droppedKeys.length
+    ? `已套用模板，丢弃 ${result.droppedKeys.length} 项不适用键`
+    : '已套用模板，无丢弃项'
   commit()
 }
 
-/* ── 积木 / 零件 ─────────────────────────────────────────── */
+/* ── 形态层：皮肤具名档位 + 积木零件 ──────────────────────── */
 const partDefs = computed<PartDef[]>(() => PARTS_BY_BLOCK[blockKey.value])
 const skinValue = computed(() => (typeof draft.value.skin === 'string' ? draft.value.skin : ''))
 
-function onSkinInput(e: Event) {
-  const v = eventValue(e).trim()
-  if (v) draft.value.skin = v
+function onSkinTierChange(e: Event) {
+  const v = eventValue(e)
+  if ((SKIN_ENUMS as readonly string[]).includes(v)) draft.value.skin = v
   else delete draft.value.skin
   commit()
 }
@@ -302,7 +372,7 @@ function onPartToggle(key: string, e: Event) {
   commit()
 }
 
-/* ── 控件 ─────────────────────────────────────────────────── */
+/* ── 结构层：控件顺序与显隐 / 内容层：控件文案与图标 ───────── */
 const controlDefs = computed<ControlDef[]>(() => CONTROLS_BY_BLOCK[blockKey.value])
 const controlIds = computed(() => controlDefs.value.map((c) => c.id))
 
@@ -381,13 +451,20 @@ function onControlIcon(id: string, e: Event) {
   commit()
 }
 
-/* ── A2 图标选择器（回写 control.icon）────────────────────── */
+/* ── A2 图标选择器（回写 control.icon / content.icons）─────── */
 function toggleIconPicker(id: string) {
+  contentIconPickerFor.value = ''
   iconPickerFor.value = iconPickerFor.value === id ? '' : id
+}
+
+function toggleContentIconPicker(key: string) {
+  iconPickerFor.value = ''
+  contentIconPickerFor.value = contentIconPickerFor.value === key ? '' : key
 }
 
 function closeIconPicker() {
   iconPickerFor.value = ''
+  contentIconPickerFor.value = ''
 }
 
 function onIconPick(id: string, value: string) {
@@ -399,7 +476,7 @@ function onIconPick(id: string, value: string) {
   commit()
 }
 
-/* ── 菜单项（composer：plus/autoApprove/agent/model）──────── */
+/* ── 菜单：结构管顺序/显隐/增删/id，内容管文字 ────────────── */
 function menuAttr(controlId: string): string {
   return MENU_BY_CONTROL[controlId] ?? ''
 }
@@ -468,20 +545,18 @@ function updateMenuForControl(controlId: string, index: number, field: 'id' | 'l
   commit()
 }
 
-/* ── C1 输入栏槽位网格（layout.slots，不触碰 elements 皮肤段）── */
+/* ── C1 输入栏槽位网格（只写 layout.slots，不触碰 elements）── */
 const isComposer = computed(() => blockKey.value === 'composer')
 const composerControls = computed<string[]>(() => [...COMPOSER_CONTROL_IDS])
 const composerLayout = computed<unknown>(() => (isRecord(draft.value.layout) ? draft.value.layout : null))
 
 function onComposerLayoutUpdate(next: { slots: Array<{ id: string; control?: string }> } | null) {
   if (next && Array.isArray(next.slots) && next.slots.length) {
-    // 只替换 layout.slots：align/gap/padding/maxWidth 等既有字段原样保留
     const layout = ensureRecord(draft.value, 'layout')
     layout.slots = next.slots.map((slot) => (
       slot.control ? { id: slot.id, control: slot.control } : { id: slot.id }
     ))
   } else {
-    // null（全部清空/无合法分配）→ 删 slots；layout 无其它字段时整体删除
     const layout = draft.value.layout
     if (isRecord(layout)) {
       delete layout.slots
@@ -514,13 +589,11 @@ function mergeMenuOrderList(current: unknown[], ordered: unknown[]): unknown[] {
     const base = current[idx]
     if (!isRecord(base)) continue
     used.add(idx)
-    // 只更新顺序 / visible（必要时 disabled），description/group/provider/variant/context 等原样保留
     const merged = clonePlain(base) as Draft
     if (typeof entry.visible === 'boolean') merged.visible = entry.visible
     if (typeof entry.disabled === 'boolean') merged.disabled = entry.disabled
     next.push(merged)
   }
-  // 面板归一化时丢弃的条目（如尚未填 id 的草稿行）保持原相对顺序留在末尾
   current.forEach((item, idx) => {
     if (!used.has(idx)) next.push(item)
   })
@@ -550,7 +623,63 @@ function onMenuSearchUpdate(next: Record<MenuKey, boolean>) {
   }
 }
 
-/* ── 元素级混搭（跨预设取单个元素的外观）────────────────────── */
+/* ── 内容层：content.labels / content.icons ───────────────── */
+const contentKeys = computed(() => CONTENT_KEYS_BY_BLOCK[blockKey.value])
+const contentRows = computed(() => {
+  const content = isRecord(draft.value.content) ? draft.value.content : {}
+  const keys = new Set<string>(addedContentKeys.value.filter((k) => contentKeys.value.includes(k)))
+  for (const mapKey of CONTENT_MAP_KEYS) {
+    const map = content[mapKey]
+    if (isRecord(map)) for (const key of Object.keys(map)) keys.add(key)
+  }
+  return [...keys]
+})
+
+function addContentRow() {
+  const key = contentPicker.value
+  if (!key || !contentKeys.value.includes(key)) return
+  if (!addedContentKeys.value.includes(key)) addedContentKeys.value.push(key)
+  contentPicker.value = ''
+}
+
+function removeContentRow(key: string) {
+  addedContentKeys.value = addedContentKeys.value.filter((k) => k !== key)
+  const content = draft.value.content
+  if (!isRecord(content)) return
+  for (const mapKey of CONTENT_MAP_KEYS) {
+    const map = content[mapKey]
+    if (isRecord(map)) delete map[key]
+  }
+  if (CONTENT_MAP_KEYS.every((mapKey) => !isRecord(content[mapKey]) || !Object.keys(content[mapKey]).length)) {
+    delete draft.value.content
+  }
+  commit()
+}
+
+function contentField(mapKey: 'labels' | 'icons', key: string): string {
+  const content = draft.value.content
+  if (!isRecord(content) || !isRecord(content[mapKey])) return ''
+  const v = content[mapKey][key]
+  return typeof v === 'string' ? v : ''
+}
+
+function setContentField(mapKey: 'labels' | 'icons', key: string, e: Event) {
+  const v = eventValue(e)
+  const content = ensureRecord(draft.value, 'content')
+  const map = ensureRecord(content, mapKey)
+  if (v) map[key] = v
+  else delete map[key]
+  if (!Object.keys(map).length) delete content[mapKey]
+  if (!Object.keys(content).length) delete draft.value.content
+  commit()
+}
+
+function onContentIconPick(key: string, value: string) {
+  setContentField('icons', key, { target: { value } } as unknown as Event)
+  contentIconPickerFor.value = ''
+}
+
+/* ── 元素级覆盖（结构：显隐 / 形态：形状·几何 / 内容：文字 / 样式逃生舱：CSS）── */
 const ELEMENT_LABELS: Record<string, string> = {
   'window.frame': '窗口外框',
   'window.header': '窗口标题栏',
@@ -624,9 +753,10 @@ function elementEntry(id: string): Draft {
   return isRecord(entry) ? entry : {}
 }
 
-function elementFrom(id: string): string {
-  const v = elementEntry(id).from
-  return typeof v === 'string' && BASE_IDS.includes(v) ? v : ''
+function ensureElementEntry(id: string): Draft {
+  const elements = ensureRecord(draft.value, 'elements')
+  if (!isRecord(elements[id])) elements[id] = {}
+  return elements[id] as Draft
 }
 
 function elementShape(id: string): string {
@@ -645,6 +775,18 @@ function elementGeometry(id: string, field: 'height' | 'width'): string {
   return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : ''
 }
 
+function elementTextValue(id: string, field: 'label' | 'title' | 'placeholder'): string {
+  const text = elementEntry(id).text
+  if (!isRecord(text)) return ''
+  const v = text[field]
+  return typeof v === 'string' ? v : ''
+}
+
+function elementCssValue(id: string): string {
+  const style = elementEntry(id).style
+  return isRecord(style) && typeof style.css === 'string' ? style.css : ''
+}
+
 function addElementRow(id: string) {
   if (!id || !(ELEMENT_IDS as string[]).includes(id)) return
   const elements = ensureRecord(draft.value, 'elements')
@@ -660,78 +802,56 @@ function removeElementRow(id: string) {
   commit()
 }
 
-function onElementFrom(id: string, e: Event) {
-  const v = eventValue(e)
-  const elements = ensureRecord(draft.value, 'elements')
-  const entry = isRecord(elements[id]) ? (elements[id] as Draft) : {}
-  if (v) entry.from = v
-  else delete entry.from
-  elements[id] = entry
-  commit()
-}
-
 function onElementShape(id: string, e: Event) {
   const v = eventValue(e)
-  const elements = ensureRecord(draft.value, 'elements')
-  const entry = isRecord(elements[id]) ? (elements[id] as Draft) : {}
+  const entry = ensureElementEntry(id)
   if (v) entry.shape = v
   else delete entry.shape
-  elements[id] = entry
   commit()
 }
 
 function onElementVisible(id: string, e: Event) {
   const on = eventChecked(e)
-  const elements = ensureRecord(draft.value, 'elements')
-  const entry = isRecord(elements[id]) ? (elements[id] as Draft) : {}
+  const entry = ensureElementEntry(id)
   if (on) delete entry.visible
   else entry.visible = false
-  elements[id] = entry
-  commit()
-}
-
-const ELEMENT_SIDES = ['', 'left', 'right', 'inline']
-const ELEMENT_ALIGNS = ['', 'start', 'center', 'end']
-
-function elementSide(id: string): string {
-  const pos = elementEntry(id).position
-  if (!isRecord(pos)) return ''
-  return typeof pos.side === 'string' ? pos.side : ''
-}
-
-function elementAlign(id: string): string {
-  const pos = elementEntry(id).position
-  if (!isRecord(pos)) return ''
-  return typeof pos.align === 'string' ? pos.align : ''
-}
-
-function onElementPosition(id: string, field: 'side' | 'align', e: Event) {
-  const v = eventValue(e)
-  const elements = ensureRecord(draft.value, 'elements')
-  const entry = isRecord(elements[id]) ? (elements[id] as Draft) : {}
-  const position = isRecord(entry.position) ? entry.position : {}
-  if (v) position[field] = v
-  else delete position[field]
-  if (Object.keys(position).length) entry.position = position
-  else delete entry.position
-  elements[id] = entry
   commit()
 }
 
 function onElementGeometry(id: string, field: 'height' | 'width', e: Event) {
   const v = eventValue(e).trim()
-  const elements = ensureRecord(draft.value, 'elements')
-  const entry = isRecord(elements[id]) ? (elements[id] as Draft) : {}
+  const entry = ensureElementEntry(id)
   const geometry = isRecord(entry.geometry) ? entry.geometry : {}
   if (v) geometry[field] = v
   else delete geometry[field]
   if (Object.keys(geometry).length) entry.geometry = geometry
   else delete entry.geometry
-  elements[id] = entry
   commit()
 }
 
-/* ── 几何与布局 ───────────────────────────────────────────── */
+function onElementText(id: string, field: 'label' | 'title' | 'placeholder', e: Event) {
+  const v = eventValue(e)
+  const entry = ensureElementEntry(id)
+  const text = isRecord(entry.text) ? entry.text : {}
+  if (v) text[field] = v
+  else delete text[field]
+  if (Object.keys(text).length) entry.text = text
+  else delete entry.text
+  commit()
+}
+
+function onElementCss(id: string, e: Event) {
+  const v = eventValue(e)
+  const entry = ensureElementEntry(id)
+  const style = isRecord(entry.style) ? entry.style : {}
+  if (v) style.css = v
+  else delete style.css
+  if (Object.keys(style).length) entry.style = style
+  else delete entry.style
+  commit()
+}
+
+/* ── 形态层：整块对齐 / 尺寸 / 间距 / 内边距 / 圆角 ────────── */
 function sizeText(v: unknown): string {
   if (typeof v === 'number') return String(v)
   return typeof v === 'string' ? v : ''
@@ -785,8 +905,7 @@ const radiusSelectValue = computed(() => (RADIUS_OPTIONS.includes(radiusValue.va
 const radiusCustomValue = computed(() => (radiusSelectValue.value ? '' : radiusValue.value))
 
 function onAlignChange(e: Event) {
-  const v = eventValue(e)
-  setLayoutField('align', v || undefined)
+  setLayoutField('align', eventValue(e) || undefined)
 }
 
 function onGapInput(e: Event) {
@@ -798,20 +917,18 @@ function onPaddingInput(e: Event) {
 }
 
 function onRadiusSelect(e: Event) {
-  const v = eventValue(e)
-  setGeometryField('radius', v || undefined)
+  setGeometryField('radius', eventValue(e) || undefined)
 }
 
 function onRadiusCustom(e: Event) {
-  const v = eventValue(e).trim()
-  setGeometryField('radius', v || undefined)
+  setGeometryField('radius', eventValue(e).trim() || undefined)
 }
 
 function onHeightInput(e: Event) {
   setGeometryField('height', parseSize(eventValue(e)))
 }
 
-/* ── 样式：CSS 变量 + 自定义 CSS ──────────────────────────── */
+/* ── 形态层逃生舱：CSS 变量 + 裸 CSS ──────────────────────── */
 const cssValue = computed(() => {
   const style = draft.value.style
   return isRecord(style) && typeof style.css === 'string' ? style.css : ''
@@ -861,11 +978,93 @@ function onCssInput(e: Event) {
   commit()
 }
 
+/* ── 行为层：悬停 / 点击态 ────────────────────────────────── */
+const behaviorStates = BEHAVIOR_STATES as readonly BehaviorState[]
+
+function behaviorStateOf(state: BehaviorState): Draft {
+  const behavior = draft.value.behavior
+  return isRecord(behavior) && isRecord(behavior[state]) ? (behavior[state] as Draft) : {}
+}
+
+function behaviorField(state: BehaviorState, key: string): string {
+  const v = behaviorStateOf(state)[key]
+  return typeof v === 'number' ? String(v) : typeof v === 'string' ? v : ''
+}
+
+function ensureBehaviorState(state: BehaviorState): Draft {
+  const behavior = ensureRecord(draft.value, 'behavior')
+  if (!isRecord(behavior[state])) behavior[state] = {}
+  return behavior[state] as Draft
+}
+
+function setBehaviorField(state: BehaviorState, key: string, value: unknown) {
+  const target = ensureBehaviorState(state)
+  if (value === undefined) delete target[key]
+  else target[key] = value
+  if (!Object.keys(target).length) {
+    const behavior = draft.value.behavior
+    if (isRecord(behavior)) {
+      delete behavior[state]
+      if (!Object.keys(behavior).length) delete draft.value.behavior
+    }
+  }
+  commit()
+}
+
+function onBehaviorEnabled(state: BehaviorState, e: Event) {
+  setBehaviorField(state, 'enabled', eventChecked(e))
+}
+
+function onBehaviorNumber(state: BehaviorState, key: 'opacity' | 'scale', e: Event) {
+  const raw = eventValue(e).trim()
+  const num = Number(raw)
+  setBehaviorField(state, key, raw !== '' && Number.isFinite(num) ? num : undefined)
+}
+
+function onBehaviorText(state: BehaviorState, key: 'transition' | 'cursor', e: Event) {
+  const v = eventValue(e)
+  setBehaviorField(state, key, v || undefined)
+}
+
+function syncBehaviorVarsToDraft(state: BehaviorState) {
+  const rows = behaviorVarRows.value[state].filter((row) => row.key.trim() !== '')
+  if (rows.length) {
+    const vars: Record<string, string> = {}
+    for (const row of rows) vars[row.key.trim()] = row.value
+    ensureBehaviorState(state).vars = vars
+  } else {
+    const target = behaviorStateOf(state)
+    if (isRecord(target)) delete target.vars
+  }
+  commit()
+}
+
+function addBehaviorVarRow(state: BehaviorState) {
+  behaviorVarRows.value[state].push({ key: '', value: '' })
+}
+
+function updateBehaviorVar(state: BehaviorState, index: number, field: 'key' | 'value', e: Event) {
+  const row = behaviorVarRows.value[state][index]
+  if (!row) return
+  row[field] = eventValue(e)
+  syncBehaviorVarsToDraft(state)
+}
+
+function removeBehaviorVarRow(state: BehaviorState, index: number) {
+  behaviorVarRows.value[state].splice(index, 1)
+  syncBehaviorVarsToDraft(state)
+}
+
 function onReset() {
   draft.value = {}
   varRows.value = []
+  behaviorVarRows.value = { hover: [], active: [] }
   iconPickerFor.value = ''
+  contentIconPickerFor.value = ''
+  addedContentKeys.value = []
   menuSearch.value = { tools: false, autoMenu: false, agentMenu: false, modelMenu: false }
+  templateDroppedKeys.value = []
+  templateStatus.value = ''
   lastEmitted = JSON.stringify(null)
   emit('update', null)
 }
@@ -878,24 +1077,40 @@ function onReset() {
       <button type="button" class="bae-btn" data-bae-reset @click="onReset">重置为预设默认</button>
     </header>
 
-    <div class="bae-section" data-bae-section="base">
-      <span class="bae-section__title">基底预设</span>
-      <div class="bae-grid">
-        <label class="bae-field">
-          <span>预设</span>
-          <select data-bae-base :value="baseValue" @change="onBaseChange">
-            <option v-for="preset in BASE_PRESETS" :key="preset.id" :value="preset.id">{{ preset.label }}</option>
-          </select>
-        </label>
-        <label class="bae-field">
-          <span>皮肤</span>
-          <input data-bae-skin :value="skinValue" placeholder="如 standard / spacious" @input="onSkinInput" />
-        </label>
+    <div class="bae-templates" data-bae-templates>
+      <div class="bae-templates__row">
+        <input
+          class="bae-templates__name"
+          data-bae-template-name
+          :value="templateName"
+          placeholder="模板名"
+          @input="templateName = eventValue($event)"
+        />
+        <button type="button" class="bae-btn" data-bae-template-save @click="onTemplateSave">存模板</button>
+        <button type="button" class="bae-btn" data-bae-template-list @click="onTemplateList">取模板</button>
+      </div>
+      <div class="bae-templates__row">
+        <select data-bae-template-select :value="selectedTemplateId" @change="selectedTemplateId = eventValue($event)">
+          <option value="" disabled>选择模板…</option>
+          <option v-for="tpl in templates" :key="tpl.id" :value="tpl.id">{{ tpl.name }}</option>
+        </select>
+        <button type="button" class="bae-btn" data-bae-template-apply @click="onTemplateApply">套用模板</button>
+      </div>
+      <div v-if="templateStatus" class="bae-templates__status" data-bae-template-status>{{ templateStatus }}</div>
+      <div v-if="templateDroppedKeys.length" class="bae-templates__dropped" data-bae-template-dropped>
+        <span class="bae-templates__dropped-title">被丢弃的不适用键：</span>
+        <span
+          v-for="key in templateDroppedKeys"
+          :key="key"
+          class="bae-templates__dropped-key"
+          :data-bae-dropped-key="key"
+        >{{ key }}</span>
       </div>
     </div>
 
-    <div class="bae-section" data-bae-section="parts">
-      <span class="bae-section__title">积木 / 零件</span>
+    <!-- 1. 结构层：它在哪、谁先谁后、要不要出现 -->
+    <div class="bae-section" data-bae-section="structure">
+      <span class="bae-section__title">结构 · 零件 / 顺序 / 显隐 / 槽位 / 菜单顺序</span>
       <div class="bae-grid">
         <template v-for="p in partDefs" :key="p.key">
           <div v-if="p.kind === 'toggle'" class="bae-field bae-field--check">
@@ -920,10 +1135,7 @@ function onReset() {
           </label>
         </template>
       </div>
-    </div>
 
-    <div class="bae-section" data-bae-section="controls">
-      <span class="bae-section__title">控件</span>
       <div
         v-for="c in orderedControls"
         :key="c.id"
@@ -941,6 +1153,250 @@ function onReset() {
             />
             <span class="bae-control__name">{{ c.label }}</span>
           </label>
+        </div>
+        <div v-if="menuAttr(c.id)" class="bae-menu" :data-bae-menu="menuAttr(c.id)">
+          <div class="bae-menu__head">
+            <span>{{ menuTitleFor(c.id) }} · 顺序 / 显隐</span>
+            <button
+              type="button"
+              class="bae-btn"
+              :data-bae-menu-add="menuAttr(c.id)"
+              @click="addMenuForControl(c.id)"
+            >+ 添加菜单项</button>
+          </div>
+          <div
+            v-for="(item, idx) in menuRowsFor(c.id)"
+            :key="idx"
+            class="bae-menu__row"
+            :data-bae-menu-item="menuRowAttr(c.id, idx)"
+          >
+            <input
+              :data-bae-menu-id="menuRowAttr(c.id, idx)"
+              :value="menuText(item, 'id')"
+              placeholder="id"
+              @input="updateMenuForControl(c.id, idx, 'id', $event)"
+            />
+            <button
+              type="button"
+              class="bae-btn bae-btn--icon"
+              :data-bae-menu-remove="menuRowAttr(c.id, idx)"
+              title="删除菜单项"
+              aria-label="删除菜单项"
+              @click="removeMenuForControl(c.id, idx)"
+            >×</button>
+          </div>
+        </div>
+      </div>
+
+      <ComposerSlotGrid
+        v-if="isComposer"
+        :layout="composerLayout"
+        :controls="composerControls"
+        title="输入栏槽位（6 列）"
+        @update:model-value="onComposerLayoutUpdate"
+      />
+
+      <MenuOrderPanel
+        v-if="isComposer"
+        :model-value="menusModel"
+        :search="menuSearch"
+        title="菜单顺序与显隐"
+        @update:model-value="onMenuOrderUpdate"
+        @update:search="onMenuSearchUpdate"
+      />
+
+      <div class="bae-sub">
+        <span class="bae-sub__title">元素覆盖对象与显隐（位置调整请用输入栏槽位格子）</span>
+        <div class="bae-elements-add">
+          <select data-bae-element-picker v-model="elementPicker">
+            <option value="" disabled>选择元素…</option>
+            <optgroup v-for="area in ELEMENT_AREAS" :key="area.id" :label="area.label">
+              <option
+                v-for="id in elementsInArea(area.id)"
+                :key="id"
+                :value="id"
+              >{{ elementLabel(id) }}</option>
+            </optgroup>
+          </select>
+          <button type="button" class="bae-btn" data-bae-element-add @click="addElementRow(elementPicker); elementPicker = ''">添加</button>
+        </div>
+        <div
+          v-for="id in elementRows"
+          :key="id"
+          class="bae-element"
+          :data-bae-element="id"
+        >
+          <div class="bae-element__head">
+            <span class="bae-element__name" :title="id">{{ elementLabel(id) }}</span>
+            <button
+              type="button"
+              class="bae-btn bae-btn--icon"
+              :data-bae-element-remove="id"
+              title="移除此元素覆盖"
+              aria-label="移除此元素覆盖"
+              @click="removeElementRow(id)"
+            >×</button>
+          </div>
+          <label class="bae-field bae-field--check">
+            <input
+              type="checkbox"
+              :data-bae-element-visible="id"
+              :checked="elementVisible(id)"
+              @change="onElementVisible(id, $event)"
+            />
+            <span>显示</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. 形态层：多大、多圆、多密、什么色 -->
+    <div class="bae-section" data-bae-section="form">
+      <span class="bae-section__title">形态 · 皮肤档位 / 尺寸 / 间距 / 圆角 / 整块对齐</span>
+      <div class="bae-grid">
+        <label class="bae-field">
+          <span>皮肤档位</span>
+          <select
+            data-bae-skin-tier
+            :value="skinValue"
+            @change="onSkinTierChange"
+          >
+            <option value="">默认</option>
+            <option v-for="tier in SKIN_ENUMS" :key="tier" :value="tier">{{ tier }}</option>
+          </select>
+        </label>
+        <label class="bae-field">
+          <span>整块对齐</span>
+          <select data-bae-align :value="alignValue" @change="onAlignChange">
+            <option value="">默认</option>
+            <option v-for="a in ALIGN_OPTIONS" :key="a" :value="a">{{ a }}</option>
+          </select>
+        </label>
+        <label class="bae-field">
+          <span>间距</span>
+          <input data-bae-gap :value="gapValue" placeholder="如 12 或 12px" @input="onGapInput" />
+        </label>
+        <label class="bae-field">
+          <span>内边距</span>
+          <input data-bae-padding :value="paddingValue" placeholder="如 8px 12px" @input="onPaddingInput" />
+        </label>
+        <label class="bae-field">
+          <span>高度</span>
+          <input data-bae-height :value="heightValue" placeholder="如 44px" @input="onHeightInput" />
+        </label>
+        <label class="bae-field">
+          <span>圆角</span>
+          <select data-bae-radius :value="radiusSelectValue" @change="onRadiusSelect">
+            <option value="">默认</option>
+            <option v-for="r in RADIUS_OPTIONS" :key="r" :value="r">{{ r }}</option>
+          </select>
+        </label>
+        <label class="bae-field">
+          <span>自定义圆角</span>
+          <input data-bae-radius-custom :value="radiusCustomValue" placeholder="如 10px" @input="onRadiusCustom" />
+        </label>
+      </div>
+
+      <div v-if="elementRows.length" class="bae-sub">
+        <span class="bae-sub__title">元素形状与几何</span>
+        <div
+          v-for="id in elementRows"
+          :key="id"
+          class="bae-element"
+          :data-bae-form-element="id"
+        >
+          <span class="bae-element__name" :title="id">{{ elementLabel(id) }}</span>
+          <div class="bae-element__fields">
+            <label v-if="elementShapeOptions(id).length" class="bae-field">
+              <span>形状</span>
+              <select :data-bae-element-shape="id" :value="elementShape(id)" @change="onElementShape(id, $event)">
+                <option value="">跟随签名</option>
+                <option v-for="shape in elementShapeOptions(id)" :key="shape" :value="shape">{{ shape }}</option>
+              </select>
+            </label>
+            <label class="bae-field">
+              <span>高度</span>
+              <input
+                :data-bae-element-height="id"
+                :value="elementGeometry(id, 'height')"
+                placeholder="如 40px"
+                @input="onElementGeometry(id, 'height', $event)"
+              />
+            </label>
+            <label class="bae-field">
+              <span>宽度</span>
+              <input
+                :data-bae-element-width="id"
+                :value="elementGeometry(id, 'width')"
+                placeholder="如 220px"
+                @input="onElementGeometry(id, 'width', $event)"
+              />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="bae-escape" data-bae-style-escape>
+        <span class="bae-sub__title">样式逃生舱（CSS 变量 + 裸 CSS）</span>
+        <p class="bae-warning" data-bae-style-warning>用了裸 CSS，形态层的滑杆就盖不住它</p>
+        <div class="bae-vars" data-bae-vars>
+          <div v-for="(row, idx) in varRows" :key="idx" class="bae-var-row">
+            <input
+              :data-bae-var-key="String(idx)"
+              :value="row.key"
+              placeholder="--an-变量名"
+              @input="updateVarKey(idx, $event)"
+            />
+            <input
+              :data-bae-var-value="String(idx)"
+              :value="row.value"
+              placeholder="值，如 8px 或 var(--an-card)"
+              @input="updateVarValue(idx, $event)"
+            />
+            <button
+              type="button"
+              class="bae-btn bae-btn--icon"
+              :data-bae-var-remove="String(idx)"
+              title="删除变量"
+              aria-label="删除变量"
+              @click="removeVarRow(idx)"
+            >×</button>
+          </div>
+          <button type="button" class="bae-btn" data-bae-var-add @click="addVarRow">+ 添加 CSS 变量</button>
+        </div>
+        <textarea
+          class="bae-css"
+          data-bae-css
+          rows="4"
+          :value="cssValue"
+          placeholder="仅作用于本板块的自定义 CSS（如 .card { color: var(--an-card-foreground); }）"
+          @input="onCssInput"
+        ></textarea>
+        <div v-for="id in elementRows" :key="id" class="bae-element" :data-bae-style-element="id">
+          <span class="bae-element__name" :title="id">{{ elementLabel(id) }} · 裸 CSS</span>
+          <textarea
+            class="bae-css"
+            :data-bae-element-css="id"
+            rows="2"
+            :value="elementCssValue(id)"
+            placeholder="仅作用于此元素的自定义 CSS"
+            @input="onElementCss(id, $event)"
+          ></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. 内容层：显示什么字、什么图标 -->
+    <div class="bae-section" data-bae-section="content">
+      <span class="bae-section__title">内容 · 文案 / 图标 / 菜单文字</span>
+      <div
+        v-for="c in orderedControls"
+        :key="c.id"
+        class="bae-control"
+        :data-bae-content-control="controlKey(c.id)"
+      >
+        <div class="bae-control__main">
+          <span class="bae-control__name">{{ c.label }}</span>
           <button
             type="button"
             class="bae-btn"
@@ -978,241 +1434,234 @@ function onReset() {
             @click="closeIconPicker"
           >关闭图标选择</button>
         </div>
-        <div v-if="menuAttr(c.id)" class="bae-menu" :data-bae-menu="menuAttr(c.id)">
-          <div class="bae-menu__head">
-            <span>{{ menuTitleFor(c.id) }}</span>
+        <div
+          v-for="(item, idx) in menuRowsFor(c.id)"
+          :key="idx"
+          class="bae-menu__row"
+          :data-bae-menu-text="menuRowAttr(c.id, idx)"
+        >
+          <input
+            :data-bae-menu-label="menuRowAttr(c.id, idx)"
+            :value="menuText(item, 'label')"
+            placeholder="菜单名称"
+            @input="updateMenuForControl(c.id, idx, 'label', $event)"
+          />
+          <input
+            :data-bae-menu-desc="menuRowAttr(c.id, idx)"
+            :value="menuText(item, 'description')"
+            placeholder="说明"
+            @input="updateMenuForControl(c.id, idx, 'description', $event)"
+          />
+          <input
+            :data-bae-menu-group="menuRowAttr(c.id, idx)"
+            :value="menuText(item, 'group')"
+            placeholder="分组"
+            @input="updateMenuForControl(c.id, idx, 'group', $event)"
+          />
+        </div>
+      </div>
+
+      <div class="bae-sub">
+        <span class="bae-sub__title">板块文案与图标（content 层）</span>
+        <div class="bae-elements-add">
+          <select data-bae-content-key v-model="contentPicker">
+            <option value="" disabled>选择文案键…</option>
+            <option v-for="key in contentKeys" :key="key" :value="key">{{ key }}</option>
+          </select>
+          <button type="button" class="bae-btn" data-bae-content-add @click="addContentRow">添加</button>
+        </div>
+        <div
+          v-for="key in contentRows"
+          :key="key"
+          class="bae-element"
+          :data-bae-content-row="key"
+        >
+          <div class="bae-element__head">
+            <span class="bae-element__name">{{ key }}</span>
+            <button
+              type="button"
+              class="bae-btn bae-btn--icon"
+              :data-bae-content-remove="key"
+              title="移除此文案键"
+              aria-label="移除此文案键"
+              @click="removeContentRow(key)"
+            >×</button>
+          </div>
+          <div class="bae-element__fields">
+            <label class="bae-field">
+              <span>文案</span>
+              <input
+                :data-bae-content-label="key"
+                :value="contentField('labels', key)"
+                @input="setContentField('labels', key, $event)"
+              />
+            </label>
+            <label class="bae-field">
+              <span>图标</span>
+              <input
+                :data-bae-content-icon="key"
+                :value="contentField('icons', key)"
+                @input="setContentField('icons', key, $event)"
+              />
+            </label>
             <button
               type="button"
               class="bae-btn"
-              :data-bae-menu-add="menuAttr(c.id)"
-              @click="addMenuForControl(c.id)"
-            >+ 添加菜单项</button>
+              :data-bae-content-icon-pick="key"
+              @click="toggleContentIconPicker(key)"
+            >选择图标</button>
           </div>
-          <div
-            v-for="(item, idx) in menuRowsFor(c.id)"
-            :key="idx"
-            class="bae-menu__row"
-            :data-bae-menu-item="menuRowAttr(c.id, idx)"
-          >
+          <div v-if="contentIconPickerFor === key" class="bae-icon-picker" :data-bae-content-icon-picker="key">
+            <IconPickerDialog
+              :icons="iconPool"
+              :model-value="contentField('icons', key)"
+              :title="`选择图标：${key}`"
+              @select="onContentIconPick(key, $event)"
+            />
+            <button type="button" class="bae-btn" data-bae-content-icon-picker-close @click="closeIconPicker">关闭图标选择</button>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="elementRows.length" class="bae-sub">
+        <span class="bae-sub__title">元素文字</span>
+        <div
+          v-for="id in elementRows"
+          :key="id"
+          class="bae-element"
+          :data-bae-content-element="id"
+        >
+          <span class="bae-element__name" :title="id">{{ elementLabel(id) }}</span>
+          <div class="bae-element__fields">
+            <label class="bae-field">
+              <span>标签</span>
+              <input
+                :data-bae-element-text-label="id"
+                :value="elementTextValue(id, 'label')"
+                @input="onElementText(id, 'label', $event)"
+              />
+            </label>
+            <label class="bae-field">
+              <span>标题</span>
+              <input
+                :data-bae-element-text-title="id"
+                :value="elementTextValue(id, 'title')"
+                @input="onElementText(id, 'title', $event)"
+              />
+            </label>
+            <label class="bae-field">
+              <span>占位</span>
+              <input
+                :data-bae-element-text-placeholder="id"
+                :value="elementTextValue(id, 'placeholder')"
+                @input="onElementText(id, 'placeholder', $event)"
+              />
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. 行为层：对输入的反应 -->
+    <div class="bae-section" data-bae-section="behavior">
+      <span class="bae-section__title">行为 · 悬停 / 点击态</span>
+      <div
+        v-for="state in behaviorStates"
+        :key="state"
+        class="bae-element"
+        :data-bae-behavior="state"
+      >
+        <div class="bae-element__head">
+          <label class="bae-field bae-field--check">
             <input
-              :data-bae-menu-id="menuRowAttr(c.id, idx)"
-              :value="menuText(item, 'id')"
-              placeholder="id"
-              @input="updateMenuForControl(c.id, idx, 'id', $event)"
+              type="checkbox"
+              :data-bae-behavior-enabled="state"
+              :checked="behaviorStateOf(state).enabled === true"
+              @change="onBehaviorEnabled(state, $event)"
+            />
+            <span>{{ state === 'hover' ? '悬停（hover）' : '点击（active）' }}</span>
+          </label>
+        </div>
+        <div class="bae-element__fields">
+          <label class="bae-field">
+            <span>透明度</span>
+            <input
+              type="number"
+              step="0.05"
+              min="0"
+              max="1"
+              :data-bae-behavior-opacity="state"
+              :value="behaviorField(state, 'opacity')"
+              @input="onBehaviorNumber(state, 'opacity', $event)"
+            />
+          </label>
+          <label class="bae-field">
+            <span>缩放</span>
+            <input
+              type="number"
+              step="0.05"
+              min="0.5"
+              max="2"
+              :data-bae-behavior-scale="state"
+              :value="behaviorField(state, 'scale')"
+              @input="onBehaviorNumber(state, 'scale', $event)"
+            />
+          </label>
+          <label class="bae-field">
+            <span>过渡</span>
+            <input
+              :data-bae-behavior-transition="state"
+              :value="behaviorField(state, 'transition')"
+              list="bae-behavior-transitions"
+              @input="onBehaviorText(state, 'transition', $event)"
+            />
+          </label>
+          <label class="bae-field">
+            <span>光标</span>
+            <select
+              :data-bae-behavior-cursor="state"
+              :value="behaviorField(state, 'cursor')"
+              @change="onBehaviorText(state, 'cursor', $event)"
+            >
+              <option value="">默认</option>
+              <option v-for="cursor in BEHAVIOR_CURSORS" :key="cursor" :value="cursor">{{ cursor }}</option>
+            </select>
+          </label>
+        </div>
+        <div class="bae-vars">
+          <div v-for="(row, idx) in behaviorVarRows[state]" :key="idx" class="bae-var-row">
+            <input
+              :data-bae-behavior-var-key="`${state}.${idx}`"
+              :value="row.key"
+              placeholder="--an-变量名"
+              @input="updateBehaviorVar(state, idx, 'key', $event)"
             />
             <input
-              :data-bae-menu-label="menuRowAttr(c.id, idx)"
-              :value="menuText(item, 'label')"
-              placeholder="名称"
-              @input="updateMenuForControl(c.id, idx, 'label', $event)"
-            />
-            <input
-              :data-bae-menu-desc="menuRowAttr(c.id, idx)"
-              :value="menuText(item, 'description')"
-              placeholder="说明"
-              @input="updateMenuForControl(c.id, idx, 'description', $event)"
-            />
-            <input
-              :data-bae-menu-group="menuRowAttr(c.id, idx)"
-              :value="menuText(item, 'group')"
-              placeholder="分组"
-              @input="updateMenuForControl(c.id, idx, 'group', $event)"
+              :data-bae-behavior-var-value="`${state}.${idx}`"
+              :value="row.value"
+              placeholder="值，如 var(--an-wb-hover)"
+              @input="updateBehaviorVar(state, idx, 'value', $event)"
             />
             <button
               type="button"
               class="bae-btn bae-btn--icon"
-              :data-bae-menu-remove="menuRowAttr(c.id, idx)"
-              title="删除菜单项"
-              aria-label="删除菜单项"
-              @click="removeMenuForControl(c.id, idx)"
+              :data-bae-behavior-var-remove="`${state}.${idx}`"
+              title="删除变量"
+              aria-label="删除变量"
+              @click="removeBehaviorVarRow(state, idx)"
             >×</button>
           </div>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="isComposer" class="bae-section" data-bae-section="composer-layout">
-      <span class="bae-section__title">输入栏槽位布局</span>
-      <ComposerSlotGrid
-        :layout="composerLayout"
-        :controls="composerControls"
-        title="输入栏槽位（6 列）"
-        @update:model-value="onComposerLayoutUpdate"
-      />
-    </div>
-
-    <div v-if="isComposer" class="bae-section" data-bae-section="composer-menus">
-      <span class="bae-section__title">菜单顺序与显隐</span>
-      <MenuOrderPanel
-        :model-value="menusModel"
-        :search="menuSearch"
-        title="菜单顺序与显隐"
-        @update:model-value="onMenuOrderUpdate"
-        @update:search="onMenuSearchUpdate"
-      />
-    </div>
-
-    <div class="bae-section" data-bae-section="elements">
-      <span class="bae-section__title">元素级混搭（跨预设取单个元素）</span>
-      <div class="bae-elements-add">
-        <select data-bae-element-picker v-model="elementPicker">
-          <option value="" disabled>选择元素…</option>
-          <optgroup v-for="area in ELEMENT_AREAS" :key="area.id" :label="area.label">
-            <option
-              v-for="id in elementsInArea(area.id)"
-              :key="id"
-              :value="id"
-            >{{ elementLabel(id) }}</option>
-          </optgroup>
-        </select>
-        <button type="button" class="bae-btn" data-bae-element-add @click="addElementRow(elementPicker); elementPicker = ''">添加</button>
-      </div>
-      <div
-        v-for="id in elementRows"
-        :key="id"
-        class="bae-element"
-        :data-bae-element="id"
-      >
-        <div class="bae-element__head">
-          <span class="bae-element__name" :title="id">{{ elementLabel(id) }}</span>
           <button
             type="button"
-            class="bae-btn bae-btn--icon"
-            :data-bae-element-remove="id"
-            title="移除此元素混搭"
-            aria-label="移除此元素混搭"
-            @click="removeElementRow(id)"
-          >×</button>
-        </div>
-        <div class="bae-element__fields">
-          <label class="bae-field">
-            <span>取自</span>
-            <select :data-bae-element-from="id" :value="elementFrom(id)" @change="onElementFrom(id, $event)">
-              <option value="">跟随基底</option>
-              <option v-for="preset in BASE_PRESETS" :key="preset.id" :value="preset.id">{{ preset.label }}</option>
-            </select>
-          </label>
-          <label v-if="elementShapeOptions(id).length" class="bae-field">
-            <span>形状</span>
-            <select :data-bae-element-shape="id" :value="elementShape(id)" @change="onElementShape(id, $event)">
-              <option value="">跟随签名</option>
-              <option v-for="shape in elementShapeOptions(id)" :key="shape" :value="shape">{{ shape }}</option>
-            </select>
-          </label>
-          <label class="bae-field bae-field--check">
-            <input
-              type="checkbox"
-              :data-bae-element-visible="id"
-              :checked="elementVisible(id)"
-              @change="onElementVisible(id, $event)"
-            />
-            <span>显示</span>
-          </label>
-          <label class="bae-field">
-            <span>位置·侧</span>
-            <select :data-bae-element-side="id" :value="elementSide(id)" @change="onElementPosition(id, 'side', $event)">
-              <option v-for="opt in ELEMENT_SIDES" :key="opt" :value="opt">{{ opt || '默认' }}</option>
-            </select>
-          </label>
-          <label class="bae-field">
-            <span>位置·对齐</span>
-            <select :data-bae-element-align="id" :value="elementAlign(id)" @change="onElementPosition(id, 'align', $event)">
-              <option v-for="opt in ELEMENT_ALIGNS" :key="opt" :value="opt">{{ opt || '默认' }}</option>
-            </select>
-          </label>
-          <label class="bae-field">
-            <span>高度</span>
-            <input
-              :data-bae-element-height="id"
-              :value="elementGeometry(id, 'height')"
-              placeholder="如 40px"
-              @input="onElementGeometry(id, 'height', $event)"
-            />
-          </label>
-          <label class="bae-field">
-            <span>宽度</span>
-            <input
-              :data-bae-element-width="id"
-              :value="elementGeometry(id, 'width')"
-              placeholder="如 220px"
-              @input="onElementGeometry(id, 'width', $event)"
-            />
-          </label>
+            class="bae-btn"
+            :data-bae-behavior-var-add="state"
+            @click="addBehaviorVarRow(state)"
+          >+ 添加行为 CSS 变量</button>
         </div>
       </div>
-    </div>
-
-    <div class="bae-section" data-bae-section="geometry">
-      <span class="bae-section__title">几何与布局</span>
-      <div class="bae-grid">
-        <label class="bae-field">
-          <span>对齐</span>
-          <select data-bae-align :value="alignValue" @change="onAlignChange">
-            <option value="">默认</option>
-            <option v-for="a in ALIGN_OPTIONS" :key="a" :value="a">{{ a }}</option>
-          </select>
-        </label>
-        <label class="bae-field">
-          <span>间距</span>
-          <input data-bae-gap :value="gapValue" placeholder="如 12 或 12px" @input="onGapInput" />
-        </label>
-        <label class="bae-field">
-          <span>内边距</span>
-          <input data-bae-padding :value="paddingValue" placeholder="如 8px 12px" @input="onPaddingInput" />
-        </label>
-        <label class="bae-field">
-          <span>高度</span>
-          <input data-bae-height :value="heightValue" placeholder="如 44px" @input="onHeightInput" />
-        </label>
-        <label class="bae-field">
-          <span>圆角</span>
-          <select data-bae-radius :value="radiusSelectValue" @change="onRadiusSelect">
-            <option value="">默认</option>
-            <option v-for="r in RADIUS_OPTIONS" :key="r" :value="r">{{ r }}</option>
-          </select>
-        </label>
-        <label class="bae-field">
-          <span>自定义圆角</span>
-          <input data-bae-radius-custom :value="radiusCustomValue" placeholder="如 10px" @input="onRadiusCustom" />
-        </label>
-      </div>
-    </div>
-
-    <div class="bae-section" data-bae-section="style">
-      <span class="bae-section__title">样式</span>
-      <div class="bae-vars" data-bae-vars>
-        <div v-for="(row, idx) in varRows" :key="idx" class="bae-var-row">
-          <input
-            :data-bae-var-key="String(idx)"
-            :value="row.key"
-            placeholder="--an-变量名"
-            @input="updateVarKey(idx, $event)"
-          />
-          <input
-            :data-bae-var-value="String(idx)"
-            :value="row.value"
-            placeholder="值，如 8px 或 var(--an-card)"
-            @input="updateVarValue(idx, $event)"
-          />
-          <button
-            type="button"
-            class="bae-btn bae-btn--icon"
-            :data-bae-var-remove="String(idx)"
-            title="删除变量"
-            aria-label="删除变量"
-            @click="removeVarRow(idx)"
-          >×</button>
-        </div>
-        <button type="button" class="bae-btn" data-bae-var-add @click="addVarRow">+ 添加 CSS 变量</button>
-      </div>
-      <textarea
-        class="bae-css"
-        data-bae-css
-        rows="4"
-        :value="cssValue"
-        placeholder="仅作用于本板块的自定义 CSS（如 .card { color: var(--an-card-foreground); }）"
-        @input="onCssInput"
-      ></textarea>
+      <datalist id="bae-behavior-transitions">
+        <option v-for="t in BEHAVIOR_TRANSITIONS" :key="t" :value="t"></option>
+      </datalist>
     </div>
   </section>
 </template>
@@ -1244,6 +1693,53 @@ function onReset() {
   color: var(--an-card-foreground);
 }
 
+.bae-templates {
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-space-1, 4px);
+  padding: var(--an-space-1, 4px);
+  border: 1px solid var(--an-divider);
+  border-radius: var(--an-radius-sm, 6px);
+  background: var(--an-bg-soft);
+  min-width: 0;
+}
+
+.bae-templates__row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: var(--an-space-1, 4px);
+  align-items: center;
+}
+
+.bae-templates__row:last-of-type {
+  grid-template-columns: 1fr auto;
+}
+
+.bae-templates__status {
+  color: var(--an-muted-foreground);
+}
+
+.bae-templates__dropped {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--an-space-1, 4px);
+  padding: var(--an-space-1, 4px);
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-sm, 6px);
+  color: var(--an-card-foreground);
+}
+
+.bae-templates__dropped-title {
+  font-weight: 600;
+}
+
+.bae-templates__dropped-key {
+  padding: 1px 4px;
+  border-radius: var(--an-radius-sm, 6px);
+  background: var(--an-hover);
+  font-family: monospace;
+}
+
 .bae-section {
   display: flex;
   flex-direction: column;
@@ -1256,6 +1752,36 @@ function onReset() {
 .bae-section__title {
   font-weight: 600;
   color: var(--an-muted-foreground);
+}
+
+.bae-sub {
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-space-1, 4px);
+  padding-top: var(--an-space-1, 4px);
+  border-top: 1px dashed var(--an-divider);
+  min-width: 0;
+}
+
+.bae-sub__title {
+  font-weight: 600;
+  color: var(--an-muted-foreground);
+}
+
+.bae-escape {
+  display: flex;
+  flex-direction: column;
+  gap: var(--an-space-1, 4px);
+  padding: var(--an-space-1, 4px);
+  border: 1px dashed var(--an-border);
+  border-radius: var(--an-radius-sm, 6px);
+  min-width: 0;
+}
+
+.bae-warning {
+  margin: 0;
+  color: var(--an-warning, #d97706);
+  font-weight: 600;
 }
 
 .bae-grid {
@@ -1416,6 +1942,7 @@ function onReset() {
 
 .block-appearance-editor input[type='text'],
 .block-appearance-editor input:not([type]),
+.block-appearance-editor input[type='number'],
 .block-appearance-editor select,
 .block-appearance-editor textarea {
   flex: 1 1 auto;

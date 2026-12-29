@@ -94,7 +94,7 @@ afterEach(() => {
 })
 
 const DESCRIPTOR = {
-  controls: { microphone: { visible: false } },
+  controls: { agent: { visible: false } },
   text: { placeholder: '描述符占位' },
 }
 
@@ -143,7 +143,7 @@ describe('T4 描述符同源：appPreviewOf / blueprintAppPreviewOf / modulePrev
     const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
     s.vm.enterSubgraphFromEvent(subgraphEnterDetail(hda))
     expect(s.vm.modulePreview.value?.ok).toBe(true)
-    expect(s.vm.modulePreview.value?.presetId).toBe('workbuddy')
+    expect(s.vm.modulePreview.value?.presetId).toBe('neutral')
     expect(s.vm.modulePreview.value?.blocks).toHaveLength(1)
     expect(s.vm.modulePreview.value?.blocks[0].blockAppearance).toEqual(DESCRIPTOR)
   })
@@ -202,7 +202,7 @@ describe('T4 预览块与 Board 渲染同源', () => {
       },
     })
     expect(w.find('[data-h6-block-appearance="composer"]').exists()).toBe(true)
-    expect(w.find('[data-composer-mic]').exists()).toBe(false)
+    expect(w.find('[data-composer-agent]').exists()).toBe(false)
     expect(w.find('textarea').attributes('placeholder')).toBe('描述符占位')
 
     await w.setProps({
@@ -211,7 +211,7 @@ describe('T4 预览块与 Board 渲染同源', () => {
         appPreview: previewOf({ text: { placeholder: '第二版占位' } }),
       },
     })
-    expect(w.find('[data-composer-mic]').exists()).toBe(true)
+    expect(w.find('[data-composer-agent]').exists()).toBe(true)
     expect(w.find('textarea').attributes('placeholder')).toBe('第二版占位')
     w.unmount()
   })
