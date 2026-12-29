@@ -57,4 +57,9 @@ Keep PRs small enough to review. A package migration is one package per PR.
 
 ## Issues
 
-Use the issue templates for bug reports and feature requests. For security issues, follow [`SECURITY.md`](SECURITY.md) instead of opening a public issue.
+**任务流以 GitHub Issues 为唯一入口**（2026-12-29 起规范化）：所有开发任务先在 Issues 立卡再动手；认领时在卡下留言，完成时贴验收证据并关单。ROADMAP §2 的未完成项已全部建卡（#1–#9），ROADMAP 保留叙述、不再充当任务清单。
+
+- 建卡用模板：任务（`[任务][优先级] 标题`）或缺陷（`[缺陷] 标题`）；安全问题是例外，走 [`SECURITY.md`](SECURITY.md) 不开公开卡。
+- 标签约定：`P0/P1/P2` 优先级；`engine`/`governance`/`perf` 领域；`debt` 存量欠账；`gate` 门禁相关；`ai-ready` 表示需求已澄清、可直接派工。
+- 立卡即含验收标准（模板已内置）：`typecheck` + `npm test` + `gate:aziya` 全绿是任何任务的共同验收线。
+- 提交信息建议带 issue 号（如 `feat(core): … (#1)`），便于回溯。

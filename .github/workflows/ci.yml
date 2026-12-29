@@ -44,11 +44,10 @@ jobs:
       - name: 文档规则闸（端口白名单 / 幽灵命令 / 命令数防漂 / 栏均衡基线）
         run: node src/dev-vitest-run.ts agent-doc-rules core-zone-balance --cache=false
 
-      # ↓ 已知红基线，暂不阻塞；修绿后删除各自 continue-on-error（TODO: 转阻塞）
-      - name: 全量单测（基线 6 文件红，暂不阻塞）
-        continue-on-error: true
+      - name: 全量单测
         run: npm test
 
-      - name: check:package（基线 CTRL-03×276/CTRL-01×1 红，暂不阻塞）
+      # ↓ 存量违例基线红，暂不阻塞；清零后删除 continue-on-error 转阻塞（track: issue debt/CTRL 清零）
+      - name: check:package（存量 CTRL-03×300/CTRL-01×8，暂不阻塞）
         continue-on-error: true
         run: npm run check:package
