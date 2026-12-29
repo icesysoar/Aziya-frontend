@@ -99,7 +99,13 @@
 **禁止**再把任何前端/后端地址指回 8100/8101，也禁止在别处另抄一份缺省端口（唯一真源 `server.port` + `DEV_WEB_ORIGIN`）。
 验证 UI 前先确认 `http://127.0.0.1:33366/api/health` 回的是 `aziya-shell`；起 dev 前需有本壳后端在跑（`npm run mock` 或已装壳）。
 
+## 4.2 任务流（GitHub Issues 唯一入口，2026-12-29 用户裁定）
 
+- **后续所有任务以 GitHub Issues 为唯一入口与唯一真相源。** 各 agent 直接读票认领、在卡下留言、贴验收证据后关单，不靠人来回传话；口径与 `CONTRIBUTING.md` §Issues 同源。
+- 建卡用 `.github/ISSUE_TEMPLATE/task.md` / `bug.md`：目标、背景出处、范围（做/不做）、可验证验收标准、相关文件；标签 `P0/P1/P2` + 领域 + `ai-ready`。安全问题走 `SECURITY.md`，不开公开卡。
+- 共同验收线：`npm run typecheck`、`npm test`、`npm run gate:aziya` 全绿；提交信息带 issue 号便于回溯。
+- `docs/ROADMAP.md` 保留叙述与终局目标，**不再充当任务清单**；其未完成项已建卡（#1–#9）。禁止在仓内另立第二套派工清单，或以聊天传话替代 Issues。
+- Agent 开工先读目标 Issue 与 `git status`；只动自己认领的账行，不越权代劳、不擅自关闭他人卡。
 
 ## 5. 门禁（改动后按序跑）
 
