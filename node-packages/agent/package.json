@@ -1,0 +1,14 @@
+{
+  "specVersion": 2,
+  "id": "agent",
+  "name": "Agent 步骤包",
+  "version": "1.0.0",
+  "description": "agent.step 类型化载体（TypedCarrier<agent.step>）节点包：声明 agent.step schema 并产出对应载体。",
+  "category": "Agent",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": ["agent.step.create"],
+  "workflows": ["workflows/agent-step.json"],
+  "permissions": []
+}

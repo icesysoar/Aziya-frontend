@@ -1,11 +1,58 @@
 // wq/gate 执行器（§7 迁移自 executors.ts；行为与原集中版 1:1）
 import { num } from "../../lib/adapters/num.js";
-import { ok, pick, str, arr } from "../../shared/exec-helpers.js";
+import { ok, pick, str } from "../../shared/exec-helpers.js";
 import { RA_CHECK_NAMES } from "../../shared/ra-checks.js";
 import { evidenceMissing } from "../../shared/evidence-absent.js";
 import { gateLine } from "../../shared/gate-source.js";
+// T7：batch 入站读取兼容载体。语义与壳 src/core-data-carrier.ts 的 asCarrier 一致——
+// 载体原样返回（同引用，不复制）、裸数组包成载体、非法值（null/undefined/标量/半截对象）null。
+// 契约 R2 禁止包内 import 壳源码，故在此就地实现，不依赖壳。
+const isCarrier = (v) => {
+    if (!v || typeof v !== 'object' || Array.isArray(v))
+        return false;
+    if (v.__carrier__ !== 'aziya.geo.v1')
+        return false;
+    const levels = v.levels;
+    if (!levels || typeof levels !== 'object' || Array.isArray(levels))
+        return false;
+    const proto = Object.getPrototypeOf(levels);
+    return proto === Object.prototype || proto === null;
+};
+const asCarrier = (v) => {
+    if (isCarrier(v))
+        return v;
+    if (!Array.isArray(v))
+        return null;
+    const point = {};
+    for (let i = 0; i < v.length; i++)
+        point[i] = { value: v[i] };
+    return { __carrier__: 'aziya.geo.v1', levels: { detail: {}, point } };
+};
+// batch 读取：载体 → 取 detail 层 index 0 的行列表（digging 输出口径）；
+// 裸数组原样返回；其它非法值按空批次处理（与 arr() 空数组同权，行为不变）。
+const batchRows = (input) => {
+    const c = asCarrier(input);
+    if (!c)
+        return [];
+    // 载体：digging 输出口径把行列表放 detail 层 index 0；
+    // 裸数组经 asCarrier 包成 point 层（每项 { value: 原值 }），回读 point 的 value。
+    const rows = c.levels?.detail?.[0];
+    if (Array.isArray(rows))
+        return rows;
+    const point = c.levels?.point;
+    if (point && typeof point === 'object') {
+        const out = [];
+        for (const key of Object.keys(point)) {
+            const cell = point[key];
+            if (cell && typeof cell === 'object' && 'value' in cell)
+                out.push(cell.value);
+        }
+        return out;
+    }
+    return [];
+};
 export function gateExec(inputs, wv, ctx) {
-    const batch = arr(inputs?.batch);
+    const batch = batchRows(inputs?.batch);
     // 漏跑提示（2026-12-04）：画布运行会自动带全部上游；单独点本节点只跑自己，batch 恒空 ⇒ 静默零过线
     if (!batch.length)
         ctx?.log?.('[WQ] gate 入站 batch 为空 —— 若想跑整条链请点本节点（画布会自动带上全部上游）；单独运行上游节点不会推进到这里');

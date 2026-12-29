@@ -26,6 +26,7 @@ export interface CookCacheKeyInput {
   inputs: Record<string, unknown>
   subgraph?: unknown
   scope?: string
+  round?: unknown
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -104,7 +105,8 @@ export function cacheKeyFor(input: CookCacheKeyInput): string | null {
     timeDependent: input.definition.timeDependent,
   })
   const subgraph = input.subgraph === undefined ? '' : stableFingerprint(input.subgraph)
-  if (parameters === null || inputs === null || definition === null || subgraph === null) return null
+  const round = input.round === undefined ? '' : stableFingerprint(input.round)
+  if (parameters === null || inputs === null || definition === null || subgraph === null || round === null) return null
   return JSON.stringify([
     input.namespace,
     input.nodeId,
@@ -116,6 +118,7 @@ export function cacheKeyFor(input: CookCacheKeyInput): string | null {
     parameters,
     inputs,
     subgraph,
+    round,
   ])
 }
 

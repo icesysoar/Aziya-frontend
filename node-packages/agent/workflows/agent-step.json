@@ -1,0 +1,22 @@
+{
+  "name": "Agent 步骤",
+  "page": "agent-step",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "agent_step_1",
+      "type": "agent.step.create",
+      "position": { "x": 120, "y": 120 },
+      "data": {
+        "nodeType": "agent.step.create",
+        "title": "Agent 步骤",
+        "widgetValues": { "step_id": "step-1", "action": "plan", "status": "done" },
+        "status": "idle",
+        "progress": null,
+        "collapsed": false,
+        "form": "app"
+      }
+    }
+  ],
+  "edges": []
+}

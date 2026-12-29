@@ -7,6 +7,21 @@ import { normCellRegion } from "../../shared/cell-identity.js";
 import { screenForQueue } from "../../shared/expr-gate.js";
 import { slowChannelFetch } from "../../shared/brain-channel.js";
 import { readLaunchQueue, writeLaunchQueue } from "../../shared/launch-queue.js";
+/**
+ * 类型化载体（T6）：digging 的输出端口 result 是 wq.alphas 批次，但载体形状须为
+ * TypedCarrier<wq.alpha> —— { __carrier__: "aziya.geo.v1", levels: {...}, schemaRef: "wq.alpha" }。
+ * 契约 R2 禁止包内 import 壳源码，故在此就地构造该形状（不依赖 ctx.tdm）。
+ * 行数据统一放 detail 层 index 0（一条 alpha 记录落 detail/0 的 record 内），
+ * 与 core-data-carrier 的 createTypedCarrier 口径一致；无行时 detail 为空对象。
+ */
+function alphaCarrier(rows) {
+    const list = Array.isArray(rows) ? rows : [];
+    return {
+        __carrier__: "aziya.geo.v1",
+        schemaRef: "wq.alpha",
+        levels: list.length ? { detail: { 0: list } } : { detail: {} },
+    };
+}
 export async function diggingExec(inputs, wv, ctx) {
     const batchMode = str(pick(inputs, wv, 'batch_mode'), 'batch');
     const preflight = str(pick(inputs, wv, 'preflight_fields'), 'true');
@@ -22,7 +37,7 @@ export async function diggingExec(inputs, wv, ctx) {
     if (directives?.stopped) {
         const why = Array.isArray(directives.stopReasons) ? directives.stopReasons.join(' / ') : 'STOP';
         ctx?.log?.(`[WQ] digging 短路：开局已判停（${why}），本轮不投测、零配额消耗`);
-        return ok({ batch: [], stopped: true, stop_note: why }, ['挖掘引擎短路：本轮已停，零配额消耗']);
+        return ok({ batch: alphaCarrier([]), stopped: true, stop_note: why }, ['挖掘引擎短路：本轮已停，零配额消耗']);
     }
     const rawRegion = str(directed ? directed.region : pick(inputs, wv, 'region'), 'KR');
     const region = normCellRegion(rawRegion);
@@ -132,7 +147,7 @@ export async function diggingExec(inputs, wv, ctx) {
         const problem = actions.problem();
         if (packets.length > 0 && okPackets === 0 && alreadyPackets.length === packets.length) {
             // 全部是「已投过」的幂等跳过：回 ok + 空投测，note 说清 —— 这不是失败，不能报 fail
-            return ok({ status: 'empty', engine: '', batch: [], packets, note: `本批已在动作账执行过（同键幂等）—— 本轮零投测、零配额；账上 pending=${actions.pending().length}` }, [`攒批投测：同批已执行过，本轮幂等跳过（${alreadyPackets.length} 批）`]);
+            return ok({ status: 'empty', engine: '', batch: alphaCarrier([]), packets, note: `本批已在动作账执行过（同键幂等）—— 本轮零投测、零配额；账上 pending=${actions.pending().length}` }, [`攒批投测：同批已执行过，本轮幂等跳过（${alreadyPackets.length} 批）`]);
         }
         if (okPackets === 0) {
             const hint = problem
@@ -155,7 +170,7 @@ export async function diggingExec(inputs, wv, ctx) {
         const problemNote = problem ? `；⚠ 连续失败 ${problem.count} 次（${problem.last_error}）已亮红待人工` : '';
         const resumedNote = resumedCount ? `；续跑遗留 ${resumedCount} 条` : '';
         ctx?.log?.(`[WQ] 攒批投测：${okPackets}/${packets.length} 批成功（${conc} 并发，engine=${engine}），共 ${merged.length} 条${resumedNote}${problemNote}`);
-        return ok({ engine, batch: merged, packets, note: `攒批投测 ${okPackets}/${packets.length} 批（${conc} 并发，engine=${engine}）${resumedNote}${problemNote}` }, [`攒批投测 ${okPackets}/${packets.length} 批`]);
+        return ok({ engine, batch: alphaCarrier(merged), packets, note: `攒批投测 ${okPackets}/${packets.length} 批（${conc} 并发，engine=${engine}）${resumedNote}${problemNote}` }, [`攒批投测 ${okPackets}/${packets.length} 批`]);
     }
     let exprs = batchItems.map((x) => str(x.expr ?? x.expression ?? x).trim()).filter(Boolean);
     // 修复变体自带的设置（wq/repair 的 settings_hint）必须跟着表达式一起下去 ——
@@ -259,6 +274,9 @@ export async function diggingExec(inputs, wv, ctx) {
             ...r,
             source: engine === 'mock' ? 'mock' : 'platform',
         }));
+        // T6：batch 输出载体化 —— 裸数组 → TypedCarrier<wq.alpha>（result 口同口径）。
+        if (rowsKey === 'batch')
+            outData.batch = alphaCarrier(outData.batch);
     }
     outData.engine = engine;
     outData.source = engine === 'mock' ? 'mock' : 'platform';

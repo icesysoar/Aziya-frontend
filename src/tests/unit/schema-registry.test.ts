@@ -58,4 +58,15 @@ describe('schema-registry：defineSchema / getSchema', () => {
     expect(defineSchema('test.dup', fields).name).toBe('test.dup')
     expect(() => defineSchema('test.dup', fields)).toThrow()
   })
+
+  it('schema 名必须是 namespace.entity 形式，无命名空间前缀被拒绝', () => {
+    const fields: SchemaField[] = [{ name: 'x', type: 'string' }]
+    expect(() => defineSchema('plainname', fields)).toThrow()
+    expect(getSchema('plainname')).toBeUndefined()
+    expect(() => defineSchema('ns.', fields)).toThrow()
+    expect(() => defineSchema('.entity', fields)).toThrow()
+    expect(() => defineSchema('ns.entity.extra', fields)).toThrow()
+    expect(defineSchema('ns.valid', fields).name).toBe('ns.valid')
+    expect(getSchema('ns.valid')?.fields.length).toBe(1)
+  })
 })

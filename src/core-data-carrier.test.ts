@@ -3,6 +3,7 @@ import {
   ATTRIBUTE_LEVELS,
   ATTRIBUTE_TYPES,
   COMMON_ATTRIBUTES,
+  asCarrier,
   isDataCarrier,
   readAttribute,
   writeAttribute,
@@ -117,5 +118,27 @@ describe('兼容锁：老工作流逐例不变', () => {
     expect(isDataCarrier({ __carrier__: 'aziya.geo.v1', levels: new Date() })).toBe(false)
     const c = carrier({ levels: { point: { 0: { P: [1, 2, 3] } } } })
     expect(readAttribute(c, 'bogus' as never, 0, 'P')).toEqual({ value: undefined, foundAt: null })
+  })
+})
+
+describe('asCarrier 兼容层', () => {
+  it('裸数组 → 包成载体：detail 空、point 放数组项', () => {
+    const c = asCarrier([{ a: 1 }, { a: 2 }])
+    expect(c).not.toBeNull()
+    expect(isDataCarrier(c)).toBe(true)
+    expect(c!.levels.detail).toEqual({})
+    expect(c!.levels.point).toEqual({ 0: { value: { a: 1 } }, 1: { value: { a: 2 } } })
+  })
+
+  it('真载体原样返回（同引用，不复制）', () => {
+    const raw = carrier({ levels: { point: { 0: { P: [1, 2, 3] } } } })
+    expect(asCarrier(raw)).toBe(raw)
+  })
+
+  it('非法值返回 null', () => {
+    for (const bad of [null, undefined, 0, 'x', {}, { a: 1 }]) {
+      expect(asCarrier(bad)).toBeNull()
+    }
+    expect(asCarrier([])).toEqual({ __carrier__: 'aziya.geo.v1', levels: { detail: {}, point: {} } })
   })
 })

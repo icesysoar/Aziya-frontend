@@ -64,6 +64,18 @@ export function isDataCarrier(v: unknown): v is DataCarrier {
   return proto === Object.prototype || proto === null
 }
 
+/**
+ * 兼容入口：把裸数组自动包成载体（detail 空、point 放数组项），载体原样返回，
+ * 非法值（null/undefined/标量/半截对象等）返回 null。不修改入参。
+ */
+export function asCarrier(v: unknown): DataCarrier | null {
+  if (isDataCarrier(v)) return v
+  if (!Array.isArray(v)) return null
+  const point: AttributeTable = {}
+  for (let i = 0; i < v.length; i++) point[i] = { value: v[i] }
+  return { __carrier__: 'aziya.geo.v1', levels: { detail: {}, point } }
+}
+
 /** 类型化载体：值受 Schema 约束，schemaRef 指向 schema.name */
 export interface TypedCarrier extends DataCarrier {
   __carrier__: 'aziya.geo.v1'

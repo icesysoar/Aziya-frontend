@@ -42,6 +42,9 @@ export function defineSchema(name: string, fields: readonly SchemaField[]): Sche
   if (typeof name !== 'string' || name.length === 0) {
     throw new Error('defineSchema: name 必须是非空字符串')
   }
+  if (!/^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+    throw new Error(`defineSchema: schema "${name}" 必须是 namespace.entity 形式（命名空间前缀 + 实体名）`)
+  }
   if (registry.has(name)) {
     throw new Error(`defineSchema: schema "${name}" 重复注册`)
   }
