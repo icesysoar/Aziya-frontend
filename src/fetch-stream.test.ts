@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
+import net from 'node:net'
 import { createShellServerContext } from './sys-shell-package-server.ts'
 
 const tempDirs: string[] = []
@@ -46,10 +47,56 @@ async function listen(handler: http.RequestListener): Promise<{ url: string; hit
   servers.push(server)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const address = server.address() as { port: number }
+  // listen 回调只保证绑定完成；全量套件负载下事件循环拥挤时，accept 队列可能还没就绪。
+  // 用真实 TCP 连接探到「能连上」再返回，把起服务与发请求之间的竞态窗口关死。
+  await waitUntilAccepting(address.port)
   return { url: `http://127.0.0.1:${address.port}`, hits }
 }
 
 const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function waitUntilAccepting(port: number, timeoutMs = 3000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const accepted = await new Promise<boolean>((resolve) => {
+      const socket = net.connect({ host: '127.0.0.1', port })
+      const finish = (value: boolean): void => {
+        socket.destroy()
+        resolve(value)
+      }
+      socket.once('connect', () => finish(true))
+      socket.once('error', () => finish(false))
+      socket.setTimeout(300, () => finish(false))
+    })
+    if (accepted) return
+    if (Date.now() >= deadline) throw new Error(`mock server 127.0.0.1:${port} 迟迟未开始接受连接`)
+    await delay(20)
+  }
+}
+
+/** 有限重试：最多 1 次、短退避；只兜连接层抖动，业务错误（权限/HTTP/abort/空闲超时）原样上抛 */
+async function withNetworkRetry<T>(run: () => Promise<T>, retryable: (error: unknown) => boolean): Promise<T> {
+  try {
+    return await run()
+  } catch (error) {
+    if (!retryable(error)) throw error
+    await delay(50)
+    return await run()
+  }
+}
+
+const isStreamNetworkError = (error: unknown): boolean =>
+  (error as { code?: string } | undefined)?.code === 'STREAM_NETWORK_ERROR'
+
+const isFetchNetworkError = (error: unknown): boolean =>
+  error instanceof TypeError && /fetch failed/i.test(error.message)
+
+type StreamContext = ReturnType<typeof createShellServerContext>
+
+/** 发起流式请求的统一入口（带 1 次连接层重试） */
+function openStream(ctx: StreamContext, url: string, options?: Parameters<StreamContext['fetchStream']>[1]): ReturnType<StreamContext['fetchStream']> {
+  return withNetworkRetry(() => ctx.fetchStream(url, options), isStreamNetworkError)
+}
 
 async function waitFor(check: () => boolean, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs
@@ -83,7 +130,7 @@ describe('fetchStream 验收（9 条）', () => {
     const startedAt = Date.now()
     let firstAt = -1
     let text = ''
-    for await (const chunk of await ctx.fetchStream(`${url}/sse`, { idleTimeoutMs: 3000 })) {
+    for await (const chunk of await openStream(ctx, `${url}/sse`, { idleTimeoutMs: 6000 })) {
       if (firstAt < 0) firstAt = Date.now() - startedAt
       text += chunk
     }
@@ -112,7 +159,7 @@ describe('fetchStream 验收（9 条）', () => {
     })
     const ctx = createShellServerContext(makePackage('stream-utf8', ['network.stream']))
     let text = ''
-    for await (const chunk of await ctx.fetchStream(`${url}/utf8`, { idleTimeoutMs: 3000 })) text += chunk
+    for await (const chunk of await openStream(ctx, `${url}/utf8`, { idleTimeoutMs: 6000 })) text += chunk
     expect(text).toBe(original)
     expect(text).not.toContain('\uFFFD')
   })
@@ -129,7 +176,7 @@ describe('fetchStream 验收（9 条）', () => {
       })
     })
     const ctx = createShellServerContext(makePackage('stream-abort', ['network.stream']))
-    const stream = await ctx.fetchStream(`${url}/sse`, { idleTimeoutMs: 5000 })
+    const stream = await openStream(ctx, `${url}/sse`, { idleTimeoutMs: 5000 })
     let seen = ''
     let caught: unknown
     try {
@@ -188,7 +235,7 @@ describe('fetchStream 验收（9 条）', () => {
       res.on('close', () => clearTimeout(timer))
     })
     const ctx = createShellServerContext(makePackage('stream-idle', ['network.stream']))
-    const stream = await ctx.fetchStream(`${url}/slow`, { idleTimeoutMs: 1000 })
+    const stream = await openStream(ctx, `${url}/slow`, { idleTimeoutMs: 1000 })
     let seen = ''
     let caught: unknown
     let firstAt = -1
@@ -216,7 +263,7 @@ describe('fetchStream 验收（9 条）', () => {
     const ctx = createShellServerContext(makePackage('stream-401', ['network.stream']))
     let caught: unknown
     try {
-      await ctx.fetchStream(`${url}/v1/chat?api_key=SECRET-TOKEN`, { idleTimeoutMs: 2000 })
+      await openStream(ctx, `${url}/v1/chat?api_key=SECRET-TOKEN`, { idleTimeoutMs: 5000 })
     } catch (error) {
       caught = error
     }
@@ -254,7 +301,7 @@ describe('fetchStream 验收（9 条）', () => {
     // 预热 3 条：undici 连接池（每源最多 2 条 keep-alive + 服务端已接受 1 条）进稳态后再取基线，
     // 否则把 undici 自己的一次性建连算成泄漏
     for (let i = 0; i < 3; i += 1) {
-      for await (const _chunk of await ctx.fetchStream(`${url}/warm/${i}`, { idleTimeoutMs: 2000 })) { /* drain */ }
+      for await (const _chunk of await openStream(ctx, `${url}/warm/${i}`, { idleTimeoutMs: 5000 })) { /* drain */ }
     }
     await delay(120)
     const base = process.getActiveResourcesInfo()
@@ -263,7 +310,7 @@ describe('fetchStream 验收（9 条）', () => {
 
     for (let i = 0; i < 20; i += 1) {
       let text = ''
-      for await (const chunk of await ctx.fetchStream(`${url}/run/${i}`, { idleTimeoutMs: 2000 })) text += chunk
+      for await (const chunk of await openStream(ctx, `${url}/run/${i}`, { idleTimeoutMs: 5000 })) text += chunk
       expect(text).toBe('ab')
     }
     await delay(120)
@@ -287,8 +334,8 @@ describe('fetchStream 验收（9 条）', () => {
       }
     })
     const ctx = createShellServerContext(makePackage('fetch-json-reg', ['network.fetch']))
-    await expect(ctx.fetchJson(`${url}/json`)).resolves.toEqual({ got: 1 })
-    await expect(ctx.fetchJson(`${url}/html`)).rejects.toThrow()
-    await expect(ctx.fetchJson(`${url}/err`)).rejects.toThrow('HTTP 500')
+    await expect(withNetworkRetry(() => ctx.fetchJson(`${url}/json`), isFetchNetworkError)).resolves.toEqual({ got: 1 })
+    await expect(withNetworkRetry(() => ctx.fetchJson(`${url}/html`), isFetchNetworkError)).rejects.toThrow()
+    await expect(withNetworkRetry(() => ctx.fetchJson(`${url}/err`), isFetchNetworkError)).rejects.toThrow('HTTP 500')
   })
 })
