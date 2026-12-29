@@ -217,8 +217,10 @@ export function register(ctx) {
 | `controls` | 控件覆盖：`{ [id]: { visible?, label?, icon?, title?, shortcut?, order? } }` |
 | `order` | 输入栏控件显示顺序（id 数组，最多 24 项） |
 | `text` | 文案覆盖（`placeholder`、`sendLabel`、`modelLabel`、`title`、`emptyText` 等） |
+| `content` | 只读兼容：`labels` / `icons` 旧文档保留（归一化仍保留这两键），编辑器不再写入 |
 | `parts` / `menus` / `items` | 结构零件档位、菜单项替换、列表条目覆盖 |
-| `layout` / `geometry` | 对齐、间距、内边距、最大宽、圆角、密度、高度 |
+| `skin` | 皮肤档位（归一化兜底）：档位选择器已撤，旧文档 `skin` 值经 `skinTierOf` 归一化保留 |
+| `layout` / `geometry` | 对齐、间距、内边距、最大宽、圆角、密度、高度；数据面仍可存 `gap` / `padding` / `maxWidth` / `width` / `height`，编辑器输入已撤、渲染无消费 |
 | `style` | `{ vars?: { '--x': '值' }, css?: string }`；`vars` 只收 `--*` 键且值禁含 `;{}<>`，`css` ≤ 8000 字并剔除 `</style` / `<script` / `@import` |
 
 实现与归一化口径见 `node-packages/h6-canonical-nodes/block-appearance.mjs`（`normalizeBlockAppearance` / `mergeBlockAppearance` / `blockAppearanceOf`）。
