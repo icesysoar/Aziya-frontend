@@ -320,3 +320,46 @@ describe('T6 舞台：4+1+4 停靠槽显隐与吸附', () => {
     expect(on.find('[data-cs-stage]').attributes('style')).toContain('zoom: 1.2')
   })
 })
+
+describe('B 舞台：样式拖入 + 子项摘要', () => {
+  it('拖入外观预设/模板载荷 emit add-style（舞台不解释载荷）', async () => {
+    const wrapper = mountStage({ template: { top: 4, stage: true, bottom: 4 } })
+    const presetDt = makeDataTransfer({ 'application/x-style-preset': 'dark' })
+    await wrapper.find('[data-cs-zone="stage"]').trigger('drop', { dataTransfer: presetDt })
+    expect(wrapper.emitted('add-style')?.[0]).toEqual([{ kind: 'preset', value: 'dark' }])
+
+    const tplDt = makeDataTransfer({ 'application/x-style-template': 'tpl-1' })
+    await wrapper.find('[data-cs-zone="top"]').trigger('drop', { dataTransfer: tplDt })
+    expect(wrapper.emitted('add-style')?.[1]).toEqual([{ kind: 'template', value: 'tpl-1' }])
+  })
+
+  it('styleLabel 渲染已套用样式芯片', () => {
+    const off = mountStage()
+    expect(off.find('[data-cs-style-active]').exists()).toBe(false)
+    const on = mountStage({ styleLabel: '预设甲' })
+    expect(on.find('[data-cs-style-active]').text()).toBe('预设甲')
+  })
+
+  it('复合控件卡片摘要显示子项数量与前几项文案（随 props 变化）', () => {
+    registerControlType({ id: 'test-items-kind', label: '条目菜单', defaultSlot: 'top', defaultSpan: 2, composite: true })
+    const items = [
+      { label: '条目一', enabled: true },
+      { label: '条目二', enabled: true },
+      { label: '条目三', enabled: true },
+      { label: '条目四', enabled: true },
+    ]
+    const wrapper = mountStage({
+      placed: [placed({ id: 'menu-1', typeId: 'test-items-kind', props: { items, value: '条目二' } })],
+    })
+    const summary = wrapper.find('[data-cs-item="menu-1"] .cs-item-props').text()
+    expect(summary).toContain('value: 条目二')
+    expect(summary).toContain('4 项：条目一、条目二、条目三…')
+
+    const edited = mountStage({
+      placed: [placed({ id: 'menu-1', typeId: 'test-items-kind', props: { items: items.slice(0, 2), value: '条目一' } })],
+    })
+    const next = edited.find('[data-cs-item="menu-1"] .cs-item-props').text()
+    expect(next).toContain('2 项：条目一、条目二')
+    expect(next).not.toContain('条目三')
+  })
+})

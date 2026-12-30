@@ -46,7 +46,7 @@ const props = defineProps<{
   /** 控件布局持久化键后缀；缺省用 blockType */
   controlLayoutKey?: string
 }>()
-const emit = defineEmits<{ (e: 'update', payload: Record<string, unknown> | null): void }>()
+const emit = defineEmits<{ (e: 'update', payload: Record<string, unknown> | null): void; (e: 'template-saved'): void }>()
 
 const cssSpecs = APPEARANCE_CSS_PROPS as readonly CssSpec[]
 const tokenSpecs = APPEARANCE_TOKEN_SPECS as readonly TokenSpec[]
@@ -229,6 +229,8 @@ function onReset() {
   status.value = '已重置为中性底子'
   commit()
 }
+// 宿主（右栏舞台拖拽）套用内置预设时经此入口，避免右栏直接依赖业务包
+defineExpose({ applyDshTheme: (theme: 'light' | 'dark') => applyPreset(theme) })
 function onSaveTemplate() {
   const name = templateName.value.trim() || `${props.blockLabel || '板块'} 外观`
   const payload = normalize(draft.value) ?? {}
@@ -242,6 +244,7 @@ function onSaveTemplate() {
   selectedTemplateId.value = saved.id
   templateName.value = ''
   status.value = `已存模板「${saved.name}」`
+  emit('template-saved')
 }
 function onApplyTemplate() {
   const result = applyAppearanceTemplate(selectedTemplateId.value, props.blockType)

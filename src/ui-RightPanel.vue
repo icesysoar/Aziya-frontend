@@ -98,6 +98,7 @@ import { saveHdaTypeParmInterface } from './hda-parm-interface-sync.ts'
 import BoardShell from '../node-packages/common/BoardShell.vue'
 import BlockAppearanceEditor from './ui-BlockAppearanceEditor.vue'
 import AppearanceStudio from './ui-AppearanceStudio.vue'
+import { applyAppearanceTemplate, listAppearanceTemplates } from './core-appearance-template-store.ts'
 import ControlStage from './core-control-stage.vue'
 import ControlInspector from './ui-ControlInspector.vue'
 import { bootstrapControlPanels } from './core-control-bootstrap.ts'
@@ -347,6 +348,51 @@ const styleTargetBlock = computed(() => {
 watch(() => appearancePreview.value?.blocks, () => {
   if (styleTargetBlock.value && styleTargetType.value !== styleTargetBlock.value.type) styleTargetType.value = styleTargetBlock.value.type
 }, { immediate: true })
+/* 外观页样式拖拽源：外观预设（亮/暗）与已存模板可拖到顶部舞台套用（也可点击直接套用） */
+const styleTemplates = ref(listAppearanceTemplates())
+const stageStyleLabel = ref('')
+const styleDropStatus = ref('')
+function refreshStyleTemplates(): void {
+  styleTemplates.value = listAppearanceTemplates()
+}
+watch(activeTab, (tab) => {
+  if (tab === 'style') refreshStyleTemplates()
+})
+function onStyleChipDrag(event: DragEvent, kind: 'preset' | 'template', value: string): void {
+  if (!event.dataTransfer) return
+  event.dataTransfer.setData(kind === 'preset' ? 'application/x-style-preset' : 'application/x-style-template', value)
+  event.dataTransfer.effectAllowed = 'copy'
+}
+const appearanceStudioRef = ref<{ applyDshTheme?: (theme: 'light' | 'dark') => void } | null>(null)
+function applyStyleTheme(theme: 'light' | 'dark'): void {
+  const block = styleTargetBlock.value
+  const targetId = appearanceEditTargetId.value
+  if (!block || !targetId) return
+  // 预设描述符由工作台内部产出并走 @update → onBlockAppearanceUpdate 写回，右栏不直接依赖业务包
+  const studio = appearanceStudioRef.value
+  if (!studio || typeof studio.applyDshTheme !== 'function') return
+  studio.applyDshTheme(theme)
+  stageStyleLabel.value = theme === 'dark' ? 'DeepSeek 暗' : 'DeepSeek 亮'
+  styleDropStatus.value = `已套用 DeepSeek harness ${theme === 'dark' ? '暗色' : '亮色'}外观`
+}
+function applyStyleTemplate(templateId: string): void {
+  const block = styleTargetBlock.value
+  const targetId = appearanceEditTargetId.value
+  if (!block || !targetId) return
+  const result = applyAppearanceTemplate(templateId, block.type)
+  if (!result.ok || !result.descriptor) {
+    styleDropStatus.value = result.reason || '套用模板失败'
+    return
+  }
+  emit('update-node-meta', targetId, { blockAppearance: result.descriptor })
+  const name = styleTemplates.value.find((t) => t.id === templateId)?.name || templateId
+  stageStyleLabel.value = name
+  styleDropStatus.value = `已从舞台拖入模板「${name}」`
+}
+function onStageAddStyle(payload: { kind: 'preset' | 'template'; value: string }): void {
+  if (payload.kind === 'preset') applyStyleTheme(payload.value === 'dark' ? 'dark' : 'light')
+  else applyStyleTemplate(payload.value)
+}
 /** 编辑器上抛的描述符走既有 update-node-meta（宿主 patchNodeData）写回 node.data.blockAppearance；不碰 h6PresetId / h6Mix */
 function onBlockAppearanceUpdate(next: Record<string, unknown> | null) {
   const targetId = appearanceEditTargetId.value
@@ -1395,11 +1441,13 @@ const MdText = defineComponent({
             :selected-id="selectedControlId"
             :scale="stageScale"
             :guide="stageGuide"
+            :style-label="stageStyleLabel"
             @select="onControlSelect"
             @reorder="onControlReorder"
             @move="onControlMove"
             @resize="onControlResize"
             @add="onControlAdd"
+            @add-style="onStageAddStyle"
           />
         </div>
         <div v-if="tabs.length" class="azb__tabs rsp-tabs">
@@ -1443,12 +1491,44 @@ const MdText = defineComponent({
               <option v-for="b in appearancePreview!.blocks.filter((x) => isCanonicalAppearanceBlock(x.type))" :key="b.type" :value="b.type">{{ b.label }}</option>
             </select>
           </div>
+          <div class="rsp-style-sources" data-rsp-style-sources>
+            <span class="rsp-style-sources__name">样式拖到上方舞台套用</span>
+            <button
+              type="button"
+              class="azb__btn"
+              draggable="true"
+              data-rsp-style-preset="light"
+              @dragstart="onStyleChipDrag($event, 'preset', 'light')"
+              @click="applyStyleTheme('light')"
+            >DeepSeek 亮</button>
+            <button
+              type="button"
+              class="azb__btn"
+              draggable="true"
+              data-rsp-style-preset="dark"
+              @dragstart="onStyleChipDrag($event, 'preset', 'dark')"
+              @click="applyStyleTheme('dark')"
+            >DeepSeek 暗</button>
+            <button
+              v-for="tpl in styleTemplates"
+              :key="tpl.id"
+              type="button"
+              class="azb__btn"
+              draggable="true"
+              :data-rsp-style-template="tpl.id"
+              @dragstart="onStyleChipDrag($event, 'template', tpl.id)"
+              @click="applyStyleTemplate(tpl.id)"
+            >{{ tpl.name }}</button>
+            <span v-if="styleDropStatus" class="rsp-style-sources__status" data-rsp-style-status>{{ styleDropStatus }}</span>
+          </div>
           <AppearanceStudio
+            ref="appearanceStudioRef"
             :key="styleTargetBlock.type"
             :block-type="styleTargetBlock.type"
             :block-label="styleTargetBlock.label"
             :value="styleTargetBlock.blockAppearance ?? null"
             @update="onBlockAppearanceUpdate"
+            @template-saved="refreshStyleTemplates"
           />
         </div>
       </div>
@@ -2435,6 +2515,15 @@ const MdText = defineComponent({
 .rsp-stage__scale input[type="range"] { width: 64px; }
 .rsp-stage__guide { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--an-muted-foreground); }
 .rsp-style-pane { padding: 6px 0; }
+.rsp-style-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+.rsp-style-sources__name { color: var(--an-muted-foreground); font-size: 11px; }
+.rsp-style-sources__status { color: var(--an-muted-foreground); font-size: 11px; }
 .rsp-style-select { margin-left: auto; font-size: 11px; }
 .rsp-control-params { padding: 8px 0; border-bottom: 1px solid var(--an-border); }
 .rsp-unified-param { padding: 4px 0; }

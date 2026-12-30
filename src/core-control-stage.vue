@@ -16,6 +16,8 @@ const props = defineProps<{
   scale?: number
   /** 九宫格对齐参考，默认关闭 */
   guide?: boolean
+  /** 已套用样式名（拖入预设/模板后由宿主回填，仅呈现） */
+  styleLabel?: string
 }>()
 
 const emit = defineEmits<{
@@ -24,6 +26,7 @@ const emit = defineEmits<{
   (e: 'move', id: string, toSlot: 'top' | 'stage' | 'bottom'): void
   (e: 'resize', id: string, span: 1 | 2 | 4): void
   (e: 'add', typeId: string, toSlot: ControlSlot): void
+  (e: 'add-style', payload: { kind: 'preset' | 'template'; value: string }): void
 }>()
 
 const SLOTS: ControlSlot[] = ['top', 'stage', 'bottom']
@@ -103,14 +106,37 @@ function spanCols(span: number): number {
   return 25
 }
 
-function propsSummary(item: { placed: PlacedControl }): string {
-  // 占位级呈现：挑 props 里最早的 2 个原始值做摘要，不实现真实展开
-  const parts: string[] = []
-  for (const [key, value] of Object.entries(item.placed.props ?? {})) {
-    if (typeof value === 'string' || typeof value === 'number') parts.push(`${key}: ${String(value)}`)
-    if (parts.length >= 2) break
+/** 子项列表摘要：数组 props（如菜单子项）显示条目数与前几项文案，改子项后卡片即时反映。 */
+function itemsSummary(value: unknown): string {
+  if (!Array.isArray(value)) return ''
+  const labels: string[] = []
+  for (const it of value) {
+    if (it && typeof it === 'object' && typeof (it as { label?: unknown }).label === 'string') {
+      const label = (it as { label: string }).label.trim()
+      if (label) labels.push(label)
+    } else if (typeof it === 'string' && it.trim()) {
+      labels.push(it.trim())
+    }
   }
-  return parts.join(' · ')
+  if (!labels.length) return ''
+  const head = labels.slice(0, 3).join('、')
+  return `${labels.length} 项：${labels.length > 3 ? `${head}…` : head}`
+}
+
+function propsSummary(item: { placed: PlacedControl }): string {
+  const props = item.placed.props ?? {}
+  // 标量 props 摘要（最多 2 个，保持既有 "key: value" 形态）；数组 props 另出子项摘要
+  const scalars: string[] = []
+  const lists: string[] = []
+  for (const [key, value] of Object.entries(props)) {
+    if (typeof value === 'string' || typeof value === 'number') {
+      if (scalars.length < 2) scalars.push(`${key}: ${String(value)}`)
+    } else if (Array.isArray(value)) {
+      const summary = itemsSummary(value)
+      if (summary) lists.push(summary)
+    }
+  }
+  return [...scalars, ...lists].join(' · ')
 }
 
 function onDragStart(event: DragEvent, id: string): void {
@@ -140,7 +166,18 @@ function onZoneDrop(event: DragEvent, slot: ControlSlot): void {
     return
   }
   const typeId = event.dataTransfer?.getData('application/x-control-type')
-  if (typeId) emit('add', typeId, slot)
+  if (typeId) {
+    emit('add', typeId, slot)
+    return
+  }
+  // 样式块落舞台：外观预设 / 模板作为样式载荷拖入（载荷是宿主约定的不透明串，舞台不解释）
+  const preset = event.dataTransfer?.getData('application/x-style-preset')
+  if (preset) {
+    emit('add-style', { kind: 'preset', value: preset })
+    return
+  }
+  const template = event.dataTransfer?.getData('application/x-style-template')
+  if (template) emit('add-style', { kind: 'template', value: template })
 }
 
 function onItemDragOver(event: DragEvent): void {
@@ -171,6 +208,7 @@ function onItemDrop(event: DragEvent, targetId: string): void {
     <div v-if="props.guide" class="cs-guide" data-cs-guide aria-hidden="true">
       <span v-for="i in 9" :key="i"></span>
     </div>
+    <span v-if="props.styleLabel" class="cs-style-chip" data-cs-style-active>{{ props.styleLabel }}</span>
     <section
       v-for="slot in SLOTS"
       :key="slot"
@@ -258,6 +296,15 @@ function onItemDrop(event: DragEvent, targetId: string): void {
 }
 .cs-zone-off {
   display: none;
+}
+.cs-style-chip {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border: 1px solid var(--primary, #4f7cff);
+  border-radius: 4px;
+  color: var(--primary, #4f7cff);
+  font-size: 11px;
+  line-height: 16px;
 }
 .cs-zone-dock-hidden {
   display: none;

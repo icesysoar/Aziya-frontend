@@ -369,6 +369,19 @@ export function createH6Boards(ctx) {
             if (presetLayout) out.layout = presetLayout
           }
           out.elements = resolveElementAppearance(ap, ELEMENT_STYLES)
+          // 控件编排布局：节点 data.controlLayout 存在且非空时交给壳版面消费（无布局的老工作流走原路径，输出不变）
+          const nodeData = isRecord(this.node) && isRecord(this.node.data) ? this.node.data : null
+          const controlLayout = nodeData && Array.isArray(nodeData.controlLayout) && nodeData.controlLayout.length
+            ? nodeData.controlLayout
+            : null
+          if (controlLayout) {
+            out.controlLayout = controlLayout
+            out.onControlMenuSelect = (kind, label) => {
+              if (kind !== 'auto' && kind !== 'model') return
+              const next = store.setChoice(kind, '', label)
+              publish(this, { OUT: { choice: kind, value: next } })
+            }
+          }
           return out
         },
       },

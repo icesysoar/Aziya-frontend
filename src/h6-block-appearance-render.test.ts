@@ -34,11 +34,12 @@ function createSuite(publishOutputs: (id: string, payload: unknown) => void = ()
     publishOutputs,
     registerNode() {},
   } as never) as Record<string, any>
-  const render = (type: string, opts: { preset?: string; mix?: unknown; descriptor?: unknown } = {}) => {
+  const render = (type: string, opts: { preset?: string; mix?: unknown; descriptor?: unknown; controlLayout?: unknown } = {}) => {
     const widgetValues = {}
     const data: Record<string, unknown> = { h6PresetId: opts.preset || 'fifth', widgetValues }
     if (opts.mix !== undefined) data.h6Mix = opts.mix
     if (opts.descriptor !== undefined) data.blockAppearance = opts.descriptor
+    if (opts.controlLayout !== undefined) data.controlLayout = opts.controlLayout
     const props = {
       block: { id: 'h6_node', nodeId: 'h6_node', blockType: type, nodeType: type, title: '规范节点', widgetValues },
       node: { id: 'h6_node', type, data },
@@ -604,6 +605,38 @@ describe('H6 板块外观描述符：应用态 Board 消费与输入栏控件重
     for (const bad of ['javascript:', 'url(', 'expression(', '@import', '<script', '</style', 'color: red', '--evil:', 'display: none; }']) {
       expect(text).not.toContain(bad)
     }
+    w.unmount()
+  })
+
+  it('A 板块节点 data.controlLayout 透传给真实 composer：控件 props 驱动版面（无布局时不出现）', () => {
+    const { render } = createSuite()
+    const bare = render('canonical::composer::1', { preset: 'fifth' })
+    expect(bare.find('[data-composer-controls]').exists()).toBe(false)
+    bare.unmount()
+
+    const w = render('canonical::composer::1', {
+      preset: 'fifth',
+      controlLayout: [
+        {
+          id: 'ca-1', typeId: 'dsh.auto-review', slot: 'bottom', order: 0, span: 4,
+          props: {
+            items: [
+              { label: '板块审查甲', enabled: true, isDefault: true },
+              { label: '板块审查乙', enabled: true },
+            ],
+            value: '板块审查甲',
+          },
+        },
+        { id: 'ci-1', typeId: 'dsh.input', slot: 'stage', order: 0, span: 4, props: { placeholder: '板块占位', rows: 2 } },
+      ],
+    })
+    const root = w.element as HTMLElement
+    expect(root.querySelector('[data-composer-controls]')).not.toBeNull()
+    expect((root.querySelector('textarea.an-wb-chat__input') as HTMLTextAreaElement).getAttribute('placeholder')).toBe('板块占位')
+    const menu = root.querySelector('[data-composer-menu="approve"]') as HTMLElement | null
+    expect(menu).not.toBeNull()
+    expect(menu!.textContent).toContain('板块审查甲')
+    expect(menu!.textContent).toContain('板块审查乙')
     w.unmount()
   })
 })
