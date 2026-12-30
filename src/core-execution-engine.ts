@@ -55,6 +55,8 @@ import { projectNodeInputs } from './node-port-attributes.ts';
 import { wrapExecutorWithDelegate } from './node-delegate.ts';
 // 数据载体判别（P1/P2）：输入侧识别 + 结果侧回写，无 __carrier__ 的老输出走原路
 import { ATTRIBUTE_LEVELS, createTypedCarrier as tdmCreateTypedCarrier, isDataCarrier, writeAttribute, type AttributeLevel, type DataCarrier } from './core-data-carrier.ts';
+// T7：离散时间步粒子求解器，仅在 cook 链显式给出 dt 且识别到 aziya.geo.v1 载体时调用
+import { step_particles } from './core-particle-solver.ts';
 // TDM 统一数据底座（T1–T4）：Schema 注册表 / qb 格式适配器 / Schema 驱动表格视图。
 //   节点执行器经 ctx.tdm 取用，包内不必（也不许，契约 R2/BE-01）import 壳源码。
 import { getSchema as tdmGetSchema } from './core-schema-registry.ts';
@@ -226,6 +228,44 @@ export interface CarrierWrite {
   value: unknown;
 }
 
+/**
+ * T7 单点接入 step_particles：仅当本轮 cook 提供 dt 且 carrierOfInputs 识别到
+ * aziya.geo.v1 载体时，对「本轮尚未步进过」的载体各推进一个 dt。
+ * 整轮共享 stepped 集合 ⇒ 一条多节点 cook 链只推进一步；step_particles 纯函数返回新载体，
+ * 上游 results 里的原载体不变。无 dt 时本函数根本不被调用（零开销、零属性增加）。
+ */
+function stepCookCarrierInputs(inputs, dt: number, stepped: Set<unknown>) {
+  const view = carrierOfInputs(inputs);
+  if (!view) return inputs;
+  const advance = (c) => {
+    if (stepped.has(c)) return c;
+    const next = step_particles(c as DataCarrier, dt);
+    stepped.add(c);
+    stepped.add(next);
+    return next;
+  };
+  let changed = false;
+  for (const [port, list] of Object.entries(view.byPort)) {
+    const val = inputs[port];
+    if (Array.isArray(val)) {
+      const next = val.map((item) => (isDataCarrier(item) ? advance(item) : item));
+      if (next.some((item, i) => item !== val[i])) { inputs[port] = next; changed = true; }
+    } else if (isDataCarrier(val)) {
+      const next = advance(val);
+      if (next !== val) { inputs[port] = next; changed = true; }
+    }
+  }
+  if (changed) {
+    const nextView = carrierOfInputs(inputs);
+    if (nextView) {
+      Object.defineProperty(inputs, CARRIER_INPUT_KEY, {
+        value: nextView, enumerable: false, configurable: true, writable: true,
+      });
+    }
+  }
+  return inputs;
+}
+
 /** 深拷贝纯数据载体，禁止原地改上游 results 里的载体 */
 function cloneCarrier<T>(v: T): T {
   if (Array.isArray(v)) return v.map(cloneCarrier) as unknown as T;
@@ -365,6 +405,10 @@ export async function executeGraph(nodes, edges, opts = {}) {
   const round = opts.round;
   // T4：帧号透传 —— opts.frame（由调用方从 SimulationClock.frame 传入）随执行链传到 ctx；不传 = undefined，老调用零变化
   const frame = opts.frame;
+  // T7：离散时间步 dt（秒）—— 缺省不步进、不改缓存键；整轮（含子图递归）共享步进去重集
+  const cookDt = opts.dt;
+  const cookDtActive = typeof cookDt === 'number' && Number.isFinite(cookDt) && cookDt >= 0;
+  const steppedCookCarriers: Set<unknown> = opts.__steppedCookCarriers || new Set();
   // QG2: 执行期动态解析 executor —— 每次节点执行都现取（非闭包缓存），热更后新逻辑即时生效。
   //   注入式(opts.executors)测试恒定用注入 map；生产优先节点包注册表，回落内置 NODE_EXECUTORS。
   //   单节点执行委托：解析结果再过 wrapExecutorWithDelegate —— 只在开关开且命中点名节点（合并）时走 IPC，
@@ -528,6 +572,8 @@ export async function executeGraph(nodes, edges, opts = {}) {
       inputs = attr.inputs;
       for (const w of (attr as { warnings?: string[] }).warnings || []) opts.onNodeLog?.({ nodeId, type: nodeType, level: 'warn', page: opts.page, message: w });
       if (attr.errors.length) { const e = new Error(attr.errors.join('; ')); e.port = attr.errors[0].includes('端口 IN') ? 'IN' : undefined; throw e; }
+      // T7：cook 链唯一求解器接入点 —— 仅在 dt 有效且输入识别到 aziya.geo.v1 载体时步进
+      if (cookDtActive) stepCookCarrierInputs(inputs, cookDt, steppedCookCarriers);
       // T09 子项2：默认通道输入侧 —— 端口类型命中已登记 Schema 时挂非枚举载体视图；
       // 未命中一个字节不挂（旧图行为逐字节不变），执行器可见的可枚举键集合不变。
       attachTypedChannelToInputs(inputs, legacyDef);
@@ -564,6 +610,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
           ...(extra || {}),
           targetIds: undefined,
           cacheNamespace: `${cacheNamespace}/${nodeId}`,
+          __steppedCookCarriers: steppedCookCarriers,
           // 内层这一轮绑在触发它的那颗容器上报（onNestedRunOrder）—— 环只按「此刻在跑的
           // 那一颗」亮，壳要的是自己内部那一份清单，不存在被外层覆盖的问题。
           __nested: true,
@@ -714,7 +761,10 @@ export async function executeGraph(nodes, edges, opts = {}) {
         err.reason = av.reason || undefined;
         throw err;
       }
-      if (cookCache && runtime?.definition.cacheable && !runtime.definition.timeDependent && !isContainerNode(node)) {
+      // T7：一旦本轮有载体步进，后续节点不走 cook 缓存 —— 缓存 cloneOutputs 会丢对象身份，
+      // 让下游重复步进同一帧；无 dt（或本轮无载体步进）时缓存判断与改前逐字节一致。
+      const cacheStepGuard = cookDtActive && steppedCookCarriers.size > 0;
+      if (cookCache && !cacheStepGuard && runtime?.definition.cacheable && !runtime.definition.timeDependent && !isContainerNode(node)) {
         const subgraph = node.data?.subgraph ?? (node.data?.blueprintId
           ? { blueprintId: node.data.blueprintId, bpVersion: node.data.bpVersion }
           : undefined)
@@ -779,7 +829,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
         runtime.evaluation = createEvaluationResult(normalized, 'done', durationMs, 1);
         runtime.dirty = { parameterDirty: false, inputDirty: false, definitionDirty: false };
       }
-      if (cookCache && cacheKey && !sf && !isFragment) {
+      if (cookCache && cacheKey && !cacheStepGuard && !sf && !isFragment) {
         const entry = cookCache.commit(cacheKey, cacheNamespace, nodeId, normalized, durationMs, Object.keys(overrides).length > 0);
         if (entry && runtime) {
           runtime.evaluation.revision = entry.revision;

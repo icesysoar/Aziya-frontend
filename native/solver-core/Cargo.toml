@@ -1,0 +1,16 @@
+[package]
+name = "solver-core"
+version = "0.1.0"
+edition = "2021"
+description = "T10 PoC: deterministic particle solver kernel equivalent to T4 (std-only, offline)"
+
+[lib]
+name = "solver_core"
+path = "src/lib.rs"
+
+[features]
+# 预留 napi-rs 绑定开关；当前 PoC 零外部依赖，离线可编译
+napi = []
+
+[dependencies]
+# 刻意留空：仅用 std

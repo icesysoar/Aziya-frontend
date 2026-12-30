@@ -35,6 +35,7 @@ vi.mock('../node-packages/llm/core/llm-error-data.ts', () => ({
 
 import { executeGraph, collectInputs, carrierOfInputs } from './core-execution-engine.ts'
 import { isDataCarrier, readAttribute, writeAttribute } from './core-data-carrier.ts'
+import { NodeCookCache } from './node-cook-cache.ts'
 
 function geo(tag: string) {
   return {
@@ -217,5 +218,64 @@ describe('无 __carrier__ 的老输入逐字节不变', () => {
     expect(received).toEqual([{ keys: ['IN', 'SEED'], names: ['IN', 'SEED'], json: '{"IN":["x",1,2],"SEED":{"k":1}}' }])
     expect(result.results.get('b')).toEqual({ OUT: ['x', 1, 2] })
     expect(JSON.stringify(result.results.get('b'))).toBe('{"OUT":["x",1,2]}')
+  })
+})
+
+// T2 RED 证据：.scratch/verify-aziya/091319-T2-red/red.log（目标断言 expected false to be true）
+// 当前行为特征化：对话输入尚未映射成 aziya.geo.v1 的 point 属性；T7 接线后需强化为消费断言
+// readAttribute(seen[0].view.carriers[0], 'point', 0, 'prompt') === dialogue
+describe('对话输入 → point 属性 → 引擎消费（T2 特征化 / T7 接线后需强化）', () => {
+  it('对话输入按裸字符串过 cook 链；point 属性载体在当前引擎链路中可被识别与读取', async () => {
+    const dialogue = '把火焰调成红色'
+    mocks.defs.chat = { cacheable: true, timeDependent: false, input: { required: {}, optional: {} }, output_name: ['OUT'] }
+    mocks.defs.cook = { cacheable: true, timeDependent: false, input: { required: {}, optional: {} }, output_name: ['OUT'] }
+    const cookCache = new NodeCookCache()
+    const seen: any[] = []
+    const graphNodes = [node('chat', 'chat'), node('cook', 'cook')]
+    const graphEdges = [edge('chat', 'cook')]
+    const opts = {
+      // 当前运行口（inputSeedsForRun）把对话输入经 inputSeeds 投递为 { INPUT: 字符串 }
+      inputSeeds: { chat: { INPUT: dialogue } },
+      cookCache,
+      executors: {
+        chat: async (inputs: Record<string, unknown>) => ({ OUT: inputs.INPUT }),
+        cook: async (inputs: Record<string, unknown>) => {
+          seen.push({ keys: Object.keys(inputs), view: carrierOfInputs(inputs) })
+          return { OUT: inputs.INPUT }
+        },
+      },
+    }
+    const first = await executeGraph(graphNodes, graphEdges, opts)
+    expect(first.errors).toEqual([])
+    expect(seen[0].keys).toEqual(['IN'])
+    expect(seen[0].view).toBeNull()
+    await executeGraph(graphNodes, graphEdges, opts)
+    expect(seen.length).toBe(1) // 重跑命中 cook 缓存，不重复执行
+
+    // 当前已支持的 point 属性识别正向断言：载体入边后 collectInputs / carrierOfInputs / cook 链保留并可读取
+    const c = geo('dialogue-point')
+    writeAttribute(c, 'point', 0, 'prompt', dialogue)
+    expect(readAttribute(c, 'point', 0, 'prompt')).toEqual({ value: dialogue, foundAt: 'point' })
+    const cInputs = collectInputs(node('cook'), graphEdges, new Map([['chat', { OUT: c }]]), null)
+    expect(cInputs.IN).toBe(c)
+    expect(carrierOfInputs(cInputs)).toEqual({ byPort: { IN: [c] }, carriers: [c] })
+
+    const carrierSeen: any[] = []
+    const carrierCache = new NodeCookCache()
+    await executeGraph(graphNodes, graphEdges, {
+      inputSeeds: { chat: { IN: c } },
+      cookCache: carrierCache,
+      executors: {
+        chat: async (inputs: Record<string, unknown>) => ({ OUT: inputs.IN }),
+        cook: async (inputs: Record<string, unknown>) => {
+          carrierSeen.push({ keys: Object.keys(inputs), view: carrierOfInputs(inputs) })
+          return { OUT: inputs.IN }
+        },
+      },
+    })
+    expect(carrierSeen[0].keys).toEqual(['IN'])
+    expect(carrierSeen[0].view).toEqual({ byPort: { IN: [c] }, carriers: [c] })
+    expect(readAttribute(carrierSeen[0].view.carriers[0], 'point', 0, 'prompt'))
+      .toEqual({ value: dialogue, foundAt: 'point' })
   })
 })

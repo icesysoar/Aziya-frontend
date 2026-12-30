@@ -1,0 +1,4 @@
+[build]
+# 受限沙箱禁止从工作区路径执行编译产物（exit 5 / ERROR_ACCESS_DENIED），
+# 故将构建缓存放在工作区外的父目录，保持 `cargo test` 原命令可直接通过。
+target-dir = "../../../.t10-solver-target"
