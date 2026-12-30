@@ -98,6 +98,15 @@ describe('舞台零件手柄', () => {
     return () => { HTMLElement.prototype.getBoundingClientRect = orig }
   }
 
+  function stubStageSize(size = 300) {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-hs-stage') ? size : 0 } })
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-hs-stage') ? size : 0 } })
+    return () => {
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight
+    }
+  }
+
   it('按住真实元素本身即可拖动零件，实时发 part-live、松手发 part-move（关闭吸附取原始位移）', async () => {
     const restore = stubRects()
     try {
@@ -141,6 +150,79 @@ describe('舞台零件手柄', () => {
       w.unmount()
     } finally {
       restore()
+    }
+  })
+
+  it('拖动中 1:1 跟手不被吸附改写，参考线只提示；松手吸附落定', async () => {
+    const restoreRects = stubRects()
+    const restoreSize = stubStageSize(300)
+    try {
+      const w = mount(HdaStage, {
+        props: {
+          blocks: [{ type: 'canonical::composer::1', label: '输入栏' }],
+          placed: [{ id: 'canonical::composer::1', typeId: 'canonical::composer::1', slot: 'bottom', order: 0, span: 4, props: {} }],
+          grid: { cols: 3, rows: 3, gap: 8, margin: 8, snap: true },
+        },
+        slots: { block: () => h('div', { 'data-az-el': 'composer.btn.send' }, '发送') },
+        attachTo: document.body,
+      })
+      await nextTick()
+      const part = w.find('[data-az-el="composer.btn.send"]')
+      part.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 100, clientY: 100 }))
+      // 拖到 (155, 95)：右缘 195 贴近网格线 194.67，中线 105 贴近网格线 105.33
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 155, clientY: 95 }))
+      await nextTick()
+      // 拖动中元素严格按原始位移走（不被吸附改写）
+      expect((part.element as HTMLElement).style.translate).toBe('55px -5px')
+      // 参考线只作提示
+      expect(w.find('[data-hs-snapline="x"]').exists()).toBe(true)
+      expect(w.find('[data-hs-snapline="y"]').exists()).toBe(true)
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 155, clientY: 95 }))
+      await nextTick()
+      const moves = (w.emitted('part-move') || []) as any[]
+      expect(moves).toHaveLength(1)
+      expect(moves[0][2]).toBeCloseTo(54.6667, 3)
+      expect(moves[0][3]).toBeCloseTo(-4.6667, 3)
+      // 落定动画：带过渡写到吸附位
+      expect((part.element as HTMLElement).style.transition).toContain('140ms')
+      expect((part.element as HTMLElement).style.translate).toMatch(/^54\.6\d+px -4\.6\d+px$/)
+      w.unmount()
+    } finally {
+      restoreSize()
+      restoreRects()
+    }
+  })
+
+  it('关闭吸附：不画参考线，松手坐标等于原始位移', async () => {
+    const restoreRects = stubRects()
+    const restoreSize = stubStageSize(300)
+    try {
+      const w = mount(HdaStage, {
+        props: {
+          blocks: [{ type: 'canonical::composer::1', label: '输入栏' }],
+          placed: [{ id: 'canonical::composer::1', typeId: 'canonical::composer::1', slot: 'bottom', order: 0, span: 4, props: {} }],
+          grid: { cols: 3, rows: 3, gap: 8, margin: 8, snap: false },
+        },
+        slots: { block: () => h('div', { 'data-az-el': 'composer.btn.send' }, '发送') },
+        attachTo: document.body,
+      })
+      await nextTick()
+      const part = w.find('[data-az-el="composer.btn.send"]')
+      part.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 100, clientY: 100 }))
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 155, clientY: 95 }))
+      await nextTick()
+      expect(w.find('[data-hs-snapline="x"]').exists()).toBe(false)
+      expect(w.find('[data-hs-snapline="y"]').exists()).toBe(false)
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 155, clientY: 95 }))
+      await nextTick()
+      const moves = (w.emitted('part-move') || []) as any[]
+      expect(moves).toHaveLength(1)
+      expect(moves[0][2]).toBe(55)
+      expect(moves[0][3]).toBe(-5)
+      w.unmount()
+    } finally {
+      restoreSize()
+      restoreRects()
     }
   })
 })

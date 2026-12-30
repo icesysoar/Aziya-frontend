@@ -145,6 +145,9 @@ function applyPartOffsets(): void {
   for (const [key, els] of partEls.entries()) {
     const off = props.parts?.[key]
     for (const el of els) {
+      // 落定动画中的元素跳过回写，避免被旧 props 拉回（防回弹）
+      const tr = el.style.transition
+      if (tr && tr !== 'none') continue
       el.style.translate = off && (off.x || off.y) ? `${off.x}px ${off.y}px` : ''
     }
   }
@@ -233,6 +236,11 @@ function onStagePointerLeave(): void {
 }
 
 // ─── 零件拖拽（指针事件，实时改元素偏移并同步真实界面，松手吸附并写回） ────
+/** 参考线提示阈值：大于落定吸附阈值；拖动中只提示不吸附。 */
+const PART_SNAP_HINT_PX = 16
+/** 松手落定动画时长（ms），与写入的 transition 保持一致。 */
+const PART_SETTLE_MS = 140
+
 interface PartDragState {
   key: string
   block: string
@@ -271,6 +279,8 @@ function onStagePointerDown(event: PointerEvent): void {
   const curLeft = (r.left - base.left) / scale
   const curTop = (r.top - base.top) / scale
   hoveredPart.value = hit.key
+  // 清掉上一次落定动画，保证本次拖动 1:1 跟手
+  for (const el of hit.els) el.style.transition = 'none'
   partDragging.value = true
   partDrag = {
     key: hit.key,
@@ -306,12 +316,13 @@ function onPartPointerMove(event: PointerEvent): void {
   if (Math.abs(dx) > 1 || Math.abs(dy) > 1) d.moved = true
   const rawX = d.baseX + dx
   const rawY = d.baseY + dy
-  const snapped = snapRectDelta(d.natural, rawX, rawY, stageSize.value.w, stageSize.value.h, activeGrid.value)
-  d.nextX = snapped.x
-  d.nextY = snapped.y
-  snapLines.value = { x: snapped.lineX, y: snapped.lineY }
+  // 拖动中 1:1 跟手：吸附只用来画参考线提示，不改元素位置（消除吸住-弹回抖动）
+  const hint = snapRectDelta(d.natural, rawX, rawY, stageSize.value.w, stageSize.value.h, activeGrid.value, { threshold: PART_SNAP_HINT_PX })
+  d.nextX = rawX
+  d.nextY = rawY
+  snapLines.value = { x: hint.lineX, y: hint.lineY }
   for (const el of d.els) {
-    el.style.translate = d.nextX || d.nextY ? `${d.nextX}px ${d.nextY}px` : ''
+    el.style.translate = rawX || rawY ? `${rawX}px ${rawY}px` : ''
   }
   // 描边跟着元素走
   const h = partOutlines.value.find((x) => x.key === d.key)
@@ -338,7 +349,26 @@ function onPartPointerUp(): void {
     window.removeEventListener('pointercancel', onPartPointerUp)
   }
   if (!d) return
-  if (d.moved) emit('part-move', d.block, d.part, d.nextX, d.nextY)
+  if (d.moved) {
+    // 松手吸附：落定阈值算最终位置，带短过渡动画落到吸附位
+    const snapped = snapRectDelta(d.natural, d.nextX, d.nextY, stageSize.value.w, stageSize.value.h, activeGrid.value)
+    for (const el of d.els) {
+      el.style.transition = `translate ${PART_SETTLE_MS}ms cubic-bezier(0.2, 0, 0, 1)`
+      el.style.translate = snapped.x || snapped.y ? `${snapped.x}px ${snapped.y}px` : ''
+    }
+    const h = partOutlines.value.find((x) => x.key === d.key)
+    if (h) {
+      h.left = d.natural.x + snapped.x
+      h.top = d.natural.y + snapped.y
+    }
+    emit('part-move', d.block, d.part, snapped.x, snapped.y)
+    // 落定结束后清过渡并重新测量
+    window.setTimeout(() => {
+      for (const el of d.els) el.style.transition = ''
+      scheduleMeasure()
+    }, PART_SETTLE_MS + 40)
+    return
+  }
   scheduleMeasure()
 }
 
