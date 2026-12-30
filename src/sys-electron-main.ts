@@ -36,6 +36,8 @@ import { validateTextWrite } from './core-file-write-guard.ts'
 import { settingsFile, homeWorkspace } from './core-user-layout.ts'
 // userData 隔离判据（唯一出处）：显式绝对路径才允许隔离，其余一律回退默认，绝不共用用户实例 profile 顶掉 8201
 import { USER_DATA_OVERRIDE_ENV, resolveUserDataDir } from './core-userdata-isolation.ts'
+// GPU 子进程沙盒降级判据（唯一出处）：装机态直接进 main.cjs 不经 launch.ts，需默认仅降 GPU 沙盒防白屏
+import { decideGpuSandboxDowngrade } from './core-sandbox-policy.ts'
 // 单节点执行委托宿主（画布 → 主进程 → utilityProcess 受控进程 → 结果回传）
 import { createNodeDelegateHost, type NodeDelegateHost } from './node-delegate-host.ts'
 import { NODE_DELEGATE_IPC, NODE_DELEGATE_TARGET_TYPE } from './node-delegate.ts'
@@ -1583,9 +1585,13 @@ function setupMenus(win: BrowserWindow) {
   // 从前这里把壳菜单挂在**每一次** `context-menu` 上 ⇒ 应用里任何一块板子的右键菜单都会被它盖住一层；而参照物那一侧没有这件事（Obsidian 的内容区右键只有它自己的那一层）；撤的是**入口**不是功能：开发者工具与 Reload 本来就在上面的应用菜单里（accel Ctrl+Shift+I / Ctrl+R 照旧）；「退出」搬进 Aziya 那一栏，一个动作都没少（§参照物没有的从界面撤，功能搬进别处不删）
 }
 
-// 部分环境（无独立 GPU / 远程会话 / GPU 进程创建受限）会让 Electron 的 GPU 子进程；反复启动失败并直接 FATAL 退出：gpu_process_host.cc "GPU process launch failed: error_code=18"；与 gpu_data_manager_impl_private.cc "FATAL: GPU process isn't usable. Goodbye." —— 现象 = 应用起不来；实测 --disable-gpu-sandbox 影响面最小（**不禁 GPU、不动渲染/通用沙箱**，只解 GPU 子进程那层）；改条件化：降级跟随启动器的冲突信号 —— launch.ts 检测到冲突服务；（或用户设 AZIYA_NO_SANDBOX=1）才传 AZIYA_SANDBOX_CONFLICT=1；判定住 sandbox-policy.ts 一处；本文件不写第二份。直接 `electron .` 启动（不经 launch.cjs）时无该 env ⇒ 保持官方默认（沙盒开启）
-if (process.env.AZIYA_SANDBOX_CONFLICT === '1') {
-  console.warn('[main] 启动器检测到沙盒冲突服务，GPU 沙盒同步降级（--disable-gpu-sandbox）')
+// 部分环境（无独立 GPU / 远程会话 / GPU 进程创建受限）会让 Electron 的 GPU 子进程反复启动失败并直接 FATAL 退出：
+// gpu_process_host.cc "GPU process launch failed: error_code=18" / "exit_code=5"；gpu_data_manager_impl_private.cc "FATAL: GPU process isn't usable. Goodbye." ⇒ 窗口白屏。
+// 实测 --disable-gpu-sandbox 影响面最小（**不禁 GPU、不动渲染/通用沙箱**，只解 GPU 子进程那层）；
+// 判定住 core-sandbox-policy.ts 一处（dev 跟随 launch.ts 冲突信号；装机态双击 exe 不经 launch.ts 故默认降级；AZIYA_ALLOW_SANDBOX=1 可回官方默认）。
+const gpuSandboxDecision = decideGpuSandboxDowngrade(process.env, app.isPackaged)
+if (gpuSandboxDecision.downgrade) {
+  console.warn('[main] GPU 沙盒降级（--disable-gpu-sandbox）：' + gpuSandboxDecision.reason)
   app.commandLine.appendSwitch('disable-gpu-sandbox')
 }
 

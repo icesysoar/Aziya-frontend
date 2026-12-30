@@ -54,6 +54,46 @@ export function decideSandboxDowngrade(
   return { downgrade: false, reason: '无冲突信号，保持 Electron 默认（沙盒开启）' }
 }
 
+/** GPU 子进程沙盒判定输入：launch.ts 的冲突信号 + 打包态标记 + 显式开关。 */
+export interface GpuSandboxDowngradeInputs {
+  AZIYA_NO_SANDBOX?: string
+  AZIYA_ALLOW_SANDBOX?: string
+  AZIYA_SANDBOX_CONFLICT?: string
+}
+
+/**
+ * GPU 子进程沙盒降级判定（唯一实现；main.ts 调用，不在主进程另写条件）。
+ *
+ * 背景（2026-12-30 编译版白屏实证）：装机版双击 Aziya.exe 直接进 main.cjs，**不经 launch.ts**，
+ * 因而没有 AZIYA_SANDBOX_CONFLICT 信号。本机 Electron 45 GPU 子进程反复
+ * `exit_code=5` + `GPUPersistentCache/DawnGraphiteCache ... 另一个程序正在使用此文件 (0x20)`，
+ * 最终 `FATAL: GPU process isn't usable. Goodbye.` ⇒ 窗口白屏。实测最小修复 =
+ * `--disable-gpu-sandbox`（只解 GPU 子进程沙盒，保留 GPU 加速与通用沙盒；
+ * 单独 `--disable-gpu` 仍会 FATAL，`--in-process-gpu` 影响面更大）。
+ *
+ * 优先级：AZIYA_ALLOW_SANDBOX=1（强制官方默认）> 显式降级信号 > 打包态默认降级。
+ * 装机态默认降级必须「出声且可回退」，不允许变成永久静默降级。
+ */
+export function decideGpuSandboxDowngrade(
+  env: GpuSandboxDowngradeInputs,
+  isPackaged: boolean,
+): SandboxDecision {
+  if (env.AZIYA_ALLOW_SANDBOX === '1') {
+    return { downgrade: false, reason: 'AZIYA_ALLOW_SANDBOX=1 显式保持 GPU 沙盒（官方默认）' }
+  }
+  if (env.AZIYA_NO_SANDBOX === '1' || env.AZIYA_SANDBOX_CONFLICT === '1') {
+    return { downgrade: true, reason: '启动器检测到沙盒冲突或显式要求降级（--disable-gpu-sandbox）' }
+  }
+  if (isPackaged) {
+    return {
+      downgrade: true,
+      reason:
+        '装机态不经 launch.ts 冲突检测；本机实测 GPU 子进程 exit_code=5 导致 FATAL 白屏 —— 默认仅降 GPU 沙盒（保留硬件加速与通用沙盒）；要回官方默认设 AZIYA_ALLOW_SANDBOX=1',
+    }
+  }
+  return { downgrade: false, reason: 'dev 态由 launch.ts 判定，无冲突信号保持 GPU 沙盒' }
+}
+
 /**
  * 从 `sc query state= all` 的输出里判定冲突服务是否正在运行。
  * 输出形状（Windows sc 原文，块状）：
