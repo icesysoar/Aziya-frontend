@@ -384,6 +384,8 @@ export function createH6Boards(ctx) {
           }
           // 预览舞台拆零件：让输入栏每个按钮/文字/输入框都带 data-az-el 标记，供舞台逐个挂拖拽手柄
           if (nodeData && nodeData.hsStageParts === true) out.previewParts = true
+          // 零件偏移（舞台拖出来的位置）：真实节点/应用态/预览同吃这一份
+          if (nodeData && Array.isArray(nodeData.controlParts)) out.partOffsets = nodeData.controlParts
           return out
         },
       },
@@ -440,6 +442,7 @@ export function createH6Boards(ctx) {
         nav,
         footer,
         barLabel: pickText('barLabel', s.parts.barLabel),
+        partOffsets: isRecord(this.node) && isRecord(this.node.data) ? this.node.data.controlParts : undefined,
         title: pickText('title', this.titleOf(BOARD_TYPES.sessionList)),
         view: 'tasks',
         onSelectView: () => {},
@@ -508,6 +511,7 @@ export function createH6Boards(ctx) {
         activeTab: conv.activeTab,
         title: typeof text.title === 'string' ? text.title : this.titleOf(BOARD_TYPES.conversation),
         badge: style.badge,
+        partOffsets: isRecord(this.node) && isRecord(this.node.data) ? this.node.data.controlParts : undefined,
         emptyText: typeof text.emptyText === 'string' ? text.emptyText : conv.emptyText,
         welcome,
         ideShortcuts,
@@ -591,6 +595,7 @@ export function createH6Boards(ctx) {
         skin: style.skin,
         parts: s.parts,
         brand: s.parts.brand,
+        partOffsets: isRecord(this.node) && isRecord(this.node.data) ? this.node.data.controlParts : undefined,
         tabs,
         activeTab,
         title: typeof text.title === 'string' ? text.title : this.titleOf(BOARD_TYPES.context),

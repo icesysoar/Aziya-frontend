@@ -66,16 +66,42 @@ const AZ_LEN_RE = /^-?(?:\d+|\d*\.\d+)(?:px|rem|em|%|vh|vw|ch|ex|pt)$/
 const AZ_CSS_PROP_RE = /^[a-z-]+$/
 const AZ_CSS_VALUE_RE = /^[^;{}<>\\]*$/
 
+/** 零件偏移：node.data.controlParts 里的 [{block, part, x, y}]，按元素 id 取位移（舞台里拖出来的位置处处生效） */
+function partOffsetOf(partOffsets: unknown, id: string): { x: number; y: number } | null {
+  const list = Array.isArray(partOffsets) ? partOffsets : []
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue
+    const rec = item as Record<string, unknown>
+    if (rec.part !== id) continue
+    const x = Number(rec.x)
+    const y = Number(rec.y)
+    const nx = Number.isFinite(x) ? Math.round(x) : 0
+    const ny = Number.isFinite(y) ? Math.round(y) : 0
+    if (nx || ny) return { x: nx, y: ny }
+  }
+  return null
+}
+/** 给硬编码 data-az-el 的元素补位移样式（无偏移返回空对象，保持零改动） */
+function partOffsetStyle(partOffsets: unknown, id: string): Record<string, unknown> {
+  const off = partOffsetOf(partOffsets, id)
+  return off ? { style: `translate:${off.x}px ${off.y}px` } : {}
+}
+
 /** 元素级外观：把 resolveElementAppearance 的产出落成 data-az-el 标记 + 内联 CSS 变量（形状分支在 workbench-panels.css） */
-function azElProps(elements: unknown, id: string, forceMarker = false): Record<string, unknown> {
+function azElProps(elements: unknown, id: string, forceMarker = false, partOffsets: unknown = null): Record<string, unknown> {
   const entry = elements && typeof elements === 'object' ? (elements as Record<string, AzElementEntry>)[id] : undefined
-  // 预览舞台拆零件模式：无外观描述符也要打标记（只加 data-az-el，不带任何样式）
-  if ((!entry || typeof entry !== 'object') && !forceMarker) return {}
+  const off = partOffsetOf(partOffsets, id)
+  // 预览舞台拆零件模式 / 有零件偏移：无外观描述符也要打标记
+  if ((!entry || typeof entry !== 'object') && !forceMarker && !off) return {}
   const out: Record<string, unknown> = { 'data-az-el': id }
-  if (!entry || typeof entry !== 'object') return out
+  const decls: string[] = []
+  if (off) decls.push(`translate:${off.x}px ${off.y}px`)
+  if (!entry || typeof entry !== 'object') {
+    if (decls.length) out.style = decls.join(';')
+    return out
+  }
   if (typeof entry.shape === 'string' && entry.shape) out['data-az-el-shape'] = entry.shape
   if (entry.visible === false) out['data-az-el-visible'] = '0'
-  const decls: string[] = []
   const geo = entry.geometry
   if (geo && typeof geo === 'object') {
     const radius = (geo as Record<string, unknown>).radius
@@ -2769,7 +2795,8 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
   const composer = p.composer || {}
   const azResolved = (composer as { elements?: { elements?: unknown } }).elements
   const azElements = azResolved && typeof azResolved === 'object' ? azResolved.elements : undefined
-  const az = (id: string): Record<string, unknown> => azElProps(azElements, id, (composer as { previewParts?: unknown }).previewParts === true)
+  const partOffsets = (composer as { partOffsets?: unknown }).partOffsets ?? (p as { partOffsets?: unknown }).partOffsets
+  const az = (id: string): Record<string, unknown> => azElProps(azElements, id, (composer as { previewParts?: unknown }).previewParts === true, partOffsets)
   const azMenu = (base: string): { az?: Record<string, unknown>; azBase?: string } => {
     const keys = [base, `${base}.item`, `${base}.sub`, `${base}.group`]
     if (!keys.some((id) => Object.keys(az(id)).length)) return {}
@@ -3065,7 +3092,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
       // 原版：标题为空时只留蓝色 logo，不回退「新任务」占位文案
       str(p.title) && str(p.title) !== str(partBrand(p)) ? h('span', { class: 'an-wb-chat__title', title: str(p.subtitle) || str(p.title) }, str(p.title)) : null,
       p.badge ? h('span', { class: 'an-wb-chat__badge' }, str(p.badge)) : null,
-      partTabs(p.tabs, p.activeTab, p.onTab),
+      partTabs(p.tabs, p.activeTab, p.onTab, partOffsets),
       h('span', { class: 'an-wb__spacer' }),
       headerTools(p.headerActions, 'icons', p.onHeaderAction),
       headerTools(p.headerMenu, 'more', p.onHeaderAction),
@@ -3080,13 +3107,14 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         : messages.length
           ? h('div', { class: 'an-wb-chat__messages' }, messages.map((m) => chatMessage(m, p)))
           : (welcome && p.parts?.welcome !== 'none')
-            ? h('div', { class: 'an-wb-chat__welcome', 'data-az-region': 'startPage', 'data-az-el': 'conversation.welcome' }, [
+            ? h('div', { class: 'an-wb-chat__welcome', 'data-az-region': 'startPage', 'data-az-el': 'conversation.welcome', ...partOffsetStyle(partOffsets, 'conversation.welcome') }, [
                 welcome.eyebrow ? h('div', { class: 'an-wb-chat__eyebrow' }, [anWbIcon('sparkle'), str(welcome.eyebrow)]) : null,
                 h('h1', {}, str(welcome.title)),
                 welcome.description ? h('p', {}, str(welcome.description)) : null,
                 (welcome.suggestions || []).length
                   ? h('div', { class: 'an-wb-chat__suggestions' }, (welcome.suggestions || []).map((s) => h('button', {
                       type: 'button', class: 'an-wb-chat__suggestion', 'data-suggestion': s.id, 'data-az-el': 'conversation.suggestion',
+                      ...partOffsetStyle(partOffsets, 'conversation.suggestion'),
                       onClick: () => call2(p.onSuggestion, s.id, s.title),
                     }, [h('strong', {}, str(s.title)), s.detail ? h('small', {}, str(s.detail)) : null])))
                   : null,
@@ -3482,13 +3510,14 @@ function renderTaskList(params: TaskListParams): VNodeChild {
   const projects = Array.isArray(p.projects) ? p.projects : []
   const bp = p.blueprint
   const behavior = behaviorPanelInjection(p as unknown as Record<string, unknown>)
+  const partOffsets = (p as { partOffsets?: unknown }).partOffsets
   return h('div', { class: ['an-wb', 'an-wb-tasklist', `an-wb--${state}`], 'data-panel': 'workbench.taskList', 'data-az-region': 'sessionList', ...partAttrs(p), ...behavior.attrs }, [
     behavior.styleNode,
     h('header', { class: 'an-wb__head', 'data-az-region': 'sessionNav' }, [
       str(partBrand(p)) ? h('strong', { class: 'an-wb-part-brand' }, str(partBrand(p))) : null,
       str(p.badge) ? h('span', { class: 'an-wb-chat__badge' }, str(p.badge)) : null,
       p.tabs?.length
-        ? partTabs(p.tabs, p.activeTab, p.onTab)
+        ? partTabs(p.tabs, p.activeTab, p.onTab, partOffsets)
           : (partHeadInBody(p.parts)
             ? null
             : (p.onNew
@@ -3505,7 +3534,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
       anWbIcon('commentAdd'), h('span', {}, str(p.newLabel) || '新建任务'),
     ]) : null,
     p.nav?.length
-      ? h('div', { class: 'an-wb-part-nav', 'data-part-nav': '', 'data-az-el': 'session.nav' }, p.nav.map((n) => h('button', {
+      ? h('div', { class: 'an-wb-part-nav', 'data-part-nav': '', 'data-az-el': 'session.nav', ...partOffsetStyle(partOffsets, 'session.nav') }, p.nav.map((n) => h('button', {
           type: 'button', key: n.id, class: 'an-wb-part-nav__item', 'data-nav': n.id, onClick: () => call(n.onClick),
         }, [anWbIcon(n.icon || 'file', 13), h('span', {}, str(n.label)), n.shortcut ? h('span', { class: 'an-wb-part-nav__shortcut' }, str(n.shortcut)) : null])))
       : null,
@@ -3546,7 +3575,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
             h('input', { type: 'search', class: 'an-wb-input', value: str(p.search.value), placeholder: str(p.search.placeholder) || '搜索任务', 'aria-label': '搜索任务', onInput: (ev: Event) => call(p.search?.onInput, (ev.target as HTMLInputElement | null)?.value ?? '') }),
             str(p.search.shortcut) ? h('span', { class: 'an-wb-part-nav__shortcut' }, str(p.search.shortcut)) : null,
           ]) : null,
-          h('div', { class: 'an-wb-tasklist__groups', 'data-az-el': 'session.list' }, [
+          h('div', { class: 'an-wb-tasklist__groups', 'data-az-el': 'session.list', ...partOffsetStyle(partOffsets, 'session.list') }, [
             ...projects.map((g) => h('section', { key: g.key, class: 'an-wb-project' }, [
               h('button', { type: 'button', class: 'an-wb-project__head', title: str(g.cwd || '') || '未设置工作目录', onClick: () => call(g.onToggle) }, [
                 anWbIcon('chevronDown', 12, g.collapsed ? 'is-collapsed' : ''), anWbIcon('folder', 14),
@@ -3559,6 +3588,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
                 return h('div', {
                   key: s.id, class: ['an-wb-task', s.active ? 'is-active' : '', editing ? 'is-editing' : ''],
                   'data-az-el': 'session.item',
+                  ...partOffsetStyle(partOffsets, 'session.item'),
                   role: editing ? undefined : 'button', tabindex: editing ? undefined : 0,
                   onClick: editing ? undefined : () => call(s.onSelect),
                   onKeydown: editing ? undefined : (ev: KeyboardEvent) => { if (ev.key === 'Enter') call(s.onSelect) },
@@ -3606,7 +3636,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
           ]),
         ]),
     p.footer?.length
-      ? h('div', { class: 'an-wb-part-footer', 'data-part-footer': '', 'data-az-el': 'window.footer' }, p.footer.map((f) => h('button', {
+      ? h('div', { class: 'an-wb-part-footer', 'data-part-footer': '', 'data-az-el': 'window.footer', ...partOffsetStyle(partOffsets, 'window.footer') }, p.footer.map((f) => h('button', {
           type: 'button', key: f.id, class: 'an-wb-part-footer__item', 'data-footer': f.id, onClick: () => call(f.onClick),
         }, [anWbIcon(f.icon || 'file', 13), h('span', {}, str(f.label)), f.shortcut ? h('span', { class: 'an-wb-part-nav__shortcut' }, str(f.shortcut)) : null])))
       : null,
@@ -3634,11 +3664,12 @@ function renderContext(params: ContextParams): VNodeChild {
   const files = Array.isArray(p.files) ? p.files : []
   const tools = Array.isArray(p.tools) ? p.tools : []
   const behavior = behaviorPanelInjection(p as unknown as Record<string, unknown>)
-  return h('div', { class: ['an-wb', 'an-wb-context', `an-wb--${state}`], 'data-panel': 'workbench.context', 'data-az-region': 'context', 'data-az-el': 'context.panel', ...partAttrs(p), ...behavior.attrs }, [
+  const partOffsets = (p as { partOffsets?: unknown }).partOffsets
+  return h('div', { class: ['an-wb', 'an-wb-context', `an-wb--${state}`], 'data-panel': 'workbench.context', 'data-az-region': 'context', 'data-az-el': 'context.panel', ...partOffsetStyle(partOffsets, 'context.panel'), ...partAttrs(p), ...behavior.attrs }, [
     behavior.styleNode,
     h('header', { class: 'an-wb__head' }, [
       str(partBrand(p)) ? h('strong', { class: 'an-wb-part-brand' }, str(partBrand(p))) : null,
-      p.tabs?.length ? partTabs(p.tabs, p.activeTab, p.onTab) : (str(p.title) && str(p.title) !== str(partBrand(p)) ? h('strong', { class: 'an-wb__title' }, str(p.title)) : null),
+      p.tabs?.length ? partTabs(p.tabs, p.activeTab, p.onTab, partOffsets) : (str(p.title) && str(p.title) !== str(partBrand(p)) ? h('strong', { class: 'an-wb__title' }, str(p.title)) : null),
       typeof p.count === 'number' ? h('span', { class: 'an-wb-count' }, String(p.count)) : null,
       h('span', { class: 'an-wb__spacer' }),
       typeof p.toolCount === 'number' ? h('span', { class: 'an-wb-context__meta' }, `${p.toolCount} 次工具`) : null,
@@ -3657,6 +3688,7 @@ function renderContext(params: ContextParams): VNodeChild {
           type: 'button',
           class: 'an-wb-context__action',
           'data-az-el': 'context.action',
+          ...partOffsetStyle(partOffsets, 'context.action'),
           title: str(a.title) || str(a.label) || str(a.id),
           'aria-label': str(a.title) || str(a.label) || str(a.id),
           'data-action': str(a.id),
@@ -3848,14 +3880,15 @@ function partAttrs(p: { parts?: WorkbenchParts; skin?: string }): Record<string,
 function partBrand(p: { brand?: string; parts?: WorkbenchParts }): string | undefined {
   return p.brand !== undefined ? p.brand : p.parts?.brand
 }
-function partTabs(tabs: WorkbenchTab[] | undefined, active: string | undefined, onTab: ((id: string) => void) | undefined): VNodeChild {
+function partTabs(tabs: WorkbenchTab[] | undefined, active: string | undefined, onTab: ((id: string) => void) | undefined, partOffsets: unknown = null): VNodeChild {
   if (!Array.isArray(tabs) || !tabs.length) return null
-  return h('div', { class: 'an-wb-part-tabs', 'data-az-region': 'tabs', 'data-az-el': 'tabs.main' }, tabs.map((t) => h('button', {
+  return h('div', { class: 'an-wb-part-tabs', 'data-az-region': 'tabs', 'data-az-el': 'tabs.main', ...partOffsetStyle(partOffsets, 'tabs.main') }, tabs.map((t) => h('button', {
     type: 'button',
     key: t.id,
     class: ['an-wb-tab', t.id === active ? 'is-active' : ''],
     'data-part-tab': t.id,
     'data-az-el': 'tabs.item',
+    ...partOffsetStyle(partOffsets, 'tabs.item'),
     onClick: () => { call(onTab, t.id); call(t.onClick) },
   }, str(t.label))))
 }

@@ -99,6 +99,7 @@ import { reorder as reorderControls, moveAcross as moveControlAcross, resizeSpan
 import { defaultHdaStageLayout, keepKnownStageItems } from './hda-stage-layout.ts'
 import { DEFAULT_STAGE_GRID, normalizeStageGrid, type StageGrid } from './hda-stage-grid.ts'
 import { clearPartOffset, partKey, partLabel, parsePartOffsets, serializePartOffsets, setPartOffset, type StagePartOffsetMap } from './hda-stage-parts.ts'
+import { resolveH6CanonicalType } from './h6-canonical-alias.ts'
 // C4：面板壳共享件（标题 / 动作钮 / 搜索行 / 空态 / 行 / 间距 / 圆角）
 import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameRow, PanelFrameSearchRow, PanelFrameTitle, panelFrameStyle } from './ui-panel-frame.ts'
 interface RightNode { id: string; type?: string; selected?: boolean; data?: any; position?: any; [k: string]: any }
@@ -145,6 +146,11 @@ function appBlockProps(block: { type: string; label: string; presetId: string; w
   if (block.blockAppearance !== undefined && block.blockAppearance !== null) {
     data.blockAppearance = block.blockAppearance
   }
+  // 零件偏移同吃节点上的 controlParts：预览与真实界面/应用态保持同一份位置
+  const hostNode = props.blueprintSelf?.node
+    ?? (selectedNodes.value.length === 1 ? selectedNodes.value[0] : null)
+  const parts = (hostNode?.data as Record<string, unknown> | undefined)?.controlParts
+  if (Array.isArray(parts) && parts.length) data.controlParts = parts
   return {
     block: { id, nodeId: id, blockType: `shell:hda-app-preview:${block.type}`, nodeType: block.type, title: block.label, widgetValues },
     node: { id, type: block.type, data },
@@ -285,19 +291,39 @@ function onStagePartSelect(payload: { block: string; part: string } | null): voi
   selectedStagePartKey.value = payload ? partKey(payload.block, payload.part) : null
   if (payload) activeTab.value = 'parameters'
 }
+/** 写零件偏移：容器节点存全量（预览/应用预览用），画布上同类型的规范节点各自同步自己那一块（真实节点/应用态立刻跟着变） */
+function emitPartOffsets(next: StagePartOffsetMap): void {
+  const serialized = serializePartOffsets(next)
+  const containerId = controlNodeId.value
+  if (containerId) emit('update-node-meta', containerId, { controlParts: serialized })
+  for (const n of props.nodes || []) {
+    const id = String((n as { id?: unknown })?.id ?? '')
+    if (!id || id === containerId) continue
+    const type = String((n as { type?: unknown })?.type ?? '')
+    const resolved = resolveH6CanonicalType(type)
+    const canonical = resolved && !resolved.upgraded ? resolved.canonical : ''
+    if (!canonical) continue
+    const own = serialized.filter((p) => p.block === canonical)
+    const prev = (n as { data?: Record<string, unknown> })?.data?.controlParts
+    if (!own.length && !(Array.isArray(prev) && prev.length)) continue
+    emit('update-node-meta', id, { controlParts: own })
+  }
+}
 function onStagePartMove(block: string, part: string, x: number, y: number): void {
   const next = setPartOffset(partOffsets.value, block, part, x, y)
   partOffsets.value = next
-  const id = controlNodeId.value
-  if (id) emit('update-node-meta', id, { controlParts: serializePartOffsets(next) })
+  emitPartOffsets(next)
+}
+/** 拖动过程中实时写回：真实三合一界面与应用态同步跟手，不只停在预览里 */
+function onStagePartLive(block: string, part: string, x: number, y: number): void {
+  onStagePartMove(block, part, x, y)
 }
 function onStagePartReset(): void {
   const p = selectedStagePart.value
   if (!p) return
   const next = clearPartOffset(partOffsets.value, p.block, p.part)
   partOffsets.value = next
-  const id = controlNodeId.value
-  if (id) emit('update-node-meta', id, { controlParts: serializePartOffsets(next) })
+  emitPartOffsets(next)
 }
 function onControlReorder(movedId: string, targetId: string): void {
   emitControlLayout(reorderControls(placedControls.value, movedId, targetId))
@@ -1417,6 +1443,7 @@ const MdText = defineComponent({
             @resize="onControlResize"
             @part-select="onStagePartSelect"
             @part-move="onStagePartMove"
+            @part-live="onStagePartLive"
           >
             <template #block="{ block }">
               <component :is="AppPreviewBlockHost" :block="block" />
@@ -1489,7 +1516,7 @@ const MdText = defineComponent({
         <!-- 参数页：选中舞台上的单个零件时，显示零件信息与归位 -->
         <div v-if="activeTab === 'parameters' && selectedStagePart" class="rsp-control-params" data-rsp-part-params>
           <div class="rsp-section-title">零件 · {{ selectedStagePart.label }}</div>
-          <div class="rsp-hint">拖动零件左上角 ⋮⋮ 可单独挪位置；坐标相对原位（像素）。</div>
+          <div class="rsp-hint">直接按住预览里的按钮/文字/输入框拖动即可单独挪位；坐标相对原位（像素）。</div>
           <div class="rsp-hint" data-rsp-part-offset>位置 X {{ selectedStagePart.x }} / Y {{ selectedStagePart.y }}</div>
           <button
             type="button"

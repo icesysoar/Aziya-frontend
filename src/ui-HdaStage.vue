@@ -1,8 +1,8 @@
 <!--
   ui-HdaStage.vue — HDA 预览舞台（区块 + 零件两级自由拖拽）。
   - 区块级：顶部 4 停靠槽 + 中间主舞台 + 底部 4 停靠槽；整块拖动换槽/调序，1·2·4 改宽。
-  - 零件级：真实区块内每个带 data-az-el 标记的元素（按钮/文字/输入框…）都挂独立拖拽手柄，
-    可单独挪位置；偏移写回 node.data.controlParts。
+  - 零件级：直接按住真实区块里的任意元素（按钮/文字/输入框…，带 data-az-el 标记）拖动，
+    悬停/选中显示描边与名称标签；偏移经 part-live 实时回写、part-move 落盘。
   - 九宫格：可配列/行/间距/边距；拖动时按网格线吸附并显示参考线。
   摆放对象是真实应用区块（三合一界面本身），渲染交给宿主插槽 #block，本组件不解释业务内容。
 -->
@@ -42,6 +42,7 @@ const emit = defineEmits<{
   (e: 'move', id: string, toSlot: 'top' | 'stage' | 'bottom'): void
   (e: 'resize', id: string, span: 1 | 2 | 4): void
   (e: 'part-select', payload: { block: string; part: string } | null): void
+  (e: 'part-live', block: string, part: string, x: number, y: number): void
   (e: 'part-move', block: string, part: string, x: number, y: number): void
 }>()
 
@@ -107,8 +108,8 @@ const gridStyle = computed(() => {
   return { '--hs-grid-cols': String(g.cols), '--hs-grid-rows': String(g.rows) }
 })
 
-// ─── 零件手柄 ─────────────────────────────────────────────────────────────
-interface PartHandle {
+// ─── 零件：直接操作（悬停描边 + 按住元素本身拖） ──────────────────────────
+interface PartOutline {
   key: string
   block: string
   part: string
@@ -120,11 +121,17 @@ interface PartHandle {
   moved: boolean
 }
 
-const partHandles = ref<PartHandle[]>([])
+const partOutlines = ref<PartOutline[]>([])
+const hoveredPart = ref<string | null>(null)
+const partDragging = ref(false)
 /** 每个区块里同标记元素的真实 DOM（用于落偏移与拖拽） */
 const partEls = new Map<string, HTMLElement[]>()
 let rafId = 0
 let resizeObs: ResizeObserver | null = null
+
+function stageRectOf(): DOMRect | null {
+  return stageEl.value ? stageEl.value.getBoundingClientRect() : null
+}
 
 function cssEscape(value: string): string {
   const css = typeof CSS !== 'undefined' ? (CSS as unknown as { escape?: (v: string) => string }) : undefined
@@ -132,12 +139,7 @@ function cssEscape(value: string): string {
   return value.replace(/["\\]/g, '\\$&')
 }
 
-function stageRectOf(): DOMRect | null {
-  return stageEl.value ? stageEl.value.getBoundingClientRect() : null
-}
-
 function applyPartOffsets(): void {
-  const scale = props.scale || 1
   const root = stageEl.value
   if (!root) return
   for (const [key, els] of partEls.entries()) {
@@ -146,7 +148,6 @@ function applyPartOffsets(): void {
       el.style.translate = off && (off.x || off.y) ? `${off.x}px ${off.y}px` : ''
     }
   }
-  void scale
 }
 
 function measureParts(): void {
@@ -155,7 +156,7 @@ function measureParts(): void {
   const scale = props.scale || 1
   const base = root.getBoundingClientRect()
   stageSize.value = { w: root.clientWidth, h: root.clientHeight }
-  const handles: PartHandle[] = []
+  const nextOutlines: PartOutline[] = []
   const nextEls = new Map<string, HTMLElement[]>()
   for (const slot of SLOTS) {
     for (const item of bySlot.value[slot]) {
@@ -174,7 +175,7 @@ function measureParts(): void {
         const el = matched[0]
         const r = el.getBoundingClientRect()
         const off = props.parts?.[key]
-        handles.push({
+        nextOutlines.push({
           key,
           block: type,
           part: def.id,
@@ -190,7 +191,7 @@ function measureParts(): void {
   }
   partEls.clear()
   for (const [k, v] of nextEls) partEls.set(k, v)
-  partHandles.value = handles
+  partOutlines.value = nextOutlines
   applyPartOffsets()
 }
 
@@ -204,7 +205,34 @@ function scheduleMeasure(): void {
   }) as unknown as number
 }
 
-// ─── 零件拖拽（指针事件，实时改元素偏移，松手吸附并写回） ─────────────────
+// 当前悬停/选中的描边（只画这两块，不再给每个零件叠一枚小抓手）
+const visibleOutlines = computed(() => partOutlines.value.filter((h) => h.key === hoveredPart.value || h.key === props.selectedPart))
+
+function resolvePartFromEvent(event: Event): { key: string; block: string; part: string; els: HTMLElement[] } | null {
+  const target = event.target as HTMLElement | null
+  const el = target && typeof target.closest === 'function' ? target.closest('[data-az-el]') as HTMLElement | null : null
+  if (!el) return null
+  const itemEl = el.closest('[data-hs-item]') as HTMLElement | null
+  if (!itemEl) return null
+  const block = itemEl.getAttribute('data-hs-item') || ''
+  const part = el.getAttribute('data-az-el') || ''
+  const key = partKey(block, part)
+  const els = partEls.get(key)
+  if (!block || !part || !els || !els.length) return null
+  return { key, block, part, els }
+}
+
+function onStageHover(event: PointerEvent): void {
+  if (partDrag) return
+  const hit = resolvePartFromEvent(event)
+  hoveredPart.value = hit ? hit.key : null
+}
+
+function onStagePointerLeave(): void {
+  if (!partDrag) hoveredPart.value = null
+}
+
+// ─── 零件拖拽（指针事件，实时改元素偏移并同步真实界面，松手吸附并写回） ────
 interface PartDragState {
   key: string
   block: string
@@ -220,30 +248,35 @@ interface PartDragState {
   moved: boolean
   nextX: number
   nextY: number
+  lastLiveX: number
+  lastLiveY: number
 }
 let partDrag: PartDragState | null = null
 
-function onPartPointerDown(event: PointerEvent, handle: PartHandle): void {
+function onStagePointerDown(event: PointerEvent): void {
   if (event.button !== undefined && event.button !== 0) return
-  event.preventDefault()
-  event.stopPropagation()
   const root = stageEl.value
   if (!root) return
-  const els = partEls.get(handle.key) || []
-  if (!els.length) return
+  const hit = resolvePartFromEvent(event)
+  if (!hit) return
+  // 零件拖拽接管此按下：不让预览里的按钮/输入框抢事件
+  event.preventDefault()
+  event.stopPropagation()
   const scale = props.scale || 1
   const base = root.getBoundingClientRect()
-  const off = props.parts?.[handle.key]
+  const off = props.parts?.[hit.key]
   const baseX = off?.x ?? 0
   const baseY = off?.y ?? 0
-  const r = els[0].getBoundingClientRect()
+  const r = hit.els[0].getBoundingClientRect()
   const curLeft = (r.left - base.left) / scale
   const curTop = (r.top - base.top) / scale
+  hoveredPart.value = hit.key
+  partDragging.value = true
   partDrag = {
-    key: handle.key,
-    block: handle.block,
-    part: handle.part,
-    els,
+    key: hit.key,
+    block: hit.block,
+    part: hit.part,
+    els: hit.els,
     pointerId: event.pointerId ?? 0,
     startX: event.clientX,
     startY: event.clientY,
@@ -253,8 +286,10 @@ function onPartPointerDown(event: PointerEvent, handle: PartHandle): void {
     moved: false,
     nextX: baseX,
     nextY: baseY,
+    lastLiveX: baseX,
+    lastLiveY: baseY,
   }
-  emit('part-select', { block: handle.block, part: handle.part })
+  emit('part-select', { block: hit.block, part: hit.part })
   if (typeof window !== 'undefined') {
     window.addEventListener('pointermove', onPartPointerMove)
     window.addEventListener('pointerup', onPartPointerUp)
@@ -278,17 +313,24 @@ function onPartPointerMove(event: PointerEvent): void {
   for (const el of d.els) {
     el.style.translate = d.nextX || d.nextY ? `${d.nextX}px ${d.nextY}px` : ''
   }
-  // 手柄跟着元素走
-  const h = partHandles.value.find((x) => x.key === d.key)
+  // 描边跟着元素走
+  const h = partOutlines.value.find((x) => x.key === d.key)
   if (h) {
     h.left = d.natural.x + d.nextX
     h.top = d.natural.y + d.nextY
+  }
+  // 实时联调：真实界面/其他面板同吃这一份偏移（只在实际变化时发）
+  if (d.moved && (d.nextX !== d.lastLiveX || d.nextY !== d.lastLiveY)) {
+    d.lastLiveX = d.nextX
+    d.lastLiveY = d.nextY
+    emit('part-live', d.block, d.part, d.nextX, d.nextY)
   }
 }
 
 function onPartPointerUp(): void {
   const d = partDrag
   partDrag = null
+  partDragging.value = false
   snapLines.value = { x: null, y: null }
   if (typeof window !== 'undefined') {
     window.removeEventListener('pointermove', onPartPointerMove)
@@ -300,10 +342,11 @@ function onPartPointerUp(): void {
   scheduleMeasure()
 }
 
-function onPartKeyDown(event: KeyboardEvent, handle: PartHandle): void {
-  if (event.key !== 'Enter' && event.key !== ' ') return
-  event.preventDefault()
-  emit('part-select', { block: handle.block, part: handle.part })
+function onItemClick(event: MouseEvent, type: string): void {
+  // 点在零件上的点击由指针拖拽接管，不再当成选区块
+  const target = event.target as HTMLElement | null
+  if (target && typeof target.closest === 'function' && target.closest('[data-az-el]')) return
+  emit('select', type)
 }
 
 // ─── 区块拖拽 ─────────────────────────────────────────────────────────────
@@ -384,6 +427,7 @@ watch(
     () => props.guide,
   ],
   async () => {
+    if (partDrag) return
     await nextTick()
     scheduleMeasure()
   },
@@ -410,7 +454,7 @@ onBeforeUnmount(() => {
   <div
     ref="stageEl"
     class="hs-stage"
-    :class="{ 'is-dragging': dragActive, 'hs-stage--grid': props.guide }"
+    :class="{ 'is-dragging': dragActive, 'hs-stage--grid': props.guide, 'is-part-dragging': partDragging }"
     data-hs-stage
     :data-hs-dragging="dragActive ? 'true' : 'false'"
     :data-hs-grid="props.guide ? `${activeGrid.cols}x${activeGrid.rows}` : 'off'"
@@ -419,6 +463,9 @@ onBeforeUnmount(() => {
     @dragleave="onStageDragLeave"
     @drop="onZoneDrop($event, 'stage')"
     @scroll.capture="scheduleMeasure"
+    @pointerdown.capture="onStagePointerDown"
+    @pointermove="onStageHover"
+    @pointerleave="onStagePointerLeave"
   >
     <div v-if="props.guide" class="hs-guide" data-hs-guide aria-hidden="true">
       <span
@@ -463,7 +510,7 @@ onBeforeUnmount(() => {
           :data-hs-item="item.placed.typeId"
           :data-hs-span="String(item.placed.span)"
           :style="{ width: spanCols(item.placed.span) + '%' }"
-          @click="emit('select', item.placed.typeId)"
+          @click="onItemClick($event, item.placed.typeId)"
           @dragover="onZoneDragOver($event, slot)"
           @drop="onItemDrop($event, item.placed.typeId)"
         >
@@ -496,36 +543,21 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <!-- 零件手柄层：每个可单独拖动的按钮/文字/输入框各一枚 -->
-    <div class="hs-parts-layer" data-hs-parts-layer>
-      <span
-        v-for="h in partHandles"
+    <!-- 零件描边层：只给悬停/选中的那一件画框 + 名称标签 -->
+    <div class="hs-parts-layer" data-hs-parts-layer aria-hidden="true">
+      <div
+        v-for="h in visibleOutlines"
         :key="h.key"
-        class="hs-part-grip"
+        class="hs-part-outline"
         :class="{
-          'hs-part-grip--moved': h.moved,
-          'hs-part-grip--selected': props.selectedPart === h.key,
+          'hs-part-outline--selected': props.selectedPart === h.key,
+          'hs-part-outline--moved': h.moved,
         }"
-        role="button"
-        tabindex="0"
-        :title="'拖动零件：' + h.label"
-        :aria-label="'拖动零件：' + h.label"
-        :data-hs-part-grip="h.key"
+        :data-hs-part-outline="h.key"
         :data-hs-part="h.part"
         :data-hs-part-block="h.block"
-        :style="{ left: h.left + 'px', top: h.top + 'px' }"
-        @pointerdown="onPartPointerDown($event, h)"
-        @keydown="onPartKeyDown($event, h)"
-        @click.stop
-      >⋮⋮</span>
-      <div
-        v-for="h in partHandles"
-        v-show="props.selectedPart === h.key"
-        :key="`frame-${h.key}`"
-        class="hs-part-frame"
-        :data-hs-part-frame="h.key"
         :style="{ left: h.left + 'px', top: h.top + 'px', width: h.width + 'px', height: h.height + 'px' }"
-      ></div>
+      ><span class="hs-part-tag">{{ h.label }}</span></div>
     </div>
   </div>
 </template>
@@ -647,6 +679,14 @@ onBeforeUnmount(() => {
   max-height: 32vh;
   overflow: auto;
 }
+/* 预览里的每个零件本身就是拖动对象：抓手换成鼠标手势，不让预览控件抢走指针 */
+.hs-item-body :deep([data-az-el]) {
+  cursor: grab;
+  user-select: none;
+}
+.hs-stage.is-part-dragging .hs-item-body :deep([data-az-el]) {
+  cursor: grabbing;
+}
 .hs-resize-bar {
   position: absolute;
   bottom: -22px;
@@ -675,44 +715,28 @@ onBeforeUnmount(() => {
   z-index: 6;
   pointer-events: none;
 }
-.hs-part-grip {
-  position: absolute;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  margin-left: -7px;
-  margin-top: -7px;
-  font-size: 9px;
-  line-height: 1;
-  letter-spacing: -2px;
-  color: var(--an-primary);
-  background: var(--an-card, var(--an-background));
-  border: 1px solid var(--an-primary);
-  border-radius: 3px;
-  cursor: grab;
-  pointer-events: auto;
-  user-select: none;
-  touch-action: none;
-  opacity: 0.85;
-}
-.hs-part-grip:hover {
-  opacity: 1;
-}
-.hs-part-grip--moved {
-  background: var(--an-primary);
-  color: var(--an-card, var(--an-background));
-}
-.hs-part-grip--selected {
-  box-shadow: 0 0 0 1px var(--an-primary);
-  opacity: 1;
-}
-.hs-part-frame {
+.hs-part-outline {
   position: absolute;
   box-sizing: border-box;
-  border: 1px solid var(--an-primary);
-  border-radius: 3px;
+  border: 1px dashed var(--an-primary);
+  border-radius: 4px;
   pointer-events: none;
+}
+.hs-part-outline--selected {
+  border-style: solid;
+  box-shadow: 0 0 0 1px var(--an-primary-tint);
+}
+.hs-part-tag {
+  position: absolute;
+  left: -1px;
+  bottom: 100%;
+  margin-bottom: 2px;
+  padding: 1px 5px;
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--an-primary-foreground, var(--an-card, var(--an-background)));
+  background: var(--an-primary);
+  border-radius: 3px;
 }
 </style>

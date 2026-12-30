@@ -195,4 +195,30 @@ describe('参数页统一', () => {
     expect(patch[1].controlParts.some((p: any) => p.part === 'composer.btn.tools')).toBe(false)
     w.unmount()
   })
+
+  it('7. 拖零件同时写回画布上同类型的规范节点（真实三合一节点/应用态立刻跟着变）', async () => {
+    const container = hdaNode()
+    const inner = { id: 'inner_composer', type: 'canonical::composer::1', selected: false, data: { title: '输入栏' } }
+    const other = { id: 'inner_conv', type: 'canonical::conversation::1', selected: false, data: { title: '主对话' } }
+    const w = mount(RightPanel, {
+      props: {
+        nodes: [container, inner, other],
+        nodeDefs: {},
+        panelMode: 'node',
+        blueprintSelf: { node: container, appPreview: preview },
+        renderAppBlock: (_b: unknown) => h('div', { 'data-app-block': 'mock' }, '真实输入栏'),
+      },
+      attachTo: document.body,
+    })
+    const stage = w.findComponent(HdaStage)
+    stage.vm.$emit('part-live', 'canonical::composer::1', 'composer.btn.send', 14, -6)
+    await w.vm.$nextTick()
+    const events = (w.emitted('update-node-meta') || []) as any[]
+    const innerPatch = events.find((e) => e[0] === 'inner_composer')
+    expect(innerPatch).toBeTruthy()
+    expect(innerPatch[1].controlParts).toEqual([{ block: 'canonical::composer::1', part: 'composer.btn.send', x: 14, y: -6 }])
+    // 别种类型的节点不被塞别人的偏移
+    expect(events.some((e) => e[0] === 'inner_conv')).toBe(false)
+    w.unmount()
+  })
 })

@@ -8,6 +8,7 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { shellWorkbenchPanels } from './workbench-panels.ts'
+import { createH6Boards } from '../node-packages/h6-canonical-nodes/boards.mjs'
 import HdaStage from './ui-HdaStage.vue'
 
 function renderComposer(over: Record<string, unknown> = {}) {
@@ -46,6 +47,44 @@ describe('预览拆零件标记', () => {
     expect(w.find('[data-az-el="composer.btn.send"]').attributes('style')).toBeUndefined()
     w.unmount()
   })
+
+  it('真实面板吃零件偏移：无描述符也打标记并落 translate 位移', () => {
+    const w = renderComposer({ partOffsets: [{ block: 'canonical::composer::1', part: 'composer.btn.send', x: 12, y: -5 }] })
+    const send = w.find('[data-az-el="composer.btn.send"]')
+    expect(send.exists()).toBe(true)
+    expect((send.attributes('style') || '').replace(/:\s+/g, ':')).toContain('translate:12px -5px')
+    // 未偏移的元素不因别人有偏移而冒出标记
+    expect(w.find('[data-az-el="composer.btn.mic"]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('h6 板把 node.data.controlParts 透传给面板（真实节点/应用态同吃）', () => {
+    const boards = createH6Boards({
+      h, defineComponent,
+      panels: shellWorkbenchPanels,
+      controls: {},
+      manifest: { id: 'h6-canonical-nodes', types: ['canonical::composer::1'] },
+      log: { info() {}, warn() {}, error() {} },
+      publishOutputs() {},
+      registerNode() {},
+    } as never) as Record<string, any>
+    const data = {
+      h6PresetId: 'fifth',
+      widgetValues: {},
+      blockAppearance: { base: 'fifth', elements: { 'composer.btn.send': { shape: 'pill' } } },
+      controlParts: [{ block: 'canonical::composer::1', part: 'composer.btn.send', x: 9, y: 3 }],
+    }
+    const props = {
+      block: { id: 'h6_node', nodeId: 'h6_node', blockType: 'canonical::composer::1', nodeType: 'canonical::composer::1', title: '输入栏', widgetValues: {} },
+      node: { id: 'h6_node', type: 'canonical::composer::1', data },
+      widgetValues: {}, inputs: {}, outputs: {}, value: null, isRunning: false, controls: {},
+    }
+    const w = mount(defineComponent({ render: () => h(boards.composer, props) }))
+    const send = w.find('[data-az-el="composer.btn.send"]')
+    expect(send.exists()).toBe(true)
+    expect((send.attributes('style') || '').replace(/:\s+/g, ':')).toContain('translate:9px 3px')
+    w.unmount()
+  })
 })
 
 describe('舞台零件手柄', () => {
@@ -59,7 +98,7 @@ describe('舞台零件手柄', () => {
     return () => { HTMLElement.prototype.getBoundingClientRect = orig }
   }
 
-  it('按 data-az-el 生成手柄；拖动后发出相对位移（关闭吸附取原始位移）', async () => {
+  it('按住真实元素本身即可拖动零件，实时发 part-live、松手发 part-move（关闭吸附取原始位移）', async () => {
     const restore = stubRects()
     try {
       const w = mount(HdaStage, {
@@ -74,15 +113,26 @@ describe('舞台零件手柄', () => {
         attachTo: document.body,
       })
       await nextTick()
-      const grip = w.find('[data-hs-part-grip="canonical::composer::1::composer.btn.send"]')
-      expect(grip.exists()).toBe(true)
-      expect(grip.attributes('data-hs-part')).toBe('composer.btn.send')
-      expect(grip.attributes('title')).toContain('发送按钮')
+      const part = w.find('[data-az-el="composer.btn.send"]')
+      expect(part.exists()).toBe(true)
 
-      grip.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 100, clientY: 100 }))
+      part.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 100, clientY: 100 }))
+      await nextTick()
+      // 悬停/选中的零件有描边与名称标签（不再给每个零件叠小抓手）
+      const outline = w.find('[data-hs-part-outline="canonical::composer::1::composer.btn.send"]')
+      expect(outline.exists()).toBe(true)
+      expect(outline.text()).toContain('发送按钮')
+
       window.dispatchEvent(new MouseEvent('pointermove', { clientX: 112, clientY: 95 }))
+      await nextTick()
+      expect(w.find('[data-hs-part-outline="canonical::composer::1::composer.btn.send"]').attributes('style')).toContain('left: 112px')
       window.dispatchEvent(new MouseEvent('pointerup', { clientX: 112, clientY: 95 }))
       await nextTick()
+      const lives = (w.emitted('part-live') || []) as any[]
+      expect(lives.length).toBeGreaterThan(0)
+      expect(lives[lives.length - 1].slice(0, 2)).toEqual(['canonical::composer::1', 'composer.btn.send'])
+      expect(lives[lives.length - 1][2]).toBe(12)
+      expect(lives[lives.length - 1][3]).toBe(-5)
       const moves = (w.emitted('part-move') || []) as any[]
       expect(moves).toHaveLength(1)
       expect(moves[0].slice(0, 2)).toEqual(['canonical::composer::1', 'composer.btn.send'])
