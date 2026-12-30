@@ -1,0 +1,14 @@
+{
+  "specVersion": 2,
+  "id": "core-appearance-control",
+  "name": "万能外观节点包",
+  "version": "1.0.0",
+  "description": "提供 core.appearance.control 节点：放进任何工作流即可修改任意页面/板块外观，描述符经 h6 归一化清洗后交壳端落盘。",
+  "category": "原子",
+  "author": "Aziya",
+  "license": "MIT",
+  "entry": "index.mjs",
+  "types": ["core.appearance.control"],
+  "workflows": ["workflows/core-appearance-control.json"],
+  "permissions": []
+}
