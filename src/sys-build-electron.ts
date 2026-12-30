@@ -12,10 +12,14 @@
  */
 import path from 'path'
 import fs from 'fs'
+import { prepareEsbuildBinary } from './dev-esbuild-binary.mjs'
 import { esbuildWasmFallbackImport } from './dev-esbuild-wasm-fallback.mjs'
 import { REPO_ROOT } from './sys-version-source.ts'
 import { assertSafeBundle } from './sys-bundle-guard.ts'
 
+// 工作区里的 esbuild.exe 是低完整性（Mandatory Label\Low），删不掉 %TEMP% 里的临时文件，
+// 大产物构建会报 Access is denied；先复制到 %TEMP% 再启动。
+prepareEsbuildBinary('main')
 // 与测试入口、前端构建共用同一回退真源；必须在动态 import('esbuild') 之前注册。
 // 注：esbuild-wasm 的 Node CLI 包装在管道 stdout 下有背压缺陷；本脚本大产物构建
 // 在受限沙箱仍需按宪法环境规则设 ESBUILD_BINARY_PATH 指向可用的同版本原生二进制。

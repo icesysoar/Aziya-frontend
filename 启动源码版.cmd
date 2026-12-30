@@ -55,12 +55,8 @@ echo [1/5] 构建前端界面（约 30 秒）...
 if errorlevel 1 goto fail
 
 echo.
-echo [2/5] 准备 esbuild 并构建桌面主进程...
-rem 工作区里的 esbuild.exe 可能被系统拒绝执行，复制到 TEMP 再指给构建脚本
-set "ESBIN=%TEMP%\aziya-src-bin\esbuild.exe"
-if not exist "%TEMP%\aziya-src-bin" mkdir "%TEMP%\aziya-src-bin"
-copy /y "node_modules\@esbuild\win32-x64\esbuild.exe" "%ESBIN%" >nul
-set "ESBUILD_BINARY_PATH=%ESBIN%"
+echo [2/5] 构建桌面主进程...
+rem 工作区里的 esbuild.exe 是低完整性，构建脚本会自己复制到 TEMP 再启动
 "%NODE_EXE%" src\sys-build-electron.ts
 if errorlevel 1 goto fail
 
