@@ -1,9 +1,49 @@
 {
   "contract": "11",
-  "generatedAt": "2026-12-29T03:43:29.698Z",
+  "generatedAt": "2026-12-30T15:16:19.209Z",
   "root": "E:\\WorkBuddy\\Aziya_node\\Aziya_frontend\\node-packages",
   "note": "壳生成，勿手改；登记写在各包 package.json（types/workflows/permissions/server）",
   "packages": [
+    {
+      "id": "agent",
+      "name": "Agent 步骤包",
+      "version": "1.0.0",
+      "types": [
+        "agent.step.create"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/agent-step.json",
+          "page": "agent-step",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
+    {
+      "id": "core-appearance-control",
+      "name": "万能外观节点包",
+      "version": "1.0.0",
+      "types": [
+        "core.appearance.control"
+      ],
+      "workflows": [
+        {
+          "file": "workflows/core-appearance-control.json",
+          "page": "core-appearance-control",
+          "nodes": 1,
+          "edges": 0
+        }
+      ],
+      "permissions": [],
+      "server": false,
+      "state": "active",
+      "blockedBy": []
+    },
     {
       "id": "h6-canonical-nodes",
       "name": "规范节点包",

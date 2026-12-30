@@ -10,7 +10,7 @@ import {
   normalizeBlockAppearance,
 } from '../node-packages/h6-canonical-nodes/block-appearance.mjs'
 import type { AppearancePageEntry } from './core-appearance-registry.ts'
-import { dshAppearanceOf } from '../node-packages/h6-canonical-nodes/dsh-appearance-preset.mjs'
+import { dshAppearanceOf } from './core-dsh-appearance-preset.mjs'
 import ComposerSlotGrid from './ui-ComposerSlotGrid.vue'
 import {
   applyAppearanceTemplate,
@@ -219,7 +219,7 @@ const importText = ref('')
 const showImport = ref(false)
 
 function applyPreset(theme: 'light' | 'dark') {
-  const preset = dshAppearanceOf(props.blockType, { theme })
+  const preset = dshAppearanceOf(props.blockType, { theme, normalize: normalizeBlockAppearance })
   draft.value = preset ? clone(preset as Draft) : {}
   status.value = `已套用 DeepSeek harness ${theme === 'dark' ? '暗色' : '亮色'}外观（可逐项微调）`
   commit()

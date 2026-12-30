@@ -11,7 +11,7 @@ import {
   compileAppearanceCss,
   normalizeBlockAppearance,
 } from '../node-packages/h6-canonical-nodes/block-appearance.mjs'
-import { DSH_APPEARANCE, DSH_TOKENS_DARK, DSH_TOKENS_LIGHT, dshAppearanceOf } from '../node-packages/h6-canonical-nodes/dsh-appearance-preset.mjs'
+import { DSH_APPEARANCE, DSH_TOKENS_DARK, DSH_TOKENS_LIGHT, dshAppearanceOf } from './core-dsh-appearance-preset.mjs'
 import { createH6Boards } from '../node-packages/h6-canonical-nodes/boards.mjs'
 import { shellWorkbenchPanels } from './workbench-panels.ts'
 import AppearanceStudio from './ui-AppearanceStudio.vue'
@@ -102,8 +102,8 @@ describe('全量可调外观 · 描述符与编译器', () => {
     expect(DSH_APPEARANCE?.elements).toBeDefined()
     expect(DSH_TOKENS_LIGHT.accent).toBe('#4176e6')
     expect(DSH_TOKENS_DARK.accent).toBe('#7aaaff')
-    const light = dshAppearanceOf('conversation', { theme: 'light' })
-    const dark = dshAppearanceOf('conversation', { theme: 'dark' })
+    const light = dshAppearanceOf('conversation', { theme: 'light', normalize: normalizeBlockAppearance })
+    const dark = dshAppearanceOf('conversation', { theme: 'dark', normalize: normalizeBlockAppearance })
     expect(normalizeBlockAppearance(light)).toEqual(light)
     expect(normalizeBlockAppearance(dark)).toEqual(dark)
     const css = compileAppearanceCss(light, 'conversation')
@@ -115,7 +115,7 @@ describe('全量可调外观 · 描述符与编译器', () => {
 
 describe('全量可调外观 · 真实版面消费', () => {
   it('5. 四类真实板块都存在区域/元素标记，编译 CSS 与 DOM 标记一一命中', async () => {
-    const dsh = dshAppearanceOf('conversation')
+    const dsh = dshAppearanceOf('conversation', { normalize: normalizeBlockAppearance })
     const expectedByType: Record<string, { regions: string[]; elements: string[] }> = {
       'canonical::session-list::1': { regions: ['sessionList', 'sessionNav'], elements: ['session.nav', 'session.list', 'session.item'] },
       'canonical::conversation::1': { regions: ['conversation', 'startPage'], elements: ['conversation.welcome', 'conversation.suggestion'] },

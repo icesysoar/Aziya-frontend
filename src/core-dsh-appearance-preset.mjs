@@ -1,6 +1,5 @@
 // DeepSeek harness 外观预设（纯数据，壳不依赖业务包）：色值/圆角/字体取自 harness 真实 token 表
 // packages/client/ui-theme/src/styles/design-platform.css 与 base.css，供编辑器一键套用并逐项微调。
-import { normalizeBlockAppearance } from './block-appearance.mjs'
 
 const DSH_FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', Helvetica, Arial, sans-serif"
 const DSH_MONO = "'SF Mono', 'JetBrains Mono', 'Fira Code', Consolas, Menlo, 'Microsoft YaHei'"
@@ -179,7 +178,7 @@ const DSH_ITEMS = Object.freeze({
   ],
 })
 
-export const DSH_APPEARANCE = Object.freeze(normalizeBlockAppearance({
+export const DSH_APPEARANCE = Object.freeze({
   tokens: DSH_TOKENS_LIGHT,
   regions: DSH_REGIONS,
   elements: DSH_ELEMENTS,
@@ -196,9 +195,9 @@ export const DSH_APPEARANCE = Object.freeze(normalizeBlockAppearance({
       { id: 'col6', control: 'send' },
     ],
   },
-}))
+})
 
-/** 按板块与主题产出可直接写入 node.data.blockAppearance 的完整描述符 */
+/** 按板块与主题产出可直接写入 node.data.blockAppearance 的完整描述符；归一化函数由调用方注入（壳不直接依赖节点包） */
 export function dshAppearanceOf(blockType = 'conversation', opts = {}) {
   const theme = opts && opts.theme === 'dark' ? 'dark' : 'light'
   const tokens = theme === 'dark' ? DSH_TOKENS_DARK : DSH_TOKENS_LIGHT
@@ -210,7 +209,8 @@ export function dshAppearanceOf(blockType = 'conversation', opts = {}) {
     ...DSH_TEXT,
     title: isSession ? 'DeepSeek · 对话' : isComposer ? 'DeepSeek 输入' : isContext ? '上下文' : 'DeepSeek',
   }
-  return normalizeBlockAppearance({
+  const norm = typeof opts.normalize === 'function' ? opts.normalize : (x) => x
+  return norm({
     ...DSH_APPEARANCE,
     tokens,
     text,
