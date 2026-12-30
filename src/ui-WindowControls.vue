@@ -17,13 +17,13 @@ function ctrl(action: 'minimize' | 'maximize' | 'close'): void {
 
 <template>
   <div class="window-ctl">
-    <button class="window-ctl__btn" type="button" title="最小化" @click="ctrl('minimize')">
+    <button class="azb__btn an-control-btn window-ctl__btn" type="button" data-shell-control="button" title="最小化" @click="ctrl('minimize')">
       <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 6h8" /></svg>
     </button>
-    <button class="window-ctl__btn" type="button" title="最大化" @click="ctrl('maximize')">
+    <button class="azb__btn an-control-btn window-ctl__btn" type="button" data-shell-control="button" title="最大化" @click="ctrl('maximize')">
       <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="2" width="8" height="8" rx="1" /></svg>
     </button>
-    <button class="window-ctl__btn window-ctl__btn--close" type="button" title="关闭" @click="ctrl('close')">
+    <button class="azb__btn an-control-btn window-ctl__btn window-ctl__btn--close" type="button" data-shell-control="button" title="关闭" @click="ctrl('close')">
       <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 3l6 6M9 3L3 9" /></svg>
     </button>
   </div>

@@ -15,9 +15,24 @@ export interface WritableRoots {
   privateRoot: string
 }
 
+/** 权限/越界守卫：根必须锚定在绝对 homeDir 下，dataSubdir 是相对且不出 homeWorkspace 的子路径。
+ *  否则 `path.join` 会悄悄把可写根拼成相对路径（落进安装目录）或 `..` 逃逸到用户真根之外。 */
+function rejectRoots(reason: string): never {
+  const err: NodeJS.ErrnoException = new Error(`EACCES: ${reason}`)
+  err.code = 'EACCES'
+  throw err
+}
+
 /** 装机态默认工作区 = `C:\Users\<名>\.aziya`（隐私根就是这一格，数据根在它下面一层）。
- *  2026-11-04 ：`~\.aziya` 这串的拼法收进 `homeWorkspace()` 一处，本函数只接过来用。 */
+ *  2026-11-04 ：`~\.aziya` 这串的拼法收进 `homeWorkspace()` 一处，本函数只接过来用。
+ *  T7：空/相对 homeDir 与绝对/越界 dataSubdir 一律拒绝，不许可写根落到安装目录或越出隐私根。 */
 export function defaultWritableRoots(homeDir: string, dataSubdir: string): WritableRoots {
+  if (!homeDir || !path.isAbsolute(homeDir)) rejectRoots('homeDir 必须是绝对路径')
+  if (!dataSubdir || path.isAbsolute(dataSubdir) || /^[A-Za-z]:/.test(dataSubdir)) {
+    rejectRoots('dataSubdir 必须是相对路径')
+  }
+  const segs = dataSubdir.replace(/\\/g, '/').split('/')
+  if (segs.some((s) => !s || s === '.' || s === '..')) rejectRoots('dataSubdir 不许越出 homeWorkspace')
   const base = homeWorkspace(homeDir)
   return { dataRoot: path.join(base, dataSubdir), privateRoot: base }
 }

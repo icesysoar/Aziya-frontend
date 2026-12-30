@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import {
   H03_PACKAGE_TARGET,
   H03_UPGRADE_SCHEMA,
@@ -77,5 +78,97 @@ describe('H03 升级回滚（本地产物 + 临时安装根，不下载、不碰
     const damaged = snapshotPackages(tempRoot, usablePackages.map((p: { id: string }) => p.id))
     expect(damaged.count).toBe(presentCount - 1)
     expect(damaged.hash).not.toBe(first.hash)
+  })
+})
+
+describe('T7 升级回滚异常分支（半写 / 权限拒绝 / 同名不覆盖 / 回滚中断，全临时根）', () => {
+  const t7Dirs: string[] = []
+  const freshRoot = (tag: string): string => {
+    const box = fs.mkdtempSync(path.join(os.tmpdir(), `aziya-t7-h03-${tag}-`))
+    t7Dirs.push(box)
+    return path.join(box, 'install')
+  }
+  const fileSha = (file: string): string =>
+    createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+  const tmpArtifacts = (dir: string): string[] =>
+    fs.existsSync(dir) && fs.statSync(dir).isDirectory()
+      ? fs.readdirSync(dir).filter((f) => f.includes('.tmp-'))
+      : []
+  afterAll(() => { for (const d of t7Dirs) fs.rmSync(d, { recursive: true, force: true }) })
+
+  it('半写：升级中断（asarBin 缺失）不落 .staging-upgrade 半截，不破坏升级前 asar/version', () => {
+    const root = freshRoot('half')
+    createInstallRoot({ root, repoRoot: ROOT, asarBin, usablePackages, version: '0.1.20' })
+    const resources = path.join(root, 'resources')
+    const asarPath = path.join(resources, 'app.asar')
+    const beforeSha = fileSha(asarPath)
+    expect(() => upgradeInstallRoot({
+      root, repoRoot: ROOT, asarBin: path.join(root, 'no-asar.js'), version: '0.1.21-local',
+    })).toThrow()
+    expect(fs.existsSync(path.join(root, '.staging-upgrade'))).toBe(false)
+    expect(tmpArtifacts(root)).toEqual([])
+    expect(tmpArtifacts(resources)).toEqual([])
+    expect(fileSha(asarPath)).toBe(beforeSha)
+    expect(JSON.parse(fs.readFileSync(path.join(resources, 'version.json'), 'utf8')).version).toBe('0.1.20')
+  })
+
+  it('权限拒绝：app.asar 只读时升级报 EPERM，不留半截暂存/临时文件', () => {
+    const root = freshRoot('perm')
+    createInstallRoot({ root, repoRoot: ROOT, asarBin, usablePackages, version: '0.1.20' })
+    const resources = path.join(root, 'resources')
+    const asarPath = path.join(resources, 'app.asar')
+    const beforeSha = fileSha(asarPath)
+    fs.chmodSync(asarPath, 0o444)
+    try {
+      expect(() => upgradeInstallRoot({ root, repoRoot: ROOT, asarBin, version: '0.1.21-local' }))
+        .toThrow(/EPERM|EACCES/)
+    } finally {
+      fs.chmodSync(asarPath, 0o644)
+    }
+    expect(fs.existsSync(path.join(root, '.staging-upgrade'))).toBe(false)
+    expect(tmpArtifacts(root)).toEqual([])
+    expect(tmpArtifacts(resources)).toEqual([])
+    expect(fileSha(asarPath)).toBe(beforeSha)
+    expect(JSON.parse(fs.readFileSync(path.join(resources, 'version.json'), 'utf8')).version).toBe('0.1.20')
+  })
+
+  it('同名不覆盖：已存在的同版本备份文件不被覆写，让位新尾号且回滚仍回基线', () => {
+    const root = freshRoot('backup')
+    createInstallRoot({ root, repoRoot: ROOT, asarBin, usablePackages, version: '0.1.20' })
+    const resources = path.join(root, 'resources')
+    const sentinel = 'PRIOR-BACKUP-SENTINEL'
+    fs.writeFileSync(path.join(resources, 'app.asar.bak-0.1.21-local'), sentinel)
+    const up = upgradeInstallRoot({ root, repoRoot: ROOT, asarBin, version: '0.1.21-local' })
+    expect(up.backupFile).toBe('app.asar.bak-0.1.21-local-2')
+    expect(fs.readFileSync(path.join(resources, 'app.asar.bak-0.1.21-local'), 'utf8')).toBe(sentinel)
+    const rb = rollbackInstallRoot({ root, backupFile: up.backupFile, backupVersion: '0.1.21-local' })
+    expect(rb.asarSha256).toBe(fileSha(path.join(resources, 'app.asar.bak-0.1.21-local-2')))
+    expect(rb.version).toBe('0.1.20')
+    expect(tmpArtifacts(resources)).toEqual([])
+  })
+
+  it('回滚中断：版本备份缺失时回滚不落半截，app.asar 与 version.json 保持升级态一致', () => {
+    const root = freshRoot('rollback')
+    createInstallRoot({ root, repoRoot: ROOT, asarBin, usablePackages, version: '0.1.20' })
+    const up = upgradeInstallRoot({ root, repoRoot: ROOT, asarBin, version: '0.1.21-local' })
+    const resources = path.join(root, 'resources')
+    fs.unlinkSync(path.join(resources, 'version.json.bak-0.1.21-local'))
+    expect(() => rollbackInstallRoot({ root, backupFile: up.backupFile, backupVersion: '0.1.21-local' }))
+      .toThrow()
+    expect(fileSha(path.join(resources, 'app.asar'))).toBe(up.asarSha256)
+    expect(JSON.parse(fs.readFileSync(path.join(resources, 'version.json'), 'utf8')).version).toBe('0.1.21-local')
+    expect(tmpArtifacts(resources)).toEqual([])
+  })
+
+  it('权限拒绝：runUpgradeRollback 遇到不可写根返回 ok:false 报告而非裸抛', () => {
+    const box = fs.mkdtempSync(path.join(os.tmpdir(), 'aziya-t7-h03-denied-'))
+    t7Dirs.push(box)
+    fs.writeFileSync(path.join(box, 'blocker'), 'file')
+    const report = runUpgradeRollback({
+      root: path.join(box, 'blocker', 'install'), repoRoot: ROOT, asarBin, usablePackages,
+      baseVersion: '0.1.20', upgradedVersion: '0.1.21-local',
+    })
+    expect(report.ok).toBe(false)
+    expect(report.issues.join(' ; ')).toMatch(/EACCES|EPERM|ENOTDIR|EEXIST/)
   })
 })

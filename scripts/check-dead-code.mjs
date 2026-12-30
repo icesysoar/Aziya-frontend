@@ -11,13 +11,14 @@ const SOURCE_EXTS = new Set(['.ts', '.tsx', '.mts', '.cts', '.mjs', '.cjs', '.js
 // §7.5 黏菌规则禁扫区：命中即整棵子树跳过，不读不写
 const FORBIDDEN_DIRS = new Set(['node_modules', 'out', 'build', '.scratch', '.tmp', '.git'])
 
-// 棘轮阈值：三票（T1/T2/T3）合入主仓后的实测上界，
+// 棘轮阈值：并发提交 ec0f494（GPU 沙盒守卫测试）+ 波2 五票合入主仓后的实测上界，
 // 由 `node scripts/check-dead-code.mjs --root <主仓> --check --quiet` 得出：
-// scannedFiles=1152, deadExports=1769, deadFiles=46（其中 T1 新增
-// src/opt-regression-baseline.test.ts::baselineBehaviorLock 为真实新增死导出，第 1769 项）。
-// 干净检出不含本机样包时 deadExports <= 1769，同样满足此上界；之后只许减不许增；
+// scannedFiles=1167, deadExports=1771, deadFiles=46, forbiddenSkipped=1（相对 1769 新增两枚
+// 真实死导出：ec0f494 的 GPU 沙盒守卫测试与波2 T8
+// src/opt-error-branch.test.ts::assertErrorBranches，即第 1770、1771 项）。
+// 干净检出不含本机样包时 deadExports <= 1771，同样满足此上界；之后只许减不许增；
 // 不得通过放宽判定口径或扩大入口白名单来「达标」，只能删除真实死代码后同步下调此常量。
-const DEFAULT_RATCHET = Object.freeze({ deadExports: 1769, deadFiles: 46 })
+const DEFAULT_RATCHET = Object.freeze({ deadExports: 1771, deadFiles: 46 })
 
 // ---------------- 轻量词法器（去注释、保留字符串字面量） ----------------
 

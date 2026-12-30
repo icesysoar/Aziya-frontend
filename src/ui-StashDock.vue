@@ -115,8 +115,9 @@ onBeforeUnmount(() => {
           <button
             v-for="it in items"
             :key="it.id"
-            class="stash-dock__chip"
+            class="azb__btn an-control-btn stash-dock__chip"
             type="button"
+            data-shell-control="button"
             :aria-label="it.title"
             :title="`${it.title} — 拖出到左/中/右栏 → 使用态可见`"
             @pointerdown="startChip(it, $event)"
@@ -129,7 +130,7 @@ onBeforeUnmount(() => {
       <span class="stash-dock__sep" aria-hidden="true"></span>
       <!-- 布局四动作: 保存 / 还原 / 收空 / 恢复出厂（读写与重建都在父组件） -->
       <div class="stash-dock__acts">
-        <button class="stash-dock__act" type="button" aria-label="保存布局" @click="emit('save')">
+        <button class="azb__btn an-control-btn stash-dock__act" type="button" data-shell-control="button" aria-label="保存布局" @click="emit('save')">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M8 2.4v6.8" />
             <path d="m5.3 6.5 2.7 2.7 2.7-2.7" />
@@ -137,7 +138,7 @@ onBeforeUnmount(() => {
           </svg>
           <span class="stash-dock__tip">保存布局</span>
         </button>
-        <button class="stash-dock__act" :class="{ 'is-off': !hasSnapshot }" type="button" aria-label="还原布局" @click="emit('restore')">
+        <button class="azb__btn an-control-btn stash-dock__act" :class="{ 'is-off': !hasSnapshot }" type="button" data-shell-control="button" aria-label="还原布局" @click="emit('restore')">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M8 9.2V2.4" />
             <path d="M5.3 5.1 8 2.4l2.7 2.7" />
@@ -145,7 +146,7 @@ onBeforeUnmount(() => {
           </svg>
           <span class="stash-dock__tip">还原布局</span>
         </button>
-        <button class="stash-dock__act" type="button" aria-label="收空工作区" @click="emit('reset')">
+        <button class="azb__btn an-control-btn stash-dock__act" type="button" data-shell-control="button" aria-label="收空工作区" @click="emit('reset')">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m4.6 2.8 3.4 3 3.4-3" />
             <path d="m4.6 6.8 3.4 3 3.4-3" />
@@ -153,7 +154,7 @@ onBeforeUnmount(() => {
           </svg>
           <span class="stash-dock__tip">收空工作区</span>
         </button>
-        <button class="stash-dock__act" :class="{ 'is-arm': armFactory }" type="button" :aria-label="armFactory ? '再点一次确认恢复出厂布局' : '恢复出厂布局'" @click="onFactoryClick">
+        <button class="azb__btn an-control-btn stash-dock__act" :class="{ 'is-arm': armFactory }" type="button" data-shell-control="button" :aria-label="armFactory ? '再点一次确认恢复出厂布局' : '恢复出厂布局'" @click="onFactoryClick">
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3.2 6.4A5.2 5.2 0 1 1 3 9.6" />
             <path d="M2.4 2.9v3.6h3.6" />
