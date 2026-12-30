@@ -1,6 +1,8 @@
 @echo off
-chcp 65001 >nul
 setlocal EnableExtensions
+rem 启动环境可能被裁过 PATH：先补回系统目录，保证 chcp / robocopy / where 可用
+set "PATH=%SystemRoot%\system32;%SystemRoot%;%SystemRoot%\System32\Wbem;%PATH%"
+chcp 65001 >nul
 title Aziya 源码版（最新源码效果）
 cd /d "%~dp0"
 
@@ -10,10 +12,29 @@ echo   先构建最新源码，再开一个独立窗口看效果；
 echo   不会动已安装的 Aziya，也不会动 8201 上的后端。
 echo ============================================================
 
+rem 清掉宿主（WorkBuddy / CI 等）注入的变量，否则 Electron 会退化成纯 Node 秒退
 set "ELECTRON_RUN_AS_NODE="
 set "NODE_OPTIONS="
 set "OPENAZIYA_DEV="
 set "AZIYA_DEV="
+
+rem 不依赖 PATH 找 node（双击启动时 PATH 里常常没有 node/npm）
+set "NODE_EXE="
+if exist "%ProgramFiles%\nodejs\node.exe" set "NODE_EXE=%ProgramFiles%\nodejs\node.exe"
+if not defined NODE_EXE if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "NODE_EXE=%LOCALAPPDATA%\Programs\nodejs\node.exe"
+if not defined NODE_EXE if exist "%APPDATA%\nvm" (
+  for /d %%V in ("%APPDATA%\nvm\v*") do if not defined NODE_EXE if exist "%%~V\node.exe" set "NODE_EXE=%%~V\node.exe"
+)
+if not defined NODE_EXE if exist "%USERPROFILE%\.workbuddy\binaries\node\versions" (
+  for /d %%V in ("%USERPROFILE%\.workbuddy\binaries\node\versions\*") do if not defined NODE_EXE if exist "%%~V\node.exe" set "NODE_EXE=%%~V\node.exe"
+)
+if not defined NODE_EXE for /f "delims=" %%N in ('where node 2^>nul') do if not defined NODE_EXE set "NODE_EXE=%%N"
+if not defined NODE_EXE goto nonode
+"%NODE_EXE%" -v >nul 2>&1 || goto nonode
+echo   Node：%NODE_EXE%
+rem vite / esbuild 的子进程会按 PATH 找 node，把 node 目录放进 PATH 最前面
+for %%I in ("%NODE_EXE%") do set "PATH=%%~dpI;%PATH%"
+
 rem 源码态默认只吃编译进壳里的几个节点；显式 external 才会加载仓库 node-packages 里的全部节点包
 set "AZIYA_PACKAGES_MODE=external"
 rem 后端另起一个端口（8211），不碰已装版在 8201 上的后端
@@ -30,24 +51,22 @@ set "AZIYA_PRIVATE_ROOT=%AZIYA_SRC_WS%"
 
 echo.
 echo [1/5] 构建前端界面（约 30 秒）...
-call npm run build
+"%NODE_EXE%" src\sys-build-frontend.mjs
 if errorlevel 1 goto fail
 
 echo.
 echo [2/5] 准备 esbuild 并构建桌面主进程...
-rem 工作区里的 esbuild.exe 被系统拒绝执行，必须复制到 TEMP 再指给构建脚本
-set "ESBIN=%TEMP%\aziya-src-bin\esbuild-0.28.2.exe"
-if not exist "%ESBIN%" (
-  if not exist "%TEMP%\aziya-src-bin" mkdir "%TEMP%\aziya-src-bin"
-  copy /y "node_modules\@esbuild\win32-x64\esbuild.exe" "%ESBIN%" >nul
-)
+rem 工作区里的 esbuild.exe 可能被系统拒绝执行，复制到 TEMP 再指给构建脚本
+set "ESBIN=%TEMP%\aziya-src-bin\esbuild.exe"
+if not exist "%TEMP%\aziya-src-bin" mkdir "%TEMP%\aziya-src-bin"
+copy /y "node_modules\@esbuild\win32-x64\esbuild.exe" "%ESBIN%" >nul
 set "ESBUILD_BINARY_PATH=%ESBIN%"
-call npm run build:electron
+"%NODE_EXE%" src\sys-build-electron.ts
 if errorlevel 1 goto fail
 
 echo.
 echo [3/5] 准备 Electron 运行时（首次约 360 MB，只需一次）...
-rem 工作区里 node_modules\electron 的 exe 被系统拒绝执行，复制到工作区外再跑
+rem 工作区里 node_modules\electron 的 exe 可能被系统拒绝执行，复制到工作区外再跑
 set "ELCACHE=%LOCALAPPDATA%\AziyaSourceView-electron"
 if not exist "%ELCACHE%\electron.exe" (
   robocopy "node_modules\electron\dist" "%ELCACHE%" /E /NFL /NDL /NJH /NJS /NP >nul
@@ -61,10 +80,17 @@ set "AZIYA_USER_DATA_DIR=%LOCALAPPDATA%\AziyaSourceView"
 
 echo [5/5] 启动窗口...
 echo      关闭窗口即退出。日志都在本窗口里。
-node dist-electron\launch.cjs
+"%NODE_EXE%" dist-electron\launch.cjs
 set "RC=%ERRORLEVEL%"
 if not "%RC%"=="0" goto failrc
 exit /b 0
+
+:nonode
+echo.
+echo 启动失败：找不到可用的 node.exe。
+echo 请确认已安装 Node.js（通常在 C:\Program Files\nodejs），或把 node 所在目录加进 PATH 后重试。
+pause
+exit /b 1
 
 :fail
 echo.
