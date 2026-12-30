@@ -21,10 +21,10 @@ describe('core.appearance.control', () => {
     )
     expect(res.ERROR).toBeUndefined()
     expect(res.OUT).toBeDefined()
-    expect(res.OUT.target).toBe('sidebar')
-    expect(res.OUT.operation).toBe('merge')
-    expect(res.OUT.block).toBe('sidebar')
-    expect(res.OUT.descriptor.tokens.accent).toBe('#0af')
+    expect(res.OUT!.target).toBe('sidebar')
+    expect(res.OUT!.operation).toBe('merge')
+    expect(res.OUT!.block).toBe('sidebar')
+    expect(res.OUT!.descriptor.tokens.accent).toBe('#0af')
   })
 
   it('merge 无 IN 时回退节点参数（target/operation/descriptorJson）', () => {
@@ -33,8 +33,8 @@ describe('core.appearance.control', () => {
       { target: 'composer', operation: 'merge', descriptorJson: '{"skin":"compact"}' },
     )
     expect(res.ERROR).toBeUndefined()
-    expect(res.OUT.target).toBe('composer')
-    expect(res.OUT.descriptor.skin).toBe('compact')
+    expect(res.OUT!.target).toBe('composer')
+    expect(res.OUT!.descriptor.skin).toBe('compact')
   })
 
   it('非法 JSON 走 ERROR，不出 OUT', () => {
@@ -50,17 +50,17 @@ describe('core.appearance.control', () => {
       { operation: 'merge' },
     )
     expect(res.ERROR).toBeUndefined()
-    expect(res.OUT.descriptor.nonsenseKey).toBeUndefined()
-    expect(res.OUT.descriptor.alsoBogus).toBeUndefined()
-    expect(res.OUT.descriptor.tokens.accent).toBe('#0af')
-    expect(res.OUT.descriptor.tokens.radius).toBeUndefined() // 未知 token 键同样被清洗掉
+    expect(res.OUT!.descriptor.nonsenseKey).toBeUndefined()
+    expect(res.OUT!.descriptor.alsoBogus).toBeUndefined()
+    expect(res.OUT!.descriptor.tokens.accent).toBe('#0af')
+    expect(res.OUT!.descriptor.tokens.radius).toBeUndefined() // 未知 token 键同样被清洗掉
   })
 
   it('clear：输出空描述符；未知 operation 报错', () => {
     const cleared = executeAppearanceControl({ IN: { operation: 'clear' } }, { target: 'panel' })
     expect(cleared.ERROR).toBeUndefined()
-    expect(cleared.OUT.descriptor).toEqual({})
-    expect(cleared.OUT.target).toBe('panel')
+    expect(cleared.OUT!.descriptor).toEqual({})
+    expect(cleared.OUT!.target).toBe('panel')
 
     const bad = executeAppearanceControl({ IN: { operation: 'explode', descriptor: {} } }, {})
     expect(bad.OUT).toBeUndefined()

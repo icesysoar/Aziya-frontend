@@ -35,7 +35,7 @@ describe('core-appearance-registry：登记 / 注销 / 回落', () => {
   it('3. listAppearancePages 是只读快照：改快照不回写注册表', () => {
     const un = registerAppearancePage('page-snap')
     const snap = listAppearancePages()
-    snap.push({ pageId: 'fake', label: 'fake' } as never)
+    ;(snap as unknown as Array<{ pageId: string; label: string }>).push({ pageId: 'fake', label: 'fake' })
     expect(listAppearancePages().map((p) => p.pageId)).toContain('page-snap')
     expect(listAppearancePages().map((p) => p.pageId)).not.toContain('fake')
     un()
