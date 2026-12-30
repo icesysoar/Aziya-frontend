@@ -6,6 +6,7 @@ import { NODE_PACKAGES_ROOT, PRIVATE_ROOT, WORKFLOWS_ROOT, settingsFile } from '
 import { writeJsonAtomic } from './core-atomic-write.ts'
 import { checkPackageContract, checkCrossPackage, loadOrderOf, type PackageContractCheck, SHELL_PACKAGE_CONTRACT_VERSION } from './shell-package-contract.ts'
 import { prunePackageData } from './sys-shell-package-server.ts'
+import { maybeAutoMigrate } from './sys-package-bootstrap.ts'
 
 /** 物化记账：一张图一行，记「谁种的、种下去那一版的指纹」 */
 export interface WorkflowReceipt {
@@ -197,5 +198,9 @@ export function bootstrapNodePackages(opts: { root?: string; workflowsRoot?: str
 
   // ③b 包私有数据：包删了就不该留
   try { report.prunedData = prunePackageData(root, privateRoot) } catch { /* 清不掉下次再试 */ }
+
+  // S19 最小加法接线：默认关；仅显式开启且双隔离根齐备时才触发 S13 dry-run 扫描。
+  // 不改本函数返回结构与既有判定，任何迁移异常都不拦启动。
+  try { maybeAutoMigrate({ root, privateRoot }) } catch { /* 迁移扫描失败不拦启动 */ }
   return report
 }

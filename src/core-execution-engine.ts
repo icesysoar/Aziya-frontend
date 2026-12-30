@@ -57,6 +57,10 @@ import { wrapExecutorWithDelegate } from './node-delegate.ts';
 import { ATTRIBUTE_LEVELS, createTypedCarrier as tdmCreateTypedCarrier, isDataCarrier, writeAttribute, type AttributeLevel, type DataCarrier } from './core-data-carrier.ts';
 // T7：离散时间步粒子求解器，仅在 cook 链显式给出 dt 且识别到 aziya.geo.v1 载体时调用
 import { step_particles } from './core-particle-solver.ts';
+// S7：DOP 离散时间步求解器（复用 step_particles，并写 dop.step / dop.time / dop.version / count 记账）
+import { stepDop } from './core-dop-solver.ts';
+// S12：壳级通用代码节点池与编码类型闭表（shell.code.<encoding>.<op> 由引擎统一派发）
+import { BUILTIN_CODE_NODE_POOL, executeCodeNodeType, isRegisteredCodeNodeType, type CodeNodePool } from './core-code-node-pool.ts';
 // TDM 统一数据底座（T1–T4）：Schema 注册表 / qb 格式适配器 / Schema 驱动表格视图。
 //   节点执行器经 ctx.tdm 取用，包内不必（也不许，契约 R2/BE-01）import 壳源码。
 import { getSchema as tdmGetSchema } from './core-schema-registry.ts';
@@ -228,18 +232,33 @@ export interface CarrierWrite {
   value: unknown;
 }
 
+/** S7：载体已带 DOP 节拍记账时，继续沿用 stepDop 以免中途丢 dop.step / dop.time */
+function hasDopBookkeeping(c: DataCarrier): boolean {
+  const detail = c?.levels?.detail?.[0];
+  if (!detail || typeof detail !== 'object') return false;
+  return Object.prototype.hasOwnProperty.call(detail, 'dop.step')
+    || Object.prototype.hasOwnProperty.call(detail, 'dop.version');
+}
+
 /**
- * T7 单点接入 step_particles：仅当本轮 cook 提供 dt 且 carrierOfInputs 识别到
+ * T7 单点接入 / S7 接入 stepDop：仅当本轮 cook 提供 dt 且 carrierOfInputs 识别到
  * aziya.geo.v1 载体时，对「本轮尚未步进过」的载体各推进一个 dt。
- * 整轮共享 stepped 集合 ⇒ 一条多节点 cook 链只推进一步；step_particles 纯函数返回新载体，
- * 上游 results 里的原载体不变。无 dt 时本函数根本不被调用（零开销、零属性增加）。
+ * 整轮共享 stepped 集合 ⇒ 一条多节点 cook 链只推进一步；求解器纯函数返回新载体，
+ * 上游 results 里的原载体不变。无 dt 时本函数根本不被调用（零开销、零属性增加）；
+ * 默认求解器保持 T7 step_particles 逐字节语义，显式 opts.dop / opts.dopOptions
+ * 或载体已带 DOP 记账时才走 S7 stepDop（opts.dop === false 强制回落 step_particles）。
  */
-function stepCookCarrierInputs(inputs, dt: number, stepped: Set<unknown>) {
+function stepCookCarrierInputs(
+  inputs,
+  dt: number,
+  stepped: Set<unknown>,
+  stepFn: (c: DataCarrier, dt: number) => DataCarrier = step_particles,
+) {
   const view = carrierOfInputs(inputs);
   if (!view) return inputs;
   const advance = (c) => {
     if (stepped.has(c)) return c;
-    const next = step_particles(c as DataCarrier, dt);
+    const next = stepFn(c as DataCarrier, dt);
     stepped.add(c);
     stepped.add(next);
     return next;
@@ -409,6 +428,16 @@ export async function executeGraph(nodes, edges, opts = {}) {
   const cookDt = opts.dt;
   const cookDtActive = typeof cookDt === 'number' && Number.isFinite(cookDt) && cookDt >= 0;
   const steppedCookCarriers: Set<unknown> = opts.__steppedCookCarriers || new Set();
+  // S7：cook 链唯一求解器选择点 —— 显式 opts.dop / opts.dopOptions / opts.dopSolver='dop'
+  //   或载体自带 DOP 记账时走 stepDop；其余保持 T7 step_particles 逐字节语义。
+  const dopRequested = opts.dop === true || opts.dopOptions !== undefined || opts.dopSolver === 'dop';
+  const cookStepSolver: (c: DataCarrier, dt: number) => DataCarrier = opts.dop === false
+    ? step_particles
+    : (c: DataCarrier, stepDt: number) => (dopRequested || hasDopBookkeeping(c))
+      ? (opts.dopOptions ? stepDop(c, stepDt, opts.dopOptions) : stepDop(c, stepDt))
+      : step_particles(c, stepDt);
+  // S12：通用代码节点池（缺省内置闭表；允许调用方传入 registerCodeNodeType 产出的自定义池）
+  const codeNodePool: CodeNodePool = opts.codeNodePool || BUILTIN_CODE_NODE_POOL;
   // QG2: 执行期动态解析 executor —— 每次节点执行都现取（非闭包缓存），热更后新逻辑即时生效。
   //   注入式(opts.executors)测试恒定用注入 map；生产优先节点包注册表，回落内置 NODE_EXECUTORS。
   //   单节点执行委托：解析结果再过 wrapExecutorWithDelegate —— 只在开关开且命中点名节点（合并）时走 IPC，
@@ -572,8 +601,8 @@ export async function executeGraph(nodes, edges, opts = {}) {
       inputs = attr.inputs;
       for (const w of (attr as { warnings?: string[] }).warnings || []) opts.onNodeLog?.({ nodeId, type: nodeType, level: 'warn', page: opts.page, message: w });
       if (attr.errors.length) { const e = new Error(attr.errors.join('; ')); e.port = attr.errors[0].includes('端口 IN') ? 'IN' : undefined; throw e; }
-      // T7：cook 链唯一求解器接入点 —— 仅在 dt 有效且输入识别到 aziya.geo.v1 载体时步进
-      if (cookDtActive) stepCookCarrierInputs(inputs, cookDt, steppedCookCarriers);
+      // T7/S7：cook 链唯一求解器接入点 —— 仅在 dt 有效且输入识别到 aziya.geo.v1 载体时步进
+      if (cookDtActive) stepCookCarrierInputs(inputs, cookDt, steppedCookCarriers, cookStepSolver);
       // T09 子项2：默认通道输入侧 —— 端口类型命中已登记 Schema 时挂非枚举载体视图；
       // 未命中一个字节不挂（旧图行为逐字节不变），执行器可见的可枚举键集合不变。
       attachTypedChannelToInputs(inputs, legacyDef);
@@ -596,8 +625,17 @@ export async function executeGraph(nodes, edges, opts = {}) {
       const codeSpecExecutor = !node.data?.h6LegacyAlias && codeSpec && validateNodeCodeSpec(codeSpec).ok
         ? (kInputs, kWidgets, kCtx) => executeCodeSpecKernel(codeSpec, node, kInputs, kWidgets, kCtx)
         : null
+      // S12：通用代码节点池 —— 仅闭表内已登记 shell.code.* 命中，排在注入/注册执行器之后，
+      //   未命中零改动（老图继续走原兜底），不猜业务命名空间。
+      const codeNodeType = isRegisteredCodeNodeType(execType, codeNodePool)
+        ? execType
+        : (isRegisteredCodeNodeType(nodeType, codeNodePool) ? nodeType : null);
+      const codeNodeExecutor = codeNodeType
+        ? async (cInputs: Record<string, unknown>, cWidgets: Record<string, unknown>) =>
+            executeCodeNodeType(codeNodeType, cInputs, cWidgets, codeNodePool)
+        : null;
       const decisionLoop = isDecisionLoopNode(node, legacyDef)
-      const executor = decisionLoop ? runDecisionLoopNode : (primExecutor || registered || codeSpecExecutor || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough));
+      const executor = decisionLoop ? runDecisionLoopNode : (primExecutor || registered || codeSpecExecutor || codeNodeExecutor || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough));
       const ctx = {
         nodes, edges, getNodeDef,
         runtime,

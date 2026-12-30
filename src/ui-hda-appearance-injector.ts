@@ -10,6 +10,7 @@
 import {
   HDA_CANONICAL_SLOTS,
   HDA_METRIC_WHITELIST,
+  HDA_SHARED_SEMANTIC_TOKENS,
   isHdaAppearanceProfileId,
   loadDshProfile,
   loadHdaProfile,
@@ -32,6 +33,58 @@ export {
 
 const SHELL_VAR_RE = /^var\((--an-[a-z0-9-]+)\)$/
 const BANNED_VALUE_RE = /(#[\da-f]{3,8}\b|rgba?\(|hsla?\(|var\(--(?!an-))/i
+
+// ---- S15：明/暗/高对比随壳切换（纯加法；仅引用 H1 已登记的壳语义 token） ----
+export const HDA_APPEARANCE_THEME_ATTR = 'data-hda-appearance-theme'
+
+export const HDA_APPEARANCE_THEME_MODES = Object.freeze(['light', 'dark', 'high-contrast'] as const)
+export type HdaAppearanceThemeMode = (typeof HDA_APPEARANCE_THEME_MODES)[number]
+export type HdaAppearanceThemeOption = 'shell' | HdaAppearanceThemeMode
+
+// 壳主题 id ↔ 三档模式：与 workbench-tokens.css 的 [data-theme] 分组、ui-theme.ts::DARK_THEME_IDS 同源
+const SHELL_LIGHT_THEME_IDS: readonly string[] = Object.freeze([
+  'light', 'paper', 'warm-paper', 'new-warm-paper',
+  'grass-aroma', 'contemplation', 'absolutely', 'delve', 'deep-think', 'coral',
+])
+const SHELL_DARK_THEME_IDS: readonly string[] = Object.freeze(['bolt-dark', 'dark', 'midnight', 'midnight-contrast'])
+const SHELL_HIGH_CONTRAST_THEME_ID = 'high-contrast'
+
+export function isHdaAppearanceThemeMode(raw: unknown): raw is HdaAppearanceThemeMode {
+  return typeof raw === 'string' && (HDA_APPEARANCE_THEME_MODES as readonly string[]).includes(raw)
+}
+
+export function isHdaAppearanceThemeOption(raw: unknown): raw is HdaAppearanceThemeOption {
+  return raw === 'shell' || isHdaAppearanceThemeMode(raw)
+}
+
+/** 壳 data-theme id → 明/暗/高对比模式；未知 id 返回 null，不猜 */
+export function resolveHdaAppearanceThemeMode(shellThemeId: unknown): HdaAppearanceThemeMode | null {
+  if (typeof shellThemeId !== 'string') return null
+  if (shellThemeId === SHELL_HIGH_CONTRAST_THEME_ID) return 'high-contrast'
+  if (SHELL_DARK_THEME_IDS.includes(shellThemeId)) return 'dark'
+  if (SHELL_LIGHT_THEME_IDS.includes(shellThemeId)) return 'light'
+  return null
+}
+
+// 三档主题声明全部取自 H1 壳语义 token 白名单（零硬编码色值 / 零私有 CSS 变量）
+const THEME_MODE_DECLARATIONS: Readonly<Record<HdaAppearanceThemeMode, readonly (readonly [string, string])[]>> = Object.freeze({
+  light: Object.freeze([
+    ['background', HDA_SHARED_SEMANTIC_TOKENS.surface],
+    ['color', HDA_SHARED_SEMANTIC_TOKENS.text],
+    ['border-color', HDA_SHARED_SEMANTIC_TOKENS.border],
+  ] as const),
+  dark: Object.freeze([
+    ['background', HDA_SHARED_SEMANTIC_TOKENS.card],
+    ['color', HDA_SHARED_SEMANTIC_TOKENS.text],
+    ['border-color', HDA_SHARED_SEMANTIC_TOKENS.borderStrong],
+  ] as const),
+  'high-contrast': Object.freeze([
+    ['background', HDA_SHARED_SEMANTIC_TOKENS.surface],
+    ['color', HDA_SHARED_SEMANTIC_TOKENS.foreground],
+    ['border-color', HDA_SHARED_SEMANTIC_TOKENS.borderStrong],
+    ['outline-color', HDA_SHARED_SEMANTIC_TOKENS.primary],
+  ] as const),
+})
 
 type GateDeclaration = Record<string, unknown>
 
@@ -60,6 +113,13 @@ export interface ScopedInjectionOptions {
   readonly host?: Element | null
   /** 目标 document；缺省取全局 document（无 DOM 时纯函数生成 CSS，不产生副作用） */
   readonly document?: Document | null
+  /**
+   * S15 随壳主题模式（纯加法；缺省不附加主题规则，既有行为逐字节不变）：
+   * · 'shell'：一次注入明/暗/高对比三态规则，随壳 documentElement[data-theme] 自动切换；
+   * · 'light' | 'dark' | 'high-contrast'：仅注入对应壳主题族的规则；
+   * · 其他取值一律判红，不注入任何样式。
+   */
+  readonly themeMode?: unknown
 }
 
 export interface ScopedInjectionResult {
@@ -67,6 +127,10 @@ export interface ScopedInjectionResult {
   readonly profileId: string
   readonly instanceId: string
   readonly scopeSelector: string
+  /** 本次请求的主题模式；缺省为 null（沿用既有 H6/H9 行为） */
+  readonly themeMode: HdaAppearanceThemeOption | null
+  /** 只读壳 documentElement[data-theme] 解析出的当前模式；无 DOM 或未知 id 为 null */
+  readonly shellThemeMode: HdaAppearanceThemeMode | null
   readonly css: string
   readonly styleElement: HTMLStyleElement | null
   readonly declarations: readonly GateDeclaration[]
@@ -103,7 +167,7 @@ function cssDecl(property: string, value: string, where: string, profileId: stri
   return { property, value, gate }
 }
 
-function rule(selector: string, entries: Array<[string, string]>, profileId: string): ScopedCssRule {
+function rule(selector: string, entries: readonly (readonly [string, string])[], profileId: string): ScopedCssRule {
   const declarations: ScopedCssDeclaration[] = []
   for (const [property, value] of entries) {
     const d = cssDecl(property, value, selector, profileId)
@@ -395,6 +459,69 @@ export function buildScopedProfileCss(profileId: unknown, instanceId: unknown): 
   return stringifyRules(rules)
 }
 
+function shellThemeIdsOf(mode: HdaAppearanceThemeMode): readonly string[] {
+  return mode === 'light' ? SHELL_LIGHT_THEME_IDS
+    : mode === 'dark' ? SHELL_DARK_THEME_IDS
+    : [SHELL_HIGH_CONTRAST_THEME_ID]
+}
+
+/** :where() 条件零特异性；每条选择器仍以实例作用域开头，且随壳 data-theme 切换自动生效 */
+function shellThemeWhereOf(mode: HdaAppearanceThemeMode): string {
+  return `:where(${shellThemeIdsOf(mode).map((id) => `:root[data-theme="${id}"] *`).join(', ')})`
+}
+
+function themeModesOf(option: HdaAppearanceThemeOption): readonly HdaAppearanceThemeMode[] {
+  return option === 'shell' ? HDA_APPEARANCE_THEME_MODES : [option]
+}
+
+/** 纯函数生成按实例 id 作用域化的随壳主题规则（档外 / 非法模式返回空集合） */
+export function scopedProfileThemeRulesOf(
+  profileId: unknown, instanceId: unknown, themeMode: HdaAppearanceThemeOption,
+): readonly ScopedCssRule[] {
+  const scope = hdaInstanceScopeSelector(String(instanceId ?? ''))
+  if (!scope || !isHdaAppearanceProfileId(profileId) || !isHdaAppearanceThemeOption(themeMode)) return []
+  const profile = loadHdaProfile(profileId)
+  if (!profile || validateHdaAppearanceProfile(profile).length > 0) return []
+  const rules: ScopedCssRule[] = []
+  for (const mode of themeModesOf(themeMode)) {
+    const where = shellThemeWhereOf(mode)
+    for (const slot of HDA_CANONICAL_SLOTS) {
+      rules.push(rule(
+        `${scope}${where} [${HDA_APPEARANCE_SLOT_ATTR}="${slot}"]`,
+        [...THEME_MODE_DECLARATIONS[mode]],
+        profile.id,
+      ))
+    }
+    rules.push(rule(`${scope}${where} [${HDA_APPEARANCE_ACCENT_ATTR}]`, [['color', profile.accentToken]], profile.id))
+  }
+  return rules
+}
+
+/** 供 H5 契约闸审的随壳主题声明集合（全部为档内壳语义色 token） */
+export function scopedProfileThemeDeclarations(
+  profileId: unknown, instanceId: unknown, themeMode: HdaAppearanceThemeOption,
+): GateDeclaration[] {
+  const declarations: GateDeclaration[] = []
+  for (const r of scopedProfileThemeRulesOf(profileId, instanceId, themeMode)) {
+    for (const d of r.declarations) if (d.gate) declarations.push(d.gate)
+  }
+  return declarations
+}
+
+/** 纯函数生成随壳主题作用域 CSS 文本；档外 / 非法模式 / 契约闸判红一律返回空串 */
+export function buildScopedProfileThemeCss(
+  profileId: unknown, instanceId: unknown, themeMode: HdaAppearanceThemeOption,
+): string {
+  const scope = hdaInstanceScopeSelector(String(instanceId ?? ''))
+  if (!scope || !isHdaAppearanceProfileId(profileId) || !isHdaAppearanceThemeOption(themeMode)) return ''
+  const declarations = scopedProfileThemeDeclarations(profileId, instanceId, themeMode)
+  const verdict = checkHdaAppearanceGate({ profileId, declarations })
+  if (!verdict.ok) return ''
+  const rules = scopedProfileThemeRulesOf(profileId, instanceId, themeMode)
+  if (rules.length === 0 || rules.some((r) => r.declarations.length === 0 || !r.selector.startsWith(scope))) return ''
+  return stringifyRules(rules)
+}
+
 // ---- DOM 注入（按 document 隔离的 style 元素注册表；同 id 幂等） ----
 const STYLE_REGISTRY = new WeakMap<Document, Map<string, HTMLStyleElement>>()
 
@@ -435,6 +562,7 @@ export function removeScopedProfile(instanceId: unknown, targetDocument?: Docume
  * · profileId 必须在 H1 四档闭表内，且全部声明经 H5 checkHdaAppearanceGate 放行；
  * · 每个选择器均以 [data-hda-instance-id="<id>"] 为前缀，不同实例互不串扰；
  * · 同 id 重复注入幂等（复用同一 style 元素、CSS 逐字节一致）；
+ * · S15 可选 themeMode：'shell' / 明/暗/高对比，只加壳语义 token 主题规则，随壳 data-theme 切换；
  * · 无 DOM 时退化为纯函数生成，不产生任何全局副作用。
  */
 export function injectScopedProfile(options: ScopedInjectionOptions): ScopedInjectionResult {
@@ -442,18 +570,31 @@ export function injectScopedProfile(options: ScopedInjectionOptions): ScopedInje
   const instanceId = options?.instanceId
   const id = isHdaInstanceId(instanceId) ? instanceId : ''
   const rawProfile = String(profileId ?? '')
-  const declarations = id ? scopedProfileDeclarations(profileId, id) : []
+  const hasThemeMode = options?.themeMode !== undefined
+  const validThemeMode = isHdaAppearanceThemeOption(options?.themeMode) ? options.themeMode : null
+  const themeDeclarations = hasThemeMode && validThemeMode
+    ? scopedProfileThemeDeclarations(profileId, id, validThemeMode)
+    : []
+  const declarations = id ? [...scopedProfileDeclarations(profileId, id), ...themeDeclarations] : []
   const verdict = checkHdaAppearanceGate({ profileId, declarations })
   const errors: string[] = []
   if (!id) errors.push(`HDA 实例 id 非法：${String(instanceId)}`)
+  if (hasThemeMode && !validThemeMode) errors.push(`HDA 主题模式非法：${String(options?.themeMode)}`)
   if (!verdict.ok) errors.push(...verdict.violations.map((v) => String(v.message ?? '')))
-  const css = errors.length ? '' : buildScopedProfileCss(profileId, id)
+  const baseCss = errors.length ? '' : buildScopedProfileCss(profileId, id)
+  const themeCss = errors.length || !validThemeMode ? '' : buildScopedProfileThemeCss(profileId, id, validThemeMode)
+  const css = errors.length ? '' : baseCss + (themeCss ? `\n${themeCss}` : '')
   if (!css && errors.length === 0) errors.push('作用域样式生成失败')
+
+  const doc = options?.document ?? (typeof document !== 'undefined' ? document : null)
+  const shellThemeMode = resolveHdaAppearanceThemeMode(doc?.documentElement?.getAttribute?.('data-theme') ?? null)
 
   const base = {
     profileId: rawProfile,
     instanceId: id,
     scopeSelector: hdaInstanceScopeSelector(id),
+    themeMode: hasThemeMode ? validThemeMode : null,
+    shellThemeMode,
     declarations,
     nativeControlExceptions: isHdaAppearanceProfileId(profileId) && profileId === 'dsh'
       ? loadDshProfile().nativeControlExceptions
@@ -468,7 +609,7 @@ export function injectScopedProfile(options: ScopedInjectionOptions): ScopedInje
 
   if (!css) return { ...base, ok: false, css: '', styleElement: null }
 
-  const doc = options.document ?? (typeof document !== 'undefined' ? document : null)
+  const themeAttrValue = validThemeMode ? String(validThemeMode) : ''
   if (!doc) return { ...base, ok: true, css, styleElement: null }
 
   let styleElement = styleOf(doc, id)
@@ -481,12 +622,16 @@ export function injectScopedProfile(options: ScopedInjectionOptions): ScopedInje
     registryOf(doc).set(id, styleElement)
   }
   styleElement.setAttribute(HDA_APPEARANCE_PROFILE_ATTR, rawProfile)
+  if (themeAttrValue) styleElement.setAttribute(HDA_APPEARANCE_THEME_ATTR, themeAttrValue)
+  else styleElement.removeAttribute(HDA_APPEARANCE_THEME_ATTR)
   if (styleElement.textContent !== css) styleElement.textContent = css
 
-  const host = options.host
+  const host = options?.host
   if (host) {
     host.setAttribute(HDA_INSTANCE_SCOPE_ATTR, id)
     host.setAttribute(HDA_APPEARANCE_PROFILE_ATTR, rawProfile)
+    if (themeAttrValue) host.setAttribute(HDA_APPEARANCE_THEME_ATTR, themeAttrValue)
+    else host.removeAttribute(HDA_APPEARANCE_THEME_ATTR)
   }
   return { ...base, ok: true, css, styleElement }
 }
