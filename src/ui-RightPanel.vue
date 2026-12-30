@@ -1,6 +1,6 @@
 <!--；RightPanel.vue — 统一右侧属性面板 (ui-15 三套合一)；三套右面板合并为一套容器/样式:；节点模式(CanvasPanel) / 编辑态板块(PageLayoutEditor) / 应用态面板节点(AppShellView)；共用同一 .right-side-panel + rsp-* token 容器、同一 header(标题+关闭)、；同一 tabs、同一 CapabilityPanel 字段渲染器(消除 RightSidePanel 重复实现)；数据契约 (prop):；- nodes: 节点数组 (含 selected 标记), 节点模式/编辑态通用；- nodeDefs: 节点定义表 { [type]: def } (object_info 结构)；- blocks: 板块/面板节点 block 数组 (编辑态/应用态可传入)；- panelMode: 'node' | 'board' | 'app' —— 决定 content 来源 (默认 'node')；- selectedBlockId: 外部选中 block id (board/app 模式, 供 RightPanel 定位 selectedBlock)；emits: update-node-title / update-widget / update-node-style / update-node-color；toggle-node-bypass / close；2026-10-01 (用户「属性栏外观跟节点内容显示一样」): 节点模式下, **界面类板块节点**在；「参数」页顶部嵌一块与画布节点**同一个** NodeContent (同组件/同数据/同标题口径) ——；节点显示什么界面, 属性栏就显示什么界面 (此前只有 标题/空状态提示 两三个字段, 与节点脱节)；不嵌的两族: ① 参数板节点 (isParamBoardNode: 节点自己就渲染「参数 + 结果板」, 再嵌一份=双表单；例 LLM 调用 —— 用户裁定它本来的样子是对的); ② 编排形态节点 (form:'compose' 画布渲染图元而非界面)；─── 2026-10-16 ComfyUI 化（用户拿两幅实拍图对比：「把我们的属性栏弄到跟 ComfyUI 一样的功能」；范围裁定 = 外壳级对齐**）───────────────────────────────────────────────────；参照物不是截图而是源码：本机 ComfyUI 0.36.0 前端包（comfyui_frontend_package）source map 里；的 rightSidePanel/* 原始 Vue 源。逐条对齐后落地的是**面板外壳**这一层:；① 标题旁 ✏ 铅笔钮（点击即改，保留双击改名与右键「重命名」点名同一条入口）；② tab 三档: 参数 / 信息 / 设置（设置从抬头动作位升级成真 tab，内容是真功能）；③ 参数页顶部**搜索框**（大小写不敏感子串，命中 label/key/当前值——判据与 CapabilityPanel；的 filter prop 同一处）；④ **可折叠分组**: 「节点内容」与「输入」各带一枚折叠钮，多分组时出「全部折叠/展开」；⑤ 「输入」分组头一枚 **↻ 重置全部参数**，每行一枚 **↺ 重置为默认值**（ComfyUI 的；resetAllParameters / resetToDefault 同款语义；默认值取自 cap.data.defaults 与；widget meta.default，不知道默认值的格不摆钮 = 不造假控件）；⑥ 设置页 = **节点颜色**（12 色板，与节点浮窗/拾色器/右键菜单共读 lib/node-groups.ts 的；DEFAULT_COLORS）+ **忽略此节点**（data.bypass，与画布浮窗同一写口）；⑦ 信息页补 **节点说明**（Markdown 子集，走 md-lite 的共享映射）与 **输入/输出**两张简表；⑧ 拆两处假话/假控件: 抬头「设置」动作位那张**画布设置**（一个不干活的网格对齐 checkbox；真设置在 SettingsModal）整块退役; 「该节点无可配置参数」在**有节点内容预览时**绝不再出现；（预览就在它上面显示着，那句话是界面说反话）——真空态改说 ComfyUI 的措辞「无输入」；刻意不做的**（外壳级范围，如实记账）: board 类节点（加载图像/各复刻节点）的参数仍住在；「节点内容」预览里，搜索框够不进那块（故这类节点不摆搜索框——没有可搜的行就不摆）；ComfyUI 控件行 ⋮ 菜单里的「重命名/收藏」需要 widget label 与收藏夹两份我们还没有的基础设施；未做; 多选时 ComfyUI 按节点分节编辑，我们先诚实列出选中节点并说「暂支持单节点编辑」；-->
 <script setup lang="ts">
-import { nextTick, onMounted, ref, computed, watch, defineComponent, h, type PropType } from 'vue'
+import { nextTick, ref, computed, watch, defineComponent, h, type PropType } from 'vue'
 import { useUiStore } from './ui-store.ts'
 // 右键「重命名」点的那一颗（改名那一格只住在本面板，见下面那个 watch）
 import { renameTarget, renameTick } from './dev-rename-request.ts'
@@ -38,10 +38,6 @@ import { DEFAULT_COLORS } from './node-groups.ts'
 import { NODE_SHAPE_NAMES, NODE_SHAPES } from './node-shapes.generated.ts'
 import { shapeForNodeType } from './node-shape-registry.ts'
 import { h6ShellAppearanceOf } from './h6-preset-appearance.ts'
-import {
-  hdaShellAppearanceAttrsOf, hdaShellAppearanceBindingOf, hdaShellAppearanceLabelOf,
-  mountHdaShellAppearance,
-} from './ui-hda-appearance-shell.ts'
 import { hdaParmDefaultsOf, hdaParmRowsOf, hdaParamSpecsOf } from './h6-hda-parms.ts'
 import { defaultAssetVariantRegistry, variantOfNode } from './shell-asset-variants.ts'
 import { subgraphEnterDetail } from './node-subgraph-container.ts'
@@ -96,16 +92,11 @@ import {
 import { formatParmInterfaceField, hdaParmError, hdaTypeParmInterface } from './hda-parm-interface-store.ts'
 import { saveHdaTypeParmInterface } from './hda-parm-interface-sync.ts'
 import BoardShell from '../node-packages/common/BoardShell.vue'
-import BlockAppearanceEditor from './ui-BlockAppearanceEditor.vue'
-import AppearanceStudio from './ui-AppearanceStudio.vue'
-import { applyAppearanceTemplate, listAppearanceTemplates } from './core-appearance-template-store.ts'
-import ControlStage from './core-control-stage.vue'
-import ControlInspector from './ui-ControlInspector.vue'
-import { bootstrapControlPanels } from './core-control-bootstrap.ts'
-import { getControlType, parseLayout, serializeLayout } from './core-control-registry.ts'
-import type { ControlSlot, ControlTypeDef, PlacedControl } from './core-control-registry.ts'
+import HdaStage from './ui-HdaStage.vue'
+import { parseLayout, serializeLayout } from './core-control-registry.ts'
+import type { ControlSlot, PlacedControl } from './core-control-registry.ts'
 import { reorder as reorderControls, moveAcross as moveControlAcross, resizeSpan as resizeControlSpan } from './core-control-layout.ts'
-import { dshComposerDefaultLayout } from './dsh-composer-declaration.ts'
+import { defaultHdaStageLayout, keepKnownStageItems } from './hda-stage-layout.ts'
 // C4：面板壳共享件（标题 / 动作钮 / 搜索行 / 空态 / 行 / 间距 / 圆角）
 import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameRow, PanelFrameSearchRow, PanelFrameTitle, panelFrameStyle } from './ui-panel-frame.ts'
 interface RightNode { id: string; type?: string; selected?: boolean; data?: any; position?: any; [k: string]: any }
@@ -129,16 +120,16 @@ const props = withDefaults(defineProps<{
     ok: boolean
     issues?: string[]
     presetId?: string
-    blocks: Array<{ type: string; label: string; presetId: string; widgetValues?: Record<string, unknown>; blockAppearance?: unknown | null }>
+    blocks: Array<{ type: string; label: string; presetId: string; widgetValues?: Record<string, unknown>; blockAppearance?: unknown | null; parms?: any[] }>
   } | null
-  /** 蓝图自有属性：外层选中该 HDA 节点、或双击进入后未选内部节点时，右栏显示这一份（外观预览 + 参数/信息/设置） */
+  /** 蓝图自有属性：外层选中该 HDA 节点、或双击进入后未选内部节点时，右栏显示这一份（HDA 预览 + 参数/信息/设置） */
   blueprintSelf?: {
     node: RightNode
     appPreview: {
       ok: boolean
       issues?: string[]
       presetId?: string
-      blocks: Array<{ type: string; label: string; presetId: string; widgetValues?: Record<string, unknown>; blockAppearance?: unknown | null }>
+      blocks: Array<{ type: string; label: string; presetId: string; widgetValues?: Record<string, unknown>; blockAppearance?: unknown | null; parms?: any[] }>
     } | null
   } | null
   renderAppBlock?: (block: any, p: Record<string, unknown>) => unknown
@@ -196,20 +187,6 @@ const PANEL_WIDTH_KEY = 'openaziya.right.panel.width.v1'
 // ─── 选中状态 ───────────────────────────────────────────────────────────
 const selectedNodes = computed<RightNode[]>(() => props.nodes.filter((n) => n.selected))
 const appearancePreview = computed(() => props.blueprintSelf?.appPreview ?? props.appPreview)
-// H9：真壳 HDA 外观档接线（无外观档老实例 = 空属性 / 空标题 / 零注入）
-const hdaAppearanceHost = ref<Element | null>(null)
-const hdaAppearanceBinding = computed(() => hdaShellAppearanceBindingOf(props.blueprintSelf?.node))
-const hdaAppearanceAttrs = computed(() => hdaShellAppearanceAttrsOf(props.blueprintSelf?.node))
-const hdaAppearanceLabel = computed(() => hdaShellAppearanceLabelOf(props.blueprintSelf?.node))
-function injectHdaPreviewAppearance() {
-  const node = props.blueprintSelf?.node
-  const host = hdaAppearanceHost.value
-  if (!node || !hdaAppearanceBinding.value || !host) return
-  void mountHdaShellAppearance({ node, host, document: host.ownerDocument })
-}
-onMounted(injectHdaPreviewAppearance)
-watch([activeTab, hdaAppearanceBinding, () => props.blueprintSelf?.node],
-  () => { void nextTick(injectHdaPreviewAppearance) }, { immediate: true })
 const isBlueprintSelfNode = computed(() =>
   !!props.blueprintSelf
   && selectedNodes.value.length === 1
@@ -219,68 +196,49 @@ const hasAppPreview = computed(() =>
   && (selectedNodes.value.length === 0 || isBlueprintSelfNode.value)
   && !!appearancePreview.value?.ok
   && (appearancePreview.value?.blocks?.length || 0) > 0)
-/** 预览空块 / 回落默认预设 / 校验失败时给出可读原因，不许静默消失 */
-const appearanceNotice = computed(() => {
-  const p = appearancePreview.value
-  if (!p?.ok) return p?.issues?.length ? `外观预览失败：${p.issues.join('；')}` : '外观预览失败：未匹配到可用外观'
-  const wanted = String((props.blueprintSelf?.node?.data as Record<string, unknown> | undefined)?.h6PresetId || '')
-  if ((p.blocks?.length || 0) === 0) return `当前未匹配到所选外观，显示默认 ${p.presetId || 'fifth'}`
-  if (wanted && p.presetId && wanted !== p.presetId) return `当前未匹配到所选外观 ${wanted}，显示默认 ${p.presetId}`
-  return ''
-})
-/** 空块 / 失败时「外观预览」页签按既有判定退场，内容区仍给出可读原因，不静默消失 */
-const appearanceStatusNotice = computed(() => {
-  if (!props.blueprintSelf || props.panelMode !== 'node') return ''
-  if (selectedNodes.value.length !== 0 && !isBlueprintSelfNode.value) return ''
-  return appearanceNotice.value
-})
-/** T4：板块外观编辑器的写回目标节点（优先蓝图节点，其次唯一选中节点）；无目标则不渲染编辑器 */
+/** 写回目标节点（优先蓝图节点，其次唯一选中节点）；无目标则不落盘 */
 const appearanceEditTargetId = computed(() => {
   const blueprintId = props.blueprintSelf?.node?.id
   if (blueprintId) return String(blueprintId)
   if (selectedNodes.value.length === 1) return String(selectedNodes.value[0]?.id ?? '')
   return ''
 })
-/** 4 个规范板块（canonical::*）才允许编辑板块外观 */
-const isCanonicalAppearanceBlock = (type: unknown): boolean =>
-  typeof type === 'string' && type.startsWith('canonical::')
-/** 外观编辑模式：四层（兼容既有入口）与全量工作台（区域/元素/全局 token 逐项可调） */
-const appearanceEditorMode = ref<'four-layer' | 'studio'>('four-layer')
 
-/* ─── T6：右栏顶部 HDA 预览舞台（通用控件编排，写回 node.data.controlLayout） ─── */
-bootstrapControlPanels()
-const CONTROL_STAGE_TEMPLATE = Object.freeze({ top: 4, stage: true, bottom: 4 })
+/* ─── HDA 预览舞台：自由摆放真实应用区块（三合一），写回 node.data.controlLayout ─── */
 const controlNodeId = computed(() => String(props.blueprintSelf?.node?.id ?? appearanceEditTargetId.value ?? ''))
 const rawControlLayout = computed(() => (props.blueprintSelf?.node?.data as Record<string, unknown> | undefined)?.controlLayout)
 const rawControlStage = computed(() => (props.blueprintSelf?.node?.data as Record<string, any> | undefined)?.controlStage || {})
 const placedControls = ref<PlacedControl[]>([])
-const selectedControlId = ref<string | null>(null)
+const selectedStageType = ref<string | null>(null)
 const stageScale = ref(1)
 const stageGuide = ref(false)
+/** 舞台上的真实区块（三合一真实内容，逐个由 renderAppBlock 渲染） */
+const stageBlocks = computed(() => (hasAppPreview.value ? (appearancePreview.value?.blocks || []) : []))
+const selectedStageBlock = computed(() => stageBlocks.value.find((b) => b.type === selectedStageType.value) ?? null)
 
 function syncControlsFromNode(): void {
-  const parsed = parseLayout(rawControlLayout.value)
-  placedControls.value = parsed && parsed.length
-    ? parsed
-    : (hasAppPreview.value ? dshComposerDefaultLayout() : [])
-  if (selectedControlId.value && !placedControls.value.some((c) => c.id === selectedControlId.value)) {
-    selectedControlId.value = null
+  const blockTypes = stageBlocks.value.map((b) => b.type)
+  const saved = parseLayout(rawControlLayout.value) || []
+  const kept = keepKnownStageItems(saved, blockTypes)
+  placedControls.value = kept.length ? kept : defaultHdaStageLayout(blockTypes)
+  if (selectedStageType.value && !stageBlocks.value.some((b) => b.type === selectedStageType.value)) {
+    selectedStageType.value = null
   }
   const pref = rawControlStage.value || {}
   stageScale.value = typeof pref.scale === 'number' && Number.isFinite(pref.scale) ? Math.min(1.6, Math.max(0.6, pref.scale)) : 1
   stageGuide.value = pref.guide === true
 }
-watch([rawControlLayout, rawControlStage, () => props.blueprintSelf?.node?.id], syncControlsFromNode, { immediate: true })
+watch(
+  [rawControlLayout, rawControlStage, () => props.blueprintSelf?.node?.id, () => stageBlocks.value.map((b) => b.type).join('|')],
+  syncControlsFromNode,
+  { immediate: true },
+)
 
-const selectedControl = computed<PlacedControl | null>(() =>
-  placedControls.value.find((c) => c.id === selectedControlId.value) ?? null)
-const selectedControlType = computed<ControlTypeDef | null>(() =>
-  selectedControl.value ? getControlType(selectedControl.value.typeId) : null)
-/** T7：新参数页默认态（未选中控件）与节点"!"/应用模块走同一 NodePagePanel，不再走右栏自带的特判树 */
+/** 参数页默认态（未选区块时）= 节点"!"页/应用模块同一 NodePagePanel；选中区块时只显示该区块的真实参数 */
 const showUnifiedDefaultParam = computed(() =>
   activeTab.value === 'parameters'
   && hasAppPreview.value
-  && !selectedControl.value
+  && !selectedStageBlock.value
   && !!props.blueprintSelf?.node)
 
 function emitControlLayout(next: PlacedControl[]): void {
@@ -289,28 +247,9 @@ function emitControlLayout(next: PlacedControl[]): void {
   const id = controlNodeId.value
   if (id) emit('update-node-meta', id, { controlLayout: cleaned })
 }
-let controlSeq = 0
-function nextControlId(typeId: string): string {
-  controlSeq += 1
-  return `${typeId}-${Date.now().toString(36)}-${controlSeq}`
-}
-function onControlSelect(id: string | null): void {
-  selectedControlId.value = id
-  if (id) activeTab.value = 'parameters'
-}
-function onControlAdd(typeId: string, slot: ControlSlot): void {
-  const def = getControlType(typeId)
-  if (!def) return
-  const propsInit: Record<string, unknown> = {}
-  for (const d of def.propDescriptors ?? []) {
-    if (d.defaultValue !== undefined) propsInit[d.key] = d.defaultValue
-  }
-  const slotItems = placedControls.value.filter((c) => c.slot === slot)
-  const order = slotItems.length ? Math.max(...slotItems.map((c) => c.order)) + 1 : 0
-  const id = nextControlId(typeId)
-  emitControlLayout([...placedControls.value, { id, typeId, slot, order, span: def.defaultSpan, props: propsInit }])
-  selectedControlId.value = id
-  activeTab.value = 'parameters'
+function onStageSelect(type: string | null): void {
+  selectedStageType.value = type
+  if (type) activeTab.value = 'parameters'
 }
 function onControlReorder(movedId: string, targetId: string): void {
   emitControlLayout(reorderControls(placedControls.value, movedId, targetId))
@@ -321,10 +260,17 @@ function onControlMove(id: string, slot: ControlSlot): void {
 function onControlResize(id: string, span: 1 | 2 | 4): void {
   emitControlLayout(resizeControlSpan(placedControls.value, id, span))
 }
-function onControlPropsPatch(patch: Record<string, unknown>): void {
-  const id = selectedControlId.value
-  if (!id) return
-  emitControlLayout(placedControls.value.map((c) => (c.id === id ? { ...c, props: { ...c.props, ...patch } } : c)))
+/** 选中区块的参数（区块声明的真实参数），改完走既有 update-widget 回写节点 */
+const stageBlockParms = computed(() => selectedStageBlock.value?.parms ?? [])
+const stageBlockValues = computed<Record<string, unknown>>(() => {
+  if (!selectedStageBlock.value) return {}
+  const node = props.blueprintSelf?.node
+  const base = { ...((node?.data?.widgetValues as Record<string, unknown> | undefined) || {}) }
+  return { ...base, ...(selectedStageBlock.value.widgetValues || {}) }
+})
+function onStageBlockParamSet(key: string, val: unknown): void {
+  const id = controlNodeId.value
+  if (id) emit('update-widget', id, key, val)
 }
 function onStageScaleInput(event: Event): void {
   const raw = Number((event.target as HTMLInputElement).value)
@@ -337,67 +283,6 @@ function onToggleGuide(event: Event): void {
   stageGuide.value = (event.target as HTMLInputElement).checked
   const id = controlNodeId.value
   if (id) emit('update-node-meta', id, { controlStage: { scale: stageScale.value, guide: stageGuide.value } })
-}
-/** 外观页选中的样式块：默认取第一个规范板块 */
-const styleTargetType = ref('')
-const styleTargetBlock = computed(() => {
-  const blocks = appearancePreview.value?.blocks || []
-  const canonical = blocks.filter((b) => isCanonicalAppearanceBlock(b.type))
-  return canonical.find((b) => b.type === styleTargetType.value) || canonical[0] || null
-})
-watch(() => appearancePreview.value?.blocks, () => {
-  if (styleTargetBlock.value && styleTargetType.value !== styleTargetBlock.value.type) styleTargetType.value = styleTargetBlock.value.type
-}, { immediate: true })
-/* 外观页样式拖拽源：外观预设（亮/暗）与已存模板可拖到顶部舞台套用（也可点击直接套用） */
-const styleTemplates = ref(listAppearanceTemplates())
-const stageStyleLabel = ref('')
-const styleDropStatus = ref('')
-function refreshStyleTemplates(): void {
-  styleTemplates.value = listAppearanceTemplates()
-}
-watch(activeTab, (tab) => {
-  if (tab === 'style') refreshStyleTemplates()
-})
-function onStyleChipDrag(event: DragEvent, kind: 'preset' | 'template', value: string): void {
-  if (!event.dataTransfer) return
-  event.dataTransfer.setData(kind === 'preset' ? 'application/x-style-preset' : 'application/x-style-template', value)
-  event.dataTransfer.effectAllowed = 'copy'
-}
-const appearanceStudioRef = ref<{ applyDshTheme?: (theme: 'light' | 'dark') => void } | null>(null)
-function applyStyleTheme(theme: 'light' | 'dark'): void {
-  const block = styleTargetBlock.value
-  const targetId = appearanceEditTargetId.value
-  if (!block || !targetId) return
-  // 预设描述符由工作台内部产出并走 @update → onBlockAppearanceUpdate 写回，右栏不直接依赖业务包
-  const studio = appearanceStudioRef.value
-  if (!studio || typeof studio.applyDshTheme !== 'function') return
-  studio.applyDshTheme(theme)
-  stageStyleLabel.value = theme === 'dark' ? 'DeepSeek 暗' : 'DeepSeek 亮'
-  styleDropStatus.value = `已套用 DeepSeek harness ${theme === 'dark' ? '暗色' : '亮色'}外观`
-}
-function applyStyleTemplate(templateId: string): void {
-  const block = styleTargetBlock.value
-  const targetId = appearanceEditTargetId.value
-  if (!block || !targetId) return
-  const result = applyAppearanceTemplate(templateId, block.type)
-  if (!result.ok || !result.descriptor) {
-    styleDropStatus.value = result.reason || '套用模板失败'
-    return
-  }
-  emit('update-node-meta', targetId, { blockAppearance: result.descriptor })
-  const name = styleTemplates.value.find((t) => t.id === templateId)?.name || templateId
-  stageStyleLabel.value = name
-  styleDropStatus.value = `已从舞台拖入模板「${name}」`
-}
-function onStageAddStyle(payload: { kind: 'preset' | 'template'; value: string }): void {
-  if (payload.kind === 'preset') applyStyleTheme(payload.value === 'dark' ? 'dark' : 'light')
-  else applyStyleTemplate(payload.value)
-}
-/** 编辑器上抛的描述符走既有 update-node-meta（宿主 patchNodeData）写回 node.data.blockAppearance；不碰 h6PresetId / h6Mix */
-function onBlockAppearanceUpdate(next: Record<string, unknown> | null) {
-  const targetId = appearanceEditTargetId.value
-  if (!targetId) return
-  emit('update-node-meta', targetId, { blockAppearance: next ?? null })
 }
 /** 右栏主体：选中内部节点时是它；蓝图自有属性激活时回落到该 HDA 容器节点本身 */
 const subjectNode = computed<RightNode | null>(() =>
@@ -524,12 +409,9 @@ const tabs = computed(() => {
   const list: Array<{ label: string; value: string }> = []
   if (props.panelMode === 'node') {
     const hasSelection = selectedNodes.value.length > 0
-    // 蓝图自有属性 = 外观预览 + 参数/信息/设置 四页；选中内部非蓝图节点时退为普通三页
+    // 蓝图自有属性：外观/外观预览两页已砍，参数统一进「参数」页；选中内部非蓝图节点时退为普通三页
     if (hasAppPreview.value) {
-      // 2026-12-30 右栏三段重构：外观 → 参数 → 外观预览（信息/设置保留在后）；旧 appPreview 无蓝图节点时不加外观页
-      if (props.blueprintSelf) list.push({ label: '外观', value: 'style' })
-      if (subjectNode.value) list.push({ label: '参数', value: 'parameters' })
-      list.push({ label: '外观预览', value: 'appearance' })
+      list.push({ label: '参数', value: 'parameters' })
       if (subjectNode.value) {
         list.push({ label: '信息', value: 'info' })
         list.push({ label: '设置', value: 'settings' })
@@ -555,16 +437,14 @@ const tabs = computed(() => {
 // 首挂也要矫正：空画布时 activeTab 停在 'parameters' 而页签只有「节点」，屏上就是一枚；没点亮的页签配一片空白。当前页不在集合里 ⇒ 落第一页。只碰 activeTab 与 tabs 两样；（immediate 会在 setup 期间跑，碰后面才声明的 ref 就是 TDZ）
 watch(tabs, (list) => {
   if (!list.some((t) => t.value === activeTab.value)) activeTab.value = list[0]?.value || 'parameters'
-  // 首次进入蓝图自有属性时默认落在「外观预览」页（既有行为），不抢掉用户已点开的页签
-  else if (list.some((t) => t.value === 'appearance') && activeTab.value === 'parameters') activeTab.value = 'appearance'
 }, { immediate: true })
 
 // 键必须含「选中身份」而不只是数量: 从节点 A 直接点选节点 B 时 length 恒为 1；只看数量的话 activeTab 会停在 A 的位置上 —— 用户看到的正是「属性栏和选中的节点不对应」
 watch(() => selectedNodes.value.map((n) => n.id).join('|'), (sig) => {
   if (props.panelMode !== 'node') return
   if (!sig) {
-    if (hasAppPreview.value) activeTab.value = 'appearance'
-    else if (['parameters', 'info', 'settings', 'style', 'appearance'].includes(activeTab.value)) activeTab.value = 'nodes'
+    if (['parameters', 'info', 'settings', 'style', 'appearance'].includes(activeTab.value) && !hasAppPreview.value) activeTab.value = 'nodes'
+    else if (activeTab.value === 'style' || activeTab.value === 'appearance') activeTab.value = 'parameters'
   } else if (activeTab.value === 'nodes' || activeTab.value === 'appearance' || activeTab.value === 'style') {
     activeTab.value = 'parameters'
   } else if (activeTab.value === 'settings' && !subjectNode.value) {
@@ -1435,20 +1315,21 @@ const MdText = defineComponent({
               九宫格参考
             </label>
           </div>
-          <ControlStage
+          <HdaStage
+            :blocks="stageBlocks"
             :placed="placedControls"
-            :template="CONTROL_STAGE_TEMPLATE"
-            :selected-id="selectedControlId"
+            :selected-id="selectedStageType"
             :scale="stageScale"
             :guide="stageGuide"
-            :style-label="stageStyleLabel"
-            @select="onControlSelect"
+            @select="onStageSelect"
             @reorder="onControlReorder"
             @move="onControlMove"
             @resize="onControlResize"
-            @add="onControlAdd"
-            @add-style="onStageAddStyle"
-          />
+          >
+            <template #block="{ block }">
+              <component :is="AppPreviewBlockHost" :block="block" />
+            </template>
+          </HdaStage>
         </div>
         <div v-if="tabs.length" class="azb__tabs rsp-tabs">
           <button
@@ -1482,115 +1363,13 @@ const MdText = defineComponent({
 
       <!-- 内容区 -->
       <div class="rsp-content">
-      <!-- T6 外观页：选样式 + 选中后进参数页；顶部舞台承接从这里（或工作台控件库）拖入的控件 -->
-      <div v-if="activeTab === 'style' && hasAppPreview" class="rsp-style-pane" data-rsp-style-pane>
-        <div v-if="styleTargetBlock" class="rsp-style-block">
-          <div class="rsp-section-head">
-            <span class="rsp-section-label">外观样式</span>
-            <select v-model="styleTargetType" class="azb__select rsp-style-select" data-rsp-style-block-select>
-              <option v-for="b in appearancePreview!.blocks.filter((x) => isCanonicalAppearanceBlock(x.type))" :key="b.type" :value="b.type">{{ b.label }}</option>
-            </select>
-          </div>
-          <div class="rsp-style-sources" data-rsp-style-sources>
-            <span class="rsp-style-sources__name">样式拖到上方舞台套用</span>
-            <button
-              type="button"
-              class="azb__btn"
-              draggable="true"
-              data-rsp-style-preset="light"
-              @dragstart="onStyleChipDrag($event, 'preset', 'light')"
-              @click="applyStyleTheme('light')"
-            >DeepSeek 亮</button>
-            <button
-              type="button"
-              class="azb__btn"
-              draggable="true"
-              data-rsp-style-preset="dark"
-              @dragstart="onStyleChipDrag($event, 'preset', 'dark')"
-              @click="applyStyleTheme('dark')"
-            >DeepSeek 暗</button>
-            <button
-              v-for="tpl in styleTemplates"
-              :key="tpl.id"
-              type="button"
-              class="azb__btn"
-              draggable="true"
-              :data-rsp-style-template="tpl.id"
-              @dragstart="onStyleChipDrag($event, 'template', tpl.id)"
-              @click="applyStyleTemplate(tpl.id)"
-            >{{ tpl.name }}</button>
-            <span v-if="styleDropStatus" class="rsp-style-sources__status" data-rsp-style-status>{{ styleDropStatus }}</span>
-          </div>
-          <AppearanceStudio
-            ref="appearanceStudioRef"
-            :key="styleTargetBlock.type"
-            :block-type="styleTargetBlock.type"
-            :block-label="styleTargetBlock.label"
-            :value="styleTargetBlock.blockAppearance ?? null"
-            @update="onBlockAppearanceUpdate"
-            @template-saved="refreshStyleTemplates"
-          />
-        </div>
-      </div>
-        <div v-if="!hasAppPreview && appearanceStatusNotice" class="rsp-app-preview__notice rsp-app-preview__notice--standalone" data-hda-appearance-notice>{{ appearanceStatusNotice }}</div>
-      <!-- 宿主自带内容 (board/app 模式经 #content 槽注入, 保 renderer / node-event 原样) -->
-      <slot name="content" :tab="activeTab"></slot>
-      <template v-if="!$slots.content">
-      <!-- ✅ 统一能力包字段渲染 (节点能力包 / 编辑态板块共用 CapabilityPanel; 应用态为只读卡片) -->
-      <template v-if="(activeTab === 'appearance' || activeTab === 'parameters' || activeTab === 'board') && panelMode !== 'app'">
-        <!-- 蓝图自有属性·外观预览页：只呈现这一个 HDA 的应用外观（单块真实 Board） -->
-        <div
-          v-if="activeTab === 'appearance' && hasAppPreview"
-          ref="hdaAppearanceHost"
-          v-bind="hdaAppearanceAttrs"
-          class="rsp-app-preview"
-          data-hda-app-preview
-        >
-          <div v-if="hdaAppearanceLabel" class="rsp-app-preview__profile" data-hda-appearance-label>{{ hdaAppearanceLabel }}</div>
-          <div v-if="appearanceNotice" class="rsp-app-preview__notice" data-hda-appearance-notice>{{ appearanceNotice }}</div>
-          <div
-            v-for="b in appearancePreview!.blocks"
-            :key="b.type"
-            class="rsp-app-preview__block"
-            :data-app-block="b.type"
-          >
-            <div class="rsp-app-preview__label">{{ b.label }}</div>
-            <component :is="AppPreviewBlockHost" :block="b" />
-            <div v-if="appearanceEditTargetId && isCanonicalAppearanceBlock(b.type)" class="rsp-appearance-mode" data-appearance-editor-mode>
-              <button
-                type="button"
-                class="azb__btn"
-                :class="{ 'is-active': appearanceEditorMode === 'four-layer' }"
-                data-appearance-mode-four-layer
-                @click="appearanceEditorMode = 'four-layer'"
-              >四层编辑</button>
-              <button
-                type="button"
-                class="azb__btn"
-                :class="{ 'is-active': appearanceEditorMode === 'studio' }"
-                data-appearance-mode-studio
-                @click="appearanceEditorMode = 'studio'"
-              >全量外观</button>
-            </div>
-            <AppearanceStudio
-              v-if="appearanceEditTargetId && isCanonicalAppearanceBlock(b.type) && appearanceEditorMode === 'studio'"
-              :block-type="b.type"
-              :block-label="b.label"
-              :value="b.blockAppearance ?? null"
-              @update="onBlockAppearanceUpdate"
-            />
-            <BlockAppearanceEditor
-              v-if="appearanceEditTargetId && isCanonicalAppearanceBlock(b.type) && appearanceEditorMode === 'four-layer'"
-              :block-type="b.type"
-              :block-label="b.label"
-              :preset-id="b.presetId"
-              :value="b.blockAppearance ?? null"
-              @update="onBlockAppearanceUpdate"
-            />
-          </div>
-        </div>
+        <!-- 宿主自带内容 (board/app 模式经 #content 槽注入, 保 renderer / node-event 原样) -->
+        <slot name="content" :tab="activeTab"></slot>
+        <template v-if="!$slots.content">
+        <!-- ✅ 统一能力包字段渲染 (节点能力包 / 编辑态板块共用 CapabilityPanel; 应用态为只读卡片) -->
+        <template v-if="(activeTab === 'parameters' || activeTab === 'board') && panelMode !== 'app'">
         <!-- 多选（node 模式）: ComfyUI 此场景按节点分节编辑，我们先诚实列出 + 说清单节点编辑未做 -->
-        <div v-else-if="panelMode === 'node' && selectedNodes.length > 1" class="rsp-multisel" :style="panelFrameStyle('gap')">
+        <div v-if="panelMode === 'node' && selectedNodes.length > 1" class="rsp-multisel" :style="panelFrameStyle('gap')">
           <div class="rsp-section-title">选中 {{ selectedNodes.length }} 个节点</div>
           <PanelFrameRow
             v-for="n in selectedNodes"
@@ -1611,22 +1390,24 @@ const MdText = defineComponent({
         </template>
 
         <template v-else>
-        <!-- T7 默认参数页：未选中控件时 = 节点"!"页/应用模块同一 NodePagePanel（统一渲染入口） -->
+        <!-- 默认参数页：未选中区块时 = 节点"!"页/应用模块同一 NodePagePanel（统一渲染入口） -->
         <div v-if="showUnifiedDefaultParam" class="rsp-unified-param" data-rsp-unified-param>
           <NodePagePanel :node="blueprintSelf!.node" embedded />
         </div>
-        <!-- T6 参数页：选中控件时显示它的属性描述符表单（C4D 属性管理器式）；未选中回落默认参数 -->
-        <div v-if="activeTab === 'parameters' && selectedControl && selectedControlType" class="rsp-control-params" data-rsp-control-params>
-          <div class="rsp-section-title">控件参数 · {{ selectedControlType.label }}</div>
-          <ControlInspector
-            :type="selectedControlType"
-            :placed="selectedControl"
-            @update-props="onControlPropsPatch"
+        <!-- 参数页：选中舞台上的真实区块时，只改这个区块自己的真实参数；未选中回落统一 NodePagePanel -->
+        <div v-if="activeTab === 'parameters' && selectedStageBlock" class="rsp-control-params" data-rsp-control-params>
+          <div class="rsp-section-title">区块参数 · {{ selectedStageBlock.label || selectedStageBlock.type }}</div>
+          <HoudiniParamEditor
+            v-if="stageBlockParms.length"
+            :parms="stageBlockParms"
+            :values="stageBlockValues"
+            @set="onStageBlockParamSet"
           />
+          <div v-else class="rsp-hint">这个区块没有可调参数</div>
         </div>
         <!-- Houdini 21 Parameter Editor 唯一渲染器：能力包 / object_info / 蓝图参数全部归一到
              同一棵 Folder 树与同一份行网格；作者只声明参数，不决定排版几何。 -->
-        <div v-if="panelMode === 'node' && hasParamSection && !showUnifiedDefaultParam" class="rsp-section-head" @click="collapsed.params = !collapsed.params">
+        <div v-if="panelMode === 'node' && hasParamSection && !showUnifiedDefaultParam && !selectedStageBlock" class="rsp-section-head" @click="collapsed.params = !collapsed.params">
           <span class="rsp-section-chevron" :class="{ 'is-collapsed': collapsed.params }">▾</span>
           <span class="rsp-section-label">参数</span>
           <button
@@ -1640,7 +1421,7 @@ const MdText = defineComponent({
           >↻</button>
         </div>
         <HoudiniParamEditor
-          v-if="hpeParms.length && !showUnifiedDefaultParam"
+          v-if="hpeParms.length && !showUnifiedDefaultParam && !selectedStageBlock"
           v-show="!collapsed.params"
           :parms="hpeParms"
           :values="capDisplayValues"
@@ -1649,14 +1430,14 @@ const MdText = defineComponent({
         />
         <!-- 合并节点入线清单（用户 2026-12-21：原版不在牌下画白框，清单住参数面板） -->
         <MergeInputPanel
-          v-if="panelMode === 'node' && mergeInputs.length && !showUnifiedDefaultParam"
+          v-if="panelMode === 'node' && mergeInputs.length && !showUnifiedDefaultParam && !selectedStageBlock"
           v-show="!collapsed.params"
           :entries="mergeInputs"
         />
         <!-- 总线那几颗圆点在**标题栏**那一处（见 rsp-header），这里不再挂第二份：
              用户 2026-11-03 实拍「扇形菜单会遮挡住，导致看不清」⇒ 从栏底搬到顶部。 -->
         <!-- 空态两句话（ComfyUI 的 inputsNone / noneSearchDesc 同款措辞）:；搜过没命中 与 这一颗真没有输入，下一步动作相反，不许混成一句；⚠ 这一支**独立成 v-if**，不进上面那条 v-else 链: CapabilityPanel 内部按；searchQuery 把字段全过滤掉时它的 v-if 仍为真（预览互斥判据管不到搜索）；挂在链上就永远走不到这句「没有符合搜索条件的参数」；⚠ 有「节点内容」预览时**绝不出现** —— 预览就在它上面显示着；那时候说「无可配置参数」是界面说反话（2026-10-16 用户实拍点名的那句）。 -->
-        <PanelFrameEmpty v-if="panelMode === 'node' && subjectNode && !hasParamSection && !rightNodeError && !showUnifiedDefaultParam" class="rsp-empty" :text="searchQuery ? '没有符合搜索条件的参数' : '无输入'" />
+        <PanelFrameEmpty v-if="panelMode === 'node' && subjectNode && !hasParamSection && !rightNodeError && !showUnifiedDefaultParam && !selectedStageBlock" class="rsp-empty" :text="searchQuery ? '没有符合搜索条件的参数' : '无输入'" />
         <PanelFrameEmpty v-else-if="panelMode !== 'node' && !selectedBlock" class="rsp-empty" text="未选中任何板块" />
         </template>
       </template>
@@ -2514,17 +2295,6 @@ const MdText = defineComponent({
 .rsp-stage__scale { display: inline-flex; align-items: center; gap: 6px; color: var(--an-muted-foreground); }
 .rsp-stage__scale input[type="range"] { width: 64px; }
 .rsp-stage__guide { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--an-muted-foreground); }
-.rsp-style-pane { padding: 6px 0; }
-.rsp-style-sources {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 0;
-}
-.rsp-style-sources__name { color: var(--an-muted-foreground); font-size: 11px; }
-.rsp-style-sources__status { color: var(--an-muted-foreground); font-size: 11px; }
-.rsp-style-select { margin-left: auto; font-size: 11px; }
 .rsp-control-params { padding: 8px 0; border-bottom: 1px solid var(--an-border); }
 .rsp-unified-param { padding: 4px 0; }
 .rsp-appearance-mode { display: flex; padding: 4px 0; }

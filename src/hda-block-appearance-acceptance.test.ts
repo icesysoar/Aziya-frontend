@@ -261,53 +261,29 @@ describe('T5 验收：4 个规范节点描述符驱动真实 Board 渲染', () =
 })
 
 describe('T5 验收：右栏编辑器 -> update-node-meta -> 写回 -> JSON 往返', () => {
-  it('4. 编辑输入栏（隐藏麦克风 + 改发送文案）经 update-node-meta 写回节点，JSON 往返后预览仍生效', async () => {
+  it('4. 节点写入描述符后右栏 HDA 预览按描述符渲染，JSON 往返后仍生效', async () => {
     const { defs } = createHarness()
     const node = makeHdaNode('canonical::composer::1', 'wb_composer_1', 'workbuddy')
     const renderAppBlock = (_block: any, p: Record<string, unknown>) => defs['canonical::composer::1'].renderBoard(p)
-    const w = mount(RightPanel, {
-      props: {
-        nodes: [{ ...node, selected: true }], nodeDefs: {}, panelMode: 'node',
-        blueprintSelf: { node, appPreview: blueprintAppPreviewOf(node, H6_APPEARANCE_MODULES) },
-        renderAppBlock,
-      },
-    })
-    expect(w.find('[data-block-appearance-editor]').exists()).toBe(true)
-    // 初始无描述符：中性底子 agent 控件在，发送按钮为默认文案
-    expect(w.find('[data-composer-agent]').exists()).toBe(true)
-    const defaultSendLabel = w.find('.an-wb-chat__send').attributes('aria-label')
-
-    await w.find('[data-bae-visible="composer.agent"]').setValue(false)
-    await w.find('[data-bae-label="composer.send"]').setValue('发出去验收')
-    // 内容层新写入目标：板块文案写 text.<key>（parts.mjs put() 消费），不再写 content.labels
-    await w.find('[data-bae-content-key]').setValue('placeholder')
-    await w.find('[data-bae-content-add]').trigger('click')
-    await w.find('[data-bae-content-label="placeholder"]').setValue('验收占位文案乙')
-
-    const events = w.emitted('update-node-meta') || []
-    expect(events.length).toBeGreaterThan(0)
-    const [id, patch] = events[events.length - 1] as [string, Record<string, any>]
-    expect(id).toBe('wb_composer_1')
-    expect(patch.blockAppearance.controls.agent.visible).toBe(false)
-    expect(patch.blockAppearance.controls.send.label).toBe('发出去验收')
-    expect(patch.blockAppearance.text.placeholder).toBe('验收占位文案乙')
-    expect(patch.blockAppearance.content).toBeUndefined()
-    expect(patch).not.toHaveProperty('h6PresetId')
-    expect(patch).not.toHaveProperty('h6Mix')
-
-    // 模拟宿主 patchNodeData：写回 node.data.blockAppearance
-    node.data.blockAppearance = patch.blockAppearance
-    expect((node.data as Record<string, unknown>).h6PresetId).toBe('workbuddy')
-    expect(defaultSendLabel).not.toBe('发出去验收')
-
-    // 把节点数据 JSON.stringify 再 parse，描述符仍生效
+    const descriptor = {
+      controls: { agent: { visible: false } },
+      text: { placeholder: '验收占位文案乙' },
+    }
+    node.data.blockAppearance = descriptor
     const roundTripped = JSON.parse(JSON.stringify(node))
     const preview = blueprintAppPreviewOf(roundTripped, H6_APPEARANCE_MODULES)
     expect(preview?.blocks).toHaveLength(1)
-    expect(preview?.blocks[0].blockAppearance).toEqual(patch.blockAppearance)
-    await w.setProps({ blueprintSelf: { node: roundTripped, appPreview: preview } })
+    expect(preview?.blocks[0].blockAppearance).toEqual(descriptor)
+    const w = mount(RightPanel, {
+      props: {
+        nodes: [{ ...roundTripped, selected: true }], nodeDefs: {}, panelMode: 'node',
+        blueprintSelf: { node: roundTripped, appPreview: preview },
+        renderAppBlock,
+      },
+    })
     expect(w.find('[data-composer-agent]').exists()).toBe(false)
-    expect(w.find('.an-wb-chat__send').attributes('aria-label')).toBe('发出去验收')
+    expect(w.find('textarea').attributes('placeholder')).toBe('验收占位文案乙')
+    expect((roundTripped.data as Record<string, unknown>).h6PresetId).toBe('workbuddy')
     w.unmount()
   })
 
@@ -364,7 +340,7 @@ describe('T5 验收：未带描述符旧图与默认预设一致', () => {
     wb.unmount()
   })
 
-  it('7. 无描述符节点在右栏外观预览（不填 blockAppearance）不渲染编辑器改动痕迹，默认预设内容不变', () => {
+  it('7. 无描述符节点在右栏 HDA 预览按默认预设渲染，无编辑器痕迹', () => {
     const { defs } = createHarness()
     const node = makeHdaNode('canonical::composer::1', 'wb_composer_3', 'workbuddy')
     const preview = blueprintAppPreviewOf(node, H6_APPEARANCE_MODULES)
@@ -377,13 +353,12 @@ describe('T5 验收：未带描述符旧图与默认预设一致', () => {
         renderAppBlock,
       },
     })
-    const editor = w.find('[data-block-appearance-editor]')
-    expect(editor.exists()).toBe(true)
-    expect((editor.find('[data-bae-visible="composer.agent"]').element as HTMLInputElement).checked).toBe(true)
+    expect(w.find('[data-block-appearance-editor]').exists()).toBe(false)
     expect(w.find('[data-composer-agent]').exists()).toBe(true)
-    expect(controlOrder(w.find('[data-app-block="canonical::composer::1"]').element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'send'])
+    expect(controlOrder(w.find('[data-hs-item="canonical::composer::1"]').element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'send'])
     expect(w.find('.an-wb-chat__send').attributes('aria-label')).not.toBe('发出去验收')
     expect(w.emitted('update-node-meta')).toBeUndefined()
     w.unmount()
   })
+
 })

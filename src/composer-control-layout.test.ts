@@ -10,7 +10,6 @@ import { mount } from '@vue/test-utils'
 import { beforeEach, afterEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { shellWorkbenchPanels } from './workbench-panels.ts'
-import RightPanel from './ui-RightPanel.vue'
 
 const COMPOSER = 'canonical::composer::1'
 
@@ -163,30 +162,16 @@ describe('A 真实 composer 消费 controlLayout', () => {
     w.unmount()
   })
 
-  it('6. 回环：右栏改自动审查子项文案 → 写回 controlLayout → 真实 composer 下拉即时显示新文案', async () => {
-    const node = { id: 'hda_ctl_1', type: COMPOSER, selected: true, data: { title: '输入框', widgetValues: {}, h6PresetId: 'fifth' } }
-    const preview = {
-      ok: true, issues: [], presetId: 'fifth',
-      blocks: [{ type: COMPOSER, label: '输入框', presetId: 'fifth', widgetValues: {} }],
-    }
-    const panel = mount(RightPanel, {
-      props: {
-        nodes: [node], nodeDefs: {}, panelMode: 'node',
-        blueprintSelf: { node, appPreview: preview },
-        renderAppBlock: (_b: unknown) => h('div', { 'data-app-block': 'mock' }),
-      },
-      attachTo: document.body,
-    })
-    await panel.find('[data-cs-item="dsh-default-7"]').trigger('click')
-    await panel.find('[data-csi-item-label="0"]').setValue('新审查项')
-    const events = (panel.emitted('update-node-meta') || []) as any[]
-    const layout = events[events.length - 1][1].controlLayout as any[]
-    expect(layout.find((c) => c.id === 'dsh-default-7').props.items[0].label).toBe('新审查项')
-    panel.unmount()
-
+  it('6. 回环：controlLayout 中自动审查子项文案改动 → 真实 composer 下拉即时显示新文案', () => {
+    const layout = JSON.parse(JSON.stringify(CUSTOM_LAYOUT))
+    const auto = layout.find((c) => c.id === 'ca-1')
+    auto.props.items[0].label = '新审查项'
+    auto.props.value = '新审查项'
     const w = renderComposer({ controlLayout: layout })
     const approveMenu = menuTexts(w.element as HTMLElement, 'approve')
     expect(approveMenu[0]).toBe('新审查项')
+    expect((w.element as HTMLElement).querySelector('[data-composer-approve]')?.textContent).toContain('新审查项')
     w.unmount()
   })
+
 })
