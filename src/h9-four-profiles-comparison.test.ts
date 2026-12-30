@@ -19,6 +19,7 @@ import {
 } from './ui-hda-appearance-injector.ts'
 import { hdaShellAppearanceAttrsOf, hdaShellAppearanceBindingOf, mountHdaShellAppearance } from './ui-hda-appearance-shell.ts'
 import { bindVariantAppearance, variantAppearanceBindingsOf } from './blueprint-hda.ts'
+import { hasDshOriginals } from './test-env-fixtures.ts'
 
 const ROOT = path.resolve(__dirname, '..')
 const DSH_ROOT = path.resolve(ROOT, '..', 'DSH')
@@ -231,7 +232,8 @@ function comparisonsForMigrated(id: Exclude<HdaAppearanceProfileId, 'dsh'>, inst
   return { comparisons: out, divergences }
 }
 
-describe('H9 · 四档 1:1 逐项对照与真壳注入结果', () => {
+// DSH 原版对照文件属于隔壁仓，干净检出明确跳过；本机在场时逐项断言不变。
+describe.skipIf(!hasDshOriginals())('H9 · 四档 1:1 逐项对照与真壳注入结果', () => {
   it('四档注入样式逐项匹配且全在实例作用域内，DOM 标记与 H5 闸全绿', async () => {
     const all: Record<string, unknown> = {}
     const report: Record<string, unknown> = {

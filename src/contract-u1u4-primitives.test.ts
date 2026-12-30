@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { missingHelpSections } from './node-help.ts'
+import { hasLocalSampleNode } from './test-env-fixtures.ts'
 
 const ROOT = path.join(__dirname, '..')
 const PKG_ROOT = path.join(ROOT, 'node-packages')
@@ -92,7 +93,8 @@ describe('U1 §16 属性数据流上的通用原语与 r9 台账', () => {
       .map((dir) => path.join(dir, 'PACKAGE-CONTRACT.md'))
       .sort()
     expect(files).toEqual([MASTER, ...declared].sort())
-    expect(files).toContain(path.join(PKG_ROOT, 'example-node', 'PACKAGE-CONTRACT.md'))
+    // example-node 是 gitignore 的本机样包：在场必查逐字同源，干净检出如实不列入
+    expect(files.includes(path.join(PKG_ROOT, 'example-node', 'PACKAGE-CONTRACT.md'))).toBe(hasLocalSampleNode())
     for (const file of files) {
       expect(fs.readFileSync(file, 'utf8'), `陈旧副本：${path.relative(ROOT, file)}`).toBe(master)
     }

@@ -13,6 +13,7 @@ import { upgradeH6LegacyDoc } from './h6-legacy-upgrade.ts'
 import { executeGraph } from './core-execution-engine.ts'
 
 import { registerH6FixtureCodeSpecs } from './h6-test-fixtures.ts'
+import { hasLocalSampleNode } from './test-env-fixtures.ts'
 registerH6FixtureCodeSpecs()
 
 const ROOT = path.join(__dirname, '..')
@@ -58,7 +59,10 @@ describe('H6 V6 规范身份登记', () => {
   })
 
   it('2. R15 契约对 4 长名放行、非法规范名判红', () => {
-    const base = path.join(ROOT, 'node-packages', 'example-node')
+    // 本机样包在场时照旧用它；干净检出改用仓内同构模板包（契约副本逐字同源），断言不弱化
+    const base = hasLocalSampleNode()
+      ? path.join(ROOT, 'node-packages', 'example-node')
+      : path.join(ROOT, 'node-packages', '_template', 'my-node')
     const manifest = JSON.parse(fs.readFileSync(path.join(base, 'package.json'), 'utf8'))
     const wf = JSON.parse(fs.readFileSync(path.join(base, 'workflows', 'my-hello.json'), 'utf8'))
     const tmp = path.join(__dirname, '.tmp-v6-r15', `${Date.now()}`)

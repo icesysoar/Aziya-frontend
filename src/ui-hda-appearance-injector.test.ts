@@ -17,6 +17,12 @@ import {
   scopedProfileDeclarations,
   type ScopedInjectionResult,
 } from './ui-hda-appearance-injector.ts'
+import { hasDshOriginals } from './test-env-fixtures.ts'
+
+// 隔壁 DSH 仓的原版样式只在开发机在场；干净检出明确跳过这两条逐字对照，
+// 其余作用域隔离/原生控件/移除断言不依赖隔壁仓，照常全量执行。
+const HAS_DSH_ORIGINALS = hasDshOriginals()
+const dshOriginalsIt = it.skipIf(!HAS_DSH_ORIGINALS)
 
 const ROOT = path.resolve(__dirname, '..')
 const DSH_ROOT = path.resolve(ROOT, '..', 'DSH')
@@ -187,7 +193,7 @@ describe('H6 · DSH 档 1:1 呈现（原版样式/度量逐项对照）', () => 
     { slot: 'context', rel: 'dsh-trajectory-original.css', selector: '.dsh-tl .inner' },
   ]
 
-  it('DSH 原版度量与 token 映射逐项落入实例作用域根（与 .build/shell-dsh-tokens.css、dsw-to-an.mjs 对齐）', () => {
+  dshOriginalsIt('DSH 原版度量与 token 映射逐项落入实例作用域根（与 .build/shell-dsh-tokens.css、dsw-to-an.mjs 对齐）', () => {
     const dsh = loadDshProfile()
     const tokensCss = fs.readFileSync(path.join(DSH_ROOT, '.build', 'shell-dsh-tokens.css'), 'utf8')
     const dswToAn = fs.readFileSync(path.join(DSH_ROOT, 'scripts', 'dsw-to-an.mjs'), 'utf8')
@@ -219,7 +225,7 @@ describe('H6 · DSH 档 1:1 呈现（原版样式/度量逐项对照）', () => 
     expect(tokensCss).toContain('--dsh-trajectory-toolbar-height: 32px;')
   })
 
-  it('DSH 四槽原版规则逐项对照：注入后作用域声明 = 原版声明经 H2 映射（零裸色值 / 零未登记私有变量）', () => {
+  dshOriginalsIt('DSH 四槽原版规则逐项对照：注入后作用域声明 = 原版声明经 H2 映射（零裸色值 / 零未登记私有变量）', () => {
     const dsh = loadDshProfile()
     const css = buildScopedProfileCss('dsh', 'hda-dsh-1')
     const comparisons: Array<Record<string, unknown>> = []

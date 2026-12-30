@@ -5,6 +5,7 @@ import { serializeNodes, deserializeVueFlowWorkflow } from './wf-workflow-storag
 import { normalizeWorkflowGroups, groupHull, makeGroup } from './node-groups.ts'
 import { normalizeWorkflowComments, makeComment } from './node-comments.ts'
 import { sanitizeCanvasViewport } from './layout-keep-f03.ts'
+import { isEnvironmentOnlyFixturePath } from './env-fixture-paths.ts'
 
 export const SCENE_ROUNDTRIP_SCHEMA = 'aziya-scene-roundtrip/v1'
 export const G01_TARGET_WORKFLOWS = 30
@@ -67,7 +68,16 @@ export function loadUsableWorkflowScenes(
       continue
     }
     if (typeof w.path !== 'string' || !w.path) continue
-    const doc = JSON.parse(readText(w.path))
+    let text: string
+    try {
+      text = readText(w.path)
+    } catch (err) {
+      // 本机可选夹具（gitignore 样包 / 用户工作流）在干净检出缺席时明确跳过该条；
+      // 仓内文件缺席照常抛错，绝不掩盖真实回归。
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT' && isEnvironmentOnlyFixturePath(w.path)) continue
+      throw err
+    }
+    const doc = JSON.parse(text)
     out.push({
       id: String(w.id),
       name: String(w.name || doc.name || w.id),

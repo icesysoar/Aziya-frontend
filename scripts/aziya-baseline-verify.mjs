@@ -14,7 +14,14 @@ const ROOT = path.resolve(__dirname, '..')
 const NP = path.join(ROOT, 'node-packages')
 const DOCS = path.join(ROOT, 'docs')
 const fails = []
+const envAbsent = []
 const ok = (cond, msg) => { if (!cond) fails.push(msg) }
+// A01 历史清单里的本机可选夹具（gitignore 样包 / 用户工作流）只在开发机在场；
+// 干净检出缺席时如实记账，在场时仍按原判据逐条复核，不弱化任何可验证断言。
+const isEnvOnly = (p) => p === 'node-packages/example-node' || p.startsWith('node-packages/example-node/') || p.startsWith('~/.aziya/')
+const resolveManifestPath = (p) => p.startsWith('~/.aziya/')
+  ? path.join(os.homedir(), '.aziya', p.slice('~/.aziya/'.length))
+  : path.join(ROOT, p)
 
 const manifestPath = path.join(DOCS, 'aziya-baseline-manifest.json')
 const gapsPath = path.join(DOCS, 'aziya-baseline-gaps.json')
@@ -97,7 +104,13 @@ ok(new Set(m.nodes.map((n) => n.type)).size === m.nodes.length, 'duplicate node 
 // 基线清单是 A01 历史快照：清单项必须全部仍在源码中，后续新增包/工作流记为漂移而不判红
 const manifestPkgPaths = new Set(m.packages.map((x) => x.path))
 ok(m.packages.length === manifestPkgPaths.size, 'duplicate package path in manifest')
-for (const p of m.packages) ok(expectedPkgPaths.has(p.path), `package path not in scanned set: ${p.path}`)
+for (const p of m.packages) {
+  if (isEnvOnly(p.path) && !fs.existsSync(resolveManifestPath(p.path))) {
+    envAbsent.push(p.path)
+    continue
+  }
+  ok(expectedPkgPaths.has(p.path), `package path not in scanned set: ${p.path}`)
+}
 const addedPkgPaths = [...expectedPkgPaths].filter((p) => !manifestPkgPaths.has(p))
 
 const sourceWfPaths = new Set([...pkgWfFiles, ...userWfFiles])
@@ -105,6 +118,10 @@ const wfIds = new Set(m.workflows.map((w) => w.id))
 ok(wfIds.size === m.workflows.length, 'duplicate workflow ids')
 const baselineUserWfPaths = new Set(userWfFiles.map((p) => p.replace(/^.*?\.aziya[\\/]workflows[\\/]/, '~/.aziya/workflows/')))
 for (const w of m.workflows) {
+  if (isEnvOnly(w.path) && !fs.existsSync(resolveManifestPath(w.path))) {
+    envAbsent.push(w.path)
+    continue
+  }
   if (w.path.startsWith('~/.aziya/workflows/')) ok(baselineUserWfPaths.has(w.path), `baseline user workflow path missing: ${w.path}`)
   else if (w.path.startsWith('node-packages/')) ok(sourceWfPaths.has(w.path), `baseline package workflow path missing: ${w.path}`)
 }
@@ -181,4 +198,5 @@ console.log(`packages=${m.packages.length} (registered=${m.packages.filter((p) =
 console.log(`workflows=${m.workflows.length} (user=${userWfFiles.length}, userUsable=${m.summary.userWorkflowsUsable}, usable=${m.summary.workflowsUsable})`)
 console.log(`cases semantic=${m.semanticCases.length} cancel=${m.cancelCases.length} progress=${m.progressCases.length} error=${m.errorCases.length} layout=${m.layoutCases.length}`)
 console.log(`gaps=${g.gaps.length} wip=${m.wip.length}`)
+console.log(`envAbsent=${envAbsent.length}${envAbsent.length ? '（本机可选夹具未在场：node-packages/example-node 与 ~/.aziya/workflows/*；在场时逐条复核）' : ''}`)
 console.log(`drift added packages=${addedPkgPaths.length}${addedPkgPaths.length ? ' (' + addedPkgPaths.join(', ') + ')' : ''} workflows>=${addedWfCount}`)

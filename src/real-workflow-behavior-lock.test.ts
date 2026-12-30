@@ -1,10 +1,11 @@
 // A 机制 · 真实工作流行为锁
-// 样本：用户实际存的工作流（~/.aziya/workflows），不自造数据。
+// 样本：本机用户实际存的工作流（~/.aziya/workflows，或 AZIYA_LOCK_WORKFLOWS 显式指定）；
+// 干净检出无用户图时回落到仓内 5 张真实工作流，不自造数据、断言不弱化。
 // 作用：把 A 七维在老工作流上的可观测行为锁住，供后续节点合并逐例比对（目标 B）。
 // 维度：①状态单一出处 ②待重算 ③七态图标 ④出口旗标 ⑤参数面板 ⑥端口字段 ⑦子图版本。
 // 只走公开 API 与真实图字段，不调内部 setter、不写包外目录。
 import { describe, expect, it } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -18,17 +19,33 @@ import { projectNodeInputs, specOf, consumedOf } from './node-port-attributes.ts
 import { shapeForType } from './node-shape-map.ts'
 import { nodeColorOf } from './node-color-map.ts'
 
-const WF_DIR = process.env.AZIYA_LOCK_WORKFLOWS || join(homedir(), '.aziya', 'workflows')
+const EXPLICIT_WF_DIR = process.env.AZIYA_LOCK_WORKFLOWS
+const WF_DIR = EXPLICIT_WF_DIR || join(homedir(), '.aziya', 'workflows')
+const REPO_ROOT = join(__dirname, '..')
 const SAMPLES = ['stage1.json', 'wq.json', 'kb-ingest.json', 'my-hello.json', 'canvas-board.json']
+// 全部为仓内已提交的真实工作流（带节点与边），仅在无用户图时启用
+const REPO_FALLBACKS: Record<string, string> = {
+  'stage1.json': 'node-packages/h6-canonical-nodes/workflows/h6-canonical.json',
+  'wq.json': 'node-packages/wq-blueprint/workflows/wq.json',
+  'kb-ingest.json': 'node-packages/workbuddy-workflow/workflows/workbuddy.json',
+  'my-hello.json': 'node-packages/core-data-table/workflows/core-data-table-upstream.json',
+  'canvas-board.json': 'node-packages/core-file-io/workflows/core-file-io-table.json',
+}
+const HAS_USER_SAMPLES = SAMPLES.every((n) => existsSync(join(WF_DIR, n)))
+if (EXPLICIT_WF_DIR && !HAS_USER_SAMPLES) {
+  throw new Error(`AZIYA_LOCK_WORKFLOWS=${EXPLICIT_WF_DIR} 缺少 SAMPLES 中的样本文件`)
+}
+console.log(`[A机制行为锁] 样本来源=${HAS_USER_SAMPLES ? '本机用户工作流' : '仓内真实工作流（用户图未在场）'}`)
 
 function load(name: string) {
-  return JSON.parse(readFileSync(join(WF_DIR, name), 'utf8')) as {
+  const file = HAS_USER_SAMPLES ? join(WF_DIR, name) : join(REPO_ROOT, REPO_FALLBACKS[name])
+  return JSON.parse(readFileSync(file, 'utf8')) as {
     nodes: Array<{ id: string; type: string; data?: Record<string, unknown> }>
     edges: Array<{ source: string; target: string }>
   }
 }
 
-describe('A 机制 · 真实工作流行为锁（样本=用户实际存的图）', () => {
+describe('A 机制 · 真实工作流行为锁（样本=在场真实工作流）', () => {
   it('③七态图标：8 态各有唯一图标+人话原因，只有 err/stop 标危险', () => {
     const keys = Object.keys(RUNTIME_BADGE_MAP)
     expect(keys.length).toBe(8)

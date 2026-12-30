@@ -22,6 +22,7 @@ import {
   runAutoMigration,
   type AutoMigrationOptions,
 } from './pkg-migration-engine.ts'
+import { hasLocalSampleNode } from './test-env-fixtures.ts'
 
 const PACKAGE_ROOT = path.resolve(process.cwd(), 'node-packages')
 const SKIP = new Set(['node_modules', '.scratch', '.tmp', 'out', 'dist'])
@@ -147,11 +148,13 @@ describe('S13 runAutoMigration：S5→S10→S11→S7 自动迁移编排（dry-ru
     console.log(`PLAN_COUNT=${result.planCount}`)
     console.log(`EXCLUDED=${result.excluded.map((e) => `${e.id}: ${e.reason} (${e.evidence})`).join(' | ')}`)
 
+    const hasSample = hasLocalSampleNode()
     expect(result.scanned).toBe(live.length)
-    expect(result.scanned).toBe(36)
+    expect(result.scanned).toBe(hasSample ? 36 : 35)
     expect(result.scannedIds).toEqual(live)
     expect(BASELINE_EXCLUSIONS.map((e) => e.id).sort()).toEqual(['agent', 'example-node'])
-    expect(result.excluded.map((e) => e.id).sort()).toEqual(['agent', 'example-node'])
+    expect(result.excluded.map((e) => e.id).sort()).toEqual(hasSample ? ['agent', 'example-node'] : ['agent'])
+    expect(result.excludedAbsent.map((e) => e.id)).toEqual(hasSample ? [] : ['example-node'])
     expect(result.excluded.every((e) => e.reason.length > 0 && e.evidence.length > 0)).toBe(true)
     expect(result.planCount).toBe(34)
     expect(result.plans.map((p) => p.id).sort()).toEqual(
@@ -255,6 +258,10 @@ describe('S13 runAutoMigration：S5→S10→S11→S7 自动迁移编排（dry-ru
         { id: 'alpha', reason: 'z', evidence: 'w' },
       ],
     })).toThrow(/重复/)
+    expect(() => runAutoMigration({
+      root, manifests: AUTHOR_MANIFESTS,
+      exclusions: [{ id: 'missing-pkg', reason: 'x', evidence: 'y' }],
+    })).toThrow(/不存在的 v2 包/)
   })
 
   it('5. 求值期零写盘 / 零联网 / 零定时 / 零随机的源码守卫', () => {

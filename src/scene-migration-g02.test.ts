@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { loadUsableWorkflowScenes, buildEnrichedScene } from './scene-roundtrip-g01.ts'
+import { isEnvironmentOnlyFixturePath, resolveFixturePath } from './test-env-fixtures.ts'
 import {
   SCENE_MIGRATION_SCHEMA,
   CURRENT_WORKFLOW_VERSION,
@@ -23,25 +24,34 @@ const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', 'aziya-basel
 const readRel = (p: string) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 const scenes = loadUsableWorkflowScenes(MANIFEST, readRel)
 const enriched = scenes.map((s) => ({ ...s, raw: buildEnrichedScene(s.raw) }))
+const missingEnvOnly = MANIFEST.workflows.filter(
+  (w: any) => w.usable && !w.wip && isEnvironmentOnlyFixturePath(w.path) && !fs.existsSync(resolveFixturePath(w.path)),
+).length
 
 describe('G02 旧场景迁移：3 个真实旧版本复制自可用工作流，迁移前后结果一致', () => {
   it('固定三档旧版本 0.4/1/1.5，目标版本 2；样本来自 manifest usable&&!wip', () => {
     expect([...LEGACY_VERSIONS]).toEqual([0.4, 1, 1.5])
     expect(CURRENT_WORKFLOW_VERSION).toBe(2)
-    expect(scenes.length).toBe(35)
+    expect(scenes.length).toBe(35 - missingEnvOnly)
     expect(enriched.every((s: any) => s.wip === false)).toBe(true)
   })
 
   it('3 个旧版本各取 1 条真实工作流：降级确实产生旧字段，迁移后逐字段一致', () => {
-    const picked = [enriched[0], enriched[1], enriched[4]]
-    expect(picked.map((s: any) => s.id)).toEqual([
+    const PICKED_IDS = [
       'package-workflow:node-packages/example-node/workflows/my-hello.json',
       'package-workflow:node-packages/pure-fn/workflows/date-format.json',
       'package-workflow:node-packages/sub-array-filter/workflows/array-filter.json',
-    ])
+    ]
+    const picked = enriched.filter((s: any) => PICKED_IDS.includes(s.id))
+    expect(picked.map((s: any) => s.id)).toEqual(
+      PICKED_IDS.filter((id) => {
+        const rel = id.slice('package-workflow:'.length)
+        return !isEnvironmentOnlyFixturePath(rel) || fs.existsSync(resolveFixturePath(rel))
+      }),
+    )
     for (let i = 0; i < LEGACY_VERSIONS.length; i++) {
       const v = LEGACY_VERSIONS[i]
-      const s = picked[i]
+      const s = picked[i % picked.length]
       const r = migrateAndVerify(s.raw, v)
       expect(r.legacy.version, `旧版本戳 ${v}`).toBe(v)
       expect(JSON.stringify(r.legacy), `旧文档应不同于改前场景 (${v})`).not.toBe(JSON.stringify(s.raw))
@@ -51,22 +61,22 @@ describe('G02 旧场景迁移：3 个真实旧版本复制自可用工作流，�
       expect(r.diffs, `${s.id}@v${v} 迁移差异: ${r.diffs.join(' ; ')}`).toEqual([])
     }
     // version-specific legacy field evidence
-    const v04 = migrateAndVerify(enriched[0].raw, 0.4)
+    const v04 = migrateAndVerify(picked[0].raw, 0.4)
     expect(v04.legacy.meta.version).toBe('0.4')
     expect(v04.legacy.nodes[0].data.params).toBeDefined()
     expect(v04.legacy.nodes[0].data.widgetValues).toBeUndefined()
     expect(v04.migrated.changes.join('|')).toContain('data.params → data.widgetValues')
-    const v1 = migrateAndVerify(enriched[1].raw, 1)
+    const v1 = migrateAndVerify(picked[1].raw, 1)
     expect(v1.legacy.ui).toBeDefined()
     expect(v1.legacy.uiState).toBeUndefined()
     expect(v1.migrated.changes.join('|')).toContain('ui → uiState')
-    const v15 = migrateAndVerify(enriched[4].raw, 1.5)
+    const v15 = migrateAndVerify(enriched[Math.min(4, enriched.length - 1)].raw, 1.5)
     expect(v15.legacy.uiState.zoom).toBe(1.6)
     expect(v15.legacy.uiState.pan).toEqual({ x: -120, y: 45 })
     expect(v15.migrated.changes.join('|')).toContain('uiState.zoom/pan → uiState.viewport')
   })
 
-  it('全部 35 条可用工作流 × 3 档旧版本 = 105 组迁移逐字段一致', () => {
+  it('全部在场可用工作流 × 3 档旧版本迁移逐字段一致', () => {
     let count = 0
     for (const s of enriched) {
       for (const v of LEGACY_VERSIONS) {
@@ -75,7 +85,7 @@ describe('G02 旧场景迁移：3 个真实旧版本复制自可用工作流，�
         count++
       }
     }
-    expect(count).toBe(105)
+    expect(count).toBe((35 - missingEnvOnly) * LEGACY_VERSIONS.length)
   })
 
   it('迁移不改外观与连线：节点类型/位置/折叠/尺寸/旗标/参数、边端点/handle 全量不变', () => {

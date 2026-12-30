@@ -14,6 +14,7 @@ import {
 } from './shell-automation-contract.ts'
 import { invokeShellAutomation, registerShellCanvasAutomationHost, type ShellCanvasAutomationHost } from './shell-automation-runtime.ts'
 import { loadUsableWorkflowScenes, buildEnrichedScene } from './scene-roundtrip-g01.ts'
+import { isEnvironmentOnlyFixturePath, resolveFixturePath } from './test-env-fixtures.ts'
 import {
   G03_TARGET_WORKFLOWS,
   SCENARIO_COMMANDS,
@@ -27,6 +28,9 @@ const ROOT = path.join(__dirname, '..')
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', 'aziya-baseline-manifest.json'), 'utf8'))
 const scenes = loadUsableWorkflowScenes(MANIFEST, (p) => fs.readFileSync(path.join(ROOT, p), 'utf8'))
 const enriched = scenes.map((s) => ({ ...s, raw: buildEnrichedScene(s.raw) }))
+const missingEnvOnly = MANIFEST.workflows.filter(
+  (w: any) => w.usable && !w.wip && isEnvironmentOnlyFixturePath(w.path) && !fs.existsSync(resolveFixturePath(w.path)),
+).length
 
 // Minimal faithful canvas host backed by plain graph objects, registered into the
 // real invokeShellAutomation dispatcher so contract + args + commands are exercised.
@@ -141,11 +145,11 @@ describe('G03 自动化脚本：shell_* 命令 + 可用工作流全量复现', (
     expect(after.result.edges.length).toBe(0)
   })
 
-  it('manifest 全部 35 条可用工作流逐条通过，达 10 条目标', async () => {
+  it('manifest 全部在场可用工作流逐条通过，达 10 条目标', async () => {
     registerShellCanvasAutomationHost(makeHost())
     const report = await runUsableWorkflowScenarios(enriched, invoke)
     expect(report.total).toBe(enriched.length)
-    expect(report.total).toBe(35)
+    expect(report.total).toBe(35 - missingEnvOnly)
     expect(report.passed).toBe(report.total)
     expect(report.failed).toBe(0)
     expect(report.target).toBe(G03_TARGET_WORKFLOWS)

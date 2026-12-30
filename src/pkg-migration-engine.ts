@@ -36,19 +36,21 @@ import {
   type LegacyV2ScanResult,
 } from './pkg-migration-scanner.ts'
 
-/** 显式排除条目：必须带理由与可核验证据 */
+/** 显式排除条目：必须带理由与可核验证据；optional 仅用于本机可选样包缺席 */
 export interface MigrationExclusion {
   readonly id: string
   readonly reason: string
   readonly evidence: string
+  readonly optional?: boolean
 }
 
-/** 基线排除口径：34 条基线计划 = 36 个实扫 v2 目录 − 以下 2 项 */
+/** 基线排除口径：34 条基线计划 = 36 个实扫 v2 目录 − 以下 2 项（example-node 为本机可选样包） */
 export const BASELINE_EXCLUSIONS: readonly MigrationExclusion[] = Object.freeze([
   Object.freeze({
     id: 'example-node',
     reason: '.gitignore 本地端到端样包，不进仓，非基线包',
     evidence: '.gitignore:39 node-packages/example-node/（2026-12-18 用户裁定）',
+    optional: true,
   }),
   Object.freeze({
     id: 'agent',
@@ -147,6 +149,7 @@ export interface AutoMigrationResult {
   readonly scanned: number
   readonly scannedIds: readonly string[]
   readonly excluded: readonly MigrationExclusion[]
+  readonly excludedAbsent: readonly MigrationExclusion[]
   readonly excludedIds: readonly string[]
   readonly planCount: number
   readonly plans: readonly MigrationPlan[]
@@ -195,7 +198,7 @@ function assertExclusions(exclusions: readonly MigrationExclusion[], scannedIds:
     }
     if (seen.has(item.id)) throw new Error(`runAutoMigration: 排除口径重复「${item.id}」`)
     seen.add(item.id)
-    if (!scanned.has(item.id)) {
+    if (!scanned.has(item.id) && !item.optional) {
       throw new Error(`runAutoMigration: 排除口径命中不存在的 v2 包「${item.id}」，不得编造`)
     }
   }
@@ -336,7 +339,10 @@ export function runAutoMigration(options: AutoMigrationOptions = {}): AutoMigrat
   const scannedIds = scan.packages.map((p) => p.id)
   const exclusions = options.exclusions ?? BASELINE_EXCLUSIONS
   assertExclusions(exclusions, scannedIds)
-  const excludedIds = new Set(exclusions.map((e) => e.id))
+  // optional 排除项缺席时如实记账，不把它算进在场排除集，也不编造扫描结果
+  const presentExclusions = exclusions.filter((e) => scannedIds.includes(e.id))
+  const absentExclusions = exclusions.filter((e) => !scannedIds.includes(e.id))
+  const excludedIds = new Set(presentExclusions.map((e) => e.id))
 
   const carrierOptions = options.now !== undefined ? { now: options.now } : {}
   const allSamples: MigrationWorkflowSample[] = []
@@ -398,8 +404,9 @@ export function runAutoMigration(options: AutoMigrationOptions = {}): AutoMigrat
     artifactRoot,
     scanned: scan.packageCount,
     scannedIds,
-    excluded: exclusions.map((e) => ({ ...e })),
-    excludedIds: exclusions.map((e) => e.id),
+    excluded: presentExclusions.map((e) => ({ ...e })),
+    excludedAbsent: absentExclusions.map((e) => ({ ...e })),
+    excludedIds: presentExclusions.map((e) => e.id),
     planCount: plans.length,
     plans,
     fieldMap,

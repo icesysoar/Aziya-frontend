@@ -17,6 +17,7 @@ import {
   roundTripScene,
   sceneFieldDiffs,
 } from './scene-roundtrip-g01.ts'
+import { isEnvironmentOnlyFixturePath, resolveFixturePath } from './test-env-fixtures.ts'
 
 const ROOT = path.join(__dirname, '..')
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', 'aziya-baseline-manifest.json'), 'utf8'))
@@ -24,12 +25,15 @@ const GAPS = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', 'aziya-baseline-
 const readRel = (p: string) => fs.readFileSync(path.join(ROOT, p), 'utf8')
 
 const scenes = loadUsableWorkflowScenes(MANIFEST, readRel)
+const missingEnvOnly = MANIFEST.workflows.filter(
+  (w: any) => w.usable && !w.wip && isEnvironmentOnlyFixturePath(w.path) && !fs.existsSync(resolveFixturePath(w.path)),
+).length
 
 describe('G01 场景保存恢复：可用工作流 + A00 证据图 往返一致', () => {
-  it('样本：manifest 35 条可用工作流全部载入（31 包工作流 + 4 A00 基线图），含 A00 证据图 ArraySrc→合并', () => {
-    expect(scenes.length).toBe(MANIFEST.workflows.filter((w: any) => w.usable && !w.wip).length)
-    expect(scenes.length).toBe(35)
-    expect(scenes.filter((s: any) => s.source === 'package-workflow').length).toBe(31)
+  it('样本：manifest 在场可用工作流全部载入（包工作流 + 4 A00 基线图），含 A00 证据图 ArraySrc→合并', () => {
+    expect(scenes.length).toBe(MANIFEST.workflows.filter((w: any) => w.usable && !w.wip).length - missingEnvOnly)
+    expect(scenes.length).toBe(35 - missingEnvOnly)
+    expect(scenes.filter((s: any) => s.source === 'package-workflow').length).toBe(31 - missingEnvOnly)
     expect(scenes.filter((s: any) => s.source === 'a00-baseline').length).toBe(4)
     for (const s of scenes) {
       expect(s.wip, `${s.id} 不应是 WIP`).toBe(false)
