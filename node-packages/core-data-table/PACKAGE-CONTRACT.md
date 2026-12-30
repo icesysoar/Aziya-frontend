@@ -39,6 +39,7 @@
 > r34 · 2026-12-26 · 原版命令面与会话懒创建 `context.hostAgent.sessionCommand/sessionCommandStatus/sessionCreate`（纯加法；POST `/api/agent/sessions/{id}/commands` 信封由壳生成（`schema_version:1`+`command_id`+`request_id`+`session_id`+`frame`），帧白名单 `prompt(text≤256KiB)/abort/set_mode/set_plan_mode(execute|plan)/set_approval_mode(default|risk-gated|accept-edits|plan|auto|bypass|custom)/set_swarm_mode(off|auto|force)/set_model`；POST `/api/agent/sessions` 懒创建（`surface: chat|code|cowork`，非 chat 须绝对 `workspace`）；GET `/api/agent/sessions/{id}/commands/{commandId}` 回执查询；非法帧/非法 id 壳侧拒绝不发请求，令牌只注入不回传；见 §8.4）
 > r35 · 2026-12-27 · 后端入口 `server.mjs` 可声明 `codeSpecs`（纯加法；`export const codeSpecs = { '<类型>': <NodeCodeSpec> }` 声明本包类型由壳原子内核执行 —— 定义随包持有、渲染与执行归壳；键必须全在 `manifest.types` 内且通过壳 `validateNodeCodeSpec`；后端装载时接入执行器表，预检与机器面同认，与 `executors` 同类型冲突判红；见 §4.2）
 > r36 · 2026-12-28 · 受控文件读写口 `ctx.files.readText` / `ctx.files.writeText`（纯加法；写口须登记新权限 `files.write`，静态闸 CN-03；主进程四道闸：绝对路径/字符串/≤20MB/父目录存在且目标是普通文件；节点 execute 经同源按 manifest 绑权的 `files` 注入；见 §8.4）
+> r37 · 2026-12-30 · 壳托管外观档（纯加法；一份通用 HDA 通过变体切四档，档名闭表/白名单/作用域注入/档外判红，样式归壳、包不 DIY；见 §9.4）
 >
 > **contract-11 修订（2026-12-19，§11 端口设计按 Houdini 实测统一）**：hython 跑 Houdini 21.0.440 全量 1663 个 SOP —— ≤4 输入口的占 97.4%，>4 的 43 个里 19 个是 9999 多接口（merge/switch）；398 个算子参数 >10 个（最多 90）。据此写死 **P4 控件不得当端口**（widget 只进 widgets；要驱动参数走 `widget:<名>` slot 连线）、**P5 同族多输入并成一个可多接口**（同口多源 → 引擎成数组）。复刻族同样适用，不再逐包开特例、不再改 8 口红线。§11 内为完整数据。
 > **contract-11 修订（2026-12-19，不升版本号）：新增 `ctx.Vue` 开口（Vue 运行时命名空间）**：壳在 `register(ctx)` 的 ctx 上暴露渲染层同一份 Vue 命名空间（`ctx.Vue`）；以 Vue 编译 SFC 的包（如 dsh-workflow）用它桥接壳同一份 vendor Vue（响应式/渲染器/currentInstance 互通），**代替自行打包 Vue**（仍禁止包内打包 Vue）。dsh-workflow 的 register 靠它才能跑通。
@@ -806,6 +807,13 @@ ctx.registerNode({
 - **双版本分工**：`typeVersion` 破坏性改版 +1，写进内部名并生成新定义 id（旧定义保留）；`upgradeVersion` 驱动载图升级/回退链路；库保存/同步不自动把版本 +1，版本只由显式升级动作改变。
 - **参数接口拆轴**：参数接口是定义顶层 `paramInterface[]`（每条 `key`、控件规格、`label`、`group`、`hiddenWhen`、`disabledWhen`、`help`、提升来源 `importedFrom`）；提升参数不占端口、不进连线；旧 `inputs[].promotedFrom` 只读兼容，写回时产出新形态；端口列表只描述连线口。
 - **发现与库**：蓝图库清单列内部名、Label、版本、来源（`user` 用户库 / `workflow` 工作流带入）、当前定义；多版本或多来源时才提供「跳转到当前定义」「使用这个定义」；Tab 菜单收录蓝图（按 `category` 分组、默认同干名最高 `typeVersion`、可切显示全部版本、搜索匹配内部名与 Label）；导入工作流按形状对回库内同一份定义，不另落副本。
+
+### 9.4.1 壳托管外观档（contract-11 r37 增补，2026-12-30，纯加法）
+
+- **一份通用 HDA 切四档**：同一份通用 HDA 定义通过变体 `appearanceProfile` 绑定四档（`dsh` / `workbuddy` / `evox` / `trae` 档名闭表）；切档只换外观绑定，不改子图拓扑与执行语义，不为四套档 fork 四份 HDA 定义。四档原版样式/token/度量只读参考后迁入壳目录，由壳按档统一发放。
+- **闭表与白名单**：档名闭表、面板变体白名单、度量白名单（键 / 枚举 / 壳 `--an-*` 度量 token）与语义 token 角色白名单归壳唯一真相源；颜色只准引用壳语义 token 名，不写硬编码色值、不把私有 CSS 变量写到档外。
+- **作用域注入**：壳按 HDA 实例 id 加 `[data-hda-instance-id="<id>"]` 前缀注入本档样式，同 id 幂等、实例间互不串扰；样式归壳、包不 DIY，不下放样式 DIY 权限，不改变老工作流逐字节行为。
+- **档外判红**：未登记档名、档外硬编码色值、档外私有 CSS 变量、越权度量/面板变体/原生控件例外一律判红，不弱化既有断言、不绕开契约闸。
 
 ---
 

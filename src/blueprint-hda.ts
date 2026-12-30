@@ -2,8 +2,11 @@
 // 后端 /api/subgraph/* 只白名单保存 params 整袋，故资产元数据封在 params.__hda 这一个保留格里随唯一写通道走。
 import { compareAssetVersions, isValidAssetVersion } from './shell-asset-version.ts'
 import { hdaDocRef, hdaTypeIdOf, type HdaDocRef } from './hda-type-registry.ts'
+import { HDA_APPEARANCE_PROFILE_IDS, isHdaAppearanceProfileId, type HdaAppearanceProfileId } from './hda-appearance-registry.ts'
 
 export const BLUEPRINT_HDA_PARAM_KEY = '__hda'
+/** 外观档字段键（封在 params.__hda 内，随保存/同步白名单透传；不参与 typeVersion 计算） */
+export const BLUEPRINT_HDA_APPEARANCE_KEY = 'appearanceProfile'
 export const DEFAULT_BLUEPRINT_NAMESPACE = 'user'
 export const SHELL_BLUEPRINT_NAMESPACE = 'shell'
 const NAMESPACE_RE = /^[a-z0-9][a-z0-9._-]*$/i
@@ -22,6 +25,8 @@ export interface BlueprintHdaVariant {
   description?: string
   assetVersion?: string
   widgetValues: Record<string, unknown>
+  /** 变体外观档（H1 四档闭表；缺省 = 未绑定，老蓝图无该键时逐字节不变） */
+  appearanceProfile?: HdaAppearanceProfileId
 }
 
 export type BlueprintHdaSource = 'user' | 'workflow'
@@ -41,6 +46,8 @@ export interface BlueprintHdaMeta {
   source: BlueprintHdaSource
   history: BlueprintHdaHistoryEntry[]
   variants: BlueprintHdaVariant[]
+  /** 外观档（H1 四档闭表；缺省 = 老蓝图，不写槽位、不产生新 typeVersion） */
+  appearanceProfile?: HdaAppearanceProfileId
 }
 
 export interface BlueprintAssetIdentity {
@@ -88,6 +95,11 @@ export function normalizeBlueprintTypeVersion(raw: unknown): BlueprintTypeVersio
   if (typeof raw === 'number') return Number.isFinite(raw) && raw >= 1 && Math.floor(raw) === raw ? raw : null
   if (typeof raw === 'string') return typeVersionOfToken(raw)
   return null
+}
+
+/** 外观档归一：只认 H1 登记的四档闭表；未知/非法一律 null（不猜档，不回落成假档）。 */
+export function normalizeBlueprintAppearance(raw: unknown): HdaAppearanceProfileId | null {
+  return isHdaAppearanceProfileId(raw) ? raw : null
 }
 
 /** 类型版本比较：点分按段数值比（2.10 > 2.9、19.1.3 > 2.0），缺段补 0；非法版本排最前。 */
@@ -249,6 +261,7 @@ export function readBlueprintHdaMeta(def: unknown): BlueprintHdaMeta {
     const wv = obj(e.widgetValues)
     if (e.widgetValues != null && (typeof e.widgetValues !== 'object' || Array.isArray(e.widgetValues))) continue
     if (e.assetVersion != null && !isValidAssetVersion(String(e.assetVersion))) continue
+    const rawAppearance = e[BLUEPRINT_HDA_APPEARANCE_KEY]
     variantIds.add(id)
     variants.push({
       id,
@@ -256,6 +269,7 @@ export function readBlueprintHdaMeta(def: unknown): BlueprintHdaMeta {
       ...(typeof e.description === 'string' ? { description: e.description } : {}),
       ...(typeof e.assetVersion === 'string' ? { assetVersion: e.assetVersion } : {}),
       widgetValues: clone(wv),
+      ...(isHdaAppearanceProfileId(rawAppearance) ? { appearanceProfile: rawAppearance } : {}),
     })
   }
   const rawTypeVersion = slot.typeVersion
@@ -264,7 +278,12 @@ export function readBlueprintHdaMeta(def: unknown): BlueprintHdaMeta {
   const upgradeVersion = src.version != null ? intVersion(src.version) : (positiveIntOrNull(slot.upgradeVersion) ?? 1)
   const icon = typeof slot.icon === 'string' ? slot.icon : ''
   const source: BlueprintHdaSource = slot.source === 'workflow' ? 'workflow' : 'user'
-  return { namespace: ns, typeVersion, upgradeVersion, assetVersion, icon, source, history, variants }
+  // 坏槽位里的未知档名静默回落（不抛、不猜档）；老蓝图无该键时返回值逐字节不变。
+  const appearanceProfile = normalizeBlueprintAppearance(slot[BLUEPRINT_HDA_APPEARANCE_KEY])
+  return {
+    namespace: ns, typeVersion, upgradeVersion, assetVersion, icon, source, history, variants,
+    ...(appearanceProfile !== null ? { appearanceProfile } : {}),
+  }
 }
 
 /** 生成一份新蓝图的初始 HDA 元数据。 */
@@ -303,8 +322,18 @@ export function withBlueprintHdaMeta<T extends Record<string, unknown>>(def: T, 
     seenId.add(v.id)
   }
   const upgradeVersion = def.version != null ? intVersion(def.version) : (upgradeIn ?? 1)
+  // 外观档只按 H1 闭表收下或判红，绝不参与 typeVersion / upgradeVersion 计算。
+  const appearanceProfile = meta.appearanceProfile === undefined
+    ? undefined
+    : normalizeBlueprintAppearance(meta.appearanceProfile)
+  if (meta.appearanceProfile !== undefined && appearanceProfile === null) {
+    throw new Error('蓝图外观档必须是 H1 登记的四档之一（' + HDA_APPEARANCE_PROFILE_IDS.join(' / ') + '）：' + String(meta.appearanceProfile))
+  }
   // 透传槽内附加字段（如分发声明 dependencies）：known 字段归一，其余原样保留，别把包元数据写丢。
-  const KNOWN_META_KEYS = new Set(['namespace', 'typeVersion', 'upgradeVersion', 'assetVersion', 'icon', 'source', 'history', 'variants'])
+  const KNOWN_META_KEYS = new Set([
+    'namespace', 'typeVersion', 'upgradeVersion', 'assetVersion', 'icon', 'source', 'history', 'variants',
+    BLUEPRINT_HDA_APPEARANCE_KEY,
+  ])
   const extra: Record<string, unknown> = {}
   for (const k of Object.keys(meta)) {
     if (!KNOWN_META_KEYS.has(k) && (meta as unknown as Record<string, unknown>)[k] !== undefined) {
@@ -321,6 +350,7 @@ export function withBlueprintHdaMeta<T extends Record<string, unknown>>(def: T, 
     source: meta.source === 'workflow' ? 'workflow' : 'user',
     history: meta.history,
     variants: meta.variants,
+    ...(appearanceProfile !== undefined ? { [BLUEPRINT_HDA_APPEARANCE_KEY]: appearanceProfile } : {}),
   }
   const params = { ...obj(def.params), [BLUEPRINT_HDA_PARAM_KEY]: clone(stored) }
   return { ...def, params }
@@ -448,6 +478,118 @@ export function findBlueprintVariant(def: unknown, variantId: unknown): Blueprin
 /** 整体替换蓝图变体目录（供测试与后续 UI 编辑口使用）。 */
 export function withBlueprintVariants<T extends Record<string, unknown>>(def: T, variants: BlueprintHdaVariant[]): T {
   return withBlueprintHdaMeta(def, { ...readBlueprintHdaMeta(def), variants })
+}
+
+// ---- H7：一份 HDA 四变体绑定四档（纯函数、确定性、加法改动；不复用 H3 元级往返白名单） ----
+
+export interface VariantAppearanceBinding {
+  readonly variantId: string
+  readonly profileId: HdaAppearanceProfileId
+  /** H6 injectScopedProfile 用的稳定实例 id：只随 HDA id + 变体 id 变化，切档不变 */
+  readonly instanceId: string
+}
+
+export interface BindVariantAppearanceOptions {
+  /** 定向切档：同时给 variantId 与 profileId；省略则按四变体顺序与四档一一绑定 */
+  readonly variantId?: unknown
+  readonly profileId?: unknown
+}
+
+/** 变体作用域实例 id（供 H6 按实例 id 隔离注入；切档不改变，绝不串扰其他变体） */
+export function hdaVariantInstanceIdOf(def: unknown, variantId: unknown): string {
+  const id = String(obj(def).id ?? '').trim()
+  const vid = String(variantId ?? '').trim()
+  if (!id || !vid) return ''
+  const sanitize = (s: string) => s.replace(/[^A-Za-z0-9_.:-]/g, '_').replace(/^[^A-Za-z0-9]+/, '')
+  const combined = (sanitize(id) || 'hda') + '::' + (sanitize(vid) || 'variant')
+  return combined.length <= 128 ? combined : combined.slice(0, 128)
+}
+
+/** 读取同一 HDA 上已绑定的变体外观档（只读，未绑定变体不出现，不猜档） */
+export function variantAppearanceBindingsOf(def: unknown): VariantAppearanceBinding[] {
+  const out: VariantAppearanceBinding[] = []
+  for (const v of readBlueprintHdaMeta(def).variants) {
+    if (v.appearanceProfile === undefined) continue
+    out.push({
+      variantId: v.id,
+      profileId: v.appearanceProfile,
+      instanceId: hdaVariantInstanceIdOf(def, v.id),
+    })
+  }
+  return out
+}
+
+/** 只写变体外观档的加法拷贝：不触碰子图内容、typeVersion、历史与执行缓存键 */
+function withVariantAppearanceAssignments<T extends Record<string, unknown>>(
+  def: T,
+  assignments: Map<string, HdaAppearanceProfileId>,
+): T {
+  const src = obj(def)
+  const params = obj(src.params)
+  const slot = obj(params[BLUEPRINT_HDA_PARAM_KEY])
+  const seenIds = new Set<string>()
+  const variants = arr(slot.variants).map((item) => {
+    const raw = obj(item)
+    const id = String(raw.id || '').trim()
+    const profile = id && !seenIds.has(id) ? assignments.get(id) : undefined
+    if (id) seenIds.add(id)
+    return profile === undefined ? { ...raw } : { ...raw, [BLUEPRINT_HDA_APPEARANCE_KEY]: profile }
+  })
+  return {
+    ...def,
+    params: { ...params, [BLUEPRINT_HDA_PARAM_KEY]: { ...slot, variants } },
+  }
+}
+
+/**
+ * 一份 HDA 的四个变体各绑一个 H1 外观档（dsh / workbuddy / evox / trae）。
+ * · 不传 options：四个变体与 H1 四档闭表一一对应；已有合法且不重复的绑定保持原样，
+ *   未绑定变体按变体顺序领取剩余档；超过四变体或出现重复档一律判红，不猜档、不伪造变体。
+ * · 传 { variantId, profileId }：只切该变体的外观档元数据，其余变体、子图定义、typeVersion、
+ *   资产身份与执行缓存键全部不变；非法档名或未知变体一律判红。
+ * · 外观档只写在 params.__hda.variants[i].appearanceProfile，绝不进入子图内容段。
+ */
+export function bindVariantAppearance<T extends Record<string, unknown>>(
+  def: T,
+  options?: BindVariantAppearanceOptions,
+): T {
+  const src = obj(def)
+  const variants = readBlueprintHdaMeta(src).variants
+  if (variants.length === 0) return { ...def }
+  const rawCount = arr(obj(obj(src.params)[BLUEPRINT_HDA_PARAM_KEY]).variants).length
+
+  if (options && (options.variantId !== undefined || options.profileId !== undefined)) {
+    const profile = options.profileId
+    if (!isHdaAppearanceProfileId(profile)) {
+      throw new Error('变体外观档必须是 H1 登记的四档之一（' + HDA_APPEARANCE_PROFILE_IDS.join(' / ') + '）：' + String(profile))
+    }
+    const vid = String(options.variantId ?? '').trim()
+    if (!variants.some((v) => v.id === vid)) throw new Error('蓝图变体不存在：' + String(options.variantId))
+    return withVariantAppearanceAssignments(def, new Map([[vid, profile]]))
+  }
+
+  if (rawCount > HDA_APPEARANCE_PROFILE_IDS.length) {
+    throw new Error('HDA 外观最多四个变体（' + HDA_APPEARANCE_PROFILE_IDS.length + '）：' + rawCount)
+  }
+  const used = new Set<HdaAppearanceProfileId>()
+  for (const v of variants) {
+    const p = v[BLUEPRINT_HDA_APPEARANCE_KEY]
+    if (p === undefined) continue
+    if (!isHdaAppearanceProfileId(p)) {
+      throw new Error('变体外观档必须是 H1 登记的四档之一（' + HDA_APPEARANCE_PROFILE_IDS.join(' / ') + '）：' + String(p))
+    }
+    if (used.has(p)) throw new Error('变体外观档重复（须一一对应四档）：' + p + ' → ' + v.id)
+    used.add(p)
+  }
+  const remaining = HDA_APPEARANCE_PROFILE_IDS.filter((id) => !used.has(id))
+  const assignments = new Map<string, HdaAppearanceProfileId>()
+  let cursor = 0
+  for (const v of variants) {
+    const p = v[BLUEPRINT_HDA_APPEARANCE_KEY] ?? remaining[cursor++]
+    if (p === undefined) throw new Error('可分配外观档不足：' + v.id)
+    assignments.set(v.id, p)
+  }
+  return withVariantAppearanceAssignments(def, assignments)
 }
 
 

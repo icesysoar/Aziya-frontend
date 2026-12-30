@@ -1,6 +1,6 @@
 <!--；RightPanel.vue — 统一右侧属性面板 (ui-15 三套合一)；三套右面板合并为一套容器/样式:；节点模式(CanvasPanel) / 编辑态板块(PageLayoutEditor) / 应用态面板节点(AppShellView)；共用同一 .right-side-panel + rsp-* token 容器、同一 header(标题+关闭)、；同一 tabs、同一 CapabilityPanel 字段渲染器(消除 RightSidePanel 重复实现)；数据契约 (prop):；- nodes: 节点数组 (含 selected 标记), 节点模式/编辑态通用；- nodeDefs: 节点定义表 { [type]: def } (object_info 结构)；- blocks: 板块/面板节点 block 数组 (编辑态/应用态可传入)；- panelMode: 'node' | 'board' | 'app' —— 决定 content 来源 (默认 'node')；- selectedBlockId: 外部选中 block id (board/app 模式, 供 RightPanel 定位 selectedBlock)；emits: update-node-title / update-widget / update-node-style / update-node-color；toggle-node-bypass / close；2026-10-01 (用户「属性栏外观跟节点内容显示一样」): 节点模式下, **界面类板块节点**在；「参数」页顶部嵌一块与画布节点**同一个** NodeContent (同组件/同数据/同标题口径) ——；节点显示什么界面, 属性栏就显示什么界面 (此前只有 标题/空状态提示 两三个字段, 与节点脱节)；不嵌的两族: ① 参数板节点 (isParamBoardNode: 节点自己就渲染「参数 + 结果板」, 再嵌一份=双表单；例 LLM 调用 —— 用户裁定它本来的样子是对的); ② 编排形态节点 (form:'compose' 画布渲染图元而非界面)；─── 2026-10-16 ComfyUI 化（用户拿两幅实拍图对比：「把我们的属性栏弄到跟 ComfyUI 一样的功能」；范围裁定 = 外壳级对齐**）───────────────────────────────────────────────────；参照物不是截图而是源码：本机 ComfyUI 0.36.0 前端包（comfyui_frontend_package）source map 里；的 rightSidePanel/* 原始 Vue 源。逐条对齐后落地的是**面板外壳**这一层:；① 标题旁 ✏ 铅笔钮（点击即改，保留双击改名与右键「重命名」点名同一条入口）；② tab 三档: 参数 / 信息 / 设置（设置从抬头动作位升级成真 tab，内容是真功能）；③ 参数页顶部**搜索框**（大小写不敏感子串，命中 label/key/当前值——判据与 CapabilityPanel；的 filter prop 同一处）；④ **可折叠分组**: 「节点内容」与「输入」各带一枚折叠钮，多分组时出「全部折叠/展开」；⑤ 「输入」分组头一枚 **↻ 重置全部参数**，每行一枚 **↺ 重置为默认值**（ComfyUI 的；resetAllParameters / resetToDefault 同款语义；默认值取自 cap.data.defaults 与；widget meta.default，不知道默认值的格不摆钮 = 不造假控件）；⑥ 设置页 = **节点颜色**（12 色板，与节点浮窗/拾色器/右键菜单共读 lib/node-groups.ts 的；DEFAULT_COLORS）+ **忽略此节点**（data.bypass，与画布浮窗同一写口）；⑦ 信息页补 **节点说明**（Markdown 子集，走 md-lite 的共享映射）与 **输入/输出**两张简表；⑧ 拆两处假话/假控件: 抬头「设置」动作位那张**画布设置**（一个不干活的网格对齐 checkbox；真设置在 SettingsModal）整块退役; 「该节点无可配置参数」在**有节点内容预览时**绝不再出现；（预览就在它上面显示着，那句话是界面说反话）——真空态改说 ComfyUI 的措辞「无输入」；刻意不做的**（外壳级范围，如实记账）: board 类节点（加载图像/各复刻节点）的参数仍住在；「节点内容」预览里，搜索框够不进那块（故这类节点不摆搜索框——没有可搜的行就不摆）；ComfyUI 控件行 ⋮ 菜单里的「重命名/收藏」需要 widget label 与收藏夹两份我们还没有的基础设施；未做; 多选时 ComfyUI 按节点分节编辑，我们先诚实列出选中节点并说「暂支持单节点编辑」；-->
 <script setup lang="ts">
-import { nextTick, ref, computed, watch, defineComponent, h, type PropType } from 'vue'
+import { nextTick, onMounted, ref, computed, watch, defineComponent, h, type PropType } from 'vue'
 import { useUiStore } from './ui-store.ts'
 // 右键「重命名」点的那一颗（改名那一格只住在本面板，见下面那个 watch）
 import { renameTarget, renameTick } from './dev-rename-request.ts'
@@ -38,6 +38,10 @@ import { DEFAULT_COLORS } from './node-groups.ts'
 import { NODE_SHAPE_NAMES, NODE_SHAPES } from './node-shapes.generated.ts'
 import { shapeForNodeType } from './node-shape-registry.ts'
 import { h6ShellAppearanceOf } from './h6-preset-appearance.ts'
+import {
+  hdaShellAppearanceAttrsOf, hdaShellAppearanceBindingOf, hdaShellAppearanceLabelOf,
+  mountHdaShellAppearance,
+} from './ui-hda-appearance-shell.ts'
 import { hdaParmDefaultsOf, hdaParmRowsOf, hdaParamSpecsOf } from './h6-hda-parms.ts'
 import { defaultAssetVariantRegistry, variantOfNode } from './shell-asset-variants.ts'
 import { subgraphEnterDetail } from './node-subgraph-container.ts'
@@ -183,6 +187,20 @@ const PANEL_WIDTH_KEY = 'openaziya.right.panel.width.v1'
 // ─── 选中状态 ───────────────────────────────────────────────────────────
 const selectedNodes = computed<RightNode[]>(() => props.nodes.filter((n) => n.selected))
 const appearancePreview = computed(() => props.blueprintSelf?.appPreview ?? props.appPreview)
+// H9：真壳 HDA 外观档接线（无外观档老实例 = 空属性 / 空标题 / 零注入）
+const hdaAppearanceHost = ref<Element | null>(null)
+const hdaAppearanceBinding = computed(() => hdaShellAppearanceBindingOf(props.blueprintSelf?.node))
+const hdaAppearanceAttrs = computed(() => hdaShellAppearanceAttrsOf(props.blueprintSelf?.node))
+const hdaAppearanceLabel = computed(() => hdaShellAppearanceLabelOf(props.blueprintSelf?.node))
+function injectHdaPreviewAppearance() {
+  const node = props.blueprintSelf?.node
+  const host = hdaAppearanceHost.value
+  if (!node || !hdaAppearanceBinding.value || !host) return
+  void mountHdaShellAppearance({ node, host, document: host.ownerDocument })
+}
+onMounted(injectHdaPreviewAppearance)
+watch([activeTab, hdaAppearanceBinding, () => props.blueprintSelf?.node],
+  () => { void nextTick(injectHdaPreviewAppearance) }, { immediate: true })
 const isBlueprintSelfNode = computed(() =>
   !!props.blueprintSelf
   && selectedNodes.value.length === 1
@@ -1274,7 +1292,14 @@ const MdText = defineComponent({
       <!-- ✅ 统一能力包字段渲染 (节点能力包 / 编辑态板块共用 CapabilityPanel; 应用态为只读卡片) -->
       <template v-if="(activeTab === 'appearance' || activeTab === 'parameters' || activeTab === 'board') && panelMode !== 'app'">
         <!-- 蓝图自有属性·外观预览页：只呈现这一个 HDA 的应用外观（单块真实 Board） -->
-        <div v-if="activeTab === 'appearance' && hasAppPreview" class="rsp-app-preview" data-hda-app-preview>
+        <div
+          v-if="activeTab === 'appearance' && hasAppPreview"
+          ref="hdaAppearanceHost"
+          v-bind="hdaAppearanceAttrs"
+          class="rsp-app-preview"
+          data-hda-app-preview
+        >
+          <div v-if="hdaAppearanceLabel" class="rsp-app-preview__profile" data-hda-appearance-label>{{ hdaAppearanceLabel }}</div>
           <div v-if="appearanceNotice" class="rsp-app-preview__notice" data-hda-appearance-notice>{{ appearanceNotice }}</div>
           <div
             v-for="b in appearancePreview!.blocks"

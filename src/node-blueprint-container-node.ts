@@ -1,5 +1,5 @@
 /* blueprint-container-node.ts — vue-flow 子图蓝图容器节点（Batch Q - Q4）：在主画布上代表一个子图蓝图实例，是子图展开/折叠的入口；数据来源 (props.data)：blueprintId（蓝图 UUID，与节点 type 一致）· blueprintName（显示名）· locked（true=锁定，false=可编辑）·；inputs（[{ name, type, linkIds }]）· outputs（[{ name, type, links }]）；⚠ **v29（2026-10-30「瓦片 + 下巴」整卡重做）**：用户贴 Houdini filecache1 实拍定稿 ——；蓝图壳与普通节点**同一颗瓦片**（nodes/node-tile-view.ts 的共享件：5 块切板 + 图标 +；牌外名字 + 右缘旗标；双击瓦片 = 进入子图、双击名字 = 改名），底下多挂一条**下巴；（v29 旧物，票05 已撤；绝对定位挂在瓦片正下方、左右各收 6%）：里面放「蓝图可写的格子」（SubgraphShellRows —— 外部真连的数据格 + 参数提升格）+；引用作用域牌（蓝图·锁定 / 蓝图·写回）+ 内部节点计数 + 「进入」芯片；下巴**不占节点根的布局高度** ⇒ 节点 dimensions 仍是瓦片 —— v28 选中扇形菜单的；同心圆几何原样成立（圆心 = 选区盒中心，不会被下巴拉低）；输出把手仍落瓦片底缘；旧卡那套（标题栏 + body + 底栏 + 收起一行条 + 「−/+」收起钮 + resize 角）随本轮整块退役 ——；「剩下的就跟普通的节点一样」（用户原话）；data.collapsed 旧字段读取方为零，盘上遗留无害；⚠ **v29.1（同日二轮简化，红框实拍定稿）**：下巴不是「卡下面外挂的一片」，是**同一张卡；底部内侧的一条（Houdini filecache 红框：同卡、细线分隔、右端小图标）——v29 首版的；绝对定位外挂卡作废。元素全改**无文字图标**：可写格子（feather grid，有才显示）、；锁状态（闭锁/开锁 = 「可写 or 锁定」，唯一保留的状态信息）、进入（chevron 右）；格子清单（SubgraphShellRows）、「N 节点」计数、文字牌全部不再渲染（「多余的节点；不用写出来」）。下巴**参与节点高度**（不是绝对定位）⇒ 选区盒与 v28 扇形菜单；以整卡（瓦片 + 下巴）为中心，与 Houdini 一致；⚠ **v29.2（同日三轮，红框实拍定稿）**：下巴收成两颗**图标钮** ——；① 四格（feather grid）= **进入**：点击进子图，替代 chevron（Houdini 的格子图标；本来就在下巴右端；可写格子数降级进它的 title）；② 锁 = 点击**切换**锁定/解锁；（data.locked 一位翻转，与右键菜单同一份语义）。chevron 退役；交互沿用 v28 之前已接好的路：双击进子图（subgraphEnterDetail 一份构造）、壳上端口行与提升；参数行的名字与来源路径都读 subgraph-interface 那一份判据（portLabelOf / portNameFromSource）；—— 里面那块边界与外面这颗壳必须说同一个名字。：① 壳上那一屏**只列外部真连上的格；（判据在 buildShellRows 一处）；② 连上那一格渲染的控件与内部**同一份规格**并且 disabled；③（v29 改判）「进入」不再随收起态搬家 —— 它常驻下巴脚线；⚠ **票05（2026-12-26）**：整条下巴退役（DOM 与 CSS 零残留），节点根高度回到瓦片本身（--an-tile-h 33px，不再被下巴撑高）；锁/状态改由**名字下一行的小圆点徽标**（.alpha-node__bp-badge）表达 —— 实心=锁定只读 / 空心=可写 / 空心+蓝点=有未保存改动，点击切换锁定与右键 Allow Editing of Contents / 回锁走同一份语义（blueprint-lock-state.ts · toggleBlueprintLock）；进入仍 = 双击瓦片；选中黄框、旗标槽与普通节点外观不变 */
-import { defineComponent, h, reactive, ref } from 'vue';
+import { computed, defineComponent, h, onMounted, reactive, ref, watch } from 'vue';
 import { Handle, Position, useVueFlow } from '@vue-flow/core';
 import { getPortColor, portHandleId, handlePortNameOf, handlePortTypeOf } from './node-port-types.ts';
 import { portShapeAttrs } from './node-port-shape.ts';
@@ -16,6 +16,8 @@ import type { ShellPort } from './node-subgraph-container.ts';
 // v29：瓦片与普通节点**同一颗**（renderCompactBar 共读的共享件）——蓝图壳自己不再长第二份皮肤。
 import { renderNodeTile } from './node-tile-view.ts';
 import { h6ShellAppearanceOf } from './h6-preset-appearance.ts';
+// H9：真壳 HDA 实例容器外观档接线（无外观档老实例零属性增加、零注入）
+import { hdaShellAppearanceAttrsOf, hdaShellAppearanceBindingOf, mountHdaShellAppearance } from './ui-hda-appearance-shell.ts';
 import { nodeDisplayNames } from './node-content.ts';
 import { useNodeResize } from './composable-use-node-resize.ts';
 import { nodeStatus } from './core-execution-status.ts';
@@ -40,6 +42,17 @@ export default defineComponent({
   setup(props: any) {
     const nodeRef = ref(null);
     const { sizeStyle } = useNodeResize(props, nodeRef);
+
+    const hdaNode = computed(() => ({ id: props.id, type: (props.data as Record<string, unknown> | undefined)?.nodeType ?? '', data: props.data }));
+    const hdaAppearanceBinding = computed(() => hdaShellAppearanceBindingOf(hdaNode.value));
+    const hdaAppearanceAttrs = computed(() => hdaShellAppearanceAttrsOf(hdaNode.value));
+    function injectHdaContainerAppearance() {
+      const host = nodeRef.value as Element | null;
+      if (!hdaAppearanceBinding.value || !host) return;
+      void mountHdaShellAppearance({ node: hdaNode.value, host, document: host.ownerDocument });
+    }
+    onMounted(injectHdaContainerAppearance);
+    watch(hdaAppearanceBinding, () => injectHdaContainerAppearance());
 
     // 容器也要知道「这个接口接了几条线」—— 与编排壳同一力学：在渲染函数里读；`flow.edges.value` 即注册依赖，接上/断开都会让这个节点重渲染；不在 vue-flow 上下文（单测直挂、页面模式）时退成「一条都没有」= 圆点，不抛；形状必须写出来：`(): [] => ...` 不写返回类型，TS 会把空数组字面量推成 never[]；于是下面每一条 e.source/e.targetHandle 都报「属性不存在」（本仓那句老话：不显式写形状，类型就替你猜）
     type EdgeLike = { source?: string; target?: string; sourceHandle?: string | null; targetHandle?: string | null };
@@ -310,6 +323,8 @@ export default defineComponent({
           { 'data-bg': props.data?.bgColor ? '1' : null },
           sizeStyle.value,
         ],
+        // H9：仅带外观档标签的 HDA 实例容器带作用域属性；老实例为空对象，零属性增加。
+        ...hdaAppearanceAttrs.value,
         'data-shape': tileShape,
         // 双击空白处 = 进入（瓦片自己的双击在 renderNodeTile 里 stopPropagation 后调 onToggle）。
         onDblclick: onDoubleClick,
