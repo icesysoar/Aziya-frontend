@@ -65,7 +65,7 @@ describe('H6 V6 规范身份登记', () => {
       : path.join(ROOT, 'node-packages', '_template', 'my-node')
     const manifest = JSON.parse(fs.readFileSync(path.join(base, 'package.json'), 'utf8'))
     const wf = JSON.parse(fs.readFileSync(path.join(base, 'workflows', 'my-hello.json'), 'utf8'))
-    const tmp = path.join(__dirname, '.tmp-v6-r15', `${Date.now()}`)
+    const tmp = path.join(ROOT, '.tmp', 'v6-r15', `${Date.now()}`)
     fs.mkdirSync(path.join(tmp, 'workflows'), { recursive: true })
     try {
       fs.copyFileSync(path.join(base, 'PACKAGE-CONTRACT.md'), path.join(tmp, 'PACKAGE-CONTRACT.md'))

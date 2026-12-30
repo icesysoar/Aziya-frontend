@@ -78,5 +78,9 @@ sop/
 .vscode/
 PROJECT-PROMPT.md
 2026-12-2*/
-.trae/
 scripts/gh-login.cmd
+
+# 防再生（2026-12-30 仓库卫生）：根层事故目录 / 根层备份 bundle / src 下 .tmp-* 临时目录
+/TMP=*/
+/*.bundle
+src/.tmp-*/
