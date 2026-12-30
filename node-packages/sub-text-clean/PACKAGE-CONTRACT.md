@@ -40,6 +40,7 @@
 > r35 · 2026-12-27 · 后端入口 `server.mjs` 可声明 `codeSpecs`（纯加法；`export const codeSpecs = { '<类型>': <NodeCodeSpec> }` 声明本包类型由壳原子内核执行 —— 定义随包持有、渲染与执行归壳；键必须全在 `manifest.types` 内且通过壳 `validateNodeCodeSpec`；后端装载时接入执行器表，预检与机器面同认，与 `executors` 同类型冲突判红；见 §4.2）
 > r36 · 2026-12-28 · 受控文件读写口 `ctx.files.readText` / `ctx.files.writeText`（纯加法；写口须登记新权限 `files.write`，静态闸 CN-03；主进程四道闸：绝对路径/字符串/≤20MB/父目录存在且目标是普通文件；节点 execute 经同源按 manifest 绑权的 `files` 注入；见 §8.4）
 > r37 · 2026-12-30 · 壳托管外观档（纯加法；一份通用 HDA 通过变体切四档，档名闭表/白名单/作用域注入/档外判红，样式归壳、包不 DIY；见 §9.4）
+> r38 · 2026-12-30 · 自动迁移引擎与 HDA 四类插槽（纯加法；自动迁移默认 dry-run、双隔离根、不碰 8201；HDA 四类插槽 panel/port/appearance/behavior 闭表规范；外观档四档闭表/白名单/作用域注入/档外判红沿用 §9.4.1；见 §9.4.2）
 >
 > **contract-11 修订（2026-12-19，§11 端口设计按 Houdini 实测统一）**：hython 跑 Houdini 21.0.440 全量 1663 个 SOP —— ≤4 输入口的占 97.4%，>4 的 43 个里 19 个是 9999 多接口（merge/switch）；398 个算子参数 >10 个（最多 90）。据此写死 **P4 控件不得当端口**（widget 只进 widgets；要驱动参数走 `widget:<名>` slot 连线）、**P5 同族多输入并成一个可多接口**（同口多源 → 引擎成数组）。复刻族同样适用，不再逐包开特例、不再改 8 口红线。§11 内为完整数据。
 > **contract-11 修订（2026-12-19，不升版本号）：新增 `ctx.Vue` 开口（Vue 运行时命名空间）**：壳在 `register(ctx)` 的 ctx 上暴露渲染层同一份 Vue 命名空间（`ctx.Vue`）；以 Vue 编译 SFC 的包（如 dsh-workflow）用它桥接壳同一份 vendor Vue（响应式/渲染器/currentInstance 互通），**代替自行打包 Vue**（仍禁止包内打包 Vue）。dsh-workflow 的 register 靠它才能跑通。
@@ -807,6 +808,7 @@ ctx.registerNode({
 - **双版本分工**：`typeVersion` 破坏性改版 +1，写进内部名并生成新定义 id（旧定义保留）；`upgradeVersion` 驱动载图升级/回退链路；库保存/同步不自动把版本 +1，版本只由显式升级动作改变。
 - **参数接口拆轴**：参数接口是定义顶层 `paramInterface[]`（每条 `key`、控件规格、`label`、`group`、`hiddenWhen`、`disabledWhen`、`help`、提升来源 `importedFrom`）；提升参数不占端口、不进连线；旧 `inputs[].promotedFrom` 只读兼容，写回时产出新形态；端口列表只描述连线口。
 - **发现与库**：蓝图库清单列内部名、Label、版本、来源（`user` 用户库 / `workflow` 工作流带入）、当前定义；多版本或多来源时才提供「跳转到当前定义」「使用这个定义」；Tab 菜单收录蓝图（按 `category` 分组、默认同干名最高 `typeVersion`、可切显示全部版本、搜索匹配内部名与 Label）；导入工作流按形状对回库内同一份定义，不另落副本。
+- **自动迁移与四类插槽（r38 增补）**：自动迁移引擎默认 dry-run、双隔离根、不碰 8201；HDA 四类插槽规范与外观档规则（四档闭表 / 白名单 / 作用域注入 / 档外判红）见 §9.4.2 与 §9.4.1。
 
 ### 9.4.1 壳托管外观档（contract-11 r37 增补，2026-12-30，纯加法）
 
@@ -814,6 +816,14 @@ ctx.registerNode({
 - **闭表与白名单**：档名闭表、面板变体白名单、度量白名单（键 / 枚举 / 壳 `--an-*` 度量 token）与语义 token 角色白名单归壳唯一真相源；颜色只准引用壳语义 token 名，不写硬编码色值、不把私有 CSS 变量写到档外。
 - **作用域注入**：壳按 HDA 实例 id 加 `[data-hda-instance-id="<id>"]` 前缀注入本档样式，同 id 幂等、实例间互不串扰；样式归壳、包不 DIY，不下放样式 DIY 权限，不改变老工作流逐字节行为。
 - **档外判红**：未登记档名、档外硬编码色值、档外私有 CSS 变量、越权度量/面板变体/原生控件例外一律判红，不弱化既有断言、不绕开契约闸。
+
+### 9.4.2 自动迁移引擎与 HDA 四类插槽（contract-11 r38 增补，2026-12-30，纯加法）
+
+- **自动迁移引擎（默认 dry-run）**：`runAutoMigration` 默认 dry-run（`dryRun` 缺省视为 true），本契约只承认 dry-run：显式 `dryRun: false` 判红；返回结果恒 `dryRun: true` / `written: false`，不写旧包目录、不写真实 `node-packages`、不写安装目录与 `resources/app.asar`、不改真实用户数据根；迁移产物落点与旧包路径分离（`<root>/../.migration-artifacts/<id>/aziya.geo.v1.json`），回滚只删迁移产物目录。
+- **双隔离根**：自动迁移只在同时给出 `AZIYA_DATA_ROOT` 与 `AZIYA_PRIVATE_ROOT` 的隔离根生效（禁止半隔离，`rootsMeta.paired === true`）；缺一即判红拒绝运行。
+- **不碰 8201**：自动迁移与验证只读探活 8201，绝不写入、重启、顶掉或改写 8201 装机实例，不触发 `shell_shell_restart`、不按进程名杀进程；隔离实例走非 8201 端口并在启动/清理前后核对 8201 PID 未漂移。
+- **HDA 四类插槽规范**：插槽登记唯一真源 `src/hda-slot-registry.ts`，四类闭表白名单 `HDA_SLOT_KINDS = ['panel', 'port', 'appearance', 'behavior']`：面板槽 panel 取 `HDA_ALLOWED_PANEL_VARIANTS`（规范四槽 sessionList/conversation/composer/context ∪ 官方面板九型）；端口槽 port 取 `AUTHOR_DATA_FLOW_TARGETS`（通用事件字段 ∪ aziya.geo.v1 point 属性名）；外观槽 appearance 取 `HDA_SEMANTIC_TOKEN_ROLES`（`semantic:` 前缀）与 `HDA_METRIC_WHITELIST.keys`（`metric:` 前缀）；行为槽 behavior 取 `AUTHOR_WORKFLOWS`（六个工作流闭表）。槽类与槽 id 必须同时命中白名单，越权、未知槽类或歧义（如端口槽目标重复）一律判红。
+- **外观档规则（四档闭表/白名单/作用域注入/档外判红）**：档名闭表 `dsh` / `workbuddy` / `evox` / `trae`（旧 preset 仅作映射，档外名称不猜并判红）；面板变体白名单、度量白名单（键 / 枚举 / 壳 `--an-*` token）、语义 token 角色白名单与四档强调色归壳唯一真相源 `src/hda-appearance-registry.ts`；壳按 HDA 实例 id 加 `[data-hda-instance-id="<id>"]` 前缀注入作用域样式（同 id 幂等、实例间互不串扰、不下放样式 DIY）；未登记档名、档外硬编码色值、档外私有 CSS 变量、越权度量 / 面板变体 / 原生控件例外一律判红，不弱化既有断言、不绕开契约闸。详见 §9.4.1。
 
 ---
 

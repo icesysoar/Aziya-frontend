@@ -19,7 +19,7 @@ import {
   type DshNativeControlExceptionScope,
   type HdaAppearanceProfile,
 } from './hda-appearance-registry.ts'
-import { checkHdaAppearanceGate } from '../scripts/aziya-gates.mjs'
+import { checkHdaAppearanceGate } from './hda-appearance-gate.ts'
 
 import {
   HDA_APPEARANCE_ACCENT_ATTR, HDA_APPEARANCE_PROFILE_ATTR, HDA_APPEARANCE_SLOT_ATTR,
