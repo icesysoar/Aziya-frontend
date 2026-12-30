@@ -111,7 +111,7 @@ describe('右栏精简：去掉外观与外观预览，参数统一进参数页'
     w.unmount()
   })
 
-  it('4. 舞台缩放与九宫格开关写回 controlStage（默认 100% / 关）', async () => {
+  it('4. 舞台缩放与九宫格设置写回 controlStage（默认 100% / 关 / 3×3 吸附）', async () => {
     const w = mountPanel()
     const scale = w.find('[data-rsp-stage-scale]')
     expect((scale.element as HTMLInputElement).value).toBe('1')
@@ -119,10 +119,30 @@ describe('右栏精简：去掉外观与外观预览，参数统一进参数页'
     expect(w.find('[data-hs-guide]').exists()).toBe(false)
 
     await w.find('[data-rsp-stage-guide]').setValue(true)
-    const events = (w.emitted('update-node-meta') || []) as any[]
-    const last = events[events.length - 1]
-    expect(last[1].controlStage).toEqual({ scale: 1, guide: true })
+    let events = (w.emitted('update-node-meta') || []) as any[]
+    let last = events[events.length - 1]
+    expect(last[1].controlStage).toEqual({
+      scale: 1,
+      guide: true,
+      grid: { cols: 3, rows: 3, gap: 8, margin: 8, snap: true },
+    })
     expect(w.find('[data-hs-guide]').exists()).toBe(true)
+
+    // 九宫格参数可调：列数 / 间距 / 吸附开关
+    const colSelect = w.findAllComponents({ name: 'AnSelect' })[0]
+    colSelect.vm.$emit('update:modelValue', '4')
+    await w.vm.$nextTick()
+    events = (w.emitted('update-node-meta') || []) as any[]
+    last = events[events.length - 1]
+    expect(last[1].controlStage.grid.cols).toBe(4)
+    await w.find('[data-rsp-grid-gap]').setValue('12')
+    events = (w.emitted('update-node-meta') || []) as any[]
+    last = events[events.length - 1]
+    expect(last[1].controlStage.grid.gap).toBe(12)
+    await w.find('[data-rsp-stage-snap]').setValue(false)
+    events = (w.emitted('update-node-meta') || []) as any[]
+    last = events[events.length - 1]
+    expect(last[1].controlStage.grid.snap).toBe(false)
     w.unmount()
   })
 })
@@ -142,6 +162,37 @@ describe('参数页统一', () => {
     expect(w.find('[data-rsp-unified-param]').exists()).toBe(false)
     expect(w.find('[data-rsp-control-params]').exists()).toBe(true)
     expect(w.find('[data-rsp-control-params]').text()).toContain('区块参数 · 输入栏')
+    w.unmount()
+  })
+
+  it('6. 零件可单独拖动：偏移写回 controlParts；选中零件后参数页显示零件信息可归位', async () => {
+    const w = mountPanel(hdaNode({ controlParts: [{ block: 'canonical::composer::1', part: 'composer.btn.send', x: 10, y: -4 }] }))
+    const stage = w.findComponent(HdaStage)
+    expect(stage.props('parts')).toEqual({
+      'canonical::composer::1::composer.btn.send': { block: 'canonical::composer::1', part: 'composer.btn.send', x: 10, y: -4 },
+    })
+
+    stage.vm.$emit('part-move', 'canonical::composer::1', 'composer.btn.tools', -8, 16)
+    await w.vm.$nextTick()
+    let events = (w.emitted('update-node-meta') || []) as any[]
+    let patch = events[events.length - 1]
+    expect(patch[0]).toBe('hda_ctl_1')
+    expect(patch[1].controlParts).toEqual(expect.arrayContaining([
+      { block: 'canonical::composer::1', part: 'composer.btn.tools', x: -8, y: 16 },
+      { block: 'canonical::composer::1', part: 'composer.btn.send', x: 10, y: -4 },
+    ]))
+
+    stage.vm.$emit('part-select', { block: 'canonical::composer::1', part: 'composer.btn.tools' })
+    await w.vm.$nextTick()
+    expect(w.find('[data-rsp-part-params]').exists()).toBe(true)
+    expect(w.find('[data-rsp-part-params]').text()).toContain('零件 · 更多按钮')
+    expect(w.find('[data-rsp-part-offset]').text()).toContain('-8')
+    expect(w.find('[data-rsp-unified-param]').exists()).toBe(false)
+
+    await w.find('[data-rsp-part-reset]').trigger('click')
+    events = (w.emitted('update-node-meta') || []) as any[]
+    patch = events[events.length - 1]
+    expect(patch[1].controlParts.some((p: any) => p.part === 'composer.btn.tools')).toBe(false)
     w.unmount()
   })
 })

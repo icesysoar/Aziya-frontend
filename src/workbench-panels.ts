@@ -67,11 +67,12 @@ const AZ_CSS_PROP_RE = /^[a-z-]+$/
 const AZ_CSS_VALUE_RE = /^[^;{}<>\\]*$/
 
 /** 元素级外观：把 resolveElementAppearance 的产出落成 data-az-el 标记 + 内联 CSS 变量（形状分支在 workbench-panels.css） */
-function azElProps(elements: unknown, id: string): Record<string, unknown> {
-  if (!elements || typeof elements !== 'object') return {}
-  const entry = (elements as Record<string, AzElementEntry>)[id]
-  if (!entry || typeof entry !== 'object') return {}
+function azElProps(elements: unknown, id: string, forceMarker = false): Record<string, unknown> {
+  const entry = elements && typeof elements === 'object' ? (elements as Record<string, AzElementEntry>)[id] : undefined
+  // 预览舞台拆零件模式：无外观描述符也要打标记（只加 data-az-el，不带任何样式）
+  if ((!entry || typeof entry !== 'object') && !forceMarker) return {}
   const out: Record<string, unknown> = { 'data-az-el': id }
+  if (!entry || typeof entry !== 'object') return out
   if (typeof entry.shape === 'string' && entry.shape) out['data-az-el-shape'] = entry.shape
   if (entry.visible === false) out['data-az-el-visible'] = '0'
   const decls: string[] = []
@@ -2768,7 +2769,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
   const composer = p.composer || {}
   const azResolved = (composer as { elements?: { elements?: unknown } }).elements
   const azElements = azResolved && typeof azResolved === 'object' ? azResolved.elements : undefined
-  const az = (id: string): Record<string, unknown> => azElProps(azElements, id)
+  const az = (id: string): Record<string, unknown> => azElProps(azElements, id, (composer as { previewParts?: unknown }).previewParts === true)
   const azMenu = (base: string): { az?: Record<string, unknown>; azBase?: string } => {
     const keys = [base, `${base}.item`, `${base}.sub`, `${base}.group`]
     if (!keys.some((id) => Object.keys(az(id)).length)) return {}

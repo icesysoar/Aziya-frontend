@@ -369,19 +369,21 @@ export function createH6Boards(ctx) {
             if (presetLayout) out.layout = presetLayout
           }
           out.elements = resolveElementAppearance(ap, ELEMENT_STYLES)
-          // 控件编排布局：节点 data.controlLayout 存在且非空时交给壳版面消费（无布局的老工作流走原路径，输出不变）
+          // 控件编排布局：只认 dsh.* 旧控件；舞台区块摆放（canonical::*）不交给旧的输入栏控件编排路径
           const nodeData = isRecord(this.node) && isRecord(this.node.data) ? this.node.data : null
-          const controlLayout = nodeData && Array.isArray(nodeData.controlLayout) && nodeData.controlLayout.length
-            ? nodeData.controlLayout
-            : null
-          if (controlLayout) {
+          const controlLayout = nodeData && Array.isArray(nodeData.controlLayout)
+            ? nodeData.controlLayout.filter((c) => c && typeof c === 'object' && typeof c.typeId === 'string' && c.typeId.startsWith('dsh.'))
+            : []
+          if (controlLayout.length) {
             out.controlLayout = controlLayout
             out.onControlMenuSelect = (kind, label) => {
               if (kind !== 'auto' && kind !== 'model') return
-              const next = store.setChoice(kind, '', label)
+              const next = store.setChoice(kind, label)
               publish(this, { OUT: { choice: kind, value: next } })
             }
           }
+          // 预览舞台拆零件：让输入栏每个按钮/文字/输入框都带 data-az-el 标记，供舞台逐个挂拖拽手柄
+          if (nodeData && nodeData.hsStageParts === true) out.previewParts = true
           return out
         },
       },
