@@ -502,3 +502,16 @@ export function advect_density_frames(
   }
   return frames
 }
+
+/**
+ * camelCase 别名：与 advect_density 完全等价的纯加法入口。
+ * 同样以上下文信息密度（smoke）与注意力 / 输入热源（flame）驱动场演化，
+ * 复用守恒型一阶迎风平流与源注入核账，闭边界下平流不增不减质量。
+ */
+export function advectDensity(
+  carrier: DataCarrier,
+  dt: number,
+  options: DensityFieldOptions = {},
+): DensityFieldState {
+  return advect_density(carrier, dt, options)
+}
