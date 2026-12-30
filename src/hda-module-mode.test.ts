@@ -296,7 +296,7 @@ describe('Blueprint self properties routing (A1-C3, F2)', () => {
         renderAppBlock,
       },
     })
-    expect(tabLabels(w)).toEqual(['外观预览', '参数', '信息', '设置'])
+    expect(tabLabels(w)).toEqual(['外观', '参数', '外观预览', '信息', '设置'])
     expect(w.find('.rsp-tab.is-on').text().trim()).toBe('外观预览')
     expect(w.findAll('[data-app-block]').map((el) => el.attributes('data-app-block')))
       .toEqual(['canonical::session-list::1'])
@@ -318,7 +318,7 @@ describe('Blueprint self properties routing (A1-C3, F2)', () => {
     })
     expect(w.text()).not.toContain('工作流概览')
     expect(w.text()).toContain('蓝图属性')
-    expect(tabLabels(w)).toEqual(['外观预览', '参数', '信息', '设置'])
+    expect(tabLabels(w)).toEqual(['外观', '参数', '外观预览', '信息', '设置'])
     expect(w.findAll('[data-app-block]').map((el) => el.attributes('data-app-block')))
       .toEqual(['canonical::session-list::1'])
     await w.findAll('.rsp-tab')[1].trigger('click')
@@ -356,7 +356,7 @@ describe('Blueprint self properties routing (A1-C3, F2)', () => {
     })
     await w.setProps({ nodes: [{ ...inner, selected: false }] })
     expect(w.text()).toContain('蓝图属性')
-    expect(tabLabels(w)).toEqual(['外观预览', '参数', '信息', '设置'])
+    expect(tabLabels(w)).toEqual(['外观', '参数', '外观预览', '信息', '设置'])
     w.unmount()
   })
 

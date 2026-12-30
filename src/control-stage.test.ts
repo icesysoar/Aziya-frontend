@@ -288,3 +288,35 @@ describe('ui-ControlInspector 属性检查器', () => {
     })
   })
 })
+describe('T6 舞台：4+1+4 停靠槽显隐与吸附', () => {
+  it('空停靠槽默认隐藏；dragover 时显形并出现空位吸附提示', async () => {
+    const wrapper = mountStage({ template: { top: 4, stage: true, bottom: 4 } })
+    expect(wrapper.find('[data-cs-zone="top"]').attributes('data-cs-zone-hidden')).toBe('true')
+    expect(wrapper.find('[data-cs-zone="bottom"]').attributes('data-cs-zone-hidden')).toBe('true')
+    expect(wrapper.find('[data-cs-slot-ghost]').exists()).toBe(false)
+
+    await wrapper.find('[data-cs-stage]').trigger('dragover')
+    expect(wrapper.find('[data-cs-stage]').attributes('data-cs-dragging')).toBe('true')
+    expect(wrapper.find('[data-cs-zone="top"]').attributes('data-cs-zone-hidden')).toBe('false')
+    // 4 槽模板、空布局 → 上下各 4 个空位吸附提示
+    expect(wrapper.findAll('[data-cs-slot-ghost]')).toHaveLength(8)
+  })
+
+  it('从控件库拖入（x-control-type）落到停靠槽 emit add(typeId, slot)', async () => {
+    const wrapper = mountStage({ template: { top: 4, stage: true, bottom: 4 } })
+    const dt = makeDataTransfer({ 'application/x-control-type': 'demo.action-button' })
+    await wrapper.find('[data-cs-zone="bottom"]').trigger('drop', { dataTransfer: dt })
+    expect(wrapper.emitted('add')?.[0]).toEqual(['demo.action-button', 'bottom'])
+    expect(wrapper.find('[data-cs-stage]').attributes('data-cs-dragging')).toBe('false')
+  })
+
+  it('九宫格参考默认关闭，开启后渲染 3×3；缩放写入 zoom', () => {
+    const off = mountStage()
+    expect(off.find('[data-cs-guide]').exists()).toBe(false)
+
+    const on = mountStage({ guide: true, scale: 1.2 })
+    expect(on.find('[data-cs-guide]').exists()).toBe(true)
+    expect(on.find('[data-cs-guide]').findAll('span')).toHaveLength(9)
+    expect(on.find('[data-cs-stage]').attributes('style')).toContain('zoom: 1.2')
+  })
+})

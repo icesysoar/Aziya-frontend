@@ -19,7 +19,6 @@ import {
   type AppearanceTemplate,
 } from './core-appearance-template-store.ts'
 import {
-  registerControlType,
   listControlTypes,
   parseLayout,
   serializeLayout,
@@ -30,9 +29,8 @@ import { reorder as reorderLayout, moveAcross, resizeSpan } from './core-control
 import ControlStage from './core-control-stage.vue'
 import ControlPaletteDock from './ui-ControlPaletteDock.vue'
 import ControlInspector from './ui-ControlInspector.vue'
-// 声明层数据在模块加载期即登记进控件注册表（仅内存注册，零 IO；guard 只约束通用层文件）。
-import { DSH_COMPOSER_CONTROLS } from './dsh-composer-declaration.ts'
-import { DEMO_PANEL_CONTROLS } from './demo-panel-declaration.ts'
+// 声明层数据经统一引导登记进控件注册表 + 外观页面注册表（幂等；见 core-control-bootstrap.ts）。
+import { bootstrapControlPanels } from './core-control-bootstrap.ts'
 
 // 全量外观工作台：把视觉 token / 区域 / 元素 CSS / 悬停点击态 / 文案结构全部开放给编辑器，
 // 写入同一份 node.data.blockAppearance，由 boards.mjs::compileAppearanceCss 编译成作用域 CSS 即时生效。
@@ -454,10 +452,8 @@ function setComposerLayout(next: { slots: Array<{ id: string; control?: string }
 }
 
 /* ── 控件编排：声明登记 + 布局状态 + localStorage 持久化 ───────────── */
-// 模块加载时把两份声明登记进注册表（registerControlType 内部去重覆盖 + 告警，
-// 重复 import 同一模块只执行一次，天然幂等；纯内存注册，零 IO）。
-for (const def of DSH_COMPOSER_CONTROLS) registerControlType(def)
-for (const def of DEMO_PANEL_CONTROLS) registerControlType(def)
+// 幂等引导：把两份声明登记进控件注册表（只注册一次，不重复告警；纯内存、零 IO）。
+bootstrapControlPanels()
 
 const CONTROL_STAGE_TEMPLATE = { top: 4, stage: true, bottom: 4 }
 

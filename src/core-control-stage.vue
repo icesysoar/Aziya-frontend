@@ -12,6 +12,10 @@ const props = defineProps<{
   placed: PlacedControl[]
   template: SlotTemplate
   selectedId?: string | null
+  /** 舞台缩放（1 = 100%），仅呈现层 */
+  scale?: number
+  /** 九宫格对齐参考，默认关闭 */
+  guide?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -19,12 +23,30 @@ const emit = defineEmits<{
   (e: 'reorder', movedId: string, targetId: string): void
   (e: 'move', id: string, toSlot: 'top' | 'stage' | 'bottom'): void
   (e: 'resize', id: string, span: 1 | 2 | 4): void
+  (e: 'add', typeId: string, toSlot: ControlSlot): void
 }>()
 
 const SLOTS: ControlSlot[] = ['top', 'stage', 'bottom']
 
 /** dragover 高亮：记录当前悬停的 slot。 */
 const hoverSlot = ref<ControlSlot | null>(null)
+/** 拖动中：停靠槽显形 + 显示空位吸附提示；静止时停靠槽隐藏。 */
+const dragActive = ref(false)
+
+function onStageDragOver(event: DragEvent): void {
+  event.preventDefault()
+  dragActive.value = true
+}
+function onStageDragLeave(event: DragEvent): void {
+  const next = event.relatedTarget as Node | null
+  if (next && (event.currentTarget as HTMLElement).contains(next)) return
+  dragActive.value = false
+  hoverSlot.value = null
+}
+function onStageDropEnd(): void {
+  dragActive.value = false
+  hoverSlot.value = null
+}
 
 interface RenderItem {
   placed: PlacedControl
@@ -61,6 +83,17 @@ function zoneCapacity(slot: ControlSlot): number {
   if (slot === 'stage') return props.template?.stage ? 4 : 0
   const n = props.template?.[slot]
   return typeof n === 'number' && n > 0 ? n : 0
+}
+
+/** 拖动时才显形的停靠槽空位提示（默认 4 格，扩容后按 template 数）。 */
+function ghostCount(slot: ControlSlot): number {
+  if (!dragActive.value || slot === 'stage') return 0
+  return Math.max(0, zoneCapacity(slot) - bySlot.value[slot].length)
+}
+
+/** 停靠槽静止且为空时隐藏，只留舞台；有控件或拖动中显形。 */
+function isDockHidden(slot: ControlSlot): boolean {
+  return slot !== 'stage' && !dragActive.value && bySlot.value[slot].length === 0
 }
 
 function spanCols(span: number): number {
@@ -100,8 +133,14 @@ function onZoneDragLeave(slot: ControlSlot): void {
 function onZoneDrop(event: DragEvent, slot: ControlSlot): void {
   event.preventDefault()
   hoverSlot.value = null
+  dragActive.value = false
   const id = event.dataTransfer?.getData('application/x-control-instance')
-  if (id) emit('move', id, slot)
+  if (id) {
+    emit('move', id, slot)
+    return
+  }
+  const typeId = event.dataTransfer?.getData('application/x-control-type')
+  if (typeId) emit('add', typeId, slot)
 }
 
 function onItemDragOver(event: DragEvent): void {
@@ -119,13 +158,30 @@ function onItemDrop(event: DragEvent, targetId: string): void {
 </script>
 
 <template>
-  <div class="cs-stage" data-cs-stage>
+  <div
+    class="cs-stage"
+    :class="{ 'is-dragging': dragActive }"
+    data-cs-stage
+    :data-cs-dragging="dragActive ? 'true' : 'false'"
+    :style="props.scale && props.scale !== 1 ? { zoom: String(props.scale) } : undefined"
+    @dragover="onStageDragOver"
+    @dragleave="onStageDragLeave"
+    @drop="onStageDropEnd"
+  >
+    <div v-if="props.guide" class="cs-guide" data-cs-guide aria-hidden="true">
+      <span v-for="i in 9" :key="i"></span>
+    </div>
     <section
       v-for="slot in SLOTS"
       :key="slot"
       class="cs-zone"
-      :class="{ 'cs-zone-active': hoverSlot === slot, 'cs-zone-off': zoneCapacity(slot) === 0 }"
+      :class="{
+        'cs-zone-active': hoverSlot === slot,
+        'cs-zone-off': zoneCapacity(slot) === 0,
+        'cs-zone-dock-hidden': isDockHidden(slot),
+      }"
       :data-cs-zone="slot"
+      :data-cs-zone-hidden="isDockHidden(slot) ? 'true' : 'false'"
       :draggable="false"
       @dragover="zoneCapacity(slot) > 0 && onZoneDragOver($event, slot)"
       @dragleave="onZoneDragLeave(slot)"
@@ -133,6 +189,12 @@ function onItemDrop(event: DragEvent, targetId: string): void {
     >
       <span class="cs-zone-label">{{ slot }}</span>
       <div class="cs-zone-grid">
+        <span
+          v-for="i in ghostCount(slot)"
+          :key="`ghost-${slot}-${i}`"
+          class="cs-slot-ghost"
+          :data-cs-slot-ghost="`${slot}-${i}`"
+        ></span>
         <div
           v-for="item in bySlot[slot]"
           :key="item.placed.id"
@@ -196,6 +258,31 @@ function onItemDrop(event: DragEvent, targetId: string): void {
 }
 .cs-zone-off {
   display: none;
+}
+.cs-zone-dock-hidden {
+  display: none;
+}
+.cs-stage {
+  position: relative;
+}
+.cs-guide {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  pointer-events: none;
+}
+.cs-guide span {
+  border: 1px dashed color-mix(in srgb, var(--primary, #4f7cff) 45%, transparent);
+}
+.cs-slot-ghost {
+  flex: 0 0 25%;
+  min-height: 40px;
+  border: 1px dashed color-mix(in srgb, var(--primary, #4f7cff) 55%, transparent);
+  border-radius: 6px;
+  box-sizing: border-box;
 }
 .cs-zone-label {
   position: absolute;

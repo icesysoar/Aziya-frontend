@@ -1,10 +1,8 @@
 // DSH Composer 控件声明数据 —— 仅声明，不含任何渲染/引擎逻辑。
 // 依赖仅为 type-only import；不引入任何运行时模块。
-import type { ControlTypeDef, PropDescriptor } from './core-control-registry'
+import type { ControlTypeDef, PlacedControl, PropDescriptor } from './core-control-registry'
 
-// TODO(core-control-registry): PropDescriptor 尚无 defaultValue 字段；
-// 下面的本地同构扩展只用于承载声明默认值，字段合入后换回 PropDescriptor 并删除本类型。
-type DeclProp = PropDescriptor & { defaultValue?: unknown }
+type DeclProp = PropDescriptor
 type DeclTypeDef = Omit<ControlTypeDef, 'propDescriptors'> & { propDescriptors?: DeclProp[] }
 
 const DECLARATIONS: DeclTypeDef[] = [
@@ -240,3 +238,28 @@ const DECLARATIONS: DeclTypeDef[] = [
 
 /** 13 个 DSH Composer 控件声明；对外类型即注册表 ControlTypeDef[]。 */
 export const DSH_COMPOSER_CONTROLS: ControlTypeDef[] = DECLARATIONS as ControlTypeDef[]
+
+/**
+ * DSH 输入框的默认控件布局：按每个声明的 defaultSlot / defaultSpan / defaultValue 铺进 4+1+4 舞台。
+ * 只在页面没有已保存布局时作为初值，不写回节点数据。
+ */
+export function dshComposerDefaultLayout(): PlacedControl[] {
+  const orderBySlot: Record<string, number> = {}
+  return DECLARATIONS.map((def, index) => {
+    const slot = def.defaultSlot
+    const order = orderBySlot[slot] ?? 0
+    orderBySlot[slot] = order + 1
+    const props: Record<string, unknown> = {}
+    for (const d of def.propDescriptors ?? []) {
+      if (d.defaultValue !== undefined) props[d.key] = d.defaultValue
+    }
+    return {
+      id: `dsh-default-${index + 1}`,
+      typeId: def.id,
+      slot,
+      order,
+      span: def.defaultSpan,
+      props,
+    }
+  })
+}
