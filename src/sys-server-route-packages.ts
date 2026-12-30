@@ -3,7 +3,7 @@
 import { makeRouteSend } from './sys-server-route-shared.ts'
 
 export function handleSysServerPackagesRoutes(ctx) {
-  const { method, path, q, json, res, req, ALPHA_NODES, SESSIONS_ROOT, WORKFLOWS_ROOT, alphaNodes, createShellServerContext, drainPackageEvents, file, fs, getPageWf, handleNodeCrudRoutes, handleNodePackageRoutes, handleSessionRoutes, handleShellBrowserRoutes, handleWorkflowMetaRoutes, importAzpkg, mergeDistributedBlueprints, objectInfoPayload, pageOf, pageWorkflows, persistSubgraphs, persistWorkflows, resolveUnder, seedDefaultWorkflow, shellServerHost, shellServerPackages, subgraphsStore, uninstallPackage, send: baseSend, routeState } = ctx
+  const { method, path, q, json, res, req, ALPHA_NODES, SESSIONS_ROOT, WORKFLOWS_ROOT, alphaNodes, createShellServerContext, drainPackageEvents, fs, getPageWf, handleNodeCrudRoutes, handleNodePackageRoutes, handleSessionRoutes, handleShellBrowserRoutes, handleWorkflowMetaRoutes, importAzpkg, mergeDistributedBlueprints, objectInfoPayload, pageOf, pageWorkflows, persistSubgraphs, persistWorkflows, resolveUnder, seedDefaultWorkflow, shellServerHost, shellServerPackages, subgraphsStore, uninstallPackage, send: baseSend, routeState } = ctx
   const send = makeRouteSend(baseSend, routeState)
   const r = (() => {
   // ---- object_info / 蓝图 / 子图 / 工作流文档 / 队列·历史 / prompt 下线 (拆至 mock/routes-workflow.ts) ----

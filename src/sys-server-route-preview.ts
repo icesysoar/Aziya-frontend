@@ -14,7 +14,7 @@ export function handleSysServerPreviewRoutes(ctx) {
     '/workspace/util.js': { title: 'util.js', language: 'js', type: 'code', content: "export function add(a, b) {\n  return a + b\n}\n" },
   }
   if (method === 'GET' && path === '/api/preview/content') {
-    const p = url.searchParams.get('path') || ''
+    const p = q.get('path') || ''
     const f = previewFiles[p] || { title: p.split('/').pop() || 'file', language: '', type: 'file', content: '' }
     return send(res, 200, f)
   }

@@ -2,7 +2,9 @@
 // T5 路由分片（HTTP 中间件链、二进制上行、Comfy 引擎/代理与头像上传）：自 src/sys-server.ts 按职责拆出，逐条不变
 
 export function createSysServerHttpServer(ctx) {
-  const { AGENT_HOME_ROOT, BROWSER_SELFTEST_LAB_HTML, EXPECTED_TOKEN, GLOBAL_KB_ROOT, KB_MEDIA_MAX_BYTES, MAX_ASSET_BYTES, MAX_AVATAR_BYTES, PRIVATE_ROOT, SESSIONS_ROOT, USER_HOME_SLUG, USER_PROFILE_FILE, agentConfigs, agents, appendUiLog, comfyUpstreamBase, contentTypeByExt, declaredContentLength, describeJsonDoc, ensureDir, extForContentType, forwardComfyProxy, fs, handle, handleAvatarUpload, handleComfyEngineRoutes, hash8, http, inputs, isAvatarUploadPath, isInsideRoot, kbAssetCapOf, loadComfySettings, makeUploadCollector, mediaDir, mediaUrlPath, name, originAllowed, pathMod, proxyWithAutostart, readDshDefaultModel, readJsonDoc, recordedComfyUpstream, resolveComfyUpstream, send, sendUploadJson, tokenFromRequest, tokenMatches, truncateUiLog, uiLogFileOf, writeAgentById, writeKbAsset } = ctx
+  const { AGENT_HOME_ROOT, BROWSER_SELFTEST_LAB_HTML, EXPECTED_TOKEN, GLOBAL_KB_ROOT, KB_MEDIA_MAX_BYTES, MAX_ASSET_BYTES, MAX_AVATAR_BYTES, PRIVATE_ROOT, SESSIONS_ROOT, USER_HOME_SLUG, USER_PROFILE_FILE, agentConfigs, agents, appendUiLog, comfyUpstreamBase, contentTypeByExt, declaredContentLength, describeJsonDoc, ensureDir, extForContentType, forwardComfyProxy, fs, handle, handleComfyEngineRoutes, hash8, http, isInsideRoot, kbAssetCapOf, loadComfySettings, makeUploadCollector, mediaDir, mediaUrlPath, originAllowed, pathMod, proxyWithAutostart, readDshDefaultModel, readJsonDoc, recordedComfyUpstream, resolveComfyUpstream, send, tokenFromRequest, tokenMatches, truncateUiLog, uiLogFileOf, writeAgentById, writeKbAsset } = ctx
+// JSON(base64) 资产口上限：文件上限按 base64 膨胀 4/3 估算，再加少量 JSON 包装余量
+const KB_ASSET_JSON_BASE64_MAX = Math.ceil((MAX_ASSET_BYTES * 4) / 3) + 4096
 /* 上一轮本地引擎跑图的**逐帧轨迹**（只留最近一轮，不落盘）；屏幕没读数的时候，这里是唯一还能回答"它跑到哪一颗、报了什么"的地方；—— 2026-10-26 实测吃过亏：用户说"卡住"，而除了屏幕之外没有任何地方留下那一轮做过什么 */
 let lastEngineRun: {
   startedAt: number
