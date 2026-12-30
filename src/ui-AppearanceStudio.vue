@@ -18,6 +18,21 @@ import {
   saveAppearanceTemplate,
   type AppearanceTemplate,
 } from './core-appearance-template-store.ts'
+import {
+  registerControlType,
+  listControlTypes,
+  parseLayout,
+  serializeLayout,
+  type PlacedControl,
+  type ControlTypeDef,
+} from './core-control-registry.ts'
+import { reorder as reorderLayout, moveAcross, resizeSpan } from './core-control-layout.ts'
+import ControlStage from './core-control-stage.vue'
+import ControlPaletteDock from './ui-ControlPaletteDock.vue'
+import ControlInspector from './ui-ControlInspector.vue'
+// 声明层数据在模块加载期即登记进控件注册表（仅内存注册，零 IO；guard 只约束通用层文件）。
+import { DSH_COMPOSER_CONTROLS } from './dsh-composer-declaration.ts'
+import { DEMO_PANEL_CONTROLS } from './demo-panel-declaration.ts'
 
 // 全量外观工作台：把视觉 token / 区域 / 元素 CSS / 悬停点击态 / 文案结构全部开放给编辑器，
 // 写入同一份 node.data.blockAppearance，由 boards.mjs::compileAppearanceCss 编译成作用域 CSS 即时生效。
@@ -30,6 +45,8 @@ const props = defineProps<{
   blockType: string
   blockLabel?: string
   value?: object | null
+  /** 控件布局持久化键后缀；缺省用 blockType */
+  controlLayoutKey?: string
 }>()
 const emit = defineEmits<{ (e: 'update', payload: Record<string, unknown> | null): void }>()
 
@@ -435,6 +452,108 @@ function setComposerLayout(next: { slots: Array<{ id: string; control?: string }
   if (!Object.keys(layout).length) delete draft.value.layout
   commit()
 }
+
+/* ── 控件编排：声明登记 + 布局状态 + localStorage 持久化 ───────────── */
+// 模块加载时把两份声明登记进注册表（registerControlType 内部去重覆盖 + 告警，
+// 重复 import 同一模块只执行一次，天然幂等；纯内存注册，零 IO）。
+for (const def of DSH_COMPOSER_CONTROLS) registerControlType(def)
+for (const def of DEMO_PANEL_CONTROLS) registerControlType(def)
+
+const CONTROL_STAGE_TEMPLATE = { top: 4, stage: true, bottom: 4 }
+
+const persistKey = computed(
+  () => `aziya.control-layout.${props.controlLayoutKey || props.blockType || 'default'}`,
+)
+
+function loadLayout(): PlacedControl[] {
+  try {
+    const raw = localStorage.getItem(persistKey.value)
+    if (raw) {
+      const parsed = parseLayout(JSON.parse(raw))
+      if (parsed) return parsed
+    }
+  } catch {
+    // 键缺失 / JSON 损坏 / 存储不可用：一律回落空布局
+  }
+  return []
+}
+
+const placedControls = ref<PlacedControl[]>(loadLayout())
+const selectedControlId = ref<string | null>(null)
+const dockPage = ref<'library' | 'placed'>('library')
+
+function persistLayout(next: PlacedControl[]) {
+  placedControls.value = serializeLayout(next)
+  // TODO(宿主): 目前只落 localStorage；后续由宿主把布局落盘到节点 data.layout，
+  // 届时这里改为上抛 payload，由节点系统统一持久化。
+  try {
+    localStorage.setItem(persistKey.value, JSON.stringify(placedControls.value))
+  } catch {
+    // 存储配额/不可用：内存态已更新，静默跳过落盘
+  }
+}
+
+const libraryTypes = computed<ControlTypeDef[]>(() => [...listControlTypes()])
+
+let fallbackSeq = 0
+function nextControlId(): string {
+  const c = globalThis.crypto as Crypto | undefined
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID()
+  return `ctl-${Date.now().toString(36)}-${(fallbackSeq += 1)}`
+}
+
+/** dock pick：在 bottom 区末位新增实例，props 从 propDescriptors.defaultValue 合入。 */
+function onPickControl(typeId: string) {
+  const def = libraryTypes.value.find((t) => t.id === typeId)
+  if (!def) return
+  const propsInit: Record<string, unknown> = {}
+  for (const d of def.propDescriptors ?? []) {
+    if (d.defaultValue !== undefined) propsInit[d.key] = d.defaultValue
+  }
+  const bottomItems = placedControls.value.filter((c) => c.slot === 'bottom')
+  const nextOrder = bottomItems.length
+    ? Math.max(...bottomItems.map((c) => c.order)) + 1
+    : 0
+  const id = nextControlId()
+  persistLayout([
+    ...placedControls.value,
+    { id, typeId, slot: 'bottom', order: nextOrder, span: def.defaultSpan, props: propsInit },
+  ])
+  selectedControlId.value = id
+}
+
+const selectedControl = computed(
+  () => placedControls.value.find((c) => c.id === selectedControlId.value) ?? null,
+)
+const selectedControlType = computed(() =>
+  selectedControl.value ? libraryTypes.value.find((t) => t.id === selectedControl.value!.typeId) ?? null : null,
+)
+
+/* ── 外层三 TAB：参数 / 外观 / 外观预览 ─────────────────────────────── */
+const studioTab = ref<'params' | 'appearance' | 'preview'>('params')
+
+function onStageSelect(id: string | null) {
+  selectedControlId.value = id
+}
+function onStageReorder(movedId: string, targetId: string) {
+  persistLayout(reorderLayout(placedControls.value, movedId, targetId))
+}
+function onStageMove(id: string, toSlot: 'top' | 'stage' | 'bottom') {
+  persistLayout(moveAcross(placedControls.value, id, toSlot))
+}
+function onStageResize(id: string, span: 1 | 2 | 4) {
+  persistLayout(resizeSpan(placedControls.value, id, span))
+}
+function onInspectorPatch(patch: Record<string, unknown>) {
+  const id = selectedControlId.value
+  if (!id) return
+  persistLayout(
+    placedControls.value.map((c) => (c.id === id ? { ...c, props: { ...c.props, ...patch } } : c)),
+  )
+}
+function selectPlaced(id: string) {
+  selectedControlId.value = id
+}
 </script>
 
 <template>
@@ -462,18 +581,50 @@ function setComposerLayout(next: { slots: Array<{ id: string; control?: string }
     <div v-if="showImport" class="as__presets">
       <button type="button" class="as__btn" data-as-import @click="onImportJson">确认导入</button>
     </div>
-
-    <div class="as__templates" data-as-templates>
-      <input class="as__input" data-as-template-name :value="templateName" placeholder="模板名" @input="templateName = eventValue($event)" />
-      <button type="button" class="as__btn" data-as-template-save @click="onSaveTemplate">存模板</button>
-      <select class="as__input" data-as-template-select :value="selectedTemplateId" @change="selectedTemplateId = eventValue($event)">
-        <option value="" disabled>选择模板…</option>
-        <option v-for="tpl in templates" :key="tpl.id" :value="tpl.id">{{ tpl.name }}</option>
-      </select>
-      <button type="button" class="as__btn" data-as-template-apply @click="onApplyTemplate">套用</button>
-    </div>
     <div v-if="status" class="as__status" data-as-status>{{ status }}</div>
 
+    <!-- 控件编排预览舞台（三件套接入：select/reorder/move/resize 全部接到布局状态） -->
+    <ControlStage
+      data-cs-host
+      :placed="placedControls"
+      :template="CONTROL_STAGE_TEMPLATE"
+      :selected-id="selectedControlId"
+      @select="onStageSelect"
+      @reorder="onStageReorder"
+      @move="onStageMove"
+      @resize="onStageResize"
+    />
+
+    <nav class="as__tabs" data-as-studio-tabs>
+      <button type="button" v-for="tab in (['params', 'appearance', 'preview'] as const)" :key="tab"
+        class="as__tab" :class="{ 'is-active': studioTab === tab }" :data-as-studio-tab="tab" @click="studioTab = tab">
+        {{ { params: '参数', appearance: '外观', preview: '外观预览' }[tab] }}
+      </button>
+    </nav>
+
+    <!-- TAB 1：参数（控件属性检查器 + 未选中提示与已放置列表） -->
+    <div v-show="studioTab === 'params'" data-cs-tab-pane="params">
+      <ControlInspector
+        :type="selectedControlType"
+        :placed="selectedControl"
+        @update-props="onInspectorPatch"
+      />
+      <div class="as__group" data-cs-placed-list>
+        <div class="as__group-title">已放置控件（{{ placedControls.length }}）</div>
+        <div
+          v-for="item in placedControls"
+          :key="item.id"
+          class="as__prop"
+          :data-cs-placed-row="item.id"
+        >
+          <span class="as__prop-name">{{ item.typeId }} · {{ item.slot }}</span>
+          <button type="button" class="as__btn" :data-cs-placed-select="item.id" @click="selectedControlId = item.id">选中</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2：外观（既有 token / 元素 / 行为编辑区整体搬入） -->
+    <div v-show="studioTab === 'appearance'" data-cs-tab-pane="appearance">
     <nav class="as__tabs" data-as-tabs>
       <button type="button" v-for="tab in (['region', 'element', 'tokens', 'content'] as const)" :key="tab"
         class="as__tab" :class="{ 'is-active': activeTab === tab }" :data-as-tab="tab" @click="activeTab = tab">
@@ -604,6 +755,31 @@ function setComposerLayout(next: { slots: Array<{ id: string; control?: string }
         @update:model-value="setComposerLayout"
       />
     </div>
+    </div>
+
+    <!-- TAB 3：外观预览（模板库区搬入） -->
+    <div v-show="studioTab === 'preview'" data-cs-tab-pane="preview">
+      <div class="as__templates" data-as-templates>
+        <input class="as__input" data-as-template-name :value="templateName" placeholder="模板名" @input="templateName = eventValue($event)" />
+        <button type="button" class="as__btn" data-as-template-save @click="onSaveTemplate">存模板</button>
+        <select class="as__input" data-as-template-select :value="selectedTemplateId" @change="selectedTemplateId = eventValue($event)">
+          <option value="" disabled>选择模板…</option>
+          <option v-for="tpl in templates" :key="tpl.id" :value="tpl.id">{{ tpl.name }}</option>
+        </select>
+        <button type="button" class="as__btn" data-as-template-apply @click="onApplyTemplate">套用</button>
+      </div>
+    </div>
+
+    <ControlPaletteDock
+      data-cs-dock-host
+      :page="dockPage"
+      :library="libraryTypes"
+      :placed="placedControls"
+      :selected-id="selectedControlId"
+      @update:page="dockPage = $event"
+      @pick="onPickControl"
+      @select="selectPlaced"
+    />
 
     <datalist id="as-css-enums">
       <option v-for="opt in ['none', 'solid', 'dashed', 'flex', 'grid', 'block', 'inline-flex', 'center', 'flex-start', 'flex-end', 'space-between', 'left', 'right', 'auto', 'hidden', 'visible']" :key="opt" :value="opt"></option>
