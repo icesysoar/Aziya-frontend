@@ -149,7 +149,8 @@ export function ensureShellBrowserWindow(): BrowserWindow {
   w.on('restore', stopIdleSweep)
   w.on('closed', () => { stopIdleSweep(); shellWindow = null })
   const hash = `#/${SHELL_BROWSER_HASH}`
-  if (process.env.OPENAZIYA_DEV === '1') {
+  // 读主进程归一化后的 AZIYA_DEV（装机态已由 core-dev-policy 置空；不直接读 OPENAZIYA_DEV，防用户级残留把已装壳指到 dev server）
+  if (process.env.AZIYA_DEV === '1') {
     void w.loadURL(devUrl(hash))
   } else {
     // 项目根由 launcher-core 向上探测 package.json 得出（与 createWindow 同一份判据，不另算一遍）

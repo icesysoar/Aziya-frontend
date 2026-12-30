@@ -38,6 +38,8 @@ import { settingsFile, homeWorkspace } from './core-user-layout.ts'
 import { USER_DATA_OVERRIDE_ENV, resolveUserDataDir } from './core-userdata-isolation.ts'
 // GPU 子进程沙盒降级判据（唯一出处）：装机态直接进 main.cjs 不经 launch.ts，需默认仅降 GPU 沙盒防白屏
 import { decideGpuSandboxDowngrade } from './core-sandbox-policy.ts'
+// 开发态判据（唯一出处）：装机态必须忽略用户级残留的 AZIYA_DEV/OPENAZIYA_DEV，否则白屏（2026-12-30 实证）
+import { resolveDevMode } from './core-dev-policy.ts'
 // 单节点执行委托宿主（画布 → 主进程 → utilityProcess 受控进程 → 结果回传）
 import { createNodeDelegateHost, type NodeDelegateHost } from './node-delegate-host.ts'
 import { NODE_DELEGATE_IPC, NODE_DELEGATE_TARGET_TYPE } from './node-delegate.ts'
@@ -76,11 +78,13 @@ if (userDataResolution.isolated) {
   console.log(`[shell] userData 隔离：${userDataResolution.dir}（${USER_DATA_OVERRIDE_ENV}；与用户实例 profile 分开）`)
 }
 
-/* 开发态判据：OPENAZIYA_DEV=1（本仓既有的名字）或 AZIYA_DEV=1（开发态编排脚本递进来的名字）；两个名字都认是有原因的：除了 `src/scripts/windows-launcher.bat`，还有别的入口会直接拉；electron（不经 launch.cjs），那里只设了旧名 —— 只认新名会让那条路悄悄走进生产分支 */
-const IS_DEV = process.env.AZIYA_DEV === '1' || process.env.OPENAZIYA_DEV === '1'
-
 /* 装机态判据 —— **全仓只此一处**，下面每一处要用它的地方都读这一枚，不许再各写一遍 `app.isPackaged`；（2026-11-08 实测教训：8 处各写一遍时，判据一错就是八处一起错，且没人说得清哪一处是"真源"）；为什么不能只信 `app.isPackaged`：本机 Electron 44.5.1 实测 `electron .` 下；`app.isPackaged` 也返回 **true**（同一进程 `process.defaultApp=true`），与文档语义相反；只信它会把这台开发机当装机档，接着是这条会反复咬人的形状：装机档误判 → `AZIYA_PACKAGES_MODE=external`（外置包经 `aziya-package://` 一枚也 import 不进来；实测 148/148 全失败、`caps=0`）→ **节点包 0 枚** → 所有**只有节点包执行器**的节点；（如「用户输入」）被 `executeGraph` 静默降级成 `_passthrough`（只出 OUTPUT/ALL，声明过的；FORM 等端口根本不存在）→ 下游 `collectInputs` 拿到 `undefined` 直接跳过 → 表现为；「上游 done、下游空串」。同一判据还带崩另外两格：数据根建成空的（`AZIYA_PACKAGED=1`）、；后端去 spawn `<dist>\resources\node.exe`（开发机没这个文件，后端起不来）；正宗装机态 = 跑在打包后的 ASAR 里 **且** 不是被 `electron .` 当默认 App 拉起的；真装机 exe 的 `process.defaultApp` 是 undefined，两个判据同时成立才是装机档；`AZIYA_PACKAGES_MODE` 只能当排障口子，不许拿它当长期解法（那会把上面这条形状藏起来） */
 const IS_PACKAGED = app.isPackaged && process.defaultApp !== true
+
+/* 开发态判据（唯一出处 core-dev-policy.ts；2026-12-30 装机版白屏实证）：用户级环境变量残留 AZIYA_DEV/OPENAZIYA_DEV 会被装机版继承，旧写法只看 env ⇒ 已装壳 loadURL 到不存在的 dev server ⇒ 720×420 窗口永久白屏（连 index.html 骨架/看门狗都没机会跑）。装机档一律忽略这两个开关、只加载内置 dist；非装机档（electron . 等）照旧认 AZIYA_DEV=1 或 OPENAZIYA_DEV=1 */
+const devModeDecision = resolveDevMode(process.env as Record<string, string | undefined>, IS_PACKAGED)
+const IS_DEV = devModeDecision.dev
+if (devModeDecision.ignoredPackagedEnv) console.warn('[launcher] ' + devModeDecision.reason)
 
 /* CDP 调试口开关（2026-12-11 用户拍板方案 A）：**默认关闭**；开发者调试节点包/截屏时设环境变量 AZIYA_CDP_PORT=<端口> 显式开启。
  * appendSwitch 必须在 app ready 之前调用才有生效；开着时任何本机进程都能经 CDP 控制壳、读会话数据 —— 只允许调试会话临时设置，用完即关（不留常开）。 */
@@ -737,7 +741,7 @@ async function boot() {
   }
 
   // （实证：接管分流 13:37 提交、dist 停在 13:09，用户消息被旧界面静默吞掉且无告警）；只在生产模式检测（dev 走 vite 永远最新）；结论经 env → preload 透传渲染层挂横幅；装机态再排除一档：那一档 dist 在 app.asar 里、源码根本不在盘上 ⇒ 比出来的"陈旧"是假话
-  if (process.env.OPENAZIYA_DEV !== '1' && !IS_PACKAGED) {
+  if (!IS_DEV && !IS_PACKAGED) {
     try {
       const v = checkDistFreshness(PROJECT_ROOT)
       if (v.stale) {
