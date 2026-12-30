@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * 守卫：右栏顶部 HDA 预览舞台摆真实应用区块（三合一），外观/外观预览两页已移除，
+ * 守卫：右栏「参数」页内 HDA 预览舞台摆真实应用区块（三合一），外观/外观预览两页已移除，
  * 拖动/缩放写回 node.data.controlLayout / controlStage，参数统一进「参数」页。
  */
 import { readFileSync } from 'node:fs'
@@ -58,11 +58,13 @@ afterEach(() => {
 })
 
 describe('右栏精简：去掉外观与外观预览，参数统一进参数页', () => {
-  it('1. 页签只剩 参数/信息/设置；顶部舞台常驻且渲染真实区块，不再有旧外观两页的任何内容', async () => {
+  it('1. 页签只剩 参数/信息/设置；舞台并入参数页且渲染真实区块，不再有旧外观两页的任何内容', async () => {
     const w = mountPanel()
     expect(w.findAll('.rsp-tab').map((b) => b.text())).toEqual(['参数', '信息', '设置'])
     expect(w.find('.rsp-tab.is-on').text()).toBe('参数')
     expect(w.find('[data-rsp-hda-stage]').exists()).toBe(true)
+    // 舞台已并入「参数」页内容区（不再是面板顶部 #strip 里的常驻件）
+    expect(w.find('.rsp-content [data-rsp-hda-stage]').exists()).toBe(true)
     expect(w.find('[data-hs-stage]').exists()).toBe(true)
     expect(w.find('[data-rsp-style-pane]').exists()).toBe(false)
     expect(w.find('[data-hda-app-preview]').exists()).toBe(false)
@@ -219,6 +221,18 @@ describe('参数页统一', () => {
     expect(innerPatch[1].controlParts).toEqual([{ block: 'canonical::composer::1', part: 'composer.btn.send', x: 14, y: -6 }])
     // 别种类型的节点不被塞别人的偏移
     expect(events.some((e) => e[0] === 'inner_conv')).toBe(false)
+    w.unmount()
+  })
+
+  it('8. 信息页不再挂第二份节点内容预览：舞台已并入参数页承载真实内容', async () => {
+    const src = readFileSync(path.join(ROOT, 'src/ui-RightPanel.vue'), 'utf8')
+    expect(src).toContain('previewNode && !hasAppPreview')
+    const w = mountPanel()
+    await w.findAll('.rsp-tab')[1].trigger('click')
+    expect(w.find('.rsp-tab.is-on').text()).toBe('信息')
+    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
+    expect(w.find('.rsp-nodeview').exists()).toBe(false)
+    expect(w.find('.rsp-info-table').exists()).toBe(true)
     w.unmount()
   })
 })

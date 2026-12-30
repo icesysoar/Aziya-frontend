@@ -1378,8 +1378,67 @@ const MdText = defineComponent({
           </div>
           <div v-if="openMenu" class="rsp-parm-menu__backdrop" data-parm-menu-backdrop @click="closeMenus"></div>
         </div>
-        <!-- T6：右栏顶部 HDA 预览舞台（通用控件编排；停靠槽默认隐藏、拖动显形吸附） -->
-        <div v-if="hasAppPreview" class="rsp-stage" data-rsp-hda-stage>
+        <div v-if="tabs.length" class="azb__tabs rsp-tabs">
+          <button
+            v-for="tab in tabs"
+            :key="tab.value"
+            type="button"
+            class="azb__tab an-control-btn rsp-tab"
+            data-shell-control="button"
+            :class="{ 'is-on': activeTab === tab.value }"
+            @click="activeTab = tab.value"
+          >{{ tab.label }}</button>
+        </div>
+        <!-- 搜索行与左栏同一枚共享行（.azb__searchrow）：内衬/间距只此一处；搜索件本体仍是注册表 AnSearch —— 旧版把私有盒子套在它的根上（盒套盒）；与左栏长两种样子。住在 strip 里不跟正文滚。 -->
+        <PanelFrameSearchRow v-if="showParamSearch" class="azb__searchrow rsp-search-row">
+          <AnSearch
+            v-model="searchQuery"
+            class="azb__search rsp-search"
+            placeholder="搜索参数…"
+            aria-label="搜索参数"
+          />
+          <PanelFrameActionButton
+            v-if="sectionCount > 1"
+            type="button"
+            class="azb__btn an-control-btn rsp-header-action"
+            data-shell-control="button"
+            :title="allCollapsed ? '全部展开' : '全部折叠'"
+            @click="toggleAllSections"
+          >{{ allCollapsed ? '全部展开' : '全部折叠' }}</PanelFrameActionButton>
+        </PanelFrameSearchRow>
+      </template>
+
+      <!-- 内容区 -->
+      <div class="rsp-content">
+        <!-- 宿主自带内容 (board/app 模式经 #content 槽注入, 保 renderer / node-event 原样) -->
+        <slot name="content" :tab="activeTab"></slot>
+        <template v-if="!$slots.content">
+        <!-- ✅ 统一能力包字段渲染 (节点能力包 / 编辑态板块共用 CapabilityPanel; 应用态为只读卡片) -->
+        <template v-if="(activeTab === 'parameters' || activeTab === 'board') && panelMode !== 'app'">
+        <!-- 多选（node 模式）: ComfyUI 此场景按节点分节编辑，我们先诚实列出 + 说清单节点编辑未做 -->
+        <div v-if="panelMode === 'node' && selectedNodes.length > 1" class="rsp-multisel" :style="panelFrameStyle('gap')">
+          <div class="rsp-section-title">选中 {{ selectedNodes.length }} 个节点</div>
+          <PanelFrameRow
+            v-for="n in selectedNodes"
+            :key="n.id"
+            class="rsp-node-item"
+          >
+            <span class="rsp-node-type">{{ resolveNodeTitle(n) }}</span>
+            <span class="rsp-node-id">{{ n.type }}</span>
+          </PanelFrameRow>
+          <div class="rsp-hint">属性栏暂支持单节点编辑 —— 点选其中一颗改它的参数</div>
+        </div>
+
+        <template v-else-if="panelMode === 'node' && rightNodeError">
+          <!-- 报错节点：右侧属性栏同样显示统一错误视图（不再说“无输入”） -->
+          <div class="rsp-nodeerror">
+            <NodeErrorView :data="rightNodeError" />
+          </div>
+        </template>
+
+        <template v-else>
+        <!-- T6：HDA 预览舞台并入「参数」页顶部（不再常驻面板顶部；停靠槽默认隐藏、拖动显形吸附） -->
+        <div v-if="activeTab === 'parameters' && hasAppPreview" class="rsp-stage" data-rsp-hda-stage>
           <div class="rsp-stage__head">
             <span class="rsp-stage__name">HDA 预览</span>
             <label class="rsp-stage__scale">
@@ -1450,65 +1509,6 @@ const MdText = defineComponent({
             </template>
           </HdaStage>
         </div>
-        <div v-if="tabs.length" class="azb__tabs rsp-tabs">
-          <button
-            v-for="tab in tabs"
-            :key="tab.value"
-            type="button"
-            class="azb__tab an-control-btn rsp-tab"
-            data-shell-control="button"
-            :class="{ 'is-on': activeTab === tab.value }"
-            @click="activeTab = tab.value"
-          >{{ tab.label }}</button>
-        </div>
-        <!-- 搜索行与左栏同一枚共享行（.azb__searchrow）：内衬/间距只此一处；搜索件本体仍是注册表 AnSearch —— 旧版把私有盒子套在它的根上（盒套盒）；与左栏长两种样子。住在 strip 里不跟正文滚。 -->
-        <PanelFrameSearchRow v-if="showParamSearch" class="azb__searchrow rsp-search-row">
-          <AnSearch
-            v-model="searchQuery"
-            class="azb__search rsp-search"
-            placeholder="搜索参数…"
-            aria-label="搜索参数"
-          />
-          <PanelFrameActionButton
-            v-if="sectionCount > 1"
-            type="button"
-            class="azb__btn an-control-btn rsp-header-action"
-            data-shell-control="button"
-            :title="allCollapsed ? '全部展开' : '全部折叠'"
-            @click="toggleAllSections"
-          >{{ allCollapsed ? '全部展开' : '全部折叠' }}</PanelFrameActionButton>
-        </PanelFrameSearchRow>
-      </template>
-
-      <!-- 内容区 -->
-      <div class="rsp-content">
-        <!-- 宿主自带内容 (board/app 模式经 #content 槽注入, 保 renderer / node-event 原样) -->
-        <slot name="content" :tab="activeTab"></slot>
-        <template v-if="!$slots.content">
-        <!-- ✅ 统一能力包字段渲染 (节点能力包 / 编辑态板块共用 CapabilityPanel; 应用态为只读卡片) -->
-        <template v-if="(activeTab === 'parameters' || activeTab === 'board') && panelMode !== 'app'">
-        <!-- 多选（node 模式）: ComfyUI 此场景按节点分节编辑，我们先诚实列出 + 说清单节点编辑未做 -->
-        <div v-if="panelMode === 'node' && selectedNodes.length > 1" class="rsp-multisel" :style="panelFrameStyle('gap')">
-          <div class="rsp-section-title">选中 {{ selectedNodes.length }} 个节点</div>
-          <PanelFrameRow
-            v-for="n in selectedNodes"
-            :key="n.id"
-            class="rsp-node-item"
-          >
-            <span class="rsp-node-type">{{ resolveNodeTitle(n) }}</span>
-            <span class="rsp-node-id">{{ n.type }}</span>
-          </PanelFrameRow>
-          <div class="rsp-hint">属性栏暂支持单节点编辑 —— 点选其中一颗改它的参数</div>
-        </div>
-
-        <template v-else-if="panelMode === 'node' && rightNodeError">
-          <!-- 报错节点：右侧属性栏同样显示统一错误视图（不再说“无输入”） -->
-          <div class="rsp-nodeerror">
-            <NodeErrorView :data="rightNodeError" />
-          </div>
-        </template>
-
-        <template v-else>
         <!-- 默认参数页：未选中区块时 = 节点"!"页/应用模块同一 NodePagePanel（统一渲染入口） -->
         <div v-if="showUnifiedDefaultParam" class="rsp-unified-param" data-rsp-unified-param>
           <NodePagePanel :node="blueprintSelf!.node" embedded />
@@ -1578,8 +1578,8 @@ const MdText = defineComponent({
       <div v-if="activeTab === 'info'" class="rsp-info">
         <div class="rsp-section-title">{{ panelMode === 'node' ? '节点信息' : '板块信息' }}</div>
         <template v-if="panelMode === 'node' && subjectNode">
-          <!-- B4：节点内容预览从参数页移到信息页（默认折叠），参数页只留固定规则的参数树 -->
-          <div v-if="previewNode" class="rsp-nodeview">
+          <!-- B4：节点内容预览从参数页移到信息页（默认折叠），参数页只留固定规则的参数树；HDA 蓝图态下参数页舞台已承载真实内容，这里不再挂第二份（同一区块不许出现三次） -->
+          <div v-if="previewNode && !hasAppPreview" class="rsp-nodeview">
             <div class="rsp-section-head" @click="collapsed.nodeview = !collapsed.nodeview">
               <span class="rsp-section-chevron" :class="{ 'is-collapsed': collapsed.nodeview }">▾</span>
               <span class="rsp-section-label">节点内容</span>
