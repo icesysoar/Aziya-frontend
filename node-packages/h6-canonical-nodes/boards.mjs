@@ -3,7 +3,7 @@ import { H6_SESSION_LIST_APPEARANCE, H6_CONVERSATION_APPEARANCE, H6_COMPOSER_APP
 import { NEUTRAL_PRESET_ID, ELEMENT_STYLES, PRESET_LAYOUTS } from './preset-styles.mjs'
 import { migrateBase } from './migrate-base.mjs'
 import { mixOf, resolveBoardStyle } from './parts.mjs'
-import { blockAppearanceOf, resolveElementAppearance, normalizeComposerLayout } from './block-appearance.mjs'
+import { blockAppearanceOf, resolveElementAppearance, normalizeComposerLayout, compileAppearanceCss } from './block-appearance.mjs'
 
 export const BOARD_TYPES = {
   sessionList: 'canonical::session-list::1',
@@ -57,11 +57,12 @@ function appearanceVarsCss(style) {
   return out
 }
 
-/** 板块外观：把 style.css 每条规则的选择器限定到 [data-h6-block-appearance="<块>"] 作用域 */
-export function scopeBlockCss(css, block) {
+/** 板块外观：把 style.css 每条规则的选择器限定到 [data-h6-block-appearance="<作用域>"]；scopeId 缺省=block（现状） */
+export function scopeBlockCss(css, block, scopeId) {
   const source = typeof css === 'string' ? css : ''
   if (!source.trim()) return ''
-  const scope = `[data-h6-block-appearance="${block}"]`
+  const scopeKey = scopeId === undefined || scopeId === null ? block : scopeId
+  const scope = `[data-h6-block-appearance="${scopeKey}"]`
   const rules = []
   const ruleRe = /([^{}]+)\{([^{}]*)\}/g
   let match = ruleRe.exec(source)
@@ -84,14 +85,17 @@ export function scopeBlockCss(css, block) {
 }
 
 /** 板块外观根元素：统一类名/块标记/基础布局 + 变量 + 作用域 CSS 标签 */
-function appearanceRoot(h, block, style, panel) {
-  const scoped = scopeBlockCss(style && style.style && style.style.css, block)
+function appearanceRoot(h, block, style, panel, scopeId) {
+  // 全量可调：裸 CSS 沿用 scopeBlockCss，tokens/regions/elements 由 compileAppearanceCss 编译成作用域规则
+  const explicitCss = scopeBlockCss(style && style.style && style.style.css, block, scopeId)
+  const compiledCss = compileAppearanceCss(style && style.descriptor, block, scopeId)
+  const scoped = [explicitCss, compiledCss].filter(Boolean).join('\n')
   const cssNode = scoped ? h('style', { 'data-h6-block-appearance-css': '' }, scoped) : null
   const varsCss = appearanceVarsCss(style)
   const rootStyle = 'height:100%;min-height:0;display:flex;flex-direction:column;' + varsCss
   const props = {
     class: 'h6-block-appearance',
-    'data-h6-block-appearance': block,
+    'data-h6-block-appearance': scopeId === undefined || scopeId === null ? block : scopeId,
     'style': rootStyle,
   }
   // 兼容既有断言：壳面板根上的 data-wb-* 结构属性同步到外观根，旧读法仍能读到

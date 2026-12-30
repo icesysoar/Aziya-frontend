@@ -97,6 +97,7 @@ import { formatParmInterfaceField, hdaParmError, hdaTypeParmInterface } from './
 import { saveHdaTypeParmInterface } from './hda-parm-interface-sync.ts'
 import BoardShell from '../node-packages/common/BoardShell.vue'
 import BlockAppearanceEditor from './ui-BlockAppearanceEditor.vue'
+import AppearanceStudio from './ui-AppearanceStudio.vue'
 // C4：面板壳共享件（标题 / 动作钮 / 搜索行 / 空态 / 行 / 间距 / 圆角）
 import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameRow, PanelFrameSearchRow, PanelFrameTitle, panelFrameStyle } from './ui-panel-frame.ts'
 interface RightNode { id: string; type?: string; selected?: boolean; data?: any; position?: any; [k: string]: any }
@@ -235,6 +236,8 @@ const appearanceEditTargetId = computed(() => {
 /** 4 个规范板块（canonical::*）才允许编辑板块外观 */
 const isCanonicalAppearanceBlock = (type: unknown): boolean =>
   typeof type === 'string' && type.startsWith('canonical::')
+/** 外观编辑模式：四层（兼容既有入口）与全量工作台（区域/元素/全局 token 逐项可调） */
+const appearanceEditorMode = ref<'four-layer' | 'studio'>('four-layer')
 /** 编辑器上抛的描述符走既有 update-node-meta（宿主 patchNodeData）写回 node.data.blockAppearance；不碰 h6PresetId / h6Mix */
 function onBlockAppearanceUpdate(next: Record<string, unknown> | null) {
   const targetId = appearanceEditTargetId.value
@@ -1309,8 +1312,31 @@ const MdText = defineComponent({
           >
             <div class="rsp-app-preview__label">{{ b.label }}</div>
             <component :is="AppPreviewBlockHost" :block="b" />
+            <div v-if="appearanceEditTargetId && isCanonicalAppearanceBlock(b.type)" class="rsp-appearance-mode" data-appearance-editor-mode>
+              <button
+                type="button"
+                class="azb__btn"
+                :class="{ 'is-active': appearanceEditorMode === 'four-layer' }"
+                data-appearance-mode-four-layer
+                @click="appearanceEditorMode = 'four-layer'"
+              >四层编辑</button>
+              <button
+                type="button"
+                class="azb__btn"
+                :class="{ 'is-active': appearanceEditorMode === 'studio' }"
+                data-appearance-mode-studio
+                @click="appearanceEditorMode = 'studio'"
+              >全量外观</button>
+            </div>
+            <AppearanceStudio
+              v-if="appearanceEditTargetId && isCanonicalAppearanceBlock(b.type) && appearanceEditorMode === 'studio'"
+              :block-type="b.type"
+              :block-label="b.label"
+              :value="b.blockAppearance ?? null"
+              @update="onBlockAppearanceUpdate"
+            />
             <BlockAppearanceEditor
-              v-if="appearanceEditTargetId && isCanonicalAppearanceBlock(b.type)"
+              v-if="appearanceEditTargetId && isCanonicalAppearanceBlock(b.type) && appearanceEditorMode === 'four-layer'"
               :block-type="b.type"
               :block-label="b.label"
               :preset-id="b.presetId"
@@ -2214,4 +2240,20 @@ const MdText = defineComponent({
 .rsp-node-item--selected { background: var(--an-bg-soft); }
 .rsp-node-type { color: var(--an-card-foreground); }
 .rsp-node-id { color: var(--an-muted-foreground); }
+.rsp-appearance-mode { display: flex; padding: 4px 0; }
+.rsp-appearance-mode button {
+  margin-inline-end: 4px;
+  padding: 3px 10px;
+  background: var(--an-bg-soft);
+  color: var(--an-muted-foreground);
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-sm, 6px);
+  font: var(--an-font-caption);
+  cursor: pointer;
+}
+.rsp-appearance-mode button.is-active {
+  color: var(--an-card-foreground);
+  border-color: var(--an-primary);
+  font-weight: 600;
+}
 </style>

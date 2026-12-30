@@ -13,7 +13,7 @@ const PART_ENUMS = {
   radius: ['none', 'sm', 'md', 'lg'],
 }
 
-const TEXT_KEYS = [
+export const TEXT_KEYS = [
   'placeholder',
   'sendLabel',
   'approvalLabel',
@@ -470,6 +470,229 @@ function cleanElementText(raw) {
   return Object.keys(out).length ? out : undefined
 }
 
+/** 全量可调 CSS 属性白名单：每项 { prop, kind }，编辑器与编译器共用同一份真源 */
+export const APPEARANCE_CSS_PROPS = Object.freeze([
+  { prop: 'color', kind: 'color' },
+  { prop: 'background', kind: 'color' },
+  { prop: 'background-color', kind: 'color' },
+  { prop: 'border', kind: 'text' },
+  { prop: 'border-color', kind: 'color' },
+  { prop: 'border-width', kind: 'length' },
+  { prop: 'border-style', kind: 'enum', options: ['none', 'solid', 'dashed', 'dotted', 'double'] },
+  { prop: 'border-radius', kind: 'length' },
+  { prop: 'box-shadow', kind: 'text' },
+  { prop: 'outline', kind: 'text' },
+  { prop: 'opacity', kind: 'number' },
+  { prop: 'padding', kind: 'length' },
+  { prop: 'padding-top', kind: 'length' },
+  { prop: 'padding-right', kind: 'length' },
+  { prop: 'padding-bottom', kind: 'length' },
+  { prop: 'padding-left', kind: 'length' },
+  { prop: 'margin', kind: 'length' },
+  { prop: 'margin-top', kind: 'length' },
+  { prop: 'margin-right', kind: 'length' },
+  { prop: 'margin-bottom', kind: 'length' },
+  { prop: 'margin-left', kind: 'length' },
+  { prop: 'gap', kind: 'length' },
+  { prop: 'row-gap', kind: 'length' },
+  { prop: 'column-gap', kind: 'length' },
+  { prop: 'width', kind: 'length' },
+  { prop: 'min-width', kind: 'length' },
+  { prop: 'max-width', kind: 'length' },
+  { prop: 'height', kind: 'length' },
+  { prop: 'min-height', kind: 'length' },
+  { prop: 'max-height', kind: 'length' },
+  { prop: 'font-family', kind: 'text' },
+  { prop: 'font-size', kind: 'length' },
+  { prop: 'font-weight', kind: 'number' },
+  { prop: 'line-height', kind: 'text' },
+  { prop: 'letter-spacing', kind: 'length' },
+  { prop: 'text-align', kind: 'enum', options: ['left', 'center', 'right', 'justify', 'start', 'end'] },
+  { prop: 'text-decoration', kind: 'text' },
+  { prop: 'white-space', kind: 'enum', options: ['normal', 'nowrap', 'pre', 'pre-wrap', 'pre-line'] },
+  { prop: 'display', kind: 'enum', options: ['none', 'block', 'inline', 'inline-block', 'flex', 'inline-flex', 'grid', 'contents'] },
+  { prop: 'flex-direction', kind: 'enum', options: ['row', 'row-reverse', 'column', 'column-reverse'] },
+  { prop: 'flex-wrap', kind: 'enum', options: ['nowrap', 'wrap', 'wrap-reverse'] },
+  { prop: 'align-items', kind: 'enum', options: ['stretch', 'flex-start', 'center', 'flex-end', 'baseline'] },
+  { prop: 'justify-content', kind: 'enum', options: ['flex-start', 'center', 'flex-end', 'space-between', 'space-around', 'space-evenly'] },
+  { prop: 'overflow', kind: 'enum', options: ['visible', 'hidden', 'auto', 'scroll', 'clip'] },
+  { prop: 'position', kind: 'enum', options: ['static', 'relative', 'absolute', 'sticky', 'fixed'] },
+  { prop: 'top', kind: 'length' },
+  { prop: 'right', kind: 'length' },
+  { prop: 'bottom', kind: 'length' },
+  { prop: 'left', kind: 'length' },
+  { prop: 'z-index', kind: 'number' },
+  { prop: 'transform', kind: 'text' },
+  { prop: 'transition', kind: 'text' },
+  { prop: 'cursor', kind: 'enum', options: ['auto', 'pointer', 'default', 'text', 'grab', 'not-allowed', 'move'] },
+  { prop: 'filter', kind: 'text' },
+  { prop: 'backdrop-filter', kind: 'text' },
+  { prop: 'fill', kind: 'color' },
+  { prop: 'stroke', kind: 'color' },
+])
+const APPEARANCE_CSS_PROP_MAP = new Map(APPEARANCE_CSS_PROPS.map((spec) => [spec.prop, spec]))
+const CSS_DANGEROUS_RE = /[;{}<>]|<\/style|<script|@import|expression\s*\(|javascript\s*:|vbscript\s*:|data\s*:|url\s*\(/i
+const CSS_COLOR_RE = /^(?:#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|(?:rgb|rgba|hsl|hsla|color-mix|var)\([^()]*\)|(?:transparent|currentcolor|inherit|initial|unset|none))$/i
+const CSS_BOX_SHADOW_RE = /^(?:none|(?:inset\s+)?(?:-?(?:\d+|\d*\.\d+)(?:px|rem|em|%)?\s+){2,4}(?:#[0-9a-f]{3,8}|(?:rgb|rgba|hsl|hsla|var)\([^()]*\)))$/i
+const CSS_GENERIC_RE = /^(?:calc|clamp|min|max|var|cubic-bezier|color-mix|blur|brightness|contrast|drop-shadow)\([^()]*\)$/i
+
+function cleanCssDeclarationValue(prop, raw) {
+  if (typeof raw !== 'string') return undefined
+  const value = raw.trim()
+  if (!value || value.length > 160 || CSS_DANGEROUS_RE.test(value)) return undefined
+  const spec = APPEARANCE_CSS_PROP_MAP.get(prop)
+  if (!spec) return undefined
+  if (spec.kind === 'enum') return spec.options.includes(value.toLowerCase()) ? value.toLowerCase() : undefined
+  if (spec.kind === 'number') {
+    const num = Number(value)
+    return Number.isFinite(num) ? String(num) : undefined
+  }
+  if (spec.kind === 'length') return isCssLengthValue(value) ? value : undefined
+  if (spec.kind === 'color') return CSS_COLOR_RE.test(value) ? value : undefined
+  if (prop === 'box-shadow' || prop === 'filter' || prop === 'backdrop-filter') {
+    return CSS_BOX_SHADOW_RE.test(value) || CSS_GENERIC_RE.test(value) || value === 'none' ? value : undefined
+  }
+  if (prop === 'font-family') {
+    return /^[\w\s,'"-]+$/.test(value) && value.length <= 160 ? value : undefined
+  }
+  if (prop === 'line-height' || prop === 'transition' || prop === 'transform' || prop === 'outline' || prop === 'border' || prop === 'text-decoration') {
+    return /^[\w\s,'"%./()+-]+$/.test(value) && !CSS_DANGEROUS_RE.test(value) ? value : undefined
+  }
+  return undefined
+}
+
+function cleanCssDeclMap(raw) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  for (const prop of Object.keys(raw)) {
+    const value = cleanCssDeclarationValue(prop, raw[prop])
+    if (value !== undefined) out[prop] = value
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+/** 全量视觉 token：在板块作用域覆盖壳 --an-wb-* / --an-* 变量，真实版面逐项跟随 */
+export const APPEARANCE_TOKEN_SPECS = Object.freeze([
+  { key: 'surface', cssVar: '--an-wb-surface', kind: 'color', label: '主背景', group: '颜色' },
+  { key: 'surfaceSoft', cssVar: '--an-wb-surface-soft', kind: 'color', label: '柔背景', group: '颜色' },
+  { key: 'card', cssVar: '--an-wb-card', kind: 'color', label: '卡片背景', group: '颜色' },
+  { key: 'text', cssVar: '--an-wb-text', kind: 'color', label: '主文字', group: '颜色' },
+  { key: 'textMuted', cssVar: '--an-wb-text-muted', kind: 'color', label: '次文字', group: '颜色' },
+  { key: 'textSubtle', cssVar: '--an-wb-text-subtle', kind: 'color', label: '弱文字', group: '颜色' },
+  { key: 'border', cssVar: '--an-wb-border', kind: 'color', label: '边框', group: '颜色' },
+  { key: 'borderStrong', cssVar: '--an-wb-border-strong', kind: 'color', label: '强边框', group: '颜色' },
+  { key: 'hover', cssVar: '--an-wb-hover', kind: 'color', label: '悬停底色', group: '颜色' },
+  { key: 'selected', cssVar: '--an-wb-selected', kind: 'color', label: '选中底色', group: '颜色' },
+  { key: 'inputBg', cssVar: '--an-wb-input-bg', kind: 'color', label: '输入框底色', group: '颜色' },
+  { key: 'inputBorder', cssVar: '--an-wb-input-border', kind: 'color', label: '输入框边框', group: '颜色' },
+  { key: 'inputPlaceholder', cssVar: '--an-wb-input-placeholder', kind: 'color', label: '占位文字', group: '颜色' },
+  { key: 'accent', cssVar: '--an-wb-accent', kind: 'color', label: '强调色', group: '颜色' },
+  { key: 'accentFg', cssVar: '--an-wb-accent-fg', kind: 'color', label: '强调前景', group: '颜色' },
+  { key: 'success', cssVar: '--an-wb-success', kind: 'color', label: '成功', group: '颜色' },
+  { key: 'warning', cssVar: '--an-wb-warning', kind: 'color', label: '警告', group: '颜色' },
+  { key: 'danger', cssVar: '--an-wb-danger', kind: 'color', label: '危险', group: '颜色' },
+  { key: 'emptyText', cssVar: '--an-wb-empty-text', kind: 'color', label: '空态文字', group: '颜色' },
+  { key: 'tabbarBg', cssVar: '--an-wb-tabbar-bg', kind: 'color', label: '标签栏底色', group: '颜色' },
+  { key: 'tabActiveBg', cssVar: '--an-wb-tab-active-bg', kind: 'color', label: '活动标签底色', group: '颜色' },
+  { key: 'badgeBg', cssVar: '--an-wb-badge-bg', kind: 'color', label: '徽标底色', group: '颜色' },
+  { key: 'badgeBorder', cssVar: '--an-wb-badge-border', kind: 'color', label: '徽标边框', group: '颜色' },
+  { key: 'badgeFg', cssVar: '--an-wb-badge-fg', kind: 'color', label: '徽标文字', group: '颜色' },
+  { key: 'kbdBg', cssVar: '--an-wb-kbd-bg', kind: 'color', label: '键帽底色', group: '颜色' },
+  { key: 'kbdBorder', cssVar: '--an-wb-kbd-border', kind: 'color', label: '键帽边框', group: '颜色' },
+  { key: 'kbdFg', cssVar: '--an-wb-kbd-fg', kind: 'color', label: '键帽文字', group: '颜色' },
+  { key: 'codeBg', cssVar: '--an-wb-code-bg', kind: 'color', label: '代码底色', group: '颜色' },
+  { key: 'commitBg', cssVar: '--an-wb-commit-bg', kind: 'color', label: '提交键底色', group: '颜色' },
+  { key: 'commitFg', cssVar: '--an-wb-commit-fg', kind: 'color', label: '提交键文字', group: '颜色' },
+  { key: 'commitHint', cssVar: '--an-wb-commit-hint', kind: 'color', label: '提交提示', group: '颜色' },
+  { key: 'commitDivider', cssVar: '--an-wb-commit-divider', kind: 'color', label: '提交分隔线', group: '颜色' },
+  { key: 'graphLine', cssVar: '--an-wb-graph-line', kind: 'color', label: '图形线', group: '颜色' },
+  { key: 'radiusXs', cssVar: '--an-radius-xs', kind: 'length', label: '圆角 XS', group: '度量' },
+  { key: 'radiusSm', cssVar: '--an-radius-sm', kind: 'length', label: '圆角 SM', group: '度量' },
+  { key: 'radiusMd', cssVar: '--an-radius-md', kind: 'length', label: '圆角 MD', group: '度量' },
+  { key: 'radiusLg', cssVar: '--an-radius-lg', kind: 'length', label: '圆角 LG', group: '度量' },
+  { key: 'radiusXl', cssVar: '--an-radius-xl', kind: 'length', label: '圆角 XL', group: '度量' },
+  { key: 'radiusPanel', cssVar: '--an-radius-panel', kind: 'length', label: '面板圆角', group: '度量' },
+  { key: 'space1', cssVar: '--an-space-1', kind: 'length', label: '间距 1', group: '度量' },
+  { key: 'space2', cssVar: '--an-space-2', kind: 'length', label: '间距 2', group: '度量' },
+  { key: 'space3', cssVar: '--an-space-3', kind: 'length', label: '间距 3', group: '度量' },
+  { key: 'space4', cssVar: '--an-space-4', kind: 'length', label: '间距 4', group: '度量' },
+  { key: 'space5', cssVar: '--an-space-5', kind: 'length', label: '间距 5', group: '度量' },
+  { key: 'space6', cssVar: '--an-space-6', kind: 'length', label: '间距 6', group: '度量' },
+  { key: 'fontSizeXs', cssVar: '--an-wb-font-size-xs', kind: 'length', label: '字号 XS', group: '排版' },
+  { key: 'fontSizeSm', cssVar: '--an-wb-font-size-sm', kind: 'length', label: '字号 SM', group: '排版' },
+  { key: 'fontSizeBase', cssVar: '--an-wb-font-size-base', kind: 'length', label: '字号正文', group: '排版' },
+  { key: 'fontSizeLg', cssVar: '--an-wb-font-size-lg', kind: 'length', label: '字号 LG', group: '排版' },
+  { key: 'fontSizeXl', cssVar: '--an-wb-font-size-xl', kind: 'length', label: '标题字号', group: '排版' },
+  { key: 'fontFamily', cssVar: '--an-wb-font-family', kind: 'text', label: '正文字体', group: '排版' },
+  { key: 'fontFamilyMono', cssVar: '--an-wb-font-family-mono', kind: 'text', label: '等宽字体', group: '排版' },
+  { key: 'lineHeight', cssVar: '--an-wb-line-height', kind: 'text', label: '行高', group: '排版' },
+  { key: 'sidebarWidth', cssVar: '--an-wb-sidebar-width', kind: 'length', label: '会话导航宽', group: '布局' },
+  { key: 'contextWidth', cssVar: '--an-wb-context-width', kind: 'length', label: '上下文栏宽', group: '布局' },
+  { key: 'composerMaxWidth', cssVar: '--an-wb-composer-max-width', kind: 'length', label: '输入框最大宽', group: '布局' },
+  { key: 'headerHeight', cssVar: '--an-wb-header-height', kind: 'length', label: '头部高度', group: '布局' },
+  { key: 'navHeight', cssVar: '--an-wb-nav-height', kind: 'length', label: '导航行高', group: '布局' },
+  { key: 'composerHeight', cssVar: '--an-wb-composer-height', kind: 'length', label: '输入框高度', group: '布局' },
+  { key: 'transitionMs', cssVar: '--an-wb-transition-ms', kind: 'length', label: '过渡时长', group: '动效' },
+])
+const TOKEN_SPEC_MAP = new Map(APPEARANCE_TOKEN_SPECS.map((spec) => [spec.key, spec]))
+
+function cleanTokenValue(spec, raw) {
+  if (typeof raw !== 'string') return undefined
+  const value = raw.trim()
+  if (!value || value.length > 160 || CSS_DANGEROUS_RE.test(value)) return undefined
+  if (spec.kind === 'color') return CSS_COLOR_RE.test(value) ? value : undefined
+  if (spec.kind === 'length') return isCssLengthValue(value) ? value : undefined
+  return /^[\w\s,'"%./()+-]+$/.test(value) ? value : undefined
+}
+
+function cleanTokens(raw) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  for (const key of Object.keys(raw)) {
+    const spec = TOKEN_SPEC_MAP.get(key)
+    if (!spec) continue
+    const value = cleanTokenValue(spec, raw[key])
+    if (value !== undefined) out[key] = value
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+/** 区域级全量样式：与真实面板 data-az-region 标记一一对应 */
+export const APPEARANCE_REGIONS = Object.freeze([
+  { id: 'startPage', label: '开始页', block: 'conversation' },
+  { id: 'sessionNav', label: '会话导航', block: 'sessionList' },
+  { id: 'sessionList', label: '会话列表', block: 'sessionList' },
+  { id: 'conversation', label: '主对话', block: 'conversation' },
+  { id: 'composer', label: '输入栏', block: 'composer' },
+  { id: 'composerInput', label: '输入框', block: 'composer' },
+  { id: 'composerActions', label: '输入工具行', block: 'composer' },
+  { id: 'context', label: '上下文面板', block: 'context' },
+  { id: 'tabs', label: '标签栏', block: 'conversation' },
+  { id: 'menu', label: '下拉菜单', block: 'composer' },
+])
+const APPEARANCE_REGION_IDS = new Set(APPEARANCE_REGIONS.map((r) => r.id))
+
+function cleanRegionEntry(raw) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  if (typeof raw.visible === 'boolean') out.visible = raw.visible
+  if (typeof raw.order === 'number' && Number.isFinite(raw.order)) out.order = raw.order
+  const css = cleanCssDeclMap(raw.css)
+  if (css) out.css = css
+  return Object.keys(out).length ? out : undefined
+}
+
+function cleanRegions(raw) {
+  if (!isPlainObject(raw)) return undefined
+  const out = {}
+  for (const id of Object.keys(raw)) {
+    if (!APPEARANCE_REGION_IDS.has(id)) continue
+    const entry = cleanRegionEntry(raw[id])
+    if (entry) out[id] = entry
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
 function cleanElementEntry(id, raw) {
   if (!isPlainObject(raw)) return undefined
   const shapes = ELEMENT_SHAPE_ENUMS[id]
@@ -483,6 +706,13 @@ function cleanElementEntry(id, raw) {
   if (typeof raw.visible === 'boolean') out.visible = raw.visible
   const style = cleanStyle(raw.style)
   if (style) out.style = style
+  // 全量 CSS 属性与悬停/点击态：与 geometry/style 互不冲突，编译器统一并入元素规则
+  const css = cleanCssDeclMap(raw.css)
+  if (css) out.css = css
+  const hover = cleanCssDeclMap(raw.hover)
+  if (hover) out.hover = hover
+  const active = cleanCssDeclMap(raw.active)
+  if (active) out.active = active
   return Object.keys(out).length ? out : undefined
 }
 
@@ -524,6 +754,9 @@ export function resolveElementAppearance(descriptor, presetStyles = {}) {
       if (Object.keys(vars).length) style.vars = vars
       if (css) style.css = css
       if (Object.keys(style).length) resolved.style = style
+      if (entry.css) resolved.css = entry.css
+      if (entry.hover) resolved.hover = entry.hover
+      if (entry.active) resolved.active = entry.active
       elements[id] = resolved
     }
   }
@@ -557,10 +790,104 @@ export function normalizeBlockAppearance(raw) {
   if (style) out.style = style
   const elements = cleanElements(raw.elements)
   if (elements) out.elements = elements
+  const tokens = cleanTokens(raw.tokens)
+  if (tokens) out.tokens = tokens
+  const regions = cleanRegions(raw.regions)
+  if (regions) out.regions = regions
   const layers = cleanLayers(raw)
   if (layers) Object.assign(out, layers)
 
   return Object.keys(out).length ? out : null
+}
+
+function cssDeclBlock(selector, decls, suffix = '', important = false) {
+  const body = Object.keys(decls)
+    .map((prop) => `${prop}:${decls[prop]}${important ? '!important' : ''}`)
+    .join(';')
+  return body ? `${selector}${suffix}{${body}}` : ''
+}
+
+function elementGeometryDecls(entry) {
+  const geo = entry && isPlainObject(entry.geometry) ? entry.geometry : null
+  if (!geo) return {}
+  const out = {}
+  const radius = geo.radius
+  if (typeof radius === 'string') {
+    if (GEOMETRY_RADIUS_ENUMS.includes(radius)) {
+      const map = { none: '0', sm: '4px', md: '8px', lg: '12px', xl: '16px', pill: '999px' }
+      out['border-radius'] = map[radius] || radius
+    } else if (isCssLengthValue(radius)) out['border-radius'] = radius
+  } else if (typeof radius === 'number' && Number.isFinite(radius)) out['border-radius'] = `${radius}px`
+  for (const key of ['height', 'width', 'gap']) {
+    const v = cleanSizeValue(geo[key])
+    if (v !== undefined) out[key] = typeof v === 'number' ? `${v}px` : v
+  }
+  return out
+}
+
+/**
+ * 全量外观编译：把 tokens / regions / elements 编译成限定在板块作用域内的 CSS。
+ * 纯函数、无副作用；没有可编译内容时返回空串（不改变既有板块外观）。
+ */
+export function compileAppearanceCss(raw, block, scopeId) {
+  const descriptor = normalizeBlockAppearance(raw)
+  if (!descriptor) return ''
+  const scopeKey = scopeId === undefined || scopeId === null ? block : scopeId
+  const scope = `[data-h6-block-appearance="${String(scopeKey || 'sessionList').replace(/[^a-z0-9_-]/gi, '')}"]`
+  const rules = []
+
+  if (isPlainObject(descriptor.tokens)) {
+    const decls = {}
+    for (const key of Object.keys(descriptor.tokens)) {
+      const spec = TOKEN_SPEC_MAP.get(key)
+      if (spec) decls[spec.cssVar] = descriptor.tokens[key]
+    }
+    const rule = cssDeclBlock(scope, decls)
+    if (rule) rules.push(rule)
+  }
+
+  if (isPlainObject(descriptor.regions)) {
+    for (const id of Object.keys(descriptor.regions)) {
+      const entry = descriptor.regions[id]
+      if (!isPlainObject(entry)) continue
+      const selector = `${scope} [data-az-region="${id}"]`
+      const decls = { ...(isPlainObject(entry.css) ? entry.css : {}) }
+      if (entry.visible === false) decls.display = 'none'
+      if (typeof entry.order === 'number') decls.order = String(entry.order)
+      const rule = cssDeclBlock(selector, decls, '', entry.visible === false)
+      if (rule) rules.push(rule)
+    }
+  }
+
+  if (isPlainObject(descriptor.elements)) {
+    for (const id of Object.keys(descriptor.elements)) {
+      const entry = descriptor.elements[id]
+      if (!isPlainObject(entry)) continue
+      const selector = `${scope} [data-az-el="${id}"]`
+      const decls = { ...elementGeometryDecls(entry), ...(isPlainObject(entry.css) ? entry.css : {}) }
+      if (entry.style && isPlainObject(entry.style.vars)) {
+        for (const key of Object.keys(entry.style.vars)) {
+          const value = entry.style.vars[key]
+          if (VAR_KEY_RE.test(key) && typeof value === 'string' && value.length <= 200 && !FORBIDDEN_CSS_RE.test(value)) {
+            decls[key] = value
+          }
+        }
+      }
+      if (entry.visible === false) decls.display = 'none'
+      const rule = cssDeclBlock(selector, decls, '', entry.visible === false)
+      if (rule) rules.push(rule)
+      if (isPlainObject(entry.hover)) {
+        const hoverRule = cssDeclBlock(selector, entry.hover, ':hover')
+        if (hoverRule) rules.push(hoverRule)
+      }
+      if (isPlainObject(entry.active)) {
+        const activeRule = cssDeclBlock(selector, entry.active, ':active')
+        if (activeRule) rules.push(activeRule)
+      }
+    }
+  }
+
+  return rules.join('\n')
 }
 
 function cloneValue(value) {

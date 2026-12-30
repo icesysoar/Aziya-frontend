@@ -56,11 +56,14 @@ type AzElementEntry = {
   shape?: string
   geometry?: Record<string, unknown>
   style?: { vars?: Record<string, unknown> }
+  css?: Record<string, unknown>
   visible?: boolean
 }
 const AZ_RADIUS_PX: Record<string, string> = { none: '0', sm: '4px', md: '8px', lg: '12px', xl: '16px', pill: '999px' }
 const AZ_VAR_KEY_RE = /^--[a-z0-9-]+$/i
 const AZ_LEN_RE = /^-?(?:\d+|\d*\.\d+)(?:px|rem|em|%|vh|vw|ch|ex|pt)$/
+const AZ_CSS_PROP_RE = /^[a-z-]+$/
+const AZ_CSS_VALUE_RE = /^[^;{}<>\\]*$/
 
 /** 元素级外观：把 resolveElementAppearance 的产出落成 data-az-el 标记 + 内联 CSS 变量（形状分支在 workbench-panels.css） */
 function azElProps(elements: unknown, id: string): Record<string, unknown> {
@@ -89,6 +92,15 @@ function azElProps(elements: unknown, id: string): Record<string, unknown> {
       if (!AZ_VAR_KEY_RE.test(key)) continue
       const value = (styleVars as Record<string, unknown>)[key]
       if (typeof value === 'string' && value.length <= 200 && !/[;{}<>]/.test(value)) decls.push(`${key}:${value}`)
+    }
+  }
+  if (entry.css && typeof entry.css === 'object') {
+    for (const prop of Object.keys(entry.css)) {
+      if (!AZ_CSS_PROP_RE.test(prop)) continue
+      const value = (entry.css as Record<string, unknown>)[prop]
+      if (typeof value === 'string' && value.length <= 160 && AZ_CSS_VALUE_RE.test(value) && !/url\s*\(|expression\s*\(|@import/i.test(value)) {
+        decls.push(`${prop}:${value}`)
+      }
     }
   }
   if (decls.length) out.style = decls.join(';')
@@ -2931,6 +2943,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
   return h('div', {
     class: ['an-wb', 'an-wb-chat', `an-wb--${state}`],
     'data-panel': 'workbench.agentChat',
+    'data-az-region': 'conversation',
     ...partAttrs(p),
     ...behavior.attrs,
     'data-scroll-key': str(p.scrollKey),
@@ -2968,13 +2981,13 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         : messages.length
           ? h('div', { class: 'an-wb-chat__messages' }, messages.map((m) => chatMessage(m, p)))
           : (welcome && p.parts?.welcome !== 'none')
-            ? h('div', { class: 'an-wb-chat__welcome' }, [
+            ? h('div', { class: 'an-wb-chat__welcome', 'data-az-region': 'startPage', 'data-az-el': 'conversation.welcome' }, [
                 welcome.eyebrow ? h('div', { class: 'an-wb-chat__eyebrow' }, [anWbIcon('sparkle'), str(welcome.eyebrow)]) : null,
                 h('h1', {}, str(welcome.title)),
                 welcome.description ? h('p', {}, str(welcome.description)) : null,
                 (welcome.suggestions || []).length
                   ? h('div', { class: 'an-wb-chat__suggestions' }, (welcome.suggestions || []).map((s) => h('button', {
-                      type: 'button', class: 'an-wb-chat__suggestion', 'data-suggestion': s.id,
+                      type: 'button', class: 'an-wb-chat__suggestion', 'data-suggestion': s.id, 'data-az-el': 'conversation.suggestion',
                       onClick: () => call2(p.onSuggestion, s.id, s.title),
                     }, [h('strong', {}, str(s.title)), s.detail ? h('small', {}, str(s.detail)) : null])))
                   : null,
@@ -3113,7 +3126,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         ])))
       : null,
     p.composer
-      ? h('div', { class: 'an-wb-chat__composer', ...az('composer.frame') }, [
+      ? h('div', { class: 'an-wb-chat__composer', 'data-az-region': 'composer', ...az('composer.frame') }, [
       composer.enhance
         ? h('button', {
             type: 'button', class: 'an-wb-chat__enhance', title: str(composer.enhance.title) || '优化输入',
@@ -3130,6 +3143,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
         : null,
       h('textarea', {
         class: 'an-wb-chat__input',
+        'data-az-region': 'composerInput',
         ...az('composer.input'),
         rows: 2,
         value: str(composer.value),
@@ -3141,7 +3155,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
           if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); call(send.onSend) }
         },
       }),
-      h('div', { class: 'an-wb-chat__tools', ...az('composer.row') }, (() => {
+      h('div', { class: 'an-wb-chat__tools', 'data-az-region': 'composerActions', ...az('composer.row') }, (() => {
         // 原版底行次序：＋最左 → 自动审批 → Agent → 弹性空隙 → 模型 → 麦克风 → 发送（四个菜单触发器由单一控制器互斥打开）
         const plusNode: VNodeChild = plusItems.length
           ? composerToolButton({ menuKey: 'plus', marker: 'data-composer-more', icon: 'plus', title: '更多', az: az('composer.btn.tools') })
@@ -3431,9 +3445,9 @@ function renderTaskList(params: TaskListParams): VNodeChild {
   const projects = Array.isArray(p.projects) ? p.projects : []
   const bp = p.blueprint
   const behavior = behaviorPanelInjection(p as unknown as Record<string, unknown>)
-  return h('div', { class: ['an-wb', 'an-wb-tasklist', `an-wb--${state}`], 'data-panel': 'workbench.taskList', ...partAttrs(p), ...behavior.attrs }, [
+  return h('div', { class: ['an-wb', 'an-wb-tasklist', `an-wb--${state}`], 'data-panel': 'workbench.taskList', 'data-az-region': 'sessionList', ...partAttrs(p), ...behavior.attrs }, [
     behavior.styleNode,
-    h('header', { class: 'an-wb__head' }, [
+    h('header', { class: 'an-wb__head', 'data-az-region': 'sessionNav' }, [
       str(partBrand(p)) ? h('strong', { class: 'an-wb-part-brand' }, str(partBrand(p))) : null,
       str(p.badge) ? h('span', { class: 'an-wb-chat__badge' }, str(p.badge)) : null,
       p.tabs?.length
@@ -3454,7 +3468,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
       anWbIcon('commentAdd'), h('span', {}, str(p.newLabel) || '新建任务'),
     ]) : null,
     p.nav?.length
-      ? h('div', { class: 'an-wb-part-nav', 'data-part-nav': '' }, p.nav.map((n) => h('button', {
+      ? h('div', { class: 'an-wb-part-nav', 'data-part-nav': '', 'data-az-el': 'session.nav' }, p.nav.map((n) => h('button', {
           type: 'button', key: n.id, class: 'an-wb-part-nav__item', 'data-nav': n.id, onClick: () => call(n.onClick),
         }, [anWbIcon(n.icon || 'file', 13), h('span', {}, str(n.label)), n.shortcut ? h('span', { class: 'an-wb-part-nav__shortcut' }, str(n.shortcut)) : null])))
       : null,
@@ -3495,7 +3509,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
             h('input', { type: 'search', class: 'an-wb-input', value: str(p.search.value), placeholder: str(p.search.placeholder) || '搜索任务', 'aria-label': '搜索任务', onInput: (ev: Event) => call(p.search?.onInput, (ev.target as HTMLInputElement | null)?.value ?? '') }),
             str(p.search.shortcut) ? h('span', { class: 'an-wb-part-nav__shortcut' }, str(p.search.shortcut)) : null,
           ]) : null,
-          h('div', { class: 'an-wb-tasklist__groups' }, [
+          h('div', { class: 'an-wb-tasklist__groups', 'data-az-el': 'session.list' }, [
             ...projects.map((g) => h('section', { key: g.key, class: 'an-wb-project' }, [
               h('button', { type: 'button', class: 'an-wb-project__head', title: str(g.cwd || '') || '未设置工作目录', onClick: () => call(g.onToggle) }, [
                 anWbIcon('chevronDown', 12, g.collapsed ? 'is-collapsed' : ''), anWbIcon('folder', 14),
@@ -3507,6 +3521,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
                 const editValue = str(s.editValue ?? s.title ?? '')
                 return h('div', {
                   key: s.id, class: ['an-wb-task', s.active ? 'is-active' : '', editing ? 'is-editing' : ''],
+                  'data-az-el': 'session.item',
                   role: editing ? undefined : 'button', tabindex: editing ? undefined : 0,
                   onClick: editing ? undefined : () => call(s.onSelect),
                   onKeydown: editing ? undefined : (ev: KeyboardEvent) => { if (ev.key === 'Enter') call(s.onSelect) },
@@ -3554,7 +3569,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
           ]),
         ]),
     p.footer?.length
-      ? h('div', { class: 'an-wb-part-footer', 'data-part-footer': '' }, p.footer.map((f) => h('button', {
+      ? h('div', { class: 'an-wb-part-footer', 'data-part-footer': '', 'data-az-el': 'window.footer' }, p.footer.map((f) => h('button', {
           type: 'button', key: f.id, class: 'an-wb-part-footer__item', 'data-footer': f.id, onClick: () => call(f.onClick),
         }, [anWbIcon(f.icon || 'file', 13), h('span', {}, str(f.label)), f.shortcut ? h('span', { class: 'an-wb-part-nav__shortcut' }, str(f.shortcut)) : null])))
       : null,
@@ -3582,7 +3597,7 @@ function renderContext(params: ContextParams): VNodeChild {
   const files = Array.isArray(p.files) ? p.files : []
   const tools = Array.isArray(p.tools) ? p.tools : []
   const behavior = behaviorPanelInjection(p as unknown as Record<string, unknown>)
-  return h('div', { class: ['an-wb', 'an-wb-context', `an-wb--${state}`], 'data-panel': 'workbench.context', ...partAttrs(p), ...behavior.attrs }, [
+  return h('div', { class: ['an-wb', 'an-wb-context', `an-wb--${state}`], 'data-panel': 'workbench.context', 'data-az-region': 'context', 'data-az-el': 'context.panel', ...partAttrs(p), ...behavior.attrs }, [
     behavior.styleNode,
     h('header', { class: 'an-wb__head' }, [
       str(partBrand(p)) ? h('strong', { class: 'an-wb-part-brand' }, str(partBrand(p))) : null,
@@ -3604,6 +3619,7 @@ function renderContext(params: ContextParams): VNodeChild {
       ? h('div', { class: 'an-wb-context__actions', 'data-quick-actions': '' }, p.quickActions.map((a) => h('button', {
           type: 'button',
           class: 'an-wb-context__action',
+          'data-az-el': 'context.action',
           title: str(a.title) || str(a.label) || str(a.id),
           'aria-label': str(a.title) || str(a.label) || str(a.id),
           'data-action': str(a.id),
@@ -3797,11 +3813,12 @@ function partBrand(p: { brand?: string; parts?: WorkbenchParts }): string | unde
 }
 function partTabs(tabs: WorkbenchTab[] | undefined, active: string | undefined, onTab: ((id: string) => void) | undefined): VNodeChild {
   if (!Array.isArray(tabs) || !tabs.length) return null
-  return h('div', { class: 'an-wb-part-tabs' }, tabs.map((t) => h('button', {
+  return h('div', { class: 'an-wb-part-tabs', 'data-az-region': 'tabs', 'data-az-el': 'tabs.main' }, tabs.map((t) => h('button', {
     type: 'button',
     key: t.id,
     class: ['an-wb-tab', t.id === active ? 'is-active' : ''],
     'data-part-tab': t.id,
+    'data-az-el': 'tabs.item',
     onClick: () => { call(onTab, t.id); call(t.onClick) },
   }, str(t.label))))
 }
