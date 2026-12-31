@@ -268,6 +268,10 @@ export interface WidgetControlPlan {
   min?: number
   max?: number
   step?: number
+  /** 票10C：number 精度覆盖（小数位；缺省按 step 推位）与软范围（只约束拖拽，手输可超） */
+  precision?: number
+  softMin?: number
+  softMax?: number
   rows?: number
   /** C01：控件自身携带的静态契约（来自 meta，不是 meta 本体） */
   placeholder?: string
@@ -352,6 +356,12 @@ export function planForKind(kind: string, meta: Record<string, any> = {}): Widge
     }
     const k = String(kind).toLowerCase()
     plan.step = meta.step !== undefined ? Number(meta.step) : (k === 'int' || k === 'slider' ? 1 : 0.01)
+    // 票10C：软范围必须两端都给（只给一端等于没给，与 min/max 同一判据）；precision 单键即收
+    if (meta.softMin !== undefined && meta.softMax !== undefined) {
+      plan.softMin = Number(meta.softMin)
+      plan.softMax = Number(meta.softMax)
+    }
+    if (meta.precision !== undefined) plan.precision = Number(meta.precision)
   }
   if (type === 'textarea' && meta.rows !== undefined) plan.rows = Number(meta.rows) || 3
   // C01 五型：只把契约内字段收进 plan（meta 本体不进城）
@@ -441,6 +451,10 @@ export function controlProps(plan: WidgetControlPlan, ctx: ControlContext): Reco
     base.step = plan.step == null ? 1 : plan.step
     base.label = ctx.label || 'value'
     base.nodeColor = ctx.nodeColor || ''
+    // 票10C：只在契约真写了这三键时才多传——不写就逐字维持旧形状（锁文件闸盯的就是形状）
+    if (plan.precision !== undefined) base.precision = plan.precision
+    if (plan.softMin !== undefined) base.softMin = plan.softMin
+    if (plan.softMax !== undefined) base.softMax = plan.softMax
   }
   if (plan.type === 'textarea') base.rows = ctx.rows == null ? (plan.rows == null ? 3 : plan.rows) : ctx.rows
   if (plan.type === 'text') base.datalist = plan.datalist || []
