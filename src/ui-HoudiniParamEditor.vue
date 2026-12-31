@@ -279,6 +279,8 @@ defineExpose({ callbackResults, parmErrors })
           >
             <span class="hpe-folder__chevron" aria-hidden="true">{{ row.collapsed ? '▸' : '▾' }}</span>
             <span class="hpe-folder__label">{{ row.label }}</span>
+            <!-- 票 10B：折叠态摘要（header parm）——组头右侧读子树首个可见参数的值，muted 截断 -->
+            <span v-if="row.collapsed && row.summary" class="hpe-folder__summary" :title="row.summary">{{ row.summary }}</span>
           </button>
           <!-- Multiparm：份数 + 添加一份（每份值独立，删份按钮在实例首行） -->
           <template v-if="row.folderType === 'multiparm' && row.multiparm">
@@ -381,6 +383,17 @@ defineExpose({ callbackResults, parmErrors })
 .hpe-folder__add { flex: 0 0 auto; width: var(--an-btn-icon-size, 22px); height: var(--an-btn-icon-size, 22px); }
 .hpe-folder__chevron { flex: 0 0 auto; color: var(--hpe-fg, var(--an-card-foreground)); }
 .hpe-folder__label { font: var(--an-font-caption); font-weight: 600; color: var(--hpe-fg, var(--an-card-foreground)); }
+/* 票 10B：折叠组头摘要（header parm）——压右端、muted、超长截断，title 出全文 */
+.hpe-folder__summary {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--an-font-caption);
+  color: var(--hpe-label-fg, var(--an-muted-foreground));
+}
 .hpe-tabs { display: flex; align-items: stretch; min-height: var(--hpe-row-h, 24px); }
 .hpe-tab {
   flex: 1 1 auto;

@@ -225,6 +225,9 @@ export interface HoudiniLayoutRow {
   collapsed?: boolean
   /** folder-head 专有（multiparm）：份数与增删可用性 */
   multiparm?: { folder: string; count: number; canAdd: boolean; canRemove: boolean }
+  /** folder-head 专有（票 10B）：折叠态摘要 = 子树首个可见参数的「label: value」（header parm 语义）；
+   *  只在折叠时产出；multiparm 组不叠加（份数已有徽章）；空值参数只出 label 不留悬空冒号 */
+  summary?: string
   /** parm-row 专有：一行 1..N 格（joinnext 合并） */
   cells?: HoudiniLayoutCell[]
   /** parm-row 专有（票 10A）：长控件独占整行（标签在上、控件全宽）；joinnext 合并行恒不为真 */
@@ -332,6 +335,22 @@ function mergeJoinnext(nodes: readonly HoudiniTreeNode[], query: string): Houdin
   return rows
 }
 
+/** 票 10B：子树里首个「可见且命中搜索」的参数 → 组头摘要串「label: value」（空值只出 label） */
+function firstParmSummary(nodes: readonly HoudiniTreeNode[], query: string): string | undefined {
+  for (const n of nodes) {
+    if (n.kind === 'parm') {
+      if (!houdiniParmHit(n.parm, query)) continue
+      const v = n.parm.value
+      const label = String(n.parm.label ?? n.parm.key)
+      if (v === undefined || v === null || v === '') return label
+      return `${label}: ${String(v)}`
+    }
+    const inner = firstParmSummary(n.children, query)
+    if (inner !== undefined) return inner
+  }
+  return undefined
+}
+
 /** 从一棵 folder 的子树里找 multiparm 实例信息（展开后的首个子参数带） */
 function findMultiparmInfo(nodes: readonly HoudiniTreeNode[]): MultiparmParmInfo | undefined {
   for (const n of nodes) {
@@ -392,10 +411,13 @@ function appendChildren(
     // collapsible / simple / radiobuttons / importblock / multiparm
     const isCollapsed = collapsed.has(node.key)
     const mpInfo = node.type === 'multiparm' ? findMultiparmInfo(node.children) : undefined
+    // 票 10B：摘要是折叠态的代偿读数——只在折叠时产出；multiparm 组不叠加（份数徽章已承担读数）
+    const summary = isCollapsed && node.type !== 'multiparm' ? firstParmSummary(node.children, query) : undefined
     out.push({
       kind: 'folder-head', key: node.key, label: node.label, depth,
       folderType: node.type, ...(node.group ? { folderGroup: node.group } : {}),
       collapsed: isCollapsed,
+      ...(summary !== undefined ? { summary } : {}),
       ...(mpInfo ? { multiparm: { folder: mpInfo.folder, count: mpInfo.count, canAdd: true, canRemove: mpInfo.count > 1 } } : {}),
     })
     if (!isCollapsed) appendChildren(out, node.children, depth + 1, opts)
