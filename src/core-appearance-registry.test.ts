@@ -88,4 +88,14 @@ describe('作用域编译：旧作用域不变 + 新作用域生效', () => {
     expect(css).toContain('[data-h6-block-appearance="settings-page"] [data-az-el="session.item"]{font-size:14px}')
     expect(css).not.toContain('[data-h6-block-appearance="composer"]')
   })
+
+  it('9. 元素圆角档取自壳设计 token，不在包内硬编码像素值', () => {
+    const css = compileAppearanceCss(
+      { elements: { 'composer.btn.send': { geometry: { radius: 'pill' } }, 'session.item': { geometry: { radius: 'md' } } } },
+      'composer',
+    )
+    expect(css).toContain('[data-h6-block-appearance="composer"] [data-az-el="composer.btn.send"]{border-radius:var(--an-radius-pill)}')
+    expect(css).toContain('[data-h6-block-appearance="composer"] [data-az-el="session.item"]{border-radius:var(--an-radius-md)}')
+    expect(css).not.toMatch(/border-radius:\d+px/)
+  })
 })
