@@ -25,10 +25,146 @@ export const CARRIER_NODE_SPECS: readonly CarrierNodeSpec[] = [
   { type: "core.carrier.transform", primitive: "transform", title: "载体 · 数值变换", description: "对选中元素数值属性做 scale/offset/表达式变换。参数：level/name/scale/offset/expression。", requiredParams: [] },
 ]
 
+/** 粒度 / 属性类型选项（控件下拉） */
+const LEVEL_OPTIONS = [
+  { label: 'vertex 顶点', value: 'vertex' },
+  { label: 'point 点', value: 'point' },
+  { label: 'primitive 面', value: 'primitive' },
+  { label: 'detail 细节', value: 'detail' },
+]
+const TYPE_OPTIONS = ['int', 'float', 'vector', 'vector2', 'vector4', 'string', 'array'].map((t) => ({ label: t, value: t }))
+
+/** 各原语的参数控件（[widget 词, meta]，壳 capability 契约；控件值回来多为字符串，执行前归一） */
+function carrierWidgetsFor(primitive: PrimitiveName): Record<string, [string, Record<string, unknown>]> {
+  const level: [string, Record<string, unknown>] = ['select', { widget_type: 'select', label: '粒度', default: 'point', options: LEVEL_OPTIONS }]
+  const element: [string, Record<string, unknown>] = ['number', { widget_type: 'number', label: '元素序号', default: 0 }]
+  const str = (label: string): [string, Record<string, unknown>] => ['string', { widget_type: 'string', label, default: '' }]
+  const typeSelect = (label: string): [string, Record<string, unknown>] => ['select', { widget_type: 'select', label, default: 'float', options: TYPE_OPTIONS }]
+  switch (primitive) {
+    case 'create':
+      return { level, element, name: str('属性名'), type: typeSelect('属性类型'), value: str('初值（数字/JSON/文本）') }
+    case 'delete':
+      return { level, element, name: str('属性名') }
+    case 'rename':
+      return { level, element, oldName: str('旧属性名'), newName: str('新属性名') }
+    case 'cast':
+      return { level, element, name: str('属性名'), type: typeSelect('目标类型') }
+    case 'set':
+      return { level, element, name: str('属性名'), value: str('值'), expression: str('表达式（@属性 可读载体）') }
+    case 'group':
+      return { level, groupName: str('组名'), condition: str('条件（如 @P.x > 0.5）'), elements: str('元素列表（如 0,1 或 [0,1]）') }
+    case 'blast':
+      return { level, groupName: str('组名'), condition: str('条件（如 @P.x > 0.5）'), elements: str('元素列表（如 0,1 或 [0,1]）') }
+    case 'transform':
+      return { level, element, name: str('属性名'), scale: str('缩放（数值或数组）'), offset: str('偏移（数值或数组）'), expression: str('增量表达式（@属性）') }
+    default:
+      return { level }
+  }
+}
+
+function parseMaybeNumber(raw: unknown): number | undefined {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : undefined
+  if (typeof raw !== 'string') return undefined
+  const s = raw.trim()
+  if (!s) return undefined
+  const n = Number(s)
+  return Number.isFinite(n) ? n : undefined
+}
+
+/** 数值或数值数组（"2" / "[1,2,3]" / "1,2,3" / [1,2]） */
+function parseNumberOrList(raw: unknown): number | number[] | undefined {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : undefined
+  if (Array.isArray(raw)) {
+    const nums = raw.map(Number)
+    return nums.every(Number.isFinite) ? nums : undefined
+  }
+  if (typeof raw !== 'string') return undefined
+  const s = raw.trim()
+  if (!s) return undefined
+  try {
+    const parsed: unknown = JSON.parse(s)
+    if (typeof parsed === 'number' && Number.isFinite(parsed)) return parsed
+    if (Array.isArray(parsed) && parsed.every((x) => typeof x === 'number' && Number.isFinite(x))) return parsed as number[]
+  } catch { /* 不是 JSON：下面按逗号/空白拆 */ }
+  if (/[\s,]/.test(s)) {
+    const nums = s.split(/[\s,]+/).filter(Boolean).map(Number)
+    return nums.length && nums.every(Number.isFinite) ? nums : undefined
+  }
+  const n = Number(s)
+  return Number.isFinite(n) ? n : undefined
+}
+
+function parseNumberList(raw: unknown): number[] | undefined {
+  const v = parseNumberOrList(raw)
+  if (v === undefined) return undefined
+  return Array.isArray(v) ? v : [v]
+}
+
+function parseMaybeJsonValue(raw: unknown): unknown {
+  if (typeof raw !== 'string') return raw
+  const s = raw.trim()
+  if (!s) return undefined
+  try { return JSON.parse(s) } catch { return raw }
+}
+
+function parseBoolValue(raw: unknown): boolean | undefined {
+  if (typeof raw === 'boolean') return raw
+  if (typeof raw !== 'string') return undefined
+  const s = raw.trim().toLowerCase()
+  if (s === 'true' || s === '1') return true
+  if (s === 'false' || s === '0') return false
+  return undefined
+}
+
+/**
+ * 控件值（多为字符串）→ PrimitiveParams：
+ * 数值键归一、列表拆分、布尔解析、空串剔除；不认识的键原样保留（匹配属性名/表达式/组名等字符串）。
+ */
+export function normalizeCarrierWidgets(widgets: Record<string, unknown> | null | undefined): PrimitiveParams {
+  const src = (widgets ?? {}) as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  for (const [key, raw] of Object.entries(src)) {
+    if (raw === undefined || raw === null) continue
+    if (typeof raw === 'string' && raw.trim() === '') continue
+    out[key] = raw
+  }
+  const element = parseMaybeNumber(out.element)
+  if (element !== undefined) out.element = element
+  else delete out.element
+  for (const key of ['scale', 'offset'] as const) {
+    if (!(key in out)) continue
+    const v = parseNumberOrList(out[key])
+    if (v !== undefined) out[key] = v
+    else delete out[key]
+  }
+  if ('elements' in out) {
+    const list = parseNumberList(out.elements)
+    if (list !== undefined) out.elements = list
+    else delete out.elements
+  }
+  if ('range' in out) {
+    const list = parseNumberList(out.range)
+    if (list && list.length === 2) out.range = [list[0], list[1]]
+    else delete out.range
+  }
+  for (const key of ['invert', 'deleteGroup'] as const) {
+    if (!(key in out)) continue
+    const b = parseBoolValue(out[key])
+    if (b !== undefined) out[key] = b
+    else delete out[key]
+  }
+  if ('value' in out) {
+    // 明确声明 string 类型且值是字符串时保留原文（"42" 不解析成数字）
+    const keepString = out.type === 'string' && typeof out.value === 'string'
+    if (!keepString) out.value = parseMaybeJsonValue(out.value)
+  }
+  return out as PrimitiveParams
+}
+
 /** 单个节点执行器：IN:DATA → applyPrimitive → OUT:DATA */
 export function carrierNodeExecutor(spec: CarrierNodeSpec) {
   return (inputs: Record<string, unknown>, widgets: Record<string, unknown>): Record<string, unknown> => {
-    const params = (widgets ?? {}) as PrimitiveParams
+    const params = normalizeCarrierWidgets(widgets)
     const carrier = inputs?.IN as DataCarrier
     return { OUT: applyPrimitive(carrier, spec.primitive, params) }
   }
@@ -47,7 +183,7 @@ function carrierCapability(spec: CarrierNodeSpec) {
         input: { IN: { type: "DATA", zone: "top", required: true } },
         output: { OUT: { type: "DATA", zone: "bottom" } },
       },
-      widgets: {},
+      widgets: carrierWidgetsFor(spec.primitive),
     },
     app: { panel: { fields: [] } },
     usage: { block },
