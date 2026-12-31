@@ -138,7 +138,7 @@ export function projectNodeInputs(
     if (!consumed) continue
     const srcNode = ctx.nodeMap.get(String(e.source))
     const srcType = String(srcNode?.data?.nodeType || srcNode?.type || '')
-    if (hasCarrier(out[dstPort])) continue // 载体走自身 levels，不做字段过滤
+    if (hasCarrier(out[dstPort])) continue // 载体走自身 levels，不做字段过滤（锁定契约：投影不删载体输入）
     const spec = specOf(ctx.getDef(srcType), String(e.sourceHandle || 'OUT'))
     const r = projectAttributes(out[dstPort], spec, consumed, { port: dstPort, upstreamPort: String(e.sourceHandle || 'OUT') })
     if (r.error) errors.push(r.error)

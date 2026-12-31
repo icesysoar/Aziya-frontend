@@ -622,7 +622,7 @@ export function castPrimitive(carrier: DataCarrier, params: PrimitiveParams): Da
   return out
 }
 
-/** set：常量或受限表达式赋值，表达式走 evalParamExpression */
+/** set：常量或受限表达式赋值；表达式含 @属性 时走 evalAttributeExpr（覆盖链读载体），否则走 evalParamExpression */
 export function setPrimitive(carrier: DataCarrier, params: PrimitiveParams): DataCarrier {
   if (!isDataCarrier(carrier)) throw new Error('set: 输入不是 aziya.geo.v1 载体')
   const level = requireLevel(params)
@@ -633,7 +633,9 @@ export function setPrimitive(carrier: DataCarrier, params: PrimitiveParams): Dat
     throw new Error(`set: 参数必须提供 value 或 expression（属性「${name}」）`)
   }
   const raw = hasExpr
-    ? evalParamExpression(params.expression as string, params.vars ?? {})
+    ? (String(params.expression).includes('@')
+      ? evalAttributeExpr(params.expression as string, (name, level, element) => readAttribute(carrier, level, element, name).value)
+      : evalParamExpression(params.expression as string, params.vars ?? {}))
     : params.value
   const declared = params.type === undefined ? null : requireType(params.type)
   const type: AttributeType | null = declared ?? (hasExpr ? 'float' : null)
