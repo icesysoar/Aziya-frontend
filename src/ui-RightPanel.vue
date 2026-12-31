@@ -309,16 +309,15 @@ function emitPartOffsets(next: StagePartOffsetMap): void {
     emit('update-node-meta', id, { controlParts: own })
   }
 }
-function onStagePartMove(block: string, part: string, x: number, y: number, scale?: { sw?: number; sh?: number }): void {
-  const next = setPartOffset(partOffsets.value, block, part, x, y, scale)
+function onStagePartMove(block: string, part: string, x: number, y: number, cell?: { col: number; row: number } | null): void {
+  const next = setPartOffset(partOffsets.value, block, part, x, y, cell)
   partOffsets.value = next
   emitPartOffsets(next)
 }
 /** 拖动过程中实时写回：真实三合一界面与应用态同步跟手，不只停在预览里 */
 function onStagePartLive(block: string, part: string, x: number, y: number): void {
-  // live 只跟位置；尺寸归一在松手落格时一次性写回
-  const cur = partOffsets.value[partKey(block, part)]
-  onStagePartMove(block, part, x, y, cur ? { sw: cur.sw, sh: cur.sh } : undefined)
+  // 拖动中撤落格让真实界面 1:1 跟手，松手由 part-move 再落回目标格
+  onStagePartMove(block, part, x, y, null)
 }
 function onStagePartReset(): void {
   const p = selectedStagePart.value

@@ -11,6 +11,7 @@
  *     明暗/高对比自动跟随；原版 IDE 细节（深灰提交键、圆标、蓝图形线、键帽）在壳内一次对齐。
  */
 import { registerOverlay } from './ui-overlay-manager.ts'
+import { placePartCell } from './core-part-grid-cell.ts'
 import { getCurrentInstance, h, type VNodeChild } from 'vue'
 import { anWbIcon } from './workbench-icons.ts'
 import { resolveComposerControlLayout, composerControlMenu, renderComposerControlZones } from './dsh-composer-render.ts'
@@ -66,8 +67,8 @@ const AZ_LEN_RE = /^-?(?:\d+|\d*\.\d+)(?:px|rem|em|%|vh|vw|ch|ex|pt)$/
 const AZ_CSS_PROP_RE = /^[a-z-]+$/
 const AZ_CSS_VALUE_RE = /^[^;{}<>\\]*$/
 
-/** 零件偏移：node.data.controlParts 里的 [{block, part, x, y, sw?, sh?}]，按元素 id 取位移与尺寸归一（舞台里拖出来的位置处处生效） */
-function partOffsetOf(partOffsets: unknown, id: string): { x: number; y: number; sw?: number; sh?: number } | null {
+/** 零件偏移：node.data.controlParts 里的 [{block, part, x, y, cell?}]，按元素 id 取自由位移或落格逻辑坐标 */
+function partOffsetOf(partOffsets: unknown, id: string): { x: number; y: number; cell?: { col: number; row: number } } | null {
   const list = Array.isArray(partOffsets) ? partOffsets : []
   for (const item of list) {
     if (!item || typeof item !== 'object') continue
@@ -77,29 +78,30 @@ function partOffsetOf(partOffsets: unknown, id: string): { x: number; y: number;
     const y = Number(rec.y)
     const nx = Number.isFinite(x) ? Math.round(x) : 0
     const ny = Number.isFinite(y) ? Math.round(y) : 0
-    const swRaw = Number(rec.sw)
-    const shRaw = Number(rec.sh)
-    const sw = Number.isFinite(swRaw) && Math.abs(swRaw - 1) >= 0.01 ? Math.round(swRaw * 1000) / 1000 : undefined
-    const sh = Number.isFinite(shRaw) && Math.abs(shRaw - 1) >= 0.01 ? Math.round(shRaw * 1000) / 1000 : undefined
-    if (nx || ny || sw !== undefined || sh !== undefined) return { x: nx, y: ny, ...(sw !== undefined ? { sw } : {}), ...(sh !== undefined ? { sh } : {}) }
+    const c = rec.cell && typeof rec.cell === 'object' ? rec.cell as Record<string, unknown> : null
+    const col = Number(c?.col)
+    const row = Number(c?.row)
+    const cell = Number.isInteger(col) && Number.isInteger(row) && col >= 0 && row >= 0 ? { col, row } : undefined
+    if (nx || ny || cell) return { x: nx, y: ny, ...(cell ? { cell } : {}) }
   }
   return null
 }
-/** 排块尺寸归一的 CSS：scale 独立属性从左上角扩展，铺满落定格（相对原尺寸的比例两侧通用） */
-function partScaleDecl(off: { sw?: number; sh?: number } | null): string {
-  if (!off || (off.sw === undefined && off.sh === undefined)) return ''
-  const sw = off.sw ?? 1
-  const sh = off.sh ?? 1
-  return `scale:${sw} ${sh};transform-origin:0 0`
+
+/** 落格零件在挂载/更新后按所在容器实际宽度重新铺格（预览舞台与真实面板同格、不脱节） */
+function partCellHooks(partOffsets: unknown, id: string): Record<string, unknown> {
+  const apply = (vn: { el?: unknown }): void => {
+    if (vn.el instanceof HTMLElement) placePartCell(vn.el, id, partOffsets)
+  }
+  return { onVnodeMounted: apply, onVnodeUpdated: apply }
 }
-/** 给硬编码 data-az-el 的元素补位移与尺寸归一样式（无偏移返回空对象，保持零改动） */
+
+/** 给硬编码 data-az-el 的元素补位移与落格钩子（落格时位移由钩子按容器实算，无偏移返回空对象） */
 function partOffsetStyle(partOffsets: unknown, id: string): Record<string, unknown> {
   const off = partOffsetOf(partOffsets, id)
   if (!off) return {}
-  const decls = [`translate:${off.x}px ${off.y}px`]
-  const scale = partScaleDecl(off)
-  if (scale) decls.push(scale)
-  return { style: decls.join(';') }
+  if (off.cell) return partCellHooks(partOffsets, id)
+  const style = `translate:${off.x}px ${off.y}px`
+  return { style, ...partCellHooks(partOffsets, id) }
 }
 
 /** 元素级外观：把 resolveElementAppearance 的产出落成 data-az-el 标记 + 内联 CSS 变量（形状分支在 workbench-panels.css） */
@@ -108,11 +110,9 @@ function azElProps(elements: unknown, id: string, forceMarker = false, partOffse
   const off = partOffsetOf(partOffsets, id)
   // 预览舞台拆零件模式 / 有零件偏移：无外观描述符也要打标记
   if ((!entry || typeof entry !== 'object') && !forceMarker && !off) return {}
-  const out: Record<string, unknown> = { 'data-az-el': id }
+  const out: Record<string, unknown> = { 'data-az-el': id, ...partCellHooks(partOffsets, id) }
   const decls: string[] = []
-  if (off) decls.push(`translate:${off.x}px ${off.y}px`)
-  const scaleDecl = partScaleDecl(off)
-  if (scaleDecl) decls.push(scaleDecl)
+  if (off && !off.cell) decls.push(`translate:${off.x}px ${off.y}px`)
   if (!entry || typeof entry !== 'object') {
     if (decls.length) out.style = decls.join(';')
     return out

@@ -190,14 +190,13 @@ describe('舞台零件手柄', () => {
       // 落定：零件左上角吸到格 (1,1) 左上角（105.33-100 = 5.333）
       expect(moves[0][2]).toBeCloseTo(5.3333, 3)
       expect(moves[0][3]).toBeCloseTo(5.3333, 3)
-      // 尺寸归一比例：格宽/原宽、格高/原高（铺格 scale 由面板呈现，舞台不覆盖宽高）
-      expect(moves[0][4].sw).toBeCloseTo(2.2333, 3)
-      expect(moves[0][4].sh).toBeCloseTo(4.4667, 3)
-      // 落定动画：带过渡写到格点；舞台不覆盖宽高（尺寸归一面板 scale 呈现）
+      // 落盘只写逻辑格坐标（跨容器同格，不套舞台像素）
+      expect(moves[0][4]).toEqual({ col: 1, row: 1 })
+      // 落定动画：带过渡写到格点；框体铺格 width/height，不写 scale
       expect((part.element as HTMLElement).style.transition).toContain('140ms')
       expect((part.element as HTMLElement).style.translate).toMatch(/^5\.3\d+px 5\.3\d+px$/)
-      expect((part.element as HTMLElement).style.width).toBe('')
-      expect((part.element as HTMLElement).style.height).toBe('')
+      expect((part.element as HTMLElement).style.width).toBe('89px')
+      expect((part.element as HTMLElement).style.height).toBe('89px')
       // 松手后占位格消失
       expect(w.find('[data-hs-drop-cell]').exists()).toBe(false)
       w.unmount()
@@ -234,7 +233,7 @@ describe('舞台零件手柄', () => {
       expect(moves).toHaveLength(1)
       expect(moves[0][2]).toBe(55)
       expect(moves[0][3]).toBe(-5)
-      expect(moves[0][4]).toBeUndefined()
+      expect(moves[0][4]).toBeNull()
       expect((part.element as HTMLElement).style.width).toBe('')
       w.unmount()
     } finally {

@@ -99,26 +99,30 @@ export interface SnapResult {
   lineY: number | null
 }
 
-/** 点所在的格子（舞台像素坐标）；超出内区时钳到最近格子，不返回 null。 */
-export function cellAtPoint(px: number, py: number, width: number, height: number, grid: StageGrid): StageGridCell | null {
+/** 排块吸附容差（像素）：零件中心落在格矩形外扩容差圈内才吸，出圈自由落定 */
+export const CELL_SNAP_TOLERANCE = 28
+
+/** 点所在的格子（舞台像素坐标）。只在容差圈（格矩形外扩 tolerance）内返回格子，出圈返回 null——不钳位、不「整体都吸」。 */
+export function cellAtPoint(px: number, py: number, width: number, height: number, grid: StageGrid, tolerance: number = CELL_SNAP_TOLERANCE): StageGridCell | null {
   const cells = gridCellsOf(width, height, grid)
   if (!cells.length) return null
   const g = normalizeStageGrid(grid)
-  const cx = Math.min(width - g.margin, Math.max(g.margin, px))
-  const cy = Math.min(height - g.margin, Math.max(g.margin, py))
+  const tol = Math.max(0, tolerance)
+  // 网格内区外扩容差以外的位置一律不吸
+  if (px < g.margin - tol || py < g.margin - tol || px > width - g.margin + tol || py > height - g.margin + tol) return null
   for (const c of cells) {
-    if (cx >= c.x && cx <= c.x + c.w && cy >= c.y && cy <= c.y + c.h) return c
+    if (px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h) return c
   }
-  // 落在格间隙：取四邻中距离中心最近的一格
+  // 格间隙/边缘容差：取点到格矩形距离最近的一格，超出容差不吸
   let best: StageGridCell | null = null
   let bestD = Infinity
   for (const c of cells) {
-    const mx = c.x + c.w / 2
-    const my = c.y + c.h / 2
-    const d = (mx - cx) * (mx - cx) + (my - cy) * (my - cy)
+    const dx = Math.max(c.x - px, 0, px - (c.x + c.w))
+    const dy = Math.max(c.y - py, 0, py - (c.y + c.h))
+    const d = Math.sqrt(dx * dx + dy * dy)
     if (d < bestD) { bestD = d; best = c }
   }
-  return best
+  return bestD <= tol ? best : null
 }
 
 export interface CellSnapResult {
@@ -130,8 +134,8 @@ export interface CellSnapResult {
 }
 
 /**
- * 排块吸附：把位移后的矩形（中心点）落到最近的格子——零件左上角吸到该格左上角。
- * 这是「积木拖上去自动进格」的落定规则，替代松手时的自由像素位置。
+ * 排块吸附：把位移后的矩形（中心点）落到容差圈内的目标格——零件左上角吸到该格左上角。
+ * 中心点不在任何格子的容差圈内时返回自由位移（cell = null），吸附只发生在格子附近。
  */
 export function snapRectToCell(
   rect: { x: number; y: number; w: number; h: number },
@@ -140,11 +144,12 @@ export function snapRectToCell(
   width: number,
   height: number,
   grid: StageGrid,
+  tolerance: number = CELL_SNAP_TOLERANCE,
 ): CellSnapResult {
   const g = normalizeStageGrid(grid)
   // 吸附关闭：自由落定（保留原始位移），不进格
   if (!g.snap) return { x: dx, y: dy, cell: null }
-  const cell = cellAtPoint(rect.x + dx + rect.w / 2, rect.y + dy + rect.h / 2, width, height, g)
+  const cell = cellAtPoint(rect.x + dx + rect.w / 2, rect.y + dy + rect.h / 2, width, height, g, tolerance)
   if (!cell) return { x: dx, y: dy, cell: null }
   return { x: cell.x - rect.x, y: cell.y - rect.y, cell }
 }

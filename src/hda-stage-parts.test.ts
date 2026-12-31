@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_STAGE_GRID, cellAtPoint, gridCellsOf, gridLinesOf, normalizeStageGrid, snapRectDelta, snapRectToCell } from './hda-stage-grid.ts'
-import { clearPartOffset, parsePartOffsets, partLabel, partsOfBlock, serializePartOffsets, setPartOffset } from './hda-stage-parts.ts'
+import { clearPartOffset, parsePartOffsets, partLabel, partsOfBlock, serializePartOffsets, setPartOffset, STAGE_PART_DEFS } from './hda-stage-parts.ts'
 
 describe('九宫格：参数归一化与几何', () => {
   it('默认 3×3、间距/边距 8、开启吸附；越界值夹回合法范围并取整', () => {
@@ -53,15 +53,25 @@ describe('九宫格：参数归一化与几何', () => {
 })
 
 describe('零件：区块拆分与偏移读写', () => {
-  it('输入栏拆成 9 个零件（外框/输入框/按钮行/6 个按钮）', () => {
+  it('输入栏只拆原子零件（输入框 + 6 个按钮）；容器外框/按钮行不进清单', () => {
     const parts = partsOfBlock('canonical::composer::1').map((p) => p.id)
     expect(parts).toEqual([
-      'composer.frame', 'composer.input', 'composer.row',
+      'composer.input',
       'composer.btn.tools', 'composer.btn.auto', 'composer.btn.agent',
       'composer.btn.model', 'composer.btn.mic', 'composer.btn.send',
     ])
     expect(partLabel('canonical::composer::1', 'composer.btn.send')).toBe('发送按钮')
     expect(partsOfBlock('unknown::x')).toEqual([])
+  })
+
+  it('吸附粒度 = 原子零件：容器级大块一律不进零件清单，不可被拖拽吸附', () => {
+    const containers = ['session.nav', 'session.list', 'window.header', 'window.footer',
+      'conversation.welcome', 'conversation.empty', 'tabs.main', 'composer.frame', 'composer.row', 'context.panel']
+    const all = new Set<string>()
+    for (const defs of Object.values(STAGE_PART_DEFS)) for (const d of defs) all.add(d.id)
+    for (const c of containers) expect(all.has(c)).toBe(false)
+    expect(all.has('session.item')).toBe(true)
+    expect(all.has('composer.btn.send')).toBe(true)
   })
 
   it('偏移清洗：只收已知区块的已知零件，零偏移丢弃；序列化稳定', () => {
@@ -86,22 +96,28 @@ describe('零件：区块拆分与偏移读写', () => {
     ])
   })
 
-  it('排块尺寸归一：sw/sh 随偏移落盘、=1 不落盘、越界钳制、归位一并清除', () => {
-    const withScale = setPartOffset({}, 'canonical::composer::1', 'composer.btn.send', 8, 8, { sw: 2.2333, sh: 4.001 })
-    expect(serializePartOffsets(withScale)).toEqual([
-      { block: 'canonical::composer::1', part: 'composer.btn.send', x: 8, y: 8, sw: 2.233, sh: 4.001 },
+  it('排块落格只写逻辑格坐标 cell；旧 sw/sh 拉伸与舞台像素 tw/th 一律丢弃', () => {
+    const withCell = setPartOffset({}, 'canonical::composer::1', 'composer.btn.send', 8, 8, { col: 2, row: 1 })
+    expect(serializePartOffsets(withCell)).toEqual([
+      { block: 'canonical::composer::1', part: 'composer.btn.send', x: 8, y: 8, cell: { col: 2, row: 1 } },
     ])
-    // 比例为 1 视为未缩放，不落盘
-    const unit = setPartOffset({}, 'canonical::composer::1', 'composer.btn.send', 0, 0, { sw: 1, sh: 1 })
-    expect(serializePartOffsets(unit)).toEqual([])
-    // 只缩放也占一条（无位移）
-    const scaleOnly = setPartOffset({}, 'canonical::composer::1', 'composer.btn.send', 0, 0, { sw: 1.5 })
-    expect(serializePartOffsets(scaleOnly)).toEqual([
-      { block: 'canonical::composer::1', part: 'composer.btn.send', x: 0, y: 0, sw: 1.5 },
+    // 只给格坐标也占一条（无位移）；传 null 撤落格
+    const cellOnly = setPartOffset({}, 'canonical::composer::1', 'composer.btn.send', 0, 0, { col: 0, row: 0 })
+    expect(serializePartOffsets(cellOnly)).toEqual([
+      { block: 'canonical::composer::1', part: 'composer.btn.send', x: 0, y: 0, cell: { col: 0, row: 0 } },
     ])
-    // 解析端同样接受 sw/sh 并钳制（上限 8、下限 0.3）
-    const parsed = parsePartOffsets([{ block: 'canonical::composer::1', part: 'composer.btn.send', x: 1, y: 1, sw: 9, sh: 0.1 }])
-    expect(parsed['canonical::composer::1::composer.btn.send']).toMatchObject({ sw: 8, sh: 0.3 })
+    expect(serializePartOffsets(setPartOffset(cellOnly, 'canonical::composer::1', 'composer.btn.send', 0, 0, null))).toEqual([])
+    // 非法格坐标与旧拉伸/像素模型全部丢弃
+    const parsed = parsePartOffsets([
+      { block: 'canonical::composer::1', part: 'composer.btn.send', x: 1, y: 1, cell: { col: -1, row: 1 }, tw: 108, th: 103 },
+      { block: 'canonical::composer::1', part: 'composer.btn.mic', x: 0, y: 0, sw: 2, sh: 3 },
+      { block: 'canonical::composer::1', part: 'composer.btn.agent', x: 0, y: 0, cell: { col: 9, row: 1 } },
+      { block: 'canonical::composer::1', part: 'composer.btn.auto', x: 0, y: 0, cell: { col: 2.5, row: 1 } },
+    ])
+    expect(parsed['canonical::composer::1::composer.btn.send']).toEqual({ block: 'canonical::composer::1', part: 'composer.btn.send', x: 1, y: 1 })
+    expect(parsed['canonical::composer::1::composer.btn.mic']).toBeUndefined()
+    expect(parsed['canonical::composer::1::composer.btn.agent']).toBeUndefined()
+    expect(parsed['canonical::composer::1::composer.btn.auto']).toBeUndefined()
   })
 
   it('排块吸附：中心点进格、落定吸到格左上；吸附关闭自由落定', () => {
@@ -131,5 +147,24 @@ describe('零件：区块拆分与偏移读写', () => {
     expect(free.cell).toBeNull()
     expect(free.x).toBe(dx)
     expect(free.y).toBe(dy)
+  })
+
+  it('排块吸附有容差圈：圈内吸最近格，出圈自由落定不吸（不钳位、不整体都吸）', () => {
+    const W = 306
+    const H = 306
+    const g = { ...DEFAULT_STAGE_GRID, snap: true }
+    // 舞台外远处 → 不吸（旧行为会钳到最近格）
+    expect(cellAtPoint(W + 100, H + 100, W, H, g)).toBeNull()
+    // 内区边缘外 6px，容差 28 内 → 吸最近的格 (0,0)
+    expect(cellAtPoint(2, 2, W, H, g)).toMatchObject({ col: 0, row: 0 })
+    // 超出容差圈（margin 8 - 29 = -21 以外）→ 不吸
+    expect(cellAtPoint(-21, 150, W, H, g)).toBeNull()
+    expect(cellAtPoint(150, -21, W, H, g)).toBeNull()
+    // 拖到舞台外远处松手 → 自由位移，不进格
+    const rect = { x: 50, y: 50, w: 40, h: 20 }
+    const far = snapRectToCell(rect, 300, 300, W, H, g)
+    expect(far.cell).toBeNull()
+    expect(far.x).toBe(300)
+    expect(far.y).toBe(300)
   })
 })
