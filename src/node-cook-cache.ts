@@ -28,6 +28,8 @@ export interface CookCacheKeyInput {
   subgraph?: unknown
   scope?: string
   round?: unknown
+  /** 帧号：仅 timeDependent 定义进缓存键（同帧复用、换帧重算）；非时间依赖忽略、未传时键与旧版逐字节一致 */
+  frame?: unknown
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -122,8 +124,10 @@ export function cacheKeyFor(input: CookCacheKeyInput): string | null {
   })
   const subgraph = input.subgraph === undefined ? '' : stableFingerprint(input.subgraph)
   const round = input.round === undefined ? '' : stableFingerprint(input.round)
-  if (parameters === null || inputs === null || definition === null || subgraph === null || round === null) return null
-  return JSON.stringify([
+  const frameKeyed = input.definition.timeDependent && input.frame !== undefined
+  const frame = frameKeyed ? stableFingerprint(input.frame) : ''
+  if (parameters === null || inputs === null || definition === null || subgraph === null || round === null || frame === null) return null
+  const parts: unknown[] = [
     input.namespace,
     input.nodeId,
     input.nodeType,
@@ -135,7 +139,9 @@ export function cacheKeyFor(input: CookCacheKeyInput): string | null {
     inputs,
     subgraph,
     round,
-  ])
+  ]
+  if (frameKeyed) parts.push(frame)
+  return JSON.stringify(parts)
 }
 
 export class NodeCookCache {

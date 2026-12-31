@@ -791,7 +791,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
       // T7：一旦本轮有载体步进，后续节点不走 cook 缓存 —— 缓存 cloneOutputs 会丢对象身份，
       // 让下游重复步进同一帧；无 dt（或本轮无载体步进）时缓存判断与改前逐字节一致。
       const cacheStepGuard = cookDtActive && steppedCookCarriers.size > 0;
-      if (cookCache && !cacheStepGuard && runtime?.definition.cacheable && !runtime.definition.timeDependent && !isContainerNode(node)) {
+      if (cookCache && !cacheStepGuard && runtime?.definition.cacheable && (!runtime.definition.timeDependent || frame !== undefined) && !isContainerNode(node)) {
         const subgraph = node.data?.subgraph ?? (node.data?.blueprintId
           ? { blueprintId: node.data.blueprintId, bpVersion: node.data.bpVersion }
           : undefined)
@@ -806,6 +806,8 @@ export async function executeGraph(nodes, edges, opts = {}) {
           subgraph,
           scope: `${opts.sessionId || ''}|${opts.page || ''}`,
           round,
+          // D3：timeDependent 节点显式带帧号时按帧分键（同帧命中、换帧重算）；非时间依赖不进键
+          frame: runtime.definition.timeDependent ? frame : undefined,
         })
         const cached = cacheKey ? cookCache.get(cacheKey) : null
         const cachedOutputs = cached ? cloneOutputs(cached.outputs) : null
