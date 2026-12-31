@@ -54,7 +54,7 @@ import { projectNodeInputs } from './node-port-attributes.ts';
 // 单节点执行委托（第一条窄路径）：只在解析处做包装式注入，未命中/关闭时原样返回原解析结果
 import { wrapExecutorWithDelegate } from './node-delegate.ts';
 // 数据载体判别（P1/P2）：输入侧识别 + 结果侧回写，无 __carrier__ 的老输出走原路
-import { ATTRIBUTE_LEVELS, createTypedCarrier as tdmCreateTypedCarrier, isDataCarrier, writeAttribute, type AttributeLevel, type DataCarrier } from './core-data-carrier.ts';
+import { ATTRIBUTE_LEVELS, cloneCarrier, createTypedCarrier as tdmCreateTypedCarrier, isDataCarrier, writeAttribute, type AttributeLevel, type DataCarrier } from './core-data-carrier.ts';
 // T7：离散时间步粒子求解器，仅在 cook 链显式给出 dt 且识别到 aziya.geo.v1 载体时调用
 import { step_particles } from './core-particle-solver.ts';
 // S7：DOP 离散时间步求解器（复用 step_particles，并写 dop.step / dop.time / dop.version / count 记账）
@@ -283,17 +283,6 @@ function stepCookCarrierInputs(
     }
   }
   return inputs;
-}
-
-/** 深拷贝纯数据载体，禁止原地改上游 results 里的载体 */
-function cloneCarrier<T>(v: T): T {
-  if (Array.isArray(v)) return v.map(cloneCarrier) as unknown as T;
-  if (v && typeof v === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, val] of Object.entries(v)) out[k] = cloneCarrier(val);
-    return out as T;
-  }
-  return v;
 }
 
 /** 统一载体回写：唯一经 writeAttribute 的写入口，细盖粗覆盖链只在 readAttribute 解析 */
