@@ -282,11 +282,33 @@ export function readGroupNames(carrier: DataCarrier, level?: AttributeLevel): st
   return [...new Set(ATTRIBUTE_LEVELS.flatMap((lv) => Object.keys(t[lv] ?? {})))]
 }
 
-function cloneCarrier<T>(v: T): T {
+/**
+ * 深拷贝任意值（数组/普通对象逐键 clone，原语原样返回）。
+ *
+ * 根标记 `__carrier__` 若被定义为非枚举（Object.defineProperty enumerable:false），
+ * Object.entries 读不到它 → 克隆产物会丢标，isDataCarrier 变 false，applyPrimitive 链
+ * 会把载体弄坏。这里按源的属性描述符补回：源非枚举 → defineProperty 非枚举；源可枚举
+ * → 普通赋值（已随 entries 拷贝，无需重复）。
+ */
+export function cloneCarrier<T>(v: T): T {
   if (Array.isArray(v)) return v.map(cloneCarrier) as unknown as T
   if (v && typeof v === 'object') {
+    const src = v as Record<string, unknown>
     const out: Record<string, unknown> = {}
-    for (const [k, val] of Object.entries(v)) out[k] = cloneCarrier(val)
+    for (const [k, val] of Object.entries(src)) out[k] = cloneCarrier(val)
+    if (isDataCarrier(v) && !Object.prototype.hasOwnProperty.call(out, '__carrier__')) {
+      const desc = Object.getOwnPropertyDescriptor(src, '__carrier__')
+      if (desc && desc.enumerable === true) {
+        out.__carrier__ = src.__carrier__
+      } else {
+        Object.defineProperty(out, '__carrier__', {
+          value: src.__carrier__,
+          enumerable: false,
+          configurable: true,
+          writable: true,
+        })
+      }
+    }
     const meta = (v as Record<string, unknown>)[TYPE_META_KEY]
     if (meta && typeof meta === 'object' && !Array.isArray(meta)) {
       Object.defineProperty(out, TYPE_META_KEY, { value: cloneCarrier(meta), enumerable: false, configurable: true, writable: true })
@@ -303,6 +325,104 @@ function cloneCarrier<T>(v: T): T {
     return out as T
   }
   return v
+}
+
+/**
+ * 读载体元数据快照（纯数据普通对象、JSON 安全）。无元数据 → 空 types / 空 groups。
+ * 组表数组逐层深拷，不与载体内部引用共享。
+ */
+export function carrierMetaOf(carrier: DataCarrier): { types: Record<string, AttributeType>; groups: GroupTable } {
+  const types: Record<string, AttributeType> = {}
+  const meta = getTypeMeta(carrier)
+  if (meta) for (const [k, t] of Object.entries(meta)) types[k] = t
+  const groups: GroupTable = {}
+  const table = getGroupTable(carrier)
+  if (table) {
+    for (const [lv, names] of Object.entries(table)) {
+      if (!names || typeof names !== 'object' || Array.isArray(names)) continue
+      const copy: Record<string, number[]> = {}
+      for (const [n, list] of Object.entries(names)) copy[n] = Array.isArray(list) ? [...list] : []
+      groups[lv as AttributeLevel] = copy
+    }
+  }
+  return { types, groups }
+}
+
+/** 信封标记键与版本：不会与普通载体/老输出键集相撞 */
+const ENVELOPE_MARK = '__aziyaCarrierEnvelope__'
+const ENVELOPE_VERSION = 'aziya.geo.v1'
+
+/**
+ * 把载体打成 JSON 安全的普通可枚举信封：
+ * `{ __aziyaCarrierEnvelope__: 'aziya.geo.v1', body: 显式可枚举的载体本体副本, meta: { types, groups } }`。
+ * 非枚举的 __carrier__ / 类型表 / 组表在这里全部转为显式可枚举内容，
+ * 使 JSON.parse(JSON.stringify(env)) / structuredClone(env) 后完全等值。
+ */
+export function packCarrierEnvelope(carrier: DataCarrier): Record<string, unknown> {
+  const body: Record<string, unknown> = { __carrier__: carrier.__carrier__ === ENVELOPE_VERSION ? ENVELOPE_VERSION : carrier.__carrier__ }
+  for (const [k, v] of Object.entries(carrier)) {
+    if (k === '__carrier__' || k === TYPE_META_KEY || k === GROUP_TABLE_KEY) continue
+    body[k] = cloneCarrier(v)
+  }
+  return {
+    [ENVELOPE_MARK]: ENVELOPE_VERSION,
+    body,
+    meta: carrierMetaOf(carrier),
+  }
+}
+
+/**
+ * 从（JSON 往返 / structuredClone 后的）信封重建 DataCarrier：
+ * 标记 + body 合法才返回载体，其余（普通对象/数组/null/标量/半截信封）一律 null。
+ * __attributeTypes__ / __groups__ 按现有非枚举形态挂回（无元数据则不挂，不影响 readGroupNames）。
+ */
+export function unpackCarrierEnvelope(value: unknown): DataCarrier | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const env = value as Record<string, unknown>
+  if (env[ENVELOPE_MARK] !== ENVELOPE_VERSION) return null
+  const body = env.body
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null
+  if (!isDataCarrier(body)) return null
+  const b = body as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(b)) {
+    if (k === TYPE_META_KEY || k === GROUP_TABLE_KEY) continue
+    out[k] = cloneCarrier(v)
+  }
+  out.__carrier__ = ENVELOPE_VERSION
+  const carrier = out as unknown as DataCarrier
+  const metaRaw = env.meta
+  if (metaRaw && typeof metaRaw === 'object' && !Array.isArray(metaRaw)) {
+    const metaObj = metaRaw as Record<string, unknown>
+    const rawTypes = metaObj.types
+    if (rawTypes && typeof rawTypes === 'object' && !Array.isArray(rawTypes)) {
+      const types: TypeMeta = {}
+      for (const [k, t] of Object.entries(rawTypes as Record<string, unknown>)) {
+        if (typeof t === 'string' && (ATTRIBUTE_TYPES as readonly string[]).includes(t)) types[k] = t as AttributeType
+      }
+      if (Object.keys(types).length) {
+        Object.defineProperty(carrier, TYPE_META_KEY, { value: types, enumerable: false, configurable: true, writable: true })
+      }
+    }
+    const rawGroups = metaObj.groups
+    if (rawGroups && typeof rawGroups === 'object' && !Array.isArray(rawGroups)) {
+      const table: GroupTable = {}
+      for (const [lv, names] of Object.entries(rawGroups as Record<string, unknown>)) {
+        if (!(ATTRIBUTE_LEVELS as readonly string[]).includes(lv)) continue
+        if (!names || typeof names !== 'object' || Array.isArray(names)) continue
+        const copy: Record<string, number[]> = {}
+        for (const [n, list] of Object.entries(names as Record<string, unknown>)) {
+          if (!Array.isArray(list)) continue
+          copy[n] = list.filter((x): x is number => typeof x === 'number' && Number.isFinite(x))
+        }
+        table[lv as AttributeLevel] = copy
+      }
+      if (Object.keys(table).length) {
+        Object.defineProperty(carrier, GROUP_TABLE_KEY, { value: table, enumerable: false, configurable: true, writable: true })
+      }
+    }
+  }
+  return carrier
 }
 
 /** 通用原语参数形状：不同原语按需校验各自必填字段 */
