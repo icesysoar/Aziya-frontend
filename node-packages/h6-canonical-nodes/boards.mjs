@@ -28,6 +28,11 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
+/** 零件偏移：预览与真实面板同吃这一份（位置 translate + 尺寸归一 scale 都由面板呈现，舞台只落格点） */
+function partOffsetsFor(nodeData) {
+  return isRecord(nodeData) && Array.isArray(nodeData.controlParts) ? nodeData.controlParts : undefined
+}
+
 function specLabel(type, presetId) {
   const ap = APPEARANCE[type]
   return (ap && ap.presets && ap.presets[presetId] && ap.presets[presetId].label) || (ap && ap.default && ap.default.label) || type
@@ -384,8 +389,8 @@ export function createH6Boards(ctx) {
           }
           // 预览舞台拆零件：让输入栏每个按钮/文字/输入框都带 data-az-el 标记，供舞台逐个挂拖拽手柄
           if (nodeData && nodeData.hsStageParts === true) out.previewParts = true
-          // 零件偏移（舞台拖出来的位置）：真实节点/应用态/预览同吃这一份
-          if (nodeData && Array.isArray(nodeData.controlParts)) out.partOffsets = nodeData.controlParts
+          // 零件偏移（舞台拖出来的位置）：真实节点/应用态/预览同吃这一份；预览舞台内剥掉 sw/sh（尺寸归舞台管）
+          out.partOffsets = partOffsetsFor(nodeData)
           return out
         },
       },
@@ -442,7 +447,7 @@ export function createH6Boards(ctx) {
         nav,
         footer,
         barLabel: pickText('barLabel', s.parts.barLabel),
-        partOffsets: isRecord(this.node) && isRecord(this.node.data) ? this.node.data.controlParts : undefined,
+        partOffsets: partOffsetsFor(isRecord(this.node) ? this.node.data : undefined),
         title: pickText('title', this.titleOf(BOARD_TYPES.sessionList)),
         view: 'tasks',
         onSelectView: () => {},
@@ -511,7 +516,7 @@ export function createH6Boards(ctx) {
         activeTab: conv.activeTab,
         title: typeof text.title === 'string' ? text.title : this.titleOf(BOARD_TYPES.conversation),
         badge: style.badge,
-        partOffsets: isRecord(this.node) && isRecord(this.node.data) ? this.node.data.controlParts : undefined,
+        partOffsets: partOffsetsFor(isRecord(this.node) ? this.node.data : undefined),
         emptyText: typeof text.emptyText === 'string' ? text.emptyText : conv.emptyText,
         welcome,
         ideShortcuts,
@@ -595,7 +600,7 @@ export function createH6Boards(ctx) {
         skin: style.skin,
         parts: s.parts,
         brand: s.parts.brand,
-        partOffsets: isRecord(this.node) && isRecord(this.node.data) ? this.node.data.controlParts : undefined,
+        partOffsets: partOffsetsFor(isRecord(this.node) ? this.node.data : undefined),
         tabs,
         activeTab,
         title: typeof text.title === 'string' ? text.title : this.titleOf(BOARD_TYPES.context),

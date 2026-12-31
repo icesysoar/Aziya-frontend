@@ -9,7 +9,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ControlSlot, PlacedControl } from './core-control-registry.ts'
-import { DEFAULT_STAGE_GRID, gridCellsOf, normalizeStageGrid, snapRectDelta, type StageGrid } from './hda-stage-grid.ts'
+import { DEFAULT_STAGE_GRID, cellAtPoint, gridCellsOf, normalizeStageGrid, snapRectDelta, snapRectToCell, type StageGrid } from './hda-stage-grid.ts'
 import { partKey, partsOfBlock, type StagePartOffsetMap } from './hda-stage-parts.ts'
 
 interface StageBlockLike {
@@ -43,7 +43,7 @@ const emit = defineEmits<{
   (e: 'resize', id: string, span: 1 | 2 | 4): void
   (e: 'part-select', payload: { block: string; part: string } | null): void
   (e: 'part-live', block: string, part: string, x: number, y: number): void
-  (e: 'part-move', block: string, part: string, x: number, y: number): void
+  (e: 'part-move', block: string, part: string, x: number, y: number, scale?: { sw?: number; sh?: number }): void
 }>()
 
 const SLOTS: ControlSlot[] = ['top', 'stage', 'bottom']
@@ -103,6 +103,8 @@ function spanCols(span: number): number {
 // ─── 九宫格 ───────────────────────────────────────────────────────────────
 const guideCells = computed(() => (props.guide ? gridCellsOf(stageSize.value.w, stageSize.value.h, activeGrid.value) : []))
 const snapLines = ref<{ x: number | null; y: number | null }>({ x: null, y: null })
+/** 排块预览：零件拖动中高亮的目标格（松手落进这一格） */
+const dropCell = ref<{ x: number; y: number; w: number; h: number } | null>(null)
 const gridStyle = computed(() => {
   const g = activeGrid.value
   return { '--hs-grid-cols': String(g.cols), '--hs-grid-rows': String(g.rows) }
@@ -149,6 +151,13 @@ function applyPartOffsets(): void {
       const tr = el.style.transition
       if (tr && tr !== 'none') continue
       el.style.translate = off && (off.x || off.y) ? `${off.x}px ${off.y}px` : ''
+      // 尺寸归一（铺格 scale）由面板按 sw/sh 呈现，舞台不覆盖宽高；清掉历史残留
+      if (el.dataset.azNatW || el.dataset.azNatH) {
+        delete el.dataset.azNatW
+        delete el.dataset.azNatH
+        el.style.width = ''
+        el.style.height = ''
+      }
     }
   }
 }
@@ -292,7 +301,8 @@ function onStagePointerDown(event: PointerEvent): void {
     startY: event.clientY,
     baseX,
     baseY,
-    natural: { x: curLeft - baseX, y: curTop - baseY, w: r.width / scale, h: r.height / scale },
+    // natural = 当前 rect 扣掉已有位移与缩放（sw/sh），回到「原始布局位」——多轮拖动每次都精确落格
+    natural: { x: curLeft - baseX, y: curTop - baseY, w: r.width / scale / (off?.sw ?? 1), h: r.height / scale / (off?.sh ?? 1) },
     moved: false,
     nextX: baseX,
     nextY: baseY,
@@ -321,6 +331,11 @@ function onPartPointerMove(event: PointerEvent): void {
   d.nextX = rawX
   d.nextY = rawY
   snapLines.value = { x: hint.lineX, y: hint.lineY }
+  // 排块预览：指针所在的目标格高亮占位（松手零件落进这一格）；吸附关闭时不亮格
+  if (activeGrid.value.snap) {
+    const cell = cellAtPoint(d.natural.x + rawX + d.natural.w / 2, d.natural.y + rawY + d.natural.h / 2, stageSize.value.w, stageSize.value.h, activeGrid.value)
+    dropCell.value = cell ? { x: cell.x, y: cell.y, w: cell.w, h: cell.h } : null
+  }
   for (const el of d.els) {
     el.style.translate = rawX || rawY ? `${rawX}px ${rawY}px` : ''
   }
@@ -349,9 +364,26 @@ function onPartPointerUp(): void {
     window.removeEventListener('pointercancel', onPartPointerUp)
   }
   if (!d) return
+  dropCell.value = null
   if (d.moved) {
-    // 松手吸附：落定阈值算最终位置，带短过渡动画落到吸附位
-    const snapped = snapRectDelta(d.natural, d.nextX, d.nextY, stageSize.value.w, stageSize.value.h, activeGrid.value)
+    // 排块落定：零件中心所在的格子就是目标格——位置吸到格左上；尺寸归一（铺满该格）交给面板 scale 比例呈现，预览与真实界面同一份
+    const snapped = snapRectToCell(d.natural, d.nextX, d.nextY, stageSize.value.w, stageSize.value.h, activeGrid.value)
+    // 尺寸归一比例相对零件的「原始宽高」（首次拖动前记录在 dataset，之后复用）；钳 0.3..8 与落盘规则一致
+    let sw: number | undefined
+    let sh: number | undefined
+    for (const el of d.els) {
+      if (!el.dataset.azNatW) el.dataset.azNatW = String(el.offsetWidth)
+      if (!el.dataset.azNatH) el.dataset.azNatH = String(el.offsetHeight)
+      if (snapped.cell) {
+        const natW = parseFloat(el.dataset.azNatW) || el.offsetWidth
+        const natH = parseFloat(el.dataset.azNatH) || el.offsetHeight
+        if (natW > 0 && sw === undefined) sw = snapped.cell.w / natW
+        if (natH > 0 && sh === undefined) sh = snapped.cell.h / natH
+      }
+    }
+    const clampScale = (v: number | undefined): number | undefined => (v === undefined ? undefined : Math.round(Math.max(0.3, Math.min(8, v)) * 1000) / 1000)
+    sw = clampScale(sw)
+    sh = clampScale(sh)
     for (const el of d.els) {
       el.style.transition = `translate ${PART_SETTLE_MS}ms cubic-bezier(0.2, 0, 0, 1)`
       el.style.translate = snapped.x || snapped.y ? `${snapped.x}px ${snapped.y}px` : ''
@@ -361,7 +393,7 @@ function onPartPointerUp(): void {
       h.left = d.natural.x + snapped.x
       h.top = d.natural.y + snapped.y
     }
-    emit('part-move', d.block, d.part, snapped.x, snapped.y)
+    emit('part-move', d.block, d.part, snapped.x, snapped.y, sw !== undefined || sh !== undefined ? { sw, sh } : undefined)
     // 落定结束后清过渡并重新测量
     window.setTimeout(() => {
       for (const el of d.els) el.style.transition = ''
@@ -508,6 +540,13 @@ onBeforeUnmount(() => {
     </div>
     <div v-if="snapLines.x !== null" class="hs-snapline hs-snapline-v" :style="{ left: snapLines.x + 'px' }" data-hs-snapline="x"></div>
     <div v-if="snapLines.y !== null" class="hs-snapline hs-snapline-h" :style="{ top: snapLines.y + 'px' }" data-hs-snapline="y"></div>
+    <!-- 排块占位：拖动中零件将落进的目标格 -->
+    <div
+      v-if="dropCell"
+      class="hs-drop-cell"
+      data-hs-drop-cell
+      :style="{ left: dropCell.x + 'px', top: dropCell.y + 'px', width: dropCell.w + 'px', height: dropCell.h + 'px' }"
+    ></div>
 
     <!-- 区块层 -->
     <section
@@ -644,6 +683,16 @@ onBeforeUnmount(() => {
   border: 1px dashed var(--an-primary);
   opacity: 0.45;
   border-radius: 4px;
+}
+.hs-drop-cell {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 2px solid var(--an-primary);
+  background: var(--an-primary-tint);
+  border-radius: 6px;
+  opacity: 0.75;
 }
 .hs-snapline {
   position: absolute;

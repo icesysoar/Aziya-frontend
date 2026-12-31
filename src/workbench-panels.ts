@@ -66,8 +66,8 @@ const AZ_LEN_RE = /^-?(?:\d+|\d*\.\d+)(?:px|rem|em|%|vh|vw|ch|ex|pt)$/
 const AZ_CSS_PROP_RE = /^[a-z-]+$/
 const AZ_CSS_VALUE_RE = /^[^;{}<>\\]*$/
 
-/** 零件偏移：node.data.controlParts 里的 [{block, part, x, y}]，按元素 id 取位移（舞台里拖出来的位置处处生效） */
-function partOffsetOf(partOffsets: unknown, id: string): { x: number; y: number } | null {
+/** 零件偏移：node.data.controlParts 里的 [{block, part, x, y, sw?, sh?}]，按元素 id 取位移与尺寸归一（舞台里拖出来的位置处处生效） */
+function partOffsetOf(partOffsets: unknown, id: string): { x: number; y: number; sw?: number; sh?: number } | null {
   const list = Array.isArray(partOffsets) ? partOffsets : []
   for (const item of list) {
     if (!item || typeof item !== 'object') continue
@@ -77,14 +77,29 @@ function partOffsetOf(partOffsets: unknown, id: string): { x: number; y: number 
     const y = Number(rec.y)
     const nx = Number.isFinite(x) ? Math.round(x) : 0
     const ny = Number.isFinite(y) ? Math.round(y) : 0
-    if (nx || ny) return { x: nx, y: ny }
+    const swRaw = Number(rec.sw)
+    const shRaw = Number(rec.sh)
+    const sw = Number.isFinite(swRaw) && Math.abs(swRaw - 1) >= 0.01 ? Math.round(swRaw * 1000) / 1000 : undefined
+    const sh = Number.isFinite(shRaw) && Math.abs(shRaw - 1) >= 0.01 ? Math.round(shRaw * 1000) / 1000 : undefined
+    if (nx || ny || sw !== undefined || sh !== undefined) return { x: nx, y: ny, ...(sw !== undefined ? { sw } : {}), ...(sh !== undefined ? { sh } : {}) }
   }
   return null
 }
-/** 给硬编码 data-az-el 的元素补位移样式（无偏移返回空对象，保持零改动） */
+/** 排块尺寸归一的 CSS：scale 独立属性从左上角扩展，铺满落定格（相对原尺寸的比例两侧通用） */
+function partScaleDecl(off: { sw?: number; sh?: number } | null): string {
+  if (!off || (off.sw === undefined && off.sh === undefined)) return ''
+  const sw = off.sw ?? 1
+  const sh = off.sh ?? 1
+  return `scale:${sw} ${sh};transform-origin:0 0`
+}
+/** 给硬编码 data-az-el 的元素补位移与尺寸归一样式（无偏移返回空对象，保持零改动） */
 function partOffsetStyle(partOffsets: unknown, id: string): Record<string, unknown> {
   const off = partOffsetOf(partOffsets, id)
-  return off ? { style: `translate:${off.x}px ${off.y}px` } : {}
+  if (!off) return {}
+  const decls = [`translate:${off.x}px ${off.y}px`]
+  const scale = partScaleDecl(off)
+  if (scale) decls.push(scale)
+  return { style: decls.join(';') }
 }
 
 /** 元素级外观：把 resolveElementAppearance 的产出落成 data-az-el 标记 + 内联 CSS 变量（形状分支在 workbench-panels.css） */
@@ -96,6 +111,8 @@ function azElProps(elements: unknown, id: string, forceMarker = false, partOffse
   const out: Record<string, unknown> = { 'data-az-el': id }
   const decls: string[] = []
   if (off) decls.push(`translate:${off.x}px ${off.y}px`)
+  const scaleDecl = partScaleDecl(off)
+  if (scaleDecl) decls.push(scaleDecl)
   if (!entry || typeof entry !== 'object') {
     if (decls.length) out.style = decls.join(';')
     return out
@@ -3521,7 +3538,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
           : (partHeadInBody(p.parts)
             ? null
             : (p.onNew
-                ? h('button', { type: 'button', class: 'an-wb-tasklist__new', onClick: () => call(p.onNew) }, [
+                ? h('button', { type: 'button', class: 'an-wb-tasklist__new', 'data-az-el': 'session.new', ...partOffsetStyle(partOffsets, 'session.new'), onClick: () => call(p.onNew) }, [
                     anWbIcon('commentAdd'), h('span', {}, str(p.newLabel) || '新建任务'),
                   ])
                 : null)),
@@ -3530,7 +3547,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
         h('button', { type: 'button', class: ['an-wb-tab', view === 'blueprint' ? 'is-active' : ''], onClick: () => call(p.onSelectView, 'blueprint') }, '蓝图'),
       ]),
     ]),
-    partHeadInBody(p.parts) && p.onNew ? h('button', { type: 'button', class: 'an-wb-tasklist__new', onClick: () => call(p.onNew) }, [
+    partHeadInBody(p.parts) && p.onNew ? h('button', { type: 'button', class: 'an-wb-tasklist__new', 'data-az-el': 'session.new', ...partOffsetStyle(partOffsets, 'session.new'), onClick: () => call(p.onNew) }, [
       anWbIcon('commentAdd'), h('span', {}, str(p.newLabel) || '新建任务'),
     ]) : null,
     p.nav?.length
@@ -3571,7 +3588,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
             h('span', {}, str(p.barLabel) || '项目'), h('span', { class: 'an-wb__spacer' }),
             headerTools(p.toolbar, 'icons', p.onToolbarAction),
           ]),
-          p.search ? h('div', { class: 'an-wb-tasklist__search' }, [
+          p.search ? h('div', { class: 'an-wb-tasklist__search', 'data-az-el': 'session.search', ...partOffsetStyle(partOffsets, 'session.search') }, [
             h('input', { type: 'search', class: 'an-wb-input', value: str(p.search.value), placeholder: str(p.search.placeholder) || '搜索任务', 'aria-label': '搜索任务', onInput: (ev: Event) => call(p.search?.onInput, (ev.target as HTMLInputElement | null)?.value ?? '') }),
             str(p.search.shortcut) ? h('span', { class: 'an-wb-part-nav__shortcut' }, str(p.search.shortcut)) : null,
           ]) : null,

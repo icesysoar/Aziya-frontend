@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_STAGE_GRID, gridCellsOf, gridLinesOf, normalizeStageGrid, snapRectDelta } from './hda-stage-grid.ts'
+import { DEFAULT_STAGE_GRID, cellAtPoint, gridCellsOf, gridLinesOf, normalizeStageGrid, snapRectDelta, snapRectToCell } from './hda-stage-grid.ts'
 import { clearPartOffset, parsePartOffsets, partLabel, partsOfBlock, serializePartOffsets, setPartOffset } from './hda-stage-parts.ts'
 
 describe('九宫格：参数归一化与几何', () => {
@@ -84,5 +84,52 @@ describe('零件：区块拆分与偏移读写', () => {
     expect(serializePartOffsets(clearPartOffset(next, 'canonical::composer::1', 'composer.btn.send'))).toEqual([
       { block: 'canonical::composer::1', part: 'composer.btn.mic', x: 6, y: 0 },
     ])
+  })
+
+  it('排块尺寸归一：sw/sh 随偏移落盘、=1 不落盘、越界钳制、归位一并清除', () => {
+    const withScale = setPartOffset({}, 'canonical::composer::1', 'composer.btn.send', 8, 8, { sw: 2.2333, sh: 4.001 })
+    expect(serializePartOffsets(withScale)).toEqual([
+      { block: 'canonical::composer::1', part: 'composer.btn.send', x: 8, y: 8, sw: 2.233, sh: 4.001 },
+    ])
+    // 比例为 1 视为未缩放，不落盘
+    const unit = setPartOffset({}, 'canonical::composer::1', 'composer.btn.send', 0, 0, { sw: 1, sh: 1 })
+    expect(serializePartOffsets(unit)).toEqual([])
+    // 只缩放也占一条（无位移）
+    const scaleOnly = setPartOffset({}, 'canonical::composer::1', 'composer.btn.send', 0, 0, { sw: 1.5 })
+    expect(serializePartOffsets(scaleOnly)).toEqual([
+      { block: 'canonical::composer::1', part: 'composer.btn.send', x: 0, y: 0, sw: 1.5 },
+    ])
+    // 解析端同样接受 sw/sh 并钳制（上限 8、下限 0.3）
+    const parsed = parsePartOffsets([{ block: 'canonical::composer::1', part: 'composer.btn.send', x: 1, y: 1, sw: 9, sh: 0.1 }])
+    expect(parsed['canonical::composer::1::composer.btn.send']).toMatchObject({ sw: 8, sh: 0.3 })
+  })
+
+  it('排块吸附：中心点进格、落定吸到格左上；吸附关闭自由落定', () => {
+    // 舞台 306×306，grid 3×3 gap 8 margin 8 → cellW = (306-16-16)/3 = 91.333
+    const W = 306
+    const H = 306
+    const g = { ...DEFAULT_STAGE_GRID, snap: true }
+    const cells = gridCellsOf(W, H, g)
+    expect(cells).toHaveLength(9)
+    const cell11 = cells[4] // 行 1 列 1
+    // 点在格 (1,1) 中心（返回的是新算的格子对象，按值比对）
+    const hit = cellAtPoint(cell11.x + cell11.w / 2, cell11.y + cell11.h / 2, W, H, g)
+    expect(hit).toMatchObject({ col: 1, row: 1, x: cell11.x, y: cell11.y })
+    // 点落在格间隙 → 最近格
+    const gapPoint = cellAtPoint(cell11.x + cell11.w + 2, cell11.y, W, H, g)
+    expect(gapPoint).not.toBeNull()
+    // 矩形拖到格 (1,1) 附近 → 落定 = 格左上 - 矩形原点
+    const rect = { x: 50, y: 50, w: 40, h: 20 }
+    const dx = cell11.x + cell11.w / 2 - (rect.x + rect.w / 2)
+    const dy = cell11.y + cell11.h / 2 - (rect.y + rect.h / 2)
+    const snapped = snapRectToCell(rect, dx, dy, W, H, g)
+    expect(snapped.cell).toMatchObject({ col: 1, row: 1, x: cell11.x, y: cell11.y })
+    expect(snapped.x).toBeCloseTo(cell11.x - rect.x, 3)
+    expect(snapped.y).toBeCloseTo(cell11.y - rect.y, 3)
+    // 吸附关闭：原位移返回，cell 为 null
+    const free = snapRectToCell(rect, dx, dy, W, H, { ...g, snap: false })
+    expect(free.cell).toBeNull()
+    expect(free.x).toBe(dx)
+    expect(free.y).toBe(dy)
   })
 })

@@ -95,7 +95,14 @@ describe('舞台零件手柄', () => {
       if (this.getAttribute('data-az-el') === 'composer.btn.send') return { left: 100, top: 100, width: 40, height: 20, right: 140, bottom: 120, x: 100, y: 100, toJSON() {} } as DOMRect
       return orig.call(this)
     }
-    return () => { HTMLElement.prototype.getBoundingClientRect = orig }
+    // jsdom 无布局引擎：offsetWidth/Height 补桩，让尺寸归一比例可算
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get(this: HTMLElement) { return this.getAttribute('data-az-el') === 'composer.btn.send' ? 40 : 0 } })
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.getAttribute('data-az-el') === 'composer.btn.send' ? 20 : 0 } })
+    return () => {
+      HTMLElement.prototype.getBoundingClientRect = orig
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetWidth
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetHeight
+    }
   }
 
   function stubStageSize(size = 300) {
@@ -153,7 +160,7 @@ describe('舞台零件手柄', () => {
     }
   })
 
-  it('拖动中 1:1 跟手不被吸附改写，参考线只提示；松手吸附落定', async () => {
+  it('拖动中 1:1 跟手不被吸附改写；松手排块落格（位置吸格点、宽高铺满该格）', async () => {
     const restoreRects = stubRects()
     const restoreSize = stubStageSize(300)
     try {
@@ -169,23 +176,30 @@ describe('舞台零件手柄', () => {
       await nextTick()
       const part = w.find('[data-az-el="composer.btn.send"]')
       part.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 100, clientY: 100 }))
-      // 拖到 (155, 95)：右缘 195 贴近网格线 194.67，中线 105 贴近网格线 105.33
+      // 拖到 (155, 95)：零件中心 (175,105) 落在格 (1,1)（x=105.33, y=105.33, w=h=89.33）
       window.dispatchEvent(new MouseEvent('pointermove', { clientX: 155, clientY: 95 }))
       await nextTick()
       // 拖动中元素严格按原始位移走（不被吸附改写）
       expect((part.element as HTMLElement).style.translate).toBe('55px -5px')
-      // 参考线只作提示
-      expect(w.find('[data-hs-snapline="x"]').exists()).toBe(true)
-      expect(w.find('[data-hs-snapline="y"]').exists()).toBe(true)
+      // 排块占位：目标格高亮
+      expect(w.find('[data-hs-drop-cell]').exists()).toBe(true)
       window.dispatchEvent(new MouseEvent('pointerup', { clientX: 155, clientY: 95 }))
       await nextTick()
       const moves = (w.emitted('part-move') || []) as any[]
       expect(moves).toHaveLength(1)
-      expect(moves[0][2]).toBeCloseTo(54.6667, 3)
-      expect(moves[0][3]).toBeCloseTo(-4.6667, 3)
-      // 落定动画：带过渡写到吸附位
+      // 落定：零件左上角吸到格 (1,1) 左上角（105.33-100 = 5.333）
+      expect(moves[0][2]).toBeCloseTo(5.3333, 3)
+      expect(moves[0][3]).toBeCloseTo(5.3333, 3)
+      // 尺寸归一比例：格宽/原宽、格高/原高（铺格 scale 由面板呈现，舞台不覆盖宽高）
+      expect(moves[0][4].sw).toBeCloseTo(2.2333, 3)
+      expect(moves[0][4].sh).toBeCloseTo(4.4667, 3)
+      // 落定动画：带过渡写到格点；舞台不覆盖宽高（尺寸归一面板 scale 呈现）
       expect((part.element as HTMLElement).style.transition).toContain('140ms')
-      expect((part.element as HTMLElement).style.translate).toMatch(/^54\.6\d+px -4\.6\d+px$/)
+      expect((part.element as HTMLElement).style.translate).toMatch(/^5\.3\d+px 5\.3\d+px$/)
+      expect((part.element as HTMLElement).style.width).toBe('')
+      expect((part.element as HTMLElement).style.height).toBe('')
+      // 松手后占位格消失
+      expect(w.find('[data-hs-drop-cell]').exists()).toBe(false)
       w.unmount()
     } finally {
       restoreSize()
@@ -193,7 +207,7 @@ describe('舞台零件手柄', () => {
     }
   })
 
-  it('关闭吸附：不画参考线，松手坐标等于原始位移', async () => {
+  it('关闭吸附：不亮格不进格，松手坐标等于原始位移、不改宽高', async () => {
     const restoreRects = stubRects()
     const restoreSize = stubStageSize(300)
     try {
@@ -213,12 +227,15 @@ describe('舞台零件手柄', () => {
       await nextTick()
       expect(w.find('[data-hs-snapline="x"]').exists()).toBe(false)
       expect(w.find('[data-hs-snapline="y"]').exists()).toBe(false)
+      expect(w.find('[data-hs-drop-cell]').exists()).toBe(false)
       window.dispatchEvent(new MouseEvent('pointerup', { clientX: 155, clientY: 95 }))
       await nextTick()
       const moves = (w.emitted('part-move') || []) as any[]
       expect(moves).toHaveLength(1)
       expect(moves[0][2]).toBe(55)
       expect(moves[0][3]).toBe(-5)
+      expect(moves[0][4]).toBeUndefined()
+      expect((part.element as HTMLElement).style.width).toBe('')
       w.unmount()
     } finally {
       restoreSize()
