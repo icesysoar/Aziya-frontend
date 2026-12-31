@@ -198,6 +198,16 @@
   --an-widget-h-lg: 32px;
   /* 触控最小命中边长（批次 4；与 core-responsive.ts 的 TOUCH_TARGET 同出处，守卫锁等） */
   --an-touch-target: 44px;
+  /* ── 参数面板（Houdini Parameter Editor）行几何（票 10A）──
+     标签列固定宽 + 紧凑/舒适两档行高 + 嵌套缩进与行内衬，只在这里定义一次；
+     唯一消费方 = ui-HoudiniParamEditor.vue，消费 fallback 与真值逐字一致（R16 口径）。
+     纯几何无颜色 ⇒ 与 --an-widget-h 族同例只需 :root 一档，不立亮档对偶。 */
+  --hpe-label-w: 96px;
+  --hpe-row-h: 24px;
+  --hpe-row-h-comfort: 30px;
+  --hpe-indent: 10px;
+  --hpe-pad-x: 8px;
+  --hpe-row-pad-y: 3px;
 
   /* ── 兼容旧设计系统别名（O4 收口：统一暗色兜底，避免未定义退化白底）── */
   --bg-card: var(--card, #18181a);

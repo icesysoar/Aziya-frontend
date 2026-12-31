@@ -227,6 +227,8 @@ export interface HoudiniLayoutRow {
   multiparm?: { folder: string; count: number; canAdd: boolean; canRemove: boolean }
   /** parm-row 专有：一行 1..N 格（joinnext 合并） */
   cells?: HoudiniLayoutCell[]
+  /** parm-row 专有（票 10A）：长控件独占整行（标签在上、控件全宽）；joinnext 合并行恒不为真 */
+  fullWidth?: boolean
   /** parm-row 专有（multiparm 实例首行）：删一份的按钮信息 */
   multiparmInstance?: { folder: string; index: number; count: number; first: boolean; canRemove: boolean }
 }
@@ -248,6 +250,19 @@ export function houdiniParmHit(p: HoudiniParm, query: string): boolean {
   return String(p.label ?? '').toLowerCase().includes(q)
     || String(p.key ?? '').toLowerCase().includes(q)
     || String(p.value ?? '').toLowerCase().includes(q)
+}
+
+
+/** 全宽行控件族（票 10A）：多行文本/表达式/文件/目录/结构列表。
+ *  这些控件挤在标签列旁只剩一条缝；与 Houdini 长参数同例：标签在上、控件占整行。 */
+const FULL_WIDTH_CONTROLS: ReadonlySet<string> = new Set(['textarea', 'expression', 'file', 'directory', 'struct-list'])
+
+/** 单格且非 joinnext 合并的长控件行 = 全宽行；临时控件/未登记型（无 control 词）不整行 */
+export function isFullWidthRow(cells: readonly HoudiniLayoutCell[]): boolean {
+  if (cells.length !== 1) return false
+  const p = cells[0].parm
+  if (p.joinnext) return false
+  return FULL_WIDTH_CONTROLS.has(String(p.control || ''))
 }
 
 
@@ -346,6 +361,7 @@ function appendChildren(
         const mp = cells.map((c) => c.parm.multiparm).find((m) => m && m.first)
         out.push({
           kind: 'parm-row', key: cells.map((c) => c.parm.key).join('+'), depth, cells,
+          ...(isFullWidthRow(cells) ? { fullWidth: true } : {}),
           ...(mp ? { multiparmInstance: { folder: mp.folder, index: mp.index, count: mp.count, first: true, canRemove: mp.count > 1 } } : {}),
         })
       }
@@ -364,7 +380,10 @@ function appendChildren(
       const active = group.find((g) => (g as HoudiniFolderNode).key === chosen) as HoudiniFolderNode | undefined
       if (active && !collapsed.has(active.key)) {
         for (const cells of mergeJoinnext(active.children, query)) {
-          out.push({ kind: 'parm-row', key: `${active.key}:${cells.map((c) => c.parm.key).join('+')}`, depth: depth + 1, cells })
+          out.push({
+            kind: 'parm-row', key: `${active.key}:${cells.map((c) => c.parm.key).join('+')}`, depth: depth + 1, cells,
+            ...(isFullWidthRow(cells) ? { fullWidth: true } : {}),
+          })
         }
       }
       i += group.length

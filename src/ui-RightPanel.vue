@@ -19,6 +19,7 @@ import { useWiredInputs } from '../node-packages/ui-composables/core/composable-
 import PortBusPanel from './ui-PortBusPanel.vue'
 import type { PortConnection } from './composable-use-port-link.ts'
 import HoudiniParamEditor from './ui-HoudiniParamEditor.vue'
+import { loadHpeDensity, saveHpeDensity, toggleHpeDensity, type HpeDensity } from './hpe-density.ts'
 import { houdiniParmHit, type HoudiniParm } from './houdini-parameter-layout.ts'
 import type { PanelField } from './ui-panel-field.ts'
 const AnSearch = controlOf('search')
@@ -816,6 +817,12 @@ function onParmInfoClick(ev: MouseEvent): void {
 const capFields = computed<PanelField[]>(() => (activeCapPanel.value?.fields || []) as PanelField[])
 /* 有**渲染得出来的**行才摆搜索框 —— 与参数树同一份事实，不另算（§1.6 无落点不摆控件） */
 const showParamSearch = computed(() => hpeParms.value.length > 0)
+// 票 10A：参数面板密度档（紧凑/舒适），档位词与持久化唯一出处 = hpe-density.ts
+const hpeDensity = ref<HpeDensity>(loadHpeDensity())
+function onToggleHpeDensity(): void {
+  hpeDensity.value = toggleHpeDensity(hpeDensity.value)
+  saveHpeDensity(hpeDensity.value)
+}
 /** 「参数」页有没有东西可显示（搜索后可能归零 → 走空态） */
 const hpeVisibleCount = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
@@ -1406,6 +1413,15 @@ const MdText = defineComponent({
             :title="allCollapsed ? '全部展开' : '全部折叠'"
             @click="toggleAllSections"
           >{{ allCollapsed ? '全部展开' : '全部折叠' }}</PanelFrameActionButton>
+          <!-- 票 10A：密度切换（紧凑 24px / 舒适 30px 行高），档位持久化在 hpe-density.ts -->
+          <PanelFrameActionButton
+            type="button"
+            class="azb__btn an-control-btn rsp-header-action"
+            data-shell-control="button"
+            data-hpe-density-toggle
+            :title="hpeDensity === 'compact' ? '当前紧凑密度 · 点击切到舒适' : '当前舒适密度 · 点击切到紧凑'"
+            @click="onToggleHpeDensity"
+          >{{ hpeDensity === 'compact' ? '紧凑' : '舒适' }}</PanelFrameActionButton>
         </PanelFrameSearchRow>
       </template>
 
@@ -1534,6 +1550,7 @@ const MdText = defineComponent({
             v-if="stageBlockParms.length"
             :parms="stageBlockParms"
             :values="stageBlockValues"
+            :density="hpeDensity"
             @set="onStageBlockParamSet"
           />
           <div v-else class="rsp-hint">这个区块没有可调参数</div>
@@ -1558,6 +1575,7 @@ const MdText = defineComponent({
           v-show="!collapsed.params"
           :parms="hpeParms"
           :values="capDisplayValues"
+          :density="hpeDensity"
           :filter="panelMode === 'node' ? searchQuery : ''"
           @set="onHpeSet"
         />

@@ -321,7 +321,7 @@
   --hpe-group-header: var(--an-bg-soft);
   --hpe-tab-active: var(--an-bg-soft);
   --hpe-tab-marker: var(--an-primary);
-  --hpe-label-w: 40%;
+  /* 票 10A：--hpe-label-w 局部 40% 定义退役 —— 标签列宽唯一出处 = node-alpha-design-tokens.css :root（96px 固定宽） */
   --hpe-fg: var(--an-card-foreground);
   --hpe-label-fg: var(--an-muted-foreground);
 }

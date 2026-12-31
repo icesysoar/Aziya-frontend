@@ -35,8 +35,10 @@ describe('Houdini 参数编辑器：右侧属性栏视觉契约', () => {
   it('参数行是唯一左标签右控件两列网格，不再有多分支并存', () => {
     // 全部来源归一到 HoudiniParamEditor 的唯一 .hpe-row 几何
     expect(EDITOR_VUE).toMatch(/\.hpe-row\s*\{[^}]*display:\s*grid/);
-    expect(EDITOR_VUE).toMatch(/\.hpe-row\s*\{[^}]*grid-template-columns:\s*var\(--hpe-label-w,\s*40%\)/);
-    expect(PANEL_CSS).toMatch(/\.right-side-panel\s*\{[^}]*--hpe-label-w:\s*40%/);
+    expect(EDITOR_VUE).toMatch(/\.hpe-row\s*\{[^}]*grid-template-columns:\s*var\(--hpe-label-w,\s*96px\)/);
+    // 票 10A：标签列从 40% 比例改为 96px 固定宽，真值唯一落点 = node-alpha-design-tokens.css :root；
+    // 面板 css 不再局部重定义（局部定义会盖住 :root 真值）
+    expect(PANEL_CSS).not.toMatch(/--hpe-label-w\s*:/);
     expect(LAYOUT_TS).toContain('joinnext');
     expect(LAYOUT_TS).toContain('nolabel');
     // 旧三套并行行几何全部退役
