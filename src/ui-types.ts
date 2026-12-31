@@ -25,10 +25,11 @@ export type UiType =
   | 'button'
   | 'separator'
   | 'directory'
+  | 'ramp'
 
 export const UI_TYPE_IDS: readonly UiType[] = [
   'text', 'textarea', 'number', 'slider', 'select', 'model-select', 'toggle', 'color', 'file', 'search', 'vault-select',
-  'multi-select', 'struct-list', 'expression', 'color4', 'button', 'separator', 'directory',
+  'multi-select', 'struct-list', 'expression', 'color4', 'button', 'separator', 'directory', 'ramp',
 ]
 
 /**
@@ -77,6 +78,9 @@ export const UI_ALIASES: Record<string, UiType> = {
   directory: 'directory',
   dir: 'directory',
   folder: 'directory',
+  // 票10E：渐变（Houdini ramp 对齐；仓内暂零消费方，能力补齐）
+  ramp: 'ramp',
+  gradient: 'ramp',
 }
 
 /** 规范化一个 widget_type / field.kind → 唯一一型；`none`（纯端口）与认不出的词交 null */

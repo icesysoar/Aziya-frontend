@@ -256,9 +256,9 @@ export function houdiniParmHit(p: HoudiniParm, query: string): boolean {
 }
 
 
-/** 全宽行控件族（票 10A）：多行文本/表达式/文件/目录/结构列表。
+/** 全宽行控件族（票 10A）：多行文本/表达式/文件/目录/结构列表；票 10E 补渐变（ramp）。
  *  这些控件挤在标签列旁只剩一条缝；与 Houdini 长参数同例：标签在上、控件占整行。 */
-const FULL_WIDTH_CONTROLS: ReadonlySet<string> = new Set(['textarea', 'expression', 'file', 'directory', 'struct-list'])
+const FULL_WIDTH_CONTROLS: ReadonlySet<string> = new Set(['textarea', 'expression', 'file', 'directory', 'struct-list', 'ramp'])
 
 /** 单格且非 joinnext 合并的长控件行 = 全宽行；临时控件/未登记型（无 control 词）不整行 */
 export function isFullWidthRow(cells: readonly HoudiniLayoutCell[]): boolean {

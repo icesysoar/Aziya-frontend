@@ -24,6 +24,7 @@ import { AnColor4 } from './node-color4-picker.ts'
 import { AnButton } from './node-button.ts'
 import { AnSeparator } from './node-separator.ts'
 import { AnDirectory } from './core-directory-picker.ts'
+import { AnRamp } from './node-ramp.ts'
 export interface UiTypeSpec {
   id: UiType
   /** 给人读的型名（报错与文档用，不参与匹配） */
@@ -214,6 +215,17 @@ export const UI_TYPES: Record<UiType, UiTypeSpec> = {
     canvasWidget: ['directory'],
     lock: 'param-types-c01',
     note: '值 = 目录绝对路径；系统框走 window.electron.pickDirectory，无桌面壳点了不写值。',
+  },
+  ramp: {
+    id: 'ramp',
+    label: '渐变（ramp 打点插值）',
+    component: AnRamp,
+    props: ['modelValue', 'disabled', 'label'],
+    skin: ['.an-ramp'],
+    canvasWidget: [],
+    lock: 'ramp-widget',
+    note: '票10E 能力补齐（仓内暂零消费方）。值 = Houdini RGB ramp 同款扁平浮点串 n,pos,r,g,b,...；'
+      + '点条加点（线性插值色）/拖锚点移位/双击删锚点（≥2 守门）；alpha ramp 后补。',
   },
   search: {
     id: 'search',
@@ -466,6 +478,10 @@ export function controlProps(plan: WidgetControlPlan, ctx: ControlContext): Reco
   }
   if (plan.type === 'color4') {
     base.fallback = ctx.fallback || plan.fallback || '#000000ff'
+    if (ctx.label) base.label = ctx.label
+  }
+  // 票10E：ramp 无额外 meta 键，值/禁用走 base；标签同名同给（color4 同款）
+  if (plan.type === 'ramp') {
     if (ctx.label) base.label = ctx.label
   }
   if (plan.type === 'button') {
