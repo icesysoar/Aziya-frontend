@@ -41,7 +41,7 @@ export interface ShellCanvasAutomationHost {
   snapshot: () => ShellGraphSnapshot
   catalog: (query?: string) => ShellNodeCatalogEntry[]
   addNode: (input: { type: string; x?: number; y?: number; widgets?: Record<string, unknown> }) => string
-  updateNode: (input: { nodeId: string; widgets?: Record<string, unknown>; position?: { x: number; y: number } }) => void
+  updateNode: (input: { nodeId: string; widgets?: Record<string, unknown>; position?: { x: number; y: number }; boardOnly?: boolean }) => void
   removeNode: (nodeId: string) => void
   setNodeEnabled: (input: { nodeId: string; enabled: boolean }) => void
   portsOf: (input: { nodeId?: string; type?: string }) => {
@@ -565,6 +565,7 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
       ...(args.position && typeof args.position === 'object' && !Array.isArray(args.position)
         ? { position: { x: Number((args.position as { x?: unknown }).x), y: Number((args.position as { y?: unknown }).y) } }
         : {}),
+      ...(typeof args.boardOnly === 'boolean' ? { boardOnly: args.boardOnly } : {}),
     })
     return { nodeId: String(args.nodeId), ...changed() }
   }

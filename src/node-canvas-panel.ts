@@ -1193,11 +1193,13 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         pushHistory();
                         return String(claimed.id);
                     },
-                    updateNode: ({ nodeId, widgets, position }) => {
+                    updateNode: ({ nodeId, widgets, position, boardOnly }) => {
                         const node = nodes.value.find((item) => item.id === nodeId);
                         if (!node) throw new Error(`找不到节点：${nodeId}`);
                         if (widgets) for (const [key, value] of Object.entries(widgets)) onUpdateWidget(nodeId, key, value);
-                        if (position) nodes.value = nodes.value.map((item) => item.id === nodeId ? { ...item, position } : item) as never[];
+                        if (position || typeof boardOnly === 'boolean') nodes.value = nodes.value.map((item) => item.id === nodeId
+                            ? { ...item, ...(position ? { position } : {}), ...(typeof boardOnly === 'boolean' ? { data: { ...(item.data || {}), h6BoardOnly: boardOnly } } : {}) }
+                            : item) as never[];
                         pushHistory();
                     },
                     removeNode: (nodeId) => {

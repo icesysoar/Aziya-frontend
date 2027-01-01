@@ -551,7 +551,11 @@ export async function executeGraph(nodes, edges, opts = {}) {
     const node = nodeMap.get(nodeId);
     if (!node) return;
     const nodeType = node.data?.nodeType || node.type;
-    const execType = h6ExecutionTypeOf(node);
+    /* 纯展示 HDA 容器（h6BoardOnly）：面板只读输入口渲染，自身不执行任何 cook ——
+     * 既不回退 h6LegacyAlias 旧执行器（会重复读盘并吐出空 base 假错误），
+     * 也不递归跑内部原子图；入口值原样透传给下游边。 */
+    const boardOnly = node.data?.h6BoardOnly === true;
+    const execType = boardOnly ? nodeType : h6ExecutionTypeOf(node);
     opts.onNodeStart?.(nodeId, nodeType);
     const _t0 = performance.now();
     let runtime = null;
@@ -624,7 +628,9 @@ export async function executeGraph(nodes, edges, opts = {}) {
             executeCodeNodeType(codeNodeType, cInputs, cWidgets, codeNodePool)
         : null;
       const decisionLoop = isDecisionLoopNode(node, legacyDef)
-      const executor = decisionLoop ? runDecisionLoopNode : (primExecutor || registered || codeSpecExecutor || codeNodeExecutor || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough));
+      const executor = boardOnly
+        ? (bInputs: Record<string, unknown>) => ({ ...bInputs })
+        : decisionLoop ? runDecisionLoopNode : (primExecutor || registered || codeSpecExecutor || codeNodeExecutor || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough));
       const ctx = {
         nodes, edges, getNodeDef,
         runtime,

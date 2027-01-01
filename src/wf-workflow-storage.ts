@@ -456,6 +456,9 @@ export function serializeNodes(nodes) {
     for (const k of ['h6LegacyAlias', 'h6Canonical', 'h6PresetId']) {
       if (typeof d[k] === 'string' && d[k]) out.data[k] = d[k];
     }
+    // M4-c：纯展示 HDA 容器（面板只读输入口渲染，自身不 cook）开关必须落盘：
+    // 白名单缺这一格，刷新后看板又回退旧别名执行器（重复读盘 + 假报错，性能回退）。
+    if (d.h6BoardOnly === true) out.data.h6BoardOnly = true;
     if (d.h6UpgradeVersion !== undefined && d.h6UpgradeVersion !== null) out.data.h6UpgradeVersion = d.h6UpgradeVersion;
     // T6/T8：循环协议声明（`loopProtocol: 'decision'`）是节点「我是环的一部分」的结构判据，也是
     // 受控执行进程识别决策循环节点的唯一依据（worker 不载节点定义表）。读写两侧白名单漏掉它 ⇒
@@ -605,6 +608,9 @@ export function deserializeNodes(nodes) {
     for (const k of ['h6LegacyAlias', 'h6Canonical', 'h6PresetId']) {
       if (typeof d[k] === 'string' && d[k]) out.data[k] = d[k];
     }
+    // M4-c：纯展示 HDA 容器（面板只读输入口渲染，自身不 cook）开关必须落盘：
+    // 白名单缺这一格，刷新后看板又回退旧别名执行器（重复读盘 + 假报错，性能回退）。
+    if (d.h6BoardOnly === true) out.data.h6BoardOnly = true;
     if (d.h6UpgradeVersion !== undefined && d.h6UpgradeVersion !== null) out.data.h6UpgradeVersion = d.h6UpgradeVersion;
     // T6/T8：循环协议声明随文档读回（见写侧同名字段注释）—— 丢了它，受控进程里的决策循环
     // 就按普通容器子图只跑一轮，判停/中断/预算全部失效。

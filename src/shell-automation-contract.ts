@@ -58,6 +58,7 @@ export const SHELL_AUTOMATION_TOOLS = [
       properties: {
         nodeId: { type: 'string', minLength: 1 },
         widgets: { type: 'object' },
+        boardOnly: { type: 'boolean' },
         position: {
           type: 'object',
           properties: { x: { type: 'number' }, y: { type: 'number' } },
@@ -401,7 +402,8 @@ export function checkShellAutomationArgs(command: ShellAutomationCommand, args: 
   if (command === 'shell_node_add') needString('type')
   if (command === 'shell_node_update') {
     needString('nodeId')
-    if (!value.widgets && !value.position) errors.push('widgets 与 position 至少给一个')
+    if (value.boardOnly !== undefined && typeof value.boardOnly !== 'boolean') errors.push('boardOnly 必须是布尔值')
+    if (!value.widgets && !value.position && value.boardOnly === undefined) errors.push('widgets、position 与 boardOnly 至少给一个')
   }
   if (command === 'shell_graph_export') {
     if (value.pretty !== undefined && typeof value.pretty !== 'boolean') errors.push('pretty 必须是布尔值')
