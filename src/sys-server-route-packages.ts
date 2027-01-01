@@ -72,6 +72,10 @@ export function handleSysServerPackagesRoutes(ctx) {
           send(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) })
         }
       })()
+      // 异步 invoke：先占住「已处理」标记 —— 分片分发按 `r !== undefined || routeState.handled`
+      // 决定是否继续往下走。不占的话外层当这条口没接，落到末尾统一 404 兜底（先写死 404，
+      // 等 invoke 完成后的 200 已写不进去）。2027-01-01 刚重建后端包实测：板→包 invoke 恒 404。
+      routeState.handled = true
       return
     }
   }
