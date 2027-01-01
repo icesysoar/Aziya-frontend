@@ -2,7 +2,7 @@
 import { computed, defineComponent, h, onMounted, reactive, ref, watch, type PropType, type VNode } from 'vue'
 import { shellControls } from './shell-package-runtime.ts'
 import { getNodeCapability, capabilityToNodeDef, type BoardCapability } from './node-capability.ts'
-import { getBoardRendererFromCache, resolveBoardRenderers } from './node-board-renderers.ts'
+import { getBoardRendererForNode, resolveBoardRenderers } from './node-board-renderers.ts'
 import { logger } from './core-logger.ts'
 import { nodeDataRev, nodeDataRevMap, bumpNodeDataRev } from './node-data-rev.ts'
 // 节点最近一次输出（2026-12-06 壳补 #7）：板读真 outputs，sidecar 环回数据面退役
@@ -579,9 +579,8 @@ export const NodeContent = defineComponent({
     const blockType = computed(() => nodeBlockType(props.node))
     const boardComp = computed<any>(() => {
       void tick.value // 解板完成后重算
-      const bt = blockType.value
-      if (!bt) return null
-      const c = getBoardRendererFromCache(bt)
+      if (!blockType.value) return null
+      const c = getBoardRendererForNode(props.node)
       return c && !c.__isFallback ? c : null
     })
 
