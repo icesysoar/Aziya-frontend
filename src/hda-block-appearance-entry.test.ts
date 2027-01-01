@@ -10,6 +10,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { NodePagePanel } from './node-content.ts'
 import { registerNodeCapability } from './node-capability.ts'
+import { useUiStore } from './ui-store.ts'
+import { buildInitialStageLayout } from './hda-app-stage-model.ts'
 import { registerUsageRenderer } from './core-capability-renderers.ts'
 import { nodeCapability } from './shell-package-runtime.ts'
 import RightPanel from './ui-RightPanel.vue'
@@ -170,6 +172,7 @@ function mountWithRealBoard(node: any, extraProps: Record<string, unknown> = {})
   const cap: any = nodeCapability(reg['canonical::composer::1'], { id: 'h6-canonical-nodes' } as never)
   const disposeCap = registerNodeCapability(cap)
   const disposeBoard = registerUsageRenderer(cap.usage.block, cap.__shellBoard)
+  useUiStore().setAppLayout(buildInitialStageLayout([node]))
   const w = mount(RightPanel, {
     props: {
       nodes: [{ ...node, selected: true }], nodeDefs: {}, panelMode: 'node',
@@ -205,17 +208,17 @@ describe('T4 参数页真实节点区与 Board 渲染同源（真身 node，不�
     const node = { ...base, data: { ...base.data, h6PresetId: 'workbuddy', blockAppearance: DESCRIPTOR } }
     const { w, cleanup } = mountWithRealBoard(node, { blueprintSelf: { node, appPreview: previewOf(DESCRIPTOR) } })
     await flushPromises(); await nextTick(); await flushPromises()
-    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
+    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(true)
     expect(w.find('[data-h6-block-appearance="composer"]').exists()).toBe(true)
     expect(w.find('[data-composer-agent]').exists()).toBe(false)
-    expect(w.find('[data-rsp-unified-param] textarea').attributes('placeholder')).toBe('描述符占位')
+    expect(w.find('[data-rsp-real-app-stage] textarea').attributes('placeholder')).toBe('描述符占位')
 
     const nextNode = { ...node, data: { ...node.data, blockAppearance: { text: { placeholder: '第二版占位' } } } }
     await w.setProps({ nodes: [{ ...nextNode, selected: true }], blueprintSelf: { node: nextNode, appPreview: previewOf({ text: { placeholder: '第二版占位' } }) } })
     await flushPromises(); await nextTick()
     expect(w.findComponent(NodePagePanel).props('node')?.id).toBe('real_comp_5')
     expect(w.find('[data-composer-agent]').exists()).toBe(true)
-    expect(w.find('[data-rsp-unified-param] textarea').attributes('placeholder')).toBe('第二版占位')
+    expect(w.find('[data-rsp-real-app-stage] textarea').attributes('placeholder')).toBe('第二版占位')
     await cleanup()
   })
 })

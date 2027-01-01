@@ -165,9 +165,10 @@ describe('HDA blueprint auto module stack', () => {
     expect(panel).toContain('allowedNodeTypes:')
     const right = read('src/ui-RightPanel.vue')
     expect(right).not.toContain("from './ui-HdaStage.vue'")
-    expect(right).not.toContain('data-rsp-hda-stage')
-    expect(right).toContain('data-rsp-unified-param')
-    expect(right).toContain('<NodePagePanel :node="subjectNode" embedded />')
+    expect(right).toContain('data-rsp-real-app-stage')
+    expect(right).toContain('ui-AppLayoutStage.vue')
+    expect(right).not.toContain('hda-app-preview:')
+    expect(right).not.toContain('<NodePagePanel :node="subjectNode" embedded />')
     expect(right).not.toContain('ui-AppearanceStudio.vue')
     expect(right).not.toContain('data-hda-app-preview')
     const left = read('src/ui-NodeLibraryPanel.vue')
@@ -234,13 +235,14 @@ describe('Three-pane placement', () => {
     w.unmount()
   })
 
-  it('7. right panel default state shows single app appearance instead of 工作流概览', () => {
+  it('7. right panel default state shows real app-layout stage after init instead of 工作流概览', async () => {
     const renderAppBlock = (block: any, p: any) => h('div', { class: 'app-preview-mock', 'data-block': block.type }, p.node.data.h6PresetId)
+    const real = hdaNode()
     const w = mount(RightPanel, {
       props: {
-        nodes: [], nodeDefs: {}, panelMode: 'node',
+        nodes: [real], nodeDefs: {}, panelMode: 'node',
         blueprintSelf: {
-          node: hdaNode(),
+          node: real,
           appPreview: {
             ok: true, issues: [], presetId: 'workbuddy',
             blocks: [{ type: 'canonical::composer::1', label: 'WorkBuddy 输入', presetId: 'workbuddy', widgetValues: {} }],
@@ -250,9 +252,15 @@ describe('Three-pane placement', () => {
       },
     })
     expect(w.text()).not.toContain('工作流概览')
-    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
-    expect(w.find('[data-rsp-unified-param]').exists()).toBe(true)
+    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(true)
+    // 默认「板块 DIY」直接渲染对应蓝图板块，不依赖 appLayout 是否已初始化
+    expect(w.find('[data-rsp-blueprint-stage]').exists()).toBe(true)
     expect(w.findComponent(NodePagePanel).props('node')?.id).toBe('wb_list_1')
+    // 切到「应用整体布局」且 appLayout 为空时给诚实空态与初始化按钮
+    await w.find('[data-rsp-stage-mode="app"]').trigger('click')
+    expect(w.find('[data-als-empty]').exists()).toBe(true)
+    await w.find('[data-als-init]').trigger('click')
+    expect(w.findAllComponents(NodePagePanel).length).toBeGreaterThan(0)
     expect(w.findAll('.rsp-tab').map((e) => e.text().trim())).toEqual(['参数', '信息', '设置'])
     w.unmount()
   })
@@ -292,8 +300,11 @@ describe('Blueprint self properties routing (A1-C3, F2)', () => {
     'core.log.append': { widgets: { message: { type: 'text', default: '' } } },
   }
 
-  it('A1-A3. outer selected HDA node exposes four blueprint-self tabs with single appearance preview', async () => {
+  it('A1-A3. outer selected HDA node exposes 参数/信息/设置 tabs with real app-layout stage', async () => {
     const hda = hdaNode()
+    const { useUiStore } = await import('./ui-store.ts')
+    const { buildInitialStageLayout } = await import('./hda-app-stage-model.ts')
+    useUiStore().setAppLayout(buildInitialStageLayout([hda]))
     const w = mount(RightPanel, {
       props: {
         nodes: [{ ...hda, selected: true }], nodeDefs, panelMode: 'node',
@@ -303,16 +314,18 @@ describe('Blueprint self properties routing (A1-C3, F2)', () => {
     })
     expect(tabLabels(w)).toEqual(['参数', '信息', '设置'])
     expect(w.find('.rsp-tab.is-on').text().trim()).toBe('参数')
-    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
+    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(true)
     expect(w.findAllComponents(NodePagePanel)).toHaveLength(1)
     expect(w.findComponent(NodePagePanel).props('node')?.id).toBe('wb_list_1')
-    expect(w.find('[data-rsp-unified-param]').exists()).toBe(true)
     w.unmount()
   })
 
-  it('B1-B3. inside blueprint with no internal selection shows 蓝图属性, not 工作流概览', async () => {
+  it('B1-B3. inside blueprint with no internal selection shows 蓝图属性 and real app-layout stage', async () => {
     const hda = hdaNode()
     const inner = { id: 'inner_1', type: 'core.log.append', selected: false, data: { widgetValues: { message: '内部日志' } } }
+    const { useUiStore } = await import('./ui-store.ts')
+    const { buildInitialStageLayout } = await import('./hda-app-stage-model.ts')
+    useUiStore().setAppLayout(buildInitialStageLayout([hda]))
     const w = mount(RightPanel, {
       props: {
         nodes: [inner], nodeDefs, panelMode: 'node',
@@ -323,9 +336,8 @@ describe('Blueprint self properties routing (A1-C3, F2)', () => {
     expect(w.text()).not.toContain('工作流概览')
     expect(w.text()).toContain('蓝图属性')
     expect(tabLabels(w)).toEqual(['参数', '信息', '设置'])
-    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
+    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(true)
     expect(w.findComponent(NodePagePanel).props('node')?.id).toBe('wb_list_1')
-    expect(w.text()).not.toContain('inner_1')
     w.unmount()
   })
 

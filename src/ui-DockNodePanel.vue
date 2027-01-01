@@ -1,8 +1,9 @@
 <!--；DockNodePanel.vue — dockview 面板通用壳（nodes-66 方案 B）；PM 十次迭代 Part 1 后本组件退化为**薄壳**：面板内容统一交给 `workflow-engine/node-content.ts` 的 NodeContent —— 与节点态画布节点；渲染的是同一个组件、同一份数据、同一套标题/载荷口径。本组件只负责:；① 从共享 VueFlow store 按 params.nodeId 找到节点（面板标题由 AppDockLayout 统一设置）；② 把节点对象交给 NodePagePanel（保留响应式：节点 data 变更两态同时反映）；③ 2026-10-26（用户令）：应用模式下「保存图像」这类**产出端**板块没有运行入口 ——；画布上那颗 ▶（选区浮窗）在应用态不存在。补：**右键产出端板块**弹「输出这颗节点」；菜单，走 useBoardRun（与画布 Ctrl+Enter 同一引擎管线，目标 ∪ 全部上游）；判据 = terminal-node.isTerminalNodeType（能力包声明优先），与画布那颗 ▶ 同源；非产出端不拦，原生右键照旧；-->
 <script setup lang="ts">
-import { computed, inject, ref } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useVueFlow } from '@vue-flow/core'
 import { useUiStore } from './ui-store.ts'
+import { upsertDiyAppearanceScope } from './core-diy-appearance-runtime.ts'
 import { NODE_INDEX_KEY } from './node-index.ts'
 // 栏归属走能力包声明（只有 zone==='bottom' 的钉底栏才贴底排列）
 import { layoutOf } from './node-capability.ts'
@@ -47,6 +48,16 @@ const node = computed(() => {
   if (nodeIndex) return (nodeIndex.value.get(id) as never) || null
   return ((flow.nodes.value || []) as any[]).find((n) => n && n.id === id) || null
 })
+
+/** 通用 DIY 外观：应用模式面板与参数页真舞台共用同一 data-diy-scope 与同一张运行时样式表 */
+watch(
+  () => [panelNodeId.value, JSON.stringify((node.value as any)?.data?.diyAppearance ?? null)] as const,
+  ([id, raw]) => {
+    if (!id || typeof document === 'undefined') return
+    upsertDiyAppearanceScope(id, raw ? JSON.parse(raw) : null)
+  },
+  { immediate: true },
+)
 
 /** 这颗板块是不是产出端（与画布那颗 ▶ 同一条判据；save-image 声明 terminal:true） */
 const isTerminal = computed(() => {
@@ -93,7 +104,7 @@ const ctxStyle = computed(() => ({
 </script>
 
 <template>
-  <div class="dock-node-panel" :data-zone="hostZone" @contextmenu="onBoardCtx">
+  <div class="dock-node-panel" :data-zone="hostZone" :data-diy-scope="panelNodeId" @contextmenu="onBoardCtx">
     <!-- 与浮窗同一个页壳（embedded 档：去浮窗定位，铺满面板）；总线排在应用态自动不摆 -->
     <NodePagePanel v-if="node" :node="node" embedded />
     <div v-else class="dock-node-panel__placeholder">板块节点不存在（可能已被删除）</div>

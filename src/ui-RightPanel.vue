@@ -4,7 +4,7 @@ import { nextTick, ref, computed, watch, defineComponent, h, type PropType } fro
 import { useUiStore } from './ui-store.ts'
 // 右键「重命名」点的那一颗（改名那一格只住在本面板，见下面那个 watch）
 import { renameTarget, renameTick } from './dev-rename-request.ts'
-import { getNodeCapability } from './node-capability.ts'
+import { getNodeCapability, layoutOf } from './node-capability.ts'
 import { shouldShowNodePreview } from './chat-tristate-rule.ts'
 // 参数行不再各写一份控件 —— 分派与控件本体都从注册表取（与画布同一张表）
 import { controlOf } from './core-registry.ts'
@@ -19,6 +19,14 @@ import { useWiredInputs } from '../node-packages/ui-composables/core/composable-
 import PortBusPanel from './ui-PortBusPanel.vue'
 import type { PortConnection } from './composable-use-port-link.ts'
 import HoudiniParamEditor from './ui-HoudiniParamEditor.vue'
+// 真应用布局舞台：直接编辑 ui.appLayout（应用模式同源 dockview 树）+ 图内真实节点，不再用 controlLayout 假槽位
+import AppLayoutStage from './ui-AppLayoutStage.vue'
+import BlueprintDiyStage from './ui-BlueprintDiyStage.vue'
+import { buildInitialStageLayout, computeStageGeometry, nodeIdOfPanelId } from './hda-app-stage-model.ts'
+import DiyAppearanceEditor from './ui-DiyAppearanceEditor.vue'
+import { syncDiyAppearanceStyles } from './core-diy-appearance-runtime.ts'
+import { APP_LAYOUT_VERSION, isPresetLocked } from './core-zone-record.ts'
+import { createLayoutAside, resolveLayoutToRestore } from './layout-policy.ts'
 import { loadHpeDensity, saveHpeDensity, toggleHpeDensity, type HpeDensity } from './hpe-density.ts'
 import { houdiniParmHit, type HoudiniParm } from './houdini-parameter-layout.ts'
 import type { PanelField } from './ui-panel-field.ts'
@@ -171,6 +179,253 @@ const subjectNode = computed<RightNode | null>(() =>
   selectedNodes.value.length === 1
     ? selectedNodes.value[0]
     : (selectedNodes.value.length === 0 && hasAppPreview.value ? props.blueprintSelf?.node ?? null : null))
+
+/* ─── 真应用布局舞台：读/写 ui.appLayout 这一份真实 dockview 树，模块 = 图内真实节点对象 ─── */
+const selectedStageNodeId = ref<string | null>(null)
+watch(() => `${props.blueprintSelf?.node?.id || ''}|${props.panelMode}`, () => { selectedStageNodeId.value = null })
+const stageLayoutAside = createLayoutAside()
+/** 舞台布局真源：与 AppDockLayout.tryRestore 完全同一组参数经 resolveLayoutToRestore 裁决，
+ *  保证「未拖先看 → 切应用」首次恢复结果与舞台所见严格一致（含 locked 下合法 layoutAside 优先）。 */
+const stageResolvedLayout = computed<Record<string, any> | null>(() => {
+  const raw = (ui.appLayout as Record<string, any> | null) || null
+  const res = resolveLayoutToRestore({
+    preset: raw,
+    userAside: stageLayoutAside.read(String(window.__NODE_PAGE || '')),
+    locked: !!ui.appLayoutPresetLocked,
+    version: APP_LAYOUT_VERSION,
+  })
+  return (res.layout as Record<string, any>) || raw
+})
+const stageGeo = computed(() => computeStageGeometry(stageResolvedLayout.value))
+const stageNodePool = computed<RightNode[]>(() => {
+  const list: RightNode[] = []
+  const seen = new Set<string>()
+  for (const n of [...(props.nodes || []), ...(props.blueprintSelf?.node ? [props.blueprintSelf.node] : [])]) {
+    if (!n || n.id == null) continue
+    const id = String(n.id)
+    if (seen.has(id)) continue
+    seen.add(id)
+    list.push(n)
+  }
+  return list
+})
+const hasLayoutBoardNodes = computed(() => stageGeo.value.leaves.some((l) => {
+  const nid = nodeIdOfPanelId(l.activeView)
+  return !!nid && stageNodePool.value.some((n) => String(n.id) === nid)
+}))
+const showAppStage = computed(() =>
+  props.panelMode === 'node'
+  && (hasAppPreview.value || (stageGeo.value.leaves.length > 0 && hasLayoutBoardNodes.value
+    && (!props.blueprintSelf || selectedNodes.value.length === 0 || isBlueprintSelfNode.value))))
+const stageSelectedNode = computed<RightNode | null>(() => {
+  const id = selectedStageNodeId.value
+  if (!id || !showAppStage.value) return null
+  return stageNodePool.value.find((n) => String(n.id) === id) || null
+})
+const stageModuleEditorActive = computed(() => activeTab.value === 'parameters' && !!stageSelectedNode.value)
+/** 参数页挂有真舞台时，通用参数区不再重复显示第三份表单；参数修改统一走「点选舞台模块 → 模块参数」 */
+const genericParamSectionSuppressed = computed(() => stageModuleEditorActive.value || (activeTab.value === 'parameters' && showAppStage.value))
+const stageModuleValues = computed<Record<string, unknown>>(() => {
+  void nodeDataRev.value
+  const n = stageSelectedNode.value
+  if (!n) return {}
+  return { ...hdaParmDefaultsOf(n), ...((n.data?.widgetValues as Record<string, unknown>) || {}) }
+})
+const stageModuleParms = computed<HoudiniParm[]>(() => {
+  void nodeDataRev.value
+  const n = stageSelectedNode.value
+  if (!n) return []
+  const promoted = hdaParmRowsOf(n)
+  if (promoted.length) return promoted
+  const wv = { ...((n.data?.widgetValues as Record<string, unknown>) || {}) }
+  const type = String(n.type || '')
+  const def = props.nodeDefs?.[type] || getNodeCapability(type)?.canvas
+  const planned = planParamRows(def, wv).filter((r) => r.visible)
+  if (planned.length) {
+    return planned.map((r) => ({
+      key: r.key, label: r.label, help: r.help, value: wv[r.key],
+      defaultValue: (def as any)?.widgets?.[r.key]?.[1]?.default,
+      control: r.controlKind || 'text', props: r.props, folder: r.group || '', disablewhen: false,
+    } as unknown as HoudiniParm))
+  }
+  const fields = (getNodeCapability(type)?.app as any)?.panel?.fields
+  if (Array.isArray(fields)) {
+    return fields.map((f: any) => ({
+      key: String(f.key), label: String(f.label || f.key), value: wv[f.key] ?? f.default,
+      defaultValue: f.default, control: String(f.type || 'text'),
+    } as unknown as HoudiniParm))
+  }
+  return []
+})
+const stageDiyTargetId = ref<string | null>(null)
+watch(() => `${props.blueprintSelf?.node?.id || ''}|${props.panelMode}`, () => { stageDiyTargetId.value = null })
+/** 舞台上按当前激活标签展开的真实可 DIY 模块清单（供下拉选择，未点舞台也能直接选模块 DIY） */
+const stageDiyCandidates = computed<Array<{ id: string; title: string }>>(() => {
+  void nodeDataRev.value
+  const out: Array<{ id: string; title: string }> = []
+  const seen = new Set<string>()
+  for (const item of stageGeo.value.leaves) {
+    const nid = nodeIdOfPanelId(item.activeView)
+    if (!nid || seen.has(nid)) continue
+    const node = stageNodePool.value.find((n) => String(n.id) === nid)
+    if (!node) continue
+    seen.add(nid)
+    out.push({ id: nid, title: resolveNodeTitle(node as any) })
+  }
+  return out
+})
+// 点画布上的某个蓝图板块节点 = 舞台直接切到该板块；取消选中回到默认板块
+watch(() => selectedNodes.value.map((n) => String(n.id)).join('|'), (sig) => {
+  if (!sig) { stageDiyTargetId.value = null; return }
+  const ids = sig.split('|')
+  if (ids.length === 1 && stageDiyCandidates.value.some((c) => c.id === ids[0])) stageDiyTargetId.value = ids[0]
+})
+watch(() => props.blueprintSelf?.node?.id, () => { stageDiyTargetId.value = null })
+const stageDiyTargetNode = computed<RightNode | null>(() => {
+  if (!showAppStage.value) return null
+  const pool = stageNodePool.value
+  if (stageDiyTargetId.value) {
+    const hit = pool.find((n) => String(n.id) === stageDiyTargetId.value)
+    if (hit) return hit
+  }
+  const firstId = stageDiyCandidates.value[0]?.id
+  if (firstId) {
+    const first = pool.find((n) => String(n.id) === firstId)
+    if (first) return first
+  }
+  return stageSelectedNode.value
+})
+const stageDiyTargetValue = computed<unknown>(() => {
+  void nodeDataRev.value
+  return (stageDiyTargetNode.value?.data as Record<string, unknown> | undefined)?.diyAppearance ?? null
+})
+watch(
+  () => JSON.stringify(stageNodePool.value.map((n) => [String(n.id), (n.data as Record<string, unknown> | undefined)?.diyAppearance ?? null])),
+  () => { if (typeof document !== 'undefined') syncDiyAppearanceStyles(stageNodePool.value) },
+  { immediate: true },
+)
+function onStageDiyTargetChange(nodeId: string): void {
+  stageDiyTargetId.value = nodeId || null
+}
+function onStageDiyUpdate(next: Record<string, unknown> | null): void {
+  const target = stageDiyTargetNode.value
+  if (!target) return
+  emit('update-node-meta', String(target.id), { diyAppearance: next })
+}
+function onStageSelectNode(nodeId: string | null): void {
+  selectedStageNodeId.value = nodeId
+  if (nodeId) stageDiyTargetId.value = nodeId
+}
+/* ── 默认「板块 DIY」：舞台只放对应的那一个蓝图板块真实界面，支持点选内部元素直接改造型 ── */
+const stageViewMode = ref<'blueprint' | 'app'>('blueprint')
+const pickedElementSelector = ref('')
+const pickedElementStyle = ref<Record<string, string>>({})
+watch(() => `${props.blueprintSelf?.node?.id || ''}|${props.panelMode}`, () => {
+  stageViewMode.value = 'blueprint'
+  pickedElementSelector.value = ''
+  pickedElementStyle.value = {}
+})
+const blueprintTargetNode = computed<RightNode | null>(() => {
+  if (!showAppStage.value) return null
+  const pool = stageNodePool.value
+  if (stageDiyTargetId.value) {
+    const hit = pool.find((n) => String(n.id) === stageDiyTargetId.value)
+    if (hit) return hit
+  }
+  if (props.blueprintSelf?.node && (selectedNodes.value.length === 0 || isBlueprintSelfNode.value || stageDiyCandidates.value.length === 0)) return props.blueprintSelf.node as RightNode
+  if (subjectNode.value && (stageDiyCandidates.value.length === 0 || stageDiyCandidates.value.some((c) => c.id === String(subjectNode.value!.id)))) return subjectNode.value
+  const firstId = stageDiyCandidates.value[0]?.id
+  if (firstId) {
+    const f = pool.find((n) => String(n.id) === firstId)
+    if (f) return f
+  }
+  return stageSelectedNode.value
+})
+const blueprintCandidates = computed<Array<{ id: string; title: string }>>(() => {
+  void nodeDataRev.value
+  const out: Array<{ id: string; title: string }> = []
+  const seen = new Set<string>()
+  const pushN = (n: RightNode | null | undefined) => {
+    if (!n || n.id == null) return
+    const id = String(n.id)
+    if (seen.has(id)) return
+    seen.add(id)
+    out.push({ id, title: resolveNodeTitle(n as any) })
+  }
+  pushN(props.blueprintSelf?.node as RightNode | undefined)
+  for (const c of stageDiyCandidates.value) pushN(stageNodePool.value.find((n) => String(n.id) === c.id))
+  return out
+})
+watch(() => (blueprintTargetNode.value ? String(blueprintTargetNode.value.id) : ''), (id, prev) => {
+  if (prev !== undefined && id !== prev) { pickedElementSelector.value = ''; pickedElementStyle.value = {} }
+})
+const blueprintDiyValue = computed<unknown>(() => {
+  void nodeDataRev.value
+  return (blueprintTargetNode.value?.data as Record<string, unknown> | undefined)?.diyAppearance ?? null
+})
+const blueprintValues = computed<Record<string, unknown>>(() => {
+  void nodeDataRev.value
+  const n = blueprintTargetNode.value
+  if (!n) return {}
+  return { ...hdaParmDefaultsOf(n), ...((n.data?.widgetValues as Record<string, unknown>) || {}) }
+})
+const blueprintParms = computed<HoudiniParm[]>(() => {
+  void nodeDataRev.value
+  const n = blueprintTargetNode.value
+  if (!n) return []
+  const promoted = hdaParmRowsOf(n)
+  if (promoted.length) return promoted
+  const type = String(n.type || '')
+  const def = props.nodeDefs?.[type] || getNodeCapability(type)?.canvas
+  const wv = { ...((n.data?.widgetValues as Record<string, unknown>) || {}) }
+  return planParamRows(def, wv).filter((r) => r.visible).map((r) => ({
+    key: r.key, label: r.label, help: r.help, value: wv[r.key],
+    defaultValue: (def as any)?.widgets?.[r.key]?.[1]?.default,
+    control: r.controlKind || 'text', props: r.props, folder: r.group || '', disablewhen: false,
+  } as unknown as HoudiniParm))
+})
+function onStagePickElement(sel: string | null, summary: Record<string, string>): void {
+  pickedElementSelector.value = sel || ''
+  pickedElementStyle.value = summary || {}
+}
+function onBlueprintDiyUpdate(next: Record<string, unknown> | null): void {
+  const target = blueprintTargetNode.value
+  if (!target) return
+  emit('update-node-meta', String(target.id), { diyAppearance: next })
+}
+function onBlueprintParamSet(key: string, val: unknown): void {
+  const n = blueprintTargetNode.value
+  if (!n) return
+  const portId = blueprintParamDefOf(n) ? blueprintParamPortIdOf(n, key) : ''
+  writeWidget(String(n.id), portId || key, val)
+}
+function onStageModuleParamSet(key: string, val: unknown): void {
+  const n = stageSelectedNode.value
+  if (!n) return
+  const portId = blueprintParamDefOf(n) ? blueprintParamPortIdOf(n, key) : ''
+  writeWidget(String(n.id), portId || key, val)
+}
+/** 舞台布局写回：直接写 ui.appLayout；预设锁定图同时写 layoutAside（与应用模式拖拽 sash 同一落点），切应用即恢复此树 */
+function onStageApplyLayout(next: Record<string, any>): void {
+  if (!next) return
+  ui.setAppLayout(next)
+  if (isPresetLocked(next)) {
+    stageLayoutAside.write(String(window.__NODE_PAGE || ''), JSON.stringify(next))
+  }
+}
+function onStageInitLayout(): void {
+  const stashed = new Set<string>((ui.stashedNodes || []).map((x: unknown) => String(x)))
+  let cands = (props.nodes || []).filter((n) => n && !n.hidden && !stashed.has(String(n.id)))
+  if (!cands.length) cands = (props.nodes || []).filter(Boolean)
+  if (!cands.length && props.blueprintSelf?.node) cands = [props.blueprintSelf.node]
+  const titles: Record<string, string> = {}
+  const zonesById: Record<string, string> = {}
+  for (const n of cands) {
+    titles[String(n.id)] = resolveNodeTitle(n as any)
+    zonesById[String(n.id)] = String(layoutOf(String(n.type || '')).zone || '')
+  }
+  onStageApplyLayout(buildInitialStageLayout(cands as any, { titles, zonesById }))
+}
 /** HDA 容器的参数界面改由模块模式承接，独立三栏弹窗入口对其退场 */
 const isHdaContainerNode = computed(() => {
   const n = subjectNode.value
@@ -291,8 +546,8 @@ const tabs = computed(() => {
   const list: Array<{ label: string; value: string }> = []
   if (props.panelMode === 'node') {
     const hasSelection = selectedNodes.value.length > 0
-    // 蓝图自有属性：外观/外观预览两页已砍，参数统一进「参数」页；选中内部非蓝图节点时退为普通三页
-    if (hasAppPreview.value) {
+    // 蓝图自有属性 / 应用板块布局：外观/外观预览两页已砍，参数统一进「参数」页（默认出板块 DIY 舞台）
+    if (hasAppPreview.value || showAppStage.value) {
       list.push({ label: '参数', value: 'parameters' })
       if (subjectNode.value) {
         list.push({ label: '信息', value: 'info' })
@@ -320,12 +575,14 @@ const tabs = computed(() => {
 watch(tabs, (list) => {
   if (!list.some((t) => t.value === activeTab.value)) activeTab.value = list[0]?.value || 'parameters'
 }, { immediate: true })
+// appLayout 异步恢复后舞台才可用时，把初始停在「节点」概览页的右栏带到「参数」页展示板块舞台
+watch(showAppStage, (on) => { if (on && activeTab.value === 'nodes') activeTab.value = 'parameters' })
 
 // 键必须含「选中身份」而不只是数量: 从节点 A 直接点选节点 B 时 length 恒为 1；只看数量的话 activeTab 会停在 A 的位置上 —— 用户看到的正是「属性栏和选中的节点不对应」
 watch(() => selectedNodes.value.map((n) => n.id).join('|'), (sig) => {
   if (props.panelMode !== 'node') return
   if (!sig) {
-    if (['parameters', 'info', 'settings', 'style', 'appearance'].includes(activeTab.value) && !hasAppPreview.value) activeTab.value = 'nodes'
+    if (['parameters', 'info', 'settings', 'style', 'appearance'].includes(activeTab.value) && !hasAppPreview.value && !showAppStage.value) activeTab.value = 'nodes'
     else if (activeTab.value === 'style' || activeTab.value === 'appearance') activeTab.value = 'parameters'
   } else if (activeTab.value === 'nodes' || activeTab.value === 'appearance' || activeTab.value === 'style') {
     activeTab.value = 'parameters'
@@ -1249,14 +1506,97 @@ const MdText = defineComponent({
         </template>
 
         <template v-else>
-        <!-- Houdini 原版口径：参数页只放真实节点参数 + 该真实节点本身界面（NodePagePanel 与应用模式 DockNodePanel 同一个组件、同一个真实节点 id）。
-             不再叠合成预览舞台（假 node id / 丢图输入 / 写死 stage 槽位且不写应用布局），调整直接落真实节点。 -->
-        <div v-if="panelMode === 'node' && hasAppPreview && subjectNode" class="rsp-unified-param" data-rsp-unified-param>
-          <NodePagePanel :node="subjectNode" embedded />
+        <!-- 默认「板块 DIY」：舞台只渲染对应的那一个蓝图板块（与应用模式同一 NodePagePanel 链路），
+             支持点选板块内部任意元素直接改造型；「应用整体布局」作为二级切换保留整树 appLayout 调整。 -->
+        <div v-if="activeTab === 'parameters' && showAppStage" class="rsp-app-stage" data-rsp-hda-stage>
+          <div class="rsp-stage-mode-bar">
+            <div class="rsp-stage-mode-btns">
+              <button type="button" class="azb__btn an-control-btn rsp-stage-mode-btn" :class="{ 'is-on': stageViewMode === 'blueprint' }" data-shell-control="button" data-rsp-stage-mode="blueprint" @click="stageViewMode = 'blueprint'">板块 DIY</button>
+              <button type="button" class="azb__btn an-control-btn rsp-stage-mode-btn" :class="{ 'is-on': stageViewMode === 'app' }" data-shell-control="button" data-rsp-stage-mode="app" @click="stageViewMode = 'app'">应用整体布局</button>
+            </div>
+            <select
+              v-if="stageViewMode === 'blueprint' && blueprintTargetNode"
+              class="an-select azb__select rsp-stage-diy__select"
+              data-diy-target-select
+              :value="blueprintTargetNode.id"
+              @change="onStageDiyTargetChange(($event.target as HTMLSelectElement).value)"
+            >
+              <option v-for="c in blueprintCandidates" :key="c.id" :value="c.id">{{ c.title }}</option>
+            </select>
+          </div>
+
+          <div
+            v-if="stageViewMode === 'blueprint' && blueprintTargetNode"
+            class="rsp-bp-stage-pane"
+            data-rsp-blueprint-stage
+            data-rsp-real-app-stage
+          >
+            <BlueprintDiyStage
+              :node="blueprintTargetNode"
+              :node-defs="props.nodeDefs"
+              :external-selector="pickedElementSelector"
+              @select-selector="onStagePickElement"
+            />
+            <div class="rsp-stage-diy" data-rsp-stage-diy>
+              <DiyAppearanceEditor
+                :node-id="String(blueprintTargetNode.id)"
+                :node-title="resolveNodeTitle(blueprintTargetNode as any)"
+                :value="blueprintDiyValue"
+                :focus-selector="pickedElementSelector"
+                :focus-element-style="pickedElementStyle"
+                @update="onBlueprintDiyUpdate"
+              />
+            </div>
+            <details class="rsp-bp-params" data-rsp-blueprint-params>
+              <summary>该板块参数 · {{ resolveNodeTitle(blueprintTargetNode as any) }}</summary>
+              <HoudiniParamEditor
+                v-if="blueprintParms.length"
+                :parms="blueprintParms"
+                :values="blueprintValues"
+                :density="hpeDensity"
+                @set="onBlueprintParamSet"
+              />
+              <div v-else class="rsp-bp-params-empty">该板块没有可调参数，可直接点选上方界面元素改造型</div>
+            </details>
+          </div>
+
+          <div v-else class="rsp-app-layout-pane">
+            <AppLayoutStage
+              :app-layout="stageResolvedLayout"
+              :nodes="stageNodePool"
+              :node-defs="props.nodeDefs"
+              :selected-node-id="selectedStageNodeId"
+              @select="onStageSelectNode"
+              @apply="onStageApplyLayout"
+              @init="onStageInitLayout"
+            />
+            <div v-if="stageViewMode === 'app' && stageDiyTargetNode" class="rsp-stage-diy" data-rsp-stage-diy>
+              <div class="rsp-stage-diy__bar"><span class="rsp-section-label">模块外观 DIY</span></div>
+              <DiyAppearanceEditor
+                :node-id="String(stageDiyTargetNode.id)"
+                :node-title="resolveNodeTitle(stageDiyTargetNode as any)"
+                :value="stageDiyTargetValue"
+                @update="onStageDiyUpdate"
+              />
+            </div>
+          </div>
+        </div>
+        <div v-if="activeTab === 'parameters' && showAppStage && stageViewMode === 'app' && stageModuleEditorActive && stageSelectedNode" class="rsp-stage-module-params" data-rsp-stage-module-params>
+          <div class="rsp-section-head">
+            <span class="rsp-section-label">模块参数 · {{ resolveNodeTitle(stageSelectedNode) }}</span>
+          </div>
+          <HoudiniParamEditor
+            v-if="stageModuleParms.length"
+            :parms="stageModuleParms"
+            :values="stageModuleValues"
+            :density="hpeDensity"
+            @set="onStageModuleParamSet"
+          />
+          <PanelFrameEmpty v-else class="rsp-empty" text="该模块没有可调参数，可直接在舞台模块内操作界面" />
         </div>
         <!-- Houdini 21 Parameter Editor 唯一渲染器：能力包 / object_info / 蓝图参数全部归一到
              同一棵 Folder 树与同一份行网格；作者只声明参数，不决定排版几何。 -->
-        <div v-if="panelMode === 'node' && hasParamSection" class="rsp-section-head" @click="collapsed.params = !collapsed.params">
+        <div v-if="panelMode === 'node' && hasParamSection && !genericParamSectionSuppressed" class="rsp-section-head" @click="collapsed.params = !collapsed.params">
           <span class="rsp-section-chevron" :class="{ 'is-collapsed': collapsed.params }">▾</span>
           <span class="rsp-section-label">参数</span>
           <button
@@ -1270,7 +1610,7 @@ const MdText = defineComponent({
           >↻</button>
         </div>
         <HoudiniParamEditor
-          v-if="hpeParms.length"
+          v-if="hpeParms.length && !genericParamSectionSuppressed"
           v-show="!collapsed.params"
           :parms="hpeParms"
           :values="capDisplayValues"
@@ -1287,7 +1627,7 @@ const MdText = defineComponent({
         <!-- 总线那几颗圆点在**标题栏**那一处（见 rsp-header），这里不再挂第二份：
              用户 2026-11-03 实拍「扇形菜单会遮挡住，导致看不清」⇒ 从栏底搬到顶部。 -->
         <!-- 空态两句话（ComfyUI 的 inputsNone / noneSearchDesc 同款措辞）:；搜过没命中 与 这一颗真没有输入，下一步动作相反，不许混成一句；⚠ 这一支**独立成 v-if**，不进上面那条 v-else 链: CapabilityPanel 内部按；searchQuery 把字段全过滤掉时它的 v-if 仍为真（预览互斥判据管不到搜索）；挂在链上就永远走不到这句「没有符合搜索条件的参数」；⚠ 有「节点内容」预览时**绝不出现** —— 预览就在它上面显示着；那时候说「无可配置参数」是界面说反话（2026-10-16 用户实拍点名的那句）。 -->
-        <PanelFrameEmpty v-if="panelMode === 'node' && subjectNode && !hasParamSection && !rightNodeError" class="rsp-empty" :text="searchQuery ? '没有符合搜索条件的参数' : '无输入'" />
+        <PanelFrameEmpty v-if="panelMode === 'node' && subjectNode && !hasParamSection && !rightNodeError && !genericParamSectionSuppressed" class="rsp-empty" :text="searchQuery ? '没有符合搜索条件的参数' : '无输入'" />
         <PanelFrameEmpty v-else-if="panelMode !== 'node' && !selectedBlock" class="rsp-empty" text="未选中任何板块" />
         </template>
       </template>
@@ -2128,7 +2468,27 @@ const MdText = defineComponent({
 .rsp-node-item--selected { background: var(--an-bg-soft); }
 .rsp-node-type { color: var(--an-card-foreground); }
 .rsp-node-id { color: var(--an-muted-foreground); }
-.rsp-unified-param { padding: 4px 0; }
+.rsp-app-stage { padding: 4px 0 8px; border-bottom: 1px solid var(--an-border); margin-bottom: 6px; }
+.rsp-stage-mode-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--an-control-gap-sm, 6px); margin-bottom: 6px; }
+.rsp-stage-mode-btns { display: flex; gap: var(--an-control-gap, 4px); }
+.rsp-stage-mode-btn { font: var(--an-font-caption); }
+.rsp-stage-mode-btn.is-on { color: var(--an-primary); background: var(--an-bg-soft); }
+.rsp-bp-params { margin-top: 6px; padding: 4px 0; border-top: 1px solid var(--an-border); font: var(--an-font-caption); color: var(--an-muted-foreground); }
+.rsp-bp-params summary { cursor: pointer; }
+.rsp-bp-params-empty { padding: 6px 0; }
+.rsp-stage-diy { padding: 4px 0 6px; border-bottom: 1px solid var(--an-border); margin-bottom: 6px; }
+.rsp-stage-diy__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--an-control-gap-sm, 6px); margin-bottom: 4px; }
+.rsp-stage-diy__select {
+  min-width: 0;
+  max-width: 62%;
+  padding: 3px 6px;
+  border: 1px solid var(--an-border);
+  border-radius: var(--an-radius-sm);
+  background: var(--an-bg-soft);
+  color: var(--an-card-foreground);
+  font: var(--an-font-caption);
+}
+.rsp-stage-module-params { padding: 4px 0; }
 .rsp-appearance-mode { display: flex; padding: 4px 0; }
 .rsp-appearance-mode button {
   margin-inline-end: 4px;

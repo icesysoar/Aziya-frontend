@@ -10,6 +10,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { NodePagePanel } from './node-content.ts'
 import { registerNodeCapability } from './node-capability.ts'
+import { useUiStore } from './ui-store.ts'
+import { buildInitialStageLayout } from './hda-app-stage-model.ts'
 import { registerUsageRenderer } from './core-capability-renderers.ts'
 import { nodeCapability } from './shell-package-runtime.ts'
 import RightPanel from './ui-RightPanel.vue'
@@ -59,6 +61,7 @@ function mountRealBoardInRightPanel(type: string, node: any, preview: any) {
   const cap: any = nodeCapability(reg[type], { id: 'h6-canonical-nodes' } as never)
   const disposeCap = registerNodeCapability(cap)
   const disposeBoard = registerUsageRenderer(cap.usage.block, cap.__shellBoard)
+  useUiStore().setAppLayout(buildInitialStageLayout([node]))
   const w = mount(RightPanel, {
     props: {
       nodes: [{ ...node, selected: true }], nodeDefs: {}, panelMode: 'node',
@@ -297,10 +300,10 @@ describe('T5 验收：右栏编辑器 -> update-node-meta -> 写回 -> JSON 往�
     expect(preview?.blocks[0].blockAppearance).toEqual(descriptor)
     const { w, cleanup } = mountRealBoardInRightPanel('canonical::composer::1', roundTripped, preview)
     await flushPromises(); await nextTick(); await flushPromises()
-    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
+    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(true)
     expect(w.findComponent(NodePagePanel).props('node')?.id).toBe(roundTripped.id)
-    expect(w.find('[data-rsp-unified-param] [data-composer-agent]').exists()).toBe(false)
-    expect(w.find('[data-rsp-unified-param] textarea').attributes('placeholder')).toBe('验收占位文案乙')
+    expect(w.find('[data-rsp-real-app-stage] [data-composer-agent]').exists()).toBe(false)
+    expect(w.find('[data-rsp-real-app-stage] textarea').attributes('placeholder')).toBe('验收占位文案乙')
     expect((roundTripped.data as Record<string, unknown>).h6PresetId).toBe('workbuddy')
     await cleanup()
   })
@@ -366,12 +369,12 @@ describe('T5 验收：未带描述符旧图与默认预设一致', () => {
     const renderAppBlock = (_block: any, p: Record<string, unknown>) => defs['canonical::composer::1'].renderBoard(p)
     const { w, cleanup } = mountRealBoardInRightPanel('canonical::composer::1', node, preview)
     await flushPromises(); await nextTick(); await flushPromises()
-    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
+    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(true)
     expect(w.findComponent(NodePagePanel).props('node')?.id).toBe(node.id)
     expect(w.find('[data-block-appearance-editor]').exists()).toBe(false)
-    expect(w.find('[data-rsp-unified-param] [data-composer-agent]').exists()).toBe(true)
-    expect(controlOrder(w.find('[data-rsp-unified-param]').element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'send'])
-    expect(w.find('[data-rsp-unified-param] .an-wb-chat__send').attributes('aria-label')).not.toBe('发出去验收')
+    expect(w.find('[data-rsp-real-app-stage] [data-composer-agent]').exists()).toBe(true)
+    expect(controlOrder(w.find('[data-rsp-real-app-stage]').element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'send'])
+    expect(w.find('[data-rsp-real-app-stage] .an-wb-chat__send').attributes('aria-label')).not.toBe('发出去验收')
     expect(w.emitted('update-node-meta')).toBeUndefined()
     await cleanup()
     w.unmount()

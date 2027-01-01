@@ -22,6 +22,13 @@ interface RightNode { id: string; type?: string; selected?: boolean; data?: any;
  * 引用，多开几个面板就会互相污染（原实现写 `default: () => …` 正是为此）。
  */
 interface PortConnection { source?: string; sourceHandle?: string; target?: string; targetHandle?: string }
+type RightPanelAppPreview = {
+  ok: boolean
+  issues?: string[]
+  presetId?: string
+  blocks: Array<{ type: string; label: string; presetId: string; widgetValues?: Record<string, unknown>; blockAppearance?: unknown | null; parms?: any[] }>
+}
+type RightPanelBlueprintSelf = { node: RightNode; appPreview: RightPanelAppPreview | null }
 
 const props = withDefaults(defineProps<{
   nodes?: RightNode[]
@@ -32,7 +39,11 @@ const props = withDefaults(defineProps<{
   /** 同一把闸的无声版（逐格高亮用；不给就只按角色+族判，会亮得比实际能落的多） */
   canConnectPortSilent?: (params: PortConnection) => boolean
   disconnectPort?: (nodeId: string, handleId: string, opts?: { bundle?: boolean }) => void
-}>(), { nodes: () => [], nodeDefs: () => ({}) })
+  /** 蓝图自有属性（外层选中 HDA / 下钻 HDA 未选内部节点）——必须原样转发给 RightPanel，否则真机右栏进不了舞台分支 */
+  blueprintSelf?: RightPanelBlueprintSelf | null
+  appPreview?: RightPanelAppPreview | null
+  renderAppBlock?: (block: any, p: Record<string, unknown>) => unknown
+}>(), { nodes: () => [], nodeDefs: () => ({}), blueprintSelf: null, appPreview: null, renderAppBlock: undefined })
 
 /** emits 与 RightPanel 的事件逐一同名同签名（转发壳不发明新事件名、不改签名） */
 const emit = defineEmits<{
@@ -76,6 +87,9 @@ const onClose = () => emit('close')
     :can-connect-port="props.canConnectPort"
     :can-connect-port-silent="props.canConnectPortSilent"
     :disconnect-port="props.disconnectPort"
+    :blueprint-self="props.blueprintSelf"
+    :app-preview="props.appPreview"
+    :render-app-block="props.renderAppBlock"
     panel-mode="node"
     @update-node-title="onUpdateNodeTitle"
     @update-widget="onUpdateWidget"
