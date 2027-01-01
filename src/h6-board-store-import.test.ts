@@ -123,6 +123,10 @@ describe('h6 板只读输入口接线守卫（源码级）', () => {
     expect(BOARDS_SRC).toContain('this._lastSendFp')
     expect(BOARDS_SRC).toContain('if (store.importSessions(rows)) publish(this, { SESSIONS: store.snapshot().sessions })')
   })
+
+  it('3. 发送回路业务侧触发（2027-01-01）：composer onSend 经 onNodeEvent 请求重算图，下游消费节点在重算时执行包写契约', () => {
+    expect(BOARDS_SRC).toContain("node.onNodeEvent({ kind: 'run-graph'")
+  })
 })
 
 describe('h6 板 HDA 接口段守卫（源码级）', () => {

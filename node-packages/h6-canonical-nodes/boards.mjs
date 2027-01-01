@@ -408,6 +408,12 @@ export function createH6Boards(ctx) {
                     if (!msg) return
                     publish(node, { OUT: { role: 'user', content: msg.content, model: msg.model, agent: msg.agent, auto: msg.auto, at: msg.at } })
                     node.draft = ''
+                    // 发送回路业务侧触发（2027-01-01）：本地回显 + OUT 出口只是数据；
+                    // 真正的发送（包写契约，如 dsh.input.send → harness）由下游消费节点在
+                    // 重算时执行。与会话选中联动同一座桥：请求重算图，运行中壳自会拒绝重入。
+                    if (typeof node.onNodeEvent === 'function') {
+                      node.onNodeEvent({ kind: 'run-graph', nodeId: (node.node && node.node.id) || '', port: 'OUT' })
+                    }
                   },
                 },
             menu: plusHidden ? [] : tools.map((t) => {

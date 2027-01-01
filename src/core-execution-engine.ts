@@ -832,6 +832,11 @@ export async function executeGraph(nodes, edges, opts = {}) {
         if (cached && cachedOutputs) {
           // T09 子项2：缓存命中同样按端口类型声明挂默认通道视图（非枚举，键集合不变）。
           attachTypedChannelToOutputs(cachedOutputs, legacyDef);
+          // 板活出口并回（缓存命中路径同判据）：板刚发布的值不能因命中缓存而丢失
+          const publishedCached = boardPublishedOutputs(nodeId);
+          for (const [k, v] of Object.entries(publishedCached)) {
+            if (!(k in cachedOutputs)) cachedOutputs[k] = v;
+          }
           results.set(nodeId, cachedOutputs)
           runtime.evaluation = createEvaluationResult(cachedOutputs, 'cached', 0, cached.cookCount)
           runtime.evaluation.revision = cached.revision
@@ -854,6 +859,14 @@ export async function executeGraph(nodes, edges, opts = {}) {
           if (k === CARRIER_INPUT_KEY && isDataCarrier(v)) { outCarrier = v; continue; }
           normalized[k] = v;
         }
+      }
+      // 板活出口并回（2027-01-01 发送回路）：此前只有 h6BoardOnly 容器并回板经 publishOutputs
+      // 写出的值；普通节点的执行器结果一落表就把「板刚发布的事件」（如 canonical composer 的
+      // OUT 用户消息）抹掉，下游边永远读不到 —— 发送回路断在引擎这一格。这里对所有节点补并回：
+      // 执行器自己同名端口的结果优先（板上发布只是数据通道，不是执行器替代品）。
+      const publishedLive = boardPublishedOutputs(nodeId);
+      for (const [k, v] of Object.entries(publishedLive)) {
+        if (!(k in normalized)) normalized[k] = v;
       }
       // 载体回写（P2）：新产出载体优先，否则以输入载体深拷贝为基准，写指令只经 writeAttribute
       const inCarrier = carrierOfInputs(inputs)?.carriers[0] ?? null;
