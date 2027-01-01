@@ -33,13 +33,20 @@ export interface WorkflowPersistenceDeps {
      * 画布交回顶层那份（并先把这一屏写回那颗容器）；不在子图里时交回 null ⇒ 行为一字不变。
      */
     storable?: () => { nodes: any[]; edges: any[]; name: string } | null;
+    /**
+     * 保存前同步画布 → ui-store（CanvasPanel 的 writeBackGraph）。
+     * 画布写 nodes/edges 后回写 ui-store 的 watch 是异步的；自动化 shell_batch 里
+     * 连续连线紧跟 shell_save 时，storable() 读到的 ui.edges 会落后一两帧 ⇒ 丢边。
+     * 同步调用它再做 saveableView()，保存读到的永远是与画布同帧的图。
+     */
+    syncGraph?: () => void;
 }
 
 export function useWorkflowPersistence(deps: WorkflowPersistenceDeps) {
     const {
         nodes, edges, workflowName, ui, setStatus, clearDirty, markDirty,
         workspaces, activeWorkspaceId,
-        storable,
+        storable, syncGraph,
     } = deps;
 
     /** 保存/导出用的那份图 —— 在子图里时是顶层（连名字一起），其余时候就是屏上这份 */
@@ -118,6 +125,8 @@ export function useWorkflowPersistence(deps: WorkflowPersistenceDeps) {
     }
 
     async function onSave() {
+        // 先把画布这一帧同步进 ui-store，再取 storable()；否则异步 watch 未 flush 时存的是旧图
+        syncGraph?.();
         // 一律按「这张图现在该怎么存」取 —— 在子图里按保存会写回顶层，而不是
         // 把里面那几颗当成整页（那一次点击就把用户的工作流删成了三颗节点）。
         const g = saveableView();
@@ -149,6 +158,7 @@ export function useWorkflowPersistence(deps: WorkflowPersistenceDeps) {
 
     // 另存为 (弹出输入框)
     async function onSaveAs() {
+        syncGraph?.();
         const g = saveableView();
         flushRegisteredDockLayout();
         if (g.nodes.length === 0) {

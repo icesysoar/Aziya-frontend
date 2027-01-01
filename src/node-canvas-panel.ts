@@ -1331,11 +1331,15 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
             activeWorkspaceId,
             // 「这张图现在该怎么存」的唯一判据在导航那一处 —— 保存 / 另存 / 导出三条路；共用它，不在每个保存口各问一遍「现在是不是在子图里」（那会长出第二份判断；早晚一边记得一边忘）
             storable: storableGraph,
+            // 保存前同步画布 → ui-store：异步 watch 未 flush 时 storableGraph() 会读到落后一两帧的 ui.edges
+            // （shell_batch 连续连线紧跟 shell_save 曾丢两条边，2027-01-01 真机实测）
+            syncGraph: writeBackGraph,
         });
 
         // A4: 文档 IO 统一标准入口（保存前预序列化；服务端落盘仍由 persistence 执行）
         const currentDocView = () => storableGraph?.() || { nodes: nodes.value, edges: edges.value, name: workflowName.value };
         async function onSave() {
+            writeBackGraph();
             const view = currentDocView();
             if (view.nodes.length > 0) docSave(view.nodes, view.edges, null);
             return onSavePersistence();
