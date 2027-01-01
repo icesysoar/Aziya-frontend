@@ -12,6 +12,7 @@ import { containerTypeKeysFrom } from './core-container-type.ts';
 // 未装载节点包的节点 = 画布上不存在 (只隐形不删数据: 重新启用即原样回来)
 import { isHiddenNodeType } from './sys-package-enablement.ts';
 import { normalizeEdgesForNodes, handlePortNameOf } from './node-port-types.ts';
+import { containerIfaceHandles } from './node-container-iface-ports.ts';
 // 一捆电缆只画一根：那把尺住在 port-bus-fold.ts（与折叠判据同一处，不在这里再拼一遍字符串）
 import { busEdgeKey, expandToBundle } from './node-port-bus-fold.ts';
 // nodes-06-1: ComfyUI 七类媒体端口类型（扩展式注入共享 PORT_TYPES，零改 port-types.js）
@@ -1229,7 +1230,10 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                             const ptype = String(def.input_port_types?.[name] || 'STRING');
                             return { name, portType: ptype, required: required.includes(name), handle: `type:${name}:${ptype}` };
                         });
-                        return { id: node ? String(node.id) : null, type: nodeType, outputs, inputs };
+                        // 容器实例接口段并入（端口真源=data.subgraph，与图契约 portsFor 同源）；def 端口优先
+                        const ifaceIn = containerIfaceHandles(node, 'inputs').filter((h) => !inputs.some((p) => p.handle === h)).map((h) => ({ name: h.split(':')[1], portType: h.split(':')[2], required: false, handle: h }));
+                        const ifaceOut = containerIfaceHandles(node, 'outputs').filter((h) => !outputs.some((p) => p.handle === h)).map((h) => ({ name: h.split(':')[1], portType: h.split(':')[2], handle: h }));
+                        return { id: node ? String(node.id) : null, type: nodeType, outputs: [...outputs, ...ifaceOut], inputs: [...inputs, ...ifaceIn] };
                     },
                     connect: ({ source, target, sourceHandle, targetHandle }) => {
                         const sourceNode = nodes.value.find((item) => item.id === source);
@@ -1237,9 +1241,16 @@ watch(() => ui.colorBlindShapes, (v) => setColorBlindShapes(v));
                         if (!sourceNode || !targetNode) throw new Error(`连线端点不存在：${!sourceNode ? source : target}`);
                         const sourceDef = getNodeDef(sourceNode.type);
                         const targetDef = getNodeDef(targetNode.type);
-                        const sourceHandles = (sourceDef?.output_name || []).map((name: string) => `type:${name}:${sourceDef?.output_port_types?.[name] || 'STRING'}`);
+                        // 容器接口段并入可用把手（三段格式，图契约 portsFor 同源；def 端口优先）
+                        const sourceHandles = [...new Set([
+                            ...(sourceDef?.output_name || []).map((name: string) => `type:${name}:${sourceDef?.output_port_types?.[name] || 'STRING'}`),
+                            ...containerIfaceHandles(sourceNode, 'outputs'),
+                        ])];
                         const targetNames = [...Object.keys(targetDef?.input?.required || {}), ...Object.keys(targetDef?.input?.optional || {})];
-                        const targetHandles = targetNames.map((name) => `type:${name}:${targetDef?.input_port_types?.[name] || 'STRING'}`);
+                        const targetHandles = [...new Set([
+                            ...targetNames.map((name) => `type:${name}:${targetDef?.input_port_types?.[name] || 'STRING'}`),
+                            ...containerIfaceHandles(targetNode, 'inputs'),
+                        ])];
                         // handle 支持两种写法：完整 type:名:类型，或裸端口名（按名字解析）；都不中就把可用的全列出来
                         const resolveOne = (given: string | undefined, available: string[], kind: string): string => {
                             if (!given) return '';

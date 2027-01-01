@@ -10,8 +10,8 @@ const BOARDS_SRC = fs.readFileSync(path.join(__dirname, '..', 'node-packages', '
 describe('h6 板 store 灌数（importSessions）', () => {
   it('1. dsh 原始行 {sessionId,title,blank} 合并进共享 store，activeId 选中首个非空白会话', () => {
     const store = createBoardStore()
-    const seen: unknown[] = []
-    store.subscribe((s) => seen.push(s))
+    const seen: Array<{ sessions: Array<{ id: string; name: string }>; activeId: string }> = []
+    store.subscribe((s: { sessions: Array<{ id: string; name: string }>; activeId: string }) => seen.push(s))
     const n = store.importSessions([
       { sessionId: 'session-a', title: '空白会话', blank: true, updatedAt: 100 },
       { sessionId: 'session-b', title: '真实会话', blank: false, updatedAt: 200 },
