@@ -29,3 +29,18 @@ describe('h6BoardOnly 落盘往返', () => {
     expect(serializeNodes([back])[0].data.h6BoardOnly).toBe(true)
   })
 })
+
+describe('h6BoardSource 落盘往返（DIY 板源选择）', () => {
+  it('写侧放行 legacy，读侧读回并可再落盘', () => {
+    const saved = serializeNodes([node({ h6LegacyAlias: 'dsh.chat', h6BoardSource: 'legacy' })])[0]
+    expect(saved.data.h6BoardSource).toBe('legacy')
+    const [back] = deserializeNodes([saved])
+    expect(back.data.h6BoardSource).toBe('legacy')
+    expect(serializeNodes([back])[0].data.h6BoardSource).toBe('legacy')
+  })
+
+  it('未标或非 legacy 不写这个键（存量文档形状不变）', () => {
+    expect('h6BoardSource' in serializeNodes([node({})])[0].data).toBe(false)
+    expect('h6BoardSource' in serializeNodes([node({ h6BoardSource: 'canonical' })])[0].data).toBe(false)
+  })
+})

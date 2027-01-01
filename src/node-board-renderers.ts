@@ -51,8 +51,8 @@ export function getBoardRendererFromCache(blockType: string): any {
 export function getBoardRendererForNode(node: {
   type?: unknown
   data?: Record<string, unknown> | null
-} | null | undefined): any {
-  const d = (node && typeof node.data === 'object' ? node.data : {}) as Record<string, unknown>
+} | null | undefined, blockType: string): any {
+  const d = (node && typeof node.data === 'object' && node.data ? node.data : {}) as Record<string, unknown>
   const alias = d.h6BoardSource === 'legacy' && typeof d.h6LegacyAlias === 'string' ? d.h6LegacyAlias : ''
   if (alias) {
     const mod = _cache
@@ -62,7 +62,7 @@ export function getBoardRendererForNode(node: {
       if (legacy && !legacy.__isFallback) return legacy
     }
   }
-  return getBoardRendererFromCache(String(node?.type ?? ''))
+  return getBoardRendererFromCache(blockType)
 }
 
 /** 是否已解析完成（供消费方判定要不要再等一帧） */

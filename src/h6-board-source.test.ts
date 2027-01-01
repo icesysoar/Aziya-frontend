@@ -20,12 +20,12 @@ describe('H6 DIY 板源选择：canonical 升级节点可插回包自带 1:1 板
         type: 'canonical::conversation::1',
         data: { h6Canonical: 'canonical::conversation::1', h6LegacyAlias: 'demo.chat' },
       }
-      expect(getBoardRendererForNode(node)).toBe(canonicalBoard)
+      expect(getBoardRendererForNode(node, 'canonical::conversation::1')).toBe(canonicalBoard)
       const legacyNode = {
         ...node,
         data: { ...node.data, h6BoardSource: 'legacy' },
       }
-      expect(getBoardRendererForNode(legacyNode)).toBe(legacyBoard)
+      expect(getBoardRendererForNode(legacyNode, 'canonical::conversation::1')).toBe(legacyBoard)
     } finally {
       for (const dispose of off) dispose()
     }
@@ -40,7 +40,7 @@ describe('H6 DIY 板源选择：canonical 升级节点可插回包自带 1:1 板
         type: 'canonical::conversation::1',
         data: { h6LegacyAlias: 'demo.missing', h6BoardSource: 'legacy' },
       }
-      expect(getBoardRendererForNode(node)).toBe(canonicalBoard)
+      expect(getBoardRendererForNode(node, 'canonical::conversation::1')).toBe(canonicalBoard)
     } finally {
       off()
     }

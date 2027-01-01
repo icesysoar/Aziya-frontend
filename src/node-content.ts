@@ -580,7 +580,7 @@ export const NodeContent = defineComponent({
     const boardComp = computed<any>(() => {
       void tick.value // 解板完成后重算
       if (!blockType.value) return null
-      const c = getBoardRendererForNode(props.node)
+      const c = getBoardRendererForNode(props.node, blockType.value)
       return c && !c.__isFallback ? c : null
     })
 
