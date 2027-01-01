@@ -74,27 +74,62 @@ describe('h6 板 store 灌数（importMessages）', () => {
     expect(emits).toBe(0)
     expect(store.snapshot().sessions[0].messages.length).toBe(1)
   })
+
+  it('3. 上游 CHAT 重灌不抹掉本地输入栏刚发出的 user 消息', () => {
+    const store = createBoardStore()
+    store.importSessions([{ sessionId: 'session-a', title: 'A', blank: false, updatedAt: 1 }])
+    store.importMessages([{ role: 'user', text: '历史消息' }])
+    store.addMessage('本地刚发的消息')
+    expect(store.snapshot().sessions[0].messages.map((m: any) => m.content)).toEqual(['历史消息', '本地刚发的消息'])
+    store.importMessages([{ role: 'user', text: '历史消息' }, { role: 'assistant', text: '上游新回复' }])
+    expect(store.snapshot().sessions[0].messages.map((m: any) => m.content)).toEqual([
+      '历史消息', '上游新回复', '本地刚发的消息',
+    ])
+  })
+})
+
+describe('h6 板 store 发送回路（appendSent）', () => {
+  it('1. 经边递来的 SEND payload 追加用户消息，紧邻同内容去重', () => {
+    const store = createBoardStore()
+    store.importSessions([{ sessionId: 'session-a', title: 'A', blank: false, updatedAt: 1 }])
+    const msg = store.appendSent({ role: 'user', content: '经 Houdini 连线发送', at: 123 })
+    expect(msg).toMatchObject({ role: 'user', content: '经 Houdini 连线发送' })
+    expect(store.appendSent({ role: 'user', content: '经 Houdini 连线发送', at: 123 })).toBeNull()
+    expect(store.snapshot().sessions[0].messages.length).toBe(1)
+  })
+
+  it('2. composer 已写共享 store 时，SEND 到达不再重复追加', () => {
+    const store = createBoardStore()
+    store.importSessions([{ sessionId: 'session-a', title: 'A', blank: false, updatedAt: 1 }])
+    store.addMessage('只发一次')
+    expect(store.appendSent({ role: 'user', content: '只发一次', at: 456 })).toBeNull()
+    expect(store.snapshot().sessions[0].messages.map((m: any) => m.content)).toEqual(['只发一次'])
+  })
 })
 
 describe('h6 板只读输入口接线守卫（源码级）', () => {
-  it('1. sessionList 板 watch inputs.SESSIONS，conversation 板 watch inputs.CHAT', () => {
+  it('1. sessionList 板 watch inputs.SESSIONS，conversation 板 watch inputs.CHAT + inputs.SEND', () => {
     expect(BOARDS_SRC).toContain('Array.isArray(v.SESSIONS)')
     expect(BOARDS_SRC).toContain('Array.isArray(v.CHAT)')
+    expect(BOARDS_SRC).toContain('v.SEND')
     expect(BOARDS_SRC).toContain('store.importSessions(rows)')
     expect(BOARDS_SRC).toContain('store.importMessages(msgs)')
+    expect(BOARDS_SRC).toContain('store.appendSent(sent)')
   })
 
   it('2. 断环护栏：指纹跳过 + 有变更才发布（NodeContent inputs 身份恒新，无条件发布会无限递归）', () => {
     expect(BOARDS_SRC).toContain('this._lastSessFp')
     expect(BOARDS_SRC).toContain('this._lastChatFp')
+    expect(BOARDS_SRC).toContain('this._lastSendFp')
     expect(BOARDS_SRC).toContain('if (store.importSessions(rows)) publish(this, { SESSIONS: store.snapshot().sessions })')
   })
 })
 
 describe('h6 板 HDA 接口段守卫（源码级）', () => {
-  it('1. 容器端口真源=data.subgraph.inputs：会话列表子图声明 SESSIONS 入口，主对话子图声明 CHAT 入口', () => {
+  it('1. 容器端口真源=data.subgraph.inputs：会话列表 SESSIONS、主对话 CHAT + SEND 发送口', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'node-packages', 'h6-canonical-nodes', 'subgraphs.mjs'), 'utf8')
     expect(src).toContain("{ id: 'SESSIONS', name: 'SESSIONS', label: '会话列表', type: 'JSON' }")
     expect(src).toContain("{ id: 'CHAT', name: 'CHAT', label: '对话消息（投影）', type: 'JSON' }")
+    expect(src).toContain("{ id: 'SEND', name: 'SEND', label: '输入栏发送（用户消息）', type: 'JSON' }")
   })
 })

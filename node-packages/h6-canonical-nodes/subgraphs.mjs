@@ -73,6 +73,7 @@ export const H6_CONVERSATION_SUBGRAPH = {
   version: 1,
   inputs: [
     { id: 'CHAT', name: 'CHAT', label: '对话消息（投影）', type: 'JSON' },
+    { id: 'SEND', name: 'SEND', label: '输入栏发送（用户消息）', type: 'JSON' },
   ],
   outputs: [
     { id: 'OUT', name: 'OUT', label: '输出', type: 'STRING', from: { nodeId: 'out', handle: 'type:OUT:STRING' } },

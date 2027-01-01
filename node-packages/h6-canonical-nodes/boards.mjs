@@ -235,6 +235,7 @@ export function createBoardStore() {
     /**
      * 只读输入口灌数：上游（如 dsh.chat 的 CHAT 投影）递来语义消息，整批替换当前选中会话的消息列表。
      * 消息形状兼容 {role,content,at} 与 dsh 投影 {role,text}；工具块退化为正文行。
+     * 本地输入栏刚发出、尚未落进上游事件流的 user 消息保留在尾部，不被重灌抹掉。
      */
     importMessages(list) {
       if (!Array.isArray(list) || !list.length) return 0
@@ -249,11 +250,38 @@ export function createBoardStore() {
       }
       if (!mapped.length) return 0
       const fingerprint = (arr) => arr.map((m) => `${m.role}:${m.content}`).join('\u0001')
-      if (fingerprint(target.messages) === fingerprint(mapped)) return mapped.length
-      target.messages = mapped
+      const upstreamKeys = new Set(mapped.map((m) => `${m.role}:${m.content}`))
+      const localPending = (target.messages || []).filter((m) => m && m.role === 'user' && !upstreamKeys.has(`${m.role}:${m.content}`))
+      const merged = localPending.length ? mapped.concat(localPending) : mapped
+      if (fingerprint(target.messages) === fingerprint(merged)) return mapped.length
+      target.messages = merged
       target.updatedAt = Date.now()
       emit()
       return mapped.length
+    },
+    /**
+     * Houdini 发送回路入口：输入栏板经边递来 SEND 消息，追加到当前选中会话。
+     * 同内容紧邻去重（composer 自身已写共享 store 时不再重复追加），返回新增消息或 null。
+     */
+    appendSent(payload) {
+      const content = String(payload?.content ?? '').trim()
+      if (!content) return null
+      const target = active() || newSession()
+      const last = target.messages[target.messages.length - 1]
+      if (last && last.role === 'user' && last.content === content) return null
+      const msg = {
+        id: nextId('h6_msg'),
+        role: 'user',
+        content,
+        at: Date.now(),
+        model: payload?.model ?? state.model,
+        agent: payload?.agent ?? state.agent,
+        auto: payload?.auto ?? state.auto,
+      }
+      target.messages.push(msg)
+      target.updatedAt = msg.at
+      emit()
+      return msg
     },
   }
   return store
@@ -378,7 +406,7 @@ export function createH6Boards(ctx) {
                   onSend: () => {
                     const msg = store.addMessage(node.draft)
                     if (!msg) return
-                    publish(node, { OUT: { role: 'user', content: msg.content, model: msg.model, agent: msg.agent, auto: msg.auto } })
+                    publish(node, { OUT: { role: 'user', content: msg.content, model: msg.model, agent: msg.agent, auto: msg.auto, at: msg.at } })
                     node.draft = ''
                   },
                 },
@@ -549,19 +577,31 @@ export function createH6Boards(ctx) {
 
   const conversation = defineComponent(base({
     name: 'H6BoardConversation',
-    /* 只读输入口：上游 dsh.chat 经边递 CHAT 投影消息，整批写入当前选中会话；同指纹跳过（inputs 身份恒新 / 原地变更两坑同吃，deep + 指纹护栏） */
+    /* 只读输入口：上游 dsh.chat 经边递 CHAT 投影消息整批写入当前选中会话；
+     * 输入栏板经边递 SEND 用户消息追加到当前会话（Houdini 发送回路）；
+     * 两路各自指纹护栏，deep 兜原地变更、指纹断 NodeContent 递归环。 */
     watch: {
       inputs: {
         immediate: true,
         deep: true,
         handler(v) {
           const msgs = v && Array.isArray(v.CHAT) ? v.CHAT : null
-          if (!msgs || !msgs.length) return
-          const last = msgs[msgs.length - 1] || {}
-          const fp = `${msgs.length}:${String(last?.id ?? '')}:${String(last?.text ?? last?.content ?? '').slice(0, 64)}`
-          if (fp === this._lastChatFp) return
-          this._lastChatFp = fp
-          store.importMessages(msgs)
+          if (msgs && msgs.length) {
+            const last = msgs[msgs.length - 1] || {}
+            const fp = `${msgs.length}:${String(last?.id ?? '')}:${String(last?.text ?? last?.content ?? '').slice(0, 64)}`
+            if (fp !== this._lastChatFp) {
+              this._lastChatFp = fp
+              store.importMessages(msgs)
+            }
+          }
+          const sent = v && v.SEND && typeof v.SEND === 'object' ? v.SEND : null
+          if (sent) {
+            const fp = `${String(sent.content ?? '')}:${String(sent.at ?? '')}`
+            if (fp !== this._lastSendFp) {
+              this._lastSendFp = fp
+              store.appendSent(sent)
+            }
+          }
         },
       },
     },
@@ -612,7 +652,7 @@ export function createH6Boards(ctx) {
         ideShortcuts,
         onSuggestion: (_id, title) => {
           const msg = store.addMessage(String(title || ''))
-          if (msg) publish(this, { OUT: { role: 'user', content: msg.content, model: msg.model, agent: msg.agent, auto: msg.auto } })
+          if (msg) publish(this, { OUT: { role: 'user', content: msg.content, model: msg.model, agent: msg.agent, auto: msg.auto, at: msg.at } })
         },
         messages,
       }))
