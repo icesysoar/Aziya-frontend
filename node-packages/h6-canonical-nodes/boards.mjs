@@ -202,9 +202,10 @@ export function createBoardStore() {
      * 只读输入口灌数（2027-01-01 DSH Houdini 化）：上游数据节点（如 dsh.sessions）经边递来真实会话行，
      * 按 id 合并进共享 store —— 本地新增的会话保留，同名不改；activeId 空时选中首个非空白行。
      * 行形状兼容 {id,name} 与 dsh 原始行 {sessionId,title,blank,updatedAt}。
+     * 返回是否有变更（无变更不 emit —— 输入口对象身份每次渲染都新，必须靠它断开 NodeContent 更新环）。
      */
     importSessions(rows) {
-      if (!Array.isArray(rows)) return 0
+      if (!Array.isArray(rows)) return false
       let changed = false
       for (const row of rows) {
         if (!row || typeof row !== 'object') continue
@@ -229,7 +230,7 @@ export function createBoardStore() {
         changed = true
       }
       if (changed) emit()
-      return state.sessions.length
+      return changed
     },
     /**
      * 只读输入口灌数：上游（如 dsh.chat 的 CHAT 投影）递来语义消息，整批替换当前选中会话的消息列表。
@@ -456,13 +457,18 @@ export function createH6Boards(ctx) {
 
   const sessionList = defineComponent(base({
     name: 'H6BoardSessionList',
-    /* 只读输入口：上游 dsh.sessions 经边递 SESSIONS 真实行，灌进共享 store（与本地交互同源） */
+    /* 只读输入口：上游 dsh.sessions 经边递 SESSIONS 真实行，灌进共享 store（与本地交互同源）；有变更才回发 SESSIONS 供下游 start 用。
+     * 指纹护栏：NodeContent 每次渲染都递新 inputs 对象（身份恒新），无指纹就等于每次渲染都灌一次 + 发布一次 → NodeContent 无限递归更新（2027-01-01 真机实测）。 */
     watch: {
       inputs: {
         immediate: true,
         handler(v) {
           const rows = v && Array.isArray(v.SESSIONS) ? v.SESSIONS : null
-          if (rows && rows.length) store.importSessions(rows)
+          if (!rows || !rows.length) return
+          const fp = rows.map((r) => `${String(r?.id ?? r?.sessionId ?? '')}:${String(r?.updatedAt ?? '')}`).join('|')
+          if (fp === this._lastSessFp) return
+          this._lastSessFp = fp
+          if (store.importSessions(rows)) publish(this, { SESSIONS: store.snapshot().sessions })
         },
       },
     },
@@ -541,13 +547,18 @@ export function createH6Boards(ctx) {
 
   const conversation = defineComponent(base({
     name: 'H6BoardConversation',
-    /* 只读输入口：上游 dsh.chat 经边递 CHAT 投影消息，整批写入当前选中会话 */
+    /* 只读输入口：上游 dsh.chat 经边递 CHAT 投影消息，整批写入当前选中会话；同指纹跳过（inputs 身份恒新） */
     watch: {
       inputs: {
         immediate: true,
         handler(v) {
           const msgs = v && Array.isArray(v.CHAT) ? v.CHAT : null
-          if (msgs && msgs.length) store.importMessages(msgs)
+          if (!msgs || !msgs.length) return
+          const last = msgs[msgs.length - 1] || {}
+          const fp = `${msgs.length}:${String(last?.id ?? '')}:${String(last?.text ?? last?.content ?? '').slice(0, 64)}`
+          if (fp === this._lastChatFp) return
+          this._lastChatFp = fp
+          store.importMessages(msgs)
         },
       },
     },

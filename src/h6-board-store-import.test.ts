@@ -12,11 +12,11 @@ describe('h6 板 store 灌数（importSessions）', () => {
     const store = createBoardStore()
     const seen: Array<{ sessions: Array<{ id: string; name: string }>; activeId: string }> = []
     store.subscribe((s: { sessions: Array<{ id: string; name: string }>; activeId: string }) => seen.push(s))
-    const n = store.importSessions([
+    const changed = store.importSessions([
       { sessionId: 'session-a', title: '空白会话', blank: true, updatedAt: 100 },
       { sessionId: 'session-b', title: '真实会话', blank: false, updatedAt: 200 },
     ])
-    expect(n).toBe(2)
+    expect(changed).toBe(true)
     const snap = store.snapshot()
     expect(snap.sessions.map((x) => x.id)).toEqual(['session-a', 'session-b'])
     expect(snap.sessions[1].name).toBe('真实会话')
@@ -31,7 +31,7 @@ describe('h6 板 store 灌数（importSessions）', () => {
     const snap1 = store.snapshot()
     let emits = 0
     store.subscribe(() => { emits += 1 })
-    store.importSessions(rows)
+    expect(store.importSessions(rows)).toBe(false)
     expect(emits).toBe(0)
     expect(store.snapshot().sessions.length).toBe(snap1.sessions.length)
   })
@@ -39,7 +39,7 @@ describe('h6 板 store 灌数（importSessions）', () => {
   it('3. 本地交互与灌数共存：本地新会话不被真实行清掉', () => {
     const store = createBoardStore()
     store.newSession('本地草稿')
-    store.importSessions([{ sessionId: 'session-real', title: '真实会话', blank: false, updatedAt: 5 }])
+    expect(store.importSessions([{ sessionId: 'session-real', title: '真实会话', blank: false, updatedAt: 5 }])).toBe(true)
     const ids = store.snapshot().sessions.map((x) => x.id)
     expect(ids).toContain('session-real')
     expect(store.snapshot().sessions.find((x) => x.name === '本地草稿')).toBeTruthy()
@@ -82,6 +82,12 @@ describe('h6 板只读输入口接线守卫（源码级）', () => {
     expect(BOARDS_SRC).toContain('Array.isArray(v.CHAT)')
     expect(BOARDS_SRC).toContain('store.importSessions(rows)')
     expect(BOARDS_SRC).toContain('store.importMessages(msgs)')
+  })
+
+  it('2. 断环护栏：指纹跳过 + 有变更才发布（NodeContent inputs 身份恒新，无条件发布会无限递归）', () => {
+    expect(BOARDS_SRC).toContain('this._lastSessFp')
+    expect(BOARDS_SRC).toContain('this._lastChatFp')
+    expect(BOARDS_SRC).toContain('if (store.importSessions(rows)) publish(this, { SESSIONS: store.snapshot().sessions })')
   })
 })
 
