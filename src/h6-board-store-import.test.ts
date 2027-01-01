@@ -84,3 +84,11 @@ describe('h6 板只读输入口接线守卫（源码级）', () => {
     expect(BOARDS_SRC).toContain('store.importMessages(msgs)')
   })
 })
+
+describe('h6 板 HDA 接口段守卫（源码级）', () => {
+  it('1. 容器端口真源=data.subgraph.inputs：会话列表子图声明 SESSIONS 入口，主对话子图声明 CHAT 入口', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'node-packages', 'h6-canonical-nodes', 'subgraphs.mjs'), 'utf8')
+    expect(src).toContain("{ id: 'SESSIONS', name: 'SESSIONS', label: '会话列表', type: 'JSON' }")
+    expect(src).toContain("{ id: 'CHAT', name: 'CHAT', label: '对话消息（投影）', type: 'JSON' }")
+  })
+})

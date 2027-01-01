@@ -18,12 +18,14 @@ const atomLink = (id, source, target) => ({
   targetHandle: 'type:INPUT:STRING',
 })
 
-/** 会话列表 HDA 子图：5 原子 4 边（输入收集 → 分支闸 → 控件解析 → 对象合并 → 输出发布） */
+/** 会话列表 HDA 子图：5 原子 4 边（输入收集 → 分支闸 → 控件解析 → 对象合并 → 输出发布）；2027-01-01 接口段增 SESSIONS 入口（容器端口真源=data.subgraph.inputs） */
 export const H6_SESSION_LIST_SUBGRAPH = {
   id: 'h6_session_list',
   name: '会话列表',
   version: 1,
-  inputs: [],
+  inputs: [
+    { id: 'SESSIONS', name: 'SESSIONS', label: '会话列表', type: 'JSON' },
+  ],
   outputs: [
     { id: 'OUT', name: 'OUT', label: '输出', type: 'STRING', from: { nodeId: 'out', handle: 'type:OUT:STRING' } },
   ],
@@ -69,7 +71,9 @@ export const H6_CONVERSATION_SUBGRAPH = {
   id: 'h6_conversation',
   name: '主对话',
   version: 1,
-  inputs: [],
+  inputs: [
+    { id: 'CHAT', name: 'CHAT', label: '对话消息（投影）', type: 'JSON' },
+  ],
   outputs: [
     { id: 'OUT', name: 'OUT', label: '输出', type: 'STRING', from: { nodeId: 'out', handle: 'type:OUT:STRING' } },
   ],
