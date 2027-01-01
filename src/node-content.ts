@@ -662,8 +662,11 @@ export const NodeContent = defineComponent({
           // 未注册渲染器时退回旧控件行（不假装接管）。参数总是先出，不等解板。
           const editor = parmEditorOf(node)
           const fields = editor ? [editor] : renderWidgetFields(node)
+          /* DIY 1:1 板（h6BoardSource=legacy）：应用态整块交给包自带原版板，壳的参数折叠区不占版面
+             （参数仍在画布节点属性栏可改）。标记给 DockNodePanel 的 CSS 收口，壳不认业务节点类型。 */
+          const legacyCls = (node.data as any)?.h6BoardSource === 'legacy' ? ' node-content--legacy-source' : ''
           if (fields.length) {
-            return h('div', { class: 'node-content node-content--board node-content--with-params', ...shellAttrs }, [
+            return h('div', { class: 'node-content node-content--board node-content--with-params' + legacyCls, ...shellAttrs }, [
               h('div', { class: 'node-content__params' }, [
                 h('div', { class: 'node-content__params-head' }, '参数'),
                 h('div', { class: 'node-content__params-body' }, fields),
@@ -672,7 +675,8 @@ export const NodeContent = defineComponent({
             ])
           }
         }
-        return h('div', { class: 'node-content node-content--board', ...shellAttrs }, [
+        const legacyCls = (node.data as any)?.h6BoardSource === 'legacy' ? ' node-content--legacy-source' : ''
+        return h('div', { class: 'node-content node-content--board' + legacyCls, ...shellAttrs }, [
           // 板块自己没接这条判据时，至少这一屏要说得出「哪几格现在不由这里定」——；灰不灰是各板块要不要接入的事，说真话不是
           shellDrivenBar(node),
           resultArea,
@@ -763,7 +767,11 @@ export const NodePagePanel = defineComponent({
       const hasBus = !!(props.connectPort && props.canConnectPort)
       const info = errorInfo.value
       return h('div', {
-        class: ['alpha-node-page', { 'alpha-node-page--embedded': props.embedded }],
+        class: ['alpha-node-page', {
+          'alpha-node-page--embedded': props.embedded,
+          /* DIY 1:1 板（h6BoardSource=legacy）：面板满幅交给原版板，壳的 10px 页内衬让位（DockNodePanel / 浮窗同口径） */
+          'alpha-node-page--legacy-source': (node.data as any)?.h6BoardSource === 'legacy',
+        }],
         onClick: (e: MouseEvent) => e.stopPropagation(),
         // 右键断开不在这里做：那一手收在 PortBusPanel 的一只共用监听里；（凡是盖了落点章的行都归它，板块自己画的那些行也一起管到）；这里只挡浏览器自己的菜单，免得在页里点右键跳出系统菜单
         onContextmenu: (e: MouseEvent) => e.preventDefault(),

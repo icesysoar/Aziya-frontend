@@ -130,6 +130,10 @@ const ctxStyle = computed(() => ({
 @container dockpanel (max-height: 420px) {
   .dock-node-panel :deep(.node-content__params) { display: none; }
 }
+/* DIY 1:1 板（h6BoardSource=legacy）在应用态是「原版应用面板」：壳的参数折叠区不出现，
+   面板内容从板顶开始（对齐原版版面）；节点参数仍在画布属性栏/节点态可改。 */
+.dock-node-panel :deep(.node-content--legacy-source .node-content__params) { display: none; }
+.dock-node-panel :deep(.alpha-node-page--legacy-source .alpha-node-page__body) { padding: 0; }
 .dock-node-panel > :deep(*:first-child) {
   flex: 1;
   min-height: 0;
