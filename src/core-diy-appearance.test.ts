@@ -4,6 +4,8 @@
  * 1) 作用域隔离与任意相对选择器/伪类/伪元素编译；2) 颜色铁律（颜色只准 var(--an-*)，跟随壳主题）；
  * 3) 运行时样式表多节点共存与清理；4) 内置 DSH/WorkBuddy/Trae/EvoX 造型方案与自定义方案持久化。
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   compileDiyAppearanceCss,
@@ -130,6 +132,12 @@ describe('core-diy-appearance 通用造型引擎', () => {
       expect(css.length).toBeGreaterThan(10)
       expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
     }
+    // DSH 1:1 造型对齐原版实测排版/圆角（非颜色参数），颜色仍仅 var(--an-*)
+    const dsh = list.find((p) => p.id === 'dsh-1to1')?.spec as any
+    expect(dsh?.rules?.['.bubble, .message-bubble, .chat-message']?.['border-radius']).toBe('19.4446px')
+    expect(dsh?.rules?.['[data-az-el="composer.input"], textarea']?.['font-size']).toBe('14px')
+    expect(dsh?.rules?.['[data-az-el="composer.input"], textarea']?.['line-height']).toBe('24px')
+    expect(compileDiyAppearanceCss(dsh, 'n_dialog')).toContain('border-radius:19.4446px')
 
     const saved = saveCustomDiyPreset('我的圆角方案', { root: { 'border-radius': '18px' } })
     expect(saved.ok).toBe(true)
@@ -156,5 +164,11 @@ describe('core-diy-appearance 通用造型引擎', () => {
     const de = deserializeNodes(ser as any) as any[]
     const keepDe = de.find((n) => n.id === 'n_keep')
     expect(keepDe.data.diyAppearance).toEqual(diy)
+  })
+
+  it('7. 脏签名接线：nodeSig 纳入 d.diyAppearance，确保改 DIY 外观触发未保存星标', () => {
+    const src = readFileSync(join(__dirname, 'use-workflow-tabs.ts'), 'utf8')
+    const body = src.slice(src.indexOf('function nodeSig('), src.indexOf('function groupSig('))
+    expect(body).toContain('d.diyAppearance ?? null')
   })
 })

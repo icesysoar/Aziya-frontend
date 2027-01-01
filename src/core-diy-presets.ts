@@ -47,8 +47,9 @@ function buildDshShapeSpec(): DiyAppearanceSpec {
       '[data-az-el="composer.input"], textarea': {
         background: 'var(--an-card)',
         'border-radius': '8px',
-        'font-size': 'var(--an-text-base)',
-        'line-height': '1.5',
+        // 原版 DSH composer 实测 font-size 14px / line-height 24px（排版参数，颜色仍走壳 token）
+        'font-size': '14px',
+        'line-height': '24px',
       },
       '[data-az-el^="composer.btn"], .composer-btn': {
         'border-radius': 'var(--an-radius-pill)',
@@ -70,9 +71,12 @@ function buildDshShapeSpec(): DiyAppearanceSpec {
         'border-radius': '12px',
         padding: '12px 16px',
       },
-      '.message-bubble, .chat-message': {
-        'border-radius': '12px',
-        'line-height': '1.6',
+      // 原版 DSH 气泡实测 14px/22px、padding 10px 16px、border-radius 19.4446px
+      '.bubble, .message-bubble, .chat-message': {
+        'font-size': '14px',
+        'line-height': '22px',
+        padding: '10px 16px',
+        'border-radius': '19.4446px',
       },
       '::-webkit-scrollbar': { width: '6px', height: '6px' },
       '::-webkit-scrollbar-thumb': {
