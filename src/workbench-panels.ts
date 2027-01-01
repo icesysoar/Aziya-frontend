@@ -2670,6 +2670,25 @@ function detachChatScroll(root: HTMLElement): void {
   }
 }
 
+/** 把「每帧多次」的 vnode 更新合并成「每帧至多一次」滚动同步：
+ *  原实现每次组件 patch 都读 scrollHeight/clientHeight 强制整棵对话 DOM 重排（131 气泡时单帧可触发上百次，CPU 占比过半）。
+ *  同帧只保留最后一次 key，下一帧统一量一次。 */
+const chatScrollQueued = new Map<Element, string>()
+function scheduleChatScrollSync(root: HTMLElement, key: string): void {
+  const queued = chatScrollQueued.has(root)
+  chatScrollQueued.set(root, key)
+  if (queued) return
+  const run = (): void => {
+    if (!chatScrollQueued.has(root)) return
+    const latestKey = chatScrollQueued.get(root) as string
+    chatScrollQueued.delete(root)
+    if (!chatScrollStates.has(root)) return
+    syncChatScroll(root, latestKey)
+  }
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run)
+  else setTimeout(run, 16)
+}
+
 /** 原版任务中心：目标 / 任务进度 / 修改的文件 + 全部确认 / 撤销 / 保留 */
 function renderTaskHub(hub: AgentChatTaskHub | undefined): VNodeChild {
   if (!hub) return null
@@ -3096,7 +3115,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
     },
     onVnodeUpdated: (vn: { el?: unknown }) => {
       const el = vn?.el as HTMLElement | null
-      if (el) syncChatScroll(el, str(p.scrollKey))
+      if (el) scheduleChatScrollSync(el, str(p.scrollKey))
     },
     onVnodeBeforeUnmount: (vn: { el?: unknown }) => {
       const el = vn?.el as HTMLElement | null
