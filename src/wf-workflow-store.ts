@@ -27,6 +27,19 @@ function wfFileNameOf(page: string): string {
   return safeFileSegment(page) + '.json'
 }
 
+/** 文件名 → page：wfFileNameOf 的逆运算。页身份**以文件名为准**：写侧永远落 `<page>.json`，
+ *  清单/读单文档也按这个文件名找；盘上文档内嵌的 `page` 只是元数据，可能是旧版种子按包内
+ *  basename 落盘时留下的异名（`dsh.json` 里写 page=dsh-workflow）。按内嵌 page 灌桶会让
+ *  两份文件指向同一个页桶 —— 后读的那份覆盖 name/savedAt/version/data 且与先读那份的节点并集
+ *  （实测：用户 8 节点带 boardOnly 的 dsh-workflow 被 6 节点种子洗回 2026-11-30/ver1）。 */
+function wfPageOfFile(fileName: string): string {
+  const stem = fileName.replace(/\.json$/, '')
+  if (stem.startsWith('_enc_')) {
+    try { return Buffer.from(stem.slice('_enc_'.length), 'base64url').toString('utf-8') } catch { /* 坏编码按原文 */ }
+  }
+  return stem
+}
+
 /** platform-29 同款 tmp+rename 原子写（崩在中间不留半截 JSON）
  * ⚠ 这一份留在原地（锁 write-atomic-single ④ 钉着）：它带 Windows 上 rename 撞占用的退避重试，
  *   与 mock/atomic-write.ts 那一颗「三行形状」不是同一件事，并进来就是改功能。 */
@@ -80,8 +93,8 @@ export function listWorkflowDocs(dir: string): Array<Record<string, any>> {
     let modified = 0
     try { modified = fs.statSync(full).mtimeMs } catch { /* ignore */ }
     out.push({
-      page: String(doc.page || f.replace(/\.json$/, '')),
-      name: String(doc.name || f.replace(/\.json$/, '')),
+      page: wfPageOfFile(f),
+      name: String(doc.name || wfPageOfFile(f)),
       nodeCount: Array.isArray(doc.nodes) ? doc.nodes.length : 0,
       edgeCount: Array.isArray(doc.edges) ? doc.edges.length : 0,
       savedAt: doc.savedAt || null,
@@ -211,6 +224,9 @@ export function applyWfDoc(w: any, getPageWf: (page: string) => any): void {
   // 一份判据散在两处各做一半，表现就是「这台机器没事，别人 clone 到的图半新半旧」。
   type WfNodeDoc = { id: string; type?: unknown; position?: unknown; data?: Record<string, unknown> }
   const migratedNodes = migrateGraphNodes<WfNodeDoc>(((w.nodes || []).filter((n: any) => n && n.id)) as WfNodeDoc[])
+  // 一份文档就是整桶：灌入前清空节点/边（此前只 set 不清 —— 同一页被两份文档先后灌入时
+  // 节点并集成残图；mem sync / 重置 / 导入都要的是替换语义，不是并入）
+  wf.nodes.clear()
   for (const n of migratedNodes) {
     wf.nodes.set(n.id, {
       id: n.id,
@@ -220,6 +236,7 @@ export function applyWfDoc(w: any, getPageWf: (page: string) => any): void {
     })
   }
   const migratedEdges = migrateGraphEdges(migratedNodes, (w.edges || []).filter((e: any) => e && e.id)) || []
+  wf.edges.clear()
   for (const e of migratedEdges) {
     wf.edges.set(e.id, { id: e.id, source: e.source, target: e.target, sourceHandle: e.sourceHandle || null, targetHandle: e.targetHandle || null })
   }
@@ -254,7 +271,9 @@ export function loadWorkflowsFrom(
       const full = pathMod.join(dir, f)
       const w = readWfDoc(full)
       if (!w) continue
-      if (!w.page) w.page = f.slice(0, -'.json'.length)
+      // 页身份以文件名为准（wfPageOfFile）并覆盖内嵌 page：读单文档按 `<page>.json` 找、
+      // 写侧按 page 落 `<page>.json`，若这里信内嵌 page，异名文件就会和同名页文档互相覆盖。
+      w.page = wfPageOfFile(f)
       let doc: any = w
       if (h6Opts) {
         const up = autoUpgradeH6LegacyWorkflowFile(full, { ...h6Opts, hydrateHda: false })

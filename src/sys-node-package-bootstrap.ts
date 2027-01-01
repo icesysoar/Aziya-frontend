@@ -33,7 +33,7 @@ export interface NodePackageBootstrapReport {
   registryFile: string
   active: string[]
   blocked: Array<{ id: string; errors: string[] }>
-  workflows: { seeded: string[]; refreshed: string[]; kept: string[]; pruned: string[] }
+  workflows: { seeded: string[]; refreshed: string[]; kept: string[]; pruned: string[]; deduped: string[] }
   prunedData: string[]
   error: string
 }
@@ -76,7 +76,7 @@ export function bootstrapNodePackages(opts: { root?: string; workflowsRoot?: str
     registryFile: '',
     active: [],
     blocked: [],
-    workflows: { seeded: [], refreshed: [], kept: [], pruned: [] },
+    workflows: { seeded: [], refreshed: [], kept: [], pruned: [], deduped: [] },
     prunedData: [],
     error: '',
   }
@@ -138,6 +138,20 @@ export function bootstrapNodePackages(opts: { root?: string; workflowsRoot?: str
   try {
     fs.mkdirSync(workflowsRoot, { recursive: true })
     const claimed = new Set<string>()
+    // 旧版种子按包内 basename 落盘（包内 `workflows/dsh.json` 的 page=dsh-workflow，
+    // 旧代码落成 dsh.json，新代码落成 dsh-workflow.json）→ 两份异名文件撞同一页。
+    // 读侧已改「页身份 = 文件名」，这里再把未被用户改过的异名种子副本清掉。
+    const seedAliases: Array<{ full: string; stem: string; page: string; hash: string }> = []
+    for (const f of fs.readdirSync(workflowsRoot)) {
+      if (!f.endsWith('.json') || f.includes('.tmp-')) continue
+      const full = path.join(workflowsRoot, f)
+      let doc: any = null
+      let raw = ''
+      try { raw = fs.readFileSync(full, 'utf8'); doc = JSON.parse(raw) } catch { continue }
+      const page = doc && typeof doc.page === 'string' ? doc.page : ''
+      const stem = f.slice(0, -'.json'.length)
+      if (page && page !== stem) seedAliases.push({ full, stem, page, hash: fingerprint(raw) })
+    }
     for (const pkg of active) {
       for (const wf of pkg.workflows) {
         claimed.add(wf.page)
@@ -147,6 +161,17 @@ export function bootstrapNodePackages(opts: { root?: string; workflowsRoot?: str
         const srcHash = fingerprint(source)
         const target = path.join(workflowsRoot, `${wf.page}.json`)
         const rec = receipt.pages[wf.page]
+        // 异名种子副本：内容指纹等于当前包源或记账里种下那版 = 没被用户改过，才动它；
+        // 同名页文档已在 → 删副本；不在 → 改名接管成规范文件名。
+        for (const alias of seedAliases) {
+          if (alias.page !== wf.page || alias.stem === wf.page) continue
+          if (alias.hash !== srcHash && alias.hash !== rec?.hash) continue
+          try {
+            if (fs.existsSync(target)) fs.rmSync(alias.full, { force: true })
+            else fs.renameSync(alias.full, target)
+            report.workflows.deduped.push(wf.page)
+          } catch { /* 删不掉/改不动下次再试，不拦启动 */ }
+        }
         if (!fs.existsSync(target)) {
           fs.writeFileSync(target, source, 'utf8')
           receipt.pages[wf.page] = { id: pkg.id, file: wf.rel, hash: srcHash, seededAt: new Date().toISOString() }
