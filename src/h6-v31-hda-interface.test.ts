@@ -50,24 +50,28 @@ describe('H6 V31 · HDA 接口物化与内部输入口', () => {
     s.vm.enterSubgraphFromEvent(subgraphEnterDetail(hda))
     const ins = s.nodes.value.filter((n: any) => interfaceNodeDirOf(n.id) === 'in')
     const outs = s.nodes.value.filter((n: any) => interfaceNodeDirOf(n.id) === 'out')
-    expect(ins.map((n: any) => (n.data as any).label)).toEqual(['Sub-Network Input #1', 'Sub-Network Input #2'])
+    // 2027-01-01 起 conversation 的接口段带**声明口 CHAT**（board 只读输入口真相源 = subgraphs.mjs）；
+    // 物化序 = 声明口在前、外部连线物化口按接线序追加 —— CHAT #1 + SESSION #2 + MESSAGE #3。
+    expect(ins.map((n: any) => (n.data as any).label)).toEqual(['Sub-Network Input #1', 'Sub-Network Input #2', 'Sub-Network Input #3'])
     expect(outs.map((n: any) => (n.data as any).label)).toEqual(['Sub-Network Output #1'])
     const derived = s.edges.value.filter((e: any) => String(e.source).startsWith('__sg_input__'))
+    // 派生边只来自**物化口**（SESSION/MESSAGE 绑内部首原子）；声明口 CHAT 的内部消费走 board 读侧机制，不产生内部派生边
     expect(derived).toHaveLength(2)
     for (const e of derived) expect(e.target).toBe('in')
-    // 退出写回：接口段拿到两个物化输入口
+    // 退出写回：接口段拿到声明口 + 两个物化输入口
     s.vm.exitSubgraphFromEvent()
     const iface = s.nodes.value[0].data.subgraph.inputs as any[]
-    expect(iface.map((p) => p.id)).toEqual(['type:SESSION:JSON', 'type:MESSAGE:STRING'])
-    expect(iface.map((p) => p.name)).toEqual(['SESSION', 'MESSAGE'])
-    expect(iface.map((p) => p.type)).toEqual(['JSON', 'STRING'])
-    for (const p of iface) expect(p.from).toEqual({ nodeId: 'in', handle: 'type:INPUT:STRING' })
+    expect(iface.map((p) => p.id)).toEqual(['CHAT', 'type:SESSION:JSON', 'type:MESSAGE:STRING'])
+    expect(iface.map((p) => p.name)).toEqual(['CHAT', 'SESSION', 'MESSAGE'])
+    expect(iface.map((p) => p.type)).toEqual(['JSON', 'JSON', 'STRING'])
+    // 声明口（CHAT）无 from 绑定（内部消费走 board 读侧机制）；物化口记 from
+    for (const p of iface.filter((x) => x.id !== 'CHAT')) expect(p.from).toEqual({ nodeId: 'in', handle: 'type:INPUT:STRING' })
     // 再进：幂等，不重复长口
     const top = s.nodes.value[0]
     s.vm.enterSubgraphFromEvent(subgraphEnterDetail(top))
-    expect(s.nodes.value.filter((n: any) => interfaceNodeDirOf(n.id) === 'in')).toHaveLength(2)
+    expect(s.nodes.value.filter((n: any) => interfaceNodeDirOf(n.id) === 'in')).toHaveLength(3)
     s.vm.exitSubgraphFromEvent()
-    expect((s.nodes.value[0].data.subgraph.inputs as any[]).length).toBe(2)
+    expect((s.nodes.value[0].data.subgraph.inputs as any[]).length).toBe(3)
   })
 
   it('2. 退出写回后物化接口与提升参数都在', async () => {
@@ -93,9 +97,17 @@ describe('H6 V31 · HDA 接口物化与内部输入口', () => {
   it('3. 4 型 HDA 都能把外部口绑到内部首原子，不硬造 4 个空输入口', async () => {
     const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
     const { interfaceNodeDirOf } = await import('./node-subgraph-interface.ts')
+    // 2027-01-01 起 board 类 HDA 的接口段带**声明输入口**（board 只读输入口真相源 = subgraphs.mjs）：
+    // session-list 声明 SESSIONS、conversation 声明 CHAT，composer/context 仍无声明口。
+    const declaredInputs: Record<string, any[]> = {
+      'canonical::session-list::1': [{ id: 'SESSIONS', name: 'SESSIONS', label: '会话列表', type: 'JSON' }],
+      'canonical::conversation::1': [{ id: 'CHAT', name: 'CHAT', label: '对话消息（投影）', type: 'JSON' }],
+      'canonical::composer::1': [],
+      'canonical::context::1': [],
+    }
     for (const [type, id, make] of SPECS) {
       const sub = make()
-      expect(sub.inputs).toEqual([])
+      expect(sub.inputs).toEqual(declaredInputs[type])
       expect(sub.nodes[0].id).toBe('in')
       const hda = { id, type, data: { title: sub.name, subgraph: sub, widgetValues: {}, inputs: [], outputs: sub.outputs } }
       const s = setup([hda], [
@@ -106,9 +118,11 @@ describe('H6 V31 · HDA 接口物化与内部输入口', () => {
       expect(s.nodes.value.some((n: any) => interfaceNodeDirOf(n.id) === 'out'), type).toBe(true)
       s.vm.exitSubgraphFromEvent()
       const iface = s.nodes.value[0].data.subgraph.inputs as any[]
-      expect(iface, type).toHaveLength(1)
-      expect(iface[0].id, type).toBe('IN')
-      expect(iface[0].from, type).toEqual({ nodeId: 'in', handle: 'type:INPUT:STRING' })
+      // 声明口在前、外部连线物化口追加在后
+      expect(iface, type).toHaveLength(1 + declaredInputs[type].length)
+      const materialized = iface[iface.length - 1]
+      expect(materialized.id, type).toBe('IN')
+      expect(materialized.from, type).toEqual({ nodeId: 'in', handle: 'type:INPUT:STRING' })
     }
   })
 

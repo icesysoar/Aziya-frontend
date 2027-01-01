@@ -458,10 +458,12 @@ export function createH6Boards(ctx) {
   const sessionList = defineComponent(base({
     name: 'H6BoardSessionList',
     /* 只读输入口：上游 dsh.sessions 经边递 SESSIONS 真实行，灌进共享 store（与本地交互同源）；有变更才回发 SESSIONS 供下游 start 用。
-     * 指纹护栏：NodeContent 每次渲染都递新 inputs 对象（身份恒新），无指纹就等于每次渲染都灌一次 + 发布一次 → NodeContent 无限递归更新（2027-01-01 真机实测）。 */
+     * 指纹护栏：NodeContent 每次渲染都递新 inputs 对象（身份恒新），无指纹就等于每次渲染都灌一次 + 发布一次 → NodeContent 无限递归更新（2027-01-01 真机实测）。
+     * deep:true：重载后先挂载后运行的时序下，inputs 对象会被原地变更（引用不变），引用 watch 永不再触发 → 板灌不进数（2027-01-01 真机实测二连）；指纹护栏兜住 deep 带来的额外触发，空转成本一行字符串拼接。 */
     watch: {
       inputs: {
         immediate: true,
+        deep: true,
         handler(v) {
           const rows = v && Array.isArray(v.SESSIONS) ? v.SESSIONS : null
           if (!rows || !rows.length) return
@@ -547,10 +549,11 @@ export function createH6Boards(ctx) {
 
   const conversation = defineComponent(base({
     name: 'H6BoardConversation',
-    /* 只读输入口：上游 dsh.chat 经边递 CHAT 投影消息，整批写入当前选中会话；同指纹跳过（inputs 身份恒新） */
+    /* 只读输入口：上游 dsh.chat 经边递 CHAT 投影消息，整批写入当前选中会话；同指纹跳过（inputs 身份恒新 / 原地变更两坑同吃，deep + 指纹护栏） */
     watch: {
       inputs: {
         immediate: true,
+        deep: true,
         handler(v) {
           const msgs = v && Array.isArray(v.CHAT) ? v.CHAT : null
           if (!msgs || !msgs.length) return
