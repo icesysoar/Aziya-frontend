@@ -71,6 +71,8 @@ import { attachTypedChannelToInputs, attachTypedChannelToOutputs } from './core-
 import { recordLineage as tdmRecordLineage } from './core-data-lineage.ts';
 import { ENGINE_PRIMITIVE_IDS, runEnginePrimitive } from './engine-primitives.ts';
 import { h6ExecutionTypeOf } from './h6-legacy-upgrade.ts';
+// 只取板发布出口值快照（core-node-status 是叶子状态模块，无回指引擎的依赖）
+import { outputsOf as publishedOutputsOf } from './core-node-status.ts';
 import { buildH6Graph, validateNodeCodeSpec } from './node-code-spec.ts';
 import { h6NodePresetOf } from './h6-preset-appearance.ts';
 
@@ -304,6 +306,16 @@ export function applyCarrierWrites(carrier: DataCarrier, writes: unknown): void 
  * @param {Object} seeds 「无边但有值」注入位
  * @returns {Object} { portName: value }；有载体时额外挂非枚举 __carrier__ 视图
  */
+/**
+ * 纯展示 HDA 容器的「活出口」：板经 publishOutputs 写进输出表的值（如会话列表板发布
+ * 的选中会话 id：OUT），在下一轮重算时并回该节点结果，否则重算一覆盖就丢，下游边读不到。
+ * 只读快照，不持有引用；表里没有就是空对象（存量图零变化）。
+ */
+export function boardPublishedOutputs(nodeId: string): Record<string, unknown> {
+  const live = publishedOutputsOf(String(nodeId || ''));
+  return live && typeof live === 'object' ? { ...live } : {};
+}
+
 export function collectInputs(node, edges, outputs, seeds) {
   const inputs = {};
   const portSourceCount = {};  // dstPort → 已收集的源数量 (用于判断是否多源)
@@ -629,7 +641,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
         : null;
       const decisionLoop = isDecisionLoopNode(node, legacyDef)
       const executor = boardOnly
-        ? (bInputs: Record<string, unknown>) => ({ ...bInputs })
+        ? (bInputs: Record<string, unknown>) => ({ ...boardPublishedOutputs(nodeId), ...bInputs })
         : decisionLoop ? runDecisionLoopNode : (primExecutor || registered || codeSpecExecutor || codeNodeExecutor || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough));
       const ctx = {
         nodes, edges, getNodeDef,

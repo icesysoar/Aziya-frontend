@@ -12,7 +12,7 @@
 // 旧 LiteGraph 文档 (有 links 无 edges) 加载时仍走 expandWorkflow + litegraphToVueFlow 兼容读。
 
 import { litegraphToVueFlow } from './core-converter.ts';
-import { loadNodeDefs, isBlueprintUuid } from './node-registry.ts';
+import { loadNodeDefs, isBlueprintUuid, getNodeDef } from './node-registry.ts';
 import { embedLayout, extractLayout } from './core-serializer.ts';
 // ③: 分组形状归一与后端读回共用同一份判据（lib/node-groups.ts 是唯一实现）
 import { normalizeWorkflowGroups } from './node-groups.ts';
@@ -388,6 +388,36 @@ export async function loadFromServer() {
  *     拿 `{}` 冒充一份坏掉的子图 = 把「这份数据读不出」说成「这个容器是空的」，
  *     而这两件事的下一步动作相反（本仓那句「没查过」与「查过是空」同族）。
  */
+/**
+ * HDA 定义升级：容器实例读盘时把定义里**新声明**的接口口并进实例子图（只补缺，不改已有口）。
+ * 判据只认注册表 def.subgraph.inputs/outputs（声明口）；普通容器没有定义模板 ⇒ 一字不动。
+ * 没有这一步，包升级给 HDA 加了输入口（如 canonical 主对话的 SESSION），存量实例永远看不到那口，
+ * 新数据流（会话列表选中 id → dsh.chat 取数）就接不进老图。
+ */
+export function syncDeclaredSubgraphPorts(sg, source) {
+  let def = null
+  if (source && typeof source === 'object') def = source
+  else { try { def = getNodeDef(String(source || '')) } catch { def = null } }
+  const tpl = def && def.subgraph
+  if (!sg || !tpl || typeof tpl !== 'object') return sg
+  for (const dir of ['inputs', 'outputs']) {
+    const decl = Array.isArray(tpl[dir]) ? tpl[dir] : []
+    if (!decl.length) continue
+    const own = Array.isArray(sg[dir]) ? sg[dir] : []
+    const have = new Set(own.map((p) => String(p?.id ?? p?.name ?? '').trim()))
+    const added = []
+    for (const p of decl) {
+      if (!p || typeof p !== 'object') continue
+      const id = String(p.id ?? p.name ?? '').trim()
+      if (!id || have.has(id)) continue
+      added.push(JSON.parse(JSON.stringify(p)))
+      have.add(id)
+    }
+    if (added.length) sg[dir] = [...added, ...own]
+  }
+  return sg
+}
+
 function normalizeSubgraphForSave(sg, nodeId) {
   if (!sg || typeof sg !== 'object' || Array.isArray(sg)) return null;
   const rawNodes = Array.isArray(sg.nodes) ? sg.nodes : null;
@@ -656,6 +686,7 @@ export function deserializeNodes(nodes) {
     if (d.subgraph && typeof d.subgraph === 'object' && !Array.isArray(d.subgraph)) {
       const sg = normalizeSubgraphForSave(d.subgraph, n.id);
       if (sg) {
+        syncDeclaredSubgraphPorts(sg, nodeType);
         out.data.subgraph = sg;
         out.data.inputs = sg.inputs.map((i) => ({ ...i }));
         out.data.outputs = sg.outputs.map((o) => ({ ...o }));

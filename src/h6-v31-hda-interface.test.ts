@@ -50,28 +50,28 @@ describe('H6 V31 · HDA 接口物化与内部输入口', () => {
     s.vm.enterSubgraphFromEvent(subgraphEnterDetail(hda))
     const ins = s.nodes.value.filter((n: any) => interfaceNodeDirOf(n.id) === 'in')
     const outs = s.nodes.value.filter((n: any) => interfaceNodeDirOf(n.id) === 'out')
-    // 2027-01-01 起 conversation 的接口段带**声明口 CHAT + SEND**（board 只读输入口真相源 = subgraphs.mjs）；
-    // 物化序 = 声明口在前、外部连线物化口按接线序追加 —— CHAT/SEND + SESSION #3 + MESSAGE #4。
-    expect(ins.map((n: any) => (n.data as any).label)).toEqual(['Sub-Network Input #1', 'Sub-Network Input #2', 'Sub-Network Input #3', 'Sub-Network Input #4'])
+    // 2027-01-01 起 conversation 的接口段带**声明口 SESSION + CHAT + SEND**（board 只读输入口真相源 = subgraphs.mjs）；
+    // 物化序 = 声明口在前、外部连线物化口按接线序追加 —— SESSION/CHAT/SEND + type:SESSION #4 + type:MESSAGE #5。
+    expect(ins.map((n: any) => (n.data as any).label)).toEqual(['Sub-Network Input #1', 'Sub-Network Input #2', 'Sub-Network Input #3', 'Sub-Network Input #4', 'Sub-Network Input #5'])
     expect(outs.map((n: any) => (n.data as any).label)).toEqual(['Sub-Network Output #1'])
     const derived = s.edges.value.filter((e: any) => String(e.source).startsWith('__sg_input__'))
-    // 派生边只来自**物化口**（SESSION/MESSAGE 绑内部首原子）；声明口 CHAT/SEND 的内部消费走 board 读侧机制，不产生内部派生边
+    // 派生边只来自**物化口**（type:SESSION/MESSAGE 绑内部首原子）；声明口 SESSION/CHAT/SEND 的内部消费走 board 读侧机制，不产生内部派生边
     expect(derived).toHaveLength(2)
     for (const e of derived) expect(e.target).toBe('in')
     // 退出写回：接口段拿到声明口 + 两个物化输入口
     s.vm.exitSubgraphFromEvent()
     const iface = s.nodes.value[0].data.subgraph.inputs as any[]
-    expect(iface.map((p) => p.id)).toEqual(['CHAT', 'SEND', 'type:SESSION:JSON', 'type:MESSAGE:STRING'])
-    expect(iface.map((p) => p.name)).toEqual(['CHAT', 'SEND', 'SESSION', 'MESSAGE'])
-    expect(iface.map((p) => p.type)).toEqual(['JSON', 'JSON', 'JSON', 'STRING'])
-    // 声明口（CHAT/SEND）无 from 绑定（内部消费走 board 读侧机制）；物化口记 from
-    for (const p of iface.filter((x) => x.id !== 'CHAT' && x.id !== 'SEND')) expect(p.from).toEqual({ nodeId: 'in', handle: 'type:INPUT:STRING' })
+    expect(iface.map((p) => p.id)).toEqual(['SESSION', 'CHAT', 'SEND', 'type:SESSION:JSON', 'type:MESSAGE:STRING'])
+    expect(iface.map((p) => p.name)).toEqual(['SESSION', 'CHAT', 'SEND', 'SESSION', 'MESSAGE'])
+    expect(iface.map((p) => p.type)).toEqual(['STRING', 'JSON', 'JSON', 'JSON', 'STRING'])
+    // 声明口（SESSION/CHAT/SEND）无 from 绑定（内部消费走 board 读侧机制）；物化口记 from
+    for (const p of iface.filter((x) => x.id !== 'SESSION' && x.id !== 'CHAT' && x.id !== 'SEND')) expect(p.from).toEqual({ nodeId: 'in', handle: 'type:INPUT:STRING' })
     // 再进：幂等，不重复长口
     const top = s.nodes.value[0]
     s.vm.enterSubgraphFromEvent(subgraphEnterDetail(top))
-    expect(s.nodes.value.filter((n: any) => interfaceNodeDirOf(n.id) === 'in')).toHaveLength(4)
+    expect(s.nodes.value.filter((n: any) => interfaceNodeDirOf(n.id) === 'in')).toHaveLength(5)
     s.vm.exitSubgraphFromEvent()
-    expect((s.nodes.value[0].data.subgraph.inputs as any[]).length).toBe(4)
+    expect((s.nodes.value[0].data.subgraph.inputs as any[]).length).toBe(5)
   })
 
   it('2. 退出写回后物化接口与提升参数都在', async () => {
@@ -98,10 +98,11 @@ describe('H6 V31 · HDA 接口物化与内部输入口', () => {
     const { subgraphEnterDetail } = await import('./node-subgraph-container.ts')
     const { interfaceNodeDirOf } = await import('./node-subgraph-interface.ts')
     // 2027-01-01 起 board 类 HDA 的接口段带**声明输入口**（board 只读输入口真相源 = subgraphs.mjs）：
-    // session-list 声明 SESSIONS、conversation 声明 CHAT + SEND，composer/context 仍无声明口。
+    // session-list 声明 SESSIONS、conversation 声明 SESSION + CHAT + SEND，composer/context 仍无声明口。
     const declaredInputs: Record<string, any[]> = {
       'canonical::session-list::1': [{ id: 'SESSIONS', name: 'SESSIONS', label: '会话列表', type: 'JSON' }],
       'canonical::conversation::1': [
+        { id: 'SESSION', name: 'SESSION', label: '会话 ID（选中联动）', type: 'STRING' },
         { id: 'CHAT', name: 'CHAT', label: '对话消息（投影）', type: 'JSON' },
         { id: 'SEND', name: 'SEND', label: '输入栏发送（用户消息）', type: 'JSON' },
       ],

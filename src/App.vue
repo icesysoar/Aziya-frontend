@@ -334,6 +334,9 @@ function onCanvasNodeEvent(e: Event) {
   if (!p) return
   const d = p as Record<string, unknown>
   if (d.kind === 'log') { addExecutionLog({ nodeId: d.nodeId, type: d.type, level: d.level, message: d.message }); return }
+  // 选中联动（2027-01-01）：板改了输入类选择（如会话列表点了一行）后请求按新参数重算一遍图，
+  // 走顶栏同一个 runGraph（运行中自会拒绝重入），不另起第二条执行链。
+  if (d.kind === 'run-graph') { void runGraph(); return }
   void runNodeSubgraph(p)
 }
 /** 代码节点等包内 Board 的「运行」请求：不另起执行器，直接复用顶栏同一 runGraph */

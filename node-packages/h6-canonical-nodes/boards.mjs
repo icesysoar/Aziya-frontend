@@ -522,7 +522,14 @@ export function createH6Boards(ctx) {
           running: false,
           onSelect: () => {
             store.select(x.id)
-            publish(this, { OUT: store.active() })
+            // Houdini 选中联动（2027-01-01）：OUT 端口发布选中会话 id（STRING，与声明口一致），
+            // 再请宿主重跑一次图，让下游 dsh.chat 以该 id 重新取数 → CHAT 回流主对话板。
+            publish(this, { OUT: x.id })
+            try {
+              if (typeof this.onNodeEvent === 'function') {
+                this.onNodeEvent({ kind: 'run-graph', nodeId: (this.node && this.node.id) || '', port: 'OUT', value: x.id })
+              }
+            } catch (err) { /* 宿主没接这条桥时仅停留在本地选中 */ }
           },
         }))
         .filter((x) => !query || String(x.title).toLowerCase().includes(query))
