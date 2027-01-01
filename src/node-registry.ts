@@ -153,11 +153,11 @@ import { useNodeResize } from './composable-use-node-resize.ts';
 // nodes-13: 双形态读/薄桥 内联实现, 见 createNodeComponent；(原注「node-registry 不能 import .ts 模块」已失效 —— TS 化 + Node 26 strip-types 后；本文件已静态 import 多个 .ts 模块, 见上行 useNodeResize / 下行 widgets)；ui-57-1: 尺寸链唯一实现（替代本文件内自写的 `Number(props.data.width) > 0` 判空）
 import { resolveDeclaredSize } from './node-size.ts';
 // nodes-13 V1: 应用形态就地渲染复用使用态渲染器 (capability-renderers)；⚠️ 不能顶层静态 import —— capability-renderers.ts 内联 import 了 8 个 Board.vue；顶层静态依赖会让纯 Node(node:test)/vite 两条路径都拖入 .vue 解析 (Node 不认 .vue → ERR_UNKNOWN_FILE_EXTENSION)；因此改在渲染到 app 形态时异步 import() + ref 持有组件 (vite 能解析 .vue; node:test 顶层不触发动态加载)；自定义 widget 控件 (修复 combo 点击冲突 + slider 样式对齐设计稿)；超行数文件治理: 端口/图标/widget VNode 渲染助手拆至 node-widget-renderers.ts (单向依赖, 无环)
-import { createWidget, createHandle, createWidgetHandle } from './node-widget-renderers.ts';
+import { createWidget, createHandle, createWidgetHandle, portLeft } from './node-widget-renderers.ts';
 // 端口带角度锚点（Houdini NodeShapes inputs/outputs）：2026-12-18 用户拍板全形状启用
 //（形状取 data.shape 覆写或类型查表）；N>M 沿模板压缩、无表形状回标准模板，见 anchorForPort v2。
 import { shapeForNodeType } from './node-shape-registry.ts';
-import { anchorForPort } from './node-port-anchors.ts';
+import { anchorForPort, anchorHandleStyle } from './node-port-anchors.ts';
 // 第③笔：节点详细说明的问号悬浮件。文案唯一取法住 node-help.ts（一片叶子，零 import）；瓦片上那枚「?」（与 +/∨ 两颗圆钮）已随 2026-10-30 用户红叉令整枚退役 —— 内容入口是**双击瓦片；（判据与去向记在 `nodes/node-tile-view.ts:107-109`）。连带两枚 import 一起摘掉：恒瓦片换代后这文件里既没有那颗问号的挂载点，也没有取说明函数的调用点（现读各只剩 import 行）；留着就是"声明还挂在已拆掉的那个宿主上"，下一个人会照注释以为画布标题栏还有一枚问号；详细说明这一件本身没退役：它仍由属性栏/配置表单那一头挂（`node-content.ts:374`）；取法仍是同一份 `node-help.ts:helpTextOf` —— 一头挂，就不会出现两边各写一份迟早漂开；nodes-52/nodes-53: UI 复合体 / PB1 / 自动化动作 / consumer 四套集中定义已全部迁至；nodes/<slug>/node.json (经 /object_info 装配) —— 顶层不再有任何 mergeXxxNodeDefs；N2.1: 节点能力包 (一次注册三处消费) — 画布渲染读 cap.canvas
 import { mergeNodeCapabilities, getNodeCapability, capabilityToNodeDef, layoutOf, listNodeCapabilities, syncBackendVisibility } from './node-capability.ts';
 import { setRegistrationProbe } from './node-package.ts';
@@ -835,19 +835,32 @@ function nodeBgStyle(data: any): Record<string, string> {
 // 收起态瓦片（renderNodeTile）已搬进 nodes/node-tile-view.ts —— 蓝图壳（v29「瓦片 + 下巴」）；也要同一颗瓦片，而它不能反 import node-registry（C-07 循环账不许添）⇒ 抽成共享叶子模块；普通节点与蓝图壳共读一份。本文件经下方 import 取件，形状/旗标/提示文案都随那一份
 
 /* Houdini 式组口折叠（2026-11-17）：按节点定义的 group_ports 声明，把共享组前缀的多个入口；折成一个组口代表（组名 + 组类型），顶边只占一格；展开/提交仍按组内逐口走；纯函数：不碰渲染，可单测。没有声明 group_ports 的输入完全不受影响（零风险）；设计：docs/design/group-port-folding-20261117.md */
-export function foldShownByGroupPorts(shownIn: any[], gpDecl: any): any[] {
-  if (!gpDecl || typeof gpDecl !== 'object') return shownIn
+export function groupSlotPlan(shownIn: any[], gpDecl: any): { slots: any[]; slotKeyOf: Map<string, string> } {
+  const slotKeyOf = new Map<string, string>()
+  const inputs = Array.isArray(shownIn) ? shownIn : []
+  if (!gpDecl || typeof gpDecl !== 'object') {
+    for (const inp of inputs) slotKeyOf.set(String(inp.name), String(inp.name))
+    return { slots: inputs, slotKeyOf }
+  }
   const folded: any[] = []
   const consumed = new Set<string>()
-  for (const [gName, gCfg] of Object.entries(gpDecl)) {
-    const members = shownIn.filter((inp: any) => String(inp.name || '').startsWith(gCfg.prefix))
+  for (const [gName, gCfg] of Object.entries(gpDecl) as Array<[string, any]>) {
+    const prefix = String(gCfg?.prefix || '')
+    if (!prefix) continue
+    const members = inputs.filter((inp: any) => !consumed.has(inp.name) && String(inp.name || '').startsWith(prefix))
     if (members.length >= 2) {
-      members.forEach((m: any) => consumed.add(m.name))
-      folded.push({ name: gName, type: gCfg.type || 'STRING', __group: true, __count: members.length })
+      members.forEach((m: any) => { consumed.add(m.name); slotKeyOf.set(String(m.name), gName) })
+      folded.push({ name: gName, type: (gCfg as any).type || 'STRING', __group: true, __count: members.length })
     }
   }
-  shownIn.forEach((inp: any) => { if (!consumed.has(inp.name)) folded.push(inp) })
-  return folded.length ? folded : shownIn
+  inputs.forEach((inp: any) => {
+    if (!consumed.has(inp.name)) { slotKeyOf.set(String(inp.name), String(inp.name)); folded.push(inp) }
+  })
+  return { slots: folded.length ? folded : inputs, slotKeyOf }
+}
+
+export function foldShownByGroupPorts(shownIn: any[], gpDecl: any): any[] {
+  return groupSlotPlan(shownIn, gpDecl).slots
 }
 
 export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor, allInputs, allOutputs, opts) {
@@ -863,23 +876,58 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
   const gpDecl = nodeDef && nodeDef.group_ports;
   // 修复（2026-11-17）：c568cff69 组口折叠改动引用了 shownIn，却把折叠前的那行声明一起删了 ——；整个应用态画布当场 ReferenceError（renderCompactBar 的 shownIn is not defined）；这行是折叠逻辑的输入本身（真的会画出来的那些口），不是遗留死码；按折叠前的原样补回
   const shownIn = allInputs.filter((inp: any) => inputShowsHandle(nodeDef, inp.name));
-  // 回退（2026-11-18）：用户实测重启后报错、无法进入正常渲染。组口折叠把真实口；（如 images.image_1..9）折成一个组口代表（images），但真实口的 handle 不再渲染；存量边绑定找不到 handle ⇒ 画布崩。折叠是「降口优化」不是必需 —— 先回退到不折叠；（原样画所有口）保证画布必渲染。折叠的正确实现（保留真实 handle、组口代表只是叠一个；占位把手、两主题截图验收）留 fresh 上下文专门做
-  const foldedShown = shownIn; // TODO(组口折叠): 正确实现见 docs/design/group-port-folding-20261117.md
-  const inPos = portSlotPositions(foldedShown.map((inp: any) => {
-    const t = String(inp.type || 'STRING');
-    return { label: String(inp.name), type: t, handleId: portHandleId(String(inp.name), t), zone: portZoneOf(nodeDef, inp.name, 'target') };
+  // 组口折叠（#9）：位置尺按折叠后的槽位算（一组只占一格），但真实 handle 一颗不删 ——
+  // 组内所有真实把手叠在同一组槽位上，存量边按原 handleId 仍能精确找到端点；
+  // 组名用一颗 pointer-events:none 的占位 span 叠在同格，不注册成 vue-flow Handle，不污染 handleBounds。
+  const { slots: inSlots, slotKeyOf } = groupSlotPlan(shownIn, gpDecl);
+  const slotByKey = new Map<string, any>(inSlots.map((s: any) => [String(s.name), s]));
+  const slotIndexOf = new Map<string, number>(inSlots.map((s: any, i: number) => [String(s.name), i]));
+  const slotZoneOf = (s: any): string => {
+    if (!s.__group) return portZoneOf(nodeDef, s.name, 'target');
+    const firstMember = shownIn.find((inp: any) => slotKeyOf.get(String(inp.name)) === s.name);
+    return portZoneOf(nodeDef, firstMember ? firstMember.name : s.name, 'target');
+  };
+  const inPos = portSlotPositions(inSlots.map((s: any) => {
+    const t = String(s.type || 'STRING');
+    return { label: String(s.name), type: t, handleId: portHandleId(String(s.name), t), zone: slotZoneOf(s) };
   }));
   const outPos = portSlotPositions((allOutputs || []).map((out: any) => {
     const t = String(out.type || 'STRING');
     return { label: String(out.name), type: t, handleId: portHandleId(String(out.name), t), zone: portZoneOf(nodeDef, out.name, 'source') };
   }));
-  const inPortItems = foldedShown.map((inp: any, idx: number) => {
+  const groupBadges: Array<{ anchored: boolean; vn: any }> = [];
+  for (const s of inSlots) {
+    if (!s.__group) continue;
+    const slotT = String(s.type || 'STRING');
+    const p = inPos.get(portHandleId(String(s.name), slotT));
+    const bIdx = p ? p.slot : (slotIndexOf.get(String(s.name)) || 0);
+    const bTotal = p ? p.slots : inSlots.length;
+    const bZone = p ? p.zone : slotZoneOf(s);
+    const bAnchor = (bZone === 'left' || bZone === 'right') ? null : anchorForPort(_shapeName, 'input', bIdx, bTotal);
+    const bOffset: Record<string, string> = bAnchor
+      ? anchorHandleStyle(bAnchor)
+      : ((bZone === 'left' || bZone === 'right') ? { top: portLeft(bIdx, bTotal) } : { left: portLeft(bIdx, bTotal) });
+    const bSideClass = (bZone === 'left') ? 'vue-flow__handle-left' : (bZone === 'bottom' ? 'vue-flow__handle-bottom' : 'vue-flow__handle-top');
+    groupBadges.push({
+      anchored: !!bAnchor,
+      vn: h('span', {
+        class: ['alpha-node__handle', 'alpha-node__handle--target', 'alpha-node__handle--group', 'vue-flow__handle', bSideClass],
+        'data-label': String(s.name),
+        'data-porttype': slotT,
+        'aria-hidden': 'true',
+        style: { position: 'absolute', ...bOffset, pointerEvents: 'none', ...(bAnchor ? {} : { transform: 'translate(-50%, -50%)' }) },
+      }),
+    });
+  }
+  const inPortItems = shownIn.map((inp: any) => {
     const t = String(inp.type || 'STRING');
-    const p = inPos.get(portHandleId(String(inp.name), t));
-    // 折叠后这一格里叠着同族的多个把手，屏上看到的是"最上面那个"的颜色；按类型取色会让 widget 口（INT/FLOAT/COMBO 两张型表都不在册 → 回兜底灰；而兜底灰与 K 族同色）把 V 族那颗点画成 K 的颜色 —— 违反用户 rule 2；「这个圆形相当于外面这些管线我们定好的那 4 个颜色」。所以递**族色**；（胶囊那套按线数变形的行为是 的旧裁定，本笔不动。）
-    const _idx = p ? p.slot : idx;
-    const _total = p ? p.slots : foldedShown.length;
-    const _zone = portZoneOf(nodeDef, inp.name, 'target');
+    const slotKey = slotKeyOf.get(String(inp.name)) || String(inp.name);
+    const slotItem = slotByKey.get(slotKey) || inp;
+    const p = inPos.get(portHandleId(String(slotItem.name), String(slotItem.type || 'STRING')));
+    // 折叠后同组的真实把手共用组槽位的序号与锚点，保证像素级叠在同一格
+    const _idx = p ? p.slot : (slotIndexOf.get(slotKey) ?? 0);
+    const _total = p ? p.slots : inSlots.length;
+    const _zone = p ? p.zone : portZoneOf(nodeDef, inp.name, 'target');
     // 锚点只服务上下边（左右边 zone 的把手吃 top/left 双轴会跟锚点坐标系冲突），
     // 与 createHandle 内的 anchorOnTB 守卫同一判据，覆层分流以这里为准。
     const _anchor = (_zone === 'left' || _zone === 'right') ? null : anchorForPort(_shapeName, 'input', _idx, _total);
@@ -918,8 +966,10 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
   // 带锚点的把手搬进等比覆层：锚点是 uniform 牌坐标（x∈0..1、y∈0..0.3），百分比基准必须
   // 是「与牌 SVG 同比例的盒子」而不是节点根（节点根高随内容变，y 百分比会漂）。
   // 覆层 aspect-ratio 1/0.3 + width:100%（CSS），与牌的 meet 绘制盒同位同比例（2026-12-18）。
+  const anchoredGroupBadges = groupBadges.filter((x) => x.anchored).map((x) => x.vn);
+  const nonAnchoredGroupBadges = groupBadges.filter((x) => !x.anchored).map((x) => x.vn);
   const anchoredPorts = [...inPortItems, ...outPortItems].filter((x) => x.anchored).map((x) => x.vn);
-  const inPorts = inPortItems.filter((x) => !x.anchored).map((x) => x.vn);
+  const inPorts = [...inPortItems.filter((x) => !x.anchored).map((x) => x.vn), ...nonAnchoredGroupBadges];
   const outPorts = outPortItems.filter((x) => !x.anchored).map((x) => x.vn);
   return h('div', {
     ref: nodeRef,
@@ -943,7 +993,7 @@ export function renderCompactBar(nodeName, blockType, nodeDef, props, nodeColor,
     }),
     ...(locked ? [] : outPorts),
     // 带锚点的把手住等比覆层（锚点 y 是牌外坐标，必须以牌比例盒为基准，见上注）
-    ...(locked || !anchoredPorts.length ? [] : [h('div', { class: 'alpha-node__port-anchors' }, anchoredPorts)]),
+    ...(locked || (!anchoredPorts.length && !anchoredGroupBadges.length) ? [] : [h('div', { class: 'alpha-node__port-anchors' }, [...anchoredPorts, ...anchoredGroupBadges])]),
   ]);
 }
 
