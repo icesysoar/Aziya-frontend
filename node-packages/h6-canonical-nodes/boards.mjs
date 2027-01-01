@@ -198,6 +198,62 @@ export function createBoardStore() {
       emit()
       return msg
     },
+    /**
+     * 只读输入口灌数（2027-01-01 DSH Houdini 化）：上游数据节点（如 dsh.sessions）经边递来真实会话行，
+     * 按 id 合并进共享 store —— 本地新增的会话保留，同名不改；activeId 空时选中首个非空白行。
+     * 行形状兼容 {id,name} 与 dsh 原始行 {sessionId,title,blank,updatedAt}。
+     */
+    importSessions(rows) {
+      if (!Array.isArray(rows)) return 0
+      let changed = false
+      for (const row of rows) {
+        if (!row || typeof row !== 'object') continue
+        const id = String(row.id ?? row.sessionId ?? '').trim()
+        if (!id) continue
+        const name = String(row.name ?? row.title ?? '').trim() || '未命名会话'
+        const updatedAt = Number(row.updatedAt ?? 0) || Date.now()
+        const existing = state.sessions.find((s) => s.id === id)
+        if (existing) {
+          if (existing.name !== name) { existing.name = name; changed = true }
+          if (updatedAt && existing.updatedAt !== updatedAt) { existing.updatedAt = updatedAt; changed = true }
+        } else {
+          state.sessions.push({ id, name, messages: [], updatedAt })
+          changed = true
+        }
+      }
+      if (!state.activeId && state.sessions.length) {
+        const pick = rows.find((r) => r && r.blank !== true && String(r.id ?? r.sessionId ?? '').trim()) || rows[0]
+        const pid = String(pick?.id ?? pick?.sessionId ?? '').trim()
+        if (pid && state.sessions.some((s) => s.id === pid)) state.activeId = pid
+        else state.activeId = state.sessions[0].id
+        changed = true
+      }
+      if (changed) emit()
+      return state.sessions.length
+    },
+    /**
+     * 只读输入口灌数：上游（如 dsh.chat 的 CHAT 投影）递来语义消息，整批替换当前选中会话的消息列表。
+     * 消息形状兼容 {role,content,at} 与 dsh 投影 {role,text}；工具块退化为正文行。
+     */
+    importMessages(list) {
+      if (!Array.isArray(list) || !list.length) return 0
+      const target = active() || newSession()
+      const mapped = []
+      for (const m of list) {
+        if (!m || typeof m !== 'object') continue
+        const role = ['user', 'assistant', 'system'].includes(String(m.role)) ? String(m.role) : 'assistant'
+        const content = String(m.content ?? m.text ?? '').trim() || (m.tool ? `[工具] ${String(m.tool.name || '')}` : '')
+        if (!content) continue
+        mapped.push({ id: nextId('h6_msg'), role, content, at: Number(m.at ?? 0) || Date.now() })
+      }
+      if (!mapped.length) return 0
+      const fingerprint = (arr) => arr.map((m) => `${m.role}:${m.content}`).join('\u0001')
+      if (fingerprint(target.messages) === fingerprint(mapped)) return mapped.length
+      target.messages = mapped
+      target.updatedAt = Date.now()
+      emit()
+      return mapped.length
+    },
   }
   return store
 }
@@ -400,6 +456,16 @@ export function createH6Boards(ctx) {
 
   const sessionList = defineComponent(base({
     name: 'H6BoardSessionList',
+    /* 只读输入口：上游 dsh.sessions 经边递 SESSIONS 真实行，灌进共享 store（与本地交互同源） */
+    watch: {
+      inputs: {
+        immediate: true,
+        handler(v) {
+          const rows = v && Array.isArray(v.SESSIONS) ? v.SESSIONS : null
+          if (rows && rows.length) store.importSessions(rows)
+        },
+      },
+    },
     render() {
       const style = this.skin()
       const s = style.sessionList
@@ -475,6 +541,16 @@ export function createH6Boards(ctx) {
 
   const conversation = defineComponent(base({
     name: 'H6BoardConversation',
+    /* 只读输入口：上游 dsh.chat 经边递 CHAT 投影消息，整批写入当前选中会话 */
+    watch: {
+      inputs: {
+        immediate: true,
+        handler(v) {
+          const msgs = v && Array.isArray(v.CHAT) ? v.CHAT : null
+          if (msgs && msgs.length) store.importMessages(msgs)
+        },
+      },
+    },
     render() {
       const style = this.skin()
       const conv = style.conversation
