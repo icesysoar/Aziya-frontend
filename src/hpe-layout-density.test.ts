@@ -90,12 +90,12 @@ describe('渲染器与面板接线 + 几何 token 单一落点', () => {
     expect(editor).not.toContain('--hpe-label-w, 40%')
   })
 
-  it('RightPanel：参数页搜索行有密度切换钮，两处参数编辑器都吃同一档', () => {
+  it('RightPanel：参数页搜索行有密度切换钮，唯一真实参数编辑器吃同一档（假舞台区块编辑器已退场）', () => {
     const panel = src('ui-RightPanel.vue')
     expect(panel).toContain('data-hpe-density-toggle')
     expect(panel).toContain('hpe-density.ts')
     const uses = panel.split(':density="hpeDensity"').length - 1
-    expect(uses).toBe(2)
+    expect(uses).toBe(1)
   })
 
   it('六支 hpe 几何 token 只在壳 token 真相源定义一次', () => {

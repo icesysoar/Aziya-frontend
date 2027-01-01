@@ -93,14 +93,6 @@ import {
 import { formatParmInterfaceField, hdaParmError, hdaTypeParmInterface } from './hda-parm-interface-store.ts'
 import { saveHdaTypeParmInterface } from './hda-parm-interface-sync.ts'
 import BoardShell from '../node-packages/common/BoardShell.vue'
-import HdaStage from './ui-HdaStage.vue'
-import { parseLayout, serializeLayout } from './core-control-registry.ts'
-import type { ControlSlot, PlacedControl } from './core-control-registry.ts'
-import { reorder as reorderControls, moveAcross as moveControlAcross, resizeSpan as resizeControlSpan } from './core-control-layout.ts'
-import { defaultHdaStageLayout, keepKnownStageItems } from './hda-stage-layout.ts'
-import { DEFAULT_STAGE_GRID, normalizeStageGrid, type StageGrid } from './hda-stage-grid.ts'
-import { clearPartOffset, partKey, partLabel, parsePartOffsets, serializePartOffsets, setPartOffset, type StagePartOffsetMap } from './hda-stage-parts.ts'
-import { resolveH6CanonicalType } from './h6-canonical-alias.ts'
 // C4：面板壳共享件（标题 / 动作钮 / 搜索行 / 空态 / 行 / 间距 / 圆角）
 import { PanelFrameActionButton, PanelFrameEmpty, PanelFrameRow, PanelFrameSearchRow, PanelFrameTitle, panelFrameStyle } from './ui-panel-frame.ts'
 interface RightNode { id: string; type?: string; selected?: boolean; data?: any; position?: any; [k: string]: any }
@@ -139,37 +131,6 @@ const props = withDefaults(defineProps<{
   renderAppBlock?: (block: any, p: Record<string, unknown>) => unknown
 }>(), { nodes: () => [], nodeDefs: () => ({}), blocks: () => [], panelMode: 'node', selectedBlockId: null, appPreview: null, blueprintSelf: null, renderAppBlock: undefined })
 
-function appBlockProps(block: { type: string; label: string; presetId: string; widgetValues?: Record<string, unknown>; blockAppearance?: unknown | null }): Record<string, unknown> {
-  const id = `hda-app-preview:${block.type}`
-  const widgetValues = block.widgetValues || {}
-  const data: Record<string, unknown> = { h6PresetId: block.presetId, widgetValues, hsStageParts: true }
-  // T4：板块外观描述符进合成节点 data → Board 按描述符渲染，随 data 变化即时重算
-  if (block.blockAppearance !== undefined && block.blockAppearance !== null) {
-    data.blockAppearance = block.blockAppearance
-  }
-  // 零件偏移同吃节点上的 controlParts：预览与真实界面/应用态保持同一份位置
-  const hostNode = props.blueprintSelf?.node
-    ?? (selectedNodes.value.length === 1 ? selectedNodes.value[0] : null)
-  const parts = (hostNode?.data as Record<string, unknown> | undefined)?.controlParts
-  if (Array.isArray(parts) && parts.length) data.controlParts = parts
-  return {
-    block: { id, nodeId: id, blockType: `shell:hda-app-preview:${block.type}`, nodeType: block.type, title: block.label, widgetValues },
-    node: { id, type: block.type, data },
-    widgetValues,
-    inputs: {}, outputs: {}, value: null, isRunning: false, controls: {},
-  }
-}
-
-const AppPreviewBlockHost = defineComponent({
-  name: 'RspAppPreviewBlockHost',
-  props: { block: { type: Object, required: true } },
-  setup(p) {
-    return () => props.renderAppBlock
-      ? props.renderAppBlock(p.block, appBlockProps(p.block as any))
-      : h('div', { class: 'rsp-app-preview__pending' }, '应用形态加载中…')
-  },
-})
-
 const emit = defineEmits<{
   (e: 'update-node-title', id: string, title: string): void
   (e: 'update-widget', id: string, key: string, val: unknown): void
@@ -205,172 +166,6 @@ const hasAppPreview = computed(() =>
   && (selectedNodes.value.length === 0 || isBlueprintSelfNode.value)
   && !!appearancePreview.value?.ok
   && (appearancePreview.value?.blocks?.length || 0) > 0)
-/** 写回目标节点（优先蓝图节点，其次唯一选中节点）；无目标则不落盘 */
-const appearanceEditTargetId = computed(() => {
-  const blueprintId = props.blueprintSelf?.node?.id
-  if (blueprintId) return String(blueprintId)
-  if (selectedNodes.value.length === 1) return String(selectedNodes.value[0]?.id ?? '')
-  return ''
-})
-
-/* ─── HDA 预览舞台：自由摆放真实应用区块（三合一），写回 node.data.controlLayout ─── */
-const controlNodeId = computed(() => String(props.blueprintSelf?.node?.id ?? appearanceEditTargetId.value ?? ''))
-const rawControlLayout = computed(() => (props.blueprintSelf?.node?.data as Record<string, unknown> | undefined)?.controlLayout)
-const rawControlStage = computed(() => (props.blueprintSelf?.node?.data as Record<string, any> | undefined)?.controlStage || {})
-const rawControlParts = computed(() => (props.blueprintSelf?.node?.data as Record<string, unknown> | undefined)?.controlParts)
-const placedControls = ref<PlacedControl[]>([])
-const selectedStageType = ref<string | null>(null)
-const stageScale = ref(1)
-const stageGuide = ref(false)
-const stageGrid = ref<StageGrid>({ ...DEFAULT_STAGE_GRID })
-const partOffsets = ref<StagePartOffsetMap>({})
-const selectedStagePartKey = ref<string | null>(null)
-/** 舞台上的真实区块（三合一真实内容，逐个由 renderAppBlock 渲染） */
-const stageBlocks = computed(() => (hasAppPreview.value ? (appearancePreview.value?.blocks || []) : []))
-const AnSelect = controlOf('select')
-const gridSizeOptions = [3, 4, 5, 6].map((n) => ({ label: String(n), value: String(n) }))
-function onStageGridPick(field: 'cols' | 'rows', value: unknown): void {
-  stageGrid.value = normalizeStageGrid({ ...stageGrid.value, [field]: Number(value) })
-  emitStagePrefs()
-}
-const selectedStageBlock = computed(() => stageBlocks.value.find((b) => b.type === selectedStageType.value) ?? null)
-const selectedStagePart = computed(() => {
-  const key = selectedStagePartKey.value
-  if (!key) return null
-  const blockType = stageBlocks.value.find((b) => key.startsWith(`${b.type}::`))?.type
-  if (!blockType) return null
-  const part = key.slice(blockType.length + 2)
-  if (!part) return null
-  const hit = partOffsets.value[key]
-  return { key, block: blockType, part, label: partLabel(blockType, part), x: hit?.x ?? 0, y: hit?.y ?? 0 }
-})
-
-function syncControlsFromNode(): void {
-  const blockTypes = stageBlocks.value.map((b) => b.type)
-  const saved = parseLayout(rawControlLayout.value) || []
-  const kept = keepKnownStageItems(saved, blockTypes)
-  placedControls.value = kept.length ? kept : defaultHdaStageLayout(blockTypes)
-  if (selectedStageType.value && !stageBlocks.value.some((b) => b.type === selectedStageType.value)) {
-    selectedStageType.value = null
-  }
-  const pref = rawControlStage.value || {}
-  stageScale.value = typeof pref.scale === 'number' && Number.isFinite(pref.scale) ? Math.min(1.6, Math.max(0.6, pref.scale)) : 1
-  stageGuide.value = pref.guide === true
-  stageGrid.value = normalizeStageGrid(pref.grid)
-  partOffsets.value = parsePartOffsets(rawControlParts.value)
-  const key = selectedStagePartKey.value
-  if (key && !stageBlocks.value.some((b) => key.startsWith(`${b.type}::`))) selectedStagePartKey.value = null
-}
-watch(
-  [rawControlLayout, rawControlStage, rawControlParts, () => props.blueprintSelf?.node?.id, () => stageBlocks.value.map((b) => b.type).join('|')],
-  syncControlsFromNode,
-  { immediate: true },
-)
-
-/** 参数页默认态（未选区块时）= 节点"!"页/应用模块同一 NodePagePanel；选中区块时只显示该区块的真实参数 */
-const showUnifiedDefaultParam = computed(() =>
-  activeTab.value === 'parameters'
-  && hasAppPreview.value
-  && !selectedStageBlock.value
-  && !selectedStagePart.value
-  && !!props.blueprintSelf?.node)
-
-function emitControlLayout(next: PlacedControl[]): void {
-  const cleaned = serializeLayout(next)
-  placedControls.value = cleaned
-  const id = controlNodeId.value
-  if (id) emit('update-node-meta', id, { controlLayout: cleaned })
-}
-function onStageSelect(type: string | null): void {
-  selectedStageType.value = type
-  if (type) {
-    selectedStagePartKey.value = null
-    activeTab.value = 'parameters'
-  }
-}
-function onStagePartSelect(payload: { block: string; part: string } | null): void {
-  selectedStagePartKey.value = payload ? partKey(payload.block, payload.part) : null
-  if (payload) activeTab.value = 'parameters'
-}
-/** 写零件偏移：容器节点存全量（预览/应用预览用），画布上同类型的规范节点各自同步自己那一块（真实节点/应用态立刻跟着变） */
-function emitPartOffsets(next: StagePartOffsetMap): void {
-  const serialized = serializePartOffsets(next)
-  const containerId = controlNodeId.value
-  if (containerId) emit('update-node-meta', containerId, { controlParts: serialized })
-  for (const n of props.nodes || []) {
-    const id = String((n as { id?: unknown })?.id ?? '')
-    if (!id || id === containerId) continue
-    const type = String((n as { type?: unknown })?.type ?? '')
-    const resolved = resolveH6CanonicalType(type)
-    const canonical = resolved && !resolved.upgraded ? resolved.canonical : ''
-    if (!canonical) continue
-    const own = serialized.filter((p) => p.block === canonical)
-    const prev = (n as { data?: Record<string, unknown> })?.data?.controlParts
-    if (!own.length && !(Array.isArray(prev) && prev.length)) continue
-    emit('update-node-meta', id, { controlParts: own })
-  }
-}
-function onStagePartMove(block: string, part: string, x: number, y: number, cell?: { col: number; row: number } | null): void {
-  const next = setPartOffset(partOffsets.value, block, part, x, y, cell)
-  partOffsets.value = next
-  emitPartOffsets(next)
-}
-/** 拖动过程中实时写回：真实三合一界面与应用态同步跟手，不只停在预览里 */
-function onStagePartLive(block: string, part: string, x: number, y: number): void {
-  // 拖动中撤落格让真实界面 1:1 跟手，松手由 part-move 再落回目标格
-  onStagePartMove(block, part, x, y, null)
-}
-function onStagePartReset(): void {
-  const p = selectedStagePart.value
-  if (!p) return
-  const next = clearPartOffset(partOffsets.value, p.block, p.part)
-  partOffsets.value = next
-  emitPartOffsets(next)
-}
-function onControlReorder(movedId: string, targetId: string): void {
-  emitControlLayout(reorderControls(placedControls.value, movedId, targetId))
-}
-function onControlMove(id: string, slot: ControlSlot): void {
-  emitControlLayout(moveControlAcross(placedControls.value, id, slot))
-}
-function onControlResize(id: string, span: 1 | 2 | 4): void {
-  emitControlLayout(resizeControlSpan(placedControls.value, id, span))
-}
-/** 选中区块的参数（区块声明的真实参数），改完走既有 update-widget 回写节点 */
-const stageBlockParms = computed(() => selectedStageBlock.value?.parms ?? [])
-const stageBlockValues = computed<Record<string, unknown>>(() => {
-  if (!selectedStageBlock.value) return {}
-  const node = props.blueprintSelf?.node
-  const base = { ...((node?.data?.widgetValues as Record<string, unknown> | undefined) || {}) }
-  return { ...base, ...(selectedStageBlock.value.widgetValues || {}) }
-})
-function onStageBlockParamSet(key: string, val: unknown): void {
-  const id = controlNodeId.value
-  if (id) emit('update-widget', id, key, val)
-}
-function emitStagePrefs(): void {
-  const id = controlNodeId.value
-  if (id) emit('update-node-meta', id, { controlStage: { scale: stageScale.value, guide: stageGuide.value, grid: { ...stageGrid.value } } })
-}
-function onStageScaleInput(event: Event): void {
-  const raw = Number((event.target as HTMLInputElement).value)
-  if (!Number.isFinite(raw)) return
-  stageScale.value = Math.min(1.6, Math.max(0.6, raw))
-  emitStagePrefs()
-}
-function onToggleGuide(event: Event): void {
-  stageGuide.value = (event.target as HTMLInputElement).checked
-  emitStagePrefs()
-}
-function onToggleSnap(event: Event): void {
-  stageGrid.value = normalizeStageGrid({ ...stageGrid.value, snap: (event.target as HTMLInputElement).checked })
-  emitStagePrefs()
-}
-function onStageGridNumber(field: 'cols' | 'rows' | 'gap' | 'margin', event: Event): void {
-  const value = Number((event.target as HTMLInputElement).value)
-  stageGrid.value = normalizeStageGrid({ ...stageGrid.value, [field]: value })
-  emitStagePrefs()
-}
 /** 右栏主体：选中内部节点时是它；蓝图自有属性激活时回落到该 HDA 容器节点本身 */
 const subjectNode = computed<RightNode | null>(() =>
   selectedNodes.value.length === 1
@@ -1454,110 +1249,14 @@ const MdText = defineComponent({
         </template>
 
         <template v-else>
-        <!-- T6：HDA 预览舞台并入「参数」页顶部（不再常驻面板顶部；停靠槽默认隐藏、拖动显形吸附） -->
-        <div v-if="activeTab === 'parameters' && hasAppPreview" class="rsp-stage" data-rsp-hda-stage>
-          <div class="rsp-stage__head">
-            <span class="rsp-stage__name">HDA 预览</span>
-            <label class="rsp-stage__scale">
-              缩放
-              <input
-                type="range"
-                min="0.6"
-                max="1.6"
-                step="0.05"
-                data-rsp-stage-scale
-                :value="stageScale"
-                @input="onStageScaleInput"
-              />
-              <span>{{ Math.round(stageScale * 100) }}%</span>
-            </label>
-            <label class="rsp-stage__guide">
-              <input type="checkbox" data-rsp-stage-guide :checked="stageGuide" @change="onToggleGuide" />
-              九宫格
-            </label>
-            <label class="rsp-stage__guide">
-              <input type="checkbox" data-rsp-stage-snap :checked="stageGrid.snap" @change="onToggleSnap" />
-              吸附
-            </label>
-          </div>
-          <div class="rsp-stage__grid" data-rsp-stage-grid>
-            <label>列
-              <AnSelect
-                data-rsp-grid-cols
-                :model-value="String(stageGrid.cols)"
-                :options="gridSizeOptions"
-                @update:model-value="onStageGridPick('cols', $event)"
-              />
-            </label>
-            <label>行
-              <AnSelect
-                data-rsp-grid-rows
-                :model-value="String(stageGrid.rows)"
-                :options="gridSizeOptions"
-                @update:model-value="onStageGridPick('rows', $event)"
-              />
-            </label>
-            <label>间距
-              <input type="number" min="0" max="32" step="1" data-rsp-grid-gap :value="stageGrid.gap" @change="onStageGridNumber('gap', $event)" />
-            </label>
-            <label>边距
-              <input type="number" min="0" max="64" step="1" data-rsp-grid-margin :value="stageGrid.margin" @change="onStageGridNumber('margin', $event)" />
-            </label>
-          </div>
-          <HdaStage
-            :blocks="stageBlocks"
-            :placed="placedControls"
-            :selected-id="selectedStageType"
-            :scale="stageScale"
-            :guide="stageGuide"
-            :grid="stageGrid"
-            :parts="partOffsets"
-            :selected-part="selectedStagePartKey"
-            @select="onStageSelect"
-            @reorder="onControlReorder"
-            @move="onControlMove"
-            @resize="onControlResize"
-            @part-select="onStagePartSelect"
-            @part-move="onStagePartMove"
-            @part-live="onStagePartLive"
-          >
-            <template #block="{ block }">
-              <component :is="AppPreviewBlockHost" :block="block" />
-            </template>
-          </HdaStage>
-        </div>
-        <!-- 默认参数页：未选中区块时 = 节点"!"页/应用模块同一 NodePagePanel（统一渲染入口） -->
-        <div v-if="showUnifiedDefaultParam" class="rsp-unified-param" data-rsp-unified-param>
-          <NodePagePanel :node="blueprintSelf!.node" embedded />
-        </div>
-        <!-- 参数页：选中舞台上的单个零件时，显示零件信息与归位 -->
-        <div v-if="activeTab === 'parameters' && selectedStagePart" class="rsp-control-params" data-rsp-part-params>
-          <div class="rsp-section-title">零件 · {{ selectedStagePart.label }}</div>
-          <div class="rsp-hint">直接按住预览里的按钮/文字/输入框拖动即可单独挪位；坐标相对原位（像素）。</div>
-          <div class="rsp-hint" data-rsp-part-offset>位置 X {{ selectedStagePart.x }} / Y {{ selectedStagePart.y }}</div>
-          <button
-            type="button"
-            class="azb__btn an-control-btn rsp-part-reset"
-            data-shell-control="button"
-            data-rsp-part-reset
-            @click="onStagePartReset"
-          >归位</button>
-        </div>
-        <!-- 参数页：选中舞台上的真实区块时，只改这个区块自己的真实参数；未选中回落统一 NodePagePanel -->
-        <div v-if="activeTab === 'parameters' && selectedStageBlock && !selectedStagePart" class="rsp-control-params" data-rsp-control-params>
-          <div class="rsp-section-title">区块参数 · {{ selectedStageBlock.label || selectedStageBlock.type }}</div>
-          <HoudiniParamEditor
-            v-if="stageBlockParms.length"
-            :parms="stageBlockParms"
-            :values="stageBlockValues"
-            :density="hpeDensity"
-            @set="onStageBlockParamSet"
-          />
-          <div v-else class="rsp-hint">这个区块没有可调参数</div>
+        <!-- Houdini 原版口径：参数页只放真实节点参数 + 该真实节点本身界面（NodePagePanel 与应用模式 DockNodePanel 同一个组件、同一个真实节点 id）。
+             不再叠合成预览舞台（假 node id / 丢图输入 / 写死 stage 槽位且不写应用布局），调整直接落真实节点。 -->
+        <div v-if="panelMode === 'node' && hasAppPreview && subjectNode" class="rsp-unified-param" data-rsp-unified-param>
+          <NodePagePanel :node="subjectNode" embedded />
         </div>
         <!-- Houdini 21 Parameter Editor 唯一渲染器：能力包 / object_info / 蓝图参数全部归一到
              同一棵 Folder 树与同一份行网格；作者只声明参数，不决定排版几何。 -->
-        <div v-if="panelMode === 'node' && hasParamSection && !showUnifiedDefaultParam && !selectedStageBlock && !selectedStagePart" class="rsp-section-head" @click="collapsed.params = !collapsed.params">
+        <div v-if="panelMode === 'node' && hasParamSection" class="rsp-section-head" @click="collapsed.params = !collapsed.params">
           <span class="rsp-section-chevron" :class="{ 'is-collapsed': collapsed.params }">▾</span>
           <span class="rsp-section-label">参数</span>
           <button
@@ -1571,7 +1270,7 @@ const MdText = defineComponent({
           >↻</button>
         </div>
         <HoudiniParamEditor
-          v-if="hpeParms.length && !showUnifiedDefaultParam && !selectedStageBlock && !selectedStagePart"
+          v-if="hpeParms.length"
           v-show="!collapsed.params"
           :parms="hpeParms"
           :values="capDisplayValues"
@@ -1581,14 +1280,14 @@ const MdText = defineComponent({
         />
         <!-- 合并节点入线清单（用户 2026-12-21：原版不在牌下画白框，清单住参数面板） -->
         <MergeInputPanel
-          v-if="panelMode === 'node' && mergeInputs.length && !showUnifiedDefaultParam && !selectedStageBlock && !selectedStagePart"
+          v-if="panelMode === 'node' && mergeInputs.length"
           v-show="!collapsed.params"
           :entries="mergeInputs"
         />
         <!-- 总线那几颗圆点在**标题栏**那一处（见 rsp-header），这里不再挂第二份：
              用户 2026-11-03 实拍「扇形菜单会遮挡住，导致看不清」⇒ 从栏底搬到顶部。 -->
         <!-- 空态两句话（ComfyUI 的 inputsNone / noneSearchDesc 同款措辞）:；搜过没命中 与 这一颗真没有输入，下一步动作相反，不许混成一句；⚠ 这一支**独立成 v-if**，不进上面那条 v-else 链: CapabilityPanel 内部按；searchQuery 把字段全过滤掉时它的 v-if 仍为真（预览互斥判据管不到搜索）；挂在链上就永远走不到这句「没有符合搜索条件的参数」；⚠ 有「节点内容」预览时**绝不出现** —— 预览就在它上面显示着；那时候说「无可配置参数」是界面说反话（2026-10-16 用户实拍点名的那句）。 -->
-        <PanelFrameEmpty v-if="panelMode === 'node' && subjectNode && !hasParamSection && !rightNodeError && !showUnifiedDefaultParam && !selectedStageBlock && !selectedStagePart" class="rsp-empty" :text="searchQuery ? '没有符合搜索条件的参数' : '无输入'" />
+        <PanelFrameEmpty v-if="panelMode === 'node' && subjectNode && !hasParamSection && !rightNodeError" class="rsp-empty" :text="searchQuery ? '没有符合搜索条件的参数' : '无输入'" />
         <PanelFrameEmpty v-else-if="panelMode !== 'node' && !selectedBlock" class="rsp-empty" text="未选中任何板块" />
         </template>
       </template>
@@ -1597,7 +1296,7 @@ const MdText = defineComponent({
       <div v-if="activeTab === 'info'" class="rsp-info">
         <div class="rsp-section-title">{{ panelMode === 'node' ? '节点信息' : '板块信息' }}</div>
         <template v-if="panelMode === 'node' && subjectNode">
-          <!-- B4：节点内容预览从参数页移到信息页（默认折叠），参数页只留固定规则的参数树；HDA 蓝图态下参数页舞台已承载真实内容，这里不再挂第二份（同一区块不许出现三次） -->
+          <!-- B4：节点内容预览从参数页移到信息页（默认折叠），参数页只留固定规则的参数树；HDA 蓝图态下参数页已直接承载真实节点界面，这里不再挂第二份（同一区块不许出现三次） -->
           <div v-if="previewNode && !hasAppPreview" class="rsp-nodeview">
             <div class="rsp-section-head" @click="collapsed.nodeview = !collapsed.nodeview">
               <span class="rsp-section-chevron" :class="{ 'is-collapsed': collapsed.nodeview }">▾</span>
@@ -2429,30 +2128,6 @@ const MdText = defineComponent({
 .rsp-node-item--selected { background: var(--an-bg-soft); }
 .rsp-node-type { color: var(--an-card-foreground); }
 .rsp-node-id { color: var(--an-muted-foreground); }
-.rsp-stage {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border-bottom: 1px solid var(--an-border);
-}
-.rsp-stage__head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-}
-.rsp-stage__name { font-weight: 600; font-size: 12px; }
-.rsp-stage__scale { display: inline-flex; align-items: center; gap: 6px; color: var(--an-muted-foreground); }
-.rsp-stage__scale input[type="range"] { width: 64px; }
-.rsp-stage__guide { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--an-muted-foreground); }
-.rsp-stage__guide + .rsp-stage__guide { margin-left: 0; }
-.rsp-stage__grid { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--an-muted-foreground); }
-.rsp-stage__grid label { display: inline-flex; align-items: center; gap: 6px; }
-.rsp-stage__grid select,
-.rsp-stage__grid input { width: 44px; font-size: 11px; padding: 1px 2px; background: var(--an-bg-soft); color: var(--an-foreground); border: 1px solid var(--an-border); border-radius: 4px; }
-.rsp-part-reset { margin-top: 4px; }
-.rsp-control-params { padding: 8px 0; border-bottom: 1px solid var(--an-border); }
 .rsp-unified-param { padding: 4px 0; }
 .rsp-appearance-mode { display: flex; padding: 4px 0; }
 .rsp-appearance-mode button {

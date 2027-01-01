@@ -8,6 +8,7 @@ import { h, nextTick, ref } from 'vue'
 import { mount } from '@vue/test-utils'
 import HdaModuleStack from './ui-HdaModuleStack.vue'
 import RightPanel from './ui-RightPanel.vue'
+import { NodePagePanel } from './node-content.ts'
 import NodeLibraryPanel from './ui-NodeLibraryPanel.vue'
 import { useSubgraphNavigation } from './composable-use-subgraph-navigation.ts'
 import { clearModuleSpecs, registerModuleSpec, type ModuleSpec } from './hda-module-spec.ts'
@@ -163,8 +164,10 @@ describe('HDA blueprint auto module stack', () => {
     expect(panel).toContain('appPreview: blueprintSelf.value?.appPreview ?? modulePreview.value')
     expect(panel).toContain('allowedNodeTypes:')
     const right = read('src/ui-RightPanel.vue')
-    expect(right).toContain("from './ui-HdaStage.vue'")
-    expect(right).toContain('data-rsp-hda-stage')
+    expect(right).not.toContain("from './ui-HdaStage.vue'")
+    expect(right).not.toContain('data-rsp-hda-stage')
+    expect(right).toContain('data-rsp-unified-param')
+    expect(right).toContain('<NodePagePanel :node="subjectNode" embedded />')
     expect(right).not.toContain('ui-AppearanceStudio.vue')
     expect(right).not.toContain('data-hda-app-preview')
     const left = read('src/ui-NodeLibraryPanel.vue')
@@ -247,9 +250,9 @@ describe('Three-pane placement', () => {
       },
     })
     expect(w.text()).not.toContain('工作流概览')
-    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(true)
-    expect(w.findAll('.app-preview-mock').map((el) => el.attributes('data-block'))).toEqual(['canonical::composer::1'])
-    expect(w.find('.app-preview-mock').text()).toBe('workbuddy')
+    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
+    expect(w.find('[data-rsp-unified-param]').exists()).toBe(true)
+    expect(w.findComponent(NodePagePanel).props('node')?.id).toBe('wb_list_1')
     expect(w.findAll('.rsp-tab').map((e) => e.text().trim())).toEqual(['参数', '信息', '设置'])
     w.unmount()
   })
@@ -300,10 +303,10 @@ describe('Blueprint self properties routing (A1-C3, F2)', () => {
     })
     expect(tabLabels(w)).toEqual(['参数', '信息', '设置'])
     expect(w.find('.rsp-tab.is-on').text().trim()).toBe('参数')
-    expect(w.findAll('.app-preview-mock').map((el) => el.attributes('data-block')))
-      .toEqual(['canonical::session-list::1'])
+    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
+    expect(w.findAllComponents(NodePagePanel)).toHaveLength(1)
+    expect(w.findComponent(NodePagePanel).props('node')?.id).toBe('wb_list_1')
     expect(w.find('[data-rsp-unified-param]').exists()).toBe(true)
-    expect(w.text()).toContain('wb_list_1')
     w.unmount()
   })
 
@@ -320,9 +323,8 @@ describe('Blueprint self properties routing (A1-C3, F2)', () => {
     expect(w.text()).not.toContain('工作流概览')
     expect(w.text()).toContain('蓝图属性')
     expect(tabLabels(w)).toEqual(['参数', '信息', '设置'])
-    expect(w.findAll('.app-preview-mock').map((el) => el.attributes('data-block')))
-      .toEqual(['canonical::session-list::1'])
-    expect(w.text()).toContain('wb_list_1')
+    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
+    expect(w.findComponent(NodePagePanel).props('node')?.id).toBe('wb_list_1')
     expect(w.text()).not.toContain('inner_1')
     w.unmount()
   })

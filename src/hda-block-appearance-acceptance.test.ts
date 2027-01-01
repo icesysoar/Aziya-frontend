@@ -6,7 +6,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h } from 'vue'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import { NodePagePanel } from './node-content.ts'
+import { registerNodeCapability } from './node-capability.ts'
+import { registerUsageRenderer } from './core-capability-renderers.ts'
+import { nodeCapability } from './shell-package-runtime.ts'
 import RightPanel from './ui-RightPanel.vue'
 import { shellWorkbenchPanels } from './workbench-panels.ts'
 import { blueprintAppPreviewOf } from './hda-module-appearance-preview.ts'
@@ -45,6 +50,22 @@ interface Harness {
   defs: Record<string, any>
   published: unknown[]
   render: (type: string, opts?: { preset?: string; descriptor?: unknown; node?: any }) => ReturnType<typeof mount>
+}
+
+function mountRealBoardInRightPanel(type: string, node: any, preview: any) {
+  // 与生产 shell-package-runtime 同一条解板链路：nodeCapability → registerNodeCapability + __shellBoard 注册
+  const reg: Record<string, any> = {}
+  registerCanonical({ h, defineComponent, panels: shellWorkbenchPanels, controls: {}, manifest: { id: 'h6-canonical-nodes', types: TYPES }, log: { info() {}, warn() {}, error() {} }, publishOutputs() {}, registerNode(d: Record<string, any>) { reg[String(d.type)] = d } } as never)
+  const cap: any = nodeCapability(reg[type], { id: 'h6-canonical-nodes' } as never)
+  const disposeCap = registerNodeCapability(cap)
+  const disposeBoard = registerUsageRenderer(cap.usage.block, cap.__shellBoard)
+  const w = mount(RightPanel, {
+    props: {
+      nodes: [{ ...node, selected: true }], nodeDefs: {}, panelMode: 'node',
+      blueprintSelf: { node, appPreview: preview },
+    },
+  })
+  return { w, cleanup: async () => { w.unmount(); disposeBoard(); if (typeof disposeCap === 'function') disposeCap() } }
 }
 
 function createHarness(): Harness {
@@ -261,7 +282,7 @@ describe('T5 验收：4 个规范节点描述符驱动真实 Board 渲染', () =
 })
 
 describe('T5 验收：右栏编辑器 -> update-node-meta -> 写回 -> JSON 往返', () => {
-  it('4. 节点写入描述符后右栏 HDA 预览按描述符渲染，JSON 往返后仍生效', async () => {
+  it('4. 节点写入描述符后右栏真实节点区按描述符渲染，JSON 往返后仍生效', async () => {
     const { defs } = createHarness()
     const node = makeHdaNode('canonical::composer::1', 'wb_composer_1', 'workbuddy')
     const renderAppBlock = (_block: any, p: Record<string, unknown>) => defs['canonical::composer::1'].renderBoard(p)
@@ -274,17 +295,14 @@ describe('T5 验收：右栏编辑器 -> update-node-meta -> 写回 -> JSON 往�
     const preview = blueprintAppPreviewOf(roundTripped, H6_APPEARANCE_MODULES)
     expect(preview?.blocks).toHaveLength(1)
     expect(preview?.blocks[0].blockAppearance).toEqual(descriptor)
-    const w = mount(RightPanel, {
-      props: {
-        nodes: [{ ...roundTripped, selected: true }], nodeDefs: {}, panelMode: 'node',
-        blueprintSelf: { node: roundTripped, appPreview: preview },
-        renderAppBlock,
-      },
-    })
-    expect(w.find('[data-composer-agent]').exists()).toBe(false)
-    expect(w.find('textarea').attributes('placeholder')).toBe('验收占位文案乙')
+    const { w, cleanup } = mountRealBoardInRightPanel('canonical::composer::1', roundTripped, preview)
+    await flushPromises(); await nextTick(); await flushPromises()
+    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
+    expect(w.findComponent(NodePagePanel).props('node')?.id).toBe(roundTripped.id)
+    expect(w.find('[data-rsp-unified-param] [data-composer-agent]').exists()).toBe(false)
+    expect(w.find('[data-rsp-unified-param] textarea').attributes('placeholder')).toBe('验收占位文案乙')
     expect((roundTripped.data as Record<string, unknown>).h6PresetId).toBe('workbuddy')
-    w.unmount()
+    await cleanup()
   })
 
   it('5. 节点含 data.blockAppearance 经 JSON.stringify/parse 后直接渲染 Board，描述符仍生效', () => {
@@ -340,24 +358,22 @@ describe('T5 验收：未带描述符旧图与默认预设一致', () => {
     wb.unmount()
   })
 
-  it('7. 无描述符节点在右栏 HDA 预览按默认预设渲染，无编辑器痕迹', () => {
+  it('7. 无描述符节点在右栏真实节点区按默认预设渲染，无编辑器痕迹', async () => {
     const { defs } = createHarness()
     const node = makeHdaNode('canonical::composer::1', 'wb_composer_3', 'workbuddy')
     const preview = blueprintAppPreviewOf(node, H6_APPEARANCE_MODULES)
     expect(preview?.blocks[0].blockAppearance).toBeUndefined()
     const renderAppBlock = (_block: any, p: Record<string, unknown>) => defs['canonical::composer::1'].renderBoard(p)
-    const w = mount(RightPanel, {
-      props: {
-        nodes: [{ ...node, selected: true }], nodeDefs: {}, panelMode: 'node',
-        blueprintSelf: { node, appPreview: preview },
-        renderAppBlock,
-      },
-    })
+    const { w, cleanup } = mountRealBoardInRightPanel('canonical::composer::1', node, preview)
+    await flushPromises(); await nextTick(); await flushPromises()
+    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
+    expect(w.findComponent(NodePagePanel).props('node')?.id).toBe(node.id)
     expect(w.find('[data-block-appearance-editor]').exists()).toBe(false)
-    expect(w.find('[data-composer-agent]').exists()).toBe(true)
-    expect(controlOrder(w.find('[data-hs-item="canonical::composer::1"]').element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'send'])
-    expect(w.find('.an-wb-chat__send').attributes('aria-label')).not.toBe('发出去验收')
+    expect(w.find('[data-rsp-unified-param] [data-composer-agent]').exists()).toBe(true)
+    expect(controlOrder(w.find('[data-rsp-unified-param]').element)).toEqual(['plus', 'autoApprove', 'agent', 'model', 'send'])
+    expect(w.find('[data-rsp-unified-param] .an-wb-chat__send').attributes('aria-label')).not.toBe('发出去验收')
     expect(w.emitted('update-node-meta')).toBeUndefined()
+    await cleanup()
     w.unmount()
   })
 
