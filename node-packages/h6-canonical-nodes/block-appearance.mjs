@@ -814,7 +814,8 @@ function elementGeometryDecls(entry) {
   const radius = geo.radius
   if (typeof radius === 'string') {
     if (GEOMETRY_RADIUS_ENUMS.includes(radius)) {
-      const map = { none: '0', sm: '4px', md: '8px', lg: '12px', xl: '16px', pill: '999px' }
+      // 圆角枚举 → 壳外观 token（CLAUDE.md：包不写裸 px，标准在壳 --an-radius-*）
+      const map = { none: '0', sm: 'var(--an-radius-sm)', md: 'var(--an-radius-md)', lg: 'var(--an-radius-lg)', xl: 'var(--an-radius-xl)', pill: 'var(--an-radius-pill)' }
       out['border-radius'] = map[radius] || radius
     } else if (isCssLengthValue(radius)) out['border-radius'] = radius
   } else if (typeof radius === 'number' && Number.isFinite(radius)) out['border-radius'] = `${radius}px`

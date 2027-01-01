@@ -4,7 +4,7 @@
  * 背景（2026-12-30 装机版白屏实证）：用户级环境变量里残留 AZIYA_DEV=1 / OPENAZIYA_DEV=1
  * （给 `npm run dev` 传的，本应由启动脚本只递到子进程）。装机版双击 exe 时从用户环境继承到它们，
  * 旧判据只看 env ⇒ 把**已装壳**当成开发态 → 主窗 loadURL 到不存在的 vite dev server
- * （http://127.0.0.1:33366）→ 页面空白、连 index.html 的启动骨架与 10s 看门狗都没机会跑，
+ * （dev server 地址，端口真源见 vite.config.ts / src/dev-url.ts）→ 页面空白、连 index.html 的启动骨架与 10s 看门狗都没机会跑，
  * 窗口 720×420 永久白屏。
  *
  * 铁律：装机档（跑在 app.asar 里且不是 `electron .` 默认 App）**一律**加载内置 dist，

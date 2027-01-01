@@ -164,7 +164,7 @@ describe('A 真实 composer 消费 controlLayout', () => {
 
   it('6. 回环：controlLayout 中自动审查子项文案改动 → 真实 composer 下拉即时显示新文案', () => {
     const layout = JSON.parse(JSON.stringify(CUSTOM_LAYOUT))
-    const auto = layout.find((c) => c.id === 'ca-1')
+    const auto = layout.find((c: any) => c.id === 'ca-1')
     auto.props.items[0].label = '新审查项'
     auto.props.value = '新审查项'
     const w = renderComposer({ controlLayout: layout })
