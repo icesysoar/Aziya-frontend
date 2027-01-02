@@ -249,18 +249,20 @@ function hasDopBookkeeping(c: DataCarrier): boolean {
  * 上游 results 里的原载体不变。无 dt 时本函数根本不被调用（零开销、零属性增加）；
  * 默认求解器保持 T7 step_particles 逐字节语义，显式 opts.dop / opts.dopOptions
  * 或载体已带 DOP 记账时才走 S7 stepDop（opts.dop === false 强制回落 step_particles）。
+ * 支持同步或异步 stepFn：内部逐端口、逐元素顺序 await，保证多源/多端口携带同一载体时
+ * 仍按原顺序先完成步进并登记 stepped 再判重，不会并发重复推进同一载体。
  */
-function stepCookCarrierInputs(
+async function stepCookCarrierInputs(
   inputs,
   dt: number,
   stepped: Set<unknown>,
-  stepFn: (c: DataCarrier, dt: number) => DataCarrier = step_particles,
-) {
+  stepFn: (c: DataCarrier, dt: number) => DataCarrier | Promise<DataCarrier> = step_particles,
+): Promise<Record<string, unknown>> {
   const view = carrierOfInputs(inputs);
   if (!view) return inputs;
-  const advance = (c) => {
+  const advance = async (c) => {
     if (stepped.has(c)) return c;
-    const next = stepFn(c as DataCarrier, dt);
+    const next = await stepFn(c as DataCarrier, dt);
     stepped.add(c);
     stepped.add(next);
     return next;
@@ -269,10 +271,11 @@ function stepCookCarrierInputs(
   for (const [port, list] of Object.entries(view.byPort)) {
     const val = inputs[port];
     if (Array.isArray(val)) {
-      const next = val.map((item) => (isDataCarrier(item) ? advance(item) : item));
+      const next: unknown[] = [];
+      for (const item of val) next.push(isDataCarrier(item) ? await advance(item) : item);
       if (next.some((item, i) => item !== val[i])) { inputs[port] = next; changed = true; }
     } else if (isDataCarrier(val)) {
-      const next = advance(val);
+      const next = await advance(val);
       if (next !== val) { inputs[port] = next; changed = true; }
     }
   }
@@ -377,7 +380,9 @@ export function collectInputs(node, edges, outputs, seeds) {
  *                             —— 唯一消费者是容器递归（外壳被外部连线的端口把值递进内部那一格），
  *                             别拿它当第二个 widget 通道用 },
  *                         onNestedRunOrder(containerId, order): 容器内部那一轮要跑的格（蓝图壳那圈进度环的分母）,
- *                         __nested: 内部口（递归转发时自动带上），外部别手填 }
+ *                         __nested: 内部口（递归转发时自动带上），外部别手填,
+ *                         stepSolver?: (c: DataCarrier, dt: number) => DataCarrier | Promise<DataCarrier>
+ *                           —— 可选注入步进求解器（支持同步/异步返回）；显式传入时优先于下方 T7/S7 默认选择逻辑 }
  * @returns {Promise<{
  *   results: Map<string, Object>,
  *   logs: string[],
@@ -432,11 +437,15 @@ export async function executeGraph(nodes, edges, opts = {}) {
   // S7：cook 链唯一求解器选择点 —— 显式 opts.dop / opts.dopOptions / opts.dopSolver='dop'
   //   或载体自带 DOP 记账时走 stepDop；其余保持 T7 step_particles 逐字节语义。
   const dopRequested = opts.dop === true || opts.dopOptions !== undefined || opts.dopSolver === 'dop';
-  const cookStepSolver: (c: DataCarrier, dt: number) => DataCarrier = opts.dop === false
+  const defaultCookStepSolver: (c: DataCarrier, dt: number) => DataCarrier = opts.dop === false
     ? step_particles
     : (c: DataCarrier, stepDt: number) => (dopRequested || hasDopBookkeeping(c))
       ? (opts.dopOptions ? stepDop(c, stepDt, opts.dopOptions) : stepDop(c, stepDt))
       : step_particles(c, stepDt);
+  // #28：显式注入 opts.stepSolver（同步或异步）时优先使用；未传函数时完全走上方原 T7/S7 默认逻辑。
+  const cookStepSolver: (c: DataCarrier, dt: number) => DataCarrier | Promise<DataCarrier> = typeof opts.stepSolver === 'function'
+    ? opts.stepSolver
+    : defaultCookStepSolver;
   // S12：通用代码节点池（缺省内置闭表；允许调用方传入 registerCodeNodeType 产出的自定义池）
   const codeNodePool: CodeNodePool = opts.codeNodePool || BUILTIN_CODE_NODE_POOL;
   // QG2: 执行期动态解析 executor —— 每次节点执行都现取（非闭包缓存），热更后新逻辑即时生效。
@@ -607,7 +616,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
       for (const w of (attr as { warnings?: string[] }).warnings || []) opts.onNodeLog?.({ nodeId, type: nodeType, level: 'warn', page: opts.page, message: w });
       if (attr.errors.length) { const e = new Error(attr.errors.join('; ')); e.port = attr.errors[0].includes('端口 IN') ? 'IN' : undefined; throw e; }
       // T7/S7：cook 链唯一求解器接入点 —— 仅在 dt 有效且输入识别到 aziya.geo.v1 载体时步进
-      if (cookDtActive) stepCookCarrierInputs(inputs, cookDt, steppedCookCarriers, cookStepSolver);
+      if (cookDtActive) await stepCookCarrierInputs(inputs, cookDt, steppedCookCarriers, cookStepSolver);
       // T09 子项2：默认通道输入侧 —— 端口类型命中已登记 Schema 时挂非枚举载体视图；
       // 未命中一个字节不挂（旧图行为逐字节不变），执行器可见的可枚举键集合不变。
       attachTypedChannelToInputs(inputs, legacyDef);
