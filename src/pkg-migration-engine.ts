@@ -44,7 +44,7 @@ export interface MigrationExclusion {
   readonly optional?: boolean
 }
 
-/** 基线排除口径：34 条基线计划 = 36 个实扫 v2 目录 − 以下 2 项（example-node 为本机可选样包） */
+/** 基线排除口径：34 条基线计划 = 37 个实扫 v2 目录（本机样包在场）− 以下 3 项（example-node 为本机可选样包） */
 export const BASELINE_EXCLUSIONS: readonly MigrationExclusion[] = Object.freeze([
   Object.freeze({
     id: 'example-node',
@@ -56,6 +56,11 @@ export const BASELINE_EXCLUSIONS: readonly MigrationExclusion[] = Object.freeze(
     id: 'agent',
     reason: 'S4–S8 基线之后新增的包，不属 34 条基线计划',
     evidence: 'node-packages/agent 于 2026-12-29 新建；见 .soara-autocode-state.md WAL W1a',
+  }),
+  Object.freeze({
+    id: 'core-appearance-control',
+    reason: 'S4–S8 基线之后新增的包，不属 34 条基线计划',
+    evidence: 'core-appearance-control 包于 2026-12-30 新建（ae1dad5 feat(appearance): T1 归位页面级外观注册表与外观控制节点基线）',
   }),
 ])
 

@@ -77,14 +77,15 @@ export const baselineBehaviorLock = deepFreeze({
   ],
   v2Packages: {
     baselineCount: 34,
-    /** 双环境实扫：本机样包在场 36（34 + agent + example-node），缺席 35（34 + agent） */
-    scannedCountByEnv: { samplePresent: 36, sampleAbsent: 35 },
-    /** S22 脚本注释口径为 36（34 基线 + example-node + agent） */
+    /** 双环境实扫：本机样包在场 37（34 + agent + core-appearance-control + example-node），缺席 36（34 + agent + core-appearance-control） */
+    scannedCountByEnv: { samplePresent: 37, sampleAbsent: 36 },
+    /** S22 脚本注释口径为 36（34 基线 + example-node + agent）；core-appearance-control 由排除表吸收 */
     scriptExpectedScanned: 36,
-    exclusions: ['example-node', 'agent'],
+    exclusions: ['example-node', 'agent', 'core-appearance-control'],
     exclusionDetails: [
       { id: 'example-node', reason: '.gitignore 本地端到端样包，不进仓，非基线包', evidence: '.gitignore:39 node-packages/example-node/（2026-12-18 用户裁定）', optional: true },
       { id: 'agent', reason: 'S4–S8 基线之后新增的包，不属 34 条基线计划', evidence: 'node-packages/agent 于 2026-12-29 新建；见 .soara-autocode-state.md WAL W1a' },
+      { id: 'core-appearance-control', reason: 'S4–S8 基线之后新增的包，不属 34 条基线计划', evidence: 'core-appearance-control 包于 2026-12-30 新建（ae1dad5 feat(appearance): T1 归位页面级外观注册表与外观控制节点基线）' },
     ],
     breakdown: { util: 24, pureFn: 1, sub: 3, core: 3, canonical: 1, workbuddy: 1, wq: 1 },
     ids: [
@@ -219,7 +220,7 @@ describe('优化前行为基线锁：34 个 v2 包目录', () => {
     expect(baselineIds.length).toBe(baselineBehaviorLock.v2Packages.baselineCount)
     expect(BASELINE_EXCLUSIONS.map((e) => e.id)).toEqual([...baselineBehaviorLock.v2Packages.exclusions])
     expect(BASELINE_EXCLUSIONS.map((e) => ({ ...e }))).toEqual(baselineBehaviorLock.v2Packages.exclusionDetails)
-    expect(presentExclusions.map((e) => e.id).sort()).toEqual(hasSample ? ['agent', 'example-node'] : ['agent'])
+    expect(presentExclusions.map((e) => e.id).sort()).toEqual(hasSample ? ['agent', 'core-appearance-control', 'example-node'] : ['agent', 'core-appearance-control'])
     expect(absentExclusions.map((e) => e.id).sort()).toEqual(hasSample ? [] : ['example-node'])
     expect(absentExclusions.every((e) => e.optional === true)).toBe(true)
     expect(presentExclusions.every((e) => e.reason.length > 0 && e.evidence.length > 0)).toBe(true)

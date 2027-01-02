@@ -138,7 +138,7 @@ function fixture(): { root: string; artifactRoot: string } {
 }
 
 describe('S13 runAutoMigration：S5→S10→S11→S7 自动迁移编排（dry-run）', () => {
-  it('1. 真实 node-packages：SCANNED=36、PLAN_COUNT=34，排除口径明确且如实输出', () => {
+  it('1. 真实 node-packages：SCANNED=37、PLAN_COUNT=34，排除口径明确且如实输出', () => {
     const live = liveV2Ids(PACKAGE_ROOT)
     const before = fileSnapshot(PACKAGE_ROOT)
     const result = runAutoMigration({ root: PACKAGE_ROOT, manifests: AUTHOR_MANIFESTS })
@@ -150,10 +150,10 @@ describe('S13 runAutoMigration：S5→S10→S11→S7 自动迁移编排（dry-ru
 
     const hasSample = hasLocalSampleNode()
     expect(result.scanned).toBe(live.length)
-    expect(result.scanned).toBe(hasSample ? 36 : 35)
+    expect(result.scanned).toBe(hasSample ? 37 : 36)
     expect(result.scannedIds).toEqual(live)
-    expect(BASELINE_EXCLUSIONS.map((e) => e.id).sort()).toEqual(['agent', 'example-node'])
-    expect(result.excluded.map((e) => e.id).sort()).toEqual(hasSample ? ['agent', 'example-node'] : ['agent'])
+    expect(BASELINE_EXCLUSIONS.map((e) => e.id).sort()).toEqual(['agent', 'core-appearance-control', 'example-node'])
+    expect(result.excluded.map((e) => e.id).sort()).toEqual(hasSample ? ['agent', 'core-appearance-control', 'example-node'] : ['agent', 'core-appearance-control'])
     expect(result.excludedAbsent.map((e) => e.id)).toEqual(hasSample ? [] : ['example-node'])
     expect(result.excluded.every((e) => e.reason.length > 0 && e.evidence.length > 0)).toBe(true)
     expect(result.planCount).toBe(34)
