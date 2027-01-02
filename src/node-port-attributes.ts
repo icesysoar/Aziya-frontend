@@ -3,6 +3,7 @@
 // 旧节点两个字段都不带 ⇒ 全 null ⇒ projectAttributes 整包原样返回，行为逐字节不变
 
 import { isDataCarrier } from './core-data-carrier.ts'
+import { parsePortName } from './node-port-types.ts'
 
 const CARRIER_INPUT_KEY = '__carrier__'
 
@@ -133,14 +134,15 @@ export function projectNodeInputs(
   if (!selfDef && incoming.length) warnings.push(`节点 ${nodeType} 找不到节点定义，属性投影已跳过：上游字段会整包透传`)
   for (const e of incoming) {
     if (e.target !== nodeId) continue
-    const dstPort = String(e.targetHandle || 'INPUT')
+    const dstPort = parsePortName(e.targetHandle) || 'INPUT'
     const consumed = consumedOf(selfDef, dstPort)
     if (!consumed) continue
     const srcNode = ctx.nodeMap.get(String(e.source))
     const srcType = String(srcNode?.data?.nodeType || srcNode?.type || '')
-    if (hasCarrier(out[dstPort])) continue // 载体走自身 levels，不做字段过滤
-    const spec = specOf(ctx.getDef(srcType), String(e.sourceHandle || 'OUT'))
-    const r = projectAttributes(out[dstPort], spec, consumed, { port: dstPort, upstreamPort: String(e.sourceHandle || 'OUT') })
+    if (hasCarrier(out[dstPort])) continue // 载体走自身 levels，不做字段过滤（锁定契约：投影不删载体输入）
+    const srcPort = parsePortName(e.sourceHandle) || 'OUT'
+    const spec = specOf(ctx.getDef(srcType), srcPort)
+    const r = projectAttributes(out[dstPort], spec, consumed, { port: dstPort, upstreamPort: srcPort })
     if (r.error) errors.push(r.error)
     else out[dstPort] = r.value
   }

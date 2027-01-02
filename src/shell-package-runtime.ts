@@ -54,6 +54,10 @@ export interface ShellNodeDefinition {
   inputs?: Record<string, { type: string; required?: boolean; [key: string]: unknown }>
   outputs?: Record<string, { type: string; [key: string]: unknown }>
   defaults?: Record<string, unknown>
+  /** 输出端口的属性字段表 { 端口: { 字段名: 类型名 } }（端口属性流：声明字段，按名取；见 node-port-attributes.ts） */
+  port_attributes?: Record<string, Record<string, string>>
+  /** 输入端口只消费哪些字段 { 端口: 字段名[] }（未声明 = 整包吞，旧行为） */
+  input_attributes?: Record<string, string[]>
   /** 应用态布局声明（可选，规范见 node-packages/README.md §4.6）：zone 参与三栏均衡；height/width 首建尺寸地板 */
   layout?: { zone?: 'left' | 'right' | 'bottom' | 'center'; height?: number; width?: number; standalone?: boolean }
   execute?: (inputs: Record<string, unknown>, widgets: Record<string, unknown>, context: unknown) => unknown
@@ -668,6 +672,8 @@ export function nodeCapability(definition: ShellNodeDefinition, manifest: ShellP
     usage: { block, layout: { ...(definition.layout || {}), strategy: 'standalone', standalone: definition.layout?.standalone ?? true } },
     data: { defaults: definition.defaults || {} },
     ...(definition.parmInterface ? { parmInterface: definition.parmInterface } : {}),
+    ...(definition.port_attributes ? { port_attributes: definition.port_attributes } : {}),
+    ...(definition.input_attributes ? { input_attributes: definition.input_attributes } : {}),
     ...(definition.codeSpec ? { codeSpec: definition.codeSpec } : {}),
     ...(definition.execute ? { executor: definition.execute } : {}),
   }

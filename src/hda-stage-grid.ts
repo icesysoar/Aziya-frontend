@@ -99,6 +99,61 @@ export interface SnapResult {
   lineY: number | null
 }
 
+/** 排块吸附容差（像素）：零件中心落在格矩形外扩容差圈内才吸，出圈自由落定 */
+export const CELL_SNAP_TOLERANCE = 28
+
+/** 点所在的格子（舞台像素坐标）。只在容差圈（格矩形外扩 tolerance）内返回格子，出圈返回 null——不钳位、不「整体都吸」。 */
+export function cellAtPoint(px: number, py: number, width: number, height: number, grid: StageGrid, tolerance: number = CELL_SNAP_TOLERANCE): StageGridCell | null {
+  const cells = gridCellsOf(width, height, grid)
+  if (!cells.length) return null
+  const g = normalizeStageGrid(grid)
+  const tol = Math.max(0, tolerance)
+  // 网格内区外扩容差以外的位置一律不吸
+  if (px < g.margin - tol || py < g.margin - tol || px > width - g.margin + tol || py > height - g.margin + tol) return null
+  for (const c of cells) {
+    if (px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h) return c
+  }
+  // 格间隙/边缘容差：取点到格矩形距离最近的一格，超出容差不吸
+  let best: StageGridCell | null = null
+  let bestD = Infinity
+  for (const c of cells) {
+    const dx = Math.max(c.x - px, 0, px - (c.x + c.w))
+    const dy = Math.max(c.y - py, 0, py - (c.y + c.h))
+    const d = Math.sqrt(dx * dx + dy * dy)
+    if (d < bestD) { bestD = d; best = c }
+  }
+  return bestD <= tol ? best : null
+}
+
+export interface CellSnapResult {
+  /** 落定 translate（相对零件原始位置），零件左上角吸到格子左上角 */
+  x: number
+  y: number
+  /** 命中的目标格；无可用格为 null */
+  cell: StageGridCell | null
+}
+
+/**
+ * 排块吸附：把位移后的矩形（中心点）落到容差圈内的目标格——零件左上角吸到该格左上角。
+ * 中心点不在任何格子的容差圈内时返回自由位移（cell = null），吸附只发生在格子附近。
+ */
+export function snapRectToCell(
+  rect: { x: number; y: number; w: number; h: number },
+  dx: number,
+  dy: number,
+  width: number,
+  height: number,
+  grid: StageGrid,
+  tolerance: number = CELL_SNAP_TOLERANCE,
+): CellSnapResult {
+  const g = normalizeStageGrid(grid)
+  // 吸附关闭：自由落定（保留原始位移），不进格
+  if (!g.snap) return { x: dx, y: dy, cell: null }
+  const cell = cellAtPoint(rect.x + dx + rect.w / 2, rect.y + dy + rect.h / 2, width, height, g, tolerance)
+  if (!cell) return { x: dx, y: dy, cell: null }
+  return { x: cell.x - rect.x, y: cell.y - rect.y, cell }
+}
+
 /**
  * 把一个矩形按位移 (dx, dy) 移动后，将其左/中/右、上/中/下吸到最近的网格参考线上。
  * rect 为矩形原始位置（舞台坐标）；不吸附时原样返回。

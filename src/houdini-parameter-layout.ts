@@ -225,8 +225,13 @@ export interface HoudiniLayoutRow {
   collapsed?: boolean
   /** folder-head 专有（multiparm）：份数与增删可用性 */
   multiparm?: { folder: string; count: number; canAdd: boolean; canRemove: boolean }
+  /** folder-head 专有（票 10B）：折叠态摘要 = 子树首个可见参数的「label: value」（header parm 语义）；
+   *  只在折叠时产出；multiparm 组不叠加（份数已有徽章）；空值参数只出 label 不留悬空冒号 */
+  summary?: string
   /** parm-row 专有：一行 1..N 格（joinnext 合并） */
   cells?: HoudiniLayoutCell[]
+  /** parm-row 专有（票 10A）：长控件独占整行（标签在上、控件全宽）；joinnext 合并行恒不为真 */
+  fullWidth?: boolean
   /** parm-row 专有（multiparm 实例首行）：删一份的按钮信息 */
   multiparmInstance?: { folder: string; index: number; count: number; first: boolean; canRemove: boolean }
 }
@@ -248,6 +253,19 @@ export function houdiniParmHit(p: HoudiniParm, query: string): boolean {
   return String(p.label ?? '').toLowerCase().includes(q)
     || String(p.key ?? '').toLowerCase().includes(q)
     || String(p.value ?? '').toLowerCase().includes(q)
+}
+
+
+/** 全宽行控件族（票 10A）：多行文本/表达式/文件/目录/结构列表；票 10E 补渐变（ramp）。
+ *  这些控件挤在标签列旁只剩一条缝；与 Houdini 长参数同例：标签在上、控件占整行。 */
+const FULL_WIDTH_CONTROLS: ReadonlySet<string> = new Set(['textarea', 'expression', 'file', 'directory', 'struct-list', 'ramp'])
+
+/** 单格且非 joinnext 合并的长控件行 = 全宽行；临时控件/未登记型（无 control 词）不整行 */
+export function isFullWidthRow(cells: readonly HoudiniLayoutCell[]): boolean {
+  if (cells.length !== 1) return false
+  const p = cells[0].parm
+  if (p.joinnext) return false
+  return FULL_WIDTH_CONTROLS.has(String(p.control || ''))
 }
 
 
@@ -317,6 +335,22 @@ function mergeJoinnext(nodes: readonly HoudiniTreeNode[], query: string): Houdin
   return rows
 }
 
+/** 票 10B：子树里首个「可见且命中搜索」的参数 → 组头摘要串「label: value」（空值只出 label） */
+function firstParmSummary(nodes: readonly HoudiniTreeNode[], query: string): string | undefined {
+  for (const n of nodes) {
+    if (n.kind === 'parm') {
+      if (!houdiniParmHit(n.parm, query)) continue
+      const v = n.parm.value
+      const label = String(n.parm.label ?? n.parm.key)
+      if (v === undefined || v === null || v === '') return label
+      return `${label}: ${String(v)}`
+    }
+    const inner = firstParmSummary(n.children, query)
+    if (inner !== undefined) return inner
+  }
+  return undefined
+}
+
 /** 从一棵 folder 的子树里找 multiparm 实例信息（展开后的首个子参数带） */
 function findMultiparmInfo(nodes: readonly HoudiniTreeNode[]): MultiparmParmInfo | undefined {
   for (const n of nodes) {
@@ -346,6 +380,7 @@ function appendChildren(
         const mp = cells.map((c) => c.parm.multiparm).find((m) => m && m.first)
         out.push({
           kind: 'parm-row', key: cells.map((c) => c.parm.key).join('+'), depth, cells,
+          ...(isFullWidthRow(cells) ? { fullWidth: true } : {}),
           ...(mp ? { multiparmInstance: { folder: mp.folder, index: mp.index, count: mp.count, first: true, canRemove: mp.count > 1 } } : {}),
         })
       }
@@ -364,7 +399,10 @@ function appendChildren(
       const active = group.find((g) => (g as HoudiniFolderNode).key === chosen) as HoudiniFolderNode | undefined
       if (active && !collapsed.has(active.key)) {
         for (const cells of mergeJoinnext(active.children, query)) {
-          out.push({ kind: 'parm-row', key: `${active.key}:${cells.map((c) => c.parm.key).join('+')}`, depth: depth + 1, cells })
+          out.push({
+            kind: 'parm-row', key: `${active.key}:${cells.map((c) => c.parm.key).join('+')}`, depth: depth + 1, cells,
+            ...(isFullWidthRow(cells) ? { fullWidth: true } : {}),
+          })
         }
       }
       i += group.length
@@ -373,10 +411,13 @@ function appendChildren(
     // collapsible / simple / radiobuttons / importblock / multiparm
     const isCollapsed = collapsed.has(node.key)
     const mpInfo = node.type === 'multiparm' ? findMultiparmInfo(node.children) : undefined
+    // 票 10B：摘要是折叠态的代偿读数——只在折叠时产出；multiparm 组不叠加（份数徽章已承担读数）
+    const summary = isCollapsed && node.type !== 'multiparm' ? firstParmSummary(node.children, query) : undefined
     out.push({
       kind: 'folder-head', key: node.key, label: node.label, depth,
       folderType: node.type, ...(node.group ? { folderGroup: node.group } : {}),
       collapsed: isCollapsed,
+      ...(summary !== undefined ? { summary } : {}),
       ...(mpInfo ? { multiparm: { folder: mpInfo.folder, count: mpInfo.count, canAdd: true, canRemove: mpInfo.count > 1 } } : {}),
     })
     if (!isCollapsed) appendChildren(out, node.children, depth + 1, opts)

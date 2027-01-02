@@ -2,7 +2,9 @@
   ui-HoudiniParamEditor.vue — Houdini 21 Parameter Editor 唯一渲染器
   所有参数来源（能力包字段 / object_info 行 / 蓝图提升参数）先归一成 HoudiniParm[]，
   再走 houdini-parameter-layout.ts 的同一棵 Folder 树与同一份行网格：
-  左标签 40% + 右控件区（joinnext 多格等分），1px 行分隔，26px 行高；
+  左标签固定列（--hpe-label-w，默认 96px）右对齐 + 右控件区（joinnext 多格等分），
+  行高两档密度 token（--hpe-row-h 紧凑 24px / --hpe-row-h-comfort 舒适 30px），1px 行分隔；
+  长控件（textarea/expression/file/directory/struct-list）独占全宽行（标签在上）；
   Folder 头（Collapsible / Simple / Tabs 合组 / Radio / Import / Multiparm）；
   搜索保留树结构；作者只声明参数树，不决定排版几何。
 -->
@@ -22,13 +24,16 @@ import {
   layoutHoudiniParameters, addMultiparmInstance, removeMultiparmInstance,
   type HoudiniLayoutCell, type HoudiniParm,
 } from './houdini-parameter-layout.ts'
+import type { HpeDensity } from './hpe-density.ts'
 
 const props = withDefaults(defineProps<{
   parms: HoudiniParm[]
   values?: Record<string, unknown>
   filter?: string
   collapsed?: string[]
-}>(), { values: () => ({}), filter: '', collapsed: () => [] })
+  /** 票 10A：密度档（紧凑/舒适），档位词唯一出处 hpe-density.ts；持久化由宿主面板负责 */
+  density?: HpeDensity
+}>(), { values: () => ({}), filter: '', collapsed: () => [], density: 'compact' })
 
 const emit = defineEmits<{
   (e: 'set', key: string, val: unknown): void
@@ -242,7 +247,7 @@ defineExpose({ callbackResults, parmErrors })
 </script>
 
 <template>
-  <div class="hpe">
+  <div class="hpe" :class="`hpe--${density}`">
     <template v-for="row in rows" :key="row.key">
       <!-- Folder 头：Tabs 自动合页签组；Collapsible / Simple 可折叠头 -->
       <div
@@ -274,6 +279,8 @@ defineExpose({ callbackResults, parmErrors })
           >
             <span class="hpe-folder__chevron" aria-hidden="true">{{ row.collapsed ? '▸' : '▾' }}</span>
             <span class="hpe-folder__label">{{ row.label }}</span>
+            <!-- 票 10B：折叠态摘要（header parm）——组头右侧读子树首个可见参数的值，muted 截断 -->
+            <span v-if="row.collapsed && row.summary" class="hpe-folder__summary" :title="row.summary">{{ row.summary }}</span>
           </button>
           <!-- Multiparm：份数 + 添加一份（每份值独立，删份按钮在实例首行） -->
           <template v-if="row.folderType === 'multiparm' && row.multiparm">
@@ -290,8 +297,13 @@ defineExpose({ callbackResults, parmErrors })
         </div>
       </div>
 
-      <!-- 唯一参数行几何：左标签 40% + 右控件区（joinnext 等分） -->
-      <div v-else class="hpe-row" :style="{ '--hpe-depth': row.depth }">
+      <!-- 唯一参数行几何：左标签固定列右对齐 + 右控件区（joinnext 等分）；长控件全宽行 -->
+      <div
+        v-else
+        class="hpe-row"
+        :class="{ 'hpe-row--full': row.fullWidth }"
+        :style="{ '--hpe-depth': row.depth }"
+      >
         <div class="hpe-row__label" :title="row.cells?.[0]?.parm.help || row.cells?.[0]?.parm.label || ''">
           <template v-if="row.cells?.[0]?.showLabel">
             <span class="hpe-row__text">{{ row.cells[0].parm.label }}</span>
@@ -350,32 +362,43 @@ defineExpose({ callbackResults, parmErrors })
 .hpe { display: flex; flex-direction: column; }
 .hpe-folder {
   position: relative;
-  min-height: 26px;
+  min-height: var(--hpe-row-h, 24px);
   background: var(--hpe-group-header, var(--an-bg-soft));
   border-top: 1px solid var(--hpe-group-border, var(--an-divider));
   border-bottom: 1px solid var(--hpe-group-border, var(--an-divider));
-  padding-left: calc(var(--hpe-depth, 0) * 10px);
+  padding-left: calc(var(--hpe-depth, 0) * var(--hpe-indent, 10px));
 }
 .hpe-folder__head {
   display: flex;
   align-items: center;
   gap: 6px;
   width: 100%;
-  min-height: 26px;
-  padding: 4px 8px;
+  min-height: var(--hpe-row-h, 24px);
+  padding: 4px var(--hpe-pad-x, 8px);
   text-align: left;
 }
-.hpe-folder__bar { display: flex; align-items: center; min-height: 26px; padding-right: 8px; }
+.hpe-folder__bar { display: flex; align-items: center; min-height: var(--hpe-row-h, 24px); padding-right: var(--hpe-pad-x, 8px); }
 .hpe-folder__bar .hpe-folder__head { flex: 1 1 auto; width: auto; min-width: 0; }
 .hpe-folder__count { flex: 0 0 auto; font: var(--an-font-caption); color: var(--hpe-label-fg, var(--an-muted-foreground)); margin-left: auto; padding: 0 4px; }
 .hpe-folder__add { flex: 0 0 auto; width: var(--an-btn-icon-size, 22px); height: var(--an-btn-icon-size, 22px); }
 .hpe-folder__chevron { flex: 0 0 auto; color: var(--hpe-fg, var(--an-card-foreground)); }
 .hpe-folder__label { font: var(--an-font-caption); font-weight: 600; color: var(--hpe-fg, var(--an-card-foreground)); }
-.hpe-tabs { display: flex; align-items: stretch; min-height: 26px; }
+/* 票 10B：折叠组头摘要（header parm）——压右端、muted、超长截断，title 出全文 */
+.hpe-folder__summary {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--an-font-caption);
+  color: var(--hpe-label-fg, var(--an-muted-foreground));
+}
+.hpe-tabs { display: flex; align-items: stretch; min-height: var(--hpe-row-h, 24px); }
 .hpe-tab {
   flex: 1 1 auto;
-  height: 26px;
-  padding: 0 8px;
+  height: var(--hpe-row-h, 24px);
+  padding: 0 var(--hpe-pad-x, 8px);
   border-radius: 0 !important;
   border-bottom: 2px solid transparent !important;
   white-space: nowrap;
@@ -389,16 +412,28 @@ defineExpose({ callbackResults, parmErrors })
 }
 .hpe-row {
   display: grid;
-  grid-template-columns: var(--hpe-label-w, 40%) minmax(0, 1fr);
+  grid-template-columns: var(--hpe-label-w, 96px) minmax(0, 1fr);
   align-items: center;
   gap: var(--an-control-gap-sm) var(--an-control-gap);
-  min-height: 26px;
-  padding: 3px calc(8px + var(--hpe-depth, 0) * 10px) 3px 8px;
+  min-height: var(--hpe-row-h, 24px);
+  padding: var(--hpe-row-pad-y, 3px) calc(var(--hpe-pad-x, 8px) + var(--hpe-depth, 0) * var(--hpe-indent, 10px)) var(--hpe-row-pad-y, 3px) var(--hpe-pad-x, 8px);
   border-bottom: 1px solid var(--hpe-group-border, var(--an-divider));
 }
+/* 全宽行（票 10A）：长控件标签在上、控件独占整行；标签回左对齐，右列对齐线不被长控件撑歪 */
+.hpe-row--full { grid-template-columns: minmax(0, 1fr); row-gap: var(--an-control-gap, 4px); }
+.hpe-row--full .hpe-row__label { justify-content: flex-start; text-align: left; }
+/* 密度两档（票 10A）：舒适档只换行高读数，值仍全部来自 token，不在组件里重定义变量 */
+.hpe--comfortable .hpe-row { min-height: var(--hpe-row-h-comfort, 30px); }
+.hpe--comfortable .hpe-folder,
+.hpe--comfortable .hpe-folder__head,
+.hpe--comfortable .hpe-folder__bar,
+.hpe--comfortable .hpe-tabs { min-height: var(--hpe-row-h-comfort, 30px); }
+.hpe--comfortable .hpe-tab { height: var(--hpe-row-h-comfort, 30px); }
 .hpe-row__label {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  text-align: right;
   gap: 4px;
   min-width: 0;
   font: var(--an-font-caption);

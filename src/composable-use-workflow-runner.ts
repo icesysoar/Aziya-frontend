@@ -190,8 +190,11 @@ export function useWorkflowRunner(deps: WorkflowRunnerDeps) {
             } else {
                 setStatus(`执行完成 (${order.length} 节点, ${duration.toFixed(1)}ms)`, 'success');
             }
-            // results 是 Map —— 直接进 logger 会被 JSON.stringify 成 {}，日志那格永远
-            logger.info('[CanvasPanel] 执行结果:', { results: Object.fromEntries(results), errors, duration });
+            // 只记摘要：整包 results 里是原始事件（数千条）+ 全图输出，JSON.stringify 一遍就是每轮数百 ms 的主线程开销
+            const resultSummary = Object.fromEntries(
+                [...results.entries()].map(([id, out]) => [id, out && typeof out === 'object' ? Object.keys(out).join(',') : typeof out]),
+            );
+            logger.info('[CanvasPanel] 执行结果:', { nodes: resultSummary, errorCount: errors.length, duration });
         } catch (e: any) {
             if (runAbortController?.signal.aborted) {
                 setStatus('已取消', 'info');

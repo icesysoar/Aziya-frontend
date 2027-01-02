@@ -95,7 +95,23 @@ describe('舞台零件手柄', () => {
       if (this.getAttribute('data-az-el') === 'composer.btn.send') return { left: 100, top: 100, width: 40, height: 20, right: 140, bottom: 120, x: 100, y: 100, toJSON() {} } as DOMRect
       return orig.call(this)
     }
-    return () => { HTMLElement.prototype.getBoundingClientRect = orig }
+    // jsdom 无布局引擎：offsetWidth/Height 补桩，让尺寸归一比例可算
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get(this: HTMLElement) { return this.getAttribute('data-az-el') === 'composer.btn.send' ? 40 : 0 } })
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return this.getAttribute('data-az-el') === 'composer.btn.send' ? 20 : 0 } })
+    return () => {
+      HTMLElement.prototype.getBoundingClientRect = orig
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetWidth
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetHeight
+    }
+  }
+
+  function stubStageSize(size = 300) {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-hs-stage') ? size : 0 } })
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get(this: HTMLElement) { return this.hasAttribute('data-hs-stage') ? size : 0 } })
+    return () => {
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight
+    }
   }
 
   it('按住真实元素本身即可拖动零件，实时发 part-live、松手发 part-move（关闭吸附取原始位移）', async () => {
@@ -141,6 +157,88 @@ describe('舞台零件手柄', () => {
       w.unmount()
     } finally {
       restore()
+    }
+  })
+
+  it('拖动中 1:1 跟手不被吸附改写；松手排块落格（位置吸格点、宽高铺满该格）', async () => {
+    const restoreRects = stubRects()
+    const restoreSize = stubStageSize(300)
+    try {
+      const w = mount(HdaStage, {
+        props: {
+          blocks: [{ type: 'canonical::composer::1', label: '输入栏' }],
+          placed: [{ id: 'canonical::composer::1', typeId: 'canonical::composer::1', slot: 'bottom', order: 0, span: 4, props: {} }],
+          grid: { cols: 3, rows: 3, gap: 8, margin: 8, snap: true },
+        },
+        slots: { block: () => h('div', { 'data-az-el': 'composer.btn.send' }, '发送') },
+        attachTo: document.body,
+      })
+      await nextTick()
+      const part = w.find('[data-az-el="composer.btn.send"]')
+      part.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 100, clientY: 100 }))
+      // 拖到 (155, 95)：零件中心 (175,105) 落在格 (1,1)（x=105.33, y=105.33, w=h=89.33）
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 155, clientY: 95 }))
+      await nextTick()
+      // 拖动中元素严格按原始位移走（不被吸附改写）
+      expect((part.element as HTMLElement).style.translate).toBe('55px -5px')
+      // 排块占位：目标格高亮
+      expect(w.find('[data-hs-drop-cell]').exists()).toBe(true)
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 155, clientY: 95 }))
+      await nextTick()
+      const moves = (w.emitted('part-move') || []) as any[]
+      expect(moves).toHaveLength(1)
+      // 落定：零件左上角吸到格 (1,1) 左上角（105.33-100 = 5.333）
+      expect(moves[0][2]).toBeCloseTo(5.3333, 3)
+      expect(moves[0][3]).toBeCloseTo(5.3333, 3)
+      // 落盘只写逻辑格坐标（跨容器同格，不套舞台像素）
+      expect(moves[0][4]).toEqual({ col: 1, row: 1 })
+      // 落定动画：带过渡写到格点；框体铺格 width/height，不写 scale
+      expect((part.element as HTMLElement).style.transition).toContain('140ms')
+      expect((part.element as HTMLElement).style.translate).toMatch(/^5\.3\d+px 5\.3\d+px$/)
+      expect((part.element as HTMLElement).style.width).toBe('89px')
+      expect((part.element as HTMLElement).style.height).toBe('89px')
+      // 松手后占位格消失
+      expect(w.find('[data-hs-drop-cell]').exists()).toBe(false)
+      w.unmount()
+    } finally {
+      restoreSize()
+      restoreRects()
+    }
+  })
+
+  it('关闭吸附：不亮格不进格，松手坐标等于原始位移、不改宽高', async () => {
+    const restoreRects = stubRects()
+    const restoreSize = stubStageSize(300)
+    try {
+      const w = mount(HdaStage, {
+        props: {
+          blocks: [{ type: 'canonical::composer::1', label: '输入栏' }],
+          placed: [{ id: 'canonical::composer::1', typeId: 'canonical::composer::1', slot: 'bottom', order: 0, span: 4, props: {} }],
+          grid: { cols: 3, rows: 3, gap: 8, margin: 8, snap: false },
+        },
+        slots: { block: () => h('div', { 'data-az-el': 'composer.btn.send' }, '发送') },
+        attachTo: document.body,
+      })
+      await nextTick()
+      const part = w.find('[data-az-el="composer.btn.send"]')
+      part.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 100, clientY: 100 }))
+      window.dispatchEvent(new MouseEvent('pointermove', { clientX: 155, clientY: 95 }))
+      await nextTick()
+      expect(w.find('[data-hs-snapline="x"]').exists()).toBe(false)
+      expect(w.find('[data-hs-snapline="y"]').exists()).toBe(false)
+      expect(w.find('[data-hs-drop-cell]').exists()).toBe(false)
+      window.dispatchEvent(new MouseEvent('pointerup', { clientX: 155, clientY: 95 }))
+      await nextTick()
+      const moves = (w.emitted('part-move') || []) as any[]
+      expect(moves).toHaveLength(1)
+      expect(moves[0][2]).toBe(55)
+      expect(moves[0][3]).toBe(-5)
+      expect(moves[0][4]).toBeNull()
+      expect((part.element as HTMLElement).style.width).toBe('')
+      w.unmount()
+    } finally {
+      restoreSize()
+      restoreRects()
     }
   })
 })

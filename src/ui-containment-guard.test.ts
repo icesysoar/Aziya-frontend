@@ -83,6 +83,8 @@ describe('壳级 UI 防越界硬约束', () => {
     expect(row).toContain('minmax(0, 1fr)')
     expect(label).toContain('white-space: nowrap')
     expect(label).toContain('text-overflow: ellipsis')
-    expect(read('src/ui-right-side-panel.css')).toContain('--hpe-label-w: 40%')
+    // 票 10A：标签列宽唯一出处迁到壳 token（96px 固定宽），属性栏不再局部覆盖
+    expect(read('src/node-alpha-design-tokens.css')).toContain('--hpe-label-w: 96px')
+    expect(read('src/ui-right-side-panel.css')).not.toMatch(/--hpe-label-w\s*:/)
   })
 })

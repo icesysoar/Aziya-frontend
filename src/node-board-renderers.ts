@@ -43,4 +43,26 @@ export function getBoardRendererFromCache(blockType: string): any {
   return mod.usageRendererFor(blockType) || null
 }
 
+/**
+ * DIY 板源选择（逐节点，零业务硬编码）：canonical 升级节点保留 `h6LegacyAlias`，
+ * 当节点显式设 `data.h6BoardSource === 'legacy'` 时，优先查外置包以该别名注册的
+ * `shell:<包id>:<别名>` 渲染器；查不到或开关未开则照旧返回 canonical 渲染器。
+ */
+export function getBoardRendererForNode(node: {
+  type?: unknown
+  data?: Record<string, unknown> | null
+} | null | undefined, blockType: string): any {
+  const d = (node && typeof node.data === 'object' && node.data ? node.data : {}) as Record<string, unknown>
+  const alias = d.h6BoardSource === 'legacy' && typeof d.h6LegacyAlias === 'string' ? d.h6LegacyAlias : ''
+  if (alias) {
+    const mod = _cache
+    if (mod && typeof mod.listUsageRenderers === 'function' && typeof mod.usageRendererFor === 'function') {
+      const key = mod.listUsageRenderers().find((k: string) => k === alias || k.endsWith(':' + alias))
+      const legacy = key ? mod.usageRendererFor(key) : null
+      if (legacy && !legacy.__isFallback) return legacy
+    }
+  }
+  return getBoardRendererFromCache(blockType)
+}
+
 /** 是否已解析完成（供消费方判定要不要再等一帧） */

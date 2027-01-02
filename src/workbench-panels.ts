@@ -11,6 +11,7 @@
  *     明暗/高对比自动跟随；原版 IDE 细节（深灰提交键、圆标、蓝图形线、键帽）在壳内一次对齐。
  */
 import { registerOverlay } from './ui-overlay-manager.ts'
+import { placePartCell } from './core-part-grid-cell.ts'
 import { getCurrentInstance, h, type VNodeChild } from 'vue'
 import { anWbIcon } from './workbench-icons.ts'
 import { resolveComposerControlLayout, composerControlMenu, renderComposerControlZones } from './dsh-composer-render.ts'
@@ -66,8 +67,8 @@ const AZ_LEN_RE = /^-?(?:\d+|\d*\.\d+)(?:px|rem|em|%|vh|vw|ch|ex|pt)$/
 const AZ_CSS_PROP_RE = /^[a-z-]+$/
 const AZ_CSS_VALUE_RE = /^[^;{}<>\\]*$/
 
-/** 零件偏移：node.data.controlParts 里的 [{block, part, x, y}]，按元素 id 取位移（舞台里拖出来的位置处处生效） */
-function partOffsetOf(partOffsets: unknown, id: string): { x: number; y: number } | null {
+/** 零件偏移：node.data.controlParts 里的 [{block, part, x, y, cell?}]，按元素 id 取自由位移或落格逻辑坐标 */
+function partOffsetOf(partOffsets: unknown, id: string): { x: number; y: number; cell?: { col: number; row: number } } | null {
   const list = Array.isArray(partOffsets) ? partOffsets : []
   for (const item of list) {
     if (!item || typeof item !== 'object') continue
@@ -77,14 +78,30 @@ function partOffsetOf(partOffsets: unknown, id: string): { x: number; y: number 
     const y = Number(rec.y)
     const nx = Number.isFinite(x) ? Math.round(x) : 0
     const ny = Number.isFinite(y) ? Math.round(y) : 0
-    if (nx || ny) return { x: nx, y: ny }
+    const c = rec.cell && typeof rec.cell === 'object' ? rec.cell as Record<string, unknown> : null
+    const col = Number(c?.col)
+    const row = Number(c?.row)
+    const cell = Number.isInteger(col) && Number.isInteger(row) && col >= 0 && row >= 0 ? { col, row } : undefined
+    if (nx || ny || cell) return { x: nx, y: ny, ...(cell ? { cell } : {}) }
   }
   return null
 }
-/** 给硬编码 data-az-el 的元素补位移样式（无偏移返回空对象，保持零改动） */
+
+/** 落格零件在挂载/更新后按所在容器实际宽度重新铺格（预览舞台与真实面板同格、不脱节） */
+function partCellHooks(partOffsets: unknown, id: string): Record<string, unknown> {
+  const apply = (vn: { el?: unknown }): void => {
+    if (vn.el instanceof HTMLElement) placePartCell(vn.el, id, partOffsets)
+  }
+  return { onVnodeMounted: apply, onVnodeUpdated: apply }
+}
+
+/** 给硬编码 data-az-el 的元素补位移与落格钩子（落格时位移由钩子按容器实算，无偏移返回空对象） */
 function partOffsetStyle(partOffsets: unknown, id: string): Record<string, unknown> {
   const off = partOffsetOf(partOffsets, id)
-  return off ? { style: `translate:${off.x}px ${off.y}px` } : {}
+  if (!off) return {}
+  if (off.cell) return partCellHooks(partOffsets, id)
+  const style = `translate:${off.x}px ${off.y}px`
+  return { style, ...partCellHooks(partOffsets, id) }
 }
 
 /** 元素级外观：把 resolveElementAppearance 的产出落成 data-az-el 标记 + 内联 CSS 变量（形状分支在 workbench-panels.css） */
@@ -93,9 +110,9 @@ function azElProps(elements: unknown, id: string, forceMarker = false, partOffse
   const off = partOffsetOf(partOffsets, id)
   // 预览舞台拆零件模式 / 有零件偏移：无外观描述符也要打标记
   if ((!entry || typeof entry !== 'object') && !forceMarker && !off) return {}
-  const out: Record<string, unknown> = { 'data-az-el': id }
+  const out: Record<string, unknown> = { 'data-az-el': id, ...partCellHooks(partOffsets, id) }
   const decls: string[] = []
-  if (off) decls.push(`translate:${off.x}px ${off.y}px`)
+  if (off && !off.cell) decls.push(`translate:${off.x}px ${off.y}px`)
   if (!entry || typeof entry !== 'object') {
     if (decls.length) out.style = decls.join(';')
     return out
@@ -2653,6 +2670,25 @@ function detachChatScroll(root: HTMLElement): void {
   }
 }
 
+/** 把「每帧多次」的 vnode 更新合并成「每帧至多一次」滚动同步：
+ *  原实现每次组件 patch 都读 scrollHeight/clientHeight 强制整棵对话 DOM 重排（131 气泡时单帧可触发上百次，CPU 占比过半）。
+ *  同帧只保留最后一次 key，下一帧统一量一次。 */
+const chatScrollQueued = new Map<Element, string>()
+function scheduleChatScrollSync(root: HTMLElement, key: string): void {
+  const queued = chatScrollQueued.has(root)
+  chatScrollQueued.set(root, key)
+  if (queued) return
+  const run = (): void => {
+    if (!chatScrollQueued.has(root)) return
+    const latestKey = chatScrollQueued.get(root) as string
+    chatScrollQueued.delete(root)
+    if (!chatScrollStates.has(root)) return
+    syncChatScroll(root, latestKey)
+  }
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run)
+  else setTimeout(run, 16)
+}
+
 /** 原版任务中心：目标 / 任务进度 / 修改的文件 + 全部确认 / 撤销 / 保留 */
 function renderTaskHub(hub: AgentChatTaskHub | undefined): VNodeChild {
   if (!hub) return null
@@ -3079,7 +3115,7 @@ function renderAgentChat(params: AgentChatParams): VNodeChild {
     },
     onVnodeUpdated: (vn: { el?: unknown }) => {
       const el = vn?.el as HTMLElement | null
-      if (el) syncChatScroll(el, str(p.scrollKey))
+      if (el) scheduleChatScrollSync(el, str(p.scrollKey))
     },
     onVnodeBeforeUnmount: (vn: { el?: unknown }) => {
       const el = vn?.el as HTMLElement | null
@@ -3521,7 +3557,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
           : (partHeadInBody(p.parts)
             ? null
             : (p.onNew
-                ? h('button', { type: 'button', class: 'an-wb-tasklist__new', onClick: () => call(p.onNew) }, [
+                ? h('button', { type: 'button', class: 'an-wb-tasklist__new', 'data-az-el': 'session.new', ...partOffsetStyle(partOffsets, 'session.new'), onClick: () => call(p.onNew) }, [
                     anWbIcon('commentAdd'), h('span', {}, str(p.newLabel) || '新建任务'),
                   ])
                 : null)),
@@ -3530,7 +3566,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
         h('button', { type: 'button', class: ['an-wb-tab', view === 'blueprint' ? 'is-active' : ''], onClick: () => call(p.onSelectView, 'blueprint') }, '蓝图'),
       ]),
     ]),
-    partHeadInBody(p.parts) && p.onNew ? h('button', { type: 'button', class: 'an-wb-tasklist__new', onClick: () => call(p.onNew) }, [
+    partHeadInBody(p.parts) && p.onNew ? h('button', { type: 'button', class: 'an-wb-tasklist__new', 'data-az-el': 'session.new', ...partOffsetStyle(partOffsets, 'session.new'), onClick: () => call(p.onNew) }, [
       anWbIcon('commentAdd'), h('span', {}, str(p.newLabel) || '新建任务'),
     ]) : null,
     p.nav?.length
@@ -3571,7 +3607,7 @@ function renderTaskList(params: TaskListParams): VNodeChild {
             h('span', {}, str(p.barLabel) || '项目'), h('span', { class: 'an-wb__spacer' }),
             headerTools(p.toolbar, 'icons', p.onToolbarAction),
           ]),
-          p.search ? h('div', { class: 'an-wb-tasklist__search' }, [
+          p.search ? h('div', { class: 'an-wb-tasklist__search', 'data-az-el': 'session.search', ...partOffsetStyle(partOffsets, 'session.search') }, [
             h('input', { type: 'search', class: 'an-wb-input', value: str(p.search.value), placeholder: str(p.search.placeholder) || '搜索任务', 'aria-label': '搜索任务', onInput: (ev: Event) => call(p.search?.onInput, (ev.target as HTMLInputElement | null)?.value ?? '') }),
             str(p.search.shortcut) ? h('span', { class: 'an-wb-part-nav__shortcut' }, str(p.search.shortcut)) : null,
           ]) : null,

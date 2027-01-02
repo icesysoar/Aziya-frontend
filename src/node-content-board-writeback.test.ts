@@ -6,8 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 
-vi.mock('./node-board-renderers.ts', () => ({
-  getBoardRendererFromCache: () =>
+const mockBoardRenderer = () =>
     defineComponent({
       props: ['block'],
       setup(props) {
@@ -23,7 +22,11 @@ vi.mock('./node-board-renderers.ts', () => ({
             'edit',
           )
       },
-    }),
+    })
+
+vi.mock('./node-board-renderers.ts', () => ({
+  getBoardRendererFromCache: () => mockBoardRenderer(),
+  getBoardRendererForNode: () => mockBoardRenderer(),
   resolveBoardRenderers: async () => {},
 }))
 

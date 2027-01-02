@@ -4,12 +4,15 @@
   - 零件级：直接按住真实区块里的任意元素（按钮/文字/输入框…，带 data-az-el 标记）拖动，
     悬停/选中显示描边与名称标签；偏移经 part-live 实时回写、part-move 落盘。
   - 九宫格：可配列/行/间距/边距；拖动时按网格线吸附并显示参考线。
+  - 排块：吸附粒度 = 原子零件（data-az-el 叶子，容器不进零件清单）；零件中心进目标格容差圈才吸；
+    松手落格 = 位置吸格左上 + 框体 width/height 铺满格子（内容不缩放，磁贴式）。
   摆放对象是真实应用区块（三合一界面本身），渲染交给宿主插槽 #block，本组件不解释业务内容。
 -->
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ControlSlot, PlacedControl } from './core-control-registry.ts'
-import { DEFAULT_STAGE_GRID, gridCellsOf, normalizeStageGrid, snapRectDelta, type StageGrid } from './hda-stage-grid.ts'
+import { DEFAULT_STAGE_GRID, cellAtPoint, gridCellsOf, normalizeStageGrid, snapRectDelta, snapRectToCell, type StageGrid } from './hda-stage-grid.ts'
+import { placePartCellsIn } from './core-part-grid-cell.ts'
 import { partKey, partsOfBlock, type StagePartOffsetMap } from './hda-stage-parts.ts'
 
 interface StageBlockLike {
@@ -43,7 +46,7 @@ const emit = defineEmits<{
   (e: 'resize', id: string, span: 1 | 2 | 4): void
   (e: 'part-select', payload: { block: string; part: string } | null): void
   (e: 'part-live', block: string, part: string, x: number, y: number): void
-  (e: 'part-move', block: string, part: string, x: number, y: number): void
+  (e: 'part-move', block: string, part: string, x: number, y: number, cell?: { col: number; row: number } | null): void
 }>()
 
 const SLOTS: ControlSlot[] = ['top', 'stage', 'bottom']
@@ -103,6 +106,8 @@ function spanCols(span: number): number {
 // ─── 九宫格 ───────────────────────────────────────────────────────────────
 const guideCells = computed(() => (props.guide ? gridCellsOf(stageSize.value.w, stageSize.value.h, activeGrid.value) : []))
 const snapLines = ref<{ x: number | null; y: number | null }>({ x: null, y: null })
+/** 排块预览：零件拖动中高亮的目标格（松手落进这一格） */
+const dropCell = ref<{ x: number; y: number; w: number; h: number } | null>(null)
 const gridStyle = computed(() => {
   const g = activeGrid.value
   return { '--hs-grid-cols': String(g.cols), '--hs-grid-rows': String(g.rows) }
@@ -142,9 +147,25 @@ function cssEscape(value: string): string {
 function applyPartOffsets(): void {
   const root = stageEl.value
   if (!root) return
+  // 落格零件按逻辑格坐标在本舞台内独立定位（与真实面板同模型、不同宽度也能对齐同一格）
+  if (props.parts && Object.values(props.parts).some((p) => p && p.cell)) {
+    placePartCellsIn(root, props.parts, activeGrid.value)
+  }
   for (const [key, els] of partEls.entries()) {
     const off = props.parts?.[key]
+    if (off?.cell) continue
     for (const el of els) {
+      // 落定动画中的元素跳过回写，避免被旧 props 拉回（防回弹）
+      const tr = el.style.transition
+      if (tr && tr !== 'none') continue
+      // 清除历史落格框体（逻辑格坐标才是唯一尺寸真相，舞台像素不跨容器套用）
+      if (el.dataset.hsCellPlaced !== undefined) {
+        delete el.dataset.hsCellPlaced
+        el.style.width = ''
+        el.style.height = ''
+        el.style.maxWidth = ''
+        el.style.overflow = ''
+      }
       el.style.translate = off && (off.x || off.y) ? `${off.x}px ${off.y}px` : ''
     }
   }
@@ -233,6 +254,11 @@ function onStagePointerLeave(): void {
 }
 
 // ─── 零件拖拽（指针事件，实时改元素偏移并同步真实界面，松手吸附并写回） ────
+/** 参考线提示阈值：大于落定吸附阈值；拖动中只提示不吸附。 */
+const PART_SNAP_HINT_PX = 16
+/** 松手落定动画时长（ms），与写入的 transition 保持一致。 */
+const PART_SETTLE_MS = 140
+
 interface PartDragState {
   key: string
   block: string
@@ -265,12 +291,56 @@ function onStagePointerDown(event: PointerEvent): void {
   const scale = props.scale || 1
   const base = root.getBoundingClientRect()
   const off = props.parts?.[hit.key]
-  const baseX = off?.x ?? 0
-  const baseY = off?.y ?? 0
-  const r = hit.els[0].getBoundingClientRect()
-  const curLeft = (r.left - base.left) / scale
-  const curTop = (r.top - base.top) / scale
+  const first = hit.els[0]
+  const saved = hit.els.map((el) => ({
+    translate: el.style.translate,
+    width: el.style.width,
+    height: el.style.height,
+    maxWidth: el.style.maxWidth,
+    overflow: el.style.overflow,
+  }))
+  let baseX = off?.x ?? 0
+  let baseY = off?.y ?? 0
+  let naturalX: number
+  let naturalY: number
+  let naturalW: number
+  let naturalH: number
+  if (off?.cell) {
+    // 已落格零件：同一 tick 内临时还原静态样式量「原始布局位」，再恢复落格样式（无视觉闪烁）
+    for (const el of hit.els) {
+      el.style.translate = ''
+      el.style.width = ''
+      el.style.height = ''
+      el.style.maxWidth = ''
+      el.style.overflow = ''
+    }
+    const nr = first.getBoundingClientRect()
+    naturalX = (nr.left - base.left) / scale
+    naturalY = (nr.top - base.top) / scale
+    naturalW = nr.width / scale
+    naturalH = nr.height / scale
+    for (let i = 0; i < hit.els.length; i++) {
+      const el = hit.els[i]
+      const s = saved[i]
+      el.style.translate = s.translate
+      el.style.width = s.width
+      el.style.height = s.height
+      el.style.maxWidth = s.maxWidth
+      el.style.overflow = s.overflow
+    }
+    const tr = (saved[0].translate || '').match(/^(-?[\d.]+)px[,\s]+(-?[\d.]+)px/)
+    baseX = tr ? parseFloat(tr[1]) : 0
+    baseY = tr ? parseFloat(tr[2]) : 0
+  } else {
+    const r = first.getBoundingClientRect()
+    naturalX = (r.left - base.left) / scale - baseX
+    naturalY = (r.top - base.top) / scale - baseY
+    naturalW = r.width / scale
+    naturalH = r.height / scale
+  }
   hoveredPart.value = hit.key
+  // 清掉上一次落定动画，保证本次拖动 1:1 跟手
+  for (const el of hit.els) el.style.transition = 'none'
   partDragging.value = true
   partDrag = {
     key: hit.key,
@@ -282,7 +352,7 @@ function onStagePointerDown(event: PointerEvent): void {
     startY: event.clientY,
     baseX,
     baseY,
-    natural: { x: curLeft - baseX, y: curTop - baseY, w: r.width / scale, h: r.height / scale },
+    natural: { x: naturalX, y: naturalY, w: naturalW, h: naturalH },
     moved: false,
     nextX: baseX,
     nextY: baseY,
@@ -306,12 +376,18 @@ function onPartPointerMove(event: PointerEvent): void {
   if (Math.abs(dx) > 1 || Math.abs(dy) > 1) d.moved = true
   const rawX = d.baseX + dx
   const rawY = d.baseY + dy
-  const snapped = snapRectDelta(d.natural, rawX, rawY, stageSize.value.w, stageSize.value.h, activeGrid.value)
-  d.nextX = snapped.x
-  d.nextY = snapped.y
-  snapLines.value = { x: snapped.lineX, y: snapped.lineY }
+  // 拖动中 1:1 跟手：吸附只用来画参考线提示，不改元素位置（消除吸住-弹回抖动）
+  const hint = snapRectDelta(d.natural, rawX, rawY, stageSize.value.w, stageSize.value.h, activeGrid.value, { threshold: PART_SNAP_HINT_PX })
+  d.nextX = rawX
+  d.nextY = rawY
+  snapLines.value = { x: hint.lineX, y: hint.lineY }
+  // 排块预览：指针所在的目标格高亮占位（松手零件落进这一格）；吸附关闭时不亮格
+  if (activeGrid.value.snap) {
+    const cell = cellAtPoint(d.natural.x + rawX + d.natural.w / 2, d.natural.y + rawY + d.natural.h / 2, stageSize.value.w, stageSize.value.h, activeGrid.value)
+    dropCell.value = cell ? { x: cell.x, y: cell.y, w: cell.w, h: cell.h } : null
+  }
   for (const el of d.els) {
-    el.style.translate = d.nextX || d.nextY ? `${d.nextX}px ${d.nextY}px` : ''
+    el.style.translate = rawX || rawY ? `${rawX}px ${rawY}px` : ''
   }
   // 描边跟着元素走
   const h = partOutlines.value.find((x) => x.key === d.key)
@@ -338,7 +414,64 @@ function onPartPointerUp(): void {
     window.removeEventListener('pointercancel', onPartPointerUp)
   }
   if (!d) return
-  if (d.moved) emit('part-move', d.block, d.part, d.nextX, d.nextY)
+  dropCell.value = null
+  if (d.moved) {
+    // 排块落定：零件中心容差圈内的格子才是目标格——位置吸到格左上；框体铺满该格（width/height），内容不缩放
+    const root = stageEl.value
+    const scale = props.scale || 1
+    const snapped = snapRectToCell(d.natural, d.nextX, d.nextY, stageSize.value.w, stageSize.value.h, activeGrid.value)
+    let tw: number | undefined
+    let th: number | undefined
+    if (snapped.cell) {
+      tw = Math.round(snapped.cell.w)
+      th = Math.round(snapped.cell.h)
+    }
+    // 先定框体尺寸，再量静态位置：改宽高会挪动 flex/右对齐元素的自然位，translate 必须按新尺寸重算才能精确贴格左上
+    for (const el of d.els) {
+      // 先撤掉拖动中的 translate，量到的才是「新尺寸下的静态位」
+      el.style.translate = ''
+      if (tw !== undefined && th !== undefined) {
+        el.style.width = `${tw}px`
+        el.style.height = `${th}px`
+        el.style.maxWidth = 'none'
+        el.style.overflow = 'hidden'
+      } else {
+        el.style.width = ''
+        el.style.height = ''
+        el.style.maxWidth = ''
+        el.style.overflow = ''
+      }
+    }
+    let moveX = snapped.x
+    let moveY = snapped.y
+    if (snapped.cell && root) {
+      const base = root.getBoundingClientRect()
+      const r0 = d.els[0].getBoundingClientRect()
+      moveX = snapped.cell.x - (r0.left - base.left) / scale
+      moveY = snapped.cell.y - (r0.top - base.top) / scale
+    }
+    for (const el of d.els) {
+      el.style.transition = `translate ${PART_SETTLE_MS}ms cubic-bezier(0.2, 0, 0, 1)`
+      el.style.translate = moveX || moveY ? `${moveX}px ${moveY}px` : ''
+    }
+    const h = partOutlines.value.find((x) => x.key === d.key)
+    if (h) {
+      h.left = d.natural.x + moveX
+      h.top = d.natural.y + moveY
+    }
+    // 落盘只写逻辑格坐标：真实面板按自身宽度铺同一格，不套用舞台像素
+    for (const el of d.els) {
+      if (snapped.cell) el.dataset.hsCellPlaced = `${snapped.cell.col},${snapped.cell.row}`
+      else delete el.dataset.hsCellPlaced
+    }
+    emit('part-move', d.block, d.part, moveX, moveY, snapped.cell ? { col: snapped.cell.col, row: snapped.cell.row } : null)
+    // 落定结束后清过渡并重新测量
+    window.setTimeout(() => {
+      for (const el of d.els) el.style.transition = ''
+      scheduleMeasure()
+    }, PART_SETTLE_MS + 40)
+    return
+  }
   scheduleMeasure()
 }
 
@@ -458,6 +591,7 @@ onBeforeUnmount(() => {
     data-hs-stage
     :data-hs-dragging="dragActive ? 'true' : 'false'"
     :data-hs-grid="props.guide ? `${activeGrid.cols}x${activeGrid.rows}` : 'off'"
+    :data-hs-grid-config="JSON.stringify(activeGrid)"
     :style="[props.scale && props.scale !== 1 ? { zoom: String(props.scale) } : undefined, gridStyle]"
     @dragover="onStageDragOver"
     @dragleave="onStageDragLeave"
@@ -478,6 +612,13 @@ onBeforeUnmount(() => {
     </div>
     <div v-if="snapLines.x !== null" class="hs-snapline hs-snapline-v" :style="{ left: snapLines.x + 'px' }" data-hs-snapline="x"></div>
     <div v-if="snapLines.y !== null" class="hs-snapline hs-snapline-h" :style="{ top: snapLines.y + 'px' }" data-hs-snapline="y"></div>
+    <!-- 排块占位：拖动中零件将落进的目标格 -->
+    <div
+      v-if="dropCell"
+      class="hs-drop-cell"
+      data-hs-drop-cell
+      :style="{ left: dropCell.x + 'px', top: dropCell.y + 'px', width: dropCell.w + 'px', height: dropCell.h + 'px' }"
+    ></div>
 
     <!-- 区块层 -->
     <section
@@ -614,6 +755,16 @@ onBeforeUnmount(() => {
   border: 1px dashed var(--an-primary);
   opacity: 0.45;
   border-radius: 4px;
+}
+.hs-drop-cell {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  box-sizing: border-box;
+  border: 2px solid var(--an-primary);
+  background: var(--an-primary-tint);
+  border-radius: 6px;
+  opacity: 0.75;
 }
 .hs-snapline {
   position: absolute;

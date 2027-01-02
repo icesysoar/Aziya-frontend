@@ -12,7 +12,7 @@
 // 旧 LiteGraph 文档 (有 links 无 edges) 加载时仍走 expandWorkflow + litegraphToVueFlow 兼容读。
 
 import { litegraphToVueFlow } from './core-converter.ts';
-import { loadNodeDefs, isBlueprintUuid } from './node-registry.ts';
+import { loadNodeDefs, isBlueprintUuid, getNodeDef } from './node-registry.ts';
 import { embedLayout, extractLayout } from './core-serializer.ts';
 // ③: 分组形状归一与后端读回共用同一份判据（lib/node-groups.ts 是唯一实现）
 import { normalizeWorkflowGroups } from './node-groups.ts';
@@ -388,6 +388,36 @@ export async function loadFromServer() {
  *     拿 `{}` 冒充一份坏掉的子图 = 把「这份数据读不出」说成「这个容器是空的」，
  *     而这两件事的下一步动作相反（本仓那句「没查过」与「查过是空」同族）。
  */
+/**
+ * HDA 定义升级：容器实例读盘时把定义里**新声明**的接口口并进实例子图（只补缺，不改已有口）。
+ * 判据只认注册表 def.subgraph.inputs/outputs（声明口）；普通容器没有定义模板 ⇒ 一字不动。
+ * 没有这一步，包升级给 HDA 加了输入口（如 canonical 主对话的 SESSION），存量实例永远看不到那口，
+ * 新数据流（会话列表选中 id → dsh.chat 取数）就接不进老图。
+ */
+export function syncDeclaredSubgraphPorts(sg, source) {
+  let def = null
+  if (source && typeof source === 'object') def = source
+  else { try { def = getNodeDef(String(source || '')) } catch { def = null } }
+  const tpl = def && def.subgraph
+  if (!sg || !tpl || typeof tpl !== 'object') return sg
+  for (const dir of ['inputs', 'outputs']) {
+    const decl = Array.isArray(tpl[dir]) ? tpl[dir] : []
+    if (!decl.length) continue
+    const own = Array.isArray(sg[dir]) ? sg[dir] : []
+    const have = new Set(own.map((p) => String(p?.id ?? p?.name ?? '').trim()))
+    const added = []
+    for (const p of decl) {
+      if (!p || typeof p !== 'object') continue
+      const id = String(p.id ?? p.name ?? '').trim()
+      if (!id || have.has(id)) continue
+      added.push(JSON.parse(JSON.stringify(p)))
+      have.add(id)
+    }
+    if (added.length) sg[dir] = [...added, ...own]
+  }
+  return sg
+}
+
 function normalizeSubgraphForSave(sg, nodeId) {
   if (!sg || typeof sg !== 'object' || Array.isArray(sg)) return null;
   const rawNodes = Array.isArray(sg.nodes) ? sg.nodes : null;
@@ -456,6 +486,11 @@ export function serializeNodes(nodes) {
     for (const k of ['h6LegacyAlias', 'h6Canonical', 'h6PresetId']) {
       if (typeof d[k] === 'string' && d[k]) out.data[k] = d[k];
     }
+    // M4-c：纯展示 HDA 容器（面板只读输入口渲染，自身不 cook）开关必须落盘：
+    // 白名单缺这一格，刷新后看板又回退旧别名执行器（重复读盘 + 假报错，性能回退）。
+    if (d.h6BoardOnly === true) out.data.h6BoardOnly = true;
+    // DIY 板源选择：canonical 升级节点可显式插回 h6LegacyAlias 对应的包自带板（如三视图 1:1 板）
+    if (d.h6BoardSource === 'legacy') out.data.h6BoardSource = 'legacy';
     if (d.h6UpgradeVersion !== undefined && d.h6UpgradeVersion !== null) out.data.h6UpgradeVersion = d.h6UpgradeVersion;
     // T6/T8：循环协议声明（`loopProtocol: 'decision'`）是节点「我是环的一部分」的结构判据，也是
     // 受控执行进程识别决策循环节点的唯一依据（worker 不载节点定义表）。读写两侧白名单漏掉它 ⇒
@@ -469,6 +504,7 @@ export function serializeNodes(nodes) {
     // 读侧（patchNodeData / update-node-meta）已认 data 顶层 blockAppearance，写侧同闸放行；
     // 描述符是嵌套对象，JSON 深拷贝斩断与画布现值的引用共享（与 parmInterface 同口径）。
     if (d.blockAppearance && typeof d.blockAppearance === 'object') out.data.blockAppearance = JSON.parse(JSON.stringify(d.blockAppearance));
+    if (d.diyAppearance && typeof d.diyAppearance === 'object') out.data.diyAppearance = JSON.parse(JSON.stringify(d.diyAppearance));
     // 「忽略」必须落盘：白名单没这一项时，用户在画布上忽略掉的那颗一刷新就回来了，
     // 而引擎读的是同一份 data.bypass ⇒ 不落盘 = 这个开关只管当前这一次运行。
     // 只在真被忽略时写这个键（没忽略不写 false），存量文档形状不变。
@@ -605,6 +641,11 @@ export function deserializeNodes(nodes) {
     for (const k of ['h6LegacyAlias', 'h6Canonical', 'h6PresetId']) {
       if (typeof d[k] === 'string' && d[k]) out.data[k] = d[k];
     }
+    // M4-c：纯展示 HDA 容器（面板只读输入口渲染，自身不 cook）开关必须落盘：
+    // 白名单缺这一格，刷新后看板又回退旧别名执行器（重复读盘 + 假报错，性能回退）。
+    if (d.h6BoardOnly === true) out.data.h6BoardOnly = true;
+    // DIY 板源选择：canonical 升级节点可显式插回 h6LegacyAlias 对应的包自带板（如三视图 1:1 板）
+    if (d.h6BoardSource === 'legacy') out.data.h6BoardSource = 'legacy';
     if (d.h6UpgradeVersion !== undefined && d.h6UpgradeVersion !== null) out.data.h6UpgradeVersion = d.h6UpgradeVersion;
     // T6/T8：循环协议声明随文档读回（见写侧同名字段注释）—— 丢了它，受控进程里的决策循环
     // 就按普通容器子图只跑一轮，判停/中断/预算全部失效。
@@ -615,6 +656,7 @@ export function deserializeNodes(nodes) {
     // 外观描述符随文档读回（与写侧同一道闸）：缺这一格 = 「存得下、读不回」，重载后
     // density/text/element 全回默认；描述符是嵌套对象，JSON 深拷贝斩断引用共享（与 parmInterface 同口径）。
     if (d.blockAppearance && typeof d.blockAppearance === 'object') out.data.blockAppearance = JSON.parse(JSON.stringify(d.blockAppearance));
+    if (d.diyAppearance && typeof d.diyAppearance === 'object') out.data.diyAppearance = JSON.parse(JSON.stringify(d.diyAppearance));
     // 恢复「忽略」—— 判据与存盘那一侧同一个函数，两边形状不一致就是「存得下、读不回」。
     if (isNodeBypassed({ data: d })) out.data.bypass = true;
     // 与上面存盘那一侧同一个判据（`isNodeMuted` 只有一处定义）：判据不同形就是「存得下、读不回」
@@ -650,6 +692,7 @@ export function deserializeNodes(nodes) {
     if (d.subgraph && typeof d.subgraph === 'object' && !Array.isArray(d.subgraph)) {
       const sg = normalizeSubgraphForSave(d.subgraph, n.id);
       if (sg) {
+        syncDeclaredSubgraphPorts(sg, nodeType);
         out.data.subgraph = sg;
         out.data.inputs = sg.inputs.map((i) => ({ ...i }));
         out.data.outputs = sg.outputs.map((o) => ({ ...o }));

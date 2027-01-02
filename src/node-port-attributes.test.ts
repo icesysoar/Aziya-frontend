@@ -124,6 +124,25 @@ describe('E 片：两个节点最小链路', () => {
   })
 })
 
+describe('G 片：三段 handle（type:端口名:类型）解析', () => {
+  const typedEdges = [{ id: 'a->b', source: 'a', target: 'b', sourceHandle: 'type:OUT:DATA', targetHandle: 'type:IN:JSON' }]
+
+  it('三段 handle 也能命中声明并按字段投影（不静默跳过）', () => {
+    const r = projectNodeInputs({ IN: { color: 'red', speed: 1 } }, nodeMap.get('b'), typedEdges, ctx)
+    expect(r.errors).toEqual([])
+    expect(r.inputs.IN).toEqual({ color: 'red' })
+  })
+
+  it('三段 handle 的错误信息报端口名（IN/OUT）而不是整串 handle', () => {
+    const wrongDefs: Record<string, unknown> = { up: upDef, down: { name: 'down', input_attributes: { IN: ['colour'] } } }
+    const wrongCtx = { nodeMap, getDef: (t: string) => wrongDefs[t] ?? null }
+    const r = projectNodeInputs({ IN: { color: 'red' } }, nodeMap.get('b'), typedEdges, wrongCtx)
+    expect(r.errors.length).toBe(1)
+    expect(r.errors[0]).toContain('端口 IN')
+    expect(r.errors[0]).toContain('上游端口 OUT')
+  })
+})
+
 describe('F 片：schema 登记与形状校验', () => {
   const base = { name: 'x', display_name: 'X', category: 'c', description: 'd', color: '#123456' }
   it('合法声明通过校验', () => {

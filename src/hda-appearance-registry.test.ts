@@ -1,5 +1,7 @@
 // H1：四套原版 HDA 外观档登记表（唯一真相源）单测
 // 断言：4 档闭表 / 面板变体白名单 / 度量白名单 / 语义 token 映射 / registerHdaAppearanceProfile 纯函数行为
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   HDA_APPEARANCE_PROFILE_IDS,
@@ -328,5 +330,63 @@ describe('H2 DSH 原版档加载（第一档，新旧形态并存）', () => {
     expect(exceptions['dsh.sessions'].components).toEqual(expect.arrayContaining(['dshSessions__Board']))
     expect(exceptions['dsh.engine']).toBeUndefined()
     expect(exceptions['dsh.carrier.frame']).toBeUndefined()
+  })
+})
+
+describe('DSH 弹出菜单壳侧全局 token 守卫（防 1:1 菜单掉回白底白字）', () => {
+  const readTokenBlock = () => {
+    const rootDir = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..')
+    const css = readFileSync(path.join(rootDir, 'src', 'node-alpha-design-tokens.css'), 'utf8')
+    const start = css.indexOf('/* === dsh-workflow 外观 token 搬值')
+    const end = css.indexOf('/* TS 内联图标/品牌色 token')
+    expect(start, '缺 DSH 外观 token 块').toBeGreaterThan(-1)
+    expect(end, '缺 DSH 块结束锚点').toBeGreaterThan(start)
+    const block = css.slice(start, end)
+    const lightIdx = block.indexOf('/* 亮档')
+    expect(lightIdx).toBeGreaterThan(0)
+    const parse = (s: string): Record<string, string> => {
+      const out: Record<string, string> = {}
+      for (const line of s.split('\n')) {
+        const m = /^\s*(--[a-zA-Z0-9-]+)\s*:\s*([^;]+);\s*$/.exec(line)
+        if (m) out[m[1]] = m[2].trim()
+      }
+      return out
+    }
+    return { block, dark: parse(block.slice(0, lightIdx)), light: parse(block.slice(lightIdx)) }
+  }
+
+  it('16. 三个弹出菜单（工作区权限/加号/选模型）依赖的壳侧 token 必须齐全、暗亮档取值正确，且无畸形值', () => {
+    const { block, dark, light } = readTokenBlock()
+    // 浮层挂 body 后不继承 [data-hda-instance-id] 作用域，全靠壳全局 :root / [data-theme] 的 DSH token 块
+    const menuTokens = [
+      '--dsw-specific-menu',
+      '--dsw-menu-surface-fill',
+      '--dsw-menu-backdrop-filter',
+      '--dsw-elevation-prominent',
+      '--dsw-alias-menu-icon',
+      '--dsw-alias-menu-group-header-fill',
+      '--dsw-alias-button-elevated-fill',
+      '--dsw-alias-label-primary',
+      '--dsw-alias-interactive-bg-hover',
+    ]
+    for (const key of menuTokens) {
+      expect(dark[key], `暗档缺 ${key}`).toBeTruthy()
+      expect(light[key], `亮档缺 ${key}`).toBeTruthy()
+    }
+    // DSH 原版暗档菜单表面：深灰半透明 + 背景模糊（1:1）；亮档为近白半透明
+    expect(dark['--dsw-menu-surface-fill']).toBe('rgba(48, 49, 54, 0.64)')
+    expect(dark['--dsw-specific-menu']).toBe('var(--dsw-menu-surface-fill)')
+    expect(dark['--dsw-menu-backdrop-filter']).toContain('blur(40px)')
+    expect(light['--dsw-menu-surface-fill']).toBe('rgba(252, 253, 254, 0.7)')
+    // hover 不得再被组件局部覆盖污染成错误红色（色相必须走中性/壳主题，不引用 error）
+    expect(dark['--dsw-alias-interactive-bg-hover']).not.toMatch(/error/i)
+    expect(light['--dsw-alias-interactive-bg-hover']).not.toMatch(/error/i)
+    // 多行 color-mix 曾被定义解析截成 `color-mix(;`，同步时必须回填为完整值
+    expect(block).not.toContain('color-mix(;')
+    for (const [key, value] of Object.entries({ ...dark, ...light })) {
+      const open = (value.match(/\(/g) || []).length
+      const close = (value.match(/\)/g) || []).length
+      expect(open, `${key} 括号不配对`).toBe(close)
+    }
   })
 })
