@@ -62,3 +62,61 @@ describe('Houdini 21 · 参数编辑器固定规则', () => {
     expect(pruneEmptyFolders(parms(), layoutHoudiniParameters(parms()), 'zzz-no-hit')).toEqual([])
   })
 })
+
+describe('票10B · 折叠组头摘要值（header parm）', () => {
+  it('折叠的组头带首个可见参数摘要「label: value」', () => {
+    const rows = layoutHoudiniParameters(parms(), { collapsed: new Set(['Deformation']) })
+    const head = rows.find((r) => r.key === 'Deformation')
+    expect(head?.collapsed).toBe(true)
+    expect(head?.summary, '折叠组头要带摘要').toBe('模式: 手动')
+  })
+
+  it('展开的组头不带摘要（摘要是折叠态的代偿读数）', () => {
+    const rows = layoutHoudiniParameters(parms())
+    const head = rows.find((r) => r.key === 'Deformation')
+    expect(head?.collapsed).toBe(false)
+    expect(head?.summary).toBeUndefined()
+  })
+
+  it('子层组折叠时摘要取自己子树的首参数（不是外层组的）', () => {
+    const rows = layoutHoudiniParameters(parms(), { collapsed: new Set(['Deformation/Bend']) })
+    const head = rows.find((r) => r.key === 'Deformation/Bend')
+    expect(head?.summary).toBe('Up X: 0')
+  })
+
+  it('multiparm 组不叠加摘要（份数读数已由 multiparm 徽章承担）', () => {
+    const mp: HoudiniParm[] = [
+      { key: 'spare_name', label: '名称', value: 'box', control: 'text', folder: '备用输入', folderType: 'multiparm' },
+    ]
+    const rows = layoutHoudiniParameters(mp, { values: {}, collapsed: new Set(['备用输入']) })
+    const head = rows.find((r) => r.key === '备用输入')
+    expect(head?.folderType).toBe('multiparm')
+    expect(head?.summary, 'multiparm 组不出摘要').toBeUndefined()
+  })
+
+  it('空值参数的摘要只出 label，不留悬空冒号', () => {
+    const list: HoudiniParm[] = [
+      { key: 'grp', label: 'Group', value: '', folder: 'D', folderType: 'collapsible' },
+      { key: 'x', label: 'X', value: 1, folder: 'D' },
+    ]
+    const rows = layoutHoudiniParameters(list, { collapsed: new Set(['D']) })
+    expect(rows.find((r) => r.key === 'D')?.summary).toBe('Group')
+  })
+
+  it('搜索时摘要取子树内首个命中参数；prune 行为不变', () => {
+    const rows = layoutHoudiniParameters(parms(), { collapsed: new Set(['Deformation']), filter: 'Up Y' })
+    const head = rows.find((r) => r.key === 'Deformation')
+    expect(head?.summary, '摘要要跟着搜索命中走').toBe('Up Y: 1')
+    // prune 不受影响：无命中的组头仍被裁
+    expect(rows.some((r) => r.folderGroup === 'Main')).toBe(false)
+    expect(pruneEmptyFolders(parms(), layoutHoudiniParameters(parms()), 'zzz-no-hit')).toEqual([])
+  })
+
+  it('子树全隐藏/无参数的组不出摘要', () => {
+    const list: HoudiniParm[] = [
+      { key: 'gone', label: '隐藏项', value: 1, folder: 'D', folderType: 'collapsible', hiddenwhen: true },
+    ]
+    const rows = layoutHoudiniParameters(list, { collapsed: new Set(['D']) })
+    expect(rows.find((r) => r.key === 'D')?.summary).toBeUndefined()
+  })
+})

@@ -1,12 +1,19 @@
 // @vitest-environment jsdom
 // T4 右栏外观预览区接入板块外观编辑器与写回同源：
 // appPreviewOf / blueprintAppPreviewOf / modulePreview 携带 blockAppearance；
-// RightPanel appBlockProps 进合成节点 node.data；Board 按描述符渲染并随写回重算；
+// RightPanel 参数页真实节点区把真实 node（含 blockAppearance）交给 NodePagePanel；Board 按描述符渲染并随写回重算；
 // 外观预览区挂载 BlockAppearanceEditor，编辑经既有 update-node-meta 写回，不动 h6PresetId / h6Mix。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref, h, defineComponent } from 'vue'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
+import { NodePagePanel } from './node-content.ts'
+import { registerNodeCapability } from './node-capability.ts'
+import { useUiStore } from './ui-store.ts'
+import { buildInitialStageLayout } from './hda-app-stage-model.ts'
+import { registerUsageRenderer } from './core-capability-renderers.ts'
+import { nodeCapability } from './shell-package-runtime.ts'
 import RightPanel from './ui-RightPanel.vue'
 import { useSubgraphNavigation } from './composable-use-subgraph-navigation.ts'
 import { appPreviewOf, blueprintAppPreviewOf } from './hda-module-appearance-preview.ts'
@@ -15,6 +22,7 @@ import { clearModuleSpecs, registerModuleSpec } from './hda-module-spec.ts'
 import { registerNodeAppearance } from './h6-preset-appearance.ts'
 import { shellWorkbenchPanels } from './workbench-panels.ts'
 import { createH6Boards } from '../node-packages/h6-canonical-nodes/boards.mjs'
+import { register as registerCanonicalSync } from '../node-packages/h6-canonical-nodes/index.mjs'
 import { H6_APPEARANCE_MODULES } from '../node-packages/h6-canonical-nodes/appearance-modules.mjs'
 import {
   h6SessionListSubgraph,
@@ -149,7 +157,6 @@ describe('T4 描述符同源：appPreviewOf / blueprintAppPreviewOf / modulePrev
   })
 })
 
-describe('T4 预览块与 Board 渲染同源', () => {
   const previewOf = (blockAppearance?: unknown) => ({
     ok: true, issues: [], presetId: 'workbuddy',
     blocks: [{
@@ -158,61 +165,60 @@ describe('T4 预览块与 Board 渲染同源', () => {
     }],
   })
 
-  it('4. appBlockProps 把 block.blockAppearance 放进合成节点 node.data.blockAppearance（未设置时不放）', () => {
-    const captured: Array<Record<string, any>> = []
-    const renderAppBlock = (_block: any, p: Record<string, any>) => {
-      captured.push(p)
-      return h('div', { class: 'app-preview-mock' })
-    }
-    const hda = hdaNode()
-    const withAp = mount(RightPanel, {
-      props: {
-        nodes: [], nodeDefs: {}, panelMode: 'node',
-        blueprintSelf: { node: hda, appPreview: previewOf(DESCRIPTOR) },
-        renderAppBlock,
-      },
-    })
-    expect(captured.length).toBeGreaterThan(0)
-    expect(captured[0].node.data.blockAppearance).toEqual(DESCRIPTOR)
-    expect(captured[0].node.data.h6PresetId).toBe('workbuddy')
-    withAp.unmount()
+function mountWithRealBoard(node: any, extraProps: Record<string, unknown> = {}) {
+  const reg: Record<string, any> = {}
+  const { register: registerCanonical } = requireCanonical as { register: (ctx: any) => void }
+  registerCanonical({ h, defineComponent, panels: shellWorkbenchPanels, controls: {}, manifest: { id: 'h6-canonical-nodes', types: TYPES }, log: { info() {}, warn() {}, error() {} }, publishOutputs() {}, registerNode(d: Record<string, any>) { reg[String(d.type)] = d } })
+  const cap: any = nodeCapability(reg['canonical::composer::1'], { id: 'h6-canonical-nodes' } as never)
+  const disposeCap = registerNodeCapability(cap)
+  const disposeBoard = registerUsageRenderer(cap.usage.block, cap.__shellBoard)
+  useUiStore().setAppLayout(buildInitialStageLayout([node]))
+  const w = mount(RightPanel, {
+    props: {
+      nodes: [{ ...node, selected: true }], nodeDefs: {}, panelMode: 'node',
+      blueprintSelf: { node, appPreview: null },
+      ...extraProps,
+    },
+  })
+  return { w, cleanup: async () => { w.unmount(); disposeBoard(); if (typeof disposeCap === 'function') disposeCap() } }
+}
+const requireCanonical = { register: registerCanonicalSync }
 
-    captured.length = 0
-    const plain = mount(RightPanel, {
-      props: {
-        nodes: [], nodeDefs: {}, panelMode: 'node',
-        blueprintSelf: { node: hdaNode(), appPreview: previewOf() },
-        renderAppBlock,
-      },
-    })
-    expect(captured.length).toBeGreaterThan(0)
-    expect(captured[0].node.data).not.toHaveProperty('blockAppearance')
-    plain.unmount()
+describe('T4 参数页真实节点区与 Board 渲染同源（真身 node，不造合成节点）', () => {
+  it('4. 参数页把真实节点（含 data.blockAppearance 与 h6PresetId）直接交给 NodePagePanel，不新建合成节点', async () => {
+    const node = { ...hdaComposerNode('real_comp_4'), data: { ...hdaComposerNode('real_comp_4').data, h6PresetId: 'workbuddy', blockAppearance: DESCRIPTOR } }
+    const { w, cleanup } = mountWithRealBoard(node, { blueprintSelf: { node, appPreview: previewOf(DESCRIPTOR) } })
+    await flushPromises()
+    const np = w.findComponent(NodePagePanel)
+    expect(np.props('node')?.id).toBe('real_comp_4')
+    expect(String(np.props('node')?.id).startsWith('hda-app-preview:')).toBe(false)
+    expect(np.props('node')?.data?.blockAppearance).toEqual(DESCRIPTOR)
+    expect(np.props('node')?.data?.h6PresetId).toBe('workbuddy')
+    await cleanup()
+
+    const plainNode = { ...hdaComposerNode('real_comp_plain'), data: { ...hdaComposerNode('real_comp_plain').data, h6PresetId: 'workbuddy' } }
+    const second = mountWithRealBoard(plainNode, { blueprintSelf: { node: plainNode, appPreview: previewOf() } })
+    await flushPromises()
+    expect(second.w.findComponent(NodePagePanel).props('node')?.data).not.toHaveProperty('blockAppearance')
+    await second.cleanup()
   })
 
-  it('5. Board 渲染输出随描述符变化：隐藏 microphone / 改 placeholder，换描述符后即时重算', async () => {
-    const boards = createBoards()
-    const renderAppBlock = (_block: any, p: Record<string, any>) => h(boards.composer as any, p)
-    const hda = hdaNode()
-    const w = mount(RightPanel, {
-      props: {
-        nodes: [], nodeDefs: {}, panelMode: 'node',
-        blueprintSelf: { node: hda, appPreview: previewOf(DESCRIPTOR) },
-        renderAppBlock,
-      },
-    })
+  it('5. 参数页真实 Board 随节点 data.blockAppearance 变化即时重算（隐藏 agent / 改 placeholder）', async () => {
+    const base = hdaComposerNode('real_comp_5')
+    const node = { ...base, data: { ...base.data, h6PresetId: 'workbuddy', blockAppearance: DESCRIPTOR } }
+    const { w, cleanup } = mountWithRealBoard(node, { blueprintSelf: { node, appPreview: previewOf(DESCRIPTOR) } })
+    await flushPromises(); await nextTick(); await flushPromises()
+    expect(w.find('[data-rsp-hda-stage]').exists()).toBe(true)
     expect(w.find('[data-h6-block-appearance="composer"]').exists()).toBe(true)
     expect(w.find('[data-composer-agent]').exists()).toBe(false)
-    expect(w.find('textarea').attributes('placeholder')).toBe('描述符占位')
+    expect(w.find('[data-rsp-real-app-stage] textarea').attributes('placeholder')).toBe('描述符占位')
 
-    await w.setProps({
-      blueprintSelf: {
-        node: hda,
-        appPreview: previewOf({ text: { placeholder: '第二版占位' } }),
-      },
-    })
+    const nextNode = { ...node, data: { ...node.data, blockAppearance: { text: { placeholder: '第二版占位' } } } }
+    await w.setProps({ nodes: [{ ...nextNode, selected: true }], blueprintSelf: { node: nextNode, appPreview: previewOf({ text: { placeholder: '第二版占位' } }) } })
+    await flushPromises(); await nextTick()
+    expect(w.findComponent(NodePagePanel).props('node')?.id).toBe('real_comp_5')
     expect(w.find('[data-composer-agent]').exists()).toBe(true)
-    expect(w.find('textarea').attributes('placeholder')).toBe('第二版占位')
-    w.unmount()
+    expect(w.find('[data-rsp-real-app-stage] textarea').attributes('placeholder')).toBe('第二版占位')
+    await cleanup()
   })
 })

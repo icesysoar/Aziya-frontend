@@ -117,14 +117,25 @@ export interface GraphDelegateBridge {
   onProgress?: (cb: (message: GraphDelegateProgressMessage) => void) => (() => void) | void
 }
 
+import { isDataCarrier, packCarrierEnvelope, unpackCarrierEnvelope } from './core-data-carrier.ts'
+
 const TAG_UNDEF = '__aziyaUndefined__'
 const TAG_NUM = '__aziyaNumber__'
 
-/** 把结果编成可过 JSON 文本的字符串（undefined / 非有限数字用标记保留） */
+/** 把结果编成可过 JSON 文本的字符串（undefined / 非有限数字用标记保留；载体打包成 JSON 安全信封） */
 export function encodeGraphDelegateResult(result: GraphDelegateRunResult): string {
+  // 信封的 body 自身也是载体形状，JSON.stringify 遍历信封属性时会再次把它交给 replacer：
+  // 记下已打包的 body，命中则原样放行，避免对信封二次打包造成自递归。
+  const packedBodies = new WeakSet<object>()
   return JSON.stringify(result, (_key, value) => {
     if (value === undefined) return { [TAG_UNDEF]: true }
     if (typeof value === 'number' && !Number.isFinite(value)) return { [TAG_NUM]: String(value) }
+    if (isDataCarrier(value)) {
+      if (packedBodies.has(value)) return value
+      const env = packCarrierEnvelope(value)
+      if (env.body && typeof env.body === 'object') packedBodies.add(env.body as object)
+      return env
+    }
     return value
   })
 }
@@ -139,6 +150,8 @@ function reviveGraphValue(value: unknown): unknown {
       const n = Number(rec[TAG_NUM])
       return Number.isNaN(n) ? NaN : n
     }
+    const env = unpackCarrierEnvelope(rec)
+    if (env !== null) return env
     const out: Record<string, unknown> = {}
     for (const key of keys) out[key] = reviveGraphValue(rec[key])
     return out

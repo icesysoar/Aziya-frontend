@@ -11,6 +11,10 @@ export const AnNumberStepper = defineComponent({
     min: { type: Number, default: undefined },
     max: { type: Number, default: undefined },
     step: { type: Number, default: 1 },
+    // 票10C：精度覆盖（小数位数；缺省=按 step 推位的现口径）与软范围（只约束拖拽，手输可超）
+    precision: { type: Number, default: undefined },
+    softMin: { type: Number, default: undefined },
+    softMax: { type: Number, default: undefined },
     label: { type: String, default: '' },
     disabled: { type: Boolean, default: false },
     nodeColor: { type: String, default: '' },
@@ -34,9 +38,15 @@ export const AnNumberStepper = defineComponent({
      * 0.1+0.2=0.30000000000000004 那类尾数）。夹边界只做一次、在最后。
      */
     const decimalsOf = (s) => (s >= 1 ? 0 : Math.min(12, Math.max(0, Math.ceil(-Math.log10(s)))))
+    // 票10C：precision 显式覆盖时以它为准（0 是合法值，不能走 ||）
+    const decimals = (s) => (props.precision !== undefined && props.precision !== null ? props.precision : decimalsOf(s))
+    // 票10C：软范围 = 只给拖拽用的「建议边界」（Houdini soft range 口径）；
+    // 手输/键盘/加减钮都不经过它，所以 clamp 那一行（硬边界）一个字不动。
+    const hasSoftRange = props.softMin !== undefined && props.softMax !== undefined && props.softMin !== props.softMax
+    const clampSoft = (v) => (hasSoftRange ? Math.max(props.softMin, Math.min(props.softMax, v)) : v)
     const quantize = (v) => {
       const s = Number(props.step) || 1
-      const r = Number(v.toFixed(decimalsOf(s)))
+      const r = Number(v.toFixed(decimals(s)))
       return Number.isFinite(r) ? clamp(r) : clamp(v)
     }
     const current = () => {
@@ -112,7 +122,8 @@ export const AnNumberStepper = defineComponent({
         if (steps === 0) return
         dragState.acc += steps * 10
         const scale = ev.shiftKey ? 0.1 : 1
-        const next = quantize(dragState.startValue + steps * s * scale)
+        // 票10C：无硬区间可映射时走步进拖拽，这一条路径才吃软范围钳制
+        const next = clampSoft(quantize(dragState.startValue + steps * s * scale))
         dragState.lastValue = next
         if (next !== current()) emit('update:modelValue', String(next))
         ev.preventDefault()
@@ -129,10 +140,10 @@ export const AnNumberStepper = defineComponent({
       window.addEventListener('mousemove', onMove)
       window.addEventListener('mouseup', onUp)
     }
-    /** 显示值：按 step 推小数位（step=0.01 → 两位；step=1 → 整数） */
+    /** 显示值：按 step 推小数位（step=0.01 → 两位；step=1 → 整数）；precision 显式覆盖时以覆盖为准 */
     const display = () => {
       const s = Number(props.step) || 1
-      return current().toFixed(decimalsOf(s))
+      return current().toFixed(decimals(s))
     }
     const onInput = (e) => {
       const n = Number(e.target.value)

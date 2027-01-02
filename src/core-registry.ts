@@ -24,6 +24,7 @@ import { AnColor4 } from './node-color4-picker.ts'
 import { AnButton } from './node-button.ts'
 import { AnSeparator } from './node-separator.ts'
 import { AnDirectory } from './core-directory-picker.ts'
+import { AnRamp } from './node-ramp.ts'
 export interface UiTypeSpec {
   id: UiType
   /** 给人读的型名（报错与文档用，不参与匹配） */
@@ -215,6 +216,17 @@ export const UI_TYPES: Record<UiType, UiTypeSpec> = {
     lock: 'param-types-c01',
     note: '值 = 目录绝对路径；系统框走 window.electron.pickDirectory，无桌面壳点了不写值。',
   },
+  ramp: {
+    id: 'ramp',
+    label: '渐变（ramp 打点插值）',
+    component: AnRamp,
+    props: ['modelValue', 'disabled', 'label'],
+    skin: ['.an-ramp'],
+    canvasWidget: [],
+    lock: 'ramp-widget',
+    note: '票10E 能力补齐（仓内暂零消费方）。值 = Houdini RGB ramp 同款扁平浮点串 n,pos,r,g,b,...；'
+      + '点条加点（线性插值色）/拖锚点移位/双击删锚点（≥2 守门）；alpha ramp 后补。',
+  },
   search: {
     id: 'search',
     label: '搜索栏',
@@ -268,6 +280,10 @@ export interface WidgetControlPlan {
   min?: number
   max?: number
   step?: number
+  /** 票10C：number 精度覆盖（小数位；缺省按 step 推位）与软范围（只约束拖拽，手输可超） */
+  precision?: number
+  softMin?: number
+  softMax?: number
   rows?: number
   /** C01：控件自身携带的静态契约（来自 meta，不是 meta 本体） */
   placeholder?: string
@@ -352,6 +368,12 @@ export function planForKind(kind: string, meta: Record<string, any> = {}): Widge
     }
     const k = String(kind).toLowerCase()
     plan.step = meta.step !== undefined ? Number(meta.step) : (k === 'int' || k === 'slider' ? 1 : 0.01)
+    // 票10C：软范围必须两端都给（只给一端等于没给，与 min/max 同一判据）；precision 单键即收
+    if (meta.softMin !== undefined && meta.softMax !== undefined) {
+      plan.softMin = Number(meta.softMin)
+      plan.softMax = Number(meta.softMax)
+    }
+    if (meta.precision !== undefined) plan.precision = Number(meta.precision)
   }
   if (type === 'textarea' && meta.rows !== undefined) plan.rows = Number(meta.rows) || 3
   // C01 五型：只把契约内字段收进 plan（meta 本体不进城）
@@ -441,6 +463,10 @@ export function controlProps(plan: WidgetControlPlan, ctx: ControlContext): Reco
     base.step = plan.step == null ? 1 : plan.step
     base.label = ctx.label || 'value'
     base.nodeColor = ctx.nodeColor || ''
+    // 票10C：只在契约真写了这三键时才多传——不写就逐字维持旧形状（锁文件闸盯的就是形状）
+    if (plan.precision !== undefined) base.precision = plan.precision
+    if (plan.softMin !== undefined) base.softMin = plan.softMin
+    if (plan.softMax !== undefined) base.softMax = plan.softMax
   }
   if (plan.type === 'textarea') base.rows = ctx.rows == null ? (plan.rows == null ? 3 : plan.rows) : ctx.rows
   if (plan.type === 'text') base.datalist = plan.datalist || []
@@ -452,6 +478,10 @@ export function controlProps(plan: WidgetControlPlan, ctx: ControlContext): Reco
   }
   if (plan.type === 'color4') {
     base.fallback = ctx.fallback || plan.fallback || '#000000ff'
+    if (ctx.label) base.label = ctx.label
+  }
+  // 票10E：ramp 无额外 meta 键，值/禁用走 base；标签同名同给（color4 同款）
+  if (plan.type === 'ramp') {
     if (ctx.label) base.label = ctx.label
   }
   if (plan.type === 'button') {

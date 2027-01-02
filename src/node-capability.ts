@@ -136,6 +136,9 @@ export interface BoardCapability {
   deprecated?: string;
   /** nodes-11: 可选执行语义 —— 板块节点参与工作流时的执行器 (透传/副作用/数据转换) */
   executor?: (inputs: Record<string, unknown>, wv: Record<string, unknown>, ctx: unknown) => unknown;
+  /** 端口属性流声明（透传到 nodeDef，见 node-port-attributes.ts）：输出端口字段表 / 输入端口消费清单 */
+  port_attributes?: Record<string, Record<string, string>>;
+  input_attributes?: Record<string, string[]>;
   [k: string]: unknown;
 }
 
@@ -400,6 +403,9 @@ export function capabilityToNodeDef(type: string, cap: BoardCapability): Record<
     ...(cap.deprecated ? { deprecated: cap.deprecated } : {}),
     // 包声明的参数界面布局（registerNode 的 parmInterface）：随定义带下去，属性栏/节点页/应用面板共读
     ...(cap.parmInterface ? { parmInterface: cap.parmInterface } : {}),
+    // 端口属性流声明（port_attributes / input_attributes）：随定义带下去，引擎输入边界 projectNodeInputs 消费
+    ...(cap.port_attributes ? { port_attributes: cap.port_attributes } : {}),
+    ...(cap.input_attributes ? { input_attributes: cap.input_attributes } : {}),
     // 包声明的节点定义本体（codeSpec）：执行/外观按同一份定义驱动，壳不内置
     ...(cap.codeSpec ? { codeSpec: cap.codeSpec } : {}),
     // 画布渲染（node-registry.renderCompactBar）据此把同组前缀的多个入口折成一个组口。

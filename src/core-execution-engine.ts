@@ -54,7 +54,7 @@ import { projectNodeInputs } from './node-port-attributes.ts';
 // 单节点执行委托（第一条窄路径）：只在解析处做包装式注入，未命中/关闭时原样返回原解析结果
 import { wrapExecutorWithDelegate } from './node-delegate.ts';
 // 数据载体判别（P1/P2）：输入侧识别 + 结果侧回写，无 __carrier__ 的老输出走原路
-import { ATTRIBUTE_LEVELS, createTypedCarrier as tdmCreateTypedCarrier, isDataCarrier, writeAttribute, type AttributeLevel, type DataCarrier } from './core-data-carrier.ts';
+import { ATTRIBUTE_LEVELS, cloneCarrier, createTypedCarrier as tdmCreateTypedCarrier, isDataCarrier, writeAttribute, type AttributeLevel, type DataCarrier } from './core-data-carrier.ts';
 // T7：离散时间步粒子求解器，仅在 cook 链显式给出 dt 且识别到 aziya.geo.v1 载体时调用
 import { step_particles } from './core-particle-solver.ts';
 // S7：DOP 离散时间步求解器（复用 step_particles，并写 dop.step / dop.time / dop.version / count 记账）
@@ -71,6 +71,8 @@ import { attachTypedChannelToInputs, attachTypedChannelToOutputs } from './core-
 import { recordLineage as tdmRecordLineage } from './core-data-lineage.ts';
 import { ENGINE_PRIMITIVE_IDS, runEnginePrimitive } from './engine-primitives.ts';
 import { h6ExecutionTypeOf } from './h6-legacy-upgrade.ts';
+// 只取板发布出口值快照（core-node-status 是叶子状态模块，无回指引擎的依赖）
+import { outputsOf as publishedOutputsOf } from './core-node-status.ts';
 import { buildH6Graph, validateNodeCodeSpec } from './node-code-spec.ts';
 import { h6NodePresetOf } from './h6-preset-appearance.ts';
 
@@ -247,18 +249,20 @@ function hasDopBookkeeping(c: DataCarrier): boolean {
  * 上游 results 里的原载体不变。无 dt 时本函数根本不被调用（零开销、零属性增加）；
  * 默认求解器保持 T7 step_particles 逐字节语义，显式 opts.dop / opts.dopOptions
  * 或载体已带 DOP 记账时才走 S7 stepDop（opts.dop === false 强制回落 step_particles）。
+ * 支持同步或异步 stepFn：内部逐端口、逐元素顺序 await，保证多源/多端口携带同一载体时
+ * 仍按原顺序先完成步进并登记 stepped 再判重，不会并发重复推进同一载体。
  */
-function stepCookCarrierInputs(
+async function stepCookCarrierInputs(
   inputs,
   dt: number,
   stepped: Set<unknown>,
-  stepFn: (c: DataCarrier, dt: number) => DataCarrier = step_particles,
-) {
+  stepFn: (c: DataCarrier, dt: number) => DataCarrier | Promise<DataCarrier> = step_particles,
+): Promise<Record<string, unknown>> {
   const view = carrierOfInputs(inputs);
   if (!view) return inputs;
-  const advance = (c) => {
+  const advance = async (c) => {
     if (stepped.has(c)) return c;
-    const next = stepFn(c as DataCarrier, dt);
+    const next = await stepFn(c as DataCarrier, dt);
     stepped.add(c);
     stepped.add(next);
     return next;
@@ -267,10 +271,11 @@ function stepCookCarrierInputs(
   for (const [port, list] of Object.entries(view.byPort)) {
     const val = inputs[port];
     if (Array.isArray(val)) {
-      const next = val.map((item) => (isDataCarrier(item) ? advance(item) : item));
+      const next: unknown[] = [];
+      for (const item of val) next.push(isDataCarrier(item) ? await advance(item) : item);
       if (next.some((item, i) => item !== val[i])) { inputs[port] = next; changed = true; }
     } else if (isDataCarrier(val)) {
-      const next = advance(val);
+      const next = await advance(val);
       if (next !== val) { inputs[port] = next; changed = true; }
     }
   }
@@ -283,17 +288,6 @@ function stepCookCarrierInputs(
     }
   }
   return inputs;
-}
-
-/** 深拷贝纯数据载体，禁止原地改上游 results 里的载体 */
-function cloneCarrier<T>(v: T): T {
-  if (Array.isArray(v)) return v.map(cloneCarrier) as unknown as T;
-  if (v && typeof v === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, val] of Object.entries(v)) out[k] = cloneCarrier(val);
-    return out as T;
-  }
-  return v;
 }
 
 /** 统一载体回写：唯一经 writeAttribute 的写入口，细盖粗覆盖链只在 readAttribute 解析 */
@@ -315,6 +309,16 @@ export function applyCarrierWrites(carrier: DataCarrier, writes: unknown): void 
  * @param {Object} seeds 「无边但有值」注入位
  * @returns {Object} { portName: value }；有载体时额外挂非枚举 __carrier__ 视图
  */
+/**
+ * 纯展示 HDA 容器的「活出口」：板经 publishOutputs 写进输出表的值（如会话列表板发布
+ * 的选中会话 id：OUT），在下一轮重算时并回该节点结果，否则重算一覆盖就丢，下游边读不到。
+ * 只读快照，不持有引用；表里没有就是空对象（存量图零变化）。
+ */
+export function boardPublishedOutputs(nodeId: string): Record<string, unknown> {
+  const live = publishedOutputsOf(String(nodeId || ''));
+  return live && typeof live === 'object' ? { ...live } : {};
+}
+
 export function collectInputs(node, edges, outputs, seeds) {
   const inputs = {};
   const portSourceCount = {};  // dstPort → 已收集的源数量 (用于判断是否多源)
@@ -376,7 +380,9 @@ export function collectInputs(node, edges, outputs, seeds) {
  *                             —— 唯一消费者是容器递归（外壳被外部连线的端口把值递进内部那一格），
  *                             别拿它当第二个 widget 通道用 },
  *                         onNestedRunOrder(containerId, order): 容器内部那一轮要跑的格（蓝图壳那圈进度环的分母）,
- *                         __nested: 内部口（递归转发时自动带上），外部别手填 }
+ *                         __nested: 内部口（递归转发时自动带上），外部别手填,
+ *                         stepSolver?: (c: DataCarrier, dt: number) => DataCarrier | Promise<DataCarrier>
+ *                           —— 可选注入步进求解器（支持同步/异步返回）；显式传入时优先于下方 T7/S7 默认选择逻辑 }
  * @returns {Promise<{
  *   results: Map<string, Object>,
  *   logs: string[],
@@ -431,11 +437,15 @@ export async function executeGraph(nodes, edges, opts = {}) {
   // S7：cook 链唯一求解器选择点 —— 显式 opts.dop / opts.dopOptions / opts.dopSolver='dop'
   //   或载体自带 DOP 记账时走 stepDop；其余保持 T7 step_particles 逐字节语义。
   const dopRequested = opts.dop === true || opts.dopOptions !== undefined || opts.dopSolver === 'dop';
-  const cookStepSolver: (c: DataCarrier, dt: number) => DataCarrier = opts.dop === false
+  const defaultCookStepSolver: (c: DataCarrier, dt: number) => DataCarrier = opts.dop === false
     ? step_particles
     : (c: DataCarrier, stepDt: number) => (dopRequested || hasDopBookkeeping(c))
       ? (opts.dopOptions ? stepDop(c, stepDt, opts.dopOptions) : stepDop(c, stepDt))
       : step_particles(c, stepDt);
+  // #28：显式注入 opts.stepSolver（同步或异步）时优先使用；未传函数时完全走上方原 T7/S7 默认逻辑。
+  const cookStepSolver: (c: DataCarrier, dt: number) => DataCarrier | Promise<DataCarrier> = typeof opts.stepSolver === 'function'
+    ? opts.stepSolver
+    : defaultCookStepSolver;
   // S12：通用代码节点池（缺省内置闭表；允许调用方传入 registerCodeNodeType 产出的自定义池）
   const codeNodePool: CodeNodePool = opts.codeNodePool || BUILTIN_CODE_NODE_POOL;
   // QG2: 执行期动态解析 executor —— 每次节点执行都现取（非闭包缓存），热更后新逻辑即时生效。
@@ -562,7 +572,11 @@ export async function executeGraph(nodes, edges, opts = {}) {
     const node = nodeMap.get(nodeId);
     if (!node) return;
     const nodeType = node.data?.nodeType || node.type;
-    const execType = h6ExecutionTypeOf(node);
+    /* 纯展示 HDA 容器（h6BoardOnly）：面板只读输入口渲染，自身不执行任何 cook ——
+     * 既不回退 h6LegacyAlias 旧执行器（会重复读盘并吐出空 base 假错误），
+     * 也不递归跑内部原子图；入口值原样透传给下游边。 */
+    const boardOnly = node.data?.h6BoardOnly === true;
+    const execType = boardOnly ? nodeType : h6ExecutionTypeOf(node);
     opts.onNodeStart?.(nodeId, nodeType);
     const _t0 = performance.now();
     let runtime = null;
@@ -602,7 +616,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
       for (const w of (attr as { warnings?: string[] }).warnings || []) opts.onNodeLog?.({ nodeId, type: nodeType, level: 'warn', page: opts.page, message: w });
       if (attr.errors.length) { const e = new Error(attr.errors.join('; ')); e.port = attr.errors[0].includes('端口 IN') ? 'IN' : undefined; throw e; }
       // T7/S7：cook 链唯一求解器接入点 —— 仅在 dt 有效且输入识别到 aziya.geo.v1 载体时步进
-      if (cookDtActive) stepCookCarrierInputs(inputs, cookDt, steppedCookCarriers, cookStepSolver);
+      if (cookDtActive) await stepCookCarrierInputs(inputs, cookDt, steppedCookCarriers, cookStepSolver);
       // T09 子项2：默认通道输入侧 —— 端口类型命中已登记 Schema 时挂非枚举载体视图；
       // 未命中一个字节不挂（旧图行为逐字节不变），执行器可见的可枚举键集合不变。
       attachTypedChannelToInputs(inputs, legacyDef);
@@ -635,7 +649,9 @@ export async function executeGraph(nodes, edges, opts = {}) {
             executeCodeNodeType(codeNodeType, cInputs, cWidgets, codeNodePool)
         : null;
       const decisionLoop = isDecisionLoopNode(node, legacyDef)
-      const executor = decisionLoop ? runDecisionLoopNode : (primExecutor || registered || codeSpecExecutor || codeNodeExecutor || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough));
+      const executor = boardOnly
+        ? (bInputs: Record<string, unknown>) => ({ ...boardPublishedOutputs(nodeId), ...bInputs })
+        : decisionLoop ? runDecisionLoopNode : (primExecutor || registered || codeSpecExecutor || codeNodeExecutor || (isContainerNode(node) ? runContainerSubgraph : executors._passthrough));
       const ctx = {
         nodes, edges, getNodeDef,
         runtime,
@@ -802,7 +818,7 @@ export async function executeGraph(nodes, edges, opts = {}) {
       // T7：一旦本轮有载体步进，后续节点不走 cook 缓存 —— 缓存 cloneOutputs 会丢对象身份，
       // 让下游重复步进同一帧；无 dt（或本轮无载体步进）时缓存判断与改前逐字节一致。
       const cacheStepGuard = cookDtActive && steppedCookCarriers.size > 0;
-      if (cookCache && !cacheStepGuard && runtime?.definition.cacheable && !runtime.definition.timeDependent && !isContainerNode(node)) {
+      if (cookCache && !cacheStepGuard && runtime?.definition.cacheable && (!runtime.definition.timeDependent || frame !== undefined) && !isContainerNode(node)) {
         const subgraph = node.data?.subgraph ?? (node.data?.blueprintId
           ? { blueprintId: node.data.blueprintId, bpVersion: node.data.bpVersion }
           : undefined)
@@ -817,12 +833,19 @@ export async function executeGraph(nodes, edges, opts = {}) {
           subgraph,
           scope: `${opts.sessionId || ''}|${opts.page || ''}`,
           round,
+          // D3：timeDependent 节点显式带帧号时按帧分键（同帧命中、换帧重算）；非时间依赖不进键
+          frame: runtime.definition.timeDependent ? frame : undefined,
         })
         const cached = cacheKey ? cookCache.get(cacheKey) : null
         const cachedOutputs = cached ? cloneOutputs(cached.outputs) : null
         if (cached && cachedOutputs) {
           // T09 子项2：缓存命中同样按端口类型声明挂默认通道视图（非枚举，键集合不变）。
           attachTypedChannelToOutputs(cachedOutputs, legacyDef);
+          // 板活出口并回（缓存命中路径同判据）：板刚发布的值不能因命中缓存而丢失
+          const publishedCached = boardPublishedOutputs(nodeId);
+          for (const [k, v] of Object.entries(publishedCached)) {
+            if (!(k in cachedOutputs)) cachedOutputs[k] = v;
+          }
           results.set(nodeId, cachedOutputs)
           runtime.evaluation = createEvaluationResult(cachedOutputs, 'cached', 0, cached.cookCount)
           runtime.evaluation.revision = cached.revision
@@ -845,6 +868,14 @@ export async function executeGraph(nodes, edges, opts = {}) {
           if (k === CARRIER_INPUT_KEY && isDataCarrier(v)) { outCarrier = v; continue; }
           normalized[k] = v;
         }
+      }
+      // 板活出口并回（2027-01-01 发送回路）：此前只有 h6BoardOnly 容器并回板经 publishOutputs
+      // 写出的值；普通节点的执行器结果一落表就把「板刚发布的事件」（如 canonical composer 的
+      // OUT 用户消息）抹掉，下游边永远读不到 —— 发送回路断在引擎这一格。这里对所有节点补并回：
+      // 执行器自己同名端口的结果优先（板上发布只是数据通道，不是执行器替代品）。
+      const publishedLive = boardPublishedOutputs(nodeId);
+      for (const [k, v] of Object.entries(publishedLive)) {
+        if (!(k in normalized)) normalized[k] = v;
       }
       // 载体回写（P2）：新产出载体优先，否则以输入载体深拷贝为基准，写指令只经 writeAttribute
       const inCarrier = carrierOfInputs(inputs)?.carriers[0] ?? null;

@@ -1,3 +1,4 @@
+import { carrierMetaOf, cloneCarrier, isDataCarrier } from './core-data-carrier.ts'
 import type { NetworkContext, RuntimeNodeDefinition } from './node-runtime-contract.ts'
 
 export interface GraphEdgeLike {
@@ -27,6 +28,8 @@ export interface CookCacheKeyInput {
   subgraph?: unknown
   scope?: string
   round?: unknown
+  /** 帧号：仅 timeDependent 定义进缓存键（同帧复用、换帧重算）；非时间依赖忽略、未传时键与旧版逐字节一致 */
+  frame?: unknown
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -64,6 +67,18 @@ export function stableFingerprint(value: unknown): string | null {
         if (encoded === null) return null
         parts.push(`${JSON.stringify(key)}:${encoded}`)
       }
+      // 载体元数据（类型表/组表）挂非枚举，Object.keys 看不到：不纳入指纹会让
+      // 「levels 相同而元数据不同」的载体撞键、错误命中缓存。只当元数据非空时追加
+      // 「@carrierMeta@:<稳定编码>」段（无引号前缀，绝不与自有键 `"key":` 形态相撞），
+      // 元数据经 visit 递归编码 → 键序稳定、确定性；裸载体指纹与改前逐字节一致。
+      if (isDataCarrier(item)) {
+        const meta = carrierMetaOf(item)
+        if (Object.keys(meta.types).length > 0 || Object.keys(meta.groups).length > 0) {
+          const encodedMeta = visit(meta)
+          if (encodedMeta === null) return null
+          parts.push(`@carrierMeta@:${encodedMeta}`)
+        }
+      }
       return `{${parts.join(',')}}`
     } finally {
       stack.delete(item)
@@ -73,6 +88,9 @@ export function stableFingerprint(value: unknown): string | null {
 }
 
 function cloneValue(value: unknown): unknown {
+  // 载体走保真深拷：非枚举根标记 __carrier__ / 类型表 / 组表都要留住
+  // （逐 Object.entries 拷会丢非枚举元数据 → 克隆产物组表读空、isDataCarrier 变 false）。
+  if (isDataCarrier(value)) return cloneCarrier(value)
   if (Array.isArray(value)) return value.map(cloneValue)
   if (value instanceof Date) return new Date(value.getTime())
   if (isPlainObject(value)) {
@@ -106,8 +124,10 @@ export function cacheKeyFor(input: CookCacheKeyInput): string | null {
   })
   const subgraph = input.subgraph === undefined ? '' : stableFingerprint(input.subgraph)
   const round = input.round === undefined ? '' : stableFingerprint(input.round)
-  if (parameters === null || inputs === null || definition === null || subgraph === null || round === null) return null
-  return JSON.stringify([
+  const frameKeyed = input.definition.timeDependent && input.frame !== undefined
+  const frame = frameKeyed ? stableFingerprint(input.frame) : ''
+  if (parameters === null || inputs === null || definition === null || subgraph === null || round === null || frame === null) return null
+  const parts: unknown[] = [
     input.namespace,
     input.nodeId,
     input.nodeType,
@@ -119,7 +139,9 @@ export function cacheKeyFor(input: CookCacheKeyInput): string | null {
     inputs,
     subgraph,
     round,
-  ])
+  ]
+  if (frameKeyed) parts.push(frame)
+  return JSON.stringify(parts)
 }
 
 export class NodeCookCache {

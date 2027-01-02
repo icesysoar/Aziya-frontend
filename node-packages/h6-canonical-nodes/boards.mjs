@@ -28,6 +28,11 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
+/** 零件偏移：预览与真实面板同吃这一份（位置 translate + 落格框体 width/height 都由面板呈现，舞台只落格点） */
+function partOffsetsFor(nodeData) {
+  return isRecord(nodeData) && Array.isArray(nodeData.controlParts) ? nodeData.controlParts : undefined
+}
+
 function specLabel(type, presetId) {
   const ap = APPEARANCE[type]
   return (ap && ap.presets && ap.presets[presetId] && ap.presets[presetId].label) || (ap && ap.default && ap.default.label) || type
@@ -193,6 +198,91 @@ export function createBoardStore() {
       emit()
       return msg
     },
+    /**
+     * 只读输入口灌数（2027-01-01 DSH Houdini 化）：上游数据节点（如 dsh.sessions）经边递来真实会话行，
+     * 按 id 合并进共享 store —— 本地新增的会话保留，同名不改；activeId 空时选中首个非空白行。
+     * 行形状兼容 {id,name} 与 dsh 原始行 {sessionId,title,blank,updatedAt}。
+     * 返回是否有变更（无变更不 emit —— 输入口对象身份每次渲染都新，必须靠它断开 NodeContent 更新环）。
+     */
+    importSessions(rows) {
+      if (!Array.isArray(rows)) return false
+      let changed = false
+      for (const row of rows) {
+        if (!row || typeof row !== 'object') continue
+        const id = String(row.id ?? row.sessionId ?? '').trim()
+        if (!id) continue
+        const name = String(row.name ?? row.title ?? '').trim() || '未命名会话'
+        const updatedAt = Number(row.updatedAt ?? 0) || Date.now()
+        const existing = state.sessions.find((s) => s.id === id)
+        if (existing) {
+          if (existing.name !== name) { existing.name = name; changed = true }
+          if (updatedAt && existing.updatedAt !== updatedAt) { existing.updatedAt = updatedAt; changed = true }
+        } else {
+          state.sessions.push({ id, name, messages: [], updatedAt })
+          changed = true
+        }
+      }
+      if (!state.activeId && state.sessions.length) {
+        const pick = rows.find((r) => r && r.blank !== true && String(r.id ?? r.sessionId ?? '').trim()) || rows[0]
+        const pid = String(pick?.id ?? pick?.sessionId ?? '').trim()
+        if (pid && state.sessions.some((s) => s.id === pid)) state.activeId = pid
+        else state.activeId = state.sessions[0].id
+        changed = true
+      }
+      if (changed) emit()
+      return changed
+    },
+    /**
+     * 只读输入口灌数：上游（如 dsh.chat 的 CHAT 投影）递来语义消息，整批替换当前选中会话的消息列表。
+     * 消息形状兼容 {role,content,at} 与 dsh 投影 {role,text}；工具块退化为正文行。
+     * 本地输入栏刚发出、尚未落进上游事件流的 user 消息保留在尾部，不被重灌抹掉。
+     */
+    importMessages(list) {
+      if (!Array.isArray(list) || !list.length) return 0
+      const target = active() || newSession()
+      const mapped = []
+      for (const m of list) {
+        if (!m || typeof m !== 'object') continue
+        const role = ['user', 'assistant', 'system'].includes(String(m.role)) ? String(m.role) : 'assistant'
+        const content = String(m.content ?? m.text ?? '').trim() || (m.tool ? `[工具] ${String(m.tool.name || '')}` : '')
+        if (!content) continue
+        mapped.push({ id: nextId('h6_msg'), role, content, at: Number(m.at ?? 0) || Date.now() })
+      }
+      if (!mapped.length) return 0
+      const fingerprint = (arr) => arr.map((m) => `${m.role}:${m.content}`).join('\u0001')
+      const upstreamKeys = new Set(mapped.map((m) => `${m.role}:${m.content}`))
+      const localPending = (target.messages || []).filter((m) => m && m.role === 'user' && !upstreamKeys.has(`${m.role}:${m.content}`))
+      const merged = localPending.length ? mapped.concat(localPending) : mapped
+      if (fingerprint(target.messages) === fingerprint(merged)) return mapped.length
+      target.messages = merged
+      target.updatedAt = Date.now()
+      emit()
+      return mapped.length
+    },
+    /**
+     * Houdini 发送回路入口：输入栏板经边递来 SEND 消息，追加到当前选中会话。
+     * 同内容紧邻去重（composer 自身已写共享 store 时不再重复追加），返回新增消息或 null。
+     */
+    appendSent(payload) {
+      const content = String(payload?.content ?? '').trim()
+      if (!content) return null
+      const target = active() || newSession()
+      const last = target.messages[target.messages.length - 1]
+      if (last && last.role === 'user' && last.content === content) return null
+      const msg = {
+        id: nextId('h6_msg'),
+        role: 'user',
+        content,
+        at: Date.now(),
+        model: payload?.model ?? state.model,
+        agent: payload?.agent ?? state.agent,
+        auto: payload?.auto ?? state.auto,
+      }
+      target.messages.push(msg)
+      target.updatedAt = msg.at
+      emit()
+      return msg
+    },
   }
   return store
 }
@@ -316,8 +406,14 @@ export function createH6Boards(ctx) {
                   onSend: () => {
                     const msg = store.addMessage(node.draft)
                     if (!msg) return
-                    publish(node, { OUT: { role: 'user', content: msg.content, model: msg.model, agent: msg.agent, auto: msg.auto } })
+                    publish(node, { OUT: { role: 'user', content: msg.content, model: msg.model, agent: msg.agent, auto: msg.auto, at: msg.at } })
                     node.draft = ''
+                    // 发送回路业务侧触发（2027-01-01）：本地回显 + OUT 出口只是数据；
+                    // 真正的发送（包写契约，如 dsh.input.send → harness）由下游消费节点在
+                    // 重算时执行。与会话选中联动同一座桥：请求重算图，运行中壳自会拒绝重入。
+                    if (typeof node.onNodeEvent === 'function') {
+                      node.onNodeEvent({ kind: 'run-graph', nodeId: (node.node && node.node.id) || '', port: 'OUT' })
+                    }
                   },
                 },
             menu: plusHidden ? [] : tools.map((t) => {
@@ -384,8 +480,8 @@ export function createH6Boards(ctx) {
           }
           // 预览舞台拆零件：让输入栏每个按钮/文字/输入框都带 data-az-el 标记，供舞台逐个挂拖拽手柄
           if (nodeData && nodeData.hsStageParts === true) out.previewParts = true
-          // 零件偏移（舞台拖出来的位置）：真实节点/应用态/预览同吃这一份
-          if (nodeData && Array.isArray(nodeData.controlParts)) out.partOffsets = nodeData.controlParts
+          // 零件偏移（舞台拖出来的位置与落格框体）：真实节点/应用态/预览同吃这一份；落格尺寸由面板 width/height 呈现，内容不缩放
+          out.partOffsets = partOffsetsFor(nodeData)
           return out
         },
       },
@@ -395,6 +491,23 @@ export function createH6Boards(ctx) {
 
   const sessionList = defineComponent(base({
     name: 'H6BoardSessionList',
+    /* 只读输入口：上游 dsh.sessions 经边递 SESSIONS 真实行，灌进共享 store（与本地交互同源）；有变更才回发 SESSIONS 供下游 start 用。
+     * 指纹护栏：NodeContent 每次渲染都递新 inputs 对象（身份恒新），无指纹就等于每次渲染都灌一次 + 发布一次 → NodeContent 无限递归更新（2027-01-01 真机实测）。
+     * deep:true：重载后先挂载后运行的时序下，inputs 对象会被原地变更（引用不变），引用 watch 永不再触发 → 板灌不进数（2027-01-01 真机实测二连）；指纹护栏兜住 deep 带来的额外触发，空转成本一行字符串拼接。 */
+    watch: {
+      inputs: {
+        immediate: true,
+        deep: true,
+        handler(v) {
+          const rows = v && Array.isArray(v.SESSIONS) ? v.SESSIONS : null
+          if (!rows || !rows.length) return
+          const fp = rows.map((r) => `${String(r?.id ?? r?.sessionId ?? '')}:${String(r?.updatedAt ?? '')}`).join('|')
+          if (fp === this._lastSessFp) return
+          this._lastSessFp = fp
+          if (store.importSessions(rows)) publish(this, { SESSIONS: store.snapshot().sessions })
+        },
+      },
+    },
     render() {
       const style = this.skin()
       const s = style.sessionList
@@ -415,7 +528,14 @@ export function createH6Boards(ctx) {
           running: false,
           onSelect: () => {
             store.select(x.id)
-            publish(this, { OUT: store.active() })
+            // Houdini 选中联动（2027-01-01）：OUT 端口发布选中会话 id（STRING，与声明口一致），
+            // 再请宿主重跑一次图，让下游 dsh.chat 以该 id 重新取数 → CHAT 回流主对话板。
+            publish(this, { OUT: x.id })
+            try {
+              if (typeof this.onNodeEvent === 'function') {
+                this.onNodeEvent({ kind: 'run-graph', nodeId: (this.node && this.node.id) || '', port: 'OUT', value: x.id })
+              }
+            } catch (err) { /* 宿主没接这条桥时仅停留在本地选中 */ }
           },
         }))
         .filter((x) => !query || String(x.title).toLowerCase().includes(query))
@@ -442,7 +562,7 @@ export function createH6Boards(ctx) {
         nav,
         footer,
         barLabel: pickText('barLabel', s.parts.barLabel),
-        partOffsets: isRecord(this.node) && isRecord(this.node.data) ? this.node.data.controlParts : undefined,
+        partOffsets: partOffsetsFor(isRecord(this.node) ? this.node.data : undefined),
         title: pickText('title', this.titleOf(BOARD_TYPES.sessionList)),
         view: 'tasks',
         onSelectView: () => {},
@@ -470,6 +590,34 @@ export function createH6Boards(ctx) {
 
   const conversation = defineComponent(base({
     name: 'H6BoardConversation',
+    /* 只读输入口：上游 dsh.chat 经边递 CHAT 投影消息整批写入当前选中会话；
+     * 输入栏板经边递 SEND 用户消息追加到当前会话（Houdini 发送回路）；
+     * 两路各自指纹护栏，deep 兜原地变更、指纹断 NodeContent 递归环。 */
+    watch: {
+      inputs: {
+        immediate: true,
+        deep: true,
+        handler(v) {
+          const msgs = v && Array.isArray(v.CHAT) ? v.CHAT : null
+          if (msgs && msgs.length) {
+            const last = msgs[msgs.length - 1] || {}
+            const fp = `${msgs.length}:${String(last?.id ?? '')}:${String(last?.text ?? last?.content ?? '').slice(0, 64)}`
+            if (fp !== this._lastChatFp) {
+              this._lastChatFp = fp
+              store.importMessages(msgs)
+            }
+          }
+          const sent = v && v.SEND && typeof v.SEND === 'object' ? v.SEND : null
+          if (sent) {
+            const fp = `${String(sent.content ?? '')}:${String(sent.at ?? '')}`
+            if (fp !== this._lastSendFp) {
+              this._lastSendFp = fp
+              store.appendSent(sent)
+            }
+          }
+        },
+      },
+    },
     render() {
       const style = this.skin()
       const conv = style.conversation
@@ -511,13 +659,13 @@ export function createH6Boards(ctx) {
         activeTab: conv.activeTab,
         title: typeof text.title === 'string' ? text.title : this.titleOf(BOARD_TYPES.conversation),
         badge: style.badge,
-        partOffsets: isRecord(this.node) && isRecord(this.node.data) ? this.node.data.controlParts : undefined,
+        partOffsets: partOffsetsFor(isRecord(this.node) ? this.node.data : undefined),
         emptyText: typeof text.emptyText === 'string' ? text.emptyText : conv.emptyText,
         welcome,
         ideShortcuts,
         onSuggestion: (_id, title) => {
           const msg = store.addMessage(String(title || ''))
-          if (msg) publish(this, { OUT: { role: 'user', content: msg.content, model: msg.model, agent: msg.agent, auto: msg.auto } })
+          if (msg) publish(this, { OUT: { role: 'user', content: msg.content, model: msg.model, agent: msg.agent, auto: msg.auto, at: msg.at } })
         },
         messages,
       }))
@@ -595,7 +743,7 @@ export function createH6Boards(ctx) {
         skin: style.skin,
         parts: s.parts,
         brand: s.parts.brand,
-        partOffsets: isRecord(this.node) && isRecord(this.node.data) ? this.node.data.controlParts : undefined,
+        partOffsets: partOffsetsFor(isRecord(this.node) ? this.node.data : undefined),
         tabs,
         activeTab,
         title: typeof text.title === 'string' ? text.title : this.titleOf(BOARD_TYPES.context),

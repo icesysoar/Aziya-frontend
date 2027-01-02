@@ -150,6 +150,7 @@ import { startShellAutomationRendererBridge } from './shell-automation-bridge.ts
 import { adoptDiskPackages, registerAllPackages } from '../node-packages/index.ts'
 import { isLightBootEntry } from './sys-boot-entry.ts'
 import { registerComfyPortTypes } from '../node-packages/comfy/core/comfy-comfyui-port-types.ts'
+import { registerCarrierNodes } from './core-carrier-nodes.ts'
 // 批次 4 触控：一次安装统一长按委托，所有既有右键菜单自动支持触屏长按 500ms
 import { installLongPressContextMenu } from './core-long-press.ts'
 /** 启动屏的真实步数：进度条只认「已完成几步 / 一共几步」，不认按时间摊的百分比 */
@@ -193,6 +194,8 @@ void (async () => {
   bootStage('装载节点包（扫描外置包、注册节点定义）…', 4, bootTotal, facts.join(' · '))
   // 节点包两条来源，二选一（第三步）：默认 bundled = 今天的老路径（编译期包表）；external = 预览/装机包，去外置目录扫（空目录 ⇒ 一个都不装，屏上 0/0）；应用壳（2026-11-27）：七类媒体端口类型（IMAGE/MASK/AUDIO/VIDEO…）由 registerComfyPortTypes()；运行期注入共享 PORT_TYPES —— 原壳里这一步寄居在 dsh-workflow/model-monitor 两个工作流包内；壳移除工作流后无人注册 ⇒ 首个引用 media 端口的基础设施包（canvas-board）校验失败并级联卸载；端口契约属于壳的「节点外观」基础设施，装载任何能力包之前必须先就位（幂等，重复调用无副作用）
   registerComfyPortTypes()
+  // 壳级通用载体节点池（D2 读侧接线）：与包档无关的基础设施，包装载前先就位（幂等，重复调用只覆盖告警）
+  registerCarrierNodes()
   const pkgCfg = (window as unknown as { __ICESY_CONFIG__?: { nodePackagesMode?: string; httpBase?: string; token?: string } }).__ICESY_CONFIG__ || {}
   let externalLoaded = 0
   // 界面日志落盘提前到包扫盘之前：启动期被拦/被忽略的包原因也要落 <私有根>/logs/ui-YYYY-MM-DD.log，Agent 才能事后读到（原先开在扫盘之后，早期失败只在内存）

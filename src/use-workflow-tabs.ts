@@ -219,6 +219,8 @@ function nodeSig(n: any) {
     n?.id, n?.type,
     d.nodeType ?? null, d.title ?? null, d.color ?? null,
     d.form ?? null, d.blueprintId ?? null, d.widgetValues ?? null,
+    // DIY 外观属内容性元数据：改动须触发页签未保存星标（否则用户点选改完外观不知未上盘）
+    d.diyAppearance ?? null,
     d.collapsed ? 1 : 0,
     sub ? [sub.inputs ?? null, sub.outputs ?? null] : null,
   ]

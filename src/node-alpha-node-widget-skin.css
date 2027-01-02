@@ -1144,3 +1144,38 @@ select option {
   color: var(--an-muted-foreground);
   font-size: var(--an-text-sm);
 }
+
+/* ───────────────────────────────────────────────────────────────────────────
+ * AnRamp 渐变（票 10E）—— 组件在 node-ramp.ts，登记在 core-registry.ts 的 ramp 型。
+ * 值 = Houdini RGB ramp 同款扁平浮点串（n,pos,r,g,b,...）。
+ * 形状 = 一条渐变条 + 锚点把手：点条加点（取线性插值色）、拖把手移位、双击删点（≥2 守门）。
+ * 锚点自身色是**数据**（来自契约串），不是主题色 —— 主题只管描边/圆角/几何，全走 --an-*。 */
+.an-ramp {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+}
+.an-ramp__strip {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: var(--an-widget-h, 28px);      /* 同一行的 number/select 一档 */
+  border-radius: var(--an-radius-md);
+  border: 1px solid var(--an-divider);
+  overflow: hidden;
+  cursor: copy;
+}
+.an-ramp__stop {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: var(--an-btn-icon-size, 22px);
+  height: var(--an-btn-icon-size, 22px);
+  padding: 0;
+  border: 1px solid var(--an-card-foreground);
+  border-radius: var(--an-radius-sm, 6px);
+  cursor: grab;
+}
+.an-ramp__stop:disabled { cursor: not-allowed; opacity: 0.6; }
+.an-ramp__stop:focus-visible { outline: 1px solid var(--an-primary); }
+.an-ramp--disabled .an-ramp__strip { cursor: not-allowed; opacity: 0.6; }

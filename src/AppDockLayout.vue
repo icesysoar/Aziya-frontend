@@ -25,7 +25,7 @@ import { BREAKPOINTS, clampDockSideWidth, compactDockColumnWidths } from './core
 // 应用块查找：nodeId 可按 id / type / title 解析，收在暂存区的也能恢复（纯函数，见 app-block-resolve.ts）
 import { resolveAppBlockId } from './app-block-resolve.ts'
 import {
-  canPersistDockLayout, dockZoneFromRects, prepareDockLayoutRestore, resolveDockViewport,
+  canPersistDockLayout, createHostViewportCache, dockZoneFromRects, prepareDockLayoutRestore,
 } from './core-dock-layout-stability.ts'
 import {
   readZoneRecord, withZoneRecord, mergeZoneRecord, isTornLayout,
@@ -273,7 +273,13 @@ function scheduleRailsCheck(): void {
 }
 
 /* 面板 → 几何切面（左/中/右）；⚠️ 为什么必须按渲染几何、不能按树结构：dockview 的「列」是**二维网格；（branch 的方向按深度交替横竖），实测聊天页左切面有 3 个组、分别位于；树深 1/2/4 —— 按「列层子树」摘取必然漏掉不在同一棵子树里的那些行；（用户原话：中栏分上下两行时，下面那行被忽略）；「整栏 Y 轴」的唯一正确定义 = 贴住容器左/右边界的组集合 */
+/* M4-c：同一轮对账里 zoneOfPanelKey 会对每个板块调用 panelSlices()，
+ * 每次全量 getBoundingClientRect 强迫同步布局。几何在「树变更 / 视口变更」之间不变，
+ * 故按轮缓存一份切面；treeOp、ResizeObserver、窗口 resize 使缓存失效。 */
+let panelSlicesCache: Map<string, RailZone> | null = null
+function invalidatePanelSlices(): void { panelSlicesCache = null }
 function panelSlices(): Map<string, RailZone> {
+  if (panelSlicesCache) return panelSlicesCache
   const m = new Map<string, RailZone>()
   const api = apiRef.value
   const host = rootEl.value?.getBoundingClientRect()
@@ -286,6 +292,7 @@ function panelSlices(): Map<string, RailZone> {
     const zone = dockZoneFromRects(host, r)
     if (zone) m.set(String(p.id), zone)
   }
+  panelSlicesCache = m
   return m
 }
 
@@ -346,6 +353,7 @@ function applyCollapse(collapsed: { left: boolean; right: boolean }): void {
   try {
     const anyHidden = collapsed.left || collapsed.right
     if (anyHidden && !restSnap) {
+      invalidatePanelSlices()
       const slices = panelSlices()
       /* ⚠️ 没有真板块 ⇒ 算不出几何切面 ⇒ 静息快照建不起来；这一档（工作区只有占位骨架 —— 空工作区的默认形态）里，**摘栏实际是；ensureRails 干的**：它按 `collapsed` 把该侧的占位 removePanel 掉；快照缺失的代价在**展开**那一步爆：见下面 no-op 分支的注释 */
       if (!slices.size) { syncLayout(); return }
@@ -400,20 +408,15 @@ const apiRef = ref<DockApiLike | null>(null)
 const dockReady = ref(false)
 const rootEl = ref<HTMLElement | null>(null)
 const stashRef = ref<any>(null)
-let lastHostWidth = 0
-let lastHostHeight = 0
+/* M4-c 呈现层：一轮布局对账会调 hostViewport() 数十次；直读 clientWidth/clientHeight
+ * 会强迫 Chromium 同步重排（149 气泡真机 CPU profile 实测占全图运行 ~34%）。
+ * 尺寸改由 ResizeObserver 推送进缓存，热路径只读缓存；冷启动 mount 时补一次 prime()。 */
+const viewportCache = createHostViewportCache(
+  () => ({ width: rootEl.value?.clientWidth || 0, height: rootEl.value?.clientHeight || 0 }),
+  () => ({ width: window.innerWidth, height: window.innerHeight }),
+)
 function hostViewport(): { width: number; height: number } {
-  const size = resolveDockViewport(
-    rootEl.value?.clientWidth || 0,
-    rootEl.value?.clientHeight || 0,
-    lastHostWidth,
-    lastHostHeight,
-    window.innerWidth,
-    window.innerHeight,
-  )
-  if ((rootEl.value?.clientWidth || 0) > 0) lastHostWidth = size.width
-  if ((rootEl.value?.clientHeight || 0) > 0) lastHostHeight = size.height
-  return size
+  return viewportCache.read()
 }
 
 // 快照住 ui-state 白名单键（盘上真相源 .aziya/settings/ui-state.json, LS 只是离线兜底；—— CLAUDE.md §2.4）, 单槽覆盖式。dock 树里面板 id = 节点 id, 跨工作流还原时暂存；名单按当前图过滤、树里多出的面板由 reconcile 摘除 —— 不会把别图节点塞进本图
@@ -520,10 +523,13 @@ let dockResizeObserver: ResizeObserver | null = null
 onMounted(async () => {
   await nextTick()
   dockMountable.value = true
+  viewportCache.prime()
   if (rootEl.value && typeof ResizeObserver === 'function') {
-    dockResizeObserver = new ResizeObserver(() => {
+    dockResizeObserver = new ResizeObserver((entries) => {
       if (!rootEl.value) return
-      hostViewport()
+      const box = entries[0]?.contentRect
+      viewportCache.observe(box?.width || 0, box?.height || 0)
+      invalidatePanelSlices()
       if (layoutMeasurePending && hasDockMeasurements()) {
         if (layoutMeasureTimer != null) window.clearTimeout(layoutMeasureTimer)
         layoutMeasureTimer = window.setTimeout(() => {
@@ -582,12 +588,13 @@ function isUnchangedViewportReflow(api: DockApiLike): boolean {
 }
 function canPersistCurrentLayout(): boolean {
   const root = rootEl.value
-  if (!root) return false
+  if (!root || !viewportCache.hasMeasurement()) return false
   const style = getComputedStyle(root)
-  return canPersistDockLayout(root.clientWidth, root.clientHeight, style.display, style.visibility)
+  const size = viewportCache.read()
+  return canPersistDockLayout(size.width, size.height, style.display, style.visibility)
 }
 function hasDockMeasurements(): boolean {
-  return !!(rootEl.value && rootEl.value.clientWidth > 0 && rootEl.value.clientHeight > 0)
+  return !!(rootEl.value && viewportCache.hasMeasurement())
 }
 
 const panelId = (nodeId: string) => `panel:${nodeId}`
@@ -632,7 +639,7 @@ const lastOpPanelIds = new Set<string>()
 function treeOp(fn: () => void): void {
   const before = apiRef.value ? apiRef.value.panels.map((p) => p.id) : []
   treeOpDepth++
-  try { fn() } finally { treeOpDepth-- }
+  try { fn() } finally { treeOpDepth--; invalidatePanelSlices() }
   lastTreeOpEnd = Date.now()
   lastOpPanelIds.clear()
   for (const id of before) lastOpPanelIds.add(id)
@@ -1358,6 +1365,7 @@ function applyCompactColumns(): void {
 }
 
 function onViewportResize(): void {
+  invalidatePanelSlices()
   const w = hostViewport().width
   // 只对宽度变化重排（高度不影响列宽）；8px 内的抖动不重排，免得每帧重建布局
   if (Math.abs(w - lastRefitW) < 8) return

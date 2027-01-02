@@ -14,6 +14,8 @@ import { nodePackagesMode } from './node-package-host.ts'
 import { executionLogs, nodeStatus, nodeErrorText, nodeRuntime, outputsOf } from './core-execution-status.ts'
 // B01 固定 8 状态判据（与节点瓦片、运行条共用同一份）
 import { resolveNodeGraphStatus } from './node-graph-status.ts'
+// 后端地址单一真源：隔离实例由 preload 注入 window.__ICESY_CONFIG__，渲染层 process.env.MOCK_PORT 恒为空对象
+import { resolveConfig } from './core-connection-config.ts'
 
 declare const __APP_VERSION__: string
 const APP_VERSION = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
@@ -39,7 +41,7 @@ export interface ShellCanvasAutomationHost {
   snapshot: () => ShellGraphSnapshot
   catalog: (query?: string) => ShellNodeCatalogEntry[]
   addNode: (input: { type: string; x?: number; y?: number; widgets?: Record<string, unknown> }) => string
-  updateNode: (input: { nodeId: string; widgets?: Record<string, unknown>; position?: { x: number; y: number } }) => void
+  updateNode: (input: { nodeId: string; widgets?: Record<string, unknown>; position?: { x: number; y: number }; boardOnly?: boolean }) => void
   removeNode: (nodeId: string) => void
   setNodeEnabled: (input: { nodeId: string; enabled: boolean }) => void
   portsOf: (input: { nodeId?: string; type?: string }) => {
@@ -443,8 +445,9 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
   }
 
   if (command === 'shell_review_run') {
-    const isFile2 = typeof window !== 'undefined' && window.location.protocol === 'file:'
-    const rbase = typeof window === 'undefined' || isFile2 ? `http://127.0.0.1:${Number(process.env.MOCK_PORT) || 8201}` : ''
+    // 一律取连接配置真源（Electron 注入 / dev URL / 默认），不硬编码 8201、也不读渲染层不可见的 process.env.MOCK_PORT；
+    // 隔离实例（非 8201）过去因打向 8201 直接 Failed to fetch，自审闸形同虚设。
+    const rbase = resolveConfig().httpBase.replace(/\/+$/, '')
     // 命令数校验在服务端自助完成：服务端读 AGENTS.md 声明数与真表长度比。
     // 旧版这里把两个参数都填 SHELL_AUTOMATION_TOOLS.length（自比较假闸，永远相等）——已移除，
     // 避免前端传的「声明数」冒充真实声明（shell-review-checks.ts 是真判据）。
@@ -562,6 +565,7 @@ async function invokeCommand(command: ShellAutomationCommand, rawArgs: unknown):
       ...(args.position && typeof args.position === 'object' && !Array.isArray(args.position)
         ? { position: { x: Number((args.position as { x?: unknown }).x), y: Number((args.position as { y?: unknown }).y) } }
         : {}),
+      ...(typeof args.boardOnly === 'boolean' ? { boardOnly: args.boardOnly } : {}),
     })
     return { nodeId: String(args.nodeId), ...changed() }
   }
