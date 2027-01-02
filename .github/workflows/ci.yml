@@ -44,6 +44,9 @@ jobs:
       - name: 文档规则闸（端口白名单 / 幽灵命令 / 命令数防漂 / 栏均衡基线）
         run: node src/dev-vitest-run.ts agent-doc-rules core-zone-balance --cache=false
 
+      - name: PR 追溯闸（提交必须挂 Issue 号 / 发版 / 分支同步，CLAUDE.md §4.2.1）
+        run: npm run check:pr-trace
+
       - name: 全量单测
         run: npm test
 
