@@ -25,6 +25,7 @@ export const SHORTCUT_WHITELIST: readonly ShortcutWhitelistEntry[] = [
   { file: 'src/node-select.ts', reason: '下拉选择控件的方向键/Enter/Esc 导航监听' },
   { file: 'src/ui-overlay-manager.ts', reason: '浮层管理器统一 Esc 关闭监听（外点/Esc/互斥唯一出处）' },
   { file: 'src/node-slider.ts', reason: '滑块控件的方向键/Home/End 调节监听' },
+  { file: 'src/node-ramp.ts', reason: 'Ramp 渐变编辑器锚点方向键微调的控件监听，非全局快捷键' },
   { file: 'src/node-subgraph-io-node.ts', reason: 'Enter/Esc 结束内联编辑的控件监听' },
   { file: 'src/node-toggle.ts', reason: 'Space/Enter 激活开关控件的可访问性监听' },
   { file: 'src/SettingsModal.vue', reason: '全局设置弹窗 Esc 关闭监听（只读未提交文件）' },
