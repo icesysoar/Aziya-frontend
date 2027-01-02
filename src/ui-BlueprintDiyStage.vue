@@ -9,14 +9,15 @@
     <div class="bds-bar">
       <button
         type="button"
-        class="bds-btn"
+        class="bds-btn azb__btn an-control-btn"
+        data-shell-control="button"
         :class="{ 'is-on': pickMode }"
         data-bds-pick-toggle
-        :title="pickMode ? '点击舞台内任意元素直接改它的外观；关闭后可正常点击内部按钮' : '开启后点击舞台元素改外观'"
+        :title="pickMode ? '换装模式开启中：点击界面元素直接换零件皮肤；关闭后可正常点击使用内部按钮' : '开启后可点击舞台元素换装'"
         @click="pickMode = !pickMode"
-      >{{ pickMode ? '点选改外观：开' : '点选改外观：关' }}</button>
-      <span class="bds-hint">{{ pickedSelector ? '已选中内部元素（下方改造型）' : '点击舞台里的卡片 / 按钮 / 输入框即可改它' }}</span>
-      <button v-if="pickedSelector" type="button" class="bds-btn bds-btn--ghost" data-bds-clear-pick @click="clearPick">取消选中</button>
+      >{{ pickMode ? '换装模式：开（点哪换哪）' : '换装模式：关（可试用界面）' }}</button>
+      <span class="bds-hint">{{ pickedSelector ? '已选中零件，在下方一键换皮肤' : '点下面界面里的按钮 / 卡片 / 文字，就能给它换样式' }}</span>
+      <button v-if="pickedSelector" type="button" class="bds-btn bds-btn--ghost azb__btn an-control-btn" data-shell-control="button" data-bds-clear-pick @click="clearPick">取消选中</button>
     </div>
 
     <div ref="canvasRef" class="bds-canvas" :data-zone="zoneOfNode(node)" :data-diy-scope="String(node.id)" data-bds-canvas @click.capture="onCanvasClick" @mouseover.capture="onCanvasOver" @mouseleave="hoverStyle = null">
@@ -36,6 +37,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { NodePagePanel } from './node-content.ts'
 import { layoutOf } from './node-capability.ts'
 import { selectorForElement, styleSummaryOf } from './stage-element-selector.ts'
+import { detectPartKind, groupSelectorForElement, partLabelOf } from './core-diy-parts.ts'
 
 const props = defineProps<{
   node: { id: string; type?: string; data?: Record<string, any>; [k: string]: any }
@@ -119,7 +121,13 @@ function onCanvasClick(e: MouseEvent): void {
   lastPickedEl = target
   const r = target.getBoundingClientRect()
   pickedRect.value = { l: r.left, t: r.top, w: r.width, h: r.height }
-  emit('select-selector', sel, styleSummaryOf(target))
+  const kind = detectPartKind(target)
+  emit('select-selector', sel, {
+    ...styleSummaryOf(target),
+    partKind: kind,
+    partLabel: partLabelOf(target, kind),
+    groupSelector: groupSelectorForElement(target, root),
+  })
 }
 
 function onCanvasOver(e: MouseEvent): void {
@@ -189,8 +197,8 @@ onBeforeUnmount(() => {
 /* 与应用模式 ui-DockNodePanel 同一满幅几何：原尺寸不缩放，内部超高自滚 */
 .bds-canvas {
   width: 100%;
-  height: 430px;
-  min-height: 240px;
+  height: 320px;
+  min-height: 220px;
   display: flex;
   flex-direction: column;
   overflow: hidden;

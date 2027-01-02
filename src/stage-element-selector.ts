@@ -71,6 +71,9 @@ export function selectorForElement(target: Element | null, rootEl: Element | nul
   return out
 }
 
+/** 「改所有同类零件」选择器：复用通用零件分类器的同款零件分组规则（无业务硬编码） */
+export { groupSelectorForElement } from './core-diy-parts.ts'
+
 /** 从目标元素读取造型摘要（供编辑器展示当前值与做加减运算） */
 export function styleSummaryOf(el: Element | null): Record<string, string> {
   if (!el || typeof getComputedStyle !== 'function') return {}
@@ -83,5 +86,9 @@ export function styleSummaryOf(el: Element | null): Record<string, string> {
     backgroundColor: cs.backgroundColor || '',
     color: cs.color || '',
     borderWidth: cs.borderWidth || '',
+    fontWeight: cs.fontWeight || '',
+    textAlign: cs.textAlign || '',
+    lineHeight: cs.lineHeight || '',
+    marginBottom: cs.marginBottom || '',
   }
 }

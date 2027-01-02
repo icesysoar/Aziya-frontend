@@ -80,7 +80,7 @@ afterEach(() => {
 describe('参数页真应用布局舞台：同源 ui.appLayout + 真实节点，无假预览', () => {
   it('1. 页签为 参数/信息/设置；参数页默认挂单蓝图板块 DIY 舞台，整体布局二级切换挂真 appLayout 舞台', async () => {
     const w = mountPanel()
-    expect(w.findAll('.rsp-tab').map((b) => b.text())).toEqual(['参数', '信息', '设置'])
+    expect(w.findAll('.rsp-tab').map((b) => b.text())).toEqual(['参数', 'DIY', '信息', '设置'])
     expect(w.find('.rsp-tab.is-on').text()).toBe('参数')
     expect(w.find('[data-rsp-hda-stage]').exists()).toBe(true)
     expect(w.find('[data-rsp-blueprint-stage]').exists()).toBe(true)
@@ -188,7 +188,7 @@ describe('参数页真应用布局舞台：同源 ui.appLayout + 真实节点，
 
   it('8. 切到信息页时舞台退场且不重复挂节点内容预览', async () => {
     const w = mountPanel()
-    await w.findAll('.rsp-tab')[1].trigger('click')
+    await w.findAll('.rsp-tab').find((b) => b.text() === '信息')!.trigger('click')
     expect(w.find('.rsp-tab.is-on').text()).toBe('信息')
     expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
     expect(w.find('.rsp-nodeview').exists()).toBe(false)

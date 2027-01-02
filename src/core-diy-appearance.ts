@@ -23,6 +23,8 @@ const MAX_DECLS_PER_RULE = 80
 
 const CSS_PROP_RE = /^-?[a-zA-Z][a-zA-Z0-9-]*$/
 const SHELL_TOKEN_VAR_RE = /^var\(--an-[a-z0-9-]+\)$/
+// 壳历史遗留别名：--an-bg 从未在壳 CSS 定义（引用它会解析成透明 rgba(0,0,0,0)），统一归并到真实基底 token
+const LEGACY_TOKEN_REF_MAP: Record<string, string> = { 'var(--an-bg)': 'var(--an-background)' }
 const SHELL_TOKEN_NAME_RE = /^--an-[a-z0-9-]+$/
 const RAW_COLOR_RE = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lch|lab|hwb)\s*\(|\b(?:red|blue|green|white|black|yellow|purple|orange|gray|grey|pink|brown|cyan|magenta)\b/i
 
@@ -52,7 +54,10 @@ export function sanitizeDiyCssValue(prop: string, raw: unknown): string | null {
   const v = String(raw).trim()
   if (!v || v.length > MAX_VALUE_LEN) return null
   if (/[{};]|@import|expression\s*\(|javascript\s*:|<\/?/i.test(v)) return null
-  if (isDiyColorProp(prop)) return SHELL_TOKEN_VAR_RE.test(v) ? v : null
+  if (isDiyColorProp(prop)) {
+    if (!SHELL_TOKEN_VAR_RE.test(v)) return null
+    return LEGACY_TOKEN_REF_MAP[v] ?? v
+  }
   if (RAW_COLOR_RE.test(v)) return null
   return v
 }
@@ -79,7 +84,8 @@ function sanitizeTokens(raw: unknown): Record<string, string> {
     if (!SHELL_TOKEN_NAME_RE.test(k)) continue
     // 颜色与壳 token 映射一律只允许 var(--an-*) 值，保证只换壳内层级/角色，不引外部色值
     if (typeof v !== 'string' || !SHELL_TOKEN_VAR_RE.test(v.trim())) continue
-    out[k] = v.trim()
+    const tv = v.trim()
+    out[k] = LEGACY_TOKEN_REF_MAP[tv] ?? tv
   }
   return out
 }

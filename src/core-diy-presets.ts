@@ -24,13 +24,13 @@ function buildDshShapeSpec(): DiyAppearanceSpec {
   return {
     version: 1,
     tokens: {
-      '--an-card': 'var(--an-bg)',
+      '--an-card': 'var(--an-background)',
       '--an-bg-soft': 'var(--an-muted)',
-      '--an-wb-surface': 'var(--an-bg)',
+      '--an-wb-surface': 'var(--an-background)',
       '--an-wb-card': 'var(--an-card)',
     },
     root: {
-      background: 'var(--an-bg)',
+      background: 'var(--an-background)',
       color: 'var(--an-card-foreground)',
       'font-family': "var(--an-font-sans, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif)",
       'font-size': 'var(--an-text-sm)',

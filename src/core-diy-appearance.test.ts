@@ -171,4 +171,21 @@ describe('core-diy-appearance 通用造型引擎', () => {
     const body = src.slice(src.indexOf('function nodeSig('), src.indexOf('function groupSig('))
     expect(body).toContain('d.diyAppearance ?? null')
   })
+
+  it('8. 存量方案里的历史假 token var(--an-bg) 在清洗与编译时归并到 var(--an-background)（修面板透明）', () => {
+    const spec = normalizeDiyAppearance({
+      version: 1,
+      tokens: { '--an-card': 'var(--an-bg)' },
+      root: { background: 'var(--an-bg)' },
+      rules: { '.card': { 'background-color': 'var(--an-bg)' } },
+      css: '.box { background: var(--an-bg); }',
+    })
+    expect(spec?.tokens?.['--an-card']).toBe('var(--an-background)')
+    expect(spec?.root?.background).toBe('var(--an-background)')
+    expect(spec?.rules?.['.card']?.['background-color']).toBe('var(--an-background)')
+    const css = compileDiyAppearanceCss(spec, 'n_x')
+    expect(css).toContain('background:var(--an-background)')
+    expect(css).toContain('background-color:var(--an-background)')
+    expect(css).not.toContain('var(--an-bg)')
+  })
 })

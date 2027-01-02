@@ -24,6 +24,7 @@ import AppLayoutStage from './ui-AppLayoutStage.vue'
 import BlueprintDiyStage from './ui-BlueprintDiyStage.vue'
 import { buildInitialStageLayout, computeStageGeometry, nodeIdOfPanelId } from './hda-app-stage-model.ts'
 import DiyAppearanceEditor from './ui-DiyAppearanceEditor.vue'
+import NodeDiyPanel from './ui-NodeDiyPanel.vue'
 import { syncDiyAppearanceStyles } from './core-diy-appearance-runtime.ts'
 import { APP_LAYOUT_VERSION, isPresetLocked } from './core-zone-record.ts'
 import { createLayoutAside, resolveLayoutToRestore } from './layout-policy.ts'
@@ -393,6 +394,25 @@ function onBlueprintDiyUpdate(next: Record<string, unknown> | null): void {
   if (!target) return
   emit('update-node-meta', String(target.id), { diyAppearance: next })
 }
+/* ── 全节点通用「DIY」页签：不依赖 appPreview / 应用布局，任意单节点都能点选换零件 ── */
+const diyPoolNodes = computed<Array<{ id: string; type?: string; data?: Record<string, any>; [k: string]: any }>>(() => {
+  const selfId = props.blueprintSelf?.node?.id != null ? String(props.blueprintSelf.node.id) : ''
+  const subjId = subjectNode.value ? String(subjectNode.value.id) : ''
+  // HDA 内选中内部子节点时，候选只给内部节点，不把外层 HDA 容器混进目标下拉
+  const pool = (selfId && subjId && selfId !== subjId)
+    ? stageNodePool.value.filter((n) => String(n.id) !== selfId)
+    : stageNodePool.value
+  return pool.map((n) => ({ ...(n as any), id: String((n as any).id) }))
+})
+const diyInitialNodeId = computed(() => {
+  if (subjectNode.value) return String(subjectNode.value.id)
+  if (blueprintTargetNode.value) return String(blueprintTargetNode.value.id)
+  return diyPoolNodes.value[0] ? String(diyPoolNodes.value[0].id) : ''
+})
+function onDiyTabUpdate(nodeId: string, next: Record<string, unknown> | null): void {
+  if (!nodeId) return
+  emit('update-node-meta', nodeId, { diyAppearance: next })
+}
 function onBlueprintParamSet(key: string, val: unknown): void {
   const n = blueprintTargetNode.value
   if (!n) return
@@ -549,12 +569,14 @@ const tabs = computed(() => {
     // 蓝图自有属性 / 应用板块布局：外观/外观预览两页已砍，参数统一进「参数」页（默认出板块 DIY 舞台）
     if (hasAppPreview.value || showAppStage.value) {
       list.push({ label: '参数', value: 'parameters' })
+      if (diyPoolNodes.value.length) list.push({ label: 'DIY', value: 'diy' })
       if (subjectNode.value) {
         list.push({ label: '信息', value: 'info' })
         list.push({ label: '设置', value: 'settings' })
       }
     } else if (hasSelection) {
       list.push({ label: '参数', value: 'parameters' })
+      if (diyPoolNodes.value.length) list.push({ label: 'DIY', value: 'diy' })
       if (subjectNode.value) {
         list.push({ label: '信息', value: 'info' })
         // 设置升级为真 tab（节点颜色 + 忽略）—— 与 ComfyUI 的 参数/信息/ 设置 三档同构
@@ -582,7 +604,7 @@ watch(showAppStage, (on) => { if (on && activeTab.value === 'nodes') activeTab.v
 watch(() => selectedNodes.value.map((n) => n.id).join('|'), (sig) => {
   if (props.panelMode !== 'node') return
   if (!sig) {
-    if (['parameters', 'info', 'settings', 'style', 'appearance'].includes(activeTab.value) && !hasAppPreview.value && !showAppStage.value) activeTab.value = 'nodes'
+    if (['parameters', 'info', 'settings', 'style', 'appearance', 'diy'].includes(activeTab.value) && !hasAppPreview.value && !showAppStage.value) activeTab.value = 'nodes'
     else if (activeTab.value === 'style' || activeTab.value === 'appearance') activeTab.value = 'parameters'
   } else if (activeTab.value === 'nodes' || activeTab.value === 'appearance' || activeTab.value === 'style') {
     activeTab.value = 'parameters'
@@ -868,7 +890,7 @@ function onParmInfoClick(ev: MouseEvent): void {
 /* 面板字段 = 包自己声明的那几格，**不自动补齐**；为什么不补（当场量过再收回来的）：把"包没列进 panel.fields 的输入口"一律补成行；实测会一次给 165 型的属性栏长出 370 行（绝大多数是 `dry_run` / `on_error` 这类通用开关）——；那不是"接口少了"，那是把包作者刻意不展示的档位摊到每一颗节点上；而这些口**照样连得上**：换算表（`targetHandleOf` / `portTargets`）是从 `ports.input` 全量推的；与面板画不画那一格无关；画布上那块卡自己画的每一行又都带着 `data-port`（见；`port-landing-coverage.test.ts`）⇒ 屏上永远有一处能落 */
 const capFields = computed<PanelField[]>(() => (activeCapPanel.value?.fields || []) as PanelField[])
 /* 有**渲染得出来的**行才摆搜索框 —— 与参数树同一份事实，不另算（§1.6 无落点不摆控件） */
-const showParamSearch = computed(() => hpeParms.value.length > 0)
+const showParamSearch = computed(() => (activeTab.value === 'parameters' || activeTab.value === 'board') && hpeParms.value.length > 0)
 // 票 10A：参数面板密度档（紧凑/舒适），档位词与持久化唯一出处 = hpe-density.ts
 const hpeDensity = ref<HpeDensity>(loadHpeDensity())
 function onToggleHpeDensity(): void {
@@ -1631,6 +1653,15 @@ const MdText = defineComponent({
         <PanelFrameEmpty v-else-if="panelMode !== 'node' && !selectedBlock" class="rsp-empty" text="未选中任何板块" />
         </template>
       </template>
+
+      <!-- 全节点通用 DIY 换装页：所有类型节点都能选零件一键换皮肤 -->
+      <NodeDiyPanel
+        v-if="activeTab === 'diy' && panelMode === 'node' && diyPoolNodes.length"
+        :nodes="diyPoolNodes"
+        :node-defs="props.nodeDefs"
+        :initial-node-id="diyInitialNodeId"
+        @update-diy="onDiyTabUpdate"
+      />
 
       <!-- 信息 -->
       <div v-if="activeTab === 'info'" class="rsp-info">

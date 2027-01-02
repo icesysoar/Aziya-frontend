@@ -261,7 +261,7 @@ describe('Three-pane placement', () => {
     expect(w.find('[data-als-empty]').exists()).toBe(true)
     await w.find('[data-als-init]').trigger('click')
     expect(w.findAllComponents(NodePagePanel).length).toBeGreaterThan(0)
-    expect(w.findAll('.rsp-tab').map((e) => e.text().trim())).toEqual(['参数', '信息', '设置'])
+    expect(w.findAll('.rsp-tab').map((e) => e.text().trim())).toEqual(['参数', 'DIY', '信息', '设置'])
     w.unmount()
   })
 
@@ -312,7 +312,7 @@ describe('Blueprint self properties routing (A1-C3, F2)', () => {
         renderAppBlock,
       },
     })
-    expect(tabLabels(w)).toEqual(['参数', '信息', '设置'])
+    expect(tabLabels(w)).toEqual(['参数', 'DIY', '信息', '设置'])
     expect(w.find('.rsp-tab.is-on').text().trim()).toBe('参数')
     expect(w.find('[data-rsp-hda-stage]').exists()).toBe(true)
     expect(w.findAllComponents(NodePagePanel)).toHaveLength(1)
@@ -335,7 +335,7 @@ describe('Blueprint self properties routing (A1-C3, F2)', () => {
     })
     expect(w.text()).not.toContain('工作流概览')
     expect(w.text()).toContain('蓝图属性')
-    expect(tabLabels(w)).toEqual(['参数', '信息', '设置'])
+    expect(tabLabels(w)).toEqual(['参数', 'DIY', '信息', '设置'])
     expect(w.find('[data-rsp-hda-stage]').exists()).toBe(true)
     expect(w.findComponent(NodePagePanel).props('node')?.id).toBe('wb_list_1')
     w.unmount()
@@ -351,7 +351,8 @@ describe('Blueprint self properties routing (A1-C3, F2)', () => {
         renderAppBlock,
       },
     })
-    expect(tabLabels(w)).toEqual(['参数', '信息', '设置'])
+    // 通用 DIY 页签对所有节点开放：内部子节点同样可进自己的 DIY 舞台，但参数页本身仍只显该子节点参数、不挂外层舞台
+    expect(tabLabels(w)).toEqual(['参数', 'DIY', '信息', '设置'])
     expect(w.find('[data-rsp-hda-stage]').exists()).toBe(false)
     expect(w.text()).toContain('inner_1')
     expect(w.text()).not.toContain('wb_list_1')
@@ -370,7 +371,7 @@ describe('Blueprint self properties routing (A1-C3, F2)', () => {
     })
     await w.setProps({ nodes: [{ ...inner, selected: false }] })
     expect(w.text()).toContain('蓝图属性')
-    expect(tabLabels(w)).toEqual(['参数', '信息', '设置'])
+    expect(tabLabels(w)).toEqual(['参数', 'DIY', '信息', '设置'])
     w.unmount()
   })
 
