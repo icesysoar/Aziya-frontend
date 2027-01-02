@@ -63,6 +63,15 @@ describe('core-diy-parts 通用零件识别与分组选择器', () => {
   it('3. 全部内置零件皮肤与通用面板套装 100% 通过颜色铁律清洗且零丢项', () => {
     const builtins = listBuiltinPartSkins()
     expect(builtins.length).toBeGreaterThanOrEqual(25)
+    // 语义铁律：表面类属性只能用表面 token，文字属性只能用墨色 token（防把 --an-muted 文字灰当背景）
+    const SURFACE_REFS = new Set([
+      'var(--an-background)', 'var(--an-surface)', 'var(--an-card)', 'var(--an-bg-soft)',
+      'var(--an-hover)', 'var(--an-popover)', 'var(--an-primary-soft)', 'var(--an-primary)',
+    ])
+    const TEXT_REFS = new Set([
+      'var(--an-foreground)', 'var(--an-card-foreground)', 'var(--an-muted-foreground)',
+      'var(--an-primary)', 'var(--an-primary-foreground)',
+    ])
     for (const s of builtins) {
       const norm = normalizeDiyAppearance({ version: 1, rules: { '.x': s.decls } })
       expect(norm, `皮肤 ${s.id} 应可编译`).toBeTruthy()
@@ -72,10 +81,19 @@ describe('core-diy-parts 通用零件识别与分组选择器', () => {
         if (['color', 'background', 'background-color', 'border-color', 'fill', 'stroke'].includes(prop)) {
           expect(val, `${s.id} ${prop} 必须引用壳 token`).toMatch(/^var\(--an-[a-z0-9-]+\)$/)
         }
+        if (prop === 'background' || prop === 'background-color') {
+          expect(SURFACE_REFS.has(val), `皮肤 ${s.id} 的 ${prop} 必须用壳表面 token（实际 ${val}）`).toBe(true)
+        }
+        if (prop === 'color') {
+          expect(TEXT_REFS.has(val), `皮肤 ${s.id} 的 color 必须用壳文字 token（实际 ${val}）`).toBe(true)
+        }
       }
     }
     for (const sw of [...DIY_SURFACE_SWATCHES, ...DIY_TEXT_SWATCHES, ...DIY_BORDER_SWATCHES]) {
       expect(sw.value).toBe(`var(${sw.token})`)
+    }
+    for (const sw of DIY_SURFACE_SWATCHES) {
+      expect(['--an-muted', '--an-muted-foreground', '--an-foreground', '--an-card-foreground']).not.toContain(sw.token)
     }
     for (const t of listGeneralDiyThemes()) {
       if (t.spec) expect(normalizeDiyAppearance(t.spec)).toBeTruthy()
@@ -103,9 +121,12 @@ describe('core-diy-parts 通用零件识别与分组选择器', () => {
     const specs = [...listBuiltinDiyPresets().map((p) => p.spec), ...listGeneralDiyThemes().map((t) => t.spec)].filter(Boolean)
     const colorProps = new Set(['color', 'background', 'background-color', 'border-color', 'border', 'border-top-color'])
     for (const spec of specs) {
-      for (const v of Object.values(spec?.tokens || {})) {
+      for (const [k, v] of Object.entries(spec?.tokens || {})) {
         const m = /^var\((--an-[a-z0-9-]+)\)$/.exec(v)
         if (m) expect(defined.has(m[1]), `tokens 引用了未定义 token ${m[1]}`).toBe(true)
+        if (/^--an-(?:bg|background|surface|card|hover|popover)(?:-|$)/.test(k)) {
+          expect(/^var\(--an-(?:foreground|muted|muted-foreground|card-foreground|input-foreground|primary-foreground)\)$/.test(v), `表面 token ${k} 不得映射到文字墨色 ${v}`).toBe(false)
+        }
       }
       for (const map of [spec?.root || {}, ...Object.values(spec?.rules || {})]) {
         for (const [k, v] of Object.entries(map)) {

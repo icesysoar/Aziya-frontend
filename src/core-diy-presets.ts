@@ -25,7 +25,6 @@ function buildDshShapeSpec(): DiyAppearanceSpec {
     version: 1,
     tokens: {
       '--an-card': 'var(--an-background)',
-      '--an-bg-soft': 'var(--an-muted)',
       '--an-wb-surface': 'var(--an-background)',
       '--an-wb-card': 'var(--an-card)',
     },

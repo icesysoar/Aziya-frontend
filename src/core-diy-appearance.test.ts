@@ -188,4 +188,17 @@ describe('core-diy-appearance 通用造型引擎', () => {
     expect(css).toContain('background-color:var(--an-background)')
     expect(css).not.toContain('var(--an-bg)')
   })
+
+  it('9. 表面 token 不得被映射到文字墨色（存量 --an-bg-soft:var(--an-muted) 判为无效映射丢弃，回退壳真实柔和底）', () => {
+    const spec = normalizeDiyAppearance({
+      version: 1,
+      tokens: { '--an-bg-soft': 'var(--an-muted)', '--an-card': 'var(--an-background)', '--an-hover': 'var(--an-foreground)' },
+    })
+    expect(spec?.tokens?.['--an-bg-soft']).toBeUndefined()
+    expect(spec?.tokens?.['--an-hover']).toBeUndefined()
+    expect(spec?.tokens?.['--an-card']).toBe('var(--an-background)')
+    const css = compileDiyAppearanceCss({ version: 1, tokens: { '--an-bg-soft': 'var(--an-muted)' }, root: { padding: '1px' } }, 'n_x')
+    expect(css).not.toContain('--an-bg-soft:var(--an-muted)')
+    expect(css).toContain('padding:1px')
+  })
 })

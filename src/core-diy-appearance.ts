@@ -25,6 +25,10 @@ const CSS_PROP_RE = /^-?[a-zA-Z][a-zA-Z0-9-]*$/
 const SHELL_TOKEN_VAR_RE = /^var\(--an-[a-z0-9-]+\)$/
 // 壳历史遗留别名：--an-bg 从未在壳 CSS 定义（引用它会解析成透明 rgba(0,0,0,0)），统一归并到真实基底 token
 const LEGACY_TOKEN_REF_MAP: Record<string, string> = { 'var(--an-bg)': 'var(--an-background)' }
+// 语义护栏：壳里 --an-muted / --an-foreground 等是文字墨色，不是表面层。
+// 表面类变量名（--an-bg* / --an-surface / --an-card / --an-hover / --an-popover）不许被重定向成墨色 token（否则背景会变成实心灰字色）。
+const SURFACE_TOKEN_KEY_RE = /^--an-(?:bg|background|surface|card|hover|popover)(?:-|$)/
+const FOREGROUND_ONLY_TOKEN_REF_RE = /^var\(--an-(?:foreground|muted|muted-foreground|card-foreground|input-foreground|primary-foreground|text-soft|text-dim)\)$/
 const SHELL_TOKEN_NAME_RE = /^--an-[a-z0-9-]+$/
 const RAW_COLOR_RE = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lch|lab|hwb)\s*\(|\b(?:red|blue|green|white|black|yellow|purple|orange|gray|grey|pink|brown|cyan|magenta)\b/i
 
@@ -85,6 +89,7 @@ function sanitizeTokens(raw: unknown): Record<string, string> {
     // 颜色与壳 token 映射一律只允许 var(--an-*) 值，保证只换壳内层级/角色，不引外部色值
     if (typeof v !== 'string' || !SHELL_TOKEN_VAR_RE.test(v.trim())) continue
     const tv = v.trim()
+    if (SURFACE_TOKEN_KEY_RE.test(k) && FOREGROUND_ONLY_TOKEN_REF_RE.test(tv)) continue
     out[k] = LEGACY_TOKEN_REF_MAP[tv] ?? tv
   }
   return out

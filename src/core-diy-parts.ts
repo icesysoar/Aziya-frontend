@@ -116,7 +116,6 @@ export const DIY_SURFACE_SWATCHES: DiyTokenSwatch[] = [
   swatch('--an-surface', '面板表面'),
   swatch('--an-card', '卡片面'),
   swatch('--an-bg-soft', '柔和底'),
-  swatch('--an-muted', '弱化层'),
   swatch('--an-hover', '悬停层'),
   swatch('--an-popover', '浮层'),
   swatch('--an-primary-soft', '淡强调'),
@@ -156,7 +155,7 @@ const BUILTIN_SKIN_SEEDS: Record<DiyPartKind, SkinSeed[]> = {
     { id: 'btn-pill-soft', name: '胶囊浅底', decls: { 'background-color': 'var(--an-primary-soft)', color: 'var(--an-primary)', border: 'none', 'border-radius': '999px', padding: '6px 14px', 'font-weight': '500' } },
     { id: 'btn-outline', name: '细线描边', decls: { 'background-color': 'var(--an-card)', color: 'var(--an-card-foreground)', border: '1px solid var(--an-border-strong)', 'border-radius': '8px', padding: '5px 12px' } },
     { id: 'btn-tile', name: '圆润厚块', decls: { 'background-color': 'var(--an-bg-soft)', color: 'var(--an-foreground)', border: '1px solid var(--an-border)', 'border-radius': '14px', padding: '10px 16px', 'box-shadow': '0 2px 6px var(--an-border)' } },
-    { id: 'btn-hard', name: '硬核直角', decls: { 'background-color': 'var(--an-muted)', color: 'var(--an-foreground)', border: '1px solid var(--an-border-strong)', 'border-radius': '0px', padding: '5px 10px', 'letter-spacing': '0.5px' } },
+    { id: 'btn-hard', name: '硬核直角', decls: { 'background-color': 'var(--an-bg-soft)', color: 'var(--an-foreground)', border: '1px solid var(--an-border-strong)', 'border-radius': '0px', padding: '5px 10px', 'letter-spacing': '0.5px' } },
     { id: 'btn-ghost', name: '轻巧扁钮', decls: { 'background-color': 'var(--an-bg-soft)', color: 'var(--an-primary)', border: 'none', 'border-radius': '6px', padding: '4px 8px' } },
   ],
   input: [
@@ -184,7 +183,7 @@ const BUILTIN_SKIN_SEEDS: Record<DiyPartKind, SkinSeed[]> = {
     { id: 'tag-accent', name: '实心主题标', decls: { 'background-color': 'var(--an-primary)', color: 'var(--an-primary-foreground)', 'border-radius': '999px', padding: '2px 10px', 'font-size': '12px' } },
     { id: 'tag-soft', name: '淡底圆角标', decls: { 'background-color': 'var(--an-primary-soft)', color: 'var(--an-primary)', 'border-radius': '8px', padding: '2px 8px', 'font-size': '12px' } },
     { id: 'tag-outline', name: '描边小标签', decls: { 'background-color': 'var(--an-card)', color: 'var(--an-muted-foreground)', border: '1px solid var(--an-border-strong)', 'border-radius': '6px', padding: '1px 8px', 'font-size': '12px' } },
-    { id: 'tag-square', name: '方角徽标', decls: { 'background-color': 'var(--an-muted)', color: 'var(--an-foreground)', 'border-radius': '2px', padding: '2px 6px', 'font-size': '12px' } },
+    { id: 'tag-square', name: '方角徽标', decls: { 'background-color': 'var(--an-bg-soft)', color: 'var(--an-foreground)', 'border-radius': '2px', padding: '2px 6px', 'font-size': '12px' } },
   ],
   icon: [
     { id: 'icon-tile', name: '圆角图标座', decls: { 'background-color': 'var(--an-bg-soft)', 'border-radius': '10px', padding: '6px', color: 'var(--an-primary)' } },
