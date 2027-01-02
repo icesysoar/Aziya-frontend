@@ -43,7 +43,8 @@
     "release:docker": "node scripts/release/release.mjs --target=docker",
     "release:check": "node src/sys-release-config-check.ts",
     "release:meta": "node src/sys-release-update-meta.ts",
-    "gate:aziya": "node scripts/aziya-gates.mjs"
+    "gate:aziya": "node scripts/aziya-gates.mjs",
+    "check:pr-trace": "node scripts/check-pr-traceability.mjs"
   },
   "dependencies": {
     "@larksuiteoapi/node-sdk": "1.76.0",
