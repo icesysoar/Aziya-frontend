@@ -178,11 +178,12 @@ export const baselineBehaviorLock = deepFreeze({
     },
   },
   ciGates: {
-    blockingCount: 4,
+    blockingCount: 5,
     blocking: [
       { name: 'typecheck（vue-tsc 全量）', run: 'npm run typecheck' },
       { name: '判据套件 gate:aziya（含 sop 治理闸 check-sop）', run: 'node scripts/aziya-gates.mjs' },
       { name: '文档规则闸（端口白名单 / 幽灵命令 / 命令数防漂 / 栏均衡基线）', run: 'node src/dev-vitest-run.ts agent-doc-rules core-zone-balance --cache=false' },
+      { name: 'PR 追溯闸（提交必须挂 Issue 号 / 发版 / 分支同步，CLAUDE.md §4.2.1）', run: 'npm run check:pr-trace' },
       { name: '全量单测', run: 'npm test' },
     ],
     nonBlocking: [{ name: 'check:package（存量 CTRL-03×300/CTRL-01×8，暂不阻塞）', run: 'npm run check:package' }],
@@ -193,7 +194,7 @@ export const baselineBehaviorLock = deepFreeze({
     schema: 'aziya-baseline-manifest/v1',
     manifestSummary: { nodes: 77, nodesUsable: 50, builtinExecutors: 14, packages: 37, packagesUsable: 30, packagesRegistered: 3, workflows: 80, workflowsUsable: 35, userWorkflows: 41, userWorkflowsUsable: 0, semanticCases: 14, cancelCases: 2, progressCases: 2, errorCases: 3, layoutCases: 2, wipPaths: 5 },
     packageVersion: '0.1.27',
-    scriptsCount: 33,
+    scriptsCount: 34,
     packageContractFile: 'PACKAGE-CONTRACT.md',
     contractVersion: '11',
   },
