@@ -26,6 +26,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 追溯闸（scripts/check-pr-traceability.mjs）需要 origin/<base>..HEAD 范围：
+          # 浅克隆（默认 depth=1）没有 origin/master 引用会 Command failed（issue #38）。
+          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
