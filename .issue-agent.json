@@ -1,0 +1,42 @@
+{
+  "baseBranch": "master",
+  "branchPrefix": "agent-issue-",
+  "labels": {
+    "queued": "ai-ready",
+    "working": "agent:working",
+    "review": "agent:review",
+    "blocked": "agent:blocked",
+    "skip": [
+      "agent:blocked",
+      "agent:review",
+      "needs-design",
+      "question",
+      "wontfix"
+    ]
+  },
+  "pipeline": {
+    "verify": [
+      "node",
+      "scripts/issue-agent-verify.mjs"
+    ],
+    "report": ".tmp/issue-agent/ci-report.json",
+    "logsDir": ".tmp/issue-agent/logs"
+  },
+  "limits": {
+    "maxPerRun": 2,
+    "maxFixRounds": 3
+  },
+  "review": {
+    "guide": "CLAUDE.md",
+    "checklist": [
+      "改动是否真的解决了 Issue 描述的问题且只动范围内文件",
+      "新增/修改行为是否有对应测试（正例 + 反例）",
+      "没有删除或改名真实 handle/端口/输出键导致存量连线失效",
+      "npm run typecheck 与相关 vitest 是否全绿"
+    ]
+  },
+  "notify": {
+    "enabled": false,
+    "command": ""
+  }
+}

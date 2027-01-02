@@ -1,7 +1,7 @@
 # CLAUDE.md — Aziya Shell 项目宪法
 
 > 本文件是项目级最高约束。与全局规则冲突时以本文件为准。
-> 最后更新：2026-12-30。事实来源：根目录 `package.json`、`node-packages/PACKAGE-CONTRACT.md`（contract-11，硬规则）、`node-packages/README.md`（v2 字段说明）、`node-packages/AGENTS.md`（给 Agent 的行动指令）。
+> 最后更新：2027-01-02。事实来源：根目录 `package.json`、`node-packages/PACKAGE-CONTRACT.md`（contract-11，硬规则）、`node-packages/README.md`（v2 字段说明）、`node-packages/AGENTS.md`（给 Agent 的行动指令）。
 
 ## 0. 项目定位
 
@@ -118,6 +118,55 @@
 8. **`master` 随时可交付**：只接受经审核合并的结果；一个 PR 只做其 Issue 的一件事，不夹带（无关格式化、无关文件、他人在途改动）；未过 §5 门禁不得进 `master`。
 9. **不可逆/对外动作授权**：建卡、推功能分支、开 PR、评论、关单默认逐次征得用户同意；给出常设授权后这五项免问——**合并到 `master`、推 `master`、删远端分支、发版、对外删除仍逐次确认**。公开仓库 Issue/PR 对外可见，禁贴凭据、内网路径、个人隐私。
 10. **Issues 唯一入口**：开工先读目标 Issue 与 `git status`；只动自己认领的账行，不越权代劳、不擅自关闭他人卡。`docs/ROADMAP.md` 保留叙述与终局目标，**不再充当任务清单**；禁止另立第二套派工清单或以聊天传话替代 Issues。
+
+### 4.2.1 自动流水线（Issue → PR，Agent 自跑 + 进度全员可见；2027-01-02 落账）
+
+S4 立卡以后到 S6 的固定动作由仓库内配置 + 验证脚本 + 技能执行器固化。**Agent 自己把一张带 `ai-ready` 的卡从 claim 跑到 PR，不再由用户逐条敲命令**；S7 审核仍必须换会话／换 agent。执行器 = 技能 `issue-to-pr-autopilot` 的 `github_flow.py`（本机 `~/.workbuddy/skills/issue-to-pr-autopilot/scripts/github_flow.py`）；技能不在时按本节命令序手工等价执行。
+
+**仓库固定件（已入库，任何 worktree／会话通用）**
+
+| 文件 | 作用 |
+|---|---|
+| `.issue-agent.json` | 流水线唯一配置：`baseBranch=master`、`branchPrefix=agent-issue-`、标签映射 `queued=ai-ready` / `working=agent:working` / `review=agent:review` / `blocked=agent:blocked`、`skip` 含 `agent:review`（已开 PR 的卡不再被 `list-issues` 列出，防重领时 `checkout -B` 把分支重置回 master）、`pipeline.verify=["node","scripts/issue-agent-verify.mjs"]`、报告/日志落 `.tmp/issue-agent/`、`limits.maxFixRounds=3` |
+| `scripts/issue-agent-verify.mjs` | `verify` 包装器（`github_flow.py verify` 只 spawn 单条 argv、不走 shell）：① `vue-tsc --noEmit` 用 `process.execPath` 直起，本票改动文件 0 新增类型错误才放行，基线存量错误在报告如实计数；② 相关 vitest 过滤器优先级 `ISSUE_VERIFY_FILTERS` 环境变量 > `.tmp/issue-agent/filters.txt`（一行一个过滤串）> 相对 `origin/master` 改动的测试文件，一个都没有判 FAIL（防跑空假绿）；③ 把 `node_modules/vite/node_modules/@esbuild/win32-x64/esbuild.exe` 拷到 TEMP 校验 0.21.5 后设 `ESBUILD_BINARY_PATH` 再跑 `src/dev-vitest-run.ts`（工作区内 ACL 拒执行）；④ 写 `.tmp/issue-agent/ci-report.json`（`stages[{stage,title,passed,duration_s}]` + `total_duration_s` + `all_passed`） |
+
+运行件全部落 `.tmp/issue-agent/`（`.tmp/` 已 gitignore）：`filters.txt`、`ci-report.json`、`logs/`。`GITHUB_TOKEN` 放仓库根 `.env`（已 gitignore，禁入库；可 `printf 'GITHUB_TOKEN=%s\n' "$(gh auth token)" > .env` 生成），也认环境变量 `GH_TOKEN`。
+
+**一轮命令序**（在 §4.3 槽位表的隔离 worktree 里跑：`claim` 在工作目录内原地 `checkout -B`，不能顶掉主工作区当前分支、脏树或并行会话。首次建槽：`git worktree add -b <branch> ../Aziya_frontend-w<i> origin/master`，再把 `node_modules` 用 NTFS Junction 指向主仓）
+
+```bash
+SK=~/.workbuddy/skills/issue-to-pr-autopilot/scripts/github_flow.py
+python "$SK" doctor                 # 0 自检：token / 写权限探针 / 配置 / verify 命令 / git 分支
+python "$SK" list-issues --limit 2  # 1 只读候选（脚本按 skip/working/assignee 过滤，不做 ai-ready 准入）
+python "$SK" claim <N>              # 2 建 agent-issue-<N>-<slug>（基于 origin/master）+ 打 agent:working + 撤 ai-ready + 评论分支
+# 3 实现：失败测试先行留 RED 证据 → 改代码 → GREEN；写本票过滤串到 .tmp/issue-agent/filters.txt
+python "$SK" verify                 # 4 跑 scripts/issue-agent-verify.mjs；失败最多修 3 轮，仍红转 fail
+python "$SK" commit <N> -m "type(scope): 描述 (#N)"   # 5 git add -A 提交；拒绝在 master 上提交
+python "$SK" push <N>               # 6 校验分支名与 Issue 配对后推 origin
+python "$SK" pr <N>                 # 7 开 PR（Closes #N + 流水线报告）；标签 working→review + 评论 PR 链接
+python "$SK" fail <N> -m "<原因>"    # 异常出口：打 agent:blocked + 撤 agent:working + 评论原因
+```
+
+**进度与状态（所有 Agent 共读；唯一真源 = GitHub，不另立本地状态文件）**
+
+| 状态 | Issue 标签 | 写入时机 |
+|---|---|---|
+| 待领取 | `ai-ready` | S4 立卡；**只有带 `ai-ready` 且无 `agent:working`、无人工 assignee 的卡才准领**（脚本 `list-issues` 只按 skip/working/assignee 过滤，没打 `ai-ready` 的卡即使出现在列表里也不得 claim） |
+| 进行中 | `agent:working` | `claim`（自动撤 `ai-ready` 并评论分支与流程） |
+| 待审查 | `agent:review` | `pr`（自动撤 `agent:working` 并评论 PR 链接；`skip` 命中防重领） |
+| 阻塞 | `agent:blocked` | `fail`（评论失败原因；人工解阻移除 blocked 并重打 `ai-ready` 才重试） |
+| 已关闭 | — | PR 合并进 `master` 后 `Closes #N` 自动关单 |
+
+接手前先读：`gh issue list --state open --json number,title,labels`、`gh pr list --state open --json number,title,headRefName`（或 `python "$SK" current`）。
+
+**流水线硬规则**
+
+1. **常设授权（2027-01-02 用户指示：Agent 自跑）**：符合上表的卡，Agent 可免问执行 claim（建分支）、推功能分支、开 PR、Issue/PR 评论进度、打/撤 `agent:*` 与 `ai-ready` 标签；**合并到 `master`、推 `master`、删远端分支、force push 仍逐次人工确认**（§4.2 规则 9 不变）。
+2. **只领 `ai-ready`**：未带 `ai-ready` 的 open 卡一律不 claim；`claim` 前 `git status --porcelain` 必须空；`verify` 留下的报告/日志只准在 `.tmp/`，不得夹带进提交。
+3. **`verify` 红不得 push/pr**；`typecheck` 本票改动文件 0 新增错误；PR 正文按 `.github/PULL_REQUEST_TEMPLATE.md` 补齐，门禁红项如实写表（含基线存量），不得虚报。
+4. **一卡一分支一 PR**：不夹带无关文件/格式化；不对已推分支 rebase（§4.3 第 2 条）；`skip` 必须保留 `agent:review`；不手改 `agent-issue-*` 分支名。
+5. **永不自动合并**：流水线闭环停在 `agent:review`；S7 审核必须换会话／换 agent；`fail` 不提交、不标完成。
+6. **进度只在 GitHub 留痕**：分支、RED/GREEN、门禁结果、阻塞原因都进 Issue/PR 评论与标签，禁止只用聊天传话（§4.2 规则 10）。
 
 ## 4.3 Git 与分支纪律（2026-12-30 落账）
 
